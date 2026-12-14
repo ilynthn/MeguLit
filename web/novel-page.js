@@ -1602,9 +1602,24 @@ export async function mountNovel(main, ctx) {
     navigateShelf('discover');
   }
 
+  /* 书架里看的网页是成为小说家吧的作品（novel-page-view.js）：进网文阅读器，返回时回到图书目录 */
+  function openWebRoute(route) {
+    discoveredBook = null;
+    toolbar.hidden = false;
+    hubSource = 'syosetu';
+    pendingWork = { id: route.id, leave: () => {
+      hubSource = 'catalog';
+      toolbar.hidden = false;
+      mountHub();
+      syncHub(discoverState.page);
+    } };
+    mountHub();
+    syncHub(1);
+  }
+
   function renderDiscovery(result, signal) {
     paintDiscovery(hubBody(), {
-      state: discoverState, result, api, esc, w: sourceText, toast, signal,
+      state: discoverState, result, api, esc, w: sourceText, locale, toast, signal, onWebNovel: openWebRoute,
       onImported: () => { shelf = null; }, onRead: id => navigateShelf('shelf', id),
       onProvider: source => {
         discoverState.source = source;
@@ -1635,7 +1650,7 @@ export async function mountNovel(main, ctx) {
   function showDiscoveryDetail() {
     const selection = discoveredBook;
     paintDiscoveryDetail(bodyEl, {
-      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton,
+      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton, onWebNovel: openWebRoute,
       onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
       onImported: () => { shelf = null; }, onRead: (id, options) => { readOnOpen = options?.read ? id : ''; navigateShelf('shelf', id); },
       onBack: () => {

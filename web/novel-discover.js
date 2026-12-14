@@ -6,19 +6,20 @@ import { importDialog } from './novel-import-dialog.js';
 import { withLibraryConsent } from './novel-hosted.js';
 import { acquireLabels } from './novel-acquire.js';
 import { bindFailureActions, failureHtml } from './novel-failure.js';
+import { openPageView, shelfPages, websitePages } from './novel-page-view.js';
 
 const messages = {
   zh: {
     epubEncrypted:'该 EPUB 的正文已加密，无法导入。', epubPackage:'这个 EPUB 缺少可读取的书籍目录。', epubContent:'EPUB 中没有找到可读取的章节。', epubDamaged:'下载文件不是有效的 EPUB，或文件已损坏。',
-    authWebsite:'登录或验证', authWaiting:'请在弹出的 MeguLit 窗口里完成登录或验证。书目恢复后将自动返回。', loggedOut:'已清除该书源的登录会话', catalogUnavailable:'这个网址没有返回可用书目。可在 MeguLit 窗口里打开网站查看。',
+    authWebsite:'登录或验证', authWaiting:'请在弹出的验证窗口里完成登录或人机验证，完成后窗口自动关闭，书目接着加载。', loggedOut:'已清除该书源的登录会话', catalogUnavailable:'这个网址没有返回可用书目。可以点「打开网站」，直接在 MeguLit 里浏览这个网站。',
     websiteTitle:'网页书源', websiteName:'名称（可选）', websiteUrl:'网站网址', websiteAdd:'添加网页书源', edit:'编辑', remove:'移除', cancel:'取消',
-    websiteModes:{system:'跟随系统网络',direct:'直连',proxy:'使用已配置的代理'}, websiteOpen:'打开网站', websiteGuide:'在打开的窗口浏览、登录或完成人机验证。下载的 EPUB 和 PDF 会自动加入书架。',
+    websiteModes:{system:'跟随系统网络',direct:'直连',proxy:'使用已配置的代理'}, websiteOpen:'打开网站', websiteGuide:'在 MeguLit 里直接浏览这个网站；需要登录或人机验证时才弹出验证窗口，完成后自动关闭。网页上的 EPUB 和 PDF 可以直接下载进书架。',
     websiteBrowser:'需要安装 Edge 或 Chrome 才能打开网页书源。', websiteDns:'找不到这个网站（域名解析失败）。请检查网址；如果该站在当前网络被屏蔽，把连接方式改成「使用已配置的代理」。',
     websiteTimeout:'连接网站超时。这个站可能需要代理才能访问，可把连接方式改成「使用已配置的代理」。', websiteRefused:'网站拒绝或中断了连接。这个站可能需要代理才能访问，可把连接方式改成「使用已配置的代理」。',
     websiteProxy:'代理连不上。请检查 HTTP 代理地址，并确认代理软件正在运行。', websiteBrowserClosed:'内置窗口刚启动就退出了。请关掉这个书源已打开的窗口后重试。', websiteBusy:'正在导入图书…', websiteDownloading:'正在下载…', websiteDone:'已加入书架', websiteFailed:'有文件导入失败，可重新下载后重试。',
     alternate:'备用图书源网站', connection:'连接方式', connections:{auto:'自动（直连优先）',direct:'仅直连',proxy:'仅代理'},
     providers:{auto:'自动选择', 'book-site':'自定义图书源', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'图书来源', catalogOnly:'可到原站查看阅读或借阅选项。', accountSite:'登录网站',
-    unsupportedCatalog:'此地址没有返回兼容的图书目录。', pendingCatalog:'地址已保存，打开目录时还需完成站点验证。', websiteFormats:'支持 OPDS 目录和含 Book 结构化数据的网页。普通网页可在 MeguLit 窗口里打开，在里面下载的 EPUB 和 PDF 会加入书架。', fallback:'自定义书源暂不可用，已切换到备用目录。',
+    unsupportedCatalog:'此地址没有返回兼容的图书目录。', pendingCatalog:'地址已保存，打开目录时还需完成站点验证。', websiteFormats:'支持 OPDS 目录和含 Book 结构化数据的网页。其他网站在 MeguLit 里读成正文和目录浏览，网页上的 EPUB 和 PDF 可以下载进书架。', fallback:'自定义书源暂不可用，已切换到备用目录。',
     order: { match: '相关度', popular: '热门', date: '最新收录', year: '出版年份' },
     search: '搜索书名、作者或 ISBN', loading: '正在读取书源…', empty: '没有找到图书', retry: '重试',
     alias: title => '日文原名 · ' + title, original: '日文', open: '打开书页', source: '打开网站',
@@ -47,7 +48,7 @@ const messages = {
     webRequired: '此书需要先在站点完成验证或下载。可打开原书页后导入文件。',
     transferError: '下载连接中断或文件未传完，可以重试。',
     noLink: '书源没有返回可用的下载链接，可打开原书页查看。',
-    flow: { importShelf: '导入书架', read: '在 MeguLit 里阅读', original: '打开原站', kicker: '导入书架', cancel: '取消', close: '关闭', confirm: '确认导入',
+    flow: { importShelf: '导入书架', read: '在 MeguLit 里阅读', original: '原站书页', kicker: '导入书架', cancel: '取消', close: '关闭', confirm: '确认导入',
       download: (format, size) => `下载这本书的 ${format}${size ? '（' + size + '）' : ''}放进书架，下完就能在 MeguLit 里读。`, website: '从这个网页书源下载这本书放进书架，下完就能在 MeguLit 里读。',
       finding: '正在现有书源里找这本书的正文…', found: '在这些书源里找到了正文，选一个导入：', none: '现有书源里没有找到这本书的正文。',
       wishOption: '都不是：先作为待读书放进书架', wishText: '可以先作为待读书放进书架（封面、简介、作者都在）。以后导入已下载的文件，就接在这本书上。', addWish: '作为待读书加入',
@@ -58,15 +59,15 @@ const messages = {
   },
   ja: {
     epubEncrypted:'暗号化された EPUB 本文は取り込めません。', epubPackage:'EPUB の書籍情報を読み込めません。', epubContent:'EPUB に読み込める章がありません。', epubDamaged:'有効な EPUB ファイルを取得できませんでした。',
-    authWebsite:'ログイン・認証', authWaiting:'表示された MeguLit のウィンドウでログインまたは認証してください。カタログに接続できると自動的に戻ります。', loggedOut:'このソースのログイン情報を削除しました', catalogUnavailable:'この URL ではカタログを取得できません。MeguLit のウィンドウでサイトを開いてください。',
+    authWebsite:'ログイン・認証', authWaiting:'表示された認証ウィンドウでログインまたは認証してください。完了するとウィンドウは自動で閉じ、カタログの読み込みを続けます。', loggedOut:'このソースのログイン情報を削除しました', catalogUnavailable:'この URL ではカタログを取得できません。「サイトを開く」から MeguLit の中でこのサイトを閲覧できます。',
     websiteTitle:'ウェブ書籍ソース', websiteName:'名前（任意）', websiteUrl:'サイトの URL', websiteAdd:'ウェブソースを追加', edit:'編集', remove:'削除', cancel:'キャンセル',
-    websiteModes:{system:'システムの接続設定に従う',direct:'直接接続',proxy:'設定済みプロキシを使用'}, websiteOpen:'サイトを開く', websiteGuide:'開いたウィンドウで閲覧、ログイン、認証ができます。ダウンロードした EPUB と PDF は本棚に追加されます。',
+    websiteModes:{system:'システムの接続設定に従う',direct:'直接接続',proxy:'設定済みプロキシを使用'}, websiteOpen:'サイトを開く', websiteGuide:'このサイトを MeguLit の中で直接閲覧できます。ログインや認証が必要なときだけ認証ウィンドウが開き、完了すると自動で閉じます。ページ上の EPUB と PDF は本棚に直接ダウンロードできます。',
     websiteBrowser:'ウェブソースを開くには Edge または Chrome が必要です。', websiteDns:'サイトが見つかりません（名前解決に失敗）。URL を確認してください。このネットワークでブロックされている場合は、接続方法を「設定済みプロキシを使用」に変更してください。',
     websiteTimeout:'サイトへの接続がタイムアウトしました。プロキシが必要なサイトかもしれません。接続方法を「設定済みプロキシを使用」に変更してください。', websiteRefused:'サイトが接続を拒否または切断しました。プロキシが必要なサイトかもしれません。接続方法を「設定済みプロキシを使用」に変更してください。',
     websiteProxy:'プロキシに接続できません。HTTP プロキシのアドレスと、プロキシソフトが起動しているかを確認してください。', websiteBrowserClosed:'内蔵ウィンドウが起動直後に終了しました。このソースで開いているウィンドウを閉じてから再試行してください。', websiteBusy:'書籍を追加しています…', websiteDownloading:'ダウンロード中…', websiteDone:'本棚に追加しました', websiteFailed:'追加できないファイルがあります。再度ダウンロードしてください。',
     alternate:'予備の書籍サイト', connection:'接続方法', connections:{auto:'自動（直接接続を優先）',direct:'直接接続のみ',proxy:'プロキシのみ'},
     providers:{auto:'自動選択', 'book-site':'カスタム書籍サイト', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'書籍ソース', catalogOnly:'閲覧や貸出については元のサイトをご確認ください。', accountSite:'ログイン先',
-    unsupportedCatalog:'このアドレスから対応する書籍カタログを取得できませんでした。', pendingCatalog:'アドレスを保存しました。カタログを開く際にサイトの認証が必要です。', websiteFormats:'OPDS カタログと Book 構造化データを含むページに対応しています。一般のサイトは MeguLit のウィンドウで開き、そこでダウンロードした EPUB や PDF は本棚に追加されます。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
+    unsupportedCatalog:'このアドレスから対応する書籍カタログを取得できませんでした。', pendingCatalog:'アドレスを保存しました。カタログを開く際にサイトの認証が必要です。', websiteFormats:'OPDS カタログと Book 構造化データを含むページに対応しています。その他のサイトは MeguLit の中で本文と目次として閲覧でき、ページ上の EPUB と PDF は本棚にダウンロードできます。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
     order: { match: '関連度', popular: '人気順', date: '新着順', year: '出版年順' },
     search: '書名・著者・ISBN を検索', loading: '書籍ソースを読み込んでいます…', empty: '本が見つかりません', retry: '再試行',
     alias: title => '日本語原題 · ' + title, original: '日本語', open: '書籍ページ', source: 'サイトを開く',
@@ -94,7 +95,7 @@ const messages = {
     webRequired: 'この書籍はサイトで認証またはダウンロードが必要です。保存後に追加できます。',
     transferError: '接続が切れたか、ファイルの転送が完了しませんでした。再試行できます。',
     noLink: 'ダウンロードリンクがありません。書籍ページを確認してください。',
-    flow: { importShelf: '本棚に追加', read: 'MeguLit で読む', original: '元のサイトを開く', kicker: '本棚に追加', cancel: 'キャンセル', close: '閉じる', confirm: '追加する',
+    flow: { importShelf: '本棚に追加', read: 'MeguLit で読む', original: '元サイトのページ', kicker: '本棚に追加', cancel: 'キャンセル', close: '閉じる', confirm: '追加する',
       download: (format, size) => `この本の ${format}${size ? '（' + size + '）' : ''}をダウンロードして本棚に追加します。終わればすぐ MeguLit で読めます。`, website: 'このウェブソースから本をダウンロードして本棚に追加します。終わればすぐ MeguLit で読めます。',
       finding: '使えるソースでこの本の本文を探しています…', found: '次のソースで本文が見つかりました。追加するものを選んでください：', none: '使えるソースではこの本の本文が見つかりませんでした。',
       wishOption: 'どれでもない：読みたい本として本棚に置く', wishText: '読みたい本として本棚に置けます（表紙・あらすじ・著者つき）。あとでダウンロード済みのファイルを追加すると、この本に紐づきます。', addWish: '読みたい本として追加',
@@ -105,15 +106,15 @@ const messages = {
   },
   en: {
     epubEncrypted:'The EPUB has encrypted text.', epubPackage:'The EPUB is missing a readable package document.', epubContent:'No readable chapters were found in the EPUB.', epubDamaged:'The downloaded file is not a valid EPUB or is damaged.',
-    authWebsite:'Sign in or verify', authWaiting:'Finish signing in or verifying in the MeguLit window. The catalog will resume automatically when available.', loggedOut:'This source’s sign-in session was cleared', catalogUnavailable:'This address returned no compatible catalog. Open the website in a MeguLit window.',
+    authWebsite:'Sign in or verify', authWaiting:'Sign in or finish the check in the window that opened. It closes by itself when you are done, and the catalog carries on loading.', loggedOut:'This source’s sign-in session was cleared', catalogUnavailable:'This address returned no compatible catalog. Use Open site to browse it inside MeguLit.',
     websiteTitle:'Website sources', websiteName:'Name (optional)', websiteUrl:'Website URL', websiteAdd:'Add website source', edit:'Edit', remove:'Remove', cancel:'Cancel',
-    websiteModes:{system:'Use system network settings',direct:'Direct',proxy:'Use configured proxy'}, websiteOpen:'Open site', websiteGuide:'Browse, sign in, or complete verification in the window. Downloaded EPUB and PDF files are added to your shelf.',
+    websiteModes:{system:'Use system network settings',direct:'Direct',proxy:'Use configured proxy'}, websiteOpen:'Open site', websiteGuide:'Browse this site right inside MeguLit. A check window opens only when the site asks you to sign in or verify, and closes by itself when you are done. EPUB and PDF files on its pages can be downloaded straight to your shelf.',
     websiteBrowser:'Install Edge or Chrome to open website sources.', websiteDns:'The site could not be found (DNS lookup failed). Check the address. If the site is blocked on this network, set the connection to “Use configured proxy”.',
     websiteTimeout:'The connection to the site timed out. The site may need a proxy. Set the connection to “Use configured proxy”.', websiteRefused:'The site refused or reset the connection. The site may need a proxy. Set the connection to “Use configured proxy”.',
     websiteProxy:'Could not reach the proxy. Check the HTTP proxy address and make sure the proxy app is running.', websiteBrowserClosed:'The built-in window closed as soon as it started. Close any window already open for this source and try again.', websiteBusy:'Importing your book…', websiteDownloading:'Downloading…', websiteDone:'Added to your shelf', websiteFailed:'Some files could not be imported. Download them again and retry.',
     alternate:'Backup book source website', connection:'Connection', connections:{auto:'Auto (direct first)',direct:'Direct only',proxy:'Proxy only'},
     providers:{auto:'Automatic', 'book-site':'Custom book source', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'Book provider', catalogOnly:'Open the original site for reading or borrowing options.', accountSite:'Sign-in website',
-    unsupportedCatalog:'This address did not return a compatible book catalog.', pendingCatalog:'Address saved. Open the catalog to complete site verification.', websiteFormats:'Supports OPDS catalogs and pages with Book structured data. Other sites open in a MeguLit window; EPUB and PDF files downloaded there are added to your shelf.', fallback:'The custom source is unavailable. Showing a backup catalog.',
+    unsupportedCatalog:'This address did not return a compatible book catalog.', pendingCatalog:'Address saved. Open the catalog to complete site verification.', websiteFormats:'Supports OPDS catalogs and pages with Book structured data. Other sites are shown inside MeguLit as text and contents, and EPUB and PDF files on their pages can be downloaded to your shelf.', fallback:'The custom source is unavailable. Showing a backup catalog.',
     order: { match: 'Relevance', popular: 'Popular', date: 'Recently added', year: 'Publication year' },
     search: 'Search title, author or ISBN', loading: 'Loading the book source…', empty: 'No books found', retry: 'Retry',
     alias: title => 'Japanese title · ' + title, original: 'Japanese', open: 'Book page', source: 'Open website',
@@ -142,7 +143,7 @@ const messages = {
     webRequired: 'This book needs verification or a download on its site. Open the book page, then import the file.',
     transferError: 'The connection dropped or the transfer was incomplete. You can retry.',
     noLink: 'The source returned no usable download link. Open the book page to check.',
-    flow: { importShelf: 'Add to shelf', read: 'Read in MeguLit', original: 'Open original site', kicker: 'Add to shelf', cancel: 'Cancel', close: 'Close', confirm: 'Add',
+    flow: { importShelf: 'Add to shelf', read: 'Read in MeguLit', original: 'Original page', kicker: 'Add to shelf', cancel: 'Cancel', close: 'Close', confirm: 'Add',
       download: (format, size) => `Download this book's ${format}${size ? ' (' + size + ')' : ''} to your shelf. You can read it in MeguLit as soon as it finishes.`, website: 'Download this book from the website source to your shelf. You can read it in MeguLit as soon as it finishes.',
       finding: 'Looking for the text of this book in your sources…', found: 'Found the text in these sources. Pick one to add:', none: 'None of your sources has the text of this book.',
       wishOption: 'None of these: put it on the shelf to read later', wishText: 'You can put it on your shelf to read later, with its cover, description and author. Import a downloaded file later and it joins this book.', addWish: 'Add to read later',
@@ -169,7 +170,7 @@ export function errorText(w, code, fallback) {
 }
 
 /* 「发现」里图书目录这一个来源的内容；标题、来源栏和搜索框在发现页（web/novel-page.js） */
-export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage, onBook, onProvider, onImported, onRead, onRefresh, signal }) {
+export function paintDiscovery(host, { state, result, api, esc, w, locale, toast, onPage, onBook, onProvider, onImported, onRead, onRefresh, onWebNovel, signal }) {
   const books = result?.books || [];
   const website = result?.website;
   const providers = [...Object.entries(w.providers), ...(state.websites || []).map(site => ['website-' + site.id, site.name])];
@@ -203,8 +204,9 @@ export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage
     <button type="button" class="nv-ghost" data-source-page="${state.page + 1}" ${!result.more ? 'disabled' : ''}>${esc(w.next)}</button>
   </nav>` : ''}`;
   host.querySelector('[data-source-provider]').onchange = event => onProvider?.(event.target.value);
-  if (website) bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead, onRefresh, signal, reason: result.auth, authUrl: result.authUrl, state });
-  const site = url => api(result?.catalog ? 'novel_page_open' : 'novel_source_open', { url }).catch(() => toast(w.unavailable));
+  if (website) bindWebsiteDiscovery(host, { website, api, esc, w, locale, toast, onImported, onRead, onRefresh, signal, reason: result.auth, authUrl: result.authUrl, state });
+  /* 网站本身也在书架里看（novel-page-view.js），不开网页 */
+  const site = url => openPageView({ esc, locale, url, pages: shelfPages(api), toast, onWebNovel });
   host.querySelector('[data-source-site]')?.addEventListener('click', () => site(result.url));
   host.querySelectorAll('[data-source-page]').forEach(button => {
     button.onclick = () => onPage(Number(button.dataset.sourcePage));
@@ -251,7 +253,7 @@ const activePhases = new Set(['queued', 'resolving', 'downloading', 'importing']
 /* 书页：主按钮「导入书架」→ 确认弹窗 → 进书架 → 在 MeguLit 里读。原站降为一行小链接。
    能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
    只有书目的（图书目录），确认弹窗里先到现有书源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
-export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, backButton, onBack, onLocal, onSettings, onImported, onRead, toast }) {
+export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, backButton, onBack, onLocal, onSettings, onImported, onRead, onWebNovel, toast }) {
   const { origin, catalog, provider, website, book: initialBook, preview, proxiedCovers } = selection;
   const f = w.flow;
   const ref = { origin, id: initialBook.id, hash: initialBook.hash };
@@ -272,7 +274,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
           <button type="button" class="nv-glass-cta" data-source-download>${esc(f.importShelf)}</button>
         </div>
         <p class="nv-source-links">
-          <button type="button" class="nv-source-link" data-source-original>${esc(f.original)} ↗</button>
+          <button type="button" class="nv-source-link" data-source-original>${esc(f.original)}</button>
           <button type="button" class="nv-source-link" data-source-file>${esc(w.local)}</button>
           ${onSettings ? `<button type="button" class="nv-source-link" data-source-account-settings>${esc(w.settings)}</button>` : ''}
         </p>
@@ -507,9 +509,9 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   }
 
   select('[data-nv-back]').onclick = onBack;
-  select('[data-source-original]').onclick = () => (website ? websiteRequest(api, website, 'open', { bookId: book.id })
-    : api(catalog ? 'novel_page_open' : 'novel_source_open', { url: book.url }))
-    .catch(() => { if (!signal.aborted) detailsNote.textContent = w.unavailable; });
+  /* 原站的书页也在书架里看（novel-page-view.js）：网页书源用这个网站自己的会话 */
+  select('[data-source-original]').onclick = () => openPageView({ esc, locale, url: book.url || website?.url,
+    pages: website ? websitePages(api, website) : shelfPages(api), toast, onWebNovel });
   select('[data-source-file]').onclick = onLocal;
   select('[data-source-account-settings]')?.addEventListener('click', onSettings);
   download.onclick = () => {
@@ -546,7 +548,7 @@ export async function waitWebsiteAuth(api, site, reason, state, signal) {
   return false;
 }
 
-function bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead, onRefresh, signal, reason, authUrl, state }) {
+function bindWebsiteDiscovery(host, { website, api, esc, w, locale, toast, onImported, onRead, onRefresh, signal, reason, authUrl, state }) {
   const open = host.querySelector('[data-website-open]');
   const status = host.querySelector('[data-website-status]');
   const book = host.querySelector('[data-website-book]');
@@ -579,7 +581,7 @@ function bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead
       if (reason) {
         status.textContent = w.authWaiting;
         if (await waitWebsiteAuth(api, website, reason, { ...state, authUrl }, signal)) onRefresh?.();
-      } else await request('open');
+      } else openPageView({ esc, locale, url: website.url, pages: websitePages(api, website), toast });
     }
     catch (error) { toast(errorText(w, error.message, w.unavailable)); }
     finally { if (!signal.aborted) open.disabled = false; }
@@ -589,7 +591,7 @@ function bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead
   else void refresh();
 }
 
-async function mountWebsiteSettings(host, { api, esc, w, toast }) {
+async function mountWebsiteSettings(host, { api, esc, w, locale, toast }) {
   host.innerHTML = `<h3 class="ns-title">${esc(w.websiteTitle)}</h3>
     <form class="ns-card" data-website-form>
       <label class="ns-row"><span class="ns-label">${esc(w.websiteName)}</span><input name="name" maxlength="60"></label>
@@ -655,6 +657,7 @@ async function mountWebsiteSettings(host, { api, esc, w, toast }) {
     if (!site) return;
     const action = button.dataset.websiteAction;
     if (action === 'edit') { select(site); form.elements.url.focus(); }
+    else if (action === 'open') openPageView({ esc, locale, url: site.url, pages: websitePages(api, site), toast });
     else void run(action, { id: site.id });
   };
   await run('list');
@@ -801,9 +804,9 @@ export async function mountNovelSourceSettings(host, { api, invoke, locale, esc,
   signOut.onclick = () => run('logout', accountOrigin(), w.unavailable);
   check.onclick = () => run('verify', accountOrigin(), w.unavailable);
   host.querySelector('[data-account-site]').onclick = () => {
-    if (current?.accountOrigin) api('novel_source_open', { url: current.accountOrigin }).catch(() => toast(w.unavailable));
+    if (current?.accountOrigin) openPageView({ esc, locale, url: current.accountOrigin, pages: shelfPages(api), toast });
   };
   await Promise.all([mountDownloadSettings(host.querySelector('[data-download-settings]'), { api, invoke, locale, toast }),
-    run('get', {}, w.unavailable), mountWebsiteSettings(host.querySelector('[data-website-settings]'), { api, esc, w, toast }),
+    run('get', {}, w.unavailable), mountWebsiteSettings(host.querySelector('[data-website-settings]'), { api, esc, w, locale, toast }),
     mountWebSourceSettings(host.querySelector('[data-web-sources-host]'), { api, locale, esc, toast })]);
 }

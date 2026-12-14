@@ -7,6 +7,10 @@ const { windowTitle } = require('../../browser/titles.cjs');
 const { attachEditionAliases } = require('../editions.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { publicLookup, requestStream } = require('./book-site.cjs');
+const { READ } = require('../../browser/readable.cjs');
+const { CHALLENGE } = require('../../browser/site-browser.cjs');
+
+const challenged = browser => browser.evaluate(`${CHALLENGE}.test(document.title) || !!document.querySelector('#challenge-form, #cf-challenge-running, .cf-turnstile')`).catch(() => false);
 
 const CATALOG_LIMIT = 24;
 const URL_LIMIT = 2048;
@@ -334,18 +338,23 @@ async function beginAuth(state, options, reason, query) {
       while (state.auth === 'pending' && Date.now() < deadline && !browser.exited()) {
         await new Promise(resolve => setTimeout(resolve, 2300));
         state.cookies = await browser.sessionCookies();
-        const result = await discover(state, browser, options, query);
-        if (!result.adapter) continue;
-        if (reason === 'manual' && result.adapter !== 'api') continue;
-        if (book && !await canResumeDownload(browser, origin, book)) continue;
-        if (['login', 'manual'].includes(reason) && result.adapter === 'api') {
-          const profile = await request(browser, origin, origin + '/eapi/user/profile', 'api');
-          if (!profile.json?.user?.id && !profile.json?.user?.user_id &&
-              !profile.json?.response?.user?.id && !profile.json?.response?.user_id) continue;
+        /* 书架里看的一页（web/novel-page-view.js）：验证过了、页面加载完就算 */
+        if (reason === 'page') {
+          if (await challenged(browser) || !await browser.evaluate('document.readyState === "complete"').catch(() => false)) continue;
+        } else {
+          const result = await discover(state, browser, options, query);
+          if (!result.adapter) continue;
+          if (reason === 'manual' && result.adapter !== 'api') continue;
+          if (book && !await canResumeDownload(browser, origin, book)) continue;
+          if (['login', 'manual'].includes(reason) && result.adapter === 'api') {
+            const profile = await request(browser, origin, origin + '/eapi/user/profile', 'api');
+            if (!profile.json?.user?.id && !profile.json?.user?.user_id &&
+                !profile.json?.response?.user?.id && !profile.json?.response?.user_id) continue;
+          }
         }
         if (state.auth !== 'pending') return;
-        // Continue from the verified browser context, including its session-only cookies.
-        await browser.hide().catch(() => {});
+        // The window goes away; the hidden session started next carries on with its cookies (same profile, session ones restored).
+        if (state.browser === browser) await closeBrowser(state);
         if (state.auth === 'pending') state.auth = 'ready';
         return;
       }
@@ -373,12 +382,34 @@ async function handle(options, input) {
     state.catalogue.clear();
     return { loggedOut: true };
   }
-  if (operation === 'openBrowser') {
-    const browser = await ensureBrowser(state, options, true);
-    await browser.title(windowTitle('site', input.locale, new URL(options.url).hostname)).catch(() => {});
-    await browser.show().catch(() => {});
-    if (input.bookId && state.items.get(input.bookId)?.url) await browser.navigate(state.items.get(input.bookId).url);
-    return { opened: true };
+  /* 网站上的一页读成书架自己的界面（web/novel-page-view.js）：用这个网站的后台会话，登录和验证都在里面 */
+  if (operation === 'page') {
+    if (state.auth === 'pending') return { auth: 'verify', pending: true };
+    if (state.auth === 'closed') { state.auth = ''; return { auth: 'verify', closed: true }; }
+    const target = safeUrl(input.url || state.items.get(String(input.bookId || ''))?.url || options.url, options.url);
+    if (!target) throw Error('URL_NOT_ALLOWED');
+    const browser = await ensureBrowser(state, options);
+    const result = await browser.navigate(target);
+    if (result?.errorText) throw Error(networkErrors.find(([pattern]) => pattern.test(result.errorText))?.[1] || 'BOOK_SITE_UNAVAILABLE');
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (await browser.evaluate('document.readyState !== "loading" && location.href !== "about:blank"').catch(() => false)) break;
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    for (let attempt = 0; attempt < 16 && await challenged(browser); attempt++) await new Promise(resolve => setTimeout(resolve, 750));
+    if (await challenged(browser)) return { auth: 'verify', authUrl: target, url: target, site: new URL(target).hostname };
+    const page = await browser.evaluate(READ, 30000).catch(() => null);
+    return page && page.kind !== 'none' ? page : { fallback: true, url: target, site: new URL(target).hostname };
+  }
+  /* 网页里的 EPUB / PDF 链接：在后台会话里下载，下完由 websites.cjs 的目录监视导入书架 */
+  if (operation === 'fetch') {
+    const target = safeUrl(input.url, options.url);
+    if (!target) throw Error('URL_NOT_ALLOWED');
+    const browser = await ensureBrowser(state, options);
+    const result = await browser.navigate(target);
+    if (result?.isDownload) return { downloading: true };
+    if (await challenged(browser)) return { auth: 'verify', authUrl: target };
+    if (await browser.evaluate("!!document.querySelector('input[type=password]')").catch(() => false)) return { auth: 'login', authUrl: target };
+    throw Error('BOOK_SITE_DOWNLOAD_LINK');
   }
   if (operation === 'browse') {
     const browser = await ensureBrowser(state, options);

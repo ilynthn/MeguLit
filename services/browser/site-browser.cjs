@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 游戏库下载站的内置浏览器（2026-12-14 店主：不跳系统浏览器，也不要让人觉得 MeguLit 里单开了个浏览器）。会话本身是
-   services/browser/session.cjs，这里只管游戏库怎么用它：
-   - 后台会话（无窗口）替站点规则（site-rules.cjs）打开页面、读列表和资源链接；
-   - 窗口只在三种时候出现，都是无地址栏的 app 窗口，标题写明为什么出现：站点要人机验证 / 登录（完成后自动收回）、资源在网盘
-     页上要用户点一下下载、规则读不了的站（常用下载站按钮的退路）；
+/* 读网站的内置浏览器（2026-12-14 店主：不跳系统浏览器，也不要让人觉得 MeguLit 里单开了个浏览器）。会话本身是
+   session.cjs；游戏库下载站（remote-games，cache/remote-game-sites）和书架的网页（novel/pages.cjs，cache/novel-pages）各用一份：
+   - 后台会话（无窗口）打开页面，交给调用方的页面脚本读成 MeguLit 自己的界面（站点规则 site-rules.cjs、readable.cjs）；
+   - 窗口只在站点要人机验证 / 登录时出现（完成后自动收回），以及游戏库里要用户在网盘页上点下载、规则读不了的站这两种退路，
+     都是无地址栏的 app 窗口，标题写明为什么出现；
    - 窗口里开始的每个下载都由 MeguLit 接管：落到下载目录旁的 .megulit-browser，进度进下载面板，完成后解压入库
-     （downloads.cjs viaBrowser）。窗口和后台会话各用 MeguLit cache 下自己的配置目录，验证或登录后把 cookie 交给后台会话。 */
+     （remote-games/downloads.cjs viaBrowser）。窗口和后台会话各用自己的配置目录，验证或登录后把 cookie 交给后台会话。 */
 const fs = require('node:fs'), path = require('node:path');
-const { startBrowser } = require('../browser/session.cjs');
-const { browserPath, launchArgs, initializeProfile } = require('../browser/profile.cjs');
-const { error } = require('../remote-connections.cjs');
-const { windowTitle } = require('../browser/titles.cjs');
+const { startBrowser } = require('./session.cjs');
+const { browserPath, launchArgs, initializeProfile } = require('./profile.cjs');
+const { windowTitle } = require('./titles.cjs');
 
 const CHALLENGE = /just a moment|attention required|checking your browser|请稍候|請稍候/i;
 const WAIT = { verify:5 * 60000, download:20 * 60000 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms).unref?.());
 class SiteBrowser {
-  constructor(root, { start = startBrowser, binary = () => browserPath(), folder, onCapture = () => {}, locale = () => 'zh' } = {}) {
+  /* dir: the profiles' folder under MeguLit's cache (one per user of this class); fail: code → the caller's own error;
+     downloads:false leaves the window's downloads to the browser (the shelf has nothing to take them into) */
+  constructor(root, { start = startBrowser, binary = () => browserPath(), folder, onCapture = () => {}, locale = () => 'zh',
+    dir = 'remote-game-sites', fail = code => Error('BROWSER_' + code), downloads = true } = {}) {
     this.root = root; this.start = start; this.binary = binary; this.onCapture = onCapture; this.locale = locale;
-    this.folder = folder || (() => path.join(root, 'cache', 'remote-game-sites', 'downloads'));
-    this.profiles = { hidden:path.join(root, 'cache', 'remote-game-sites', 'hidden'), window:path.join(root, 'cache', 'remote-game-sites', 'window') };
+    this.error = fail; this.downloads = downloads;
+    this.folder = folder || (() => path.join(root, 'cache', dir, 'downloads'));
+    this.profiles = { hidden:path.join(root, 'cache', dir, 'hidden'), window:path.join(root, 'cache', dir, 'window') };
     this.hidden = null; this.window = null; this.opening = {}; this.queue = Promise.resolve();
     this.captures = new Map(); this.waiters = []; this.cookies = [];
   }
@@ -32,10 +35,12 @@ class SiteBrowser {
     this.opening[kind] = (async () => {
       initializeProfile(this.profiles[kind]);
       let binary;
-      try { binary = this.binary(); } catch { throw error('BROWSER'); }
+      try { binary = this.binary(); } catch { throw this.error('BROWSER'); }
       const browser = await this.start(binary, launchArgs(this.profiles[kind]), kind === 'window' ? { visible:true, app:true } : { visible:false });
       if (kind === 'hidden' && this.cookies.length) await browser.restoreCookies(this.cookies).catch(() => {});
-      this.watch(browser);
+      /* downloads:false (the shelf): nothing takes the window's downloads, the session only forgets an exited browser */
+      if (this.downloads) this.watch(browser);
+      else browser.onExit(() => { if (this[kind] === browser) this[kind] = null; });
       this[kind] = browser;
       return browser;
     })();
@@ -64,10 +69,10 @@ class SiteBrowser {
       capture.received = receivedBytes || 0; capture.total = totalBytes || capture.total;
       for (const listener of capture.listeners) listener(capture);
       if (state === 'completed') { this.captures.delete(guid); capture.settle.resolve(capture); }
-      if (state === 'canceled') { this.captures.delete(guid); capture.settle.reject(error('CANCELLED')); }
+      if (state === 'canceled') { this.captures.delete(guid); capture.settle.reject(this.error('CANCELLED')); }
     });
     browser.onExit(() => {
-      for (const [guid, capture] of this.captures) { this.captures.delete(guid); capture.settle.reject(error('CANCELLED')); }
+      for (const [guid, capture] of this.captures) { this.captures.delete(guid); capture.settle.reject(this.error('CANCELLED')); }
       for (const waiter of this.waiters.splice(0)) waiter(null);
       if (this.window === browser) this.window = null;
       if (this.hidden === browser) this.hidden = null;
@@ -84,17 +89,18 @@ class SiteBrowser {
     if (this.hidden && !this.hidden.exited()) await this.hidden.restoreCookies(cookies).catch(() => {});
   }
   /* one page at a time in the hidden session: load url, run the page script, pop the window when the site asks for a check */
-  read(url, script, signal) {
-    const run = this.queue.then(() => this.readNow(url, script, signal));
+  /* verify:false — a check that stays throws CHALLENGE instead of popping the window, so the caller can say why first */
+  read(url, script, signal, { verify = true } = {}) {
+    const run = this.queue.then(() => this.readNow(url, script, signal, verify));
     this.queue = run.catch(() => {});
     return run;
   }
-  async readNow(url, script, signal) {
+  async readNow(url, script, signal, verify = true) {
     for (let attempt = 0; ; attempt++) {
       signal?.throwIfAborted();
       const browser = await this.session('hidden');
       const result = await browser.navigate(url);
-      if (result?.errorText) throw error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK');
+      if (result?.errorText) throw this.error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK');
       for (let i = 0; i < 40; i++) {
         if (await browser.evaluate('document.readyState !== "loading" && location.href !== "about:blank"').catch(() => false)) break;
         await sleep(150);
@@ -102,7 +108,7 @@ class SiteBrowser {
       // a check that passes by itself (Cloudflare's JS check) clears in a few seconds; only one that stays needs the user
       for (let i = 0; i < 16 && await this.challenged(browser); i++) await sleep(750);
       if (await this.challenged(browser)) {
-        if (attempt) throw error('CHALLENGE');
+        if (attempt || !verify) throw this.error('CHALLENGE');
         await this.verify(url, signal);
         continue;
       }
@@ -128,7 +134,7 @@ class SiteBrowser {
           await browser.evaluate('document.readyState === "complete"').catch(() => false);
         if (passed) { await this.handOver(url); return; }
       }
-      throw error(browser.exited() ? 'CANCELLED' : 'CHALLENGE');
+      throw this.error(browser.exited() ? 'CANCELLED' : 'CHALLENGE');
     } finally {
       if (!browser.exited() && !this.captures.size) await browser.close().catch(() => {});
     }
@@ -146,12 +152,12 @@ class SiteBrowser {
     await browser.show().catch(() => {});
     let timer, onAbort;
     const capture = await Promise.race([claimed, new Promise((_, reject) => {
-      timer = setTimeout(() => { drop(); reject(error('TIMEOUT')); }, WAIT.download);
+      timer = setTimeout(() => { drop(); reject(this.error('TIMEOUT')); }, WAIT.download);
       onAbort = () => { drop(); reject(signal.reason); };
       signal?.addEventListener('abort', onAbort, { once:true });
     })]).catch(async e => { await this.idle(); throw e; })
       .finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
-    if (!capture) throw error('CANCELLED');
+    if (!capture) throw this.error('CANCELLED');
     return this.follow(capture, { signal, onProgress });
   }
   /* a file the drive hands out directly (a share's own download link): downloaded by the hidden session, no window at all */
@@ -164,17 +170,17 @@ class SiteBrowser {
       const browser = await this.session('hidden');
       this.waiters.push(claim);
       const result = await browser.navigate(url);
-      if (result?.errorText && !result.isDownload) { drop(); throw error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK'); }
+      if (result?.errorText && !result.isDownload) { drop(); throw this.error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK'); }
     });
     this.queue = start.catch(() => {});
     return start.then(async () => {
       let timer, onAbort;
       const capture = await Promise.race([claimed, new Promise((_, reject) => {
-        timer = setTimeout(() => { drop(); reject(error('FORMAT')); }, 60000);
+        timer = setTimeout(() => { drop(); reject(this.error('FORMAT')); }, 60000);
         onAbort = () => { drop(); reject(signal.reason); };
         signal?.addEventListener('abort', onAbort, { once:true });
       })]).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
-      if (!capture) throw error('CANCELLED');
+      if (!capture) throw this.error('CANCELLED');
       return this.follow(capture, { signal, onProgress });
     });
   }

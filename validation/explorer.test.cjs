@@ -32,7 +32,7 @@ test('the browser gets the whole address in quotes',()=>{
  }
  const s=start();assert.throws(()=>browse('not an address',s.spawn),{code:'ERR_INVALID_URL'});assert.equal(s.calls.length,0);
 });
-/* the shelf's pages open in a MeguLit window, not through explorer.exe: validation/shelf-pages-window.test.cjs */
+/* the shelf's pages are read into the shelf's own view, not opened through explorer.exe: validation/shelf-pages-native.test.cjs */
 test('a path that would end the quotes starts nothing',()=>{
  for(const run of [reveal,open]){const s=start();assert.throws(()=>run('C:\\a" /root,"C:\\b',s.spawn),/INVALID_PATH/);assert.equal(s.calls.length,0);}
 });

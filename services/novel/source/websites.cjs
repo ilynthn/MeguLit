@@ -195,7 +195,7 @@ async function dispatch(request, ctx) {
     writeSites(root, readSites(root).filter(site => site.id !== id));
     return { sites: readSites(root) };
   }
-  if (operation === 'open' || ['browse', 'cover', 'download', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
+  if (['browse', 'cover', 'download', 'page', 'fetch', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
     const site = accessibleSites(root).find(item => item.id === id);
     if (!site) throw Error('NOVEL_WEBSITE_NOT_FOUND');
     const provider = builtin.providerFor(site.url);
@@ -203,8 +203,8 @@ async function dispatch(request, ctx) {
     const options = browserOptions(root, site);
     const proxy = site?.mode === 'proxy' ? bookSite.readConfig(root).proxy : '';
     options.titleVariants = (query, books) => bookSite.titleVariants(query, { root, runtime, db }, proxy, books);
-    if (['open', 'download', 'authenticate'].includes(operation)) watch(root, runtime);
-    return catalog.handle(options, { ...request, locale: interfaceLocale(root, request.locale), operation: operation === 'open' ? 'openBrowser' : operation });
+    if (['fetch', 'download', 'authenticate'].includes(operation)) watch(root, runtime);
+    return catalog.handle(options, { ...request, locale: interfaceLocale(root, request.locale) });
   }
   if (operation === 'status') {
     if (!accessibleSites(root).some(site => site.id === id)) throw Error('NOVEL_WEBSITE_NOT_FOUND');

@@ -378,14 +378,6 @@ async function discoverAt(request, { root, db, runtime }, config) {
   }
 }
 
-function openSite(request, { root }) {
-  const url = new URL(request.url);
-  configuredOrigin(readConfig(root), url.origin);
-  if (url.username || url.password ||
-      !/^\/(?:$|s\/|book\/)/.test(url.pathname)) throw Error('BOOK_SITE_INVALID_ORIGIN');
-  return require('../pages.cjs').open(root, url.href, request.locale);
-}
-
 async function profile(config, cookie) {
   if (!cookie) return { status: 'signedOut', signedIn: false, hasSession: false };
   try {
@@ -576,4 +568,4 @@ async function download(request, { root, db, openDb, signal }, report = () => {}
   }
 }
 
-module.exports = { discover, search: discover, test: discover, configuration, detail, titleVariants, bookRef, readConfig, configForOrigin, connectionRoutes, jsonRequest, requestStream, publicLookup, openSite, cover, download };
+module.exports = { discover, search: discover, test: discover, configuration, detail, titleVariants, bookRef, readConfig, configForOrigin, connectionRoutes, jsonRequest, requestStream, publicLookup, cover, download };

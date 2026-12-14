@@ -125,7 +125,7 @@ function kunSite(t) {
 
 test('按规则读站：作品列表、资源条目（站点写的名字和生肉/汉化标签）、站内搜索；网盘文件原生列出、不开窗口直接下载，读不了的网盘才在窗口里下载，都由 MeguLit 接管并解压', { skip:!edgeBinary }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-browser-live-')), origin = await kunSite(t);
-  const { SiteBrowser } = require('../services/remote-games/site-browser.cjs');
+  const { SiteBrowser } = require('../services/browser/site-browser.cjs');
   const { startBrowser } = require('../services/browser/session.cjs');
   const rules = require('../services/remote-games/site-rules.cjs');
   const { Downloads } = require('../services/remote-games/downloads.cjs');
