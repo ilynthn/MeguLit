@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 阅读层译文守卫竞态：CPU 紧张时 600 ms 补问先于该行 220 ms 延迟请求发出，带着上一行序号（translation-guard.test.cjs 偶发） | — | t3/fix-translation-guard-race | 12-15 | 在做 |
 | 魚魚棟 · Claude | ハミダシクリエイティブ（常轨脱离Creative）隐藏原文后阅读层只画出最后一个字（「い」/「是的」）：Artemis2 字形片段被当成行，整句被截成最后一字 | — | t3/alt-t-hide-original-partial-lines | 12-15 | 等 CI #2335 |
 | 魚魚棟 · Claude | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）Steam 版：阅读层、翻译、记录带着 <CLT 4>…<CLT> 显示控制码（QQ 群友日志）；Spike Chunsoft 引擎层 source.stripCodes 剥掉 | — | t3/danganronpa-clt-tag-strip | 12-15 | 等 CI #2325 |
 | 魚魚棟 · Claude | 下载站做成 shinnku 式原生目录：后台浏览器会话按站点规则读 otoame / touchgal / kungal 的作品、资源和站内搜索，下载在无地址栏的 MeguLit 窗口里由 MeguLit 接管进下载面板；规则读不了的站和聚合搜索「打开网页」也只开 MeguLit 窗口，不再跳系统浏览器；书架网页书源下一个 PR | — | t3/download-sites-inline-browser | 12-15 | 等 CI #2328、#2331（书架网页入口，叠在 #2328 上） |
