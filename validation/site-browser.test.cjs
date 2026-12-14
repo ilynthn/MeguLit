@@ -42,7 +42,7 @@ function fakeProcesses(edge) {
       'Target.attachToTarget': () => ({ sessionId:'s' }),
       'Browser.getVersion': () => ({ userAgent:'Mozilla/5.0 Chrome/150.0.0.0' }),
       'Page.navigate': ({ url }) => { launch.navigated.push(url); page.title = new URL(url).hostname; return { frameId:'f' }; },
-      'Page.addScriptToEvaluateOnNewDocument': ({ source }) => { launch.titles.push(/const text = ("[^"]*")/.exec(source)?.[1]); return {}; },
+      'Page.addScriptToEvaluateOnNewDocument': ({ source }) => { launch.titles.push(/__megulitTitle = ("[^"]*")/.exec(source)?.[1]); return { identifier:String(launch.titles.length) }; },
       'Runtime.evaluate': () => ({ result:{ value:page.title } }),
       'Browser.getWindowForTarget': () => ({ windowId:1 }),
       'Browser.setWindowBounds': ({ bounds }) => { launch.windowState = bounds.windowState; return {}; },
@@ -212,6 +212,12 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   assert.equal(await browser.window.evaluate('location.pathname'), '/pan/s2', 'the picked resource’s drive link, opened in the MeguLit window');
   assert.match(await browser.window.evaluate('document.title'), /在 MeguLit 中下载：【汉化】宠物侦探（提取码 wxyz）/);
   for (let i = 0; i < 100 && !(await browser.window.evaluate('!!document.getElementById("dl")').catch(() => false)); i++) await new Promise(r => setTimeout(r, 100));
+  // a second title on the same window (the next download, or a check before it) replaces the first; the two never fight
+  await browser.window.title('第二个标题');
+  await browser.window.navigate(origin + '/pan/s2');
+  for (let i = 0; i < 100 && !(await browser.window.evaluate('!!document.getElementById("dl")').catch(() => false)); i++) await new Promise(r => setTimeout(r, 100));
+  assert.equal(await browser.window.evaluate('document.title'), '第二个标题');
+  assert.equal(await browser.window.evaluate('[...document.querySelectorAll("title")].map(t => t.textContent).join()'), '第二个标题', 'the page still answers');
   await browser.window.evaluate('document.getElementById("dl").click()');
   for (let i = 0; i < 150 && !['done', 'error', 'unrecognized'].includes(downloads.jobs[0].status); i++) await new Promise(r => setTimeout(r, 100));
   const done = downloads.state().jobs.find(j => j.id === job.id);

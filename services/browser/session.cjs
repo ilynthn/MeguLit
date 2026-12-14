@@ -101,7 +101,7 @@ async function startBrowser(binary, args, { visible, app = false, agent }) {
     const { targetId } = page || await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const command = (method, params, wait) => send(method, params, sessionId, wait);
-    let userAgent = '';
+    let userAgent = '', titleScript = null;
     if (!visible) {
       // Sites tie verification to the User-Agent, so the hidden session presents the same one as the visible window.
       ({ userAgent } = await send('Browser.getVersion'));
@@ -134,15 +134,21 @@ async function startBrowser(binary, args, { visible, app = false, agent }) {
       /* every download of this browser goes to folder, named by its guid; the events say when each begins, moves and ends */
       takeDownloads: folder => send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: folder, eventsEnabled: true }),
       cancelDownload: guid => send('Browser.cancelDownload', { guid }),
-      /* the window's title stays this text on every page it loads (the app window shows only a title, no address bar) */
+      /* the window's title stays this text on every page it loads (the app window shows only a title, no address bar). A later
+         call replaces the text: one lock per page reads it, so two titles never take turns rewriting each other. */
       async title(text) {
-        const source = `(() => { const text = ${JSON.stringify(String(text))};
-          try { Object.defineProperty(Document.prototype, 'title', { configurable: true, get: () => text, set: () => {} }); } catch {}
-          const apply = () => { for (const node of document.querySelectorAll('title')) if (node.textContent !== text) node.textContent = text;
-            if (!document.querySelector('title') && document.head) document.head.append(Object.assign(document.createElement('title'), { textContent: text })); };
-          apply(); new MutationObserver(apply).observe(document, { subtree: true, childList: true, characterData: true }); })()`;
+        const source = `(() => { window.__megulitTitle = ${JSON.stringify(String(text))};
+          if (!window.__megulitTitleLock) {
+            const apply = window.__megulitTitleLock = () => { const text = window.__megulitTitle;
+              for (const node of document.querySelectorAll('title')) if (node.textContent !== text) node.textContent = text;
+              if (!document.querySelector('title') && document.head) document.head.append(Object.assign(document.createElement('title'), { textContent: text })); };
+            try { Object.defineProperty(Document.prototype, 'title', { configurable: true, get: () => window.__megulitTitle, set: () => {} }); } catch {}
+            new MutationObserver(apply).observe(document, { subtree: true, childList: true, characterData: true });
+          }
+          window.__megulitTitleLock(); })()`;
         await command('Page.enable');
-        await command('Page.addScriptToEvaluateOnNewDocument', { source });
+        if (titleScript) await command('Page.removeScriptToEvaluateOnNewDocument', { identifier: titleScript }).catch(() => {});
+        ({ identifier: titleScript } = await command('Page.addScriptToEvaluateOnNewDocument', { source }));
         await evaluate(source).catch(() => {});
       },
       async sessionCookies() {
