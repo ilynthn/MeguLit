@@ -148,3 +148,27 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   await type('');
   await until(`!${panel} || ${panel}.hidden`, '清空后在线收起');
 });
+
+/* 统一库（管理视图）用的是同一个框、同一套 search-all.js：在线结果放进主区工具条下面的一格（随页面滚动），不浮在胶囊下面盖住
+   「搜索结果」标题和排序；主区重画（换排序）后还在那一格、结果不丢；换回旧视图时回到胶囊下面 */
+test('管理视图：在线结果放在主区工具条下面，不盖住工具条，重画后还在；换回旧视图回到胶囊下面', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const type = text => edge.evaluate(`(()=>{const i=document.querySelector('#game-search');i.focus();i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()`);
+  const panel = "document.querySelector('.main [data-library-online]')";
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());localStorage.setItem('megulit-library-view','manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-toolbar')", '管理视图');
+  await type('霧の館');
+  await until(`!!${panel} && ${panel}.dataset.state==='found'`, '在线结果到了');
+  const place = () => edge.evaluate(`(()=>{const p=${panel},r=p.getBoundingClientRect(),bar=document.querySelector('#library-results .lm-toolbar').getBoundingClientRect();
+    return { slot: p.parentElement.className, below: r.top >= bar.bottom - 1, status: p.querySelector('[data-lo-status]').textContent };})()`);
+  assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '在线结果在主区工具条下面那一格');
+  await edge.evaluate("(()=>{const s=document.querySelector('#library-results [data-pref=sort]');s.value='recent';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()");
+  await until("document.querySelector('#library-results [data-pref=sort]').value==='recent'", '换了排序');
+  assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '主区重画后在线结果还在原处，没丢');
+  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('home');1");
+  await sleep(300);
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#game-search')&&!document.querySelector('#library-results.lib-manage')", '列表视图');
+  await type('霧の');
+  await until(`!!${panel} && !${panel}.hidden && ${panel}.parentElement.classList.contains('main')`, '旧视图里在线结果回到胶囊下面');
+});
