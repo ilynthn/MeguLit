@@ -533,6 +533,8 @@ async function dispatch(request,runtime=null) {
   /* E456 (2026-11-11): every action is awaited before the database closes; a handler that returned its promise unawaited (learning_level_set) ran on a closed database ("database is not open") */
   try {return await (async()=>{
     if(String(request.action).startsWith('series_'))return require('./series.cjs').handle(db,root,request);
+    /* 2026-12-15 作品库的合集（统一库阶段 3，services/library-collections.cjs） */
+    if(String(request.action).startsWith('library_collection'))return require('./library-collections.cjs').handle(db,root,request);
     /* 2026-11-13 card wall (services/card-wall.cjs) */
     if(String(request.action).startsWith('cards_'))return require('./card-wall.cjs').handle(db,root,request);
     if(['story_list','story_graph','story_image'].includes(request.action))return await require('./story-progress.cjs').handle(db,root,request);

@@ -22,6 +22,7 @@ import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing }
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
+import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
 import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
 
 /* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
@@ -33,7 +34,6 @@ const bookHeadText = {
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
-const SHELF_LAYOUT_KEY = 'megulit-novel-shelf-layout';
 const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
 const HUB_KEY = 'megulit-novel-hub';
 /* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口。
@@ -72,20 +72,6 @@ function readChoice(storageKey, options) {
     if (options.includes(key)) return key;
   } catch { /* Storage can be unavailable. */ }
   return options[0];
-}
-
-function readShelfLayout() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SHELF_LAYOUT_KEY) || '{}');
-    return {
-      order: new Map(Object.entries(saved.order || {}).filter(([, ids]) => Array.isArray(ids))),
-      standalone: new Set(Array.isArray(saved.standalone) ? saved.standalone : []),
-      collections: Array.isArray(saved.collections) ? saved.collections.filter(group =>
-        group && typeof group.id === 'string' && typeof group.title === 'string' && Array.isArray(group.books)) : []
-    };
-  } catch {
-    return { order: new Map(), collections: [], standalone: new Set() };
-  }
 }
 
 
@@ -705,27 +691,9 @@ export async function mountNovel(main, ctx) {
 
   function shelfEntries() {
     const data = new Map(shelf.books.map(book => [book.id, book]));
-    const editionIds = new Map(shelf.books.flatMap(book => (book.editions || []).map(edition => [edition.id, book.id])));
-    const resolve = id => data.has(id) ? id : editionIds.get(id);
-    const standalone = new Set([...shelfLayout.standalone].map(resolve));
-    const assigned = new Set();
-    const collections = [];
-    const savedGroups = new Map(shelfLayout.collections.map(group => [group.id, group]));
-    const automatic = new Map((shelf.collections || []).map(group => [group.id, group]));
-    const manualMembers = new Set(shelfLayout.collections.flatMap(group => group.books.map(resolve)).filter(Boolean));
-    const eligibleAutomatic = id => !standalone.has(id) && !manualMembers.has(id);
-    const groups = [...savedGroups.values(), ...(shelf.collections || []).filter(group => !savedGroups.has(group.id))];
-    for (const group of groups) {
-      const saved = savedGroups.has(group.id);
-      const books = group.books.map(resolve).filter(id => saved || eligibleAutomatic(id));
-      if (group.followsSeries) {
-        books.push(...(automatic.get(group.id)?.books || []).map(resolve).filter(eligibleAutomatic));
-      }
-      const available = [...new Set(books)].filter(id => data.has(id) && !assigned.has(id));
-      if (available.length < 2) continue;
-      collections.push({ ...group, books: available });
-      available.forEach(id => assigned.add(id));
-    }
+    /* 哪些书叠成一摞：和作品库共用 book-stacks.js */
+    const collections = bookStacks(shelf, shelfLayout);
+    const assigned = new Set(collections.flatMap(group => group.books));
     const opened = collections.find(group => group.id === collectionId);
     if (opened) return { collection: opened, books: opened.books.map(id => data.get(id)) };
     collectionId = '';

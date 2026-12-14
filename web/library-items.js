@@ -9,6 +9,8 @@
 export const KINDS = ['gal', 'otome', 'novel', 'comic'];
 export const BOOK_PREFIX = 'book:';
 export const isBookId = id => typeof id === 'string' && id.startsWith(BOOK_PREFIX);
+/* 收藏夹（services/library-collections.cjs）里记的成员 id：书已经带 book: 前缀，游戏加 game: */
+export const itemKey = item => item.isBook ? item.id : 'game:' + item.id;
 
 /* 书在库里的样子：管理视图按游戏的字段排版（标题、封面、上次打开、加入先后），书没有的字段（阅读时长、生词）留 0。
    lastOpenedAt / addedAt 是书架服务给的秒数，直接用；读到哪是书架算好的 progress.percent。 */
