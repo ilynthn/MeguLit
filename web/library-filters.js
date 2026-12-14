@@ -10,7 +10,7 @@ import { embedStatus, embedStatusName } from './embed-status.js';
 const messages = {
   zh: {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选游戏库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
-    kind: { gal: 'Galgame', otome: '乙女游戏' },
+    kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
     facets: { kind: '分类', genres: '类型', themes: '题材', brand: '品牌', length: '时长', year: '年代', play: '游玩', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长' },
     year: { 2020: '2020 年以后', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000 年以前' },
     play: { recent: '最近在玩', earlier: '之前玩过', never: '没开过' },
@@ -21,7 +21,7 @@ const messages = {
   },
   en: {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
-    kind: { gal: 'Galgame', otome: 'Otome' },
+    kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics' },
     facets: { kind: 'Type', genres: 'Genre', themes: 'Theme', brand: 'Brand', length: 'Length', year: 'Year', play: 'Played', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time' },
     year: { 2020: '2020 and later', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: 'Before 2000' },
     play: { recent: 'Playing lately', earlier: 'Played before', never: 'Never opened' },
@@ -32,7 +32,7 @@ const messages = {
   },
   ja: {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
-    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム' },
+    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画' },
     facets: { kind: '種類', genres: 'ジャンル', themes: '題材', brand: 'ブランド', length: '長さ', year: '年代', play: 'プレイ', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間' },
     year: { 2020: '2020年以降', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000年より前' },
     play: { recent: '最近プレイ中', earlier: '以前プレイ', never: '未プレイ' },
@@ -47,7 +47,7 @@ export const filterMessages = locale => messages[locale] || messages.zh;
 /* 每个分面：all 表示多选时要同时具备（类型、题材）；其余多选是「其中之一」。ordered 的按固定顺序排，别的按数量排。 */
 const FACETS = [
   /* 2026-12-14 统一库的第一维：条目类型。游戏按作品资料（services/game-classification.cjs 的 otome 类型）分 Galgame / 乙女，书进库后加小说、漫画 */
-  { key: 'kind', ordered: ['gal', 'otome'] },
+  { key: 'kind', ordered: ['gal', 'otome', 'novel', 'comic'] },
   { key: 'genres', all: true }, { key: 'themes', all: true }, { key: 'brand' },
   { key: 'length', ordered: ['1', '2', '3', '4', '5'] },
   { key: 'year', ordered: ['2020', '2015', '2010', '2005', '2000', '1990'] },
@@ -68,13 +68,17 @@ const yearBucket = year => year >= 2020 ? '2020' : year >= 2015 ? '2015' : year 
 export function gameFacets(game, now = Date.now() / 1000) {
   const work = game.work;
   const played = game.lastPlayedAt || 0;
+  const play = [played || game.readingSeconds ? (now - played <= RECENT_SECONDS ? 'recent' : 'earlier') : 'never'];
+  /* 统一库里的书（library-items.js 的 bookItem）：只有类型（小说 / 漫画，书架服务分好的）和打开过没有；
+     游戏才有的分面（引擎、适配、安装…）书上没有值，勾了这些条件书就不在结果里 */
+  if (game.isBook) return { ...Object.fromEntries(FACETS.map(facet => [facet.key, []])), kind: [game.kind], play };
   return {
     kind: [work?.genres?.includes('otome') ? 'otome' : 'gal'],
     genres: work?.genres || [], themes: work?.themes || [],
     brand: (work?.developers || []).map(item => item.id),
     length: work?.length ? [String(work.length)] : [],
     year: work?.year ? [yearBucket(work.year)] : [],
-    play: [played || game.readingSeconds ? (now - played <= RECENT_SECONDS ? 'recent' : 'earlier') : 'never'],
+    play,
     adapt: [embedStatus(game, 'en').kind],
     engine: game.engine ? [game.engine] : [],
     chinese: work ? [work.chinese ? 'yes' : 'no'] : [],

@@ -4,6 +4,7 @@
    2026-12-14 (owner: 我们现在的这个gal管理界面实在是太丑了 根本不好用 我觉得是时候默认用steam的形式来管理游戏了):
    左侧常驻侧栏 + 右侧最近货架和统一尺寸的封面网格成为默认视图。 */
 import { gameFacets } from './library-filters.js';
+import { KINDS } from './library-items.js';
 
 export const LIBRARY_WALL_KEY = 'megulit-library-wall';
 export const LIBRARY_VIEW_KEY = 'megulit-library-view';
@@ -23,6 +24,14 @@ export function resolveLibraryView(get) {
 
 const DAY = 86400;
 export const RECENT_DAYS = 7;
+/* 侧栏按类型分组（主区选「按类型」时侧栏跟着按类型分）：[{ key: 'kind:gal', kind: 'gal', games }]，组里按名称 */
+export function groupByKind(games, now = Date.now() / 1000, locale = 'zh') {
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base', ignorePunctuation: true });
+  const at = new Map();
+  for (const game of games) { const key = gameFacets(game, now).kind[0]; if (!at.has(key)) at.set(key, []); at.get(key).push(game); }
+  return KINDS.filter(key => at.has(key)).map(key => ({ key: 'kind:' + key, kind: key, games: at.get(key).sort((a, b) => collator.compare(a.title, b.title)) }));
+}
+
 /* 按最近游玩分组（侧栏和主区「按最近游玩」共用）：最近（7 天内）、今年的每个月（本月在前）、往年按年、还没玩过。
    key：recent / m:YYYY-MM / y:YYYY / never；组按时间从近到远排，组里按最后游玩从近到远，没玩过的按名字。 */
 export function playGroup(lastPlayedAt, now = Date.now() / 1000) {
@@ -55,10 +64,13 @@ export function snapSpan(offset, columnWidth, gutter) {
   return Math.max(SIDE_SPANS[0], Math.min(SIDE_SPANS.at(-1), span));
 }
 
-/* 侧栏顶部的范围：单选，和筛选面板（library-filters.js）叠加。值都取自 gameFacets，解释只有一处。 */
-export const SCOPES = ['all', 'installed', 'verified', 'playing', 'collections'];
+/* 侧栏顶部的下拉：先是条目类型（统一库：Galgame / 乙女 / 小说 / 漫画），再是范围；单选，和筛选浮层（library-filters.js）叠加。
+   值都取自 gameFacets，解释只有一处。书没有安装、适配，范围选这些时不在结果里。 */
+export const SCOPES = ['all', ...KINDS, 'installed', 'verified', 'playing', 'collections'];
 export function scopePasses(game, scope, collected, now = Date.now() / 1000) {
   if (!scope || scope === 'all') return true;
+  if (KINDS.includes(scope)) return gameFacets(game, now).kind.includes(scope);
+  if (game.isBook) return scope === 'playing' && gameFacets(game, now).play.includes('recent');
   if (scope === 'installed') return !!game.available;
   if (scope === 'collections') return collected.has(game.id);
   const facets = gameFacets(game, now);
@@ -103,7 +115,7 @@ export function gridEntries(games, collections, mode = 'name', locale = 'zh', me
       year: Math.min(...members.map(game => game.work?.year || Infinity)) === Infinity ? 0 : Math.min(...members.map(game => game.work?.year || Infinity)),
       engine: members.find(game => game.engine)?.engine || '', available: members.some(game => game.available) });
   }
-  for (const game of games) if (!taken.has(game.id)) entries.push({ type: 'game', id: game.id, game, title: game.title, lastPlayedAt: game.lastPlayedAt || null,
+  for (const game of games) if (!taken.has(game.id)) entries.push({ type: game.isBook ? 'book' : 'game', id: game.id, game, title: game.title, lastPlayedAt: game.lastPlayedAt || null,
     readingSeconds: game.readingSeconds || 0, characters: game.characters || 0, learnedWords: game.learnedWords || 0, addedOrder: game.addedOrder || 0,
     year: game.work?.year || 0, engine: game.engine || '', available: !!game.available });
   return entries.sort(compareBy(mode, locale));
@@ -111,12 +123,18 @@ export function gridEntries(games, collections, mode = 'name', locale = 'zh', me
 
 /* 主区分组：none 不分组；play 按最近游玩（同侧栏）；engine 按引擎（没有引擎的放最后）；series 按合集，每个合集一节，不在合集里的放最后。
    series 分组时合集按成员展开（每部单独一张卡），别的分组里合集仍是一张卡。 */
-export const GROUPINGS = ['none', 'play', 'engine', 'series'];
+export const GROUPINGS = ['none', 'play', 'kind', 'engine', 'series'];
 export function groupEntries(entries, grouping, { now = Date.now() / 1000, locale = 'zh', collections = null, games = [] } = {}) {
   if (grouping === 'play') {
     const at = new Map();
     for (const entry of entries) { const key = playGroup(entry.lastPlayedAt, now); if (!at.has(key)) at.set(key, []); at.get(key).push(entry); }
     return orderPlayGroups([...at.keys()]).map(key => ({ key, entries: at.get(key) }));
+  }
+  /* 按类型：Galgame / 乙女 / 小说 / 漫画（合集卡按第一部的类型） */
+  if (grouping === 'kind') {
+    const at = new Map();
+    for (const entry of entries) { const key = gameFacets(entry.game || entry.games[0], now).kind[0]; if (!at.has(key)) at.set(key, []); at.get(key).push(entry); }
+    return KINDS.filter(key => at.has(key)).map(key => ({ key: 'kind:' + key, kind: key, entries: at.get(key) }));
   }
   if (grouping === 'engine') {
     const at = new Map();
