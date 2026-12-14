@@ -68,7 +68,7 @@ const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-
 const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
-const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;
+const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
 const libraryCopy=()=>({zh:{refresh:'刷新游戏库',settings:'游戏库设置',done:'游戏库已刷新',added:n=>'已发现 '+n+' 个新游戏'},en:{refresh:'Refresh library',settings:'Library settings',
  done:'Library refreshed',added:n=>'Found '+n+' new games'},ja:{refresh:'ライブラリを更新',settings:'ライブラリ設定',done:'ライブラリを更新しました',added:n=>n+' 件の新しいゲームを追加'}}[locale]);
 function libraryBusyState(busy){libraryBusy=busy;const button=document.querySelector('#refresh-library');if(button){button.disabled=busy;button.setAttribute('aria-busy',
@@ -506,12 +506,16 @@ function library(){
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
+  /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
+  libraryOnline?.close();libraryOnline=null;
+  import('./library-online.js').then(m=>{if(!input.isConnected)return;libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length;},
+   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames()});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
-  let searchTimer=0;input.addEventListener('input',()=>{search=input.value;main.classList.toggle('searching',!!search);clearTimeout(searchTimer);searchTimer=setTimeout(()=>{
-   if(input.isConnected)renderGames();},140);});
+  let searchTimer=0;input.addEventListener('input',()=>{search=input.value;main.classList.toggle('searching',!!search);libraryOnline?.query(search);clearTimeout(searchTimer);searchTimer=setTimeout(()=>{
+   if(input.isConnected){renderGames();libraryOnline?.sync();}},140);});
   input.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
     event.preventDefault();
@@ -1075,7 +1079,7 @@ const torchLabel=()=>({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]|
 const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：从下载站、网页目录、自己的 NAS、网盘或共享文件夹下载游戏',sub:'常用下载站、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
  en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: download games from download sites, web directories, your own NAS, drive or shared folder',sub:'Download sites, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
  ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：ダウンロードサイト、Web ディレクトリ、自分の NAS やストレージ、共有フォルダーからゲームをダウンロード',sub:'ダウンロードサイト、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
-async function openRemoteStorage(){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
+async function openRemoteStorage(aggregateQuery){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
 function editGame(id){
   const game=model.games.find(g=>g.id===id);
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its
