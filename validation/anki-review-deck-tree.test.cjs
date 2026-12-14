@@ -5,7 +5,7 @@
    「载入当前卡片…完全不知道是干啥的」「每日上限…可以设置 我是吐槽这个设置本身」
    「这个学习界面常驻的成长窗口也不该一直这样在哪都挂最上面 非常丑」
    The deck picker is a tree of Anki's A::B::C decks (each row only its own name, with due / new counts), the deck MeguLit
-   mines into comes first with a short tag and is chosen by default, a search box filters. The page is one picker and one
+   mines into comes first with the MeguLit logo before its name and is chosen by default, a search box filters. The page is one picker and one
    开始复习; 载入当前卡片 and the sync button are gone (the sync runs by itself), the daily limits sit in the 学习设置 fold and
    are still written to Anki, the rest is in 「更多」. The level sits on the 成长 tab instead of a bar over every tab.
    Anki is never reached: AnkiConnect and the desktop transport are stubs. */
@@ -66,12 +66,15 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  const page=JSON.parse(await ev(`JSON.stringify({tree:!!document.querySelector('#review-content .adp-trigger'),select:!!document.querySelector('#review-content select[data-deck]'),
   current:!!document.querySelector('#review-content [data-current]'),links:!!document.querySelector('#review-content .anki-tools'),
   text:document.querySelector('#review-content').innerText,shown:document.querySelector('#review-content .adp-value')?.textContent||'',
-  deck:document.querySelector('#review-content [data-deck]')?.value||'',buttons:[...document.querySelectorAll('#review-content .anki-home button')].filter(b=>b.checkVisibility()).map(b=>b.textContent.trim()||b.getAttribute('aria-label'))})`));
+  deck:document.querySelector('#review-content [data-deck]')?.value||'',mark:(m=>m?{src:m.getAttribute('src'),loaded:m.complete&&m.naturalWidth>0,w:m.getBoundingClientRect().width,h:m.getBoundingClientRect().height,first:m.nextElementSibling?.tagName}:null)(document.querySelector('#review-content .adp-value img.adp-mark')),buttons:[...document.querySelectorAll('#review-content .anki-home button')].filter(b=>b.checkVisibility()).map(b=>b.textContent.trim()||b.getAttribute('aria-label'))})`));
  assert.ok(page.tree,'the deck picker is a tree, not the flat list of full deck paths');
  assert.ok(!page.select&&!page.current&&!page.links,'no flat select, no 载入当前卡片, no row of small links');
  assert.doesNotMatch(page.text,/载入当前卡片|同步单词与复习记录|DECK/,'nothing the owner could not read');
  assert.equal(page.deck,'MeguLit','the deck MeguLit mines into is chosen');
- assert.match(page.shown,/MeguLit.*游戏里加的/,'and marked on the picker');
+ assert.ok(page.mark&&/assets\/megulit-logo\.svg$/.test(page.mark.src)&&page.mark.loaded,'the picker marks it with the MeguLit logo the app already ships: '+JSON.stringify(page.mark));
+ assert.ok(page.mark.h>=12&&page.mark.h<=16&&page.mark.w>0&&page.mark.first==='B','a small logo right before the deck name: '+JSON.stringify(page.mark));
+ assert.equal(page.shown.trim(),'MeguLit','no wording added next to the deck name');
+ assert.doesNotMatch(page.text,/游戏里加的|玩游戏时加的|From your games|ゲームで追加/,'no explanation label');
  assert.match(page.text,/今天复习了 12 张/,'today\'s reviews are said on the review page itself');
  assert.ok(page.buttons.some(b=>/^开始复习\s*33$/.test(b)),'one 开始复习 with the cards left today: '+JSON.stringify(page.buttons));
  assert.ok(page.buttons.length<=3,'picker, 开始复习 and 更多 only: '+JSON.stringify(page.buttons));
@@ -79,9 +82,11 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
 
  await ev("document.querySelector('#review-content .adp-trigger').click()");
  await until("!!document.querySelector('.adp-pop .adp-row')",'the deck tree opens');
- const rows=()=>ev("JSON.stringify([...document.querySelectorAll('.adp-pop .adp-row')].map(r=>({path:r.dataset.path,name:r.querySelector('.adp-name').textContent,level:r.getAttribute('aria-level'),open:r.getAttribute('aria-expanded'),due:r.querySelector('.adp-due')?.textContent,align:getComputedStyle(r.querySelector('.adp-due')).textAlign,nums:getComputedStyle(r.querySelector('.adp-due')).fontVariantNumeric})))").then(JSON.parse);
+ const rows=()=>ev("JSON.stringify([...document.querySelectorAll('.adp-pop .adp-row')].map(r=>({path:r.dataset.path,name:r.querySelector('.adp-name').textContent,mark:!!r.querySelector('.adp-name img.adp-mark[src$=\"assets/megulit-logo.svg\"]'),selected:r.getAttribute('aria-selected'),level:r.getAttribute('aria-level'),open:r.getAttribute('aria-expanded'),due:r.querySelector('.adp-due')?.textContent,align:getComputedStyle(r.querySelector('.adp-due')).textAlign,nums:getComputedStyle(r.querySelector('.adp-due')).fontVariantNumeric})))").then(JSON.parse);
  let list=await rows();
- assert.equal(list[0].path,'MeguLit','the mining deck comes first');assert.match(list[0].name,/游戏里加的/);
+ assert.equal(list[0].path,'MeguLit','the mining deck comes first');assert.equal(list[0].name,'MeguLit','with its plain name');
+ assert.equal(list[0].selected,'true','and is the one chosen');
+ assert.deepEqual(list.filter(r=>r.mark).map(r=>r.path),['MeguLit'],'only the mining deck carries the MeguLit logo');
  assert.deepEqual(list.map(r=>r.path),['MeguLit','TCF French','eggrolls-JLPT10k-v3','蓝宝书N1-N5','Default'],'top-level decks, subdecks folded');
  assert.ok(list.every(r=>!r.name.includes('::')),'each row shows only its own name');
  assert.equal(list.find(r=>r.path==='eggrolls-JLPT10k-v3').open,'false');
