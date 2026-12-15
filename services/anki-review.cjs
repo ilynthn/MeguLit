@@ -111,13 +111,18 @@ class AnkiReviewer{
   /* (user 2026-11-12) a game-voice clip that is silent (music recorded under an unvoiced line, then separated) is
      replaced, once, by the synthesized sentence under the same media name, so the card plays the line again */
   const cache=require('../core/anki-media-cache.cjs');
-  if(this.speak||this.gameVoice)for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
+  // Study cards already bind the recorded source before projection. Their displayed sentence
+  // can be in a different language and cannot identify the recording or a Japanese TTS repair.
+  if(!card?.fields?.StudyKey?.value&&(this.speak||this.gameVoice))for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
+   if(cache.isScript(this.mediaDir,name))continue;
    const buf=Buffer.from(src.slice(src.indexOf(',')+1),'base64');
    const at=html.indexOf(name),before=at<0?'':html.slice(Math.max(0,at-4000),at),m=[...before.matchAll(/<span class="tm-jp">([\s\S]*?)<\/span><span class="tm-play">/g)].pop();
    const text=m?m[1].replace(/<rt>[\s\S]*?<\/rt>|<rp>[\s\S]*?<\/rp>/g,'').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim():'';if(!text||text.length>400)continue;
    /* 2026-11-15 (user: 有的例句和原配音不一致) also a clip recorded under a line the script plays no voice for, or a piece of a
       voiced line (voiceCheck: game-voice recordedFits), is replaced */
-   let wrong=false;try{wrong=!!this.voiceCheck&&!(await this.voiceCheck(text,buf));}catch{}if(!wrong&&!require('../core/voice-trim.cjs').quiet(buf))continue;
+   // An old card has no event id. A collision cannot prove that its audio is wrong.
+   let fits;try{fits=await this.voiceCheck?.(text,buf);}catch{}
+   if(fits===null||fits!==false&&!require('../core/voice-trim.cjs').quiet(buf))continue;
    /* 2026-11-15 (user: 游戏里明明有配音，这里却是 AI 合成) the game's own clip the script names for the line (for a piece of a
       voiced line: the whole line's clip) comes before the synthesized sentence */
    let real=null;try{real=this.gameVoice?await this.gameVoice(text):null;}catch{}

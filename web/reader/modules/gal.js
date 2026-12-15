@@ -14,6 +14,9 @@
   let lineRuby = {}, lineReadings = [];
   const rubyText = text => text.replace(/\s+/g, '');
   function lineAnnotations(text, tokens) {
+    const tag=bridge.studyToolLanguage?.();
+    if(tag!=null)return tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
+      .map(({start,end,reading})=>({start,end,reading}));
     const learned = bridge.gameRuby;
     const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
     const furigana = window.MeguLitFurigana;
@@ -467,7 +470,7 @@
     for (const sentence of targets) {
       const text = sourceText(sentence);
       if (!preferences.furigana || !text) { paint([], sentence, false); continue; }
-      const cacheKey = (bridge.options?.().readingEngine || 'sudachi') + '\0' + text;
+      const cacheKey = rubyKey(text);
       if (sentence.__megulitRubyText === text && sentence.__megulitRubyKey === cacheKey && tokenCache.has(cacheKey)) { paint(tokenCache.get(cacheKey), sentence, false);
        continue; }
       try {
@@ -485,7 +488,7 @@
   // 2026-11-02). Tokenizing starts when the line's text arrives (prefetch); the island page awaits prepareRuby before
   // its reveal, so the readings are already attached to the still-hidden characters. One request per text.
   const rubyInflight = new Map();
-  const rubyKey = text => (bridge.options?.().readingEngine || 'sudachi') + '\0' + text;
+  const rubyKey = text => (bridge.studyToolLanguage?.() ?? (bridge.options?.().readingEngine || 'sudachi')) + '\0' + text;
   function rubyTokens(text) {
     const key = rubyKey(text);if (tokenCache.has(key)) return Promise.resolve(tokenCache.get(key));
     if (!rubyInflight.has(key)) rubyInflight.set(key, tokenize(text, key).finally(() => rubyInflight.delete(key)));
@@ -495,7 +498,7 @@
   bridge.prepareRuby = async sentence => {
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
-    if (!preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
+    if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
   // The backlog annotates past lines with the same readings as the current one: the game's own ruby first, then the
@@ -506,13 +509,15 @@
     return lineAnnotations(text, tokens);
   };
   async function tokenize(text, cacheKey) {
-    const full=(bridge.options?.().readingEngine||'sudachi')==='sudachi';
-    const raw = full?await bridge.localTokenize(text):await window.__TAURI_INTERNALS__.invoke('tokenize_text', { text });
+    const tag=bridge.studyToolLanguage?.();
+    const full=tag==null&&(bridge.options?.().readingEngine||'sudachi')==='sudachi';
+    const raw = full||tag!=null?await bridge.localTokenize(text):await window.__TAURI_INTERNALS__.invoke('tokenize_text', { text });
     // tokenizeWhole restores authored line breaks as blank tokens after Sudachi runs.
     const layoutBreak=t=>t.source===undefined&&t.pos==='空白'&&t.reading===''&&typeof t.surface==='string'&&/^[\r\n]+$/u.test(t.surface);
     if(full&&(!Array.isArray(raw)||raw.some(t=>!t||(t.source!=='SudachiDict Full'&&!layoutBreak(t)))))
       throw Error('当前行注音未取得 Full 原生分词结果');
-    const tokens = window.MeguLitFurigana.contextual(text, full?raw:await spellingReadings(Array.isArray(raw)?raw:[]));
+    if(cacheKey!==rubyKey(text))return [];
+    const tokens = tag!=null ? raw.filter(t=>t.studyLanguage===tag) : window.MeguLitFurigana.contextual(text, full?raw:await spellingReadings(Array.isArray(raw)?raw:[]));
     const result = Array.isArray(tokens) ? tokens : [];
     tokenCache.set(cacheKey, result);
     if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value);

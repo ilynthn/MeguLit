@@ -5,8 +5,15 @@
 async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
     switch(request.action) {
       case 'anki_sync':{
-        const {AnkiSync,pickEntry}=require('./anki-sync.cjs'),{Anki}=require('../core/anki.cjs');const config=store.readJSON(path.join(root,'data','config','v4-preferences.json'));
-        const result=await new AnkiSync({db,anki:new Anki(),config,resolveEntry:async(text,reading)=>{if(!runtime)return null;const result=await runtime.learning().request('lookup_exact',{text,start:0,end:[...text].length},'zh');return pickEntry(result.entries,text,reading,result);}}).run();runtime?.emit('reader-event',{type:'word-status-changed'});return result;
+        const {AnkiSync,pickEntry,studyLanguages}=require('./anki-sync.cjs'),{Anki}=require('../core/anki.cjs');
+        const config=store.readJSON(path.join(root,'data','config','v4-preferences.json')),anki=new Anki();
+        const result=await new AnkiSync({db,anki,config,resolveEntry:async(text,reading)=>{if(!runtime)return null;const result=await runtime.learning().request('lookup_exact',{text,start:0,end:[...text].length},'zh');return pickEntry(result.entries,text,reading,result);}}).run();
+        for(const studyLanguage of studyLanguages(db)){
+          const profile=require('../core/study-anki.cjs').target(config,studyLanguage);
+          const extra=await new AnkiSync({db,anki,config:profile.config,studyLanguage}).run();
+          for(const k of ['linked','imported','reviews','status','skipped'])result[k]+=extra[k];
+        }
+        runtime?.emit('reader-event',{type:'word-status-changed'});return result;
       }
       case 'anki_find':return {path:await findAnki(runtime)};
       /* 2026-12-12 设置 → Anki 制卡: the word books (decks) and card templates (note types) Anki already has, for the two pickers */
@@ -23,7 +30,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       case 'anki_open':return await runtime.ankiProcess().open(String(request.target||''),String(request.deck||''));
       case 'anki_status':case 'anki_current':case 'anki_start':case 'anki_show_answer':case 'anki_grade':case 'anki_play_audio':case 'anki_stop':case 'anki_practice':case 'anki_deck_config':case 'anki_deck_limits':{
         const {AnkiReviewer}=require('./anki-review.cjs');
-        const reviewConfig=store.readJSON(path.join(root,'data','config','v4-preferences.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','v4-preferences.json')));const reviewer=new AnkiReviewer({db,config:reviewConfig,mediaDir:require('../core/anki-media-cache.cjs').dirFor(root),voiceCheck:async(text,buf)=>{const gv=require('./game-voice.cjs');await Promise.race([gv.refreshStale(root),new Promise(r=>setTimeout(r,8000).unref?.())]);return gv.recordedFits(root,text,buf);},gameVoice:async text=>{const v=require('./game-voice.cjs').find(root,text);return v?.source==='scan'?v:null;},speak:runtime?async text=>{const c=runtime.config?.()||reviewConfig;try{await runtime.services().ensureSpeech(c.aivisUrl,c.aivisGpu);}catch{}return runtime.speech().synthesize({surface:text,reading:'',pitch:[]},c);}:null});
+        const reviewConfig=store.readJSON(path.join(root,'data','config','v4-preferences.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','v4-preferences.json')));const reviewer=new AnkiReviewer({db,config:reviewConfig,mediaDir:require('../core/anki-media-cache.cjs').dirFor(root),voiceCheck:async(text,buf)=>{const gv=require('./game-voice.cjs');await Promise.race([gv.refreshStale(root),new Promise(r=>setTimeout(r,8000).unref?.())]);return gv.verdict(root,text)==='ambiguous'?null:gv.recordedFits(root,text,buf);},gameVoice:async text=>{const v=require('./game-voice.cjs').find(root,text);return v?.source==='scan'?v:null;},speak:runtime?async text=>{const c=runtime.config?.()||reviewConfig;try{await runtime.services().ensureSpeech(c.aivisUrl,c.aivisGpu);}catch{}return runtime.speech().synthesize({surface:text,reading:'',pitch:[]},c);}:null});
         if(request.action==='anki_status'){
          const status=await reviewer.status();
          if(status.connected)return process.platform==='darwin'?{...status,macHost:true}:status;

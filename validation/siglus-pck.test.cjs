@@ -252,6 +252,24 @@ test('Siglus launcher reads the package beside Gameexe.dat in a nested installat
  assert.equal(ss.scenePck(dir), path.join(dir, 'SceneEN.pck'));
 }));
 
+test('Siglus DBS and PCK both withhold a KOE when the same message is also spoken without one', () => withDir(dir => {
+ const text='「着いたよ」',other='「出かけよう」';
+ const raw=Buffer.from('\ufeff@KOE(7,1)@mes(20,【声】,'+text+')\n@mes(21,【声】,'+text+')\n@KOE(7,1)@mes(22,【声】,'+other+')\n');
+ fs.writeFileSync(path.join(dir,'Scene.pck'),buildScenePck({osFiles:[{name:'seen01.ss',raw}]}));
+ const gv=require('../services/game-voice.cjs'),ogg=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(20)]);
+ const table=Buffer.alloc(20);table.writeUInt32LE(1);table.writeUInt32LE(ogg.length,4);table.writeUInt32LE(20,8);table.writeUInt32LE(7,12);
+ fs.writeFileSync(path.join(dir,'z0000.ovk'),Buffer.concat([table,ogg]));
+ try{
+  for(const engine of ['siglus','siglus-pck']){
+   const root=path.join(dir,engine);
+   const result=gv.scan(root,dir,{engine,scenes:[{lines:[text,text,other]}]});
+   assert.equal(result.found,2);
+   assert.deepEqual(gv.find(root,other)?.data,ogg);
+   assert.equal(gv.find(root,text),null);
+  }
+ }finally{gv._reset();}
+}));
+
 test('siglus-pck falls back to OS .ss sources when exe_angou_mod!=0, supporting @mes, @lsv2_line, and quoted R lines', () => withDir(dir => {
  const ss1 = Buffer.from('\ufeff// comment\n/* 「コメント内の台詞」\n*/\n@KOE(1001,001)@mes(1, 【美佐枝】, 「おはよう」)\n', 'utf8');
  const ss2 = Buffer.from('\ufeff$lsv2_koe(1002,002)$lsv2_name("朱音") @lsv2_line(200, 「本当？」)R\n@lsv2_line(201, 世界は静かだった。)R\n', 'utf8');

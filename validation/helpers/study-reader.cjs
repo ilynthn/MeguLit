@@ -16,7 +16,7 @@ async function openReader(t, respond, locale = 'zh') {
   await page.route('**/*', route=>{
     const url = new URL(route.request().url());
     const file = path.resolve(web,'.'+decodeURIComponent(url.pathname));
-    if (url.origin!=='http://study.test' || !file.startsWith(web+path.sep) || !fs.statSync(file,{throwIfNoEntry:false})?.isFile())
+    if (url.origin!=='https://study.test' || !file.startsWith(web+path.sep) || !fs.statSync(file,{throwIfNoEntry:false})?.isFile())
       return route.fulfill({status:404,body:''});
     return route.fulfill({path:file});
   });
@@ -44,7 +44,7 @@ async function openReader(t, respond, locale = 'zh') {
       }
     };
   });
-  await page.goto('http://study.test/reader/index.html');
+  await page.goto('https://study.test/reader/index.html');
   try { await page.waitForFunction(()=>window.__MEGULIT_READER_READY__,null,{timeout:15000}); }
   catch (error) { throw Error(errors.join('\n') || await page.locator('#reader-status').textContent() || error.message); }
   await page.evaluate(()=>{

@@ -158,7 +158,7 @@ const engine={
  sources(dir){const f=siglusSource.scenePck(dir);return f?[f]:[];},
  parse:buf=>isSiglusDat(buf)?parseCompiledDat(buf):parseSs(buf),
  test:()=>false,
- voiceLines:dir=>siglusSource.voiceLines(dir),
+ voiceLines:siglusSource.voiceLines,
  unsupported(dir){
   const f=siglusSource.scenePck(dir);if(!f)return '';
   let h=null;try{const head=kit.readAt(f,0,PACK_HDR_SIZE),sz=kit.size(f);h=parseHeader(head,sz);}catch{}

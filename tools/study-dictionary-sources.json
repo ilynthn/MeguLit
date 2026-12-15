@@ -1,0 +1,57 @@
+{
+  "cedict.gz": {
+    "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz",
+    "size": 3991285,
+    "sha256": "1734cbc5052cd735adc3bc454df5461e4edac29c3de0e2d9817c34be649f4d61"
+  },
+  "cmu-license.txt": {
+    "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/LICENSE",
+    "size": 1754,
+    "sha256": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a"
+  },
+  "cmudict.dict": {
+    "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict",
+    "size": 3618488,
+    "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+  },
+  "cow-license.txt": {
+    "url": "https://bond-lab.github.io/cow/LICENSE",
+    "size": 1614,
+    "sha256": "83057684550fb35f34125f49bc5027dd419b856b9347ed76fd53fdc632a33b2b"
+  },
+  "cow.tar.xz": {
+    "url": "https://github.com/bond-lab/cow/releases/download/v1.1/cow-1.1.tar.xz",
+    "size": 2902528,
+    "sha256": "93e9357dda50a38ce626904c2229479afa177df74d9c504aebfeba06ff2f241e"
+  },
+  "en-zh.jsonl": {
+    "url": "https://kaikki.org/zhwiktionary/%E8%8B%B1%E8%AF%AD/kaikki.org-dictionary-%E8%8B%B1%E8%AF%AD.jsonl",
+    "size": 21937942,
+    "sha256": "e6fed7e4500d7f8d914f1977acd19cbf81a9908442ee04a950b05a134879f3c6"
+  },
+  "enwiktionary.jsonl": {
+    "url": "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl",
+    "size": 3431211190,
+    "sha256": "ce2b80e5ad1132f14cedd2f531a606e1f0c6aeab422d50515e88db13a16a59a7"
+  },
+  "krdict.zip": {
+    "url": "https://krdict.korean.go.kr/dicBatchDownload?seq=223",
+    "size": 84508811,
+    "sha256": "347fe2d225ff2adb48e4ca04fc7ad2004ff4b051b16925b3f43f4d8ce9584adc"
+  },
+  "oewn.md": {
+    "url": "https://raw.githubusercontent.com/globalwordnet/english-wordnet/main/LICENSE.md",
+    "size": 19863,
+    "sha256": "672cc8b5663e8dc74c4b07a9dcf477193853575b119908fd3dc0aeeb60a9dbbb"
+  },
+  "oewn.zip": {
+    "url": "https://en-word.net/downloads/english-wordnet-2026-json.zip",
+    "size": 9392609,
+    "sha256": "126d271824ccfb57a991bbdfdf4d73b2662bda54b461a010b1aed83eb2a04597"
+  },
+  "princeton.txt": {
+    "url": "https://raw.githubusercontent.com/globalwordnet/english-wordnet/main/WNDB_License.txt",
+    "size": 1740,
+    "sha256": "88104f5168235f4d74eda694e9970a30554fa517acfc2b223cc213436c0375c7"
+  }
+}

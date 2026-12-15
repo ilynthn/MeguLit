@@ -1,5 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {base,language}=require('../core/study-languages.cjs');
+const {localId,studyRange}=require('../core/study-dictionary.cjs');
+const matchStudy="CASE WHEN json_valid(original) THEN json_extract(original,'$.entry.studyKey') END";
+function studyLanguages(db){
+ const rows=db.prepare("SELECT DISTINCT CASE WHEN json_valid(original) THEN json_extract(original,'$.entry.studyLanguage') END AS tag FROM vocabulary WHERE id BETWEEN ? AND ? AND "+matchStudy+" IS NOT NULL").all(...studyRange);
+ return [...new Set(rows.map(row=>base(language(row.tag))).filter(tag=>tag&&tag!=='ja'))];
+}
+function studyBinding(db){
+ const query=db.prepare('SELECT '+matchStudy+' AS key FROM vocabulary JOIN anki_links ON word_id=id WHERE word_id=? AND note_id=?');
+ return (code,note)=>{
+  if(base(language(note.studyLanguage))!==code||!/^[a-f0-9]{64}$/.test(note.studyKey))return false;
+  return query.get(localId(note.studyKey),note.noteId)?.key===note.studyKey;
+ };
+}
+async function linkedStudyStats(db,anki,config,linked){
+ const rows=[],codes=studyLanguages(db);
+ if(!codes.length)return rows;
+ const matches=studyBinding(db);
+ for(const code of codes){
+  const p=require('../core/study-anki.cjs').target(config,code);
+  for(const note of await anki.stats(p.config))if(linked.has(note.noteId)&&matches(code,note))rows.push(note);
+ }
+ return rows;
+}
 function schema(db){db.exec(`CREATE TABLE IF NOT EXISTS anki_links(word_id INTEGER PRIMARY KEY,note_id INTEGER NOT NULL UNIQUE);CREATE TABLE IF NOT EXISTS anki_synced_reviews(review_id INTEGER PRIMARY KEY,word_id INTEGER NOT NULL);`);
  if(!db.prepare("SELECT value FROM meta WHERE key='anki-links-imported-v1'").get()){
   for(const row of db.prepare("SELECT payload FROM preserved_records WHERE collection='tome_anki_links'").all()){const link=JSON.parse(row.payload);if(Number.isSafeInteger(link.word_id)&&Number.isSafeInteger(link.note_id))db.prepare('INSERT OR IGNORE INTO anki_links VALUES(?,?)').run(link.word_id,link.note_id);}
@@ -71,7 +95,7 @@ function pickEntry(entries,word,reading='',analysis=null){
  return null;
 }
 class AnkiSync{
- constructor({db,anki,config,resolveEntry=async()=>null}){this.db=db;this.anki=anki;this.config=config;this.resolve=resolveEntry;schema(db);}
+ constructor({db,anki,config,resolveEntry=async()=>null,studyLanguage=''}){this.db=db;this.anki=anki;this.config=config;this.resolve=resolveEntry;this.studyLanguage=studyLanguage;schema(db);}
  async run(){
   const notes=await this.anki.stats(this.config);if(!Array.isArray(notes))throw Error('ANKI_INVALID_RESPONSE');
   const {ankiUrl,ankiDeck,ankiModel}=require('../core/v4-config.cjs').cleanV4(this.config);
@@ -83,7 +107,9 @@ class AnkiSync{
      the table setup again (the constructor did it): 5000 cards took 2.6 s, most of it in link() -> schema() per card. The links
      are read in one query: each statement outside a transaction locks the file again (~90 µs on Windows), 5000 of them per sync */
   const links=new Map(this.db.prepare('SELECT note_id,word_id FROM anki_links').all().map(r=>[r.note_id,r.word_id]));
-  const q={bySpelling:this.db.prepare('SELECT id,reading FROM vocabulary WHERE spelling=?'),
+  const matchesStudy=this.studyLanguage&&studyBinding(this.db);
+  const q={bySpelling:this.db.prepare('SELECT id,reading FROM vocabulary WHERE spelling=? AND '+matchStudy+' IS NULL'),
+   studyKey:this.db.prepare('SELECT '+matchStudy+' AS key FROM vocabulary WHERE id=?'),
    word:this.db.prepare('SELECT id FROM vocabulary WHERE id=?'),trashed:this.db.prepare('SELECT 1 FROM word_trash WHERE word_id=?'),
    add:this.db.prepare('INSERT INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)'),
    link:this.db.prepare('INSERT OR REPLACE INTO anki_links VALUES(?,?)'),status:this.db.prepare('UPDATE vocabulary SET status=? WHERE id=? AND status!=?'),
@@ -91,6 +117,9 @@ class AnkiSync{
   for(let i=0;i<notes.length;i++){
    const index=(start+i)%notes.length,note=notes[index];if(!Number.isSafeInteger(note.noteId))continue;
    const linked=links.has(note.noteId)?{word_id:links.get(note.noteId)}:undefined;let entry=null,wordId=linked?.word_id;
+    if(this.studyLanguage){
+     if(!linked||!matchesStudy(this.studyLanguage,note))continue;
+    }else if(note.studyKey||(linked&&wordId>=studyRange[0]&&wordId<=studyRange[1]&&q.studyKey.get(wordId)?.key))continue;
    if(!linked){
     const rawWord=String(note.word||''),rawReading=String(note.reading||''),wantReading=hira(rawReading)||(!KANJI.test(rawWord)?hira(rawWord):'');
     const rows=q.bySpelling.all(rawWord);
@@ -121,4 +150,4 @@ class AnkiSync{
   }catch(error){this.db.exec('ROLLBACK');throw error;}
  }
 }
-module.exports={AnkiSync,link,schema,pickEntry,matchesReading};
+module.exports={AnkiSync,link,schema,pickEntry,matchesReading,studyLanguages,linkedStudyStats};
