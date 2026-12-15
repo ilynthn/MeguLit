@@ -55,7 +55,8 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
    case 'anki_sync':return {imported:0,reviews:0};
    case 'anki_deck_config':return {deck:q.deck,preset:'Default',newPerDay:10,revPerDay:200};
    case 'anki_deck_limits':return {deck:q.deck,preset:'Default',newPerDay:q.newPerDay,revPerDay:q.revPerDay};
-   case 'xp_state':return {level:17,into:14,need:600,today:0,element:'',section:q.section?{id:q.section,today:0,reviewed:0}:null};
+   case 'hidden_games':return [];case 'grammar_report':return {progress:{}};
+   case 'learning_rewards':case 'xp_growth':case 'xp_state':return {level:17,into:14,need:600,today:8,album:3,element:'',section:q.section?{id:q.section,today:0,reviewed:0}:null};
    case 'learning_level':return {level:'N3'};case 'learning_goal':return {goal:{goals:['fun']}};case 'update_required_status':return null;
    case 'vocabulary':case 'unknown_words':case 'learning_activity':return [];default:return {};}};`});
  await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
@@ -125,6 +126,18 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  await ev("document.querySelector('#review-content [data-start]').click()");
  await until("__ctrl.calls.some(c=>c.action==='anki_start')",'开始复习');
  assert.equal(await ev("__ctrl.calls.find(c=>c.action==='anki_start').deck"),'eggrolls-JLPT10k-v3::4-N1','开始复习 reviews the deck chosen in the tree');
+
+ /* Switching pages must leave a single, visible progress meter on the same tab. */
+ for(const [tab,content] of [['grammar','.gm-page [data-album]'],['growth','.xp-growth'],['grammar','.gm-page [data-album]']]){
+  await ev(`document.querySelector('#main>.tabs [data-tab="${tab}"]').click()`);
+  await until(`!!document.querySelector('#learning-content ${content}')`,tab);
+  if(tab==='grammar')assert.equal(await ev("document.querySelector('.gm-page [data-album]').innerText.trim()"),'台词收藏 3');
+  assert.equal(await ev("document.querySelectorAll('#main [data-xp-bar]').length"),1,tab);
+  const meter=await ev(`(()=>{const badge=document.querySelector('#main>.tabs [data-tab="growth"] [data-xp-tab]');
+   return badge?.querySelector('[data-xp-fill]')?.getBoundingClientRect().width>0 && badge.title;})()`);
+  assert.match(meter,/Lv\.17 .*14 \/ 600 经验 .*今日 \+8/,tab);
+  if(tab==='growth')assert.ok((await ev("document.querySelector('.xp-growth-head').innerText")).includes(meter));
+ }
 });
 
 test('the review page speaks Chinese, English and Japanese',()=>{

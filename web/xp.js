@@ -2,8 +2,7 @@
 /* 2026-12-12 经验 in the interface. One level everywhere (owner: the profile's Lv and the grammar page's RANK did not
    agree, and the 红魔族 titles were a dropped plan): the numbers come from services/xp.cjs (bridge xp_state), the level
    and the rank names from reader-class.js, the same as the profile card.
-   Each learning tab gets the same quiet bar: Lv, rank, the bar to the next level, today's experience from this tab,
-   and the tab's own progress in its own terms (五十音: kana mastered; 复习: cards today; …). Gains float up where they
+   The learning pages share one meter on the Growth tab. Gains float up where they
    were earned; a level-up gets a short card (the class change at Lv.20 a larger one), which 设置 → 特效 can turn off. */
 import {rankTitle,SCHOOLS,elementName,SCHOOL_LEVEL,classWords} from './reader-class.js';
 import {fxPref} from './fx-prefs.js';
@@ -44,6 +43,8 @@ function contextText(sec,w,f){
 }
 /* the bar: s is xp_state (level, into, need, locked, element, today, section) */
 export function xpBarHTML(s,{locale='zh',esc=plain,section='',extra='',compact=false}={}){
+ /* Grammar still supplies its collection button here. Only the tab draws the shared meter. */
+ if(section==='grammar')return extra?`<div class="gm-album-row">${extra}</div>`:'';
  if(!s||!(s.level>0))return '';
  const w=xpWords(locale),f=nf(locale),l=lang(locale),el=SCHOOLS[s.element]?s.element:'',sec=s.section&&(!section||s.section.id===section)?s.section:section?{id:section}:null;
  const pct=s.locked?100:Math.max(0,Math.min(100,(s.into||0)/(s.need||1)*100));
@@ -144,12 +145,13 @@ const G={
  en:{title:'Growth',lead:'Every kind of learning is XP: reading games and books, looking words up and saving them, reviews, kana, grammar. Each source has a daily limit, so there is nothing to grind; just keep reading.',today:'Today',week:'This week',none:'Nothing yet',ups:'Recent level-ups',noUps:'Your level-ups will show here',days:'Last two weeks',how:'How to earn XP',per:'Daily limit',once:'Once each',
   rows:r=>[['Reading',`1 per ${r.read.charsPerXp} characters · ${r.read.xpPerMinute} per minute`,'A line counts at most 90 s; past 4 h a day it counts half'],['Tap lookups / dictionary',`${r.lookup.xp} per word (first time that day)`,r.lookup.daily],['Saving words',`${r.word.xp} (+${r.word.ankiCard} with an Anki card)`,r.word.daily],['Opening a translation',`${r.reveal.xp}`,r.reveal.daily],['Anki reviews',`Hard ${r.anki.ease[2]} · Good ${r.anki.ease[3]} · Easy ${r.anki.ease[4]} · Again 0`,r.anki.daily],['Word reviews',`${r.review.xp}`,r.review.daily],['Kana',`${r.kana.xp} a right answer (+${r.kana.streakXp} from a streak of ${r.kana.streakFrom}) · a kana mastered ${r.kana.mastered} · a row ${r.kana.row} · a lesson ${r.kana.lesson}`,r.kana.daily],['Grammar',`${r.grammar.answer} a right answer (streak bonus) · a lesson ${r.grammar.learned} · a stage ${r.grammar.clear}`,r.grammar.daily],['Lines collected',`${r.album.xp}`,r.album.daily],['A word stepping up',`${r.wordStatus.xp}`,r.wordStatus.daily],['Saving a sentence',`${r.sentence.xp}`,r.sentence.daily],['A chapter / a book / a game finished',`${r.chapter.xp} / ${r.bookDone.xp} / ${r.gameDone.xp}`,'once'],['Study streak',`${r.streak.base} + ${r.streak.perDay} × days in a row, up to ${r.streak.max}`,'10 min of reading or 30 XP of study a day']]}};
 export function growthHTML(g,{locale='zh',esc=plain,datetime=null}={}){
- const l=lang(locale),t=G[l],k=KINDS[l],f=nf(locale),bar=xpBarHTML(g,{locale,esc});
+ const l=lang(locale),t=G[l],k=KINDS[l],f=nf(locale);
+ const summary=g.level>0?tabTitle(g,l,SCHOOLS[g.element]?g.element:'',f,xpWords(locale)):'';
  const list=rows=>rows.length?`<ol class="xp-src">${rows.slice(0,8).map(r=>`<li><span>${esc(k[r.kind]||r.kind)}</span><b>+${f.format(r.n)}</b></li>`).join('')}</ol>`:`<p class="xp-none">${esc(t.none)}</p>`;
  const max=Math.max(1,...(g.days||[]).map(d=>d.xp));
  const when=at=>datetime?datetime(at*1000):new Date(at*1000).toLocaleDateString();
  const rules=g.rules?t.rows(g.rules):[];
- return `<section class="xp-growth"><header class="xp-growth-head"><h2>${esc(t.title)}</h2><p>${esc(t.lead)}</p></header>${bar}
+ return `<section class="xp-growth"><header class="xp-growth-head"><h2>${esc(t.title)}</h2>${summary?`<p>${esc(summary)}</p>`:''}<p>${esc(t.lead)}</p></header>
 <div class="xp-growth-grid"><section class="xp-card"><h3>${esc(t.today)} <b>+${f.format(g.today||0)}</b></h3>${list(g.todayRows||[])}</section>
 <section class="xp-card"><h3>${esc(t.week)} <b>+${f.format((g.weekRows||[]).reduce((n,r)=>n+r.n,0))}</b></h3>${list(g.weekRows||[])}</section>
 <section class="xp-card xp-days"><h3>${esc(t.days)}</h3><div class="xp-spark" role="img" aria-label="${esc(t.days)}">${(g.days||[]).map(d=>`<i style="--h:${(d.xp/max*100).toFixed(1)}%" title="${esc(d.day)} · +${f.format(d.xp)}"></i>`).join('')}</div></section>
