@@ -23,7 +23,7 @@ function bind(reader, exe, profile) {
     const launch=reader.runtime?.launchChoice;
     hooks.studyBody=exe&&choice(reader) ? text=>{
       if (reader.runtime.launchChoice!==launch || reader.gal?.hooks!==hooks || !reader.active() || reader.gameId!==launch.id) return false;
-      const row=(hooks.scriptSync||reader.studyScript)?.languageRow?.(text,'body');
+      const row=require('./language-source.cjs').languageRow(reader,text,'body');
       if (!row || row.machine || row.filled) return false;
       // Native frames can end with a layout newline. Preserve internal spaces.
       const observed=String(text).trim().normalize('NFC');
@@ -67,8 +67,7 @@ function track(tracks, tag) {
 }
 function authored(reader, selected, text, role='body', fields) {
   const hooks = reader.gal?.hooks;
-  const sync = hooks?.scriptSync || reader.studyScript;
-  const row = sync?.languageRow(text, role, fields?.id, fields);
+  const row = require('./language-source.cjs').languageRow(reader,text,role,fields);
   const tracks = new Map();
   const add = (tag,value,source) => {
     tag = language(tag);
@@ -132,13 +131,14 @@ function restore(reader, state) {
   return line && line.original === state.hookSource && line.hookSequence === state.hookSequence
     ? projection(state,line) : {...state,hookSource:''};
 }
-function needed(reader, selected, languages) {
+function needed(reader, selected, languages, sourceLanguage) {
   if (reader.studyNotice?.choice !== reader.runtime.launchChoice)
     reader.studyNotice = {choice:reader.runtime.launchChoice,asked:new Set()};
   const wanted = languages.filter(l=>!reader.studyNotice.asked.has(l));
   if (!wanted.length) return;
   for (const l of wanted) reader.studyNotice.asked.add(l);
-  reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified'});
+  reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified',
+    sourceLanguage:language(sourceLanguage),targets:wanted,mode:'learn'});
 }
 function present(reader, message, selected) {
   if ('hookChoices' in message || reader.studyMenu) message=require('./study-choices.cjs').packet(reader,selected,message);
@@ -182,7 +182,7 @@ function present(reader, message, selected) {
     const top = track(tracks,study), bottom = track(tracks,assist);
     if (top && bottom) { publish(top,bottom); return; }
     if (message.hookSourcePreview) { publish(top || {state:'pending'}, bottom || {state:'pending'}); return; }
-    needed(reader,selected,selected.languages.filter(tag=>!track(tracks,tag)));
+    needed(reader,selected,selected.languages.filter(tag=>!track(tracks,tag)),primary);
     const prefs = reader.prefs();
     const ready = (a,b) => {
       if (a?.text) return publish(a,b);
@@ -219,4 +219,4 @@ function present(reader, message, selected) {
 function choices(reader, selected, items, request) {
   return require('./study-choices.cjs').translate(reader,selected,items,request);
 }
-module.exports = {choice,awaitingGame,bind,authored,track,translate,present,cancel,restore,choices};
+module.exports = {choice,awaitingGame,bind,authored,track,translate,needed,present,cancel,restore,choices};

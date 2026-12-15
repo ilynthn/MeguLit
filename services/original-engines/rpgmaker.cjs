@@ -300,15 +300,15 @@ function launchPlan(dir,{originals,active}){
   if((budget-=bytes.length)<0)throw Error('RPG_EDITION_LIMIT');
   return bytes;
  }
- function readEdition(d){
-  if(JSON.stringify(sceneFiles(d))!==JSON.stringify(names))return null;
+ function readEdition(d,read=load,listed=sceneFiles(d)){
+  if(JSON.stringify(listed)!==JSON.stringify(names))return null;
   const scenes=[],shapes=[],files=new Map();
   for(const name of ['System.json','MapInfos.json']){
-   const bytes=load(d,name);if(!readJson(bytes))return null;
+   const bytes=read(d,name);if(!readJson(bytes))return null;
    shapes.push([name,tx.sha(bytes)]);
   }
   for(const name of names){
-   const bytes=load(d,name),scene=parse(bytes);
+   const bytes=read(d,name),scene=parse(bytes);
    scenes.push({name,...scene});files.set(name,tx.sha(bytes));
    shapes.push([name,tx.sha(eventShape(name,readJson(bytes))),scene.keys]);
   }
@@ -343,17 +343,20 @@ function launchPlan(dir,{originals,active}){
  }
  // A learning launch reads the original edition and its proven counterparts
  // without running the write plan. Recheck the file bytes before projecting.
- function studyModels(){
+ function modelReader(){
   const actors=actorNames(base),pluginsInUse=plugins.enabled(base);
-  function models(pack){
+  return function models(pack,read=(d,name)=>tx.readLocal(dir,rel(path.join(d,name)),32<<20)){
    const models=[];
    for(const name of names){
-    const bytes=tx.readLocal(dir,rel(path.join(pack.d,name)),32<<20);
+    const bytes=read(pack.d,name);
     if(tx.sha(bytes)!==pack.files.get(name))throw Error('LAUNCH_SCRIPT_CONFLICT');
     parse(Buffer.from(JSON.stringify({rpgmaker:1,name,actors,data:readJson(bytes)})),{models,active:pluginsInUse});
    }
    return models;
-  }
+  };
+ }
+ function studyModels(){
+  const models=modelReader();
   const scenes=models(first);
   const rows=scriptRows(scenes);
   if(!rows||!first.language)return scenes;
@@ -383,7 +386,38 @@ function launchPlan(dir,{originals,active}){
   }
   return scenes;
  }
- return {edition,languages,scriptLanguages:[...script].sort(),current:active?.language||first.language,build,anchors:first.anchors,studyModels};
+ function studySource(){
+  if(!first.language)return null;
+  const models=modelReader(),rows=scriptRows(models(first));
+  if(!rows?.size||rows.size>500000)return null;
+  const lines=[];
+  for(const row of rows.values()){
+   if(!row.text||row.refs?.length)return null;
+   const branch=JSON.stringify([row.kind,row.choiceGroup,row.targetKind,row.target]);
+   const sourceHash=tx.sha(row.text);
+   lines.push({branch,id:row.id,role:row.kind==='choice'?'c':'b',source:row.text,language:first.language,
+    sourceHash,cellHash:sourceHash,speakerHash:row.speaker?tx.sha(row.speaker):''});
+  }
+  function extract(members,language){
+   const files=[...members.keys()].filter(DATA_FILE).sort();
+   const read=(_,name)=>members.get(name);
+   const other=readEdition(base,read,files);
+   if(!other||other.edition!==edition||!other.language||other.language===first.language||
+      other.language!==language&&!(language==='zh-Hans'&&other.language==='zh'))throw Error('LAUNCH_SCRIPT_CONFLICT');
+   const projected=scriptRows(models(other,read));
+   if(!projected||projected.size!==rows.size)throw Error('LAUNCH_SCRIPT_CONFLICT');
+   const result=[];
+   for(const [key,row] of rows){
+    const target=projected.get(key);
+    if(!target?.text||target.refs?.length||target.speaker!==row.speaker)throw Error('LAUNCH_SCRIPT_CONFLICT');
+    const {id,branch}=lines[result.length];
+    result.push({id,branch,text:target.text});
+   }
+   return result;
+  }
+  return {edition,lines,extract};
+ }
+ return {edition,languages,scriptLanguages:[...script].sort(),current:active?.language||first.language,build,anchors:first.anchors,studyModels,studySource};
 }
 function scriptRows(scenes){
  const {isBody}=require('../../core/script-line-sync.cjs'),rows=new Map();

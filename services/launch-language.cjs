@@ -68,6 +68,13 @@ if(require.main===module&&process.send)process.once('message',({root,game})=>{
  process.send(summary(inspect(root,game)),()=>process.disconnect());
 });
 function sourceBinding(ctx){return inspect(ctx.root,location(ctx))?.binding?.()||null;}
+// Internal only. Never send a script, path or extraction function to the page.
+function studySource(ctx){
+ const game=location(ctx),engine=inspect(ctx.root,game);
+ const source=engine?.studySource?.();
+ return source?{...source,dir:game.dir,inventory:summary(engine),
+  playable:installed=>!!engine.verified?.(installed.language,installed)}:null;
+}
 function validateInstalled(ctx){
  return !!inspect(ctx.root,location(ctx))?.verified?.(normalizeLanguage(ctx.language),ctx.installed);
 }
@@ -89,4 +96,4 @@ async function begin(ctx,gameDir,io){
  if(transaction)transaction.inventory={...local,current:language};
  return transaction;
 }
-module.exports={inventory,query,sourceBinding,validateInstalled,begin};
+module.exports={inventory,query,sourceBinding,studySource,validateInstalled,begin};

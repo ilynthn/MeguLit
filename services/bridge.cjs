@@ -1071,6 +1071,7 @@ async function dispatch(request,runtime=null) {
       case 'owner_test_status':return require('../core/owner-tests.cjs').status(root);
       case 'launch_progress':return launchProgress.get(String(request.id))||{p:0,state:'idle',next:.08};
       case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled);
+      case 'language_source':return require('./language-source.cjs').handle(root,db,runtime,request);
       case 'launch_options':return request.includeScripts===true?
         await require('./launch-options.cjs').details(db,root,runtime,String(request.id)):
         require('./launch-options.cjs').get(db,root,String(request.id));

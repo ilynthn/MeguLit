@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'study-catalog-'));
+process.env.MEGULIT_ROOT=process.env.MEGULIT_WORK=root;
+const catalog=require('../services/language-catalog.cjs');
+const archive=require('../services/language-archive.cjs');
+const {zip}=require('./helpers/engine-fixtures.cjs');
+test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
+const game={query:'The River',appid:'31234',vndbId:'v999',edition:'siglus:'+'a'.repeat(64),engine:'siglus'};
+const patch={name:'Steam Windows 简中补丁 v1.2',dir:true,path:'/421',platform:['win'],language:'zh-Hans',vndbId:'v999'};
+const full={name:'[Steam 31234] The River [win64] 简体中文.zip',size:10,path:'/a.zip'};
+test('a matching title alone, a different work, platform, edition or language never produces a usable offer',()=>{
+ const match=(entry,lang='zh-Hans')=>catalog.evidence(game,lang,{...patch,...entry},true);
+ assert.equal(match({}).source,'patch');
+ assert.equal(catalog.evidence(game,'zh-Hans',full,false).source,'edition');
+ for(const bad of [
+  {vndbId:null},{vndbId:'v998'},{appid:'31235'},{name:'Windows 简中补丁'},{platform:['Switch','Windows']},
+  {name:'Steam 本篇 外传'},{title:'The River Side Story'},{name:'Steam DLC Windows'},{name:'Steam Windows 体験版'},
+  {edition:'siglus:'+'b'.repeat(64)},{engine:'rpgmaker'},{name:'Steam RPG Maker Windows'},
+  {tags:[{group:'type',code:'machine_polishing'}]},{tags:[{group:'type',code:'ai'}]},
+  {name:'Steam Windows 繁體中文'},{language:'en'},{name:'Steam windows',language:'und'}
+ ])assert.equal(match(bad),null,JSON.stringify(bad));
+ assert.equal(match({},'zh-Hant'),null);
+ assert.equal(match({name:'Steam Windows',language:'pt-BR'},'pt-BR').language,'pt-BR');
+ assert.equal(match({name:'Steam Windows',language:'pt-BR'},'pt-PT'),null);
+ assert.equal(catalog.evidence({...game,release:'r12'},'zh-Hans',{...patch,releaseId:'r123'},true),null);
+ assert.equal(catalog.evidence(game,'ja',{...full,name:'Windows Steam 31234 raw.zip'},false),null);
+});
+test('search keeps only candidates from existing sites and ranks a matching patch above a smaller complete edition',async()=>{
+ const args=[];
+ const site=(id,rows,patch=false)=>({id,open:()=>({patch,async *search(...a){args.push(a);yield*rows;}})});
+ const result=await catalog.search(game,'zh-Hans',[site('games',[full,full,{...full,name:'Windows 简体中文.zip'}]),site('patches',[patch],true)]);
+ assert.deepEqual(args,[['/','The River'],['/','The River']]);
+ assert.deepEqual(result.candidates.map(r=>r.site),['patches','games']);
+ assert.equal(result.rejected,1);
+ assert.equal(result.errors,0);
+});
+function read(files,source=game){
+ const file='payload.zip';
+ fs.writeFileSync(path.join(root,file),zip(files));
+ return archive.read(root,[{name:file}],{site:'offline'},source,new AbortController().signal);
+}
+test('a script archive supplies no executable, save, URL, media, or unrequested file on disk',async()=>{
+ const files={'Demo/Setup.exe':'never run','Demo/save/old.sav':'never copy','Demo/dat/text01.dbs':'script','Demo/SceneEN.pck':'edition','Demo/steam_appid.txt':'31234'};
+ const result=await read(files);
+ assert.deepEqual([...result.keys()],['text01.dbs','SceneEN.pck']);
+ assert.equal(result.get('text01.dbs').toString(),'script');
+ assert.equal(fs.existsSync(path.join(root,'Demo')),false);
+ for(const entry of [
+  {'Demo/steam_appid.txt':'41234'},{'Demo/dat/TEXT01.dbs':'duplicate'},{'Other/dat/text99.dbs':'another tree'},
+  {'Demo/../unsafe':'bad'},{'Demo/con.txt':'bad'},{'Demo/data/Map001.json':'{}'},{'Demo/file:stream':'bad'}
+ ])await assert.rejects(read({...files,...entry}));
+ await assert.rejects(read({'Only/Setup.exe':'never run'}));
+ assert.equal(archive.diskName('material.part02.rar'),'payload.part02.rar');
+ assert.equal(archive.diskName('material.7z.001'),'payload.7z.001');
+});

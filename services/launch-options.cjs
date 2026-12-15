@@ -58,7 +58,7 @@ function get(db,root,id){
 const inspected=new WeakMap();
 async function details(db,root,runtime,id){
  const state=get(db,root,id);
- const inventory=await require('./launch-language.cjs').query({root,db,id});
+ const inventory=await require('./language-source.cjs').inventory({root,db,id});
  if(runtime)inspected.set(runtime,{id,inventory});
  return {...state,inventory};
 }
@@ -94,9 +94,14 @@ function resolve(db,root,id,request){
 async function refreshStudy(db,root,runtime,id){
  const selected=runtime?.launchChoice;
  if(selected?.id!==id||selected.mode!=='learn'||!selected.languages)return;
+ const sources=require('./language-source.cjs');
  delete selected.inventory;
- const current=await require('./launch-language.cjs').query({root,db,id});
- if(runtime.launchChoice===selected&&current?.scriptLanguages?.length)selected.inventory=current;
+ sources.detach(selected);
+ const current=await sources.inventory({root,db,id});
+ if(runtime.launchChoice===selected&&current?.scriptLanguages?.length){
+  selected.inventory=current;
+  sources.attach({root,db,id},selected);
+ }
 }
 async function run(db,root,runtime,id,request,launch){
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
@@ -107,11 +112,12 @@ async function run(db,root,runtime,id,request,launch){
   await runtime?.setLaunchMode?.(selected.mode);
   const last=inspected.get(runtime),playOnly=selected.mode==='play';
   let inventory=last?.id===id?last.inventory:null;
-  if(!playOnly&&selected.languages&&!inventory)inventory=await require('./launch-language.cjs').query({root,db,id});
+  if(!playOnly&&selected.languages&&!inventory)inventory=await require('./language-source.cjs').inventory({root,db,id});
   if(runtime)runtime.launchChoice={id,...selected,...(inventory?.scriptLanguages.length?{inventory}:{})};
+  if(runtime&&!playOnly&&selected.languages)require('./language-source.cjs').attach({root,db,id},runtime.launchChoice);
   const prepareScripts=playOnly&&selected.languages?async dir=>{
    const language=selected.languages[0],edition=selected.edition||inventory?.edition;
-   transaction=await require('./launch-language.cjs').begin({root,db,id,language,edition},dir);
+   transaction=await require('./launch-language.cjs').begin({root,db,id,language,edition,source:require('./language-source.cjs')},dir);
   }:undefined;
   const result=await launch(db,id,runtime,request.windowsLaunch===true,{playOnly,prepareScripts});
   if(transaction&&result?.action==='launched'){
