@@ -1,5 +1,5 @@
 # HANDOFF：谁等 CI #2037什么
-| 魚魚棟 · Claude | WHITE ALBUM2（白色相簿2）阅读层三项：沉浸模式游戏文本框消失/转场时 MeguLit 文本不再自动隐藏（回归）；台词出现时一两秒只显示半截字形；打字机逐字显示时注音闪现，改为随底字渐入（可调） | #2307 | t3/fix-immersive-autohide-regression | 12-14 | 待审（实机未验证） |
+| 魚魚棟 · Claude | WHITE ALBUM2（白色相簿2）阅读层三项：沉浸模式游戏文本框消失/转场时 MeguLit 文本不再自动隐藏（回归）；台词出现时一两秒只显示半截字形；打字机逐字显示时注音闪现，改为随底字渐入（可调） | #2307 | t3/fix-immersive-autohide-regression | 12-14 | 在做 #2307 |
 | 魚魚棟 · Claude | Alt+T 菜单：滑条值统一两位小数、拖滑条/切选项卡顿查根因修掉；外观页背景图模式发灰和横接缝、右下角暗角、顶栏和保存按钮重排成胶囊；文字、记录等页下半部分统一行布局（学习页除外） | — | t3/alt-t-slider-precision-perf | 12-14 | 在做 |
 | 魚魚棟 · Claude | 游戏库合集卡封面和单作卡统一为同一个 3:4 封面矩形、标题行对齐；合集后层卡片重做为不被裁切的真实叠卡，悬停扇开 | — | t3/library-cover-size-stack | 12-14 | 等 CI #2275 |
 
@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 在做 #2349 |
 | Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 在做 |
 | 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 在做 |
 | 魚魚棟 · Claude | CI 偶发：书架导入界面测试 window.ready 30 秒超时（测试服务器逐请求读盘，读错误当 404，页面模块失败） | — | t3/fix-novel-acquire-ui-ready | 12-15 | 等 CI #2344 |
