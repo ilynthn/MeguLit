@@ -11,16 +11,10 @@ const {zip}=require('./helpers/engine-fixtures.cjs');
 const dbs=require('./helpers/siglus-dbs-table.cjs');
 const {ScriptLineSync}=require('../core/script-line-sync.cjs');
 const study=require('../services/study-dialogue.cjs');
-const texts={
- en:['Where are you going?','Go to the gate','Stay here'],
- ko:['지금 떠날까요?','지금 떠난다','마을로 돌아간다'],
- fr:['Où est le village ?','Nous devons partir maintenant.','Nous ne pouvons pas rester ici.']
-};
+const {text:texts,commands}=require('./helpers/study-rpg-script.cjs');
 test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
 function rpg(code,edit=()=>{}){
- const [body,...items]=texts[code],cmd=(code,...parameters)=>({code,parameters,indent:0});
- const list=[cmd(250,{name:'日本語の音声'}),cmd(101,'勇者',0,0,2,'王子'),cmd(401,body),cmd(102,items,0),
-  cmd(402,0,items[0]),cmd(121,1,1,true),cmd(402,1,items[1]),cmd(404),cmd(0)];
+ const list=commands(code,'王子');
  const data={'System.json':{locale:'ja',gameTitle:'日本語',versionId:7},'MapInfos.json':[null,{id:1,name:'森'}],
   'Map001.json':{events:[null,{id:7,pages:[{list}]}]}};
  edit(data,list);
@@ -280,16 +274,34 @@ test('an unrecognized local script can be looked up but never becomes a download
  assert.equal(result.candidates,undefined);
  assert.deepEqual(f.transfers,[]);
 });
+test('short Latin rows do not establish a source for a download even with a known release and branch IDs',async t=>{
+ const f=demo(t,rpg('en',(_,list)=>{
+  for(const row of list)if(row.code===405)row.parameters[0]='Where are you going?';
+ }));
+ const inventory=launch.inventory(f.ctx);
+ assert.equal(inventory.current,'');
+ assert.deepEqual(inventory.scriptLanguages,[]);
+ assert.equal(launch.studySource(f.ctx),null);
+ f.site(true,rpg('ko'));f.source.sites.consent(true);
+ const result=await f.request('search');
+ assert.deepEqual([result.status,result.reason],['unverified','coverage']);
+ assert.equal(result.candidates,undefined);
+ assert.deepEqual(f.transfers,[]);
+});
 test('modified rows, missing choices and another publisher build cannot fill a missing language',t=>{
  const f=demo(t),local=launch.studySource(f.ctx);
  const members=files=>new Map(Object.entries(files).map(([name,value])=>[name.split('/').at(-1),Buffer.from(value)]));
  for(const bad of [
   rpg('fr'),rpg('en'),rpg('ko',files=>files['System.json'].versionId++),
+  rpg('ko',(_,list)=>{for(const row of list.filter(c=>c.code===405).slice(0,4))row.parameters[0]='...';}),
   rpg('ko',(_,list)=>list[1].parameters[4]='別人'),rpg('ko',(_,list)=>list.splice(6,1)),
   rpg('ko',(_,list)=>list[3].parameters[0].pop()),rpg('ko',(_,list)=>list[4].parameters[0]=1),
   rpg('ko',(_,list)=>list.push({...list[2]}))
  ])assert.throws(()=>local.extract(members(bad),'ko'));
- assert.equal(local.extract(members(rpg('ko')),'ko').length,3);
+ const lines=local.extract(members(rpg('ko')),'ko');
+ assert.deepEqual(lines.slice(0,3).map(line=>line.text),texts.ko);
+ assert.equal(lines.length,4);
+ assert.equal(lines[3].text.split('\n').length,20);
 });
 test('cleanup refuses a replaced file, an extra file or a sidecar altered after verification',async t=>{
  const f=demo(t);f.site(true,rpg('ko'));
@@ -343,7 +355,7 @@ test('read-only Siglus comparisons verify the shipped cell as well as the instru
  assert.equal(launch.validateInstalled({...f.ctx,language:'ko',installed:{language:'ko',edition:local.edition,lines:accepted}}),false);
  for(const edit of [
   rows=>{rows[0][0]='another speaker';},rows=>{rows[0][1]=f.sentence;},rows=>{rows[1][3]=20;},
-  rows=>{rows[0][2]=texts.fr[0];},rows=>{rows[0][2]='\\V[4]';},rows=>rows.pop(),rows=>rows.push(['','Other','다른 문장',28])
+  rows=>{rows[0][2]='\\V[4]';},rows=>rows.pop(),rows=>rows.push(['','Other','다른 문장',28])
  ]){
   const rows=structuredClone(f.translated);edit(rows);
   assert.throws(()=>local.extract(members(rows),'ko','patch'));
@@ -376,6 +388,14 @@ test('read-only Siglus comparisons verify the shipped cell as well as the instru
   return {action:'launched'};
  });
  assert.deepEqual(fs.readFileSync(path.join(f.dir,'dat/text01.dbs')),f.packageFiles['dat/text01.dbs']);
+});
+test('a Siglus column name and a translated button cannot certify unknown, conflicting or ambiguous dialogue',t=>{
+ const f=siglus(t),local=launch.studySource(f.ctx);
+ for(const body of [texts.fr[0],texts.fr[1],texts.ko[0]+' '+texts.fr[1]]){
+  const rows=structuredClone(f.translated);rows[0][2]=body;
+  const members=new Map([['text01.dbs',f.make(rows)]]);
+  assert.throws(()=>local.extract(members,'ko','patch'),/LAUNCH_SCRIPT_CONFLICT/,body);
+ }
 });
 test('repeated local serials never produce a binding, even when the set of unique serials has the correct size',t=>{
  const f=siglus(t,{repeat:true});
