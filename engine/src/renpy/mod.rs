@@ -306,15 +306,10 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     fields:bool,declarations:&fields::Cast) -> Option<Script> {
     let txt=|s:&str|display(s,fields);
     let ja = tracks.get("ja");
-    let mut total = 0;
-    let mut kana = 0;
-    for event in &events {
-        if let Event::Say(s) = event {
-            total += 1;
-            if s.text.chars().any(|c| ('ぁ'..='ヿ').contains(&c)) { kana += 1; }
-        }
-    }
-    let base_jp = kana > 0 && kana * 2 >= total;
+    // A partially localized file can contain several source languages.
+    // Protect an already Japanese statement without suppressing its neighbors.
+    let has_kana = |text: &str| text.chars().any(|c| matches!(c,
+        'ぁ'..='ゖ' | 'ゝ'..='ゟ' | 'ァ'..='ヺ' | 'ヽ'..='ヿ' | 'ｦ'..='ﾝ'));
     let japanese = |raw: &str| strings.get("ja")?.get(raw)?.as_deref();
     let menu_tracks = |raw: &str| strings.iter().filter_map(|(tag,map)| {
         if tag=="ja" {return None;}
@@ -346,7 +341,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                     (!tracks.values().any(|t|t.ids.contains_key(&s.id)) && renamed_ja.renamed(&s).is_none())) {
                     s.id=identify(&s,tracks,renamed_ja).unwrap_or_default();
                 }
-                let translated = if base_jp { None } else if s.caption { japanese(&s.text) }
+                let translated = if has_kana(&s.text) { None } else if s.caption { japanese(&s.text) }
                 else if s.id.is_empty() { None } else {
                     ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
                 };
@@ -447,7 +442,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 previous=None;
                 partial|=menu_set.is_some();
                 let options: Vec<_> = items.into_iter().filter_map(|Arm{label:raw,target,condition,selection}| {
-                    let translated = if base_jp { None } else { japanese(&raw) };
+                    let translated = if has_kana(&raw) { None } else { japanese(&raw) };
                     let Some(label) = txt(translated.unwrap_or(&raw)) else { partial = true; return None; };
                     if !label.refs.is_empty() {partial=true;return None;}
                     let mut option = ChoiceOption {text:label.text,target,..Default::default()};
@@ -546,6 +541,70 @@ mod tests {
         records.iter().flat_map(|s|&s.lines).find(|l|l.text=="次の台詞").unwrap().layout.clone()
     }
     use crate::model::LineLayout;
+
+    fn read_tracks(files: &[(&str, &str)], fields: bool) -> Vec<Script> {
+        let mut frames = Vec::new();
+        for &(name, source) in files {
+            for value in [name, source] {
+                frames.extend_from_slice(&(value.len() as u32).to_le_bytes());
+                frames.extend_from_slice(value.as_bytes());
+            }
+        }
+        parse_mode(std::io::Cursor::new(frames), fields).unwrap()
+    }
+
+    #[test]
+    fn japanese_translation_ids_do_not_depend_on_neighboring_dialogue() {
+        use std::fmt::Write;
+        let mut japanese = String::from("label start:\n");
+        let mut chinese = String::new();
+        let mut translations = String::new();
+        for i in 0..3000 {
+            writeln!(japanese, "    \"今日は晴れだね。 {i}\" id msg_{i}").unwrap();
+        }
+        for i in 3000..3300 {
+            writeln!(chinese, "    \"你现在要去哪里？ {i}\" id msg_{i}").unwrap();
+            writeln!(translations, "translate japanese msg_{i}:\n    # \"你现在要去哪里？ {i}\"\n    \"明日どこへ行くの？ {i}\"\n").unwrap();
+        }
+        let mixed = format!("{japanese}{chinese}");
+        let separate = format!("label next:\n{chinese}");
+        for fields in [false, true] {
+            for files in [
+                vec![("script.rpy", mixed.as_str()), ("tl/japanese/script.rpy", &translations)],
+                vec![("a.rpy", &japanese), ("b.rpy", &separate), ("tl/japanese/b.rpy", &translations)],
+            ] {
+                let scripts = read_tracks(&files, fields);
+                let lines: Vec<_> = scripts.iter().flat_map(|s| &s.lines).collect();
+                assert_eq!(lines.len(), 3300);
+                assert_eq!(lines.iter().filter(|l| l.source_text.is_some()).count(), 300);
+                for (i, line) in lines.iter().enumerate() {
+                    if i < 3000 {
+                        assert_eq!(line.text, format!("今日は晴れだね。 {i}"));
+                    } else {
+                        assert_eq!(line.lang.as_deref(), Some("ja"));
+                        assert_eq!(line.text, format!("明日どこへ行くの？ {i}"));
+                        assert_eq!(line.source_text.as_ref().unwrap(), &format!("你现在要去哪里？ {i}"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn japanese_menu_keys_are_selected_per_caption_and_option() {
+        let source = "label start:\n    \"今日は晴れだね。\"\n    \"出発だ。\"\n    menu:\n        \"你要去哪里？\"\n        \"回家吧\":\n            pass\n        \"待って\":\n            pass\n";
+        let translations = "translate japanese strings:\n    old \"你要去哪里？\"\n    new \"どこへ行く？\"\n    old \"回家吧\"\n    new \"帰ろう\"\n    old \"待って\"\n    new \"置換しない\"\n";
+        let scripts = read_tracks(&[("script.rpy", source), ("tl/japanese/script.rpy", translations)], true);
+        let scene = &scripts[0];
+        let caption = scene.lines.last().unwrap();
+        assert_eq!(caption.text, "どこへ行く？");
+        assert_eq!(caption.source_text.as_deref(), Some("你要去哪里？"));
+        let options = &scene.choices[0].options;
+        assert_eq!(options[0].text, "帰ろう");
+        assert_eq!(options[0].source_text.as_deref(), Some("回家吧"));
+        assert_eq!(options[1].text, "待って");
+        assert!(options[1].source_text.is_none());
+    }
 
     #[test]
     fn nvl_container_overrides_require_measured_placement() {
