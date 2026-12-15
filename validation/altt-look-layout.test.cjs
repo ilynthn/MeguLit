@@ -88,7 +88,7 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   const read=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
    /* measure every row: show every panel's groups for the measurement (the page shows one panel and its style's groups) */
    for(const n of misc.querySelectorAll('.megulit-look-group,.megulit-look-sub'))n.hidden=false;
-   const rows=[...misc.querySelectorAll('.megulit-look-row')].map(r=>{const l=r.querySelector('.megulit-look-label'),c=r.querySelector('.megulit-bg-range,.megulit-look-chips,.megulit-look-colour,select'),n=r.querySelector('[data-num-key],[data-choice-num]');
+   const rows=[...misc.querySelectorAll(':scope>.megulit-look .megulit-look-row')].map(r=>{const l=r.querySelector('.megulit-look-label'),c=r.querySelector('.megulit-bg-range,.megulit-look-chips,.megulit-look-colour,select'),n=r.querySelector('[data-num-key],[data-choice-num]');
     const lr=l.getBoundingClientRect(),cr=c.getBoundingClientRect(),nr=n?.getBoundingClientRect(),range=r.querySelector('input[type=range]')?.getBoundingClientRect();
     return {label:l.textContent,size:parseFloat(getComputedStyle(l).fontSize),leftOf:lr.right<=cr.left+1,height:r.getBoundingClientRect().height,
      beside:n?(nr.left>=range.right&&Math.abs((nr.top+nr.bottom)/2-(range.top+range.bottom)/2)<6):true,numberType:n?n.type:''};});
