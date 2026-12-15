@@ -744,7 +744,7 @@
  // Glass panels (user, 2026-11-03): the menu can be dragged anywhere on the desktop, so the bridge puts a live
  // Windows-blurred window under each glass panel; a captured game frame (E87/E95) showed the game even over the desktop.
  // Reported every animation frame while one is open (dragging and the open/close animations move it by transform).
- let glassKey='',glassFrame=0;const glassHeld=new WeakMap();
+ let glassKey='',glassFrame=0,glassGesture=null;
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
  let glassLive=null;const panelLayers=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
  const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]:not(.megulit-menu-docked)>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
@@ -765,6 +765,13 @@
   // visible box at the panel's current opacity, and reads the full, unscaled box from the start, so the area being read
   // does not change every frame of the animation (user, 2026-11-03: glass covered the unfold and flashed).
   const library=document.body.classList.contains('megulit-library-host');
+  // The capsule moves out of a growing menu's way. Keep the game's entire capture
+  // fixed for the gesture, but place the current picture at the new coordinates.
+  // The bookshelf draws a live blur behind the iframe and must follow every frame.
+  const active=list.find(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'));
+  if(!glassFrame&&list.some(p=>!p.classList.contains('mg-cap-s')))glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});
+  if(!library&&active&&active===glassGesture){placeGlass(list);return;}
+  glassGesture=library?null:active;
   const rects=list.map(p=>{
    /* 2026-11-15 (user: alt+t现在调整位置和尺寸非常卡): while the menu is dragged or resized its glass read is fixed at the
       start of the gesture. Rebuilding it every frame sent one galGlass per frame through Tauri to the bridge, which moved
@@ -773,7 +780,7 @@
       the screen edge on the sides being dragged, so a growing panel never shows an empty band. One full update on release. */
    /* the bookshelf host (library.html) has no picture to ride along: its glass is a blur under the iframe at the reported box
       (lookup-host.js), so a dragged or resized panel reports its live box every frame (review on #1885) */
-   const live=!library&&p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
+   const live=p===glassGesture;
    if(library&&p.classList.contains('mg-cap-s')){
     const v=window.__megulitCapsule.glassBounds(),x=Math.round(v.left*scale),y=Math.round(v.top*scale);
     return {x,y,width:Math.round(v.right*scale)-x,height:Math.round(v.bottom*scale)-y,
@@ -793,13 +800,13 @@
    if(edge.includes('w'))fl=0;if(edge.includes('e'))fr=innerWidth;if(edge.includes('n'))ft=0;if(edge.includes('s'))fb=innerHeight;
    const rect={x:Math.round(r.left*scale),y:Math.round(r.top*scale),width:Math.round(r.width*scale),height:Math.round(r.height*scale),fx:Math.round(fl*scale),
    fy:Math.round(ft*scale),fw:Math.round((fr-fl)*scale),fh:Math.round((fb-ft)*scale),alpha:Math.round((Number.isFinite(op)?op:1)*100),radius:Math.round((parseFloat(getComputedStyle(p).borderTopLeftRadius)||0)*scale),
-   blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};if(live)glassHeld.set(p,rect);return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
+   blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
   const radius=rects[0]?.radius||0,key=JSON.stringify(rects);
-  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]')))glassLive=list.filter(p=>!p.classList.contains('mg-cap-s')).map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
+  if(!glassLive&&active)glassLive=list.filter(p=>!p.classList.contains('mg-cap-s')).map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
   if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
   placeGlass(list);
-  if(!glassFrame&&list.some(p=>!p.classList.contains('mg-cap-s')))glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
+ };
  // The latest picture from the bridge: x/y/w/h in device px relative to the overlay's client area (= this page).
  let glassArea=null,glassUrl='';
  b.glassFrame=m=>{if(!m||m.clear||!m.image){glassArea=null;glassUrl='';}else{glassArea=m;glassUrl='url("data:image/jpeg;base64,'+m.image+'")';}const list=glassPanels().map(l=>l.parentElement);
