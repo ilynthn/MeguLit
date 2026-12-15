@@ -5,7 +5,7 @@ const { createTranslator } = require('./translate.cjs');
 const generation = require('./local-generation.cjs');
 const { dialogueQuotes, normalizeTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
 const { ENGINES, SAKURA_SYSTEM, SAKURA_PROMPT, GALTRANSL_SYSTEM, GALTRANSL_PROMPT, machineTranslate, supportsTranslationTarget } = require('./engines.cjs');
-const { promptTemplate } = require('./local-model-catalog.cjs');
+const { promptTemplate, byFile } = require('./local-model-catalog.cjs');
 
 function normalizeBase(value = 'https://api.openai.com/v1') {
   const url = new URL(value.trim());
@@ -144,7 +144,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     const lang = ownFormat && !options.targetLanguage ? 'zh' : target;
     const explicit = !!options.targetLanguage;
     if (!supportsTranslationTarget(options.provider, target, source) ||
-        (explicit && ownFormat && (source !== 'ja' || lang !== 'zh'))) {
+        (explicit && ownFormat && !supportsTranslationTarget('sakura',lang,source))) {
       const error = Error('TRANSLATION_TARGET_UNSUPPORTED');
       error.provider = options.provider; error.target = target;
       throw error;
@@ -269,6 +269,10 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
           ...(deepseek ? { max_tokens: 2048, thinking: { type: 'disabled' } } : official ? { max_completion_tokens: 2048 } : { max_tokens: 2048 }),
           ...(official ? { store: false } : {}),
         };
+      // The bundled runtime identifies the actual GGUF. Qwen3's default
+      // reasoning can consume a short line's entire generation budget.
+      if (explicit && options.provider==='llamacpp' && byFile(options.localModel)?.series==='qwen')
+        payload.chat_template_kwargs={enable_thinking:false};
       if (localLLM) generation.configure(payload, text, options.provider);
       const timeout = AbortSignal.timeout(35000);
       const response = await fetcher(base + '/chat/completions', {

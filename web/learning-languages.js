@@ -13,7 +13,7 @@ export function learningSummary(state,locale) {
 }
 /* Use the same order for a one-off launch and for the game page. Discovery
    describes authored texts. It doesn't determine which dictionaries exist. */
-export function mountLearningLanguages({host,state,locale}) {
+export function mountLearningLanguages({host,state,locale,esc,api,id}) {
  const w=copy[locale], display=names(locale);
  const available=new Set(state.inventory?.scriptLanguages||[]);
  const saved=state.saved?.mode==='learn'&&state.saved.languages;
@@ -44,7 +44,8 @@ export function mountLearningLanguages({host,state,locale}) {
    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8h16l-4-4M20 16H4l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
   <label>${w.assist}<select name="assistLanguage"></select></label>
-  <p class="launch-hint" role="status"></p>`;
+  <p class="launch-hint" role="status"></p>
+  <div class="study-source-host" data-language-source></div>`;
  const [study,assist]=row.querySelectorAll('select');
  group(study,w.local,[...available]);
  group(study,w.unverified,[...primary].filter(tag=>!available.has(tag)));
@@ -53,11 +54,32 @@ export function mountLearningLanguages({host,state,locale}) {
  const hint=row.querySelector('p');
  let explicit=!!saved||!!current;
  let previous;
+ /* 多语言学习 E: a chosen language the folder has no script for is said at once, with the two ways to get it
+    (web/study-language-source.js). Nothing is searched until the player asks. */
+ const has=tag=>available.has(tag)||!tag.includes('-')&&[...available].some(a=>a.split('-')[0]===tag);
+ const sourceHost=row.querySelector('[data-language-source]');
+ let source=null,sourceKey='',sourceToken=0;
+ const readHint=top=>studyTools.includes(top.split('-')[0])?w.hint:w.readOnly;
+ function showSource(missing) {
+  const key=missing.join(' ');
+  if(key===sourceKey)return;
+  sourceKey=key;source?.dispose();source=null;
+  const mine=++sourceToken;
+  if(!missing.length||!api||!id)return;
+  import('./study-language-source.js').then(m=>{
+   if(mine!==sourceToken)return;
+   const sourceLanguage=state.inventory?.current||[...available][0]||'';
+   source=m.mountLanguageSource({host:sourceHost,id,api,locale,esc,missing,sourceLanguage,origin:'launch',
+    onInstalled:tag=>{available.add(tag);hint.textContent=readHint(study.value);},
+    onLayout:({wide})=>host.closest('dialog')?.toggleAttribute('data-source-wide',wide)});
+  }).catch(()=>{});
+ }
  function select(top,bottom) {
   previous=[top,bottom];
   study.value=top;
   assist.value=bottom;
-  hint.textContent=studyTools.includes(top.split('-')[0])?w.hint:w.readOnly;
+  hint.textContent=readHint(top);
+  showSource([top,bottom].filter(tag=>!has(tag)));
  }
  select(first,second);
  function change(top,bottom){
@@ -66,7 +88,8 @@ export function mountLearningLanguages({host,state,locale}) {
  }
  function swap(){change(previous[1],previous[0]);}
  row.querySelector('button').onclick=swap;
- row.onchange=()=>{
+ row.onchange=event=>{
+  if(sourceHost.contains(event.target))return;
   if(study.value===assist.value)return swap();
   change(study.value,assist.value);
  };
@@ -74,6 +97,6 @@ export function mountLearningLanguages({host,state,locale}) {
  host.hidden=false;
  return {
   read:()=>explicit?{languages:[study.value,assist.value]}:{},
-  dispose:()=>row.remove()
+  dispose:()=>{sourceToken++;source?.dispose();host.closest('dialog')?.removeAttribute('data-source-wide');row.remove();}
  };
 }

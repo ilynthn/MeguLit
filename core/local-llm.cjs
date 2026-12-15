@@ -32,7 +32,7 @@ class LocalLlm{
   if(this.job?.state==='downloading')return this.status();
   const controller=new AbortController(),job={state:'downloading',received:0,total:RUNTIME.size,error:'',controller};this.job=job;
   const zip=path.join(this.root,'runtime',RUNTIME.file),stage=this.dir+'.new';
-  (async()=>{try{
+  job.work=(async()=>{try{
     fs.mkdirSync(path.dirname(zip),{recursive:true});
     /* v1.1.4 (user: download speed is the big problem): mainland China lists the GitHub mirrors from setup/runtime.json
        first, like the runtime packs. 2026-11-19: core/fast-download.cjs measures them all at once and pulls the fast ones
@@ -72,24 +72,26 @@ class LocalLlm{
   for(const id of ORDER[target.provider]){const m=installed.find(x=>x.id===id);if(m)return m;}return installed[0];}
  /* 2026-11-29 the request is told which model file MeguLit's server runs (options.localModel): Sakura and GalTransl models take
     different prompts (core/providers.cjs sakuraFamily). A server the user runs keeps what the user typed as the model name. */
- async ensure(options){
-  try{await this.ensureServer(options);}finally{
+ async ensure(options,{signal}={}){
+  try{await this.ensureServer(options,signal);}finally{
   if(options){const target=this.local(options);
   if(target&&this.server&&!this.server.exited&&this.server.port===target.port)options.localModel=this.server.model;else delete options.localModel;}}
  }
- async ensureServer(options){
+ async ensureServer(options,signal){
+  signal?.throwIfAborted();
   const target=this.local(options);if(!target)return;
   if(this.server&&this.server.port===target.port&&await this.alive(target.origin))return;
   if(!this.server&&(await this.owner(target))==='user')return; // the user's own server
   if(process.platform==='darwin')throw Error('LOCAL_SERVER_OFFLINE');
   if(this.starting)return this.starting;
+  signal?.throwIfAborted();
   /* v1.1.1: the model alone cannot translate. Fetch the pinned runtime in the background and say so, instead of failing
      every line; the next line after the download finishes starts the server. */
   if(!this.exe()){if(this.job?.state!=='downloading'){this.log('runtime missing; downloading for '+target.provider);this.download();}
    const j=this.job,pct=j&&j.total?Math.floor(j.received/j.total*100):0;throw Object.assign(Error('LOCAL_RUNTIME_DOWNLOADING:'+pct),{code:'LOCAL_RUNTIME_DOWNLOADING'});}
-  this.starting=this.start(target).finally(()=>{this.starting=null;});return this.starting;
+  this.starting=this.start(target,signal).finally(()=>{this.starting=null;});return this.starting;
  }
- async start(target){
+ async start(target,signal){
   const exe=this.exe();if(!exe)throw Object.assign(Error('LOCAL_RUNTIME_MISSING'),{code:'LOCAL_RUNTIME_MISSING'});
   const model=this.pick(target);if(!model)throw Object.assign(Error('LOCAL_MODEL_MISSING'),{code:'LOCAL_MODEL_MISSING'});
   await this.stop();this.placement=null;
@@ -100,6 +102,7 @@ class LocalLlm{
      card than it holds. Unknown hardware or model: the old order, everything on the card, then the CPU, with 4096. */
   const plan=await this.plan(model);
   for(const {ctx,ngl} of plan){const layers=String(ngl);
+   signal?.throwIfAborted();
    if(generation!==this.generation){this.log('start cancelled');throw Object.assign(Error('LOCAL_SERVER_STOPPED'),{code:'LOCAL_SERVER_STOPPED'});}
    /* a start that failed in the last half hour is not tried again first (each try reloads the model) */
    const tried=this.failed.get(model.id+'|'+ctx+'|'+ngl);if(tried&&Date.now()-tried<30*60*1000&&plan.some(p=>!this.failed.has(model.id+'|'+p.ctx+'|'+p.ngl)))continue;
@@ -111,7 +114,12 @@ class LocalLlm{
    child.on('exit',code=>{server.exited=true;this.log('server exit code='+code+' '+server.tail.replace(/\s+/g,' ').slice(-400));if(this.server===server)this.server=null;});
    child.on('error',e=>{server.exited=true;this.log('server error '+e.message);if(this.server===server)this.server=null;});
    // Loading a 4-8 GB model takes a while on the first start.
-   for(let waited=0;waited<180000&&!server.exited;waited+=500){if(await this.alive(target.origin)){this.placement=this.describe(plan,{ctx,ngl},model);this.log('ready ngl='+layers+' ctx='+ctx);return;}await new Promise(r=>setTimeout(r,500));}
+   for(let waited=0;waited<180000&&!server.exited;waited+=500){
+    signal?.throwIfAborted();
+    if(await this.alive(target.origin)){this.placement=this.describe(plan,{ctx,ngl},model);this.log('ready ngl='+layers+' ctx='+ctx);return;}
+    await new Promise(r=>setTimeout(r,500));
+   }
+   signal?.throwIfAborted();
    this.failed.set(model.id+'|'+ctx+'|'+ngl,Date.now());
    if(!server.exited){this.log('server not ready in time');await this.stop();break;}
   }

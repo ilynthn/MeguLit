@@ -23,17 +23,9 @@ function fixture(t,exeName='entry.exe',running=idle.running){
  const begin=async (language,extra)=>require('../services/launch-language.cjs').begin({...ctx,language,...extra},dir,idle);
  return {dir,exe,id,db,ctx,inspect,begin};
 }
-const text={
- en:['Where are you going?','Go to the gate','Stay here'],
- fr:['Où est le village ?','Nous devons partir maintenant.','Nous ne pouvons pas rester ici.'],
- ko:['지금 떠날까요?','지금 떠난다','마을로 돌아간다'],
- es:['¿Dónde está la salida?','¿Dónde está el pueblo?','No podemos quedarnos aquí.']
-};
+const {text,commands}=require('./helpers/study-rpg-script.cjs');
 function pack(dir,code,change=()=>{}){
- const [body,...choices]=text[code],data=path.join(dir,'data');
- const cmd=(code,...parameters)=>({code,parameters,indent:0});
- const list=[cmd(250,{name:'日本語の音声'}),cmd(101,'勇者',0,0,2,'役名'),cmd(401,body),cmd(102,choices,0),
-  cmd(402,0,choices[0]),cmd(121,1,1,true),cmd(402,1,choices[1]),cmd(404),cmd(0)];
+ const data=path.join(dir,'data'),list=commands(code,'役名');
  const files={'System.json':{locale:'ja',gameTitle:'日本語タイトル',versionId:123},'MapInfos.json':[null,{id:1,name:'森'}],
   'Map001.json':{events:[null,{id:1,pages:[{list}]}]}};
  change(files,list);
@@ -101,7 +93,7 @@ test('wrong editions, changed branches, controls, missing script IDs and mixed e
   (_,list)=>list[5].parameters[1]++,
   (_,list)=>list[2].parameters[0]+='\\V[42]',
   files=>files['Map001.json'].events[1].id++,
-  (_,list)=>list[2].parameters[0]=text.ko[0],
+  (_,list)=>{list.find(c=>c.code===405).parameters[0]=text.ko[0];},
   (_,list)=>list[4].parameters[1]='mismatch'
  ].forEach((change,i)=>pack(path.join(f.dir,'other'+i),'fr',change));
  const state=await f.inspect();assert.deepEqual(state?.languages,[]);

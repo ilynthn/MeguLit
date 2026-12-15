@@ -136,6 +136,8 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const menu=kind=>main.querySelector('[data-dh-menu="'+kind+'"] .dh-pop');
  if(modal&&launchButton)mountLaunchMenu(menu('launch'),{button:launchButton,id,locale,onLaunch,icon});
  const offLaunch=modal&&mountLaunchSettings({host:menu('settings'),id,api,modal,locale,esc,icon,toast});
+ /* 多语言学习 E: the right column says when this game asked for a language its folder lacks, and shows that script's download */
+ let offStudySource=null;if(learningMode)import('./study-language-source.js').then(m=>{if(!disposed)offStudySource=m.mountStudySourceCard({main,id,api,locale,esc,toast});}).catch(()=>{});
  const target=main.querySelector('.game-detail-content'),row=(title,value)=>`<div class="detail-info-row"><span>${title}</span><span>${esc(Array.isArray(value)?value.join(' / '):value||'—')}</span></div>`;
  const sourceKey='megulit-synopsis-source:'+locale+':'+id;
  let sourceOverride='';
@@ -209,5 +211,5 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  }
  main.querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>show(button.dataset.detailTab));show(firstTab);enrich().catch(()=>{if(isCurrent()){
   loadingMetadata=false;data.reception??={at:Date.now(),reviews:[]};if(activeTab!=='archive'&&activeTab!=='activity')show(activeTab);}});
- return ()=>{disposed=true;disposeHead();offLaunch?.();window.removeEventListener('focus',refreshZero);window.removeEventListener('megulit:hook-permission',refreshHookPermission);firstPlayer?.dispose?.();devCard?.dispose?.();unmount();};
+ return ()=>{disposed=true;disposeHead();offLaunch?.();offStudySource?.();window.removeEventListener('focus',refreshZero);window.removeEventListener('megulit:hook-permission',refreshHookPermission);firstPlayer?.dispose?.();devCard?.dispose?.();unmount();};
 }

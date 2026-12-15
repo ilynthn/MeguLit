@@ -9,16 +9,10 @@ const options=require('../services/launch-options.cjs');
 const {Reader}=require('../services/reader.cjs'),{ScriptLineSync}=require('../core/script-line-sync.cjs');
 const {bind}=require('../services/script-model.cjs');
 const study=require('../services/study-dialogue.cjs');
-const samples={
-  en:['Where are you going?','Go to the gate','Stay here'],
-  ko:['지금 떠날까요?','지금 떠난다','마을로 돌아간다'],
-  fr:['Où est le village ?','Nous devons partir maintenant.','Nous ne pouvons pas rester ici.']
-};
+const {text:samples,commands}=require('./helpers/study-rpg-script.cjs');
 test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
 function pack(dir,language,change=()=>{}){
-  const [line,...items]=samples[language],cmd=(code,...parameters)=>({code,parameters,indent:0});
-  const list=[cmd(250,{name:'日本語の音声'}),cmd(101,'勇者',0,0,2,'王子'),cmd(401,line),cmd(102,items,0),
-    cmd(402,0,items[0]),cmd(121,1,1,true),cmd(402,1,items[1]),cmd(404),cmd(0)];
+  const list=commands(language,'王子');
   const files={'System.json':{locale:'ja',gameTitle:'日本語のメニュー',versionId:7},
     'MapInfos.json':[null,{id:1,name:'森'}],'Map001.json':{events:[null,{id:7,pages:[{list}]}]}};
   change(files,list);
@@ -59,6 +53,18 @@ for(const lang of Object.keys(samples))test('RPG uses verified '+lang+' event di
   assert.equal(d.hooks.studyBody('王子'),false);
   assert.equal(d.hooks.scriptSync.languageRow(body,'body').lang,lang);
   assert.equal(d.hooks.scriptSync.languageRow(option,'choice').lang,lang);
+});
+test('a short RPG keeps its dominant language and a conflicting copy still prevents switching',async t=>{
+  const d=demo(t);
+  pack(d.dir,'en');
+  pack(path.join(d.dir,'translations','ko'),'ko');
+  const inventory=launch.inventory(d.ctx);
+  assert.equal(inventory.current,'en');
+  assert.deepEqual(inventory.scriptLanguages,['en','ko']);
+  assert.deepEqual(inventory.languages,['en','ko']);
+  pack(path.join(d.dir,'translations','en'),'en',(_,list)=>{list[2].parameters[0]='Stop here!';});
+  assert.deepEqual(launch.inventory(d.ctx).languages,[]);
+  assert.equal(await launch.begin({...d.ctx,language:'ko'},d.dir),null);
 });
 test('RPG matches command and branch IDs across validated folders, never installs a language during study',async t=>{
   const d=demo(t),map=pack(d.dir,'en'),original=fs.readFileSync(map);

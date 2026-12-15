@@ -98,6 +98,9 @@ async function translate(reader,selected,texts,request={}) {
   const ruby=request.furigana===true&&reader.gal?.preferences?.furigana!==false;
   const enabled=request.translate!==false;
   const missing=pairs.some(p=>!p.study.text||!p.assist.text);
+  if (missing&&enabled) {
+    for (const pair of pairs) study.needed(reader,selected,[pair.study,pair.assist].filter(p=>!p.text).map(p=>p.language),pair.sourceLanguage);
+  }
   if (missing&&enabled&&Number.isSafeInteger(request.request)&&pairs.some(p=>p.study.text||p.assist.text)) {
     reader.emit('reader-event',{type:'call',method:'deliverChoiceTranslations',
       args:[request.request,{...result,rows:pairs.map(visible)}]});

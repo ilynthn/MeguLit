@@ -96,6 +96,26 @@ const extract = (archive, directory, { signal, exclusive = false } = {}) => with
 const inventory = (archive, signal) => withPlainPaths(archive, '', (file, _, cwd) => run(['--numeric-owner', '-tvf', file], signal, undefined, cwd));
 // Read regular members in archive order without writing untrusted member names to disk.
 const contents = (archive, maxBytes, signal) => withPlainPaths(archive, '', (file, _, cwd) => run(['-xOf', file], signal, maxBytes, cwd));
+// A strict listing and a literal, bounded stdout stream. No untrusted member
+// name is ever used to create a file. Windows tar takes ANSI arguments.
+async function selectMembers(archive,signal,check,select){
+  const listing=await inventory(archive,signal),entries=[];
+  for(const line of listing.trimEnd().split(/\r?\n/)){
+    const row=listingRow(line);
+    if(!row||!['-','d'].includes(row[1])||/ link to | -> |\\/.test(row[3]))throw coded('IMPORT_EXTRACT_FAILED');
+    check(row[3],row[1]==='d');
+    if(row[1]==='-')entries.push({name:row[3],size:Number(row[2])});
+  }
+  const selected=select(entries),names=selected.map(item=>item.name);
+  if(!names.length||names.some(name=>!/^[\x20-\x7e]+$/.test(name)||/^-|[*?[\]\\]/.test(name))||names.join(' ').length>24000)
+    throw coded('IMPORT_ARCHIVE_PATH');
+  const total=selected.reduce((n,item)=>n+item.size,0);
+  const bytes=await withPlainPaths(archive,'',(file,_,cwd)=>run(['-xOf',file,...names],signal,total+1,cwd));
+  if(bytes.length!==total)throw coded('IMPORT_EXTRACT_FAILED');
+  let offset=0;
+  return new Map(selected.map(item=>[item,bytes.subarray(offset,offset+=item.size)]));
+}
+const listingRow=line=>/^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$/.exec(line);
 // The quick restore check (core/patch-pack.cjs) reads a pack at once. The archive is tar's standard input, so its
 // path, whatever script it is in, never passes through tar's argument list.
 function runSync(archive, args, maxBuffer) {
@@ -111,11 +131,11 @@ function inventorySync(archive) {
   try { listing = runSync(archive, ['--numeric-owner', '-tvf', '-'], 16 * 1024 ** 2).toString('utf8'); } catch { return null; }
   const out = [];
   for (const line of listing.trimEnd().split(/\r?\n/)) {
-    const row = /^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$/.exec(line);
+    const row = listingRow(line);
     if (row && row[1] === '-' && !/ link to | -> /.test(row[3])) out.push({ name:row[3], size:Number(row[2]) });
   }
   return out;
 }
 // The named members' bytes, one after another in the archive's order.
 const contentsSync = (archive, members, maxBytes) => runSync(archive, ['-xOf', '-', ...members], maxBytes + 1);
-module.exports = { extract, inventory, contents, inventorySync, contentsSync };
+module.exports = { extract, inventory, contents, inventorySync, contentsSync, selectMembers };

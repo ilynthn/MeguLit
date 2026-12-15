@@ -79,6 +79,16 @@ test('an unset provider never dispatches a game line and an unverified line is n
   assert.ok(p.events.some(([type,data])=>type==='study-language-needed' && data.languages.includes('ko')));
 });
 
+test('the first identified dialogue supplies a trial direction even after an unknown line requested the same languages', t => {
+  const p=playback(t,['en','ko'],[]);
+  p.show('明日',1);
+  p.show('おはよう',2);
+  p.show('こんばんは',3);
+  const notices=p.events.filter(([type])=>type==='study-language-needed').map(([,data])=>data);
+  assert.deepEqual(notices.map(n=>[n.sourceLanguage,n.targets]),[['',['en','ko']],['ja',['en','ko']]]);
+  assert.equal(p.calls.length,0);
+});
+
 test('superseded translations and a different title must never replace the current line', async t => {
   const p = playback(t, ['ko','ja'], [], 'ja');
   p.reader.prefs = () => ({provider:'gpt',model:'selected'});

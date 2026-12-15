@@ -56,17 +56,17 @@ function readScripts(root, argumentsFor, cache = path.join(root,'cache','script-
   }
 }
 
-function extract(root, argumentsFor) {
-  return readScripts(root,argumentsFor).filter(s=>s.active).map(sceneRecords);
+function extract(root, argumentsFor, project=sceneRecords) {
+  return readScripts(root,argumentsFor).filter(s=>s.active).map(project);
 }
 
-function framed(root, engine, scenes) {
+function framed(root, engine, scenes, project) {
   return extract(root,(work,out)=>{
     const input=path.join(work,'scenes.bin'), fd=fs.openSync(input,'w');
     try {
       for (const scene of scenes) {writeFrame(fd, Buffer.from(scene.name));writeFrame(fd, scene.read());}
     } finally {fs.closeSync(fd);}
     return ['parse',engine,input,out];
-  });
+  },project);
 }
 module.exports = {executable,extract,readScripts,sceneRecords,framed};
