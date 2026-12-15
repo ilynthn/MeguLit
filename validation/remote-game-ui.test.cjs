@@ -257,7 +257,6 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   web = await startWeb(service); browser = await startEdge(path.join(temp,'edge'));
   await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => { for (let i = 0; i < 120; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  await until('!!window.__megulitTest','page ready');
   await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.field-search #remote-storage')",'toolbar entry');
   assert.equal(await browser.evaluate("document.querySelector('#remote-storage').getAttribute('aria-label')"),'外部网站 / NAS / 网盘');
@@ -303,7 +302,6 @@ test('storage browser: while loading only a loading line shows, the empty guide 
   await browser.send('Emulation.setDeviceMetricsOverride',{ width:1100,height:788,deviceScaleFactor:1,mobile:false });
   await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => { for (let i = 0; i < 120; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  await until('!!window.__megulitTest','page ready');
   await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#remote-storage')",'toolbar entry');
   hold = true;
