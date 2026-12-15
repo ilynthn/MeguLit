@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {withReader,openMenu,waitFor,hasEdge,menu}=require('./helpers/altt-reader.cjs');
+const options={skip:!hasEdge&&'Edge not installed',timeout:120000};
+
+/* The named settings in the original form, including controls hidden by the provider or by a collapsed pane.
+   Other pages use their own data attributes. New settings can be added without changing this inventory. */
+const fields={
+ translate:'apiKey baseUrl contextEnabled contextLines deeplTier enabled galTranslationPrompt model provider region scriptTranslation transparent',
+ text:'bold color font size themeColor galAutoScale galChineseBold galChineseFont galChineseOutline galChineseOutlineColor galChineseOutlineWidth galChineseSize galChineseSpacingPx '+
+  'galChoiceFont galChoiceSelectedColor galChoiceUnselectedColor galDisplay galEnglishBold galEnglishEnabled galEnglishFont galEnglishOutline galEnglishOutlineColor galEnglishOutlineWidth galEnglishSize galEnglishSpacingPx '+
+  'galFurigana galGap galJapaneseBold galJapaneseFont galJapaneseOneLine galJapaneseOutline galJapaneseOutlineColor galJapaneseOutlineWidth galJapaneseSize galJapaneseSpacingPx galLineHeight galPaddingX galPaddingY '+
+  'galReadTextColor galReadTextGradient galReadTextGradientBottom galReadTextGradientStart galReadTextGradientTop galRubyFont galRubyOffsetX galRubyOffsetY galRubyOutline galRubyOutlineColor galRubyOutlineWidth galRubyRowOffsets galRubyRowOffsetsX galRubyScale '+
+  'galShadow galStyle galTextColor galTextGradient galTextGradientBottom galTextGradientStart galTextGradientTop galTranslationAutoShrink galTranslationBlur galTranslationInline galTranslationLineHeight galTranslationWidth galTypewriter galTypewriterSpeed',
+ calibrate:'galAutoGameStyle galGame galHeight galPreset galWidth galX galY',
+ mask:'galBlurRadius galFastMask galHideWaitMarker galHookThread galMaskMode galMaskPadding galMaskStyle galRelocateWaitMarker galScanAuto galScanHeight galScanWidth galScanX galScanY'
+};
+const probe=(cdp,fn,...args)=>cdp.evaluate(`(${fn})(document.querySelector('${menu}'),...${JSON.stringify(args)})`);
+
+test('Alt+T shows six paired text switches, distinguishable without colour, and stacks them in a narrow panel',options,async()=>{
+ await withReader(async(cdp,load)=>{
+  await load();await openMenu(cdp,'text');
+  const rows=await probe(cdp,d=>{
+   const names=['galTranslationInline','galJapaneseOneLine','galAutoScale','galTranslationAutoShrink','galTypewriter','galTranslationBlur'];
+   return names.map(name=>{
+    const i=d.querySelector('[name='+name+']'),r=i.getBoundingClientRect(),l=i.closest('label');
+    return {x:r.left,y:r.top,width:r.width,note:l.querySelector('small')?.innerText,visible:i.checkVisibility()};
+   });
+  });
+  assert.deepEqual([new Set(rows.map(n=>n.x)).size,new Set(rows.map(n=>n.y)).size],[2,3]);
+  for(const [i,row] of rows.entries()){
+   assert.ok(row.visible&&row.note&&row.width===36);
+   assert.equal(row.y,rows[i-i%2].y);
+   assert.equal(row.x,rows[i%2].x);
+  }
+  const states=await probe(cdp,d=>{
+   const i=d.querySelector('[name=galTranslationInline]'),l=i.closest('label');
+   const state=()=>{const knob=getComputedStyle(i,'::before'),tick=getComputedStyle(i,'::after');
+    return {on:i.checked,fill:knob.backgroundColor,edge:knob.boxShadow,position:knob.transform,tick:tick.opacity,transition:knob.transitionDuration};};
+   const first=state();l.click();const second=state();l.click();
+   return first.on?[second,first]:[first,second];
+  });
+  const [off,on]=states;
+  assert.deepEqual([off.on,on.on],[false,true],'clicking the label changes the original input');
+  assert.match(off.edge,/inset/);assert.notEqual(on.fill,off.fill);assert.notEqual(on.position,off.position);
+  assert.deepEqual([off.tick,on.tick],['0','1']);
+  assert.ok(on.transition.split(',').every(v=>parseFloat(v)===0),'reduced motion also covers the knob');
+  const narrow=await probe(cdp,d=>{
+   d.style.setProperty('width','440px','important');
+   const inputs=[...d.querySelectorAll('.megulit-ac-switches input[type=checkbox]')].filter(i=>i.checkVisibility());
+   return inputs.map(i=>i.getBoundingClientRect().left);
+  });
+  assert.equal(narrow.length,6);assert.equal(new Set(narrow).size,1);
+  await openMenu(cdp,'hotkeys');
+  const clear=await probe(cdp,d=>[...d.querySelectorAll('.megu-hotkeys-row')].every(row=>{
+   const desc=row.querySelector('.megu-hotkeys-name'),key=row.querySelector('.megu-hotkeys-key');
+   return desc.getBoundingClientRect().bottom<=key.getBoundingClientRect().top;
+  }));
+  assert.ok(clear,'shortcut descriptions cannot overlap their buttons at 440px');
+ });
+});
+
+test('Alt+T keeps every setting once, exposes all ten pages and follows script availability',options,async()=>{
+ await withReader(async(cdp,load)=>{
+  await load();await openMenu(cdp,'translate');
+  const availability=await probe(cdp,d=>{
+   const row=d.querySelector('[name=scriptTranslation]');
+   return [false,true,false].map(scriptSource=>{window.__megulitChinese.galStatus({scriptSource});return row.checkVisibility();});
+  });
+  assert.deepEqual(availability,[false,true,false],'a game without a script has no script switch');
+  const shape=await probe(cdp,d=>{
+   const rail=d.querySelector('.megulit-menu-tabs'),buttons=[...rail.querySelectorAll('[data-menu-key]')];
+   return [buttons.length,rail.scrollHeight<=rail.clientHeight+1];
+  });
+  assert.deepEqual(shape,[10,true],'all ten entries fit at the default height');
+  const headings={
+   translate:'翻译服务',text:'显示内容',calibrate:'一键校准',mask:'隐藏原文',learn:'词典',
+   voice:'播放',log:'字体与字号',misc:'面板背景',hotkeys:'游戏在前台时',about:'危险区'
+  };
+  for(const [key,title] of Object.entries(headings)){
+   await openMenu(cdp,key);
+   const page=await probe(cdp,d=>{
+    const p=d.querySelector('[data-menu-category='+d.dataset.menuTab+']'),c=d.querySelector('.megulit-menu-content');
+    return {text:p.innerText,overflow:c.scrollWidth-c.clientWidth};
+   });
+   assert.ok(page.text.includes(title),key+' shows '+title);
+   assert.ok(page.overflow<2,key+' fits the scrollport');
+  }
+  await openMenu(cdp,'text');
+  const owners=await probe(cdp,d=>{
+   const previous=window.__megulitTranslateRequest,results=[];
+   window.__megulitTranslateRequest=payload=>{const m=JSON.parse(payload);if(m.type==='galWheelDecision')results.push(m.panel);};
+   try{
+    const targets=['.megulit-menu-tabs [data-menu-key=voice]','[name=galJapaneseOneLine]','.mg-subtabs[data-ac-id=text]','[data-mg-keys]','footer button[type=submit]'];
+    for(const [i,sel] of targets.entries()){
+     const r=d.querySelector(sel).getBoundingClientRect();
+     window.__megulitResolveWheel(i,r.left+r.width/2,r.top+r.height/2);
+    }
+   }finally{window.__megulitTranslateRequest=previous;}
+   return results;
+  });
+  assert.deepEqual(owners,[true,true,true,true,true],'the menu owns the wheel across its rail, switches, tabs, shortcut strip and footer');
+  const found=await probe(cdp,d=>[...d.querySelectorAll('input[name],select[name],textarea[name]')].map(n=>[n.name,n.closest('[data-menu-category]')?.dataset.menuCategory]));
+  for(const [page,names] of Object.entries(fields))for(const name of names.split(' ')){
+   assert.deepEqual(found.filter(([n])=>n===name),[[name,page]],name);
+  }
+  const sub=await probe(cdp,d=>{
+   d.querySelector('[data-menu-key=text]').click();
+   const bar=d.querySelector('[data-ac-id=text]');bar.querySelector('[data-ac-key=chinese]').click();
+   const english=d.querySelector('[data-megulit-english]');english.open=true;
+   const visible=name=>d.querySelector('[name='+name+']').checkVisibility();
+   const state=[visible('galEnglishFont'),visible('galChineseFont'),visible('galJapaneseFont'),localStorage.getItem('megulit-altt-subtab-text')];
+   bar.querySelector('[data-ac-key=japanese]').click();
+   return [...state,visible('galJapaneseFont'),visible('galEnglishFont'),d.querySelector('[data-text-game-font] summary').checkVisibility()];
+  });
+  assert.deepEqual(sub,[true,true,false,'chinese',true,false,true]);
+ });
+});
+
+test('Appearance shares the layer sliders with Text and keeps the capsule and panel preview separate',options,async()=>{
+ await withReader(async(cdp,load)=>{
+  await load();await openMenu(cdp,'text');
+  const layers=['translationBlurRadius','translationOpacity','japaneseOpacity','rubyOpacity','nameOpacity',
+   'choiceJpOpacity','choiceRubyOpacity','choiceCnOpacity','menuJpOpacity','menuRubyOpacity','menuCnOpacity'];
+  /* The layer settings can arrive after the tab bar. Exercise the same contract both before
+     the sliders are available in this branch and when the reader supplies its own. */
+  await probe(cdp,(d,keys)=>{
+   window.initialLayers=[...d.querySelectorAll('label[data-layer-key]')];
+   if(window.initialLayers.length)return;
+   const host=d.querySelector('[data-menu-category=translate]');
+   for(const key of keys){
+    const row=document.createElement('label'),i=document.createElement('input');
+    row.dataset.layerKey=key;i.type='range';i.min=0;i.max=1;i.step='0.01';i.value=1;
+    row.append(key,i);host.append(row);window.initialLayers.push(row);
+   }
+  },layers);
+  await waitFor(cdp,"!!document.querySelector('[data-ac-key=opacity]')");
+  const read=()=>probe(cdp,d=>{
+   const rows=[...d.querySelectorAll('label[data-layer-key]')];
+   const bar=d.querySelector('[data-ac-id=text]');
+   return {total:rows.length,same:rows.every(n=>window.initialLayers.includes(n)),
+    shown:rows.filter(n=>n.checkVisibility()).map(n=>n.dataset.layerKey),
+    value:d.querySelector('[data-layer-key=japaneseOpacity] input[type=range]').value,
+    overflow:bar.scrollWidth-bar.clientWidth};
+  });
+  await probe(cdp,d=>{
+   d.querySelector('[data-ac-key=opacity]').click();
+   const i=d.querySelector('[data-layer-key=japaneseOpacity] input[type=range]');
+   i.value='0.72';i.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  const normal=await read();
+  assert.ok(normal.overflow<=1,'the seven Chinese text tabs fit on one line');
+  assert.deepEqual(normal.shown,layers.slice(0,5));
+  await openMenu(cdp,'misc');
+  await probe(cdp,d=>d.querySelector('[data-ac-key=effects]').click());
+  const effects=await read();
+  assert.equal(effects.total,layers.length);assert.ok(effects.same);assert.equal(effects.value,'0.72');
+  assert.deepEqual(effects.shown,layers.slice(0,5));
+  await probe(cdp,d=>d.querySelector('[data-ac-box=opacity-more]>summary').click());
+  assert.deepEqual((await read()).shown,layers);
+  const views=await probe(cdp,d=>{
+   const state=()=>['.mg-cap-set','.megulit-look-preview','[data-layer-key=translationOpacity]'].map(sel=>d.querySelector(sel).checkVisibility());
+   const current=state();d.querySelector('[data-ac-key=capsule]').click();const capsule=state();
+   d.querySelector('[data-ac-key=panels]').click();return [current,capsule,state()];
+  });
+  assert.deepEqual(views,[[false,false,true],[true,false,false],[false,true,false]]);
+  await openMenu(cdp,'text');
+  const back=await read();assert.ok(back.same);assert.equal(back.value,'0.72');assert.deepEqual(back.shown,layers);
+ });
+});

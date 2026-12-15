@@ -8,5 +8,5 @@ assert(chains.length,'base rule found');
 const chain=chains.reduce((a,b)=>b.length>a.length?b:a);
 assert(chain.includes(':not(.megulit-menu-tabs button)')&&chain.includes(':not([type=submit])'),'base chain still excludes tabs and submit');
 assert(s.includes('.megulit-cn-dialog button'+chain+':disabled'),'disabled rule needs the base rule\'s :not chain');
-assert(/:disabled\{border-style:dashed!important[^}]*opacity:\.55!important/.test(s));
+assert(/:disabled\{border-style:solid!important[^}]*opacity:\.5!important[^}]*cursor:not-allowed!important/.test(s));
 console.log('menu-disabled-button ok');

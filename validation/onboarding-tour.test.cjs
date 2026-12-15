@@ -213,14 +213,16 @@ test('the spotlight: every step lights its real control and waits until the user
   await next();
 
   /* 11 选项字体和配色, 12 选项注音, 13 选项译文: each is lit where it really is */
-  assert.equal(await step(),'choice');h=await settled('选项字体');assert.match(h.sel,/data-megulit-choice-fields/);
+  assert.equal(await step(),'choice');h=await settled('选项与菜单');assert.match(h.sel,/data-ac-key="menu"/);assert.equal(h.next,false);
+  await click(...centre(h));await sleep(500);
+  h=await settled('选项字体');assert.match(h.sel,/data-megulit-choice-fields/);
   assert.ok(await has('.megulit-cn-dialog[open] [data-megulit-choice-fields] [name="galChoiceFont"]'),'选项字体 is inside the lit block');
   await next();
-  assert.equal(await step(),'choiceRuby');h=await settled('注音 sub-tab');assert.match(h.sel,/data-ac-key="ruby"/);await click(...centre(h));await sleep(600);
+  assert.equal(await step(),'choiceRuby');assert.equal(await menuTab(),'text');
   h=await settled('选项注音');assert.match(h.sel,/choice-ruby/,'the light moved onto 选项注音');
   assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-look-group="choice-ruby"] .megulit-look-title').textContent`),'选项注音');
   await next();
-  assert.equal(await step(),'choiceCn');h=await settled('翻译 tab');assert.match(h.sel,/data-menu-key="translate"/);await click(...centre(h));assert.equal(await menuTab(),'translate');await sleep(600);
+  assert.equal(await step(),'choiceCn');assert.equal(await menuTab(),'text');
   h=await settled('选项译文');assert.match(h.sel,/choice-cn/,'the light moved onto 选项译文');
   assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-look-group="choice-cn"] .megulit-look-title').textContent`),'选项译文');
   await next();
@@ -470,7 +472,7 @@ test('the launch count and the pictures: five launches, a repeated status counts
  const ids=O.STEPS.map(s=>s.id);assert.deepEqual(ids,['capsule','hotkey','pages','calibrate','sync','drag','text','size','shrink','styles','choice','choiceRuby','choiceCn','lookup','select','help']);
  for(const l of ['zh','en','ja']){const w=O.TEXT[l];
   for(const act of new Set(O.STEPS.map(s=>s.act).filter(Boolean)))assert.ok(w.act[act],l+': what to do for '+act);
-  for(const s of O.STEPS.filter(s=>s.after&&!['tab'].includes(s.act)||['drag','choiceCn'].includes(s.id)))assert.ok(w.steps[s.id][2],l+' '+s.id+': words for what shows once the act is done');
+  for(const s of O.STEPS.filter(s=>s.after&&s.act!=='tab'))assert.ok(w.steps[s.id][2],l+' '+s.id+': words for what shows once the act is done');
   assert.equal(O.CHAPTERS.length,3);
   for(const c of O.CHAPTERS){assert.ok(w.chapters[c],l+' chapter '+c);const pages=O.chapter(l,c);assert.ok(pages.length>=4,l+' '+c+' has pages');
    for(const p of pages){assert.ok(p.title&&p.body.length>20,l+' '+c+' '+p.id+' words');const f=path.join(WEB,'assets','onboarding',O.image(p.image,l));assert.ok(fs.existsSync(f)&&fs.statSync(f).size>1500,l+' '+c+' '+p.id+' picture');}}

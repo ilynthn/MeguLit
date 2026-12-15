@@ -62,7 +62,7 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   const built=await appear(cdp,`document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]>.megulit-look')&&document.querySelector('.megulit-cn-dialog[open] .mg-cap-set')&&document.querySelector('.megulit-cn-dialog[open] .megulit-reset-zone')`);
   assert.ok(built,'外观 page built '+await cdp.evaluate(`JSON.stringify([!!document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]>.megulit-look'),!!document.querySelector('.megulit-cn-dialog[open] .mg-cap-set'),!!document.querySelector('.megulit-cn-dialog[open] .megulit-reset-zone'),document.querySelector('[data-menu-category=misc]')?.firstElementChild?.className])`));
 
-  // Structure: one group per panel, with a title; the everyday sliders on the group, the others under 更多; capsule and reset still there.
+  // Structure: one group per panel, with a title; capsule in 外观, global reset in 关于.
   const shape=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
    const groups=[...misc.querySelectorAll('.megulit-look-group')].map(g=>({panel:g.dataset.lookGroup,title:g.querySelector('.megulit-look-title')?.textContent,
     subs:[...g.querySelectorAll(':scope>.megulit-look-sub')].map(sub=>[sub.dataset.lookSub,[...sub.querySelectorAll('[data-game-key]')].map(i=>i.dataset.gameKey),!!sub.querySelector(':scope>small')?.textContent]),
@@ -72,17 +72,17 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
    const cap=misc.querySelector('.mg-cap-set');
    return {groups,order,tiles:[...misc.querySelectorAll('.megulit-look-tile')].map(t=>t.dataset.lookTile),
     capsule:{on:!!cap.querySelector('[data-cap-on]'),styles:cap.querySelectorAll('[data-cap-style]').length,reset:!!cap.querySelector('[data-cap-reset]'),dock:!!cap.querySelector('[data-cap-dock]')},
-    reset:!!misc.querySelector('[data-reset-open]'),oldGrid:misc.querySelectorAll('.megulit-bg-grid output').length};})()`);
-  assert.deepEqual(shape.groups.map(g=>[g.panel,g.title]),[['menu','Alt+T 菜单'],['log','对话记录'],['card','点读弹窗']],'three panel groups; the option settings live on 翻译 and 文字');
+    reset:!!misc.closest('dialog').querySelector('[data-menu-category=about] [data-reset-open]'),oldGrid:misc.querySelectorAll('.megulit-bg-grid output').length};})()`);
+  assert.deepEqual(shape.groups.map(g=>[g.panel,g.title]),[['menu','Alt+T 菜单'],['log','对话记录'],['card','点读弹窗']],'three panel groups; the option settings live on 文字');
   for(const g of shape.groups){
    /* 2026-12-07 no 更多: picture, glass and panel groups, each with its one-line note; which show follows the background style */
    assert.deepEqual(g.subs,[['image',['blur','dim','saturate'],true],['glass',['glassBlur','glassDim','glassSaturate'],true],['panel',EVERYDAY,true]],g.panel+': three groups with notes');
    assert.equal(g.more,0,g.panel+': no 更多');assert.equal(g.surface,true);assert.deepEqual(g.chips,['image','glass','both','plain']);
   }
-  assert.deepEqual(shape.order,['look','capsule','reset'],'panels first, then the capsule, the danger zone last');
+  assert.deepEqual(shape.order,['look','capsule'],'panels first, then the capsule, no destructive action on 外观');
   assert.deepEqual(shape.tiles,PANELS,'one preview tile per panel');
   assert.deepEqual(shape.capsule,{on:true,styles:3,reset:true,dock:true},'capsule settings unchanged');
-  assert.equal(shape.reset,true,'reset all settings still on the page');
+  assert.equal(shape.reset,true,'reset all settings is on 关于');
 
   // Readability at 1366: labels 14px left of their control, hints at least 12px, value field beside every slider, rows not squeezed.
   const read=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');

@@ -290,6 +290,22 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   "UniDic（内蔵解析）＋ JMdict の読み補正"], "一般用默认的 SudachiDict Full：分词、注音和点读都用它。第一次要下载词典，之后全在本机离线运行，不用联网。": ["The default SudachiDict Full is usually right: it splits words, adds furigana and answers lookups. The dictionary downloads once; after that everything runs offline on this PC.",
   "通常は既定の SudachiDict Full で十分です。単語の区切り・ふりがな・辞書引きをこれで行います。辞書は最初に一度ダウンロードし、その後はこの PC だけでオフライン動作します。"], "选择 Full 后不会静默切回旧分词器；缺少组件时会显示安装状态": ["Full mode keeps the selected tokenizer. Missing components appear in the installation status.",
   "Full モードでは選択した解析器を維持します。不足するコンポーネントはインストール状態に表示されます。"], "全自动：读取台词、同步原文样式并内嵌": ["Automatic: capture dialogue, sync original style and embed", "自動：台詞取得・原文スタイル同期・埋め込み"]});
+ Object.assign(ZH,{
+  '上下文解释与义项归纳（自备 AI 的 API Key）':['AI explanations and sense summaries (your API key)','文脈の解説と語義の要約（ご自身の API キーが必要です）'],
+  '上下文解释来源':['AI provider for explanations','文脈の解説に使う AI'],
+  'DeepSeek（推荐，性价比很高）':['DeepSeek (recommended for value)','DeepSeek（費用対効果が高く、おすすめ）'],
+  'OpenAI / 兼容接口':['OpenAI / compatible API','OpenAI / 互換 API'],
+  'Qwen / 通义千问':['Qwen','Qwen'],'Kimi / 月之暗面':['Kimi','Kimi'],'GLM / 智谱':['GLM / Zhipu','GLM / 智譜'],
+  '上下文解释要让 AI 读懂整句台词再解释这个词在这里的意思，不用 AI 做不到，所以需要你自己的 AI 服务 API Key。':['The AI reads the full line to explain what a word means in context. You need your own API key for this.','文脈に合う語義を説明するために、AI が台詞全体を読み取ります。ご自身の API キーが必要です。'],
+  '如果产生费用，钱是付给 AI 服务商的，MeguLit 本身完全免费，不收任何钱。':['Your AI provider may charge for use. MeguLit is free.','利用料金が発生する場合は AI 提供元へのお支払いになります。MeguLit は無料です。'],
+  '免费方案：智谱开放平台（open.bigmodel.cn）注册后有免费的 Flash 模型，在「上下文解释来源」选「GLM / 智谱」，模型填免费的 Flash 型号，再粘贴 Key。':['For the free Flash models, sign up at open.bigmodel.cn, select GLM / Zhipu, enter the Flash model name and paste your key.','無料の Flash モデルを使うには open.bigmodel.cn に登録し、「GLM / 智譜」を選んで、無料の Flash モデル名とキーを入力します。'],
+  '推荐 DeepSeek（性价比很高，充几块钱能用很久），获取方法：':['To get a key for DeepSeek, a low-cost option, follow these steps.','低コストで使える DeepSeek のキーを取得する手順です。'],
+  '打开 platform.deepseek.com，用手机号注册并登录':['Go to platform.deepseek.com and use your phone number to register and sign in.','platform.deepseek.com にアクセスし、電話番号で登録してログインします。'],
+  '在「充值」里充一点钱（几块钱就够用很久）':['Add a small amount to your balance.','「チャージ」から少額を入金します。'],
+  '左侧「API Keys」→「创建 API Key」，复制生成的 sk- 开头的那串字':['Open API Keys, create a key and copy the text starting with sk-.','左側の「API Keys」でキーを作成し、sk- で始まる文字列をコピーします。'],
+  'Alt+T → 学习 →「上下文解释与义项归纳」，来源选 DeepSeek，把 Key 粘贴进去，点「保存学习模型」':['In Alt+T → Study → AI explanations and sense summaries, choose DeepSeek, paste your key and click Save learning models.','Alt+T → 学習 →「文脈の解説と語義の要約」で DeepSeek を選び、キーを貼り付けて「学習用モデルを保存」を押します。'],
+  '点词释义（点读解释来源）是另一个设置，不受这里影响；本地查词、读音和变形分析始终离线可用，API 只在你点击「上下文解释」「归纳义项」时调用。':['The click lookup provider is set separately. Local definitions, readings and inflections work offline. The API runs only when you click Explain in context or Summarize senses.','クリック時の辞書は個別に設定できます。辞書引き・読み・活用解析はオフラインで使えます。「文脈で解説」「語義をまとめる」を押したときだけ API を呼び出します。']
+ });
  Object.assign(ZH,{"选区解释与义项归纳（可选大模型）": ["Selection explanation & sense summaries (optional AI)", "選択範囲の解説・語義の要約（任意の AI）"], "使用方式": ["Mode", "使用方法"], "只用本地词典（不需要 Key）": ["Local dictionaries only (no key required)",
   "ローカル辞書のみ（キー不要）"], "跟随台词翻译引擎": ["Use the dialogue translation engine", "台詞翻訳のエンジンに合わせる"], "OpenAI／兼容接口": ["OpenAI / compatible API", "OpenAI／互換 API"], "模型名（按服务商提供的名称填写）": ["Model name provided by your service",
   "サービスが指定するモデル名"], "API Key，由 Windows 加密保存": ["API key, encrypted by Windows", "API キー（Windows で暗号化して保存）"], "接口地址": ["API endpoint", "API エンドポイント"], "保存学习模型": ["Save learning models",

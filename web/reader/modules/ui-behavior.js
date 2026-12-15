@@ -18,11 +18,13 @@
  // treat it as a plain click so the app's own router handles it (user, 2026-11-02).
  document.addEventListener('click',e=>{if(!(e.shiftKey||e.ctrlKey||e.metaKey))return;const a=e.target instanceof Element&&e.target.closest('a[href]');if(!a)return;let same=false;try{same=new URL(a.href,location.href).origin===location.origin;}catch{}if(!same)return;e.preventDefault();e.stopImmediatePropagation();a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));},true);
  document.addEventListener('auxclick',e=>{if(e.button===1&&e.target instanceof Element&&e.target.closest('a[href]'))e.preventDefault();},true);
- // Prevent label default activation (row text), while preserving switch-track clicks (label.switch wraps only the switch) and keyboard activation
+ // The two-column switch cells in Alt+T use the whole label as the hit target.
+ // Keep the track-only behaviour for other settings rows and never forward clicks by hand.
  document.addEventListener('click',e=>{
   const target=e.target;if(!(target instanceof Element))return;
   if(target.closest('.media-header .synopsis-text')){e.stopPropagation();return;}
   const label=target.closest('label'),input=label&&(label.querySelector('input[type=checkbox]')||(label.htmlFor?document.getElementById(label.htmlFor):null));
+  if(label?.closest('.megulit-cn-dialog .megulit-menu-content :is(.megulit-ac-switches,.mg-switches,.megulit-emb-rows,.megulit-log-toggles,.mg-anki-group)'))return;
   if(input?.type==='checkbox'&&target!==input&&!label.matches('.switch')&&!target.closest('button,a,select,textarea,input'))e.preventDefault();
  },true);
  function apply(){
