@@ -62,13 +62,13 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const navLayout = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),main=r('.top-tabs-main'),
       util=r('.top-tabs-util'),logo=r('.brand-logo'),actions=r('.window-actions'),history=r('.nav-history'),end=r('[data-route=daily]'),
       ink=r('.tab-ink'),tab=r('.top-tab[aria-current=page]'),center=tab.x+tab.width/2;
-    return { two:util.bottom<=main.top+1 && logo.right<=util.left && logo.right<=history.left && logo.top>=0 && logo.bottom<=main.bottom, fits:history.right<=main.left && end.right<=innerWidth &&
+    return { two:util.bottom<=main.top+1 && logo.top>=0 && logo.bottom<=util.bottom+1 && logo.right<=util.left && history.top>=logo.bottom-1 && history.left<=logo.left, fits:history.right<=main.left && end.right<=innerWidth &&
       r('.top-me').right<=actions.left+1 && actions.right<=innerWidth+1, aligned:Math.abs(center-ink.x)<2 };})()`;
   for (const width of [900,1600]) {
     await edge.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     await until(`document.querySelector('.dl-entry') && innerWidth===${width}`, '窗口宽度和下载入口就绪');
     await until(`${navLayout}.aligned && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的星芒到达当前标签');
-    assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、标志在两行左侧，星芒在当前项下方，窗口宽度 '+width);
+    assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、标志缩小在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
   }
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
