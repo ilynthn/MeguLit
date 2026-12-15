@@ -23,7 +23,7 @@ async function handle(line){
   if(code==='SERVICE_FAILED')try{const fs=require('node:fs'),file=path.join(root,'logs','service-errors.log');fs.mkdirSync(path.dirname(file),{recursive:true});if((fs.statSync(file,{throwIfNoEntry:false})?.size||0)>512*1024)fs.renameSync(file,file+'.previous');let action='';try{action=String(JSON.parse(line)?.request?.action||'').slice(0,60);}catch{}fs.appendFileSync(file,new Date().toISOString()+' '+action+' '+String(error?.stack||error).split(/\r?\n/).slice(0,6).join(' | ')+'\n');}catch{}
   reply({id,ok:false,error:code});}finally{if(counted)active--;if(exclusive)maintenance=false;}
 }
-setTimeout(()=>{if(!closing)runtime.ankiProcess().auto().catch(()=>{});},1500).unref();
+setTimeout(async()=>{if(!closing)try{await runtime.autoAnki();}catch{}},1500).unref();
 /* E361 read library games' scripts in a worker thread, a while after start */
 try{require('./script-prewarm.cjs').start(root,{onDone:()=>{/* E545 scripts read by the prewarm reach a running game */try{runtime.reader?.refreshTextSource?.({force:false});}catch{}if(!closing)reply({event:'library-updated',data:{}});}});}catch{}
 /* E562 adapter packs between releases (feed sync in a worker thread, 3 min after start, then every 6 h); E560 a library
@@ -31,16 +31,16 @@ try{require('./script-prewarm.cjs').start(root,{onDone:()=>{/* E545 scripts read
 try{require('./adapter-feed.cjs').start(root);}catch{}
 /* 2026-12-08 (perf) the dictionary index (core/jmdict-index.cjs) for the installed dictionary, built in a worker thread a while
    after start when it is missing (a new install or a new dictionary); until it is there, lookups read jmdict.json as before */
-setTimeout(()=>{if(!closing)try{require('../core/jmdict-index.cjs').ensure();}catch{}},20000).unref();
+setTimeout(()=>{if(!closing&&runtime.backgroundLearning())try{require('../core/jmdict-index.cjs').ensure();}catch{}},20000).unref();
 try{require('./adapter-probe.cjs').resumeLater(root,()=>require('./store.cjs').openStore(root));}catch{}
 /* 2026-11-14 games that do not read well: probed and their desensitized structure uploaded quietly, one probe per game
    on the relay (probe-auto.cjs; Settings library.probeUpload) */
 try{require('./probe-auto.cjs').start(root,()=>require('./store.cjs').openStore(root));}catch{}
 /* 2026-11-21 (owner: 闲时冷测试，默认开) idle-time cold test of library games for The Seed (services/cold-test.cjs; Settings
    library.coldTest); never while MeguLit has a game bound */
-require('./background-games.cjs').configure(()=>!!runtime.reader?.gamePid);
+require('./background-games.cjs').configure(()=>!runtime.backgroundLearning()||!!runtime.reader?.gamePid);
 try{require('./background-budget.cjs').schedule(root,()=>require('./garbro-cache.cjs').schedule(root));}catch{}
-try{require('./cold-test.cjs').start(root,()=>require('./store.cjs').openStore(root),{isPlaying:()=>{try{const r=runtime.reader;return !!(r&&r.gamePid);}catch{return false;}}});}catch{}
+try{require('./cold-test.cjs').start(root,()=>require('./store.cjs').openStore(root),{isPlaying:()=>!runtime.backgroundLearning()||!!runtime.reader?.gamePid});}catch{}
 require('./yui.cjs').start(root);
 /* 2026-11-27 favourites, study counts and reading progress upload by themselves for the website (services/account-auto.cjs) */
 try{require('./account-auto.cjs').start(root);}catch{}

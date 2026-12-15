@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const web=path.resolve(__dirname,'../web'),origin='http://launch-options.test';
+const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
+test('launch choices on the real detail page, cancellation, remembering, resetting, and global default',async t=>{
+ let chromium;
+ try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'launch-picker-'));
+ process.env.MEGULIT_ROOT=process.env.MEGULIT_WORK=root;
+ const store=require('../services/store.cjs'),choices=require('../services/launch-options.cjs'),db=store.openStore(root);
+ t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true,maxRetries:6});});
+ db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('moon','月光邮局');
+ const game={id:'moon',title:'月光邮局',engine:'Artemis',available:true,readingSeconds:2160,learnedWords:18,characters:3200,
+  cover:origin+'/assets/default-background-dark.webp',lastPlayedAt:Math.floor(Date.now()/1000)};
+ const home=store.home(db,root);
+ home.games=[game];
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:1480,height:900},reducedMotion:'reduce'});
+  page.setDefaultTimeout(6000);
+  const calls=[],shots=process.env.MEGULIT_LAUNCH_SCREENSHOTS;
+  const shot=async name=>{
+   if(!shots)return;
+   await page.evaluate(()=>document.fonts.ready);
+   await page.screenshot({path:path.join(shots,name+'.png'),animations:'disabled'});
+  };
+  await page.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.origin!==origin)return route.abort();
+   const file=path.resolve(web,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));
+   if(!file.startsWith(web+path.sep)||!fs.existsSync(file))return route.abort();
+   return route.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
+  });
+  await page.exposeFunction('testInvoke',async(command,args)=>{
+   if(command!=='service'){calls.push(command);return null;}
+   const r=args.request;
+   calls.push(r);
+   switch(r.action){
+    case 'home':return {...home,launchDefaults:choices.defaults(root)};
+    case 'launch_options':return choices.get(db,root,r.id);
+    case 'launch_options_save':return choices.save(db,root,r.id,r);
+    case 'learning_mode':return choices.setDefault(root,null,r.enabled);
+    case 'launch_prepare':return choices.resolve(db,root,r.id,r);
+    case 'launch':return {action:'launched'};
+    case 'reader_status':return {ready:true,libraryOnly:!choices.defaults(root).learningMode};
+    case 'game_detail':return {game,info:{source:'本地'},counts:{sessions:2},sessions:[],reception:{reviews:[]},synopsis:{source:'',text:'山间小镇入夜以后，一间只在月光下开门的邮局亮起灯来'}};
+    case 'tutorial_state':return {v:1,done:{},ever:{},step:{},asked:{},quiet:true};
+    case 'site_updates':return [];
+    case 'ui_state':return {'megulit-onboarding':'{"seen":true}'};
+    case 'first_player':return {state:'off'};
+    case 'game_enrich':return {};
+    case 'game_reviews_summary':return {platforms:[]};
+    default:return null;
+   }
+  });
+  const version=/VERSION\s*=\s*['"]([^'"]+)/.exec(fs.readFileSync(path.join(web,'about.js'),'utf8'))[1];
+  await page.addInitScript(v=>{
+   localStorage.setItem('megulit.startupNoticeOff',v);
+   window.__MEGULIT_TEST_TRANSPORT__=(command,args)=>window.testInvoke(command,args||{});
+  },version);
+  await page.goto(origin+'/');
+  await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('.tv-cover'));
+  await page.evaluate(()=>document.querySelector('[data-go="detail"]').click());
+  const play=page.locator('[data-play="moon"]');
+  await play.waitFor();
+  await page.getByText('每次询问',{exact:true}).waitFor();
+  await shot('after');
+  const toggle=page.locator('[data-learning-mode]'),options=page.locator('dialog[open] [data-launch-form]');
+  assert.equal(await toggle.getAttribute('aria-checked'),'true');
+  await play.click();
+  await options.waitFor();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
+  assert.equal(await options.locator('[name=remember]').isChecked(),false);
+  await page.keyboard.press('Escape');
+  await options.waitFor({state:'detached'});
+  assert.equal(calls.some(r=>r.action==='launch'),false);
+  await toggle.click();
+  await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='false');
+  assert.equal(await page.locator('[data-route=learning]').isVisible(),false);
+  assert.equal(await page.locator('[data-jp-restore]').isVisible(),false);
+  await play.waitFor();
+  assert.equal(await page.locator('.detail-statistics').isVisible(),false);
+  await shot('play-only');
+  const then=calls.length;
+  await play.click();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
+  await options.locator('[name=remember]').check();
+  assert.equal(await options.locator('header p').innerText(),game.title);
+  await shot('choose');
+  if(shots){
+   const grid=await page.addStyleTag({content:'[data-launch-form]{background:repeating-linear-gradient(to right,rgba(241,160,112,.12) 0 calc(25% - 9px),transparent calc(25% - 9px) calc(25% + 3px))}'});
+   await shot('choose-grid');
+   await grid.evaluate(e=>e.remove());
+  }
+  await options.locator('[type=submit]').click();
+  await play.waitFor();
+  await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
+  assert.equal(calls.slice(then).includes('reader_open'),false);
+  await play.click();
+  await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play']);
+  await page.waitForFunction(()=>document.querySelector('[data-play]')?.getAttribute('aria-busy')===null);
+  await page.locator('[data-launch-settings]').click();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
+  if(shots)await page.locator('#toast.visible').waitFor({state:'detached'});
+  await shot('settings');
+  await options.locator('[value=ask]').check();
+  await options.locator('[type=submit]').click();
+  await play.click();
+  await options.waitFor();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
+  await page.keyboard.press('Escape');
+  await toggle.click();
+  await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true');
+  assert.ok(await page.locator('[data-route=learning]').isVisible());
+  await page.setViewportSize({width:1120,height:700});
+  assert.ok(await toggle.isVisible());
+  await page.locator('[data-launch-menu]').click();
+  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
+  await options.locator('[data-cancel]').click();
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play']);
+ }finally{await browser.close();}
+});

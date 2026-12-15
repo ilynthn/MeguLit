@@ -7,7 +7,28 @@ const SIZE_KEYS=['japaneseSize','translationSize','englishSize'];
 class Runtime {
  constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;
    require('./novel/import-folders.cjs').resume(root,this); }
- libraryOnly(){return this.libraryOnlyState??=require('../core/library-mode.cjs').libraryOnly(this.root);}
+ libraryOnly(){
+  const locked=this.libraryOnlyState??=require('../core/library-mode.cjs').libraryOnly(this.root);
+  if(locked)return true;
+  if(this.launchMode)return this.launchMode==='play';
+  return !(this.defaultLearning??=require('./launch-options.cjs').read(this.root).learningMode!==false);
+ }
+ async setLaunchMode(mode){
+  this.launchMode=mode;
+  this.launchChoice=null;
+  const disabled=this.libraryOnly();
+  if(disabled){
+   this.emit('reader-event',{type:'libraryOnly',enabled:true});
+   await this.stopReading();
+  }
+  this.emit('reader-health',this.readerStatus());
+ }
+ backgroundLearning(){
+  return !this.libraryOnly()&&(this.defaultLearning??=require('./launch-options.cjs').read(this.root).learningMode!==false);
+ }
+ autoAnki(){
+  if(!this.stopped&&this.backgroundLearning())return this.ankiProcess().auto();
+ }
  trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
  forgetTextPath(session){this.textPaths?.delete(session);}
  stopReading(){
@@ -158,17 +179,21 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     const result=await this.reconcileLibrary(library,{signal,restoreRemoved:!options.incremental,confirmedFolderMatches:library.confirmedFolderMatches});
     if(this.stopped)throw Error('RUNTIME_STOPPED');
     const db=require('./store.cjs').openStore(this.root);try{this.metadata().enqueue(db.prepare('SELECT id FROM games WHERE removed_at IS NULL').all().map(g=>g.id),options?.incremental!==true);require('./torch-receive.cjs').enqueue(this.root,db.prepare("SELECT id FROM games WHERE removed_at IS NULL AND executable!=''").all().map(g=>g.id));
+     if(this.backgroundLearning()){
+     const {games:choices}=require('./launch-options.cjs').read(this.root);
+     const candidates=db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all().filter(g=>choices[g.id]?.mode!=='play');
      /* E297 Hxv4 KiriKiri games found: read their scripts once in the background (setting 后台准备加密剧本) */
      try{
       const cold=require('./kirikiri-cold.cjs');this.coldWatch??=cold.onDone(()=>this.reader?.refreshTextSource?.());
       const enabled=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false;
-      await cold.considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{enabled,signal});
+      await cold.considerLibrary(this.root,candidates,{enabled,signal});
      }catch{}
      if(this.stopped)throw Error('RUNTIME_STOPPED');
      /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
-     try{require('./japanese-auto-run.cjs').considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
+     try{require('./japanese-auto-run.cjs').considerLibrary(this.root,candidates,{disabled:()=>!this.backgroundLearning(),onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
      /* E450 the game's own voices for every game in the library, a game every 20 s, off the start-up path */
-     try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');db.prepare('SELECT executable FROM games WHERE removed_at IS NULL').all().forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
+     try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');candidates.forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
+     }
     }finally{db.close();}
     this.libraryNetworkPass(options,library.lookups>0||!options.incremental);
     return {...result,unconfirmed:(library.unconfirmed||[]).slice(0,50)};});

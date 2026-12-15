@@ -1,5 +1,6 @@
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader} from './library-mode.js';
+import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
@@ -275,6 +276,23 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
+const studyPage=page=>['learning','history','statistics'].includes(page);
+async function changeLearningMode(enabled){
+ if(launchInFlight)return;
+ try{
+  if(route==='settings')await flushSettings();
+  model.launchDefaults=await api('learning_mode',{enabled});
+  showLearningMode(model.launchDefaults,locale);
+  readerNotice('');
+  if(enabled)openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+  if(!enabled&&studyPage(route))await navigate('library');
+  else if(route!=='settings')await renderRoute();
+  moveTabInk();
+ }catch(error){
+  toast(launchReason(error.message||error,locale)||errorMessage(error));
+  try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
+ }
+}
 function shell(){
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
@@ -283,6 +301,7 @@ function shell(){
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
     <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
+  mountLearningMode({host:document.querySelector('.titlebar-end'),state:model.launchDefaults,locale,change:changeLearningMode});
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
    if(choice.remember)values.closeAsk=false;model.preferences=await api('save_preferences',{values});}await invoke('window_action',{action:button.dataset.window});
@@ -393,7 +412,7 @@ function homeContext(){const hour=new Date().getHours();
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeTVSignature(model)+locale+ctx.greeting;
+  const signature=homeTVSignature(model)+locale+ctx.greeting+model.launchDefaults?.learningMode;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   renderHomeTV(main,ctx);
@@ -427,17 +446,30 @@ function trackLaunch(button,id){
 function launchFailed(button,reason){if(!button)return;button.dataset.launchState='failed';button.title=reason||'';const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();if(node)node.textContent=LAUNCH_FAILED[locale]||LAUNCH_FAILED.zh;}
 function markLaunching(button,on){
  if(!button)return;if(!on){delete button.dataset.launchState;button.style.removeProperty('--lp-progress');button.title='';}const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
- if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
+ if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel??=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
  button.removeAttribute('aria-busy');if(node&&button.dataset.idleLabel!==undefined){node.textContent=button.dataset.idleLabel;delete button.dataset.idleLabel;}
 }
-async function startGame(id,button){
+async function startGame(id,button,force=false,retryChoice=null){
  if(launchInFlight)return;
+ let choice=retryChoice;
+ if(!choice){
+  launchInFlight=true;
+  try{choice=await chooseLaunch({id,api,modal,locale,esc,force});}
+  catch(error){toast(launchReason(error.message||error,locale)||errorMessage(error));return;}
+  finally{launchInFlight=false;}
+ }
+ if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
  launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
  let started=false,failed=false;
  try{
-  await openPlayReader({api,invoke});
-  const result=await api('launch',{id});started=true;await waitReader();
+  if(choice.mode==='learn'){
+   choice=await api('launch_prepare',{id,...choice});
+   if(choice.mode==='learn')await openPlayReader({api,invoke});
+  }
+  const result=await api('launch',{id,...choice});started=true;
+  if(choice.mode==='learn')await waitReader();
+  else readerNotice('');
   toast(result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
   /* v1.1.6 (user): launching a game no longer hides the home window; the game is just brought to the front */
   api('focus_game',{id}).catch(()=>{});model=await api('home');if(route==='home')home();
@@ -456,7 +488,7 @@ async function startGame(id,button){
    '正在安装…','没有装上（权限请求被取消，或安装失败）'],ja:[dp?'DirectPlay をインストール':'必要なコンポーネントをインストール','インストール中…','インストールできませんでした（許可が取り消されたか、失敗しました）'],en:[dp?'Install DirectPlay':'Install the component',
    'Installing…','It was not installed (the permission prompt was cancelled, or it failed)']})[locale]||['Install','Installing…','It was not installed'];
    const add=document.createElement('button');add.className='primary';add.textContent=words[0];
-   add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button);}catch{add.disabled=false;
+   add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button,false,choice);}catch{add.disabled=false;
     add.textContent=words[0];const p=dialog.querySelector('p');if(p)p.textContent=words[2];}};
    dialog.querySelector('.dialog-actions').append(add);}
   if(code==='JAPANESE_EXECUTABLE_REQUIRED'&&dialog.open){
@@ -1417,7 +1449,7 @@ async function settings(token){
   await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
-   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();if(reload)applyBackground(image);}});
+   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
   if(token===pageToken&&settingsSection)restoreSettingsScroll(settingsSection);
 }
 function basicSettings(main=document.querySelector('#main')){
@@ -1603,7 +1635,7 @@ async function renderRouteNow(){
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
-     onBack:()=>navigate(gameOrigin),onLaunch:startGame,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,learningMode:model.launchDefaults?.learningMode!==false,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
      },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1641,7 +1673,7 @@ function stepNavigation(step){const target=navIndex+step,entry=navStack[target];
 /* 2026-12-12 the spotlight tour opens the page of its step and asks which page is shown (web/tutorial-tour.js) */
 window.__megulitGo=(next,tab)=>navigate(next,tab||'');window.__megulitRoute=()=>({route,tab:subtab});
 window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(0,40);navigate('learning','dictionary');};
-async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+async function navigate(next,tab='',replay=false){if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
@@ -1729,6 +1761,7 @@ async function jpAutoLine(status,id,refresh,request=api,isCurrent=()=>true,onRea
 }
 /* one notice per automatic switch, with an undo action; checked at start, on focus and every minute */
 async function jpAutoNotices(){
+ if(model?.launchDefaults?.learningMode===false)return;
  let list=[];try{list=await api('jp_auto_notices');}catch{return;}
  const w=jpAutoWords[locale]||jpAutoWords.zh;
  for(const n of list){const el=document.createElement('div');el.className='jp-auto-notice';el.setAttribute('role','status');

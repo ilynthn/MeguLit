@@ -18,6 +18,7 @@ import {cardify} from './holo-card.js';
 import {flipCard} from './detail-flip.js';
 import {workTags} from './library-filters.js';
 import {mountEngineOptions} from './game-engine-options.js';
+import {mountLaunchMenu,mountLaunchSettings} from './launch-options.js';
 import {openEngineCard,engineWikiWords} from './engine-wiki.js';
 const labels={zh:{back:'返回',launch:'启动游戏',edit:'编辑作品',japanese:'换成日文',adaptLine:'还没适配',adaptAsk:'申请适配',adaptAsked:'已申请 · ',overview:'作品资料',sessions:'阅读记录',words:'关联单词',sentences:'收录句子',reading:'累计阅读',characters:'已读字数',source:'收录来源',
  engine:'游戏引擎',hook:'Hook 适配记录',supported:'已适配',pending:'待实测',unsupported:'未适配',executable:'启动程序',status:'作品状态',aliases:'其他名称',developer:'开发商',released:'发行日期',synopsis:'作品简介',
@@ -44,16 +45,17 @@ function workTagsHTML(work,labels,locale,esc){
  return `<ul class="detail-work-tags" aria-label="${({zh:'类型和题材',ja:'ジャンルと題材',en:'Genres and themes'})[locale]||'类型和题材'}">${tags.map(tag=>`<li data-work-tag="${tag.group}">${esc(tag.name)}</li>`).join('')}${length?`<li data-work-tag="length">${esc(length)}</li>`:''}</ul>`;
 }
 export async function renderGamePage({main,id,tab:startTab='',api,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,onBack,onLaunch,onEdit,
- onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore}){
+ onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,modal,learningMode=true}){
  ensureStoryStyles();
  /* 2026-11-13 关联单词 / 收录句子 keep their selection, filter and paging across re-renders; GSAP is warmed now so the tab intros start with the markup */
  const collect={words:{},sentences:{},story:{}};let unmount=()=>{};loadGsap().catch(()=>{});
  let activeTab='overview',loadingMetadata=true,synopsisExpanded=false;const w={...labels[locale],...({zh:{memories:'回想',flowchart:'分支图',archive:'游戏档案'},ja:{memories:'回想',flowchart:'分岐図',archive:'ゲームのプロフィール'},en:{memories:'Memories',flowchart:'Flowchart',archive:'Game profile'}}[locale]||{})},rw=receptionMessages[locale],data=await api('game_detail',{id,locale});
   if(!isCurrent())return;const game=data.game,info=data.info,embed=embedStatus(game,locale),hook=embed.label;
  main.innerHTML=`<div class="dtv-bg" aria-hidden="true" style="--dtv-cover:${game.cover?`url(&quot;${esc(game.cover)}&quot;)`:'none'}"><i class="dtv-glyph">${esc([...String(game.title||'')].find(c=>/[一-鿿぀-ヿ]/.test(c))||String(game.title||' ').trim().charAt(0).toUpperCase())}</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div><button class="text-button detail-back" data-back><span class="back-arrow">${icon('arrow')}</span>${w.back}</button><section class="panel game-detail-hero"><div class="detail-cover tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false"><div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front">${cover(game)}<i class="tv-foil"></i><i class="tv-glare"></i></div><div class="dtv-side dtv-back" aria-hidden="true"><div class="dtv-back-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div></div></div><div class="detail-title"><div class="detail-engine">${esc(game.engine||'—')} <span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">· ${esc(hook)}</span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-label="${esc(zeroLatencyLabel(locale)+'. '+zeroActivityLabel(locale))}" aria-haspopup="dialog"><span aria-hidden="true" class="detail-zero-dot"></span><span data-zero-label>${esc(zeroLatencyLabel(locale))}</span></button></div><h1>${esc(game.title)}</h1><p class="settings-help">${w.last} · ${relativeTime(game.lastPlayedAt)}</p><div class="detail-work" data-work-tags>${workTagsHTML(game.work,data.workLabels,locale,esc)}</div>${game.available?(launchReason(data.launchIssue,locale)?`<p class="settings-help detail-warn" role="status" title="${esc(launchReason(data.launchIssue,locale))}">${icon('alert','detail-warn-icon')}<span>${esc(launchShort(data.launchIssue,locale))}${launchRestorable(data.launchIssue)?` <a href="#" role="button" class="detail-warn-link" data-warn-restore>${originalLabel(locale)}</a>`:''}</span></p>`:''):`<p class="settings-help" role="status">${({zh:"游戏已删除或移动，请重新安装或选择启动程序",ja:"ゲームが削除または移動されました",en:"Game deleted or moved. Reinstall it or choose its executable."})[locale]}</p>`}<div class="detail-statistics">${[[w.reading,durHTML(game.readingSeconds,locale,true)],[w.words,number(game.learnedWords||0)],[w.characters,number(game.characters)],[w.sessions,number(data.counts.sessions)]].map(([name,value])=>`<section class="stat-card"><strong>${value}</strong><span>${name}</span></section>`).join('')}</div><p class="xp-work-line" data-xp-work hidden></p><div class="detail-action-strip"><div class="detail-actions"><button type="button" class="detail-launch" data-play="${esc(game.id)}" ${game.available?'':'disabled'}><svg aria-hidden="true" viewBox="0 0 12 12" class="detail-launch-mark"><path d="M6 0c.7 3.6 2.4 5.3 6 6-3.6.7-5.3 2.4-6 6-.7-3.6-2.4-5.3-6-6 3.6-.7 5.3-2.4 6-6Z"/></svg><span>${w.launch}</span></button><button type="button" class="secondary" data-edit>${icon('edit')}${w.edit}</button><button type="button" class="detail-tool" data-language aria-haspopup="dialog" aria-label="${zeroLatencyLabel(locale)}">${w.zeroAction||zeroLatencyLabel(locale)}</button><button type="button" class="detail-tool" data-jp-restore aria-haspopup="dialog" title="${originalLabel(locale)}">${w.japanese}</button>${localeToggleHTML(locale,game.localeMode)}</div><small class="detail-locale-error" role="status"></small>${['unsupported','unknown'].includes(embed.kind)?`<p class="detail-adapt" data-detail-adapt><span>${esc(w.adaptLine)}</span><span aria-hidden="true"> · </span><button type="button" class="detail-adapt-ask" data-adapt-request>${esc(w.adaptAsk)}</button></p>`:''}</div></div></section><p class="settings-help detail-warn" data-hook-permission role="status" hidden></p><div class="settings-page-tabs detail-tabs">${['overview','sessions','words','sentences','archive','memories','flowchart'].map((tab,index)=>`<button type="button" data-detail-tab="${tab}" aria-selected="${index===0}">${w[tab]}</button>`).join('')}</div><div class="game-detail-content"></div>`;
-  attachEmbedPopover(main.querySelector('.embed-status'),embed,esc);
+  if(learningMode)attachEmbedPopover(main.querySelector('.embed-status'),embed,esc);
+  else main.querySelector('.detail-statistics')?.remove();
   /* 2026-12-12 the experience this game has brought (services/xp.cjs workXp: its reading, lookups and finish) */
-  {const slot=main.querySelector('[data-xp-work]');if(slot)Promise.all([import('./xp.js'),api('xp_works',{works:['game:'+game.id]})]).then(([m,r])=>{if(!slot.isConnected||!(isCurrent?.()??true))return;const n=Number(r?.['game:'+game.id])||0;if(n>0){slot.innerHTML=m.xpWorkHTML(n,{locale,esc,kind:'game'});slot.hidden=false;}}).catch(()=>{});}
+  if(learningMode){const slot=main.querySelector('[data-xp-work]');if(slot)Promise.all([import('./xp.js'),api('xp_works',{works:['game:'+game.id]})]).then(([m,r])=>{if(!slot.isConnected||!(isCurrent?.()??true))return;const n=Number(r?.['game:'+game.id])||0;if(n>0){slot.innerHTML=m.xpWorkHTML(n,{locale,esc,kind:'game'});slot.hidden=false;}}).catch(()=>{});}
   const permissionWarning=main.querySelector('[data-hook-permission]');
   let permissionRequest=0;
   async function refreshHookPermission(){
@@ -64,13 +66,12 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
    permissionWarning.textContent=String(permission?.gameId)===String(id)?permission.notice?.[locale]||permission.notice?.zh||'':'';
    permissionWarning.hidden=!permissionWarning.textContent;
   }
-  window.addEventListener('megulit:hook-permission',refreshHookPermission);
-  refreshHookPermission();
+  if(learningMode){window.addEventListener('megulit:hook-permission',refreshHookPermission);refreshHookPermission();}
   {const holo=main.querySelector('.detail-cover.tv-holo');if(holo){cardify(holo);flipCard(holo,{api,id,esc,game,locale});}}
   /* long titles shrink (down to a floor) until they fit the two-line title box; the box itself never changes size */
   {const h1=main.querySelector('.detail-title>h1'),host=main.querySelector('.detail-title');if(h1&&host){const fit=()=>{if(!h1.isConnected)return;h1.style.removeProperty('--dfit');const base=parseFloat(getComputedStyle(h1).fontSize);let size=base;while(h1.scrollHeight>h1.clientHeight+1&&size>26){size-=2;h1.style.setProperty('--dfit',size+'px');}};
    fit();document.fonts?.ready?.then(fit);if(window.ResizeObserver){let w=host.clientWidth;const ro=new ResizeObserver(()=>{if(!h1.isConnected){ro.disconnect();return;}if(Math.abs(host.clientWidth-w)>1){w=host.clientWidth;fit();}});ro.observe(host);}}}
- /* 2026-11-21 首位玩家 card (first player of an exe the engine reads, nobody has calibrated); asks the service once, never blocks */const firstPlayer=mountFirstPlayer({host:main.querySelector('.game-detail-hero'),id,api,locale,esc,isCurrent});
+ /* 2026-11-21 首位玩家 card (first player of an exe the engine reads, nobody has calibrated); asks the service once, never blocks */const firstPlayer=learningMode?mountFirstPlayer({host:main.querySelector('.game-detail-hero'),id,api,locale,esc,isCurrent}):null;
  /* 2026-11-21 the developer line under the title: logo, name, a small panel with VNDB's introduction and links */const devCard=mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent});
  const led=main.querySelector('[data-zero-indicator]');
  let activity,activityRequest=0,discovery,disposed=false;
@@ -97,14 +98,14 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const openOriginal=()=>onJapaneseRestore?.({id,title:game.title,onActivity:refreshZero,onChanged:onOriginalChanged});
  const openZero=()=>openGameLanguage({id,title:game.title,api,invoke,locale,esc,onOriginal:openOriginal,onActivity:value=>{++activityRequest;paintActivity(value);}});
  /* The guide and launch warning must still lead to the Japanese executable and restore actions. */
- mountCnGuide({host:main.querySelector('.game-detail-hero'),id,api,locale,esc,toast,isCurrent,onChanged:onOriginalChanged,openLanguage:openOriginal});
+ if(learningMode)mountCnGuide({host:main.querySelector('.game-detail-hero'),id,api,locale,esc,toast,isCurrent,onChanged:onOriginalChanged,openLanguage:openOriginal});
  bindLocaleToggle(main,{id,api,locale});
  led.onclick=openZero;main.querySelector('[data-language]').onclick=openZero;
  main.querySelector('[data-back]').onclick=onBack;main.querySelector('[data-edit]').onclick=()=>onEdit(id);
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
  /* 2026-12-14 一键换成生肉 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
- if(originalButton&&game.available)api('jp_fetch_absence',{id}).then(async a=>{if(a?.absent!==true||isCurrent?.()===false||!originalButton.isConnected)return;
+ if(learningMode&&originalButton&&game.available)api('jp_fetch_absence',{id}).then(async a=>{if(a?.absent!==true||isCurrent?.()===false||!originalButton.isConnected)return;
   const m=await import('./japanese-fetch.js'),r=m.rawSwitchWords(locale),b=document.createElement('button');
   b.type='button';b.className='detail-tool detail-raw';b.dataset.jpRaw='';b.title=r.hint;b.setAttribute('aria-haspopup','dialog');b.textContent=r.button;
   b.onclick=()=>m.switchToRaw({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged});
@@ -115,9 +116,11 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  {const ask=main.querySelector('[data-adapt-request]');if(ask){let when=0;try{when=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}')[game.id]||0;}catch{}
   if(when)ask.textContent=w.adaptAsked+new Date(when).toLocaleDateString(locale==='en'?'en-US':locale==='ja'?'ja-JP':'zh-CN');
   ask.onclick=()=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:{gameId:game.id,title:game.title,engine:game.engine||'',tab:'game'}}));}}
- if(launchButton)launchButton.onclick=event=>onLaunch(id,event.currentTarget);
- window.addEventListener('focus',refreshZero);
- void refreshZero(true);
+ if(launchButton){
+  launchButton.onclick=event=>onLaunch(id,event.currentTarget);
+  if(modal)mountLaunchMenu(launchButton,{id,locale,onLaunch});
+ }
+ if(learningMode){window.addEventListener('focus',refreshZero);void refreshZero(true);}
  const target=main.querySelector('.game-detail-content'),row=(title,value)=>`<div class="detail-info-row"><span>${title}</span><span>${esc(Array.isArray(value)?value.join(' / '):value||'—')}</span></div>`;
  const sourceKey='megulit-synopsis-source:'+locale+':'+id;
  let sourceOverride='';
@@ -158,8 +161,11 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   bar.style.transition='';});});if(changed&&!matchMedia('(prefers-reduced-motion: reduce)').matches)queueMicrotask(()=>{target.animate([{opacity:0,transform:'translateX('+(dir*18)+'px)'},
   {opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});});main.querySelectorAll('[data-detail-tab]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.detailTab===tab)));
-  if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource(),available:synopsisAvailable()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside"><details class="panel detail-technical" open><summary>${rw.technical}</summary>${row(w.aliases,info.names)}${game.engine?`<div class="detail-info-row" data-engine-row><span>${w.engine}</span><span><button type="button" class="detail-engine-link" data-engine-card title="${esc(engineWikiWords(locale).card)}">${esc(game.engine)}<span class="ew-more" aria-hidden="true">›</span></button></span></div>`:row(w.engine,game.engine)}${layers?row(rw.profileLayers,layers):''}${row(w.hook,hook)}<div class="detail-info-row" data-detail-zero-status><span>${zeroLatencyLabel(locale)}</span><span>${esc(zeroActivityLabel(locale,activity))}</span></div>${row(w.source,info.source)}${info.appid?row('Steam App ID',info.appid):''}${info.vndbId?row('VNDB',info.vndbId):''}${info.developer?row(w.developer,info.developer):''}${info.released?row(w.released,info.released):''}${row(w.executable,info.executable)}</details><button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
-   target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));mountEngineOptions({host:target.querySelector('.detail-aside'),api,id,locale,esc,toast,isCurrent});unmount=mountSynopsis();bindReception(target,{api,id,locale,esc,value:data.reception,openFirst:['egs','vndb','steam','twodfan','bangumi']});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
+  if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource(),available:synopsisAvailable()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside"><details class="panel detail-technical" open><summary>${rw.technical}</summary>${row(w.aliases,info.names)}${game.engine?`<div class="detail-info-row" data-engine-row><span>${w.engine}</span><span><button type="button" class="detail-engine-link" data-engine-card title="${esc(engineWikiWords(locale).card)}">${esc(game.engine)}<span class="ew-more" aria-hidden="true">›</span></button></span></div>`:row(w.engine,game.engine)}${learningMode&&layers?row(rw.profileLayers,layers):''}${learningMode?row(w.hook,hook):''}<div class="detail-info-row" data-detail-zero-status><span>${zeroLatencyLabel(locale)}</span><span>${esc(zeroActivityLabel(locale,activity))}</span></div>${row(w.source,info.source)}${info.appid?row('Steam App ID',info.appid):''}${info.vndbId?row('VNDB',info.vndbId):''}${info.developer?row(w.developer,info.developer):''}${info.released?row(w.released,info.released):''}${row(w.executable,info.executable)}</details><button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
+   target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));const aside=target.querySelector('.detail-aside');
+   if(learningMode)mountEngineOptions({host:aside,api,id,locale,esc,toast,isCurrent});
+   const offLaunch=modal&&mountLaunchSettings({host:aside,id,api,modal,locale,esc,icon,toast}),offSynopsis=mountSynopsis();
+   unmount=()=>{offLaunch?.();offSynopsis?.();};bindReception(target,{api,id,locale,esc,value:data.reception,openFirst:['egs','vndb','steam','twodfan','bangumi']});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
    target.querySelector('[data-forum]').onclick=()=>onForum?.(game);target.querySelector('[data-diag]').onclick=()=>openDiagnostics({api,id,locale,esc,toast}).catch(()=>{
    });target.querySelector('[data-refresh]').onclick=()=>enrich(true).catch(()=>toast(w.failed));target.querySelectorAll('[data-source-url]').forEach(button=>button.onclick=()=>api('open_source',
    {url:button.dataset.sourceUrl}).catch(()=>toast(w.failed)));return;}
@@ -181,7 +187,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   if(activeTab!=='archive')show(activeTab);
   if(restoreSynopsisFocus)target.querySelector('.synopsis-actions .select-trigger')?.focus({preventScroll:true});
  }
- main.querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>show(button.dataset.detailTab));show(['sessions','words','sentences','archive','memories','flowchart'].includes(startTab)?startTab:'overview');enrich().catch(()=>{if(isCurrent()){
+ main.querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>show(button.dataset.detailTab));show((learningMode?['sessions','words','sentences','archive','memories','flowchart']:['archive']).includes(startTab)?startTab:'overview');enrich().catch(()=>{if(isCurrent()){
   loadingMetadata=false;data.reception??={at:Date.now(),reviews:[]};if(activeTab!=='archive')show(activeTab);}});
  return ()=>{disposed=true;window.removeEventListener('focus',refreshZero);window.removeEventListener('megulit:hook-permission',refreshHookPermission);firstPlayer?.dispose?.();devCard?.dispose?.();unmount();};
 }
