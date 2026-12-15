@@ -123,8 +123,6 @@ async function invoke(request, ctx) {
       return websites.dispatch(request, ctx);
     case 'novel_source_config':
       return bookSite.configuration(request, ctx);
-    case 'novel_source_open':
-      return bookSite.openSite(request, ctx);
     case 'novel_source_cover': {
       const source = ['bangumi', 'openlibrary', 'syosetu'].includes(request.source) ? publicCatalog : bookSite;
       const image = await source.cover(request, ctx).catch(() => null);
@@ -268,7 +266,14 @@ async function invoke(request, ctx) {
     case 'novel_web_zh_pages':
       return webnovel.savePages(root, request);
     case 'novel_web_open':
-      return webnovel.open(request);
+      return webnovel.open(request, root);
+    /* 书架里的网页读成书架自己的界面（pages.cjs）：read 读一页，verify 弹验证窗口，open 是读不出来时的窗口退路 */
+    case 'novel_page_read':
+      return require('./pages.cjs').read(root, request);
+    case 'novel_page_verify':
+      return require('./pages.cjs').verify(root, request);
+    case 'novel_page_open':
+      return require('./pages.cjs').open(root, request.url, request.locale);
     case 'novel_source_test':
       return pick().test(request, ctx);
     case 'novel_discover':

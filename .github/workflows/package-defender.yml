@@ -50,9 +50,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Update-MpSignature
+          try { Update-MpSignature }
+          catch { Write-Warning "Defender signature update failed, checking installed definitions: $_" }
           $status = Get-MpComputerStatus
-          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) { throw 'Defender definitions unavailable' }
+          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate -ne $false) { throw 'Defender definitions unavailable or out of date' }
           $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" | Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
           $files = Get-Content -Raw "$env:RUNNER_TEMP/changed-scripts.json" | ConvertFrom-Json
           $failed = 0
