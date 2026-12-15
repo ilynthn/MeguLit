@@ -10,10 +10,11 @@ const pathToDict=path.join(root,'runtime','dictionaries','study');
 const runtime={root,folder:path.join(root,'data','config'),libraryOnly:()=>false,emit(){},
   config:()=>({ankiGameMedia:false,aivisSpeed:1.2}),learning:()=>({request:async()=>[{source:'Japanese'}]})};
 function readerFor(tag) {
-  runtime.launchChoice={id:'book',mode:'learn',languages:[tag,'zh']};
+  const languages=[tag,tag.startsWith('zh')?'en':'zh'];
+  runtime.launchChoice={id:'book',mode:'learn',languages};
   const reader=new Reader(runtime);
   reader.gameId='book';
-  reader.studyLine={displayLanguage:tag,languages:[tag,'zh'],hookSequence:1};
+  reader.studyLine={displayLanguage:tag,languages,hookSequence:1};
   return reader;
 }
 test.before(()=>{
@@ -34,6 +35,31 @@ test.before(()=>{
     index.add('en','oewn',{word:'study',pos:'v',definitions:[{gloss:'learn new material'}]});
     index.add('en','oewn',{word:'stop',pos:'v',definitions:[{gloss:'stay still'}]});
     index.add('en','oewn',{word:'can',pos:'v',definitions:[{gloss:'put food into a can'}]});
+    const ko=(word,pos,zh,reading,grade='초급')=>index.add('ko','krdict',{word,pos,grade,readings:[reading],
+      definitions:[{ko:word,zh,en:'English '+zh,ja:'日本語 '+zh}],id:8,forms:[]});
+    ko('먹다','동사','听不见','먹따','고급');
+    ko('먹다','동사','吃','먹따');
+    ko('읽다','동사','读','익따');
+    ko('걷다','동사','走','걷따');
+    ko('보다','동사','看','보다');
+    ko('기다리다','동사','等','기다리다');
+    ko('학생','명사','学生','학쌩');
+    ko('이다','조사','是','이다');
+    ko('나','대명사','我','나');
+    ko('나다','동사','发生','나다');
+    ko('는','조사','主题','는');
+    index.form('ko','나는','나다','나는','동사');
+    index.form('ko','내가','나','내가','대명사');
+    index.form('ko','걸어','걷다','거러','동사');
+    index.form('ko','보아','보다','보아','동사');
+    index.form('ko','기다리어','기다리다','기다리어','동사');
+    const zh=(word,traditional,pinyin,meaning)=>index.add('zh','cedict',{word,traditional,pinyin,
+      definitions:[meaning]},[word,traditional]);
+    zh('银行','銀行','yin2 hang2','bank');
+    zh('行','行','xing2','walk');
+    zh('行','行','hang2','line');
+    zh('旅行','旅行','lu:3 xing2','travel');
+    zh('喜欢','喜歡','xi3 huan5','enjoy');
     index.finish();
   } finally { db.close(); }
 });
@@ -88,6 +114,58 @@ test('regular inflections require a known lemma, contractions do not return the 
   assert.equal(result.entries[0].source,'grammar');
   assert.match(result.entries[0].definitions[0],/否定/);
   await assert.rejects(reader.invoke('lookup_exact',{text:'run',start:-1,end:2}),/INVALID/);
+});
+test('Korean readings and contextual conjugations stay bound to the clicked word across lookups',async()=>{
+  const reader=readerFor('ko-KR');
+  const text='🌙 나는 학생입니다. 내가 먹었어요. 읽어요 걸었어요 봤어요 기다려요';
+  const all=await reader.invoke('tokenize_text',{text});
+  assert.equal(all.map(t=>t.surface).join(''),text);
+  for(const t of all)assert.equal([...text].slice(t.start,t.end).join(''),t.surface);
+  assert.deepEqual(all.filter(t=>t.isWordLike).map(t=>t.base_form),
+    ['나','는','학생','이다','나','먹다','읽다','걷다','보다','기다리다']);
+  assert.equal(all.find(t=>t.surface==='읽어요').reading,'일거요');
+  const {start,end}=all.find(t=>t.surface==='먹었어요');
+  const result=await reader.invoke('lookup_at_position',{text,position:start+1});
+  assert.deepEqual([result.surface,result.reading,result.lemmaReading],['먹었어요','머거써요','먹따']);
+  assert.deepEqual(result.entries[0].definitions,['吃']);
+  const preview=await reader.v4('word',{text,start,end,entryId:result.entries[0].id});
+  assert.deepEqual([preview.base,preview.surface,preview.studyLanguage,preview.meaning],['먹다','먹었어요','ko-KR','吃']);
+  const [item]=await dispatch({action:'dictionary',source:'local',studyLanguage:'ko-KR',query:'먹었어요',language:'ja'},runtime);
+  assert.deepEqual([item.spelling,item.reading,item.definition,item.surface],['먹다','먹따','日本語 吃','먹었어요']);
+  assert.match(item.sourcePage,/krdict\.korean\.go\.kr/);
+  const speech=[];
+  reader.studySpeech={synthesize:(value,tag)=>speech.push([value,tag])};
+  await reader.v4('speak',{text,start,end});
+  assert.deepEqual(speech,[['먹었어요','ko-KR']]);
+});
+test('Chinese clicks retain both spellings, the selected sense and the word-specific tone of 行',async()=>{
+  const reader=readerFor('zh-Hant'),text='🌙銀行喜歡旅行';
+  const terms=(await reader.invoke('tokenize_text',{text})).filter(t=>t.isWordLike);
+  assert.deepEqual(terms.map(t=>[t.start,t.end,t.surface,t.reading]),[
+    [1,3,'銀行','yín háng'],[3,5,'喜歡','xǐ huan'],[5,7,'旅行','lǚ xíng']]);
+  const result=await reader.invoke('lookup_at_position',{text,position:2});
+  assert.deepEqual(result.entries[0].spellings,['銀行','银行']);
+  const word=await reader.v4('word',{text,start:1,end:3});
+  assert.deepEqual([word.base,word.reading,word.simplified,word.traditional,word.meaning],['銀行','yín háng','银行','銀行','bank']);
+  const [{definition,reading}]=await dispatch({action:'dictionary',source:'local',studyLanguage:'zh-Hans',query:'银行'},runtime);
+  assert.equal(definition,word.meaning);
+  assert.equal(reading,word.reading);
+  const args={text:'行',start:0,end:1};
+  const second=(await reader.invoke('lookup_exact',args)).entries[1];
+  const alt=await reader.v4('word',{...args,entryId:second.id});
+  assert.deepEqual([alt.reading,alt.meaning],['háng','line']);
+  await assert.rejects(reader.v4('word',{...args,entryId:'ko/krdict/0'}),/INVALID_READER_ENTRY/);
+});
+test('licensed Korean and Chinese data resolve in-context irregular forms, pronouns and polyphonic words',
+ {skip:!process.env.MEGULIT_STUDY_TEST_PACK},t=>{
+  const service=new (require('../services/study-learning.cjs').StudyLearning)(process.env.MEGULIT_STUDY_TEST_PACK);
+  t.after(()=>service.close());
+  const terms=(text,tag)=>service.request('tokenize_text',{text},tag).filter(t=>t.isWordLike);
+  const korean='나는 너를 좋아해 내가 네가 제가 갔어요 들었어요 봤어요 걸었어요 도왔어요 아름다웠어요 기다려요 먹었습니다 학교에서 책을 읽어요';
+  assert.deepEqual(terms(korean,'ko').map(t=>t.base_form),[
+    '나','는','너','를','좋아하다','나','너','저','가다','듣다','보다','걷다','돕다','아름답다','기다리다','먹다','학교','에서','책','을','읽다']);
+  assert.deepEqual(terms('女兒在重慶銀行工作。銀行行長喜歡旅行。','zh-Hant').map(t=>t.reading),
+    ['nǚ ér','zài','Chóng qìng','yín háng','gōng zuò','yín háng','háng zhǎng','xǐ huan','lǚ xíng']);
 });
 test('Yomitan imports are scoped to the selected language, including a non-core language',async()=>{
   const file=path.join(root,'term_bank_1.json');
@@ -158,8 +236,7 @@ test('real reader annotates only the upper line, opens its local entry and isola
   });
   if(!rig)return;
   const {page,send,calls,errors}=rig;
-  const show=async(tag,sequence)=>{
-    const text='She ran home.';
+  const show=async(tag,sequence,text='She ran home.')=>{
     runtime.launchChoice.languages=[tag,'ja'];
     const studyLine=reader.studyLine={original:'彼女は家に走った。',text,languages:[tag,'ja'],displayLanguage:tag,
       hookSequence:sequence,assist:{text:'彼女は家に走った。',source:'script'}};
@@ -176,6 +253,18 @@ test('real reader annotates only the upper line, opens its local entry and isola
   assert.match(await card.textContent(),/跑/);
   assert.equal(await page.locator('.megulit-hook-reader .megulit-cn-output .char-token').count(),0);
   assert.equal(calls.some(c=>['mojiFacts','weblio','userDict'].includes(c.action)),false);
+  await card.locator('header button').first().click({timeout:2500});
   assert.deepEqual(await show('fr',2),[]);
+  for(const [tag,seq,text,reading,meaning,lemma] of [
+    ['ko',3,'먹었어요','머거써요','吃','먹다'],['zh-Hant',4,'銀行','yín háng','bank','銀行']
+  ]){
+    assert.deepEqual(await show(tag,seq,text),[{start:0,end:[...text].length,reading}]);
+    await chars.nth(1).click({timeout:3000});
+    assert.equal(await card.locator('.megulit-word-heading strong').textContent({timeout:3000}),lemma);
+    assert.ok((await card.textContent()).includes(meaning));
+    assert.equal(await page.locator('.megulit-hook-reader .megulit-cn-output .char-token').count(),0);
+    await card.locator('header button').first().click({timeout:2500});
+  }
+  assert.equal(calls.some(c=>['mojiFacts','weblio','userDict'].includes(c.action)),false);
   assert.deepEqual(errors,[]);
 });

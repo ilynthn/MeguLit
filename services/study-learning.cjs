@@ -5,7 +5,7 @@ const {Dictionary} = require('../core/study-dictionary.cjs');
 const personal = require('./user-dictionaries.cjs');
 const study = require('./study-dialogue.cjs');
 
-const tools = {en:require('../core/study-tools/english.cjs')};
+const tools = {en:require('../core/study-tools/english.cjs'),ko:require('../core/study-tools/korean.cjs'),zh:require('../core/study-tools/chinese.cjs')};
 const labels = {
   oewn:'Open English Wordnet',zhwiktionary:'中文维基词典',enwiktionary:'Wiktionary',
   grammar:'MeguLit',krdict:'한국어기초사전',cedict:'CC-CEDICT'
@@ -55,10 +55,14 @@ class StudyLearning {
   word(args,tag,learner) {
     const result=this.request('lookup_exact',args,tag,learner);
     if (!result) throw Error('INVALID_READER_RANGE');
-    const chosen=result.entries.find(e=>e.id===args.entryId)||result.entries[0];
+    const chosen=args.entryId?result.entries.find(e=>e.id===args.entryId):result.entries[0];
+    if(args.entryId&&!chosen)throw Error('INVALID_READER_ENTRY');
     const base=chosen?.spellings?.[0]||result.morphology.base;
-    return {studyLanguage:tag,base,surface:result.surface,clickedSurface:result.surface,reading:result.reading,
-      lemmaReading:chosen?.readings?.[0]||result.lemmaReading,inflection:result.inflection,forms:result.wordForms,
+    const reading=chosen?.readings?.[0];
+    return {studyLanguage:tag,base,surface:result.surface,clickedSurface:result.surface,
+      reading:args.entryId&&base===result.surface&&reading?reading:result.reading,
+      ...(chosen?.simplified&&{simplified:chosen.simplified,traditional:chosen.traditional}),
+      lemmaReading:reading||result.lemmaReading,inflection:result.inflection,forms:chosen?.forms||result.wordForms,
       pronunciationForm:'surface',pos:chosen?.pos?.[0]||result.morphology.wordClass,
       meaning:chosen?.definitions.join('\n')||'',dictionary:chosen?.dictionary||'',sourcePage:chosen?.sourcePage,
       pitch:[],pitchSource:chosen?.dictionary||'',ambiguous:false,
@@ -74,9 +78,10 @@ class StudyLearning {
     const parts=segment(text,this.segmenters.get(lang));
     const spans=tool?.split?tool.split(parts,this.dict):parts;
     let previous='';
-    const analyze=span=>{
+    const analyze=(span,index)=>{
       const {surface,start,end,isWordLike}=span;
-      const data=isWordLike&&tool?tool.analyze(surface,this.dict,{previous}):null;
+      const after=spans[index+1],next=(after&&!after.surface.trim()?spans[index+2]:after)?.surface;
+      const data=isWordLike&&tool?tool.analyze(surface,this.dict,{previous,next,particle:span.particle,tag}):null;
       const word=data?.word||surface;
       const row={...data,start,end,surface,word,base_form:word,normalized:word,studyLanguage:tag,
         source:'study',reading:data?.reading||'',pos:data?.pos||'',isWordLike};
@@ -128,7 +133,7 @@ function dictionary(root,runtime,query,studyLanguage,learner) {
   const learning=service(runtime,root);
   try {
     const result=learning.request('lookup_exact',{text:query,start:0,end:[...query].length},tag,learner);
-    return (result?.entries||[]).slice(0,24).map(e=>({spelling:e.spellings[0],reading:e.readings.join(' · '),
+    return (result?.entries||[]).slice(0,24).map(e=>({entryId:e.id,spelling:e.spellings[0],reading:e.readings.join(' · '),
       definition:e.definitions.join('\n'),dictionary:e.dictionary,source:e.source,studyLanguage:tag,
       ...(e.sourcePage&&{sourcePage:e.sourcePage}),...(result.inflection&&{inflection:result.inflection,surface:query})}));
   } finally { if (!runtime) learning.close(); }
