@@ -3,15 +3,15 @@
    one dialog: a smaller frosted sheet of the 我的网盘 / NAS family instead of a 1040px board across the home page.
    - one size for all three steps (no jump between them); each step scrolls inside, the button row stays at the bottom
    - 4px grid: the sheet pads 24 / 28, columns 32 apart, groups 16 apart, lines inside a group 8
-   - type in four steps: title 24 serif, lead 14, body 13, notes 12; no hard frames, no red plates
+   - type on the app scale: title 22 serif, body 14, notes and the ledger 12; no hard frames, no red plates
    - entrance: the sheet is painted in its final colours on the first frame (the Yui stage and the startup timing rely on that)
      and only settles 8px into place; the next steps fade in
    Only looks: when and how often it opens, its order behind the forced update and its storage keys live in feedback-ui.js /
    update-notice.js and are untouched. Loaded after every other sheet, so each rule sits under one root that outranks the older
    html:not(#…) chains (unify.css, notice-actions.css, the-seed.css, settings-grimoire.css, quiet.css). */
 html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#sn8):not(#sn9):not(#sn10):not(#sn11):not(#sn12):not(#sn13):not(#sn14) body dialog.game-dialog.startup-notice{
- --sn-w:760px;--sn-h:572px;--sn-pad:28px;
- --notice-min-width:136px;--notice-height:44px;--notice-font:15px;--notice-padding:0 22px 0 24px;
+ --sn-w:760px;--sn-h:592px;--sn-pad:28px;
+ --notice-min-width:136px;--notice-height:44px;--notice-font:14px;--notice-padding:0 24px;
  &[open]{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;
   width:min(var(--sn-w),calc(100vw - 48px))!important;height:min(var(--sn-h),calc(100vh - var(--titlebar-height,56px) - 48px))!important;max-height:none!important;min-height:0!important;
   margin:auto!important;padding:24px var(--sn-pad) 0!important;overflow:hidden!important;
@@ -22,15 +22,15 @@ html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#
 
  /* the close button sits in the corner instead of taking a row of its own */
  &>.startup-notice-close{position:absolute!important;top:14px;right:14px;z-index:4;margin:0!important;width:32px!important;height:32px!important;border-radius:999px!important;
-  border:1px solid transparent!important;background:transparent!important;color:var(--mgc-ink-2)!important;font-size:20px!important;transition:background-color .2s,border-color .2s,color .2s}
+  border:1px solid transparent!important;background:transparent!important;color:var(--mgc-ink-2)!important;font-size:22px!important;transition:background-color .2s,border-color .2s,color .2s}
  &>.startup-notice-close:hover{background:var(--mgc-glass)!important;border-color:var(--mgc-glass-line)!important;color:var(--mgc-ink)!important}
 
  /* every step: a column whose body takes the room left above the button row */
  &>.dev-notice-page:not([hidden]){display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:auto!important;max-height:none!important;
-  margin:0 -10px 0 0!important;padding:0 16px 0 0!important;overflow-y:auto!important;overscroll-behavior:contain}
+  margin:0 -12px 0 0!important;padding:0 16px 0 0!important;overflow-y:auto!important;overscroll-behavior:contain}
  &>.dev-notice-page:not([data-page="1"]):not([hidden]){animation:sn-step .2s ease-out both}
  & .dev-notice-top{display:none!important}
- & .dev-notice-page>h2:not(.dev-notice-title2){flex:none;margin:0 48px 0 0!important;font-family:var(--g-serif,serif)!important;font-size:24px!important;font-weight:600!important;line-height:1.3!important;letter-spacing:.03em!important;word-break:keep-all;overflow-wrap:anywhere;color:var(--mgc-ink)!important}
+ & .dev-notice-page>h2:not(.dev-notice-title2){flex:none;margin:0 48px 0 0!important;font-family:var(--g-serif,serif)!important;font-size:22px!important;font-weight:600!important;line-height:1.35!important;letter-spacing:.03em!important;word-break:keep-all;overflow-wrap:anywhere;color:var(--mgc-ink)!important}
  & .dev-notice-page>.dev-notice-scroll{flex:1 1 0!important;min-height:0!important;margin:16px 0 0!important;padding:0 4px 16px 0!important;overflow-y:auto!important;overscroll-behavior:contain;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent)}
  & .dev-notice-page:not([data-page="1"]):not([hidden]){overflow:hidden!important}
@@ -38,56 +38,57 @@ html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#
  /* the button row: the same place and size on all three steps */
  & .dev-notice-page>.dev-notice-actions{flex:none;display:flex!important;align-items:center;gap:12px;margin:auto 0 0!important;padding:16px 0 20px!important;border:0!important;background:none!important}
  & .dev-notice-page>.dev-notice-actions>button{min-width:var(--notice-min-width)!important}
- & .dev-notice-page>.dev-notice-actions>:is(button.text-button,button.secondary){height:44px!important;min-height:44px!important;padding:0 22px!important;font-size:15px!important}
+ & .dev-notice-page>.dev-notice-actions>:is(button.text-button,button.secondary){height:44px!important;min-height:44px!important;padding:0 24px!important;font-size:14px!important}
 
  /* ---- step 1: the notice ---- */
- & .dev-notice-page[data-page="1"]:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)!important;column-gap:32px!important;row-gap:0!important;
-  grid-template-rows:auto auto auto auto auto auto 1fr auto auto!important;align-items:start!important;
+ & .dev-notice-page[data-page="1"]:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)!important;column-gap:32px!important;row-gap:0!important;
+  grid-template-rows:auto auto auto auto auto auto auto auto 1fr!important;align-items:start!important;
   grid-template-areas:"title title" "sub sub" "succ text" "succ form" "succ rule" "succ status" "succ upd" "more note" "off act"!important}
  & .dev-notice-page[data-page="1"]>h2:not(.dev-notice-title2){grid-area:title}
- & .dev-notice-page[data-page="1"]>.dev-notice-title2{grid-area:sub;margin:6px 48px 20px 0!important;font-family:inherit!important;font-size:14px!important;font-weight:400!important;line-height:1.7!important;letter-spacing:.02em!important;color:var(--mgc-ink-2)!important;text-wrap:pretty}
- & .dev-notice-page[data-page="1"]>.dev-notice-text{grid-area:text;margin:0 0 12px!important;font-size:13px!important;font-weight:400!important;line-height:1.75!important;color:var(--mgc-ink)!important;text-wrap:pretty}
+ & .dev-notice-page[data-page="1"]>.dev-notice-title2{grid-area:sub;margin:8px 48px 16px 0!important;font-family:inherit!important;font-size:14px!important;font-weight:400!important;line-height:1.7!important;letter-spacing:.02em!important;color:var(--mgc-ink-2)!important;text-wrap:pretty}
+ & .dev-notice-page[data-page="1"]>.dev-notice-text{grid-area:text;margin:0 0 12px!important;font-size:14px!important;font-weight:400!important;line-height:1.75!important;color:var(--mgc-ink)!important;text-wrap:pretty}
  /* the request line: the form is the capsule, the field and its button sit inside it side by side */
- & .dev-notice-page[data-page="1"]>.dev-notice-form{grid-area:form;display:flex!important;align-items:center!important;gap:4px!important;box-sizing:border-box;height:40px!important;margin:0!important;padding:0 3px 0 0!important;
+ & .dev-notice-page[data-page="1"]>.dev-notice-form{grid-area:form;display:flex!important;align-items:center!important;gap:4px!important;box-sizing:border-box;height:40px!important;margin:0!important;padding:0 4px 0 0!important;
   border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:color-mix(in srgb,var(--mgc-ink) 5%,transparent)!important;transition:border-color .2s,background-color .2s}
  & .dev-notice-page[data-page="1"]>.dev-notice-form:hover:not(:focus-within){border-color:color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-form:focus-within{border-color:color-mix(in srgb,var(--mgc-gold) 60%,transparent)!important;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)!important}
- & .dev-notice-form>.dev-notice-game{flex:1 1 auto;min-width:0;height:38px!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:0 6px 0 14px!important;text-overflow:ellipsis;
-  border:0!important;border-radius:999px!important;background:transparent!important;box-shadow:none!important;outline:none!important;color:var(--mgc-ink)!important;font:inherit!important;font-size:13px!important}
- & .dev-notice-form>.dev-notice-game::placeholder{color:var(--mgc-ink-3)!important;font-size:12.5px}
- & .dev-notice-form>button{flex:none;height:32px!important;min-height:32px!important;min-width:64px;padding:0 14px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;
+ & .dev-notice-form>.dev-notice-game{flex:1 1 auto;min-width:0;height:38px!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:0 8px 0 16px!important;text-overflow:ellipsis;
+  border:0!important;border-radius:999px!important;background:transparent!important;box-shadow:none!important;outline:none!important;color:var(--mgc-ink)!important;font:inherit!important;font-size:14px!important}
+ & .dev-notice-form>.dev-notice-game::placeholder{color:var(--mgc-ink-3)!important;font-size:12px}
+ & .dev-notice-form>button{flex:none;height:32px!important;min-height:32px!important;min-width:64px;padding:0 12px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;
   background:var(--mgc-glass)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:var(--mgc-glass-shadow)!important;
-  color:var(--mgc-ink)!important;font:600 13px/1 var(--g-serif,serif)!important;letter-spacing:.06em!important}
+  color:var(--mgc-ink)!important;font:600 14px/1 var(--g-serif,serif)!important;letter-spacing:.06em!important}
  & .dev-notice-form>button:hover:not(:disabled){border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important;box-shadow:var(--mgc-glass-shadow-hot)!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-rule{grid-area:rule;margin:8px 0 0!important;padding:0 0 0 16px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
   font-size:12px!important;font-weight:400!important;line-height:1.65!important;color:var(--mgc-ink-2)!important;text-wrap:pretty}
- & .dev-notice-page[data-page="1"]>.feedback-status{grid-area:status;margin:6px 0 0!important;font-size:12px!important;line-height:1.6}
+ & .dev-notice-page[data-page="1"]>.feedback-status{grid-area:status;margin:8px 0 0!important;font-size:12px!important;line-height:1.6}
  & .dev-notice-page[data-page="1"]>.feedback-status:empty{display:none}
  /* how to tell it works: one soft glass card, the steps marked by a small gold lozenge, apart by space rather than rules */
- & .dev-notice-page[data-page="1"]>.guide-success{grid-area:succ;margin:0!important;padding:14px 16px 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 9%,transparent)!important;border-radius:14px!important;
+ & .dev-notice-page[data-page="1"]>.guide-success{grid-area:succ;margin:0!important;padding:12px 16px 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 9%,transparent)!important;border-radius:14px!important;
   background:color-mix(in srgb,var(--mgc-ink) 4%,transparent)!important;box-shadow:none!important}
  & .dev-notice-page[data-page="1"]>.guide-success h3{margin:0 0 8px!important;font-family:inherit!important;font-size:12px!important;font-weight:600!important;letter-spacing:.08em!important;color:var(--mgc-gold,var(--g-gold))!important}
  & .dev-notice-page[data-page="1"]>.guide-success ol{display:grid!important;gap:8px!important;margin:0!important;padding:0!important;border:0!important;list-style:none!important}
  & .dev-notice-page[data-page="1"]>.guide-success li{display:block!important;position:relative!important;margin:0!important;padding:0 0 0 16px!important;border:0!important;
-  font-size:13px!important;font-weight:400!important;line-height:1.7!important;color:var(--mgc-ink)!important;text-wrap:pretty}
+  font-size:14px!important;font-weight:400!important;line-height:1.7!important;color:var(--mgc-ink)!important;text-wrap:pretty}
  & .dev-notice-page[data-page="1"]>.guide-success li::before{content:""!important;position:absolute!important;left:2px!important;top:calc(.85em - 3px)!important;width:6px!important;height:6px!important;
   background:var(--mgc-gold,var(--g-gold))!important;transform:rotate(45deg);font:0/0 serif!important}
- & .dev-notice-page[data-page="1"]>.guide-success li kbd{font-size:11.5px;padding:1px 6px;border-radius:6px}
+ & .dev-notice-page[data-page="1"]>.guide-success li kbd{font-size:12px;padding:0 4px;border-radius:4px}
  & .dev-notice-page[data-page="1"]>.guide-success p{margin:8px 0 0!important;font-size:12px!important;line-height:1.65!important;color:var(--mgc-ink-2)!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-more{grid-area:more;align-self:start!important;display:block!important;margin:12px 0 0!important;font-size:12px!important;line-height:1.7!important;color:var(--mgc-ink-2)!important;text-wrap:pretty}
- /* the recent adaptations: a dated ledger that fills what is left of the right column and scrolls inside */
- & .dev-notice-page[data-page="1"]>.dev-notice-updates:not([hidden]){grid-area:upd;align-self:stretch!important;height:auto!important;min-height:96px!important;max-height:none!important;
+ /* the recent adaptations: a dated ledger of a fixed height that scrolls inside. The rows are all auto and the foot row takes
+    what is left (1fr), so the steps card that spans several rows never overflows its area and the buttons stay at the bottom */
+ & .dev-notice-page[data-page="1"]>.dev-notice-updates:not([hidden]){grid-area:upd;align-self:start!important;height:144px!important;min-height:0!important;max-height:none!important;
   margin:16px 0 0!important;padding:0 8px 0 0!important;border:0!important;border-top:1px solid color-mix(in srgb,var(--mgc-ink) 10%,transparent)!important;overflow-y:auto!important;-webkit-mask:none!important;mask:none!important}
  & .dev-notice-page[data-page="1"]>.startup-updates-empty{grid-area:upd;margin:16px 0 0!important;font-size:12px!important;color:var(--mgc-ink-3)!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-updates li{display:grid!important;grid-template-columns:48px minmax(0,1fr)!important;align-items:baseline;gap:0 8px;padding:8px 0!important;
-  border:0!important;border-bottom:1px solid color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;font-size:12.5px!important;font-weight:400!important;line-height:1.65!important;color:var(--mgc-ink)!important}
- & .dev-notice-page[data-page="1"]>.dev-notice-updates time{font-family:var(--u-mono,ui-monospace,monospace)!important;font-size:11.5px!important;letter-spacing:.04em!important;color:var(--mgc-gold,var(--g-gold))!important}
+  border:0!important;border-bottom:1px solid color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;font-size:12px!important;font-weight:400!important;line-height:1.65!important;color:var(--mgc-ink)!important}
+ & .dev-notice-page[data-page="1"]>.dev-notice-updates time{font-family:var(--u-mono,ui-monospace,monospace)!important;font-size:12px!important;letter-spacing:.04em!important;color:var(--mgc-gold,var(--g-gold))!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-updates-note{grid-area:note;align-self:start!important;margin:8px 0 0!important;font-size:12px!important;line-height:1.65!important;color:var(--mgc-ink-3)!important;text-wrap:pretty}
  /* the foot: 不再提示 on the left, 下一步 on the right, both pinned while the step scrolls */
  & .dev-notice-page[data-page="1"]>.dev-notice-offbar{grid-area:off;align-self:end!important;display:flex!important;align-items:center;margin:0!important;padding:16px 0 20px!important;
   position:sticky!important;bottom:0;z-index:2;background:linear-gradient(to bottom,transparent,var(--mgc-plate) 16px)!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-actions{grid-area:act;align-self:end!important;position:sticky!important;bottom:0;z-index:2;margin:0!important;background:linear-gradient(to bottom,transparent,var(--mgc-plate) 16px)!important}
- & .dev-notice-off{min-height:44px!important;padding:0 16px 0 12px!important;font-size:13px!important;letter-spacing:.03em!important}
+ & .dev-notice-off{min-height:44px!important;padding:0 16px 0 12px!important;font-size:14px!important;letter-spacing:.03em!important}
 
  /* ---- step 2: The Seed ---- */
  & .seed-scroll .seed-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:0 32px!important;margin:0 0 8px!important}
@@ -95,8 +96,8 @@ html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#
  & .seed-scroll .seed-top .seed-lead{font-size:14px!important;line-height:1.8!important;color:var(--mgc-ink)!important;text-wrap:pretty}
  & .seed-scroll .seed-points{gap:0 32px!important;margin:8px 0!important}
  & .seed-scroll .seed-points>div{align-content:start;padding:12px 0!important;gap:4px!important}
- & .seed-scroll .seed-points dt{font-size:13px!important}
- & .seed-scroll .seed-points dd{font-size:12.5px!important;line-height:1.65!important}
+ & .seed-scroll .seed-points dt{font-size:14px!important}
+ & .seed-scroll .seed-points dd{font-size:12px!important;line-height:1.65!important}
  & .seed-scroll .seed-soon{margin:4px 0 8px!important;padding:8px 12px!important;border:0!important;border-radius:10px!important;background:color-mix(in srgb,var(--mgc-ink) 5%,transparent)!important;font-size:12px!important;color:var(--mgc-ink-2)!important}
 
  /* ---- step 3: the tutorial ---- */
@@ -108,7 +109,6 @@ html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#
   --sn-pad:20px;
   & .dev-notice-page[data-page="1"]:not([hidden]){grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;
    grid-template-areas:"title" "sub" "text" "form" "rule" "status" "succ" "upd" "note" "more" "off" "act"!important}
-  & .dev-notice-page[data-page="1"]>.dev-notice-updates:not([hidden]){min-height:0!important}
   & .dev-notice-page[data-page="1"]>.dev-notice-updates:not([hidden]){max-height:200px!important}
   & .dev-notice-page[data-page="1"]>.dev-notice-offbar{position:static!important;padding:16px 0 0!important;background:none!important}
   & .dev-notice-page[data-page="1"]>.guide-success{margin-top:16px!important}
