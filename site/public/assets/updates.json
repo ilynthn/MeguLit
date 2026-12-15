@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-16",
+  "text": "1.4.44：修复并新增弹丸论破一、二代和沙耶之歌的原位替换（游戏不再画日文正文，阅读层原位画日文、注音和译文）；学习模式总开关和按作品选学习语言；游戏库和书架合成一个作品库；同时提供 macOS 版。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
+  "text_en": "1.4.44: fixes and adds in-place replacement for Danganronpa 1 and 2 and The Song of Saya (the game stops drawing the Japanese; the reader draws Japanese, furigana and translation in place); a learning-mode switch and per-game study language; games and books in one library; macOS builds. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.44：ダンガンロンパ 1・2 と沙耶の唄で原文の位置に置き換え表示を修正・追加（ゲームは本文を描かず、読書レイヤーが日本語・ふりがな・訳文をその場に表示）；学習モードの切り替えと作品ごとの学習言語；ゲームと本を一つのライブラリに統合；macOS 版を提供。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+ },
+ {
   "date": "2026-12-14",
   "text": "1.4.43：修复真红小站生肉下载失败；「换成日文」能认出汉化补丁留下的日文原版，一键放回；作品页可一键找生肉换进游戏；新增聚合搜索、生肉/熟肉标签、引擎百科；合集封面统一大小。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
   "text_en": "1.4.43: fixes raw downloads from shinnku; Switch to Japanese finds the originals a translation patch left behind and puts them back; one click finds the Japanese release for a game; aggregate search, raw/translated tags and an engine wiki; same-size collection covers. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",

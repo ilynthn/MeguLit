@@ -1,26 +1,63 @@
-## 新增与改进
-- 「换成日文」能认出民间汉化补丁留在游戏目录里的日文原版文件：备份文件夹、改名备份（如 X.bak）、补丁自带的还原包（zip / 7z / rar，以及 7-Zip、WinRAR 自解压的还原程序），一键放回日文，汉化文件先存进 MeguLit 的备份，随时可以还原。MeguLit 不会运行补丁带的卸载程序
-- 作品页确认没有日文剧本时，可以一键从下载站找日文原版（生肉），只把日文剧本和数据换进游戏目录，换完删掉下载的压缩包；点之前会先提示免责说明
-- 外部网站窗口新增聚合搜索：一次搜二十多个 Galgame 资源站，按站点分组，标出免登录、需登录、限速盘等（结果来自 SearchGal）
-- 下载站的搜索结果标出站点自己的分区：生肉、熟肉（汉化）一眼能分开
-- 作品页「游戏引擎」可以点开看引擎资料：作者、是否开源、官网、代表作、解包工具，以及 MeguLit 对它的支持程度；工具页新增「引擎百科」（资料来自 Galgame-Engine-Collect）
-- 游戏库里合集和单个游戏的封面统一成同样大小，合集的叠放卡片重做，悬停时顺滑展开
+从这一版开始，Windows 11 / 10 和 macOS（Apple 芯片、Intel）的安装包一起发布 (´･ω･`)
 
-## 修复
-- 真红小站（shinnku）的生肉下载一直失败并提示「账号或密码不对」：现在先向站点取签名链接再下载，被拒或繁忙时如实说明
+**原位替换原文**
+- ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）、スーパーダンガンロンパ2 さよなら絶望学園（超级弹丸论破2 再见绝望学园）PC 版：游戏不再画正文，阅读层在原位置画日文、注音和译文，名牌保留
+- 沙耶の唄（沙耶之歌）旧版：汉化版和恢复日文后都能原位显示日文、注音和译文，读档、回想、快进、选项、全屏都已实机走过
+- CLANNAD（克兰娜德）读档后只画一份正文
 
-本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复 (´･ω･`)
+**学习模式和启动**
+- 标题栏新增学习模式总开关：关掉后 MeguLit 只当游戏管理器和启动器用
+- 启动游戏时可以选「学习模式」或「只玩游戏」，可按作品记住，在详情页「启动选项」里改
+- 可以按作品选学习语言：除了日文，英文、韩文、中文台词也能点读、看读音、本机朗读和分语言制卡；缺这门语言的剧本时会引导去找
+
+**作品库和书架**
+- 游戏库和书架合成一个作品库：管理视图、收藏夹、右键和批量操作、按类型和年份等条件筛选并存成动态收藏夹
+- 筛选改成搜索框下的小卡，常用条件直接展开
+- 一个搜索框搜所有；外部网站、常用下载站和连接管理重做，下载站改成原生目录浏览
+- 书架按书名和作者配对中日版本，双语阅读按章核对本地汉化，支持逐句补译和漫画注音
+- 详情页改成游戏和书共用的一套，加入动态时间线、评价和笔记
+
+**阅读层和 Alt+T**
+- Alt+T 十页菜单重排，可按作品调译文模糊程度、各层透明度和游戏快捷胶囊样式
+- 译文放不下时在日文下方按整行滚动
+- 原声按剧本完整路径绑定，章节同名不再串音；收藏和 Anki 原声按当句绑定
+- 修复挂接中断后游戏内存耗尽崩溃、长菜单导致读档卡住、窗口桥被热键冲突结束等问题
+
+**界面**
+- 开屏公告、点读卡、Anki 制卡页重排，统一毛玻璃样式
+- 七个页面的内容对齐同一套网格和字阶
+
+本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复
 
 ---
-## New and improved
-- Switch to Japanese now finds the Japanese originals a fan translation patch left in the game folder: a backup folder, renamed copies (such as X.bak) or the patch's own restore pack (zip / 7z / rar, and 7-Zip or WinRAR self-extracting restore programs). One click puts them back; the translated files go into MeguLit's backup first and can be restored any time. MeguLit never runs a patch's uninstaller
-- When a game page is sure there is no Japanese script, one click finds the Japanese original release on the download sites, swaps only the Japanese script and data into the game folder and deletes the downloaded archive afterwards; a disclaimer is shown first
-- Aggregate search in the external sites window: searches twenty-odd galgame resource sites at once, grouped by site, with tags such as no login, login required or throttled drive (results from SearchGal)
-- Download site search results show the site's own sections, so raw Japanese releases and translated ones are easy to tell apart
-- The game engine on a game page opens an engine card: author, open source or not, website, representative games, unpack tools and how far MeguLit supports it; the Tools page has a new Engine wiki (data from Galgame-Engine-Collect)
-- Collections and single games in the library now have covers of the same size, and the stacked collection cards were redone and fan out smoothly on hover
 
-## Fixes
-- Raw downloads from shinnku always failed with "Wrong username or password": MeguLit now gets a signed link from the site first, and says so plainly when the site refuses or is busy
+Starting with this release, Windows 11 / 10 and macOS (Apple silicon and Intel) packages ship together (´･ω･`)
 
-Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it (´･ω･`)
+**In-place replacement of the original text**
+- ダンガンロンパ 希望の学園と絶望の高校生 (Danganronpa: Trigger Happy Havoc) and スーパーダンガンロンパ2 さよなら絶望学園 (Danganronpa 2: Goodbye Despair), PC: the game no longer draws the dialogue; the reader draws Japanese, furigana and translation in its place, and name plates stay
+- 沙耶の唄 (The Song of Saya), older release: both the Chinese patch and restored Japanese show Japanese, furigana and translation in place; loading, recollection, skip, choices and fullscreen were checked on the real game
+- CLANNAD draws the dialogue only once after loading a save
+
+**Learning mode and launching**
+- A learning-mode switch in the title bar: turn it off to use MeguLit only as a game manager and launcher
+- When launching you can choose learning mode or play only, remember it per game, and change it later under Launch options on the detail page
+- Pick a study language per game: besides Japanese, English, Korean and Chinese lines get lookup, readings, local text-to-speech and their own Anki cards; when that language's script is missing, MeguLit helps you find it
+
+**Library and bookshelf**
+- Games and books are now one library: manage view, collections, context menu and batch actions, filters by type, year and more saved as smart collections
+- Filters are a compact card under the search box, with the common groups open
+- One search box searches everything; external sites, download sites and connections were redone, and download sites are browsed as native folders
+- The bookshelf pairs Chinese and Japanese editions by title and author, checks local translations chapter by chapter, and supports sentence-level fill-in translation and manga furigana
+- Games and books share one detail page with an activity timeline, ratings and notes
+
+**Reader and Alt+T**
+- The ten Alt+T pages were reorganized; translation blur, layer opacity and the game shortcut capsule can be set per game
+- A translation that does not fit scrolls line by line below the Japanese
+- Voice clips bind by the script's full path, so chapters with the same name no longer mix voices; saved lines and Anki clips use the current line's voice
+- Fixed a crash from runaway memory after an interrupted hook, saves hanging on long menus, and the window bridge exiting on a hotkey conflict
+
+**Interface**
+- The startup notice, lookup card and Anki page were redone in the shared frosted-glass style
+- Seven pages now follow the same grid and type scale
+
+Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it
