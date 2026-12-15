@@ -138,7 +138,7 @@ function cueFor(gameDir,text){const k=norm(text);const e=k&&loadMap(gameDir).lin
 // Only entries not handed over yet (or whose file changed); game-voice's index is saved once at the end (review item 5).
 function publish(root,gameDir){const map=loadMap(gameDir);let n=0;
  for(const e of Object.values(map.lines)){if(e.partial||!e.file||e.published===e.file)continue;let b;try{b=fs.readFileSync(path.join(voiceDir(gameDir),e.file));}catch{continue;}
-  if(gameVoice.remember(root,e.text,b,{game:'runtime',save:false}))n++;e.published=e.file;}
+  if(gameVoice.remember(root,e.text,b,{game:gameVoice.gameKey(gameDir),save:false}))n++;e.published=e.file;}
  if(n)gameVoice.flush(root);
  writeJSON(mapFile(gameDir),map);
  return n;}
