@@ -53,7 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 书架双语书自动配对、保留各版书名及手动配对与取消 | — | t3/bilingual-book-pairing | 12-15 | 在做 |
+| Codex | 书架双语书自动配对、保留各版书名及手动配对与取消 | — | t3/bilingual-book-pairing | 12-15 | 等 CI #2412 |
 | 魚魚棟 · Claude | 开屏公告（正在开发中 → The Seed → 教程）缩小并重排：760×572 圆角毛玻璃、两栏、按钮统一，只改外观 | — | t3/polish-splash-notices | 12-15 | #2408 等 CI，界面截图待店主补 |
 | 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | #2411 | t3/polish-lookup-card-ui | 12-15 | PR 待审，截图待店主补 |
 | Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 已交接 #2346、#2331，#2375 已修复审意见，待复审 |
