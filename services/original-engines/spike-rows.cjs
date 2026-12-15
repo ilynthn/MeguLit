@@ -3,27 +3,7 @@
 const wad=require('./spike-wad.cjs');
 const {add,addGroup}=require('./semantic-rows.cjs');
 
-// CLT selects a style by number (LIN) or key (STX). Neither script carries
-// the palette itself. Keep spans in displayed UTF-16 coordinates.
-function caption(raw){
- const s=raw.replace(/^\ufeff/,'').replace(/\0.*$/s,'').replace(/\r/g,'');
- const effects=[],refs=[],controls=[];
- let text='',pos=0,start=0,key;
- function finish(){
-  if(key&&start<text.length)effects.push({type:'palette',value:key,start,end:text.length});
- }
- for(const m of s.matchAll(/<(CLT|PAD|R)(?:=([^<>]*)| +(\d+))?>/g)){
-  if(m[0].length>1024||effects.length+refs.length+controls.length>=8192)return;
-  text+=s.slice(pos,m.index);pos=m.index+m[0].length;
-  if(m[1]==='CLT'){
-   finish();start=text.length;key=m[2]||m[3];
-  }else if(m[1]==='PAD'&&m[2]){
-   refs.push({start:text.length,end:text.length,ref:'PAD='+m[2]});
-  }else controls.push({at:text.length,type:'tag',value:m[0]});
- }
- text+=s.slice(pos);finish();
- return {text,...(effects.length&&{effects}),...(refs.length&&{refs}),...(controls.length&&{controls})};
-}
+const {caption}=require('./spike-caption.cjs');
 // A tiny visible caption can contain a long list of control spans and be
 // referenced thousands of times. Bound expansion of the serialized model.
 function cost(fields){
@@ -214,4 +194,4 @@ function semanticScenes(dir,root,options){
  }
  return out;
 }
-module.exports={semanticSources,semanticScenes,semanticVersion:'lin-fields-1',caption,tracks,resources,cost};
+module.exports={semanticSources,semanticScenes,semanticVersion:'lin-fields-2',caption,tracks,resources,cost};

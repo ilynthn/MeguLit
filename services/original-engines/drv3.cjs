@@ -30,8 +30,9 @@ function spcList(buf,{strict=false}={}){if(buf.length<0x2c||buf.toString('latin1
 function stxStrings(b){if(b.length<0x20||b.toString('latin1',0,4)!=='STXT')return [];const tab=b.readUInt32LE(0x0c),n=b.readUInt32LE(0x14);if(n>200000||tab+n*8>b.length)return [];
  const out=[];for(let i=0;i<n;i++){const id=b.readUInt32LE(tab+i*8),off=b.readUInt32LE(tab+i*8+4);let e=off;while(e+1<b.length&&(b[e]||b[e+1]))e+=2;out.push({id,text:b.toString('utf16le',off,e)});}
  out.sort((a,c)=>a.id-c.id);return out;}
+const {plain}=require('./spike-caption.cjs');
 const TAG=/<\/?[A-Za-z]+(?:=[^>]*)?>/g;
-function parse(buf){const lines=[];for(const s of stxStrings(buf)){const t=s.text.replace(TAG,'').replace(/\r/g,'').trim();if(t)lines.push(t);}return {lines,anchors:[]};}
+function parse(buf){const lines=[];for(const s of stxStrings(buf)){const t=plain(s.text).replace(TAG,'').trim();if(t)lines.push(t);}return {lines,anchors:[]};}
 /* ---- the CPK side: every SPC in a partition whose name says text, and the .stx inside ---- */
 const fs=require('node:fs'),path=require('node:path');
 const cpk=require('./cri-cpk.cjs');
