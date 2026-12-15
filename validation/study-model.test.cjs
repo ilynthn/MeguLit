@@ -133,6 +133,34 @@ test('a change made by the user during the trial wins, even when both probes pas
  assert.equal(result.reason,'MODEL_SETTINGS_CHANGED');
  assert.equal(f.settings.read('translation').model,'picked-while-loading');
 });
+test('cancelling an attached deployment leaves the existing download running and returns immediately',async t=>{
+ const f=isolated(t),id='qwen3_8b';
+ const pending=Promise.withResolvers();
+ const shared=f.files.jobs[id]={state:'downloading',work:pending.promise,controller:new AbortController()};
+ const first=await f.request({operation:'deploy',confirmed:true,id,...pair});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await f.request({operation:'status',token:first.token})).status,'downloading');
+ try{
+  await f.request({operation:'cancel',token:first.token});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal((await f.request({operation:'status',token:first.token})).status,'cancelled');
+  assert.equal(shared.controller.signal.aborted,false);
+  assert.deepEqual(f.settings.translationSnapshot(),f.prior);
+  assert.deepEqual(f.calls,[]);
+ }finally{pending.resolve();await f.runtime.studyModel.job.work;}
+});
+test('a cancelled launch plan never spawns its local server or retries on a different device',async t=>{
+ const {runtime}=fixture(t),llm=runtime.local(),controller=new AbortController();
+ let launches=0;
+ t.mock.method(llm,'exe',()=>path.join(runtime.root,'inert.exe'));
+ t.mock.method(llm,'owner',async()=> 'none');
+ t.mock.method(llm,'pick',()=>catalog.byId('qwen3_8b'));
+ t.mock.method(llm,'plan',async()=>{controller.abort();return [{ctx:4096,ngl:0}];});
+ t.mock.method(llm,'spawn',()=>{launches++;throw Error('unexpected spawn');});
+ await assert.rejects(llm.ensure({provider:'llamacpp',model:'qwen3_8b'},{signal:controller.signal}),{name:'AbortError'});
+ assert.equal(launches,0);
+ assert.equal(llm.server,null);
+});
 test('a Japanese-only model is not fetched for English dialogue, and inadequate disk space also stops before download',async t=>{
  const f=isolated(t);
  assert.equal((await f.deploy({id:'galtransl4b'})).reason,'MODEL_DIRECTION');

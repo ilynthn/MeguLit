@@ -72,9 +72,13 @@ async function download(job,start,read){
  if(!already)start();
  const active=read();
  if(!active?.work)throw Error('MODEL_DOWNLOAD');
- const cancel=()=>{if(!already)active.controller.abort();};
+ // Attaching to the user's download does not transfer ownership. Cancellation
+ // must let shutdown continue even if this transfer has hours left to run.
+ const detached=Promise.withResolvers();
+ const cancel=()=>{if(already)detached.resolve();else active.controller.abort();};
  signal.addEventListener('abort',cancel,{once:true});
- try{await active.work;}finally{signal.removeEventListener('abort',cancel);}
+ try{await (already?Promise.race([active.work,detached.promise]):active.work);}
+ finally{signal.removeEventListener('abort',cancel);}
  signal.throwIfAborted();
  if(active.state!=='done')throw Error(active.error==='MODEL_INTEGRITY'?'MODEL_INTEGRITY':'MODEL_DOWNLOAD');
 }
@@ -86,7 +90,7 @@ class Deployment{
  async request(request){
   if(request.operation==='status')return this.status(request.token);
   if(request.operation==='cancel'){
-   if(this.job?.token===request.token&&!done(this.job))this.job.controller.abort();
+   if(this.job&&this.job.token===request.token&&!done(this.job))this.job.controller.abort();
    return this.status(request.token);
   }
   if(request.confirmed!==true)return {status:'confirmation'};
@@ -132,13 +136,14 @@ class Deployment{
    }
    signal.throwIfAborted();
    if(llm.status().starting||await llm.owner(target)==='user')throw Error('MODEL_PORT');
+   signal.throwIfAborted();
    change('starting');
    const current=llm.server;
    if(current&&!current.exited)previous={...options(current.modelId),baseUrl:'http://127.0.0.1:'+current.port+'/v1'};
    changed=!previous||previous.model!==id||current.port!==target.port;
    if(changed&&previous)await llm.stop();
    const candidate={...settingsForModel};
-   await llm.ensure(candidate);
+   await llm.ensure(candidate,{signal});
    if(llm.status().modelId!==id||await llm.owner(target)!=='megulit')throw Error('MODEL_START');
    signal.throwIfAborted();
    change('trial');
