@@ -49,7 +49,8 @@
  "status": "skeleton",
  "slug": "danganronpa-trigger-happy-havoc",
  "builds": [
-  "9debd9f6aed2339e540aa9526ea3f16f38ad91c19ad9a842a5b0b2fab21303e3"
+  "9debd9f6aed2339e540aa9526ea3f16f38ad91c19ad9a842a5b0b2fab21303e3",
+  "3bce45412138d7f441c8b1aae7b9da5245a72ff678fe492ddcf53f1daab498eb"
  ],
  "match": {
   "exe": [
@@ -63,5 +64,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1
+ "rev": 2
 }
