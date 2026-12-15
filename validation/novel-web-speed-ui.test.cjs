@@ -159,8 +159,6 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
   browser = await startEdge(path.join(temp, 'edge'));
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 1, mobile: false });
   await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  /* 2026-12-15 (CI #2307)：页面的模块在忙的 runner 上加载得慢时，原来的有限次轮询直接放行，接着调用还没定义的 mount。
-     模块（内联的也一样）在 DOMContentLoaded 之前跑完：等它和模块本身，不靠猜时长 */
   await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`, '/test.mjs');
   const ev = expression => browser.evaluate(expression);
   assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');

@@ -168,8 +168,6 @@ if (require.main === module) test('本地书阅读器：卷页跟手、松手翻
     browser = await startEdge(path.join(temp, 'edge'));
     await size(1000, 760);
     await motion('no-preference');
-    /* 2026-12-15 (CI #2307)：页面的模块在忙的 runner 上加载得慢时，原来的有限次轮询直接放行，接着调用还没定义的 mount。
-       模块（内联的也一样）在 DOMContentLoaded 之前跑完：等它和模块本身，不靠猜时长 */
     await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`, '/test.mjs');
     assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');
     /* 鼠标事件的时间戳从页面的时间原点之后算起：早于原点的会被浏览器压成 0，松手时的速度就算错了 */

@@ -8,12 +8,12 @@ async function openReaderFixture(browser, url, modulePath = null) {
   if (errorText) throw new Error(errorText);
   // Wait for the fixture DOM and the module itself. Importing the script tag's
   // URL shares its evaluation promise and propagates module-load errors.
-  // Module scripts (an inline one too) run before DOMContentLoaded, so a page
-  // whose module is inline (modulePath null) has run it once that has fired.
+  // DOMContentLoaded covers synchronous inline modules. An external module
+  // with top-level await can still be evaluating, so import that URL too.
   // readyState is already 'interactive' while those scripts still wait to run:
   // the navigation entry says whether DOMContentLoaded has really fired.
   await browser.evaluate(`(async () => {
-    if (!(performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd > 0)) {
+    if (document.readyState !== 'complete' && !performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd) {
       await new Promise(resolve => addEventListener('DOMContentLoaded', resolve, {once: true}));
     }
     ${modulePath ? `await import(${JSON.stringify(modulePath)});` : ''}
@@ -23,13 +23,13 @@ async function openReaderFixture(browser, url, modulePath = null) {
 
 // Observe and capture the value in the same frame, including when the action
 // starts a short animation that could finish between CDP round trips.
-function waitForReader(browser, expression, start = '') {
+function waitForReader(browser, expression, start = '', timeoutMs = 5000) {
   return browser.evaluate(`new Promise((resolve, reject) => {
     let frame;
     const timeout = setTimeout(() => {
       cancelAnimationFrame(frame);
       reject(new Error(${JSON.stringify('Reader did not reach: ' + expression)}));
-    }, 5000);
+    }, ${timeoutMs});
     function check() {
       try {
         const value = (${expression});

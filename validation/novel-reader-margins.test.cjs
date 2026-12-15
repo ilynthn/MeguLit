@@ -74,8 +74,6 @@ test('小说阅读器版心：上 48 下 96 外 64、中缝 64，每栏不超过
       fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
     };
     await size(1536, 805);
-    /* 2026-12-15 (CI #2307)：页面的模块在忙的 runner 上加载得慢时，原来的有限次轮询直接放行，接着调用还没定义的 mount。
-       模块（内联的也一样）在 DOMContentLoaded 之前跑完：等它和模块本身，不靠猜时长 */
     await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`);
     assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');
 
