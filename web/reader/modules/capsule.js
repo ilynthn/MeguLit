@@ -638,6 +638,8 @@
   function unfold(){setPrefs({on:true});if(cur.visible){timer('idle',null);go('rest');settle();}}
   function settle(){
    if(!cur.visible||drag)return;
+   const menu=menuOpen(),backToBook=host&&cur.hadMenu&&!menu;
+   cur.hadMenu=menu;
    paintFold();
    if(cur.preview){
     if(editing()){go('idle',{instant:true});return;}
@@ -649,7 +651,10 @@
    /* 2026-11-27 the 新手引导 holds the capsule open while it explains it (onboarding.js), so it does not fade to idle under the light */
    if(cur.held){go(cur.held);timer('idle',null);return;}
    if(editing()){go('rest');timer('idle',null);return;}
-   if(menuOpen()&&cur.style!=='c'){go(fitsOpen()?'open':'rest');timer('idle',null);return;}
+   if(menu&&cur.style!=='c'){go(fitsOpen()?'open':'rest');timer('idle',null);return;}
+   /* The book blurs both the menu and the resting capsule. Release the menu's hold straight to idle
+      so an inactive capsule leaves no blur behind the iframe after the panel closes. */
+   if(backToBook){timer('idle',null);cur.firstShow=false;go('idle');return;}
    if(cur.state==='open'||cur.state===''){go('rest');}
    if(cur.tucked){go('idle');return;}
    if(cur.state!=='idle'&&!timers.idle)timer('idle',cur.firstShow?FIRST_IDLE_MS:IDLE_MS,()=>{cur.firstShow=false;if(!cur.hovered&&!drag&&!(menuOpen()&&cur.style!=='c'))go('idle');});
@@ -765,7 +770,7 @@
   function refresh(){
    const want=wanted();
    if(want!==cur.visible){
-    cur.visible=want;rootEl.hidden=!want;
+    cur.visible=want;cur.hadMenu=false;rootEl.hidden=!want;
     if(want){loadGsap();if(cur.style!==prefs.style)build();cur.g=null;cur.pos=null;cur.state=cur.painted='';cur.firstShow=true;layout(true);go('rest',{instant:true});settle();if(!tick)tick=setInterval(()=>{layout(false);syncActive();},TICK_MS);}
     else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}dropWait();curHit=shownHit=warmHit=null;delete rootEl.dataset.warm;cur.state='';cur.pos=null;reportGlass();window.__megulitHitRegionsRefresh?.();}
    }
