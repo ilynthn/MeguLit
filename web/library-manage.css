@@ -235,7 +235,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-local-list { --lm-hit-width: calc(var(--lm-cover) * .875); }
 .lm-local-list:has(+ .lm-online .lo-panel[data-open]:not([hidden])) { max-height: calc(var(--lm-hit-width) * 1.4 + 76px); overflow-y: auto; scrollbar-width: thin; }
 .lm-local-list .lm-grid { grid-template-columns: repeat(auto-fill, min(100%, var(--lm-hit-width))); justify-content: space-between; }
-.main.field-manage:has(.lm-is-detail) > .lo-panel { display: none; }
+.main.field-manage.lm-detail-open > .lo-panel { display: none; }
 .lm-section-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font: 600 14px/20px var(--mgc-ui, inherit); color: var(--mgc-ink-2, #b8a69a); letter-spacing: .04em; }
 .lm-section-head small { font: 500 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3, #8f8178); font-variant-numeric: tabular-nums; }
 

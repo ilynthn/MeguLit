@@ -417,10 +417,10 @@ export function createManageView(env) {
     const homeHTML = !everything.length && !narrowed ? emptyHTML : home;
 
     /* 搜索输入框始终留在原 DOM 里，避免筛选重绘中断输入法；两栏和输入框共用同一栏宽。 */
-    const frame = host.closest('.main') || host;
+    const frame = host.closest('.main') || host, showingDetail = isDetail();
     for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); node.classList.toggle('lm-side-off', prefs.sideHidden); }
     host.classList.toggle('lm-side-hidden', prefs.sideHidden);
-    host.classList.toggle('lm-is-detail', isDetail());
+    host.classList.toggle('lm-is-detail', showingDetail);
     host.innerHTML = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu"><span>${esc(typeLabel)}</span>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
@@ -430,7 +430,7 @@ export function createManageView(env) {
       + `<div class="lm-list" role="navigation">${folderGroups}${sideGroups || (folderGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
       + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
       + `<div class="lm-art" aria-hidden="true"></div>`
-      + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${isDetail() ? '<div class="lm-detail"></div>' : homeHTML}</div>`
+      + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
       + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
       + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(ICON.more)}<span>${esc(w.more)}</span></button></footer>`;
@@ -443,14 +443,17 @@ export function createManageView(env) {
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
     /* 顶上那片模糊封面：首页用最近的那部；看详情时不画（详情自己的横幅从主区顶边开始）。往下滚就淡掉 */
-    const art = host.querySelector('.lm-art'), artSrc = !isDetail() && artOf ? covers.get(artOf.id) : '';
+    const art = host.querySelector('.lm-art'), artSrc = !showingDetail && artOf ? covers.get(artOf.id) : '';
     if (artSrc) { art.style.setProperty('--lm-art', `url("${artSrc.replace(/["\\]/g, '\\$&')}")`); art.classList.add('is-on'); }
     const fade = () => host.style.setProperty('--lm-scrolled', String(Math.min(1, mainEl.scrollTop / 320).toFixed(3)));
     if (artSrc) { let frameId = 0; mainEl.addEventListener('scroll', () => { if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; fade(); }); }, { passive: true }); stop.push(() => cancelAnimationFrame(frameId)); }
     if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id)));
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id)));
     markPicked(host);
-    if (isDetail()) {
+    if (showingDetail) {
+      /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */
+      frame.classList.add('lm-detail-open');
+      stop.push(() => frame.classList.remove('lm-detail-open'));
       const box = mainEl.querySelector('.lm-detail');
       box.dataset.type = current.type; box.dataset.id = current.id;
       const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
