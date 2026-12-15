@@ -240,7 +240,8 @@
  async function show(args,at,result){const container=at?.startContainer;
   const mark=args.sentenceMark??b.cardinalPair?.selection?.(container?.nodeType===1?container:container?.parentElement,args.text);
   const line=b.studyLine;
-  args={...args,sentenceMark:mark,...(line&&{studyLanguage:line.displayLanguage??line.languages[0],hookSequence:line.hookSequence})};
+  args={...args,sentenceMark:mark,...(line&&{studyLanguage:line.displayLanguage??line.languages[0],hookSequence:line.hookSequence,
+    studyLine:{text:line.text,original:line.original,hookSequence:line.hookSequence}})};
   if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.studyLanguage===args.studyLanguage&&current.hookSequence===args.hookSequence&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
   current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','megulit-selection-card word-image-preview-portal');{const shot=b.precaptureReader?.();
   if(shot)card.__megulitShot=shot;/* game-only picture: the card is never hidden for it */}card.setAttribute('role','dialog');card.setAttribute('aria-label',

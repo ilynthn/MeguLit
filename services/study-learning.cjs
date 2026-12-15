@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {base,language} = require('../core/study-languages.cjs');
-const {Dictionary} = require('../core/study-dictionary.cjs');
+const {Dictionary,identity} = require('../core/study-dictionary.cjs');
 const personal = require('./user-dictionaries.cjs');
 const study = require('./study-dialogue.cjs');
 
@@ -27,8 +27,28 @@ function forReader(reader) {
   const tag=language(reader.studyLine?.displayLanguage??selected.languages[0]);
   return base(tag)==='ja'?null:tag;
 }
-function forWord(reader,args) {
-  if (!args.dictionary) return forReader(reader);
+function cardLine(reader,args,snapshot) {
+  if (args.dictionary) return null;
+  const selected=study.choice(reader);
+  if (!selected) {
+    if (args.studyLanguage!==undefined) throw Error('STUDY_LINE_EXPIRED');
+    return null;
+  }
+  const same=line=>line?.text===args.text&&(!args.studyLine||
+    args.studyLine.text===line.text&&args.studyLine.original===line.original&&args.studyLine.hookSequence===line.hookSequence);
+  const line=same(snapshot)?snapshot:reader.studyLine;
+  if (!same(line)||line.languages?.[0]!==selected.languages[0]||line.languages?.[1]!==selected.languages[1]||
+      args.studyLanguage!==undefined&&language(args.studyLanguage)!==language(line.displayLanguage??line.languages[0])||
+      args.hookSequence!=null&&line.hookSequence!==args.hookSequence)throw Error('STUDY_LINE_EXPIRED');
+  if (line.state&&line.state!=='ready') throw Error('STUDY_LANGUAGE_UNKNOWN');
+  return line;
+}
+function forWord(reader,args,line) {
+  if (!args.dictionary&&!line) return forReader(reader);
+  if (line) {
+    const tag=language(line.displayLanguage??line.languages[0]);
+    return base(tag)==='ja'?null:tag;
+  }
   if (args.studyLanguage===undefined) return null;
   const tag=language(args.studyLanguage);
   return base(tag)==='ja'?null:tag;
@@ -62,14 +82,15 @@ class StudyLearning {
     this.segmenters=new Map();
   }
   close() { this.dict.close(); }
-  word(args,tag,learner) {
+  word(args,tag,learner) { return this.selection(args,tag,learner).word; }
+  selection(args,tag,learner) {
     const result=this.request('lookup_exact',args,tag,learner);
     if (!result) throw Error('INVALID_READER_RANGE');
     const chosen=args.entryId?result.entries.find(e=>e.id===args.entryId):result.entries[0];
     if(args.entryId&&!chosen)throw Error('INVALID_READER_ENTRY');
     const base=chosen?.spellings?.[0]||result.morphology.base;
     const reading=chosen?.readings?.[0];
-    return {studyLanguage:tag,base,surface:result.surface,clickedSurface:result.surface,
+    const word={studyLanguage:tag,studyKey:chosen?.studyKey,base,surface:result.surface,clickedSurface:result.surface,
       reading:args.entryId&&base===result.surface&&reading?reading:result.reading,
       ...(chosen?.simplified&&{simplified:chosen.simplified,traditional:chosen.traditional}),
       lemmaReading:reading||result.lemmaReading,inflection:result.inflection,forms:chosen?.forms||result.wordForms,
@@ -77,6 +98,7 @@ class StudyLearning {
       meaning:chosen?.definitions.join('\n')||'',dictionary:chosen?.dictionary||'',sourcePage:chosen?.sourcePage,
       pitch:[],pitchSource:chosen?.dictionary||'',ambiguous:false,
       sentence:args.dictionary?String(args.sentence||'').slice(0,1000):args.text};
+    return {word,entry:chosen};
   }
   request(command,args,tag,learner='zh',locale=learner) {
     const text=args?.text;
@@ -107,7 +129,7 @@ class StudyLearning {
       const {surface,word,start,end}=token;
       const builtin=tool?tool.entries(token,this.dict,learner).map(entry):[];
       const imported=user([surface,word,surface.toLowerCase()]).map(fromUser);
-      const entries=builtin.concat(imported).map((row,n)=>({...row,id:tag+'/'+row.source+'/'+n}));
+      const entries=builtin.concat(imported).map(row=>({...row,...identity(tag,row)}));
       const lemmaReading=token.baseReading||entries[0]?.readings[0]||'';
       const reading=token.reading||(surface===word?lemmaReading:'');
       const form=formLabel(token,tag,locale);
@@ -148,4 +170,4 @@ function dictionary(root,runtime,query,studyLanguage,learner) {
       ...(e.sourcePage&&{sourcePage:e.sourcePage}),...(result.inflection&&{inflection:result.inflection,surface:query})}));
   } finally { if (!runtime) learning.close(); }
 }
-module.exports={service,forReader,forWord,dictionary,supported,StudyLearning};
+module.exports={service,forReader,forWord,cardLine,dictionary,supported,StudyLearning};

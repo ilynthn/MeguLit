@@ -1379,7 +1379,7 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.spelling||item.reading,studyLanguage:item.studyLanguage,...example});
+     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
       toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});

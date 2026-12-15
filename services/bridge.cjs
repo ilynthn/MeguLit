@@ -682,7 +682,7 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
-        return await reader.v4('anki',{dictionary:true,studyLanguage:request.studyLanguage,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
+        return await reader.v4('anki',{dictionary:true,studyLanguage:request.studyLanguage,...(request.studyLanguage&&{entryId:request.entryId}),text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
       case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
       /* 2026-12-11 游戏详情 → 引擎开关: the switches this game's engine layer reads, stored as this exe's user layer (services/engine-options.cjs) */
       case 'game_engine_options':case 'game_engine_options_save':{const game=require('./store.cjs').games(db,root).find(g=>g.id===String(request.id));if(!game)throw Error('GAME_NOT_FOUND');

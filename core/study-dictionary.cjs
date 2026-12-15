@@ -92,4 +92,16 @@ class Dictionary {
     return this.read('ili:'+ili,()=>JSON.parse(this.chinese.get(ili)?.words || '[]'),[]);
   }
 }
-module.exports = {Dictionary,writer,filename,key};
+const hash=value=>require('node:crypto').createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const studyRange=[2**48,2**49-1];
+const localId=key=>studyRange[0]+Number.parseInt(key.slice(0,12),16);
+function identity(tag,entry){
+  const lang=require('./study-languages.cjs').base(tag);
+  const senses=entry.senses?.map(s=>s.ili||s.ko||s.gloss).filter(Boolean);
+  const key=hash([lang,entry.source,entry.dictionaryId||'',entry.sourcePage||'',entry.simplified||entry.spellings[0],
+    entry.readings[0],entry.pos[0],senses?.length?senses:entry.source==='grammar'?'':entry.definitions]);
+  // The word book and its Anki link use a safe integer. Check the whole key
+  // again in the word-book transaction before touching any existing row.
+  return {id:localId(key),studyKey:key,studyLanguage:tag};
+}
+module.exports = {Dictionary,writer,filename,key,identity,localId,studyRange};
