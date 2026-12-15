@@ -973,8 +973,12 @@
     const lang = (window.__megulitI18n?.get?.()||'zh').slice(0,2), w = {zh:['已绑定','未绑定','未绑定游戏'],en:['Bound','Not bound','No game bound'],ja:['割り当て中','未割り当て','ゲーム未連携']}[lang] || ['已绑定','未绑定','未绑定游戏'];
     const title = bridge.galBoundTitle || '';
     for (const boundLabel of document.querySelectorAll('[data-gal-bound-window]')) { const text = title ? w[0] : w[1]; if (boundLabel.textContent !== text) boundLabel.textContent = text; boundLabel.title = title; boundLabel.dataset.bound = String(!!title); }
-    for (const game of document.querySelectorAll('[data-menu-game]')) { const text = title || w[2]; if (game.textContent !== text) game.textContent = text; game.title = title; game.dataset.bound = String(!!title); } };
+    const work = title && bridge.galWorkName || title;
+    for (const game of document.querySelectorAll('[data-menu-game]')) { const text = work || w[2]; if (game.textContent !== text) game.textContent = text; game.title = title; game.dataset.bound = String(!!title); } };
   bridge.paintBoundWindow = paintBoundWindow;
+  /* 2026-12-15 the bound program's library title (services/reader.cjs sendWorkTitle), the name its library card shows; the window
+     title can carry the game's own date (CLANNAD HD 4月14日(月)). '' = not in the library: the header keeps the window title */
+  bridge.galWorkTitle = title => { bridge.galWorkName = typeof title === 'string' ? title.trim() : ''; paintBoundWindow(); };
   addEventListener('megulit-language-change', paintBoundWindow);
   const open = bridge.openSettings;
   bridge.openSettings = () => {

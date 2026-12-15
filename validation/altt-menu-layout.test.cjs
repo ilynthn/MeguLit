@@ -261,6 +261,11 @@ test('Alt+T header: logo, bound game once, state line without the error red',opt
   assert.equal(saved.game,title);assert.equal(saved.state,'saved');assert.match(saved.status,/^已保存 · /);
   assert.equal(saved.repeats,1,'the bound game appears once: '+JSON.stringify(saved));assert.equal(saved.bar,'已绑定');
   assert.match(saved.headerText,/^MeguLit/,'the logo keeps the name for screen readers');
+  /* the window title carries the game's own date; the library title (services/reader.cjs sendWorkTitle) names the work */
+  const work=await probe(cdp,d=>{const b=window.__megulitChinese,g=d.querySelector('.megulit-menu-header [data-menu-game]');b.galWorkTitle('CLANNAD');const named=[g.textContent,g.title];
+   b.galStatus({type:'bound',bound:true,gameHwnd:'42',gameTitle:'CLANNAD HD 4月15日(火)'});const nextDay=g.textContent;b.galWorkTitle('');return {named,nextDay,fallback:g.textContent};});
+  assert.deepEqual(work,{named:['CLANNAD',title],nextDay:'CLANNAD',fallback:'CLANNAD HD 4月15日(火)'},'library title first, window title only without one');
+  await probe(cdp,(d,t)=>window.__megulitChinese.galStatus({type:'bound',bound:true,gameHwnd:'42',gameTitle:t}),title);
   assert.ok(Math.abs(saved.gameLeft-saved.leadLeft)<=1,'the title starts on the content text line: '+JSON.stringify(saved));
   assert.ok(Math.abs(saved.brand[0])<=1&&saved.brand[2],'the logo heads the tab column: '+JSON.stringify(saved.brand));
   assert.ok(Math.abs(saved.brand[1]-saved.tourMid)<=1&&Math.abs(saved.tourMid-saved.closeMid)<=1,'logo, 教程 and × share one centre line: '+JSON.stringify(saved));

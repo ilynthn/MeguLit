@@ -110,7 +110,7 @@ class Reader{
    {const bound=this.yuiBound;this.yuiBound=null;if(bound&&!bound.text&&Date.now()-bound.at>=60000)try{require('./yui.cjs').record(this.root,{type:'game-no-text',previous:'game-running',ms:Date.now()-bound.at,reasonCode:'NO_TEXT',stage:'game-running',game:{title:bound.title,engine:bound.engine}});}catch{}}
    /* E598 a game switched to Japanese automatically that never showed text is put back (core/japanese-auto.cjs) */
    if(this.gameId)try{require('../core/japanese-auto.cjs').gameClosed(this.root,this.gameId,{options:require('./japanese-restore-options.cjs').forExecutable(this.gameExe)});}catch(error){try{logSink.append(path.join(this.root,'logs','japanese-auto.log'),new Date().toISOString()+' '+String(error?.message||error).slice(0,160)+'\n');}catch{}}
-   this.jpAutoSeen=null;this.gameId=null;this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.gamePid=null;this.gameBirth=null;this.pendingLines=null;this.setWorkPrompt('');this.stats.reset();}
+   this.jpAutoSeen=null;this.gameId=null;this.sendWorkTitle('');this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.gamePid=null;this.gameBirth=null;this.pendingLines=null;this.setWorkPrompt('');this.stats.reset();}
   this.runtime.services().gameEvent(message,config).catch(()=>{});
   if(message.type==='dialogEvidence'&&config.dialogDetection==='visual')this.immersion.evidence(message.visible,'visual');
   // The embedded replacement was seen working in this game: remember it as verified (shown as "embedding verified").
@@ -753,7 +753,7 @@ class Reader{
    case 'readerReading':this.immersion?.reading?.();break;
    case 'hookRescan':g?.hooks.rescan();break;
    case 'hookReplacementConfirm':g?.hooks.confirmReplacement();break;
-   case 'gameStyleProfileRequest':g?.styleSync.replay();break;
+   case 'gameStyleProfileRequest':g?.styleSync.replay();reply('galWorkTitle',this.workTitle||'');break;
    case 'gameStyleCaptureReady':g?.styleSync.captureReady(r.id);break;
    case 'gameStyleSync':{
     const sync=g?.styleSync;
@@ -994,12 +994,16 @@ class Reader{
   if(kept?.created)this.runtime.emit?.('reader-event',{type:'sentence-saved'});
   return {sentenceSaved:!!kept?.created};
  }
+ /* 2026-12-15 (owner: the Alt+T header showed 「CLANNAD HD 4月14日(月)」, the window title with the game's own date): the header names the
+    bound work by its library title, the name the library cards show (core/library-title.cjs owns it); '' when the program has
+    no library row, and the page keeps the window title (gal.js paintBoundWindow). Sent again when the page asks for its profile. */
+ sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
  /* the library row of the program now bound: its id, names, game profile, text source, work prompt (called again when an
     emulator switches games, services/emulator-games.cjs) */
  /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */
  xpCheck(now=Date.now()){if(!this.root||now-(this.xpAt||0)<60000)return;this.xpAt=now;setImmediate(()=>{try{const db=openStore(this.root);let s;try{s=require('./xp.cjs').state(db,this.root,{now});}finally{db.close();}const before=this.xpLevel;this.xpLevel=s.level;if(before==null||s.level<=before||!this.active())return;const prefs={...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))};if(prefs.xp_level_note===false)return;this.emit('reader-event',{type:'call',method:'xpMoment',args:[{level:s.level,classUp:!!s.locked&&before<s.level}]});}catch{}});}
  xpReveal(){if(!this.root)return;const now=Date.now();if(now-(this.xpRevealAt||0)<1500)return;this.xpRevealAt=now;try{const db=openStore(this.root);try{require('./xp.cjs').award(db,this.root,'reveal',{gameId:this.gameId},now);}finally{db.close();}}catch{}this.xpAt=0;this.xpCheck(now);}
- bindLibraryGame(exe,pid){const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);/* Yui: a library game bound now; it counts as "no text" when it closes a minute or more later without one line */try{if(game?.id&&this.yuiBound?.id!==game.id)this.yuiBound={id:game.id,at:Date.now(),text:false,title:String(game.title||''),engine:String(JSON.parse(game.library||'{}').engine||'')};}catch{}this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}
+ bindLibraryGame(exe,pid){const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.sendWorkTitle(game?.title||'');this.bindNames(game);/* Yui: a library game bound now; it counts as "no text" when it closes a minute or more later without one line */try{if(game?.id&&this.yuiBound?.id!==game.id)this.yuiBound={id:game.id,at:Date.now(),text:false,title:String(game.title||''),engine:String(JSON.parse(game.library||'{}').engine||'')};}catch{}this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}
  /* 2026-12-08 an emulator (yuzu and its forks) runs many games: its window title names the one loaded; that game is its own
     library row and the reading goes to it */
  followEmulator(exe,pid,birth){const E=require('./emulator-games.cjs');this.emulatorWatch?.();this.emulatorWatch=null;if(!E.emulatorOf(exe))return;
