@@ -106,6 +106,8 @@ function hint(m, visible) {
   // A top fade at the end must not count as a bottom fade.
   assert.equal(/rgba\(0, 0, 0, 0\)\), linear-gradient/.test(m.mask), visible, at);
   if (visible) {
+    // Even a single visible row must keep its first 80% fully opaque.
+    assert.match(m.mask, /max\(80%, (?:calc\()?100% - [\d.]+px\)/, at);
     assert.equal(m.events, 'none', at);
     assert.ok(m.width > 0 && m.gutter > m.width, at);
     assert.equal(m.scrollbar, 'none', at);

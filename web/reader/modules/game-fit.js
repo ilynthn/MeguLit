@@ -74,7 +74,9 @@
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:var(--notice-x,0px) var(--notice-shift,0px)!important;max-width:var(--notice-width)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
   // Reserve a clear column for the CSS chevron. The second mask keeps that column
   // opaque even at the bottom edge of a one-line view.
-  const fade='linear-gradient(to bottom,var(--megulit-fade-top,#000),#000 min(45%,.9em),#000 max(55%,calc(100% - 1.6em)),var(--megulit-fade-bottom,#000))';
+  // Keep the body of the last line legible, even when only one line fits.
+  // A tall scrolling surface should fade only the edge of its last line, too.
+  const fade='linear-gradient(to bottom,var(--megulit-fade-top,#000),#000 min(20%,.2lh),#000 max(80%,calc(100% - .2lh)),var(--megulit-fade-bottom,#000))';
   const scroller='html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice)';
   css.textContent+=scroller+'{scrollbar-width:none}'+scroller+'::-webkit-scrollbar{display:none}'+
    scroller+'[data-scroll]{pointer-events:auto;box-sizing:border-box!important;overscroll-behavior:contain;'+
