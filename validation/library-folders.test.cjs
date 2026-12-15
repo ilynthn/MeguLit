@@ -86,7 +86,7 @@ const BOOKS = [
   { id: 'novel-solo', title: '坊っちゃん', author: '夏目漱石', classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: null, addedAt: NOW - 86400, cover: '', progress: null }
 ];
 
-async function openLibrary(t, { failImport = false, restore = false } = {}) {
+async function openLibrary(t, { failImport = false, restore = false, onImport } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-folders-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -101,6 +101,7 @@ async function openLibrary(t, { failImport = false, restore = false } = {}) {
   service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [{ id: 'collection-bj', title: 'ブラックジャック', books: ['novel-v1', 'novel-v2'] }], totals: {}, categoryLabels: {} })
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : { groups: [], done: true, total: 0, completed: 0 })
     : failImport && request?.action === 'library_collection_import' ? Promise.reject(Error('DISK_FULL'))
+    : onImport && request?.action === 'library_collection_import' ? real(request, ms).then(onImport)
     : real(request, ms);
   let server, edge;
   t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
@@ -135,6 +136,26 @@ const newFolder = `(()=>{
 })()`;
 const heads = "[...document.querySelectorAll('#library-results .lm-group[data-folder] .lm-group-head span')].map(n=>n.textContent)";
 const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(c=>c.dataset.stackId||c.dataset.bookId||c.dataset.memberId)";
+
+test('作品库：首次导入还在路上时保存的动态收藏夹不会在导入完成时消失', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const started = Promise.withResolvers(), gate = Promise.withResolvers();
+  const { edge, until, real } = await openLibrary(t, { onImport: async result => {
+    started.resolve(); await gate.promise; return result;
+  } });
+  try {
+    await started.promise;
+    await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
+    await edge.evaluate(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+      document.querySelector('.field-search .lf-toggle').click();
+      document.querySelector('.lm-filters [data-filter-facet="kind"][data-filter-key="comic"]').click();
+      document.querySelector('[data-save-dynamic]').click();
+      (()=>{const i=document.querySelector('.lm-ffoot input'); i.value='漫画'; i.form.requestSubmit();})();1`);
+  } finally { gate.resolve(); }
+  await until("!!document.querySelector('.lm-group[data-group^=\"col:\"]') && !document.querySelector('.lm-ffoot input')", '迁入完成并已保存');
+  assert.deepEqual(await edge.evaluate(heads), ['旧的动态', '漫画']);
+  const state = await real({ action: 'library_collections' });
+  assert.deepEqual(state.collections.map(one => one.rules.filters.kind || []), [[], ['comic']]);
+});
 
 test('作品库：空浏览器首次恢复设置后再搬动态收藏夹，保留已选布局和原始数据', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until, real } = await openLibrary(t, { restore: true });
@@ -189,7 +210,14 @@ test('作品库：卷册叠成一张卡点开看各卷；旧动态收藏夹搬�
   /* 新建收藏夹：「添加」菜单 → 原位起名 */
   await until(newFolder, '添加菜单里有新建收藏夹');
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '起名框拿到焦点');
-  await edge.evaluate("(()=>{const i=document.activeElement;i.value='想读的';i.form.requestSubmit();return 1;})()");
+  const draft = await edge.evaluate(`(()=>{
+    const i=document.activeElement;i.value='想读的';i.dispatchEvent(new Event('input',{bubbles:true}));i.setSelectionRange(1,2);
+    document.querySelector('button[data-layout="grid"]').click();
+    const n=document.querySelector('.lm-folder-form input');
+    return [n.value,n===document.activeElement,n.selectionStart,n.selectionEnd];
+  })()`);
+  assert.deepEqual(draft, ['想读的', true, 1, 2], '页面刷新保留输入中的名称、焦点和选区');
+  await edge.evaluate("document.activeElement.form.requestSubmit();1");
   await until(`${heads}.join()==='旧的动态,想读的'`, '新收藏夹出现在左栏');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-group[data-droppable] .lm-drop-hint')?.textContent"), '把游戏或书拖到这里');
 
