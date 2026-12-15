@@ -53,6 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 书架预置公开小说漫画站、首次免责与导入后中日版本查找（接 #2412） | — | t3/book-comic-source-acquisition | 12-15 | 在做 |
 | Codex | 本地模型硬件探针冷启动超时 | — | t3/hardware-probe-ci-timeout | 12-15 | 等 CI #2415 |
 | Codex | 书架双语书自动配对、保留各版书名及手动配对与取消 | — | t3/bilingual-book-pairing | 12-15 | 等 CI #2412 |
 | 魚魚棟 · Claude | 开屏公告（正在开发中 → The Seed → 教程）缩小并重排：760×572 圆角毛玻璃、两栏、按钮统一，只改外观 | — | t3/polish-splash-notices | 12-15 | #2408 等 CI，界面截图待店主补 |
