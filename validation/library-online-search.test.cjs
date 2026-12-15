@@ -82,7 +82,7 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   const panel = "document.querySelector('.main [data-library-online]')";
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(c=>c.dataset.memberId)";
 
-  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#game-search')", '游戏库');
 
   /* 本地有结果：本地那张立刻在，在线还没发出去；停一下以后两路同时搜，只发搜索词 */
@@ -155,7 +155,7 @@ test('管理视图：在线结果放在主区工具条下面，不盖住工具�
   const { edge, until } = await openLibrary(t);
   const type = text => edge.evaluate(`(()=>{const i=document.querySelector('#game-search');i.focus();i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()`);
   const panel = "document.querySelector('.main [data-library-online]')";
-  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());localStorage.setItem('megulit-library-view','manage');window.__megulitTest.navigate('library');1");
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());localStorage.setItem('megulit-library-edition','new');window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#library-results .lm-toolbar')", '管理视图');
   await type('霧の館');
   await until(`!!${panel} && ${panel}.dataset.state==='found'`, '在线结果到了');
@@ -165,7 +165,7 @@ test('管理视图：在线结果放在主区工具条下面，不盖住工具�
   await edge.evaluate("(()=>{const s=document.querySelector('#library-results [data-pref=sort]');s.value='recent';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()");
   await until("document.querySelector('#library-results [data-pref=sort]').value==='recent'", '换了排序');
   assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '主区重画后在线结果还在原处，没丢');
-  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('home');1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('home');1");
   await sleep(300);
   await edge.evaluate("window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#game-search')&&!document.querySelector('#library-results.lib-manage')", '列表视图');

@@ -21,17 +21,19 @@ const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)
 const NOW = new Date(2026, 11, 14, 12).getTime() / 1000;
 const at = (year, month, day = 15) => new Date(year, month - 1, day, 12).getTime() / 1000;
 
-test('视图：存过的照旧，1.0 的两档开关算选过，从没选过的人默认用管理视图', async () => {
-  const { resolveLibraryView } = await web('library-manage-model.js');
-  const from = stored => key => stored[key] ?? null;
+test('视图：默认新版作品库（存过旧版显示方式的人也是）；切到旧版时用存过的那种，1.0 的两档开关也算', async () => {
+  const { resolveLibraryView, libraryEdition } = await web('library-manage-model.js');
+  const from = stored => key => stored[key] ?? null, old = more => from({ 'megulit-library-edition': 'old', ...more });
   assert.equal(resolveLibraryView(from({})), 'manage', '从没选过');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'list' })), 'list');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'tracks' })), 'tracks');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'wall' })), 'wall');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'manage' })), 'manage');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-wall': 'off' })), 'list', '1.0 关掉无限墙的人回到列表');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-wall': 'on' })), 'wall');
-  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'bogus', 'megulit-library-wall': 'off' })), 'list', '坏值不算选过，看旧开关');
+  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'list', 'megulit-library-wall': 'off' })), 'manage', '旧版存过显示方式的人默认也是新版');
+  assert.equal(libraryEdition(from({ 'megulit-library-edition': 'bogus' })), 'new');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'list' })), 'list');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'tracks' })), 'tracks');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'wall' })), 'wall');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'manage' })), 'wall', '旧版里没有管理视图，回到旧版原来的默认');
+  assert.equal(resolveLibraryView(old({})), 'wall', '旧版原来的默认是无限墙');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-wall': 'off' })), 'list', '1.0 关掉无限墙的人回到列表');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'bogus', 'megulit-library-wall': 'off' })), 'list', '坏值不算选过，看旧开关');
 });
 
 test('侧栏按最近游玩分组：最近、今年每个月、往年、没玩过，组和组里都从近到远', async () => {
