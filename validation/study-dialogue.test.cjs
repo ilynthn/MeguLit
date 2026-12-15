@@ -46,6 +46,18 @@ test('the compositor matches the original while drawing both study orders and la
  }
 });
 
+test('a compositor click resolves the displayed study text and code point, leaving the source available for ordinary clicks',()=>{
+ const {CompositorHost}=require('../core/compositor-host.cjs');
+ const {CaptureCompositor}=require('../services/capture-compositor.cjs');
+ const events=[],host=new CompositorHost({onEvent:e=>events.push(e)});
+ host.cc=new CaptureCompositor({onEvent:e=>host.event(e)});
+ host.cc.hookGlyphDots({type:'hookGlyphDots',state:'line',seq:8,text:jp});
+ const click={e:'lookup',id:8,index:4,x:55,y:30},study='🌸 A word';
+ host.cc.read(JSON.stringify({...click,study})+'\n');
+ host.cc.read(JSON.stringify(click)+'\n');
+ assert.deepEqual(events.map(e=>[e.text,[...e.text][e.index]]),[[study,'w'],[jp,[...jp][4]]]);
+});
+
 test('legacy reader emits the same Japanese dialogue, speaker, ruby and colors without an explicit pair', t => {
   const p = playback(t, undefined);
   const extras = {hookSpeaker:'花',hookSourceColors:[{start:1,end:3,color:'#ffffff'}],hookRuby:{明日:'あした'}};

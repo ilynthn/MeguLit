@@ -666,10 +666,16 @@ class Reader{
  },(text,r,c)=>this.fillTranslation(text,r,c));}
  /* A translation that came late: the cache, the dialogue log (reading_events, never as a group pairing) and the line on screen */
  fillTranslation(text,r,{gameId,options}={}){if(!this.active())return;this.embedCached(text,r.text,{language:this.targetLanguage(options),source:r.source,provider:r.provider});this.compositorText(text,r.text,this.targetLanguage(options));if(gameId)try{const source=r.source==='official'?'official':['patch','script','group'].includes(r.source)?'group':'machine';this.stats.translation(gameId,text,r.text,source);}catch{}this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,r.source,{target:this.targetLanguage(options),source:r.source,provider:r.provider}]});}
- async invoke(command,args={}){if(!this.active())throw Error('READER_DISABLED');
+ async invoke(command,args={},studyLanguage){if(!this.active())throw Error('READER_DISABLED');
   if(command.startsWith('plugin:sql|'))return require('./legacy-reader-sql.cjs').request(this.root,command,args,{sentenceTranslation:text=>this.sentenceTranslation(text,this.embedCached(text)||'')});
   if(command==='word_states'){const forms=Array.isArray(args.forms)?[...new Set(args.forms.filter(v=>typeof v==='string'&&v.length<=100))].slice(0,200):[];if(!forms.length)return [];const db=openStore(this.root);try{return db.prepare('SELECT id,spelling,reading,status FROM vocabulary WHERE spelling IN ('+forms.map(()=>'?').join(',')+')').all(...forms);}finally{db.close();}}
-  if(['tokenize_text','lookup_exact','lookup_at_position','scan_sentence'].includes(command)){if(typeof args.text!=='string'||args.text.length>4000)throw Error('INVALID_READER_TEXT');const tag=learningTools.forReader(this);if(tag!==null)return learningTools.service(this.runtime).request(command,args,tag,this.prefs().learnerLanguage||'zh',command==='tokenize_text'?undefined:this.uiLanguage());const result=await this.runtime.learning().request(command,args,this.prefs().learnerLanguage||'zh',{names:true});return result;}
+  if(['tokenize_text','lookup_exact','lookup_at_position','scan_sentence'].includes(command)){
+   if(typeof args.text!=='string'||args.text.length>4000)throw Error('INVALID_READER_TEXT');
+   // null selects Japanese. An Anki save must keep the language chosen before the asynchronous note write.
+   const tag=studyLanguage===undefined?learningTools.forWord(this,args):studyLanguage;
+   if(tag!==null)return learningTools.service(this.runtime).request(command,args,tag,this.prefs().learnerLanguage||'zh',command==='tokenize_text'?undefined:this.uiLanguage());
+   return this.runtime.learning().request(command,args,this.prefs().learnerLanguage||'zh',{names:!args.dictionary});
+  }
   if(command==='get_settings')return {...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))};
   if(command==='save_settings'){const safe={};for(const[k,v]of Object.entries(args.settings||{}))if(!/key|password|secret|token/i.test(k))safe[k]=v;atomic(path.join(this.folder,'native-preferences.json'),{...readJSON(path.join(this.folder,'native-preferences.json')),...safe});return safe;}
   throw Error('UNKNOWN_READER_COMMAND');
@@ -1013,7 +1019,7 @@ class Reader{
    const result=await anki.sync(word,config,audio,extra);
    let entry=selection?.entry;
    if(!selection){
-    const entries=(await this.invoke('lookup_exact',args)).entries||[];
+    const entries=(await this.invoke('lookup_exact',args,studyLanguage)).entries||[];
     entry=entries.find(e=>e.id===args.entryId)||entries[0];
    }
    let example=args.dictionary?{...args,text:''}:args;

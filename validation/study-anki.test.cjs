@@ -341,6 +341,24 @@ function readerRig(t,root=fs.mkdtempSync(path.join(sandbox,'reader-'))){
   return {...fake,config,reader,db,state,runtime,spoken,args,clip};
 }
 
+test('adding a Japanese dictionary card during English study links the chosen Japanese entry to Anki',async t=>{
+  const {reader,runtime,config,db}=readerRig(t);
+  require('../services/anki-sync.cjs').schema(db);
+  config.ankiAudio=false;
+  const entry={id:115,spellings:['走る'],readings:['はしる'],definitions:['run']};
+  runtime.learning=()=>({
+    word:async()=>({surface:'走る',base:'走る',reading:'はしる',pitch:[]}),
+    request:async()=>({entries:[{...entry,id:114},entry]})
+  });
+  reader.prepareMiningModel=async()=>{};
+  t.mock.method(Anki.prototype,'sync',async()=>({id:5501}));
+  const result=await reader.v4('anki',{dictionary:true,text:'走る',start:0,end:2,entryId:115});
+  assert.equal(result.id,5501);
+  const row=db.prepare('SELECT spelling,reading,word_id,note_id FROM vocabulary JOIN anki_links ON word_id=vocabulary.id').get();
+  assert.deepEqual(row&&[row.spelling,row.reading,row.word_id,row.note_id],['走る','はしる',115,5501]);
+  assert.equal(result.wordMined,true);
+});
+
 test('a lookup that remains open across a line advance mines exactly the captured upper text, lower language and recording',async t=>{
   const {reader,db,state,spoken,args,clip,calls,notes}=readerRig(t);
   const lookup=await reader.invoke('lookup_exact',args);

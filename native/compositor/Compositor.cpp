@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <deque>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -143,7 +144,12 @@ float4 PS(VO i) : SV_Target {
 )";
 
 // ---------------------------------------------------------------- look-up click gate (own thread, WH_MOUSE_LL)
-struct HitBox { RECT r; int line; int index; };
+struct HitBox { RECT r; int line; int index; std::shared_ptr<const std::string> study; };
+static std::string LookupMessage(const HitBox &h, POINT pt) {
+  return "{\"e\":\"lookup\",\"id\":" + std::to_string(h.line) + ",\"index\":" + std::to_string(h.index)
+    + (h.study ? ",\"study\":\"" + JsonEscape(*h.study) + "\"" : "")
+    + ",\"x\":" + std::to_string(pt.x) + ",\"y\":" + std::to_string(pt.y) + "}";
+}
 static std::mutex HitLock; static std::vector<HitBox> Hits; static std::atomic<bool> LookupOn{ true };
 static HHOOK MouseHook; static bool Swallowing = false;
 static LRESULT CALLBACK MouseLL(int code, WPARAM msg, LPARAM lp) {
@@ -153,7 +159,7 @@ static LRESULT CALLBACK MouseLL(int code, WPARAM msg, LPARAM lp) {
       std::lock_guard<std::mutex> g(HitLock);
       for (const HitBox &h : Hits) if (PtInRect(&h.r, m->pt)) {
         Swallowing = true;
-        Emit("{\"e\":\"lookup\",\"id\":" + std::to_string(h.line) + ",\"index\":" + std::to_string(h.index) + ",\"x\":" + std::to_string(m->pt.x) + ",\"y\":" + std::to_string(m->pt.y) + "}");
+        Emit(LookupMessage(h, m->pt));
         return 1;
       }
     } else if (msg == WM_LBUTTONUP && Swallowing) { Swallowing = false; return 1; }
@@ -398,9 +404,9 @@ private:
 
   bool Fail(const char *why) { Emit(std::string("{\"e\":\"fallback\",\"reason\":\"") + why + "\"}"); return false; }
 
-  bool CreateDevice() {
+  bool CreateDevice(D3D_DRIVER_TYPE driver = D3D_DRIVER_TYPE_HARDWARE) {
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1 };
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3, D3D11_SDK_VERSION, dev.put(), nullptr, ctx.put()))) return false;
+    if (FAILED(D3D11CreateDevice(nullptr, driver, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3, D3D11_SDK_VERSION, dev.put(), nullptr, ctx.put()))) return false;
     com_ptr<IDXGIDevice> dxgi = dev.as<IDXGIDevice>(); com_ptr<IDXGIAdapter> ad; dxgi->GetAdapter(ad.put()); ad->GetParent(IID_PPV_ARGS(factory.put()));
     if (auto f5 = factory.try_as<IDXGIFactory5>()) { BOOL t = FALSE; if (SUCCEEDED(f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &t, sizeof t))) tearing = t; }
     com_ptr<::IInspectable> insp;
@@ -510,6 +516,41 @@ private:
   bool styleChanged = false;
 
 public:
+  // Exercise the real layout and drawing path offscreen, without a game, capture or mouse hook.
+  bool TestStudyHits() {
+    if (!CreateDevice(D3D_DRIVER_TYPE_WARP)) return false;
+    outW = srcW = 320; outH = srcH = 240;
+    dest = {0, 0, outW, outH}; client = {40, 60, 360, 300};
+    const auto bp = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
+      D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    if (FAILED(d2->CreateBitmap({320, 240}, nullptr, 0, &bp, d2target.put()))) return false;
+    d2->SetTarget(d2target.get());
+    LineMsg l; l.id = 42; l.text = U"日本語"; l.em = 24;
+    Dot dot; dot.box = {10, 30, 30, 50};
+    for (const bool japanese : {true, false}) {
+      srcW = japanese ? 320 : 160; srcH = japanese ? 240 : 120;
+      client = {40, 60, 40 + srcW, 60 + srcH};
+      l.study = japanese ? L"日本語" : L"🌸 A word"; l.tl = japanese ? L"A word" : L"日本語";
+      std::vector<HitBox> hits;
+      d2->BeginDraw(); DrawLine(l, {dot}, false, hits);
+      if (FAILED(d2->EndDraw())) return false;
+      bool found = false;
+      for (const auto &hit : hits) {
+        if (hit.line != l.id || hit.index < 0 || hit.index >= int(U32(l.study).size()) ||
+            hit.r.left < client.left + 10 || hit.r.top < client.top + 30 || IsRectEmpty(&hit.r)) return false;
+        if (hit.index == (japanese ? 1 : 4)) {
+          const Json click = Json::Parse(LookupMessage(hit, {hit.r.left, hit.r.top}));
+          found = click["study"].str() == Utf8(l.study) && click["index"].num() == hit.index;
+        }
+      }
+      if (!found) return false;
+      hits.clear();
+      d2->BeginDraw(); DrawCaption(l.study + L"\n" + l.tl, l, hits);
+      if (FAILED(d2->EndDraw()) || hits.empty() || hits.front().index != 0) return false;
+    }
+    return true;
+  }
+
   ~Compositor() {
     if (session) session.Close(); if (pool) pool.Close();
     if (styleChanged) SetWindowLongPtrW(opt.game, GWL_EXSTYLE, GetWindowLongPtrW(opt.game, GWL_EXSTYLE) & ~WS_EX_APPWINDOW);
@@ -911,8 +952,8 @@ private:
     // A line MeguLit cannot place (no dots, no cells: the game draws it itself, or it was handed back): with the reader
     // overlay off while the compositor owns the game, its translation is shown as a caption above the text area.
     if (cur.id && (cur.undot || (!cur.everDots && lastResult.dots.empty())) && NowMs() - cur.started > 1200) {
-      if (!cur.study.empty()) DrawCaption(cur.tl.empty() ? cur.study : cur.study + L"\n" + cur.tl);
-      else if (style.mode != 1 && !cur.tl.empty()) DrawCaption(cur.tl);
+      if (!cur.study.empty()) DrawCaption(cur.tl.empty() ? cur.study : cur.study + L"\n" + cur.tl, cur, hits);
+      else if (style.mode != 1 && !cur.tl.empty()) DrawCaption(cur.tl, cur, hits);
     }
     if (choicesOn && lastChoices.ok && !choiceUndot) DrawChoices();
     else if (choicesOn && !menuMarks.empty()) DrawMenuList();
@@ -949,6 +990,29 @@ private:
     d2->DrawTextLayout(at, l, brush.get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
   }
 
+  // DirectWrite uses UTF-16 offsets in the drawn layout. The reader indexes Unicode code points,
+  // and the mouse hook sees the unscaled game client, including when the compositor scales the picture.
+  void StudyHits(const LineMsg &l, IDWriteTextLayout *layout, D2D1_POINT_2F at, std::vector<HitBox> &hits) const {
+    const auto study = std::make_shared<const std::string>(Utf8(l.study));
+    UINT32 pos = 0;
+    int index = 0;
+    for (char32_t ch : U32(l.study)) {
+      const UINT32 offset = pos;
+      pos += ch > 0xffff ? 2 : 1;
+      const int point = index++;
+      if (ch <= U' ' || ch == U'　') continue;
+      FLOAT x, y;
+      DWRITE_HIT_TEST_METRICS m{};
+      if (FAILED(layout->HitTestTextPosition(offset, FALSE, &x, &y, &m)) || m.textPosition != offset || !m.isText) continue;
+      const auto cx = [&](float px) { return client.left + LONG(std::lround((px - dest.left) / Sx())); };
+      const auto cy = [&](float py) { return client.top + LONG(std::lround((py - dest.top) / Sy())); };
+      const float left = at.x + m.left, top = at.y + m.top;
+      const RECT cell{cx(left), cy(top), cx(left + m.width), cy(top + m.height)};
+      RECT visible{};
+      if (IntersectRect(&visible, &cell, &client)) hits.push_back({visible, l.id, point, study});
+    }
+  }
+
   // A line: Japanese glyphs on the game's own glyph cells (from the dots), furigana over each fully shown ruby span,
   // the translation beside the measured text area; or the translation alone inside the area, revealed with the game.
   void DrawLine(const LineMsg &l, const std::vector<Dot> &dots, bool isKept, std::vector<HitBox> &hits) {
@@ -968,7 +1032,9 @@ private:
       if (!layout) return;
       if (!l.tl.empty()) layout->SetFontSize(em * style.tlScale, { UINT32(l.study.size() + 1), UINT32(l.tl.size()) });
       DWRITE_TEXT_METRICS m{}; layout->GetMetrics(&m);
-      Text(layout.get(), { std::max(0.f, at.x), std::clamp(at.y, 0.f, std::max(0.f, float(outH) - m.height)) }, style.jpColor, 1);
+      const D2D1_POINT_2F origin{ std::max(0.f, at.x), std::clamp(at.y, 0.f, std::max(0.f, float(outH) - m.height)) };
+      Text(layout.get(), origin, style.jpColor, 1);
+      StudyHits(l, layout.get(), origin, hits);
       return;
     }
     const std::vector<int> tg = Targets(l, int(dots.size()));
@@ -1049,7 +1115,7 @@ private:
     }
   }
 
-  void DrawCaption(const std::wstring &text) {
+  void DrawCaption(const std::wstring &text, const LineMsg &l, std::vector<HitBox> &hits) {
     const float ts = std::max(16.f, outH / 30.f), pad = ts * .4f;
     com_ptr<IDWriteTextLayout> tl; dw->CreateTextLayout(text.c_str(), UINT32(text.size()), Format(style.tlFont, ts, false), float(outW) * .8f, 4096, tl.put());
     if (!tl) return;
@@ -1058,6 +1124,7 @@ private:
     const float x0 = float(outW) * .1f, y = std::max(0.f, float(outH) * .70f - m.height);
     if (style.plate) { brush->SetColor(D2D1::ColorF(0, 0, 0, .55f)); d2->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + m.left - pad, y - pad, x0 + m.left + m.width + pad, y + m.height + pad), pad, pad), brush.get()); }
     Text(tl.get(), { x0, y }, style.tlColor, 1); // the text's own shadow keeps it readable
+    if (!l.study.empty()) StudyHits(l, tl.get(), { x0, y }, hits);
   }
   // Translation only: Chinese in the Japanese's area at the game's font size, wrapped inside the measured area and
   // revealed in step with the game's own reveal (share of dots shown → share of translation characters shown).
@@ -1206,6 +1273,11 @@ static HWND FindMainWindow(DWORD pid) {
 int wmain(int argc, wchar_t **argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
+  if (argc == 2 && std::wstring(argv[1]) == L"--self-test-study") {
+    const bool ok = Compositor().TestStudyHits();
+    puts(ok ? "study lookup hits: PASS" : "study lookup hits: FAIL");
+    return ok ? 0 : 1;
+  }
   Options o;
   for (int i = 1; i < argc; ++i) {
     const std::wstring a = argv[i]; auto next = [&]() { return i + 1 < argc ? std::wstring(argv[++i]) : std::wstring(); };
