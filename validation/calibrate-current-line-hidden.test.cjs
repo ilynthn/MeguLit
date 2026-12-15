@@ -11,7 +11,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {HookNative}=require('../core/hook-native.cjs'),{HookControl}=require('../core/hook-control.cjs'),{GameStyleSync}=require('../core/game-style-sync.cjs'),{Reader}=require('../services/reader.cjs'),Profiles=require('../core/profiles/index.cjs');
 const PREVIOUS='　…何だってこんな健全な時間に起きちゃったんだ。',CURRENT='「圭一〜、起きてる〜？！',NEXT='「圭一〜、起きてる〜？！　電話よー！」';
 const HIGURASHI={exeSha256:'ddccddb5679519199196854fe5020c73c79bcceceb3125c674dc1bfbbcbbb75c'},MANOSABA={exeSha256:'8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be'};
-function rig(t,input,{hide=true}={}){
+function rig(t,input,{hide=true,coverEnabled=true}={}){
  t.mock.timers.enable({apis:['setTimeout']});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-calibrate-current-'));fs.writeFileSync(path.join(dir,'GameStyleProbe.exe'),'fixture');
  let now=1000;const events=[],bridge=[],hooks=new HookNative({native:dir,hook:dir,logs:path.join(dir,'logs')},m=>events.push(m),()=>{},()=>now);
@@ -19,7 +19,7 @@ function rig(t,input,{hide=true}={}){
  hooks.profile=Profiles.profileFor(input);
  const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=()=>child.emit('exit',0);
  const requests=[];child.stdin.on('data',d=>{for(const l of String(d).split('\n'))if(l.trim())requests.push(JSON.parse(l));});
- const state={bound:true,gameProcessId:123,gameStarted:'1',gameHwnd:'456',coverEnabled:true,processAttached:true,streamSelected:true};
+ const state={bound:true,gameProcessId:123,gameStarted:'1',gameHwnd:'456',coverEnabled,processAttached:true,streamSelected:true};
  const preferences={hookProfile:hide?'embed':'read',hookHide:hide,hookAutoStart:true,bindEnabled:true,maskMode:'hook',autoGameStyle:false}; // 新作品自动校准 is not what is tested here
  let control;const style=new GameStyleSync({native:dir,config:dir},m=>{events.push(m);if(m.gameStyleState==='measured')control.finishStyleSync(true);else if(['timeout','unavailable','unmatched'].includes(m.gameStyleState))control.finishStyleSync(false);},()=>child);
  const host={hooks,styleSync:style,state,preferences,onEvent:m=>events.push(m),notify(){},send(){},save(){},placement:{current:null}};
@@ -40,6 +40,22 @@ function rig(t,input,{hide=true}={}){
   answer:(id,found)=>child.stdout.write(JSON.stringify(found?{id,capture:'wgc',result:{valid:true,width:1280,height:720,inkLeft:232,inkTop:596,inkHeight:27,style:{x:18.1,y:82.7,width:48,japaneseSize:30,textColor:'#ffffff'}}}:{id,capture:'wgc',result:{valid:false,reason:'source-not-found',width:1280,height:720}})+'\n')};
 }
 const flush=()=>new Promise(done=>setImmediate(done));
+const CLANNAD={engine:'siglus',exe:'SiglusEngine_Steam.exe',title:'CLANNAD',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'};
+for(const [title,game] of [['CLANNAD（克兰娜德）',CLANNAD],['魔法少女ノ魔女裁判（魔法少女的魔女审判）',MANOSABA]]){
+ test(title+' 关闭隐藏后沿用内嵌方案，校准当前可见原文，无需推进或重新打开隐藏',async t=>{
+  const r=rig(t,game,{coverEnabled:false});
+  const line='「今度、歌詞とかちゃんと聴いてみてよ、イカしてるから」';
+  r.line(line);
+  await r.click('all');await flush();
+  assert.equal(r.states().includes('advance'),false,'原文可见时不能提示已经清空');
+  assert.equal(r.requests.length,1);
+  assert.equal(r.requests[0].source,line);
+  r.answer(r.requests[0].id,true);await flush();
+  assert.equal(r.events.find(m=>m.gameStyleState==='measured')?.gameStyle.inkTop,596);
+  assert.equal(r.hiding(),false);
+  assert.equal(r.aside(),false);
+ });
+}
 for(const part of ['all','text'])test('ひぐらしのなく頃に奉 綿流し編, 隐藏原文 on: 校准当前句 ('+part+') measures the line that is on screen, without advancing',async t=>{
  const r=rig(t,HIGURASHI);assert.equal(r.hooks.profile.gameKey,'higurashi-hou-ch2-watanagashi');assert.equal(r.hiding(),false,'no switch since the line was hidden');
  await r.click(part);await flush();
