@@ -73,7 +73,7 @@ function tally(){
 // Visit equal-width strata with a rotating offset so periodic choices or
 // bilingual rows cannot coincide with a fixed stride. Refill unknown slots
 // from the same strata, and bound expensive model comparisons per track.
-function sample(lines,cache=new Map()){
+function sample(lines,cache=new Map(),evidence){
  const rows=tally(),size=Math.min(lines.length,SAMPLE_SIZE);
  if(!size)return rows.result();
  const found=new Set();
@@ -87,6 +87,7 @@ function sample(lines,cache=new Map()){
    const text=lines[start+(offset+pass)%width];
    found.clear();
    observe(text,found,cache);
+   if(evidence&&found.size)evidence.set(text,found.size===1?found.values().next().value:'');
    rows.count(found);
    if(found.size)known++;
    if(cache.size-initial>=SAMPLE_SIZE)return rows.result();
