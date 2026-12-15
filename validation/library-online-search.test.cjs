@@ -162,6 +162,12 @@ test('管理视图：在线结果放在主区工具条下面，不盖住工具�
   const place = () => edge.evaluate(`(()=>{const p=${panel},r=p.getBoundingClientRect(),bar=document.querySelector('#library-results .lm-toolbar').getBoundingClientRect();
     return { slot: p.parentElement.className, below: r.top >= bar.bottom - 1, status: p.querySelector('[data-lo-status]').textContent };})()`);
   assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '在线结果在主区工具条下面那一格');
+  /* 设计复审 12-15：作品库里的在线结果不要卡片套卡片：外面没有框，每个站也不是卡，站名和「库里已有」左对齐，高度随内容 */
+  const flat = await edge.evaluate(`(()=>{const p=${panel},clear=e=>{const s=getComputedStyle(e);return s.borderTopWidth==='0px'&&s.backgroundColor==='rgba(0, 0, 0, 0)'};
+    const groups=[...p.querySelectorAll('.ag-group')],head=document.querySelector('.lm-local-head').getBoundingClientRect();
+    return { frame: clear(p), cards: groups.filter(g=>!clear(g)).map(g=>g.dataset.site), aligned: Math.abs(groups[0].getBoundingClientRect().left-head.left)<=1,
+      padded: groups.filter(g=>{const b=g.getBoundingClientRect().bottom,last=[...g.children].filter(c=>c.offsetHeight).pop().getBoundingClientRect().bottom;return b-last>1}).map(g=>g.dataset.site) };})()`);
+  assert.deepEqual(flat, { frame: true, cards: [], aligned: true, padded: [] }, '在线结果和「库里已有」同级：没有外框，站点不是卡片，左边对齐，结果少的站下面不留空');
   const together = () => edge.evaluate(`(()=>{const local=document.querySelector('.lm-grid [data-member-id="game-a"]');
     const online=document.querySelector('.lm-online .lo-panel[data-open] .ag-item');
     return !!local && !!online && online.offsetHeight>0 && local.getBoundingClientRect().bottom<=online.getBoundingClientRect().top &&
