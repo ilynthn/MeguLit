@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 在做 |
 | 魚魚棟 · Claude | CI 偶发：书架导入界面测试 window.ready 30 秒超时（测试服务器逐请求读盘，读错误当 404，页面模块失败） | — | t3/fix-novel-acquire-ui-ready | 12-15 | 等 CI #2344 |
 | 魚魚棟 · Claude | 阅读层译文守卫竞态：CPU 紧张时 600 ms 补问先于该行 220 ms 延迟请求发出，带着上一行序号（translation-guard.test.cjs 偶发） | — | t3/fix-translation-guard-race | 12-15 | CI 绿 待合 #2336 |
 | 魚魚棟 · Claude | ハミダシクリエイティブ（常轨脱离Creative）隐藏原文后阅读层只画出最后一个字（「い」/「是的」）：Artemis2 字形片段被当成行，整句被截成最后一字 | — | t3/alt-t-hide-original-partial-lines | 12-15 | 等 CI #2335 |
