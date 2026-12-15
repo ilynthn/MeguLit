@@ -240,8 +240,12 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   for (const area of [main, side, recent, folder(all) + ' [data-open-game]', folder(dynamic) + ' [data-open-game]']) {
     assert.deepEqual(await ids(area), ['first'], area);
   }
+  for (const [kind, count] of [['gal', '1'], ['otome', '0'], ['all', '1']]) {
+    await evaluate(`(()=>{const select=document.querySelector('.lm-scope');select.value='${kind}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
+    assert.equal(await evaluate("document.querySelector('.lm-side-count').textContent"), count, kind);
+  }
   await click('.field-search .lf-toggle');
-  for (const [facet, key] of [['kind', 'gal'], ['source', 'steam'], ['source', 'folder']]) {
+  for (const [facet, key] of [['source', 'steam'], ['source', 'folder']]) {
     assert.equal(await evaluate(`document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"] small')?.textContent`), '1', key);
   }
   await click('.field-search .lf-toggle');
