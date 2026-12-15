@@ -5,6 +5,7 @@ const path = require('node:path');
 const kit = require('./kit.cjs');
 const rpyc = require('./renpy-rpyc.cjs');
 const bridge = require('./rust-reader.cjs');
+const {observe} = require('./script-language.cjs');
 
 const script = name => /\.rpyc?$/i.test(name);
 const skip = /^(saves?|cache|\.megulit)/i;
@@ -120,6 +121,78 @@ function semanticScenes(dir,root,options) {
       } else yield entry;
     }
   }
-  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames());
+  const tags=new Map();
+  const normalize=tag=>{
+    if(!tags.has(tag))tags.set(tag,language(tag));
+    return tags.get(tag);
+  };
+  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames()).map(scene=>tagScene(scene,normalize));
 }
-module.exports={semanticSources,semanticScenes};
+
+// A translation statement carries its language. Ren'Py's source statements
+// are undeclared ("und"). Establish their language from the actual dialogue
+// and menu text of this script, never from an alias, a folder or a voice.
+function language(tag) {
+  try {
+    const locale=new Intl.Locale(tag);
+    return locale.language && !['und','mul','mis','zxx'].includes(locale.language) ? locale.baseName : '';
+  } catch {return '';}
+}
+const spoken = row => ['dialogue','narration','choice'].includes(row.kind);
+function tagScene(scene,normalize) {
+  const evidence=new Map(), languages=new Set();
+  for(const row of scene.records) {
+    if(!spoken(row))continue;
+    const source=row.lang==='und'?row.text:row.sourceText;
+    if(!source||evidence.has(source))continue;
+    const found=new Set();
+    observe(source,found);
+    evidence.set(source,found);
+    for(const lang of found)languages.add(lang);
+  }
+  const only=languages.size===1?[...languages][0]:'';
+  function tag(row) {
+    const source=row.lang==='und'?row.text:row.sourceText;
+    const found=evidence.get(source);
+    const original=found?.size===1?[...found][0]:found?.size===0?only:'';
+    const primary=row.lang==='und'?original:normalize(row.lang);
+    const tracks=new Map();
+    function add(code,value) {
+      if(!code||code===primary||!value)return;
+      if(tracks.has(code)&&tracks.get(code)!==value)tracks.set(code,null);
+      else tracks.set(code,value);
+    }
+    for(const [code,value] of Object.entries(row.langs||{}))add(normalize(code),value);
+    if(row.sourceText)add(original,row.sourceText);
+    row.lang=primary;
+    delete row.sourceText;
+    const langs=Object.fromEntries([...tracks].filter(([,text])=>text));
+    if(Object.keys(langs).length)row.langs=langs;
+    else delete row.langs;
+  }
+  for(const row of scene.records) {
+    if(spoken(row))tag(row);
+    else if(row.lang) {
+      delete row.lang;
+      delete row.sourceText;
+    }
+  }
+  // The bridge keeps a separate copy for matching physical choice buttons.
+  for(const group of scene.choices)for(const option of group.options)tag(option);
+  return scene;
+}
+
+function inventory({root,exe}) {
+  const languages=new Set();
+  if(root&&exe&&fs.existsSync(bridge.executable(root))) {
+    const scenes=semanticScenes(path.dirname(exe),root,{fields:true});
+    for(const {records} of scenes)for(const row of records) {
+      if(!spoken(row))continue;
+      if(row.lang)languages.add(row.lang);
+      for(const lang of Object.keys(row.langs||{}))languages.add(lang);
+    }
+  }
+  // Static assets do not say which translation the player currently uses.
+  return {scriptLanguages:[...languages].sort(),current:''};
+}
+module.exports={semanticVersion:'renpy-languages-v1',semanticSources,semanticScenes,inventory};
