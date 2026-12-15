@@ -3,13 +3,17 @@
 // Game library: finds visual novels in the Steam libraries and in folders the user names, picks each game's
 // program, a cover and whether LunaHook can read its text (by engine, confirmed once text is actually captured).
 // State lives in config\library.json; the page adds the games to the Tomoyo library (media table) itself.
-const {LocaleEmulator,recommended}=require('./locale-emulator.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {setImmediate:nextTurn}=require('node:timers/promises');
 const {registryString}=require('./registry-string.cjs');
 
-/* E601 engine fingerprints and their readers live in one registry (services/original-engines/registry.cjs) */
-const {listing,engineOf}=require('../services/original-engines/registry.cjs');
+// The service reads library.json before starting the scan worker. Do not load the
+// engine table, script readers or Locale Emulator just to read and save that file.
+let engines, locale;
+const registry=()=>engines??=require('../services/original-engines/registry.cjs');
+const listing=dir=>registry().listing(dir),engineOf=dir=>registry().engineOf(dir);
+const localeModule=()=>locale??=require('./locale-emulator.cjs');
+const recommended=(game,exe)=>localeModule().recommended(game,exe);
 const SKIP_EXE_ANY=/(卸载|卸載|アンインストール|uninst|設定|设置|设定|config|setting|register|update|installer|fontinst)/i;
 // Reject recognisable Chinese and English editions both while scanning and before launch: ToMe reads the Japanese text.
 // They are still reported by the scan, with the patch's own restore tool when one is found (user, 2026-11-02).
@@ -236,7 +240,8 @@ const libraryStateFields=['autoSeries','localeAutoJapanese','localePath','setupD
 const libraryScanFields=new Set(['games','scanVersion','notGal']);
 const librarySnapshot=state=>Object.fromEntries(libraryStateFields.filter(key=>!libraryScanFields.has(key)).map(key=>[key,JSON.stringify(state[key])]));
 class Library{
- constructor(layout){this.locale=new LocaleEmulator(layout.root||path.dirname(layout.config));this.file=path.join(layout.config,'library.json');this.coverDir=path.join(layout.root||path.dirname(layout.config),'data','assets','covers');this.state=this.read();this.persisted=librarySnapshot(this.state);this.verifiedPids=new Set();this.logRoot=layout.root||path.dirname(layout.config);}
+ constructor(layout){this.file=path.join(layout.config,'library.json');this.coverDir=path.join(layout.root||path.dirname(layout.config),'data','assets','covers');this.state=this.read();this.persisted=librarySnapshot(this.state);this.verifiedPids=new Set();this.logRoot=layout.root||path.dirname(layout.config);}
+ get locale(){return this.localeInstance??=new (localeModule().LocaleEmulator)(this.logRoot);}
  read(){try{const v=JSON.parse(fs.readFileSync(this.file,'utf8'));return {autoSeries:v.autoSeries!==false,localeAutoJapanese:v.localeAutoJapanese!==false,localePath:String(v.localePath||''),setupDone:!!v.setupDone,steamPath:steamRoot(String(v.steamPath||'').trim()),folders:Array.isArray(v.folders)?v.folders.map(String):[],games:Array.isArray(v.games)?v.games:[],scanVersion:5,notGal:v.scanVersion===5&&v.notGal&&typeof v.notGal==='object'?v.notGal:{}};}catch{return {setupDone:false,steamPath:'',folders:[],games:[],notGal:{}};}}
  write(editedFields=[]){try{
   let latest;try{latest=JSON.parse(fs.readFileSync(this.file,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;latest={};}
