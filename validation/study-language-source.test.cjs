@@ -197,7 +197,8 @@ function siglus(t,{changed=false,repeat=false}={}){
  const source=[[actor,live,'',20],['',button,'',24]];
  if(repeat)source.push(source[1].slice());
  const make=rows=>dbs(rows,[50,1,6,500]);
- const packageFiles={'SceneEN.pck':'release-A','dat/text01.dbs':make(source)};
+ const packageFiles={'SceneEN.pck':'release-A','dat/text01.dbs':make(source),
+  'dat/text20.dbs':make([['','UI','',200]]),'dat/text22.dbs':dbs([['設定','各種設定']],[0,6])};
  const f=demo(t,packageFiles);
  t.mock.method(require('../services/original-engines/siglus-source.cjs'),'sources',()=>[
   {name:'_system_language.inc',raw:Buffer.from('#define $lang_en 1\n#define $lang_ko 6')},
@@ -207,7 +208,8 @@ function siglus(t,{changed=false,repeat=false}={}){
  // forks here, so run the very same inventory in-process with that fixture.
  t.mock.method(launch,'query',async ctx=>launch.inventory(ctx));
  const translated=[[actor,live,texts.ko[0],20],['',button,texts.ko[1],24]];
- const target={'dat/text01.dbs':make(translated)};
+ const target={'dat/text01.dbs':make(translated),'dat/text20.dbs':make([['','UI','버튼',200]]),
+  'dat/text22.dbs':dbs([['設定','화면']],[0,6])};
  return {...f,sentence,button,live,translated,make,target,packageFiles};
 }
 test('read-only Siglus comparisons verify the shipped cell as well as the instruction, without permitting a writable switch',async t=>{
@@ -222,11 +224,13 @@ test('read-only Siglus comparisons verify the shipped cell as well as the instru
  assert.equal(launch.validateInstalled({...f.ctx,language:'ko',installed:{language:'ko',edition:local.edition,lines:accepted}}),false);
  for(const edit of [
   rows=>{rows[0][0]='another speaker';},rows=>{rows[0][1]=f.sentence;},rows=>{rows[1][3]=20;},
-  rows=>{rows[0][2]='\\V[4]';},rows=>rows.pop(),rows=>rows.push(['','Other','다른 문장',28])
+  rows=>{rows[0][2]=texts.fr[0];},rows=>{rows[0][2]='\\V[4]';},rows=>rows.pop(),rows=>rows.push(['','Other','다른 문장',28])
  ]){
   const rows=structuredClone(f.translated);edit(rows);
   assert.throws(()=>local.extract(members(rows),'ko','patch'));
  }
+ const extras=new Map([...members(f.translated),['text20.dbs',f.make([['','UI','버튼',20]])]]);
+ assert.throws(()=>local.extract(extras,'ko','patch'));
  assert.throws(()=>local.extract(members(f.translated),'ko','edition'));
  assert.throws(()=>local.extract(new Map([['text01.dbs',f.make(f.translated)],['SceneEN.pck',Buffer.from('another edition')]]),'ko','edition'));
  assert.throws(()=>local.extract(new Map([['text02.dbs',f.make(f.translated)]]),'ko','patch'));

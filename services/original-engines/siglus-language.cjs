@@ -55,14 +55,19 @@ function launchPlan(dir,{originals,active},manifest){
  }
  if(!declared.size)return null;
  const backup=backupFiles(dir,manifest,originals);
- const seen=new Set(),rows=[],tables=[];
+ const seen=new Set(),rows=[],tables=[],otherTables=new Map();
  let complete=true,unique=true,budget=192<<20;
  for(const name of fs.readdirSync(path.join(dir,'dat')).filter(n=>/^text\d+\.dbs$/i.test(n)).sort()){
   const file='dat/'+name,old=backup.get(name);
   const bytes=old?.bytes||originals.get(path.join(dir,'dat',name))||tx.readLocal(dir,file,32<<20);
   const {table,scope,rowIds}=engine.readDbs(bytes,name,{...limits,consume:n=>{if((budget-=n)<0)invalid();}});
-  if(scope!=='script'||!rowIds)continue;
-  if(!table.unicode||new Set(table.columns.map(c=>c.id)).size!==table.columns.length)invalid();
+  if(scope==='script'&&rowIds&&(!table.unicode||new Set(table.columns.map(c=>c.id)).size!==table.columns.length))invalid();
+  // Some text*.dbs are menus or contain no referenced instruction. They
+  // cannot provide a language, but a complete edition can include them.
+  if(scope!=='script'||!rowIds||!rowIds.some(id=>info.slots.has(id))){
+   otherTables.set(name.toLowerCase(),JSON.stringify([scope,table.rows,table.columns.map(c=>[c.id,c.type]),rowIds]));
+   continue;
+  }
   const cols=new Map(),speaker=table.columns.findIndex(c=>c.id===50&&c.type===0x53);
   for(const [lang,id] of declared){
    const index=table.columns.findIndex(c=>c.id===id&&c.type===0x53);
@@ -148,14 +153,22 @@ function launchPlan(dir,{originals,active},manifest){
    const column=declared.get(language==='zh-Hans'&&!declared.has(language)?'zh':language);
    if(column==null||column===declared.get(base))invalid();
    const files=[...members.keys()].filter(name=>/^text\d+\.dbs$/i.test(name));
-   if(files.length!==tables.length||new Set(files.map(n=>n.toLowerCase())).size!==files.length)invalid();
-   const result=[];
+   if(new Set(files.map(n=>n.toLowerCase())).size!==files.length)invalid();
+   const result=[],found=new Set(),{observe}=require('./script-language.cjs');
    let left=192<<20;
+   const read=name=>engine.readDbs(members.get(name),name,{...limits,consume:n=>{if((left-=n)<0)invalid();}});
+   const core=new Set(tables.map(t=>path.basename(t.file).toLowerCase()));
+   for(const name of files){
+    if(core.has(name.toLowerCase()))continue;
+    const shape=otherTables.get(name.toLowerCase());
+    if(!shape)invalid();
+    const {table,scope,rowIds}=read(name);
+    if(shape!==JSON.stringify([scope,table.rows,table.columns.map(c=>[c.id,c.type]),rowIds]))invalid();
+   }
    for(const local of tables){
     const name=files.find(n=>n.toLowerCase()===path.basename(local.file).toLowerCase());
     if(!name)invalid();
-    const raw=members.get(name);
-    const {table,scope,rowIds}=engine.readDbs(raw,name,{...limits,consume:n=>{if((left-=n)<0)invalid();}});
+    const {table,scope,rowIds}=read(name);
     if(scope!=='script'||!table.unicode||!rowIds||rowIds.length!==local.rowIds.length||
        new Set(table.columns.map(c=>c.id)).size!==table.columns.length)invalid();
     const byId=new Map(rowIds.map((id,i)=>[id,table.cells[i]]));
@@ -166,10 +179,11 @@ function launchPlan(dir,{originals,active},manifest){
     for(const r of local.entries){
      const row=byId.get(Number(r.id)),text=row[to];
      if(row[from]!==r.values.get(base)||row[speaker]!==r.speaker||!safeText(text,r.values.get(base)))invalid();
+     if(r.role==='b'&&lineDiffers(r,text)&&!found.has(language.split('-')[0]))observe(text,found);
      result.push({id:r.id,branch:r.branch,text});
     }
    }
-   if(!rows.some((r,i)=>r.role==='b'&&lineDiffers(r,result[i].text)))invalid();
+   if(found.size&&!found.has(language.split('-')[0])||!rows.some((r,i)=>r.role==='b'&&lineDiffers(r,result[i].text)))invalid();
    return result;
   }
   return {edition,lines,extract};
