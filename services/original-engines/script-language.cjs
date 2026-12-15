@@ -5,7 +5,10 @@ const {stat}=require('./file-key.cjs');
 const japaneseKanji=new Set(require('./japanese-kanji.json').kanji);
 
 const codes={eng:'en',fra:'fr',spa:'es',por:'pt',ita:'it',deu:'de',pol:'pl',nld:'nl',
- tur:'tr',vie:'vi',ind:'id',rus:'ru',ukr:'uk',arb:'ar',hin:'hi'};
+ tur:'tr',vie:'vi',ind:'id',zlm:'id',rus:'ru',ukr:'uk',arb:'ar',hin:'hi'};
+// Other alphabetic locales in Ren'Py's alias table may win, but cannot
+// become inferred product languages. Named translations keep their own tag.
+const only=[...Object.keys(codes),'ces','swe','ron','dan','fin','hun','nob'];
 const MIN_LETTERS=20;
 const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90, SAMPLE_SIZE=2000;
 const resource=/^[a-z0-9]+_[\w-]+$|\.(?:ogg|wav|mp3|m4a|png|jpe?g|webp|json)\b|^(?:[a-z]:|https?:|\.{0,2}|audio|img|data|movies|fonts|vo)[/\\]/i;
@@ -16,11 +19,17 @@ function alphabetic(line,cache){
  const text=words.join(' '),length=text.length-words.length+1;
  if(length<MIN_LETTERS)return '';
  if(cache?.has(text))return cache.get(text);
- // Rank the complete model before checking product support. Short samples
- // need a larger lead because a few matching trigrams can change the winner.
- const [best,next]=francAll(text);
- const lead=length<40?0.22:0.15;
- const code=next&&best[1]-next[1]<lead?'':codes[best[0]]||'';
+ // Indonesian and Malay count as one group for both the winner and margin.
+ const ranked=francAll(text,{only}),best=ranked[0];
+ let code=codes[best[0]]||'';
+ if(code){
+  const next=ranked.find(([name])=>codes[name]!==code);
+  const lead=text.length<40?0.22:0.15;
+  // Reject contradictory Cyrillic spellings even when a short sample
+  // happens to have more trigrams in common with the other language.
+  if((next&&best[1]-next[1]<lead)||(code==='uk'&&/[ёыэъ]/i.test(text))||
+     (code==='ru'&&/[іїєґ]/i.test(text)))code='';
+ }
  cache?.set(text,code);
  return code;
 }

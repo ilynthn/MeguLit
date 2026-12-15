@@ -125,6 +125,37 @@ test('review corpus only yields the authored languages or insufficient evidence'
   if(found.size)assert.equal([...found].sort().join('+'),expected.split('|')[0],text);
  }
 });
+const recognition=require('./fixtures/rpgmaker/recognition.json');
+const repeatRows=(pool,n)=>Array.from({length:n},(_,i)=>pool[i%pool.length]);
+for(const [code,min] of [['ru',6],['id',10],['pl',9]]){
+ test('recognize '+code+' dialogue despite related languages in the model',()=>{
+  const lines=recognition[code];
+  expect(script(repeatRows(lines,60)),code);
+  const identified=lines.map(line=>script([line]).language).filter(Boolean);
+  assert.ok(identified.length>=min,identified.join(','));
+  assert.deepEqual([...new Set(identified)],[code]);
+ });
+}
+test('Russian remains visible alongside English while unsupported editions stay unknown',()=>{
+ const {ru,id}=recognition;
+ expect(script(repeatRows(ru.slice(1,4),60)),'ru');
+ expect(script(repeatRows([id[1],id[2],id[9]],60)),'id');
+ const en=['We have to leave before the guards come back.','Thank you for everything you have done for us.'];
+ assert.deepEqual(script([...repeatRows(en,200),...repeatRows(ru.slice(1,3),40)]).languages,['en','ru']);
+ for(const lines of [
+  ['Vad gör du här vid den här tiden på natten?','Jag kan inte tro att du kom tillbaka efter all denna tid.','Vi måste gå innan vakterna kommer tillbaka.'],
+  ['Ce faci aici la ora asta din noapte?','Nu pot să cred că te-ai întors după atâta timp.','Trebuie să plecăm înainte să se întoarcă gărzile.'],
+ ])expect(script(repeatRows(lines,60)));
+});
+test('a Traditional Chinese RPG with eight percent untranslated lines still has a dominant language',t=>{
+ const tw=recognition['zh-Hant'],ja=['今日は晴れだね。','彼は何も言わなかった。','ここで待っていてください。','先生、お疲れ様です。'];
+ expect(evidence(data(t,say(...repeatRows(tw,92),...repeatRows(ja,8)))),'zh');
+ assert.ok(tw.filter(text=>script([text]).language==='zh').length>=18);
+});
+test('Japanese name variants alone do not identify a Chinese track',()=>{
+ for(const line of ['堯','邉','皋','皋月'])expect(script([line]));
+ expect(script([...copies('今日は晴れだね。',30),...copies('皋月')]),'ja');
+});
 test('edition cache follows file size, timestamp and membership, not caller mutations',t=>{
  const dir=data(t,say('おはよう')),file=path.join(dir,'Map001.json');
  const read=t.mock.method(rpg,'parse');
