@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const {francAll}=require('../vendor/franc-min/index.cjs');
+const {francAll,ranker}=require('../vendor/franc-min/index.cjs');
+const {data}=require('../vendor/franc-min/data.cjs');
 const {stat}=require('./file-key.cjs');
 const japaneseKanji=new Set(require('./japanese-kanji.json').kanji);
 
@@ -13,15 +14,19 @@ const MIN_LETTERS=20;
 const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90, SAMPLE_SIZE=2000;
 const resource=/^[a-z0-9]+_[\w-]+$|\.(?:ogg|wav|mp3|m4a|png|jpe?g|webp|json)\b|^(?:[a-z]:|https?:|\.{0,2}|audio|img|data|movies|fonts|vo)[/\\]/i;
 const kana=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-function alphabetic(line,cache,cacheOnly){
- const words=line.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu);
- if(!words)return '';
- const text=words.join(' '),length=text.length-words.length+1;
- if(length<MIN_LETTERS)return '';
+let latinRank;
+function rankCandidates(text){
+ if(!/^[\p{Script=Latin} ]+$/u.test(text))return francAll(text,{only});
+ latinRank??=ranker('Latin',only);
+ return latinRank(text);
+}
+function alphabetic(line,cache,restricted){
+ const text=line.replace(/[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu,' ').trim();
+ // Single spaces between words: at least half the characters are letters.
+ if(text.length<2*MIN_LETTERS-1&&text.replaceAll(' ','').length<MIN_LETTERS)return '';
  if(cache?.has(text))return cache.get(text);
- if(cacheOnly)return '';
  // Indonesian and Malay count as one group for both the winner and margin.
- const ranked=francAll(text,{only}),best=ranked[0];
+ const ranked=(restricted||rankCandidates)(text),best=ranked[0];
  let code=codes[best[0]]||'';
  if(code){
   const next=ranked.find(([name])=>codes[name]!==code);
@@ -31,10 +36,10 @@ function alphabetic(line,cache,cacheOnly){
   if((next&&best[1]-next[1]<lead)||(code==='uk'&&/[ёыэъ]/i.test(text))||
      (code==='ru'&&/[іїєґ]/i.test(text)))code='';
  }
- cache?.set(text,code);
+ if(!restricted||cache.size<SAMPLE_SIZE)cache?.set(text,code);
  return code;
 }
-function observe(text,found,cache,cacheOnly=false){
+function observe(text,found,cache,glyphsOnly=false){
  for(const row of text.normalize('NFKC').split(/\r?\n/)){
   const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!resource.test(w)).join(' ').trim();
   const japanese=kana.test(line);
@@ -51,11 +56,33 @@ function observe(text,found,cache,cacheOnly=false){
   if(/\p{Script=Greek}{4}/u.test(line))found.add('el');
   if(/\p{Script=Georgian}{4}/u.test(line))found.add('ka');
   if(/\p{Script=Armenian}{4}/u.test(line))found.add('hy');
-  if(!japanese){
-   const code=alphabetic(line,cache,cacheOnly);
+  if(!japanese&&!glyphsOnly){
+   const code=alphabetic(line,cache);
    if(code)found.add(code);
   }
  }
+}
+
+// An inconclusive vote against the full field can be decisive between
+// established source languages. Never reuse or change the voting cache.
+function sourceClassifier(languages){
+ const candidates=Object.keys(codes).filter(name=>languages.includes(codes[name]));
+ const groups=[];
+ for(const script of ['Latin','Cyrillic']){
+  const names=candidates.filter(name=>Object.hasOwn(data[script],name));
+  if(new Set(names.map(name=>codes[name])).size>1){
+   groups.push([new RegExp('\\p{Script='+script+'}','u'),ranker(script,names)]);
+  }
+ }
+ const cache=new Map(),found=new Set();
+ return text=>{
+  for(const [pattern,rank] of groups)if(pattern.test(text)){
+   return alphabetic(text.normalize('NFKC'),cache,rank)||undefined;
+  }
+  found.clear();
+  observe(text,found,cache,true);
+  return found.size===1?found.values().next().value:found.size?'':undefined;
+ };
 }
 
 // A mixed row contributes one vote per language but only one to the total.
@@ -120,4 +147,4 @@ function inventoryCache(){
   return value;
  };
 }
-module.exports={observe,tally,sample,inventoryCache};
+module.exports={observe,tally,sample,inventoryCache,sourceClassifier};

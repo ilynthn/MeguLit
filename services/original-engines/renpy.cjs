@@ -7,13 +7,13 @@ const rpyc = require('./renpy-rpyc.cjs');
 const bridge = require('./rust-reader.cjs');
 const crypto = require('node:crypto');
 const {stat} = require('./file-key.cjs');
-const {sample,observe} = require('./script-language.cjs');
+const {sample,sourceClassifier} = require('./script-language.cjs');
 const locales=require('./renpy-languages.json');
 // Data-only updates must invalidate both the reading model and inventory.
 const dataHash=crypto.createHash('sha256').update(JSON.stringify([
   require('./japanese-kanji.json'),require('../vendor/franc-min/data.cjs').data,locales,
 ])).digest('hex');
-const semanticVersion='renpy-languages-v4/'+dataHash;
+const semanticVersion='renpy-languages-v5/'+dataHash;
 const aliases=new Map();
 for(const [code,names] of Object.entries(locales)){
   for(const name of [code,...names])aliases.set(name.toLowerCase(),code);
@@ -177,23 +177,18 @@ function tagProject(scenes,inventoryOnly) {
   const available=new Set(languages);
   const scripts=languages.map(code=>[code,writingSystem(code)]);
   const dominantScript=dominant&&writingSystem(dominant);
-  const found=new Set();
+  const classify=sourceClassifier(languages);
   function original(text) {
     if(!text||!languages.length)return '';
     const seen=evidence.get(text);
     if(seen===''||languages.includes(seen))return seen;
-    // Sampling limits votes and expensive model comparisons, not which
-    // originals are paired. Recheck glyphs and reuse normalized trigram hits.
+    // The work-wide vote limits which languages can label an ambiguous
+    // original. Translations and below-threshold languages never compete.
     let match='';
     for(const [code,script] of scripts)if(script.test(text)){
       if(match){
-        found.clear();
-        observe(text,found,cache,true);
-        if(found.size>1)return ''; // Same ambiguity as a sampled mixed row.
-        if(found.size===1){
-          const inferred=found.values().next().value;
-          if(languages.includes(inferred))return inferred;
-        }
+        const inferred=classify(text);
+        if(inferred===''||languages.includes(inferred))return inferred;
         return dominantScript&&dominantScript.test(text)?dominant:'';
       }
       match=code;

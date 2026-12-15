@@ -187,9 +187,41 @@ test('a dominant Latin source covers ambiguous replies without discarding recogn
   assert.deepEqual(inventory().scriptLanguages,['en','fr']);
   const lines=rows();
   assert.equal(lines.slice(0,3000).filter(r=>r.lang==='en').length,3000);
-  assert.ok(lines.slice(3000,3300).every(r=>r.lang==='fr'||r.lang==='en'));
-  assert.ok(lines.filter(r=>r.lang==='fr').length>=200);
+  assert.equal(lines.slice(3000,3300).filter(r=>r.lang==='fr').length,300);
   assert.deepEqual(lines.slice(-2).map(r=>r.lang),['en','']);
+});
+test('a balanced English and French work preserves unsampled French originals on translated rows',t=>{
+  const en=numbered(['We have to leave before the guards come back.'],1600);
+  const fr=numbered(['Nous devons partir avant que les gardes reviennent.',
+    'Je vais chercher quelque chose à manger pendant que tu te reposes.'],1600);
+  const translated=fr.map(sourceText=>({kind:'dialogue',lang:'ja',text:'こんにちは！',sourceText}));
+  const {inventory,rows}=project(t,en.map(source),translated);
+  assert.deepEqual(inventory().scriptLanguages,['en','fr','ja']);
+  const lines=rows();
+  assert.ok(lines.slice(0,en.length).every(r=>r.lang==='en'));
+  assert.equal(lines.slice(en.length).filter((r,i)=>r.lang==='ja'&&r.langs?.fr===fr[i]).length,fr.length);
+});
+test('below-threshold French does not introduce a second Latin source',t=>{
+  const en=numbered(['We have to leave before the guards come back.'],3000);
+  const fr=numbered(['Nous devons partir avant que les gardes reviennent.'],100);
+  const {inventory,rows}=project(t,en.map(source),fr.map(source));
+  assert.deepEqual(inventory().scriptLanguages,['en']);
+  assert.ok(rows().every(r=>r.lang==='en'));
+});
+test('batch comparisons preserve franc scores across languages, repetitions and hash collisions',()=>{
+  const {francAll,ranker}=require('../services/vendor/franc-min/index.cjs');
+  const {data}=require('../services/vendor/franc-min/data.cjs');
+  const corpus=require('./fixtures/rpgmaker/recognition.json');
+  const latin=[...corpus.id,...corpus.pl,'Je vais chercher quelque chose à manger pendant que tu te reposes.',
+    'I never thought I would see you again after all these years.','abā acâ abā acâ '.repeat(145)];
+  for(const [script,only,lines] of [['Latin',['eng','fra'],latin],['Latin',Object.keys(data.Latin),latin],
+    ['Cyrillic',['ukr','rus'],corpus.ru]]){
+    const rank=ranker(script,only);
+    for(const line of lines){
+      const text=line.match(/\p{L}+/gu).join(' ');
+      assert.deepEqual(rank(text),francAll(text,{only}),line);
+    }
+  }
 });
 test('Russian source remains available on the reading layer',t=>{
   const ru=['Нам нужно уходить отсюда, пока стража не вернулась.','Почему ты не сказал мне правду с самого начала?',
