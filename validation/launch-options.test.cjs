@@ -84,7 +84,8 @@ test('play-only service launch stops existing reading first, never injects or st
  for(const name of ['earlyStart','earlyLocale','wanted'])mock('core/glyph-dots',name,record(name));
  mock('core/text-paths-launch','prepare',record('prepareText'));
  mock('core/text-paths-launch','fontDot',record('fontDot'));
- mock('core/japanese-restore','repairNameColumns',record('restore'));
+ mock('core/japanese-restore','repairNameColumns',record('restore',{}));
+ mock('core/japanese-restore','repairShared',record('restore',{}));
  mock('services/adapt-components','start',record('component'));
  mock('services/shared-adaptation','importFor',record('shared'));
  mock('services/japanese-auto-run','beforeLaunch',record('japanese'));
@@ -122,6 +123,42 @@ test('play-only service launch stops existing reading first, never injects or st
  runtime.autoAnki();
  assert.equal(log.filter(([s])=>s==='anki').length,1);
  assert.equal((await dispatch({action:'launch_options',id:'plain'},runtime)).mode,'play');
+ await t.test('locale launch and retry preserve the mode for hidden launchers and scripts',async()=>{
+  // The language launcher may stay hidden. Both attempts must watch the engine window.
+  const engine=path.join(dir,'fata.exe'),launcher=path.join(dir,'fata_jp.exe'),launchScript=path.join(dir,'story.cmd');
+  for(const name of ['data.xp3','data_jp.xp3','fata.exe'])fs.writeFileSync(path.join(dir,name),'fixture');
+  fs.writeFileSync(launcher,'MZfata.exe\0');
+  fs.writeFileSync(launchScript,'@echo off\r\nset STORY_MODE=window\r\nstory.exe -windowed\r\n');
+  for(const script of [false,true]){
+   const scripts=store.openStore(root),library={localeMode:'japanese',...(script?{launchScript}:{})};
+   try{scripts.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(script?exe:launcher,JSON.stringify({library}),'plain');}
+   finally{scripts.close();}
+   for(const mode of ['play','learn']){
+    const attempts=[];
+    runtime.library=()=>({locale:{async ensure(){},async launch(file,{trace,alsoExe,args,env,playOnly}){
+     attempts.push({file,alsoExe,args,env:env?.STORY_MODE,playOnly,trace:typeof trace});
+     return attempts.length===1?{needLocaleEmulator:true}:{gamePid:42};
+    }}});
+    log.length=0;
+    assert.equal((await launch({mode})).action,'launched');
+    const expected={file:script?exe:launcher,alsoExe:script?undefined:engine,args:script?['-windowed']:undefined,
+     env:script?'window':undefined,playOnly:mode==='play',trace:'function'};
+    assert.deepEqual(attempts,[expected,expected]);
+    if(mode==='play')assert.deepEqual(log.filter(([s])=>forbidden.includes(s)),[]);
+    else assert.ok(log.some(([s])=>s==='bind'));
+   }
+  }
+  // First script discovery replaces the placeholder path with the executable. Only learning requires an original.
+  const pending=store.openStore(root);
+  try{pending.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(launchScript,
+   JSON.stringify({library:{launchScript,localeMode:'japanese',contentLanguage:'zh'}}),'plain');}
+  finally{pending.close();}
+  const discovered=[];
+  runtime.library=()=>({locale:{async launch(file,settings){discovered.push([file,settings.playOnly]);return {gamePid:42};}}});
+  assert.equal((await launch({mode:'play'})).action,'launched');
+  await assert.rejects(launch({mode:'learn'}),/JAPANESE_EXECUTABLE_REQUIRED/);
+  assert.deepEqual(discovered,[[exe,true]]);
+ });
 });
 test('language codes keep non-Japanese scripts, regions and order with no assumed fallback',()=>{
  assert.deepEqual(['ko','en','pt_BR','fr','zh-Hant','sr_latn_rs','fil'].map(options.normalizeLanguage),

@@ -138,10 +138,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
-  const restoreStudy=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages&&
-   require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(game.executable));
+  const studyExe=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages?game.executable:'';
+  const restoreStudy=studyExe&&require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(studyExe));
   launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
-  if(restoreStudy)await require('./launch-options.cjs').refreshStudy(db,root,runtime,id);
   stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(disabled()&&(!playOnly||!runtime?.setLaunchMode))await runtime?.stopReading?.();
   let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};
   /* 2026-12-08 a Switch game in yuzu (or a fork): the emulator starts it with -g <game file> (services/emulator-games.cjs) */
@@ -155,8 +154,33 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      its own when started directly. The record is corrected once to the engine program, and a crack / translation launcher
      beside it starts it (core/drm-wrap.cjs). The game's process and window stay the engine program's. */
   let launchVia='';
+  /* a launch script the user chose (.bat/.cmd/.lnk, services/launch-script.cjs) starts the game, like a DRM launcher: the record,
+     the process MeguLit waits for and binds, the hook and play time stay the game program's. A script that could not be read
+     that far is started here once and the program that appears under it becomes the record's (never cmd.exe). */
+  let scriptPlan=null,scriptStarted=null;
+  if(!privateLaunchPolicy&&!windowsLaunch&&profile.launchScript){
+   const LS=require('./launch-script.cjs');scriptPlan=LS.plan(profile.launchScript);if(!scriptPlan)throw Error('EXECUTABLE_MISSING');
+   trace('launch-script',{script:path.basename(scriptPlan.script),executable:path.basename(scriptPlan.exe||''),...(scriptPlan.via?{via:scriptPlan.via}:{})});
+   if(!scriptPlan.exe){
+    const known=/\.exe$/i.test(game.executable)?game.executable:'';
+    const lookup=known?()=>require('./game-process.cjs').gameProcesses(root,known).then(rows=>rows[0]).catch(()=>null):null;
+    // Let the normal focus path handle an existing game before a dynamic script can start a second copy.
+    if(lookup&&await lookup())scriptPlan.exe=known;
+    else{
+     stage='script-discover';markLaunch(id,'process-start');const {startProcess}=require('./game-readiness.cjs');
+     scriptStarted=await LS.discover(scriptPlan,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED'),trace,known,lookup});
+     scriptPlan.exe=scriptStarted.exe;
+    }
+   }
+   if(String(game.executable).toLowerCase()!==scriptPlan.exe.toLowerCase()){
+    const dir=path.dirname(scriptPlan.exe);launchLease.extend(dir);game.executable=scriptPlan.exe;
+    original.library={...profile,exe:scriptPlan.exe,dir,executableSignature:require('./library.cjs').signature(scriptPlan.exe)};
+    db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(scriptPlan.exe,JSON.stringify(original),id);
+    Object.assign(profile,original.library);trace('launch-script-corrected',{executable:path.basename(scriptPlan.exe)});
+    if(!disabled()&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');}
+   launchVia=scriptPlan.file;}
   if(privatePublisherPolicy){ownerPreparation=(async()=>{const token=await Owner.resolve(root,{exe:game.executable,engine:ownerEngine,signal:ownerAbort.signal});ownerPublisherGrant=token;if(ownerAbort.signal.aborted){if(token)Owner.revoke(token);throw Error('OWNER_PUBLISHER_CANCELLED');}const p=Owner.publisherLaunch(token,{exe:game.executable,engine:ownerEngine});if(!p)throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');return p;})();ownerPublisher=await ownerPreparation;launchVia=ownerPublisher.launcher;}
-  if(!privateLaunchPolicy){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
+  if(!privateLaunchPolicy&&!scriptPlan){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
    if(plan){drmPlan=plan;trace('drm-wrapped',{kind:plan.kind,wrapped:path.basename(plan.wrapped||''),executable:path.basename(plan.executable||''),launcher:path.basename(plan.launchVia||''),changed:plan.changed});
     if(plan.ignoredUpdaters?.length)trace('drm-updaters-ignored',{files:plan.ignoredUpdaters,restoredPreviousLauncher:plan.restoredFromUpdater===true});
     if(plan.changed&&plan.executable&&fs.existsSync(plan.executable)){
@@ -167,6 +191,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(plan.executable,JSON.stringify(original),id);
       Object.assign(profile,original.library);trace('drm-corrected',{from:path.basename(before),executable:path.basename(plan.executable),launcher:path.basename(plan.launchVia||'')});}
      launchVia=plan.launchVia||'';}}}
+  // Discovery can replace the launch script with the actual engine program.
+  // Discard evidence for the earlier entry before the reader can bind.
+  if(restoreStudy||studyExe&&studyExe!==game.executable)await require('./launch-options.cjs').refreshStudy(db,root,runtime,id);
   const elevation=require('./locale-launch.cjs').requiresAdministrator(game.executable);if(privateLaunchPolicy&&(elevation||windowsLaunch))throw Error(privatePublisherPolicy?'OWNER_PUBLISHER_ELEVATION_UNSUPPORTED':'OWNER_STEAM_ELEVATION_UNSUPPORTED');
   /* E370: a first launch with nothing saved here starts from a matching shared adaptation record (stream memory before the Hook starts, locale mode for this launch) */
   if(!disabled())try{const before=profile.localeMode,shared=require('./shared-adaptation.cjs');shared.importFor(root,{executable:game.executable,engine:profile.engine||'',library:profile,styleSync:runtime?.reader?.gal?.styleSync});if(profile.localeMode!==before){original.library=profile;db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);}}catch{}
@@ -217,7 +244,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   const ready=()=>require('./game-readiness.cjs').waitForVisibleGame(()=>gameProcesses(root,focusExe));
   // Paths are passed as literal process arguments, never interpolated into a shell.
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
-  let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
+  let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else if(!scriptStarted)try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
   if(focused==='absent'&&!privateLaunchPolicy){
    const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
    if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
@@ -272,22 +299,35 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    if(ownerPublisher){
     if(ownerAbort.signal.aborted||!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');
     if(require('./locale-launch.cjs').requiresAdministrator(launchVia))throw Error('OWNER_PUBLISHER_ELEVATION_UNSUPPORTED');
-   }else if(!languageTarget){
+   }else if(!languageTarget&&!scriptPlan){
     const list=exe=>gameProcesses(root,exe);
     await require('./launcher-cleanup.cjs').endHidden({launchVia,gameExe:gameProcessExe,list,trace});
     launcherRun={launchVia,since:Date.now()};
    }
    const {startProcess,waitForVisibleGame}=require('./game-readiness.cjs');
    let child={exit:null};
-   if(profile.localeMode==='japanese'&&require('../core/locale-emulator.cjs').x86(launchVia)){
+   const LE=require('../core/locale-emulator.cjs');
+   if(scriptStarted)child=scriptStarted.child;
+   /* 日文区域 with a launch script: Locale Emulator does not reach the programs cmd.exe starts (tested: the game a script started
+      under LEProc still ran in code page 936), so the game program itself starts in the Japanese environment, with the
+      arguments and variables the script gives it */
+   else if(scriptPlan&&profile.localeMode==='japanese'&&!steamAppid&&LE.x86(game.executable)&&!LE.steamApi(game.executable)){
+    stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
+    const options={trace,args:scriptPlan.args,env:{...process.env,...scriptPlan.env},playOnly:disabled()};
+    trace('launch-script-locale',{executable:path.basename(game.executable),args:scriptPlan.args.length,variables:Object.keys(scriptPlan.env).length,skipped:scriptPlan.skipped||0});
+    let result=await lib.locale.launch(game.executable,options);
+    if(result.needLocaleEmulator){await lib.locale.ensure();result=await lib.locale.launch(game.executable,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
+   }
+   else if(profile.localeMode==='japanese'&&require('../core/locale-emulator.cjs').x86(launchVia)){
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     try{const result=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(result.needLocaleEmulator){await lib.locale.ensure();const retry=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(ownerPublisher&&retry.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}}catch(error){if(ownerPublisher)throw error;trace('launcher-locale-wait',{error:error.message});}
    }else if(require('./locale-launch.cjs').requiresAdministrator(launchVia))await require('./game-process.cjs').shellOpen(root,launchVia);
-   else child=await startProcess(launchVia,[],path.dirname(launchVia),'GAME_LAUNCH_FAILED');
+   else child=scriptPlan?await startProcess(launchVia,scriptPlan.fileArgs,scriptPlan.fileCwd,'GAME_LAUNCH_FAILED'):await startProcess(launchVia,[],path.dirname(launchVia),'GAME_LAUNCH_FAILED');
    trace('launcher-started',{launcher:path.basename(launchVia),pid:child.pid});markLaunch(id,'started');
    stage='window-wait';markLaunch(id,'window-wait');
+   /* a script's own exit code says nothing about the game (its last command's errorlevel): only the game's window counts */
    state=await waitForVisibleGame(()=>gameProcesses(root,gameProcessExe),{
-    helper:true,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,
+    helper:true,helperError:'GAME_LAUNCH_FAILED',exit:()=>scriptPlan?null:child.exit,trace,
     ...(languageTarget?{}:{attempts:360,timeout:90000})
    });
   }else if(!elevation&&!windowsLaunch&&profile.localeMode==='japanese'&&!steamAppid&&require('../core/locale-emulator.cjs').x86(game.executable)&&!(require('../core/locale-emulator.cjs').steamApi(game.executable)&&(trace('locale-skipped-steam',{}),true))){
@@ -816,9 +856,13 @@ async function dispatch(request,runtime=null) {
         return require('./assets.cjs').get(root,'home');
       }
       case 'save_game':{
-        const title=String(request.title||'').trim().slice(0,240),executable=String(request.executable||'').trim();
+        const title=String(request.title||'').trim().slice(0,240);let executable=String(request.executable||'').trim();
         if(!title)throw Error('INVALID_TITLE');
-        if(!path.isAbsolute(executable)||!executable.toLowerCase().endsWith('.exe')||!fs.existsSync(executable)||!fs.statSync(executable).isFile())throw Error('INVALID_EXECUTABLE');
+        /* a launch script or shortcut (.bat/.cmd/.lnk): the record keeps the game program it starts, and the script starts it
+           (services/launch-script.cjs); a script that cannot be read that far keeps itself until its first start finds the game */
+        const scriptPlan=require('./launch-script.cjs').plan(executable),launchScript=scriptPlan?executable:'';if(scriptPlan)executable=scriptPlan.exe||executable;
+        if(!path.isAbsolute(executable)||!(launchScript||executable.toLowerCase().endsWith('.exe'))||!fs.existsSync(executable)||!fs.statSync(executable).isFile())throw Error('INVALID_EXECUTABLE');
+        const withScript=library=>{const next={...library};if(launchScript){next.launchScript=launchScript;next.executableChosen=true;}else delete next.launchScript;return next;};
         if(request.id){
           const existing=db.prepare('SELECT id,title,original FROM games WHERE id=?').get(String(request.id));if(!existing)throw Error('GAME_NOT_FOUND');
           const original=JSON.parse(existing.original);if(original.library)original.library.exe=executable;
@@ -832,7 +876,7 @@ async function dispatch(request,runtime=null) {
               lib.appid=null;lib.vndbSteamAppid=null;
             }}
           /* executableChosen: the user picked this program; a folder scan that still finds the old folder keeps it (services/library.cjs) */
-          original.library={...original.library,exe:executable,executableChosen:true,executableSignature:require('./library.cjs').signature(executable)};
+          original.library=withScript({...original.library,exe:executable,executableChosen:true,executableSignature:require('./library.cjs').signature(executable)});
           db.prepare('UPDATE games SET title=?,executable=?,original=? WHERE id=?').run(title,executable,JSON.stringify(original),existing.id);
           require('./series.cjs').autoGroup(db,root);runtime?.metadata().enqueue([existing.id],vndbChanged);require('./torch-receive.cjs').enqueue(root,[existing.id],{force:true,priority:'user'});return {id:existing.id,vndbChanged};
         }
@@ -844,7 +888,7 @@ async function dispatch(request,runtime=null) {
            stopped at Steam's CODE 00013): the same program of a Steam entry stays a Steam game, so it keeps starting through Steam */
         const sameSteam=match&&!match.removed_at&&original.library?.source==='steam'&&!original.library?.steamRejected&&/^\d+$/.test(String(original.library?.appid||''))&&String(match.executable||'').toLowerCase()===executable.toLowerCase();
         const source=sameSteam?'steam':'manual';
-        original.library={...original.library,source,steamRejected:false,dir:path.dirname(executable),exe:executable,executableSignature:library.signature(executable)};
+        original.library=withScript({...original.library,source,steamRejected:false,dir:path.dirname(executable),exe:executable,executableSignature:library.signature(executable)});
         /* titleAuto: the add dialog filled the name itself (the work's name it looked up, or the folder name); false: the user typed
            it. A folder or program name is replaced by the work's name once the seed or VNDB match is known (core/library-title.cjs) */
         {const T=require('../core/library-title.cjs');original.titleSource=T.isFallback(title,executable)?'folder':request.titleAuto===true?'work':request.titleAuto===false?'user':'scan';}
@@ -853,7 +897,7 @@ async function dispatch(request,runtime=null) {
         require('./series.cjs').autoGroup(db,root);runtime?.metadata().enqueue([id]);require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});return {id};
       }
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
-      case 'game_title_lookup':return await require('./game-enrichment.cjs').lookupTitle(root,String(request.executable||'').trim());
+      case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
       case 'set_game_hidden':{
         const result=db.prepare('UPDATE games SET hidden_at=? WHERE id=? AND removed_at IS NULL').run(request.hidden===true?Math.floor(Date.now()/1000):null,String(request.id));
@@ -996,6 +1040,11 @@ async function dispatch(request,runtime=null) {
       case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
       case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
       case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
+      case 'library_marks':return require('./library-marks.cjs').marks(db,request);
+      case 'library_review_set':return require('./library-marks.cjs').setReview(db,request);
+      case 'library_note_add':return require('./library-marks.cjs').addNote(db,request);
+      case 'library_note_delete':return require('./library-marks.cjs').deleteNote(db,request);
+      case 'detail_activity':return require('./detail-activity.cjs').activity(db,root,request);
       case 'grammar_learned':return require('./grammar.cjs').setLearned(db,String(request.point||''),request.learned!==false);
       case 'grammar_answer':return require('./grammar.cjs').recordAnswer(db,String(request.point||''),request.correct===true);
       /* furigana for example sentences on every study page (core/example-ruby.cjs): game ruby → dictionary, names bare */
