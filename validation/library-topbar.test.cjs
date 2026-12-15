@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 顶栏合并（2026-12-15, owner: 不该再分两个）：管理视图里「游戏库」「书架」是一个入口「作品库」；旧的书架入口跳进作品库并选好「书」；
+   书架的导入、发现页照旧打开，顶栏亮作品库；选回旧视图时两个标签都回来。
+   第二个测试让真实的服务和 web/ 在无头 Edge 里运行（临时数据目录，书架由测试代答，不联网）；没装 Edge 时跳过。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)).href);
+
+const BOOKS = [
+  { id: 'novel-aaaaaaaaaaaaaaaa', title: '坊っちゃん', author: '夏目漱石', classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: null, addedAt: 1, cover: '', progress: null },
+  { id: 'novel-bbbbbbbbbbbbbbbb', title: '鋼の街', author: '', classification: { kind: 'comic' }, format: 'pdf', lastOpenedAt: null, addedAt: 1, cover: '', progress: null }
+];
+
+test('左栏下拉的两大类：游戏（Galgame + 乙女）和书（小说 + 漫画）', async () => {
+  const { bookItem } = await web('library-items.js');
+  const { scopePasses, SCOPES } = await web('library-manage-model.js');
+  const items = [{ id: 'g', title: 'g', work: { genres: [] } }, { id: 'o', title: 'o', work: { genres: ['otome'] } }, ...BOOKS.map(bookItem)];
+  assert.deepEqual(SCOPES.slice(0, 7), ['all', 'games', 'gal', 'otome', 'books', 'novel', 'comic']);
+  assert.deepEqual(items.filter(item => scopePasses(item, 'games', new Set())).map(item => item.id), ['g', 'o']);
+  assert.deepEqual(items.filter(item => scopePasses(item, 'books', new Set())).map(item => item.id), ['book:novel-aaaaaaaaaaaaaaaa', 'book:novel-bbbbbbbbbbbbbbbb']);
+});
+
+test('顶栏：管理视图里只有一个「作品库」，旧书架入口进作品库的「书」，导入和发现照旧打开，旧视图两个标签都在', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-topbar-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const store = require('../services/store.cjs'), db = store.openStore(root);
+    db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run('game-a', '霧の館', JSON.stringify({ library: { engine: 'KiriKiri' } }));
+    db.close();
+  }
+  const service = startService(root), real = service.call;
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: { books: 2, chapters: 0, chars: 0 }, categoryLabels: {}, downloads: [], flowSettings: {} }) : real(request, ms);
+  let server, edge;
+  t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
+    assert.fail('没有等到：' + what);
+  };
+  await until('!!window.__megulitTest', '页面就绪');
+  /* 首启的说明弹窗是模态的，开着时页面其余部分不可聚焦：先关掉 */
+  for (let i = 0; i < 4; i++) { await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1"); await sleep(300); }
+  const tabs = "[...document.querySelectorAll('.top-tabs-main .top-tab')].filter(b=>!b.hidden).map(b=>b.dataset.route+':'+b.textContent).join()";
+  const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId).sort().join()";
+  const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
+
+  assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,history:历史,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库');
+  await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
+  await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').value"), 'books');
+  assert.equal(await edge.evaluate(libraryCurrent), true);
+  assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索游戏和书');
+
+  await edge.evaluate("document.querySelector('#library-results [data-add]').click();1");
+  await until("document.querySelectorAll('.lm-menu .lm-menu-item').length>=3", '添加菜单');
+  /* 统一库阶段 3 起最后多一项「新建收藏夹」（收藏夹表取到时才有） */
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-menu .lm-menu-item')].map(b=>b.textContent).slice(0,3).join()"), '添加游戏,导入书,找书');
+  assert.equal(await edge.evaluate("document.activeElement.dataset.menu"), 'game', '焦点在第一项');
+  await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));document.activeElement.click();1");
+  await until("JSON.stringify(window.__megulitRoute())===JSON.stringify({route:'novel',tab:'local'})", '导入书打开书架的导入页');
+  assert.equal(await edge.evaluate("document.querySelector('.lm-menu')"), null, '菜单关掉了');
+  assert.equal(await edge.evaluate(libraryCurrent), true, '在书架的页面里顶栏亮作品库');
+
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');dispatchEvent(new Event('megulit:library-view'));1");
+  await until(`${tabs}==='home:首页,library:游戏库,novel:书架,history:历史,learning:学习,leaderboard:社区,daily:日报'`, '选回旧视图，两个标签都回来');
+  await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
+  await until("window.__megulitRoute().route==='novel'&&window.__megulitRoute().tab===''", '旧视图里书架标签照旧打开书架');
+});

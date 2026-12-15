@@ -3,29 +3,58 @@
 const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
 
-async function openReaderFixture(browser, url, modulePath) {
+async function openReaderFixture(browser, url, modulePath = null) {
   const { errorText } = await browser.send('Page.navigate', {url});
   if (errorText) throw new Error(errorText);
   // Wait for the fixture DOM and the module itself. Importing the script tag's
   // URL shares its evaluation promise and propagates module-load errors.
+  // DOMContentLoaded covers synchronous inline modules. An external module
+  // with top-level await can still be evaluating, so import that URL too.
+  // readyState is already 'interactive' while those scripts still wait to run:
+  // the navigation entry says whether DOMContentLoaded has really fired.
   await browser.evaluate(`(async () => {
-    if (document.readyState === 'loading') {
+    if (document.readyState !== 'complete' && !performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd) {
       await new Promise(resolve => addEventListener('DOMContentLoaded', resolve, {once: true}));
     }
-    await import(${JSON.stringify(modulePath)});
+    ${modulePath ? `await import(${JSON.stringify(modulePath)});` : ''}
     return true;
   })()`);
 }
 
+async function openReaderHost(browser, url) {
+  const library = new URL(url).pathname === '/reader/library.html';
+  await openReaderFixture(browser, url, library ? '/reader/library-bootstrap.js' : '/reader/bootstrap.js');
+  // Both entry modules catch startup errors and can finish without a working host.
+  const boot = await browser.evaluate(`({
+    ready: window.__MEGULIT_READER_READY__ === true,
+    error: window.__megulitLibraryError || document.querySelector('#reader-status')?.textContent
+  })`);
+  assert.equal(boot.ready, true, boot.error || '阅读层没有启动');
+}
+
+// Install in the parent before it mounts the iframe. Keep the result even if
+// the host has already finished (or removed its failed frame) by the next CDP call.
+const lookupHostScript = `<script>
+  window.lookupHostBoot = new Promise(resolve => {
+    addEventListener('megulit-lookup-host', event => resolve(event.detail), {once: true});
+  });
+</script>`;
+
+async function waitForLookupHost(browser) {
+  const { ready, error } = await browser.evaluate('window.lookupHostBoot');
+  assert.equal(ready, true, error || '点读层没有启动');
+  assert.equal(await browser.evaluate(`document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`), true);
+}
+
 // Observe and capture the value in the same frame, including when the action
 // starts a short animation that could finish between CDP round trips.
-function waitForReader(browser, expression, start = '') {
+function waitForReader(browser, expression, start = '', timeoutMs = 5000) {
   return browser.evaluate(`new Promise((resolve, reject) => {
     let frame;
     const timeout = setTimeout(() => {
       cancelAnimationFrame(frame);
       reject(new Error(${JSON.stringify('Reader did not reach: ' + expression)}));
-    }, 5000);
+    }, ${timeoutMs});
     function check() {
       try {
         const value = (${expression});
@@ -73,4 +102,6 @@ function readerClock(browser) {
   };
 }
 
-module.exports = { assertReaderDetailsCollapse, openReaderFixture, readerClock, waitForReader };
+module.exports = {
+  assertReaderDetailsCollapse, lookupHostScript, openReaderFixture, openReaderHost, readerClock, waitForLookupHost, waitForReader
+};

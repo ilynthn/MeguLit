@@ -35,7 +35,11 @@ function fixture(t){
  const entry={id:'neutral-il2cpp',engine:'unity',exe,sha256:sha(exe),files:[{path:'Game_Data/story.dat',bytes:29,sha256:sha(path.join(game,'Game_Data/story.dat'))}],draw:{},capabilities:['diagnostic-input']};entry.files[0].bytes=fs.statSync(path.join(game,entry.files[0].path)).size;
  fs.writeFileSync(path.join(root,'data/config/owner-tests.json'),JSON.stringify({schema:'megulit.owner-tests',version:1,root,entries:[entry]}));
  const before={...process.env};Object.assign(process.env,{MEGULIT_ROOT:root,MEGULIT_OWNER_TESTS:'1',MEGULIT_SIDE_BY_SIDE:'1',MEGULIT_RELAY_BASE:'off'});
- t.after(()=>{O.revokeFor(root);for(const k of Object.keys(process.env))if(!(k in before))delete process.env[k];Object.assign(process.env,before);const sh=path.join(root,'data/unity-shadow');if(fs.existsSync(sh))for(const d of fs.readdirSync(sh))for(const n of fs.readdirSync(path.join(sh,d))){const p=path.join(sh,d,n);if(fs.lstatSync(p).isSymbolicLink())fs.rmdirSync(p);}fs.rmSync(dir,{recursive:true,force:true});});
+ /* CI 2026-12-14 (#2302, EBUSY unlink megulit.sqlite): Reader.xpCheck (setImmediate) starts the 经验值 ledger's first settle in the
+    background (services/xp.cjs startBackfill: a worker, then a connection of its own on this root's megulit.sqlite), and nothing
+    waited for it before the folder was removed. Let a pending xpCheck run, then wait for that settle, as about-stats.test.cjs does;
+    the worker is unref'd, so a timer keeps the test alive meanwhile. */
+ t.after(async()=>{const keep=setInterval(()=>{},50);try{await new Promise(r=>setImmediate(r));await require('../services/xp.cjs').backfillRunning();}finally{clearInterval(keep);}O.revokeFor(root);for(const k of Object.keys(process.env))if(!(k in before))delete process.env[k];Object.assign(process.env,before);const sh=path.join(root,'data/unity-shadow');if(fs.existsSync(sh))for(const d of fs.readdirSync(sh))for(const n of fs.readdirSync(path.join(sh,d))){const p=path.join(sh,d,n);if(fs.lstatSync(p).isSymbolicLink())fs.rmdirSync(p);}fs.rmSync(dir,{recursive:true,force:true});});
  return {root,game,exe,entry,options:{exe,engine:'unity'}};
 }
 test('actual prepare and opaque grant stay valid across independent shadow copy; normal first-launch files need no interop hunting',async t=>{

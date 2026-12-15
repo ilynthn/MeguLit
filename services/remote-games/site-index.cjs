@@ -8,8 +8,13 @@ const { error, client, refusal } = require('../remote-connections.cjs');
 function resolve(address) {
   const url = new URL(address);
   const site = sites.find(s => s.hosts.includes(url.hostname));
-  if (!site || site.browserOnly || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
+  if (!site || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
   url.hostname = site.hosts[0];
+  /* a site read through the built-in browser (site-rules.cjs) is connected at its root */
+  if (site.driver === 'browser') {
+    if (url.pathname.replace(/\/$/,'')) throw error('ADDRESS');
+    return { site, base:'', root:url.origin };
+  }
   let base = '';
   try {
     const path = url.pathname.replace(/\/$/,'') || site.root;
@@ -78,6 +83,7 @@ async function throttle(site,signal) {
 }
 function open(config,signal,httpFile,transport) {
   const {site,base,root}=resolve(config.address);
+  if (site.driver==='browser') return require('./site-rules.cjs').open({site,root,browser:config.browser,signal});
   const absolute=key=>[base,remotePath(key).slice(1)].filter(Boolean).join('/');
   const urlFor=key=>relativeURL(root,'/'+absolute(key)).href;
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));

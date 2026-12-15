@@ -35,15 +35,33 @@ export function chooseSource({ choice = 'auto', human = false, humanAvailable = 
   return { source: humanAvailable ? 'edition' : 'none', notice: 'configure' };
 }
 
+/* 翻译 API 拒绝了这次请求（novel_translate 回 NOVEL_TRANSLATION_FAILED_KEY / _BALANCE，services/novel/book-translate.cjs）：
+   密钥无效、没有模型权限或账户没钱，每一段都会同样失败。返回 'key' | 'balance' | ''：阅读器按没配 API 处理，说清原因、给「去配置」，
+   不在每一段下面挂「点一下重试」（2026-12-14 無職転生：DeepSeek 密钥被 401 拒绝，整话每段都是「这段没取到译文」） */
+export function apiRefusal(error) {
+  const code = /NOVEL_TRANSLATION_FAILED_(KEY|BALANCE)\b/.exec(String(error?.message || error))?.[1];
+  return code ? code.toLowerCase() : '';
+}
+
+/* 翻译设置（引擎、模型、密钥）保存后设置页在 window 上发这个事件（web/settings.js、web/translation-settings.js）。阅读页停在后台
+   （进设置时不卸载，回来接着读），收到后把「没配 / 被拒」清掉，当前这一话重新请求 */
+export const TRANSLATION_SETTINGS_SAVED = 'megulit:translation-settings-saved';
+
 /* 阅读器里和来源有关的文字（三语）。trGoogle 盖掉阅读器原来的「谷歌翻译」：免费机翻要标明是机翻 */
 export const sourceText = {
   zh: { trGoogle: '机翻（谷歌）', trApi: 'API 翻译', trAuto: '自动', noTranslation: '这本书没有汉化，也还没有配置翻译 API，所以不显示译文。',
     partialEdition: '汉化和原文对不齐的地方空着；配置翻译 API 后，没有完整汉化的书会整本改用你的 API 翻译。', configure: '去配置翻译 API', dismiss: '知道了',
-    translationFailed: '翻译 API 这次没有返回译文：', retry: '这段没取到译文 · 点一下重试', prefetch: '预读下一章时顺带翻译', bookMemory: '书本档案', machineMark: '机翻' },
+    translationFailed: '翻译 API 这次没有返回译文：', retry: '这段没取到译文 · 点一下重试', prefetch: '预读下一章时顺带翻译', bookMemory: '书本档案', machineMark: '机翻',
+    refusedKey: '翻译 API 拒绝了请求：API 密钥无效，或没有所选模型的权限，所以这里没有译文。请到翻译设置里检查密钥和模型。',
+    refusedBalance: '翻译 API 拒绝了请求：账户余额不足，所以这里没有译文。请充值，或在翻译设置里换一个 API。' },
   en: { trGoogle: 'Machine (Google)', trApi: 'API translation', trAuto: 'Auto', noTranslation: 'This book has no human translation and no translation API is set up, so no translation is shown.',
     partialEdition: 'Paragraphs the human translation does not match stay empty. Once a translation API is set up, books without a complete translation are translated with it.', configure: 'Set up a translation API', dismiss: 'Got it',
-    translationFailed: 'The translation API returned nothing this time: ', retry: 'No translation this time · tap to retry', prefetch: 'Translate the next chapter while preloading it', bookMemory: 'Book profile', machineMark: 'Machine' },
+    translationFailed: 'The translation API returned nothing this time: ', retry: 'No translation this time · tap to retry', prefetch: 'Translate the next chapter while preloading it', bookMemory: 'Book profile', machineMark: 'Machine',
+    refusedKey: 'The translation API refused the request: the API key is invalid or has no access to the chosen model, so no translation is shown. Check the key and model in the translation settings.',
+    refusedBalance: 'The translation API refused the request: the account is out of balance, so no translation is shown. Top it up, or choose another API in the translation settings.' },
   ja: { trGoogle: '機械翻訳（Google）', trApi: 'API 翻訳', trAuto: '自動', noTranslation: 'この本には翻訳版がなく、翻訳 API も未設定のため訳文を表示しません。',
     partialEdition: '翻訳版と原文が合わない段落は空欄です。翻訳 API を設定すると、完全な翻訳版のない本はその API で翻訳します。', configure: '翻訳 API を設定する', dismiss: '閉じる',
-    translationFailed: '翻訳 API から訳文が返りませんでした：', retry: '訳文を取得できませんでした · タップで再試行', prefetch: '次の章を先読みするときに翻訳もする', bookMemory: '本のプロフィール', machineMark: '機械翻訳' },
+    translationFailed: '翻訳 API から訳文が返りませんでした：', retry: '訳文を取得できませんでした · タップで再試行', prefetch: '次の章を先読みするときに翻訳もする', bookMemory: '本のプロフィール', machineMark: '機械翻訳',
+    refusedKey: '翻訳 API がリクエストを拒否しました。API キーが無効か、選んだモデルの権限がないため、訳文を表示できません。翻訳設定でキーとモデルを確認してください。',
+    refusedBalance: '翻訳 API がリクエストを拒否しました。アカウントの残高が足りないため、訳文を表示できません。チャージするか、翻訳設定で別の API を選んでください。' },
 };

@@ -5,7 +5,7 @@ import { createReaderCurl, stopReaderTurn, turnReaderPage } from './novel-reader
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
 import { lookupHost, sentenceAt } from './lookup-host.js';
-import { chooseSource, sourceText } from './novel-translation-source.js';
+import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, sourceText } from './novel-translation-source.js';
 import { bookRef, openBookArchive } from './book-archive.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
@@ -26,7 +26,11 @@ function rubyLines(rects, vertical) {
 }
 
 const PREFS_KEY = 'megulit-novel-reader';
-const GAP = 48;
+/* 版心（Van de Graaf 的屏幕版，单位 16）：上 48、下 96、外 64；双页时两页各留内边 32，中缝 64。
+   每栏最多约 36 个字，窗口再宽，多出来的宽度加到外边，不拉长一行。窗口矮时上下按比例收，下边始终是上边的两倍 */
+const GAP = 64;
+const MARGIN = { top: 48, bottom: 96, outer: 64 };
+const MAX_LINE_EM = 36;
 const DRAWER_KEYS = { t: 'toc', b: 'marks', n: 'notes', a: 'type' };
 const DEFAULTS = { size: 19, lineHeight: 1.95, pad: 6, font: 'serif', paper: 'cream', dir: 'h', spread: 'auto', ruby: 'auto',
   turn: 'slide', fullscreen: false, bilingual: false, translationSource: 'auto', type: typeDefaults() };
@@ -152,6 +156,8 @@ export async function openReader(host, ctx) {
   let appliedLocal;
   /* 自动选来源时：服务端说没配翻译 API 之前先按配了算（novel_translate 回 NOVEL_TRANSLATION_API_NOT_CONFIGURED 再改） */
   let apiConfigured = true;
+  /* 翻译 API 拒绝了请求（密钥无效 / 余额不足，apiRefusal）：'key' | 'balance'。和没配一样不再自动送 API，提示写清原因 */
+  let apiRefused = '';
   let noticeDismissed = '';
 
   host.innerHTML = `
@@ -282,15 +288,16 @@ export async function openReader(host, ctx) {
       observeFigures(viewport);
       return;
     }
-    /* 铺满：左右只留用户设的页边距，不再把正文压到 940px */
-    const padX = Math.max(18, (stageW * prefs.pad) / 100);
-    const padY = 26;
-    stage.style.padding = `${Math.round(padY)}px ${Math.round(padX)}px`;
+    /* 单页：一栏；双页：两栏并排，中缝 GAP。auto：去掉外边后够宽就双页，窄窗自动回到单页 */
+    const outer = Math.min(MARGIN.outer, Math.max(16, Math.round(stageW * .05)));
+    const room = stageW - 2 * outer;
+    const perPage = prefs.spread === 'auto' ? (room >= 1000 ? 2 : 1) : prefs.spread === 'double' ? 2 : 1;
+    const column = Math.floor(Math.min(MAX_LINE_EM * prefs.size, (room - GAP * (perPage - 1)) / perPage));
+    const padX = Math.max(outer, Math.floor((stageW - column * perPage - GAP * (perPage - 1)) / 2));
+    const top = Math.min(MARGIN.top, Math.round(stage.clientHeight * .06 / 4) * 4);
+    stage.style.padding = `${top}px ${padX}px ${Math.min(MARGIN.bottom, top * 2)}px`;
     const W = viewport.clientWidth;
     const H = viewport.clientHeight;
-    /* 单页：一栏占满；双页：两栏并排，中间留装订线 */
-    /* auto：窗口够宽就双页（每栏约 40 字），窄窗自动回到单页 */
-    const perPage = prefs.spread === 'auto' ? (W >= 1000 ? 2 : 1) : prefs.spread === 'double' ? 2 : 1;
     const columnW = (W - GAP * (perPage - 1)) / perPage;
     setTranslationCapacity(columnW);
     pictureWidth = columnW;
@@ -1361,7 +1368,7 @@ export async function openReader(host, ctx) {
      翻译 API，没配 API 就不显示译文、提示去配置，不再退回免费机翻。对齐那边给出本章 perfect:false 时这一章不算能对齐。 */
   const sourceChoice = () => chooseSource({
     choice: Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto',
-    human: hasLocalEdition() && currentChapter?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured,
+    human: hasLocalEdition() && currentChapter?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
     /* 付费 API 只自动用在日文书上；英文书等照旧用免费机翻 */
     japanese: isJapaneseBook() || !bookLang.trim() });
   const translationMode = () => sourceChoice().source;
@@ -1410,7 +1417,8 @@ export async function openReader(host, ctx) {
     const kind = bilingualEnabled() && notice === 'configure' ? (source === 'none' || source === 'api' ? 'noTranslation' : 'partialEdition') : '';
     box.hidden = !kind || noticeDismissed === kind;
     if (box.hidden) return;
-    box.innerHTML = `<p>${esc(sourceWords[kind])}</p><div>${openSettings ? `<button type="button" data-nr-configure>${esc(sourceWords.configure)}</button>` : ''}<button type="button" data-nr-dismiss>${esc(sourceWords.dismiss)}</button></div>`;
+    const text = apiRefused ? sourceWords[apiRefused === 'balance' ? 'refusedBalance' : 'refusedKey'] : sourceWords[kind];
+    box.innerHTML = `<p>${esc(text)}</p><div>${openSettings ? `<button type="button" data-nr-configure>${esc(sourceWords.configure)}</button>` : ''}<button type="button" data-nr-dismiss>${esc(sourceWords.dismiss)}</button></div>`;
     box.querySelector('[data-nr-configure]')?.addEventListener('click', () => { void exit(); openSettings('translation'); });
     box.querySelector('[data-nr-dismiss]').addEventListener('click', () => { noticeDismissed = kind; box.hidden = true; });
   }
@@ -1458,9 +1466,12 @@ export async function openReader(host, ctx) {
     failedKeys.delete(machineKey('api', chapter, Number(button.dataset.nrRetry)));
     void translateVisible();
   }, true);
+  /* 没配 API，或 API 拒绝了请求（每一段都会一样失败）：不在每段下挂「重试」，改成整章的提示 */
   function apiUnavailable(error) {
-    if (!String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) return false;
-    apiConfigured = false;
+    const refused = apiRefusal(error);
+    if (!refused && !String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) return false;
+    if (refused) apiRefused = refused;
+    else apiConfigured = false;
     withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
     requestLocalPaint();
     return true;
@@ -2163,6 +2174,7 @@ export async function openReader(host, ctx) {
     if (!exiting && root.style.getPropertyValue('--nr-size') !== size) {
       const anchor = offsetOfPage();
       root.style.setProperty('--nr-size', size);
+      applyType(root, prefs, bookLang);
       relayout(anchor);
     }
     savePrefs(prefs);
@@ -2456,6 +2468,14 @@ export async function openReader(host, ctx) {
     else if (event.key === 'End') { event.preventDefault(); goTo(pages - 1); }
   }
   addEventListener('keydown', onKey);
+  /* 翻译设置改过（比如被拒后换了密钥）：重新按配了算，清掉失败记号和关掉的提示，这一页重新请求 */
+  const onTranslationSettings = () => {
+    apiConfigured = true; apiRefused = ''; noticeDismissed = ''; reportedTranslationError = undefined; failedKeys.clear();
+    if (!chapter || !alive) return;
+    withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
+    scheduleTranslation();
+  };
+  addEventListener(TRANSLATION_SETTINGS_SAVED, onTranslationSettings);
   host.addEventListener('reader-visibilitychange', () => {
     resetReadingView();
     if (!host.inert) { scheduleRuby(); return; }
@@ -2524,6 +2544,7 @@ export async function openReader(host, ctx) {
     clearInterval(flushTimer);
     clearInterval(tickTimer);
     removeEventListener('keydown', onKey);
+    removeEventListener(TRANSLATION_SETTINGS_SAVED, onTranslationSettings);
     removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     themeObserver.disconnect();

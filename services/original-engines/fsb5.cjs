@@ -27,12 +27,12 @@ function parse(b,at=0){if(b.toString('latin1',at,at+4)!=='FSB5')return null;cons
  }
  return out;}
 // LSB-first bit reader over a Vorbis header packet.
-function bits(buf){let p=0;return {read(n){let v=0;for(let i=0;i<n;i++){const byte=buf[p>>3];v+=((byte>>(p&7))&1)*2**i;p++;}return v;},get pos(){return p;}};}
+function bits(buf){let p=0;return {read(n){if(p+n>buf.length*8)throw Error('VORBIS_EOF');let v=0;for(let i=0;i<n;i++){const byte=buf[p>>3];v+=((byte>>(p&7))&1)*2**i;p++;}return v;},get pos(){return p;}};}
 const ilog=v=>{let n=0;while(v>0){n++;v=Math.floor(v/2);}return n;};
 function lookup1(entries,dims){let r=Math.floor(Math.pow(entries,1/dims));while(Math.pow(r+1,dims)<=entries)r++;while(Math.pow(r,dims)>entries)r--;return r;}
 // The block flag of each mode, read from a setup header packet (codebooks, floors, residues and mappings are skipped).
 function modeFlags(setup,channels){const r=bits(setup);for(let i=0;i<7;i++)r.read(8);
- const books=r.read(8)+1;for(let i=0;i<books;i++){if(r.read(24)!==0x564342)throw Error('VORBIS_CODEBOOK');const dims=r.read(16),entries=r.read(24),ordered=r.read(1);
+ const books=r.read(8)+1;for(let i=0;i<books;i++){if(r.read(24)!==0x564342)throw Error('VORBIS_CODEBOOK');const dims=r.read(16),entries=r.read(24),ordered=r.read(1);if(!dims||!entries)throw Error('VORBIS_CODEBOOK');
   if(!ordered){const sparse=r.read(1);for(let e=0;e<entries;e++){if(sparse){if(r.read(1))r.read(5);}else r.read(5);}}
   else{r.read(5);for(let e=0;e<entries;){e+=r.read(ilog(entries-e));}}
   const lt=r.read(4);if(lt===1||lt===2){r.read(32);r.read(32);const vb=r.read(4)+1;r.read(1);const n=lt===1?lookup1(entries,dims):entries*dims;for(let k=0;k<n;k++)r.read(vb);}else if(lt!==0)throw Error('VORBIS_LOOKUP');}

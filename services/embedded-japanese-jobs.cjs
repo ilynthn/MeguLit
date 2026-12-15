@@ -105,23 +105,37 @@ function start(id,dir,{operation='scan',scanToken,requestId,onDone}={}){
  if(operation==='restore'&&recoveryPending(dir)){job.error='EMBEDDED_RECOVERY_REQUIRED';finish(job);throw Error(job.error);}
  void run(job,previous);return dto(job);
 }
-async function runLegacy(id,dir,{operation,requestId},perform){
+/* 2026-12-14 (owner: 恢复日文 needs a real progress bar, not a locked window): a write sends what it has done through
+   report(); with background the reply is the job itself, so the window polls its progress, can be closed meanwhile and
+   finds the job again when it is opened. Without background the caller still waits for the result. */
+const PROGRESS_PHASES=new Set(['prepare','check','copy','verify','pair','write']);
+function legacyProgress(value){
+ if(!value||typeof value!=='object')return null;const out={phase:PROGRESS_PHASES.has(value.phase)?value.phase:'write'};
+ for(const key of ['done','total','bytes','totalBytes'])if(Number.isSafeInteger(value[key])&&value[key]>=0)out[key]=value[key];
+ if(out.done>out.total)delete out.done;if(out.bytes>out.totalBytes)delete out.bytes;return out;}
+async function runLegacy(id,dir,{operation,requestId,background=false},perform){
  id=String(id);dir=path.resolve(dir);const requestIdKey=requestId?nonce(requestId):'';
  const seen=requestIdKey?requests.get(requestKey(id,requestIdKey)):null;
  if(seen){
   if(seen.operation!==operation||seen.dir&&seen.directory!==directory(dir))throw Error('REQUEST_ID_REUSED');
   if(seen.retired)return dto(seen);
   if(!seen.legacy)throw Error('REQUEST_ID_REUSED');
+  if(background)return dto(seen);
   await seen.closed;if(seen.error)throw Error(seen.error);return seen.result;
  }
  if(requestIdKey&&full())throw Error('EMBEDDED_REQUEST_LIMIT');
  const release=reserveLegacyWrite(dir);let job;
  if(requestIdKey){
-  job={id,dir,directory:directory(dir),requestId:requestIdKey,operation,jobId:crypto.randomBytes(12).toString('hex'),legacy:true,state:'running',progress:{phase:'legacy-write'},child:null};
+  job={id,dir,directory:directory(dir),requestId:requestIdKey,operation,jobId:crypto.randomBytes(12).toString('hex'),legacy:true,state:'running',progress:{phase:'prepare'},child:null};
   job.closed=new Promise(resolve=>{job.finish=resolve;});remember(requestKey(id,requestIdKey),job);jobs.set(job.jobId,job);
  }
- try{const result=await perform();if(job){job.result=result;job.received=true;finish(job);}return result;}
- catch(error){if(job){job.error=String(error.message||error);finish(job);}throw error;}
- finally{release();}
+ const report=value=>{const next=legacyProgress(value);if(job&&next&&!job.settled)job.progress=next;};
+ const work=(async()=>{
+  try{if(background&&job)await new Promise(resolve=>setImmediate(resolve));const result=await perform(report);if(job){job.result=result;job.received=true;finish(job);}return result;}
+  catch(error){if(job){job.error=String(error.message||error);finish(job);}throw error;}
+  finally{release();}
+ })();
+ if(background&&job){work.catch(()=>{});return dto(job);}
+ return work;
 }
 module.exports={start,status,cancel,known,runLegacy,assertLaunchSafe,reserveLegacyWrite,reserveLaunch,_internal:{jobs,requests,legacyWrites,launches,active,MAX_REQUESTS}};

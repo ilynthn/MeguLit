@@ -76,4 +76,30 @@ function changed(pack,find){
   return out;}
  finally{if(temp)fs.rmSync(temp,{force:true});}
 }
-module.exports={embedded,changed};
+/* 2026-12-14 Which programs in a game folder are the patch's own way back, not the game's. A game installed with Inno Setup
+   or NSIS leaves its own uninstaller in the same folder (OZMAFIA!! with a fan patch: unins000.exe and unins000.dat are the
+   2013 Japanese installer's, its log lists ozmafia.exe and ysbin.ypf); running that one removes the whole game. A program is
+   the patch's when
+   - its name says it restores (还原.exe, 恢复原版.exe, restore.exe), or says uninstall together with the patch or the
+     language (卸载汉化补丁.exe, uninst_chs.exe)
+   - it is an Inno Setup uninstaller installed after another (unins001.exe beside unins000.exe: Inno numbers them in install
+     order), or its log (unins###.dat) gives an application name that says patch or Chinese
+   A folder name like 汉化版 says nothing about whose uninstaller it is. */
+const RESTORE_NAME=/还原|還原|恢复|恢復|復元|restore/i,UNINSTALL_NAME=/卸载|卸載|uninst|アンインストール/i,INNO=/^unins\d{3}\.exe$/i;
+const PATCH_MARK=/汉化|漢化|中文|简体|簡體|繁体|繁體|简中|繁中|补丁|補丁|patch|(?:^|[^a-z])(?:chs|cht|cn|sc|tc|zh|chinese)(?:[^a-z]|$)/i;
+/* the application name in an Inno Setup uninstall log: 64 bytes of signature, the app id (128), the app name (128) */
+function innoApp(dat){
+ let fd;try{fd=fs.openSync(dat,'r');const b=readAt(fd,0,320);if(b.length<320||!b.subarray(0,24).equals(Buffer.from('Inno Setup Uninstall Log')))return '';
+  let name=b.subarray(192,320);const end=name.indexOf(0);if(end>=0)name=name.subarray(0,end);
+  const utf=name.toString('utf8');return utf.includes('\ufffd')?new TextDecoder('gbk').decode(name):utf;}
+ catch{return '';}
+ finally{if(fd!==undefined)fs.closeSync(fd);}
+}
+/* the patch's own uninstall and restore programs among a folder's names: {named, inno}, inno in install order */
+function uninstallers(dir,names){
+ const exes=names.filter(n=>/\.exe$/i.test(n)),stem=n=>n.replace(/\.exe$/i,'');
+ const named=exes.filter(n=>!INNO.test(n)&&(RESTORE_NAME.test(stem(n))||UNINSTALL_NAME.test(stem(n))&&PATCH_MARK.test(stem(n))));
+ const inno=exes.filter(n=>INNO.test(n)).sort((a,b)=>a.toLowerCase().localeCompare(b.toLowerCase()));
+ return {named,inno:inno.filter((n,i)=>i>0||PATCH_MARK.test(innoApp(path.join(dir,stem(n)+'.dat'))))};
+}
+module.exports={embedded,changed,uninstallers};

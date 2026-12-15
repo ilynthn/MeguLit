@@ -111,10 +111,150 @@
   if(typeof m.hookSequence==='number')b.hookSequence=m.hookSequence;for(const k of ['processAttached','streamSelected','receivedText','replacementState','hookRecovering'])if(m[k]!==undefined)b[k]=m[k];
   if(typeof m.dialogVisible==='boolean'){document.body.classList.toggle('megulit-dialog-text-hidden',!m.dialogVisible);if(!m.dialogVisible)b.closeLocalSelection?.();}updateDiagnostic();
   };
- function diagnostic(){return ['进程：'+(b.processAttached?'已附加':'未附加'),'文本流：'+(b.streamSelected?'已选中':'未选中'),'文本：'+(b.receivedText?'已接收':b.hookRecovering?'恢复中，保留最后一句':'等待实际文本'),
+ function diagnostic(){return ['进程：'+(b.processAttached?'已附加':'未附加'),'文本流：'+(b.streamSelected?'已选中':'未选中'),'文本：'+(b.receivedText?'已接收':b.hookRecovering?({en:'Reconnecting, waiting for fresh dialogue',ja:'再接続中、新しい台詞を待っています'}[window.__megulitI18n?.get?.()]||'恢复中，等待新对白'):'等待实际文本'),
   '替换：'+(b.replacementState==='user-verified'?'用户已确认原文隐藏':b.replacementState==='callback-acknowledged'?'已应答，画面待验证':b.replacementState==='clear-requested'?'已请求清空，画面待验证':'尚未验证'),window.MeguLitProfile?.performanceDiagnostic?.()].filter(Boolean).join(' · ');
   }
  function updateDiagnostic(){for(const n of document.querySelectorAll('[data-v4-hook]'))if(n.textContent!==diagnostic())n.textContent=diagnostic();}
+ /* Alt+T → 学习 → Anki 制卡 (owner 2026-12-14: 「太丑太难受 易读易用性太差 很多设置根本就不懂」). Whether Anki is connected comes
+    first, with one button that gets it there: 连接 Anki opens Anki in the background through AnkiProcess (services/reader.cjs
+    ankiLaunch, which finds anki.exe by itself), so there is no separate 启动 / 自动查找 / 检查. Then the word book and what a card
+    carries, each said in plain words; AnkiConnect's address, the note type and anki.exe sit folded under 高级设置. A field saves
+    when it changes. The words follow Settings → Anki 制卡 (单词本, 卡片模板, 连接 Anki). */
+ const ANKI_WORDS={
+  zh:{title:'Anki 制卡',intro:'查到的词一键做成卡片，存进 Anki 里背。',checking:'正在检查 Anki…',busy:'正在打开 Anki…',busySub:'在后台打开，不弹窗口；第一次可能要等半分钟',
+   ok:'已连上 Anki',okSub:v=>'可以做卡片了'+(v!=null?' · AnkiConnect '+v:''),off:'还没连上 Anki',
+   why:{closed:'Anki 没打开。点「连接 Anki」会在后台把它打开。',addon:'Anki 里还没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，填代码 2055492159，装完重启 Anki。',
+    silent:'Anki 打开了，但 AnkiConnect 没有回应。确认插件已装好、装完重启过 Anki，再点「连接 Anki」。',timeout:'Anki 没有回应，可能卡在弹窗或正在同步。处理完再点「连接 Anki」。',
+    missing:'没找到 Anki。还没装的话先到 apps.ankiweb.net 下载安装；装在别的地方就在下面「高级设置」里选 anki.exe。'},
+   connect:'连接 Anki',recheck:'重新检查',copy:'复制插件代码',copied:'已复制',deck:'卡片存进哪个单词本',deckHint:'就是 Anki 里的「牌组」。新词都放这里，没有的话做第一张卡时自动建好。',
+   carry:'卡片上带什么',audio:'朗读语音',audioHint:'能听到单词的读音；没有游戏原声的句子也读给你听。',media:'游戏原声和截图',mediaHint:'有配音的句子用角色原声，卡片背面附上当时的游戏画面。',
+   isolate:'去掉原声里的背景音乐',isolateHint:'只留角色的声音。第一次用时会在后台下载约 170 MB。',more:'高级设置',url:'AnkiConnect 地址',urlHint:'MeguLit 通过这个地址和 Anki 通信。没改过 AnkiConnect 的设置就不用动。',
+   model:'卡片模板（笔记类型）',modelHint:'决定卡片正反面显示什么。用默认的 MeguLit 就行，它会自己建好并保持更新。',path:'Anki 程序位置',pathHint:'一般会自动找到。连接时提示找不到 Anki，才需要在这里选 anki.exe。',
+   pathPlaceholder:'留空：自动查找',browse:'选择…',saved:'已保存'},
+  en:{title:'Anki cards',intro:'Turn the words you look up into cards with one click, and learn them in Anki.',checking:'Checking Anki…',busy:'Opening Anki…',busySub:'It opens in the background with no window; the first start can take half a minute',
+   ok:'Connected to Anki',okSub:v=>'Cards can be made'+(v!=null?' · AnkiConnect '+v:''),off:'Not connected to Anki',
+   why:{closed:'Anki is not open. Connect Anki opens it in the background.',addon:'The AnkiConnect add-on is not installed: in Anki choose Tools → Add-ons → Get Add-ons, enter code 2055492159, then restart Anki.',
+    silent:'Anki is open but AnkiConnect does not answer. Check that the add-on is installed and Anki was restarted after it, then click Connect Anki.',timeout:'Anki does not answer; it may be stuck on a dialog or syncing. Click Connect Anki once that is done.',
+    missing:'Anki was not found. Install it from apps.ankiweb.net; if it is installed somewhere else, choose anki.exe under Advanced below.'},
+   connect:'Connect Anki',recheck:'Check again',copy:'Copy add-on code',copied:'Copied',deck:'Word book for new cards',deckHint:'Anki calls it a “deck”. New words go here; it is created with the first card if it does not exist yet.',
+   carry:'What a card includes',audio:'Spoken audio',audioHint:'Hear the word read aloud; lines without the game’s voice are read too.',media:'Game voice and screenshot',mediaHint:'Voiced lines use the character’s own voice, and the back of the card shows the game screen at that moment.',
+   isolate:'Remove the music from the game voice',isolateHint:'Keeps only the voice. About 170 MB downloads in the background the first time.',more:'Advanced',url:'AnkiConnect address',urlHint:'MeguLit talks to Anki through this address. Leave it unless you changed AnkiConnect’s settings.',
+   model:'Card template (note type)',modelHint:'Decides what the front and back of a card show. The default MeguLit template is fine; MeguLit creates it and keeps it up to date.',path:'Anki program',pathHint:'Usually found by itself. Choose anki.exe here only if connecting says Anki was not found.',
+   pathPlaceholder:'Blank: find it automatically',browse:'Choose…',saved:'Saved'},
+  ja:{title:'Anki カード作成',intro:'調べた単語をワンクリックでカードにして、Anki で覚えます。',checking:'Anki を確認中…',busy:'Anki を開いています…',busySub:'ウィンドウを出さずに裏で開きます。初回は 30 秒ほどかかることがあります',
+   ok:'Anki に接続しました',okSub:v=>'カードを作れます'+(v!=null?' · AnkiConnect '+v:''),off:'Anki に接続していません',
+   why:{closed:'Anki が開いていません。「Anki に接続」で裏で起動します。',addon:'AnkiConnect アドオンが入っていません。Anki で ツール → アドオン → アドオンを取得 を開き、コード 2055492159 を入力して Anki を再起動してください。',
+    silent:'Anki は開きましたが AnkiConnect が応答しません。アドオンを入れて Anki を再起動したか確認してから「Anki に接続」を押してください。',timeout:'Anki が応答しません。ダイアログや同期で止まっているかもしれません。終わってから「Anki に接続」を押してください。',
+    missing:'Anki が見つかりません。apps.ankiweb.net からインストールしてください。別の場所に入れた場合は下の「詳細設定」で anki.exe を選んでください。'},
+   connect:'Anki に接続',recheck:'再確認',copy:'アドオンのコードをコピー',copied:'コピーしました',deck:'カードを入れる単語帳',deckHint:'Anki の「デッキ」のことです。新しい単語はここに入ります。なければ最初のカードで自動で作られます。',
+   carry:'カードに入れるもの',audio:'読み上げ音声',audioHint:'単語の読みを聞けます。ゲーム音声のない文も読み上げます。',media:'ゲーム音声とスクリーンショット',mediaHint:'ボイス付きの文はキャラクター本人の声を使い、カードの裏にそのときのゲーム画面を付けます。',
+   isolate:'ゲーム音声から BGM を除く',isolateHint:'声だけを残します。初回は約 170 MB を裏でダウンロードします。',more:'詳細設定',url:'AnkiConnect アドレス',urlHint:'MeguLit はこのアドレスで Anki とやり取りします。AnkiConnect の設定を変えていなければそのままで。',
+   model:'カードのテンプレート（ノートタイプ）',modelHint:'カードの表と裏に何を出すかを決めます。既定の MeguLit で十分です。MeguLit が作成し、最新に保ちます。',path:'Anki のプログラム',pathHint:'通常は自動で見つかります。接続時に Anki が見つからないと出たときだけ、ここで anki.exe を選んでください。',
+   pathPlaceholder:'空欄：自動で探す',browse:'選択…',saved:'保存しました'}};
+ /* what an Anki request failed on, as one of ANKI_WORDS.why (core/anki.cjs and core/anki-process.cjs say it in Chinese or as a code) */
+ const ankiWhy=e=>{const m=String(e?.message||e||'');return m==='ANKI_EXECUTABLE_MISSING'?'missing':m==='ANKI_OFFLINE'?'silent':/^没装 AnkiConnect/.test(m)?'addon':/^连不上/.test(m)?'closed':/超时/.test(m)?'timeout':'';};
+ let ankiLists=0;
+ /* the buttons are the rounded frosted-glass capsules of the other MeguLit dialogs (web/remote-games.css .rg-cta) */
+ /* every rule sits under ten ids: the menu's shared control layers (controls-b.js, eight ids; reader-panels.js, nine) restyle each button, heading and label in it */
+ const A='html'+Array.from({length:10},(_,i)=>':not(#mga'+(i+1)+')').join('')+' body';
+ const ankiStyle=el('style');ankiStyle.textContent=`
+ ${A} .megulit-v4-settings .megulit-anki-note{display:block;margin:0 0 14px;font-size:12.5px;line-height:1.6;color:var(--megulit-picture-muted,var(--mg-sub,#9aa))}
+ ${A} .mg-anki-link{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 12px;margin:0 0 24px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+ ${A} .mg-anki-dot{width:9px;height:9px;border-radius:50%;background:var(--megulit-picture-muted,var(--mg-sub,#999));box-shadow:0 0 0 4px color-mix(in srgb,var(--megulit-picture-muted,var(--mg-sub,#999)) 16%,transparent);align-self:start;margin-top:6px}
+ ${A} .mg-anki-link[data-state=ok] .mg-anki-dot{background:#45c47f;box-shadow:0 0 0 4px color-mix(in srgb,#45c47f 20%,transparent)}
+ ${A} .mg-anki-link[data-state=off] .mg-anki-dot{background:#e3804f;box-shadow:0 0 0 4px color-mix(in srgb,#e3804f 20%,transparent)}
+ ${A} .mg-anki-link:is([data-state=busy],[data-state=checking]) .mg-anki-dot{animation:mg-anki-pulse 1.2s ease-in-out infinite}
+ @keyframes mg-anki-pulse{50%{opacity:.3}}
+ @media (prefers-reduced-motion:reduce){${A} .mg-anki-link .mg-anki-dot{animation:none!important}}
+ ${A} .mg-anki-link-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+ ${A} .mg-anki-link-text strong{font-size:14px;font-weight:700;color:var(--megulit-picture-text,var(--mg-text,#eee))}
+ ${A} .mg-anki-link-text small{font-size:12px!important;line-height:1.6!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important;overflow-wrap:anywhere}
+ ${A} .megulit-v4-settings .mg-anki-btn[hidden],${A} .mg-anki-link-text small[hidden]{display:none!important}
+ ${A} .mg-anki-link-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+ ${A} .mg-anki-link[data-state=off] .mg-anki-link-actions{grid-column:2/4;justify-content:flex-start;margin-top:6px}
+ ${A} .megulit-v4-settings .mg-anki-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:36px;margin:0!important;padding:0 20px!important;border-radius:999px!important;
+  border:1px solid color-mix(in srgb,var(--megulit-picture-text,var(--mg-text,#eee)) 18%,transparent)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--megulit-picture-text,var(--mg-text,#eee)) 12%,transparent),color-mix(in srgb,var(--megulit-picture-text,var(--mg-text,#eee)) 4%,transparent))!important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);color:var(--megulit-picture-text,var(--mg-text,#eee))!important;font-size:13px!important;font-weight:600!important;line-height:1!important;letter-spacing:.03em;white-space:nowrap;cursor:pointer;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 8px 22px rgb(0 0 0/.18)!important;transition:border-color .15s,background-color .15s,box-shadow .15s,transform .15s}
+ ${A} .megulit-v4-settings .mg-anki-btn.mg-anki-primary{border-color:color-mix(in srgb,var(--mg-accent,#c8384c) 50%,transparent)!important;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--mg-accent,#c8384c) 30%,transparent),color-mix(in srgb,var(--mg-accent,#c8384c) 12%,transparent))!important;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 18%,transparent),0 8px 24px color-mix(in srgb,var(--mg-accent,#c8384c) 26%,transparent)!important}
+ ${A} .megulit-v4-settings .mg-anki-btn:hover:not(:disabled){color:var(--megulit-picture-text,var(--mg-text,#eee))!important;border-color:color-mix(in srgb,var(--mg-accent,#c8384c) 60%,transparent)!important;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--mg-accent,#c8384c) 26%,transparent),color-mix(in srgb,var(--mg-accent,#c8384c) 10%,transparent))!important;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 10px 28px color-mix(in srgb,var(--mg-accent,#c8384c) 24%,transparent)!important}
+ ${A} .megulit-v4-settings .mg-anki-btn:active:not(:disabled){transform:scale(.97)}
+ ${A} .megulit-v4-settings .mg-anki-btn:focus-visible{outline:2px solid var(--mg-accent,#c8384c);outline-offset:3px}
+ ${A} .megulit-v4-settings .mg-anki-btn:disabled{opacity:.6;cursor:progress}
+ ${A} .megulit-v4-settings .mg-anki-btn.mg-anki-quiet{min-height:32px;padding:0 15px!important;font-size:12px!important;box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent)!important}
+ ${A} .megulit-v4-settings .mg-anki-row{display:block;margin:0 0 18px}
+ ${A} .megulit-v4-settings .mg-anki-label{display:block;margin:0 0 7px;font-size:13px;font-weight:600;color:var(--megulit-picture-text,var(--mg-text,#eee))}
+ ${A} .megulit-v4-settings .mg-anki-hint{display:block;margin:6px 0 0!important;font-size:12px!important;line-height:1.6!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important}
+ ${A} .megulit-v4-settings .mg-anki-group{margin:0 0 6px}
+ ${A} .megulit-v4-settings .mg-anki-group h5{margin:10px 0 0!important;font:700 13px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:.02em!important;color:var(--megulit-picture-text,var(--mg-text,#eee))!important}
+ ${A} .megulit-v4-settings label.mg-anki-switch{display:flex!important;align-items:center;gap:16px!important;margin:0;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--mg-line,#444) 70%,transparent)}
+ ${A} .megulit-v4-settings label.mg-anki-switch:last-child{border-bottom:0}
+ ${A} .mg-anki-switch .mg-anki-words{flex:1;min-width:0}
+ ${A} .megulit-v4-settings .mg-anki-switch .mg-anki-label{margin:0}
+ ${A} .megulit-v4-settings .mg-anki-switch .mg-anki-hint{margin-top:3px!important}
+ ${A} .megulit-v4-settings .mg-anki-switch>input{flex:none;margin:0 0 0 auto!important}
+ ${A} .mg-anki-inline{display:flex;gap:8px;align-items:center}
+ ${A} .megulit-v4-settings .mg-anki-inline input{flex:1;min-width:0}
+ ${A} .megulit-v4-settings details.mg-anki-more{margin:4px 0 10px!important}
+ ${A} .megulit-v4-settings .mg-anki-more>.mg-anki-row:first-of-type{margin-top:16px}
+ ${A} .megulit-v4-settings .mg-anki-more>.mg-anki-row:last-child{margin-bottom:4px}
+ ${A} .megulit-v4-settings .mg-anki-status{min-height:18px;font-size:12px!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important}
+ ${A} .megulit-v4-settings .mg-anki-status[data-t=saved]{color:#45c47f!important}`;document.head.append(ankiStyle);
+ function ankiSection(section,fields,status){
+  const lang=()=>{const l=(window.__megulitI18n?.get?.()||'zh').slice(0,2);return ANKI_WORDS[l]?l:'zh';},words=()=>ANKI_WORDS[lang()];
+  section.dataset.noI18n='';
+  const say=(tag,key,cls)=>{const n=el(tag);n.dataset.t=key;if(cls)n.className=cls;return n;};
+  /* connection: a dot, what it means, and the one thing to do about it */
+  const link=el('div');link.className='mg-anki-link';link.setAttribute('role','status');link.setAttribute('aria-live','polite');
+  const dot=el('i');dot.className='mg-anki-dot';dot.setAttribute('aria-hidden','true');const said=el('div');said.className='mg-anki-link-text';const state=el('strong'),why=el('small');said.append(state,why);
+  const act=button('',()=>connect()),copy=button('',async()=>{try{await navigator.clipboard.writeText('2055492159');copy.dataset.done='1';paint();setTimeout(()=>{delete copy.dataset.done;paint();},1600);}catch{}});
+  act.className='mg-anki-btn';copy.className='mg-anki-btn mg-anki-quiet';const acts=el('div');acts.className='mg-anki-link-actions';acts.append(copy,act);link.append(dot,said,acts);
+  let info=null,reason='',raw='',run=0;
+  const set=(s,r='',m='')=>{link.dataset.state=s;reason=r;raw=m;paint();};
+  const connected=value=>{if(!value||value.version==null){set('off','closed');return;}info=value;lists.decks.replaceChildren(...(value.decks||[]).map(v=>Object.assign(el('option'),{value:v})));
+   lists.models.replaceChildren(...(value.models||[]).map(v=>Object.assign(el('option'),{value:v})));set('ok');};
+  const check=async()=>{const mine=++run;set('checking');try{const value=await request('ankiStatus',{},20000);if(mine===run)connected(value);}catch(e){if(mine===run)set('off',ankiWhy(e),e?.message||String(e));}};
+  const connect=async()=>{if(link.dataset.state==='ok'){check();return;}const mine=++run;set('busy');
+   try{const value=await request('ankiLaunch',{},150000);if(mine===run)connected(value);}
+   catch(e){if(mine!==run)return;let r=ankiWhy(e),m=e?.message||String(e);
+    /* Anki was started but AnkiConnect never answered: ask AnkiConnect once more, it says whether the add-on is there */
+    if(r==='silent')try{const value=await request('ankiStatus',{},20000);if(mine===run)connected(value);return;}catch(again){if(ankiWhy(again)==='addon'){r='addon';m=again.message;}}
+    if(mine!==run)return;if(r==='missing')more.open=true;set('off',r,m);}};
+  /* one setting: label, field, and a line on when to change it; it saves when it changes */
+  let savedAt=0;
+  const save=async(key,input)=>{const value=input.type==='checkbox'?input.checked:input.value.trim();if(input.type!=='checkbox')input.value=value;const ver=++configVersion;config={...config,[key]:value};
+   try{const saved=await request('configure',{...config,[key]:value});if(configVersion===ver)config={...config,...saved};status.dataset.t='saved';status.textContent=words().saved;const at=savedAt=Date.now();
+    setTimeout(()=>{if(savedAt===at){delete status.dataset.t;status.textContent='';}},2400);if(key==='ankiUrl'||(key==='ankiPath'&&link.dataset.state!=='ok'))check();}
+   catch(e){delete status.dataset.t;status.textContent=e?.message||String(e);}depend();};
+  const field=(key,type,label,hint)=>{const row=el('label');row.className='mg-anki-row'+(type==='checkbox'?' mg-anki-switch':'');const input=el('input');input.type=type;input.dataset.v4Key=key;
+   if(type==='checkbox')input.checked=config[key]===true;else input.value=config[key]??'';fields[key]=input;const name=say('span',label,'mg-anki-label'),note=say('small',hint,'mg-anki-hint');
+   if(type==='checkbox'){const text=el('span');text.className='mg-anki-words';text.append(name,note);row.append(text,input);}else row.append(name,input,note);
+   input.addEventListener('change',()=>save(key,input));if(type!=='checkbox')input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}});return row;};
+  const lists={decks:el('datalist'),models:el('datalist')};const id=++ankiLists;lists.decks.id='mg-anki-decks-'+id;lists.models.id='mg-anki-models-'+id;
+  const deck=field('ankiDeck','text','deck','deckHint');fields.ankiDeck.setAttribute('list',lists.decks.id);fields.ankiDeck.autocomplete='off';
+  const carry=el('div');carry.className='mg-anki-group';const iso=field('ankiVoiceIsolate','checkbox','isolate','isolateHint');
+  carry.append(say('h5','carry'),field('ankiAudio','checkbox','audio','audioHint'),field('ankiGameMedia','checkbox','media','mediaHint'),iso);
+  /* the voice is cut out of the game's own recording only: with no game voice the switch has nothing to do */
+  const depend=()=>{const off=fields.ankiGameMedia?.checked===false;iso.classList.toggle('mg-anki-idle',off);fields.ankiVoiceIsolate.disabled=off;};
+  const more=el('details');more.className='mg-anki-more';const url=field('ankiUrl','url','url','urlHint'),model=field('ankiModel','text','model','modelHint'),path=field('ankiPath','text','path','pathHint');
+  fields.ankiModel.setAttribute('list',lists.models.id);fields.ankiModel.autocomplete='off';fields.ankiUrl.placeholder='http://127.0.0.1:8765';
+  const pick=button('',async()=>{try{const value=await window.__megulitPickExecutable();if(value){fields.ankiPath.value=value;fields.ankiPath.dispatchEvent(new Event('change'));}}catch(e){status.textContent=e?.message||String(e);}});
+  pick.dataset.t='browse';pick.className='mg-anki-btn mg-anki-quiet';const line=el('span');line.className='mg-anki-inline';fields.ankiPath.replaceWith(line);line.append(fields.ankiPath,pick);
+  more.append(say('summary','more'),url,model,path);status.className='mg-anki-status';status.setAttribute('role','status');
+  section.append(say('h4','title'),say('p','intro','megulit-anki-note'),link,deck,carry,more,status,lists.decks,lists.models);
+  function paint(){const w=words(),s=link.dataset.state;for(const n of section.querySelectorAll('[data-t]')){const t=w[n.dataset.t];if(typeof t==='string'&&n.textContent!==t)n.textContent=t;}
+   fields.ankiPath.placeholder=w.pathPlaceholder;state.textContent=s==='ok'?w.ok:s==='busy'?w.busy:s==='checking'?w.checking:w.off;
+   why.textContent=s==='ok'?w.okSub(info?.version):s==='busy'?w.busySub:s==='checking'?'':w.why[reason]||raw||w.why.closed;why.hidden=!why.textContent;
+   act.textContent=s==='ok'?w.recheck:w.connect;act.hidden=s==='checking';act.disabled=s==='busy';act.classList.toggle('mg-anki-quiet',s==='ok');act.classList.toggle('mg-anki-primary',s!=='ok');
+   copy.hidden=!(s==='off'&&reason==='addon');copy.textContent=copy.dataset.done?w.copied:w.copy;}
+  const relabel=()=>{if(!section.isConnected&&section.dataset.mounted){removeEventListener('megulit-language-change',relabel);return;}paint();};addEventListener('megulit-language-change',relabel);
+  depend();set('checking');requestAnimationFrame(()=>{section.dataset.mounted='1';});check();
+  return {synced(){depend();}};
+ }
  function panel(host){if(host.querySelector('.megulit-v4-settings'))return;const section=el('section');section.className='megulit-v4-settings';const status=el('div'),
   fields={};let syncing=false;const imm=el('section');imm.className='megulit-v4-immersion';imm.append(el('h4','沉浸模式'));const voice=el('section'),voiceStatus=el('small');
   // 'fetch failed' is the raw error when the local speech engine is not up yet (starting, or restarting after a voice
@@ -123,11 +263,10 @@
    const l=(window.__megulitI18n?.get?.()||'zh').slice(0,2);return l==='en'?'The speech engine is not ready yet (it may be starting or restarting). Wait a few seconds, then click "Refresh voice list"':l==='ja'?'音声エンジンがまだ準備できていません（起動中または再起動中の可能性があります）。数秒待ってから「声の一覧を更新」を押してください':'语音引擎还没准备好（可能正在启动或重启），稍等几秒后点「刷新声音列表」重试';
    };voice.className='megulit-v4-voice';voice.append(el('h4','朗读语音'));
   const inputs=[['aivisUrl','AivisSpeech 地址','url'],['aivisSpeaker','话者样式 ID','number'],['aivisVolume','朗读音量','range'],['aivisSpeed','语速','range'],['aivisGpu','使用显卡加速朗读（更快；重启软件后生效）',
-   'checkbox'],['aivisAutoSpeak','点读或选中单词后自动朗读','checkbox'],['ankiUrl','AnkiConnect 地址','url'],['ankiDeck','Anki 牌组','text'],['ankiModel','Anki 笔记类型','text'],['ankiPath',
-   'Anki 程序路径（anki.exe，留空则自动查找）','text'],['ankiAudio','制卡包含语音','checkbox'],['ankiGameMedia','优先使用游戏原声，并在答案附游戏截图','checkbox'],['ankiVoiceIsolate','游戏录音去掉背景音乐（首次使用会在后台下载约 170 MB 的人声分离模型）',
-   'checkbox'],['immersion','无对话时自动隐藏，下一句出现时再显示','checkbox']];
-  section.append(el('h4','Anki 制卡'));const ankiNote=el('small');ankiNote.className='megulit-anki-note';ankiNote.textContent='制卡要先让本机的 Anki 软件开着，并装好 AnkiConnect 插件（工具 → 插件 → 获取插件，代码 2055492159，装完重启 Anki）。也可以在下面填好 anki.exe 的路径并保存，之后点「启动 Anki」就行；默认安装位置一般是 C:\\Users\\你的用户名\\AppData\\Local\\Programs\\Anki\\anki.exe。';
-   section.append(ankiNote);for(const [key,label,type] of inputs){const row=el('label',label),input=el('input');input.type=type;input.dataset.v4Key=key;if(type==='checkbox')input.checked=config[key]===true;
+   'checkbox'],['aivisAutoSpeak','点读或选中单词后自动朗读','checkbox'],['immersion','无对话时自动隐藏，下一句出现时再显示','checkbox']];
+  /* Anki 制卡 has its own layout (ankiSection): connection first, then the word book and what a card carries, the rest folded */
+  const ankiPanel=ankiSection(section,fields,status);
+   for(const [key,label,type] of inputs){const row=el('label',label),input=el('input');input.type=type;input.dataset.v4Key=key;if(type==='checkbox')input.checked=config[key]===true;
    else input.value=config[key]??'';if(key==='aivisSpeed'){input.step='.05';input.min='.5';input.max='2';input.value=config.aivisSpeed??1;}if(key==='aivisVolume'){
    input.step='.05';input.min='0';input.max='1';input.value=config.aivisVolume??.9;}
    if(type==='range'){const out=el('output');out.className='megulit-slider-value';const show=()=>{out.textContent=key==='aivisVolume'?String(Math.round(input.value*100)):Number(input.value).toFixed(2)+'×';
@@ -138,9 +277,7 @@
    if(key==='aivisVolume'){input.addEventListener('input',()=>{if(syncing)return;configVersion++;config.aivisVolume=Number(input.value);if(currentAudio)currentAudio.volume=config.aivisVolume;});
     input.addEventListener('change',()=>{const ver=++configVersion;request('configure',{...config,aivisVolume:Number(input.value)}).then(v=>{if(configVersion===ver)config={...config,...v};}).catch(e=>{status.textContent=e.message;
     });});}
-   fields[key]=input;row.append(input);if(key==='ankiPath')row.append(button('浏览…',async()=>{try{const value=await window.__megulitPickExecutable();if(value){input.value=value;
-    input.dispatchEvent(new Event('input',{bubbles:true}));}}catch(e){status.textContent=e.message||String(e);}}));if(key==='ankiDeck')row.append(el('small','新加入的单词会保存到这个牌组，可与当前复习牌组不同'));
-    if(key==='ankiModel')row.append(el('small','决定卡片字段和正反面排版；MeguLit / 旧 ToMe 类型包含释义、例句、语音和游戏截图'));(key==='immersion'?imm:/^aivis/.test(key)?voice:section).append(row);
+   fields[key]=input;row.append(input);(key==='immersion'?imm:voice).append(row);
     }
   // Speaker: pick "voice（style）" from AivisSpeech instead of typing a bare style ID; the ID is still what gets saved.
   let loadSpeakers=async()=>{},syncSpeaker=()=>{};
@@ -253,7 +390,7 @@
    try{await request('calibrate',Object.fromEntries(Object.entries(roi).map(([k,n])=>[k,Number(n.value)])));}catch(e){calibration.textContent=e.message;}}),calibration);
   const saveAll=async out=>{const ver=++configVersion,value={...config};for(const [k,input]of Object.entries(fields))value[k]=input.type==='checkbox'?input.checked:['number','range'].includes(input.type)?Number(input.value):input.value;
    try{const saved=await request('configure',value);if(configVersion===ver)config={...config,...saved};out.textContent='已保存，重启仍保留';}catch(e){out.textContent=e.message;}};const immStatus=el('small');imm.append(button('保存沉浸模式设置',
-   ()=>saveAll(immStatus)),immStatus);section.append(button('保存学习服务',()=>saveAll(status)));
+   ()=>saveAll(immStatus)),immStatus);
   // Recommended voices (AivisHub, ACML 1.0): downloaded in the background on request, about 250 MB each.
   const packWords={zh:{all:'推荐声音已全部安装',busy:(s)=>'正在下载 '+s.current+'（'+(s.done+1)+'/'+s.total+'，'+Math.round(s.bytes/1048576)+'/'+Math.round(s.size/1048576)+' MB）',
    done:'推荐声音已安装，正在重启语音引擎并刷新角色列表',ask:'将下载 {n} 个声音，共约 {mb} MB；10 秒内再点一次开始',title:'推荐声音（按需逐个下载，约 250 MB／个）',note:'删除会移除该声音的整个模型（含其全部风格），不影响其他声音',male:'男',female:'女',
@@ -293,10 +430,7 @@
   voice.append(button('保存语音设置',()=>saveAll(voiceStatus)),Object.assign(button('刷新声音列表',()=>loadSpeakers(true)),{title:{en:'Starts the speech engine if needed and re-reads the installed voices. Downloads and deletions refresh the list by themselves, so this is rarely needed',
    ja:'必要なら音声エンジンを起動し、インストール済みの声を読み直します。ダウンロードや削除のあとは自動で更新されるので、普段は押す必要はありません'}[(window.__megulitI18n?.get?.()||'zh').slice(0,2)]||'需要时启动语音引擎，重新读取已安装的声音。下载或删除声音后会自动刷新，平时一般不用点'}),
    voiceStatus,pack);
-  section.append(button('启动 Anki',async()=>{status.textContent='正在启动 Anki，等待 AnkiConnect 响应…';try{const r=await request('ankiLaunch');status.textContent=r.running?'Anki 已经在运行（AnkiConnect '+r.version+'）':'已启动 Anki（AnkiConnect '+r.version+'）';
-   }catch(e){status.textContent=e.message;}}),button('自动查找 anki.exe',async()=>{try{const r=await request('ankiFind');if(r.path){fields.ankiPath.value=r.path;status.textContent='找到了：'+r.path+'，点「保存学习服务」记住它';
-   }else status.textContent='常见位置都没找到 anki.exe，请手动填写路径';}catch(e){status.textContent=e.message;}}));section.append(button('检查 Anki',async()=>{try{const info=await request('ankiStatus');
-   status.textContent='AnkiConnect '+info.version+' · '+info.decks.join('、');}catch(e){status.textContent=e.message;}}),status);const hookBox=el('section');hookBox.className='megulit-v4-hook';
+  const hookBox=el('section');hookBox.className='megulit-v4-hook';
    const hookStatus=el('small');hookBox.append(el('h4','Hook 诊断'));const hook=el('small');hook.dataset.v4Hook='';hookBox.append(hook,button('重新枚举／恢复文本',()=>send({
    type:'hookRescan'})));hookBox.append(button('我已确认游戏原文隐藏',()=>{if(!b.receivedText){hookStatus.textContent='请先推进一句并确认原文确已隐藏，再记录结果';return;}send({type:'hookReplacementConfirm'});
    }),hookStatus);host.append(voice,section,imm,hookBox);
@@ -307,7 +441,7 @@
    else if(k==='dialogDetection')input.value=config.dialogDetection||'marker';
    else input.value=config[k]??'';
    if(input.type==='range')input.dispatchEvent(new Event('input'));}
-   immMode();syncSpeaker();}finally{syncing=false;}};
+   immMode();syncSpeaker();ankiPanel.synced();}finally{syncing=false;}};
   panelSyncs.add(sync);updateDiagnostic();
  }
  // Translation shown for this line right now (only when it really belongs to the sentence on the card).

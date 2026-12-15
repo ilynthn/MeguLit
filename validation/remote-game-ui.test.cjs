@@ -145,7 +145,7 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
   }
 });
 
-test('connection manager shows remove errors, a removed connection falls back to the next one at its root, extraction offers only cancel', { skip:!edge }, async t => {
+test('connection manager: inline view, remove asks in the row and shows errors, a removed connection falls back to the next one at its root, extraction offers only cancel', { skip:!edge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-fixes-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:100 }); });
@@ -165,8 +165,15 @@ test('connection manager shows remove errors, a removed connection falls back to
         if (req.operation==='remove') throw Error('HOSTED_NETWORK');
       };
       const dialog = await openConnections('games',null,{ api,locale:'zh' });
-      await until(()=>dialog.querySelector('.rc-row button'),'connection row');
-      dialog.querySelector('.rc-row button').click();
+      await until(()=>dialog.querySelector('.rc-row [data-remove]'),'connection row');
+      /* removing asks first, in the row itself; 保留 backs out without a call */
+      dialog.querySelector('.rc-row [data-remove]').click();
+      await until(()=>dialog.querySelector('.rc-row [data-confirm-remove]'),'remove asks');
+      out.ask = [dialog.querySelector('.rc-row-ask strong').textContent, !!document.querySelector('dialog .remote-connections-dialog, dialog dialog')];
+      dialog.querySelector('.rc-row-keep').click();
+      out.kept = [!!dialog.querySelector('.rc-row-ask'), document.activeElement === dialog.querySelector('.rc-row [data-remove]')];
+      dialog.querySelector('.rc-row [data-remove]').click();
+      dialog.querySelector('.rc-row [data-confirm-remove]').click();
       const result = dialog.querySelector('.rc-result');
       await until(()=>result.querySelector('strong').textContent,'remove error');
       out.removeError = [getComputedStyle(result).display!=='none', result.dataset.state, result.querySelector('strong').textContent, result.querySelector('span').textContent.length>0];
@@ -193,12 +200,17 @@ test('connection manager shows remove errors, a removed connection falls back to
       await until(()=>d.querySelector('.remote-entries .remote-folder'),'root of A');
       d.querySelector('.remote-entries .remote-folder').click();
       await until(()=>browsed.at(-1)==='a:/Deep' && d.querySelector('.remote-entries li[data-kind=archive]'),'subfolder of A');
+      /* 管理连接 is a view inside the same window, not a second dialog on top */
       d.querySelector('[data-manage]').click();
-      const manager = await (async () => { await until(()=>document.querySelector('.remote-connections-dialog .rc-row button'),'manager'); return document.querySelector('.remote-connections-dialog'); })();
-      manager.querySelector('.rc-row button').click();
+      await until(()=>d.dataset.mode==='manage' && d.querySelector('[data-pane=manage] .rc-row [data-remove]'),'manager');
+      out.manage = [document.querySelectorAll('dialog').length, d.querySelector('[data-manage]').getAttribute('aria-pressed'), [...d.querySelectorAll('[data-pane=manage] .rc-row strong')].map(n=>n.textContent)];
+      d.querySelector('[data-pane=manage] .rc-row [data-remove]').click();
+      d.querySelector('[data-pane=manage] [data-confirm-remove]').click();
+      await until(()=>[...d.querySelectorAll('[data-pane=manage] .rc-row strong')].map(n=>n.textContent).join()==='B','A removed from the list');
+      d.querySelector('[data-manage-done]').click();
       await until(()=>browsed.some(b=>b.startsWith('b:')) && d.querySelector('.remote-entries li'),'fallback to B');
       out.fallback = [browsed.filter(b=>b.startsWith('b:')), d.querySelector('[data-source=b]')?.getAttribute('aria-pressed'), d.querySelectorAll('[data-path] .rg-crumb').length];
-      manager.close(); d.querySelector('[data-close]').click();
+      d.querySelector('[data-close]').click();
     }
     /* 3. a job that is extracting */
     {
@@ -226,7 +238,10 @@ test('connection manager shows remove errors, a removed connection falls back to
     }
     return out;
   })()`);
+  assert.deepEqual(r.ask,['移除「Fixture NAS」？',false],'remove asks inside the row, no second dialog');
+  assert.deepEqual(r.kept,[false,true],'保留 backs out and returns the focus');
   assert.deepEqual(r.removeError,[true,'bad','连不上服务器',true],'a failed remove is shown with its cause and fix');
+  assert.deepEqual(r.manage,[1,'true',['A','B']],'管理连接 is a view in the same window listing every connection');
   assert.deepEqual(r.fallback,[['b:/'],'true',1],'the remaining connection opens at its root, not the removed one\'s folder');
   assert.deepEqual(r.extractingButtons,['取消'],'extracting: no pause, only cancel');
   assert.deepEqual(r.cancelOps,['pause','dismiss'],'cancel stops extraction, then removes the job');
@@ -242,7 +257,6 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   web = await startWeb(service); browser = await startEdge(path.join(temp,'edge'));
   await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => { for (let i = 0; i < 120; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  await until('!!window.__megulitTest','page ready');
   await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.field-search #remote-storage')",'toolbar entry');
   assert.equal(await browser.evaluate("document.querySelector('#remote-storage').getAttribute('aria-label')"),'外部网站 / NAS / 网盘');
@@ -288,7 +302,6 @@ test('storage browser: while loading only a loading line shows, the empty guide 
   await browser.send('Emulation.setDeviceMetricsOverride',{ width:1100,height:788,deviceScaleFactor:1,mobile:false });
   await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => { for (let i = 0; i < 120; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  await until('!!window.__megulitTest','page ready');
   await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#remote-storage')",'toolbar entry');
   hold = true;

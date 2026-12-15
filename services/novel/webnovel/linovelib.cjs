@@ -137,6 +137,21 @@ function parseAuthor(body) {
   return out;
 }
 
+/* 站内搜索的结果页：和作者页同一种列表（list-cell）；没有列表时按书页链接认；只有一本时站点直接跳到那本书的书页 */
+function parseSearch(body) {
+  const listed = parseAuthor(body);
+  if (listed.length) return listed;
+  const out = [];
+  for (const [, id, title] of String(body).matchAll(/<a\b[^>]*href="(?:https:\/\/www\.linovelib\.com)?\/novel\/(\d{1,9})\.html"[^>]*>([\s\S]{1,300}?)<\/a>/gi)) {
+    const name = text(title);
+    if (name && !/^\d+$/.test(name) && !out.some(item => item.id === id)) out.push({ source: 'linovelib', id, title: name, intro: '', url: `${ORIGIN}/novel/${id}.html` });
+  }
+  if (out.length) return out;
+  const single = /property="og:url"\s+content="https:\/\/www\.linovelib\.com\/novel\/(\d{1,9})\.html"/i.exec(body)?.[1];
+  if (single && meta(body, 'og:novel:book_name')) return [parseBook(body, single)];
+  return [];
+}
+
 /* cookie：用户在验证码小窗里通过后，桌面端交回的这个站点的会话（index.cjs 存在 cache/novel-web-session.json） */
 function create(fetcher, { cookie = () => '' } = {}) {
   const headers = referer => {
@@ -172,7 +187,13 @@ function create(fetcher, { cookie = () => '' } = {}) {
         throw error;
       }
     },
-    /* 浏览器里搜：站内搜索要验证码，交给用户自己完成 */
+    /* 站内搜索：要验证码时抛 WEBNOVEL_CHALLENGE（fetch.cjs 认出「搜索验证」页），书架弹验证码小窗（web/novel-captcha.js），
+       用户填完后带着站点会话再搜；结果在书架里列出来配对，不开网页 */
+    async search(keyword) {
+      const term = String(keyword || '').trim().slice(0, 80);
+      if (!term) return [];
+      return parseSearch((await get(api.searchUrl(term), 0)).body);
+    },
     searchUrl: keyword => `${ORIGIN}/S6/?${new URLSearchParams({ searchkey: String(keyword || '').trim().slice(0, 80) })}`,
     async toc(value) {
       const book = await api.book(value);
@@ -228,4 +249,4 @@ function create(fetcher, { cookie = () => '' } = {}) {
   return api;
 }
 
-module.exports = { create, parseBook, parseCatalog, parsePage, parseAuthor, bookIdOf, imageSource, SITE, LANGUAGE };
+module.exports = { create, parseBook, parseCatalog, parsePage, parseAuthor, parseSearch, bookIdOf, imageSource, SITE, LANGUAGE };

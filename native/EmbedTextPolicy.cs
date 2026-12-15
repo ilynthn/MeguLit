@@ -33,8 +33,12 @@ internal static class EmbedTextPolicy {
     // Multilingual containers (E243, Maitetsu Pure Station): every language of a line in one string, split by the engine
     // through separators the hook decodes as ？？？ / U+FFFD / private-use runs, or written inline as %l<ja>;<zh>%l.
     // Rewriting one breaks the engine's own split, so all tracks were drawn; such strings are never written back.
-    static readonly Regex TrackSeparator = new Regex(@"\S{2,}[?？�-￰-￿]{3,}\s*\S{2,}");
-    static readonly Regex InlineTrack = new Regex(@"%l[^%\r\n]*;[^%\r\n]*%l|%l\S");
+    // The host holds its shared callback lock here. For this existence test it is enough to match the last
+    // three separators and the two adjacent non-spaces on each side (the separators themselves are non-spaces).
+    // A greedy left track would rescan the tail at every offset of a long, unbroken menu label.
+    static readonly Regex TrackSeparator = new Regex(@"\S{2}[?？�-￰-￿]{3}\s*\S{2}");
+    // Only the first semicolon needs to split the alternatives. The rest can stay in the second field.
+    static readonly Regex InlineTrack = new Regex(@"%l(?:\S|[^%;\r\n]*;[^%\r\n]*%l)");
     public static bool Container(string value) { return value != null && (TrackSeparator.IsMatch(value) || InlineTrack.IsMatch(value)); }
 
     // Bumped when the rules change, so a stream remembered as unsafe under older rules gets one more try (E320).

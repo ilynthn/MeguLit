@@ -134,6 +134,11 @@
    items.forEach((it,i)=>{const b=mk('button','',{type:'button',role:'tab','data-ac-added':''});/* a name that does not change with the language: the 新手引导 lights a sub-tab by it (onboarding-steps.js) */if(it.key)b.dataset.acKey=it.key;b.onclick=()=>{state.i=i;paint();save();};bar.append(b);});
    const sk='megulit-altt-subtab-'+id,save=()=>{try{localStorage.setItem(sk,String(state.i));}catch{}};
    try{const v=Number(localStorage.getItem(sk));if(Number.isInteger(v)&&v>=0&&v<items.length)state.i=v;}catch{}
+   /* one row that scrolls sideways: the wheel scrolls it, a fade marks the side with more tabs */
+   const edge=()=>{const m=bar.scrollWidth-bar.clientWidth;bar.toggleAttribute('data-more-left',m>1&&bar.scrollLeft>1);bar.toggleAttribute('data-more-right',m>1&&bar.scrollLeft<m-1);};
+   bar.addEventListener('scroll',edge,{passive:true});new ResizeObserver(edge).observe(bar);
+   bar.addEventListener('wheel',e=>{if(bar.scrollWidth<=bar.clientWidth+1||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;bar.scrollLeft+=e.deltaY;e.preventDefault();},{passive:false});
+   bar.__edge=edge;
    bar.addEventListener('keydown',e=>{const k=e.key;if(!['ArrowRight','ArrowLeft','Home','End'].includes(k))return;const n=k==='Home'?0:k==='End'?items.length-1:(state.i+(k==='ArrowRight'?1:items.length-1))%items.length;state.i=n;paint();save();bar.children[n].focus();bar.children[n].scrollIntoView({block:'nearest',inline:'nearest'});e.preventDefault();});}
   function paint(){[...bar.children].forEach((b,i)=>{
    const full=items[i].label();
@@ -144,6 +149,8 @@
    }
    b.setAttribute('aria-selected',String(i===state.i));b.tabIndex=i===state.i?0:-1;
   });
+   /* bring a newly chosen tab into view (only when the choice changed: paint runs on every mutation) */
+   if(bar.__shownTab!==state.i&&bar.isConnected&&bar.offsetWidth){bar.__shownTab=state.i;const on=bar.children[state.i];if(on&&bar.scrollWidth>bar.clientWidth+1){const l=on.getBoundingClientRect().left-bar.getBoundingClientRect().left+bar.scrollLeft,r=l+on.offsetWidth;if(l<bar.scrollLeft+32||r>bar.scrollLeft+bar.clientWidth-32)bar.scrollLeft=l-(bar.clientWidth-on.offsetWidth)/2;}bar.__edge?.();}
    items.forEach((it,i)=>{for(const n of it.nodes()){n.classList.toggle('megulit-ac-off',i!==state.i);if(n.tagName==='DETAILS'&&it.pane){n.classList.add('megulit-ac-pane');const sm=n.querySelector(':scope>summary');if(sm)sm.style.setProperty('display','none','important');if(i===state.i){n.open=true;for(const d of n.querySelectorAll('details'))if(!d.dataset.acOpened){d.dataset.acOpened='1';d.open=true;}}}}});}
   paint();return bar;}
  window.__megulitSubTabs={mount:chips};
@@ -163,7 +170,10 @@
    const blurL=byName(general,'galTranslationBlur')?.closest('label');
    const hots=[...general.querySelectorAll(':scope>small.megulit-hotkey-hint')];
    if(hots.length){const m=mk('div','megulit-ac-mode');m.append(...hots);general.after(m);}
-   grp(bold,[bold]);grp(pair,[pair,hintA]);grp(disp,[disp,byName(general,'galTranslationInline')?.closest('label'),au&&au.closest('label')||au]);}
+   grp(bold,[bold]);grp(pair,[pair,hintA]);grp(disp,[disp]);
+   /* 2026-12-14 (owner: 「莫名其妙四个按钮一个一行」): the layout switches are one group under 显示内容 */
+   const inl=byName(general,'galTranslationInline')?.closest('label');grp(inl,[inl,au&&au.closest('label')||au]);if(inl)inl.parentElement.classList.add('megulit-ac-switches');}
+  {const sw=general.querySelector(':scope>.megulit-ac-switches');if(sw)for(const l of general.querySelectorAll(':scope>label:has(>input[type=checkbox])'))sw.append(l);}
   const det=n=>text.querySelector(':scope>details[data-text-'+n+']'),jp=det('japanese'),cn=det('chinese'),en=det('megulit-english')||text.querySelector(':scope>details[data-megulit-english]'),ruby=det('ruby'),pal=det('colours'),spc=det('spacing'),gf=det('game-font'),mt=det('menu-text');
   const modeBox=text.querySelector('.megulit-ac-mode');{const anchor=ruby||pal||gf;if(modeBox&&anchor&&modeBox.nextElementSibling!==anchor)anchor.before(modeBox);}const modeBox2=modeBox,blurLb=byName(text,'galTranslationBlur')?.closest('label');{const tr=dialog.querySelector('[data-menu-category=translate]');if(tr&&blurLb&&tr.firstElementChild!==blurLb)tr.prepend(blurLb);}/* bold switches live in their own language tab, not on top of the page */{const into=(name,box)=>{const l=byName(text,name)?.closest('label');if(!l||!box||box.contains(l))return;const sum=box.querySelector(':scope>summary');const holder=sum?.nextElementSibling&&sum.nextElementSibling.tagName!=='LABEL'?sum.nextElementSibling:box;holder===box&&sum?sum.after(l):holder.prepend(l);};into('galJapaneseBold',jp);into('galChineseBold',cn);const bg=text.querySelector('.megulit-text-general .megulit-cn-grid');if(bg&&!bg.querySelector('input')){const g=bg.closest('.megulit-ac-group');(g||bg).remove();}}
   const groups=[jp,cn,en,modeBox2,ruby,pal,spc,gf,mt].filter(Boolean);

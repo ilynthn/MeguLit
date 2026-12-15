@@ -51,6 +51,10 @@ const api = async (action, params = {}) => {
     shelfBooks.unshift({ id: 'novel-00000000000000c1', title: params.title, author: params.author, format: 'wish', languages: 'ja', chapterCount: 0, chars: 0, cover: '', source: 'wish', addedAt: 10, classification: kind, progress: null });
     return { bookId: 'novel-00000000000000c1' };
   }
+  if (action === 'novel_page_read') return params.url.endsWith('/ep/1')
+    ? { kind: 'text', site: 'bgm.tv', url: params.url, title: '第1話 兵士の娘', text: [{ t: 'p', text: '本須麗乃は本が好きだ。' }, { t: 'p', text: '司書になる夢を叶えた。' }], links: [], files: [], next: 'https://bgm.tv/ep/2', prev: '', toc: 'https://bgm.tv/subject/210001' }
+    : { kind: 'links', site: 'bgm.tv', url: params.url, title: '本好きの下剋上', description: '本がなければ作ればいい。', text: [], files: [],
+      links: [{ title: '第1話 兵士の娘', href: 'https://bgm.tv/ep/1' }, { title: '第2話 本のない世界', href: 'https://bgm.tv/ep/2' }], next: '', prev: '', toc: '' };
   if (action === 'novel_import') return { imported: [{ id: params.attach }], skipped: [], failed: [] };
   if (action === 'novel_web_work') return { ja: { source: 'syosetu', id: params.id, title: '本好きの下剋上', author: '香月　美夜', chapters: [{ id: '1', title: 'プロローグ', volume: '' }], url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: 'novel-00000000000000b1' };
   if (action === 'novel_detail') { const book = shelfBooks.find(entry => entry.id === params.id);
@@ -102,8 +106,8 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   const calls = action => run(`return calls.filter(call => call[0] === ${JSON.stringify(action)}).map(call => call[1]);`);
   const openCatalogBook = async index => {
     await run('localStorage.clear(); await mountShelf("zh"); return true;');
-    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-discover]"))');
-    await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
+    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-browse-source]"))');
+    await run('(document.querySelector(`.nv-toolbar [data-nv-browse-source="${localStorage.getItem("megulit-novel-hub")}"]`) || document.querySelector(".nv-toolbar [data-nv-browse-source]")).click(); return true;');
     await until(`Boolean(document.querySelector('[data-source-open="${index}"]'))`);
     await run(`document.querySelector('[data-source-open="${index}"]').click(); return true;`);
     await until('Boolean(document.querySelector(".nv-source-detail [data-source-download]"))');
@@ -124,11 +128,35 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
 
   /* 书页：主按钮是「导入书架」，原站降为小链接，不再有「打开书页」大按钮 */
   await openCatalogBook(0);
+  await shot('after-book-page');
+
+  /* 2026-12-15 店主：书架的网页也做成 shinnku 那样直接浏览，不显示网页。「原站书页」在书架里读成目录，点一话读成正文和上下页；
+     既不开系统浏览器，也不开 MeguLit 的网页窗口（novel_page_open / novel_source_open / open_source 一次都没有） */
+  await run('document.querySelector("[data-source-original]").click(); return true;');
+  assert.deepEqual(await run('return calls.filter(([action]) => action === "open_source" || action === "novel_source_open").map(([action]) => action);'), [], '点原站书页应留在书架，不能交给外部浏览器');
+  await until('document.querySelector(".nv-page-view")?.open && document.querySelectorAll(".nv-page-link").length === 2');
+  assert.deepEqual(await run(`const view = document.querySelector('.nv-page-view');
+    return { site: view.querySelector('[data-page-site]').textContent, title: view.querySelector('[data-page-title]').textContent,
+      intro: view.querySelector('.nv-page-description').textContent, links: [...view.querySelectorAll('.nv-page-link')].map(link => link.textContent.trim()) };`),
+  { site: 'bgm.tv', title: '本好きの下剋上', intro: '本がなければ作ればいい。', links: ['第1話 兵士の娘', '第2話 本のない世界'] });
+  await shot('page-view-contents');
+  await run('document.querySelector(".nv-page-link").click(); return true;');
+  await until('document.querySelectorAll(".nv-page-text p").length === 2');
+  assert.deepEqual(await run(`const view = document.querySelector('.nv-page-view');
+    return { title: view.querySelector('[data-page-title]').textContent, text: [...view.querySelectorAll('.nv-page-text p')].map(p => p.textContent),
+      nav: [...view.querySelectorAll('.nv-page-nav button')].map(button => button.textContent.trim()), back: !view.querySelector('[data-page-back]').hidden };`),
+  { title: '第1話 兵士の娘', text: ['本須麗乃は本が好きだ。', '司書になる夢を叶えた。'], nav: ['目录', '下一页 ›'], back: true });
+  await shot('page-view-text');
+  assert.deepEqual((await calls('novel_page_read')).map(call => call.url), ['https://bgm.tv/subject/210001', 'https://bgm.tv/ep/1']);
+  assert.deepEqual(await run(`return calls.filter(([action]) => /^(?:novel_page_open|novel_source_open|novel_web_open|open_source)$/.test(action)).length;`), 0, 'no web page was opened');
+  assert.deepEqual(await run('return invokeCalls.length;'), 0);
+  await run('document.querySelector(".nv-page-view [data-page-close]").click(); return true;');
+  await until('!document.querySelector(".nv-page-view")');
+
   assert.deepEqual(await run(`const actions = document.querySelector('.nv-source-detail .nv-detail-actions');
     return { buttons: [...actions.querySelectorAll('button')].filter(button => !button.hidden).map(button => button.textContent.trim()),
       links: [...document.querySelectorAll('.nv-source-links button')].map(button => button.textContent.trim()) };`),
-  { buttons: ['导入书架'], links: ['打开原站 ↗', '导入已下载文件', '书源设置'] });
-  await shot('after-book-page');
+  { buttons: ['导入书架'], links: ['原站书页', '导入已下载文件', '书源设置'] });
 
   /* 确认弹窗：先在现有书源找正文，找到的可以选；确认后进书架，「在 MeguLit 里阅读」直接开读 */
   await run('document.querySelector("[data-source-download]").click(); return true;');

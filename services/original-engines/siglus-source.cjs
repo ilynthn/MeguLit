@@ -230,8 +230,11 @@ function scenePckLaunched(dir){
 function scenePck(dir){const found=scenePckLaunched(dir);if(found)return found;const top=kit.names(dir);if(top.some(n=>/^siglusengine.*\.exe$/i.test(n))||(top.some(n=>/^startdata$/i.test(n))&&top.some(n=>/^start\.exe$/i.test(n))))return null;/* a launcher at the top already decided */let subs=[];try{subs=fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name).sort();}catch{}
  const hits=subs.map(n=>scenePckHere(path.join(dir,n))).filter(f=>f&&kit.names(path.dirname(f)).some(n=>/^(siglusengine.*\.exe|gameexe.*\.dat)$/i.test(n)));return hits.length===1?hits[0]:null;}
 // Lines with a voice number in a game folder: [{text, ref:'koe:<n>'}].
-function voiceLines(dir){const f=scenePck(dir);if(!f)return [];let list=[];try{list=sources(f);}catch{return [];}
- return list.filter(s=>/\.ss$/i.test(s.name)).flatMap(s=>voiced(decode(s.raw))).filter(x=>x.koe!==null).map(x=>({text:x.text,ref:'koe:'+x.koe}));}
+function voiceLines(dir,{includeSilent=false}={}){const f=scenePck(dir);if(!f)return [];let list=[];try{list=sources(f);}catch{return [];}
+ return list.filter(s=>/\.ss$/i.test(s.name)).flatMap(s=>voiced(decode(s.raw)))
+  .filter(x=>includeSilent||x.koe!==null)
+  .map(x=>({text:x.text,ref:x.koe===null?null:'koe:'+x.koe}));
+}
 // A serial can recur in another scene. Keep the role only when the source also
 // agrees on the Japanese text. A table can contain UI and unused rows as well.
 function messageSlots(list){

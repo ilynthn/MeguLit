@@ -6,7 +6,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const path = require('node:path'), fs = require('node:fs'), os = require('node:os');
 const { Readable } = require('node:stream');
 const { RemoteGames } = require('../services/remote-games/index.cjs');
-const { provider } = require('../services/remote-games/providers.cjs');
+const { provider, _timing } = require('../services/remote-games/providers.cjs');
 const connections = require('../services/remote-connections.cjs');
 const { zip } = require('./helpers/engine-fixtures.cjs');
 
@@ -29,9 +29,9 @@ const reply = (status,headers,body='') => ({ status,ok:status>=200&&status<300,h
 
 // The site as it answers today: the file page links galgamedownload.date with the placeholder X-Amz-Signature=1,
 // the firewall there answers 403 missing_sig, and /api/r2/download-url/<path> redirects to a presigned B2 link.
-function site({ payload, uses = Infinity, signing = 302 }) {
+function site({ payload, uses = Infinity, signing = 302, busy = new Set() }) {
   const log = [], live = new Map();
-  let issued = 0;
+  let issued = 0, asked = 0;
   const page = '<a class="text-primary" target="_blank" href="https://galgamedownload.date/%60%E3%80%90%E5%90%88%E9%9B%86%E7%B3%BB%E5%88%97%E3%80%91/'+
     encodeURIComponent(name)+'?X-Amz-Signature=1">点击此处下载</a>';
   return { log, transport:{
@@ -54,6 +54,8 @@ function site({ payload, uses = Infinity, signing = 302 }) {
       const sig = u.searchParams.get('X-Amz-Signature');
       if (u.hostname === 'galgamedownload.date') return reply(403,{'content-type':'text/plain','x-auth-reason':'missing_sig'},'missing_sig');
       assert.equal(u.hostname,storage);
+      // B2 when the account every shinnku visitor shares is over its request rate
+      if (busy.has(++asked)) return reply(503,{'content-type':'application/xml'},'<Error><Code>SlowDown</Code><Message>Your account has made too many requests; try again later.</Message></Error>');
       // A presigned GET does not cover HEAD; an expired signature is a 403 like a missing one.
       if (method !== 'GET' || !live.get(sig)) return reply(403,{'content-type':'application/xml'},'<Error><Code>AccessDenied</Code></Error>');
       live.set(sig,live.get(sig)-1);
@@ -65,7 +67,7 @@ function site({ payload, uses = Infinity, signing = 302 }) {
   } };
 }
 async function install(t,options) {
-  const root = temp(t), payload = zip({ 'game.exe':Buffer.alloc(210000),'data.xp3':'story' }), stub = site({ payload,...options });
+  const root = temp(t), payload = options.payload || zip({ 'game.exe':Buffer.alloc(210000),'data.xp3':'story' }), stub = site({ payload,...options });
   const s = new RemoteGames(root,{ crypt,open:(cfg,signal)=>provider(cfg,signal,stub.transport) });
   s.sites = { accepted:()=>true };
   const { id:libraryId } = connections.save(root,{ protocol:'site-index',address,name:'shinnku' },crypt);
@@ -119,6 +121,23 @@ test('a busy public site (429 / 503 SlowDown) is reported as busy, not as a logi
     assert.equal(await shown(job.reason,'en'),'The download site is busy');
     assert.equal(await shown(job.reason,'ja'),'ダウンロードサイトが混み合っています');
   }
+});
+
+/* 2026-12-14, live: the storage behind galgame0 answered 503 SlowDown to 17 of 23 requests for a 50 MB file, in runs of up to
+   six. The size probe failed the job on its first 503, and the single connection asked for the file 4 MiB at a time, so a
+   bigger file met more 503s until the source was dropped. */
+test('storage that answers 503 SlowDown in runs is asked again, and one connection fetches the file in one request',async t=>{
+  const timing = _timing || {}, waits = timing.busyWaits;
+  timing.busyWaits = [1,1,1,1,1,1];
+  t.after(() => { timing.busyWaits = waits; });
+  const payload = zip({ 'game.exe':require('node:crypto').randomBytes(9*1024*1024),'data.xp3':'story' });
+  // the size probe twice, then the downloader's first request three times
+  const { stub,job } = await install(t,{ payload,busy:new Set([1,2,4,5,6]) });
+  assert.equal(job.status,'done',JSON.stringify(job));
+  assert.equal(job.received,payload.length);
+  const asked = stub.log.filter(line=>line.startsWith('GET '+storage)).length;
+  // size probe 3, the downloader's probe 4, the file 1: not one request per 4 MiB
+  assert.ok(asked<=8,asked+' storage requests:\n'+stub.log.join('\n'));
 });
 
 test('the signing route may only redirect to the configured storage host with a signature for the same file',async t=>{

@@ -46,13 +46,16 @@ test('actual game-detail return cleans first-player and active collection mount'
   mountWords:()=>()=>events.push('words.unmount'),window:{addEventListener:noop,removeEventListener:event=>events.push(event+'.remove')},document:{},Promise};
  /* the page calls workTags (web/library-filters.js) for the genre tags: the real one, like the page imports it. A target tree from before the library filters has no such module and never calls it */
  const filters=path.join(root,'web/library-filters.js');if(fs.existsSync(filters))context.workTags=(await import(require('node:url').pathToFileURL(filters).href)).workTags;
+ /* the shared head (web/detail-head.js): its real markup; its wiring is a stand-in that says when it is let go. A target tree from before the shared head has neither */
+ const shared=path.join(root,'web/detail-head.js'),hasHead=fs.existsSync(shared);
+ if(hasHead){const m=await import(require('node:url').pathToFileURL(shared).href);Object.assign(context,{detailHeadHTML:m.detailHeadHTML,detailStickyHTML:m.detailStickyHTML,bindDetailHead:()=>()=>events.push('head.dispose'),gameBannerArt:()=>Promise.resolve('')});}
  vm.createContext(context);
  // Preserve the actual function and its lexical labels; only module import/export syntax is removed
  vm.runInContext(detail.replace(/^import .*;\r?\n/gm,'').replace('export async function renderGamePage','async function renderGamePage')+'\nglobalThis.renderActual=renderGamePage;',context,{timeout:1000});
  const game={title:'Synthetic detail',available:true},data={game,info:{},counts:{sessions:0},words:[],sentences:[],sessions:[]};
  const cleanup=await context.renderActual({main,id:'fixture',tab:'words',locale:'zh',text:{},esc:String,icon:noop,cover:()=>'',number:String,relativeTime:()=>'',isCurrent:()=>true,
   api:action=>action==='game_detail'?Promise.resolve(data):new Promise(()=>{}),onBack:noop,onEdit:noop,onLaunch:noop,toast:noop});
- assert.equal(styleLoads,1);assert.equal(typeof cleanup,'function');assert.deepEqual(events,[]);cleanup();assert.deepEqual(events,['focus.remove','megulit:hook-permission.remove','firstPlayer.dispose','words.unmount']);
+ assert.equal(styleLoads,1);assert.equal(typeof cleanup,'function');assert.deepEqual(events,[]);cleanup();assert.deepEqual(events,[...(hasHead?['head.dispose']:[]),'focus.remove','megulit:hook-permission.remove','firstPlayer.dispose','words.unmount']);
 });
 
 test('route refresh and navigation preserve an open novel reader until it exits',async()=>{

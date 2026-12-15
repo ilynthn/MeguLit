@@ -1,50 +1,155 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* 2026-12-14 聚合搜索 (web/remote-aggregate.js): inside the 外部网站 / NAS / 网盘 window, edge to edge. One card per site in a
-   grid that fills the width; SearchGal's platform tags are small capsules (green: no gate / full speed, gold: needs a proxy,
-   payment or a throttled drive). A site that failed keeps its card and says why in red. */
-.ag-pane { display: flex; flex-direction: column; gap: 10px; padding: 16px 24px 22px; }
-.ag-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.ag-search { display: flex; gap: 10px; flex: 1 1 420px; min-width: 260px; }
-.ag-search input { flex: 1; min-width: 0; min-height: 44px; font-size: 15px; }
-.ag-search .rg-cta { min-width: 112px; }
-.ag-credit { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--mgc-ink-3); }
-.remote-games-dialog .ag-link { display: inline !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
-  color: var(--mgc-red-ink) !important; font: inherit !important; font-weight: 600 !important; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* 2026-12-14 聚合搜索 (web/remote-aggregate.js). The search bar is one rounded glass capsule (icon, words, clear, 搜索 inside it)
+   with 返回 the same height beside it. Before a search the pane says what it can find and offers recent searches. The results
+   (.ag-results, also used under the library's main search box) are one card per site in an even grid: three results, the rest
+   in a drawer that slides open and scrolls inside itself, so one long site never stretches the grid; sites that found nothing
+   or failed fold into one line under the cards. The credit is a quiet footnote at the end. */
+.ag-pane { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 16px; }
+.ag-top { display: flex; align-items: center; gap: 12px; }
+.remote-games-dialog .ag-back { display: inline-flex !important; align-items: center; gap: 4px; flex: none; height: 40px !important; min-height: 40px !important; margin: 0 !important; padding: 0 16px 0 12px !important;
+  border-radius: 999px !important; border: 1px solid var(--mgc-line-soft) !important; background: color-mix(in srgb, var(--mgc-ink) 5%, transparent) !important; box-shadow: none !important;
+  color: var(--mgc-ink-2) !important; font: 600 13px/1 inherit !important; cursor: pointer; transition: background-color var(--mgc-t, .15s), color var(--mgc-t, .15s); }
+.remote-games-dialog .ag-back:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
+.ag-search { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 40px; padding: 0 4px 0 16px; gap: 8px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink) 14%, transparent); background: color-mix(in srgb, var(--mgc-ink) 6%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
+  transition: border-color var(--mgc-t, .15s), box-shadow var(--mgc-t, .15s); }
+.ag-search:focus-within { border-color: color-mix(in srgb, var(--mgc-gold) 60%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), 0 0 0 3px color-mix(in srgb, var(--mgc-gold) 14%, transparent); }
+.ag-search > svg { flex: none; color: var(--mgc-ink-3); }
+.remote-games-dialog .ag-search input { flex: 1; min-width: 0; height: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important; outline: none !important; color: var(--mgc-ink) !important; font-family: inherit !important; font-size: 14px !important; line-height: 20px !important; }
+.ag-search input::-webkit-search-cancel-button { display: none; }
+.remote-games-dialog .ag-clear { display: grid !important; place-items: center; flex: none; width: 30px !important; height: 32px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;
+  border: 0 !important; border-radius: 50% !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-3) !important; cursor: pointer; }
+.remote-games-dialog .ag-clear:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
+.remote-games-dialog .ag-go { flex: none; height: 32px !important; min-height: 32px !important; margin: 0 !important; padding: 0 24px !important; border-radius: 999px !important;
+  border: 1px solid color-mix(in srgb, var(--mgc-red) 45%, transparent) !important; background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-red) 34%, transparent), color-mix(in srgb, var(--mgc-red) 16%, transparent)) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), 0 6px 18px color-mix(in srgb, var(--mgc-red) 20%, transparent) !important;
+  color: var(--mgc-ink) !important; font: 600 13px/1 inherit !important; letter-spacing: .04em; cursor: pointer; transition: filter var(--mgc-t, .15s), transform var(--mgc-t, .15s); }
+.remote-games-dialog .ag-go:hover { filter: brightness(1.12); }
+.remote-games-dialog .ag-go:active { transform: scale(.97); }
 .ag-status { margin: 0; font-size: 13px; color: var(--mgc-ink-2); font-variant-numeric: tabular-nums; }
-.ag-status:empty, .ag-pane [data-ag-problem]:empty { display: none; }
-.ag-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
-.ag-group { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--mgc-line-soft);
-  background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); animation: ag-in .2s var(--mgc-ease, ease) both; }
-.ag-group[data-result=failed] { background: color-mix(in srgb, var(--mgc-red) 6%, transparent); border-color: color-mix(in srgb, var(--mgc-red) 22%, transparent); }
-.ag-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
-.ag-site { font-size: 14.5px; letter-spacing: .02em; }
-.ag-count { font-size: 12px; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
-.ag-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.ag-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; line-height: 18px; white-space: nowrap;
-  background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink-2); }
-.ag-tag[data-tone=good] { background: color-mix(in srgb, var(--mgc-green) 15%, transparent); color: var(--mgc-green); }
-.ag-tag[data-tone=warn] { background: color-mix(in srgb, var(--mgc-gold) 16%, transparent); color: var(--mgc-gold); }
-.ag-items { list-style: none; display: grid; gap: 2px; margin: 0; padding: 0; }
-.remote-games-dialog .ag-item { display: flex !important; align-items: center; gap: 10px; width: 100%; min-height: 36px; margin: 0 !important; padding: 6px 8px !important;
-  border: 0 !important; border-radius: 9px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink) !important;
-  font: inherit !important; font-size: 13.5px !important; text-align: start; cursor: pointer; transition: background-color var(--mgc-t, .15s); }
-.remote-games-dialog .ag-item:hover { background: var(--mgc-tint) !important; }
-.remote-games-dialog .ag-item:focus-visible { outline: 2px solid var(--mgc-red-ink); outline-offset: 1px; }
-.remote-games-dialog .ag-item:disabled { opacity: .55; cursor: progress; }
-.ag-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
-.ag-action { flex: none; font-size: 12px; color: var(--mgc-ink-3); }
-.ag-item[data-direct=true] .ag-action { color: var(--mgc-green); font-weight: 600; }
-.ag-site-error { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--mgc-red-ink); overflow-wrap: anywhere; }
-.ag-line { margin: 0; font-size: 12px; color: var(--mgc-ink-2); }
+.ag-status:empty, .ag-pane [data-ag-problem]:empty, .ag-pane:not([data-searched]) .ag-credit { display: none; }
+
+/* before a search */
+.ag-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: auto 0; padding: 32px 12px 32px; text-align: center; }
+.ag-empty-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; color: var(--mgc-red-ink); background: color-mix(in srgb, var(--mgc-red) 12%, transparent); }
+.ag-empty-mark svg { width: 28px; height: 28px; }
+.ag-empty h3 { margin: 8px 0 0; font-size: 18px; letter-spacing: .03em; }
+.ag-empty > p { max-width: 440px; margin: 0; font-size: 13px; line-height: 1.7; color: var(--mgc-ink-2); }
+.ag-recent { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: 620px; margin-top: 12px; }
+.ag-recent-label { font-size: 12px; letter-spacing: .08em; color: var(--mgc-ink-3); }
+.ag-chips { display: contents; }
+.remote-games-dialog :is(.ag-chip, .ag-recent-clear, .ag-sites-link) { display: inline-flex !important; align-items: center; gap: 8px; height: 32px !important; min-height: 32px !important; margin: 0 !important;
+  padding: 0 16px !important; border-radius: 999px !important; border: 1px solid var(--mgc-line-soft) !important; background: color-mix(in srgb, var(--mgc-ink) 5%, transparent) !important;
+  box-shadow: none !important; color: var(--mgc-ink) !important; font-family: inherit !important; font-size: 13px !important; line-height: 1 !important; cursor: pointer; transition: border-color var(--mgc-t, .15s), background-color var(--mgc-t, .15s); }
+.remote-games-dialog :is(.ag-chip, .ag-sites-link):hover { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 8%, transparent) !important; }
+.remote-games-dialog .ag-recent-clear { border-color: transparent !important; background: transparent !important; color: var(--mgc-ink-3) !important; padding: 0 8px !important; }
+.remote-games-dialog .ag-sites-link { margin-top: 8px !important; color: var(--mgc-ink-2) !important; }
+.ag-sites-link svg { color: var(--mgc-gold); }
+
+/* the results: one even grid of site cards */
+.ag-results { display: grid; gap: 12px; }
+/* the module: 196px (4px rhythm) = 12 + head 20 + 8 + three 36px rows + 8 + the drawer button 32 + 8. Every card is one module, an open
+   drawer two; dense flow lets the next cards fill in beside it */
+.ag-groups { --ag-module: 196px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-rows: var(--ag-module); grid-auto-flow: row dense; gap: 12px; }
+.ag-groups:empty { display: none; }
+.ag-group { position: relative; display: grid; grid-template-rows: 20px minmax(0, 1fr) auto; gap: 8px; min-width: 0; min-height: 0; padding: 12px 12px 8px; border-radius: 16px;
+  border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); overflow: hidden; }
+.ag-group[data-expanded] { grid-row: span 2; }
+.ag-group.ag-new { animation: ag-in .22s var(--mgc-ease, ease) both; }
+.ag-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 0 4px; overflow: hidden; white-space: nowrap; }
+.ag-site { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.ag-count { flex: none; font-size: 12px; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
+.ag-tags { display: inline-flex; gap: 4px; min-width: 0; margin-inline-start: auto; overflow: hidden; }
+.ag-tag { display: inline-block; flex: none; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--mgc-ink-3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-ink) 12%, transparent); }
+.ag-tag[data-tone=good] { color: color-mix(in srgb, var(--mgc-green) 85%, var(--mgc-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-green) 30%, transparent); }
+.ag-tag[data-tone=warn] { color: color-mix(in srgb, var(--mgc-gold) 85%, var(--mgc-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-gold) 30%, transparent); }
+.ag-body { min-height: 0; overflow: hidden; }
+.ag-group[data-expanded] .ag-body { overflow: auto; overscroll-behavior: contain; }
+.ag-items { list-style: none; display: grid; gap: 0; margin: 0; padding: 0; }
+:is(.remote-games-dialog, .lo-panel) .ag-item { display: flex !important; align-items: center; gap: 8px; width: 100%; height: 36px !important; min-height: 36px !important; margin: 0 !important; padding: 0 8px !important;
+  border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink) !important;
+  font: inherit !important; font-size: 13px !important; text-align: start; cursor: pointer; transition: background-color var(--mgc-t, .15s); }
+:is(.remote-games-dialog, .lo-panel) .ag-item:hover { background: var(--mgc-tint) !important; }
+:is(.remote-games-dialog, .lo-panel) .ag-item:focus-visible { outline: 2px solid var(--mgc-red-ink); outline-offset: -2px; }
+:is(.remote-games-dialog, .lo-panel) .ag-item:disabled { opacity: .55; cursor: progress; }
+.ag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+.ag-action { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--mgc-ink-3); opacity: 0; transition: opacity var(--mgc-t, .15s); }
+.ag-item:is(:hover, :focus-visible) .ag-action { opacity: 1; }
+.ag-item[data-direct=true] .ag-action { opacity: 1; color: var(--mgc-green); }
+/* the drawer: closed it takes no room, open it slides down inside the two-module card */
+.ag-drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s var(--mgc-ease, ease); }
+.ag-drawer[data-open] { grid-template-rows: 1fr; }
+.ag-drawer > .ag-items { min-height: 0; overflow: hidden; }
+:is(.remote-games-dialog, .lo-panel) .ag-more { display: inline-flex !important; align-items: center; gap: 4px; justify-self: start; height: 32px !important; min-height: 32px !important; margin: 0 !important;
+  padding: 0 8px !important; border: 0 !important; border-radius: 999px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-2) !important;
+  font-family: inherit !important; font-size: 12px !important; line-height: 1 !important; cursor: pointer; }
+:is(.remote-games-dialog, .lo-panel) .ag-more:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
+.ag-more svg { transition: transform .28s var(--mgc-ease, ease); }
+.ag-more[aria-expanded=true] svg { transform: rotate(180deg); }
+/* what a click did: a small notice on the card's foot, over the drawer button's row */
+.ag-line { position: absolute; right: 12px; bottom: 8px; max-width: calc(100% - 24px); margin: 0; padding: 4px 12px; border-radius: 999px; font-size: 12px; line-height: 16px; color: var(--mgc-ink);
+  background: color-mix(in srgb, var(--mgc-plate-2) 94%, transparent); box-shadow: inset 0 0 0 1px var(--mgc-line-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-line:empty { display: none; }
+/* sites that found nothing or failed: one line, opened on demand */
+.ag-quiet { border-radius: 12px; border: 1px dashed var(--mgc-line-soft); }
+.ag-quiet > summary { display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: 12px; color: var(--mgc-ink-3); cursor: pointer; list-style: none; }
+.ag-quiet > summary::-webkit-details-marker { display: none; }
+.ag-quiet > summary svg { transition: transform .2s; }
+.ag-quiet[open] > summary svg { transform: rotate(180deg); }
+.ag-quiet > ul { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0 16px 12px; }
+.ag-quiet-site { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 12px; }
+.ag-quiet-site .ag-tags { margin: 0; }
+.ag-site-empty { color: var(--mgc-ink-3); }
+.ag-site-error { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 1.55; color: var(--mgc-red-ink); overflow-wrap: anywhere; }
+/* the credit: a footnote at the end of the results */
+.ag-credit { margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--mgc-line-soft); font-size: 12px; line-height: 1.6; color: var(--mgc-ink-3); text-align: center; }
+:is(.remote-games-dialog, .lo-panel) .ag-link { display: inline !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
+  color: var(--mgc-ink-2) !important; font: inherit !important; font-weight: 600 !important; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* the entry on the empty window, above the 常用下载站 block */
-.remote-games-dialog .ag-entry { display: flex !important; align-items: center; gap: 12px; width: min(720px, 100%); min-height: 56px; margin: 0 0 14px !important; padding: 10px 16px !important;
+.remote-games-dialog .ag-entry { display: flex !important; align-items: center; gap: 12px; width: min(720px, 100%); min-height: 56px; margin: 0 0 16px !important; padding: 12px 16px !important;
   border-radius: 14px !important; border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft)) !important; background: var(--mgc-glass, transparent) !important; color: var(--mgc-ink) !important;
   font: inherit !important; text-align: start; cursor: pointer; transition: border-color var(--mgc-t, .15s), background-color var(--mgc-t, .15s); }
 .remote-games-dialog .ag-entry:hover { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent) !important; }
 .ag-entry svg { flex: none; color: var(--mgc-red-ink); }
-.ag-entry span { display: grid; gap: 2px; }
+.ag-entry span { display: grid; gap: 4px; }
 .ag-entry strong { font-size: 14px; }
 .ag-entry small { font-size: 12px; color: var(--mgc-ink-3); }
 @keyframes ag-in { from { opacity: 0; transform: translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .ag-group { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ag-group.ag-new { animation: none; } .ag-drawer, .ag-more svg { transition: none; } }
+
+/* 2026-12-14 the library's main search box, online part (web/library-online.js): a glass panel under the capsule. Folded it is one
+   line (在线 · status); open it holds the same site cards as the window and scrolls inside the room left under the capsule. */
+.lo-panel { position: absolute; z-index: 7; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: var(--lo-room, 60vh); border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink) 12%, transparent); background: color-mix(in srgb, var(--mgc-plate) 82%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent), 0 18px 48px rgb(0 0 0 / .35);
+  color: var(--mgc-ink); animation: lo-in .22s var(--mgc-ease, ease) both; }
+.lo-panel[hidden] { display: none; }
+.lo-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px; }
+.lo-panel .lo-toggle { display: flex !important; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 40px !important; min-height: 0 !important; margin: 0 !important; padding: 0 12px !important;
+  border: 0 !important; border-radius: 12px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 13px/1 var(--mgc-ui, inherit) !important; text-align: start; cursor: pointer; }
+.lo-panel .lo-toggle:hover { background: var(--mgc-tint) !important; }
+.lo-toggle > svg:first-child { color: var(--mgc-gold); flex: none; }
+.lo-toggle strong { font-size: 13px; letter-spacing: .06em; }
+.lo-status { flex: 1; min-width: 0; color: var(--mgc-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lo-panel[data-state=searching] .lo-status::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 8px; border-radius: 50%; background: var(--mgc-gold); vertical-align: 2px; animation: lo-pulse 1s ease-in-out infinite; }
+.lo-toggle > svg:last-child { flex: none; color: var(--mgc-ink-3); transition: transform .2s; }
+.lo-panel[data-open] .lo-toggle > svg:last-child { transform: rotate(180deg); }
+.lo-panel .lo-all { flex: none; height: 32px !important; min-height: 0 !important; margin: 0 !important; padding: 0 12px !important; border-radius: 999px !important; border: 1px solid var(--mgc-line-soft) !important;
+  background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-2) !important; font: 12px/1 var(--mgc-ui, inherit) !important; cursor: pointer; }
+.lo-panel .lo-all:hover { color: var(--mgc-ink) !important; border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent) !important; }
+.lo-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 16px 12px; display: grid; gap: 12px; align-content: start; }
+.lo-panel:not([data-open]) .lo-body { display: none; }
+.lo-panel .ag-groups { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.lo-fails { margin: 0; font-size: 12px; color: var(--mgc-red-ink); }
+.lo-credit { margin: 0; font-size: 12px; color: var(--mgc-ink-3); text-align: center; }
+/* the library's own 「没有找到」 line gives way to the online part */
+.main.lo-on .library-empty-hint { visibility: hidden; }
+/* 2026-12-15 统一库（管理视图）：在线结果放在主区的工具条下面，随页面滚动（library-online.js dock） */
+.lo-panel[data-docked] { position: relative; z-index: auto; max-height: none; margin: 0 0 16px; }
+.lo-panel[data-docked] .lo-body { overflow: visible; }
+@keyframes lo-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes lo-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .lo-panel { animation: none; } .lo-panel[data-state=searching] .lo-status::before { animation: none; } .lo-toggle > svg:last-child { transition: none; } }

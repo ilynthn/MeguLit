@@ -86,10 +86,19 @@ static std::map<void*,Panel> panels; // All panel events and canvas callbacks ru
 // UnityEngine.cpp: told each label whose place was reported (draw.unityChoiceHide draws it at alpha 0, Il2cppUiHide.h ChoiceLabel)
 static void (*LabelPlaced)(void *label,void *panel,const std::wstring &id,const std::wstring &caption)=nullptr;
 static bool enabled;
+// A collected panel can no longer send the normal remove/clear callbacks.
+// Its old address is only an identifier here, never dereference it.
+static void Retire(void *key){
+  Removed(key,{});
+  Msg::Log(L"ToMe_NANICHOICE clear\t%p",key);
+}
 static void Added(void *self,const std::wstring &id,const std::wstring &text){
   if(!enabled)return;
+  auto old=panels.find(self);
+  if(old!=panels.end()&&old->second.handle&&!meta.target(old->second.handle))Retire(self);
   auto &p=panels[self];
   if(!p.handle)p.handle=meta.weak(self,false);
+  if(!p.handle){panels.erase(self);return;}
   auto &entry=p.buttons[id];
   if(entry.text==text)return;
   entry.forget();entry={text,{}};p.dirty=true;
@@ -229,7 +238,7 @@ static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
   if(sw<=0||sh<=0)return;
   for(auto it=panels.begin();it!=panels.end();){
     auto &p=it->second;void *self=meta.target(p.handle);auto key=(it++)->first;
-    if(!self){Removed(key,{});continue;}
+    if(!self){Retire(key);continue;}
     if(!p.visible)continue;
     int n=Value<int>(Property(Property(self,"get_transform"),"get_childCount"));
     bool discover=p.dirty||p.childCount!=n;
