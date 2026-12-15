@@ -35,10 +35,23 @@ function fixture(t){
  const write=(name,lines)=>{const file=path.join(dir,name);fs.writeFileSync(file,lines.join('\r\n')+'\r\n');return file;};
  return {root,dir,exe,write,compiled:WIN&&fs.existsSync(CSC)};
 }
-const shortcut=(file,{target,args='',cwd=''})=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
- /* only the parts given are set: WScript.Shell refuses an empty one on some Windows builds (CI: 「Value does not fall within the expected range」) */
- "$ErrorActionPreference='Stop';$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK_FILE);$s.TargetPath=$env:LNK_TARGET;if($env:LNK_ARGS){$s.Arguments=$env:LNK_ARGS};if($env:LNK_CWD){$s.WorkingDirectory=$env:LNK_CWD};$s.Save()"],
- {windowsHide:true,env:{...process.env,LNK_FILE:file,LNK_TARGET:target,LNK_ARGS:args,LNK_CWD:cwd}});
+/* shortcuts are written through IShellLinkW, the Unicode interface Explorer uses: WScript.Shell refused a target in a folder
+   named 体験版 on the English-locale CI runner (「Value does not fall within the expected range」) */
+const MAKE_LINK=`using System;using System.Text;using System.Runtime.InteropServices;using System.Runtime.InteropServices.ComTypes;
+[ComImport,Guid("00021401-0000-0000-C000-000000000046")] class ShellLink{}
+[ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("000214F9-0000-0000-C000-000000000046")]
+interface IShellLinkW{
+ void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)]StringBuilder f,int n,IntPtr fd,int fl);void GetIDList(out IntPtr p);void SetIDList(IntPtr p);
+ void GetDescription([Out,MarshalAs(UnmanagedType.LPWStr)]StringBuilder s,int n);void SetDescription([MarshalAs(UnmanagedType.LPWStr)]string s);
+ void GetWorkingDirectory([Out,MarshalAs(UnmanagedType.LPWStr)]StringBuilder s,int n);void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)]string s);
+ void GetArguments([Out,MarshalAs(UnmanagedType.LPWStr)]StringBuilder s,int n);void SetArguments([MarshalAs(UnmanagedType.LPWStr)]string s);
+ void GetHotkey(out short k);void SetHotkey(short k);void GetShowCmd(out int c);void SetShowCmd(int c);
+ void GetIconLocation([Out,MarshalAs(UnmanagedType.LPWStr)]StringBuilder s,int n,out int i);void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)]string s,int i);
+ void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)]string s,int r);void Resolve(IntPtr h,int f);void SetPath([MarshalAs(UnmanagedType.LPWStr)]string s);}
+static class P{[STAThread]static int Main(string[] a){var l=(IShellLinkW)new ShellLink();l.SetPath(a[1]);if(a[2].Length>0)l.SetArguments(a[2]);if(a[3].Length>0)l.SetWorkingDirectory(a[3]);((IPersistFile)l).Save(a[0],true);return 0;}}`;
+const shortcut=(f,file,{target,args='',cwd=''})=>{const tool=path.join(f.root,'MakeLink.exe');
+ if(!fs.existsSync(tool)){fs.writeFileSync(path.join(f.root,'MakeLink.cs'),MAKE_LINK);const r=spawnSync(CSC,['-nologo','-out:'+tool,path.join(f.root,'MakeLink.cs')],{windowsHide:true,encoding:'utf8',timeout:120000});assert.equal(r.status,0,r.stdout+r.stderr);}
+ execFileSync(tool,[file,target,args,cwd],{windowsHide:true});};
 const readOut=async(file,timeout=20000)=>{const end=Date.now()+timeout;while(Date.now()<end){try{const text=fs.readFileSync(file,'utf8');if(/pid=\d+/.test(text))return Object.fromEntries(text.trim().split(/\r?\n/).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)]));}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('the stand-in game never ran');};
 const save=(root,request)=>{const r=spawnSync(process.execPath,['-e',"require('./services/bridge.cjs').dispatch(JSON.parse(process.argv[1])).then(v=>{process.stdout.write(JSON.stringify(v));process.exit(0)},e=>{process.stdout.write('ERR '+e.message);process.exit(1);})",
  JSON.stringify({action:'save_game',title:'Some Game',...request})],{cwd:path.resolve(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root},encoding:'utf8',windowsHide:true});return r.stdout;};
@@ -74,11 +87,11 @@ test('the script is read for the game program, its arguments, folder and variabl
  assert.equal(LS.plan(outer).exe,f.exe,'a script that calls another script');
  assert.equal(LS.plan(path.join(f.dir,'missing.bat')),null);
  assert.equal(LS.plan(f.exe),null,'an .exe is no launch script');
- if(!WIN)return;
+ if(!f.compiled)return;
  const toExe=path.join(f.root,'Game.lnk'),work=path.join(f.dir,'tools');
- shortcut(toExe,{target:f.exe,args:'-windowed "full screen"',cwd:work});
+ shortcut(f,toExe,{target:f.exe,args:'-windowed "full screen"',cwd:work});
  assert.deepEqual((({file,fileArgs,fileCwd,exe,args})=>({file,fileArgs,fileCwd,exe,args}))(LS.plan(toExe)),{file:f.exe,fileArgs:['-windowed','full screen'],fileCwd:work,exe:f.exe,args:['-windowed','full screen']},'a shortcut: its target, arguments and folder');
- const toBat=path.join(f.root,'Script.lnk');shortcut(toBat,{target:main});
+ const toBat=path.join(f.root,'Script.lnk');shortcut(f,toBat,{target:main});
  assert.deepEqual((({file,exe})=>({file,exe}))(LS.plan(toBat)),{file:main,exe:f.exe},'a shortcut to a script starts the script and reaches its game');
 });
 
