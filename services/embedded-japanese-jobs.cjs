@@ -31,6 +31,13 @@ function assertLaunchSafe(dir,restore=false){
  if(locked(dir))throw Error('EMBEDDED_JOB_BUSY');
  if(recoveryPending(dir))throw Error('EMBEDDED_RECOVERY_REQUIRED');
 }
+function restoreLaunchScripts(dir){
+ const tx=require('../core/launch-script-transaction.cjs');
+ if(!tx.hasJournal(dir))return;
+ assertLaunchSafe(dir,true);
+ // A release change leaves the journal intact. Never let another undo consume it.
+ if(tx.hasJournal(dir))throw Error('LAUNCH_SCRIPT_CONFLICT');
+}
 function reserveLegacyWrite(dir){
  if(active(dir).length)throw Error('EMBEDDED_JOB_BUSY');
  assertLaunchSafe(dir,true);
@@ -156,4 +163,4 @@ async function runLegacy(id,dir,{operation,requestId,background=false},perform){
  if(background&&job){work.catch(()=>{});return dto(job);}
  return work;
 }
-module.exports={start,status,cancel,known,runLegacy,assertLaunchSafe,reserveLegacyWrite,reserveLaunch,_internal:{jobs,requests,legacyWrites,launches,active,MAX_REQUESTS}};
+module.exports={start,status,cancel,known,runLegacy,assertLaunchSafe,restoreLaunchScripts,reserveLegacyWrite,reserveLaunch,_internal:{jobs,requests,legacyWrites,launches,active,MAX_REQUESTS}};

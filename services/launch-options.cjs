@@ -72,11 +72,19 @@ function save(db,root,id,request,runtime){
  write(root,options);
  return get(db,root,id);
 }
-async function setDefault(root,runtime,enabled){
+async function setDefault(root,runtime,enabled,db){
  if(typeof enabled!=='boolean')throw Error('LAUNCH_MODE_INVALID');
  if(enabled&&libraryOnly(root))throw Error('LIBRARY_ONLY');
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
  const options=read(root);
+ if(!enabled&&db){
+  const {restoreLaunchScripts}=require('./embedded-japanese-jobs.cjs');
+  const dirs=new Set();
+  for(const {executable} of db.prepare("SELECT DISTINCT executable FROM games WHERE executable<>''").all()){
+   if(path.isAbsolute(executable))dirs.add(path.dirname(executable));
+  }
+  for(const dir of dirs)restoreLaunchScripts(dir);
+ }
  write(root,{...options,learningMode:enabled});
  if(runtime){
   runtime.defaultLearning=enabled;

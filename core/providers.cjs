@@ -183,7 +183,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     /* 2026-11-29 the game profile (core/game-memory.cjs): the characters and terms of this line and its previous lines, for the LLM
        engines that take the JSON request (sendsMemory: not DeepL, not Sakura, whose prompt format is its own). memoryTokens 0
        sends none (the saver preset); the explanation sent with it counts toward memoryTokens. */
-    const wrongScript = result => lang !== 'ko' && sanity.foreignScript(result, text);
+    const wrongScript = result => studyLanguages.base(lang) !== 'ko' && sanity.foreignScript(result, text);
     const memory = require('./game-memory.cjs');
     const memoryTokens = (options.memoryTokens === undefined || options.memoryTokens === null ? memory.EXCERPT.tokens : Math.max(0,Number(options.memoryTokens)||0));
     const withMemory = sendsMemory(options.provider) && !ownFormat && !!options.gameMemory && memoryTokens > 0;
