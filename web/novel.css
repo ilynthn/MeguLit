@@ -1344,7 +1344,21 @@ html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !
   font-size: 12.5px;
   color: var(--g-t1, #f3f3f5);
 }
+.nv-reception-menu form { display: grid; gap: 8px; }
 .nv-reception-menu label { line-height: 1.5; }
+.nv-pair-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nv-pair-picker { min-width: 0; }
+.nv-pair-picker input {
+  box-sizing: border-box; width: 100%; padding: 8px 12px; border-radius: 999px; color: inherit; font: inherit;
+  background: var(--nv-glass); border: 1px solid var(--nv-glass-line); backdrop-filter: var(--nv-glass-blur);
+}
+.nv-pair-results { margin-top: 8px; max-height: min(24vh, 200px); overflow: auto; overscroll-behavior: contain; }
+.nv-pair-results button[data-nv-partner] {
+  display: grid; width: 100%; gap: 4px; padding: 8px 12px; color: inherit; background: transparent;
+  font: inherit; text-align: start; overflow-wrap: anywhere; border: none; border-radius: 16px; cursor: pointer;
+}
+.nv-pair-results button:is(:hover, :focus-visible) { background: var(--nv-glass); }
+.nv-pair-results small { opacity: .75; font-size: 12px; }
 .nv-manga-row { display: flex; gap: 8px; }
 .nv-manga-row input {
   flex: 1 1 auto;
@@ -1364,7 +1378,7 @@ html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !
    分类下拉、语言版本、简介「展开」、来源链接、评分卡「…」、复制路径、关联按钮。分类下拉的菜单走 data-select-glass，
    用游戏详情页简介来源那套毛玻璃菜单（detail.css）。全局控件层（controls-b.css）的选择器带 8 个 ID，这里挂在同一个根下才压得过。 */
 html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7):not(#mgc8) body .main .nv-book-detail {
-  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-reception-more > summary) {
+  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary) {
     display: inline-flex !important;
     align-items: center;
     gap: 6px;
@@ -1386,13 +1400,13 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
     white-space: nowrap;
     transition: border-color .2s, background-color .2s, box-shadow .2s, color .2s, transform .2s !important;
   }
-  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-reception-more > summary):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled),
+  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled),
   & .nv-reception-more[open] > summary {
     border-color: color-mix(in srgb, var(--t-red, #a8232f) 55%, transparent) !important;
     background: linear-gradient(180deg, color-mix(in srgb, var(--t-red, #a8232f) 22%, transparent), color-mix(in srgb, var(--t-red, #a8232f) 8%, transparent)) !important;
     box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), 0 8px 22px color-mix(in srgb, var(--t-red, #a8232f) 22%, transparent) !important;
   }
-  & :is(.synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-reception-more > summary):active:not(:disabled) { transform: scale(.97); }
+  & :is(.synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary):active:not(:disabled) { transform: scale(.97); }
   /* 下拉：右侧留出箭头位置，箭头居中 */
   & .nv-category-edit .select-trigger { padding: 0 32px 0 14px !important; }
   & .nv-category-edit .select-trigger::after { top: 50% !important; right: 14px !important; margin-top: -5px; }
