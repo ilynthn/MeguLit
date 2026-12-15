@@ -10,7 +10,7 @@ import { openPageView, shelfPages, websitePages } from './novel-page-view.js';
 import { bindDetailHead, detailHeadHTML, detailStickyHTML } from './detail-head.js';
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { novelOnlineLabels } from './novel-online.js';
-import { plainCover } from './novel-shelf.js';
+import { plainCover, reducedMotion } from './novel-shelf.js';
 import { cardify } from './holo-card.js';
 
 const messages = {
@@ -322,7 +322,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   /* 能直接下载正文的：网页书源、自定义书源的 PDF / EPUB；其余（图书目录、格式不支持）到现有书源找正文 */
   const downloads = () => Boolean(website) || supportsImport();
   const cleanups = [cardify(select('.nv-detail-cover')), bindDetailHead(select('.dh'), { locale, toast, sticky: select('[data-dh-sticky]'),
-    onInfo: () => select('.nv-detail-side').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) })];
+    onInfo: () => select('.nv-detail-side').scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) })];
   let disposeSynopsis;
   signal.addEventListener('abort', () => { disposeSynopsis?.(); for (const cleanup of cleanups) cleanup?.(); }, { once: true });
 
