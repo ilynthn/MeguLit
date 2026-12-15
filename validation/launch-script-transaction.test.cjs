@@ -6,10 +6,10 @@ const tx=require('../core/launch-script-transaction.cjs');
 const restore=require('../core/japanese-restore.cjs')._internal;
 const jobs=require('../services/embedded-japanese-jobs.cjs');
 const idle={running:()=>false};
-function fixture(t){
+function fixture(t,{native=false}={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'language-transaction-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}));
- t.mock.method(restore,'gameRunning',idle.running);
+ if(!native)t.mock.method(restore,'gameRunning',idle.running);
  const scenes=['data/Map001.json','data/CommonEvents.json'];
  const at=file=>path.join(dir,file),read=file=>fs.readFileSync(at(file),'utf8');
  fs.mkdirSync(at('data'));fs.mkdirSync(at('save'));
@@ -88,6 +88,44 @@ test('a damaged before-image or an independently edited file stops recovery befo
  assert.equal(f.read('data/CommonEvents.json'),'independent');
  fs.writeFileSync(f.at('data/CommonEvents.json'),'baseline');
  tx.recover(f.dir,idle);f.expect('baseline');
+});
+test('a game started during backup or immediately before an atomic rename is never written to',t=>{
+ const f=fixture(t);
+ let checks=0;
+ assert.throws(()=>tx.begin(f.dir,f.plan('ko'),{running:()=>++checks>=2}),/GAME_RUNNING/);
+ f.expect('baseline');assert.equal(tx.hasJournal(f.dir),false);
+ const rename=fs.renameSync;let running=false;
+ t.mock.method(fs,'renameSync',(from,to)=>{
+  if(to===f.at('data/Map001.json')&&!running){running=true;throw Object.assign(Error('retry'),{code:'EBUSY'});}
+  return rename(from,to);
+ });
+ assert.throws(()=>tx.begin(f.dir,f.plan('ko'),{running:()=>running}),/GAME_RUNNING/);
+ f.expect('baseline');
+ assert.deepEqual(fs.readdirSync(f.at('data')).sort(),['CommonEvents.json','Map001.json']);
+});
+test('a game started after one file blocks the next write and undo until the process has exited',t=>{
+ const f=fixture(t);
+ let checks=0;const running=()=>++checks>=3;
+ assert.throws(()=>tx.begin(f.dir,f.plan('fr'),{running}),/LAUNCH_SCRIPT_RECOVERY/);
+ assert.equal(f.read('data/Map001.json'),'fr');assert.equal(f.read('data/CommonEvents.json'),'baseline');
+ assert.throws(()=>tx.recover(f.dir,{running}),/LAUNCH_SCRIPT_RECOVERY/);
+ assert.equal(f.read('data/Map001.json'),'fr');assert.equal(f.read('data/CommonEvents.json'),'baseline');
+ tx.recover(f.dir,idle);f.expect('baseline');
+});
+test('an inaccessible process identity cannot be treated as an absent game',t=>{
+ const f=fixture(t,{native:true}),cp=require('node:child_process');
+ const exists=fs.existsSync;
+ t.mock.method(fs,'existsSync',file=>path.basename(file)==='GameProcess.exe'||exists(file));
+ for(const deny of ['unknown','EACCES']){
+  const mock=t.mock.method(cp,'execFileSync',exe=>{
+   if(/powershell/i.test(exe))return '';
+   if(deny==='unknown')return 'unknown';
+   throw Object.assign(Error('inaccessible'),{code:deny});
+  });
+  assert.throws(()=>tx.begin(f.dir,f.plan('en')),/PROCESS_QUERY_FAILED/);
+  mock.mock.restore();
+  f.expect('baseline');assert.equal(tx.hasJournal(f.dir),false);
+ }
 });
 test('a running game, protected targets, aliases and a stale build cannot create a partial switch',t=>{
  const f=fixture(t);
