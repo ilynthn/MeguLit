@@ -31,13 +31,26 @@ function menuItem(raw,win){let rec=null;try{rec=require('../core/text-paths.cjs'
    goes through Windows OCR (services/cold-ocr.ps1, Japanese); a line that reads like 「はじめから / New Game」 (OCR is rough on
    decorated fonts: は し め 力 、 ら) becomes a 'button' item for the driver; 「つづきから / ロード」 lines never do */
 const LOCATE_TRIES=3;
-const OCR_CONFIRM=/^(決定|[OＯ][KＫ])$/i,OCR_EVERY=20000,OCR_START=/^[はハ][しじシジ]め|^[始最]初から|new.?game|ニューゲ|ゲーム開始|^start$|^\*?新[游遊][戏戲成双]|^开始游戏|^開始遊戲/i,OCR_NOT=/[続つ][づきけ]|ロード|load|continue|コンティ/i;
+const OCR_CONFIRM=/^(決定|[OＯ][KＫ])$/i,OCR_EVERY=20000,OCR_START=/^[はハ][しじシジ]め|^[始最]初から|^開始$|new.?game|ニューゲ|ゲーム開始|^start$|^\*?新[游遊][戏戲成双]|^开始游戏|^開始遊戲/i,OCR_NOT=/[続つ][づきけ]|ロード|load|continue|コンティ/i;
 /* 2026-11-27 a Chinese title menu (千恋＊万花 Steam copy left in Simplified Chinese: 「新游戏」, Japanese OCR reads 新游成 / *新游双) */
 /* a name entry (オルフレール: 「主人公の名前を入力してください」, buttons 決定 / デフォルト / タイトルへ) keeps the default name: its 「決定」
    is read, or placed one button step left of 「デフォルト」 on the same row (step = distance to 「タイトルへ」, else twice the label
    width: decorated 「決 定」 is the one label OCR never reads). 「はい」 only under 「よろしいですか」 */
 const OCR_NAME=/名前?[をの]?.{0,2}[入人][力カ]|名前/,OCR_DEFAULT=/^[デテ][フ][ォオ].{0,3}[トド]$|^default$/i,OCR_TITLE=/^タイト.{0,2}[ヘへペ]$/,OCR_SURE=/よろし|宜し/,OCR_YES=/^はい$/;
-function ocrItems(lines){const out=[],ls=(Array.isArray(lines)?lines:[]).map(l=>({...l,t:String(l?.text||'').replace(/[\s、。・〃″'"`,.]/g,'')})).filter(l=>l.t&&l.w>0&&l.h>0);
+/* 2026-12-15 (あやかしびと 体験版, ShiinaRio: buttons 「開　始」「再　開」「環　境」「饗　宴」「終　了」 stacked in one column, letters spaced
+   wide; Windows OCR read the two letter columns as vertical lines 「開再環饗終」「始開境宴了」 and the driver never left the title): a line of
+   at least three words standing one under another is a column; the words of all columns are put back in rows (same height), and a row
+   splits where the gap is wider than two and a half letters. -> the lines with the columns replaced by those rows */
+function columnRows(lines){const cx=w=>w.x+w.w/2,cy=w=>w.y+w.h/2;
+ const column=l=>{const ws=(Array.isArray(l?.words)?l.words:[]).filter(w=>String(w?.text||'').trim()&&w.w>0&&w.h>0);if(ws.length<3)return null;
+  for(let i=1;i<ws.length;i++){const a=ws[i-1],b=ws[i];if(cy(b)-cy(a)<Math.max(a.h,b.h)*0.8||Math.abs(cx(b)-cx(a))>Math.max(a.w,b.w))return null;}return ws;};
+ const keep=[],words=[];for(const l of Array.isArray(lines)?lines:[]){const ws=column(l);if(ws)words.push(...ws.map(w=>({...w,pass:l.pass})));else keep.push(l);}
+ const rows=[];for(const w of words.sort((a,b)=>cy(a)-cy(b))){const r=rows.find(r=>Math.abs(r.cy-cy(w))<Math.max(r.h,w.h)/2);if(r)r.ws.push(w);else rows.push({cy:cy(w),h:w.h,ws:[w]});}
+ const line=run=>{const x=Math.min(...run.map(w=>w.x)),y=Math.min(...run.map(w=>w.y));return {text:run.map(w=>String(w.text).trim()).join(''),x,y,w:Math.max(...run.map(w=>w.x+w.w))-x,h:Math.max(...run.map(w=>w.y+w.h))-y,pass:run[0].pass,words:run};};
+ for(const r of rows){const ws=r.ws.sort((a,b)=>a.x-b.x);let run=[ws[0]];
+  for(const w of ws.slice(1)){const p=run[run.length-1];if(w.x-(p.x+p.w)>Math.max(p.w,w.w)*2.5){keep.push(line(run));run=[w];}else run.push(w);}keep.push(line(run));}
+ return keep;}
+function ocrItems(lines){const out=[],ls=columnRows(lines).map(l=>({...l,t:String(l?.text||'').replace(/[\s、。・〃″'"`,.]/g,'')})).filter(l=>l.t&&l.w>0&&l.h>0);
  const item=(l,text,extra={})=>({role:'button',text,ocr:l.t.slice(0,40),x:l.x|0,y:l.y|0,w:l.w|0,h:l.h|0,...extra});
  for(const l of ls){if(OCR_NOT.test(l.t))continue;if(OCR_START.test(l.t))out.push(item(l,'はじめから'));else if(OCR_CONFIRM.test(l.t))out.push(item(l,'決定'));}
  if(ls.some(l=>OCR_SURE.test(l.t)))for(const l of ls)if(OCR_YES.test(l.t))out.push(item(l,'決定'));

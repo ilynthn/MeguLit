@@ -42,10 +42,14 @@ function Read-Lines([string]$file,[double]$scale,[string]$pass,[int]$ox=0,[int]$
   $x=($ws|ForEach-Object{$_.BoundingRect.X}|Measure-Object -Minimum).Minimum;$y=($ws|ForEach-Object{$_.BoundingRect.Y}|Measure-Object -Minimum).Minimum
   $r=($ws|ForEach-Object{$_.BoundingRect.X+$_.BoundingRect.Width}|Measure-Object -Maximum).Maximum;$b=($ws|ForEach-Object{$_.BoundingRect.Y+$_.BoundingRect.Height}|Measure-Object -Maximum).Maximum
   if([Math]::Abs($angle) -gt 0.3){$mx=($x+$r)/2-$cx;$my=($y+$b)/2-$cy;$nx=$cx+$mx*[Math]::Cos($rad)-$my*[Math]::Sin($rad);$ny=$cy+$mx*[Math]::Sin($rad)+$my*[Math]::Cos($rad);$hw=($r-$x)/2;$hh=($b-$y)/2;$x=$nx-$hw;$r=$nx+$hw;$y=$ny-$hh;$b=$ny+$hh}
-  [pscustomobject]@{text=$line.Text;x=[int]($x/$scale)+$ox;y=[int]($y/$scale)+$oy;w=[int](($r-$x)/$scale);h=[int](($b-$y)/$scale);pass=$pass}}}
+  # 2026-12-15 (あやかしびと 体験版: buttons 「開　始」「再　開」… stacked, letters spaced wide, read as two vertical lines) each word box too,
+  # so services/cold-test-run.cjs can rebuild the rows; centres turned back like the line box
+  $words=@($ws|ForEach-Object{$q=$_.BoundingRect;$wx=$q.X;$wy=$q.Y;if([Math]::Abs($angle) -gt 0.3){$mx=$q.X+$q.Width/2-$cx;$my=$q.Y+$q.Height/2-$cy;$wx=$cx+$mx*[Math]::Cos($rad)-$my*[Math]::Sin($rad)-$q.Width/2;$wy=$cy+$mx*[Math]::Sin($rad)+$my*[Math]::Cos($rad)-$q.Height/2}
+   [pscustomobject]@{text=$_.Text;x=[int]($wx/$scale)+$ox;y=[int]($wy/$scale)+$oy;w=[int]($q.Width/$scale);h=[int]($q.Height/$scale)}})
+  [pscustomobject]@{text=$line.Text;x=[int]($x/$scale)+$ox;y=[int]($y/$scale)+$oy;w=[int](($r-$x)/$scale);h=[int](($b-$y)/$scale);pass=$pass;words=$words}}}
 $src=(Resolve-Path -LiteralPath $Picture).Path
 $out=@(Read-Lines $src 1 'plain')
 $dir=[IO.Path]::Combine([IO.Path]::GetTempPath(),'megulit-cold-ink-'+[Guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $dir|Out-Null
 try{foreach($t in [ColdInk]::Tiles($src,$dir,640,120,60,3)){$p=$t.Split('|');$out+=@(Read-Lines $p[0] 3 'ink' ([int]$p[1]) ([int]$p[2]))}}catch{}finally{Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue}
-$json=ConvertTo-Json -InputObject @($out) -Compress
+$json=ConvertTo-Json -InputObject @($out) -Compress -Depth 4
 [Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Out.Write($json)

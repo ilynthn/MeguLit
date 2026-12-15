@@ -109,13 +109,17 @@ function stopNow(why){const c=current;if(!c?.stop)return false;c.stop(why).catch
 
 /* -> {verdict, why, ...}; deps for tests: {runner(opts)->result, report, upload, now} */
 /* ignoreInput / visible (tools/megulit-adapter (cold stage) only, unattended): ColdDesk does not end the run on GetLastInputInfo changes / runs the game on the visible desktop */
-async function testOne(root,game,{budgetMs,ignoreInput=false,visible=false,localeEmulator=null,ocrMenu=false,driver=null,hideProbe=false,choiceLocate=false,inputFallback=null,deps={}}={}){const s=load(root),id=game.exeKey||'id:'+game.id,now=deps.now||Date.now;const t0=now();
+/* unguardedCopy (tools/megulit-adapter (cold stage) only, on its own copy of the game, tools/game-copies.cjs): a game whose saves have no
+   place the guard can find (2026-12-15 あやかしびと 体験版, ShiinaRio 2.34: settings and saves in the registry) still runs; the copy is
+   ours, and the result says saves:'unguarded'. The idle cold test on a user's PC never passes it: no save place, no test */
+async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false,visible=false,localeEmulator=null,ocrMenu=false,driver=null,hideProbe=false,choiceLocate=false,inputFallback=null,deps={}}={}){const s=load(root),id=game.exeKey||'id:'+game.id,now=deps.now||Date.now;const t0=now();
  const block=(why)=>{const st=load(root);st.blocked[id]={why,at:new Date(now()).toISOString(),title:game.title};note(st,{game:game.title,blocked:why});save(root,st);return {verdict:'blocked',why};};
  const steam=steamOf(game);
  if(steam&&!steam.appid)return block('steam-appid-unknown');
  if(steam&&!(deps.steamRunning||steamRunning)())return {verdict:'skipped',why:'steam-not-running'};
- const located=(deps.locate||Saves.locate)({exe:game.exe,engine:game.engine,title:game.title},deps.env||process.env);
- if(!located.ok)return block('no-save-place');
+ let located=(deps.locate||Saves.locate)({exe:game.exe,engine:game.engine,title:game.title},deps.env||process.env);
+ if(!located.ok&&!unguardedCopy)return block('no-save-place');
+ const unguarded=!located.ok;if(unguarded)located={ok:true,places:[],loose:{folder:path.dirname(game.exe),names:[]},why:'',game:{exe:game.exe,title:game.title||'',titles:game.titles||[]}};
  const auto=require('../core/auto-profile.cjs');const key=game.exeKey||await auto.exeKey(root,game.exe);
  if(deps.startAllowed&&!await deps.startAllowed())return {verdict:'skipped',why:'not-idle'};
  if(require('./background-games.cjs').blocked())return {verdict:'skipped',why:'foreground'};
@@ -145,7 +149,7 @@ async function testOne(root,game,{budgetMs,ignoreInput=false,visible=false,local
  let seedSettings=null;if(profile?.seedStatus)try{seedSettings=require('../core/profiles/seed.cjs').seeds().games.find(g=>g.key===profile.gameKey)?.settings||null;}catch{}
  const scored=Score.score(events,{profile,seedSettings});
  const v=Score.verdict(scored,{stopped:result?.stopped||'',black:!!result?.black,relaunched:!!result?.relaunched});
- const out={verdict:v.verdict,why:v.why,lines:scored.lines,measured:scored.measured,near:scored.near,mode:scored.mode,end:result?.end||'',restored:restored?.ok!==false,unknownWrites:unknown.length,runDir};
+ const out={verdict:v.verdict,why:v.why,lines:scored.lines,measured:scored.measured,near:scored.near,mode:scored.mode,end:result?.end||'',restored:restored?.ok!==false,unknownWrites:unknown.length,...(unguarded?{saves:'unguarded'}:{}),runDir};
  /* bookkeeping: a stopped run is tried again another time; restore trouble or unguarded writes: never again on this PC */
  const st=load(root);const day=Cond.dayOf(t0);st.days[day]=st.days[day]||{ms:0,games:0};st.days[day].ms+=ms;if(result?.pid)st.days[day].games++;
  if(v.verdict==='inconclusive'&&String(v.why).startsWith('stopped:'))st.tested[id]={at:new Date(t0).toISOString(),verdict:'stopped',why:v.why};

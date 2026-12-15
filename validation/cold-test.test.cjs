@@ -212,6 +212,9 @@ test('service: a stopped run is retried later; no save place blocks; a Steam bui
  assert.equal(Pick.candidates([{...game,seedStatus:'skeleton'}],{state:svc.load(P.root)}).length,1,'tried again');
  const bare=path.join(P.base,'Games','Bare');fs.mkdirSync(bare,{recursive:true});fs.writeFileSync(path.join(bare,'Bare.exe'),'MZ');
  const b=await svc.testOne(P.root,{id:'9',title:'Bare',exe:path.join(bare,'Bare.exe'),exeKey:H('4')},{deps:{env:P.env,runner:async()=>{throw new Error('must not run');}}});assert.deepEqual(b,{verdict:'blocked',why:'no-save-place'});
+ /* 2026-12-15 (あやかしびと 体験版, ShiinaRio: saves in the registry) MeguLit-Adapter on its own copy runs it and says the saves were not guarded */
+ let ranBare=false;const u=await svc.testOne(P.root,{id:'10',title:'Bare',exe:path.join(bare,'Bare.exe'),exeKey:H('6')},{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,report:async()=>({}),runner:async o=>{ranBare=true;fs.mkdirSync(o.runDir,{recursive:true});return {cleanupConfirmed:true,pid:9,shots:[]};}}});
+ assert.equal(ranBare,true,JSON.stringify(u));assert.equal(u.saves,'unguarded');assert.equal(u.restored,true);
  fs.writeFileSync(path.join(P.game,'steam_api64.dll'),'MZ Valve Corporation');
  const s=await svc.testOne(P.root,{...game,steamAppId:'1144400'},{deps:{env:P.env,steamRunning:()=>false,runner:async()=>{throw new Error('must not run');}}});assert.deepEqual(s,{verdict:'skipped',why:'steam-not-running'});
  /* with Steam running: the app id is there for the run and gone after (the game still goes through Steam) */
