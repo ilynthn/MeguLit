@@ -35,7 +35,42 @@
   return null;
  }
  /* the scrolling translation box a text node sits in (its hit regions are cut to what shows) */
- function scrollContainerOf(node){for(let n=node?.closest('.megulit-cn-output,.megulit-cn-row');n&&!n.matches('.sentence-window');n=n.parentElement)if(n.matches('.megulit-cn-output,.megulit-cn-row')&&scrolling(n))return n;return null;}
+ function scrollContainerOf(node){
+  const n=node?.closest('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice');
+  for(let box=n;box;box=box.parentElement?.closest('.megulit-cn-row,.megulit-ocr-notice'))if(scrolling(box))return box;
+  return null;
+ }
+ // The bottom edge of a notice moves through two paragraphs with different pitches.
+ function scrollNotice(box,steps){
+  const top=box.scrollTop,max=box.scrollHeight-box.clientHeight,bottom=box.getBoundingClientRect().bottom;
+  const stops=[0];
+  for(const n of box.querySelectorAll('.sentence-text,.megulit-cn-output:not([hidden])')){
+   const r=n.getBoundingClientRect(),pitch=parseFloat(getComputedStyle(n).lineHeight);
+   if(!(pitch>0))continue;
+   const start=r.top+top-bottom,count=Math.round(r.height/pitch);
+   for(let i=1;i<=count;i++){
+    const y=start+i*pitch;
+    if(y>stops.at(-1)+1&&y<max-pitch/2)stops.push(y);
+   }
+  }
+  stops.push(max);
+  const index=stops.findIndex(y=>y>=top-1);
+  box.scrollTop=stops[Math.max(0,Math.min(stops.length-1,index+steps))];
+ }
+ // Only an additional upward notch at the top belongs to the log.
+ document.addEventListener('wheel',e=>{
+  if(e.ctrlKey||!e.deltaY||document.querySelector('.megulit-backlog[data-open]'))return;
+  const box=e.target?.closest?.('[data-scroll]');
+  if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
+  const output=box.querySelector('.megulit-cn-output')||box;
+  const pitch=parseFloat(getComputedStyle(output).lineHeight);
+  if(!(pitch>0))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const count=e.deltaMode===2?Math.floor(box.clientHeight/pitch):Math.round(Math.abs(e.deltaY)/(e.deltaMode===1?3:120));
+  const steps=Math.sign(e.deltaY)*Math.max(1,count);
+  if(box.matches('.megulit-ocr-notice'))scrollNotice(box,steps);
+  else box.scrollTop=(Math.round(box.scrollTop/pitch)+steps)*pitch;
+ },{capture:true,passive:false});
  /* 2026-11-26 (QQ #1130, p0: the wheel over the lookup popup advanced the game; wheel up over the line no longer opened the log):
     every lookup popup (the card and the word tooltip) owns the wheel over its box; over the line the log decides (backlog.js) */
  /* 2026-12-04 (owner: 「log、Alt+T 菜单、点读框这些地方，鼠标放上去了就不要影响游戏了」): the capsule is a MeguLit panel as well */

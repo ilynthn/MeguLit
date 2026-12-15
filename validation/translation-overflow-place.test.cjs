@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-15 owner, on the live #2307 session of WHITE ALBUM2（白色相簿2）: 「又到上面去了」 (the three-row line 「空港に着いたときから、…」 put its
-   whole translation above its Japanese), then 「我不是都说了嘛 而且现在也可以啊 就是过长了可以只展示一行或者两行下半渐隐提示用滚轮上下看的啊」,
-   「全部游戏都应该这样啊」, 「那就也放上去吧」, and on the live picture: 「我觉得要不加个很极简的不占任何资源的动态小箭头提示吧 然后到底了就隐藏
-   还有就显示 比如说 v 这种」. Every game, the reader's own box: a translation that does not fit stays right under its Japanese and shows the
-   rows the room there holds, the room ending above the game's own buttons (placement.translationButtonRows of the Japanese size over
-   the client's bottom); the rest is read with the wheel, which never reaches the game; while there is more below, a small v shows at the
-   view's bottom right and it goes when scrolled to the end; a translation that fits has none. Only where not even one row fits under the
-   Japanese there does the translation go above it. Never out of the game window, never on the buttons. Its size is the user's; only
-   with 译文超出窗口边缘自动缩小 on may it be smaller (the kernel's 60 %). Whole reader page in headless Edge, a real (CDP) wheel: a
-   game-independent two-row line at the kernel's profile (自适应 on and off), then WHITE ALBUM2's resolved profile at the live session's
-   geometry, at the live settings (the reader's defaults) and at the owner's own style. */
+/* Full reader in headless Edge with a real CDP wheel. Exercise the kernel, the
+   recorded WHITE ALBUM2（白色相簿2）layout, OCR and the game's placement messages. */
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const {launch, findBrowser} = require('../services/cardinal/cdp.cjs');
@@ -23,7 +14,7 @@ const short = ['とうとう、降ってきた。', '终于，下起来了。'];
 const long = ['空港に着いたときから、\nいつ泣き出すかもしれなかった空は、\nちょっとだけ意地を張り、その涙を冷たい風で凍らせた。',
   '从抵达机场的那一刻起，\n那片不知何时就会哭出来的天空，\n稍稍逞了下强，用冰冷的风把眼泪冻住了。'];
 const generic = [['期日まで、まだ間がありますが……。', '虽然距离定好的日子还有时间……'],
-  ['期日まで、まだ間がありますが……。\nローマのクエストゥーラに出す定期報告書を仕上げます。',
+  ['ローマのクエストゥーラへの報告です。',
     '虽然距离定好的日子还有时间……\n但我还是想把递交给罗马警察局（Questura）\n的定期报告书写完。照例需要身为直属上司的您签字，\n请稍后过目。']];
 // the live session's settings: the reader's defaults for a game without a saved style
 const defaults = {japaneseSize: 34, translationSize: 30, sizeSource: 'user', lineHeight: null, gap: -2, autoScale: true, x: 22.03125, y: 72.96, width: 60, height: 24,
@@ -37,17 +28,15 @@ const wa2Layout = {readerX: 585, readerY: 699, readerWidth: 768, readerHeight: 1
 const anyLayout = {readerX: 256, readerY: 504, readerWidth: 768, readerHeight: 173, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720};
 const kernel = Profiles.profileFor({engine: 'kirikiri', exe: 'C:\\g\\a.exe', title: 'x'});
 
-for (const [name, profile, layout, lines, style, autoShrink] of [
-  ['any game', kernel, anyLayout, generic, defaults, true], ['any game', kernel, anyLayout, generic, defaults, false],
-  ['WHITE ALBUM2, defaults', Profiles.profileFor(game), wa2Layout, [short, long], defaults, true], ['WHITE ALBUM2, defaults', Profiles.profileFor(game), wa2Layout, [short, long], defaults, false],
-  ['WHITE ALBUM2, owner', Profiles.profileFor(game), wa2Layout, [short, long], owner, true]]) test('a translation that does not fit scrolls under its Japanese with a v while there is more, above it only without one row there, never out of the game or on its buttons (' + name + ', 自适应 ' + (autoShrink ? 'on' : 'off') + ')', {skip: !findBrowser()}, async t => {
-  const CLIENT_BOTTOM = layout.clientY + layout.clientHeight, BUTTONS = CLIENT_BOTTOM - style.japaneseSize * 1.5;
+async function reader(t, profile, layout, prefs) {
   const web = await startWeb({call() {}});
   t.after(() => new Promise(resolve => web.close(resolve)));
   const browser = await launch({viewport: {width: 1920, height: 1080}});
   t.after(() => browser.close());
   const {page} = browser;
   await page.addInitScript(() => {
+    window.errors = [];
+    addEventListener('error', e => window.errors.push(String(e.error)));
     window.__TAURI_INTERNALS__ = {transformCallback: () => 1, invoke: async (cmd, args) => {
       const r = args?.request || {};
       if (cmd === 'service' && r.action === 'home') return {preferences: {language: 'zh', themeMode: 'dark'}, games: []};
@@ -56,64 +45,250 @@ for (const [name, profile, layout, lines, style, autoShrink] of [
     }};
   });
   await openAppPage(page, 'reader', 'http://127.0.0.1:' + web.address().port + '/reader/index.html');
-  await page.evaluate(([profile, layout, prefs]) => {
-    const b = window.__megulitChinese, data = JSON.parse(profile);
-    window.MeguLitProfile = {data, get: (key, fallback) => { let v = data; for (const k of key.split('.')) { if (v == null || typeof v !== 'object') return fallback; v = v[k]; } return v ?? fallback; }};
+  await page.evaluate(([data, layout, prefs]) => {
+    const b = window.__megulitChinese;
+    window.MeguLitProfile = {data, get: (key, fallback) => key.split('.').reduce((v, k) => v?.[k], data) ?? fallback};
     window.__megulitMode.set('translation');
     b.galLayout(layout);
     b.galStatus({bound: true, hookActive: true, dialogVisible: true, interfaceMode: 'translation'});
     b.applyGalPreferences(prefs, {persist: false});
-    window.__asked = [];
     const send = window.__megulitTranslateRequest;
-    window.__megulitTranslateRequest = raw => { try { const m = JSON.parse(raw); if (m.type === 'galWheelDecision') window.__asked.push(m); } catch {} return send?.(raw); };
-  }, [JSON.stringify(profile), layout, {...style, translationAutoShrink: autoShrink}]);
-  const hint = () => page.evaluate(() => {
-    const cn = document.querySelector('.megulit-hook-reader .megulit-cn-output'), after = getComputedStyle(cn, '::after');
-    return {shown: after.content !== 'none' && after.display !== 'none', width: parseFloat(after.width), events: after.pointerEvents, animation: after.animationName};
-  });
-  let scrolled = 0;
-  for (const [i, [jp, zh]] of lines.entries()) {
-    await page.evaluate(([s, i]) => window.__megulitChinese.galStatus({hookActive: true, dialogVisible: true, hookSequence: 10 + i, hookSourceOrigin: 'live', hookSource: s}), [jp, i]);
+    window.__megulitTranslateRequest = raw => {
+      const m = JSON.parse(raw);
+      if (m.type === 'galWheelDecision') window.decision = m;
+      return send?.(raw);
+    };
+  }, [profile, layout, prefs]);
+  let sequence = 10;
+  async function show([jp, zh], origin = 'live') {
+    await page.evaluate(([hookSource, hookSequence, hookSourceOrigin]) =>
+      window.__megulitChinese.galStatus({hookActive: true, dialogVisible: true, hookSequence, hookSourceOrigin, hookSource}), [jp, ++sequence, origin]);
     await page.waitForFunction(text => window.__megulitChinese.current === text && document.querySelector('.megulit-hook-reader .char-token'), jp);
     await page.evaluate(([jp, zh]) => window.__megulitChinese.deliverBackfill(jp, zh, 'better', {source: 'machine', target: 'zh'}), [jp, zh]);
     await page.waitForFunction(zh => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent === zh, zh);
-    const m = await page.evaluate(async () => {
-      for (let k = 0; k < 4; k++) await new Promise(r => requestAnimationFrame(r));
-      const w = document.querySelector('.megulit-hook-reader'), jp = w.querySelector('.sentence-text'), cn = w.querySelector('.megulit-cn-output'), box = cn.getBoundingClientRect();
-      return {jpTop: jp.getBoundingClientRect().top, jpBottom: jp.getBoundingClientRect().bottom, top: box.top, bottom: box.bottom, height: box.height, size: parseFloat(getComputedStyle(cn).fontSize),
-        row: parseFloat(getComputedStyle(cn).lineHeight), scrolls: cn.scrollHeight > cn.clientHeight + 1, more: cn.hasAttribute('data-more')};
-    });
-    t.diagnostic(JSON.stringify({i, ...m}));
-    const at = JSON.stringify({i, m});
-    assert.ok(m.top >= layout.clientY && m.bottom <= CLIENT_BOTTOM + .5, 'inside the game window ' + at);
-    if (autoShrink) assert.ok(m.size >= style.translationSize * .6 - .1, 'never smaller than the kernel\'s 60 % ' + at);
-    else assert.ok(Math.abs(m.size - style.translationSize) < .1, '自适应 off: the user\'s size ' + at);
-    const under = m.top >= m.jpBottom - 1;
-    if (i === 0) {
-      assert.ok(under, 'a short line: under its Japanese ' + at);
-      assert.equal(m.more, false, 'a short line is shown whole ' + at);
-      assert.equal((await hint()).shown, false, 'a translation that fits has no v');
-      continue;
-    }
-    /* the generic two-row line has room under its Japanese above the buttons for some rows: it scrolls there */
-    if (name === 'any game') assert.ok(under && m.more, 'the generic long line scrolls under its Japanese ' + at);
-    if (!under) { assert.ok(m.bottom <= m.jpTop + 1, 'above its Japanese only where not one row fits under it ' + at); continue; }
-    assert.ok(m.bottom <= BUTTONS + .5, 'never on the game\'s buttons ' + at);
-    if (!m.more) { assert.equal((await hint()).shown, false, 'whole: no v ' + at); continue; }
-    assert.ok(m.height >= m.row - 1, 'at least one whole row shows ' + at);
-    const before = await hint();
-    assert.ok(before.shown && before.width > 0 && before.events === 'none' && before.animation === 'megulit-more-hint', 'a v while there is more ' + JSON.stringify(before));
-    /* the wheel over it is MeguLit's (interaction.js asks the page; panel = not the game's), and a real wheel scrolls it to the end */
-    const x = 600, y = Math.round(m.top + Math.min(m.height, m.row) / 2);
-    await page.evaluate(([x, y]) => window.__megulitResolveWheel('w' + Date.now(), x, y), [x, y]);
-    assert.equal(await page.evaluate(() => window.__asked.at(-1)?.panel), true, 'the wheel is not the game\'s');
-    for (let k = 0; k < 8; k++) await page.c.send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: 120});
-    await page.waitForFunction(() => { const cn = document.querySelector('.megulit-hook-reader .megulit-cn-output'); return cn.scrollTop > 0 && !cn.hasAttribute('data-more'); });
-    assert.equal((await hint()).shown, false, 'at the end the v is gone');
-    await page.evaluate(() => { const cn = document.querySelector('.megulit-hook-reader .megulit-cn-output'); cn.scrollTop = 0; cn.dispatchEvent(new Event('scroll')); });
-    await page.waitForFunction(() => document.querySelector('.megulit-hook-reader .megulit-cn-output').hasAttribute('data-more'));
-    assert.equal((await hint()).shown, true, 'scrolled back up: the v is back');
-    scrolled++;
   }
-  if (name === 'any game') assert.equal(scrolled, 1);
+  return {page, show};
+}
+
+const output = '.megulit-hook-reader .megulit-cn-output', row = '.megulit-hook-reader .megulit-cn-row';
+async function view(page, selector = output) {
+  return page.evaluate(async selector => {
+    await document.fonts.ready;
+    for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(r));
+    const n = document.querySelector(selector), win = n.closest('.sentence-window');
+    const source = win.querySelector('.sentence-text'), jp = source.getBoundingClientRect();
+    const cn = win.querySelector('.megulit-cn-output'), box = n.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(cn);
+    const ink = range.getBoundingClientRect();
+    const s = getComputedStyle(n), after = getComputedStyle(n, '::after'), text = getComputedStyle(cn);
+    const tokens = [...win.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token')].map(t => t.getBoundingClientRect());
+    const x = Math.floor((box.left + box.right) / 2), y = Math.floor((box.top + box.bottom) / 2);
+    window.__megulitResolveWheel('test', x, y);
+    return {x, y, jpTop: jp.top, jpBottom: jp.bottom, lines: new Set(tokens.map(r => Math.round(r.top))).size,
+      top: box.top, bottom: box.bottom, left: box.left, right: box.right, height: box.height,
+      jpPitch: parseFloat(getComputedStyle(source).lineHeight), inkTop: ink.top, inkBottom: ink.bottom,
+      size: parseFloat(text.fontSize), pitch: parseFloat(text.lineHeight), padding: parseFloat(text.paddingTop) + parseFloat(text.paddingBottom),
+      scroll: n.scrollTop, max: n.scrollHeight - n.clientHeight, more: n.hasAttribute('data-more'), overflow: s.overflowY,
+      arrow: after.content !== 'none' && after.display !== 'none', events: after.pointerEvents, animation: after.animationName,
+      width: parseFloat(after.width), gutter: parseFloat(s.paddingRight), mask: s.maskImage, scrollbar: s.scrollbarWidth,
+      wheel: window.decision?.panel, log: !!document.querySelector('.megulit-backlog[data-open]'), errors: window.errors};
+  }, selector);
+}
+
+const wheel = (page, {x, y}, deltaY) => page.c.send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY});
+const motion = (page, value) => page.c.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value}]});
+function hint(m, visible) {
+  const at = JSON.stringify(m);
+  assert.equal(m.more, visible, at);
+  assert.equal(m.arrow, visible, at);
+  // A top fade at the end must not count as a bottom fade.
+  assert.equal(/rgba\(0, 0, 0, 0\)\), linear-gradient/.test(m.mask), visible, at);
+  if (visible) {
+    assert.equal(m.events, 'none', at);
+    assert.ok(m.width > 0 && m.gutter > m.width, at);
+    assert.equal(m.scrollbar, 'none', at);
+    assert.equal(m.wheel, true, at);
+  }
+}
+async function scrollBothWays(page, selector, first, openLog = false) {
+  hint(first, true);
+  assert.equal(first.animation, 'megulit-more-hint');
+  await motion(page, 'reduce');
+  const still = await view(page, selector);
+  hint(still, true);
+  assert.equal(still.animation, 'none');
+  await motion(page, 'no-preference');
+  const notice = selector === '.megulit-hook-reader.megulit-ocr-notice';
+  const step = notice ? first.jpPitch : first.pitch;
+  if (first.max > step + 1) {
+    await wheel(page, first, 120);
+    await page.waitForFunction(s => document.querySelector(s).scrollTop > 0, selector);
+    const middle = await view(page, selector);
+    await page.evaluate(() => window.__megulitChinese.gameFit.schedule());
+    const stable = await view(page, selector);
+    assert.ok(Math.abs(stable.scroll - middle.scroll) <= 1 && !stable.log, JSON.stringify(stable));
+    assert.ok(Math.abs(middle.scroll - step) <= 1, JSON.stringify(middle));
+    hint(middle, true);
+  }
+  await wheel(page, first, 10000);
+  await page.waitForFunction(s => {
+    const n = document.querySelector(s);
+    return n.scrollTop > 0 && !n.hasAttribute('data-more');
+  }, selector);
+  const end = await view(page, selector);
+  hint(end, false);
+  assert.ok(end.scroll >= end.max - 2 && end.wheel && !end.log, JSON.stringify(end));
+  if (notice) {
+    assert.ok(end.inkTop >= end.top - .5 && end.inkBottom <= end.bottom + 1, 'the final translation remains visible at the end ' + JSON.stringify(end));
+  }
+  await wheel(page, end, -10000);
+  await page.waitForFunction(s => document.querySelector(s).scrollTop === 0, selector);
+  const back = await view(page, selector);
+  hint(back, true);
+  assert.equal(back.log, false, 'returning to the first row does not open the log');
+  assert.deepEqual(back.errors, []);
+  if (openLog) {
+    await wheel(page, back, -120);
+    await page.waitForFunction(() => document.querySelector('.megulit-backlog[data-open]'));
+  }
+}
+
+const four = ['春が来た。\n花が咲いた。\n空が晴れた。\n風が吹いた。', '春天来了。花开了。天晴了。风吹过。'];
+for (const autoShrink of [true, false]) test('whole rows below, four Japanese rows above, real wheel both ways, 自适应 ' + autoShrink,
+  {skip: !findBrowser()}, async t => {
+    const {page, show} = await reader(t, kernel, anyLayout, {...defaults, translationAutoShrink: autoShrink});
+    await show(generic[0]);
+    const fit = await view(page);
+    hint(fit, false);
+    assert.ok(fit.top >= fit.jpBottom - .5 && fit.max <= 1 && fit.size === 30, JSON.stringify(fit));
+    await show(four);
+    const above = await view(page);
+    assert.ok(above.lines >= 4 && above.top >= 0 && above.bottom <= above.jpTop, JSON.stringify(above));
+    await show(generic[1]);
+    const m = await view(page);
+    t.diagnostic(JSON.stringify(m));
+    assert.deepEqual(m.errors, [], 'overflow at the minimum size must complete without an exception');
+    assert.equal(m.size, autoShrink ? 18 : 30);
+    const bottom = anyLayout.clientHeight - 1.5 * defaults.japaneseSize;
+    assert.ok(m.top >= m.jpBottom - .5 && m.bottom <= bottom + .1, JSON.stringify(m));
+    const rows = Math.floor((bottom - m.top - m.padding) / m.pitch);
+    assert.ok(rows >= 1 && Math.abs(m.height - m.padding - rows * m.pitch) < .1, JSON.stringify(m));
+    await scrollBothWays(page, output, m, true);
+  });
+
+for (const [style, autoShrink] of [[defaults, true], [defaults, false], [owner, true]]) {
+  test('WHITE ALBUM2 ' + (style === defaults ? 'default' : 'custom') + ' size, 自适应 ' + autoShrink, {skip: !findBrowser()}, async t => {
+    const {page, show} = await reader(t, Profiles.profileFor(game), wa2Layout, {...style, translationAutoShrink: autoShrink});
+    for (const sample of [short, long]) {
+      await show(sample);
+      const m = await view(page), at = JSON.stringify(m);
+      t.diagnostic(at);
+      assert.deepEqual(m.errors, []);
+      assert.ok(m.top >= wa2Layout.clientY && m.bottom <= wa2Layout.clientY + wa2Layout.clientHeight - 1.5 * style.japaneseSize + .1, at);
+      assert.ok(m.size >= style.translationSize * (autoShrink ? .6 : 1) - .1 && m.size <= style.translationSize + .1, at);
+      if (sample === long && style === defaults) assert.ok(m.bottom <= m.jpTop, at);
+      else assert.ok(m.top >= m.jpBottom - .5, at);
+      hint(m, false);
+    }
+  });
+}
+
+test('a multi-paragraph OCR notice scrolls as one surface, with the same fade and wheel ownership', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, kernel, {...anyLayout, clientHeight: 320, readerY: 180}, {...defaults, translationAutoShrink: false});
+  const selector = '.megulit-hook-reader.megulit-ocr-notice';
+  await show([Array.from({length: 12}, (_, i) => '画面の第' + (i + 1) + '行を読みます。').join('\n'), '请阅读画面上的文字。'], 'ocr');
+  const m = await view(page, selector);
+  t.diagnostic(JSON.stringify(m));
+  assert.ok(m.top >= 0 && m.bottom <= 320 - 1.5 * defaults.japaneseSize + .1 && m.size === 30, JSON.stringify(m));
+  await scrollBothWays(page, selector, m);
+  await show(short);
+  assert.equal(await page.evaluate(() => !!document.querySelector('.megulit-ocr-notice,.sentence-window[data-scroll]')), false);
+  hint(await view(page), false);
+});
+
+test('non-hook output and translated text wider than the available client stay readable', {skip: !findBrowser()}, async t => {
+  const layout = {...anyLayout, clientX: 200, clientY: 100, readerX: 1050, readerY: 600};
+  const {page, show} = await reader(t, kernel, layout, {...defaults, translationAutoShrink: false});
+  await show(generic[1]);
+  const check = m => {
+    const at = JSON.stringify(m);
+    assert.deepEqual(m.errors, []);
+    assert.ok(m.left >= layout.clientX - .1 && m.right <= layout.clientX + layout.clientWidth + .1, at);
+    assert.ok(m.top >= m.jpBottom - .5 && m.bottom <= 769 + .1 && m.size === 30, at);
+    assert.ok(m.height >= m.pitch - .1 && Math.abs(m.height - Math.round(m.height / m.pitch) * m.pitch) < .1, at);
+    hint(m, true);
+  };
+  check(await view(page));
+  await page.evaluate(() => {
+    const w = document.querySelector('.megulit-hook-reader');
+    w.classList.remove('megulit-hook-reader');
+    document.body.classList.remove('megulit-hook-reader-active');
+    w.setAttribute('data-non-hook', '');
+    window.__megulitChinese.gameFit.schedule();
+  });
+  const selector = '[data-non-hook] .megulit-cn-output';
+  const right = await view(page, selector);
+  check(right);
+  await scrollBothWays(page, selector, right);
+  await page.evaluate(layout => window.__megulitChinese.galLayout(layout), {...layout, readerX: 90, readerY: 710});
+  const above = await view(page, selector);
+  assert.ok(above.left >= layout.clientX && above.top >= layout.clientY && above.bottom <= above.jpTop && above.size === 30, JSON.stringify(above));
+});
+
+// The same reader page receives real placement messages. Each pass replaces the
+// previous cap and translation offset, including when only the game geometry moves.
+test('client placement across pinned, GPU, page and individual glyph paths', {skip: !findBrowser()}, async t => {
+  const layout = {...anyLayout, clientX: 110, clientY: 80, readerX: 276, workBottom: 1040};
+  const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false, gap: 0};
+  const {page, show} = await reader(t, kernel, layout, prefs);
+  const bottom = layout.clientY + layout.clientHeight - 1.5 * 32;
+  const zh = Array.from({length: 28}, (_, n) => '这是第' + (n + 1) + '行译文').join('\n');
+  for (const kind of ['anchor', 'gpu', 'glyph', 'NVL', 'native', 'bitmap', 'native bitmap']) {
+    await t.test(kind, async () => {
+      const jp = '今日は晴れました。';
+      await page.evaluate(() => {
+        const b = window.__megulitChinese;
+        b.textPlaceMode({on: false});
+        b.textPlacePage({lines: null});
+      });
+      await show([jp, zh]);
+      const place = async y => {
+        await page.evaluate(([kind, text, y]) => {
+          const b = window.__megulitChinese;
+          const rects = [...text].map((_, i) => [160 + i * 32, y, 32, 32]);
+          b.textPlaceMode({on: true});
+          b.textPlaceAnchor(kind !== 'glyph');
+          const client = [1280, 720];
+          if (['anchor', 'gpu', 'glyph'].includes(kind)) {
+            b.textPlace({text, engine: kind === 'gpu' ? 'gpu' : 'engine', client, rects});
+          } else {
+            const lines = [{id: 1, text, rects}], retainedBitmap = kind.includes('bitmap');
+            if (retainedBitmap) lines.push({id: 2, text: '隣', rects: [[160, y + 40, 32, 32]], nativeCells: [true]});
+            b.textPlacePage({awake: true, armed: !kind.startsWith('native'), engineRows: true, retainedBitmap, client, lines});
+          }
+        }, [kind, jp, y]);
+        return view(page, row);
+      };
+      const under = await place(435);
+      t.diagnostic(JSON.stringify({kind, under}));
+      assert.deepEqual(under.errors, []);
+      assert.equal(under.size, 24);
+      assert.ok(under.top >= layout.clientY + 435 + (kind.includes('bitmap') ? 72 : 32) - 2, JSON.stringify(under));
+      assert.ok(under.left >= layout.clientX && under.right <= layout.clientX + layout.clientWidth + .1);
+      const rows = Math.floor((bottom - under.top - under.padding) / under.pitch);
+      assert.ok(rows >= 1 && Math.abs(under.height - rows * under.pitch - under.padding) < .5, JSON.stringify(under));
+      assert.equal(under.overflow, 'auto');
+      await scrollBothWays(page, row, under);
+      const above = await place(664);
+      t.diagnostic(JSON.stringify({kind, above}));
+      assert.ok(above.top >= layout.clientY && above.bottom <= layout.clientY + 664 && above.height >= above.pitch, JSON.stringify(above));
+      assert.equal(above.size, 24);
+      assert.ok(above.max > 0 && Math.abs((above.height - above.padding) / above.pitch - Math.round((above.height - above.padding) / above.pitch)) < .02, JSON.stringify(above));
+      hint(above, true);
+      const restored = await place(435);
+      assert.ok(Math.abs(restored.top - under.top) < 1, JSON.stringify(restored));
+      hint(restored, true);
+    });
+  }
 });

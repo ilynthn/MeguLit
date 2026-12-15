@@ -170,10 +170,9 @@ test('a fitted message window keeps Japanese and readings below the native name'
   }
   for(const full of [false,true])for(const rows of [3,2,1]){
     const r=await show(rows,{full});
-    /* 2026-12-15 (owner: 「全部游戏都应该这样啊」): the translation stays under its Japanese; in the window, where the box leaves no row
-       under it, on the monitor below the window. Only full screen, with no row under it on the screen either, is it above the name */
-    if(full)assert.ok(r.top>=594&&r.bottom<=720&&r.translationBottom<=561,JSON.stringify(r));
-    else assert.ok(r.top>=594&&r.bottom<=720&&r.translationTop>=r.bottom-1&&r.translationBottom<=1080-45,JSON.stringify(r));
+    assert.ok(r.top>=594&&r.bottom<=720,JSON.stringify(r));
+    assert.ok(r.translationTop>=0&&r.translationBottom>r.translationTop&&r.translationBottom<=720,JSON.stringify(r));
+    assert.ok(r.translationBottom<=561,'windowed and fullscreen: above the reserved name plate '+JSON.stringify(r));
     if(rows===1)assert.equal(r.size,full?51:34,'the next short line returns to its own size');
   }
   assert.equal((await show(3,{fit:false})).size,34);
