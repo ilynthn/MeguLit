@@ -13,6 +13,7 @@ import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
 import { BOOK_PREFIX, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
 import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
+import { projectLibraryEntries } from './library-entry-groups.js';
 
 /* 样式随模块进来（不改 index.html）：app.js 启动时就 import 这个模块，进游戏库之前样式已经在了 */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-library-manage]')) {
@@ -193,21 +194,24 @@ export function createManageView(env) {
       selection: input === active ? [input.selectionStart, input.selectionEnd, input.selectionDirection] : null
     }));
     cleanup();
-    const locale = env.locale(), w = manageWords(locale), esc = env.esc, model = env.model();
+    const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
+    const { model, canonicalId } = projectLibraryEntries(raw);
+    const visible = raw.games.filter(game => !game.hidden && !game.removed);
     const now = Date.now() / 1000;
     const collections = model.collections || { series: [], memberships: [] };
     const collected = new Set((collections.memberships || []).map(m => m.gameId));
     /* 统一库：游戏（model.games）和书（env.books()，library-items.js 的 bookItem）一起排；书的 id 带 book: 前缀 */
     const books = env.books ? env.books() : [];
     const everything = [...model.games, ...books];
-    const covers = new Map(everything.map(item => [item.id, item.cover || '']));
+    const originals = [...visible, ...books];
+    const covers = new Map(originals.map(item => [item.id, item.cover || '']));
     const kindName = key => filterMessages(locale).kind?.[key] || key;
     const scopeName = key => w.scopes[key] || kindName(key);
     const searching = !!env.search().trim(), narrowed = searching || env.filter.active() || prefs.scope !== 'all' || !!opened;
     const inScope = game => scopePasses(game, prefs.scope, collected, now);
-    const scoped = env.filtered().filter(inScope);
-    const searched = env.searched(), searchedIds = new Set(searched.map(game => game.id));
-    const selected = current ? (current.type === 'book' ? BOOK_PREFIX + current.id : current.id) : env.selected();
+    const filtered = env.filtered(model), scoped = filtered.filter(inScope);
+    const searched = env.searched(model), searchedIds = new Set(searched.map(game => game.id));
+    const selected = canonicalId(current ? (current.type === 'book' ? BOOK_PREFIX + current.id : current.id) : env.selected());
     /* 打开一项：游戏交 data-open-game（游戏 id），书交 data-open-book（书架的书 id，不带前缀） */
     const opener = game => game.isBook ? `data-open-book="${esc(game.bookId)}"` : `data-open-game="${esc(game.id)}"`;
     const picture = game => game.isBook && !game.cover ? plainCover(game, esc, 'lm-spine') : `<img data-cover="${esc(game.id)}" alt="" decoding="async">`;
@@ -218,10 +222,11 @@ export function createManageView(env) {
     const tableDynamic = !!table?.imports?.includes('manage-dynamic');
     const folders = [...(table?.collections || []).filter(one => !one.dynamic || tableDynamic),
       ...(tableDynamic ? [] : prefs.dynamic.map(one => ({ id: one.id, name: one.name, dynamic: true, local: true, rules: { filters: one.filters, scope: one.scope || 'all' }, items: [] })))];
-    itemsByKey = new Map(everything.map(one => [itemKey(one), one]));
-    const membersOf = folder => folder.dynamic
+    /* 用户只收藏过某个具体入口时，选择范围限在该夹内。写操作始终只交真实 ID。 */
+    itemsByKey = new Map(originals.map(one => [itemKey(one), one]));
+    const members = new Map(folders.map(folder => [folder, folder.dynamic
       ? everything.filter(one => passesFilters(one, folder.rules?.filters || {}, now) && scopePasses(one, folder.rules?.scope || 'all', collected, now))
-      : folder.items.map(key => itemsByKey.get(key)).filter(Boolean);
+      : projectLibraryEntries({ games: folder.items.map(key => itemsByKey.get(key)).filter(Boolean) }).model.games]));
     /* 书的卷册：书架认成一摞的书（book-stacks.js，和书架页面同一份）在网格里叠成一张卡，和游戏的系列合集一样；点开在主区看这一摞 */
     const stacks = env.stacks ? env.stacks() : [];
     const shown = { series: [...(collections.series || []), ...stacks.map(stack => ({ id: 'books:' + stack.id, name: stack.title, kind: 'volumes', books: true }))],
@@ -230,11 +235,13 @@ export function createManageView(env) {
     const openStack = opened?.kind === 'stack' ? stacks.find(one => 'books:' + one.id === opened.id) : null;
     if (opened && !openFolder && !openStack) opened = null;
     const openName = openFolder?.name || openStack?.title || '';
-    const openKeys = openFolder ? new Set(membersOf(openFolder).map(itemKey)) : openStack ? new Set(openStack.books.map(id => BOOK_PREFIX + id)) : null;
-    const games = openKeys ? env.filtered().filter(one => openKeys.has(itemKey(one))) : scoped;
+    const openKeys = openFolder ? new Set(members.get(openFolder).map(itemKey)) : openStack ? new Set(openStack.books.map(id => BOOK_PREFIX + id)) : null;
+    const manualModel = openFolder && !openFolder.dynamic ? { ...model, games: members.get(openFolder).filter(one => !one.isBook) } : null;
+    const games = openKeys ? (manualModel ? env.filtered(manualModel) : filtered).filter(one => openKeys.has(itemKey(one))) : scoped;
+    const filterItems = () => (manualModel ? env.searched(manualModel) : searched).filter(one => openKeys ? openKeys.has(itemKey(one)) : inScope(one));
 
     /* ── 左栏：首页、范围、动态合集、按最近游玩分组的紧凑列表、添加和下载。勾选筛选时列表跟着变。 ── */
-    const item = game => `<li><button type="button" class="lm-item${game.id === selected ? ' is-current' : ''}${game.available ? '' : ' is-missing'}" ${opener(game)} draggable="true" data-drag="${esc(itemKey(game))}" title="${esc(game.title)}"${game.id === selected ? ' aria-current="true"' : ''}><span class="lm-thumb">${picture(game)}</span><span class="lm-name">${esc(game.title)}</span></button></li>`;
+    const item = game => `<li><button type="button" class="lm-item${canonicalId(game.id) === selected ? ' is-current' : ''}${game.available ? '' : ' is-missing'}" ${opener(game)} draggable="true" data-drag="${esc(itemKey(game))}" title="${esc(game.title)}"${canonicalId(game.id) === selected ? ' aria-current="true"' : ''}><span class="lm-thumb">${picture(game)}</span><span class="lm-name">${esc(game.title)}</span></button></li>`;
     const group = (key, name, list, extra = '', folder = null) => {
       const closed = prefs.collapsed.includes(key);
       const hint = folder && !folder.dynamic && !list.length ? `<li class="lm-drop-hint">${esc(w.dropHint)}</li>` : '';
@@ -248,7 +255,7 @@ export function createManageView(env) {
       : nameForm(folder.name, 'rename')}</section>`;
     const folderGroups = (editing?.mode === 'new' ? `<section class="lm-group lm-folder-edit">${nameForm(w.folderDefault, 'new')}</section>` : '') + folders.map(folder => {
       if (editing && editing.id === folder.id) return editRow(folder);
-      const list = membersOf(folder).filter(one => !searching || searchedIds.has(one.id));
+      const list = members.get(folder).filter(one => !searching || searchedIds.has(canonicalId(one.id)));
       const tools = folder.local
         ? `<button type="button" class="lm-group-remove" data-remove-dynamic="${esc(folder.id)}" aria-label="${esc(w.removeDynamic(folder.name))}" title="${esc(w.removeDynamic(folder.name))}">${svg(ICON.close, 12)}</button>`
         : `<button type="button" class="lm-group-tool" data-open-folder="${esc(folder.id)}" aria-label="${esc(w.openFolder(folder.name))}" title="${esc(w.openFolder(folder.name))}"${opened?.id === folder.id ? ' aria-pressed="true"' : ''}>${svg(ICON.grid, 14)}</button><button type="button" class="lm-group-tool" data-folder-menu="${esc(folder.id)}" aria-haspopup="menu" aria-label="${esc(w.folderMenu(folder.name))}" title="${esc(w.folderMenu(folder.name))}">${svg(ICON.more, 14)}</button>`;
@@ -335,7 +342,7 @@ export function createManageView(env) {
       + `<div class="lm-side-foot"><button type="button" class="lm-foot mg-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-foot mg-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.downloads)}</span></button></div>`
       + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
       + `<div class="lm-main" data-layout="${prefs.layout}" style="grid-column:${span + 1} / -1;--lm-cover:${COVER_SIZES[prefs.size]}px">${isDetail() ? '<div class="lm-detail"></div>' : home}</div>`
-      + (overlay ? overlayHTML(w, esc, locale, span, searched.filter(one => openKeys ? openKeys.has(itemKey(one)) : inScope(one))) : '');
+      + (overlay ? overlayHTML(w, esc, locale, span, filterItems()) : '');
 
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
