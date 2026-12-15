@@ -55,13 +55,6 @@
  .megulit-cn-dialog select{-webkit-appearance:none;appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important}
  .megulit-cn-dialog input[type=color]{-webkit-appearance:none;appearance:none;height:36px!important;padding:4px!important;border-radius:10px!important;border:1px solid var(--mg-line)!important;background:transparent!important;cursor:pointer}
  .megulit-cn-dialog input[type=color]::-webkit-color-swatch-wrapper{padding:0}.megulit-cn-dialog input[type=color]::-webkit-color-swatch{border:0;border-radius:7px}
- /* Checkboxes become switches */
- .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;display:inline-block!important;width:32px!important;height:18px!important;margin:0 9px 0 0!important;padding:0!important;vertical-align:-4px;border-radius:99px!important;border:0!important;background:color-mix(in srgb,var(--mg-text) 18%,transparent)!important;cursor:pointer;transition:background .18s var(--mg-ease)}
- .megulit-cn-dialog input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s var(--mg-ease)}
- .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mg-accent)!important}
- .megulit-cn-dialog input[type=checkbox]:checked::after{transform:translateX(14px)}
- .megulit-cn-dialog input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mg-tint)}
- .megulit-cn-dialog input[type=checkbox]:disabled{opacity:.45;cursor:default}
  /* Collapsible groups read as cards */
  .megulit-cn-dialog details{margin-top:14px!important;padding:0 14px 14px!important;border:1px solid var(--mg-line)!important;border-radius:14px;background:color-mix(in srgb,var(--mg-text) 2.5%,transparent);overflow:hidden}
  .megulit-cn-dialog details:not([open]){padding-bottom:0!important}
@@ -164,7 +157,7 @@
  const bubble=document.createElement('div');bubble.className='mg-bubble';let dragging=null;
  const ownValue=input=>!!input.closest('label')?.querySelector('output.megulit-slider-value');
  function format(input){return String(Math.round(Number(input.value)*100)/100);}
- function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
+ function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=host.matches('.megulit-cn-dialog')?15:6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
  document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled||ownValue(e.target))return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
  document.addEventListener('input',e=>{if(e.target===dragging)requestAnimationFrame(()=>dragging&&place(dragging));},true);
  const release=()=>{if(!dragging)return;dragging=null;bubble.classList.remove('mg-on');};
@@ -178,10 +171,11 @@
  /* the key row under the menu title: the keys chosen in 热键 (web/hotkeys.js), written in the page language; repainted when either changes */
  function paintKeys(h){/* a host without a game has no window to bind and no line to drag over: no key row */if(window.__megulitReaderHost){h.hidden=true;h.replaceChildren();return;}const H=window.MeguHotkeys;h.innerHTML=(H?H.hintRow(window.__megulitI18n?.get?.()||'zh'):'')+'<span>拖动滑块即时预览</span><span>在台词上拖选文字：查词、加 Anki 或收藏句子</span>';}
  /* 2026-12-12 the key row scrolls sideways when the keys do not fit (reader-panels.js): the wheel scrolls it, the end fade goes at the end */
- function keyScroll(h){const end=()=>{const at=h.scrollLeft+h.clientWidth>=h.scrollWidth-2;if(at)h.dataset.scrolledEnd='';else delete h.dataset.scrolledEnd;};
+ function keyEdge(h){h.toggleAttribute('data-scrolled-end',h.scrollLeft+h.clientWidth>=h.scrollWidth-2);}
+ function keyScroll(h){const end=()=>keyEdge(h);
   h.addEventListener('scroll',end,{passive:true});h.addEventListener('wheel',event=>{if(h.scrollWidth<=h.clientWidth||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;event.preventDefault();h.scrollLeft+=event.deltaY;},{passive:false});
-  requestAnimationFrame(end);}
- const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]'))paintKeys(h);};
+  new ResizeObserver(end).observe(h);}
+ const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]')){paintKeys(h);requestAnimationFrame(()=>keyEdge(h));}};
  window.MeguHotkeys?.onChange(repaintKeys);addEventListener('megulit-language-change',repaintKeys);
  function decorate(){
   for(const b of document.querySelectorAll('.megulit-menu-tabs button[data-menu-key]:not([data-mg-icon])')){const icon=icons[b.dataset.menuKey];if(!icon)continue;b.dataset.mgIcon='1';b.insertAdjacentHTML('afterbegin',svg(icon));}

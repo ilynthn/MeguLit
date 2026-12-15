@@ -597,16 +597,14 @@
     shelf.moveBefore(frame,null);}};
   return self;
  }
- /* 2026-11-28 (user: 选项下面的译文颜色啊位置 大小 字体啥的也要能修改才对啊 包括选项的注音 有的时候位置不对也应该可以修改啊; then
-    这他妈不该放在翻译或者字体里面吗): the option overlay's translation (choice-overlay.js) is set in its own group 选项译文 on the 翻译 page,
-    its furigana in 选项注音 inside 文字 → 注音设置, next to the line's furigana. These are reader text settings (game-style.js choice*
+ /* Choice translation and furigana appear together in 文字 → 选项与菜单. These are reader text settings (game-style.js choice*
     keys): applied at once as the default for every game, and saved for one work with the menu's 「保存本作品设置」 like the line's.
     Each group has a sample drawn like the overlay: the game's option, an invisible copy carrying the furigana over it, the
     translation under it. Same rows as the 外观 page (label | slider | typed value). */
  const CHOICE_SLIDERS={menuCnScale:[50,200,'%'],menuCnX:[-200,200,'px'],menuCnY:[-120,120,'px'],choiceCnScale:[50,200,'%'],choiceCnX:[-200,200,'px'],choiceCnY:[-120,120,'px'],choiceRubyScale:[50,200,'%'],choiceRubyX:[-60,60,'px'],choiceRubyY:[-60,60,'px']};
  const choicePrefs=()=>b.galPreferences?.()||{},setChoice=values=>{b.applyGalPreferences?.(values);refreshChoice();};
  /* 2026-12-03 (user: 菜单啊选项啥的字体和颜色还有位置可以自定义吗): the text MeguLit adds to menus, galleries and system screens (art-text.js) gets its
-    own group, 文字 → 菜单 (game-style.js menu* keys), built from the same rows; every group has 恢复原版, which puts its keys back to the defaults. */
+    own group in 文字 → 选项与菜单 (game-style.js menu* keys), built from the same rows; every group has 恢复原版, which puts its keys back to the defaults. */
  const GROUP_KEYS={cn:['choiceCnColor','choiceCnScale','choiceCnFont','choiceCnX','choiceCnY'],ruby:['choiceRubyScale','choiceRubyFont','choiceRubyX','choiceRubyY'],menu:['menuJpFont','menuCnFont','menuCnColor','menuCnScale','menuCnPlace','menuCnX','menuCnY']};
  function buildChoiceGroup(kind){
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;},copy=(tag,cls,key)=>{const n=el(tag,cls);n.dataset.bgCopy=key;return n;};
@@ -649,11 +647,11 @@
   }
   return group;
  }
- /* 翻译 page: at its end, after the translation services; 文字 → 注音设置: after the line's furigana settings */
  function mountChoiceGroups(dialog){
-  const translate=dialog.querySelector('[data-menu-category=translate]');if(translate&&!translate.querySelector('[data-look-group=choice-cn]'))translate.append(buildChoiceGroup('cn'));
-  const ruby=dialog.querySelector('[data-menu-category=text] [name=galRubyFont]')?.closest('details');if(ruby&&!ruby.querySelector('[data-look-group=choice-ruby]'))ruby.append(buildChoiceGroup('ruby'));
-  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');if(menu&&!menu.querySelector('[data-look-group=menu-text]'))menu.append(buildChoiceGroup('menu'));
+  /* 2026-12-15 Alt+T 重做: the look of a choice (its translation and its furigana) and of menu text is one page, 文字 → 选项与菜单;
+     they were on 翻译, 文字 → 注音 and 文字 → 菜单. Built once, in this order: choice translation, choice furigana, menu text. */
+  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');
+  if(menu){for(const [kind,group] of [['cn','choice-cn'],['ruby','choice-ruby'],['menu','menu-text']])if(!dialog.querySelector('[data-look-group='+group+']'))menu.append(buildChoiceGroup(kind));}
   if(dialog.querySelector('.megulit-look-choice,.megulit-look-menutext'))refreshChoice();
  }
  function refreshChoice(){const p=choicePrefs(),G=window.MeguLitGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
@@ -701,7 +699,7 @@
    const misc=!active||active==='misc'?dialog.querySelector('[data-menu-category=misc]'):null;if(misc&&!misc.querySelector('.megulit-game-bg'))buildGameMenu(misc,true);
    /* the panel groups come first on the page, whichever of them and the capsule's own section was mounted first */
    const look=misc?.querySelector(':scope>.megulit-look');if(look&&misc.firstElementChild!==look)misc.prepend(look);
-   /* the option groups on 翻译 and 文字; their samples line the furigana up once shown (a hidden tab has no geometry) and follow settings restored for a work */
+   /* the option groups on 文字; their samples line the furigana up once shown (a hidden tab has no geometry) and follow settings restored for a work */
    if(!active||active==='translate'||active==='text')mountChoiceGroups(dialog);}
  document.addEventListener('megulit-menu-tab',e=>mountTab(e.target));
  const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .megulit-bg-menu:not(.megulit-game-bg)'))old.remove();
