@@ -20,7 +20,7 @@ const WORDS = {
     deploying:'正在备份并写入…', done:'已换成日文，可以开始玩', launch:'启动游戏', undo:'还原成原来的版本', undone:'已还原', from:src => `已从「${src}」换成日文`,
     noneTitle:'没有自动找到日文数据', noneText:'可以到下面这些下载站搜这部作品的日文原版（生肉）。下好以后点「我手上有日文原版」选它。', request:'申请收录这部作品的日文数据', requested:'已提交，收录后会出现在资源清单里',
     sitesNote:'这些是第三方网站，与 MeguLit 无关。', rolledBack:'部署中途出错，游戏文件已恢复原样。',
-    halfTitle:'部署中途出错，没能把文件全部放回去', halfText:'游戏现在一部分换成了日文、一部分还是原样。原来的文件备份在游戏目录的 .megulit-japanese-import 文件夹里，请先别删它，也先别玩这部游戏，然后在「反馈」里提取日志发给我们。',
+    halfTitle:'部署中途出错，没能把文件全部放回去', halfText:'游戏现在一部分换成了日文、一部分还是原样。原来的文件备份在游戏目录的 .megulit-japanese-import 文件夹里，请先别删它，也先别玩这部游戏，然后在「帮助」里提取日志发给我们。',
     busyTitle:'游戏正在运行，或这部游戏还有别的任务没做完', busyText:'关掉游戏、等任务结束后再部署。游戏文件没有改动。',
     changedTitle:'日文数据在你确认之后有变化，为安全没有部署', changedText:'游戏文件没有改动。请重新查找来源再试。' },
   en: { cardTitle:'This release has no Japanese script', auto:'✦ Get the Japanese data', have:'I have the Japanese original',
@@ -36,7 +36,7 @@ const WORDS = {
     deploying:'Backing up and writing…', done:'Switched to Japanese. Ready to play', launch:'Start the game', undo:'Undo, back to the previous version', undone:'Undone', from:src => `Switched to Japanese from ${src}`,
     noneTitle:'No Japanese data found automatically', noneText:'Search these download sites for the Japanese original of this work. When it is downloaded, use I have the Japanese original.', request:'Ask for this work’s Japanese data to be added', requested:'Sent. Once added it will appear in the resource list',
     sitesNote:'Third-party sites with no connection to MeguLit.', rolledBack:'Installing failed halfway; your game files were put back as they were.',
-    halfTitle:'Installing failed halfway and not every file could be put back', halfText:'Your game is now partly switched to Japanese and partly as before. The original files are backed up in the .megulit-japanese-import folder inside the game folder: keep it, hold off playing this game, and export the logs under Feedback to send to us.',
+    halfTitle:'Installing failed halfway and not every file could be put back', halfText:'Your game is now partly switched to Japanese and partly as before. The original files are backed up in the .megulit-japanese-import folder inside the game folder: keep it, hold off playing this game, and export the logs under Help to send to us.',
     busyTitle:'The game is running, or another task is still working on it', busyText:'Close the game or wait for the task to finish, then install again. Your game files were not touched.',
     changedTitle:'The Japanese data changed after you reviewed it, so nothing was installed', changedText:'Your game files were not touched. Look for the source again and retry.' },
   ja: { cardTitle:'この版には日本語のシナリオが入っていません', auto:'✦ 日本語データを自動で取得', have:'日本語版を持っている',
@@ -52,7 +52,7 @@ const WORDS = {
     deploying:'バックアップして書き込み中…', done:'日本語に切り替えました。プレイできます', launch:'ゲームを起動', undo:'元の版に戻す', undone:'元に戻しました', from:src => `「${src}」から日本語に切り替え済み`,
     noneTitle:'日本語データが自動では見つかりませんでした', noneText:'次のダウンロードサイトでこの作品の日本語版を探してください。ダウンロードしたら「日本語版を持っている」で選びます。', request:'この作品の日本語データの追加をリクエスト', requested:'送信しました。追加されるとリソース一覧に出ます',
     sitesNote:'MeguLit とは無関係の外部サイトです。', rolledBack:'配置の途中で失敗したため、ゲームファイルを元に戻しました。',
-    halfTitle:'配置の途中で失敗し、ファイルをすべて元に戻せませんでした', halfText:'ゲームは一部だけ日本語に置き換わった状態です。元のファイルはゲームフォルダの .megulit-japanese-import にバックアップしてあります。消さずに残し、このゲームはまだ起動せず、「フィードバック」でログを書き出して送ってください。',
+    halfTitle:'配置の途中で失敗し、ファイルをすべて元に戻せませんでした', halfText:'ゲームは一部だけ日本語に置き換わった状態です。元のファイルはゲームフォルダの .megulit-japanese-import にバックアップしてあります。消さずに残し、このゲームはまだ起動せず、「ヘルプ」でログを書き出して送ってください。',
     busyTitle:'ゲームが起動中か、このゲームで別の処理がまだ終わっていません', busyText:'ゲームを閉じるか処理の完了を待ってから、もう一度配置してください。ゲームファイルは変更していません。',
     changedTitle:'確認後に日本語データが変わったため、安全のため配置していません', changedText:'ゲームファイルは変更していません。もう一度ソースを探してください。' }
 };
