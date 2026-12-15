@@ -13,13 +13,15 @@ game side confirmed a hidden draw (a "hit").
 | 3 | Windows glyph layer: GDI / GDI+ / Direct2D glyphs and strings (E578, E667) | `native/megulithook/MeguLitGdiHide.h`, `native/fontprobe` | `MeguLit_GDIHIDE hit`, `ToMe_GLYPHHIDE hit` |
 | 4 | "Fake GPU": glyph quads of Direct3D 9 / 11 and OpenGL draws and glyph blits of GDI software renderers | `native/gpuhide` (MeguLitGpu32/64.dll), `native/GpuHideLayer.cs` | `ToMe_GPUHIDE hit` |
 
-## Name plates: one user switch (2026-12-08, owner)
+## Name plates
 
-Settings → In game → Capture and display → **名字牌也换成 MeguLit 的字** (Draw name plates with MeguLit too / 名前欄も MeguLit の文字にする;
-gal preference `hookHideNames`, app-wide, **off by default**) is the only way any engine hides the game's own name plate and
-has the reader draw the name. Off: every engine keeps drawing its own name plate, whatever its engine layer or Seed says.
-On: the engine's name keys act as written, and the reader draws the name in place like the line: hover, click to look up
-(the same card as a line, `selection.js b.lookupAt`). No engine adds an entry of its own.
+The game draws its own separate name plate by default. The reader gets the spoken line in `hookSource` and the
+speaker in `hookSpeaker`. A speaker field alone never requests another plate. The [routing audit](speaker-routing.md)
+lists the exceptions where one draw hides both the name and the line.
+
+Settings → In game → Capture and display → **名字牌也换成 MeguLit 的字** (Draw name plates with MeguLit too /
+名前欄も MeguLit の文字にする) enables replacement through the existing engine keys. The app-wide preference
+`hookHideNames` remains **off by default**. A replacement name keeps its existing lookup path (`selection.js b.lookupAt`).
 
 The kernel decides it in one place, `core/name-plate.cjs`, through `HookNative.engineDrawProfile()`, which every engine
 draw path reads (the control file `%TEMP%\MeguLit\draw\<pid>.txt`, the web / RPG Maker `drawConfig`):
@@ -37,7 +39,9 @@ draw path reads (the control file `%TEMP%\MeguLit\draw\<pid>.txt`, the web / RPG
 | Engine (PR) | Key | Off: the kernel does | Where the engine reads the switch after its PR is merged |
 |-------------|-----|----------------------|----------------------------------------------------------|
 | KiriKiri / KAG, TextRender (#2030, #2055) | `draw.hideNames` | `false` | nothing more: `#hidename` is written only from the stripped profile |
-| Unity (#2023) | `draw.unityNameHide` | `false` | nothing more: `unityNameHide=1` comes from the stripped profile |
+| Unity (#2023) | `draw.unityNameHide` | `false` even with `unityUiHide` | On request `unityUiHide` also grants `unityNameHide=1` for its companion plate |
+| Ren'Py | `draw.renpyNameHide`, `draw.embedAll` | Clears the name grant and translates legacy `embedAll` to choice and backlog grants | Explicit replacement retains the original grants |
+| Yuzu / Eden | `source.emulatorGuestWrite`, `draw.yuzuNameTitles` | Clears the name titles and omits `#names` | The two-argument setter checks `#names` before replacing its second string. Its side stream still carries the speaker |
 | Artemis (#2018) | `draw.layerRoles` | drops `"<ids>=name"` entries | `"auto"` cannot be split by the kernel: the Lua / `ArtemisTags.h` side gives a layer it found as a name layer the name role only while the control file has the line `#names` |
 | SiglusEngine / RealLive (#2025, #2075) | `draw.sourceHide` | clears bit 2 | nothing more: `srcHide=<n>` comes from the stripped profile |
 | YU-RIS (#2081) | `draw.engineTable.nameCg` | removes the field | nothing more: the `#table` line comes from the stripped profile |
