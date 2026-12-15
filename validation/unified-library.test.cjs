@@ -103,9 +103,29 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   assert.equal(await edge.evaluate("!!document.querySelector('#library-results [data-book-id=\"novel-bbbbbbbbbbbbbbbb\"] .lm-cover .nv-spine')"), true, '没有封面的书用书架的布面封面');
 
   const pick = (selector, value) => edge.evaluate(`(()=>{const select=document.querySelector('#library-results ${selector}');select.value='${value}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
-  await pick('.lm-scope', 'comic');
-  await until(`${grid}.join()==='novel-bbbbbbbbbbbbbbbb'`, '左栏下拉选「漫画」');
-  await pick('.lm-scope', 'all');
+  const click = selector => edge.evaluate(`document.querySelector('${selector}').click();1`);
+  const kinds = "[...document.querySelectorAll('.lm-menu [role=menuitemcheckbox]')].map(b=>[b.dataset.menu,b.getAttribute('aria-checked'),b.querySelector('small').textContent])";
+  /* 首次启动提示是模态的，先关闭，才能通过键盘操作库里的菜单。 */
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1");
+  await click('.lm-scope');
+  assert.deepEqual(await edge.evaluate(kinds), [['all','true','4'],['gal','false','2'],['otome','false','0'],['novel','false','1'],['comic','false','1']], '全部、四种类型及数量，默认选全部');
+  await click('.lm-menu [data-menu=comic]');
+  assert.equal(await edge.evaluate(`${grid}.join()`), 'novel-bbbbbbbbbbbbbbbb', '只看漫画');
+  await click('.lm-menu [data-menu=gal]');
+  assert.deepEqual((await edge.evaluate(grid)).sort(), ['game-a','game-b','novel-bbbbbbbbbbbbbbbb'], '连续勾选的类型取并集');
+  assert.deepEqual(await edge.evaluate(`${kinds}.filter(k=>k[1]==='true').map(k=>k[0])`), ['gal','comic']);
+  const focus = await edge.evaluate(`(()=>{
+    const before = document.activeElement.dataset.menu;
+    document.querySelector('button[data-layout="grid"]').click();
+    const after = document.activeElement.dataset.menu;
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    return [before, after, !!document.querySelector('.lm-menu'), document.activeElement.className];
+  })()`);
+  assert.deepEqual(focus, ['gal','gal',false,'lm-scope'], '重绘时保留菜单焦点，Esc 关菜单并回到类型按钮');
+  await click('.lm-scope');
+  await click('.lm-menu [data-menu=all]');
+  assert.equal(await edge.evaluate(`${grid}.length`), 4, '全部会取消类型限制');
+  await click('.lm-scope');
   await pick('select[data-pref="grouping"]', 'kind');
   await until("[...document.querySelectorAll('#library-results .lm-side .lm-group-head span')].map(n=>n.textContent).join('/')==='Galgame/小说/漫画'", '左栏跟着按类型分组');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-section-head span')].map(n=>n.textContent).join('/')"), 'Galgame/小说/漫画');
@@ -113,9 +133,9 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   const type = word => edge.evaluate(`(()=>{const input=document.querySelector('#game-search');input.value=${JSON.stringify(word)};input.dispatchEvent(new Event('input'));return 1;})()`);
   await type('漱石');
   await until(`${grid}.join()==='novel-aaaaaaaaaaaaaaaa'`, '搜作者搜到书');
-  /* 只有书对上时，书也算本地结果：在线那部分收成一行，不自己展开盖住书 */
+  /* 只有书对上时，书也是本地结果，在线在它下面展开 */
   await until("document.querySelector('#library-results .lm-online [data-library-online]')?.dataset.state==='found'", '在线结果到了');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-library-online]').hasAttribute('data-open')"), false, '本地有书对上，在线收着');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-library-online]').hasAttribute('data-open')"), true, '本地有书对上，在线同时展开');
   await type('');
   await until(`${grid}.length===4`, '清空搜索');
 

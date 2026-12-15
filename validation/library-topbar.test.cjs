@@ -59,9 +59,20 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
 
   assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,history:历史,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库');
+  const navLayout = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),main=r('.top-tabs-main'),
+      util=r('.top-tabs-util'),logo=r('.brand-logo'),actions=r('.window-actions'),history=r('.nav-history'),end=r('[data-route=daily]'),
+      ink=r('.tab-ink'),tab=r('.top-tab[aria-current=page]'),center=tab.x+tab.width/2;
+    return { two:util.bottom<=main.top+1 && logo.bottom<=main.top+1, fits:history.right<=main.left && end.right<=innerWidth &&
+      r('.top-me').right<=actions.left+1 && actions.right<=innerWidth+1, aligned:Math.abs(center-ink.x)<2 };})()`;
+  for (const width of [900,1600]) {
+    await edge.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await until(`document.querySelector('.dl-entry') && innerWidth===${width}`, '窗口宽度和下载入口就绪');
+    await until(`${navLayout}.aligned && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的星芒到达当前标签');
+    assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠，星芒在当前项下方，窗口宽度 '+width);
+  }
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').value"), 'books');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');
   assert.equal(await edge.evaluate(libraryCurrent), true);
   assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索游戏和书');
 
@@ -77,6 +88,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
 
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');dispatchEvent(new Event('megulit:library-view'));1");
   await until(`${tabs}==='home:首页,library:游戏库,novel:书架,history:历史,learning:学习,leaderboard:社区,daily:日报'`, '选回旧视图，两个标签都回来');
+  assert.equal((await edge.evaluate(navLayout)).two, false, '旧版仍然只有一行');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until("window.__megulitRoute().route==='novel'&&window.__megulitRoute().tab===''", '旧视图里书架标签照旧打开书架');
 });

@@ -153,12 +153,26 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await until(`${cards}.length===3`, '管理视图的网格列出三部作品');
   assert.equal(await edge.evaluate("document.querySelector('#library-results').classList.contains('lib-manage')"), true, '默认是管理视图');
   assert.equal(await edge.evaluate(`${side}.length`), 3, '侧栏也列出三部');
-  assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-group-head')].map(head=>head.textContent).join('|').includes('还没开始')"), true, '侧栏按游玩分组，三部都还没开始（书也在这一组，2026-12-15 从「还没玩过」改名）');
+  const sections = "[...document.querySelectorAll('.lm-side .lm-group')].map(n=>n.dataset.group)";
+  assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
+  assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
+  const clickClock = () => edge.evaluate("document.querySelector('[data-side-recent]').click();1");
+  await clickClock();
+  assert.deepEqual(await edge.evaluate(sections), ['never'], '没有打开过的作品单列一组');
+  assert.equal(await edge.evaluate("JSON.parse(localStorage.getItem('megulit-library-manage')).sideRecent"), true);
+  await clickClock();
+  assert.deepEqual(await edge.evaluate(sections), ['all']);
+  assert.equal(await edge.evaluate("document.querySelector('[data-side-recent]').getAttribute('aria-pressed')"), 'false');
+  const integrated = await edge.evaluate(`(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const side=rect('.lm-side'),kinds=rect('.lm-scope'),search=rect('.field-search'),list=rect('.lm-list');
+    return kinds.bottom<=search.top && search.bottom<=list.top && search.left>=side.left && search.right<=side.right &&
+      rect('#game-search').width>100 && rect('.lf-toggle').right<=side.right;})()`);
+  assert.ok(integrated, '左栏从上到下是类型、带筛选按钮的搜索、作品列表');
 
   const sizes = await edge.evaluate("[...document.querySelectorAll('#library-results .lm-grid .lm-cover')].map(cover=>{const r=cover.getBoundingClientRect();return Math.round(r.width)+'x'+Math.round(r.height);})");
   assert.equal(new Set(sizes).size, 1, '封面统一尺寸：' + sizes.join(','));
   const [w, h] = sizes[0].split('x').map(Number);
-  assert.ok(Math.abs(h / w - 4 / 3) < 0.02, '封面 3:4');
+  assert.ok(Math.abs(h / w - 7 / 5) < 0.02, '封面 5:7');
 
   const pick = (pref, value) => edge.evaluate(`(()=>{const select=document.querySelector('#library-results select[data-pref="${pref}"]');select.value='${value}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
   await pick('sort', 'year');
@@ -167,6 +181,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
 
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]')", '筛选浮层打开，有中文版一项');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lm-filters [data-filter-facet=kind]').length"), 0, '细分面板不重复显示类型');
   assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lf-panel')).display"), 'none', '管理视图里用浮层，不用旧面板');
   await edge.evaluate("document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]').click();1");
   await until(`${cards}.join()==='game-c,game-a'`, '勾选「有中文」以后网格即时收窄');

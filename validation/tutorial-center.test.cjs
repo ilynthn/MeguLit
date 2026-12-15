@@ -134,16 +134,22 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await until(async () => (await tour())?.target, 'the tour lights a control');
     let s = await still();
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'the tutorial window steps aside');
-    const add = await rect('#add-game');
+    const add = await rect('.lm-statusbar [data-add]');
     assert.equal(s.topic, 'add-local'); assert.equal(s.step, 0); assert.equal(s.waiting, true, 'it waits for the user to click');
     assert.deepEqual([s.target.left, s.target.top, s.target.width, s.target.height], [add.left, add.top, add.width, add.height], 'the lit control is the real ＋ of the library');
     assert.ok(s.hole.left <= add.left && s.hole.top <= add.top && s.hole.left + s.hole.width >= add.right && s.hole.top + s.hole.height >= add.bottom, 'the hole in the mask is around it');
     assert.ok(s.bubble.left >= add.right || s.bubble.left + s.bubble.width <= add.left || s.bubble.top >= add.bottom || s.bubble.top + s.bubble.height <= add.top, 'the bubble is beside it, not over it');
     assert.match(s.text, /＋/);
-    assert.equal(await cdp.evaluate(`(r=>document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('#add-game')?1:0)(document.querySelector('#add-game').getBoundingClientRect())`), 1, 'the lit control takes the click');
+    assert.equal(await cdp.evaluate(`(r=>document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.lm-statusbar [data-add]')?1:0)(document.querySelector('.lm-statusbar [data-add]').getBoundingClientRect())`), 1, 'the lit control takes the click');
     await cdp.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await sleep(300);
     assert.equal((await tour()).step, 0, 'a step that asks for a click does not go on by itself');
     await click(add);
+    await until(() => rect('.lm-menu [data-menu="game"]'), '新版作品库打开添加菜单');
+    s = await still();
+    const item = await rect('.lm-menu [data-menu="game"]');
+    assert.equal(s.step, 0, '展开菜单不跳到下一步');
+    assert.deepEqual([s.target.left, s.target.top], [item.left, item.top], '引导随菜单移到添加游戏');
+    await click(item);
     s = await until(async () => { const x = await tour(); return x?.step === 1 && x.target ? x : null; }, 'the click goes on to the add-game dialog');
     const pick = await rect('dialog[open] #pick-exe');
     assert.ok(pick, 'the dialog the click opened is open');
@@ -169,9 +175,19 @@ test('the main window: the spotlight lights the real control and waits for it, g
     assert.equal(o.topic, 'cloud-translate'); assert.equal(o.step, '0'); assert.match(o.title, /翻译/);
     await closeAll();
     await cdp.evaluate(`window.__megulitGo('learning','grammar')`); await sleep(1200);
-    /* the first visit to 学习 asks for the level and the goal first */
-    for (let i = 0; i < 4; i++) { await cdp.evaluate(`(()=>{document.querySelector('.lv-backdrop:not(.out) [data-lv-later],.lv-backdrop:not(.out) [data-lg-later]')?.click();return 1;})()`); await sleep(600); }
-    const tabHelp = await until(() => rect('main .tabs .tut-help'), 'the learning tabs have their 「?」');
+    /* 首访时学习等级和目标弹层会先后盖住问号。等到实际命中按钮、位置稳定再发指针事件。 */
+    let lastHelp;
+    const tabHelp = await until(async () => {
+      const target = await cdp.evaluate(`(()=>{
+        const later=document.querySelector('.lv-backdrop:not(.out) [data-lv-later],.lv-backdrop:not(.out) [data-lg-later]');
+        if(later){later.click();return null;}
+        const b=document.querySelector('main .tabs .tut-help'),r=b?.getBoundingClientRect();
+        return r && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b ? JSON.stringify(r) : null;
+      })()`);
+      const stable = target && target === lastHelp;
+      lastHelp = target;
+      return stable && JSON.parse(target);
+    }, 'the learning tabs have a clickable 「?」');
     assert.equal(await cdp.evaluate(`document.querySelector('main .tabs .tut-help').dataset.tutHelp`), 'grammar:0', 'the 「?」 follows the open tab');
     await click(tabHelp);
     o = await until(opened, 'the learning 「?」 opens its topic'); assert.equal(o.topic, 'grammar');

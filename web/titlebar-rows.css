@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* syncTopTabs 已经用 hidden 表示书架并入作品库；沿用这个状态，切回旧版就完整恢复原有顶栏。
+   12 栏，第一栏放品牌和前进后退，两行文字从第二栏同一条线开始。右上留给下载、个人主页和窗口操作。 */
+:root:has(#app > .app-frame > .titlebar .top-tabs-main > [data-route="novel"][hidden]) {
+  --titlebar-height: 88px;
+  & #app > .app-frame > .titlebar {
+    --nav-inset: 16px;
+    --nav-pad: 12px;
+    --logo-x: calc(var(--nav-inset) + 36px);
+    --nav-accent: var(--gold-accent, #edb56e);
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: 40px 48px;
+    align-items: center;
+    gap: 0 !important;
+    padding: 0;
+    & .brand-logo {
+      grid-area: 1 / 1;
+      width: 72px;
+      height: 32px !important;
+      object-fit: contain;
+      margin: 4px 0 0 var(--nav-inset);
+    }
+    & > .nav-history {
+      grid-area: 2 / 1;
+      display: flex;
+      justify-content: space-between;
+      width: 72px;
+      height: 32px;
+      gap: 0;
+      margin: 0 0 8px var(--nav-inset) !important;
+      padding: 0 !important;
+      background: transparent;
+    }
+    & .nav-step { width: 32px; height: 32px; border-radius: 50%; }
+    & .nav-step svg { width: 20px; height: 20px; }
+    & .titlebar-end {
+      grid-area: 1 / 2 / 2 / -1;
+      margin: 0;
+      align-items: center;
+      min-width: 0;
+    }
+    & .top-tabs { margin: 0 !important; gap: 0 !important; }
+    & .top-tab { flex: none; padding-inline: var(--nav-pad) !important; white-space: nowrap; }
+    & .top-tab:focus-visible, & .nav-step:focus-visible { outline: 1px solid var(--nav-accent); outline-offset: -4px; }
+    & .top-tabs-util { flex: 1; min-width: 0; }
+    & .top-tabs-util .top-tab { min-width: 0; font-size: 13px; line-height: 20px; }
+    & .top-tabs-util::after, & .top-sep { display: none; }
+    & .top-tabs-util .dl-entry { order: 1; margin-left: auto; padding-inline: 8px !important; }
+    & .top-me { margin: 0 24px 0 12px !important; }
+    & .window-actions { gap: 0; }
+    & .window-action { width: 44px; }
+    & .top-tabs-main {
+      grid-area: 2 / 2 / 3 / -1;
+      mask-image: none;
+      gap: 8px !important;
+    }
+    & .top-tabs-main .top-tab {
+      padding-block: 0 8px;
+      font: 600 18px/24px var(--mgc-serif, serif);
+      letter-spacing: .02em;
+    }
+    & .top-tabs-main [data-route="leaderboard"] { margin-left: 16px; }
+    /* 原来的星芒、亮光和底线保留在主导航下沿，选择工具页时整体移到第一行。 */
+    & .tab-ink { height: 48px; }
+    &:has(.top-tabs-util [aria-current="page"]) {
+      & .tab-ink { bottom: 48px; height: 40px; }
+      & .tab-ink::before {
+        border-bottom: 1px solid;
+        border-image: linear-gradient(to right, transparent, color-mix(in srgb, var(--nav-accent) 44%, transparent), transparent) 1;
+      }
+      & .tab-ink::after { bottom: 3px; }
+    }
+    @media (max-width: 1120px) {
+      --nav-inset: 8px;
+      --nav-pad: 8px;
+      --logo-x: calc(var(--nav-inset) + 32px);
+      & .brand-logo, & > .nav-history { width: 64px; }
+      & .top-tabs-main .top-tab { font-size: 16px; }
+      & .top-me { margin-inline: 8px 16px !important; }
+      & .window-action { width: 40px; }
+    }
+    @media (max-width: 880px) {
+      --nav-inset: 8px;
+      --nav-pad: 4px;
+      & .brand-logo, & > .nav-history { width: 56px; }
+      & .nav-step { width: 28px; }
+      & .top-tabs-util, & .top-tabs-main { overflow-x: auto; scrollbar-width: none; }
+      & .top-tabs-main { gap: 4px !important; }
+      & .top-tabs-main [data-route="leaderboard"] { margin-left: 4px; }
+      & .top-me { margin-inline: 4px 8px !important; }
+      & .window-action { width: 32px; }
+    }
+  }
+}

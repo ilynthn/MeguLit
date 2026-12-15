@@ -38,7 +38,9 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, kinds = 'ga
   const results = siteResults($('[data-lo-results]'), { locale, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
     onDownload:async () => { const { openDownloads } = await import('./downloads-panel.js'); await openDownloads({ api, locale, invoke, onOpenGame }); } }) });
-  const open = () => chosen ?? localCount() === 0;
+  /* 2026-12-15 (owner: 搜索框也是要记住本地和在线下载资源可以同时一起用一起搜): docked in the unified library's main area the online
+     part opens with the local matches instead of folding to one line; the two sit one after the other, each under its own heading */
+  const open = () => chosen ?? (!!docked || localCount() === 0);
   function paintState() {
     const expanded = open();
     panel.toggleAttribute('data-open', expanded); toggle.setAttribute('aria-expanded', String(expanded)); toggle.title = expanded ? w.hide : w.show;
