@@ -90,6 +90,80 @@ test('resolution stays local, consent precedes search, and a download needs a fr
  assert.deepEqual(f.transfers,[]);
  assert.equal(fs.existsSync(path.join(f.dir,'.megulit-scripts')),false);
 });
+test('a newer empty search retires an earlier offer even if its download can still be opened',async t=>{
+ const f=demo(t);f.site(true,rpg('ko'));f.source.sites.consent(true);
+ const {token}=(await f.request('search')).candidates[0];
+ f.catalogs.length=0;
+ assert.equal((await f.request('search')).status,'no-match');
+ const stale=await f.request('download',{token,confirmed:true});
+ assert.deepEqual([stale.status,stale.reason],['unverified','changed']);
+ assert.deepEqual(f.transfers,[]);
+});
+test('a slow catalog answer cannot replace the newer result or return an offer after consent was revoked',async t=>{
+ const f=demo(t);f.site(true,rpg('ko'));f.source.sites.consent(true);
+ const {open}=f.catalogs[0];
+ const pause=()=>{
+  const entered=Promise.withResolvers(),resume=Promise.withResolvers();
+  f.catalogs[0].open=async()=>{entered.resolve();await resume.promise;return open();};
+  return {entered:entered.promise,resume:resume.resolve};
+ };
+ const first=pause(),late=f.request('search');
+ await first.entered;
+ f.catalogs[0].open=open;
+ const recent=await f.request('search');
+ first.resume();
+ const stale=await late;
+ assert.deepEqual([stale.status,stale.reason],['unverified','changed']);
+ assert.equal((await f.request('download',{token:recent.candidates[0].token})).reason,'confirmation');
+ const next=pause(),pending=f.request('search');
+ await next.entered;
+ const before=f.queries.length;
+ f.site(false,rpg('ko'));
+ f.source.sites.consent(false);next.resume();
+ assert.equal((await pending).status,'consent');
+ assert.equal(f.queries.length,before);
+ assert.deepEqual(f.transfers,[]);
+});
+test('a script that disappears at confirmation invalidates the offer without starting a transfer',async t=>{
+ const f=demo(t);f.site(true,rpg('ko'));f.source.sites.consent(true);
+ const {token}=(await f.request('search')).candidates[0];
+ t.mock.method(launch,'studySource',()=>null);
+ const stale=await f.request('download',{token,confirmed:true});
+ assert.deepEqual([stale.status,stale.reason],['unverified','changed']);
+ assert.deepEqual(f.transfers,[]);
+});
+test('task tokens isolate progress, competing downloads and cancellation from search confirmations',async t=>{
+ const f=demo(t);f.site(true,rpg('ko'));f.source.sites.consent(true);
+ const {open}=f.catalogs[0],held=Promise.withResolvers();
+ f.catalogs[0].open=signal=>{
+  const remote=open();
+  return {...remote,file:async()=>{
+   held.resolve();
+   signal.throwIfAborted();
+   await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+   signal.throwIfAborted();
+  }};
+ };
+ const offer=(await f.request('search')).candidates[0];
+ const task=await f.request('download',{token:offer.token,confirmed:true});
+ assert.equal(task.status,'downloading');assert.notEqual(task.token,offer.token);
+ await held.promise;
+ const {token}=task;
+ assert.equal((await f.request('cancel',{token,mode:'play'})).reason,'changed');
+ assert.equal((await f.request('cancel',{token:offer.token})).reason,'changed');
+ assert.equal((await f.request('status',{token})).status,'downloading');
+ const newer=(await f.request('search')).candidates[0];
+ const busy=await f.request('download',{token:newer.token,confirmed:true});
+ assert.deepEqual([busy.status,busy.reason],['failed','busy']);
+ await f.request('cancel',{token});
+ await f.source.jobs.get(token).work;
+ const final=await f.request('status',{token});
+ assert.deepEqual([final.status,final.reason,final.canDelete],['kept','cancelled',false]);
+ assert.deepEqual(f.events.at(-1),['language-source',final]);
+ assert.equal((await f.request('delete',{token,confirmed:true})).status,'kept');
+ assert.deepEqual(f.transfers,[]);
+ assert.equal(fs.existsSync(path.join(f.dir,'.megulit-scripts')),false);
+});
 test('verified RPG dialogue and choices survive a restart and a separate cleanup confirmation without switching the game',async t=>{
  const f=demo(t);f.site(true,{...rpg('ko'),'setup.exe':'never run','save/slot.sav':'never overwrite'});
  const task=await f.obtain();
