@@ -30,6 +30,8 @@ async function openLibrary(t, { folders = false } = {}) {
     if (folders) for (const id of ['game-a', 'game-b', 'game-c']) {
       require('../services/library-collections.cjs').handle(db, root, { action: 'library_collection_create', name: id, items: ['game:' + id] });
     }
+    /* 书架、收藏夹异步到达，都会重画页面并关闭菜单。动态收藏夹等导入完成才显示，不会混入可手动加入的列表。 */
+    require('../services/library-collections.cjs').handle(db, root, { action: 'library_collection_create', name: '漫画', rules: { scope: 'comic', filters: {} } });
     db.close();
   }
   const service = startService(root), real = service.call, hidden = [];
@@ -50,6 +52,7 @@ async function openLibrary(t, { folders = false } = {}) {
   };
   await until('!!window.__megulitTest', '页面就绪');
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-group[data-folder]:not([data-droppable])')", '收藏夹加载并完成导入');
   return { edge, until, hidden };
 }
 
@@ -89,7 +92,6 @@ test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹�
   await until(`${grid}==='game-a,game-b,game-c,novel-solo'`, '主区有三部游戏和一本书');
   const click = (key, mods) => edge.evaluate(`(()=>{${calm}${card(key)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,${mods}}));return 1;})()`);
   const rightClick = key => edge.evaluate(`(()=>{${calm}document.querySelector('.lm-menu')?.remove();const n=${card(key)},r=n.getBoundingClientRect();n.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}));return 1;})()`);
-  const choose = label => edge.evaluate(`(()=>{[...document.querySelectorAll('.lm-menu-item')].find(n=>n.textContent===${JSON.stringify(label)}).click();return 1;})()`);
 
   /* 右键一部游戏、一本书 */
   await rightClick('game:game-b');
@@ -106,9 +108,13 @@ test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹�
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-picked-count').textContent"), '已选 2 项');
   await rightClick('game:game-a');
   await until(`${menuItems}==='加入收藏夹…|取消选择'`, '一批里有书时只给能对整批做的');
-  await choose('加入收藏夹…');
-  await until(`${menuItems}==='新建收藏夹放进去'`, '还没有收藏夹时只能新建');
-  await choose('新建收藏夹放进去');
+  const choices = await edge.evaluate(`(()=>{
+    document.querySelector('.lm-menu [data-menu="folder"]').click();
+    const choices=${menuItems};
+    document.querySelector('.lm-menu [data-menu=""]').click();
+    return choices;
+  })()`);
+  assert.equal(choices, '新建收藏夹放进去', '还没有手动收藏夹时只能新建');
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '起名框');
   await edge.evaluate("(()=>{const i=document.activeElement;i.value='一起读';i.form.requestSubmit();return 1;})()");
   const members = "[...document.querySelectorAll('#library-results .lm-group[data-droppable] .lm-item')].map(n=>n.dataset.drag).sort().join()";
