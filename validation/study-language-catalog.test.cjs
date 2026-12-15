@@ -56,3 +56,29 @@ test('a script archive supplies no executable, save, URL, media, or unrequested 
  assert.equal(archive.diskName('material.part02.rar'),'payload.part02.rar');
  assert.equal(archive.diskName('material.7z.001'),'payload.7z.001');
 });
+
+const seven=require('../core/seven-zip.cjs');
+test('split and encrypted 7z packages stream only the checked members, never the program',{skip:!seven.sevenZip()},async()=>{
+ const command=seven.sevenZip(),run=require('node:util').promisify(require('node:child_process').execFile);
+ const source=path.join(root,'bundle'),dir=path.join(source,'dat');
+ fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'text01.dbs'),'script');
+ fs.writeFileSync(path.join(dir,'text02.dbs'),'option');
+ fs.writeFileSync(path.join(source,'SceneEN.pck'),'engine');
+ fs.writeFileSync(path.join(source,'entry.exe'),require('node:crypto').randomBytes(3000));
+ const file=path.join(root,'payload.7z');
+ await run(command,['a','-t7z','-v1k','-pfixture','-mhe=on',file,'bundle'],{cwd:root,windowsHide:true});
+ const first=file+'.001';
+ assert.ok(fs.existsSync(file+'.002'));
+ const {selectMembers}=require('../core/system-archive.cjs');
+ const check=require('../services/remote-games/install.cjs').checkedTree;
+ const select=entries=>entries.filter(e=>e.name.endsWith('.dbs'));
+ const result=await seven.unpack(command,first,null,{password:'fixture',check:check(),select});
+ assert.deepEqual([...result].map(([r,b])=>[r.name,b.toString()]).sort(),[['bundle/dat/text01.dbs','script'],['bundle/dat/text02.dbs','option']]);
+ const plain=path.join(root,'plain.7z');
+ await run(command,['a','-t7z',plain,'bundle'],{cwd:root,windowsHide:true});
+ const tar=await selectMembers(plain,new AbortController().signal,check(),select);
+ assert.deepEqual([...tar.values()].map(b=>b.toString()).sort(),['option','script']);
+ const entries=await archive.read(root,[{name:'plain.7z'}],{site:'offline'},game,new AbortController().signal);
+ assert.deepEqual([...entries.keys()].sort(),['SceneEN.pck','text01.dbs','text02.dbs']);
+});
