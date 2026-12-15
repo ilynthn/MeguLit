@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-14 grid audit (§4, Müller-Brockmann: one ruler, hierarchy by size and space, not by boxes): one sub-tab bar for every page.
+   Learning and History drew a dark tray hanging from the top bar (x 268–1000, off every column line) with the top bar's gold
+   diamond under the current tab; detail, settings and community each had their own underline. Now:
+   - the bar is the first row of the page content, 40 high, from the first column to the last, no tray, no frame;
+   - tabs are body type (14/24), the current one 600 with a 2px red underline as wide as its words; the gold diamond stays the
+     top bar's own mark, so the two levels of navigation never share one;
+   - groups by purpose are 48 apart, tabs inside a group 24 (group gap = 2 x inner gap), told apart by space alone;
+   - tools (回收站, the page's own buttons, the tutorial 「?」) gather at the right edge; a tool that is current is lit, not underlined.
+   Loaded after buttons.css; every rule sits under one root with 15 id-weights, above buttons.css (14) and the theme layers. */
+html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body{
+& .main>.tabs,& .main.review-page>.tabs{
+ position:relative!important;top:auto!important;z-index:auto;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:nowrap;
+ width:auto!important;max-width:none!important;min-height:40px;margin:24px calc(var(--page-margin) - clamp(24px,3.2vw,56px))!important;padding:0!important;gap:24px!important;
+ border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+& .main>.tabs>.tab{
+ position:relative;flex:none;min-height:40px;padding:8px 0!important;margin:0;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
+ color:var(--mgc-ink-2,#b39b8d)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;letter-spacing:.02em!important;white-space:nowrap;
+ transition:color var(--mgc-t,.2s)!important;
+ &:hover{color:var(--mgc-ink,#f1e0d2)!important}
+ &.active{color:var(--mgc-ink,#f1e0d2)!important;font-weight:600!important}
+ &::before{content:none!important}
+ &::after{content:""!important;position:absolute!important;left:0!important;right:0!important;bottom:0!important;top:auto!important;width:auto!important;height:2px!important;margin:0!important;
+  border:0!important;border-radius:1px!important;background:var(--accent,#ad1539)!important;transform:scaleX(0)!important;transform-origin:left center;transition:transform var(--mgc-t,.2s) var(--mgc-ease,ease)!important}
+ &.active::after{transform:scaleX(1)!important}
+ &[data-group-start]{margin-left:24px}
+ &[data-subtab-tool]::after{content:none!important}
+}
+& .main>.tabs>[data-tools-start]{margin-left:auto!important}
+& .main>.tabs>.subtabs-extra{display:flex;align-items:center;gap:8px}
+& .main>.tabs>.tut-help{flex:none;margin-left:0!important}
+& .main>.tabs>[data-tools-start]~.tut-help,& .main>.tabs>.tut-help:only-of-type{order:9}
+
+/* the shared level bar of every learning page sits right under the bar (y 84 + 40 + 24), across the content width, in one place */
+& .xp-slot{max-width:none!important;margin:0 0 24px!important;padding:0!important}
+& .xp-slot .xp-bar{margin:0!important}
+
+/* the other underlined tab rows of the launcher: same type and the same red line (layout stays the page's own) */
+& :is(.detail-tabs,.settings-page-tabs,.history-tabs)>button{font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;letter-spacing:.02em!important}
+& :is(.detail-tabs,.settings-page-tabs,.history-tabs)>button:is(.active,[aria-selected=true],[aria-pressed=true]){font-weight:600!important}
+
+/* community categories (阅读榜 / 每周热词 / Gal …): the same bar one size up (sub-heading 17/28), no slanted frame */
+& .leaderboard-page .lb-seg[data-lb-group=tab]{display:flex!important;gap:24px!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;clip-path:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+& .leaderboard-page .lb-seg[data-lb-group=tab]>button{position:relative;min-height:40px;padding:4px 0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;clip-path:none!important;
+ color:var(--mgc-ink-2,#b39b8d)!important;font:400 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important;letter-spacing:.02em!important}
+& .leaderboard-page .lb-seg[data-lb-group=tab]>button:hover{color:var(--mgc-ink,#f1e0d2)!important}
+& .leaderboard-page .lb-seg[data-lb-group=tab]>button[aria-pressed=true]{color:var(--mgc-ink,#f1e0d2)!important;font-weight:600!important}
+& .leaderboard-page .lb-seg[data-lb-group=tab]>button::after{content:""!important;position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:1px;background:var(--accent,#ad1539);transform:scaleX(0);transform-origin:left center;transition:transform var(--mgc-t,.2s) var(--mgc-ease,ease)}
+& .leaderboard-page .lb-seg[data-lb-group=tab]>button[aria-pressed=true]::after{transform:scaleX(1)}
+}
+@media (max-width:1099px){html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body .main>.tabs>.tab[data-group-start]{margin-left:8px}}
+@media (prefers-reduced-motion:reduce){html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body :is(.main>.tabs>.tab,.leaderboard-page .lb-seg[data-lb-group=tab]>button)::after{transition:none!important}}

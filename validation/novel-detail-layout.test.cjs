@@ -74,7 +74,7 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
   await resize(...sizes[0]);
   await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port + '/', '/test.mjs');
   const mount = async locale => {
-    await browser.evaluate(`(async () => { await mountDetail(${JSON.stringify(locale)}); return true; })()`);
+    await browser.evaluate(`(async () => { await mountDetail(${JSON.stringify(locale)}); /* a book that has been read opens on 动态; the layout checked here is 作品资料 */ document.querySelector('#main [data-nv-tab=info]')?.click(); return true; })()`);
     await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail .book-reception"))');
     await browser.evaluate('document.fonts.ready.then(() => true)');
   };

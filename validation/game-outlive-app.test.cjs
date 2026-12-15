@@ -29,7 +29,9 @@ test('the job ends helpers with MeguLit and lets only a requested process leave;
   assert.match(read('desktop/src/broker.rs'), /info\.basic\.flags=0x2000\|0x800;/);
   const m = read('desktop/src/main.rs');
   assert.match(m, /fn spawn_outside_job\(args:&\[String\]\)->i32/);
-  assert.match(m, /start\(0x01000000\|0x00000200\)\.or_else\(\|_\|start\(0x00000200\)\)/, 'breakaway, and inside the job when a foreign job refuses it');
+  assert.match(m, /start\(0x01000000\|0x00000200\|hide\)\.or_else\(\|_\|start\(0x00000200\|hide\)\)/, 'breakaway, and inside the job when a foreign job refuses it');
+  /* a launch script (.bat / .cmd, services/launch-script.cjs) runs in cmd.exe without a console window; a game program is started as before */
+  assert.match(m, /let script=std::path::Path::new\(file\)\.extension\(\)\.map\(\|e\|e\.eq_ignore_ascii_case\("bat"\)\|\|e\.eq_ignore_ascii_case\("cmd"\)\)\.unwrap_or\(false\);\s*let hide:u32=if script\{0x08000000\}else\{0\};/, 'CREATE_NO_WINDOW only for scripts');
   assert.match(m, /args\.get\(1\)\.map\(\|a\|a=="--spawn-outside-job"\)/);
   { const main = m.slice(m.indexOf('fn main() {')); assert.ok(main.indexOf('--spawn-outside-job') >= 0 && main.indexOf('--spawn-outside-job') < main.indexOf('STARTED.get_or_init'), 'checked before the app starts (no single-instance, no window)'); }
 });

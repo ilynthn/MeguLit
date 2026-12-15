@@ -33,6 +33,13 @@ test('a launcher that started no game still falls back to LEProc with the origin
  assert.deepEqual(commands,[[exe,...args],['-runas','ja',exe,...args]]);
 });
 
+test('LEProc forwards a quoted game argument as one value when it joins the command line',async t=>{
+ const {le,exe,commands}=setup(t,{gameRunning:false}),args=['/window','start 2319','','save folder\\','abc'];
+ await le.launch(exe,{args});
+ assert.deepEqual(commands[0],[exe,...args],'early launcher receives the original argv');
+ assert.equal(commands[1].slice(3).join(' '),'/window "start 2319" "" "save folder\\\\" abc');
+});
+
 test('a slow game started by a short-lived language launcher also prevents a second start',async t=>{
  const {le,exe,started}=setup(t,{gameRunning:false});
  const game=path.join(path.dirname(exe),'engine.exe');
