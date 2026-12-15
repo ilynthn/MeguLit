@@ -7,6 +7,12 @@
  const embedKeys=['maskMode','maskModeSource','maskStyle','maskPadding','blurRadius','fastMask','scanAuto','scanX','scanY','scanWidth','scanHeight','hideWaitMarker','relocateWaitMarker','waitCoverStyle','hookProfile','hookHide','hookAutoStart','hookFast'];
  // Keep the capsule with the work, including history, but out of text/position imports and calibration.
  const capsuleKeys=['capsuleSize','capsuleOpacity','capsuleExpand','capsuleStyle','capsuleOn','capsuleX','capsuleSide','capsuleY','capsuleCorner','capsuleOutside','capsuleLeft','capsuleTop'];
+ // A direct capsule gesture creates an entry without configuring the work's text or layout.
+ function capsuleOnly(entry){
+  if(!entry?.prefs||entry.savedAt||entry.textSavedAt||entry.positionSavedAt||entry.positionMap||entry.history?.length)return false;
+  const keys=Object.keys(entry.prefs);
+  return keys.length>0&&keys.every(k=>capsuleKeys.includes(k));
+ }
  const keysOf=kind=>kind==='text'?textKeys:kind==='position'?positionKeys:kind==='embed'?embedKeys:kind==='capsule'?capsuleKeys:kind==='base'?[...textKeys,...positionKeys]:[...textKeys,...positionKeys,...embedKeys,...capsuleKeys];
  function pick(p,kind='all'){const out={};for(const k of keysOf(kind))if(p&&(k==='lineHeight'&&p[k]===null||['number','boolean','string'].includes(typeof p[k])))out[k]=p[k];return out;}
  /* E550 (user, ファタモルガーナの館: calibration drew MS Gothic although the game font ＭＳ Ｐ明朝 was detected). Saved or default
@@ -46,5 +52,5 @@
   select(id){const h=this.history.find(v=>v.id===id);return h?{prefs:copy(h.prefs),map:copy(h.positionMap)}:null;}
   saved(key,prefs,positionMap,at,history){if(key!==this.key)return false;this.load(key,this.name,prefs,positionMap,at,history);return true;}
  }
- return {textKeys,positionKeys,embedKeys,sizeKeys,pick,ownSizes,followFont,normalize,map,version,Session};
+ return {textKeys,positionKeys,embedKeys,sizeKeys,capsuleOnly,pick,ownSizes,followFont,normalize,map,version,Session};
 });
