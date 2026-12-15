@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { lookupHostScript, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 /* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
    阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
    这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身），检查：
@@ -13,7 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge, png } = require('./library-views-perf.cjs');
-const { pageDone } = require('./helpers/novel-web-page.cjs');
+const { openNovelWebPage } = require('./helpers/novel-web-page.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -21,7 +22,7 @@ const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Micro
 const shots = process.env.MEGULIT_SHOTS || '';
 
 const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css"><script src="/reader/modules/color-picker.js"></script>
-<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/test.mjs"></script>`;
+<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div>${lookupHostScript}<script type="module" src="/test.mjs"></script>`;
 
 const js = String.raw`
 import { mountWebNovel } from '/novel-web.js';
@@ -240,8 +241,6 @@ window.prefsPlace = () => JSON.parse(localStorage.getItem('megulit-novel-web-pla
 window.done = true;
 `;
 
-/* the reader iframe boots every reader module: on a CI runner sharing the machine with other Edge shards that took over 12 s (shard 7 of #2161), so CI waits up to 60 s; the test checks the order of events, not the boot time */
-const READER_BOOT_TRIES = process.env.CI ? 2000 : 400;
 async function waitFor(read, message, ms = 8000) {
   const end = Date.now() + ms;
   do {
@@ -302,15 +301,13 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     browser = await startEdge(path.join(temp, 'edge'));
     await size(1440, 960);
     await motion('no-preference');
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev(`localStorage.clear()`);
 
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
     await ev(`window.holdTranslate = new Promise(resolve => { window.releaseTranslate = resolve; }); window.failTranslate = true; 1`);
     await ev('mount(0)');
-    await ev("book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab=\"bilingual\"]').click(); new Promise(resolve => setTimeout(resolve, 450))");
+    await ev("book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab=\"bilingual\"]').click(); drawerFinished()");
     await shot('translation-settings');
     await ev("press('Escape')");
     assert.equal(await ev("calls.filter(([a]) => a === 'novel_translate').flatMap(([,p]) => p.items.map(item => item.text)).includes('——・・——・・・')"), false, '分隔符只在原文出现，不送翻译');
@@ -581,6 +578,22 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.ok(await ev(`(f => f.scrollWidth > f.clientWidth + 100)(document.querySelector('.nwb-flow'))`), '竖排的长卷横着展开');
     await ev(`document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }))`);
     assert.ok(await ev(`document.querySelector('.nwb-flow').scrollLeft`) < flowStart, '竖排长卷里滚轮往下 = 往左读');
+    /* 滚完的下一帧才记位置：这一帧之前排版重来（补译回来、改版式）时，用的是滚动前的那一块，读者被拉回去（CI #2302、#2325）。
+       同样从这里滚一下再重排，重排落在那一帧之前和之后，停的地方要一样 */
+    const scrollFrom = await ev(`document.querySelector('.nwb-flow').scrollLeft`);
+    const scrollThenRelayout = sameFrame => ev(`(async () => {
+      const flow = document.querySelector('.nwb-flow'), frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      flow.scrollLeft = ${scrollFrom};
+      await frame();
+      document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }));
+      if (!${sameFrame}) await frame();
+      book().relayout();
+      await frame();
+      return flow.scrollLeft;
+    })()`);
+    const settledThenRelayout = await scrollThenRelayout(false);
+    assert.ok(settledThenRelayout < flowStart, '滚过再重排，仍在往左读过的地方');
+    assert.equal(await scrollThenRelayout(true), settledThenRelayout, '滚轮后同一帧里重排，停在滚到的地方，不回到滚动前那一块');
     await ev(`pick('writing','h')`);
     await ev(`pick('view','doc')`);
     /* 这一段按单页量（多页并排见「每屏页数」那条用例） */
@@ -633,6 +646,16 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev(`book().state().drawer`), '', '点正文不开抽屉');
     /* 之前开着的阅读设置被这一下收起：收起动画 220ms，放完才藏起 */
     await waitFor(() => ev(`document.querySelector('[data-nwb-drawer]').hidden`), '点正文后阅读设置没有收起');
+    /* 侧栏刚打开、展开动画还没起步就点正文（页面正忙着排版时就是这样）：立刻收起，不先整块弹开再缩回去，
+       也不一直挂在书页上（CI #2302、#2325：那一帧改起点后动画停在起点外，收起的 finished 有时永远不兑现） */
+    assert.deepEqual(await ev(`(async () => {
+      const drawer = document.querySelector('[data-nwb-drawer]');
+      book().openDrawer('settings');
+      document.querySelector('.nwb-book .nw-ja').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      /* 只等微任务（收尾的 then），不给它出一帧 */
+      for (let i = 0; i < 10; i++) await null;
+      return { kind: book().state().drawer, hidden: drawer.hidden };
+    })()`), { kind: '', hidden: true }, '侧栏刚打开就点正文：立刻收起');
 
     /* 快捷键与抽屉 */
     await ev(`press('t')`);
@@ -648,10 +671,13 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('menus'), 0, '不再弹悬浮面板');
     await ev(`press('Escape')`);
 
-    /* 目录里的「打开原网页」 */
+    /* 目录里的「打开原网页」：原网页在书架里读成正文（novel-page-view.js），不开网页（2026-12-15 店主） */
     await ev(`press('t')`);
     await ev(`document.querySelector('[data-nwb-open="ja"]').click()`);
-    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_web_open').at(-1)`), ['novel_web_open', { url: 'https://example.invalid/ja' }], '目录里的原文链接能打开');
+    await waitFor(() => ev(`Boolean(document.querySelector('.nv-page-view')?.open)`), '原网页没有在书架里打开');
+    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_page_read').at(-1)`), ['novel_page_read', { url: 'https://example.invalid/ja', route: false }], '目录里的原文链接在书架里读');
+    assert.equal(await ev(`calls.filter(([action]) => action === 'novel_web_open' || action === 'novel_page_open').length`), 0, '没有打开网页');
+    await ev(`document.querySelector('.nv-page-view [data-page-close]').click()`);
     await ev(`press('Escape')`);
 
     /* 读到一话的尽头往后翻进下一话（下一话的预取还没回来时再按一次不重复请求、不跳两话），往前翻回上一话的最后一页 */
@@ -912,9 +938,7 @@ test('网文阅读页的每屏页数：普通文档一到四页、自动、竖�
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
 
     /* 老用户：已经有阅读设置、还没存过每屏页数（升级前的存档）→ 普通文档迁成单页，版面不变；书本照旧自动 */
     await ev(`localStorage.clear(); localStorage.setItem('megulit-novel-web', JSON.stringify({ view: 'doc', theme: 'cloud-dancer', layout: { doc: { size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56 }, book: { size: 18 } } }))`);
@@ -1090,7 +1114,8 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     return ev('settle()');
   };
   const fit = async () => { await ev(`document.querySelector('[data-nwb-size-mode] [data-value="fit"]').click()`); await wait(200); return ev('settle()'); };
-  const ctrl = async (key, code = '') => { const prevented = await ev(`!window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${code}', ctrlKey: true, bubbles: true, cancelable: true }))`); await wait(200); await ev('settle()'); return prevented; };
+  const ctrlKey = (key, code = '') => `!window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${code}', ctrlKey: true, bubbles: true, cancelable: true }))`;
+  const ctrl = async (key, code) => { const prevented = await ev(ctrlKey(key, code)); await wait(200); await ev('settle()'); return prevented; };
   const PAGES = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')].map(page => { const r = page.getBoundingClientRect(), body = page.querySelector('.nwb-body');
     return { page: Number(page.dataset.page ?? -1), w: Math.round(r.width), h: Math.round(r.height), body: Boolean(body), inset: body ? Math.round(body.getBoundingClientRect().left - r.left) : 0 }; })`;
   /* 锚点那一句所在的页在屏上 */
@@ -1104,9 +1129,7 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
 
@@ -1253,6 +1276,35 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     state = await ev(`pick('view','flow')`);
     const column = () => ev(`Math.round(document.querySelector('.nwb-flow-inner').getBoundingClientRect().width)`);
     assert.equal(await column(), 900, '瀑布流默认栏宽和原来一样');
+    /* 换书写方向时旧轴的滚动量会归零，不能把这个瞬间当成读者滚回了开头 */
+    await ev(`(() => {
+      const flow = book().flow, block = flow.querySelector('[data-ord="35"]');
+      flow.scrollTop += block.getBoundingClientRect().top - flow.getBoundingClientRect().top;
+    })()`);
+    await waitFor(() => ev('book().state().anchor === 35 && prefsPlace() === 35'), '第 35 段没有存下');
+    for (const writing of ['v', 'h']) {
+      /* 同一帧连续操作，让调栏宽引起的 scroll 到换轴后才送达 */
+      const resized = await ev(`(() => {
+        const width = book().size().now;
+        const handled = ${ctrlKey('-', 'Minus')};
+        const result = [handled, book().size().now < width, book().state().anchor, prefsPlace()];
+        window.beforeWriting = book().ready();
+        document.querySelector('[data-nwb-set="writing"] [data-value="${writing}"]').click();
+        return result;
+      })()`);
+      assert.deepEqual(resized, [true, true, 35, 35], 'Ctrl+- 缩栏后保留第 35 段');
+      await waitFor(() => ev('book().ready() !== beforeWriting'), '换书写方向没有触发重排');
+      await ev('settle()');
+      const place = await ev(`(() => {
+        const flow = book().flow, box = flow.getBoundingClientRect();
+        const block = flow.querySelector('[data-ord="35"]').getBoundingClientRect();
+        const visible = block.left < box.right && block.right > box.left && block.top < box.bottom && block.bottom > box.top;
+        return [root().dataset.writing, visible, book().state().anchor, prefsPlace()];
+      })()`);
+      assert.deepEqual(place, [writing, true, 35, 35], '切换横竖排后第 35 段仍在屏内，阅读位置和存档都不变');
+    }
+    await fit();
+
     await ev('book().closeDrawer()');
     await shot('size-flow-default');
     await ev(`(() => { const flow = document.querySelector('.nwb-flow'), block = document.querySelector('.nwb-flow-inner [data-ord="40"]'); flow.scrollTop += block.getBoundingClientRect().top - flow.getBoundingClientRect().top - 24; })()`);
@@ -1269,6 +1321,19 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
       if (width === 480 || width === 1600) { await ev('book().closeDrawer()'); await shot(`size-flow-${width === 480 ? 'small' : 'large'}`); }
     }
     assert.equal(await ev('prefs().layout.flow.scale'), 480, '栏宽存进瀑布流的版式');
+    // A resize keeps the same line during slider input. A new scroll before
+    // the gesture has timed out must supersede that anchor, even in this frame.
+    const afterScroll = await ev(`(async () => {
+      book().openDrawer('settings');
+      const input = document.querySelector('[data-nwb-size] input');
+      input.value = '520'; input.dispatchEvent(new Event('input', { bubbles: true }));
+      const flow = book().flow, block = flow.querySelector('[data-ord="16"]');
+      flow.scrollTop += block.getBoundingClientRect().top - flow.getBoundingClientRect().top - 24;
+      await book().relayout();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      return book().state().anchor;
+    })()`);
+    assert.ok(afterScroll >= 14 && afterScroll <= 16, `改栏宽后滚到第 16 段附近，重排仍在这里（${afterScroll}）`);
     await resize(1800);
     assert.equal(await column(), 1800, '栏宽 1800');
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -1304,7 +1369,6 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-mg-'));
   let browser;
   const ev = expression => browser.evaluate(expression);
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const until = (expression, what, tries = 200) => waitFor(() => ev(expression), what, tries * 30);
   const shot = async name => {
     if (!shots) return;
@@ -1318,13 +1382,17 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     return { tab: d.dataset.menuTab, left: r.left, top: r.top, right: r.right, bottom: r.bottom, header: seen(d.querySelector('.megulit-menu-header')), tabs: seen(d.querySelector('.megulit-menu-tabs')),
       provider: d.querySelector('select[name=provider]')?.value, save: seen(d.querySelector('button[type=submit]')) }; })()`;
   const SLOT = `(() => { const r = document.querySelector('[data-nwb-mg-slot]')?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null; })()`;
+  // The drawer and its iframe finish on separate timelines. The target level changes
+  // on click, but the panel is parked only when the last animation finishes.
+  const backToList = async () => {
+    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="1"]:not([data-mg-moving])') && (${PANEL}) === null`, '返回一级后面板没有藏起');
+  };
   try {
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/?realhost`);
     await ev(`localStorage.clear()`);
     /* 点读层还没起来就进了翻译又马上关掉侧栏：等它起来以后不能再把面板摆出来（Codex 评审 #1942） */
     await ev(`(async () => {
@@ -1337,15 +1405,14 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
       return 1;
     })()`);
     assert.equal(await ev('earlyReady'), false, '这一段要在点读层起来之前做完');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
-    await wait(900);
+    await waitForLookupHost(browser);
+    await until(`document.querySelector('[data-nwb-drawer]').hidden`, '提前关闭的侧栏没有收起');
+    await ev(`import('/lookup-host.js').then(m => m.lookupHost.warm())`);
     assert.equal(await ev(PANEL), null, '侧栏已经关了：点读层起来以后不再摆出面板');
     await ev('window.releaseChapter(); window.holdChapter = null; 1');
-    /* 点读层先起好：原来点 ✦ 时悬浮面板就是从这里弹出来的 */
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
 
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
-    await wait(900);
+    await until(`!!document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog.megulit-menu-docked[data-dock-parked]')`, '侧栏打开后没有提前搭好面板');
     assert.equal(await ev(PANEL), null, '点 ✦ 不在书页上弹悬浮面板');
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), false, '右侧侧栏打开');
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').dataset.kind`), 'megulit');
@@ -1357,7 +1424,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     /* 进「翻译」：那一页的设置摆在侧栏里，没有面板自己的标题栏和左边页签 */
     await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
     await until(`(${PANEL})?.tab === 'translate'`, '翻译页没有出现在侧栏里');
-    await wait(300);
+    await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="2"]:not([data-mg-moving])')`, '翻译页没有推入侧栏');
     const panel = await ev(PANEL), slot = await ev(SLOT);
     assert.ok(slot, '二级有放设置的空位');
     for (const side of ['left', 'top', 'right', 'bottom']) assert.ok(Math.abs(panel[side] - slot[side]) <= 1, `设置面板摆在侧栏里（${side} ${panel[side]} / ${slot[side]}）`);
@@ -1385,21 +1452,19 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await until(`JSON.parse(document.querySelector('iframe.mg-lookup-host').contentWindow.localStorage.getItem('megulit-chinese-settings') || '{}').provider === 'deepl'`, '保存成功后设置里记的不是新引擎');
 
     /* 返回一级：面板收起；再进翻译，显示的是刚保存的引擎 */
-    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
-    await wait(500);
+    await backToList();
     assert.equal(await ev(PANEL), null, '返回一级后面板藏起');
     assert.equal(await ev(`document.querySelectorAll('[data-nwb-drawer] .nwb-mg-list [data-nwb-mg-tab]').length`), 5, '回到五个入口');
     await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
     await until(`(${PANEL})?.provider === 'deepl'`, '再进翻译，引擎不是刚保存的');
 
     /* 换一页：同一块空位里换成那一页 */
-    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
-    await wait(300);
+    await backToList();
     await ev(`document.querySelector('[data-nwb-mg-tab="voice"]').click()`);
     await until(`(${PANEL})?.tab === 'voice'`, '语音页没有出现在侧栏里');
 
     /* 暗色阅读主题下侧栏和保存按钮一样看得清（截图给 PR 看） */
-    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    await backToList();
     await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ paper: 'night' }))`);
     await ev('mount(0)');
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
@@ -1417,7 +1482,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
 
     /* 收起侧栏：面板跟着收起 */
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
-    await wait(500);
+    await until(`document.querySelector('[data-nwb-drawer]').hidden && (${PANEL}) === null`, '侧栏和面板没有一起收起');
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
     assert.equal(await ev(PANEL), null, '收起侧栏，面板不留在书页上');
   } finally {
@@ -1430,11 +1495,10 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
 /* 2026-12-08 店主录屏：「这个菜单的过渡非常不自然」。侧栏开关从按钮方向展开；Aa → ✦ 换种类时新旧内容不同时看得清；
    点读与翻译设置的二级页左右推，一级列表和二级面板不叠字（原来返回时旧面板原样盖在一级上 320ms）；面板提前搭好、
    第二次进同一个面板不重建；动画中途再点立刻掉头；减少动态效果时只淡入淡出。逐帧（requestAnimationFrame）取样检查。 */
-test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二级页推入推出不叠字、可打断、减少动态时只淡入淡出', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二级页推入推出不叠字、可打断、减少动态时只淡入淡出', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-motion-'));
   let browser;
   const ev = expression => browser.evaluate(expression);
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const until = (expression, what, tries = 200) => waitFor(() => ev(expression), what, tries * 30);
   /* 在页面里装一个逐帧取样器：sample() 返回这一帧要记的东西，run(action, ms) 做完动作后连取 ms 毫秒 */
   const SAMPLER = String.raw`(() => {
@@ -1450,6 +1514,37 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
         list: list && getComputedStyle(list).visibility !== 'hidden' ? { right: list.getBoundingClientRect().right, opacity: opacity(list) } : null,
         panel: shown && form ? { left: form.getBoundingClientRect().left, opacity: opacity(form), words: (form.innerText || '').trim().length } : null, dialog: d || null };
     };
+    /* 已起步的动画在 reverse() 后也会 pending。同一帧再掉一次头，画面应从原处继续。
+       把同组动画拨到中间帧，避免用墙钟猜当前进度 */
+    window.reversalFrames = {};
+    window.turnTwice = async (name, start, back, el) => {
+      start();
+      const [anim] = el.getAnimations();
+      const duration = anim.effect.getTiming().duration;
+      const form = sample().dialog?.querySelector(':scope>form');
+      const group = [...drawer.getAnimations({ subtree: true }), ...(form?.getAnimations() || [])]
+        .filter(item => item.effect.getTiming().duration === duration);
+      await Promise.all([new Promise(requestAnimationFrame), ...group.map(item => item.ready)]);
+      for (const item of group) item.currentTime = duration / 3;
+      const before = getComputedStyle(el).transform;
+      /* S 看可见宽度，二级页看横坐标。列表向左推出，点读层面板向右退 */
+      const measure = () => Math.round(el.getBoundingClientRect()[el === drawer ? 'width' : 'left']);
+      const frames = [measure()];
+      back();
+      start();
+      frames.push(measure());
+      const continuous = before !== 'none' && getComputedStyle(el).transform === before && anim.playState === 'running';
+      while (anim.playState === 'running') {
+        await new Promise(requestAnimationFrame);
+        if (anim.playState === 'running') frames.push(measure());
+      }
+      await drawerFinished();
+      if (el === drawer) frames.push(measure());
+      reversalFrames[name] = frames;
+      const direction = el === drawer || el === form ? 1 : -1;
+      return continuous && frames[0] === frames[1] && (el !== drawer || frames[0] < frames.at(-1)) &&
+        frames.every((value, i) => !i || direction * (value - frames[i - 1]) >= 0);
+    };
     /* t 从动作后的第一帧算起（第一次打开某种侧栏要先搭内容，第一帧可能晚到） */
     window.run = (action, ms) => new Promise(resolve => { const out = []; let t0 = 0; action(); const tick = now => { t0 ||= now; out.push({ t: now - t0, ...sample() }); if (now - t0 < ms) requestAnimationFrame(tick); else resolve(out); }; requestAnimationFrame(tick); });
     return 1; })()`;
@@ -1458,12 +1553,10 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/?realhost`);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
+    await waitForLookupHost(browser);
     await ev(SAMPLER);
     const tool = name => `root().querySelector('[data-nwb-tool="${name}"]').click()`;
 
@@ -1518,9 +1611,10 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     assert.ok(await ev(`sample().dialog === window.first`), '第二次进不重建面板');
 
     /* 推到一半点返回：立刻掉头，不排队（面板往右退，没先推到底） */
-    await wait(500);
-    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
-    await wait(500);
+    await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="2"]:not([data-mg-moving])') && !!sample().panel`, '学习页没有推入侧栏');
+    const docked = await ev(`turnTwice('docked', () => document.querySelector('[data-nwb-mg-back]').click(),
+      () => document.querySelector('[data-nwb-mg-tab="learn"]').click(), sample().dialog.querySelector(':scope>form'))`);
+    await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="1"]:not([data-mg-moving])') && !sample().panel`, '学习页没有退回一级');
     const flip = strip(await ev(`run(() => { document.querySelector('[data-nwb-mg-tab="voice"]').click(); setTimeout(() => document.querySelector('[data-nwb-mg-back]').click(), 110); }, 500)`));
     const lefts = flip.filter(s => s.panel).map(s => s.panel.left);
     const turn = lefts.indexOf(Math.min(...lefts));
@@ -1543,6 +1637,26 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     assert.equal(toggle.at(-1).hidden, true, '收回后藏起');
     assert.equal(await ev(`root().querySelector('[data-nwb-tool="megulit"]').getAttribute('aria-pressed')`), 'false', '按钮的按下态跟着收回');
 
+    const reversals = await ev(`(async () => {
+      const drawer = document.querySelector('[data-nwb-drawer]');
+      const click = selector => () => drawer.querySelector(selector).click();
+      const toggle = () => press('s');
+      const list = () => drawer.querySelector('[data-nwb-mg-page="1"]');
+      const settings = await turnTwice('settings', toggle, toggle, drawer) && !drawer.hidden && book().state().drawer === 'settings';
+      const layout = await turnTwice('layout', click('[data-nwb-page="layout"]'), click('[data-nwb-sub-back]'), list()) && drawer.dataset.mgLevel === '2';
+      book().closeDrawer();
+      await drawerFinished();
+      press('m');
+      await drawerFinished();
+      const bilingual = await turnTwice('bilingual', click('[data-nwb-mg-tab="bilingual"]'), click('[data-nwb-mg-back]'), list()) && drawer.dataset.mgLevel === '2';
+      book().closeDrawer();
+      await drawerFinished();
+      return { settings, layout, bilingual };
+    })()`);
+    t.diagnostic('同帧反转前后及后续各帧的侧栏宽度和菜单横坐标（px）' + JSON.stringify(await ev('reversalFrames')));
+    assert.deepEqual({ ...reversals, docked }, { settings: true, layout: true, bilingual: true, docked: true },
+      'S 侧栏、排版、双语和点读层二级页同帧反转两次，位置连续且停在要求的页面');
+
     /* 减少动态效果：只淡入淡出，没有缩放、平移 */
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     const calm = strip(await ev(`run(() => { ${tool('toc')} }, 260)`));
@@ -1564,10 +1678,8 @@ async function withReader(name, run, { width = 1440, height = 960 } = {}) {
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     const ev = expression => browser.evaluate(expression);
-    await pageDone(ev);
     await ev('localStorage.clear()');
     await run({ browser, ev, wait: ms => new Promise(resolve => setTimeout(resolve, ms)) });
   } finally {
@@ -1754,8 +1866,7 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     /* ✦ → 译文 页上切换来源、关掉「对不齐整话用 API」 */
     await ev('mount(0)');
     await waitApi();
-    await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); 1`);
-    await wait(450);
+    await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); drawerFinished()`);
     assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'linovelib');
     assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /这一话：API 翻译.*引擎/);
     assert.equal(await ev(`document.querySelector('[data-nwb-fallback]').checked`), true, '默认：对不齐的话整话改用 API');
@@ -1845,8 +1956,8 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
         fallback: '[data-nwb-fallback]', mtLight: '[data-nwb-bi-check="mtLight"]' })) if ([...drawer().querySelectorAll(sel)].some(visible)) seen.add(name); };
       take();
       drawer().querySelector('[data-nwb-font-open="ja"]').click(); await wait(200); take(); drawer().querySelector('[data-nwb-font-open="ja"]').click();
-      for (const page of ['layout', 'themes', 'keys']) { drawer().querySelector('[data-nwb-page="' + page + '"]').click(); await wait(420); take(); drawer().querySelector('[data-nwb-sub-back]').click(); await wait(420); }
-      drawer().querySelector('[data-nwb-goto-bilingual]').click(); await wait(300); take();
+      for (const page of ['layout', 'themes', 'keys']) { drawer().querySelector('[data-nwb-page="' + page + '"]').click(); await drawerFinished(); take(); drawer().querySelector('[data-nwb-sub-back]').click(); await drawerFinished(); }
+      drawer().querySelector('[data-nwb-goto-bilingual]').click(); await drawerFinished(); take();
       return [...seen].sort(); })()`);
     assert.deepEqual(found, ['cols', 'fallback', 'fontJa', 'fontRuby', 'fontZh', 'importFont', 'indent', 'keys', 'lang', 'lh', 'margin', 'mode', 'mtLight', 'pageSize', 'para', 'resetAll', 'rubyShow', 'rubySize', 'size', 'source', 'theme', 'themeImport', 'themeNew', 'trSize', 'track', 'turn', 'view', 'writing'],
       '主题、字号、模式、方向、页面大小、每屏页数、四项版式、恢复默认、缩进、正文 / 注音 / 译文的字体和大小、显示注音、导入字体、新建 / 导入主题、快捷键、语言、主次、本书译文、对不齐时整话 API、机翻状态灯都在，而且看得见');
@@ -1873,15 +1984,13 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
     assert.equal(await ev('prefs().view'), 'doc');
     /* 排版里的「每屏页数」「翻页」「页面大小」也是同一种分段：有滑块，点了滑过去 */
     assert.equal(await ev(`['data-nwb-cols', 'data-nwb-step', 'data-nwb-size-mode'].every(attr => { const seg = document.querySelector('[' + attr + ']'); return seg?.classList.contains('nwb-seg') && !!seg.querySelector(':scope > .nwb-seg-thumb'); })`), true, '每屏页数、翻页、页面大小都有选中滑块');
-    await ev(`document.querySelector('[data-nwb-page="layout"]').click(); 1`);
-    await wait(420);
+    await ev(`document.querySelector('[data-nwb-page="layout"]').click(); drawerFinished()`);
     await ev(`document.querySelector('[data-nwb-cols] [data-value="2"]').click(); 1`);
     await wait(300);
     assert.equal(await ev('prefs().layout.doc.cols'), 2);
     assert.equal(await ev(`(() => { const seg = document.querySelector('[data-nwb-cols]'), thumb = seg.querySelector('.nwb-seg-thumb'), on = seg.querySelector('[aria-pressed="true"]'); return Math.round(new DOMMatrix(getComputedStyle(thumb).transform).m41) === on.offsetLeft && getComputedStyle(thumb).opacity === '1'; })()`), true, '每屏页数的滑块停在选中的那一项');
     await shot('aa-layout');
-    await ev(`document.querySelector('[data-nwb-cols] [data-value="0"]').click(); document.querySelector('[data-nwb-sub-back]').click(); 1`);
-    await wait(420);
+    await ev(`document.querySelector('[data-nwb-cols] [data-value="0"]').click(); document.querySelector('[data-nwb-sub-back]').click(); drawerFinished()`);
     await ev(`document.querySelector('[data-nwb-font-step="1"]').click(); 1`);
     assert.equal(await ev('prefs().layout.doc.size'), 19, 'A+ 加大当前模式的字号');
     assert.equal(await ev(`document.querySelector('[data-nwb-font-out]').value`), '19px');
@@ -1889,16 +1998,14 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
     assert.equal(await ev('prefs().theme'), 'sumi-ai', '点色块即换主题');
     await ev(`document.querySelector('[data-nwb-set="view"] [data-value="book"]').click(); 1`);
     await wait(400);
-    await ev(`document.querySelector('[data-nwb-page="themes"]').click(); 1`);
-    await wait(420);
+    await ev(`document.querySelector('[data-nwb-page="themes"]').click(); drawerFinished()`);
     await shot('aa-themes');
 
     /* 语言换成中日：读到的那一段还在眼前；只显示一种语言时「主次」灰掉 */
     await ev(`book().closeDrawer(); drawerFinished()`);
     await ev(`book().jumpTo(6); 1`);
     const before = await ev('settle()');
-    await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); 1`);
-    await wait(450);
+    await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); drawerFinished()`);
     await ev(`document.querySelector('[data-nwb-bi="lang"] [data-value="zhja"]').click(); 1`);
     await wait(400);
     const after = await ev('settle()');

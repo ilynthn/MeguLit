@@ -100,7 +100,7 @@ export async function openResult(item, { api, locale, askConsent, onDownload, on
   } catch (e) { say(w.failed + (e?.message || e)); }
 }
 /* a page: the service answers with the library route of a work on a site it reads by rules, else opens the page in the built-in
-   window (services/remote-games/site-browser.cjs), where downloads join the queue. Never the system browser. */
+   window (services/browser/site-browser.cjs), where downloads join the queue. Never the system browser. */
 async function openPage(api, url, name, line, locale, onBrowse) {
   const w = aggregateWords(locale);
   try {

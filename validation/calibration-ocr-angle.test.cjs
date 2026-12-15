@@ -29,6 +29,11 @@ function probe(t,angle){
  assert.equal(run.status,0,run.stdout+run.stderr);
  return JSON.parse(run.stdout.replace(/^\uFEFF/,'').trim().split(/\r?\n/).pop());
 }
+test('CLANNAD（克兰娜德）逐字识别时，校准让相隔十五格的字仍相距 510 像素',{skip:process.platform!=='win32'&&'Windows only'},t=>{
+ const r=probe(t,'single');
+ assert.equal(r.valid,true,r.reason);
+ assert.ok(Math.abs(r.advance*15-510)<8,'校准后从「岡」到「ぜ」的字心距离 '+r.advance*15+' px');
+});
 const DRAWN={left:363,top:729,right:677,secondTop:777}; // where the game drew the line in that frame (client px, from its pixels)
 test('GameStyleProbe, OCR answer recorded on the running game (TextAngle -5): the line is reported where the game drew it',{skip:process.platform!=='win32'&&'Windows only',timeout:120000},t=>{
  const r=probe(t,-5);t.diagnostic(JSON.stringify({inkLeft:r.inkLeft,inkTop:r.inkTop,rows:r.rows,lineStep:r.lineStep,x:r.style?.x,y:r.style?.y,width:r.style?.width}));
@@ -37,6 +42,7 @@ test('GameStyleProbe, OCR answer recorded on the running game (TextAngle -5): th
  assert.ok(Math.abs(r.style.x*r.width/100-DRAWN.left)<=6&&Math.abs(r.style.y*r.height/100-DRAWN.top)<=6,'the box the reader is given starts on the line: '+JSON.stringify([r.style.x,r.style.y]));
  assert.ok(Math.abs(r.inkLeft+r.style.width*r.width/100-DRAWN.right)<=8,'the measured width ends where the first row ends: '+(r.inkLeft+r.style.width*r.width/100));
  assert.ok(Math.abs(r.lineStep-(DRAWN.secondTop-DRAWN.top))<=3,'row distance '+r.lineStep);
+ assert.ok(Math.abs(r.advance-28.5)<1.5,'相邻日文字间的距离 '+r.advance+' px');
 });
 test('GameStyleProbe, the same boxes from an upright picture (TextAngle 0) are reported as they are',{skip:process.platform!=='win32'&&'Windows only',timeout:120000},t=>{
  const r=probe(t,0);
@@ -74,6 +80,36 @@ function bands(image,x0,y0,x1,y1){const rows=[];let start=-1;
 /* the game window of that session: client 1600x900 at (319,131) of a 1920x1080 screen; the two lines the player saw */
 const CLIENT={x:319,y:131,width:1600,height:900};
 const BEFORE='――ここは牢獄だ。',LINE='桜羽エマは周囲の悪意に耳を塞ぎたかった。'; // LINE is the line of the recorded OCR answer
+
+test('CLANNAD（克兰娜德）自动校准后的文字按游戏间距排开，不在一行末尾越缩越短',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-single-advance-'));
+ t.after(()=>{try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
+ const server=await serve();t.after(()=>new Promise(done=>{server.closeAllConnections?.();server.close(done);}));
+ const cdp=await startEdge(path.join(temp,'edge'));t.after(async()=>{await cdp.stop();await sleep(400);});
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1243,height:933,deviceScaleFactor:1,mobile:false});
+ await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+ const key='116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d';
+ const measured=probe(t,'single'),line='岡崎、僕の背中はおまえに任せるぜ';
+ const display=await cdp.evaluate(`(async()=>{
+  const b=__megulitChinese;__megulitMode.set('translation');
+  b.galLayout({readerX:260,readerY:736,readerWidth:745,readerHeight:197,clientX:0,clientY:0,clientWidth:1243,clientHeight:933,surfaceWidth:1243,surfaceHeight:933});
+  b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true});
+  b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:'${key}',gameStyleIdentity:'2|3',gameStyleEffectivePrefs:{x:21,y:78,width:60,height:22}});
+  b.applyGalPreferences({japaneseFont:'originalGothic',japaneseSize:33,autoScale:true,typewriter:false,furigana:true,japaneseSpacingPx:0,sizeSource:''},{preview:true});
+  b.galStatus({hookActive:true,processAttached:true,hookSource:${JSON.stringify(line)},hookSequence:1});
+  await document.fonts.ready;
+  b.gameStyleStatus({gameStyleState:'measured',gameStyleKey:'${key}',gameStyleAutomatic:true,gameStylePurpose:'text',gameStyle:${JSON.stringify(measured)}});
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const glyphs=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].filter(n=>n.getBoundingClientRect().height);
+  const x=c=>glyphs.find(n=>n.textContent===c)?.getBoundingClientRect().x;
+  return {text:glyphs.map(n=>n.textContent).join(''),span:x('ぜ')-x('岡'),size:glyphs[0]&&getComputedStyle(glyphs[0]).fontSize,spacing:glyphs[0]&&getComputedStyle(glyphs[0]).letterSpacing};
+ })()`);
+ t.diagnostic(JSON.stringify(display));
+ assert.equal(display.text,line);
+ // Siglus draws the 36 px glyphs at a 35 px advance on its 1280 px canvas.
+ assert.ok(Math.abs(parseFloat(display.size)-36*1243/1280)<1.25,'游戏正文字号约 35 px，实际 '+display.size);
+ assert.ok(Math.abs(display.span-510)<8,'最后一字和游戏相差 '+(display.span-510)+' px');
+});
 
 test('校准当前句, replayed in the recorded message order: the reader draws its first glyph on the game\'s',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
  /* every resource is handed to the cleanup the moment it exists: an Edge that never opens its port must not leave the server listening */

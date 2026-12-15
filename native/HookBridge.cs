@@ -734,6 +734,12 @@ static volatile bool ProfileEmulatorGuestWrite;
  /* E609: caller holds Gate; the stream is switched to embedding outside the lock *//* 2026-11-21 (user, Aokana: the game's own line stayed under MeguLit's). Aokana sets the line twice through TMP_Text.set_text from two contexts: the selected one is written back, the second about 0.5 s later puts the line back on screen. That second context only ever reached OnOutput (aux), so ManyUnityContexts, which looks at embed callbacks, never saw it. A context of the selected Unity text setter itself (same hook, same name) that repeats the selected line is a twin too, at its first repeat, so the opening lines are hidden as well. The repeat must be the line itself or a typewriter buffer of it (SameLine), never a page that merely holds it, so a backlog page is no twin; a lone backlog row or save preview that shows the line within 1.5 s of it is (and is veiled while it shows that line); with embedding on, it asks OnEmbedAnswer for every line itself: the hook caches answers per stream (MeguLitEmbedWait.h Key), so no other context is written back from the selected stream's answer and TwinCrowd sees every twin (#696 review). Repeats are compared without tags: a read line comes back wrapped in a grey <color>. The typewriter context that draws the line while it is typed is handled in OnOutput and OnEmbedAnswer (SameLine). */static void JaTwinHit(string key,List<ThreadParam> on){Candidate c;if(!Candidates.TryGetValue(key,out c)||!c.embed||c.role==2||c.role==3)return;int n;JaTwinHits.TryGetValue(key,out n);JaTwinHits[key]=++n;Candidate sel;if(!Candidates.TryGetValue(Selected,out sel)||!sel.embed)return;/* #696 review: no twin is switched on while the selected stream does not write back (cover mode) */string code=c.code??"";bool own=code==(sel.code??"");if(own&&!(UnitySetter(code)&&c.name==sel.name))return;if(n>=(own?1:2)&&JaTwins.Add(key)){on.Add(c.tp);MarkEmbedDirty(key);Diagnostic("japanese twin embedding on "+c.name+" id="+key+" (repeats the selected line)");}}/* 2026-11-19 (千恋＊万花, back from the settings page: the selection followed KiriKiriZ's per-character context and the reader got 「「「「「「「「……「…): a sibling context whose new line only grows (or shrinks to) its previous one is typing glyph by glyph, which is no dialogue evidence */
 static bool Typing(string before,string now){if(String.IsNullOrEmpty(before)||String.IsNullOrEmpty(now))return false;string a=before.TrimEnd('…'),b=now.TrimEnd('…');return a.Length>0&&b.Length>0&&a!=b&&(b.StartsWith(a)||a.StartsWith(b));}
 static bool DialogueLike(string text){return text!=null&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=8;}
+ static bool FirstDialoguePiece(Candidate c,string text){
+  // NScripterText.Show can hide even the short piece before the first click wait.
+  // Only the explicitly enabled scenario stream has that guarantee.
+  if(ProfileNscripterBody&&Selected==""&&c.name=="NScripter"&&c.embed&&c.role==1)return true;
+  return Regex.IsMatch(text,"[぀-ヿ]")&&(Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text));
+ }
  /* glyph dots (all): the remembered stream must stay selected from the first line on (caching engines), so a
     stream that happens to speak first (title menus) never displaces it */
  static bool StaleMemory(){return FromMemory&&!ReceivedText&&!(GlyphAll);}
@@ -1685,7 +1691,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    // Several streams (MAGES engines send each line twice): the first engine stream that carries a real Japanese line
    // is taken; name, mail, choice and plain GDI/API drawing streams are not.
    else if(Selected!=""&&c!=null&&c.embed&&tp.Key()!=Selected&&Candidates.ContainsKey(Selected)&&!Candidates[Selected].embed&&Candidates[Selected].sample==c.sample&&!String.IsNullOrWhiteSpace(c.sample)){Diagnostic("prefer embeddable "+c.name+" over "+Candidates[Selected].name);Select(tp.Key());}
-   else if((Selected==""||(StaleMemory()&&tp.Key()!=Selected)||(tp.Key()!=Selected&&SelectedUnreadableRun>=2&&SelectedReadableRun<2))&&c!=null&&c.role!=2&&c.role!=3&&!c.firstGlyphs&&!AutoSkipped(c.name)&&!AutoSelectSkipped(c.name)&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&(System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text))&&(!EmbedTextPolicy.Unreadable(text)||EmbedTextPolicy.EngineText(c.code))){bool leave=Selected!=""&&SelectedUnreadableRun>=2;FromMemory=false;if(leave){MemorySaved=false;Diagnostic("leave unreadable stream "+Selected+" ("+SelectedUnreadableRun+" lines in a row) for "+c.name);}SelectedUnreadableRun=0;SelectedReadableRun=0;Select(tp.Key());Diagnostic("auto-select "+c.name+" (first dialogue stream of "+Candidates.Count+")");/* 2026-12-06 (#1872 WHITE ALBUM2, a PC with no remembered stream: the line that chose EmbedLeaf was already answered unchanged before the choice; the reader took it for written back and drew a second Japanese line over the game's) the line that selects its stream is reported as not written back */ReportWriteback(tp,text,false);}/* 2026-11-15 (沙耶の唄: the auto-select took Nitroplus3, whose every line is UTF-8 read as Shift-JIS, and the Japanese NitroPlus stream stayed aux): a stream is never auto-selected on an unreadable line, and a selected stream that gives two unreadable lines in a row is left for the next stream with a readable dialogue line */if(Enabled&&tp.Key()==Selected){if(EmbedTextPolicy.Unreadable(text)&&(c==null||!EmbedTextPolicy.EngineText(c.code)))SelectedUnreadableRun++;else{SelectedUnreadableRun=0;SelectedReadableRun++;}}if(Enabled&&tp.Key()==Selected){string latest=EmbedBatch.LastLine(text,DateTime.UtcNow);string final=ProfileArtemisQuoteSpans&&name=="Artemis64x"&&!SkipHeld?EmbedBatch.ArtemisQuoteLine(text,DateTime.UtcNow):latest;bool artemisJoined=final!=latest;
+   else if((Selected==""||(StaleMemory()&&tp.Key()!=Selected)||(tp.Key()!=Selected&&SelectedUnreadableRun>=2&&SelectedReadableRun<2))&&c!=null&&c.role!=2&&c.role!=3&&!c.firstGlyphs&&!AutoSkipped(c.name)&&!AutoSelectSkipped(c.name)&&text.Length<=600&&FirstDialoguePiece(c,text)&&(!EmbedTextPolicy.Unreadable(text)||EmbedTextPolicy.EngineText(c.code))){bool leave=Selected!=""&&SelectedUnreadableRun>=2;FromMemory=false;if(leave){MemorySaved=false;Diagnostic("leave unreadable stream "+Selected+" ("+SelectedUnreadableRun+" lines in a row) for "+c.name);}SelectedUnreadableRun=0;SelectedReadableRun=0;Select(tp.Key());Diagnostic("auto-select "+c.name+" (first dialogue stream of "+Candidates.Count+")");/* 2026-12-06 (#1872 WHITE ALBUM2, a PC with no remembered stream: the line that chose EmbedLeaf was already answered unchanged before the choice; the reader took it for written back and drew a second Japanese line over the game's) the line that selects its stream is reported as not written back */ReportWriteback(tp,text,false);}/* 2026-11-15 (沙耶の唄: the auto-select took Nitroplus3, whose every line is UTF-8 read as Shift-JIS, and the Japanese NitroPlus stream stayed aux): a stream is never auto-selected on an unreadable line, and a selected stream that gives two unreadable lines in a row is left for the next stream with a readable dialogue line */if(Enabled&&tp.Key()==Selected){if(EmbedTextPolicy.Unreadable(text)&&(c==null||!EmbedTextPolicy.EngineText(c.code)))SelectedUnreadableRun++;else{SelectedUnreadableRun=0;SelectedReadableRun++;}}if(Enabled&&tp.Key()==Selected){string latest=EmbedBatch.LastLine(text,DateTime.UtcNow);string final=ProfileArtemisQuoteSpans&&name=="Artemis64x"&&!SkipHeld?EmbedBatch.ArtemisQuoteLine(text,DateTime.UtcNow):latest;bool artemisJoined=final!=latest;
     bool bgiJoined=bgiTail&&latest!=text&&EmbedBatch.ClosesQuotedTail(text,DateTime.UtcNow,ref final);
     if(ietPacket){final=text;artemisJoined=true;}if(final!=text){Diagnostic("coalesced source batch chars="+text.Length+" final="+final.Length);if(!artemisJoined)ChoiceBatch(name,EmbedBatch.Recent(DateTime.UtcNow));text=final;}string joined=text;var utage=TakeUtageRead(code,text);if(text.Length>4000)text=text.Substring(0,4000);text=StripCodes(text);{bool wasZh=HookTarget.ChineseText;HookTarget.ObserveLanguage(text);if(HookTarget.ChineseText!=wasZh){MarkAllEmbedDirty();ScheduleEmbedSync();}}ReceivedText=true;LastSourceAt=DateTime.UtcNow;LastLiveSourceAt=LastSourceAt;Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);ReportLineWriteback(tp,joined,text);
     if(utage!=null)EmitUtageSource(code,name,text,probe,utage);
@@ -2060,10 +2066,65 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
      Deactivate("self-test");
      lock(off){if(nativeOn[T.Key()])return false;}}
     finally{EmbedSyncDispatch=prevDispatch;FlushEmbedSync();}}
-   return true;}
+   reset();return HideOnlySyncSelfTest(nativeOn);}
   finally{EmbedSyncDispatch=prevDispatch;FlushEmbedSync();Thread.Sleep(200);lock(Gate){MemoAnswers.Clear();MemoState="";}_Luna_EmbedCallback=cb;_Luna_UseEmbed=ue;UnsafeFileFor=null;SessionFileFor=null;MemorySaved=memory;Connected=conn;EngineDialogHidden=hidden;Enabled=en;ReplacementEnabled=rep;SkipHeld=skip;HookTarget.ChineseText=chinese;ReplacementCallback=callback;ReceivedText=received;LastReplaceAt=replaceAt;
    lock(Gate){Selected=was;Candidates.Clear();foreach(var kv in cands)Candidates[kv.Key]=kv.Value;JaTwins.Clear();foreach(var k in twins)JaTwins.Add(k);JaTwinHits.Clear();foreach(var kv in hits)JaTwinHits[kv.Key]=kv.Value;TwinCrowdSeen.Clear();UnitySiblings.Clear();LastEmbedAt=LastDecidedAt=DateTime.MinValue;LastEmbedText="";LastEmbedCovered=false;BurstRun=0;}
    lock(UnsafeMemoGate)UnsafeMemo=null;try{File.Delete(file);}catch{}try{File.Delete(session);}catch{}}}
+ // Exercise the native switch, not just WantEmbed: an engine can be
+ // eligible for hiding and still be left off after a label or preflight.
+ static bool HideOnlySyncSelfTest(Dictionary<string,bool> nativeOn) {
+  const string code="HAXC:-14@25900:BGI.exe",line="「今日はいい天気ですね。」";
+  var text=new ThreadParam{processId=Pid,addr=0x425900,ctx=0x2884b,ctx2=0x19d434};
+  var name=new ThreadParam{processId=Pid,addr=0x425900,ctx=0x2884b,ctx2=0x19d224};
+  var gdi=new ThreadParam{processId=Pid,addr=0x5100,ctx=0x24};
+  var process=BoundProcess;bool cached=GlyphCached,quote=QuoteOpen;
+  Func<ThreadParam,bool> on=t=>{bool v;return nativeOn.TryGetValue(t.Key(),out v)&&v;};
+  Func<string,bool> fail=why=>{Console.Error.WriteLine("FAIL hide-only sync: "+why);return false;};
+  try {
+   BoundProcess="BGI";QuoteOpen=false;
+   lock(Gate){
+    Candidates[text.Key()]=new Candidate{tp=text,code=code,name="BGI"};
+    Candidates[name.Key()]=new Candidate{tp=name,code=code,name="BGI",role=2};
+    Candidates[gdi.Key()]=new Candidate{tp=gdi,code="HBXN-20*0@3D1F7:Game.exe",name="Ciel"};
+   }
+   Select(text.Key(),false);
+   if(!Candidates[text.Key()].hideOnly||Candidates[text.Key()].gdiProbe||on(text)||on(name))return fail("no dialogue before confirmation");
+   Deactivate("reader-preflight");
+   OutputFrame(code,"BGI",text,"ロード",0);
+   ReplacementEnabled=true;Select(text.Key(),false);
+   if(on(text)||on(name))return fail("a label is not dialogue");
+   GlyphLine(line);FlushEmbedSync();
+   if(!on(text)||on(name))return fail("after preflight only the confirmed BGI body should be hidden");
+   OutputFrame(code,"BGI",text,"ロード",0);
+   if(on(text)||on(name))return fail("a menu must release the body stream");
+   GlyphLine(line);FlushEmbedSync();
+   if(!on(text)||on(name))return fail("next scene should restore dialogue hiding");
+   Deactivate("self-test");GlyphLine(line);FlushEmbedSync();
+   if(on(text)||on(name))return fail("read mode must not arm a stream");
+
+   // Delay native delivery until the selected stream has changed.
+   ReplacementEnabled=true;Select(text.Key(),false);
+   OutputFrame(code,"BGI",text,"ロード",0);
+   var queued=new List<Action>();
+   EmbedSyncDispatch=work=>queued.Add(work);
+   GlyphLine(line);
+   Select(gdi.Key(),false);
+   EmbedSyncDispatch=null;
+   foreach(var work in queued)work();
+   FlushEmbedSync();
+   if(queued.Count!=1||on(text)||on(name)||on(gdi))return fail("stale BGI work must not arm either stream");
+   // A regular GDI probe still uses its own gate. Cached glyphs leave
+   // the existing GDI path in charge of hiding the confirmed dialogue.
+   GlyphCached=true;GlyphLine(line);Probe();FlushEmbedSync();
+   if(!on(gdi)||on(text)||on(name))return fail("ordinary GDI dialogue must still hide");
+   Deactivate("self-test");
+   return !on(gdi)&&!on(text)&&!on(name);
+  } finally {
+   EmbedSyncDispatch=null;
+   BoundProcess=process;GlyphCached=cached;QuoteOpen=quote;
+   lock(Gate){DialogueHideReady.Remove(text.Key());DialogueHideReady.Remove(gdi.Key());}
+  }
+ }
  public static bool LabelEmbedSelfTest(){return !LabelStopsEmbed(new Candidate{embed=true})&&LabelStopsEmbed(new Candidate{embed=true,gdiProbe=true})&&LabelStopsEmbed(new Candidate{embed=true,hideOnly=true})&&LabelStopsEmbed(new Candidate{embed=false})&&LabelStopsEmbed(null)&&EmbedTextPolicy.HideSpoken("たばこと")=="　　　　"&&EmbedTextPolicy.HideSpoken("屋上と")=="　　　"&&QuoteState("「やっぱり……いい女には、",false)&&QuoteState("屋上と",true)&&!QuoteState("ヒラヒラ服だわね……」",true)&&!QuoteState("　地の文。",false)&&EmbedTextPolicy.QuotedPiece("屋上と")&&!EmbedTextPolicy.QuotedPiece("■自動車（車内")&&!EmbedTextPolicy.QuotedPiece("bgm01")&&EmbedTextPolicy.Hide("たばこと")==""&&EmbedTextPolicy.Hide("ロード")=="";}
  static bool HideStreamAllowed(bool writable,bool dialogue,bool chinese){return !chinese&&(writable||dialogue);}
  public static bool ShortHideSelfTest(){string saved=Selected,key="self-test-dialogue";bool existed=DialogueHideReady.Contains(key);try{Selected=key;DialogueHideReady.Remove(key);if(HideDialogueLine("はい"))return false;DialogueHideReady.Add(key);if(!(HideDialogueLine("はい")&&HideDialogueLine("「はい」")&&HideDialogueLine("……")&&!HideDialogueLine("ロード")&&!HideDialogueLine("最初から")))return false;/* a line the game writes as noise (沙耶の唄, recorded): hidden once the stream has spoken two readable lines, as the front end draws it; labels stay */int run=SelectedReadableRun;try{string noise="『ナニﾖｸC。凬5ﾕーとシタコトナﾁw蚪/1ノガソンwP1麓ﾃ思議？』";SelectedReadableRun=2;if(!HideDialogueLine(noise)||HideDialogueLine("ロード")||HideDialogueLine("最初から")||HideDialogueLine("bgm01.ogg"))return false;SelectedReadableRun=0;if(HideDialogueLine(noise)!=IsDialogueText(noise))return false;DialogueHideReady.Remove(key);SelectedReadableRun=2;if(HideDialogueLine(noise)!=IsDialogueText(noise))return false;return true;}finally{SelectedReadableRun=run;}}finally{Selected=saved;if(!existed)DialogueHideReady.Remove(key);}}
@@ -2284,6 +2345,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     kernel rule: trial on, 2 unconfirmed lines end the proof, one click = EngineBatchMs, labels and name plates pass aside. */
  static volatile int ProfileTrial=-1,ProfileUnconfirmed=2,ProfileClickMs=EngineBatchMs;static volatile bool ProfileSkipAside=true;
  static volatile bool ProfileArtemisQuoteSpans,ProfileArtemisIet,ProfileBgiQuoteSpans;
+ static volatile bool ProfileNscripterBody;
  static volatile ArtemisIetPages ArtemisPages;
  /* page pieces the IET printer drew since its last source packet: 0 means the packet is the game's own UI (a dialog's question and buttons) */
  static int IetPagePieces;
@@ -2449,6 +2511,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   uint liveSite;
   RealLiveDialogue=d!=null&&d.TryGetValue("realliveDialogue",out av)&&UInt32.TryParse(Convert.ToString(av),out liveSite)?liveSite:0;
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
+  ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
@@ -2624,7 +2687,20 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileGlyphTrial||!GlyphAllOk("七行目。")||GlyphTrialText!="七行目。")return false;
    if(GlyphLineStandDown(writable))return false;
    return true;}catch{return false;}finally{GlyphProven=p;GdiFontSeen=g;GlyphAllFailed=f;GlyphCached=c;GlyphAllNoted=n;GlyphAllFailedVersion=fv;GlyphVersion=gv;GlyphTrialAt=ta;GlyphTrialText=tt;GlyphFile=file;}}
- static void GlyphLine(string text){FlushFit();if(GpuLittlecheeseLine(text))return;if(!HideDialogueLine(text)){GlyphOff();return;}bool first=false;lock(Gate){if(Selected!="")first=DialogueHideReady.Add(Selected);}if(first)ThreadPool.QueueUserWorkItem(_=>Probe());if(HookTarget.ChineseText){GlyphOff();return;}if(SkipHeld){GlyphOff();return;}/* 2026-11-15 a line no one can read stays the game's own (EmbedTextPolicy.Unreadable) */string selCode;lock(Gate){Candidate sc;selCode=Selected!=""&&Candidates.TryGetValue(Selected,out sc)?sc.code:"";}if(EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2&&!EmbedTextPolicy.EngineText(selCode)){Diagnostic("unreadable line left to the game chars="+(text??"").Length);GlyphOff();return;}GpuLine(text);if(GlyphWanted()&&!GlyphLineDisabled()){lock(GlyphGate){GlyphSent=true;}GlyphSend("LINE "+System.Text.RegularExpressions.Regex.Replace(text??"",@"[\r\n\u2028\u2029]+"," "));}else GlyphFontOff();}
+ // A label or preflight can leave a hide-only stream switched off.
+ // On the first confirmed line, queue that stream by key. The existing
+ // reconciler rechecks selection and permissions at delivery time.
+ static void ConfirmDialogueHide(){
+  lock(Gate){
+   Candidate c;
+   if(Selected==""||!DialogueHideReady.Add(Selected)||!Candidates.TryGetValue(Selected,out c))return;
+   if(c.gdiProbe){ThreadPool.QueueUserWorkItem(_=>Probe());return;}
+   if(!c.hideOnly)return;
+   MarkEmbedDirty(Selected);
+  }
+  ScheduleEmbedSync();
+ }
+ static void GlyphLine(string text){FlushFit();if(GpuLittlecheeseLine(text))return;if(!HideDialogueLine(text)){GlyphOff();return;}ConfirmDialogueHide();if(HookTarget.ChineseText){GlyphOff();return;}if(SkipHeld){GlyphOff();return;}/* 2026-11-15 a line no one can read stays the game's own (EmbedTextPolicy.Unreadable) */string selCode;lock(Gate){Candidate sc;selCode=Selected!=""&&Candidates.TryGetValue(Selected,out sc)?sc.code:"";}if(EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2&&!EmbedTextPolicy.EngineText(selCode)){Diagnostic("unreadable line left to the game chars="+(text??"").Length);GlyphOff();return;}GpuLine(text);if(GlyphWanted()&&!GlyphLineDisabled()){lock(GlyphGate){GlyphSent=true;}GlyphSend("LINE "+System.Text.RegularExpressions.Regex.Replace(text??"",@"[\r\n\u2028\u2029]+"," "));}else GlyphFontOff();}
  /* 2026-11-15 (沙耶の唄: every LINE to the GPU layer was followed by OFF): a game whose glyphs the font layer cannot blank (GlyphCached, learned
     once and saved) turned the font layer off per line through GlyphOff, which also disarmed layer 4. Only the font layer goes off here. */
  static void GlyphFontOff(){bool was;lock(GlyphGate){was=GlyphSent;GlyphSent=false;}if(was)GlyphSend("OFF");}

@@ -73,7 +73,6 @@ async function openLibrary(t) {
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(125); }
     assert.fail('没有等到：' + what + ' · ' + await edge.evaluate(`document.querySelector('[data-library-online]')?.outerHTML.slice(0, 600) || 'no panel'`).catch(() => ''));
   };
-  await until('!!window.__megulitTest', '页面就绪');
   return { edge, until, calls, state };
 }
 
@@ -180,6 +179,18 @@ test('管理视图：在线结果放在主区工具条下面，不盖住工具�
   await until("document.querySelector('#library-results [data-pref=sort]').value==='recent'", '换了排序');
   assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '主区重画后在线结果还在原处，没丢');
   assert.ok(await together(), '切换排序后两类结果仍然同时可见');
+  await edge.evaluate(`import('./library-manage.js').then(m=>{
+    window.unregisterDetail=m.registerLibraryDetail({canShow:item=>item.type==='game',mount:(box,item,{back})=>{
+      const button=document.createElement('button');button.textContent=item.id;button.onclick=back;box.append(button);
+    }});
+    document.querySelector('.lm-list [data-open-game="game-a"]').click();return true;
+  })`);
+  await until("document.querySelector('.lm-detail button')?.textContent==='game-a'", '从搜索结果进入作品详情');
+  assert.ok(await edge.evaluate(`!!${panel} && ${panel}.parentElement.matches('.main.lm-detail-open') && getComputedStyle(${panel}).display==='none'`),
+    '详情没有在线结果槽，暂时回到主容器的面板不能盖住详情');
+  await edge.evaluate("document.querySelector('.lm-detail button').click();window.unregisterDetail();1");
+  await until("!!document.querySelector('.main:not(.lm-detail-open) .lm-online .lo-panel[data-open]')", '退出详情时清除标记并恢复搜索结果');
+  assert.ok(await together(), '退出详情后原有在线结果和库内封面恢复同屏显示');
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('home');1");
   await sleep(300);
   await edge.evaluate("window.__megulitTest.navigate('library');1");

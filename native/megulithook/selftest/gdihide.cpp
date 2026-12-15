@@ -68,6 +68,14 @@ int main()
 {
   ThreadParam dialogue{1, 0x7000, 0x1011d000, 0};
   HDC body = FontDC(26), ruby = FontDC(12);
+  // A manually selected draw API has already reported its text from inside
+  // that very call. Replacing it there would wait for its own return.
+  for (uintptr_t api : {(uintptr_t)TextOutA, (uintptr_t)TextOutW, (uintptr_t)ExtTextOutA, (uintptr_t)ExtTextOutW,
+                        (uintptr_t)DrawTextA, (uintptr_t)DrawTextW, (uintptr_t)DrawTextExA, (uintptr_t)DrawTextExW})
+  {
+    FeedSjis({1, api, 0x26b14, 0}, L"診察を受ける男");
+    Check(attached == 0 && !SkipW(body, L"診察を受ける男"), "a draw stream stays readable without replacing itself");
+  }
   Check(!SkipW(body, L"そう思って"), "nothing is hidden before the selected stream delivered text");
   FeedChars(dialogue, L"そう思って、耳を澄まそうとする。");
   Check(attached == 1, "GDI functions attached on the first delivered text");

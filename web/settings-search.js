@@ -15,7 +15,7 @@ const syllables={bie:'别',a:'阿',an:'按暗安',ba:'把',bao:'保包',bei:'背
  yue:'阅月乐',yun:'运云',zai:'载再在',zan:'暂',ze:'则',zeng:'增',zhan:'展占',zhang:'账掌',zhao:'照找',zhe:'这折者',zhen:'帧真',zheng:'整正',zhi:'置值制知至支直指止质',zhong:'中重种',zhou:'周',zhu:'注主逐助',
  zhuan:'转专',zhuang:'状装',zi:'字自子',zong:'纵总',zu:'组',zuo:'左作最',bi:'闭',cang:'藏',chuang:'窗'};
 const pinyinMap=new Map(Object.entries(syllables).flatMap(([syllable,characters])=>[...characters].map(character=>[character,syllable])));
-for(const [syllable,characters]of Object.entries({qing:'擎',zhi:'址',hu:'户糊',yan:'言',lai:'来来',wu:'务',miao:'描',xi:'戏悉',chuang:'窗',fang:'放方',jian:'渐',pian:'偏',bang:'绑',
+for(const [syllable,characters]of Object.entries({qing:'擎',zhi:'址',hu:'户糊',yan:'言',lai:'来来',wu:'务',miao:'描秒',hao:'毫',xi:'戏悉',chuang:'窗',fang:'放方',jian:'渐',pian:'偏',bang:'绑',
  cang:'藏',ji:'击',chen:'沉',jin:'浸',kuang:'框',pai:'牌',bi:'笔',jing:'径',xian:'先',jie:'截',bao:'饱',mao:'毛',bo:'玻',li:'璃',mian:'面',ban:'伴板版',cai:'菜材',jiao:'角脚',chu:'触',hui:'汇',
  wo:'握',shi:'视',shao:'少',xun:'询',shu:'熟',qian:'嵌',bai:'百',wan:'万',tian:'填',gu:'估',suan:'算',hua:'花',dang:'档',an:'案',shan:'善',ling:'另'}))for(const character of characters)pinyinMap.set(character,syllable);
 const normalize=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f\s_-]/g,'').toLowerCase();
@@ -71,19 +71,19 @@ export function isSearchShortcut(event,target){if(event.defaultPrevented||event.
  const typing=target&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName||''));
  if((event.ctrlKey)&&!event.shiftKey&&(event.key==='f'||event.key==='F'))return true;return !event.ctrlKey&&event.key==='/'&&!typing;}
 function bindSearchShortcut(){if(globalThis.__settingsSearchKeys||typeof document==='undefined')return;globalThis.__settingsSearchKeys=true;
- document.addEventListener('keydown',event=>{const search=document.querySelector('.settings-content > .settings-search-bar .settings-search');
+ document.addEventListener('keydown',event=>{const search=document.querySelector('.settings-layout .settings-search-bar .settings-search');
   if(!search||!search.offsetParent||document.querySelector('dialog[open]')||!isSearchShortcut(event,event.target))return;event.preventDefault();search.focus();search.select();});}
 export function mountSettingsSearch({content,data,text,locale,esc,navigate,pageOf=id=>id,pathOf=()=>'',helpOf=()=>''}){
- let bar=content.querySelector(':scope > .settings-search-bar');const results=content.querySelector(':scope > .settings-search-results')||document.createElement('section');
+ /* 2026-12-15 (owner: 「把这个悬浮搜索设置移到左边上面去 参考新版library」) the pill sits at the top of the settings nav, above the categories; the hits still open at the top of the content on the right */ const host=content.parentElement?.querySelector(':scope > .settings-nav')||content;let bar=host.querySelector(':scope > .settings-search-bar');const results=content.querySelector(':scope > .settings-search-results')||document.createElement('section');
  if(!bar){bar=document.createElement('div');bar.className='settings-search-bar';bar.innerHTML=`<label class="ssb-field">${SEARCH_ICON}<input type="search" class="settings-search" autocomplete="off" spellcheck="false"><kbd class="ssb-key" aria-hidden="true">Ctrl F</kbd><button type="button" class="ssb-clear" hidden>${CLEAR_ICON}</button></label>`;}
  const search=bar.querySelector('.settings-search'),clear=bar.querySelector('.ssb-clear');
- search.placeholder={zh:'搜索全部设置，支持拼音',en:'Search all settings',ja:'すべての設定を検索'}[locale];search.setAttribute('aria-label',search.placeholder);
+ search.placeholder={zh:'搜索设置，支持拼音',en:'Search settings',ja:'設定を検索'}[locale];search.setAttribute('aria-label',{zh:'搜索全部设置，支持拼音',en:'Search all settings',ja:'すべての設定を検索'}[locale]);search.title=search.getAttribute('aria-label')+' (Ctrl+F)';
  clear.setAttribute('aria-label',{zh:'清除搜索',en:'Clear search',ja:'検索をクリア'}[locale]);clear.title=clear.getAttribute('aria-label');
  results.className='settings-search-results';results.hidden=true;results.replaceChildren();search.value='';bar.classList.remove('has-query');clear.hidden=true;
- if(!bar.isConnected)content.prepend(bar,results);bindSearchShortcut();
- if(!content.__searchStuck){content.__searchStuck=true;const stick=()=>bar.classList.toggle('is-stuck',content.scrollTop>4);content.addEventListener('scroll',stick,{passive:true});stick();}
+ if(!bar.isConnected)host.prepend(bar);if(!results.isConnected)content.prepend(results);bindSearchShortcut();
+ if(!host.__searchStuck){host.__searchStuck=true;const stick=()=>host.querySelector(':scope > .settings-search-bar')?.classList.toggle('is-stuck',host.scrollTop>4);host.addEventListener('scroll',stick,{passive:true});stick();}
  const entries=globalSearchEntries(data,text);
- search.oninput=()=>{const query=search.value.trim();results.hidden=!query;content.classList.toggle('searching',!!query);bar.classList.toggle('has-query',!!search.value);clear.hidden=!search.value;if(!query){results.replaceChildren();return;
+ search.oninput=()=>{const query=search.value.trim();if(query&&results.hidden)content.scrollTop=0;results.hidden=!query;content.classList.toggle('searching',!!query);bar.classList.toggle('has-query',!!search.value);clear.hidden=!search.value;if(!query){results.replaceChildren();return;
   }const found=entries.filter(item=>matchesSetting(item,query));/* 2026-12-07 each hit says where it lives (分组 › 页) and what it does in one line */results.innerHTML=found.length?found.map((item,index)=>{const help=helpOf(item.scope,item.key,locale);return `<button type="button" data-result="${index}"><span>${esc(item.label[locale]||item.label.zh)}</span><small>${esc(pathOf(pageOf(item.scope),locale)||data.groups.find(group=>group.id===pageOf(item.scope))?.label[locale]||text.settings)}</small>${help?`<em>${esc(help)}</em>`:''}</button>`;}).join(''):`<p class="settings-help">${{zh:'没有找到匹配的设置',en:'No matching settings',ja:'一致する設定はありません'}[locale]}</p>`;
   results.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>navigate(found[Number(button.dataset.result)]));};
  const reset=()=>{search.value='';search.oninput();search.focus();};

@@ -6,10 +6,10 @@ const {execFileSync}=require('node:child_process');
 const {registryString}=require('../core/library.cjs');
 
 test('a registry value with Chinese and Japanese characters is read back as written',{skip:process.platform!=='win32'},async()=>{
- const key='HKCU\\Software\\MeguLitTest\\steam-path-'+process.pid,value='D:\\游戏\\ゲーム\\Steam';
+ const key='HKCU\\Software\\MeguLitSteamPathTest-'+require('node:crypto').randomUUID(),value='D:\\游戏\\ゲーム\\Steam';
  execFileSync('reg',['add',key,'/v','SteamPath','/t','REG_SZ','/d',value,'/f'],{windowsHide:true,stdio:'ignore'});
  try{
   assert.equal(await registryString(key,'SteamPath'),value);
   assert.equal(await registryString(key,'Missing'),'');
- }finally{execFileSync('reg',['delete','HKCU\\Software\\MeguLitTest','/f'],{windowsHide:true,stdio:'ignore'});}
+ }finally{execFileSync('reg',['delete',key,'/f'],{windowsHide:true,stdio:'ignore'});}
 });

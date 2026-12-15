@@ -145,7 +145,15 @@ function branches(list,combine){
  return {targets,menus};
 }
 // Every message of one command list: [{kind, text, speaker}] in order. 401/405 rows after their header form one message.
-function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list))return out;
+function messages(list,actors,scene,active,retainOriginal){const out=[];if(!Array.isArray(list))return out;
+ function emit(kind,raw,fields,speaker){
+  const text=clean(raw,actors,fields,kind==='c'?undefined:plugin);
+  if(text||kind==='c'){
+   if(retainOriginal&&/\\N\[\d+\]/i.test(raw))retainOriginal(out.length,clean(raw));
+   out.push(kind==='m'?{kind,text,speaker}:{kind,text});
+  }
+  return text;
+ }
  const plugin=scene&&active?.size?plugins.page(active):null;
  const {targets,menus}=scene?branches(list,plugin?.menuLabel):{};
  for(let i=0;i<list.length;i++){const c=list[i];if(!c||typeof c!=='object')continue;const p=Array.isArray(c.parameters)?c.parameters:[];
@@ -167,7 +175,7 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
     raw=box.text;
     if(box.name&&!p[4])speaker=messageSpeaker(box.name,actors,fields);
    }
-   i=j-1;const text=clean(raw,actors,fields,plugin);if(text)out.push({kind:'m',text,speaker});
+   i=j-1;const text=emit('m',raw,fields,speaker);
    if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,speaker,null,fields);continue;}
   if(c.code===105){
@@ -177,13 +185,12 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
    if(Number.isInteger(p[0]))window.speed=p[0];
    if(typeof p[1]==='boolean')window.noFast=p[1];
    const fields=scene?{window}:undefined;
-   const text=clean(rows.join('\n'),actors,fields,plugin);
-   if(text)out.push({kind:'s',text});
+   const text=emit('s',rows.join('\n'),fields);
    if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,'',null,fields);continue;
   }
   if(c.code===102&&Array.isArray(p[0])){
-   for(const choice of p[0])out.push({kind:'c',text:clean(choice,actors)});
+   for(const choice of p[0])emit('c',choice);
    if(!scene)continue;
    const group=menus.get(i);
    if(group[0]!==i)continue;
@@ -220,14 +227,20 @@ function parse(buf,{models,active}={}){
  if(doc&&doc.rpgmaker===1){name=doc.name;actors=doc.actors||[];doc=doc.data;}
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
+ // Sparse, serializable overrides for actor slots. The display index keeps
+ // its expanded names, even when the scene crosses a worker boundary.
+ let unexpanded;
+ function retainOriginal(i,text){
+  (unexpanded??={})[lines.length+i]=text;
+ }
  for(const {group,list} of lists(name,doc)){
   const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index',{decoded:true});
-  const seen={};const msgs=messages(list,actors,scene,active);
+  const seen={};const msgs=messages(list,actors,scene,active,actors.length&&!scene?retainOriginal:null);
   const model=scene?.result().model;
   if(model&&(msgs.length||model.records.length))models.push(model);
   if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
   for(const m of msgs){seen[m.kind]=(seen[m.kind]||0)+1;lines.push(m.text);keys.push(group+':'+m.kind+'#'+seen[m.kind]);speakers.push(m.speaker||'');}}
- return {lines,anchors,keys,speakers,groups};}
+ return {lines,anchors,keys,speakers,groups,...(unexpanded&&{unexpanded})};}
 const wrap=(name,file,actors)=>()=>Buffer.from(JSON.stringify({rpgmaker:1,name,actors,data:readJson(fs.readFileSync(file))}));
 function sceneFiles(d){try{return fs.readdirSync(d).filter(DATA_FILE).sort();}catch{return [];}}
 const memo=new Map();
@@ -239,9 +252,17 @@ function parsedFile(file){const k=file+'|'+stat(file);if(memo.has(k))return memo
    rest the one that changes the most lines wins. */
 function pairScene(scene,dirs){let best=null,bestChanged=0;
  for(const d of dirs){const file=path.join(d,scene.name);if(!fs.existsSync(file))continue;const p=parsedFile(file);if(!p)continue;
-  const byKey=new Map(p.keys.map((k,i)=>[k,p.lines[i]]));let changed=0;
-  const lines=scene.lines.map((t,i)=>{const k=scene.keys?.[i],g=k&&k.slice(0,k.indexOf(':'));if(!k||p.groups[g]!==scene.groups?.[g])return t;const v=byKey.get(k);if(v===undefined||v===t)return t;changed++;return v;});
-  if(changed>bestChanged){best=lines;bestChanged=changed;}}
+  const byKey=new Map(p.keys.map((k,i)=>[k,i])),unexpanded={...scene.unexpanded};
+  let changed=0;
+  const lines=scene.lines.map((t,i)=>{
+   const k=scene.keys?.[i],g=k&&k.slice(0,k.indexOf(':')),j=byKey.get(k);
+   if(!k||p.groups[g]!==scene.groups?.[g]||j===undefined)return t;
+   if(p.unexpanded?.[j]!==undefined)unexpanded[i]=p.unexpanded[j];
+   else delete unexpanded[i];
+   if(p.lines[j]!==t)changed++;
+   return p.lines[j];
+  });
+  if(changed>bestChanged){best={lines,unexpanded};bestChanged=changed;}}
  return best;}
 // Every folder the patch offers that holds data files (a patch that only replaces the maps has no System.json).
 function patchDirs(found){const out=new Set();
@@ -254,7 +275,8 @@ const rpgmaker={
  sources:dir=>{const d=dataDir(dir);return d?[...sceneFiles(d),'Actors.json'].map(f=>path.join(d,f)):[];},
  parse,test:DATA_FILE,
  patchLines(base,found){const dirs=patchDirs(found);let any=false;
-  const list=base.map(scene=>{const lines=pairScene(scene,dirs);if(!lines)return scene;any=true;return {...scene,patched:true,lines};});
+  const list=base.map(scene=>{const pair=pairScene(scene,dirs);if(!pair)return scene;any=true;
+   return {...scene,patched:true,...pair};});
   return any?list:null;},
  dataDir,clean,messages,
 };

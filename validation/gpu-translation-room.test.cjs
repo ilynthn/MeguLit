@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), path 
 let chromium;
 try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 
-test('a GPU-placed translation stays inside the game client without moving the Japanese', { skip: !chromium && 'no playwright-core' }, async () => {
+test('a GPU translation scrolls below where a row fits, otherwise above, inside the client without moving Japanese', { skip: !chromium && 'no playwright-core' }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1150, height: 900 }, deviceScaleFactor: 1.5 });
@@ -17,7 +17,7 @@ test('a GPU-placed translation stays inside the game client without moving the J
       <div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output"></span></div>
     </div><script>
       window.__megulitChinese={galLayoutInfo:()=>({clientX:300,clientY:377,clientWidth:1280,clientHeight:720,workBottom:1350})};
-      window.MeguLitProfile={get:k=>k==='placement.translationGrowsDown'};
+      window.MeguLitProfile={get:(k,d)=>k==='placement.translationGrowsDown'?true:d};
       window.packets=[];window.__megulitTranslateRequest=s=>packets.push(JSON.parse(s));
     </script></body>`);
     await page.addScriptTag({ path: path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js') });
@@ -51,13 +51,14 @@ test('a GPU-placed translation stays inside the game client without moving the J
     const bottom = await layout();
     assert.ok(bottom.glyph.top > middle.glyph.top + 190);
     assert.equal(bottom.glyph.top, pending.glyph.top);
-    assert.ok(bottom.cn.top >= clientTop && bottom.cn.bottom < bottom.jp.top,
-      `the full translation should be above the Japanese in the client: ${JSON.stringify(bottom)}`);
-    assert.ok(bottom.cn.height > 32, 'the wrapped translation remains fully visible');
-
+    const buttons = clientBottom - 32 / 1.5 * 1.5;
+    assert.ok(bottom.jp.bottom + 32 > clientBottom, 'not even one line below');
+    assert.ok(bottom.row.top >= clientTop && bottom.row.bottom <= bottom.jp.top && bottom.row.height > 0, JSON.stringify(bottom));
+    assert.equal(bottom.overflow, 'visible', 'the entire translation fits above');
     await translate('我没有抛弃你。'.repeat(240));
     const long = await layout();
-    assert.ok(long.row.top >= clientTop - .05 && long.row.bottom < long.jp.top, JSON.stringify(long));
+    assert.ok(long.row.top >= clientTop && long.row.bottom <= long.jp.top && long.row.height >= 32, JSON.stringify(long));
+    assert.equal(long.row.height % 32, 0, 'only whole rows above the Japanese');
     assert.equal(long.overflow, 'auto');
     assert.equal(long.glyph.top, bottom.glyph.top);
 
@@ -68,7 +69,8 @@ test('a GPU-placed translation stays inside the game client without moving the J
     assert.ok(next.cn.top >= next.jp.bottom && next.cn.bottom < clientBottom);
     await translate('就是这样。'.repeat(240));
     const longBelow = await layout();
-    assert.ok(longBelow.row.top > longBelow.jp.bottom && longBelow.row.bottom <= clientBottom + .05, JSON.stringify(longBelow));
+    assert.ok(longBelow.row.top > longBelow.jp.bottom && longBelow.row.bottom <= buttons + .05, JSON.stringify(longBelow));
+    assert.equal(longBelow.row.height, Math.floor((buttons - longBelow.row.top) / 32) * 32, 'all whole rows below');
     assert.equal(longBelow.overflow, 'auto');
 
     await setLine('もう一度、話してくれませんか。', 370);
@@ -79,7 +81,7 @@ test('a GPU-placed translation stays inside the game client without moving the J
          galHitRegions packet can predate this translation. Ask for the report of the layout as it is now (what the bridge does after
          a bind) and read that one: it runs in a microtask, before this await resumes. */
       window.__megulitHitRegionsRefresh(true); await null;
-      const x = row.left + 20, inside = row.top + 20, outside = jp.bottom + 60;
+      const x = row.left + 20, inside = row.top + 20, outside = row.bottom + 20; /* under the scrolled room: the cut-off rest of the translation */
       const { regions } = window.packets.findLast(p => p.type === 'galHitRegions');
       const occupied = y => regions.some(r => !r.pass && x * devicePixelRatio >= r.x && x * devicePixelRatio < r.x + r.width &&
         y * devicePixelRatio >= r.y && y * devicePixelRatio < r.y + r.height);
@@ -101,6 +103,8 @@ test('a GPU-placed translation stays inside the game client without moving the J
     const off = await layout();
     assert.ok(off.row.top >= off.jp.bottom - .5, 'under its Japanese, never above: ' + JSON.stringify(off));
     assert.equal(off.overflow, 'auto');
+    assert.equal(off.row.height, 32, JSON.stringify(off));
+    assert.ok(off.row.bottom <= buttons + .05, 'inside the game above the button strip');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.megulit-cn-output')).fontSize), '20px', 'the user\'s size');
   } finally { await browser.close(); }
 });

@@ -21,14 +21,15 @@ const modelLabels={
   en:{download:'Download OCR models',working:'Installing OCR models',check:'Checking installed files',transfer:'Downloading OCR models',dependency:'Downloading dependency',error:'Download failed. Retry'}
 };
 export const comicLabels = {
-  zh: { label:'漫画文字', original:'原图', tap:'原图点读', working:'正在识别本页日文…', empty:'本页未识别到日文', failed:'本页文字识别失败', missing:'此设备需要本地日语识别组件' },
-  ja: { label:'漫画の文字', original:'原画', tap:'原画で辞書引き', working:'ページ内の日本語を認識中…', empty:'日本語を認識できませんでした', failed:'文字認識に失敗しました', missing:'ローカルの日本語認識機能が必要です' },
-  en: { label:'Comic text', original:'Original image', tap:'Look up on image', working:'Recognizing Japanese…', empty:'No Japanese text found', failed:'Text recognition failed', missing:'This device needs a local Japanese recognizer' }
+  zh: { label:'漫画文字', ruby:'注音', tokenizer:'注音需要安装日语分词组件', original:'原图', tap:'原图点读', working:'正在识别本页日文…', empty:'本页未识别到日文', failed:'本页文字识别失败', missing:'此设备需要本地日语识别组件' },
+  ja: { label:'漫画の文字', ruby:'ふりがな', tokenizer:'ふりがなには日本語の形態素解析機能が必要です', original:'原画', tap:'原画で辞書引き', working:'ページ内の日本語を認識中…', empty:'日本語を認識できませんでした', failed:'文字認識に失敗しました', missing:'ローカルの日本語認識機能が必要です' },
+  en: { label:'Comic text', ruby:'Furigana', tokenizer:'Install the Japanese tokenizer to display furigana', original:'Original image', tap:'Look up on image', working:'Recognizing Japanese…', empty:'No Japanese text found', failed:'Text recognition failed', missing:'This device needs a local Japanese recognizer' }
 };
 
 export function comicModeControls(w, esc) {
   return `<fieldset class="nv-comic-modes"><legend>${esc(w.label)}</legend>
     ${modes.map(mode => `<button type="button" data-comic-mode="${mode}" aria-pressed="false">${esc(w[mode])}</button>`).join('')}
+    <button type="button" data-comic-ruby aria-pressed="false">${esc(w.ruby)}</button>
   </fieldset><p class="nv-comic-status" data-comic-status role="status" hidden></p>
   <button type="button" data-comic-model hidden></button>`;
 }
@@ -178,6 +179,9 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   const pages = new Map();
   const preference = `megulit-comic-study:${id}`;
   let mode = savedMode(preference);
+  const rubyButton = host.querySelector('[data-comic-ruby]');
+  let ruby = false;
+  try { ruby = localStorage.getItem(preference + ':ruby') === 'true'; } catch {}
   let number = 1, idle, pending = false, total = 0, direction = 1, preload = 4;
   let enhanced = true, selected, drag;
   let modelJob, modelTimer;
@@ -345,14 +349,15 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     return fragment.offset+fragment.start+Math.max(0,Math.min(count-1,Math.floor(along*count)));
   }
 
+  const scrollAt=()=>layer?`${layer.scrollLeft},${layer.scrollTop}`:'';
   /* 选中这一格对白（页上标出来），还没开点读框 */
   function pick(passage, trigger) {
-    if (selected?.passage===passage && pop.hidden) return selected;
+    if (selected?.passage===passage && pop.hidden && selected.scroll===scrollAt()) return selected;
     closeAll();
     const hits=[...hitByButton].filter(([,value])=>value===passage).map(([button])=>button);
     const overlay=trigger.closest('.nv-comic-layer'), page=Number(overlay.dataset.page);
     const result=pages.get(page);
-    selected={passage,buttons:hits,trigger,rect:sentenceBounds(hits),page,result,aspect:result.aspect};
+    selected={passage,buttons:hits,trigger,rect:sentenceBounds(hits),page,result,aspect:result.aspect,scroll:scrollAt()};
     overlay.append(highlights);
     return selected;
   }
@@ -448,10 +453,13 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   }
 
   function refresh() {
+    rubyButton.disabled = mode === 'original';
+    rubyButton.setAttribute('aria-pressed', String(ruby && mode !== 'original'));
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.comicMode === mode));
     const result = pages.get(number);
     const label = mode === 'original' || !surfaces.size ? '' : !result ? w.working :
-      result.error === 'missing' ? w.missing : result.error ? w.failed : result.passages.length ? '' : w.empty;
+      result.error === 'missing' ? w.missing : result.error ? w.failed :
+      ruby && result.tokenizerMissing ? w.tokenizer : result.passages.length ? '' : w.empty;
     status.hidden = !label;
     status.textContent = label;
     installButton.hidden=mode==='original'||enhanced;
@@ -490,6 +498,74 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   installButton.onclick=()=>{installButton.disabled=true;void updateModel('pack_download');};
   signal.addEventListener('abort',()=>clearTimeout(modelTimer),{once:true});
 
+  async function readings(passages) {
+    const groups = [];
+    for (let i = 0; i < passages.length; i += 64) {
+      const comicLines = passages.slice(i, i + 64).map(({ text }) => text);
+      const data = await api('novel_annotate', { comicLines });
+      if (signal.aborted || !data.available) return null;
+      groups.push(...data.paragraphs);
+    }
+    return groups;
+  }
+
+  async function paintRuby(surface, result) {
+    const { overlay, page } = surface;
+    overlay.querySelectorAll('.nv-comic-ruby').forEach(node => node.remove());
+    if (!ruby || mode === 'original' || !result?.passages.length) return;
+    result.readings ??= readings(result.passages).then(groups => {
+      result.tokenizerMissing = groups === null;
+      return groups;
+    }).catch(() => null);
+    const groups = await result.readings;
+    if (!groups) result.readings = null;
+    if (!ruby || mode === 'original' || signal.aborted || surfaces.get(page) !== surface || pages.get(page) !== result) return;
+    if (page === number) refresh();
+    if (!groups) return;
+    const spans = [];
+    groups.forEach((group, i) => {
+      const { fragments, text } = result.passages[i];
+      const chars = [...text];
+      for (const [start, end, reading] of group) {
+        // The annotator counts code points. OCR fragments use UTF-16 offsets.
+        const from = chars.slice(0, start).join('').length;
+        const to = from + chars.slice(start, end).join('').length;
+        const fragment = fragments.find(f => f.start + f.offset <= from && from < f.end + f.offset);
+        if (!fragment || !reading) continue;
+        const { line, offset } = fragment;
+        const rects = comicFragmentRects(line, from - offset, Math.min(fragment.end, to - offset));
+        const bounds = quadBounds(rects.flatMap(rectQuad));
+        const [x, y, width, height] = quadBounds(projectComicRect(line, bounds, result.aspect));
+        const span = document.createElement('span');
+        span.className = 'nv-comic-ruby';
+        span.setAttribute('aria-hidden', 'true');
+        span.lang = 'ja';
+        span.textContent = reading;
+        const vertical = line.vertical;
+        const thickness = vertical ? width : height / result.aspect;
+        const length = vertical ? height / result.aspect : width;
+        const size = Math.min(thickness * .55, length / [...reading].length);
+        span.style.fontSize = `${100 * size}cqw`;
+        if (vertical) {
+          span.style.writingMode = 'vertical-rl';
+          setRect(span, [Math.min(1 - size, x + width), y, size, height]);
+        } else {
+          setRect(span, [x, Math.max(0, y - size * result.aspect), width, size * result.aspect]);
+        }
+        spans.push(span);
+      }
+    });
+    overlay.querySelectorAll('.nv-comic-ruby').forEach(node => node.remove());
+    overlay.append(...spans);
+  }
+
+  rubyButton.onclick = () => {
+    ruby = !ruby;
+    try { localStorage.setItem(preference + ':ruby', String(ruby)); } catch {}
+    refresh();
+    for (const surface of surfaces.values()) void paintRuby(surface, pages.get(surface.page));
+  };
+
   function renderSurface(surface) {
     const {page,overlay}=surface;
     const result=pages.get(page);
@@ -519,6 +595,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
       return box;
     }));
     overlay.replaceChildren(...boxes);
+    void paintRuby(surface, result);
     if (selected?.page===page) {
       selected.buttons=[...hitByButton].filter(([,passage])=>passage===selected.passage).map(([button])=>button);
       if (selected.buttons.length) {
@@ -656,6 +733,9 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   return {
     close() { return closeAll(); },
     dismiss: closeAll,
+    /* 页面滚动了：收起点读。滚动事件下一帧才派发，切换翻页方式、重排时位置在点开之前就变了、事件却晚到；
+       位置和点开时一样，就是点开之前那次滚动，不收（2026-12-15，CI #2335） */
+    scrolled() { if (!selected||scrollAt()!==selected.scroll) closeAll(); },
     count(count) { total = count; },
     setPreload(value) { preload=value; schedule(); },
     page(next) {
