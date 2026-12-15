@@ -13,11 +13,7 @@
   if (b.textPlace) return;
   let unmatched = null;
   let bandWindow = null, bandRetired = null, appliedOffset = null;
-  /* 2026-11-21 (owner's recording, windowed 千恋＊万花: dragging the 原文与译文间距 slider made the translation jump between right under
-     its Japanese and below the game window, back and forth): one decision per line, with hysteresis. The translation leaves for
-     below the window only once it reaches a quarter glyph into the game's button strip, and comes back under its Japanese only
-     once it fits with half a glyph to spare; between the two it stays where it is, so a slider moves it continuously. */
-  let cnBelow = { key: null, below: false }; const UNMATCHED_MS = 400;
+  const UNMATCHED_MS = 400;
   let on = false, line = null, frame = 0, lastGeom = '', anchor = null, anchorLine = '', anchorLimit = NaN, anchorMode = true, drawnByGame = '', drawnHiding = false, drawnEmbedded = 0, pageOwn = false, page = null; const clones = new Map();
   const style = document.createElement('style');
   const inline = 'html body.megulit-inline-translation:not(.megulit-place-game-drawn):not(.megulit-readonly-hook) .sentence-window.megulit-hook-reader:not(.megulit-place-window):not(.megulit-island-page)';
@@ -139,6 +135,23 @@
     return { width: Number.isFinite(width) && width > 0 && width <= 100 && width !== 75 ? width : 0, lineHeight: Number.isFinite(spacing) ? Math.max(-.8, Math.min(3, spacing)) : 0 };
   };
   b.textPlaceUserRowLayout = userRowLayout; /* the one reading of these two settings: game-fit.js uses it for the reader's own box */
+  // One bottom edge for positioned lines, pages and the reader's own box (game-fit.js).
+  // A windowed game never borrows space from the desktop below its buttons.
+  b.translationLimit = (bottom, glyph) => {
+    const rows = Number(window.MeguLitProfile?.get?.('placement.translationButtonRows', 1.5));
+    return Math.min(innerHeight, bottom - glyph * (Number.isFinite(rows) && rows >= 0 ? rows : 1.5));
+  };
+  // The scrolling element can be the output or its parent. The output owns the line pitch.
+  // Keep fractional CSS pixels: 2 x 32.5 px is exactly 65 px, even at a non-integral DPI.
+  b.translationRows = (box, available) => {
+    const output = box.querySelector('.megulit-cn-output') || box;
+    const css = getComputedStyle(output);
+    const padding = s => (parseFloat(s.paddingTop) || 0) + (parseFloat(s.paddingBottom) || 0);
+    const pad = padding(css) + (output === box ? 0 : padding(getComputedStyle(box)));
+    const line = parseFloat(css.lineHeight) || Math.min(output.getBoundingClientRect().height || Infinity, (parseFloat(css.fontSize) || 16) * 1.4);
+    const count = Math.floor((available - pad + .001) / line);
+    return count > 0 ? pad + count * line : 0;
+  };
   /* the user width on a placed row (RRFZ #1177: one rule for the line rows and the page rows): the width asked for, narrower than the
      automatic one too (Codex #1177), inside the room right of the row, never under four characters */
   const userRowWidth = (own, x0, L, R, size) => Math.max(1, Math.min(R - x0, Math.max(size * 4, (R - L) * own.width / 100)));
@@ -189,22 +202,16 @@
     }
     if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + anchor[1] + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
     else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + anchor[1] + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
-    /* 2026-11-19 (user, windowed 千恋＊万花: 「不要再挤压我的汉字了 我窗口化呢 只要显示器上还有位置就不要这样」): the translation keeps the
-       user's size and goes on below the game window as long as the monitor's work area has room (the overlay spans the desktop);
-       only a sentence that does not fit above the work-area bottom is made smaller, never below 85 %, and if it still
-       does not fit only the translation scrolls where at least one row fits. The outline and shadow are always the user's own
-       (appearance and this game's style profile): 2026-11-19 (user, windowed 千恋＊万花: 「为啥译文一直有投影，很重很烦还关不掉」) the
-       automatic heavy shadow over the game's bottom bar is gone. */
+    const glyph = anchor.size > 0 ? anchor.size : tr?.height || 0;
+    const limit = b.translationLimit(cy0 + chc, glyph);
     const parts = row ? [...row.querySelectorAll('*')] : [];
+    const scrollTop = resetClip(row);
+    for (const o of row ? [row, ...parts] : []) o.style.removeProperty('font-size');
+    row?.classList.remove('megulit-fit-block');
     if (inlineTranslation) {
-      const limit = Math.min(innerWidth, cx0 + cwc);
-      set(win, 'max-width', Math.max(40, limit - Math.max(cx0, win.getBoundingClientRect().left)) + 'px');
-      if (row?.classList.contains('megulit-fit-block')) {
-        row.classList.remove('megulit-fit-block');
-        for (const p of ['max-height','overflow-y','overscroll-behavior']) row.style.removeProperty(p);
-        for (const n of [row,...parts]) n.style.removeProperty('font-size');
-      }
-      if (!row || row.getBoundingClientRect().bottom <= workLimit()) return;
+      set(win, 'max-width', Math.max(40, Math.min(innerWidth, cx0 + cwc) - Math.max(cx0, win.getBoundingClientRect().left)) + 'px');
+      const r = row?.getBoundingClientRect();
+      if (!r || (r.top >= cy0 && r.bottom <= limit && r.left >= cx0 && r.right <= cx0 + cwc)) return;
       row.classList.add('megulit-fit-block');
     }
     /* 2026-11-20 (user, CHAOS;CHILD: 「译文咋没对齐」「译文排版同步一下」): the translation takes the Japanese block's width and side,
@@ -215,27 +222,6 @@
       const bounds = tokenBounds();
       if (bounds) { const [l, r] = bounds, rr = row.getBoundingClientRect(), own = userRowLayout(pr), w = own.width > 0 ? Math.max(80, Math.min(anchor.center ? cwc - 16 : cx0 + cwc - l - 8, cwc * own.width / 100)) : Math.max(r - l, wr.width * .5);
         set(row, 'max-width', Math.ceil(w) + 'px'); if (anchor.center) { set(row, 'margin-left', 'auto'); set(row, 'margin-right', 'auto'); } else set(row, 'margin-left', Math.max(0, Math.round(l - rr.left)) + 'px'); } }
-    for (const o of row ? [row, ...parts] : []) o.style.removeProperty('font-size');
-    const cnBase = row ? parseFloat(getComputedStyle(parts[0] || row).fontSize) || 16 : 16; // All fit passes share the user's 85% floor
-    /* 2026-11-20 (CHAOS;CHILD acceptance: a two-row dialogue line put its translation over the game's AUTO/SKIP buttons and under
-       the box's bottom edge): a text box's line stays inside the game client above the strip a game keeps under its last text row
-       for its own buttons (two glyph rows). What does not fit there: first the Japanese rows close up (ruby on top, no game pitch),
-       then the translation is at most 15 % smaller, then only the translation is constrained, for that sentence only. A centred page is not a box. */
-    /* 2026-11-20 release check (user 2026-11-19, windowed 千恋＊万花: 「只要显示器上还有位置就不要这样」): the button-strip rule is for a game that
-       fills the screen; when the work area has room for the translation below the game window it goes there at full size (the rule further down) */
-    /* 2026-11-21 (owner's second recording, 千恋＊万花: the translation went out of sight below the window): MeguLit's own surface may end before
-       the work area does (the overlay spans the reader and the game, not always the desktop); what is drawn past its bottom is not seen */
-    function workLimit() { const i = b.galLayoutInfo?.(), d = devicePixelRatio || 1; return Math.min(Number.isFinite(i?.workBottom) && i.workBottom > 0 ? i.workBottom / d : innerHeight, innerHeight) - 8; }
-    /* 2026-11-21 (owner, 千恋＊万花: 「日文被挤上去」 when the translation came in late): every fit decision takes the row at the room
-       its translation will need (inject.js translationReserve), so the Japanese is placed on the first frame and stays when the text lands */
-    /* 2026-11-21 incr9: 18468201 (decide with the reserved translation room) put the Japanese a row up on almost every named line of
-       千恋＊万花 (owner: 「现在成必发了」); reverted for every game: the row as it is */
-    if (row) for (const p of ['margin-top', 'max-height', 'overflow-y', 'overscroll-behavior']) row.style.removeProperty(p);
-    const rowRect = () => row.getBoundingClientRect();
-    const roomBelow = (() => { const wb = workLimit(); return row ? wb - (cy0 + chc) >= rowRect().height : false; })();
-    /* 2026-11-20 release check (CHAOS;CHILD rig: with room below the window the strip rule was skipped whole and the Japanese third row
-       sat on AUTO/SKIP). Japanese-only overflow is handled independently of the translation,
-       and with room on the monitor the translation keeps its size; when it would land on the strip it goes below the window instead. */
     // Fit Japanese against its own extent, never against a late translation.
     // A dialogue box with downward growth keeps its first glyph at the measured origin
     // even while the new Japanese wraps differently pending the engine's row breaks.
@@ -245,72 +231,14 @@
       if (sx.bottom > uiLimit && sentence.querySelector('br.megulit-row-br')) { set(sentence, 'line-height', closeRows(sentence)); sx = sentence.getBoundingClientRect(); }
       if (sx.bottom > uiLimit) { const up = Math.min(sx.bottom - uiLimit, Math.max(0, win.getBoundingClientRect().top - cy0)); set(win, 'top', (parseFloat(win.style.top) || win.getBoundingClientRect().top) - up + 'px'); }
     }
-    // A GPU-placed dialogue can move to the client edge. Move only the translation so the Japanese keeps its anchor.
-    function placeInFreeSpace(bottom) {
-      const rb = rowRect(), top = Math.max(0, cy0);
-      if (rb.height > 0 && rb.bottom > bottom && bottom > top) {
-        const jp = sentence.getBoundingClientRect(), gap = Math.max(4, tr.height * .2);
-        const upperEdge = b.translationUpperEdge(Math.min(bottom, jp.top - gap), rb, gap);
-        const lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
-        const aboveRoom = Math.floor(upperEdge - top), belowRoom = Math.floor(bottom - lowerEdge);
-        /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小 off
-           the translation keeps the user's size under its Japanese and scrolls there wherever one row fits inside the game; only
-           where not even one row fits there does it go above as before (never out of the window) */
-        const oneRow = Math.ceil(parseFloat(getComputedStyle(parts[0] || row).lineHeight) || 20);
-        const above = (autoShrink() || belowRoom < oneRow) && (rb.height <= aboveRoom || aboveRoom >= belowRoom);
-        const room = above ? aboveRoom : belowRoom;
-        if (room > 0) {
-          if (rb.height > room) {
-            set(row, 'max-height', room + 'px'); set(row, 'overflow-y', 'auto'); set(row, 'overscroll-behavior', 'contain');
-          }
-          const y = above ? upperEdge - Math.min(room, rb.height) : lowerEdge;
-          set(row, 'translate', '0 ' + (y - rb.top) + 'px');
-          return true;
-        }
-      }
-    }
-    if (row && anchor.gpu && !page && tr?.height && placeInFreeSpace(Math.min(cy0 + chc, workLimit()))) return;
-    if (row && roomBelow && !anchor.center && tr && tr.height) { const glyph = tr.height;
-      /* 2026-11-21 (owner's third recording, 千恋＊万花, speaker row + one line: the translation left a box that had a free third row for below
-         the window): the two glyph rows kept clear under the last text row are for MeguLit's Japanese (CHAOS;CHILD's AUTO/SKIP); the game's own
-         buttons take about one and a half of the game's own glyph rows (千恋＊万花 31 px glyphs: its box keeps a free third row; CHAOS;CHILD 40 px:
-         AUTO/SKIP start 80 px above the bottom, its box has no third row), so the translation stays under its Japanese while it ends there */
-      /* 2026-12-11: how far up the buttons reach is the game's (placement.translationButtonRows, kernel 1.5). CHAOS;CHILD's AUTO/SKIP
-         reach 2 rows up: with 1.5 a one-row translation of 25 px or less (40 px tall) ended a quarter glyph past the limit at most and
-         stayed on the buttons, one of 26 px went below the window */
-      const rowsSet = Number(window.MeguLitProfile?.get?.('placement.translationButtonRows', 1.5)), buttonRows = Number.isFinite(rowsSet) && rowsSet >= 0 ? rowsSet : 1.5;
-      const cnLimit = cy0 + chc - (anchor.size > 0 ? anchor.size : glyph) * buttonRows;
-      const rr = rowRect(), over = rr.bottom - cnLimit, key = String(anchorLine || '');
-      let below = cnBelow.key === key && cnBelow.below;
-      if (rr.top >= cy0 + chc) below = false; /* already under the window: nothing to move */
-      /* (the fit check follows the hysteresis) 2026-11-21 (owner's recording, 千恋＊万花 window almost the whole screen: the translation went under the window onto the taskbar and off the
-         screen): below the window only when the whole row fits there above the work area's bottom; otherwise it stays under its Japanese
-         inside the game and the in-window rule makes it at most 15 % smaller */
-      else below = below ? over > -glyph * .5 : over > glyph * .25;
-      /* 2026-11-21 (owner: works with a negative 原文与译文间距 and drags it there): at a negative gap the translation always stays under its
-         Japanese inside the box, whatever the earlier state; the hysteresis only covers positive gaps */
-      const userGap = parseFloat(getComputedStyle(row).marginTop) || 0;
-      const refused = below && (userGap < 0 || cy0 + chc + 4 + rr.height > workLimit()); if (refused) below = false;
-      cnBelow = { key, below };
-      /* below the window: right against its bottom edge (4 px), never further */
-      /* the row's margin is the user's 原文与译文间距 (it may be negative); the new margin replaces it, so it is counted in (it was not: the row
-         landed off by the gap, under the taskbar or past MeguLit's surface at -19..-28) */
-      if (below) set(row, 'margin-top', Math.ceil(cy0 + chc - rr.top + 4 + (parseFloat(getComputedStyle(row).marginTop) || 0)) + 'px');
-      else if (refused) inWindow(); }
-    else if (row && !roomBelow && !anchor.center && tr && tr.height) inWindow();
-    function inWindow() { const glyph = tr.height, uiLimit = cy0 + chc - glyph * 2;
-      const fsx = parseFloat(getComputedStyle(parts[0] || row).fontSize) || 16; let rx = rowRect();
-      if (rx.bottom > uiLimit) shrinkTo(parts.length ? parts : [row], fsx, Math.ceil(cnBase * .85), () => (rx = rowRect()).bottom <= uiLimit);
-    }
-    if (row) { const limit = workLimit();
-      const fs0 = parseFloat(getComputedStyle(parts[0] || row).fontSize) || 16; let rb = row.getBoundingClientRect();
-      if (rb.bottom > limit) /* 2026-11-20 (user: 「译文为啥都这么小啊 别这么小」): at most 15 % smaller; remaining overflow belongs to the translation alone */
-        shrinkTo(parts.length ? parts : [row], fs0, Math.ceil(cnBase * .85), () => (rb = row.getBoundingClientRect()).bottom <= limit);
-      // The calibrated Japanese baseline wins even when the translation cannot fit.
-      const available = Math.floor(limit - rb.top), oneLine = parseFloat(getComputedStyle(parts[0] || row).lineHeight) || cnBase * 1.4;
-      if (rb.bottom > limit && available >= oneLine) {
-        set(row, 'max-height', available + 'px'); set(row, 'overflow-y', 'auto'); set(row, 'overscroll-behavior', 'contain');
-      } else if (rb.bottom > limit && tr?.height) placeInFreeSpace(limit);
+    if (row) {
+      const jp = sentence.getBoundingClientRect();
+      const bounds = [cx0, cy0, cx0 + cwc, limit];
+      const gap = Math.max(4, (tr?.height || glyph) * .2);
+      // GPU anchors keep their measured pitch and size. Other anchors can shrink by 15 %.
+      clipAt(row, bounds, jp.top - gap, scrollTop, {
+        gap, shrink: anchor.gpu && !page ? [] : parts.length ? parts : [row]
+      });
     }
   }
   function release(fallback = false, repin = true) {
@@ -328,7 +256,8 @@
       w.classList.remove('megulit-place-window');
       w.querySelector('.megulit-native-sentence')?.classList.remove('megulit-native-sentence');
       for (const o of w.querySelectorAll('.megulit-cn-row *')) { o.style.removeProperty('font-size'); o.style.removeProperty('line-height'); }
-      for (const n of w.querySelectorAll('.char-token,.megulit-ruby-base,.megulit-cn-row')) { n.classList.remove('megulit-unplaced'); for (const p of ['left', 'top', 'width', 'height', 'font-size', 'line-height','--megulit-cell-scale','max-height','overflow']) n.style.removeProperty(p); }
+      for (const n of w.querySelectorAll('.char-token,.megulit-ruby-base,.megulit-cn-row')) { n.classList.remove('megulit-unplaced'); for (const p of ['left', 'top', 'width', 'height', 'font-size', 'line-height','--megulit-cell-scale','max-height','overflow','overflow-y','overscroll-behavior','translate']) n.style.removeProperty(p); }
+      w.querySelector('.megulit-cn-row')?.style.removeProperty('max-width');
     }
     if (lastGeom) { lastGeom = ''; dispatchEvent(new CustomEvent('megulit-reveal-progress', { detail: { typing: false } })); }
     /* between lines (the next one not matched yet) the text stays where the last line was, not at the reader's own place */
@@ -645,13 +574,81 @@
   function closeRows(n) { const rs = parseFloat(getComputedStyle(n).getPropertyValue('--megulit-ruby-scale')) || .55; return String(Math.max(1.45, Math.round((1 + rs + .12) * 100) / 100)); }
   /* Alt+T 文字 → 「译文自动缩小」 (translationAutoShrink, on unless set false): off keeps the user's translation size everywhere here */
   function autoShrink() { return b.galPreferences?.()?.translationAutoShrink !== false; }
-  /* the largest size from `base` down to `floor` at which fits() holds, measured at each step (one proportional jump overshot:
-     a line one row too tall went from 24 px straight to 20 px). fits() re-measures; nodes take the size */
-  /* what still runs past `limit` after the fit scrolls inside it (one row at least; less than that stays whole) */
-  function clipAt(row, limit) {
-    const rb = row.getBoundingClientRect(), available = Math.floor(limit - rb.top), oneLine = parseFloat(getComputedStyle(row).lineHeight) || 20;
-    if (rb.bottom > limit && available >= oneLine) { set(row, 'max-height', available + 'px'); set(row, 'overflow-y', 'auto'); set(row, 'overscroll-behavior', 'contain'); }
+  function resetClip(row) {
+    if (!row) return 0;
+    const scrollTop = row.scrollTop;
+    for (const p of ['max-height', 'overflow-y', 'overscroll-behavior', 'translate']) row.style.removeProperty(p);
+    // Measure at full width, without the previous translation's arrow gutter.
+    row.removeAttribute('data-scroll');
+    return scrollTop;
   }
+  // Retained bitmaps can have neighbours on either side. Take the nearest free band
+  // that holds a row even if another band would hold the entire translation.
+  function freeBand(row, start, end, others, gap, above) {
+    const intervals = [];
+    let from = start;
+    for (const r of others) {
+      if (r[1] - gap > from) intervals.push([from, Math.min(end, r[1] - gap)]);
+      from = Math.max(from, r[1] + r[3] + gap);
+      if (from >= end) break;
+    }
+    if (from < end) intervals.push([from, end]);
+    if (above) intervals.reverse();
+    const full = row.getBoundingClientRect().height;
+    for (const [lo, hi] of intervals) {
+      const height = full <= hi - lo ? full : b.translationRows(row, hi - lo);
+      if (height > 0) return { y: above ? hi - height : lo, height };
+    }
+    return null;
+  }
+  // One fit for pinned rows, native Japanese, NVL pages and individual glyphs.
+  // A short translation stays at its natural position, including the configured gap.
+  function clipAt(row, bounds, upper, scrollTop, { gap = 4, shrink = [], others = [], align } = {}) {
+    const [left, top, right, bottom] = bounds;
+    let rb = row.getBoundingClientRect();
+    if (!rb.height || bottom <= top) return;
+    const first = Math.max(0, top), last = Math.min(innerHeight, bottom);
+    const width = Math.min(innerWidth, right) - Math.max(0, left);
+    if (rb.width > width) {
+      set(row, 'max-width', Math.max(1, width) + 'px');
+      rb = row.getBoundingClientRect();
+    }
+    const dx = Math.min(Math.min(innerWidth, right) - rb.right, Math.max(0, Math.max(0, left) - rb.left));
+    let before;
+    if (rb.bottom > last && shrink.length && autoShrink()) {
+      const base = parseFloat(getComputedStyle(shrink[0]).fontSize) || 16;
+      before = shrink.map(n => n.style.getPropertyValue('font-size'));
+      shrinkTo(shrink, base, Math.ceil(base * .85), () => { align?.(); return row.getBoundingClientRect().bottom <= last; });
+      align?.();
+      rb = row.getBoundingClientRect();
+    }
+    let band = freeBand(row, Math.max(first, rb.top), last, others, gap, false);
+    if (!band) {
+      // No row below. Start at the user's size again above the original.
+      if (before) {
+        shrink.forEach((n, i) => before[i] ? set(n, 'font-size', before[i]) : n.style.removeProperty('font-size'));
+        align?.();
+        rb = row.getBoundingClientRect();
+      }
+      const edge = b.translationUpperEdge(Math.min(last, upper), rb, gap);
+      band = freeBand(row, first, edge, others, gap, true);
+      if (!band) {
+        // A completely packed page still needs a readable row inside the client.
+        const height = Math.min(rb.height, b.translationRows(row, last - first) || Math.max(0, last - first));
+        band = { y: first, height };
+      }
+    }
+    if (rb.height > band.height) {
+      set(row, 'max-height', band.height + 'px');
+      set(row, 'overflow-y', 'auto');
+      set(row, 'overscroll-behavior', 'contain');
+      row.setAttribute('data-scroll', '');
+    }
+    if (dx || band.y !== rb.top) set(row, 'translate', dx + 'px ' + (band.y - rb.top) + 'px');
+    if (scrollTop) row.scrollTop = scrollTop;
+    b.gameFit?.refreshScroll?.(row);
+  }
+  // The largest size from base down to floor at which fits() holds.
   function shrinkTo(nodes, base, floor, fits) {
     if (!autoShrink()) return;
     const step = Math.max(1, Math.round(base * .03));
@@ -766,27 +763,32 @@
      the reader's own box over the game's lines, and moving that box to the bottom only met other lines). While the game draws a page
      itself and the reader's sentence is on it with places, the translation goes right under that sentence's last row, from its first
      character: a page fills from the top, so the space under the newest sentence is the one place no game text is yet. Japanese is
-     the game's own (not drawn again), no plate, the user's translation size; a sentence at the very bottom makes it smaller once
-     (at most 15 %), then it runs on below the game window (the layer spans the work area). */
+     the game's own (not drawn again), and the same client and button bounds apply as for a hidden page. */
+  function neighbours(cur, map) {
+    if (!page.retainedBitmap) return [];
+    return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).filter(Boolean).sort((a, b) => a[1] - b[1]);
+  }
   function underGameLine(win, sentence) {
     const text = readerLine(), row = win?.querySelector('.megulit-cn-row'); if (!text || !row || !page) return;
     let cur = null; for (let i = page.lines.length - 1; i >= 0; i--) if (page.lines[i].text.includes(text) && page.lines[i].rects.length) { cur = page.lines[i]; break; }
     if (!cur) return;
     const map = pageMap(), at = [...cur.text.slice(0, cur.text.indexOf(text))].length, rs = cur.rects.slice(at, at + [...text].length).map(map).filter(Boolean); if (!rs.length) return;
-    const all = page.lines.flatMap(l => l.rects).map(map), x0 = Math.min(...rs.map(r => r[0])), y1 = Math.max(...rs.map(r => r[1] + r[3])), h = median(rs.map(r => r[3])) || 24;
-    const right = Math.max(...all.map(r => r[0] + r[2]), ...rs.map(r => r[0] + r[2]));
+    const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean);
+    const x0 = Math.min(...rs.map(r => r[0])), y0 = Math.min(...rs.map(r => r[1])), y1 = Math.max(...rs.map(r => r[1] + r[3]));
+    const h = median(rs.map(r => r[3])) || 24, gap = h * .25;
+    const [L, T, R, B] = map.bounds, right = Math.max(...all.map(r => r[0] + r[2]));
     document.body.classList.add('megulit-anchored'); win.classList.add('megulit-anchor-window');
+    const scrollTop = resetClip(row);
     for (const p of ['margin-left', 'margin-right']) row.style.removeProperty(p);
-    for (const p of ['max-height', 'overflow-y', 'overscroll-behavior']) row.style.removeProperty(p); /* the last pass's clipAt() */ 
-    set(row, 'max-width', Math.ceil(Math.max(right - x0, h * 12)) + 'px'); set(row, 'text-align', 'left');
-    for (const o of [row, ...row.querySelectorAll('*')]) o.style.removeProperty('font-size');
+    set(row, 'max-width', Math.max(1, Math.min(R - x0, Math.max(right - x0, h * 12))) + 'px'); set(row, 'text-align', 'left');
+    const parts = [...row.querySelectorAll('*')];
+    for (const o of [row, ...parts]) o.style.removeProperty('font-size');
     set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0');
-    const place = () => { const wr = win.getBoundingClientRect(), rr = row.getBoundingClientRect(); set(win, 'left', (wr.left + x0 - rr.left) + 'px'); set(win, 'top', (wr.top + y1 + h * .25 - rr.top) + 'px'); };
+    const place = () => { const wr = win.getBoundingClientRect(), rr = row.getBoundingClientRect(); set(win, 'left', (wr.left + x0 - rr.left) + 'px'); set(win, 'top', (wr.top + y1 + gap - rr.top) + 'px'); };
     place(); place();
-    const info = b.galLayoutInfo?.(), dpr = devicePixelRatio || 1, limit = (Number.isFinite(info?.workBottom) && info.workBottom > 0 ? info.workBottom / dpr : innerHeight) - 8, rb = row.getBoundingClientRect();
-    if (rb.height > 0 && rb.bottom > limit) { const fs0 = parseFloat(getComputedStyle(row).fontSize) || 16;
-      shrinkTo([row, ...row.querySelectorAll('*')], fs0, Math.ceil(fs0 * .85), () => { place(); return row.getBoundingClientRect().bottom <= limit; });
-      clipAt(row, limit); }
+    clipAt(row, [L, T, R, b.translationLimit(B, h)], y0 - gap, scrollTop, {
+      gap, shrink: parts.length ? parts : [row], align: place, others: neighbours(cur, map)
+    });
   }
   function pageMap() {
     const map = mapper(page.client), prefs = b.galPreferences?.() || {};
@@ -860,36 +862,26 @@
         const size = page.engineRows ? glyphSize(revealed.shown, boxes) : revealed.size;
         const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...all.map(r => r[1] + r[3]));
         const only = body.classList.contains('megulit-gal-zh-only');
-        set(row, 'left', x0 + 'px'); set(row, 'top', (only ? y0 : y1 + size * .25) + 'px');
-        /* as wide as the page from the start: the row was as wide as what had been typed so far (at least 20 characters),
-           so a longer translation was cut off at that edge until the Japanese caught up (2026-11-15, the last flicker) */
+        const scrollTop = resetClip(row), gap = size * .25;
+        row.style.removeProperty('max-width');
+        set(row, 'left', x0 + 'px'); set(row, 'top', (only ? y0 : y1 + gap) + 'px');
+        // Use the page width from the first glyph, capped at the game client's right edge.
         const pageRight = Math.max(...page.lines.flatMap(l => l.rects).map(map).filter(Boolean).map(r => r[0] + r[2]));
-        /* RRFZ #1177: the user's translation wrap width and line spacing (userRowLayout) apply to the page's rows as to a placed line */
-        const own = userRowLayout(b.galPreferences?.() || {}), [L, , R] = map.bounds || [0, 0, innerWidth];
-        set(row, 'width', (own.width > 0 ? userRowWidth(own, x0, L, R, size) : Math.max(pageRight - x0, x1 - x0, Math.min(innerWidth - x0 - 8, size * 34))) + 'px');
+        const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
+        const free = Math.max(1, R - x0 - 8);
+        const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, size * 34);
+        set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
-        /* issue 468 (寒蝉, full-page NVL): the page's translation was always 60 % of the Japanese, whatever the user set. It is the user's
-           translation size, as on a single placed line; under a sentence at the bottom of the page it is made smaller once (at most 15 %)
-           and otherwise runs on below the game (the layer spans the work area), never over the page's other lines */
-        const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size')), base = only ? size : (Number.isFinite(userCn) && userCn >= 10 ? userCn : Math.max(12, Math.round(size * .6)));
+        const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));
+        const base = Number.isFinite(userCn) && userCn >= 10 ? userCn : only ? size : Math.max(12, Math.round(size * .6));
         set(row, 'font-size', base + 'px');
         /* RRFZ #1289 review 4: as in placeRow, the translation's own elements take the row's size and spacing; the game style's
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
-        if (page.retainedBitmap) {
-          // The bitmap keeps neighbouring rows. Give the translation a free band inside the game client.
-          const [, top, right, bottom] = mapper(page.client).bounds, gap = Math.ceil(size * .25);
-          const free = Math.max(1, right - x0 - 8); set(row, 'width', (own.width > 0 ? Math.min(free, userRowWidth(own, x0, L, R, size)) : free) + 'px');
-          const others = page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).filter(Boolean).sort((a, b) => a[1] - b[1]);
-          const height = row.offsetHeight || base * 1.25, limit = bottom - size * 1.3;
-          let after = y1 + gap, above = y0 - gap - height;
-          for (const r of others) if (r[1] < after + height && r[1] + r[3] > after) after = r[1] + r[3] + gap;
-          for (const r of others.reverse()) if (r[1] < above + height && r[1] + r[3] > above) above = r[1] - gap - height;
-          const y = only ? y0 : after + height <= limit ? after :
-            above >= top ? above : after + height <= bottom ? after : Math.max(top, bottom - height);
-          set(row, 'top', y + 'px');
-        } else if (!only) { for (const p of ['max-height', 'overflow-y', 'overscroll-behavior']) row.style.removeProperty(p); /* the last pass's clipAt() */ const info = b.galLayoutInfo?.(), dpr = devicePixelRatio || 1, limit = (Number.isFinite(info?.workBottom) && info.workBottom > 0 ? info.workBottom / dpr : innerHeight) - 8, rb = row.getBoundingClientRect();
-          if (rb.height > 0 && rb.bottom > limit) { shrinkTo([row], base, Math.ceil(base * .85), () => row.getBoundingClientRect().bottom <= limit); clipAt(row, limit); } }
+        clipAt(row, [L, T, R, b.translationLimit(B, size)], y0 - gap, scrollTop, {
+          gap, shrink: only ? [] : [row], others: neighbours(cur, map)
+        });
       }
       const copy = sentence.cloneNode(true); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
     }
@@ -1240,7 +1232,8 @@
       const tall = median(all.map(r => r[3])) || size, userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size')), base = Number.isFinite(userCn) && userCn >= 10 ? userCn : Math.max(12, Math.round((only ? 1 : .55) * tall));
       /* 2026-11-19 (user: 中文不要随便调尺寸, 只有显示不下才小): the standard size is the user's translation size, the same for every line;
          it is made smaller only when this line's translation does not fit, once, and the result is kept for the line (key: its text) */
-      const floor = Math.max(10, Math.ceil(base * .85));
+      const scrollTop = resetClip(row);
+      row.style.removeProperty('max-width');
       const lineHeight = Math.max(.9, 1.25 + own.lineHeight);
       set(row, 'font-size', base + 'px'); set(row, 'line-height', String(lineHeight));
       /* 2026-11-16 (1.4.16 live: the row was 10px, its text 32px and over the SAVE/LOAD bar): the translation's own elements carry the
@@ -1249,30 +1242,14 @@
       /* not before the line is complete: during the game's typewriter only part of it is placed, and a translation of the
          whole line next to half a Japanese line does not match it */
       row.style.visibility = shown.filter(t => !t.classList.contains('megulit-unplaced')).length < shown.length * .85 ? 'hidden' : '';
-      /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: the translation jumped above the Japanese on lines near the bottom of the text
-         box): the rule is Japanese on top, the translation right under it. A row that did not fit under the line went
-         above it, and its height was measured before its width was set (the previous line's width: more wrapped rows,
-         taller than it is). Width first, then the height; a row that does not fit under the line is made smaller (line
-         height, then font size) and, if it still does not fit, may run past the game's bottom edge: never above. */
-      // Leave room for the game's bottom controls, then use the full remaining height.
-      /* placement.bottomReserveLines (core/profiles/defaults.cjs, 1.3): the rows kept free above the client's bottom for the game's
-         own buttons. A game without a button strip under its text sets 0 in its diff and gets the whole height */
-      const reserveSet = Number(window.MeguLitProfile?.get?.('placement.bottomReserveLines', 1.3)), reserve = Number.isFinite(reserveSet) && reserveSet >= 0 ? reserveSet : 1.3; /* no profile yet: the kernel's 1.3 */
-      const limit = B - (median(all.map(r => r[3])) || size) * reserve;
-      const below = y1 + size * .2, start = only ? y0 : below, room = limit - start;
-      row.style.removeProperty('max-height'); row.style.removeProperty('overflow');
-      let rh = row.offsetHeight || base * 1.25;
-      /* RRFZ #1177: only a taller spacing is squeezed to 1.1; a tighter one the user chose is never opened up */
-      if (rh > room && lineHeight > 1.1) { set(row, 'line-height', '1.1'); rh = row.offsetHeight || rh; }
-      /* wider first (fewer rows), as far as the game's right edge */
-      if (rh > room && R - x0 - 8 > width) { set(row, 'width', (R - x0 - 8) + 'px'); rh = row.offsetHeight || rh; }
-      shrinkTo([row], base, floor, () => (rh = row.offsetHeight || rh) <= room);
-      /* still too long at the smallest size (or with Alt+T's auto shrink off): cut at the box, never over the game's UI; with the
-         reserve already used up, at the client's bottom (the row once ran 30 px past the window when room was under 10 px) */
-      const cut = room > 10 ? room : B - start;
-      if (rh > room && cut > 10) { set(row, 'max-height', cut + 'px'); set(row, 'overflow', 'hidden'); }
-      const top = only ? (rh > room ? Math.max(T, B - rh) : y0) : below;
-      set(row, 'top', Math.max(T, top) + 'px');
+      const limit = b.translationLimit(B, tall), gap = size * .2;
+      set(row, 'top', Math.max(T, only ? y0 : y1 + gap) + 'px');
+      if (autoShrink() && row.getBoundingClientRect().bottom > limit) {
+        // Try the existing compact pitch and wider measure before reducing the font.
+        if (lineHeight > 1.1) set(row, 'line-height', '1.1');
+        if (row.getBoundingClientRect().bottom > limit && R - x0 - 8 > width) set(row, 'width', (R - x0 - 8) + 'px');
+      }
+      clipAt(row, [L, T, R, limit], y0 - gap, scrollTop, { gap, shrink: [row] });
     }
     const key = geom.join(';');
     if (key !== lastGeom) { lastGeom = key; dispatchEvent(new CustomEvent('megulit-reveal-progress', { detail: { typing: false } })); window.__megulitHitRegionsRefresh?.(true); }
@@ -1360,7 +1337,7 @@
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; cnBelow = { key: null, below: false }; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

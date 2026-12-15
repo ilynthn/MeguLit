@@ -20,13 +20,22 @@ test('kana prefetch stops when switching internal views and is superseded when a
  await browser.send('Page.navigate',{url:origin+'/index.html'});
 
  const out=await browser.evaluate(`(async()=>{
-  const {mountKana}=await import('/kana/kana.js');
+  // Keep the cold module fetch outside the view transition. The click must still render .v-index.
+  const [{mountKana}]=await Promise.all([import('/kana/kana.js'),import('/kana/views/index.js')]);
   const wav='UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
-  const waitFor=async(fn,ms=3000)=>{
-   const end=Date.now()+ms;
-   while(Date.now()<end){const v=fn();if(v)return v;await wait(15);}
-   throw new Error('TIMEOUT');
+  const waitFor=async(c,expected,ready)=>{
+   const end=Date.now()+3000;
+   while(!ready()){
+    if(Date.now()>=end){
+     const view=c.shadow.querySelector('.kn-view > *')?.className;
+     const category=c.shadow.querySelector('#cat [aria-pressed="true"]')?.dataset.v;
+     throw new Error('TIMEOUT waiting for '+expected+' '+JSON.stringify({
+      view,category,connected:c.host.isConnected,pending:c.pending.length,calls:c.calls
+     }));
+    }
+    await wait(15);
+   }
   };
 
   async function mountGojuon(prefs){
@@ -56,31 +65,31 @@ test('kana prefetch stops when switching internal views and is superseded when a
   // Case 1: enter gojuon -> switch to yoon (unrecorded, starts prefetch) -> click back to index -> old yoon prefetch must stop
   const c1=await mountGojuon({volume:0.4,voice:'female'});
   c1.shadow.querySelector('#cat button[data-v="yoon"]').click();
-  await waitFor(()=>c1.pending.length===1);
+  await waitFor(c1,'first yoon kana_speak before leaving',()=>c1.pending.length===1);
   c1.shadow.querySelector('a.back').click();
-  await waitFor(()=>c1.shadow.querySelector('.v-index'));
+  await waitFor(c1,'back to kana index (.v-index)',()=>c1.shadow.querySelector('.v-index'));
   c1.pending.shift()();
-  await wait(80);
+  await wait(0); // Let the resolved synth promise and queued prefetch continuations drain.
   const c1Calls=[...c1.calls];
   c1.handle.stop();
 
   // Case 2: enter gojuon -> switch to yoon (starts prefetch) -> switch back to seion (all recorded, new prefetch supersedes old yoon list)
   const c2=await mountGojuon({volume:0.4,voice:'female'});
   c2.shadow.querySelector('#cat button[data-v="yoon"]').click();
-  await waitFor(()=>c2.pending.length===1);
+  await waitFor(c2,'first yoon kana_speak before switching to seion',()=>c2.pending.length===1);
   c2.shadow.querySelector('#cat button[data-v="seion"]').click();
-  await wait(20);
+  await waitFor(c2,'seion selection',()=>c2.shadow.querySelector('#cat [data-v="seion"][aria-pressed="true"]'));
   c2.pending.shift()();
-  await wait(80);
+  await wait(0); // Let the resolved synth promise and queued prefetch continuations drain.
   const c2Calls=[...c2.calls];
   c2.handle.stop();
 
   // Case 3: staying on yoon view allows prefetch to continue through multiple unrecorded kana
   const c3=await mountGojuon({volume:0.4,voice:'female'});
   c3.shadow.querySelector('#cat button[data-v="yoon"]').click();
-  await waitFor(()=>c3.pending.length===1);
+  await waitFor(c3,'first yoon kana_speak while staying on yoon',()=>c3.pending.length===1);
   c3.pending.shift()();
-  await waitFor(()=>c3.calls.length>=5);
+  await waitFor(c3,'at least 5 yoon kana_speak calls',()=>c3.calls.length>=5);
   const c3Count=c3.calls.length;
   c3.handle.stop();
 

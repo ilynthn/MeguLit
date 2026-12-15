@@ -44,9 +44,16 @@ test('Alt+T edge resize: whole-layer region and glass during the drag, footer pi
   /* the south-west corner: grows left and down, so the right edge must stay put */
   let x=start[0]+8,y=start[3]-8;assert.equal(await cdp.evaluate(AT(x,y)),'sw','the press lands on the south-west handle');await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});await mouse('mousePressed',x,y);
   const during=[];
+  // The open capsule can move aside between two sampled frames. Watch the
+  // entire capture request, including the capsule, until the pointer is released.
+  const glassReads="window.__sent.filter(m=>m.type==='galGlass'&&m.rects.length)";
   for(let i=1;i<=24;i++){await mouse('mouseMoved',x-i*25,y+i*8);await sleep(20);if(i%4===0)during.push(await cdp.evaluate(STATE));}
   for(let i=1;i<=40;i++){await mouse('mouseMoved',x-600+i*40,y+192-i*30);await sleep(20);if(i%5===0)during.push(await cdp.evaluate(STATE));}
+  const held=await cdp.evaluate(glassReads);
+  assert.ok(held.at(-1).rects.length>1,'the game captures both the panel and its capsule');
+  assert.equal(held.length,during[0].glassCount,'moving the capsule must not restart the panel capture');
   await mouse('mouseReleased',x+1000,y-1000);await sleep(400);const after=await cdp.evaluate(STATE);
+  assert.ok(after.glassCount>held.length,'release updates the capture for the new panel and capsule positions');
   for(const s of during){
    assert.ok(s.resizing,'resizing while the pointer is down');
    assert.deepEqual(s.region,[{x:0,y:0,width:s.vw,height:s.vh,menu:true}],'one whole-layer region during the resize: '+JSON.stringify(s.region));

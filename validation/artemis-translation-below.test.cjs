@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-06 owner, live on ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-, Artemis IET）: the three-row line 「期日まで…」 had its translation
-   moved above the Japanese, onto the portraits and the name plate (「译文怎么飞上面去了」). Artemis puts its message box at the bottom
-   with the characters above it, so the engine diff sets placement.translationAbove false: the translation stays under its Japanese.
-   Only with 译文超出窗口边缘自动缩小 on does it give way (owner: 「这都是开启自适应才会这样的」): smaller down to 55 % of the Japanese
-   size, then tighter, then wider rows; with it off it keeps the user's size. Replayed with the game's resolved profile through the
-   whole reader page, at the owner's settings and the live session's geometry. */
+/* Replay the recorded Artemis lines at 150 % DPI. A reduced row fits under the
+   three-row line. At full size the only free space is above the name plate. */
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const {launch, findBrowser} = require('../services/cardinal/cdp.cjs');
@@ -20,12 +16,12 @@ const lines = [
   ['ああ、ロッビィ。おまえは経歴からして、\nぴっかぴかのエリートじゃねえか。', '啊，罗比。从你的履历上看，\n你可是个光彩夺目的精英啊。'],
 ];
 
-test('Artemis keeps the translation under its Japanese; other engines keep the kernel rule', () => {
+test('Artemis declares its compact fitting preference, other engines keep the kernel default', () => {
   assert.equal(Profiles.profileFor({engine: 'artemis', exe: 'C:\\g\\Ricordo.exe', title: 'ピオフィオーレの晩鐘 -Ricordo-', exeSha256: EXE}).placement.translationAbove, false);
   assert.equal(Profiles.profileFor({engine: 'kirikiri', exe: 'C:\\g\\a.exe', title: 'x'}).placement.translationAbove, true);
 });
 
-for (const autoShrink of [true, false]) test('a three-row line keeps its translation under the Japanese (自适应 ' + (autoShrink ? 'on' : 'off') + ')', {skip: !findBrowser()}, async t => {
+for (const autoShrink of [true, false]) test('a three-row line uses the space above the Artemis buttons (自适应 ' + (autoShrink ? 'on' : 'off') + ')', {skip: !findBrowser()}, async t => {
   const profile = Profiles.profileFor({engine: 'artemis', exe: 'C:\\g\\Ricordo.exe', title: 'ピオフィオーレの晩鐘 -Ricordo-', exeSha256: EXE});
   const web = await startWeb({call() {}});
   t.after(() => new Promise(resolve => web.close(resolve)));
@@ -59,11 +55,14 @@ for (const autoShrink of [true, false]) test('a three-row line keeps its transla
     const m = await page.evaluate(async () => {
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const w = document.querySelector('.megulit-hook-reader'), jp = w.querySelector('.sentence-text'), cn = w.querySelector('.megulit-cn-output');
-      const range = document.createRange(); range.selectNodeContents(cn); const c = range.getBoundingClientRect();
-      return {jpBottom: jp.getBoundingClientRect().bottom, jpSize: parseFloat(getComputedStyle(jp).fontSize), cnTop: c.top, cnBottom: c.bottom, cnSize: parseFloat(getComputedStyle(cn).fontSize)};
+      const c = cn.getBoundingClientRect();
+      return {jpTop: jp.getBoundingClientRect().top, jpBottom: jp.getBoundingClientRect().bottom, jpSize: parseFloat(getComputedStyle(jp).fontSize), cnTop: c.top, cnBottom: c.bottom, cnSize: parseFloat(getComputedStyle(cn).fontSize)};
     });
     t.diagnostic(JSON.stringify({i, ...m}));
-    assert.ok(m.cnTop >= m.jpBottom - 1, 'under its Japanese ' + JSON.stringify({i, m}));
+    const seen = JSON.stringify({i, m});
+    assert.ok(m.cnTop >= 93 && m.cnBottom > m.cnTop && m.cnBottom <= 573 - m.jpSize * 1.5 + 1, 'clear of buttons ' + seen);
+    if (i === 1 && !autoShrink) assert.ok(m.cnBottom <= m.jpTop, 'no full row below ' + seen);
+    else assert.ok(m.cnTop >= m.jpBottom - 1, 'under its Japanese ' + seen);
     if (autoShrink) assert.ok(m.cnSize >= m.jpSize * .55 - .05, 'never under 55 % of the Japanese ' + JSON.stringify({i, m}));
     else assert.ok(Math.abs(m.cnSize - 23.316 * 853 / 1280) < .1, 'the user\'s size, untouched ' + JSON.stringify({i, m}));
   }

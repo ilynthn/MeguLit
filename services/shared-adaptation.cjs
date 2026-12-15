@@ -125,8 +125,11 @@ function importFor(root,{executable,engine='',library=null,styleSync=null,cheap=
  if(library&&record.localeMode&&!library.localeMode&&!done.has('locale')&&!(record.localeMode==='japanese'&&require('../core/locale-emulator.cjs').steamApi(executable))){library.localeMode=record.localeMode;applied.push('locale');}
  if(!cheap&&!done.has('profile')){const prefs={};if(record.layout.box)for(const[k,v]of Object.entries(BOX))prefs[v]=record.layout.box[k];if(record.layout.scan)for(const[k,v]of Object.entries(SCAN))prefs[v]=record.layout.scan[k];if(record.layout.colors)Object.assign(prefs,record.layout.colors);if(record.hook.profile)prefs.hookProfile=record.hook.profile;
   if(Object.keys(prefs).length){try{const key=profileKeyOf(executable),file=path.join(root,'data','config','game-style-profiles.json'),docP=readJSON(file),entries=docP.entries&&typeof docP.entries==='object'?docP.entries:{};
-   if(!entries[key]&&!styleSync?.profiles?.[key]){const now=Date.now(),entry={name:'',prefs,savedAt:now,textSavedAt:record.layout.colors?now:0,positionSavedAt:record.layout.box?now:0,shared:true,history:[]};
-    atomic(file,{version:3,entries:{...entries,[key]:entry}});if(styleSync){styleSync.profiles={...styleSync.profiles,[key]:require('../core/game-profile.js').normalize(entry)};if(styleSync.profileKey===key)styleSync.replay?.();}applied.push('profile');}
+   const profiles=require('../core/game-profile.js'),stored=entries[key],live=styleSync?.profiles?.[key];
+   if([stored,live].every(e=>!e||profiles.capsuleOnly(e))){
+    const now=Date.now(),entry={...live,...stored,name:stored?.name||live?.name||'',prefs:{...live?.prefs,...stored?.prefs,...prefs},
+     savedAt:now,textSavedAt:record.layout.colors?now:0,positionSavedAt:record.layout.box?now:0,shared:true,history:[]};
+    atomic(file,{version:3,entries:{...entries,[key]:entry}});if(styleSync){styleSync.profiles={...styleSync.profiles,[key]:profiles.normalize(entry)};if(styleSync.profileKey===key)styleSync.replay?.();}applied.push('profile');}
    else done.add('profile');}catch{}}}
  if(applied.length){const d=read(root);d.applied[fp.key]={at:Date.now(),parts:[...new Set([...done,...applied])]};d.notice[fp.key]=1;write(root,d);}
  else if(done.size>(doc.applied[fp.key]?.parts||[]).length){const d=read(root);d.applied[fp.key]={at:Date.now(),parts:[...done]};write(root,d);}

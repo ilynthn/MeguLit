@@ -41,21 +41,21 @@ function primaryHTML(primary, menu, esc, words, sticky = false) {
   return `<div class="dh-primary-group${menu ? ' has-menu' : ''}">${button}${caret}</div>`;
 }
 
-function iconsHTML({ settings, info }, esc, words, sticky = false) {
+function iconsHTML({ settings, info, favorite = true }, esc, words, sticky = false) {
   const gear = settings ? (sticky
     ? `<button type="button" class="dh-ico" data-dh-proxy="settings" aria-label="${esc(words.settings)}" title="${esc(words.settings)}" aria-haspopup="menu">${icon('gear')}</button>`
     : `<details class="dh-menu dh-menu-end" data-dh-menu="settings"><summary class="dh-ico" aria-label="${esc(words.settings)}" title="${esc(words.settings)}" aria-haspopup="menu">${icon('gear')}</summary><div class="dh-pop" role="menu">${settings}</div></details>`) : '';
   const infoButton = info ? `<button type="button" class="dh-ico" data-dh-info aria-label="${esc(words.info)}" title="${esc(words.info)}">${icon('info')}</button>` : '';
-  const star = `<button type="button" class="dh-ico dh-star" data-dh-favorite aria-pressed="false" aria-label="${esc(words.favorite)}" title="${esc(words.favorite)}">${icon('star')}</button>`;
+  const star = favorite ? `<button type="button" class="dh-ico dh-star" data-dh-favorite aria-pressed="false" aria-label="${esc(words.favorite)}" title="${esc(words.favorite)}">${icon('star')}</button>` : '';
   const up = sticky ? `<button type="button" class="dh-ico" data-dh-top aria-label="${esc(words.top)}" title="${esc(words.top)}">${icon('up')}</button>` : '';
   return `<div class="dh-icons">${up}${gear}${infoButton}${star}</div>`;
 }
 
 /* The page's head. Slots are the page's own markup (already escaped); kind is 'game' or 'book'.
    cover: the flip card markup; eyebrow / sub / tags / notes: lines; stats: {html, attrs} of the numbers' <dl>;
-   primary / secondary / launchMenu / settings: the action bar. */
+   primary / secondary / launchMenu / settings: the action bar; favorite: false for a work that is not in the library yet (a book in 发现). */
 export function detailHeadHTML({ esc, locale, kind, back, cover, coverImage = '', coverRatio = '3 / 4', eyebrow = '', title, titleTag = 'h1', sub = '',
-  tags = '', notes = '', primary, launchMenu = '', secondary = [], stats = null, settings = '', info = true, className = '' }) {
+  tags = '', notes = '', primary, launchMenu = '', secondary = [], stats = null, settings = '', info = true, favorite = true, className = '' }) {
   const words = detailHeadWords(locale);
   const second = secondary.map(button => `<button type="button" class="dh-secondary ${button.className || ''}"${attrs(button.attrs, esc)}>${button.icon || ''}<span>${esc(button.label)}</span></button>`).join('');
   const numbers = stats ? `<dl class="dh-stats ${stats.className || ''}"${attrs(stats.attrs, esc)}>${stats.html || ''}</dl>` : '';
@@ -65,7 +65,7 @@ export function detailHeadHTML({ esc, locale, kind, back, cover, coverImage = ''
     <div class="dh-grid">
       <div class="dh-cover">${cover}</div>
       <div class="dh-title">${eyebrow ? `<div class="dh-eyebrow">${eyebrow}</div>` : ''}<${titleTag} class="dh-name">${esc(title)}</${titleTag}><p class="dh-sub">${sub}</p></div>
-      <div class="dh-bar">${primaryHTML(primary, launchMenu, esc, words)}<div class="dh-actions" data-dh-actions>${second}</div>${numbers}${iconsHTML({ settings, info }, esc, words)}</div>
+      <div class="dh-bar">${primaryHTML(primary, launchMenu, esc, words)}<div class="dh-actions" data-dh-actions>${second}</div>${numbers}${iconsHTML({ settings, info, favorite }, esc, words)}</div>
       <div class="dh-tags">${tags}</div>
       <div class="dh-notes">${notes}</div>
     </div>
@@ -74,12 +74,12 @@ export function detailHeadHTML({ esc, locale, kind, back, cover, coverImage = ''
 
 /* The compact bar that stays at the top once the action bar has scrolled away. It is placed first inside the page's own
    scrolling content (so position: sticky holds for the whole page) and takes no room: it only fades and slides in. */
-export function detailStickyHTML({ esc, locale, title, thumb = '', primary, launchMenu = '', settings = '', info = true }) {
+export function detailStickyHTML({ esc, locale, title, thumb = '', primary, launchMenu = '', settings = '', info = true, favorite = true }) {
   const words = detailHeadWords(locale);
   return `<div class="dh-sticky" data-dh-sticky aria-hidden="true" inert>
     <div class="dh-sticky-in">${primaryHTML(primary, launchMenu, esc, words, true)}
       <span class="dh-sticky-work">${thumb ? `<img src="${esc(thumb)}" alt="" draggable="false">` : ''}<b>${esc(title)}</b></span>
-      ${iconsHTML({ settings, info }, esc, words, true)}</div>
+      ${iconsHTML({ settings, info, favorite }, esc, words, true)}</div>
   </div>`;
 }
 

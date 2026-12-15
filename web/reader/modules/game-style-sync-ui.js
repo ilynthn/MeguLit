@@ -6,7 +6,7 @@
  const tools=window.MeguLitGameProfile,session=new tools.Session(),owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),pick=tools.pick;
  const send=m=>{if(m.type==='gameStyleConfirm')awaitSaveReply();try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const lex={
-  zh:{saved:'已保存 · {time}',preview:'预览中 · 还没保存',unsaved:'本作品还没保存设置',unbound:'绑定游戏后可按作品保存设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
+  zh:{saved:'已保存 · {time}',preview:'预览中 · 未保存',unsaved:'本作品还没保存设置',unbound:'绑定游戏后可按作品保存设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
    firstRun:'请先从标题画面开一个新存档（Start / New Game），随意推进几句对话，让 MeguLit 自动捕捉文本并同步内嵌。捕捉结果会自动保存到这部作品的设置里，以后启动就不用再这样做了，直接读档也能自动内嵌',gotIt:'知道了',unknown:'当前作品',cancel:'取消修改目前的新设置',
    save:'保存本作品设置',saving:'正在保存…',failed:'保存失败，新设置仍在预览，可重试',history:'历史设置记录（最近 7 次保存）',empty:'还没有保存记录',current:'当前已保存',restore:'预览此记录',historyPreview:'已载入历史设置供预览，确认后保存；取消可恢复载入前的设置',
    automatic:'新作品自动校准，已有作品自动载入保存设置',sync:'校准当前句',textSync:'仅校准文字',positionSync:'仅校准位置',waiting:'等待游戏正文',waitingSource:'尚未读到正文，先推进一句；仍无正文时可重新选取文本流，或手动调整',revealing:'正在准备原文，若本句已被隐藏，请推进一句',
@@ -16,7 +16,7 @@
    positionReady:'已按当前句调整固定位置',noSource:'本作品尚无引擎坐标，仍可校准固定位置或拖动文本框',needMap:'本作品坐标已收到，校准后会自动跟随',following:'正在跟随本作品的引擎坐标',ready:'本作品的坐标映射已校准',hint:'当前句可测时直接校准字号、字距、行距、颜色和位置；纵向两色渐变为估测，字体可选游戏文件或系统字体',
    notSaved:'预览不会覆盖已保存设置，确认后请保存',importText:'文字外观导入',importPosition:'位置与换行导入',importPick:'选择本机已保存的作品…',importSave:'保存',importNone:'本机还没有其他已保存的作品',importPreview:'已导入「{source}」的{part}供预览，保存只写入当前作品，取消可恢复',
    partText:'文字外观',partPosition:'位置与换行',importMissing:'没有找到该作品的设置',saveUnconfirmed:'未收到保存结果，新设置仍在预览，可重试'},
-  en:{saved:'Saved · {time}',preview:'Previewing · not saved yet',unsaved:'Nothing saved for this game yet',unbound:'Bind a game to save settings for it',
+  en:{saved:'Saved · {time}',preview:'Previewing · not saved',unsaved:'Nothing saved for this game yet',unbound:'Bind a game to save settings for it',
    firstRunTitle:'New-game tip for {game}',firstRunCount:'Shown at launch {n} of 5 for this game · turn it off under Settings › Reading records',firstRun:'Start a new save from the title screen (Start / New Game) and advance a few lines so MeguLit can capture the text and sync the embedding. The result is saved to this game\u2019s settings automatically: next time you can simply load a save and embedding works right away',
    gotIt:'Got it',unknown:'this game',cancel:'Discard the current changes',save:'Save settings for this game',saving:'Saving…',failed:'Save failed; the new settings remain a preview. Retry',
    history:'Saved history (last 7 saves)',empty:'No saved history yet',current:'Current saved settings',restore:'Preview this version',historyPreview:'Previewing a saved version. Save to keep it or discard to restore the previous settings',
@@ -55,7 +55,7 @@
  /* the header's save state: month, day and time are enough */
  const shortDate=at=>at?new Intl.DateTimeFormat({zh:'zh-CN',en:'en-GB',ja:'ja-JP'}[lang()],{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(at):'';
  const clamp=(v,a,z)=>Math.max(a,Math.min(z,v));
- let gameIdentity='',last={gameStyleState:'waiting'},message='',saving=null,saveSerial=0,aligning=false,correctionTimer=0,measurementSerial=0,repainting=false;
+ let gameIdentity='',last={gameStyleState:'waiting'},message='',saving=null,queuedCapsule=null,saveSerial=0,aligning=false,correctionTimer=0,measurementSerial=0,repainting=false;
  let measurementOwner='',manualRequests=0;
  let itemUndo=null;
  function storedUndo(key,at){
@@ -76,12 +76,17 @@
   itemUndo={part,prefs:pick(b.galPreferences(),part),map:part==='position'?getMap():undefined};
  }
  const getMap=()=>window.__megulitTextPosition?.getMap?.()||null;
- function values(){const p=pick(b.galPreferences());const tp=window.__megulitTextPosition;if(tp?.state?.().following){p.x=session.base.prefs.x;p.y=session.base.prefs.y;/* a width the follow fitted to the window is not a setting either */const fw=tp.followState?.().setWidth;if(fw!=null&&p.width===fw&&Number.isFinite(Number(session.base.prefs.width)))p.width=session.base.prefs.width;}return p;
+ const capsule=()=>window.__megulitCapsule?.settings;
+ function values(){const p={...pick(b.galPreferences()),...capsule()?.values()};const tp=window.__megulitTextPosition;if(tp?.state?.().following){p.x=session.base.prefs.x;p.y=session.base.prefs.y;/* a width the follow fitted to the window is not a setting either */const fw=tp.followState?.().setWidth;if(fw!=null&&p.width===fw&&Number.isFinite(Number(session.base.prefs.width)))p.width=session.base.prefs.width;}return p;
   }
  const dirty=()=>session.dirty(values(),getMap());
  const bound=()=>document.body.classList.contains('megulit-gal-bound');
- const apply=(prefs,map,preview=true)=>{if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
-  };
+ const apply=(prefs,map,preview=true)=>{
+  // A work save or calibration can finish after a newer gesture. Keep its visible state until that gesture is saved.
+  if(!queuedCapsule&&saving?.part!=='capsule')capsule()?.apply(prefs);
+  if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);
+  return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
+ };
  const isBusy=()=>['revealing','measuring','sampling','waitingOriginal','waitingSource'].includes(last.gameStyleState);
  // Shared measurement and ink-alignment routines are inserted here by the build script.
  function metrics(){const el=document.querySelector('.sentence-text .char-token')||document.querySelector('.sentence-text')||document.body;const cs=getComputedStyle(el);
@@ -137,7 +142,9 @@
  b.alignToGameInk=target=>new Promise(done=>runCorrection(target,done));
  function stopMeasurement(notify=true){measurementSerial++;measurementOwner='';clearTimeout(correctionTimer);clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');
   window.__megulitTextPosition?.cancelCalibration?.();
-  if(notify)send({type:'gameStyleCancel',key:session.key,owner});}
+  if(notify)send({type:'gameStyleCancel',key:session.key,owner});
+  flushCapsule();
+ }
  b.gameProfileKey=()=>session.key;
  b.gameStyleCommitReady=()=>!saving&&!aligning;
  function clearSave(){clearTimeout(saving?.timer);saving=null;}
@@ -147,12 +154,24 @@
    if(saving?.id===id)b.gameStyleStatus({gameStyleState:'saveFailed',gameStyleKey:key,gameStyleSaveId:id,gameStyleSaveUnconfirmed:true});
   },10000);
  }
- function save(prefs=b.galPreferences()){
+ function save(prefs=b.galPreferences(),part='all'){
   if(!session.key||saving||aligning){message=!session.key?t(bound()?'saveNoProfile':'unbound'):t('aligning');paint();return false;}
-  const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key};
-  send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id});paint();return true;
+  const id=owner+':'+(++saveSerial),snapshot=pick(prefs,part),map=part==='all'?getMap():undefined;
+  if(part==='all'){Object.assign(snapshot,queuedCapsule||capsule()?.values());queuedCapsule=null;}
+  saving={id,prefs:snapshot,map,key:session.key,part};
+  send({type:'gameStyleConfirm',key:session.key,part,prefs:snapshot,map,saveId:id});paint();return true;
  }
  b.saveGameProfileFromMenu=save;
+ // Only direct gestures go in this slot. Reading the controls again on reply could commit a later Alt+T preview.
+ function flushCapsule(){
+  if(!queuedCapsule||saving||aligning)return;
+  const snapshot=queuedCapsule;queuedCapsule=null;save(snapshot,'capsule');
+ }
+ b.saveCapsuleFromGame=()=>{
+  if(!session.key)return false;
+  queuedCapsule=capsule().values();flushCapsule();return true;
+ };
+ b.savedCapsule=()=>pick(session.base.prefs,'capsule');
  // First launch of a work (no saved settings yet): tell the user to start a new save and advance a few lines once.
  // Shown once per work key; dismissed with the button or after 30 s (user, 2026-11-02).
  function firstRunTip(m){const key=m.gameStyleKey||'';if(!key||window.__megulitNativePreferences?.new_game_tip===false)return;
@@ -208,7 +227,8 @@
   const complete=()=>{if(generation!==measurementSerial||key!==session.key)return;aligning=false;
    if(part!=='text'){const target={...r,textWidth:Number(r.style?.width)*r.width/100,samples:r.positionSamples};const map=window.__megulitTextPosition?.finishCalibration?.(target,
     b.galPreferences(),{persist:false});message=t('positionReady');}
-   if(m.gameStyleAutomatic===true)save();else if(itemUndo?.part===part)finishItem();paint();};
+   if(m.gameStyleAutomatic===true)save();else if(itemUndo?.part===part)finishItem();
+   flushCapsule();paint();};
   if(part!=='text'&&Number.isFinite(r.inkLeft)&&Number.isFinite(r.inkTop)&&!b.pageTranslationActive?.())runCorrection({inkLeft:r.inkLeft,inkTop:r.inkTop,width:r.width,
    height:r.height},complete);else complete();
  }
@@ -231,16 +251,20 @@
   if(m.gameStyleState==='profile'&&m.gameStyleIdentity)window.dispatchEvent(new CustomEvent('megulit-game-launch',{detail:{identity:String(m.gameStyleIdentity),key:m.gameStyleKey||''}}));
   if(m.gameStyleState==='profile'){
    const changed=(m.gameStyleKey||'')!==session.key||!!m.gameStyleIdentity&&m.gameStyleIdentity!==gameIdentity;
-   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;measurementOwner='';clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
+   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;measurementOwner='';clearInterval(correctionTimer);clearSave();queuedCapsule=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
     window.__megulitTextPosition?.resetSession?.(gameIdentity);}
-    const p={...pick(b.galPreferences()),...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
+    const p={...pick(b.galPreferences()),...capsule()?.initial,...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
      m.gameStylePositionSavedAt||0),m.gameStyleHistory||[]);apply(p,m.gameStylePositionMap||null,false);message='';}
   }else if(m.gameStyleState==='saved'){
    if(saving?m.gameStyleSaveId!==saving.id:typeof m.gameStyleSaveId==='string'&&m.gameStyleSaveId.startsWith(owner+':'))return;
-   const prefs={...pick(b.galPreferences()),...tools.followFont(m.gameStyleEffectivePrefs||m.gameStyleProfile||saving?.prefs||values())},map=m.gameStylePositionMap===undefined?saving?.map||getMap():m.gameStylePositionMap;
+   if(saving?.part==='capsule'){
+    Object.assign(session.base.prefs,pick(m.gameStyleProfile||saving.prefs,'capsule'));
+    clearSave();message='';flushCapsule();paint();return;
+   }
+   const prefs={...pick(b.galPreferences()),...b.savedCapsule(),...tools.followFont(m.gameStyleEffectivePrefs||m.gameStyleProfile||saving?.prefs||values())},map=m.gameStylePositionMap===undefined?saving?.map||getMap():m.gameStylePositionMap;
    if(saving)storeUndo(session.key,m.gameStyleSavedAt);
-   session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);clearSave();apply(prefs,map,false);message='';
-  }else if(m.gameStyleState==='saveFailed'){if((saving||m.gameStyleSaveId)&&m.gameStyleSaveId!==saving?.id)return;clearSave();message=t(m.gameStyleSaveUnconfirmed?'saveUnconfirmed':'failed');}
+   session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);clearSave();apply(prefs,map,false);message='';flushCapsule();
+  }else if(m.gameStyleState==='saveFailed'){if((saving||m.gameStyleSaveId)&&m.gameStyleSaveId!==saving?.id)return;clearSave();message=t(m.gameStyleSaveUnconfirmed?'saveUnconfirmed':'failed');flushCapsule();}
   else if(m.gameStyleState==='measured'&&m.gameStyle)receivedMeasurement(m);
   else if(['following','timeout','unmatched','unavailable','cancelled','autoGaveUp','notBound','targetChanged'].includes(m.gameStyleState))window.__megulitTextPosition?.cancelCalibration?.();
   else if(m.gameStyleState==='positionMap'&&!dirty())window.__megulitTextPosition?.setMap?.(m.gameStylePositionMap);
@@ -249,7 +273,7 @@
  const oldStatus=b.galStatus;b.galStatus=m=>{const wasBound=bound();oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
   if(wasBound!==bound())paint();
   if('hookReselectState' in m||m.type==='gameClosed')paintStreamProbe();
-  if(m.type==='gameClosed'){stopMeasurement(false);paint();}};
+  if(m.type==='gameClosed'){queuedCapsule=null;clearSave();stopMeasurement(false);paint();}};
  function paintStreamProbe(){
   const value=b.hookReselectText?.()||'';
   for(const state of document.querySelectorAll('[data-calibrate-stream-status]')){
@@ -261,7 +285,6 @@
  b.galStatus=m=>{
   beforeSaveStatus?.(m);
   if('processAttached' in m)paintStreamProbe();
-  if(m.type==='gameClosed'&&saving){clearSave();paint();}
   if(m.type==='followHotkey')b.followGamePosition?.();
  };
  b.gameStyleResync=resync;
@@ -302,7 +325,7 @@
    wire(dialog);const h=dialog.querySelector('.megulit-menu-header h3');let status=h?.querySelector('[data-calibration-current]');if(h&&!status){status=document.createElement('span');
     status.dataset.calibrationCurrent='';status.dataset.noI18n='';h.append(status);}
    if(status){const label=dirty()?t('preview'):session.key?session.savedAt?t('saved',{time:shortDate(session.savedAt)}):t('unsaved'):t('unbound');if(status.textContent!==label)status.textContent=label;
-    status.dataset.preview=String(dirty());status.dataset.state=dirty()?'preview':session.key?session.savedAt?'saved':'unsaved':'unbound';}
+    status.dataset.preview=String(dirty());status.dataset.state=dirty()?'preview':session.key?session.savedAt?'saved':'unsaved':'unbound';b.paintBoundWindow?.();}
    const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;/* 只在有还没保存的改动时出现：没改过就没有可取消的东西 */cancel.hidden=!dirty()&&!saving;
     }
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');
@@ -360,7 +383,7 @@
  const style=document.createElement('style');style.textContent=`
  .megulit-menu-header h3{flex-wrap:wrap!important;align-items:center!important;gap:4px 10px!important}
  [data-calibration-current]{flex:1;min-width:160px;font-size:11px!important;font-weight:400!important;letter-spacing:0;line-height:1.55;color:var(--theme-textSecondary,#aaa);overflow-wrap:anywhere}
- [data-calibration-current][data-preview=true]{color:var(--megulit-picture-accent,var(--theme-primary,#e0495a))}
+ [data-calibration-current][data-preview=true]{color:var(--theme-text,#e8e9ec)}
  /* Window-sized containers never draw a focus ring (user, 2026-11-09): Alt+T is a keyboard action, so Chromium drew a
     light-blue focus-visible ring on a container as large as the reader window; the window only shows its hit regions,
     so the ring's top edge appeared as a blue line above the new-game tip, or above the menu dragged to the top. */

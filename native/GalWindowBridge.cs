@@ -63,13 +63,6 @@ public class GalWindowBridge {
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h,int index,int value);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
-    /* E476: end GalWindowBridge processes started from another MeguLit folder (a folder that holds MeguLit.exe); never this one's */
-    static int EndForeignBridges(){int ended=0;string own="";try{own=System.IO.Path.GetFullPath(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);}catch{return 0;}
-      foreach(var p in System.Diagnostics.Process.GetProcessesByName("GalWindowBridge")){try{if(p.Id==System.Diagnostics.Process.GetCurrentProcess().Id)continue;string file=System.IO.Path.GetFullPath(p.MainModule.FileName);if(String.Equals(file,own,StringComparison.OrdinalIgnoreCase))continue;
-        string dir=System.IO.Path.GetDirectoryName(file),root=dir!=null&&System.IO.File.Exists(System.IO.Path.Combine(dir,"MeguLit.exe"))?dir:System.IO.Path.GetDirectoryName(dir??"");
-        if(root==null||!System.IO.File.Exists(System.IO.Path.Combine(root,"MeguLit.exe")))continue;
-        p.Kill();p.WaitForExit(3000);ended++;}catch{}finally{p.Dispose();}}
-      return ended;}
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport("user32.dll")] static extern bool PeekMessage(out Msg m,IntPtr h,uint min,uint max,uint remove);
     [DllImport("user32.dll")] static extern bool TranslateMessage(ref Msg m);
@@ -90,14 +83,14 @@ public class GalWindowBridge {
     static IntPtr OriginalRegion;
     [DllImport("user32.dll")]static extern int GetWindowRgn(IntPtr window,IntPtr region);
     static CaptureSchedule Schedule;
-    static volatile bool Recovering;static int ObservedEpoch;
-    static CaptureSchedule.FrameGroup SceneFrames,ScriptRowFrames;
-    static DateTime ConfirmObservationAt;
+    static volatile bool Recovering;
+    static CaptureSchedule.FrameGroup ScriptRowFrames;
+    static readonly ObservationPlan ProbeFrames=new ObservationPlan();
     static bool SceneBackEnabled;
     static void BindCapture(IntPtr target){
         SceneBackEnabled=false;
         CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
-        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ObservedEpoch=0;Recovering=false;
+        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ProbeFrames.Reset();Recovering=false;
     }
     static GameHookVerifier HookVerifier;
     static bool DialogVisible=true,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
@@ -233,6 +226,7 @@ public class GalWindowBridge {
     static Rect LastRect; static bool HasLastRect;
     static Rect LastReaderRect;
     static double X=4,Y=66,W=92,H=26;
+    static int WindowRequest;
     static string WantedProcess="";static bool EnterGamePending;static string WantedExecutable="";static DateTime ManualBindUntil;
     static uint OldLayerColor,OldLayerFlags; static byte OldLayerAlpha; static bool HadLayerAttributes;
     static readonly Dictionary<int,int> OriginalDwm=new Dictionary<int,int>();
@@ -356,7 +350,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static string ExecutableHash(uint pid){try{using(var sha=System.Security.Cryptography.SHA256.Create())using(var input=File.OpenRead(Process.GetProcessById((int)pid).MainModule.FileName))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}catch{return "";}}
     static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero)throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");if(TranslationMode)Capture();uint pid;GetWindowThreadProcessId(target,out pid);TrackGame(pid);Target=target;HasLastRect=false;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
             // Binding from the menu keeps the menu open (and the keyboard on it); the game only comes forward without one.
-            if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",regionAck=true,activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=TrackedGameStarted.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
+            if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",regionAck=true,activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=TrackedGameStarted.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),windowRequest=WindowRequest,message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
     // The game's own sound for Anki (GameAudio.cs): recorded only while MeguLit asks for it and a game is bound.
     static readonly GameAudio Audio=new GameAudio();static bool AudioWanted;
     // #113: binding, unbinding or closing never leaves the game unreachable. Its top-level window comes back if it is
@@ -435,7 +429,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             // No game: shrink to the dialogue strip right away (the tick loop runs only every 100 ms without a game).
             if(PreferredOverlay==IntPtr.Zero&&translation&&Target==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){Capture();Rect r=FloatingBase();SetWindowPos(Overlay,new IntPtr(1),r.Left+FloatDX,r.Top+FloatDY,r.Right-r.Left,r.Bottom-r.Top,0x0020|0x0010);FloatingPlaced=true;}}
         }
-        Emit(new{type=userAction?"interfaceMode":"bound",regionAck=true,interfaceMode=translation?"translation":"normal",bound=translation&&Target!=IntPtr.Zero,gameAttached=Target!=IntPtr.Zero,coverEnabled=CoverEnabled,message=translation?"翻译文本框模式 · Alt+M 绑定当前游戏窗口":"普通 MeguLit 界面 · Alt+M 绑定当前游戏窗口"});
+        Emit(new{type=userAction?"interfaceMode":"bound",regionAck=true,interfaceMode=translation?"translation":"normal",bound=translation&&Target!=IntPtr.Zero,gameAttached=Target!=IntPtr.Zero,coverEnabled=CoverEnabled,windowRequest=WindowRequest,message=translation?"翻译文本框模式 · Alt+M 绑定当前游戏窗口":"普通 MeguLit 界面 · Alt+M 绑定当前游戏窗口"});
     }
     // Right after switching to normal mode the main window must end up visible; it was seen staying hidden when the
     // switch landed while the reading layer was auto-hidden. Only this short window is enforced, so hiding it later still works.
@@ -786,7 +780,23 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             string name=ProcessName(pid),image=ProcessImage(pid);if(name!="")WantedProcess=name;if(image!="")WantedExecutable=image;NextAutoBind=DateTime.MinValue;
             if(best!=IntPtr.Zero&&bestArea>=320L*240&&(Target!=best||(started!=""&&TrackedGameStarted.ToString()!=started))){try{Bind(best);}catch{}}}
         else if(type=="bind"){WantedExecutable="";FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);if(d.TryGetValue("settings",out value)&&value is Dictionary<string,object>)Settings((Dictionary<string,object>)value);bool keepMenu=MenuOpen;InterfaceMode(true,false);if(keepMenu){MenuOpen=true;MenuFocusPending=true;}Bind(new IntPtr(Int64.Parse(Str(d,"hwnd"))),true);}
-        else if(type=="configure"){if(!ModeConfigured&&d.ContainsKey("interfaceMode")){ModeConfigured=true;InterfaceMode(Str(d,"interfaceMode")=="translation",false);}Settings(d);WantedProcess=Bool(d,"bindEnabled")?Str(d,"gameProcess"):"";/* 2026-11-19 a remembered full path binds only that program (another game's BGI.exe is not this record); an old record without one still matches by name */if(Bool(d,"bindEnabled")&&WantedExecutable==""){string remembered=Str(d,"gameExecutable");if(remembered!="")WantedExecutable=remembered;}if(!Bool(d,"bindEnabled")&&(Target!=IntPtr.Zero||TrackedGame!=null)){RevealGame(Target);ForgetGame();Target=IntPtr.Zero;Restore();Emit(new{type="bound",bound=false,message="已解除窗口绑定"});}}
+        else if(type=="configure"){
+            // A cancelled lookup may already have selected a window before its reply was read.
+            // A new selection needs its own named Bind reply even if that window is unchanged.
+            int request=(int)Num(d,"windowRequest",WindowRequest);
+            bool reselect=request!=WindowRequest;
+            WindowRequest=request;
+            if(reselect)NextAutoBind=DateTime.MinValue;
+            if(!ModeConfigured&&d.ContainsKey("interfaceMode")){ModeConfigured=true;InterfaceMode(Str(d,"interfaceMode")=="translation",false);}
+            Settings(d);
+            WantedProcess=Bool(d,"bindEnabled")?Str(d,"gameProcess"):"";
+            // A remembered full path binds only that program. Older records still match by name.
+            if(Bool(d,"bindEnabled")&&WantedExecutable==""){string remembered=Str(d,"gameExecutable");if(remembered!="")WantedExecutable=remembered;}
+            if((reselect||!Bool(d,"bindEnabled"))&&(Target!=IntPtr.Zero||TrackedGame!=null)){
+                RevealGame(Target);ForgetGame();Target=IntPtr.Zero;Restore();
+                if(!reselect)Emit(new{type="bound",bound=false,message="已解除窗口绑定"});
+            }
+        }
         else if(type=="pickWindow"){if(Bool(d,"active")){IntPtr fg=GetForegroundWindow();PickSkip=fg==IntPtr.Zero?IntPtr.Zero:GetAncestor(fg,2);PickUntil=DateTime.UtcNow.AddSeconds(15);}else PickUntil=DateTime.MinValue;Emit(new{type="pickWindow",active=PickUntil!=DateTime.MinValue});}
         else if(type=="unbind"){WantedExecutable="";WantedProcess="";RevealGame(Target);ForgetGame();Target=IntPtr.Zero;Restore();Emit(new{type="bound",bound=false,message="已解除窗口绑定"});}
         // The page passes where the button went down, so the strip stays under the same spot of the cursor even though
@@ -960,9 +970,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
         bool settled=ReaderLayerPolicy.Settled(allowed,NowMs());ProbesSettled=settled;
         if(LastReaderContext!=settled){LastReaderContext=settled;if(WaitMarker!=null)WaitMarker.ResetPresence();Emit(new{type="readerContext",active=settled});}
-        bool complete=allowed&&((mouse&&!ReaderMouseDown&&!ReaderOwnsPointer())||(space&&!ReaderSpaceDown)||(enter&&!ReaderEnterDown));
+        bool pressedInGame=PointerGate!=null&&PointerGate.TakeGamePress(GetAncestor(Target,2));
+        bool complete=allowed&&((!ReaderMouseDown&&(pressedInGame||mouse&&!ReaderOwnsPointer()))||(space&&!ReaderSpaceDown)||(enter&&!ReaderEnterDown));
         bool skip=allowed&&(GetAsyncKeyState(0x11)&0x8000)!=0;
-        ReaderMouseDown=mouse;ReaderSpaceDown=space;ReaderEnterDown=enter;
+        ReaderMouseDown=mouse||pressedInGame;ReaderSpaceDown=space;ReaderEnterDown=enter;
+        if(complete&&WaitMarker!=null)WaitMarker.Advance();
         if(complete||skip!=ReaderSkipHeld)Emit(new{type="readerInput",complete=complete,skipHeld=skip});
         ReaderSkipHeld=skip;
     }
@@ -1005,17 +1017,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(schedule.Paused&&!recovery)return;
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
-        if(!recovery&&epoch==ObservedEpoch&&(SceneFrames.Remaining==0||DateTime.UtcNow<ConfirmObservationAt)){
+        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first;
+        if(!ProbeFrames.Take(epoch,recovery,WaitMarker!=null&&WaitMarker.WantsPicture,DateTime.UtcNow,out use,out group,out first)){
             Interlocked.Exchange(ref ObservationBusy,0);return;
         }
-        bool first=epoch!=ObservedEpoch;
-        if(first)SceneFrames=new CaptureSchedule.FrameGroup(epoch,4);
-        ObservedEpoch=epoch;
-        ConfirmObservationAt=DateTime.MaxValue;
-        var group=recovery?null:SceneFrames;
+        bool watch=use==CaptureSchedule.Use.Marker;
         var game=TrackedGame;int framePid=game==null?0:game.Id;long started=TrackedGameStarted;
         new Thread(delegate(){
-            try{schedule.Run(CaptureSchedule.Use.Scene,delegate{
+            try{schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!GameCapture.ScheduledBlt(window,frame))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
@@ -1035,13 +1044,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         finally{GameCapture.Observation=null;}
                     }
                     // One input may need a changed frame, 800 ms of stability, and a final scene decision.
-                    if(confirm)ConfirmObservationAt=DateTime.UtcNow.AddMilliseconds(825);
+                    if(confirm&&!watch)ProbeFrames.Confirm(DateTime.UtcNow);
                     if(WaitMarker!=null&&WaitMarker.WantsPicture){
                         var previous=Interlocked.Exchange(ref MarkerObservation,(System.Drawing.Bitmap)frame.Clone());if(previous!=null)previous.Dispose();
                     }
                 }
                 return true;
-            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:true);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
     }
     static void MarkerTick(int width,int height,bool visible,int dx,int dy){
@@ -1235,7 +1244,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
             try{int count=GameTextMask.SelfTest(args.Length>1?args[1]:null);Emit(new{type="mask-selftest",passed=true,words=count,fastPathMilliseconds=GameTextMask.LastFastTestMilliseconds});return 0;}catch(Exception error){Emit(new{type="mask-selftest",passed=false,message=error.Message});return 3;}
         }
         if(args.Length>0&&args[0]=="--mode-self-test"){
-            if(!GameSceneProbe.SelfTest())return 6;
+            if(!GameSceneProbe.SelfTest()||!GameWaitMarker.PresenceSelfTest())return 6;
             if(!GameCapture.FreezeSelfTest())return 10;
             if(!GameAudio.ClientShotSelfTest())return 9;
             /* the log key: Alt / Ctrl / Win plus a key (BridgeHotkeys.KeyValid); held only for a bound game in front in translation mode */
@@ -1280,18 +1289,13 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         PointerGate=new ReaderPointerGate(Emit);
         TopmostGuard.Install((ev,h)=>GuardLayers(ev));
         InstallShowWatch();
-        /* 2026-11-19 test copies running side by side (MEGULIT_NO_HOTKEYS=1): a copy in the background took Alt+T/H/M from the copy
-           in front and bound the wrong game; such a copy registers no global key at all, never retries and never ends other
-           helpers. Unset, everything below runs as before (users never set it) */
+        // Background test copies never register or retry global keys.
         bool noHotkeys=Environment.GetEnvironmentVariable("MEGULIT_NO_HOTKEYS")=="1";
         /* 2026-11-27 the keys are the player's (BridgeHotkeys.cs, core/hotkeys.cjs): Alt+T / Alt+H / Alt+M / Alt+L unless chosen otherwise */
         BridgeHotkeys.ConfigureFromEnvironment();BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;FollowKeyHold.Want(BridgeHotkeys.FollowMods,BridgeHotkeys.FollowKey);BridgeHotkeys.InFront=MouseKeysInFront;BridgeHotkeys.KeyLive=delegate(int i){return i<3?BridgeHotkeys.SlotHeld(i):i==BridgeHotkeys.Log?BacklogHeldKey!=0:i==BridgeHotkeys.Follow&&FollowKeyHold.Held;};BridgeHotkeys.ApplyGlobal(noHotkeys);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);
         bool hotkey=!noHotkeys&&BridgeHotkeys.SlotOk(0),coverHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(1),modeHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(2);
-        /* E476: a helper left running by another MeguLit folder (an older download) holds Alt+T: end it and take the keys */
-        /* E540: side-by-side test copies (MEGULIT_SIDE_BY_SIDE=1, E530) share the PC with other MeguLit folders on purpose;
-           ending their helpers unbound every other copy's game, so a side-by-side copy goes without Alt+T instead */
-        bool sideBySide=Environment.GetEnvironmentVariable("MEGULIT_SIDE_BY_SIDE")=="1";
-        if(!sideBySide&&!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)){if(EndForeignBridges()>0){Thread.Sleep(300);BridgeHotkeys.ApplyGlobal(noHotkeys);hotkey=BridgeHotkeys.SlotOk(0);coverHotkey=BridgeHotkeys.SlotOk(1);modeHotkey=BridgeHotkeys.SlotOk(2);}}
+        // A busy key does not tell us that its owner is abandoned. Leave every
+        // running reader alone and acquire released keys in the existing tick.
         Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();

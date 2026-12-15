@@ -95,9 +95,26 @@ test('制服カノジョ３（制服女友3）光盘版译文避开游戏姓名�
     assert.equal(b.font,37.5,'上方空间足够，译文使用完整字号');
     assert.ok(b.top>=101 && b.bottom<=b.plateTop,'译文在游戏内，且整行位于名牌上方 '+JSON.stringify(b));
   });
-  await t.test('下方空间足够时照常放在日文下方', async () => {
+  await t.test('短句下方只剩游戏按钮排时也避开名牌', async () => {
     const b = await display({...frames[0],jp:'「はい！」',zh:'“好！”'});
-    assert.ok(b.top>=b.jpBottom && b.bottom<=1001,JSON.stringify(b));
+    const limit = 1001 - 34 * 1.25 * 1.5;
+    assert.ok(b.jpBottom + (b.bottom-b.top) > limit, '扣除按钮排后，原字号的一行也放不下');
+    assert.ok(b.top>=101 && b.bottom<=b.plateTop && b.font===37.5,JSON.stringify(b));
+  });
+  await t.test('扣除按钮排仍有完整一行时照常放在日文下方', async () => {
+    const size = n => page.evaluate(japaneseSize => {
+      const b = window.__megulitChinese;
+      b.applyGalPreferences({...b.galPreferences(),japaneseSize},{persist:false});
+    }, n);
+    // Same game window and nameplate, with less height used by the Japanese.
+    await size(24);
+    try {
+      const b = await display({...frames[0],jp:'「ええ！」',zh:'“嗯！”'});
+      const limit = 1001 - 24 * 1.25 * 1.5;
+      assert.ok(b.top>=b.jpBottom && b.bottom<=limit && b.font===37.5,JSON.stringify(b));
+    } finally {
+      await size(34);
+    }
   });
   await t.test('其他版本按日文上缘放置译文', async () => {
     const unknown = profileFor({engine:'unity',exe:'SEIFUKU3.exe',exeSha256:'0'.repeat(64)});
