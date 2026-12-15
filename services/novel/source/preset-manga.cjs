@@ -10,8 +10,9 @@ async function works() {
     for (const a of document.links) {
       const path = /^\/(?:manga|comic)\/([\w-]+)\/?$/.exec(a.pathname);
       if (!path || a.origin !== location.origin) continue;
-      const title = a.querySelector('p.twoLines')?.title || a.querySelector('img')?.alt || a.title || a.innerText.trim();
-      if (title && title.length < 200 && !rows.has(path[1])) rows.set(path[1], { series: path[1], title });
+      const caption = a.querySelector('p.twoLines');
+      const title = (caption?.innerText?.trim() || caption?.title || a.title || a.querySelector('img')?.alt || a.innerText).trim();
+      if (title && title.length < 200 && (caption || !rows.has(path[1]))) rows.set(path[1], { series: path[1], title });
     }
     if (rows.size) return [...rows.values()].slice(0, 200);
     await new Promise(resolve => setTimeout(resolve, 250));
@@ -67,7 +68,8 @@ async function browse(site, ctx, query, page, anchor) {
     if (!series) {
       const path = raw ? '/library/?the_page=' + (page + 1) + '&search_term=' + encodeURIComponent(query) :
         query ? '/search?q=' + encodeURIComponent(query) : baozi ? '/' : '/comics';
-      const items = (await read(path, works)).filter(i => slug.test(i.series) && typeof i.title === 'string');
+      const items = (await read(path, works)).filter(i => slug.test(i.series) && typeof i.title === 'string' &&
+        !/^sitemap$/i.test(i.series) && !/^sitemap$/i.test(i.title.trim()));
       if (!anchor) return { items, more: raw && items.length >= 20 };
       series = items.find(i => key(i.title) === key(query))?.series;
     }
@@ -110,7 +112,7 @@ async function images(site, item, ctx) {
   if (!Array.isArray(urls) || !urls.length || new Set(urls).size !== urls.length) throw Error('NOVEL_EMPTY');
   for (const [i, href] of urls.entries()) {
     const url = new URL(href);
-    if (url.protocol !== 'https:' || url.hostname !== site.images || url.username || url.password || url.port ||
+    if (url.protocol !== 'https:' || (raw ? url.hostname !== site.images : !url.hostname.endsWith('.' + site.images)) || url.username || url.password || url.port ||
         url.search || url.hash || !/\.(jpe?g|png|webp)$/i.test(url.pathname) ||
         (raw && (!url.pathname.startsWith('/m/' + item.series + '/') || Number(/\/(\d+)\.\w+$/.exec(url.pathname)?.[1]) !== i + 1))) {
       throw Error('NOVEL_PARSE_FAILED');

@@ -77,9 +77,7 @@ async function importBooks(ctx, paths, options) {
   const library = require('./library.cjs');
   const { root, db, runtime } = ctx;
   const result = await library.importFiles(root, db, paths, { ...options, runtime });
-  const ids = result.imported.map(book => book.id);
-  require('./online.cjs').schedule(root, runtime, ids);
-  const incoming = new Set(ids);
+  const incoming = new Set(result.imported.map(book => book.id));
   if (incoming.size) for (const group of library.editionGroups(db, root)) {
     if (group.length < 2 || !group.some(book => incoming.has(book.id))) continue;
     const original = group.find(book => /^(?:ja|jpn)/i.test(book.languages));
@@ -126,7 +124,7 @@ function watch(root, runtime) {
         const result = await importBooks({ root, db, runtime }, pending.map(item => item.path));
         const failed = new Set(result.failed.map(item => item.path));
         write(file, Object.fromEntries(items.filter(item => !failed.has(item.path)).map(item => [item.path, item.stamp])));
-        if (result.imported.length) runtime.emit?.('novel-shelf-updated', { ids: result.imported.map(book => book.id) });
+        if (result.imported.length) runtime.emit?.('novel-shelf-updated', {});
       } finally { db.close(); }
     }
   }

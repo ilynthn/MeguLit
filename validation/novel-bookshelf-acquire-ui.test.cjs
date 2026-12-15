@@ -132,14 +132,14 @@ test.after(async () => { await browser?.close(); server.close(); });
 test.beforeEach(fresh);
 test.afterEach(async () => { await page?.close(); });
 
-test('公开书源确认前不查询，选择后才下载，打开配对和 API 退回走各自的阅读入口', async () => {
+test('详情按钮点击前不查询，确认后才下载，配对和无结果都不打开阅读器或调用翻译', async () => {
   await page.evaluate(async () => {
     const { presetShelf } = await import('./novel-presets.js');
     let accepted = false;
     const items = [{ title: '雪夜', language: 'zh', source: 'Wikisource', task: { kind: 'preset', id: 'result' } }];
     window.presets = presetShelf({ locale: 'zh', esc: String, active: () => true, toast: () => {},
       api: async (action, request) => {
-        if (action === 'novel_translation_status') return { api: true };
+        if (action !== 'novel_presets') window.calls.push(action);
         window.calls.push(request.operation);
         if (request.operation === 'accept') accepted = true;
         if (['status', 'accept'].includes(request.operation)) return { accepted,
@@ -150,22 +150,28 @@ test('公开书源确认前不查询，选择后才下载，打开配对和 API 
       downloads: { start: async task => { window.calls.push(task.id); return { phase: 'done', readPair: 'ja' }; } },
       read: (id, source) => window.calls.push('read-' + id + '-' + source),
     });
-    void window.presets.browse();
+    window.presets.bindFind(document.body, 'ja');
+    window.presets.bindFind(document.body, 'no-match');
   });
+  const buttons = page.getByRole('button', { name: '查找对应版本' });
+  assert.deepEqual(await page.evaluate(() => window.calls), []);
+  await buttons.first().click();
   const dialog = page.locator('dialog');
   await dialog.getByText('同意并继续').waitFor();
-  assert.match(await dialog.innerText(), /与 MeguLit 无关.*版权归原作者.*自行承担/);
+  assert.match(await dialog.innerText(), /与 MeguLit 无关.*版权归原作者.*自行承担.*第三方站点.*书名、作者/);
   assert.deepEqual(await page.evaluate(() => window.calls), ['status']);
   await dialog.getByText('同意并继续').click();
+  await dialog.getByText('下载并配对', { exact: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status', 'accept', 'find']);
+  await dialog.getByText('雪夜', { exact: true }).last().click();
+  await dialog.waitFor({ state: 'hidden' });
+  await buttons.last().click();
+  await page.waitForFunction(() => window.calls.length >= 6);
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status', 'accept', 'find', 'result', 'status', 'find']);
+  await page.evaluate(() => { void window.presets.browse(); });
   await dialog.getByText('下载并导入', { exact: false }).waitFor();
   await dialog.getByText('取消').click();
-  await page.evaluate(() => { void window.presets.imported('ja'); });
-  await dialog.getByText('下载并配对', { exact: false }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.calls), ['status', 'accept', 'browse', 'status', 'find']);
-  await dialog.getByText('雪夜', { exact: true }).last().click();
-  await page.waitForFunction(() => window.calls.includes('read-ja-auto'));
-  await page.evaluate(() => window.presets.imported('no-match'));
-  assert.deepEqual(await page.evaluate(() => window.calls.slice(-5)), ['result', 'read-ja-auto', 'status', 'find', 'read-no-match-api']);
 });
 
 test('search results mark what can be read and fold catalog-only entries', async () => {

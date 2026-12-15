@@ -757,10 +757,11 @@ async function workCoverUrl(root, runtime, request) {
 
 const classificationSources = ['anilist', 'ndc'];
 
-/* 书架打开时，给还没查过分类的旧书补一次；上次失败或没查到的，过了重试期限也在这里重新排队。 */
+/* 书架只重试已有的书目查询。新导入的本地书等读者打开详情后再补资料。 */
 function classify(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => {
     const state = lookupState(root, id);
+    if (!state) return false;
     return uncorrected(state) || classificationSources.some(key => eligible(state?.sources?.[key])) || oldGenresDue(root, id, state);
   }));
 }

@@ -4,13 +4,13 @@ import { importDialog } from './novel-import-dialog.js';
 const labels = {
   zh: {
     title: '公开书源', hint: '浏览日文和中文小说、漫画，下载到书架', accept: '同意并继续', cancel: '取消',
-    notice: '这些第三方网站与 MeguLit 无关，内容版权归原作者或相应权利人所有。请确认你有权下载，遵守各站规则并自行承担使用责任。继续后，导入的书缺少另一语言版本时，会向相关站点查询书名、别名或作品号。下载和配对前会请你确认。日文小说找不到中文版时，会使用已配置的翻译 API，可能产生费用。',
+    notice: '这些第三方网站与 MeguLit 无关，内容版权归原作者或相应权利人所有。请确认你有权下载，遵守各站规则并自行承担使用责任。点击「查找对应版本」时，会向第三方站点发送书名、作者及可用的别名或作品号。下载和配对前会请你确认。',
     novel: '小说', comic: '漫画', ja: '日文', zh: '中文', machine: '机译', search: '搜索', query: '输入书名', next: '下一页', prev: '上一页',
     loading: '正在读取目录…', empty: '本页没有可导入的内容', add: '下载并导入', started: '已加入书架下载队列', chapters: '选择章节',
-    find: '正在找另一语言版本…', pair: '下载并配对', question: '选择同一作品、同一卷或同一话，导入后打开中日对照',
+    find: '正在找另一语言版本…', pair: '下载并配对', question: '选择同一作品、同一卷或同一话，下载后配对',
     quality: '已排除疑似扫描识别错误或乱码的版本', incomplete: '已排除缺页或字数不符的版本',
     offline: '部分书源无法访问，未找到可用版本', missing: '未找到同一作品、同一卷或同一话的另一语言版本',
-    unknown: '无法判断这本书的语言', api: '使用已配置的翻译 API', episodes: n => n + ' 话', pages: n => n + ' 页',
+    unknown: '无法判断这本书的语言', findEdition: '查找对应版本', unavailable: '这本书已有配对或不支持查找对应版本', episodes: n => n + ' 话', pages: n => n + ' 页',
     web: 'WEB 版', print: '出版版', first: '只下载前 5 话',
     archive: '部分 EPUB 来自扫描识别，可能有乱码或缺页', linovelib: '按卷保存纯文字 EPUB，不含插图',
     shelf: '在首页目录中搜索书名，或输入作品号', volumes: '选择卷', alias: '分卷书还会通过 Bangumi 和维基百科查找另一语言的书名。',
@@ -18,13 +18,13 @@ const labels = {
   },
   ja: {
     title: '公開書籍サイト', hint: '日本語と中国語の小説・漫画を探して本棚へ', accept: '同意して続ける', cancel: 'キャンセル',
-    notice: 'これらの外部サイトと MeguLit は無関係です。著作権は原作者または各権利者に帰属します。各サイトの規約に従い、ダウンロードする権利を確認したうえで自己責任でご利用ください。同意後は取り込んだ本に対訳版がない場合、書名・別名または作品 ID をサイトに送って検索します。ダウンロードと紐付けの前に確認します。日本語の小説に中国語版が見つからない場合、設定済みの翻訳 API を使用し、料金が生じることがあります。',
+    notice: 'これらの外部サイトと MeguLit は無関係です。著作権は原作者または各権利者に帰属します。各サイトの規約に従い、ダウンロードする権利を確認したうえで自己責任でご利用ください。「対訳版を探す」を押すと、書名・著者名と、別名や作品 ID があればそれらも外部サイトに送信します。ダウンロードと紐付けの前に確認します。',
     novel: '小説', comic: '漫画', ja: '日本語', zh: '中国語', machine: '機械翻訳', search: '検索', query: '書名を入力', next: '次へ', prev: '前へ',
     loading: '目録を読み込んでいます…', empty: 'このページに取り込める作品はありません', add: 'ダウンロードして追加', started: 'ダウンロード待ちに追加しました', chapters: '話を選ぶ',
-    find: '別の言語の版を検索中…', pair: 'ダウンロードして紐付け', question: '同じ作品・巻・話を選ぶと、取り込み後に日中対訳で開きます',
+    find: '別の言語の版を検索中…', pair: 'ダウンロードして紐付け', question: '同じ作品・巻・話を選んで紐付けます',
     quality: '文字認識の誤りや文字化けが疑われる版を除外しました', incomplete: 'ページの欠落や文字数の不一致がある版を除外しました',
     offline: '一部のサイトに接続できず、別の版が見つかりませんでした', missing: '同じ作品・巻・話の別言語版が見つかりません',
-    unknown: 'この本の言語を判定できません', api: '設定済みの翻訳 API を使用します', episodes: n => n + ' 話', pages: n => n + ' ページ',
+    unknown: 'この本の言語を判定できません', findEdition: '対訳版を探す', unavailable: 'すでに紐付け済みか、対訳版の検索に対応していません', episodes: n => n + ' 話', pages: n => n + ' ページ',
     web: 'WEB 版', print: '書籍版', first: '最初の 5 話のみダウンロード',
     archive: 'スキャン由来の EPUB は文字化けや欠落がある場合があります', linovelib: '巻ごとに挿絵を除いた本文を EPUB で保存',
     shelf: 'トップページの書名を検索するか作品番号を入力', volumes: '巻を選ぶ', alias: '巻数のある本は Bangumi とウィキペディアでも別言語の書名を調べます。',
@@ -32,13 +32,13 @@ const labels = {
   },
   en: {
     title: 'Public sources', hint: 'Browse Japanese and Chinese novels and manga and download to your shelf', accept: 'Agree and continue', cancel: 'Cancel',
-    notice: 'These sites are independent of MeguLit. Copyright belongs to the original authors or respective rights holders. Check that you have permission to download, follow each site’s rules and use it at your own risk. After you agree, missing editions will be searched by sending titles, aliases or work IDs to relevant sites. You will be asked before downloading and pairing. If no Chinese edition of a Japanese novel is found, your configured translation API will be used and may incur charges.',
+    notice: 'These sites are independent of MeguLit. Copyright belongs to the original authors or respective rights holders. Check that you have permission to download, follow each site’s rules and use it at your own risk. When you select “Find matching edition”, the book title, author and any aliases or work IDs are sent to third-party sites. You will be asked before downloading and pairing.',
     novel: 'Novels', comic: 'Manga', ja: 'Japanese', zh: 'Chinese', machine: 'Machine translation', search: 'Search', query: 'Enter title', next: 'Next', prev: 'Previous',
     loading: 'Loading catalog…', empty: 'No downloads on this page', add: 'Download and import', started: 'Added to shelf downloads', chapters: 'Choose chapter',
-    find: 'Searching for the other edition…', pair: 'Download and pair', question: 'Choose the same work, volume or chapter to open both editions after import',
+    find: 'Searching for the other edition…', pair: 'Download and pair', question: 'Choose the same work, volume or chapter to pair after import',
     quality: 'Excluded editions with suspected OCR errors or garbled text', incomplete: 'Excluded incomplete editions or those with mismatched text length',
     offline: 'Some sites were unavailable and no edition was found', missing: 'No matching work, volume or chapter in the other language',
-    unknown: 'Could not identify this book’s language', api: 'Using your configured translation API', episodes: n => n + ' episodes', pages: n => n + ' pages',
+    unknown: 'Could not identify this book’s language', findEdition: 'Find matching edition', unavailable: 'This book is already paired or does not support edition search', episodes: n => n + ' episodes', pages: n => n + ' pages',
     web: 'Web edition', print: 'Published edition', first: 'Download only the first 5 episodes',
     archive: 'Scanned EPUBs may contain garbled text or missing pages', linovelib: 'Text-only EPUB per volume, without illustrations',
     shelf: 'Search titles on the home page or enter a work ID', volumes: 'Choose volume', alias: 'For numbered volumes, Bangumi and Wikipedia are also queried for translated titles.',
@@ -46,11 +46,11 @@ const labels = {
   },
 };
 
-export function presetShelf({ api, esc, toast, locale, downloads, active, read }) {
+export function presetShelf({ api, esc, toast, locale, downloads, active }) {
   const w = labels[locale] || labels.zh;
   const call = (operation, args) => api('novel_presets', { operation, ...args });
   const cancel = { dismiss: true, label: w.cancel };
-  let current, declined = false, chain = Promise.resolve();
+  let current, chain = Promise.resolve();
   function dialog(title, author) {
     current = importDialog({ esc, kicker: w.title, title, author });
     return current;
@@ -71,7 +71,6 @@ export function presetShelf({ api, esc, toast, locale, downloads, active, read }
       d.close();
     } }]);
     await d.closed;
-    declined = !accepted;
     return accepted && active();
   }
 
@@ -94,8 +93,7 @@ export function presetShelf({ api, esc, toast, locale, downloads, active, read }
       try {
         const task = await downloads.start(item.task, { title: item.title, author: item.author,
           sourceName: item.source, edition: item.format || 'txt', episodes: item.episodes });
-        if (task.phase === 'done') completed(task);
-        else toast(w.started);
+        if (task.phase !== 'done') toast(w.started);
       } catch { toast(w.error); }
       d.close();
     };
@@ -144,23 +142,21 @@ export function presetShelf({ api, esc, toast, locale, downloads, active, read }
     });
   }
 
-  function imported(id) {
+  function find(id) {
     return enqueue(async () => {
-      if (declined) return;
       const status = await call('status', { id });
-      if (!active() || !status.book || !await confirm(status)) return;
-      const { title, language, kind } = status.book;
+      if (!active()) return;
+      if (!status.book) return toast(w.unavailable);
+      if (!await confirm(status)) return;
+      const { title } = status.book;
       const d = dialog(title);
       d.actions([cancel]);
       d.busy(w.find);
       const result = await call('find', { id }).catch(() => ({ reason: 'offline' }));
-      if (!d.open || !active() || result.skip) { d.close(); return; }
+      if (!d.open || !active()) { d.close(); return; }
       if (!result.items?.length) {
-        const useApi = language === 'ja' && kind === 'novel' && (await api('novel_translation_status', { lang: 'zh' }).catch(() => ({}))).api;
-        if (!d.open || !active()) { d.close(); return; }
         d.close();
-        toast([title, w[result.reason], useApi && w.api].filter(Boolean).join(' · '));
-        if (useApi) read(id, 'api');
+        toast(title + ' · ' + (result.skip ? w.unavailable : w[result.reason] || w.missing));
         return;
       }
       const body = d.body('<p>' + esc(w.question) + '</p><div></div>');
@@ -168,9 +164,14 @@ export function presetShelf({ api, esc, toast, locale, downloads, active, read }
       await d.closed;
     });
   }
-  function completed(task) {
-    if (task.readPair) void enqueue(() => read(task.readPair, 'auto'));
-    else if (task.bookId && !task.duplicate && !task.wish && !['hosted', 'syosetu'].includes(task.request?.kind)) void imported(task.bookId);
+  function bindFind(actions, id) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dh-secondary';
+    button.dataset.nvFindEdition = '';
+    button.textContent = w.findEdition;
+    button.onclick = () => void find(id);
+    actions.append(button);
   }
-  return { w, browse, imported, completed, close: () => current?.close() };
+  return { w, browse, bindFind, close: () => current?.close() };
 }

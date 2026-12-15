@@ -43,8 +43,8 @@ test('recursive shelf import finds every supported kind, distinguishes EPUB ZIPs
   const result = await call('novel_import', { paths: scanned.files.map(f => f.path) });
   assert.deepEqual(result.failed, []); assert.equal(result.imported.length, 6);
   assert.equal(result.skipped.length, 1);
-  assert.deepEqual(enrich.mock.calls[0].arguments[2], result.imported.map(book => book.id));
   const shelf = (await call('novel_shelf')).books;
+  assert.equal(enrich.mock.callCount(), 0);
   assert.ok(shelf.some(b => b.title === '手紙' && b.author === '作家'));
   assert.ok(shelf.some(b => b.format === 'pdf'));
   for (const name of ['images', 'drawing', 'album']) {
@@ -69,6 +69,7 @@ test('recursive shelf import finds every supported kind, distinguishes EPUB ZIPs
 
 test('watch import notices new nested files, resumes after restart and leaves removals off the shelf', async t => {
   const { root, books, call, runtime, file } = fixture(t);
+  const enrich = t.mock.method(require('../services/novel/online.cjs'), 'schedule', () => {});
   const update = () => {
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
@@ -76,7 +77,7 @@ test('watch import notices new nested files, resumes after restart and leaves re
   };
   await call('novel_import_folders', { operation: 'watch', folder: books });
   const first = update();
-  file('nested/book.txt', 'ねこがいる。'); await first;
+  file('nested/book.txt', 'ねこがいる。'); assert.deepEqual(await first, [{}]);
   const shelf = await call('novel_shelf'); assert.equal(shelf.books.length, 1);
   await folders.stop(runtime);
   await call('novel_remove', { id: shelf.books[0].id });
@@ -86,5 +87,6 @@ test('watch import notices new nested files, resumes after restart and leaves re
   assert.deepEqual((await call('novel_shelf')).books.map(b => b.title), ['story']);
   assert.deepEqual((await call('novel_import_folders', { operation: 'unwatch', folder: books })).watched, []);
   await folders.stop(runtime);
+  assert.equal(enrich.mock.callCount(), 0);
   await assert.rejects(call('novel_import_folders', { operation: 'watch', folder: path.join(books, 'missing') }), /NOVEL_FOLDER_SETTINGS/);
 });

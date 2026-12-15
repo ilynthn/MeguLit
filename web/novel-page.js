@@ -225,19 +225,17 @@ export async function mountNovel(main, ctx) {
   const downloadText = downloadLabels(locale);
   const searchHost = document.createElement('section');
   page.insertBefore(searchHost, bodyEl);
-  const openShelfBook = (id, wish) => { readOnOpen = wish ? '' : id; navigateShelf('shelf', id); };
   let pairedOpening;
-  const presets = presetShelf({ api, esc, toast, locale, downloads, active: () => aliveNow() && !reading,
-    read(id, source) {
-      pairedOpening = { id, source };
-      shelf = null;
-      openShelfBook(id);
-    } });
+  const openShelfBook = (id, wish, paired = false) => {
+    pairedOpening = paired ? id : '';
+    readOnOpen = wish ? '' : id;
+    navigateShelf('shelf', id);
+  };
+  const presets = presetShelf({ api, esc, toast, locale, downloads, active: () => aliveNow() && !reading });
   const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads, onOpenBook: openShelfBook, openSettings, toast });
   const stopDownloads = downloads.subscribe((state, finished) => {
     syncPending();
     if (!finished.length) return;
-    finished.forEach(presets.completed);
     shelf = null;
     unifiedSearch.refreshLocal();
     if (aliveNow() && tab === 'shelf' && !bookId && !reading && !unifiedSearch.active()) void paintShelf();
@@ -1180,6 +1178,7 @@ export async function mountNovel(main, ctx) {
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
     const bookActions = detailView.querySelector('.dh-bar [data-dh-actions]');
+    if (book.source === 'local' && (paged(book) || detail.canPair)) presets.bindFind(bookActions, book.id);
     bindBookArchiveButton(bookActions, { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
     /* the archive button is one of the head's same-size capsules */
     bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');
@@ -1362,7 +1361,6 @@ export async function mountNovel(main, ctx) {
       shelf = null;
       candidates = [];
       navigateShelf('shelf');
-      for (const book of result.imported) void presets.imported(book.id);
       return;
     } catch (error) {
       toast(String(error?.message || error));
@@ -1629,7 +1627,7 @@ export async function mountNovel(main, ctx) {
       const result = await api('novel_import', { paths: [file], attach: book.id });
       if (!aliveNow()) return;
       shelf = null;
-      if (result.imported.length) { toast(w.wishAttached); paint(); void presets.imported(book.id); return; }
+      if (result.imported.length) { toast(w.wishAttached); paint(); return; }
       if (result.skipped.length) { toast(w.wishDuplicate); navigateShelf('shelf', result.skipped[0].id); return; }
       toast(novelImportError(locale, result.failed[0]?.error));
     } catch (error) {
@@ -2005,7 +2003,7 @@ export async function mountNovel(main, ctx) {
     try {
       const pdf = paged(target);
       const reader = pdf ? openPdfReader : openReader;
-      const pairedSource = pairedOpening?.id === target.id ? pairedOpening.source : '';
+      const pairedSource = pairedOpening === target.id ? 'edition' : '';
       pairedOpening = null;
       const onOpeningPage = pdf && animateOpening ? waitForPdfPreview() : undefined;
       const opening = reader(hostEl, {
@@ -2029,11 +2027,7 @@ export async function mountNovel(main, ctx) {
 
   const stopShelfEvents = shelfEvents({ page, invoke,
     canDrop: () => aliveNow() && !reading && !bookId && (tab === 'shelf' || tab === 'local'),
-    onUpdate: event => {
-      shelf = null;
-      if (aliveNow() && tab === 'shelf' && !bookId && !reading) void paintShelf();
-      for (const id of event?.ids || []) void presets.imported(id);
-    },
+    onUpdate: () => { shelf = null; if (aliveNow() && tab === 'shelf' && !bookId && !reading) void paintShelf(); },
     onDrop: async paths => {
       const startTab = tab;
       try {

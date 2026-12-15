@@ -13,8 +13,9 @@ const storage = require('./storage.cjs');
 const bookSite = require('./book-site.cjs');
 const catalog = require('./preset-catalog.cjs');
 const consent = root => path.join(root, 'data', 'novel-preset-consent');
+const consentVersion = '4';
 const accepted = root => {
-  try { return fs.readFileSync(consent(root), 'utf8') === '3'; } catch { return false; }
+  try { return fs.readFileSync(consent(root), 'utf8') === consentVersion; } catch { return false; }
 };
 
 // 和下载站清单一起随应用更新。每次打开重读，站点撤下后已发出的目录引用也失效。
@@ -34,7 +35,7 @@ function provenance(site, item) {
 function offer(root, site, item, partner = '') {
   const { title, author, episodes, pages, series } = item;
   const info = { title, author, episodes: item.first || episodes, pages, detail: item.detail, source: site.name, language: site.language,
-    first: item.first, release: site.id === 'linovelib' ? 'print' : editions.release({ title, preset: provenance(site, item) }),
+    first: item.first, release: editions.release({ title, preset: provenance(site, item) }),
     sourceId: site.id,
     format: site.format || (site.kind === 'comic' ? 'cbz' : 'txt'), machine: site.machine };
   if (!item.id && series) return { ...info, series };
@@ -102,7 +103,7 @@ async function find(ctx, anchor) {
     if (site.kind !== kind || site.language !== target) return false;
     if (kind === 'comic') return !book.preset?.workId || site.id === book.preset.source;
     if (book.preset?.ncode) return serial(site);
-    if (serial(site) || site.id === 'kakuyomu') return editions.release(book) === 'web';
+    if (serial(site) || site.id === 'kakuyomu') return editions.release(book) !== 'print';
     return true;
   }).sort((a, b) => rank(a) - rank(b));
   let offline = false, rejected = '';
@@ -147,7 +148,7 @@ async function dispatch(request, ctx) {
   const { root } = ctx;
   if (request.operation === 'accept') {
     fs.mkdirSync(path.dirname(consent(root)), { recursive: true });
-    fs.writeFileSync(consent(root), '3');
+    fs.writeFileSync(consent(root), consentVersion);
     return { accepted: true };
   }
   if (request.operation === 'status') {
@@ -198,7 +199,7 @@ async function importBook(ctx, site, item, report) {
 }
 
 async function download(id, ctx, report) {
-  const { db, root } = ctx;
+  const { root } = ctx;
   const ticket = tickets.get(id);
   if (!accepted(root) || !ticket || ticket.root !== root) throw Error('NOVEL_DOWNLOAD_EXPIRED');
   const site = sites().find(s => s.key === ticket.site.key);
@@ -215,7 +216,16 @@ async function download(id, ctx, report) {
   if (site.kind === 'novel') verdicts.set(key, { reason: '' });
   if (!partner) return result;
   ctx.signal.throwIfAborted();
-  const other = result.bookId;
+  try {
+    pairDownloaded(ctx, site, partner, result.bookId);
+  } catch (error) {
+    if (!['NOVEL_INVALID_PAIR', 'NOVEL_NOT_FOUND'].includes(error.message)) throw error;
+    return { ...result, pairFailed: true };
+  }
+  return { ...result, readPair: site.language === 'ja' ? result.bookId : partner };
+}
+
+function pairDownloaded({ db, root }, site, partner, other) {
   if (other === partner) throw Error('NOVEL_INVALID_PAIR');
   if (site.kind === 'comic') {
     for (const [self, expected] of [[partner, other], [other, partner]]) {
@@ -226,9 +236,11 @@ async function download(id, ctx, report) {
   } else {
     if (db.prepare('SELECT 1 FROM novel_edition_pairs WHERE novel_id IN (?,?) OR partner_id IN (?,?)')
       .get(partner, other, partner, other)) throw Error('NOVEL_INVALID_PAIR');
+    // 同哈希可能复用了书架上的旧书，按实际入库的发行版再次核对。
+    const rows = db.prepare("SELECT * FROM novels WHERE id IN (?,?) AND status='active'").all(partner, other);
+    if (rows.length !== 2 || !editions.compatibleRelease(...library.editionRecords(db, root, rows))) throw Error('NOVEL_INVALID_PAIR');
     library.setEditionPair(db, partner, other);
   }
-  return { ...result, readPair: site.language === 'ja' ? other : partner };
 }
 
 module.exports = { dispatch, download };

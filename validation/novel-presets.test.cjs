@@ -48,6 +48,23 @@ const wiki = url => url.searchParams.has('pageids') ? { query: { pages: {
   12: { title: '雪夜', extract: '夜里的雪静静地落在了屋檐上。' } } } } :
   { query: { search: [{ title: '雪夜', pageid: 12 }, { title: '雪夜 第2卷', pageid: 13 }] } };
 
+test('下载队列只清理过期的 EPUB 断点与渲染页，保留新断点和无关文件', async t => {
+  const f = fixture(t, wiki);
+  const base = path.join(f.ctx.root, 'cache', 'novel-acquisitions');
+  const pages = path.join(base, 'rendered', 'cache', 'novel-web');
+  fs.mkdirSync(pages, { recursive: true });
+  const part = path.join(base, 'a'.repeat(64) + '.epub.part');
+  const old = [part, part + '.json', path.join(pages, 'c'.repeat(40) + '.json')];
+  const keep = [path.join(base, 'b'.repeat(64) + '.epub.part'), path.join(pages, 'd'.repeat(40) + '.json'),
+    path.join(base, 'book.epub.part'), path.join(pages, 'other.json')];
+  for (const file of [...old, ...keep]) fs.writeFileSync(file, 'cache');
+  for (const file of [...old, ...keep.slice(2)]) fs.utimesSync(file, 1, 1);
+  await f.call('accept');
+  await f.download((await f.browse('wikisource-zh', '雪夜')).items[0]);
+  assert.ok(!old.some(file => fs.existsSync(file)));
+  assert.ok(keep.every(file => fs.existsSync(file)));
+});
+
 test('首次同意前不联网，目录不暴露下载地址，日文导入后确认同卷再下载并配对', async t => {
   const f = fixture(t, url => url.hostname === 'zh.wikisource.org' ? wiki(url) : [{}]);
   assert.equal((await f.status()).accepted, false);
@@ -112,6 +129,10 @@ test('查找后读者另选的配对不被下载覆盖，禁用的连载站不�
   add.run('ja', '雪夜', 'ja', 'ja.txt');
   add.run('other', '另一个译名', 'zh', 'other.txt');
   const [item] = (await f.find('ja')).items;
+  const done = await f.download(item);
+  assert.equal(done.pairFailed, true);
+  assert.equal(done.readPair, undefined);
+  assert.equal(f.detail(done.bookId).book.title, '雪夜');
   await assert.rejects(presets.download(item.task.id, f.ctx, () => {}), /NOVEL_INVALID_PAIR/);
   assert.deepEqual(f.detail('ja').editions.map(b => b.id), ['ja', 'other']);
   assert.ok(f.requests.every(url => !/syosetu\.com|novelia\.cc/.test(new URL(url).hostname)));
@@ -214,7 +235,19 @@ test('本地漫画保留日文原名检索，漫画目录先选作品再看章�
   assert.equal(chapters.items.length, 2);
 });
 
-test('WEB 版与文库版即使题名、作者和卷号相同也不分在一组，手动和联网均不可跨版', async t => {
+test('旧书架 WEB 版和未标发行版仍成组，读者能手动配对不同书名', t => {
+  const f = fixture(t);
+  const add = f.ctx.db.prepare("INSERT INTO novels(id,title,author,languages,local_path,added_at) VALUES(?,?,'雪',?,?,1)");
+  add.run('a', '雪夜（Web版）', 'zh', 'a.txt');
+  add.run('b', '雪夜', 'ja', 'b.txt');
+  assert.deepEqual(f.detail('a').editions.map(b => b.id), ['b', 'a']);
+  add.run('c', '无职转生（Web版）', 'zh', 'c.txt');
+  add.run('d', '無職転生 ～異世界行ったら本気だす～', 'ja', 'd.txt');
+  library.setEditionPair(f.ctx.db, 'c', 'd');
+  assert.deepEqual(f.detail('c').editions.map(b => b.id), ['d', 'c']);
+});
+
+test('明确冲突的发行版与 N 码阻止自动配对，手动选择仍然有效', async t => {
   const f = fixture(t, url => url.hostname === 'zh.wikisource.org' ? wiki(url) : serial(url));
   await f.call('accept');
   const add = f.ctx.db.prepare("INSERT INTO novels(id,title,author,languages,local_path,original,added_at) VALUES(?,?,'雪',?,?,?,1)");
@@ -224,10 +257,12 @@ test('WEB 版与文库版即使题名、作者和卷号相同也不分在一组�
   add.run('d', '雪夜', 'zh', 'd.txt', JSON.stringify({ preset: { source: 'novelia', ncode: 'n1234ab' } }));
   assert.ok(!f.detail('b').editions.some(book => ['a', 'c'].includes(book.id)));
   assert.ok(!f.detail('c').editions.some(book => book.id === 'd'));
-  assert.throws(() => library.setEditionPair(f.ctx.db, 'a', 'b'), /INVALID_PAIR/);
-  assert.throws(() => library.setEditionPair(f.ctx.db, 'c', 'd'), /INVALID_PAIR/);
   assert.deepEqual((await f.find('b')).items, []);
   assert.ok(f.requests.every(url => !url.includes('syosetu')));
+  library.setEditionPair(f.ctx.db, 'a', 'b');
+  assert.deepEqual(f.detail('b').editions.map(b => b.id), ['a', 'b']);
+  add.run('e', '星の夜', 'zh', 'e.txt', '{}');
+  assert.ok((await f.find('e')).items.some(item => item.sourceId === 'syosetu'), '未标发行版可查找同名 WEB 版');
 });
 
 test('引号结尾的话名按原站分章，前五话只匹配同作品前五话，不自动配整部', async t => {
@@ -255,7 +290,11 @@ test('引号结尾的话名按原站分章，前五话只匹配同作品前五�
   assert.ok(!f.requests.some(url => /\/6\/?$/.test(url)));
   const full = await f.download((await f.browse('novelia-zh')).items[0]);
   assert.equal(f.detail(full.bookId).chapters.length, 6);
-  assert.throws(() => library.setEditionPair(f.ctx.db, ja.bookId, full.bookId), /INVALID_PAIR/);
+  const editions = require('../services/novel/editions.cjs');
+  const records = library.searchEditionRecords(f.ctx.db, f.ctx.root);
+  assert.equal(editions.compatibleRelease(records.find(b => b.id === ja.bookId), records.find(b => b.id === full.bookId)), false);
+  library.setEditionPair(f.ctx.db, ja.bookId, full.bookId);
+  assert.equal(f.detail(full.bookId).editions[0].id, ja.bookId);
 });
 
 test('可下载的中文分卷在公版前，忽略下架记录、错误卷号和不可信文件号', async t => {
@@ -310,7 +349,7 @@ function hidden(f, page, settled) {
           return page(new URL(url));
         }
         assert.ok(script.includes('location.href === ' + JSON.stringify(url)));
-        return page(new URL(url));
+        return page(new URL(url), script);
       },
     };
   };
@@ -329,6 +368,42 @@ test('同版已有普通译本不请求机译站，只有无候选时才返回�
   assert.ok(!f.requests.some(url => url.includes('novelia.cc')));
   available = false;
   assert.deepEqual((await f.find('ja')).items.map(i => [i.source, i.machine]), [['Novelia', true]]);
+});
+
+test('拷贝漫画目录优先使用同作品链接上可见的卡片书名', async t => {
+  const f = fixture(t);
+  hidden(f, (url, script) => {
+    const link = { pathname: '/comic/boat', origin: url.origin, title: '其他作品' };
+    const links = [{ ...link, querySelector: () => null }, { ...link, querySelector: selector =>
+      selector === 'p.twoLines' ? { innerText: ' 星之舟 ', title: '旧标题' } : null }];
+    return require('node:vm').runInNewContext(script, {
+      location: url, performance: { getEntriesByType: () => [{ responseStatus: 200 }] }, document: { links },
+    });
+  });
+  await f.call('accept');
+  const [item] = (await f.browse('mangacopy-zh')).items;
+  assert.equal(item.series, 'boat');
+  assert.equal(item.title, '星之舟');
+});
+
+test('拷贝漫画允许作品分配的 CDN 子域导入整话，拒绝伪造后缀和非标准端口', async t => {
+  const f = fixture(t, url => Buffer.from('RIFF0000WEBP' + url.pathname).toString('base64'));
+  let host = 'sd.mangafunb.fun';
+  hidden(f, url => {
+    if (url.pathname === '/comic/boat') return { title: '星', aliases: [],
+      links: [['/comic/boat/chapter/00000000-0000-0000-0000-000000000002', '第1话']] };
+    return [1, 2].map(n => 'https://' + host + '/d/boat/' + n + '.jpg.c1500x.jpg');
+  });
+  await f.call('accept');
+  const [hit] = (await f.call('browse', { site: 'mangacopy-zh', series: 'boat' })).items;
+  for (host of ['sd.mangafunb.fun.invalid', 'evilmangafunb.fun', 'sd.mangafunb.fun:8080']) {
+    await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_PARSE_FAILED/);
+  }
+  assert.deepEqual(f.requests, []);
+  host = 'sd.mangafunb.fun';
+  const done = await f.download(hit);
+  assert.equal(f.detail(done.bookId).book.format, 'comic');
+  assert.equal(f.requests.length, 2);
 });
 
 test('后台漫画按作品浏览，拒绝站外图片和验证页，不弹出登录窗口', async t => {
@@ -526,7 +601,7 @@ test('包子漫画从主站等到阅读页稳定，按话号找繁中译本，�
     if (url.hostname === 'www.mangacopy.com') return [];
     if (url.pathname === '/search') {
       assert.equal(url.searchParams.get('q'), '星與舟');
-      return [{ title: '星與舟', series: 'boat' }];
+      return [{ title: 'SITEMAP', series: 'index' }, { title: '星與舟', series: 'boat' }];
     }
     if (url.pathname === '/comic/boat') return { title: '星與舟',
       links: [[link(3), '第02話'], [link(3), '第02話'], [link(4), '第03話'], [link(5), '插圖']] };
@@ -544,6 +619,8 @@ test('包子漫画从主站等到阅读页稳定，按话号找繁中译本，�
   });
   await f.call('accept');
   f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('ja','星と舟 第2話','ja','a.cbz',1)").run();
+  assert.deepEqual((await f.browse('baozimh-zh', '星與舟')).items.map(i => i.title), ['星與舟']);
+  visited.length = 0;
   const hits = await f.find('ja');
   assert.deepEqual(hits.items.map(i => i.title), ['星與舟 第2話']);
   const done = await f.download(hits.items[0]);

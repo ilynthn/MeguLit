@@ -106,13 +106,13 @@ function release(book) {
   if (book.preset?.ncode || book.preset?.source === 'kakuyomu') return 'web';
   const title = String(book.declaredTitle || book.title || '').normalize('NFKC');
   if (/web\s*(?:版|novel|[)\]】])|なろう版|网[络路文]版|網[絡路文]版|小説家になろう|カクヨム版/iu.test(title)) return 'web';
-  if (book.preset?.source === 'mojimoon' || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
+  if (['mojimoon', 'linovelib'].includes(book.preset?.source) || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
   return '';
 }
 
 function compatibleRelease(a, b) {
   const left = release(a), right = release(b);
-  if (left !== 'web' && right !== 'web') return true;
+  if (!left || !right) return true;
   if (left !== right || a.preset?.first !== b.preset?.first) return false;
   if (a.preset?.ncode && b.preset?.ncode) return a.preset.ncode === b.preset.ncode;
   return !((a.preset?.ncode || b.preset?.ncode) && [a, b].some(book => book.preset?.source === 'kakuyomu'));
@@ -132,7 +132,6 @@ function descriptor(book) {
 }
 
 function sameEdition(a, b) {
-  if (!compatibleRelease(a.book, b.book)) return false;
   if (!a.title.key || !b.title.key) return false;
   if (a.subjectId && b.subjectId && a.subjectId !== b.subjectId) return false;
   if (a.position != null && b.position != null && a.position !== b.position) return false;
@@ -160,7 +159,7 @@ function pairable(book) {
 }
 
 function canPair(a, b) {
-  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b)) && compatibleRelease(a, b);
+  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b));
 }
 
 function groups(books, preferences = new Map()) {
@@ -186,7 +185,8 @@ function groups(books, preferences = new Map()) {
     const keys = new Set([...identity.names, ...identity.translatedNames.map(name => '@' + name),
       ...[...identity.isbns, identity.sourceIsbn].filter(Boolean).map(isbn => '#' + isbn)].filter(Boolean));
     const candidates = new Set([...keys].flatMap(value => [...(index.get(value) || [])]));
-    const matches = [...candidates].filter(group => group.entries.every(entry => sameEdition(identity, entry.identity)));
+    const matches = [...candidates].filter(group => group.entries.every(entry =>
+      compatibleRelease(book, entry.book) && sameEdition(identity, entry.identity)));
     const group = matches.length === 1 ? matches[0] : { entries: [] };
     if (!group.entries.length) output.push(group);
     group.entries.push({ book, identity });

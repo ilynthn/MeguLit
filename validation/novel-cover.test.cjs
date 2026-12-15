@@ -82,6 +82,7 @@ for (const scenario of [
     const { imported } = await call('novel_import', { paths: [file] });
     assert.equal(imported.length, 1);
     const { id } = imported[0];
+    await call('novel_detail', { id });
     for (const deadline = Date.now() + 4000; lookupState(root, id)?.pending && Date.now() < deadline;) {
       await new Promise(resolve => setTimeout(resolve, 15));
     }

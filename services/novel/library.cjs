@@ -579,13 +579,10 @@ function pairingCandidates(db, root, id) {
 function setEditionPair(db, id, partnerId) {
   db.exec('SAVEPOINT novel_pair');
   try {
-    const lookup = db.prepare("SELECT title,source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+    const lookup = db.prepare("SELECT source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
     const read = key => {
       const row = typeof key === 'string' && lookup.get(key);
-      if (!row) return null;
-      let preset;
-      try { preset = JSON.parse(row.original)?.preset; } catch {}
-      return { title: row.title, preset, languages: row.languages, format: formatOf(row) };
+      return row && { languages: row.languages, format: formatOf(row) };
     };
     const current = read(id);
     if (!editions.pairable(current) || (partnerId !== null && !editions.canPair(current, read(partnerId)))) {

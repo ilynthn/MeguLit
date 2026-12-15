@@ -55,10 +55,31 @@ function payload(request) {
   return pick(['kind', 'bookKind', 'provider', 'id', 'title', 'author', 'alternate', 'aliases', 'cover', 'url', 'isbn', 'year', 'publisher', 'intro']);
 }
 
+// 只清理本队列生成且一个月没有更新的断点和渲染页。首次预置下载等清理结束再写。
+async function prunePresetCache(root) {
+  const cutoff = Date.now() - 30 * 86400000;
+  let dir = root;
+  for (const name of ['cache', 'novel-acquisitions', 'rendered', 'cache', 'novel-web']) {
+    dir = path.join(dir, name);
+    if (!(await fs.promises.lstat(dir)).isDirectory()) return;
+    if (name !== 'novel-acquisitions' && name !== 'novel-web') continue;
+    const pattern = name === 'novel-web' ? /^[a-f0-9]{40}\.json$/ : /^[a-f0-9]{64}\.epub\.part(?:\.json)?$/;
+    for (const file of await fs.promises.readdir(dir)) {
+      if (!pattern.test(file)) continue;
+      const target = path.join(dir, file);
+      try {
+        const stat = await fs.promises.lstat(target);
+        if (stat.isFile() && stat.mtimeMs < cutoff) await fs.promises.unlink(target);
+      } catch { /* 文件已被清理或仍被占用 */ }
+    }
+  }
+}
+
 function queueFor(root) {
   let queue = queues.get(root);
   if (queue) return queue;
   queue = { root, tasks: new Map(), concurrency: 3, running: new Map(), ctx: null };
+  queue.pruning = prunePresetCache(root).catch(() => {});
   queues.set(root, queue);
   try {
     const saved = JSON.parse(fs.readFileSync(fileOf(root), 'utf8'));
@@ -224,6 +245,10 @@ function run(queue, task) {
     const db = openStore(ctx.root);
     const own = { ...ctx, db, signal: controller.signal };
     try {
+      if (task.request.kind === 'preset') {
+        await queue.pruning;
+        controller.signal.throwIfAborted();
+      }
       const result = await perform(task, own, update => { if (!controller.signal.aborted) progress(task, update); });
       if (controller.signal.aborted) return;
       const book = db.prepare('SELECT title,author,chapter_count FROM novels WHERE id=?').get(result.bookId);
@@ -234,7 +259,7 @@ function run(queue, task) {
         if (result.matched && book) result.matched.title = book.title;
       }
       Object.assign(task, { phase: 'done', reason: result.wish ? result.reason || 'no_content' : '', bookId: result.bookId, duplicate: Boolean(result.duplicate), wish: Boolean(result.wish),
-        matched: result.matched || null, readPair: result.readPair, speed: 0 });
+        matched: result.matched || null, readPair: result.readPair, pairFailed: result.pairFailed, speed: 0 });
       /* 私有书库的书不送去公开书目补全（和 novel_shelf / novel_detail 一样排除 hosted） */
       if (result.fresh && !result.private) {
         try { online.schedule(ctx.root, ctx.runtime, [result.bookId]); }
