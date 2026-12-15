@@ -1734,6 +1734,7 @@ async function start(){
   try{
     const saved=await api('ui_state');
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
+    manageUI.restorePreferences();
     const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});

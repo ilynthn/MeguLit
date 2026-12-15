@@ -102,8 +102,11 @@ const OVERLAY = [
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
 const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 2, collapsed: [], span: 3, sideHidden: false, dynamic: [] };
-try {
-  const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+/* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
+function restorePreferences() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return; }
+  if (!saved || typeof saved !== 'object') return;
   if (SCOPES.includes(saved.scope)) prefs.scope = saved.scope;
   if (SORTS.includes(saved.sort)) prefs.sort = saved.sort;
   if (GROUPINGS.includes(saved.grouping)) prefs.grouping = saved.grouping;
@@ -113,7 +116,7 @@ try {
   if (SIDE_SPANS.includes(saved.span)) prefs.span = saved.span;
   prefs.sideHidden = saved.sideHidden === true;
   if (Array.isArray(saved.dynamic)) prefs.dynamic = saved.dynamic.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string' && item.filters && typeof item.filters === 'object').slice(0, 50);
-} catch {}
+}
 const remember = () => { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch {} };
 /* 离开（去作品页）再回来，滚动位置都还在 */
 const scrolls = { side: 0, main: 0, shelf: 0 };
@@ -612,7 +615,7 @@ export function createManageView(env) {
   }
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
-  return { render, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
+  return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
     preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口跳进来时左栏下拉定在「书」 */
     setScope: scope => { if (SCOPES.includes(scope)) { prefs.scope = scope; remember(); } },
