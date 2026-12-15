@@ -1402,6 +1402,22 @@ function dictionary(target){
   let ticket=0,poll=0,lastItems=[],lastOnline=false,lastWeblio=false;
   target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form"><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
   const account=target.querySelector('#moji-account'),results=target.querySelector('#lookup-results');
+  const form=target.querySelector('#lookup-form'),studySelect=document.createElement('select');
+  studySelect.name='studyLanguage';
+  studySelect.setAttribute('aria-label',{zh:'查词语言',ja:'検索する言語',en:'Lookup language'}[locale]);
+  const names=new Intl.DisplayNames(locale,{type:'language'});
+  for(const tag of ['ja','en','ko','zh'])studySelect.add(new Option(names.of(tag),tag));
+  form.prepend(studySelect);
+  studySelect.addEventListener('change',()=>{
+    const japanese=studySelect.value==='ja';
+    for(const button of form.querySelectorAll('button:not([value=local])')){
+      button.hidden=!japanese;
+      button.type=japanese?'submit':'button';
+    }
+    account.hidden=!japanese||onlineSource==='jisho';
+    stopAudio();unmountEntries();ticket++;lastItems=[];openWanted='';results.innerHTML='';
+    form.querySelector('#lookup-input').focus();
+  });
   if(pendingDictionaryQuery){const word=pendingDictionaryQuery,form=target.querySelector('#lookup-form');pendingDictionaryQuery='';target.querySelector('#lookup-input').value=word;
    setTimeout(()=>{if(form.isConnected)(form.querySelector('button[type=submit]:not([value=local])')||form.querySelector('button[value=local]')).click();},0);}
   /* 2026-11-13 评委第二轮：词典还没查时，下面列出常查词释义、最近收的生词、近两周查词，点一下就查；有结果时整块收起（dict-home.js）。
@@ -1469,8 +1485,7 @@ function dictionary(target){
   target.querySelector('#lookup-form').addEventListener('submit',async event=>{
     event.preventDefault();const query=target.querySelector('#lookup-input').value.trim();if(!query)return;
     stopAudio();
-    const studyLanguage=event.currentTarget.elements.namedItem('studyLanguage')?.value||event.currentTarget.dataset.studyLanguage||undefined;
-    const japanese=!studyLanguage||/^ja(?:-|$)/i.test(studyLanguage);
+    const studyLanguage=studySelect.value,japanese=studyLanguage==='ja';
     const request=++ticket,online=japanese&&event.submitter?.value!=='local',viaWeblio=japanese&&event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
     /* one search = one look-up: the local fallback reuses the same operationId, so it can never be counted twice */
     const operationId=crypto.randomUUID();
@@ -1478,7 +1493,7 @@ function dictionary(target){
     try{
       let items,used=online;
       /* #1110 the Weblio button asks Weblio 国語辞典 / 日中中日辞典; a failure falls back to the local dictionary like MOJi */
-      try{items=await api('dictionary',{query,studyLanguage,source:viaWeblio?'weblio':online?onlineSource:'local',language,operationId});}
+      try{items=await api('dictionary',{query,source:viaWeblio?'weblio':online?onlineSource:'local',studyLanguage,language,operationId});}
       catch(error){if(!online)throw error;if(request===ticket)toast(viaWeblio?{zh:/WEBLIO_TIMEOUT/.test(error?.message)?'Weblio 响应超时，先显示本地词典':'暂时连不上 Weblio，先显示本地词典',ja:'Weblio に接続できません。ローカル辞書を表示します',en:'Could not reach Weblio; showing the offline dictionary'}[locale]:L.fail);used=false;items=await api('dictionary',{query,source:'local',language,operationId});
        }
       if(online&&used&&!items.length){const local=await api('dictionary',{query,source:'local',language,operationId}).catch(()=>[]);if(local.length){

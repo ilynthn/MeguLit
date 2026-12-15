@@ -25,7 +25,9 @@ test('spaces and literal s survive a study projection onto a kana placement',asy
 test('Japanese tools follow the displayed fallback language, including unknown originals',async t=>{
  const calls=[];
  const {Reader}=require('../services/reader.cjs');
- const reader=new Reader({root:require('node:os').tmpdir(),launchChoice:{id:'story',mode:'learn',languages:['ja','en']},
+ const fs=require('node:fs'),root=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'study-tools-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const reader=new Reader({root,folder:root,launchChoice:{id:'story',mode:'learn',languages:['ja','en']},
   config:()=>({}),learning:()=>({request:async command=>{calls.push(command);return [];}}),
   studyLearning:{request:()=>[]}});
  reader.gameId='story';

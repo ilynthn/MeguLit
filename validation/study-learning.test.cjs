@@ -28,6 +28,10 @@ test.before(()=>{
     index.add('en','oewn',{word:'watch',pos:'v',definitions:[{gloss:'look attentively'}]});
     index.equivalent('i12345',['跑']);
     index.form('en','ran','run','','v');
+    index.add('en','oewn',{word:'life',pos:'n',definitions:[{gloss:'a lifetime'}]});
+    index.add('en','oewn',{word:'live',pos:'v',definitions:[{gloss:'be alive'}]});
+    index.form('en','lives','live','','v');
+    index.form('en','lives','life','','n');
     index.add('en','cmudict',{word:'run',phones:'R AH1 N'});
     index.add('en','cmudict',{word:'ran',phones:'R AE1 N'});
     index.add('en','cmudict',{word:'running',phones:'R AH1 N IH0 NG'});
@@ -104,6 +108,14 @@ test('main dictionary, native IPC and the selection popup share the same local E
   assert.equal(rows[0].spelling,'run');
   assert.equal(rows[0].definition,result.entries[0].definitions[0]);
   assert.equal(rows[0].source,'oewn');
+});
+test('indexed lives resolves to life after their and live after she',async()=>{
+  const reader=readerFor('en');
+  for(const [text,lemma] of [['their lives','life'],['she lives','live']]){
+    const result=await reader.invoke('lookup_at_position',{text,position:text.indexOf('lives')});
+    assert.equal(result.morphology.base,lemma);
+    assert.equal(result.entries[0].spellings[0],lemma);
+  }
 });
 test('regular inflections require a known lemma, contractions do not return the food sense first',async()=>{
   const reader=readerFor('en');
@@ -223,6 +235,22 @@ test('word preview and click speak the inflected surface once and keep voices ap
   const retry=new StudySpeech(async()=>{if(!failed){failed=true;throw Error('missing');}return 'ok';});
   await assert.rejects(retry.synthesize('run','en'),/missing/);
   assert.equal(await retry.synthesize('run','en'),'ok');
+});
+test('selection translation survives late assistance but expires when the next line arrives',async()=>{
+  const reader=readerFor('en');
+  reader.prefs=()=>({provider:'gpt'});reader.loadKeys=()=>{};
+  reader.studyLine.text='She ran';
+  for(const advance of [false,true]){
+    let finish;
+    reader.translator=()=>({translate:()=>new Promise(resolve=>{finish=resolve;})});
+    const pending=reader.message({type:'lookupTranslate',id:9,args:{text:'She ran',start:0,end:7}});
+    await new Promise(resolve=>setImmediate(resolve));
+    reader.studyLine={...reader.studyLine,assist:{text:'她跑了'},hookSequence:advance?2:1};
+    finish('她跑了');
+    const reply=(await pending).replies[0].args;
+    assert.equal(reply[2],advance?'SENTENCE_EXPIRED':'');
+    if(!advance)assert.equal(reply[1].text,'她跑了');
+  }
 });
 test('an unconfigured drag selection never contacts an automatic translation provider',async()=>{
   const reader=readerFor('en');
