@@ -5,7 +5,11 @@ const path = require('node:path');
 const kit = require('./kit.cjs');
 const rpyc = require('./renpy-rpyc.cjs');
 const bridge = require('./rust-reader.cjs');
-const {observe} = require('./script-language.cjs');
+const {observe,tally} = require('./script-language.cjs');
+const aliases=new Map();
+for(const [code,names] of Object.entries(require('./renpy-languages.json'))){
+  for(const name of [code,...names])aliases.set(name.toLowerCase(),code);
+}
 
 const script = name => /\.rpyc?$/i.test(name);
 const skip = /^(saves?|cache|\.megulit)/i;
@@ -121,22 +125,19 @@ function semanticScenes(dir,root,options) {
       } else yield entry;
     }
   }
-  const tags=new Map();
-  const normalize=tag=>{
-    if(!tags.has(tag))tags.set(tag,language(tag));
-    return tags.get(tag);
-  };
-  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames()).map(scene=>tagScene(scene,normalize));
+  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames()).map(tagScene);
 }
 
 // A translation statement carries its language. Ren'Py's source statements
 // are undeclared ("und"). Establish their language from the actual dialogue
 // and menu text of this script, never from an alias, a folder or a voice.
-function language(tag) {
-  try {
-    const locale=new Intl.Locale(tag);
-    return locale.language && !['und','mul','mis','zxx'].includes(locale.language) ? locale.baseName : '';
-  } catch {return '';}
+function language(tag,text) {
+  if(!tag||!text)return '';
+  const code=aliases.get(tag.toLowerCase().replaceAll('_','-'));
+  if(code)return code;
+  const found=new Set();
+  observe(text,found);
+  return found.size===1?[...found][0]:'';
 }
 // A short response can belong to the established source track only when
 // its writing system also fits. Punctuation alone is never language evidence.
@@ -147,31 +148,36 @@ function writingSystem(tag) {
   return new RegExp('\\p{Script='+new Intl.Locale(tag).maximize().script+'}','u');
 }
 const spoken = row => ['dialogue','narration','choice'].includes(row.kind);
-function tagScene(scene,normalize) {
-  const evidence=new Map(), languages=new Set();
+function tagScene(scene) {
+  const evidence=new Map(), sourceRows=tally();
   for(const row of scene.records) {
     if(!spoken(row))continue;
     const source=row.lang==='und'?row.text:row.sourceText;
-    if(!source||evidence.has(source))continue;
-    const found=new Set();
-    observe(source,found);
-    evidence.set(source,found);
-    for(const lang of found)languages.add(lang);
+    if(!source)continue;
+    if(!evidence.has(source)){
+      const found=new Set();
+      observe(source,found);
+      evidence.set(source,found);
+    }
+    sourceRows.count(evidence.get(source));
   }
-  const only=languages.size===1?[...languages][0]:'';
-  const script=only && writingSystem(only);
+  const {language:dominant,languages}=sourceRows.result();
+  const script=dominant && writingSystem(dominant);
   function tag(row) {
     const source=row.lang==='und'?row.text:row.sourceText;
     const found=evidence.get(source);
-    const original=found?.size===1?[...found][0]:found?.size===0&&script&&script.test(source)?only:'';
-    const primary=row.lang==='und'?original:normalize(row.lang);
+    let original=found?.size===1?[...found][0]:'';
+    // A weak guess in the same writing system must not split an established
+    // source track. Never apply this to explicit translations or mixed rows.
+    if(found?.size<=1&&script&&script.test(source)&&!languages.includes(original))original=dominant;
+    const primary=row.lang==='und'?original:language(row.lang,row.text);
     const tracks=new Map();
     function add(code,value) {
       if(!code||code===primary||!value)return;
       if(tracks.has(code)&&tracks.get(code)!==value)tracks.set(code,null);
       else tracks.set(code,value);
     }
-    for(const [code,value] of Object.entries(row.langs||{}))add(normalize(code),value);
+    for(const [name,value] of Object.entries(row.langs||{}))add(language(name,value),value);
     if(row.sourceText)add(original,row.sourceText);
     row.lang=primary;
     delete row.sourceText;
@@ -201,7 +207,10 @@ function inventory({root,exe}) {
       for(const lang of Object.keys(row.langs||{}))languages.add(lang);
     }
   }
+  // Keep authored variants distinct without advertising a second, generic
+  // edition for a language already represented by a more precise tag.
+  for(const code of languages)if(code.includes('-'))languages.delete(code.split('-')[0]);
   // Static assets do not say which translation the player currently uses.
   return {scriptLanguages:[...languages].sort(),current:''};
 }
-module.exports={semanticVersion:'renpy-languages-v1',semanticSources,semanticScenes,inventory};
+module.exports={semanticVersion:'renpy-languages-v2',semanticSources,semanticScenes,inventory};

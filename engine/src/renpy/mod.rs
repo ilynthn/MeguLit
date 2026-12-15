@@ -91,32 +91,22 @@ impl Document {
 // Only a translate declaration names a track. The folder, interface,
 // character names and voice files are not evidence of a dialogue language.
 fn locale(name: &str) -> Option<String> {
-    let lower = name.to_ascii_lowercase();
-    let tag = match lower.as_str() {
-        "ja" | "jp" | "japanese" | "日本語" => "ja",
-        "en" | "english" => "en",
-        "ko" | "korean" => "ko",
-        "zh_cn" | "zh-hans" | "zh_hans" | "schinese" | "simplified_chinese" | "chinese" | "chinesesimple" => "zh-Hans",
-        "zh_tw" | "zh-hant" | "zh_hant" | "tchinese" | "traditional_chinese" => "zh-Hant",
-        "czech" => "cs", "danish" => "da", "french" => "fr", "italian" => "it",
-        "malay" => "ms", "russian" => "ru", "spanish" => "es", "ukrainian" => "uk",
-        "arabic" => "ar", "dutch" => "nl", "german" => "de", "greek" => "el",
-        "hungarian" => "hu", "indonesian" => "id", "polish" => "pl", "portuguese" => "pt",
-        "brazilian" | "brazilian_portuguese" => "pt-BR",
-        "thai" => "th", "turkish" => "tr", "vietnamese" => "vi",
-        _ => {
-            // Projects may also use a language code with a script or region.
-            // The service canonicalizes these with Intl.Locale.
-            let mut parts = name.split(['_', '-']);
-            let code = parts.next()?;
-            if !(2..=3).contains(&code.len()) || !code.bytes().all(|b|b.is_ascii_alphabetic())
-                || !parts.all(|p|(2..=8).contains(&p.len()) && p.bytes().all(|b|b.is_ascii_alphanumeric())) {
-                return None;
-            }
-            return Some(name.replace('_', "-"));
+    static ALIASES: std::sync::LazyLock<HashMap<String,String>> = std::sync::LazyLock::new(|| {
+        let groups: HashMap<String,Vec<String>> = serde_json::from_str(
+            include_str!("../../../services/original-engines/renpy-languages.json")
+        ).expect("Ren'Py translation aliases");
+        let mut aliases = HashMap::new();
+        for (code, names) in groups {
+            for key in names { aliases.insert(key,code.clone()); }
+            aliases.insert(code.to_ascii_lowercase(),code);
         }
-    };
-    Some(tag.into())
+        aliases
+    });
+    if name.is_empty() || name.eq_ignore_ascii_case("none") { return None; }
+    let key = name.to_ascii_lowercase().replace('_', "-");
+    // Keep unrecognized tracks distinct until the service can observe their
+    // text. A project-defined name must never become a language declaration.
+    Some(ALIASES.get(&key).cloned().unwrap_or_else(||format!("?{name}")))
 }
 
 fn color(value: &str) -> Option<String> {
@@ -253,6 +243,7 @@ struct Details {
 struct Track {
     ids: HashMap<String, Option<String>>,
     sources: HashMap<(String, String), Option<String>>,
+    pairs: HashMap<(String, String), Option<String>>,
     id_details: HashMap<String,Option<Details>>,
 }
 
@@ -268,7 +259,9 @@ impl Track {
         if s.id.is_empty() {return;}
         if !s.original.is_empty() {
             let who=s.original_who.unwrap_or_else(||s.who.clone());
-            remember(&mut self.sources, (who, s.original), &s.id);
+            let pair=(who,s.original);
+            remember(&mut self.sources, pair.clone(), &s.id);
+            remember(&mut self.pairs, pair, &s.text);
         }
         if rich {
             let details=Details {who:s.who,voice:s.audio,args:s.args};
@@ -284,15 +277,24 @@ impl Track {
     fn get(&self, s: &Say) -> Option<&str> {
         self.ids.get(&s.id).and_then(Option::as_deref)
     }
+    fn alternative(&self, s: &Say) -> Option<&str> {
+        if !s.id.is_empty() { return self.get(s); }
+        // Several units may repeat the same line and agree on its text,
+        // without providing a unique id for speaker and voice metadata.
+        self.pairs.get(&(s.who.clone(),s.text.clone()))?.as_deref()
+    }
 }
 
-// Loose Say statements often have no explicit id. A translation's commented
-// original can recover it only when both the speaker and text identify one
-// unit. Never pair by file order or fall back from an explicit, different id.
+// Recover an absent or stale id only when no local track recognizes it.
+// A conflicting id is still a known id: never override it by matching text.
 fn identify(s: &Say, tracks: &Tracks, renamed_ja: &Track) -> Option<String> {
     let pair = (s.who.clone(), s.text.clone());
     let mut ids = tracks.values().filter_map(|t|t.sources.get(&pair));
-    let Some(first) = ids.next() else { return renamed_ja.sources.get(&pair)?.clone(); };
+    let Some(first) = ids.next() else {
+        // A changed id is only recoverable inside the matching script.
+        if !s.id.is_empty() { return None; }
+        return renamed_ja.sources.get(&pair)?.clone();
+    };
     if ids.all(|id|id == first) { first.clone() } else { None }
 }
 
@@ -340,7 +342,8 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
             }
             Event::Say(mut s) => {
                 let base_audio=voice.take();
-                if !s.caption && s.id.is_empty() {
+                if !s.caption && (s.id.is_empty() ||
+                    (!tracks.values().any(|t|t.ids.contains_key(&s.id)) && renamed_ja.renamed(&s).is_none())) {
                     s.id=identify(&s,tracks,renamed_ja).unwrap_or_default();
                 }
                 let translated = if base_jp { None } else if s.caption { japanese(&s.text) }
@@ -396,7 +399,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 } else {
                     for (tag, track) in tracks {
                         if tag == "ja" { continue; }
-                        if let Some(alt) = track.get(&s).and_then(txt) { line.langs.insert(tag.clone(), alt.text); }
+                        if let Some(alt) = track.alternative(&s).and_then(txt) { line.langs.insert(tag.clone(), alt.text); }
                     }
                 }
                 let speaker=cast.get(who);
