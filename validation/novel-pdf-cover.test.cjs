@@ -928,7 +928,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       window.holdPreviewDeadline = () => {
         window.previewHeld = false;
         window.setTimeout = (callback, delay, ...rest) => {
-          if (delay !== PDF_PREVIEW_DEADLINE) return setTimer(callback, delay, ...rest);
+          if (delay !== PDF_PREVIEW_DEADLINE || !document.querySelector('.nr-host[data-reader-opening]')) {
+            return setTimer(callback, delay, ...rest);
+          }
           window.setTimeout = setTimer;
           window.previewHeld = true;
           return 0;
@@ -974,18 +976,20 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     }
 
     // Leave the real deadline running this time. A slow PDF must not block the controls.
-    await waitForReader(browser, 'window.pdfWaiting && Boolean(document.querySelector(".nr-host[data-reader-opening]"))', `
+    const pendingPdf = await waitForReader(browser, 'window.pdfWaiting', `
       const realApi = window.testLibraryApi;
       const blocked = Promise.withResolvers();
       window.testLibraryApi = async (action, args) => {
         if (action === 'novel_pdf') {
-          window.pdfWaiting = true;
+          // Capture this synchronously. A busy renderer can miss every frame before the deadline.
+          window.pdfWaiting = {opening: Boolean(document.querySelector('.nr-host[data-reader-opening]'))};
           await blocked.promise;
         }
         return realApi(action, args);
       };
       window.resumePdf = () => { window.testLibraryApi = realApi; blocked.resolve(); };
       savedDetail.querySelector('[data-nv-read]').click();`);
+    assert.equal(pendingPdf.opening, true, 'the reader initially waits for the cover preview');
     await waitForReader(browser, 'Boolean(document.querySelector(".nr-host:not([data-reader-opening]) .nr-exit-trigger"))');
     assert.equal(await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'), false,
       'the exit control is available without a cover animation while the PDF is still pending');
