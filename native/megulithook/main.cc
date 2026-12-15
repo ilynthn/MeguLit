@@ -1,4 +1,5 @@
 
+#include <climits>
 #include "MinHook.h"
 #include "MeguLitSafeUnhook.h"
 #include "MeguLitCrashWitness.h"
@@ -154,15 +155,30 @@ void CommunicationInitialize(HANDLE hostPipe, HANDLE hookPipe, bool &running)
 	int size = currpath.size();
 	WriteFile(hookPipe, &size, 4, &count, nullptr);
 	WriteFile(hookPipe, currpath.c_str(), 2 * currpath.size(), &count, nullptr);
+	// A broken pipe leaves the old length in size. Only publish a complete
+	// directory listing, and replace the previous host's list on reconnect.
+	std::vector<std::wstring> files;
+	auto readExact = [&](void *data, DWORD bytes)
+	{
+		running = ReadFile(hostPipe, data, bytes, &count, nullptr) && count == bytes;
+		return running;
+	};
 	while (true)
 	{
-		ReadFile(hostPipe, &size, sizeof(size), &count, nullptr);
+		if (!readExact(&size, sizeof(size)))
+			return;
 		if (size == -1)
 			break;
-		std::wstring fname;
-		fname.resize(size);
-		ReadFile(hostPipe, fname.data(), 2 * size, &count, nullptr);
-		checkFileHelperVector.push_back(fname);
+		// A Windows path's UTF-16 byte length must fit in a USHORT.
+		if (size <= 0 || size > USHRT_MAX / sizeof(wchar_t))
+		{
+			running = false;
+			return;
+		}
+		std::wstring fname(size, L'\0');
+		if (!readExact(fname.data(), static_cast<DWORD>(fname.size() * sizeof(wchar_t))))
+			return;
+		files.push_back(std::move(fname));
 	}
 	// 3. hook->host && host->hook
 	// i18n key & result
@@ -173,6 +189,7 @@ void CommunicationInitialize(HANDLE hostPipe, HANDLE hookPipe, bool &running)
 		if (!running)
 			return;
 	}
+	checkFileHelperVector.swap(files);
 	rpc::call<rpc::Id::NotifyPreparedOK>(hookPipe);
 }
 /* MeguLit 2026-11-19: the hook DLL may unload only when no thread runs in it, in a hook stub (they live in the hooks
@@ -211,7 +228,10 @@ DWORD WINAPI Pipe(LPVOID)
 		DWORD mode = PIPE_READMODE_MESSAGE;
 		SetNamedPipeHandleState(hostPipe, &mode, NULL, NULL);
 
-		CommunicationInitialize(hostPipe, hookPipe, running);
+		bool ready = true;
+		CommunicationInitialize(hostPipe, hookPipe, ready);
+		if (!ready)
+			continue;
 		HIJACK();
 		host_connected = true;
 		while (running)
