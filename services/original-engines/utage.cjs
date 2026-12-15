@@ -129,16 +129,37 @@ function colStats(rows,col){
  return {filled,kana,han,punct,avg:filled?len/filled:0};
 }
 
+// Header aliases belong to the same reader that distinguishes actual text
+// columns from commands, voices and lookup keys.
+function languageColumns(h){
+ const named=new Map([
+  ['ja',findCol(h,['japanese','jp','ja','日本語','日文'])],
+  ['zh',findCol(h,['sc','zh-cn','zh-hans','chs','cn','简体中文','简中','chinese','zh'])],
+  ['zh-Hant',findCol(h,['tc','zh-tw','zh-hant','cht','tw','繁体中文','繁中'])],
+  ['en',findCol(h,['english','en','英文','英語'])],
+  ['ko',findCol(h,['korean','ko','kr','한국어','韓国語','韩文'])],
+  ['fr',findCol(h,['fr','french','français'])],
+  ['it',findCol(h,['it','italian','italiano'])],
+  ['de',findCol(h,['de','german','deutsch'])],
+  ['es',findCol(h,['es','spanish','español'])],
+  ['pt',findCol(h,['pt','portuguese','português'])]
+ ]);
+ for(const [index,field] of h.entries()){
+  const match=/^(?:lang(?:uage)?[-_])([a-z]{2,3}(?:[-_][a-z0-9]{2,8})*)$/i.exec(field);
+  if(!match)continue;
+  const code=require('../launch-options.cjs').normalizeLanguage(match[1]);
+  if(code&&!(named.get(code)>=0))named.set(code,index);
+ }
+ return named;
+}
 function pickColumns(rows){
  const hi=rows.findIndex((r,i)=>i<5&&r.some(c=>/^(?:command|text|japanese)$/i.test(String(c||'').trim())));
  if(hi<0)return null;
  const rawH=rows[hi].map(c=>String(c||'').trim()),h=rawH.map(c=>c.toLowerCase());
  const data=rows.slice(hi+1);
  const cCmd=findCol(h,['command']),cArg1=findCol(h,['arg1']),cText=findCol(h,['text']);
- const cJa=findCol(h,['japanese','jp','ja','日本語','日文']);
- const cSc=findCol(h,['sc','zh-cn','zh-hans','chs','cn','简体中文','简中','chinese','zh']);
- const cTc=findCol(h,['tc','zh-tw','zh-hant','cht','tw','繁体中文','繁中']);
- const cEn=findCol(h,['english','en','英文','英語']);
+ const named=languageColumns(h);
+ const cJa=named.get('ja'),cSc=named.get('zh'),cTc=named.get('zh-Hant'),cEn=named.get('en');
  const sJa=cJa>=0?colStats(data,cJa):null;
  const sSc=cSc>=0?colStats(data,cSc):null;
  const sTc=cTc>=0?colStats(data,cTc):null;
@@ -378,5 +399,5 @@ module.exports={
  test:()=>false,
  patchLines:require('./fill.cjs').patchLines,
  foreign,
- _internal:{parseBook,parseChapter,clean,pickColumns,speakerResolver,sameSourceRows,selectBooks},
+ _internal:{parseBook,parseChapter,clean,pickColumns,languageColumns,speakerResolver,sameSourceRows,selectBooks},
 };

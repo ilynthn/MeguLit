@@ -145,7 +145,7 @@ function branches(list,combine){
  return {targets,menus};
 }
 // Every message of one command list: [{kind, text, speaker}] in order. 401/405 rows after their header form one message.
-function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list))return out;
+function messages(list,actors,scene,active,slot){const out=[];if(!Array.isArray(list))return out;
  const plugin=scene&&active?.size?plugins.page(active):null;
  const {targets,menus}=scene?branches(list,plugin?.menuLabel):{};
  for(let i=0;i<list.length;i++){const c=list[i];if(!c||typeof c!=='object')continue;const p=Array.isArray(c.parameters)?c.parameters:[];
@@ -154,7 +154,7 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
   if(c.code===101||c.code===401&&(i===0||![101,401].includes(list[i-1]?.code))){
    const fields=scene?{}:undefined;
    let speaker=c.code===101?messageSpeaker(p[4],actors,fields):'';const rows=[];let j=i+1;if(c.code===401)j=i;
-   while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));j++;}
+   while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));slot?.(list[j].parameters,0);j++;}
    if(scene&&c.code===101){
     fields.page=true;
     if([0,1,2].includes(p[3]))fields.window={position:['top','middle','bottom'][p[3]]};
@@ -172,7 +172,7 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
    scene?.message(pos,text,speaker,null,fields);continue;}
   if(c.code===105){
    const rows=[];
-   while(list[i+1]?.code===405)rows.push(String(list[++i].parameters?.[0]??''));
+   while(list[i+1]?.code===405){rows.push(String(list[++i].parameters?.[0]??''));slot?.(list[i].parameters,0);}
    const window={type:'scroll'};
    if(Number.isInteger(p[0]))window.speed=p[0];
    if(typeof p[1]==='boolean')window.noFast=p[1];
@@ -183,7 +183,7 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
    scene?.message(pos,text,'',null,fields);continue;
   }
   if(c.code===102&&Array.isArray(p[0])){
-   for(const choice of p[0])out.push({kind:'c',text:clean(choice,actors)});
+   for(const [index,choice] of p[0].entries()){out.push({kind:'c',text:clean(choice,actors)});slot?.(p[0],index);}
    if(!scene)continue;
    const group=menus.get(i);
    if(group[0]!==i)continue;
@@ -247,6 +247,102 @@ function pairScene(scene,dirs){let best=null,bestChanged=0;
 function patchDirs(found){const out=new Set();
  for(const d of found.dirs){let names=[];try{names=fs.readdirSync(d);}catch{}if(names.some(DATA_FILE))out.add(d);}
  return [...out];}
+// Only the display text slots visited by the normal event reader can differ.
+// Preserve control sequences, choice order, branch indices and all game logic.
+function eventShape(name,doc){
+ function mask(values,index){
+  const text=values[index];
+  if(typeof text!=='string'||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text))throw Error('RPG_TEXT_INVALID');
+  values[index]=[!!text.trim(),text.match(/\\(?:\w+(?:\[[^\]]*\]|<[^>]*>)?|.)|<[^>]*>/gu)||[]];
+ }
+ for(const {list} of lists(name,doc)){
+  if(!Array.isArray(list))throw Error('RPG_EVENT_INVALID');
+  const choices=new Map();
+  // The editor repeats each choice label on its corresponding branch. Only
+  // mask a repeat that agrees with its own menu and branch definition.
+  for(const cmd of list){
+   const p=cmd.parameters;
+   if(cmd.code===102)choices.set(cmd.indent,p[0]);
+   if(cmd.code===404)choices.delete(cmd.indent);
+   if(cmd.code===402&&p.length>1){
+    if(!Number.isSafeInteger(p[0])||choices.get(cmd.indent)?.[p[0]]!==p[1])throw Error('RPG_BRANCH_INVALID');
+    mask(p,1);
+   }
+  }
+  messages(list,[],null,null,mask);
+ }
+ return JSON.stringify(doc);
+}
+function editions(dir,base){
+ const found=new Set(),{protectedPath}=require('../../core/save-path.cjs');
+ function visit(folder,depth){
+  for(const item of fs.readdirSync(folder,{withFileTypes:true})){
+   if(!item.isDirectory()||item.isSymbolicLink()||item.name.startsWith('.')||protectedPath(item.name))continue;
+   const child=path.join(folder,item.name);
+   if(depth===0&&/^(?:languages?|locali[sz]ation|translations?|patches|data|www)$/i.test(item.name))visit(child,depth+1);
+   const d=isDataDir(child)?child:dataDir(child);
+   if(d&&d!==base)found.add(d);
+   if(found.size>16)throw Error('RPG_EDITION_LIMIT');
+  }
+ }
+ visit(dir,0);return found;
+}
+function launchPlan(dir,{originals,active}){
+ const base=dataDir(dir);if(!base)return null;
+ const tx=require('../../core/launch-script-transaction.cjs'),{evidence}=require('./rpgmaker-language.cjs');
+ const rel=file=>path.relative(dir,file).split(path.sep).join('/');
+ const names=sceneFiles(base);
+ if(!names.length||names.length>2048)return null;
+ const sources=new Map(),ambiguous=new Set();
+ let budget=256<<20;
+ function load(d,name){
+  const file=path.join(d,name),bytes=originals.get(file)||tx.readLocal(dir,rel(file),Math.min(32<<20,budget));
+  if((budget-=bytes.length)<0)throw Error('RPG_EDITION_LIMIT');
+  return bytes;
+ }
+ function readEdition(d){
+  if(JSON.stringify(sceneFiles(d))!==JSON.stringify(names))return null;
+  const scenes=[],shapes=[],files=new Map();
+  for(const name of ['System.json','MapInfos.json']){
+   const bytes=load(d,name);if(!readJson(bytes))return null;
+   shapes.push([name,tx.sha(bytes)]);
+  }
+  for(const name of names){
+   const bytes=load(d,name),scene=parse(bytes);
+   scenes.push({name,...scene});files.set(name,tx.sha(bytes));
+   shapes.push([name,tx.sha(eventShape(name,readJson(bytes))),scene.keys]);
+  }
+  return {...evidence({dir:d,scenes}),files,d,edition:'rpgmaker:'+tx.sha(JSON.stringify(shapes)),
+   anchors:shapes.slice(0,2).map(([name,sha256])=>({file:rel(path.join(d,name)),sha256}))};
+ }
+ const first=readEdition(base);if(!first)return null;
+ const {edition}=first,script=new Set(first.languages);
+ if(first.language)sources.set(first.language,first);
+ for(const other of editions(dir,base)){
+  let pack;try{pack=readEdition(other);}catch{continue;}
+  if(!pack||pack.edition!==edition)continue;
+  for(const code of pack.languages)script.add(code);
+  if(!pack.language)continue;
+  const prev=sources.get(pack.language);
+  if(prev&&names.some(name=>pack.files.get(name)!==prev.files.get(name)))ambiguous.add(pack.language);
+  else sources.set(pack.language,pack);
+ }
+ for(const code of ambiguous)sources.delete(code);
+ const languages=sources.has(first.language)&&sources.size>1?[...sources.keys()].sort():[];
+ function build(language){
+  if(!languages.includes(language))throw Error('LAUNCH_LANGUAGE_UNAVAILABLE');
+  const selected=sources.get(language),writes=[];
+  for(const name of names){
+   const originalSha256=first.files.get(name);
+   if(selected.files.get(name)===originalSha256)continue;
+   const next=tx.readLocal(dir,rel(path.join(selected.d,name)),32<<20);
+   if(tx.sha(next)!==selected.files.get(name))throw Error('LAUNCH_SCRIPT_CONFLICT');
+   writes.push({file:rel(path.join(base,name)),originalSha256,next});
+  }
+  return writes;
+ }
+ return {edition,languages,scriptLanguages:[...script].sort(),current:active?.language||first.language,build,anchors:first.anchors};
+}
 const rpgmaker={
  id:'rpgmaker',hint:'www\\data（或 data）文件夹',
  scenes(dir){const d=dataDir(dir);if(!d)return [];const actors=actorNames(d);return sceneFiles(d).map(f=>({name:f,read:wrap(f,path.join(d,f),actors)}));},
@@ -256,7 +352,7 @@ const rpgmaker={
  patchLines(base,found){const dirs=patchDirs(found);let any=false;
   const list=base.map(scene=>{const lines=pairScene(scene,dirs);if(!lines)return scene;any=true;return {...scene,patched:true,lines};});
   return any?list:null;},
- dataDir,clean,messages,
+ dataDir,clean,messages,launchPlan,
 };
 function eventModels(files,active){
  const models=[];

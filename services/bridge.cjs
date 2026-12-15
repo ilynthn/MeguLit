@@ -120,7 +120,7 @@ const LAUNCH_MILESTONES={prepare:.08,features:.16,'process-check':.26,request:.3
 const launchProgress=new Map();
 function markLaunch(id,key,extra={}){const p=LAUNCH_MILESTONES[key];if(p===undefined&&!extra.state)return;const prev=launchProgress.get(id);const keep=prev&&!extra.state&&prev.state==='run'&&prev.p>p?prev.p:p;
  launchProgress.set(id,{p:extra.state==='failed'?(prev?.p||0):keep,key,state:extra.state||(key==='ready'?'done':'run'),error:extra.error||'',at:Date.now(),next:Object.values(LAUNCH_MILESTONES).find(v=>v>keep)||1});}
-async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redirected=false,launchToken,playOnly=false}={}) {
+async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redirected=false,launchToken,playOnly=false,prepareScripts}={}) {
   const disabled=()=>playOnly||require('../core/library-mode.cjs').libraryOnly(root);
   const game=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);
   if(!game)throw Error('GAME_NOT_FOUND');
@@ -138,7 +138,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
-  launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken);
+  launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
   stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(disabled()&&(!playOnly||!runtime?.setLaunchMode))await runtime?.stopReading?.();
   let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};
   /* 2026-12-08 a Switch game in yuzu (or a fork): the emulator starts it with -g <game file> (services/emulator-games.cjs) */
@@ -236,6 +236,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     });
   }
   if(emulatorPlan?.missing)throw Error('EMULATOR_GAME_FILE_UNKNOWN');if(emulatorPlan){require('./emulator-games.cjs').setCurrent(game.executable,emulatorPlan.identity);trace('emulator-game-file',{ext:path.extname(emulatorPlan.file).toLowerCase()});}
+  if(prepareScripts&&!retried&&!emulatorPlan)await prepareScripts(gameDir);
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
@@ -1017,8 +1018,10 @@ async function dispatch(request,runtime=null) {
       case 'owner_test_status':return require('../core/owner-tests.cjs').status(root);
       case 'launch_progress':return launchProgress.get(String(request.id))||{p:0,state:'idle',next:.08};
       case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled);
-      case 'launch_options':return require('./launch-options.cjs').get(db,root,String(request.id));
-      case 'launch_options_save':return require('./launch-options.cjs').save(db,root,String(request.id),request);
+      case 'launch_options':return request.includeScripts===true?
+        await require('./launch-options.cjs').details(db,root,runtime,String(request.id)):
+        require('./launch-options.cjs').get(db,root,String(request.id));
+      case 'launch_options_save':return require('./launch-options.cjs').save(db,root,String(request.id),request,runtime);
       case 'launch_prepare':{
         if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
         const choice=require('./launch-options.cjs').resolve(db,root,String(request.id),request);
