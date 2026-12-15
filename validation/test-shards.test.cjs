@@ -235,6 +235,8 @@ test('a CI shard runs an indirect browser fixture without competing test-file wo
   const env = { ...process.env, RUNNER_TEMP: dir, TEMP: dir, TMP: dir, MEGULIT_ROOT: dir, MEGULIT_WORK: dir,
     GITHUB_EVENT_NAME: 'pull_request' };
   delete env.NODE_TEST_CONTEXT;
+  // A pull request run sets MEGULIT_TEST_LIST to its own selection; this fixture suite is not in it.
+  delete env.MEGULIT_TEST_LIST;
   delete env.PSModulePath;
   execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'run.ps1'],
     { cwd: dir, env, windowsHide: true, stdio: 'pipe' });
