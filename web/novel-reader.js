@@ -5,7 +5,7 @@ import { createReaderCurl, stopReaderTurn, turnReaderPage } from './novel-reader
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
 import { lookupHost, sentenceAt } from './lookup-host.js';
-import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, sourceText } from './novel-translation-source.js';
+import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { bookRef, openBookArchive } from './book-archive.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
@@ -959,7 +959,7 @@ export async function openReader(host, ctx) {
       const { annotations } = data;
       const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null,
         ruby: annotations?.paragraphs, words: annotations?.words, allRuby: Boolean(annotations) };
-      if (!plainText && bilingualEnabled() && hasLocalEdition() && localMode()) void loadLocal(prepared);
+      if (!plainText && bilingualEnabled() && hasLocalEdition() && sourceChoice(prepared).source === 'edition') void loadLocal(prepared);
       prepared.markup = await chapterMarkup(data, plainText);
       if (!prepared.markup) return null;
       entry.ready = prepared;
@@ -1307,7 +1307,8 @@ export async function openReader(host, ctx) {
         const aligned = localMode() && prepared.alignedParts?.get(paragraph)?.get(start);
         let translation = '';
         if (translationNode && !translationNode.hidden) {
-          if (start === 0 && end === source.length) translation = translationNode.textContent.trim();
+          if (start === 0 && end === source.length) translation = localMode()
+            ? prepared.aligned?.get(paragraph) || '' : translationNode.textContent.trim();
           else if (aligned?.end === end) translation = aligned.text;
         }
         yield { key: `${index}:${paragraph}:${start}`, text, translation, chapterIdx: index,
@@ -1364,11 +1365,11 @@ export async function openReader(host, ctx) {
       /^(?:zh|chi|zho|cmn)/i.test(edition.languages) && ['epub', 'txt'].includes(edition.format));
   }
 
-  /* 一本书一种来源（web/novel-translation-source.js）：用户在阅读设置里选了就按选的；自动时有能对齐的汉化用汉化，否则用用户配置的
-     翻译 API，没配 API 就不显示译文、提示去配置，不再退回免费机翻。对齐那边给出本章 perfect:false 时这一章不算能对齐。 */
-  const sourceChoice = () => chooseSource({
+  /* 本地书每章一种来源（web/novel-translation-source.js）：用户在阅读设置里选了就按选的；自动时有能对齐的汉化用汉化，否则用用户配置的
+     翻译 API，没配 API 保留汉化和空缺。对齐返回前先等汉化，不提前请求付费翻译。 */
+  const sourceChoice = (prepared = currentChapter) => chooseSource({
     choice: Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto',
-    human: hasLocalEdition() && currentChapter?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
+    human: hasLocalEdition() && prepared?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
     /* 付费 API 只自动用在日文书上；英文书等照旧用免费机翻 */
     japanese: isJapaneseBook() || !bookLang.trim() });
   const translationMode = () => sourceChoice().source;
@@ -1377,30 +1378,92 @@ export async function openReader(host, ctx) {
   const machineKey = (mode, source, key) => [mode, source.idx, key, machineTarget()].join(':');
 
   function loadLocal(prepared) {
-    prepared.local ??= api('novel_bilingual', { id, index: prepared.data.idx }).then(async result => {
-      if (typeof result?.perfect === 'boolean') prepared.perfect = result.perfect;
-      const groups = new Map();
-      let started = performance.now();
-      for (const [key, text] of Object.entries(result?.sentences || {})) {
-        if (!alive || exiting) return;
-        const [index, start] = key.split(':').map(Number);
-        if (!groups.has(index)) groups.set(index, []);
-        groups.get(index).push([start, text]);
-        if (performance.now() - started > 6) {
-          await yieldReaderWork();
-          started = performance.now();
-        }
-      }
-      prepared.aligned = new Map();
-      prepared.alignedParts = new Map();
-      for (const [index, parts] of groups) {
-        parts.sort((a, b) => a[0] - b[0]);
-        prepared.aligned.set(index, parts.map(([, text]) => text).join(''));
-        prepared.alignedParts.set(index, new Map(parts.map(([start, text], i) =>
-          [start, { end: parts[i + 1]?.[0] ?? prepared.data.paragraphs[index]?.length, text }])));
-      }
-    }).catch(() => { prepared.aligned = new Map(); });
+    prepared.local ??= api('novel_bilingual', { id, index: prepared.data.idx })
+      .then(result => applyLocal(prepared, result))
+      .catch(() => { prepared.aligned = new Map(); prepared.perfect = false; });
     return prepared.local;
+  }
+
+  async function applyLocal(prepared, result) {
+    const groups = new Map();
+    const corrected = new Set(result.corrected);
+    const gaps = new Set(result.missing);
+    let started = performance.now();
+    for (const key of [...Object.keys(result.sentences || {}), ...gaps]) {
+      if (!alive || exiting) return;
+      const [index, start] = key.split(':').map(Number);
+      if (!groups.has(index)) groups.set(index, []);
+      groups.get(index).push({ start, key, text: result.sentences[key] || '', editable: gaps.has(key) || corrected.has(key) });
+      if (performance.now() - started > 6) {
+        await yieldReaderWork();
+        started = performance.now();
+      }
+    }
+    prepared.target = result.target;
+    prepared.perfect = humanAligned(result);
+    prepared.aligned = new Map();
+    prepared.alignedParts = new Map();
+    for (const [index, parts] of groups) {
+      parts.sort((a, b) => a.start - b.start);
+      prepared.aligned.set(index, parts.map(part => part.text).join(''));
+      prepared.alignedParts.set(index, new Map(parts.map((part, i) =>
+        [part.start, { ...part, end: parts[i + 1]?.start ?? prepared.data.paragraphs[index]?.length }])));
+    }
+  }
+
+  function editTranslation(index, part) {
+    const prepared = currentChapter;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'nr-edit-translation';
+    dialog.innerHTML = `<form><label><span lang="ja"></span><textarea maxlength="4000" autofocus></textarea></label>
+      <div><button type="button">${esc(sourceWords.cancelFix)}</button><button type="submit">${esc(sourceWords.saveFix)}</button></div></form>`;
+    dialog.querySelector('span').textContent = prepared.data.paragraphs[index].slice(part.start, part.end);
+    const input = dialog.querySelector('textarea');
+    input.value = part.text;
+    input.placeholder = part.text ? sourceWords.clearFix : sourceWords.fix;
+    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    dialog.onkeydown = event => event.stopPropagation();
+    dialog.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      const save = dialog.querySelector('[type=submit]');
+      save.disabled = true;
+      try {
+        const correction = { target: prepared.target, key: part.key, text: input.value };
+        const result = await api('novel_bilingual', { id, index: prepared.data.idx, correction });
+        if (result.target !== prepared.target) throw Error();
+        await applyLocal(prepared, result);
+        dialog.close();
+        if (alive && !exiting && prepared === currentChapter) {
+          withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
+        }
+      } catch { save.disabled = false; toast(sourceWords.fixFailed); }
+    };
+    root.append(dialog);
+    dialog.showModal();
+  }
+
+  function paintLocal(index, text, reserve) {
+    const parts = currentChapter.alignedParts?.get(index);
+    if (!parts || ![...parts.values()].some(part => part.editable))
+      return paintTranslation(index, text, 'zh', !reserve && !text);
+    const node = translationNodes.get(index);
+    if (!node) return false;
+    node.lang = 'zh';
+    node.hidden = false;
+    node.replaceChildren();
+    for (const part of parts.values()) {
+      if (!part.editable) { node.append(part.text); continue; }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = part.text ? 'nr-corrected' : 'nr-retry';
+      button.title = sourceWords.fix;
+      button.textContent = part.text || sourceWords.gap;
+      button.onclick = () => editTranslation(index, part);
+      node.append(button);
+    }
+    if (historyPage) historyPage.dirty = true;
+    return true;
   }
 
   function configureTranslationLayout() {
@@ -1414,10 +1477,10 @@ export async function openReader(host, ctx) {
   function showSourceNotice() {
     const box = root.querySelector('[data-nr-source-notice]');
     const { source, notice } = sourceChoice();
-    const kind = bilingualEnabled() && notice === 'configure' ? (source === 'none' || source === 'api' ? 'noTranslation' : 'partialEdition') : '';
+    const kind = bilingualEnabled() && notice === 'configure' ? (source === 'none' || source === 'api' ? 'noTranslation' : 'localPartial') : '';
     box.hidden = !kind || noticeDismissed === kind;
     if (box.hidden) return;
-    const text = apiRefused ? sourceWords[apiRefused === 'balance' ? 'refusedBalance' : 'refusedKey'] : sourceWords[kind];
+    const text = apiRefused && kind !== 'localPartial' ? sourceWords[apiRefused === 'balance' ? 'refusedBalance' : 'refusedKey'] : sourceWords[kind];
     box.innerHTML = `<p>${esc(text)}</p><div>${openSettings ? `<button type="button" data-nr-configure>${esc(sourceWords.configure)}</button>` : ''}<button type="button" data-nr-dismiss>${esc(sourceWords.dismiss)}</button></div>`;
     box.querySelector('[data-nr-configure]')?.addEventListener('click', () => { void exit(); openSettings('translation'); });
     box.querySelector('[data-nr-dismiss]').addEventListener('click', () => { noticeDismissed = kind; box.hidden = true; });
@@ -1477,8 +1540,12 @@ export async function openReader(host, ctx) {
     return true;
   }
   /* 预读下一章时顺带翻译它的开头（阅读设置里可以关，默认开，和游戏侧的剧本预翻译一样） */
-  function prefetchTranslation(prepared) {
-    if (prefs.prefetchTranslate === false || !bilingualEnabled() || translationMode() !== 'api') return;
+  async function prefetchTranslation(prepared) {
+    if (prefs.prefetchTranslate === false || !bilingualEnabled()) return;
+    const current = currentChapter;
+    if (hasLocalEdition() && sourceChoice(prepared).source === 'edition') await loadLocal(prepared);
+    if (!alive || exiting || current !== currentChapter || !bilingualEnabled() ||
+        prefs.prefetchTranslate === false || sourceChoice(prepared).source !== 'api') return;
     const items = (prepared?.data.paragraphs || []).map((text, index) => ({ index, text: String(text || '').trim() }))
       .filter(item => item.text && !translations.has(machineKey('api', prepared.data, item.index))).slice(0, 12);
     if (!items.length) return;
@@ -1490,8 +1557,9 @@ export async function openReader(host, ctx) {
   function paintTranslation(index, text, lang, hidden) {
     const node = translationNodes.get(index);
     if (!node) return false;
-    const changed = node.textContent !== text || node.hidden !== hidden || node.lang !== lang;
-    if (node.textContent !== text) node.textContent = text;
+    const replace = node.childElementCount > 0 || node.textContent !== text;
+    const changed = replace || node.hidden !== hidden || node.lang !== lang;
+    if (replace) node.textContent = text;
     if (node.hidden !== hidden) node.hidden = hidden;
     if (node.lang !== lang) node.lang = lang;
     if (changed && text && historyPage) historyPage.dirty = true;
@@ -1509,7 +1577,7 @@ export async function openReader(host, ctx) {
     for (const index of translationNodes.keys()) {
       const text = (edition ? aligned?.get(index) : translations.get(machineKey(mode, chapter, index))) || '';
       if (!text && mode === 'api' && failedKeys.has(machineKey(mode, chapter, index))) { paintRetry(index); continue; }
-      if (paintTranslation(index, text, lang, !reserve && !text)) dirty = true;
+      if (edition ? paintLocal(index, text, reserve) : paintTranslation(index, text, lang, !reserve && !text)) dirty = true;
     }
     appliedLocal = edition ? aligned : null;
     return dirty;
@@ -1576,23 +1644,32 @@ export async function openReader(host, ctx) {
   function requestLocalPaint() {
     if (!bilingualEnabled() || !localMode() || !hasLocalEdition() || !currentChapter) return;
     const prepared = currentChapter;
-    const isCurrent = () => alive && !exiting && bilingualEnabled() && localMode() && currentChapter === prepared;
     void loadLocal(prepared).then(() => {
-      if (!isCurrent() || appliedLocal === prepared.aligned) return;
+      if (!alive || exiting || currentChapter !== prepared || !bilingualEnabled()) return;
+      if (!localMode()) {
+        // Prefetched translations may already be cached when alignment finishes.
+        if (translationMode() === 'api') putTranslations();
+        scheduleTranslation();
+        return;
+      }
+      showSourceNotice();
+      if (appliedLocal === prepared.aligned) return;
       appliedLocal = prepared.aligned;
       for (const { paragraph } of visibleParagraphs()) {
         const index = Number(paragraph.dataset.i);
         const text = prepared.aligned.get(index);
-        if (text) paintTranslation(index, text, 'zh', false);
+        if (text != null) paintLocal(index, text, true);
       }
-      const remaining = prepared.aligned.entries();
+      const aligned = prepared.aligned;
+      const remaining = aligned.entries();
       cancelIdleCallback(localPaintTask);
       function paintBatch(deadline) {
-        if (!isCurrent()) return;
+        if (!alive || exiting || currentChapter !== prepared || !bilingualEnabled() || !localMode() ||
+            prepared.aligned !== aligned) return;
         for (let count = 0; count < 48 && (count === 0 || deadline.timeRemaining() > 2); count++) {
           const item = remaining.next();
           if (item.done) return;
-          if (item.value[1]) paintTranslation(item.value[0], item.value[1], 'zh', false);
+          paintLocal(item.value[0], item.value[1], true);
         }
         localPaintTask = requestIdleCallback(paintBatch, { timeout: 120 });
       }
@@ -1866,7 +1943,7 @@ export async function openReader(host, ctx) {
       const back = panelEl.querySelector('.nr-custom-back');
       glass.mountSettings(back.parentElement, back);
       back.onclick = backToSettings;
-      /* 「自动」（按 web/novel-translation-source.js 选，一本书一种来源）、预读时顺带翻译、书本档案 */
+      /* 「自动」（按 web/novel-translation-source.js 选，本地书每章一种来源）、预读时顺带翻译、书本档案 */
       const choiceGroup = panelEl.querySelector('.nr-translation-choice');
       if (choiceGroup) {
         choiceGroup.insertAdjacentHTML('afterbegin', `<button type="button" data-setting="translationSource" data-value="auto">${esc(sourceWords.trAuto)}</button>`);

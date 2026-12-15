@@ -2003,6 +2003,13 @@ body.nv-reading-body {
 .novel-reader button:focus-visible { outline: 2px solid var(--nr-focus, #a66a43); outline-offset: -2px; }
 .nr-book-search input:focus-visible { outline: none; }
 .nr-paragraph-translation { display: none; }
+.nr-corrected { padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: .2em; cursor: pointer; }
+.nr-edit-translation { width: min(28rem, 90vw); padding: 20px; border: 0; border-radius: 16px; color: var(--nr-ink); background: var(--nr-paper); }
+.nr-edit-translation::backdrop { background: rgb(0 0 0 / .25); }
+.nr-edit-translation textarea { display: block; width: 100%; margin-block: 16px; min-height: 6em; padding: 8px; color: inherit; background: var(--nr-chip); font: inherit; }
+.nr-edit-translation div { display: flex; justify-content: flex-end; gap: 8px; }
+.nr-edit-translation button { padding: 8px 16px; border-radius: 12px; background: var(--nr-chip); color: inherit; }
+.nr-edit-translation button[type=submit] { background: var(--nr-pressed); }
 .novel-reader[data-bilingual="true"] .nr-paragraph-translation:not([hidden]) {
   display: block;
   margin-block-end: .85em;
@@ -2968,7 +2975,12 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-pdf[data-pdf-mode^="flow-"] .nv-pdf-sheet > canvas { box-shadow: none; }
 .nv-pdf:is([data-pdf-mode="flow-ltr"],[data-pdf-mode="flow-rtl"]) .nv-comic-line-hit { touch-action: pan-x; }
 .nv-pdf-stage [hidden] { display: none; }
-.nv-comic-layer { position: absolute; inset: 0; pointer-events: none; }
+.nv-comic-layer { position: absolute; inset: 0; pointer-events: none; container-type: inline-size; }
+.nv-comic-ruby {
+  position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  user-select: none; white-space: nowrap; line-height: 1; font-weight: 600; color: #181818;
+  paint-order: stroke fill; -webkit-text-stroke: .24em white;
+}
 .nv-pdf-stage canvas.nv-pair-page {
   position: absolute; inset: 0; opacity: 0; box-shadow: none; pointer-events: none;
   transition: opacity 120ms ease;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 2026-12-08 小说的译文来源：一本书（网文按一话）只用一种来源，不混排。店主：「不要再这种了（机翻和对不上的哔哩汉化混在一起）……
+/* 2026-12-08 小说的译文来源：本地书按章、网文按话只用一种来源，不混排。店主：「不要再这种了（机翻和对不上的哔哩汉化混在一起）……
    那种确实没有汉化的，就用用户设置的 API」。书架阅读器（web/novel-reader.js）和网文对照阅读（web/novel-web.js）都按这里选。
 
    自动（用户没指定）时，日文书：
@@ -10,7 +10,7 @@
    英文书和其他语言的书（付费 API 只给日文书自动用）：照旧，有汉化用汉化，否则免费机翻（google）。
    免费机翻（google）和本地模型（model）在日文书上只在用户在阅读设置里亲自选了时用，界面上标「机翻」。
 
-   「能完美对齐」= 每句日文都有确定的对应；汉化版多出来的段落（增删段）不插进正文，不算对不齐。判定归对齐那边（另一个会话在做）：
+   「能完美对齐」= 每句日文都有确定的对应；汉化版多出来的段落（增删段）不插进正文，不算对不齐。判定由对齐服务给出：
    它在对齐结果里给 perfect（true / false）时以它为准；没给时按现有可用性判断：书架书有中文版就算；网文这一话配上了中文、
    哔哩给了整话、没有「无对应汉化」的日文段落（missing 为 0）才算。 */
 
@@ -50,16 +50,22 @@ export const TRANSLATION_SETTINGS_SAVED = 'megulit:translation-settings-saved';
 /* 阅读器里和来源有关的文字（三语）。trGoogle 盖掉阅读器原来的「谷歌翻译」：免费机翻要标明是机翻 */
 export const sourceText = {
   zh: { trGoogle: '机翻（谷歌）', trApi: 'API 翻译', trAuto: '自动', noTranslation: '这本书没有汉化，也还没有配置翻译 API，所以不显示译文。',
+    gap: '缺译 · 补译', clearFix: '留空保存可撤销补译', fix: '校订译文', saveFix: '保存', cancelFix: '取消', fixFailed: '校订保存失败',
+    localPartial: '点「缺译」可以补上译文。配置翻译 API 后，汉化不完整的章节会整章使用 API 翻译。',
     partialEdition: '汉化和原文对不齐的地方空着；配置翻译 API 后，没有完整汉化的书会整本改用你的 API 翻译。', configure: '去配置翻译 API', dismiss: '知道了',
     translationFailed: '翻译 API 这次没有返回译文：', retry: '这段没取到译文 · 点一下重试', prefetch: '预读下一章时顺带翻译', bookMemory: '书本档案', machineMark: '机翻',
     refusedKey: '翻译 API 拒绝了请求：API 密钥无效，或没有所选模型的权限，所以这里没有译文。请到翻译设置里检查密钥和模型。',
     refusedBalance: '翻译 API 拒绝了请求：账户余额不足，所以这里没有译文。请充值，或在翻译设置里换一个 API。' },
   en: { trGoogle: 'Machine (Google)', trApi: 'API translation', trAuto: 'Auto', noTranslation: 'This book has no human translation and no translation API is set up, so no translation is shown.',
+    gap: 'Missing · Add translation', clearFix: 'Save an empty field to remove this translation', fix: 'Edit translation', saveFix: 'Save', cancelFix: 'Cancel', fixFailed: 'Could not save translation',
+    localPartial: 'Select a missing translation to fill it in. With a translation API configured, incomplete chapters use it throughout.',
     partialEdition: 'Paragraphs the human translation does not match stay empty. Once a translation API is set up, books without a complete translation are translated with it.', configure: 'Set up a translation API', dismiss: 'Got it',
     translationFailed: 'The translation API returned nothing this time: ', retry: 'No translation this time · tap to retry', prefetch: 'Translate the next chapter while preloading it', bookMemory: 'Book profile', machineMark: 'Machine',
     refusedKey: 'The translation API refused the request: the API key is invalid or has no access to the chosen model, so no translation is shown. Check the key and model in the translation settings.',
     refusedBalance: 'The translation API refused the request: the account is out of balance, so no translation is shown. Top it up, or choose another API in the translation settings.' },
   ja: { trGoogle: '機械翻訳（Google）', trApi: 'API 翻訳', trAuto: '自動', noTranslation: 'この本には翻訳版がなく、翻訳 API も未設定のため訳文を表示しません。',
+    gap: '未訳・訳を追加', clearFix: '空欄で保存すると追加した訳を削除します', fix: '訳文を修正', saveFix: '保存', cancelFix: 'キャンセル', fixFailed: '訳文を保存できませんでした',
+    localPartial: '「未訳」から訳文を追加できます。翻訳 API を設定すると、未訳のある章は章全体が API 翻訳になります。',
     partialEdition: '翻訳版と原文が合わない段落は空欄です。翻訳 API を設定すると、完全な翻訳版のない本はその API で翻訳します。', configure: '翻訳 API を設定する', dismiss: '閉じる',
     translationFailed: '翻訳 API から訳文が返りませんでした：', retry: '訳文を取得できませんでした · タップで再試行', prefetch: '次の章を先読みするときに翻訳もする', bookMemory: '本のプロフィール', machineMark: '機械翻訳',
     refusedKey: '翻訳 API がリクエストを拒否しました。API キーが無効か、選んだモデルの権限がないため、訳文を表示できません。翻訳設定でキーとモデルを確認してください。',

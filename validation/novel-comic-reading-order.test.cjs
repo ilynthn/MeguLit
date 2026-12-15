@@ -158,6 +158,15 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
             if (!args.data) return answer({ available:true });
             return answer({ available:true, regions:args.page === 1 ? vertical : horizontal });
           }
+          if (action === 'novel_annotate') {
+            const learning = { installed: () => true, tokenize(text) {
+              const surface = text.includes('医学') ? '医学' : '手術';
+              const start = text.indexOf(surface);
+              return [{ start, end: start + 2, surface, pos: '名詞', readingSource: 'dictionary',
+                reading: surface === '医学' ? 'イガク' : 'シュジュツ' }];
+            } };
+            return answer(await dispatch({ action, ...args }, { root, db, runtime: { learning: () => learning } }));
+          }
           if (action === 'tokenize') return answer([]);
           if (action === 'daily_translate') return answer({ texts:[] });
           if (action === 'novel_pdf_battery') return answer({ percent:72 });
@@ -209,9 +218,21 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
       .filter(button => button.ariaLabel === ${JSON.stringify(verticalSentence)}).length`), 4, '四列各有一个点读区，读出同一句');
     assert.equal(await browser.evaluate(status), '');
 
+    const toggle = "document.querySelector('[data-comic-ruby]')";
+    const ruby = page => `document.querySelector('[data-pdf-sheet="${page}"] .nv-comic-ruby')`;
+    assert.equal(await browser.evaluate(toggle + '?.ariaPressed'), 'false');
+    assert.equal(await browser.evaluate('!!' + ruby(1)), false);
+    await browser.evaluate(toggle + '.click()');
+    await waitForReader(browser, ruby(1) + '?.textContent === "いがく"');
+    assert.deepEqual(await browser.evaluate(`[getComputedStyle(${ruby(1)}).writingMode, getComputedStyle(${ruby(1)}).pointerEvents]`),
+      ['vertical-rl', 'none']);
     await browser.evaluate('turn("ArrowRight");true');
     await waitForReader(browser, `[...document.querySelectorAll('[data-pdf-sheet="2"] .nv-comic-line-hit')]
       .filter(button => button.ariaLabel === ${JSON.stringify(horizontalSentence)}).length === 3`);
+    await waitForReader(browser, ruby(2) + '?.textContent === "しゅじゅつ"');
+    assert.equal(await browser.evaluate('getComputedStyle(' + ruby(2) + ').writingMode'), 'horizontal-tb');
+    await browser.evaluate(toggle + '.click()');
+    assert.equal(await browser.evaluate('document.querySelectorAll(".nv-comic-ruby").length'), 0);
     assert.equal(generalRequests, 0);
   } finally {
     await browser?.stop();

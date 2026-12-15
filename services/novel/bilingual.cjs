@@ -6,7 +6,9 @@ const path = require('node:path');
 const { isMainThread, parentPort, Worker, workerData } = require('node:worker_threads');
 const { languageOf } = require('./editions.cjs');
 
-const version = 5;
+const { key: titleKey } = require('./webnovel/match.cjs');
+const { kanjiNumber, features: languageFeatures } = require('./webnovel/align.cjs');
+const version = 6;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -108,26 +110,24 @@ function sentenceSpans(paragraph, segmenter) {
   });
 }
 
-function units(chapters, locale, counterparts) {
+function units(chapter, locale, counterpart) {
   const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
   const translated = locale === 'zh';
-  return chapters.flatMap(chapter => {
-    // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
-    const preserveBreaks = chapter.paragraphs.length === counterparts.get(chapter.idx)?.paragraphs.length;
-    return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
-      const spans = sentenceSpans(text, segmenter);
-      return spans.flatMap(({ text, index }, i) => {
-        if (!text || (translated && editorialHeading.test(text))) return [];
-        const normalized = text.normalize('NFKC');
-        const position = positions.findLast(position => position.start <= index);
-        return [{
-          chapter: chapter.idx, paragraph: position.index, start: index - position.start, text, tokens: features(text),
-          length: Math.max(1, [...text].length),
-          dialogue: /^[「『“‘«"]/u.test(text),
-          emphatic: /[!?][」』”’»"\s]*$/u.test(normalized),
-          paragraphStart: i === 0, paragraphEnd: i === spans.length - 1
-        }];
-      });
+  // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
+  const preserveBreaks = chapter.paragraphs.length === counterpart?.paragraphs.length;
+  return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
+    const spans = sentenceSpans(text, segmenter);
+    return spans.flatMap(({ text, index }, i) => {
+      if (!text || (translated && editorialHeading.test(text))) return [];
+      const normalized = text.normalize('NFKC');
+      const position = positions.findLast(position => position.start <= index);
+      return [{
+        chapter: chapter.idx, paragraph: position.index, start: index - position.start, text, tokens: features(text),
+        length: Math.max(1, [...text].length),
+        dialogue: /^[「『“‘«"]/u.test(text),
+        emphatic: /[!?][」』”’»"\s]*$/u.test(normalized),
+        paragraphStart: i === 0, paragraphEnd: i === spans.length - 1
+      }];
     });
   });
 }
@@ -144,7 +144,7 @@ function pairCost(source, target, ratio) {
   return length * 2.2 + Math.max(0, length - .75) * 2.7 + structure - Math.min(.8, overlap);
 }
 
-function alignGap(ja, zh, ratio, bounded) {
+function alignGap(ja, zh, ratio, bounded, anchored) {
   const n = ja.length;
   const m = zh.length;
   if (!n || !m || (!bounded && (m / n < .58 || m / n > 1.65))) return [];
@@ -202,26 +202,103 @@ function alignGap(ja, zh, ratio, bounded) {
   const pairs = [];
   for (let i = n, j = m; i > 0 || j > 0;) {
     const step = trace[i][j - starts[i]];
-    if (step === 1) { pairs.push([ja[--i], zh[--j].text]); }
+    if (step === 1) { pairs.push([ja[--i], zh[--j]]); }
     else if (step === 2) i--;
     else if (step === 3) j--;
     else if (step === 4) {
       const before = zh[j - 2].text, after = zh[j - 1].text;
-      pairs.push([ja[--i], before + wordSpace(before, after) + after]);
+      const text = before + wordSpace(before, after) + after;
+      pairs.push([ja[--i], { text, tokens: features(text) }]);
       j -= 2;
     } else break;
   }
-  return pairs.reverse();
+  // A path through the grid is only a proposal. Unequal runs can have several
+  // indistinguishable placements for a short reply; length alone cannot choose one.
+  const ordered = pairs.reverse();
+  const sameLayout = n === m && ordered.length === n;
+  const speech = sameLayout && n > 1 && ja.some(unit => unit.dialogue) &&
+    ja.every((unit, i) => unit.dialogue === zh[i].dialogue);
+  return ordered.filter(([unit, other]) => {
+    const shared = [...unit.tokens].filter(token => other.tokens.has(token));
+    if (shared.some(token => token.length > 1) || shared.length >= 2) return true;
+    if (!sameLayout) return false;
+    if (unit.dialogue !== other.dialogue || pairCost(unit, other, ratio) > 1.6) return false;
+    if (shared.length && (anchored || speech || unit.tokens.size === 1)) return true;
+    // A nearby anchor cannot vouch for a whole unrelated sentence. Consult
+    // the shared vocabulary before accepting a pair without common kanji.
+    if (unit.tokens.size >= 4 || (!unit.dialogue && unit.length > 18)) {
+      const tokens = new Set(languageFeatures(other.text, 'zh').tokens);
+      return languageFeatures(unit.text, 'ja').tokens.some(token => tokens.has(token) && !token.startsWith('s'));
+    }
+    return (anchored || speech) && n <= 8;
+  });
 }
 
-function align(japanese, chinese) {
+function chapterKey(chapter) {
+  const title = titleKey(chapter.title);
+  const ordinal = /^第([0-9〇零一二两三四五六七八九十百千]+)[章话回节]/u.exec(title);
+  if (!ordinal) return title;
+  return '#' + (/^\d+$/.test(ordinal[1]) ? Number(ordinal[1]) : kanjiNumber(ordinal[1]));
+}
+
+// Only unique, ordered headings pin a chapter. Between them use position only
+// for equal-size runs with no contradictory chapter numbers.
+function chapterPairs(ja, zh) {
+  const unique = chapters => {
+    const map = new Map();
+    chapters.forEach((chapter, index) => {
+      const key = chapterKey(chapter);
+      if (key) map.set(key, map.has(key) ? null : index);
+    });
+    return map;
+  };
+  const left = unique(ja), right = unique(zh);
+  const pairs = new Map();
+  let from = 0, next = 0;
+  for (let i = 0; i <= ja.length; i++) {
+    const key = i < ja.length && chapterKey(ja[i]);
+    const j = i === ja.length ? zh.length : right.get(key);
+    if (i < ja.length && (left.get(key) !== i || j == null || j < next)) continue;
+    if (i - from === j - next) {
+      for (let k = from; k < i; k++) {
+        const target = zh[next + k - from];
+        const a = chapterKey(ja[k]), b = chapterKey(target);
+        if (a !== b && (a.startsWith('#') || b.startsWith('#'))) continue;
+        pairs.set(ja[k], target);
+      }
+    }
+    if (i < ja.length) pairs.set(ja[i], zh[j]);
+    from = i + 1;
+    next = j + 1;
+  }
+  return pairs;
+}
+
+const address = unit => unit.paragraph + ':' + unit.start;
+
+function alignBook(japanese, chinese) {
   const originals = japanese.map(chapter => paragraphLayout(chapter, false));
   const translations = chinese.filter(chapter => !editorialHeading.test(chapter.title || ''))
     .map(chapter => paragraphLayout(chapter, true));
-  const byChapter = chapters => new Map(chapters.map(chapter => [chapter.idx, chapter]));
-  const ja = units(originals, 'ja', byChapter(translations));
-  const zh = units(translations, 'zh', byChapter(originals));
-  if (!ja.length || !zh.length) return {};
+  const pairs = chapterPairs(originals, translations);
+  const chapters = {}, missing = {};
+  for (const original of originals) {
+    const target = pairs.get(original);
+    const ja = units(original, 'ja', target);
+    const zh = target ? units(target, 'zh', original) : [];
+    const sameTitle = !!chapterKey(original) && target && chapterKey(original) === chapterKey(target);
+    const sentences = ja.length && zh.length ? alignChapter(ja, zh, sameTitle) : {};
+    if (Object.keys(sentences).length) chapters[original.idx] = sentences;
+    missing[original.idx] = ja.map(address).filter(key => !sentences[key]);
+  }
+  return { chapters, missing };
+}
+
+function align(japanese, chinese) {
+  return alignBook(japanese, chinese).chapters;
+}
+
+function alignChapter(ja, zh, sameTitle) {
   const byToken = new Map();
   for (const [index, entry] of zh.entries()) {
     for (const token of entry.tokens) {
@@ -295,15 +372,14 @@ function align(japanese, chinese) {
   const ratio = Math.max(.55, Math.min(1.25, ratios[Math.floor(ratios.length / 2)] ?? .85));
   const entries = {};
   const write = (unit, text) => {
-    entries[unit.chapter] ||= {};
-    entries[unit.chapter][unit.paragraph + ':' + unit.start] = text;
+    entries[address(unit)] = text;
   };
   let source = 0;
   let target = 0;
   for (const anchor of [...anchors, { source: ja.length, target: zh.length }]) {
     // Only use word similarity to pin boundaries; short sentences within them follow source order.
-    for (const [unit, text] of alignGap(ja.slice(source, anchor.source), zh.slice(target, anchor.target), ratio,
-      source > 0 && anchor.source < ja.length)) write(unit, text);
+    for (const [unit, other] of alignGap(ja.slice(source, anchor.source), zh.slice(target, anchor.target), ratio,
+      source > 0 && anchor.source < ja.length, sameTitle || anchors.length > 0)) write(unit, other.text);
     if (anchor.source < ja.length) write(ja[anchor.source], zh[anchor.target].text);
     source = anchor.source + 1;
     target = anchor.target + 1;
@@ -322,9 +398,8 @@ function readChapters(root, book) {
 if (!isMainThread) {
   const { root, source, target } = workerData;
   try {
-    const chapters = align(readChapters(root, source), readChapters(root, target));
-    const result = { chapters };
-    if (Object.keys(chapters).length) {
+    const result = { ...alignBook(readChapters(root, source), readChapters(root, target)), target: target.id };
+    if (Object.keys(result.missing).length) {
       fs.mkdirSync(path.dirname(workerData.cache), { recursive: true });
       const temp = workerData.cache + '.' + process.pid + '.tmp';
       fs.writeFileSync(temp, JSON.stringify(result));
@@ -370,11 +445,36 @@ function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, 
   return pending;
 }
 
-async function chapter(db, root, id, index) {
+async function chapter(db, root, id, index, correction) {
   const pending = prepare(db, root, id);
-  if (!pending) return { available: false, sentences: {} };
+  if (!pending) return { available: false, perfect: false, sentences: {} };
   const value = await pending;
-  return { available: true, sentences: value.chapters?.[Number(index)] || {} };
+  const idx = Number(index);
+  const gaps = value.missing?.[idx];
+  if (!gaps) return { available: true, perfect: false, sentences: {} };
+
+  // Corrections belong to the two editions, independent of the worker cache.
+  const target = value.target;
+  if (!/^novel-[a-f0-9]{16}$/.test(target)) throw Error('NOVEL_CORRECTION_INVALID');
+  const file = path.join(root, 'data', 'novel-cache', id, 'corrections-' + target + '-' + idx + '.json');
+  let edits = {};
+  try { edits = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (correction) {
+    const { key, text } = correction;
+    if (correction.target !== target || !gaps.includes(key) || typeof text !== 'string' || text.length > 4000)
+      throw Error('NOVEL_CORRECTION_INVALID');
+    if (text.trim()) edits[key] = text.trim();
+    else delete edits[key];
+    fs.writeFileSync(file + '.tmp', JSON.stringify(edits));
+    fs.renameSync(file + '.tmp', file);
+  }
+  const sentences = { ...value.chapters[idx] };
+  const corrected = gaps.filter(key => edits[key]);
+  for (const key of corrected) sentences[key] = edits[key];
+  const missing = gaps.filter(key => !sentences[key]);
+  return { available: true, target, sentences, missing, corrected,
+    perfect: !missing.length && Object.keys(sentences).length > 0 };
 }
 
 module.exports = { align, chapter, prepare };
