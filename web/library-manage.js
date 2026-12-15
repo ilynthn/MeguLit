@@ -26,7 +26,7 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 const W = {
   zh: {
     editions: { new: '新版作品库', old: '旧版游戏库' },
-    showOptions: count => `显示全部 ${count} 项`, fewer: '收起',
+    anyOf: { language: '任意语言' }, any: '不限',
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
     viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
@@ -46,12 +46,12 @@ const W = {
     volumes: count => `${count} 卷`, newFolder: '新建收藏夹', folderName: '收藏夹名称', folderDefault: '新收藏夹', openFolder: name => `在右边看「${name}」`, folderMenu: name => `「${name}」的操作`,
     rename: '重命名', deleteFolder: '删除收藏夹', deleteAsk: name => `删除「${name}」？里面的游戏和书不会删`, dropHint: '把游戏或书拖到这里',
     added: name => `已加入「${name}」`, already: name => `已经在「${name}」里了`, removed: name => `已移出「${name}」`, deleted: name => `已删除收藏夹「${name}」`, failed: '没能保存，再试一次', picked: count => `已选 ${count} 项`, selection: '选中的作品', addToFolder: '加入收藏夹…', removeFrom: name => `从「${name}」移出`, hide: '隐藏', clearPicked: '取消选择', pickFolder: '加入哪个收藏夹', newFolderWith: '新建收藏夹放进去', details: '查看详情', open: '打开', addedMany: (count, name) => `已把 ${count} 项加入「${name}」`, removedMany: (count, name) => `已把 ${count} 项移出「${name}」`, find: name => `输入${name}…`, none: '没有可选的',
-    groupNames: { libraryStatus: '标记状态', tags: '类型与题材', sub: '细分与连载', play: '打开与阅读', installed: '安装与来源', chinese: '语言与中文', year: '年份', length: '作品长度', brand: '品牌 / 社团', author: '作者', adapt: 'MeguLit 支持', engine: '引擎', availability: '书籍文件' },
+    groupNames: { libraryStatus: '标记状态', tags: '类型与题材', sub: '细分与连载', play: '打开与阅读', installed: '安装与来源', chinese: '语言与中文', year: '年份', length: '作品长度', brand: '品牌 / 社团', author: '作者', adapt: '适配情况', engine: '引擎', availability: '书籍文件' },
     appliedFilters: '已选条件', findShort: '搜索', listJoin: '、',
   },
   en: {
     editions: { new: 'New library', old: 'Classic library' },
-    showOptions: count => `Show all ${count} options`, fewer: 'Less',
+    anyOf: { language: 'Any language' }, any: 'Any',
     markStatus: 'Set status…', marked: (count, status) => `Marked ${count === 1 ? '1 item' : count + ' items'} as “${status}”`,
     openDirectory: 'Open containing folder', directoryFailed: 'Could not open the folder. Check that the file is still there',
     viewTitle: 'View', viewSetting: 'Library style', viewHelp: 'New library: games and books together, a list on the left and covers on the right. Classic library: the tracks, infinite wall and grid you had before, with the layout you picked. Each keeps its own settings, so you can switch back any time',
@@ -71,12 +71,12 @@ const W = {
     volumes: count => count === 1 ? '1 volume' : `${count} volumes`, newFolder: 'New folder', folderName: 'Folder name', folderDefault: 'New folder', openFolder: name => `Show ${name}`, folderMenu: name => `Options for ${name}`,
     rename: 'Rename', deleteFolder: 'Delete folder', deleteAsk: name => `Delete ${name}? The games and books in it stay in your library`, dropHint: 'Drag games or books here',
     added: name => `Added to ${name}`, already: name => `Already in ${name}`, removed: name => `Removed from ${name}`, deleted: name => `Deleted the folder ${name}`, failed: 'Could not save. Try again', picked: count => `${count} selected`, selection: 'Selected items', addToFolder: 'Add to folder…', removeFrom: name => `Remove from ${name}`, hide: 'Hide', clearPicked: 'Clear selection', pickFolder: 'Add to which folder', newFolderWith: 'New folder with these', details: 'Details', open: 'Open', addedMany: (count, name) => `Added ${count} items to ${name}`, removedMany: (count, name) => `Removed ${count} items from ${name}`, find: name => `Type a ${name.toLowerCase()}…`, none: 'Nothing to pick',
-    groupNames: { libraryStatus: 'Status', tags: 'Genres and themes', sub: 'Category and run', play: 'Opened and read', installed: 'Install and source', chinese: 'Language', year: 'Year', length: 'Length', brand: 'Brand / studio', author: 'Author', adapt: 'MeguLit support', engine: 'Engine', availability: 'Book files' },
+    groupNames: { libraryStatus: 'Status', tags: 'Genres', sub: 'Category', play: 'Activity', installed: 'Install', chinese: 'Language', year: 'Year', length: 'Length', brand: 'Brand', author: 'Author', adapt: 'Support', engine: 'Engine', availability: 'Files' },
     appliedFilters: 'Active filters', findShort: 'Search', listJoin: ', ',
   },
   ja: {
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
-    showOptions: count => `全 ${count} 件を表示`, fewer: '閉じる',
+    anyOf: { language: 'すべての言語' }, any: '指定なし',
     markStatus: 'ステータスを変更…', marked: (count, status) => `${count} 件を「${status}」に変更しました`,
     openDirectory: '保存先のフォルダーを開く', directoryFailed: 'フォルダーを開けません。ファイルの保存先を確認してください',
     viewTitle: '表示', viewSetting: 'ライブラリの種類', viewHelp: '新しいライブラリ：ゲームと本をまとめて、左にリスト、右に表紙。従来のライブラリ：これまでのマルチトラック・無限ウォール・一覧で、選んでいた表示もそのまま。どちらの設定も残るので、いつでも戻せます',
@@ -96,7 +96,7 @@ const W = {
     volumes: count => `${count} 巻`, newFolder: '新しいフォルダ', folderName: 'フォルダ名', folderDefault: '新しいフォルダ', openFolder: name => `「${name}」を右に表示`, folderMenu: name => `「${name}」の操作`,
     rename: '名前を変更', deleteFolder: 'フォルダを削除', deleteAsk: name => `「${name}」を削除しますか？中のゲームや本は消えません`, dropHint: 'ゲームや本をここにドラッグ',
     added: name => `「${name}」に追加しました`, already: name => `もう「${name}」に入っています`, removed: name => `「${name}」から外しました`, deleted: name => `フォルダ「${name}」を削除しました`, failed: '保存できませんでした。もう一度お試しください', picked: count => `${count} 件を選択中`, selection: '選択した作品', addToFolder: 'フォルダに追加…', removeFrom: name => `「${name}」から外す`, hide: '非表示', clearPicked: '選択を解除', pickFolder: 'どのフォルダに追加しますか', newFolderWith: '新しいフォルダに入れる', details: '詳細を見る', open: '開く', addedMany: (count, name) => `${count} 件を「${name}」に追加しました`, removedMany: (count, name) => `${count} 件を「${name}」から外しました`, find: name => `${name}を入力…`, none: '選べる項目がありません',
-    groupNames: { libraryStatus: 'ステータス', tags: 'ジャンルと題材', sub: '分類と連載', play: '開いた履歴と読書時間', installed: 'インストールと入手元', chinese: '言語と中国語版', year: '年', length: '作品の長さ', brand: 'ブランド・サークル', author: '著者', adapt: 'MeguLit 対応', engine: 'エンジン', availability: '書籍ファイル' },
+    groupNames: { libraryStatus: 'ステータス', tags: 'ジャンル', sub: '分類', play: '履歴', installed: 'インストール', chinese: '言語', year: '年', length: '長さ', brand: 'ブランド', author: '著者', adapt: '対応状況', engine: 'エンジン', availability: 'ファイル' },
     appliedFilters: '選択中の条件', findShort: '検索', listJoin: '、',
   }
 };
@@ -105,7 +105,8 @@ export const manageWords = locale => W[locale] || W.zh;
 /* 面板只列有可选值的细分条件。类型由左栏的多选下拉统一处理。 */
 /* 2026-12-15 (user: 这筛选太大了 而且很多条目次级的太多了 这样根本放不下啊)：浮层改成搜索框下方的一张小卡。
    2026-12-15 (user: 我的意思是把尺寸变小点 steam的筛选非常好用)：不收起任何分组，每组一行小标题 + 一串可点的紧凑标签，所有条件一眼都能看到。
-   2026-12-15 (user: 思路对了 但是尺寸还要小点 其次 为啥有俩全部啊)：一组只有一个行尾的「+N」，组内搜索收成小图标。
+   2026-12-15 (user: 筛选思路是对的但现在看起来太丑太乱了啊 / 你看 都学学)：照 Steam 库的 Library Filters 做：几列紧凑复选框，
+   不带计数和描边；值多的（题材、语言、年份、品牌、作者、引擎）收进一个下拉框，展开后可搜索。
    说同一件事的分面合成一组（打开记录和阅读时长、语言和有没有中文版、年代和具体年份、安装和来源），分组按常用程度排；
    每个分面的存储键和取值不变，旧的动态收藏夹照样能打开。 */
 const OVERLAY = [
@@ -113,8 +114,8 @@ const OVERLAY = [
   ['installed', ['installed', 'source']], ['chinese', ['chinese', 'language']], ['year', ['year', 'releaseYear']], ['length', ['length']],
   ['brand', ['brand']], ['author', ['author']], ['adapt', ['adapt']], ['engine', ['engine']], ['availability', ['availability', 'format']]
 ].map(([id, facets]) => ({ id, facets }));
-/* 一组（合并的几个分面一起算）超过 SHORT + 2 项时先列前 SHORT 项，行尾一个「+N」展开；一组超过 SEARCHABLE 项时行尾多一个搜索小图标。 */
-const SHORT = 5, SEARCHABLE = 12;
+/* 这些分面的值多，不铺开，收进一个带搜索的下拉框；其余分面直接列复选框 */
+const PICK = new Set(['genres', 'themes', 'language', 'year', 'releaseYear', 'brand', 'author', 'engine']);
 const kindLabel = (locale, key) => key === 'otome' ? manageWords(locale).otome : filterMessages(locale).kind[key];
 const SCOPE_KINDS = { games: ['gal', 'otome'], books: ['novel', 'comic'] };
 /* 旧下拉中的作品类别和「书架」入口都映射到同一份 kind 条件，其他旧范围保留成可移除的标签。 */
@@ -210,7 +211,8 @@ export function createManageView(env) {
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
   const finds = {};
-  const expanded = new Set(), searching = new Set();
+  /* pickOpen：筛选浮层里展开着的下拉框（分组 id），一次只开一个 */
+  let pickOpen = null;
   /* entering：筛选浮层刚打开时才播放入场动画，勾选重画时不再闪 */
   let entering = false;
   let lastSearch = '';
@@ -518,38 +520,40 @@ export function createManageView(env) {
     const byKey = new Map(facets.map(({ key, options }) => [key, key === 'genres' || key === 'themes' ? options.filter(option => !KINDS.includes(option.key)) : options]));
     /* 「语言：中文」和「有中文版」说的是同一件事：有中文版这一分面时，语言里不再单列中文（已经选了的照样列出，能取消）。 */
     if (byKey.get('chinese')?.length) byKey.set('language', (byKey.get('language') || []).filter(option => option.key !== 'zh' || option.selected));
-    const check = (facet, option) => `<button type="button" role="checkbox" class="lm-check${option.count ? '' : ' is-empty'}" aria-checked="${option.selected}" data-filter-facet="${esc(facet)}" data-filter-key="${esc(option.key)}" title="${esc(option.name)}"><span>${esc(option.name)}</span><small>${option.count}</small></button>`;
-    const groups = OVERLAY.map(group => ({ ...group, options: group.facets.flatMap(key => (byKey.get(key) || []).map(option => ({ key, option }))) })).filter(group => group.options.length);
-    /* 一组一行：左边小标题，右边一串标签：最前面是搜索小图标，行尾是「+N」/「收起」；合并的分面按顺序接着排，不再隔线 */
+    const check = (facet, option) => `<button type="button" role="checkbox" class="lm-check${option.count ? '' : ' is-empty'}" aria-checked="${option.selected}" data-filter-facet="${esc(facet)}" data-filter-key="${esc(option.key)}" data-count="${option.count}" title="${esc(option.name + ' · ' + option.count)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(option.name)}</span></button>`;
+    const groups = OVERLAY.map(group => {
+      const checks = group.facets.filter(key => !PICK.has(key)), picks = group.facets.filter(key => PICK.has(key));
+      const pickOptions = picks.flatMap(key => (byKey.get(key) || []).map(option => ({ key, option })));
+      return { ...group, name: w.groupNames[group.id] || text.facets[group.id], picks, pickOptions,
+        rows: checks.flatMap(key => (byKey.get(key) || []).filter(option => option.selected || option.count).map(option => check(key, option))),
+        live: pickOptions.filter(({ option }) => option.selected || option.count) };
+    }).filter(group => group.rows.length || group.live.length);
+    /* 一组：小号强调色标题，下面是复选框；值多的分面是一个下拉框，按钮上写已选的值 */
     const groupHTML = group => {
-      const name = w.groupNames[group.id] || text.facets[group.id], term = (finds[group.id] || '').trim().toLocaleLowerCase(), open = expanded.has(group.id);
-      const matching = term ? group.options.filter(({ option }) => option.selected || option.name.toLocaleLowerCase().includes(term)) : group.options;
-      const live = matching.filter(({ option }) => option.selected || option.count);
-      let shown = open || term ? matching : live, room = SHORT;
-      if (!open && !term && live.length > SHORT + 2) shown = live.filter(({ option }) => option.selected || room-- > 0);
-      const findable = group.options.length > SEARCHABLE, typing = findable && (searching.has(group.id) || !!term);
-      if (!shown.length && !typing) return '';
-      const lists = group.facets.map(key => shown.filter(item => item.key === key)).filter(items => items.length)
-        .map(items => `<span class="lm-fopts" role="group" aria-label="${esc(text.facets[items[0].key])}">${items.map(({ key, option }) => check(key, option)).join('')}</span>`).join('');
-      const hidden = matching.length - shown.length;
-      const toggle = hidden > 0 ? `<button type="button" class="lm-fmore" data-more-options="${group.id}" aria-label="${esc(w.showOptions(matching.length))}" title="${esc(w.showOptions(matching.length))}">+${hidden}</button>`
-        : open && !term && (live.length > SHORT + 2 || live.length < matching.length) ? `<button type="button" class="lm-fmore" data-less-options="${group.id}">${esc(w.fewer)}</button>` : '';
-      const find = !findable ? '' : typing
-        ? `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.findShort)}" aria-label="${esc(w.find(name))}">`
-        : `<button type="button" class="lm-ffind" data-find-open="${group.id}" aria-label="${esc(w.find(name))}" title="${esc(w.find(name))}">${svg(ICON.search, 12)}</button>`;
-      return `<section class="lm-fgroup" data-fgroup="${group.id}" aria-labelledby="lm-fg-${group.id}"><h4 class="lm-fname" id="lm-fg-${group.id}">${esc(name)}</h4><div class="lm-fflow">${find}${lists || `<p class="lm-none">${esc(w.none)}</p>`}${toggle}</div></section>`;
+      const chosen = group.pickOptions.filter(({ option }) => option.selected).map(({ option }) => option.name);
+      const empty = group.picks.length === 1 && w.anyOf[group.picks[0]] || w.any, open = pickOpen === group.id;
+      const pick = group.live.length ? `<button type="button" class="lm-pick${chosen.length ? ' is-set' : ''}" data-pick-open="${group.id}" data-pick-facets="${group.picks.join(' ')}" aria-haspopup="listbox" aria-expanded="${open}" title="${esc(chosen.join(w.listJoin) || empty)}"><span>${esc(chosen.join(w.listJoin) || empty)}</span>${svg(ICON.chevron, 16)}</button>` : '';
+      return `<section class="lm-fgroup${group.rows.length ? '' : ' is-pick'}" data-fgroup="${group.id}" aria-labelledby="lm-fg-${group.id}"><h4 class="lm-fname" id="lm-fg-${group.id}">${esc(group.name)}</h4>`
+        + (group.rows.length ? `<div class="lm-fopts" role="group" aria-labelledby="lm-fg-${group.id}">${group.rows.join('')}</div>` : '') + pick + '</section>';
     };
-    const applied = appliedFilters(list, env.labels(), locale).filter(chip => chip.facet !== 'kind');
-    const appliedHTML = applied.length ? `<div class="lm-fapplied" role="group" aria-label="${esc(w.appliedFilters)}">${applied.map(chip => `<button type="button" class="lm-chip" data-chip-facet="${esc(chip.facet)}" data-chip-key="${esc(chip.key)}" title="${esc(chip.facetName + ' · ' + chip.name)}" aria-label="${esc(text.remove(chip.name))}">${esc(chip.name)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>`).join('')}</div>` : '';
+    /* 展开的下拉框：挂在浮层里、按钮下方（placeFilters 定位），先列有作品的值，0 部的淡色排在后面，值多时顶上有搜索 */
+    const popHTML = group => {
+      const term = (finds[group.id] || '').trim().toLocaleLowerCase(), all = [...group.live, ...group.pickOptions.filter(item => !group.live.includes(item))];
+      const matching = term ? all.filter(({ option }) => option.selected || option.name.toLocaleLowerCase().includes(term)) : all;
+      const find = all.length > 8 ? `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.find(group.name))}" aria-label="${esc(w.find(group.name))}">` : '';
+      return `<div class="lm-pickpop" data-pick-for="${group.id}" role="listbox" aria-multiselectable="true" aria-label="${esc(group.name)}">${find}<div class="lm-picklist">${matching.map(({ key, option }) => check(key, option)).join('') || `<p class="lm-none">${esc(w.none)}</p>`}</div></div>`;
+    };
+    const openPick = groups.find(group => group.id === pickOpen);
+    if (!openPick) pickOpen = null;
     const active = env.filter.active();
     const foot = naming
       ? `<form class="lm-name-form"><input class="lm-name-input" name="name" required maxlength="60" autocomplete="off" placeholder="${esc(w.dynamicName)}" aria-label="${esc(w.dynamicName)}" value="${esc(w.dynamicDefault)}"><button type="submit" class="mg-btn-primary lm-save">${svg(ICON.spark)}<span>${esc(w.save)}</span></button><button type="button" class="mg-btn" data-name-cancel>${esc(w.cancel)}</button></form>`
-      : `${active ? `<button type="button" class="lm-chip-clear" data-chips-clear>${esc(w.clear)}</button>` : ''}<button type="button" class="mg-btn lm-save-dynamic" data-save-dynamic${active ? '' : ' disabled'}>${svg(ICON.spark)}<span>${esc(w.saveDynamic)}</span></button>`;
-    const body = groups.map(groupHTML).join('');
+      : `<button type="button" class="mg-btn lm-chip-clear" data-chips-clear${active ? '' : ' disabled'}>${esc(w.clear)}</button><button type="button" class="mg-btn lm-save-dynamic" data-save-dynamic${active ? '' : ' disabled'}>${svg(ICON.spark)}<span>${esc(w.saveDynamic)}</span></button>`;
+    const body = [...groups.filter(group => group.rows.length), ...groups.filter(group => !group.rows.length)].map(groupHTML).join('');
     const enter = entering ? ' is-entering' : '';
     entering = false;
-    return `<div class="lm-filters${enter}" id="lm-filters" role="dialog" aria-label="${esc(text.filter)}"><header class="lm-fhead"><h3>${esc(w.filters)}</h3><span class="lm-total" role="status">${esc(w.match(total))}</span><div class="lm-ffoot">${foot}</div><button type="button" class="lm-icon lm-flat" data-filters-close aria-label="${esc(w.closeFilters)}" title="${esc(w.closeFilters)}">${svg(ICON.close)}</button></header>`
-      + appliedHTML + `<div class="lm-fbody">${body ? `<div class="lm-fcols"><div class="lm-fcol">${body}</div><div class="lm-fcol"></div></div>` : `<p class="lm-none">${esc(w.none)}</p>`}</div></div>`;
+    return `<div class="lm-filters${enter}" id="lm-filters" role="dialog" aria-label="${esc(text.filter)}"><header class="lm-fhead"><h3>${esc(w.filters)}</h3><span class="lm-total" role="status">${esc(w.match(total))}</span><button type="button" class="lm-icon lm-flat" data-filters-close aria-label="${esc(w.closeFilters)}" title="${esc(w.closeFilters)}">${svg(ICON.close)}</button></header>`
+      + `<div class="lm-fbody">${body ? `<div class="lm-fcols">${body}</div>` : `<p class="lm-none">${esc(w.none)}</p>`}</div><footer class="lm-ffoot">${foot}</footer>${openPick ? popHTML(openPick) : ''}</div>`;
   }
 
   /* 浮层贴在搜索框正下方、左边和搜索框对齐，底边停在状态栏上面；窗口缩放时跟着重新量。 */
@@ -563,17 +567,14 @@ export function createManageView(env) {
     box.style.top = top + 'px';
     box.style.left = Math.max(12, Math.min(left, frame.width - box.offsetWidth - 12)) + 'px';
     box.style.maxHeight = Math.max(200, floor - top) + 'px';
-    /* 两栏按实际高度分：先全放左栏量出每组的高，再从中间找一处切开，让两栏一样高（组的顺序不变） */
-    const [first, second] = box.querySelectorAll('.lm-fcol');
-    if (!first || !second) return;
-    first.append(...second.children);
-    const cols = first.parentElement, sections = [...first.children], two = cols.clientWidth >= 600;
-    cols.classList.toggle('is-single', !two);
-    if (!two) return;
-    const heights = sections.map(node => node.offsetHeight), total = heights.reduce((sum, h) => sum + h, 0);
-    let best = sections.length, gap = Infinity, run = 0;
-    heights.forEach((h, index) => { run += h; const tall = Math.max(run, total - run); if (tall < gap) { gap = tall; best = index + 1; } });
-    second.append(...sections.slice(best));
+    /* 下拉框贴在它的按钮下方，下面放不下就翻到上方 */
+    const pop = box.querySelector('.lm-pickpop'), trigger = pop && box.querySelector(`[data-pick-open="${CSS.escape(pop.dataset.pickFor)}"]`);
+    if (!pop || !trigger) return;
+    const at = trigger.getBoundingClientRect(), own = box.getBoundingClientRect();
+    pop.style.width = Math.max(at.width, 200) + 'px';
+    pop.style.left = Math.min(at.left - own.left, own.width - pop.offsetWidth - 8) + 'px';
+    const below = innerHeight - at.bottom - 12 >= pop.offsetHeight;
+    pop.style.top = (below ? at.bottom - own.top + 4 : at.top - own.top - pop.offsetHeight - 4) + 'px';
   }
 
   function restoreFocus(host, data) {
@@ -613,6 +614,8 @@ export function createManageView(env) {
     const signal = controller.signal;
     const rerender = () => { remember(); render(host); };
     host.addEventListener('click', event => {
+      /* 点下拉框以外的地方先收起下拉框，这一下照常生效 */
+      if (pickOpen && !event.target.closest('.lm-pickpop, [data-pick-open]')) { pickOpen = null; host.querySelector('.lm-pickpop')?.remove(); host.querySelector('[data-pick-open][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false'); }
       const target = event.target.closest('button');
       if (!target || !host.contains(target)) return;
       const data = target.dataset;
@@ -668,14 +671,15 @@ export function createManageView(env) {
       if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
       if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
       if (data.chipFacet) { removeFilter(data.chipFacet, data.chipKey); remember(); env.onChange(); return; }
-      if (data.moreOptions) { expanded.add(data.moreOptions); render(host); return; }
-      if (data.lessOptions) { expanded.delete(data.lessOptions); render(host); return; }
-      if (data.findOpen) { searching.add(data.findOpen); render(host); host.querySelector(`.lm-filters [data-find="${CSS.escape(data.findOpen)}"]`)?.focus(); return; }
+      if (data.pickOpen) {
+        pickOpen = pickOpen === data.pickOpen ? null : data.pickOpen; render(host);
+        (host.querySelector(`.lm-pickpop [data-find]`) || host.querySelector(`[data-pick-open="${CSS.escape(data.pickOpen)}"]`))?.focus();
+        return;
+      }
       if (data.filterFacet) { toggleFilter(data.filterFacet, data.filterKey); remember(); env.onChange(); return; }
       if ('chipsClear' in data) {
-        prefs.scope = 'all'; opened = null; expanded.clear();
+        prefs.scope = 'all'; opened = null; pickOpen = null;
         for (const key of Object.keys(finds)) delete finds[key];
-        searching.clear();
         clearFilters(); remember(); env.onChange(); return;
       }
       if ('saveDynamic' in data) { naming = true; render(host); host.querySelector('.lm-ffoot .lm-name-input')?.select(); return; }
@@ -743,6 +747,7 @@ export function createManageView(env) {
       }
       if (event.key === 'Escape' && overlay) {
         if (event.target.dataset?.find && event.target.value) return;
+        if (pickOpen) { event.stopPropagation(); const id = pickOpen; pickOpen = null; render(host); host.querySelector(`[data-pick-open="${CSS.escape(id)}"]`)?.focus(); return; }
         event.stopPropagation();
         toggleFilters(host, false);
         document.querySelector('.main > .field-search .lf-toggle')?.focus();
@@ -989,7 +994,7 @@ export function createManageView(env) {
 
   /* 胶囊里的筛选按钮：在管理视图里开关多栏浮层 */
   function toggleFilters(host, open = !overlay) {
-    overlay = open; naming = false; entering = open;
+    overlay = open; naming = false; entering = open; pickOpen = null;
     render(host);
     if (overlay) host.querySelector('[data-filters-close]')?.focus({ preventScroll: true });
     return overlay;

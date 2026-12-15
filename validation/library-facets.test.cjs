@@ -329,7 +329,11 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   const cards = "[...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).sort().join()";
   const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
   const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
-  const select = (facet, key) => evaluate(`${option(facet, key)}.click();1`);
+  /* 值多的分面在下拉框里：先点开含这个分面的下拉框再勾 */
+  const select = async (facet, key) => {
+    if (!await evaluate(`!!${option(facet, key)}`)) await click(`.lm-filters [data-pick-facets~="${facet}"]`);
+    return evaluate(`${option(facet, key)}.click();1`);
+  };
   /* 搜索框上方多选类型，再打开浮层组合细分条件。 */
   const selectKinds = async (...kind) => {
     await click('[data-filters-close]');
@@ -351,17 +355,15 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await click('.field-search .lf-toggle');
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=kind]')"), false);
   assert.equal(await evaluate(`${option('sub', 'shoujo')}.querySelector('span').textContent`), '少女');
-  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=engine]')"), false);
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=engine]')"), false);
   await click('.lm-ffoot [data-chips-clear]');
   await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
   await selectKinds('gal');
   assert.equal(await evaluate(`${cards}.split(',').length`), 6);
-  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=author]')"), false);
-  /* 2026-12-15 起年代和具体年份合成一组「年份」，整组只有一个行尾的「+N」展开入口 */
-  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-more-options=releaseYear]')"), false);
-  await click('.lm-filters [data-more-options=year]');
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=author]')"), false);
+  /* 2026-12-15 起年代和具体年份合成一组「年份」，收在一个下拉框里，select 会先点开它 */
   await select('releaseYear', '2003');
-  assert.equal(await evaluate(cards), 'sample-1', '年份组展开后能选最早的一年');
+  assert.equal(await evaluate(cards), 'sample-1', '年份下拉框里能选最早的一年');
   await select('brand', 'p1');
   await select('language', 'ja');
   await select('installed', 'no');
