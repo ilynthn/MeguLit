@@ -206,9 +206,9 @@
     /* 2026-12-14 (WHITE ALBUM2, owner: 「假名注音是闪现出来的 不是跟着打字机效果一起加载出来的」): a reading fades in from the moment its first kanji is typed, over the
        Alt+T fade (rubyFade, ms) plus the time the rest of its kanji take to type (--megulit-ruby-chars x --megulit-ruby-step); with the typewriter off
        it fades in with its line (typewriter.js .megulit-reveal-fade). 0 shows it at once. */
-    .sentence-text .megulit-ruby-base::before { transition:opacity calc(var(--megulit-ruby-fade,160ms) + (var(--megulit-ruby-chars,1) - 1) * var(--megulit-ruby-step,0ms)) ease-out; }
+    .sentence-text .megulit-ruby-base::before { transition:opacity calc(var(--megulit-ruby-fade,0ms) + (var(--megulit-ruby-chars,1) - 1) * var(--megulit-ruby-step,0ms)) ease-out; }
     .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
-    .sentence-text .megulit-ruby-base:has(> .megulit-reveal-fade:first-child)::before, .sentence-text .megulit-ruby-base.megulit-ruby-late::before { animation:megulit-reveal-fade var(--megulit-ruby-fade,160ms) ease-out; }
+    .sentence-text .megulit-ruby-base:has(> .megulit-reveal-fade:first-child)::before, .sentence-text .megulit-ruby-base.megulit-ruby-late::before { animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none;animation:none; } }
     body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */

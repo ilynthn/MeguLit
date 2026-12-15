@@ -13,7 +13,7 @@
        Empty font / colour = as before (the line's fonts, the colour read from the game's own text); scale is % of the size taken from
        the game's row; menuCnPlace 'auto' = where MeguLit puts each kind of text, 'below' / 'side' = under or beside the original; offsets px. */
     menuJpFont:'',menuCnFont:'',menuCnColor:'',menuCnScale:100,menuCnPlace:'auto',menuCnX:0,menuCnY:0,
-    typewriter:true,typewriterSpeed:35,rubyFade:160, layoutVersion: 22, style: 'classic', display: 'bilingual', translationInline: false, japaneseOneLine: false, translationAutoShrink: true, furigana: true, japaneseSize: 34,
+    typewriter:true,typewriterSpeed:35,rubyFade:0, layoutVersion: 22, style: 'classic', display: 'bilingual', translationInline: false, japaneseOneLine: false, translationAutoShrink: true, furigana: true, japaneseSize: 34,
     translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: null, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
     paddingX: 20, paddingY: 10, textColor: '#fffaf2', colorSource: '', readTextColor: '', speechTextColor: '', narrationTextColor: '', textGradient:false, textGradientTop:'#fffaf2', textGradientBottom:'#a8c8ff', readTextGradient:false, readTextGradientTop:'#b0e2ff', readTextGradientBottom:'#639bd1', textGradientStart:0, readTextGradientStart:0, shadow: 'outline', autoScale: true,
     bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, height: 27, anchorDX: 0, anchorDY: 0,

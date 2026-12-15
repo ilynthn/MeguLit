@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-12-14 WHITE ALBUM2 (owner, recording: 「假名注音是闪现出来的 不是跟着打字机效果一起加载出来的…直接闪现出来看着很不舒服 不流畅」).
-   Sampled every frame: a reading never shows before its kanji, and it fades in (over the Alt+T 注音渐入 time, 160 ms by default)
+   Sampled every frame: a reading never shows before its kanji, and it fades in (over the Alt+T 注音渐入 time, 160 ms when enabled in this test)
    instead of appearing within a frame or two; with the typewriter off the line and its readings fade in together. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,7 +16,7 @@ const owner = {typewriterSpeed:47, furigana:true, japaneseSize:28, translationSi
 const line = '噂では芸能界入りを狙ってるらしく、\nそのため今年のコンテストに賭ける意気込みは';
 const ruby = [['噂', 'うわさ'], ['芸能界', 'げいのうかい'], ['入', 'い'], ['狙', 'ねら'], ['今年', 'ことし'], ['賭', 'か'], ['意気込', 'いきご']];
 
-async function sample(browser, prefs) {
+async function readerPage(browser) {
   const page = await browser.newPage({viewport:{width:1280, height:720}});
   await page.route('http://reader.test/**', route => {
     const asset = path.join(__dirname, '../web', new URL(route.request().url()).pathname);
@@ -38,6 +38,11 @@ async function sample(browser, prefs) {
     };
   });
   await openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
+  return page;
+}
+
+async function sample(browser, prefs) {
+  const page = await readerPage(browser);
   const frames = await page.evaluate(async ({prefs, line, ruby}) => {
     const b = window.__megulitChinese, send = window.readerEvent;
     // Sudachi stand-in: the words above with their readings, every other character on its own.
@@ -92,10 +97,63 @@ function rubies(frames) {
   return [...out.values()];
 }
 
+test('furigana fade is opt-in for new and existing settings', () => {
+  for (const style of [require('../core/game-style.js'), require('../web/reader/modules/game-style.js')]) {
+    assert.equal(style.defaults.rubyFade, 0);
+    assert.equal(style.clean({...owner}).rubyFade, 0);
+    assert.equal(style.clean({...owner, rubyFade:160}).rubyFade, 160);
+  }
+});
+
+test('Alt+T text settings can turn the fade on and back off', {skip:!chromium, timeout:45000}, async () => {
+  const browser = await chromium.launch({channel:'msedge', headless:true});
+  try {
+    const page = await readerPage(browser);
+    await page.evaluate(() => {
+      const b = window.__megulitChinese;
+      window.__megulitMode.set('translation');
+      b.galStatus({bound:true, interfaceMode:'translation'});
+      b.galLayout({clientX:0, clientY:0, clientWidth:1280, clientHeight:720, readerX:282, readerY:536, readerWidth:998, readerHeight:184});
+      b.toggleGalMenu();
+    });
+    const dialog = page.locator('.megulit-cn-dialog[open]');
+    await dialog.locator('.megulit-menu-tabs [data-menu-key="text"]').click({timeout:7000});
+    const range = dialog.locator('[data-menu-category="text"] input[type="range"][name="galRubyFade"]');
+    await range.waitFor({state:'visible', timeout:5000});
+    assert.equal(await range.inputValue(), '0');
+    for (const ms of [160, 0]) {
+      await range.evaluate((input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', {bubbles:true}));
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+      }, ms);
+      await page.waitForFunction(value => window.__megulitChinese.galPreferences().rubyFade === value &&
+        getComputedStyle(document.documentElement).getPropertyValue('--megulit-ruby-fade') === value + 'ms', ms, {timeout:4000});
+    }
+  } finally { await browser.close(); }
+});
+
+test('furigana is immediate by default, with or without the typewriter', {skip:!chromium, timeout:90000}, async () => {
+  const browser = await chromium.launch({channel:'msedge', headless:true});
+  try {
+    for (const typewriter of [true, false]) {
+      const frames = await sample(browser, {...owner, typewriter});
+      const readings = rubies(frames);
+      assert.deepEqual(readings.map(r => r.reading), ruby.map(([, reading]) => reading));
+      for (const r of readings) {
+        assert.notEqual(r.fullAt, null, r.word);
+        assert.equal(r.ramp, 0, r.word);
+        assert.equal(r.firstAt, r.fullAt, r.word);
+      }
+      if (!typewriter) assert.ok(frames.find(f => f.chars.some(o => o > 0))?.chars.every(o => o === 1));
+    }
+  } finally { await browser.close(); }
+});
+
 test('furigana fades in with its kanji, typewriter on and off', {skip:!chromium, timeout:120000}, async () => {
   const browser = await chromium.launch({channel:'msedge', headless:true});
   try {
-    const typed = rubies(await sample(browser, {...owner, typewriter:true}));
+    const typed = rubies(await sample(browser, {...owner, typewriter:true, rubyFade:160}));
     assert.deepEqual(typed.map(r => r.reading), ruby.map(([, reading]) => reading), 'every reading is drawn');
     for (const r of typed) {
       assert.deepEqual(r.early, [], `${r.word}: reading shown before its kanji`);
@@ -104,7 +162,7 @@ test('furigana fades in with its kanji, typewriter on and off', {skip:!chromium,
       assert.ok(r.fullAt >= r.lastAt, `${r.word}: the reading is not complete before its last kanji is typed`);
     }
 
-    const whole = await sample(browser, {...owner, typewriter:false});
+    const whole = await sample(browser, {...owner, typewriter:false, rubyFade:160});
     const firstShown = whole.find(f => f.chars.some(o => o > 0));
     assert.ok(firstShown && firstShown.chars.every(o => o < .9), 'with the typewriter off the line does not pop in at full opacity');
     for (const r of rubies(whole)) {
