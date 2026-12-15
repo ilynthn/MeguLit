@@ -880,7 +880,12 @@ class HookNative{
  auxText(m){m=this.utageMarkup(m);if(this.sadisticPage&&['TextOutA','NNNhook'].includes(m.sourceName)&&this.sadisticPage.isRedraw(m.text))return;/* #1248 names, choices and side lines carry no rich-text markup either */let text=this.stripHookAnnotations(m.text);if(typeof text==='string'&&text.includes('<'))text=require('./rich-text.cjs').stripRichTextInJapanese(text);/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: TextRender's side copy keeps KiriKiri inline commands (%n;あの瞬間の…), so it never matched the line already said and two narration lines went to choice locate */if(typeof text==='string'&&/[%#]/.test(text))text=require('./language-tracks.cjs').inlineCommands(text);if(!text?.trim())return;if(text!==m.text)m={...m,text};this.auxPage(m);this.noteAuxName(m.text);if(this.pastScreenAux(m.text))return;{const sp=splitSpeaker(m?.text,this.knownSpeakers);if(sp.name&&!sp.text.trim()){/* a name drawn just after a line is that line's (noteAuxName), not the next one's */if(!(this.now()-(this.lastSourceAt||0)<AUX_NAME_LATE_MS))this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);return;}}/* 2026-11-15 (沙耶の唄, user: 「ocr遮挡又出来了」): the dialogue hook sends each line on two thread contexts; the one not selected
     came here as aux text, went to the art path and its translation was drawn over the game's own line. A line from the same hook
     as the dialogue stream is dialogue, never art text. */
-  if(m.sourceName&&this.dialogueHook&&String(m.sourceName)===this.dialogueHook)return;/* nor choice text (user: 「不是选项」) */
+  if(m.sourceName&&this.dialogueHook&&String(m.sourceName)===this.dialogueHook){
+   // A second context can draw all the buttons through the same API. Keep
+   // dialogue copies out of the ordinary choice detector and the art path.
+   if(!this.higurashiSourceActive()&&!this.nativeLog?.active)this.scriptOptionsAfterLine(m.text,true);
+   return;
+  }
   /* 2026-12-04 (ひぐらしのなく頃に奉 綿流し編, first launch: 「choice locate options=[目覚まし代りは…, ……あれ。, …今日は日曜日…]」) the NVL text box
      redraws its whole page through its own setter. With the script reader on, rows that hold a line the script already gave are that
      page, not options. */
@@ -952,8 +957,15 @@ class HookNative{
     from a side copy of the page, go to the choice layer as that group */
  /* source.arrowSoundCaptions (core/profiles/defaults.cjs) for LineOnce.stripStageNotes / language-tracks soundCaption */
  captionOptions(){return {arrowCaptions:Profiles.get(this.profile,'source.arrowSoundCaptions',false)===true};}
- scriptOptionsAfterLine(text){if(!this.scriptSync||Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
+ scriptOptionsAfterLine(text,sameHook=false){if(!this.scriptSync||Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
   const group=this.scriptSync.optionsAfter(text);if(!group)return false;const options=group.options.map(o=>o.text);
+  if(sameHook){
+   const flat=HookNative.flat(text);
+   if(!group.id||flat!==HookNative.flat(options.join(''))||flat===HookNative.flat(this.lastSource)||
+      require('./script-line-sync.cjs').isBody(this.scriptSync.find(text,true)?.row)||
+      this.scriptSync.choiceGroup(options)?.id!==group.id||
+      this.choiceFilter(options)?.length!==options.length)return false;
+  }
   /* a side text gives its choice once: the line after the player picked must not bring it back */if(this.lastAuxText?.text===text)this.lastAuxText=null;
   this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});return true;}
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
