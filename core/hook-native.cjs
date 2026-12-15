@@ -80,6 +80,13 @@ const FLOW_PAGE_EXES=/^WoH(?:\.exe)?$/i;
 /* E414: a measured page grid belongs to one program (WoH's 27-cell rows); every other page game is laid out in its calibrated box. */
 const FLOW_GRIDS=[[/^WoH(?:\.exe)?$/i,'woh']];
 
+// Patch files still contain engine markup. The fill provider has already
+// rendered each piece, including any literal text inside a noparse span.
+function patchBody(provider,row){
+ if(!row||!['exact','high'].includes(row.status)||typeof row.translation!=='string')return '';
+ const text=provider.fill&&(row.machine||row.filled)?row.translation:require('./language-tracks.cjs').engineMarkup(row.translation);
+ return text.trim()&&!require('../services/original-text.cjs').japaneseLine(text)?text:'';
+}
 class HookNative{
  /* E410 (user: WoH's original stayed visible under the overlay). The baseline preflight lets one line through unhidden to
     find where the game draws it; on a full-screen page that line stays on the page, under the overlay, and the page is laid
@@ -560,13 +567,41 @@ class HookNative{
   return dialogueQuotes(value,text);
  }
  scriptTranslation(text,returned={},role='line'){try{const official=this.officialTranslation?.(text,role);if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return dialogueQuotes(hit.translation,text);}}
-  const r=this.resolveSource(text);if(!r||r.status!=='exact'&&r.status!=='high')return '';const t=provider.kind==='patch'?r.translation:r.captured;returned.source=r.machine||r.source==='machine'?'machine':r.filled||r.source==='filled'?'filled':provider.kind==='original'?'official':provider.kind==='patch'?'patch':'script';return typeof t==='string'&&t.trim()&&!require('../services/original-text.cjs').japaneseLine(t)?t.trim():'';}catch{return '';}}
+  const r=this.resolveSource(text);if(!r||r.status!=='exact'&&r.status!=='high')return '';
+  returned.source=r.machine||r.source==='machine'?'machine':r.filled||r.source==='filled'?'filled':provider.kind==='original'?'official':provider.kind==='patch'?'patch':'script';
+  if(provider.kind==='patch')return patchBody(provider,r).trim();
+  const t=r.captured;return typeof t==='string'&&t.trim()&&!require('../services/original-text.cjs').japaneseLine(t)?t.trim():'';}catch{return '';}}
  /* 2026-11-19 a grown line (core/sentence-pieces.cjs) the script cannot cover as a whole (the engine lost a part between two
     pieces): each piece's own script translation, in order, when every piece has one */
- piecedTranslation(text){try{const pieces=this.sentencePieces?.piecesOf(text);if(!pieces||this.scriptAllowed?.()===false)return null;let machine=false;const parts=pieces.map(p=>{const r=this.resolveSource(String(p).replace(/\n+$/,''));if(!r||r.status!=='exact'&&r.status!=='high'||typeof r.translation!=='string'||!r.translation.trim()||require('../services/original-text.cjs').japaneseLine(r.translation))return null;if(r.machine||r.filled||r.source==='machine'||r.source==='filled')machine=true;return r.translation.replace(/\s+$/,'');});return parts.every(Boolean)?{text:parts.join(''),n:parts.length,machine}:null;}catch{return null;}}
+ piecedTranslation(text){try{
+  const pieces=this.sentencePieces?.piecesOf(text);
+  if(!pieces||this.scriptAllowed?.()===false)return null;
+  let machine=false;
+  const parts=pieces.map(p=>{
+   const r=this.resolveSource(String(p).replace(/\n+$/,''));
+   const part=patchBody(this.originalText,r);
+   if(!part)return null;
+   if(r.machine||r.filled||r.source==='machine'||r.source==='filled')machine=true;
+   return part.trimEnd();
+  });
+  return parts.every(Boolean)?{text:parts.join(''),n:parts.length,machine}:null;
+ }catch{return null;}}
  originalTextFor(text,authority,matched){if(this.scriptSync&&!this.semanticTranslation(text,false,selectedHook(authority)))return text;const provider=this.originalText;if(!provider||!text)return text;try{const r=this.resolveSource(text);if(!r)return text;
   if(matched&&r.layout)matched.layout=r.layout;
-  if(provider.kind==='patch'){if((r.status==='exact'||r.status==='high')&&typeof r.translation==='string'&&r.translation.trim()&&!require('../services/original-text.cjs').japaneseLine(r.translation)&&typeof this.emit==='function'&&this.scriptAllowed?.()!==false){this.trace('patch-text '+r.status+' #'+r.indices[0]);if(!r.machine&&!r.filled&&!['machine','filled'].includes(r.source))this.markScriptSource();this.emit({type:'hookPatchTranslation',japanese:text,chinese:require('./language-tracks.cjs').engineMarkup(r.translation),machine:!!r.machine||r.source==='machine',...(r.filled||r.source==='filled'?{filled:true}:{})});}else{const pieced=this.piecedTranslation(text);if(pieced){this.trace('patch-text pieced from '+pieced.n+' pieces');this.emit({type:'hookPatchTranslation',japanese:text,chinese:require('./language-tracks.cjs').engineMarkup(pieced.text),machine:pieced.machine});}}return text;}if((r.status==='exact'||r.status==='high')&&r.japanese&&!r.alreadyJapanese){this.trace('original-text '+r.status+' '+r.method+' #'+r.indices[0]);
+  if(provider.kind==='patch'){
+   if(typeof this.emit!=='function'||this.scriptAllowed?.()===false)return text;
+   const chinese=patchBody(provider,r);
+   if(chinese){
+    this.trace('patch-text '+r.status+' #'+r.indices[0]);
+    if(!r.machine&&!r.filled&&!['machine','filled'].includes(r.source))this.markScriptSource();
+    this.emit({type:'hookPatchTranslation',japanese:text,chinese,machine:!!r.machine||r.source==='machine',...(r.filled||r.source==='filled'?{filled:true}:{})});
+   }else{
+    const pieced=this.piecedTranslation(text);
+    if(pieced){this.trace('patch-text pieced from '+pieced.n+' pieces');this.emit({type:'hookPatchTranslation',japanese:text,chinese:pieced.text,machine:pieced.machine});}
+   }
+   return text;
+  }
+  if((r.status==='exact'||r.status==='high')&&r.japanese&&!r.alreadyJapanese){this.trace('original-text '+r.status+' '+r.method+' #'+r.indices[0]);
    /* The patched line is the translation group's own Chinese for this Japanese line (user, 2026-11-09: zero-latency
       bilingual from an existing 汉化). Hand the pair to the reader before the line itself, so its translation is ready. */
    this.markScriptSource();if(typeof r.captured==='string'&&r.captured.trim()&&typeof this.emit==='function'&&this.scriptAllowed?.()!==false)this.emit({type:'hookPatchTranslation',japanese:r.japanese,chinese:r.captured});
