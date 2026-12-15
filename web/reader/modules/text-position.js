@@ -38,9 +38,8 @@
    if(!plausibleMap(next))return;map=next;if(options.persist!==false)send({type:'textPosMapSave',map:next,key:b.gameProfileKey?.()});repaint();return next;}
  };
  window.__megulitTextPosition=api;
- /* 2026-11-29 speaker plate (群友: 人名也会被隐藏, 很多游戏都这样): while the game's text is hidden and the engine does not declare that its
-    hide keeps the game's name plate (core HookNative.speakerPlate / keepsName, profile hide.nameChannel), the reader shows the speaker it
-    knows just above its own line, in the line's colour (the speaker's colour from 分角色 or the game). Placed on its own (fixed): the
+ /* Only the source knows whether it hid a name together with its line or the user requested replacement.
+    On hookSpeakerPlate the reader shows the speaker just above the line, in the line's colour (the speaker's colour from 分角色 or the game). Placed on its own (fixed): the
     line's size and place never move for it; read mode, a hidden reader line, a line without a speaker and a closed game remove it. */
  let plateOn=false,plateTries=0,plateTimer=0;
  /* fixed to the screen at the first row of the line on screen (the hook reader window is a full-screen frame in the placed and page

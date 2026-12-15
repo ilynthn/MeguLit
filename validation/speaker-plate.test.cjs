@@ -42,6 +42,27 @@ for(const engine of ['unknown',...layers])test(engine+' default: the game owns t
  assert.deepEqual(r.lines().map(l=>[l.text,l.speaker,l.plate]),[['「おはよう」','葵',false]]);
 });
 
+for(const order of ['source first','cells first'])test('KAG: compensate only a confirmed hidden inline name, '+order,()=>{
+ const {formatChars}=require('../core/text-paths.cjs');
+ const r=rig('kirikiri',true),h=r.h,events=[];
+ Object.assign(h,{target:{pid:42},ensureEngineDraw(){},drawLog(){},emit(m){if(m.type==='hookCharRects')events.push(m);}});
+ const line='【葵】「明日」',cells=(text,hidden,id=5,ruby)=>h.charRects(formatChars({
+  engine:'krkr',line:id,hidden,sw:1280,sh:720,text,ruby,rects:[...text.replace(/\n/g,'')].map((_,i)=>[60+24*i,540,24,24])
+ }));
+ const say=()=>r.step({line,t:5000});
+ if(order==='source first'){say();assert.equal(h.state.hookSpeakerPlate,false,'a hook prefix alone cannot prove the name was hidden');}
+ cells('【葵】\n「明日」',true,5,[[1,1,'あおい'],[4,2,'あした']]);
+ if(order==='cells first')say();
+ assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate],['「明日」','葵',true]);
+ assert.deepEqual([events[0].text,events[0].rects[0],events[0].ruby],['「明日」',[132,540,24,24],[[1,2,'あした']]]);
+ cells('',false,4);assert.equal(h.state.hookSpeakerPlate,true,'an older clear does not release this run');
+ cells(line,false);assert.equal(h.state.hookSpeakerPlate,false,'the game drew the row again');
+ cells(line,true);assert.equal(h.state.hookSpeakerPlate,true);
+ cells('',false);assert.equal(h.state.hookSpeakerPlate,false,'the row was cleared');
+ cells('【葵】「昨日」',true,6);assert.equal(h.state.hookSpeakerPlate,false,'same actor in a different row');
+ cells('「明日」',true,7);assert.equal(h.state.hookSpeakerPlate,false,'separate name plate');
+});
+
 for(const [engine,sourceName,text] of [
  ['catsystem2','EmbedToMeCS2_DrawPreserve','「おはよう」'],
  ['yuris','EmbedYURISMessage','（これでいい）'],
