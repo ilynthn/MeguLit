@@ -15,15 +15,25 @@ function lockState(dir){
  const lock=lockFolder(dir);if(!fs.existsSync(lock))return 'none';
  try{if(fs.lstatSync(lock).isSymbolicLink())return 'unknown';const owner=path.join(lock,'owner.json');if(fs.lstatSync(owner).isSymbolicLink())return 'unknown';const data=JSON.parse(read(owner,4096));if(!Number.isSafeInteger(data.pid)||data.pid<=0)return 'unknown';try{process.kill(data.pid,0);return 'live';}catch(error){return error.code==='ESRCH'?'stale':'unknown';}}catch{return 'unknown';}
 }
-function acquireLock(dir,recover=false){
+function acquireLock(dir,recover=false,operation=''){
  const lock=lockFolder(dir),owner=path.join(lock,'owner.json');
+ const token=crypto.randomBytes(16).toString('hex'),staged=lock+'-'+token,claim=path.join(staged,'owner.json');
+ // Publish and release the owner and its directory together. A crash must
+ // never leave the shared lock visible without a PID for stale-owner recovery.
+ function remove(){
+  if(fs.readdirSync(lock).length!==1)throw Error('EMBEDDED_LOCK_CHANGED');
+  fs.renameSync(lock,staged);fs.rmSync(claim);fs.rmdirSync(staged);
+ }
  /* a dead owner's lock: two undo calls that both see it stale remove it once (the claim on that owner file, core/lock-claim.cjs), never
     the lock the first of them made right after */
  if(recover&&lockState(dir)==='stale'){const seen=Claim.snapshot(owner),current=()=>Claim.snapshot(owner)?.id;
-  if(seen)Claim.withClaim(lock,seen.id,()=>{if(current()!==seen.id||lockState(dir)!=='stale')return;fs.rmSync(owner);fs.rmdirSync(lock);},{current});}
- fs.mkdirSync(lock);const token=crypto.randomBytes(16).toString('hex');
- try{fs.writeFileSync(owner,JSON.stringify({pid:process.pid,token}),{flag:'wx'});}catch(error){try{fs.rmdirSync(lock);}catch{}throw error;}
- return ()=>{const current=JSON.parse(read(owner,4096));if(current.pid!==process.pid||current.token!==token)throw Error('EMBEDDED_LOCK_CHANGED');fs.rmSync(owner);fs.rmdirSync(lock);};
+  if(seen)Claim.withClaim(lock,seen.id,()=>{if(current()!==seen.id||lockState(dir)!=='stale')return;remove();},{current});}
+ fs.mkdirSync(staged);
+ try{
+  fs.writeFileSync(claim,JSON.stringify({pid:process.pid,token,operation}),{flag:'wx',flush:true});
+  fs.renameSync(staged,lock);
+ }catch(error){try{fs.rmSync(claim,{force:true});fs.rmdirSync(staged);}catch{}throw error;}
+ return ()=>{const current=JSON.parse(read(owner,4096));if(current.pid!==process.pid||current.token!==token)throw Error('EMBEDDED_LOCK_CHANGED');remove();};
 }
 function backupManifest(dir){
  try{
@@ -166,4 +176,72 @@ function provider(dir){
   return {status:'exact',method:shared?'same-text':translations.size===1?'unique':'position',indices:[at],translation:pair.chinese,rowId:pair.id,speaker:pair.speaker,source:'embedded-local'};
  }};
 }
-module.exports={scan,apply,undo,provider,stamp,manifest,lockState,ADAPTER,_internal:{atomic,valid,snapshotValid,target,summary,coverage,key,acquireLock}};
+/* Read copies through the same compiler and record checks as restore. Snapshots
+   include file ids and change on a copied installation, so prove all source hashes,
+   recompile the backup, and compare every generated patch before accepting it. */
+function launchPlan(dir,{originals,active}){
+ const tx=require('../core/launch-script-transaction.cjs'),m=manifest(dir),inputs=new Map(originals);
+ const invalid=()=>{throw Error('EMBEDDED_CONFLICT');};
+ const rel=file=>path.relative(dir,file).split(path.sep).join('/');
+ const files=engine._internal.sourceFiles(dir,()=>{},[]);
+ if(!m&&!files.some(f=>/\.scenarios\.asset$/i.test(f)))return null;
+ const expectations=new Map();
+ if(m){
+  if(m.phase!=='applied'||m.version!==1||!m.files?.length||m.files.length>files.length||
+     m.sources?.length!==files.length||!fs.lstatSync(folder(dir)).isDirectory())invalid();
+  const index=target(dir,path.join(BACKUP,'embedded-pairs.json'));
+  if(sha(read(index,16<<20))!==m.indexSha256)invalid();
+  for(const e of m.files){
+   if(!/^embedded-\d+\.bak$/.test(e.backup))invalid();
+   const file=tx.target(dir,e.file.split(path.sep).join('/'));
+   if(!files.includes(file)||expectations.has(file))invalid();
+   const bytes=read(target(dir,path.join(BACKUP,e.backup)));
+   if(sha(bytes)!==e.originalSha256)invalid();
+   inputs.set(file,bytes);expectations.set(file,e);
+  }
+ }
+ const plan=engine.plan(dir,{originals:inputs,launch:true});
+ if(m){
+  if(plan.writes.length!==expectations.size)invalid();
+  for(const write of plan.writes){
+   const e=expectations.get(write.file);
+   if(!e||write.originalSha256!==e.originalSha256||write.patchedSha256!==e.patchedSha256)invalid();
+  }
+  for(const s of plan.sources){
+   const saved=m.sources.find(v=>v.file===path.relative(dir,s.path)),changed=expectations.get(s.path);
+   if(!saved||saved.sha256!==(changed?.patchedSha256||s.sha256))invalid();
+   if(changed&&sha(originals.get(s.path)||read(s.path))!==saved.sha256)invalid();
+  }
+ }
+ const edition='utage:'+sha(Buffer.from(JSON.stringify(plan.sources.map(s=>[rel(s.path),s.sha256]))));
+ const {scriptLanguages}=plan;
+ const languages=plan.complete&&scriptLanguages.length>1&&plan.pairs.some(row=>!row.choice)?scriptLanguages:[];
+ const restorePair=scriptLanguages.length===2&&scriptLanguages.includes('zh');
+ const current=active?.language||(m&&restorePair?'ja':'');
+ const build=code=>{
+  if(!languages.includes(code))invalid();
+  const selected=code==='ja'&&restorePair?plan:engine.plan(dir,{originals:inputs,language:code});
+  if(selected.token!==plan.token||!selected.complete)invalid();
+  return selected.writes.map(w=>({file:rel(w.file),next:w.next,originalSha256:expectations.get(w.file)?.patchedSha256||w.originalSha256}));
+ };
+ const anchors=plan.sources.filter(s=>!plan.writes.some(w=>w.file===s.path)).map(s=>({file:rel(s.path),sha256:s.sha256}));
+ return {edition,languages,scriptLanguages,current,build,anchors};
+}
+// Restore the fast snapshot only after the original, independently verified bytes are back.
+function refreshAfterLaunch(dir){
+ const m=manifest(dir);
+ if(!m||m.phase!=='applied')return;
+ const dirs=[],files=engine._internal.sourceFiles(dir,()=>{},dirs);
+ if(files.length!==m.sources.length)return;
+ for(const s of m.sources){
+  const file=target(dir,s.file);
+  if(!files.includes(file)||sha(read(file))!==s.sha256)return;
+  s.snapshot=snapshot(file);
+ }
+ const index=target(dir,path.join(BACKUP,'embedded-pairs.json'));
+ if(sha(read(index,16<<20))!==m.indexSha256)return;
+ m.indexSnapshot=snapshot(index);
+ m.watch={dataRoots:dataRoots(dir),directories:dirs.filter(d=>d!==dir).map(d=>({file:path.relative(dir,d),snapshot:snapshot(d)}))};
+ require('../core/japanese-restore.cjs')._internal.writeAtomic(manifestFile(dir),Buffer.from(JSON.stringify(m)));
+}
+module.exports={scan,apply,undo,provider,stamp,manifest,lockState,ADAPTER,launchPlan,refreshAfterLaunch,_internal:{atomic,valid,snapshotValid,target,summary,coverage,key,acquireLock}};

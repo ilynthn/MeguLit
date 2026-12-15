@@ -532,15 +532,19 @@ function dbsSceneFile(dir){
  return null;
 }
 let lastSlotLayout;
-function slotLayout(file){
- const key=file+'|'+stat(file);
+function slotLayout(file,digest=''){
+ const key=file+'|'+(digest||stat(file));
  if(lastSlotLayout?.key===key)return lastSlotLayout;
  const src=require('./siglus-source.cjs'),files=src.sources(file);
  const declarations=files.find(s=>/^_system_language\.inc$/i.test(s.name));
  const defines=declarations?src.decode(declarations.raw):'';
- const column=lang=>defines.match(new RegExp('^\\s*#define\\s+\\$lang_'+lang+'\\s+(\\d+)\\b','im'))?.[1];
- const ja=column('jp'),zh=column('ch'),layout=ja!=null&&zh!=null&&ja!==zh?{ja:Number(ja),zh:Number(zh)}:null;
- return lastSlotLayout={key,slots:src.messageSlots(files),layout};
+ const columns=new Map();
+ for(const match of defines.matchAll(/^\s*#define\s+\$lang_([a-z0-9_]+)\s+(\d+)\b/gim)){
+  const name=match[1].toLowerCase(),id=Number(match[2]);
+  columns.set(name,columns.has(name)&&columns.get(name)!==id?null:id);
+ }
+ const ja=columns.get('jp'),zh=columns.get('ch'),layout=ja!=null&&zh!=null&&ja!==zh?{ja,zh}:null;
+ return lastSlotLayout={key,slots:src.messageSlots(files),layout,columns};
 }
 // A serial-keyed bilingual patch may omit or reorder rows. In this format both
 // the serial and the Japanese cell must match before accepting its Chinese cell.
@@ -583,6 +587,12 @@ const siglus={
   });
  },
  parse:parseDbs,test:DBS,
+ scriptSlots(dir){
+  const file=dbsSceneFile(dir);if(!file)return null;
+  siglusTables().safeFile(dir,path.basename(file));
+  const digest=require('../../core/game-print.cjs').exeHash(file);
+  return {file,digest,...slotLayout(file,digest)};
+ },
  // SceneZH declares the language column IDs and binds dialogue and choices to serials.
  storyRestorePlanner(dir,nameId){
   let info;

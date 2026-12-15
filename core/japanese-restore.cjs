@@ -2,7 +2,7 @@
 'use strict';
 const kit=require('../services/original-engines/kit.cjs');/* E580 shared engine kit */
 // E237 Japanese restore: a game that ships its Japanese text can be switched back to it, per engine adapter.
-// Only an explicit user action from the Tools page writes game files; every write keeps a backup and a manifest
+// Explicit restore actions and verified launch choices keep a backup and a manifest
 // (original and patched SHA-256), and restore only puts back files that still hold our patched bytes.
 // Adapters:
 //   siglus-dbs  Siglus multi-language tables (dat/*.dbs, one string column per language). The Japanese column is
@@ -248,14 +248,21 @@ function gameRunning(gameDir){
  const dir=path.resolve(gameDir).toLowerCase()+path.sep;
  for(let attempt=0;attempt<2;attempt++){
   try{const out=require('node:child_process').execFileSync('powershell.exe',['-NoProfile','-Command',"[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Process | Where-Object { $_.Path } | ForEach-Object { $_.Path }"],{encoding:'utf8',windowsHide:true,timeout:40000});
-   return out.replace(/^﻿/,'').split(/\r?\n/).some(p=>p.toLowerCase().startsWith(dir));}catch{}
+   const seen=new Set();
+   return out.replace(/^﻿/,'').split(/\r?\n/).some(p=>{
+    if(p.toLowerCase().startsWith(dir))return true;
+    const folder=path.dirname(p);
+    if(!p||seen.has(folder)||!path.isAbsolute(folder))return false;
+    seen.add(folder);
+    try{return (fs.realpathSync.native(folder).toLowerCase()+path.sep).startsWith(dir);}catch{return false;}
+   });}catch{}
  }
  /* both checks failed: writing over files the game may hold open is not safe, so say so instead of "not running" */
  throw Error('PROCESS_QUERY_FAILED');
 }
 /* E590 a rename can fail for a moment on Windows (antivirus / indexer holding the file, EPERM/EBUSY): wait and retry;
    on a final failure the temp file is removed so nothing half-written stays in the game folder */
-function writeAtomic(file,data){const tmp=path.join(path.dirname(file),crypto.randomUUID()+'.'+path.basename(file)+'.megulit-tmp');fs.writeFileSync(tmp,data,{flag:'wx'});
+function writeAtomic(file,data){const tmp=path.join(path.dirname(file),crypto.randomUUID()+'.'+path.basename(file)+'.megulit-tmp');fs.writeFileSync(tmp,data,{flag:'wx',flush:true});
  for(let i=0;;i++){try{fs.renameSync(tmp,file);return;}catch(error){if(i>=8||!['EPERM','EBUSY','EACCES'].includes(error.code)){try{fs.rmSync(tmp,{force:true});}catch{}throw error;}Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,150*(i+1));}}}
 
 function apply(gameDir,options={}){
@@ -271,6 +278,12 @@ function apply(gameDir,options={}){
  const release=require('../services/embedded-japanese.cjs')._internal.acquireLock(gameDir,true);
  try{return applyTables(gameDir,plan,prior,chinese);}finally{release();}
 }
+function encodeTable(decoded,table,next){
+ const raw=rebuild(decoded.raw,decoded.marker,table,next),enc=encrypt(decoded.marker,raw),back=decrypt(enc),check=parse(back.raw,back.marker);
+ if(back.marker!==decoded.marker||!back.raw.equals(raw)||check.rows!==table.rows||check.cols!==table.cols||
+   check.cells.some((row,i)=>row.some((value,j)=>value!==next[i][j])))throw Error('ROUNDTRIP_FAILED');
+ return enc;
+}
 function applyTables(gameDir,plan,prior,chinese){
  const journal=safeFile(gameDir,BACKUP_DIR,'manifest.json');
  if(JSON.stringify(readManifest(gameDir))!==JSON.stringify(prior)||prior&&prior.adapter!=='siglus-dbs')throw Error('SIGLUS_BACKUP_CONFLICT');
@@ -282,8 +295,7 @@ function applyTables(gameDir,plan,prior,chinese){
   if(!fs.existsSync(keep)||sha(fs.readFileSync(keep))!==e.originalSha256)throw Error('SIGLUS_BACKUP_CONFLICT');
  }
  for(const c of plan.changes){
-  const raw=rebuild(c.decoded.raw,c.decoded.marker,c.table,c.next),enc=encrypt(c.decoded.marker,raw),back=decrypt(enc),check=parse(back.raw,back.marker);
-  if(back.marker!==c.decoded.marker||!back.raw.equals(raw)||check.rows!==c.table.rows||check.cols!==c.table.cols)throw Error('ROUNDTRIP_FAILED '+c.name);
+  const enc=encodeTable(c.decoded,c.table,c.next);
   built.push({name:c.name,before:c.file,after:enc,kind:c.kind,changed:c.changed});
  }
  // A partly translated table may have no writable language column. Preserve those verified rows too.
@@ -384,4 +396,4 @@ function repairShared(gameDir,options={}){
  const undone=restore(gameDir,options);if(undone.skipped.length)return {repaired:false,skipped:undone.skipped};
  const done=apply(gameDir,options);return {repaired:true,applied:done.applied};
 }
-module.exports={repairShared,repairNameColumns,detect,apply,restore,_internal:{sharedPool,readManifest,siglusPlan,shownJapanese,isIdent,nameColumn,yurisPlan,gameRunning,nativeRunning,writeAtomic,decrypt,encrypt,parse,rebuild,lzss,literal,languageColumns}};
+module.exports={repairShared,repairNameColumns,detect,apply,restore,_internal:{safeFile,checkedEntry,encodeTable,sharedPool,readManifest,siglusPlan,shownJapanese,isIdent,nameColumn,yurisPlan,gameRunning,nativeRunning,writeAtomic,decrypt,encrypt,parse,rebuild,lzss,literal,languageColumns}};

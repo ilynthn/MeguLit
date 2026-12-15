@@ -39,13 +39,14 @@ function normalizeLanguage(input){
  }catch{return '';}
 }
 /* Both the one-off override and the saved choice use display order. A missing list preserves existing behavior. */
-function choice({mode,languages}){
+function choice({mode,languages,edition}){
  if(!modes.includes(mode))throw Error('LAUNCH_MODE_INVALID');
  if(mode==='ask'||languages==null)return {mode};
  if(!Array.isArray(languages)||languages.length!==(mode==='play'?1:2))throw Error('LAUNCH_MODE_INVALID');
  const codes=Array.from(languages,normalizeLanguage);
  if(codes.includes('')||new Set(codes).size!==codes.length)throw Error('LAUNCH_MODE_INVALID');
- return {mode,languages:codes};
+ if(edition!=null&&!/^[a-z][a-z0-9-]{0,30}:[a-f0-9]{64}$/.test(edition))throw Error('LAUNCH_MODE_INVALID');
+ return {mode,languages:codes,...(edition?{edition}:{})};
 }
 function game(db,id){
  const row=db.prepare('SELECT id,title,executable FROM games WHERE id=? AND removed_at IS NULL').get(id);
@@ -62,11 +63,20 @@ function get(db,root,id){
  const mode=state.locked?'play':saved&&saved.mode!=='ask'?saved.mode:state.learningMode?'learn':'play';
  return {...state,title:row.title,mode,saved,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
 }
-function save(db,root,id,request){
+const inspected=new WeakMap();
+async function details(db,root,runtime,id){
+ const state=get(db,root,id);
+ const inventory=await require('./launch-language.cjs').query({root,db,id});
+ if(runtime)inspected.set(runtime,{id,inventory});
+ return {...state,inventory};
+}
+function save(db,root,id,request,runtime){
  game(db,id);
  const options=read(root);
  if(request.mode==='learn'&&libraryOnly(root))throw Error('LIBRARY_ONLY');
- options.games={...options.games,[id]:choice(request)};
+ const selected=choice(request),last=inspected.get(runtime);
+ if(selected.mode==='play'&&selected.languages&&!selected.edition&&last?.id===id&&last.inventory.edition)selected.edition=last.inventory.edition;
+ options.games={...options.games,[id]:selected};
  write(root,options);
  return get(db,root,id);
 }
@@ -92,14 +102,28 @@ function resolve(db,root,id,request){
 async function run(db,root,runtime,id,request,launch){
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
  if(runtime)runtime.launchBusy=true;
+ let transaction;
  try{
   const selected=resolve(db,root,id,request);
   await runtime?.setLaunchMode?.(selected.mode);
-  if(runtime)runtime.launchChoice={id,...selected};
-  return await launch(db,id,runtime,request.windowsLaunch===true,{playOnly:selected.mode==='play'});
+  const last=inspected.get(runtime),playOnly=selected.mode==='play';
+  let inventory=last?.id===id?last.inventory:null;
+  if(!playOnly&&selected.languages&&!inventory)inventory=await require('./launch-language.cjs').query({root,db,id});
+  if(runtime)runtime.launchChoice={id,...selected,...(inventory?.scriptLanguages.length?{inventory}:{})};
+  const prepareScripts=playOnly&&selected.languages?async dir=>{
+   const language=selected.languages[0],edition=selected.edition||inventory?.edition;
+   transaction=await require('./launch-language.cjs').begin({root,db,id,language,edition},dir);
+  }:undefined;
+  const result=await launch(db,id,runtime,request.windowsLaunch===true,{playOnly,prepareScripts});
+  if(transaction&&result?.action==='launched'){
+   transaction.commit();
+   if(runtime?.launchChoice)runtime.launchChoice.inventory=transaction.inventory;
+  }else transaction?.rollback();
+  return result;
  }catch(error){
   if(runtime)runtime.launchChoice=null;
+  transaction?.rollback();
   throw error;
- }finally{if(runtime)runtime.launchBusy=false;}
+ }finally{if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
 }
-module.exports={read,defaults,mayStudy,normalizeLanguage,get,save,setDefault,resolve,run};
+module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,run};
