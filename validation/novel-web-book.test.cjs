@@ -205,7 +205,7 @@ window.pick = async (set, value) => {
   await sleep(160);
   return window.settle();
 };
-/* 阅读设置的二级页：'layout' 排版与字体，'themes' 全部主题，'keys' 快捷键（内容画在二级页里，一级时也在 DOM 里）；'' 回一级 */
+/* 阅读设置的二级页：'layout' 排版，'themes' 全部主题，'keys' 快捷键（内容画在二级页里，一级时也在 DOM 里）；'' 回一级 */
 window.setPage = page => {
   book().openDrawer('settings');
   const drawer = document.querySelector('[data-nwb-drawer]');
@@ -520,7 +520,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await size(1440, 960);
     await new Promise(resolve => setTimeout(resolve, 400));
     await ev('settle()');
-    await ev(`setPage('layout'); document.querySelector('[data-nwb-font-open="ja"]').click()`);
+    await ev(`setPage(''); document.querySelector('[data-nwb-font-open="ja"]').click()`);
     await new Promise(resolve => setTimeout(resolve, 300));
     await ev(`document.querySelector('[data-nwb-font-id="meg-sans"]').click()`);
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -1583,6 +1583,111 @@ const shotOf = (browser, ev) => async (name, clip) => {
   fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
 };
 
+/* 2026-12-14 店主：「文字设置给我做好啊 假名注音的各种东西都设置不了 正文字体也是设置不了」。字体原来在 Aa → 排版与字体的最底下，
+   点开的字体选单展开在面板外看不见的地方；注音、译文的大小根本没有设置。现在一打开 Aa 就是「文字」三行：正文 / 注音 / 译文，
+   每行字体和大小，注音能关。这里在书页上量：选了马上变、重开阅读页还在；旧设置（只存了日文、中文两种字体）照常读进来；
+   正文是排在前面的那种语言（中日时正文是中文）；只显示一种语言时译文那行灰掉。 */
+test('阅读设置（Aa）一级直接调正文、注音、译文：字体和大小马上生效、重开保留，注音能关，旧设置照常', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+  await withReader('text', async ({ browser, ev, wait }) => {
+    const shot = shotOf(browser, ev);
+    const open = async () => { await ev(`book().closeDrawer(); drawerFinished()`); await ev(`book().openDrawer('settings'); drawerFinished()`); };
+    const mount = async prefs => {
+      await ev(`window.nv?._book()?.closeDrawer(); localStorage.setItem('megulit-novel-web', ${JSON.stringify(JSON.stringify(prefs))}); 1`);
+      await ev('mount(2)');
+      await waitFor(() => ev(`!!document.querySelector('.nwb-book .nw-zh[data-from]') && !!document.querySelector('.nwb-book ruby rt:not([data-hold])')`), '书页上没有译文或注音');
+    };
+    /* 书页上量到的：三种文字的字体，注音、译文相对正文的大小（%），注音显没显示 */
+    const look = () => ev(`(() => { const page = document.querySelector('.nwb-book'), ja = page.querySelector('.nw-ja'), zh = page.querySelector('.nw-zh[data-from]'), rt = page.querySelector('ruby rt:not([data-hold])');
+      const size = el => parseFloat(getComputedStyle(el).fontSize), lead = document.querySelector('.nwb').dataset.lang === 'zhja' ? zh : ja, follow = lead === ja ? zh : ja;
+      return { jaFont: getComputedStyle(ja).fontFamily, zhFont: getComputedStyle(zh).fontFamily, rubyFont: getComputedStyle(rt).fontFamily,
+        ruby: Math.round(size(rt) / size(rt.parentElement) * 100), tr: Math.round(size(follow) / size(lead) * 100), rubyShown: getComputedStyle(rt).display !== 'none' && rt.getBoundingClientRect().height > 0 }; })()`);
+    const settled = async () => { await wait(220); await ev('settle()'); };
+    const choose = async (lang, font) => {
+      await ev(`document.querySelector('[data-nwb-set-root] [data-nwb-font-open="${lang}"]').click(); 1`);
+      await waitFor(() => ev(`!!document.querySelector('[data-nwb-font-pick]:not([hidden]) [data-nwb-font-id="${font}"]')`), lang + ' 的字体选单没打开');
+      await ev(`document.querySelector('[data-nwb-font-pick] [data-nwb-font-id="${font}"]').click(); 1`);
+      await settled();
+    };
+
+    /* 旧设置：只有日文、中文两种字体，没有注音和译文的大小 → 字体照旧，注音显示，大小和原来一样（.5em、.84em） */
+    await mount({ lang: 'jazh', fonts: { ja: 'meg-serif', zh: 'auto' } });
+    let l = await look();
+    assert.match(l.jaFont, /MeguLit Serif/, '旧设置里的日文字体还在用');
+    assert.deepEqual([l.ruby, l.tr, l.rubyShown], [50, 84, true], '注音、译文和原来一样大');
+
+    /* 一打开 Aa 就看得见三行，不用进二级页 */
+    await open();
+    const rows = await ev(`(() => { const d = document.querySelector('[data-nwb-drawer]'), box = d.querySelector('[data-nwb-set-root]').getBoundingClientRect();
+      return { level: d.dataset.mgLevel, rows: [...d.querySelectorAll('[data-nwb-set-root] [data-nwb-text-row]')].filter(r => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= box.top && b.bottom <= box.bottom; })
+        .map(r => [r.querySelector('b').textContent, r.querySelector('[data-nwb-font-open]').dataset.nwbFontOpen, r.querySelector('output').value]) }; })()`);
+    assert.equal(rows.level, '1');
+    assert.deepEqual(rows.rows, [['正文', 'ja', '18px'], ['注音', 'ruby', '50%'], ['译文', 'zh', '84%']], 'Aa 一级直接看得见正文 / 注音 / 译文三行');
+
+    /* 正文字体：选单就在这一行下面、在面板里看得见；选了书页马上换，选单还开着（可以接着比） */
+    await ev(`document.querySelector('[data-nwb-font-open="ja"]').click(); 1`);
+    await waitFor(() => ev(`!!document.querySelector('[data-nwb-font-pick]:not([hidden]) [data-nwb-font-id]')`), '正文的字体选单没打开');
+    assert.deepEqual(await ev(`(() => { const pick = document.querySelector('[data-nwb-font-pick]'), box = document.querySelector('[data-nwb-set-root]').getBoundingClientRect(), r = pick.getBoundingClientRect();
+      return [pick.previousElementSibling?.dataset.nwbTextRow, r.top >= box.top && r.top + 80 <= box.bottom]; })()`), ['main', true], '字体选单在「正文」这一行下面，展开在看得见的地方');
+    await shot('aa-text-pick');
+    await ev(`document.querySelector('[data-nwb-font-pick] [data-nwb-font-id="meg-sans"]').click(); 1`);
+    await settled();
+    l = await look();
+    assert.match(l.jaFont, /MeguLit Sans/, '选了正文字体，书页上的日文马上换');
+    assert.equal(await ev(`document.querySelector('[data-nwb-font-open="ja"]').textContent`), 'Noto Sans JP');
+    assert.equal(await ev(`!document.querySelector('[data-nwb-font-pick]').hidden`), true, '选完选单还开着');
+
+    /* 注音字体（「自动」= 跟正文）、译文字体 */
+    assert.match(l.rubyFont, /MeguLit Sans/, '注音字体「跟正文」：正文换了它也换');
+    await choose('ruby', 'meg-serif');
+    await choose('zh', 'meg-sans');
+    l = await look();
+    assert.match(l.rubyFont, /MeguLit Serif/, '注音用自己选的字体');
+    assert.match(l.jaFont, /MeguLit Sans/, '注音单独换字体，正文不跟着变');
+    assert.match(l.zhFont, /MeguLit Sans/, '译文字体换了');
+
+    /* 注音大两档、译文小一档：书页上的比例跟着变，数值右边写着 */
+    await ev(`document.querySelector('[data-nwb-ruby-step="1"]').click(); document.querySelector('[data-nwb-ruby-step="1"]').click(); document.querySelector('[data-nwb-tr-step="-1"]').click(); 1`);
+    await settled();
+    l = await look();
+    assert.deepEqual([l.ruby, l.tr], [60, 80], '注音 50% → 60%，译文 84% → 80%');
+    assert.deepEqual(await ev(`[document.querySelector('[data-nwb-ruby-out]').value, document.querySelector('[data-nwb-tr-out]').value]`), ['60%', '80%']);
+
+    /* 关掉注音：书页上不画；注音那一行灰掉 */
+    await ev(`document.querySelector('[data-nwb-ruby-show]').click(); 1`);
+    await settled();
+    assert.equal((await look()).rubyShown, false, '关掉注音，书页上没有注音');
+    assert.equal(await ev(`document.querySelector('[data-nwb-font-open="ruby"]').disabled && document.querySelector('[data-nwb-ruby-step="1"]').disabled`), true, '注音关着时它的字体和大小灰掉');
+    await shot('aa-text');
+
+    /* 重开阅读页：都还在 */
+    await ev(`book().closeDrawer(); 1`);
+    await ev('mount(2)');
+    await waitFor(() => ev(`!!document.querySelector('.nwb-book .nw-zh[data-from]')`), '重开后没有译文');
+    const prefs = await ev('prefs()');
+    assert.deepEqual([prefs.fonts, prefs.ruby, prefs.trScale], [{ ja: 'meg-sans', zh: 'meg-sans', ruby: 'meg-serif' }, { show: false, scale: 0.6 }, 0.8], '存下来了');
+    l = await look();
+    assert.deepEqual([/MeguLit Sans/.test(l.jaFont), /MeguLit Sans/.test(l.zhFont), l.tr, l.rubyShown], [true, true, 80, false], '重开阅读页，字体、译文大小、注音开关都还在');
+    await open();
+    await ev(`document.querySelector('[data-nwb-ruby-show]').click(); 1`);
+    await settled();
+    l = await look();
+    assert.deepEqual([l.rubyShown, l.ruby, /MeguLit Serif/.test(l.rubyFont)], [true, 60, true], '再打开注音：大小和字体还是选过的');
+
+    /* 中日：正文是中文那一行，译文是日文；只看日文：译文那行灰掉 */
+    await mount({ lang: 'zhja' });
+    await open();
+    assert.deepEqual(await ev(`['main', 'tr'].map(key => { const row = document.querySelector('[data-nwb-text-row="' + key + '"]'); return [row.querySelector('[data-nwb-font-open]').dataset.nwbFontOpen, row.querySelector('small').textContent]; })`),
+      [['zh', '中文'], ['ja', '日文']], '中日：正文是中文，译文是日文');
+    await ev(`document.querySelector('[data-nwb-tr-step="-1"]').click(); 1`);
+    await settled();
+    assert.equal((await look()).tr, 80, '中日：译文（日文）跟着变小');
+    await ev(`book().closeDrawer(); localStorage.setItem('megulit-novel-web', JSON.stringify({ lang: 'ja' })); 1`);
+    await ev('mount(2)');
+    await open();
+    assert.equal(await ev(`document.querySelector('[data-nwb-text-row="tr"] [data-nwb-font-open]').disabled && document.querySelector('[data-nwb-text-row="tr"]').hasAttribute('data-off')`), true, '只看日文：译文那行灰掉');
+  });
+});
+
 /* 2026-12-08 店主录屏：选「中文」只显示中文时，中文还是小号灰色的译文样子；选「中日」时日文还是大号、中文还是小号。
    应该是：排在前面的语言是正文（「排版」里的字号、正文颜色），后面的小一号、颜色淡一点。用第三话（哔哩汉化完美对齐）看。 */
 test('语言显示：只看中文时中文是正文字号和颜色；中日是中文为主、日文为副；日中反过来', { skip: !edgeInstalled && 'Edge not installed', timeout: 120000 }, async () => {
@@ -1691,7 +1796,13 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     assert.equal(await asked('1'), 1, '被拒一次就不再请求');
     found = await ev(lines);
     assert.ok(found.length > 10 && found.every(id => id === 'linovelib'), 'API 不能用时这一话先显示对不齐的汉化：' + [...new Set(found)]);
-    await ev('window.apiRefused = null; 1');
+    /* 改好密钥（设置页保存翻译设置时发 megulit:translation-settings-saved）：阅读页停在后台没卸载，回来要重新请求、出现 API 译文 */
+    await ev(`window.apiRefused = null; dispatchEvent(new CustomEvent('megulit:translation-settings-saved')); 1`);
+    await waitApi();
+    assert.ok(await asked('1') > 1, '设置改过后重新请求');
+    assert.equal(await ev(`!!document.querySelector('.nwb .nw-api-notice')`), false, '提示去掉');
+    found = await ev(lines);
+    assert.ok(found.length > 10 && found.every(id => id === 'megulit'), '设置改好后这一话整话 API：' + [...new Set(found)]);
     /* 7. 网络版第十二話 = 书籍版第 2 卷第一话：汉化话名前写上它所在的卷（去掉重复的书名），不再只写「第一话」看着像配错 */
     await ev('mount(1)');
     await shot('source-zh-volume');
@@ -1721,7 +1832,7 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
     assert.equal(await ev(`document.querySelectorAll('[data-nwb-set-root] .nwb-theme small').length`), 0, '一级不放主题的长段出处说明');
     assert.equal(await ev(`document.querySelectorAll('.nwb-drawer [data-nwb-bi], .nwb-drawer [data-nwb-src], .nwb-drawer [data-nwb-bi-check="mtLight"]').length`), 0, '对照已经不在 Aa 里');
 
-    /* 原来一个长面板里的每一项都还找得到（一级、排版与字体、全部主题、快捷键、✦ → 译文） */
+    /* 原来一个长面板里的每一项都还找得到（一级、排版、全部主题、快捷键、✦ → 译文）；字体在一级「文字」里，导入字体在字体选单里 */
     const found = await ev(`(async () => {
       const seen = new Set(), wait = ms => new Promise(r => setTimeout(r, ms)), drawer = () => document.querySelector('[data-nwb-drawer]');
       const visible = el => { for (let n = el; n && n !== document; n = n.parentElement) if (getComputedStyle(n).visibility === 'hidden' || n.hidden) return false; return true; };
@@ -1729,14 +1840,16 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
         theme: '[data-nwb-theme]', size: '[data-nwb-font-step="1"], [data-nwb-field="size"]', view: '[data-nwb-set="view"]', writing: '[data-nwb-set="writing"]', turn: '[data-nwb-set="turn"]',
         pageSize: '[data-nwb-size-mode]', cols: '[data-nwb-cols]', track: '[data-nwb-field="track"]', lh: '[data-nwb-field="lh"]', para: '[data-nwb-field="para"]', margin: '[data-nwb-field="margin"]',
         resetAll: '[data-nwb-reset-all]', indent: '[data-nwb-bi-check="indent"]', fontJa: '[data-nwb-font-open="ja"]', fontZh: '[data-nwb-font-open="zh"]', importFont: '[data-nwb-font-file]',
+        fontRuby: '[data-nwb-font-open="ruby"]', rubyShow: '[data-nwb-ruby-show]', rubySize: '[data-nwb-ruby-step]', trSize: '[data-nwb-tr-step]',
         themeNew: '[data-nwb-theme-new]', themeImport: '[data-nwb-theme-import]', keys: '.nwb-keys', lang: '[data-nwb-bi="lang"]', mode: '[data-nwb-bi="mode"]', source: '[data-nwb-src]',
         fallback: '[data-nwb-fallback]', mtLight: '[data-nwb-bi-check="mtLight"]' })) if ([...drawer().querySelectorAll(sel)].some(visible)) seen.add(name); };
       take();
+      drawer().querySelector('[data-nwb-font-open="ja"]').click(); await wait(200); take(); drawer().querySelector('[data-nwb-font-open="ja"]').click();
       for (const page of ['layout', 'themes', 'keys']) { drawer().querySelector('[data-nwb-page="' + page + '"]').click(); await wait(420); take(); drawer().querySelector('[data-nwb-sub-back]').click(); await wait(420); }
       drawer().querySelector('[data-nwb-goto-bilingual]').click(); await wait(300); take();
       return [...seen].sort(); })()`);
-    assert.deepEqual(found, ['cols', 'fallback', 'fontJa', 'fontZh', 'importFont', 'indent', 'keys', 'lang', 'lh', 'margin', 'mode', 'mtLight', 'pageSize', 'para', 'resetAll', 'size', 'source', 'theme', 'themeImport', 'themeNew', 'track', 'turn', 'view', 'writing'],
-      '主题、字号、模式、方向、页面大小、每屏页数、四项版式、恢复默认、缩进、两种字体、导入字体、新建 / 导入主题、快捷键、语言、主次、本书译文、对不齐时整话 API、机翻状态灯都在，而且看得见');
+    assert.deepEqual(found, ['cols', 'fallback', 'fontJa', 'fontRuby', 'fontZh', 'importFont', 'indent', 'keys', 'lang', 'lh', 'margin', 'mode', 'mtLight', 'pageSize', 'para', 'resetAll', 'rubyShow', 'rubySize', 'size', 'source', 'theme', 'themeImport', 'themeNew', 'trSize', 'track', 'turn', 'view', 'writing'],
+      '主题、字号、模式、方向、页面大小、每屏页数、四项版式、恢复默认、缩进、正文 / 注音 / 译文的字体和大小、显示注音、导入字体、新建 / 导入主题、快捷键、语言、主次、本书译文、对不齐时整话 API、机翻状态灯都在，而且看得见');
     assert.equal(await ev(`document.activeElement?.closest('[data-nwb-mg-native]') ? 1 : 0`), 1, '从 Aa 底部的链接过来，焦点落在译文页的第一个控件上');
     await shot('bilingual-page');
 

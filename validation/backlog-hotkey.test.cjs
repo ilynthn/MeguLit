@@ -17,7 +17,7 @@ test('the log key is one of the hotkeys (热键 page), no longer a list of its o
 });
 test('plain L opens the log only while the Alt+T menu or the log is open',()=>{
  assert.match(log,/if\(cfg\.keyL&&\(panel\|\|menuOpen\(\)\)&&!e\.altKey/);
- for(const lang of ['Alt+T 菜单开着时按 L 打开','while the Alt+T menu is open','Alt+T メニューが開いている間'])assert.ok(log.includes(lang));
+ for(const lang of ['菜单开着时按 L 打开','L opens it from the menu','メニュー表示中に L で開く'])assert.ok(log.includes(lang));
 });
 test('the bridge holds the key only for the bound game in front in translation mode',()=>{
  assert.match(bridge,/internal static bool BacklogKeyValid\(uint mods,uint key\)\{return BridgeHotkeys\.KeyValid\(mods,key\);\}/,'the same rule as every key: Alt, Ctrl or Win plus a key, never a bare key');

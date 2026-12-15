@@ -6,8 +6,8 @@
   }
   if (window.__megulitChinese) return;
   const bridge = window.__megulitChinese = { current: '', serial: 0, timer: null };
-  let guardTimers = [], guardText = '', sourcePreview = false;
-  function resetGuard() { guardText = ''; for (const t of guardTimers) clearTimeout(t); guardTimers = []; }
+  let guardTimers = [], guardText = '', guardAsked = false, guardHeld = null, sourcePreview = false;
+  function resetGuard() { guardText = ''; guardAsked = false; guardHeld = null; for (const t of guardTimers) clearTimeout(t); guardTimers = []; }
   bridge.refresh = () => { bridge.cardinalPair?.refresh();bridge.choiceOverlay?.refresh();resetGuard();if(bridge.refreshPageTranslations?.())return;bridge.current = ''; bridge.serial++; clearTimeout(bridge.timer); schedule(); };
   bridge.sourceText = '';
   let row, output, parent;
@@ -145,7 +145,7 @@
     const text = (chars.length ? Array.from(chars, c => c.textContent).join('') : sentence.textContent).trim();
     bridge.cardinalPair?.bind(null, sentence, output);
     if (text !== bridge.sourceText) { bridge.sourceText = text; bridge.onSourceText?.(text); }
-    if (!enabled || !translationVisible || !text || text === bridge.current) { skip(!enabled ? 'translation off' : !translationVisible ? 'translation hidden' : !text ? 'empty line' : 'already asked', text); return; }
+    if (!enabled || !translationVisible || !text || text === bridge.current) { lineAsked(text); skip(!enabled ? 'translation off' : !translationVisible ? 'translation hidden' : !text ? 'empty line' : 'already asked', text); return; }
     const growing = grown(bridge.current, text) && output.dataset.state === 'ready' && !!output.textContent;
     bridge.current = text;
     const id = ++bridge.serial;
@@ -159,6 +159,7 @@
     } catch {
       setText('翻译组件未连接，请通过中文启动器重新打开 MeguLit', true);
     }
+    lineAsked(text);
   }
   function schedule() {
     if(bridge.pageTranslationActive?.())return;
@@ -212,13 +213,23 @@
   const hasTranslation = () => output?.isConnected && output.dataset.state === 'ready' && !!output.textContent.trim() && output.textContent !== '翻译中…' && !bridge.lastTranslationError;
   function guard(text) {
     if (sourcePreview || !text || !enabled || !translationVisible) { resetGuard(); return; }
-    if (text === guardText) return; guardText = text; for (const t of guardTimers) clearTimeout(t); guardTimers = [];
-    for (const [ms, last] of [[600, false], [1500, false], [3000, true]]) guardTimers.push(setTimeout(() => {
-      if (sourcePreview || guardText !== text || !sameLine(bridge.sourceText, text) || hasTranslation()) return;
-      guardNote(last ? 'still-missing' : 'retry', text);
-      try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text, speaker: bridge.hookLineSpeaker?.(text), visibleSerial: bridge.serial })); } catch {}
-      if (last && output?.isConnected && (!output.textContent.trim() || output.textContent === '翻译中…')) { output.textContent = '翻译中…'; output.style.opacity = '.45'; output.dataset.state = 'pending'; }
-    }, ms));
+    if (text === guardText) return; guardText = text; guardAsked = false; guardHeld = null; for (const t of guardTimers) clearTimeout(t); guardTimers = [];
+    for (const [ms, last] of [[600, false], [1500, false], [3000, true]]) guardTimers.push(setTimeout(() => guardStep(text, last), ms));
+  }
+  /* 2026-12-15 (CI of #2307: a guard request carried the previous line's serial): the line's own request goes out after the 220 ms
+     debounce, and on a busy machine that timer can fire after the 600 ms step. A step that comes due before read() has dealt with the
+     line (sent its request, or found it already asked) waits for that and goes out right after it, with the line's serial; the steps
+     still count from when the line was shown. */
+  function guardStep(text, last) {
+    if (sourcePreview || guardText !== text || !sameLine(bridge.sourceText, text) || hasTranslation()) return;
+    if (!guardAsked) { guardHeld = { text, last: last || guardHeld?.last === true }; return; }
+    guardNote(last ? 'still-missing' : 'retry', text);
+    try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text, speaker: bridge.hookLineSpeaker?.(text), visibleSerial: bridge.serial })); } catch {}
+    if (last && output?.isConnected && (!output.textContent.trim() || output.textContent === '翻译中…')) { output.textContent = '翻译中…'; output.style.opacity = '.45'; output.dataset.state = 'pending'; }
+  }
+  function lineAsked(text) {
+    if (!text || text !== guardText || guardAsked) return; guardAsked = true;
+    const held = guardHeld; guardHeld = null; if (held) guardStep(held.text, held.last);
   }
   bridge.translationGuard = guard;
   /* the page's earlier lines (.megulit-page-tr, hook-reader): each one still empty at 0.6 / 1.5 / 3 s after it was first seen is asked by its text */

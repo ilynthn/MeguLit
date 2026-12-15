@@ -43,6 +43,8 @@
   max-width: 1180px;
   margin: 0 auto;
   color: var(--text, #f3f3f5);
+  position: relative;
+  z-index: 6;
 }
 .nv-toolbar[hidden], .nv-clear[hidden] { display: none; }
 .nv-section-back, .nv-sort-options {
@@ -54,7 +56,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .nv-tool {
@@ -95,7 +97,8 @@
 .nv-choice svg { width: 15px; height: 15px; opacity: .8; }
 .nv-toolbar-gap { flex: 1 1 0; }
 .nv-search {
-  flex: 0 1 470px;
+  position: relative;
+  flex: 0 1 560px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -141,11 +144,53 @@
   box-shadow: inset 0 0 0 3px rgba(20, 10, 12, .4), 0 10px 24px -8px rgba(200, 40, 60, .65);
 }
 .nv-spark { color: #ffd9a3; font-size: 12px; line-height: 1; text-shadow: 0 0 8px #ffb36b; }
-/* 发现页上：只剩「返回书架」（左）和排序（右） */
+/* 发现页上：只剩「返回书架」（左）和排序（右）；书架上没有「返回书架」 */
 .nv-toolbar[data-tab="discover"] :is([data-nv-add], [data-nv-view], .nv-search) { display: none; }
 .nv-toolbar[data-tab="discover"] { max-width: none; }
-.nv-toolbar[data-tab="discover"] .nv-discover { order: -1; }
+.nv-toolbar:not([data-tab="discover"]) .nv-shelf-back { display: none; }
 .nv-toolbar[data-tab="discover"] [data-nv-sort] { order: 1; margin-inline-start: auto; }
+/* 2026-12-14 搜索框空着、有焦点：下面一张毛玻璃卡，说明这个框连在线书源一起搜，再给几个去「发现」逛的入口 */
+.nv-browse {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink, #f3f3f5) 12%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--mgc-plate, #201b20) 90%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent), 0 16px 48px rgb(0 0 0 / .4);
+  animation: nv-browse-in 160ms ease both;
+}
+.nv-browse[hidden] { display: none; }
+.nv-browse-hint { margin: 0; font-size: 13px; line-height: 20px; color: color-mix(in srgb, var(--text, #f3f3f5) 82%, transparent); }
+.nv-browse-label { margin-top: 8px; font-size: 12px; letter-spacing: .08em; color: var(--nv-bar-gold, #edb56e); }
+.nv-browse-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.nv-browse-item {
+  appearance: none;
+  display: grid;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--nv-glass-line);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.nv-browse-item:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--nv-bar-gold) 45%, transparent); background: color-mix(in srgb, var(--nv-bar-gold) 8%, transparent); }
+.nv-browse-item strong { font-size: 13px; }
+.nv-browse-item small { font-size: 12px; color: color-mix(in srgb, var(--text, #f3f3f5) 55%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes nv-browse-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .nv-browse { animation: none; } .nv-browse-item { transition: none; } }
 @media (max-width: 760px) {
   .nv-search { flex-basis: 100%; }
   .nv-toolbar-gap { display: none; }
@@ -1579,7 +1624,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   min-height: 0;
   overflow: hidden;
   /* 页边距同时受"比例"和"最大正文宽度"约束：宽屏上不会拉出一行 60 字 */
-  padding: 30px max(var(--nr-pad), calc((100% - 940px) / 2)) 24px;
+  padding: 48px max(var(--nr-pad), calc((100% - 36 * var(--nr-size)) / 2)) 96px;
 }
 .novel-reader[data-dir="v"] .nr-stage { padding: var(--nr-pad) 30px var(--nr-pad) 24px; }
 .novel-reader[data-mode="scroll"] .nr-stage { overflow-y: auto; }
@@ -1602,10 +1647,11 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   column-width: auto !important;
   column-gap: 0 !important;
   transform: none !important;
-  max-width: 44em;
+  max-width: 36em;
   margin: 0 auto;
 }
-.novel-reader[data-mode="scroll"] .nr-stage { padding: 28px 24px 48px; }
+/* 滚动读：单页版心，左右相等、上 48 下 96，一行最多约 36 字 */
+.novel-reader[data-mode="scroll"] .nr-stage { padding: 48px 64px 96px; }
 
 /* ---- 点击翻页热区 ---- */
 .nr-zone {
@@ -2057,7 +2103,8 @@ body.nv-reading-body {
   --nr-pressed: #e6d5c4;
   --nr-accent-ui: #844831;
   --nr-focus: #996747;
-  --nr-control-right: clamp(14px, 2.7vw, 40px);
+  /* 关闭和菜单按钮放在外边距里（距窗口右缘 16），不压在正文上 */
+  --nr-control-right: 16px;
   --nr-control-vertical: clamp(14px, 3vh, 32px);
   --nr-control-size: 46px;
   --nr-menu-gap: 10px;
