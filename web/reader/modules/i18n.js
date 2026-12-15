@@ -147,7 +147,7 @@
    '下载推荐声音（男 4 女 4）':['Download recommended voices (4 male, 4 female)',
    'おすすめ音声をダウンロード（男性 4・女性 4）'],'情感／风格':['Emotion / style','感情・スタイル'],'朗读声音':['Reading voice','読み上げ音声'],'文字':['Text','文字'],
   '文字逐字显示':['Typewriter text','文字を一文字ずつ表示'],
-  '速度（字/秒）':['Speed (chars/sec)','速度（文字/秒）'],'显示速度（字/秒）':['Reveal speed (characters/sec)','表示速度（文字/秒）'],
+  '速度（字/秒）':['Speed (chars/sec)','速度（文字/秒）'],'注音渐入（ms）':['Furigana fade (ms)','ルビのフェード（ms）'],'假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入':['How long furigana takes to fade in with its kanji; 0 shows it at once. With the typewriter off the whole line fades in','ふりがなが漢字と一緒にフェードインする時間。0 で即表示。文字送りがオフのときは一文全体がフェードインします'],'显示速度（字/秒）':['Reveal speed (characters/sec)','表示速度（文字/秒）'],
   '点击游戏或按空格可补全当前文字；按住 Ctrl 快速显示，不拦截游戏操作':['Click the game or press Space to reveal the current text; hold Ctrl for instant text. Game input is passed through','ゲームをクリックするかスペースで全文表示、Ctrl長押しで即時表示。ゲームの操作は妨げません'],'点游戏或按空格补全当前句；按住 Ctrl 快速显示':['Click or press Space to finish the line; hold Ctrl for instant text','クリックかスペースで文を最後まで表示、Ctrl 長押しで即時表示'],
    '位置':['Layout','位置'],'内嵌':['Embedding','埋め込み'],'学习':['Study','学習'],'外观':['Appearance','外観'],'关于':['About','情報'],
   '切换界面':['Switch view','表示切替'],'开关菜单':['Toggle menu','メニュー開閉'],'绑定窗口':['Bind window','ウィンドウ割り当て'],'Alt+M 绑定窗口 · Alt+T 开关菜单 · 拖动即时预览':['Alt+M bind window · Alt+T toggle menu · drag to preview','Alt+M ウィンドウ割り当て · Alt+T メニュー開閉 · ドラッグでプレビュー'],'Alt+M 绑定当前游戏窗口，Alt+T 开关菜单':['Alt+M binds the game window in front, Alt+T toggles the menu','Alt+M 前面のゲームウィンドウを割り当て、Alt+T メニュー開閉'],'在台词上拖选文字：查词、加 Anki 或收藏句子':['Drag across a line: look up, add to Anki or save the sentence','台詞をドラッグで選択：辞書・Anki 追加・文を保存'],
