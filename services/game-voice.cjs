@@ -232,7 +232,8 @@ function recordingExists(file){try{const s=fs.statSync(file);return s.isFile()&&
 /* 2026-11-28 (owner: 点原声还是不发音) a button said 「原声」 for every line the index names a clip for, but the clip is read
    only when played: for a game uninstalled or moved since its scan (the folder gone, or left with a launcher and a log) it
    was not there, the line fell back to synthesis, and with the speech engine down nothing played. A scanned clip counts
-   only when it is cached or the game's folder still holds it; otherwise the reason. Names only, no audio is read. */
+   only when it is cached or the game's folder still holds it; otherwise the reason. BGI composite references also
+   require the catalog to verify the segments can be joined. */
 function clipState(root,g,ref){const dir=path.join(cacheDir(root),String(g));for(const e of ['.ogg','.wav','.mp3','.m4a'])if(recordingExists(path.join(dir,sha1(ref)+e)))return 'ok';
  const game=lines(root).games[g];if(!game?.dir||!fs.existsSync(game.dir))return 'GAME_VOICE_GONE';if(game.v!==SCAN_VERSION)return 'GAME_VOICE_STALE';
  let read=null;try{read=catalogFor(game.dir).get(ref);}catch{}return read?'ok':'GAME_VOICE_GONE';}

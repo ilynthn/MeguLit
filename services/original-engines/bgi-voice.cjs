@@ -77,18 +77,24 @@ function catalog(dir){
    }
   }finally{fs.closeSync(fd);}
  }
+ // A reader is a promise that the entire sentence can play. Cache that
+ // decision per catalog, without pinning the recordings in memory.
+ const composites=new Map();
  return {get(ref){
   if(!ref.startsWith('bgi:'))return clips.get(ref)||null;
+  if(composites.has(ref))return composites.get(ref);
   const reads=ref.slice(4).split('|').map(r=>clips.get(r));
   if(reads.length<2||reads.length>8||!reads.every(Boolean))return null;
-  return ()=>joinVorbis(reads);
+  const reader=joinVorbis(reads,{checkOnly:true})?()=>joinVorbis(reads):null;
+  composites.set(ref,reader);
+  return reader;
  }};
 }
 
 // A player may stop at the first end-of-stream marker in chained Ogg.
 // Use one stream with matching identification and setup packets. Granules
 // must count the actual overlaps, not each recording's trimmed last page.
-function joinVorbis(reads){
+function joinVorbis(reads,{checkOnly=false}={}){
  const {modeFlags,_internal:{oggCrc}}=require('./fsb5.cjs');
  const pages=[];
  let id,setup,modes,mask,serial,previous=0,samples=0;
@@ -127,11 +133,11 @@ function joinVorbis(reads){
      [id,,setup]=headers;
      if(id.length!==30||!id[11]||(id[28]&15)<6||(id[28]&15)>id[28]>>4||id[28]>>4>13||
         setup.toString('latin1',0,7)!=='\x05vorbis')return null;
-     modes=modeFlags(setup,id[11]);
+     try{modes=modeFlags(setup,id[11]);}catch{return null;}
      mask=(1<<Math.ceil(Math.log2(modes.length)))-1;
     }else if(!id.equals(headers[0])||!setup.equals(headers[2]))return null;
    }
-   if(!audio&&i)continue;
+   if(checkOnly||!audio&&i)continue;
    serial??=page.readUInt32LE(14);
    if(i+1<reads.length)page[5]&=~4;
    page.writeBigInt64LE(BigInt(samples),6);
@@ -143,6 +149,6 @@ function joinVorbis(reads){
   }
   if(!ended||!started||parts.length)return null;
  }
- return Buffer.concat(pages);
+ return checkOnly?true:Buffer.concat(pages);
 }
 module.exports={sources,scenes,catalog};
