@@ -448,6 +448,7 @@ export function createManageView(env) {
         list.hidden = !closed;
         target.setAttribute('aria-expanded', String(closed));
         target.setAttribute('aria-label', closed ? words.collapse(name) : words.expand(name));
+        markPicked(host);
         return;
       }
       if (data.removeDynamic) { prefs.dynamic = prefs.dynamic.filter(one => one.id !== data.removeDynamic); rerender(); return; }
@@ -629,22 +630,26 @@ export function createManageView(env) {
     return env.collectionCall('library_collection_add', { id, items: keys })
       .then(result => { env.toast?.(!result?.added ? words.already(name) : keys.length > 1 ? words.addedMany(result.added, name) : words.added(name)); picked.clear(); render(host); }, () => env.toast?.(words.failed));
   }
-  /* 选择：Ctrl/⌘ 点加减一项；Shift 点从上次点的那项连到这项（同一块里，按看到的顺序） */
+  /* 同一部作品可能既在主区又在多个收藏夹里，连选按点到的那一行算，跳过折叠组。 */
+  const selectable = area => [...area.querySelectorAll('.lm-items:not([hidden]) [data-drag], .lm-main [data-drag]')];
   function pick(host, target, range) {
     const key = target.dataset.drag, area = target.closest('.lm-main, .lm-list');
-    const keys = area ? [...area.querySelectorAll('[data-drag]')].map(node => node.dataset.drag) : [key];
-    const from = range && pickFrom ? keys.indexOf(pickFrom) : -1;
-    if (from >= 0) { const to = keys.indexOf(key); keys.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(one => picked.add(one)); }
+    const nodes = area ? selectable(area) : [target];
+    const from = range && pickFrom ? nodes.indexOf(pickFrom) : -1, to = nodes.indexOf(target);
+    if (to < 0) return;
+    if (from >= 0) nodes.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(node => picked.add(node.dataset.drag));
     else if (picked.has(key)) picked.delete(key);
     else picked.add(key);
-    if (from < 0) pickFrom = key;
+    if (from < 0) pickFrom = target;
     markPicked(host);
   }
   /* 选中的作品标出来，主区底下浮一条操作栏（加入收藏夹 / 移出 / 隐藏 / 取消）；看不见的不再算选中 */
   function markPicked(host) {
-    const shown = new Set([...host.querySelectorAll('[data-drag]')].map(node => node.dataset.drag));
+    const nodes = selectable(host), shown = new Set(nodes.map(node => node.dataset.drag));
     for (const key of picked) if (!shown.has(key)) picked.delete(key);
-    host.querySelectorAll('[data-drag]').forEach(node => node.classList.toggle('is-picked', picked.has(node.dataset.drag)));
+    if (!picked.size || !nodes.includes(pickFrom)) pickFrom = null;
+    host.querySelectorAll('.lm-items[hidden] .is-picked').forEach(node => node.classList.remove('is-picked'));
+    nodes.forEach(node => node.classList.toggle('is-picked', picked.has(node.dataset.drag)));
     const main = host.querySelector('.lm-main');
     let bar = host.querySelector('.lm-picked-bar');
     if (!picked.size || !main || host.querySelector('.lm-detail')) { bar?.remove(); return; }

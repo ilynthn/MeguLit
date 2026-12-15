@@ -21,12 +21,15 @@ const BOOKS = [
   { id: 'novel-solo', title: '坊っちゃん', author: '夏目漱石', classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: null, addedAt: NOW - 86400, cover: '', progress: null }
 ];
 
-async function openLibrary(t) {
+async function openLibrary(t, { folders = false } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-batch-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
     const db = require('../services/store.cjs').openStore(root);
     for (const [id, title] of [['game-a', '霧の館'], ['game-b', '春風のソナタ'], ['game-c', '夏の残響']]) db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { engine: 'KiriKiri' } }));
+    if (folders) for (const id of ['game-a', 'game-b', 'game-c']) {
+      require('../services/library-collections.cjs').handle(db, root, { action: 'library_collection_create', name: id, items: ['game:' + id] });
+    }
     db.close();
   }
   const service = startService(root), real = service.call, hidden = [];
@@ -38,6 +41,7 @@ async function openLibrary(t) {
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
   server = await startWeb(service);
   edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   const until = async (js, what) => {
@@ -55,6 +59,30 @@ const menuItems = "[...document.querySelectorAll('.lm-menu-item')].map(n=>n.text
 const card = key => `document.querySelector('#library-results .lm-main [data-drag="${key}"]')`;
 /* 启动时的提示框可能晚一点才弹出来（弹出时页面其余部分不可用）：先关掉再动手 */
 const calm = "document.querySelectorAll('dialog[open]').forEach(d=>d.close());";
+
+test('作品库：左栏 Shift 连选跳过折叠组，折叠后不可见的条目不参加批量隐藏', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until, hidden } = await openLibrary(t, { folders: true });
+  await until(`${grid}==='game-a,game-b,game-c,novel-solo' && document.querySelectorAll('.lm-group[data-droppable]').length===3`, '三个收藏夹');
+  /* 主区只看书，让游戏只在左栏的收藏夹里出现。 */
+  await edge.evaluate(`(()=>{${calm}const s=document.querySelector('.lm-scope');s.value='books';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+  await until(`${grid}==='novel-solo'`, '主区只剩一本书');
+  const side = id => `document.querySelector('.lm-group[data-droppable] [data-drag="game:game-${id}"]')`;
+  const click = (id, modifier) => edge.evaluate(`${side(id)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,${modifier}:true}))`);
+  const toggle = () => edge.evaluate(`${side('b')}.closest('.lm-group').querySelector('[data-toggle-group]').click();1`);
+  const count = "document.querySelector('.lm-picked-count')?.textContent";
+  await toggle();
+  await click('a', 'ctrlKey');
+  await click('c', 'shiftKey');
+  assert.equal(await edge.evaluate(count), '已选 2 项', '连选不能包含折叠组');
+  await toggle();
+  await click('b', 'ctrlKey');
+  assert.equal(await edge.evaluate(count), '已选 3 项');
+  await toggle();
+  assert.equal(await edge.evaluate(count), '已选 2 项', '折叠后立即更新操作栏');
+  await edge.evaluate("document.querySelector('[data-picked-hide]').click();1");
+  await until("!document.querySelector('.lm-picked-bar')", '隐藏完成');
+  assert.deepEqual(hidden.sort(), ['game-a', 'game-c'], '没有隐藏折叠组里的游戏');
+});
 
 test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹、拖进去、移出、隐藏；旧右键菜单不盖上来', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until, hidden } = await openLibrary(t);
