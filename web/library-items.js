@@ -28,6 +28,8 @@ export function libraryStatusName(status, locale, type = 'mixed') {
    lastOpenedAt / addedAt 是书架服务给的秒数，直接用；读到哪是书架算好的 progress.percent。 */
 export function bookItem(book) {
   const kind = book.classification?.kind === 'comic' ? 'comic' : 'novel';
+  /* 整张卡仍用主版书号，仅打开目录时交给有本地文件的版本。 */
+  const localId = book.canOpenDirectory ? book.id : book.editions?.find(edition => edition.id && edition.canOpenDirectory)?.id;
   /* 一张卡对应多个版本时，每个版本的语言、年份和分类必须一起匹配。 */
   const filterEditions = (book.editions?.length ? book.editions : [book]).map((edition, index) => ({
     classification: book.classifications?.[index] || book.classification,
@@ -38,7 +40,7 @@ export function bookItem(book) {
   return {
     id: BOOK_PREFIX + book.id, bookId: book.id, isBook: true, kind,
     filterEditions,
-    libraryStatus: book.libraryStatus ?? null, canOpenDirectory: !!book.canOpenDirectory,
+    libraryStatus: book.libraryStatus ?? null, canOpenDirectory: !!localId, directoryKey: localId ? BOOK_PREFIX + localId : '',
     title: book.title || '', author: book.author || '', aliases: book.aliases || [], editions: book.editions || [],
     cover: book.cover || '', available: true, format: book.format || '', source: 'book',
     lastPlayedAt: book.lastOpenedAt || null, addedAt: book.addedAt || 0,

@@ -183,6 +183,39 @@ test('作品库筛选：同维度多选、跨维度交集、清空，旧年代�
   assert.equal(libraryFilterOptions(items, {}, { labels, now: NOW }).facets.find(f => f.key === 'language').options.find(o => o.key === 'zh').count, 2, '同一游戏的简体繁体只计一部');
 });
 
+test('合并书卡的首版缺失时，仍能按本地版本筛选和打开该版目录，所有文件失效才隐藏入口', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-filter-local-')), db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const file = path.join(root, 'translation.epub');
+  fs.writeFileSync(file, '');
+  const insert = db.prepare("INSERT INTO novels(id,title,author,languages,added_at,local_path) VALUES(?,'雨の中','石川',?,1,?)");
+  insert.run('original', 'ja', path.join(root, 'original.epub'));
+  insert.run('translation', 'zh', file);
+  const { bookItem } = await import('../web/library-items.js');
+  const { passesFilters } = await import('../web/library-filters.js');
+  const read = () => library.shelf(db, root).books.map(bookItem);
+  const [item, extra] = read();
+  assert.equal(extra, undefined);
+  assert.equal(item.id, 'book:original');
+  assert.equal(item.canOpenDirectory, true);
+  assert.equal(item.directoryKey, 'book:translation');
+  assert.equal(passesFilters(item, { language: ['zh'], availability: ['local'] }), true);
+  assert.equal(passesFilters(item, { language: ['ja'], availability: ['local'] }), false);
+  const opened = [];
+  t.mock.method(require('../core/explorer.cjs'), 'open', folder => {
+    opened.push(folder);
+    const child = new (require('node:events').EventEmitter)();
+    process.nextTick(() => child.emit('spawn'));
+    return child;
+  });
+  const open = () => require('../services/library-item-actions.cjs').openDirectory(db, root, { item: item.directoryKey });
+  await open();
+  fs.unlinkSync(file);
+  await assert.rejects(open(), /LIBRARY_DIRECTORY_MISSING/);
+  assert.equal(read()[0].canOpenDirectory, false);
+  assert.deepEqual(opened, [fs.realpathSync(root)]);
+});
+
 test('作品库筛选：合并版本按书计数，组合条件不能跨语言版本拼接，分类名和选项随语言切换', async () => {
   const { bookItem } = await import('../web/library-items.js');
   const { libraryFilterOptions, passesFilters } = await fixtures();
@@ -255,10 +288,17 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
     db.prepare('INSERT INTO novel_classification(novel_id,file_kind,facets,updated_at) VALUES(?,?,?,?)')
       .run(id, kind, JSON.stringify({ sub: { [kind]: sub }, genres: ['romance'], themes: ['school'], status: 'releasing' }), NOW);
   }
+  const otherFile = path.join(temp, 'local.txt'), directories = [];
+  fs.writeFileSync(otherFile, '');
+  db.prepare(`INSERT INTO novels(id,title,author,languages,added_at,original,source,local_path)
+    SELECT 'novel-local',title,author,languages,added_at-1,original,source,? FROM novels WHERE id='novel-b'`).run(otherFile);
+  db.exec(`INSERT INTO novel_classification(novel_id,file_kind,facets,updated_at)
+    SELECT 'novel-local',file_kind,facets,updated_at FROM novel_classification WHERE novel_id='novel-b'`);
   fs.writeFileSync(path.join(root, 'data', 'ui-state.json'), JSON.stringify({ 'megulit-library-filters': JSON.stringify({ kind: ['comic'], sub: ['shoujo'] }) }));
   service = startService(root);
   const real = service.call;
   service.call = (r, ms) => r.action === 'novel_shelf' ? Promise.resolve(library.shelf(db, root))
+    : r.action === 'library_open_directory' ? (directories.push(r.item), Promise.resolve({ opened: true }))
     : r.action === 'library_scan' ? Promise.resolve({ added: 0 })
     : r.action === 'remote_game_library' ? Promise.resolve(r.operation === 'search' ? { items: [], done: true, errors: [] } : { groups: [], done: true, total: 0, completed: 0 })
     : real(r, ms);
@@ -283,6 +323,9 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   await enter();
   await until(`${cards}==='novel-b'`, '从临时数据恢复少女漫画筛选');
+  await evaluate(`document.querySelector('.lm-grid [data-drag="book:novel-b"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+    document.querySelector('.lm-menu [data-menu="directory"]').click();1`);
+  await until("!!document.querySelector('.lm-grid [data-drag=\"book:novel-b\"]')", '打开目录后书卡身份不变');
   await click('.field-search .lf-toggle');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.lm-filters [data-filter-facet=kind]')].map(n=>[n.dataset.filterKey,Number(n.querySelector('small').textContent)])`),
     [['gal', 0], ['otome', 0], ['novel', 0], ['comic', 1]]);
@@ -326,4 +369,5 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await until(`${cards}==='novel-b'`, '改为在读后从待标记的动态收藏夹移出');
   await click('.field-search .lf-toggle');
   assert.equal(await evaluate("document.querySelector('.lm-total').textContent"), '1 部符合');
+  assert.deepEqual(directories, ['book:novel-local']);
 });

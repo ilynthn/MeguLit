@@ -736,14 +736,14 @@ export function createManageView(env) {
   function itemMenu(host, keys, place) {
     const words = manageWords(env.locale()), one = keys.length === 1 ? keys[0] : null;
     const id = one?.replace(/^(game|book):/, ''), book = one?.startsWith('book:'), game = one?.startsWith('game:');
-    const actions = game ? env.gameActions?.(id) || {} : {}, folder = openManual();
+    const actions = game ? env.gameActions?.(id) || {} : {}, folder = openManual(), item = itemsByKey.get(one);
     const runs = new Map(), entry = (key, label, icon, run, danger = false) => { runs.set(key, run); return { id: key, label, icon, danger }; };
     const head = one ? [
       ...(actions.start ? [entry('start', actions.start.label, 'play', actions.start.run)] : []),
       entry('open', book ? words.open : words.details, book ? 'learning' : 'game', () => book ? openBook(host, id) : openGame(host, id)),
       ...(actions.edit ? [entry('edit', actions.edit.label, 'edit', actions.edit.run)] : []),
-      ...(env.openDirectory && itemsByKey.get(one)?.canOpenDirectory
-        ? [entry('directory', words.openDirectory, 'folder', () => env.openDirectory(one).catch(() => env.toast?.(words.directoryFailed)))] : [])
+      ...(env.openDirectory && item?.canOpenDirectory
+        ? [entry('directory', words.openDirectory, 'folder', () => env.openDirectory(item.directoryKey || one).catch(() => env.toast?.(words.directoryFailed)))] : [])
     ] : [];
     const games = keys.every(key => key.startsWith('game:'));
     const sort = [
