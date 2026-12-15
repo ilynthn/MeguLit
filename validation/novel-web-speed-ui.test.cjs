@@ -13,6 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+const { openReaderFixture } = require('./helpers/novel-reader-test.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -158,10 +159,11 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
   browser = await startEdge(path.join(temp, 'edge'));
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 1, mobile: false });
   await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-  if (errorText) throw Error(errorText);
+  /* 2026-12-15 (CI #2307)：页面的模块在忙的 runner 上加载得慢时，原来的有限次轮询直接放行，接着调用还没定义的 mount。
+     模块（内联的也一样）在 DOMContentLoaded 之前跑完：等它和模块本身，不靠猜时长 */
+  await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`, '/test.mjs');
   const ev = expression => browser.evaluate(expression);
-  for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');
   await ev('localStorage.clear(); 1');
   await browser.send('DOM.enable');
   await browser.send('CSS.enable');

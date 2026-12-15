@@ -16,6 +16,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const zlib = require('node:zlib');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+const { openReaderFixture } = require('./helpers/novel-reader-test.cjs');
 
 /* 截图的 PNG 解成像素（8 位 RGB / RGBA、不隔行），用来量纸背压暗了多少 */
 function decodePng(buffer) {
@@ -246,9 +247,10 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     browser = await startEdge(path.join(temp, 'edge'));
     await size(1440, 962);
     await motion('no-preference');
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    /* 2026-12-15 (CI #2307)：页面的模块在忙的 runner 上加载得慢时，原来的有限次轮询直接放行，接着调用还没定义的 mount。
+       模块（内联的也一样）在 DOMContentLoaded 之前跑完：等它和模块本身，不靠猜时长 */
+    await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`, '/test.mjs');
+    assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');
     /* 鼠标事件的时间戳从页面的时间原点之后算起：早于原点的会被浏览器压成 0，松手时的速度就算错了 */
     clock = await ev('performance.timeOrigin + performance.now()');
     let state = await ev('mount()');

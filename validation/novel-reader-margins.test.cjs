@@ -12,6 +12,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+const { openReaderFixture } = require('./helpers/novel-reader-test.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -73,9 +74,10 @@ test('小说阅读器版心：上 48 下 96 外 64、中缝 64，每栏不超过
       fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
     };
     await size(1536, 805);
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    for (let i = 0; i < 400 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    /* 2026-12-15 (CI #2307)：页面的模块在忙的 runner 上加载得慢时，原来的有限次轮询直接放行，接着调用还没定义的 mount。
+       模块（内联的也一样）在 DOMContentLoaded 之前跑完：等它和模块本身，不靠猜时长 */
+    await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`);
+    assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');
 
     /* 审计时的窗口（书页 1536 × 805）、默认字号：双页 */
     await ev(`mount({ spread: 'auto' })`);

@@ -546,6 +546,15 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.deepEqual(await scroll(),scrollBefore,'连续滚动时按在字旁边起拖：页面不跟着移动');
     assert.deepEqual({kind:flowPicked.kind,picked:flowPicked.picked},{kind:'range',picked:'実は知っている。'},'连续滚动时按在字旁边起拖：选中拖过的全部列，选区没有被页面滚动收掉');
     await browser.evaluate('closeComicLookup()');
+    /* 2026-12-15（CI #2335）：滚动事件下一帧才派发。页面先滚过（切换翻页方式、重排时都会这样），同一帧里点开对白，
+       晚到的那次滚动事件不能把刚开的点读框收掉 */
+    assert.deepEqual(await browser.evaluate(`(()=>{
+      document.querySelector('.nv-pdf-stage').scrollTop+=40;
+      [...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='実は知っている。').click();
+      return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve([comicLookup()?.kind,comicLookup()?.text]))));
+    })()`),['range','実は知っている。'],'点开之前的那次滚动晚到，点读框仍然开着');
+    assert.equal(await browser.evaluate(`new Promise(resolve=>{document.querySelector('.nv-pdf-stage').scrollTop+=40;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(comicLookup())));})`),null,'点开以后再滚动页面：点读框收起');
     await setMode(modeBefore);
     await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="実は知っている。")');
     /* 从页面空白处起拖过，阅读器把这一下当成拖动（松手不翻页）；真实操作里下一次按下会清掉这个状态，这里补上那一下按下 */
@@ -911,6 +920,18 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       window.originalThumbnail = savedDetail.querySelector('[data-nv-saved-list] img');
       window.originalThumbnailUrl = originalThumbnail.src;`);
     await browser.evaluate(`localStorage.removeItem('megulit-pdf-reader-settings:${id}')`);
+    /* 2026-12-15（CI #2336 等）：打开 PDF 时只等第一页预览 PDF_PREVIEW_DEADLINE 毫秒，过了就不播展开动画。
+       忙的 runner 上取 PDF、pdf.js 起步和画预览加起来就超过它，下面等展开动画的检查等不到。
+       这里验的是预览及时到达时的动画：打开期间扣住这一个时限的计时，结果不随机器快慢变 */
+    await browser.evaluate(`(async () => {
+      const { PDF_PREVIEW_DEADLINE } = await import('/novel-page.js');
+      const setTimer = window.setTimeout;
+      window.holdPreviewDeadline = () => {
+        window.setTimeout = (callback, delay, ...rest) => delay === PDF_PREVIEW_DEADLINE ? 0 : setTimer(callback, delay, ...rest);
+      };
+      window.releasePreviewDeadline = () => { window.setTimeout = setTimer; };
+      return true;
+    })()`);
     for (const fullscreen of [false, true]) {
       const openingPage = await waitForReader(browser, `(() => {
         const preview = document.querySelector('.nr-book-page-preview');
@@ -920,11 +941,13 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         const color = [...preview.getContext('2d').getImageData(20,20,1,1).data].slice(0,3);
         const [first,,, last] = animation.effect.getKeyframes();
         return [color, Boolean(front.querySelector('img')), first.transform !== last.transform];
-      })()`, `localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
+      })()`, `holdPreviewDeadline();
+        localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
         document.querySelector('#library').scrollTop = 28;
         window.detailScroll = document.querySelector('#library').scrollTop;
         savedDetail.querySelector('[data-nv-read]').click();`);
       assert.deepEqual(openingPage, [[0,0,255], true, true], 'the blue resume page expands from behind the PDF cover in either window mode');
+      await browser.evaluate('releasePreviewDeadline()');
       await waitForReader(browser, `!document.querySelector('.nr-book-opening') &&
         Boolean(document.querySelector('.nr-host canvas'))`);
       assert.equal(await browser.evaluate(`document.querySelector('.nr-host').classList.contains('nr-fullscreen')`), fullscreen);

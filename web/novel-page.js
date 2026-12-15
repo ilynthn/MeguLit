@@ -102,6 +102,9 @@ function ensureNovelStyle() {
   return stylePromise;
 }
 
+/* 打开 PDF 时等第一页预览的时限（毫秒）：过了就不等，直接显示阅读器，不播从封面里展开这一页的动画 */
+export const PDF_PREVIEW_DEADLINE = 480;
+
 export async function mountNovel(main, ctx) {
   if (!main.isConnected) return;
   const { api, invoke, locale = 'zh', esc, toast, isCurrent = () => true, openSettings } = ctx;
@@ -1884,7 +1887,7 @@ export async function mountNovel(main, ctx) {
       // Give up quickly on a slow load or a password prompt so the reader can show its controls.
       const controller = new AbortController();
       const stop = () => complete(null);
-      const timer = setTimeout(stop, 480);
+      const timer = setTimeout(stop, PDF_PREVIEW_DEADLINE);
       stopReaderTransition = stop;
       function complete(preview) {
         if (stopReaderTransition !== stop) return false;

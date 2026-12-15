@@ -668,6 +668,7 @@ export function createBookReader(ctx) {
     layout().scale = next;
     ctx.save();
     if (prefs.view === 'flow') {
+      syncFlowPosition();
       sizeHold ??= anchor;
       clearTimeout(sizeHoldTimer);
       sizeHoldTimer = setTimeout(() => { sizeHold = null; }, 700);
@@ -738,11 +739,13 @@ export function createBookReader(ctx) {
       shownSource = source;
       remaps = [];
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
-      requestAnimationFrame(() => { if (ticket === layoutTicket) { scrollToOrd(at); reportPosition(); paintSizeNow(); } });
+      flowPlacing = true;
+      requestAnimationFrame(() => { if (ticket === layoutTicket) { flowPlacing = false; scrollToOrd(at); reportPosition(); paintSizeNow(); } });
       paintChrome();
       ctx.onLaidOut?.();
       return;
     }
+    flowPlacing = false;
     flowInner.replaceChildren();
     const box = pageBox();
     lastBox = { ...box, view: prefs.view, stageW: stage.clientWidth, stageH: stage.clientHeight };
@@ -1023,8 +1026,16 @@ export function createBookReader(ctx) {
   }
 
   /* ---------- 位置 ---------- */
+  /* 瀑布流的位置在滚动后的下一帧才记（scroll 事件本身也要等到下一帧）。reportedAt：上次记位置时的滚动量；
+     flowPlacing：重排后还没滚回锚点的那一帧，这时量到的位置不算数 */
+  let reportedAt = '', flowPlacing = false;
+  const flowAt = () => flow.scrollLeft + ',' + flow.scrollTop;
+  /* 重排要用 anchor 之前，滚过还没记的先记下：滚轮和那一帧之间回来的补译、改版式不再把读者拉回滚动前那一块（CI #2302、#2325） */
+  function syncFlowPosition() {
+    if (!flowPlacing && sizeHold == null && prefs.view === 'flow' && flowInner.childElementCount && flowAt() !== reportedAt) reportPosition();
+  }
   function reportPosition(place) {
-    if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; }
+    if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; reportedAt = flowAt(); }
     else if (place) { anchor = place.ord; anchorOffset = place.offset; }
     else { anchor = pages[cursor]?.start ?? 0; anchorOffset = pages[cursor]?.offset || 0; }
     anchorSource = shownSource;
@@ -1126,14 +1137,23 @@ export function createBookReader(ctx) {
   /* 一组动画都放完是 true；中途被取消是 false */
   const settled = anims => Promise.all(anims.map(anim => anim.finished)).then(() => true, () => false);
   /* 一组动画钉在同一个起点：下一帧。书页和点读层的 iframe 各有自己的时间线，
-     各自等下一帧才起步时会差一帧，推的时候那一帧面板和列表叠在一起。已经掉过头（playbackRate 为负）的不动 */
+     各自等下一帧才起步时会差一帧，推的时候那一帧面板和列表叠在一起。已经掉过头的不动 */
   function together(anims) {
     /* 同一帧里每个文档的 requestAnimationFrame 拿到的是同一个出帧时刻（各按自己的时间线），直接用它当起点 */
     for (const anim of anims) {
       const view = anim.effect?.target?.ownerDocument?.defaultView;
-      view?.requestAnimationFrame(frame => { if (anim.playbackRate > 0 && anim.playState === 'running') anim.startTime = frame; });
+      view?.requestAnimationFrame(frame => { if (!turned.has(anim) && anim.playbackRate > 0 && anim.playState === 'running') anim.startTime = frame; });
     }
     return anims;
+  }
+  /* 中途掉头。动画还没起步（pending）就掉头时，reverse() 只记下待生效的速率、先跳到终点再倒回来（整块弹开再缩回，一闪），
+     playbackRate 仍读出 1；together 那一帧再改 startTime，动画就停在起点之外、finished 有时永远不兑现：
+     侧栏刚打开就点正文，侧栏收不起来、一直挂在书页上（CI #2302、#2325）。
+     还没起步的直接取消（settled 照常收尾，等于没动过）；已经在动的照常倒回去，记下来，together 不再碰它 */
+  const turned = new WeakSet();
+  function turnBack(anims) {
+    if (anims.every(anim => anim.pending)) { for (const anim of anims) anim.cancel(); return; }
+    for (const anim of anims) { turned.add(anim); anim.reverse(); }
   }
   /* 元素在窗口里的位置，按布局算（不算正在进行的缩放、平移） */
   function boxOf(el) {
@@ -1203,7 +1223,7 @@ export function createBookReader(ctx) {
   let swing = null;
   function swingDrawer(show) {
     if (swing) {
-      if (swing.show !== show) { swing.show = show; for (const anim of swing.anims) anim.reverse(); }
+      if (swing.show !== show) { swing.show = show; turnBack(swing.anims); }
       return;
     }
     /* 暗玻璃半透明地叠在白书页上会变成一块灰白板（店主 2026-12-08 录屏里「学习」退出时那一块；面板还有八九成大就开始透明也一样）：
@@ -1375,7 +1395,7 @@ export function createBookReader(ctx) {
   /* 推到第 to 级。一级列表往左推出、二级页（点读层里的面板）从右推入，回来时反过来；标题和返回键跟着同一段时间换 */
   function slideMegulit(to) {
     if (mg.slide) {
-      if (mg.level !== to) { mg.level = to; drawer.dataset.mgLevel = String(to); for (const anim of mg.slide.anims) anim.reverse(); }
+      if (mg.level !== to) { mg.level = to; drawer.dataset.mgLevel = String(to); turnBack(mg.slide.anims); }
       return;
     }
     if (mg.level === to || !mgStage) return;
@@ -1725,7 +1745,7 @@ export function createBookReader(ctx) {
   /* 推到第 to 级：和 slideMegulit 同一套（一级往左推出、二级从右推入，标题和返回键同一段时间换；减少动态效果时先淡出再淡入） */
   function slideSettings(to) {
     if (sub.slide) {
-      if (sub.level !== to) { sub.level = to; drawer.dataset.mgLevel = String(to); for (const anim of sub.slide.anims) anim.reverse(); }
+      if (sub.level !== to) { sub.level = to; drawer.dataset.mgLevel = String(to); turnBack(sub.slide.anims); }
       return;
     }
     const stage = drawer.querySelector('[data-nwb-set-stage]');
@@ -1862,7 +1882,7 @@ export function createBookReader(ctx) {
   function relayoutSoon() {
     applyLook();
     clearTimeout(relayoutTimer);
-    relayoutTimer = setTimeout(() => relayout({ ord: anchor, offset: anchorOffset }), 90);
+    relayoutTimer = setTimeout(() => { syncFlowPosition(); relayout({ ord: anchor, offset: anchorOffset }); }, 90);
   }
   /* repaint = false：只是选了另一个值（分段、主题、字号），原地更新；true：结构变了（主题编辑、字体列表、重置）才重画那一页 */
   function changed(kind, repaint = true) {
@@ -2226,6 +2246,8 @@ export function createBookReader(ctx) {
     /* at: 'start' | 'end' | 序号（块的 data-ord） | { ord, offset } | 'keep'（同一话换了正文，停在同一处）。
        remap(ord, offset) → { ord, offset } | null：同一话换正文时旧块序号怎么对到新正文；'keep' 不给时块序号不变（补译） */
     setContent(html, at = 'start', remap = null) {
+      /* 同一话换正文（补译、换显示）才接着滚到的地方；换话时位置由 at 给 */
+      if (at === 'keep' || remap) syncFlowPosition();
       const previous = source;
       source = html;
       refreshSources();
@@ -2273,7 +2295,7 @@ export function createBookReader(ctx) {
     goToOrd,
     openDrawer: kind => openDrawer(kind, false),
     closeDrawer,
-    relayout: () => relayout({ ord: anchor, offset: anchorOffset }),
+    relayout: () => { syncFlowPosition(); return relayout({ ord: anchor, offset: anchorOffset }); },
     ready: () => ready,
     sizeKey,
     size: () => ({ scale: layout().scale, now: sizeNow(), clamped: sizeClamped() }),

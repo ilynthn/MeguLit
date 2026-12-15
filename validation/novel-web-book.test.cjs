@@ -581,6 +581,22 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.ok(await ev(`(f => f.scrollWidth > f.clientWidth + 100)(document.querySelector('.nwb-flow'))`), '竖排的长卷横着展开');
     await ev(`document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }))`);
     assert.ok(await ev(`document.querySelector('.nwb-flow').scrollLeft`) < flowStart, '竖排长卷里滚轮往下 = 往左读');
+    /* 滚完的下一帧才记位置：这一帧之前排版重来（补译回来、改版式）时，用的是滚动前的那一块，读者被拉回去（CI #2302、#2325）。
+       同样从这里滚一下再重排，重排落在那一帧之前和之后，停的地方要一样 */
+    const scrollFrom = await ev(`document.querySelector('.nwb-flow').scrollLeft`);
+    const scrollThenRelayout = sameFrame => ev(`(async () => {
+      const flow = document.querySelector('.nwb-flow'), frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      flow.scrollLeft = ${scrollFrom};
+      await frame();
+      document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }));
+      if (!${sameFrame}) await frame();
+      book().relayout();
+      await frame();
+      return flow.scrollLeft;
+    })()`);
+    const settledThenRelayout = await scrollThenRelayout(false);
+    assert.ok(settledThenRelayout < flowStart, '滚过再重排，仍在往左读过的地方');
+    assert.equal(await scrollThenRelayout(true), settledThenRelayout, '滚轮后同一帧里重排，停在滚到的地方，不回到滚动前那一块');
     await ev(`pick('writing','h')`);
     await ev(`pick('view','doc')`);
     /* 这一段按单页量（多页并排见「每屏页数」那条用例） */
@@ -633,6 +649,16 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev(`book().state().drawer`), '', '点正文不开抽屉');
     /* 之前开着的阅读设置被这一下收起：收起动画 220ms，放完才藏起 */
     await waitFor(() => ev(`document.querySelector('[data-nwb-drawer]').hidden`), '点正文后阅读设置没有收起');
+    /* 侧栏刚打开、展开动画还没起步就点正文（页面正忙着排版时就是这样）：立刻收起，不先整块弹开再缩回去，
+       也不一直挂在书页上（CI #2302、#2325：那一帧改起点后动画停在起点外，收起的 finished 有时永远不兑现） */
+    assert.deepEqual(await ev(`(async () => {
+      const drawer = document.querySelector('[data-nwb-drawer]');
+      book().openDrawer('settings');
+      document.querySelector('.nwb-book .nw-ja').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      /* 只等微任务（收尾的 then），不给它出一帧 */
+      for (let i = 0; i < 10; i++) await null;
+      return { kind: book().state().drawer, hidden: drawer.hidden };
+    })()`), { kind: '', hidden: true }, '侧栏刚打开就点正文：立刻收起');
 
     /* 快捷键与抽屉 */
     await ev(`press('t')`);

@@ -3,16 +3,20 @@
 const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
 
-async function openReaderFixture(browser, url, modulePath) {
+async function openReaderFixture(browser, url, modulePath = null) {
   const { errorText } = await browser.send('Page.navigate', {url});
   if (errorText) throw new Error(errorText);
   // Wait for the fixture DOM and the module itself. Importing the script tag's
   // URL shares its evaluation promise and propagates module-load errors.
+  // Module scripts (an inline one too) run before DOMContentLoaded, so a page
+  // whose module is inline (modulePath null) has run it once that has fired.
+  // readyState is already 'interactive' while those scripts still wait to run:
+  // the navigation entry says whether DOMContentLoaded has really fired.
   await browser.evaluate(`(async () => {
-    if (document.readyState === 'loading') {
+    if (!(performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd > 0)) {
       await new Promise(resolve => addEventListener('DOMContentLoaded', resolve, {once: true}));
     }
-    await import(${JSON.stringify(modulePath)});
+    ${modulePath ? `await import(${JSON.stringify(modulePath)});` : ''}
     return true;
   })()`);
 }
