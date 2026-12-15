@@ -115,7 +115,6 @@ async function openLibrary(t, works, enrich = async (request, real) => real({ ..
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
     assert.fail('没有等到：' + what);
   };
-  await until('!!window.__megulitTest', '页面就绪');
   return { edge, until };
 }
 

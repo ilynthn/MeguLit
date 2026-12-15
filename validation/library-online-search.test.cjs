@@ -73,7 +73,6 @@ async function openLibrary(t) {
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(125); }
     assert.fail('没有等到：' + what + ' · ' + await edge.evaluate(`document.querySelector('[data-library-online]')?.outerHTML.slice(0, 600) || 'no panel'`).catch(() => ''));
   };
-  await until('!!window.__megulitTest', '页面就绪');
   return { edge, until, calls, state };
 }
 

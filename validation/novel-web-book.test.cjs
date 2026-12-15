@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { lookupHostScript, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 /* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
    阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
    这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身），检查：
@@ -13,7 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge, png } = require('./library-views-perf.cjs');
-const { pageDone } = require('./helpers/novel-web-page.cjs');
+const { openNovelWebPage } = require('./helpers/novel-web-page.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -21,7 +22,7 @@ const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Micro
 const shots = process.env.MEGULIT_SHOTS || '';
 
 const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css"><script src="/reader/modules/color-picker.js"></script>
-<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/test.mjs"></script>`;
+<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div>${lookupHostScript}<script type="module" src="/test.mjs"></script>`;
 
 const js = String.raw`
 import { mountWebNovel } from '/novel-web.js';
@@ -240,8 +241,6 @@ window.prefsPlace = () => JSON.parse(localStorage.getItem('megulit-novel-web-pla
 window.done = true;
 `;
 
-/* the reader iframe boots every reader module: on a CI runner sharing the machine with other Edge shards that took over 12 s (shard 7 of #2161), so CI waits up to 60 s; the test checks the order of events, not the boot time */
-const READER_BOOT_TRIES = process.env.CI ? 2000 : 400;
 async function waitFor(read, message, ms = 8000) {
   const end = Date.now() + ms;
   do {
@@ -302,9 +301,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     browser = await startEdge(path.join(temp, 'edge'));
     await size(1440, 960);
     await motion('no-preference');
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev(`localStorage.clear()`);
 
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
@@ -938,9 +935,7 @@ test('网文阅读页的每屏页数：普通文档一到四页、自动、竖�
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
 
     /* 老用户：已经有阅读设置、还没存过每屏页数（升级前的存档）→ 普通文档迁成单页，版面不变；书本照旧自动 */
     await ev(`localStorage.clear(); localStorage.setItem('megulit-novel-web', JSON.stringify({ view: 'doc', theme: 'cloud-dancer', layout: { doc: { size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56 }, book: { size: 18 } } }))`);
@@ -1130,9 +1125,7 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
 
@@ -1386,9 +1379,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/?realhost`);
     await ev(`localStorage.clear()`);
     /* 点读层还没起来就进了翻译又马上关掉侧栏：等它起来以后不能再把面板摆出来（Codex 评审 #1942） */
     await ev(`(async () => {
@@ -1401,13 +1392,11 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
       return 1;
     })()`);
     assert.equal(await ev('earlyReady'), false, '这一段要在点读层起来之前做完');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
+    await waitForLookupHost(browser);
     await until(`document.querySelector('[data-nwb-drawer]').hidden`, '提前关闭的侧栏没有收起');
     await ev(`import('/lookup-host.js').then(m => m.lookupHost.warm())`);
     assert.equal(await ev(PANEL), null, '侧栏已经关了：点读层起来以后不再摆出面板');
     await ev('window.releaseChapter(); window.holdChapter = null; 1');
-    /* 点读层先起好：原来点 ✦ 时悬浮面板就是从这里弹出来的 */
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
 
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
     await until(`!!document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog.megulit-menu-docked[data-dock-parked]')`, '侧栏打开后没有提前搭好面板');
@@ -1538,12 +1527,10 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/?realhost`);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
+    await waitForLookupHost(browser);
     await ev(SAMPLER);
     const tool = name => `root().querySelector('[data-nwb-tool="${name}"]').click()`;
 
@@ -1664,10 +1651,8 @@ async function withReader(name, run, { width = 1440, height = 960 } = {}) {
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     const ev = expression => browser.evaluate(expression);
-    await pageDone(ev);
     await ev('localStorage.clear()');
     await run({ browser, ev, wait: ms => new Promise(resolve => setTimeout(resolve, ms)) });
   } finally {
