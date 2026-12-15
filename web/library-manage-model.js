@@ -100,6 +100,11 @@ export function compareBy(mode, locale = 'zh') {
   return (a, b) => sortValue[mode](b) - sortValue[mode](a) || byName(a, b);
 }
 
+/* 单独展示和按合集展开时用同一个入口，书的内部 id 不能交给游戏详情。 */
+const singleEntry = game => ({ type: game.isBook ? 'book' : 'game', id: game.id, game, title: game.title, lastPlayedAt: game.lastPlayedAt || null,
+  readingSeconds: game.readingSeconds || 0, characters: game.characters || 0, learnedWords: game.learnedWords || 0, addedOrder: game.addedOrder || 0,
+  year: game.work?.year || 0, engine: game.engine || '', available: !!game.available });
+
 /* 网格里的一项：一部游戏，或者一个合集（系列 / 同一作品的几个版本）合成的一张卡。
    合集只收当前结果里的成员；只剩一部时就按单作显示。排序用的数值：合集取成员里最近的游玩、合计的时长字数等。 */
 export function gridEntries(games, collections, mode = 'name', locale = 'zh', merge = true) {
@@ -118,9 +123,7 @@ export function gridEntries(games, collections, mode = 'name', locale = 'zh', me
       year: Math.min(...members.map(game => game.work?.year || Infinity)) === Infinity ? 0 : Math.min(...members.map(game => game.work?.year || Infinity)),
       engine: members.find(game => game.engine)?.engine || '', available: members.some(game => game.available) });
   }
-  for (const game of games) if (!taken.has(game.id)) entries.push({ type: game.isBook ? 'book' : 'game', id: game.id, game, title: game.title, lastPlayedAt: game.lastPlayedAt || null,
-    readingSeconds: game.readingSeconds || 0, characters: game.characters || 0, learnedWords: game.learnedWords || 0, addedOrder: game.addedOrder || 0,
-    year: game.work?.year || 0, engine: game.engine || '', available: !!game.available });
+  for (const game of games) if (!taken.has(game.id)) entries.push(singleEntry(game));
   return entries.sort(compareBy(mode, locale));
 }
 
@@ -147,7 +150,7 @@ export function groupEntries(entries, grouping, { now = Date.now() / 1000, local
   }
   if (grouping === 'series') {
     const state = collections || { series: [], memberships: [] };
-    const flat = entries.flatMap(entry => entry.type === 'series' ? entry.games.map(game => ({ type: 'game', id: game.id, game, title: game.title })) : [entry]);
+    const flat = entries.flatMap(entry => entry.type === 'series' ? entry.games.map(singleEntry) : [entry]);
     const order = new Map(flat.map((entry, index) => [entry.id, index]));
     const groups = [], placed = new Set();
     for (const series of state.series || []) {

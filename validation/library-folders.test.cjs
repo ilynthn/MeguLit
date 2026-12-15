@@ -86,7 +86,7 @@ const BOOKS = [
   { id: 'novel-solo', title: '坊っちゃん', author: '夏目漱石', classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: null, addedAt: NOW - 86400, cover: '', progress: null }
 ];
 
-async function openLibrary(t, { failImport = false } = {}) {
+async function openLibrary(t, { failImport = false, restore = false } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-folders-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -94,6 +94,9 @@ async function openLibrary(t, { failImport = false } = {}) {
     for (const [id, title] of [['game-a', '霧の館'], ['game-b', '春風のソナタ']]) db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { engine: 'KiriKiri' } }));
     db.close();
   }
+  if (restore) fs.writeFileSync(path.join(root, 'data', 'ui-state.json'), JSON.stringify({
+    'megulit-library-manage': JSON.stringify({ layout: 'rows', dynamic: [{ id: 'd2', name: '恢复的收藏夹', filters: {}, scope: 'comic' }] })
+  }));
   const service = startService(root), real = service.call;
   service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [{ id: 'collection-bj', title: 'ブラックジャック', books: ['novel-v1', 'novel-v2'] }], totals: {}, categoryLabels: {} })
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : { groups: [], done: true, total: 0, completed: 0 })
@@ -104,6 +107,7 @@ async function openLibrary(t, { failImport = false } = {}) {
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
   server = await startWeb(service);
   edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   const until = async (js, what) => {
@@ -112,16 +116,52 @@ async function openLibrary(t, { failImport = false } = {}) {
   };
   await until('!!window.__megulitTest', '页面就绪');
   /* 阶段 1 存在本机的一个动态收藏夹（只要乙女）：管理视图启动时读本机设置，所以存好以后重新载入页面 */
-  await edge.evaluate(`localStorage.removeItem('megulit-library-view');localStorage.setItem('megulit-library-manage',JSON.stringify({dynamic:[{id:'d1',name:'旧的动态',filters:{},scope:'otome'}]}));location.reload();1`);
-  await sleep(500);
-  await until('!!window.__megulitTest', '重新载入');
+  if (!restore) {
+    await edge.evaluate(`localStorage.removeItem('megulit-library-view');localStorage.setItem('megulit-library-manage',JSON.stringify({dynamic:[{id:'d1',name:'旧的动态',filters:{},scope:'otome'}]}));location.reload();1`);
+    await sleep(500);
+    await until('!!window.__megulitTest', '重新载入');
+  }
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
-  return { edge, until };
+  return { edge, until, real };
 }
 /* 启动时的提示框可能晚一点才弹出来（弹出时页面其余部分不可用）：每次试之前先关掉，菜单没开就再点一次「添加」 */
 const openAdd = check => `(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();return ${check};})()`;
 const heads = "[...document.querySelectorAll('#library-results .lm-group[data-folder] .lm-group-head span')].map(n=>n.textContent)";
 const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(c=>c.dataset.stackId||c.dataset.bookId||c.dataset.memberId)";
+
+test('作品库：空浏览器首次恢复设置后再搬动态收藏夹，保留已选布局和原始数据', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until, real } = await openLibrary(t, { restore: true });
+  await until("!!document.querySelector('#library-results [data-open-stack]')", '书架已加载');
+  let state;
+  for (let i = 0; i < 80; i++) {
+    state = await real({ action: 'library_collections' });
+    if (state.imports.includes('manage-dynamic')) break;
+    await sleep(250);
+  }
+  assert.deepEqual(state.imports, ['manage-dynamic']);
+  assert.deepEqual(state.collections.map(one => [one.name, one.rules.scope]), [['恢复的收藏夹', 'comic']], '不能给空快照打上已搬入标记');
+  await until(`${heads}.join()==='恢复的收藏夹' && !!document.querySelector('.lm-group[data-group^="col:"]')`, '恢复的收藏夹来自表');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows');
+  assert.equal(await edge.evaluate("JSON.parse(localStorage.getItem('megulit-library-manage')).dynamic[0].name"), '恢复的收藏夹');
+});
+
+test('作品库：按合集展开卷册，网格和列表都能打开书的详情', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  await until(`${grid}.includes('books:collection-bj') && ${heads}.length===1`, '卷册与收藏夹就绪');
+  await edge.evaluate(`import('./library-manage.js').then(m=>{m.registerLibraryDetail({canShow:item=>item.type==='book',
+    mount:(box,item,{back})=>{const b=document.createElement('button');b.textContent=item.type+':'+item.id;b.onclick=back;box.append(b);}});return 1;})`);
+  await edge.evaluate(`(()=>{const s=document.querySelector('select[data-pref="grouping"]');s.value='series';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+  for (const [layout, id] of [['grid', 'novel-v1'], ['rows', 'novel-v2']]) {
+    await edge.evaluate(`document.querySelector('button[data-layout="${layout}"]').click();1`);
+    const section = '.lm-section[data-section="series:books:collection-bj"]';
+    const books = await edge.evaluate(`[...document.querySelectorAll('${section} button')].map(n=>n.dataset.openBook||n.dataset.openGame).sort()`);
+    assert.deepEqual(books, ['novel-v1', 'novel-v2'], '每卷交给书的入口，去掉内部前缀');
+    await edge.evaluate(`document.querySelector('${section} [data-open-book="${id}"]').click();1`);
+    await until(`document.querySelector('.lm-detail button')?.textContent==='book:${id}'`, '打开对应卷的详情');
+    await edge.evaluate("document.querySelector('.lm-detail button').click();1");
+    await until(`!!document.querySelector('${section}')`, '回到合集');
+  }
+});
 
 test('作品库：卷册叠成一张卡点开看各卷；旧动态收藏夹搬进表；新建收藏夹、把游戏拖进去、Delete 移出、改名、删除', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t);
