@@ -28,7 +28,8 @@
     right now (the reader's own box, an anchored row, a page row) owns the wheel over its whole painted box, gaps between the
     characters included (they let pointer events through), so the wheel never reaches the game */
  const scrolling=n=>{const s=getComputedStyle(n);return (s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1&&s.visibility==='visible';};
- const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row')].filter(scrolling);
+ /* 2026-12-15 (#2349 review): an OCR notice page scrolls as a whole window (game-fit.js fitNotice) and owns the wheel the same way */
+ const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice')].filter(scrolling);
  function movedTranslationScroll(x,y) {
   for(const n of scrollingTranslations()){const r=n.getBoundingClientRect();if(x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)return n;}
   return null;

@@ -130,19 +130,19 @@ module.exports={
   /* rows (of the line's glyph height) kept free above the client's bottom for the game's own buttons when a placed line's
      translation is fitted (text-place.js); 0 = a game with nothing under its text box uses the whole height */
   bottomReserveLines:1.3,
-  /* rows (of the game's glyph height) above the client's bottom that the game's own buttons take under a box line: a translation
-     that reaches into them while the monitor has room below goes below the window (text-place.js). The kernel's 1.5 is 千恋＊万花's
+  /* rows (of the game's glyph height; in the reader's own box, of the Japanese size) above the client's bottom that the game's own
+     buttons take under a box line: no room for the translation (text-place.js, game-fit.js; until 2026-12-15 a translation that reached
+     into them went below the window while the monitor had room). The kernel's 1.5 is 千恋＊万花's
      strip (its box keeps a free third row); a game whose buttons start higher sets its own (CHAOS;CHILD: AUTO/SKIP 2 rows up) */
   translationButtonRows:1.5,
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
-  /* a translation that does not fit under its Japanese in the reader's own box may go above the Japanese (game-fit.js): since
-     2026-12-15 only where not even one row of it fits under the Japanese anywhere on the screen (the box is moved up or the row goes
-     under the window first; owner: 「全部游戏都应该这样啊」); false = it
-     never leaves its place under the Japanese: with 译文超出窗口边缘自动缩小 on it is made smaller (down to 55 % of the Japanese size),
-     then set tighter, then given wider rows, and what is still left scrolls under the Japanese at that size; with it off it keeps the user's
-     size, spacing and width */
+  /* a translation that does not fit under its Japanese in the reader's own box (game-fit.js) scrolls there; since 2026-12-15 (owner:
+     「全部游戏都应该这样啊」, 「那就也放上去吧」) it goes above the Japanese only where not even one row fits under it above the game's
+     buttons, never out of the game window. false = with 译文超出窗口边缘自动缩小 on it first gives up size (down to 55 % of the Japanese
+     size), then set tighter, then given wider rows, and what is still left scrolls at that size (or goes above as the last resort); with
+     the switch off it keeps the user's size, spacing and width like the kernel */
   translationAbove:true,
   /* the user's 译文换行宽度 (% of the game client) in the reader's own box (game-fit.js): false = the kernel: the translation never runs
      past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
