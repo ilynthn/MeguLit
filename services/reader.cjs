@@ -811,7 +811,15 @@ class Reader{
    case 'gameFontsApply':if(this.fonts?.current?.status==='ready'){const fonts=this.fonts.current.fonts,prefs={...g.preferences};for(const[lang,key]of [['ja','japaneseFont'],['zh','chineseFont']]){const f=fonts.find(f=>f.lang===lang);if(f)prefs[key]='game:'+f.id;}g.save(prefs);this.fonts.markApplied();reply('restoreGalSettings',prefs);}break;
    case 'configure':{
     const reenabled=r.settings?.scriptTranslation===true&&this.prefs().scriptTranslation===false;
-    let success=true,error='';try{const {resolveOptions}=require('../core/providers.cjs'),options=resolveOptions(r);if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless)this.loadKeys();require('../core/translation-settings.cjs').saveTranslationSettings(r,{resolveOptions,service:this.translator(),secrets:{set:(baseUrl,apiKey)=>new Settings(this.root).saveKey({provider:options.provider,baseUrl,apiKey})},persist:settings=>atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleanPreferences(settings)})});}catch(e){success=false;error=e.message;}
+    let success=true,error='';try{const {resolveOptions}=require('../core/providers.cjs'),options=resolveOptions(r);if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless)this.loadKeys();require('../core/translation-settings.cjs').saveTranslationSettings(r,{resolveOptions,service:this.translator(),secrets:{set:(baseUrl,apiKey)=>new Settings(this.root).saveKey({provider:options.provider,baseUrl,apiKey})},
+     persist:settings=>{
+      const cleaned=cleanPreferences(settings);
+      // Colour changes also send configure, but only a submitted dialog has a save ID.
+      if(Number.isSafeInteger(r.configureId)&&r.configureId>0&&r.provider==='google'&&settings.provider==='google'){
+       const config=new Settings(this.root);
+       config.withTranslationRollback(config.translationSnapshot(),()=>config.persistPreferences(cleaned,true,true));
+      }else atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleaned});
+     }});}catch(e){success=false;error=e.message;}
     reply('configured',success,error,r.configureId??null);
     if(success){
      this.refreshTextSource({force:false});
