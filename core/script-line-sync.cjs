@@ -204,10 +204,12 @@ class ScriptLineSync {
   }
   // Read an already identified line without advancing the cursor. An equal label
   // elsewhere in the story is insufficient evidence for a particular branch.
-  languageRow(text, role, id) {
+  languageRow(text, role, id, option) {
     const rows = this.byText.get(key(text))?.filter(({row}) =>
       (role === 'choice' ? row.kind === 'choice' : isBody(row)) &&
-      (!id || id === 'unknown' || row.id === id));
+      (!id || id === 'unknown' || row.id === id) &&
+      (role !== 'choice' || (!option?.choiceGroup || row.choiceGroup === option.choiceGroup) &&
+        (option?.target == null || row.target === option.target) && (!option?.targetKind || row.targetKind === option.targetKind)));
     if (!rows?.length) return null;
     if (role === 'choice') {
       const active = new Set(this.groups.filter(g => g.after === this.position).map(g => g.id));

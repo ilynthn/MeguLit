@@ -56,7 +56,25 @@
    set('--mg-choice-ruby-scale',String(num(p.choiceRubyScale,100)/100));set('--mg-choice-ruby-font',p.choiceRubyFont&&(gameStyle?.japaneseFonts?.[p.choiceRubyFont]||(p.choiceRubyFont==='round'?'Meiryo,sans-serif':p.choiceRubyFont==='gothic'?'"MS Gothic",sans-serif':p.choiceRubyFont==='mincho'?'"MS Mincho",serif':''))||'');
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');}
   function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';layoutKey='';translations=[];++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
-  function translate(texts){if(translationOn())send({type:'choiceTranslations',request:++request,items:texts,options:b.options?.()||{}});}
+  const rubyOn=()=>b.galPreferences?.()?.furigana!==false;
+  function translate(texts){
+   if(current?.studyMenu){
+    ++request;
+    if(translationOn()||rubyOn())send({type:'choiceTranslations',request,items:texts,studyMenu:current.studyMenu,
+     translate:translationOn(),furigana:rubyOn(),options:b.options?.()||{}});
+   }else if(translationOn())send({type:'choiceTranslations',request:++request,items:texts,options:b.options?.()||{}});
+  }
+  // The game's button already supplies one of the tracks (or a third language).
+  // Only append missing tracks, preserving the launch order and the original hit area.
+  function supplement(node,row){
+   const extra=[row?.study,row?.assist].filter(part=>part?.text&&!part.displayed);
+   node.replaceChildren();node.hidden=!translationOn()||!extra.length;
+   for(const part of extra){
+    if(node.childNodes.length)node.append(d.createElement('br'));
+    const span=d.createElement('span');span.lang=part.language;
+    span.innerHTML=rubyHtml(part.text,rubyOn()?part.ruby:[]);node.append(span);
+   }
+  }
   function coverLine(boxes){
    const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),r=win?.getBoundingClientRect();
    const overlap=r&&r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top);
@@ -88,8 +106,15 @@
     Object.assign(node.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
     const jp=node.firstElementChild;
     // Only the displayed caption has per-character coordinates in the game.
-    const rubyText=item.displayText&&item.displayText!==item.text?'':item.text;
-    if(jp.dataset.text!==rubyText){
+    const rubyText=current.studyMenu?(item.displayText||item.text):item.displayText&&item.displayText!==item.text?'':item.text;
+    if(current.studyMenu){
+     delete jp.dataset.text;jp.textContent=rubyText;
+     if(rubyOn())for(const note of translations[i]?.displayRuby||[]){
+      const ruby=d.createElement('ruby'),rt=d.createElement('rt');
+      ruby.dataset.start=note.start;ruby.dataset.end=note.end;rt.textContent=note.reading;
+      ruby.append(rt);jp.append(ruby);
+     }
+    }else if(jp.dataset.text!==rubyText){
      jp.dataset.text=rubyText;jp.textContent=rubyText;
      if(rubyText)Promise.resolve(b.rubyAnnotations?.(rubyText)).then(notes=>{
       if(jp.dataset.text!==rubyText||!jp.isConnected)return;
@@ -110,7 +135,8 @@
      Object.assign(ruby.firstChild.style,{display:'block',fontSize:(size*rubyScale)+'px'});
     }
     const cn=node.lastElementChild,translation=translations[i];
-    cn.hidden=!translationOn()||!translation?.text;cn.textContent=translation?.text||'';
+    if(current.studyMenu)supplement(cn,translation);
+    else{cn.hidden=!translationOn()||!translation?.text;cn.textContent=translation?.text||'';}
     b.markTranslationSource?.(cn,translation);cn.title=translation?.provider||translation?.source||'';
     const below=boxes.filter(o=>o&&o.top>top&&o.button.x<button.x+button.width&&o.button.x+o.button.width>button.x);
     const limit=Math.min(...below.map(o=>Math.min(o.button.y,o.top-o.size*rubyScale)));
@@ -148,7 +174,8 @@
     current.items.forEach((item,i)=>{
      const cn=summary.children[i]||summary.appendChild(d.createElement('span')),row=translations[i];
      cn.className='megulit-choice-cn';cn.hidden=!translationOn()||!row?.text;
-     cn.textContent=row?.text?item.text+'　'+row.text:'';
+     if(current.studyMenu)supplement(cn,row);
+     else cn.textContent=row?.text?item.text+'　'+row.text:'';
      b.markTranslationSource?.(cn,row);
     });
     while(summary.children.length>current.items.length)summary.lastElementChild.remove();
@@ -162,11 +189,13 @@
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
     node.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.width+'px;height:'+box.height+'px;font-size:'+size+'px;font-family:'+(p.japaneseFont?'"'+String(p.japaneseFont).replace(/"/g,'')+'",':'')+'sans-serif';
     const next=current.items.slice(i+1).find(o=>o.y0>item.y0),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
-    const original=!!item.displayText&&item.displayText!==item.text;node.classList.toggle('megulit-choice-original',original);
-    const jp=node.querySelector('.megulit-choice-jp');if(jp.dataset.text!==item.text){jp.dataset.text=item.text;jp.textContent=item.text;
+    const original=!current.studyMenu&&!!item.displayText&&item.displayText!==item.text;node.classList.toggle('megulit-choice-original',original);
+    const jp=node.querySelector('.megulit-choice-jp');
+    if(current.studyMenu){delete jp.dataset.text;jp.innerHTML=rubyHtml(item.displayText||item.text,rubyOn()?translations[i]?.displayRuby:[]);}
+    else if(jp.dataset.text!==item.text){jp.dataset.text=item.text;jp.textContent=item.text;
      const ask=item.text;Promise.resolve(b.rubyAnnotations?.(ask)).then(notes=>{if(jp.dataset.text===ask&&Array.isArray(notes)){jp.innerHTML=rubyHtml(ask,notes);if(current)place();}}).catch(()=>{});}
     /* 2026-11-13 the drawn text never runs past the game's own row (ファタ: 35 px text over a 168 px row spilled out) */const fit=()=>{/* measured with the furigana at its default size and font: a furigana set larger in 选项 must not shrink the copy off the game glyphs */const st=layer.style,keep=['--mg-choice-ruby-scale','--mg-choice-ruby-font'].map(k=>[k,st.getPropertyValue(k)]);for(const [k] of keep)st.removeProperty(k);const wide=jp.scrollWidth;for(const [k,v] of keep)if(v)st.setProperty(k,v);if(wide>0&&Math.abs(wide-box.width)>box.width*.04)node.style.fontSize=Math.max(10,Math.min(size*1.4,size*box.width/wide))+'px';};/* the invisible copy spans the game's row, so the ruby lands on the game's glyphs */if(original)node.style.fontSize=size+'px';else fit();
-    const cn=node.querySelector('.megulit-choice-cn'),row=translations[i];cn.style.fontSize=Math.max(9,Math.max(12,size*.8)*cnScale(p))+'px';cn.textContent=row?.text||'';b.markTranslationSource?.(cn,row);cn.title=row?.provider||row?.source||'';cn.hidden=!translationOn()||!row?.text||original&&row.text.trim()===item.displayText.trim();
+    const cn=node.querySelector('.megulit-choice-cn'),row=translations[i];cn.style.fontSize=Math.max(9,Math.max(12,size*.8)*cnScale(p))+'px';if(current.studyMenu)supplement(cn,row);else{cn.textContent=row?.text||'';cn.hidden=!translationOn()||!row?.text||original&&row.text.trim()===item.displayText.trim();}b.markTranslationSource?.(cn,row);cn.title=row?.provider||row?.source||'';
     /* a translation on the row must stay inside the game picture: smaller text first, then under the option */if(!cn.hidden&&node.classList.contains('megulit-choice-side')){const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr),right=game.x+game.width-4;let fs=parseFloat(cn.style.fontSize)||12;while(cn.getBoundingClientRect().right>right&&fs>11){fs-=1;cn.style.fontSize=fs+'px';}if(cn.getBoundingClientRect().right>right)node.classList.remove('megulit-choice-side');}
    });
    for(const extra of nodes.slice(current.items.length))extra.remove();
@@ -177,8 +206,9 @@
    const buttonGeometry=value?.buttonGeometry===true;
    if(!Array.isArray(value?.items)||(!geometryPending&&!buttonGeometry&&!(value.sw>0&&value.sh>0))){clear();return;}
    const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
-   const nextKey=JSON.stringify([translationOn(),b.translationTarget?.(),...items.map(i=>i.text)]);
-   const next={items,geometryPending,buttonGeometry,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const {studyMenu,languages}=value;
+   const nextKey=JSON.stringify([translationOn(),studyMenu?languages:b.translationTarget?.(),studyMenu,rubyOn(),...items.map(i=>[i.text,i.displayText,i.choiceGroup,i.target])]);
+   const next={items,studyMenu,languages,geometryPending,buttonGeometry,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
    const geometry=JSON.stringify(next);
    if(!refresh&&nextKey===key&&geometry===layoutKey)return;
    layoutKey=geometry;current=next;
@@ -186,12 +216,15 @@
    place();
   }
   b.deliverChoiceTranslations=(id,result)=>{
-   if(id!==request||!current||b.acceptTranslationTarget?.(result)===false||result?.rows?.length!==current.items.length)return;
+   if(id!==request||!current||result?.rows?.length!==current.items.length)return;
+   if(current.studyMenu){
+    if(result.studyMenu!==current.studyMenu||result.languages?.join()!==current.languages?.join())return;
+   }else if(result.studyMenu||b.acceptTranslationTarget?.(result)===false)return;
    translations=result.rows.map((row,i)=>row||translations[i]);place();
   };
   const previous=b.galStatus;
   b.galStatus=m=>{previous?.(m);if(!m||typeof m!=='object')return;
-   if(m.type==='gameClosed'||m.bound===false||m.hookSource===null){clear();return;}
+   if(m.type==='gameClosed'||m.bound===false||m.hookSource===null&&!m.hookChoices){clear();return;}
    if(Object.prototype.hasOwnProperty.call(m,'hookChoices'))accept(m.hookChoices);};
   /* E407 diagnostics for lines drawn off the game's text (女装山脈: the replacement sat half a line above the original,
      which was not hidden): once per line, after it settles, log where the Japanese was drawn, the ruby room above it,

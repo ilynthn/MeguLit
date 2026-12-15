@@ -74,8 +74,11 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
  });
 }
 export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings=false}){
+ if(!settings&&!force){
+  const quick=await api('launch_options',{id});
+  if(!quick.ask)return quick.saved?.mode===quick.mode?quick.saved:{mode:quick.mode};
+ }
  const state=await api('launch_options',{id,includeScripts:true});
- if(!settings&&!force&&!state.ask)return state.saved?.mode===state.mode?state.saved:{mode:state.mode};
  const result=await dialogChoice({modal,state,locale,esc,api,id,settings});
  if(!result)return null;
  const {remember,...choice}=result;

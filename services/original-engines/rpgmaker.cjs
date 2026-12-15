@@ -341,7 +341,59 @@ function launchPlan(dir,{originals,active}){
   }
   return writes;
  }
- return {edition,languages,scriptLanguages:[...script].sort(),current:active?.language||first.language,build,anchors:first.anchors};
+ // A learning launch reads the original edition and its proven counterparts
+ // without running the write plan. Recheck the file bytes before projecting.
+ function studyModels(){
+  const actors=actorNames(base),pluginsInUse=plugins.enabled(base);
+  function models(pack){
+   const models=[];
+   for(const name of names){
+    const bytes=tx.readLocal(dir,rel(path.join(pack.d,name)),32<<20);
+    if(tx.sha(bytes)!==pack.files.get(name))throw Error('LAUNCH_SCRIPT_CONFLICT');
+    parse(Buffer.from(JSON.stringify({rpgmaker:1,name,actors,data:readJson(bytes)})),{models,active:pluginsInUse});
+   }
+   return models;
+  }
+  const scenes=models(first);
+  const rows=scriptRows(scenes);
+  if(!rows||!first.language)return scenes;
+  for(const row of rows.values())row.lang=first.language;
+  for(const [lang,pack] of sources){
+   if(pack===first)continue;
+   const translated=scriptRows(models(pack));
+   if(!translated||translated.size!==rows.size||[...rows.keys()].some(id=>!translated.has(id)))continue;
+   for(const [id,row] of rows){
+    const other=translated.get(id);
+    if(!other.text||other.text===row.text||row.refs?.length||other.refs?.length)continue;
+    (row.langs??={})[lang]=other.text;
+   }
+  }
+  // The hook locates a screen through group.options, independently of the
+  // dialogue cursor. Keep its button labels and the event records in sync.
+  for(const scene of scenes){
+   const groups=new Map();
+   for(const row of scene.records)if(row.kind==='choice'){
+    if(!groups.has(row.choiceGroup))groups.set(row.choiceGroup,[]);
+    groups.get(row.choiceGroup).push(row);
+   }
+   for(const group of scene.choices||[])for(const option of group.options){
+    const hits=groups.get(group.id)?.filter(r=>r.text===option.text&&r.target===option.target);
+    if(hits?.length===1&&hits[0].langs)option.langs=hits[0].langs;
+   }
+  }
+  return scenes;
+ }
+ return {edition,languages,scriptLanguages:[...script].sort(),current:active?.language||first.language,build,anchors:first.anchors,studyModels};
+}
+function scriptRows(scenes){
+ const {isBody}=require('../../core/script-line-sync.cjs'),rows=new Map();
+ for(const scene of scenes)for(const row of scene.records){
+  if(!isBody(row)&&row.kind!=='choice')continue;
+  const key=JSON.stringify([row.id,row.kind,row.choiceGroup,row.targetKind,row.target]);
+  if(!row.id||rows.has(key))return null;
+  rows.set(key,row);
+ }
+ return rows;
 }
 const rpgmaker={
  id:'rpgmaker',hint:'www\\data（或 data）文件夹',
@@ -363,4 +415,10 @@ function eventModels(files,active){
 }
 module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-4',
  semanticSources:dir=>[...rpgmaker.sources(dir),plugins.config(dataDir(dir))].filter(Boolean),
- semanticScenes:dir=>eventModels(rpgmaker.scenes(dir),plugins.enabled(dataDir(dir)))});
+ semanticScenes(dir,root,options){
+  if(options?.studyEdition){
+   const plan=launchPlan(dir,{originals:new Map()});
+   if(plan?.edition===options.studyEdition)return plan.studyModels();
+  }
+  return eventModels(rpgmaker.scenes(dir),plugins.enabled(dataDir(dir)));
+ }});

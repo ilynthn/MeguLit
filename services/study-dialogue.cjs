@@ -19,6 +19,19 @@ function awaitingGame(reader) {
 // semantic filtering. Reuse its worker and cache without advancing its cursor.
 function bind(reader, exe, profile) {
   const hooks = reader.gal?.hooks;
+  if (hooks) {
+    const launch=reader.runtime?.launchChoice;
+    hooks.studyBody=exe&&choice(reader) ? text=>{
+      if (reader.runtime.launchChoice!==launch || reader.gal?.hooks!==hooks || !reader.active() || reader.gameId!==launch.id) return false;
+      const row=(hooks.scriptSync||reader.studyScript)?.languageRow?.(text,'body');
+      if (!row || row.machine || row.filled) return false;
+      // Native frames can end with a layout newline. Preserve internal spaces.
+      const observed=String(text).trim().normalize('NFC');
+      const equals=value=>typeof value==='string'&&value.trim().normalize('NFC')===observed;
+      if (equals(row.text) && (language(row.lang)||language(launch.inventory?.current))) return true;
+      return Object.entries(row.langs||{}).some(([tag,value])=>equals(value) && language(tag));
+    } : null;
+  }
   if (!exe || !choice(reader) || !profile || hooks?.semanticBinding?.id || hooks?.scriptSync) {
     reader.studyModel = reader.studyLoading = reader.studyScript = null;
     return;
@@ -29,7 +42,7 @@ function bind(reader, exe, profile) {
     }
   };
   const work = require('./script-model.cjs').bind(holder,reader.root,exe,
-    {...profile,source:{...profile.source,scriptSemantics:true}},false,true);
+    {...profile,source:{...profile.source,scriptSemantics:true}},false,true,choice(reader));
   if (work && holder.semanticBinding?.id) {
     reader.studyLoading = work;
     const done = () => { if (reader.studyLoading === work) reader.studyLoading = null; };
@@ -55,7 +68,7 @@ function track(tracks, tag) {
 function authored(reader, selected, text, role='body', fields) {
   const hooks = reader.gal?.hooks;
   const sync = hooks?.scriptSync || reader.studyScript;
-  const row = sync?.languageRow(text, role, fields?.id);
+  const row = sync?.languageRow(text, role, fields?.id, fields);
   const tracks = new Map();
   const add = (tag,value,source) => {
     tag = language(tag);
@@ -72,9 +85,9 @@ function authored(reader, selected, text, role='body', fields) {
   }
   /* The old reader also has bilingual containers and verified patch/original
      pairs. A remembered machine translation is never an authored track. */
-  if (primary === 'ja' && selected.languages.some(tag=>base(tag)==='zh') && !track(tracks,'zh')) {
+  if ((role!=='choice'||row) && primary === 'ja' && selected.languages.some(tag=>base(tag)==='zh') && !track(tracks,'zh')) {
     const result = {};
-    const value = role === 'choice' ? hooks?.officialTranslation?.(text,'choice')
+    const value = role === 'choice' ? hooks?.officialTranslation?.(text,'choice',row?.id)
       : hooks?.scriptTranslation?.(text,result,'body');
     if (value && value !== original && ['script','official','patch','group'].includes(result.source || 'official'))
       add('zh', value, result.source || 'official');
@@ -113,6 +126,7 @@ function projection(message, studyLine) {
     ...(studyLine.original !== studyLine.text && {hookSourceColors:[],hookSourceRuby:[],hookSourceReadings:[],hookScriptReading:false})};
 }
 function restore(reader, state) {
+  if (state?.hookChoices) state=require('./study-choices.cjs').packet(reader,choice(reader),state);
   if (!state?.hookSource || (!choice(reader) && !awaitingGame(reader))) return state;
   const line = reader.studyLine;
   return line && line.original === state.hookSource && line.hookSequence === state.hookSequence
@@ -127,6 +141,7 @@ function needed(reader, selected, languages) {
   reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified'});
 }
 function present(reader, message, selected) {
+  if ('hookChoices' in message || reader.studyMenu) message=require('./study-choices.cjs').packet(reader,selected,message);
   if (message.hookSourcePreview === false && !('hookSource' in message) &&
       message.hookActive !== false && selected && reader.studyPreview) {
     message = {...reader.studyPreview,...message};
@@ -201,17 +216,7 @@ function present(reader, message, selected) {
   } else project();
 }
 
-async function choices(reader, selected, items) {
-  const target = selected.languages[1], turn = reader.choiceRequest = {};
-  const generation = reader.visualGeneration, launch = reader.runtime.launchChoice;
-  const current = () => reader.choiceRequest === turn && reader.active() && generation===reader.visualGeneration &&
-    launch===reader.runtime.launchChoice && selected.id===reader.gameId;
-  const rows = await Promise.all(items.map(async text=>{
-    const {tracks,primary,original} = authored(reader,selected,text,'choice');
-    const hit = track(tracks,target);
-    if (hit) return hit.text === text ? {text:'',source:hit.source} : hit;
-    return translate(reader,original,primary,target,current).catch(()=>({state:'failed'}));
-  }));
-  return {target,rows:current() ? rows : []};
+function choices(reader, selected, items, request) {
+  return require('./study-choices.cjs').translate(reader,selected,items,request);
 }
 module.exports = {choice,awaitingGame,bind,authored,track,translate,present,cancel,restore,choices};

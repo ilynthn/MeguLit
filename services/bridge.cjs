@@ -138,7 +138,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
+  const restoreStudy=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages&&
+   require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(game.executable));
   launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
+  if(restoreStudy)await require('./launch-options.cjs').refreshStudy(db,root,runtime,id);
   stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(disabled()&&(!playOnly||!runtime?.setLaunchMode))await runtime?.stopReading?.();
   let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};
   /* 2026-12-08 a Switch game in yuzu (or a fork): the emulator starts it with -g <game file> (services/emulator-games.cjs) */
@@ -709,6 +712,7 @@ async function dispatch(request,runtime=null) {
           if(choice.mode==='learn'){
             await runtime.setLaunchMode('learn');
             runtime.launchChoice={id:pending.gameId,...choice};
+            await require('./launch-options.cjs').refreshStudy(db,root,runtime,pending.gameId);
           }
         }
         return {gameId:pending.gameId,at:pending.at,title:game.title};

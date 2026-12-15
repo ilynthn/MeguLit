@@ -48,7 +48,7 @@ class Reader{
   }
   if (message.gameProfile && hooks?.semanticBinding?.exe && hooks.profileInput?.exe &&
       this.scriptExecutable(hooks.profileInput.exe)===hooks.semanticBinding.exe) {
-    require('./script-model.cjs').bind(hooks,this.root,hooks.semanticBinding.exe,message.gameProfile,false,true);
+    require('./script-model.cjs').bind(hooks,this.root,hooks.semanticBinding.exe,message.gameProfile,false,true,study.choice(this));
     study.bind(this,hooks.semanticBinding.exe,message.gameProfile);
   }
   const visualBirth=String(message.gameStarted||this.gal?.state?.gameStarted||'');
@@ -350,7 +350,7 @@ class Reader{
  refreshTextSource({force=true,exe=this.textExe||this.gameExe||'',pid=this.gamePid||0}={}){try{const hooks=this.gal?.hooks;if(!hooks)return;if(hooks.setScriptModel){
    const profileExe=hooks.profileInput?.exe;
    const profile=exe && (profileExe && this.scriptExecutable(profileExe)===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
-   require('./script-model.cjs').bind(hooks,this.root,exe,profile,force);
+   require('./script-model.cjs').bind(hooks,this.root,exe,profile,force,false,study.choice(this));
    study.bind(this,exe,profile);
   }/* E330 the 零延迟翻译 switch in the translation settings */
   hooks.scriptAllowed=()=>{const prefs=this.prefs(),archive=hooks.originalText?.archiveImport===true;return (archive?hooks.originalText.isCurrent():prefs.scriptTranslation!==false)&&(prefs.learnerLanguage!=='en'||!!study.choice(this));};
@@ -547,9 +547,16 @@ class Reader{
   if(!this.gameId||!index||result.target!=='zh')return;
   this.logVisibility({type:'translationReturned',game:this.gameId,...index,role,source:result.source||'unknown',provider:result.provider||''});
  }
- localChoice(text,target){
+ localChoice(text,target,item={text}){
+   const selected=study.choice(this);
+   if(selected)return require('./study-choices.cjs').local(this,selected,item,target);
    const hooks=this.gal?.hooks;
-   if(target==='en'||hooks?.scriptAllowed?.()===false)return null;
+   if(hooks?.scriptAllowed?.()===false)return null;
+   if(target!=='zh'){
+    const row=hooks?.scriptSync?.languageRow?.(text,'choice',item.id,item);
+    const value=row?.langs?.[target];
+    return !row?.filled&&!row?.machine&&typeof value==='string'&&value.trim()&&value!==text?{text:value,source:row.official?'official':'script'}:null;
+   }
    const official=hooks?.officialTranslation?.(text,'choice');
    if(official)return {text:official,source:'official'};
    const provider=hooks?.originalText;
@@ -570,7 +577,8 @@ class Reader{
   const texts=request.items;
   if(!Array.isArray(texts)||texts.length>12||texts.some(t=>typeof t!=='string'||!t.trim()||t.length>4000))throw Error('INVALID_READER_TEXT');
   const selected=study.choice(this);
-  if(selected)return study.choices(this,selected,texts);
+  if(selected)return study.choices(this,selected,texts,request);
+  if(request.studyMenu!=null)return {target:'',rows:[]};
   const options=this.requestOptions(request),target=this.targetLanguage(options),hooks=this.gal?.hooks;
   const token=this.choiceRequest={},generation=this.visualGeneration,index=hooks?.originalText?.translationIndex;
   const current=()=>this.choiceRequest===token&&this.gal?.hooks===hooks&&this.visualGeneration===generation&&this.active()&&target===this.targetLanguage();

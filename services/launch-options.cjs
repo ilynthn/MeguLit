@@ -91,6 +91,13 @@ function resolve(db,root,id,request){
  if(selected.mode==='ask')throw Error('LAUNCH_MODE_INVALID');
  return state.locked?{mode:'play'}:selected;
 }
+async function refreshStudy(db,root,runtime,id){
+ const selected=runtime?.launchChoice;
+ if(selected?.id!==id||selected.mode!=='learn'||!selected.languages)return;
+ delete selected.inventory;
+ const current=await require('./launch-language.cjs').query({root,db,id});
+ if(runtime.launchChoice===selected&&current?.scriptLanguages?.length)selected.inventory=current;
+}
 async function run(db,root,runtime,id,request,launch){
  if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
  if(runtime)runtime.launchBusy=true;
@@ -118,4 +125,4 @@ async function run(db,root,runtime,id,request,launch){
   throw error;
  }finally{if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
 }
-module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,run};
+module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run};
