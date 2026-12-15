@@ -53,10 +53,12 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | — | t3/polish-lookup-card-ui | 12-15 | 在做 |
-| Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 在做 #2346、#2375、#2331 |
-| Codex | 书架点读层及兄弟宿主启动等待回归，阅读框拖角与无限墙筛选避让偶发失败 | — | t3/reader-readiness-race | 12-15 | 在做 #2400 |
-| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible | 12-15 | 草稿 #2403、#2404、#2402，待实机对照并查未响应 |
+| Codex | 书架双语书自动配对、保留各版书名及手动配对与取消 | — | t3/bilingual-book-pairing | 12-15 | 等 CI #2412 |
+| 魚魚棟 · Claude | 开屏公告（正在开发中 → The Seed → 教程）缩小并重排：760×572 圆角毛玻璃、两栏、按钮统一，只改外观 | — | t3/polish-splash-notices | 12-15 | #2408 等 CI，界面截图待店主补 |
+| 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | #2411 | t3/polish-lookup-card-ui | 12-15 | PR 待审，截图待店主补 |
+| Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 已交接 #2346、#2331，#2375 已修复审意见，待复审 |
+| Codex | 书架点读层及兄弟宿主启动等待回归，阅读框拖角、无限墙筛选避让与 PR 脚本 Defender 更新偶发失败 | — | t3/reader-readiness-race | 12-15 | 等 CI #2400 |
+| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible、t3/hookbridge-hang、t3/hook-pipe-read-disconnect | 12-15 | 等 CI #2402、#2403、#2404、#2407、#2409，#2349 临界排版已补，实机复验交店主 |
 | 魚魚棟 · Codex | 选项与菜单译文保留用户字号，只在自适应开启时缩小 | #2349 | t3/choice-menu-translation-size | 12-15 | 等 CI #2395 |
 | Codex | 读码已解析变量或条件分支后，同等候选间避免借用其他场景的录音，仅补原声歧义判断和回归 | — | t3/reader-voice-templates | 12-15 | 等 CI #2387 |
 | Codex | 按读码给出的完整路径取回章节原声，接入 RenPy 语音封包，沿用 #2361 的收藏和制卡绑定 | — | t3/reader-voice-paths | 12-15 | 等 CI #2383 |
@@ -149,7 +151,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 随 #2142 重编安装包内的 Unity Mono 文本插件并核对清单 | — | t3/rebuild-unity-text-2142 | 12-11 | 等 CI |
 | Codex | 第三轮引擎实机验收、原声与回想修复、scriptReading 实包回放、R4 坐标与 D2/D3 剧本入口 | — | t3/engine-game-validation | 12-13 | 等复审和 CI #2233 #2243 #2249 #2251 #2254 #2256，YU-RIS 离线回放中，实机暂停 |
 | 魚魚棟 · Claude | 游戏库默认改为「侧栏 + 主区」管理视图：左侧搜索/筛选/按最近游玩分组的紧凑列表，右侧最近货架 + 排序 + 统一尺寸封面网格，点侧栏直接看作品页；筛选条件胶囊、网格/列表切换、封面大小、分组方式、多栏筛选浮层 + 动态合集（统一库阶段 1；阶段 2 书进库+类型维度+右栏详情宿主 #2323、阶段 5 顶栏合成「作品库」#2330、阶段 3 收藏夹+卷册一张卡 #2345、阶段 4 右键菜单+多选批量 #2347 依次叠在上面） | #2317 #2323 #2330 #2345 #2347 | t3/game-library-steam-view | 12-14 | 待审 |
-| 魚魚棟 · Codex | 游戏顶部 MeguLit 胶囊：悬停展开有时只显示一半（拖窗口才恢复）修根因；胶囊重新设计；外观可调项进 Alt+T「外观」（大小、透明度、平时隐藏等，可按作品保存） | — | t3/reader-capsule-redesign t3/reader-capsule-appearance | 12-15 | 裁剪修复 #2359，外观设置草稿 #2394，等设计定稿 |
+| 魚魚棟 · Codex | 游戏顶部 MeguLit 胶囊：悬停展开有时只显示一半（拖窗口才恢复）修根因；胶囊重新设计；外观可调项进 Alt+T「外观」（大小、透明度、平时隐藏等，可按作品保存） | — | t3/reader-capsule-redesign t3/reader-capsule-appearance | 12-15 | 首帧修复 #2359、外观设置草稿 #2394 已推，离线预检通过，待店主实测与补图 |
 | 魚魚棟 · Claude | 添加游戏可选 .bat/.cmd/.lnk 启动脚本：按脚本目录启动、不弹控制台、转区作用到脚本拉起的游戏，跟踪子进程认出真正的游戏进程 | — | t3/add-bat-launcher-support | 12-14 | 等 CI #2319 |
 | 魚魚棟 · Claude | 统一库详情页 A 方案：游戏和书共用 Steam 式头部（横幅、立体翻卡、主胶囊下拉、吸顶条、本机收藏），信息区+动态+右栏卡片（笔记、我的评价）叠在上面 #2334 | #2324 #2334 | t3/book-detail-grid-redesign t3/detail-activity | 12-14 | #2324 #2334 等 CI |
 | 魚魚棟 · Claude | 游戏库重新扫描清空作品的中文名等其他标题（详情页标题下中文名变空）：同一部作品重扫改为并入 | — | t3/library-rescan-keeps-names | 12-15 | #2327 等 CI |
