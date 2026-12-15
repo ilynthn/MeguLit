@@ -43,7 +43,9 @@
     if (value.lineHeightMode === 'pitch') result.lineHeightMode = 'pitch';
     for (const [key, [min,max]] of Object.entries(ranges)) {
       const number = value[key] === '' || value[key] == null ? NaN : Number(value[key]);
-      if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(max, number));
+      // A maximum legacy offset of 4 with ruby corresponds to 4.6 on the pitch scale.
+      const upper = key === 'lineHeight' && result.lineHeightMode === 'pitch' ? max + .6 : max;
+      if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(upper, number));
     }
     for (const key of ['typewriter','furigana','autoScale','fastMask','scanAuto','ocrReadLines']) result[key] = value[key] !== false; /* ocrReadLines (2026-11-19): text read from the picture as reader lines, on unless set false */
     for (const key of ['hideWaitMarker','relocateWaitMarker','translationInline','japaneseOneLine']) result[key] = value[key] === true;
@@ -161,11 +163,13 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   function defaultLineOffsetFor(ruby, layout) {
     return (ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset) ?? (ruby ? .6 : 0);
   }
-  function lineHeightFor(settings, ruby=false, layout) {
-    // The value shown by the slider already includes ruby room. Old saved offsets predate that display.
+  // Both controls and the renderer use the same signed adjustment from 1.95 em.
+  function lineOffsetFor(settings, ruby=false, layout) {
     const room = ruby && settings.lineHeightMode !== 'pitch' ? .6 : 0;
-    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : defaultLineOffsetFor(ruby, layout);
-    return Math.max(.05, 1.95 + offset);
+    return Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : defaultLineOffsetFor(ruby, layout);
+  }
+  function lineHeightFor(settings, ruby=false, layout) {
+    return Math.max(.05, 1.95 + lineOffsetFor(settings, ruby, layout));
   }
   function insets(settings, scale=1) {
     const x=settings.paddingX*scale,y=settings.paddingY*scale;
@@ -272,5 +276,5 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!dark) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, clean, lineKind, lineColor, paintFor, paintVariables, lineHeightFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, clean, lineKind, lineColor, paintFor, paintVariables, lineOffsetFor, lineHeightFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });

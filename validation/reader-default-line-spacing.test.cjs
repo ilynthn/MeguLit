@@ -171,7 +171,7 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
    window.__megulitMode.set('translation');
    b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:1100,clientHeight:850,readerX:110,readerY:590,readerWidth:880,readerHeight:160,surfaceWidth:1100,surfaceHeight:850});
-   b.restoreGalSettings({lineHeight:value,furigana:true});
+   b.restoreGalSettings({lineHeight:value,lineHeightMode:'offset',furigana:true});
    b.toggleGalMenu();
    dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}}));
   },legacy);
@@ -195,7 +195,7 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
    return {type:line.type,step:line.step,value:value?.textContent,reset:reset?.title,neighbour:dialog.querySelector('[name=galTranslationLineHeight]').type};
   });
   assert.equal(manual.type,'range','Japanese line spacing is a slider');
-  assert.deepEqual(manual,{type:'range',step:'0.05',value:'0.88',reset:'恢复默认',neighbour:'range'});
+  assert.deepEqual(manual,{type:'range',step:'0.05',value:'1.48',reset:'恢复默认',neighbour:'range'});
   const automatic=await page.evaluate(()=>{
    const b=window.__megulitChinese,form=document.querySelector('.megulit-cn-dialog[open] form');
    const line=form.elements.namedItem('galLineHeight'),label=line.closest('label'),messages=[];
@@ -299,6 +299,11 @@ test('Settings and per-game saves keep the displayed Japanese pitch with ruby, i
  assert.equal(pitch(profile),2.8,'the old game keeps its saved offset');
  settings.save({scope:'text',profile,values:{lineHeight:.25,shadow:'none'}});
  assert.equal(pitch(profile),2.8,'saving another field keeps the old pitch');
+ settings.save({scope:'text',profile,values:{lineHeight:.25,lineHeightMode:'pitch'}});
+ assert.equal(pitch(profile),2.2,'an explicit pitch can have the same number as the previous offset');
+ settings.save({scope:'text',profile,values:{lineHeight:4.55,lineHeightMode:'pitch'}});
+ assert.equal(pitch(profile),6.5,'decreasing the uppermost legacy offset by one tick keeps the full range');
+ assert.throws(()=>settings.save({scope:'text',profile,values:{lineHeightMode:'pitch'}}),/SETTINGS_FIELD_INVALID/);
  settings.save({scope:'text',profile,values:{lineHeight:-.4}});
  assert.ok(Math.abs(pitch(profile)-initial-.05)<.001);
  settings.save({scope:'text',profile,values:{...settings.get(profile).values.text,shadow:'soft'}});

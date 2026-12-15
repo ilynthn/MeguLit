@@ -80,6 +80,46 @@ test('CLANNAD（克兰娜德）两行日文下方能放一行译文，春原的�
  assert.ok(Math.abs(box.cn-967.625)<2,'保留原来的译文起点 '+box.cn);
 });
 
+test('Alt+T 读回旧行距时滑条显示实际调整量，原值保存和首次微调不挤掉注音',{skip:!findBrowser()},async t=>{
+ const page=await reader(t);
+ await page.evaluate(()=>{
+  const b=window.__megulitChinese;
+  b.restoreGalSettings({lineHeight:.25,lineHeightMode:'offset',furigana:true});
+  b.toggleGalMenu();
+  dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}}));
+ });
+ await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [name=galLineHeight]'));
+ const states=await page.evaluate(()=>{
+  const b=window.__megulitChinese,line=document.querySelector('.megulit-cn-dialog[open] [name=galLineHeight]');
+  line.closest('dialog').querySelector('[data-menu-key=text]').click();
+  const form=line.form;
+  form.onsubmit=null;
+  const state=()=>({thumb:line.valueAsNumber,label:line.closest('label').querySelector('.megulit-slider-value').textContent,
+   pitch:+b.galLineHeight(true).toFixed(3)});
+  const save=()=>{
+   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+   const {lineHeight,lineHeightMode}=JSON.parse(localStorage.getItem('megulit-gal-settings'));
+   b.restoreGalSettings({lineHeight,lineHeightMode});
+   return {...state(),lineHeight,lineHeightMode};
+  };
+  const start=state();
+  line.dispatchEvent(new Event('input',{bubbles:true}));
+  const unchanged=save();
+  line.value=String(line.valueAsNumber+.05);
+  line.dispatchEvent(new Event('input',{bubbles:true}));
+  line.dispatchEvent(new Event('change',{bubbles:true}));
+  const raised=save();
+  b.restoreGalSettings({lineHeight:4,lineHeightMode:'offset',furigana:true});
+  const maximum=save();
+  return {start,unchanged,raised,maximum};
+ });
+ t.diagnostic(JSON.stringify(states));
+ assert.deepEqual(states.start,{thumb:.85,label:'0.85',pitch:2.8});
+ assert.deepEqual(states.unchanged,{...states.start,lineHeight:.25,lineHeightMode:'offset'});
+ assert.deepEqual(states.raised,{thumb:.9,label:'0.90',pitch:2.85,lineHeight:.9,lineHeightMode:'pitch'});
+ assert.deepEqual(states.maximum,{thumb:4.6,label:'4.60',pitch:6.55,lineHeight:4,lineHeightMode:'offset'});
+});
+
 test('Alt+T keeps the translation under two Japanese rows when the displayed ruby spacing is entered by hand',{skip:!findBrowser()},async t=>{
  const page=await reader(t);
  await show(page,first);

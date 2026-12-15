@@ -136,6 +136,8 @@ class Settings{
   const library=scope==='library'?libraryForSave(this.file('library.json')):undefined;
   const current=this.read(scope,profile,library),next=structuredClone(current),allowed=new Map(fields.filter(f=>f.scope===scope).map(field=>[field.key,field]));
   for(const[key,input]of Object.entries(values||{})){
+    // The pitch shown by the form can equal the old numeric offset but mean a different distance.
+    if(scope==='text'&&key==='lineHeightMode'&&input==='pitch'&&Number.isFinite(values.lineHeight))continue;
     const field=allowed.get(key);if(!field||profile&&field.globalOnly)throw Error('SETTINGS_FIELD_INVALID');let value=input;
     if(field.readOnly&&value!==getPath(current,key))throw Error('SETTINGS_READ_ONLY');
     if(field.type==='boolean'){if(typeof value!=='boolean')throw Error('SETTINGS_INVALID_VALUE');}
@@ -152,9 +154,10 @@ class Settings{
     next.legacyTranslationBlur=false;written.push('legacyTranslationBlur');
   }
   if(scope==='text'&&written.includes('lineHeight')){
-    // The form also sends unedited values. Keep the interpretation of a legacy offset in that case.
-    next.lineHeightMode=next.lineHeight===current.lineHeight?current.lineHeightMode:next.lineHeight==null?'offset':'pitch';
-    written.push('lineHeightMode');
+    // Older callers also send unedited values, without a mode.
+    const edited=values.lineHeightMode==='pitch'||next.lineHeight!==current.lineHeight;
+    next.lineHeightMode=next.lineHeight==null?'offset':edited?'pitch':current.lineHeightMode;
+    if(!written.includes('lineHeightMode'))written.push('lineHeightMode');
   }
   if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
   /* a text colour changed here is the user's (game-style.js colorSource): every line keeps it over the game's colour. The page saves the

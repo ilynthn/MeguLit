@@ -22,9 +22,13 @@ const {fields}=require('../services/settings-schema.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 
-async function openSettings(t,section='general'){
+async function openSettings(t,section='general',legacyText=null){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-ingame-settings-'));process.env.MEGULIT_WORK=root;
  fs.mkdirSync(path.join(root,'data'),{recursive:true});fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language:'zh'}));
+ if(legacyText){
+  const settings=new (require('../services/settings.cjs').Settings)(root);
+  fs.writeFileSync(settings.file('gal-preferences.json'),JSON.stringify(legacyText));
+ }
  const service=startService(root);let server,browser;
  t.after(async()=>{await browser?.stop();server?.close();await service.stop();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  server=await startWeb(service);browser=await startEdge(path.join(root,'edge'));
@@ -178,6 +182,36 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   assert.ok(fit.scale>.75,`${w}×${h}: the panels are drawn at ≥75% of their size, so their text reads: ${JSON.stringify(fit)}`);
   assert.ok(fit.menu>=.4,`${w}×${h}: the Alt+T menu takes ≥40% of the box's width: ${JSON.stringify(fit)}`);
   assert.ok(fit.radius>=12,'the rounded card frame: '+fit.radius);}
+});
+
+test('主设置展示旧版注音行距，自动保存其他字段后仍能按显示值微调',{skip:!hasEdge,timeout:300000},async t=>{
+ const {browser,service}=await openSettings(t,'general',{lineHeight:.25,lineHeightMode:'offset',furigana:true});
+ const change=async action=>browser.evaluate(`(async()=>{
+  const form=__form(),line=form.elements.namedItem('lineHeight'),number=form.querySelector('[data-slider-number=lineHeight]');
+  const edit=input=>{for(const type of ['input','change'])input.dispatchEvent(new Event(type,{bubbles:true}));};
+  ${action}
+  await (await import('/settings-autosave.js')).flushSettings();
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  return {thumb:+line.value,number:+number.value,pitch:+document.querySelector('.sp-ja').style.lineHeight};
+ })()`);
+ const saved=async()=>{const data=await service.call({action:'settings_get'});return [data.values.text.lineHeight,data.lineHeightMode];};
+ await browser.evaluate(`(async()=>{await __open('text');document.querySelector('.settings-content [data-page=spacing]').click();})()`);
+ const opened=await change('');
+ const kept=await change("const gap=form.elements.namedItem('gap');gap.value=1;edit(gap);");
+ const raw=await saved();
+ const plain=await change("form.elements.furigana.checked=false;edit(form.elements.furigana);");
+ const ruby=await change("form.elements.furigana.checked=true;edit(form.elements.furigana);");
+ const stillRaw=await saved();
+ const raised=await change("number.value='0.90';edit(number);");
+ const after=await saved();
+ assert.deepEqual(opened,{thumb:.85,number:.85,pitch:2.8});
+ assert.deepEqual(kept,opened);
+ assert.deepEqual(raw,[.25,'offset']);
+ assert.deepEqual(plain,{thumb:.25,number:.25,pitch:2.2});
+ assert.deepEqual(ruby,opened);
+ assert.deepEqual(stillRaw,raw);
+ assert.deepEqual(raised,{thumb:.9,number:.9,pitch:2.85});
+ assert.deepEqual(after,[.9,'pitch']);
 });
 
 test('文字与注音: the most used settings come first and the preview marks what a slider changes',{skip:!hasEdge,timeout:300000},async t=>{
