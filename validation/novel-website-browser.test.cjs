@@ -104,7 +104,7 @@ function fixture(t, options) {
   process.env.ProgramFiles = root;
   const chromium = fakeChromium(options);
   t.mock.method(childProcess, 'spawn', chromium.spawn);
-  const modules = ['browser-session', 'website-catalog', 'websites'].map(name => require.resolve('../services/novel/source/' + name + '.cjs'));
+  const modules = ['../services/browser/session.cjs', '../services/browser/profile.cjs', ...['website-catalog', 'websites'].map(name => '../services/novel/source/' + name + '.cjs')].map(file => require.resolve(file));
   for (const file of modules) delete require.cache[file];
   const websites = require('../services/novel/source/websites.cjs');
   t.after(() => {

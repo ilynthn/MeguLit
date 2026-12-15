@@ -6,7 +6,7 @@ import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverS
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, filterOptions, filterSnapshot, applyFilters, matchesFilters, passesFilters, filterValueName, filterMessages, gameFacets } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
-import { BOOK_PREFIX, KINDS, itemKey } from './library-items.js';
+import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
 import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
 
 /* 样式随模块进来（不改 index.html）：app.js 启动时就 import 这个模块，进游戏库之前样式已经在了 */
@@ -25,6 +25,8 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 const W = {
   zh: {
     editions: { new: '新版作品库', old: '旧版游戏库' },
+    markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
+    openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
     viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
     allWorks: '全部作品', sideRecent: '按最近打开时间分组', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没开始', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
@@ -47,6 +49,8 @@ const W = {
   },
   en: {
     editions: { new: 'New library', old: 'Classic library' },
+    markStatus: 'Set status…', marked: (count, status) => `Marked ${count === 1 ? '1 item' : count + ' items'} as “${status}”`,
+    openDirectory: 'Open containing folder', directoryFailed: 'Could not open the folder. Check that the file is still there',
     viewTitle: 'View', viewSetting: 'Library style', viewHelp: 'New library: games and books together, a list on the left and covers on the right. Classic library: the tracks, infinite wall and grid you had before, with the layout you picked. Each keeps its own settings, so you can switch back any time',
     allWorks: 'All titles', sideRecent: 'Group by last opened', scopes: { all: 'Everything', games: 'Games', books: 'Books', installed: 'Installed', verified: 'In-game verified', playing: 'Playing lately', collections: 'In a collection' },
     groups: { recent: 'Recent', never: 'Not started yet', year: year => String(year), loose: 'Not in a collection', noEngine: 'Engine unknown', all: '' },
@@ -69,6 +73,8 @@ const W = {
   },
   ja: {
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
+    markStatus: 'ステータスを変更…', marked: (count, status) => `${count} 件を「${status}」に変更しました`,
+    openDirectory: '保存先のフォルダーを開く', directoryFailed: 'フォルダーを開けません。ファイルの保存先を確認してください',
     viewTitle: '表示', viewSetting: 'ライブラリの種類', viewHelp: '新しいライブラリ：ゲームと本をまとめて、左にリスト、右に表紙。従来のライブラリ：これまでのマルチトラック・無限ウォール・一覧で、選んでいた表示もそのまま。どちらの設定も残るので、いつでも戻せます',
     allWorks: 'すべての作品', sideRecent: '最近開いた順にグループ化', scopes: { all: 'すべて', games: 'ゲーム', books: '本', installed: 'インストール済み', verified: 'ゲーム内表示 検証済み', playing: '最近プレイ中', collections: 'コレクション内' },
     groups: { recent: '最近', never: 'まだ始めていない', year: year => `${year} 年`, loose: 'コレクション外', noEngine: 'エンジン不明', all: '' },
@@ -198,6 +204,7 @@ export function createManageView(env) {
   const expanded = new Set();
   let lastSearch = '';
   let savingDynamic = false;
+  let itemsByKey = new Map(), savingStatus = false;
   const cleanup = () => {
     closeLibraryMenu();
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
@@ -265,10 +272,10 @@ export function createManageView(env) {
     const tableDynamic = !!table?.imports?.includes('manage-dynamic');
     const folders = [...(table?.collections || []).filter(one => !one.dynamic || tableDynamic),
       ...(tableDynamic ? [] : prefs.dynamic.map(one => ({ id: one.id, name: one.name, dynamic: true, local: true, rules: { filters: one.filters, scope: one.scope || 'all' }, items: [] })))];
-    const byKey = new Map(everything.map(one => [itemKey(one), one]));
+    itemsByKey = new Map(everything.map(one => [itemKey(one), one]));
     const membersOf = folder => folder.dynamic
       ? everything.filter(one => passesFilters(one, folder.rules?.filters || {}, now) && scopePasses(one, folder.rules?.scope || 'all', collected, now))
-      : folder.items.map(key => byKey.get(key)).filter(Boolean);
+      : folder.items.map(key => itemsByKey.get(key)).filter(Boolean);
     /* 书的卷册：书架认成一摞的书（book-stacks.js，和书架页面同一份）在网格里叠成一张卡，和游戏的系列合集一样；点开在主区看这一摞 */
     const stacks = env.stacks ? env.stacks() : [];
     const shown = { series: [...(collections.series || []), ...stacks.map(stack => ({ id: 'books:' + stack.id, name: stack.title, kind: 'volumes', books: true }))],
@@ -571,6 +578,7 @@ export function createManageView(env) {
       if (data.drag && (event.ctrlKey || event.metaKey || event.shiftKey)) { event.preventDefault(); pick(host, target, event.shiftKey); return; }
       if (data.drag && picked.size) { picked.clear(); markPicked(host); }
       if ('pickedAdd' in data) { chooseFolder(host, [...picked], { anchor: target }); return; }
+      if ('pickedStatus' in data) { chooseStatus(host, [...picked], { anchor: target }); return; }
       if ('pickedRemove' in data) { removeFromFolder(host, opened.id, [...picked]); return; }
       if ('pickedHide' in data) { hideGames([...picked]); return; }
       if ('pickedClear' in data) { picked.clear(); markPicked(host); return; }
@@ -821,6 +829,7 @@ export function createManageView(env) {
     bar.querySelector('.lm-picked-count').textContent = w.picked(picked.size);
     const games = [...picked].every(key => key.startsWith('game:'));
     bar.querySelector('.lm-picked-tools').innerHTML = (env.collectionCall ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-add aria-haspopup="menu">${svg(ICON.folder, 16)}<span>${esc(w.addToFolder)}</span></button>` : '')
+      + (env.setStatus ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-status aria-haspopup="menu">${svg(ICON.check, 16)}<span>${esc(w.markStatus)}</span></button>` : '')
       + (folder ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-remove>${esc(w.removeFrom(folder.name))}</button>` : '')
       + (games && env.hideGames ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-hide>${esc(w.hide)}</button>` : '')
       + `<button type="button" class="lm-icon mg-btn-icon" data-picked-clear aria-label="${esc(w.clearPicked)}" title="${esc(w.clearPicked)}">${svg(ICON.close)}</button>`;
@@ -851,6 +860,31 @@ export function createManageView(env) {
         editing = { mode: 'new', items: keys }; render(host); host.querySelector('.lm-folder-form input')?.select();
       } });
   }
+  function chooseStatus(host, keys, place) {
+    const locale = env.locale(), words = manageWords(locale);
+    const type = keys.every(key => key.startsWith('game:')) ? 'game' : keys.every(key => key.startsWith('book:')) ? 'book' : 'mixed';
+    const name = status => libraryStatusName(status, locale, type);
+    const common = new Set(keys.map(key => itemsByKey.get(key)?.libraryStatus));
+    openLibraryMenu({ ...place, label: words.markStatus, esc: env.esc, icon: key => svg(ICON[key] || ''),
+      items: STATUS_KEYS.map(id => {
+        const checked = common.size === 1 && common.has(id);
+        return { id, label: name(id), checked, icon: checked ? 'check' : '' };
+      }),
+      onPick: async status => {
+        if (savingStatus) return;
+        savingStatus = true;
+        try {
+          await env.setStatus(keys, status);
+          for (const key of keys) {
+            const item = itemsByKey.get(key);
+            if (item) item.libraryStatus = status;
+            picked.delete(key);
+          }
+          if (host.isConnected) env.onChange();
+          env.toast?.(words.marked(keys.length, name(status)));
+        } catch { env.toast?.(words.failed); } finally { savingStatus = false; }
+      } });
+  }
   /* 右键菜单：一项时是这部作品能做的事，多项时是整批能做的事 */
   function itemMenu(host, keys, place) {
     const words = manageWords(env.locale()), one = keys.length === 1 ? keys[0] : null;
@@ -860,10 +894,13 @@ export function createManageView(env) {
     const head = one ? [
       ...(actions.start ? [entry('start', actions.start.label, 'play', actions.start.run)] : []),
       entry('open', book ? words.open : words.details, book ? 'learning' : 'game', () => book ? openBook(host, id) : openGame(host, id)),
-      ...(actions.edit ? [entry('edit', actions.edit.label, 'edit', actions.edit.run)] : [])
+      ...(actions.edit ? [entry('edit', actions.edit.label, 'edit', actions.edit.run)] : []),
+      ...(env.openDirectory && itemsByKey.get(one)?.canOpenDirectory
+        ? [entry('directory', words.openDirectory, 'folder', () => env.openDirectory(one).catch(() => env.toast?.(words.directoryFailed)))] : [])
     ] : [];
     const games = keys.every(key => key.startsWith('game:'));
     const sort = [
+      ...(env.setStatus ? [entry('status', words.markStatus, 'check', () => chooseStatus(host, keys, place))] : []),
       ...(env.collectionCall ? [entry('folder', words.addToFolder, 'folder', () => chooseFolder(host, keys, place))] : []),
       ...(games && env.addToSeries ? [entry('series', env.seriesLabel(), 'layers', () => env.addToSeries(keys.map(key => key.slice(5))))] : []),
       ...(folder ? [entry('remove', words.removeFrom(folder.name), 'close', () => removeFromFolder(host, folder.id, keys))] : [])

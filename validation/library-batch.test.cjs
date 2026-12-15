@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 统一库阶段 4：作品库的右键菜单和多选批量操作。
-   - 右键一部游戏：继续游玩、查看详情、编辑、加入收藏夹、加入合集、隐藏、移出游戏库；右键一本书：打开、加入收藏夹。旧的全局右键菜单不再盖上来。
+   - 游戏和书均可标记状态、加入收藏夹。有本地文件时能打开所在目录。旧的全局右键菜单不再盖上来。
    - Ctrl/⌘ 点加减一项，Shift 连选，Ctrl+A 选主区全部，Esc 取消；选中时主区底下有操作栏。
    - 一批可以一起加入收藏夹（或新建一个放进去）、一起拖进收藏夹、一起移出打开的收藏夹、一起隐藏（全是游戏时）。
    浏览器部分让真实的服务和 web/ 在无头 Edge 里运行（临时数据目录，作品和书是虚构的，书架由测试代答，不联网）；没装 Edge 时跳过。 */
@@ -21,12 +21,18 @@ const BOOKS = [
   { id: 'novel-solo', title: '坊っちゃん', author: '夏目漱石', classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: null, addedAt: NOW - 86400, cover: '', progress: null }
 ];
 
-async function openLibrary(t, { folders = false } = {}) {
+async function openLibrary(t, { folders = false, local = false } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-batch-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
     const db = require('../services/store.cjs').openStore(root);
     for (const [id, title] of [['game-a', '霧の館'], ['game-b', '春風のソナタ'], ['game-c', '夏の残響']]) db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { engine: 'KiriKiri' } }));
+    if (local) {
+      const exe = path.join(temp, 'sample.exe'), file = path.join(temp, 'sample.epub');
+      fs.writeFileSync(exe, ''); fs.writeFileSync(file, '');
+      db.prepare("UPDATE games SET executable=? WHERE id='game-a'").run(exe);
+      db.prepare('INSERT INTO novels(id,title,local_path,added_at) VALUES(?,?,?,?)').run(BOOKS[0].id, BOOKS[0].title, file, NOW);
+    }
     if (folders) for (const id of ['game-a', 'game-b', 'game-c']) {
       require('../services/library-collections.cjs').handle(db, root, { action: 'library_collection_create', name: id, items: ['game:' + id] });
     }
@@ -34,8 +40,16 @@ async function openLibrary(t, { folders = false } = {}) {
     require('../services/library-collections.cjs').handle(db, root, { action: 'library_collection_create', name: '漫画', rules: { scope: 'comic', filters: {} } });
     db.close();
   }
-  const service = startService(root), real = service.call, hidden = [];
-  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
+  const service = startService(root), real = service.call, hidden = [], actions = { directories: [], fail: false };
+  const shelf = () => {
+    if (!local) return { books: BOOKS, collections: [], totals: {}, categoryLabels: {} };
+    const db = require('../services/store.cjs').openStore(root);
+    try { return require('../services/novel/library.cjs').shelf(db, root); } finally { db.close(); }
+  };
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve(shelf())
+    : request?.action === 'library_open_directory' ? (actions.directories.push(request), Promise.reject(Error('LIBRARY_DIRECTORY_OPEN_FAILED')))
+    : request?.action === 'library_set_status' && actions.fail ? Promise.reject(Error('DISK_FULL'))
+    : request?.action === 'library_scan' ? Promise.resolve({ added: 0 })
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : { groups: [], done: true, total: 0, completed: 0 })
     : (request?.action === 'set_game_hidden' && hidden.push(request.id), real(request, ms));
   let server, edge;
@@ -44,6 +58,7 @@ async function openLibrary(t, { folders = false } = {}) {
   server = await startWeb(service);
   edge = await startEdge(path.join(temp, 'edge'));
   await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.setItem('megulit.startupNoticeShown','1');localStorage.setItem('megulit-onboarding',JSON.stringify({seen:true}))" });
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   const until = async (js, what) => {
@@ -53,7 +68,7 @@ async function openLibrary(t, { folders = false } = {}) {
   await until('!!window.__megulitTest', '页面就绪');
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.lm-group[data-folder]:not([data-droppable])')", '收藏夹加载并完成导入');
-  return { edge, until, hidden };
+  return { edge, until, hidden, actions };
 }
 
 const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).sort().join()";
@@ -95,10 +110,10 @@ test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹�
 
   /* 右键一部游戏、一本书 */
   await rightClick('game:game-b');
-  await until(`${menuItems}==='继续游玩|查看详情|编辑作品|加入收藏夹…|添加到合集|隐藏|从游戏库移除'`, '游戏的右键菜单');
+  await until(`${menuItems}==='继续游玩|查看详情|编辑作品|标记状态…|加入收藏夹…|添加到合集|隐藏|从游戏库移除'`, '没有本地文件的游戏不显示打开目录');
   assert.equal(await edge.evaluate("document.querySelector('.context-menu')"), null, '旧的全局右键菜单没有盖上来');
   await rightClick('book:novel-solo');
-  await until(`${menuItems}==='打开|加入收藏夹…'`, '书的右键菜单');
+  await until(`${menuItems}==='打开|标记状态…|加入收藏夹…'`, '没有本地文件的书不显示打开目录');
   await edge.evaluate("document.querySelector('.lm-menu')?.remove();1");
 
   /* Ctrl 点两项（一部游戏、一本书），操作栏出来；右键在选中的里面是整批的菜单 */
@@ -107,7 +122,7 @@ test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹�
   await until(`${picked}==='book:novel-solo,game:game-a'`, 'Ctrl 点选两项');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-picked-count').textContent"), '已选 2 项');
   await rightClick('game:game-a');
-  await until(`${menuItems}==='加入收藏夹…|取消选择'`, '一批里有书时只给能对整批做的');
+  await until(`${menuItems}==='标记状态…|加入收藏夹…|取消选择'`, '一批里有书时只给能对整批做的');
   const choices = await edge.evaluate(`(()=>{
     document.querySelector('.lm-menu [data-menu="folder"]').click();
     const choices=${menuItems};
@@ -159,4 +174,51 @@ test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹�
   await edge.evaluate("document.querySelector('#library-results [data-picked-hide]').click();1");
   await until(`${grid}==='game-b,novel-solo'`, '隐藏的两部不在库里了');
   assert.deepEqual(hidden.sort(), ['game-a', 'game-c']);
+});
+
+test('作品库：右键分别标记游戏和书，批量失败不丢选择，重试后重载仍显示共同状态；打开目录只传成员键', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until, actions } = await openLibrary(t, { local: true });
+  const game = 'game:game-a', book = 'book:novel-solo';
+  const ready = `${grid}==='game-a,game-b,game-c,novel-solo' && !!document.querySelector('.lm-group[data-folder]')`;
+  await until(ready, '临时库加载完成');
+  assert.deepEqual(await edge.evaluate(`import('./library-manage.js').then(({manageWords})=>['zh','en','ja'].map(locale=>{
+    const w=manageWords(locale);return [w.markStatus,w.openDirectory];
+  }))`), [['标记状态…', '打开所在目录'], ['Set status…', 'Open containing folder'], ['ステータスを変更…', '保存先のフォルダーを開く']]);
+  const right = key => `${card(key)}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:300,clientY:245}));`;
+  const pick = id => `document.querySelector('.lm-menu [data-menu="${id}"]').click();`;
+  const ctrl = key => `${card(key)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));`;
+  const checked = "document.querySelector('.lm-menu [role=menuitemradio][aria-checked=true]')?.dataset.menu || ''";
+  const toast = message => until(`document.querySelector('#toast').textContent===${JSON.stringify(message)}`, message);
+  for (const [key, labels, status, label] of [[game, '没玩|在玩|玩完', 'playing', '在玩'], [book, '没读|在读|读完', 'finished', '读完']]) {
+    const result = await edge.evaluate(`(()=>{${calm}${right(key)}
+      const menu=${menuItems};${pick('status')}
+      const values=${menuItems},current=${checked};${pick(status)}
+      return [menu.includes('打开所在目录'),values,current];
+    })()`);
+    assert.deepEqual(result, [true, labels, ''], '旧数据不猜状态');
+    await toast('已将 1 项标记为「' + label + '」');
+    assert.equal(await edge.evaluate(`(()=>{${right(key)}${pick('status')}return ${checked};})()`), status);
+    await edge.evaluate(`${right(key)}${pick('directory')}1`);
+    await toast('无法打开所在目录，请检查文件是否还在原处');
+  }
+  assert.deepEqual(actions.directories, [game, book].map(item => ({ action: 'library_open_directory', item })));
+  actions.fail = true;
+  const mixed = await edge.evaluate(`(()=>{${ctrl(game)}${ctrl(book)}
+    document.querySelector('[data-picked-status]').click();
+    const values=${menuItems},current=${checked};${pick('unplayed')}
+    return [values,current];
+  })()`);
+  assert.deepEqual(mixed, ['未开始|进行中|已完成', ''], '不同状态没有共同勾选项');
+  await toast('没能保存，再试一次');
+  assert.equal(await edge.evaluate(picked), [book, game].join(), '失败后仍然选中原来的项目');
+  assert.equal(await edge.evaluate(`(()=>{${right(book)}${pick('status')}return ${checked};})()`), '', '失败后没有误勾共同状态');
+  actions.fail = false;
+  await edge.evaluate(`${pick('unplayed')}1`);
+  await toast('已将 2 项标记为「未开始」');
+  assert.equal(await edge.evaluate(picked), '', '提交成功清除多选');
+  await edge.send('Page.reload', { ignoreCache: true });
+  await until('!!window.__megulitTest && !document.querySelector(".lm-main")', '重新载入主页');
+  await edge.evaluate(`${calm}window.__megulitTest.navigate('library');1`);
+  await until(ready, '重新载入作品库');
+  assert.equal(await edge.evaluate(`(()=>{${calm}${ctrl(game)}${ctrl(book)}${right(game)}${pick('status')}return ${checked};})()`), 'unplayed');
 });

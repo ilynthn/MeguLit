@@ -195,7 +195,7 @@ pub fn scene_fields(name: &str, data: &[u8]) -> Option<Script> {
     let (flags, bytes) = match data.strip_prefix(b"BGIF") {
         Some(bytes) => {
             let (&flags, bytes) = bytes.split_first()?;
-            if flags & !15 != 0 { return None; }
+            if flags & !31 != 0 { return None; }
             (flags, bytes)
         }
         None => (0, data),

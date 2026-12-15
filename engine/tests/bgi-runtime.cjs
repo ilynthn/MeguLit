@@ -132,10 +132,10 @@ function programs(services, fault='') {
   }
   bytes.push(0x17);
   for(const id of services){
-    const frame=id===0x1a8?16:12, done='end'+id;
+    const frame=id===0x1a5?4:id===0x1a8?16:12, done='end'+id;
     labels.set(id,bytes.length);
     bytes.push(0x10,0,frame,0x20,0x11);
-    const args=id===0x1a8?[['チャンネル番号',0,8],null,['ボリューム',0,129]]:
+    const args=id===0x1a5?[null]:id===0x1a8?[['チャンネル番号',0,8],null,['ボリューム',0,129]]:
       id===0x14c?[['フォント番号',0,2],['フォントサイズ',8,201],['フォントの太さ',0,2]]:
       ['赤','緑','青'].map(c=>['モノローグカラー（'+c+'）',0,256]);
     for(const [n,arg] of args.entries()){
@@ -150,7 +150,12 @@ function programs(services, fault='') {
       rel(6,fault==='jump'&&id===0x14c&&n===0?id:done);
       bytes.push(0x15,1);
     }
-    if(id===0x14e){
+    if(id===0x1a5){
+      literal(fault==='se'?'data03xxx.arc':'data04xxx.arc');
+      bytes.push(4,4,0,8,2,2,...u32(0x80),8,2,0x16);rel(6,done);bytes.push(0x15,1);
+      bytes.push(0,0,4,fault==='slot'?8:4,0,8,2,1,128,0);
+      rel(6,'sub');bytes.push(0x16);
+    }else if(id===0x14e){
       bytes.push(2,...u32(0x800),2,...u32(0x400),0x20);
       bytes.push(4,12,0,8,2,0,fault==='order'?8:16,0x29,4,8,0,8,2,0,8,0x29,0x26,4,4,0,8,2,0x26,9,2);
     }else if(id===0x1a8){
@@ -186,6 +191,63 @@ function archive(entries) {
     head.writeUInt32LE(bytes.length,at+20);offset+=bytes.length;
   }
   return Buffer.concat([head,...entries.map(e=>e[1])]);
+}
+
+function directVoice(root){
+  const gv=require('../../services/game-voice.cjs'), bgi=require('../../services/original-engines/bgi.cjs');
+  const {sjis,u32}=require('../../validation/helpers/engine-fixtures-f4a.cjs');
+  const game=path.join(root,'direct'), system=path.join(game,'sysprg.arc');
+  fs.mkdirSync(game);
+  const words=[],pool=[],refs=[];
+  function str(text){refs.push(words.length+1);words.push(3,0);pool.push(sjis(text+'\0'));}
+  function say(name,text,wait,interrupt=false){
+    if(name){str(name);words.push(0x1a5);}
+    if(interrupt)words.push(0,1,0x110);
+    words.push(0,wait,0,wait,0,0,0,0);str(text);words.push(0x140);
+  }
+  say('first','「青い',0);
+  say('second','空の',0);
+  say(null,'下で」',1);
+  say('first','別の画面',1,true);
+  say('lost','声のない文',1);
+  const head=Buffer.alloc(32);head.write('BurikoCompiledScriptVer1.00');head.writeUInt32LE(4,28);
+  let at=words.length*4;
+  for(const [i,n] of refs.entries()){words[n]=at;at+=pool[i].length;}
+  const script=Buffer.concat([head,...words.map(u32),...pool]);
+  fs.writeFileSync(path.join(game,'data01000.arc'),archive([['scene',script]]));
+  const records=()=>bgi.semanticScenes(game,root,{fields:true})[0].records;
+  for(const fault of ['se','slot','']){
+    fs.writeFileSync(system,archive([['scrsnd._bp',programs([0x1a5],fault)]]));
+    const rows=records();
+    assert.deepEqual(rows.map(r=>r.voice),fault?Array(5).fill(undefined):['first','second',undefined,undefined,'lost']);
+    if(!fault)assert.deepEqual(rows[0].voiceTracks,[{voice:'first',channel:0}]);
+  }
+  const fsb=require('../../services/original-engines/fsb5.cjs');
+  const table=require('node:zlib').inflateRawSync(fs.readFileSync(path.join(__dirname,'../../services/original-engines/fsb-vorbis-setups.bin')));
+  const crc=table.readUInt32LE(0),setup=fsb.setupFor(crc);
+  const block=fsb.modeFlags(setup,2)[0]?2048:256;
+  function clip(text){
+    const packet=Buffer.from('\0'+text),body=Buffer.concat([Buffer.from([packet.length,0]),packet]);
+    const data=fsb.toOgg({channels:2,rate:44100,crc,samples:block-8,data:Buffer.concat([body,body,body])});
+    const header=Buffer.alloc(64);header.writeUInt32LE(64);header.write('bw  ',4);header.writeUInt32LE(data.length,8);
+    return Buffer.concat([header,data]);
+  }
+  const a=clip('a-voice'),b=clip('b-voice');
+  fs.writeFileSync(path.join(game,'data04000.arc'),archive([['first',a],['second',b],['lost',a.subarray(0,a.length-1)],['conflict',a]]));
+  fs.writeFileSync(path.join(game,'data04001.arc'),archive([['first',a],['conflict',b]]));
+  fs.writeFileSync(path.join(game,'data03000.arc'),archive([['lost',b]]));
+  assert.deepEqual(gv.gameDir(game),{dir:game,engine:'bgi'});
+  assert.equal(gv.catalog(game).get('conflict'),null);
+  assert.equal(gv.scan(root,game).engine,'bgi');
+  assert.deepEqual(gv.find(root,'「青い').data,a.subarray(64));
+  const whole=gv.find(root,'「青い空の下で」');
+  assert.equal(whole.mime,'audio/ogg');
+  assert.ok(whole.data.indexOf('a-voice')>0&&whole.data.indexOf('b-voice')>whole.data.indexOf('a-voice'));
+  assert.equal(whole.data.readBigInt64LE(whole.data.lastIndexOf('OggS')+6),BigInt(5*block/2));
+  assert.throws(()=>fsb.modeFlags(setup.subarray(0,12),2),/VORBIS_EOF/);
+  assert.equal(gv.find(root,'別の画面'),null);
+  assert.equal(gv.find(root,'声のない文'),null);
+  gv._reset();
 }
 
 function fieldScript(){
@@ -396,6 +458,7 @@ async function replay() {
     const data=require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'bgi-eustia.gz')));
     verifyHistory(root);
     await verifyFields(root);
+    directVoice(root);
     verifyMenuTargets(root,data);
     const header=Buffer.alloc(48);
     header.write('PackFile    ');header.writeUInt32LE(1,12);header.write('aiy00060',16);header.writeUInt32LE(data.length,36);

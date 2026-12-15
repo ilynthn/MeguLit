@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 常用下载站 (2026-12-12, approved by the maintainer): third-party sites the storage browser offers as buttons. The list is
-   download-sites.json; this module owns it, the user's consent and opening a site. Nothing here fetches, scrapes or signs in:
-   a site only opens in the default browser, at its root, after the user has accepted that MeguLit has nothing to do with it.
-   A site the site file index supports (connections.siteSupported, from the site-index backend) is marked connect, and the
-   window adds it as a 'site-index' connection instead. accepted() is also what that backend checks before using a site. */
+   download-sites.json; this module owns it, the user's consent and opening a site. A site the site file index supports
+   (connections.siteSupported: site-index.json, including the sites read through the built-in browser) is marked connect, and the
+   window adds it as a 'site-index' connection, browsed like a folder. Any other opens, at its root and only after the user has
+   accepted that MeguLit has nothing to do with it, in MeguLit's built-in window (2026-12-14 店主: never the system browser;
+   site-browser.cjs), whose downloads MeguLit takes over. accepted() is also what that backend checks before using a site. */
 const fs = require('node:fs'), path = require('node:path');
 const connections = require('../remote-connections.cjs');
-const { browse } = require('../../core/explorer.cjs');
 const LIST = path.join(__dirname, 'download-sites.json');
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
@@ -17,7 +17,7 @@ function load(file = LIST) {
     .map(s => ({ id:s.id, group:s.group, hosts:[...s.hosts], url:'https://' + s.hosts[0] + '/' }));
 }
 class Sites {
-  constructor(root, { file = LIST, open = browse } = {}) {
+  constructor(root, { file = LIST, open } = {}) {
     this.file = file; this.open = open;
     this.consentFile = path.join(root, 'data', 'remote-game-downloads', 'download-sites.json');
   }
@@ -34,14 +34,25 @@ class Sites {
     fs.renameSync(temp, this.consentFile);
     return { accepted:accepted === true };
   }
-  launch(id, host) {
+  async launch(id, host) {
     if (!this.accepted()) throw connections.error('CONSENT');
     const site = load(this.file).find(s => s.id === id);
     if (!site) throw connections.error('ADDRESS');
     const chosen = host == null ? site.hosts[0] : String(host);
     if (!site.hosts.includes(chosen)) throw connections.error('ADDRESS');
-    this.open('https://' + chosen + '/');
+    await this.open('https://' + chosen + '/');
     return { opened:true, url:'https://' + chosen + '/' };
+  }
+  async page(raw) {
+    if (!this.accepted()) throw connections.error('CONSENT');
+    let url;
+    try { url = new URL(String(raw)); } catch { throw connections.error('ADDRESS'); }
+    if (!['https:','http:'].includes(url.protocol) || url.username || url.password || !url.hostname) throw connections.error('ADDRESS');
+    /* a work on a site read by rules is not a web page to MeguLit: the game library shows it as a folder */
+    const route = require('./site-rules.cjs').route(url.href);
+    if (route) return { route };
+    await this.open(url.href);
+    return { opened:true, url:url.href };
   }
 }
 module.exports = { Sites, load };

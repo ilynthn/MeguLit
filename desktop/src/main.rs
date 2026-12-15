@@ -14,7 +14,6 @@ mod runtime_setup;
 mod single_instance;
 mod clipboard;
 mod linovelib_verify;
-mod site_page;
 #[tauri::command]
 /* Off the UI thread: GetClipboardData waits on the owner when it renders lazily, and a stalled owner froze every window. */
 async fn read_clipboard()->Result<String,String>{tauri::async_runtime::spawn_blocking(clipboard::read).await.map_err(|e|e.to_string())?}
@@ -254,9 +253,11 @@ fn reader_log(root:&std::path::Path,phase:&str,error:&str){use std::io::Write;le
 async fn reader_restart(app:tauri::AppHandle)->Result<(),String>{if reader_library_only(&app).await?{if let Some(window)=app.get_webview_window("reader"){window.close().map_err(|e|e.to_string())?;}return Ok(());}let root=app.state::<DesktopState>().root.clone();tauri::async_runtime::spawn_blocking(move||run_service(root,json!({"action":"reader_detach"}))).await.map_err(|e|e.to_string())??;if let Some(window)=app.get_webview_window("reader"){window.eval("location.reload()").map_err(|e|e.to_string())?;Ok(())}else{reader_open(app,Some(true)).await}}
 
 #[tauri::command]
-async fn pick_executable(app:tauri::AppHandle,directory:Option<String>) -> Result<Option<String>,String> {
+async fn pick_executable(app:tauri::AppHandle,directory:Option<String>,scripts:Option<bool>) -> Result<Option<String>,String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut picker=app.dialog().file().add_filter("Game",&["exe"]);
+        /* scripts: the library's 添加/编辑游戏 also takes a launch script or shortcut (services/launch-script.cjs) */
+        let kinds:&[&str]=if scripts.unwrap_or(false){&["exe","bat","cmd","lnk"]}else{&["exe"]};
+        let mut picker=app.dialog().file().add_filter("Game",kinds);
         if let Some(folder)=directory.map(PathBuf::from).filter(|folder|folder.is_absolute()){
             if let Some(existing)=folder.ancestors().find(|part|part.is_dir()){picker=picker.set_directory(existing);}
         }
@@ -635,8 +636,11 @@ fn spawn_outside_job(args:&[String])->i32{
     if args.len()<2{eprintln!("usage: --spawn-outside-job <cwd> <file> [args...]");return 2;}
     let (cwd,file,rest)=(&args[0],&args[1],&args[2..]);
     let start=|flags:u32|{let mut c=std::process::Command::new(file);c.args(rest).creation_flags(flags).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());if !cwd.is_empty(){c.current_dir(cwd);}c.spawn()};
+    /* a launch script (.bat / .cmd, services/launch-script.cjs) runs in cmd.exe: CREATE_NO_WINDOW, so no black console opens (the game it starts has its own window) */
+    let script=std::path::Path::new(file).extension().map(|e|e.eq_ignore_ascii_case("bat")||e.eq_ignore_ascii_case("cmd")).unwrap_or(false);
+    let hide:u32=if script{0x08000000}else{0};
     /* CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP; a job that does not allow breakaway refuses it: start inside then */
-    match start(0x01000000|0x00000200).or_else(|_|start(0x00000200)){Ok(mut child)=>{println!("{}",child.id());/* then its exit code, for the caller's checks (Steam restart: 53) */match child.wait(){Ok(s)=>{println!("exit {}",s.code().map(|c|c.to_string()).unwrap_or_else(||"null".into()));}Err(_)=>{}}0}Err(e)=>{eprintln!("{}",e);1}}
+    match start(0x01000000|0x00000200|hide).or_else(|_|start(0x00000200|hide)){Ok(mut child)=>{println!("{}",child.id());/* then its exit code, for the caller's checks (Steam restart: 53) */match child.wait(){Ok(s)=>{println!("exit {}",s.code().map(|c|c.to_string()).unwrap_or_else(||"null".into()));}Err(_)=>{}}0}Err(e)=>{eprintln!("{}",e);1}}
 }
 // With the App runtime still owned by the caller, Wry returns the actual creation error
 // before Tauri registers the window label. A failed first attempt can thus reuse "main".
@@ -807,7 +811,7 @@ fn main() {
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
     let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, linovelib_verify::linovelib_verify, site_page::site_page_open, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, linovelib_verify::linovelib_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]
