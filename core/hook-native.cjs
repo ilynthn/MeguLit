@@ -428,7 +428,7 @@ class HookNative{
     if(!require('./danganronpa-pc-source.cjs').receive(this,m,name))this.sourcePage({...m,bridgeSerial:serial},name);return;}
    // v1.1.4: speaker names from a name-role stream, for every engine that reports one (user: the log showed every line as narration).
    if(m.type==='hookPageText'&&typeof m.text==='string'){this.auxPage(m);return;}if(m.type==='hookAuxText'&&typeof m.text==='string'&&m.text.length<=400){this.auxText(m);return;}
-   if(m.type==='hookName'&&typeof m.text==='string'){const n=speakerName(m.text);if(n){this.speaker={text:n,at:this.now()};this.noteSpeaker(n);/* a name flushed just after its line belongs to that line (core/sentence-pieces.cjs) */this.sentencePieces?.nameAfter(n,this.speaker.at);}return;}
+   if(m.type==='hookName'&&typeof m.text==='string'){this.recordSpeaker(m.text);return;}
    if(m.type==='hookThreads'&&Array.isArray(m.hookThreads)){
    this.updateTextTarget(m.hookThreads);
    const pending=this.pendingTextTarget;
@@ -694,6 +694,14 @@ class HookNative{
     of the hook line, and the same text again within a minute. The line goes through source(), so line-once applies as to any line. */
  ocrLine(m){try{if(this.profile?.source?.ocrDialogue===false)return;/* a video with a subtitle track is playing: its lines come from the track, the picture is not read */if(this.movies?.active)return;if(!m||m.source!=='ocr'||m.foreign===true||m.id==null)return;if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'artText'}})+String.fromCharCode(10));}catch{}const O=this.ocr||(this.ocr={shown:new Map(),said:new Map(),done:new Set(),timer:null,lastText:''});
   if(m.visible!==true||typeof m.text!=='string'){O.shown.delete(m.id);this.ocrGroupGone(m.id);return;}
+  const area=this.profile?.placement?.speakerArea;
+  const split=area&&require('./ocr-vote.cjs').splitPlate(m,area);
+  if(split){
+   if(!m.once&&!m.dialogSeen)this.recordSpeaker(split.name,true);
+   // The same OCR group can gain its first dialogue row on a later scan.
+   if(!split.rows.length){O.shown.delete(m.id);return;}
+   m={...m,rows:split.rows,text:split.text};
+  }
   /* a group is taken once, when its reading has stopped changing (a fade in or out reads as garble); later readings of the same group are ignored */
   const notice=this.profile?.page?.ocrNotice;
   if(O.done.has(m.id)&&(!notice||m.once))return;
@@ -2025,6 +2033,16 @@ class HookNative{
   if(kind==='line'&&!this.skipKey&&!P){const seq=this.state?.hookSequence,at=this.now();const S={seq,at,hidden:false,dates:this.artDates>0,line:HookNative.flat(LineOnce.collapse(String(raw||'')).text)};S.timer=setTimeout(()=>{if(this.pastScreen!==S||this.state?.hookSequence!==seq||this.skipKey||(this.lastSourceAt||0)>at)return;S.hidden=true;this.trace('game screen of past lines: reader line hidden');this.clearChoices?.('game screen of past lines');this.emit({type:'hookDialog',engine:'pastlines',visible:false});},PAST_SCREEN_MS);S.timer.unref?.();this.pastScreen=S;}
   return true;}catch{return false;}}
  /* #141 names seen in a name stream or split from a line; at most 200 are kept. */
+ // Keep OCR names transient. An explicit speaker from the script takes precedence,
+ // and a misread plate must not teach the bare-name filter a word for the whole session.
+ recordSpeaker(raw,ocr=false){
+  const n=speakerName(raw);if(!n)return;
+  const at=this.now();
+  if(ocr&&this.speaker&&!this.speaker.ocr&&at-this.speaker.at<2500)return;
+  this.speaker={text:n,at,ocr};
+  if(!ocr)this.noteSpeaker(n);
+  this.sentencePieces?.nameAfter(n,at);
+ }
  noteSpeaker(n){const K=this.knownSpeakers||(this.knownSpeakers=new Set());if(!n||n.length>16)return;K.delete(n);K.add(n);if(K.size>200)K.delete(K.values().next().value);}
  markerTarget(v){this.waitTarget=v;this.syncMarker();this.flowMarker(v);}
  /* E323 (user: WoH kept the old page's lines when the game cleared the page). A full-screen page has no clear signal in

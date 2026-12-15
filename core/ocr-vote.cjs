@@ -39,4 +39,22 @@ function supersedes(other,it){
  const iw=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),ih=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);if(iw<=0||ih<=0)return false;
  return iw*ih>=0.5*(a.x1-a.x0)*(a.y1-a.y0);
 }
-module.exports={vote,confident,supersedes,majority};
+/* OCR row coordinates cover the whole client. Like the reader's gameReferenceRect,
+   fit the declared name window uniformly inside black bars. Split before voting or
+   script correction so an isolated speaker never becomes a candidate sentence. */
+function splitPlate({rows,sw,sh},area){
+ const ref=area?.client;
+ if(!Array.isArray(rows)||!rows.length||!(sw>0&&sh>0&&ref?.[0]>0&&ref[1]>0&&area.w>0&&area.h>0))return null;
+ const scale=Math.min(sw/ref[0],sh/ref[1]);
+ const left=(sw-ref[0]*scale)/2+area.x*scale,top=(sh-ref[1]*scale)/2+area.y*scale;
+ const width=area.w*scale,height=area.h*scale,body=[],names=[];
+ for(const row of rows){
+  const x=+row?.x+row?.w/2,y=+row?.y+row?.h/2;
+  if(row?.w>0&&row.w<=width&&row.h>0&&row.h<=height&&x>=left&&x<left+width&&y>=top&&y<top+height)names.push(row);
+  else body.push(row);
+ }
+ if(!names.length)return null;
+ const text=rs=>rs.map(r=>r?.text||'').join('');
+ return {name:text(names),rows:body,text:text(body)};
+}
+module.exports={vote,confident,supersedes,majority,splitPlate};
