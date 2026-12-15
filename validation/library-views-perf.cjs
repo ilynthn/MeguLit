@@ -76,19 +76,38 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
 function edgePath(){for(const p of [process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'])if(p&&fs.existsSync(p))return p;throw Error('EDGE_NOT_FOUND');}
 const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
-async function startEdge(profile){checkLayoutProfile(profile);const child=launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
+function launchEdge(profile){
+ checkLayoutProfile(profile);
+ return launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
   '--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--disable-component-update','--disable-sync','--disable-default-apps','--mute-audio',
   /* the GitHub Windows runner has animation effects off (Edge: prefers-reduced-motion: reduce); every test sees the same motion as a
      developer desk, and one that wants reduce sets it with Emulation.setEmulatedMedia */
   '--force-prefers-no-reduced-motion','about:blank'],profile);
+}
+async function startEdge(profile){
  /* 2026-11-19 (CI of v1.4.17, and 11-17): DevToolsActivePort read while Edge was still writing it threw EBUSY; the caller had no
     handle yet, so nothing stopped Edge and the test file never exited (the job sat until its 30-minute limit). The file is read
     until it holds a port, and any failure before the handle is returned ends Edge. */
- try{return await connect(child,profile);}catch(e){await stopLayoutProcess(child);throw e;}}
+ for(let attempt=1;;attempt++){
+  const child=launchEdge(profile);
+  try{return await connect(child,profile);}catch(e){
+   await stopLayoutProcess(child);
+   /* Edge also chooses a dynamic port for DevTools. Node fetch rejects a restricted one
+      before sending /json/list. Retry only this allocation, never a failed test or page. */
+   if(!e.restrictedPort||attempt>=3)throw e;
+   const file=path.join(profile,'DevToolsActivePort');
+   try{
+    if(fs.readFileSync(file,'utf8').split(/\r?\n/)[0].trim()!==e.restrictedPort)throw Error('EDGE_PROFILE_ALREADY_HAS_DEBUG_PORT');
+    fs.unlinkSync(file);
+   }catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+ }
+}
 async function connect(child,profile){
  const portFile=path.join(profile,'DevToolsActivePort');let port='';/* Edge that is still starting is waited for (up to 60 s on a runner); a launcher that exited may still have started Edge (it hands over and exits, and layout-browser-stop.test.cjs pins that), so after the exit the file gets 3 s more and then the wait ends (MEGULIT_EDGE pointing at node never writes it) */
  let exitedAt=0;for(let i=0;i<(SLOW_RUNNER?600:150)&&!port;i++){if(child.exitCode!=null||child.signalCode!=null){exitedAt||=Date.now();if(Date.now()-exitedAt>3000)break;}try{port=(fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0]||'').trim();}catch{}if(!/^\d+$/.test(port)){port='';await sleep(100);}}
  if(!port)throw Error('EDGE_NO_PORT');
+ if(restrictedWebPorts.has(Number(port)))throw Object.assign(Error('EDGE_RESTRICTED_PORT '+port),{restrictedPort:port});
   /* EDGE_NO_PAGE has happened with 30+ browser tests running together, also with this wait raised to 15 s; the cause is not known yet:
     say what the DevTools list held last (or why it could not be read) and whether Edge was still running */
  let target,seen='';for(let i=0;i<50&&!target;i++){const list=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(e=>{seen=String(e?.cause?.code||e?.message||e);return [];});
