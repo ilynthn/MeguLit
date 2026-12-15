@@ -9,6 +9,7 @@ const { clean: cleanGal } = require('./game-style.js');
 const { HookNative } = require('./hook-native.cjs');
 const {HookControl}=require('./hook-control.cjs');
 const {GameStyleSync}=require('./game-style-sync.cjs');const {GameRuby}=require('./game-ruby.cjs');
+const windowFailed=state=>['READER_NATIVE_EXITED','READER_START_TIMEOUT','OTHER'].includes(state?.error);
 class GalNative {
   /* #1267 the art scan's count from its status line (PageLocator 「art scan 3/0 本作品は…」): [groups, foreign], null when the scan
      went on or off (count unknown), undefined for any other status */
@@ -62,13 +63,36 @@ class GalNative {
     const pending=path.join(layout.native,'GalWindowBridge.updated.exe');
     if(fs.existsSync(pending)){try{fs.copyFileSync(pending,exe);fs.unlinkSync(pending);}catch{exe=pending;}}
     if (!fs.existsSync(exe)) { this.state.message = '窗口组件缺失，请完整解压新版启动包'; return; }
+    this.launchWindow=()=>this.startWindow(exe,overlayPid,spawnNative);
+    this.launchWindow();
+  }
+  startWindow(exe,overlayPid,spawnNative){
+    const {layout}=this;
     /* the player's hotkeys (core/hotkeys.cjs) from the first moment, so a default key is never taken and given back */
     let hotkeyEnv='';try{hotkeyEnv=require('./hotkeys.cjs').nativeEnv(this.folder);}catch{}
     this.process = spawnNative(exe, [String(overlayPid),...(layout.overlayHwnd?[String(layout.overlayHwnd)]:[])], { cwd: layout.native, windowsHide: true, stdio: ['pipe','pipe','ignore'], env:{...process.env,MEGULIT_HOTKEYS:hotkeyEnv} });
-    this.process.on('error', () => this.notify({ message: '窗口绑定组件无法启动，自动注音仍可使用' }));
-    this.process.stdin.on('error', () => {});
-    createInterface({ input: this.process.stdout }).on('line', line => {
-      if(this.stopped)return;let message; try { message = JSON.parse(line); } catch { return; }
+    const child=this.process,replacement=this.rebinding?.restart;
+    const lost=()=>{
+      if(this.stopped||this.process!==child)return;
+      this.process=null;
+      if(windowFailed(this.state))return;
+      if(this.rebinding&&!this.state.bound){
+        this.rebinding.restart=true;this.rebinding.ready=false;
+        return;
+      }
+      this.cancelRebind();
+      if(this.state.bound)this.rebindProcess(false,true);
+      if(!this.rebinding){this.windowFailure();return;}
+      this.notify({bound:false,hotkey:undefined},true);
+    };
+    child.once('exit',lost);
+    child.on('error',()=>{if(replacement&&!child.pid)lost();});
+    child.stdin.on('error', () => {});
+    createInterface({ input: child.stdout }).on('line', line => {
+      if(this.stopped||this.process!==child)return;
+      let message;try{message=JSON.parse(line);}catch{return;}
+      if(!message||replacement&&message.type==='ready'&&!this.rebinding?.restart)return;
+      if(!this.acceptWindowMessage(message))return;
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
       this.visualEvent(message);
@@ -79,7 +103,7 @@ class GalNative {
       if(message.type==='sceneShot'){const pending=this.mediaPending?.get('s'+message.id);if(pending){this.mediaPending.delete('s'+message.id);pending(message);}return;}
       if(message.type==='rawFrame'){const pending=this.mediaPending?.get('r'+message.id);if(pending){this.mediaPending.delete('r'+message.id);pending(message);}return;}if(message.type==='sceneFrame'||message.type==='sceneProbe'){const key=(message.type==='sceneFrame'?'f':'p')+message.id,pending=this.mediaPending?.get(key);if(pending){this.mediaPending.delete(key);pending(message);}return;}
       if(message.type==='mediaClip'){const pending=this.mediaPending?.get(String(message.id));if(pending){this.mediaPending.delete(String(message.id));pending(message);}return;}
-      if (message.type === 'ready') { this.artScanKey='';this.onEvent(message);this.send({ type: 'configure', ...this.preferences });try{this.send(require('./hotkeys.cjs').nativeCommand(this.folder));}catch{}this.send({type:'gameAudio',enabled:!!this.gameAudioWanted}); this.notify({ hotkey:message.hotkey, coverHotkey:message.coverHotkey, modeHotkey:message.modeHotkey, coverEnabled:message.coverEnabled, message:message.hotkey?'全局 Alt+T 已就绪，可选择并绑定游戏窗口':'全局 Alt+T 被占用，可在 ToMe 窗口内按 Alt+T' }); return; }
+      if (message.type === 'ready') { this.configureWindow(message,this.preferences); this.notify({ hotkey:message.hotkey, coverHotkey:message.coverHotkey, modeHotkey:message.modeHotkey, coverEnabled:message.coverEnabled, message:message.hotkey?'全局 Alt+T 已就绪，可选择并绑定游戏窗口':'全局 Alt+T 被占用，可在 ToMe 窗口内按 Alt+T' }); return; }
       if(['normal','translation'].includes(message.interfaceMode)){if(this.pending)this.pending.interfaceMode=message.interfaceMode;this.save({...this.preferences,interfaceMode:message.interfaceMode},false);}
       if (message.type === 'bound' && message.processName) {this.artScanKey='';this.state={...this.state,...message}; /* 2026-11-19 the full program path is remembered with the name, so a game of another folder with the same program name (BGI.exe) is never auto-bound to this record; an old record learns its path at the first bind */const prev=this.pending||this.preferences;this.save({ ...prev, gameProcess: message.processName, gameExecutable: String(message.gameExecutable||(prev.gameProcess===message.processName?prev.gameExecutable||'':'')), bindEnabled: true }, false); this.pending=null; }
       if(message.type==='error')this.pending=null;
@@ -114,7 +138,13 @@ class GalNative {
       if(typeof message.message==='string'&&/Alt\+[MTHL]/.test(message.message))try{message.message=require('./hotkeys.cjs').localize(this.folder,message.message);}catch{}
       this.notify(message);
     });
-    this.process.on('exit', () => this.notify({ bound: false, message: '窗口绑定组件已退出，注音和翻译仍可使用' }));
+  }
+  configureWindow(message,prefs){
+    this.artScanKey='';
+    this.onEvent(message);
+    this.send({type:'configure',...prefs});
+    try{this.send(require('./hotkeys.cjs').nativeCommand(this.folder));}catch{}
+    this.send({type:'gameAudio',enabled:!!this.gameAudioWanted});
   }
   read() { try { return cleanGal(require('./json-file.cjs').parse(fs.readFileSync(path.join(this.folder, 'gal-preferences.json'), 'utf8'))); } catch { return cleanGal(); } }
   hookPrefs(){return {hookAutoStart:this.preferences.hookAutoStart,hookHide:this.preferences.hookHide,hookFast:this.preferences.hookFast,ocrReadLines:this.preferences.ocrReadLines!==false};}
@@ -153,7 +183,22 @@ class GalNative {
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
   endPreview() { if(this.stopped)return; if(!this.previewPreferences)return;this.previewPreferences=null;this.send({type:'configure',...this.preferences});this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state);this.styleSync.configure(this.preferences,this.state); }
   bind(hwnd, settings) { if(this.stopped)return; this.pending=cleanGal({...settings,...this.hookPrefs(),hookProfile:this.preferences.hookProfile}); this.send({ type:'bind',hwnd,settings:this.pending }); }
-  send(message) { if(this.stopped&&message?.type!=='quit')return; if(message?.type==='configure')message=require('./scan-area.cjs').apply(message,this.hooks?.flowPage||undefined,this.state?.processName); if (this.process?.stdin.writable) this.process.stdin.write(JSON.stringify(message)+'\n'); }
+  send(message) { if(this.stopped&&message?.type!=='quit')return;
+    const type=message?.type,job=this.rebinding;
+    if(['quit','unbind','expectExecutable','bind','toggleMode'].includes(type)||
+       type==='configure'&&(!this.preferences.bindEnabled||this.preferences.hookProfile==='off')){
+      if(job)this.cancelRebind(true);
+      if(type==='bind'||type==='expectExecutable'&&this.unbinding===true)this.unbinding=false;
+      else if(!this.unbinding&&(type==='unbind'||type==='quit'||type==='configure'&&!this.preferences.bindEnabled))this.unbinding=true;
+    }
+    if(type==='bindProcess'&&this.unbinding){
+      if(this.unbinding===true||Number(message.pid)===this.unbinding.pid&&(!message.started||String(message.started)===this.unbinding.started))return;
+    }
+    if(type==='bindProcess'&&job){
+      if(Number(message.pid)!==job.pid||message.started&&String(message.started)!==job.started)this.cancelRebind(true);
+      else if(!job.ready||!message.started)return;
+    }
+    if(message?.type==='configure')message=require('./scan-area.cjs').apply(message,this.hooks?.flowPage||undefined,this.state?.processName); if (this.process?.stdin.writable) this.process.stdin.write(JSON.stringify(message)+'\n'); }
   scriptReplacement() {
     return this.state?.bound && this.preferences.hookHide !== false &&
       this.controller?.plan !== 'off' && !(this.controller?.styleCalibration && this.controller.styleManual);
@@ -166,6 +211,7 @@ class GalNative {
     this.onEvent(message);
   }
   hookEvent(message){if(this.stopped)return;
+    if(((this.rebinding||this.unbinding)&&!this.state.bound||windowFailed(this.state))&&message.hookSource!==null)return;
     if(message.hookSource===null&&message.hookActive===false&&(message.hookRecovering||message.hookGaveUp)){
       clearTimeout(this.choiceWait);this.captureChoices=null;
       if(this.visualFlags)this.visualFlags.skip=false;
@@ -199,15 +245,102 @@ class GalNative {
     // A script-confirmed pixel reading cannot establish that the native stream hid a line
     // or that the calibration preview can be dismissed.
     if((message.hookSourceEngine==='saya-page-ocr'&&message.hookSourceOrigin==='ocr')||message.hookSourceOrigin==='naninovel-ui')return;
-    if(!this.hooks.streamProbe&&((Array.isArray(message.hookThreads)&&message.hookThreads.length)||Object.prototype.hasOwnProperty.call(message,'hookFramework')||message.hookReselectState==='recovered'))this.controller.apply();if(message.hookActive===true&&typeof message.hookSource==='string'&&!message.hookRecovering){if(message.hookSourceOrigin!=='history')this.rememberLine(message.hookSource);if(!this.visualPaused&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held&&!message.hookSourcePreview&&message.hookSourceOrigin!=='history')this.controller.source(message.hookSource,message.hookSequence);this.styleSync.observe(message.hookSource,message.hookSourceRead,message.hookSourceEngine,message);this.styleSync.lineStyle(message.hookSource,message.hookSourceOrigin!=='history',this.hooks.enabled===true&&this.hooks.preflight!==true);if(this.controller.styleAwaitLive&&message.hookSourceOrigin!=='history'&&this.hooks.enabled){this.controller.styleAwaitLive=false;this.onEvent({gameStylePreview:false});}}}
+    if(!this.hooks.streamProbe&&!this.hooks.state?.hookRecovering&&((Array.isArray(message.hookThreads)&&message.hookThreads.length)||Object.prototype.hasOwnProperty.call(message,'hookFramework')||message.hookReselectState==='recovered'))this.controller.apply();if(message.hookActive===true&&typeof message.hookSource==='string'&&!message.hookRecovering){if(message.hookSourceOrigin!=='history')this.rememberLine(message.hookSource);if(!this.visualPaused&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held&&!message.hookSourcePreview&&message.hookSourceOrigin!=='history')this.controller.source(message.hookSource,message.hookSequence);this.styleSync.observe(message.hookSource,message.hookSourceRead,message.hookSourceEngine,message);this.styleSync.lineStyle(message.hookSource,message.hookSourceOrigin!=='history',this.hooks.enabled===true&&this.hooks.preflight!==true);if(this.controller.styleAwaitLive&&message.hookSourceOrigin!=='history'&&this.hooks.enabled){this.controller.styleAwaitLive=false;this.onEvent({gameStylePreview:false});}}}
   /* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes
      away while its process lives on, bind that process again every 1.5 s for 20 s so its next main window is taken. Also
      called when the compositor sees its window close (the reader may still report the old window as bound). */
-  rebindProcess(force=false){if(this.rebinding||this.stopped)return;const pid=Number(this.state.gameProcessId),started=String(this.state.gameStarted||''),hwnd=String(this.state.gameHwnd||'');let alive=false;try{process.kill(pid,0);alive=pid>0;}catch{}if(!alive)return;this.rebinding=true;let n=0;const again=()=>{if(this.stopped||Number(this.state.gameProcessId)!==pid||String(this.state.gameStarted||'')!==started||++n>13||(this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.rebinding=false;return;}try{process.kill(pid,0);}catch{this.rebinding=false;return;}this.send({type:'bindProcess',pid:String(pid),started});setTimeout(again,1500).unref?.();};setTimeout(again,800).unref?.();}
-  notify(message) { if(this.stopped)return;
+  rebindProcess(force=false,restart=false){
+    if(this.rebinding||this.stopped||this.unbinding)return;
+    const pid=Number(this.state.gameProcessId),started=String(this.state.gameStarted||''),hwnd=String(this.state.gameHwnd||'');
+    if(!Number.isSafeInteger(pid)||pid<=0||!/^\d{10,20}$/.test(started)||!this.canRebind())return;
+    try{process.kill(pid,0);}catch{return;}
+    const job=this.rebinding={pid,started,restart,ready:!restart,starts:0,hotkey:this.state.hotkey};
+    let n=0;
+    const again=()=>{
+      if(this.rebinding!==job)return;
+      if(!this.canRebind()||Number(this.state.gameProcessId)!==pid||String(this.state.gameStarted)!==started||
+         (this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.cancelRebind();return;}
+      try{process.kill(pid,0);}catch{this.cancelRebind(true);return;}
+      if(++n>13||!this.process&&job.starts>=3){
+        if(this.state.bound)this.cancelRebind();else this.windowFailure();
+        return;
+      }
+      if(!this.process&&job.restart){
+        job.starts++;
+        try{this.launchWindow();}catch{this.process=null;}
+      }else if(job.ready)this.send({type:'bindProcess',pid:String(pid),started});
+      if(this.rebinding===job){job.timer=setTimeout(again,1500);job.timer.unref?.();}
+    };
+    job.timer=setTimeout(again,800);job.timer.unref?.();
+  }
+  canRebind(){
+    return !this.stopped&&!this.unbinding&&!windowFailed(this.state)&&this.preferences.bindEnabled&&this.preferences.hookProfile!=='off'&&
+      this.preferences.interfaceMode==='translation'&&this.state.interfaceMode!=='normal'&&this.state.coverEnabled!==false;
+  }
+  cancelRebind(retire=false){
+    clearTimeout(this.rebinding?.timer);
+    // A binding already in the pipe may arrive after unbind, even after the next launch request.
+    if(retire&&this.rebinding)this.unbinding=this.rebinding;
+    this.rebinding=null;
+  }
+  windowFailure(){
+    // A living helper that cannot confirm the game is not a crashed process.
+    const error=!this.process?'READER_NATIVE_EXITED':this.rebinding?.ready?'OTHER':'READER_START_TIMEOUT';
+    this.cancelRebind();
+    if(this.process)this.send({type:'unbind'});
+    this.notify({type:'error',bound:false,hotkey:undefined,error},true);
+  }
+  withdrawWindowLine(){
+    const h=this.hooks;
+    h.retireLine();
+    h.notify({hookActive:false,hookSource:null,hookSpeaker:'',hookSourcePreview:false,hookChoices:null,hookPlacedChoices:false,
+      receivedText:false,hookRecovering:true});
+  }
+  acceptWindowMessage(m){
+    const job=this.rebinding;
+    if(m.type==='hotkey')return true; // Keep the player's menu available on a responsive helper.
+    if(windowFailed(this.state))return false;
+    if(this.unbinding&&(m.bound===true||m.type==='bound'&&m.processName)&&
+       (this.unbinding===true||Number(m.gameProcessId)===this.unbinding.pid&&String(m.gameStarted)===this.unbinding.started))return false;
+    if(!job)return true;
+    if(!this.canRebind()||Number(this.state.gameProcessId)!==job.pid||String(this.state.gameStarted)!==job.started){
+      this.cancelRebind();return false;
+    }
+    if(job.restart&&m.type==='ready'){
+      if(job.ready)return false;
+      job.ready=true;job.hotkey=m.hotkey;
+      // Configure the surface without the native launcher's name-based auto-bind.
+      this.configureWindow({...m,interfaceMode:this.preferences.interfaceMode},{...this.preferences,bindEnabled:false});
+      this.send({type:'bindProcess',pid:String(job.pid),started:job.started});
+      return false;
+    }
+    if(m.type==='gameClosed'||m.type!=='ready'&&m.interfaceMode==='normal'||m.coverEnabled===false){this.cancelRebind(true);return true;}
+    if(m.type!=='bound'||!m.bound||!job.ready)return !job.restart;
+    if(Number(m.gameProcessId)!==job.pid||String(m.gameStarted)!==job.started){
+      this.windowFailure();return false;
+    }
+    if(this.state.bound){this.cancelRebind();return true;}
+    this.cancelRebind();
+    this.withdrawWindowLine();
+    this.visualEvent(m);
+    this.notify({...m,hotkey:job.hotkey},true);
+    this.hooks.requestCurrentLine();
+    return false;
+  }
+  notify(message,transportOnly=false) { if(this.stopped)return;
     const resized=message.type==='layout'&&message.clientWidth>0&&message.clientHeight>0&&
       (message.clientWidth!==this.state.clientWidth||message.clientHeight!==this.state.clientHeight);
-    const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;this.state = { ...this.state, ...message };/* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes away while its process lives on, bind that process again for up to 20 s so its next main window is taken */if(oldBound===true&&message.bound===false)this.rebindProcess();if(message.gameStarted&&oldIdentity&&message.gameStarted!==oldIdentity){this.controller.baseline=false;this.controller.seq++;this.controller.stage='waiting';this.hooks.preflight=!['read','off'].includes(this.preferences.hookProfile)&&(this.preferences.hookFast===false||this.controller.autoStyleNeedsReveal());this.send({type:'hookVerifyCancel'});if(this.preferences.hookAutoStart&&!this.preferences.hookHide){this.preferences={...this.preferences,hookHide:true};this.state={...this.state,hookHide:true};}}
+    if(message.type==='gameClosed'||message.interfaceMode==='normal'||message.bound===true){
+      if(this.rebinding)this.cancelRebind(message.bound!==true);
+      if(message.bound===true)this.unbinding=false;
+    }
+    const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;
+    this.state={...this.state,...message};
+    if(oldBound===true&&message.bound===false&&message.type!=='gameClosed'){
+      this.rebindProcess();
+      if(this.rebinding||transportOnly){this.withdrawWindowLine();transportOnly=true;}
+    }
+    if(message.gameStarted&&oldIdentity&&message.gameStarted!==oldIdentity){this.controller.baseline=false;this.controller.seq++;this.controller.stage='waiting';this.hooks.preflight=!['read','off'].includes(this.preferences.hookProfile)&&(this.preferences.hookFast===false||this.controller.autoStyleNeedsReveal());this.send({type:'hookVerifyCancel'});if(this.preferences.hookAutoStart&&!this.preferences.hookHide){this.preferences={...this.preferences,hookHide:true};this.state={...this.state,hookHide:true};}}
     // The bound event carries the executable hash. Restore a confirmed style before the bridge selects its initial route.
     const savedKey = message.bound === true && typeof message.gameStyleKey === 'string' && message.gameStyleKey.toLowerCase();
     if (savedKey && !this.controller.styleCalibration && this.preferences.hookFast !== false &&
@@ -222,7 +355,7 @@ class GalNative {
       this.captureChoices=null;
       this.hooks.locateChoices(this.hooks.choiceOptions,!!this.state.hookChoices?.scriptGroup);
     }
-    if(message.type==='layout'&&message.clientWidth&&message.clientHeight)this.styleSync.resize(message.clientWidth,message.clientHeight); this.onEvent(message);if((typeof message.bound==='boolean'&&oldBound!==message.bound)||(typeof message.coverEnabled==='boolean'&&oldCover!==message.coverEnabled)){this.controller.modeChanged();this.controller.apply();} }
+    if(message.type==='layout'&&message.clientWidth&&message.clientHeight)this.styleSync.resize(message.clientWidth,message.clientHeight); this.onEvent(message);if(!transportOnly&&((typeof message.bound==='boolean'&&oldBound!==message.bound)||(typeof message.coverEnabled==='boolean'&&oldCover!==message.coverEnabled))){this.controller.modeChanged();this.controller.apply();} }
   // Anki: the game's own sound and picture. Lines are remembered with the time they arrived; a card's sentence is cut
   // from its line's start to the next line's start (or now) out of the bridge's in-memory recording of the game.
   setGameAudio(enabled){this.gameAudioWanted=!!enabled;this.send({type:'gameAudio',enabled:this.gameAudioWanted});}
@@ -379,7 +512,7 @@ class GalNative {
    const key=JSON.stringify(s);if(!boundary&&key===this.artScanKey)return;this.artScanKey=key;this.send({type:'artScan',...s});}
   stop() {
     if(this.stopping)return this.stopping;
-    this.stopped=true;clearTimeout(this.artScanTimer);clearTimeout(this.choiceWait);clearTimeout(this.controller?.styleTimer);
+    this.stopped=true;this.cancelRebind();clearTimeout(this.artScanTimer);clearTimeout(this.choiceWait);clearTimeout(this.controller?.styleTimer);
     const stops=[()=>this.compositor?.stop(),()=>this.locateHost?.stop(),()=>this.placement?.stop(),()=>this.styleSync?.stop(),()=>this.hooks.stop(),
       ()=>require('./owned-exit.cjs').trackStop(this,this.process,()=>{this.send({type:'quit'});this.process?.stdin.end();})];
     const result=Promise.allSettled(stops.map(async stop=>stop())).then(results=>{const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;this.stopError=null;});
