@@ -36,7 +36,7 @@ test('the hook panel selects per-line alignment when the hook cannot hide the or
 });
 
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
-test('the same dialogue keeps every glyph in place without measuring its first ink again', {skip:!findBrowser(),timeout:60000}, async t=>{
+async function readerPage(t){
  const browser=await launch({viewport:{width:800,height:650}});
  t.after(()=>browser.close());
  const {page}=browser,web=path.join(__dirname,'../web'),origin='https://reader-alignment.invalid/';
@@ -52,6 +52,10 @@ test('the same dialogue keeps every glyph in place without measuring its first i
   localStorage.setItem('megulit-gal-settings',JSON.stringify({furigana:false}));
  });
  for(const name of ['game-style','gal'])await page.addScriptTag({path:path.join(web,'reader/modules',name+'.js')});
+ return page;
+}
+test('the same dialogue keeps every glyph in place without measuring its first ink again', {skip:!findBrowser(),timeout:60000}, async t=>{
+ const page=await readerPage(t);
  await page.evaluate(()=>{
   document.body.classList.add('megulit-gal-bound');
   const cases=[
@@ -140,10 +144,51 @@ test('the same dialogue keeps every glyph in place without measuring its first i
  });
  assert.deepEqual(containers,{repeated:0,moved:true,unbound:true});
 });
-test('blur: only with the opt-in setting; every MeguLit translation layer, revealed by pointer position',()=>{
+test('blur: pointer tracking is gated by the opt-in class',()=>{
  const g=read('web/reader/modules/gal.js');
- assert.match(g,/const T=\['\.megulit-cn-output','\.megulit-choice-cn'\]/);assert.match(g,/\{filter:blur\(7px\)!important/);
  assert.match(g,/document\.addEventListener\('mousemove',e=>\{.*?if\(!document\.documentElement\.classList\.contains\('megulit-translation-blur'\)\)return;/);
- assert.ok(g.includes(",on=T.map(t=>'html.megulit-translation-blur body "),'every rule is scoped to the blur class');});
+});
+test('blur: only with the opt-in setting; every MeguLit translation layer, revealed by pointer position',{skip:!findBrowser(),timeout:60000},async t=>{
+ const page=await readerPage(t);
+ const states=await page.evaluate(()=>{
+  const b=window.__megulitChinese;
+  b.galStatus({bound:true});
+  const rows=document.querySelector('main');
+  rows.innerHTML='<div class="megulit-cn-output">对白</div><div class="megulit-choice-cn">选项</div>'+
+   '<div class="megulit-page-tr">前一句</div><div class="megulit-backlog"><div class="megulit-log-tr">记录</div>'+
+   '<div class="megulit-log-tr" data-missing>缺译</div></div><div class="sentence-text">原文</div>';
+  const layers=[...rows.querySelectorAll(':scope > div:not(.megulit-backlog),.megulit-log-tr')];
+  const [dialogue,choice,previous,,,source]=layers;
+  // These overlays let clicks through. Only a document mousemove can reveal them.
+  for(const [i,n] of layers.entries())n.style.cssText='position:fixed;left:80px;top:'+(50+i*70)+'px;width:130px;height:30px;pointer-events:none';
+  const filters=()=>{
+   for(const a of document.getAnimations())if(a.transitionProperty==='filter')a.finish();
+   return Object.fromEntries(layers.flatMap(n=>{
+    const blur=getComputedStyle(n).filter.match(/blur\([^)]+\)/);
+    return blur?[[n.textContent,blur[0]]]:[];
+   }));
+  };
+  const apply=p=>{b.applyGalPreferences(p,{preview:true});return filters();};
+  const move=n=>{
+   const r=n.getBoundingClientRect();
+   document.dispatchEvent(new MouseEvent('mousemove',{clientX:r.left+10,clientY:r.top+10}));
+   return filters();
+  };
+  return {
+   initial:filters(),pointerWhileOff:move(choice),
+   legacy:apply({translationBlur:true,legacyTranslationBlur:true}),
+   custom:apply({translationBlurRadius:3.25,legacyTranslationBlur:false}),
+   overDialogue:move(dialogue),overChoice:move(choice),overPrevious:move(previous),
+   overSource:move(source),disabled:apply({translationBlur:false}),
+   zero:apply({translationBlur:true,translationBlurRadius:0})
+  };
+ });
+ const old='blur(7px)',on='blur(3.25px)',all={对白:on,选项:on,前一句:on,记录:on};
+ assert.deepStrictEqual(states,{
+  initial:{},pointerWhileOff:{},legacy:{对白:old,选项:old},custom:all,
+  overDialogue:{选项:on,前一句:on,记录:on},overChoice:{对白:on,前一句:on,记录:on},
+  overPrevious:{对白:on,选项:on,记录:on},overSource:all,disabled:{},zero:{}
+ });
+});
 test('colour sampling is unchanged (window/screen order as before E416)',()=>{
  assert.doesNotMatch(read('native/GameStyleProbe.cs'),/E416/);});

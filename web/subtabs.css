@@ -11,7 +11,7 @@
 html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body{
 & .main>.tabs,& .main.review-page>.tabs{
  position:relative!important;top:auto!important;z-index:auto;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:nowrap;
- width:auto!important;max-width:none!important;min-height:40px;margin:24px calc(var(--page-margin) - clamp(24px,3.2vw,56px))!important;padding:0!important;gap:24px!important;
+ width:auto!important;max-width:none!important;min-height:40px;margin:24px 0!important;padding:0!important;gap:24px!important;
  border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
 }
 & .main>.tabs>.tab{

@@ -295,10 +295,34 @@ jobs:
           foreach ($f in Get-ChildItem C:\Windows\Fonts -File) { $bytes += [IO.File]::ReadAllBytes($f.FullName).Length }
           Write-Host "Read $([math]::Round($bytes / 1MB)) MiB of fonts in $($sw.ElapsedMilliseconds) ms"
 
+      # C# replay fixtures (validation/helpers/roslyn-compile.cjs) are compiled once for their exact inputs and kept between runs:
+      # one csc run on a runner hung for its whole 120 s (2026-12-15, CI #2322); with the cache most runs do not start csc.
+      - name: Runner image
+        id: image
+        shell: pwsh
+        run: '"id=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
+
+      - uses: actions/cache/restore@v4
+        id: roslyn
+        with:
+          path: ${{ runner.temp }}/roslyn-fixtures
+          # A new test or a shard reassignment can introduce a new compiler invocation.
+          # A prefix hit only seeds the directory. The helper checks every build's inputs.
+          key: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-${{ hashFiles('native/**/*.cs', 'validation/**/*.cs', 'validation/**/*.cjs', 'tools/test-shards.cjs', 'tools/test-timings.json') }}
+          restore-keys: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-
+
       - name: Unit and integration tests
+        id: tests
         shell: pwsh
         run: |
           $env:MEGULIT_ROSLYN_CSC = ./native/Build-HookBridge.ps1 -CompilerPathOnly
+          $env:MEGULIT_ROSLYN_CACHE = Join-Path $env:RUNNER_TEMP 'roslyn-fixtures'
+          # Rebuild the archive from this run's hits and misses. Otherwise each prefix
+          # restore carries forward obsolete builds and every random temp source path.
+          if (Test-Path -LiteralPath $env:MEGULIT_ROSLYN_CACHE -PathType Container) {
+            Rename-Item -LiteralPath $env:MEGULIT_ROSLYN_CACHE -NewName 'roslyn-restored'
+            $env:MEGULIT_ROSLYN_RESTORED = Join-Path $env:RUNNER_TEMP 'roslyn-restored'
+          }
           # Use the real temp path for fixtures that reject redirected paths.
           $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:TEMP -PathType Container)) { throw 'Could not resolve test temp directory' }
@@ -416,6 +440,15 @@ jobs:
           if ($batchErrors.Count) { throw ($batchErrors -join '; ') }
           if ($failed) { throw 'Tests failed' }
           "Ran $count tests"
+          if (Test-Path -LiteralPath $env:MEGULIT_ROSLYN_CACHE -PathType Container) {
+            'compiled=true' >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: actions/cache/save@v4
+        if: ${{ success() && steps.tests.outputs.compiled == 'true' && steps.roslyn.outputs.cache-hit != 'true' }}
+        with:
+          path: ${{ runner.temp }}/roslyn-fixtures
+          key: ${{ steps.roslyn.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

@@ -11,7 +11,7 @@ import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverS
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, passesFilters, filterMessages } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
-import { BOOK_PREFIX, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
+import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
 import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
 import { projectLibraryEntries } from './library-entry-groups.js';
 
@@ -103,7 +103,7 @@ export const manageWords = locale => W[locale] || W.zh;
 
 /* 复用原来的四栏、勾选项和查找框。按当前作品类型及资料跳过没有取值的维度。 */
 const OVERLAY = [
-  ['kind', 'sub', 'libraryStatus', 'play', 'time'],
+  ['sub', 'libraryStatus', 'play', 'time'],
   ['installed', 'availability', 'source', 'format', 'publication', 'adapt'],
   ['releaseYear', 'language', 'chinese', 'length', 'year'],
   ['tags', 'brand', 'author', 'engine']
@@ -377,8 +377,14 @@ export function createManageView(env) {
   function overlayHTML(w, esc, locale, span, list) {
     const text = filterMessages(locale);
     const { total, facets } = libraryFilterOptions(list, filterSnapshot(), { locale, labels: env.labels() });
-    const byKey = new Map(facets.map(facet => [facet.key, facet]));
-    const title = id => ['play', 'kind', 'chinese'].includes(id) ? text.facets[id] : w.groupNames[id] || text.facets[id];
+    /* 作品类型由搜索框上方的多选提供。只在浮层隐藏同名标签，保留原分类、计数和旧收藏夹的筛选条件。 */
+    const byKey = new Map();
+    for (const facet of facets) {
+      const { key, options } = facet;
+      const visible = key === 'genres' || key === 'themes' ? options.filter(option => !KINDS.includes(option.key)) : options;
+      if (visible.length) byKey.set(key, { ...facet, options: visible });
+    }
+    const title = id => ['play', 'chinese'].includes(id) ? text.facets[id] : w.groupNames[id] || text.facets[id];
     const checks = group => {
       const facet = byKey.get(group.facets[0]);
       const items = facet?.options || [];
