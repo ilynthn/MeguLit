@@ -212,7 +212,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 
 /* ---------- slider: a 2px rail, crimson travelled, diamond thumb ----------
    2026-12-15 (owner: 所有拉条的菱形缩小): the thumb box stays 15px so the grab area, range and step are unchanged; a 3px transparent
-   border keeps the painted diamond to 9px (about 13px corner to corner; Alt+T paints 10px in a 14px box) and an inset ring draws its gold edge. */
+   border keeps the painted diamond to 9px (about 13px corner to corner; Alt+T uses the same box and border) and an inset ring draws its gold edge. */
 & body :is(.settings-content,.megulit-crop,.panel,dialog,.main) input[type=range]{
  background:linear-gradient(to right,var(--mgc-red) 0 var(--range-fill,0%),var(--mgc-line) var(--range-fill,0%) 100%) center/100% 2px no-repeat!important;
  &::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-6px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink) padding-box!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-gold)!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}

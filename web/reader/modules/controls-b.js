@@ -85,7 +85,7 @@ ${R} body{
 
  /* ---------- sliders: 2px rail, diamond thumb ---------- */
  & .megulit-cn-dialog input[type=range]{accent-color:var(--mgc-red)!important}
- /* 2026-12-15 (owner: 所有拉条的菱形缩小, Alt+T too): the 14px thumb box keeps the grab area; a 2px clear border paints a 10px diamond (the same size as the launcher's) with a gold inset edge */
+ /* 2026-12-15 (owner: 所有拉条的菱形缩小, Alt+T too): the 15px thumb box keeps the grab area (it was 14px); a 3px clear border paints a 9px diamond, the same size as the launcher's, with a gold inset edge */
  & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:15px!important;height:15px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink) padding-box!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-gold)!important}
  & .megulit-cn-dialog input[type=range]:hover::-webkit-slider-thumb{background:#fff padding-box!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important}
  & .megulit-cn-dialog input[type=range]:active::-webkit-slider-thumb{background:var(--mgc-red) padding-box!important;box-shadow:inset 0 0 0 1px #fff!important}
