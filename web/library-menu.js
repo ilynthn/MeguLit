@@ -2,7 +2,8 @@
 /* 统一库的弹出菜单：左栏「添加」和条目的右键菜单共用一个。毛玻璃圆角面板，和网盘弹窗那一套一样的质感。
    items: [{ id, label, icon?, danger?, disabled?, checked?, hint? } | 'sep']；onPick(id) 在点选或回车时调用一次，然后菜单关掉。
    带 checked 的选项默认单选，multiple 为 true 时多选。focusId 是重画后继续操作的选项。
-   at: { x, y }（右键处）或 anchor（按钮：菜单贴在按钮上方或下方，放不下就换边）。上下键移动、Home/End、Esc 关、点外面关；关掉以后焦点回到打开它的元素。 */
+   at: { x, y }（右键处）或 anchor（按钮：菜单贴在按钮上方或下方，放不下就换边）。上下键移动、Home/End、Esc 关、点外面关；关掉以后焦点回到打开它的元素
+   （returnTo，默认是打开它的按钮或打开时有焦点的元素；页面重画后重新打开时传新按钮）。 */
 let open = null;
 
 export function closeLibraryMenu() {
@@ -15,7 +16,7 @@ export function closeLibraryMenu() {
   if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
 }
 
-export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop = false, label = '', multiple = false, focusId, esc, icon = () => '' }) {
+export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop = false, label = '', multiple = false, focusId, esc, icon = () => '', returnTo = null }) {
   const trigger = anchor?.hasAttribute('aria-expanded') ? anchor : null;
   if (trigger && open?.trigger === trigger) { closeLibraryMenu(); return; }
   closeLibraryMenu();
@@ -28,7 +29,7 @@ export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop 
     : `<button type="button" ${typeof item.checked === 'boolean' ? `role="${multiple ? 'menuitemcheckbox' : 'menuitemradio'}" aria-checked="${item.checked}"` : 'role="menuitem"'} class="lm-menu-item${item.danger ? ' is-danger' : ''}" data-menu="${esc(item.id)}"${item.disabled ? ' disabled' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`).join('');
   document.body.append(menu);
   const controller = new AbortController(), signal = controller.signal;
-  open = { menu, controller, trigger, returnTo: trigger || document.activeElement };
+  open = { menu, controller, trigger, returnTo: returnTo || trigger || document.activeElement };
   if (drop === 'start') menu.style.minWidth = Math.max(192, anchor.offsetWidth) + 'px';
   if (focusId) menu.style.animation = 'none';
 

@@ -223,6 +223,10 @@ export function createManageView(env) {
   let entering = false;
   let lastSearch = '';
   let savingDynamic = false;
+  /* 左栏按钮上开着的菜单（「添加」、收藏夹的 ⋯）：{ selector, open(anchor), menu }。书架、收藏夹表或启动扫描回来时左栏整块重画，
+     菜单跟着新按钮重新打开、菜单项按新数据重算，不在用户眼前消失 */
+  let menuAgain = null;
+  const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
   const cleanup = () => {
     closeLibraryMenu();
@@ -252,6 +256,8 @@ export function createManageView(env) {
       input, mode: input.form.dataset.folderForm, id: input.closest('[data-folder]')?.dataset.folder,
       selection: input === active ? [input.selectionStart, input.selectionEnd, input.selectionDirection] : null
     }));
+    const again = menuAgain?.menu?.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
+    menuAgain = null;
     cleanup();
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
@@ -505,6 +511,11 @@ export function createManageView(env) {
     bind(host, filterItems);
     if (kindMenu) chooseKinds(host, filterItems, kindMenu);
     else if (kindButton) host.querySelector('.lm-scope')?.focus({ preventScroll: true });
+    const anchor = again && host.querySelector(again.selector);
+    if (anchor && !kindMenu) {
+      anchoredMenu(again.selector, again.open, anchor);
+      if (againItem) menuAgain.menu.querySelector(`.lm-menu-item[data-menu="${CSS.escape(againItem)}"]:not([disabled])`)?.focus({ preventScroll: true });
+    }
   }
 
   /* 只在打开时统计类型数量：忽略 kind，保留搜索词和其余条件。勾选后重画列表，菜单停在同一项。 */
@@ -680,7 +691,7 @@ export function createManageView(env) {
       if (data.openStack) { openIn(host, { kind: 'stack', id: data.openStack }); return; }
       if (data.openFolder) { openIn(host, opened?.id === data.openFolder ? null : { kind: 'folder', id: data.openFolder }); return; }
       if ('openedClear' in data) { openIn(host, null); return; }
-      if (data.folderMenu) { folderMenu(host, target, data.folderMenu); return; }
+      if (data.folderMenu) { const id = data.folderMenu; anchoredMenu(`[data-folder-menu="${CSS.escape(id)}"]`, anchor => folderMenu(host, anchor, id), target); return; }
       if ('editCancel' in data) { const id = editing?.id; editing = null; render(host); host.querySelector(id ? `[data-folder-menu="${CSS.escape(id)}"]` : '[data-add]')?.focus(); return; }
       if (data.folderDelete) { deleteFolder(host, data.folderDelete); return; }
       if (target.matches('.lm-scope')) { chooseKinds(host, filterItems); return; }
@@ -705,14 +716,7 @@ export function createManageView(env) {
       }
       if (data.removeDynamic) { prefs.dynamic = prefs.dynamic.filter(one => one.id !== data.removeDynamic); rerender(); return; }
       if (data.layout) { prefs.layout = data.layout; rerender(); return; }
-      /* 添加：游戏、导入书、去书源找书（后两个是书架页面的导入和发现） */
-      if ('add' in data) {
-        const words = manageWords(env.locale()), folders = !!(env.collectionCall && env.libraryCollections?.()), remote = document.querySelector('.main > .field-search #remote-storage');
-        openLibraryMenu({ anchor: target, label: words.add, esc: env.esc, icon: name => name === 'remote' ? remote?.querySelector('svg')?.outerHTML || '' : name ? svg(ICON[name]) : '',
-          onPick: kind => { if (kind === 'remote') { remote?.click(); return; } if (kind !== 'folder') { env.onAdd(kind); return; } editing = { mode: 'new' }; render(host); host.querySelector('.lm-folder-form input')?.select(); },
-          items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }, ...(remote ? [{ id: 'remote', label: remote.getAttribute('aria-label') || remote.title, icon: 'remote' }] : []), ...(folders ? ['sep', { id: 'folder', label: words.newFolder, icon: 'folder' }] : [])] });
-        return;
-      }
+      if ('add' in data) { anchoredMenu('[data-add]', anchor => addMenu(host, anchor), target); return; }
       if ('downloads' in data) { env.onDownloads(); return; }
       if (data.addKind) { env.onAdd(data.addKind); return; }
       if ('more' in data) { moreMenu(target); return; }
@@ -1045,9 +1049,16 @@ export function createManageView(env) {
       env.toast?.(words.deleted(name)); render(host); host.querySelector('[data-add]')?.focus();
     }, () => env.toast?.(words.failed));
   }
+  /* 添加：游戏、导入书、去书源找书（后两个是书架页面的导入和发现）；收藏夹表取到时多一项新建收藏夹 */
+  function addMenu(host, anchor) {
+    const words = manageWords(env.locale()), folders = !!(env.collectionCall && env.libraryCollections?.()), remote = document.querySelector('.main > .field-search #remote-storage');
+    return openLibraryMenu({ anchor, returnTo: anchor, label: words.add, esc: env.esc, icon: name => name === 'remote' ? remote?.querySelector('svg')?.outerHTML || '' : name ? svg(ICON[name]) : '',
+      onPick: kind => { if (kind === 'remote') { remote?.click(); return; } if (kind !== 'folder') { env.onAdd(kind); return; } editing = { mode: 'new' }; render(host); host.querySelector('.lm-folder-form input')?.select(); },
+      items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }, ...(remote ? [{ id: 'remote', label: remote.getAttribute('aria-label') || remote.title, icon: 'remote' }] : []), ...(folders ? ['sep', { id: 'folder', label: words.newFolder, icon: 'folder' }] : [])] });
+  }
   function folderMenu(host, anchor, id) {
     const words = manageWords(env.locale()), name = folderName(id);
-    openLibraryMenu({ anchor, drop: true, label: words.folderMenu(name), esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
+    return openLibraryMenu({ anchor, returnTo: anchor, drop: true, label: words.folderMenu(name), esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
       items: [{ id: 'open', label: words.openFolder(name), icon: 'grid' }, { id: 'rename', label: words.rename }, 'sep', { id: 'delete', label: words.deleteFolder, danger: true }],
       onPick: pick => {
         if (pick === 'open') { openIn(host, { kind: 'folder', id }); return; }
