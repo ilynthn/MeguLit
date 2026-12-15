@@ -141,7 +141,7 @@ internal sealed partial class UnityTextCore {
   if (Family("ngui") && nguiChanged != null)
    foreach (var o in UnityEngine.Object.FindObjectsOfType(nguiLabel)) {
     var c = o as Component;
-    if (Shown(c) && (c == extra || FamilyValue("ngui", c) > 0.02f)) list.Add(new Candidate { family = "ngui", target = c, owner = c.gameObject, text = (string)nguiText.GetValue(c, null) });
+    if (Shown(c) && (ReferenceEquals(c, extra) || FamilyValue("ngui", c) > 0.02f)) list.Add(new Candidate { family = "ngui", target = c, owner = c.gameObject, text = (string)nguiText.GetValue(c, null) });
    }
   if (Family("textmesh"))
    foreach (var m in UnityEngine.Object.FindObjectsOfType<TextMesh>()) {
