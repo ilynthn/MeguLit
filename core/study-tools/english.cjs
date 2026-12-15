@@ -96,7 +96,7 @@ function resolve(text,dict,context={}) {
     return {lemma:text};
   const forms=dict.forms('en',text);
   if (forms.length) {
-    const hit=forms.find(f=>f.pos==='v')||forms[0];
+    const hit=forms.find(f=>f.pos===(noun?'n':'v'))||forms[0];
     return {...hit,kind:'inflection'};
   }
   for (const candidate of regular(text)) {

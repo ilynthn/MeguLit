@@ -30,6 +30,22 @@ function playback(t, languages, model, current = '') {
 const jp = '「また明日ね！」', en = 'See you tomorrow!';
 const scene = engine.parse(Buffer.from('OutputLine("花", "' + jp + '", NULL, "' + en + '", Line_WaitForInput);'),'test').model;
 
+test('the compositor matches the original while drawing both study orders and late assistance',async t=>{
+ const {CompositorHost}=require('../core/compositor-host.cjs');
+ const {CaptureCompositor}=require('../services/capture-compositor.cjs');
+ for(const [languages,upper,lower] of [[['en','ja'],en,jp],[['ja','en'],jp,en],[['ja','ko'],jp,'내일 봐요']]){
+  const p=playback(t,languages,[scene],'ja'),sent=[];
+  p.reader.prefs=()=>({provider:'gpt'});
+  const host=p.reader.gal.compositor=new CompositorHost({root:p.reader.root});
+  host.cc=new CaptureCompositor({root:p.reader.root});host.cc.send=m=>sent.push(m);
+  host.remember(8,jp);host.remember(9,'違う台詞');
+  p.show(jp,1);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(sent.at(-1),{t:'annotate',id:8,study:upper,tl:lower});
+  if(languages[1]==='ko')assert.equal(sent[0].tl,'');
+ }
+});
+
 test('legacy reader emits the same Japanese dialogue, speaker, ruby and colors without an explicit pair', t => {
   const p = playback(t, undefined);
   const extras = {hookSpeaker:'花',hookSourceColors:[{start:1,end:3,color:'#ffffff'}],hookRuby:{明日:'あした'}};

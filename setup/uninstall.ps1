@@ -40,7 +40,7 @@ $T = @{
   confirm='确定卸载 MeguLit 吗？'; confirmAll="确定卸载 MeguLit 并删除全部数据吗？`n账户登录、游戏库、阅读记录、生词本和设置都会被删除，无法恢复"
   secProgram='程序文件夹'; secRemove='删除'; secKeep='保留'; secGames='游戏文件夹（只还原 MeguLit 改过的文件，你的存档和其他文件不动）'; secNoGames='（没有 MeguLit 改过的游戏文件）'
   secShortcuts='快捷方式'; secOther='其他位置'; secRegistry='注册表（只删和这个安装路径有关的项）'; none='（无）'; items='{0} 项'
-  a_patch='切回汉化补丁（撤销「切换日文原版」）'; a_jpr='把「恢复日文」改过的文件放回原样'; a_jpi='还原导入的日文脚本'; a_jpo='还原导入的日文原版文件'; a_compat='删除 MeguLit 放进去的兼容文件'; a_cfg='还原'; a_rm='删除 MeguLit 留下的'
+  a_launch='还原启动前的剧本语言'; a_patch='切回汉化补丁（撤销「切换日文原版」）'; a_jpr='把「恢复日文」改过的文件放回原样'; a_jpi='还原导入的日文脚本'; a_jpo='还原导入的日文原版文件'; a_compat='删除 MeguLit 放进去的兼容文件'; a_cfg='还原'; a_rm='删除 MeguLit 留下的'
   w_app='程序的 WebView 用户数据（{0}）'; w_temp='MeguLit 的临时文件'; r_key='「应用和功能」里的 MeguLit 卸载项'; r_val='Windows 记录的 MeguLit 程序路径'
   okKept='MeguLit 已卸载。你的数据保留在：'; okAll='MeguLit 已完全卸载'; failed='下面这些没能处理，可以手动看看：'; skippedGame='（这些文件在 MeguLit 修改后又被改过，为安全起见没有动，备份留在游戏文件夹里）'
   noNode='没找到 MeguLit 的运行组件，游戏文件夹里的改动无法自动还原（如果你用过「恢复日文」「切换日文原版」，请先装回 MeguLit 在里面撤销）'; notFound='这里不是 MeguLit 的文件夹：' }
@@ -51,7 +51,7 @@ $T = @{
   confirm='Uninstall MeguLit?'; confirmAll="Uninstall MeguLit and delete all data?`nAccount sign-in, library, reading history, vocabulary and settings are deleted for good"
   secProgram='Program folder'; secRemove='Remove'; secKeep='Keep'; secGames='Game folders (only files MeguLit changed are restored; saves and other files stay)'; secNoGames='(MeguLit changed no game files)'
   secShortcuts='Shortcuts'; secOther='Other places'; secRegistry='Registry (only entries about this install path)'; none='(none)'; items='{0} items'
-  a_patch='Switch back to the translation patch'; a_jpr='Put back the files changed by "Restore Japanese"'; a_jpi='Restore the imported Japanese scripts'; a_jpo='Restore the imported Japanese original files'; a_compat='Remove the compatibility files MeguLit placed'; a_cfg='restore'; a_rm='Remove MeguLit leftover'
+  a_launch='Restore the original script language'; a_patch='Switch back to the translation patch'; a_jpr='Put back the files changed by "Restore Japanese"'; a_jpi='Restore the imported Japanese scripts'; a_jpo='Restore the imported Japanese original files'; a_compat='Remove the compatibility files MeguLit placed'; a_cfg='restore'; a_rm='Remove MeguLit leftover'
   w_app='WebView user data ({0})'; w_temp='MeguLit temporary files'; r_key='MeguLit entry in Apps & features'; r_val='MeguLit program paths recorded by Windows'
   okKept='MeguLit was uninstalled. Your data is kept in:'; okAll='MeguLit was removed completely'; failed='These could not be handled; you may want to check them:'; skippedGame='(changed again after MeguLit changed them, so they were left alone; the backup stays in the game folder)'
   noNode='MeguLit''s runtime is missing, so changes in game folders cannot be undone automatically (if you used Restore Japanese or the Japanese original switch, reinstall MeguLit and undo them there first)'; notFound='This is not a MeguLit folder: ' }
@@ -62,7 +62,7 @@ $T = @{
   confirm='MeguLit をアンインストールしますか？'; confirmAll="MeguLit をアンインストールし、すべてのデータを削除しますか？`nログイン情報・ライブラリ・読書履歴・単語帳・設定は元に戻せません"
   secProgram='プログラムフォルダー'; secRemove='削除'; secKeep='残す'; secGames='ゲームフォルダー（MeguLit が変更したファイルだけを戻します。セーブなどはそのまま）'; secNoGames='（MeguLit が変更したゲームファイルはありません）'
   secShortcuts='ショートカット'; secOther='その他の場所'; secRegistry='レジストリ（このインストール先に関する項目のみ）'; none='（なし）'; items='{0} 件'
-  a_patch='翻訳パッチ版に戻す'; a_jpr='「日本語に戻す」で変えたファイルを元に戻す'; a_jpi='取り込んだ日本語スクリプトを戻す'; a_jpo='取り込んだ日本語原版ファイルを戻す'; a_compat='MeguLit が置いた互換ファイルを削除'; a_cfg='復元'; a_rm='MeguLit の残りファイルを削除'
+  a_launch='起動前のシナリオ言語に戻す'; a_patch='翻訳パッチ版に戻す'; a_jpr='「日本語に戻す」で変えたファイルを元に戻す'; a_jpi='取り込んだ日本語スクリプトを戻す'; a_jpo='取り込んだ日本語原版ファイルを戻す'; a_compat='MeguLit が置いた互換ファイルを削除'; a_cfg='復元'; a_rm='MeguLit の残りファイルを削除'
   w_app='WebView のユーザーデータ（{0}）'; w_temp='MeguLit の一時ファイル'; r_key='「アプリと機能」の MeguLit 項目'; r_val='Windows が記録した MeguLit のパス'
   okKept='MeguLit をアンインストールしました。データの保存先：'; okAll='MeguLit を完全に削除しました'; failed='次の項目は処理できませんでした：'; skippedGame='（MeguLit の変更後にさらに変更されていたため触れていません。バックアップはゲームフォルダーに残っています）'
   noNode='MeguLit の実行コンポーネントがないため、ゲームフォルダーの変更は自動で戻せません（「日本語に戻す」などを使った場合は、MeguLit を入れ直してから元に戻してください）'; notFound='MeguLit のフォルダーではありません：' }
@@ -272,7 +272,7 @@ $script:detail = ''
 
 function Rel($p) { if ($p.StartsWith($Root + '\', [StringComparison]::OrdinalIgnoreCase)) { $p.Substring($Root.Length + 1) } else { $p } }
 function Action-Label($a) {
-  switch ($a.kind) { 'patch-swap' { $t.a_patch } 'jp-restore' { $t.a_jpr } 'jp-import' { $t.a_jpi } 'jp-import-original' { $t.a_jpo } 'compat' { $t.a_compat } default { $t.a_rm } }
+  switch ($a.kind) { 'launch-restore' { $t.a_launch } 'patch-swap' { $t.a_patch } 'jp-restore' { $t.a_jpr } 'jp-import' { $t.a_jpi } 'jp-import-original' { $t.a_jpo } 'compat' { $t.a_compat } default { $t.a_rm } }
 }
 # Full list (every path) for the "show full list" window.
 function Detail-Text {

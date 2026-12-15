@@ -5,6 +5,52 @@ const {openReader} = require('./helpers/study-reader.cjs');
 const original = '明日もここで会いましょう。', english = 'Let’s meet here again tomorrow.';
 const top = '.megulit-hook-reader .sentence-text', lower = '.megulit-hook-reader .megulit-cn-output';
 
+test('spaces and literal s survive a study projection onto a kana placement',async t=>{
+ const rig=await openReader(t);if(!rig)return;
+ const {page,send}=rig,text='Stars shine so softly.',original='星が　きれいですね。';
+ await send({hookSource:text,hookActive:true,hookSequence:1,hookSourceOrigin:'hook',
+  studyLine:{text,original,languages:['en','ja'],assist:{text:original}}});
+ await page.waitForFunction(text=>window.__megulitChinese.studyLine?.text===text,text);
+ const garbled=await page.evaluate(async original=>{
+  const b=window.__megulitChinese;
+  b.textPlaceMode({on:true,game:'test'});
+  b.textPlace({id:1,text:original,client:[1088,640],rects:[...original].map((_,i)=>[90+i*28,440,28,28])});
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  return document.body.classList.contains('megulit-place-garbled');
+ },original);
+ assert.equal(garbled,false);
+ assert.equal(await page.locator(top).innerText(),text);
+});
+
+test('Japanese tools follow the displayed fallback language, including unknown originals',async t=>{
+ const calls=[];
+ const {Reader}=require('../services/reader.cjs');
+ const fs=require('node:fs'),root=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'study-tools-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const reader=new Reader({root,folder:root,launchChoice:{id:'story',mode:'learn',languages:['ja','en']},
+  config:()=>({}),learning:()=>({request:async command=>{calls.push(command);return [];}}),
+  studyLearning:{request:()=>[]}});
+ reader.gameId='story';
+ const rig=await openReader(t,r=>r.type==='learningRequest'?reader.message(r):{replies:[]});
+ if(!rig)return;
+ const {page}=rig;
+ const probe=displayLanguage=>{
+  reader.studyLine={languages:['ja','en'],displayLanguage};
+  return page.evaluate(async tag=>{
+  const b=window.__megulitChinese;
+  b.studyLine={languages:['ja','en'],displayLanguage:tag};
+  b.applyGalPreferences({furigana:true},{preview:true});
+  b.prefetchRuby('銀行');
+  await b.localLookup('lookup_at_position',{text:'銀行',position:0});
+  },displayLanguage);
+ };
+ for(const tag of ['zh-Hant','fr',''])await probe(tag);
+ assert.deepEqual(calls,[]);
+ await probe('ja-JP');
+ assert.ok(calls.includes('lookup_at_position'));
+ assert.ok(calls.includes('tokenize_text'));
+});
+
 test('reader keeps the default Japanese DOM and draws a clear clickable study line above a blurred assist line', async t=>{
   const rig = await openReader(t);
   if (!rig) return;

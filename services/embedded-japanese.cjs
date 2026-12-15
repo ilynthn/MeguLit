@@ -224,7 +224,7 @@ function launchPlan(dir,{originals,active}){
   if(selected.token!==plan.token||!selected.complete)invalid();
   return selected.writes.map(w=>({file:rel(w.file),next:w.next,originalSha256:expectations.get(w.file)?.patchedSha256||w.originalSha256}));
  };
- const anchors=plan.sources.filter(s=>!plan.writes.some(w=>w.file===s.path)).map(s=>({file:rel(s.path),sha256:s.sha256}));
+ const anchors=plan.sources.filter(s=>!plan.scriptFiles.has(s.path)).map(s=>({file:rel(s.path),sha256:s.sha256}));
  return {edition,languages,scriptLanguages,current,build,anchors};
 }
 // Restore the fast snapshot only after the original, independently verified bytes are back.

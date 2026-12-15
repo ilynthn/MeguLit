@@ -172,7 +172,8 @@ function present(reader, message, selected) {
     const studyLine = {original,text,hookSequence,languages:selected.languages,displayLanguage,
       source:top?.source || '',state:top?.state || 'ready',assist:bottom};
     reader.studyLine = studyLine;
-    /* Only the reader sees the projection. Game geometry, the hook cursor, log,
+    reader.gal?.compositor?.study?.(studyLine);
+    /* Only the renderers see the projection. Game geometry, the hook cursor, log,
        evidence and audio references remain in the original coordinates. */
     reader.emit('reader-event',projection(message,studyLine));
   };
@@ -205,6 +206,7 @@ function present(reader, message, selected) {
       const line = reader.studyLine;
       if (!line?.text || line.text === value.text) return;
       reader.studyLine = {...line,assist:value};
+      reader.gal?.compositor?.study?.(reader.studyLine);
       reader.emit('reader-event',{type:'call',method:'studyAssist',args:[hookSequence,line.text,value]});
     });
   };

@@ -215,12 +215,14 @@ function plan(dir,{progress=()=>{},budgetMs=45000,originals,language,launch=!!la
   if(source.nodeName){const nodes=ufs.read(next);if(nodes.length!==1||nodes[0].name!==source.nodeName||!nodes[0].data.equals(serialized))throw Error('EMBEDDED_ROUNDTRIP_FAILED');}
   if(!next.equals(source.bytes))writes.push({file:source.file,original:source.bytes,next,originalSha256:source.sha256,patchedSha256:sha(next)});
  }
+ // A byte-identical Japanese rebuild can still change when another column is selected.
+ const scriptFiles=new Set([...updates.keys()].map(source=>source.file));
  const publicSources=sources.map(source=>({path:source.file,bytes:source.bytes.length,sha256:source.sha256}));
  // Scans resolve junctions. Use the same absolute identity in the token
  // while keeping the caller's chosen path for writes and progress.
  const canonical=fs.realpathSync(dir),tokenSources=publicSources.map(s=>({...s,path:path.join(canonical,path.relative(dir,s.path))}));
  const scriptLanguages=[...tracks].filter(([code,field])=>field.filled&&(code==='ja'||field.unique)).map(([code])=>code).sort();
  const complete=scriptLanguages.every(code=>tracks.get(code).filled===total);
- return {pairs,writes,complete,scriptLanguages,sources:publicSources,directories:context.directories,token:sha(Buffer.from(JSON.stringify(tokenSources))),tables:active.reduce((n,shape)=>n+shape.sheets.length,0),readBytes:context.bytes};
+ return {pairs,writes,complete,scriptLanguages,scriptFiles,sources:publicSources,directories:context.directories,token:sha(Buffer.from(JSON.stringify(tokenSources))),tables:active.reduce((n,shape)=>n+shape.sheets.length,0),readBytes:context.bytes};
 }
 module.exports={plan,_internal:{sourceFiles,parseBook,rowsOf,rebuildSerialized,packBundle,encodeString,guardBundle},LIMITS:{MAX_FILE,MAX_TOTAL,MAX_NODE,MAX_ENTRIES,MAX_SOURCES}};

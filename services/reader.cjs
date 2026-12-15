@@ -835,8 +835,11 @@ class Reader{
       through the same translation chain as the lines (the user's engine, then the fallbacks), quietly: no line cache, no late
       backfill, no context entry */
    case 'lookupTranslate':{const serial=this.lookupTranslation=(this.lookupTranslation||0)+1;try{const selection=[...String(r.args?.text||'')].slice(Number(r.args?.start)||0,Number(r.args?.end)||0).join('').trim();if(!selection||[...selection].length>400)throw Error('选区为空或过长');const options=this.requestOptions();
-    const selected=study.choice(this),line=this.studyLine;
-    const current=()=>this.lookupTranslation===serial&&(!selected||this.studyLine===line);
+    const selected=study.choice(this),line=this.studyLine,turn=this.studyTurn,launch=this.runtime.launchChoice;
+    const current=()=>this.lookupTranslation===serial&&(!selected||(
+     this.runtime.launchChoice===launch&&this.gameId===selected.id&&this.studyTurn===turn&&
+     this.studyLine?.hookSequence===line?.hookSequence&&this.studyLine?.text===line?.text&&
+     this.studyLine?.displayLanguage===line?.displayLanguage));
     const result=selected ? await study.translate(this,selection,line?.displayLanguage,selected.languages[1],current)||{} :
      await this.chainTranslate(selection,options,{current,quiet:true});
     if(this.lookupTranslation===serial){

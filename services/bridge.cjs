@@ -168,6 +168,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     if(lookup&&await lookup())scriptPlan.exe=known;
     else{
      stage='script-discover';markLaunch(id,'process-start');const {startProcess}=require('./game-readiness.cjs');
+     // Discovery itself starts the process. Never switch under the discovered game.
+     if(prepareScripts&&!retried&&!emulatorPlan)await prepareScripts(path.dirname(game.executable));
      scriptStarted=await LS.discover(scriptPlan,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED'),trace,known,lookup});
      scriptPlan.exe=scriptStarted.exe;
     }
@@ -266,7 +268,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     });
   }
   if(emulatorPlan?.missing)throw Error('EMULATOR_GAME_FILE_UNKNOWN');if(emulatorPlan){require('./emulator-games.cjs').setCurrent(game.executable,emulatorPlan.identity);trace('emulator-game-file',{ext:path.extname(emulatorPlan.file).toLowerCase()});}
-  if(prepareScripts&&!retried&&!emulatorPlan)await prepareScripts(gameDir);
+  if(prepareScripts&&!scriptStarted&&!retried&&!emulatorPlan)await prepareScripts(gameDir);
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
@@ -1076,7 +1078,7 @@ async function dispatch(request,runtime=null) {
       case 'focus_game':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');return {status:await require('./game-process.cjs').gameProcess(root,game.executable,{focus:true})};}
       case 'owner_test_status':return require('../core/owner-tests.cjs').status(root);
       case 'launch_progress':return launchProgress.get(String(request.id))||{p:0,state:'idle',next:.08};
-      case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled);
+      case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled,db);
       case 'launch_options':return request.includeScripts===true?
         await require('./launch-options.cjs').details(db,root,runtime,String(request.id)):
         require('./launch-options.cjs').get(db,root,String(request.id));
