@@ -54,13 +54,19 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 按 RPG 剧本实际对白和选项取证语种，排除界面与语音，不改启动和制卡 | — | t3/rpg-script-language-evidence | 12-15 | 在做 |
+| Codex | 读码到 Anki 与收藏句的原声精确绑定及跨游戏同文隔离，不改 BGI 解包与制卡语言 | — | t3/line-voice-binding | 12-15 | 在做 |
+| Codex | 全引擎读码与阅读层（点读层、译文层）体检，按类修复，避开姓名、排版、NScripter 切流和多语言专项 | — | t3/engine-reading-layer-audit | 12-15 | 在做 |
+| Codex | 学习语言与辅助语言双行阅读，英韩中点读、分语言制卡和缺失剧本获取，沿用启动选项 | — | t3/multilingual-study-mode | 12-15 | 在做 |
+| Codex | 全引擎排查说话人读码、游戏名牌隐藏和阅读层重复补画，分离台词与名字 | — | t3/filter-speaker-names | 12-15 | 在做 |
+| Codex | 修复うみねこのなく頃に（海猫鸣泣之时）EP1 日文版自动选到字体名、切流后叠字和无响应 | — | t3/nscripter-reading-stream-fix | 12-15 | 在做 |
 | Codex | 学习模式总开关和按作品记忆启动选项，只玩游戏按同发行版可用语言切换剧本并支持中断恢复 | — | t3/learning-mode-launch-choice、t3/launch-language-choice | 12-15 | 在做 |
 | Codex | 接手新版作品库视觉重做，调整两行顶栏、左栏类型多选和时钟、搜索与筛选布局，保留旧版样式 | — | t3/library-visual-redesign | 12-15 | 在做 |
-| Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记、打开目录和按作品类型细分筛选、动态收藏夹 | #2351 #2353 | t3/unified-library-switch t3/unified-library-status-folder t3/unified-library-facets | 12-15 | 在做 #2353 |
+| Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记、打开目录和按作品类型细分筛选、动态收藏夹 | #2351 #2353 #2356 | t3/unified-library-switch t3/unified-library-status-folder t3/unified-library-facets | 12-15 | 等 CI #2353 #2356 |
 | 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 在做 #2349 |
 | Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 等 CI #2350 |
 | 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 等 CI #2352 |
-| 魚魚棟 · Claude | CI 偶发：书架导入界面测试 window.ready 30 秒超时（测试服务器逐请求读盘，读错误当 404，页面模块失败） | — | t3/fix-novel-acquire-ui-ready | 12-15 | 等 CI #2344 |
+| 魚魚棟 · Claude | CI 偶发：书架导入界面测试 window.ready 30 秒超时（测试服务器逐请求读盘，读错误当 404，页面模块失败） | — | t3/fix-novel-acquire-ui-ready | 12-15 | CI 绿 待合 #2344 |
 | 魚魚棟 · Claude | 阅读层译文守卫竞态：CPU 紧张时 600 ms 补问先于该行 220 ms 延迟请求发出，带着上一行序号（translation-guard.test.cjs 偶发） | — | t3/fix-translation-guard-race | 12-15 | CI 绿 待合 #2336 |
 | 魚魚棟 · Claude | ハミダシクリエイティブ（常轨脱离Creative）隐藏原文后阅读层只画出最后一个字（「い」/「是的」）：Artemis2 字形片段被当成行，整句被截成最后一字 | — | t3/alt-t-hide-original-partial-lines | 12-15 | 等 CI #2335 |
 | 魚魚棟 · Claude | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）Steam 版：阅读层、翻译、记录带着 <CLT 4>…<CLT> 显示控制码（QQ 群友日志）；Spike Chunsoft 引擎层 source.stripCodes 剥掉 | — | t3/danganronpa-clt-tag-strip | 12-15 | 等 CI #2325 |

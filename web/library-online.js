@@ -37,7 +37,8 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount,
   let words = '', chosen = null, pending = 0, progress = null;
   const results = siteResults($('[data-lo-results]'), { locale, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
-    onDownload:async () => { const { openDownloads } = await import('./downloads-panel.js'); await openDownloads({ api, locale, invoke, onOpenGame }); } }) });
+    onDownload:async () => { const { openDownloads } = await import('./downloads-panel.js'); await openDownloads({ api, locale, invoke, onOpenGame }); },
+    onBrowse:async route => { const { openRemoteGames } = await import('./remote-games.js'); await openRemoteGames({ api, invoke, locale, onOpenGame, route }); } }) });
   const open = () => chosen ?? localCount() === 0;
   function paintState() {
     const expanded = open();

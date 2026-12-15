@@ -1729,12 +1729,13 @@ async function start(){
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
      {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
      const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
-     const opening=openReader();
+     const takeover=api('elevation_resume').catch(()=>null);
+     const opening=takeover.then(openReader);
      /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps
         the service busy for longer than a status read waits (22 s measured, the read gives up after 12 s), so the reader
         was never opened and 「游戏内功能未就绪」 stayed up with no game running. The scan now starts once the reader is up */
      opening.catch(error=>readerNotice(error.message||error)).finally(()=>refreshLibrary({startup:true}).catch(()=>{}));
-     api('elevation_resume').then(async pending=>{
+     takeover.then(async pending=>{
       if(!pending?.gameId)return;
       // Retry the normal reader startup once if takeover interrupted its first attempt.
       if(!await opening.catch(()=>Date.now()-pending.at<120000&&openReader()))return;

@@ -2,7 +2,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const { startBrowser } = require('./browser-session.cjs');
+const { startBrowser } = require('../../browser/session.cjs');
 const { attachEditionAliases } = require('../editions.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { publicLookup, requestStream } = require('./book-site.cjs');

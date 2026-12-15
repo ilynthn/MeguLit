@@ -110,6 +110,8 @@ test('play-only service launch stops existing reading first, never injects or st
  runtime.library=()=>({locale:{async launch(file,settings){started.push({file,playOnly:settings.playOnly});return {gamePid:42};}}});
  await dispatch({action:'launch_options_save',id:'plain',mode:'play'},runtime);
  await dispatch({action:'learning_mode',enabled:true},runtime);
+ assert.equal(log.filter(([s])=>s==='anki').length,1);
+ log.length=0;
  await launch();
  assert.deepEqual(started[3],{file:exe,playOnly:true});
  runtime.autoAnki();
@@ -140,6 +142,49 @@ test('one launch, a saved launch, a legacy launch and an error each replace the 
   assert.equal(runtime.launchChoice,null);
   assert.throws(()=>options.save(db,root,'order',{mode:'play',languages:['en','ko']}),/LAUNCH_MODE_INVALID/);
  }finally{db.close();}
+});
+test('a saved learning launch can resume automatic Anki even with the global default off',async()=>{
+ const log=[],runtime=service(log),db=store.openStore(root);
+ try{
+  insert(db,'study');
+  await options.setDefault(root,runtime,false);
+  await runtime.autoAnki();
+  assert.equal(log.filter(([s])=>s==='anki').length,0);
+  options.save(db,root,'study',{mode:'learn'});
+  await options.run(db,root,runtime,'study',{},()=>{});
+  await runtime.autoAnki();
+  assert.equal(runtime.backgroundLearning(),false);
+  assert.equal(log.filter(([s])=>s==='anki').length,1,'only one auto-start per enabled session');
+  await runtime.setLaunchMode('play');
+  await runtime.autoAnki();
+  assert.equal(log.filter(([s])=>s==='anki').length,1);
+ }finally{db.close();}
+});
+test('elevation keeps this game’s one-off learning override without changing its saved play-only mode',async t=>{
+ const E=require('../services/elevation.cjs'),before=service(),db=store.openStore(root);
+ const id='elevated',languages=['pt','ko'];
+ insert(db,id);db.close();
+ await dispatch({action:'learning_mode',enabled:false},before);
+ await dispatch({action:'launch_options_save',id,mode:'play'},before);
+ before.readerStatusRaw=()=>({hookPermission:{gameId:id}});
+ const {relaunchForGame,takePendingAttach}=E;
+ t.mock.method(E,'ensureDefault',async()=>{});
+ t.mock.method(E,'relaunchForGame',(root,id,_,choice)=>relaunchForGame(root,id,async()=>({started:true}),choice));
+ t.mock.method(E,'takePendingAttach',root=>takePendingAttach(root,async()=>true));
+ before.launchChoice={id,mode:'learn',languages};
+ await dispatch({action:'elevation_relaunch'},before);
+ const after=service();
+ assert.equal(after.libraryOnly(),true);
+ assert.equal((await dispatch({action:'elevation_resume'},after)).gameId,id);
+ assert.equal(after.libraryOnly(),false);
+ assert.deepEqual(after.launchChoice,{id,mode:'learn',languages});
+ assert.equal((await dispatch({action:'launch_options',id},after)).mode,'play');
+ assert.equal(await dispatch({action:'elevation_resume'},after),null);
+ before.launchChoice={id:'other',mode:'learn'};
+ await dispatch({action:'elevation_relaunch'},before);
+ const other=service();
+ await dispatch({action:'elevation_resume'},other);
+ assert.equal(other.libraryOnly(),true,'a different game cannot inherit the override');
 });
 test('an incomplete reader shutdown prevents a play-only launch',async()=>{
  const runtime=service(),db=store.openStore(root);

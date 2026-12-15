@@ -12,9 +12,9 @@
 .stg-tabs button:hover{color:var(--stg-t1)}
 .stg-tabs button[aria-pressed=true]{color:var(--stg-t1)}
 .stg-tabs button[aria-pressed=true]::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:2px;background:var(--accent)}
-.stg-nav{display:flex;align-items:center;gap:14px}
+.stg-nav{display:flex;align-items:center;gap:16px}
 .stg-nav b{font-family:var(--g-serif);font-weight:500;font-size:22px;min-width:9em;text-align:center}
-.stg-nav button{width:30px;height:30px;border:1px solid var(--stg-line);color:var(--stg-t2);display:grid;place-items:center;transition:border-color .2s,color .2s,transform .15s}
+.stg-nav button{width:32px;height:32px;border:1px solid var(--mgc-glass-line,var(--stg-line));border-radius:50%;background:var(--mgc-glass,transparent);color:var(--stg-t2);display:grid;place-items:center;transition:border-color .2s,color .2s,transform .15s}
 .stg-nav button:hover{color:var(--stg-t1)}.stg-nav button:active{transform:scale(.94)}
 .stg-rule{border:0;border-top:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 24%,transparent);margin:14px 0 0}
 /* 毛玻璃面板：顶边一道细金光 */
@@ -181,7 +181,7 @@
 .stg-keys b,.stg-keys strong,.stg .num{font-family:var(--stg-mono)}
 .stg-keys div+div{border-left-color:rgba(255,255,255,.12)}
 .stg-tabs button{font-family:var(--stg-mono);letter-spacing:.2em;font-size:13px}
-.stg-nav button{border-radius:0;border-color:rgba(255,255,255,.2)}
+.stg-nav button{border-radius:50%}
 .stg-nav button:hover{border-color:var(--stg-red)}
 .stg-rs{border-radius:0;background:none;border-color:rgba(255,255,255,.14)}
 .stg-rs button{border-radius:0;font-family:var(--stg-mono)}

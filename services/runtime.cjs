@@ -18,16 +18,20 @@ class Runtime {
   this.launchChoice=null;
   const disabled=this.libraryOnly();
   if(disabled){
+   this.ankiAutoRequested=false;
    this.emit('reader-event',{type:'libraryOnly',enabled:true});
    await this.stopReading();
-  }
+  }else this.autoAnki().catch(()=>{});
   this.emit('reader-health',this.readerStatus());
  }
  backgroundLearning(){
   return !this.libraryOnly()&&(this.defaultLearning??=require('./launch-options.cjs').read(this.root).learningMode!==false);
  }
- autoAnki(){
-  if(!this.stopped&&this.backgroundLearning())return this.ankiProcess().auto();
+ async autoAnki(){
+  if(this.stopped||this.libraryOnly()||this.ankiAutoRequested)return;
+  // The startup timer, reader preparation and launch can all enter the same session.
+  this.ankiAutoRequested=true;
+  return this.ankiProcess().auto();
  }
  trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
  forgetTextPath(session){this.textPaths?.delete(session);}
@@ -292,6 +296,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
    await settle([()=>this.remoteGames?.downloads.stop(),()=>this.jpFetch?.stop()]);
+   await settle([()=>this.remoteGames?.browser?.close()]);
    await settle([()=>require('./novel/import-folders.cjs').stop(this),()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);
    await settle([()=>this.serviceManager?.stop(),()=>this.localEngine?.stop()]);

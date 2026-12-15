@@ -76,7 +76,7 @@ export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings
 }
 export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast}){
  const w=words[locale],b=document.createElement('button');
- b.type='button';b.className='secondary';b.dataset.launchSettings='';b.setAttribute('aria-haspopup','dialog');
+ b.type='button';b.dataset.launchSettings='';b.setAttribute('aria-haspopup','dialog');
  b.innerHTML=`${icon('settings')}<span>${w.options}</span><small></small>`;
  host.prepend(b);
  let revision=0;
@@ -93,11 +93,11 @@ export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast}){
  document.addEventListener('megulit-launch-options',changed);
  return ()=>document.removeEventListener('megulit-launch-options',changed);
 }
-export function mountLaunchMenu(button,{id,locale,onLaunch}){
+export function mountLaunchMenu(host,{button,id,locale,onLaunch,icon}){
  const more=document.createElement('button');
- more.type='button';more.dataset.launchMenu='';more.className='detail-tool';
+ more.type='button';more.dataset.launchMenu='';
  more.title=words[locale].choose;more.setAttribute('aria-label',more.title);more.setAttribute('aria-haspopup','dialog');
- more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';more.disabled=button.disabled;
+ more.innerHTML=icon('play')+words[locale].choose;more.disabled=button.disabled;
  more.onclick=()=>onLaunch(id,button,true);
- button.after(more);
+ host.prepend(more);
 }

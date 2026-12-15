@@ -217,17 +217,18 @@ async function relaunch(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run
   'Start-Process -FilePath $env:MEGULIT_ELEVATION_EXE -Verb RunAs -ArgumentList (ConvertFrom-Json $env:MEGULIT_ELEVATION_ARGS)'],{env,timeout:180000});
  return {started:result.code===0};
 }
-/* The handoff is a display hint. A writable data file never selects a process to start or bind. */
+/* Carry reader preferences, never a process, executable, or command to start or bind. */
 const handoffFile=root=>path.join(root,'data','pending-attach.json');
-function rememberAttach(root,gameId,at=Date.now()){
+function rememberAttach(root,gameId,at=Date.now(),choice){
  if(typeof gameId!=='string'||!gameId||gameId.length>200)return;
  const file=handoffFile(root),tmp=file+'.'+require('node:crypto').randomUUID();
- try{fs.writeFileSync(tmp,JSON.stringify({gameId,at}),{flag:'wx'});fs.renameSync(tmp,file);}
+ const learning=choice?.id===gameId&&choice.mode==='learn'?{mode:'learn',languages:choice.languages}:{};
+ try{fs.writeFileSync(tmp,JSON.stringify({gameId,at,...learning}),{flag:'wx'});fs.renameSync(tmp,file);}
  finally{fs.rmSync(tmp,{force:true});}
 }
-async function relaunchForGame(root,gameId,launch=relaunch){
+async function relaunchForGame(root,gameId,launch=relaunch,choice){
  const at=Date.now();
- try{rememberAttach(root,gameId,at);}catch{} // A missing data directory must not prevent the normal restart.
+ try{rememberAttach(root,gameId,at,choice);}catch{} // A missing data directory must not prevent the normal restart.
  let started=false;
  try{const result=await launch(root);started=result.started;return result;}
  finally{if(!started&&gameId)try{
@@ -250,8 +251,9 @@ async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){
  try{
   const stat=fs.lstatSync(claim);
   if(!stat.isFile()||stat.size>2048)return null;
-  const {gameId,at}=JSON.parse(fs.readFileSync(claim,'utf8')),age=now()-at;
-  return typeof gameId==='string'&&gameId.length>0&&gameId.length<=200&&Number.isSafeInteger(at)&&age>=0&&age<120000?{gameId,at}:null;
+  const {gameId,at,mode,languages}=JSON.parse(fs.readFileSync(claim,'utf8')),age=now()-at;
+  if(typeof gameId!=='string'||!gameId||gameId.length>200||!Number.isSafeInteger(at)||age<0||age>=120000)return null;
+  return mode==='learn'?{gameId,at,mode,...(languages===undefined?{}:{languages})}:{gameId,at};
  }catch{return null;}finally{fs.rmSync(claim,{force:true});}
 }
 module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut,installedHere};

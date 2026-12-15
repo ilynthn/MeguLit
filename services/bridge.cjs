@@ -695,14 +695,22 @@ async function dispatch(request,runtime=null) {
       /* 维护者 11-30：游戏以管理员权限运行时的两条路，都由 Windows 每次确认（services/elevation.cjs） */
       case 'elevation_status':{const E=require('./elevation.cjs');return {elevated:await E.elevated(),silent:await E.silent(),available:!!E.exePath()};}
       case 'elevation_silent':{const E=require('./elevation.cjs');return request.on===true?E.enableSilent():E.disableSilent();}
-      case 'elevation_relaunch':return require('./elevation.cjs').relaunchForGame(root,runtime?.readerStatusRaw().hookPermission?.gameId);
+      case 'elevation_relaunch':return require('./elevation.cjs').relaunchForGame(root,runtime?.readerStatusRaw().hookPermission?.gameId,undefined,runtime?.launchChoice);
       case 'elevation_resume':{
         /* 维护者 12-01：默认以管理员身份运行，第一次提权打开时登记计划任务，之后不再弹确认 */
         require('./elevation.cjs').ensureDefault(root).catch(()=>{});
         const pending=await require('./elevation.cjs').takePendingAttach(root);
         if(!pending)return null;
         const game=db.prepare('SELECT title FROM games WHERE id=? AND removed_at IS NULL').get(pending.gameId);
-        return game?{...pending,title:game.title}:null;
+        if(!game)return null;
+        if(runtime&&pending.mode==='learn'){
+          const choice=require('./launch-options.cjs').resolve(db,root,pending.gameId,pending);
+          if(choice.mode==='learn'){
+            await runtime.setLaunchMode('learn');
+            runtime.launchChoice={id:pending.gameId,...choice};
+          }
+        }
+        return {gameId:pending.gameId,at:pending.at,title:game.title};
       }
       /* 2026-12-12 the per-game picker: the library games behind each game's own settings, and the game being played (its own settings open first) */
       case 'settings_get':{const sync=runtime?.reader?.gal?.styleSync,snap=sync?.snapshot?.()||{};return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''),{games:db.prepare('SELECT id,title,executable FROM games WHERE removed_at IS NULL').all(),playing:snap.gameStyleIdentity?String(sync.profileKey||''):''});}
@@ -977,6 +985,10 @@ async function dispatch(request,runtime=null) {
       case 'xp_works':return require('./xp.cjs').workXp(db,root,Array.isArray(request.works)?request.works.map(String).slice(0,200):[]);
       case 'xp_sessions':return require('./xp.cjs').sessionXp(db,root,Array.isArray(request.ids)?request.ids:[]);
       case 'learning_album':return require('./learning-rewards.cjs').album(db);
+      /* a work's page (web/detail-head.js): the Steam hero on this PC, and the user's own 收藏 */
+      case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
+      case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
+      case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
       case 'grammar_learned':return require('./grammar.cjs').setLearned(db,String(request.point||''),request.learned!==false);
       case 'grammar_answer':return require('./grammar.cjs').recordAnswer(db,String(request.point||''),request.correct===true);
       /* furigana for example sentences on every study page (core/example-ruby.cjs): game ruby → dictionary, names bare */

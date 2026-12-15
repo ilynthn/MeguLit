@@ -58,14 +58,22 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   const version=/VERSION\s*=\s*['"]([^'"]+)/.exec(fs.readFileSync(path.join(web,'about.js'),'utf8'))[1];
   await page.addInitScript(v=>{
    localStorage.setItem('megulit.startupNoticeOff',v);
-   window.__MEGULIT_TEST_TRANSPORT__=(command,args)=>window.testInvoke(command,args||{});
+   window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{
+    const result=await window.testInvoke(command,args||{});
+    if(command==='reader_open')window.readerOpened=true;
+    return result;
+   };
   },version);
   await page.goto(origin+'/');
   await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('.tv-cover'));
+  await page.waitForFunction(()=>window.readerOpened);
+  assert.ok(calls.findIndex(r=>r.action==='elevation_resume')>=0);
+  assert.ok(calls.findIndex(r=>r.action==='elevation_resume')<calls.findIndex(r=>r==='reader_open'));
   await page.evaluate(()=>document.querySelector('[data-go="detail"]').click());
   const play=page.locator('[data-play="moon"]');
   await play.waitFor();
-  await page.getByText('每次询问',{exact:true}).waitFor();
+  const gear=page.locator('[data-dh-menu=settings] summary');
+  await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
   await shot('after');
   const toggle=page.locator('[data-learning-mode]'),options=page.locator('dialog[open] [data-launch-form]');
   assert.equal(await toggle.getAttribute('aria-checked'),'true');
@@ -81,7 +89,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.equal(await page.locator('[data-route=learning]').isVisible(),false);
   assert.equal(await page.locator('[data-jp-restore]').isVisible(),false);
   await play.waitFor();
-  assert.equal(await page.locator('.detail-statistics').isVisible(),false);
+  assert.equal(await page.locator('.dh-game-stats').isVisible(),false);
   await shot('play-only');
   const then=calls.length;
   await play.click();
@@ -103,9 +111,12 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play']);
   await page.waitForFunction(()=>document.querySelector('[data-play]')?.getAttribute('aria-busy')===null);
+  await gear.click();
+  assert.equal(await page.locator('[data-launch-settings] small').innerText(),'只玩游戏');
+  if(shots)await page.locator('#toast.visible').waitFor({state:'detached'});
+  await shot('gear');
   await page.locator('[data-launch-settings]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
-  if(shots)await page.locator('#toast.visible').waitFor({state:'detached'});
   await shot('settings');
   await options.locator('[value=ask]').check();
   await options.locator('[type=submit]').click();
@@ -118,6 +129,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.ok(await page.locator('[data-route=learning]').isVisible());
   await page.setViewportSize({width:1120,height:700});
   assert.ok(await toggle.isVisible());
+  await page.locator('[data-dh-menu=launch] summary').click();
   await page.locator('[data-launch-menu]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
   await options.locator('[data-cancel]').click();
