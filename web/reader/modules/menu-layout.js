@@ -117,7 +117,7 @@
   if(!dialog||dialog.dataset.menuOrganized)return;
   const form=dialog.querySelector('form'),group=dialog.querySelector('.megulit-gal-fields');if(!form||!group)return;
   dialog.dataset.menuOrganized='true';
-  const header=document.createElement('header');header.className='megulit-menu-header';header.innerHTML='<h3>MeguLit</h3><small>Alt+M 绑定窗口 · Alt+T 开关菜单 · 拖动即时预览</small>';
+  const header=document.createElement('header');header.className='megulit-menu-header';header.innerHTML='<h3><span class="megulit-menu-brand" data-no-i18n>MeguLit</span><span data-menu-game data-no-i18n></span></h3><small>Alt+M 绑定窗口 · Alt+T 开关菜单 · 拖动即时预览</small>';
   const nav=document.createElement('nav');nav.className='megulit-menu-tabs';nav.setAttribute('role','tablist');
   const content=document.createElement('div');content.className='megulit-menu-content';
   const footer=form.querySelector('footer');
@@ -192,7 +192,8 @@
    const startCell=name=>cellOf(field(name));
    row(d.grid,C.start,[startCell('galTextGradientStart'),startCell('galReadTextGradientStart')],'g');
    const undo=d.grid.querySelector('[data-gal-color-undo]')||colours.querySelector('[data-gal-color-undo]');if(undo){undo.classList.add('megulit-cm-link');d.head.append(undo);}
-   /* what is left of the old fold (the hidden 文字阴影 select and the emptied labels) stays in the form, out of sight */
+   const shadow=field('galShadow')?.closest('label');if(shadow){shadow.classList.add('megulit-cm-font');d.box.append(shadow);}
+   /* Keep the emptied labels in the form for the legacy controls. */
    const rest=el('div','megulit-cm-rest');for(const n of [...colours.children])if(n.tagName!=='SUMMARY')rest.append(n);rest.hidden=true;
    /* 选项 */
    const choiceBox=choiceColours.querySelector('[data-megulit-choice-fields]');const c=block(C.chc,[C.unsel,C.sel]);
@@ -204,7 +205,8 @@
    /* flat: the two old folds go, their contents sit straight in the colour page */
    palette.append(d.box,rest);palette.append(choiceBox||c.box);colours.remove();choiceColours.remove();/* 2026-11-28 分角色 (speaker-colors.js fills it): a third group of the colour page, after lines and choices (owner: 「把分角色放进颜色里」) */{const s=block(C.spk,[]);s.grid.remove();s.box.dataset.textSpeakerColors='';palette.append(s.box);}palette.dataset.colourMatrix='';
    const dim=()=>{for(const [i,name] of ['galTextGradient','galReadTextGradient'].entries()){const on=!!field(name)?.checked;for(const cell of d.grid.querySelectorAll('.megulit-cm-cell[data-cm-row=g][data-cm-col="'+i+'"]'))cell.classList.toggle('megulit-cm-off',!on);}
-    for(const cell of palette.querySelectorAll('.megulit-cm-cell')){const v=cell.querySelector('input[type=color]');if(v)cell.title=v.value;}};
+    /* The choice grid moves to 选项与菜单 after the two colour grids have been built. */
+    for(const grid of [d.grid,c.grid])for(const cell of grid.querySelectorAll('.megulit-cm-cell')){const v=cell.querySelector('input[type=color]');if(v&&cell.title!==v.value)cell.title=v.value;}};
    form.addEventListener('input',dim);form.addEventListener('change',dim);dim();const tick=setInterval(()=>{if(!document.contains(palette)){clearInterval(tick);return;}dim();},500);
    const css=document.createElement('style');css.textContent=`
  .megulit-cm{margin:4px 0 14px}

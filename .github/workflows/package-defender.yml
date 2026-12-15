@@ -45,16 +45,21 @@ jobs:
             }
             fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'changed-scripts.json'), JSON.stringify(files))
             core.setOutput('count', files.length)
-      - name: Update Defender and scan each changed script once
+      - name: Prepare Defender for changed scripts
+        if: steps.changes.outputs.count != '0'
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $null = ./.github/workflows/wait-defender.ps1
+          ./.github/workflows/update-defender.ps1 -AllowInstalledDefinitions
+          $status = ./.github/workflows/wait-defender.ps1
+          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate -ne $false) { throw 'Defender definitions unavailable or out of date' }
+      - name: Scan each changed script once
         if: steps.changes.outputs.count != '0'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          try { Update-MpSignature }
-          catch { Write-Warning "Defender signature update failed, checking installed definitions: $_" }
-          $status = Get-MpComputerStatus
-          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate -ne $false) { throw 'Defender definitions unavailable or out of date' }
-          $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" | Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
           $files = Get-Content -Raw "$env:RUNNER_TEMP/changed-scripts.json" | ConvertFrom-Json
           $failed = 0
           foreach ($file in $files) {
@@ -64,7 +69,7 @@ jobs:
             try {
               git cat-file blob $file.blob > $target
               if ($LASTEXITCODE -ne 0) { throw 'Cannot read script blob' }
-              & $scanner.FullName -Scan -ScanType 3 -File $target -DisableRemediation
+              & $env:DEFENDER_SCANNER -Scan -ScanType 3 -File $target -DisableRemediation
               if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $target)) { throw 'Defender flagged or could not scan this file' }
             } catch { Write-Warning "$($file.name): $_"; $failed++ }
           }
@@ -90,6 +95,18 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      - name: Prepare Defender for release assets
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $null = ./.github/workflows/wait-defender.ps1
+          ./.github/workflows/update-defender.ps1
+          $status = ./.github/workflows/wait-defender.ps1
+          if (!$status.AntivirusEnabled -or !$status.AMServiceEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) {
+              throw 'Current Defender engine and definitions are required'
+          }
+          Write-Host "Defender $($status.AMEngineVersion); signatures $($status.AntivirusSignatureVersion)"
       - name: Scan release assets
         shell: pwsh
         run: |

@@ -36,8 +36,8 @@
  }
  hook();
  const html=`<fieldset class="megulit-learning-panel"><legend>学习者与本地辞书 / Learner &amp; dictionaries</legend>
- <label>释义用什么语言<select data-learner-language><option value="zh">中文学习者：中文释义、词性和动词类别</option><option value="en">English learner: English definitions and grammar</option></select></label>
- <label>注音和点读用哪套词典<select data-reading-engine><option value="sudachi">SudachiDict Full ＋ JMdict（全流程）</option><option value="unidic">UniDic（MeguLit 内置分词）＋ JMdict 读音校正</option></select></label>
+ <label>释义语言<select data-learner-language><option value="zh">中文学习者：中文释义、词性和动词类别</option><option value="en">English learner: English definitions and grammar</option></select></label>
+ <label>注音与点读词典<select data-reading-engine><option value="sudachi">SudachiDict Full ＋ JMdict（全流程）</option><option value="unidic">UniDic（MeguLit 内置分词）＋ JMdict 读音校正</option></select></label>
  <small>一般用默认的 SudachiDict Full：分词、注音和点读都用它。第一次要下载词典，之后全在本机离线运行，不用联网。</small>
  <div data-learning-status role="status"></div><div data-learning-ruby-status></div><button type="button" data-install-reading>安装 / 修复 Full 本地组件</button></fieldset>`;
  function attach(container){

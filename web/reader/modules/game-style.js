@@ -18,7 +18,7 @@
        Empty font / colour = as before (the line's fonts, the colour read from the game's own text); scale is % of the size taken from
        the game's row; menuCnPlace 'auto' = where MeguLit puts each kind of text, 'below' / 'side' = under or beside the original; offsets px. */
     menuJpFont:'',menuCnFont:'',menuCnColor:'',menuCnScale:100,menuCnPlace:'auto',menuCnX:0,menuCnY:0,
-    typewriter:true,typewriterSpeed:35, layoutVersion: 22, style: 'classic', display: 'bilingual', translationInline: false, japaneseOneLine: false, translationAutoShrink: true, furigana: true, japaneseSize: 34,
+    typewriter:true,typewriterSpeed:35,rubyFade:0, layoutVersion: 22, style: 'classic', display: 'bilingual', translationInline: false, japaneseOneLine: false, translationAutoShrink: true, furigana: true, japaneseSize: 34,
     translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: null, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
     paddingX: 20, paddingY: 10, textColor: '#fffaf2', colorSource: '', readTextColor: '', speechTextColor: '', narrationTextColor: '', textGradient:false, textGradientTop:'#fffaf2', textGradientBottom:'#a8c8ff', readTextGradient:false, readTextGradientTop:'#b0e2ff', readTextGradientBottom:'#639bd1', textGradientStart:0, readTextGradientStart:0, shadow: 'outline', autoScale: true,
     bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, height: 27, anchorDX: 0, anchorDY: 0,
@@ -35,18 +35,21 @@
   const layerRanges=Object.fromEntries(Object.keys(textLayers).map(key=>[key,[0,key==='translationBlurRadius'?20:1]]));
   const ranges = {
     ...layerRanges,
-    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
+    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
     lineHeight:[-1.9,4], translationLineHeight:[-.8,3], japaneseSpacing:[-.05,.5],japaneseSpacingPx:[-15,25],chineseSpacingPx:[-15,25], gap:[-28,40], translationWidth:[0,100], paddingX:[-200,200], paddingY:[-40,60],
     x:[0,95], y:[0,95], width:[20,100], height:[10,90],
     scanX:[0,95], scanY:[0,95], scanWidth:[5,100], scanHeight:[5,100], blurRadius:[5,30], maskPadding:[0,10],japaneseOutlineWidth:[0,4],chineseOutlineWidth:[0,4],rubyOutlineWidth:[0,2] };
   function clean(value = {}) {
     if (!value || typeof value !== 'object') value = {};
     // Signed em adjustment from the old 1.95 baseline. Migrate old ratios exactly once.
-    if(value.lineHeightMode!=='offset'&&Number(value.lineHeight)>=0&&Number.isFinite(Number(value.lineHeight))&&value.lineHeight!=null&&value.lineHeight!=='')value={...value,lineHeight:Number(value.lineHeight)-1.95};
+    if(value.lineHeightMode!=='offset'&&value.lineHeightMode!=='pitch'&&Number(value.lineHeight)>=0&&Number.isFinite(Number(value.lineHeight))&&value.lineHeight!=null&&value.lineHeight!=='')value={...value,lineHeight:Number(value.lineHeight)-1.95};
     const result = { ...defaults };
+    if (value.lineHeightMode === 'pitch') result.lineHeightMode = 'pitch';
     for (const [key, [min,max]] of Object.entries(ranges)) {
       const number = value[key] === '' || value[key] == null ? NaN : Number(value[key]);
-      if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(max, number));
+      // A maximum legacy offset of 4 with ruby corresponds to 4.6 on the pitch scale.
+      const upper = key === 'lineHeight' && result.lineHeightMode === 'pitch' ? max + .6 : max;
+      if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(upper, number));
     }
     for (const key of ['typewriter','furigana','autoScale','fastMask','scanAuto']) result[key] = value[key] !== false;
     for (const key of ['hideWaitMarker','relocateWaitMarker','translationInline','japaneseOneLine']) result[key] = value[key] === true;
@@ -164,9 +167,10 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     return {color:read?(settings.readTextColor||settings.textColor):settings.textColor,
       gradient:on?'linear-gradient(to bottom, '+settings[prefix+'GradientTop']+' '+(Number(settings[prefix+'GradientStart'])||0)+'%, '+settings[prefix+'GradientBottom']+' 100%)':'none',fill:on?'transparent':'currentColor'};
   }
-  function paintVariables(paint) {
+  function paintVariables(paint, shadow) {
     const gradient=paint.gradient!=='none';
     return {'--megulit-gal-color':paint.color,'--megulit-gal-gradient':paint.gradient,'--megulit-gal-fill':paint.fill,
+      '--megulit-gal-text-shadow':gradient?'none':shadow?shadowFor(paint.color,shadow):'var(--megulit-gal-shadow)',
       '--megulit-gal-jp-stroke':gradient?'0px':'var(--megulit-jp-stroke)',
       '--megulit-gal-cn-stroke':gradient?'0px':'var(--megulit-cn-stroke)',
       '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
@@ -175,9 +179,13 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   function defaultLineOffsetFor(ruby, layout) {
     return (ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset) ?? (ruby ? .6 : 0);
   }
+  // Both controls and the renderer use the same signed adjustment from 1.95 em.
+  function lineOffsetFor(settings, ruby=false, layout) {
+    const room = ruby && settings.lineHeightMode !== 'pitch' ? .6 : 0;
+    return Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : defaultLineOffsetFor(ruby, layout);
+  }
   function lineHeightFor(settings, ruby=false, layout) {
-    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + (ruby ? .6 : 0) : defaultLineOffsetFor(ruby, layout);
-    return Math.max(.05, 1.95 + offset);
+    return Math.max(.05, 1.95 + lineOffsetFor(settings, ruby, layout));
   }
   function insets(settings, scale=1) {
     const x=settings.paddingX*scale,y=settings.paddingY*scale;
@@ -284,5 +292,5 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!dark) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });

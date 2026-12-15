@@ -170,8 +170,26 @@ static bool LayoutReplay(){
   matrix.m[12]+=30;
   replayTime+=100;
   Render(nullptr,nullptr,nullptr,nullptr);
-  Removed(&panel,L"");
   if(records.size()!=2||reads!=2||records.back().find(L"410,244,510,304")==std::wstring::npos)return false;
+  // Scene changes may collect the panel without calling RemoveAllChoiceButtons.
+  // Retire the caption on the wire, not just in the layout cache.
+  auto target=meta.target;
+  meta.target=[](uintptr_t h)->void*{return h==(uintptr_t)&panel?nullptr:reinterpret_cast<void*>(h);};
+  wchar_t address[32];swprintf_s(address,L"%p",&panel);
+  const std::wstring clear=L"ToMe_NANICHOICE clear\t"+std::wstring(address);
+  records.clear();
+  for(int i=0;i<2;++i){replayTime+=100;Render(nullptr,nullptr,nullptr,nullptr);}
+  if(records!=std::vector<std::wstring>{clear}){puts("FAIL expired panel did not clear its captions exactly once");return false;}
+  // An address can be reused before the next canvas callback. End the
+  // old panel before the new add, even if its caption and id are unchanged.
+  Added(&panel,L"a",L"看守");
+  records.clear();
+  Added(&panel,L"a",L"看守");
+  if(records!=std::vector<std::wstring>{clear}){puts("FAIL panel reuse kept the expired caption");return false;}
+  meta.target=target;
+  replayTime+=100;Render(nullptr,nullptr,nullptr,nullptr);
+  if(records.size()!=2||records.back().find(L"ToMe_NANICHOICE box\t")!=0)return false;
+  Removed(&panel,L"");
   Catalog::lineAt=offsetof(Character,line);Catalog::indexAt=offsetof(Character,index);
   Catalog::visibleAt=offsetof(Character,visible);
   static Catalog::Page page{};

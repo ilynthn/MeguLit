@@ -18,18 +18,25 @@
  // treat it as a plain click so the app's own router handles it (user, 2026-11-02).
  document.addEventListener('click',e=>{if(!(e.shiftKey||e.ctrlKey||e.metaKey))return;const a=e.target instanceof Element&&e.target.closest('a[href]');if(!a)return;let same=false;try{same=new URL(a.href,location.href).origin===location.origin;}catch{}if(!same)return;e.preventDefault();e.stopImmediatePropagation();a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));},true);
  document.addEventListener('auxclick',e=>{if(e.button===1&&e.target instanceof Element&&e.target.closest('a[href]'))e.preventDefault();},true);
- // Prevent label default activation (row text), while preserving switch-track clicks (label.switch wraps only the switch) and keyboard activation
+ // The two-column switch cells in Alt+T use the whole label as the hit target.
+ // Keep the track-only behaviour for other settings rows and never forward clicks by hand.
  document.addEventListener('click',e=>{
   const target=e.target;if(!(target instanceof Element))return;
   if(target.closest('.media-header .synopsis-text')){e.stopPropagation();return;}
   const label=target.closest('label'),input=label&&(label.querySelector('input[type=checkbox]')||(label.htmlFor?document.getElementById(label.htmlFor):null));
+  if(label?.closest('.megulit-cn-dialog .megulit-menu-content :is(.megulit-ac-switches,.mg-switches,.megulit-emb-rows,.megulit-log-toggles,.mg-anki-group)'))return;
   if(input?.type==='checkbox'&&target!==input&&!label.matches('.switch')&&!target.closest('button,a,select,textarea,input'))e.preventDefault();
  },true);
  function apply(){
   for(const [selector,key]of [['[name=galRelocateWaitMarker]','move'],['[name=galHideWaitMarker]','hide'],['[data-hook-pref=hookHide]','hook'],['[data-hook-pref=hookAutoStart]','auto']]){
    for(const input of document.querySelectorAll(selector)){const label=input.closest('label');if(label){const tip=text(key);if(label.title!==tip)label.title=tip;input.setAttribute('aria-description',tip);if(!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}}
   }
-  for(const input of document.querySelectorAll('.megulit-cn-dialog input[type=checkbox]')){const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}
+  // Apply the settings switch to the original inputs, including late-mounted menu sections.
+  for(const input of document.querySelectorAll('.megulit-cn-dialog input[type=checkbox]')){
+   if(!input.classList.contains('switch'))input.classList.add('switch');
+   if(!input.hasAttribute('role'))input.setAttribute('role','switch');
+   const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());
+  }
   for(const scan of document.querySelectorAll('.megulit-cn-dialog details:has([name=galScanX])')){const summary=scan.querySelector(':scope>summary');if(summary){summary.dataset.noI18n='';if(summary.textContent!==text('scan'))summary.textContent=text('scan');summary.title=text('scanTip');}}
   for(const mode of document.querySelectorAll('[data-hook-mode]')){const summary=mode.closest('.megulit-hook-main')?.querySelector('[data-hook-summary]');if(summary&&summary.title!==mode.textContent)summary.title=mode.textContent;}
   // The colour field's own copy button is wanted (user, 2026-11-02); other copy buttons stay removed.

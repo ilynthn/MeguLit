@@ -6,11 +6,11 @@
 html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7):not(#mgc8){
 
 /* ---------- keyboard focus: gilt ring + ground halo, the only use of gold ---------- */
-& body :is(button,summary,a,[role=button],[role=tab],[role=switch],input,select,textarea,.select-trigger):focus-visible:not(.titlebar *):not(.settings-search):not(:is(.cm-search,.esr-q,.gl-q,.sp-q,.lp-search,.sc-search,.ag-search) input){
+& body :is(button,summary,a,[role=button],[role=tab],[role=switch],input,select,textarea,.select-trigger):focus-visible:not(.titlebar *):not(.settings-search):not(:is(.cm-search,.esr-q,.gl-q,.sp-q,.lp-search,.sc-search,.ag-search,:where(.field-manage)>.field-search) input){
  outline:var(--mgc-focus)!important;outline-offset:2px!important;box-shadow:var(--mgc-focus-halo)!important}
 
 /* search fields that draw their own focus on the wrapper (capsule or underline): the input never gets a second ring */
-& body :is(.cm-search,.esr-q,.gl-q,.sp-q,.lp-search,.sc-search,.ag-search) input:focus-visible{outline:none!important;box-shadow:none!important}
+& body :is(.cm-search,.esr-q,.gl-q,.sp-q,.lp-search,.sc-search,.ag-search,:where(.field-manage)>.field-search) input:focus-visible{outline:none!important;box-shadow:none!important}
 
 /* ---------- buttons ---------- */
 & body :is(button.secondary,.g-btn:not(.primary),button.alt,.setting-link,.leaderboard-leave,.about-update,.about-link,.guide-chip,.reader-notice-actions>button,.lb-mychip,.rw-album-btn,.dev-notice-form>button,.lv-dialog footer button:not(.primary)):not(.icon-button):not(.switch):not(.select-trigger):not(.danger-outline):not(.danger):not(.titlebar *){
@@ -153,18 +153,6 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  box-shadow:inset 0 0 0 1px var(--mgc-line),0 -10px 0 0 #16121a,0 16px 18px -16px rgba(0,0,0,.85)!important}
 &[data-theme=light] body .main .settings-content .sp-preview{box-shadow:inset 0 0 0 1px var(--mgc-line),0 -10px 0 0 var(--mgc-ground),0 16px 18px -16px rgba(60,30,20,.3)!important}
 
-/* ---------- switch: a rounded rail with a diamond knob ---------- */
-& body input.switch[type=checkbox]{
- appearance:none!important;-webkit-appearance:none!important;position:relative;flex:none;width:42px!important;height:22px!important;margin:0;border-radius:11px!important;
- background:color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important;box-shadow:none!important;cursor:pointer;
- transition:background-color var(--mgc-t) var(--mgc-ease),border-color var(--mgc-t)!important;
- &::before{content:""!important;position:absolute!important;top:4px!important;left:5px!important;width:12px!important;height:12px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink-2)!important;box-shadow:none!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
- &::after{content:none!important;display:none!important}
- &:hover:not(:disabled){border-color:var(--mgc-ink)!important}
- &:checked{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important}
- &:checked::before{transform:translateX(19px) rotate(45deg)!important;background:#fff!important}
- &:disabled{border-style:dashed!important;opacity:.5}
-}
 /* the library's three-LED view switch is not an on/off toggle: keep it out of the red checked fill (user 2026-11-14) */
 & body .library-wall-toggle:not(.library-view-leds){border-radius:11px!important;
  &[aria-checked=true],&.on,&.active{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important}}
@@ -210,14 +198,16 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 & body .settings-content .settings-row .setting-slider input[type=number],& body .settings-content .settings-row>input[type=number]{border-radius:var(--r-pill)!important;font-family:var(--mgc-mono)!important}
 & body :is(.settings-content,.lookup-form,.page-tools,.input-group,dialog,.dev-notice-form,.key-panel) textarea{border-radius:var(--r-card)!important}
 
-/* ---------- slider: a 2px rail, crimson travelled, diamond thumb ---------- */
+/* ---------- slider: a 2px rail, crimson travelled, diamond thumb ----------
+   2026-12-15 (owner: 所有拉条的菱形缩小): the thumb box stays 15px so the grab area, range and step are unchanged; a 3px transparent
+   border keeps the painted diamond to 9px (about 13px corner to corner; Alt+T uses the same box and border) and an inset ring draws its gold edge. */
 & body :is(.settings-content,.megulit-crop,.panel,dialog,.main) input[type=range]{
  background:linear-gradient(to right,var(--mgc-red) 0 var(--range-fill,0%),var(--mgc-line) var(--range-fill,0%) 100%) center/100% 2px no-repeat!important;
- &::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-6px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink)!important;border:1px solid var(--mgc-gold)!important;box-shadow:none!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
- &:hover::-webkit-slider-thumb{transform:rotate(45deg) scale(1.15)!important;background:#fff!important;border-color:var(--mgc-red)!important;box-shadow:0 0 0 2px var(--mgc-ground),0 0 0 3px var(--mgc-red)!important}
- &:active::-webkit-slider-thumb{transform:rotate(135deg) scale(1.3)!important;background:var(--mgc-red)!important;border-color:#fff!important}
+ &::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-6px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink) padding-box!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-gold)!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
+ &:hover::-webkit-slider-thumb{transform:rotate(45deg) scale(1.15)!important;background:#fff padding-box!important;border-color:transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important;filter:drop-shadow(0 0 2px var(--mgc-red))}
+ &:active::-webkit-slider-thumb{transform:rotate(135deg) scale(1.3)!important;background:var(--mgc-red) padding-box!important;border-color:transparent!important;box-shadow:inset 0 0 0 1px #fff!important}
  &:disabled{opacity:.4}
- &:disabled::-webkit-slider-thumb{background:transparent!important;border:1px dashed var(--mgc-ink-3)!important}
+ &:disabled::-webkit-slider-thumb{background:transparent!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-ink-3)!important;filter:none}
 }
 
 /* ---------- popups: select list, context menu, settings search results ---------- */

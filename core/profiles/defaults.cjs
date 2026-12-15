@@ -124,23 +124,20 @@ module.exports={
   /* while the glyph layer blanks the selected writable stream, a line not yet seen hidden is drawn by the reader (false = the
      kernel: the game draws it itself until a hidden glyph comes back) */
   drawWhileBlanking:false,
-  /* the Japanese stays on the game's text place and its translation only grows down (smaller by at most 15 %); false = the
-     kernel: a translation that does not fit above the game's button strip moves the block up */
+  /* Keep the Japanese origin measured by the game. Otherwise an anchored Japanese
+     line itself can move up to clear the game UI. Translation never moves the source. */
   translationGrowsDown:false,
-  /* rows (of the line's glyph height) kept free above the client's bottom for the game's own buttons when a placed line's
-     translation is fitted (text-place.js); 0 = a game with nothing under its text box uses the whole height */
+  /* Legacy profile field. Every translation placement now uses translationButtonRows. */
   bottomReserveLines:1.3,
-  /* rows (of the game's glyph height) above the client's bottom that the game's own buttons take under a box line: a translation
-     that reaches into them while the monitor has room below goes below the window (text-place.js). The kernel's 1.5 is 千恋＊万花's
-     strip (its box keeps a free third row); a game whose buttons start higher sets its own (CHAOS;CHILD: AUTO/SKIP 2 rows up) */
+  /* Unavailable rows above the client bottom, in game glyphs or the reader's Japanese size.
+     0 uses the full client. CHAOS;CHILD declares 2 for AUTO/SKIP. */
   translationButtonRows:1.5,
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
-  /* a translation that does not fit under its Japanese in the reader's own box may go above the Japanese (game-fit.js); false = it
-     never leaves its place under the Japanese: with 译文超出窗口边缘自动缩小 on it is made smaller (down to 55 % of the Japanese size),
-     then set tighter, then given wider rows, and what is still left runs over the box's lower edge; with it off it keeps the user's
-     size, spacing and width */
+  /* Scroll under the Japanese while one whole row fits, otherwise above. With auto-shrink on,
+     false enables the engine's compact layout trials (55 % Japanese-size floor, tighter pitch,
+     wider measure) before scrolling. Both settings keep the translation in the game client. */
   translationAbove:true,
   /* the user's 译文换行宽度 (% of the game client) in the reader's own box (game-fit.js): false = the kernel: the translation never runs
      past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
@@ -473,6 +470,10 @@ module.exports={
   thresholds:{settleMs:300,shownRate:0.9,stablePx:0,cnOverlapPx:2,lineMs:700,burstMs:300,calibGapMs:1000,calibWatchMs:2500,choiceMs:3000,staleChars:4,preflightMs:1500},
  },
 };
+// Local Alt+T appearance, owned by GameStyleSync. Keep personal preferences out of engine and Seed diffs.
+Object.defineProperty(module.exports,'localCapsule',{value:Object.freeze({
+ capsuleSize:'m',capsuleOpacity:.6,capsuleExpand:'hover'
+})});
 
 // Local text preferences travel with the work's style, never with a shared engine/game diff.
 // Keep them out of the enumerable tree cloned by profileFor and exported to The Seed.
