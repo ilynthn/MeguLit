@@ -16,11 +16,18 @@ const {startEdge,startService,startWeb}=require('./library-views-perf.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 
-async function openApp(t,section='general'){
+/* a flat one-colour PNG */
+function flatPng(w,h,rgb){const zlib=require('node:zlib'),chunk=(type,data)=>{const len=Buffer.alloc(4),sum=Buffer.alloc(4),body=Buffer.concat([Buffer.from(type),data]);len.writeUInt32BE(data.length);sum.writeUInt32BE(zlib.crc32(body));return Buffer.concat([len,body,sum]);};
+ const row=Buffer.concat([Buffer.from([0]),Buffer.alloc(w*3).map((_,i)=>rgb[i%3])]),head=Buffer.alloc(13);head.writeUInt32BE(w);head.writeUInt32BE(h,4);head[8]=8;head[9]=2;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',zlib.deflateSync(Buffer.concat(Array(h).fill(row)))),chunk('IEND',Buffer.alloc(0))]);}
+
+/* home: [r,g,b] saves a flat picture of that colour as the home background, the way 主页背景 → 选择图片 does, before the page opens */
+async function openApp(t,section='general',{home=null}={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-settings-visual-'));process.env.MEGULIT_WORK=root;
  fs.mkdirSync(path.join(root,'data'),{recursive:true});fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language:'zh'}));
  const service=startService(root);let server,browser;
  t.after(async()=>{await browser?.stop();server?.close();await service.stop();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ if(home){const file=path.join(root,'home.png');fs.writeFileSync(file,flatPng(320,180,home));await service.call({action:'asset_set',slot:'home',path:file});}
  server=await startWeb(service);browser=await startEdge(path.join(root,'edge'));
  /* a headless page counts as an unfocused window, which MeguLit draws dimmed */
  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
@@ -110,10 +117,13 @@ test('常规与外观: a colour reset is a small icon that only shows while the 
 });
 
 test('背景变暗 at 0 shows the home picture at its own brightness, and 71 darkens it',{skip:!hasEdge,timeout:180000},async t=>{
- const {browser}=await openApp(t);
- /* a flat picture of known brightness behind the home page */
- await browser.evaluate(`(async()=>{await __megulitTest.navigate('home');await __sleep(1500);__quiet();const c=document.createElement('canvas');c.width=320;c.height=180;const x=c.getContext('2d');x.fillStyle='rgb(190,170,150)';x.fillRect(0,0,320,180);
-  const layer=document.querySelector('.app-backdrop');layer.style.setProperty('--home-image','url('+c.toDataURL()+')');layer.style.setProperty('--home-image-size','cover');return 1;})()`);
+ /* a flat picture of known brightness is the home background. 2026-12-14 (CI #2325): the test used to paint its own picture
+    1.5 s after opening home; on a slow runner the page's own background (the default picture, loaded and painted when it
+    arrives) landed after that and covered it, so both 背景变暗 values measured the dark default picture (19.1 / 22.2).
+    Now the page paints the saved picture itself, and the test waits for that paint */
+ const {browser}=await openApp(t,'general',{home:[190,170,150]});
+ await browser.evaluate(`(async()=>{await __megulitTest.navigate('home');__quiet();
+  await __wait(()=>(document.querySelector('.app-backdrop')?.style.getPropertyValue('--home-image')||'').startsWith('url('),'the home picture');return 1;})()`);
  const luma=async(dim,glass)=>{await browser.evaluate(`(async()=>{dispatchEvent(new CustomEvent('megulit-background-preview',{detail:{dim:${dim}}}));
    ${glass?"document.documentElement.style.setProperty('--glass-a','0');document.documentElement.style.setProperty('--glass-b','0px');":''}await __sleep(700);__quiet();await __sleep(300);return 1;})()`);
   const shot=await browser.send('Page.captureScreenshot',{format:'png',clip:{x:600,y:450,width:500,height:300,scale:1}});

@@ -2060,10 +2060,65 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
      Deactivate("self-test");
      lock(off){if(nativeOn[T.Key()])return false;}}
     finally{EmbedSyncDispatch=prevDispatch;FlushEmbedSync();}}
-   return true;}
+   reset();return HideOnlySyncSelfTest(nativeOn);}
   finally{EmbedSyncDispatch=prevDispatch;FlushEmbedSync();Thread.Sleep(200);lock(Gate){MemoAnswers.Clear();MemoState="";}_Luna_EmbedCallback=cb;_Luna_UseEmbed=ue;UnsafeFileFor=null;SessionFileFor=null;MemorySaved=memory;Connected=conn;EngineDialogHidden=hidden;Enabled=en;ReplacementEnabled=rep;SkipHeld=skip;HookTarget.ChineseText=chinese;ReplacementCallback=callback;ReceivedText=received;LastReplaceAt=replaceAt;
    lock(Gate){Selected=was;Candidates.Clear();foreach(var kv in cands)Candidates[kv.Key]=kv.Value;JaTwins.Clear();foreach(var k in twins)JaTwins.Add(k);JaTwinHits.Clear();foreach(var kv in hits)JaTwinHits[kv.Key]=kv.Value;TwinCrowdSeen.Clear();UnitySiblings.Clear();LastEmbedAt=LastDecidedAt=DateTime.MinValue;LastEmbedText="";LastEmbedCovered=false;BurstRun=0;}
    lock(UnsafeMemoGate)UnsafeMemo=null;try{File.Delete(file);}catch{}try{File.Delete(session);}catch{}}}
+ // Exercise the native switch, not just WantEmbed: an engine can be
+ // eligible for hiding and still be left off after a label or preflight.
+ static bool HideOnlySyncSelfTest(Dictionary<string,bool> nativeOn) {
+  const string code="HAXC:-14@25900:BGI.exe",line="「今日はいい天気ですね。」";
+  var text=new ThreadParam{processId=Pid,addr=0x425900,ctx=0x2884b,ctx2=0x19d434};
+  var name=new ThreadParam{processId=Pid,addr=0x425900,ctx=0x2884b,ctx2=0x19d224};
+  var gdi=new ThreadParam{processId=Pid,addr=0x5100,ctx=0x24};
+  var process=BoundProcess;bool cached=GlyphCached,quote=QuoteOpen;
+  Func<ThreadParam,bool> on=t=>{bool v;return nativeOn.TryGetValue(t.Key(),out v)&&v;};
+  Func<string,bool> fail=why=>{Console.Error.WriteLine("FAIL hide-only sync: "+why);return false;};
+  try {
+   BoundProcess="BGI";QuoteOpen=false;
+   lock(Gate){
+    Candidates[text.Key()]=new Candidate{tp=text,code=code,name="BGI"};
+    Candidates[name.Key()]=new Candidate{tp=name,code=code,name="BGI",role=2};
+    Candidates[gdi.Key()]=new Candidate{tp=gdi,code="HBXN-20*0@3D1F7:Game.exe",name="Ciel"};
+   }
+   Select(text.Key(),false);
+   if(!Candidates[text.Key()].hideOnly||Candidates[text.Key()].gdiProbe||on(text)||on(name))return fail("no dialogue before confirmation");
+   Deactivate("reader-preflight");
+   OutputFrame(code,"BGI",text,"ロード",0);
+   ReplacementEnabled=true;Select(text.Key(),false);
+   if(on(text)||on(name))return fail("a label is not dialogue");
+   GlyphLine(line);FlushEmbedSync();
+   if(!on(text)||on(name))return fail("after preflight only the confirmed BGI body should be hidden");
+   OutputFrame(code,"BGI",text,"ロード",0);
+   if(on(text)||on(name))return fail("a menu must release the body stream");
+   GlyphLine(line);FlushEmbedSync();
+   if(!on(text)||on(name))return fail("next scene should restore dialogue hiding");
+   Deactivate("self-test");GlyphLine(line);FlushEmbedSync();
+   if(on(text)||on(name))return fail("read mode must not arm a stream");
+
+   // Delay native delivery until the selected stream has changed.
+   ReplacementEnabled=true;Select(text.Key(),false);
+   OutputFrame(code,"BGI",text,"ロード",0);
+   var queued=new List<Action>();
+   EmbedSyncDispatch=work=>queued.Add(work);
+   GlyphLine(line);
+   Select(gdi.Key(),false);
+   EmbedSyncDispatch=null;
+   foreach(var work in queued)work();
+   FlushEmbedSync();
+   if(queued.Count!=1||on(text)||on(name)||on(gdi))return fail("stale BGI work must not arm either stream");
+   // A regular GDI probe still uses its own gate. Cached glyphs leave
+   // the existing GDI path in charge of hiding the confirmed dialogue.
+   GlyphCached=true;GlyphLine(line);Probe();FlushEmbedSync();
+   if(!on(gdi)||on(text)||on(name))return fail("ordinary GDI dialogue must still hide");
+   Deactivate("self-test");
+   return !on(gdi)&&!on(text)&&!on(name);
+  } finally {
+   EmbedSyncDispatch=null;
+   BoundProcess=process;GlyphCached=cached;QuoteOpen=quote;
+   lock(Gate){DialogueHideReady.Remove(text.Key());DialogueHideReady.Remove(gdi.Key());}
+  }
+ }
  public static bool LabelEmbedSelfTest(){return !LabelStopsEmbed(new Candidate{embed=true})&&LabelStopsEmbed(new Candidate{embed=true,gdiProbe=true})&&LabelStopsEmbed(new Candidate{embed=true,hideOnly=true})&&LabelStopsEmbed(new Candidate{embed=false})&&LabelStopsEmbed(null)&&EmbedTextPolicy.HideSpoken("たばこと")=="　　　　"&&EmbedTextPolicy.HideSpoken("屋上と")=="　　　"&&QuoteState("「やっぱり……いい女には、",false)&&QuoteState("屋上と",true)&&!QuoteState("ヒラヒラ服だわね……」",true)&&!QuoteState("　地の文。",false)&&EmbedTextPolicy.QuotedPiece("屋上と")&&!EmbedTextPolicy.QuotedPiece("■自動車（車内")&&!EmbedTextPolicy.QuotedPiece("bgm01")&&EmbedTextPolicy.Hide("たばこと")==""&&EmbedTextPolicy.Hide("ロード")=="";}
  static bool HideStreamAllowed(bool writable,bool dialogue,bool chinese){return !chinese&&(writable||dialogue);}
  public static bool ShortHideSelfTest(){string saved=Selected,key="self-test-dialogue";bool existed=DialogueHideReady.Contains(key);try{Selected=key;DialogueHideReady.Remove(key);if(HideDialogueLine("はい"))return false;DialogueHideReady.Add(key);if(!(HideDialogueLine("はい")&&HideDialogueLine("「はい」")&&HideDialogueLine("……")&&!HideDialogueLine("ロード")&&!HideDialogueLine("最初から")))return false;/* a line the game writes as noise (沙耶の唄, recorded): hidden once the stream has spoken two readable lines, as the front end draws it; labels stay */int run=SelectedReadableRun;try{string noise="『ナニﾖｸC。凬5ﾕーとシタコトナﾁw蚪/1ノガソンwP1麓ﾃ思議？』";SelectedReadableRun=2;if(!HideDialogueLine(noise)||HideDialogueLine("ロード")||HideDialogueLine("最初から")||HideDialogueLine("bgm01.ogg"))return false;SelectedReadableRun=0;if(HideDialogueLine(noise)!=IsDialogueText(noise))return false;DialogueHideReady.Remove(key);SelectedReadableRun=2;if(HideDialogueLine(noise)!=IsDialogueText(noise))return false;return true;}finally{SelectedReadableRun=run;}}finally{Selected=saved;if(!existed)DialogueHideReady.Remove(key);}}
@@ -2624,7 +2679,20 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileGlyphTrial||!GlyphAllOk("七行目。")||GlyphTrialText!="七行目。")return false;
    if(GlyphLineStandDown(writable))return false;
    return true;}catch{return false;}finally{GlyphProven=p;GdiFontSeen=g;GlyphAllFailed=f;GlyphCached=c;GlyphAllNoted=n;GlyphAllFailedVersion=fv;GlyphVersion=gv;GlyphTrialAt=ta;GlyphTrialText=tt;GlyphFile=file;}}
- static void GlyphLine(string text){FlushFit();if(GpuLittlecheeseLine(text))return;if(!HideDialogueLine(text)){GlyphOff();return;}bool first=false;lock(Gate){if(Selected!="")first=DialogueHideReady.Add(Selected);}if(first)ThreadPool.QueueUserWorkItem(_=>Probe());if(HookTarget.ChineseText){GlyphOff();return;}if(SkipHeld){GlyphOff();return;}/* 2026-11-15 a line no one can read stays the game's own (EmbedTextPolicy.Unreadable) */string selCode;lock(Gate){Candidate sc;selCode=Selected!=""&&Candidates.TryGetValue(Selected,out sc)?sc.code:"";}if(EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2&&!EmbedTextPolicy.EngineText(selCode)){Diagnostic("unreadable line left to the game chars="+(text??"").Length);GlyphOff();return;}GpuLine(text);if(GlyphWanted()&&!GlyphLineDisabled()){lock(GlyphGate){GlyphSent=true;}GlyphSend("LINE "+System.Text.RegularExpressions.Regex.Replace(text??"",@"[\r\n\u2028\u2029]+"," "));}else GlyphFontOff();}
+ // A label or preflight can leave a hide-only stream switched off.
+ // On the first confirmed line, queue that stream by key. The existing
+ // reconciler rechecks selection and permissions at delivery time.
+ static void ConfirmDialogueHide(){
+  lock(Gate){
+   Candidate c;
+   if(Selected==""||!DialogueHideReady.Add(Selected)||!Candidates.TryGetValue(Selected,out c))return;
+   if(c.gdiProbe){ThreadPool.QueueUserWorkItem(_=>Probe());return;}
+   if(!c.hideOnly)return;
+   MarkEmbedDirty(Selected);
+  }
+  ScheduleEmbedSync();
+ }
+ static void GlyphLine(string text){FlushFit();if(GpuLittlecheeseLine(text))return;if(!HideDialogueLine(text)){GlyphOff();return;}ConfirmDialogueHide();if(HookTarget.ChineseText){GlyphOff();return;}if(SkipHeld){GlyphOff();return;}/* 2026-11-15 a line no one can read stays the game's own (EmbedTextPolicy.Unreadable) */string selCode;lock(Gate){Candidate sc;selCode=Selected!=""&&Candidates.TryGetValue(Selected,out sc)?sc.code:"";}if(EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2&&!EmbedTextPolicy.EngineText(selCode)){Diagnostic("unreadable line left to the game chars="+(text??"").Length);GlyphOff();return;}GpuLine(text);if(GlyphWanted()&&!GlyphLineDisabled()){lock(GlyphGate){GlyphSent=true;}GlyphSend("LINE "+System.Text.RegularExpressions.Regex.Replace(text??"",@"[\r\n\u2028\u2029]+"," "));}else GlyphFontOff();}
  /* 2026-11-15 (沙耶の唄: every LINE to the GPU layer was followed by OFF): a game whose glyphs the font layer cannot blank (GlyphCached, learned
     once and saved) turned the font layer off per line through GlyphOff, which also disarmed layer 4. Only the font layer goes off here. */
  static void GlyphFontOff(){bool was;lock(GlyphGate){was=GlyphSent;GlyphSent=false;}if(was)GlyphSend("OFF");}
