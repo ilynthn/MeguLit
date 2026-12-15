@@ -82,7 +82,7 @@ test('wrong editions, changed branches, controls, missing script IDs and mixed e
   (_,list)=>list[5].parameters[1]++,
   (_,list)=>list[2].parameters[0]+='\\V[42]',
   files=>files['Map001.json'].events[1].id++,
-  (_,list)=>{for(const row of list.filter(c=>c.code===405).slice(0,4))row.parameters[0]=text.ko[0];},
+  (_,list)=>{list.find(c=>c.code===405).parameters[0]=text.ko[0];},
   (_,list)=>list[4].parameters[1]='mismatch'
  ].forEach((change,i)=>pack(path.join(f.dir,'other'+i),'fr',change));
  const state=await f.inspect();assert.deepEqual(state?.languages,[]);

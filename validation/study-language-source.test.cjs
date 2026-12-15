@@ -11,7 +11,7 @@ const {zip}=require('./helpers/engine-fixtures.cjs');
 const dbs=require('./helpers/siglus-dbs-table.cjs');
 const {ScriptLineSync}=require('../core/script-line-sync.cjs');
 const study=require('../services/study-dialogue.cjs');
-const {text:texts,commands}=require('./helpers/study-rpg-script.cjs');
+const {text:texts,story,commands}=require('./helpers/study-rpg-script.cjs');
 test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
 function rpg(code,edit=()=>{}){
  const list=commands(code,'王子');
@@ -293,15 +293,13 @@ test('modified rows, missing choices and another publisher build cannot fill a m
  const members=files=>new Map(Object.entries(files).map(([name,value])=>[name.split('/').at(-1),Buffer.from(value)]));
  for(const bad of [
   rpg('fr'),rpg('en'),rpg('ko',files=>files['System.json'].versionId++),
-  rpg('ko',(_,list)=>{for(const row of list.filter(c=>c.code===405).slice(0,4))row.parameters[0]='...';}),
+  rpg('ko',(_,list)=>{list.find(c=>c.code===405).parameters[0]=story.fr;}),
   rpg('ko',(_,list)=>list[1].parameters[4]='別人'),rpg('ko',(_,list)=>list.splice(6,1)),
   rpg('ko',(_,list)=>list[3].parameters[0].pop()),rpg('ko',(_,list)=>list[4].parameters[0]=1),
   rpg('ko',(_,list)=>list.push({...list[2]}))
  ])assert.throws(()=>local.extract(members(bad),'ko'));
  const lines=local.extract(members(rpg('ko')),'ko');
- assert.deepEqual(lines.slice(0,3).map(line=>line.text),texts.ko);
- assert.equal(lines.length,4);
- assert.equal(lines[3].text.split('\n').length,20);
+ assert.deepEqual(lines.map(line=>line.text),[...texts.ko,story.ko]);
 });
 test('cleanup refuses a replaced file, an extra file or a sidecar altered after verification',async t=>{
  const f=demo(t);f.site(true,rpg('ko'));

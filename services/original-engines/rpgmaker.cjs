@@ -333,26 +333,23 @@ function launchPlan(dir,{originals,active}){
    scenes.push({name,...scene});files.set(name,tx.sha(bytes));
    shapes.push([name,tx.sha(eventShape(name,readJson(bytes))),scene.keys]);
   }
-  return {...evidence({dir:d,scenes}),files,d,edition:'rpgmaker:'+tx.sha(JSON.stringify(shapes)),
+  return {...evidence({scenes}),files,d,edition:'rpgmaker:'+tx.sha(JSON.stringify(shapes)),
    anchors:shapes.slice(0,2).map(([name,sha256])=>({file:rel(path.join(d,name)),sha256}))};
  }
  const first=readEdition(base);if(!first)return null;
  const {edition}=first,script=new Set(first.languages);
- // A short sample can identify the current language without establishing
- // a whole track. Only offer a switch between independently proven tracks.
- const confirmed=pack=>pack.languages.includes(pack.language);
  if(first.language)sources.set(first.language,first);
  for(const other of editions(dir,base)){
   let pack;try{pack=readEdition(other);}catch{continue;}
   if(!pack||pack.edition!==edition)continue;
   for(const code of pack.languages)script.add(code);
-  if(!confirmed(pack))continue;
+  if(!pack.language)continue;
   const prev=sources.get(pack.language);
   if(prev&&names.some(name=>pack.files.get(name)!==prev.files.get(name)))ambiguous.add(pack.language);
   else sources.set(pack.language,pack);
  }
  for(const code of ambiguous)sources.delete(code);
- const languages=confirmed(first)&&sources.has(first.language)&&sources.size>1?[...sources.keys()].sort():[];
+ const languages=sources.has(first.language)&&sources.size>1?[...sources.keys()].sort():[];
  function build(language){
   if(!languages.includes(language))throw Error('LAUNCH_LANGUAGE_UNAVAILABLE');
   const selected=sources.get(language),writes=[];
@@ -426,7 +423,7 @@ function launchPlan(dir,{originals,active}){
    const files=[...members.keys()].filter(DATA_FILE).sort();
    const read=(_,name)=>members.get(name);
    const other=readEdition(base,read,files);
-   if(!other||other.edition!==edition||!confirmed(other)||other.language===first.language||
+   if(!other||other.edition!==edition||!other.language||other.language===first.language||
       other.language!==language&&!(language==='zh-Hans'&&other.language==='zh'))throw Error('LAUNCH_SCRIPT_CONFLICT');
    const projected=scriptRows(models(other,read));
    if(!projected||projected.size!==rows.size)throw Error('LAUNCH_SCRIPT_CONFLICT');

@@ -154,7 +154,7 @@ function launchPlan(dir,{originals,active},manifest){
    if(column==null||column===declared.get(base))invalid();
    const files=[...members.keys()].filter(name=>/^text\d+\.dbs$/i.test(name));
    if(new Set(files.map(n=>n.toLowerCase())).size!==files.length)invalid();
-   const {observe,tally}=require('./script-language.cjs'),dialogue=tally(),result=[];
+   const {sample}=require('./script-language.cjs'),dialogue=[],result=[];
    let left=192<<20;
    const read=name=>engine.readDbs(members.get(name),name,{...limits,consume:n=>{if((left-=n)<0)invalid();}});
    const core=new Set(tables.map(t=>path.basename(t.file).toLowerCase()));
@@ -179,17 +179,13 @@ function launchPlan(dir,{originals,active},manifest){
     for(const r of local.entries){
      const row=byId.get(Number(r.id)),text=row[to];
      if(row[from]!==r.values.get(base)||row[speaker]!==r.speaker||!safeText(text,r.values.get(base)))invalid();
-     if(r.role==='b'&&lineDiffers(r,text)){
-      const found=new Set();
-      observe(text,found);
-      dialogue.count(found);
-     }
+     if(r.role==='b'&&lineDiffers(r,text))dialogue.push(text);
      result.push({id:r.id,branch:r.branch,text});
     }
    }
-   // Column declarations identify slots. The changed dialogue must itself
-   // confirm the requested language, independently of choices and menu text.
-   if(dialogue.result().language!==language.split('-')[0])invalid();
+   // Sample only the language of the changed dialogue. The bindings above
+   // are exhaustive, including every choice and every unsampled row.
+   if(sample(dialogue).language!==language.split('-')[0])invalid();
    return result;
   }
   return {edition,lines,extract};

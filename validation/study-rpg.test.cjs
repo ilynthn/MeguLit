@@ -54,17 +54,15 @@ for(const lang of Object.keys(samples))test('RPG uses verified '+lang+' event di
   assert.equal(d.hooks.scriptSync.languageRow(body,'body').lang,lang);
   assert.equal(d.hooks.scriptSync.languageRow(option,'choice').lang,lang);
 });
-test('a dominant RPG language below the track threshold can identify the current script but never enable a switch',async t=>{
+test('a short RPG keeps its dominant language and a conflicting copy still prevents switching',async t=>{
   const d=demo(t);
-  const short=(_,list)=>{list.find(c=>c.code===405).parameters[0]='...';};
-  pack(d.dir,'en',short);
+  pack(d.dir,'en');
   pack(path.join(d.dir,'translations','ko'),'ko');
   const inventory=launch.inventory(d.ctx);
   assert.equal(inventory.current,'en');
-  assert.deepEqual(inventory.scriptLanguages,['ko']);
-  assert.deepEqual(inventory.languages,[]);
-  // A sibling in the same language cannot certify the running copy.
-  pack(path.join(d.dir,'translations','en'),'en');
+  assert.deepEqual(inventory.scriptLanguages,['en','ko']);
+  assert.deepEqual(inventory.languages,['en','ko']);
+  pack(path.join(d.dir,'translations','en'),'en',(_,list)=>{list[2].parameters[0]='Stop here!';});
   assert.deepEqual(launch.inventory(d.ctx).languages,[]);
   assert.equal(await launch.begin({...d.ctx,language:'ko'},d.dir),null);
 });
