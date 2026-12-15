@@ -135,8 +135,8 @@ test('中文把序言编为第一章，章号相同也要按内容还原前四�
     }
   }
   t.diagnostic(JSON.stringify({ correct, wrong }));
-  assert.ok(correct >= 670);
-  assert.ok(wrong <= 25);
+  assert.ok(correct >= 815);
+  assert.ok(wrong <= 15);
   assert.equal(Object.keys((await page(4)).sentences).length, 0);
 });
 
@@ -172,7 +172,7 @@ for (const [description, i, keys] of [
     const { sentences, joined } = await pair(t, [originals[i]], [translated[i]])(0);
     for (const key of keys) {
       const [p, start, end] = books[i].expected[key];
-      assert.equal(sentences[joined[key] || key], books[i].zh[p].slice(start, end), key);
+      assert.equal(sentences[joined?.[key] || key], books[i].zh[p].slice(start, end), key);
     }
     if (keys.includes('180:37')) assert.equal(sentences['181:0'], undefined);
   });
@@ -182,4 +182,45 @@ test('同段译文调换语序时，点读仍取到各自的译文', async t => 
   const result = await pair(t, [['夜', ['銀色の羅針盤が回った。夕凪図書館の扉を開けた。']]],
     [['夜', ['我推开了夕凪图书馆的大门。银色的罗盘转动了。']]])(0);
   assert.deepEqual(result.sentences, { '0:0': '银色的罗盘转动了。', '0:11': '我推开了夕凪图书馆的大门。' });
+});
+
+test('中文截掉末段时，不把上一段的译文移到末句，也不判为完整', async t => {
+  const { zh } = books[3];
+  const result = await pair(t, [originals[3]], [[titles[3][1], zh.slice(0, -1)]])(0);
+  assert.equal(result.perfect, false);
+  for (const key of ['40:0', '40:3', '40:7']) assert.ok(result.missing.includes(key), key);
+  assert.equal(result.sentences['39:67'], '在無畏者的面前就有路。');
+  assert.equal(result.sentences['40:7'], undefined);
+});
+
+test('原译本漏掉的一句不能借相邻句的单字判完整，后文六句合译仍能对上', async t => {
+  const { sentences, joined, missing, perfect } = await pair(t, [originals[3]], [translated[3]])(0);
+  assert.equal(perfect, false);
+  assert.deepEqual(missing, ['26:136']);
+  const [p, start, end] = books[3].expected['30:303'];
+  for (const key of ['30:303', '30:322', '30:339', '30:354', '30:407', '30:436']) {
+    assert.equal(sentences[joined?.[key] || key], books[3].zh[p].slice(start, end));
+  }
+});
+
+test('同段删去一句中文时，保留相邻译文并让原句可以补译', async t => {
+  const { zh, expected } = books[0];
+  const key = '1:21';
+  const [p, start, end] = expected[key];
+  const shortened = zh.slice();
+  shortened[p] = zh[p].slice(0, start) + zh[p].slice(end);
+  const page = pair(t, [originals[0]], [[titles[0][1], shortened]]);
+  const result = await page(0);
+  assert.equal(result.perfect, false);
+  assert.deepEqual(result.missing, [key]);
+  assert.equal(result.sentences['1:0'], zh[p].slice(0, start));
+  assert.equal((await page(0, { key, text: zh[p].slice(start, end) })).perfect, true);
+});
+
+test('两侧章号都错开时，中间无锚点的短对白不能套用同号章译文', async t => {
+  const numbered = list => list.map((body, i) => ['第' + (i + 1) + '章', body]);
+  const ja = numbered([books[0].ja, ['「はい。」', '「そう。」'], ['「おはよう。」', '「ありがとう。」'], books[1].ja]);
+  const zh = numbered([preface[1], books[0].zh, ['「是的。」', '「这样啊。」'], ['「早上好。」', '「谢谢你。」'], books[1].zh]);
+  const result = await pair(t, ja, zh)(2);
+  assert.deepEqual(result.sentences, { '0:0': '「早上好。」', '1:0': '「谢谢你。」' });
 });
