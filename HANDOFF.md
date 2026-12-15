@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记及打开所在目录 | #2351 | t3/unified-library-switch t3/unified-library-status-folder | 12-15 | 在做 |
 | 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 在做 #2349 |
 | Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 在做 |
 | 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 在做 |
