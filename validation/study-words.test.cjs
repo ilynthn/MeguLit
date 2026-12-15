@@ -5,7 +5,7 @@
    (lookup counts; looked-up surfaces never saved come back as lookup-only rows). Status picker and delete sit in the detail
    column; rows load in batches. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-study-words-'));process.env.MEGULIT_ROOT=root;
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-study-words-'));process.env.MEGULIT_WORK=process.env.MEGULIT_ROOT=root;
 const {dispatch}=require('../services/bridge.cjs'),{openStore}=require('../services/store.cjs');
 const web=f=>fs.readFileSync(path.join(__dirname,'..','web',f),'utf8');
 test.after(()=>{try{fs.rmSync(root,{recursive:true,force:true});}catch{}});
@@ -71,13 +71,50 @@ test('词典 results (MOJi and local) use the same layout: mountEntries, click t
  assert.match(web('detail-collect.css'),/\.study-words,\.dict-entries\)/);
 });
 
-test('词典 「加入 Anki」 goes through the in-game card path without game context',()=>{
- const bridge=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8'),reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');
- assert.match(bridge,/case 'dictionary_anki':\{if\(!runtime\)throw Error\('PERSISTENT_RUNTIME_REQUIRED'\)/);
- assert.match(bridge,/reader\.v4\('anki',\{dictionary:true,text:word/);
- assert.match(reader,/if\(args\.dictionary\)\{word\.sentence=String\(args\.sentence\|\|''\)/,'the card sentence is the passed example, never the word');
- assert.match(reader,/if\(config\.ankiGameMedia!==false&&!args\.dictionary\)\{/,'no game picture or voice');
- assert.match(reader,/let example=args\.dictionary\?\{\.\.\.args,text:''\}:args/,'no example line or saved sentence is written');
+test('词典 「加入 Anki」 goes through the in-game card path without game context',async t=>{
+ const {Reader}=require('../services/reader.cjs'),{Anki}=require('../core/anki.cjs');
+ const word='港',entry={id:9,spellings:[word],readings:['みなと']},notes=[],media=[];
+ const request={action:'dictionary_anki',word};
+ await assert.rejects(dispatch(request),/PERSISTENT_RUNTIME_REQUIRED/);
+ const runtime={config:()=>({ankiGameMedia:true,ankiAudio:false,ankiVoiceIsolate:false}),
+  learning:()=>({word:async args=>({surface:args.text,reading:'みなと',sentence:args.text,pitch:[]})})};
+ const reader=runtime.reader=Object.assign(Object.create(Reader.prototype),{root,runtime,gameId:'g1',
+  gal:{hooks:{state:{hookActive:true,hookSource:word,hookSequence:1}},gameFrame:async()=>'cGljdHVyZQ==',
+   gameMedia:async()=>({matched:true,audio:{data:Buffer.from('OggS'+'a'.repeat(40)).toString('base64')}})},
+  prepareMiningModel:async()=>{},invoke:async()=>({entries:[entry]}),sentenceTranslation:()=>({translation:'',translationSource:''})});
+ t.mock.method(Anki.prototype,'prepareModel',async()=>({available:['Word','Sentence','SentenceTranslation','Game','Screenshot','SentenceAudio'],owned:true}));
+ t.mock.method(Anki.prototype,'call',async(config,action,params)=>{
+  if(action==='createDeck')return 1;
+  if(action==='findNotes')return [];
+  if(action==='storeMediaFile'){media.push(params.filename);return params.filename;}
+  if(action==='addNote'){notes.push(params.note.fields);return 100+notes.length;}
+  throw Error('Unexpected Anki request '+action);
+ });
+ const db=openStore(root);t.after(()=>db.close());
+ const window={id:1,owner:'fixture'};
+ if(process.platform==='darwin')t.mock.method(require('../services/macos/capture.cjs'),'gameFrame',reader.gal.gameFrame);
+ const {id:screenshotId}=await reader.v4('ankiScreenshot',{},window);
+ for(const [sentence,translation] of [['',''],['港に着く','抵达港口']]){
+  await dispatch({...request,sentence,translation,screenshotId},runtime);
+  const card=notes.at(-1);
+  assert.equal(card.Word,word);
+  assert.equal(card.Sentence,sentence);
+  assert.equal(card.SentenceTranslation,translation);
+  assert.equal(card.Game,'');
+  assert.equal(card.Screenshot,'');
+  assert.equal(card.SentenceAudio,'');
+  assert.deepEqual(media,[]);
+  assert.equal(db.prepare('SELECT spelling FROM vocabulary WHERE id=?').get(entry.id).spelling,word);
+  assert.equal(db.prepare('SELECT count(*) n FROM examples WHERE word_id=?').get(entry.id).n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM saved_sentences').get().n,0);
+ }
+ // The same active line really does supply both media to an in-game card.
+ await reader.v4('anki',{text:word,start:0,end:1,entryId:entry.id,screenshotId},window);
+ assert.match(notes.at(-1).Screenshot,/megulit_p_/);
+ assert.match(notes.at(-1).SentenceAudio,/megulit_g_/);
+});
+
+test('词典 results offer the Anki action with the selected example',()=>{
  const app=web('app.js');assert.match(app,/api\('dictionary_anki',\{word:item\.spelling\|\|item\.reading,\.\.\.example\}\)/);
  assert.match(web('detail-collect.js'),/data-anki/);
 });
