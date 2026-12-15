@@ -62,7 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 修复うみねこのなく頃に（海猫鸣泣之时）EP1 日文版自动选到字体名、切流后叠字和无响应 | — | t3/nscripter-reading-stream-fix | 12-15 | 在做 |
 | Codex | 学习模式总开关和按作品记忆启动选项，只玩游戏按同发行版可用语言切换剧本并支持中断恢复 | — | t3/learning-mode-launch-choice、t3/launch-language-choice | 12-15 | 在做 |
 | Codex | 接手新版作品库视觉重做，调整两行顶栏、左栏类型多选和时钟、搜索与筛选布局，保留旧版样式 | — | t3/library-visual-redesign | 12-15 | 在做 |
-| Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记、打开目录和按作品类型细分筛选、动态收藏夹 | #2351 #2353 | t3/unified-library-switch t3/unified-library-status-folder t3/unified-library-facets | 12-15 | 在做 #2353 |
+| Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记、打开目录和按作品类型细分筛选、动态收藏夹 | #2351 #2353 #2356 | t3/unified-library-switch t3/unified-library-status-folder t3/unified-library-facets | 12-15 | 等 CI #2353 #2356 |
 | 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 在做 #2349 |
 | Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 等 CI #2350 |
 | 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 等 CI #2352 |
