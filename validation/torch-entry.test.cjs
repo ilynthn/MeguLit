@@ -18,7 +18,6 @@ test('传火碑: not in the top bar, an icon button in the library toolbar opens
   web = await startWeb(service); browser = await startEdge(path.join(temp,'edge'));
   await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => { for (let i = 0; i < 160; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  await until('!!window.__megulitTest','page ready');
   const top = JSON.parse(await browser.evaluate(`JSON.stringify([...document.querySelectorAll('.top-tabs-main [data-route]')].map(b => b.dataset.route))`));
   assert.deepEqual(top,['home','library','novel','history','learning','leaderboard','daily'],'传火碑 is gone from the top bar');
   assert.equal(await browser.evaluate(`[...document.querySelectorAll('.titlebar [data-route], header [data-route]')].some(b => b.dataset.route === 'torch')`),false);

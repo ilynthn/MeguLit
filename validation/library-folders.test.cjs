@@ -145,9 +145,9 @@ test('作品库：首次导入还在路上时保存的动态收藏夹不会在�
   try {
     await started.promise;
     await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
+    await edge.evaluate("import('./library-filters.js').then(m=>m.toggleFilter('kind','comic'))");
     await edge.evaluate(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());
       document.querySelector('.field-search .lf-toggle').click();
-      document.querySelector('.lm-filters [data-filter-facet="kind"][data-filter-key="comic"]').click();
       document.querySelector('[data-save-dynamic]').click();
       (()=>{const i=document.querySelector('.lm-ffoot input'); i.value='漫画'; i.form.requestSubmit();})();1`);
   } finally { gate.resolve(); }

@@ -113,7 +113,7 @@ const tag = (id, rating) => ({ id: 'g' + id, rating, spoiler: 0, lie: false, cat
 const WORKS = [
   ['game-a', '霧の館の証言', 'v900101', { released: '2012-06-29', length_minutes: 2400, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p1', name: 'Kirisame', original: null }], tags: [tag(19, 2.8), tag(147, 2.2)] }],
   ['game-b', '路地裏の探偵', 'v900102', { released: '2008-03-28', length_minutes: 900, languages: ['ja'], developers: [{ id: 'p1', name: 'Kirisame', original: null }], tags: [tag(19, 2.6)] }],
-  ['game-c', '春風のソナタ', 'v900103', { released: '2021-04-23', length_minutes: 3600, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p2', name: 'Harukaze', original: null }], tags: [tag(96, 2.9)] }]
+  ['game-c', '春風のソナタ', 'v900103', { released: '2021-04-23', length_minutes: 3600, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p2', name: 'Harukaze', original: null }], tags: [tag(96, 2.9), tag(542, 2.8)] }]
 ];
 
 async function openLibrary(t) {
@@ -168,6 +168,15 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]')", '筛选浮层打开，有中文版一项');
   assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lf-panel')).display"), 'none', '管理视图里用浮层，不用旧面板');
+  await t.test('筛选浮层保留细分条件，不重复提供作品类型选择', async () => {
+    assert.equal(await edge.evaluate("document.querySelectorAll('.lm-filters [data-fgroup=kind], .lm-filters [data-filter-facet=kind]').length"), 0);
+    assert.equal(await edge.evaluate("!!document.querySelector('.lm-filters [data-fgroup=chinese]')"), true);
+  });
+  await t.test('题材里隐藏乙女，保留同一部作品的恋爱标签', async () => {
+    const tags = await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-fgroup=tags] [data-filter-key]')].map(item=>item.dataset.filterKey)");
+    assert.ok(tags.includes('romance'));
+    assert.ok(!tags.includes('otome'), tags.join(','));
+  });
   await edge.evaluate("document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]').click();1");
   await until(`${cards}.join()==='game-c,game-a'`, '勾选「有中文」以后网格即时收窄');
   assert.deepEqual((await edge.evaluate(side)).sort(), ['game-a', 'game-c'], '侧栏一起收窄');

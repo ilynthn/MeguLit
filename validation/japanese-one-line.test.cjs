@@ -21,13 +21,40 @@ test('reader copies carry the key, the checkbox, the no-wrap rule and the fit',(
  assert.match(gal,/--megulit-jp-one-line-scale/);
 });
 /* RRFZ #1177: a larger Japanese size or a resized game changes no text, so the fit has to be asked for on every apply and layout */
-test('the one-line fit is redone on every apply and game layout while it is on',()=>{
- const gal=fs.readFileSync(path.join(root,'web','reader','modules','gal.js'),'utf8');
- const apply=/function apply\(\) \{[\s\S]*?\n  \}\r?\n/.exec(gal)[0];
- assert.match(apply,/const oneLine = preferences\.japaneseOneLine === true, oneLineChanged = document\.body\.classList\.contains\('megulit-jp-one-line'\) !== oneLine;/);
- assert.match(apply,/if \(oneLineChanged \|\| oneLine\) bridge\.japaneseOneLineFit\?\.\(\);/);
- const layout=/bridge\.galLayout = layout => \{[\s\S]*?\n  \};/.exec(gal)[0];
- assert.match(layout,/if \(preferences\.japaneseOneLine === true\) bridge\.japaneseOneLineFit\?\.\(\);/);
+test('the one-line fit is redone on every apply and game layout while it is on',async t=>{
+ const rig=await require('./helpers/study-reader.cjs').openReader(t);if(!rig)return;
+ const {page,send}=rig,source='あ'.repeat(28);
+ await send({hookSource:source,hookActive:true,hookSequence:1,hookSourceOrigin:'hook',dialogVisible:true});
+ await page.waitForFunction(s=>document.querySelector('.megulit-hook-reader .sentence-text')?.textContent===s,source);
+ const [small,large,narrow,wide,restored,off]=await page.evaluate(async()=>{
+  const b=window.__megulitChinese;
+  const apply=(japaneseSize,japaneseOneLine=true)=>b.applyGalPreferences(
+   {japaneseSize,japaneseOneLine,autoScale:false,typewriter:false},{persist:false});
+  const layout=clientWidth=>b.galLayout({clientX:0,clientY:0,clientWidth,clientHeight:640,
+   readerX:84,readerY:412,readerWidth:920,readerHeight:180,surfaceWidth:1088,surfaceHeight:640});
+  async function measure(){
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const text=document.querySelector('.megulit-hook-reader .sentence-text'),range=document.createRange();
+   range.selectNodeContents(text);
+   const style=getComputedStyle(text);
+   return {right:range.getBoundingClientRect().right,edge:text.closest('.sentence-window').getBoundingClientRect().right,
+    size:parseFloat(style.fontSize),wrap:style.whiteSpace};
+  }
+  const rows=[];
+  apply(22);rows.push(await measure());
+  apply(38);rows.push(await measure());
+  layout(720);rows.push(await measure());
+  layout(1088);rows.push(await measure());
+  apply(22);rows.push(await measure());
+  apply(22,false);rows.push(await measure());
+  return rows;
+ });
+ for(const row of [small,large,narrow,wide,restored])assert.equal(row.wrap,'nowrap');
+ assert.ok(large.size>small.size && large.size<38 && large.right<=large.edge,'larger type fits the reading box');
+ assert.ok(large.right>720 && narrow.right<=720 && narrow.size<large.size,'same text fits the narrower game');
+ assert.ok(wide.right>720 && wide.right<=wide.edge && wide.size>narrow.size,'expanding the game restores the line');
+ assert.equal(restored.size,small.size,'smaller type no longer needs shrinking');
+ assert.notEqual(off.wrap,'nowrap');
 });
 test('the room ends at the nearer of the game edge and the reading box edge',()=>{
  const gal=fs.readFileSync(path.join(root,'web','reader','modules','gal.js'),'utf8');
