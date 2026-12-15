@@ -2,6 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const {HookNative} = require('../core/hook-native.cjs');
 const {profileFor} = require('../core/profiles/index.cjs');
 const {replay} = require('./helpers/hook-replay.cjs');
 
@@ -41,6 +42,14 @@ test('a plate and the sentence can arrive together or in either order without lo
 test('a declared speaker wins over conflicting OCR, and a later plate cannot overwrite dialogue',()=>{
   assert.deepEqual(shown([{t:6200,m:{type:'hookName',text:'岡崎'}},scan(6308,1,[plate]),line(7350,first),
     scan(14000,2,[plate])]),[[first,'岡崎']]);
+});
+
+test('a scanned plate labels the dialogue without teaching the bare-name filter',t=>{
+  const note=t.mock.method(HookNative.prototype,'noteSpeaker');
+  assert.deepEqual(shown([scan(6308,1,[plate]),line(7350,first)]),[[first,'春原']]);
+  assert.equal(note.mock.callCount(),0,'OCR names are transient');
+  assert.deepEqual(shown([{t:6308,m:{type:'hookName',text:'春原'}},line(7350,first)]),[[first,'春原']]);
+  assert.deepEqual(note.mock.calls.map(call=>call.arguments),[['春原']]);
 });
 
 test('正文优先用明确名字流和原版剧本的说话人，只有未匹配时才采用 OCR 名牌',()=>{

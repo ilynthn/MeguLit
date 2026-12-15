@@ -25,7 +25,8 @@ function rig(ja=JA,zh=ZH){
  const shown=[],translations=new Map();const notify=h.notify.bind(h);h.notify=s=>{if(typeof s.hookSource==='string'&&s.hookSource)shown.push(s.hookSource);return notify(s);};
  const emit=h.emit?.bind(h);h.emit=e=>{if(e?.type==='hookPatchTranslation')translations.set(flat(e.japanese),flat(e.chinese));return emit?.(e);};
  const feed=(text,gap=1500)=>{clock+=gap;h.source({type:'hookSource',text,sourceCode:'HS-1C@43B350:BGI.exe',sourceName:'EmbedBGI'},'EmbedBGI');};
- return {h,shown,translations,feed};
+ const hookName=(text,gap)=>{clock+=gap;out.write(JSON.stringify({type:'hookName',text})+'\n');};
+ return {h,shown,translations,feed,hookName};
 }
 
 test('the four pieces grow one line; the narration line after it is a new line; every stage has its translation',()=>{
@@ -63,7 +64,7 @@ test('counter-examples: narration without a full stop, a new speaker, a closed �
   assert.deepEqual(shown.map(flat),['そこに覆い被さる重く真っ青な空は','いつでも当たり前の姿を私達に見せてくれる'],'two narration lines without 。 stay two lines');}
  {const {shown,feed}=rig();for(const piece of ['「ふぅ……」','「やっぱり……いい女には、'])feed(piece);
   assert.deepEqual(shown.map(flat),['「ふぅ……」','「やっぱり……いい女には、'],'a closed 」 then a new 「 is a new line');}
- {const {h,shown,feed}=rig();feed('「やっぱり……いい女には、');h.speaker={text:'希実香',at:h.now()+1200};feed('たばこと');
+ {const {shown,feed,hookName}=rig();feed('「やっぱり……いい女には、');hookName('希実香',1200);feed('たばこと',300);
   assert.deepEqual(shown.map(flat),['「やっぱり……いい女には、','たばこと'],'a new speaker name before the piece starts a new line');}
  let t=0;const p=new SentencePieces(()=>t);
  assert.equal(p.take('s','「あのね、','由岐'),'「あのね、');t+=1000;assert.equal(p.take('s','明日は','希実香'),'明日は','another speaker');
@@ -106,13 +107,18 @@ test('live order with the embed lookups first: five stages, each with a translat
    piece; that name was still recent at the second piece and read as a new speaker, so nothing grew and every piece replaced the
    line (「挤牙膏」). In the test copy the pieces were 3.3 s apart and the stale name had expired. */
 test('a name flushed just after its piece belongs to that piece: quick clicks still grow one sentence',()=>{
- const {h,shown,feed}=rig();
- const name=(n,after)=>{const at=h.now()+after;h.speaker={text:n,at};h.sentencePieces?.nameAfter(n,at);};
- feed('「やっぱり……いい女には、',1800);name('由岐',200);
- feed('たばこと',1800);feed('屋上と',1150);feed('……そして\nヒラヒラ服だわね……」',1500);
+ const {h,shown,feed,hookName}=rig();
+ feed('「やっぱり……いい女には、',1800);
+ assert.equal(h.sentencePieces.last.speaker,'');
+ hookName('由岐',200);
+ assert.equal(h.sentencePieces.last.speaker,'由岐','the name handler attaches a late name to its line');
+ assert.ok(h.knownSpeakers.has('由岐'),'the name stream teaches the bare-name filter');
+ feed('たばこと',1600);
+ assert.equal(shown.at(-1),'「やっぱり……いい女には、たばこと');
+ assert.equal(h.state.hookSpeaker,'由岐');
+ feed('屋上と',1150);feed('……そして\nヒラヒラ服だわね……」',1500);
  assert.equal(flat(shown.at(-1)),'「やっぱり……いい女には、たばこと屋上と……そしてヒラヒラ服だわね……」',JSON.stringify(shown));
  assert.equal(shown.length,4,'four stages of one line');
- assert.match(fs.readFileSync(path.join(__dirname,'../core/hook-native.cjs'),'utf8'),/this\.noteSpeaker\(n\);\/\*[^*]*\*\/this\.sentencePieces\?\.nameAfter\(n,this\.speaker\.at\);/,'the name handler attaches a late name to its line');
 });
 test('a name that comes well after the previous piece (another speaker) still starts a new line',()=>{
  let t=0;const p=new SentencePieces(()=>t);p.take('s','「あのね、');p.nameAfter('由岐',200);
