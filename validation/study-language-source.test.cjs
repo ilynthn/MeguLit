@@ -161,6 +161,18 @@ test('an unknown release, catalog failure or unsupported language is never calle
  assert.equal(f.queries.length,searches);
  assert.deepEqual(f.transfers,[]);
 });
+test('an unrecognized local script can be looked up but never becomes a downloadable offer without binding',async t=>{
+ const f=demo(t,{});
+ f.source.sites.consent(true);
+ f.site(true,rpg('ko'));
+ assert.equal((await f.request('resolve')).status,'unverified');
+ assert.deepEqual(f.queries,[]);
+ const result=await f.request('search');
+ assert.deepEqual(f.queries,['v999']);
+ assert.deepEqual([result.status,result.reason],['unverified','coverage']);
+ assert.equal(result.candidates,undefined);
+ assert.deepEqual(f.transfers,[]);
+});
 test('modified rows, missing choices and another publisher build cannot fill a missing language',t=>{
  const f=demo(t),local=launch.studySource(f.ctx);
  const members=files=>new Map(Object.entries(files).map(([name,value])=>[name.split('/').at(-1),Buffer.from(value)]));
@@ -251,6 +263,9 @@ test('read-only Siglus comparisons verify the shipped cell as well as the instru
   assert.equal(choice.rows[0].study.text,texts.ko[1]);
   assert.equal(choice.rows[0].assist.displayed,true);
   assert.equal(study.authored(reader,study.choice(reader),f.live,'body',{branch:'other.dbs',id:'20'}).tracks.has('ko'),false);
+   for(const fields of [{id:24},{messageSerial:24},{id:'20',serial:24},{id:'24',serial:20},{speaker:'Other'}])
+    assert.equal(study.authored(reader,study.choice(reader),f.live,'body',fields).tracks.has('ko'),false,JSON.stringify(fields));
+   assert.equal(study.authored(reader,study.choice(reader),f.live,'body',{id:'20',messageSerial:20,speaker:'Name'}).tracks.get('ko').text,texts.ko[0]);
   return {action:'launched'};
  });
  assert.deepEqual(fs.readFileSync(path.join(f.dir,'dat/text01.dbs')),f.packageFiles['dat/text01.dbs']);

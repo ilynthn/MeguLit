@@ -26,7 +26,10 @@ function local(ctx,inventory,language,mode){
  const available=mode==='play'?inventory.languages:inventory.scriptLanguages;
  if(catalog.matchesLanguage(language,available)||inventory.current===language)return {status:'local',source:'script'};
  const game=catalog.work(ctx,inventory);
- if(!game||!inventory.edition)return {status:'unverified',reason:'identity'};
+ if(!game)return {status:'unverified',reason:'identity'};
+ // Public identity can support an explicit lookup even when this reader
+ // cannot prove a script binding. Never issue an offer without that proof.
+ if(!inventory.edition)return {status:'unverified',reason:'coverage',game};
  const list=store.languages(ctx.root,game);
  if(!list.includes(language))return {status:'unverified',reason:'not-local',game};
  try{
@@ -41,7 +44,7 @@ function publicResult(result){
  const {game,record,...summary}=result;
  return summary;
 }
-const candidateKey=(game,lang,hit)=>JSON.stringify([game.key,lang,hit.site,hit.key,hit.modified]);
+const candidateKey=(game,lang,hit)=>JSON.stringify([game.key,lang,hit.site,hit.key,hit.version]);
 function summary(job){
  return {id:job.id,language:job.lang,mode:job.mode,status:job.status,token:job.token,source:job.source,
   received:job.received,total:job.total,...(job.reason&&{reason:job.reason}),canDelete:job.status==='installed'};
@@ -105,7 +108,7 @@ class LanguageSource {
    if(!eligible.length)return {...base,status:errors?'failed':'no-match',
     reason:errors?'catalog':rejected||candidates.length?'not-verified':'no-result'};
    const source=launch.studySource(ctx);
-   if(source?.edition!==game.edition||mode==='play'&&!launch.sourceBinding(ctx))
+   if(!source||!game.edition||source.edition!==game.edition||mode==='play'&&!launch.sourceBinding(ctx))
     return {...base,status:'unverified',reason:mode==='play'?'read-only':'coverage'};
    const proof=store.binding(source),now=Date.now();
    for(const [key,item] of this.candidates)if(item.expires<=now||item.id===id&&item.lang===lang&&item.mode===mode)this.candidates.delete(key);
@@ -228,13 +231,14 @@ function projection(source,tables){
   siglus(text,role,fields){
    if(rpg)return null;
    const code=role==='choice'?'c':'b',key=textKey(code,text);
-   const i=fields?.branch&&fields?.id!=null
-     ?byId.get(JSON.stringify([fields.branch,String(fields.id)])):byText.get(key);
+   const supplied=[fields?.id,fields?.serial,fields?.messageSerial].filter(v=>v!=null&&v!=='unknown').map(String);
+   if(new Set(supplied).size>1)return null;
+   const serial=supplied[0],branch=fields?.branch;
+   const i=branch&&serial!=null?byId.get(JSON.stringify([branch,serial])):byText.get(key);
    if(!(i>=0))return null;
    const line=source.lines[i];
-   if(textKey(line.role,line.source)!==key||fields?.branch&&fields.branch!==line.branch||
-     fields?.serial!=null&&String(fields.serial)!==line.id||
-     fields?.speaker&&require('../core/launch-script-transaction.cjs').sha(fields.speaker)!==line.speakerHash)return null;
+   if(textKey(line.role,line.source)!==key||branch&&branch!==line.branch||serial!=null&&serial!==line.id||
+     fields?.speaker&&fields.speaker!=='unknown'&&require('../core/launch-script-transaction.cjs').sha(fields.speaker)!==line.speakerHash)return null;
    return merge(null,i);
   }
  };

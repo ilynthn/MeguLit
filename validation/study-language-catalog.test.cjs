@@ -37,6 +37,17 @@ test('search keeps only candidates from existing sites and ranks a matching patc
  assert.equal(result.rejected,1);
  assert.equal(result.errors,0);
 });
+test('a changed patch behind the same resource number cannot consume the earlier download confirmation',async()=>{
+ let current={...patch},listed=false;
+ const site={id:'patches',open:()=>({patch:true,async *search(){yield current;},
+   async *list(){listed=true;yield {name:'game.zip',path:'/421/game.zip',dir:false,size:1024};}})};
+ const {candidates}=await catalog.search(game,'zh-Hans',[site]);
+ for(const fields of [{language:'en'},{size:200},{vndbId:'v123'},{name:'Steam Windows 简中补丁 v1.3'}]){
+  current={...patch,...fields};
+  await assert.rejects(catalog.files(candidates[0],new AbortController().signal),/SOURCE_CHANGED/);
+  assert.equal(listed,false);
+ }
+});
 function read(files,source=game){
  const file='payload.zip';
  fs.writeFileSync(path.join(root,file),zip(files));

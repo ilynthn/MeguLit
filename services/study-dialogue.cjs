@@ -138,11 +138,12 @@ function restore(reader, state) {
 function needed(reader, selected, languages, sourceLanguage) {
   if (reader.studyNotice?.choice !== reader.runtime.launchChoice)
     reader.studyNotice = {choice:reader.runtime.launchChoice,asked:new Set()};
-  const wanted = languages.filter(l=>!reader.studyNotice.asked.has(l));
+  const source=language(sourceLanguage),key=target=>source+'>'+target;
+  const wanted = languages.filter(l=>!reader.studyNotice.asked.has(key(l)));
   if (!wanted.length) return;
-  for (const l of wanted) reader.studyNotice.asked.add(l);
+  for (const l of wanted) reader.studyNotice.asked.add(key(l));
   reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified',
-    sourceLanguage:language(sourceLanguage),targets:wanted,mode:'learn'});
+    sourceLanguage:source,targets:languages,mode:'learn'});
 }
 function present(reader, message, selected) {
   if ('hookChoices' in message || reader.studyMenu) message=require('./study-choices.cjs').packet(reader,selected,message);

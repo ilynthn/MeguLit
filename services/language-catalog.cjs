@@ -70,6 +70,12 @@ function sources(){
  return sites.map(site=>({id:site.id,open:signal=>require('./remote-games/providers.cjs').provider({
   protocol:'site-index',address:'https://'+site.hosts[0]+site.root,auth:'none'},signal)}));
 }
+// Directory IDs may be reused for a different release. Bind the confirmation
+// to what the catalog actually said about the resource, without persisting URLs.
+function version(row){
+ return tx.sha(JSON.stringify([row.name,row.title,row.dir,row.size,row.modified,row.version,row.platform,row.tags,
+  row.appid,row.steamAppId,row.vndbId,row.language,row.release,row.releaseId,row.engine,row.edition]));
+}
 async function search(game,lang,catalogs=sources()){
  const candidates=[],seen=new Set();
  let rejected=0,errors=0;
@@ -85,7 +91,7 @@ async function search(game,lang,catalogs=sources()){
     if(seen.has(catalog.id+'\0'+key))continue;
     seen.add(catalog.id+'\0'+key);
     const size=Number.isSafeInteger(row.size)&&row.size>0?row.size:null;
-    candidates.push({...hit,site:catalog.id,title:game.query,size,key,catalog,dir:!!row.dir,modified:row.modified});
+    candidates.push({...hit,site:catalog.id,title:game.query,size,key,catalog,dir:!!row.dir,modified:row.modified,version:version(row)});
    }
   }catch{errors++;}
  }
@@ -95,6 +101,16 @@ async function search(game,lang,catalogs=sources()){
 async function files(candidate,signal){
  const source=await candidate.catalog.open(signal);
  let rows;
+ if(candidate.dir||candidate.modified==null){
+  let count=0,matched=false;
+  for await(const row of source.search('/',candidate.title)){
+   if(++count>300)break;
+   if(remotePath(row.path)!==candidate.key)continue;
+   if(matched||version(row)!==candidate.version)throw Error('SOURCE_CHANGED');
+   matched=true;
+  }
+  if(!matched)throw Error('SOURCE_CHANGED');
+ }
  if(candidate.dir){
   if(!source.patch)throw Error('SOURCE_CHANGED');
   rows=await Array.fromAsync(source.list(candidate.key));
