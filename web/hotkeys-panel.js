@@ -43,7 +43,14 @@
   if(/HOTKEY_CONFLICT/.test(m)){const other=error&&error.other||(/HOTKEY_CONFLICT:(\w+)/.exec(m)||[])[1];return w(lang,'conflict',{a:H.actionName(other,lang)||'?'});}
   if(/HOTKEY_RESERVED/.test(m))return w(lang,'reserved');if(/HOTKEY_MODIFIER/.test(m))return w(lang,'modifier');if(/HOTKEY_INVALID/.test(m))return w(lang,'invalid');return w(lang,'failed');}
  /* the key row under the Alt+T menu title: every action with its current key, read from MeguHotkeys */
- function hintRow(lang,extra){const l=L(lang);const parts=H.ACTIONS.filter(a=>H.get(a)).map(a=>'<span data-no-i18n=""><kbd>'+esc(H.display(a,l))+'</kbd>'+esc(H.actionName(a,l))+'</span>');
+ const shortHints={
+  en:{bind:'Bind game',menu:'Menu',cover:'Toggle inline',log:'Log',follow:'Reset position'},
+  ja:{bind:'ゲーム連携',menu:'メニュー',cover:'埋め込み切替',log:'ログ',follow:'位置を戻す'}
+ };
+ function hintRow(lang,extra){const l=L(lang);const parts=H.ACTIONS.filter(a=>H.get(a)).map(a=>{
+   const full=H.actionName(a,l),hint=shortHints[l]?.[a]||full;
+   return '<span data-no-i18n="" title="'+esc(full)+'"><kbd>'+esc(H.display(a,l))+'</kbd>'+esc(hint)+'</span>';
+  });
   for(const x of extra||[])parts.push('<span>'+esc(x)+'</span>');return parts.join('');}
 
  function mountPanel(host,opts){

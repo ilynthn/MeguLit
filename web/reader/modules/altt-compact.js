@@ -125,7 +125,7 @@
     The chosen tab is kept by its key; a bar whose tabs have keys ignores an index stored before 2026-12-15 (the 文字 tabs were reordered).
     A bar whose set of tabs changed is built again. folds() are details shown with the tab as ordinary folds (their summary stays). */
  /* short names for the segmented control (the full name stays as the tooltip) */
- const SHORT={'沉浸与等待图标':'沉浸模式','显示方式':'显示','行距与间距':'间距','游戏字体':'字体','菜单与界面':'菜单','校准与位置':'校准','导入与历史':'沿用设置'};
+ const SHORT={'沉浸与等待图标':'沉浸模式','显示方式':'显示','行距与间距':'间距','游戏字体':'字体','菜单与界面':'菜单','校准与位置':'校准','导入与历史':'沿用设置','Choices & menus':'Choices / UI','Colours':'Colour'};
  function chips(host,before,id,items,state){
   const sig=items.map((it,i)=>it.key||i).join(',');
   let bar=host.querySelector(':scope>.mg-subtabs[data-ac-id='+id+']');
@@ -145,7 +145,7 @@
    const full=items[i].label();
    /* the locale observer can translate both the label and its tooltip after this paint */
    if(b.__compactLabel!==full){
-    b.__compactLabel=full;const label=SHORT[full]||full;b.textContent=label;
+    bar.__shownTab=null;b.__compactLabel=full;const label=SHORT[full]||full;b.textContent=label;
     if(label!==full)b.title=full;else b.removeAttribute('title');
    }
    b.setAttribute('aria-selected',String(i===state.i));b.tabIndex=i===state.i?0:-1;
@@ -172,34 +172,29 @@
  const lead=(page,key,existing)=>{const p=existing||own(box(page,'lead','mg-page-lead','p'),'data-no-i18n');if(!p.classList.contains('mg-page-lead'))p.classList.add('mg-page-lead');return key?say(p,key):p;};
  /* the short line under a switch's name: what it does, in plain words */
  const note=(label,key)=>{if(!label)return;const n=box(label,'note','mg-sub','small');own(n,'data-no-i18n');say(n,key);if(n.parentElement!==label||n.nextElementSibling)label.append(n);};
- const NOTE={galTranslationInline:'译文接在日文同一行后面',galJapaneseOneLine:'放不下就整行缩小，不换行',galAutoScale:'窗口变大变小，字跟着变',
-  galTranslationAutoShrink:'太长时缩小字号，不出框',galTypewriter:'一个字一个字地出来',galTranslationBlur:'鼠标指上去才看得清'};
- /* The text page and Appearance use the same controls. Only their parent changes when
-    the user changes pages. Keeping both sub-tab bars mounted preserves focus and the
-    selection in each, even when the layer sliders or capsule arrive after the menu. */
+ const NOTE={galTranslationInline:'译文接在日文同一行后面',galJapaneseOneLine:'放不下就缩小，不换行',galAutoScale:'随游戏窗口大小变化',
+  galTranslationAutoShrink:'译文过长时缩小字号',galTypewriter:'用下方滑杆调整速度',galTranslationBlur:'鼠标移上去即可查看'};
+ /* Keep each slider in its own section, including rows added after the tabs mount. */
  const MAIN_LAYERS=['translationOpacity','japaneseOpacity','rubyOpacity','nameOpacity'];
  const MORE_LAYERS=['choiceJpOpacity','choiceRubyOpacity','choiceCnOpacity','menuJpOpacity','menuRubyOpacity','menuCnOpacity'];
- function organizeLayers(dialog,text,follow,speed){
+ function organizeLayers(dialog,follow,speed){
   const rows=new Map([...dialog.querySelectorAll('label[data-layer-key]')].map(n=>[n.dataset.layerKey,n]));
-  const misc=dialog.querySelector('[data-menu-category=misc]'),inLook=misc&&dialog.dataset.menuTab==='misc';
-  const blur=rows.get('translationBlurRadius');
-  seq(follow,[speed,!inLook&&blur]);
-  if(!rows.size)return null;
+  seq(follow,[speed,byName(dialog,'galRubyFade'),rows.get('translationBlurRadius')]);
+  const misc=dialog.querySelector('[data-menu-category=misc]');
+  if(!misc||!rows.size)return;
   const main=MAIN_LAYERS.map(key=>rows.get(key)).filter(Boolean),more=MORE_LAYERS.map(key=>rows.get(key)).filter(Boolean);
-  const op=box(text,'opacity','megulit-ac-opacity');
-  const effects=misc&&box(misc,'effects','megulit-ac-effects');
-  if(effects&&!effects.parentElement)misc.insertBefore(effects,misc.querySelector(':scope>.mg-cap-set'));
-  const host=inLook?effects:op;
-  const hint=say(own(box(host,'hint','mg-sub','small'),'data-no-i18n'),'1 是完全不透明，0 是完全看不见');
+  if(!main.length&&!more.length)return;
+  const effects=box(misc,'effects','megulit-ac-effects');
+  if(!effects.parentElement)misc.insertBefore(effects,misc.querySelector(':scope>.mg-cap-set'));
+  const hint=say(own(box(effects,'hint','mg-sub','small'),'data-no-i18n'),'1 是完全不透明，0 是完全看不见');
   let fold=null;
   if(more.length){
-   fold=dialog.querySelector('[data-ac-box="opacity-more"]')||box(host,'opacity-more','megulit-ac-fold','details');
+   fold=box(effects,'opacity-more','megulit-ac-fold','details');
    own(fold,'data-ac-closed');
    const sm=say(own(box(fold,'sum','','summary'),'data-no-i18n'),'选项与菜单');
    seq(fold,[sm,...more]);
   }
-  seq(host,[inLook&&blur&&title(host,'译文模糊'),inLook&&blur,inLook&&title(host,'文字透明度'),hint,...main,fold]);
-  return op;
+  seq(effects,[title(effects,'文字透明度'),hint,...main,fold]);
  }
  function organizeAppearance(misc){
   const look=misc.querySelector(':scope>.megulit-look'),cap=misc.querySelector(':scope>.mg-cap-set');
@@ -215,12 +210,12 @@
  function organizeText(dialog,text){
   const general=text.querySelector('.megulit-text-general');if(!general)return;
   const L1=n=>byName(dialog,n);
-  /* 1 显示内容; 2 the six layout switches, two to a row (owner: 这四个开关一行两个不行吗); 3 the two sliders that belong to two of them */
+  /* 1 显示内容; 2 the six layout switches, two to a row (owner: 这四个开关一行两个不行吗); 3 reveal timing and translation blur */
   const disp=L1('galDisplay'),speed=L1('galTypewriterSpeed');
   const names=['galTranslationInline','galJapaneseOneLine','galAutoScale','galTranslationAutoShrink','galTypewriter','galTranslationBlur'],sws=names.map(L1);
   let twHint=general.querySelector('small[data-ac-tw-hint]');if(!twHint&&speed?.nextElementSibling?.tagName==='SMALL'){twHint=speed.nextElementSibling;twHint.dataset.acTwHint='';}
   const gDisp=box(general,'display','megulit-ac-group'),gSw=box(general,'switches','megulit-ac-group megulit-ac-switches'),gFol=box(general,'follow','megulit-ac-group megulit-ac-switch-slider');
-  seq(gDisp,[disp]);seq(gSw,[...sws,...general.querySelectorAll(':scope>label:has(>input[type=checkbox])')]);const op=organizeLayers(dialog,text,gFol,speed);
+  seq(gDisp,[disp]);seq(gSw,[...sws,...general.querySelectorAll(':scope>label:has(>input[type=checkbox])')]);organizeLayers(dialog,gFol,speed);
   names.forEach((n,i)=>note(sws[i],NOTE[n]));
   seq(general,[gDisp,gSw,gFol,twHint],general.querySelector(':scope>details')||null);
   /* Alt+H turns 内嵌 off and on: its note goes to the 内嵌 page, under 隐藏原文 */
@@ -235,11 +230,11 @@
   /* 选项与菜单: the choice font and colours join the choice and menu looks (they were under 颜色) */
   const cf=pal?.querySelector('[data-megulit-choice-fields]')||mt?.querySelector('[data-megulit-choice-fields]');
   if(mt&&cf){const sm=mt.querySelector(':scope>summary');if(sm&&cf.previousElementSibling!==sm)sm.after(cf);}
-  /* a fold follows the pane of its tab: 游戏字体 under 日文, 英文 under 译文; 透明度 after 注音 */
-  if(jp&&gf&&jp.nextElementSibling!==gf)jp.after(gf);if(cn&&en&&cn.nextElementSibling!==en)cn.after(en);if(ruby&&op&&ruby.nextElementSibling!==op)ruby.after(op);
+  /* a fold follows the pane of its tab: 游戏字体 under 日文, 英文 under 译文 */
+  if(jp&&gf&&jp.nextElementSibling!==gf)jp.after(gf);if(cn&&en&&cn.nextElementSibling!==en)cn.after(en);
   if(V==='b'){
    const T=[{key:'japanese',label:'日文',nodes:[jp],folds:[gf]},{key:'chinese',label:'译文',nodes:[cn],folds:[en]},{key:'ruby',label:'注音',nodes:[ruby]},
-    {key:'opacity',label:'透明度',nodes:[op]},{key:'colours',label:'颜色',nodes:[pal]},{key:'spacing',label:'间距',nodes:[spc]},{key:'menu',label:'选项与菜单',nodes:[mt]}].filter(t=>t.nodes[0]);
+    {key:'colours',label:'颜色',nodes:[pal]},{key:'spacing',label:'间距',nodes:[spc]},{key:'menu',label:'选项与菜单',nodes:[mt]}].filter(t=>t.nodes[0]);
    chips(text,T[0]?.nodes[0],'text',T.map(t=>({key:t.key,own:true,pane:true,label:()=>I(t.label),nodes:()=>t.nodes,folds:()=>(t.folds||[]).filter(Boolean)})),st.text);
   }
  }
@@ -334,29 +329,29 @@
  const L={
   en:{
    '校准与位置':'Calibration & position','导入与历史':'Import & history','换一个窗口':'Change window','绑定游戏窗口':'Bind game window','收起':'Hide',
-   '日文':'Japanese','译文':'Translation','注音':'Furigana','透明度':'Opacity','颜色':'Colours','间距':'Spacing','选项与菜单':'Choices & menus',
-   '译文接在日文同一行后面':'Keep both on the same line','放不下就整行缩小，不换行':'Shrink the line to fit','窗口变大变小，字跟着变':'Scale text with the window',
-   '太长时缩小字号，不出框':'Shrink long lines to fit','一个字一个字地出来':'Reveal one character at a time','鼠标指上去才看得清':'Hover to read the translation',
+   '日文':'Japanese','译文':'Translation','注音':'Furigana','颜色':'Colours','间距':'Spacing','选项与菜单':'Choices & menus',
+   '译文接在日文同一行后面':'Same line as Japanese','放不下就缩小，不换行':'Shrink the line to fit','随游戏窗口大小变化':'Follow the game window',
+   '译文过长时缩小字号':'Only if it doesn’t fit','用下方滑杆调整速度':'Set the speed below','鼠标移上去即可查看':'Hover to read',
    '1 是完全不透明，0 是完全看不见':'1 is fully opaque, 0 is invisible',
    '一键校准':'Quick calibration','只校准一部分':'Adjust one part','位置与换行':'Position & wrapping','先绑定游戏窗口，再校准文字的位置和大小':'Bind the game window, then align the text and adjust its size.',
    '选择翻译引擎。有汉化脚本时，可以优先使用脚本译文':'Choose an engine. If a translation script is available, you can use its lines first.',
    '翻译服务':'Translation service','汉化脚本':'Translation script','显示':'Display',
    '选择查词和注音用的词典，设置 AI 讲解和 Anki 制卡':'Choose a dictionary for lookups and readings, then set up AI explanations and Anki cards.',
    '词典':'Dictionary','声音':'Voice','播放':'Playback','面板背景':'Panel backgrounds','文字效果':'Text effects','顶部胶囊':'Top capsule',
-   '译文模糊':'Translation blur','文字透明度':'Text opacity','全局快捷键':'Global shortcuts','游戏在前台时':'While the game is active','语言':'Language'
+   '文字透明度':'Text opacity','全局快捷键':'Global shortcuts','游戏在前台时':'While the game is active','语言':'Language'
   },
   ja:{
    '校准与位置':'調整と位置','导入与历史':'取り込みと履歴','换一个窗口':'ウィンドウを変更','绑定游戏窗口':'ゲーム画面をバインド','收起':'閉じる',
-   '日文':'日本語','译文':'訳文','注音':'ふりがな','透明度':'不透明度','颜色':'色','间距':'間隔','选项与菜单':'選択肢とメニュー',
-   '译文接在日文同一行后面':'日本語と同じ行に訳文を表示','放不下就整行缩小，不换行':'折り返さずに行ごと縮小','窗口变大变小，字跟着变':'ウィンドウに合わせて拡大縮小',
-   '太长时缩小字号，不出框':'長い訳を枠に収める','一个字一个字地出来':'一文字ずつ順番に表示','鼠标指上去才看得清':'マウスを重ねて訳文を読む',
+   '日文':'日本語','译文':'訳文','注音':'ふりがな','颜色':'色','间距':'間隔','选项与菜单':'選択肢とメニュー',
+   '译文接在日文同一行后面':'日本語と同じ行に表示','放不下就缩小，不换行':'折り返さずに縮小','随游戏窗口大小变化':'ウィンドウに連動',
+   '译文过长时缩小字号':'枠に収まらない時だけ','用下方滑杆调整速度':'下のつまみで速度を調整','鼠标移上去即可查看':'マウスを重ねて読む',
    '1 是完全不透明，0 是完全看不见':'1 で不透明、0 で見えなくなります',
    '一键校准':'ワンクリック調整','只校准一部分':'個別に調整','位置与换行':'位置と折り返し','先绑定游戏窗口，再校准文字的位置和大小':'ゲーム画面をバインドしてから、文字の位置とサイズを合わせます',
-   '选择翻译引擎。有汉化脚本时，可以优先使用脚本译文':'翻訳エンジンを選びます。翻訳パッチの台本があれば、その訳文を優先できます',
+   '选择翻译引擎。有汉化脚本时，可以优先使用脚本译文':'翻訳エンジンを選び、翻訳パッチの訳文を優先するか設定します',
    '翻译服务':'翻訳サービス','汉化脚本':'翻訳パッチの台本','显示':'表示',
-   '选择查词和注音用的词典，设置 AI 讲解和 Anki 制卡':'単語検索とふりがなに使う辞書を選び、AI 解説と Anki カード作成を設定します',
+   '选择查词和注音用的词典，设置 AI 讲解和 Anki 制卡':'辞書とふりがな、AI 解説、Anki カード作成を設定します',
    '词典':'辞書','声音':'音声','播放':'再生','面板背景':'パネルの背景','文字效果':'文字の表示','顶部胶囊':'上部カプセル',
-   '译文模糊':'訳文のぼかし','文字透明度':'文字の不透明度','全局快捷键':'グローバルキー','游戏在前台时':'ゲームが前面のとき','语言':'言語'
+   '文字透明度':'文字の不透明度','全局快捷键':'グローバルキー','游戏在前台时':'ゲームが前面のとき','语言':'言語'
   }
  };
  const I=k=>L[document.documentElement.lang.slice(0,2)]?.[k]||k;

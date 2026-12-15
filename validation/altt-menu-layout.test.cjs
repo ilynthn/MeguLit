@@ -119,14 +119,53 @@ test('Alt+T keeps every setting once, exposes all ten pages and follows script a
  });
 });
 
-test('Appearance shares the layer sliders with Text and keeps the capsule and panel preview separate',options,async()=>{
+test('Text fits its switch names, tabs and default shortcuts in Chinese, Japanese and English',options,async()=>{
+ await withReader(async(cdp,load)=>{
+  await load();await openMenu(cdp,'text');
+  const problems=[];
+  for(const lang of ['zh','ja','en']){
+   const result=await probe(cdp,async(d,lang)=>{
+    window.__megulitI18n.set(lang);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const keys=d.querySelector('[data-mg-keys]'),tabs=d.querySelector('[data-ac-id=text]');
+    const switches=[...d.querySelectorAll('.megulit-ac-switches label:has(>input[type=checkbox])')];
+    const fits=l=>{
+     const name=[...l.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+     const r=document.createRange();r.selectNodeContents(name);
+     return r.getClientRects().length===1&&l.scrollWidth<=l.clientWidth+1;
+    };
+    const bad=switches.filter(l=>!fits(l)).map(l=>l.innerText);
+    if(keys.scrollWidth>keys.clientWidth+1)bad.push('shortcuts overflow by '+(keys.scrollWidth-keys.clientWidth));
+    if(getComputedStyle(keys).maskImage!=='none')bad.push('last shortcut faded');
+    if(tabs.scrollWidth>tabs.clientWidth+1)bad.push('tabs overflow by '+(tabs.scrollWidth-tabs.clientWidth));
+    d.style.setProperty('width','522px','important');
+    for(const l of switches)if(!fits(l))bad.push('two-column breakpoint: '+l.innerText);
+    d.style.setProperty('width','440px','important');
+    if(!fits(d.querySelector('[name=galTypewriterSpeed]').closest('label')))bad.push('narrow speed');
+    if(lang==='zh'&&!fits(d.querySelector('[name=galJapaneseOutlineWidth]').closest('label')))bad.push('narrow outline width');
+    d.style.removeProperty('width');
+    return {counts:[switches.length,tabs.children.length,keys.querySelectorAll('kbd').length],bad};
+   },lang);
+   assert.deepEqual(result.counts,[6,6,5],lang);
+   if(result.bad.length)problems.push([lang,...result.bad]);
+  }
+  assert.deepEqual(problems,[]);
+ });
+});
+
+test('Text owns blur and reveal timing while Appearance alone owns the ten opacity sliders',options,async()=>{
  await withReader(async(cdp,load)=>{
   await load();await openMenu(cdp,'text');
   const layers=['translationBlurRadius','translationOpacity','japaneseOpacity','rubyOpacity','nameOpacity',
    'choiceJpOpacity','choiceRubyOpacity','choiceCnOpacity','menuJpOpacity','menuRubyOpacity','menuCnOpacity'];
-  /* The layer settings can arrive after the tab bar. Exercise the same contract both before
-     the sliders are available in this branch and when the reader supplies its own. */
+  /* These rows can arrive after the menu. Only supply fixtures for settings the reader
+     does not already provide. Keep the original nodes to catch cloning or reparenting. */
   await probe(cdp,(d,keys)=>{
+   if(!d.querySelector('[name=galRubyFade]')){
+    const row=document.createElement('label'),i=document.createElement('input');
+    i.type='number';i.name='galRubyFade';i.min=0;i.max=1000;i.step=10;
+    row.append('注音渐入（ms）',i);d.querySelector('.megulit-text-general').append(row);
+   }
    window.initialLayers=[...d.querySelectorAll('label[data-layer-key]')];
    if(window.initialLayers.length)return;
    const host=d.querySelector('[data-menu-category=translate]');
@@ -136,30 +175,31 @@ test('Appearance shares the layer sliders with Text and keeps the capsule and pa
     row.append(key,i);host.append(row);window.initialLayers.push(row);
    }
   },layers);
-  await waitFor(cdp,"!!document.querySelector('[data-ac-key=opacity]')");
+  await waitFor(cdp,"!!document.querySelector('[data-ac-box=effects]')");
+  const initial=await probe(cdp,d=>{
+   window.layerParents=window.initialLayers.map(n=>n.parentElement);
+   return {opacityTab:!!d.querySelector('[data-ac-id=text] [data-ac-key=opacity]'),
+    timing:[...d.querySelectorAll('[data-ac-box=follow]>label')].map(l=>l.dataset.layerKey||l.querySelector('input').name)};
+  });
+  assert.deepEqual(initial,{opacityTab:false,timing:['galTypewriterSpeed','galRubyFade','translationBlurRadius']});
   const read=()=>probe(cdp,d=>{
    const rows=[...d.querySelectorAll('label[data-layer-key]')];
-   const bar=d.querySelector('[data-ac-id=text]');
-   return {total:rows.length,same:rows.every(n=>window.initialLayers.includes(n)),
+   return {total:rows.length,same:window.initialLayers.every((n,i)=>d.contains(n)&&n.parentElement===window.layerParents[i]),
     shown:rows.filter(n=>n.checkVisibility()).map(n=>n.dataset.layerKey),
-    value:d.querySelector('[data-layer-key=japaneseOpacity] input[type=range]').value,
-    overflow:bar.scrollWidth-bar.clientWidth};
+    value:d.querySelector('[data-layer-key=japaneseOpacity] input[type=range]').value};
   });
+  assert.deepEqual((await read()).shown,[layers[0]]);
+  await openMenu(cdp,'misc');
   await probe(cdp,d=>{
-   d.querySelector('[data-ac-key=opacity]').click();
+   d.querySelector('[data-ac-key=effects]').click();
    const i=d.querySelector('[data-layer-key=japaneseOpacity] input[type=range]');
    i.value='0.72';i.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  const normal=await read();
-  assert.ok(normal.overflow<=1,'the seven Chinese text tabs fit on one line');
-  assert.deepEqual(normal.shown,layers.slice(0,5));
-  await openMenu(cdp,'misc');
-  await probe(cdp,d=>d.querySelector('[data-ac-key=effects]').click());
   const effects=await read();
   assert.equal(effects.total,layers.length);assert.ok(effects.same);assert.equal(effects.value,'0.72');
-  assert.deepEqual(effects.shown,layers.slice(0,5));
+  assert.deepEqual(effects.shown,layers.slice(1,5));
   await probe(cdp,d=>d.querySelector('[data-ac-box=opacity-more]>summary').click());
-  assert.deepEqual((await read()).shown,layers);
+  assert.deepEqual((await read()).shown,layers.slice(1));
   const views=await probe(cdp,d=>{
    const state=()=>['.mg-cap-set','.megulit-look-preview','[data-layer-key=translationOpacity]'].map(sel=>d.querySelector(sel).checkVisibility());
    const current=state();d.querySelector('[data-ac-key=capsule]').click();const capsule=state();
@@ -167,6 +207,6 @@ test('Appearance shares the layer sliders with Text and keeps the capsule and pa
   });
   assert.deepEqual(views,[[false,false,true],[true,false,false],[false,true,false]]);
   await openMenu(cdp,'text');
-  const back=await read();assert.ok(back.same);assert.equal(back.value,'0.72');assert.deepEqual(back.shown,layers);
+  const back=await read();assert.ok(back.same);assert.equal(back.value,'0.72');assert.deepEqual(back.shown,[layers[0]]);
  });
 });
