@@ -486,7 +486,7 @@ const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>library
 function library(){
   const main=document.querySelector('#main');
   /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
-  libraryBooksAsked=false;libraryCollectionsAsked=false;{const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
+  libraryBooksAsked=false;libraryCollectionsReady=null;{const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
   main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${librarySearchLabel()}" aria-label="${librarySearchLabel()}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
@@ -704,12 +704,13 @@ let libraryBooks=[],libraryBooksAsked=false,libraryPreset;
    Folders are asked once per visit. The dynamic folders of stage 1 lived in localStorage (megulit-library-manage); the first time the table
    has not had them they are copied in, in one transaction under the key manage-dynamic. When that fails nothing is written, the page keeps
    using the copy in localStorage (which is never deleted) and the next visit tries again. */
-let libraryStacks=[],libraryCollections=null,libraryCollectionsAsked=false;
+let libraryStacks=[],libraryCollections=null,libraryCollectionsReady=null;
 async function loadLibraryCollections(){
   let state=await api('library_collections');
   if(!state.imports.includes('manage-dynamic')){
-    try{await api('library_collection_import',{key:'manage-dynamic',collections:manageUI.localDynamic()});state=await api('library_collections');}
-    catch(error){console.warn('library folders import',error);}
+    try{await api('library_collection_import',{key:'manage-dynamic',collections:manageUI.localDynamic()});}
+    catch(error){console.warn('library folders import',error);libraryCollections=state;return;}
+    state=await api('library_collections');
   }
   libraryCollections=state;
 }
@@ -720,6 +721,7 @@ const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,dura
 
  onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
+ collectionsReady:()=>libraryCollectionsReady,
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast});
 /* old entry points (a game's page, a book's page) open the item in the library's right pane once a detail component that shows it is registered
    (web/library-manage.js registerLibraryDetail); until then they keep opening their own pages */
@@ -731,7 +733,7 @@ function openInLibrary(item){
 }
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
-  if(!libraryCollectionsAsked){libraryCollectionsAsked=true;loadLibraryCollections().then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
+  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
   if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf').then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryStacks=bookStacks(shelf,readShelfLayout());
     if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});

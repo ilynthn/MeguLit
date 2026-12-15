@@ -159,6 +159,7 @@ export function createManageView(env) {
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null;
   const finds = {};
+  let savingDynamic = false;
   const cleanup = () => {
     closeLibraryMenu();
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
@@ -171,7 +172,13 @@ export function createManageView(env) {
     if (main && !host.querySelector('.lm-detail')) scrolls.main = main.scrollTop;
     if (side) scrolls.side = side.scrollTop;
     if (shelf) scrolls.shelf = shelf.scrollLeft;
-    const focus = host.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+    const active = document.activeElement;
+    const focus = host.contains(active) ? { ...active.dataset } : null;
+    /* 书架、收藏夹和启动扫描分别回来时会重画。只复用同一表单的草稿，不把改名带进别的收藏夹。 */
+    const drafts = [...host.querySelectorAll('.lm-name-input')].map(input => ({
+      input, mode: input.form.dataset.folderForm, id: input.closest('[data-folder]')?.dataset.folder,
+      selection: input === active ? [input.selectionStart, input.selectionEnd, input.selectionDirection] : null
+    }));
     cleanup();
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, model = env.model();
     const now = Date.now() / 1000;
@@ -333,6 +340,12 @@ export function createManageView(env) {
     const chosen = sideEl?.querySelector('.lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
+    for (const { input, mode, id, selection } of drafts) {
+      const next = host.querySelector(mode ? '.lm-folder-form input' : '.lm-ffoot .lm-name-input');
+      if (!next || next.form.dataset.folderForm !== mode || next.closest('[data-folder]')?.dataset.folder !== id) continue;
+      next.value = input.value;
+      if (selection) { next.focus({ preventScroll: true }); next.setSelectionRange(...selection); }
+    }
     /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host);
@@ -446,10 +459,10 @@ export function createManageView(env) {
       if (data.chipFacet) { removeFilter(data.chipFacet, data.chipKey); remember(); env.onChange(); return; }
       if (data.filterFacet) { toggleFilter(data.filterFacet, data.filterKey); if (target.classList.contains('lm-hit')) finds[target.closest('[data-fgroup]')?.dataset.fgroup] = ''; remember(); env.onChange(); return; }
       if ('chipsClear' in data) { prefs.scope = 'all'; opened = null; clearFilters(); remember(); env.onChange(); return; }
-      if ('saveDynamic' in data) { naming = true; render(host); host.querySelector('.lm-name-input')?.select(); return; }
+      if ('saveDynamic' in data) { naming = true; render(host); host.querySelector('.lm-ffoot .lm-name-input')?.select(); return; }
       if ('nameCancel' in data) { naming = false; render(host); host.querySelector('[data-save-dynamic]')?.focus(); }
     }, { signal });
-    host.addEventListener('submit', event => {
+    host.addEventListener('submit', async event => {
       if (!event.target.matches('.lm-name-form')) return;
       event.preventDefault();
       const name = event.target.elements.name.value.trim();
@@ -460,17 +473,23 @@ export function createManageView(env) {
         done.then(() => { editing = null; render(host); }, () => env.toast?.(words.failed));
         return;
       }
-      const table = env.libraryCollections?.();
-      if (env.collectionCall && table?.imports?.includes('manage-dynamic')) {
-        env.collectionCall('library_collection_create', { name, rules: { filters: filterSnapshot(), scope: prefs.scope } })
-          .then(result => { prefs.collapsed = prefs.collapsed.filter(key => key !== 'col:' + result?.id); naming = false; overlay = false; rerender(); }, () => env.toast?.(words.failed));
-        return;
-      }
-      const id = 'd' + Date.now().toString(36);
-      prefs.dynamic = [...prefs.dynamic, { id, name, filters: filterSnapshot(), scope: prefs.scope }];
-      prefs.collapsed = prefs.collapsed.filter(key => key !== 'dyn:' + id);
-      naming = false; overlay = false;
-      rerender();
+      /* 先记下提交时的条件。导入快照发出以后再写本机，新增项会落在快照外，等迁入完成就消失。 */
+      if (savingDynamic) return;
+      savingDynamic = true;
+      const rules = { filters: filterSnapshot(), scope: prefs.scope };
+      try {
+        await env.collectionsReady?.();
+        if (env.collectionCall && env.libraryCollections?.()?.imports?.includes('manage-dynamic')) {
+          const result = await env.collectionCall('library_collection_create', { name, rules });
+          prefs.collapsed = prefs.collapsed.filter(key => key !== 'col:' + result.id);
+        } else {
+          const id = 'd' + Date.now().toString(36);
+          prefs.dynamic = [...prefs.dynamic, { id, name, ...rules }];
+          prefs.collapsed = prefs.collapsed.filter(key => key !== 'dyn:' + id);
+        }
+        naming = false; overlay = false;
+        rerender();
+      } catch { env.toast?.(words.failed); } finally { savingDynamic = false; }
     }, { signal });
     host.addEventListener('change', event => {
       const target = event.target;
