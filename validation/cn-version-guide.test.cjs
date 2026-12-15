@@ -132,6 +132,6 @@ test('the card: big, three steps, one-click fixes, the sites text only when noth
  const empty=guideItems({...g,switch:[],restore:[],online:{state:'done',ok:true,jaPatches:[],multi:[]},nothing:true},'zh');
  assert.deepEqual(empty.sites.lines,['Site A']);assert.match(empty.onlineItems[0].text,/没查到/);
  for(const locale of ['en','ja'])assert.ok(guideItems(g,locale).restoreItems.every(x=>x.text&&!/undefined/.test(x.text)));
- const src=fs.readFileSync(path.join(__dirname,'../web/game-detail.js'),'utf8');assert.match(src,/mountCnGuide\(\{host:main\.querySelector\('\.game-detail-hero'\)/);
+ const src=fs.readFileSync(path.join(__dirname,'../web/game-detail.js'),'utf8');assert.match(src,/mountCnGuide\(\{host:main\.querySelector\('\.dh'\)/);
  const bridge=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8');assert.match(bridge,/case 'cn_version_guide'/);assert.match(bridge,/case 'cn_guide_fix'/);
 });

@@ -399,7 +399,7 @@ test('archive password is scoped to its site and sent over stdin without enablin
   const {archivePassword}=require('../core/seven-zip.cjs');
   const password=archivePassword('otoame');
   assert.ok(password);assert.equal(archivePassword('shinnku'),'');assert.equal(archivePassword(undefined),'');
-  assert.equal(connections.siteSupported('https://otoame.top/'),false);
+  assert.equal(connections.siteSupported('https://otoame.top/'),true,'otoame is browsed through the browser-driven provider');
   const {unpack}=require('../tools/megulit-adapter/auto-install.cjs');
   const result=unpack('fixture.7z',temp(t),{site:'otoame',seven:'7z',run:(_,args,opts)=>{
     assert.ok(!args.some(arg=>arg.startsWith('-p')||arg.includes(password)));

@@ -477,3 +477,10 @@ module.exports={
 Object.defineProperty(module.exports,'localCapsule',{value:Object.freeze({
  capsuleSize:'m',capsuleOpacity:.6,capsuleExpand:'hover'
 })});
+
+// Local text preferences travel with the work's style, never with a shared engine/game diff.
+// Keep them out of the enumerable tree cloned by profileFor and exported to The Seed.
+Object.defineProperty(module.exports,'localTextLayers',{value:Object.freeze({
+ translationBlurRadius:7,translationOpacity:1,japaneseOpacity:1,nameOpacity:1,rubyOpacity:1,
+ choiceJpOpacity:1,choiceRubyOpacity:1,choiceCnOpacity:1,menuJpOpacity:1,menuRubyOpacity:1,menuCnOpacity:1
+})});

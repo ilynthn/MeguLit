@@ -257,10 +257,13 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
   const base = path.posix.dirname(opfPath) === '.' ? '' : path.posix.dirname(opfPath);
 
   const metadata = /<metadata\b[^>]*>([\s\S]*?)<\/metadata>/i.exec(opf)?.[1] || '';
-  const fields = name => [...metadata.matchAll(new RegExp('<(?:[\\w.-]+:)?' + name + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'gi'))]
-    .map(([, value]) => value);
+  const fields = (name, accept) => [...metadata.matchAll(new RegExp('<(?:[\\w.-]+:)?' + name + '\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'gi'))]
+    .filter(([, attrs]) => !accept || accept(attrs)).map(([, , value]) => value);
   if (sourcesOnly) return { sources: fields('source').map(stripTags), language: stripTags(fields('language')[0]) };
   const title = stripTags(fields('title')[0]);
+  /* EPUB 2 的 dc:date 还可能标成创建或修改时间。只用出版日期或未加事件的日期。 */
+  const publication = fields('date', attrs => /\bevent\s*=\s*["']publication["']/i.test(attrs))[0]
+    || fields('date', attrs => !/\bevent\s*=/i.test(attrs))[0];
   const { isbnOf } = require('./identity.cjs');
   const isbn = fields('identifier').map(value => isbnOf(stripTags(value))).find(Boolean) || '';
   const aliases = [...opf.matchAll(/<meta\b[^>]*\bproperty\s*=\s*["'](?:dcterms:alternative|schema:alternateName)["'][^>]*>([\s\S]*?)<\/meta>/gi)]
@@ -342,6 +345,7 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
 
   return {
     title: title || path.basename(file, path.extname(file)),
+    ...(publication ? { publicationDate: stripTags(publication) } : {}),
     isbn,
     aliases,
     sourceIsbn,

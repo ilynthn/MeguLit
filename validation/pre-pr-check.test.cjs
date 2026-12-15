@@ -4,7 +4,7 @@
    how to fix them; rows in the right table and files with the header pass. Each guard it runs exists with its pattern. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
-const {checkHandoff,checkSpdx,GUARDS}=require('../tools/pre-pr-check.cjs');
+const {checkHandoff,checkSpdx,checkGrid,GUARDS}=require('../tools/pre-pr-check.cjs');
 
 function repo(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-pre-pr-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -57,4 +57,22 @@ test('every guard names a test file and a test that exist',()=>{
   assert.ok(text.includes(g.name),g.file+' has a test named like '+g.name);
   assert.match(g.fix,/\p{Script=Han}/u);
  }
+});
+
+test('new CSS under web/ off the 4px grid or the type scale is named with its line; old values on a touched line, tokens and display type pass',t=>{
+ const {root}=repo(t);const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','ignore']});
+ fs.mkdirSync(path.join(root,'web'),{recursive:true});fs.writeFileSync(path.join(root,'web','a.css'),'.old{padding:10px 14px;font-size:13px;color:red}\n');git('add','.');git('commit','-qm','css');const b2=git('rev-parse','HEAD').trim();
+ /* recolouring a line keeps its old 10 / 14 / 13: not the author's problem */
+ fs.writeFileSync(path.join(root,'web','a.css'),'.old{padding:10px 14px;font-size:13px;color:blue}\n');
+ assert.deepEqual(checkGrid(b2,root),[]);
+ fs.writeFileSync(path.join(root,'web','a.css'),'.old{padding:10px 14px;font-size:13px;color:blue}\n.new{padding:8px 16px;gap:var(--s3);font:600 14px/24px serif;font-size:var(--fs-body);font-size:61px}\n.bad{margin:6px 0;font-size:13.5px;line-height:21px;font:500 15px/1 sans-serif}\n');
+ const problems=checkGrid(b2,root);
+ assert.equal(problems.length,4,problems.join('\n'));
+ assert.match(problems[0],/^web\/a\.css:3 margin:6px 0 里的 6px 不是 4 的倍数/);
+ assert.match(problems[1],/font-size:13\.5px 不在字阶上/);
+ assert.match(problems[2],/line-height:21px 不是 4 的倍数/);
+ assert.match(problems[3],/字号 15px 不在字阶上/);
+ /* files outside web/ and non-CSS files are not this check's business */
+ fs.writeFileSync(path.join(root,'other.css'),'.x{padding:7px}\n');git('add','other.css');
+ assert.equal(checkGrid(b2,root).length,4);
 });

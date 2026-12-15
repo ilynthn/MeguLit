@@ -67,7 +67,11 @@ function fakeChromium({ unreachable = {}, elevated = true } = {}) {
         Object.assign(page, { href: url, origin: new URL(url).origin });
         return { frameId: 'f' };
       },
-      'Runtime.evaluate': async ({ expression }) => ({ result: { value: await vm.runInContext(expression, context) } }),
+      // like Chromium, a script that throws comes back as exceptionDetails, not as a broken pipe
+      'Runtime.evaluate': async ({ expression }) => {
+        try { return { result: { value: await vm.runInContext(expression, context) } }; }
+        catch (error) { return { exceptionDetails: { text: String(error?.message || error) } }; }
+      },
       'Browser.getWindowForTarget': () => ({ windowId: 1 }),
       'Browser.setWindowBounds': ({ bounds }) => { launch.windowState = bounds.windowState; return {}; },
       'Target.activateTarget': () => ({}),
@@ -104,7 +108,7 @@ function fixture(t, options) {
   process.env.ProgramFiles = root;
   const chromium = fakeChromium(options);
   t.mock.method(childProcess, 'spawn', chromium.spawn);
-  const modules = ['browser-session', 'website-catalog', 'websites'].map(name => require.resolve('../services/novel/source/' + name + '.cjs'));
+  const modules = ['../services/browser/session.cjs', '../services/browser/profile.cjs', ...['website-catalog', 'websites'].map(name => '../services/novel/source/' + name + '.cjs')].map(file => require.resolve(file));
   for (const file of modules) delete require.cache[file];
   const websites = require('../services/novel/source/websites.cjs');
   t.after(() => {

@@ -21,10 +21,20 @@ import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
+import { searchTerms, matchesBookSearch } from './book-search.js';
+import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
+import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
+import { activityHTML, mountActivity } from './detail-activity.js';
+
+/* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
+const bookHeadText = {
+  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', activity: '动态', info: '作品资料' },
+  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', activity: 'アクティビティ', info: '作品情報' },
+  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', activity: 'Activity', info: 'About' }
+};
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
-const SHELF_LAYOUT_KEY = 'megulit-novel-shelf-layout';
 const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
 const HUB_KEY = 'megulit-novel-hub';
 /* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口。
@@ -65,21 +75,6 @@ function readChoice(storageKey, options) {
   return options[0];
 }
 
-function readShelfLayout() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SHELF_LAYOUT_KEY) || '{}');
-    return {
-      order: new Map(Object.entries(saved.order || {}).filter(([, ids]) => Array.isArray(ids))),
-      standalone: new Set(Array.isArray(saved.standalone) ? saved.standalone : []),
-      collections: Array.isArray(saved.collections) ? saved.collections.filter(group =>
-        group && typeof group.id === 'string' && typeof group.title === 'string' && Array.isArray(group.books)) : []
-    };
-  } catch {
-    return { order: new Map(), collections: [], standalone: new Set() };
-  }
-}
-
-const normalizeSearch = value => String(value ?? '').normalize('NFKC').toLowerCase();
 
 /* 拖放：WebView2 的 File 带绝对路径（同 disc-install.js 的做法） */
 
@@ -139,6 +134,7 @@ export async function mountNovel(main, ctx) {
   let stopDetailEntry;
   let detailRequest = 0;
   let disposeSavedPages;
+  let disposeHead;
   let flowBook;
   let query = '';
   let shelfRequest;
@@ -696,27 +692,9 @@ export async function mountNovel(main, ctx) {
 
   function shelfEntries() {
     const data = new Map(shelf.books.map(book => [book.id, book]));
-    const editionIds = new Map(shelf.books.flatMap(book => (book.editions || []).map(edition => [edition.id, book.id])));
-    const resolve = id => data.has(id) ? id : editionIds.get(id);
-    const standalone = new Set([...shelfLayout.standalone].map(resolve));
-    const assigned = new Set();
-    const collections = [];
-    const savedGroups = new Map(shelfLayout.collections.map(group => [group.id, group]));
-    const automatic = new Map((shelf.collections || []).map(group => [group.id, group]));
-    const manualMembers = new Set(shelfLayout.collections.flatMap(group => group.books.map(resolve)).filter(Boolean));
-    const eligibleAutomatic = id => !standalone.has(id) && !manualMembers.has(id);
-    const groups = [...savedGroups.values(), ...(shelf.collections || []).filter(group => !savedGroups.has(group.id))];
-    for (const group of groups) {
-      const saved = savedGroups.has(group.id);
-      const books = group.books.map(resolve).filter(id => saved || eligibleAutomatic(id));
-      if (group.followsSeries) {
-        books.push(...(automatic.get(group.id)?.books || []).map(resolve).filter(eligibleAutomatic));
-      }
-      const available = [...new Set(books)].filter(id => data.has(id) && !assigned.has(id));
-      if (available.length < 2) continue;
-      collections.push({ ...group, books: available });
-      available.forEach(id => assigned.add(id));
-    }
+    /* 哪些书叠成一摞：和作品库共用 book-stacks.js */
+    const collections = bookStacks(shelf, shelfLayout);
+    const assigned = new Set(collections.flatMap(group => group.books));
     const opened = collections.find(group => group.id === collectionId);
     if (opened) return { collection: opened, books: opened.books.map(id => data.get(id)) };
     collectionId = '';
@@ -886,11 +864,8 @@ export async function mountNovel(main, ctx) {
     }
     /* 空书架收起的工具栏在书架有书时放回来：监视文件夹、书库等直接重画书架的路径不经过 paint() */
     toolbar.hidden = false;
-    const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
-    const scope = new Map(books.filter(book => {
-      const text = normalizeSearch([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
-      return terms.every(term => text.includes(term));
-    }).map(book => [book.id, classesOf(book)]));
+    const terms = searchTerms(query);
+    const scope = new Map(books.filter(book => matchesBookSearch(book, terms)).map(book => [book.id, classesOf(book)]));
     if (!collection) {
       const pending = books.some(book => scope.has(book.id) && (book.collection
         ? book.collection.books.some(id => shelved.get(id)?.classificationPending) : book.classificationPending));
@@ -1083,35 +1058,46 @@ export async function mountNovel(main, ctx) {
     const coverHtml = source => source
       ? `<img src="${esc(source)}" alt="" draggable="false">`
       : plainCover(book, esc, 'nv-spine-lg');
+    const headWords = bookHeadText[locale] || bookHeadText.zh;
+    const atOf = progress => progress && (paged(book) ? onlineLabels.atPage((progress.page || 0) + 1)
+      : book.format === 'web' ? onlineLabels.atEpisode((progress.chapterIdx || 0) + 1) : onlineLabels.atChapter((progress.chapterIdx || 0) + 1));
+    const readLabel = () => book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start;
+    const bookPrimary = { label: readLabel(), at: atOf(startAt) || '', attrs: { 'data-nv-read': true } };
+    /* the primary's menu: every chapter, the one you are in marked (paged books and wishes have no chapters to jump to) */
+    const chapterList = !paged(book) && book.format !== 'wish' && Array.isArray(detail.chapters) ? detail.chapters : [];
+    const chapterMenu = chapterList.length > 1 ? `<p class="dh-head">${esc(headWords.jump)}</p>${chapterList.map(chapter =>
+      `<button type="button" data-nv-jump="${chapter.idx}"${chapter.idx === (startAt?.chapterIdx ?? -1) ? ' aria-current="true"' : ''}><span class="dh-item-n">${chapter.idx + 1}</span><span class="dh-item-t">${esc(chapter.title || atOf({ chapterIdx: chapter.idx }))}</span></button>`).join('')}` : '';
+    const lastDate = seconds => seconds ? new Date(seconds * 1000).toLocaleDateString(locale === 'en' ? 'en-US' : locale === 'ja' ? 'ja-JP' : 'zh-CN', { month: 'short', day: 'numeric' }) : '—';
+    const progressStat = () => {
+      const total = paged(book) ? 0 : Number(book.chapterCount) || chapterList.length;
+      const now = startAt ? (paged(book) ? (startAt.page || 0) + 1 : (startAt.chapterIdx || 0) + 1) : 0;
+      const percent = Math.max(0, Math.min(1, Number(startAt?.percent) || (total ? now / total : 0)));
+      return `<dt>${esc(headWords.progress)}</dt><dd>${now ? now : '—'}${total ? `<small>/ ${total}</small>` : ''}<span class="dh-progress" aria-hidden="true"><i style="width:${(percent * 100).toFixed(1)}%"></i></span></dd>`;
+    };
+    const bookStats = `<div data-nv-progress>${progressStat()}</div><div><dt>${esc(headWords.last)}</dt><dd data-nv-last>${esc(lastDate(startAt?.updatedAt))}</dd></div><div class="dh-stat-group" data-nv-category-facts></div>`;
+    const bookSettings = `<div class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
+                  <span class="nv-category-note dh-help" data-nv-category-note role="status"></span></div><div class="dh-sep" role="separator"></div><button type="button" class="dh-danger" data-nv-remove data-dh-keep>${esc(w.remove)}</button>`;
+    const bookCover = `<div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
+    const bookNotes = `<p class="xp-work-line" data-xp-work hidden></p>
+                ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
+                ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
+                ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
+                ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}`;
+    const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: chapterMenu, settings: bookSettings };
     const next = document.createElement('div');
+    /* 2026-12-15 动态 (detail-activity.js) opens first once the book has been read; 作品资料 is the page as it was */
+    const firstTab = detail.progress || detail.seconds > 0 ? 'activity' : 'info';
     next.innerHTML = `
       <div class="nv-detail nv-book-detail">
-        <button type="button" class="nv-back" data-nv-back>‹ ${esc(collectionId ? w.backToCollection : w.back)}</button>
-        <div class="nv-detail-layout">
+        ${detailStickyHTML({ ...bookHead, thumb: book.cover || '' })}
+        ${detailHeadHTML({ ...bookHead, back: { label: collectionId ? w.backToCollection : w.back, attrs: { 'data-nv-back': true } }, cover: bookCover, coverImage: book.cover || '', coverRatio: '5 / 7', titleTag: 'h2',
+          eyebrow: `<span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span>`,
+          sub: `<span class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</span>`,
+          tags: '<div class="dh-tag-list" data-nv-category-tags></div>', notes: bookNotes, stats: { html: bookStats, attrs: { 'data-nv-category': true } } })}
+        <div class="detail-tabs nv-detail-tabs" role="tablist">${['activity', 'info'].map(tab => `<button type="button" role="tab" data-nv-tab="${tab}" aria-selected="${tab === firstTab}">${esc(headWords[tab])}</button>`).join('')}</div>
+        <div class="nv-detail-activity" data-nv-activity${firstTab === 'activity' ? '' : ' hidden'}>${activityHTML({ esc, locale })}</div>
+        <div class="nv-detail-layout"${firstTab === 'info' ? '' : ' hidden'}>
           <div class="nv-detail-main">
-            <div class="nv-detail-top">
-              <div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>
-              <div class="nv-detail-meta">
-                <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
-                <h2>${esc(book.title)}</h2>
-                <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
-                <p class="xp-work-line" data-xp-work hidden></p>
-                ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
-                <div class="nv-category" data-nv-category>
-                  <dl class="nv-category-facts" data-nv-category-facts></dl>
-                  <p class="nv-category-tags" data-nv-category-tags></p>
-                </div>
-                ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
-                <div class="nv-detail-actions">
-                  <button type="button" class="nv-primary" data-nv-read>${esc(book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start)}</button>
-                  <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
-                </div>
-                <p class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
-                  <span class="nv-category-note" data-nv-category-note role="status"></span></p>
-                ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
-                ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}
-              </div>
-            </div>
             ${paged(book) ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
               <h3 id="nv-saved-heading">${esc(savedText.title)}</h3>
               <ul data-nv-saved-list></ul><p class="settings-help" data-nv-saved-note role="status"></p>
@@ -1147,6 +1133,7 @@ export async function mountNovel(main, ctx) {
     const keepFocus = previous?.picker === document.activeElement;
     disposeSavedPages?.();
     disposeSavedPages = undefined;
+    disposeHead?.();
     bodyEl.replaceChildren(detailView);
     const webEdition = detailView.querySelector('[data-nv-web-edition]');
     if (webEdition) {
@@ -1180,7 +1167,10 @@ export async function mountNovel(main, ctx) {
       shelf = null;
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
-    bindBookArchiveButton(detailView.querySelector('.nv-detail-actions'), { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
+    const bookActions = detailView.querySelector('.dh-bar [data-dh-actions]');
+    bindBookArchiveButton(bookActions, { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
+    /* the archive button is one of the head's same-size capsules */
+    bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');
     enhanceSelects(detailView.querySelector('.nv-category-edit'));
     cardify(detailView.querySelector('.nv-detail-cover'));
     bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, onCover: cover => {
@@ -1194,7 +1184,7 @@ export async function mountNovel(main, ctx) {
       /* 飞过来的封面是正的：落地时卡片先摆正，落稳后再转回镭射卡的小倾角 */
       const card = bodyEl.querySelector('.nv-detail-cover');
       if (flight) card.classList.add('nv-cover-landing');
-      const incoming = bodyEl.querySelectorAll(flight ? '.nv-detail > .nv-back, .nv-detail-meta, .nv-detail-contents, .nv-detail-side' : '.nv-detail');
+      const incoming = bodyEl.querySelectorAll(flight ? '.dh-banner, .dh-back, .dh-title, .dh-bar, .dh-tags, .dh-notes, .nv-detail-tabs, .nv-detail-activity:not([hidden]), .nv-detail-contents, .nv-detail-side' : '.nv-detail');
       const landing = flight?.land(target);
       for (const surface of incoming) {
         animations.push(surface.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }],
@@ -1215,16 +1205,48 @@ export async function mountNovel(main, ctx) {
     const readButton = detailView.querySelector('[data-nv-read]');
     /* 继续阅读后面用小字标出读到哪一话 / 章 / 页（CSS 用 data-nv-at 画出来，按钮文字不变） */
     function paintReadButton() {
-      readButton.textContent = book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start;
-      const at = startAt && (paged(book) ? onlineLabels.atPage((startAt.page || 0) + 1)
-        : book.format === 'web' ? onlineLabels.atEpisode((startAt.chapterIdx || 0) + 1) : onlineLabels.atChapter((startAt.chapterIdx || 0) + 1));
-      if (at) readButton.dataset.nvAt = at;
-      else delete readButton.dataset.nvAt;
+      readButton.querySelector('.dh-label').textContent = readLabel();
+      const at = atOf(startAt);
+      let mark = readButton.querySelector('.dh-at');
+      if (at) {
+        readButton.dataset.nvAt = at;
+        if (!mark) readButton.append(mark = Object.assign(document.createElement('span'), { className: 'dh-at' }));
+        mark.setAttribute('aria-hidden', 'true');
+        mark.dataset.at = at;
+      } else {
+        delete readButton.dataset.nvAt;
+        mark?.remove();
+      }
+      const progress = detailView.querySelector('[data-nv-progress]');
+      if (progress) progress.innerHTML = progressStat();
+      const last = detailView.querySelector('[data-nv-last]');
+      if (last) last.textContent = lastDate(startAt?.updatedAt);
+      detailView.querySelectorAll('[data-nv-jump]').forEach(item => item.toggleAttribute('aria-current', Number(item.dataset.nvJump) === (startAt?.chapterIdx ?? -1)));
     }
     paintReadButton();
     readButton.onclick = () => book.format === 'wish' ? attachWishFile(book, readButton)
       : book.format === 'web' ? openWebBook(book, startAt?.chapterIdx)
       : open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
+    detailView.querySelectorAll('[data-nv-jump]').forEach(item => item.onclick = () => {
+      const chapterIdx = Number(item.dataset.nvJump) || 0;
+      if (book.format === 'web') openWebBook(book, chapterIdx);
+      else open(chapterIdx, 0, 0);
+    });
+    let disposeActivity = null;
+    const showTab = tab => {
+      detailView.querySelectorAll('[data-nv-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.nvTab === tab)));
+      detailView.querySelector('[data-nv-activity]').hidden = tab !== 'activity';
+      detailView.querySelector('.nv-detail-layout').hidden = tab !== 'info';
+      if (tab === 'activity' && !disposeActivity) disposeActivity = mountActivity(detailView.querySelector('[data-nv-activity]'), { api, kind: 'book', id: book.id, locale, esc, toast,
+        title: book.title, cover: book.cover || '', chapters: detail.chapters?.length || book.chapterCount || 0,
+        meta: startAt ? atOf(startAt) || '' : '', isCurrent: aliveNow });
+    };
+    detailView.querySelectorAll('[data-nv-tab]').forEach(button => { button.onclick = () => showTab(button.dataset.nvTab); });
+    showTab(firstTab);
+    const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast,
+      sticky: detailView.querySelector('[data-dh-sticky]'),
+      onInfo: () => { showTab('info'); detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }); } });
+    disposeHead = () => { disposeBookHead(); disposeActivity?.(); };
     if (readOnOpen === book.id) {
       readOnOpen = '';
       if (book.format !== 'wish') readButton.click();
@@ -1602,9 +1624,24 @@ export async function mountNovel(main, ctx) {
     navigateShelf('discover');
   }
 
+  /* 书架里看的网页是成为小说家吧的作品（novel-page-view.js）：进网文阅读器，返回时回到图书目录 */
+  function openWebRoute(route) {
+    discoveredBook = null;
+    toolbar.hidden = false;
+    hubSource = 'syosetu';
+    pendingWork = { id: route.id, leave: () => {
+      hubSource = 'catalog';
+      toolbar.hidden = false;
+      mountHub();
+      syncHub(discoverState.page);
+    } };
+    mountHub();
+    syncHub(1);
+  }
+
   function renderDiscovery(result, signal) {
     paintDiscovery(hubBody(), {
-      state: discoverState, result, api, esc, w: sourceText, toast, signal,
+      state: discoverState, result, api, esc, w: sourceText, locale, toast, signal, onWebNovel: openWebRoute,
       onImported: () => { shelf = null; }, onRead: id => navigateShelf('shelf', id),
       onProvider: source => {
         discoverState.source = source;
@@ -1635,7 +1672,7 @@ export async function mountNovel(main, ctx) {
   function showDiscoveryDetail() {
     const selection = discoveredBook;
     paintDiscoveryDetail(bodyEl, {
-      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton,
+      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton, onWebNovel: openWebRoute,
       onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
       onImported: () => { shelf = null; }, onRead: (id, options) => { readOnOpen = options?.read ? id : ''; navigateShelf('shelf', id); },
       onBack: () => {
@@ -1684,6 +1721,8 @@ export async function mountNovel(main, ctx) {
   /* ---------------- 调度 ---------------- */
 
   function paint(entry) {
+    disposeHead?.();
+    disposeHead = undefined;
     if (!reading) {
       disposeSavedPages?.();
       disposeSavedPages = undefined;
@@ -2016,6 +2055,7 @@ export async function mountNovel(main, ctx) {
     downloadManager.destroy();
     hosted.hide();
     disposeSavedPages?.();
+    disposeHead?.();
     webView?.destroy();
     if (readerOpen) {
       stopReaderTransition?.();
@@ -2055,6 +2095,8 @@ export async function mountNovel(main, ctx) {
     return true;
   };
 
-  paint();
+  /* 统一库「添加」菜单的导入书 / 找书直接打开这两页（app.js 的 novel/local、novel/discover） */
+  if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
+  else paint();
   return dispose;
 }

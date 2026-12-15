@@ -135,9 +135,9 @@
 .nv-dl-parallel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: color-mix(in srgb, var(--text) 70%, transparent); }
 .nv-dl-parallel .select-control { width: 62px; }
 /* 美化下拉的触发按钮由控件系统 B（controls-b.css 的 `:is(.settings-search,.select-trigger)`，8 个 id 的根）画：
-   圆角、底色、边线都取 --mgc-r / --mgc-well / --mgc-line（全局 --mgc-r 是 2px 直角）。毛玻璃面板里只改这几个令牌，变成小胶囊 */
+   圆角取 --r-card（网格令牌，12px），底色、边线取 --mgc-well / --mgc-line。毛玻璃面板里只改这几个令牌，变成小胶囊 */
 .nv-dl-panel .nv-dl-parallel .select-trigger {
-  --mgc-r: 999px;
+  --r-card: var(--r-pill);
   --mgc-well: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 7%, transparent);
   --mgc-line: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 16%, transparent);
   min-height: 28px; padding: 0 26px 0 12px !important; font-size: 12px; line-height: 26px;

@@ -9,12 +9,14 @@
    The real web/ UI runs in headless Edge against the real service. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
+const {waitForReader}=require('./helpers/novel-reader-test.cjs');
 const {startService,startWeb,startEdge}=require('./library-views-perf.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),CI=!!(process.env.CI||process.env.GITHUB_ACTIONS);
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const SEEN=`(()=>{const p=document.querySelector('#reader-notice'),r=p.getBoundingClientRect(),m=document.querySelector('#main').getBoundingClientRect();
  return {shown:r.width>0&&r.height>0&&getComputedStyle(p).visibility!=='hidden',bottom:r.bottom,mainTop:m.top,title:p.querySelector('.reader-notice-title').textContent,detail:p.querySelector('.reader-notice-detail')?.textContent||''};})()`;
-const go=route=>`(async()=>{await window.__megulitTest.navigate(${JSON.stringify(route)});await new Promise(r=>setTimeout(r,400));return 1;})()`;
+/* the bookshelf page itself: since 2026-12-15 a plain navigate('novel') lands in the library (the 书架 tab is folded into it), so the page is opened the way the tours open it */
+const go=route=>`(async()=>{await window.__megulitGo(${JSON.stringify(route)});await new Promise(r=>setTimeout(r,400));return 1;})()`;
 async function withApp(call,run){
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-reader-notice-context-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,cdp;
@@ -44,8 +46,15 @@ test('reader notice: not on 文库 / 首页 / 学习 / 日报, shown in the page
   await cdp.evaluate(go('novel'));assert.equal((await cdp.evaluate(SEEN)).shown,false,'文库 again: hidden');
   await cdp.evaluate(go('library'));assert.equal((await cdp.evaluate(SEEN)).shown,true,'游戏库 again: back');
   /* a language change rebuilds the window chrome: the open error is written again, in the new language */
-  await cdp.evaluate(go('settings'));
-  await cdp.evaluate(`(async()=>{document.querySelector('[data-section=general]').click();await new Promise(r=>setTimeout(r,1200));const field=document.querySelector('form [name=language]');field.value='en';field.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,1500));return 1;})()`);
+  // navigate starts renderRoute without awaiting settings_get. Wait for the
+  // controls and the saved language before checking the rebuilt notice.
+  await cdp.evaluate(`window.__megulitTest.navigate('settings')`);
+  await waitForReader(cdp,`!!document.querySelector('.settings-nav [data-section=general]')`);
+  await waitForReader(cdp,`!!document.querySelector('.settings-content form [name=language]')`,
+    `document.querySelector('.settings-nav [data-section=general]').click();`);
+  await waitForReader(cdp,`document.documentElement.lang==='en-US'`,`
+    const field=document.querySelector('.settings-content form [name=language]');
+    field.value='en';field.dispatchEvent(new Event('change',{bubbles:true}));`);
   await cdp.evaluate(go('library'));
   const english=await cdp.evaluate(SEEN);
   assert.equal(english.shown,true,'after a language change: still shown on the library page');

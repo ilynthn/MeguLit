@@ -4,6 +4,7 @@
    2. 什么都没改，底部也一直摆着「取消修改目前的新设置」。
    真实的 library.html / index.html 和阅读层模块在无头 Edge 里运行，后端换成替身。没装 Edge 时跳过。 */
 'use strict';
+const { openReaderHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -33,9 +34,7 @@ async function page(t, file) {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-library-panel-'));
   const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/reader/${file}` });
-  for (let i = 0; i < 300 && !await cdp.evaluate('window.__MEGULIT_READER_READY__===true'); i++) await sleep(100);
-  assert.equal(await cdp.evaluate('window.__MEGULIT_READER_READY__===true'), true, file + ' 没有启动');
+  await openReaderHost(cdp, `http://127.0.0.1:${server.address().port}/reader/${file}`);
   return cdp;
 }
 
