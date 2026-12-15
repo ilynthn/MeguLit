@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const {observe}=require('./script-language.cjs');
+const {observe,tally}=require('./script-language.cjs');
 const rpg=require('./rpgmaker.cjs');
 
 // The name box, Actors, System.locale, plugin parameters and voice names can all
@@ -12,13 +12,11 @@ function* eventFiles(dir){
  }
 }
 
-const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90;
 // Input is a data directory or {scenes:[{name,...rpg.parse(buf)}]}.
 // Keep the parser's optional unexpanded overrides when copying a scene.
 // Count a mixed row once in the denominator and once per observed language.
 function evidence(input){
- const counts=new Map();
- let total=0;
+ const rows=tally();
  try{
   const scenes=typeof input==='string'?eventFiles(input):input.scenes;
   for(const {name,keys,lines,unexpanded} of scenes){
@@ -28,18 +26,11 @@ function evidence(input){
     for(const row of (unexpanded?.[i]??lines[i]).split(/\r?\n/)){
      const found=new Set();
      observe(row,found);
-     if(!found.size)continue;
-     total++;
-     for(const lang of found)counts.set(lang,(counts.get(lang)||0)+1);
+     rows.count(found);
     }
    }
   }
  }catch{return {language:'',languages:[]};}
- const languages=[],dominant=[];
- for(const [lang,n] of counts){
-  if(n>=MIN_ROWS&&n/total>=MIN_SHARE)languages.push(lang);
-  if(n/total>=DOMINANT_SHARE)dominant.push(lang);
- }
- return {language:dominant.length===1?dominant[0]:'',languages:languages.sort()};
+ return rows.result();
 }
 module.exports={evidence};

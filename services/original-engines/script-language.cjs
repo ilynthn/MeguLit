@@ -35,4 +35,25 @@ function observe(text,found){
   if(codes[best[0]]&&(!next||best[1]-next[1]>=MIN_LEAD))found.add(codes[best[0]]);
  }
 }
-module.exports={observe};
+
+const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90;
+// Count each known row once, including those with several language clues.
+function tally(){
+ const counts=new Map();
+ let total=0;
+ function count(found){
+  if(!found.size)return;
+  total++;
+  for(const lang of found)counts.set(lang,(counts.get(lang)||0)+1);
+ }
+ function result(){
+  const languages=[],dominant=[];
+  for(const [lang,n] of counts){
+   if(n>=MIN_ROWS&&n/total>=MIN_SHARE)languages.push(lang);
+   if(n/total>=DOMINANT_SHARE)dominant.push(lang);
+  }
+  return {language:dominant.length===1?dominant[0]:'',languages:languages.sort()};
+ }
+ return {count,result};
+}
+module.exports={observe,tally};
