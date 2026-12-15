@@ -660,7 +660,7 @@ export function createBookReader(ctx) {
     row.querySelector('[data-nwb-size-now]').textContent = sizeClamped() ? t.sizeShrunk(shown) : t.sizeNow(shown);
   }
   /* 改大小：以当前首句为锚。分页的模式重新分页（锚点就是原来那一句）；瀑布流只改栏宽，再滚回那一句 */
-  let sizeHold = null, sizeHoldTimer = 0, sizeToast = false;
+  let sizeToast = false;
   function setSize(value, { fromKey = false } = {}) {
     const next = cleanScale(prefs.view, value);
     if (fromKey) sizeToast = true;
@@ -669,12 +669,10 @@ export function createBookReader(ctx) {
     ctx.save();
     if (prefs.view === 'flow') {
       syncFlowPosition();
-      sizeHold ??= anchor;
-      clearTimeout(sizeHoldTimer);
-      sizeHoldTimer = setTimeout(() => { sizeHold = null; }, 700);
       applyLook();
-      scrollToOrd(sizeHold);
-      anchor = sizeHold;
+      scrollToOrd(anchor);
+      /* 只忽略对齐到原句产生的滚动。拖完滑条马上继续读，也要记下新位置 */
+      reportedAt = flowAt();
       anchorOffset = 0;
       ctx.onPosition?.(anchor, 0);
       paintSizeNow();
@@ -1032,7 +1030,7 @@ export function createBookReader(ctx) {
   const flowAt = () => flow.scrollLeft + ',' + flow.scrollTop;
   /* 重排要用 anchor 之前，滚过还没记的先记下：滚轮和那一帧之间回来的补译、改版式不再把读者拉回滚动前那一块（CI #2302、#2325） */
   function syncFlowPosition() {
-    if (!flowPlacing && sizeHold == null && prefs.view === 'flow' && flowInner.childElementCount && flowAt() !== reportedAt) reportPosition();
+    if (!flowPlacing && prefs.view === 'flow' && flowInner.childElementCount && flowAt() !== reportedAt) reportPosition();
   }
   function reportPosition(place) {
     if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; reportedAt = flowAt(); }
@@ -1941,6 +1939,7 @@ export function createBookReader(ctx) {
     } else if (target.closest('[data-nwb-set]') && target.dataset.value) {
       const name = target.closest('[data-nwb-set]').dataset.nwbSet;
       if (prefs[name] === target.dataset.value) return;
+      syncFlowPosition();
       prefs[name] = target.dataset.value;
       /* 竖排默认从右往左翻，横排默认从左往右翻 */
       if (name === 'writing') prefs.turn = prefs.writing === 'v' ? 'rtl' : 'ltr';
@@ -2169,7 +2168,7 @@ export function createBookReader(ctx) {
   on(flow, 'scroll', () => {
     if (flowTicking) return;
     flowTicking = true;
-    requestAnimationFrame(() => { flowTicking = false; if (prefs.view === 'flow') { if (sizeHold == null) reportPosition(); $('[data-nwb-folio]').textContent = t.percent(flowPercent()); } });
+    requestAnimationFrame(() => { flowTicking = false; if (prefs.view === 'flow') { syncFlowPosition(); $('[data-nwb-folio]').textContent = t.percent(flowPercent()); } });
   }, { passive: true });
 
   let resizeTimer = 0;
