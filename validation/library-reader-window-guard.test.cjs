@@ -14,7 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
-const { openReaderFixture, waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { openReaderHost, waitForReader } = require('./helpers/novel-reader-test.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -56,11 +56,7 @@ test('书架点读层：阅读层模块全部加载后，任何一条路发的�
   try {
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
-    // DOMContentLoaded precedes library-bootstrap's top-level awaits. Its module
-    // promise settles after the last reader script, including on a caught error.
-    await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/reader/library.html`, '/reader/library-bootstrap.js');
-    const boot = await ev('({ready: window.__MEGULIT_READER_READY__ === true, error: window.__megulitLibraryError})');
-    assert.equal(boot.ready, true, boot.error || '点读层没有起来');
+    await openReaderHost(browser, `http://127.0.0.1:${server.address().port}/reader/library.html`);
     assert.ok(await ev(`window.sent.includes('service')`), '替身记录到了正常的服务调用');
 
     await ev(`(async () => {

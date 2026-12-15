@@ -6,11 +6,9 @@
    第一部分用一个假 Chromium（走 CDP 管道）代替真浏览器，断言点按钮后谁被启动了；第二部分用真 Edge（无头）读一个本机的
    kun 系假站点，从列表一路走到下载解压。 */
 const test = require('node:test'), assert = require('node:assert/strict');
-const childProcess = require('node:child_process');
-const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
-const { PassThrough } = require('node:stream');
 const { zip } = require('./helpers/engine-fixtures.cjs');
+const { fakeEdge } = require('./helpers/fake-edge.cjs');
 
 const edgeBinary = [process.env.MEGULIT_EDGE, ...['ProgramFiles(x86)', 'ProgramFiles'].map(v => path.join(process.env[v] || '', 'Microsoft/Edge/Application/msedge.exe'))]
   .find(p => p && fs.existsSync(p));
@@ -21,72 +19,13 @@ const temp = (t, name) => {
   return dir;
 };
 
-/* every process MeguLit starts: the fake Edge answers the debugging pipe, anything else (explorer.exe opening the system
-   browser) is only recorded */
-function fakeProcesses(edge) {
-  const spawned = [];
-  function spawn(binary, args = []) {
-    const child = new EventEmitter();
-    const launch = { binary, args, navigated:[], titles:[], windowState:'' };
-    spawned.push(launch);
-    child.unref = () => {};
-    if (binary !== edge) { setImmediate(() => child.emit('exit', 0)); return child; }
-    const input = new PassThrough(), output = new PassThrough();
-    child.stdio = [null, null, null, input, output];
-    let exited = false;
-    const exit = () => { if (!exited) { exited = true; setImmediate(() => child.emit('exit', 0)); } };
-    launch.close = exit;
-    const page = { title:'' };
-    const handlers = {
-      'Target.getTargets': () => ({ targetInfos:[{ type:'page', targetId:'page-1' }] }),
-      'Target.attachToTarget': () => ({ sessionId:'s' }),
-      'Browser.getVersion': () => ({ userAgent:'Mozilla/5.0 Chrome/150.0.0.0' }),
-      'Page.navigate': ({ url }) => { launch.navigated.push(url); page.title = new URL(url).hostname; return { frameId:'f' }; },
-      'Page.addScriptToEvaluateOnNewDocument': ({ source }) => { launch.titles.push(/__megulitTitle = ("[^"]*")/.exec(source)?.[1]); return { identifier:String(launch.titles.length) }; },
-      'Runtime.evaluate': () => ({ result:{ value:page.title } }),
-      'Browser.getWindowForTarget': () => ({ windowId:1 }),
-      'Browser.setWindowBounds': ({ bounds }) => { launch.windowState = bounds.windowState; return {}; },
-      'Browser.setDownloadBehavior': params => { launch.downloads = params; return {}; },
-      'Browser.close': () => { exit(); return {}; }
-    };
-    let packet = '';
-    input.setEncoding('utf8');
-    input.on('data', text => {
-      packet += text;
-      for (let index; (index = packet.indexOf('\0')) >= 0;) {
-        const message = JSON.parse(packet.slice(0, index));
-        packet = packet.slice(index + 1);
-        const result = handlers[message.method]?.(message.params || {}) ?? {};
-        if (!exited) output.write(JSON.stringify({ id:message.id, result }) + '\0');
-      }
-    });
-    return child;
-  }
-  return { spawn, spawned };
-}
-
 function service(t) {
   const root = temp(t, 'site-browser-');
-  const programs = path.join(root, 'Programs'), edge = path.join(programs, 'Microsoft/Edge/Application/msedge.exe');
-  fs.mkdirSync(path.dirname(edge), { recursive:true }); fs.writeFileSync(edge, '');
-  const previous = process.env.ProgramFiles, previous86 = process.env['ProgramFiles(x86)'], local = process.env.LOCALAPPDATA;
-  process.env.ProgramFiles = programs; delete process.env['ProgramFiles(x86)']; delete process.env.LOCALAPPDATA;
-  const fake = fakeProcesses(edge);
-  t.mock.method(childProcess, 'spawn', fake.spawn);
-  // modules that keep a reference to spawn are loaded again, so they start the fake processes
-  const fresh = () => { for (const file of Object.keys(require.cache)) if (/[\\/](services[\\/](remote-games|browser)|core[\\/]explorer)/.test(file)) delete require.cache[file]; };
-  fresh();
+  const { edge, spawned } = fakeEdge(t, /[\\/](services[\\/](remote-games|browser)|core[\\/]explorer)/);
   const { RemoteGames } = require('../services/remote-games/index.cjs');
   const games = new RemoteGames(root, { crypt });
-  t.after(async () => {
-    for (const launch of fake.spawned) launch.close?.();
-    await games.browser?.close?.();
-    fresh();
-    process.env.ProgramFiles = previous;
-    if (previous86 !== undefined) process.env['ProgramFiles(x86)'] = previous86;
-    if (local !== undefined) process.env.LOCALAPPDATA = local;
-  });
-  return { games, edge, spawned:fake.spawned };
+  t.after(async () => { await games.browser?.close?.(); });
+  return { games, edge, spawned };
 }
 
 test('常用下载站：点规则读不了的站（乙女游戏 otoame 之外的站同理）在 MeguLit 的窗口里打开，不启动系统浏览器', async t => {
@@ -186,7 +125,7 @@ function kunSite(t) {
 
 test('按规则读站：作品列表、资源条目（站点写的名字和生肉/汉化标签）、站内搜索；网盘文件原生列出、不开窗口直接下载，读不了的网盘才在窗口里下载，都由 MeguLit 接管并解压', { skip:!edgeBinary }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-browser-live-')), origin = await kunSite(t);
-  const { SiteBrowser } = require('../services/remote-games/site-browser.cjs');
+  const { SiteBrowser } = require('../services/browser/site-browser.cjs');
   const { startBrowser } = require('../services/browser/session.cjs');
   const rules = require('../services/remote-games/site-rules.cjs');
   const { Downloads } = require('../services/remote-games/downloads.cjs');

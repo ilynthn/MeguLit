@@ -4,7 +4,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: pause } = require('node:timers/promises');
-const { SiteBrowser } = require('../../remote-games/site-browser.cjs');
+const { SiteBrowser } = require('../../browser/site-browser.cjs');
 
 // 下载站的 read 会在需要验证时请求打开窗口。书架不允许进入窗口、登录或接管下载。
 class BookBrowser extends SiteBrowser {

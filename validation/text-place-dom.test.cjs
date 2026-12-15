@@ -63,19 +63,17 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const inside = await page.evaluate(() => [...document.querySelectorAll('.sentence-text .char-token:not(.megulit-unplaced)')].map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }));
     assert.ok(inside.length >= 3, 'placed tokens');
     for (const [l, t, r, bt] of inside) assert.ok(l >= 200 && t >= 100 && r <= 1000 && bt <= 600, 'inside the game client: ' + [l, t, r, bt]);
-    /* the translation of a line on the client's last pixels: in the client horizontally, under the Japanese (2026-11-16: never above it) */
-    { const [l, t, r] = await page.evaluate(() => { const q = document.querySelector('.megulit-cn-row').getBoundingClientRect(); return [q.left, q.top, q.right].map(Math.round); });
-      assert.ok(l >= 200 && r <= 1000 && t >= Math.max(...inside.map(v => v[3])), 'translation row under the line: ' + [l, t, r]); }
+    /* On the client's last pixels only the band above is available. */
+    { const [l, t, r, bottom] = await page.evaluate(() => { const q = document.querySelector('.megulit-cn-row').getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round); });
+      assert.ok(l >= 200 && r <= 1000 && t >= 100 && bottom > t && bottom <= Math.min(...inside.map(v => v[1])), 'inside and above the line: ' + [l, t, r, bottom]); }
     assert.strictEqual(await page.evaluate(() => getComputedStyle([...document.querySelectorAll('.sentence-text .char-token')].pop()).display), 'none', 'a box outside the client is not drawn');
     await page.evaluate(() => { delete window.__megulitChinese.galLayoutInfo; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
-    /* 2026-11-16 (死に逝く君、館に芽吹く憎悪): a line near the bottom of the game with a two-row translation. The row is
-       never put above the Japanese: it is made smaller to fit under it, and runs past the bottom when it cannot */
+    /* No full line below once the game's buttons are excluded, even after shrinking. */
     for (const y of [640, 676]) {
       await page.evaluate(y => { const b = window.__megulitChinese, row = document.querySelector('.megulit-cn-row'); row.textContent = '衣服破破烂烂，皮肤上满是擦伤，连续走了好几个小时的双腿已经开始失去知觉。'.repeat(2);
         b.textPlace({ text: '今日は晴れ', client: [1280, 720], rects: [0, 1, 2, 3, 4].map(i => [100 + i * 32, y, 32, 32]) }); }, y); await frame();
       const [, top, , h] = await box('.megulit-cn-row');
-      assert.ok(top >= y + 32, 'translation under the Japanese, never above it (y=' + y + ', top=' + top + ')');
-      if (y === 640) assert.ok(top + h <= 721, 'made smaller to fit inside the game (bottom ' + (top + h) + ')');
+      assert.ok(top >= 0 && h > 0 && top + h <= y, 'whole above the Japanese ' + JSON.stringify({ y, top, h }));
     }
     await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
     /* 2026-11-16 the reader's text differs a little from the placed line (doubled dash, repeated copy): still placed on
@@ -124,7 +122,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     assert.deepStrictEqual(await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.sentence-text .char-token')); return [c.webkitTextFillColor, c.webkitTextStrokeWidth, c.textShadow]; }), ['rgba(0, 0, 0, 0)', '0px', 'none'], 'dash glyph hidden under its line');
     await page.evaluate(() => { document.getElementById('hostile').remove(); const s = document.querySelector('.sentence-text'); s.innerHTML = s.dataset.keep2; window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' }); }); await frame();
     /* 2026-11-16 (user: 字号/换行宽度听设置；位置跟着原文但别抖): anchored layout */
-    await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceAnchor(true); document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceAnchor(true); document.styleSheets[0].insertRule('.megulit-cn-row{font-size:24px}'); document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; });
     const firstTok = () => page.evaluate(() => { const r = document.querySelector('.sentence-text .char-token').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), getComputedStyle(document.querySelector('.sentence-text .char-token')).fontSize]; });
     const at = (dx, dy, n = 5) => page.evaluate(([dx, dy, n]) => window.__megulitChinese.textPlace({ text: '今日は晴れ', client: [1280, 720], rects: [0, 1, 2, 3, 4].map(i => i < n ? [300 + dx + i * 40, 400 + dy, 40, 40] : null) }), [dx, dy, n]);
     await at(0, 0); await frame(); const a0 = await firstTok();
@@ -135,7 +133,9 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     await at(4, -3); await frame(); assert.deepStrictEqual((await firstTok()).slice(0, 2), [300, 400], 'a few px off: kept (no jitter)');
     await at(0, -200); await frame(); assert.deepStrictEqual((await firstTok()).slice(0, 2), [300, 200], 'another text box: follows');
     await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(3); }); await at(0, 220); await frame();
-    { const b = await page.evaluate(() => document.querySelector('.megulit-cn-row').getBoundingClientRect().bottom); assert.ok(b <= 720 - 8 + 1, 'anchored: the translation stays on the screen (' + Math.round(b) + ')'); /* 2026-11-19 user: the screen, not the game bar, is the limit */ const fsz = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.megulit-cn-row')).fontSize)); assert.ok(fsz >= 24 * .6 - 1, 'never under 60 % (' + fsz + ')'); }
+    { const [, t, , h] = await box('.megulit-cn-row');
+      assert.ok(t >= 0 && h > 0 && t + h <= 720 - 40 * 1.5 + 1, 'anchored translation clears the buttons');
+      assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.megulit-cn-row')).fontSize)) >= 24 * .85, 'at least 85 % of user size'); }
     /* QQ essence 1137 (integration live test, 死に逝く君): the anchored line takes the user's 译文换行宽度 when it differs from the default (75) */
     { const rowMax = () => page.evaluate(() => parseFloat(document.querySelector('.megulit-cn-row').style.maxWidth) || 0);
       await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; }); await at(0, 220); await frame();

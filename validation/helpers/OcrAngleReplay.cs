@@ -60,23 +60,38 @@ static class OcrAngleReplay {
  }
  // args: <angle the recognizer reports> <work folder>
  static int Main(string[] args) {
-  double angle = Double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
-  const string source = "桜羽エマは周囲の悪意に耳を塞ぎたかった。";
+  bool single = args[0] == "single";
+  double angle = single ? 0 : Double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
+  string source = "桜羽エマは周囲の悪意に耳を塞ぎたかった。";
   var lines = new List<Windows.Media.Ocr.OcrLine> {
    Line(new[] { "桜", "羽", "=", "マ", "は", "周", "囲", "の", "悪", "意", "に" }, new[] { new[] { 335, 689, 29, 29 }, new[] { 365, 693, 27, 27 }, new[] { 395, 702, 25, 15 }, new[] { 425, 704, 25, 17 }, new[] { 455, 702, 24, 24 }, new[] { 481, 702, 28, 29 }, new[] { 511, 704, 28, 30 }, new[] { 542, 712, 24, 22 }, new[] { 569, 711, 28, 27 }, new[] { 598, 712, 30, 29 }, new[] { 631, 717, 23, 24 } }),
    Line(new[] { "耳", "を", "塞", "ぎ", "た", "か", "。", "た", "。" }, new[] { new[] { 331, 738, 28, 27 }, new[] { 364, 740, 22, 27 }, new[] { 390, 742, 28, 27 }, new[] { 425, 745, 22, 27 }, new[] { 451, 748, 23, 26 }, new[] { 479, 752, 26, 23 }, new[] { 511, 764, 19, 13 }, new[] { 539, 756, 23, 26 }, new[] { 565, 775, 9, 9 } }),
    Line(new[] { "を", "Auto" }, new[] { new[] { 5, 768, 32, 33 }, new[] { 49, 771, 51, 22 } }),
   };
+  if (single) {
+   // CLANNAD（克兰娜德）, 1243 x 933. OCR returns a word per glyph. The narrow comma was dropped.
+   source = "岡崎、僕の背中はおまえに任せるぜ";
+   lines.Clear();
+   lines.Add(Line(new[] { "岡","崎","僕","の","背","中","は","お","ま","え","に","任","せ","る","ぜ" }, new[] {
+    new[] {452,768,27,30}, new[] {484,767,33,31}, new[] {552,767,31,31}, new[] {588,771,27,24},
+    new[] {621,766,29,33}, new[] {657,767,26,32}, new[] {691,769,27,27}, new[] {724,769,27,28},
+    new[] {761,767,21,29}, new[] {794,768,25,29}, new[] {827,770,26,25}, new[] {858,767,32,31},
+    new[] {892,767,31,27}, new[] {931,769,23,28}, new[] {960,766,33,29} }));
+  }
   Windows.Media.Ocr.OcrEngine.Recorded = new Windows.Media.Ocr.OcrResult { Lines = lines, TextAngle = angle };
   // The frame: a dark picture with the line's ink where the game drew it (rows at y 729 and 777 from x 363), so the colours the probe
   // samples under its boxes are the text's.
   string file = Path.Combine(args[1], "frame.png");
-  using (var frame = new Bitmap(1600, 900, PixelFormat.Format24bppRgb)) {
+  using (var frame = new Bitmap(single ? 1243 : 1600, single ? 933 : 900, PixelFormat.Format24bppRgb)) {
    using (var g = Graphics.FromImage(frame)) {
     g.Clear(Color.FromArgb(52, 46, 52));
     using (var ink = new SolidBrush(Color.FromArgb(248, 248, 248))) {
-     for (int i = 0; i < 11; i++) g.FillRectangle(ink, 363 + i * 28.5f + 4, 729, 18, 25);
-     for (int i = 0; i < 8; i++) g.FillRectangle(ink, 363 + i * 28.5f + 4, 777, 18, 23);
+     if (single) {
+      for (int i = 0; i < 16; i++) if (i != 2) g.FillRectangle(ink, 453 + i * 34, 768, 24, 29);
+     } else {
+      for (int i = 0; i < 11; i++) g.FillRectangle(ink, 363 + i * 28.5f + 4, 729, 18, 25);
+      for (int i = 0; i < 8; i++) g.FillRectangle(ink, 363 + i * 28.5f + 4, 777, 18, 23);
+     }
     }
    }
    frame.Save(file, ImageFormat.Png);

@@ -2,6 +2,7 @@
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { bindReception, receptionHTML } from './game-reception.js';
 import { bindPairing, pairingMenu } from './novel-pairing.js';
+import { openPageView, shelfPages } from './novel-page-view.js';
 
 const labels = {
   zh: {
@@ -113,7 +114,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     const row = ([key, value]) => '<div class="detail-info-row"><span>' + esc(key) + '</span><span>' + esc(value) + '</span></div>';
     const links = entries.filter(record => matchedUrl(record.key, record)).map(record =>
       '<button type="button" class="text-button" data-nv-source="' + esc(matchedUrl(record.key, record)) + '">' +
-      esc(sourceName(record)) + ' ↗</button>').join('');
+      esc(sourceName(record)) + '</button>').join('');
     const retry = !records.bangumi && state.sources?.bangumi?.status === 'failed'
       ? `<div class="nv-online-sources"><button type="button" class="text-button" data-nv-bangumi-retry>${esc(t.retryBangumi)}</button><span role="status"></span></div>` : '';
     /* 按中文、日本、英文分栏；没收录、没取到的来源不占位 */
@@ -175,7 +176,8 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
 
   sidebar.addEventListener('click', event => {
     const link = event.target.closest('button[data-nv-source]');
-    if (link) api('open_source', { url: link.dataset.nvSource }).catch(() => {});
+    /* 资料来源的页面也在书架里看（novel-page-view.js），不开系统浏览器 */
+    if (link) openPageView({ esc, locale, url: link.dataset.nvSource, pages: shelfPages(api) });
     const retry = event.target.closest('button[data-nv-bangumi-retry]');
     if (retry) void retryBangumi(retry);
   });

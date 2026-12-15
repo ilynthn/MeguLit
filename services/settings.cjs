@@ -104,9 +104,9 @@ class Settings{
    if(!document.entries[key]){document.entries[key]={name:String(game.title||'').slice(0,240),prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};document.version=3;atomic(file,document);}return {profile:key};}
   const entry=document.entries[profile];if(!/^[a-f0-9]{64}$/.test(profile)||!entry)throw Error('SETTINGS_PROFILE_INVALID');
   const prefs={...(profileTools.normalize(entry)?.prefs||{})};
-  if(action==='revert'){for(const key of Array.isArray(keys)?keys:[])delete prefs[key];if(!profileTools.sizeKeys.some(key=>key in prefs))delete prefs.sizeSource;}
+  if(action==='revert'){for(const key of Array.isArray(keys)?keys:[]){delete prefs[key];if(key==='lineHeight')delete prefs.lineHeightMode;}if(!profileTools.sizeKeys.some(key=>key in prefs))delete prefs.sizeSource;}
   else if(action==='clear'){for(const key of Object.keys(prefs))delete prefs[key];}
-  else if(action==='copyGlobal'){for(const[key,value]of Object.entries(this.globalScoped()))if(value!==undefined)prefs[key]=value;}
+  else if(action==='copyGlobal'){for(const[key,value]of Object.entries(this.globalScoped()))if(value!==undefined)prefs[key]=value;prefs.lineHeightMode=this.read('text').lineHeightMode;}
   else throw Error('SETTINGS_PROFILE_INVALID');
   const now=Date.now();document.entries[profile]={...entry,prefs,sizes:1,savedAt:now};document.version=3;atomic(file,document);return {profile};
  }
@@ -114,12 +114,13 @@ class Settings{
   if(profile&&!/^[a-f0-9]{64}$/.test(profile))throw Error('SETTINGS_PROFILE_INVALID');
   const macHost=process.platform==='darwin';
   const availableFields=fields.filter(field=>(!profile||!field.globalOnly)&&(!macHost||!['ankiHidden','ankiAutoClose','ankiVoiceIsolate','aivisGpu'].includes(field.key)));
-  const values={};for(const group of groups){const source=this.read(group.id,profile);values[group.id]={};for(const field of availableFields.filter(f=>f.scope===group.id))values[group.id][field.key]=field.key==='lineHeight'?source.lineHeight:getPath(source,field.key)??(field.type==='boolean'?false:field.type==='number'?field.min??0:'');}
+  let lineHeightMode;
+  const values={};for(const group of groups){const source=this.read(group.id,profile);if(group.id==='text')lineHeightMode=source.lineHeightMode;values[group.id]={};for(const field of availableFields.filter(f=>f.scope===group.id))values[group.id][field.key]=field.key==='lineHeight'?source.lineHeight:getPath(source,field.key)??(field.type==='boolean'?false:field.type==='number'?field.min??0:'');}
   const entries=readJSON(this.file('game-style-profiles.json')).entries||{};
   if(profile&&!entries[profile])throw Error('SETTINGS_PROFILE_INVALID');
   const {resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),translationProfiles=readJSON(this.file('translation-profiles.json'));
   const providers={};for(const option of fields.find(field=>field.scope==='translation'&&field.key==='provider').options){const provider=option.value,base=resolveOptions({provider});providers[provider]={models:require('../core/engines.cjs').modelsFor(provider),defaultBaseUrl:base.baseUrl||'',defaultModel:base.model||'',baseUrl:base.baseUrl||'',model:base.model||(provider==='gpt'?'gpt-4.1-mini':''),editable:provider==='gpt'||ENGINES[provider]?.editable===true,keyless:provider==='google'||ENGINES[provider]?.keyless===true,context:require('../core/providers.cjs').sendsContext(provider),memory:require('../core/providers.cjs').sendsMemory(provider),local:require('../core/providers.cjs').localEngine(provider,base.baseUrl),billing:require('../core/providers.cjs').billing(provider),runtime:ENGINES[provider]?.runtime||null,...translationProfiles[provider]};}
-  return {...(macHost?{macHost:true}:{}),groups,fields:availableFields,values,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,...this.profileList(entries,games,playing),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS,contextMeter:require('../core/usage-meter.cjs').forSettings(this.folder)};
+  return {...(macHost?{macHost:true}:{}),groups,fields:availableFields,values,lineHeightMode,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,...this.profileList(entries,games,playing),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS,contextMeter:require('../core/usage-meter.cjs').forSettings(this.folder)};
  }
  /* Issues 119 / 800: a text size changed in Settings reaches the running work too; it stops holding sizes of its own and follows
     Settings from now on (copying the sizes in kept them frozen in that work after the next change). */
@@ -135,6 +136,8 @@ class Settings{
   const library=scope==='library'?libraryForSave(this.file('library.json')):undefined;
   const current=this.read(scope,profile,library),next=structuredClone(current),allowed=new Map(fields.filter(f=>f.scope===scope).map(field=>[field.key,field]));
   for(const[key,input]of Object.entries(values||{})){
+    // The pitch shown by the form can equal the old numeric offset but mean a different distance.
+    if(scope==='text'&&key==='lineHeightMode'&&input==='pitch'&&Number.isFinite(values.lineHeight))continue;
     const field=allowed.get(key);if(!field||profile&&field.globalOnly)throw Error('SETTINGS_FIELD_INVALID');let value=input;
     if(field.readOnly&&value!==getPath(current,key))throw Error('SETTINGS_READ_ONLY');
     if(field.type==='boolean'){if(typeof value!=='boolean')throw Error('SETTINGS_INVALID_VALUE');}
@@ -150,7 +153,13 @@ class Settings{
   if(scope==='text'&&['translationBlur','translationBlurRadius'].some(key=>written.includes(key)&&next[key]!==current[key])){
     next.legacyTranslationBlur=false;written.push('legacyTranslationBlur');
   }
-  if(scope==='text'&&written.includes('lineHeight')){next.lineHeightMode='offset';written.push('lineHeightMode');}if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
+  if(scope==='text'&&written.includes('lineHeight')){
+    // Older callers also send unedited values, without a mode.
+    const edited=values.lineHeightMode==='pitch'||next.lineHeight!==current.lineHeight;
+    next.lineHeightMode=next.lineHeight==null?'offset':edited?'pitch':current.lineHeightMode;
+    if(!written.includes('lineHeightMode'))written.push('lineHeightMode');
+  }
+  if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
   /* a text colour changed here is the user's (game-style.js colorSource): every line keeps it over the game's colour. The page saves the
      whole text form, so only a value that differs from the stored one counts (a read colour shown as the unread one is the same as '') */
   if(scope==='text'){const colour=(v,k)=>{const x=String(v??'').toLowerCase();return k==='readTextColor'&&x===String(current.textColor??'').toLowerCase()?'':x;};
