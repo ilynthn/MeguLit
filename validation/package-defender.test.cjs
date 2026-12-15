@@ -30,3 +30,59 @@ test('PR 脚本扫描只在 Defender 定义可用且未过期时继续，即使�
   const expected = ['scan', 'stop', 'stop', 'stop', 'stop', 'stop'];
   assert.deepEqual(output.trim().split(/\r?\n/), [...expected, ...expected.flatMap(result => ['warning', result])]);
 });
+
+test('Defender waits for service and provider before updating and scanning both jobs', {skip:process.platform !== 'win32'}, () => {
+  const workflow = readFileSync(path.join(__dirname, '../.github/workflows/package-defender.yml'), 'utf8');
+  const release = readFileSync(path.join(__dirname, '../tools/scan-release-package.ps1'), 'utf8');
+  const [pr, packages] = workflow.split(/\n  packages:/);
+  const results = [];
+  for (const [job, source, marker] of [[pr, pr, 'Update-MpSignature'], [packages, release, './tools/scan-release-package.ps1']]) {
+    const before = job.slice(0, job.indexOf(marker));
+    const wait = before.match(/run: (\.\/\.github\/workflows\/wait-defender\.ps1)/)?.[1] ?? '';
+    const gate = source.match(/\$ErrorActionPreference = 'Stop'[\s\S]*?(?=\$scanner = )/)[0];
+    const script = `
+      $ErrorActionPreference = 'Stop'
+      function Get-Service($Name) {
+        if ($Name -ne 'WinDefend' -or $case -eq 'missing') { throw 'not found' }
+        $service = [pscustomobject]@{ Status = 'Stopped'; StartType = 'Automatic' }
+        if ($case -eq 'disabled') { $service.StartType = 'Disabled' }
+        if ($case -eq 'running') { $service.Status = 'Running'; $global:ready = $true }
+        $service | Add-Member ScriptMethod Start { $this.Status = 'StartPending'; $global:started = $true }
+        $service | Add-Member ScriptMethod WaitForStatus {
+          param($target, $timeout)
+          if ($this.Status -ne 'StartPending' -or $target -ne 'Running' -or $timeout.TotalSeconds -ne 30) { throw 'bad wait' }
+          $global:ready = $true
+        }
+        $service
+      }
+      function Start-Sleep {}
+      function Write-Host {}
+      function Get-MpComputerStatus {
+        $global:polls++
+        if (!$global:ready -or $global:polls -eq 1 -or $case -eq 'timeout') { throw 'Provider load failure' }
+        if ($global:polls -eq 2) { return }
+        $global:available = $true
+        @{ AntivirusEnabled = $true; AMServiceEnabled = $true; AntivirusSignatureVersion = '1'; DefenderSignaturesOutOfDate = $false }
+      }
+      function Update-MpSignature { $global:updated = $true; $global:early = !$global:available }
+      foreach ($case in 'cold','running','missing','disabled','timeout') {
+        $global:ready = $global:started = $global:available = $global:updated = $global:early = $false
+        $global:polls = 0
+        try {
+          ${wait}
+          & { ${gate} }
+          $result = 'scan'
+        } catch { $result = $_.Exception.Message }
+        "$case $started $updated $early $result"
+      }`;
+    results.push(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+      {cwd:path.join(__dirname, '..'), windowsHide:true, encoding:'utf8'}).trim().split(/\r?\n/));
+  }
+  for (const lines of results) {
+    assert.equal(lines[0], 'cold True True False scan');
+    assert.equal(lines[1], 'running False True False scan');
+    assert.match(lines[2], /^missing False False False .*WinDefend.*not found/i);
+    assert.match(lines[3], /^disabled False False False .*WinDefend.*disabled/i);
+    assert.match(lines[4], /^timeout True False False .*timed out.*Provider load failure/i);
+  }
+});
