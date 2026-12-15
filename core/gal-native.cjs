@@ -71,6 +71,7 @@ class GalNative {
       if(this.stopped)return;let message; try { message = JSON.parse(line); } catch { return; }
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
+      if(message.type==='dialogScene'&&this.backlogObserver?.staleScene?.(message))return;
       this.visualEvent(message);
       if(message.type==='sceneBack')return;
       if(message.type==='hookVisual'){this.controller.visual(message);return;}

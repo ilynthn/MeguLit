@@ -86,7 +86,7 @@ inline bool Visible(const unsigned char *c) { return c[0] > 0x20 && !(c[0] == 0x
 // ---- control file: the first line "#cfg ... roles=1 ... srcHide=<0..15>" (core/engine-draw.cjs) ----
 // srcHide is a bit per role (1 line, 2 name, 4 choice, 8 system); roles=1 asks for the run records. A token given twice, a
 // srcHide out of 0..15 or with a leading zero, an unfinished first line: no usable line (false).
-struct Control { bool roles = false, runs = false; long hide = 0, surface = 0; std::uint32_t ruby[2] = {}; };
+struct Control { bool roles = false, runs = false; long hide = 0, surface = 0, logSurface = 0; std::uint32_t ruby[2] = {}, redraw[2] = {}; };
 inline bool Pair(const char *s, const char *end, unsigned base, std::uint32_t *out) {
   for (int k = 0; k < 2; k++) {
     std::uint32_t v = 0;
@@ -115,16 +115,20 @@ inline bool ParseControl(const char *text, size_t length, Control &c) {
     while (at < eol) {
       const char *p = at;
       while (at < eol && *at != ' ' && *at != '\r') ++at;
-      if (at-p >= 8 && !std::memcmp(p, "surface=", 8)) {
+      const bool log = at-p >= 11 && !std::memcmp(p, "logSurface=", 11);
+      if (log || (at-p >= 8 && !std::memcmp(p, "surface=", 8))) {
         std::uint32_t wh[2];
-        if (c.surface || !Pair(p+8, at, 10, wh) || wh[0] > 8192 || wh[1] > 8192) return false;
-        c.surface = (long)(wh[0] << 16 | wh[1]);
+        long &target = log ? c.logSurface : c.surface;
+        if (target || !Pair(p+(log ? 11 : 8), at, 10, wh) || wh[0] > 8192 || wh[1] > 8192) return false;
+        target = (long)(wh[0] << 16 | wh[1]);
+      } else if (at-p >= 12 && !std::memcmp(p, "redrawSites=", 12)) {
+        if (c.redraw[0] || !Pair(p+12, at, 16, c.redraw)) return false;
       } else if (at-p >= 10 && !std::memcmp(p, "rubySites=", 10)) {
         if (c.ruby[0] || !Pair(p+10, at, 16, c.ruby)) return false;
       }
       if (at < eol) ++at;
     }
-    if (!c.surface) return false;
+    if (!c.surface || c.logSurface == c.surface) return false;
     c.runs = true;
   }
   size_t n = end > 0 && text[end - 1] == '\r' ? end - 1 : end;

@@ -3,7 +3,7 @@
 // Nitroplus system.dll draws into a window-local bitmap. Its paragraphs
 // arrive as runs, split both at wraps and at pauses in the typewriter.
 const {formatChars} = require('./text-paths.cjs');
-const RUN = /^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) site=([a-f0-9]{1,8}) role=(line|-) win=([a-f0-9]{1,8}) n=(\d{1,2}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4})( hid=1)? raw=([a-f0-9]{4,320})$/;
+const RUN = /^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) site=([a-f0-9]{1,8}) role=(line|log|-) win=([a-f0-9]{1,8}) n=(\d{1,2}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4})( hid=1)? raw=([a-f0-9]{4,320})$/;
 const sjis = new TextDecoder('shift_jis'), gbk = new TextDecoder('gbk');
 function decode(raw, cp) {
  // The engine consumes pairs even for deliberate mojibake (two
@@ -12,20 +12,23 @@ function decode(raw, cp) {
  return (cp === 936 ? gbk : sjis).decode(bytes);
 }
 
-function grid(profile) {
+function grid(profile,log=false) {
  const t = profile?.draw?.engineTable;
+ const box=log?t?.logBox:t?.textBox;
+ const surface=log?t?.logSurface:t?.surface;
  if (profile?.engine !== 'nitroplus' || t?.engine !== 'nitroplus' ||
-     !Array.isArray(t.surface) || t.surface.length !== 2 || !t.surface.every(v=>Number.isInteger(v) && v>0 && v<=8192) ||
-     !Array.isArray(t.canvas) || t.canvas.length !== 2 || !Array.isArray(t.textBox) || t.textBox.length !== 8 ||
-     ![...t.canvas,...t.textBox].every(v=>Number.isInteger(v) && v >= 0 && v <= 8192)) return null;
- const [sw,sh] = t.canvas, [left,top,w,h,size,step,firstX,firstY] = t.textBox;
+     !Array.isArray(surface) || surface.length !== 2 || !surface.every(v=>Number.isInteger(v) && v>0 && v<=8192) ||
+     !Array.isArray(t.canvas) || t.canvas.length !== 2 || !Array.isArray(box) || box.length !== 8 ||
+     ![...t.canvas,...box].every(v=>Number.isInteger(v) && v >= 0 && v <= 8192)) return null;
+ const [sw,sh] = t.canvas, [left,top,w,h,size,step,firstX,firstY] = box;
  if (size < 8 || step < size || firstX + size > w || firstY + size > h || left+w > sw || top+h > sh) return null;
- return {sw,sh,left,top,w,h,size,step,firstX,firstY,choiceSite:t.choiceSite};
+ return {sw,sh,left,top,w,h,size,step,firstX,firstY,choiceSite:t.redrawSites?.[1],choiceBox:t.choiceBox};
 }
 
 function ready(h, profile) {
  return h.hidingWanted === true && h.enabled === true && !h.preflight && !!grid(profile) &&
-  typeof h.originalText?.drawLine === 'function' &&
+  (!profile.draw.engineTable.logSurface || !!grid(profile,true)) &&
+  h.originalText?.drawComplete === true && typeof h.originalText.drawLine === 'function' &&
   (h.scriptCodepage === 932 && h.originalText.kind === 'patch' || h.scriptCodepage === 936 && h.originalText.kind === 'original');
 }
 
@@ -69,40 +72,165 @@ function clear(h,state,g) {
  state.pending=null;
 }
 
+// Buttons are drawn again on hover. Loading a save on a choice can give
+// us just the hovered caption, so require a unique group from the script.
+function choice(h,state,g,label) {
+ const box=g.choiceBox;
+ if(!Array.isArray(box)||box.length!==4||!box.every(v=>Number.isInteger(v)&&v>0))return;
+ const [cx,cy,pitch,size]=box;
+ const key=state.provider.kind==='original'?'chinese':'japanese';
+ const groups=state.provider.drawChoices?.().filter(group=>group.some(b=>b[key]===label));
+ if(groups?.length!==1 || state.buttons===groups[0] && h.state.hookChoices)return;
+ const items=groups[0].map((b,i)=>{
+  const text=b.japanese,displayText=b[key],w=width(displayText,size),y=cy+i*pitch;
+  return {text,displayText,x0:cx-w/2,y0:y-size/2,x1:cx+w/2,y1:y+size/2};
+ });
+ if(items.some(b=>!b.text||!b.displayText||b.x0<0||b.x1>g.sw||b.y0<0||b.y1>g.sh))return;
+ state.buttons=groups[0];
+ (h.choice||(h.choice=h.newChoiceCapture())).active=true;
+ h.notify({hookChoices:{items,sw:g.sw,sh:g.sh,scriptGroup:true,at:h.now()}});
+}
+
+function dropLog(h,state,close) {
+ if(!state?.log)return;
+ for(const id of state.log.ids)h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
+ state.log=null;
+ if(close)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine=nitroplus ev=close');
+}
+
+// Backlog redraws start at the top, including a scroll by just one entry.
+// Keep the page and script cursor intact. RETURN does not redraw either.
+function backlog(h,state,g,run) {
+ if(!state.log||run.y<=state.log.y){
+  dropLog(h,state,false);
+  require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine=nitroplus ev=open');
+  state.log={ids:[],pending:null};
+ }
+ const log=state.log;
+ log.y=run.y;
+ if(!run.text.trim())return;
+ if(!log.pending)log.pending={text:'',runs:[],x:run.x,top:run.y};
+ const part=log.pending;
+ part.y=run.y;part.text+=run.text;part.runs.push(run);
+ let shown=state.provider.drawHistory(part.text);
+ if(!shown && part.runs.length>1 && (shown=state.provider.drawHistory(run.text))){
+  // A scrolled page can start inside an entry. Do not attach the next entry to it.
+  Object.assign(part,{text:run.text,x:run.x,top:run.y,runs:[run]});
+ }
+ if(!shown)return;
+ const id=930000000+part.top;
+ log.ids.push(id);
+ h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:'b',text:shown,rects:boxes(shown,part,g),canvas:[g.sw,g.sh]});
+ log.pending=null;
+}
+
+// A fast-forward paints many complete pages per second. Sending every
+// skipped sentence to the reader queues translations in front of the
+// first choice. Keep the last physical page, including all of its rows.
+const TURN_MS=300;
+function cancelTurns(state){
+ if(!state)return;
+ clearTimeout(state.turnTimer);
+ state.held=null;
+ state.turns=0;
+}
+function publishPage(h,state) {
+ const rows=state.held;
+ cancelTurns(state);
+ if(rows && h.nitroplusDraw===state)for(const row of rows)receive(h,row,true);
+}
+function skipPage(h,state,g,line,x,y,seq){
+ if(x===g.firstX && y===g.firstY){
+  const now=h.now();
+  state.turns=now-state.turnedAt<TURN_MS?state.turns+1:1;
+  state.turnedAt=now;
+  if(state.turns>=3 || state.held){
+   clear(h,state,g);
+   state.held=[];
+   clearTimeout(state.turnTimer);
+   state.turnTimer=setTimeout(()=>publishPage(h,state),TURN_MS);
+   state.turnTimer.unref?.();
+  }
+ }
+ if(!state.held)return false;
+ if(state.held.length<512)state.held.push(line);
+ state.heldSeq=seq;
+ return true;
+}
+
 function reset(h) {
+ cancelTurns(h.nitroplusDraw);
  const g=grid(h.profile);
+ dropLog(h,h.nitroplusDraw,true);
+ if (h.nitroplusDraw?.buttons) h.clearChoices('Nitroplus stopped');
  if (h.nitroplusDraw && g) clear(h,h.nitroplusDraw,g);
  h.nitroplusDraw=null;
 }
 
-function receive(h, line) {
+function receive(h, line, replay=false) {
  if (typeof line !== 'string' || line.length > 490 || !(h.sourceHideWanted() & 1)) return;
- const m = RUN.exec(line), g = grid(h.profile);
- if (!g || !m) return;
- const seq=+m[1], win=m[4], count=+m[5], x=+m[6], y=+m[7], end=+m[8];
- if (!seq || seq>0x7fffffff || !count || count>80 || m[11].length!==4*count ||
-     end<x || end>g.w || y!==+m[9] || y<g.firstY || (y-g.firstY)%g.step || y+g.size>g.h) return;
- const pid = h.gamePid();
- let state = h.nitroplusDraw;
- if (m[3]!=='line') {
-  // A choice window is painted by the game. Retire the previous page.
-  if (state && seq>state.seq && m[2]===g.choiceSite) { clear(h,state,g); state.seq=seq; }
+ const close=/^ToMe_DRAWRUN engine=nitroplus run=(\d{1,10}) log=closed$/.exec(line);
+ if(close){
+  const state=h.nitroplusDraw;
+  if(state && +close[1]>state.seq && +close[1]<=0x7fffffff){
+   state.seq=+close[1];
+   dropLog(h,state,true);
+  }
   return;
  }
+ const m = RUN.exec(line), g = grid(h.profile,m?.[3]==='log');
+ if (!g || !m) return;
+ const seq=+m[1], win=m[4], count=+m[5], x=+m[6], y=+m[7], end=+m[8];
+ if (!seq || seq>0x7fffffff || !count || count>80 || m[11].length!==4*count) return;
+ if (m[3]!=='-' && (end<x || end>g.w || y!==+m[9] || y<g.firstY || (y-g.firstY)%g.step || y+g.size>g.h)) {
+  if (m[10]) {
+   h.nitroplusRejected=(h.nitroplusRejected||0)+1;
+   h.trace?.('nitroplus geometry rejected='+h.nitroplusRejected+' run='+seq+' x='+x+'..'+end+' y='+y+'..'+m[9]);
+  }
+  return;
+ }
+ const pid = h.gamePid();
+ let state = h.nitroplusDraw;
+ if(!state || state.pid!==pid || state.provider!==h.originalText || (m[3]==='line' && state.win && state.win!==win)){
+  if(state)reset(h);
+  state=h.nitroplusDraw={pid,provider:h.originalText,seq:0};
+ }
+ if(state.seq>=seq || state.held&&state.heldSeq>=seq)return;
+ if(!replay){
+  if(m[3]==='log')publishPage(h,state);
+  else if(m[2]===g.choiceSite)cancelTurns(state);
+  else if(m[3]==='line'&&skipPage(h,state,g,line,x,y,seq))return;
+ }
  const text=decode(m[11],h.scriptCodepage);
+ if(m[3]==='-'){
+  if(m[2]===g.choiceSite){
+   clear(h,state,g);
+   state.seq=seq;
+   choice(h,state,g,text.trim());
+  }
+  return;
+ }
+ if(m[3]==='log'){
+  state.seq=seq;
+  backlog(h,state,g,{text,x,y});
+  return;
+ }
  if (!text.trim() || !m[10]) return;
- if (!state || state.pid!==pid || state.win!==win || state.provider!==h.originalText)
-  state=h.nitroplusDraw={pid,win,provider:h.originalText,seq:0};
- if (state.seq>=seq) return;
+ state.win=win;
+ if(state.buttons){h.clearChoices('Nitroplus dialogue');state.buttons=null;}
  const last=state.pending, run={text,x,y};
+ // A pause can fall on a complete shorter script line. Keep its row id
+ // while the following glyphs still extend a literal script prefix.
  const next=last && state.seq+1===seq && last.text.length<512 &&
-  ((y===last.y && x>last.end) || (y===last.y+g.step && x===g.firstX));
+  ((y===last.y && x>last.end) || (y===last.y+g.step && x===g.firstX)) &&
+  (!last.matched || state.provider.drawPrefix?.(last.text+text));
  state.seq=seq;
  if (state.line && (y<state.y || y===state.y && !next && x===g.firstX && !state.last.startsWith(text))) clear(h,state,g);
- const part=next ? {...last,text:last.text+text,runs:[...last.runs,run],y,end} : {text,x,top:y,y,end,runs:[run]};
+ const part=next ? {...last,text:last.text+text,runs:[...last.runs,run],y,end} : {text,x,top:y,y,end,runs:[run],line:seq};
  state.pending=part;
  const provider=state.provider;
- let exact=provider.drawLine(part.text);
+ const paragraph=provider.drawParagraph?.(part.text);
+ let exact=paragraph?part.text.trim():provider.drawLine(part.text);
  // A long paragraph can straddle two physical pages. Only accept a
  // literal prefix at the bottom, or its literal suffix after a turn.
  let fragment=false;
@@ -114,14 +242,14 @@ function receive(h, line) {
    fragment=true;
   }
  }
- if (!exact && next && (exact=provider.drawLine(text))) {
+ if (!exact && next && !last.matched && (exact=provider.drawLine(text))) {
   // A load or skip can interrupt a paragraph just before a new complete line.
-  Object.assign(part,{text,x,top:y,runs:[run]});
+  Object.assign(part,{text,x,top:y,runs:[run],line:seq});
  }
  if (!exact) return;
- state.pending=null;
+ part.matched=true;
  if (state.last===part.text && state.y===part.top && state.x===part.x) return;
- const pair=h.resolveSource(exact,true);
+ const pair=paragraph||h.resolveSource(exact,true);
  if (provider.kind==='original' && (!pair?.japanese || !['exact','high'].includes(pair.status))) return;
  // The patch retains kana inside Chinese sentences. A verified running
  // script record wins over the generic language guess for those lines.
@@ -142,8 +270,8 @@ function receive(h, line) {
   map.set(shown,pair.ruby);
   if (map.size>64) map.delete(map.keys().next().value);
  }
- state.last=part.text; state.line=seq; state.y=part.top; state.x=part.x;
- h.charRects(formatChars({engine:'nitroplus',line:seq,sw:g.sw,sh:g.sh,hidden:true,rects,text:shown}));
- h.emitSource(shown,'live','nitroplus',seq);
+ state.last=part.text; state.line=part.line; state.y=part.top; state.x=part.x;
+ h.charRects(formatChars({engine:'nitroplus',line:part.line,sw:g.sw,sh:g.sh,hidden:true,rects,text:shown}));
+ h.emitSource(shown,'live','nitroplus',part.line);
 }
 module.exports={receive,ready,reset};

@@ -148,6 +148,7 @@ class HookNative{
   Object.assign(profile,require('./naninovel-ui-source.cjs').bridgeSettings(this.profile));
   if(this.profile?.engine==='bgi'&&this.profile.source?.bgiQuoteSpans===true)profile.bgiQuoteSpans=true;
   if(this.configuredTextTarget)profile.textTarget='unityTmp';
+  if(this.nitroplusOwnsText)profile.textTarget='nitroplus';
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
@@ -289,8 +290,9 @@ class HookNative{
   // Before the first stream exists, 'read' is also the discovery plan. Only
   // the interpreter's explicitly enabled body can be hidden that early.
   const nscripter=this.profile?.engine==='nscripter';
-  const pendingBody=nscripter&&preferences.hookProfile==='read'&&preferences.hookHide===true&&
-   preferences.hookAutoStart===true&&!this.streamProbe&&require('./profiles/engines/nscripter.cjs').pendingBody(this.profile.draw,this.state);
+  const pendingBody=preferences.hookProfile==='read'&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe&&(
+   nscripter&&require('./profiles/engines/nscripter.cjs').pendingBody(this.profile.draw,this.state)||
+   this.profile?.draw?.engineTable?.engine==='nitroplus'&&rendererOwnsText);
   // The separate reader window replaces dialogue but cannot draw on buttons or history rows.
   this.nscripterBodyOnly=nscripter&&(preferences.textRenderer==='overlay'||pendingBody);
   const rendererReady=!needsRenderer||(rendererOwnsText||this.nscripterBodyOnly)&&!this.preflight;
@@ -498,6 +500,11 @@ class HookNative{
     require('./yui-journal.cjs').mark('game-hook-failed',{detail:(bridgeErrorCode===null?'':'WIN32_'+bridgeErrorCode+' ')+bridgeError});
     if(bridgeError||bridgeErrorCode!==null)this.trace('hook bridge error'+(bridgeErrorCode===null?'':' (Win32 code='+bridgeErrorCode+')')+': '+bridgeError);
    }
+   // While the dialogue bitmap supplies the line, Selected in HookBridge
+   // describes only the idle generic hooks. Their two-second heartbeat
+   // must not retire the reader's translation between two page turns.
+   if(m.type==='hookHeartbeat'&&m.processAttached===true&&this.nitroplusDraw?.line&&this.nitroplusOwnsText)
+    m={...m,hookActive:true,streamSelected:true,receivedText:true};
    if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
   });this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookSource:null,hookRecovering:this.state.hookRecovering===true,hookFramework:this.state.hookFramework||null,hookMessage:'正在连接 LunaHook；等待实际文本流'});
   this.sendStreamProbe();
@@ -679,7 +686,10 @@ class HookNative{
     source.scriptStreamPick has its script as the judge: a stream whose samples are two different lines of the running script
     (exactly, spaces and punctuation aside) takes the selection from a stream that never gave one. Names play no part: the same
     hooks come back as UserHookNN in a later run. A stream the player chose is kept. */
- scriptStreamPick(){try{if(this.profile?.source?.scriptStreamPick!==true)return false;
+ // A selection asks the bridge for another list. During a fast-forward
+ // those lists keep reselecting discarded source streams ahead of the
+ // drawing records, including the first paint of the next choice.
+ scriptStreamPick(){try{if(this.profile?.source?.scriptStreamPick!==true||this.nitroplusOwnsText)return false;
   const line=this.originalText?.scriptLine,threads=this.state?.hookThreads||[];if(typeof line!=='function'||!threads.length)return false;
   const current=threads.find(t=>t.selected)?.id||'';if(current&&current===this.manualThread)return false;
   const seen=this.scriptSamples||(this.scriptSamples=new Map());
@@ -1940,7 +1950,7 @@ class HookNative{
   const sideBody=origin==='naninovel-ui';
   if(!sideBody)try{this.textPath?.want(origin==='ocr'&&this.textPath.legacyDialogue?'':text);}catch{}
   const scriptStep=authority===SCRIPT_PAGE_ROW,higurashi=authority?.higurashiLine;
-  const authored=!!row||!!higurashi||scriptStep||this.filterHookRedraws()&&this.pageScriptParts(text).length===1;
+  const authored=engine==='nitroplus'&&!!nativeLine||!!row||!!higurashi||scriptStep||this.filterHookRedraws()&&this.pageScriptParts(text).length===1;
   /* E501 every source path (native line, merged batch, skip burst) meets the same frame-dump filter as the aux entries */
   if(!authored){
    if(require('./language-tracks.cjs').stuttered(text)){this.trace('drop typewriter/redraw frame '+JSON.stringify(String(text).slice(0,40)));return;}
@@ -2148,7 +2158,7 @@ class HookNative{
   else if(threads.some(t=>H.legacyScript(t.code)))this.legacyScriptBridge=this.process;
  }
  get configuredTextTarget(){return this.profile?.hide?.textTarget==='unityTmp';}
- get separateTextTarget(){return this.configuredTextTarget&&!(this.process&&this.legacyScriptBridge===this.process);}
+ get separateTextTarget(){return this.nitroplusOwnsText||this.configuredTextTarget&&!(this.process&&this.legacyScriptBridge===this.process);}
  keepsSource(name){return this.profile?.source?.keepStream?.some(pattern=>new RegExp(pattern,'u').test(name));}
  select(id,manual){
   const threads=this.state.hookThreads,selected=threads.find(t=>t.selected);
@@ -2203,6 +2213,13 @@ class HookNative{
   require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...Object.fromEntries(['tyranoBacklog','rpgmBacklog','webUiHide','webNameHide','webChoiceHide'].filter(key=>Profiles.get(this.profile,'draw.'+key,false)===true).map(key=>[key,true]))});}catch{}
+  // A provider or the user's switch can change the target without
+  // changing the resolved profile or restarting the bridge.
+  const nitro=this.nitroplusOwnsText;
+  if(nitro!==!!this.nitroplusBridge){
+   this.nitroplusBridge=nitro;
+   if(this.process)this.send({type:'profile',...this.bridgeProfile()});
+  }
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
   try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
@@ -2314,7 +2331,7 @@ class HookNative{
   if(this.readerWheelMode)this.wheelHold(0);
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');
-  this.sayaOcr?.stop();this.sayaOcr=null;this.nitroplusDraw=null;this.scriptCodepage=null;
+  this.sayaOcr?.stop();this.sayaOcr=null;this.nitroplusDraw=null;this.nitroplusRejected=0;this.scriptCodepage=null;
   this.movies?.stop('the hook stopped');
   require('./danganronpa-pc-source.cjs').clear(this);
   let sourceStop;try{sourceStop=this.textPath?.stopIl2CppSource?.();}catch(error){sourceStop=Promise.reject(error);}sourceStop?.catch(()=>{});

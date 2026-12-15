@@ -3,8 +3,7 @@
 /* 2026-12-15 沙耶の唄（沙耶之歌）, Nitroplus system.dll: with 隐藏游戏原文 on, the game still drew its own dialogue under the reader's
    line, with the Chinese patch and with the Japanese script restored alike. The engine layer now leaves the dialogue undrawn at the
    runtime's glyph routine (native/megulithook/NitroDraw.h, docs/engine-nitroplus-draw.md). This test pins:
-   - the key: draw.sourceHide stays 0 in the kernel; the Nitroplus engine layer turns on the dialogue bit, and 沙耶の唄's own seed
-     resolves to it, so its control file asks for srcHide=1;
+   - only the calibrated PAK release requests hiding. Other Nitroplus builds leave the game in charge.
    - the hide follows the user's switch: while MeguLit does not hide the game's text (read mode, Alt+H, calibration) the mask is 0;
    - the native side: checkengine arms NitroDraw, both hook builds copy it, CI runs its self-test (synthetic signature and
      call sites, the hide gate, the control line). */
@@ -19,19 +18,24 @@ test('沙耶の唄 asks its engine layer to leave the dialogue undrawn; the kern
  assert.equal(saya.engine,'nitroplus');
  assert.equal(saya.draw.sourceHide,1);
  assert.match(ED.krkrControlText(ED.settings(saya)).split(/\r?\n/)[0],/ srcHide=1(\s|$)/);
+ for(const input of [{exe:'saya.exe',exeSha256:'a'.repeat(64)},{engine:'nitroplus'},{engine:'nitropak'}]){
+  const p=Profiles.profileFor(input);
+  assert.equal(p.draw.sourceHide,0);
+  assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/ srcHide=1\b/);
+ }
  for(const engine of ['siglus','reallive','kirikiri','nscripter'])assert.equal(Profiles.profileFor({engine}).draw.sourceHide,0,engine);
 });
 
 test('the mask reaches the game only while MeguLit hides the game text',()=>{
  const saya=Profiles.profileFor({exeSha256:SAYA,exe:'saya.exe'}),want=s=>HookNative.prototype.sourceHideWanted.call(s,saya);
- const active={enabled:true,hidingWanted:true,scriptCodepage:936,originalText:{kind:'original',drawLine(){}}};
+ const active={enabled:true,hidingWanted:true,scriptCodepage:936,originalText:{kind:'original',drawComplete:true,drawLine(){}}};
  assert.equal(want(active),1);
  assert.equal(want({...active,originalText:null}),0);
  assert.equal(want({...active,hidingWanted:false}),0);
  assert.equal(want({...active,scriptCodepage:undefined}),0);
  assert.equal(want({...active,preflight:true}),0);
  assert.equal(want({...active,scriptCodepage:932}),0);
- assert.equal(want({...active,scriptCodepage:932,originalText:{kind:'patch',drawLine(){}}}),1);
+ assert.equal(want({...active,scriptCodepage:932,originalText:{kind:'patch',drawComplete:true,drawLine(){}}}),1);
  assert.equal(want({enabled:false}),0);
  assert.equal(want({enabled:false,preflight:true}),0);
 });

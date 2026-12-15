@@ -59,6 +59,51 @@ function parts(block,split,omit=[]){
  }
  return out;
 }
+// CHOICE labels belong to the buttons, never to the sequence of waits.
+// The patch changed the encoding of TEXT but left the jump labels in SJIS.
+function buttons(raw){
+ const groups=[],decoder=new TextDecoder(kit.codepage(raw));
+ const bytes=raw.toString('latin1');
+ let end=-1;
+ for(const m of bytes.matchAll(/<CHOICE HREF="([^"]+)" TEXT="([^"]+)"[^>]*><\/A>/gi)){
+  if(end<0||bytes.slice(end,m.index).trim())groups.push([]);
+  groups.at(-1).push({key:m[1],text:decoder.decode(Buffer.from(m[2],'latin1'))});
+  end=m.index+m[0].length;
+ }
+ return groups;
+}
+function choicePairs(jaDir,zhDir){
+ const out=[];
+ if(!jaDir)return out;
+ const zh=zhDir&&byName(path.join(zhDir,'script.pak'));
+ for(const [name,entry] of byName(path.join(jaDir,'script.pak'))){
+  const other=zh?.get(name),chinese=other?buttons(other.read()):[];
+  for(const group of buttons(entry.read())){
+   if(group.length<2||group.length>12)continue;
+   const match=chinese.find(g=>g.length===group.length&&g.every((b,i)=>b.key===group[i].key));
+   if(!match&&zhDir)continue;
+   out.push(group.map((b,i)=>({japanese:b.text,chinese:match?.[i].text||''})));
+  }
+ }
+ return out;
+}
+// Several waits contain two indented paragraphs. The engine can page between
+// them. Only unambiguous paragraphs with the same split in both scripts pair.
+function paragraphs(running,paired,original){
+ const index=new Map();
+ for(let i=0;i<running.length;i++){
+  const a=running[i].split(/　+/);
+  if(a.length<2)continue;
+  const b=paired[i]?.split(/　+/);
+  if(b?.length!==a.length)continue;
+  for(const [j,text] of a.entries()){
+   if(!text||!b[j])continue;
+   const japanese=original?b[j]:text,chinese=original?text:b[j];
+   index.set(text,index.has(text)?null:{status:'exact',indices:[i],japanese,captured:chinese,translation:chinese});
+  }
+ }
+ return index;
+}
 function pairedScreens(jp,cn){
  const a=screens(decode(jp)),b=screens(decode(cn));
  if(a.length!==b.length)return null;
@@ -123,4 +168,4 @@ function scriptScene(buf,name){
 }
 /* core/hook-codepage.cjs: the Chinese build's script is GBK and so is what the game hands its ANSI text calls */
 function codepage(dir){const file=scriptPak(dir),entry=file&&scripts(file)[0];return entry?kit.codepage(entry.read()):'';}
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine,codepage,translationBody};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine,codepage,translationBody,choicePairs,paragraphs};

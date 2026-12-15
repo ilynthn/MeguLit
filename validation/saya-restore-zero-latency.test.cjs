@@ -34,6 +34,14 @@ const sjis = encoder('shift_jis'), gbk = encoder('gbk');
 async function drawing(t, restored, suffix='') {
   const id = (restored ? 'draw-ja' : 'draw-zh')+suffix;
   const {dir, executable} = chineseGame(id);
+  // The generic OCR fixture below has a deliberately unmatched screen.
+  if (suffix!=='-hole') {
+    // The patch omits a whole wait screen but has a partner for every running line.
+    const choices=labels=>labels.map((s,i)=>'<CHOICE HREF="#'+i+'" TEXT="'+s+'" OPERATOR=""></A>').join('\r\n');
+    const pack=(text,encode)=>createPak({'script\\沙耶の唄.txt':encode(text+choices(encode===sjis?['山へ行く','森へ行く']:['去山上','去森林']))});
+    fs.writeFileSync(path.join(dir,'script.pak'),pack(chineseScript.replace(zh.months,zh.months+'<k>').replace('<clear>','<clear><clear>'),gbk));
+    fs.writeFileSync(path.join(dir,'bakup','script.pak'),pack(japaneseScript.replace('<clear>','<clear>その日のことだった。<clear>'),sjis));
+  }
   if (restored) await importer.apply(dir, dir, executable);
   await api('text_source_activity', {id, discover:true});
   const provider = require('../services/original-text.cjs').provider(root, executable);
@@ -116,6 +124,216 @@ for (const restored of [false,true]) test('hidden Nitroplus runs paint Japanese 
   assert.deepEqual(placed.findLast(m=>m.type==='textPlacePage').lines,[],'switching off retires all boxes');
   draw(script.table,0,12);
   assert.equal(sources().at(-1).hookSource,ja.intro);
+});
+
+for (const restored of [false,true]) test('a typewriter pause on a complete line can extend that row: '+(restored?'restored':'Chinese'), async t=>{
+  const {draw,events,placed}=await drawing(t,restored,'-prefix');
+  const script=restored?ja:zh;
+  draw(script.table,0,12);
+  draw(restored?'本当。':'真的。',0,48);
+  const page=()=>placed.findLast(m=>m.type==='textPlacePage').lines;
+  assert.deepEqual(page().map(l=>l.text),[ja.table,'本当。']);
+  draw(restored?'そう':'没错',72,48);
+  draw(restored?'だ。':'啊。',120,48);
+  assert.deepEqual(page().map(l=>l.text),[ja.table,'本当。そうだ。']);
+  assert.deepEqual(page()[1].rects.at(-1),[204,104,24,24]);
+  assert.equal(events.filter(m=>m.hookSource).at(-1).hookSource,'本当。そうだ。');
+  assert.ok(events.some(m=>m.type==='hookPatchTranslation'&&m.japanese==='本当。そうだ。'&&m.chinese==='真的。没错啊。'));
+  draw(script.intro.slice(0,7),0,84);
+  draw(script.intro.slice(7),168,84);
+  assert.deepEqual(page().map(l=>l.text),[ja.table,'本当。そうだ。',ja.intro]);
+});
+
+for(const restored of [false,true]){
+  const mode=restored?'Japanese':'Chinese';
+  test('a save loaded on a choice uses its PAK labels and native buttons: '+mode,async t=>{
+    const {draw,h,events}=await drawing(t,restored,'-choice');
+    draw(restored?'森へ行く':'去森林',0,12,'-',false,'347c0');
+    const group=events.find(m=>m.hookChoices)?.hookChoices;
+    assert.deepEqual(group?.items.map(x=>x.text),['山へ行く','森へ行く']);
+    assert.deepEqual(group.items.map(x=>(x.y0+x.y1)/2),[222,322]);
+    assert.equal(group.items[1].displayText||group.items[1].text,restored?'森へ行く':'去森林');
+    assert.equal(h.originalText.resolveChoice('山へ行く').translation,'去山上');
+    draw((restored?ja:zh).table,0,12);
+    assert.equal(events.findLast(m=>Object.hasOwn(m,'hookChoices')).hookChoices,null);
+  });
+  test('backlog replaces only its own rows then restores the live page without another line: '+mode,async t=>{
+    const {draw,h,events,placed,send}=await drawing(t,restored,'-log');
+    const s=restored?ja:zh;
+    draw(s.table,0,12);
+    const page=()=>placed.findLast(m=>m.type==='textPlacePage').lines;
+    const before=h.originalText.position();
+    draw(s.hold.slice(0,10),0,12,'log',true,'347c0');
+    draw(s.hold.slice(10),0,48,'log',true,'347c0');
+    const rows=()=>Object.values(h.state.hookGlyphExtras||{}).filter(x=>x.kind==='b');
+    assert.equal(rows().map(x=>x.text).join(''),ja.hold);
+    assert.deepEqual(rows()[0].rects[0].slice(0,2),[37,56]);
+    assert.equal(events.findLast(m=>m.type==='hookDialog').visible,false);
+    draw(s.table,0,12,'log',true,'347c0');
+    assert.equal(rows().map(x=>x.text).join(''),ja.table);
+    send({type:'hookEngineDraw',engine:'nitroplus',line:'ToMe_DRAWRUN engine=nitroplus run=5 log=closed'});
+    assert.equal(rows().length,0);
+    assert.equal(h.originalText.position(),before);
+    assert.deepEqual(page().map(x=>x.text),[ja.table]);
+    assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),[ja.table]);
+    await new Promise(resolve=>setTimeout(resolve,require('../core/engine-log.cjs').CLOSE_SETTLE_MS+30));
+    assert.equal(events.findLast(m=>m.type==='hookDialog').visible,true);
+  });
+  test('a wait split by the engine between two indented paragraphs shows each half on its own page: '+mode,async t=>{
+    const {draw,placed,events}=await drawing(t,restored,'-paragraph');
+    const page=()=>placed.findLast(m=>m.type==='textPlacePage')?.lines.map(l=>l.text);
+    draw(restored?'　昨夜は眠れなかった。':'　　昨夜没睡着。',0,84);
+    assert.deepEqual(page(),['昨夜は眠れなかった。']);
+    draw(restored?'　でも今は元気だ。':'　　但现在好多了。',0,12);
+    assert.deepEqual(page(),['でも今は元気だ。']);
+    assert.ok(events.some(m=>m.type==='hookPatchTranslation'&&m.japanese==='でも今は元気だ。'&&m.chinese==='但现在好多了。'));
+  });
+}
+
+test('the title scene retires the page and reloading the very same save repaints it',async t=>{
+  const {draw,events,placed,h}=await drawing(t,false,'-retired');
+  const engine=require('../core/profiles/engines/nitroplus.cjs');
+  const observe=engine.menuObserver?.({hooks:h},h.profile);
+  const page=()=>placed.findLast(m=>m.type==='textPlacePage').lines;
+  let clock=1000,read=0;
+  const immersion=new (require('../core/immersion.cjs').Immersion)(()=>{},()=>clock);
+  immersion.configure({immersion:true});
+  const deliver=()=>{
+    for(const m of events.slice(read))if(typeof m.hookSource==='string')
+      immersion.source(m.hookSource,m.hookSourceEngine,m.hookSourceOrigin);
+    read=events.length;
+  };
+  draw(zh.table,0,12,'line',true,'347c0');
+  deliver();
+  observe?.({type:'dialogScene',visible:false,box:true});
+  assert.deepEqual(page().map(l=>l.text),[ja.table]);
+  observe?.({type:'dialogScene',visible:false});
+  assert.deepEqual(page(),[]);
+  deliver();
+  immersion.scene(false,'title',true);
+  assert.equal(immersion.visible,false);
+  assert.equal(h.profile.page.sceneAspectReturn,true);
+  draw(zh.table,0,12,'line',true,'347c0');
+  deliver();
+  clock+=900;
+  immersion.tick();
+  assert.equal(immersion.visible,true,'reloading a retired page shows the reading window again');
+  assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),[ja.table,ja.table]);
+  assert.deepEqual(page().map(l=>l.text),[ja.table]);
+});
+
+test('a scene check started at the choice must not erase the next body after the fade',async t=>{
+  const {draw,placed,h}=await drawing(t,false,'-late-scene');
+  const observe=require('../core/profiles/engines/nitroplus.cjs').menuObserver({hooks:h},h.profile);
+  const scene=inputAt=>{
+    const m={type:'dialogScene',visible:false,inputAt};
+    if(!observe.staleScene?.(m))observe(m);
+  };
+  draw('去山上',0,12,'-',false,'347c0');
+  draw(zh.table,0,12);
+  scene(h.lastSourceAt-1600);
+  assert.deepEqual(placed.findLast(m=>m.type==='textPlacePage').lines.map(l=>l.text),[ja.table]);
+  scene(h.lastSourceAt+100);
+  assert.deepEqual(placed.findLast(m=>m.type==='textPlacePage').lines,[]);
+});
+
+test('a read-only font sample cannot interrupt an embedded Nitroplus line',async t=>{
+  const {draw,events,h,prefs,state}=await drawing(t,false,'-control');
+  const {HookControl}=require('../core/hook-control.cjs');
+  const control=new HookControl({hooks:h,preferences:prefs,state,notify(){},send(){},save(p){h.configure(p,state);}});
+  control.plan='embed';
+  h.state.hookThreads=[{id:'ansi',name:'MultiByteToWideChar',selected:true,embeddable:false,sample:'宋体'}];
+  draw(zh.intro.slice(0,8),0,12);
+  control.apply();
+  draw(zh.intro.slice(8),192,12);
+  assert.equal(events.find(m=>m.hookSource)?.hookSource,ja.intro);
+  assert.equal(control.plan,'embed');
+  prefs.hookHide=false;
+  control.apply();
+  assert.equal(h.sourceHideWanted(),0);
+});
+
+test('the initial discovery profile can hide Nitroplus only with the reader and user switch on',async t=>{
+  const {draw,events,h,prefs,state}=await drawing(t,false,'-discovery');
+  const discovery={...prefs,hookProfile:'read'};
+  h.ownTextFn=()=>true;
+  h.configure(discovery,state);
+  draw(zh.table,0,12);
+  assert.equal(events.find(m=>m.hookSource)?.hookSource,ja.table);
+  for(const flag of [{hookHide:false},{hookAutoStart:false}]){
+    h.configure({...discovery,...flag},state);
+    assert.equal(h.sourceHideWanted(),0);
+  }
+  h.ownTextFn=()=>false;
+  h.configure(discovery,state);
+  assert.equal(h.sourceHideWanted(),0);
+});
+
+test('fast-forward keeps the drawing stream through the first choice, without reselecting generic script hooks',async t=>{
+  const {h,send,draw,events}=await drawing(t,true,'-fast');
+  const selected=[];
+  h.send=m=>{if(m.type==='select')selected.push(m.id);};
+  const report=sample=>send({type:'hookThreads',hookThreads:[
+    {id:'font',name:'UserHook45',sample:'ＭＳ Ｐゴシック',selected:true},
+    {id:'body',name:'UserHook25',sample}
+  ]});
+  for(const sample of [ja.table,ja.friend,ja.friend])report(sample);
+  draw('山へ行く',0,12,'-',false,'347c0');
+  assert.deepEqual(events.find(m=>m.hookChoices)?.hookChoices.items.map(b=>b.text),['山へ行く','森へ行く']);
+  assert.deepEqual(selected,[]);
+  assert.equal(h.bridgeProfile().textTarget,'nitroplus');
+  h.hidingWanted=false;
+  assert.equal(h.bridgeProfile().textTarget,undefined);
+  report(ja.table);report(ja.friend);
+  assert.equal(selected.at(-1),'body');
+});
+
+test('an idle generic heartbeat cannot clear the translation of an engine-drawn save',async t=>{
+  const {h,send,draw,events}=await drawing(t,true,'-idle');
+  draw(ja.table,0,12,'line',true,'347c0');
+  assert.ok(events.some(m=>m.type==='hookPatchTranslation'&&m.japanese===ja.table));
+  const beat={type:'hookHeartbeat',processAttached:true,streamSelected:false,receivedText:false,hookActive:false};
+  send(beat);
+  assert.equal(h.state.hookSource,ja.table);
+  assert.equal(h.state.hookActive,true,'hook-reader discards translations on an inactive message');
+  assert.equal(h.state.receivedText,true);
+  assert.equal(h.state.streamSelected,true);
+  send({...beat,processAttached:false});
+  assert.equal(h.state.hookActive,false);
+});
+
+test('rapid Nitroplus page turns retire skipped sentences before either choice paints, and a stopped page keeps all rows',async t=>{
+  const {h,draw,events,placed}=await drawing(t,true,'-burst');
+  let clock=10000;
+  h.now=()=>clock;
+  const turn=()=>{clock+=45;draw(ja.table,0,12);draw(ja.friend,0,48);};
+  for(let i=0;i<35;i++)turn();
+  draw('山へ行く',0,12,'-',false,'347c0');
+  assert.deepEqual(events.find(m=>m.hookChoices)?.hookChoices.items.map(b=>b.text),['山へ行く','森へ行く']);
+  assert.ok(events.filter(m=>m.hookSource).length<=4,'skipped pages must not queue hundreds of translations before the choices');
+  const page=()=>placed.findLast(m=>m.type==='textPlacePage').lines.map(l=>l.text);
+  await new Promise(resolve=>setTimeout(resolve,380));
+  assert.deepEqual(page(),[]);
+  for(let i=0;i<8;i++)turn();
+  await new Promise(resolve=>setTimeout(resolve,380));
+  assert.deepEqual(page(),[ja.table,ja.friend]);
+  assert.equal(h.state.hookChoices,null);
+});
+
+test('an uncalibrated Chinese screen cannot disappear before Japanese pairing is complete',async t=>{
+  const {h}=await drawing(t,false,'-hole');
+  assert.equal(h.sourceHideWanted(),0);
+});
+test('hidden runs outside the calibrated rows are counted, visible rows are not',async t=>{
+  const {h,draw,events}=await drawing(t,false,'-bounds');
+  const notes=[];
+  h.trace=s=>notes.push(s);
+  draw(zh.intro,0,17,'line',false);
+  draw(zh.intro,0,17);
+  draw(zh.intro,0,490);
+  assert.equal(events.some(m=>m.hookSource),false);
+  assert.equal(notes.filter(s=>s.includes('nitroplus geometry')).length,2);
+  assert.match(notes.at(-1),/rejected=2/);
 });
 
 let chromium;
@@ -246,7 +464,7 @@ const zh = {
 // The second screen of the patch joins two waits into one: that screen cannot pair line for line. The later screens are the
 // rest of the night, one line each (a Japanese backup is taken for one only with 50 Japanese lines or more).
 const nights = Array.from({ length: 60 }, (_, i) => [`第${i + 1}夜、僕は${i + 1}個の肉塊を数えて、また眠れなかった。`, `第${i + 1}夜，我数了${i + 1}个肉块，又没能睡着。`]);
-nights.push(['「そうなの？」','「这样吗？」'],['「そうなの！」','「这样吗！」']);
+nights.push(['昨夜は眠れなかった。　でも今は元気だ。','昨夜没睡着。　　但现在好多了。'],['本当。','真的。'],['本当。そうだ。','真的。没错啊。'],['「そうなの？」','「这样吗？」'],['「そうなの！」','「这样吗！」']);
 const japaneseScript = ['<BACKGROUND SRC="ba01me0">', '<VOICE NAME="青海" SRC="2\\000104">' + noise + '<k>',
   ...['intro', 'friend', 'past', 'table', 'hold'].map(k => '　' + ja[k].replace('耕司','<R TEXT="こうじ">耕司</R>') + '<k>'), '<clear>', '<box type="9">',
   '　' + ja.months + '<k>', '　' + ja.task + '<k>', '<clear>', ...nights.map(([line]) => '　' + line + '<k>\r\n<clear>')].join('\r\n');

@@ -6,17 +6,22 @@
  "source": "official",
  "settings": {
   "draw": {
+   "sourceHide": 1,
    "engineTable": {
     "engine": "nitroplus",
     "surface": [722, 488],
-    "choiceSite": "347c0",
+    "redrawSites": ["3479f", "347c0"],
+    "choiceBox": [400, 222, 100, 25],
+    "logSurface": [628, 494],
+    "logBox": [37, 44, 576, 494, 24, 36, 0, 12],
     "rubySites": ["33d53", "33d6e"],
     "canvas": [800, 600],
     "textBox": [60, 56, 672, 480, 24, 36, 0, 12]
    }
   },
   "page": {
-   "engineRows": true
+   "engineRows": true,
+   "sceneAspectReturn": true
   }
  },
  "exe": "saya.exe",

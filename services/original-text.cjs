@@ -1250,14 +1250,34 @@ function displaySpeakers(runtime,index=runtime){
    position: core/hook-native.cjs scriptStreamPick finds the hook stream that carries the script by it. 沙耶の唄's own exe keeps
    only lines of its script (sayaPageLine), checked after a line became the one shown: in the Chinese build that is the Japanese
    original (shown), or the Chinese line itself where its screen has none */
-function withScriptLines(api,running,shown,state,executable){
+function withScriptLines(api,running,shown,state,executable,paired=shown){
  const saya=require('../core/saya-page-ocr.cjs');let lookup,page;const find=()=>lookup??=saya.scriptLookup(running);
  api.scriptLine=text=>find()(text,true);
  if(state.runtime.engine==='nitro-pak'&&saya.legacyExe(path.basename(executable))){
   // A drawn run is lossless. Different script lines can share a key
   // after OCR punctuation removal. Prefer the literal spelling for runs.
-  let literal;
+  const nitro=require('./original-engines/nitro-pak.cjs'),original=api.kind==='original';
+  let literal,groups,paragraphs;
+  api.drawParagraph=text=>(paragraphs??=nitro.paragraphs(running,paired,original)).get(text.trim());
+  api.drawChoices=()=>groups??=nitro.choicePairs(original?state.original.dir:state.runtime.file,
+   original?state.runtime.file:api.patch?state.patch.dir:null);
+  const lookup=api.resolveChoice;
+  api.resolveChoice=text=>{
+   const choices=api.drawChoices().flat().filter(b=>b.japanese===text);
+   return choices.length===1&&choices[0].chinese?{status:'exact',translation:choices[0].chinese}:lookup(text);
+  };
   api.drawLine=text=>(literal??=new Set(running)).has(text.trim())?text.trim():api.scriptLine(text);
+  let history;
+  api.drawHistory=text=>{
+   const part=api.drawParagraph(text);
+   if(part)return part.japanese;
+   const full=api.drawLine(text);
+   if(!full)return '';
+   history??=new Map(running.map((line,i)=>[line,shown[i]]));
+   return history.get(full)||'';
+  };
+  api.drawComplete=running.length>0 && running.length===shown.length && shown.every(line=>!!line?.trim());
+  api.drawPrefix=text=>{const prefix=text.trimStart();return running.some(line=>line.startsWith(prefix));};
   const pageFind=shown===running?find:()=>page??=saya.scriptLookup([...running,...shown.filter(Boolean)]);
   api.sayaPageLine=(text,mode)=>pageFind()(text,mode);
  }
@@ -1353,7 +1373,7 @@ function staticProvider(root,executable,opts={}){
    },
    matchedBody:text=>roles?.[m.last]==='b'&&norm(rt[m.last])===norm(prepare(text)),
    resolveChoice:choice(rt,patched?m.og:[],roles,rtIndex.roles,aliases),pageParts:text=>m.pageParts(text),pageNext:(previous,text)=>m.pageNext(previous,text),pageBetween:(previous,packet,next)=>m.pageBetween(previous,packet,next),resolve:(text,options)=>withColor(withSpeaker(withRuby(resolveLine(text,options)),who),colors)};
-  withScriptLines(api,rt,rt,state,executable);
+  withScriptLines(api,rt,rt,state,executable,pair);
   function resolveLine(text,options){const r=withLayout(m.match(text,options),m);if(r.japanese===undefined)return r;
     // E449 lines the release leaves in Japanese take the filled translation written for them (fill.cjs), marked filled.
     /* line by line: the patch's line, else its filled translation, else the line translated ahead (script-prefetch keeps

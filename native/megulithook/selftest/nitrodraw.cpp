@@ -92,7 +92,7 @@ int main() {
   /* 3. control file */
   bool ok;
   auto c = Parse("#cfg roles=0 embed=0 zh=1 srcHide=1\r\n", &ok); Check(ok && !c.roles && c.hide == 1, "srcHide=1");
-  c = Parse("#cfg roles=0 srcHide=1\r\n#table nitroplus surface=722,488 rubySites=5,d canvas=800,600\r\n", &ok);
+  c = Parse("#cfg roles=0 srcHide=1\r\n#table nitroplus surface=722,488 logSurface=628,494 rubySites=5,d redrawSites=65,6d canvas=800,600\r\n", &ok);
   Check(ok && c.runs && !c.roles && c.hide == 1, "the calibrated reader does not enable unrelated diagnostics");
   HDC dc = CreateCompatibleDC(nullptr);
   HBITMAP notice = CreateBitmap(732,183,1,1,nullptr), body = CreateBitmap(722,488,1,1,nullptr);
@@ -105,9 +105,24 @@ int main() {
   Check(Draw(Letter,hon,1,dc) == blank && Draw(Shadow,hon,0x10101,dc) == blank, "measured body and shadow hidden");
   Check(Draw(5,hon,0x10101,dc) == blank && Draw(13,hon,1,dc) == blank, "ruby and its shadow hidden on the body");
   Check(Draw(OptionLetter,hon,1,dc) == orig && Draw(0x8d,hon,1,dc) == orig, "same bitmap alone never hides an option or system text");
-  SelectObject(dc,previous); DeleteObject(notice); DeleteObject(body); DeleteDC(dc);
+  NitroDraw::RedrawShadow = c.redraw[0]; NitroDraw::RedrawLetter = c.redraw[1];
+  Check(Draw(OptionLetter,hon,1,dc) == blank && Draw(OptionShadow,hon,NitroDrawSig::ShadowColour,dc) == blank, "restoring settings or a save redraws dialogue through the instant pair");
+  InitializeCriticalSection(&NitroDraw::Lock);
+  NitroDraw::LogSurface = c.logSurface;
+  NitroDraw::Observing = 1;
+  HBITMAP log = CreateBitmap(628,494,1,1,nullptr), button = CreateBitmap(612,44,1,1,nullptr);
+  SelectObject(dc, button);
+  Check(Draw(OptionLetter,hon,1,dc) == orig, "the game draws its own choice buttons");
+  SelectObject(dc, log);
+  Check(Draw(OptionLetter,hon,1,dc) == blank && Draw(OptionShadow,hon,NitroDrawSig::ShadowColour,dc) == blank, "same calls on the backlog surface hide the row and shadow");
+  SelectObject(dc, previous); DeleteObject(log); DeleteObject(button);
+  NitroDraw::Drain(false);
+  Check(Logs.size()>=2 && Logs[Logs.size()-2].find("role=log") != std::string::npos && Logs.back().find("log=closed") != std::string::npos, "backlog released without a body redraw");
+  DeleteCriticalSection(&NitroDraw::Lock);
+  DeleteObject(notice); DeleteObject(body); DeleteDC(dc);
   Parse("#cfg srcHide=1\n#table nitroplus surface=0,488\n", &ok); Check(!ok, "invalid calibration refused");
   Parse("#cfg srcHide=1\n#table nitroplus surface=722,488 rubySites=5,g\n", &ok); Check(!ok, "invalid ruby sites refused");
+  Parse("#cfg srcHide=1\n#table nitroplus surface=722,488 logSurface=0,494\n", &ok); Check(!ok, "invalid backlog calibration refused");
   Check(!Parse("#cfg roles=0\n#table nitroplusX canvas=800,600\n", &ok).runs, "another engine table is ignored");
   c = Parse("#cfg roles=1 srcHide=15\n#role 3d=line\n", &ok); Check(ok && c.roles && c.hide == 15, "roles=1 srcHide=15");
   c = Parse("#cfg roles=0 embed=0 zh=1\r\n", &ok); Check(ok && !c.hide, "no srcHide: nothing hidden");
