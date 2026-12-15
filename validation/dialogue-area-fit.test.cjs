@@ -160,7 +160,8 @@ test('a fitted message window keeps Japanese and readings below the native name'
       const y=n=>(n-(full?0:45))/(full?1.5:1);
       return {size:parseFloat(getComputedStyle(source).fontSize),count:cells.length,readings:readings.length,
         rows:new Set(cells.map(c=>c.top)).size,top:y(Math.min(...readings,...cells.map(c=>c.top))),
-        bottom:y(Math.max(...cells.map(c=>c.bottom))),translationBottom:y(win.querySelector('.megulit-cn-output').getBoundingClientRect().bottom)};
+        bottom:y(Math.max(...cells.map(c=>c.bottom))),translationTop:y(win.querySelector('.megulit-cn-output').getBoundingClientRect().top),
+        translationBottom:y(win.querySelector('.megulit-cn-output').getBoundingClientRect().bottom)};
     },full);
     assert.equal(result.count,jp.replace(/\s/g,'').length);
     assert.equal(result.rows,rows);
@@ -169,7 +170,10 @@ test('a fitted message window keeps Japanese and readings below the native name'
   }
   for(const full of [false,true])for(const rows of [3,2,1]){
     const r=await show(rows,{full});
-    assert.ok(r.top>=594&&r.bottom<=720&&r.translationBottom<=561,JSON.stringify(r));
+    /* 2026-12-15 (owner: 「全部游戏都应该这样啊」): the translation stays under its Japanese; in the window, where the box leaves no row
+       under it, on the monitor below the window. Only full screen, with no row under it on the screen either, is it above the name */
+    if(full)assert.ok(r.top>=594&&r.bottom<=720&&r.translationBottom<=561,JSON.stringify(r));
+    else assert.ok(r.top>=594&&r.bottom<=720&&r.translationTop>=r.bottom-1&&r.translationBottom<=1080-45,JSON.stringify(r));
     if(rows===1)assert.equal(r.size,full?51:34,'the next short line returns to its own size');
   }
   assert.equal((await show(3,{fit:false})).size,34);

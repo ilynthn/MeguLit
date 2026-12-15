@@ -137,9 +137,11 @@ module.exports={
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
-  /* a translation that does not fit under its Japanese in the reader's own box may go above the Japanese (game-fit.js); false = it
+  /* a translation that does not fit under its Japanese in the reader's own box may go above the Japanese (game-fit.js): since
+     2026-12-15 only where not even one row of it fits under the Japanese anywhere on the screen (the box is moved up or the row goes
+     under the window first; owner: 「全部游戏都应该这样啊」); false = it
      never leaves its place under the Japanese: with 译文超出窗口边缘自动缩小 on it is made smaller (down to 55 % of the Japanese size),
-     then set tighter, then given wider rows, and what is still left runs over the box's lower edge; with it off it keeps the user's
+     then set tighter, then given wider rows, and what is still left scrolls under the Japanese at that size; with it off it keeps the user's
      size, spacing and width */
   translationAbove:true,
   /* the user's 译文换行宽度 (% of the game client) in the reader's own box (game-fit.js): false = the kernel: the translation never runs

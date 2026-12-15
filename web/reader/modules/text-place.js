@@ -253,12 +253,15 @@
         const upperEdge = b.translationUpperEdge(Math.min(bottom, jp.top - gap), rb, gap);
         const lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
         const aboveRoom = Math.floor(upperEdge - top), belowRoom = Math.floor(bottom - lowerEdge);
-        /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小 off
-           the translation keeps the user's size under its Japanese and scrolls there wherever one row fits inside the game; only
-           where not even one row fits there does it go above as before (never out of the window) */
+        /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」) and 2026-12-15 (owner, WHITE ALBUM2（白色相簿2）:
+           「就是过长了可以只展示一行或者两行下半渐隐提示用滚轮上下看的啊」, 「全部游戏都应该这样啊」): the translation stays under its
+           Japanese and scrolls there, 译文超出窗口边缘自动缩小 on or off; it does not go above it. The Japanese here is on the game's own
+           place and does not move: where not even one row fits under it inside the game, one whole row is shown under it on the free
+           monitor space below the window (as a translation on the game's buttons goes, further down). Only where the screen has no row
+           under it either (a full-screen game with its text on the last rows) does it still go above, clear of the speaker area */
         const oneRow = Math.ceil(parseFloat(getComputedStyle(parts[0] || row).lineHeight) || 20);
-        const above = (autoShrink() || belowRoom < oneRow) && (rb.height <= aboveRoom || aboveRoom >= belowRoom);
-        const room = above ? aboveRoom : belowRoom;
+        const above = belowRoom < oneRow && Math.floor(workLimit() - lowerEdge) < oneRow;
+        const room = above ? aboveRoom : Math.max(belowRoom, oneRow);
         if (room > 0) {
           if (rb.height > room) {
             set(row, 'max-height', room + 'px'); set(row, 'overflow-y', 'auto'); set(row, 'overscroll-behavior', 'contain');
