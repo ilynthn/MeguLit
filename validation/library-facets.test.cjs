@@ -157,6 +157,20 @@ test('作品库筛选：四种作品各维度的值和计数，类型决定可�
   }
 });
 
+test('作品库类型多选仍能取得四类选中状态和计数，旧收藏夹里的乙女标签仍可匹配', async () => {
+  const { items, libraryFilterOptions, passesFilters } = await fixtures();
+  const kinds = state => libraryFilterOptions(items, state, { labels, now: NOW }).facets.find(f => f.key === 'kind')
+    .options.map(o => [o.key, o.count, o.selected]);
+  assert.deepEqual(kinds({ kind: ['comic'], sub: ['shoujo'] }),
+    [['gal', 0, false], ['otome', 0, false], ['novel', 0, false], ['comic', 1, true]]);
+  assert.deepEqual(kinds({ kind: ['gal', 'otome'] }),
+    [['gal', 1, true], ['otome', 1, true], ['novel', 2, false], ['comic', 1, false]]);
+  const saved = { genres: ['otome'] };
+  assert.deepEqual(items.filter(item => passesFilters(item, saved, NOW)).map(item => item.id), ['o']);
+  const genres = libraryFilterOptions(items, saved, { labels, now: NOW }).facets.find(f => f.key === 'genres');
+  assert.ok(genres.options.some(o => o.key === 'otome' && o.selected && o.count === 1));
+});
+
 test('作品库筛选：同维度多选、跨维度交集、清空，旧年代和空结果中已选的值仍能用', async t => {
   const { items, libraryFilterOptions, passesFilters, applyFilters, toggleFilter, removeFilter, filterSnapshot, clearFilters } = await fixtures();
   t.after(clearFilters);
@@ -316,6 +330,12 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
   const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
   const select = (facet, key) => evaluate(`${option(facet, key)}.click();1`);
+  /* 类型在浮层外选择，沿用多选入口的快照接口，再打开浮层组合细分条件。 */
+  const selectKinds = async (...kind) => {
+    await click('.field-search .lf-toggle');
+    await evaluate(`import('./library-filters.js').then(m=>m.applyFilters({...m.filterSnapshot(),kind:${JSON.stringify(kind)}}))`);
+    await click('.field-search .lf-toggle');
+  };
   const enter = async () => {
     await until('!!window.__megulitTest && !document.querySelector(".lm-main")', '主页加载完成');
     await evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
@@ -327,14 +347,13 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
     document.querySelector('.lm-menu [data-menu="directory"]').click();1`);
   await until("!!document.querySelector('.lm-grid [data-drag=\"book:novel-b\"]')", '打开目录后书卡身份不变');
   await click('.field-search .lf-toggle');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.lm-filters [data-filter-facet=kind]')].map(n=>[n.dataset.filterKey,Number(n.querySelector('small').textContent)])`),
-    [['gal', 0], ['otome', 0], ['novel', 0], ['comic', 1]]);
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=kind]')"), false);
   assert.equal(await evaluate(`${option('sub', 'shoujo')}.querySelector('span').textContent`), '少女');
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=engine]')"), false);
   await click('.lm-ffoot [data-chips-clear]');
   await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
-  await select('kind', 'gal');
-  assert.equal(await evaluate(`${option('kind', 'otome')}.querySelector('small').textContent`), '1');
+  await selectKinds('gal');
+  assert.equal(await evaluate(`${cards}.split(',').length`), 6);
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=author]')"), false);
   await click('.lm-filters [data-more-options=releaseYear]');
   await select('releaseYear', '2003');
@@ -344,7 +363,8 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await select('installed', 'no');
   assert.equal(await evaluate("document.querySelector('.lm-total').textContent"), '1 部符合');
   await click('.lm-ffoot [data-chips-clear]');
-  for (const [key, value] of [['kind', 'comic'], ['kind', 'novel'], ['releaseYear', '2010'], ['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
+  await selectKinds('comic', 'novel');
+  for (const [key, value] of [['releaseYear', '2010'], ['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
   assert.equal(await evaluate(cards), 'novel-a,novel-b');
   const saved = JSON.parse(await evaluate("localStorage.getItem('megulit-library-filters')"));
   assert.deepEqual(saved.kind, ['comic', 'novel']);
