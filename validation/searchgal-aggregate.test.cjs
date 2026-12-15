@@ -118,7 +118,7 @@ const PAGES = JSON.stringify([
   { groups:[{ name:'鲲Galgame', tags:['NoReq','magic','SplDrive'], items:[{ name:'千恋＊万花', url:'https://www.kungal.com/galgame/1', direct:false }], error:null },
     { name:'量子ACG', tags:['Login','LoginRep'], items:[], error:'HTTP 503' }], total:5, completed:5, done:true, error:null, cursor:null, project:'https://github.com/Moe-Sakura/SearchGal' }
 ]);
-test('window: 聚合搜索 entry, cards by site with tag capsules in three languages, per-site error, download queue and web window', { skip:!edge }, async t => {
+test('window: 聚合搜索 entry, cards by site with tag capsules in three languages, quiet line for failed sites, download queue and web window', { skip:!edge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'searchgal-ui-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
@@ -158,11 +158,16 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       r.credit = d.querySelector('[data-ag-credit]').textContent;
       d.querySelector('[data-ag-query]').value = '千恋万花';
       d.querySelector('.ag-search [data-ag-go]').click();
-      await until(() => d.querySelectorAll('.ag-group').length === 3 && !d.querySelector('[data-ag-status]').textContent.includes('…'), 'three groups, search finished');
+      await until(() => d.querySelectorAll('.ag-group').length === 2 && !d.querySelector('[data-ag-quiet]').hidden && !d.querySelector('[data-ag-status]').textContent.includes('…'), 'two cards and the quiet line, search finished');
       r.searches = calls.filter(c => c[0] === 'aggregate_search');
       r.groups = [...d.querySelectorAll('.ag-group')].map(g => ({ site:g.querySelector('.ag-site').textContent, state:g.dataset.result,
-        tags:[...g.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), items:[...g.querySelectorAll('.ag-item')].map(b => [b.querySelector('.ag-name').textContent, b.querySelector('.ag-action').textContent]),
+        tags:[...g.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), items:[...g.querySelectorAll('.ag-item')].map(b => [b.querySelector('.ag-name').textContent, b.querySelector('.ag-action').getAttribute('aria-label'), b.querySelector('.ag-action').textContent.trim()]),
         error:g.querySelector('.ag-site-error')?.textContent || null }));
+      /* a site with no results or an error folds into one line under the cards; opening it says which and why */
+      const quiet = d.querySelector('[data-ag-quiet]');
+      r.quiet = [quiet.querySelector('summary').textContent.trim(), quiet.open];
+      quiet.open = true;
+      r.quietSites = [...quiet.querySelectorAll('.ag-quiet-site')].map(li => [li.dataset.site, li.dataset.result, [...li.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), li.querySelector('.ag-site-error')?.textContent || null]);
       r.status = d.querySelector('[data-ag-status]').textContent;
       r.wide = Math.round(d.querySelector('.ag-groups').getBoundingClientRect().width) >= Math.round(d.querySelector('.rg-body').getBoundingClientRect().width) - 60;
       /* a page result asks the third-party notice first, then opens in the web window */
@@ -193,11 +198,11 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ entry:'聚合搜索', tags:[['免登录','good'],['需魔法','warn'],['限速盘','warn']], login:[['需登录','plain'],['需回复','plain']], actions:['下载','打开网页'], status:'搜了 5 个站，2 个站有结果',
+    zh:{ entry:'聚合搜索', tags:[['免登录','good'],['需魔法','warn'],['限速盘','warn']], login:[['需登录','plain'],['需回复','plain']], actions:['下载','打开网页'], status:'搜了 5 个站，2 个站有结果', quiet:'1 个站出错',
       error:'这个站这次没搜成：HTTP 503', credit:/搜索结果来自 SearchGal[\s\S]*只把搜索词发给它/, opened:'已在网页窗口打开：千恋＊万花', problem:'连不上 SearchGal（cf.api.searchgal.top）' },
-    en:{ entry:'Search all sites', tags:[['No login','good'],['Needs proxy','warn'],['Throttled drive','warn']], login:[['Login','plain'],['Reply to unlock','plain']], actions:['Download','Open page'], status:'Searched 5 sites, 2 with results',
+    en:{ entry:'Search all sites', tags:[['No login','good'],['Needs proxy','warn'],['Throttled drive','warn']], login:[['Login','plain'],['Reply to unlock','plain']], actions:['Download','Open page'], status:'Searched 5 sites, 2 with results', quiet:'1 site failed',
       error:'This site could not be searched: HTTP 503', credit:/Results come from SearchGal[\s\S]*only your search words/, opened:'Opened in the web window: 千恋＊万花', problem:'Cannot reach SearchGal (cf.api.searchgal.top)' },
-    ja:{ entry:'まとめて検索', tags:[['ログイン不要','good'],['プロキシが必要','warn'],['速度制限あり','warn']], login:[['要ログイン','plain'],['返信で解放','plain']], actions:['ダウンロード','ページを開く'], status:'5 サイトを検索、2 サイトで見つかりました',
+    ja:{ entry:'まとめて検索', tags:[['ログイン不要','good'],['プロキシが必要','warn'],['速度制限あり','warn']], login:[['要ログイン','plain'],['返信で解放','plain']], actions:['ダウンロード','ページを開く'], status:'5 サイトを検索、2 サイトで見つかりました', quiet:'1 サイトでエラー',
       error:'このサイトは検索できませんでした：HTTP 503', credit:/検索結果は SearchGal[\s\S]*検索語だけ/, opened:'Web ウィンドウで開きました：千恋＊万花', problem:'SearchGal（cf.api.searchgal.top）につながりません' } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
@@ -206,11 +211,11 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.equal(r.wide, true, 'the results span the window');
     assert.match(r.credit, w.credit);
     assert.deepEqual(r.searches, [['aggregate_search','千恋万花',null],['aggregate_search',null,'c1']]);
-    assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['真红小站','found'],['鲲Galgame','found'],['量子ACG','failed']]);
+    assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['真红小站','found'],['鲲Galgame','found']], 'only sites with results get a card');
     assert.deepEqual(r.groups[1].tags, w.tags, locale + ' capsules');
-    assert.deepEqual(r.groups[2].tags, w.login);
-    assert.deepEqual([r.groups[0].items[0][1], r.groups[1].items[0][1]], w.actions);
-    assert.deepEqual([r.groups[2].error, r.groups[2].items], [w.error, []], 'the failed site says why in its own card');
+    assert.deepEqual([r.groups[0].items[0].slice(1), r.groups[1].items[0].slice(1)], [[w.actions[0], ''], [w.actions[1], '']], 'the row says download or open page by its icon, with no text in the row');
+    assert.deepEqual(r.quiet, [w.quiet, false], 'the failed site is one folded line, closed until asked');
+    assert.deepEqual(r.quietSites, [['量子ACG', 'failed', w.login, w.error]], 'opened, the line says why');
     assert.equal(r.groups[0].error, null);
     assert.equal(r.status, w.status);
     assert.equal(r.beforeConsent, 0, 'nothing opens before the notice');

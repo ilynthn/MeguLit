@@ -122,9 +122,11 @@ class SayaPageOcr {
   }
   const line = currentPage([...this.visible.values()], h.originalText?.sayaPageLine);
   if (line) {
-   if (line === h.lastSource) return;
-   h.originalTextFor(line);
-   h.emitSource(line, 'ocr', 'saya-page-ocr');
+   // 2026-12-14 the Chinese build (its patched system.dll draws no whole line through any hooked call, so this page is its
+   // only source): the line read is the Chinese one, shown as its Japanese original (originalTextFor) like a hooked line
+   const shown = h.originalTextFor(line);
+   if (shown === h.lastSource) return;
+   h.emitSource(shown, 'ocr', 'saya-page-ocr');
   } else if ((own || (nativeRead && this.visible.size)) && h.lastSource) {
    h.lastSource = '';
    h.lastSourceAt = 0;

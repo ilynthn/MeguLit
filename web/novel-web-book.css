@@ -95,11 +95,11 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-row[data-cut="head"] { margin-block-end: 0; }
 .nwb .nw-row p { margin: 0; }
 .nwb .nw-ja { color: var(--ink); font-family: var(--nwb-font-ja); }
-.nwb .nw-zh { color: var(--ink-2); font-family: var(--nwb-font-zh); font-size: .84em; line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; letter-spacing: .02em; }
+.nwb .nw-zh { color: var(--ink-2); font-family: var(--nwb-font-zh); font-size: calc(var(--nwb-tr-scale, .84) * 1em); line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; letter-spacing: .02em; }
 /* 语言显示（✦ → 译文）：排在前面的语言是正文——正文字号、正文颜色、正文行距；跟在后面的小一号、颜色淡一点。
    2026-12-08 店主：选「中文」时中文还是小号灰色译文样，选「中日」时日文还是大号——主次要跟着选的走，字号跟着「排版」里的字号 */
 .nwb[data-lang="zh"] .nw-zh, .nwb[data-lang="zhja"] .nw-zh { color: var(--ink); font-size: 1em; line-height: var(--nwb-lh); letter-spacing: var(--nwb-track); margin-block-start: 0; }
-.nwb[data-lang="zhja"] .nw-ja { color: var(--ink-2); font-size: .84em; line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; }
+.nwb[data-lang="zhja"] .nw-ja { color: var(--ink-2); font-size: calc(var(--nwb-tr-scale, .84) * 1em); line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; }
 /* 主次选「并列」：两种语言一样大、一样深 */
 .nwb[data-weight="even"]:is([data-lang="jazh"], [data-lang="zhja"]) :is(.nw-ja, .nw-zh) { color: var(--ink); font-size: 1em; line-height: var(--nwb-lh); }
 .nwb[data-indent="on"] .nw-row p { text-indent: 1em; }
@@ -121,7 +121,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb[data-writing="v"]:not([data-view="flow"]) .nw-img img { max-width: calc(var(--nwb-page-w) - var(--nwb-margin) * 2 - 1.2em - 2px); }
 .nwb .nw-img summary { cursor: pointer; color: var(--ink-2); font-size: .8em; }
 .nwb .rd-t { cursor: pointer; }
-.nwb ruby rt { font-size: .5em; letter-spacing: 0; color: var(--ruby); }
+.nwb ruby rt { font-size: calc(var(--nwb-ruby-scale, .5) * 1em); font-family: var(--nwb-ruby-font, inherit); letter-spacing: 0; color: var(--ruby); }
+/* Aa → 文字 → 显示注音 关掉：注音和给它留的位置都不要，重排后行距回到没有注音时 */
+.nwb[data-ruby="off"] rt { display: none; }
 /* 注音还没回来时占位的注音（web/novel-web.js plainJaHtml）：只占行高，不显示、不能选 */
 .nwb ruby rt[data-hold] { visibility: hidden; user-select: none; }
 .nwb ::highlight(mg-lookup) { background: color-mix(in srgb, var(--accent) 34%, transparent); }
@@ -469,8 +471,26 @@ section.nwb-aa-line h3 { cursor: help; }
 .nwb-stepper output { min-width: 46px; text-align: center; font: 500 12px/1 var(--mgc-ui, sans-serif); font-variant-numeric: tabular-nums; color: var(--mgc-ink-2, #b8a69a); }
 .nwb-aa-pair { display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; margin-top: 12px; }
 .nwb-aa-pair h3 { margin-bottom: 7px; }
-.nwb-aa .nwb-aa-more { display: grid; gap: 2px; padding: 8px 0; }
-.nwb-aa-more .nwb-mg-entry { padding-block: 9px; }
+.nwb-aa .nwb-aa-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0; }
+.nwb-aa-more .nwb-aa-entry { grid-template-columns: 20px minmax(0, 1fr) 14px; gap: 8px; min-height: 40px; padding: 8px 10px 8px 8px; border-color: rgba(240, 229, 218, .1); background: rgba(0, 0, 0, .16); }
+.nwb-aa-entry > svg:first-child { width: 18px; height: 18px; }
+.nwb-aa-entry b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 文字：正文 / 注音 / 译文，每行「名字 | 字体 | 大小」三栏对齐；大小的数字等宽 */
+.nwb-text-rows { display: grid; gap: 4px; margin-top: 4px; }
+.nwb-text-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 32px; }
+.nwb-text-row > span { display: grid; gap: 2px; min-width: 0; }
+.nwb-text-row b { font: 500 12.5px/1.3 var(--mgc-ui, sans-serif); color: var(--mgc-ink, #f0e5da); }
+.nwb-text-row small { font: 400 11px/1.2 var(--mgc-ui, sans-serif); color: var(--mgc-ink-3, #8f8178); }
+.nwb-text-row .nwb-font-current { height: 32px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+.nwb-text-row .nwb-font-current[aria-expanded="true"] { border-color: rgba(217, 69, 80, .5); }
+.nwb-text-row .nwb-font-current:disabled { opacity: .4; cursor: default; border-color: rgba(240, 229, 218, .12); }
+.nwb-text-row .nwb-stepper { gap: 4px; padding: 4px; border-radius: 10px; }
+.nwb-text-row .nwb-stepper button { width: 32px; height: 24px; border-radius: 7px; }
+.nwb-text-row .nwb-stepper output { min-width: 44px; }
+.nwb-text-row[data-off] > span { opacity: .45; }
+.nwb-aa-switch { display: flex; align-items: center; gap: 8px; font: 500 12px/1.3 var(--mgc-ui, sans-serif); color: var(--mgc-ink-2, #b8a69a); cursor: pointer; }
+.nwb-text .nwb-font-pick { margin: 0; }
+.nwb-font-pick .nwb-file { justify-self: start; margin-left: 0; }
 .nwb-aa-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(240, 229, 218, .07); }
 /* 文字链接：小号、无边框，悬停变亮 */
 .nwb-link {

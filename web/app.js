@@ -2,7 +2,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader} from './library-mode.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
-import {mountOriginalScan} from './original-scan.js';
+import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
 import {openDiscInstall,discImagePaths,bindDiscDrop} from './disc-install.js';
 import {fitLibraryGrid} from './library-grid-fit.js';
@@ -68,7 +68,7 @@ const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-
 const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
-const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;
+const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
 const libraryCopy=()=>({zh:{refresh:'刷新游戏库',settings:'游戏库设置',done:'游戏库已刷新',added:n=>'已发现 '+n+' 个新游戏'},en:{refresh:'Refresh library',settings:'Library settings',
  done:'Library refreshed',added:n=>'Found '+n+' new games'},ja:{refresh:'ライブラリを更新',settings:'ライブラリ設定',done:'ライブラリを更新しました',added:n=>n+' 件の新しいゲームを追加'}}[locale]);
 function libraryBusyState(busy){libraryBusy=busy;const button=document.querySelector('#refresh-library');if(button){button.disabled=busy;button.setAttribute('aria-busy',
@@ -506,12 +506,16 @@ function library(){
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
+  /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
+  libraryOnline?.close();libraryOnline=null;
+  import('./library-online.js').then(m=>{if(!input.isConnected)return;libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length;},
+   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames()});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
-  let searchTimer=0;input.addEventListener('input',()=>{search=input.value;main.classList.toggle('searching',!!search);clearTimeout(searchTimer);searchTimer=setTimeout(()=>{
-   if(input.isConnected)renderGames();},140);});
+  let searchTimer=0;input.addEventListener('input',()=>{search=input.value;main.classList.toggle('searching',!!search);libraryOnline?.query(search);clearTimeout(searchTimer);searchTimer=setTimeout(()=>{
+   if(input.isConnected){renderGames();libraryOnline?.sync();}},140);});
   input.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
     event.preventDefault();
@@ -732,7 +736,7 @@ const uninstallerWords={
  const w={zh:{title:'换成日文',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'只给汉化版、英文版这类非日文版本用，日文原版不用点。游戏里还留着日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'游戏库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
   undo:'还原',close:'关闭',working:'处理中…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?keptAny(n)?keptWords.zh(n):'这是汉化版（汉化补丁 '+(n.overlays||[]).join('、')+' 覆盖在原版上）。点「恢复日文」会先把汉化补丁移到 MeguLit 的备份文件夹，原版日文就会生效，随时可以还原':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'可以恢复：找到汉化补丁 '+n.files+' 个，会移到备份里，游戏改读自带的日文剧本':'可以恢复：'+n.files+' 个文件，'+n.cells.toLocaleString()+' 处文字',applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'已经恢复为日文',
-   translated:r=>'这是汉化版启动程序 '+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'，日文原版就在同目录：直接启动 '+String(r.original||'').split(/[/\\]/).pop()+' 即可（游戏页的语言里可以切换）':'，同目录没找到日文原版程序；手上有日文原版的话，点「从日文原版导入」选它'),unsupported:()=>'这个游戏按语言分文件存放，暂不支持',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'这份游戏文件里没有日文文本，没有可恢复的内容（Steam 版 CLANNAD 就是这样）。需要自己准备这部作品的日文原版或日文化补丁，然后点「从日文原版导入」选它（压缩包、程序或文件夹都行）':'快速检测暂未确认日文剧本，可以先点「扫描游戏文件夹」进一步检查；也可以从已有的日文原版导入（压缩包、程序或文件夹都行）',
+   translated:r=>'这是汉化版启动程序 '+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'，日文原版就在同目录：直接启动 '+String(r.original||'').split(/[/\\]/).pop()+' 即可（游戏页的语言里可以切换）':'，同目录没找到日文原版程序；手上有日文原版的话，点「从日文原版导入」选它'),unsupported:()=>'这个游戏按语言分文件存放，暂不支持',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'这份游戏文件里没有日文文本，换不回日文（Steam 版 CLANNAD 就是这样）':'这个版本的游戏文件里没有找到日文剧本，换不回日文',
    missing:()=>'找不到游戏目录','translated-only':()=>'这是纯汉化包，里面没有日文文字，需要另外获取日文数据',importable:()=>'这是纯汉化包，里面没有日文文字。有日文原版的话，点「从日文原版导入」选择原版的启动程序，会把原版剧本导进来（先备份，可以还原）',
    imported:()=>'已从日文原版导入剧本'},
   done:n=>'已恢复 '+n.applied+' 个文件',undone:n=>n.skipped.length?'已还原 '+n.restored+' 个，'+n.skipped.length+' 个文件被游戏更新改过，保留未动':'已还原 '+n.restored+' 个文件',import:'从日文原版导入',
@@ -741,7 +745,7 @@ const uninstallerWords={
   en:{title:'Switch to Japanese',search:'Search games',nomatch:'No matching game',sub:'Only for Chinese, English and other translated releases; a Japanese release does not need it. When the game still has its Japanese text, switch the displayed text back to Japanese. Backed up first; undo any time. Close the game first',
    pick:'Game',none:'No game in the library ships Japanese data',check:'Checking…',apply:'Restore Japanese',undo:'Undo',close:'Close',working:'Working…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?keptAny(n)?keptWords.en(n):'This is a Chinese build (the patch '+(n.overlays||[]).join(', ')+' lies over the Japanese release). Restore Japanese moves the patch into the MeguLit backup folder so the Japanese release shows again; undo any time':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'Restorable: '+n.files+' Chinese patch archive(s) will be moved to the backup so the game reads its own Japanese scripts':'Restorable: '+n.files+' files, '+n.cells.toLocaleString()+' strings',
-   applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'Restored to Japanese',translated:r=>'This is a Chinese translation launcher ('+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'). The Japanese original is in the same folder: start '+String(r.original||'').split(/[/\\]/).pop()+' (switch it under the game page language)':'). No Japanese launcher in its folder; if you have the Japanese original, use Import from Japanese original'),unsupported:()=>'This game stores each language in separate files; not supported yet',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'These game files contain no Japanese text, so there is nothing to restore (the Steam CLANNAD is like this). Get the Japanese release or Japanese patch of this game yourself, then choose Import from Japanese release and pick it (archive, program or folder)':'The quick check could not confirm a Japanese script. Try Scan game folder for a deeper check, or import an existing Japanese release (archive, program or folder)',
+   applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'Restored to Japanese',translated:r=>'This is a Chinese translation launcher ('+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'). The Japanese original is in the same folder: start '+String(r.original||'').split(/[/\\]/).pop()+' (switch it under the game page language)':'). No Japanese launcher in its folder; if you have the Japanese original, use Import from Japanese original'),unsupported:()=>'This game stores each language in separate files; not supported yet',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'These game files contain no Japanese text, so there is nothing to switch back to (the Steam CLANNAD is like this)':'No Japanese script was found in this release’s game files, so it cannot be switched back to Japanese',
    missing:()=>'Game folder not found','translated-only':()=>'This is a Chinese-only package with no Japanese text in it. The Japanese data has to come from elsewhere',importable:()=>'This is a Chinese-only package with no Japanese text. If you have the Japanese release, choose Import from Japanese release and pick its game program; its script files are copied in (backed up, can be undone)',
    imported:()=>'Script imported from the Japanese release'},
   done:n=>'Restored '+n.applied+' files',undone:n=>n.skipped.length?'Undid '+n.restored+'; '+n.skipped.length+' files changed by a game update were left alone':'Undid '+n.restored+' files',
@@ -752,7 +756,7 @@ const uninstallerWords={
   ja:{title:'日本語版へ',search:'ゲームを検索',nomatch:'一致するゲームがありません',sub:'中国語版・英語版など翻訳版のためのツールで、日本語版では不要です。ゲームに日本語データが残っていれば、表示テキストを日本語に戻します。先にバックアップし、いつでも元に戻せます。先にゲームを閉じてください',pick:'ゲーム',none:'日本語データを含むゲームが見つかりません',
    check:'確認中…',apply:'日本語に戻す',undo:'元に戻す',close:'閉じる',working:'処理中…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?keptAny(n)?keptWords.ja(n):'中国語版です（中国語パッチ '+(n.overlays||[]).join('、')+' が日本語版に上書きされています）。「日本語に戻す」でパッチを MeguLit のバックアップへ移し、日本語版が表示されます。いつでも元に戻せます':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'復元できます：中国語パッチ '+n.files+' 個をバックアップへ移し、ゲーム本来の日本語スクリプトを読ませます':'復元できます：'+n.files+' ファイル、'+n.cells.toLocaleString()+' 箇所',
-   applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'日本語に戻してあります',translated:r=>'中国語訳の起動プログラムです（'+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'）。日本語版は同じフォルダにあります：'+String(r.original||'').split(/[/\\]/).pop()+' を起動してください':'）。同じフォルダに日本語版が見つかりません。日本語版をお持ちなら「日本語版から取り込む」で選んでください'),unsupported:()=>'言語ごとにファイルが分かれているため、まだ対応していません',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'このゲームファイルには日本語テキストが入っていないため、復元できる内容がありません（Steam 版 CLANNAD など）。この作品の日本語版か日本語化パッチを用意し、「日本語版から取り込む」で選んでください（圧縮ファイル・実行ファイル・フォルダのいずれも可）':'簡易確認では日本語スクリプトを確認できませんでした。「ゲームフォルダをスキャン」で詳しく調べるか、お持ちの日本語版を取り込んでください（圧縮ファイル・実行ファイル・フォルダのいずれも可）',
+   applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'日本語に戻してあります',translated:r=>'中国語訳の起動プログラムです（'+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'）。日本語版は同じフォルダにあります：'+String(r.original||'').split(/[/\\]/).pop()+' を起動してください':'）。同じフォルダに日本語版が見つかりません。日本語版をお持ちなら「日本語版から取り込む」で選んでください'),unsupported:()=>'言語ごとにファイルが分かれているため、まだ対応していません',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'このゲームファイルには日本語テキストが入っていないため、日本語に戻せません（Steam 版 CLANNAD など）':'この版のゲームファイルに日本語のシナリオが見つからないため、日本語に戻せません',
    missing:()=>'ゲームフォルダが見つかりません','translated-only':()=>'中国語だけのパッケージで、日本語テキストが入っていません。日本語データを別に用意する必要があります',importable:()=>'中国語だけのパッケージで、日本語テキストが入っていません。日本語版があれば「日本語版から取り込む」で実行ファイルを選ぶと、シナリオを取り込みます（バックアップあり、元に戻せます）',
    imported:()=>'日本語版からシナリオを取り込みました'},
   done:n=>n.applied+' ファイルを戻しました',undone:n=>n.skipped.length?n.restored+' ファイルを戻しました。更新で変わった '+n.skipped.length+' ファイルはそのままです':n.restored+' ファイルを元に戻しました',import:'日本語版から取り込む',
@@ -760,6 +764,12 @@ const uninstallerWords={
    IMPORT_SOURCE_NO_SCRIPT:'シナリオファイル（nss.npa）がありません。完全な日本語版を選んでください',IMPORT_EXE_CONFLICT:'同じ名前の別の実行ファイルがあるため取り込みませんでした',IMPORT_SOURCE_NEEDS_LICENCE:'選んだ日本語版の実行ファイルは Steam（または他の認証）がないと起動できず、今のゲームには不要なものです。コピーすると起動できなくなるため取り込まず、ゲームフォルダーは変更していません。単体で起動できる日本語版を選んでください',IMPORT_FILE_TOO_LARGE:'ファイルが大きすぎるため取り込みませんでした',
    GAME_RUNNING:'ゲームが起動中です。先に閉じてください',NOTHING_TO_RESTORE:'戻す内容がありません',NOT_APPLIED:'まだ戻していません'}}};
  const t=w[locale]||w.zh;
+ /* 2026-12-14 (owner: 扫描文件夹 folded into 恢复日文; most users never understood it): when the quick check finds nothing the
+    window checks the game folder by itself, then offers one 恢复日文 button or says plainly where the Japanese release comes from */
+ const fw=({zh:{checking:'正在检查游戏文件夹里有没有日文剧本…',found:n=>'在游戏文件夹里找到了日文剧本（'+n.toLocaleString('zh-CN')+' 句），点「恢复日文」就能换回日文，随时可以还原',readOnly:n=>'游戏文件夹里有日文剧本（'+n.toLocaleString('zh-CN')+' 句），但这种格式还不能自动换回日文',seen:'MeguLit 读这部游戏时见过日文正文，这个版本应该本来就显示日文，不需要换',sep:'。'},
+  en:{checking:'Checking the game folder for a Japanese script…',found:n=>'Found the Japanese script in the game folder ('+n.toLocaleString('en-US')+' lines). Choose Restore Japanese to switch back; undo any time',readOnly:n=>'The game folder has a Japanese script ('+n.toLocaleString('en-US')+' lines), but this format cannot be switched back automatically yet',seen:'MeguLit has already read Japanese dialogue from this game, so this release most likely shows Japanese already; nothing to switch',sep:'. '},
+  ja:{checking:'ゲームフォルダーに日本語のシナリオがあるか確認しています…',found:n=>'ゲームフォルダーに日本語のシナリオが見つかりました（'+n.toLocaleString('ja-JP')+' 行）。「日本語に戻す」で戻せます。いつでも元に戻せます',readOnly:n=>'ゲームフォルダーに日本語のシナリオ（'+n.toLocaleString('ja-JP')+' 行）がありますが、この形式はまだ自動では戻せません',seen:'MeguLit はこのゲームで日本語の本文を読み取っています。この版はもともと日本語表示のはずなので、切り替えは不要です',sep:'。'}})[locale]||null;
+ const osw=originalScanWords(locale);
  t.st['steam-language-pack']=r=>steamLanguageHint(locale,r.current,r.steamJapanese);
  const d=modal(`<header class="jr-head">${only?'':`<span class="jr-eyebrow">${({zh:'工具',en:'Tool',ja:'ツール'})[locale]||'工具'}</span>`}<h2 id="jr-title">${only?originalLabel(locale):t.title}</h2>${only?`<p class="jr-game">${esc(only.title||'')}</p>`:`<p class="settings-help">${t.sub}</p>`}</header><p class="tool-key-note">${only?(({zh:'Steam 上只显示中文 / 英文的游戏，要先在这里恢复日文',en:'Steam games that only show Chinese or English need this first',ja:'Steam 版で中国語・英語しか出ないゲームは先にここで戻してください'})[locale]||''):(({zh:'在 Steam 买的、只显示中文 / 英文的游戏（比如 Key 社的 Summer Pockets），一定要先运行这个工具，否则 MeguLit 读到的是中文或英文，用不了',en:'Games bought on Steam that only show Chinese or English (such as Key’s Summer Pockets) must go through this tool first, otherwise MeguLit only gets the translated text',ja:'Steam 版で中国語・英語しか表示されないゲーム（Key の Summer Pockets など）は、先にこのツールを実行してください。実行しないと翻訳文しか取得できません'})[locale]||'')}</p><div data-jr-body><p class="muted">${t.check}</p></div><div class="dialog-actions"><button type="button" class="secondary jr-close" data-jr-close>${t.close}</button><button type="button" class="secondary" data-jr-undo hidden>${t.undo}</button><button type="button" class="primary" data-jr-import hidden>${t.import}</button><button type="button" class="secondary" data-jr-steam hidden>${(lsWords[locale]||lsWords.zh).open}</button><button type="button" class="primary" data-jr-apply hidden>${t.apply}</button></div>`);
  d.setAttribute('aria-labelledby','jr-title');
@@ -767,7 +777,7 @@ const uninstallerWords={
  d.showModal();d.querySelector('[data-jr-close]').onclick=()=>void closeOwned();
  const body=d.querySelector('[data-jr-body]'),applyBtn=d.querySelector('[data-jr-apply]'),undoBtn=d.querySelector('[data-jr-undo]'),importBtn=d.querySelector('[data-jr-import]'),steamBtn=d.querySelector('[data-jr-steam]');
   let id='';
- let scanFlow=null,legacyBusy=0,closing=false,detailChanged=false;
+ let scanFlow=null,legacyBusy=0,closing=false,detailChanged=false,scanReady=false,scanning=null;const checked=new Map();
  const program=document.createElement('section');program.className='jr-program';
  if(only)d.insertBefore(program,body);
  async function restoreChanged(){
@@ -781,7 +791,7 @@ const uninstallerWords={
  const restoreApi=async(action,params)=>{
   if(['jp_restore_detect','jp_restore_list','jp_auto_status','home'].includes(action))return api(action,params);
   if(!d.open||legacyBusy||scanFlow?.busy()||params?.id!==id)throw Error('ORIGINAL_SCAN_BUSY');
-  if(['jp_restore_apply','jp_restore_undo'].includes(action))return scanFlow.runExisting(action,params);
+  if(['jp_restore_apply','jp_restore_undo','jp_import_apply'].includes(action))return scanFlow.runExisting(action,params);
   legacyBusy++;refreshLocks();
   try{
    const result=await api(action,params);
@@ -789,27 +799,56 @@ const uninstallerWords={
    return result;
   }finally{legacyBusy--;refreshLocks();}
  };
- async function closeOwned(){if(closing||legacyBusy||!scanFlow?.canClose())return;closing=true;
+ /* a restore, undo or import carries on in the service after the window closes; its toast and the page refresh still come */
+ async function closeOwned(){if(closing||legacyBusy)return;if(scanFlow?.busy()&&scanFlow.state().operation!=='scan'){d.close();return;}if(!scanFlow?.canClose())return;closing=true;
   const complete=await scanFlow.dispose();if(complete)d.close();else{closing=false;fail(Error('ORIGINAL_SCAN_CLEANUP_INCOMPLETE'));}}
  d.addEventListener('cancel',event=>{event.preventDefault();void closeOwned();});
  d.addEventListener('click',event=>{if(event.target!==d)return;const r=d.getBoundingClientRect();if(event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom)return;
   event.preventDefault();event.stopImmediatePropagation();void closeOwned();},true);
  d.addEventListener('click',event=>{if((scanFlow?.busy()||legacyBusy)&&event.target.closest?.('[data-jr-import-panel],[data-jr-auto-undo],[data-jr-auto-off]')){event.preventDefault();event.stopImmediatePropagation();}},true);
  d.addEventListener('close',()=>{void scanFlow?.dispose();if(detailChanged)Promise.resolve(only.onChanged?.()).catch(()=>fail(Error('ORIGINAL_SCAN_REFRESH_FAILED')));},{once:true});
- scanFlow=mountOriginalScan(slot,{api,locale,onState:()=>refreshLocks(),onRefreshError:code=>fail(Error(code)),onApplied:async()=>{await restoreChanged();model=await api('home');await show();refreshLocks();}});
+ const autoLine=on=>{const line=body.querySelector('[data-jr-auto]');if(line)line.style.display=on?'':'none';};
+ const writing=state=>{const status=body.querySelector('[data-jr-status]');if(!status)return;
+  /* a status read that failed: this line says why instead of still saying 正在…, and the folder view below offers the retry */
+  if(state.phase==='error'&&state.pendingJob){status.dataset.state='none';status.textContent=originalScanPresentation(state,locale).status;return;}
+  if(state.phase!=='applying')return;status.dataset.state='checking';status.textContent=state.operation==='undo'?osw.undoing:osw.applying;
+  applyBtn.hidden=undoBtn.hidden=importBtn.hidden=steamBtn.hidden=true;body.querySelector('[data-jp-fetch-card]')?.remove();autoLine(false);};
+ scanFlow=mountOriginalScan(slot,{api,locale,compact:true,onState:state=>{refreshLocks();writing(state);},onRefreshError:code=>fail(Error(code)),onApplied:async()=>{await restoreChanged();model=await api('home');if(!d.open&&only)await only.onChanged?.();await show();refreshLocks();}});
 
  const fail=e=>{const c=typeof e==='string'?e:e?.message;toast(t.errs[c]||launchReason(c,locale)||errorMessage(e));};
  /* E328 the files moved aside were the translation patch: say when zero-latency translation now uses it */
  const zeroNote=r=>r?.patch?({zh:'；被换下的汉化补丁已用作零延迟翻译',en:'; the translation patch that was moved aside now gives zero-latency translation',ja:'。外した中国語パッチをゼロ遅延翻訳に使います'})[locale]||'':'';
- const show=async()=>{const expected=id;if(!d.open)return;applyBtn.hidden=undoBtn.hidden=importBtn.hidden=steamBtn.hidden=true;const status=body.querySelector('[data-jr-status]');status.dataset.state='checking';status.textContent=t.check;
+ /* the card for a release with no Japanese script: the one-step switch to the raw Japanese release when the service is sure
+    (jp_fetch_absence absent true), the download sites, and the import of a Japanese original the user has; when MeguLit has
+    already read Japanese from this game (absent false) it says so instead */
+ const offerJapanese=(r,expected,status)=>import('./japanese-fetch.js').then(async m=>{const a=await api('jp_fetch_absence',{id}).catch(()=>null);if(!d.open||id!==expected||scanFlow.busy())return;body.querySelector('[data-jp-fetch-card]')?.remove();
+  if(a?.absent===false){status.textContent=fw.seen;return;}
+  const name=only?.title||model.games.find(game=>game.id===id)?.title||'',have=importBtn.hidden?null:()=>importBtn.click(),changed=async()=>{await restoreChanged();if(d.open)show();},launch=()=>{d.close();startGame(id);};
+  status.after(m.japaneseFetchCard({locale,evidence:a?.evidence?.length?a.evidence:[r.reason,r.state].filter(Boolean),onHave:have,onAuto:()=>m.openJapaneseFetch({api,locale,id,title:name,onHave:have,onLaunch:launch,onChanged:changed}),
+   onRaw:a?.absent===true?()=>m.switchToRaw({api,locale,id,title:name,onLaunch:launch,onChanged:changed}):null,onSites:()=>{d.close();openRemoteStorage();}}));}).catch(()=>{});
+ /* the quick check found nothing: read the game folder (read-only, in the service's worker) once for this game */
+ /* a result that cannot be restored is kept for this window; a restorable one is read again, since 恢复日文 needs its fresh token */
+ const checkFolder=async(r,expected,status)=>{let preview=checked.get(expected);
+  if(preview===undefined){status.dataset.state='checking';status.textContent=fw.checking;
+   try{scanning=scanFlow.scan();preview=await scanning;}catch{preview=null;}finally{scanning=null;}
+   if(preview===false)return;if(!(preview?.canRestore&&preview.local>0))checked.set(expected,preview);}
+  if(!d.open||id!==expected)return;
+  if(preview?.canRestore&&preview.local>0){importBtn.hidden=true;scanFound(preview,status);return;}
+  status.dataset.state='none';status.textContent=preview?.state==='read-only'?fw.readOnly(preview.japanese):(t.st[r.state]||t.st.none)(r);offerJapanese(r,expected,status);};
+ const scanFound=(preview,status)=>{status.dataset.state='restorable';scanReady=true;applyBtn.hidden=false;
+  status.textContent=fw.found(preview.japanese)+fw.sep+(restoreEstimate(preview.sources.reduce((sum,f)=>sum+2*f.bytes,0),locale)||osw.quick);refreshLocks();};
+ const show=async()=>{const expected=id;if(!d.open)return;scanReady=false;applyBtn.hidden=undoBtn.hidden=importBtn.hidden=steamBtn.hidden=true;const status=body.querySelector('[data-jr-status]');status.dataset.state='checking';status.textContent=t.check;
+  if(scanFlow.busy()){const busy=scanFlow.state();if(busy.phase==='applying')writing(busy);else status.textContent=fw.checking;return;}autoLine(true);
   try{const r=await restoreApi('jp_restore_detect',{id});if(!d.open||id!==expected)return;status.dataset.state=t.st[r.state]?r.state:'none';status.textContent=(t.st[r.state]||t.st.none)(r);
    if(r.uninstallers?.length)status.textContent+=({zh:'。',en:'. ',ja:'。'})[locale]+(uninstallerWords[locale]||uninstallerWords.zh)(r);
    /* 2026-12-12 U5: the Steam note only where Steam matters; J: a release without Japanese gets the 自动获取日文数据 card, not a dead end */
    const keyNote=d.querySelector('.tool-key-note');if(only&&keyNote)keyNote.hidden=!(r.appid||r.adapter==='language-switch'||r.state==='steam-guide'||r.state==='steam-language-pack');
    body.querySelector('[data-jp-fetch-card]')?.remove();
-   if(['translated-only','importable','none'].includes(r.state))import('./japanese-fetch.js').then(async m=>{const a=await api('jp_fetch_absence',{id}).catch(()=>null);if(!d.open||id!==expected||a?.absent===false)return;body.querySelector('[data-jp-fetch-card]')?.remove();
-    const name=only?.title||model.games.find(game=>game.id===id)?.title||'',have=importBtn.hidden?null:()=>importBtn.click();
-    status.after(m.japaneseFetchCard({locale,evidence:a?.evidence?.length?a.evidence:[r.reason,r.state].filter(Boolean),onHave:have,onAuto:()=>m.openJapaneseFetch({api,locale,id,title:name,onHave:have,onLaunch:()=>{d.close();startGame(id);},onChanged:async()=>{await restoreChanged();if(d.open)show();}})}));}).catch(()=>{});
+   if(r.state==='restorable')status.textContent+=fw.sep+(restoreEstimate(r.bytes,locale)||osw.quick);
+   /* translated-only and importable rest on the program's name alone (a _chs launcher) while the folder can still hold the
+      Japanese script (#2301 review): the folder is checked for them too */
+   if(['none','translated-only','importable'].includes(r.state)&&r.reason!=='NO_JAPANESE_TEXT')void checkFolder(r,expected,status);
+   else if(['translated-only','importable','none'].includes(r.state))offerJapanese(r,expected,status);
    if(r.chinese){
     const c=r.chinese;
     const note=c.conflict?launchReason('SIGLUS_BACKUP_CONFLICT',locale):!c.body?launchReason('SIGLUS_CHINESE_STORY_MISSING',locale):
@@ -820,10 +859,11 @@ const uninstallerWords={
    const canUndo=['imported','applied','applied-unverified'].includes(r.state);
    undoBtn.hidden=!canUndo;jpAutoLine(status,id,show,restoreApi,()=>d.open&&id===expected,refreshLocks);
    importBtn.hidden=canUndo||r.adapter==='language-switch'&&!['language-unverified','language-setting','already','first-run'].includes(r.state);}catch(e){if(id===expected&&d.open){status.dataset.state='';status.textContent='';fail(e);}}finally{refreshLocks();}};
- const run=async(action,button,message)=>{if(scanFlow.busy()||legacyBusy)return;applyBtn.disabled=undoBtn.disabled=true;const label=button.textContent;button.textContent=t.working;
-  try{const r=await restoreApi(action,{id});toast(message(r)+zeroNote(r));}catch(e){fail(e);}finally{button.textContent=label;refreshLocks();
-   show();}};
- applyBtn.onclick=()=>run('jp_restore_apply',applyBtn,r=>r?.mode?(lsWords[locale]||lsWords.zh).done(r):t.done(r));
+ /* the progress bar under the status shows the work; the toast comes even when the window was closed meanwhile */
+ const run=async(start,message)=>{if(scanFlow.busy()||legacyBusy)return;applyBtn.disabled=undoBtn.disabled=true;
+  try{const r=await start();if(r)toast(message(r)+zeroNote(r));}catch(e){fail(e);}finally{refreshLocks();show();}};
+ applyBtn.onclick=()=>{if(scanReady){if(scanFlow.requestRestore())run(()=>scanFlow.confirm(),t.done);return;}
+  run(()=>restoreApi('jp_restore_apply',{id}),r=>r?.mode?(lsWords[locale]||lsWords.zh).done(r):t.done(r));};
  steamBtn.onclick=()=>restoreApi('jp_restore_steam',{id}).catch(fail);
  /* E280: Chinese-only package, the user picks the Japanese original's program and its script archives are copied in */
  /* E327 import from a Japanese original the user already has: an archive (zip/7z/rar), its game program or its folder.
@@ -925,10 +965,12 @@ const uninstallerWords={
    };
   el.querySelector('[data-jr-folder]').onclick=async()=>{const pickedFor=id;let list=[];try{list=await invoke('pick_directories',{multiple:false});}catch(e){fail(e);return;}if(pickedFor===id&&d.open)previewFrom(list?.[0]);
    };};
- undoBtn.onclick=()=>run('jp_restore_undo',undoBtn,t.undone);
+ /* a restore or undo started from a window closed earlier is followed here (its result refreshes the window) */
+ const follow=async()=>{const job=await scanFlow.resume();if(!job){show();return;}job.done.catch(e=>{fail(e);show();});};
+ undoBtn.onclick=()=>run(()=>restoreApi('jp_restore_undo',{id}),t.undone);
 
  /* detail page: this game only, no picker */
- if(only){d.classList.add('jr-single');body.innerHTML=`<p data-jr-status class="settings-help" role="status"></p><div class="jr-import" data-jr-import-panel hidden></div>`;id=String(only.id);scanFlow.selectGame(id);show();
+ if(only){d.classList.add('jr-single');body.innerHTML=`<p data-jr-status class="settings-help" role="status"></p><div class="jr-import" data-jr-import-panel hidden></div>`;id=String(only.id);scanFlow.selectGame(id);void follow();
   mountOriginalExecutable(program,{id,api,invoke,locale,toast,isBusy:()=>!!legacyBusy||scanFlow.busy(),onBusy:on=>{
    legacyBusy+=on?1:-1;refreshLocks();if(on)program.inert=false;
   },onChanged:async()=>{await restoreChanged();await show();}});
@@ -938,11 +980,11 @@ const uninstallerWords={
   const games=list.map(g=>({...g,...(model.games.find(m=>m.id===g.id)||{})}));
   body.innerHTML=`<input type="search" class="jr-search" placeholder="${t.search}" aria-label="${t.search}" autocomplete="off"><div class="jr-grid" role="listbox" aria-label="${t.pick}"></div><p data-jr-status class="settings-help" role="status"></p><div class="jr-import" data-jr-import-panel hidden></div>`;
   const grid=body.querySelector('.jr-grid'),search=body.querySelector('.jr-search');
-  const pick=gid=>{if(legacyBusy||!scanFlow.selectGame(String(gid)))return;closePanel();id=gid;grid.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected',String(o.dataset.id===gid)));show();};
+  const pick=async gid=>{if(legacyBusy)return;if(scanning){scanFlow.cancel();await scanning.catch(()=>{});}if(!scanFlow.selectGame(String(gid)))return;closePanel();id=gid;grid.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected',String(o.dataset.id===gid)));void follow();};
   const draw=()=>{const q=search.value.trim().toLowerCase(),shown=games.filter(g=>!q||String(g.title).toLowerCase().includes(q));
    grid.innerHTML=shown.length?shown.map(g=>`<button type="button" role="option" class="jr-item" data-id="${esc(g.id)}" aria-selected="${g.id===id}"><span class="jr-art">${cover(g,'jr-cover')}<i class="jr-check" aria-hidden="true"></i></span><span class="jr-name">${esc(g.title)}</span></button>`).join(''):`<p class="muted">${t.nomatch}</p>`;
    grid.querySelectorAll('[role=option]').forEach(o=>o.onclick=()=>pick(o.dataset.id));};
-  search.oninput=draw;id=games[0].id;scanFlow.selectGame(String(id));draw();show();}).catch(fail);
+  search.oninput=draw;id=games[0].id;scanFlow.selectGame(String(id));draw();void follow();}).catch(fail);
 }
 function modal(html){const dialog=document.createElement('dialog');dialog.innerHTML=html;document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),
  {once:true});dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
@@ -1037,7 +1079,7 @@ const torchLabel=()=>({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]|
 const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：从下载站、网页目录、自己的 NAS、网盘或共享文件夹下载游戏',sub:'常用下载站、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
  en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: download games from download sites, web directories, your own NAS, drive or shared folder',sub:'Download sites, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
  ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：ダウンロードサイト、Web ディレクトリ、自分の NAS やストレージ、共有フォルダーからゲームをダウンロード',sub:'ダウンロードサイト、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
-async function openRemoteStorage(){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
+async function openRemoteStorage(aggregateQuery){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
 function editGame(id){
   const game=model.games.find(g=>g.id===id);
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its

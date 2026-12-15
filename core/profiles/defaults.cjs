@@ -95,6 +95,11 @@ module.exports={
      (native/HookBridge.cs FirstGlyphLine), and a short quoted first line (『ねえ』) can be auto-selected.
      false = the kernel: lines are handled at once, no sibling is preferred, the first line needs four kana or kanji */
   firstGlyphSiblings:false,
+  /* 2026-12-14 (沙耶の唄 with its Japanese files back: the bridge picked the stream that carries only the font name 「ＭＳ Ｐゴシック」)
+     true = a stream whose thread samples are two different lines of the running script takes the selection from one that never
+     gave a script line (core/hook-native.cjs scriptStreamPick); a stream the player chose stays.
+     false = the kernel: the bridge's own pick stands */
+  scriptStreamPick:false,
   siglusDbsNameColumn:null,
   /* 2026-11-27 MeguLit-Adapter: how this game's built-in version layer is found. 'exe' = the kernel as before: only the exe's
      SHA-256 (The Seed versions/<sha>.json). 'prints' = when the exe hash misses (no-DVD, update, a Chinese patch's renamed exe), the

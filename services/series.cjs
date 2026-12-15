@@ -1,6 +1,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const recognition=()=>require('../core/series-recognition.cjs');
+/* 2026-12-14 (CI of #2299) loaded once: autoGroup asks for it for every game in one synchronous transaction, and each require()
+   looked for the module's package.json on disk again, which on a busy runner held the service for seconds at the end of a scan */
+let recognitionModule=null;
+const recognition=()=>recognitionModule??=require('../core/series-recognition.cjs');
 const now=()=>Date.now(),modes=new Set(['story','release','name','recent','custom']);
 function text(value,max=200){if(typeof value!=='string'||value.trim().length>max||/[\x00-\x08]/.test(value))throw Error('SERIES_INVALID');return value.trim();}
 function transaction(db,fn){db.exec('BEGIN IMMEDIATE');try{const value=fn();db.exec('COMMIT');return value;}catch(error){db.exec('ROLLBACK');throw error;}}

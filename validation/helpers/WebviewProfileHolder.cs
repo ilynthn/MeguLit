@@ -33,6 +33,20 @@ class WebviewProfileHolder {
         return found;
     }
 
+    // What Alt+F4 and the taskbar's "Close window" send to the home window.
+    static bool CloseHome(uint pid) {
+        bool found = false;
+        EnumWindows(delegate(IntPtr window, IntPtr unused) {
+            uint owner; GetWindowThreadProcessId(window, out owner);
+            if (owner != pid) return true;
+            var title = new StringBuilder(256); GetWindowText(window, title, title.Capacity);
+            if (title.ToString() != "MeguLit" || !IsWindowVisible(window)) return true;
+            found = PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+            return !found;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     static bool ConfirmDialog(uint pid) {
         bool found = false;
         EnumWindows(delegate(IntPtr window, IntPtr unused) {
@@ -64,6 +78,14 @@ class WebviewProfileHolder {
             var elapsed = Stopwatch.StartNew();
             while (elapsed.ElapsedMilliseconds < 5000) {
                 if (HomeVisible(UInt32.Parse(args[1]), args[0] == "--hide-home")) return 0;
+                Thread.Sleep(50);
+            }
+            return 1;
+        }
+        if (args.Length == 2 && args[0] == "--close-home") {
+            var elapsed = Stopwatch.StartNew();
+            while (elapsed.ElapsedMilliseconds < 5000) {
+                if (CloseHome(UInt32.Parse(args[1]))) return 0;
                 Thread.Sleep(50);
             }
             return 1;

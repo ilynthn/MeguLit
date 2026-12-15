@@ -99,11 +99,9 @@ function scanRestore(dir,exe,{swap=null,restore=null,languages=null}={}){
  const found=[],own=key(exe);
  if(swap?.available&&swap.active!=='ja')found.push({kind:'swap',fix:'swap',rel:swap.backup||'',exe:swap.exe||''});
  if(restore?.state==='restorable')found.push({kind:'restore',fix:'restore',files:restore.files||0});
- /* Inno Setup numbers uninstallers in install order: unins000 is the game, a later one is usually the patch. */
+ /* the patch's own uninstaller, never the game's (core/patch-pack.cjs uninstallers) */
  const top=list(dir).filter(e=>e.isFile()).map(e=>e.name);
- const unins=top.filter(n=>/^unins\d{3}\.exe$/i.test(n)).sort();
- const named=top.filter(n=>/\.exe$/i.test(n)&&/卸载|卸載|uninst|uninstall|アンインストール/i.test(n)&&(ZH_TAG.test(n)||/补丁|補丁|patch/i.test(n)));
- const uninstaller=named[0]||(unins.length>1?unins[unins.length-1]:'');
+ const theirs=require('../core/patch-pack.cjs').uninstallers(dir,top),uninstaller=theirs.named[0]||theirs.inno.at(-1)||'';
  const backups=top.filter(n=>{const m=BACKUP_FILE.exec(n);return m&&top.some(o=>o.toLowerCase()===m[1].toLowerCase());});
  const patchActive=languages?.issue==='CHINESE_PATCH_ACTIVE'||!!uninstaller||backups.length>0;
  /* A Japanese program beside the Chinese one */

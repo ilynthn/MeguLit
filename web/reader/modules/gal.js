@@ -1247,7 +1247,7 @@
       input.insertAdjacentElement('beforebegin',output);
       /* E270 (user: values like 30.597 are too exact to read): the slider keeps full precision, the label is rounded */
       const span=Math.abs(Number(input.max)-Number(input.min))||100,shown=v=>String(span>=10?Math.round(v):Math.round(v*100)/100);
-      const update=()=>{input.value=String(Number(Number(input.value).toFixed(3)));output.value=shown(Number(input.value));output.textContent=output.value;};
+      const update=()=>{input.value=String(Number(Number(input.value).toFixed(2)));output.value=shown(Number(input.value));output.textContent=output.value;};
       /* E270 (user: a slider stopped half way with a no-entry cursor): a drag that strayed over the label selected its text
          and turned into a native text drag; clear the selection and never start one from the settings. */
       input.addEventListener('pointerdown',()=>getSelection()?.removeAllRanges());

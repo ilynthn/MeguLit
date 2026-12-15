@@ -107,8 +107,11 @@ li[data-kind=file] { opacity: .72; }
 .rg-cta:active { transform: scale(.97); }
 .rg-cta:focus-visible { outline: 2px solid var(--mgc-red-ink); outline-offset: 3px; }
 .rc-actions .rg-cta { min-width: 132px; }
-.rg-adding h3 { margin: 0 0 14px; font-size: 17px; }
-.rg-adding .rc-actions { position: sticky; bottom: -18px; z-index: 2; margin: 4px -24px -18px !important; padding: 14px 24px 18px !important;
+.rg-adding h3 { margin: 0 0 16px; font-size: 17px; }
+/* the button row sits on the pane's bottom edge instead of floating under a short form */
+.rg-adding:not([hidden]) { display: flex; flex-direction: column; }
+.rg-adding > .rc-form { flex: 1 0 auto; }
+.rg-adding .rc-actions { position: sticky; bottom: -18px; z-index: 2; margin: auto -24px -18px !important; padding: 14px 24px 18px !important;
   background: color-mix(in srgb, var(--mgc-plate) 78%, transparent) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 
 .rg-jobs { max-height: 24vh; overflow: auto; padding: 12px 24px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 2%, transparent); }
@@ -136,9 +139,9 @@ li[data-kind=file] { opacity: .72; }
 .rg-job[data-status=error] p { color: var(--mgc-red-ink); }
 .rg-job-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 
-.rg-foot { display: flex; align-items: center; gap: 14px; padding: 14px 24px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); }
+.rg-foot { display: flex; align-items: stretch; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); }
 .rg-dest { display: grid !important; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; flex: 1; min-width: 0; margin: 0 !important; padding: 8px 12px !important;
-  border: 1px dashed var(--mgc-line) !important; border-radius: 12px !important; background: transparent !important; color: var(--mgc-ink) !important; text-align: start; font: inherit !important;
+  min-height: 52px; border: 1px solid var(--mgc-line-soft) !important; border-radius: 14px !important; background: color-mix(in srgb, var(--mgc-ink) 3%, transparent) !important; color: var(--mgc-ink) !important; text-align: start; font: inherit !important;
   box-shadow: none !important; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
 .rg-dest:hover { border-color: color-mix(in srgb, var(--mgc-red) 55%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 6%, transparent) !important; }
 .rg-dest-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--mgc-red) 14%, transparent); color: var(--mgc-red-ink); }
@@ -150,27 +153,47 @@ li[data-kind=file] { opacity: .72; }
 @media (max-width: 760px) { .rg-body { grid-template-columns: minmax(0, 1fr); } .rg-side { border-right: 0; border-bottom: 1px solid var(--mgc-line-soft); max-height: 30vh; } }
 @media (prefers-reduced-motion: reduce) { .rg-source, .rg-kind, .rg-dest { transition: none; } }
 
-/* 常用下载站: third-party sites as quiet chips, grouped, with their mirrors underneath; the note says whose sites they are */
+/* 常用下载站 (2026-12-14, owner: 这个设计也要好好调整): an even grid of site cards, grouped under clear headings. A card is a monogram,
+   the host and one line on what it does; the whole card is the button (the host button stretches over it); mirrors sit in a
+   small menu on the card. What happened after a click is a light notice that fades by itself. */
 .rg-sites-slot:empty { display: none; }
-.rg-empty .rg-sites-slot { width: min(720px, 100%); margin: 0 0 22px; text-align: start; }
-.rg-sites { display: grid; gap: 8px; padding: 14px 16px 12px; border-radius: 14px; border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-gold) 5%, transparent); }
+.rg-empty .rg-sites-slot { width: min(760px, 100%); margin: 0 0 24px; text-align: start; }
+.rg-sites { position: relative; display: grid; gap: 12px; padding: 16px 16px 16px; border-radius: 16px; border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); }
 .rg-sites-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.rg-sites-head .rg-label { margin: 0; color: var(--mgc-gold); }
+.rg-sites-head .rg-label { margin: 0; font-size: 13px; letter-spacing: .06em; color: var(--mgc-ink); font-weight: 600; }
 .rg-sites-head small { font-size: 12px; line-height: 1.5; color: var(--mgc-ink-3); }
-.rg-sites-group { font-size: 11.5px; letter-spacing: .06em; color: var(--mgc-ink-3); margin-top: 2px; }
-.rg-site-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; }
-.rg-site-list li { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.rg-site { display: inline-flex !important; align-items: center; gap: 6px; min-height: 32px !important; margin: 0 !important; padding: 0 12px !important; border-radius: 999px !important;
-  border: 1px solid var(--mgc-line-soft) !important; background: color-mix(in srgb, var(--mgc-ink) 4%, transparent) !important; color: var(--mgc-ink) !important;
-  font: 500 13px/1 var(--mgc-ui) !important; box-shadow: none !important; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
-.rg-site svg { color: var(--mgc-gold); flex: none; }
-.rg-site:hover { border-color: color-mix(in srgb, var(--mgc-red) 50%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 8%, transparent) !important; }
-.rg-site-mirrors { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-inline: 12px; font-size: 11px; color: var(--mgc-ink-3); }
-.rg-site-mirrors button { margin: 0 !important; padding: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
-  color: var(--mgc-ink-2) !important; font: 11px/1.6 var(--mgc-ui) !important; text-decoration: underline; text-decoration-color: var(--mgc-line); text-underline-offset: 3px; cursor: pointer; }
-.rg-site-mirrors button:hover { color: var(--mgc-red-ink) !important; }
-.rg-sites-status { margin: 0; font-size: 12.5px; color: var(--mgc-ink-2); }
-.rg-sites-status:empty { display: none; }
+.rg-sites-group { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--mgc-gold); }
+.rg-sites-group small { font-weight: 400; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
+.rg-site-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 8px; margin: 0; padding: 0; }
+.rg-site-card { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: center; min-width: 0; min-height: 56px;
+  padding: 8px 12px; border-radius: 12px; border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 4%, transparent);
+  transition: border-color var(--mgc-t), background-color var(--mgc-t); }
+.rg-site-card:hover, .rg-site-card:focus-within { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent); background: color-mix(in srgb, var(--mgc-red) 7%, transparent); }
+.remote-games-dialog .rg-site { position: static; display: block !important; grid-column: 2; min-width: 0; min-height: 0 !important; margin: 0 !important; padding: 0 24px 0 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: none !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 600 13px/1.3 var(--mgc-ui) !important; text-align: start;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.remote-games-dialog .rg-site::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.remote-games-dialog .rg-site:focus-visible { outline: none; }
+.remote-games-dialog .rg-site:focus-visible::after { outline: 2px solid var(--mgc-red-ink); outline-offset: 2px; }
+.remote-games-dialog .rg-site::before { content: attr(data-initial); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 30px; height: 32px;
+  border-radius: 9px; background: hsl(var(--site-hue) 45% 45% / .22); color: hsl(var(--site-hue) 70% 78%); font: 700 14px/1 var(--mgc-ui); box-shadow: inset 0 0 0 1px hsl(var(--site-hue) 60% 60% / .3); }
+:root[data-theme=light] .remote-games-dialog .rg-site::before { color: hsl(var(--site-hue) 55% 32%); background: hsl(var(--site-hue) 60% 60% / .16); }
+.rg-site-line { grid-column: 2; min-width: 0; font-size: 12px; color: var(--mgc-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-site-card[data-connect=true] .rg-site-line { color: color-mix(in srgb, var(--mgc-green) 80%, var(--mgc-ink)); }
+.remote-games-dialog .rg-site-more { position: absolute; z-index: 1; right: 8px; top: 8px; display: grid !important; place-items: center; width: 24px !important; height: 24px !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-3) !important; cursor: pointer; }
+.remote-games-dialog .rg-site-more:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
+.rg-mirror-menu { position: fixed; inset: auto; margin: 0; display: none; min-width: 200px; max-width: 260px; padding: 8px; border-radius: 12px; border: 1px solid var(--mgc-line-soft);
+  background: color-mix(in srgb, var(--mgc-plate-2) 92%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--mgc-shadow); color: var(--mgc-ink); }
+.rg-mirror-menu:popover-open { display: grid; gap: 4px; }
+.rg-mirror-menu small { padding: 4px 8px 4px; font-size: 12px; letter-spacing: .06em; color: var(--mgc-ink-3); }
+.rg-mirror-menu button { display: block !important; width: 100%; min-height: 32px !important; margin: 0 !important; padding: 0 8px !important; border: 0 !important; border-radius: 8px !important;
+  background: transparent !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 13px/30px var(--mgc-ui) !important; text-align: start; cursor: pointer; }
+.rg-mirror-menu button:hover { background: var(--mgc-tint) !important; }
+.rg-sites-status { position: absolute; left: 50%; bottom: 10px; z-index: 2; max-width: calc(100% - 32px); margin: 0; padding: 8px 16px; border-radius: 999px; transform: translate(-50%, 6px);
+  background: color-mix(in srgb, var(--mgc-plate-2) 94%, transparent); box-shadow: inset 0 0 0 1px var(--mgc-line-soft), 0 8px 22px rgb(0 0 0 / .25);
+  font-size: 12px; color: var(--mgc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.rg-sites-status[data-show] { opacity: 1; transform: translate(-50%, 0); }
 .rg-sites-pane .rg-sites { max-width: 760px; }
 .rg-sites-link[aria-pressed=true] { border-style: solid !important; border-color: color-mix(in srgb, var(--mgc-red) 55%, transparent) !important; color: var(--mgc-ink) !important; }
 dialog.remote-connections-dialog.rg-consent { width: min(540px, calc(100vw - 32px)); }
@@ -178,7 +201,7 @@ dialog.remote-connections-dialog.rg-consent { width: min(540px, calc(100vw - 32p
 .rg-consent-points li::marker { color: var(--mgc-gold); }
 .rg-consent-note { margin: 14px 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--mgc-ink-3); }
 .rg-consent .rc-actions { justify-content: flex-end; }
-@media (prefers-reduced-motion: reduce) { .rg-site { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rg-site-card, .rg-sites-status { transition: none; } }
 
 /* the second card of the add game dialog (web/app.js editGame) */
 dialog.game-dialog .exe-card.remote-card { margin-top: 10px; border-style: solid; border-color: rgba(255,236,214,.1); }
@@ -195,3 +218,15 @@ dialog.game-dialog .exe-card.remote-card .exe-card-text small { direction: ltr; 
 .rg-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink-2); font-size: 11.5px; line-height: 1.5; white-space: nowrap; }
 .rg-tag[data-kind=raw] { background: color-mix(in srgb, var(--mgc-green) 18%, transparent); color: var(--mgc-green); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-green) 40%, transparent); }
 .rg-tag[data-kind=translated] { background: color-mix(in srgb, var(--mgc-red) 16%, transparent); color: var(--mgc-red-ink); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-red) 40%, transparent); }
+/* 2026-12-14 管理连接 as a view of the window (no dialog on top of it): the list, 完成 and 添加连接 in its head */
+.rg-manage-pane { display: flex; flex-direction: column; gap: 12px; }
+.rg-manage-head { display: flex; align-items: center; gap: 12px; }
+.rg-manage-head h3 { flex: 1; margin: 0; font-size: 18px; }
+.rg-manage-head .rg-cta { min-width: 0; gap: 8px; }
+.rg-manage-pane .rc-list { max-width: 720px; }
+.rg-side .rg-manage[aria-pressed=true] { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
+/* the add view: the same quiet head row as 管理连接, the form keeps its own sticky button row */
+.rg-adding .rc-actions .rg-cta { min-width: 132px; }
+/* 2026-12-14 the foot: the download folder card and 关闭 share one height and one baseline */
+.remote-games-dialog .rg-foot > [data-close] { align-self: stretch; height: auto !important; min-height: 52px !important; min-width: 112px; margin: 0 !important; border-radius: 14px !important; }
+.rg-dest-icon { width: 34px; height: 32px; }

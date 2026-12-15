@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 2026-12-14 (owner: 主要搜索框就可以直接集成 searchgal 或者我们的在线搜索 搜索可以同时调用这些 本地有的话也会在下面被同步搜):
+   the library's main search box searches online too. Typing filters the library at once, as before (app.js); after a short pause
+   the same words go to every online provider at the same time, and each one's results show as soon as it answers, under the
+   search capsule, in the site cards the 外部网站 window uses (remote-aggregate.js siteResults). With games in the library the
+   online part starts folded to one line; with none it opens by itself. A provider that fails says so in one line and the others
+   carry on. Clicking a result runs the window's own flow (notice, download queue or web window).
+   Providers: SearchGal and the connected download sites (site file index) are built in; another module adds its own with
+   registerLibraryProvider({ id, name, search(query, { api, signal, emit }) }), emit(groups) taking the same site groups
+   ({ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }). */
+import { aggregateWords, aggregateProblem, siteResults, openResult, aggregateIcon } from './remote-aggregate.js';
+import { registerSearchProvider, createSearchAll } from './search-all.js';
+
+const WORDS = {
+  zh:{ online:'在线', searching:'正在在线搜…', none:'在线也没有找到', found:n => `${n} 个站有结果`, seeAll:'在聚合搜索里看全部', show:'展开在线结果', hide:'收起在线结果',
+    failed:name => `${name} 这次没搜成，其他来源照常显示`, sites:'已接入的下载站', credit:'在线结果来自 SearchGal 和第三方网站，与 MeguLit 无关；只发送搜索词' },
+  en:{ online:'Online', searching:'Searching online…', none:'Nothing online either', found:n => `${n} ${n === 1 ? 'site has' : 'sites have'} results`, seeAll:'See all in Search all sites', show:'Show online results', hide:'Hide online results',
+    failed:name => `${name} could not be searched; other sources still show`, sites:'Connected download sites', credit:'Online results come from SearchGal and third-party sites, not MeguLit; only your search words are sent' },
+  ja:{ online:'オンライン', searching:'オンラインで検索中…', none:'オンラインでも見つかりません', found:n => `${n} サイトで見つかりました`, seeAll:'まとめて検索ですべて見る', show:'オンラインの結果を表示', hide:'オンラインの結果を閉じる',
+    failed:name => `${name} は検索できませんでした。ほかの結果はそのまま表示します`, sites:'接続済みのダウンロードサイト', credit:'オンラインの結果は SearchGal と外部サイトのもので、MeguLit とは無関係です。送るのは検索語だけです' }
+};
+export const libraryOnlineWords = locale => WORDS[locale] || WORDS.zh;
+/* the providers and the concurrent runner live in search-all.js, which has no page of its own; registerLibraryProvider stays as the
+   games-kind name for it */
+export const registerLibraryProvider = provider => registerSearchProvider({ kind:'games', ...provider });
+
+export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount, onSeeAll, onOpenGame }) {
+  const w = libraryOnlineWords(locale), aw = aggregateWords(locale);
+  const panel = document.createElement('section');
+  panel.className = 'lo-panel'; panel.hidden = true; panel.dataset.libraryOnline = '';
+  panel.innerHTML = `<header class="lo-head"><button type="button" class="lo-toggle" data-lo-toggle aria-expanded="false">${aggregateIcon('globe')}<strong>${w.online}</strong>
+      <span class="lo-status" data-lo-status role="status" aria-live="polite"></span>${aggregateIcon('chevron')}</button>
+      <button type="button" class="lo-all" data-lo-all>${w.seeAll}</button></header>
+    <div class="lo-body" data-lo-body><p class="lo-fails" data-lo-fails hidden></p><div data-lo-results></div><p class="lo-credit">${w.credit}</p></div>`;
+  main.append(panel);
+  const $ = selector => panel.querySelector(selector), status = $('[data-lo-status]'), fails = $('[data-lo-fails]'), toggle = $('[data-lo-toggle]');
+  let words = '', chosen = null, pending = 0, progress = null;
+  const results = siteResults($('[data-lo-results]'), { locale, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
+    askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
+    onDownload:async () => { const { openDownloads } = await import('./downloads-panel.js'); await openDownloads({ api, locale, invoke, onOpenGame }); } }) });
+  const open = () => chosen ?? localCount() === 0;
+  function paintState() {
+    const expanded = open();
+    panel.toggleAttribute('data-open', expanded); toggle.setAttribute('aria-expanded', String(expanded)); toggle.title = expanded ? w.hide : w.show;
+    const found = results.found();
+    status.textContent = pending ? (progress && progress[1] ? aw.searching(progress[0], progress[1]) : w.searching) : found ? w.found(found) : w.none;
+    panel.dataset.state = pending ? 'searching' : found ? 'found' : 'none';
+    place();
+  }
+  /* under the capsule wherever the library put it (centre, beside a single game, the list's top row) */
+  function place() {
+    if (panel.hidden) return;
+    const m = main.getBoundingClientRect(), p = pod.getBoundingClientRect();
+    if (!p.width) return;
+    const width = Math.min(Math.max(p.width, 640), m.width - 48), top = p.bottom - m.top + main.scrollTop + 12;
+    const left = Math.max(24, Math.min(p.left + p.width / 2 - m.left - width / 2, m.width - width - 24));
+    panel.style.left = left + 'px'; panel.style.top = top + 'px'; panel.style.width = width + 'px';
+    panel.style.setProperty('--lo-room', Math.max(180, m.height - (p.bottom - m.top) - 32) + 'px');
+  }
+  let settling = 0;
+  const settle = () => { const until = performance.now() + 450; cancelAnimationFrame(settling); const step = () => { place(); if (performance.now() < until) settling = requestAnimationFrame(step); }; settling = requestAnimationFrame(step); };
+  pod.addEventListener('transitionend', place);
+  addEventListener('resize', place);
+  toggle.onclick = () => { chosen = !open(); paintState(); };
+  $('[data-lo-all]').onclick = () => onSeeAll?.(words);
+  function failLine(text) { fails.hidden = false; fails.textContent = fails.textContent ? fails.textContent + '；' + text : text; }
+  const runner = createSearchAll({ api, invoke, locale, kinds:'games',
+    onStart:(next, count) => { words = next; chosen = null; panel.hidden = false; main.classList.add('lo-on');
+      results.reset(); pending = count; progress = null; fails.hidden = true; fails.textContent = ''; paintState(); settle(); },
+    onGroups:groups => { results.add(groups); paintState(); },
+    onProgress:(done, total) => { progress = [done, total]; paintState(); },
+    onFail:(e, provider) => failLine(e?.problem ? aggregateProblem(e.problem, locale).title : w.failed(provider.name || w.sites)),
+    onSettled:(provider, left) => { pending = left; paintState(); },
+    onClear:() => { words = ''; pending = 0; panel.hidden = true; main.classList.remove('lo-on'); results.reset(); } });
+  return {
+    /* every change of the search box; the library itself filters at once, online waits for a pause */
+    query(text) { if (!runner.query(text) && !panel.hidden) paintState(); },
+    /* the library redrew (local matches changed): fold or open, and follow the capsule */
+    sync() { if (!panel.hidden) { paintState(); settle(); } },
+    close() { runner.cancel(); cancelAnimationFrame(settling); removeEventListener('resize', place); panel.remove(); main.classList.remove('lo-on'); }
+  };
+}

@@ -200,8 +200,17 @@ async function translate(ctx,request,{wait=WAIT_MS,log=()=>{}}={}){
  }
  if(Object.keys(fresh).length)try{writeCache(file,fresh);}catch(error){log('novel translation cache: '+error.message);}
  /* an account or key error is the same for the next paragraph: stop and say so when nothing came back at all */
- if(failure&&!texts.some(Boolean))throw Object.assign(Error('NOVEL_TRANSLATION_FAILED'),{detail:String(failure?.message||failure).slice(0,200)});
+ if(failure&&!texts.some(Boolean))throw Object.assign(Error(failureCode(failure)),{detail:String(failure?.message||failure).slice(0,200)});
  return result();
+}
+/* Only the error code reaches the page (services/server.cjs), so the reason is in the code: the key refused (HTTP 401/403) or the
+   account out of balance (402) fails the same way on every paragraph, and the reader says so once instead of "retry" under each
+   one (2026-12-14, 無職転生: a DeepSeek key refused with 401 left every paragraph "No translation · tap to retry"). */
+function failureCode(error){
+ const message=String(error?.message||error);
+ if(/CHAT_HTTP_40[13]\b|密钥无效|invalid[ _-]?api[ _-]?key|unauthori[sz]ed|填写 API Key|API Key 或/i.test(message))return 'NOVEL_TRANSLATION_FAILED_KEY';
+ if(/CHAT_HTTP_402\b|余额不足|欠费|insufficient[ _-]?(balance|quota|funds)/i.test(message))return 'NOVEL_TRANSLATION_FAILED_BALANCE';
+ return 'NOVEL_TRANSLATION_FAILED';
 }
 
 /* ---------------- the page ---------------- */

@@ -300,7 +300,13 @@ function scanRunning(root,id,executable,opts={}){
  const eng=scenes.ENGINES[loc.engine];
  if(ADAPTERS[loc.engine].scene&&eng?.originalLines&&!eng.live&&state.status!=='native-japanese'&&(!original||original.auto))try{const adopted=adoptOriginal(root,id,state,dir);if(adopted?.original?.index)return adopted;}catch{}
  /* S9 the Japanese release kept in a subfolder by the translation's installer (backupOriginal) is imported by itself */
- if(!opts.noBackup&&(state.status==='chinese-only'||state.status==='awaiting-original')&&!original?.index)try{const b=backupOriginal(dir,loc.engine,path.parse(executable).name);if(b)return importInto(root,id,state,b,path.parse(executable).name,true);}catch{}
+ /* 2026-12-14 a backup MeguLit found by itself is paired again when the script is read again and its pairing is not in use: one it
+    could not pair (unreliable: a newer reader pairs 沙耶の唄's Chinese build screen by screen) or one made for other running files
+    (needs-recheck: the Chinese files back after 「换成日文」 was undone). An unreliable pairing's mode was set off by it, never by
+    the player (setMode refuses original while it is unpaired): the new pairing sets it */
+ const repair=original?.auto===true&&original.backup===true&&(state.status==='unreliable'||state.status==='needs-recheck');
+ if(repair&&state.status==='unreliable'&&!opts.noBackup)writeState(root,id,{mode:''});
+ if(!opts.noBackup&&((state.status==='chinese-only'||state.status==='awaiting-original')&&!original?.index||repair))try{const b=backupOriginal(dir,loc.engine,path.parse(executable).name);if(b)return importInto(root,id,state,b,path.parse(executable).name,true);}catch{}
  return state;
 }
 // ---- Original import and alignment -------------------------------------------------------------
@@ -332,7 +338,9 @@ function align(runtime,original){
  return {sameStructure,keptJapanese:kept,keptEqual:equal,keptRate:rate,reliable};
 }
 // BGI builds that differ by a few lines per scene (E3xx 穢翼のユースティア) are lined up scene by scene (bgi.alignLines).
-function realign(loc,ain,runtime,runningDir){if(loc.engine!=='bgi'||align(runtime,ain).sameStructure)return ain;
+/* 2026-12-14 a scene engine that knows how its translated script moves lines lines the original up itself (nitro-pak) */
+function realign(loc,ain,runtime,runningDir){const engine=scenes.ENGINES[loc.engine]?.realign;if(engine&&!align(runtime,ain).sameStructure)return engine(loc,ain,runtime,runningDir)||ain;
+ if(loc.engine!=='bgi'||align(runtime,ain).sameStructure)return ain;
  const run=bgi.scan(runningDir),own=bgi.scan(loc.target),lines=bgi.alignLines(run,own),ruby=bgi.alignLines(run,own,'ruby');
  return lines.length===runtime.lines.length?{...ain,lines,ruby:ruby.some(Boolean)?ruby:undefined,structure:runtime.structure}:ain;}
 /* E496 (user, 2026-11-12: translated games must pair 100%, always say total/paired/unpaired and why): the structure check
@@ -370,7 +378,10 @@ function importInto(root,id,state,dir,exeBase,auto){
   let alignment=align(runtime,{...ain,structure:ain.structure});
   const pc=pairCheck(runtime.lines,ain.lines,{zhSizes:runtime.sizes,jaSizes:ain.sizes,ruby:ain.ruby,structureOk:alignment.sameStructure});
   if(pc.verdict.lines){ain={...ain,lines:pc.verdict.lines,ruby:pc.verdict.ruby?.some(Boolean)?pc.verdict.ruby:undefined,structure:runtime.structure,sizes:runtime.sizes};alignment=align(runtime,ain);}
-  alignment={...alignment,reliable:alignment.reliable&&pc.verdict.ok,pairing:pc.report};
+  /* 2026-12-14 an original the engine lined up by its own screens (nitro-pak realign): what the patch left in Japanese measures no
+     layout there (沙耶の唄: the monsters' Shift-JIS speech inside the GBK script, kana readings in brackets), the pairing sample decides */
+  const screened=ain.realigned===true&&alignment.sameStructure;
+  alignment={...alignment,reliable:(alignment.reliable||screened)&&pc.verdict.ok,pairing:pc.report};
   if(isFile&&!alignment.reliable)return state;
   const index=writeIndex(root,id,'original-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'original',layouts:pc.verdict.lines?undefined:ain.layouts,engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash,dir:origDir},structure:ain.structure,lines:ain.lines,...(Array.isArray(ain.ruby)?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{})});
   const exe=isFile?null:fs.readdirSync(origDir).find(f=>/\.exe$/i.test(f)&&path.parse(f).name.toLowerCase()===String(exeBase).toLowerCase());
@@ -1225,6 +1236,19 @@ function displaySpeakers(runtime,index=runtime){
  const who=whoFits(index)?index.who:null;
  return runtime.display.map(row=>who?.[row.identityIndex]??String(row.speaker||'').slice(0,24));
 }
+/* 2026-12-14 the running script line a captured text is exactly (spaces and punctuation aside), without moving the reading
+   position: core/hook-native.cjs scriptStreamPick finds the hook stream that carries the script by it. 沙耶の唄's own exe keeps
+   only lines of its script (sayaPageLine), checked after a line became the one shown: in the Chinese build that is the Japanese
+   original (shown), or the Chinese line itself where its screen has none */
+function withScriptLines(api,running,shown,state,executable){
+ const saya=require('../core/saya-page-ocr.cjs');let lookup,page;const find=()=>lookup??=saya.scriptLookup(running);
+ api.scriptLine=text=>find()(text,true);
+ if(state.runtime.engine==='nitro-pak'&&saya.legacyExe(path.basename(executable))){
+  const pageFind=shown===running?find:()=>page??=saya.scriptLookup([...running,...shown.filter(Boolean)]);
+  api.sayaPageLine=(text,mode)=>pageFind()(text,mode);
+ }
+ return api;
+}
 function staticProvider(root,executable,opts={}){
  // BGI's and scene engines' script is the whole game folder, AIN is a file in it.
  const entry=providerEntry(root,executable,opts.id,{runtimeOnly:true});
@@ -1268,7 +1292,7 @@ function staticProvider(root,executable,opts={}){
     artemisOriginalIndex:state.original.index,
     artemisChoices:packet=>panels(packet,m.last)
    }:{};
-   return {kind:'original',...artemis,...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(withLayout(m.match(text),m)),who),colors)};}
+   return withScriptLines({kind:'original',...artemis,...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(withLayout(m.match(text),m)),who),colors)},rt,ja,state,executable);}
   const patched=state.patchStatus==='ready'&&state.patch?.index&&patchCurrent(state);
   if(!patched&&state.status!=='native-japanese')return null;
   // The Japanese game, with an imported patch or with none: the line stays Japanese; the patch's line at the same place is
@@ -1315,10 +1339,7 @@ function staticProvider(root,executable,opts={}){
    },
    matchedBody:text=>roles?.[m.last]==='b'&&norm(rt[m.last])===norm(prepare(text)),
    resolveChoice:choice(rt,patched?m.og:[],roles,rtIndex.roles,aliases),pageParts:text=>m.pageParts(text),pageNext:(previous,text)=>m.pageNext(previous,text),pageBetween:(previous,packet,next)=>m.pageBetween(previous,packet,next),resolve:(text,options)=>withColor(withSpeaker(withRuby(resolveLine(text,options)),who),colors)};
-  if(state.runtime.engine==='nitro-pak'&&require('../core/saya-page-ocr.cjs').legacyExe(path.basename(executable))){
-   let lookup;
-   api.sayaPageLine=(text,mode)=>(lookup??=require('../core/saya-page-ocr.cjs').scriptLookup(rt))(text,mode);
-  }
+  withScriptLines(api,rt,rt,state,executable);
   function resolveLine(text,options){const r=withLayout(m.match(text,options),m);if(r.japanese===undefined)return r;
     // E449 lines the release leaves in Japanese take the filled translation written for them (fill.cjs), marked filled.
     /* line by line: the patch's line, else its filled translation, else the line translated ahead (script-prefetch keeps

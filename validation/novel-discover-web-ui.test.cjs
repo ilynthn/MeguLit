@@ -125,8 +125,8 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   };
   const calls = action => run(`return calls.filter(call => call[0] === ${JSON.stringify(action)}).map(call => call[1]);`);
   await run('localStorage.clear(); localStorage.setItem("megulit-novel-hub", "syosetu"); await mountShelf("zh"); return true;');
-  await until('Boolean(document.querySelector(".nv-toolbar [data-nv-discover]"))');
-  await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
+  await until('Boolean(document.querySelector(".nv-toolbar [data-nv-browse-source]"))');
+  await run('(document.querySelector(`.nv-toolbar [data-nv-browse-source="${localStorage.getItem("megulit-novel-hub")}"]`) || document.querySelector(".nv-toolbar [data-nv-browse-source]")).click(); return true;');
   await until('Boolean(document.querySelector("[data-hub-search]"))');
   await run(`const form = document.querySelector('[data-hub-search]'); form.elements.q.value = '無職転生'; form.requestSubmit(); return true;`);
   await until('document.querySelectorAll(".nw-item").length === 2');

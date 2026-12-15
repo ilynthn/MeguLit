@@ -103,6 +103,9 @@ export const roles = bookLang => {
   return { main, translation: main === 'ja' ? 'zh' : 'ja' };
 };
 
+/* 行高落在 4px 网格上：字号 × 行距取最近的 4 的倍数，再换回比例（行距仍是相对字号的数，嵌套的小字照样按比例） */
+export const gridLineHeight = (size, lh) => String(Math.round(Math.max(4, Math.round(size * lh / 4) * 4) / size * 10000) / 10000);
+
 /* 把设置写成阅读器根节点上的 CSS 变量；自动的项不写，保持原来的样式 */
 export function applyType(root, prefs, bookLang, system = []) {
   const { main, translation } = roles(bookLang);
@@ -112,7 +115,7 @@ export function applyType(root, prefs, bookLang, system = []) {
   const stack = id => id === AUTO ? '' : stackOf(id, system);
   set('--nr-font', stack(mine.font) || stackOf(prefs.font) || STACKS.serif);
   set('--nr-weight', mine.weight === AUTO ? (prefs.paper === 'bold' ? '700' : '400') : String(mine.weight));
-  set('--nr-lh', String(mine.lh === AUTO ? prefs.lineHeight : mine.lh));
+  set('--nr-lh', gridLineHeight(prefs.size, mine.lh === AUTO ? prefs.lineHeight : mine.lh));
   set('--nr-track', mine.track === AUTO ? '' : mine.track + 'em');
   set('--nr-tr-font', stack(theirs.font));
   set('--nr-tr-size', theirs.size === AUTO ? '' : theirs.size + 'px');
