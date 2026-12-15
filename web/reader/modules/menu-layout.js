@@ -138,6 +138,13 @@
   const sizes=[];
   for(const n of [...group.children]){
    if(n.tagName==='LEGEND')continue;
+   if(n.dataset.layerKey){
+    const key=n.dataset.layerKey;
+    const host=key.startsWith('menu')?menuText:key.startsWith('translation')||key==='choiceCnOpacity'?panels.translate:
+     key==='rubyOpacity'||key==='choiceRubyOpacity'?ruby:jp;
+    const hint=host.querySelector(':scope>small:last-child');
+    host.insertBefore(n,hint);continue;
+   }
    const names=[...n.querySelectorAll('[name]')].map(x=>x.name);if(n.name)names.push(n.name);
    const mask=names.some(x=>/^gal(Mask|Scan|Blur|Fast|Hook|HideWait|RelocateWait|WaitCover)/.test(x))||n.hasAttribute('data-gal-hook-options')||n.classList.contains('megulit-mask-state')||(n.tagName==='SMALL'&&/遮罩|局部模糊|扫描/.test(n.textContent));
    if(mask){panels.mask.append(n);continue;}

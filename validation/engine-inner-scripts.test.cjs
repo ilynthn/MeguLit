@@ -106,6 +106,7 @@ for(const [id,pack] of Object.entries({cpk,evbox}))test(id+' recovers authored D
  write('menu.dtl','aki: 別の画面');
  write('title.ogg','これは音楽だ。');
  const before=sc.read(id,dir),sources=engine.sources(dir);
+ assert.deepEqual(before.find(s=>s.name.endsWith('intro.dtl')).lines,['空を見よう。']);
  const model=()=>engine.semanticScenes?native.read(root,path.join(dir,'run.exe'),id):[];
  const all=model();
  const row=all?.find(s=>s.name.endsWith('intro.dtl')),say=row?.records.find(r=>r.kind==='dialogue');

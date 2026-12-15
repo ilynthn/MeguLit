@@ -337,7 +337,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
      const before=r.text.slice(0,r.text.indexOf(word));
      const wordLeft=g.left+r.x*g.k+ctx.measureText(before).width*scale;
      const wordRight=g.left+r.x*g.k+ctx.measureText(before+word).width*scale;
-     const reading=document.createElement('span');reading.textContent=kana;
+     const reading=document.createElement('span');reading.className='megulit-picture-reading';reading.textContent=kana;
      let rubyBottom=topInk;
      if(above.length&&rubyBottom-rubySize<above[0].bottom){
       rubyBottom=topInk;

@@ -116,7 +116,9 @@ function originalExecutable(db,id,root,mode,executable){
  const savedSwap=patch.status(root,id,dir,row.executable,lib.engine,{activeOnly:true});
  const sameOriginal=savedSwap.japaneseExecutable&&key(savedSwap.japaneseExecutable)===key(row.executable);
  const legacyBlocked=savedSwap.active?.startsWith('switching-')||sameOriginal&&savedSwap.issue;
- const blocked=!valid(row.executable)||legacyBlocked||(!embeddedRestored&&!lib.originalExecutableVerified&&(localTranslated||lib.contentLanguage==='zh'));
+ // Before first discovery the selected launch script is a placeholder, not a candidate for original-exe selection.
+ const pendingScript=!mode&&lib.launchScript===row.executable&&!!lib.launchScript&&require('./launch-script.cjs').isScript(row.executable)&&isFile(row.executable);
+ const blocked=(!pendingScript&&!valid(row.executable))||legacyBlocked||(!embeddedRestored&&!lib.originalExecutableVerified&&(localTranslated||lib.contentLanguage==='zh'));
  const english=launcherLanguage(row.executable)==='en';
  const result={directory:dir,executable:blocked||english?'':row.executable,blocked};
  if(!mode)return result;

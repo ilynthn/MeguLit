@@ -1322,3 +1322,18 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .d-stroke:has(.mini-grid.multi){flex-direction:column;align-items:flex-start}
 .mini-grid.multi{width:220px;height:110px}
 .d-stroke .d-text b{display:inline;font-size:18px}
+
+/* 2026-12-14 grid audit (batch C): the kana index was the last page in the square HUD dress (1px-cornered panels, a square
+   CTA, square segments and cells). One control language with the rest of MeguLit: panels round 12, the CTA and the
+   segments are frosted pills (selected = wine-red pill), the arrows are 32px circles, the cells round like the panels. */
+:host .v-index.mg :is(.mg-hud,.mg-stage,.mg-board-grid,.mg-board-empty,.mg-board-side){border-radius:var(--r-card,12px)!important}
+:host .v-index.mg .mg-hud-note{border-radius:var(--r-pill,999px)!important;padding:0 8px}
+:host .v-index.mg .mg-pick button{width:32px;height:32px;border-radius:50%!important}
+:host .v-index.mg .mg-cta{height:44px!important;padding:0 44px 0 24px!important;border:1px solid var(--mgc-glass-line,rgba(240,229,218,.18))!important;border-radius:var(--r-pill,999px)!important;background:var(--mgc-glass,#140d11)!important;box-shadow:var(--mgc-glass-shadow,none)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
+:host .v-index.mg .mg-cta:hover{border-color:var(--mgc-glass-line-hot,#e0404a)!important;background:var(--mgc-glass-hot,#1d1217)!important;box-shadow:var(--mgc-glass-shadow-hot,none)!important}
+:host .v-index.mg .mg-cta kbd{border-radius:4px!important}
+:host .v-index.mg .mg-seg{gap:4px;padding:4px;border-radius:var(--r-pill,999px);background:var(--mgc-glass,transparent);box-shadow:inset 0 0 0 1px var(--mgc-glass-line,var(--fm-line-2))}
+:host .v-index.mg .mg-seg button{border-radius:var(--r-pill,999px);padding:0 16px;font-size:var(--fs-note,12px)}
+:host .v-index.mg .mg-seg button[aria-checked="true"]{background:color-mix(in srgb,var(--mgc-red,#c8323c) 34%,transparent);box-shadow:inset 0 0 0 1px var(--mgc-glass-line-hot,rgba(200,50,60,.55))}
+:host .v-index.mg .mastery button{border-radius:var(--r-card,12px)!important}
+:host .v-index.mg .mg-legend i{border-radius:4px!important}

@@ -116,7 +116,21 @@ class GalNative {
     });
     this.process.on('exit', () => this.notify({ bound: false, message: '窗口绑定组件已退出，注音和翻译仍可使用' }));
   }
-  read() { try { return cleanGal(require('./json-file.cjs').parse(fs.readFileSync(path.join(this.folder, 'gal-preferences.json'), 'utf8'))); } catch { return cleanGal(); } }
+  read() {
+    try {
+      const saved=require('./json-file.cjs').parse(fs.readFileSync(path.join(this.folder, 'gal-preferences.json'), 'utf8'));
+      const prefs=cleanGal(saved);
+      // Migrate the old session-only switch before this session can write the new schema.
+      if(prefs.legacyTranslationBlur && !Object.hasOwn(saved,'translationBlurRadius')){
+        const presets=require('./text-defaults.cjs');
+        try{
+          if(!Object.hasOwn(presets.read(this.folder),'translationBlur'))
+            presets.write(this.folder,{translationBlur:true,legacyTranslationBlur:true});
+        }catch{ /* Use the intact session even if its preset cannot be written. */ }
+      }
+      return prefs;
+    } catch { return cleanGal(); }
+  }
   hookPrefs(){return {hookAutoStart:this.preferences.hookAutoStart,hookHide:this.preferences.hookHide,hookFast:this.preferences.hookFast,ocrReadLines:this.preferences.ocrReadLines!==false};}
   // The UI's copy of these can be stale, so the backend value always wins unless own=true.
   /* 2026-11-21 text effects (ファタモルガーナの館): the game's text effect cannot be hidden line by line, so for this game the original stays
