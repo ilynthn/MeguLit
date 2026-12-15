@@ -219,9 +219,14 @@
     .megulit-art-ja .char-token, .megulit-art-block-head.is-source { opacity:var(--mg-menuJpOpacity,1); }
     .megulit-art-ja .megulit-ruby-base::before, .megulit-art-reading, .megulit-form-reading, .megulit-picture-reading { opacity:var(--mg-menuRubyOpacity,1); }
     .megulit-art-cn, .megulit-form-translation, .megulit-art-block-part>div:not(.is-source) { opacity:var(--mg-menuCnOpacity,1); }
-    .sentence-text .megulit-ruby-base::before { transition:opacity 70ms linear; }
+    /* 2026-12-14 (WHITE ALBUM2, owner: 「假名注音是闪现出来的 不是跟着打字机效果一起加载出来的」): a reading fades in from the moment its first kanji is typed, over the
+       Alt+T fade (rubyFade, ms) plus the time the rest of its kanji take to type (--megulit-ruby-chars x --megulit-ruby-step); with the typewriter off
+       it fades in with its line (typewriter.js .megulit-reveal-fade). With zero fade, the first typed frame still has a transparent
+       kanji (its own 70 ms transition). A positive delay keeps the reading hidden for that frame, then shows it without interpolation. */
+    .sentence-text .megulit-ruby-base::before { transition:opacity calc(var(--megulit-ruby-fade,0ms) + (var(--megulit-ruby-chars,1) - 1) * var(--megulit-ruby-step,0ms)) ease-out var(--megulit-ruby-wait,0ms); }
     .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
-    @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none; } }
+    .sentence-text .megulit-ruby-base:has(> .megulit-reveal-fade:first-child)::before, .sentence-text .megulit-ruby-base.megulit-ruby-late::before { animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out; }
+    @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none;animation:none; } }
     body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-text-shadow:var(--megulit-gal-read-text-shadow); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
@@ -333,7 +338,9 @@
         const nodes=chars.slice(annotation.start,annotation.end),first=nodes[0];
         if(nodes.some((n,i)=>i>0&&nodes[i-1].nextSibling!==n))continue;
         const base=document.createElement('span');
-        base.className='megulit-ruby-base';base.__megulitReading=annotation.reading;
+        base.className='megulit-ruby-base';base.__megulitReading=annotation.reading;base.style.setProperty('--megulit-ruby-chars',String(nodes.length));
+        /* readings that arrive after their kanji is already shown (tokenizing finished after the first glyphs were typed) fade in too */
+        if(!first.classList.contains('megulit-typewriter-pending')&&!first.classList.contains('megulit-reveal-fade'))base.classList.add('megulit-ruby-late');
         first.before(base);base.append(...nodes);
       }
     }
@@ -700,7 +707,15 @@
     root.setProperty('--megulit-gal-pad-y', scaled(insets.padY));
     root.setProperty('--megulit-gal-out-x', scaled(insets.outX));
     root.setProperty('--megulit-gal-out-y', scaled(insets.outY));
-    window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
+    window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed,fade:preferences.rubyFade});
+    {
+      const fade = Math.max(0,Math.min(1000,Number(preferences.rubyFade)||0));
+      const speed = Math.max(5,Math.min(120,Number(preferences.typewriterSpeed)||35));
+      const typing = preferences.typewriter !== false;
+      root.setProperty('--megulit-ruby-fade',fade+'ms');
+      root.setProperty('--megulit-ruby-wait',typing && !fade ? '1ms' : '0ms');
+      root.setProperty('--megulit-ruby-step',typing && fade ? (1000/speed).toFixed(1)+'ms' : '0ms');
+    }
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
     root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);applyLineHeight();
      root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
@@ -1067,6 +1082,7 @@
       <label><input name="galTypewriter" type="checkbox">文字逐字显示</label>
       <label>速度（字/秒）<input name="galTypewriterSpeed" type="number" min="5" max="120" step="1"></label>
       <small>点游戏或按空格补全当前句；按住 Ctrl 快速显示</small>
+      <label title="假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入">注音渐入（ms）<input name="galRubyFade" type="number" min="0" max="1000" step="10"></label>
       <label>显示内容<select name="galDisplay"><option value="bilingual">日文＋假名／中文</option><option value="japanese">仅日文＋假名</option><option value="chinese">仅中文 · 接近汉化版</option><option value="bilingual-en">日文＋假名／英文</option><option value="english">仅英文</option><option value="none">不显示（只看游戏文本框）</option></select></label>
       <label><input name="galTranslationInline" type="checkbox"> 中文紧随日文</label>
       <label title="日文不换行；一行放不下时整行缩小字号"><input name="galJapaneseOneLine" type="checkbox"> 日文原文只占一行</label>
@@ -1191,7 +1207,7 @@
     const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
-     typewriterSpeed:'galTypewriterSpeed', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
+     typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
      style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale',

@@ -7,6 +7,11 @@ import { withLibraryConsent } from './novel-hosted.js';
 import { acquireLabels } from './novel-acquire.js';
 import { bindFailureActions, failureHtml } from './novel-failure.js';
 import { openPageView, shelfPages, websitePages } from './novel-page-view.js';
+import { bindDetailHead, detailHeadHTML, detailStickyHTML } from './detail-head.js';
+import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
+import { novelOnlineLabels } from './novel-online.js';
+import { plainCover, reducedMotion } from './novel-shelf.js';
+import { cardify } from './holo-card.js';
 
 const messages = {
   zh: {
@@ -41,6 +46,7 @@ const messages = {
     large: '文件太大，无法导入',
     importError: '导入失败，请打开书页下载文件后再导入',
     backToDiscover: '返回发现', detailUnavailable: '暂时无法读取完整资料', synopsis: '内容简介',
+    facts: { year: '出版年份', pages: '页数', format: '格式', size: '文件大小' },
     pages: count => `${count} 页`, unsupported: '应用内导入支持 PDF 和 EPUB，可到原站查看此格式。',
     downloadLabel: '下载进度', importLabel: '导入进度', resolving: '正在获取下载链接…',
     downloadSteps: ['正在读取文件', '正在解析图书', '正在写入书架'],
@@ -88,6 +94,7 @@ const messages = {
     rate: 'アクセスが集中しています。しばらくしてからお試しください',
     large: 'ファイルが大きすぎます', importError: '追加できません。書籍ページでダウンロードして再度お試しください',
     backToDiscover: '発見に戻る', detailUnavailable: '詳細情報を取得できません', synopsis: 'あらすじ',
+    facts: { year: '刊行年', pages: 'ページ数', format: '形式', size: 'ファイルサイズ' },
     pages: count => `${count} ページ`, unsupported: 'アプリでは PDF と EPUB を追加できます。この形式はサイトで確認してください。',
     downloadLabel: 'ダウンロード状況', importLabel: '追加状況', resolving: 'ダウンロードリンクを取得しています…',
     downloadSteps: ['ファイルを読み込んでいます', '書籍を解析しています', '本棚に保存しています'],
@@ -136,6 +143,7 @@ const messages = {
     large: 'This file is too large to import',
     importError: 'Import failed. Download the file from the book page and try importing it again.',
     backToDiscover: 'Back to Discover', detailUnavailable: 'Full book details are unavailable', synopsis: 'Description',
+    facts: { year: 'Year', pages: 'Pages', format: 'Format', size: 'File size' },
     pages: count => `${count} pages`, unsupported: 'The app can import PDF and EPUB. Open the book page for this format.',
     downloadLabel: 'Download progress', importLabel: 'Import progress', resolving: 'Getting the download link…',
     downloadSteps: ['Reading the file', 'Parsing the book', 'Saving to your shelf'],
@@ -250,35 +258,29 @@ export function novelImportError(locale, code) {
 /* queued：下载管理器里排队等前面的任务（services/novel/source/downloads.cjs） */
 const activePhases = new Set(['queued', 'resolving', 'downloading', 'importing']);
 
-/* 书页：主按钮「导入书架」→ 确认弹窗 → 进书架 → 在 MeguLit 里读。原站降为一行小链接。
+/* 书页：和书架、游戏的详情页同一个头部（detail-head.js）：模糊封面的横幅、镭射封面卡、书名、一条按钮栏；下面是「作品资料」
+   同一套版面（左边简介，右边资料栏，detail.css 的 detail-overview）。按钮学书架：主按钮「导入书架」，原站书页、导入已下载文件
+   是同尺寸的次级胶囊，书源设置收进齿轮菜单。加入书架后不再弹确认框：主按钮原地变成「在 MeguLit 里阅读」，按钮下面一行轻提示。
    能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
    只有书目的（图书目录），确认弹窗里先到现有书源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
-export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, backButton, onBack, onLocal, onSettings, onImported, onRead, onWebNovel, toast }) {
+export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, onBack, onLocal, onSettings, onImported, onRead, onWebNovel, toast }) {
   const { origin, catalog, provider, website, book: initialBook, preview, proxiedCovers } = selection;
   const f = w.flow;
+  const labels = novelOnlineLabels(locale);
   const ref = { origin, id: initialBook.id, hash: initialBook.hash };
   let book = initialBook;
   let currentTask = { phase: 'idle' };
   let pollVersion = 0;
   let notified = '';
   let shelved = '';
-  host.innerHTML = `<article class="nv-detail nv-source-detail">
-    ${backButton(w.backToDiscover)}
-    <div class="nv-source-detail-hero">
-      <div class="nv-discover-cover" data-source-art><span aria-hidden="true">${esc(book.title)}</span></div>
-      <div class="nv-detail-meta">
-        <h2 data-source-title></h2>
-        <p class="nv-detail-author" data-source-author></p>
-        <p class="nv-detail-facts" data-source-facts></p>
-        <div class="nv-detail-actions">
-          <button type="button" class="nv-glass-cta" data-source-download>${esc(f.importShelf)}</button>
-        </div>
-        <p class="nv-source-links">
-          <button type="button" class="nv-source-link" data-source-original>${esc(f.original)}</button>
-          <button type="button" class="nv-source-link" data-source-file>${esc(w.local)}</button>
-          ${onSettings ? `<button type="button" class="nv-source-link" data-source-account-settings>${esc(w.settings)}</button>` : ''}
-        </p>
-        <p data-source-details-note role="status"></p>
+  let wished = '';
+  const sourceName = website?.name || (provider === 'syosetu' ? f.syosetu : w.providers[provider]) || '';
+  const primary = { label: f.importShelf, attrs: { 'data-source-download': true } };
+  const settings = onSettings ? `<button type="button" data-source-account-settings>${esc(w.settings)}</button>` : '';
+  const head = { esc, locale, kind: 'book', title: book.title, primary, settings, favorite: false };
+  const cover = `<div class="nv-detail-cover tv-card tv-holo"><div class="tv-face" data-source-art>${plainCover(book, esc, 'nv-spine-lg')}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
+  const notes = `<p class="nv-source-added" data-source-added role="status"></p>
+        <p class="nv-source-note" data-source-details-note role="status"></p>
         <section class="nv-source-progress" data-source-progress hidden>
           <div class="nv-source-progress-row">
             <label for="nv-source-download-progress">${esc(w.downloadLabel)}</label>
@@ -291,16 +293,24 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
             <small data-source-import-status></small>
           </div>
           <p data-source-status role="status"></p>
-        </section>
+        </section>`;
+  host.innerHTML = `<article class="nv-detail nv-book-detail nv-source-detail">
+    ${detailStickyHTML({ ...head, thumb: '' })}
+    ${detailHeadHTML({ ...head, back: { label: w.backToDiscover, attrs: { 'data-nv-back': true } }, cover, coverImage: '', coverRatio: '5 / 7', titleTag: 'h2',
+      eyebrow: '<span class="nv-detail-facts" data-source-facts></span>', sub: '<span class="nv-detail-author" data-source-author></span>', notes,
+      secondary: [{ label: f.original, attrs: { 'data-source-original': true } }, { label: w.local, attrs: { 'data-source-file': true } }] })}
+    <section class="nv-detail-side" aria-label="${esc(labels.info)}">
+      <div class="detail-overview nv-detail-overview">
+        <div class="detail-main" data-source-description>${synopsisHTML({ locale, esc, title: esc(w.synopsis), actions: false })}</div>
+        <aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(labels.info)}</summary><div data-source-info></div></details></aside>
       </div>
-    </div>
-    <section class="nv-source-description" data-source-description hidden>
-      <h3>${esc(w.synopsis)}</h3><p></p>
     </section>
   </article>`;
   const select = selector => host.querySelector(selector);
+  const detail = select('.nv-source-detail');
   const art = select('[data-source-art]');
-  const download = select('[data-source-download]');
+  const download = select('.dh-bar [data-source-download]');
+  const added = select('[data-source-added]');
   const detailsNote = select('[data-source-details-note]');
   const transferBar = select('#nv-source-download-progress');
   const importBar = select('#nv-source-import-progress');
@@ -311,6 +321,10 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   const supportsImport = () => book.downloadable && ['pdf', 'epub'].includes(book.extension);
   /* 能直接下载正文的：网页书源、自定义书源的 PDF / EPUB；其余（图书目录、格式不支持）到现有书源找正文 */
   const downloads = () => Boolean(website) || supportsImport();
+  const cleanups = [cardify(select('.nv-detail-cover')), bindDetailHead(select('.dh'), { locale, toast, sticky: select('[data-dh-sticky]'),
+    onInfo: () => select('.nv-detail-side').scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) })];
+  let disposeSynopsis;
+  signal.addEventListener('abort', () => { disposeSynopsis?.(); for (const cleanup of cleanups) cleanup?.(); }, { once: true });
 
   async function loadPicture(source) {
     if (!source) return;
@@ -321,24 +335,45 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
       const image = new Image();
       image.referrerPolicy = 'no-referrer';
       image.alt = '';
+      image.draggable = false;
       image.src = url;
       await image.decode();
-      if (!signal.aborted) art.querySelector('img')?.remove();
-      if (!signal.aborted) art.prepend(image);
-    } catch { /* The title is visible while no preview is available. */ }
+      if (signal.aborted) return;
+      art.querySelector('img, .nv-spine')?.remove();
+      art.prepend(image);
+      /* 横幅是同一张封面放大模糊（和书架、游戏详情页一样），吸顶栏里是它的小图 */
+      select('.dh-art-cover').style.backgroundImage = `url("${url}")`;
+      const work = select('.dh-sticky-work');
+      if (work && !work.querySelector('img')) work.insertAdjacentHTML('afterbegin', `<img src="${esc(url)}" alt="" draggable="false">`);
+    } catch { /* The drawn cover with the title stays while no picture is available. */ }
   }
 
   function showMetadata() {
-    select('[data-source-title]').textContent = book.title;
+    select('.dh-name').textContent = book.title;
+    select('.dh-sticky-work b').textContent = book.title;
     select('[data-source-author]').textContent = book.author || '';
-    select('[data-source-facts]').textContent = [book.japanese ? w.original : book.language, book.publisher, book.year,
-      book.extension?.toUpperCase(), book.size, book.pages ? w.pages(book.pages) : '', book.isbn].filter(Boolean).join(' · ');
+    select('[data-source-facts]').textContent = [book.japanese ? w.original : book.language, book.publisher, book.year].filter(Boolean).join(' · ');
+    /* 资料栏：和书架、游戏的「作品资料」同一套行（detail-info-row） */
+    const rows = [[labels.authors, book.author], [labels.publisher, book.publisher], [w.facts.year, book.year], ['ISBN', book.isbn],
+      [w.facts.pages, book.pages ? w.pages(book.pages) : ''], [w.facts.format, book.extension?.toUpperCase()], [w.facts.size, book.size], [labels.sources, sourceName]]
+      .filter(([, value]) => value);
+    select('[data-source-info]').innerHTML = rows.map(([key, value]) => `<div class="detail-info-row"><span>${esc(key)}</span><span>${esc(value)}</span></div>`).join('');
+    select('.detail-aside').hidden = !rows.length;
+    select('.nv-detail-overview').classList.toggle('is-single', !rows.length);
+    /* 简介：限行宽、加行距，超过五行收起，可以展开（synopsis-view.js，游戏详情页同一个） */
     const description = select('[data-source-description]');
     description.hidden = !book.description;
-    description.querySelector('p').textContent = book.description || '';
+    const synopsis = description.querySelector('.synopsis-panel');
+    const expanded = synopsis.classList.contains('is-expanded');
+    synopsis.classList.toggle('is-collapsed', !expanded);
+    synopsis.querySelector('.synopsis-content').innerHTML = synopsisContentHTML({ text: book.description || '', source: sourceName }, { locale, esc, placeholder: '', expanded });
+    disposeSynopsis?.();
+    disposeSynopsis = book.description ? bindSynopsis(synopsis, locale) : undefined;
+    select('.nv-detail-side').hidden = !book.description && !rows.length;
     drawProgress(currentTask);
   }
 
+  /* 主按钮的字、「已在书架」的小尾巴和按钮下的轻提示都从这里画：加入书架不弹框，按钮原地变 */
   function drawProgress(task) {
     currentTask = task;
     const busy = activePhases.has(task.phase);
@@ -347,8 +382,15 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     const step = ['read', 'parse', 'save'].indexOf(task.step);
     const transferred = done || step >= 0;
     const fraction = transferred ? 1 : task.total > 0 ? Math.min(1, task.received / task.total) : 0;
+    const onShelf = Boolean(done || shelved || wished);
     download.disabled = busy;
-    download.textContent = done || shelved ? f.read : failed ? w.retry : f.importShelf;
+    download.querySelector('.dh-label').textContent = done || shelved ? f.read : wished ? f.shelf : failed ? w.retry : f.importShelf;
+    let tail = download.querySelector('.dh-at');
+    if (onShelf && !tail) download.insertAdjacentHTML('beforeend', '<span class="dh-at" aria-hidden="true"></span>');
+    tail = download.querySelector('.dh-at');
+    if (tail) tail.dataset.at = onShelf ? f.onShelf : '';
+    tail?.toggleAttribute('hidden', !onShelf);
+    detail.toggleAttribute('data-source-shelved', onShelf);
     select('[data-source-progress]').hidden = task.phase === 'idle';
     if (busy && !task.total && !transferred) transferBar.removeAttribute('value');
     else transferBar.value = fraction;
@@ -364,7 +406,16 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
       notified = task.bookId;
       shelved = task.bookId;
       onImported();
+      announce(f.addedText);
     }
+  }
+
+  /* 加入书架后的轻提示：按钮下面一行，不抢焦点、不挡内容；主按钮闪一下金边 */
+  function announce(text) {
+    added.textContent = text;
+    download.classList.remove('nv-source-just-added');
+    void download.offsetWidth;
+    download.classList.add('nv-source-just-added');
   }
 
   async function follow(version, firstTask) {
@@ -493,14 +544,13 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   }
 
   function finished(dialog, bookId, wish) {
-    shelved = wish ? '' : bookId;
+    if (wish) wished = bookId;
+    else shelved = bookId;
     onImported();
+    dialog.close();
     drawProgress(currentTask);
-    dialog.kicker(f.added);
-    dialog.body(`<p>${esc(wish ? f.wishAdded : f.addedText)}</p>`);
-    dialog.actions(wish
-      ? [{ label: f.close, dismiss: true }, { id: 'open', label: f.shelf, primary: true, run: () => { dialog.close(); onRead(bookId); } }]
-      : [{ label: f.close, dismiss: true }, { id: 'open', label: f.read, primary: true, run: () => { dialog.close(); onRead(bookId, { read: true }); } }]);
+    announce(wish ? f.wishAdded : f.addedText);
+    download.focus({ preventScroll: true });
   }
 
   function failed(dialog, error) {
@@ -516,6 +566,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   select('[data-source-account-settings]')?.addEventListener('click', onSettings);
   download.onclick = () => {
     if (currentTask.phase === 'done' || shelved) { onRead(currentTask.bookId || shelved, { read: true }); return; }
+    if (wished) { onRead(wished); return; }
     if (currentTask.phase === 'failed') { void startDownload(); return; }
     confirmImport();
   };

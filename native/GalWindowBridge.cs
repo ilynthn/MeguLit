@@ -90,14 +90,14 @@ public class GalWindowBridge {
     static IntPtr OriginalRegion;
     [DllImport("user32.dll")]static extern int GetWindowRgn(IntPtr window,IntPtr region);
     static CaptureSchedule Schedule;
-    static volatile bool Recovering;static int ObservedEpoch;
-    static CaptureSchedule.FrameGroup SceneFrames,ScriptRowFrames;
-    static DateTime ConfirmObservationAt;
+    static volatile bool Recovering;
+    static CaptureSchedule.FrameGroup ScriptRowFrames;
+    static readonly ObservationPlan ProbeFrames=new ObservationPlan();
     static bool SceneBackEnabled;
     static void BindCapture(IntPtr target){
         SceneBackEnabled=false;
         CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
-        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ObservedEpoch=0;Recovering=false;
+        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ProbeFrames.Reset();Recovering=false;
     }
     static GameHookVerifier HookVerifier;
     static bool DialogVisible=true,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
@@ -960,9 +960,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
         bool settled=ReaderLayerPolicy.Settled(allowed,NowMs());ProbesSettled=settled;
         if(LastReaderContext!=settled){LastReaderContext=settled;if(WaitMarker!=null)WaitMarker.ResetPresence();Emit(new{type="readerContext",active=settled});}
-        bool complete=allowed&&((mouse&&!ReaderMouseDown&&!ReaderOwnsPointer())||(space&&!ReaderSpaceDown)||(enter&&!ReaderEnterDown));
+        bool pressedInGame=PointerGate!=null&&PointerGate.TakeGamePress(GetAncestor(Target,2));
+        bool complete=allowed&&((!ReaderMouseDown&&(pressedInGame||mouse&&!ReaderOwnsPointer()))||(space&&!ReaderSpaceDown)||(enter&&!ReaderEnterDown));
         bool skip=allowed&&(GetAsyncKeyState(0x11)&0x8000)!=0;
-        ReaderMouseDown=mouse;ReaderSpaceDown=space;ReaderEnterDown=enter;
+        ReaderMouseDown=mouse||pressedInGame;ReaderSpaceDown=space;ReaderEnterDown=enter;
+        if(complete&&WaitMarker!=null)WaitMarker.Advance();
         if(complete||skip!=ReaderSkipHeld)Emit(new{type="readerInput",complete=complete,skipHeld=skip});
         ReaderSkipHeld=skip;
     }
@@ -1005,17 +1007,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(schedule.Paused&&!recovery)return;
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
-        if(!recovery&&epoch==ObservedEpoch&&(SceneFrames.Remaining==0||DateTime.UtcNow<ConfirmObservationAt)){
+        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first;
+        if(!ProbeFrames.Take(epoch,recovery,WaitMarker!=null&&WaitMarker.WantsPicture,DateTime.UtcNow,out use,out group,out first)){
             Interlocked.Exchange(ref ObservationBusy,0);return;
         }
-        bool first=epoch!=ObservedEpoch;
-        if(first)SceneFrames=new CaptureSchedule.FrameGroup(epoch,4);
-        ObservedEpoch=epoch;
-        ConfirmObservationAt=DateTime.MaxValue;
-        var group=recovery?null:SceneFrames;
+        bool watch=use==CaptureSchedule.Use.Marker;
         var game=TrackedGame;int framePid=game==null?0:game.Id;long started=TrackedGameStarted;
         new Thread(delegate(){
-            try{schedule.Run(CaptureSchedule.Use.Scene,delegate{
+            try{schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!GameCapture.ScheduledBlt(window,frame))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
@@ -1035,13 +1034,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         finally{GameCapture.Observation=null;}
                     }
                     // One input may need a changed frame, 800 ms of stability, and a final scene decision.
-                    if(confirm)ConfirmObservationAt=DateTime.UtcNow.AddMilliseconds(825);
+                    if(confirm&&!watch)ProbeFrames.Confirm(DateTime.UtcNow);
                     if(WaitMarker!=null&&WaitMarker.WantsPicture){
                         var previous=Interlocked.Exchange(ref MarkerObservation,(System.Drawing.Bitmap)frame.Clone());if(previous!=null)previous.Dispose();
                     }
                 }
                 return true;
-            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:true);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
     }
     static void MarkerTick(int width,int height,bool visible,int dx,int dy){
@@ -1235,7 +1234,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
             try{int count=GameTextMask.SelfTest(args.Length>1?args[1]:null);Emit(new{type="mask-selftest",passed=true,words=count,fastPathMilliseconds=GameTextMask.LastFastTestMilliseconds});return 0;}catch(Exception error){Emit(new{type="mask-selftest",passed=false,message=error.Message});return 3;}
         }
         if(args.Length>0&&args[0]=="--mode-self-test"){
-            if(!GameSceneProbe.SelfTest())return 6;
+            if(!GameSceneProbe.SelfTest()||!GameWaitMarker.PresenceSelfTest())return 6;
             if(!GameCapture.FreezeSelfTest())return 10;
             if(!GameAudio.ClientShotSelfTest())return 9;
             /* the log key: Alt / Ctrl / Win plus a key (BridgeHotkeys.KeyValid); held only for a bound game in front in translation mode */
