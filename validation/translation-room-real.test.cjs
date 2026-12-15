@@ -20,26 +20,26 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
   try {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
-    /* game client 1280x720 at (220,140) on a 1080 monitor: client bottom 860, button strip from 860 - 2 x 32 = 796 */
     const n = [...text].length;
-    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 192, clientY: 92, clientWidth: 1535, clientHeight: 863, workBottom: 1032 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galPreferences = () => ({ translationAutoShrink: false }); b.galLayoutInfo = () => ({ clientX: 192, clientY: 92, clientWidth: 1535, clientHeight: 863, workBottom: 1032 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     const at = gap => page.evaluate(([n, gap]) => { document.documentElement.style.setProperty('--gap', gap + 'px');
       const rects = []; for (let i = 0; i < n; i++) rects.push([374 + i * 31, 707, 31, 31]);
       if (!window.__placed) { window.__placed = true; window.__megulitChinese.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1535, 863], rects }); } else dispatchEvent(new Event('resize')); /* a slider re-lays out the same line, it does not deliver it again */
       return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { const s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.megulit-cn-row'), cr = c.getBoundingClientRect(), pad = 0;
-        res({ gap, jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top + pad), cnBottom: Math.round(cr.bottom), size: parseFloat(getComputedStyle(c).fontSize) }); }))); }, [n, gap]);
+        res({ gap, jpTop: Math.round(s.top), jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top + pad), cnBottom: Math.round(cr.bottom), size: parseFloat(getComputedStyle(c).fontSize) }); }))); }, [n, gap]);
     const sweep = []; for (let g = -28; g <= 40; g += 1) sweep.push(await at(g)); for (let g = 40; g >= -28; g -= 3) sweep.push(await at(g));
-    const clientBottom = 955, strip = 955 - 31 * 1.5, work = 1032;
-    for (const m of sweep) { assert.ok(m.cnBottom <= work - 8 + 1, 'whole on the screen ' + JSON.stringify(m));
-      if (m.cnTop < clientBottom) { assert.ok(m.cnBottom <= strip + 30 * .25 + 1, 'off the button strip ' + JSON.stringify(m)); assert.ok(Math.abs(m.cnTop - m.jpBottom - m.gap) <= 6, 'at the set gap ' + JSON.stringify(m)); }
-      else assert.ok(Math.abs(m.cnTop - clientBottom - 4) <= 2, 'right against the window bottom ' + JSON.stringify(m)); }
-    /* the owner's slider range (-28..-19) and every small gap: room under the Japanese inside the box, so it stays there */
-    for (const m of sweep) if (m.gap <= 0) assert.ok(m.cnTop < clientBottom, 'under its Japanese inside the box ' + JSON.stringify(m));
-    /* no room under the window (it reaches the work area bottom): never below it */
-    await page.evaluate(() => { window.__megulitChinese.galLayoutInfo = () => ({ clientX: 192, clientY: 92, clientWidth: 1535, clientHeight: 863, workBottom: 1032 }); });
+    const strip = 955 - 31 * 1.5, under = m => m.cnBottom > m.jpTop;
+    for (const m of sweep) {
+      const seen = JSON.stringify(m);
+      assert.strictEqual(m.size, 26, 'size kept ' + seen);
+      assert.ok(m.cnTop >= 92 && m.cnBottom > m.cnTop && m.cnBottom <= strip + 1, 'inside and clear of buttons ' + seen);
+      if (under(m)) assert.ok(Math.abs(m.cnTop - m.jpBottom - m.gap) <= 6, 'under at the set gap ' + seen);
+      else assert.ok(m.jpBottom + m.gap + (m.cnBottom - m.cnTop) > strip - 1, 'above only without room below ' + seen);
+      if (m.gap <= 0) assert.ok(under(m), 'negative slider range stays under the Japanese ' + seen);
+    }
     /* MeguLit's surface ends 6 px under the game window (it spans the reader and the game, not the desktop): nothing past it is seen */
     await page.setViewportSize({ width: 1920, height: 961 });
-    for (let g = -28; g <= 40; g += 4) { const m = await at(g); assert.ok(m.cnBottom <= 961 - 8 + 1, 'whole on the surface ' + JSON.stringify(m)); }
+    for (let g = -28; g <= 40; g += 4) { const m = await at(g); assert.ok(m.cnTop >= 92 && m.cnBottom <= strip + 1, 'whole on the surface ' + JSON.stringify(m)); }
     console.log('ok translation room real: ' + sweep.length + ' gaps');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

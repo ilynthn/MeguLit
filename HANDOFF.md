@@ -54,6 +54,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | Unity 接入 XUnity.AutoTranslator 的组件族（NGUI、TextMesh、FairyGUI、IMGUI、Utage），默认关，由 Seed 打开；审 Unity 写回：去掉换中文字体、输入框只读 | — | t3/unity-xunity-text-components | 12-15 | 在做 |
+| Codex | 本地书日中低置信度区间 Vecalign + LaBSE 离线评估（接 #2416） | — | t3/vecalign-labse-alignment | 12-15 | 暂停：#2424 离线评估未达接入条件，待复审 |
+| Codex | 缺日文自动获取清单发布与端点回归 | — | t3/fix-japanese-data-catalog | 12-15 | 等 CI #2423 |
 | Codex | 本地小说按章节逐句对齐、缺译提示与漫画注音开关 | — | t3/bilingual-alignment-furigana | 12-15 | 等 CI #2416 |
 | Codex | 书架预置公开小说漫画站、首次免责与导入后中日版本查找（接 #2412） | — | t3/book-comic-source-acquisition | 12-15 | 等 CI #2417 |
 | Codex | 本地模型硬件探针冷启动超时 | — | t3/hardware-probe-ci-timeout | 12-15 | 等 CI #2415 |
@@ -146,6 +149,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | Alt+T「学习」页和设置里的 Anki 制卡重排：连接状态一眼可见、一个按钮连上 Anki、高级项折叠、开关讲人话、按钮改毛玻璃胶囊；删掉早期 demo ToMe 的提及与专用路径（已有笔记类型和卡片不动） | — | t3/study-anki-redesign-remove-tome | 12-14 | 等 CI #2302 |
 | 魚魚棟 · Codex | Alt+T 菜单整体重做：十页信息结构重排（哪组在一起、常用在前、少用折叠）、短开关一行两个、开关控件重新设计、滑条/下拉/子标签/分组标题/保存条统一组件，中英日文案重写；给译文模糊程度、各层透明度、顶部胶囊外观留好位置 | — | t3/redesign-alt-t-menu | 12-15 | 等 CI #2358 |
 | 魚魚棟 · Claude | 多语言学习 E 段界面：启动框缺剧本提示、下载站检索结果、下载与清理两次确认、分步进度、试译与本地模型选择 | — | t3/study-language-source-ui-e | 12-15 | 等 CI #2399 |
+| 魚魚棟 · Claude | 引擎内嵌通用写空：在所有读钩子共用的分发点写空（保留控制码、语音、换行），试写自动验证、自动搜画字点、预验收脚本，产出读码表和 Seed 候选；之后批量跑 ShiinaRio、QLIE、Entis、Malie、FVP、System4、System-NNN、NeXAS、Liar-soft 等 | — | t3/shared-engine-embed-framework | 12-15 | 在做 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |

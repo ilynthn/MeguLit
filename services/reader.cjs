@@ -18,6 +18,23 @@ function cancelStaleLocal(reader){
  reader.translation?.cancelStaleLocal?.();
  reader.retryQueue?.cancelStale?.();
 }
+// A WebView reload can restart request ids while the game and its bridges live on.
+function invalidateReplies(reader){
+ reader.visualGeneration=(reader.visualGeneration||0)+1;
+ reader.latest=(Number(reader.latest)||0)+1;reader.lookup=(Number(reader.lookup)||0)+1;
+ reader.pageScope='';reader.pagePriorities?.clear();reader.retryQueue?.clear();
+ cancelStaleLocal(reader);
+}
+function currentSnapshot(g){
+ const s={...g?.state,type:'restore'},h=g?.hooks;
+ if(!h||!s.hookSource)return s;
+ if(s.bound&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
+    !h.skipKey&&!h.skipBurst?.held&&s.hookSourceOrigin!=='history'&&
+    h.target&&h.target.pid===s.gameProcessId&&h.target.started===String(s.gameStarted)&&
+    h.state.hookSequence===s.hookSequence&&h.state.hookSource===s.hookSource&&
+    !g.stopped&&g.process?.exitCode===null&&!g.process.signalCode)return s;
+ return {...s,hookSource:null,hookChoices:null,hookSpeaker:'',receivedText:false};
+}
 class Reader{
  constructor(runtime){this.runtime=runtime;this.root=runtime.root;this.folder=runtime.folder;this.latest=0;this.pageScope='';this.lookup=0;this.gameId=null;this.stats=new(require('./reading-statistics.cjs').ReadingStatistics)(this.root);}
  active(){return !this.closed&&!(this.runtime.libraryOnly?this.runtime.libraryOnly():this.root?require('../core/library-mode.cjs').libraryOnly(this.root):false);}
@@ -30,9 +47,9 @@ class Reader{
  prefs(){return cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));}
  clearGameVisuals(){
   study.cancel(this);this.studyModel=null;this.studyScript=null;this.studyLoading=null;
-  this.retryQueue?.clear();this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.gal?.hooks?.trackPairs?.clear();this.sentenceMarks=null;
-  this.visualGeneration=(this.visualGeneration||0)+1;this.latest=(Number(this.latest)||0)+1;this.lookup=(Number(this.lookup)||0)+1;this.pageScope='';this.pagePriorities?.clear();
-  cancelStaleLocal(this);
+  invalidateReplies(this);
+  this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.gal?.hooks?.trackPairs?.clear();this.sentenceMarks=null;
+  this.lastLine='';
   this.scriptPrefetch?.cancelLocal?.();
   if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
   this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
@@ -51,6 +68,14 @@ class Reader{
       this.scriptExecutable(hooks.profileInput.exe)===hooks.semanticBinding.exe) {
     require('./script-model.cjs').bind(hooks,this.root,hooks.semanticBinding.exe,message.gameProfile,false,true,study.choice(this));
     study.bind(this,hooks.semanticBinding.exe,message.gameProfile);
+  }
+  // A new bridge may reuse both the text and the WebView request id.
+  // Invalidate outstanding translations and hit content before dispatch.
+  if(message.type==='hook'&&message.hookSource===null&&message.hookActive===false&&
+     (message.hookRecovering||message.hookGaveUp||message.replacementState==='disabled'&&this.lastLine)){
+   Reader.prototype.clearGameVisuals.call(this);
+   this.immersion?.resetLine?.();
+   this.gal?.send?.({type:'markerSource',text:''});
   }
   const visualBirth=String(message.gameStarted||this.gal?.state?.gameStarted||'');
   if(message.type==='gameClosed'||message.bound===false){if(this.visualIdentity||this.artTurns?.size||this.drawUi||message.type==='gameClosed')Reader.prototype.clearGameVisuals.call(this);this.visualIdentity='';}
@@ -262,7 +287,7 @@ class Reader{
  }
  attach({pid,hwnd}){if(!this.active())return {libraryOnly:true,attached:false};
   if(!Number.isSafeInteger(pid)||pid<1||!/^\d{1,19}$/.test(String(hwnd)))throw Error('INVALID_READER_WINDOW');
-  if(this.gal)return {attached:true};
+  if(this.gal){invalidateReplies(this);return {attached:true};}
   this.overlayPid=pid;
   const layout={...require('../core/layout.cjs'),overlayHwnd:String(hwnd)};
   this.immersion=new(require('../core/immersion.cjs').Immersion)(message=>{if(message.dialogVisible===false){require('./scene-shots.cjs').maybe(this,{hidden:true});require('./sentence-scenes.cjs').remember(this,{hidden:true});}else if(message.dialogVisible===true){this.sceneDialogHidden=false;require('./sentence-scenes.cjs').remember(this);}/* 2026-11-19 choices are not looked for while the dialogue box is gone for a known reason (settings page typing its preview) */if(this.gal?.hooks&&typeof message.dialogVisible==='boolean')this.gal.hooks.dialogGoneAt=message.dialogVisible?0:/^(?:window|scene|engine)$/.test(String(message.reason||''))?(this.gal.hooks.dialogGoneAt||Date.now()):0;this.logVisibility({type:'dialogVisibility',visible:message.dialogVisible,reason:message.reason});this.emit('reader-event',{type:'dialogVisibility',visible:message.dialogVisible,choiceOnly:message.choiceOnly===true});clearTimeout(this.hideTimer);if(message.dialogVisible===false)this.hideTimer=setTimeout(()=>this.syncDialogSurface(),140);else this.syncDialogSurface();this.emit('reader-event',message);});this.immersion.onDecision=d=>this.logVisibility({type:'visibilityDecision',...d});/* the hook bridge keeps the game's text hidden while the layer is away only because the game's text window is (core/immersion.cjs awayByDialog) */this.syncDialogAway=()=>{const away=this.immersion.awayByDialog(),changed=away!==this.dialogAway;/* said again every two seconds while it lasts: a bridge that was started in between knows it too */if(!changed&&!(away&&Date.now()-(this.dialogAwayAt||0)>=2000))return;this.dialogAway=away;this.dialogAwayAt=Date.now();if(changed)this.logVisibility({type:'dialogAway',away});this.gal?.hooks?.send?.({type:'dialogAway',away});};this.immersion.configure(this.runtime.config());/* E422: a page game is known before its first line */this.immersion.flowGame=()=>this.gal?.hooks?.flowPage===true;this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);this.tick.unref();
@@ -699,7 +724,7 @@ class Reader{
     try { this.saveWorkPrompt(r.key, r.prompt); } catch { reply('workPromptSaveFailed'); }
     break;
    case 'workPromptSuggestionAnswer':this.answerPromptSuggestion(String(r.key||''),r.accept===true,r.lines);break;
-   case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...study.restore(this,g?.state),type:'restore'});reply('learningStatus',this.runtime.learning().status());
+   case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...study.restore(this,currentSnapshot(g)),type:'restore'});reply('learningStatus',this.runtime.learning().status());
     /* a pending offer from the game profile (core/game-prompt.cjs), after the prompt itself */
     {const offer=this.workKey&&require('../core/game-prompt.cjs').readAuto(this.folder)[this.workKey]?.suggestion;if(offer?.length)reply('workPromptSuggestion',{key:this.workKey,lines:offer});}break;
    case 'learningRequest':try{const tag=learningTools.forReader(this);

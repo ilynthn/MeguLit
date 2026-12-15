@@ -65,8 +65,8 @@ static void Observe(hook_context *ctx, HookParam *hp, TextBuffer *, uintptr_t *)
       }
       std::wstring text = Field(caption, 320);
       if (!text.empty()) {
-        Msg::Log(L"ToMe_NANICHOICE add\t%p\t%ls\t%ls", self, id.c_str(), text.c_str());
         Geometry::Added(self,id,text);
+        Msg::Log(L"ToMe_NANICHOICE add\t%p\t%ls\t%ls", self, id.c_str(), text.c_str());
       }
       break;
     }
