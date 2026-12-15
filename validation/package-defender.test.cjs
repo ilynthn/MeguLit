@@ -47,10 +47,16 @@ test('Defender waits for service and provider before updating and scanning both 
         $service = [pscustomobject]@{ Status = 'Stopped'; StartType = 'Automatic' }
         if ($case -eq 'disabled') { $service.StartType = 'Disabled' }
         if ($case -eq 'running') { $service.Status = 'Running'; $global:ready = $true }
-        $service | Add-Member ScriptMethod Start { $this.Status = 'StartPending'; $global:started = $true }
+        if ($case -eq 'pending') { $service.Status = 'StartPending' }
+        $service | Add-Member ScriptMethod Start {
+          $global:started = $true
+          if ($this.Status -eq 'StartPending') { throw 'duplicate start' }
+          $this.Status = 'StartPending'
+        }
         $service | Add-Member ScriptMethod WaitForStatus {
           param($target, $timeout)
           if ($this.Status -ne 'StartPending' -or $target -ne 'Running' -or $timeout.TotalSeconds -ne 30) { throw 'bad wait' }
+          $this.Status = 'Running'
           $global:ready = $true
         }
         $service
@@ -65,7 +71,7 @@ test('Defender waits for service and provider before updating and scanning both 
         @{ AntivirusEnabled = $true; AMServiceEnabled = $true; AntivirusSignatureVersion = '1'; DefenderSignaturesOutOfDate = $false }
       }
       function Update-MpSignature { $global:updated = $true; $global:early = !$global:available }
-      foreach ($case in 'cold','running','missing','disabled','timeout') {
+      foreach ($case in 'cold','running','missing','disabled','timeout','pending') {
         $global:ready = $global:started = $global:available = $global:updated = $global:early = $false
         $global:polls = 0
         try {
@@ -84,5 +90,6 @@ test('Defender waits for service and provider before updating and scanning both 
     assert.match(lines[2], /^missing False False False .*WinDefend.*not found/i);
     assert.match(lines[3], /^disabled False False False .*WinDefend.*disabled/i);
     assert.match(lines[4], /^timeout True False False .*timed out.*Provider load failure/i);
+    assert.equal(lines[5], 'pending False True False scan');
   }
 });
