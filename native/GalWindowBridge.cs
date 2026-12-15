@@ -207,7 +207,7 @@ public class GalWindowBridge {
         if(GetWindowRect(Overlay,out wr)&&ClientToScreen(Overlay,ref co)){dx=Math.Max(0,Math.Min(64,co.X-wr.Left));dy=Math.Max(0,Math.Min(64,co.Y-wr.Top));}
         width+=dx;height+=dy;
         string key=width+":"+height+":"+dx+":"+dy+":"+(LookupDragRegion>0?"lookup-drag":String.Join(";",HitRegions.ConvertAll(h=>h.Bounds.Left+","+h.Bounds.Top+","+h.Bounds.Right+","+h.Bounds.Bottom)));
-        if(key==RegionKey)return;
+        if(key==RegionKey){RegionShown();return;}
         IntPtr region=LookupDragRegion>0?CreateRectRgn(0,0,width,height):CreateRectRgn(0,0,0,0);
         if(LookupDragRegion==0)foreach(var hit in HitRegions){var h=hit.Bounds;var rect=Clip(new Rect(h.Left+dx,h.Top+dy,h.Right+dx,h.Bottom+dy),width,height);
             if(rect.Right<=rect.Left||rect.Bottom<=rect.Top)continue;
@@ -220,8 +220,13 @@ public class GalWindowBridge {
         // marked themselves occluded and paused or blanked their video. A region that is never a single rectangle is
         // skipped by that check: one transparent corner pixel is added (or cut out when the region already covers it).
         Rect box;if(GetRgnBox(region,out box)==2&&width>2&&height>2){bool covers=box.Right>=width&&box.Bottom>=height;IntPtr corner=CreateRectRgn(width-1,height-1,width,height);try{CombineRgn(region,region,corner,covers?4:2);}finally{DeleteObject(corner);}}
-        if(SetWindowRgn(Overlay,region,true)!=0)RegionKey=key;else DeleteObject(region);
+        if(SetWindowRgn(Overlay,region,true)!=0){RegionKey=key;RegionShown();}else DeleteObject(region);
     }
+    /* 2026-12-15 (owner: the capsule opened half way and stayed cut until the game window was dragged): a page surface that grows
+       numbers the report it waits for (seq, web/reader/modules/interaction.js) and paints its larger shape only once that region is
+       in place. Answered once per number, the moment ApplyRegion has it on the window (or finds it already there). */
+    static long RegionSeq,RegionSeqShown;
+    static void RegionShown(){if(RegionSeq==0||RegionSeq==RegionSeqShown)return;RegionSeqShown=RegionSeq;Emit(new{type="regionShown",seq=RegionSeq});}
 
     static Rect LastRect; static bool HasLastRect;
     static Rect LastReaderRect;
@@ -793,7 +798,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
             LookupGrip=ReadLookupGrip(d);
             LookupDragRegion=TranslationMode&&HitRegions.Exists(h=>h.Lookup)?(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"lookupDrag",0))):0;
-            RegionAckPending=MenuRegionReady;
+            RegionAckPending=MenuRegionReady;RegionSeq=(long)Math.Max(0,Math.Min(1e15,Num(d,"seq",0)));
             // Over a bound game apply the new region right away instead of in the next tick (which also captures the game
             // for text and marker detection and made the menu wait ~170 ms before it could open).
             if(TranslationMode&&Target!=IntPtr.Zero&&Overlay!=IntPtr.Zero&&Captured&&HasLastRect&&IsShown){ApplyRegion(LastRect.Right-LastRect.Left,LastRect.Bottom-LastRect.Top);AckRegion();}

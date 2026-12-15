@@ -340,7 +340,30 @@
   const vp=(r)=>({x:cur.pos.x+r.x,y:cur.pos.y+r.y,w:r.w,h:r.h});
   const grow=(r,p=PAD)=>({x:r.x-p,y:r.y-p,w:r.w+2*p,h:r.h+2*p});
   const union=(a,b)=>{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y};};
-  function setHit(r){setBox(hitRule,r);window.dispatchEvent(new Event('megulit-capsule-geometry'));window.__megulitHitRegionsRefresh?.();}
+  /* 2026-12-15 (owner: 「有的时候放上胶囊那边是显示一半 然后卡一下或者拖动一下窗口胶囊才正常显示」): the hit box is also the overlay's window
+     region, and the region clips painting. It reaches the window through the service and the bridge's loop, so the island used to
+     grow into its quick bar before the region did and showed as the middle pill with square cut sides (live: 12-30 ms on an idle
+     game, far longer while the bridge was busy). A larger shape is now painted only once the bridge says the region holding it is
+     on the window (interaction.js __megulitRegion); shownHit is the part of the hit box known to be there. A bridge that never
+     answers (older builds, macOS) keeps the old timing. */
+  let curHit=null,shownHit=null,pending=null,probed=false;
+  const inside=(a,b)=>!!a&&!!b&&a.x>=b.x-.5&&a.y>=b.y-.5&&a.x+a.w<=b.x+b.w+.5&&a.y+a.h<=b.y+b.h+.5;
+  const meet=(a,b)=>{if(!a||!b)return null;const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y),w=Math.min(a.x+a.w,b.x+b.w)-x,h=Math.min(a.y+a.h,b.y+b.h)-y;return w>0&&h>0?{x,y,w,h}:null;};
+  const regionWaits=()=>window.__megulitRegion?.supported?.()===true;
+  function setHit(r){
+   curHit=r;shownHit=inside(r,shownHit)?r:meet(r,shownHit);
+   setBox(hitRule,r);window.dispatchEvent(new Event('megulit-capsule-geometry'));window.__megulitHitRegionsRefresh?.();
+   if(!probed&&window.__megulitRegion&&!regionWaits()){probed=true;window.__megulitRegion.after(()=>{});}
+  }
+  /* run paint once the region holding r is on the window: at once when it already is; a newer wait inside the pending one only
+     takes over its paint, so asking early (warm) and opening share one round trip */
+  function whenShown(r,paint){
+   if(pending&&inside(r,pending.r)){pending.paint=paint;pending.warm=false;return;}
+   if(pending){pending.cancel();pending=null;}
+   if(!regionWaits()||inside(r,shownHit)){paint();return;}
+   const p={r,paint};p.cancel=window.__megulitRegion.after(()=>{if(pending!==p)return;pending=null;shownHit=inside(curHit,p.r)?curHit:meet(curHit,p.r);p.paint();});pending=p;
+  }
+  function dropWait(){if(pending){pending.cancel();pending=null;}}
   const hitFor=(g,state)=>grow(vp(state==='idle'?g.hitIdle:shape(g,state)));
 
   const OBST='.sentence-window .sentence-text,.megulit-cn-output,.megulit-page-lines>div,.megulit-dialogue-band,.megulit-selection-card,.megulit-backlog[data-open],.megulit-choice,.megulit-choice-cn,#megulit-place-extras span,.megulit-box-deco,.megulit-learning-notice,.megulit-first-run';
@@ -389,8 +412,10 @@
   }
   function move(pos,slip){
    const apply=()=>{cur.pos=pos;setBox(bodyRule,pos);if(cur.g&&cur.state)setHit(hitFor(cur.g,cur.state));};
-   if(!slip||!animated()||cur.state==='idle'){apply();if(cur.tucked&&cur.state&&cur.state!=='idle'&&!cur.hovered&&!menuOpen())go('idle');return;}
-   gsap.to(wrap,{opacity:0,duration:MOTION.slip.duration,ease:MOTION.slip.ease,onComplete:()=>{apply();gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease});}});
+   /* the new spot is painted once its region is there; until then it stays invisible rather than cut */
+   const reveal=show=>{const r=curHit;if(!cur.state||!r||!regionWaits()||inside(r,shownHit)){show();return;}wrap.style.opacity='0';whenShown(r,show);};
+   if(!slip||!animated()||cur.state==='idle'){apply();reveal(()=>{if(wrap.style.opacity==='0')wrap.style.opacity=String(alpha(cur.state));});if(cur.tucked&&cur.state&&cur.state!=='idle'&&!cur.hovered&&!menuOpen())go('idle');return;}
+   gsap.to(wrap,{opacity:0,duration:MOTION.slip.duration,ease:MOTION.slip.ease,onComplete:()=>{apply();reveal(()=>gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease}));}});
   }
   const alpha=state=>state==='idle'?IDLE_ALPHA[cur.style]*(folded()?.6:1):1;
   const shown=(el,state)=>(el.dataset.show||'').split(' ').includes(state);
@@ -403,11 +428,16 @@
    const g=geom();if(!g||!cur.pos)return;
    if(next===cur.state&&!opt.force)return;
    const prev=cur.state;cur.state=next;rootEl.dataset.state=next;
-   const before=prev?hitFor(g,prev):null,after=hitFor(g,next);
-   setHit(before?union(before,after):after);
+   const before=prev?hitFor(g,prev):null,after=hitFor(g,next),need=before?union(before,after):after;
+   setHit(need);
    const items=[...surface.querySelectorAll('[data-show]')],on=items.filter(n=>shown(n,next)),off=items.filter(n=>!shown(n,next));
    const dot=surface.querySelector('.mg-cap-dot');if(dot)dot.setAttribute('aria-expanded',String(next==='open'));
    if(tl){tl.kill();tl=null;}
+   /* nothing of the new shape is painted before its region is on the window: the old shape stays (a first showing stays hidden) */
+   if(!prev&&regionWaits()&&!inside(need,shownHit))wrap.style.opacity='0';
+   whenShown(need,()=>{if(cur.state===next)paint(g,prev,next,after,items,on,off,opt);});
+  }
+  function paint(g,prev,next,after,items,on,off,opt){
    const finish=()=>{tl=null;if(cur.state===next)setHit(after);};
    if(!animated()||opt.instant||!prev){
     Object.assign(clipNow,clipTo(g,shape(g,next)));paintClip();wrap.style.opacity=String(alpha(next));for(const n of on)n.style.opacity='1';for(const n of off)n.style.opacity='0';
@@ -470,19 +500,26 @@
   hit.addEventListener('click',()=>{if(suppressClick){suppressClick=false;return;}if(folded()){unfold();return;}if(cur.style==='a')act('menu');else if(cur.style==='b')go('open');else act('card');requestAnimationFrame(syncActive);});
   surface.addEventListener('change',e=>{if(e.target.matches('[data-cap-pin]'))setPrefs({on:e.target.checked},{from:'card'});});
 
+  /* the pointer arrived: the region for the open shape is asked for during the intent delay, so the island usually opens without
+     waiting for it; the pointer left before it opened: back to the region of what is shown */
+  let warmHit=null;
+  function warm(){const g=geom();if(!g||!cur.pos||!cur.state||!regionWaits())return;const r=union(hitFor(g,cur.state),hitFor(g,'open'));if(inside(r,shownHit))return;
+   setHit(r);warmHit=r;whenShown(r,()=>{});if(pending&&pending.r===r)pending.warm=true;}
+  /* only the early ask is taken back: a shape that go() is showing or closing keeps its region */
+  function cool(){if(!warmHit||curHit!==warmHit){warmHit=null;return;}warmHit=null;if(pending?.warm)dropWait();const g=geom();if(g&&cur.pos&&cur.state)setHit(hitFor(g,cur.state));}
   /* hover: A and B open after a short intent delay; C only brightens and opens on click */
   rootEl.addEventListener('pointerover',e=>{if(rootEl.contains(e.relatedTarget)||drag)return;cur.hovered=true;cur.firstShow=false;timer('idle',null);timer('leave',null);
    if(folded())return;
    if(cur.style==='c'){if(cur.state==='idle')go('rest');return;}
-   if(cur.state!=='open')timer('intent',cur.state==='idle'?INTENT_MS+60:INTENT_MS,()=>{if(cur.hovered&&!drag)go('open');});});
-  rootEl.addEventListener('pointerout',e=>{if(rootEl.contains(e.relatedTarget)||drag)return;cur.hovered=false;timer('intent',null);if(folded())return;
+   if(cur.state!=='open'){warm();timer('intent',cur.state==='idle'?INTENT_MS+60:INTENT_MS,()=>{if(cur.hovered&&!drag)go('open');});}});
+  rootEl.addEventListener('pointerout',e=>{if(rootEl.contains(e.relatedTarget)||drag)return;cur.hovered=false;timer('intent',null);cool();if(folded())return;
    timer('leave',cur.style==='c'&&cur.state==='open'?CARD_GRACE_MS:GRACE_MS,()=>{if(!cur.hovered)settle();});});
 
   /* drag: A along the top, B anywhere then onto the nearer edge, C anywhere then into the nearest corner */
   surface.addEventListener('pointerdown',e=>{
    if(e.button!==0||!cur.pos||e.target.closest('input,.mg-cap-pin'))return;
    if(cur.style==='c'&&!e.target.closest('.mg-cap-dot'))return;
-   drag={x0:e.clientX,y0:e.clientY,pos:{...cur.pos},moved:false,id:e.pointerId};
+   drag={x0:e.clientX,y0:e.clientY,pos:{...cur.pos},moved:false,id:e.pointerId,ready:false};
    window.addEventListener('pointermove',dragMove,true);window.addEventListener('pointerup',dragEnd,true);window.addEventListener('pointercancel',dragEnd,true);
   });
   let dragFrame=0,dragLast=null;
@@ -495,10 +532,11 @@
    timer('intent',null);timer('idle',null);timer('leave',null);
    if(cur.style!=='a'&&cur.state!=='rest')go('rest',{instant:cur.style==='c'});
    rootEl.classList.add('mg-cap-dragging');window.__megulitTip?.hide?.();
-   setHit({x:0,y:0,w:window.innerWidth,h:window.innerHeight});
+   /* it follows the pointer once the whole-layer region is on the window, never cut on its way out of the old one */
+   const d=drag;setHit({x:0,y:0,w:window.innerWidth,h:window.innerHeight});whenShown(curHit,()=>{if(drag!==d)return;d.ready=true;if(dragLast&&!dragFrame)dragFrame=requestAnimationFrame(paintDrag);});
   }
   function paintDrag(){
-   dragFrame=0;if(!drag||!dragLast)return;const g=geom(),v=view(),a=g.anchor;
+   dragFrame=0;if(!drag||!dragLast||!drag.ready)return;const g=geom(),v=view(),a=g.anchor;
    const sc=screen(),W=sc.w,H=sc.h;
    let x=clamp(drag.pos.x+dragLast.dx,EDGE-a.x,W-EDGE-a.x-a.w),y=clamp(drag.pos.y+dragLast.dy,EDGE-a.y,H-EDGE-a.y-a.h);
    const out=!!host||outside({x:x+a.x,y:y+a.y,w:a.w,h:a.h},v);
@@ -509,7 +547,7 @@
   function dragEnd(){
    window.removeEventListener('pointermove',dragMove,true);window.removeEventListener('pointerup',dragEnd,true);window.removeEventListener('pointercancel',dragEnd,true);
    const d=drag;if(!d||!d.moved){drag=null;return;}
-   cancelAnimationFrame(dragFrame);paintDrag();drag=null;
+   cancelAnimationFrame(dragFrame);dragFrame=0;d.ready=true;paintDrag();drag=null;
    suppressClick=true;setTimeout(()=>{suppressClick=false;},0);
    rootEl.classList.remove('mg-cap-dragging','mg-cap-outside');
    const g=geom(),v=view(),r=vp(g.anchor),cx=r.x+r.w/2-v.x,cy=r.y+r.h/2-v.y,drop=host?{out:true,x:Math.round(r.x),y:Math.round(r.y)}:dropAt(r,v,screen());
@@ -534,7 +572,7 @@
    if(want!==cur.visible){
     cur.visible=want;rootEl.hidden=!want;
     if(want){loadGsap();if(cur.style!==prefs.style)build();cur.g=null;cur.pos=null;cur.state='';cur.firstShow=true;layout(true);go('rest',{instant:true});settle();if(!tick)tick=setInterval(()=>{layout(false);syncActive();},TICK_MS);}
-    else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}cur.state='';cur.pos=null;window.__megulitHitRegionsRefresh?.();}
+    else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}dropWait();curHit=shownHit=null;cur.state='';cur.pos=null;window.__megulitHitRegionsRefresh?.();}
    }
    if(!cur.visible)return;
    syncActive();layout(false);settle();
