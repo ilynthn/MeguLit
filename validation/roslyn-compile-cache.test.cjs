@@ -12,8 +12,12 @@ const hasCompiler=require(helper).findRoslynCompiler();
 test('a C# fixture is compiled once for its exact inputs and served from the cache after that',{skip:!hasCompiler&&'Roslyn csc not found'},t=>{
  // A comma in a Windows path belongs to the source name, not a list of compiler options.
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'roslyn-cache,'));
- const before=process.env.MEGULIT_ROSLYN_CACHE;
- t.after(()=>{if(before===undefined)delete process.env.MEGULIT_ROSLYN_CACHE;else process.env.MEGULIT_ROSLYN_CACHE=before;delete require.cache[helper];fs.rmSync(temp,{recursive:true,force:true});});
+ for(const name of ['MEGULIT_ROSLYN_CACHE','MEGULIT_ROSLYN_RESTORED']){
+  const before=process.env[name];
+  delete process.env[name];
+  t.after(()=>{if(before===undefined)delete process.env[name];else process.env[name]=before;});
+ }
+ t.after(()=>{delete require.cache[helper];fs.rmSync(temp,{recursive:true,force:true});});
  /* count the compiler runs: the helper takes spawnSync when it is loaded */
  const real=childProcess.spawnSync;let compiles=0;
  t.mock.method(childProcess,'spawnSync',(file,...rest)=>{if(file===hasCompiler)compiles++;return real(file,...rest);});
@@ -33,6 +37,13 @@ test('a C# fixture is compiled once for its exact inputs and served from the cac
  assert.deepEqual([build('b'),compiles],['one',1],'the same inputs again: copied from the cache, csc does not run');
  write('two');
  assert.deepEqual([build('c'),compiles],['two',2],'a changed source is compiled again, not served from the cache');
+
+ // Restore a previous run containing both versions. Only the version used in
+ // this run should be archived again, including after a prefix cache hit.
+ process.env.MEGULIT_ROSLYN_RESTORED=process.env.MEGULIT_ROSLYN_CACHE;
+ process.env.MEGULIT_ROSLYN_CACHE=path.join(temp,'current');
+ assert.deepEqual([build('restored'),compiles],['two',2],'a matching restored executable runs without compiling');
+ assert.equal(fs.readdirSync(process.env.MEGULIT_ROSLYN_CACHE).length,1,'the obsolete entry was left behind');
  assert.deepEqual([build('c',source,'renamed.exe'),compiles],['two',3],'csc derives the assembly name from the output file');
 
  // The response file itself is unchanged when a source named inside it changes.
@@ -44,5 +55,5 @@ test('a C# fixture is compiled once for its exact inputs and served from the cac
 
  delete process.env.MEGULIT_ROSLYN_CACHE;
  assert.deepEqual([build('d'),compiles],['three',6],'without MEGULIT_ROSLYN_CACHE every build compiles');
- assert.deepEqual(fs.readdirSync(path.join(temp,'cache')).filter(name=>name.startsWith('tmp-')),[],'no half-written entry is left');
+ assert.deepEqual(fs.readdirSync(path.join(temp,'current')).filter(name=>name.startsWith('tmp-')),[],'no half-written entry is left');
 });

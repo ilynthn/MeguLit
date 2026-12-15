@@ -40,11 +40,15 @@ function compileRoslyn(args){
  if(!key){run(compiler,args);return;}
  const [outArg]=outputs,out=outArg.slice(5),name=path.basename(out),entry=path.join(cache,key),cached=path.join(entry,name);
  if(!fs.existsSync(cached)){
-  /* compiled beside the cache under the same file name, then moved in whole: a reader never sees half an entry */
+  // Publish both compiled and restored entries atomically. Only builds used by
+  // this shard enter the directory that actions/cache will save.
   fs.mkdirSync(cache,{recursive:true});
   const temp=fs.mkdtempSync(path.join(cache,'tmp-'));
   try{
-   run(compiler,args.map(arg=>arg===outArg?'/out:'+path.join(temp,name):arg));
+   const restored=process.env.MEGULIT_ROSLYN_RESTORED,previous=restored&&path.join(restored,key,name);
+   const output=path.join(temp,name);
+   if(previous&&fs.existsSync(previous))fs.copyFileSync(previous,output);
+   else run(compiler,args.map(arg=>arg===outArg?'/out:'+output:arg));
    try{fs.renameSync(temp,entry);}catch(error){if(!fs.existsSync(cached))throw error;}
   }finally{fs.rmSync(temp,{recursive:true,force:true});}
  }
