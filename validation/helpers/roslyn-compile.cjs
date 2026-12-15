@@ -8,31 +8,37 @@ function findRoslynCompiler(){
  return compilers.find(file=>fs.existsSync(file));
 }
 
-/* 2026-12-15 (CI #2322): a replay fixture is compiled from the same sources on every CI run, and one csc run on the runner
-   hung for its whole 120 s (it normally takes 1-8 s). With MEGULIT_ROSLYN_CACHE (set by CI, kept between runs by actions/cache)
-   a fixture is compiled once for its exact inputs: the compiler, every argument, and the bytes of every file an argument
-   names. The output's file name stays part of the key (csc names the assembly after it). Without the variable nothing is kept. */
-const fileOf=arg=>{
- if(arg.startsWith('@'))return arg.slice(1);
- const value=/^[/-][a-z0-9]+:(.*)$/i.exec(arg)?.[1]??arg;
- return value.split(',')[0];
-};
+// Cache only the single-executable, explicit-source builds used by the replay tests.
+// Response files, custom references and side outputs require dependency tracking of their own.
 function fixtureKey(compiler,args){
- const hash=crypto.createHash('sha256'),stat=fs.statSync(compiler);
- hash.update(JSON.stringify([path.resolve(compiler),stat.size,stat.mtimeMs]));
- for(const arg of args){
-  if(/^[/-]out:/i.test(arg)){hash.update('\0out\0'+path.basename(arg.slice(5)));continue;}
-  hash.update('\0arg\0'+arg);
-  const file=fileOf(arg);
-  if(path.isAbsolute(file)&&fs.statSync(file,{throwIfNoEntry:false})?.isFile())hash.update(fs.readFileSync(file));
+ const digest=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+ const inputs=[process.env.ImageOS,process.env.ImageVersion];
+ for(const name of [path.basename(compiler),'csc.exe.config','csc.rsp','Microsoft.CodeAnalysis.dll','Microsoft.CodeAnalysis.CSharp.dll']){
+  const file=path.resolve(path.dirname(compiler),name);
+  if(fs.existsSync(file))inputs.push([file,digest(file)]);
  }
- return hash.digest('hex').slice(0,40);
+ for(const arg of args){
+  // The output directory varies per run. Its file name determines the assembly name.
+  if(/^\/out:/i.test(arg))inputs.push(['out',path.basename(arg.slice(5))]);
+  else if(/^\/(?:nologo|codepage:\d+|langversion:\d+|main:[\w.]+)$/i.test(arg))inputs.push(arg);
+  else if(/^\/reference:System(?:\.Core|\.Drawing|\.Web\.Extensions|\.Windows\.Forms)?\.dll$/i.test(arg)){
+   // Framework references are supplied by the runner image. Never reuse a local override.
+   if(fs.existsSync(arg.slice('/reference:'.length)))return;
+   inputs.push(arg);
+  }else if(!/^[@-]/.test(arg)&&/\.cs$/i.test(arg)&&fs.statSync(arg,{throwIfNoEntry:false})?.isFile()){
+   inputs.push([arg,path.resolve(arg),digest(arg)]);
+  }else return;
+ }
+ return crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
 }
 
 function compileRoslyn(args){
- const compiler=compilers[0],cache=process.env.MEGULIT_ROSLYN_CACHE,outArg=args.find(arg=>/^[/-]out:/i.test(arg));
- if(!cache||!outArg){run(compiler,args);return;}
- const out=outArg.slice(5),name=path.basename(out),entry=path.join(cache,fixtureKey(compiler,args)),cached=path.join(entry,name);
+ const compiler=findRoslynCompiler(),cache=process.env.MEGULIT_ROSLYN_CACHE;
+ assert.ok(compiler,'Roslyn csc not found');
+ const outputs=args.filter(arg=>/^\/out:/i.test(arg));
+ const key=cache&&outputs.length===1&&fixtureKey(compiler,args);
+ if(!key){run(compiler,args);return;}
+ const [outArg]=outputs,out=outArg.slice(5),name=path.basename(out),entry=path.join(cache,key),cached=path.join(entry,name);
  if(!fs.existsSync(cached)){
   /* compiled beside the cache under the same file name, then moved in whole: a reader never sees half an entry */
   fs.mkdirSync(cache,{recursive:true});
@@ -53,4 +59,4 @@ function run(compiler,args){
  assert.equal(r.status,0,r.stdout+r.stderr);
 }
 
-module.exports={compileRoslyn,findRoslynCompiler,fixtureKey};
+module.exports={compileRoslyn,findRoslynCompiler};

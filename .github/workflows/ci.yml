@@ -306,10 +306,13 @@ jobs:
         id: roslyn
         with:
           path: ${{ runner.temp }}/roslyn-fixtures
-          key: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-${{ hashFiles('native/*.cs', 'validation/**/*.cs', 'validation/helpers/roslyn-compile.cjs') }}
+          # A new test or a shard reassignment can introduce a new compiler invocation.
+          # A prefix hit only seeds the directory. The helper checks every build's inputs.
+          key: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-${{ hashFiles('native/**/*.cs', 'validation/**/*.cs', 'validation/**/*.cjs', 'tools/test-shards.cjs', 'tools/test-timings.json') }}
           restore-keys: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-
 
       - name: Unit and integration tests
+        id: tests
         shell: pwsh
         run: |
           $env:MEGULIT_ROSLYN_CSC = ./native/Build-HookBridge.ps1 -CompilerPathOnly
@@ -431,9 +434,12 @@ jobs:
           if ($batchErrors.Count) { throw ($batchErrors -join '; ') }
           if ($failed) { throw 'Tests failed' }
           "Ran $count tests"
+          if (Test-Path -LiteralPath $env:MEGULIT_ROSLYN_CACHE -PathType Container) {
+            'compiled=true' >> $env:GITHUB_OUTPUT
+          }
 
       - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && steps.roslyn.outputs.cache-hit != 'true' }}
+        if: ${{ success() && steps.tests.outputs.compiled == 'true' && steps.roslyn.outputs.cache-hit != 'true' }}
         with:
           path: ${{ runner.temp }}/roslyn-fixtures
           key: ${{ steps.roslyn.outputs.cache-primary-key }}
