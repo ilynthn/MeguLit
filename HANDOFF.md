@@ -54,7 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 修复 kana-prefetch-cancel 测试慢加载超时 | — | t3/kana-prefetch-cancel-race | 12-15 | 在做 |
+| Codex | 修复 kana-prefetch-cancel 测试慢加载超时 | — | t3/kana-prefetch-cancel-race | 12-15 | 等 CI #2432 |
 | 魚魚棟 · Claude | Unity 接入 XUnity.AutoTranslator 的组件族（NGUI、TextMesh、FairyGUI、IMGUI、Utage），默认关，由 Seed 打开；审 Unity 写回：去掉换中文字体、输入框只读 | #2422 | t3/unity-xunity-text-components | 12-15 | 待审，等 CI 和店主实机 |
 | Codex | 本地书日中对齐后可选 MiniLM 漏译提示及模型镜像（接 #2416） | — | t3/vecalign-labse-alignment | 12-15 | 等复审 #2424，截图待店主补，不进本次发版 |
 | Codex | 缺日文自动获取清单发布与端点回归 | — | t3/fix-japanese-data-catalog | 12-15 | 等 CI #2423 |
