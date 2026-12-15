@@ -1365,11 +1365,11 @@ export async function openReader(host, ctx) {
       /^(?:zh|chi|zho|cmn)/i.test(edition.languages) && ['epub', 'txt'].includes(edition.format));
   }
 
-  /* 本地书每章一种来源（web/novel-translation-source.js）：用户在阅读设置里选了就按选的；自动时有能对齐的汉化用汉化，否则用用户配置的
-     翻译 API，没配 API 保留汉化和空缺。对齐返回前先等汉化，不提前请求付费翻译。 */
+  /* 有本地译本时，只有读者开启按章切换并且对齐已返回缺译，自动模式才改用 API。 */
   const sourceChoice = (prepared = currentChapter) => chooseSource({
     choice: Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto',
-    human: hasLocalEdition() && prepared?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
+    human: hasLocalEdition() && (prefs.autoChapterApi !== true || prepared?.perfect !== false),
+    humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
     /* 付费 API 只自动用在日文书上；英文书等照旧用免费机翻 */
     japanese: isJapaneseBook() || !bookLang.trim() });
   const translationMode = () => sourceChoice().source;
@@ -1389,11 +1389,11 @@ export async function openReader(host, ctx) {
     const corrected = new Set(result.corrected);
     const gaps = new Set(result.missing);
     let started = performance.now();
-    for (const key of [...Object.keys(result.sentences || {}), ...gaps]) {
+    for (const key of [...Object.keys(result.sentences || {}), ...Object.keys(result.joined || {}), ...gaps]) {
       if (!alive || exiting) return;
       const [index, start] = key.split(':').map(Number);
       if (!groups.has(index)) groups.set(index, []);
-      groups.get(index).push({ start, key, text: result.sentences[key] || '', editable: gaps.has(key) || corrected.has(key) });
+      groups.get(index).push({ start, key, text: result.sentences[key] || '', joined: result.joined?.[key], corrected: corrected.has(key) });
       if (performance.now() - started > 6) {
         await yieldReaderWork();
         started = performance.now();
@@ -1417,7 +1417,8 @@ export async function openReader(host, ctx) {
     dialog.className = 'nr-edit-translation';
     dialog.innerHTML = `<form><label><span lang="ja"></span><textarea maxlength="4000" autofocus></textarea></label>
       <div><button type="button">${esc(sourceWords.cancelFix)}</button><button type="submit">${esc(sourceWords.saveFix)}</button></div></form>`;
-    dialog.querySelector('span').textContent = prepared.data.paragraphs[index].slice(part.start, part.end);
+    const related = [...prepared.alignedParts.get(index).values()].filter(entry => entry.joined === part.key);
+    dialog.querySelector('span').textContent = prepared.data.paragraphs[index].slice(related[0]?.start ?? part.start, part.end);
     const input = dialog.querySelector('textarea');
     input.value = part.text;
     input.placeholder = part.text ? sourceWords.clearFix : sourceWords.fix;
@@ -1445,7 +1446,7 @@ export async function openReader(host, ctx) {
 
   function paintLocal(index, text, reserve) {
     const parts = currentChapter.alignedParts?.get(index);
-    if (!parts || ![...parts.values()].some(part => part.editable))
+    if (!parts || !currentChapter.target || !text && [...parts.values()].every(part => part.joined))
       return paintTranslation(index, text, 'zh', !reserve && !text);
     const node = translationNodes.get(index);
     if (!node) return false;
@@ -1453,10 +1454,10 @@ export async function openReader(host, ctx) {
     node.hidden = false;
     node.replaceChildren();
     for (const part of parts.values()) {
-      if (!part.editable) { node.append(part.text); continue; }
+      if (part.joined) continue;
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = part.text ? 'nr-corrected' : 'nr-retry';
+      button.className = !part.text ? 'nr-retry' : part.corrected ? 'nr-corrected' : 'nr-translation-text';
       button.title = sourceWords.fix;
       button.textContent = part.text || sourceWords.gap;
       button.onclick = () => editTranslation(index, part);
@@ -1950,8 +1951,20 @@ export async function openReader(host, ctx) {
         const chosen = Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto';
         for (const choice of choiceGroup.querySelectorAll('[data-setting="translationSource"]')) choice.setAttribute('aria-pressed', String(choice.dataset.value === chosen));
         choiceGroup.closest('.nr-translation-settings').insertAdjacentHTML('afterend', `
+          ${hasLocalEdition() ? `<button type="button" class="nr-ruby-switch" role="switch" aria-checked="${prefs.autoChapterApi === true}" data-nr-chapter-api><span>${esc(sourceWords.autoChapterApi)}</span><span class="nr-ruby-track" aria-hidden="true"></span></button>` : ''}
           <button type="button" class="nr-ruby-switch" role="switch" aria-checked="${prefs.prefetchTranslate !== false}" data-nr-prefetch><span>${esc(sourceWords.prefetch)}</span><span class="nr-ruby-track" aria-hidden="true"></span></button>
           <button type="button" class="nr-custom" data-nr-book-memory>${esc(sourceWords.bookMemory)}</button>`);
+        const chapterSwitch = panelEl.querySelector('[data-nr-chapter-api]');
+        if (chapterSwitch) chapterSwitch.onclick = () => {
+          prefs.autoChapterApi = prefs.autoChapterApi !== true;
+          chapterSwitch.setAttribute('aria-checked', String(prefs.autoChapterApi));
+          savePrefs(prefs);
+          if (prefs.translationSource !== 'auto' || !bilingualEnabled()) return;
+          cancelIdleCallback(localPaintTask);
+          withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
+          requestLocalPaint();
+          scheduleTranslation();
+        };
         const prefetchSwitch = panelEl.querySelector('[data-nr-prefetch]');
         prefetchSwitch.onclick = () => {
           prefs.prefetchTranslate = prefs.prefetchTranslate === false;

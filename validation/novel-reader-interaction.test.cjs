@@ -1448,13 +1448,18 @@ test('本地书迟到的缺译结果会整章切换来源，手动补译不混�
   await waitForReader(browser, line + '.textContent.includes("早晨")');
   assert.match(await browser.evaluate(line + '.textContent'), /早晨。.*缺译.*夜晚。/);
   assert.equal(await browser.evaluate('paid.length'), 0);
-  await browser.evaluate(line + '.querySelector("button").click()');
+  await browser.evaluate(line + '.querySelector(".nr-retry").click()');
   assert.match(await browser.evaluate('document.querySelector("dialog[open]").textContent'), /雨だ。/);
   await browser.evaluate(`document.querySelector('dialog[open] textarea').value = '下雨了。';
     document.querySelector('dialog[open] button[type=submit]').click()`);
   await waitForReader(browser, line + '.textContent.includes("下雨了。")');
   assert.equal(await browser.evaluate('document.querySelector("[data-nr-source-notice]").hidden'), true);
   await browser.evaluate('openPair(true)');
+  await waitForReader(browser, line + '.textContent.includes("缺译") || ' + line + '.textContent.startsWith("API ")');
+  assert.equal(await browser.evaluate('paid.length'), 0, '默认保留汉化，不能因为缺译就发付费请求');
+  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
+  assert.equal(await browser.evaluate('document.querySelector("[data-nr-chapter-api]").ariaChecked'), 'false');
+  await browser.evaluate('document.querySelector("[data-nr-chapter-api]").click();key("Escape")');
   await waitForReader(browser, line + '.textContent.startsWith("API ")');
   assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll('[data-nr-translation]')].map(node => node.textContent)`),
     ['API 朝だ。雨だ。夜だ。', 'API 橋を渡った。']);

@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { openStore } = require('../services/store.cjs');
+const { chapter } = require('../services/novel/bilingual.cjs');
+
+const books = ['rashomon', 'hana', 'miura', 'chiisaki', 'osue'].map(key => require('./fixtures/novel-local-align/' + key + '.json'));
+const titles = [['羅生門', '羅生門'], ['鼻', '鼻子'], ['三浦右衛門の最後', '三浦右衛門的最後'], ['小さき者へ', '與幼小者'], ['お末の死', '阿末的死']];
+const originals = books.map((book, i) => [titles[i][0], book.ja]);
+const translated = books.map((book, i) => [titles[i][1], book.zh]);
+const preface = ['序', require('./fixtures/novel-local-align/preface.json')];
+
+function pair(t, ja, zh) {
+  const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'local-align-'));
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const id = 'novel-0000000000000001', target = 'novel-0000000000000002';
+  for (const [book, lang, chapters] of [[id, 'ja', ja], [target, 'zh', zh]]) {
+    db.prepare('INSERT INTO novels (id,title,author,languages,local_path,added_at) VALUES (?,?,?,?,?,?)')
+      .run(book, '日本小說集', '編者', lang, book + '.epub', 1);
+    const folder = path.join(root, 'data', 'novel-cache', book);
+    fs.mkdirSync(folder, { recursive: true });
+    chapters.forEach(([title, paragraphs], idx) => {
+      db.prepare('INSERT INTO novel_chapters (novel_id,idx,title,chars) VALUES (?,?,?,?)')
+        .run(book, idx, title, paragraphs.join('').length);
+      fs.writeFileSync(path.join(folder, idx + '.json'), JSON.stringify({ title, paragraphs }));
+    });
+  }
+  return (idx, correction) => chapter(db, root, id, idx, correction && { target, ...correction });
+}
+
+test('1923 年译本的逐句对应不能少于改动前，错配不能增加', async t => {
+  const page = pair(t, originals, translated);
+  let correct = 0, wrong = 0, blank = 0;
+  const complete = [];
+  for (const [i, { expected, zh }] of books.entries()) {
+    const { sentences, joined, perfect } = await page(i);
+    if (perfect) complete.push(i);
+    for (const [key, where] of Object.entries(expected)) {
+      const [p, start, end] = where || [];
+      const text = sentences[joined?.[key] || key];
+      if (!text) blank++;
+      else if (where && text === zh[p].slice(start, end)) correct++;
+      else wrong++;
+    }
+  }
+  t.diagnostic(JSON.stringify({ correct, wrong, blank, complete }));
+  assert.equal(correct + wrong + blank, 1328);
+  // Measured on 9e910ad7d with these same sentence spans.
+  assert.ok(correct >= 1084, '正确句数低于基线');
+  assert.ok(wrong <= 44, '错配句数高于基线');
+});
+
+test('鼻子在热水里蒸过后，连续四句没有向前错位', async t => {
+  const { sentences } = await pair(t, originals, translated)(1);
+  for (const key of ['13:45', '14:0', '14:54', '14:104']) {
+    const [p, start, end] = books[1].expected[key];
+    assert.equal(sentences[key], books[1].zh[p].slice(start, end));
+  }
+});
+
+for (const kind of ['无章名', '不同章名', '重复章名', '真实章名', '中日数字章号']) {
+  test(kind + '且章数相同，插入序言并缺一篇时不能把其他篇填进缺章', async t => {
+    const rename = (list, lang) => list.map(([title, body], i) => {
+      if (kind === '真实章名') return [title, body];
+      if (kind === '中日数字章号') return ['第' + (lang === 'ja' ? i + 1 : '一二三四五'[i]) + '章', body];
+      return [kind === '无章名' ? '' : kind === '重复章名' ? '正文' : lang + i, body];
+    });
+    const skip = kind === '中日数字章号' ? 2 : 1;
+    const zh = rename(translated, 'zh').filter((_, i) => i !== skip);
+    const page = pair(t, rename(originals, 'ja'), [[kind === '无章名' ? '' : preface[0], preface[1]], ...zh]);
+    const absent = await page(skip);
+    assert.equal(Object.keys(absent.sentences).length, 0);
+    assert.equal(absent.perfect, false);
+    assert.ok(Object.keys((await page(0)).sentences).length >= 110);
+  });
+}
+
+test('两句原文合译，只显示一次，原句都有对应', async t => {
+  const page = pair(t, [['第一章', [books[1].ja[13]]]], [['第一章', [books[1].zh[13]]]]);
+  const result = await page(0);
+  assert.equal(result.perfect, true);
+  assert.deepEqual(result.missing, []);
+  assert.equal(Object.values(result.sentences).join(''), books[1].zh[13]);
+  assert.equal(result.joined['0:0'], '0:8');
+});
+
+test('只有插图的零句章节不需要翻译或补译', async t => {
+  const result = await pair(t, [['封面', []]], [['封面', []]])(0);
+  assert.equal(result.perfect, true);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.sentences, {});
+});
+
+test('罗生门正文全部有对应，单独加上的日文落款仍算缺译', async t => {
+  const { ja, zh } = books[0];
+  const body = await pair(t, [['羅生門', ja.slice(0, -1)]], [['羅生門', zh]])(0);
+  assert.equal(body.perfect, true);
+  assert.equal(Object.keys(body.sentences).length + Object.keys(body.joined).length, 137);
+  const full = await pair(t, [['羅生門', ja]], [['羅生門', zh]])(0);
+  assert.equal(full.perfect, false);
+  assert.deepEqual(full.missing, ['36:0']);
+});
+
+test('用户能校订已有译文，撤销后恢复版本原文', async t => {
+  const page = pair(t, [['第一章', [books[1].ja[13]]]], [['第一章', [books[1].zh[13]]]]);
+  const key = '0:8';
+  const initial = await page(0);
+  await page(0, { key, text: '他苦笑了一下，觉得这样别人就听不出是在说鼻子了。' });
+  const corrected = await page(0);
+  assert.deepEqual(corrected.corrected, [key]);
+  assert.ok(corrected.sentences[key].startsWith('他苦笑'));
+  assert.equal((await page(0, { key, text: '' })).sentences[key], initial.sentences[key]);
+  await assert.rejects(page(0, { key: '7:0', text: '不存在的句子' }), /NOVEL_CORRECTION_INVALID/);
+});

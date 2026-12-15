@@ -8,7 +8,7 @@ const { languageOf } = require('./editions.cjs');
 
 const { key: titleKey } = require('./webnovel/match.cjs');
 const { kanjiNumber, features: languageFeatures } = require('./webnovel/align.cjs');
-const version = 6;
+const version = 7;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -132,106 +132,106 @@ function units(chapter, locale, counterpart) {
   });
 }
 
-function pairCost(source, target, ratio) {
-  const length = Math.abs(Math.log((target.length + 5) / (source.length * ratio + 5)));
-  const structure = Number(source.dialogue !== target.dialogue) * .42 +
-    Number(source.emphatic !== target.emphatic) * .24 +
-    (Number(source.paragraphStart !== target.paragraphStart) + Number(source.paragraphEnd !== target.paragraphEnd)) * .1;
-  let overlap = 0;
+function overlap(source, target) {
+  let score = 0;
   for (const token of source.tokens) {
-    if (target.tokens.has(token)) overlap += token.length > 1 ? .25 : .075;
+    if (target.tokens.has(token)) score += token.length > 1 ? .5 : .18;
   }
-  return length * 2.2 + Math.max(0, length - .75) * 2.7 + structure - Math.min(.8, overlap);
+  return score;
 }
 
-function alignGap(ja, zh, ratio, bounded, anchored) {
-  const n = ja.length;
-  const m = zh.length;
-  if (!n || !m || (!bounded && (m / n < .58 || m / n > 1.65))) return [];
-  if (bounded && Math.max(n, m) > 4 * Math.min(n, m) + 12) return [];
-  const band = Math.min(96, Math.max(14, Math.abs(n - m) + 10));
+// Treat lexical anchors as guides, not forced 1:1 matches. A translator can
+// join adjacent sentences even when one of them is a strong vocabulary hit.
+function alignChapter(ja, zh, anchors, sameTitle) {
+  const n = ja.length, m = zh.length;
+  if (!n || !m) return [];
+  const sum = list => list.reduce((total, unit) => total + unit.length, 0);
+  const ratio = Math.max(.6, Math.min(1.15, sum(zh) / sum(ja)));
+  const band = Math.min(96, Math.max(16, Math.abs(n - m) + 10));
   const starts = new Int32Array(n + 1);
   const trace = new Array(n + 1);
-  let previous;
+  const rows = [];
+  const guides = [{ source: 0, target: 0 }, ...anchors.filter(a => a.source && a.target), { source: n, target: m }];
+  let guide = 1;
   for (let i = 0; i <= n; i++) {
-    const center = Math.round(i * m / n);
-    const first = Math.max(0, center - band);
-    const last = Math.min(m, center + band);
+    while (i > guides[guide].source) guide++;
+    const a = guides[guide - 1], b = guides[guide];
+    const center = Math.round(a.target + (b.target - a.target) * (i - a.source) / (b.source - a.source));
+    const first = Math.max(0, center - band), last = Math.min(m, center + band);
     const costs = new Float32Array(last - first + 1).fill(Infinity);
     const steps = new Uint8Array(costs.length);
-    const old = col => previous?.[col - starts[i - 1]] ?? Infinity;
     starts[i] = first;
     trace[i] = steps;
+    rows[i] = costs;
+    if (i > 4) rows[i - 5] = null;
+    const at = (r, c) => rows[r]?.[c - starts[r]] ?? Infinity;
     for (let j = first; j <= last; j++) {
       const offset = j - first;
-      if (i === 0 && j === 0) { costs[offset] = 0; continue; }
-      let cost = Infinity;
-      let step = 0;
-      if (i > 0 && j > 0) {
-        // Order is the primary signal in the gaps between vocabulary anchors.
-        cost = old(j - 1) + pairCost(ja[i - 1], zh[j - 1], ratio) + Math.abs(j - center) * .025;
-        step = 1;
-      }
-      if (i > 0 && old(j) + 1.8 < cost) {
-        cost = old(j) + 1.8;
-        step = 2;
-      }
-      if (j > first && costs[offset - 1] + 1.45 < cost) {
-        cost = costs[offset - 1] + 1.45;
-        step = 3;
-      }
-      if (i > 0 && j > 1 && m > n) {
-        const before = zh[j - 2];
-        const after = zh[j - 1];
-        const source = ja[i - 1];
-        if (before.chapter === after.chapter && before.paragraph === after.paragraph &&
-            !after.dialogue && source.length >= 18 &&
-            Math.max(before.length, after.length) < source.length * ratio * .82) {
-          const merged = { ...before, length: before.length + after.length, tokens: new Set([...before.tokens, ...after.tokens]),
-            emphatic: after.emphatic, paragraphEnd: after.paragraphEnd };
-          const candidate = old(j - 2) + pairCost(source, merged, ratio) + .85 + Math.abs(j - center) * .025;
-          if (candidate < cost) { cost = candidate; step = 4; }
+      if (!i && !j) { costs[offset] = 0; continue; }
+      let cost = at(i - 1, j) + 1.65, step = 0;
+      if (at(i, j - 1) + 1.45 < cost) { cost = at(i, j - 1) + 1.45; step = 1; }
+      if (i && j) {
+        const source = ja[i - 1], target = zh[j - 1];
+        const consider = (x, y, length, translated, shared) => {
+          const diff = Math.abs(Math.log((translated + 4) / (length * ratio + 4)));
+          const score = at(i - x, j - y) + diff * 2.4 + (x + y - 2) * .72 - Math.min(2, shared) +
+            Number(ja[i - x].dialogue !== zh[j - y].dialogue) * .5 +
+            Number(source.emphatic !== target.emphatic) * .25 +
+            Number(ja[i - x].paragraphStart !== zh[j - y].paragraphStart) * .6 +
+            Number(source.paragraphEnd !== target.paragraphEnd) * .6;
+          if (score < cost) { cost = score; step = y === 2 ? 6 : x + 1; }
+        };
+        const shared = overlap(source, target);
+        consider(1, 1, source.length, target.length, shared);
+        let length = source.length, evidence = shared;
+        for (let x = 2; x <= Math.min(4, i); x++) {
+          const before = ja[i - x];
+          if (before.chapter !== source.chapter) break;
+          if (before.paragraph !== source.paragraph &&
+              (before.dialogue && source.dialogue || !overlap(before, target) || !shared)) break;
+          length += before.length;
+          if (length * ratio > target.length * 1.85) break;
+          evidence += overlap(before, target);
+          consider(x, 1, length, target.length, evidence);
         }
+        const before = zh[j - 2];
+        if (before && before.chapter === target.chapter && before.paragraph === target.paragraph && !target.dialogue)
+          consider(1, 2, source.length, before.length + target.length, shared + overlap(source, before));
       }
       costs[offset] = cost;
       steps[offset] = step;
     }
-    previous = costs;
   }
-  if (!Number.isFinite(previous[m - starts[n]])) return [];
   const pairs = [];
-  for (let i = n, j = m; i > 0 || j > 0;) {
-    const step = trace[i][j - starts[i]];
-    if (step === 1) { pairs.push([ja[--i], zh[--j]]); }
-    else if (step === 2) i--;
-    else if (step === 3) j--;
-    else if (step === 4) {
-      const before = zh[j - 2].text, after = zh[j - 1].text;
-      const text = before + wordSpace(before, after) + after;
-      pairs.push([ja[--i], { text, tokens: features(text) }]);
-      j -= 2;
-    } else break;
-  }
-  // A path through the grid is only a proposal. Unequal runs can have several
-  // indistinguishable placements for a short reply; length alone cannot choose one.
-  const ordered = pairs.reverse();
-  const sameLayout = n === m && ordered.length === n;
-  const speech = sameLayout && n > 1 && ja.some(unit => unit.dialogue) &&
+  if (!Number.isFinite(rows[n][m - starts[n]])) return pairs;
+  const supported = anchors.length >= 3 && anchors.length >= Math.min(n, m) * .025;
+  const speech = n === m && n > 1 && ja.some(unit => unit.dialogue) &&
     ja.every((unit, i) => unit.dialogue === zh[i].dialogue);
-  return ordered.filter(([unit, other]) => {
-    const shared = [...unit.tokens].filter(token => other.tokens.has(token));
-    if (shared.some(token => token.length > 1) || shared.length >= 2) return true;
-    if (!sameLayout) return false;
-    if (unit.dialogue !== other.dialogue || pairCost(unit, other, ratio) > 1.6) return false;
-    if (shared.length && (anchored || speech || unit.tokens.size === 1)) return true;
-    // A nearby anchor cannot vouch for a whole unrelated sentence. Consult
-    // the shared vocabulary before accepting a pair without common kanji.
-    if (unit.tokens.size >= 4 || (!unit.dialogue && unit.length > 18)) {
-      const tokens = new Set(languageFeatures(other.text, 'zh').tokens);
-      return languageFeatures(unit.text, 'ja').tokens.some(token => tokens.has(token) && !token.startsWith('s'));
+  for (let i = n, j = m; i || j;) {
+    const step = trace[i][j - starts[i]];
+    if (step === 0) { i--; continue; }
+    if (step === 1) { j--; continue; }
+    const x = step === 6 ? 1 : step - 1, y = step === 6 ? 2 : 1;
+    const source = ja.slice(i - x, i);
+    const unit = source[0], other = zh[j - y];
+    const text = y === 1 ? other.text : other.text + wordSpace(other.text, zh[j - 1].text) + zh[j - 1].text;
+    i -= x;
+    j -= y;
+    // On a sparse page, similar lengths alone cannot distinguish a missing
+    // short reply from either of its neighbours.
+    if (!supported) {
+      const shared = source.reduce((sum, s) => sum + overlap(s, other), 0);
+      if (shared < .36 && !speech) {
+        if (n !== m || unit.dialogue !== other.dialogue) continue;
+        if (!shared && (unit.tokens.size >= 4 || unit.length > 18)) {
+          const tokens = new Set(languageFeatures(text, 'zh').tokens);
+          if (!languageFeatures(unit.text, 'ja').tokens.some(token => tokens.has(token) && !token.startsWith('s'))) continue;
+        } else if (!sameTitle && !anchors.length && !shared) continue;
+      }
     }
-    return (anchored || speech) && n <= 8;
-  });
+    pairs.push([source, text]);
+  }
+  return pairs.reverse();
 }
 
 function chapterKey(chapter) {
@@ -241,8 +241,8 @@ function chapterKey(chapter) {
   return '#' + (/^\d+$/.test(ordinal[1]) ? Number(ordinal[1]) : kanjiNumber(ordinal[1]));
 }
 
-// Only unique, ordered headings pin a chapter. Between them use position only
-// for equal-size runs with no contradictory chapter numbers.
+// In stretches without unique matching headings, locate chapter boundaries
+// from the book-wide chain of shared vocabulary. Counts alone prove nothing.
 function chapterPairs(ja, zh) {
   const unique = chapters => {
     const map = new Map();
@@ -253,25 +253,43 @@ function chapterPairs(ja, zh) {
     return map;
   };
   const left = unique(ja), right = unique(zh);
-  const pairs = new Map();
+  const pairs = [];
   let from = 0, next = 0;
   for (let i = 0; i <= ja.length; i++) {
     const key = i < ja.length && chapterKey(ja[i]);
     const j = i === ja.length ? zh.length : right.get(key);
     if (i < ja.length && (left.get(key) !== i || j == null || j < next)) continue;
-    if (i - from === j - next) {
-      for (let k = from; k < i; k++) {
-        const target = zh[next + k - from];
-        const a = chapterKey(ja[k]), b = chapterKey(target);
-        if (a !== b && (a.startsWith('#') || b.startsWith('#'))) continue;
-        pairs.set(ja[k], target);
+    if (i > from && j > next) {
+      const originals = ja.slice(from, i), translations = zh.slice(next, j);
+      const source = originals.flatMap(c => units(c, 'ja')), target = translations.flatMap(c => units(c, 'zh'));
+      const votes = new Map();
+      for (const link of anchorsFor(source, target)) {
+        const a = source[link.source].chapter, b = target[link.target].chapter;
+        if (!votes.has(a)) votes.set(a, new Map());
+        const counts = votes.get(a);
+        counts.set(b, (counts.get(b) || 0) + 1);
       }
+      const accepted = new Map();
+      for (const original of originals) {
+        const counts = votes.get(original.idx);
+        const [best, second] = [...(counts || [])].sort((a, b) => b[1] - a[1]);
+        const single = ja.length === 1 && zh.length === 1;
+        if (!single && (!best || best[1] < (original.paragraphs.length > 3 ? 2 : 1) ||
+            best[1] <= (second?.[1] || 0) * 2)) continue;
+        const translation = single ? translations[0] : translations.find(c => c.idx === best[0]);
+        const a = chapterKey(original), b = chapterKey(translation);
+        if (a.startsWith('#') && b.startsWith('#') && a !== b) continue;
+        const count = best?.[1] || 0;
+        if (!accepted.has(translation) || count > accepted.get(translation).count)
+          accepted.set(translation, { original, count });
+      }
+      for (const [translation, { original }] of accepted) pairs.push([original, translation]);
     }
-    if (i < ja.length) pairs.set(ja[i], zh[j]);
+    if (i < ja.length) pairs.push([ja[i], zh[j]]);
     from = i + 1;
     next = j + 1;
   }
-  return pairs;
+  return new Map(pairs);
 }
 
 const address = unit => unit.paragraph + ':' + unit.start;
@@ -281,24 +299,30 @@ function alignBook(japanese, chinese) {
   const translations = chinese.filter(chapter => !editorialHeading.test(chapter.title || ''))
     .map(chapter => paragraphLayout(chapter, true));
   const pairs = chapterPairs(originals, translations);
-  const chapters = {}, missing = {};
+  const chapters = {}, missing = {}, joined = {};
   for (const original of originals) {
     const target = pairs.get(original);
     const ja = units(original, 'ja', target);
     const zh = target ? units(target, 'zh', original) : [];
     const sameTitle = !!chapterKey(original) && target && chapterKey(original) === chapterKey(target);
-    const sentences = ja.length && zh.length ? alignChapter(ja, zh, sameTitle) : {};
+    const sentences = {}, links = {};
+    for (const [group, text] of alignChapter(ja, zh, anchorsFor(ja, zh), sameTitle)) {
+      const key = address(group.at(-1));
+      sentences[key] = text;
+      for (const unit of group.slice(0, -1)) links[address(unit)] = key;
+    }
     if (Object.keys(sentences).length) chapters[original.idx] = sentences;
-    missing[original.idx] = ja.map(address).filter(key => !sentences[key]);
+    joined[original.idx] = links;
+    missing[original.idx] = ja.map(address).filter(key => !sentences[key] && !links[key]);
   }
-  return { chapters, missing };
+  return { chapters, missing, joined };
 }
 
 function align(japanese, chinese) {
   return alignBook(japanese, chinese).chapters;
 }
 
-function alignChapter(ja, zh, sameTitle) {
+function anchorsFor(ja, zh) {
   const byToken = new Map();
   for (const [index, entry] of zh.entries()) {
     for (const token of entry.tokens) {
@@ -332,8 +356,8 @@ function alignChapter(ja, zh, sameTitle) {
       const difference = Math.abs(Math.log((zh[target].length + 3) / (entry.length * .85 + 3)));
       if (coverage < (item.phrase ? .29 : .5) || difference > .86) continue;
       const distance = Math.abs(index / ja.length - target / zh.length);
-      if (distance > .08 && (!item.phrase || item.singles < 3)) continue;
-      const score = coverage * 2 + Math.min(item.overlap, 7) * .27 - difference * .36 - distance * 1.8;
+      if (distance > .08 && !item.phrase && item.singles < 4) continue;
+      const score = coverage * 2 + Math.min(item.overlap, 7) * .27 - difference * .36 - Math.min(distance, .12) * 1.8;
       choices.push({ source: index, target, score });
     }
     choices.sort((a, b) => b.score - a.score);
@@ -365,26 +389,7 @@ function alignChapter(ja, zh, sameTitle) {
   }
   const anchors = [];
   for (let link = bestBefore(zh.length); link; link = link.previous) anchors.push(link);
-  anchors.reverse();
-
-  const ratios = anchors.filter(link => ja[link.source].length >= 8 && zh[link.target].length >= 5)
-    .map(link => zh[link.target].length / ja[link.source].length).sort((a, b) => a - b);
-  const ratio = Math.max(.55, Math.min(1.25, ratios[Math.floor(ratios.length / 2)] ?? .85));
-  const entries = {};
-  const write = (unit, text) => {
-    entries[address(unit)] = text;
-  };
-  let source = 0;
-  let target = 0;
-  for (const anchor of [...anchors, { source: ja.length, target: zh.length }]) {
-    // Only use word similarity to pin boundaries; short sentences within them follow source order.
-    for (const [unit, other] of alignGap(ja.slice(source, anchor.source), zh.slice(target, anchor.target), ratio,
-      source > 0 && anchor.source < ja.length, sameTitle || anchors.length > 0)) write(unit, other.text);
-    if (anchor.source < ja.length) write(ja[anchor.source], zh[anchor.target].text);
-    source = anchor.source + 1;
-    target = anchor.target + 1;
-  }
-  return entries;
+  return anchors.reverse();
 }
 
 function readChapters(root, book) {
@@ -404,6 +409,11 @@ if (!isMainThread) {
       const temp = workerData.cache + '.' + process.pid + '.tmp';
       fs.writeFileSync(temp, JSON.stringify(result));
       fs.renameSync(temp, workerData.cache);
+      // Only discard computed caches for this edition after the replacement is durable.
+      for (const old of [5, 6]) {
+        const file = path.join(path.dirname(workerData.cache), 'aligned-' + target.id + '-v' + old + '.json');
+        try { fs.unlinkSync(file); } catch {}
+      }
     }
     parentPort.postMessage(result);
   } catch { parentPort.postMessage({}); }
@@ -460,21 +470,25 @@ async function chapter(db, root, id, index, correction) {
   let edits = {};
   try { edits = JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const sentences = { ...value.chapters[idx] };
+  const joined = { ...value.joined[idx] };
+  const valid = key => Object.hasOwn(sentences, key) || Object.hasOwn(joined, key) || gaps.includes(key);
   if (correction) {
     const { key, text } = correction;
-    if (correction.target !== target || !gaps.includes(key) || typeof text !== 'string' || text.length > 4000)
+    if (correction.target !== target || typeof key !== 'string' || !valid(key) || typeof text !== 'string' || text.length > 4000)
       throw Error('NOVEL_CORRECTION_INVALID');
     if (text.trim()) edits[key] = text.trim();
     else delete edits[key];
     fs.writeFileSync(file + '.tmp', JSON.stringify(edits));
     fs.renameSync(file + '.tmp', file);
   }
-  const sentences = { ...value.chapters[idx] };
-  const corrected = gaps.filter(key => edits[key]);
-  for (const key of corrected) sentences[key] = edits[key];
+  const corrected = Object.keys(edits).filter(valid);
+  for (const key of corrected) {
+    sentences[key] = edits[key];
+    delete joined[key];
+  }
   const missing = gaps.filter(key => !sentences[key]);
-  return { available: true, target, sentences, missing, corrected,
-    perfect: !missing.length && Object.keys(sentences).length > 0 };
+  return { available: true, target, sentences, joined, missing, corrected, perfect: !missing.length };
 }
 
 module.exports = { align, chapter, prepare };

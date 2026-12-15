@@ -116,7 +116,7 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
   const call = (action, params) => dispatch({ action, ...params }, { root, db });
   let job = null;
   const pack = () => ({ packs:[{ id:'comic-ocr', installed, job }] });
-  let installed = false, generalRequests = 0, failProbe = false, browser, server;
+  let installed = false, tokenizer = false, generalRequests = 0, failProbe = false, browser, server;
   try {
     const file = path.join(root, 'balloons.pdf');
     fs.writeFileSync(file, balloonPdf(), 'latin1');
@@ -159,7 +159,7 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
             return answer({ available:true, regions:args.page === 1 ? vertical : horizontal });
           }
           if (action === 'novel_annotate') {
-            const learning = { installed: () => true, tokenize(text) {
+            const learning = { installed: () => tokenizer, tokenize(text) {
               const surface = text.includes('医学') ? '医学' : '手術';
               const start = text.indexOf(surface);
               return [{ start, end: start + 2, surface, pos: '名詞', readingSource: 'dictionary',
@@ -222,6 +222,12 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
     const ruby = page => `document.querySelector('[data-pdf-sheet="${page}"] .nv-comic-ruby')`;
     assert.equal(await browser.evaluate(toggle + '?.ariaPressed'), 'false');
     assert.equal(await browser.evaluate('!!' + ruby(1)), false);
+    const container = "getComputedStyle(document.querySelector('.nv-comic-layer')).containerType";
+    assert.equal(await browser.evaluate(container), 'normal');
+    await browser.evaluate(toggle + '.click()');
+    await waitForReader(browser, status + '.includes("分词")');
+    await browser.evaluate(toggle + '.click()');
+    tokenizer = true;
     await browser.evaluate(toggle + '.click()');
     await waitForReader(browser, ruby(1) + '?.textContent === "いがく"');
     assert.deepEqual(await browser.evaluate(`[getComputedStyle(${ruby(1)}).writingMode, getComputedStyle(${ruby(1)}).pointerEvents]`),
@@ -233,6 +239,7 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
     assert.equal(await browser.evaluate('getComputedStyle(' + ruby(2) + ').writingMode'), 'horizontal-tb');
     await browser.evaluate(toggle + '.click()');
     assert.equal(await browser.evaluate('document.querySelectorAll(".nv-comic-ruby").length'), 0);
+    assert.equal(await browser.evaluate(container), 'normal');
     assert.equal(generalRequests, 0);
   } finally {
     await browser?.stop();

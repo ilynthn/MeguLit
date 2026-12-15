@@ -21,9 +21,9 @@ const modelLabels={
   en:{download:'Download OCR models',working:'Installing OCR models',check:'Checking installed files',transfer:'Downloading OCR models',dependency:'Downloading dependency',error:'Download failed. Retry'}
 };
 export const comicLabels = {
-  zh: { label:'漫画文字', ruby:'注音', original:'原图', tap:'原图点读', working:'正在识别本页日文…', empty:'本页未识别到日文', failed:'本页文字识别失败', missing:'此设备需要本地日语识别组件' },
-  ja: { label:'漫画の文字', ruby:'ふりがな', original:'原画', tap:'原画で辞書引き', working:'ページ内の日本語を認識中…', empty:'日本語を認識できませんでした', failed:'文字認識に失敗しました', missing:'ローカルの日本語認識機能が必要です' },
-  en: { label:'Comic text', ruby:'Furigana', original:'Original image', tap:'Look up on image', working:'Recognizing Japanese…', empty:'No Japanese text found', failed:'Text recognition failed', missing:'This device needs a local Japanese recognizer' }
+  zh: { label:'漫画文字', ruby:'注音', tokenizer:'注音需要安装日语分词组件', original:'原图', tap:'原图点读', working:'正在识别本页日文…', empty:'本页未识别到日文', failed:'本页文字识别失败', missing:'此设备需要本地日语识别组件' },
+  ja: { label:'漫画の文字', ruby:'ふりがな', tokenizer:'ふりがなには日本語の形態素解析機能が必要です', original:'原画', tap:'原画で辞書引き', working:'ページ内の日本語を認識中…', empty:'日本語を認識できませんでした', failed:'文字認識に失敗しました', missing:'ローカルの日本語認識機能が必要です' },
+  en: { label:'Comic text', ruby:'Furigana', tokenizer:'Install the Japanese tokenizer to display furigana', original:'Original image', tap:'Look up on image', working:'Recognizing Japanese…', empty:'No Japanese text found', failed:'Text recognition failed', missing:'This device needs a local Japanese recognizer' }
 };
 
 export function comicModeControls(w, esc) {
@@ -458,7 +458,8 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.comicMode === mode));
     const result = pages.get(number);
     const label = mode === 'original' || !surfaces.size ? '' : !result ? w.working :
-      result.error === 'missing' ? w.missing : result.error ? w.failed : result.passages.length ? '' : w.empty;
+      result.error === 'missing' ? w.missing : result.error ? w.failed :
+      ruby && result.tokenizerMissing ? w.tokenizer : result.passages.length ? '' : w.empty;
     status.hidden = !label;
     status.textContent = label;
     installButton.hidden=mode==='original'||enhanced;
@@ -502,7 +503,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     for (let i = 0; i < passages.length; i += 64) {
       const comicLines = passages.slice(i, i + 64).map(({ text }) => text);
       const data = await api('novel_annotate', { comicLines });
-      if (signal.aborted || !data.available) return [];
+      if (signal.aborted || !data.available) return null;
       groups.push(...data.paragraphs);
     }
     return groups;
@@ -512,9 +513,15 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     const { overlay, page } = surface;
     overlay.querySelectorAll('.nv-comic-ruby').forEach(node => node.remove());
     if (!ruby || mode === 'original' || !result?.passages.length) return;
-    result.readings ??= readings(result.passages).catch(() => []);
+    result.readings ??= readings(result.passages).then(groups => {
+      result.tokenizerMissing = groups === null;
+      return groups;
+    }).catch(() => null);
     const groups = await result.readings;
+    if (!groups) result.readings = null;
     if (!ruby || mode === 'original' || signal.aborted || surfaces.get(page) !== surface || pages.get(page) !== result) return;
+    if (page === number) refresh();
+    if (!groups) return;
     const spans = [];
     groups.forEach((group, i) => {
       const { fragments, text } = result.passages[i];
