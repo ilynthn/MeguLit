@@ -1,55 +1,150 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {francAll,ranker}=require('../vendor/franc-min/index.cjs');
+const {data}=require('../vendor/franc-min/data.cjs');
+const {stat}=require('./file-key.cjs');
+const japaneseKanji=new Set(require('./japanese-kanji.json').kanji);
 
-// These are positive clues in dialogue, not a list of allowed game languages.
-// In particular, the Latin, Cyrillic, Arabic and Han scripts alone do not name a
-// language. Use separate words in context, not substrings of names or filenames.
-const clues={
- en:'the this that these those my your you we they our their them us here there where what when why how who i am it he she do did to of if in for and but or are is have has was were will would must should can please now hello yes no leave stay go back with from into welcome morning world village return want come help door open close enter',
- fr:'je tu vous nous ils elles le la du de un non il elle et est sont suis avez avons où ici maintenant dans une pas pour avec cette mon votre notre les des aux qui que bonjour merci oui partir chemin monde veux faire allons voulez village porte',
- es:'el la de los las no un y en por al mi tú yo es dónde está están estamos estoy eres hay aquí ahora nosotros ellos una del con para qué cómo vamos tienes puedo quiero gracias hola sí salida mundo quieres hacer ir pueblo puerta volver buscar',
- de:'ich du wir ihr sie mir mich dich uns ist sind bist habe haben hier jetzt nicht nach was wo wie und der die das den ein eine mit für gehen danke ja nein guten tag hallo welt zurück',
- pt:'você vocês nós são estou está estamos onde aqui agora vamos não muito uma com para que como quero posso obrigado obrigada olá sim voltar mundo de',
- it:'io noi voi sono siamo sei dove qui adesso non questo questa gli della per con come mondo cosa posso voglio andare grazie ciao sì',
- nl:'ik wij jij jullie mijn jouw dit dat is zijn ben heb hier waar wat niet het de een van naar met voor gaan dank nee',
- pl:'jest jestem jesteśmy gdzie teraz tutaj nie tak już się mnie żeby jak mogę możemy proszę dziękuję wrócić',
- tr:'ben sen biz siz nerede şimdi burada için nasıl değil bir var yok daha geri gitmek istiyorum evet hayır teşekkür',
- id:'aku kamu kita saya anda mereka tidak ini itu sudah apa dimana mana sekarang sini pergi kembali dengan yang iya ya terima kasih',
- vi:'tôi bạn chúng ta không này đó đang là có đi về ở đâu bây giờ hãy được một rồi cảm ơn',
- ru:'привет мир я ты куда идём всегда теперь это что как где здесь сейчас нам мне тебя мы она он уже надо можно пора да нет домой спасибо здравствуй',
- uk:'привіт світ це що як тут зараз мені тобі вам ми він вона треба можна вже так ні додому дякую',
- ar:'أنا نحن هذا هذه أين هنا الآن ماذا كيف هناك إلى على من في لا نعم شكرا',
- fi:'minä sinä me on missä mitä voin nyt täällä tämä ei kyllä kiitos olen päivä takaisin',
- sv:'jag du vi är det här och var ska inte nu ja nej tack tillbaka',
- hi:'मैं तुम हम यहाँ कहाँ क्या अब है हैं हो नहीं हाँ चलो जाना मुझे तुम्हें',
-};
-const words=new Map();
-for(const [lang,list] of Object.entries(clues))for(const word of list.split(' ')){
- if(!words.has(word))words.set(word,[]);
- words.get(word).push(lang);
+const codes={eng:'en',fra:'fr',spa:'es',por:'pt',ita:'it',deu:'de',pol:'pl',nld:'nl',
+ tur:'tr',vie:'vi',ind:'id',zlm:'id',rus:'ru',ukr:'uk',arb:'ar',hin:'hi'};
+// Other alphabetic locales in Ren'Py's alias table may win, but cannot
+// become inferred product languages. Named translations keep their own tag.
+const only=[...Object.keys(codes),'ces','swe','ron','dan','fin','hun','nob'];
+const MIN_LETTERS=20;
+const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90, SAMPLE_SIZE=2000;
+const resource=/^[a-z0-9]+_[\w-]+$|\.(?:ogg|wav|mp3|m4a|png|jpe?g|webp|json)\b|^(?:[a-z]:|https?:|\.{0,2}|audio|img|data|movies|fonts|vo)[/\\]/i;
+const kana=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+let latinRank;
+function rankCandidates(text){
+ if(!/^[\p{Script=Latin} ]+$/u.test(text))return francAll(text,{only});
+ latinRank??=ranker('Latin',only);
+ return latinRank(text);
 }
-
-function observe(text,found){
+function alphabetic(line,cache,restricted){
+ const text=line.replace(/[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu,' ').trim();
+ // Single spaces between words: at least half the characters are letters.
+ if(text.length<2*MIN_LETTERS-1&&text.replaceAll(' ','').length<MIN_LETTERS)return '';
+ if(cache?.has(text))return cache.get(text);
+ // Indonesian and Malay count as one group for both the winner and margin.
+ const ranked=(restricted||rankCandidates)(text),best=ranked[0];
+ let code=codes[best[0]]||'';
+ if(code){
+  const next=ranked.find(([name])=>codes[name]!==code);
+  const lead=text.length<40?0.22:0.15;
+  // Reject contradictory Cyrillic spellings even when a short sample
+  // happens to have more trigrams in common with the other language.
+  if((next&&best[1]-next[1]<lead)||(code==='uk'&&/[ёыэъ]/i.test(text))||
+     (code==='ru'&&/[іїєґ]/i.test(text)))code='';
+ }
+ if(!restricted||cache.size<SAMPLE_SIZE)cache?.set(text,code);
+ return code;
+}
+function observe(text,found,cache,glyphsOnly=false){
  for(const row of text.normalize('NFKC').split(/\r?\n/)){
-  const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!/[_/\\]|\.(?:ogg|wav|mp3|m4a|png)\b/i.test(w)).join(' ');
-  if(/[\p{Script=Hiragana}\p{Script=Katakana}].*[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(line))found.add('ja');
-  else if(/\p{Script=Han}{2}/u.test(line)&&/[你您们們吗嗎这這哪没沒说說还還谁誰吧呢谢謝请請怎]/u.test(line))found.add('zh');
+  const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!resource.test(w)).join(' ').trim();
+  const japanese=kana.test(line);
+  if(japanese)found.add('ja');
+  for(const part of line.split(/[\p{P}\s]+/u)){
+   if(kana.test(part))continue;
+   for(const ch of part)if(/\p{Unified_Ideograph}/u.test(ch)&&!japaneseKanji.has(ch)){
+    found.add('zh');
+    break;
+   }
+  }
   if(/\p{Script=Hangul}{2}/u.test(line))found.add('ko');
   if(/\p{Script=Thai}{4}/u.test(line))found.add('th');
   if(/\p{Script=Greek}{4}/u.test(line))found.add('el');
   if(/\p{Script=Georgian}{4}/u.test(line))found.add('ka');
   if(/\p{Script=Armenian}{4}/u.test(line))found.add('hy');
-
-  // Shared words ('la', 'con', 'non', ...) can corroborate, never decide.
-  const hits=new Map(),specific=new Set();
-  for(const word of new Set(line.toLowerCase().match(/[\p{L}\p{M}]+/gu))){
-   const candidates=words.get(word);
-   if(!candidates)continue;
-   if(candidates.length===1&&word.length>1)specific.add(candidates[0]);
-   for(const lang of candidates)hits.set(lang,(hits.get(lang)||0)+1);
+  if(!japanese&&!glyphsOnly){
+   const code=alphabetic(line,cache);
+   if(code)found.add(code);
   }
-  for(const lang of specific)if(hits.get(lang)>=2)found.add(lang);
  }
 }
 
-module.exports={observe};
+// An inconclusive vote against the full field can be decisive between
+// established source languages. Never reuse or change the voting cache.
+function sourceClassifier(languages){
+ const candidates=Object.keys(codes).filter(name=>languages.includes(codes[name]));
+ const groups=[];
+ for(const script of ['Latin','Cyrillic']){
+  const names=candidates.filter(name=>Object.hasOwn(data[script],name));
+  if(new Set(names.map(name=>codes[name])).size>1){
+   groups.push([new RegExp('\\p{Script='+script+'}','u'),ranker(script,names)]);
+  }
+ }
+ const cache=new Map(),found=new Set();
+ return text=>{
+  for(const [pattern,rank] of groups)if(pattern.test(text)){
+   return alphabetic(text.normalize('NFKC'),cache,rank)||undefined;
+  }
+  found.clear();
+  observe(text,found,cache,true);
+  return found.size===1?found.values().next().value:found.size?'':undefined;
+ };
+}
+
+// A mixed row contributes one vote per language but only one to the total.
+function tally(){
+ const counts=new Map();
+ let total=0;
+ function count(found){
+  if(!found.size)return;
+  total++;
+  for(const lang of found)counts.set(lang,(counts.get(lang)||0)+1);
+ }
+ function result(){
+  const languages=[],dominant=[];
+  for(const [lang,n] of counts){
+   if(n>=MIN_ROWS&&n/total>=MIN_SHARE)languages.push(lang);
+   if(n/total>=DOMINANT_SHARE)dominant.push(lang);
+  }
+  const language=dominant.length===1?dominant[0]:'';
+  if(language&&!languages.includes(language))languages.push(language);
+  return {language,languages:languages.sort()};
+ }
+ return {count,result};
+}
+
+// Visit equal-width strata with a rotating offset so periodic choices or
+// bilingual rows cannot coincide with a fixed stride. Refill unknown slots
+// from the same strata, and bound expensive model comparisons per track.
+function sample(lines,cache=new Map(),evidence){
+ const rows=tally(),size=Math.min(lines.length,SAMPLE_SIZE);
+ if(!size)return rows.result();
+ const found=new Set();
+ let known=0;
+ const initial=cache.size;
+ for(let pass=0;pass<Math.ceil(lines.length/size)&&known<size;pass++){
+  for(let i=0;i<size&&known<size;i++){
+   const start=Math.floor(i*lines.length/size),width=Math.floor((i+1)*lines.length/size)-start;
+   if(pass>=width)continue;
+   const offset=Math.floor(((i*((Math.sqrt(5)-1)/2))%1)*width);
+   const text=lines[start+(offset+pass)%width];
+   found.clear();
+   observe(text,found,cache);
+   if(evidence&&found.size)evidence.set(text,found.size===1?found.values().next().value:'');
+   rows.count(found);
+   if(found.size)known++;
+   if(cache.size-initial>=SAMPLE_SIZE)return rows.result();
+  }
+ }
+ return rows.result();
+}
+
+// Keep only small inventories. A new, removed or modified script invalidates
+// the entry, and callers cannot mutate the next query's language list.
+function inventoryCache(){
+ const entries=new Map();
+ return (key,files,read)=>{
+  const stamp=JSON.stringify(files.map(file=>[file,stat(file)]));
+  const hit=entries.get(key);
+  if(hit?.stamp===stamp)return structuredClone(hit.value);
+  const value=read();
+  entries.set(key,{stamp,value:structuredClone(value)});
+  if(entries.size>32)entries.delete(entries.keys().next().value);
+  return value;
+ };
+}
+module.exports={observe,tally,sample,inventoryCache,sourceClassifier};

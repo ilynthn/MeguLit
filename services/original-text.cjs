@@ -995,10 +995,18 @@ const fillStores=new Map();
 function fillStore(root,id,sha){const file=fillFile(root,id,sha);if(!fillStores.has(file))fillStores.set(file,openFill(file));return fillStores.get(file);}
 function openFill(file){let map=new Map(),timer=null;
  const {invalidGeneration}=require('../core/local-generation.cjs');
- try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v.schema===SCHEMA&&v.lines)map=new Map(Object.entries(v.lines).filter(([source,value])=>!invalidGeneration(value,source)));}catch{}
+ const clean=v=>v==null?v:require('../core/language-tracks.cjs').engineMarkup(v);
+ try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v.schema===SCHEMA&&v.lines)map=new Map(Object.entries(v.lines).filter(([source,value])=>!invalidGeneration(clean(value),source)));}catch{}
  const save=()=>{timer=null;try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({schema:SCHEMA,lines:Object.fromEntries(map)}));fs.renameSync(file+'.tmp',file);}catch{}};
- /* 2026-11-16 a stored line kept from before engine tags were stripped is read without them */const clean=v=>v==null?v:require('../core/language-tracks.cjs').engineMarkup(v);
- return {get:text=>clean(map.get(norm(text))),has:text=>map.has(norm(text)),set(text,value){const line=clean(value);if(invalidGeneration(line,text))return;map.set(norm(text),line);if(!timer)timer=setTimeout(save,2000);timer.unref?.();},flush(){if(timer){clearTimeout(timer);save();}},size:()=>map.size};
+ // The file is input to the same renderer as a legacy cache. Keep the
+ // original literal boundaries so <noparse> survives saving and reopening.
+ return {get:text=>clean(map.get(norm(text))),has:text=>map.has(norm(text)),
+  set(text,value){
+   if(invalidGeneration(clean(value),text))return;
+   map.set(norm(text),value);
+   if(!timer)timer=setTimeout(save,2000);
+   timer.unref?.();
+  },flush(){if(timer){clearTimeout(timer);save();}},size:()=>map.size};
 }
 // E293/E296 scripts the game hands over while it runs (kirikiri-dump: KiriKiri Z scene files with the game's own Chinese;
 // kirikiri-ks: a packed Chinese build's scripts, with the Japanese ones as the original): the provider rebuilds the
@@ -1344,7 +1352,16 @@ function staticProvider(root,executable,opts={}){
     // E449 lines the release leaves in Japanese take the filled translation written for them (fill.cjs), marked filled.
     /* line by line: the patch's line, else its filled translation, else the line translated ahead (script-prefetch keeps
        each script line on its own, so a capture of two lines in one box finds them; a patched line keeps its wording) */
-    if(r.indices.some(untranslated)){let machine=false;const parts=r.indices.map(i=>{if(!untranslated(i))return m.og[i];const f=fillLines.lookup(rt[i]);if(f&&f.zh)return f.zh;const t=fill.get(rt[i]);if(t)machine=true;return t||null;});
+    if(r.indices.some(untranslated)){
+     // A joined result may mix patch, curated and cached lines. A cached
+     // literal is already plain, so render only the two script inputs here.
+     const {engineMarkup}=require('../core/language-tracks.cjs');
+     let machine=false;
+     const parts=r.indices.map(i=>{
+      if(!untranslated(i))return engineMarkup(m.og[i]);
+      const f=fillLines.lookup(rt[i]);if(f&&f.zh)return engineMarkup(f.zh);
+      const t=fill.get(rt[i]);if(t)machine=true;return t||null;
+     });
      if(parts.every(p=>p!=null))return machine?{...r,translation:parts.join(''),japanese:undefined,machine:true}:{...r,translation:parts.join(''),japanese:undefined,filled:true,source:'filled'};
      const t=fill.get(r.indices.map(i=>rt[i]).join(''));return t?{...r,translation:t,japanese:undefined,machine:true}:{status:'none',method:'untranslated',indices:r.indices,...(r.layout?{layout:r.layout}:{})};}
     return {...r,translation:r.japanese,japanese:undefined,source:'local-script'};}

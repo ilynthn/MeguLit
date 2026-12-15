@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const copy={
- zh:{study:'上行 · 学习语言',assist:'下行 · 辅助语言',swap:'交换上下行',hint:'上行可点读，悬停查看下行',readOnly:'上行暂仅显示文字，悬停查看下行',more:'其他语言',local:'本机剧本',unverified:'剧本待核实'},
- en:{study:'Top · Study',assist:'Below · Support',swap:'Swap languages',hint:'Select words above. Hover to reveal the line below.',readOnly:'Text only above. Hover to reveal the line below.',more:'Other languages',local:'Local scripts',unverified:'Scripts to check'},
- ja:{study:'上段 · 学習言語',assist:'下段 · 補助言語',swap:'上下の言語を入れ替える',hint:'上段で単語を選択。下段にカーソルを合わせて表示',readOnly:'上段はテキストのみ。下段にカーソルを合わせて表示',more:'その他の言語',local:'ローカルの台本',unverified:'台本を要確認'}
+ zh:{study:'上行 · 学习语言',assist:'下行 · 辅助语言',swap:'交换上下行',hint:'上行可点读、查词和制 Anki 卡，悬停查看下行',readOnly:'上行语言暂不支持点读，悬停查看下行',more:'其他语言',local:'本机剧本',unverified:'剧本待核实'},
+ en:{study:'Top · Study',assist:'Below · Support',swap:'Swap languages',hint:'Click above to look up words or add them to Anki. Hover below to reveal the text.',readOnly:'Word lookup is unavailable for the top language. Hover below to reveal the text.',more:'Other languages',local:'Local scripts',unverified:'Scripts to check'},
+ ja:{study:'上段 · 学習言語',assist:'下段 · 補助言語',swap:'上下の言語を入れ替える',hint:'上段の単語をクリックして辞書検索や Anki への追加ができます。下段はカーソルを合わせて表示',readOnly:'上段の言語は単語の検索に未対応です。下段はカーソルを合わせて表示',more:'その他の言語',local:'ローカルの台本',unverified:'台本を要確認'}
 };
 const names=locale=>new Intl.DisplayNames(locale,{type:'language',fallback:'none'});
 export function learningSummary(state,locale) {

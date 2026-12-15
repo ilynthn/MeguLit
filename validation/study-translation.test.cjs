@@ -38,10 +38,11 @@ test('a user-selected chat model gets the actual language direction and keeps it
   const options = {provider:'localapi',baseUrl:'http://localhost:8080/v1',model:'test',translationPrompt:'Keep names.',sourceLanguage:'zh',contextEnabled:false};
   assert.equal(await service.translate('晚安', {...options,targetLanguage:'ja'}), 'おやすみ');
   assert.equal(await service.translate('晚安', {...options,targetLanguage:'ko'}), '잘 자요');
+  assert.equal(await service.translate('明天见', {...options,targetLanguage:'ko-KR'}), '잘 자요');
   assert.match(messages[0], /Chinese.*Japanese.*\n.*\nKeep names\./s);
   assert.match(messages[1], /Chinese.*Korean/s);
   await assert.rejects(service.translate('Good night', {provider:'sakura',sourceLanguage:'en',targetLanguage:'ko'}), /TRANSLATION_TARGET_UNSUPPORTED/);
-  assert.equal(messages.length, 2);
+  assert.equal(messages.length, 3);
 });
 
 test('paid translation APIs retain both language codes and their own spelling of each code', async () => {
