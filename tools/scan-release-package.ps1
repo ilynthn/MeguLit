@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run on a disposable Windows runner. Archive members are never executed.
+# Run after the workflow's timed Defender preparation step on a disposable Windows runner.
+# Archive members are never executed.
 param([Parameter(Mandatory)][object[]]$Assets, [Parameter(Mandatory)][string]$Report)
 
 $ErrorActionPreference = 'Stop'
-Update-MpSignature
-$status = Get-MpComputerStatus
-if (!$status.AntivirusEnabled -or !$status.AMServiceEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) {
-    throw 'Current Defender engine and definitions are required'
-}
-Write-Host "Defender $($status.AMEngineVersion); signatures $($status.AntivirusSignatureVersion)"
 $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" |
     Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
 if (!$scanner) { $scanner = Get-Item "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" }

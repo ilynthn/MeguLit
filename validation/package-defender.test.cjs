@@ -6,11 +6,19 @@ const {execFileSync} = require('node:child_process');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
 
+const workflow = readFileSync(path.join(__dirname, '../.github/workflows/package-defender.yml'), 'utf8');
+const [pr, packages] = workflow.split(/\n  packages:/);
+function preparation(job) {
+  const step = job.match(/- name: Prepare Defender [\s\S]*?(?=\n      - name: Scan )/)[0];
+  assert.match(step, /timeout-minutes: 2\s/);
+  return step.split('run: |')[1];
+}
+
 test('PR 脚本扫描只在 Defender 定义可用且未过期时继续，即使更新 RPC 失败', {skip:process.platform !== 'win32'}, () => {
-  // Exercise the workflow up to scanner discovery, without touching local Defender.
-  const workflow = readFileSync(path.join(__dirname, '../.github/workflows/package-defender.yml'), 'utf8');
-  const gate = workflow.match(/\$ErrorActionPreference = 'Stop'[\s\S]*?(?=\$scanner = )/)[0];
+  const gate = preparation(pr);
   const script = `
+    function Get-Service { @{ Status = 'Running'; StartType = 'Automatic' } }
+    function Write-Host {}
     function Update-MpSignature { if ($failUpdate) { throw 'RPC failed' } }
     function Get-MpComputerStatus { return $state }
     function Write-Warning { 'warning' }
@@ -26,27 +34,22 @@ test('PR 脚本扫描只在 Defender 定义可用且未过期时继续，即使�
       }
     }`;
   const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
-    {windowsHide:true, encoding:'utf8'});
+    {cwd:path.join(__dirname, '..'), windowsHide:true, encoding:'utf8'});
   const expected = ['scan', 'stop', 'stop', 'stop', 'stop', 'stop'];
   assert.deepEqual(output.trim().split(/\r?\n/), [...expected, ...expected.flatMap(result => ['warning', result])]);
 });
 
 test('Defender waits for service and provider before updating and scanning both jobs', {skip:process.platform !== 'win32'}, () => {
-  const workflow = readFileSync(path.join(__dirname, '../.github/workflows/package-defender.yml'), 'utf8');
-  const release = readFileSync(path.join(__dirname, '../tools/scan-release-package.ps1'), 'utf8');
-  const [pr, packages] = workflow.split(/\n  packages:/);
   const results = [];
-  for (const [job, source, marker] of [[pr, pr, 'Update-MpSignature'], [packages, release, './tools/scan-release-package.ps1']]) {
-    const before = job.slice(0, job.indexOf(marker));
-    const wait = before.match(/run: (\.\/\.github\/workflows\/wait-defender\.ps1)/)?.[1] ?? '';
-    const gate = source.match(/\$ErrorActionPreference = 'Stop'[\s\S]*?(?=\$scanner = )/)[0];
+  for (const job of [pr, packages]) {
+    const gate = preparation(job);
     const script = `
       $ErrorActionPreference = 'Stop'
       function Get-Service($Name) {
         if ($Name -ne 'WinDefend' -or $case -eq 'missing') { throw 'not found' }
         $service = [pscustomobject]@{ Status = 'Stopped'; StartType = 'Automatic' }
         if ($case -eq 'disabled') { $service.StartType = 'Disabled' }
-        if ($case -eq 'running') { $service.Status = 'Running'; $global:ready = $true }
+        if ($case -in 'running','rpc' -or $global:ready) { $service.Status = 'Running'; $global:ready = $true }
         if ($case -eq 'pending') { $service.Status = 'StartPending' }
         $service | Add-Member ScriptMethod Start {
           $global:started = $true
@@ -63,19 +66,30 @@ test('Defender waits for service and provider before updating and scanning both 
       }
       function Start-Sleep {}
       function Write-Host {}
+      function Write-Warning {}
       function Get-MpComputerStatus {
         $global:polls++
+        if ($case -in 'rpc','restart','offline','stale') {
+          if ($global:updated -and ($global:polls -eq 1 -or $case -eq 'offline')) { throw 'Provider load failure' }
+          $global:available = $true
+          return @{ AntivirusEnabled = $true; AMServiceEnabled = $true; AntivirusSignatureVersion = '1'; DefenderSignaturesOutOfDate = ($global:updated -and $case -eq 'stale') }
+        }
         if (!$global:ready -or $global:polls -eq 1 -or $case -eq 'timeout') { throw 'Provider load failure' }
         if ($global:polls -eq 2) { return }
         $global:available = $true
         @{ AntivirusEnabled = $true; AMServiceEnabled = $true; AntivirusSignatureVersion = '1'; DefenderSignaturesOutOfDate = $false }
       }
-      function Update-MpSignature { $global:updated = $true; $global:early = !$global:available }
-      foreach ($case in 'cold','running','missing','disabled','timeout','pending') {
+      function Update-MpSignature {
+        if ($global:updated) { throw 'duplicate update' }
+        $global:updated = $true
+        $global:early = !$global:available
+        $global:polls = 0
+        if ($case -eq 'rpc') { throw 'RPC failed' }
+      }
+      foreach ($case in 'cold','running','missing','disabled','timeout','pending','rpc','restart','offline','stale') {
         $global:ready = $global:started = $global:available = $global:updated = $global:early = $false
         $global:polls = 0
         try {
-          ${wait}
           & { ${gate} }
           $result = 'scan'
         } catch { $result = $_.Exception.Message }
@@ -84,6 +98,8 @@ test('Defender waits for service and provider before updating and scanning both 
     results.push(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
       {cwd:path.join(__dirname, '..'), windowsHide:true, encoding:'utf8'}).trim().split(/\r?\n/));
   }
+  assert.equal(results[0][6], 'rpc False True False scan');
+  assert.equal(results[1][6], 'rpc False True False RPC failed');
   for (const lines of results) {
     assert.equal(lines[0], 'cold True True False scan');
     assert.equal(lines[1], 'running False True False scan');
@@ -91,5 +107,8 @@ test('Defender waits for service and provider before updating and scanning both 
     assert.match(lines[3], /^disabled False False False .*WinDefend.*disabled/i);
     assert.match(lines[4], /^timeout True False False .*timed out.*Provider load failure/i);
     assert.equal(lines[5], 'pending False True False scan');
+    assert.equal(lines[7], 'restart True True False scan');
+    assert.match(lines[8], /^offline True True False .*timed out.*Provider load failure/i);
+    assert.match(lines[9], /^stale True True False .*definitions/i);
   }
 });

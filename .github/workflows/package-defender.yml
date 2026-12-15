@@ -45,20 +45,22 @@ jobs:
             }
             fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'changed-scripts.json'), JSON.stringify(files))
             core.setOutput('count', files.length)
-      - name: Wait for Defender service and provider
+      - name: Prepare Defender for changed scripts
         if: steps.changes.outputs.count != '0'
         timeout-minutes: 2
         shell: pwsh
-        run: ./.github/workflows/wait-defender.ps1
-      - name: Update Defender and scan each changed script once
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $null = ./.github/workflows/wait-defender.ps1
+          try { Update-MpSignature }
+          catch { Write-Warning "Defender signature update failed, checking installed definitions: $_" }
+          $status = ./.github/workflows/wait-defender.ps1
+          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate -ne $false) { throw 'Defender definitions unavailable or out of date' }
+      - name: Scan each changed script once
         if: steps.changes.outputs.count != '0'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          try { Update-MpSignature }
-          catch { Write-Warning "Defender signature update failed, checking installed definitions: $_" }
-          $status = Get-MpComputerStatus
-          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate -ne $false) { throw 'Defender definitions unavailable or out of date' }
           $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" | Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
           $files = Get-Content -Raw "$env:RUNNER_TEMP/changed-scripts.json" | ConvertFrom-Json
           $failed = 0
@@ -95,10 +97,18 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Wait for Defender service and provider
+      - name: Prepare Defender for release assets
         timeout-minutes: 2
         shell: pwsh
-        run: ./.github/workflows/wait-defender.ps1
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $null = ./.github/workflows/wait-defender.ps1
+          Update-MpSignature
+          $status = ./.github/workflows/wait-defender.ps1
+          if (!$status.AntivirusEnabled -or !$status.AMServiceEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) {
+              throw 'Current Defender engine and definitions are required'
+          }
+          Write-Host "Defender $($status.AMEngineVersion); signatures $($status.AntivirusSignatureVersion)"
       - name: Scan release assets
         shell: pwsh
         run: |

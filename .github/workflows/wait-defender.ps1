@@ -5,9 +5,8 @@ try { $service = Get-Service -Name WinDefend }
 catch { throw "Cannot query WinDefend service: $_" }
 if ($service.StartType -eq 'Disabled') { throw 'WinDefend service is disabled' }
 
-# Budget half of the two-minute step for startup (30 s each for SCM and
-# provider), leaving the other half for cmdlet latency. The step timeout
-# also bounds a blocked service or WMI call. Never retry updates or scans.
+# Before and after the single update, allow 30 s each for SCM and provider
+# waits. The shared two-minute step caps both passes including cmdlet latency.
 if ($service.Status -ne 'Running') {
     Write-Host "WinDefend status: $($service.Status)"
     if ($service.Status -ne 'StartPending') { $service.Start() }
@@ -16,9 +15,10 @@ if ($service.Status -ne 'Running') {
 
 for ($attempt = 0; $attempt -le 15; $attempt++) {
     try {
-        if ($null -ne (Get-MpComputerStatus)) {
+        $status = Get-MpComputerStatus
+        if ($null -ne $status) {
             Write-Host "WinDefend running, Defender provider ready after $attempt wait(s)"
-            return
+            return $status
         }
         $reason = 'Get-MpComputerStatus returned no status'
     } catch { $reason = $_.Exception.Message }
