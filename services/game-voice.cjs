@@ -6,8 +6,8 @@
      found in the game's folder or archives (loose files, .xp3, AdvHD .arc, RealLive/Siglus .ovk) and copied out the
      first time it is asked for;
    - runtime: while the game runs, the clip recorded for a shown line (gal-native gameMedia) is kept for that line.
-   A line is found by its text alone, so the learning page, saved sentences, grammar examples and Anki cards all
-   reach it without knowing which game it came from. */
+   A current script event can identify an exact take. A text-only lookup
+   may use a clip only when the available evidence agrees. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const PROVIDERS=['./original-engines/npk.cjs','./original-engines/catsystem2.cjs','./original-engines/yuris.cjs','./original-engines/fvp.cjs','./original-engines/iga.cjs','./original-engines/paz.cjs','./original-engines/aquaplus.cjs','./original-engines/mages.cjs','./original-engines/aokana.cjs','./original-engines/ddsystem.cjs','./original-engines/arcg.cjs'];
 const DIR_PROVIDERS=['./original-engines/naninovel-voice.cjs'];
@@ -57,16 +57,32 @@ const arcList=file=>{try{return require('./original-engines/advhd.cjs').listFile
 function ovkList(file){let fd;try{fd=fs.openSync(file,'r');const size=fs.fstatSync(fd).size,h=Buffer.alloc(4);fs.readSync(fd,h,0,4,0);const n=h.readUInt32LE(0);if(!n||n>100000||4+n*16>size)return null;
  const t=Buffer.alloc(n*16);fs.readSync(fd,t,0,t.length,4);const out=[];for(let i=0;i<n;i++){const s=t.readUInt32LE(i*16),o=t.readUInt32LE(i*16+4),id=t.readUInt32LE(i*16+8);if(o+s>size)return null;out.push({id,size:s,offset:o});}return out;}catch{return null;}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}}
 const slice=(file,offset,size)=>require('./original-engines/kit.cjs').readAt(file,offset,size);/* E580 */
-// Every voice clip a folder holds: name (no extension, lower case) -> a reader. Archives are listed once.
-/* E461 a clip is listed under its name and under "folder/name" (its last folder): scripts that name a folder find that
-   folder's clip even when another folder holds a file of the same name; a bare name still finds the first one. */
-function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new Map(),folders=new Map();
+// An archive may include a search prefix, or the script may supply it.
+// Match complete directory segments. Old references omit the extension.
+function matchesPath(file,ref){
+ const candidate=AUDIO.test(ref)?file:file.replace(/\.[^./]+$/,'');
+ return candidate===ref||candidate.endsWith('/'+ref)||candidate.includes('/')&&ref.endsWith('/'+candidate);
+}
+// Keep the public catalog's short-name aliases. Playback and indexing use
+// exact mode, where a repeated name must identify just one relative path.
+function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new Map(),paths=new Map();
  const add=(name,read)=>{
   const k=base(name);if(!k)return;
-  const parts=String(name).replace(/\\/g,'/').split('/');
-  const folder=(parts.at(-2)||'').toLowerCase();
-  if(!map.has(k)){map.set(k,read);folders.set(k,folder);}
-  else if(exact&&folders.has(k)&&folders.get(k)!==folder)map.set(k,null);
+  name=String(name);
+  const relative=(path.isAbsolute(name)?path.relative(dir,name):name).replace(/\\/g,'/').toLowerCase();
+  const folder=relative.split('/').at(-2)||'';
+  if(!map.has(k)){map.set(k,read);if(exact)paths.set(k,relative);}
+  else if(exact&&paths.has(k)){
+   const first=paths.get(k);
+   if(first!==relative){
+    // Only allocate a group for a repeated basename. Two chapter folders
+    // can each contain the same actor folder and voice number.
+    const group=first instanceof Map?first:new Map([[first,map.get(k)]]);
+    if(!group.has(relative))group.set(relative,read);
+    paths.set(k,group);
+    map.set(k,null);
+   }
+  }
   if(folder&&!map.has(folder+'/'+k))map.set(folder+'/'+k,read);
  };
  const bgi=bgiVoice.catalog(dir);
@@ -107,7 +123,22 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
    renpy??=require('./original-engines/renpy-rpyc.cjs').audioDir(dir,AUDIO);
    return renpy.get(r)||null;
   }
-  return map.get(r)||(r.includes('/')?map.get(r.slice(r.lastIndexOf('/')+1)):null)||(hashed.size?hashedClip(hashed,r):null)||null;
+  const key=r.replace(AUDIO,''),parts=key.split('/'),bare=parts.at(-1);
+  const group=paths.get(bare);
+  if(typeof group==='string' && (parts.length>2 || parts.length>1&&AUDIO.test(r))){
+   return matchesPath(group,r)?map.get(bare):null;
+  }
+  if(group instanceof Map){
+   if(parts.length===1)return null;
+   let match=null;
+   for(const [file,read] of group){
+    if(!matchesPath(file,r))continue;
+    if(match)return null;
+    match=read;
+   }
+   return match;
+  }
+  return map.get(r)||map.get(parts.slice(-2).join('/'))||map.get(bare)||(hashed.size?hashedClip(hashed,r):null)||null;
  }};
 }
 /* the paths a voice name may be stored under: as written, or in a folder named by its prefix (sf0001 -> sf/sf0001,
@@ -286,9 +317,11 @@ function current(reader,text){
     (f.voiceTracks.length!==1||f.voiceTracks[0].voice!==f.voice))return null;
  if(sync?.ambiguousVoice?.(f.text))return null;
  if(typeof f.voice!=='string'||f.voice==='unknown')return;
- const ref=b.id==='renpy'?require('./original-engines/renpy-rpyc.cjs').voiceRef(f.voice):
-  (b.id==='reallive'||b.id==='siglus-pck'||b.id==='siglus')&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
-  f.voice.replace(/\\/g,'/').replace(AUDIO,'').split('/').slice(-2).join('/');
+ const name=f.voice.replace(/\\/g,'/').replace(/^(\.\/)+/,'');
+ if(path.isAbsolute(name)||name.split('/').includes('..'))return null;
+ const ref=b.id==='renpy'?require('./original-engines/renpy-rpyc.cjs').voiceRef(name):
+  (b.id==='reallive'||b.id==='siglus-pck'||b.id==='siglus')&&/^\d+$/.test(name)?'koe:'+name:
+  name.includes('/')?name:name.replace(AUDIO,'');
  if(!ref)return null;
  const dir=path.dirname(b.exe);
  const lineId=f.id!=='unknown'&&f.id;

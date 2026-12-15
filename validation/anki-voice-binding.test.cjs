@@ -69,6 +69,31 @@ test('mining freezes the source game and take before dictionary and audio work c
  gv._reset();
  assert.deepEqual((await saved.play(root,{id:1})).data,clip(1));
 });
+for(const [engine,prefix] of [['kirikiri',''],['tyrano','data/sound/']]){
+ test(engine+' keeps the chapter of a repeated voice path for the card and the saved take',async t=>{
+  const {first,hooks,state,mine,audio,root,reader}=rig(t);
+  const {writeTree}=require('./helpers/engine-fixtures.cjs');
+  writeTree(first,{
+   [prefix+'part1/v/line.ogg']:clip(1),
+   [prefix+'part2/v/line.ogg']:clip(2),
+   [prefix+'part1/v/only.ogg']:clip(3),
+  });
+  hooks.semanticBinding.id=engine;
+  state.hookScriptFields.voice='part2/v/line.ogg';
+  await mine();
+  assert.deepEqual(audio(),[clip(2)]);
+  state.hookScriptFields.voice='part1/v/line.ogg';
+  assert.deepEqual(gv.find(root,original,reader)?.data,clip(1));
+  state.hookScriptFields.voice='v/only';
+  assert.deepEqual(gv.find(root,original,reader)?.data,clip(3));
+  for(const ref of ['v/line.ogg','line.ogg','other/v/line.ogg','part2/v/only.ogg','part1/v/only.mp3']){
+   state.hookScriptFields.voice=ref;
+   assert.equal(gv.find(root,original,reader),null);
+  }
+  gv._reset();
+  assert.deepEqual((await saved.play(root,{id:1}))?.data,clip(2));
+ });
+}
 test('an exact RenPy voice in an archive reaches both the card and the saved line after a restart',async t=>{
  const {root,first,hooks,state,mine,audio,row,reader,notes,requests}=rig(t);
  const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
