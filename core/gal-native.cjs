@@ -10,6 +10,8 @@ const { HookNative } = require('./hook-native.cjs');
 const {HookControl}=require('./hook-control.cjs');
 const {GameStyleSync}=require('./game-style-sync.cjs');const {GameRuby}=require('./game-ruby.cjs');
 const windowFailed=state=>['READER_NATIVE_EXITED','READER_START_TIMEOUT','OTHER'].includes(state?.error);
+const retiredOwner=(owner,pid,started)=>owner&&Number(pid)===owner.pid&&(!started||String(started)===owner.started);
+const MAX_WINDOW_STARTS=3,MAX_WINDOW_POLLS=13,WINDOW_POLL_MS=1500,FIRST_WINDOW_POLL_MS=800;
 class GalNative {
   /* #1267 the art scan's count from its status line (PageLocator 「art scan 3/0 本作品は…」): [groups, foreign], null when the scan
      went on or off (count unknown), undefined for any other status */
@@ -70,8 +72,12 @@ class GalNative {
     const {layout}=this;
     /* the player's hotkeys (core/hotkeys.cjs) from the first moment, so a default key is never taken and given back */
     let hotkeyEnv='';try{hotkeyEnv=require('./hotkeys.cjs').nativeEnv(this.folder);}catch{}
-    this.process = spawnNative(exe, [String(overlayPid),...(layout.overlayHwnd?[String(layout.overlayHwnd)]:[])], { cwd: layout.native, windowsHide: true, stdio: ['pipe','pipe','ignore'], env:{...process.env,MEGULIT_HOTKEYS:hotkeyEnv} });
-    const child=this.process,replacement=this.rebinding?.restart;
+    const replacement=this.rebinding?.restart,env={...process.env,MEGULIT_HOTKEYS:hotkeyEnv};
+    // A replacement must not reclaim hotkeys by terminating another installation's
+    // helper (GalWindowBridge.EndForeignBridges), provoking a restart loop.
+    if(replacement)env.MEGULIT_SIDE_BY_SIDE='1';
+    this.process = spawnNative(exe, [String(overlayPid),...(layout.overlayHwnd?[String(layout.overlayHwnd)]:[])], { cwd: layout.native, windowsHide: true, stdio: ['pipe','pipe','ignore'], env });
+    const child=this.process;
     const lost=()=>{
       if(this.stopped||this.process!==child)return;
       this.process=null;
@@ -104,8 +110,8 @@ class GalNative {
       if(message.type==='rawFrame'){const pending=this.mediaPending?.get('r'+message.id);if(pending){this.mediaPending.delete('r'+message.id);pending(message);}return;}if(message.type==='sceneFrame'||message.type==='sceneProbe'){const key=(message.type==='sceneFrame'?'f':'p')+message.id,pending=this.mediaPending?.get(key);if(pending){this.mediaPending.delete(key);pending(message);}return;}
       if(message.type==='mediaClip'){const pending=this.mediaPending?.get(String(message.id));if(pending){this.mediaPending.delete(String(message.id));pending(message);}return;}
       if (message.type === 'ready') { this.configureWindow(message,this.preferences); this.notify({ hotkey:message.hotkey, coverHotkey:message.coverHotkey, modeHotkey:message.modeHotkey, coverEnabled:message.coverEnabled, message:message.hotkey?'全局 Alt+T 已就绪，可选择并绑定游戏窗口':'全局 Alt+T 被占用，可在 ToMe 窗口内按 Alt+T' }); return; }
-      if(['normal','translation'].includes(message.interfaceMode)){if(this.pending)this.pending.interfaceMode=message.interfaceMode;this.save({...this.preferences,interfaceMode:message.interfaceMode},false);}
-      if (message.type === 'bound' && message.processName) {this.artScanKey='';this.state={...this.state,...message}; /* 2026-11-19 the full program path is remembered with the name, so a game of another folder with the same program name (BGI.exe) is never auto-bound to this record; an old record learns its path at the first bind */const prev=this.pending||this.preferences;this.save({ ...prev, gameProcess: message.processName, gameExecutable: String(message.gameExecutable||(prev.gameProcess===message.processName?prev.gameExecutable||'':'')), bindEnabled: true }, false); this.pending=null; }
+      if(['normal','translation'].includes(message.interfaceMode)){if(this.pending)this.pending.settings.interfaceMode=message.interfaceMode;this.save({...this.preferences,interfaceMode:message.interfaceMode},false);}
+      if (message.type === 'bound' && message.processName) {this.artScanKey='';this.state={...this.state,...message}; /* 2026-11-19 the full program path is remembered with the name, so a game of another folder with the same program name (BGI.exe) is never auto-bound to this record; an old record learns its path at the first bind */const prev=this.pending?.settings||this.preferences;this.save({ ...prev, gameProcess: message.processName, gameExecutable: String(message.gameExecutable||(prev.gameProcess===message.processName?prev.gameExecutable||'':'')), bindEnabled: true }, false); this.pending=null; }
       if(message.type==='error')this.pending=null;
       /* 2026-12-06: the keys another program holds (RegisterHotKey failed), for the hotkeys panels (services/reader.cjs -> core/hotkeys.cjs) */if(message.type==='hotkeyTaken'){this.onEvent(message);return;}if(message.type==='hotkeyState'){/* E476: Alt+T taken back once another program let go */this.notify({hotkey:message.hotkey,coverHotkey:message.coverHotkey,modeHotkey:message.modeHotkey});this.onEvent(message);return;}
       if ((message.type === 'hotkey'||message.type==='bindHotkey')) { this.onEvent(message); return; }
@@ -178,22 +184,40 @@ class GalNative {
    if(!next){this.userStart('auto',false);return {restarted:true};}
    this.userStart('auto',false,next.id);return {selected:next.id,name:next.name};}
   userStart(profile,force,id){if(profile==='auto'){if(typeof id==='string'&&id.length<100)this.hooks.preferredThread=id;const c=this.controller;if(!this.preferences.hookHide){c.start('read');return;}if(['embed','euphoria474'].includes(c.plan))c.start('read');c.apply(true);return;}if(['embed','euphoria474'].includes(profile)||profile==='read'){const hide=profile!=='read';if(hide!==this.preferences.hookHide){this.preferences={...this.preferences,hookHide:hide};this.notify(this.hookPrefs());}}if(typeof id==='string'&&id.length<100)this.hooks.preferredThread=id;this.controller.start(profile,force);}
-  save(value, configure = true, own = false) { if(this.stopped)return; if(!own&&this.preferences)value={...value,...this.hookPrefs()};/* 文字显示 (textRenderer) is app-wide: written by the settings page only, kept through the reader's own saves */if(value&&value.textRenderer===undefined){try{const cur=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).textRenderer;if(cur)value={...value,textRenderer:cur};}catch{}}/* 名字牌也换成 MeguLit 的字 (hookHideNames) is app-wide and the settings page's only: a reader save keeps the stored value */if(value){let names=false;try{names=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).hookHideNames===true;}catch{}value={...value,hookHideNames:names};}this.preferences = cleanGal(value);if(this.textEffectsHold)this.preferences={...this.preferences,hookHide:false};this.previewPreferences=null; const file=path.join(this.folder,'gal-preferences.json'),{translationPrompt,...global}=this.preferences;fs.writeFileSync(file+'.tmp',JSON.stringify(this.textEffectsHold?{...global,hookHide:this.textEffectsHold.hookHide}:global,null,2));require('./json-file.cjs').keepUnreadable(file);fs.renameSync(file+'.tmp',file); if(configure)this.send({ type: 'configure', ...this.preferences });this.styleSync.configure(this.preferences,this.state);this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state); }
+  save(value, configure = true, own = false) { if(this.stopped)return;
+    // bindEnabled is an auto-bind preference. Its initial false value does not
+    // cancel a first bind. Only withdrawing an active or requested binding does.
+    if(configure&&!value?.bindEnabled&&(this.preferences?.bindEnabled||this.state?.bound||this.pending))this.disableBinding();
+    if(!own&&this.preferences)value={...value,...this.hookPrefs()};/* 文字显示 (textRenderer) is app-wide: written by the settings page only, kept through the reader's own saves */if(value&&value.textRenderer===undefined){try{const cur=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).textRenderer;if(cur)value={...value,textRenderer:cur};}catch{}}/* 名字牌也换成 MeguLit 的字 (hookHideNames) is app-wide and the settings page's only: a reader save keeps the stored value */if(value){let names=false;try{names=JSON.parse(fs.readFileSync(path.join(this.folder,'gal-preferences.json'),'utf8').replace(/^\uFEFF/,'')).hookHideNames===true;}catch{}value={...value,hookHideNames:names};}this.preferences = cleanGal(value);if(this.textEffectsHold)this.preferences={...this.preferences,hookHide:false};this.previewPreferences=null; const file=path.join(this.folder,'gal-preferences.json'),{translationPrompt,...global}=this.preferences;fs.writeFileSync(file+'.tmp',JSON.stringify(this.textEffectsHold?{...global,hookHide:this.textEffectsHold.hookHide}:global,null,2));require('./json-file.cjs').keepUnreadable(file);fs.renameSync(file+'.tmp',file); if(configure)this.send({ type: 'configure', ...this.preferences });this.styleSync.configure(this.preferences,this.state);this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state); }
   preview(value) { if(this.stopped)return; /* 2026-11-16 Alt+T (user video, 死に逝く君、館に芽吹く憎悪): the route (hookProfile) belongs to HookControl; a page snapshot taken before the embed was restored sent 'read' back and switched embedding off */this.previewPreferences=cleanGal({...value,...this.hookPrefs(),hookProfile:this.preferences.hookProfile,hookHideNames:this.preferences.hookHideNames===true});this.send({type:'configure',...this.previewPreferences});this.hooks.configure(this.previewPreferences,this.state);this.compositor?.configure(this.previewPreferences,this.state);this.placement?.configure(this.previewPreferences,this.state);this.styleSync.configure(this.previewPreferences,this.state); }
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
   endPreview() { if(this.stopped)return; if(!this.previewPreferences)return;this.previewPreferences=null;this.send({type:'configure',...this.preferences});this.hooks.configure(this.preferences,this.state);this.compositor?.configure(this.preferences,this.state);this.placement?.configure(this.preferences,this.state);this.styleSync.configure(this.preferences,this.state); }
-  bind(hwnd, settings) { if(this.stopped)return; this.pending=cleanGal({...settings,...this.hookPrefs(),hookProfile:this.preferences.hookProfile}); this.send({ type:'bind',hwnd,settings:this.pending }); }
+  bind(hwnd, settings) {
+    if(this.stopped)return;
+    this.pending={hwnd:String(hwnd),settings:cleanGal({...settings,...this.hookPrefs(),hookProfile:this.preferences.hookProfile})};
+    this.send({type:'bind',hwnd,settings:this.pending.settings});
+  }
+  disableBinding(){
+    this.cancelRebind(true);
+    if(this.state?.bound&&this.state.gameProcessId)this.retiredWindow={pid:Number(this.state.gameProcessId),started:String(this.state.gameStarted||'')};
+    this.unbinding=true;
+    this.pending=null;
+  }
   send(message) { if(this.stopped&&message?.type!=='quit')return;
     const type=message?.type,job=this.rebinding;
-    if(['quit','unbind','expectExecutable','bind','toggleMode'].includes(type)||
-       type==='configure'&&(!this.preferences.bindEnabled||this.preferences.hookProfile==='off')){
+    if(type==='quit'||type==='unbind')this.disableBinding();
+    else if(['expectExecutable','bind','toggleMode'].includes(type)||
+            type==='configure'&&this.preferences.hookProfile==='off'){
       if(job)this.cancelRebind(true);
-      if(type==='bind'||type==='expectExecutable'&&this.unbinding===true)this.unbinding=false;
-      else if(!this.unbinding&&(type==='unbind'||type==='quit'||type==='configure'&&!this.preferences.bindEnabled))this.unbinding=true;
+      if(type==='bind'||type==='expectExecutable'){
+        this.unbinding=false;
+        // A deliberate window pick may select the same running process. A new
+        // launch still has to distinguish its owner from the one we retired.
+        if(type==='bind')this.retiredWindow=null;else this.pending=null;
+        if(this.process&&windowFailed(this.state))this.state.error='';
+      }
     }
-    if(type==='bindProcess'&&this.unbinding){
-      if(this.unbinding===true||Number(message.pid)===this.unbinding.pid&&(!message.started||String(message.started)===this.unbinding.started))return;
-    }
+    if(type==='bindProcess'&&(this.unbinding||retiredOwner(this.retiredWindow,message.pid,message.started)))return;
     if(type==='bindProcess'&&job){
       if(Number(message.pid)!==job.pid||message.started&&String(message.started)!==job.started)this.cancelRebind(true);
       else if(!job.ready||!message.started)return;
@@ -211,7 +235,7 @@ class GalNative {
     this.onEvent(message);
   }
   hookEvent(message){if(this.stopped)return;
-    if(((this.rebinding||this.unbinding)&&!this.state.bound||windowFailed(this.state))&&message.hookSource!==null)return;
+    if(((this.rebinding||this.unbinding||this.retiredWindow)&&!this.state.bound||windowFailed(this.state))&&message.hookSource!==null)return;
     if(message.hookSource===null&&message.hookActive===false&&(message.hookRecovering||message.hookGaveUp)){
       clearTimeout(this.choiceWait);this.captureChoices=null;
       if(this.visualFlags)this.visualFlags.skip=false;
@@ -261,7 +285,9 @@ class GalNative {
       if(!this.canRebind()||Number(this.state.gameProcessId)!==pid||String(this.state.gameStarted)!==started||
          (this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.cancelRebind();return;}
       try{process.kill(pid,0);}catch{this.cancelRebind(true);return;}
-      if(++n>13||!this.process&&job.starts>=3){
+      // Keep the launcher's existing window discovery interval. A process
+      // restart costs more than a poll, so repeated exits have a smaller budget.
+      if(++n>MAX_WINDOW_POLLS||!this.process&&job.starts>=MAX_WINDOW_STARTS){
         if(this.state.bound)this.cancelRebind();else this.windowFailure();
         return;
       }
@@ -269,26 +295,30 @@ class GalNative {
         job.starts++;
         try{this.launchWindow();}catch{this.process=null;}
       }else if(job.ready)this.send({type:'bindProcess',pid:String(pid),started});
-      if(this.rebinding===job){job.timer=setTimeout(again,1500);job.timer.unref?.();}
+      if(this.rebinding===job){job.timer=setTimeout(again,WINDOW_POLL_MS);job.timer.unref?.();}
     };
-    job.timer=setTimeout(again,800);job.timer.unref?.();
+    job.timer=setTimeout(again,FIRST_WINDOW_POLL_MS);job.timer.unref?.();
   }
   canRebind(){
-    return !this.stopped&&!this.unbinding&&!windowFailed(this.state)&&this.preferences.bindEnabled&&this.preferences.hookProfile!=='off'&&
+    return !this.stopped&&!this.unbinding&&!this.retiredWindow&&!windowFailed(this.state)&&this.preferences.bindEnabled&&this.preferences.hookProfile!=='off'&&
       this.preferences.interfaceMode==='translation'&&this.state.interfaceMode!=='normal'&&this.state.coverEnabled!==false;
   }
   cancelRebind(retire=false){
     clearTimeout(this.rebinding?.timer);
     // A binding already in the pipe may arrive after unbind, even after the next launch request.
-    if(retire&&this.rebinding)this.unbinding=this.rebinding;
+    if(retire&&this.rebinding){
+      const {pid,started}=this.rebinding;
+      this.retiredWindow={pid,started};
+    }
     this.rebinding=null;
   }
   windowFailure(){
     // A living helper that cannot confirm the game is not a crashed process.
     const error=!this.process?'READER_NATIVE_EXITED':this.rebinding?.ready?'OTHER':'READER_START_TIMEOUT';
+    this.state.hotkey=this.process&&this.rebinding?.ready?this.rebinding.hotkey:undefined;
     this.cancelRebind();
     if(this.process)this.send({type:'unbind'});
-    this.notify({type:'error',bound:false,hotkey:undefined,error},true);
+    this.notify({type:'error',bound:false,error},true);
   }
   withdrawWindowLine(){
     const h=this.hooks;
@@ -298,10 +328,12 @@ class GalNative {
   }
   acceptWindowMessage(m){
     const job=this.rebinding;
-    if(m.type==='hotkey')return true; // Keep the player's menu available on a responsive helper.
+    if(m.type==='hotkey'||m.type==='bindHotkey')return true; // Menu and manual selection still work on a live helper.
     if(windowFailed(this.state))return false;
-    if(this.unbinding&&(m.bound===true||m.type==='bound'&&m.processName)&&
-       (this.unbinding===true||Number(m.gameProcessId)===this.unbinding.pid&&String(m.gameStarted)===this.unbinding.started))return false;
+    if(m.bound===true||m.type==='bound'&&m.processName){
+      if(this.pending&&String(m.gameHwnd)!==this.pending.hwnd)return false;
+      if(this.unbinding||this.retiredWindow&&(!m.gameProcessId||retiredOwner(this.retiredWindow,m.gameProcessId,m.gameStarted)))return false;
+    }
     if(!job)return true;
     if(!this.canRebind()||Number(this.state.gameProcessId)!==job.pid||String(this.state.gameStarted)!==job.started){
       this.cancelRebind();return false;
@@ -334,6 +366,9 @@ class GalNative {
       if(this.rebinding)this.cancelRebind(message.bound!==true);
       if(message.bound===true)this.unbinding=false;
     }
+    // Bind can identify the next owner in normal mode (bound=false). The
+    // subsequent mode change only reports bound=true without a PID.
+    if(message.type==='bound'&&message.gameProcessId&&message.processName)this.retiredWindow=null;
     const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;
     this.state={...this.state,...message};
     if(oldBound===true&&message.bound===false&&message.type!=='gameClosed'){
