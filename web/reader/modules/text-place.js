@@ -1097,6 +1097,19 @@
        repeats the sentence, drops a repeated syllable. An exact match was required, and every such line fell back to the
        reader's own place, a different spot from the line before. The characters are aligned instead (align()); a line
        is placed when most of the game's characters are found in it. */
+    /* A verified translation has different glyphs. Keep the game's anchor and
+       the reader's own typography instead of stretching it onto source cells. */
+    if (b.studyLine && b.studyLine.text !== b.studyLine.original &&
+        readerText === [...b.studyLine.text].filter(c=>!blank(c)).join('') &&
+        placeText.includes([...b.studyLine.original].filter(c=>!blank(c)).join(''))) {
+      const map = mapper(line.client, line.frameLayout);
+      const boxes = placeRects.map(r => r && map(r)).filter(r => r && r[2]>0 && r[3]>0);
+      drawn(line);
+      if (boxes.length && anchorMode) anchorFrom(boxes, median(boxes.map(r => r[3])), map, line.text);
+      release(true);
+      if (anchorMode && anchor) pin(win, sentence);
+      return;
+    }
     const idx = readerText ? align([...readerText], [...placeText]) : null;
     // A blank-stream placement supplies geometry only for its matching source. The reader may already be one line ahead.
     if (!idx && line.fallback) { release(true); return; }

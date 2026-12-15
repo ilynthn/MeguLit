@@ -56,13 +56,14 @@ test('saved Chinese content metadata and chinese-only script verdict reach the h
    './library.cjs':{activeGameForProgram:()=>({id:'game',original:JSON.stringify({library:lib})})},
    './japanese-presence.cjs':{verdict:()=>({japanese})}
   };
-  const refresh=vm.runInNewContext('({'+Reader.prototype.refreshTextSource.toString()+'}).refreshTextSource',{require:id=>{
+  const study={choice:()=>null,bind:()=>{}};
+  const refresh=vm.runInNewContext('({'+Reader.prototype.refreshTextSource.toString()+'}).refreshTextSource',{study,require:id=>{
    if(!modules[id])missing.push(id);
    return modules[id];
   }});
   refresh.call({root:'H:\\fixture',gal:{hooks},prefs:()=>({})},{exe:'H:\\fixture\\game.exe'});
   assert.deepEqual(missing,[],'all refreshTextSource dependencies are present in the fixture');
-  assert.deepEqual(bindings,[[hooks,'H:\\fixture','H:\\fixture\\game.exe',profile,true]]);
+  assert.deepEqual(bindings,[[hooks,'H:\\fixture','H:\\fixture\\game.exe',profile,true,false,null]]);
   return {hooks,sent};
  }
  assert.equal(run({contentLanguage:'zh'},null).sent[0]?.value,'zh!','the library knows the build is Chinese');

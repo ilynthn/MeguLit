@@ -23,13 +23,13 @@ function sevenZip(env=process.env,exists=fs.existsSync) {
   return '';
 }
 // Only the fixed switches are passed to the shell-free CLI. Passwords never enter job state or error messages.
-async function unpack(command,archive,output,{signal,password,site,check,space,onProgress}) {
+async function unpack(command,archive,output,{signal,password,site,check,space,onProgress,select}) {
   const pw=password||archivePassword(site);
   if (typeof pw!=='string'||/[\r\n\0]/.test(pw)) throw Error('HOSTED_PASSWORD');
-  const run=async args=>{
+  const run=async (args,limit)=>{
     const progress=args[0]==='x' && onProgress;
     const proc=exec(command,[...args,'-sccUTF-8','-bse2',...(progress?['-bso0','-bsp1']:['-bd']),'-y','--',archive],
-      {windowsHide:true,signal,maxBuffer:16*1024**2});
+      {windowsHide:true,signal,maxBuffer:limit||16*1024**2,...(limit?{encoding:'buffer',timeout:120000}:{})});
     if (progress) {
       // 7-Zip writes percentages and carriage returns to the progress stream.
       let tail='';
@@ -52,15 +52,31 @@ async function unpack(command,archive,output,{signal,password,site,check,space,o
   const members=listing.replace(/[\r\n]+$/,'').split(/\r?\n\r?\n/);
   if (members.length>100000) throw Error('HOSTED_LIMIT');
   let total=0;
+  const entries=[];
   for (const member of members) {
     const lines=member.split(/\r?\n/);
     if (lines.some(l=>!/^[-\w ]+ = /.test(l))) throw Error('HOSTED_FORMAT');
     const fields=Object.fromEntries(lines.map(l=>[l.slice(0,l.indexOf(' = ')),l.slice(l.indexOf(' = ')+3)]));
     if (!fields.Path || Object.keys(fields).length!==lines.length || !/^\d+$/.test(fields.Size) ||
         /^(Symbolic Link|Hard Link|Alternate Stream|Reparse Point) = .+/m.test(member) || /(^| )l[rwx-]/.test(fields.Attributes)) throw Error('HOSTED_FORMAT');
-    check(fields.Path.replaceAll('\\','/'),fields.Folder==='+'||/^D| d[rwx-]/.test(fields.Attributes));
+    const name=fields.Path.replaceAll('\\','/'),dir=fields.Folder==='+'||/^D| d[rwx-]/.test(fields.Attributes);
+    check(name,dir);
+    if(select&&!dir)entries.push({name,size:Number(fields.Size),crc:fields.CRC});
     total+=Number(fields.Size);
     if (fields.Encrypted==='+'&&!pw) throw Error('HOSTED_PASSWORD');
+  }
+  // The script reader only needs a few data members. Never unpack a game
+  // or execute its installer. A literal include is generated from the checked
+  // listing, not from a remote download name or a renderer argument.
+  if(select){
+    const selected=select(entries),buffers=new Map();
+    for(const item of selected){
+      if(!entries.includes(item)||!Number.isSafeInteger(item.size)||item.size<=0)throw Error('HOSTED_FORMAT');
+      const bytes=await run(['x','-so','-spd','-ssc','-r-','-bb0','-i!'+item.name],item.size+1);
+      if(bytes.length!==item.size||item.crc&&Number.parseInt(item.crc,16)!==require('node:zlib').crc32(bytes))throw Error('HOSTED_FORMAT');
+      buffers.set(item,bytes);
+    }
+    return buffers;
   }
   await space(output,total);
   await run(['x','-o'+output,'-aos','-bb0']);

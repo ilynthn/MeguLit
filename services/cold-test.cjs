@@ -201,7 +201,8 @@ async function tick(root,{db=null,deps={}}={}){if(require('./background-games.cj
   const c=Cond.check(r?{...r,gameRunning:(deps.playing||playing)(),freeMb:(deps.freeMb||freeMb)(root)}:null,{cfg,today:today(s),enabled:enabled(root),helper:!!(deps.helper??helperPath(root)),platform:deps.platform||process.platform});
   if(!c.ok)return {state:'waiting',reason:c.reason};
   if(require('./background-games.cjs').blocked())return {state:'waiting',reason:'foreground'};
-  const games=withSeeds(root,(deps.games||libraryGames)(db));
+  const launches=require('./launch-options.cjs'),options=launches.read(root);
+  const games=withSeeds(root,(deps.games||libraryGames)(db).filter(g=>launches.mayStudy(root,g.id,options)));
   const list=Pick.candidates(games,{retest:await (deps.retest||retest)(root),state:s,exists:deps.exists||(f=>fs.existsSync(f)),running:deps.running||(()=>false)});
   if(require('./background-games.cjs').blocked())return {state:'waiting',reason:'foreground'};
   if(!list.length)return {state:'nothing'};

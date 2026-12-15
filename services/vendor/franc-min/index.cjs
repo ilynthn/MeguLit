@@ -352,4 +352,53 @@ function sort(a, b) {
   return a[1] - b[1]
 }
 
-module.exports = {franc,francAll}
+// Local batch path for normalized, space-separated words in a known script.
+// Index the selected models once. getDistance is order-independent, so the
+// counts need no sorting and missing trigrams have the same cost for all.
+function ranker(script, only) {
+  const models = filterLanguages(numericData[script], only, [])
+  const names = Object.keys(models)
+  // One table for the batch, with space for all model trigrams plus a
+  // MAX_LENGTH input. Compare the full key on collisions, not just its hash.
+  const keys = new Float64Array(65536)
+  const counts = new Uint16Array(keys.length)
+  const index = new Array(keys.length)
+  const touched = []
+  function slot(text, i) {
+    const a = text.charCodeAt(i), b = text.charCodeAt(i + 1), c = text.charCodeAt(i + 2)
+    // Three UTF-16 units fit exactly in a JS number. Zero means unused.
+    const key = (a * 65536 + b) * 65536 + c + 1
+    let j = (a * 961 + b * 31 + c) & 65535
+    while (keys[j] && keys[j] !== key) j = (j + 1) & 65535
+    keys[j] = key
+    return j
+  }
+  for (const [i, name] of names.entries()) {
+    for (const [gram, rank] of Object.entries(models[name])) {
+      const j = slot(gram, 0)
+      if (!index[j]) index[j] = []
+      index[j].push(i, rank + 1)
+    }
+  }
+  return function rank(value) {
+    value = value.slice(0, MAX_LENGTH)
+    const padded = ' ' + value.trim().toLowerCase() + ' '
+    touched.length = 0
+    for (let i = 0; i + 2 < padded.length; i++) {
+      const j = slot(padded, i)
+      if (counts[j]++ === 0) touched.push(j)
+    }
+    const distances = names.map(name => [name, touched.length * MAX_DIFFERENCE])
+    for (const j of touched) {
+      const matches = index[j]
+      if (!matches) keys[j] = 0
+      else for (let k = 0; k < matches.length; k += 2) {
+        distances[matches[k]][1] += Math.abs(counts[j] - matches[k + 1]) - MAX_DIFFERENCE
+      }
+      counts[j] = 0
+    }
+    return normalize(value, distances.sort(sort))
+  }
+}
+
+module.exports = {franc,francAll,ranker}

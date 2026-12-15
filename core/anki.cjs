@@ -64,6 +64,8 @@ const plainText=v=>String(v?.value??v??'').replace(/<br\s*\/?>/gi,'\n').replace(
 // Native Anki queues [sound:] tags automatically. MeguLit notes use a
 // manual player so showing or grading a card never starts the media.
 const audioField=(name,manual)=>manual?'<audio controls preload="none" src="'+name+'"></audio>':'[sound:'+name+']';
+const sentenceDigest=(data,language='')=>createHash('sha256').update(language?language+'\0'+data:data).digest('hex').slice(0,16);
+const meaningField=(word,extra)=>html(word.meaning)+(extra.aiNote?.text?'<div class="megulit-ai-note"><br><b>'+(extra.aiNote.kind==='summary'?'AI 归纳义项':'AI 上下文解释')+'</b><br>'+html(extra.aiNote.text)+'</div>':'');
 class Anki{
  constructor(fetcher=fetch,{mediaDir=''}={}){this.fetch=fetcher;this.pending=new Map();this.mediaDir=mediaDir;this.upgradedModels=new Set();this.fixedModels=new Set();}
  async call(config,action,params={}){const c=cleanV4(config);let response;try{response=await this.fetch(c.ankiUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,version:6,params})});}catch(e){const code=e?.cause?.code||e?.name||'';if(code==='ECONNREFUSED'){/* tell the two causes apart when the add-on folder can be read */const installed=require('./anki-process.cjs').ankiConnectInstalled?.();if(installed===false)throw Error('没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，输入代码 2055492159，装完重启 Anki');throw Error('连不上 '+c.ankiUrl+'：Anki 没打开，或没装 AnkiConnect 插件（插件代码 2055492159，装完要重启 Anki）');}if(code==='TimeoutError')throw Error('AnkiConnect 超时：Anki 可能卡在弹窗或同步中');throw Error('连接 AnkiConnect 失败（'+(code||e.message)+'）：检查地址 '+c.ankiUrl);}if(!response.ok)throw Error('AnkiConnect HTTP '+response.status);const b=await response.json();if(b.error)throw Error('AnkiConnect：'+String(b.error).slice(0,200));if(!Object.hasOwn(b,'result'))throw Error('无效的 AnkiConnect 响应');/* keep MeguLit's own copy of the clips it stores, so cards play them without Anki */if(action==='storeMediaFile'&&this.mediaDir)require('./anki-media-cache.cjs').write(this.mediaDir,params.filename,params.data);return b.result;}
@@ -79,10 +81,12 @@ class Anki{
   const cards=cardIds.length?await this.call(c,'cardsInfo',{cards:cardIds}):[],byId=new Map(cards.map(x=>[x.cardId,x]));
   const reviews=cardIds.length?await this.call(c,'getReviewsOfCards',{cards:cardIds.map(String)}):{};
   const level=x=>{if(!x)return 0;if(x.type===0||x.queue===0)return 0;if(x.type===1||x.type===3||x.queue===1||x.queue===3)return 1;const ivl=Number(x.interval)||0;return ivl>=21?4:ivl>=7?3:2;};
-  return notes.map(n=>{const cs=(n.cards||[]).map(id=>byId.get(id)).filter(Boolean);return {noteId:n.noteId,word:plainText(n.fields?.Word),reading:plainText(n.fields?.WordReading)||plainText(n.fields?.Reading),sentence:plainText(n.fields?.Sentence),status:cs.length?Math.max(...cs.map(level)):0,reviews:(n.cards||[]).flatMap(id=>(reviews[String(id)]||[]).map(r=>Number(r.id)).filter(Number.isFinite))};});
+  return notes.map(n=>{const cs=(n.cards||[]).map(id=>byId.get(id)).filter(Boolean);const key=plainText(n.fields?.StudyKey);return {noteId:n.noteId,word:plainText(n.fields?.Word),...(key&&{studyKey:key,studyLanguage:plainText(n.fields?.StudyLanguage)}),reading:plainText(n.fields?.WordReading)||plainText(n.fields?.Reading)||plainText(n.fields?.IPA)||plainText(n.fields?.Pronunciation)||plainText(n.fields?.Pinyin),sentence:plainText(n.fields?.Sentence),status:cs.length?Math.max(...cs.map(level)):0,reviews:(n.cards||[]).flatMap(id=>(reviews[String(id)]||[]).map(r=>Number(r.id)).filter(Number.isFinite))};});
  }
  async status(c){return {version:await this.call(c,'version'),decks:await this.call(c,'deckNames'),models:await this.call(c,'modelNames')};}
- async sync(word,config,audio,extra={}){const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=noteKey(word),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
+ async sync(word,config,audio,extra={}){
+  if(word?.studyLanguage&&require('./study-languages.cjs').base(word.studyLanguage)!=='ja')return require('./study-anki.cjs').sync(this,word,config,audio,extra);
+  const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=noteKey(word),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
  findScopedNotes(word,config,id=noteKey(word)){
   const c=cleanV4(config);
   return this.call(c,'findNotes',{query:tagQuery('megulit::'+id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
@@ -107,6 +111,15 @@ class Anki{
    }
   }
   return changed;
+ }
+ async storeMedia(c,id,audio,extra,available,owned,values){
+  // Game window picture taken for this card (answer side).
+  if(extra.screenshot&&available.includes('Screenshot')){const name='megulit_p_'+createHash('sha256').update(extra.screenshot).digest('hex').slice(0,16)+'.jpg';await this.call(c,'storeMediaFile',{filename:name,data:extra.screenshot});values.Screenshot='<img src="'+name+'">';}
+  // The game's own voice for the line when it was recorded, otherwise the synthesized sentence.
+  if(extra.sentenceAudio&&available.includes('SentenceAudio')){const name=(extra.gameAudio?'megulit_g_':'megulit_s_')+sentenceDigest(extra.sentenceAudio.data,extra.studyLanguage)+(extra.sentenceAudio.ext||'.wav');await this.call(c,'storeMediaFile',{filename:name,data:extra.sentenceAudio.data});
+   if(extra.scriptVoice)require('./anki-media-cache.cjs').markScript(this.mediaDir,name);
+   values.SentenceAudio=audioField(name,owned);}
+  if(audio){const filename='megulit_'+id+'_'+createHash('sha256').update(audio.data).digest('hex').slice(0,12)+'.wav';await this.call(c,'storeMediaFile',{filename,data:audio.data});values.Audio=audioField(filename,owned);}
  }
  async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
   const quote=noteQuote,tag='megulit::'+id;
@@ -150,18 +163,12 @@ class Anki{
     }
    }
   }
-  const values={Word:html(word.base||word.surface),Pitch:circled(word.pitch),PartOfSpeech:html(word.pos),Meaning:html(word.meaning)+(extra.aiNote?.text?'<div class="megulit-ai-note"><br><b>'+(extra.aiNote.kind==='summary'?'AI 归纳义项':'AI 上下文解释')+'</b><br>'+html(extra.aiNote.text)+'</div>':''),Sentence:html(word.sentence),Audio:''};
+  const values={Word:html(word.base||word.surface),Pitch:circled(word.pitch),PartOfSpeech:html(word.pos),Meaning:meaningField(word,extra),Sentence:html(word.sentence),Audio:''};
   if(available.includes('SentenceFurigana'))values.SentenceFurigana=extra.sentenceHtml||'';if(available.includes('SentenceTranslation'))values.SentenceTranslation=html(extra.translation||'');{/* sentence card: game title and where the translation came from (human first) */const f=require('../services/learning-insights.cjs').ankiSentenceFields({translation:extra.translation,translationSource:extra.translationSource,gameTitle:extra.gameTitle},available);if('Game' in f)values.Game=html(f.Game);if('TranslationSource' in f)values.TranslationSource=html(f.TranslationSource);}if(available.includes('SentenceAudio'))values.SentenceAudio='';
   if(available.includes('Screenshot'))values.Screenshot='';
   // E215.6 (user): the answer shows the word's reading under the word, as common decks do.
   if(available.includes('WordReading'))values.WordReading=word.noReading?'':html(answerReading(word.base||word.surface,word.reading));
-  // Game window picture taken for this card (answer side).
-  if(extra.screenshot&&available.includes('Screenshot')){const name='megulit_p_'+createHash('sha256').update(extra.screenshot).digest('hex').slice(0,16)+'.jpg';await this.call(c,'storeMediaFile',{filename:name,data:extra.screenshot});values.Screenshot='<img src="'+name+'">';}
-  // The game's own voice for the line when it was recorded, otherwise the synthesized sentence.
-  if(extra.sentenceAudio&&available.includes('SentenceAudio')){const name=(extra.gameAudio?'megulit_g_':'megulit_s_')+createHash('sha256').update(extra.sentenceAudio.data).digest('hex').slice(0,16)+(extra.sentenceAudio.ext||'.wav');await this.call(c,'storeMediaFile',{filename:name,data:extra.sentenceAudio.data});
-   if(extra.scriptVoice)require('./anki-media-cache.cjs').markScript(this.mediaDir,name);
-   values.SentenceAudio=audioField(name,owned);}
-  if(audio){const filename='megulit_'+id+'_'+createHash('sha256').update(audio.data).digest('hex').slice(0,12)+'.wav';await this.call(c,'storeMediaFile',{filename,data:audio.data});values.Audio=audioField(filename,owned);}
+  await this.storeMedia(c,id,audio,extra,available,owned,values);
   if(found.length){if(!audio)delete values.Audio;
    /* The sentence's voice, picture, translation and game belong to that sentence: they are kept only while the card keeps it.
       Mining the same word from another line used to show the new sentence with the old line's voice and screenshot. */
@@ -177,4 +184,4 @@ class Anki{
   const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }
-module.exports={Anki,ownModel,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,CSS};
+module.exports={Anki,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,CSS};

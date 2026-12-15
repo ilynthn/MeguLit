@@ -180,6 +180,9 @@ function migrationState(db,file){
 function migrateStore(db,root){
   const brand=require('./brand-migration.cjs');let ok=true;
   db.exec(SCHEMA);
+  /* Snapshot existing IDs once. New games ask on launch, an untouched upgrade keeps one-click launch. */
+  if(!db.prepare("SELECT 1 FROM meta WHERE key='launch-existing-games'").get())
+    db.exec("INSERT OR IGNORE INTO meta(key,value) SELECT 'launch-existing-games',json_group_array(id) FROM games");
   if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
     db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
   }
