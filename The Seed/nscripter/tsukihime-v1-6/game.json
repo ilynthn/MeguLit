@@ -57,11 +57,19 @@
   ],
   "titles": [
    "月姬 v1.6",
-   "[001229][TYPE-MOON] 月姬 v1.6"
+   "[001229][TYPE-MOON] 月姬 v1.6",
+   "月姫(-ω-)"
   ]
  },
  "sourceLangs": [
-  "ja"
+  "zh-Hans"
  ],
- "rev": 1
+ "rev": 2,
+ "ext": {
+  "versionPrints": {
+   "fee5d7e1835cc934a3422afa5fdebca28b5df6288b2bfee57d83fe4ff42048f3": {
+    "data": "dcda27226a77eb87fef01b1f1088d2825b492ff6a3d511818479f9ec482b3c5d"
+   }
+  }
+ }
 }

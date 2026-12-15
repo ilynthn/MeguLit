@@ -1,0 +1,49 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "deac6aa9c2e000d6858af1ee2344853241a6c3fb8d2d27e8c7fd037e4f526183",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "source": {
+   "artemisQuoteSpans": false,
+   "bgiQuoteSpans": false,
+   "artemisIetPages": false,
+   "autoSelectSkip": [],
+   "movieTracks": []
+  },
+  "placement": {
+   "fitDialogueArea": false
+  },
+  "page": {
+   "clearSkippedLine": false,
+   "recoverScriptAdvance": false
+  },
+  "draw": {
+   "advhdInput": false,
+   "cmvsInput": false,
+   "fvpInput": false,
+   "minoriInput": false,
+   "spikechunsoftInput": false,
+   "kemcoSprites": false,
+   "yurisMessage": false,
+   "yurisName": false,
+   "yurisChoice": false,
+   "yurisBacklog": false,
+   "realliveBacklog": false,
+   "sourceHide": 0,
+   "sourceHideProbe": false,
+   "viaRoles": []
+  }
+ },
+ "exe": "月姫.exe",
+ "engine": "nscripter",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "deac6aa9c2e000d6858af1ee2344853241a6c3fb8d2d27e8c7fd037e4f526183",
+  "head": "d82285d8da683863628708e3775e1ea37c7bed722ad1cf0d87644329b898ffe1",
+  "pe": "0.0.0.0@3defc3f4"
+ },
+ "rev": 1
+}
