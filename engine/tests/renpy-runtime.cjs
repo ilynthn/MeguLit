@@ -283,11 +283,17 @@ translate pt_BR first:
     a "Onde você está?"`,
     'voice-ja.rpy':'label start:\n    voice "japanese.ogg"\n    "지금 어디에 있어요?"',
     'unknown.rpy':'label start:\n    "..."',
+    'menu.rpy':'label ask:\n    menu:\n        "Enter the village":\n            jump town',
+    'tl/french/menu.rpy':'translate french strings:\n    old "Enter the village"\n    new "Entrer dans le village"',
+    'tl/conflict/menu.rpy':'translate german strings:\n    old "Enter the village"\n    new "Erste"\n    old "Enter the village"\n    new "Zweite"',
     'original.rpyc':rpyc([say(null,'intro','We are here now.'),say(null,'return','Go back.')]),
     'tl/korean/original.rpyc':rpyc([say('korean','return','돌아가자.'),say('korean','intro','여기 있어요.')]),
   });
   for(const fields of [false,true]){
     const model=reader.semanticScenes(game,root,{fields});
+    const only=model.find(s=>s.name==='menu.rpy');
+    assert.deepEqual(only?.records.map(r=>[r.lang,r.text,r.langs,r.target]),[
+      ['en','Enter the village',{fr:'Entrer dans le village'},'town']]);
     const story=model.find(s=>s.name==='story.rpy');
     const lines=story.records.filter(r=>r.kind==='dialogue');
     assert.deepEqual(lines.map(r=>[r.lang,r.langs?.en,r.langs?.fr]),[

@@ -138,6 +138,14 @@ function language(tag) {
     return locale.language && !['und','mul','mis','zxx'].includes(locale.language) ? locale.baseName : '';
   } catch {return '';}
 }
+// A short response can belong to the established source track only when
+// its writing system also fits. Punctuation alone is never language evidence.
+function writingSystem(tag) {
+  if(tag==='ja')return /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+  if(tag==='zh')return /\p{Script=Han}/u;
+  if(tag==='ko')return /\p{Script=Hangul}/u;
+  return new RegExp('\\p{Script='+new Intl.Locale(tag).maximize().script+'}','u');
+}
 const spoken = row => ['dialogue','narration','choice'].includes(row.kind);
 function tagScene(scene,normalize) {
   const evidence=new Map(), languages=new Set();
@@ -151,10 +159,11 @@ function tagScene(scene,normalize) {
     for(const lang of found)languages.add(lang);
   }
   const only=languages.size===1?[...languages][0]:'';
+  const script=only && writingSystem(only);
   function tag(row) {
     const source=row.lang==='und'?row.text:row.sourceText;
     const found=evidence.get(source);
-    const original=found?.size===1?[...found][0]:found?.size===0?only:'';
+    const original=found?.size===1?[...found][0]:found?.size===0&&script&&script.test(source)?only:'';
     const primary=row.lang==='und'?original:normalize(row.lang);
     const tracks=new Map();
     function add(code,value) {

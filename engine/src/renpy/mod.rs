@@ -252,10 +252,8 @@ struct Details {
 #[derive(Default)]
 struct Track {
     ids: HashMap<String, Option<String>>,
-    pairs: HashMap<(String, String), Option<String>>,
     sources: HashMap<(String, String), Option<String>>,
     id_details: HashMap<String,Option<Details>>,
-    pair_details: HashMap<(String,String),Option<Details>>,
 }
 
 fn remember<K: std::hash::Hash + Eq, V:Clone+PartialEq>(map: &mut HashMap<K, Option<V>>, key: K, item: &V) {
@@ -267,33 +265,21 @@ impl Track {
     fn put(&mut self, s: Say, rich:bool) {
         // A translation unit may supply its own character and voice.
         // Keep conflicting metadata unknown without losing a unique text.
-        let original_who=s.original_who.unwrap_or_else(||s.who.clone());
-        if !s.original.is_empty() && !s.id.is_empty() {
-            remember(&mut self.sources, (original_who.clone(), s.original.clone()), &s.id);
+        if s.id.is_empty() {return;}
+        if !s.original.is_empty() {
+            let who=s.original_who.unwrap_or_else(||s.who.clone());
+            remember(&mut self.sources, (who, s.original), &s.id);
         }
         if rich {
             let details=Details {who:s.who,voice:s.audio,args:s.args};
-            if !s.id.is_empty() {remember(&mut self.id_details,s.id.clone(),&details);}
-            if !s.original.is_empty() {remember(&mut self.pair_details,(original_who.clone(),s.original.clone()),&details);}
+            remember(&mut self.id_details,s.id.clone(),&details);
         }
-        if !s.id.is_empty() { remember(&mut self.ids, s.id, &s.text); }
-        if !s.original.is_empty() { remember(&mut self.pairs, (original_who, s.original), &s.text); }
+        remember(&mut self.ids, s.id, &s.text);
     }
-    fn details(&self,s:&Say,text:&str)->Option<&Details> {
-        if self.ids.get(&s.id).and_then(Option::as_deref)==Some(text) {
-            return self.id_details.get(&s.id)?.as_ref();
-        }
-        let pair=(s.who.clone(),s.text.clone());
-        if self.pairs.get(&pair)?.as_deref()!=Some(text) {return None;}
-        self.pair_details.get(&pair)?.as_ref()
-    }
-
     fn renamed(&self, s: &Say) -> Option<&str> {
         let key = (s.who.clone(), s.text.clone());
-        let id = self.sources.get(&key)?.as_deref()?;
-        if id.is_empty() || (!s.id.is_empty() && s.id != id) { return None; }
-        let text = self.pairs.get(&key)?.as_deref()?;
-        (self.ids.get(id)?.as_deref()? == text).then_some(text)
+        if self.sources.get(&key)?.as_deref()? != s.id { return None; }
+        self.get(s)
     }
     fn get(&self, s: &Say) -> Option<&str> {
         self.ids.get(&s.id).and_then(Option::as_deref)
@@ -365,7 +351,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 let localized=fields && translated.is_some() && !s.caption;
                 let details=if localized {
                     let track=ja.filter(|t|t.get(&s).is_some()).unwrap_or(renamed_ja);
-                    translated.and_then(|text|track.details(&s,text))
+                    track.id_details.get(&s.id).and_then(Option::as_ref)
                 } else {None};
                 // Conflicting translations may agree on their text but not
                 // on the speaker or audio. Do not fall back to the base tag.
@@ -485,7 +471,8 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
             }
         }
     }
-    script.lines.iter().any(|r| matches!(r.kind, Some(Kind::Dialogue | Kind::Narration))).then_some(script)
+    let body=script.lines.iter().any(|r| matches!(r.kind, Some(Kind::Dialogue | Kind::Narration)));
+    (body || !script.choices.is_empty()).then_some(script)
 }
 
 pub fn parse(input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
