@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 全引擎读码与阅读层（点读层、译文层）体检，按类修复，避开姓名、排版、NScripter 切流和多语言专项 | — | t3/engine-reading-layer-audit | 12-15 | 在做 |
 | Codex | 学习语言与辅助语言双行阅读，英韩中点读、分语言制卡和缺失剧本获取，沿用启动选项 | — | t3/multilingual-study-mode | 12-15 | 在做 |
 | Codex | 全引擎排查说话人读码、游戏名牌隐藏和阅读层重复补画，分离台词与名字 | — | t3/filter-speaker-names | 12-15 | 在做 |
 | Codex | 修复うみねこのなく頃に（海猫鸣泣之时）EP1 日文版自动选到字体名、切流后叠字和无响应 | — | t3/nscripter-reading-stream-fix | 12-15 | 在做 |
