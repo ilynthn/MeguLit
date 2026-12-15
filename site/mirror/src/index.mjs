@@ -7,6 +7,8 @@ import { releaseStaging } from './release-staging.mjs';
 const UA = 'megulit-download-mirror';
 const SITE = 'https://megulit.com';
 const KEEP_FILES = 3; // the current installer and two before it, for visitors mid-download during a hotfix
+// https://developers.cloudflare.com/workers/platform/limits/#cache-api-limits
+const MAX_CACHE_BYTES = 512_000_000;
 
 export default {
   async scheduled(_event, env, ctx) {
@@ -119,7 +121,8 @@ async function serveFile(request, env, ctx, key, macos) {
     status = 206;
   } else headers.set('content-length', String(obj.size));
   const res = new Response(request.method === 'HEAD' ? null : obj.body, { status, headers });
-  if (!privateFile && cache && status === 200 && request.method === 'GET') ctx.waitUntil(cache.put(request, res.clone()));
+  if (!privateFile && cache && status === 200 && request.method === 'GET' && obj.size <= MAX_CACHE_BYTES)
+    ctx.waitUntil(cache.put(request, res.clone()));
   return res;
 }
 
@@ -134,42 +137,69 @@ async function sync(env, { force = false } = {}) {
   const decision = syncDecision(prev, release, { base, previousSums: state.macosSums || null });
   if (decision.reason === 'setup-pending') return { changed: false, reason: decision.reason };
   const now = new Date().toISOString();
+  let macosPending = false;
 
   if (decision.sync || decision.metaOnly) {
-    const macKeys = [];
-    const pending = [decision, decision.setup].filter(file => file?.sync);
-    for (const { asset, sha256 } of [...pending, ...Object.values(decision.macos || {})]) {
+    for (const { asset, sha256 } of [decision, decision.setup].filter(file => file?.sync)) {
       const key = objectKey(sha256, asset.name);
-      const macos = isMacName(asset.name);
-      if (macos) macKeys.push(key);
       const existing = await env.BUCKET.head(key);
-      if (!existing || existing.size !== asset.size || (macos && existing.customMetadata?.macosRelease !== '1'))
-        await mirrorAsset(env, asset, key, sha256, release);
+      if (!existing || existing.size !== asset.size) await mirrorAsset(env, asset, key, sha256, release);
     }
-    const latest = shapeLatest(release, decision.asset, decision.sha256, { base, syncedAt: now });
-    await putJson(env, 'releases.json', shapeReleases(await releasesList(env)));
-    // latest.json moves last: until here visitors keep getting the previous, verified installer.
-    await putJson(env, 'latest.json', latest);
+    const { macos, ...latest } = shapeLatest(release, decision.asset, decision.sha256, { base, syncedAt: now });
+    // Publish Windows first. While continuing a Mac set, don't rewrite the same R2 key
+    // just to change syncedAt (R2 limits writes to the same key to one per second).
+    if (JSON.stringify({ ...prev, syncedAt: now }) !== JSON.stringify(latest)) {
+      await putJson(env, 'releases.json', shapeReleases(await releasesList(env)));
+      await putJson(env, 'latest.json', latest);
+    }
     const files = [latest.key, ...(state.files || []).filter(k => k !== latest.key)].slice(0, KEEP_FILES);
     const setupFiles = [latest.setup?.key, ...(state.setupFiles || [])].filter(Boolean);
     state.setupFiles = [...new Set(setupFiles)].slice(0, KEEP_FILES);
-    // Retain three sets. Only expire keys recorded by this sync, never unrelated private test uploads.
-    const groups = state.macosFiles || [];
-    if (macKeys.length && JSON.stringify(groups[0]) !== JSON.stringify(macKeys)) groups.unshift(macKeys);
-    state.macosFiles = groups.slice(0, KEEP_FILES);
-    const keep = new Set(state.macosFiles.flat());
-    const stale = groups.slice(KEEP_FILES).flat().filter(key => !keep.has(key));
-    if (stale.length) await env.BUCKET.delete(stale);
-    state.macosSums = decision.macos?.sums?.sha256 || null;
     await prune(env, [...files, ...state.setupFiles]);
     state.files = files;
+    if (macos) {
+      macosPending = true;
+      try {
+        if (await syncMacos(env, state, decision.macos, release)) {
+          await putJson(env, 'latest.json', { ...latest, macos });
+          macosPending = false;
+        }
+      } catch (error) {
+        console.error('macOS sync failed', release.tag_name, error.message);
+      }
+    }
+    state.macosSums = macosPending ? null : decision.macos?.sums?.sha256 || null;
   }
-  state.etag = gh.headers.get('etag') || null;
+  // A 304 would prevent the next tick from continuing an unfinished set or retrying a failed file.
+  state.etag = macosPending ? null : gh.headers.get('etag') || null;
   state.setupFiles ||= [];
   state.macosFiles ||= [];
   state.checkedAt = now;
   await putJson(env, 'state.json', state);
-  return { changed: Boolean(decision.sync || decision.metaOnly), reason: decision.reason, label: decision.label || null };
+  return { changed: Boolean(decision.sync || decision.metaOnly), reason: decision.reason, label: decision.label || null, macosPending };
+}
+
+// Each tick transfers at most one Mac asset. R2's verified objects are the progress record.
+async function syncMacos(env, state, files, release) {
+  const keys = [];
+  let transferred = false;
+  for (const { asset, sha256 } of Object.values(files)) {
+    const key = objectKey(sha256, asset.name);
+    keys.push(key);
+    const existing = await env.BUCKET.head(key);
+    if (existing?.size === asset.size && existing.customMetadata?.macosRelease === '1') continue;
+    if (transferred) return false;
+    await mirrorAsset(env, asset, key, sha256, release);
+    transferred = true;
+  }
+  // Only expire keys recorded by this sync, never unrelated private test uploads.
+  const groups = state.macosFiles || [];
+  if (JSON.stringify(groups[0]) !== JSON.stringify(keys)) groups.unshift(keys);
+  state.macosFiles = groups.slice(0, KEEP_FILES);
+  const keep = new Set(state.macosFiles.flat());
+  const stale = groups.slice(KEEP_FILES).flat().filter(key => !keep.has(key));
+  if (stale.length) await env.BUCKET.delete(stale);
+  return true;
 }
 
 // Streams the asset from GitHub into R2. R2 itself rejects the upload when the bytes do not match the digest GitHub

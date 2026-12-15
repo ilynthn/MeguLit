@@ -2,7 +2,7 @@
 # Every macOS check in one workflow. GitHub gives this repository few macOS machines, and six workflows that each took
 # one or two of them per pull request left checks queued until they were cancelled (#2302, #2313, #2319). Now one
 # machine runs, one after another, the suites a change needs; tools/macos/ci-suites.cjs lists the files each suite
-# depends on. Pull requests use Apple silicon only. Pushes to main also run the suites that have an Intel leg (wine,
+# depends on. Only release packaging PRs also test Intel. Pushes to main also run the suites that have an Intel leg (wine,
 # bundle) on Intel, and release branches, v* tags and manual runs run every suite on both.
 name: macOS
 on:
@@ -48,9 +48,10 @@ jobs:
         env:
           TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
-          if [[ -n "$TAG" ]]; then
-            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected vX.Y.Z"; exit 1; }
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$TAG" ]]; then
+            echo "Not a stable vX.Y.Z tag, running checks only"
           fi
       - uses: actions/checkout@v4
         with:
@@ -77,9 +78,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          RELEASE_BUNDLE: ${{ steps.source.outputs.release_bundle }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            node tools/macos/ci-suites.cjs diff HEAD^1 HEAD
+            flags=()
+            if [[ "$RELEASE_BUNDLE" == 1 ]]; then flags+=(--intel); fi
+            node tools/macos/ci-suites.cjs diff HEAD^1 HEAD "${flags[@]}"
           elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != '' ] &&
                git fetch -q --depth=1 origin "$BEFORE"; then
             node tools/macos/ci-suites.cjs diff "$BEFORE" HEAD --intel
@@ -322,6 +326,7 @@ jobs:
           test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$identifier"
           test "$(plutil -extract CFBundleName raw "$app/Contents/Info.plist")" = "$name"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/$archive.zip"
+          echo "$archive.zip — $(stat -f '%z' "$RUNNER_TEMP/$archive.zip") bytes" >> "$GITHUB_STEP_SUMMARY"
       - name: 'bundle: launch the extracted app in an isolated profile'
         id: bundle-launch
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
@@ -334,6 +339,7 @@ jobs:
           mkdir "$dest"
           ditto -x -k "$RUNNER_TEMP/$ARCHIVE.zip" "$dest"
           app="$dest/$APP_NAME.app"
+          codesign --verify --deep --strict "$app"
           chmod -R a-w "$app"
           # Test the compiled channel's default profile without touching the runner's own home.
           env -u MEGULIT_ROOT -u TOME_FINAL_ROOT HOME="$home" "$app/Contents/MacOS/MeguLit" --service-self-test

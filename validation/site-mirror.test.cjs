@@ -211,8 +211,12 @@ async function mirrorFixture(t) {
  global.FixedLengthStream = class { constructor() { return new TransformStream(); } };
  const cached = new Map();
  global.caches = { default: { match: async req => cached.get(req.url), put: async (req,res) => cached.set(req.url,res) } };
- global.fetch = async target => {
-  if (target.endsWith('/latest')) return Response.json(r);
+ global.fetch = async (target,init) => {
+  if (target.endsWith('/latest')) {
+   const etag = sha(JSON.stringify(r));
+   if (init.headers['if-none-match'] === etag) return new Response(null,{status:304});
+   return Response.json(r,{headers:{etag}});
+  }
   if (target.endsWith('per_page=60')) return Response.json([r]);
   if (downloads.has(target)) return new Response(downloads.get(target));
   throw new Error('Unexpected fetch ' + target);
@@ -253,19 +257,66 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
  assert.equal(await partial.text(), 'setup');
 });
 
+test('a broken Mac download cannot stall Windows hotfixes or make the next cron skip a retry', async t => {
+ const {r,env,sync,objects,downloads} = await mirrorFixture(t);
+ assert.equal((await sync()).status,200);
+ const bytes='Windows hotfix';
+ Object.assign(r.assets[0],{digest:'sha256:' + sha(bytes),size:bytes.length});
+ r.name='MeguLit v1.2.8a';
+ r.body='hotfix notes';
+ downloads.set(r.assets[0].browser_download_url,bytes);
+ const mac=macAssets();
+ r.assets.push(...mac);
+ for(const a of mac) downloads.set(a.browser_download_url,a.name);
+ downloads.set(mac[0].browser_download_url,'bad');
+ const errors=t.mock.method(console,'error',()=>{});
+ const put=env.BUCKET.put;
+ env.BUCKET.put=async (key,...args)=>{
+  if(key.endsWith(mac[0].name)) assert.equal(JSON.parse(objects.get('latest.json')).sha256,sha(bytes));
+  return put(key,...args);
+ };
+ const result=await sync();
+ assert.equal(result.status,200);
+ const latest=JSON.parse(objects.get('latest.json'));
+ assert.equal(latest.label,'1.2.8a');
+ assert.equal(latest.notes.en,'hotfix notes');
+ assert.equal(objects.get(latest.key),bytes);
+ assert.ok(!('macos' in latest));
+ assert.match(errors.mock.calls.flatMap(c=>c.arguments).join(' '),/R2 SHA mismatch/);
+ downloads.set(mac[0].browser_download_url,mac[0].name);
+ assert.equal((await sync()).status,200);
+ assert.equal(objects.get('files/' + sha(mac[0].name) + '/' + mac[0].name),mac[0].name);
+});
+
+test('Mac downloads larger than the Cache API limit stream from R2 without a cache write', async t => {
+ const {worker,env,cached} = await mirrorFixture(t);
+ const url='https://dl.megulit.com/files/' + SHA_A + '/' + macNames[0];
+ for (const size of [465 * 1024 * 1024, 513 * 1024 * 1024]) {
+  cached.clear();
+  env.BUCKET.get=async()=>({size,body:'fixture',customMetadata:{macosRelease:'1'},writeHttpMetadata(){},httpEtag:'"large"'});
+  const response=await worker.fetch(new Request(url),env,{waitUntil(){}});
+  assert.equal(response.status,200);
+  assert.equal(await response.text(),'fixture');
+  assert.equal(cached.has(url),size===465*1024*1024);
+ }
+});
+
 test('late Mac uploads are checked before publication, cached publicly and kept separate from private builds', async t => {
  const {r,worker,env,sync,objects,downloads,cached,privateFile} = await mirrorFixture(t);
  assert.equal((await sync()).status, 200);
- const before = objects.get('latest.json');
  downloads.clear();
  const mac = macAssets();
  r.assets.push(...mac);
  for (const asset of mac) downloads.set(asset.browser_download_url,asset.name);
- downloads.set(mac[1].browser_download_url, 'bad');
- assert.equal((await sync()).status, 500);
- assert.equal(objects.get('latest.json'), before);
- downloads.set(mac[1].browser_download_url,mac[1].name);
- assert.equal((await sync()).status, 200);
+ const put=t.mock.method(env.BUCKET,'put');
+ for (let count=1;count<=mac.length;count++) {
+  const response=await sync();
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).macosPending,count<mac.length);
+  assert.equal(mac.filter(a=>objects.has('files/'+sha(a.name)+'/'+a.name)).length,count);
+  if(count<mac.length) assert.ok(!('macos' in JSON.parse(objects.get('latest.json'))));
+ }
+ assert.equal(put.mock.calls.filter(c=>c.arguments[0]==='latest.json').length,1);
  const latest = JSON.parse(objects.get('latest.json'));
  assert.ok(latest.macos);
  const read = (url,init) => worker.fetch(new Request(url,init),env,{waitUntil() {}});

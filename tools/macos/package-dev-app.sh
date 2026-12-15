@@ -58,4 +58,5 @@ plutil -lint "$plist"
 # mkdir reserves a fresh name even if two builders used the same destination.
 mkdir "$out"
 mv "$app/Contents" "$out/"
+codesign --force --deep --sign - "$out"
 echo "Built $name: $out"

@@ -31,6 +31,42 @@ test('update: mixed releases still select only the Windows ZIP and its digest-ad
  assert.ok(u.sources(mixed).includes('https://dl.megulit.com/files/' + 'b'.repeat(64) + '/' + win.name));
  await assert.rejects(get(mac), /UPDATE_ASSET_MISSING/);
 });
+test('darwin ignores Windows hotfixes, matching deltas and required updates even when started directly', async t => {
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const platform=Object.getOwnPropertyDescriptor(process,'platform');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'mac-no-update-'));
+ t.after(()=>{Object.defineProperty(process,'platform',platform);u.reset();fs.rmSync(root,{recursive:true,force:true});});
+ Object.defineProperty(process,'platform',{...platform,value:'darwin'});
+ u.reset();
+ const data=path.join(root,'data'),installed=path.join(data,'update-installed.json');
+ fs.mkdirSync(data);
+ fs.writeFileSync(path.join(data,'icon-refresh.json'),JSON.stringify({version:'1.4.44'}));
+ const calls=[];
+ const asset=name=>({name,size:42,digest:'sha256:'+'b'.repeat(64),
+  browser_download_url:'https://github.com/ilynthn/MeguLit/releases/download/v1.4.44/'+name});
+ const release={tag_name:'v1.4.44',assets:[asset('MeguLit-v1.4.44-win-x64.zip'),
+  asset('MeguLit-v1.4.44-hot-from-v1.4.44-aaaaaaaaaaaa.zip')]};
+ const policy={latest:'1.4.45',minVersion:'1.4.45'};
+ const fetcher=async url=>{calls.push(url);return Response.json(url.endsWith('/policy')?policy:release);};
+ const first=await u.check('1.4.44',fetcher,root);
+ assert.equal(first.required,false);
+ assert.equal(fs.existsSync(installed),false);
+ const old=JSON.stringify({version:'1.4.44',digest:'a'.repeat(64)});
+ fs.writeFileSync(installed,old);
+ const hotfix=await u.check('1.4.44',async url=>url.endsWith('/policy')?new Response(null,{status:404}):fetcher(url),root);
+ assert.equal(hotfix.newer,false);
+ assert.equal(hotfix.hot,false);
+ for(const forceLatest of [false,true]) assert.equal((await u.start(root,'1.4.44',fetcher,{forceLatest})).phase,'idle');
+ assert.equal((await u.apply(root,'1.4.44',fetcher)).staged,false);
+ await assert.rejects(u.install(root),/UPDATE_NOT_READY/);
+ assert.deepEqual(calls,[]);
+ assert.equal(fs.readFileSync(installed,'utf8'),old);
+ assert.equal(fs.existsSync(path.join(root,'cache')),false);
+ const relay=require('../services/relay-gate.cjs');
+ const gate=relay.createGate(async()=>Response.json({...policy,error:'UPDATE_REQUIRED'},{status:426}));
+ assert.equal((await gate('https://api.megulit.com/api/feedback',{method:'POST'})).status,426);
+ assert.equal(relay.requiredStatus(),null);
+});
 test('update: background download reports real progress, verifies and reuses the package',async()=>{
  const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto');
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'upd-'));u.reset();
