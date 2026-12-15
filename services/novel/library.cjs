@@ -507,7 +507,10 @@ function progressOf(db, id) {
 
 /* 出版年与加入书架的日期无关。只读现有书目，不为筛选发起查询。 */
 function publicationYear(value) {
-  const match = /^([12]\d{3})(?:$|[-./年\s])/.exec(String(value || '').trim());
+  const date = String(value || '').trim();
+  /* Open Library 的出版日也可能是 March 15, 2005 或 Mar 2005。 */
+  const match = /^([12]\d{3})(?:$|[-./年\s])/.exec(date) ||
+    /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?: \d{1,2},?)? ([12]\d{3})$/i.exec(date);
   return match ? Number(match[1]) : null;
 }
 
@@ -590,15 +593,18 @@ function shelf(db, root) {
     const online = readOnlineInfo(root, row.id);
     const state = lookupState(root, row.id);
     const record = byRecord.get(row.id);
-    let year = record.publicationYear;
+    let year = record.publicationYear, author = record.author;
     for (const provider of ['ndl', 'openlibrary', 'shlibrary']) {
-      if (year) break;
-      if (state?.sources?.[provider]?.status === 'matched') year = publicationYear(readOnlineInfo(root, row.id, provider)?.date);
+      if (year && author) break;
+      if (state?.sources?.[provider]?.status !== 'matched') continue;
+      const info = readOnlineInfo(root, row.id, provider);
+      year ||= publicationYear(info?.date);
+      if (!author && typeof info?.author === 'string') author = info.author.trim();
     }
     return {
       id: row.id,
       title: row.title,
-      author: row.author,
+      author,
       category: row.category,
       classification: classes.get(row.id),
       libraryStatus: row.library_status,
@@ -637,8 +643,8 @@ function shelf(db, root) {
       ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover) : null;
     /* 一张书卡合并了几个语言版本时，各版本的分类都带上：在哪个版本上手动改了分类，书架都能按它筛到。 */
     return { ...book, author, cover: book.cover || pairedCover?.cover || '', ...(!book.cover && pairedCover?.coverCredit ? { coverCredit: pairedCover.coverCredit } : {}), title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(record => {
-        const { source, language, publicationYear, canOpenDirectory } = byId.get(record.id);
-        return { ...editionSummary(record), source, language, publicationYear, canOpenDirectory, author: record.author || author };
+        const { source, language, publicationYear, canOpenDirectory, author: editionAuthor } = byId.get(record.id);
+        return { ...editionSummary(record), source, language, publicationYear, canOpenDirectory, author: editionAuthor || author };
       }),
       classifications: [first, ...others].map(item => classes.get(item.id)),
       editionPending: book.editionPending || versions.some(version => version.editionPending) };

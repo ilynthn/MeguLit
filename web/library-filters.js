@@ -183,7 +183,7 @@ export function libraryFilterOptions(items, state = filterSnapshot(), { locale =
     ...facet, name: text.facets[facet.key], mode: FACETS.find(f => f.key === facet.key).all ? 'all' : 'any',
     options: facet.options.map(option => ({
       ...option, name: facet.key === 'brand' ? names.get(option.key) || option.key
-        : filterValueName(facet.key, option.key, items, labels, locale, state.kind)
+        : filterValueName(facet.key, option.key, items, labels, locale, state?.kind || [])
     }))
   })) };
 }

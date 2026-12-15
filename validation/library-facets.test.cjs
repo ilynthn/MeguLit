@@ -41,6 +41,29 @@ test('作品库筛选：只从已有 VNDB、书目和 EPUB 出版日期取年份
   assert.equal(books.get(first).language, 'ja');
 });
 
+test('书目补全只采用已匹配的记录，保留书中自带的年份和作者，不把入库时间当作出版年', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-filter-catalog-')), db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const cases = [
+    ['ndl', 'matched', '2014年3月', 2014], ['openlibrary', 'matched', 'March 15, 2005', 2005],
+    ['shlibrary', 'matched', '1991', 1991], ['ndl', 'pending', '2013', null],
+    ['ndl', 'matched', '2019', 1980, '原作者']
+  ];
+  for (const [i, [provider, status, date, , author]] of cases.entries()) {
+    const title = '書目' + i, id = 'novel-' + String(i).padStart(16, '0');
+    db.prepare('INSERT INTO novels(id,title,author,added_at,original) VALUES(?,?,?,?,?)')
+      .run(id, title, author || '', NOW, JSON.stringify(author ? { year: 1980 } : {}));
+    library.setOnlineInfo(db, root, id, { recordId: 'r' + i, title, date, author: '書目の著者' }, null, provider);
+    library.lookupState(root, id, { sources: { [provider]: { status } } });
+  }
+  const books = new Map(library.shelf(db, root).books.map(book => [book.title, book]));
+  for (const [i, [provider, status, , year, author]] of cases.entries()) {
+    const book = books.get('書目' + i);
+    assert.equal(book.publicationYear, year, provider);
+    assert.equal(book.author, author || (status === 'matched' ? '書目の著者' : ''), provider);
+  }
+});
+
 async function fixtures() {
   const { bookItem } = await import('../web/library-items.js');
   const items = [
@@ -130,6 +153,29 @@ test('作品库筛选：合并版本按书计数，组合条件不能跨语言�
     assert.equal(choices('publication')[0].name, labels.books.status.releasing[locale]);
     assert.deepEqual(choices('releaseYear').map(o => [o.key, o.count]), [['2006', 1], ['2002', 1]]);
     assert.ok(facets.every(f => f.name && f.options.every(option => option.name)));
+  }
+});
+
+test('作品库筛选：每个选项的实时计数与同一组条件下逐部匹配的结果一致，显式快照不借用页面状态', async t => {
+  const { items, libraryFilterOptions, passesFilters, applyFilters, clearFilters } = await fixtures();
+  const { bookItem } = await import('../web/library-items.js');
+  t.after(clearFilters);
+  applyFilters({ kind: ['gal'] });
+  items.push(bookItem({ id: 'twice', author: '北原', classification: { kind: 'novel', sub: 'lightNovel', genres: ['fantasy'] },
+    editions: [{ language: 'en', publicationYear: 2010, source: 'local', format: 'pdf' },
+      { language: 'ja', publicationYear: 2023, source: 'hosted', format: 'epub' }] }));
+  const count = rules => items.filter(item => passesFilters(item, rules, NOW)).length;
+  for (const state of [{}, { language: ['en', 'ja'], releaseYear: ['2010'] },
+    { kind: ['comic', 'novel'], author: ['北原'], language: ['zh', 'ja'] },
+    { kind: ['gal', 'otome'], themes: ['school'], genres: ['mystery', 'romance'] },
+    { kind: ['comic'], installed: ['yes'] }, { kind: ['novel'], format: ['pdf'], language: ['ja'] }]) {
+    const { total, facets } = libraryFilterOptions(items, state, { labels, now: NOW });
+    assert.equal(total, count(state));
+    if (!state.kind) assert.equal(facets.find(f => f.key === 'libraryStatus').options[1].name, '未开始');
+    for (const facet of facets) for (const option of facet.options) {
+      const keys = facet.mode === 'all' ? [...(state[facet.key] || []), option.key] : [option.key];
+      assert.equal(option.count, count({ ...state, [facet.key]: keys }), facet.key + ' ' + option.key);
+    }
   }
 });
 
