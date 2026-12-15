@@ -275,6 +275,8 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
           for await (const data of req) chunks.push(data);
           const {action,...args} = JSON.parse(Buffer.concat(chunks));
           res.setHeader('Content-Type','application/json');
+          /* the shared detail page's own marks and 动态 (library-marks.cjs, detail-activity.cjs) are not this test's */
+          if (/^library_|^detail_activity$/.test(action)) return res.end('null');
           if (action === 'novel_comic_ocr') {
             if (args.nativeOnly) return res.end(JSON.stringify({available:true,nativeCorrections:{}}));
             queriedOcr.push(args.page);

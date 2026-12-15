@@ -1,36 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { mountAggregate, aggregateWords } from './remote-aggregate.js';
-import { openConnections, connectionForm, connectionWords, connectionError, connectionFix, httpConsentButton, protocolIcon, protocolName, protocolBlurb, protocols } from './remote-connections.js';
+import { openConnections, connectionList, connectionForm, connectionWords, connectionError, connectionFix, httpConsentButton, protocolIcon, protocolName, protocolBlurb, protocols } from './remote-connections.js';
 const labels = {
   zh:{ unset:'未设置，点「更改」选择', preset:'（常用下载站）',  loadFailed:'没能读取连接列表',
     tags:{ label:'站点标签', kind:{ raw:'生肉', translated:'熟肉' }, kindTitle:{ raw:'站点标为日文原版（生肉）', translated:'站点标为中文翻译（熟肉）' },
       language:{ 'zh-Hans':'简体中文', 'zh-Hant':'繁体中文', ja:'日文', en:'英文' },
       type:{ manual:'人工翻译', ai:'AI 翻译', machine_polishing:'机翻润色', machine:'机翻', save:'存档', crack:'破解', fix:'修正', mod:'魔改', r18:'R18', decensor:'去码', image:'修图' } },
-    sites:'常用下载站', sitesNote:'第三方网站，与 MeguLit 无关。第一次使用前需要确认', sitesOn:'已启用。第三方网站，与 MeguLit 无关；可在 设置 → 游戏库 里撤回', galgame:'Galgame', otome:'乙女游戏', mirrors:'备用地址', opened:'已在浏览器中打开：',
+    sites:'常用下载站', sitesNote:'第三方网站，与 MeguLit 无关 · 第一次使用前需要确认', sitesOn:'第三方网站，与 MeguLit 无关', siteConnect:'MeguLit 里直接浏览下载', siteWeb:'在 MeguLit 窗口里打开', siteMirrors:n => `${n} 个备用地址`, siteMore:'更多地址', galgame:'Galgame', otome:'乙女游戏', mirrors:'备用地址', opened:'已在 MeguLit 窗口中打开，里面下载的文件会进下载面板：',
+    browserErrors:{ CHALLENGE:'这个站要求的验证没有完成，再点一次会重新弹出验证窗口', BROWSER:'需要电脑上装有 Edge 或 Chrome，MeguLit 用它在后台读下载站', CANCELLED:'窗口已关闭，没有开始下载', TIMEOUT:'等了太久没有开始下载，可以再点一次「下载」' },
     siteHint:'这是下载站 {site} 的网页，不是文件目录。请改用「常用下载站」里的「{site}」按钮。',
     consentKicker:'第三方网站', consentTitle:'使用常用下载站之前', consentPoints:['这些下载站都是第三方网站，和 MeguLit 没有任何关系。','MeguLit 不提供、不托管、也不审核其中的任何内容，只是帮你打开这些网站。','是否使用、下载什么，由你自己决定，并由你自己负责。'],
     consentNote:'确认后不再询问。可以随时在 设置 → 游戏库 → 更多 里撤回。', accept:'我已了解，开始使用', sitesRowHelp:'已同意第三方网站说明。点击撤回，下次使用会重新确认', sitesRevoked:'已撤回，下次使用常用下载站时会重新确认',
-    settings:'我的书库与网盘', manage:'管理连接', search:'搜索', query:'搜索当前目录及子目录', up:'上一级', more:'继续浏览', download:'下载', location:'下载到', change:'更改', empty:'此目录没有条目', noMatch:'没有找到匹配的游戏', noSource:'添加网页目录、NAS 或网盘后即可浏览', close:'关闭', loading:'正在读取…', folder:'文件夹', archive:'压缩包', program:'程序', file:'文件', pause:'暂停', resume:'继续', dismiss:'移除任务', queued:'排队中', checking:'正在检查文件与空间', downloading:'下载中', extracting:'正在解压', importing:'正在识别', paused:'已暂停', done:'下载完成，已加入游戏库', unrecognized:'已保存，未找到可识别的游戏程序', error:'下载失败', space:'磁盘空间不足', changed:'远端文件已变更，请重试', format:'无法读取此目录或压缩包格式', limit:'条目过多，请选择更小的目录', destination:'请选择本地磁盘上的文件夹', missing:'找不到文件或连接', size:'无法确定文件大小', path:'包含无法安全保存的文件名', expired:'目录已过期，请重新搜索', emptyGame:'这个文件夹里没有文件',
+    settings:'我的书库与网盘', manage:'管理连接', manageDone:'完成', search:'搜索', query:'搜索当前目录及子目录', up:'上一级', more:'继续浏览', download:'下载', location:'下载到', change:'更改', empty:'此目录没有条目', noMatch:'没有找到匹配的游戏', noSource:'添加网页目录、NAS 或网盘后即可浏览', close:'关闭', loading:'正在读取…', folder:'文件夹', archive:'压缩包', drive:'网盘文件', page:'网盘要登录或验证：下载时弹出窗口，登录后点下载由 MeguLit 接管', program:'程序', file:'文件', pause:'暂停', resume:'继续', dismiss:'移除任务', queued:'排队中', checking:'正在检查文件与空间', downloading:'下载中', extracting:'正在解压', importing:'正在识别', paused:'已暂停', done:'下载完成，已加入游戏库', unrecognized:'已保存，未找到可识别的游戏程序', error:'下载失败', space:'磁盘空间不足', changed:'远端文件已变更，请重试', format:'无法读取此目录或压缩包格式', limit:'条目过多，请选择更小的目录', destination:'请选择本地磁盘上的文件夹', missing:'找不到文件或连接', size:'无法确定文件大小', path:'包含无法安全保存的文件名', expired:'目录已过期，请重新搜索', emptyGame:'这个文件夹里没有文件',
     kicker:'游戏库', lede:'连上网页目录、自己的 NAS、网盘或共享文件夹，下载完会自动解压并加入游戏库；常用下载站可以一键打开', sources:'连接', add:'添加连接', emptyTitle:'还没有连接', emptyText:'连上放游戏的网页目录、NAS、自建网盘或共享文件夹，就能在这里浏览，一键下载入库。', supports:'支持的类型', crumbs:'路径', folderOffer:'这个文件夹里有游戏程序（.exe）', downloadFolder:'下载整个文件夹', retry:'重试', jobs:'下载', jobsHint:'下载完成后会自动解压并加入游戏库', cancel:'取消', remove:'从列表移除（不删文件）', openWork:'打开作品页', pickExe:'选择启动程序', downloaded:'已下载', left:x => '还剩 ' + x, ok:'已连接', bad:'连接失败', busy:'正在连接', idle:'未打开', added:'已加入游戏库：', results:'搜索结果' },
   en:{ unset:'Not set, click Change to choose', preset:' (download site)',  loadFailed:'Could not read your connections',
     tags:{ label:'Site tags', kind:{ raw:'Raw', translated:'Translated' }, kindTitle:{ raw:'The site marks this as the Japanese original (raw)', translated:'The site marks this as a Chinese translation' },
       language:{ 'zh-Hans':'Simplified Chinese', 'zh-Hant':'Traditional Chinese', ja:'Japanese', en:'English' },
       type:{ manual:'Human translation', ai:'AI translation', machine_polishing:'Edited MT', machine:'Machine translation', save:'Save data', crack:'Crack', fix:'Fix', mod:'Mod', r18:'R18', decensor:'Uncensor', image:'Image edit' } },
-    sites:'Download sites', sitesNote:'Third-party sites with no connection to MeguLit. You confirm once before first use', sitesOn:'On. Third-party sites with no connection to MeguLit; withdraw in Settings → Library', galgame:'Galgame', otome:'Otome games', mirrors:'Mirrors', opened:'Opened in your browser: ',
+    sites:'Download sites', sitesNote:'Third-party sites, not part of MeguLit · confirmed once before first use', sitesOn:'Third-party sites, not part of MeguLit', siteConnect:'Browse and download in MeguLit', siteWeb:'Opens in a MeguLit window', siteMirrors:n => n === 1 ? '1 mirror' : `${n} mirrors`, siteMore:'More addresses', galgame:'Galgame', otome:'Otome games', mirrors:'Mirrors', opened:'Opened in a MeguLit window; files you download there go to Downloads: ',
+    browserErrors:{ CHALLENGE:'The site check was not finished. Try again and the check window opens again', BROWSER:'MeguLit reads download sites with Edge or Chrome; install one of them', CANCELLED:'The window was closed before a download started', TIMEOUT:'No download started for a long time. Click Download again' },
     siteHint:'This is a page of the download site {site}, not a file directory. Use the {site} button under Download sites instead.',
     consentKicker:'Third-party sites', consentTitle:'Before you use download sites', consentPoints:['These download sites are third-party websites. They have nothing to do with MeguLit.','MeguLit does not provide, host or review anything on them; it only opens the sites for you.','Whether to use them and what to download is your own decision and your own responsibility.'],
     consentNote:'You will not be asked again. You can withdraw this any time in Settings → Library → More.', accept:'I understand, start using them', sitesRowHelp:'You accepted the third-party site notice. Click to withdraw; you will be asked again next time', sitesRevoked:'Withdrawn. You will be asked again the next time you use a download site',
-    settings:'My book servers and storage', manage:'Manage connections', search:'Search', query:'Search this folder and its subfolders', up:'Up', more:'Load more', download:'Download', location:'Download to', change:'Change', empty:'This folder is empty', noMatch:'No matching games', noSource:'Add a web directory, NAS or drive to browse its files', close:'Close', loading:'Loading…', folder:'Folder', archive:'Archive', program:'Program', file:'File', pause:'Pause', resume:'Resume', dismiss:'Dismiss transfer', queued:'Queued', checking:'Checking files and disk space', downloading:'Downloading', extracting:'Extracting', importing:'Identifying game', paused:'Paused', done:'Downloaded and added to the library', unrecognized:'Saved. No game program was identified', error:'Download failed', space:'Not enough disk space', changed:'The remote file changed. Retry the download', format:'Unsupported directory or archive format', limit:'Too many entries. Choose a smaller folder', destination:'Choose a folder on a local disk', missing:'File or connection not found', size:'Could not determine the file size', path:'A filename cannot be saved safely', expired:'Listing expired. Search again', emptyGame:'This folder contains no files',
+    settings:'My book servers and storage', manage:'Manage connections', manageDone:'Done', search:'Search', query:'Search this folder and its subfolders', up:'Up', more:'Load more', download:'Download', location:'Download to', change:'Change', empty:'This folder is empty', noMatch:'No matching games', noSource:'Add a web directory, NAS or drive to browse its files', close:'Close', loading:'Loading…', folder:'Folder', archive:'Archive', drive:'Drive file', page:'The drive asks you to sign in or verify: a window opens when you download, and MeguLit takes over the download you start there', program:'Program', file:'File', pause:'Pause', resume:'Resume', dismiss:'Dismiss transfer', queued:'Queued', checking:'Checking files and disk space', downloading:'Downloading', extracting:'Extracting', importing:'Identifying game', paused:'Paused', done:'Downloaded and added to the library', unrecognized:'Saved. No game program was identified', error:'Download failed', space:'Not enough disk space', changed:'The remote file changed. Retry the download', format:'Unsupported directory or archive format', limit:'Too many entries. Choose a smaller folder', destination:'Choose a folder on a local disk', missing:'File or connection not found', size:'Could not determine the file size', path:'A filename cannot be saved safely', expired:'Listing expired. Search again', emptyGame:'This folder contains no files',
     kicker:'Library', lede:'Connect a web directory, your own NAS, drive or shared folder. Finished downloads are extracted and added to the library; common download sites open with one click', sources:'Connections', add:'Add connection', emptyTitle:'No connections yet', emptyText:'Connect the web directory, NAS, self-hosted drive or shared folder that holds your games, then browse it here and download with one click.', supports:'Supported types', crumbs:'Path', folderOffer:'This folder contains a game program (.exe)', downloadFolder:'Download the whole folder', retry:'Retry', jobs:'Downloads', jobsHint:'Finished downloads are extracted and added to the library', cancel:'Cancel', remove:'Remove from list (keeps files)', openWork:'Open the work', pickExe:'Choose the game program', downloaded:'Downloaded', left:x => x + ' left', ok:'Connected', bad:'Connection failed', busy:'Connecting', idle:'Not opened', added:'Added to the library: ', results:'Search results' },
   ja:{ unset:'未設定です。「変更」で選んでください', preset:'（よく使うダウンロードサイト）',  loadFailed:'接続一覧を読み込めませんでした',
     tags:{ label:'サイトのタグ', kind:{ raw:'日本語版', translated:'翻訳版' }, kindTitle:{ raw:'サイトが日本語の原版としています', translated:'サイトが中国語訳としています' },
       language:{ 'zh-Hans':'簡体字中国語', 'zh-Hant':'繁体字中国語', ja:'日本語', en:'英語' },
       type:{ manual:'人力翻訳', ai:'AI 翻訳', machine_polishing:'機械翻訳＋校正', machine:'機械翻訳', save:'セーブデータ', crack:'クラック', fix:'修正', mod:'改造', r18:'R18', decensor:'モザイク除去', image:'画像修正' } },
-    sites:'よく使うダウンロードサイト', sitesNote:'MeguLit とは無関係の外部サイトです。初回のみ確認があります', sitesOn:'有効です。MeguLit とは無関係の外部サイトです。設定 → ライブラリ で取り消せます', galgame:'ギャルゲー', otome:'乙女ゲーム', mirrors:'予備アドレス', opened:'ブラウザーで開きました：',
+    sites:'よく使うダウンロードサイト', sitesNote:'MeguLit とは無関係の外部サイト · 初回のみ確認があります', sitesOn:'MeguLit とは無関係の外部サイト', siteConnect:'MeguLit で閲覧・ダウンロード', siteWeb:'MeguLit のウィンドウで開く', siteMirrors:n => `予備アドレス ${n} 件`, siteMore:'ほかのアドレス', galgame:'ギャルゲー', otome:'乙女ゲーム', mirrors:'予備アドレス', opened:'MeguLit のウィンドウで開きました。そこでダウンロードしたファイルはダウンロード一覧に入ります：',
+    browserErrors:{ CHALLENGE:'サイトの認証が完了していません。もう一度押すと認証ウィンドウが開きます', BROWSER:'ダウンロードサイトの読み込みに Edge または Chrome が必要です', CANCELLED:'ダウンロードが始まる前にウィンドウが閉じられました', TIMEOUT:'ダウンロードが始まらないまま時間が経ちました。もう一度「ダウンロード」を押してください' },
     siteHint:'これはダウンロードサイト {site} のページで、ファイル一覧ではありません。「よく使うダウンロードサイト」の「{site}」ボタンを使ってください。',
     consentKicker:'外部サイト', consentTitle:'ダウンロードサイトを使う前に', consentPoints:['これらのダウンロードサイトは外部のサイトで、MeguLit とは一切関係がありません。','MeguLit はサイト上の内容を提供・ホスト・審査していません。サイトを開く手伝いをするだけです。','使うかどうか、何をダウンロードするかはご自身で判断し、ご自身の責任で行ってください。'],
     consentNote:'今後は確認しません。設定 → ライブラリ → その他 でいつでも取り消せます。', accept:'理解しました。使い始める', sitesRowHelp:'外部サイトの説明に同意済みです。クリックで取り消し、次回また確認します', sitesRevoked:'取り消しました。次にダウンロードサイトを使うときにまた確認します',
-    settings:'自分の書庫とストレージ', manage:'接続を管理', search:'検索', query:'このフォルダー以下を検索', up:'上の階層へ', more:'続きを表示', download:'ダウンロード', location:'保存先', change:'変更', empty:'このフォルダーは空です', noMatch:'該当するゲームはありません', noSource:'Web ディレクトリ、NAS、ストレージを追加するとファイルを閲覧できます', close:'閉じる', loading:'読み込み中…', folder:'フォルダー', archive:'圧縮ファイル', program:'プログラム', file:'ファイル', pause:'一時停止', resume:'再開', dismiss:'タスクを削除', queued:'待機中', checking:'ファイルと空き容量を確認中', downloading:'ダウンロード中', extracting:'展開中', importing:'ゲームを識別中', paused:'一時停止中', done:'ダウンロード完了、ライブラリに追加しました', unrecognized:'保存しました。ゲームの実行ファイルは見つかりませんでした', error:'ダウンロード失敗', space:'空き容量が不足しています', changed:'リモートファイルが変更されました。再試行してください', format:'未対応の一覧または圧縮形式です', limit:'項目が多すぎます。小さいフォルダーを選択してください', destination:'ローカルディスクのフォルダーを選択してください', missing:'ファイルまたは接続が見つかりません', size:'ファイルサイズを取得できません', path:'安全に保存できないファイル名があります', expired:'一覧の有効期限が切れました。検索し直してください', emptyGame:'フォルダーにファイルがありません',
+    settings:'自分の書庫とストレージ', manage:'接続を管理', manageDone:'完了', search:'検索', query:'このフォルダー以下を検索', up:'上の階層へ', more:'続きを表示', download:'ダウンロード', location:'保存先', change:'変更', empty:'このフォルダーは空です', noMatch:'該当するゲームはありません', noSource:'Web ディレクトリ、NAS、ストレージを追加するとファイルを閲覧できます', close:'閉じる', loading:'読み込み中…', folder:'フォルダー', archive:'圧縮ファイル', drive:'ストレージのファイル', page:'ログインまたは認証が必要なストレージです。ダウンロード時にウィンドウが開き、そこで始めたダウンロードは MeguLit が引き継ぎます', program:'プログラム', file:'ファイル', pause:'一時停止', resume:'再開', dismiss:'タスクを削除', queued:'待機中', checking:'ファイルと空き容量を確認中', downloading:'ダウンロード中', extracting:'展開中', importing:'ゲームを識別中', paused:'一時停止中', done:'ダウンロード完了、ライブラリに追加しました', unrecognized:'保存しました。ゲームの実行ファイルは見つかりませんでした', error:'ダウンロード失敗', space:'空き容量が不足しています', changed:'リモートファイルが変更されました。再試行してください', format:'未対応の一覧または圧縮形式です', limit:'項目が多すぎます。小さいフォルダーを選択してください', destination:'ローカルディスクのフォルダーを選択してください', missing:'ファイルまたは接続が見つかりません', size:'ファイルサイズを取得できません', path:'安全に保存できないファイル名があります', expired:'一覧の有効期限が切れました。検索し直してください', emptyGame:'フォルダーにファイルがありません',
     kicker:'ライブラリ', lede:'Web ディレクトリ、自分の NAS やストレージ、共有フォルダーをつなぎます。ダウンロードが終わると自動で展開してライブラリに追加します。よく使うダウンロードサイトはワンクリックで開けます', sources:'接続', add:'接続を追加', emptyTitle:'接続がまだありません', emptyText:'ゲームを置いている Web ディレクトリ、NAS、自前ストレージ、共有フォルダーをつなぐと、ここで閲覧してワンクリックで取り込めます。', supports:'対応している種類', crumbs:'パス', folderOffer:'このフォルダーにはゲームの実行ファイル（.exe）があります', downloadFolder:'フォルダーごとダウンロード', retry:'再試行', jobs:'ダウンロード', jobsHint:'完了すると自動で展開してライブラリに追加します', cancel:'キャンセル', remove:'一覧から外す（ファイルは残す）', openWork:'作品ページを開く', pickExe:'実行ファイルを選ぶ', downloaded:'ダウンロード済み', left:x => '残り ' + x, ok:'接続済み', bad:'接続失敗', busy:'接続中', idle:'未接続', added:'ライブラリに追加しました：', results:'検索結果' }
 };
 export const remoteSettingsTitle = locale => (labels[locale] || labels.zh).settings;
@@ -83,7 +86,7 @@ export function askSiteConsent({ api, locale }) {
     document.body.append(box); box.showModal();
   });
 }
-export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
+export async function openRemoteGames({ api, invoke, locale, onOpenGame, aggregateQuery, route }) {
   const t = labels[locale] || labels.zh, c = connectionWords(locale), aw = aggregateWords(locale);
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
   const d = document.createElement('dialog');
@@ -102,6 +105,9 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
       <div class="rg-pane" data-pane="aggregate" hidden></div>
       <div class="rg-pane rg-sites-pane" data-pane="sites" hidden><div class="rg-sites-slot" data-sites-slot></div></div>
       <div class="rg-pane rg-adding" data-pane="add" hidden><h3>${t.add}</h3></div>
+      <div class="rg-pane rg-manage-pane" data-pane="manage" hidden><header class="rg-manage-head"><h3>${c.existing}</h3>
+        <button type="button" class="secondary rg-compact rg-quiet" data-manage-done>${t.manageDone}</button><button type="button" class="rg-cta rg-compact" data-manage-add>${glyph(shapes.plus,15)}<span>${c.addNew}</span></button></header>
+        <div data-manage-list></div><div data-manage-notice></div></div>
       <div class="rg-pane rg-browse" data-pane="browse" hidden><div class="rg-bar"><nav class="rg-crumbs" data-path aria-label="${t.crumbs}"></nav>
         <form class="rg-search" role="search"><input class="form-input" type="search" placeholder="${t.query}" aria-label="${t.query}"><button class="secondary">${t.search}</button></form></div>
         <div class="rg-offer" data-folder-offer hidden>${glyph(shapes.program)}<span>${t.folderOffer}</span><button type="button" data-folder-download class="secondary rg-compact">${t.downloadFolder}</button></div>
@@ -118,7 +124,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
   const reason = e => {
     const code = String(e?.message || e).match(/HOSTED_([A-Z]+)/)?.[1];
     return ({ SPACE:t.space, CHANGED:t.changed, FORMAT:t.format, LIMIT:t.limit, DESTINATION:t.destination, MISSING:t.missing,
-      PATH:t.path, SIZE:t.size, EXPIRED:t.expired, EMPTY:t.emptyGame, TRANSFER:t.error })[code] || connectionError(e,c);
+      PATH:t.path, SIZE:t.size, EXPIRED:t.expired, EMPTY:t.emptyGame, TRANSFER:t.error, ...t.browserErrors })[code] || connectionError(e,c);
   };
   function setMode(next, protocol) {
     mode = next; d.dataset.mode = next;
@@ -128,8 +134,10 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     $('.rg-side').hidden = !side; $('.rg-body').toggleAttribute('data-no-side', !side);
     for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.setAttribute('aria-pressed', String(next === 'aggregate'));
     if (next === 'aggregate') { aggregate ??= mountAggregate($('[data-pane=aggregate]'), { api, locale, invoke, askConsent:() => siteState?.accepted || askConsent(),
-      onBack:() => setMode(libraries.length ? 'browse' : 'empty'), onDownload:aggregateStarted }); aggregate.focus(); }
+      onBack:() => setMode(libraries.length ? 'browse' : 'empty'), onDownload:aggregateStarted, onSites:() => setMode(libraries.length ? 'sites' : 'empty'), onBrowse:browseSite }); aggregate.focus(); }
     $('[data-show-sites]').hidden = !siteState?.sites.length; $('[data-show-sites]').setAttribute('aria-pressed', String(next === 'sites'));
+    $('[data-manage]').setAttribute('aria-pressed', String(next === 'manage'));
+    if (next === 'manage') { $('[data-manage-notice]').replaceChildren(); manager.render(libraries); }
     const pane = $('[data-pane=add]');
     pane.querySelector('form')?.remove();
     if (next === 'add') {
@@ -264,7 +272,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
   }
   function entryRow(item) {
     const li = document.createElement('li'), mark = document.createElement('span'), desc = document.createElement('div'), meta = document.createElement('small');
-    li.dataset.kind = item.kind; mark.className = 'rg-icon'; mark.innerHTML = glyph(shapes[item.kind] || shapes.file); desc.className = 'rg-entry-text';
+    li.dataset.kind = item.kind; mark.className = 'rg-icon'; mark.innerHTML = glyph(shapes[item.kind === 'page' ? 'globe' : item.kind] || shapes.file); desc.className = 'rg-entry-text';
     if (item.dir) desc.append(button(item.name,() => go(item.path),'remote-folder'));
     else { const label = document.createElement('strong'); label.textContent = item.name; desc.append(label); }
     meta.textContent = [query.value.trim() ? item.path.slice(0, item.path.lastIndexOf('/')) || '/' : '', t[item.kind],
@@ -328,7 +336,18 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     return siteState?.sites.find(s => s.hosts.some(h => host === h || host.endsWith('.' + h))) || null;
   };
   const siteName = (result, values) => { const site = result.protocol === 'site-index' && siteOf(values.address); return site ? site.hosts[0] + t.preset : ''; };
-  const siteStatus = text => { for (const line of d.querySelectorAll('[data-sites-status]')) line.textContent = text; };
+  /* 2026-12-14 (owner: 这个设计也要好好调整): what happened after a site button is a light notice that fades by itself */
+  let statusTimer = 0;
+  const siteStatus = text => {
+    clearTimeout(statusTimer);
+    for (const line of d.querySelectorAll('[data-sites-status]')) { line.textContent = text; line.toggleAttribute('data-show', !!text); }
+    if (text) statusTimer = setTimeout(() => { for (const line of d.querySelectorAll('[data-sites-status]')) line.removeAttribute('data-show'); }, 3200);
+  };
+  /* 2026-12-14 (owner screenshot): an even grid of site cards. Each card: a monogram (no favicon: loading one would contact every
+     site before the notice was accepted), the host, one line on what the button does; mirrors sit in the card's own menu, so they
+     never push the grid apart */
+  const siteHue = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  let menus = 0;
   function siteBlock() {
     const box = document.createElement('section'), head = document.createElement('div'), title = document.createElement('span'), note = document.createElement('small');
     box.className = 'rg-sites'; box.dataset.accepted = String(siteState.accepted); head.className = 'rg-sites-head';
@@ -337,18 +356,32 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     for (const group of ['galgame','otome']) {
       const list = siteState.sites.filter(s => s.group === group);
       if (!list.length) continue;
-      const name = document.createElement('span'), ul = document.createElement('ul');
-      name.className = 'rg-sites-group'; name.textContent = t[group]; ul.className = 'rg-site-list';
+      const name = document.createElement('h4'), label = document.createElement('span'), count = document.createElement('small'), ul = document.createElement('ul');
+      name.className = 'rg-sites-group'; label.textContent = t[group]; count.textContent = String(list.length); name.append(label, count); ul.className = 'rg-site-list';
       for (const s of list) {
-        const li = document.createElement('li'), main = document.createElement('button');
-        main.type = 'button'; main.className = 'rg-site'; main.dataset.site = s.id; main.innerHTML = glyph(shapes.globe, 15);
-        main.append(s.hosts[0]); li.append(main);
+        const li = document.createElement('li'), main = document.createElement('button'), line = document.createElement('small');
+        li.className = 'rg-site-card'; li.dataset.connect = String(!!s.connect); li.style.setProperty('--site-hue', String(siteHue(s.id)));
+        main.type = 'button'; main.className = 'rg-site'; main.dataset.site = s.id; main.dataset.initial = s.hosts[0].replace(/^www[.]/, '').charAt(0).toUpperCase();
+        main.append(s.hosts[0]);
+        line.className = 'rg-site-line'; line.textContent = s.connect ? t.siteConnect : t.siteWeb;
+        li.append(main, line);
         if (s.hosts.length > 1) {
-          const alt = document.createElement('small'); alt.className = 'rg-site-mirrors'; alt.append(t.mirrors);
+          const more = document.createElement('button'), menu = document.createElement('div'), id = 'rg-mirrors-' + (++menus);
+          more.type = 'button'; more.className = 'rg-site-more'; more.setAttribute('popovertarget', id);
+          more.setAttribute('aria-label', t.siteMore + ' · ' + s.hosts[0]); more.title = t.siteMirrors(s.hosts.length - 1);
+          more.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
+          menu.id = id; menu.popover = 'auto'; menu.className = 'rg-mirror-menu rg-site-mirrors';
+          const caption = document.createElement('small'); caption.textContent = t.mirrors; menu.append(caption);
           for (const host of s.hosts.slice(1)) {
-            const b = document.createElement('button'); b.type = 'button'; b.dataset.site = s.id; b.dataset.host = host; b.textContent = host; alt.append(b);
+            const b = document.createElement('button'); b.type = 'button'; b.dataset.site = s.id; b.dataset.host = host; b.textContent = host; menu.append(b);
           }
-          li.append(alt);
+          menu.addEventListener('beforetoggle', event => {
+            if (event.newState !== 'open') return;
+            const r = more.getBoundingClientRect();
+            menu.style.left = Math.max(8, Math.min(r.right - 220, innerWidth - 228)) + 'px'; menu.style.top = Math.min(r.bottom + 8, innerHeight - 160) + 'px';
+          });
+          menu.addEventListener('click', event => { if (event.target.closest('button[data-host]')) menu.hidePopover?.(); });
+          li.append(more, menu);
         }
         ul.append(li);
       }
@@ -388,14 +421,21 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     try { const state = await call('sites'); siteState = Array.isArray(state?.sites) ? state : null; } catch { siteState = null; }
     if (d.open) renderSites();
   }
-  async function sources(select) {
+  /* a 聚合搜索 result on a site read by rules: that site's connection (the one already there, else a new one), at the work */
+  async function browseSite(route) {
+    const known = libraries.find(l => l.protocol === 'site-index' && route.hosts.includes(l.name));
+    const id = known?.id || (await call('save', { protocol:'site-index', address:route.address, name:route.name, auth:'none', locale }))?.id;
+    await sources(id, route.path);
+  }
+  async function sources(select, path = '/') {
     ({ libraries } = await call('list'));
     if (!d.open) return;
     if (select && libraries.some(s => s.id === select)) current = select;
     /* falling back to another connection: the old folder belongs to the removed one, start at its root */
     if (!libraries.some(s => s.id === current)) { current = libraries[0]?.id || ''; folder = '/'; }
     if (!libraries.length) { setMode(mode === 'add' && !select ? 'add' : 'empty'); return; }
-    if (mode !== 'add' || select) { setMode('browse'); await go(select ? '/' : folder); }
+    if (mode === 'manage' && !select) { setMode('manage'); return; }
+    if (mode !== 'add' || select) { setMode('browse'); await go(select ? path : folder); }
     else renderSources();
   }
   $('form.rg-search').onsubmit = e => { e.preventDefault(); void list(); };
@@ -403,7 +443,13 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
   $('[data-start]').onclick = () => setMode('add');
   $('[data-add]').onclick = () => setMode('add');
   for (const kind of d.querySelectorAll('[data-kind-start]')) kind.onclick = () => setMode('add', kind.dataset.kindStart);
-  $('[data-manage]').onclick = () => openConnections('games',() => sources(),{ api,locale });
+  /* 2026-12-14 (owner: 弹窗叠弹窗): 管理连接 is a view of this window, not a second dialog on top of it */
+  const manager = connectionList('games', { api, locale, describe:entry => entry.protocol === 'site-index' && siteOf('https://' + entry.name + '/') ? protocolName('games', entry.protocol, locale) + t.preset : '',
+    onRemoved:() => sources(), onError:e => problem(e, null, $('[data-manage-notice]')) });
+  $('[data-manage-list]').append(manager.list);
+  $('[data-manage]').onclick = () => setMode('manage');
+  $('[data-manage-add]').onclick = () => setMode('add');
+  $('[data-manage-done]').onclick = async () => { setMode(libraries.length ? 'browse' : 'empty'); if (libraries.length) await go(folder); };
   $('[data-change]').onclick = async () => {
     try { const paths = await invoke('pick_directories',{ multiple:false }); if (paths?.[0]) { await call('destination',{ directory:paths[0] }); await updateJobs(); } }
     catch (e) { problem(e); }
@@ -434,6 +480,10 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     }
   };
   await Promise.all([load(), loadSites(), updateJobs().catch(() => { if (d.open && $('[data-destination]').textContent === t.loading) $('[data-destination]').textContent = t.unset; })]);
+  /* the library's main search box: 「在聚合搜索里看全部」 opens straight on the same words */
+  if (aggregateQuery && d.open) { setMode('aggregate'); aggregate.search(aggregateQuery); }
+  /* a search result that is a work on a site read by rules: that work's folder */
+  if (route && d.open) await browseSite(route);
   return d;
 }
 /* 2026-12-07 settings: one entry row per kind of connection. 我的书库 sits on 书源与书库, 我的网盘 / NAS (games) on 游戏库 */

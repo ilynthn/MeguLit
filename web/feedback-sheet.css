@@ -15,6 +15,9 @@ html:not(#fb1):not(#fb2):not(#fb3):not(#fb4):not(#fb5):not(#fb6):not(#fb7):not(#
  & .game-dialog-head p{margin:8px 0 0!important;font-size:13px!important;line-height:1.7!important;color:var(--mgc-ink-2)!important;text-wrap:pretty}
  & .fb-body{flex:1 1 auto;min-height:0;overflow:auto;padding:18px 30px 4px;display:flex;flex-direction:column;gap:14px;scrollbar-gutter:stable}
  & .fb-body[hidden]{display:none}
+ /* the body scrolls, so its rows keep their height: .fb-write clips its corners (overflow:hidden), which lets a flex row shrink
+    below its content and cut the 附加截图 row in half on a laptop-height window */
+ & .fb-body>*{flex-shrink:0}
  & .fb-ico{width:18px;height:18px;flex:none}
  & .fb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 

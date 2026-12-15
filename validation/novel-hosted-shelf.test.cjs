@@ -125,7 +125,7 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await downloaded;
   assert.equal(downloads, 1);
   assert.equal(await browser.evaluate('!!document.querySelector("[data-nv-hosted]")'), false);
-  await browser.evaluate('document.querySelector("[data-nv-discover]").click()');
+  await browser.evaluate('document.querySelector("[data-nv-browse-source=hosted]").click()');
   await waitForReader(browser, '!!document.querySelector(".nv-hub-sources input[value=hosted]")');
   await browser.evaluate('document.querySelector(".nv-hub-sources input[value=hosted]").click()');
   await waitForReader(browser, '!!document.querySelector("[data-hub-body] .nv-hosted-source")');

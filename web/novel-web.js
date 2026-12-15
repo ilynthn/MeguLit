@@ -9,7 +9,7 @@ import { lookupHost } from './lookup-host.js';
 import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
 import { isLinovelibChallenge, solveLinovelibChallenge } from './novel-captcha.js';
 import { createImporter, importMessages, isImported } from './novel-web-import.js';
-import { apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
+import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { openBookArchive } from './book-archive.js';
 
 const PREFS_KEY = 'megulit-novel-web';
@@ -1027,7 +1027,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   /* 这一行要不要送 API：这一话的来源是 API */
   const wantsApi = (row, source) => needsTranslation(row) && apiUsable() && source === 'megulit';
   /* API 这次没给这一段：不存空串，留一个「点一下重试」的小提示；位置变了（再次看到它）时自动重试 */
-  const failedAt = new WeakMap();
+  let failedAt = new WeakMap();
   const apiLine = row => {
     const text = translations.get(row);
     if (text) return [{ id: 'megulit', text }];
@@ -1244,6 +1244,13 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     if (/^[12]$/.test(event.key)) setSource(SOURCES[Number(event.key) - 1]);
   }
   addEventListener('keydown', onKey);
+  /* 翻译设置改过（比如被拒后换了密钥）：重新按配了算，失败记号清掉，当前这一话重新请求 */
+  const onTranslationSettings = () => {
+    apiConfigured = true; apiRefused = ''; failedAt = new WeakMap();
+    if (!book || !reading?.parts.length) return;
+    rerender(); fillMissing(); book.refreshPanel();
+  };
+  addEventListener(TRANSLATION_SETTINGS_SAVED, onTranslationSettings);
   /* 阅读页挂在 body 上：「去配置翻译 API」和「书本档案」按钮在这里接 */
   function onReaderClick(event) {
     if (!alive || view !== 'read') return;
@@ -1299,7 +1306,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     setSource() { results = null; leaveWork = null; ++request; ++workRequest; home(); },
     destroy() {
       if (book) stopReading();
-      alive = false; ++request; ++workRequest; importer.stop(); endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); document.removeEventListener('click', onReaderClick); lookupHost.capsule(false);
+      alive = false; ++request; ++workRequest; importer.stop(); endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); removeEventListener(TRANSLATION_SETTINGS_SAVED, onTranslationSettings); document.removeEventListener('click', onReaderClick); lookupHost.capsule(false);
       for (const local of pictures.values()) local.then(url => url && URL.revokeObjectURL(url));
       pictures.clear();
     },

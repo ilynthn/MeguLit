@@ -104,10 +104,17 @@
   if(wait>0)reportTimer=setTimeout(runReport,wait);
   else queueMicrotask(runReport);
  }
+ /* 2026-12-14 (owner: dragging an Alt+T slider was very slow): one step of a slider changes the page several times (its fill, the
+    bubble, the panel variables on <html>, the preview cards), each in its own task, and every one ran a whole report at once. While a
+    slider in a MeguLit panel is held the pointer stays on that panel, so its changes share the next frame like the form's own; the
+    release reports at once */
+ let sliderHeld=false;
+ document.addEventListener('pointerdown',e=>{if(e.target?.type==='range'&&e.target.closest(MENUS))sliderHeld=true;},true);
+ for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{if(!sliderHeld)return;sliderHeld=false;schedule();},true);
  function onMutations(records){
   // Only changes inside the open form can share its next frame. Window, drag
   // and overlay changes need to reach the native pointer gate immediately.
-  const menuOnly=records?.length&&!document.hidden&&records.every(({target})=>
+  const menuOnly=sliderHeld&&!document.hidden||records?.length&&!document.hidden&&records.every(({target})=>
    (target.nodeType===3?target.parentElement:target)?.closest?.('.megulit-cn-dialog[open] > form'));
   if(!menuOnly){schedule();return;}
   if(queued)return;

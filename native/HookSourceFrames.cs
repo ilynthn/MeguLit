@@ -167,7 +167,17 @@ public sealed class ArtemisIetPages{
 public sealed class EmbedSourceBatch{
  readonly List<string> Lines=new List<string>();readonly List<DateTime> Times=new List<DateTime>();
  DateTime LastAt;
- public void Clear(){Lines.Clear();Times.Clear();PageLines.Clear();PageTimes.Clear();}
+ public void Clear(){Lines.Clear();Times.Clear();PageLines.Clear();PageTimes.Clear();Calls.Clear();Pieces.Clear();}
+ /* every callback, lines and glyph pieces alike, for PartsOf (the joined line's write-back verdict) */
+ readonly List<string> Calls=new List<string>();readonly HashSet<string> Pieces=new HashSet<string>();DateTime CallsAt;
+ void Call(string text,DateTime now){if((now-CallsAt).TotalMilliseconds>1500){Calls.Clear();Pieces.Clear();}CallsAt=now;Calls.Add(text.Trim());if(Calls.Count>256)Calls.RemoveAt(0);}
+ /* 2026-12-15 (QQ, ハミダシクリエイティブ（常轨脱离Creative）with the original hidden: only 「い」 and its translation 「是的」
+    were drawn). A glyph-piece stream (source.embedGlyphPieces) asks once per glyph and LunaHost then flushes the whole line
+    made of those pieces. Recorded as lines, the pieces made LastLine cut the flush down to its newest glyph; a piece is only
+    one callback of the line, so it counts for PartsOf and nothing else. A glyph repeated within the line is answered from the
+    hook's own cache (texthook MeguLitEmbedArm, 500 ms) without asking again: 30 asks, 37 characters flushed. */
+ public void AddPiece(string text,DateTime now){if(String.IsNullOrWhiteSpace(text)||text.Length>4000)return;Call(text,now);Pieces.Add(text.Trim());}
+ string CachedPiece(string value,int at){string best=null;foreach(string p in Pieces)if(p.Length<=at&&(best==null||p.Length>best.Length)&&String.CompareOrdinal(value,at-p.Length,p,0,p.Length)==0)best=p;return best;}
  /* E542 (user, CLANNAD HD prologue in ADV: one sentence per click): the engine hands the hook every sentence up to the next
     stop at once (eight callbacks in 60 ms) and LunaHost flushes them seconds later as one string, while the game shows them
     one click at a time. When an output is exactly a run of two or more separate callbacks (newest last), those callbacks
@@ -187,13 +197,18 @@ public sealed class EmbedSourceBatch{
   if(PageLines.Count>0&&(now-PageTimes[PageTimes.Count-1]).TotalSeconds>15){PageLines.Clear();PageTimes.Clear();}
   PageLines.Add(text.Trim());PageTimes.Add(now);if(PageLines.Count>64){PageLines.RemoveAt(0);PageTimes.RemoveAt(0);}
   if(Lines.Count>128){Lines.RemoveAt(0);Times.RemoveAt(0);}
+  Call(text,now);
  }
  /* 2026-12-06 (#1929 review, a line written back in several callbacks): the recent callbacks whose texts, in order and with only
-    whitespace between them, make up the line LastLine / ArtemisQuoteLine gave, newest last; null when the line is not made of them */
- public List<string> PartsOf(string line,DateTime now){string value=(line??"").Trim();if(value.Length==0||Lines.Count==0||(now-LastAt).TotalMilliseconds>1500)return null;
-  for(int end=Lines.Count-1;end>=0;end--){int at=value.Length;
-   for(int i=end;i>=0;i--){string part=Lines[i];if(part.Length==0||part.Length>at||String.CompareOrdinal(value,at-part.Length,part,0,part.Length)!=0)break;
-    at-=part.Length;while(at>0&&Char.IsWhiteSpace(value[at-1]))at--;if(at==0)return Lines.GetRange(i,end-i+1);}}
+    whitespace between them, make up the line LastLine / ArtemisQuoteLine gave, newest last; null when the line is not made of them.
+    A glyph piece the hook answered from its cache is the recent piece with the same text (AddPiece). */
+ public List<string> PartsOf(string line,DateTime now){string value=(line??"").Trim();if(value.Length==0||Calls.Count==0||(now-CallsAt).TotalMilliseconds>1500)return null;
+  for(int end=Calls.Count-1;end>=0;end--){int at=value.Length,i=end;var parts=new List<string>();
+   while(at>0){string part=i>=0?Calls[i]:null;
+    if(part!=null&&part.Length>0&&part.Length<=at&&String.CompareOrdinal(value,at-part.Length,part,0,part.Length)==0)i--;
+    else if((part=CachedPiece(value,at))==null)break;
+    parts.Insert(0,part);at-=part.Length;while(at>0&&Char.IsWhiteSpace(value[at-1]))at--;}
+   if(at==0&&parts.Count>0)return parts;}
   return null;}
  public string LastLine(string output,DateTime now){
   if(Lines.Count<2||(now-LastAt).TotalMilliseconds>1500)return output;

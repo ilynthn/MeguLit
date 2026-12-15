@@ -38,6 +38,12 @@ export const LAYOUT_RANGE = Object.freeze({ size: [13, 34, 1], track: [-0.05, 0.
 const HINT_KEY = 'megulit-novel-web-hint';
 const FONT_DB = 'megulit-novel-fonts';
 const AUTO_FONT = { ja: '"Yu Mincho", "YuMincho", "MeguLit Serif", "Noto Serif JP", serif', zh: '"Noto Serif SC", "Songti SC", "SimSun", serif' };
+/* 注音、译文相对正文的大小：[最小, 最大, 一步, 默认]。注音和 Alt+T 的「注音大小」一样按正文字号的比例算；默认是原来写死在 CSS 里的 .5em、.84em */
+export const TEXT_RANGE = Object.freeze({ ruby: Object.freeze([0.3, 0.8, 0.05, 0.5]), tr: Object.freeze([0.6, 1, 0.04, 0.84]) });
+const textScale = (key, value) => {
+  const [min, max, step, fallback] = TEXT_RANGE[key], n = Number(value);
+  return value != null && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n / step) * step)) : fallback;
+};
 
 /* 旧设置（page: chapter / scroll）迁过来：滚动读的人进瀑布流，其余进书本 */
 export function cleanBookPrefs(prefs, saved = {}) {
@@ -67,7 +73,11 @@ export function cleanBookPrefs(prefs, saved = {}) {
   }
   const fonts = prefs.fonts && typeof prefs.fonts === 'object' ? prefs.fonts : {};
   const font = value => typeof value === 'string' && value && value.length < 120 ? value : 'auto';
-  prefs.fonts = { ja: font(fonts.ja), zh: font(fonts.zh) };
+  prefs.fonts = { ja: font(fonts.ja), zh: font(fonts.zh), ruby: font(fonts.ruby) };
+  /* 注音显不显示、多大，译文多大；旧设置里没有这几项：显示注音，大小和原来一样 */
+  const ruby = prefs.ruby && typeof prefs.ruby === 'object' ? prefs.ruby : {};
+  prefs.ruby = { show: ruby.show !== false, scale: textScale('ruby', ruby.scale) };
+  prefs.trScale = textScale('tr', prefs.trScale);
   return prefs;
 }
 
@@ -90,7 +100,7 @@ const text = {
     ratio: '页面高度', ratios: { fit: '适应窗口', iso: 'A4 / 文库本', '3:4': '3:4', '16:9': '16:9 横向' },
     sizeKeys: 'Ctrl + 滚轮或 Ctrl + = / Ctrl + − 调整，Ctrl + 0 回到适应窗口。', sizeNow: v => `现在 ${v}`, sizeShrunk: v => `窗口放不下，已缩到 ${v}`,
     reset: '恢复默认', resetAll: '这个模式全部恢复默认',
-    fonts: '字体', fontJa: '日文正文', fontZh: '译文', auto: '自动', bundled: 'MeguLit 自带', imported: '导入的字体', system: '本机字体',
+    auto: '自动', bundled: 'MeguLit 自带', imported: '导入的字体', system: '本机字体',
     findFont: '找字体', importFont: '导入字体文件', importFailed: '这个文件不是能用的字体', importedOne: name => `已导入「${name}」`, noFont: '没有找到',
     theme: '阅读主题', themeNote: '配色取自 Pantone 年度色、Dulux Colour Awards 获奖色板、Material 暗色规范和日本传统色，小字是出处。',
     themeGroups: { light: '亮色', dark: '暗色', mine: '我的主题' }, themeNew: '以当前主题新建', themeImport: '导入主题',
@@ -106,7 +116,9 @@ const text = {
     hint: '目录和阅读设置在右上角。鼠标移到顶边或底边会浮出章节和进度，← → 翻页；点正文是点读。', gotIt: '知道了',
     sourceOf: list => `本话译文：${list[0]}`,
     setBack: '返回阅读设置', smaller: '字小一点', larger: '字大一点', sizeOf: name => `「${name}」的字号，每种模式各存一套`,
-    layoutPage: '排版与字体', layoutHelp: '页面大小、每屏页数、字间距、行距、段间距、页边距、缩进、字体',
+    layoutPage: '排版', layoutHelp: '页面大小、每屏页数、字间距、行距、段间距、页边距、缩进',
+    textTitle: '文字', text: { main: '正文', ruby: '注音', tr: '译文' }, rubyShow: '显示注音', rubyAuto: '跟正文', langNames: { ja: '日文', zh: '中文' },
+    textFont: name => `${name}字体`, textSize: name => `${name}大小`, trHidden: '只显示一种语言，没有译文',
     themeAll: '全部主题', themeAllHelp: n => `亮色 5 套、暗色 5 套${n ? `、我的 ${n} 套` : ''}，可以新建和导入`,
     bilingualMoved: '译文与对照在 ✦ → 译文', indentNote: '日文段首统一空一格，不管原文怎么空',
     bookSource: '本书译文', sourceNames: { linovelib: '哔哩汉化', megulit: 'API 翻译' }, chapterNow: name => `这一话：${name}`, jaOnly: '只显示日文',
@@ -135,7 +147,7 @@ const text = {
     ratio: 'Page height', ratios: { fit: 'Fit window', iso: 'A4 / bunko', '3:4': '3:4', '16:9': '16:9 landscape' },
     sizeKeys: 'Ctrl + wheel or Ctrl + = / Ctrl + − to adjust, Ctrl + 0 to fit the window.', sizeNow: v => `now ${v}`, sizeShrunk: v => `Too big for the window; shrunk to ${v}`,
     reset: 'Reset', resetAll: 'Reset this mode',
-    fonts: 'Fonts', fontJa: 'Japanese text', fontZh: 'Translation', auto: 'Auto', bundled: 'Bundled with MeguLit', imported: 'Imported', system: 'Installed fonts',
+    auto: 'Auto', bundled: 'Bundled with MeguLit', imported: 'Imported', system: 'Installed fonts',
     findFont: 'Find a font', importFont: 'Import a font file', importFailed: 'That file is not a usable font', importedOne: name => `Imported ${name}`, noFont: 'No match',
     theme: 'Reading theme', themeNote: 'Colours come from Pantone Colors of the Year, Dulux Colour Awards winning palettes, Material dark-theme guidance and traditional Japanese colours; the small print names the source.',
     themeGroups: { light: 'Light', dark: 'Dark', mine: 'My themes' }, themeNew: 'New from current theme', themeImport: 'Import a theme',
@@ -151,7 +163,9 @@ const text = {
     hint: 'Contents and settings are at the top right. Move the mouse to the top or bottom edge for episodes and progress; ← → turn pages; clicking the text looks words up.', gotIt: 'Got it',
     sourceOf: list => `Translation in this episode: ${list[0]}`,
     setBack: 'Back to reading settings', smaller: 'Smaller text', larger: 'Larger text', sizeOf: name => `Font size for ${name}; each mode keeps its own`,
-    layoutPage: 'Layout & fonts', layoutHelp: 'Page size, pages per screen, spacing, line height, paragraph gap, margins, indentation, fonts',
+    layoutPage: 'Layout', layoutHelp: 'Page size, pages per screen, spacing, line height, paragraph gap, margins, indentation',
+    textTitle: 'Text', text: { main: 'Body', ruby: 'Furigana', tr: 'Translation' }, rubyShow: 'Show furigana', rubyAuto: 'Same as text', langNames: { ja: 'Japanese', zh: 'Chinese' },
+    textFont: name => `${name} font`, textSize: name => `${name} size`, trHidden: 'Only one language is shown, so there is no translation',
     themeAll: 'All themes', themeAllHelp: n => `5 light, 5 dark${n ? `, ${n} of yours` : ''}; create or import your own`,
     bilingualMoved: 'Translation display is under ✦ → Translation text', indentNote: 'Indent every Japanese paragraph by one space, whatever the source does',
     bookSource: 'Translation for this book', sourceNames: { linovelib: 'Linovelib', megulit: 'API translation' }, chapterNow: name => `This episode: ${name}`, jaOnly: 'Japanese only',
@@ -180,7 +194,7 @@ const text = {
     ratio: 'ページの高さ', ratios: { fit: 'ウィンドウ', iso: 'A4・文庫本', '3:4': '3:4', '16:9': '16:9 横長' },
     sizeKeys: 'Ctrl + ホイール、Ctrl + = / Ctrl + − で調整、Ctrl + 0 でウィンドウに合わせます。', sizeNow: v => `いまは ${v}`, sizeShrunk: v => `ウィンドウに収まらないため ${v} に縮めました`,
     reset: '初期値に戻す', resetAll: 'このモードをすべて初期値に',
-    fonts: 'フォント', fontJa: '日本語本文', fontZh: '訳文', auto: '自動', bundled: 'MeguLit 同梱', imported: '読み込んだフォント', system: 'インストール済み',
+    auto: '自動', bundled: 'MeguLit 同梱', imported: '読み込んだフォント', system: 'インストール済み',
     findFont: 'フォントを探す', importFont: 'フォントファイルを読み込む', importFailed: 'このファイルは使えるフォントではありません', importedOne: name => `「${name}」を読み込みました`, noFont: '見つかりません',
     theme: '読書テーマ', themeNote: '配色は Pantone のカラー・オブ・ザ・イヤー、Dulux Colour Awards の受賞配色、Material のダークテーマ指針、日本の伝統色から。小さい字が出典です。',
     themeGroups: { light: 'ライト', dark: 'ダーク', mine: 'マイテーマ' }, themeNew: '今のテーマから作る', themeImport: 'テーマを読み込む',
@@ -196,7 +210,9 @@ const text = {
     hint: '目次と表示設定は右上にあります。マウスを上端・下端に寄せると話数と進み具合が出ます。← → でめくり、本文をクリックすると辞書。', gotIt: 'わかった',
     sourceOf: list => `この話の訳文：${list[0]}`,
     setBack: '表示設定に戻る', smaller: '文字を小さく', larger: '文字を大きく', sizeOf: name => `「${name}」の文字サイズ（モードごとに保存）`,
-    layoutPage: '組版とフォント', layoutHelp: 'ページの大きさ・1 画面のページ数・字間・行間・段落の間・余白・字下げ・フォント',
+    layoutPage: '組版', layoutHelp: 'ページの大きさ・1 画面のページ数・字間・行間・段落の間・余白・字下げ',
+    textTitle: '文字', text: { main: '本文', ruby: 'ふりがな', tr: '訳文' }, rubyShow: 'ふりがなを表示', rubyAuto: '本文と同じ', langNames: { ja: '日本語', zh: '中国語' },
+    textFont: name => `${name}のフォント`, textSize: name => `${name}の大きさ`, trHidden: '表示している言語が一つなので訳文はありません',
     themeAll: 'すべてのテーマ', themeAllHelp: n => `ライト 5・ダーク 5${n ? `・マイテーマ ${n}` : ''}。作成と読み込みも`,
     bilingualMoved: '訳文と対訳の表示は ✦ → 訳文', indentNote: '原文の字下げにかかわらず、日本語の段落の頭を一字下げる',
     bookSource: 'この作品の訳文', sourceNames: { linovelib: '哔哩訳', megulit: 'API 翻訳' }, chapterNow: name => `この話：${name}`, jaOnly: '日本語のみ',
@@ -279,10 +295,12 @@ async function importFont(file) {
   (imported ||= []).includes(family) || imported.push(family);
   return family;
 }
+/* lang：ja、zh，或 ruby（注音；「自动」= 跟它上面那段正文同一个字体） */
 function fontStack(id, lang, system) {
-  if (!id || id === 'auto') return AUTO_FONT[lang];
-  if (id.startsWith('imp:')) return `"${id.slice(4)}", ${AUTO_FONT[lang]}`;
-  return stackOf(id, system) || AUTO_FONT[lang];
+  const fallback = AUTO_FONT[lang === 'ruby' ? 'ja' : lang];
+  if (!id || id === 'auto') return lang === 'ruby' ? 'inherit' : fallback;
+  if (id.startsWith('imp:')) return `"${id.slice(4)}", ${fallback}`;
+  return stackOf(id, system) || fallback;
 }
 
 /* ---------------- 分页 ---------------- */
@@ -557,6 +575,10 @@ export function createBookReader(ctx) {
     else root.style.removeProperty('--nwb-flow-w');
     set('--nwb-font-ja', fontStack(prefs.fonts.ja, 'ja', system));
     set('--nwb-font-zh', fontStack(prefs.fonts.zh, 'zh', system));
+    set('--nwb-ruby-font', fontStack(prefs.fonts.ruby, 'ruby', system));
+    set('--nwb-ruby-scale', String(prefs.ruby.scale));
+    set('--nwb-tr-scale', String(prefs.trScale));
+    root.dataset.ruby = prefs.ruby.show ? 'on' : 'off';
   }
 
   /* 一屏放几页、每页多大。普通文档：选了几页就并排几页（窗口实在放不下才少放）；「自动」从四页往下试，
@@ -750,7 +772,7 @@ export function createBookReader(ctx) {
       });
     }
     /* 正文、译文实际要用的网页字体先载完再分页（只在前面的系统字体都没装时才会用到它） */
-    try { await loadUsedFonts([getComputedStyle(measure).fontFamily, getComputedStyle(root).getPropertyValue('--nwb-font-zh')]); } catch { /* 载不到就按回退字体排 */ }
+    try { await loadUsedFonts([getComputedStyle(measure).fontFamily, getComputedStyle(root).getPropertyValue('--nwb-font-zh'), getComputedStyle(root).getPropertyValue('--nwb-ruby-font')]); } catch { /* 载不到就按回退字体排 */ }
     if (ticket !== layoutTicket) return;
     try { await document.fonts.ready; } catch { /* 没有字体接口就直接排 */ }
     if (ticket !== layoutTicket) return;
@@ -1531,7 +1553,8 @@ export function createBookReader(ctx) {
      一级页上的切换（主题、字号、模式、方向）原地改，不重画，分段控件的滑块才滑得起来。 */
   const SET_PAGES = ['layout', 'themes', 'keys'];
   const sub = { level: 1, page: 'layout', slide: null };
-  const entryRow = (attr, icon, title, help) => `<button type="button" class="nwb-mg-entry" ${attr}>${icon}<span><b>${esc(title)}</b><small>${esc(help)}</small></span>${ICONS.next}</button>`;
+  /* 一级页上的入口只写名字，说明放悬停提示：省下的高度给「文字」 */
+  const entryChip = (attr, icon, title, help) => `<button type="button" class="nwb-mg-entry nwb-aa-entry" ${attr} title="${esc(help)}">${icon}<span><b>${esc(title)}</b></span>${ICONS.next}</button>`;
   const themeTitle = theme => `${themeName(theme, ctx.locale)} · ${theme.id.startsWith('c:') ? t.mine : theme.source[ctx.locale] || theme.source.zh}`;
   const seg = (name, values, labels, extra = {}) => segHtml({ esc, attrs: `data-nwb-set="${name}"`, value: prefs[name], label: extra.label,
     items: values.map(value => ({ value, label: labels[value], icon: extra.icons?.[value] })) });
@@ -1540,20 +1563,81 @@ export function createBookReader(ctx) {
     items: values.map(value => ({ value: String(value), label: labels[value] })) });
   const switchRow = (attr, checked, title, note) => `<label class="nwb-toggle"><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" ${attr} ${checked ? 'checked' : ''}></label>`;
 
+  /* ---------- Aa 一级的「文字」：正文 / 注音 / 译文 ----------
+     2026-12-14 店主：「假名注音的各种东西都设置不了 正文字体也是设置不了」。字体原来藏在二级「排版与字体」最底下，选单展开在看不见的地方；
+     注音、译文的大小根本没有设置。现在一打开 Aa 就是三行，每行「名字 | 字体 | 大小」，改了马上重排，存在阅读设置里。
+     正文是排在前面的那种语言（日中、只看日文 = 日文；中日、只看中文 = 中文），译文是另一种；注音的字体「自动」= 跟它下面的日文一样 */
+  const textRoles = () => { const main = prefs.lang === 'zh' || prefs.lang === 'zhja' ? 'zh' : 'ja'; return { main, tr: main === 'ja' ? 'zh' : 'ja' }; };
+  const oneLanguage = () => prefs.lang === 'ja' || prefs.lang === 'zh';
+  const chipFont = lang => lang === 'ruby' && prefs.fonts.ruby === 'auto' ? fontStack(prefs.fonts.ja, 'ja', system) : fontStack(prefs.fonts[lang], lang, system);
+  const percent = value => Math.round(value * 100) + '%';
+  /* 每一行的大小：正文是当前模式的字号（px，和以前的 A− / A+ 同一个设置），注音、译文是相对正文的比例 */
+  const TEXT_STEPS = {
+    main: { attr: 'data-nwb-font-step', out: 'data-nwb-font-out', now: () => layout().size, range: () => LAYOUT_RANGE.size, show: value => value + 'px' },
+    ruby: { attr: 'data-nwb-ruby-step', out: 'data-nwb-ruby-out', now: () => prefs.ruby.scale, range: () => TEXT_RANGE.ruby, show: percent },
+    tr: { attr: 'data-nwb-tr-step', out: 'data-nwb-tr-out', now: () => prefs.trScale, range: () => TEXT_RANGE.tr, show: percent },
+  };
+  function textSection() {
+    const roles = textRoles();
+    const row = (key, lang) => {
+      const step = TEXT_STEPS[key], [min, max] = step.range(), now = step.now(), name = t.text[key];
+      const off = key === 'ruby' ? !prefs.ruby.show : key === 'tr' && oneLanguage();
+      const lead = key === 'ruby' ? '' : `<small data-nwb-text-lang>${esc(t.langNames[lang])}</small>`;
+      return `<div class="nwb-text-row" data-nwb-text-row="${key}"${off ? ' data-off' : ''}${key === 'tr' && off ? ` title="${esc(t.trHidden)}"` : ''}><span><b>${esc(name)}</b>${lead}</span>
+        <button type="button" class="nwb-font-current" data-nwb-font-open="${lang}" aria-expanded="false" aria-label="${esc(t.textFont(name))}" style="font-family:${esc(chipFont(lang))}" ${off ? 'disabled' : ''}>${esc(fontName(prefs.fonts[lang], lang))}</button>
+        <div class="nwb-stepper" role="group" aria-label="${esc(t.textSize(name))}"><button type="button" ${step.attr}="-1" aria-label="${esc(name)} · ${esc(t.smaller)}" title="${esc(t.smaller)}" ${off || now <= min ? 'disabled' : ''}><span class="nwb-a-small">A</span></button><output ${step.out}>${step.show(now)}</output><button type="button" ${step.attr}="1" aria-label="${esc(name)} · ${esc(t.larger)}" title="${esc(t.larger)}" ${off || now >= max ? 'disabled' : ''}><span class="nwb-a-large">A</span></button></div></div>`;
+    };
+    return `<section class="nwb-text" data-nwb-text><div class="nwb-aa-line"><h3 title="${esc(t.sizeOf(t.views[prefs.view]))}">${esc(t.textTitle)}</h3>
+        <label class="nwb-aa-switch"><span>${esc(t.rubyShow)}</span><input type="checkbox" class="switch" role="switch" data-nwb-ruby-show ${prefs.ruby.show ? 'checked' : ''}></label></div>
+      <div class="nwb-text-rows">${row('main', roles.main)}${row('ruby', 'ruby')}${row('tr', roles.tr)}</div>
+      <div class="nwb-font-pick" data-nwb-font-pick hidden></div></section>`;
+  }
+  /* 原地同步「文字」三行（不重画：字体选单开着、焦点在按钮上都留着） */
+  function syncText() {
+    const section = drawer.querySelector('[data-nwb-text]');
+    if (!section) return;
+    const roles = textRoles();
+    const show = section.querySelector('[data-nwb-ruby-show]');
+    show.checked = prefs.ruby.show;
+    for (const key of ['main', 'ruby', 'tr']) {
+      const row = section.querySelector(`[data-nwb-text-row="${key}"]`), step = TEXT_STEPS[key], [min, max] = step.range(), now = step.now();
+      const lang = key === 'ruby' ? 'ruby' : roles[key], off = key === 'ruby' ? !prefs.ruby.show : key === 'tr' && oneLanguage();
+      const chip = row.querySelector('[data-nwb-font-open]');
+      chip.dataset.nwbFontOpen = lang;
+      chip.textContent = fontName(prefs.fonts[lang], lang);
+      chip.style.fontFamily = chipFont(lang);
+      chip.disabled = off;
+      const tag = row.querySelector('[data-nwb-text-lang]');
+      if (tag) tag.textContent = t.langNames[lang];
+      row.toggleAttribute('data-off', off);
+      if (key === 'tr') { if (off) row.title = t.trHidden; else row.removeAttribute('title'); }
+      row.querySelector(`[${step.out}]`).value = step.show(now);
+      row.querySelector(`[${step.attr}="-1"]`).disabled = off || now <= min;
+      row.querySelector(`[${step.attr}="1"]`).disabled = off || now >= max;
+    }
+    const pick = section.querySelector('[data-nwb-font-pick]');
+    if (!pick.hidden) {
+      const lang = pick.dataset.lang, chip = section.querySelector(`[data-nwb-font-open="${lang}"]`);
+      if (!chip || chip.disabled) closeFontPick();
+      else for (const item of pick.querySelectorAll('[data-nwb-font-id]')) item.setAttribute('aria-pressed', String(item.dataset.nwbFontId === prefs.fonts[lang]));
+    }
+  }
+  function closeFontPick() {
+    const pick = drawer.querySelector('[data-nwb-font-pick]');
+    if (pick) pick.hidden = true;
+    for (const chip of drawer.querySelectorAll('[data-nwb-font-open]')) chip.setAttribute('aria-expanded', 'false');
+  }
+
   function rootPage() {
-    const L = layout();
-    const [min, max] = LAYOUT_RANGE.size;
     const dark = THEMES.findIndex(theme => theme.dark);
     const swatch = (theme, i) => `<button type="button" class="nwb-swatch" data-nwb-theme="${esc(theme.id)}" aria-pressed="${prefs.theme === theme.id}" title="${esc(themeTitle(theme))}" aria-label="${esc(themeName(theme, ctx.locale))}" style="${themeVars(theme)}"${i === dark ? ' data-gap' : ''}><span lang="ja">あ</span></button>`;
     return `<section><div class="nwb-aa-line"><h3>${esc(t.theme)}</h3><span class="nwb-aa-value" data-nwb-theme-now>${esc(themeName(currentTheme(), ctx.locale))}</span></div>
         <div class="nwb-swatches" role="group" aria-label="${esc(t.theme)}">${[...THEMES, ...prefs.themes].map(swatch).join('')}</div></section>
-      <section class="nwb-aa-line"><h3 title="${esc(t.sizeOf(t.views[prefs.view]))}">${esc(t.fields.size)}</h3>
-        <div class="nwb-stepper" role="group" aria-label="${esc(t.fields.size)}"><button type="button" data-nwb-font-step="-1" aria-label="${esc(t.smaller)}" title="${esc(t.smaller)}" ${L.size <= min ? 'disabled' : ''}><span class="nwb-a-small">A</span></button>
-          <output data-nwb-font-out>${L.size}px</output><button type="button" data-nwb-font-step="1" aria-label="${esc(t.larger)}" title="${esc(t.larger)}" ${L.size >= max ? 'disabled' : ''}><span class="nwb-a-large">A</span></button></div></section>
+      ${textSection()}
       <section><h3>${esc(t.view)}</h3>${seg('view', VIEWS, t.views, { label: t.view, icons: { book: ICONS.view_book, flow: ICONS.view_flow, doc: ICONS.view_doc } })}
         <p class="nwb-note nwb-seg-note" data-nwb-view-note>${esc(t.viewNotes[prefs.view])}</p>
         <div class="nwb-aa-pair"><div><h3>${esc(t.writing)}</h3>${seg('writing', ['h', 'v'], t.writings, { label: t.writing })}</div><div><h3>${esc(t.turn)}</h3>${seg('turn', ['rtl', 'ltr'], t.turns, { label: t.turn })}</div></div></section>
-      <section class="nwb-aa-more">${entryRow('data-nwb-page="layout"', ICONS.layout, t.layoutPage, t.layoutHelp)}${entryRow('data-nwb-page="themes"', ICONS.palette, t.themeAll, t.themeAllHelp(prefs.themes.length))}</section>
+      <section class="nwb-aa-more">${entryChip('data-nwb-page="layout"', ICONS.layout, t.layoutPage, t.layoutHelp)}${entryChip('data-nwb-page="themes"', ICONS.palette, t.themeAll, t.themeAllHelp(prefs.themes.length))}</section>
       <div class="nwb-aa-foot"><button type="button" class="nwb-link" data-nwb-goto-bilingual>${ICONS.megulit}<span>${esc(t.bilingualMoved)}</span></button><button type="button" class="nwb-link" data-nwb-page="keys">${ICONS.keys}<span>${esc(t.keys)}</span></button></div>`;
   }
 
@@ -1565,8 +1649,6 @@ export function createBookReader(ctx) {
       return `<div class="nwb-field" data-nwb-field="${key}"><span>${esc(label)}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${L[key]}" aria-label="${esc(label)}"><output>${fmt(key, L[key])}</output>
         <button type="button" class="nwb-icon nwb-mini" data-nwb-reset="${key}" aria-label="${esc(t.reset)} · ${esc(label)}" title="${esc(t.reset)}" ${L[key] === LAYOUT_DEFAULTS[prefs.view][key] ? 'disabled' : ''}>${ICONS.reset}</button></div>`;
     };
-    const fontRow = lang => `<div class="nwb-font" data-nwb-font="${lang}"><span>${esc(lang === 'ja' ? t.fontJa : t.fontZh)}</span>
-      <button type="button" class="nwb-font-current" data-nwb-font-open="${lang}" style="font-family:${esc(fontStack(prefs.fonts[lang], lang, system))}">${esc(fontName(prefs.fonts[lang]))}</button></div>`;
     /* 每屏页数（书本：自动 / 单页 / 双页；普通文档：自动 / 一到四页）和普通文档的翻页步长 */
     const colsRow = () => {
       const list = PAGE_COLUMNS[prefs.view];
@@ -1587,9 +1669,7 @@ export function createBookReader(ctx) {
     };
     return `<section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${sizeRow()}${colsRow()}${Object.keys(LAYOUT_RANGE).map(field).join('')}
         ${switchRow('data-nwb-bi-check="indent"', prefs.indent, w.prefs.indent, t.indentNote)}
-        <button type="button" class="nwb-btn nwb-wide" data-nwb-reset-all>${ICONS.reset}<span>${esc(t.resetAll)}</span></button></section>
-      <section><h3>${esc(t.fonts)}</h3>${fontRow('ja')}${fontRow('zh')}<div class="nwb-font-pick" data-nwb-font-pick hidden></div>
-        <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>`;
+        <button type="button" class="nwb-btn nwb-wide" data-nwb-reset-all>${ICONS.reset}<span>${esc(t.resetAll)}</span></button></section>`;
   }
 
   function themesPage() {
@@ -1623,12 +1703,11 @@ export function createBookReader(ctx) {
   function repaintSub() {
     const page = drawer.querySelector('[data-nwb-set-sub]');
     if (!page) return;
-    const scroll = page.scrollTop, pickLang = page.querySelector('[data-nwb-font-pick]:not([hidden])')?.dataset.lang;
+    const scroll = page.scrollTop;
     page.innerHTML = subPage(sub.page);
     page.scrollTop = scroll;
     placeSegs(page, true);
     paintSizeNow();
-    if (pickLang) paintFontPick(pickLang);
   }
   function openSub(page) {
     if (!SET_PAGES.includes(page) || drawer.dataset.kind !== 'settings') return;
@@ -1715,15 +1794,9 @@ export function createBookReader(ctx) {
     const set = (selector, value) => { const node = drawer.querySelector(selector); if (node) node.textContent = value; };
     set('[data-nwb-theme-now]', themeName(currentTheme(), ctx.locale));
     set('[data-nwb-view-note]', t.viewNotes[prefs.view]);
-    const out = drawer.querySelector('[data-nwb-font-out]');
-    if (out) {
-      const [min, max] = LAYOUT_RANGE.size;
-      out.value = layout().size + 'px';
-      drawer.querySelector('[data-nwb-font-step="-1"]').disabled = layout().size <= min;
-      drawer.querySelector('[data-nwb-font-step="1"]').disabled = layout().size >= max;
-      const head = out.closest('.nwb-aa-line')?.querySelector('h3');
-      if (head) head.title = t.sizeOf(t.views[prefs.view]);
-    }
+    syncText();
+    const head = drawer.querySelector('[data-nwb-text] h3');
+    if (head) head.title = t.sizeOf(t.views[prefs.view]);
     const one = prefs.lang === 'ja' || prefs.lang === 'zh';
     set('[data-nwb-lang-note]', t.langNotes[prefs.lang]);
     set('[data-nwb-mode-note]', one ? t.weightOne : t.weightNotes[prefs.mode]);
@@ -1738,8 +1811,8 @@ export function createBookReader(ctx) {
       if (toggle) toggle.checked = source.fallback;
     }
   }
-  function fontName(id) {
-    if (!id || id === 'auto') return t.auto;
+  function fontName(id, lang) {
+    if (!id || id === 'auto') return lang === 'ruby' ? t.rubyAuto : t.auto;
     if (id.startsWith('imp:')) return id.slice(4).replace(/^MeguLit · /, '');
     if (id.startsWith('sys:')) return id.slice(4);
     return BUNDLED.find(font => font.id === id)?.label || id;
@@ -1747,7 +1820,11 @@ export function createBookReader(ctx) {
   async function paintFontPick(lang) {
     const pick = drawer.querySelector('[data-nwb-font-pick]');
     if (!pick) return;
-    if (pick.dataset.lang === lang && !pick.hidden) { pick.hidden = true; return; }
+    if (pick.dataset.lang === lang && !pick.hidden) { closeFontPick(); return; }
+    const chip = drawer.querySelector(`[data-nwb-font-open="${lang}"]`);
+    if (!chip || chip.disabled) return;
+    chip.closest('.nwb-text-row').after(pick);
+    for (const other of drawer.querySelectorAll('[data-nwb-font-open]')) other.setAttribute('aria-expanded', String(other === chip));
     pick.dataset.lang = lang;
     pick.hidden = false;
     const mine = await importedFonts();
@@ -1760,10 +1837,11 @@ export function createBookReader(ctx) {
         [t.imported, mine.map(name => ({ id: 'imp:' + name, label: name.replace(/^MeguLit · /, ''), stack: `"${name}"` })).filter(keep)],
         [t.system, system.map(font => ({ id: font.id, label: font.label, stack: font.stack })).filter(keep)],
       ].filter(([, list]) => list.length);
-      list.innerHTML = (needle ? '' : item('auto', t.auto, AUTO_FONT[lang])) + groups.map(([title, entries]) => `<h4>${esc(title)}</h4>${entries.map(entry => item(entry.id, entry.label, entry.stack)).join('')}`).join('')
+      list.innerHTML = (needle ? '' : item('auto', fontName('auto', lang), lang === 'ruby' ? fontStack(prefs.fonts.ja, 'ja', system) : AUTO_FONT[lang])) + groups.map(([title, entries]) => `<h4>${esc(title)}</h4>${entries.map(entry => item(entry.id, entry.label, entry.stack)).join('')}`).join('')
         + (groups.length || !needle ? '' : `<h4>${esc(t.noFont)}</h4>`);
     };
-    pick.innerHTML = `<input type="search" class="nwb-find" placeholder="${esc(t.findFont)}" aria-label="${esc(t.findFont)}" spellcheck="false"><div class="nwb-font-list"></div>`;
+    pick.innerHTML = `<input type="search" class="nwb-find" placeholder="${esc(t.findFont)}" aria-label="${esc(t.findFont)}" spellcheck="false"><div class="nwb-font-list"></div>
+      <label class="nwb-link nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label>`;
     const list = pick.querySelector('.nwb-font-list');
     pick.querySelector('input').oninput = event => paint(event.target.value.trim().toLowerCase());
     paint('');
@@ -1826,6 +1904,13 @@ export function createBookReader(ctx) {
       if (size === layout().size) return;
       layout().size = size;
       changed('look', false);
+    } else if (target.dataset.nwbRubyStep || target.dataset.nwbTrStep) {
+      const key = target.dataset.nwbRubyStep ? 'ruby' : 'tr', [min, max, step] = TEXT_RANGE[key], now = TEXT_STEPS[key].now();
+      const next = Math.round(Math.min(max, Math.max(min, now + step * Number(target.dataset.nwbRubyStep || target.dataset.nwbTrStep))) * 100) / 100;
+      if (next === now) return;
+      if (key === 'ruby') prefs.ruby.scale = next;
+      else prefs.trScale = next;
+      changed('look', false);
     }
     else if (target.dataset.nwbGo != null) { closeDrawer(); ctx.onChapter(Number(target.dataset.nwbGo)); }
     else if (target.dataset.nwbPair != null) { closeDrawer(); ctx.onPair(target.dataset.nwbPair); }
@@ -1872,8 +1957,9 @@ export function createBookReader(ctx) {
     } else if (target.dataset.nwbFontOpen) paintFontPick(target.dataset.nwbFontOpen);
     else if (target.dataset.nwbFontId) {
       const lang = drawer.querySelector('[data-nwb-font-pick]').dataset.lang;
+      if (prefs.fonts[lang] === target.dataset.nwbFontId) return;
       prefs.fonts[lang] = target.dataset.nwbFontId;
-      changed('look');
+      changed('look', false);
     } else if (target.dataset.nwbTheme) {
       if (prefs.theme === target.dataset.nwbTheme) return;
       prefs.theme = target.dataset.nwbTheme;
@@ -1956,16 +2042,22 @@ export function createBookReader(ctx) {
   on(drawer, 'change', async event => {
     const input = event.target;
     if (input.matches('[data-nwb-fallback]')) ctx.setFallback?.(input.checked);
+    else if (input.matches('[data-nwb-ruby-show]')) {
+      prefs.ruby.show = input.checked;
+      changed('look', false);
+    }
     else if (input.dataset.nwbBiCheck) {
       prefs[input.dataset.nwbBiCheck] = input.checked;
       changed('content', false);
     } else if (input.matches('[data-nwb-font-file]') && input.files?.[0]) {
       try {
         const family = await importFont(input.files[0]);
-        const lang = drawer.querySelector('[data-nwb-font-pick]')?.dataset.lang || 'ja';
+        const lang = drawer.querySelector('[data-nwb-font-pick]')?.dataset.lang || textRoles().main;
         prefs.fonts[lang] = 'imp:' + family;
         ctx.toast?.(t.importedOne(family.replace(/^MeguLit · /, '')));
-        changed('look');
+        changed('look', false);
+        closeFontPick();
+        paintFontPick(lang);
       } catch { ctx.toast?.(t.importFailed); }
       input.value = '';
     }

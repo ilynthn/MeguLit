@@ -65,7 +65,7 @@ test('choice colours follow selected state and the OCR preview never claims a ch
 test('generated Alt+T keeps neutral work status, independent colour folds and a bounded log first paint',()=>{
  const module=name=>fs.readFileSync(path.join(__dirname,'../web/reader/modules',name+'.js'),'utf8');
  const header=module('game-style-sync-ui'),menu=module('menu-layout'),log=module('backlog'),interaction=module('interaction');
- assert.match(header,/使用已保存设置/);assert.doesNotMatch(header,/当前正在使用「\{game\}」/);
+ assert.match(header,/已保存 · \{time\}/);assert.doesNotMatch(header,/当前正在使用「\{game\}」/);
  assert.match(menu,/已读 \/ 未读设置/);assert.match(menu,/已选 \/ 未选设置/);
  assert.match(log,/matched\.slice\(-pageSize\)/);assert.match(log,/pageSize=20/);
  assert.match(interaction,/maxWait=700/);assert.match(log,/\},220\)/);

@@ -20,7 +20,8 @@
  // the other two). Old saves held one shared set: each panel starts from it.
  const PANELS=['menu','log','card'],PANEL_KEYS=['blur','dim','saturate','alpha','radius','border','glassBlur','glassDim','glassSaturate'];
  const LOOK_PANELS=[['menu','menuSurface'],['log','logSurface'],['card','cardSurface']],LOOK_MODES=[['image','modeImage'],['glass','modeGlass'],['both','modeBoth'],['plain','modePlain']];
- const pictureLimit=48,highlightStart=40,pictureInkTint=10;
+ /* 2026-12-14: the picture surface is opaque (reader-panels.js), so a picture at full strength must itself stay at or below 64: the muted ink on the tinted chips and glass controls (which lighten what is under them) keeps 4.5:1 */
+ const pictureLimit=64,highlightStart=54,pictureInkTint=10;
  {const old=gcfg.panels||{},next={};for(const p of PANELS){next[p]={};for(const k of PANEL_KEYS){const v=Number(old[p]?.[k]??gcfg[k]??gameDefaults[k]);next[p][k]=Number.isFinite(v)?v:gameDefaults[k];
   }}gcfg.panels=next;}
  const T={
@@ -264,7 +265,8 @@
   const root=document.documentElement;
   root.classList.toggle('megulit-glass',!!(preview||image)&&cfg.glass);
   const shown=preview?preview.src:image,crop=preview?preview.crop:cfg.crop;root.classList.toggle('megulit-has-bg',!!shown);
-  layer.style.backgroundImage=shown?'url("'+shown+'")':'';place(shown,crop);
+  /* the picture is a data URL of several MB: given to the style only when it changes (paint() runs with every slider step) */
+  if(layer.__shown!==shown){layer.__shown=shown;layer.style.backgroundImage=shown?'url("'+shown+'")':'';}place(shown,crop);
   // Dimming is a dark overlay drawn over the picture; blur and saturation are filters on the picture itself.
   layer.style.filter=image?'blur('+cfg.blur+'px) saturate('+cfg.saturate+'%) brightness('+(100-cfg.dim)+'%)':'';
   root.style.setProperty('--megulit-glass-blur',cfg.glassBlur+'px');root.style.setProperty('--megulit-glass-alpha',String(cfg.glassAlpha/100));
@@ -334,16 +336,35 @@
     if(!safe)throw Error('Panel picture could not be encoded');
     readable=URL.createObjectURL(safe);const prepared=new Image();prepared.src=readable;await prepared.decode();
    }
-   return {url,readable,peak,tint};
+   return {url,readable,peak,tint,w,h};
   }catch(error){revokePicture({url,readable});throw error;}
  }
+ /* 2026-12-14 (owner: 「调整 alt+t 菜单非常卡 很卡」): baking a panel picture costs 150-200 ms of this page's time (the canvas, two PNG
+    encodes and a pass over every pixel), and it ran at every pause of a drag on 背景模糊 / 背景变暗 / 饱和度. While a slider is held
+    (b.pictureLive) nothing is baked: the panel shows the picture it has, and a CSS filter on that layer adds what the slider changed
+    since (a further blur adds in quadrature; a lighter blur than the baked one starts from the original picture). One bake follows
+    on release and takes the filter's place. */
+ const LIVE_LAYERS={menu:'.megulit-cn-dialog>.megulit-menu-bg>i',log:'.megulit-backlog>.megulit-menu-bg>i',card:'.megulit-selection-card>.megulit-menu-bg>i'};
+ function showLive(p,v,base,picture,source){
+  for(const el of document.querySelectorAll(LIVE_LAYERS[p])){
+   const W=el.offsetWidth,H=el.offsetHeight;if(!W||!H||!picture?.w)continue;
+   const s=Math.max(W/picture.w,H/picture.h),cover=picture.w*s,px=b=>Math.max(0,Number(b)||0)*.8*cover/640;
+   const sharper=Number(v.blur)<Number(base.blur),blur=sharper?px(v.blur):Math.sqrt(Math.max(0,px(v.blur)**2-px(base.blur)**2)),pad=Math.ceil(blur*2);
+   const bright=sharper?(100-v.dim)/100:(100-v.dim)/Math.max(1,100-base.dim),sat=sharper?v.saturate/100:v.saturate/Math.max(1,base.saturate);
+   const st=el.style;st.setProperty('filter',`blur(${blur.toFixed(2)}px) brightness(${bright.toFixed(4)}) saturate(${sat.toFixed(4)})`,'important');
+   st.setProperty('inset',-pad+'px','important');st.setProperty('background-size',`${cover.toFixed(1)}px ${(picture.h*s).toFixed(1)}px`,'important');
+   if(sharper){if(el.__liveSource!==source){el.__liveSource=source;st.setProperty('background-image','url("'+source+'")','important');}}
+   else if(el.__liveSource){el.__liveSource=null;st.removeProperty('background-image');}
+  }
+ }
+ function clearLive(p){for(const el of document.querySelectorAll(LIVE_LAYERS[p])){el.__liveSource=null;for(const k of ['filter','inset','background-size','background-image'])el.style.removeProperty(k);}}
  function dropPanelImages(){
   const used=new Set(Object.values(panelKeys));
   for(const [key,picture] of panelImages)if(!used.has(key)){revokePicture(picture);panelImages.delete(key);}
  }
  function showPanelPicture(p,key,picture){
   const root=document.documentElement,prefix='--megulit-'+p+'-';
-  panelKeys[p]=key;
+  panelKeys[p]=key;clearLive(p);
   if(picture){
    root.style.setProperty(prefix+'image','url("'+picture.url+'")');
    root.style.setProperty(prefix+'readable-image','url("'+picture.readable+'")');
@@ -360,7 +381,10 @@
   if(!source){pictureSource='';for(const p of PANELS)showPanelPicture(p,'');dropPanelImages();return;}
   if(source!==pictureSource){pictureSource=source;sourceVersion++;}
   const keys=PANELS.map(p=>{const {blur,dim,saturate}=settings[p];return [sourceVersion,blur,dim,saturate].join('|');});
-  if(PANELS.every((p,i)=>panelKeys[p]===keys[i])){dropPanelImages();return;}
+  if(PANELS.every((p,i)=>panelKeys[p]===keys[i])){for(const p of PANELS)clearLive(p);dropPanelImages();return;}
+  if(b.pictureLive){let all=true;for(const [i,p] of PANELS.entries()){if(panelKeys[p]===keys[i]){clearLive(p);continue;}const was=(panelKeys[p]||'').split('|'),picture=panelImages.get(panelKeys[p]);
+    if(!picture||was[0]!==String(sourceVersion)){all=false;continue;}showLive(p,settings[p],{blur:was[1],dim:was[2],saturate:was[3]},picture,source);}
+   if(all)return;}
   menuTimer=setTimeout(async()=>{
    try{
     const img=new Image();img.src=source;await img.decode();
@@ -408,7 +432,7 @@
    {});}catch{}image='';cfg={...defaults};save();refreshMenu();};
   actions.append(adjust,pick,clear);
   const slider=(k,min,max)=>{const box=el('div','megulit-bg-range');const i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.bgKey=k;i.oninput=()=>{
-   cfg[k]=Number(Number(i.value).toFixed(3));save();refreshMenu();};box.append(i,el('output'));return row(k,box);};
+   cfg[k]=Number(Number(i.value).toFixed(2));save();refreshMenu();};box.append(i,el('output'));return row(k,box);};
   // The app's own switch: only the switch toggles, the label text does not.
   const sw=el('label','switch svelte-1u31gb4'),gi=el('input','svelte-1u31gb4');gi.type='checkbox';gi.dataset.bgKey='glass';gi.onchange=()=>{cfg.glass=gi.checked;
    save();};sw.append(gi,el('span','switch-track svelte-1u31gb4'));
@@ -432,7 +456,7 @@
   const row=(copy,control)=>{const r=el('div','setting-row svelte-1u31gb4'),l=el('div','setting-label svelte-1u31gb4'),s=el('span');s.dataset.bgCopy=copy;l.append(s);
    r.append(l,control);return r;};
   const slider=(p,k,min,max)=>{const range=el('div','megulit-bg-range'),i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
-   i.oninput=()=>{gcfg.panels[p][k]=Number(Number(i.value).toFixed(3));saveGame();};range.append(i,el('output'));return row(k,range);};
+   i.oninput=()=>{gcfg.panels[p][k]=Number(Number(i.value).toFixed(2));saveGame();};range.append(i,el('output'));return row(k,range);};
   // The app's own switch: on = a separate picture for in-game panels, off = follow the home picture.
   const sw=el('label','switch svelte-1u31gb4'),ci=el('input','svelte-1u31gb4');ci.type='checkbox';ci.dataset.gameKey='custom';ci.onchange=()=>{gcfg.custom=ci.checked;
    saveGame();};sw.append(ci,el('span','switch-track svelte-1u31gb4'));
@@ -479,7 +503,7 @@
   const slider=(p,k)=>{const [min,max]=LOOK_RANGES[k],row=el('div','setting-row megulit-look-row'),range=el('div','megulit-bg-range'),i=el('input'),value=el('label','megulit-look-num'),n=el('input'),u=el('span');
    i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
    n.type='number';n.min=min;n.max=max;n.step=1;n.inputMode='numeric';n.dataset.numPanel=p;n.dataset.numKey=k;u.textContent=unit(k);
-   const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshGameMenu();return;}v=Math.min(max,Math.max(min,v));gcfg.panels[p][k]=Number(v.toFixed(3));saveGame();};
+   const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshGameMenu();return;}v=Math.min(max,Math.max(min,v));gcfg.panels[p][k]=Number(v.toFixed(2));saveGame();};
    i.oninput=()=>set(i.value);n.onchange=()=>set(n.value===''?NaN:n.value);
    /* Enter applies the typed value at once; change alone waits for the field to lose focus. */
    n.onkeydown=e=>{if(e.key==='Enter'){set(n.value===''?NaN:n.value);n.select();}};
@@ -559,7 +583,7 @@
    const css=getComputedStyle(document.documentElement);
    /* moving the 外观 page reloads the frame: what was asked of the page it had never answers, so stop waiting when it goes (its load asks again) */
    const win=own.contentWindow,gone=new Promise(r=>win.addEventListener('pagehide',r,{once:true})),hold=p=>Promise.race([p,gone]);
-   await hold(view.apply({scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}}));
+   await hold(view.apply({live:!!b.pictureLive,scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}}));
    await hold(view.cells(L.cells));if(own===frame&&own.contentWindow?.__megulitPanelPreview===view)own.dataset.ready='';}}finally{busy=false;}};
   /* moveBefore keeps the frame's document; without it (Chromium before 133) a move reloads it, so the page goes with the menu as before */
   const keep=typeof Element.prototype.moveBefore==='function';
@@ -651,7 +675,10 @@
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');
    const over=group.querySelector('.megulit-look-choice-over'),text=t('choiceSample'),ruby=t('choiceSampleRuby'),at=text.indexOf('一緒'),key=text+'|'+ruby;
    if(over.dataset.text!==key){over.dataset.text=key;over.replaceChildren(document.createTextNode(text.slice(0,at)));const r=document.createElement('ruby');r.append('一緒');const rt=document.createElement('rt');rt.textContent=ruby;r.append(rt);over.append(r,text.slice(at+2));}
-   /* the copy's furigana pushes its text down: line its text up with the game's, then the offsets move only the furigana */
+   /* the copy's furigana pushes its text down: line its text up with the game's, then the offsets move only the furigana.
+      Measured only on its own page: on another page it has no geometry, and measuring there made every slider step of 外观 lay out
+      the menu once more (mountTab measures it again when its page is shown) */
+   const page=group.closest('[data-menu-category]'),menuTab=group.closest('dialog')?.dataset.menuTab;if(page&&menuTab&&page.dataset.menuCategory!==menuTab)continue;
    const base=document.createRange(),gameRange=document.createRange(),gameNode=group.querySelector('.megulit-look-choice-game').firstChild,baseNode=over.querySelector('ruby').firstChild;
    if(gameNode&&baseNode&&gameNode.textContent.indexOf('一緒')>=0){gameRange.setStart(gameNode,gameNode.textContent.indexOf('一緒'));gameRange.setEnd(gameNode,gameNode.textContent.indexOf('一緒')+1);base.setStart(baseNode,0);base.setEnd(baseNode,1);
     const g=gameRange.getBoundingClientRect(),o=base.getBoundingClientRect();if(g.height&&o.height){over.style.left=((parseFloat(over.style.left)||0)+g.left-(o.left-num(p.choiceRubyX,0)))+'px';over.style.top=((parseFloat(over.style.top)||0)+g.top-(o.top-num(p.choiceRubyY,0)))+'px';}}
@@ -776,9 +803,14 @@
  addEventListener('megulit-language-change',()=>{refreshMenu();refreshGameMenu();});
  load();
 
- b.hostRefreshAppearance=async()=>{
+ /* the menu's own sliders: held, their picture effects show live (showLive); let go, the picture is baked once */
+ document.addEventListener('pointerdown',e=>{if(e.button===0&&e.target?.matches?.('.megulit-cn-dialog input[type=range][data-game-key]'))b.pictureLive=true;},true);
+ const letGo=()=>{if(!b.pictureLive)return;b.pictureLive=false;saveGame();};
+ document.addEventListener('pointerup',letGo,true);document.addEventListener('pointercancel',letGo,true);addEventListener('blur',letGo);
+ /* pictures:false (the cards' page handing over slider values only): the pictures are the ones already loaded, not asked for again */
+ b.hostRefreshAppearance=async({pictures=true}={})=>{
   cfg={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')};gcfg={...gameDefaults,...JSON.parse(localStorage.getItem(GAME_KEY)||'{}')};
   const old=gcfg.panels||{},next={};for(const p of PANELS){next[p]={};for(const k of PANEL_KEYS){const v=Number(old[p]?.[k]??gcfg[k]??gameDefaults[k]);next[p][k]=Number.isFinite(v)?v:gameDefaults[k];
-   }}gcfg.panels=next;await load();glassReport();
+   }}gcfg.panels=next;if(pictures)await load();else{paint();refreshMenu();refreshGameMenu();}glassReport();
  };
 })();

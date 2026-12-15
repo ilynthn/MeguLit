@@ -32,6 +32,7 @@ const settingNames = {
  'source.stripCodes':'先从台词里去掉的引擎控制码',
  'source.embedGlyphPieces':'逐字排版、隐藏时整段清空的文本流',
  'source.firstGlyphSiblings':'同一钩子只发首次绘制字形的上下文改用整句兄弟流',
+ 'source.scriptStreamPick':'按剧本原文改选台词文本流',
  'source.scriptSpeakerCommentPrefix':'剧本注释里的角色名标记',
  'page.skipMergedTail':'快进合并文本只留最后几句（字数）',
  'source.siglusDbsNameColumn':'Siglus DBS 人名列编号',

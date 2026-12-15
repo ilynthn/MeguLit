@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 游戏库的主搜索框一个框搜所有（店主 2026-12-14：「我们的主要搜索框就可以直接集成searchgal啊或者我们的在线搜索啊 搜索可以同时调用这些才对
+   而且本地有的话也会在下面被同步搜」）。真实的服务和 web/ 在无头 Edge 里（临时数据目录，作品是虚构的）；外部网站那一路
+   （remote_game_library）由测试代答，不联网。查的是用户看得到的：本地结果立刻出来，停一下以后 SearchGal 和已接入的下载站
+   同时搜、各自一到就显示在胶囊下面，一路失败只占一行不打断别的；连续打字只搜最后那次；本地有结果时在线部分收成一行，本地
+   没有时自己展开；每个站一张卡只放三条，其余在抽屉里；没结果、出错的站收成底部一行；点结果走外部网站窗口原有的流程；
+   「在聚合搜索里看全部」带着同一个词打开聚合搜索。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+
+const MANY = ['', ' -After Story-', ' ファンディスク', ' OST', ' 設定資料集', ' HD', ' 体験版', ' ドラマCD', ' 特典', ' PSV', ' Switch', ' 英語版']
+  .map((tail, i) => ({ name: '月影の譚' + tail, url: 'https://example.invalid/k/' + i, direct: false }));
+/* SearchGal 分两批回：第一批一个站，第二批一个多结果的站、一个没结果的站、一个出错的站 */
+const pages = query => [
+  { groups: [{ name: '真红小站', tags: ['NoReq'], items: [{ name: query + '（生肉）', url: 'https://example.invalid/a.7z', direct: true }], error: null }],
+    total: 4, completed: 1, done: false, error: null, cursor: 'c1' },
+  { groups: [{ name: '鲲Galgame', tags: ['NoReq'], items: MANY, error: null }, { name: '月幕Galgame', tags: ['Login'], items: [], error: null },
+    { name: '量子ACG', tags: [], items: [], error: 'HTTP 503' }], total: 4, completed: 4, done: true, error: null, cursor: null }
+];
+
+async function openLibrary(t) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-online-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const db = require('../services/store.cjs').openStore(root);
+    for (const [id, title] of [['game-a', '霧の館の証言'], ['game-b', '春風のソナタ']]) {
+      db.prepare('INSERT INTO games(id,title,original,hidden_at) VALUES(?,?,?,?)').run(id, title, JSON.stringify({ library: { engine: 'KiriKiri' } }), null);
+    }
+    db.close();
+  }
+  const calls = [], state = { siteIndex: 'ok' };
+  const remote = async request => {
+    const op = request.operation;
+    if (op === 'aggregate_search' || op === 'search') calls.push([op, request.query ?? null, request.cursor ?? null, Date.now()]);
+    if (op === 'site_page') calls.push([op, request.url]);
+    switch (op) {
+      case 'list': return { libraries: [] };
+      case 'state': return { jobs: [], destination: 'Games' };
+      case 'groups': return { groups: ['games'] };
+      case 'sites': return { sites: [], accepted: true };
+      case 'aggregate_search': {
+        if (request.cursor) { await sleep(150); return state.second; }
+        const [first, second] = pages(request.query); state.second = second; return first;
+      }
+      case 'aggregate_cancel': return {};
+      case 'search':
+        if (state.siteIndex === 'down') throw Error('HOSTED_NETWORK');
+        await sleep(60);
+        return { items: [{ site: 'shinnku.com', libraryId: 'l1', path: '/zd/x.7z', title: request.query, version: 'original' }], errors: [], done: true, cursor: null };
+    }
+    return {};
+  };
+  const service = startService(root), real = service.call;
+  service.call = (request, ms) => request?.action === 'remote_game_library' ? remote(request) : real(request, ms);
+  let web, edge;
+  t.after(async () => { await edge?.stop(); web?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  web = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(125); }
+    assert.fail('没有等到：' + what + ' · ' + await edge.evaluate(`document.querySelector('[data-library-online]')?.outerHTML.slice(0, 600) || 'no panel'`).catch(() => ''));
+  };
+  await until('!!window.__megulitTest', '页面就绪');
+  return { edge, until, calls, state };
+}
+
+test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显示、失败一行、抽屉和收起的站、点结果走原流程、看全部带词进聚合搜索', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until, calls, state } = await openLibrary(t);
+  const type = text => edge.evaluate(`(()=>{const i=document.querySelector('#game-search');i.focus();i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()`);
+  const panel = "document.querySelector('.main [data-library-online]')";
+  const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(c=>c.dataset.memberId)";
+
+  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#game-search')", '游戏库');
+
+  /* 本地有结果：本地那张立刻在，在线还没发出去；停一下以后两路同时搜，只发搜索词 */
+  await type('霧の館');
+  assert.equal(calls.length, 0, '在线不随每个字发出去');
+  await until(`${cards}.join()==='game-a' && !!${panel} && !${panel}.hidden`, '本地的那部立刻筛出来，胶囊下面有在线那一行');
+  assert.equal(await edge.evaluate(`${panel}.dataset.state`), 'searching', '本地已经出来时在线还在等，不挡本地');
+  await until(`${panel}.dataset.state==='found'`, '在线结果到了');
+  const started = calls.filter(c => c[2] === null);
+  assert.deepEqual(started.map(c => [c[0], c[1]]).sort(), [['aggregate_search', '霧の館'], ['search', '霧の館']], 'SearchGal 和已接入的下载站同时搜，只发搜索词');
+  assert.ok(Math.abs(started[0][3] - started[1][3]) < 400, '两路是一起发出的，不是一路等另一路');
+  const folded = await edge.evaluate(`(()=>{const p=${panel},r=p.getBoundingClientRect(),pod=document.querySelector('.field-search').getBoundingClientRect();
+    return { open: p.hasAttribute('data-open'), below: r.top >= pod.bottom, status: p.querySelector('[data-lo-status]').textContent, local: ${cards} };})()`);
+  assert.deepEqual(folded, { open: false, below: true, status: '3 个站有结果', local: ['game-a'] }, '本地有结果时在线收成胶囊下面一行，本地结果不受影响');
+  await edge.evaluate(`${panel}.querySelector('[data-lo-toggle]').click();1`);
+  await until(`${panel}.hasAttribute('data-open')`, '点开在线结果');
+
+  /* 连续打字：只搜停下来的那次 */
+  calls.length = 0;
+  await type('月影');
+  await sleep(200);
+  await type('月影の');
+  await sleep(200);
+  await type('月影の譚');
+  await until(`${panel}.dataset.state==='found' && ${panel}.querySelectorAll('.ag-group').length===3`, '新词的结果');
+  assert.deepEqual(calls.filter(c => c[2] === null).map(c => c[1]), ['月影の譚', '月影の譚'], '打字途中的词没有发出去');
+
+  /* 本地没有：在线自己展开；每个站一张卡只放三条，其余在抽屉；没结果和出错的站收成底部一行 */
+  const open = await edge.evaluate(`(()=>{const p=${panel},kungal=p.querySelector('.ag-group[data-site="鲲Galgame"]');
+    const groups=[...p.querySelectorAll('.ag-group')],h=groups.map(g=>Math.round(g.getBoundingClientRect().height));
+    return { open: p.hasAttribute('data-open'), local: ${cards}.length, sites: groups.map(g=>g.dataset.site),
+      shown: [...kungal.querySelectorAll('.ag-items')][0].querySelectorAll('.ag-item').length, more: kungal.querySelector('[data-ag-more]').textContent.trim(),
+      drawer: kungal.querySelector('.ag-drawer').inert, even: new Set(h).size===1, quiet: p.querySelector('[data-ag-quiet] summary').textContent.trim(),
+      quietOpen: p.querySelector('[data-ag-quiet]').open };})()`);
+  assert.equal(open.local, 0);
+  assert.equal(open.open, true, '本地没有结果时在线部分自己展开');
+  assert.deepEqual(open.sites, ['鲲Galgame', '真红小站', 'shinnku.com'], '按结果多少和是否对得上排，最多的在前');
+  assert.deepEqual([open.shown, open.more, open.drawer], [3, '展开其余 9 条', true], '一张卡三条，其余收在抽屉里');
+  assert.equal(open.even, true, '卡片等高');
+  assert.deepEqual([open.quiet, open.quietOpen], ['1 个站没有结果 · 1 个站出错', false], '没结果和出错的站收成一行');
+  await edge.evaluate(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] [data-ag-more]').click();1`);
+  await until(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"]').hasAttribute('data-expanded') && !${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-drawer').inert`, '抽屉打开');
+
+  /* 点一条网页结果：走外部网站窗口原来的流程（这里已经同意过第三方提示），交给服务在 MeguLit 窗口里打开，不开系统浏览器 */
+  await edge.evaluate(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-item').click();1`);
+  await until(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-line').textContent.includes('已在 MeguLit 窗口中打开')`, '在 MeguLit 窗口打开');
+  assert.equal(calls.filter(c => c[0] === 'site_page').length, 1, 'the page went to the service, not a desktop command');
+
+  /* 一路失败：只占一行，另一路和本地照常 */
+  state.siteIndex = 'down';
+  await type('霧の館の');
+  await until(`${panel}.dataset.state==='found' && !${panel}.querySelector('[data-lo-fails]').hidden`, '失败的那一路');
+  const failed = await edge.evaluate(`(()=>({ fails: ${panel}.querySelector('[data-lo-fails]').textContent, sites: [...${panel}.querySelectorAll('.ag-group')].map(g=>g.dataset.site), local: ${cards} }))()`);
+  assert.equal(failed.fails, '已接入的下载站 这次没搜成，其他来源照常显示');
+  assert.deepEqual([failed.sites.includes('真红小站'), failed.sites.includes('shinnku.com'), failed.local], [true, false, ['game-a']], 'SearchGal 和本地结果照常');
+
+  /* 看全部：外部网站窗口直接进聚合搜索，框里是同一个词，已经在搜 */
+  await edge.evaluate(`${panel}.querySelector('[data-lo-all]').click();1`);
+  await until("document.querySelector('dialog.remote-games-dialog[open]')?.dataset.mode==='aggregate' && document.querySelector('dialog.remote-games-dialog .ag-group')", '聚合搜索');
+  assert.equal(await edge.evaluate("document.querySelector('dialog.remote-games-dialog [data-ag-query]').value"), '霧の館の');
+  await edge.evaluate("document.querySelector('dialog.remote-games-dialog').close();1");
+
+  /* 清空：在线那块收起 */
+  await type('');
+  await until(`!${panel} || ${panel}.hidden`, '清空后在线收起');
+});

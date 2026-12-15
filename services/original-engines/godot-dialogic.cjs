@@ -16,36 +16,41 @@ function region(file){
 function packs(dir){
  return kit.files(dir,{name:/\.(?:exe|pck)$/i}).filter(region);
 }
-function entries(file,characters=false){
+function entries(file){
  const {start,end}=region(file),h=kit.readAt(file,start,40);
  const version=h.readUInt32LE(4),flags=h.readUInt32LE(20);
- if(![2,3].includes(version)||flags&~2)return [];
+ if(![2,3].includes(version)||flags&~2)return null;
  const base=Number(h.readBigUInt64LE(24))+(version===3||flags&2?start:0);
  const index=start+(version===3?Number(h.readBigUInt64LE(32)):96);
- if(index<start+40||index+4>end||base>end)return [];
+ if(index<start+40||index+4>end||base>end)return null;
  const count=kit.readAt(file,index,4).readUInt32LE();
- if(!count||count>100000)return [];
+ if(!count||count>100000)return null;
  const b=kit.readAt(file,index+4,Math.min(end-index-4,16<<20,count*1064));
- const out=[],names=new Set();
- let p=0,total=0;
+ const scripts=[],cast=[],names=new Set();
+ let p=0,total=0,extra=0,complete=true;
  for(let i=0;i<count;i++){
   const n=b.readUInt32LE(p);p+=4;
-  if(!n||n>1024||p+n+36>b.length)return [];
+  if(!n||n>1024||p+n+36>b.length)return null;
   const name=utf8.decode(b.subarray(p,p+n)).replace(/\0+$/,'').replace(/^res:\/\//,'');p+=n;
   const offset=base+Number(b.readBigUInt64LE(p)),size=Number(b.readBigUInt64LE(p+8)),mode=b.readUInt32LE(p+32);p+=36;
-  if(!/\.dtl$/i.test(name)&&!(characters&&/\.dch$|^project\.(?:binary|godot)$/i.test(name)))continue;
-  if(mode||names.has(name)||/[:\\\0]|(?:^|\/)\.\.?(?:\/|$)|^\//.test(name))return [];
-  if(offset<start+40||offset+size>end||size>4<<20||(total+=size)>32<<20||out.length>=4096)return [];
+  const script=/\.dtl$/i.test(name);
+  if(!script&&!/\.dch$|^project\.(?:binary|godot)$/i.test(name))continue;
+  if(names.has(name)||/[:\\\0]|(?:^|\/)\.\.?(?:\/|$)|^\//.test(name)||offset<start+40||offset+size>end)return null;
   names.add(name);
-  out.push({name,offset,size,read:()=>kit.readAt(file,offset,size)});
+  if(script){
+   if(mode||size>4<<20||(total+=size)>32<<20||scripts.length>=4096)return null;
+  }else if(!complete||mode||size>4<<20||(extra+=size)>32<<20||cast.length>=4096){
+   complete=false;continue;
+  }
+  (script?scripts:cast).push({name,offset,size,read:()=>kit.readAt(file,offset,size)});
  }
  const min=index+4+p;
- return out.every(e=>version===3?e.offset+e.size<=index:e.offset>=min)?out:[];
-}
-function packed(files,characters){
- // Do not guess patch priority when several packages contain timelines.
- const sets=files.map(f=>{try{return entries(f,characters);}catch{return [];}}).filter(a=>a.some(e=>/\.dtl$/i.test(e.name)));
- return sets.length===1?sets[0]:[];
+ const valid=e=>version===3?e.offset+e.size<=index:e.offset>=min;
+ if(!scripts.length||!scripts.every(valid)||!cast.every(valid))return null;
+ // A hidden or invalid cast entry cannot disable readable dialogue, nor
+ // can we present an unresolved character ID as the speaker's name.
+ const usable=complete&&total+extra<=32<<20&&scripts.length+cast.length<=4096;
+ return {scripts,cast:usable?cast:null};
 }
 // Explicit semantic reads also accept minimal editor projects. Automatic
 // discovery requires a runnable project with a Dialogic plugin marker.
@@ -87,46 +92,40 @@ function sources(dir){
  const files=packs(dir);
  return files.length?files:loose(dir,true).map(e=>e.file);
 }
-function scenes(dir){
+function project(dir,automatic){
  const files=packs(dir);
- if(files.length)return packed(files,false);
- const items=loose(dir,true);
- if(!items.length)return [];
- const names=require('./godot-dialogic-characters.cjs').characters(items);
- const {timeline}=require('./godot-dialogic-rows.cjs');
- return items.filter(e=>/\.dtl$/i.test(e.name)).map(e=>{
-  // Resolve character remaps and formatting with the same event parser
-  // used for semantic reads. Do not index unresolved variable fragments.
-  function project(bytes){
-   const rows=timeline(bytes,e.name,names)?.records.filter(r=>
-    (r.kind==='dialogue'||r.kind==='narration')&&!r.refs?.length)||[];
-   const who=rows.map(r=>r.speaker||'');
-   return {lines:rows.map(r=>r.text),anchors:[],...(who.some(Boolean)&&{who})};
-  }
-  return {...e,parse:()=>project(e.read()),parseReplacement:project};
- });
+ let scripts,cast;
+ if(files.length){
+  // Do not guess patch priority when several packages contain timelines.
+  const sets=files.map(f=>{try{return entries(f);}catch{return null;}}).filter(Boolean);
+  if(sets.length!==1)return {scripts:[],names:null};
+  ({scripts,cast}=sets[0]);
+ }else{
+  cast=loose(dir,automatic);
+  scripts=cast.filter(e=>/\.dtl$/i.test(e.name));
+ }
+ return {scripts,names:cast&&require('./godot-dialogic-characters.cjs').characters(cast)};
+}
+function scenes(dir){
+ const {scripts,names}=project(dir,true);
+ return scripts.map(e=>({...e,parse:()=>parse(e.read(),e.name,names),parseReplacement:bytes=>parse(bytes,e.name,names)}));
 }
 function semanticSources(dir){
  const files=packs(dir);
  return files.length?files:loose(dir).map(e=>e.file);
 }
 function semanticScenes(dir){
- const files=packs(dir);
- const items=files.length?packed(files,true):loose(dir);
- return require('./godot-dialogic-rows.cjs').models(items);
+ const {scripts,names}=project(dir,false);
+ return require('./godot-dialogic-rows.cjs').models(scripts,names);
 }
-function parse(bytes){
- const lines=[],who=[],anchors=[],rows=utf8.decode(bytes).split(/\r?\n/);
- for(let i=0;i<rows.length;i++){
-  let row=rows[i].trim();
-  if(!row||/^(?:#|\/\/|\[|-|(?:join|leave|update|if|elif|else|label|jump|return|set|do|end)(?:\s|:|$))/i.test(row))continue;
-  while(row.endsWith('\\')&&i+1<rows.length)row=row.slice(0,-1)+'\n'+rows[++i].trim();
-  const speaker=/^([^:\n()]{1,64}?)(?:\s*\([^)]*\))?:\s+/.exec(row);
-  const text=row.slice(speaker?.[0].length||0).trim();
-  if(!text||text.includes('res://'))continue;
-  lines.push(text);who.push(speaker?.[1].trim()||'');
- }
- return {lines,anchors,...(who.some(Boolean)?{who}:{})};
+function parse(bytes,name='',names=new Map()){
+ // Resolve character remaps and formatting with the same event parser
+ // used for semantic reads. Do not index unresolved variable fragments.
+ const {timeline}=require('./godot-dialogic-rows.cjs');
+ const rows=timeline(bytes,name,names)?.records.filter(r=>
+  (r.kind==='dialogue'||r.kind==='narration')&&!r.refs?.length)||[];
+ const who=rows.map(r=>r.speaker||'');
+ return {lines:rows.map(r=>r.text),anchors:[],...(who.some(Boolean)&&{who})};
 }
 module.exports={id:'godot-dialogic',hint:'GDPC / Dialogic (*.dtl)',sources,scenes,parse,region,application,archives:()=>[],test:()=>false,
- semanticSources,semanticScenes};
+ semanticSources,semanticScenes,semanticVersion:'dialogic-events-2'};

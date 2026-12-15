@@ -19,9 +19,9 @@ async function detect(service,request) {
   if (!/^https?:$/.test(url.protocol)||url.username||url.password) throw error('ADDRESS');
   // Never send a guessed login, a NAS password or even a probe to a third-party preset.
   const known=require('./site-index.json').find(s=>s.hosts.includes(url.hostname));
-  if (known?.browserOnly) throw error('SITEINDEX');
   if (known) {
     url.protocol='https:'; url.search=''; url.hash='';
+    if (known.driver==='browser') url.pathname='/';
     if (!siteSupported(url.href)) throw error('ADDRESS');
     return test('site-index',url.href,{auth:'none',username:'',secret:''});
   }
