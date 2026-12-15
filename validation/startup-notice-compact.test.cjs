@@ -10,9 +10,11 @@ const {launch}=require('../services/cardinal/cdp.cjs');
 const web=path.join(__dirname,'../web'),ORIGIN='https://notice-compact.invalid';
 const read=f=>fs.readFileSync(path.join(web,f),'utf8');
 
-test('startup-notice.css loads after every other main-window stylesheet',()=>{
+test('startup-notice.css loads after every other stylesheet that styles the notice',()=>{
+ /* settings-dict.css keeps the very last slot (settings-dict-redesign.test.cjs) and has no notice rules */
  const links=[...read('index.html').matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(m=>m[1]);
- assert.equal(links[links.length-1],'startup-notice.css');
+ assert.deepEqual(links.slice(-2),['startup-notice.css','settings-dict.css']);
+ assert.doesNotMatch(read('settings-dict.css'),/dev-notice|startup-notice/);
  const css=read('startup-notice.css');
  for(const m of css.matchAll(/@keyframes sn-settle\{([^}]*\{[^}]*\}|[^}]*)\}/g))assert.ok(!/opacity/.test(m[1]),'the sheet itself never fades in');
 });
@@ -56,7 +58,8 @@ test('start-up notice: small, one size for its three steps, nothing cut, in ever
       out.rule={border:rule.borderLeftWidth,bg:rule.backgroundColor};out.cardRadius=parseFloat(card.borderTopLeftRadius);
       const input=d.querySelector('.dev-notice-game'),probe=document.createElement('span');probe.textContent=input.placeholder;
       const is=getComputedStyle(input,'::placeholder');probe.style.cssText=`position:fixed;visibility:hidden;white-space:nowrap;font:${is.font};letter-spacing:${is.letterSpacing}`;document.body.append(probe);
-      const ics=getComputedStyle(input);out.placeholder={need:probe.getBoundingClientRect().width,room:input.clientWidth-parseFloat(ics.paddingLeft)-parseFloat(ics.paddingRight)};probe.remove();
+      const ics=getComputedStyle(input),W=e=>Math.round(e.getBoundingClientRect().width);out.placeholder={need:probe.getBoundingClientRect().width,room:input.clientWidth-parseFloat(ics.paddingLeft)-parseFloat(ics.paddingRight),
+       where:`columns ${getComputedStyle(input.closest('.dev-notice-page')).gridTemplateColumns}, form ${W(input.parentElement)}, field ${W(input)}, button ${W(input.parentElement.querySelector('button'))}`};probe.remove();
       d.querySelector('[data-next]').click();await new Promise(r=>setTimeout(r,300));look('seed');
       d.querySelector('[data-next-guide]').click();await new Promise(r=>setTimeout(r,300));look('guide');
       d.close();return out;
@@ -78,7 +81,7 @@ test('start-up notice: small, one size for its three steps, nothing cut, in ever
      if(parseFloat(seen.rule.border)>0||!/rgba\(0, 0, 0, 0\)|transparent/.test(seen.rule.bg))problems.push(`${tag} the request note is still a plate (${seen.rule.border} ${seen.rule.bg})`);
      if(!(seen.cardRadius>=12))problems.push(`${tag} the success card has square corners (${seen.cardRadius}px)`);
      /* 12% spare: a CI runner falls back to other fonts and drew these a few px wider than a desktop (#2408 shard 8) */
-     if(seen.placeholder.need*1.12>seen.placeholder.room)problems.push(`${tag} the game-name placeholder has no room to spare (${Math.round(seen.placeholder.need)} needed, ${Math.round(seen.placeholder.room)} available; keep 12% spare for font fallback)`);
+     if(seen.placeholder.need*1.12>seen.placeholder.room)problems.push(`${tag} the game-name placeholder has no room to spare (${Math.round(seen.placeholder.need)} needed, ${Math.round(seen.placeholder.room)} available; keep 12% spare for font fallback; ${seen.placeholder.where})`);
     }
    }
   }

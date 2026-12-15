@@ -42,23 +42,24 @@ html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#
  & .dev-notice-page>.dev-notice-actions>:is(button.text-button,button.secondary){height:44px!important;min-height:44px!important;padding:0 24px!important;font-size:14px!important}
 
  /* ---- step 1: the notice ---- */
- & .dev-notice-page[data-page="1"]:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)!important;column-gap:40px!important;row-gap:0!important;
+ & .dev-notice-page[data-page="1"]:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(min(100%,424px),1.25fr)!important;column-gap:28px!important;row-gap:0!important;
   grid-template-rows:auto auto auto auto auto auto auto auto 1fr!important;align-items:start!important;
   grid-template-areas:"title title" "sub sub" "succ text" "succ form" "succ status" "succ rule" "succ upd" "more note" "off act"!important}
  & .dev-notice-page[data-page="1"]>h2:not(.dev-notice-title2){grid-area:title}
  & .dev-notice-page[data-page="1"]>.dev-notice-title2{grid-area:sub;margin:8px 48px 16px 0!important;font-family:inherit!important;font-size:14px!important;font-weight:400!important;line-height:1.7!important;letter-spacing:.02em!important;color:var(--mgc-ink-2)!important;text-wrap:pretty}
  & .dev-notice-page[data-page="1"]>.dev-notice-text{grid-area:text;margin:0 0 16px!important;font-size:14px!important;font-weight:400!important;line-height:1.8!important;color:var(--mgc-ink)!important;text-wrap:pretty}
  /* the request line: the form is the capsule, the field and its button sit inside it side by side. The button has a fixed width
-    and the right column the larger share, so the field keeps about a sixth more room than its placeholder needs whatever font
-    the system falls back to (CI drew the button label wider than a desktop and squeezed the field) */
- & .dev-notice-page[data-page="1"]>.dev-notice-form{grid-area:form;display:flex!important;align-items:center!important;gap:4px!important;box-sizing:border-box;height:40px!important;margin:0!important;padding:0 4px 0 0!important;
+    and the right column never goes under 424px (the left column gives way first when the sheet is narrow), so the field keeps
+    about 330px, a quarter more than the widest placeholder needs (zh, 266px); a CI runner gave it 24px less than a desktop does
+    (#2408) and it still has a sixth to spare there */
+ & .dev-notice-page[data-page="1"]>.dev-notice-form{grid-area:form;display:flex!important;align-items:center!important;gap:0!important;box-sizing:border-box;height:40px!important;margin:0!important;padding:0 4px 0 0!important;
   border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:color-mix(in srgb,var(--mgc-ink) 5%,transparent)!important;transition:border-color .2s,background-color .2s}
  & .dev-notice-page[data-page="1"]>.dev-notice-form:hover:not(:focus-within){border-color:color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important}
  & .dev-notice-page[data-page="1"]>.dev-notice-form:focus-within{border-color:color-mix(in srgb,var(--mgc-gold) 60%,transparent)!important;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)!important}
- & .dev-notice-form>.dev-notice-game{flex:1 1 auto;min-width:0;height:38px!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:0 8px 0 16px!important;text-overflow:ellipsis;
+ & .dev-notice-form>.dev-notice-game{flex:1 1 auto;min-width:0;height:38px!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:0 4px 0 12px!important;text-overflow:ellipsis;
   border:0!important;border-radius:999px!important;background:transparent!important;box-shadow:none!important;outline:none!important;color:var(--mgc-ink)!important;font:inherit!important;font-size:14px!important}
  & .dev-notice-form>.dev-notice-game::placeholder{color:var(--mgc-ink-3)!important;font-size:12px}
- & .dev-notice-form>button{flex:none;width:76px!important;min-width:0!important;height:32px!important;min-height:32px!important;padding:0!important;justify-content:center;white-space:nowrap;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;
+ & .dev-notice-form>button{flex:none;width:72px!important;min-width:0!important;height:32px!important;min-height:32px!important;padding:0!important;justify-content:center;white-space:nowrap;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;
   background:var(--mgc-glass)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:var(--mgc-glass-shadow)!important;
   color:var(--mgc-ink)!important;font:600 14px/1 var(--g-serif,serif)!important;letter-spacing:.06em!important}
  & .dev-notice-form>button:hover:not(:disabled){border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important;box-shadow:var(--mgc-glass-shadow-hot)!important}
@@ -73,8 +74,8 @@ html:not(#sn1):not(#sn2):not(#sn3):not(#sn4):not(#sn5):not(#sn6):not(#sn7):not(#
  & .dev-notice-page[data-page="1"]>.guide-success h3{margin:0 0 8px!important;font-family:inherit!important;font-size:12px!important;font-weight:600!important;letter-spacing:.08em!important;color:var(--mgc-gold,var(--g-gold))!important}
  & .dev-notice-page[data-page="1"]>.guide-success ol{display:grid!important;gap:8px!important;margin:0!important;padding:0!important;border:0!important;list-style:none!important}
  & .dev-notice-page[data-page="1"]>.guide-success li{display:block!important;position:relative!important;margin:0!important;padding:0 0 0 16px!important;border:0!important;
-  font-size:14px!important;font-weight:400!important;line-height:1.75!important;color:var(--mgc-ink)!important;text-wrap:pretty}
- & .dev-notice-page[data-page="1"]>.guide-success li::before{content:""!important;position:absolute!important;left:2px!important;top:calc(.85em - 3px)!important;width:6px!important;height:6px!important;
+  font-size:14px!important;font-weight:400!important;line-height:1.6!important;color:var(--mgc-ink)!important;text-wrap:pretty}
+ & .dev-notice-page[data-page="1"]>.guide-success li::before{content:""!important;position:absolute!important;left:2px!important;top:calc(.8em - 3px)!important;width:6px!important;height:6px!important;
   background:var(--mgc-gold,var(--g-gold))!important;transform:rotate(45deg);font:0/0 serif!important}
  & .dev-notice-page[data-page="1"]>.guide-success li kbd{font-size:12px;padding:0 4px;border-radius:4px}
  & .dev-notice-page[data-page="1"]>.guide-success p{margin:8px 0 0!important;font-size:12px!important;line-height:1.65!important;color:var(--mgc-ink-2)!important}
