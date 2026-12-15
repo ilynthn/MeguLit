@@ -53,6 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 读码当句已有原声路径时按完整路径回取 RenPy 封包与散装语音，沿用 #2361 的收藏和制卡绑定 | — | t3/reader-voice-paths | 12-15 | 在做 |
 | Codex | 读码换句后防抖期内旧译文回包覆盖当前点读行，以及快速折返漏译，不碰排版、多语或重试时序 | — | t3/reader-translation-turnover | 12-15 | 等 CI #2379 |
 | Codex | 读码普通入口与详细入口按同一剧本语句读完整跨行台词及选项，含 RenPy 盲样转回归 | — | t3/reader-script-logical-lines | 12-15 | 等 CI #2377 |
 | Codex | 读码与阅读层的补丁译文、预取富文本解释统一，保留换行与字面量 | — | t3/reader-patch-rich-text | 12-15 | 等 CI #2371 |
