@@ -53,6 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | — | t3/polish-lookup-card-ui | 12-15 | 在做 |
 | Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 在做 #2346、#2375、#2331 |
 | Codex | 书架点读层及兄弟宿主启动等待回归，阅读框拖角与无限墙筛选避让偶发失败 | — | t3/reader-readiness-race | 12-15 | 在做 #2400 |
 | Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible | 12-15 | 草稿 #2403、#2404、#2402，待实机对照并查未响应 |
@@ -117,7 +118,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架里外观设置不生效（点读框、Alt+T 一直实色）、语音页音量/语速滑条太短 | — | t3/reader-controls-appearance | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架阅读页控件合并：底部胶囊和右下角阅读菜单合成一套 | — | t3/shelf-reader-controls | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架网文阅读页 ✦ 点读与翻译设置做进右侧侧栏二级菜单，不再弹悬浮面板 | — | t3/reader-settings-submenu | 12-06 | 在做 |
-| 魚魚棟 · Claude | 点读卡顶部操作区重排、整句结构拆解改紧凑（游戏和书架共用） | — | t3/lookup-card-layout | 12-06 | 在做 |
 | 魚魚棟 · Claude | 「发现」书页导入书架 + 待读书（#1889）；哔哩轻小说正文「中文版没读到」修复（#1892）；去掉单独哔哩来源、作品等待页 / 作品页 / 配对卡 / 目录重排（#1900）；哔哩验证码后备（#1904） | — | t3/discover-book-import-flow、t3/linovelib-chapter-language、t3/discover-web-redesign、t3/linovelib-captcha | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架统一搜索 + 下载管理：书架搜索框同时搜本地、联网书源、自建书库，同一作品按来源/版本分组显示；点本地直接读、点联网直接导入，封面 iOS 式进度环，书架出现占位；工具栏下载管理器（并行、暂停/取消/重试、重启后恢复） | — | t3/unified-book-search（#1905 草稿，叠在 #1895 #1889 上）、t3/unified-book-downloads（#1906 草稿，叠在 #1905 上） | 12-06 | 等依赖合并 |
 | Codex | 排查剧情中按 Alt+T 返回标题、阅读层保留旧句 | — | t3/alt-t-input-isolation | 12-06 | 暂停：隔离桌面无法确认剧情画面，待可验证的现场或日志 |
