@@ -155,8 +155,8 @@ a:hover .dl-plate b{transform:translateY(-3%)}
 @keyframes dl-type{0%{transform:scaleX(0);transform-origin:left}45%,70%{transform:scaleX(1);transform-origin:left}100%{transform:scaleX(0);transform-origin:right}}
 .dl-empty h2{margin:0;font-size:22px}
 .dl-empty p{margin:0;max-width:420px;font-size:13px;line-height:1.75;color:var(--g-t2)}
-.dl-btn{margin-top:6px;padding:8px 22px!important;border:1px solid var(--dl-gold)!important;color:var(--dl-gold)!important;font-size:12px!important;letter-spacing:.18em;transition:background .25s,color .25s}
-.dl-btn:hover{background:var(--dl-gold)!important;color:var(--bg,#140d0c)!important}
+.dl-btn{margin-top:8px;min-height:40px;padding:0 24px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:var(--r-pill)!important;background:var(--mgc-glass)!important;color:var(--mgc-ink,#f0e5da)!important;font-size:var(--fs-body)!important;letter-spacing:.06em;transition:background .25s,border-color .25s,color .25s}
+.dl-btn:hover{background:var(--mgc-glass-hot)!important;border-color:var(--mgc-glass-line-hot)!important}
 .dl-loading h2,.dl-loading p,.dl-loading .dl-btn{visibility:hidden}
 
 /* entrance: staggered rise, once */
@@ -226,9 +226,9 @@ a:hover .dl-plate b{transform:translateY(-3%)}
 .rd-pop-head{display:flex;align-items:baseline;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--dl-hair)}
 .rd-pop-head strong{font-family:var(--g-serif-ja,var(--g-serif));font-size:20px;font-weight:600}
 .rd-pop-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
-.rd-pop .dl-btn{margin:0;padding:7px 12px!important;font-size:11px!important;letter-spacing:.06em}
-.rd .dl-btn{border:1px solid var(--dl-gold)!important;color:var(--dl-gold)!important;transition:background .25s,color .25s}
-.rd .dl-btn:hover:not([disabled]){background:var(--dl-gold)!important;color:var(--bg,#140d0c)!important}
+.rd-pop .dl-btn{margin:0;min-height:32px;padding:0 12px!important;font-size:var(--fs-note)!important;letter-spacing:.06em}
+.rd .dl-btn{border:1px solid var(--mgc-glass-line)!important;color:var(--mgc-ink,#f0e5da)!important;transition:background .25s,color .25s}
+.rd .dl-btn:hover:not([disabled]){background:var(--mgc-glass-hot)!important;border-color:var(--mgc-glass-line-hot)!important}
 .rd .dl-btn[disabled]{opacity:.45;cursor:default}
 @media (max-width:760px){.rd-body{padding:24px 18px 60px}.rd-bar{grid-template-columns:1fr auto;padding:10px 16px}.rd-src{display:none}.rd-pop{width:calc(100% - 24px)}}
 @media (prefers-reduced-motion:reduce){.rd *,.rd *::before,.rd *::after{transition-duration:0s!important;animation:none!important}}

@@ -253,9 +253,11 @@ fn reader_log(root:&std::path::Path,phase:&str,error:&str){use std::io::Write;le
 async fn reader_restart(app:tauri::AppHandle)->Result<(),String>{if reader_library_only(&app).await?{if let Some(window)=app.get_webview_window("reader"){window.close().map_err(|e|e.to_string())?;}return Ok(());}let root=app.state::<DesktopState>().root.clone();tauri::async_runtime::spawn_blocking(move||run_service(root,json!({"action":"reader_detach"}))).await.map_err(|e|e.to_string())??;if let Some(window)=app.get_webview_window("reader"){window.eval("location.reload()").map_err(|e|e.to_string())?;Ok(())}else{reader_open(app,Some(true)).await}}
 
 #[tauri::command]
-async fn pick_executable(app:tauri::AppHandle,directory:Option<String>) -> Result<Option<String>,String> {
+async fn pick_executable(app:tauri::AppHandle,directory:Option<String>,scripts:Option<bool>) -> Result<Option<String>,String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut picker=app.dialog().file().add_filter("Game",&["exe"]);
+        /* scripts: the library's 添加/编辑游戏 also takes a launch script or shortcut (services/launch-script.cjs) */
+        let kinds:&[&str]=if scripts.unwrap_or(false){&["exe","bat","cmd","lnk"]}else{&["exe"]};
+        let mut picker=app.dialog().file().add_filter("Game",kinds);
         if let Some(folder)=directory.map(PathBuf::from).filter(|folder|folder.is_absolute()){
             if let Some(existing)=folder.ancestors().find(|part|part.is_dir()){picker=picker.set_directory(existing);}
         }
@@ -506,12 +508,7 @@ async fn window_action(action: String, window: tauri::WebviewWindow, state: Stat
         // before changing MAXIMIZED; otherwise apply_diff maximizes then hides the
         // window, and a subsequent show exposes only the final rectangle.
         "maximize" => {window_policy::restore_home_surface(&window);window.show().map_err(|e|e.to_string())?;if window.is_minimized().unwrap_or(false){window.unminimize().map_err(|e|e.to_string())?;}if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() }.map_err(|e| e.to_string())?;},
-        "close" => {
-            let native:&tauri::Webview<tauri::Wry>=window.as_ref();state.window_memory.capture(&native.window());
-            state.window_memory.flush();
-            window.hide().map_err(|e|e.to_string())?;
-            if !window_policy::close_to_tray(&state.root) { state.exiting.store(true, Ordering::SeqCst); window.app_handle().exit(0); }
-        },
+        "close" => {let native:&tauri::Webview<tauri::Wry>=window.as_ref();close_home(&native.window(),&state).map_err(|e|e.to_string())?;},
         "exit" => { state.exiting.store(true, Ordering::SeqCst); window.app_handle().exit(0); },
         _ => return Err("Unknown window action".into()),
     }
@@ -548,6 +545,18 @@ fn fill_monitor(window:&tauri::WebviewWindow,on:bool)->Result<(),String>{
     let _=window.show();let _=window.set_focus();
     if result.is_err()&&on{if let Some((pos,size,max))=saved.take(){let _=window.set_size(tauri::Size::Physical(size));let _=window.set_position(tauri::Position::Physical(pos));if max{let _=window.maximize();}}}
     result
+}
+
+// 12-14 (owner and players: 「MeguLit 无法使用 Microsoft Edge WebView2 打开首页」 on every start until the process was killed):
+// with "close to tray" off, the home's own close button ended MeguLit, but Alt+F4 or the taskbar's "Close window" let the
+// home window be destroyed while the hidden tray menu / reader windows kept the host alive. That host still held the
+// installation and its WebView2 data, and each new start only asked it to show a home it no longer had. Every way of
+// closing home now goes through here: hide to the tray, or end MeguLit.
+fn close_home(window:&tauri::Window,state:&DesktopState)->tauri::Result<()>{
+    state.window_memory.capture(window);state.window_memory.flush();
+    window.hide()?;
+    if !window_policy::close_to_tray(&state.root){state.exiting.store(true,Ordering::SeqCst);window.app_handle().exit(0);}
+    Ok(())
 }
 
 // Closing a game asks for the home window several times within a few hundred milliseconds; each call used to restart
@@ -627,8 +636,11 @@ fn spawn_outside_job(args:&[String])->i32{
     if args.len()<2{eprintln!("usage: --spawn-outside-job <cwd> <file> [args...]");return 2;}
     let (cwd,file,rest)=(&args[0],&args[1],&args[2..]);
     let start=|flags:u32|{let mut c=std::process::Command::new(file);c.args(rest).creation_flags(flags).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());if !cwd.is_empty(){c.current_dir(cwd);}c.spawn()};
+    /* a launch script (.bat / .cmd, services/launch-script.cjs) runs in cmd.exe: CREATE_NO_WINDOW, so no black console opens (the game it starts has its own window) */
+    let script=std::path::Path::new(file).extension().map(|e|e.eq_ignore_ascii_case("bat")||e.eq_ignore_ascii_case("cmd")).unwrap_or(false);
+    let hide:u32=if script{0x08000000}else{0};
     /* CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP; a job that does not allow breakaway refuses it: start inside then */
-    match start(0x01000000|0x00000200).or_else(|_|start(0x00000200)){Ok(mut child)=>{println!("{}",child.id());/* then its exit code, for the caller's checks (Steam restart: 53) */match child.wait(){Ok(s)=>{println!("exit {}",s.code().map(|c|c.to_string()).unwrap_or_else(||"null".into()));}Err(_)=>{}}0}Err(e)=>{eprintln!("{}",e);1}}
+    match start(0x01000000|0x00000200|hide).or_else(|_|start(0x00000200|hide)){Ok(mut child)=>{println!("{}",child.id());/* then its exit code, for the caller's checks (Steam restart: 53) */match child.wait(){Ok(s)=>{println!("exit {}",s.code().map(|c|c.to_string()).unwrap_or_else(||"null".into()));}Err(_)=>{}}0}Err(e)=>{eprintln!("{}",e);1}}
 }
 // With the App runtime still owned by the caller, Wry returns the actual creation error
 // before Tauri registers the window label. A failed first attempt can thus reuse "main".
@@ -861,11 +873,7 @@ fn main() {
             let state=window.state::<DesktopState>();
             if window.label()=="reader"{let root=state.root.clone();tauri::async_runtime::spawn_blocking(move||{let _=run_service(root,json!({"action":"reader_detach"}));});return;}
             if window.label()!="main"{return;}
-            if !state.exiting.load(Ordering::SeqCst) {
-                state.window_memory.capture(window);state.window_memory.flush();
-                let close_to_tray=window_policy::close_to_tray(&state.root);
-                if close_to_tray { api.prevent_close(); let _=window.hide(); }
-            }
+            if !state.exiting.load(Ordering::SeqCst) { api.prevent_close(); let _=close_home(window,&state); }
         }})
         .build(context).inspect_err(|_|yui::mark("desktop-failed")).expect("MeguLit desktop startup failed");
     #[cfg(windows)]

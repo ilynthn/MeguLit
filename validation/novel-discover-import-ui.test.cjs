@@ -128,15 +128,12 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
 
   /* 书页：主按钮是「导入书架」，原站降为小链接，不再有「打开书页」大按钮 */
   await openCatalogBook(0);
-  assert.deepEqual(await run(`const actions = document.querySelector('.nv-source-detail .nv-detail-actions');
-    return { buttons: [...actions.querySelectorAll('button')].filter(button => !button.hidden).map(button => button.textContent.trim()),
-      links: [...document.querySelectorAll('.nv-source-links button')].map(button => button.textContent.trim()) };`),
-  { buttons: ['导入书架'], links: ['原站书页', '导入已下载文件', '书源设置'] });
   await shot('after-book-page');
 
   /* 2026-12-15 店主：书架的网页也做成 shinnku 那样直接浏览，不显示网页。「原站书页」在书架里读成目录，点一话读成正文和上下页；
      既不开系统浏览器，也不开 MeguLit 的网页窗口（novel_page_open / novel_source_open / open_source 一次都没有） */
   await run('document.querySelector("[data-source-original]").click(); return true;');
+  assert.deepEqual(await run('return calls.filter(([action]) => action === "open_source" || action === "novel_source_open").map(([action]) => action);'), [], '点原站书页应留在书架，不能交给外部浏览器');
   await until('document.querySelector(".nv-page-view")?.open && document.querySelectorAll(".nv-page-link").length === 2');
   assert.deepEqual(await run(`const view = document.querySelector('.nv-page-view');
     return { site: view.querySelector('[data-page-site]').textContent, title: view.querySelector('[data-page-title]').textContent,
@@ -155,6 +152,11 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   assert.deepEqual(await run('return invokeCalls.length;'), 0);
   await run('document.querySelector(".nv-page-view [data-page-close]").click(); return true;');
   await until('!document.querySelector(".nv-page-view")');
+
+  assert.deepEqual(await run(`const actions = document.querySelector('.nv-source-detail .nv-detail-actions');
+    return { buttons: [...actions.querySelectorAll('button')].filter(button => !button.hidden).map(button => button.textContent.trim()),
+      links: [...document.querySelectorAll('.nv-source-links button')].map(button => button.textContent.trim()) };`),
+  { buttons: ['导入书架'], links: ['原站书页', '导入已下载文件', '书源设置'] });
 
   /* 确认弹窗：先在现有书源找正文，找到的可以选；确认后进书架，「在 MeguLit 里阅读」直接开读 */
   await run('document.querySelector("[data-source-download]").click(); return true;');

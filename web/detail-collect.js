@@ -420,7 +420,8 @@ const SCENE_STEP=18,ROW_H=46,ROW_BUF=6,SCENE_CAP=240,SCENE_PARALLEL=4;
 const SWAP={out:.32,in:.7,meta:.4},EASE_OUT='power4.out';
 /* scene frames: one promise per game + file, kept across mounts (most recently used last, the oldest dropped past the cap) */
 const SCENE_CACHE=new Map();
-function sceneURL(api,gameId,file){const key=gameId+'|'+file;let p=SCENE_CACHE.get(key);
+/* also the 动态 tab's pictures (detail-activity.js) */
+export function sceneURL(api,gameId,file){const key=gameId+'|'+file;let p=SCENE_CACHE.get(key);
  if(p){SCENE_CACHE.delete(key);SCENE_CACHE.set(key,p);return p;}
  p=Promise.resolve().then(()=>api('sentence_scene',{id:gameId,file})).then(r=>{if(!r?.data)throw Error('NO_SCENE');return `data:${r.mime||'image/jpeg'};base64,${r.data}`;});
  p.catch(()=>{if(SCENE_CACHE.get(key)===p)SCENE_CACHE.delete(key);});
