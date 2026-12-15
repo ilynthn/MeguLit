@@ -59,9 +59,10 @@ function ovkList(file){let fd;try{fd=fs.openSync(file,'r');const size=fs.fstatSy
 const slice=(file,offset,size)=>require('./original-engines/kit.cjs').readAt(file,offset,size);/* E580 */
 // An archive may include a search prefix, or the script may supply it.
 // Match complete directory segments. Old references omit the extension.
-function matchesPath(file,ref){
+function matchesPath(file,ref,cold){
  const candidate=AUDIO.test(ref)?file:file.replace(/\.[^./]+$/,'');
- return candidate===ref||candidate.endsWith('/'+ref)||candidate.includes('/')&&ref.endsWith('/'+candidate);
+ // A captured storage name has no implicit archive search prefix.
+ return candidate===ref||candidate.endsWith('/'+ref)||!cold&&candidate.includes('/')&&ref.endsWith('/'+candidate);
 }
 // Keep the public catalog's short-name aliases. Playback and indexing use
 // exact mode, where a repeated name must identify just one relative path.
@@ -89,8 +90,17 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
  if(bgi)return {map,koe,hashed,get:ref=>bgi.get(String(ref).toLowerCase())};
  const xp3=require('./original-engines/xp3.cjs');
  // clips a cold run read through the game (voice-cold.cjs) come first: they are what the game itself plays
- let cold=[];try{cold=require('./voice-cold.cjs').outDirs(dir);}catch{}
- for(const d of cold)for(const file of walk(d,0))if(AUDIO.test(file))add(file,()=>fs.readFileSync(file));
+ const vc=require('./voice-cold.cjs'),coldPaths=new Set();
+ for(const d of vc.outDirs(dir)){
+  let sources;
+  try{sources=vc.sources(d);}catch{sources=new Map();}
+  for(const file of walk(d,0))if(AUDIO.test(file)){
+   const flat=path.basename(file).toLowerCase(),storage=sources.get(flat);
+   const name=typeof storage==='string'&&path.posix.basename(storage)===flat?storage:flat;
+   coldPaths.add(name);
+   add(name,()=>fs.readFileSync(file));
+  }
+ }
  /* engines whose clips are found per folder rather than per archive (Unity bundles): {key, read} */
  for(const m of DIR_PROVIDERS){let l=null;try{l=require(m).audioDir?.(dir);}catch{}if(l)for(const e of l){const k=String(e.key).toLowerCase();if(!map.has(k))map.set(k,e.read);}}
  for(const file of walk(dir)){const low=file.toLowerCase();
@@ -125,14 +135,14 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
   }
   const key=r.replace(AUDIO,''),parts=key.split('/'),bare=parts.at(-1);
   const group=paths.get(bare);
-  if(typeof group==='string' && (parts.length>2 || parts.length>1&&AUDIO.test(r))){
-   return matchesPath(group,r)?map.get(bare):null;
+  if(typeof group==='string' && (parts.length>2 || parts.length>1&&AUDIO.test(r)||coldPaths.has(group))){
+   return matchesPath(group,r,coldPaths.has(group))?map.get(bare):null;
   }
   if(group instanceof Map){
    if(parts.length===1)return null;
    let match=null;
    for(const [file,read] of group){
-    if(!matchesPath(file,r))continue;
+    if(!matchesPath(file,r,coldPaths.has(file)))continue;
     if(match)return null;
     match=read;
    }
@@ -222,7 +232,7 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
    }
   }
   if(cat.get(ref))found++;
-  else if(!/^koe:/.test(ref))missing.add(ref.slice(ref.lastIndexOf('/')+1));
+  else if(!/^koe:/.test(ref))missing.add(/^kirikiri/.test(id)?ref:ref.slice(ref.lastIndexOf('/')+1));
  }
  for(const s of list){
   const v=s.voices||[];
