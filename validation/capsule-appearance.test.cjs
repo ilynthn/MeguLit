@@ -140,6 +140,57 @@ reader('Alt+T previews the capsule, cancels edits and commits only the confirmed
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('megulit-capsule'))),{a:{x:.35}});
 });
 
+reader('capsule saves: unfolding before the fold reply stays unfolded on reload',async p=>{
+ await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
+ const r=await p.evaluate(()=>window.__megulitCapsule.rect());
+ await p.mouse.click(r.x+r.w/2,r.y+r.h/2);
+ assert.equal((await prefs(p)).on,true);
+ assert.equal(await p.evaluate(()=>window.saves.length),1);
+ await reply(p,'saved',0);
+ const latest=await p.evaluate(()=>window.saves.at(-1));
+ assert.equal(latest.part,'capsule');
+ await p.reload();await bind(p,latest.prefs);
+ assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().folded),false,'reopening the game must keep the last unfold');
+});
+
+reader('capsule saves: retain the last drag during alignment and never transfer it to another work',async p=>{
+ await p.clock.install();
+ const aligning=await p.evaluate(()=>{
+  const b=window.__megulitChinese,c=window.__megulitCapsule;
+  b.gameStyleStatus({gameStyleState:'measured',gameStyleKey:'one',gameStylePurpose:'position',
+   gameStyle:{width:1280,height:800,inkLeft:120,inkTop:400,style:{x:8,y:55}}});
+  c.set({a:{x:.4}},{relayout:true});c.set({a:{x:.65}},{relayout:true});
+  return b.calibrationState().aligning;
+ });
+ assert.equal(aligning,true);
+ await p.clock.runFor(900);
+ const saves=await p.evaluate(()=>window.saves);
+ assert.deepEqual(saves.map(s=>[s.key,s.part,s.prefs.capsuleX]),[['one','capsule',.65]]);
+ await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
+ await work(p,'two');await reply(p,'saved',0);
+ assert.equal((await prefs(p)).on,true);
+ assert.equal(await p.evaluate(()=>window.saves.length),1);
+});
+
+reader('capsule saves: work confirmation and failure do not undo a newer fold or a later drag',async p=>{
+ await p.evaluate(()=>{
+  window.__megulitChinese.saveGameProfileFromMenu();
+  window.__megulitCapsule.set({on:false});
+ });
+ await reply(p,'saved',0);
+ assert.equal((await prefs(p)).on,false,'the earlier full save must not reopen the handle');
+ await p.evaluate(()=>window.__megulitCapsule.set({a:{x:.6}},{relayout:true}));
+ await openSettings(p);await p.locator('[data-cap-size-value=l]').click();
+ assert.equal((await prefs(p)).size,'l');
+ await reply(p,'saveFailed',1);
+ const last=await p.evaluate(()=>window.saves.at(-1));
+ assert.equal(last.part,'capsule');assert.equal(last.prefs.capsuleX,.6);
+ assert.equal(last.prefs.capsuleSize,'m','a later Alt+T preview must stay out of the queued drag');
+ await reply(p,'saved',2);
+ await p.reload();await bind(p,last.prefs);
+ assert.equal((await prefs(p)).a.x,.6);assert.equal((await prefs(p)).on,false);
+});
+
 reader('all three type sizes fit their clips at the right edge and the brand stays centred',async p=>{
  await p.evaluate(()=>window.__megulitCapsule.hold('open'));
  for(const [size,height,font] of [['s',36,12],['m',44,14],['l',52,17]]){

@@ -55,7 +55,7 @@
  /* the header's save state: month, day and time are enough */
  const shortDate=at=>at?new Intl.DateTimeFormat({zh:'zh-CN',en:'en-GB',ja:'ja-JP'}[lang()],{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(at):'';
  const clamp=(v,a,z)=>Math.max(a,Math.min(z,v));
- let gameIdentity='',last={gameStyleState:'waiting'},message='',saving=null,saveSerial=0,aligning=false,correctionTimer=0,measurementSerial=0,repainting=false;
+ let gameIdentity='',last={gameStyleState:'waiting'},message='',saving=null,queuedCapsule=null,saveSerial=0,aligning=false,correctionTimer=0,measurementSerial=0,repainting=false;
  let measurementOwner='',manualRequests=0;
  let itemUndo=null;
  function storedUndo(key,at){
@@ -81,8 +81,12 @@
   }
  const dirty=()=>session.dirty(values(),getMap());
  const bound=()=>document.body.classList.contains('megulit-gal-bound');
- const apply=(prefs,map,preview=true)=>{capsule()?.apply(prefs);if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
-  };
+ const apply=(prefs,map,preview=true)=>{
+  // A work save or calibration can finish after a newer gesture. Keep its visible state until that gesture is saved.
+  if(!queuedCapsule&&saving?.part!=='capsule')capsule()?.apply(prefs);
+  if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);
+  return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
+ };
  const isBusy=()=>['revealing','measuring','sampling','waitingOriginal','waitingSource'].includes(last.gameStyleState);
  // Shared measurement and ink-alignment routines are inserted here by the build script.
  function metrics(){const el=document.querySelector('.sentence-text .char-token')||document.querySelector('.sentence-text')||document.body;const cs=getComputedStyle(el);
@@ -138,7 +142,9 @@
  b.alignToGameInk=target=>new Promise(done=>runCorrection(target,done));
  function stopMeasurement(notify=true){measurementSerial++;measurementOwner='';clearTimeout(correctionTimer);clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');
   window.__megulitTextPosition?.cancelCalibration?.();
-  if(notify)send({type:'gameStyleCancel',key:session.key,owner});}
+  if(notify)send({type:'gameStyleCancel',key:session.key,owner});
+  flushCapsule();
+ }
  b.gameProfileKey=()=>session.key;
  b.gameStyleCommitReady=()=>!saving&&!aligning;
  function clearSave(){clearTimeout(saving?.timer);saving=null;}
@@ -150,11 +156,21 @@
  }
  function save(prefs=b.galPreferences(),part='all'){
   if(!session.key||saving||aligning){message=!session.key?t(bound()?'saveNoProfile':'unbound'):t('aligning');paint();return false;}
-  const id=owner+':'+(++saveSerial),snapshot={...pick(prefs,part),...capsule()?.values()},map=part==='all'?getMap():undefined;saving={id,prefs:snapshot,map,key:session.key,part};
+  const id=owner+':'+(++saveSerial),snapshot=pick(prefs,part),map=part==='all'?getMap():undefined;
+  if(part==='all'){Object.assign(snapshot,queuedCapsule||capsule()?.values());queuedCapsule=null;}
+  saving={id,prefs:snapshot,map,key:session.key,part};
   send({type:'gameStyleConfirm',key:session.key,part,prefs:snapshot,map,saveId:id});paint();return true;
  }
  b.saveGameProfileFromMenu=save;
- b.saveCapsuleFromGame=()=>save({},'capsule');
+ // Only direct gestures go in this slot. Reading the controls again on reply could commit a later Alt+T preview.
+ function flushCapsule(){
+  if(!queuedCapsule||saving||aligning)return;
+  const snapshot=queuedCapsule;queuedCapsule=null;save(snapshot,'capsule');
+ }
+ b.saveCapsuleFromGame=()=>{
+  if(!session.key)return false;
+  queuedCapsule=capsule().values();flushCapsule();return true;
+ };
  b.savedCapsule=()=>pick(session.base.prefs,'capsule');
  // First launch of a work (no saved settings yet): tell the user to start a new save and advance a few lines once.
  // Shown once per work key; dismissed with the button or after 30 s (user, 2026-11-02).
@@ -211,7 +227,8 @@
   const complete=()=>{if(generation!==measurementSerial||key!==session.key)return;aligning=false;
    if(part!=='text'){const target={...r,textWidth:Number(r.style?.width)*r.width/100,samples:r.positionSamples};const map=window.__megulitTextPosition?.finishCalibration?.(target,
     b.galPreferences(),{persist:false});message=t('positionReady');}
-   if(m.gameStyleAutomatic===true)save();else if(itemUndo?.part===part)finishItem();paint();};
+   if(m.gameStyleAutomatic===true)save();else if(itemUndo?.part===part)finishItem();
+   flushCapsule();paint();};
   if(part!=='text'&&Number.isFinite(r.inkLeft)&&Number.isFinite(r.inkTop)&&!b.pageTranslationActive?.())runCorrection({inkLeft:r.inkLeft,inkTop:r.inkTop,width:r.width,
    height:r.height},complete);else complete();
  }
@@ -234,7 +251,7 @@
   if(m.gameStyleState==='profile'&&m.gameStyleIdentity)window.dispatchEvent(new CustomEvent('megulit-game-launch',{detail:{identity:String(m.gameStyleIdentity),key:m.gameStyleKey||''}}));
   if(m.gameStyleState==='profile'){
    const changed=(m.gameStyleKey||'')!==session.key||!!m.gameStyleIdentity&&m.gameStyleIdentity!==gameIdentity;
-   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;measurementOwner='';clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
+   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;measurementOwner='';clearInterval(correctionTimer);clearSave();queuedCapsule=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
     window.__megulitTextPosition?.resetSession?.(gameIdentity);}
     const p={...pick(b.galPreferences()),...capsule()?.initial,...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
      m.gameStylePositionSavedAt||0),m.gameStyleHistory||[]);apply(p,m.gameStylePositionMap||null,false);message='';}
@@ -242,12 +259,12 @@
    if(saving?m.gameStyleSaveId!==saving.id:typeof m.gameStyleSaveId==='string'&&m.gameStyleSaveId.startsWith(owner+':'))return;
    if(saving?.part==='capsule'){
     Object.assign(session.base.prefs,pick(m.gameStyleProfile||saving.prefs,'capsule'));
-    clearSave();message='';paint();return;
+    clearSave();message='';flushCapsule();paint();return;
    }
    const prefs={...pick(b.galPreferences()),...b.savedCapsule(),...tools.followFont(m.gameStyleEffectivePrefs||m.gameStyleProfile||saving?.prefs||values())},map=m.gameStylePositionMap===undefined?saving?.map||getMap():m.gameStylePositionMap;
    if(saving)storeUndo(session.key,m.gameStyleSavedAt);
-   session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);clearSave();apply(prefs,map,false);message='';
-  }else if(m.gameStyleState==='saveFailed'){if((saving||m.gameStyleSaveId)&&m.gameStyleSaveId!==saving?.id)return;clearSave();message=t(m.gameStyleSaveUnconfirmed?'saveUnconfirmed':'failed');}
+   session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);clearSave();apply(prefs,map,false);message='';flushCapsule();
+  }else if(m.gameStyleState==='saveFailed'){if((saving||m.gameStyleSaveId)&&m.gameStyleSaveId!==saving?.id)return;clearSave();message=t(m.gameStyleSaveUnconfirmed?'saveUnconfirmed':'failed');flushCapsule();}
   else if(m.gameStyleState==='measured'&&m.gameStyle)receivedMeasurement(m);
   else if(['following','timeout','unmatched','unavailable','cancelled','autoGaveUp','notBound','targetChanged'].includes(m.gameStyleState))window.__megulitTextPosition?.cancelCalibration?.();
   else if(m.gameStyleState==='positionMap'&&!dirty())window.__megulitTextPosition?.setMap?.(m.gameStylePositionMap);
@@ -256,7 +273,7 @@
  const oldStatus=b.galStatus;b.galStatus=m=>{const wasBound=bound();oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
   if(wasBound!==bound())paint();
   if('hookReselectState' in m||m.type==='gameClosed')paintStreamProbe();
-  if(m.type==='gameClosed'){stopMeasurement(false);paint();}};
+  if(m.type==='gameClosed'){queuedCapsule=null;clearSave();stopMeasurement(false);paint();}};
  function paintStreamProbe(){
   const value=b.hookReselectText?.()||'';
   for(const state of document.querySelectorAll('[data-calibrate-stream-status]')){
@@ -268,7 +285,6 @@
  b.galStatus=m=>{
   beforeSaveStatus?.(m);
   if('processAttached' in m)paintStreamProbe();
-  if(m.type==='gameClosed'&&saving){clearSave();paint();}
   if(m.type==='followHotkey')b.followGamePosition?.();
  };
  b.gameStyleResync=resync;
