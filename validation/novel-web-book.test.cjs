@@ -674,10 +674,13 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('menus'), 0, '不再弹悬浮面板');
     await ev(`press('Escape')`);
 
-    /* 目录里的「打开原网页」 */
+    /* 目录里的「打开原网页」：原网页在书架里读成正文（novel-page-view.js），不开网页（2026-12-15 店主） */
     await ev(`press('t')`);
     await ev(`document.querySelector('[data-nwb-open="ja"]').click()`);
-    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_web_open').at(-1)`), ['novel_web_open', { url: 'https://example.invalid/ja' }], '目录里的原文链接能打开');
+    await waitFor(() => ev(`Boolean(document.querySelector('.nv-page-view')?.open)`), '原网页没有在书架里打开');
+    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_page_read').at(-1)`), ['novel_page_read', { url: 'https://example.invalid/ja', route: false }], '目录里的原文链接在书架里读');
+    assert.equal(await ev(`calls.filter(([action]) => action === 'novel_web_open' || action === 'novel_page_open').length`), 0, '没有打开网页');
+    await ev(`document.querySelector('.nv-page-view [data-page-close]').click()`);
     await ev(`press('Escape')`);
 
     /* 读到一话的尽头往后翻进下一话（下一话的预取还没回来时再按一次不重复请求、不跳两话），往前翻回上一话的最后一页 */
