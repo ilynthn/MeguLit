@@ -41,6 +41,56 @@ test('作品库筛选：只从已有 VNDB、书目和 EPUB 出版日期取年份
   assert.equal(books.get(first).language, 'ja');
 });
 
+test('作者筛选排除同名改编，只补同类且已经匹配的 AniList 原作作者，不挪用系列首发年', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-filter-creators-')), db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const add = (n, format, status, author = '') => {
+    const id = 'novel-' + String(n).padStart(16, '0'), title = '夕暮れ' + n;
+    db.prepare('INSERT INTO novels(id,title,author,added_at) VALUES(?,?,?,?)').run(id, title, author, NOW);
+    library.setOnlineInfo(db, root, id, { recordId: String(n), title, format, author: '作家' + n, date: '1984' }, null, 'anilist');
+    library.lookupState(root, id, { sources: { anilist: { status } } });
+    return id;
+  };
+  const novel = add(1, 'NOVEL', 'matched'), comic = add(2, 'MANGA', 'matched');
+  classification.saveManual(db, root, comic, 'comic');
+  const adaptation = add(3, 'MANGA', 'matched');
+  library.setOnlineInfo(db, root, adaptation, { subjectId: 3, title: '夕暮れ3', platform: '漫画', author: '改編者', date: '2002' });
+  add(4, 'NOVEL', 'pending');
+  add(5, 'NOVEL', 'matched', '書中著者');
+  const { bookItem } = await import('../web/library-items.js');
+  const { libraryFilterOptions, passesFilters } = await import('../web/library-filters.js');
+  const books = library.shelf(db, root).books, items = books.map(bookItem);
+  assert.equal(books.find(book => book.id === adaptation).author, '');
+  assert.equal(library.detail(db, root, adaptation).book.author, '');
+  const authors = libraryFilterOptions(items).facets.find(f => f.key === 'author').options;
+  assert.deepEqual(Object.fromEntries(authors.map(o => [o.key, o.count])), { 作家1: 1, 作家2: 1, 書中著者: 1 });
+  assert.deepEqual(items.filter(item => passesFilters(item, { author: ['作家1'] })).map(item => item.bookId), [novel]);
+  assert.ok(books.every(book => !book.publicationYear));
+});
+
+test('年份筛选保留唯一匹配的下载书目和待读书挂上文件前的年份，不用未匹配书目的年份', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-filter-import-')), db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const downloadDirectory = path.join(root, 'books');
+  fs.mkdirSync(downloadDirectory);
+  const add = async (title, options) => {
+    const file = path.join(root, title + '.txt');
+    fs.writeFileSync(file, '第一章\n\n空に雲が浮かんでいた。' + title);
+    const { imported, failed } = await library.importFiles(root, db, [file], options);
+    assert.deepEqual(failed, []);
+    return imported[0].id;
+  };
+  const catalogue = [{ title: '小さな舟', author: '月野', year: '2008' }];
+  const downloaded = await add('小さな舟', { downloadDirectory, catalogue });
+  const unrelated = await add('冬の鳥', { downloadDirectory, catalogue });
+  const wish = library.addWish(db, root, { provider: 'catalog', id: '1', bookKind: 'novel', title: '光の丘', year: '2003', author: '風野' });
+  assert.equal(await add('光の丘', { attach: wish }), wish);
+  const books = new Map(library.shelf(db, root).books.map(book => [book.id, book]));
+  assert.deepEqual([books.get(wish).author, books.get(wish).publicationYear], ['風野', 2003]);
+  assert.deepEqual([books.get(downloaded).author, books.get(downloaded).publicationYear], ['月野', 2008]);
+  assert.equal(books.get(unrelated).publicationYear, null);
+});
+
 test('书目补全只采用已匹配的记录，保留书中自带的年份和作者，不把入库时间当作出版年', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-filter-catalog-')), db = openStore(root);
   t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });

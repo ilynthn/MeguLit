@@ -213,6 +213,7 @@ async function parseFile(file, bytes) {
 
 function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id = 'novel-' + hash.slice(0, 16), preview = false, acquired = false, restore = false } = {}) {
   const ext = path.extname(file).toLowerCase();
+  const year = publicationYear(book.publicationDate);
   const createdAt = now();
   let chars = 0;
   for (const chapter of book.chapters) chapter.chars = countChars(chapter.paragraphs);
@@ -294,7 +295,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
         content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, ...(book.publicationDate ? { year: publicationYear(book.publicationDate) } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
+      JSON.stringify({ ext, ...pictureMeta, ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
       restore ? id : null
     );
     if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
@@ -400,6 +401,7 @@ function applyDownloadMetadata(book, candidates, ext, bound) {
   const trusted = matches[0];
   if (catalogTitle) book.title = trusted.title;
   book.author ||= trusted.author;
+  if (!publicationYear(book.publicationDate)) book.publicationDate = trusted.year;
   book.language = declared && declared !== 'und' ? book.language : editions.languageOf(trusted) || book.language;
   book.isbn ||= editions.identifiers(trusted.isbn).find(isbn =>
     editions.languageOf(trusted) === 'ja' ? isbn.startsWith('9784') : !isbn.startsWith('9784')) || isbnOf(trusted.isbn);
@@ -414,7 +416,8 @@ function existingFile(file) {
 }
 
 async function importFiles(root, db, paths, { downloadDirectory, onProgress, catalogue, boundCatalogue = false, hosted, attach, runtime, publicText } = {}) {
-  const wish = attach ? db.prepare("SELECT id,cover,intro FROM novels WHERE id=? AND source=? AND status='active'").get(String(attach), WISH) : null;
+  const wish = attach ? db.prepare(`SELECT id,cover,intro,author,CASE WHEN json_valid(original) THEN json_extract(original,'$.year') END AS year
+    FROM novels WHERE id=? AND source=? AND status='active'`).get(String(attach), WISH) : null;
   if (attach && !wish) throw Error('NOVEL_NOT_FOUND');
   const seen = new Set();
   const result = { imported: [], skipped: [], failed: [] };
@@ -468,6 +471,10 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       const book = await parseFile(target, bytes);
       if (publicText && ext === '.txt') Object.assign(book, { title: publicText.title, author: publicText.author, language: 'ja' });
       if (downloadDirectory || hosted) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
+      if (wish && !result.imported.length) {
+        book.author ||= wish.author;
+        if (!publicationYear(book.publicationDate)) book.publicationDate = wish.year;
+      }
       if (ext !== '.pdf' && book.format !== 'comic' && !book.chapters.length) throw Error('NOVEL_EMPTY');
       const concurrent = existing();
       if (concurrent) { result.skipped.push({ path: target, ...concurrent, reason: 'DUPLICATE' }); continue; }
@@ -514,8 +521,19 @@ function publicationYear(value) {
   return match ? Number(match[1]) : null;
 }
 
+/* 没有手动或书目分类的 PDF 可能只是没有文字层的扫描件，文件兜底为小说不能排除漫画。
+   有正文的小说则不能借用同名漫画版的书目。 */
+function compatibleKind(root, row, verdict, kind) {
+  if (!kind) return true;
+  const actual = verdict.kind || classification.fileKind(root, row);
+  return actual === kind || (verdict.source === 'file' && kind === 'comic' && !classification.textual(root, row, actual));
+}
+
 function editionRecords(db, root, rows, classes) {
   const headings = db.prepare('SELECT title,chars FROM novel_chapters WHERE novel_id=?');
+  /* 详情与检索也会直接调用这里。沿用书架裁决，未分类的书只读文件特征，不顺带写分类。 */
+  const saved = !classes && db.prepare('SELECT manual_kind,authority_kind,authority_source,file_kind FROM novel_classification WHERE novel_id=?');
+  const verdict = row => classes ? classes.get(row.id) : classification.resolve(saved.get(row.id));
   return rows.map(row => {
     let meta;
     try { meta = JSON.parse(row.original || '{}'); } catch { meta = {}; }
@@ -529,9 +547,9 @@ function editionRecords(db, root, rows, classes) {
       const published = [online.title, online.alternate].filter(Boolean).map(editions.label);
       const confirmed = published.some(entry => entry.key === a.key &&
         (entry.volume == null || entry.volume === a.volume) && entry.part === a.part);
-      if (confirmed) {
-        const kind = classification.platformKind(online.platform);
-        if (!kind || kind === classes?.get(row.id)?.kind) year ||= publicationYear(online.date);
+      const kind = classification.platformKind(online.platform);
+      if (confirmed && compatibleKind(root, row, verdict(row), kind)) {
+        year ||= publicationYear(online.date);
         aliases.push(online.title, online.alternate, ...(Array.isArray(online.aliases) ? online.aliases : []));
         author ||= online.author;
         if (!originalTitle && online.title && (editions.languageOf(row) === 'ja' || online.alternate)) originalTitle = online.title;
@@ -546,7 +564,7 @@ function editionRecords(db, root, rows, classes) {
 }
 
 function searchEditionRecords(db, root) {
-  const rows = db.prepare("SELECT id,title,author,source,languages,local_path,original,content_hash FROM novels WHERE status='active' AND source!='hosted-preview'").all();
+  const rows = db.prepare("SELECT id,title,author,source,languages,local_path,original,word_count,content_hash FROM novels WHERE status='active' AND source!='hosted-preview'").all();
   return editionRecords(db, root, rows);
 }
 
@@ -600,6 +618,14 @@ function shelf(db, root) {
       const info = readOnlineInfo(root, row.id, provider);
       year ||= publicationYear(info?.date);
       if (!author && typeof info?.author === 'string') author = info.author.trim();
+    }
+    /* AniList 匹配的是系列，只用同类作品的原作作者，不借系列首发年给某一卷。 */
+    if (!author && state?.sources?.anilist?.status === 'matched') {
+      const anilist = readOnlineInfo(root, row.id, 'anilist');
+      const kind = classification.formatKind(anilist?.format);
+      if (kind && compatibleKind(root, row, classes.get(row.id), kind) && typeof anilist?.author === 'string') {
+        author = anilist.author.trim();
+      }
     }
     return {
       id: row.id,
