@@ -14,6 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+const { openReaderFixture, waitForReader } = require('./helpers/novel-reader-test.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -52,14 +53,14 @@ test('书架点读层：阅读层模块全部加载后，任何一条路发的�
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'library-window-guard-'));
   let browser;
   const ev = expression => browser.evaluate(expression);
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   try {
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/reader/library.html` });
-    if (errorText) throw Error(errorText);
-    for (let i = 0; i < 400 && !(await ev('window.__MEGULIT_READER_READY__ === true').catch(() => false)); i++) await wait(30);
-    assert.equal(await ev('window.__MEGULIT_READER_READY__ === true'), true, '点读层没有起来');
+    // DOMContentLoaded precedes library-bootstrap's top-level awaits. Its module
+    // promise settles after the last reader script, including on a caught error.
+    await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/reader/library.html`, '/reader/library-bootstrap.js');
+    const boot = await ev('({ready: window.__MEGULIT_READER_READY__ === true, error: window.__megulitLibraryError})');
+    assert.equal(boot.ready, true, boot.error || '点读层没有起来');
     assert.ok(await ev(`window.sent.includes('service')`), '替身记录到了正常的服务调用');
 
     await ev(`(async () => {
@@ -70,14 +71,15 @@ test('书架点读层：阅读层模块全部加载后，任何一条路发的�
       await window.__megulitInvoke('reader_connect', {});
       await window.__TAURI_INTERNALS__.invoke('plugin:window|set_skip_taskbar', { label: 'main', value: true });
       window.__megulitMode.set('translation'); return 1; })()`);
-    for (let i = 0; i < 40 && (await ev('window.__megulitTaskbarState?.hidden')) !== true; i++) await wait(25);
-    await ev(`window.__megulitMode.set('normal')`);
-    await wait(300);
+    // Check both acknowledgements so a window command that never ran cannot pass the guard.
+    await waitForReader(browser, 'window.__megulitTaskbarState?.hidden === true && window.__megulitTaskbarState.applied', '', 1000);
+    await waitForReader(browser, 'window.__megulitTaskbarState?.hidden === false && window.__megulitTaskbarState.applied',
+      "window.__megulitMode.set('normal');", 300);
     assert.deepEqual(await ev(`window.sent.filter(cmd => cmd.startsWith('plugin:window|') || ['window_action', 'reader_connect'].includes(cmd))`), [],
       '窗口命令不能离开书架点读层');
   } finally {
     await browser?.stop().catch(() => {});
-    server.close();
+    await new Promise(resolve => server.close(resolve));
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
