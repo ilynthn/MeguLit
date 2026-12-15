@@ -101,21 +101,25 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
       const main = document.querySelector('#main'), detail = main.querySelector('.nv-detail');
       const frame = main.getBoundingClientRect(), content = detail.getBoundingClientRect();
       const box = selector => detail.querySelector(selector).getBoundingClientRect();
-      const read = detail.querySelector('[data-nv-read]'), remove = detail.querySelector('[data-nv-remove]');
+      /* 2026-12-14 the shared head (detail-head.js): 开始阅读 is the primary capsule, the other actions are same-size capsules or icons; 移出书架 is in its settings menu */
+      const read = detail.querySelector('.dh-bar .dh-primary-group'), others = [...detail.querySelectorAll('.dh-bar :is(.dh-secondary, .dh-ico)')];
       const file = detail.querySelector('.nv-file-path'), author = detail.querySelector('.nv-detail-author');
-      const readStyle = getComputedStyle(read), removeStyle = getComputedStyle(remove), fileStyle = getComputedStyle(file);
+      const readStyle = getComputedStyle(read), fileStyle = getComputedStyle(file);
+      /* the head's banner reaches the window's edges on purpose; closed menus and the hidden compact bar are not shown */
       const outside = [...detail.querySelectorAll('*')].filter(element => {
+        if (element.closest('.dh-banner, .dh-pop, .dh-sticky')) return false;
         const rect = element.getBoundingClientRect();
         return rect.width && (rect.left < frame.left - 1 || rect.right > frame.left + main.clientWidth + 1);
       }).map(element => element.className || element.tagName);
       const alpha = color => { const parts = color.match(/[\\d.]+/g); return parts.length > 3 ? Number(parts[3]) : 1; };
       return {
         outside, scrolls: main.scrollWidth > main.clientWidth + 1,
-        readHeight: Math.round(box('[data-nv-read]').height), removeHeight: Math.round(box('[data-nv-remove]').height),
-        readWider: box('[data-nv-read]').width > box('[data-nv-remove]').width,
+        readHeight: Math.round(read.getBoundingClientRect().height),
+        others: others.map(element => ({ name: element.textContent.trim() || element.getAttribute('aria-label'), height: Math.round(element.getBoundingClientRect().height), width: Math.round(element.getBoundingClientRect().width), top: Math.round(element.getBoundingClientRect().top) })),
+        readWidth: Math.round(read.getBoundingClientRect().width), readTop: Math.round(read.getBoundingClientRect().top),
         readFilled: alpha(readStyle.backgroundColor) === 1 || readStyle.backgroundImage !== 'none',
-        readRadius: parseFloat(readStyle.borderRadius), removeRadius: parseFloat(removeStyle.borderRadius),
-        readSize: parseFloat(readStyle.fontSize), removeSize: parseFloat(removeStyle.fontSize),
+        readRadius: parseFloat(readStyle.borderTopLeftRadius),
+        readSize: parseFloat(getComputedStyle(read.querySelector('.dh-primary')).fontSize),
         fileSize: parseFloat(fileStyle.fontSize), authorSize: parseFloat(getComputedStyle(author).fontSize),
         fileHeight: Math.round(file.getBoundingClientRect().height),
         sideLeft: Math.round(box('.synopsis-panel').left - content.left), sideRight: Math.round(content.right - box('.detail-aside').right),
@@ -129,11 +133,12 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
     assert.deepEqual(layout.outside, [], at + ' 没有内容超出页面宽度');
     assert.equal(layout.scrolls, false, at + ' 页面不出现横向滚动');
     assert(layout.readHeight >= 44, `${at} 开始阅读按钮高度 ${layout.readHeight}px，应不低于 44px`);
-    assert.equal(layout.removeHeight, layout.readHeight, at + ' 两个按钮等高');
-    assert.equal(layout.readWider, true, at + ' 开始阅读比移出书架宽');
+    for (const other of layout.others.filter(other => other.width > other.height)) assert.equal(other.height, layout.readHeight, `${at} 「${other.name}」和开始阅读等高`);
+    for (const other of layout.others) assert(layout.readWidth > other.width, `${at} 开始阅读比「${other.name}」宽`);
+    assert(layout.others.every(other => Math.abs(other.top + other.height / 2 - (layout.readTop + layout.readHeight / 2)) <= 1), at + ' 按钮排在同一行');
     assert.equal(layout.readFilled, true, at + ' 开始阅读是实底主按钮');
-    assert(layout.readSize > layout.removeSize, at + ' 主按钮文字大于次按钮');
-    assert(layout.readRadius >= 8 && layout.removeRadius >= 8, at + ' 按钮与游戏详情页一样用圆角');
+    assert(layout.readSize >= 15, at + ' 主按钮文字够大');
+    assert(layout.readRadius >= layout.readHeight / 2, at + ' 开始阅读是胶囊，和游戏详情页同一个');
     assert(layout.fileSize <= 12 && layout.fileSize < layout.authorSize, `${at} 本机路径字号 ${layout.fileSize}px，应小于作者行`);
     assert(layout.fileHeight <= 28, `${at} 本机路径只占一行，实际高 ${layout.fileHeight}px`);
     assert.equal(layout.columns, true, at + ' 右侧资料栏在简介和评分的右边，和游戏详情页一样');
@@ -142,6 +147,9 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
   }
 
   // 2026-12-08（店主：这里不该也用胶囊吗）页面上的其余控件和「开始阅读 / 移出书架」同一套胶囊，分类下拉展开的是毛玻璃菜单。
+  // 2026-12-14 分类和移出书架收在头部的设置菜单（齿轮）里：先打开它
+  await browser.evaluate('document.querySelector("[data-dh-menu=settings] > summary").click()');
+  await browser.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
   const controls = await browser.evaluate(`[...document.querySelectorAll('.nv-detail :is(.nv-category-edit .select-trigger, [data-synopsis-toggle], [data-nv-source], [data-nv-copy-path], .nv-reception-more > summary)')]
     .map(element => { const style = getComputedStyle(element), height = element.getBoundingClientRect().height;
       return { name: element.textContent.trim() || element.className, pill: height > 0 && parseFloat(style.borderRadius) >= height / 2, glass: style.backgroundImage.includes('gradient') }; })`);

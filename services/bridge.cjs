@@ -973,6 +973,10 @@ async function dispatch(request,runtime=null) {
       case 'xp_works':return require('./xp.cjs').workXp(db,root,Array.isArray(request.works)?request.works.map(String).slice(0,200):[]);
       case 'xp_sessions':return require('./xp.cjs').sessionXp(db,root,Array.isArray(request.ids)?request.ids:[]);
       case 'learning_album':return require('./learning-rewards.cjs').album(db);
+      /* a work's page (web/detail-head.js): the Steam hero on this PC, and the user's own 收藏 */
+      case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
+      case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
+      case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
       case 'grammar_learned':return require('./grammar.cjs').setLearned(db,String(request.point||''),request.learned!==false);
       case 'grammar_answer':return require('./grammar.cjs').recordAnswer(db,String(request.point||''),request.correct===true);
       /* furigana for example sentences on every study page (core/example-ruby.cjs): game ruby → dictionary, names bare */
