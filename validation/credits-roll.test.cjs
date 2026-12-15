@@ -131,7 +131,7 @@ const MAIN_HARNESS=()=>{const links=(fs.readFileSync(path.join(WEB,'index.html')
 <script type="module">import {aboutHTML,mountAbout} from './about.js';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));window.opened=[];
 const api=async(cmd,args)=>{if(cmd==='open_source'){window.opened.push(args.url);return {opened:true};}return {};};
-const main=document.querySelector('main');main.innerHTML=aboutHTML('zh',esc);mountAbout(main,api,()=>{},{games:[],stats:{}});window.ready=1;</script></body></html>`;};
+const main=document.querySelector('main');main.innerHTML=aboutHTML('zh',esc);mountAbout(main,api,()=>{},{games:[],stats:{}});window.__ready=true;</script></body></html>`;};
 function serveMain(){const server=http.createServer((req,res)=>{const rel=decodeURIComponent(new URL(req.url,'http://x').pathname);
  if(rel==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});return res.end(MAIN_HARNESS());}
  const file=path.join(WEB,rel);if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
@@ -150,8 +150,11 @@ test('main About page: credits are a small rolling window from web/credits.json;
  try{server=await serveMain();cdp=await startEdge(path.join(temp,'edge'));
   const shoot=async name=>{if(!shots)return;const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.ab').getBoundingClientRect();return [r.left,r.top,r.width,Math.min(r.height,1000)]})()`);
    const r=await cdp.send('Page.captureScreenshot',{format:'png',clip:{x:box[0],y:box[1],width:box[2],height:box[3],scale:1}});fs.writeFileSync(path.join(shots,name+'.png'),Buffer.from(r.data,'base64'));};
-  const load=async()=>{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
-   let ready=false;for(let i=0;i<80&&!ready;i++){await sleep(250);ready=await cdp.evaluate(`!!window.ready&&!!document.querySelector('.ab-cr')`).catch(()=>false);}assert.ok(ready,'about page rendered the credits');};
+  const load=async()=>{
+   await openAppPage(cdp,'fixture',`http://127.0.0.1:${server.address().port}/`);
+   // mountAbout has already attached its renderer to the shared credits request.
+   assert.ok(await cdp.evaluate(`import('./credits-roll.js').then(m=>m.loadCredits()).then(()=>!!document.querySelector('.ab-cr'))`),'about page rendered the credits');
+  };
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await load();await sleep(400);let s=await cdp.evaluate(MAIN_STATE);
   assert.ok(s.shown&&!s.oldList,'the 致谢 section is the roll, not the old two-column list');

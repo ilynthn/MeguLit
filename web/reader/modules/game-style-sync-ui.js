@@ -97,7 +97,7 @@
   if(out.japaneseSize&&r.advance>0)out.japaneseSpacingPx=Math.round(clamp(r.advance*k-out.japaneseSize*f.adv,-out.japaneseSize*.45,out.japaneseSize)*10)/10;
   if(out.japaneseSize&&r.lineStep>0)out.lineHeight=Math.round(clamp(r.lineStep*k/out.japaneseSize,1.45,3.5)*100)/100;else if(Number.isFinite(s.lineHeight))out.lineHeight=clamp(s.lineHeight,
    1.45,3.5); /* a measured step under 1.45 em is a mis-read (user: ISLAND came out with crushed line spacing); furigana needs the room */
-  if(Number.isFinite(out.lineHeight)){out.lineHeight-=1.95;out.lineHeightMode='offset';}
+  if(Number.isFinite(out.lineHeight)){out.lineHeight-=1.95;out.lineHeightMode='pitch';}
   const x=Number(s.x),y=Number(s.y);if(Number.isFinite(x)&&Number.isFinite(y)){out.x=clamp(x,0,95);out.y=clamp(y,0,95);
    const step=(r.lineStep>0?r.lineStep:(out.japaneseSize||28)/k*(Number.isFinite(out.lineHeight)?1.95+out.lineHeight:1.6))*100/ch;
    // Width: where the game wraps (from a wrapped line) plus one character of slack for spacing differences; without a

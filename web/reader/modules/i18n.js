@@ -312,6 +312,27 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   "サービスが指定するモデル名"], "API Key，由 Windows 加密保存": ["API key, encrypted by Windows", "API キー（Windows で暗号化して保存）"], "接口地址": ["API endpoint", "API エンドポイント"], "保存学习模型": ["Save learning models",
   "学習用モデルを保存"], "本地查词、读音和变形分析始终可离线使用；API 只在主动点击时调用，结果单独标记，不替换辞书原文。": ["Local lookup, readings and inflection analysis work offline. AI runs only when requested and is shown separately from dictionary entries.",
   "単語検索・読み・活用解析はオフラインで利用できます。AI は手動で実行した場合のみ使用し、辞書の原文とは分けて表示します。"]});
+ /* 2026-12-15 点读卡: the card's own labels (its body is skipped as dictionary content, see UI_IN_SKIP below) */
+ Object.assign(ZH,{'异表记':['Other spellings','異表記'],'其他同形词条':['Same spelling, other entries','同表記の別項目'],'其他词条':['Other entries','ほかの項目'],
+  '未找到完整词条；可调整选区或查看上下文解释':['No full entry found. Adjust the selection or explain it in context.','見出し語が見つかりません。選択範囲を調整するか、文脈で解説してください。'],
+  '按句子结构分段 · 点一个词展开完整释义':['Split by sentence structure · click a word for its full entry','文の構造で区切り表示 · 語をクリックで詳しい語釈'],
+  '修饰':['Modifier','修飾'],'主题':['Topic','主題'],'主语':['Subject','主語'],'宾语':['Object','目的語'],'谓语':['Predicate','述語'],'接续':['Connective','接続'],'感叹':['Exclamation','感動'],
+  '列举':['Listing','並列'],'比较':['Comparison','比較'],'范围':['Limit','範囲'],'方向':['Direction','方向'],'终点':['Goal','到達点'],'起点 / 原因':['Origin / cause','起点・原因'],
+  '场所 / 手段':['Place / means','場所・手段'],'对象 / 时间':['Target / time','対象・時'],'对象（强调）':['Target (emphasis)','対象（強調）'],'同伴 / 引用':['Partner / quote','相手・引用'],
+  '引用 / 主题':['Quote / topic','引用・主題'],'也':['Also','も'],'选区翻译':['Selection translation','選択範囲の翻訳'],'本句译文来源':['Translation of this line','この文の訳'],'未知':['Unknown','不明'],
+  '词组':['Phrase','フレーズ'],'音调由语音引擎估计':['pitch estimated by the voice engine','アクセントは音声エンジンの推定'],'UniDic 无对应音调':['no UniDic pitch','UniDic にアクセントなし'],
+  'UniDic 未匹配':['not in UniDic','UniDic に該当なし'],
+  '显示 / 隐藏助词与助动词':['Show / hide particles and auxiliaries','助詞・助動詞の表示を切り替え'],'本地查询中…':['Looking up…','辞書を検索中…'],'翻译中…':['Translating…','翻訳中…'],
+  '未收录的表记':['Spelling not in the dictionary','辞書にない表記'],'本地辞书没有收录这个写法':['The local dictionary has no entry for this spelling','ローカル辞書にこの表記はありません'],
+  '只查到前面部分':['Only the first part was found','前半だけ見つかりました'],'同音词（只是读音相同）':['Homophones (same reading only)','同音語（読みが同じだけ）'],'官方译文':['Official translation','公式訳'],
+  '机器翻译':['Machine translation','機械翻訳'],'收藏句子':['Save sentence','文を保存'],'校订原文':['Correct the original','原文を校正'],'AI 上下文解释':['AI explanation in context','AI 文脈解説'],
+  'AI 归纳（可对照上方词典原义项）':['AI summary (compare with the dictionary senses above)','AI の要約（上の辞書の語義と比べてください）'],'AI 正在结合台词解释…':['The AI is reading the line…','AI が台詞を読んで解説中…'],
+  'AI 正在归纳词典义项…':['The AI is summarizing the senses…','AI が語義をまとめています…'],'AI 正在给出释义…':['The AI is writing a gloss…','AI が語釈を作成中…'],'正在查询 Weblio…':['Looking up Weblio…','Weblio を検索中…'],
+  'Weblio 查询失败':['Weblio lookup failed','Weblio の検索に失敗しました'],'选区翻译失败':['Selection translation failed','選択範囲の翻訳に失敗しました']});
+ /* Chinese-source labels that carry a value: [pattern, English, 日本語]; a captured part is translated too when it is a known label */
+ const ZH_PATTERNS=[[/^句中：(.+)$/,'In this line: $1','文中：$1'],[/^展开其余 (\d+) 个义项$/,'Show $1 more senses','ほか $1 件の語義を表示'],
+  [/^被查 ([\d,]+) 次$/,'Looked up $1×','検索 $1 回'],[/^在 MOJi 辞書被查过 ([\d,]+) 次，越多说明越常碰到$/,'Looked up $1 times on MOJi: the more, the more often you will meet it','MOJi 辞書で $1 回検索された語。多いほどよく出会います'],
+  [/^音调 (\d+(?: \/ \d+)?)$/,'Pitch $1','アクセント $1'],[/^朗读 (.+)$/,'Read aloud: $1','読み上げ：$1']];
  const PATTERNS=[
   [/^([\d,]+) characters read$/,'已读 $1 字','$1 文字を読了'],[/^([\d,.]+) chars?\/h$/,'$1 字/小时','$1 文字/時'],[/^([\d,]+) characters?$/,'$1 字','$1 文字'],[/^([\d,]+) sessions?$/,
    '$1 次阅读','$1 セッション'],
@@ -331,11 +352,17 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   [/^Select (.+) theme$/,'选择 $1 主题','$1 テーマを選択'],[/^Imported from (.+)$/,'导入自 $1','$1 からインポート'],[/^Export failed: (.+)$/,'导出失败：$1','エクスポート失敗：$1'],[/^Import failed: (.+)$/,
    '导入失败：$1','インポート失敗：$1']
  ];
- function pattern(s){if(lang==='en')return null;for(const [re,zh,ja] of PATTERNS){const m=re.exec(s);if(m)return (lang==='zh'?zh:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'';
+ function pattern(s){if(lang!=='zh')for(const [re,en,ja] of ZH_PATTERNS){const m=re.exec(s);if(m)return (lang==='en'?en:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'',t=lookup(v);
+  return t===null?v:t;});}
+  if(lang==='en')return null;for(const [re,zh,ja] of PATTERNS){const m=re.exec(s);if(m)return (lang==='zh'?zh:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'';
   return Object.hasOwn(EN,v)?EN[v][lang==='zh'?0:1]:v;});}return null;}
  const LANGS=[['zh','中文'],['en','English'],['ja','日本語']];
  const KEY='megulit-ui-language';let lang='zh';try{const v=localStorage.getItem(KEY);if(LANGS.some(([k])=>k===v))lang=v;}catch{}
  const SKIP='.sentence-text,.megulit-cn-output,.megulit-selection-body,.megulit-ai-result,.megulit-local-entry,.lookup-tooltip,textarea,[contenteditable],script,style,code,[data-no-i18n]';
+ /* 2026-12-15 the lookup card's body is skipped (dictionary entries are never translated), but its labels are interface text:
+    these elements' own text and titles are translated by exact label match even inside it */
+ const UI_IN_SKIP='.megulit-selection-card :is(.megulit-muted,small,summary,.megulit-chunk-role,.megulit-chunk-title,.megulit-spellings,.megulit-alternative,.megulit-word-freq,.megulit-speak-button,.megulit-ai-result>strong)';
+ const skippedAt=el=>!!el.closest(SKIP)&&!el.matches(UI_IN_SKIP);
  const source=new WeakMap(),shown=new WeakMap();
  const normalized=s=>s.replace(/\s+/g,' ').replace(/\.\.\./g,'…').trim().toLowerCase();
  const canonical=new Map([...Object.keys(EN),...Object.keys(ZH)].map(k=>[normalized(k),k]));
@@ -348,21 +375,25 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   if(key&&Object.hasOwn(EN,key))out=(lang==='en'?key:EN[key][lang==='zh'?0:1])+suffix;
   else if(key&&Object.hasOwn(ZH,key))out=(lang==='zh'?key:ZH[key][lang==='en'?0:1])+suffix;
   else out=pattern(trimmed);
+  /* a note made of labels joined by « · » (the card's 「カイギ · 音调 1 / 3 · UniDic lite」): each known part is translated, the rest kept */
+  if(out===null&&trimmed.includes(' · ')){const parts=trimmed.split(' · '),done=parts.map(p=>{const t=lookup(p);return t===null?p:t;});if(done.some((p,i)=>p!==parts[i]))out=done.join(' · ');}
   return out===null?null:src.replace(trimmed,out);
  }
 
  function textNode(n){
-  const p=n.parentElement;if(!p||p.closest(SKIP))return;
+  const p=n.parentElement;if(!p||skippedAt(p))return;
   const cur=n.nodeValue;let src=source.get(n);
   if(src===undefined||cur!==shown.get(n)){src=cur;source.set(n,src);}  // app changed the text: new source
   const out=lookup(src);const next=out===null?src:out;if(next!==cur)n.nodeValue=next;shown.set(n,next);
  }
  const ATTRS=['placeholder','title','aria-label','label','data-placeholder'];
  // Editable boxes keep their content untouched, but their empty-state hint (data-placeholder) is still UI text.
- function attrs(el){const skipped=!!el.closest(SKIP);for(const a of ATTRS){if(skipped&&a!=='data-placeholder'&&!(el.matches('input,textarea')&&a==='placeholder'))continue;
+ function attrs(el){const skipped=skippedAt(el);for(const a of ATTRS){if(skipped&&a!=='data-placeholder'&&!(el.matches('input,textarea')&&a==='placeholder'))continue;
   if(!el.hasAttribute(a))continue;const k='data-i18n-'+a,cur=el.getAttribute(a);let src=el.getAttribute(k);if(src===null||cur!==el.__i18nShown?.[a]){src=cur;el.setAttribute(k,
   src);}const out=lookup(src);const next=out===null?src:out;if(next!==cur)el.setAttribute(a,next);(el.__i18nShown||(el.__i18nShown={}))[a]=next;}}
- function walk(root){if(!root)return;if(root.nodeType===3){textNode(root);return;}if(root.nodeType!==1)return;if(root.matches?.(SKIP)){if(root.hasAttribute?.('data-placeholder'))attrs(root);
+ /* the labels inside a skipped region: their own text nodes and titles */
+ function labels(root){for(const e of [...(root.matches(UI_IN_SKIP)?[root]:[]),...root.querySelectorAll(UI_IN_SKIP)]){if(!e.closest(SKIP))continue;attrs(e);for(const t of e.childNodes)if(t.nodeType===3)textNode(t);}}
+ function walk(root){if(!root)return;if(root.nodeType===3){textNode(root);return;}if(root.nodeType!==1)return;labels(root);if(root.matches?.(SKIP)){if(root.hasAttribute?.('data-placeholder'))attrs(root);
   return;}attrs(root);for(const e of root.querySelectorAll?.('[data-placeholder]')||[])attrs(e);const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,
   {acceptNode:n=>n.nodeType===1&&n.matches(SKIP)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});let n;while((n=w.nextNode()))n.nodeType===3?textNode(n):attrs(n);
   }
