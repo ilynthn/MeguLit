@@ -53,7 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | Spike Steam 的控制码 #2365、专用源当前句 #2368、LIN 定长指令与选项识别，保留私测门 | — | t3/spike-runtime-decoding、t3/spike-current-source、t3/spike-lin-operands | 12-15 | 在做 |
+| Codex | Spike Steam 的控制码、专用源当前句、LIN 定长指令与选项识别，保留私测门 | — | t3/spike-runtime-decoding、t3/spike-current-source、t3/spike-lin-operands | 12-15 | 等 CI #2365、#2368、#2370 |
 | Codex | 按 RenPy 剧本 ID 对齐原文与 tl 正文和选项语种，供多语言阅读和启动取证 | — | t3/renpy-script-language-evidence | 12-15 | 在做 |
 | Codex | 按 RPG 剧本实际对白和选项取证语种，排除界面与语音，不改启动和制卡 | — | t3/rpg-script-language-evidence | 12-15 | 等 CI #2357 |
 | Codex | 读码到 Anki 与收藏句的原声精确绑定及跨游戏同文隔离，不改 BGI 解包与制卡语言 | — | t3/line-voice-binding | 12-15 | 等 CI #2361 |
