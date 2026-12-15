@@ -197,6 +197,56 @@ for (const [style, autoShrink] of [[defaults, true], [defaults, false], [owner, 
   });
 }
 
+test('CLANNAD（克兰娜德）旧行距下方剩 31.875 px 时仍能放一行，按钮和窗口不能借用', {skip: !findBrowser()}, async t => {
+  const layout = {readerX: 588, readerY: 827, readerWidth: 768, readerHeight: 211,
+    clientX: 320, clientY: 71, clientWidth: 1280, clientHeight: 960, surfaceWidth: 1920, surfaceHeight: 1079};
+  // The Steam edition has no bottom toolbar. Exercise the general placement rule with and without a reserved strip.
+  const profile = Profiles.profileFor({engine: 'siglus', official: {placement: {translationButtonRows: 0}}});
+  const {page, show} = await reader(t, profile, layout, {...defaults, x: 20.9, y: 78.8, height: 22, japaneseSize: 35,
+    lineHeight: -.45, lineHeightMode: 'offset', japaneseSpacingPx: 0, paddingX: 0, paddingY: 0, translationWidth: 75,
+    japaneseFont: 'originalGothic', chineseFont: 'yahei', translationAutoShrink: true});
+  await page.evaluate(() => {
+    window.__megulitChinese.localTokenize = async text => Object.entries({'時':'トキ', '岡崎':'オカザキ', '僕':'ボク', '背中':'セナカ', '任':'マカ'})
+      .map(([surface, reading]) => ({surface, reading, start: text.indexOf(surface), end: text.indexOf(surface) + surface.length, source: 'SudachiDict Full'}));
+  });
+  const jp = '「そん時は、岡崎、僕の背中はおまえに任せるぜっ」', zh = '“那好，冈崎，我就把背交给你了！”';
+  await show([jp, zh]);
+  await page.waitForFunction(() => document.querySelector('.megulit-hook-reader [data-megulit-reading]'));
+  // Measure after the reader's entrance transform, not a fractional position mid-animation.
+  await page.evaluate(() => Promise.allSettled(document.querySelector('.megulit-hook-reader').getAnimations({subtree: true})
+    .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished)));
+  const bottom = layout.clientY + layout.clientHeight;
+  const below = await view(page);
+  t.diagnostic(JSON.stringify(below));
+  assert.equal(below.lines, 2);
+  assert.equal(below.jpPitch, 73.5);
+  assert.ok(Math.abs(below.top - 999.125) < .1 && below.top >= below.jpBottom - .5, 'keep the natural start below both Japanese rows');
+  assert.ok(below.bottom <= bottom && below.inkBottom <= bottom && below.height >= below.pitch - .1 && below.max <= 1);
+  hint(below, false);
+  const reserve = async rows => {
+    await page.evaluate(rows => {
+      window.MeguLitProfile.data.placement.translationButtonRows = rows;
+      window.__megulitChinese.gameFit.check();
+    }, rows);
+    return view(page);
+  };
+  const blocked = await reserve(.1);
+  assert.ok(blocked.bottom <= blocked.jpTop && blocked.size === 30, 'a real 3.5 px reservation leaves less than a line');
+  const returned = await reserve(0);
+  assert.ok(Math.abs(returned.jpTop - below.jpTop) < .1, 'the Japanese anchor must stay put');
+  assert.ok(Math.abs(returned.top - below.top) < .1 && returned.bottom <= bottom);
+  const autoShrink = value => page.evaluate(value =>
+    window.__megulitChinese.applyGalPreferences({translationAutoShrink: value}, {persist: false}), value);
+  await autoShrink(false);
+  const fixed = await view(page);
+  assert.ok(fixed.size === 30 && fixed.bottom <= fixed.jpTop, 'the full-sized row does not fit below');
+  await autoShrink(true);
+  await show([jp.replace('そん時', 'その時'), zh.repeat(6)]);
+  const long = await view(page);
+  assert.ok(Math.abs(long.top - below.top) < .1 && long.bottom <= bottom && Math.abs(long.height - long.pitch) < .1);
+  await scrollBothWays(page, output, long);
+});
+
 test('a multi-paragraph OCR notice scrolls as one surface, with the same fade and wheel ownership', {skip: !findBrowser()}, async t => {
   const {page, show} = await reader(t, kernel, {...anyLayout, clientHeight: 320, readerY: 180}, {...defaults, translationAutoShrink: false});
   const selector = '.megulit-hook-reader.megulit-ocr-notice';

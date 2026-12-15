@@ -312,7 +312,9 @@
     if(notice){fitNotice(win,{...client,bottom:edge});return;}
     wrapWidth(win,info,dpr);
     const engineBox=win.matches(measured);
-    const inset=engineBox?Math.max(MARGIN,parseFloat(w.getComputedStyle(win).paddingInlineStart)||0):MARGIN;
+    // translationLimit already clips to the client, viewport and button strip. Only a
+    // measured box has its own padding. A decorative margin must not cost a full row.
+    const inset=engineBox?parseFloat(w.getComputedStyle(win).paddingInlineStart)||0:0;
     const limit=Math.min(edge,client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity);
     fitTranslation(cn,limit,win,client,engineBox);return;
    }
