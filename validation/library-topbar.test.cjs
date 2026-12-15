@@ -75,7 +75,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   assert.equal(await edge.evaluate("document.querySelector('.lm-menu')"), null, '菜单关掉了');
   assert.equal(await edge.evaluate(libraryCurrent), true, '在书架的页面里顶栏亮作品库');
 
-  await edge.evaluate("localStorage.setItem('megulit-library-view','list');dispatchEvent(new Event('megulit:library-view'));1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');dispatchEvent(new Event('megulit:library-view'));1");
   await until(`${tabs}==='home:首页,library:游戏库,novel:书架,history:历史,learning:学习,leaderboard:社区,daily:日报'`, '选回旧视图，两个标签都回来');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until("window.__megulitRoute().route==='novel'&&window.__megulitRoute().tab===''", '旧视图里书架标签照旧打开书架');

@@ -8,18 +8,23 @@ import { KINDS } from './library-items.js';
 
 export const LIBRARY_WALL_KEY = 'megulit-library-wall';
 export const LIBRARY_VIEW_KEY = 'megulit-library-view';
-/* manage 是新的默认视图；另外三种（多轨道、无限墙、简单网格）照旧可选，存储键和取值不变 */
+/* manage 是新版作品库；另外三种（多轨道、无限墙、简单网格）是旧版游戏库的显示方式，存储键和取值不变 */
 export const LIBRARY_VIEWS = ['manage', 'tracks', 'wall', 'list'];
+export const OLD_VIEWS = ['tracks', 'wall', 'list'];
+/* 2026-12-15 新版作品库 / 旧版游戏库在设置里切换（old / new，默认 new）。两边的状态各存各的：旧版的显示方式照旧存在 megulit-library-view
+   和 megulit-library-wall 里，新版的存在 megulit-library-manage 里，切来切去都不删 */
+export const LIBRARY_EDITION_KEY = 'megulit-library-edition';
+export const libraryEdition = get => get(LIBRARY_EDITION_KEY) === 'old' ? 'old' : 'new';
 
-/* 存过视图的人照旧用自己选的；从没选过（两个键都没有）的人用 manage。
-   megulit-library-wall 是 1.0 时代的两档开关（on 无限墙 / off 列表），只在用户点开关时写入，所以它在也算「选过」。 */
-export function resolveLibraryView(get) {
+/* 新版作品库是 manage；旧版用存过的那种显示方式，没存过的是旧版原来的默认无限墙。
+   megulit-library-wall 是 1.0 时代的两档开关（on 无限墙 / off 列表），megulit-library-view 没有有效值时看它。 */
+export function resolveOldView(get) {
   const view = get(LIBRARY_VIEW_KEY);
-  if (LIBRARY_VIEWS.includes(view)) return view;
-  const legacy = get(LIBRARY_WALL_KEY);
-  if (legacy === 'off') return 'list';
-  if (legacy === 'on') return 'wall';
-  return 'manage';
+  if (OLD_VIEWS.includes(view)) return view;
+  return get(LIBRARY_WALL_KEY) === 'off' ? 'list' : 'wall';
+}
+export function resolveLibraryView(get) {
+  return libraryEdition(get) === 'old' ? resolveOldView(get) : 'manage';
 }
 
 const DAY = 86400;
