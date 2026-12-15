@@ -1555,6 +1555,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  }
  static bool TmpTextTarget(Candidate c){return c.embed&&UnitySetter(c.code)&&c.code.Contains(":TMPro:");}
  static bool SeparateTmpTarget;
+ static volatile bool NitroplusDrawTarget;
  static uint ScriptGeneration;
  static bool ScriptBox(string frame,uint generation){
   if(!frame.StartsWith("box ",StringComparison.Ordinal))return false;
@@ -1589,6 +1590,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  }
  static readonly NaninovelDropLog NaninovelDrops = new NaninovelDropLog();
  static void OnOutput(string code, string name, ThreadParam tp, string text) {
+  // During skip the system.dll font callbacks flood stream selection
+  // under Gate, which the heartbeat also needs. The draw rows and buttons
+  // arrive independently through EngineInfo. Keep explicit probes usable.
+  if(NitroplusDrawTarget&&!StreamProbePending)return;
   long probe = Interlocked.Read(ref StreamProbe);
   if(tp.processId==Pid&&LiveGuestStream(code))lock(Gate){
    GuestSite guest=GuestSiteFor(code,name,tp);
@@ -2414,6 +2419,13 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
   var a=new ThreadParam{processId=42,addr=0x2a4a98447a0,ctx=0x4773,ctx2=0};var b=new ThreadParam{processId=42,addr=0x2a4ab442700,ctx=0x34eb,ctx2=0};
   Func<string,bool> fail=m=>{Console.Error.WriteLine("FAIL late autoSelectSkip: "+m+" (selected "+Selected+")");return false;};
   try{ApplyProfile(new Dictionary<string,object>());lock(Gate){Candidates.Clear();DialogueRivals.Clear();}Pid=42;Selected="";ManualPick=false;FromMemory=false;Enabled=true;HookTarget.SetSourceLanguage("ja");HookTarget.ExePath=Path.Combine(Path.GetTempPath(),"SEIFUKU3.exe");DrainOutput();OutTarget=cap;
+   // The generic callbacks must not select streams or compete with the
+   // first paint of a choice while the engine supplies all its text.
+   ApplyProfile(new Dictionary<string,object>{{"textTarget","nitroplus"}});
+   OnCreate(S,SN,a,false);
+   OnOutput(S,SN,a,"「最初の台詞です」");
+   if(Selected!="")return fail("the drawing profile discards generic input before selection");
+   ApplyProfile(new Dictionary<string,object>());
    /* the WARNING screen: one stream so far, the profile not there yet */
    OnCreate(S,SN,a,false);OnOutput(S,SN,a,"0.330.111.51.50.330.331.51.50.10.11.401298E-45");if(Selected!=a.Key())return fail("the lone stream is taken while no list is known");
    /* the game profile arrives */
@@ -2532,7 +2544,9 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileHistoryAfterLive;ProfileHistoryAfterLive=!(d!=null&&d.TryGetValue("historyAfterLive",out av)&&false.Equals(av));if(was!=ProfileHistoryAfterLive)Diagnostic("profile historyAfterLive "+ProfileHistoryAfterLive);}
   {var cues=d!=null&&d.TryGetValue("movieCues",out av)?MovieCuesFrom(av):new string[0];if(String.Join(",",cues)!=String.Join(",",ProfileMovieCues))Diagnostic("profile movieCues "+cues.Length);ProfileMovieCues=cues;}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
-  bool rendererOnly=d!=null&&d.TryGetValue("textTarget",out av)&&Convert.ToString(av)=="unityTmp";
+  string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
+  NitroplusDrawTarget=target=="nitroplus";
+  bool rendererOnly=target=="unityTmp";
   if(rendererOnly!=SeparateTmpTarget){
    lock(Gate){SeparateTmpTarget=rendererOnly;MarkAllEmbedDirty();}
    SyncEmbedGeneration();ScheduleEmbedSync();
@@ -2871,6 +2885,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // engine-draw MAGES (native/megulithook/MagesDraw.h): the engine's dialogue page records go to the kernel as they are;
     // core/mages-draw.cjs turns them into ToMe_CHARS (one line per page between clears)
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
+    if(s!=null && s.Length<=490 && s.StartsWith("ToMe_DRAWRUN engine=nitroplus run=",StringComparison.Ordinal))
+        return new{type="hookEngineDraw",engine="nitroplus",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
@@ -2927,6 +2943,11 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
      EngineInfo("ToMe_NANICHOICE remove\t01AF\ta")==null||EngineInfo("ToMe_NANICHOICE clear\t01AF")==null||
      EngineInfo("ToMe_NANICHOICE hide\t01AF")==null||EngineInfo("ToMe_NANICHOICE show\t01AF")==null||
      EngineInfo("ToMe_NANICHOICE add\t01AF\ta")!=null||EngineInfo("ToMe_NANICHOICE clear\tbad panel")!=null)return false;
+  const string nitroRow="ToMe_DRAWRUN engine=nitroplus run=1 site=1 role=line win=1 n=2 x0=20 y0=18 x1=44 y1=18 hid=1 raw=8140c4e3";
+  var nitroRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(nitroRow)));
+  if(nitroRun==null||Convert.ToString(nitroRun["type"])!="hookEngineDraw"||Convert.ToString(nitroRun["engine"])!="nitroplus"||
+     Convert.ToString(nitroRun["line"])!=nitroRow||EngineInfo("ToMe_DRAWRUN engine=nitroplus on: diagnostic")!=null||
+     EngineInfo(nitroRow+new string('a',500))!=null)return false;
   var siglusRun=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=siglus clear id=16b77234")));
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||

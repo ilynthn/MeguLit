@@ -175,6 +175,16 @@
     a gap invalidates even an in-flight reply for the earlier position. */
  let regionSeq=0;
  const regionWaiters=new Set();
+ // On a display-mode switch a settled engine page is not typed again. WebView2 may
+ // have painted it through the previous window clip. Damage it once after the new
+ // text region takes effect, ignoring replies for intermediate positions.
+ const resizedPage={first:0,done:repaint};
+ addEventListener('resize',()=>{
+  if(window.__megulitRegion.supported()&&window.__megulitChinese?.textPlaceEngineRowsActive?.()){
+   resizedPage.first=0;
+   regionWaiters.add(resizedPage);
+  }else regionWaiters.delete(resizedPage);
+ });
  function coveredBy(regions,rect,scale){
   const x=Math.max(0,rect.x),y=Math.max(0,rect.y);
   const right=Math.min(innerWidth,rect.x+(rect.width??rect.w)),bottom=Math.min(innerHeight,rect.y+(rect.height??rect.h));
@@ -185,6 +195,7 @@
   // Number only reports that will be sent, after geometry deduplication. All waiters covered
   // by this report share one native reply, even if other surfaces are still hidden.
   for(const wait of regionWaiters){
+   if(wait===resizedPage){wait.first=0;if(!textRegions.size)continue;}
    if(wait.rect&&!coveredBy(message.regions,wait.rect,message.dpr)){wait.first=0;continue;}
    if(!message.seq){regionSeq=regionSeq?regionSeq+1:Date.now()*100;message.seq=regionSeq;}
    if(!wait.first)wait.first=message.seq;

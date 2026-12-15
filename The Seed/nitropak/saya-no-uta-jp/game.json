@@ -66,5 +66,23 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1
+ "ext": {
+  "nitroWaits": {
+   "ja": "c1e30ff0d402935b4e4236d1afdaff4e7389b777c5f97a91317d43a287a41597",
+   "zh": "35c92667ed7519a00198cb7c031c47a2d16b5ef213ef9b4f8aa0a3b61a3b3419",
+   "screens": {
+    "18":  {"omitJa":[10], "splitZh":[9,16]},
+    "22":  {"omitJa":[2], "splitZh":[1,27]},
+    "23":  {"omitJa":[46,49], "splitZh":[45,18]},
+    "112": {"omitJa":[1]},
+    "202": {"splitJa":[0,53]},
+    "203": {"splitJa":[10,28]},
+    "206": {"splitJa":[5,39]},
+    "332": {"splitZh":[3,68]},
+    "336": {"omitJa":[18,19]},
+    "365": {"omitJa":[0,1]}
+   }
+  }
+ },
+ "rev": 2
 }

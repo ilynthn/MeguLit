@@ -15,6 +15,7 @@ const RUNTIMES=['DrawSites.h','YurisDraw.h','SiglusDraw.h','MagesDraw.h','CS2Dra
 const SEEDS_ON=[]; /* seed folders (engine/game) allowed to turn draw.roles or draw.embed on */
 /* seed folders allowed to set draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function), each after a live check */
 const SEEDS_SOURCE_HIDE=[
+ 'nitropak/saya-no-uta-jp',
  'siglus/clannad',
  'spikechunsoft/danganronpa-2-goodbye-despair',
  'spikechunsoft/danganronpa-trigger-happy-havoc',
