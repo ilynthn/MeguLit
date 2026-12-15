@@ -106,6 +106,92 @@ page('the first bind does not paint even one frame outside the initial region',{
  assert.deepEqual(early,[],'no cut frame before the first native reply');
 });
 
+/* The real reader starts in normal mode. Its mode cover hides the hit target while binding.
+   Immediately acknowledge reports without the capsule, as the bridge would, and hold the first
+   report that can paint it. Acknowledging the empty region must not reveal it under the cover. */
+test('first bind on the full reader keeps the capsule hidden until its own rectangle is applied',
+ {skip:!chromium&&'no playwright-core'},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ try{
+  for(const [style,dpr,reduce] of [['a',1,false],['a',1.25,true],['b',1.5,false],['c',1,false]]){
+   await t.test(style+' at '+dpr*100+'%'+(reduce?' with reduced motion':''),async()=>{
+    const p=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:dpr,reducedMotion:reduce?'reduce':'no-preference'});
+    try{
+     await p.route('**/*',route=>{
+      const url=new URL(route.request().url()),f=path.join(root,decodeURIComponent(url.pathname));
+      return url.origin===new URL(BASE).origin&&f.startsWith(path.join(root,'web')+path.sep)&&fs.existsSync(f)
+       ?route.fulfill({path:f}):route.fulfill({status:404,body:''});
+     });
+     await p.addInitScript(style=>{
+      const callbacks=[];
+      let lastSeq;
+      window.applyRegion=m=>{
+       if(m.seq&&lastSeq!==m.seq){lastSeq=m.seq;window.readerEvent({payload:{type:'regionShown',seq:m.seq}});}
+      };
+      window.__TAURI_INTERNALS__={transformCallback:f=>callbacks.push(f),invoke:async(cmd,args)=>{
+       if(args?.event==='reader-event')window.readerEvent=callbacks[args.handler-1];
+       if(cmd!=='service')return;
+       const {action,message:m}=args.request;
+       if(action==='home')return {preferences:{language:'zh'},games:[]};
+       if(action==='ui_state')return {'megulit-capsule':JSON.stringify({style})};
+       if(action==='reader_bootstrap')return {engines:[],native:{}};
+       if(action!=='reader_message')return {};
+       if(m.type==='galHitRegions'&&document.body.classList.contains('megulit-gal-bound')){
+        const r=window.__megulitCapsule.rect(),d=devicePixelRatio;
+        if(r&&m.regions.some(g=>g.x<=r.x*d&&g.y<=r.y*d&&g.x+g.width>=(r.x+r.w)*d&&g.y+g.height>=(r.y+r.h)*d))window.heldRegion=m;
+        else{
+         if(!m.regions.length&&document.documentElement.classList.contains('megulit-mode-cover'))window.appliedEmpty=true;
+         window.applyRegion(m);
+        }
+       }
+       return {replies:[]};
+      }};
+     },style);
+     await p.goto(BASE);
+     await p.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+     await p.evaluate(()=>window.readerEvent({payload:{type:'bound',regionAck:true,bound:true,interfaceMode:'translation',activateGame:true}}));
+     await p.waitForFunction(()=>window.heldRegion&&getComputedStyle(document.querySelector('.mg-cap-b')).visibility==='visible');
+     const early=await p.evaluate(async()=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      return {appliedEmpty:window.appliedEmpty,opacity:Number(getComputedStyle(document.querySelector('.mg-cap-b')).opacity)};
+     });
+     assert.equal(early.appliedEmpty,true,'first bind really applied an empty region under the mode cover');
+     assert.equal(early.opacity,0,'no capsule pixels before the region containing the capsule is applied');
+     await p.evaluate(()=>window.applyRegion(window.heldRegion));
+     await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.mg-cap-b')).opacity)>.9);
+     assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().style),style);
+    }finally{await p.close();}
+   });
+  }
+ }finally{await browser.close();}
+});
+
+page('a dialogue-only reply cannot release the capsule, even if an older covering reply arrives late',{first:true,dpr:1.25},async p=>{
+ const early=await p.evaluate(async()=>{
+  const hit=document.querySelector('.mg-cap-hit'),pill=document.querySelector('.mg-cap-b'),word=document.querySelector('.char-token');
+  const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const previous=window.__latest;
+  hit.style.visibility='hidden';
+  // The dialogue can be ready while the capsule's target is excluded from the report.
+  word.style.opacity='0.5';
+  window.__megulitRegion?.after(()=>{word.style.opacity='1';},word.getBoundingClientRect());
+  await frame();
+  const line=window.__latest;
+  window.__apply(line);
+  if(previous.seq)dispatchEvent(new CustomEvent('megulit-region-shown',{detail:{seq:previous.seq}}));
+  const result={boxes:line.regions.length,word:Number(getComputedStyle(word).opacity),pill:Number(getComputedStyle(pill).opacity)};
+  hit.style.visibility='';
+  await frame();
+  return result;
+ });
+ assert.equal(early.boxes,1,'only the dialogue is inside the current window region');
+ assert.equal(early.pill,0,'neither the dialogue reply nor the stale reply can reveal the capsule');
+ assert.equal(early.word,1,'the dialogue need not wait for the capsule');
+ await release(p);
+ await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.mg-cap-b')).opacity)>.9);
+ assert.deepEqual(await cut(p),[]);
+});
+
 page('leaving before the intent delay cancels the expansion, even if the stale answer arrives later',{},async p=>{
  const stale=await p.evaluate(()=>{
   window.__hold=true;

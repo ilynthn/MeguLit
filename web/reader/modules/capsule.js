@@ -355,14 +355,14 @@
      takes over its paint, so asking early (warm) and opening share one round trip */
   function whenShown(r,paint){
    if(!regionWaits()||inside(r,shownHit)){dropWait();paint();return;}
-   if(pending&&inside(r,pending.r)){pending.paint=paint;return;}
+   if(pending&&inside(r,pending.r)&&inside(pending.r,curHit)){pending.paint=paint;return;}
    dropWait();
    const p={r,paint};pending=p;
    p.cancel=window.__megulitRegion.after(()=>{
     if(pending!==p)return;
     pending=null;shownHit=inside(curHit,p.r)?curHit:meet(curHit,p.r);
     p.paint();
-   });
+   },r);
   }
   function dropWait(){if(pending){pending.cancel();pending=null;}}
   const hitFor=(g,state)=>grow(vp(state==='idle'?g.hitIdle:shape(g,state)));
