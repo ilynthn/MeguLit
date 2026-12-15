@@ -199,6 +199,9 @@ test('Text owns blur and reveal timing while Appearance alone owns the ten opaci
    }
   },layers);
   await waitFor(cdp,"!!document.querySelector('[data-ac-box=effects]')");
+  /* main's layer rows (#2352) exist before the menu opens, so the effects box is up at once; the 注音渐入 fixture is placed by the
+     next layout pass */
+  await waitFor(cdp,"!!document.querySelector('[data-ac-box=follow] [name=galRubyFade]')");
   const initial=await probe(cdp,d=>{
    window.layerParents=window.initialLayers.map(n=>n.parentElement);
    return {opacityTab:!!d.querySelector('[data-ac-id=text] [data-ac-key=opacity]'),
