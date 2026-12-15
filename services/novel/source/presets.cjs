@@ -24,6 +24,8 @@ function sites() {
 }
 
 const tickets = new Map();
+const verdicts = new Map();
+const identity = (root, site, item) => JSON.stringify([root, site.key, item.series, item.id, item.first]);
 const serial = site => ['syosetu', 'novelia'].includes(site.id);
 function provenance(site, item) {
   return { source: site.id, series: item.series, workId: ['bestdori', 'pepper'].includes(site.id) ? item.id : undefined,
@@ -103,6 +105,7 @@ async function find(ctx, anchor) {
     if (serial(site) || site.id === 'kakuyomu') return editions.release(book) === 'web';
     return true;
   }).sort((a, b) => rank(a) - rank(b));
+  let offline = false, rejected = '';
   const search = async site => {
     // 检索保留原文（例如「の」），归一化后的 key 只用于本机核对
     const queries = serial(site) && book.preset?.ncode ? [book.preset.ncode] :
@@ -113,19 +116,30 @@ async function find(ctx, anchor) {
       const { items } = await catalog.browse(site, ctx, query.slice(0, 120), 0, ref);
       const found = items.map(item => book.preset?.first ? { ...item, first: book.preset.first } : item)
         .filter(item => matches({ ...anchor, book }, item, site));
-      if (found.length) return found.map(item => offer(ctx.root, site, item, book.id));
+      const choices = [];
+      for (const item of found) {
+        const prior = verdicts.get(identity(ctx.root, site, item));
+        if (prior?.reason) { rejected = prior.reason; continue; }
+        try {
+          const quality = prior ? 2 : await catalog.quality(site, item, ctx);
+          choices.push({ rank: rank(site), quality, value: offer(ctx.root, site, item, book.id) });
+        } catch (error) {
+          if (error.message === 'NOVEL_TEXT_QUALITY') rejected = 'quality';
+          else if (error.message !== 'NOVEL_EMPTY') offline = true;
+        }
+      }
+      if (choices.length) return choices;
     }
     return [];
   };
-  let offline = false;
   // 有可用原文或译本时，连机译站的查询请求也不发。
   for (const machine of [false, true]) {
     const results = await Promise.allSettled(sources.filter(site => !!site.machine === machine).map(search));
     const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
-    if (items.length) return { items };
+    if (items.length) return { items: items.sort((a, b) => a.rank - b.rank || b.quality - a.quality).map(i => i.value) };
     offline ||= results.some(r => r.status === 'rejected');
   }
-  return { items: [], reason: offline ? 'offline' : 'missing' };
+  return { items: [], reason: rejected || (offline ? 'offline' : 'missing') };
 }
 
 async function dispatch(request, ctx) {
@@ -190,7 +204,14 @@ async function download(id, ctx, report) {
   if (!site || JSON.stringify(site) !== JSON.stringify(ticket.site)) throw Error('NOVEL_DOWNLOAD_EXPIRED');
   const { item, partner } = ticket;
   if (partner && !local(ctx, partner)) throw Error('NOVEL_INVALID_PAIR');
-  const result = await importBook(ctx, site, item, report);
+  const key = identity(root, site, item);
+  if (verdicts.size >= 2000) verdicts.delete(verdicts.keys().next().value);
+  const result = await importBook(ctx, site, item, report).catch(error => {
+    if (error.message === 'NOVEL_TEXT_QUALITY') verdicts.set(key, { reason: 'quality' });
+    if (error.message === 'NOVEL_VOLUME_INCOMPLETE') verdicts.set(key, { reason: 'incomplete' });
+    throw error;
+  });
+  if (site.kind === 'novel') verdicts.set(key, { reason: '' });
   if (!partner) return result;
   ctx.signal.throwIfAborted();
   const other = result.bookId;

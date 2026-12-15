@@ -382,7 +382,7 @@ test('汉化卷中间的章节缺少下一页或下一章时不中途截断入�
   await f.call('accept');
   hidden(f, () => ({ html: '<div id="TextContent"><p>只有开头。</p></div>' }));
   const [hit] = (await f.browse('linovelib-zh', '8')).items;
-  await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_EMPTY/);
+  await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_VOLUME_INCOMPLETE/);
   assert.equal(library.shelf(f.ctx.db, f.ctx.root).books.length, 0);
 });
 
@@ -408,4 +408,101 @@ test('综合书库按 ISBN 和语种搜索，拒绝受限、加密或含多本�
   files.pop();
   metadata = { ...entry, 'access-restricted-item': true };
   await assert.rejects(download(), /NOVEL_EMPTY/);
+});
+
+test('自动查找排除识别版，优先保留同卷的原生 EPUB，无可用版本时解释原因', async t => {
+  const title = '月の舟 第1巻';
+  let clean = true;
+  const f = fixture(t, url => {
+    if (url.hostname !== 'archive.org') throw Error('offline');
+    if (url.pathname === '/advancedsearch.php') return { response: {
+      docs: (clean ? ['scan', 'clean'] : ['scan']).map(identifier => ({ identifier, title })), numFound: 2 } };
+    const id = url.pathname.split('/').pop();
+    return { metadata: { identifier: id, title, ocr: 'tesseract' },
+      files: [{ name: 'book.epub', format: 'EPUB', source: id === 'scan' ? 'derivative' : 'original' }] };
+  });
+  await f.call('accept');
+  f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('zh',?,'zh','a.epub',1)").run(title);
+  const result = await f.find('zh');
+  assert.deepEqual(result.items.map(i => i.source), ['Internet Archive']);
+  assert.ok(f.requests.every(url => !url.includes('/download/')));
+  clean = false;
+  assert.deepEqual(await f.find('zh'), { items: [], reason: 'quality' });
+});
+
+test('乱码和日文识别警告不能入库或配对，短篇、正常正文保留', async t => {
+  const { checkText } = require('../services/novel/source/preset-quality.cjs');
+  const check = line => checkText([{ paragraphs: [line, line] }], 'ja');
+  check('ほし。');
+  check('美しい星が見える。'.repeat(120));
+  checkText([{ paragraphs: ['Introduction'.repeat(300), '*** START OF THE PROJECT GUTENBERG EBOOK 星 ***',
+    '美しい星が見える。'.repeat(100), '*** END OF THE PROJECT GUTENBERG EBOOK 星 ***', 'License'.repeat(500)] }], 'ja', 'gutenberg');
+  assert.throws(() => check('The text on this page is estimated to be only 23.50% accurate'), /NOVEL_TEXT_QUALITY/);
+  assert.throws(() => check('あbcde字'.repeat(90)), /NOVEL_TEXT_QUALITY/);
+  const f = fixture(t, url => {
+    if (url.hostname !== 'zh.wikisource.org') throw Error('offline');
+    if (!url.searchParams.has('pageids')) return wiki(url);
+    return { query: { pages: { 12: { title: '雪夜', extract: '雪夜\uFFFD\uFFFD'.repeat(200) } } } };
+  });
+  await f.call('accept');
+  f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('ja','雪夜','ja','a.txt',1)").run();
+  const [hit] = (await f.find('ja')).items;
+  await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_TEXT_QUALITY/);
+  assert.equal(f.ctx.db.prepare('SELECT COUNT(*) AS n FROM novels').get().n, 1);
+  assert.equal(f.ctx.db.prepare('SELECT COUNT(*) AS n FROM novel_edition_pairs').get().n, 0);
+  assert.equal((await f.find('ja')).reason, 'quality');
+});
+
+test('分卷页码、目录章数和正文长度缺一不可，断线重试复用已验证的上一页', async t => {
+  const { checkPage, checkVolume } = require('../services/novel/source/linovelib-volumes.cjs');
+  const html = '<div id="TextContent"><p>星光下的小舟。</p></div>';
+  assert.throws(() => checkPage({ html, heading: '星夜（1/2）' }, { series: '8', chapters: [{ id: '1' }] }, 0, 1, 0), /NOVEL_VOLUME_INCOMPLETE/);
+  assert.throws(() => checkVolume(100000, 8, 32000, 8), /NOVEL_VOLUME_INCOMPLETE/);
+  assert.throws(() => checkVolume(100000, 7, 100000, 8), /NOVEL_VOLUME_INCOMPLETE/);
+  checkVolume(100000, 8, 103000, 8);
+  const f = fixture(t, url => url.pathname.endsWith('catalog') ? '<div class="volume"><h2>星夜 1</h2>' +
+    '<li class="col-4"><a href="/novel/8/1.html">星夜</a></li></div>' : '<meta property="og:title" content="星夜">');
+  await f.call('accept');
+  const visits = [];
+  hidden(f, url => {
+    visits.push(url.pathname);
+    if (url.pathname.endsWith('/1.html')) return { heading: '星夜（1/2）', html: html +
+      '<div class="mlfy_page"><a href="/novel/8/1_2.html">下一页</a></div>' };
+    if (visits.length === 2) throw Error('HOSTED_NETWORK');
+    return { heading: '星夜（2/2）', html: html.replace('小舟', '月亮') };
+  });
+  const [hit] = (await f.browse('linovelib-zh', '8')).items;
+  await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_DOWNLOAD_INTERRUPTED/);
+  assert.equal(library.shelf(f.ctx.db, f.ctx.root).books.length, 0);
+  const done = await f.download(hit);
+  assert.deepEqual(visits, ['/novel/8/1.html', '/novel/8/1_2.html', '/novel/8/1_2.html']);
+  assert.match(library.chapter(f.ctx.db, f.ctx.root, done.bookId, 0).paragraphs.join(''), /小舟.*月亮/);
+});
+
+test('直链 EPUB 中断后 fast-download 只请求剩余区间，拒绝超限与站外重定向', async t => {
+  const { Readable } = require('node:stream');
+  const { epub } = require('../services/novel/source/book-archives.cjs');
+  const f = fixture(t, () => {});
+  const data = Buffer.from('PK\x03\x04abcdefghijk');
+  const ranges = [];
+  const controller = new AbortController();
+  const get = (ctx, report = () => {}) => epub({ id: 'test', redirect: 'cdn.example.org' },
+    { file: 'https://example.org/book.epub' }, null, ctx, report);
+  f.ctx.web.requestStream = async (url, proxy, { headers }) => {
+    ranges.push(headers.Range);
+    const start = Number(/^bytes=(\d+)-/.exec(headers.Range)[1]);
+    const response = Readable.from(start ? [data.subarray(start)] : [data.subarray(0, 6), data.subarray(6)]);
+    return Object.assign(response, { statusCode: 206, headers: { 'content-range': 'bytes ' + start + '-14/15' } });
+  };
+  await assert.rejects(get({ ...f.ctx, signal: controller.signal }, p => { if (p.received === 6) controller.abort(); }));
+  assert.equal(library.shelf(f.ctx.db, f.ctx.root).books.length, 0);
+  ranges.length = 0;
+  assert.deepEqual(await get(f.ctx), data);
+  assert.ok(ranges.length && ranges.every(s => s.startsWith('bytes=6-')), ranges.join(','));
+  f.ctx.web.requestStream = async () => Object.assign(Readable.from([]), { statusCode: 206,
+    headers: { 'content-range': 'bytes 0-9/999999999' } });
+  await assert.rejects(get(f.ctx), /NOVEL_FILE_TOO_LARGE/);
+  f.ctx.web.requestStream = async () => Object.assign(Readable.from([]), { statusCode: 302,
+    headers: { location: 'https://cdn.example.org.invalid/file' } });
+  await assert.rejects(get(f.ctx), /BOOK_SITE_DOWNLOAD_LINK/);
 });

@@ -2,6 +2,10 @@
 'use strict';
 
 const { gunzip } = require('node:zlib');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const fast = require('../../../core/fast-download.cjs');
 const { promisify } = require('node:util');
 const { inner, text } = require('../webnovel/html.cjs');
 const { simplify } = require('../forms.cjs');
@@ -142,7 +146,9 @@ async function archiveFile(site, item, get) {
     /^[^/\\\x00-\x1f]+\.epub$/i.test(f.name) && !/_lcp\.epub$/i.test(f.name));
   // 合集和加密借阅文件不能顶替单卷。
   if (candidates.length !== 1) throw Error('NOVEL_EMPTY');
-  return site.api + 'download/' + item.id + '/' + encodeURIComponent(candidates[0].name);
+  const file = candidates[0];
+  if (file.source === 'derivative' && (metadata.ocr || /_hocr\.html$|\.pdf$/i.test(file.original))) throw Error('NOVEL_TEXT_QUALITY');
+  return site.api + 'download/' + item.id + '/' + encodeURIComponent(file.name);
 }
 
 async function epub(site, item, get, ctx, report) {
@@ -155,28 +161,64 @@ async function epub(site, item, get, ctx, report) {
     link = site.api + 'PDB/' + code[0] + '/' + code.slice(1) + '.epub';
   }
   const { proxy } = sources(ctx.root, ctx.web);
-  const options = { signal: ctx.signal, timeout: 90000, idle: 15000 };
-  let response = await requestStream(new URL(link), proxy, options);
-  for (let hop = 0; hop < 3 && (site.redirect || site.id === 'archive') && [301, 302, 303, 307, 308].includes(response.statusCode); hop++) {
-    response.destroy();
-    const url = new URL(response.headers.location);
-    const allowed = site.id === 'archive' ? /^(?:[\w-]+\.)*archive\.org$/.test(url.hostname) : url.hostname === site.redirect;
-    if (url.protocol !== 'https:' || !allowed || url.port || url.username || url.password) throw Error('BOOK_SITE_DOWNLOAD_LINK');
-    response = await requestStream(url, proxy, options);
+  const stream = ctx.web?.requestStream || requestStream;
+  const fetch = async (url, { headers, signal }) => {
+    const options = { headers, signal, timeout: 90000, idle: 15000 };
+    let response = await stream(new URL(url), proxy, options);
+    for (let hop = 0; hop < 3 && (site.redirect || site.id === 'archive') && [301, 302, 303, 307, 308].includes(response.statusCode); hop++) {
+      response.destroy();
+      const next = new URL(response.headers.location, url);
+      const allowed = site.id === 'archive' ? /^(?:[\w-]+\.)*archive\.org$/.test(next.hostname) : next.hostname === site.redirect;
+      if (next.protocol !== 'https:' || !allowed || next.port || next.username || next.password) throw Error('BOOK_SITE_DOWNLOAD_LINK');
+      response = await stream(next, proxy, options);
+    }
+    const status = response.statusCode;
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers['content-range']);
+    const length = Number(response.headers['content-length']) || 0;
+    const limit = 64 * 1024 ** 2;
+    if (status === 206 && (!range || !headers.Range?.startsWith('bytes=' + range[1] + '-') || +range[2] >= +range[3])) {
+      response.destroy();
+      throw Error('NOVEL_DOWNLOAD_INTERRUPTED');
+    }
+    if (length > limit || Number(range?.[3]) > limit) {
+      response.destroy();
+      throw Error('NOVEL_FILE_TOO_LARGE');
+    }
+    async function* chunks() {
+      let received = 0;
+      for await (const chunk of response) {
+        received += chunk.length;
+        if (received > limit) throw Object.assign(Error('NOVEL_FILE_TOO_LARGE'), { fatal: true });
+        yield chunk;
+      }
+    }
+    const ok = status === 200 || status === 206;
+    if (!ok || /^text\/html/i.test(response.headers['content-type'])) response.destroy();
+    return { status, ok, headers: response.headers, body: chunks() };
+  };
+  const key = createHash('sha256').update(link).digest('hex');
+  const dest = path.join(ctx.root, 'cache', 'novel-acquisitions', key + '.epub');
+  // 相同下载只允许一个写入者，未完成的区间由 fast-download 持有，永远不交给书架。
+  if (active.has(dest)) throw Error('NOVEL_DOWNLOAD_INTERRUPTED');
+  active.add(dest);
+  try {
+    await fast.download({ urls: [link], dest, fetch, signal: ctx.signal, connections: 1, maxConnections: 1,
+      maxStrikes: 1, endgame: false, probeCapMs: 15000,
+      onProgress: ({ received, total }) => report({ phase: 'downloading', received, total }) }).catch(error => {
+      ctx.signal.throwIfAborted();
+      const cause = error.last || error;
+      if (['NOVEL_FILE_TOO_LARGE', 'BOOK_SITE_DOWNLOAD_LINK'].includes(cause.message) || cause.code === 'ENOSPC') throw cause;
+      if ([401, 403, 429].includes(cause.status) || cause.code === 'HTML') throw Error('BOOK_SITE_WEB_REQUIRED');
+      throw Error('NOVEL_DOWNLOAD_INTERRUPTED');
+    });
+    const buffer = await fs.readFile(dest);
+    if (buffer.toString('latin1', 0, 4) !== 'PK\x03\x04') throw Error('NOVEL_EPUB_DAMAGED');
+    return buffer;
+  } finally {
+    try { await fs.rm(dest, { force: true }); }
+    finally { active.delete(dest); }
   }
-  if (response.statusCode !== 200) { response.destroy(); throw Error('BOOK_SITE_FILE_NETWORK'); }
-  const chunks = [];
-  const total = Number(response.headers['content-length']) || 0;
-  let received = 0;
-  for await (const chunk of response) {
-    received += chunk.length;
-    if (Math.max(received, total) > 64 * 1024 ** 2) throw Error('NOVEL_FILE_TOO_LARGE');
-    chunks.push(chunk);
-    report({ phase: 'downloading', received, total });
-  }
-  const buffer = Buffer.concat(chunks);
-  if (buffer.toString('latin1', 0, 4) !== 'PK\x03\x04') throw Error('NOVEL_EPUB_DAMAGED');
-  return buffer;
 }
 
-module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, archive, epub, filter };
+const active = new Set();
+module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, archive, archiveFile, epub, filter };

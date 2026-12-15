@@ -201,4 +201,10 @@ async function bytes(site, item, ctx, report) {
   return serialText(site, item, ctx, report);
 }
 
-module.exports = { browse, bytes };
+// 只读已匹配书目的公开元数据。读者确认前不下载正文。
+async function quality(site, item, ctx) {
+  if (site.id === 'archive') await books.archiveFile(site, item, client(site, ctx));
+  return site.format === 'epub' && (item.file || site.id === 'archive') ? 1 : 0;
+}
+
+module.exports = { browse, bytes, quality };

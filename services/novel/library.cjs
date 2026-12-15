@@ -463,10 +463,14 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
         catch (error) { storage.discard(sourcePath); throw error; }
         return { ...row, localPath: sourcePath };
       };
+      // 预置文本在复用同哈希旧书、恢复丢失文件或写入书架之前统一检查。
+      const validate = publicText?.preset && (ext === '.epub' || ext === '.txt');
+      const verified = validate ? await parseFile(target, bytes, publicText.chapters) : null;
+      if (verified) require('./source/preset-quality.cjs').checkText(verified.chapters, publicText.language, publicText.preset.source);
       const duplicate = existing();
       if (duplicate) { result.skipped.push({ path: target, ...duplicate, reason: 'DUPLICATE' }); continue; }
       onProgress?.('parse');
-      const book = await parseFile(target, bytes, publicText?.chapters);
+      const book = verified || await parseFile(target, bytes, publicText?.chapters);
       if (publicText && ['.txt', '.cbz', '.epub'].includes(ext)) Object.assign(book, {
         title: publicText.title, author: publicText.author || book.author || '', language: publicText.language || 'ja',
         aliases: [...new Set([...(book.aliases || []), ...(publicText.aliases || [])])], preset: publicText.preset,
