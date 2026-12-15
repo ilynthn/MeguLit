@@ -202,6 +202,55 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     assert.equal(await edge.evaluate("document.querySelectorAll('.lm-filters [data-fgroup=kind], .lm-filters [data-filter-facet=kind]').length"), 0);
     assert.equal(await edge.evaluate("!!document.querySelector('.lm-filters [data-fgroup=chinese]')"), true);
   });
+  /* 2026-12-15 (user: 这筛选太大了 而且很多条目次级的太多了 这样根本放不下啊)：浮层改成搜索框下的小卡，0 计数的选项不列，
+     意思相同的分面合成一组，已选条件在浮层顶上排成能逐个去掉的标签。 */
+  await t.test('筛选浮层：计数为 0 的选项不显示，已选的和「显示全部」里的照样能选', async () => {
+    const statuses = "[...document.querySelectorAll('.lm-filters [data-filter-facet=libraryStatus]')].map(n=>n.dataset.filterKey+':'+n.querySelector('small').textContent)";
+    assert.deepEqual(await edge.evaluate(statuses), ['unmarked:3'], '三部都未标记，没开始 / 在玩 / 玩完都是 0，不列');
+    assert.equal(await edge.evaluate("[...document.querySelectorAll('.lm-filters .lm-check small')].some(n=>n.textContent==='0')"), false, '整张浮层没有计数为 0 的选项');
+    await edge.evaluate("document.querySelector('.lm-filters [data-more-options=libraryStatus]').click();1");
+    await until("document.querySelectorAll('.lm-filters [data-filter-facet=libraryStatus]').length===4", '「显示全部」后列出四种标记状态，0 部的也能先存成动态收藏夹');
+  });
+  await t.test('筛选浮层：意思重复的分组合成一组', async () => {
+    const groups = await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-fgroup]')].map(n=>n.dataset.fgroup)");
+    for (const gone of ['language', 'time', 'releaseYear', 'source']) assert.ok(!groups.includes(gone), gone + ' 并进了别的组：' + groups.join(','));
+    const facetsIn = group => edge.evaluate(`[...new Set([...document.querySelectorAll('.lm-filters [data-fgroup=${group}] [data-filter-facet]')].map(n=>n.dataset.filterFacet))].sort().join()`);
+    assert.equal(await facetsIn('chinese'), 'chinese,language', '语言和有没有中文版是一组');
+    assert.equal(await facetsIn('play'), 'play,time', '打开记录和阅读时长是一组');
+    assert.equal(await facetsIn('year'), 'releaseYear,year', '年代和具体年份是一组');
+    assert.equal(await edge.evaluate("!!document.querySelector('.lm-filters [data-filter-facet=language][data-filter-key=zh]')"), false, '「中文」只以「有中文版」出现一次');
+    assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-fgroup]:not([data-open])')].map(n=>n.querySelector('.lm-fopen').hidden)").then(list => [...new Set(list)]), [true], '除标记状态外的分组默认收起');
+  });
+  await t.test('筛选浮层：1280×720 下完整可见，停在状态栏上面', async () => {
+    await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    try {
+      await sleep(400);
+      const box = await edge.evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),panel=r('.lm-filters'),foot=r('.lm-ffoot'),bar=r('.lm-statusbar'),grid=r('.lm-main');
+        return {top:panel.top,left:panel.left,right:panel.right,bottom:panel.bottom,width:panel.width,footBottom:foot.bottom,footTop:foot.top,bar:bar.top,grid:grid.width,below:r('.field-search').bottom};})()`);
+      assert.ok(box.top >= box.below && box.left >= 0 && box.right <= 1280, '浮层在搜索框下面、没有出窗口：' + JSON.stringify(box));
+      assert.ok(box.bottom <= box.bar, '底边停在状态栏上面：' + JSON.stringify(box));
+      assert.ok(box.footTop >= box.top && box.footBottom <= box.bottom, '清空、存为动态收藏夹那一条完整可见');
+      assert.ok(box.width <= 420 && box.right - 320 < box.grid / 3, '浮层只盖住网格最左一点：' + JSON.stringify(box));
+    } finally {
+      await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
+    }
+  });
+  await t.test('筛选浮层：已选条件排成标签，能一个一个去掉', async () => {
+    const chips = "[...document.querySelectorAll('.lm-filters .lm-fapplied [data-chip-facet]')].map(n=>n.dataset.chipFacet+':'+n.dataset.chipKey)";
+    assert.deepEqual(await edge.evaluate(chips), [], '没选时没有标签');
+    await edge.evaluate("document.querySelector('.lm-filters [data-filter-facet=chinese][data-filter-key=yes]').click();1");
+    await until(`${chips}.join()==='chinese:yes'`, '选了「有中文版」');
+    await edge.evaluate("document.querySelector('.lm-filters [data-filter-facet=language][data-filter-key=ja]').click();1");
+    await until(`${chips}.length===2`, '再选「日语」');
+    assert.equal(await edge.evaluate("document.querySelector('.lm-filters [data-fgroup=chinese] .lm-fbadge')?.textContent"), '2', '收起的分组标题上写着选了两项');
+    await edge.evaluate("document.querySelector('.lm-filters .lm-fapplied [data-chip-facet=chinese]').click();1");
+    await until(`${chips}.join()==='language:ja'`, '点掉「有中文版」只去掉这一个');
+    assert.deepEqual(JSON.parse(await edge.evaluate("localStorage.getItem('megulit-library-filters')")).chinese, [], '存下的条件里也去掉了');
+    await edge.evaluate("document.querySelector('.lm-filters .lm-fapplied [data-chip-facet=language]').click();1");
+    await until(`${chips}.length===0 && !!document.querySelector('.lm-filters')`, '最后一个也能点掉，浮层还开着');
+    await until(`${cards}.length===3`, '条件去光后三部都回来');
+  });
   await t.test('题材里隐藏乙女，保留同一部作品的恋爱标签', async () => {
     const tags = await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-fgroup=tags] [data-filter-key]')].map(item=>item.dataset.filterKey)");
     assert.ok(tags.includes('romance'));

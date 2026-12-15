@@ -357,9 +357,10 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await selectKinds('gal');
   assert.equal(await evaluate(`${cards}.split(',').length`), 6);
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=author]')"), false);
-  await click('.lm-filters [data-more-options=releaseYear]');
+  /* 2026-12-15 起不到 9 项的分面整列显示：7 个年份不用再点「显示全部」 */
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-more-options=releaseYear]')"), false);
   await select('releaseYear', '2003');
-  assert.equal(await evaluate(cards), 'sample-1', '展开年份后可选最早的一年');
+  assert.equal(await evaluate(cards), 'sample-1', '年份组里直接能选最早的一年');
   await select('brand', 'p1');
   await select('language', 'ja');
   await select('installed', 'no');
