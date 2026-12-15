@@ -363,7 +363,8 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
       hint.dataset.tone = advice && (advice.cloud || !advice.best) ? 'warn' : '';
       const rows = guided && !advice ? [] : builtinRows(advice, status);
       const running = s?.running ? s.modelId : '';
-      const current = rows.some(x => x.id === model.value) ? model.value : running;
+      // A running server does not mean this guided language pair was applied.
+      const current = rows.some(x => x.id === model.value) ? model.value : guided ? '' : running;
       const [first, rest] = splitRows(rows, current);
       body.innerHTML = `<div class="lm-list">${first.map(x => builtinRow(x, x.id === current)).join('')}</div>`
         + (rest.length ? `<button type="button" class="lm-more" data-act="more" aria-expanded="${more}">${esc(more ? w.less : w.more(rest.length))}</button>${more ? `<div class="lm-list">${rest.map(x => builtinRow(x, x.id === current)).join('')}</div>` : ''}` : '');

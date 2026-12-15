@@ -62,6 +62,7 @@ const WORDS = {
     trialKeep: '用它翻译这部作品', trialKept: n => `游戏里缺${n}的句子会用你的翻译设置实时补上。`,
     useLocal: '改用本机模型',
     trialFail: '试译没有通过',
+    trialDisabled: '整句翻译已关闭。请到「设置 → 翻译」开启整句翻译，再使用这项服务。',
     trialWhy: {
       MODEL_PROVIDER: '还没有选翻译服务。可以在「设置 → 翻译」里填你自己的 API，或者改用本机模型。',
       MODEL_DIRECTION: '这个方向的样例 MeguLit 还没有准备。', MODEL_TRIAL: '译文里没有出现应有的内容，可能这个服务不擅长这个方向。',
@@ -135,6 +136,7 @@ const WORDS = {
     trialKeep: 'Use it for this work', trialKept: n => `Lines missing ${n} in the game will be translated live with your settings.`,
     useLocal: 'Use a local model',
     trialFail: 'The trial did not pass',
+    trialDisabled: 'Turn on full-sentence translation in Settings → Translation before using this service.',
     trialWhy: {
       MODEL_PROVIDER: 'No translation service is chosen yet. Add your own API under Settings → Translation, or use a local model.',
       MODEL_DIRECTION: 'MeguLit has no sample lines for this direction yet.', MODEL_TRIAL: 'The translation did not contain what it should. This service may not handle this direction well.',
@@ -208,6 +210,7 @@ const WORDS = {
     trialKeep: 'この作品に使う', trialKept: n => `ゲーム内で${n}がない台詞は、翻訳設定でその場で訳します。`,
     useLocal: 'ローカルモデルを使う',
     trialFail: '試訳が通りませんでした',
+    trialDisabled: '「設定 → 翻訳」で全文翻訳をオンにしてから、このサービスを使ってください。',
     trialWhy: {
       MODEL_PROVIDER: '翻訳サービスがまだ選ばれていません。「設定 → 翻訳」で自分の API を入れるか、ローカルモデルを使ってください。',
       MODEL_DIRECTION: 'この方向の例文はまだ用意していません。', MODEL_TRIAL: '訳文に必要な内容がありません。このサービスはこの方向が苦手かもしれません。',
@@ -273,7 +276,9 @@ export function listenStudyLanguage(invoke) {
    origin 'launch' (the launch dialog) or 'game' (the game page, after the game asked through study-language-needed). */
 export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escText, missing, sourceLanguage = '', origin = 'launch', onInstalled = () => {}, onLayout = () => {}, toast = () => {} }) {
   const w = WORDS[locale] || WORDS.zh, name = tag => languageName(tag, locale);
-  const targets = [...new Set(missing)].slice(0, 2), lang = targets[0], names = targets.map(name).join(locale === 'en' ? ' and ' : '・');
+  const targets = [...new Set(missing)].slice(0, 2);
+  let lang = targets[0], names = targetNames(), completed = false;
+  function targetNames() { return targets.map(name).join(locale === 'en' ? ' and ' : '・'); }
   const box = document.createElement('section');
   box.className = 'study-source'; box.dataset.studySource = ''; box.setAttribute('aria-live', 'polite');
   host.append(box);
@@ -297,17 +302,22 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   }
 
   function notice() {
+    ++asked;
     stopPicker();
     const seen = needs.get(id), from = seen?.sourceLanguage || sourceLanguage;
     paint('notice', {
       kicker: w.missingKicker, title: w.missingTitle(names),
       text: esc(origin === 'game' && seen && from ? w.seenText(names, name(from)) : w.missingText(names)),
       body: sourceLanguage ? '' : `<p class="ss-note">${esc(w.noSource)}</p>`,
-      actions: button(w.search, 'search') + trialButton()
+      actions: searchButtons() + trialButton()
     });
   }
 
   /* ---------- the download sites ---------- */
+  function searchButtons() {
+    if (targets.length < 2) return button(w.search, 'search');
+    return targets.map(tag => button(w.search + ' · ' + name(tag), tag === lang ? 'search' : 'other')).join('');
+  }
   const call = (operation, extra = {}) => api('language_source', { id, language: lang, mode: 'learn', operation, ...extra });
   async function siteNames() {
     if (sites) return sites;
@@ -322,17 +332,18 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     let result;
     try { result = await call('search'); } catch { result = { status: 'failed', reason: 'catalog' }; }
     if (gone || mine !== asked || view !== 'searching') return;
-    if (result.status === 'consent') {
-      /* not agreed yet, or withdrawn while the lookup ran: ask, and look again only on a yes */
-      const { askSiteConsent } = await import('./remote-games.js');
-      const yes = await askSiteConsent({ api, locale });
-      if (gone || mine !== asked) return;
-      return yes ? search() : notice();
-    }
     outcome(result);
   }
+  async function requestConsent(mine) {
+    const { askSiteConsent } = await import('./remote-games.js');
+    if (gone || mine !== asked) return;
+    const yes = await askSiteConsent({ api, locale });
+    if (gone || mine !== asked) return;
+    return yes ? search() : notice();
+  }
   function outcome(result) {
-    const again = button(w.retry, 'search'), trial = trialButton();
+    if (result.status === 'consent') return requestConsent(asked);
+    const again = targets.length > 1 ? searchButtons() : button(w.retry, 'search'), trial = trialButton();
     if (result.status === 'available' && result.candidates?.length) return results(result);
     if (result.status === 'installed' || result.status === 'local') return ready(result);
     if (result.status === 'failed' && result.reason === 'busy') return paint('busy', { kicker: w.sitesKicker, title: w.failWhy.busy, text: esc(w.busyText), actions: button(w.back, 'notice') + trial });
@@ -343,9 +354,9 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     const why = w.locked[result.reason] || w.locked.coverage, searchable = ['changed', 'not-local'].includes(result.reason);
     paint('locked', { kicker: w.lockedKicker, title: result.reason === 'not-local' ? w.missingTitle(name(lang)) : w.lockedTitle, text: esc(why), actions: (searchable ? again : button(w.back, 'notice')) + trial });
   }
-  async function results(result) {
+  async function results(result, mine = asked) {
     const names = await siteNames();
-    if (gone) return;
+    if (gone || mine !== asked) return;
     offered = result.candidates;
     chosen = offered.find(c => c.token === chosen?.token) || offered[0];
     const rows = offered.map(c => `<label class="ss-candidate"><input type="radio" name="ss-pick" value="${esc(c.token)}"${c === chosen ? ' checked' : ''}>
@@ -366,11 +377,13 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     });
   }
   async function startDownload() {
+    const mine = ++asked;
     const go = box.querySelector('[data-ss=download]');
     if (go) go.disabled = true;
     let result;
     try { result = await call('download', { token: chosen.token, confirmed: true }); } catch { result = { status: 'failed', reason: 'download' }; }
-    if (gone) return;
+    if (gone || mine !== asked) return;
+    if (result.status === 'consent') return requestConsent(mine);
     if (result.token) { job = result; jobs.set(jobKey(id, lang), result); return progress(); }
     /* the service still wants the yes: stay on the same candidate and ask again */
     if (result.status === 'available' && result.reason === 'confirmation') return confirmDownload();
@@ -417,11 +430,16 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     }
     progress();
   }
+  function markInstalled() {
+    if (completed) return;
+    completed = true;
+    onInstalled(lang);
+  }
   function cleanup() {
     const size = bytes(job.total, locale);
     paint('cleanup', { kicker: w.cleanupKicker, title: w.cleanupTitle(name(lang)), text: esc(size ? w.cleanupText(size) : w.keptText), body: stepList(STEPS, w.steps, 'done'),
       actions: button(w.keep, 'keep') + (job.canDelete !== false ? button(w.remove(size || ''), 'clean', 'primary') : '') });
-    onInstalled(lang);
+    markInstalled();
   }
   async function clean() {
     const go = box.querySelector('[data-ss=clean]');
@@ -435,6 +453,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     paint('kept', { kicker: w.keptKicker, tone: 'warn', title: w.keptTitle, text: esc(join([w.keptChanged, w.where])), actions: button(w.close, 'done') });
   }
   function cleaned() {
+    markInstalled();
     const size = bytes(job?.total, locale);
     jobs.delete(jobKey(id, lang));
     paint('cleaned', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(size ? w.cleanedText(size) : ''), actions: button(w.close, 'done') });
@@ -443,11 +462,11 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   function installed() {
     jobs.delete(jobKey(id, lang));
     paint('ready', { kicker: w.installedKicker, title: w.installedTitle(name(lang)), body: stepList(STEPS, w.steps, 'done'), actions: button(w.close, 'done') });
-    onInstalled(lang);
+    markInstalled();
   }
   function ready() {
     paint('ready', { kicker: w.installedKicker, title: w.installedTitle(name(lang)), actions: button(w.close, 'done') });
-    onInstalled(lang);
+    markInstalled();
   }
   function failed(result) {
     jobs.delete(jobKey(id, lang));
@@ -491,7 +510,14 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
       paint('trial-failed', { kicker: w.trialFail, tone: 'error', title: direction(), text: esc(w.trialWhy[code] || w.trialWhy.other), actions: button(w.back, 'trial') + button(w.useLocal, 'model', 'primary') });
     }
   }
-  function keepTrial() {
+  async function keepTrial() {
+    const settings = await api('settings_get').catch(() => null);
+    if (gone || view !== 'trial-ready') return;
+    const prefs = settings?.values?.translation;
+    if (!prefs?.provider || prefs.enabled === false) {
+      return paint('trial-off', { kicker: w.trialDone, title: direction(), text: esc(prefs?.enabled === false ? w.trialDisabled : w.trialWhy.MODEL_PROVIDER),
+        actions: button(w.back, 'trial') + button(w.useLocal, 'model') });
+    }
     paint('trial-kept', { kicker: w.installedKicker, title: w.trialKeep, text: esc(w.trialKept(names)), actions: button(w.close, 'done') });
   }
 
@@ -548,6 +574,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     if (!b || gone) return;
     const act = b.dataset.ss;
     if (act === 'notice') return notice();
+    if (act === 'other') { lang = targets.find(tag => tag !== lang); return search(); }
     if (act === 'search') return search();
     if (act === 'results') return results({ candidates: offered });
     if (act === 'confirm') return confirmDownload();
@@ -560,7 +587,13 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     if (act === 'run') return runTrial();
     if (act === 'keep-trial') return keepTrial();
     if (act === 'model') return modelView();
-    if (act === 'done') return dispose(true);
+    if (act === 'done') {
+      if (!completed || targets.length === 1) return dispose(true);
+      targets.splice(targets.indexOf(lang), 1);
+      lang = targets[0]; names = targetNames(); completed = false;
+      job = chosen = null; offered = [];
+      return resume();
+    }
   });
   const onEvent = event => {
     const { kind, data } = event.detail;
@@ -593,8 +626,11 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     onLayout({ wide: false, view: 'closed', done });
   }
   /* a download already running for this game and language (the region was closed, or opened on another page) carries on here */
-  const running = jobs.get(jobKey(id, lang));
-  if (running && running.status !== 'kept' && running.status !== 'failed') { job = running; progress(); } else notice();
+  function resume() {
+    const running = jobs.get(jobKey(id, lang));
+    if (running && running.status !== 'kept' && running.status !== 'failed') { job = running; progress(); } else notice();
+  }
+  resume();
   return { dispose: () => dispose(false), get view() { return view; } };
 }
 
@@ -605,7 +641,7 @@ export function mountStudySourceCard({ main, id, api, locale = 'zh', esc = escTe
   let card = null, region = null;
   function wanted() {
     const s = studyLanguageState(id), job = s.jobs.find(j => ['downloading', 'verifying', 'installed'].includes(j.status));
-    if (job) return { missing: [job.language], sourceLanguage: s.need?.sourceLanguage || '' };
+    if (job) return { missing: [job.language, ...(s.need?.languages || [])], sourceLanguage: s.need?.sourceLanguage || '' };
     if (s.need?.languages?.length) return { missing: s.need.languages, sourceLanguage: s.need.sourceLanguage || '' };
     return null;
   }
@@ -619,7 +655,10 @@ export function mountStudySourceCard({ main, id, api, locale = 'zh', esc = escTe
       card.className = 'panel study-source-card'; card.dataset.studySourceCard = '';
       card.innerHTML = `<h2 class="ss-card-title">${esc(w.cardTitle)}</h2><div class="ss-card-body"></div>`;
       region = mountLanguageSource({ host: card.querySelector('.ss-card-body'), id, api, locale, esc, toast, origin: 'game', missing: want.missing, sourceLanguage: want.sourceLanguage,
-        onInstalled: () => needs.delete(id), onLayout: ({ view, done }) => { if (view === 'closed' && done) { needs.delete(id); card?.remove(); card = null; region = null; } } });
+        onInstalled: tag => {
+          const need = needs.get(id), languages = need?.languages.filter(other => other !== tag);
+          if (languages?.length) needs.set(id, { ...need, languages }); else needs.delete(id);
+        }, onLayout: ({ view, done }) => { if (view === 'closed' && done) { needs.delete(id); card?.remove(); card = null; region = null; } } });
     }
     aside.prepend(card);
   }

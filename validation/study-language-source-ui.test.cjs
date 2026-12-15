@@ -42,6 +42,84 @@ test('model_remove deletes a downloaded model, never the one the local server ha
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('study source decisions stay tied to the current language, search and translation settings', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const d = await require('../tools/readme-shots/lib.cjs').openDemo({ keepDialogs:true });
+  async function exercise(scenario) {
+    const m = await import('./study-language-source.js');
+    const host = document.createElement('div'), id = 'check-' + scenario, languages = [], actions = [];
+    document.body.append(host);
+    const wait = async fn => {
+      const end = Date.now() + 5000;
+      while (!fn() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 20));
+      return !!fn();
+    };
+    const click = act => host.querySelector('[data-ss="' + act + '"]')?.click();
+    const view = () => host.querySelector('[data-study-source]')?.dataset.view;
+    let release, searches = 0, drop;
+    const api = async (action, req) => {
+      if (action === 'settings_get') return {values:{translation:{enabled:scenario==='enabled',provider:'google'}}};
+      if (action === 'study_model') return {status:'ready',results:[]};
+      if (action === 'model_status') return {runtime:{running:true,modelId:'qwen3_8b'},models:[{id:'qwen3_8b',installed:true}]};
+      if (action === 'model_advice') return {choices:[{id:'qwen3_8b',name:'Qwen'}],best:'qwen3_8b'};
+      actions.push(req.operation);
+      if (req.operation === 'sites' && scenario === 'late') return new Promise(done => { release = done; });
+      if (req.operation === 'search') {
+        languages.push(req.language);
+        if (scenario === 'two') return {status:'installed'};
+        if (++searches > 1) return {status:'no-match'};
+        return {status:'available',candidates:[{site:'test',title:'Patch',source:'patch',token:'offer'}]};
+      }
+      if (req.operation === 'download') return {status:'consent'};
+      return {};
+    };
+    try {
+      if (scenario === 'two') {
+        host.innerHTML = '<aside class="detail-aside"></aside>';
+        m.studyLanguageEvent('study-language-needed',{id,languages:['en','zh'],sourceLanguage:'ja'});
+        drop = m.mountStudySourceCard({main:host,id,api});
+        click('search'); await wait(()=>view()==='ready'); click('done');
+        const pending = m.studyLanguageState(id).need?.languages;
+        click('search'); if (view()) await wait(()=>view()==='ready');
+        return {pending,languages};
+      }
+      drop = m.mountLanguageSource({host,id,api,missing:['en'],sourceLanguage:'ja'}).dispose;
+      if (scenario === 'late') {
+        click('search'); await wait(()=>release); click('notice'); click('search');
+        await wait(()=>view()==='none'); release({sites:[]});
+        await new Promise(resolve=>setTimeout(resolve,0)); return view();
+      }
+      if (scenario === 'consent' || scenario === 'decline') {
+        click('search'); await wait(()=>view()==='results'); click('confirm'); await wait(()=>view()==='confirm');
+        click('download'); await wait(()=>document.querySelector('[data-consent-accept]') || view()==='locked');
+        if (scenario === 'decline') {
+          document.querySelector('[data-consent-cancel]')?.click();
+          await wait(()=>view()==='notice'); return {view:view(),actions};
+        }
+        document.querySelector('[data-consent-accept]')?.click();
+        if (view()!=='locked') await wait(()=>view()==='none');
+        return actions;
+      }
+      click('trial');
+      if (scenario === 'disabled' || scenario === 'enabled') {
+        click('run'); await wait(()=>view()==='trial-ready'); click('keep-trial');
+        await wait(()=>view()!=='trial-ready'); return host.textContent;
+      }
+      click('model'); await wait(()=>host.querySelector('.lm-row'));
+      return [!!host.querySelector('[data-act="use"]'),!!host.querySelector('[data-act="remove"]')];
+    } finally { drop?.(); host.remove(); }
+  }
+  try {
+    const run = name => d.evaluate('(' + exercise.toString() + ')(' + JSON.stringify(name) + ')');
+    await t.test('the second missing language stays available',async()=>assert.deepEqual(await run('two'),{pending:['zh'],languages:['en','zh']}));
+    await t.test('old site names cannot restore stale offers',async()=>assert.equal(await run('late'),'none'));
+    await t.test('reauthorization searches again without downloading a stale offer',async()=>assert.deepEqual(await run('consent'),['search','sites','download','sites_consent','search']));
+    await t.test('disabled translation cannot be reported as applied',async()=>assert.match(await run('disabled'),/开启整句翻译/));
+    await t.test('an enabled provider can still be used',async()=>assert.match(await run('enabled'),/实时补上/));
+    await t.test('declining consent returns without a new search',async()=>assert.deepEqual(await run('decline'),{view:'notice',actions:['search','sites','download']}));
+    await t.test('a running model can be selected but not removed',async()=>assert.deepEqual(await run('running'),[true,false]));
+  } finally { await d.close(); }
+});
+
 test('launch dialog: a missing study language, the download sites, two confirmations, five steps and the trial', { skip: !hasEdge && 'Edge unavailable', timeout: 300000 }, async () => {
   const { openDemo, sleep } = require('../tools/readme-shots/lib.cjs');
   const calls = [], st = { source: null, model: null };
@@ -215,7 +293,17 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     Object.assign(inventory, { current: null, scriptLanguages: [] });
     await open();
     r = await region();
-    assert.deepEqual(r.buttons, ['去下载站找']);
+    assert.deepEqual(r.buttons, ['去下载站找 · 英语','去下载站找 · 日语']);
     assert.match(r.text, /还没认出游戏原文是哪种语言/);
+    const requested = [];
+    st.source = req => { requested.push([req.operation,req.language]); return {status:'local'}; };
+    await click('[data-ss=other]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);
+    await click('[data-ss=done]');
+    assert.deepEqual((await region()).buttons,['去下载站找']);
+    assert.deepEqual(requested,[['search','ja']]);
+    await click('[data-ss=search]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);
+    assert.deepEqual(requested,[['search','ja'],['search','en']]);
   } finally { await d.close(); }
 });
