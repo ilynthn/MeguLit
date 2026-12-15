@@ -255,8 +255,16 @@ class ScriptLineSync {
   // is not proof of the take when the same sentence occurs in other scenes.
   ambiguousVoice(text) {
     if (this.namedAnchor === this.position) return false;
-    const candidates=this.byText.get(key(text));
-    return !!candidates?.some(({row})=>isBody(row)&&row.voice!==this.currentRow?.voice);
+    const observed=key(text), current=this.currentRow;
+    const different=row=>isBody(row)&&row.voice!==current?.voice;
+    if (this.byText.get(observed)?.some(({row})=>different(row))) return true;
+    if (!current || !this.conditionals.length) return false;
+    // Expanded names never enter byText. Only equally specific templates
+    // compete, while authored alternatives are as specific as literals.
+    this.voiceCandidates ??= Map.groupBy(this.conditionals,c=>c.literals ?? Infinity);
+    const score=current.refs?.length ? fixedLength(current) : Infinity;
+    return !!this.voiceCandidates.get(score)?.some(({position,match})=>
+      position!==this.position && different(this.rows[position]) && match(observed,text));
   }
   find(text, preferBody = false) {
     const observed = key(text), exact = this.byText.get(observed);
