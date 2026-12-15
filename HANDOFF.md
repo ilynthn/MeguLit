@@ -62,7 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 读码换句后防抖期内旧译文回包覆盖当前点读行，以及快速折返漏译，不碰排版、多语或重试时序 | — | t3/reader-translation-turnover | 12-15 | 等 CI #2379 |
 | Codex | 读码普通入口与详细入口按同一剧本语句读完整跨行台词及选项，含 RenPy 盲样转回归 | — | t3/reader-script-logical-lines | 12-15 | 等 CI #2377 |
 | Codex | 读码与阅读层的补丁译文、预取富文本解释统一，保留换行与字面量 | — | t3/reader-patch-rich-text | 12-15 | 等 CI #2371 |
-| Codex | 按 RenPy 剧本 ID 对齐原文与 tl 正文和选项语种，供多语言阅读和启动取证 | — | t3/renpy-script-language-evidence | 12-15 | 补修共用文字的英法剧本抽样外错标 #2364 |
+| Codex | 按 RenPy 剧本 ID 对齐原文与 tl 正文和选项语种，供多语言阅读和启动取证 | — | t3/renpy-script-language-evidence | 12-15 | 英法标注和混排日译配对已修，等 CI #2364 |
 | Codex | 按 RPG 剧本实际对白和选项取证语种，排除界面与语音，不改启动和制卡 | — | t3/rpg-script-language-evidence | 12-15 | 第三轮复审已修，等 CI #2357 |
 | Codex | 读码到 Anki 与收藏句的原声精确绑定及跨游戏同文隔离，不改 BGI 解包与制卡语言 | — | t3/line-voice-binding | 12-15 | 等 CI #2361 |
 | Codex | 全引擎读码与阅读层（点读层、译文层）体检，按类修复，避开姓名、排版、NScripter 切流和多语言专项 | — | t3/engine-reading-layer-audit | 12-15 | 体检已交，修复各自登记，深化待确认 |
