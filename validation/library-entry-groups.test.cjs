@@ -126,6 +126,29 @@ test('自动添加的来源标签不拆分同一入口，手填的版本名保�
   assert.deepEqual(view.model.games.map(game => game.id).sort(), ['empty', 'from-steam', 'manual-hd', 'manual-standard', 'old', 'spaces']);
 });
 
+test('在自动系列中通过编辑器改成 HD 和 Standard 后，两种版本各保留自己的入口', async t => {
+  const { db, root, add, rows, snapshot } = fixture(t);
+  add('a', { source: 'steam', appid: '81' });
+  add('b');
+  db.exec("INSERT INTO series(id,name,source,created_at,updated_at) VALUES('series-a','Sample','automatic',1,1)");
+  const insert = db.prepare("INSERT INTO series_memberships(game_id,series_id,edition,custom_order,source) VALUES(?,'series-a',?,1,'automatic')");
+  insert.run('a', 'Steam版'); insert.run('b', 'Sample');
+  const identities = () => new Set(rows().map(game => game.launchEntryKey)).size;
+  assert.equal(identities(), 1);
+  const edit = (gameId, edition) => require('../services/series.cjs').handle(db, root, {
+    action: 'series_member_update', id: 'series-a', gameId, values: { edition }
+  });
+  edit('a', 'HD'); edit('b', 'Standard');
+  assert.deepEqual(db.prepare('SELECT source FROM series_memberships').all().map(m => m.source), ['automatic', 'automatic']);
+  const before = snapshot();
+  assert.equal(identities(), 2);
+  const { projectLibraryEntries } = await import('../web/library-entry-groups.js');
+  assert.deepEqual(projectLibraryEntries({ games: rows() }).model.games.map(game => game.id).sort(), ['a', 'b']);
+  assert.deepEqual(snapshot(), before);
+  edit('a', 'Steam版'); edit('b', 'Sample');
+  assert.equal(identities(), 1);
+});
+
 test('模拟器同程序的不同游戏文件、标题 ID 和额外参数分开，空身份和损坏的记录不互相吞并', async t => {
   const { add, rows, temp } = fixture(t);
   const file = path.join(temp, 'yuzu.exe'), rom = path.join(temp, 'one.nsp');
@@ -185,6 +208,7 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   stop.push(() => service.stop().catch(() => {}));
   service.call = (r, ms) => r.action === 'library_scan' ? Promise.resolve({ added: 0 })
     : ['library_open_directory', 'library_set_status'].includes(r.action) ? (actions.push(r), Promise.resolve({}))
+    : ['game_enrich', 'jp_fetch_absence', 'text_source_activity'].includes(r.action) ? Promise.resolve({})
     : r.action === 'novel_shelf' ? Promise.resolve({ books: [], collections: [], totals: {}, categoryLabels: {} })
     : r.action === 'remote_game_library' ? Promise.resolve(r.operation === 'search' ? { items: [], done: true, errors: [] } : { groups: [], done: true, total: 0, completed: 0 })
     : call(r, ms);
@@ -221,7 +245,7 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
     assert.equal(await evaluate(`document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"] small')?.textContent`), '1', key);
   }
   await click('.field-search .lf-toggle');
-  await evaluate(`import('./library-manage.js').then(m=>{m.registerLibraryDetail({canShow:one=>one.type==='game',
+  await evaluate(`import('./library-manage.js').then(m=>{window.unregisterDetail=m.registerLibraryDetail({canShow:one=>one.type==='game',
     mount:(box,one)=>{box.textContent=one.id;}});return 1})`);
   const detail = id => until(`document.querySelector('.lm-detail')?.textContent==='${id}'`, '详情 ' + id);
   await click(main); await detail('first');
@@ -248,6 +272,10 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   await evaluate(`(()=>{const input=document.querySelector('#game-search');input.value='Blue sky';input.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   await until(`!document.querySelector('.lm-shelf') && !!document.querySelector('${side}')`, '副本别名搜索');
   assert.deepEqual(await ids(side), ['first']);
+  /* 没有右栏组件时进实际的游戏详情页，只检查按钮绑定的 ID，不点击启动。 */
+  await evaluate('window.unregisterDetail();1');
+  await click(folder(manual) + ' [data-open-game]');
+  await until("window.__megulitRoute().route==='game' && !!document.querySelector('[data-play=\"second\"]')", '手选目标的游戏详情');
   assert.deepEqual(snapshot(), before);
 
   await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list')" });

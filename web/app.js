@@ -720,7 +720,7 @@ const libraryCollectionCall=(action,payload)=>api(action,payload).then(async res
 const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
 const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(model).model:model;
 const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
- filtered:view=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:view=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
+ filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
  onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),

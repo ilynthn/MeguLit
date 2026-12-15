@@ -26,6 +26,18 @@ function choices(data) {
   });
 }
 
+/* 自动加入系列的记录也能在编辑器里改版本，成员的来源不会随之变化。
+   只忽略和自动生成结果一致的标签。无法确认的旧标签保留，不写回系列或另设标记。 */
+function editionLabel(row, original) {
+  const label = row.entry_edition || '';
+  if (!label || row.entry_membership !== 'automatic') return label;
+  const entry = { row, o: original };
+  const generated = require('./library-dedupe.cjs').edition(entry, [entry], require('../core/library.cjs').isTranslated);
+  if (label === generated) return '';
+  const folder = path.basename(original.library?.dir || path.dirname(row.executable));
+  return folder !== generated && label === (generated + ' · ' + folder).slice(0, 100) ? '' : label;
+}
+
 function entryKeys() {
   const routes = new Map();
   function steamTarget(exe, library) {
@@ -52,7 +64,7 @@ function entryKeys() {
     const target = emulator && [emulator.kind, emulator.key, emulator.titleId, program(emulator.file), choices(emulator)];
     const locale = library.localeMode || (library.localeJapanese ? 'japanese' : 'auto');
     const signature = [exe, steamTarget(row.executable, library), script, via, target,
-      locale, row.entry_edition || '',
+      locale, editionLabel(row, original),
       choices(original), choices(library)];
     return crypto.createHmac('sha256', secret).update(JSON.stringify(signature)).digest('hex');
   };
