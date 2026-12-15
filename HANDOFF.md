@@ -54,7 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | Unity 接入 XUnity.AutoTranslator 的组件族（NGUI、TextMesh、FairyGUI、IMGUI、Utage），默认关，由 Seed 打开；审 Unity 写回：去掉换中文字体、输入框只读 | — | t3/unity-xunity-text-components | 12-15 | 在做 |
+| 魚魚棟 · Claude | Unity 接入 XUnity.AutoTranslator 的组件族（NGUI、TextMesh、FairyGUI、IMGUI、Utage），默认关，由 Seed 打开；审 Unity 写回：去掉换中文字体、输入框只读 | #2422 | t3/unity-xunity-text-components | 12-15 | 待审，等 CI 和店主实机 |
 | Codex | 本地书日中低置信度区间 Vecalign + LaBSE 离线评估（接 #2416） | — | t3/vecalign-labse-alignment | 12-15 | 暂停：#2424 离线评估未达接入条件，待复审 |
 | Codex | 缺日文自动获取清单发布与端点回归 | — | t3/fix-japanese-data-catalog | 12-15 | 等 CI #2423 |
 | Codex | 本地小说按章节逐句对齐、缺译提示与漫画注音开关 | — | t3/bilingual-alignment-furigana | 12-15 | 等 CI #2416 |
