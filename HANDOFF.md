@@ -26,6 +26,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
+| Codex | Defender ? CI #2419??? WinDefend ????????? | ? | t3/defender-provider-startup-race | 12-15 | ?? |
 | 魚魚棟 · Claude | 游戏详情加「游戏设置 · 原位显示」：按引擎开关名字牌/选项/回想（1.4.38 说明里说的入口），写进这个 exe 的用户层 | — | t3/engine-game-settings-toggles | 12-11 | draft #2141 |
 | 魚魚棟 · Claude | 两行句译文字号 ≤25px 时留在 CHAOS;CHILD（混沌之子）AUTO/SKIP 按钮上：译文让开的按钮区高度改为配置键，CHAOS;CHILD 设 2 行 | — | t3/translation-row-height-boundary | 12-11 | 等合并 #2138 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
@@ -53,13 +54,15 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 本地小说按章节逐句对齐、缺译提示与漫画注音开关 | — | t3/bilingual-alignment-furigana | 12-15 | 等 CI #2416 |
+| Codex | 书架预置公开小说漫画站、首次免责与导入后中日版本查找（接 #2412） | — | t3/book-comic-source-acquisition | 12-15 | 等 CI #2417 |
 | Codex | 本地模型硬件探针冷启动超时 | — | t3/hardware-probe-ci-timeout | 12-15 | 等 CI #2415 |
 | Codex | 书架双语书自动配对、保留各版书名及手动配对与取消 | — | t3/bilingual-book-pairing | 12-15 | 等 CI #2412 |
 | 魚魚棟 · Claude | 开屏公告（正在开发中 → The Seed → 教程）缩小并重排：760×572 圆角毛玻璃、两栏、按钮统一，只改外观 | — | t3/polish-splash-notices | 12-15 | #2408 等 CI，界面截图待店主补 |
 | 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | #2411 | t3/polish-lookup-card-ui | 12-15 | PR 待审，截图待店主补 |
 | Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 已交接 #2346、#2331，#2375 已修复审意见，待复审 |
 | Codex | 书架点读层及兄弟宿主启动等待回归，阅读框拖角、无限墙筛选避让与 PR 脚本 Defender 更新偶发失败 | — | t3/reader-readiness-race | 12-15 | 等 CI #2400 |
-| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible、t3/hookbridge-hang、t3/hook-pipe-read-disconnect | 12-15 | 等 CI #2402、#2403、#2404、#2407、#2409，#2349 临界排版已补，实机复验交店主 |
+| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible、t3/hookbridge-hang、t3/hook-pipe-read-disconnect | 12-15 | #2403 晚到姓名已改运行时回放，等 CI #2402、#2403、#2404、#2407、#2409，#2349 已补两部作品的临界排版，等 CI，实机复验交店主 |
 | 魚魚棟 · Codex | 选项与菜单译文保留用户字号，只在自适应开启时缩小 | #2349 | t3/choice-menu-translation-size | 12-15 | 等 CI #2395 |
 | Codex | 读码已解析变量或条件分支后，同等候选间避免借用其他场景的录音，仅补原声歧义判断和回归 | — | t3/reader-voice-templates | 12-15 | 等 CI #2387 |
 | Codex | 按读码给出的完整路径取回章节原声，接入 RenPy 语音封包，沿用 #2361 的收藏和制卡绑定 | — | t3/reader-voice-paths | 12-15 | 等 CI #2383 |

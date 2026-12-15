@@ -62,7 +62,9 @@ class HookControl{
     h.styleSync.status('following');return;}}
   if (manual) h.placement?.endScriptRow?.();
   h.hooks.onGiveWayCapped=()=>this.giveWayCapped();
-  this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');clearTimeout(this.styleTimer);this.styleManual=manual;this.styleRetryLine=null;this.styleAwaitLive=false;this.styleCalibration=true;this.styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleRestore=['embed','euphoria474'].includes(this.plan)&&h.preferences.hookHide!==false;
+  this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');clearTimeout(this.styleTimer);this.styleManual=manual;this.styleRetryLine=null;this.styleAwaitLive=false;this.styleCalibration=true;this.styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');
+  // Alt+H leaves the selected stream and its plan in place while the game draws its own lines.
+  this.styleRestore=h.state.coverEnabled!==false&&['embed','euphoria474'].includes(this.plan)&&h.preferences.hookHide!==false;
   const noNativeStream=h.state.processAttached===false||h.state.streamSelected===false;
   // Try the current tracked ADV line first. A native write-back stream without boxes may need the next line.
   /* 2026-12-03 (owner, test pack combined-1203a, ひぐらしのなく頃に奉 綿流し編: 「校准当前句」 asked to advance a line, and until then the game's

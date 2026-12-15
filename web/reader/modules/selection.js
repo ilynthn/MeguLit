@@ -42,14 +42,27 @@
  b.lookupCardSide=sideFor;
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
- const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:anchor?.startContainer?.parentElement||null;const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
+ const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:(anchor?.startContainer?.nodeType===1?anchor.startContainer:anchor?.startContainer?.parentElement);const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
   if(!block)return null;
   /* 2026-11-16 (user: 我点读窗口呢？, The Song of Saya): in overlay placement the sentence block is a full-window box (0,0,1920,1079) with the
      glyphs placed inside it, so the "whole sentence" swallowed the window and the card went above the top edge. The sentence is the
      union of its glyphs; the block's own box counts only when it is not page-sized. */
   let list=[...block.querySelectorAll('.char-token')].flatMap(t=>[...t.getClientRects()]).filter(r=>r.width&&r.height);
   if(!list.length)list=[...block.getClientRects()].filter(r=>r.width&&r.height&&r.height<innerHeight*.6);
-  return list.length?{top:Math.min(...list.map(r=>r.top)),bottom:Math.max(...list.map(r=>r.bottom))}:null;};
+  if(!list.length)return null;
+  let top=Math.min(...list.map(r=>r.top)),bottom=Math.max(...list.map(r=>r.bottom));
+  // The reading is an absolutely positioned ::before, outside both the range and the glyph boxes.
+  for(const base of block.querySelectorAll('.megulit-ruby-base[data-megulit-reading]')){
+   const rect=base.getBoundingClientRect();
+   if(!rect.height||!base.offsetHeight)continue;
+   const style=getComputedStyle(base,'::before');
+   if(style.content==='none'||style.display==='none'||style.visibility==='hidden')continue;
+   const scale=rect.height/base.offsetHeight;
+   const y=rect.top+(parseFloat(style.top)||0)*scale;
+   top=Math.min(top,y-(parseFloat(style.lineHeight)||parseFloat(style.fontSize)||0)*scale);
+   bottom=Math.max(bottom,y);
+  }
+  return {top,bottom};};
  /* the part of the reader window on the monitor's work area (window coordinates): the reader window can be larger than the monitor
     or hang over its edge (game window partly off screen, overlay spanning monitors, taskbar), and a card clamped to the window alone
     then lands off screen. Falls back to the window when the screen numbers are missing or nonsense. */
