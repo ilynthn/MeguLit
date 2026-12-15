@@ -28,7 +28,7 @@ const WORDS = {
     of: (a, b) => `${a} / ${b}`,
     cleanupKicker: '确认清理', cleanupTitle: n => `${n}剧本已写好，校验通过`,
     cleanupText: s => `下载的安装包还留在下载暂存区。删掉可以腾出 ${s}；以后要重装需要重新下载。`,
-    keep: '保留安装包', remove: s => `删除安装包，腾出 ${s}`,
+    keep: '保留安装包', remove: s => s ? `删除，腾出 ${s}` : '删除安装包',
     cleanedKicker: '完成', cleanedTitle: n => `${n}剧本已就绪`, cleanedText: s => `安装包已删除，腾出 ${s}。`, keptText: '安装包保留在下载暂存区，随时可以再删。',
     keptKicker: '没有删除', keptTitle: '安装包没有删除',
     keptChanged: '剧本或安装包在你确认之后有变化，为安全起见保留原样。',
@@ -97,7 +97,7 @@ const WORDS = {
     of: (a, b) => `${a} / ${b}`,
     cleanupKicker: 'Confirm clean-up', cleanupTitle: n => `${n} script written and checked`,
     cleanupText: s => `The downloaded package is still in the download area. Deleting it frees ${s}; reinstalling later means downloading it again.`,
-    keep: 'Keep the package', remove: s => `Delete the package, free ${s}`,
+    keep: 'Keep the package', remove: s => s ? `Delete, free ${s}` : 'Delete the package',
     cleanedKicker: 'Done', cleanedTitle: n => `${n} script ready`, cleanedText: s => `Package deleted, ${s} freed.`, keptText: 'The package stays in the download area. You can delete it later.',
     keptKicker: 'Not deleted', keptTitle: 'The package was not deleted',
     keptChanged: 'The script or the package changed after you confirmed, so everything was left as it was.',
@@ -166,7 +166,7 @@ const WORDS = {
     of: (a, b) => `${a} / ${b}`,
     cleanupKicker: '後片付けの確認', cleanupTitle: n => `${n}の台本を書き込み、検証しました`,
     cleanupText: s => `ダウンロードしたパッケージはダウンロード領域に残っています。削除すると ${s} 空きます。再インストールには再ダウンロードが必要です。`,
-    keep: 'パッケージを残す', remove: s => `パッケージを削除して ${s} 空ける`,
+    keep: 'パッケージを残す', remove: s => s ? `削除して ${s} 空ける` : 'パッケージを削除',
     cleanedKicker: '完了', cleanedTitle: n => `${n}の台本の準備ができました`, cleanedText: s => `パッケージを削除し、${s} 空きました。`, keptText: 'パッケージはダウンロード領域に残しています。あとで削除できます。',
     keptKicker: '削除していません', keptTitle: 'パッケージは削除していません',
     keptChanged: '確認のあとで台本かパッケージが変わったため、安全のためそのままにしました。',
@@ -262,9 +262,14 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   const box = document.createElement('section');
   box.className = 'study-source'; box.dataset.studySource = ''; box.setAttribute('aria-live', 'polite');
   host.append(box);
-  let gone = false, timer = 0, picker = null, view = '', chosen = null, offered = [], sites = null, job = null, trialResults = null, modelJob = null;
+  let gone = false, timer = 0, picker = null, view = '', chosen = null, offered = [], sites = null, job = null, lastModelStep = 'checking';
+  /* sentences of one message: a space between them in English only */
+  const join = parts => parts.filter(Boolean).join(locale === 'en' ? ' ' : '');
 
-  const button = (label, act, kind = 'secondary') => `<button type="button" class="${kind === 'primary' ? 'mg-btn-primary ss-primary' : 'secondary'}" data-ss="${act}">${esc(label)}</button>`;
+  /* the same buttons as the launch dialog around it: a quiet glass pill, and the warm one with ✦ for the step that goes ahead */
+  const button = (label, act, kind = 'secondary') => kind === 'primary'
+    ? `<button type="button" class="mg-btn-primary ss-primary" data-ss="${act}"><span aria-hidden="true">✦</span>${esc(label)}</button>`
+    : `<button type="button" class="secondary" data-ss="${act}">${esc(label)}</button>`;
   function paint(next, { kicker = '', tone = '', title = '', text = '', body = '', actions = '' }) {
     if (gone) return;
     const wide = next === 'model';
@@ -355,6 +360,8 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   function progress() {
     clearTimeout(timer);
     if (!job || gone) return;
+    /* the store follows what this region learned, so a region opened later starts from here */
+    if (job.token) jobs.set(jobKey(id, lang), job);
     if (job.status === 'installed') return cleanup();
     if (job.status === 'failed' || job.status === 'kept') return failed(job);
     const step = stepOf(job), p = job.total > 0 ? Math.min(100, Math.floor(job.received / job.total * 100)) : 0;
@@ -388,7 +395,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     const size = bytes(job.total, locale);
     jobs.delete(jobKey(id, lang));
     if (result.status === 'cleaned') return paint('cleaned', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(size ? w.cleanedText(size) : ''), actions: button(w.close, 'done') });
-    paint('kept', { kicker: w.keptKicker, tone: 'warn', title: w.keptTitle, text: esc(w.keptChanged + ' ' + w.where), actions: button(w.close, 'done') });
+    paint('kept', { kicker: w.keptKicker, tone: 'warn', title: w.keptTitle, text: esc(join([w.keptChanged, w.where])), actions: button(w.close, 'done') });
   }
   function ready() {
     paint('ready', { kicker: w.installedKicker, title: w.installedTitle(name(lang)), actions: button(w.close, 'done') });
@@ -403,7 +410,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
       kicker: cancelled ? w.cancelledKicker : w.failKicker, tone: cancelled ? '' : 'error',
       title: cancelled ? w.cancelledTitle : w.failTitle(w.steps[step]),
       body: cancelled ? '' : stepList(STEPS, w.steps, step, true),
-      text: esc([w.failWhy[reason] || w.failWhy.download, w.untouched, left ? w.where : ''].filter(Boolean).join(' ')),
+      text: esc(join([w.failWhy[reason] || w.failWhy.download, w.untouched, left ? w.where : ''])),
       actions: button(w.retry, 'search') + button(w.trial, 'trial')
     });
   }
@@ -423,8 +430,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
       const result = await api('study_model', { operation: 'try-provider', sourceLanguage, targets, confirmed: true });
       if (gone) return;
       if (result?.status !== 'ready') throw Error('MODEL_TRIAL');
-      trialResults = result.results || [];
-      paint('trial-ready', { kicker: w.trialKicker(name(sourceLanguage), targets.map(name).join(' / ')), title: w.trialDone, body: resultList(trialResults),
+      paint('trial-ready', { kicker: w.trialKicker(name(sourceLanguage), targets.map(name).join(' / ')), title: w.trialDone, body: resultList(result.results || []),
         actions: button(w.useLocal, 'model') + button(w.trialKeep, 'keep-trial', 'primary') });
     } catch (error) {
       if (gone) return;
@@ -440,27 +446,29 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   function stopPicker() { picker?.destroy(); picker = null; }
   async function modelView() {
     paint('model', { kicker: w.modelKicker(name(sourceLanguage), targets.map(name).join(' / ')), title: w.modelTitle, text: esc(w.modelText),
-      body: '<div class="ss-model-progress" hidden></div><form class="ss-picker-form" hidden><input name="provider" value="sakura"><input name="model" value=""><input name="baseUrl" value=""><input name="localPrompt" value="auto"></form><div class="ss-picker"></div>',
+      body: '<div class="ss-model-progress" hidden></div><div class="ss-picker"></div>',
       actions: button(w.back, 'trial') });
     const { mountLocalPicker } = await import('./local-model-picker.js');
     if (gone || view !== 'model') return;
-    const form = box.querySelector('.ss-picker-form'), panel = box.querySelector('.ss-picker');
+    /* the picker reads and sets a settings form's fields; here they are detached inputs (a form inside the launch form would be dropped) */
+    const fields = Object.fromEntries(Object.entries({ provider: 'sakura', model: '', baseUrl: '', localPrompt: 'auto' }).map(([key, value]) => { const input = document.createElement('input'); input.name = key; input.value = value; return [key, input]; }));
+    const form = { elements: { namedItem: key => fields[key] || null } }, panel = box.querySelector('.ss-picker');
     picker = mountLocalPicker({ form, panel, locale, esc, api, toast, providers: { sakura: { runtime: 'builtin' }, llamacpp: { runtime: 'builtin' } }, save: async () => {},
       study: { sourceLanguage, targets, onProgress: modelProgress, onApplied: modelReady } });
     if (model?.token && !['ready', 'failed', 'cancelled'].includes(model.status)) modelProgress(model);
   }
   function modelProgress(state) {
     if (gone || view !== 'model' || !state?.status) return;
-    modelJob = state;
     const host = box.querySelector('.ss-model-progress');
     if (!host) return;
     if (state.status === 'ready') return modelReady(state);
     if (state.status === 'failed' || state.status === 'cancelled') {
       host.hidden = false;
-      host.innerHTML = `${stepList(MODEL_STEPS, w.modelSteps, MODEL_STEPS.includes(state.status) ? state.status : (state.reason || '').replace(/^MODEL_/, '').toLowerCase(), true)}<p class="ss-text" data-tone="error">${esc([w.modelWhy[state.reason] || (state.status === 'cancelled' ? '' : w.modelWhy.other), w.modelFail].filter(Boolean).join(' '))}</p>`;
+      host.innerHTML = `${stepList(MODEL_STEPS, w.modelSteps, lastModelStep, true)}<p class="ss-text" data-tone="error">${esc(join([w.modelWhy[state.reason] || (state.status === 'cancelled' ? '' : w.modelWhy.other), w.modelFail]))}</p>`;
       return;
     }
     if (!MODEL_STEPS.includes(state.status)) return;
+    lastModelStep = state.status;
     host.hidden = false;
     host.innerHTML = stepList(MODEL_STEPS, w.modelSteps, state.status);
   }
@@ -482,7 +490,7 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     if (act === 'confirm') return confirmDownload();
     if (act === 'download') return startDownload();
     if (act === 'cancel') { b.disabled = true; return call('cancel', { token: job.token }).then(r => { job = { ...job, ...r }; progress(); }).catch(() => { b.disabled = false; }); }
-    if (act === 'keep') return paint('kept', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(w.keptText + ' ' + w.where), actions: button(w.close, 'done') });
+    if (act === 'keep') return jobs.delete(jobKey(id, lang)), paint('kept', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(join([w.keptText, w.where])), actions: button(w.close, 'done') });
     if (act === 'clean') return clean();
     if (act === 'trial') return trial();
     if (act === 'run') return runTrial();

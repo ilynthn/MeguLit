@@ -19,8 +19,9 @@ dialog.launch-options[data-source-wide]{width:min(640px,100vw - 32px)}
 .study-source .ss-text[data-tone=error]{color:var(--mgc-red-ink)}
 .study-source .ss-note{font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
 .study-source .ss-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px}
-.study-source .ss-actions button{min-height:36px;font:500 var(--fs-body)/var(--lh-note) var(--mgc-ui);white-space:nowrap}
-.study-source .ss-actions .ss-primary::before{content:"✦";font-size:var(--fs-note);color:var(--mgc-gold)}
+.study-source .ss-actions button{white-space:nowrap}
+/* a step inside the dialog: smaller than the dialog's own 取消 / 启动 */
+html body .study-source .ss-actions button{height:36px!important;min-height:36px!important;padding:0 16px!important;font:500 var(--fs-body)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:0!important}
 .study-source .ss-actions button:disabled{cursor:default}
 
 /* waiting for the sites: a quiet line, no spinner */
@@ -122,13 +123,17 @@ dialog.launch-options[data-source-wide]{width:min(640px,100vw - 32px)}
 .study-source .lm-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding-top:12px;border-top:1px solid var(--mgc-line-soft);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
 .study-source .lm-foot[hidden]{display:none}
 .study-source .lm-foot label{display:inline-flex;align-items:center;gap:8px}
+/* 下载源: the shared segmented pill (buttons.css .mg-seg), the chosen one warm glass rather than a red block */
+.study-source .download-source>span{padding:4px;gap:4px;border-radius:999px;background:var(--mgc-btn-fill-quiet);border:1px solid var(--mgc-btn-line-quiet)}
+.study-source .download-source>span>label{padding:4px 12px;border-radius:999px;font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-2)}
+.study-source .download-source>span>label:has(input:checked){background:var(--mgc-glass-hot);color:var(--mgc-ink);box-shadow:inset 0 0 0 1px var(--mgc-glass-line-hot)}
 /* the 删除 next to 使用, in the settings page as here */
 .lm-panel .lm-act:has(.lm-remove){gap:12px;align-items:center}
 .lm-panel .lm-remove[data-armed]{color:var(--mgc-red-ink)}
 
 /* the game page: a panel at the top of the right column; the region draws no second frame inside it */
 .study-source-card{display:grid;gap:8px}
-.study-source-card .ss-card-title{margin:0;font:600 var(--fs-sub)/var(--lh-sub) var(--mgc-serif);color:var(--mgc-ink)}
+.study-source-card .ss-card-title{margin:0;font:600 var(--fs-title)/var(--lh-title) var(--mgc-serif);color:var(--mgc-ink)}
 .study-source-card .study-source{margin:0;padding:0;border:0;border-radius:0;background:none}
 .study-source-card .study-source .ss-actions{justify-content:flex-start}
 .study-source-card .study-source .ss-steps{grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(48px,1fr))}
