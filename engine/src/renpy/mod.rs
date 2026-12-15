@@ -362,7 +362,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 if fields {
                     let extend=who=="extend" && !declarations.contains_key("extend");
                     previous=if ambiguous {None}
-                        else {fields::Delivery::next(previous.take(),who,primary,args,extend)};
+                        else {fields::Delivery::next(previous.take(),who,primary,args,extend,translated.is_some())};
                 }
                 let missing_origin=fields && previous.is_none();
                 let who=if missing_origin {"?"} else {previous.as_ref().map_or(who,|d|&d.who)};

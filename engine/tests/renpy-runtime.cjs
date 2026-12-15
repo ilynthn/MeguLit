@@ -238,6 +238,17 @@ function verifyLanguages(game) {
   const root=path.dirname(game), exe=path.join(game,'game.exe'), scripts=path.join(game,'game');
   const say=(language,identifier,what)=>node('TranslateSay',{language,identifier,what});
   writeTree(scripts,{
+    'partial.rpy':`label greeting:
+    a "Hello world!" id greeting_ja
+    extend "Where are you now?" id suffix_en
+    a "Welcome back!" id greeting_en
+    extend "We must leave now." id suffix_ja
+    a "Stay here." id same_track
+    extend "Please wait." id same_suffix`,
+    'tl/japanese/partial.rpy':`translate japanese greeting_ja:
+    a "こんにちは！"
+translate japanese suffix_ja:
+    extend "今すぐ出発しよう。"`,
     'story.rpy':String.raw`define a = Character("こんにちは")
 label start:
     a "Where are you now?" id first
@@ -291,6 +302,17 @@ translate pt_BR first:
   });
   for(const fields of [false,true]){
     const model=reader.semanticScenes(game,root,{fields});
+    if(fields){
+      const partial=model.find(s=>s.name==='partial.rpy').records.filter(r=>r.kind==='dialogue');
+      assert.deepEqual(partial.map(r=>[r.text,r.lang,r.langs]),[
+        ['こんにちは！','ja',{en:'Hello world!'}],
+        ['Where are you now?','en',undefined],
+        ['Welcome back!','en',undefined],
+        ['今すぐ出発しよう。','ja',{en:'We must leave now.'}],
+        ['Stay here.','en',undefined],
+        ['Stay here.Please wait.','en',undefined],
+      ]);
+    }
     const only=model.find(s=>s.name==='menu.rpy');
     assert.deepEqual(only?.records.map(r=>[r.lang,r.text,r.langs,r.target]),[
       ['en','Enter the village',{fr:'Entrer dans le village'},'town']]);
