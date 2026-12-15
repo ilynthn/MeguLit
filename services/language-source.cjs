@@ -64,10 +64,37 @@ class LanguageSource {
  constructor(root,runtime,{catalogs,open}={}){
   this.root=root;this.runtime=runtime;this.sites=new Sites(root);this.catalogs=catalogs;
   this.open=open||(()=>require('./store.cjs').openStore(root));
-  this.candidates=new Map();this.rejected=new Set();this.jobs=new Map();
+  this.searches=new Map();this.candidates=new Map();this.rejected=new Set();this.jobs=new Map();
  }
  emit(job){
   this.runtime?.emit?.('language-source',summary(job));
+ }
+ async search(ctx,base,current){
+  const {id,language:lang,mode}=base;
+  const state=local(ctx,await launch.query(ctx),lang,mode);
+  if(!current())return {...base,status:'unverified',reason:'changed'};
+  if(state.status!=='unverified'||!state.game)return {...base,...publicResult(state)};
+  if(!this.sites.accepted())return {...base,status:'consent'};
+  const game=state.game;
+  this.runtime?.emit?.('language-source',{...base,status:'checking'});
+  const {candidates,errors,rejected}=await catalog.search(game,lang,this.catalogs,()=>current()&&this.sites.accepted());
+  if(!current())return {...base,status:'unverified',reason:'changed'};
+  if(!this.sites.accepted())return {...base,status:'consent'};
+  const eligible=candidates.filter(hit=>!this.rejected.has(candidateKey(game,lang,hit)));
+  if(!eligible.length)return {...base,status:errors?'failed':'no-match',
+   reason:errors?'catalog':rejected||candidates.length?'not-verified':'no-result'};
+  const source=launch.studySource(ctx);
+  if(!source||!game.edition||source.edition!==game.edition||mode==='play'&&!launch.sourceBinding(ctx))
+   return {...base,status:'unverified',reason:mode==='play'?'read-only':'coverage'};
+  const proof=store.binding(source),now=Date.now();
+  // Only offer a complete edition after compatible patches have been exhausted.
+  const offered=eligible.filter(hit=>hit.source===eligible[0].source).map(hit=>{
+   const token=randomUUID();
+   this.candidates.set(token,{hit,game,id,lang,mode,proof,expires:now+30*60*1000});
+   const {title,language,site,size,source}=hit;
+   return {title,language,site,size,source,token,verified:false};
+  });
+  return {...base,status:'available',candidates:offered,partial:!!errors};
  }
  async request(db,request){
   const id=String(request.id||''),lang=language(request.language),{operation='resolve',mode='learn',token}=request;
@@ -83,7 +110,17 @@ class LanguageSource {
    }
    if(operation==='cancel')return {...base,status:'unverified',reason:'changed'};
   }
-  if(!['resolve','status','search','download','delete'].includes(operation))throw Error('SOURCE_INVALID');
+  if(operation==='search'){
+   // A new lookup supersedes this exact scope before either disk or site I/O.
+   // An empty result or a slower reply must never revive an earlier offer.
+   const scope=JSON.stringify([id,lang,mode]),now=Date.now();
+   for(const [key,item] of this.candidates)if(item.expires<=now||item.id===id&&item.lang===lang&&item.mode===mode)this.candidates.delete(key);
+   this.searches.set(scope,base);
+   const current=()=>this.searches.get(scope)===base;
+   try{return await this.search(ctx,base,current);}
+   finally{if(current())this.searches.delete(scope);}
+  }
+  if(!['resolve','status','download','delete'].includes(operation))throw Error('SOURCE_INVALID');
   const inventory=await launch.query(ctx);
   const state=local(ctx,inventory,lang,mode);
   if(operation==='delete'){
@@ -102,33 +139,14 @@ class LanguageSource {
    return {...base,...publicResult(state)};
   if(!this.sites.accepted())return {...base,status:'consent'};
   const game=state.game;
-  if(operation==='search'){
-   this.runtime?.emit?.('language-source',{...base,status:'checking'});
-   const {candidates,errors,rejected}=await catalog.search(game,lang,this.catalogs);
-   const eligible=candidates.filter(hit=>!this.rejected.has(candidateKey(game,lang,hit)));
-   if(!eligible.length)return {...base,status:errors?'failed':'no-match',
-    reason:errors?'catalog':rejected||candidates.length?'not-verified':'no-result'};
-   const source=launch.studySource(ctx);
-   if(!source||!game.edition||source.edition!==game.edition||mode==='play'&&!launch.sourceBinding(ctx))
-    return {...base,status:'unverified',reason:mode==='play'?'read-only':'coverage'};
-   const proof=store.binding(source),now=Date.now();
-   for(const [key,item] of this.candidates)if(item.expires<=now||item.id===id&&item.lang===lang&&item.mode===mode)this.candidates.delete(key);
-   // Only offer a complete edition after compatible patches have been exhausted.
-   const offered=eligible.filter(hit=>hit.source===eligible[0].source).map(hit=>{
-    const token=randomUUID();
-    this.candidates.set(token,{hit,game,id,lang,mode,proof,expires:now+30*60*1000});
-    const {title,language,site,size,source}=hit;
-    return {title,language,site,size,source,token,verified:false};
-   });
-   return {...base,status:'available',candidates:offered,partial:!!errors};
-  }
   const item=this.candidates.get(token);
   if(!item||item.expires<=Date.now()||item.id!==id||item.lang!==lang||item.mode!==mode||item.game.key!==game.key)
    return {...base,status:'unverified',reason:'changed'};
   if(request.confirmed!==true)return {...base,status:'available',reason:'confirmation'};
   if([...this.jobs.values()].some(job=>job.id===id&&['downloading','verifying'].includes(job.status)))
    return {...base,status:'failed',reason:'busy'};
-  if(store.binding(launch.studySource(ctx))!==item.proof)return {...base,status:'unverified',reason:'changed'};
+  const source=launch.studySource(ctx);
+  if(!source||source.edition!==game.edition||store.binding(source)!==item.proof)return {...base,status:'unverified',reason:'changed'};
   this.candidates.delete(token);
   const job={id,lang,mode,token:randomUUID(),status:'downloading',source:item.hit.source,
    received:0,total:item.hit.size,controller:new AbortController()};
@@ -171,6 +189,7 @@ class LanguageSource {
   this.emit(job);
  }
  async stop(){
+  this.searches.clear();this.candidates.clear();
   const jobs=[...this.jobs.values()];
   for(const job of jobs)job.controller.abort();
   await Promise.allSettled(jobs.map(job=>job.work));

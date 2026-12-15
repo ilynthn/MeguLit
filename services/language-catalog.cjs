@@ -76,12 +76,14 @@ function version(row){
  return tx.sha(JSON.stringify([row.name,row.title,row.dir,row.size,row.modified,row.version,row.platform,row.tags,
   row.appid,row.steamAppId,row.vndbId,row.language,row.release,row.releaseId,row.engine,row.edition]));
 }
-async function search(game,lang,catalogs=sources()){
+async function search(game,lang,catalogs=sources(),permitted=()=>true){
  const candidates=[],seen=new Set();
  let rejected=0,errors=0;
  for(const catalog of catalogs){
+  if(!permitted())break;
   try{
    const signal=AbortSignal.timeout(15000),source=await catalog.open(signal);
+   if(!permitted())break;
    let scanned=0;
    for await(const row of source.search('/',game.query)){
     if(++scanned>300)break;
