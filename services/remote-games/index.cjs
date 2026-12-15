@@ -7,14 +7,14 @@ const volumes=require('./volumes.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { archive, remotePath } = require('./paths.cjs');
 const { Sites } = require('./sites.cjs');
-const { SiteBrowser } = require('./site-browser.cjs');
+const { SiteBrowser } = require('../browser/site-browser.cjs');
 
 class RemoteGames {
   constructor(root, { crypt, onAdded, open = provider, openSite, searchgal, browser } = {}) {
     this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map(); this.searchgal = searchgal;
     /* the built-in browser every download site goes through (site-browser.cjs): never the system browser */
     this.browser = browser || new SiteBrowser(root, { folder:() => require('node:path').join(this.downloads.destination, '.megulit-browser'),
-      onCapture:capture => this.downloads.adopt(capture), locale:() => this.locale || 'zh' });
+      onCapture:capture => this.downloads.adopt(capture), locale:() => this.locale || 'zh', fail:connections.error });
     this.sites = new Sites(root, { open:openSite || (url => this.browser.browse(url)) });
     this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded, { follow:(capture, options) => this.browser.follow(capture, options),
       siteOf:id => { if (id === 'browser') return 'browser'; const c = this.config(id); return c.protocol === 'smb' ? 'smb' : c.address || c.protocol; } });

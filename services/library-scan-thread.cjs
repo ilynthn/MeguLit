@@ -29,7 +29,10 @@ if(!isMainThread&&workerData?.job==='library-scan'){
   const {Library,libraryScanFields}=require('../core/library.cjs'),library=new Library(require('../core/layout.cjs'));
   if(workerData.state)library.state=workerData.state;let wrote=false;library.write=()=>wrote=true;
   await library.scan(progress=>parentPort.postMessage({progress}),{...workerData.options,signal:abort.signal});
-  parentPort.postMessage({done:{state:wrote?Object.fromEntries([...libraryScanFields].map(key=>[key,library.state[key]])):undefined,lookups:library.lookups||0,unconfirmed:library.unconfirmed||[],confirmedFolderMatches:[...(library.confirmedFolderMatches||[])]}});
+  // Resolving the playable program and locale can itself list game folders,
+  // inspect executables and refresh an unknown engine. Keep that work here too.
+  const games=wrote?await library.scanGames(library.state.games,abort.signal):[];
+  parentPort.postMessage({done:{games,state:wrote?Object.fromEntries([...libraryScanFields].map(key=>[key,library.state[key]])):undefined,lookups:library.lookups||0,unconfirmed:library.unconfirmed||[],confirmedFolderMatches:[...(library.confirmedFolderMatches||[])]}});
  })().catch(error=>parentPort.postMessage({error:String(error?.message||error)}));
 }
 
@@ -57,7 +60,7 @@ function scanLibrary(library,progress=()=>{},{signal,...options}={}){
    const done=message.done;if(!done)return;
    if(done.state){Object.assign(library.state,done.state);library.write();}
    library.lookups=done.lookups;library.unconfirmed=done.unconfirmed;library.confirmedFolderMatches=new Set(done.confirmedFolderMatches);
-   finish(resolve);});
+   finish(resolve,done.games);});
   worker.on('error',error=>finish(reject,error));
   worker.on('exit',code=>finish(code?reject:resolve,code?Error('LIBRARY_SCAN_EXIT '+code):undefined));
  });
