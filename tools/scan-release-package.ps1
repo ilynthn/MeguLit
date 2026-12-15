@@ -4,9 +4,7 @@
 param([Parameter(Mandatory)][object[]]$Assets, [Parameter(Mandatory)][string]$Report)
 
 $ErrorActionPreference = 'Stop'
-$scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" |
-    Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
-if (!$scanner) { $scanner = Get-Item "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" }
+if (!$env:DEFENDER_SCANNER) { throw 'Defender preparation step is required' }
 
 $findings = [Collections.Generic.List[object]]::new()
 $errorsFound = [Collections.Generic.List[string]]::new()
@@ -16,7 +14,7 @@ function Record-Detection($asset, $member, $threat) {
     Write-Warning "$($asset.name) / ${member}: $threat"
 }
 function Scan-File($asset, $member, $path) {
-    $output = & $scanner.FullName -Scan -ScanType 3 -File $path -DisableRemediation 2>&1
+    $output = & $env:DEFENDER_SCANNER -Scan -ScanType 3 -File $path -DisableRemediation 2>&1
     $code = $LASTEXITCODE
     # With remediation disabled Defender reports custom-scan detections on stdout, not in history.
     $names = [regex]::Matches(($output -join "`n"), '\b[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+/[\w.!+@-]+') |
