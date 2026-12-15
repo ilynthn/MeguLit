@@ -120,6 +120,36 @@ test('DR2 LIN distinguishes game parameters from input and verifies arm entries 
  assert.equal(rows.at(-1).role,'prompt');
  assert.deepEqual(legacy(dir,wad),before);
 });
+test('DR1 PC skips measured fixed operands without losing the following lines or turning their bytes into choices',t=>{
+ const dir=game(t);
+ const build=require('./fixtures/engines/danganronpa-pc.json').builds[0];
+ const widths=Buffer.from(build.snippets.find(s=>s.name==='operand-width-table').hex,'hex');
+ // Derive the input boundaries from the measured PC table, independently
+ // of the parser. Payloads include apparent Text and Choice instructions.
+ const ops=[0x07,0x12,0x13,0x16,0x17,0x18,0x24,0x28,0x31];
+ const fixed=ops.map(op=>[op,...[0x70,2,0,4,0x70,0x2b,1,0x70,2,0,4,0x70,0x21,3].slice(0,widths[op])]);
+ const code=[speaker(6),[8,5,1,0,1,80],...fixed,text(0),speaker(23),text(1),
+  [0x25,18,4],[0x2b,1],text(2),[0x3b],go(9),[0x2b,2],text(3),[0x3b],go(8),
+  [0x2b,255],label(8),label(9)];
+ archive(dir,1,'fixed',code,['ここから','どちらに行く？','右へ','左へ','未使用の台詞']);
+ const model=read(dir,wad)[0];
+ assert.deepEqual(model.records.filter(isBody).map(r=>[r.text,r.kind,r.speakerId,r.voice]),[
+  ['ここから','unknown',undefined,undefined],['どちらに行く？','narration','23',undefined]]);
+ assert.deepEqual(model.choices[0].options.map(o=>[o.selection,o.text,o.target]),[[1,'右へ','9'],[2,'左へ','8']]);
+ assert.deepEqual(model.records.filter(r=>r.kind==='choice').map(r=>r.messageSerial),[2,3]);
+ offline(dir,wad,[model]);
+});
+
+test('an incomplete fixed operand or an unverified zero width leaves the LIN table as resources',t=>{
+ for(const tail of [[0x18,0x70,2,0,1],[0x1d]]){
+  const dir=game(t);
+  archive(dir,1,'uncertain',[speaker(3),text(0),tail],['ここまで','未確認']);
+  const model=read(dir,wad)[0];
+  assert.deepEqual(model.records.map(r=>[r.role,r.text]),[['resource','ここまで'],['resource','未確認']]);
+  assert.deepEqual(model.choices,[]);
+ }
+});
+
 test('unsupported LIN framing does not resynchronize on operand bytes or change the selected language set',t=>{
  const dir=game(t),other=game(t);
  archive(dir,1,'text',[[0x7e,0x70,2,0,0]],['表示されない']);

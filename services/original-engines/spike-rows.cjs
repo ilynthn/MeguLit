@@ -36,7 +36,11 @@ for(const [n,ops] of [
 ])for(const op of ops)lengths.set(op,n);
 const versions={
  dr1:{narrator:23,hidden:30,wait:0x3a,frame:0x3b,
-  sizes:{1:3,0x14:3,0x15:3,0x19:3,0x1b:3,0x2e:2,0x3a:0,0x3b:0}},
+  // DR1 PC operand-width-table (validation/fixtures/engines/danganronpa-pc.json).
+  // Only skip known fixed operands. A zero in that table can also mean
+  // variable-length data. These commands do not establish a speaker or voice.
+  sizes:{1:3,0x07:8,0x12:6,0x13:8,0x14:3,0x15:3,0x16:6,0x17:14,0x18:14,
+   0x19:3,0x1b:3,0x24:4,0x28:1,0x2e:2,0x31:2,0x3a:0,0x3b:0}},
  dr2:{narrator:27,hidden:56,wait:0x4b,frame:0x4c,
   sizes:{1:4,0x14:6,0x15:4,0x19:5,0x1b:5,0x2e:5,0x3a:4,0x3b:2,0x4b:0,0x4c:0}},
 };
@@ -194,4 +198,4 @@ function semanticScenes(dir,root,options){
  }
  return out;
 }
-module.exports={semanticSources,semanticScenes,semanticVersion:'lin-fields-2',caption,tracks,resources,cost};
+module.exports={semanticSources,semanticScenes,semanticVersion:'lin-fields-3',caption,tracks,resources,cost};
