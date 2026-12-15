@@ -28,7 +28,7 @@ function fixture(t,{attached=true}={}){
  const runtime={root,folder:dir,libraryOnly:()=>false,readerReady:true,readerError:'',config:()=>({}),
   services:()=>({gameEvent:async()=>{}}),emit:(kind,m)=>{if(kind==='reader-health')health.push(m);}};
  const reader=Object.assign(Object.create(Reader.prototype),{root,runtime,folder:dir,gamePid:process.pid,gameBirth:bound.gameStarted,
-  pendingLines:[],visualIdentity:process.pid+'|'+bound.gameStarted,immersion:{bind(){},choices(){},skip(){},input(){},resetLine(){}},logVisibility(){},runningScanDone:true});
+  pendingLines:[],visualIdentity:process.pid+'|'+bound.gameStarted,immersion:{bind(){},choices(){},skip(){},input(){},resetLine(){},source(){}},logVisibility(){},runningScanDone:true});
  const g=reader.gal=new GalNative({native:dir,config:dir,logs:dir,hook:dir,overlayHwnd:'789'},88,m=>{
   events.push(m);
   if(m.type!=='gameClosed'&&(!m.gameStarted||m.gameStarted===bound.gameStarted)&&(m.type==='hook'||m.bound!==undefined||m.type==='error'))reader.event(m);
@@ -100,21 +100,36 @@ test('a reused PID with another birth is rejected before restoring any settings 
  r.current.say({type:'hotkey'});
  assert.ok(r.events.some(m=>m.type==='hotkey'),'the menu is still available for manual recovery');
 });
-for(const [label,close] of [
- ['explicit unbind',g=>g.send({type:'unbind'})],
- ['disabled binding',g=>g.save({...g.preferences,bindEnabled:false})],
- ['hook turned off',g=>g.save({...g.preferences,hookProfile:'off'})],
- ['switch game',g=>g.send({type:'expectExecutable',path:'another.exe'})],
- ['manual normal mode',g=>g.notify({...lost,interfaceMode:'normal',gameAttached:true})],
- ['game exited',g=>g.notify({type:'gameClosed',bound:false,gameProcessId:0,gameStarted:''})],
- ['stopped',g=>g.stop()]
-])test(label+' cancels a pending rebind without reviving the previous game',async t=>{
+const toNormal=r=>{r.g.send({type:'toggleMode'});r.old.say({type:'interfaceMode',interfaceMode:'normal',bound:false,gameAttached:false,coverEnabled:true});};
+const toTranslation=r=>{r.g.send({type:'toggleMode'});r.old.say({type:'interfaceMode',interfaceMode:'translation',bound:true,gameAttached:true,coverEnabled:true});};
+function cancelsRebind(label,close){
+ test(label+' cancels a pending rebind without reviving the previous game',async t=>{
+  const r=fixture(t);
+  r.old.say(lost);
+  await close(r.g);r.tick(2000);
+  assert.ok(!r.old.sent.some(m=>m.type==='bindProcess'));
+  assert.equal(r.children.length,1);
+ });
+}
+cancelsRebind('explicit unbind',g=>g.send({type:'unbind'}));
+cancelsRebind('disabled binding',g=>g.save({...g.preferences,bindEnabled:false}));
+cancelsRebind('hook turned off',g=>g.save({...g.preferences,hookProfile:'off'}));
+cancelsRebind('switch game',g=>g.send({type:'expectExecutable',path:'another.exe'}));
+test('normal mode stops the first PID poll but still accepts a replacement window',t=>{
  const r=fixture(t);
  r.old.say(lost);
- await close(r.g);r.tick(2000);
- assert.ok(!r.old.sent.some(m=>m.type==='bindProcess'));
- assert.equal(r.children.length,1);
+ r.g.notify({...lost,interfaceMode:'normal',gameAttached:false});
+ r.tick(2000);
+ assert.ok(!r.old.sent.some(m=>m.type==='bindProcess'||m.type==='unbind'));
+ r.old.say({...bound,gameHwnd:'610',bound:false,interfaceMode:'normal'});
+ assert.equal(r.g.state.gameHwnd,'610');
+ assert.equal(r.g.state.bound,false);
+ toTranslation(r);
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'610');
 });
+cancelsRebind('game exited',g=>g.notify({type:'gameClosed',bound:false,gameProcessId:0,gameStarted:''}));
+cancelsRebind('stopped',g=>g.stop());
 test('stop while the bridge is dead cannot respawn it or prevent reader teardown',async t=>{
  const r=fixture(t);
  r.old.die();await r.g.stop();r.tick(60000);
@@ -165,8 +180,7 @@ for(const [label,close] of [
  ['explicit unbind',g=>g.send({type:'unbind'})],
  ['hook turned off',g=>g.save({...g.preferences,hookProfile:'off'})],
  ['switch game',g=>g.send({type:'expectExecutable',path:'another.exe'})],
- ['game closed',g=>g.notify({type:'gameClosed',bound:false,gameProcessId:0,gameStarted:''})],
- ['normal mode',g=>g.notify({...lost,interfaceMode:'normal',gameAttached:false})]
+ ['game closed',g=>g.notify({type:'gameClosed',bound:false,gameProcessId:0,gameStarted:''})]
 ])test(label+' takes priority over a late window and its following mode change',t=>{
  const r=fixture(t);r.old.say(lost);r.tick(900);
  close(r.g);r.old.say(bound);r.old.say({type:'bound',bound:true,interfaceMode:'translation'});r.tick(2000);
@@ -174,9 +188,23 @@ for(const [label,close] of [
  assert.equal(r.g.state.bound,false);
  assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });
-test('settings changes cannot authorize an old window after a cancelled selection',t=>{
+test('normal mode accepts the named window before the following identity-less mode change',t=>{
+ const r=fixture(t);
+ r.old.say(lost);r.tick(900);
+ toNormal(r);r.tick(5000);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
+ assert.ok(!r.old.sent.some(m=>m.type==='unbind'));
+ r.old.say({...bound,interfaceMode:'normal',bound:false,gameHwnd:'621'});
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.g.state.gameHwnd,'621');
+ r.old.say({type:'bound',bound:true,interfaceMode:'translation',gameAttached:true});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'621');
+ assert.equal(r.runtime.readerError,'');
+});
+test('settings changes cannot authorize an old window after an explicit unbind',t=>{
  const r=fixture(t);r.old.say(lost);r.tick(900);
- r.old.say({...lost,interfaceMode:'normal'});
+ r.g.send({type:'unbind'});
  r.g.save({...r.g.preferences});
  r.old.say(bound);
  assert.equal(r.g.state.bound,false);
@@ -326,7 +354,7 @@ test('the hook panel read action authorizes a new binding after explicit unbind'
  assert.equal(r.g.state.gameHwnd,'554');
 });
 
-test('same game after cancelled window discovery accepts a fresh window, never the old request or its mode change',t=>{
+test('reselecting the same game in normal mode accepts only the new request and its mode change',t=>{
  const r=fixture(t);
  r.old.say(lost);r.tick(900);
  r.old.say({type:'interfaceMode',bound:false,interfaceMode:'normal',gameAttached:false});
@@ -431,16 +459,22 @@ test('disabling binding after the PID poll stops still rejects delayed windows a
  assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });
 
-test('switching back to normal mode after the PID poll stops cancels the pending window',t=>{
+test('after the PID poll stops, switching back before the window appears preserves the game and fresh dialogue',t=>{
  const r=fixture(t);
  r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ toNormal(r);
  r.g.send({type:'toggleMode'});
- r.old.say({type:'interfaceMode',interfaceMode:'normal',gameAttached:false,bound:false});
- r.old.say({...bound,gameHwnd:'600'});
- r.old.say({type:'bound',bound:true,interfaceMode:'translation'});
- assert.equal(r.g.state.bound,false);
- assert.equal(r.g.state.interfaceMode,'normal');
- assert.ok(!r.writes.some(m=>m.type==='rescan'));
+ r.old.say({type:'interfaceMode',interfaceMode:'translation',gameAttached:false,bound:false});
+ r.g.hooks.notify({hookActive:true,hookSequence:2,hookSource:'前の画面の台詞',hookRecovering:false});
+ assert.ok(!r.events.some(m=>m.hookSource));
+ r.tick(30000);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,13);
+ r.old.say({...bound,gameHwnd:'645'});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'645');
+ assert.equal(r.writes.filter(m=>m.type==='rescan').length,1);
+ r.g.hooks.notify({hookActive:true,hookSequence:3,hookSource:'新しい台詞',hookSourceOrigin:'live',hookRecovering:false});
+ assert.equal(r.reader.lastLine,'新しい台詞');
 });
 
 test('starting embed in normal mode still asks for translation mode',t=>{
@@ -460,5 +494,82 @@ test('a reused PID cannot supply the late window while the original game is stil
  r.old.say({...bound,gameHwnd:'600',gameStarted:'639000000000000222'});
  assert.equal(r.g.state.bound,false);
  assert.ok(!r.events.some(m=>m.gameHwnd==='600'));
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
+});
+
+test('Q4: waiting after the PID poll, Alt+T to normal and back, the game window comes back',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ toNormal(r);
+ r.old.say({...bound,gameHwnd:'600',bound:false,interfaceMode:'normal'}); // 原生普通模式下按进程名绑上
+ toTranslation(r);
+ assert.equal(r.g.state.bound,true);
+});
+test('Q5: same within the first 20 s',t=>{
+ const r=fixture(t);
+ r.old.say(lost);r.tick(2000);
+ toNormal(r);
+ r.old.say({...bound,gameHwnd:'600',bound:false,interfaceMode:'normal'});
+ toTranslation(r);
+ assert.equal(r.g.state.bound,true);
+});
+test('Q6: after the normal-mode round trip, hook panel start read recovers',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ toNormal(r);
+ r.old.say({...bound,gameHwnd:'600',bound:false,interfaceMode:'normal'});
+ r.g.controller.start('read');
+ toTranslation(r);
+ assert.equal(r.g.state.bound,true);
+});
+test('Q11: waiting, Alt+H hides then shows the cover, the window comes back',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.old.say({type:'cover',coverEnabled:false});
+ r.old.say({type:'cover',coverEnabled:true});
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+});
+
+test('a window discovered while the cover is hidden stays attached when the cover returns',t=>{
+ const r=fixture(t);
+ r.old.say(lost);r.tick(900);
+ r.old.say({type:'cover',coverEnabled:false});
+ r.tick(5000);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
+ r.old.say({...bound,gameHwnd:'711',coverEnabled:false});
+ assert.equal(r.g.state.coverEnabled,false);
+ assert.equal(r.g.state.gameHwnd,'711');
+ r.old.say({type:'cover',coverEnabled:true});
+ assert.equal(r.g.state.bound,true);
+ assert.ok(!r.old.sent.some(m=>m.type==='unbind'));
+ assert.equal(r.writes.filter(m=>m.type==='rescan').length,1);
+});
+
+test('a mode change cannot confirm an unverified owner while waiting in normal mode',t=>{
+ const r=fixture(t);
+ r.old.say(lost);toNormal(r);
+ r.old.say({type:'bound',bound:true,interfaceMode:'translation',gameAttached:true});
+ assert.equal(r.g.state.bound,false);
+ r.old.say({...bound,gameStarted:'639000000000000222',gameHwnd:'712',bound:false,interfaceMode:'normal'});
+ assert.ok(!r.events.some(m=>m.gameHwnd==='712'));
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
+});
+
+for(const [label,pause] of [
+ ['normal mode',toNormal],
+ ['hidden cover',r=>r.old.say({type:'cover',coverEnabled:false})]
+])test('explicit unbind in '+label+' rejects a late named window and its following mode change',t=>{
+ const r=fixture(t);
+ r.old.say(lost);r.tick(900);
+ pause(r);
+ r.g.save({...r.g.preferences,bindEnabled:false});
+ r.old.say({...bound,gameHwnd:'713',bound:false,interfaceMode:'normal'});
+ r.old.say({type:'cover',coverEnabled:true});
+ toTranslation(r);
+ r.old.say({...bound,gameHwnd:'713'});
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.g.preferences.bindEnabled,false);
+ assert.ok(!r.events.some(m=>m.gameHwnd==='713'));
  assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });

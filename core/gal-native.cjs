@@ -205,9 +205,8 @@ class GalNative {
   send(message) { if(this.stopped&&message?.type!=='quit')return;
     const type=message?.type,job=this.rebinding;
     if(type==='quit'||type==='unbind')this.disableBinding();
-    // The bridge reports the resulting mode. Only a confirmed switch to
-    // normal mode cancels the selected game.
-    else if(type==='toggleMode'&&job)this.stopWindowPoll();
+    // The bridge keeps watching the selected game in both display modes.
+    else if((type==='toggleMode'||type==='toggleCover')&&job)this.stopWindowPoll();
     else if(['expectExecutable','bind'].includes(type)||
             type==='configure'&&this.preferences.hookProfile==='off'){
       if(job)this.cancelRebind(true);
@@ -277,7 +276,7 @@ class GalNative {
   rebindProcess(force=false){
     if(!this.process||this.rebinding||this.stopped||this.unbinding)return;
     const pid=Number(this.state.gameProcessId),started=String(this.state.gameStarted||''),hwnd=String(this.state.gameHwnd||'');
-    if(!Number.isSafeInteger(pid)||pid<=0||!/^\d{10,20}$/.test(started)||!this.canRebind())return;
+    if(!Number.isSafeInteger(pid)||pid<=0||!/^\d{10,20}$/.test(started)||!this.canRebind()||!this.canPollWindow())return;
     try{process.kill(pid,0);}catch{return;}
     const job=this.rebinding={pid,started};
     let n=0;
@@ -286,7 +285,7 @@ class GalNative {
       if(!this.canRebind()||Number(this.state.gameProcessId)!==pid||String(this.state.gameStarted)!==started||
          (this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.cancelRebind();return;}
       try{process.kill(pid,0);}catch{this.cancelRebind(true);return;}
-      if(++n>MAX_WINDOW_POLLS){
+      if(!this.canPollWindow()||++n>MAX_WINDOW_POLLS){
         // Only the PID poll expires. The live bridge still watches the saved
         // executable. Keep the owner until its window appears so stale text
         // stays hidden and the confirmed window requests a fresh line.
@@ -299,8 +298,10 @@ class GalNative {
     job.timer=setTimeout(again,FIRST_WINDOW_POLL_MS);job.timer.unref?.();
   }
   canRebind(){
-    return !this.stopped&&!this.unbinding&&!this.retiredWindow&&!windowFailed(this.state)&&this.preferences.bindEnabled&&this.preferences.hookProfile!=='off'&&
-      this.preferences.interfaceMode==='translation'&&this.state.interfaceMode!=='normal'&&this.state.coverEnabled!==false;
+    return !this.stopped&&!this.unbinding&&!this.retiredWindow&&!windowFailed(this.state)&&this.preferences.bindEnabled&&this.preferences.hookProfile!=='off';
+  }
+  canPollWindow(){
+    return this.preferences.interfaceMode==='translation'&&this.state.interfaceMode!=='normal'&&this.state.coverEnabled!==false;
   }
   stopWindowPoll(){
     // A compositor probe can finish while the original window is still bound.
@@ -347,8 +348,9 @@ class GalNative {
     if(!this.canRebind()||Number(this.state.gameProcessId)!==job.pid||String(this.state.gameStarted)!==job.started){
       this.cancelRebind();return false;
     }
-    if(m.type==='gameClosed'||m.interfaceMode==='normal'||m.coverEnabled===false){this.cancelRebind(true);return true;}
-    if(m.type!=='bound'||!m.bound)return true;
+    // Bind reports the owner even in normal mode (bound=false). Only that
+    // named reply can confirm a replacement. InterfaceMode has no identity.
+    if(m.type!=='bound'||!m.processName)return m.bound!==true||this.state.bound===true;
     if(Number(m.gameProcessId)!==job.pid||String(m.gameStarted)!==job.started){
       this.windowFailure();return false;
     }
@@ -364,10 +366,12 @@ class GalNative {
   notify(message,transportOnly=false) { if(this.stopped)return;
     const resized=message.type==='layout'&&message.clientWidth>0&&message.clientHeight>0&&
       (message.clientWidth!==this.state.clientWidth||message.clientHeight!==this.state.clientHeight);
-    if(message.type==='gameClosed'||message.interfaceMode==='normal'||message.bound===true){
-      if(this.rebinding)this.cancelRebind(message.bound!==true);
-      if(message.bound===true)this.unbinding=false;
+    if(this.rebinding){
+      if(message.type==='gameClosed')this.cancelRebind(true);
+      else if(message.bound===true)this.cancelRebind();
+      else if(message.interfaceMode==='normal'||message.coverEnabled===false)this.stopWindowPoll();
     }
+    if(message.bound===true)this.unbinding=false;
     // Bind can identify the next owner in normal mode (bound=false). The
     // subsequent mode change only reports bound=true without a PID.
     if(message.type==='bound'&&message.gameProcessId&&message.processName)this.retiredWindow=null;
