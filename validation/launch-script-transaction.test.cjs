@@ -38,6 +38,24 @@ function interrupt(dir,language,phase='write'){
  ],{windowsHide:true,encoding:'utf8',timeout:15000});
  assert.equal(result.status,42,result.stderr);
 }
+test('a corrupt backup prevents the first replacement',t=>{
+ const f=fixture(t),folder=f.at('.megulit-japanese/launch');
+ fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,tx.sha('baseline')+'.bak'),'bad');
+ let writes=0;
+ assert.throws(()=>tx.switchTo(f.dir,f.plan('ko'),{...idle,write(){writes++;}}),/LAUNCH_SCRIPT_CONFLICT/);
+ assert.equal(writes,0);f.expect('baseline');
+});
+test('uninstall restores selected scripts and keeps the journal if the game is busy',t=>{
+ const f=fixture(t,{native:true}),u=require('../services/uninstall.cjs');
+ tx.switchTo(f.dir,f.plan('ko'),idle);
+ const run=()=>u.execute({root:{path:f.at('app')},registry:[],shortcuts:[],external:[],
+  games:[u._internal.gamePlan(f.at('app'),{dir:f.dir,ids:[]})]},{leaveRoot:true,registry:{}});
+ let busy=true;
+ t.mock.method(restore,'gameRunning',()=>busy);
+ assert.equal(run().failed[0]?.error,'GAME_RUNNING');f.expect('ko');assert.ok(tx.hasJournal(f.dir));
+ busy=false;
+ assert.deepEqual(run().failed,[]);f.expect('baseline');assert.equal(tx.hasJournal(f.dir),false);
+});
 test('every backup is readable before the first write; a second-file failure returns to the previous language',t=>{
  const f=fixture(t);tx.switchTo(f.dir,f.plan('ko'),idle);
  let count=0;
