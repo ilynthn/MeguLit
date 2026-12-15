@@ -12,7 +12,8 @@ public sealed class GameWaitMarker:IDisposable{
  bool AnimatedTarget;bool Enabled=true,Relocate=true;double X=2,Y=60,W=96,H=38;IntPtr Target;int Width,Height;
  Rectangle Pending=Rectangle.Empty,Current=Rectangle.Empty;int Confirmed;DateTime LastSeen,Next;
  long FrameId;bool FrameShown;DateTime NextFrame;string FrameSource="";
- public int ScreenX,ScreenY;public bool PresenceWanted;bool? Present;int SeenStreak,MissStreak;
+ public int ScreenX,ScreenY;public bool PresenceWanted;
+ readonly ObservationPlan.MarkerPresence presence=new ObservationPlan.MarkerPresence();
  // Set while the reading layer is auto-hidden (no dialogue): keep reporting presence so the layer can come back when
  // the dialogue box (and its marker) returns, but put no patch on the game.
  public bool ProbeOnly;
@@ -20,8 +21,8 @@ public sealed class GameWaitMarker:IDisposable{
  // not the marker the player just advanced past. Track the spots last seen
  // on that line, without changing detection for hiding or moving the icon.
  Rectangle[] lastSpots,advanceSpots;
- public void Advance(){if(PresenceWanted&&Present==true)advanceSpots=lastSpots;}
- public void ResetPresence(){Present=null;SeenStreak=MissStreak=0;lastSpots=advanceSpots=null;}
+ public void Advance(){if(PresenceWanted&&presence.Present==true)advanceSpots=lastSpots;}
+ public void ResetPresence(){presence.Reset();lastSpots=advanceSpots=null;}
  bool MarkerStillHere(List<Rectangle> candidates){
   if(candidates.Count==0)return false;
   if(advanceSpots!=null){
@@ -38,7 +39,7 @@ public sealed class GameWaitMarker:IDisposable{
    var bounce=new List<Rectangle>{new Rectangle(41,64,10,12)};
    var other=new List<Rectangle>{new Rectangle(230,12,10,12)};
    if(!marker.MarkerStillHere(old))return false;
-   marker.Present=true;marker.Advance();
+   marker.presence.Observe(true,false);marker.presence.Observe(true,false);marker.Advance();
    if(!marker.MarkerStillHere(bounce)||marker.MarkerStillHere(other))return false;
    marker.SetSource("next");
    if(!marker.MarkerStillHere(other))return false;
@@ -148,8 +149,10 @@ public sealed class GameWaitMarker:IDisposable{
      else if((Enabled||Relocate)&&(DateTime.UtcNow-BoundAt).TotalSeconds>4&&(LastFoundAt==DateTime.MinValue||(DateTime.UtcNow-LastFoundAt).TotalSeconds>8))Dump(region,"no marker candidate");
      if(candidates.Count>3)Dump(region,candidates.Count+" candidates");
     }
-    if(PresenceWanted?MarkerStillHere(candidates):candidates.Count>0){SeenStreak++;MissStreak=0;}else{MissStreak++;SeenStreak=0;}
-    if(PresenceWanted){if(Present!=true&&SeenStreak>=2){Present=true;Emit(new{type="markerPresence",present=true});}else if(Present!=false&&MissStreak>=6){Present=false;Emit(new{type="markerPresence",present=false});}}
+    if(PresenceWanted){
+     bool? changed=presence.Observe(MarkerStillHere(candidates),advanceSpots!=null);
+     if(changed.HasValue)Emit(new{type="markerPresence",present=changed.Value});
+    }
     if(ProbeOnly){ClearFrame();Cover.Hide();Pending=Current=Rectangle.Empty;Confirmed=0;Status("reading layer hidden; probing");return;}
     // Relocation works on its own: with hiding off, the marker is still found, moved to MeguLit's text and covered here.
     if(!Enabled&&!Relocate){Cover.Hide();Status("hiding and relocation off; candidates dark="+darkCount+" light="+lightCount);return;}

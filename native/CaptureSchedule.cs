@@ -141,11 +141,26 @@ internal sealed class CaptureSchedule : IDisposable {
    and the title card came up under MeguLit's line). Immersion's default detection is the game's wait marker: it shows the line
    is waiting once the line has finished typing, and its leaving after a click means the dialogue is gone. The marker probe
    reads only these frames since #1562, and they were all taken before the marker appeared (it needs two pictures in a row to
-   count it, six to count it gone), so it never reported a marker and the layer never hid. While a wait-marker probe wants
+   count it), so it never reported a marker and the layer never hid. While a wait-marker probe wants
    pictures, the page is watched every WatchMs on its own slot (a BitBlt of the client area, as the scene probe read every
    170 ms before #1562); everything else keeps the #1562 budget. */
 internal sealed class ObservationPlan {
  public const int WatchMs=100;
+ // Sample on the same clock as the frame plan. At the old 60 ms scan interval,
+ // six misses took ~360 ms. At 100-200 ms per usable picture they can take
+ // over a second before the reader even starts its 600 ms wait for another
+ // line. Shorten the streak only for the marker on the line just advanced.
+ public sealed class MarkerPresence {
+  public bool? Present {get;private set;}
+  int hits,misses;
+  public void Reset(){Present=null;hits=misses=0;}
+  public bool? Observe(bool found,bool advanced){
+   if(found){hits++;misses=0;}else{misses++;hits=0;}
+   if(Present!=true&&hits>=2)return Present=true;
+   if(Present!=false&&misses>=(advanced?3:6))return Present=false;
+   return null;
+  }
+ }
  int observed;
  CaptureSchedule.FrameGroup scene,watch;
  DateTime confirmAt,watchAt;

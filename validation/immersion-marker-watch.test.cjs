@@ -45,6 +45,28 @@ test('marker detection: after the click that ends a line, MeguLit\'s line hides 
  assert.ok(hide.at>4000&&hide.at<=5500,'hidden within 1.5 s of the click, at '+hide.at+' ms');
 });
 
+test('a slow marker feed hides within 1.5 s after advance but tolerates a blink without input',()=>{
+ const {events}=replay('slow');
+ const hidden=reader(events).find(s=>!s.visible);
+ assert.ok(hidden&&hidden.at>=4600&&hidden.at<=5500,'stale line after advance with slow captures: '+JSON.stringify({events,hidden}));
+ const blink=replay('blink').events;
+ assert.ok(blink.some(e=>e.present&&e.at<4000),'the marker was visible before the blink');
+ assert.deepEqual(blink.filter(e=>!e.present&&e.at>=4000),[],'a blink while reading still needs six misses');
+});
+
+test('a new line or a bouncing marker cancels the post-click hide before it fires',()=>{
+ for(const next of ['marker','line']){
+  let t=0;const shown=[];
+  const im=new Immersion(m=>shown.push(m.dialogVisible),()=>t);
+  im.configure({immersion:true,dialogDetection:'marker'});im.bind('game');
+  im.source('前の台詞','hook');t=800;im.marker(true);t=4000;im.input();
+  t=4300;im.marker(false);t=4880;im.tick();
+  if(next==='marker')im.marker(true);else im.source('次の台詞','hook');
+  t=5700;im.tick();
+  assert.deepEqual(shown,[],next);
+ }
+});
+
 test('the steady marker watch costs at most one frame per 100 ms, and nothing extra when no marker probe wants pictures',()=>{
  const watched=replay('marker');
  assert.ok(watched.before<=41,'frames while the line sits: '+watched.before);

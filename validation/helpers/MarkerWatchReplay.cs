@@ -5,13 +5,17 @@ using System.Reflection;
 
 // One line of a game in virtual time, with the bridge's frame plan (GalWindowBridge.ObserveWindow) on the real capture schedule:
 // the line comes (a new page), its wait marker shows from markerOn ms until the click at clickAt ms, and the frames the plan
-// takes feed the wait-marker presence counter as GameWaitMarker counts it (two pictures in a row with the marker: present;
-// six without: gone). Prints "frames:<before the click>/<after>" and every markerPresence change as "present@<ms>" / "gone@<ms>".
+// takes feed GameWaitMarker's presence filter. An older build uses the previous two-hit, six-miss counter.
+// Prints "frames:<before the click>/<after>" and every markerPresence change as "present@<ms>" / "gone@<ms>".
 // A build without ObservationPlan replays the frame budget the bridge had before it (#1562): one frame a page, four after an input.
 static class MarkerWatchReplay {
  static long now;
  static void Main(string[] args) {
-  bool wanted=args.Length>0&&args[0]=="marker";
+  bool slow=args.Length>0&&args[0]=="slow";
+  bool blink=args.Length>0&&args[0]=="blink";
+  bool wanted=slow||blink||(args.Length>0&&args[0]=="marker");
+  var filter=Type.GetType("ObservationPlan+MarkerPresence");
+  object counter=filter==null?null:Activator.CreateInstance(filter);
   int markerOn=1200,clickAt=4000,end=7000;
   var origin=new DateTime(2026,12,14,9,40,57,DateTimeKind.Utc);
   var planType=Type.GetType("ObservationPlan");
@@ -23,6 +27,8 @@ static class MarkerWatchReplay {
    gate.Next();
    for(now=0;now<=end;now+=16){
     if(now==clickAt)gate.Next();
+    // During a busy transition the game only supplied a usable frame about every 200 ms.
+    if(slow&&now%208!=0)continue;
     bool awaiting=now>=clickAt&&now-clickAt<1900;
     int epoch=gate.Epoch;CaptureSchedule.Use use=CaptureSchedule.Use.Scene;CaptureSchedule.FrameGroup group=null;bool take;
     if(plan!=null){
@@ -38,10 +44,16 @@ static class MarkerWatchReplay {
     long at=now;
     gate.Run(use,()=>{
      if(at<clickAt)before++;else after++;
-     bool marker=at>=markerOn&&at<clickAt;
-     if(marker){seen++;miss=0;}else{miss++;seen=0;}
-     if(present!=true&&seen>=2){present=true;output.Append(" present@"+at);}
-     else if(present!=false&&miss>=6){present=false;output.Append(" gone@"+at);}
+     bool marker=at>=markerOn&&(at<clickAt||blink&&at>=clickAt+430);
+     bool? change=null;
+     if(counter!=null){
+      change=(bool?)filter.GetMethod("Observe").Invoke(counter,new object[]{marker,at>=clickAt&&!blink});
+     }else{
+      if(marker){seen++;miss=0;}else{miss++;seen=0;}
+      if(present!=true&&seen>=2)change=true;
+      else if(present!=false&&miss>=6)change=false;
+     }
+     if(change.HasValue){present=change;output.Append(change.Value?" present@":" gone@").Append(at);}
      return true;
     },group:group);
     if(awaiting&&!watch){if(plan!=null)planType.GetMethod("Confirm").Invoke(plan,new object[]{origin.AddMilliseconds(now)});else confirmAt=now+825;}
