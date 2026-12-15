@@ -137,18 +137,27 @@ test('an ordinary temporary window loss still rebinds the living helper, then st
  assert.ok(!r.health.some(m=>m.error));
  assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
 });
-test('window discovery expires on a live bridge without changing the player choice or accepting late results',t=>{
+test('the PID poll stops after 13 requests while the bridge keeps waiting for the main window',t=>{
  const r=fixture(t);
  r.old.say(lost);
  for(let i=0;i<16;i++)r.tick(1600);
  assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,13);
- assert.equal(r.health.filter(m=>m.error==='OTHER').length,1);
+ assert.ok(!r.old.sent.some(m=>m.type==='unbind'||m.type==='configure'&&!m.bindEnabled));
+ assert.equal(r.runtime.readerReady,true);
+ assert.equal(r.runtime.readerError,'');
+ assert.ok(!r.health.some(m=>m.error));
  assert.equal(r.g.state.hotkey,true);
  assert.equal(r.g.preferences.hookHide,true);assert.equal(r.g.preferences.hookProfile,'embed');
- r.old.say(bound);r.tick(2000);
- assert.equal(r.g.state.bound,false);
+ r.g.hooks.notify({hookActive:true,hookSequence:2,hookSource:'古いウィンドウの台詞',hookRecovering:false});
+ assert.ok(!r.events.some(m=>m.hookSource));
+ r.tick(60000);
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'600');
+ assert.equal(r.g.state.hookSource,null);
  assert.equal(r.children.length,1);
- assert.ok(!r.writes.some(m=>m.type==='rescan'));
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,13);
+ assert.equal(r.writes.filter(m=>m.type==='rescan').length,1);
 });
 
 for(const [label,close] of [
@@ -240,13 +249,14 @@ test('changing games while still bound drops an old owner already in the pipe',t
  r.old.say({...bound,gameStarted:'639000000000000222',gameHwnd:'555',processName:'Next'});
  assert.equal(r.g.state.gameHwnd,'555');
 });
-test('after failed recovery a responsive bridge can still bind a window the player picks',t=>{
+test('a late automatic binding can still be replaced by a window the player picks',t=>{
  const r=fixture(t);
  r.old.say(lost);
  for(let i=0;i<16;i++)r.tick(1600);
- assert.equal(r.runtime.readerError,'OTHER');
- r.old.say(bound);
- assert.equal(r.g.state.bound,false);
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'600');
+ assert.equal(r.runtime.readerError,'');
  r.old.say({type:'bindHotkey',hwnd:'555',processName:'Next'});
  assert.ok(r.events.some(m=>m.type==='bindHotkey'));
  r.g.bind('555',r.g.preferences);
@@ -278,8 +288,8 @@ test('a delayed old window cannot consume the settings for a deliberate window p
 });
 test('selecting a live window in normal mode clears the failed transport even before translation is turned back on',t=>{
  const r=fixture(t);
- r.old.say(lost);
- for(let i=0;i<16;i++)r.tick(1600);
+ r.old.say(lost);r.tick(900);
+ r.old.say({...bound,gameStarted:'639000000000000222'});
  assert.equal(r.runtime.readerError,'OTHER');
  r.g.bind('555',r.g.preferences);
  r.old.say({...bound,bound:false,gameHwnd:'555',interfaceMode:'normal'});
@@ -374,4 +384,81 @@ test('an unexpected exit reports the disconnected reader once and never starts a
  assert.equal(r.g.state.hookSource,null);
  assert.equal(r.runtime.readerError,'READER_NATIVE_EXITED');
  assert.equal(r.health.filter(m=>m.error).length,1);
+});
+
+test('P2: discovery timeout, then hook panel start (embed) binds the same game',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.g.save({...r.g.preferences,bindEnabled:true,hookProfile:'embed'});
+ r.g.send({type:'toggleMode'});
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+});
+test('P11: hook panel read after discovery timeout',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.g.controller.start('read');
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+});
+test('P3: discovery timeout, then the main window appears late (native auto-bind by name)',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+});
+
+test('starting embed while the translation window is waiting never switches it back to normal',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.g.hooks.state.hookThreads=[{id:'fixture',embeddable:true}];
+ r.g.controller.start('embed');
+ assert.ok(!r.old.sent.some(m=>m.type==='toggleMode'));
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'600');
+ assert.equal(r.runtime.readerError,'');
+});
+
+test('disabling binding after the PID poll stops still rejects delayed windows and their mode changes',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.g.save({...r.g.preferences,bindEnabled:false});
+ r.old.say({...bound,gameHwnd:'600'});
+ r.old.say({type:'bound',bound:true,interfaceMode:'translation'});
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.g.preferences.bindEnabled,false);
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
+});
+
+test('switching back to normal mode after the PID poll stops cancels the pending window',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.g.send({type:'toggleMode'});
+ r.old.say({type:'interfaceMode',interfaceMode:'normal',gameAttached:false,bound:false});
+ r.old.say({...bound,gameHwnd:'600'});
+ r.old.say({type:'bound',bound:true,interfaceMode:'translation'});
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.g.state.interfaceMode,'normal');
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
+});
+
+test('starting embed in normal mode still asks for translation mode',t=>{
+ const r=fixture(t);
+ r.old.say({type:'interfaceMode',interfaceMode:'normal',gameAttached:false,bound:false});
+ r.g.hooks.state.hookThreads=[{id:'fixture',embeddable:true}];
+ r.g.controller.start('embed');
+ assert.equal(r.old.sent.filter(m=>m.type==='toggleMode').length,1);
+ r.old.say({...bound,gameHwnd:'600'});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.interfaceMode,'translation');
+});
+
+test('a reused PID cannot supply the late window while the original game is still expected',t=>{
+ const r=fixture(t);
+ r.old.say(lost);for(let i=0;i<16;i++)r.tick(1600);
+ r.old.say({...bound,gameHwnd:'600',gameStarted:'639000000000000222'});
+ assert.equal(r.g.state.bound,false);
+ assert.ok(!r.events.some(m=>m.gameHwnd==='600'));
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });

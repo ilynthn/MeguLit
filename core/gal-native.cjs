@@ -205,7 +205,10 @@ class GalNative {
   send(message) { if(this.stopped&&message?.type!=='quit')return;
     const type=message?.type,job=this.rebinding;
     if(type==='quit'||type==='unbind')this.disableBinding();
-    else if(['expectExecutable','bind','toggleMode'].includes(type)||
+    // The bridge reports the resulting mode. Only a confirmed switch to
+    // normal mode cancels the selected game.
+    else if(type==='toggleMode'&&job)this.stopWindowPoll();
+    else if(['expectExecutable','bind'].includes(type)||
             type==='configure'&&this.preferences.hookProfile==='off'){
       if(job)this.cancelRebind(true);
       if(type==='bind'||type==='expectExecutable'){
@@ -284,7 +287,10 @@ class GalNative {
          (this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.cancelRebind();return;}
       try{process.kill(pid,0);}catch{this.cancelRebind(true);return;}
       if(++n>MAX_WINDOW_POLLS){
-        if(this.state.bound)this.cancelRebind();else this.windowFailure();
+        // Only the PID poll expires. The live bridge still watches the saved
+        // executable. Keep the owner until its window appears so stale text
+        // stays hidden and the confirmed window requests a fresh line.
+        this.stopWindowPoll();
         return;
       }
       this.send({type:'bindProcess',pid:String(pid),started});
@@ -295,6 +301,12 @@ class GalNative {
   canRebind(){
     return !this.stopped&&!this.unbinding&&!this.retiredWindow&&!windowFailed(this.state)&&this.preferences.bindEnabled&&this.preferences.hookProfile!=='off'&&
       this.preferences.interfaceMode==='translation'&&this.state.interfaceMode!=='normal'&&this.state.coverEnabled!==false;
+  }
+  stopWindowPoll(){
+    // A compositor probe can finish while the original window is still bound.
+    if(this.state.bound){this.cancelRebind();return;}
+    clearTimeout(this.rebinding.timer);
+    this.rebinding.timer=null;
   }
   cancelRebind(retire=false){
     clearTimeout(this.rebinding?.timer);
