@@ -62,7 +62,7 @@
    "id": "data",
    "title": {"zh": "词典与数据", "en": "Dictionaries and data", "ja": "辞書・データ"},
    "items": [
-    {"name": "JMdict", "by": "Jim Breen · EDRDG", "note": {"zh": "点读查词的日英词典", "en": "The dictionary behind every lookup", "ja": "すべてのクリック辞書を支える辞書"}, "match": ["JMdict"]},
+    {"name": "JMdict", "by": "Jim Breen · EDRDG", "note": {"zh": "点读词典和剧本语种判定用的日语汉字集 · CC BY-SA 4.0", "en": "Word lookup and the kanji set for script language detection · CC BY-SA 4.0", "ja": "クリック辞書と台詞の言語判定用の漢字集合 · CC BY-SA 4.0"}, "match": ["JMdict"]},
     {"name": "UniDic-lite", "by": "polm · UniDic Consortium", "note": {"zh": "离线日语读音词典", "en": "Dictionary for offline Japanese readings", "ja": "オフラインで日本語の読みを調べる辞書"}, "match": ["UniDic-lite"], "url": "https://github.com/polm/unidic-lite"},
     {"name": "tessdata_fast", "by": "Tesseract OCR contributors", "note": {"zh": "日文、竖排日文和英文识别模型", "en": "Japanese, vertical Japanese and English recognition models", "ja": "日本語・縦書き日本語・英語の認識モデル"}, "match": ["tessdata_fast 4.1.0"], "url": "https://github.com/tesseract-ocr/tessdata_fast"},
     {"name": "KanjiVG", "by": "Ulrich Apel", "note": {"zh": "五十音笔顺", "en": "Kana stroke order", "ja": "かなの筆順"}, "match": ["KanjiVG"], "url": "https://github.com/KanjiVG/kanjivg"},

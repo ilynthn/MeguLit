@@ -27,7 +27,7 @@ function data(t,list,files={}){
  }))fs.writeFileSync(path.join(d,name),'\ufeff'+JSON.stringify(value));
  return d;
 }
-function expect(result,language='',languages=[]){
+function expect(result,language='',languages=language?[language]:[]){
  assert.deepEqual(result,{language,languages});
 }
 const copies=(text,n=20)=>Array(n).fill(text);
@@ -61,7 +61,7 @@ test('messages count by physical row, excluding unknown rows from both threshold
  expect(script([...copies(en,180),...copies(fr)]),'en',['en','fr']);
  expect(script([...copies(en,179),...copies(fr)]),'',['en','fr']);
  expect(script([...copies(en,91),...copies(fr,19)]),'',['en']);
- expect(script(copies(en,19)),'en',[]);
+ expect(script(copies(en,19)),'en');
 });
 test('pre-parsed events use their own script, ignore non-event keys and never reload the installed track',t=>{
  const dir=data(t,say('日本語のシナリオだ。'));
@@ -93,14 +93,67 @@ test('short or ambiguous lines do not create spurious language tracks',()=>{
 test('kana and unambiguous Chinese clauses can coexist without treating everyday kanji as Chinese',()=>{
  expect(script(copies('こんにちは！你现在要去哪里？')),'',['ja','zh']);
  for(const line of ['謝罪するのは明日にしよう。','謝罪、それだけだ。','申請、完了しました。','「謝罪」と書かれた紙',
-   '奪還、成功！','行く/行かない','そうだ/そうじゃない','あ']){
+   '没収、完了しました。','没頭、それしかない。','行く/行かない','そうだ/そうじゃない','あ']){
   assert.deepEqual(script(copies(line)),{language:'ja',languages:['ja']},line);
  }
- for(const line of ['感謝感激雨霰！','【称号】無傷生還','謝','請','誰','還','東京','目的地'])expect(script(copies(line)));
+ for(const line of ['奪還、成功！','感謝感激雨霰！','【称号】無傷生還','謝','請','誰','還','東京','目的地'])expect(script(copies(line)));
+});
+test('shared Japanese spellings do not cast a Chinese vote, even in a two-line game',()=>{
+ for(const line of ['試合終了','任務完了！','作戦終了。','準備完了','戦闘終了','論理的思考','【称号】社交的',
+   '旦那様！','没収','光明、苦痛、死亡、温柔…'])expect(script([line]));
+ expect(script(['試合終了','任務完了！']));
+ expect(script([...copies('おはよう',19),'試合終了','戦闘終了','旦那様！']),'ja');
+ for(const line of ['攻击、防御','成功、失败','他說他明天會來。','我們走吧。','你','她','么','呢','击','们','这','说','吗'])expect(script([line]),'zh');
+});
+test('even a short dominant edition advertises its language',()=>{
+ expect(script(['おはよう','こんにちは','さようなら']),'ja',['ja']);
+ expect(script(['おはよう','こんにちは','試合終了','任務完了']),'ja',['ja']);
+ expect(script([...copies('おはよう',9),'你现在要去哪里？']),'ja',['ja']);
+ expect(script(['おはよう','你现在要去哪里？']));
+});
+test('unsupported and indecisive alphabetic lines cannot be forced into the candidate set',()=>{
+ for(const line of ['Co tady děláš v tuhle noční hodinu?', "Don't die on me now, you idiot, not here!",
+    'Nemůžu uvěřit, že ses vrátil po tak dlouhé době.','Musíme odejít, než se stráže vrátí.']){
+  expect(script(copies(line)));
+ }
+});
+test('review corpus only yields the authored languages or insufficient evidence',()=>{
+ const {observe}=require('../services/original-engines/script-language.cjs');
+ for(const [expected,text] of require('./fixtures/rpgmaker/review-lines.json')){
+  const found=new Set();
+  observe(text,found);
+  if(found.size)assert.equal([...found].sort().join('+'),expected.split('|')[0],text);
+ }
+});
+test('edition cache follows file size, timestamp and membership, not caller mutations',t=>{
+ const dir=data(t,say('おはよう')),file=path.join(dir,'Map001.json');
+ const read=t.mock.method(rpg,'parse');
+ evidence(dir).languages.length=0;
+ expect(evidence(dir),'ja');
+ assert.equal(read.mock.callCount(),1);
+ const stamp=fs.statSync(file).mtime;
+ fs.utimesSync(file,stamp,new Date(stamp.getTime()+2000));
+ expect(evidence(dir),'ja');
+ assert.equal(read.mock.callCount(),2);
+ const newer=fs.statSync(file).mtime;
+ fs.writeFileSync(file,JSON.stringify(map(say('攻击、防御'))));
+ fs.utimesSync(file,newer,newer);
+ expect(evidence(dir),'zh');
+ fs.writeFileSync(path.join(dir,'Map002.json'),JSON.stringify(map(say('おはよう'))));
+ expect(evidence(dir));
+});
+test('large English games are sampled across the entire edition, including periodic rows',()=>{
+ const pool=['I never thought I would see you again after all these years.',
+  'Do you really think we can make it to the castle before nightfall?','Yes.'];
+ const lines=Array.from({length:100000},(_,i)=>pool[i%pool.length]+' '+i);
+ const start=performance.now();
+ expect(script(lines),'en');
+ assert.ok(performance.now()-start<2000,'100k English event rows should not require 100k classifications');
+ expect(script(lines.map((_,i)=>i%2?'おはよう':'你现在要去哪里？')),'',['ja','zh']);
 });
 test('anonymized MZ and MV event fixtures retain their dominant language',t=>{
- // Sample every 13th / 50th physical event row plus the reported title and
- // kana remnants. Preserve punctuation and marker characters, mask dialogue.
+ // Sample every 13th / 50th event row plus the reported titles and kana
+ // remnants. Mask kana, shared kanji and other Han as あ, 山 and 们.
  const {traceTag,sevenDays}=require('./fixtures/rpgmaker/script-languages.json');
  expect(evidence(data(t,say(...traceTag))),'ja',['ja']);
  expect(evidence(data(t,say(...sevenDays))),'zh',['zh']);
