@@ -180,6 +180,14 @@ class GalNative {
     this.onEvent(message);
   }
   hookEvent(message){if(this.stopped)return;
+    if(message.hookSource===null&&message.hookActive===false&&(message.hookRecovering||message.hookGaveUp)){
+      clearTimeout(this.choiceWait);this.captureChoices=null;
+      if(this.visualFlags)this.visualFlags.skip=false;
+      if(this.placement?.on){
+        this.placement.stop();
+        this.placement.configure(this.previewPreferences||this.preferences,this.state);
+      }
+    }
     if(message.type==='hookArtScene'){
       const pages=this.hooks.profile?.draw?.artPages;
       if(!pages?.length||!this.state.gameProcessId)return;
