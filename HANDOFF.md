@@ -165,4 +165,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | BGI 语音库与分段原声的可播放状态，保留其他引擎的原声匹配 | — | t3/bgi-voice-archive | 12-15 | #2232 已解冲突，分段可播放性回归与评审已处理，等 CI |
 | 魚魚棟 · Claude | 主窗口设计：标志改两行高刊头、第一行改安静菜单栏、主导航和作品条改无衬线（等店主定稿）；作品库字号落字阶；未安装方形封面重影；设置搜索移到左栏顶部；所有滑杆缩小菱形（含 Alt+T，统一 9px）；作品库在线结果去掉卡片套卡片 | #2391 #2393 | t3/main-window-topbar-type t3/library-square-cover-ghost t3/library-online-flat t3/settings-search-left t3/slider-thumb-smaller | 12-15 | 顶栏等店主看图；#2391 #2393 等 CI |
 | 魚魚棟 · Claude | 作品库筛选浮层改小：贴着搜索框的紧凑浮层，常用组展开、其余收起显示已选数，隐藏 0 计数、合并重复分组、长列表组内搜索/更多，已选条件标签可逐个移除 | — | t3/compact-library-filter-panel | 12-15 | 草稿 #2405，等 CI 和店主看图 |
-| 魚魚棟 · Claude | 「发现」书籍详情页改成统一作品库详情页同一套（横幅、镭射封面卡、按钮栏、作品资料），加入书架不再弹框改按钮原地变+轻提示 | — | t3/book-detail-ui-refresh | 12-15 | 开发中，基于 #2331 |
+| 魚魚棟 · Claude | 「发现」书籍详情页改成统一作品库详情页同一套（横幅、镭射封面卡、按钮栏、作品资料），加入书架不再弹框改按钮原地变+轻提示 | — | t3/book-detail-ui-refresh | 12-15 | 等 CI #2414（base #2331） |
