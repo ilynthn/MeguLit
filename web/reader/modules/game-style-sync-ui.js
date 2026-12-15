@@ -78,7 +78,10 @@
  const getMap=()=>window.__megulitTextPosition?.getMap?.()||null;
  function values(){const p=pick(b.galPreferences());const tp=window.__megulitTextPosition;if(tp?.state?.().following){p.x=session.base.prefs.x;p.y=session.base.prefs.y;/* a width the follow fitted to the window is not a setting either */const fw=tp.followState?.().setWidth;if(fw!=null&&p.width===fw&&Number.isFinite(Number(session.base.prefs.width)))p.width=session.base.prefs.width;}return p;
   }
- const dirty=()=>session.dirty(values(),getMap());
+ // Capsule preferences are personal to this reader. Commit the submitted snapshot only on the
+ // matching work save, leaving a failed save available to retry or cancel like other previews.
+ const capsule=()=>window.__megulitCapsule?.settings;
+ const dirty=()=>session.dirty(values(),getMap())||capsule()?.dirty()===true;
  const bound=()=>document.body.classList.contains('megulit-gal-bound');
  const apply=(prefs,map,preview=true)=>{if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
   };
@@ -148,8 +151,9 @@
   },10000);
  }
  function save(prefs=b.galPreferences()){
+  const cap=capsule();if(!session.key&&!bound())cap?.commit(cap.draft());
   if(!session.key||saving||aligning){message=!session.key?t(bound()?'saveNoProfile':'unbound'):t('aligning');paint();return false;}
-  const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key};
+  const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key,capsule:cap?.draft()};
   send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id});paint();return true;
  }
  b.saveGameProfileFromMenu=save;
@@ -171,7 +175,7 @@
  const firstRunPage=Date.now().toString(36);
  b.cancelGameSettings=()=>{if(saving)return false;itemUndo=storedUndo(session.key,session.savedAt);stopMeasurement();importing=null;for(const select of document.querySelectorAll('[data-import-select]')){if(select.value){
   select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));}}for(const button of document.querySelectorAll('[data-import-save]'))button.disabled=true;
-  const before=session.cancel();apply(before.prefs,before.map);/* the colour painted on the current sentence from a sample taken during the discarded calibration goes with it */b.lineColorReset?.();message=t('cancelled');last={...last,gameStyleState:'cancelled'};paint();return true;};
+  capsule()?.cancel();const before=session.cancel();apply(before.prefs,before.map);/* the colour painted on the current sentence from a sample taken during the discarded calibration goes with it */b.lineColorReset?.();message=t('cancelled');last={...last,gameStyleState:'cancelled'};paint();return true;};
  function restore(id){if(saving)return;const version=session.select(id);if(!version)return;itemUndo=null;stopMeasurement();apply(version.prefs,version.map);message=t('historyPreview');
   last={...last,gameStyleState:'measured'};paint();}
  function resync(part='all'){
@@ -232,13 +236,13 @@
   if(m.gameStyleState==='profile'){
    const changed=(m.gameStyleKey||'')!==session.key||!!m.gameStyleIdentity&&m.gameStyleIdentity!==gameIdentity;
    if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;measurementOwner='';clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
-    window.__megulitTextPosition?.resetSession?.(gameIdentity);}
+    window.__megulitTextPosition?.resetSession?.(gameIdentity);capsule()?.load(m.gameStyleKey||'');}
     const p={...pick(b.galPreferences()),...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
      m.gameStylePositionSavedAt||0),m.gameStyleHistory||[]);apply(p,m.gameStylePositionMap||null,false);message='';}
   }else if(m.gameStyleState==='saved'){
    if(saving?m.gameStyleSaveId!==saving.id:typeof m.gameStyleSaveId==='string'&&m.gameStyleSaveId.startsWith(owner+':'))return;
    const prefs={...pick(b.galPreferences()),...tools.followFont(m.gameStyleEffectivePrefs||m.gameStyleProfile||saving?.prefs||values())},map=m.gameStylePositionMap===undefined?saving?.map||getMap():m.gameStylePositionMap;
-   if(saving)storeUndo(session.key,m.gameStyleSavedAt);
+   if(saving){storeUndo(session.key,m.gameStyleSavedAt);capsule()?.commit(saving.capsule);}
    session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);clearSave();apply(prefs,map,false);message='';
   }else if(m.gameStyleState==='saveFailed'){if((saving||m.gameStyleSaveId)&&m.gameStyleSaveId!==saving?.id)return;clearSave();message=t(m.gameStyleSaveUnconfirmed?'saveUnconfirmed':'failed');}
   else if(m.gameStyleState==='measured'&&m.gameStyle)receivedMeasurement(m);

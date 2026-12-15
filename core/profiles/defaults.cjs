@@ -16,6 +16,10 @@ module.exports={
  layout:{
   defaultLineOffset:-.55,
   defaultRubyLineOffset:-.45,
+  // Initial capsule appearance. The reader keeps the player's choices locally for each work.
+  capsuleScale:100,
+  capsuleOpacity:100,
+  capsuleExpand:'hover',
  },
  source:{
   ocrDialogue:true,

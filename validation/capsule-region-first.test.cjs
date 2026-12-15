@@ -42,17 +42,18 @@ window.__covers=box=>window.__applied.some(g=>g.x<=box.x*devicePixelRatio+1&&g.y
 window.__cut=[];(function frame(){const s=document.querySelector('#mg-cap .mg-cap-s'),w=document.querySelector('#mg-cap .mg-cap-b'),c=document.getElementById('mg-cap');
  if(s&&w&&c&&!c.hidden&&Number(getComputedStyle(w).opacity)>.02){const b=s.getBoundingClientRect(),m=/inset\\(([^)]*?)(?: round[^)]*)?\\)/.exec(s.style.clipPath||'');
   /* the browser writes the inset back in its short form: one to four lengths, as for margin */
-  const v=(m?m[1].trim().split(/\\s+/):['0']).map(parseFloat),t=v[0],r=v[1]??t,bo=v[2]??t,l=v[3]??r,box={x:b.left+l,y:b.top+t,w:b.width-l-r,h:b.height-t-bo};
+  const v=(m?m[1].trim().split(/\\s+/):['0']).map(parseFloat),t=v[0],r=v[1]??t,bo=v[2]??t,l=v[3]??r,k=parseFloat(getComputedStyle(s).scale)||1,
+    box={x:b.left+l*k,y:b.top+t*k,w:b.width-(l+r)*k,h:b.height-(t+bo)*k};
   if(box.w>1&&box.h>1&&!window.__covers(box)&&window.__cut.length<4)
    window.__cut.push({state:c.dataset.state,paintedWidth:Math.round(box.w),applied:window.__applied});}
  requestAnimationFrame(frame);})();</script></body></html>`;}
-const page=(name,{ack=true,style='a',reduce=false,dpr=1,first=false}={},fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
+const page=(name,{ack=true,style='a',reduce=false,dpr=1,scale=100,first=false}={},fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const p=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:dpr,reducedMotion:reduce?'reduce':'no-preference'});
   await p.route('http://megulit.test/**',route=>{const u=new URL(route.request().url());if(u.pathname==='/web/reader/index.html')return route.fulfill({contentType:'text/html',body:harness(ack)});
    const f=path.join(root,decodeURIComponent(u.pathname));return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404,body:''});});
   await p.goto(BASE,{waitUntil:'load'});
-  await p.evaluate(v=>localStorage.setItem('megulit-capsule',JSON.stringify(v)),{style});
+  await p.evaluate(v=>localStorage.setItem('megulit-capsule',JSON.stringify(v)),{style,scale});
   if(first)await p.evaluate(()=>{window.__hold=true;});
   for(const m of ['interaction','tip','capsule'])await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
   await p.waitForFunction(()=>window.__megulitCapsule?.state().visible&&window.gsap&&window.__latest);
@@ -89,6 +90,7 @@ async function wholeOpen(p){
 for(const [name,options] of [
  ['the top island grows only inside the applied region',{}],
  ['reduced motion still waits for the applied region at 125%',{reduce:true,dpr:1.25}],
+ ['a 140% capsule at 150% display scaling grows inside its confirmed region',{scale:140,dpr:1.5}],
  ['the side rail widens to its labels at 150%',{style:'b',dpr:1.5}],
  ['the corner card unfolds without cut edges',{style:'c'}]
 ])page(name,options,async p=>{
