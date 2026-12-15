@@ -84,8 +84,10 @@ const RULES={
  rgss:{label:'RPG Maker VX/XP',registry:['RPG Maker VX/XP'],seed:[],draw:[],hide:[]},
  rpgmaker:{label:'RPG Maker MV/MZ',registry:['RPG Maker MV/MZ'],seed:[],draw:[],hide:[]},
  /* 2026-12-14 (ダンガンロンパ Steam) the generic hook text carries the script's <CLT n> colour codes and %…% icon placeholders */
- spikechunsoft:{label:'Spike Chunsoft',registry:['Spike Chunsoft (WAD)','Spike Chunsoft (DRV3)'],seed:['spikechunsoft'],draw:[],
-  hide:[{how:'<CLT>/<PAD>/<R> display codes and %…% icon placeholders stripped from the hook line before the glyph hide and the reader (source.stripCodes)',file:'core/profiles/engines/spikechunsoft.cjs'}]},
+ spikechunsoft:{label:'Spike Chunsoft',registry:['Spike Chunsoft (WAD)','Spike Chunsoft (DRV3)'],seed:['spikechunsoft'],
+  draw:[{kind:'roles',file:'native/megulithook/DanganronpaDraw.h',note:'PC WAD 1/2 only, LIN dialogue sprite coordinates (version table)'}],
+  hide:[{how:'Only matching dialogue sprites in the main pass return zero alpha',file:'native/megulithook/DanganronpaDraw.h'},
+   {how:'<CLT>/<PAD>/<R> display codes and %…% icon placeholders stripped from the hook line before the glyph hide and the reader (source.stripCodes)',file:'core/profiles/engines/spikechunsoft.cjs'}]},
  leaf:{label:'Leaf / AQUAPLUS',registry:['Leaf / AQUAPLUS','AQUAPLUS PCK','Leaf PAK'],seed:['leaf'],draw:[],hide:[]},
  rugp:{label:'rUGP (age)',registry:['rUGP (age)','rUGP (AGES 7.0)'],seed:['rugp'],draw:[],hide:[]},
  siasoft:{label:'SIA-Soft',registry:['SIA-Soft'],seed:['siasoft'],draw:[],hide:[]},
