@@ -1,11 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Code windows of system.dll from ɳҮ�Άh (Nitroplus 2003; the Chinese patch ships the same file): the glyph routine's head and
-// the code around its callers, for selftest/nitrodraw.cpp. Generated from the game file; virtual addresses with the DLL's image base.
 #pragma once
-struct NitroWindow { unsigned va; const char *hex; };
-static const NitroWindow NitroSaya[] = {
-  {0x10033d40, "0101005583c102518d5302525057e86d1200008b8f840100008b5424208b4424106a00515552535057e8521200008b4e108b6c24145103ddff1568320a108be8"},
-  {0x10034550, "9e880100003986880100007d06898688010000395c24240f850d020000395e047417399e24030000740f66391d78080c107506899e240300008b4d108b96680100008b86640100005368010101005183c2025283c002505756e8120a00008b8e840100008b55108b866801000053518b8e640100005250515756e8f1090000399e24030000740c8b7e0ce851cd00008b7c241c8b4e043bcb7429399e2403000074210fb70578080c105353488d148053d1e25251e887e8fdff85c07406899e24030000399e300300000f84a10100008b86240300008b4d108b9668010000508b866401000068010101005183c2025283c002505756e8760900008b8e240300008b96840100008b4510518b8e68010000528b96640100005051525756e84f090000899e30030000e9440100003bcb74168b96680100008d540a0c899668010000898e980100008b7c241c899e64010000899e8c010000e9a4feffff8b4e248b96880100002bc88b4424142bca8b966801000083e90c03d03bca7f4a8b56188b4e202bca8b96640100000354241083e9183bca7f318986880100008b44242453506a018bcee867e9ffff85c07549399e1c03000075618b442414899e94010000899e880100008b561c8b4e242bca8b966801000003d03bca0f8f28feffff8986880100008b44242453506a018bcee81ee9ffff85c07414899e88010000b8010000005f5d5b83c40cc20c00399e1c0300000f84dffdffff889e08030000b8010000005f5d5b83c40cc20c008b45108b8e680100008b96640100005368010101005083c1025183c202525756e8210800008b86840100008b4d108b966801000053508b86640100005152505756e8000800008b4c24108b966401000003d18b8ec80400008bc23bc88996640100007d068986"},
-  {0x10034b80, "6801010100578d43025083c102515655e82b0400008b95840100008b855c0100006a01525753505655e8120400008b4c24145156ff157c300a10e97802000069"},
-  {0x10034fc0, "6aff68bf090a1064a100000000506489250000000081ecbc00000053558bac24d8000000b8010000005633db578b3d90330a10668944245e668944246a8d4424705066895c246066895c246466895c246666895c246866895c246a66895c246cc744247084f20a10ffd78b8c24ec00000051899c24d8000000e87ba202008bf083c40481fe40810000897424280f840406000083fe200f84fb0500008d942494"},
-};
+// Original MeguLit fixture, generated solely from the matcher's public patterns and
+// invented offsets. No game file, dumped instructions or script text are used.
+#include "../NitroDrawSig.h"
+#include <array>
+
+namespace NitroFixture {
+// One synthetic segment at address zero. Call sites below are return addresses.
+constexpr unsigned Branch = 0x20, Options = 0x60, Glyph = 0xb0, BlankTest = 0xe0;
+constexpr unsigned Shadow = 0x35, Letter = 0x3d, Shadow2 = 0x45, Letter2 = 0x4d;
+constexpr unsigned OptionShadow = Options + 5, OptionLetter = Options + 13;
+using Image = std::array<unsigned char, 0x100>;
+
+inline void Typewriter(Image &m, unsigned at) {
+  const unsigned char test[] = {0x39, 0x5c, 0x24, 0x24, 0x0f, 0x85}; // cmp; jne to Options
+  std::memcpy(m.data() + at, test, sizeof test);
+  const std::uint32_t rel = Options - (at + 10);
+  std::memcpy(m.data() + at + sizeof test, &rel, sizeof rel);
+}
+
+inline Image MakeImage() {
+  Image m;
+  m.fill(0x90);
+  auto pattern = [&](unsigned at, const auto &bytes) {
+    for (int b : bytes) m.at(at++) = b < 0 ? 0x55 : static_cast<unsigned char>(b);
+  };
+  pattern(Glyph, NitroDrawSig::Prologue);
+  pattern(BlankTest, NitroDrawSig::Blank);
+  Typewriter(m, Branch);
+  for (unsigned ret : {0x05u, 0x0du, Shadow, Letter, Shadow2, Letter2, OptionShadow, OptionLetter, 0x85u, 0x8du}) {
+    m[ret - 5] = 0xe8; // call rel32
+    const std::uint32_t rel = Glyph - ret;
+    std::memcpy(m.data() + ret - 4, &rel, sizeof rel);
+  }
+  return m;
+}
+
+inline NitroDrawSig::Result Match(const Image &m) {
+  const NitroDrawSig::Seg segment{0, m.data(), m.size()};
+  return NitroDrawSig::Find(&segment, 1);
+}
+}

@@ -1,6 +1,8 @@
 # Nitroplus system.dll 源头隐藏
 
-2003 年前后的 Nitroplus 作品（沙耶の唄 等）由游戏 exe 加载 `system.dll`，剧本放在 `.pak` 里。这一代运行库的对话框文字怎么让游戏不画，记在这里。改 `native/megulithook/NitroDraw.h` 或给同代 Nitroplus 作品开隐藏之前读。逆向只读本机的游戏副本（静态，capstone 反汇编），自测只存匹配要用的代码窗口（`native/megulithook/selftest/nitrodraw-snippets.h`）。
+沙耶の唄（沙耶之歌）等 2003 年前后的 Nitroplus 作品由游戏 exe 加载 `system.dll`，剧本放在 `.pak` 里。以下记录来自对游戏副本的静态分析，说明这一代运行库如何控制对话框正文的绘制。
+
+自测夹具（`native/megulithook/selftest/nitrodraw-snippets.h`）由本项目按 GPL-3.0-or-later 编写，在内存里用匹配器的两组模式、虚构的偏移量和相对跳转构造。夹具不含游戏文件片段，验证角色划分与隐藏行为，不验证特定发行版的签名命中。
 
 ## 画字例程
 

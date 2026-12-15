@@ -6,8 +6,8 @@
    - the key: draw.sourceHide stays 0 in the kernel; the Nitroplus engine layer turns on the dialogue bit, and 沙耶の唄's own seed
      resolves to it, so its control file asks for srcHide=1;
    - the hide follows the user's switch: while MeguLit does not hide the game's text (read mode, Alt+H, calibration) the mask is 0;
-   - the native side: checkengine arms NitroDraw, both hook builds copy it, CI runs its self-test (signature on 沙耶の唄's code
-     windows, the hide gate, the control line). */
+   - the native side: checkengine arms NitroDraw, both hook builds copy it, CI runs its self-test (synthetic signature and
+     call sites, the hide gate, the control line). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
@@ -36,4 +36,15 @@ test('the hook arms the Nitroplus glyph routine and CI runs its self-test',()=>{
  assert.ok(font.ci&&font.selftests.includes('native/megulithook/selftest/run-nitrodraw.cmd'));
  const sig=read('native/megulithook/NitroDrawSig.h');
  assert.match(sig,/srcHide/);assert.match(read('native/megulithook/NitroDraw.h'),/a\[NitroDrawSig::ArgChar\] = \(DWORD\)\(uintptr_t\)Space/);
+});
+
+test('the Nitroplus self-test can be built without a machine-specific toolchain path',()=>{
+ const script=read('native/megulithook/selftest/run-nitrodraw.cmd');
+ assert.equal(/[a-z]:[\\/]/i.test(script),false,'use MEGULIT_VS instead of an absolute path');
+ assert.match(script,/%MEGULIT_VS%/);
+});
+
+test('the Nitroplus fixture is valid UTF-8',()=>{
+ const fixture=fs.readFileSync(path.join(root,'native/megulithook/selftest/nitrodraw-snippets.h'));
+ new TextDecoder('utf-8',{fatal:true}).decode(fixture);
 });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // engine-draw signature, Nitroplus system.dll (the 2003-era Nitroplus runtime: the game exe loads system.dll and the
 // scripts come from .pak archives; docs/engine-nitroplus-draw.md). Pure byte matching and parsing, no Windows calls
-// (selftest/nitrodraw.cpp runs it on a fixture window of system.dll).
+// (selftest/nitrodraw.cpp runs it on a synthetic segment).
 //
 // Every glyph of every text window goes through one routine of system.dll:
 //   glyph(window, hdc, x, y, const char *ch, colour, flags)   stdcall, ret 1Ch
