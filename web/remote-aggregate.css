@@ -147,6 +147,9 @@
 .lo-credit { margin: 0; font-size: 12px; color: var(--mgc-ink-3); text-align: center; }
 /* the library's own 「没有找到」 line gives way to the online part */
 .main.lo-on .library-empty-hint { visibility: hidden; }
+/* 2026-12-15 统一库（管理视图）：在线结果放在主区的工具条下面，随页面滚动（library-online.js dock） */
+.lo-panel[data-docked] { position: relative; z-index: auto; max-height: none; margin: 0 0 16px; }
+.lo-panel[data-docked] .lo-body { overflow: visible; }
 @keyframes lo-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes lo-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .lo-panel { animation: none; } .lo-panel[data-state=searching] .lo-status::before { animation: none; } .lo-toggle > svg:last-child { transition: none; } }

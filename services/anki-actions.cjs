@@ -32,7 +32,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
         const {AnkiReviewer}=require('./anki-review.cjs');
         const reviewConfig=store.readJSON(path.join(root,'data','config','v4-preferences.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','v4-preferences.json')));const reviewer=new AnkiReviewer({db,config:reviewConfig,mediaDir:require('../core/anki-media-cache.cjs').dirFor(root),voiceCheck:async(text,buf)=>{const gv=require('./game-voice.cjs');await Promise.race([gv.refreshStale(root),new Promise(r=>setTimeout(r,8000).unref?.())]);return gv.verdict(root,text)==='ambiguous'?null:gv.recordedFits(root,text,buf);},gameVoice:async text=>{const v=require('./game-voice.cjs').find(root,text);return v?.source==='scan'?v:null;},speak:runtime?async text=>{const c=runtime.config?.()||reviewConfig;try{await runtime.services().ensureSpeech(c.aivisUrl,c.aivisGpu);}catch{}return runtime.speech().synthesize({surface:text,reading:'',pitch:[]},c);}:null});
         if(request.action==='anki_status'){
-         const status=await reviewer.status();
+         const status=await reviewer.status({counts:request.counts!==false});
          if(status.connected)return process.platform==='darwin'?{...status,macHost:true}:status;
          const runner=runtime?.ankiRunner;
          return {...status,...(process.platform==='darwin'?{macHost:true}:{}),canReveal:!!(runner?.started&&runner.hidden)};

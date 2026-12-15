@@ -125,7 +125,7 @@ test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏�
   const chip = (facet, key) => `document.querySelector('[data-lf-facet="${facet}"][data-lf-key="${key}"]')`;
   const count = (facet, key) => edge.evaluate(`${chip(facet, key)}?.querySelector('small').textContent`);
 
-  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
   await until(`${cards}.length===3`, '游戏库列出三部没隐藏的作品');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results [data-member-id=\"game-a\"] .library-card-genres')].map(node=>node.textContent).join()"),
     '悬疑 · 剧情', '卡片上阅读时长旁边是最贴切的两个类型');
@@ -188,7 +188,7 @@ test('详情页：作品资料还没取到时没有类型标签，资料更新�
     try { require('../services/game-metadata.cjs').save(db, { id: 'v900005', ...WORKS[0][3] }); } finally { db.close(); }
     return real({ ...request, action: 'game_detail' });
   });
-  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]')", '游戏库列出这部作品');
   assert.equal(await edge.evaluate("document.querySelectorAll('#library-results .library-card-genres').length"), 0);
   await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]').click();1");
@@ -213,7 +213,7 @@ for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], 
   assert.equal(await edge.evaluate('document.documentElement.dataset.ui'), focused ? 'active' : 'idle');
   await edge.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
   assert.equal(await edge.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), motion === 'reduce');
-  await edge.evaluate("localStorage.setItem('megulit-library-view','wall');window.__megulitTest.navigate('library');1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','wall');window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.field-search .lf-toggle')", '游戏库');
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]')", '筛选面板');
@@ -236,7 +236,7 @@ for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], 
 test('筛选面板：展开收起有过渡，已选条件在顶部能单独移除，Esc 和点外面能关，条件记住，减少动态时不做动画', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t, WORKS);
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
   await until("document.querySelectorAll('#library-results [data-member-id]').length===3", '游戏库');
   const state = () => edge.evaluate("(p=>p.hidden?'hidden':p.dataset.lfState)(document.querySelector('.lf-panel'))");
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");

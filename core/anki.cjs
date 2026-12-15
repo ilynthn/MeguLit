@@ -55,6 +55,10 @@ ruby rt{font-size:.5em;opacity:.85}
 .tm-shot img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:6px}
 .tm-hl rt{color:#f0883e}
 .replay-button{color:inherit}.replay-button svg{width:40px;height:40px}`;
+/* The note type MeguLit creates in the user's Anki and keeps up to date (fields, front and back, styling). MeguLit is its name;
+   the early ToMe demo named it ToMe (or by its first code name, below), and a user whose cards are in one of those keeps using it: it is maintained
+   the same way and never renamed, moved or emptied. No screen offers the old names. */
+const ownModel=name=>['MeguLit','ToMe','tomoyo_megumin'].includes(String(name||'')); // @legacy-tomoyo
 const html=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])).replace(/\n/g,'<br>');
 const plainText=v=>String(v?.value??v??'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^<>]*>/g,'').replace(/&nbsp;|\u00a0/gi,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;|&#x27;/gi,"'").replace(/&amp;/g,'&').trim();
 // Native Anki queues [sound:] tags automatically. MeguLit notes use a
@@ -65,7 +69,7 @@ const meaningField=(word,extra)=>html(word.meaning)+(extra.aiNote?.text?'<div cl
 class Anki{
  constructor(fetcher=fetch,{mediaDir=''}={}){this.fetch=fetcher;this.pending=new Map();this.mediaDir=mediaDir;this.upgradedModels=new Set();this.fixedModels=new Set();}
  async call(config,action,params={}){const c=cleanV4(config);let response;try{response=await this.fetch(c.ankiUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,version:6,params})});}catch(e){const code=e?.cause?.code||e?.name||'';if(code==='ECONNREFUSED'){/* tell the two causes apart when the add-on folder can be read */const installed=require('./anki-process.cjs').ankiConnectInstalled?.();if(installed===false)throw Error('没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，输入代码 2055492159，装完重启 Anki');throw Error('连不上 '+c.ankiUrl+'：Anki 没打开，或没装 AnkiConnect 插件（插件代码 2055492159，装完要重启 Anki）');}if(code==='TimeoutError')throw Error('AnkiConnect 超时：Anki 可能卡在弹窗或同步中');throw Error('连接 AnkiConnect 失败（'+(code||e.message)+'）：检查地址 '+c.ankiUrl);}if(!response.ok)throw Error('AnkiConnect HTTP '+response.status);const b=await response.json();if(b.error)throw Error('AnkiConnect：'+String(b.error).slice(0,200));if(!Object.hasOwn(b,'result'))throw Error('无效的 AnkiConnect 响应');/* keep MeguLit's own copy of the clips it stores, so cards play them without Anki */if(action==='storeMediaFile'&&this.mediaDir)require('./anki-media-cache.cjs').write(this.mediaDir,params.filename,params.data);return b.result;}
- // Card state + review history for every note in the ToMe deck, for the statistics page.
+ // Card state + review history for every note in the word book, for the statistics page.
  async stats(config){const c=cleanV4(config),quote=v=>'"'+v.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
   const ids=await this.call(c,'findNotes',{query:'deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)}),notes=[];
   const batchSize=5000;
@@ -87,7 +91,7 @@ class Anki{
   const c=cleanV4(config);
   return this.call(c,'findNotes',{query:tagQuery('megulit::'+id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
  }
- async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=['MeguLit','ToMe','tomoyo_megumin'].includes(c.ankiModel); // @legacy-tomoyo
+ async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=ownModel(c.ankiModel);
   const model=JSON.stringify([c.ankiUrl,c.ankiModel]);
   if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:BACK}]});this.upgradedModels.add(model);}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
@@ -180,4 +184,4 @@ class Anki{
   const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }
-module.exports={Anki,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,CSS};
+module.exports={Anki,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,CSS};

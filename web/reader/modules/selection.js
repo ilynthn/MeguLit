@@ -247,13 +247,17 @@
   if(shot)card.__megulitShot=shot;/* game-only picture: the card is never hidden for it */}card.setAttribute('role','dialog');card.setAttribute('aria-label',
   '本地查词与选区解释');const top=el('header');dragCard(top);if(typeof ResizeObserver==='function'){const watched=card;new ResizeObserver(()=>{if(card===watched&&watched.isConnected)place();
   }).observe(watched);}top.append(el('span',''),button('×',()=>close()));const body=el('div','megulit-selection-body'),status=el('div','megulit-muted','本地查询中…'),actions=el('footer'),
-  ai=el('div','megulit-ai-result');ai.hidden=true;const translated=el('div','megulit-ai-result megulit-selection-translation');translated.hidden=true;const weblioBox=el('div','megulit-ai-result megulit-weblio');weblioBox.hidden=true;let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')),button('Weblio',()=>askWeblio()));body.append(status);
+  ai=el('div','megulit-ai-result');ai.hidden=true;const translated=el('div','megulit-ai-result megulit-selection-translation');translated.hidden=true;
+  const weblioBox=b.studyToolLanguage?.()==null?el('div','megulit-ai-result megulit-weblio'):null;
+  let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')));
+  if(weblioBox){weblioBox.hidden=true;actions.append(button('Weblio',askWeblio));}
+  body.append(status);
   const anchorNode=at?.startContainer;const pair=(anchorNode?.parentElement||anchorNode)?.closest?.(".megulit-island-pair");
   const origin=el('small','megulit-muted megulit-translation-origin');
   b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
    const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型'};
    origin.textContent='本句译文来源 · '+(hit?.cached?'缓存 · ':'')+(names[hit?.source]||'未知')+(hit?.provider?' · '+hit.provider:'');};
-  b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
+  b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);if(weblioBox)translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
   // The native grip and the visible header share the same box throughout the entrance.
   if(!['glass','both'].includes(document.documentElement.dataset.megulitCardSurface)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    try{for(const part of card.children)part.animate([{opacity:0},{opacity:1}],{duration:110,easing:'ease-out'});}catch{}}
@@ -268,7 +272,7 @@
    }}place();}
   /* #1110 Weblio 国語辞典 / 日中中日辞典 for the word (its dictionary form when the local lookup found one), fetched on demand by the
      Weblio button, or right away when Weblio is the chosen lookup source (Settings › 辞典与解释 › 点读解释来源) */
-  async function askWeblio(){if(b.studyToolLanguage?.()!=null||!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
+  async function askWeblio(){if(!weblioBox||b.studyToolLanguage?.()!=null||!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
    word=looked?.morphology?.base||looked?.entries?.[0]?.spellings?.[0]||selection;if(!word)return;weblioBox.hidden=false;weblioBox.replaceChildren(el('strong','','Weblio 辞書'),el('div','megulit-muted','正在查询 Weblio…'));place();
    let value;try{value=await b.v4Request('weblio',{word},20000);}catch(e){value={rows:[],error:e.message||'Weblio 查询失败'};}if(current!==mine||!card)return;
    const rows=Array.isArray(value?.rows)?value.rows.slice(0,5):[];weblioBox.replaceChildren(el('strong','','Weblio 辞書 · '+word));
