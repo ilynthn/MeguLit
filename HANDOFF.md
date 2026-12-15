@@ -1,5 +1,4 @@
 # HANDOFF：谁等 CI #2037什么
-| 魚魚棟 · Claude | WHITE ALBUM2（白色相簿2）阅读层三项：沉浸模式游戏文本框消失/转场时 MeguLit 文本不再自动隐藏（回归）；台词出现时一两秒只显示半截字形；打字机逐字显示时注音闪现，改为随底字渐入（可调） | #2307 | t3/fix-immersive-autohide-regression | 12-14 | 在做 #2307 |
 | 魚魚棟 · Claude | Alt+T 菜单：滑条值统一两位小数、拖滑条/切选项卡顿查根因修掉；外观页背景图模式发灰和横接缝、右下角暗角、顶栏和保存按钮重排成胶囊；文字、记录等页下半部分统一行布局（学习页除外） | — | t3/alt-t-slider-precision-perf | 12-14 | 在做 |
 | 魚魚棟 · Claude | 游戏库合集卡封面和单作卡统一为同一个 3:4 封面矩形、标题行对齐；合集后层卡片重做为不被裁切的真实叠卡，悬停扇开 | — | t3/library-cover-size-stack | 12-14 | 等 CI #2275 |
 
@@ -64,7 +63,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 学习模式总开关和按作品记忆启动选项，只玩游戏按同发行版可用语言切换剧本并支持中断恢复 | — | t3/learning-mode-launch-choice、t3/launch-language-choice | 12-15 | 在做 |
 | Codex | 接手新版作品库视觉重做，调整两行顶栏、左栏类型多选和时钟、搜索与筛选布局，保留旧版样式 | — | t3/library-visual-redesign | 12-15 | 在做 |
 | Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记、打开目录和按作品类型细分筛选、动态收藏夹 | #2351 #2353 #2356 | t3/unified-library-switch t3/unified-library-status-folder t3/unified-library-facets | 12-15 | 等 CI #2353 #2356 |
-| 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 在做 #2349 |
+| 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 等 CI #2349 |
+| 魚魚棟 · Claude | WHITE ALBUM2（白色相簿2）阅读层三项：沉浸模式游戏文本框消失/转场时 MeguLit 文本不再自动隐藏（回归）；台词出现时一两秒只显示半截字形；打字机逐字显示时注音闪现，改为随底字渐入（可调） | #2307 | t3/fix-immersive-autohide-regression | 12-14 | 暂停：转场重现旧句 #2307 |
 | Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 等 CI #2350 |
 | 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 等 CI #2352 |
 | 魚魚棟 · Claude | CI 偶发：书架导入界面测试 window.ready 30 秒超时（测试服务器逐请求读盘，读错误当 404，页面模块失败） | — | t3/fix-novel-acquire-ui-ready | 12-15 | CI 绿 待合 #2344 |
