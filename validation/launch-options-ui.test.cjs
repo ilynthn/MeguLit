@@ -61,9 +61,11 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   const version=/VERSION\s*=\s*['"]([^'"]+)/.exec(fs.readFileSync(path.join(web,'about.js'),'utf8'))[1];
   await page.addInitScript(v=>{
    localStorage.setItem('megulit.startupNoticeOff',v);
+   window.completedLaunches=0;
    window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{
     const result=await window.testInvoke(command,args||{});
     if(command==='reader_open')window.readerOpened=true;
+    if(command==='service'&&args?.request?.action==='launch')window.completedLaunches++;
     return result;
    };
   },version);
@@ -74,6 +76,10 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.ok(calls.findIndex(r=>r.action==='elevation_resume')<calls.findIndex(r=>r==='reader_open'));
   await page.evaluate(()=>document.querySelector('[data-go="detail"]').click());
   const play=page.locator('[data-play="moon"]');
+  // While the picker closes and saves the choice the button is still enabled.
+  // Require the corresponding launch response before checking the idle button.
+  const launched=count=>page.waitForFunction(n=>window.completedLaunches>=n&&
+   document.querySelector('[data-play="moon"]')?.disabled===false,count);
   await play.waitFor();
   const gear=page.locator('[data-dh-menu=settings] summary');
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
@@ -168,12 +174,11 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    await grid.evaluate(e=>e.remove());
   }
   await options.locator('[type=submit]').click();
-  await play.waitFor();
-  await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
+  await launched(1);
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
   assert.equal(calls.slice(then).includes('reader_open'),false);
   await play.click();
-  await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
+  await launched(2);
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play']);
   await page.waitForFunction(()=>document.querySelector('[data-play]')?.getAttribute('aria-busy')===null);
   await gear.click();
@@ -187,6 +192,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await shot('settings');
   await options.locator('[value=ask]').check();
   await options.locator('[type=submit]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
+  assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await play.click();
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
@@ -203,7 +210,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await assist.selectOption('ja');
   await options.locator('[type=submit]').click();
   await options.waitFor({state:'detached'});
-  await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
+  await launched(3);
   assert.deepEqual(calls.filter(c=>c.action==='launch').at(-1).languages,['en','ja']);
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await gear.click();
