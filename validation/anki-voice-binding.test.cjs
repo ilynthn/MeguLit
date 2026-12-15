@@ -31,7 +31,7 @@ function rig(t){
   sentenceTranslation:()=>({translation:'',translationSource:''}),
   prepareMiningModel:async()=>{},invoke:async()=>({entries:[{id:9,spellings:['会う'],readings:['あう']}]})});
  // Use the real card builder. All AnkiConnect I/O terminates here.
- t.mock.method(Anki.prototype,'prepareModel',async()=>({available:['Word','Sentence','SentenceAudio','Game','Screenshot'],owned:true}));
+ t.mock.method(Anki.prototype,'prepareModel',async()=>({available:['Word','Meaning','Sentence','SentenceAudio','Game','Screenshot'],owned:true}));
  t.mock.method(Anki.prototype,'findScopedNotes',async()=>[]);
  t.mock.method(Anki.prototype,'call',async function(c,action,params){
   if(action==='storeMediaFile'){requests.push(params);media.write(this.mediaDir,params.filename,params.data);return params.filename;}
@@ -47,6 +47,22 @@ function rig(t){
  const audio=()=>requests.filter(r=>r.filename.startsWith('megulit_g_')).map(r=>Buffer.from(r.data,'base64'));
  const row=()=>db.prepare('SELECT game_id,text,original FROM saved_sentences').get();
  return {root,db,reader,first,second,learning,hooks,state,notes,requests,config,advance,mine,audio,row};
+}
+
+for(const scanned of [true,false]){
+ test(scanned?'E454 the card uses scanned speech over a matched recording and keeps the AI note':
+  'E454 the card keeps the matched recording when the line has no known script cue',async t=>{
+  const {reader,root,first,state,mine,notes,audio,requests}=rig(t);
+  state.hookScriptFields=null;
+  state.hookScriptReading=false;
+  if(scanned)gv.scan(root,first,{engine:'kirikiri',scenes:[{lines:[original],voices:['again']}]});
+  reader.gal.gameMedia=async()=>({matched:true,audio:{data:clip(7).toString('base64')}});
+  await mine({aiNote:{kind:'summary',text:'再次见面'}});
+  assert.deepEqual(audio(),[clip(scanned?2:7)]);
+  const media=requests.find(r=>r.filename.startsWith('megulit_g_'));
+  assert.ok(notes[0].fields.SentenceAudio.includes(media.filename));
+  assert.match(notes[0].fields.Meaning,/AI 归纳义项.*再次见面/);
+ });
 }
 
 test('mining freezes the source game and take before dictionary and audio work can advance the reader',async t=>{
