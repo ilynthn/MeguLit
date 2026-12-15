@@ -8,7 +8,7 @@
    筛选条件的解释在 library-filters.js（唯一归属），这里只排版；分组、排序、合并、栏线吸附在 library-manage-model.js。
    右栏详情：由共享详情组件渲染（书架 / 详情会话），这里只给宿主容器，接口见 registerLibraryDetail；还没有注册时点条目照旧打开作品页。 */
 import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
-import { appliedFilters, removeFilter, clearFilters, toggleFilter, filterOptions, filterSnapshot, applyFilters, passesFilters, filterValueName, filterMessages } from './library-filters.js';
+import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, passesFilters, filterMessages } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
 import { BOOK_PREFIX, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
@@ -30,6 +30,7 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 const W = {
   zh: {
     editions: { new: '新版作品库', old: '旧版游戏库' },
+    showOptions: count => `显示全部 ${count} 项`,
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
     viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
@@ -52,6 +53,7 @@ const W = {
   },
   en: {
     editions: { new: 'New library', old: 'Classic library' },
+    showOptions: count => `Show all ${count} options`,
     markStatus: 'Set status…', marked: (count, status) => `Marked ${count === 1 ? '1 item' : count + ' items'} as “${status}”`,
     openDirectory: 'Open containing folder', directoryFailed: 'Could not open the folder. Check that the file is still there',
     viewTitle: 'View', viewSetting: 'Library style', viewHelp: 'New library: games and books together, a list on the left and covers on the right. Classic library: the tracks, infinite wall and grid you had before, with the layout you picked. Each keeps its own settings, so you can switch back any time',
@@ -74,6 +76,7 @@ const W = {
   },
   ja: {
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
+    showOptions: count => `全 ${count} 件を表示`,
     markStatus: 'ステータスを変更…', marked: (count, status) => `${count} 件を「${status}」に変更しました`,
     openDirectory: '保存先のフォルダーを開く', directoryFailed: 'フォルダーを開けません。ファイルの保存先を確認してください',
     viewTitle: '表示', viewSetting: 'ライブラリの種類', viewHelp: '新しいライブラリ：ゲームと本をまとめて、左にリスト、右に表紙。従来のライブラリ：これまでのマルチトラック・無限ウォール・一覧で、選んでいた表示もそのまま。どちらの設定も残るので、いつでも戻せます',
@@ -97,13 +100,14 @@ const W = {
 };
 export const manageWords = locale => W[locale] || W.zh;
 
-/* 浮层四栏：等宽，每栏三组。前三栏是勾选项，最后一栏是可输入查找的（选项多：类型题材、品牌、引擎）。 */
+/* 复用原来的四栏、勾选项和查找框。按当前作品类型及资料跳过没有取值的维度。 */
 const OVERLAY = [
-  [{ id: 'kind', facets: ['kind'] }, { id: 'play', facets: ['play'] }, { id: 'time', facets: ['time'] }],
-  [{ id: 'installed', facets: ['installed'] }, { id: 'source', facets: ['source'] }, { id: 'adapt', facets: ['adapt'] }],
-  [{ id: 'chinese', facets: ['chinese'] }, { id: 'length', facets: ['length'] }, { id: 'year', facets: ['year'] }],
-  [{ id: 'tags', facets: ['genres', 'themes'], input: true }, { id: 'brand', facets: ['brand'], input: true }, { id: 'engine', facets: ['engine'], input: true }]
-];
+  ['kind', 'sub', 'libraryStatus', 'play', 'time'],
+  ['installed', 'availability', 'source', 'format', 'publication', 'adapt'],
+  ['releaseYear', 'language', 'chinese', 'length', 'year'],
+  ['tags', 'brand', 'author', 'engine']
+].map(column => column.map(id => ({ id, facets: id === 'tags' ? ['genres', 'themes'] : [id],
+  input: ['releaseYear', 'tags', 'brand', 'author', 'engine'].includes(id) })));
 
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
@@ -165,6 +169,7 @@ export function createManageView(env) {
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
   const finds = {};
+  const expanded = new Set();
   let savingDynamic = false;
   let itemsByKey = new Map(), savingStatus = false;
   const cleanup = () => {
@@ -180,6 +185,7 @@ export function createManageView(env) {
     if (side) scrolls.side = side.scrollTop;
     if (shelf) scrolls.shelf = shelf.scrollLeft;
     const active = document.activeElement;
+    const filterScroll = host.querySelector('.lm-fcols')?.scrollTop || 0;
     const focus = host.contains(active) ? { ...active.dataset } : null;
     /* 书架、收藏夹和启动扫描分别回来时会重画。只复用同一表单的草稿，不把改名带进别的收藏夹。 */
     const drafts = [...host.querySelectorAll('.lm-name-input')].map(input => ({
@@ -200,7 +206,7 @@ export function createManageView(env) {
     const searching = !!env.search().trim(), narrowed = searching || env.filter.active() || prefs.scope !== 'all' || !!opened;
     const inScope = game => scopePasses(game, prefs.scope, collected, now);
     const scoped = env.filtered().filter(inScope);
-    const searchedIds = new Set(env.searched().map(game => game.id));
+    const searched = env.searched(), searchedIds = new Set(searched.map(game => game.id));
     const selected = current ? (current.type === 'book' ? BOOK_PREFIX + current.id : current.id) : env.selected();
     /* 打开一项：游戏交 data-open-game（游戏 id），书交 data-open-book（书架的书 id，不带前缀） */
     const opener = game => game.isBook ? `data-open-book="${esc(game.bookId)}"` : `data-open-game="${esc(game.id)}"`;
@@ -266,7 +272,7 @@ export function createManageView(env) {
     const entries = gridEntries(games, openStack ? null : shown, prefs.sort, locale, !openStack);
     const groups = groupEntries(entries, prefs.grouping, { now, locale, collections: shown, games });
     const count = games.length;
-    const chips = appliedFilters(env.searched(), env.labels(), locale);
+    const chips = appliedFilters(searched, env.labels(), locale);
     const openChip = opened ? `<button type="button" class="lm-chip is-opened" data-opened-clear>${svg(opened.kind === 'stack' ? ICON.grid : ICON.folder, 12)}${esc(openName)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>` : '';
     const chipHTML = (opened || prefs.scope !== 'all' || chips.length) ? `<div class="lm-chips" role="group" aria-label="${esc(w.clear)}">${openChip}${!opened && prefs.scope !== 'all' ? `<button type="button" class="lm-chip" data-scope-clear>${esc(scopeName(prefs.scope))}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>` : ''}${chips.map(chip => `<button type="button" class="lm-chip" data-chip-facet="${esc(chip.facet)}" data-chip-key="${esc(chip.key)}"><span>${esc(chip.facetName)}</span>${esc(chip.name)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>`).join('')}<button type="button" class="lm-chip-clear" data-chips-clear>${esc(w.clear)}</button></div>` : '';
     const adaptOf = game => embedStatus(game, locale);
@@ -329,7 +335,7 @@ export function createManageView(env) {
       + `<div class="lm-side-foot"><button type="button" class="lm-foot mg-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-foot mg-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.downloads)}</span></button></div>`
       + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
       + `<div class="lm-main" data-layout="${prefs.layout}" style="grid-column:${span + 1} / -1;--lm-cover:${COVER_SIZES[prefs.size]}px">${isDetail() ? '<div class="lm-detail"></div>' : home}</div>`
-      + (overlay ? overlayHTML(w, esc, locale, span) : '');
+      + (overlay ? overlayHTML(w, esc, locale, span, searched.filter(one => openKeys ? openKeys.has(itemKey(one)) : inScope(one))) : '');
 
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
@@ -344,6 +350,7 @@ export function createManageView(env) {
     } else mainEl.scrollTop = scrolls.main;
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
+    if (overlay) host.querySelector('.lm-fcols').scrollTop = filterScroll;
     /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
     const chosen = sideEl?.querySelector('.lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
@@ -360,28 +367,29 @@ export function createManageView(env) {
   }
 
   /* ── 筛选浮层：四栏等宽，组标题一级、勾选项一级；底部是符合数、清空、存为动态合集 ── */
-  function overlayHTML(w, esc, locale, span) {
+  function overlayHTML(w, esc, locale, span, list) {
     const text = filterMessages(locale);
-    const list = env.searched();
-    const { total, facets } = filterOptions(list, filterSnapshot());
+    const { total, facets } = libraryFilterOptions(list, filterSnapshot(), { locale, labels: env.labels() });
     const byKey = new Map(facets.map(facet => [facet.key, facet]));
-    const nameOf = (facet, key) => filterValueName(facet, key, list, env.labels(), locale);
+    const title = id => id === 'play' || id === 'kind' ? text.facets[id] : w.groupNames[id] || text.facets[id];
     const checks = group => {
       const facet = byKey.get(group.facets[0]);
       const items = facet?.options || [];
-      return items.length ? items.map(option => `<button type="button" role="checkbox" class="lm-check" aria-checked="${option.selected}" data-filter-facet="${esc(facet.key)}" data-filter-key="${esc(option.key)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(nameOf(facet.key, option.key))}</span><small>${option.count}</small></button>`).join('')
+      return items.length ? items.map(option => `<button type="button" role="checkbox" class="lm-check" aria-checked="${option.selected}" data-filter-facet="${esc(facet.key)}" data-filter-key="${esc(option.key)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(option.name)}</span><small>${option.count}</small></button>`).join('')
         : `<p class="lm-none">${esc(w.none)}</p>`;
     };
     const finder = group => {
-      const all = group.facets.flatMap(key => (byKey.get(key)?.options || []).map(option => ({ ...option, facet: key, name: nameOf(key, option.key) })));
+      const all = group.facets.flatMap(key => (byKey.get(key)?.options || []).map(option => ({ ...option, facet: key })));
       const chosen = all.filter(option => option.selected);
       const term = (finds[group.id] || '').trim().toLocaleLowerCase();
-      const hits = term ? all.filter(option => !option.selected && option.name.toLocaleLowerCase().includes(term)).slice(0, 6) : all.filter(option => !option.selected).slice(0, 4);
-      return `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.find(w.groupNames[group.id]))}" aria-label="${esc(w.groupNames[group.id])}">`
+      const results = all.filter(option => !option.selected && (!term || option.name.toLocaleLowerCase().includes(term)));
+      const hits = expanded.has(group.id) ? results : results.slice(0, term ? 6 : 4);
+      return `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.find(title(group.id)))}" aria-label="${esc(title(group.id))}">`
         + (chosen.length ? `<span class="lm-picked">${chosen.map(option => `<button type="button" class="lm-chip" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}">${esc(option.name)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>`).join('')}</span>` : '')
-        + `<span class="lm-hits">${hits.map(option => `<button type="button" class="lm-hit" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}"><span>${esc(option.name)}</span><small>${option.count}</small></button>`).join('') || (all.length ? '' : `<p class="lm-none">${esc(w.none)}</p>`)}</span>`;
+        + `<span class="lm-hits">${hits.map(option => `<button type="button" class="lm-hit" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}"><span>${esc(option.name)}</span><small>${option.count}</small></button>`).join('') || (term ? `<p class="lm-none">${esc(w.none)}</p>` : '')}</span>`
+        + (hits.length < results.length ? `<button type="button" class="lm-hit" data-more-options="${group.id}">${esc(w.showOptions(results.length))}</button>` : '');
     };
-    const columns = OVERLAY.map(column => `<div class="lm-fcol">${column.map(group => `<section class="lm-fgroup" data-fgroup="${group.id}"><h4>${esc(w.groupNames[group.id])}</h4>${group.input ? finder(group) : checks(group)}</section>`).join('')}</div>`).join('');
+    const columns = OVERLAY.map(column => `<div class="lm-fcol">${column.filter(group => group.facets.some(key => byKey.has(key))).map(group => `<section class="lm-fgroup" data-fgroup="${group.id}"><h4>${esc(title(group.id))}</h4>${group.input ? finder(group) : checks(group)}</section>`).join('')}</div>`).join('');
     const active = env.filter.active();
     const foot = naming
       ? `<form class="lm-name-form"><input class="lm-name-input" name="name" required maxlength="60" autocomplete="off" placeholder="${esc(w.dynamicName)}" aria-label="${esc(w.dynamicName)}" value="${esc(w.dynamicDefault)}"><button type="submit" class="mg-btn-primary lm-save">${svg(ICON.spark)}<span>${esc(w.save)}</span></button><button type="button" class="mg-btn" data-name-cancel>${esc(w.cancel)}</button></form>`
@@ -473,8 +481,9 @@ export function createManageView(env) {
       if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
       if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
       if (data.chipFacet) { removeFilter(data.chipFacet, data.chipKey); remember(); env.onChange(); return; }
+      if (data.moreOptions) { expanded.add(data.moreOptions); render(host); return; }
       if (data.filterFacet) { toggleFilter(data.filterFacet, data.filterKey); if (target.classList.contains('lm-hit')) finds[target.closest('[data-fgroup]')?.dataset.fgroup] = ''; remember(); env.onChange(); return; }
-      if ('chipsClear' in data) { prefs.scope = 'all'; opened = null; clearFilters(); remember(); env.onChange(); return; }
+      if ('chipsClear' in data) { prefs.scope = 'all'; opened = null; expanded.clear(); for (const key of Object.keys(finds)) delete finds[key]; clearFilters(); remember(); env.onChange(); return; }
       if ('saveDynamic' in data) { naming = true; render(host); host.querySelector('.lm-ffoot .lm-name-input')?.select(); return; }
       if ('nameCancel' in data) { naming = false; render(host); host.querySelector('[data-save-dynamic]')?.focus(); }
     }, { signal });

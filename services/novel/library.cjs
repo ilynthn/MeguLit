@@ -176,6 +176,7 @@ async function parseFile(file, bytes) {
       title: book.title,
       isbn: book.isbn,
       sourceIsbn: book.sourceIsbn,
+      publicationDate: book.publicationDate,
       aliases: book.aliases,
       series: book.series,
       author: book.author,
@@ -293,7 +294,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
         content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
+      JSON.stringify({ ext, ...pictureMeta, ...(book.publicationDate ? { year: publicationYear(book.publicationDate) } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
       restore ? id : null
     );
     if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
@@ -504,13 +505,20 @@ function progressOf(db, id) {
   return { chapterIdx: row.chapter_idx, charOffset: row.char_offset, page: row.page, percent: row.percent, updatedAt: row.updated_at };
 }
 
-function editionRecords(db, root, rows) {
+/* 出版年与加入书架的日期无关。只读现有书目，不为筛选发起查询。 */
+function publicationYear(value) {
+  const match = /^([12]\d{3})(?:$|[-./年\s])/.exec(String(value || '').trim());
+  return match ? Number(match[1]) : null;
+}
+
+function editionRecords(db, root, rows, classes) {
   const headings = db.prepare('SELECT title,chars FROM novel_chapters WHERE novel_id=?');
   return rows.map(row => {
     let meta;
     try { meta = JSON.parse(row.original || '{}'); } catch { meta = {}; }
     const online = readOnlineInfo(root, row.id);
     const aliases = [...(Array.isArray(meta?.aliases) ? meta.aliases : [])];
+    let year = publicationYear(meta?.year);
     let author = row.author;
     let originalTitle = meta?.originalTitle;
     if (online && online.title) {
@@ -519,13 +527,15 @@ function editionRecords(db, root, rows) {
       const confirmed = published.some(entry => entry.key === a.key &&
         (entry.volume == null || entry.volume === a.volume) && entry.part === a.part);
       if (confirmed) {
+        const kind = classification.platformKind(online.platform);
+        if (!kind || kind === classes?.get(row.id)?.kind) year ||= publicationYear(online.date);
         aliases.push(online.title, online.alternate, ...(Array.isArray(online.aliases) ? online.aliases : []));
         author ||= online.author;
         if (!originalTitle && online.title && (editions.languageOf(row) === 'ja' || online.alternate)) originalTitle = online.title;
       }
     }
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
-    return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
+    return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages, publicationYear: year,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
       source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
@@ -573,10 +583,18 @@ function shelf(db, root) {
     FROM novels n LEFT JOIN library_item_statuses ls ON ls.item_id='book:'||n.id
     WHERE n.status='active' AND n.source!='hosted-preview' ORDER BY COALESCE(n.last_opened_at,n.added_at) DESC, n.title`).all();
   const classes = classification.forBooks(db, root, rows);
+  const records = editionRecords(db, root, rows, classes);
+  const byRecord = new Map(records.map(record => [record.id, record]));
   const items = rows.map(row => {
     const progress = progressOf(db, row.id);
     const online = readOnlineInfo(root, row.id);
     const state = lookupState(root, row.id);
+    const record = byRecord.get(row.id);
+    let year = record.publicationYear;
+    for (const provider of ['ndl', 'openlibrary', 'shlibrary']) {
+      if (year) break;
+      if (state?.sources?.[provider]?.status === 'matched') year = publicationYear(readOnlineInfo(root, row.id, provider)?.date);
+    }
     return {
       id: row.id,
       title: row.title,
@@ -586,6 +604,8 @@ function shelf(db, root) {
       libraryStatus: row.library_status,
       canOpenDirectory: !!directory(root, row),
       languages: row.languages,
+      language: editions.languageOf(record),
+      publicationYear: year,
       format: formatOf(row),
       ...(row.remote_id ? { remoteId: row.remote_id } : {}),
       chapterCount: row.chapters,
@@ -605,7 +625,6 @@ function shelf(db, root) {
     };
   });
   const byId = new Map(items.map(book => [book.id, book]));
-  const records = editionRecords(db, root, rows);
   const books = editions.groups(records).map(([first, ...others]) => {
     const book = byId.get(first.id);
     const displayTitle = book.source === 'syosetu' ? book.title : editions.canonicalTitle(first);
@@ -617,11 +636,14 @@ function shelf(db, root) {
     const pairedCover = editions.languageOf(first) === 'ja'
       ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover) : null;
     /* 一张书卡合并了几个语言版本时，各版本的分类都带上：在哪个版本上手动改了分类，书架都能按它筛到。 */
-    return { ...book, author, cover: book.cover || pairedCover?.cover || '', ...(!book.cover && pairedCover?.coverCredit ? { coverCredit: pairedCover.coverCredit } : {}), title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
+    return { ...book, author, cover: book.cover || pairedCover?.cover || '', ...(!book.cover && pairedCover?.coverCredit ? { coverCredit: pairedCover.coverCredit } : {}), title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(record => {
+        const { source, language, publicationYear, canOpenDirectory } = byId.get(record.id);
+        return { ...editionSummary(record), source, language, publicationYear, canOpenDirectory, author: record.author || author };
+      }),
       classifications: [first, ...others].map(item => classes.get(item.id)),
       editionPending: book.editionPending || versions.some(version => version.editionPending) };
   });
-  const collections = editions.collections(books, new Map(records.map(record => [record.id, record])));
+  const collections = editions.collections(books, byRecord);
   const totals = books.reduce((sum, book) => ({ books: sum.books + 1, chapters: sum.chapters + book.chapterCount, chars: sum.chars + book.chars }), { books: 0, chapters: 0, chars: 0 });
   return { books, collections, totals, categoryLabels: classification.labels };
 }

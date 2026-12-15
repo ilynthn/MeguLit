@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { openStore } = require('../services/store.cjs');
+const library = require('../services/novel/library.cjs');
+const classification = require('../services/novel/classification.cjs');
+const gameLabels = require('../services/game-classification.cjs').labels;
+const labels = { ...gameLabels, books: classification.labels };
+const NOW = 1797000000;
+
+test('作品库筛选：只从已有 VNDB、书目和 EPUB 出版日期取年份和语言，不拿入库时间、修改日期或同名改编冒充', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-facet-data-'));
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const metadata = require('../services/game-metadata.cjs');
+  metadata.save(db, { id: 'v900001', released: '2007-05-02', languages: ['ja', 'zh-Hans', 'zh-Hant', 'ja'] });
+  const work = metadata.views(db, root).get('v900001');
+  assert.deepEqual([work.year, work.languages, work.chinese], [2007, ['ja', 'zh-Hans', 'zh-Hant'], true]);
+  const add = (id, title, data = {}) => db.prepare('INSERT INTO novels(id,title,languages,added_at,original) VALUES(?,?,?,?,?)')
+    .run(id, title, 'jpn', NOW, JSON.stringify(data));
+  const first = 'novel-0000000000000001', other = 'novel-0000000000000002', wishlist = 'novel-0000000000000003';
+  add(first, '冬の海'); add(other, '別の空'); add(wishlist, '山の旅', { year: '1988' });
+  library.setOnlineInfo(db, root, first, { subjectId: 1, title: '冬の海', author: '山川', date: '1998-04-10', platform: '小说' });
+  library.setOnlineInfo(db, root, other, { subjectId: 2, title: '別の空', date: '2005-10', platform: '漫画' });
+  library.setOnlineInfo(db, root, wishlist, { subjectId: 3, title: '山の旅', date: '2020-01-01' });
+  const { zip } = require('./helpers/engine-fixtures.cjs');
+  const file = path.join(root, 'fixture.epub');
+  fs.writeFileSync(file, zip({
+    'META-INF/container.xml': '<container><rootfile full-path="book.opf"/></container>',
+    'book.opf': '<package><metadata><dc:title>朝の雲</dc:title><dc:language>ja</dc:language><dc:date opf:event="modification">2024</dc:date><dc:date opf:event="publication">2011-02-14</dc:date></metadata><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>',
+    'p.xhtml': '<html><body><p>ある朝、東の空に白い雲が浮かんだ。</p></body></html>'
+  }));
+  const { imported: [epub] } = await library.importFiles(root, db, [file]);
+  const books = new Map(library.shelf(db, root).books.map(book => [book.id, book]));
+  assert.equal(books.get(first).author, '山川');
+  assert.deepEqual([first, other, wishlist, epub.id].map(id => books.get(id).publicationYear), [1998, null, 1988, 2011]);
+  assert.equal(books.get(first).language, 'ja');
+});
+
+async function fixtures() {
+  const { bookItem } = await import('../web/library-items.js');
+  const items = [
+    { id: 'g', title: 'G', available: true, source: 'steam', engine: 'Unity', lastPlayedAt: NOW - 20, readingSeconds: 1200, libraryStatus: 'playing',
+      work: { year: 2010, languages: ['ja', 'zh-Hant', 'zh-Hans'], chinese: true, length: 3, genres: ['romance', 'mystery'], themes: ['school', 'crime'], developers: [{ id: 'p1', name: '朝風' }] } },
+    { id: 'o', title: 'O', available: false, source: 'manual', engine: 'KiriKiri', libraryStatus: 'unplayed',
+      work: { year: 1999, languages: ['ja', 'en'], chinese: false, length: 2, genres: ['otome', 'romance'], themes: ['magic'], developers: [{ id: 'p2', name: '雪月' }] } },
+    bookItem({ id: 'm', title: 'M', language: 'zh', source: 'hosted', canOpenDirectory: true, format: 'comic', author: '北原', publicationYear: 2010, libraryStatus: 'finished',
+      classification: { kind: 'comic', sub: 'shoujo', genres: ['romance', 'comedy'], themes: ['school'], status: 'releasing' } }),
+    bookItem({ id: 'n', title: 'N', language: 'ja', source: 'syosetu', format: 'web', author: '北原', publicationYear: 2023, lastOpenedAt: NOW - 5,
+      classification: { kind: 'novel', sub: 'webNovel', genres: ['fantasy'], themes: ['magic'], status: 'finished' } }),
+    bookItem({ id: 'l', title: 'L', languages: 'en', source: 'local', format: 'epub', author: 'Emma', publicationYear: 2010, libraryStatus: 'playing',
+      classification: { kind: 'novel', sub: 'lightNovel', genres: ['mystery', 'fantasy'], themes: ['school', 'magic'], status: 'hiatus' } })
+  ];
+  return { items, ...await import('../web/library-filters.js') };
+}
+
+test('作品库筛选：四种作品各维度的值和计数，类型决定可用维度，书的出版状态独立于手动进度', async () => {
+  const { items, libraryFilterOptions, passesFilters } = await fixtures();
+  const kinds = {
+    gal: { releaseYear: '2010', genres: 'mystery', themes: 'school', libraryStatus: 'playing', installed: 'yes', source: 'steam', language: 'zh', brand: 'p1', play: 'recent', time: '1', engine: 'Unity', length: '3', chinese: 'yes', year: '2010', adapt: 'pending' },
+    otome: { releaseYear: '1999', genres: 'romance', themes: 'magic', libraryStatus: 'unplayed', installed: 'no', source: 'manual', language: 'en', brand: 'p2', play: 'never', time: '0', engine: 'KiriKiri', length: '2', chinese: 'no', year: '1990', adapt: 'pending' },
+    comic: { sub: 'shoujo', releaseYear: '2010', genres: 'comedy', themes: 'school', libraryStatus: 'finished', source: 'hosted', language: 'zh', author: '北原', publication: 'releasing', format: 'comic', availability: 'local', play: 'never' },
+    novel: { sub: 'webNovel', releaseYear: '2023', genres: 'fantasy', themes: 'magic', libraryStatus: 'unmarked', source: 'syosetu', language: 'ja', author: '北原', publication: 'finished', format: 'web', availability: 'web', play: 'recent' }
+  };
+  for (const [kind, expected] of Object.entries(kinds)) {
+    const state = { kind: [kind] };
+    const { total, facets } = libraryFilterOptions(items, state, { labels, now: NOW });
+    assert.equal(total, kind === 'novel' ? 2 : 1);
+    assert.equal(facets[0].key, 'kind');
+    assert.deepEqual(Object.fromEntries(facets[0].options.map(o => [o.key, o.count])), { gal: 1, otome: 1, comic: 1, novel: 2 });
+    assert.deepEqual(facets.slice(1).map(f => f.key).sort(), Object.keys(expected).sort(), kind);
+    assert.deepEqual(facets.find(f => f.key === 'libraryStatus').options.map(o => o.key), ['unmarked', 'unplayed', 'playing', 'finished']);
+    for (const [facet, value] of Object.entries(expected)) {
+      const option = facets.find(f => f.key === facet).options.find(o => o.key === value);
+      assert.ok(option?.name, kind + ' ' + facet + ' ' + value);
+      const matched = items.filter(item => passesFilters(item, { ...state, [facet]: [value] }, NOW));
+      assert.ok(matched.length > 0, kind + ' ' + facet);
+      assert.equal(option.count, matched.length, kind + ' ' + facet);
+    }
+  }
+});
+
+test('作品库筛选：同维度多选、跨维度交集、清空，旧年代和空结果中已选的值仍能用', async t => {
+  const { items, libraryFilterOptions, passesFilters, applyFilters, toggleFilter, removeFilter, filterSnapshot, clearFilters } = await fixtures();
+  t.after(clearFilters);
+  const ids = state => items.filter(item => passesFilters(item, state || filterSnapshot(), NOW)).map(item => item.id);
+  applyFilters({ kind: ['gal', 'comic', 'novel'], releaseYear: ['2010', '2023'], genres: ['romance'], themes: ['school'] });
+  assert.deepEqual(ids(), ['g', 'book:m']);
+  const saved = filterSnapshot();
+  toggleFilter('genres', 'comedy');
+  assert.deepEqual(ids(), ['book:m']);
+  toggleFilter('genres', 'comedy');
+  toggleFilter('language', 'en');
+  assert.deepEqual(ids(), []);
+  const empty = libraryFilterOptions(items, filterSnapshot(), { labels, now: NOW });
+  assert.equal(empty.total, 0);
+  assert.equal(empty.facets.find(f => f.key === 'language').options.find(o => o.key === 'en').selected, true);
+  removeFilter('language', 'en');
+  toggleFilter('themes', 'crime');
+  assert.deepEqual(ids(), ['g']);
+  assert.deepEqual(ids(saved), ['g', 'book:m'], '动态收藏夹的快照不随全局筛选修改');
+  applyFilters({ year: ['1990'] });
+  assert.deepEqual(ids(), ['o']);
+  clearFilters();
+  assert.equal(ids().length, 5);
+  assert.equal(libraryFilterOptions(items, {}, { labels, now: NOW }).facets.find(f => f.key === 'language').options.find(o => o.key === 'zh').count, 2, '同一游戏的简体繁体只计一部');
+});
+
+test('作品库筛选：合并版本按书计数，组合条件不能跨语言版本拼接，分类名和选项随语言切换', async () => {
+  const { bookItem } = await import('../web/library-items.js');
+  const { libraryFilterOptions, passesFilters } = await fixtures();
+  const classification = { kind: 'comic', sub: 'shounen', status: 'releasing', genres: ['sports'], themes: ['school'] };
+  const item = bookItem({ id: 'm', title: 'M', author: '北原', classification, classifications: [classification, classification], editions: [
+    { language: 'ja', publicationYear: 2002, source: 'local', format: 'epub', canOpenDirectory: true },
+    { language: 'zh', publicationYear: 2006, source: 'hosted', format: 'pdf', canOpenDirectory: true }
+  ] });
+  assert.equal(passesFilters(item, { language: ['zh'], releaseYear: ['2002'] }), false);
+  assert.equal(passesFilters(item, { language: ['zh'], releaseYear: ['2006'] }), true);
+  for (const locale of ['zh', 'en', 'ja']) {
+    const { total, facets } = libraryFilterOptions([item], { kind: ['comic'], language: ['zh', 'ja'] }, { labels, locale });
+    const choices = key => facets.find(f => f.key === key).options;
+    assert.equal(total, 1);
+    assert.equal(choices('author')[0].count, 1);
+    assert.equal(choices('sub')[0].name, labels.books.sub.comic.shounen[locale]);
+    assert.equal(choices('genres')[0].name, labels.books.genres.sports[locale]);
+    assert.equal(choices('publication')[0].name, labels.books.status.releasing[locale]);
+    assert.deepEqual(choices('releaseYear').map(o => [o.key, o.count]), [['2006', 1], ['2002', 1]]);
+    assert.ok(facets.every(f => f.name && f.options.every(option => option.name)));
+  }
+});
+
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+
+test('作品库浮层：恢复四类筛选，组合条件能重载、清空、保存动态收藏夹，标记后成员和计数随之变化', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+  const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-facets-ui-')), root = path.join(temp, 'root');
+  const db = openStore(root);
+  let edge, server, service;
+  t.after(async () => {
+    await edge?.stop(); server?.close(); await service?.stop().catch(() => {}); db.close();
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  });
+  for (const [i, year] of [2010, 2003, 2015, 2020, 2025, 2019, 1999].entries()) {
+    const vndbId = 'v90000' + i;
+    db.prepare('INSERT INTO games(id,title,original,source) VALUES(?,?,?,?)').run('sample-' + i, 'G' + i, JSON.stringify({ library: { vndbId, engine: 'Unity' } }), 'steam');
+    require('../services/game-metadata.cjs').save(db, { id: vndbId, released: String(year), languages: ['ja'], developers: [{ id: 'p1', name: '朝風' }],
+      tags: [96, i === 6 ? 542 : 48].map(tag => ({ id: 'g' + tag, rating: 2.8, spoiler: 0, lie: false, category: 'cont' })) });
+  }
+  for (const [id, kind, sub, language] of [['novel-a', 'novel', 'webNovel', 'ja'], ['novel-b', 'comic', 'shoujo', 'zh']]) {
+    db.prepare('INSERT INTO novels(id,title,author,languages,added_at,original,source) VALUES(?,?,?,?,?,?,?)')
+      .run(id, id, '北原', language, NOW, JSON.stringify({ year: '2010' }), kind === 'novel' ? 'syosetu' : 'local');
+    db.prepare('INSERT INTO novel_classification(novel_id,file_kind,facets,updated_at) VALUES(?,?,?,?)')
+      .run(id, kind, JSON.stringify({ sub: { [kind]: sub }, genres: ['romance'], themes: ['school'], status: 'releasing' }), NOW);
+  }
+  fs.writeFileSync(path.join(root, 'data', 'ui-state.json'), JSON.stringify({ 'megulit-library-filters': JSON.stringify({ kind: ['comic'], sub: ['shoujo'] }) }));
+  service = startService(root);
+  const real = service.call;
+  service.call = (r, ms) => r.action === 'novel_shelf' ? Promise.resolve(library.shelf(db, root))
+    : r.action === 'library_scan' ? Promise.resolve({ added: 0 })
+    : r.action === 'remote_game_library' ? Promise.resolve(r.operation === 'search' ? { items: [], done: true, errors: [] } : { groups: [], done: true, total: 0, completed: 0 })
+    : real(r, ms);
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.setItem('megulit.startupNoticeShown','1');localStorage.setItem('megulit-onboarding',JSON.stringify({seen:true}))" });
+  const { evaluate } = edge;
+  const until = async (condition, what) => {
+    for (let i = 0; i < 100; i++) { if (await evaluate(condition).catch(() => false)) return; await sleep(200); }
+    assert.fail('没有等到' + what + '，当前结果 ' + await evaluate(cards));
+  };
+  const cards = "[...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).sort().join()";
+  const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
+  const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
+  const select = (facet, key) => evaluate(`${option(facet, key)}.click();1`);
+  const enter = async () => {
+    await until('!!window.__megulitTest && !document.querySelector(".lm-main")', '主页加载完成');
+    await evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
+  };
+  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
+  await enter();
+  await until(`${cards}==='novel-b'`, '从临时数据恢复少女漫画筛选');
+  await click('.field-search .lf-toggle');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.lm-filters [data-filter-facet=kind]')].map(n=>[n.dataset.filterKey,Number(n.querySelector('small').textContent)])`),
+    [['gal', 0], ['otome', 0], ['novel', 0], ['comic', 1]]);
+  assert.equal(await evaluate(`${option('sub', 'shoujo')}.querySelector('span').textContent`), '少女');
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=engine]')"), false);
+  await click('.lm-ffoot [data-chips-clear]');
+  await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
+  await select('kind', 'gal');
+  assert.equal(await evaluate(`${option('kind', 'otome')}.querySelector('small').textContent`), '1');
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=author]')"), false);
+  await click('.lm-filters [data-more-options=releaseYear]');
+  await select('releaseYear', '2003');
+  assert.equal(await evaluate(cards), 'sample-1', '展开年份后可选最早的一年');
+  await select('brand', 'p1');
+  await select('language', 'ja');
+  await select('installed', 'no');
+  assert.equal(await evaluate("document.querySelector('.lm-total').textContent"), '1 部符合');
+  await click('.lm-ffoot [data-chips-clear]');
+  for (const [key, value] of [['kind', 'comic'], ['kind', 'novel'], ['releaseYear', '2010'], ['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
+  assert.equal(await evaluate(cards), 'novel-a,novel-b');
+  const saved = JSON.parse(await evaluate("localStorage.getItem('megulit-library-filters')"));
+  assert.deepEqual(saved.kind, ['comic', 'novel']);
+  assert.deepEqual(saved.releaseYear, ['2010']);
+  await edge.send('Page.reload', { ignoreCache: true });
+  await enter();
+  await until(`${cards}==='novel-a,novel-b'`, '重载仍按组合筛选');
+  await click('.field-search .lf-toggle');
+  await click('[data-save-dynamic]');
+  await evaluate("(()=>{const input=document.querySelector('.lm-ffoot input');input.value='待标记的书';input.form.requestSubmit();return 1;})()");
+  await until("!!document.querySelector('.lm-group [data-open-folder]')", '保存动态收藏夹');
+  const state = await real({ action: 'library_collections' });
+  assert.deepEqual(state.collections[0].rules.filters, saved);
+  await click('.lm-chips [data-chips-clear]');
+  await click('.lm-group [data-open-folder]');
+  await until(`${cards}==='novel-a,novel-b'`, '打开动态收藏夹');
+  await click('.field-search .lf-toggle');
+  assert.equal(await evaluate("document.querySelector('.lm-total').textContent"), '2 部符合', '范围内计数不包含文件夹外的作品');
+  await click('.field-search .lf-toggle');
+  await evaluate(`document.querySelector('.lm-grid [data-drag="book:novel-a"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+    document.querySelector('.lm-menu [data-menu=status]').click();document.querySelector('.lm-menu [data-menu=playing]').click();1`);
+  await until(`${cards}==='novel-b'`, '改为在读后从待标记的动态收藏夹移出');
+  await click('.field-search .lf-toggle');
+  assert.equal(await evaluate("document.querySelector('.lm-total').textContent"), '1 部符合');
+});
