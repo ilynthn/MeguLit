@@ -247,6 +247,38 @@ test('CLANNAD（克兰娜德）旧行距下方剩 31.875 px 时仍能放一行�
   await scrollBothWays(page, output, long);
 });
 
+test('ファタモルガーナの館（海市蜃楼之馆）第 40 句的译文留在两行日文下方', {skip: !findBrowser()}, async t => {
+  // Same build, saved style and client as the Cardinal dialogue replay. Show the entire second row before measuring.
+  const exeSha256 = '17b5941ae0fe1e46894c34e7f1c5bae9a2ef7cdc85fb490c52e305e2c84bde42';
+  const profile = Profiles.profileFor({exe: 'fata_jp.exe', exeSha256});
+  const prefs = require('./fixtures/games/fata-morgana/owner-20261121/data/config/game-style-profiles.json').entries[exeSha256].prefs;
+  const layout = {clientX: 462, clientY: 264, clientWidth: 804, clientHeight: 604, readerX: 535, readerY: 782,
+    readerWidth: 731, readerHeight: 163, workBottom: 1040, surfaceWidth: 1920, surfaceHeight: 1079};
+  const {page, show} = await reader(t, profile, layout, {...prefs, typewriter: false});
+  await page.evaluate(() => {
+    const b = window.__megulitChinese;
+    b.localTokenize = async () => [];
+    b.textPlaceMode({on: true, game: window.MeguLitProfile.data.gameKey});
+  });
+  const jp = '声の主は「あなた」の傍らにそっとしゃがみ、翠色の瞳で見上げていたのだから。';
+  await show([jp, '中文：' + jp]);
+  await page.waitForFunction(() => document.querySelector('.megulit-hook-reader.megulit-dialogue-band'));
+  await page.evaluate(() => Promise.allSettled(document.querySelector('.megulit-hook-reader').getAnimations({subtree: true})
+    .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished)));
+  const m = await view(page);
+  t.diagnostic(JSON.stringify(m));
+  const bottom = layout.clientY + layout.clientHeight;
+  assert.equal(m.lines, 2);
+  assert.ok(m.top >= m.jpBottom && m.inkTop >= m.jpBottom, 'the complete Japanese line must stay above its translation');
+  assert.ok(m.height >= m.pitch - .1 && m.max <= 1 && m.bottom <= bottom && m.inkBottom <= bottom);
+  await page.evaluate(() => window.__megulitChinese.applyGalPreferences({translationAutoShrink: false}, {persist: false}));
+  const fixed = await view(page);
+  assert.ok(Math.abs(fixed.jpBottom - m.jpBottom) < .1, 'translation changes must not move the Japanese');
+  assert.ok(fixed.size > m.size && fixed.top >= fixed.jpBottom && fixed.bottom <= bottom);
+  assert.ok(Math.abs(fixed.height - fixed.pitch) < .1, 'one full-size row still fits inside the client');
+  hint(fixed, true);
+});
+
 test('a multi-paragraph OCR notice scrolls as one surface, with the same fade and wheel ownership', {skip: !findBrowser()}, async t => {
   const {page, show} = await reader(t, kernel, {...anyLayout, clientHeight: 320, readerY: 180}, {...defaults, translationAutoShrink: false});
   const selector = '.megulit-hook-reader.megulit-ocr-notice';
