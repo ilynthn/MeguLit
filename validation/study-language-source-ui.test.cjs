@@ -156,5 +156,66 @@ test('launch dialog: a missing study language, the download sites, two confirmat
     await click('[data-ss=model]');
     await until(`!!document.querySelector('[data-study-source] .lm-panel')`);
     assert.equal(await d.evaluate(`document.querySelector('dialog[open]').hasAttribute('data-source-wide')`), true);
+
+    /* the contract of #2390, state by state */
+    const view = () => d.evaluate(`document.querySelector('[data-study-source]').dataset.view`);
+    const offer = { status: 'available', candidates: [{ title: 'English Patch', language: 'en', site: 'shinnku', size: 186 * MB, source: 'patch', token: 'c3' }] };
+    const toConfirm = async () => { await click('[data-ss=search]'); await until(`document.querySelector('[data-study-source]').dataset.view==='results'`); await click('[data-ss=confirm]'); };
+
+    /* checking arrives as an event while the search runs; a slower earlier reply never paints over a newer search */
+    await open();
+    let release = null, searches = 0;
+    st.source = req => req.operation !== 'search' ? null : ++searches === 1 ? new Promise(done => { release = done; }) : { status: 'no-match', reason: 'no-result' };
+    await click('[data-ss=search]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='searching'`);
+    assert.match((await region()).text, /先核对本机已有的剧本/);
+    const gameId = calls.filter(c => c[1].operation === 'search').at(-1)[1].id;
+    await d.evaluate(`import('./study-language-source.js').then(m=>{m.studyLanguageEvent('language-source',${JSON.stringify({ id: gameId, language: 'en', mode: 'learn', status: 'checking' })});return 1})`);
+    await until(`/只发送作品的公开信息/.test(document.querySelector('[data-study-source]').textContent)`);
+    await click('[data-ss=notice]'); await click('[data-ss=search]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='none'`);
+    release(offer);
+    await sleep(600);
+    assert.equal(await view(), 'none');
+
+    /* the service still wants the yes: the same confirmation comes back, nothing starts */
+    await open();
+    st.source = req => req.operation === 'search' ? offer : req.operation === 'download' ? { status: 'available', reason: 'confirmation' } : null;
+    await toConfirm(); await click('[data-ss=download]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='confirm'&&!document.querySelector('[data-ss=download]').disabled`);
+
+    /* installed without canDelete: no second question, nothing to delete */
+    await open();
+    st.source = req => req.operation === 'search' ? offer : job({ status: 'installed', step: 'write', received: 186 * MB, canDelete: false });
+    await toConfirm(); await click('[data-ss=download]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);
+    assert.ok(!(await region()).buttons.some(b => /删除/.test(b)));
+
+    /* kept because something changed is not a cancellation */
+    await open();
+    st.source = req => req.operation === 'search' ? offer : req.operation === 'download' ? job({ status: 'downloading' }) : job({ status: 'kept', reason: 'changed', received: 186 * MB });
+    await toConfirm(); await click('[data-ss=download]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='kept'`);
+    assert.match((await region()).text, /有变化/); assert.doesNotMatch((await region()).text, /取消/);
+
+    /* after a restart the job is gone and status answers from the game folder (no token): follow that answer */
+    await open();
+    st.source = req => req.operation === 'search' ? offer : req.operation === 'download' ? job({ status: 'downloading' }) : { status: 'installed', source: 'patch' };
+    await toConfirm(); await click('[data-ss=download]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='ready'`);
+
+    /* a busy download for this work is said as such, without a failed step */
+    await open();
+    st.source = req => req.operation === 'search' ? offer : { status: 'failed', reason: 'busy' };
+    await toConfirm(); await click('[data-ss=download]');
+    await until(`document.querySelector('[data-study-source]').dataset.view==='busy'`);
+    assert.deepEqual((await region()).steps, []);
+
+    /* no known source language yet: no guess at Japanese, the trial waits */
+    Object.assign(inventory, { current: null, scriptLanguages: [] });
+    await open();
+    r = await region();
+    assert.deepEqual(r.buttons, ['去下载站找']);
+    assert.match(r.text, /还没认出游戏原文是哪种语言/);
   } finally { await d.close(); }
 });

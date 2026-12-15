@@ -13,7 +13,9 @@ const WORDS = {
     missingText: n => `可以去下载站找${n}版，先找补丁再找整包；也可以用你的翻译设置先试译几句，看看效果。`,
     seenText: (n, s) => `游戏里读到的是${s}台词，没有对应的${n}。可以去下载站找${n}版，或者用你的翻译设置试译。`,
     search: '去下载站找', trial: '用我的翻译设置试译', back: '返回', retry: '重新查找', close: '完成',
-    sitesKicker: '下载站', searching: n => `正在找${n}版…`, searchingText: '只发送作品的公开信息（VNDB 或 Steam 编号），不发送游戏文件和台词。',
+    noSource: '还没认出游戏原文是哪种语言，读到几句台词后就能试译。',
+    sitesKicker: '下载站', searching: n => `正在找${n}版…`, checkingLocal: '先核对本机已有的剧本，再查下载站目录。', searchingText: '只发送作品的公开信息（VNDB 或 Steam 编号），不发送游戏文件和台词。',
+    busyText: '等这次下载结束后再来查。',
     found: n => `下载站 · 找到 ${n} 个`, pick: n => `选一个${n}版本`, patch: '补丁', edition: '整包', unknownSize: '大小未标注',
     editionNote: '没有找到补丁，下面是完整的游戏包；MeguLit 只从里面取剧本，不安装游戏。',
     verifyNote: '下载后才核对是不是你的这个版本；对不上就不写入。', partial: '有的下载站没有连上，结果可能不全。',
@@ -51,7 +53,7 @@ const WORDS = {
       coverage: 'MeguLit 还核对不了这个引擎、这个版本的剧本，下载来的剧本没法确认每一句都对得上。可以先试译。',
       'read-only': '这个版本的剧本只能读取，没法确认写入后游戏能正常运行。可以先试译。',
       changed: '游戏文件在查找途中有变化，请重新查找。',
-      'not-local': '游戏文件夹里没有这种语言的剧本。'
+      'not-local': '本机没有找到这种语言的剧本，可以去下载站找。'
     },
     installedKicker: '已就绪', installedTitle: n => `${n}剧本已经装好`,
     trialKicker: (s, t) => `试译 · ${s} → ${t}`, trialTitle: '先用几句内置样例看看效果',
@@ -70,7 +72,9 @@ const WORDS = {
     modelText: '只列出支持这个方向、你的电脑能跑的模型。部署后会先试译样例，全部通过才换上，否则保留原来的设置。',
     modelSteps: { checking: '检查', downloading: '下载模型', verifying: '校验', runtime: '运行库', starting: '启动', trial: '试译' },
     modelReady: m => `已换成 ${m}，翻译设置已保存。`, modelFail: '部署没有完成，原来的翻译设置保持不变。',
+    modelBusy: '已经有一个模型在部署，等它结束再选。', modelCancelled: '已取消部署，原来的翻译设置保持不变。',
     modelWhy: {
+      MODEL_SETTINGS_CHANGED: '部署期间翻译设置被改过，为了不覆盖你的改动，没有换上新模型。',
       MODEL_CAPACITY: '这台电脑的显存或内存不够跑这个模型。', MODEL_PORT: '本机翻译端口被别的程序占用了。', MODEL_DOWNLOAD: '模型下载失败。',
       MODEL_INTEGRITY: '模型文件校验没有通过。', MODEL_START: '模型没能启动。', MODEL_TRIAL: '样例试译没有通过。', MODEL_DIRECTION: '这个模型不支持这个方向。',
       MODEL_RESTORE: '恢复原来的本机模型时出错，请在「设置 → 翻译」里检查。', other: '部署中途出错。'
@@ -82,7 +86,9 @@ const WORDS = {
     missingText: n => `Look for a ${n} release on the download sites, patches first, then full packages. Or try your translation settings on a few lines first.`,
     seenText: (n, s) => `The game shows ${s} lines with no ${n} to match. Look for a ${n} release on the download sites, or try your translation settings.`,
     search: 'Search download sites', trial: 'Try my translation settings', back: 'Back', retry: 'Search again', close: 'Done',
-    sitesKicker: 'Download sites', searching: n => `Looking for a ${n} release…`, searchingText: 'Only the work’s public details (its VNDB or Steam ID) are sent. Your game files and lines are not.',
+    noSource: 'MeguLit has not yet worked out which language the game text is in. Once a few lines have been read, you can try a translation.',
+    busyText: 'Search again once that download has finished.',
+    sitesKicker: 'Download sites', searching: n => `Looking for a ${n} release…`, checkingLocal: 'Checking the scripts already on this computer first, then the download site listings.', searchingText: 'Only the work’s public details (its VNDB or Steam ID) are sent. Your game files and lines are not.',
     found: n => `Download sites · ${n} found`, pick: n => `Choose a ${n} release`, patch: 'Patch', edition: 'Full package', unknownSize: 'Size not listed',
     editionNote: 'No patch was found, so these are full game packages. MeguLit only takes the script out of them and installs nothing.',
     verifyNote: 'Whether it matches your release is checked after the download. If it does not, nothing is written.', partial: 'Some download sites could not be reached, so this list may be incomplete.',
@@ -120,7 +126,7 @@ const WORDS = {
       coverage: 'MeguLit cannot yet check scripts for this engine and release, so a downloaded script could not be matched line by line. Try your translation settings.',
       'read-only': 'This release’s script can only be read; MeguLit cannot confirm the game still runs with a new one. Try your translation settings.',
       changed: 'The game files changed during the search. Search again.',
-      'not-local': 'The game folder has no script in this language.'
+      'not-local': 'No script in this language was found on this computer. You can search the download sites.'
     },
     installedKicker: 'Ready', installedTitle: n => `${n} script installed`,
     trialKicker: (s, t) => `Trial · ${s} → ${t}`, trialTitle: 'Try a few built-in sample lines first',
@@ -139,7 +145,9 @@ const WORDS = {
     modelText: 'Only models that support this direction and fit this computer are listed. After setup the sample lines are translated; the model is switched in only if all of them pass, otherwise your settings stay as they were.',
     modelSteps: { checking: 'Check', downloading: 'Download', verifying: 'Verify', runtime: 'Runtime', starting: 'Start', trial: 'Trial' },
     modelReady: m => `Switched to ${m}. Translation settings saved.`, modelFail: 'Setup did not finish. Your translation settings stay as they were.',
+    modelBusy: 'Another model is being set up. Choose once it has finished.', modelCancelled: 'Setup cancelled. Your translation settings stay as they were.',
     modelWhy: {
+      MODEL_SETTINGS_CHANGED: 'Your translation settings changed during setup, so the new model was not switched in over your change.',
       MODEL_CAPACITY: 'This computer does not have enough video memory or memory for this model.', MODEL_PORT: 'Another program is using the local translation port.', MODEL_DOWNLOAD: 'The model download failed.',
       MODEL_INTEGRITY: 'The model file failed its check.', MODEL_START: 'The model did not start.', MODEL_TRIAL: 'The sample translation did not pass.', MODEL_DIRECTION: 'This model does not support this direction.',
       MODEL_RESTORE: 'Restoring your previous local model failed. Check Settings → Translation.', other: 'Something went wrong during setup.'
@@ -151,7 +159,9 @@ const WORDS = {
     missingText: n => `ダウンロードサイトで${n}版を探せます（パッチを先に、次に完全版）。翻訳設定で数行だけ試訳して確かめることもできます。`,
     seenText: (n, s) => `ゲームには${s}の台詞があり、対応する${n}がありません。ダウンロードサイトで${n}版を探すか、翻訳設定で試訳できます。`,
     search: 'ダウンロードサイトで探す', trial: '翻訳設定で試訳する', back: '戻る', retry: 'もう一度探す', close: '完了',
-    sitesKicker: 'ダウンロードサイト', searching: n => `${n}版を探しています…`, searchingText: '送るのは作品の公開情報（VNDB か Steam の ID）だけで、ゲームファイルや台詞は送りません。',
+    noSource: 'ゲームの原文が何語かまだ分かりません。台詞を何行か読み取ったあとで試訳できます。',
+    busyText: 'そのダウンロードが終わってから、もう一度探してください。',
+    sitesKicker: 'ダウンロードサイト', searching: n => `${n}版を探しています…`, checkingLocal: 'まずこのパソコンにある台本を確認し、次にダウンロードサイトの目録を調べます。', searchingText: '送るのは作品の公開情報（VNDB か Steam の ID）だけで、ゲームファイルや台詞は送りません。',
     found: n => `ダウンロードサイト · ${n} 件`, pick: n => `${n}版を選ぶ`, patch: 'パッチ', edition: '完全版', unknownSize: 'サイズ不明',
     editionNote: 'パッチが見つからなかったため、完全版のパッケージを表示しています。MeguLit は台本だけを取り出し、ゲームはインストールしません。',
     verifyNote: 'お使いの版と一致するかはダウンロード後に確認し、一致しなければ書き込みません。', partial: '一部のダウンロードサイトに接続できなかったため、結果が欠けている可能性があります。',
@@ -189,7 +199,7 @@ const WORDS = {
       coverage: 'このエンジン・この版の台本は MeguLit がまだ確認できず、ダウンロードした台本が一行ずつ一致するか確かめられません。翻訳設定で試訳してください。',
       'read-only': 'この版の台本は読み取りだけで、書き込んでもゲームが動くか確認できません。翻訳設定で試訳してください。',
       changed: '検索中にゲームファイルが変わりました。もう一度探してください。',
-      'not-local': 'ゲームフォルダにこの言語の台本がありません。'
+      'not-local': 'このパソコンにこの言語の台本は見つかりませんでした。ダウンロードサイトで探せます。'
     },
     installedKicker: '準備完了', installedTitle: n => `${n}の台本は導入済みです`,
     trialKicker: (s, t) => `試訳 · ${s} → ${t}`, trialTitle: 'まず内蔵の例文で試す',
@@ -208,7 +218,9 @@ const WORDS = {
     modelText: 'この方向に対応し、このパソコンで動くモデルだけを表示します。導入後に例文を試訳し、すべて通った場合だけ切り替えます。通らなければ設定は元のままです。',
     modelSteps: { checking: '確認', downloading: 'ダウンロード', verifying: '検証', runtime: 'ランタイム', starting: '起動', trial: '試訳' },
     modelReady: m => `${m} に切り替え、翻訳設定を保存しました。`, modelFail: '導入が完了しませんでした。翻訳設定は元のままです。',
+    modelBusy: '別のモデルを導入中です。終わってから選んでください。', modelCancelled: '導入を中止しました。翻訳設定は元のままです。',
     modelWhy: {
+      MODEL_SETTINGS_CHANGED: '導入中に翻訳設定が変更されたため、その変更を上書きしないよう新しいモデルには切り替えませんでした。',
       MODEL_CAPACITY: 'このパソコンの VRAM かメモリが足りません。', MODEL_PORT: 'ローカル翻訳のポートを別のプログラムが使っています。', MODEL_DOWNLOAD: 'モデルのダウンロードに失敗しました。',
       MODEL_INTEGRITY: 'モデルファイルの検証に失敗しました。', MODEL_START: 'モデルを起動できませんでした。', MODEL_TRIAL: '例文の試訳が通りませんでした。', MODEL_DIRECTION: 'このモデルはこの方向に対応していません。',
       MODEL_RESTORE: '元のローカルモデルに戻せませんでした。「設定 → 翻訳」を確認してください。', other: '導入の途中でエラーが起きました。'
@@ -234,11 +246,14 @@ let model = null;
 const jobKey = (id, language) => id + '\n' + language;
 export function studyLanguageEvent(kind, data) {
   if (!data || typeof data !== 'object') return;
-  if (kind === 'study-language-needed' && data.id && Array.isArray(data.languages)) {
-    const before = needs.get(data.id);
-    needs.set(data.id, { sourceLanguage: data.sourceLanguage, languages: [...new Set([...(before?.languages || []), ...data.languages])], at: Date.now() });
+  /* this region serves study mode only; play mode keeps its own launch check */
+  const learn = (data.mode ?? 'learn') === 'learn';
+  if (kind === 'study-language-needed' && learn && data.id && Array.isArray(data.languages)) {
+    /* targets is every language this launch still lacks; languages only the ones this event adds. An empty source waits for evidence: never guess Japanese */
+    const before = needs.get(data.id), seen = [...new Set([...(before?.languages || []), ...data.languages])];
+    needs.set(data.id, { sourceLanguage: data.sourceLanguage || before?.sourceLanguage || '', languages: Array.isArray(data.targets) && data.targets.length ? [...new Set(data.targets)] : seen, at: Date.now() });
   }
-  if (kind === 'language-source' && data.id && data.language && data.token) jobs.set(jobKey(data.id, data.language), data);
+  if (kind === 'language-source' && learn && data.id && data.language && data.token) jobs.set(jobKey(data.id, data.language), data);
   if (kind === 'study-model') model = data;
   bus.dispatchEvent(new CustomEvent('change', { detail: { kind, data } }));
 }
@@ -256,13 +271,15 @@ export function listenStudyLanguage(invoke) {
 /* ---------- the region ---------- */
 /* missing: the languages the folder lacks (one or two); sourceLanguage: the language the folder's script has.
    origin 'launch' (the launch dialog) or 'game' (the game page, after the game asked through study-language-needed). */
-export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escText, missing, sourceLanguage = 'ja', origin = 'launch', onInstalled = () => {}, onLayout = () => {}, toast = () => {} }) {
+export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escText, missing, sourceLanguage = '', origin = 'launch', onInstalled = () => {}, onLayout = () => {}, toast = () => {} }) {
   const w = WORDS[locale] || WORDS.zh, name = tag => languageName(tag, locale);
   const targets = [...new Set(missing)].slice(0, 2), lang = targets[0], names = targets.map(name).join(locale === 'en' ? ' and ' : '・');
   const box = document.createElement('section');
   box.className = 'study-source'; box.dataset.studySource = ''; box.setAttribute('aria-live', 'polite');
   host.append(box);
-  let gone = false, timer = 0, picker = null, view = '', chosen = null, offered = [], sites = null, job = null, lastModelStep = 'checking';
+  let gone = false, timer = 0, picker = null, view = '', chosen = null, offered = [], sites = null, job = null, lastModelStep = 'checking', asked = 0;
+  /* the trial needs a known source language; until the game shows one, only the download sites are offered */
+  const trialButton = () => sourceLanguage ? button(w.trial, 'trial') : '';
   /* sentences of one message: a space between them in English only */
   const join = parts => parts.filter(Boolean).join(locale === 'en' ? ' ' : '');
 
@@ -281,11 +298,12 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
 
   function notice() {
     stopPicker();
-    const seen = needs.get(id);
+    const seen = needs.get(id), from = seen?.sourceLanguage || sourceLanguage;
     paint('notice', {
       kicker: w.missingKicker, title: w.missingTitle(names),
-      text: esc(origin === 'game' && seen ? w.seenText(names, name(seen.sourceLanguage || sourceLanguage)) : w.missingText(names)),
-      actions: button(w.search, 'search') + button(w.trial, 'trial')
+      text: esc(origin === 'game' && seen && from ? w.seenText(names, name(from)) : w.missingText(names)),
+      body: sourceLanguage ? '' : `<p class="ss-note">${esc(w.noSource)}</p>`,
+      actions: button(w.search, 'search') + trialButton()
     });
   }
 
@@ -297,26 +315,33 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     return (sites = new Map(list.map(s => [s.id, (s.hosts && s.hosts[0]) || s.name || s.id])));
   }
   async function search() {
-    paint('searching', { kicker: w.sitesKicker, title: w.searching(name(lang)), text: esc(w.searchingText), body: '<div class="ss-wait" aria-hidden="true"><i></i></div>', actions: button(w.back, 'notice') });
+    /* each lookup supersedes the last one on the service; here too, so a slow earlier reply never paints over a newer one */
+    const mine = ++asked;
+    chosen = null; offered = [];
+    paint('searching', { kicker: w.sitesKicker, title: w.searching(name(lang)), text: esc(w.checkingLocal), body: '<div class="ss-wait" aria-hidden="true"><i></i></div>', actions: button(w.back, 'notice') });
     let result;
     try { result = await call('search'); } catch { result = { status: 'failed', reason: 'catalog' }; }
-    if (gone || view !== 'searching') return;
+    if (gone || mine !== asked || view !== 'searching') return;
     if (result.status === 'consent') {
+      /* not agreed yet, or withdrawn while the lookup ran: ask, and look again only on a yes */
       const { askSiteConsent } = await import('./remote-games.js');
-      if (await askSiteConsent({ api, locale })) return search();
-      return notice();
+      const yes = await askSiteConsent({ api, locale });
+      if (gone || mine !== asked) return;
+      return yes ? search() : notice();
     }
     outcome(result);
   }
   function outcome(result) {
-    const again = button(w.retry, 'search'), trial = button(w.trial, 'trial');
+    const again = button(w.retry, 'search'), trial = trialButton();
     if (result.status === 'available' && result.candidates?.length) return results(result);
     if (result.status === 'installed' || result.status === 'local') return ready(result);
+    if (result.status === 'failed' && result.reason === 'busy') return paint('busy', { kicker: w.sitesKicker, title: w.failWhy.busy, text: esc(w.busyText), actions: button(w.back, 'notice') + trial });
     if (result.status === 'failed') return paint('offline', { kicker: w.noneKicker, title: w.offlineTitle, text: esc(w.offlineText), actions: again + trial });
     if (result.status === 'no-match' && result.reason === 'not-verified') return paint('unsure', { kicker: w.noneKicker, title: w.unsureTitle, text: esc(w.unsureText), actions: again + trial });
     if (result.status === 'no-match') return paint('none', { kicker: w.noneKicker, title: w.noneTitle(name(lang)), text: esc(w.noneText(name(lang))), actions: again + trial });
-    const why = w.locked[result.reason] || w.locked.coverage;
-    paint('locked', { kicker: w.lockedKicker, title: w.lockedTitle, text: esc(why), actions: (result.reason === 'changed' ? again : button(w.back, 'notice')) + trial });
+    /* unverified: the local check cannot vouch for this script yet. That never means the work exists in one language only */
+    const why = w.locked[result.reason] || w.locked.coverage, searchable = ['changed', 'not-local'].includes(result.reason);
+    paint('locked', { kicker: w.lockedKicker, title: result.reason === 'not-local' ? w.missingTitle(name(lang)) : w.lockedTitle, text: esc(why), actions: (searchable ? again : button(w.back, 'notice')) + trial });
   }
   async function results(result) {
     const names = await siteNames();
@@ -347,7 +372,9 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     try { result = await call('download', { token: chosen.token, confirmed: true }); } catch { result = { status: 'failed', reason: 'download' }; }
     if (gone) return;
     if (result.token) { job = result; jobs.set(jobKey(id, lang), result); return progress(); }
-    if (result.status === 'failed') return failed(result);
+    /* the service still wants the yes: stay on the same candidate and ask again */
+    if (result.status === 'available' && result.reason === 'confirmation') return confirmDownload();
+    if (result.status === 'failed' && result.reason !== 'busy') return failed(result);
     outcome(result);
   }
 
@@ -362,7 +389,9 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     if (!job || gone) return;
     /* the store follows what this region learned, so a region opened later starts from here */
     if (job.token) jobs.set(jobKey(id, lang), job);
-    if (job.status === 'installed') return cleanup();
+    /* only an installed job that the service says can be cleaned asks the second question */
+    if (job.status === 'installed') return job.canDelete === true ? cleanup() : installed();
+    if (job.status === 'cleaned') return cleaned();
     if (job.status === 'failed' || job.status === 'kept') return failed(job);
     const step = stepOf(job), p = job.total > 0 ? Math.min(100, Math.floor(job.received / job.total * 100)) : 0;
     const bar = step === 'download' ? `<div class="ss-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><span><i style="width:${p}%"></i></span><small>${esc(job.total ? w.of(bytes(job.received, locale) || '0 B', bytes(job.total, locale)) : '')}</small></div>` : '';
@@ -377,8 +406,16 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   }
   async function poll() {
     if (gone || !job) return;
-    try { const next = await call('status', { token: job.token }); if (next?.token === job.token || next?.status) job = { ...job, ...next }; } catch { /* the event or the next poll tells */ }
-    if (!gone && ['progress', 'cleanup'].includes(view)) progress();
+    let next = null;
+    try { next = await call('status', { token: job.token }); } catch { /* the event or the next poll tells */ }
+    if (gone || !job || !['progress', 'cleanup'].includes(view)) return;
+    if (next?.token === job.token) job = { ...job, ...next };
+    else if (next?.status && !next.token) {
+      /* the service no longer holds this job (it restarted): it answered from the game folder instead */
+      jobs.delete(jobKey(id, lang)); job = null;
+      return outcome(next);
+    }
+    progress();
   }
   function cleanup() {
     const size = bytes(job.total, locale);
@@ -394,24 +431,40 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     if (gone) return;
     const size = bytes(job.total, locale);
     jobs.delete(jobKey(id, lang));
-    if (result.status === 'cleaned') return paint('cleaned', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(size ? w.cleanedText(size) : ''), actions: button(w.close, 'done') });
+    if (result.status === 'cleaned') return cleaned();
     paint('kept', { kicker: w.keptKicker, tone: 'warn', title: w.keptTitle, text: esc(join([w.keptChanged, w.where])), actions: button(w.close, 'done') });
+  }
+  function cleaned() {
+    const size = bytes(job?.total, locale);
+    jobs.delete(jobKey(id, lang));
+    paint('cleaned', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(size ? w.cleanedText(size) : ''), actions: button(w.close, 'done') });
+  }
+  /* written and checked, but nothing the service would let us delete (an install found again after a restart, or files it no longer vouches for) */
+  function installed() {
+    jobs.delete(jobKey(id, lang));
+    paint('ready', { kicker: w.installedKicker, title: w.installedTitle(name(lang)), body: stepList(STEPS, w.steps, 'done'), actions: button(w.close, 'done') });
+    onInstalled(lang);
   }
   function ready() {
     paint('ready', { kicker: w.installedKicker, title: w.installedTitle(name(lang)), actions: button(w.close, 'done') });
     onInstalled(lang);
   }
   function failed(result) {
-    const reason = result.reason === 'cancelled' || result.status === 'kept' ? 'cancelled' : result.reason || 'download';
-    const cancelled = reason === 'cancelled', left = (result.received > 0 || result.step && result.step !== 'download');
     jobs.delete(jobKey(id, lang));
-    const step = stepOf({ ...result, status: '' });
+    const left = result.received > 0 || (result.step && result.step !== 'download');
+    if (result.status === 'kept') {
+      /* kept: cancelled, or the clean-up was not confirmed, or its conditions no longer hold. Nothing was deleted either way */
+      if (result.reason === 'cancelled') return paint('failed', { kicker: w.cancelledKicker, title: w.cancelledTitle, text: esc(join([w.failWhy.cancelled, w.untouched, left ? w.where : ''])), actions: button(w.retry, 'search') + trialButton() });
+      return paint('kept', { kicker: w.keptKicker, tone: 'warn', title: w.keptTitle, text: esc(join([result.reason === 'changed' ? w.keptChanged : w.keptText, w.where])), actions: button(w.close, 'done') });
+    }
+    const reason = result.reason || 'download', step = stepOf({ ...result, status: '' });
+    /* a job that ran shows where it stopped; a refusal before any job (the game changed under the candidate) has no steps to show */
     paint('failed', {
-      kicker: cancelled ? w.cancelledKicker : w.failKicker, tone: cancelled ? '' : 'error',
-      title: cancelled ? w.cancelledTitle : w.failTitle(w.steps[step]),
-      body: cancelled ? '' : stepList(STEPS, w.steps, step, true),
-      text: esc(join([w.failWhy[reason] || w.failWhy.download, w.untouched, left ? w.where : ''])),
-      actions: button(w.retry, 'search') + button(w.trial, 'trial')
+      kicker: w.failKicker, tone: 'error',
+      title: result.token ? w.failTitle(w.steps[step]) : w.failWhy[reason] || w.failWhy.download,
+      body: result.token ? stepList(STEPS, w.steps, step, true) : '',
+      text: esc(join([result.token ? w.failWhy[reason] || w.failWhy.download : '', w.untouched, left ? w.where : ''])),
+      actions: button(w.retry, 'search') + trialButton()
     });
   }
 
@@ -462,9 +515,19 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     const host = box.querySelector('.ss-model-progress');
     if (!host) return;
     if (state.status === 'ready') return modelReady(state);
-    if (state.status === 'failed' || state.status === 'cancelled') {
+    /* busy: another deployment holds the slot, nothing started. unknown: the token is no longer the current one */
+    if (state.status === 'busy') { host.hidden = false; host.innerHTML = `<p class="ss-text">${esc(w.modelBusy)}</p>`; return; }
+    if (state.status === 'unknown' || state.status === 'confirmation') { host.hidden = true; host.innerHTML = ''; lastModelStep = 'checking'; return; }
+    if (state.status === 'cancelled') {
       host.hidden = false;
-      host.innerHTML = `${stepList(MODEL_STEPS, w.modelSteps, lastModelStep, true)}<p class="ss-text" data-tone="error">${esc(join([w.modelWhy[state.reason] || (state.status === 'cancelled' ? '' : w.modelWhy.other), w.modelFail]))}</p>`;
+      host.innerHTML = `<p class="ss-text">${esc(w.modelCancelled)}</p>`;
+      lastModelStep = 'checking';
+      return;
+    }
+    if (state.status === 'failed') {
+      host.hidden = false;
+      host.innerHTML = `${stepList(MODEL_STEPS, w.modelSteps, lastModelStep, true)}<p class="ss-text" data-tone="error">${esc(join([w.modelWhy[state.reason] || w.modelWhy.other, w.modelFail]))}</p>`;
+      lastModelStep = 'checking';
       return;
     }
     if (!MODEL_STEPS.includes(state.status)) return;
@@ -489,7 +552,8 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
     if (act === 'results') return results({ candidates: offered });
     if (act === 'confirm') return confirmDownload();
     if (act === 'download') return startDownload();
-    if (act === 'cancel') { b.disabled = true; return call('cancel', { token: job.token }).then(r => { job = { ...job, ...r }; progress(); }).catch(() => { b.disabled = false; }); }
+    /* cancel only asks; the final word comes from the event or the next status */
+    if (act === 'cancel') { b.disabled = true; return call('cancel', { token: job.token }).then(r => { if (!gone && job && r?.token === job.token) { job = { ...job, ...r }; progress(); } }).catch(() => { b.disabled = false; }); }
     if (act === 'keep') return jobs.delete(jobKey(id, lang)), paint('kept', { kicker: w.cleanedKicker, title: w.cleanedTitle(name(lang)), text: esc(join([w.keptText, w.where])), actions: button(w.close, 'done') });
     if (act === 'clean') return clean();
     if (act === 'trial') return trial();
@@ -500,9 +564,19 @@ export function mountLanguageSource({ host, id, api, locale = 'zh', esc = escTex
   });
   const onEvent = event => {
     const { kind, data } = event.detail;
-    if (kind === 'language-source' && data.id === id && data.language === lang && data.token && (!job || job.token === data.token)) {
+    if (kind !== 'language-source' || data.id !== id || data.language !== lang || (data.mode ?? 'learn') !== 'learn') {
+      /* fall through to the model event below */
+    } else if (data.status === 'checking' && !data.token) {
+      /* the local check passed; the site listings are being read now */
+      if (view === 'searching') { const text = box.querySelector('.ss-text'); if (text) text.textContent = w.searchingText; }
+    } else if (data.token && (job ? job.token === data.token : view === 'notice')) {
       job = { ...job, ...data };
       if (['progress', 'cleanup', 'notice'].includes(view)) progress();
+    }
+    /* the game has now shown which language its text is in: the trial becomes possible */
+    if (kind === 'study-language-needed' && data.id === id && data.sourceLanguage && !sourceLanguage) {
+      sourceLanguage = data.sourceLanguage;
+      if (view === 'notice') notice();
     }
     if (kind === 'study-model' && view === 'model') {
       modelProgress(data);
@@ -531,8 +605,8 @@ export function mountStudySourceCard({ main, id, api, locale = 'zh', esc = escTe
   let card = null, region = null;
   function wanted() {
     const s = studyLanguageState(id), job = s.jobs.find(j => ['downloading', 'verifying', 'installed'].includes(j.status));
-    if (job) return { missing: [job.language], sourceLanguage: s.need?.sourceLanguage || 'ja' };
-    if (s.need?.languages?.length) return { missing: s.need.languages, sourceLanguage: s.need.sourceLanguage || 'ja' };
+    if (job) return { missing: [job.language], sourceLanguage: s.need?.sourceLanguage || '' };
+    if (s.need?.languages?.length) return { missing: s.need.languages, sourceLanguage: s.need.sourceLanguage || '' };
     return null;
   }
   function place() {

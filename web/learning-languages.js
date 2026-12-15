@@ -68,7 +68,7 @@ export function mountLearningLanguages({host,state,locale,esc,api,id}) {
   if(!missing.length||!api||!id)return;
   import('./study-language-source.js').then(m=>{
    if(mine!==sourceToken)return;
-   const sourceLanguage=state.inventory?.current||[...available][0]||'ja';
+   const sourceLanguage=state.inventory?.current||[...available][0]||'';
    source=m.mountLanguageSource({host:sourceHost,id,api,locale,esc,missing,sourceLanguage,origin:'launch',
     onInstalled:tag=>{available.add(tag);hint.textContent=readHint(study.value);},
     onLayout:({wide})=>host.closest('dialog')?.toggleAttribute('data-source-wide',wide)});

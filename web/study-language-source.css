@@ -52,8 +52,9 @@ html body .study-source .ss-actions button{height:36px!important;min-height:36px
 .study-source .ss-facts dd{margin:0;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);color:var(--mgc-ink);font-variant-numeric:tabular-nums}
 
 /* the steps: one hairline each, gold when done, red where it is now or where it stopped */
-.study-source .ss-steps{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:4px 0 0;padding:0;list-style:none}
-.study-source .ss-steps li{padding-top:8px;border-top:2px solid var(--mgc-tint-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a label never breaks (unify.css sets text-wrap:pretty on every dialog li, which would split ダウンロード): each step is at least its label and some air */
+.study-source .ss-steps{display:flex;gap:4px;margin:4px 0 0;padding:0;list-style:none}
+.study-source .ss-steps li{padding-top:8px;padding-right:8px;flex:1 1 0;min-width:max-content;border-top:2px solid var(--mgc-tint-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3);text-wrap:nowrap!important}
 .study-source .ss-steps li[data-mark=done]{border-top-color:var(--mgc-gold);color:var(--mgc-ink-2)}
 .study-source .ss-steps li[data-mark=now]{border-top-color:var(--mgc-red);color:var(--mgc-ink);font-weight:600}
 .study-source .ss-steps li[data-mark=failed]{border-top-color:var(--mgc-red-ink);color:var(--mgc-red-ink);font-weight:600}
@@ -136,4 +137,5 @@ html body .study-source .ss-actions button{height:36px!important;min-height:36px
 .study-source-card .ss-card-title{margin:0;font:600 var(--fs-title)/var(--lh-title) var(--mgc-serif);color:var(--mgc-ink)}
 .study-source-card .study-source{margin:0;padding:0;border:0;border-radius:0;background:none}
 .study-source-card .study-source .ss-actions{justify-content:flex-start}
-.study-source-card .study-source .ss-steps{grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(48px,1fr))}
+.study-source-card .study-source .ss-steps{flex-wrap:wrap}
+.study-source-card .study-source .ss-steps li{flex:1 0 48px}
