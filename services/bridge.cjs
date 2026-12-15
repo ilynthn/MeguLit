@@ -157,10 +157,20 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(!privateLaunchPolicy&&!windowsLaunch&&profile.launchScript){
    const LS=require('./launch-script.cjs');scriptPlan=LS.plan(profile.launchScript);if(!scriptPlan)throw Error('EXECUTABLE_MISSING');
    trace('launch-script',{script:path.basename(scriptPlan.script),executable:path.basename(scriptPlan.exe||''),...(scriptPlan.via?{via:scriptPlan.via}:{})});
-   if(!scriptPlan.exe){stage='script-discover';markLaunch(id,'process-start');const {startProcess}=require('./game-readiness.cjs');
-    scriptStarted=await LS.discover(scriptPlan,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED'),trace});scriptPlan.exe=scriptStarted.exe;}
+   if(!scriptPlan.exe){
+    const known=/\.exe$/i.test(game.executable)?game.executable:'';
+    const lookup=known?()=>require('./game-process.cjs').gameProcesses(root,known).then(rows=>rows[0]).catch(()=>null):null;
+    // Let the normal focus path handle an existing game before a dynamic script can start a second copy.
+    if(lookup&&await lookup())scriptPlan.exe=known;
+    else{
+     stage='script-discover';markLaunch(id,'process-start');const {startProcess}=require('./game-readiness.cjs');
+     scriptStarted=await LS.discover(scriptPlan,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED'),trace,known,lookup});
+     scriptPlan.exe=scriptStarted.exe;
+    }
+   }
    if(String(game.executable).toLowerCase()!==scriptPlan.exe.toLowerCase()){
-    launchLease.extend(path.dirname(scriptPlan.exe));game.executable=scriptPlan.exe;original.library={...profile,exe:scriptPlan.exe};
+    const dir=path.dirname(scriptPlan.exe);launchLease.extend(dir);game.executable=scriptPlan.exe;
+    original.library={...profile,exe:scriptPlan.exe,dir,executableSignature:require('./library.cjs').signature(scriptPlan.exe)};
     db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(scriptPlan.exe,JSON.stringify(original),id);
     Object.assign(profile,original.library);trace('launch-script-corrected',{executable:path.basename(scriptPlan.exe)});}
    launchVia=scriptPlan.file;}

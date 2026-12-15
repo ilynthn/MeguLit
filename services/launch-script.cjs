@@ -158,10 +158,16 @@ function gameUnder(list,rootPid,since=0){
  return null;
 }
 /* Start a script that could not be read and wait for the program it starts (the game). Returns {exe,pid,child}. */
-async function discover(planned,{start,list=snapshot,timeout=90000,interval=500,trace=()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}){
+async function discover(planned,{start,known,lookup,list=snapshot,timeout=90000,interval=500,trace=()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}){
  const since=Date.now();
  const child=await start(planned.file,planned.fileArgs,planned.fileCwd);
  trace('launch-script-started',{script:path.basename(planned.script),pid:child.pid});
+ // A previously discovered program can be recognized by its full path. If the script now starts something
+ // else, follow this same child through the process tree without running the script again.
+ if(known&&lookup){
+  const match=await lookup();
+  if(match){trace('launch-script-known',{exe:path.basename(known),pid:match.pid});return {exe:known,pid:match.pid,child};}
+ }
  while(Date.now()-since<timeout){
   const procs=await list();const game=procs&&gameUnder(procs,child.pid,since);
   if(game){trace('launch-script-game',{exe:path.basename(game.exe),pid:game.pid});return {exe:game.exe,pid:game.pid,child};}
