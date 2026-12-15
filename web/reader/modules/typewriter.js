@@ -8,7 +8,7 @@
  'use strict';
  const rate=v=>Math.max(5,Math.min(120,Number(v)||35));
  /* gate(shown,want,whole): how far the reveal may go now (2026-12-14: a glyph waits until the window region can show it, see
-    web/reader/modules/interaction.js __megulitPaintable). whole: the rest of the line appears together, or not yet. While held,
+    web/reader/modules/interaction.js __megulitRegion.paintable). whole: the rest of the line appears together, or not yet. While held,
     the typing clock stands still, so the next glyphs keep their pace instead of jumping in at once. */
  function createReveal({now=()=>performance.now(),schedule=setTimeout,cancel=clearTimeout,update=()=>{},done=()=>{},gate=null}={}){
   let timer=null,serial=0,total=0,shown=0,base=0,started=0,speed=35,running=false,whole=false;
@@ -37,7 +37,7 @@
  const active=new Map();
  function ensureStyle(){
   if(styleInstalled||!root.document)return;const host=root.document.head||root.document.documentElement;if(!host)return;
-  const style=root.document.createElement('style');style.textContent='.megulit-typewriter-pending{opacity:0!important;pointer-events:none!important;transition:none!important}[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:opacity 70ms linear}[data-megulit-revealed]:not([data-megulit-typing=true]) .char-token,[data-megulit-revealed]:not([data-megulit-typing=true])>.megulit-translation-char{transition-property:none!important}@media (prefers-reduced-motion:reduce){[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:none}}[data-megulit-typing=true]>.megulit-inline-wait{visibility:hidden!important}.megulit-reveal-fade{animation:megulit-reveal-fade var(--megulit-ruby-fade,160ms) ease-out}@keyframes megulit-reveal-fade{from{opacity:0}}@media (prefers-reduced-motion:reduce){.megulit-reveal-fade{animation:none}}';host.appendChild(style);styleInstalled=true;
+  const style=root.document.createElement('style');style.textContent='.megulit-typewriter-pending{opacity:0!important;pointer-events:none!important;transition:none!important}[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:opacity 70ms linear}[data-megulit-revealed]:not([data-megulit-typing=true]) .char-token,[data-megulit-revealed]:not([data-megulit-typing=true])>.megulit-translation-char{transition-property:none!important}@media (prefers-reduced-motion:reduce){[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:none}}[data-megulit-typing=true]>.megulit-inline-wait{visibility:hidden!important}.megulit-reveal-fade{animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out}@keyframes megulit-reveal-fade{from{opacity:0}}@media (prefers-reduced-motion:reduce){.megulit-reveal-fade{animation:none}}';host.appendChild(style);styleInstalled=true;
  }
  function stop(element){const state=active.get(element);if(!state)return;state.controller.stop();active.delete(element);}
  function finishAll(native=false){const now=root.performance?.now?.()||0;for(const state of [...active.values()])if(!native||now-state.started>=120)state.controller.finish();}
@@ -51,7 +51,7 @@
   const fadeIn=fade>0&&!enabled&&!skipping&&!instant;
   for(const [i,node]of nodes.entries()){node.classList.toggle('megulit-typewriter-pending',i>=from);if(i>=from)node.classList.remove('megulit-reveal-fade');}
   const state={controller:null,started:root.performance?.now?.()||0};
-  state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitPaintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
+  state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitRegion?.paintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
    update(count,total){
     for(let i=painted;i<count;i++){nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
     painted=count;element.dataset.megulitTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.megulitRevealed=String(count);

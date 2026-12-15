@@ -45,13 +45,13 @@ async function run(page, typewriter) {
         const m = JSON.parse(payload);
         if (m.type === 'galHitRegions') setTimeout(() => {
           native.regions = m.regions.filter(r => !r.pass);
-          if (m.serial) send({type:'hitRegionsApplied', serial:m.serial});
+          if (m.seq) send({type:'regionShown', seq:m.seq});
         }, LATE);
       } catch {}
       return forward(payload);
     };
     window.__megulitMode.set('translation');
-    send({bound:true});
+    send({bound:true, regionAck:true});
     b.galLayout({clientX:0, clientY:0, clientWidth:1280, clientHeight:720, readerX:282, readerY:536, readerWidth:998, readerHeight:194});
     b.galStatus?.({bound:true, interfaceMode:'translation', dialogVisible:true, hookActive:true});
     b.applyGalPreferences({...owner, typewriter}, {persist:false});
@@ -93,12 +93,51 @@ async function run(page, typewriter) {
   }, {owner, typewriter, previous, line});
 }
 
+// Move a pending line while the native reply is in flight. An old reply must
+// not authorize the new position. A bridge without regionAck never holds text.
+async function moveWhileWaiting(page) {
+  return page.evaluate(async () => {
+    const reports = [], send = window.readerEvent, type = window.MeguLitTypewriter;
+    const frames = async () => { for (let i = 0; i < 5; i++) await new Promise(r => requestAnimationFrame(r)); };
+    const sentence = document.createElement('div');
+    sentence.className = 'sentence-text';
+    sentence.style.cssText = 'position:fixed;left:160px;top:105px;font-size:30px';
+    sentence.innerHTML = '<span class="char-token">字</span><br><span class="char-token">形</span>';
+    document.body.append(sentence);
+    const nodes = [...sentence.querySelectorAll('.char-token')];
+    const hidden = () => nodes.every(n => getComputedStyle(n).opacity === '0');
+    const visible = () => nodes.every(n => getComputedStyle(n).opacity === '1');
+    window.__megulitTranslateRequest = payload => {
+      const m = JSON.parse(payload);
+      if (m.type === 'galHitRegions' && m.seq) reports.push(m.seq);
+    };
+    type.reveal(sentence, nodes, {instant:true});
+    await frames();
+    const first = reports.at(-1), start = hidden();
+    sentence.style.left = '610px';
+    window.__megulitHitRegionsRefresh(true);
+    await frames();
+    const last = reports.at(-1);
+    send({type:'regionShown', seq:first});
+    await frames();
+    const stale = hidden();
+    send({type:'regionShown', seq:last});
+    await frames();
+    const ready = visible();
+    send({regionAck:false});
+    sentence.style.left = '315px';
+    type.reveal(sentence, nodes, {instant:true});
+    return {start, moved:last>first, stale, ready, legacy:visible()};
+  });
+}
+
 test('a new line that reaches past the previous window region never shows half glyphs', {skip:!chromium, timeout:90000}, async () => {
   const browser = await chromium.launch({channel:'msedge', headless:true});
   try {
     const results = {};
+    let moved;
     for (const typewriter of [true, false]) {
-      const page = await browser.newPage({viewport:{width:1280, height:720}});
+      const page = await browser.newPage({viewport:{width:1280, height:720}, deviceScaleFactor:typewriter ? 1 : 1.25});
       await page.route('http://reader.test/**', route => {
         const asset = path.join(__dirname, '../web', new URL(route.request().url()).pathname);
         return fs.existsSync(asset) ? route.fulfill({path:asset}) : route.fulfill({status:404});
@@ -120,6 +159,7 @@ test('a new line that reaches past the previous window region never shows half g
       });
       await openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
       results[typewriter ? 'typewriter on' : 'typewriter off'] = await run(page, typewriter);
+      if (!typewriter) moved = await moveWhileWaiting(page);
       await page.close();
     }
     const text = line.replace(/\n/g, '');
@@ -130,5 +170,6 @@ test('a new line that reaches past the previous window region never shows half g
       assert.deepEqual(r.readings, ['まえ', 'さんにん'], `${label}: the line carries its readings`);
       assert.ok(r.whole, `${label}: the whole line ends up on screen`);
     }
+    assert.deepEqual(moved, {start:true, moved:true, stale:true, ready:true, legacy:true});
   } finally { await browser.close(); }
 });
