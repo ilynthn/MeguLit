@@ -163,6 +163,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
   assert.deepEqual(calls.filter(c=>c.action==='launch').at(-1).languages,['en','ja']);
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
+  await gear.click();
   await page.locator('[data-launch-settings]').click();
   await options.locator('[value=learn]').check();
   await study.selectOption('ko');
@@ -170,6 +171,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await options.locator('[type=submit]').click();
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small').textContent.includes('韩'));
   assert.deepEqual(choices.resolve(db,root,'moon',{}),{mode:'learn',languages:['ko','zh-Hans']});
+  await page.locator('[data-dh-menu=launch] summary').click();
   await page.locator('[data-launch-menu]').click();
   assert.equal(await study.inputValue(),'ko');
   assert.equal(await assist.inputValue(),'zh-Hans');
