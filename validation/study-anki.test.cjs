@@ -81,6 +81,98 @@ test('new study notes isolate three decks and models without preparing, updating
   assert.equal(calls.filter(c=>c.action==='createDeck').length,3);
 });
 
+// Expand the standard Anki conditional sections sent to createModel. Only
+// substitute field content after resolving sections so data stays literal.
+function render(template,fields){
+  const sections=/\{\{([#^])(\w+)\}\}([\s\S]*?)\{\{\/\2\}\}/g;
+  while(/\{\{[#^]/.test(template)){
+    const next=template.replace(sections,(_,op,key,content)=>Boolean(fields[key])===(op==='#')?content:'');
+    assert.notEqual(next,template,'unclosed conditional section');
+    template=next;
+  }
+  return template.replace(/\{\{(\w+)\}\}/g,(_,key)=>{assert.ok(Object.hasOwn(fields,key),key);return fields[key];});
+}
+test('study card answers separate headword pronunciation, forms and sentence readings',async t=>{
+  let chromium;
+  try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core');}
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:720,height:540},javaScriptEnabled:false});
+  await page.route('**/*',route=>route.abort());
+  const {anki,notes,models}=recorder();
+  async function answer(word,translation='',assistLanguage='zh'){
+    const {id}=await anki.sync(word,legacy,null,{translation,assistLanguage});
+    const {modelName,fields}=notes.get(id),spec=models.get(modelName).spec;
+    const back=render(spec.cardTemplates[0].Back,fields);
+    await page.setContent('<!doctype html><meta charset="utf-8"><style>'+spec.css+'</style><body class="card">'+back+'</body>');
+    await page.evaluate(()=>document.fonts.ready);
+    return page.locator('.tm-card').evaluate(card=>{
+      const example=card.querySelector('.tm-ex'),text=node=>node?.innerText.trim()||'';
+      const detail=example?.nextElementSibling;
+      const size=node=>node?parseFloat(getComputedStyle(node).fontSize):0;
+      const reading=card.querySelector('.tm-reading');
+      return {word:text(card.querySelector('.tm-word')),reading:text(reading),detail:text(detail),text:text(card),
+        exampleSize:size(example),detailSize:size(detail),readingSize:size(reading),formsSize:size(reading?.querySelector('.tm-forms')),
+        fits:card.scrollWidth<=card.clientWidth};
+    });
+  }
+  for(const [lang,word,reading,forms,detail] of [
+    ['English',{...sample('en'),sentence:'She ran home.'},'/ɹʌn/','ran · running','ran /ɹæn/'],
+    ['Korean',{studyLanguage:'ko',base:'먹다',surface:'먹었어요',lemmaReading:'먹따',reading:'머거써요',
+      forms:['먹어','먹습니다','먹어'],inflection:'먹었어요 → 먹다',sentence:'밥을 먹었어요.',meaning:'吃'},
+      '[먹따]','먹어 · 먹습니다 · 먹었어요','먹었어요 [머거써요] → 먹다']
+  ])await t.test(lang+' pronunciation, forms, and context',async()=>{
+    const a=await answer(word,'译文');
+    assert.ok(a.detailSize>0&&a.detailSize<a.exampleSize,'the sentence must be larger than its reading');
+    assert.deepEqual(a.reading.split(/\n+/),[reading,forms]);
+    assert.ok(a.formsSize>0&&a.formsSize<a.readingSize);
+    assert.equal(a.detail,detail);
+    assert.ok(a.fits);
+  });
+  await t.test('Chinese keeps the clicked spelling and shows only a distinct alternative',async()=>{
+    for(const [surface,variant,base=surface] of [['銀行','[简] 银行'],['银行','[繁] 銀行'],['工作',''],['銀行','[简] 银行','银行']]){
+      const same=surface==='工作';
+      const a=await answer({studyLanguage:'zh',surface,base,reading:same?'gōng zuò':'yín háng',
+        simplified:same?surface:'银行',traditional:same?surface:'銀行',meaning:'definition',
+        sentence:'例文'+surface+'。'},'Translation','en');
+      assert.equal(a.word,surface);
+      assert.equal(a.text.split(surface).length-1,2,'only the headword and the original sentence');
+      assert.equal(a.reading,same?'gōng zuò':'yín háng '+variant);
+      assert.match(a.detail,/Translation/,'no redundant line between the example and its translation');
+    }
+  });
+  await t.test('missing readings and unchanged forms leave no empty punctuation or self reference',async()=>{
+    const a=await answer({studyLanguage:'en',surface:'go',base:'go',meaning:'去',sentence:'Go!'});
+    assert.doesNotMatch(a.text,/\/\/|\[\]| · |→/);
+    const b=await answer({studyLanguage:'ko',surface:'집',base:'집',reading:'집',meaning:'家',sentence:'집에 가요.'});
+    assert.doesNotMatch(b.text,/집 → 집/);
+  });
+});
+
+test('the earlier Korean and Chinese model layouts keep their exact field sets and schedules',async()=>{
+  const {target}=require('../core/study-anki.cjs');
+  for(const [word,last] of [
+    [{studyLanguage:'ko',base:'먹다',surface:'먹었어요',inflection:'먹었어요 → 먹다',forms:['먹어'],meaning:'吃'},'Conjugation'],
+    [{studyLanguage:'zh',base:'銀行',surface:'銀行',simplified:'银行',traditional:'銀行',meaning:'bank'},'Traditional']
+  ]){
+    const {anki,models,notes,decks,calls}=recorder();
+    const p=target(legacy,word.studyLanguage),fields=p.fields.slice(0,p.fields.indexOf(last)+1);
+    models.set(p.config.ankiModel,{fields,templates:[p.name]});
+    decks.push(p.config.ankiDeck);
+    const first=await anki.sync(word,legacy);
+    const next=await anki.sync({...word,meaning:'revised'},legacy);
+    const note=notes.get(first.id);
+    assert.equal(next.id,first.id);
+    assert.equal(note.interval,10);
+    assert.deepEqual(Object.keys(note.fields),fields);
+    if(word.studyLanguage==='ko')assert.equal(note.fields.Conjugation,'먹었어요 → 먹다 · 먹어');
+    assert.equal(calls.some(c=>/^(create|delete|updateModel|modelFieldAdd)/.test(c.action)),false);
+    fields[fields.length-1]='Unrelated';
+    await assert.rejects(anki.sync(word,legacy),{code:'STUDY_ANKI_CONFLICT'});
+    assert.equal(note.fields.Meaning,'revised');
+  }
+});
+
 test('a re-save updates only its owned language note and keeps scheduling, scoped audio and translation apart',async()=>{
   const {anki,notes,calls,old}=recorder();
   const sampleVoice={data:Buffer.from('fake recording').toString('base64'),ext:'.ogg'};
@@ -104,8 +196,9 @@ test('a re-save updates only its owned language note and keeps scheduling, scope
   assert.ok(note.fields.Screenshot);
   await anki.sync({...sample(),sentence:'I ran away.'},legacy,null,{gameTitle:'Beta'});
   assert.equal(note.fields.Screenshot,'');
-  await anki.sync({...sample(),sentence:''},legacy,null,{});
+  await anki.sync({...sample(),surface:'run',reading:'ɹʌn',sentence:''},legacy,null,{});
   assert.equal(note.fields.Sentence,'I ran away.');
+  assert.deepEqual([note.fields.Surface,note.fields.SurfaceIPA],['ran','ɹæn']);
   assert.deepEqual(notes.get(1),old);
   assert.equal(calls.filter(c=>c.action==='createModel').length,1);
   assert.equal(calls.filter(c=>c.action==='createDeck').length,1);
