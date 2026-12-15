@@ -172,6 +172,10 @@ export function createManageView(env) {
   const finds = {};
   const expanded = new Set();
   let savingDynamic = false;
+  /* 左栏按钮上开着的菜单（「添加」、收藏夹的 ⋯）：{ selector, open(anchor), menu }。书架、收藏夹表或启动扫描回来时左栏整块重画，
+     菜单跟着新按钮重新打开、菜单项按新数据重算，不在用户眼前消失 */
+  let menuAgain = null;
+  const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
   const cleanup = () => {
     closeLibraryMenu();
@@ -193,6 +197,8 @@ export function createManageView(env) {
       input, mode: input.form.dataset.folderForm, id: input.closest('[data-folder]')?.dataset.folder,
       selection: input === active ? [input.selectionStart, input.selectionEnd, input.selectionDirection] : null
     }));
+    const again = menuAgain?.menu.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
+    menuAgain = null;
     cleanup();
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
@@ -371,6 +377,11 @@ export function createManageView(env) {
     /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host);
+    const anchor = again && host.querySelector(again.selector);
+    if (anchor) {
+      anchoredMenu(again.selector, again.open, anchor);
+      if (againItem) menuAgain.menu.querySelector(`.lm-menu-item[data-menu="${CSS.escape(againItem)}"]:not([disabled])`)?.focus({ preventScroll: true });
+    }
   }
 
   /* ── 筛选浮层：四栏等宽，组标题一级、勾选项一级；底部是符合数、清空、存为动态合集 ── */
@@ -463,7 +474,7 @@ export function createManageView(env) {
       if (data.openStack) { openIn(host, { kind: 'stack', id: data.openStack }); return; }
       if (data.openFolder) { openIn(host, opened?.id === data.openFolder ? null : { kind: 'folder', id: data.openFolder }); return; }
       if ('openedClear' in data) { openIn(host, null); return; }
-      if (data.folderMenu) { folderMenu(host, target, data.folderMenu); return; }
+      if (data.folderMenu) { const id = data.folderMenu; anchoredMenu(`[data-folder-menu="${CSS.escape(id)}"]`, anchor => folderMenu(host, anchor, id), target); return; }
       if ('editCancel' in data) { const id = editing?.id; editing = null; render(host); host.querySelector(id ? `[data-folder-menu="${CSS.escape(id)}"]` : '[data-add]')?.focus(); return; }
       if (data.folderDelete) { deleteFolder(host, data.folderDelete); return; }
       if ('home' in data) { opened = null; select(host, null); return; }
@@ -482,14 +493,7 @@ export function createManageView(env) {
       }
       if (data.removeDynamic) { prefs.dynamic = prefs.dynamic.filter(one => one.id !== data.removeDynamic); rerender(); return; }
       if (data.layout) { prefs.layout = data.layout; rerender(); return; }
-      /* 添加：游戏、导入书、去书源找书（后两个是书架页面的导入和发现） */
-      if ('add' in data) {
-        const words = manageWords(env.locale()), folders = !!(env.collectionCall && env.libraryCollections?.());
-        openLibraryMenu({ anchor: target, label: words.add, esc: env.esc, icon: name => name ? svg(ICON[name]) : '',
-          onPick: kind => { if (kind !== 'folder') { env.onAdd(kind); return; } editing = { mode: 'new' }; render(host); host.querySelector('.lm-folder-form input')?.select(); },
-          items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }, ...(folders ? ['sep', { id: 'folder', label: words.newFolder, icon: 'folder' }] : [])] });
-        return;
-      }
+      if ('add' in data) { anchoredMenu('[data-add]', anchor => addMenu(host, anchor), target); return; }
       if ('downloads' in data) { env.onDownloads(); return; }
       if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
       if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
@@ -780,9 +784,16 @@ export function createManageView(env) {
       env.toast?.(words.deleted(name)); render(host); host.querySelector('[data-add]')?.focus();
     }, () => env.toast?.(words.failed));
   }
+  /* 添加：游戏、导入书、去书源找书（后两个是书架页面的导入和发现）；收藏夹表取到时多一项新建收藏夹 */
+  function addMenu(host, anchor) {
+    const words = manageWords(env.locale()), folders = !!(env.collectionCall && env.libraryCollections?.());
+    return openLibraryMenu({ anchor, returnTo: anchor, label: words.add, esc: env.esc, icon: name => name ? svg(ICON[name]) : '',
+      onPick: kind => { if (kind !== 'folder') { env.onAdd(kind); return; } editing = { mode: 'new' }; render(host); host.querySelector('.lm-folder-form input')?.select(); },
+      items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }, ...(folders ? ['sep', { id: 'folder', label: words.newFolder, icon: 'folder' }] : [])] });
+  }
   function folderMenu(host, anchor, id) {
     const words = manageWords(env.locale()), name = folderName(id);
-    openLibraryMenu({ anchor, drop: true, label: words.folderMenu(name), esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
+    return openLibraryMenu({ anchor, returnTo: anchor, drop: true, label: words.folderMenu(name), esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
       items: [{ id: 'open', label: words.openFolder(name), icon: 'grid' }, { id: 'rename', label: words.rename }, 'sep', { id: 'delete', label: words.deleteFolder, danger: true }],
       onPick: pick => {
         if (pick === 'open') { openIn(host, { kind: 'folder', id }); return; }
