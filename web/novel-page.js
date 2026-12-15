@@ -528,7 +528,7 @@ export async function mountNovel(main, ctx) {
   /* ---------------- 书架 ---------------- */
 
   function loadShelf() {
-    if (!shelfRequest) shelfRequest = api('novel_shelf').finally(() => { shelfRequest = null; });
+    if (!shelfRequest) shelfRequest = api('novel_shelf', { locale }).finally(() => { shelfRequest = null; });
     return shelfRequest;
   }
 
@@ -1086,7 +1086,7 @@ export async function mountNovel(main, ctx) {
     const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: chapterMenu, settings: bookSettings };
     const next = document.createElement('div');
     /* 2026-12-15 动态 (detail-activity.js) opens first once the book has been read; 作品资料 is the page as it was */
-    const firstTab = detail.progress || detail.seconds > 0 ? 'activity' : 'info';
+    const firstTab = previous?.tab || (detail.progress || detail.seconds > 0 ? 'activity' : 'info');
     next.innerHTML = `
       <div class="nv-detail nv-book-detail">
         ${detailStickyHTML({ ...bookHead, thumb: book.cover || '' })}
@@ -1173,7 +1173,12 @@ export async function mountNovel(main, ctx) {
     bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');
     enhanceSelects(detailView.querySelector('.nv-category-edit'));
     cardify(detailView.querySelector('.nv-detail-cover'));
-    bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, onCover: cover => {
+    bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, toast, pairing: detail, onPair: () => {
+      shelf = null;
+      if (detailView.isConnected && aliveNow() && !reading && bookId === book.id) {
+        void paintDetail(book.id, null, { id: book.id, view: detailView, tab: 'info' });
+      }
+    }, onCover: cover => {
       if (cover) setCover(cover);
       // Returning to the shelf should pick up the new image even if polling paused here.
       shelf = null;

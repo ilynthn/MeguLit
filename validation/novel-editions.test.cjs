@@ -343,10 +343,10 @@ test('带后缀的旧式中文 EPUB 可与原版一起导入，同系列分卷�
   assert.equal((await call('novel_chapter',{id:zh.id,index:0})).paragraphs[0],'简体中文');
   const shelf = await call('novel_shelf');
   assert.equal(shelf.books.length,2);
-  assert.equal(shelf.books.find(book=>book.id===ja.id).title,'山の物語 第1巻');
+  assert.equal(shelf.books.find(book=>book.id===ja.id).title,'山の物語 第1巻（電子版）');
   assert.deepEqual(shelf.collections.map(group=>[group.title, group.books]), [['山の物語',[ja.id,v2.id]]]);
   const detail = await call('novel_detail',{id:zh.id});
-  assert.equal(detail.book.title,'山の物語 第1巻');
+  assert.equal(detail.book.title,'群山物語 第一冊（精校版）');
   assert.equal(detail.book.languages,'zh');
 });
 

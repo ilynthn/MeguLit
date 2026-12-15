@@ -3,7 +3,7 @@
    搜索沿用 app.js 的 #game-search，同一个输入同时驱动本地与在线结果。详情由 registerLibraryDetail 注册。
    筛选条件和动态收藏夹共用 library-filters.js，排序、分组与合并由 library-manage-model.js 负责。 */
 import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
-import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets } from './library-filters.js';
+import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
 import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
@@ -26,7 +26,8 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 const W = {
   zh: {
     editions: { new: '新版作品库', old: '旧版游戏库' },
-    showOptions: count => `显示全部 ${count} 项`,
+    anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
+    range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
     viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
@@ -46,11 +47,13 @@ const W = {
     volumes: count => `${count} 卷`, newFolder: '新建收藏夹', folderName: '收藏夹名称', folderDefault: '新收藏夹', openFolder: name => `在右边看「${name}」`, folderMenu: name => `「${name}」的操作`,
     rename: '重命名', deleteFolder: '删除收藏夹', deleteAsk: name => `删除「${name}」？里面的游戏和书不会删`, dropHint: '把游戏或书拖到这里',
     added: name => `已加入「${name}」`, already: name => `已经在「${name}」里了`, removed: name => `已移出「${name}」`, deleted: name => `已删除收藏夹「${name}」`, failed: '没能保存，再试一次', picked: count => `已选 ${count} 项`, selection: '选中的作品', addToFolder: '加入收藏夹…', removeFrom: name => `从「${name}」移出`, hide: '隐藏', clearPicked: '取消选择', pickFolder: '加入哪个收藏夹', newFolderWith: '新建收藏夹放进去', details: '查看详情', open: '打开', addedMany: (count, name) => `已把 ${count} 项加入「${name}」`, removedMany: (count, name) => `已把 ${count} 项移出「${name}」`, find: name => `输入${name}…`, none: '没有可选的',
-    groupNames: { kind: '分类', play: '游玩状态', time: '阅读时长', installed: '安装', source: '来源', adapt: 'MeguLit 支持', chinese: '语言与汉化', length: '作品长度', year: '年代', tags: '类型与题材', brand: '品牌 / 社团', engine: '引擎' }
+    groupNames: { libraryStatus: '标记状态', tags: '类型与题材', sub: '细分与连载', play: '打开与阅读', installed: '安装与来源', chinese: '语言与中文', year: '发行年月', length: '作品长度', brand: '品牌 / 社团', author: '作者', adapt: '适配情况', engine: '引擎', availability: '书籍文件' },
+    appliedFilters: '已选条件', findShort: '搜索', listJoin: '、',
   },
   en: {
     editions: { new: 'New library', old: 'Classic library' },
-    showOptions: count => `Show all ${count} options`,
+    anyOf: { language: 'Any language' }, any: 'Any', pickCount: count => `${count} selected`, pickClear: 'Clear',
+    range: { from: 'From', to: 'To', placeholder: 'YYYY-MM', fromLabel: 'Earliest release month', toLabel: 'Latest release month', hint: 'Type a month like 2015-04, or just a year', presets: 'Common ranges' },
     markStatus: 'Set status…', marked: (count, status) => `Marked ${count === 1 ? '1 item' : count + ' items'} as “${status}”`,
     openDirectory: 'Open containing folder', directoryFailed: 'Could not open the folder. Check that the file is still there',
     viewTitle: 'View', viewSetting: 'Library style', viewHelp: 'New library: games and books together, a list on the left and covers on the right. Classic library: the tracks, infinite wall and grid you had before, with the layout you picked. Each keeps its own settings, so you can switch back any time',
@@ -70,11 +73,13 @@ const W = {
     volumes: count => count === 1 ? '1 volume' : `${count} volumes`, newFolder: 'New folder', folderName: 'Folder name', folderDefault: 'New folder', openFolder: name => `Show ${name}`, folderMenu: name => `Options for ${name}`,
     rename: 'Rename', deleteFolder: 'Delete folder', deleteAsk: name => `Delete ${name}? The games and books in it stay in your library`, dropHint: 'Drag games or books here',
     added: name => `Added to ${name}`, already: name => `Already in ${name}`, removed: name => `Removed from ${name}`, deleted: name => `Deleted the folder ${name}`, failed: 'Could not save. Try again', picked: count => `${count} selected`, selection: 'Selected items', addToFolder: 'Add to folder…', removeFrom: name => `Remove from ${name}`, hide: 'Hide', clearPicked: 'Clear selection', pickFolder: 'Add to which folder', newFolderWith: 'New folder with these', details: 'Details', open: 'Open', addedMany: (count, name) => `Added ${count} items to ${name}`, removedMany: (count, name) => `Removed ${count} items from ${name}`, find: name => `Type a ${name.toLowerCase()}…`, none: 'Nothing to pick',
-    groupNames: { kind: 'Type', play: 'Play state', time: 'Reading time', installed: 'Installed', source: 'Source', adapt: 'MeguLit support', chinese: 'Language', length: 'Length', year: 'Release', tags: 'Genres and themes', brand: 'Brand', engine: 'Engine' }
+    groupNames: { libraryStatus: 'Status', tags: 'Genres', sub: 'Category', play: 'Activity', installed: 'Install', chinese: 'Language', year: 'Release date', length: 'Length', brand: 'Brand', author: 'Author', adapt: 'Support', engine: 'Engine', availability: 'Files' },
+    appliedFilters: 'Active filters', findShort: 'Search', listJoin: ', ',
   },
   ja: {
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
-    showOptions: count => `全 ${count} 件を表示`,
+    anyOf: { language: 'すべての言語' }, any: '指定なし', pickCount: count => `${count} 件選択中`, pickClear: 'クリア',
+    range: { from: '開始', to: '終了', placeholder: '年-月', fromLabel: '発売年月（開始）', toLabel: '発売年月（終了）', hint: '2015-04 のように入力（年だけでも可）', presets: 'よく使う期間' },
     markStatus: 'ステータスを変更…', marked: (count, status) => `${count} 件を「${status}」に変更しました`,
     openDirectory: '保存先のフォルダーを開く', directoryFailed: 'フォルダーを開けません。ファイルの保存先を確認してください',
     viewTitle: '表示', viewSetting: 'ライブラリの種類', viewHelp: '新しいライブラリ：ゲームと本をまとめて、左にリスト、右に表紙。従来のライブラリ：これまでのマルチトラック・無限ウォール・一覧で、選んでいた表示もそのまま。どちらの設定も残るので、いつでも戻せます',
@@ -94,19 +99,29 @@ const W = {
     volumes: count => `${count} 巻`, newFolder: '新しいフォルダ', folderName: 'フォルダ名', folderDefault: '新しいフォルダ', openFolder: name => `「${name}」を右に表示`, folderMenu: name => `「${name}」の操作`,
     rename: '名前を変更', deleteFolder: 'フォルダを削除', deleteAsk: name => `「${name}」を削除しますか？中のゲームや本は消えません`, dropHint: 'ゲームや本をここにドラッグ',
     added: name => `「${name}」に追加しました`, already: name => `もう「${name}」に入っています`, removed: name => `「${name}」から外しました`, deleted: name => `フォルダ「${name}」を削除しました`, failed: '保存できませんでした。もう一度お試しください', picked: count => `${count} 件を選択中`, selection: '選択した作品', addToFolder: 'フォルダに追加…', removeFrom: name => `「${name}」から外す`, hide: '非表示', clearPicked: '選択を解除', pickFolder: 'どのフォルダに追加しますか', newFolderWith: '新しいフォルダに入れる', details: '詳細を見る', open: '開く', addedMany: (count, name) => `${count} 件を「${name}」に追加しました`, removedMany: (count, name) => `${count} 件を「${name}」から外しました`, find: name => `${name}を入力…`, none: '選べる項目がありません',
-    groupNames: { kind: '種類', play: 'プレイ状況', time: '読書時間', installed: 'インストール', source: '入手元', adapt: 'MeguLit 対応', chinese: '言語と中国語版', length: '作品の長さ', year: '年代', tags: 'ジャンルと題材', brand: 'ブランド', engine: 'エンジン' }
+    groupNames: { libraryStatus: 'ステータス', tags: 'ジャンル', sub: '分類', play: '履歴', installed: 'インストール', chinese: '言語', year: '発売年月', length: '長さ', brand: 'ブランド', author: '著者', adapt: '対応状況', engine: 'エンジン', availability: 'ファイル' },
+    appliedFilters: '選択中の条件', findShort: '検索', listJoin: '、',
   }
 };
 export const manageWords = locale => W[locale] || W.zh;
 
 /* 面板只列有可选值的细分条件。类型由左栏的多选下拉统一处理。 */
+/* 2026-12-15 (user: 这筛选太大了 而且很多条目次级的太多了 这样根本放不下啊)：浮层改成搜索框下方的一张小卡。
+   2026-12-15 (user: 我的意思是把尺寸变小点 steam的筛选非常好用)：不收起任何分组，每组一行小标题 + 一串可点的紧凑标签，所有条件一眼都能看到。
+   2026-12-15 (user: 筛选思路是对的但现在看起来太丑太乱了啊 / 你看 都学学)：照 Steam 库的 Library Filters 做：几列紧凑复选框，
+   不带计数和描边；值多的（题材、语言、年份、品牌、作者、引擎）收进一个下拉框，展开后可搜索。
+   说同一件事的分面合成一组（打开记录和阅读时长、语言和有没有中文版、年代和具体年份、安装和来源），分组按常用程度排；
+   每个分面的存储键和取值不变，旧的动态收藏夹照样能打开。 */
 const OVERLAY = [
-  ['sub', 'libraryStatus', 'play', 'time'],
-  ['installed', 'availability', 'source', 'format', 'publication', 'adapt'],
-  ['releaseYear', 'language', 'chinese', 'length', 'year'],
-  ['tags', 'brand', 'author', 'engine']
-].map(column => column.map(id => ({ id, facets: id === 'tags' ? ['genres', 'themes'] : [id],
-  input: ['releaseYear', 'tags', 'brand', 'author', 'engine'].includes(id) })));
+  ['libraryStatus', ['libraryStatus']], ['tags', ['genres', 'themes']], ['sub', ['sub', 'publication']], ['play', ['play', 'time']],
+  ['installed', ['installed', 'source']], ['chinese', ['chinese', 'language']], ['year', ['year', 'releaseYear']], ['length', ['length']],
+  ['brand', ['brand']], ['author', ['author']], ['adapt', ['adapt']], ['engine', ['engine']], ['availability', ['availability', 'format']]
+].map(([id, facets]) => ({ id, facets }));
+/* 这些分面的值多，不铺开，收进一个带搜索的下拉框；其余分面直接列复选框 */
+const PICK = new Set(['genres', 'themes', 'language', 'brand', 'author', 'engine']);
+/* 2026-12-15 (user: 作品年份筛选不要删 优化成能自己输入几几年几月到几几年几月)：年份组是起止两个年月输入框，下面几个常用范围一点就填好；
+   旧的年代、具体年份条件（旧动态收藏夹里的）选着时照样列出，能取消。 */
+const RANGE_PRESETS = [['2020-01', ''], ['2010-01', '2019-12'], ['2000-01', '2009-12'], ['', '1999-12']];
 const kindLabel = (locale, key) => key === 'otome' ? manageWords(locale).otome : filterMessages(locale).kind[key];
 const SCOPE_KINDS = { games: ['gal', 'otome'], books: ['novel', 'comic'] };
 /* 旧下拉中的作品类别和「书架」入口都映射到同一份 kind 条件，其他旧范围保留成可移除的标签。 */
@@ -202,7 +217,10 @@ export function createManageView(env) {
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
   const finds = {};
-  const expanded = new Set();
+  /* pickOpen：筛选浮层里展开着的下拉框（分组 id），一次只开一个 */
+  let pickOpen = null;
+  /* entering：筛选浮层刚打开时才播放入场动画，勾选重画时不再闪 */
+  let entering = false;
   let lastSearch = '';
   let savingDynamic = false;
   /* 左栏按钮上开着的菜单（「添加」、收藏夹的 ⋯）：{ selector, open(anchor), menu }。书架、收藏夹表或启动扫描回来时左栏整块重画，
@@ -222,6 +240,8 @@ export function createManageView(env) {
     const main = host.querySelector('.lm-main'), side = host.querySelector('.lm-list'), shelf = host.querySelector('.lm-shelf-row');
     if (main && !host.querySelector('.lm-detail')) scrolls.main = main.scrollTop;
     const filterScroll = host.querySelector('.lm-fbody')?.scrollTop || 0;
+    /* 展开的下拉框重画后留在原来滚到的位置（#2405 评审：长列表勾下面的选项会跳回顶部） */
+    const pickList = host.querySelector('.lm-pickpop .lm-picklist'), pickScroll = pickList ? { id: pickList.parentElement.dataset.pickFor, top: pickList.scrollTop } : null;
     const local = main?.querySelector('.lm-local-list');
     if (local) scrolls.local = local.scrollTop;
     if (side) scrolls.side = side.scrollTop;
@@ -467,13 +487,19 @@ export function createManageView(env) {
     } else { mainEl.scrollTop = scrolls.main; if (artSrc) fade(); }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
-    if (overlay) host.querySelector('.lm-fbody').scrollTop = filterScroll;
+    if (overlay) {
+      placeFilters(host); host.querySelector('.lm-fbody').scrollTop = filterScroll;
+      const list = pickScroll && host.querySelector(`.lm-pickpop[data-pick-for="${CSS.escape(pickScroll.id)}"] .lm-picklist`);
+      if (list) list.scrollTop = pickScroll.top;
+    }
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
     /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
     const chosen = sideEl?.querySelector('.lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
+    /* 键盘走到的选项在下拉框里看得见 */
+    if (document.activeElement?.closest?.('.lm-picklist')) document.activeElement.scrollIntoView({ block: 'nearest' });
     for (const { input, mode, id, selection } of drafts) {
       const next = host.querySelector(mode ? '.lm-folder-form input' : '.lm-ffoot .lm-name-input');
       if (!next || next.form.dataset.folderForm !== mode || next.closest('[data-folder]')?.dataset.folder !== id) continue;
@@ -513,49 +539,95 @@ export function createManageView(env) {
       } });
   }
 
-  /* 细分条件按当前结果里的数据排版，游戏和书由同一份分面数据决定可选项。 */
+  /* 筛选浮层：搜索框正下方的一张小卡。顶上是已选条件（点一下去掉），中间一列可收起的分组，收起的组标题后面写已选几项和它们的名字；
+     计数为 0 的选项不列（已选的照样列，「显示全部」里也还在），长分面先列前几项，其余用组内搜索或「显示全部」。 */
   function overlayHTML(w, esc, locale, list) {
     const text = filterMessages(locale);
     const { total, facets } = libraryFilterOptions(list, filterSnapshot(), { locale, labels: env.labels() });
-    /* 作品类型由搜索框上方的多选提供。只在浮层隐藏同名标签，保留原分类、计数和旧收藏夹的筛选条件。 */
-    const byKey = new Map();
-    for (const facet of facets) {
-      const { key, options } = facet;
-      const visible = key === 'genres' || key === 'themes' ? options.filter(option => !KINDS.includes(option.key)) : options;
-      if (visible.length) byKey.set(key, { ...facet, options: visible });
-    }
-    const title = id => ['play', 'chinese'].includes(id) ? text.facets[id] : w.groupNames[id] || text.facets[id];
-    const checks = group => {
-      const facet = byKey.get(group.facets[0]);
-      const items = facet?.options || [];
-      return items.length ? items.map(option => `<button type="button" role="checkbox" class="lm-check" aria-checked="${option.selected}" data-filter-facet="${esc(facet.key)}" data-filter-key="${esc(option.key)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(option.name)}</span><small>${option.count}</small></button>`).join('')
-        : `<p class="lm-none">${esc(w.none)}</p>`;
+    /* 作品类型由左栏的多选提供，题材里不重复列同名标签，保留原分类、计数和旧收藏夹的筛选条件。 */
+    const byKey = new Map(facets.map(({ key, options }) => [key, key === 'genres' || key === 'themes' ? options.filter(option => !KINDS.includes(option.key)) : options]));
+    /* 「语言：中文」和「有中文版」说的是同一件事：有中文版这一分面时，语言里不再单列中文（已经选了的照样列出，能取消）。
+       书只有语言、没有「有中文版」（#2405 评审）：库里有中文书时两者不等价，中文照样留在语言里。 */
+    const chineseOnlyByLanguage = list.some(item => { const values = gameFacets(item); return (values.variants || [values]).some(row => row.language.includes('zh') && !row.chinese.length); });
+    if (byKey.get('chinese')?.length && !chineseOnlyByLanguage) byKey.set('language', (byKey.get('language') || []).filter(option => option.key !== 'zh' || option.selected));
+    const check = (facet, option) => `<button type="button" role="checkbox" class="lm-check${option.count ? '' : ' is-empty'}" aria-checked="${option.selected}" data-filter-facet="${esc(facet)}" data-filter-key="${esc(option.key)}" data-count="${option.count}" title="${esc(option.name + ' · ' + option.count)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(option.name)}</span></button>`;
+    const groups = OVERLAY.map(group => {
+      const checks = group.facets.filter(key => !PICK.has(key)), picks = group.facets.filter(key => PICK.has(key));
+      const pickOptions = picks.flatMap(key => (byKey.get(key) || []).map(option => ({ key, option })));
+      const range = group.id === 'year';
+      return { ...group, name: w.groupNames[group.id] || text.facets[group.id], picks, pickOptions, range,
+        rows: checks.flatMap(key => (byKey.get(key) || []).filter(option => option.selected || (!range && option.count)).map(option => check(key, option))),
+        live: pickOptions.filter(({ option }) => option.selected || option.count) };
+    }).filter(group => group.range || group.rows.length || group.live.length);
+    const snap = filterSnapshot(), from = snap.releasedFrom[0] || '', to = snap.releasedTo[0] || '';
+    const presetNames = [text.year[2020], '2010–2019', '2000–2009', text.year[1990]];
+    /* 年份组：起止两个年月框（只填一端也行），下面是常用范围，点一下填好、再点一下清掉 */
+    const rangeHTML = group => {
+      const field = (key, value, label, prefix) => `<label class="lm-month"><span aria-hidden="true">${esc(prefix)}</span><input type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" data-range="${key}" value="${esc(value)}" placeholder="${esc(w.range.placeholder)}" aria-label="${esc(label)}" title="${esc(w.range.hint)}"></label>`;
+      const presets = RANGE_PRESETS.map(([a, b], index) => `<button type="button" role="radio" class="lm-check is-radio" aria-checked="${(from || to) && from === a && to === b ? 'true' : 'false'}" data-range-preset="${a}|${b}"><i aria-hidden="true"></i><span>${esc(presetNames[index])}</span></button>`).join('');
+      return `<div class="lm-range" role="group" aria-labelledby="lm-fg-${group.id}">${field('releasedFrom', from, w.range.fromLabel, w.range.from)}${field('releasedTo', to, w.range.toLabel, w.range.to)}</div>`
+        + `<div class="lm-fopts" role="radiogroup" aria-label="${esc(w.range.presets)}">${presets}</div>` + (group.rows.length ? `<div class="lm-fopts" role="group" aria-labelledby="lm-fg-${group.id}">${group.rows.join('')}</div>` : '');
     };
-    const finder = group => {
-      const all = group.facets.flatMap(key => (byKey.get(key)?.options || []).map(option => ({ ...option, facet: key })));
-      const chosen = all.filter(option => option.selected);
-      const term = (finds[group.id] || '').trim().toLocaleLowerCase();
-      const results = all.filter(option => !option.selected && (!term || option.name.toLocaleLowerCase().includes(term)));
-      const hits = expanded.has(group.id) ? results : results.slice(0, term ? 6 : 4);
-      return `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.find(title(group.id)))}" aria-label="${esc(title(group.id))}">`
-        + (chosen.length ? `<span class="lm-picked">${chosen.map(option => `<button type="button" class="lm-chip" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}">${esc(option.name)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>`).join('')}</span>` : '')
-        + `<span class="lm-hits">${hits.map(option => `<button type="button" class="lm-hit" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}"><span>${esc(option.name)}</span><small>${option.count}</small></button>`).join('') || (term ? `<p class="lm-none">${esc(w.none)}</p>` : '')}</span>`
-        + (hits.length < results.length ? `<button type="button" class="lm-hit" data-more-options="${group.id}">${esc(w.showOptions(results.length))}</button>` : '');
+    /* 一组：小号强调色标题，下面是复选框；值多的分面是一个下拉框，按钮上写已选的值 */
+    const groupHTML = group => {
+      const chosen = group.pickOptions.filter(({ option }) => option.selected).map(({ option }) => option.name);
+      const empty = group.picks.length === 1 && w.anyOf[group.picks[0]] || w.any, open = pickOpen === group.id;
+      const pick = group.live.length ? `<button type="button" class="lm-pick${chosen.length ? ' is-set' : ''}" data-pick-open="${group.id}" data-pick-facets="${group.picks.join(' ')}" aria-haspopup="listbox" aria-expanded="${open}" title="${esc(chosen.join(w.listJoin) || empty)}"><span>${esc(chosen.join(w.listJoin) || empty)}</span>${svg(ICON.chevron, 16)}</button>` : '';
+      const head = `<section class="lm-fgroup${group.range ? ' is-range' : group.rows.length ? '' : ' is-pick'}" data-fgroup="${group.id}" aria-labelledby="lm-fg-${group.id}"><h4 class="lm-fname" id="lm-fg-${group.id}">${esc(group.name)}</h4>`;
+      if (group.range) return head + rangeHTML(group) + '</section>';
+      return head + (group.rows.length ? `<div class="lm-fopts" role="group" aria-labelledby="lm-fg-${group.id}">${group.rows.join('')}</div>` : '') + pick + '</section>';
     };
-    const hasValues = group => group.facets.some(key => byKey.get(key)?.options.length);
-    const columns = OVERLAY.map(column => column.filter(hasValues)).filter(column => column.length)
-      .map(column => `<div class="lm-fcol">${column.map(group => `<section class="lm-fgroup" data-fgroup="${group.id}"><h4>${esc(title(group.id))}</h4>${group.input ? finder(group) : checks(group)}</section>`).join('')}</div>`).join('');
+    /* 展开的下拉框：挂在浮层里、按钮下方（placeFilters 定位），先列有作品的值，0 部的淡色排在后面，值多时顶上有搜索 */
+    const popHTML = group => {
+      const term = (finds[group.id] || '').trim().toLocaleLowerCase(), all = [...group.live, ...group.pickOptions.filter(item => !group.live.includes(item))];
+      const matching = term ? all.filter(({ option }) => option.selected || option.name.toLocaleLowerCase().includes(term)) : all;
+      const find = all.length > 8 ? `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.find(group.name))}" aria-label="${esc(w.find(group.name))}">` : '';
+      /* 值多时排两列；底下一行写已选几项，带一个只清这一组的按钮 */
+      const chosen = group.pickOptions.filter(({ option }) => option.selected).length, two = all.length > 6;
+      const foot = chosen ? `<div class="lm-popfoot"><span>${esc(w.pickCount(chosen))}</span><button type="button" class="lm-popclear" data-pick-clear="${group.picks.join(' ')}">${esc(w.pickClear)}</button></div>` : '';
+      return `<div class="lm-pickpop${two ? ' is-two' : ''}" data-pick-for="${group.id}" role="listbox" aria-multiselectable="true" aria-label="${esc(group.name)}">${find}<div class="lm-picklist">${matching.map(({ key, option }) => check(key, option)).join('') || `<p class="lm-none">${esc(w.none)}</p>`}</div>${foot}</div>`;
+    };
+    const openPick = groups.find(group => group.id === pickOpen);
+    if (!openPick) pickOpen = null;
     const active = env.filter.active();
     const foot = naming
       ? `<form class="lm-name-form"><input class="lm-name-input" name="name" required maxlength="60" autocomplete="off" placeholder="${esc(w.dynamicName)}" aria-label="${esc(w.dynamicName)}" value="${esc(w.dynamicDefault)}"><button type="submit" class="mg-btn-primary lm-save">${svg(ICON.spark)}<span>${esc(w.save)}</span></button><button type="button" class="mg-btn" data-name-cancel>${esc(w.cancel)}</button></form>`
-      : `<span class="lm-total" role="status">${esc(w.match(total))}</span>${active ? `<button type="button" class="lm-chip-clear" data-chips-clear>${esc(w.clear)}</button>` : ''}<button type="button" class="mg-btn lm-save-dynamic" data-save-dynamic${active ? '' : ' disabled'}>${svg(ICON.spark)}<span>${esc(w.saveDynamic)}</span></button>`;
-    return `<div class="lm-filters" id="lm-filters" role="dialog" aria-label="${esc(text.filter)}"><header class="lm-fhead"><h3>${esc(w.filters)}</h3><button type="button" class="lm-icon lm-flat" data-filters-close aria-label="${esc(w.closeFilters)}" title="${esc(w.closeFilters)}">${svg(ICON.close)}</button></header>`
-      + `<div class="lm-fbody">${columns ? `<div class="lm-fcols">${columns}</div>` : `<p class="lm-none">${esc(w.none)}</p>`}</div><footer class="lm-ffoot">${foot}</footer></div>`;
+      : `<button type="button" class="mg-btn lm-chip-clear" data-chips-clear${active ? '' : ' disabled'}>${esc(w.clear)}</button><button type="button" class="mg-btn lm-save-dynamic" data-save-dynamic${active ? '' : ' disabled'}>${svg(ICON.spark)}<span>${esc(w.saveDynamic)}</span></button>`;
+    const lead = group => group.rows.length && !group.range;
+    const body = [...groups.filter(lead), ...groups.filter(group => !lead(group))].map(groupHTML).join('');
+    const enter = entering ? ' is-entering' : '';
+    entering = false;
+    return `<div class="lm-filters${enter}" id="lm-filters" role="dialog" aria-label="${esc(text.filter)}"><header class="lm-fhead"><h3>${esc(w.filters)}</h3><span class="lm-total" role="status">${esc(w.match(total))}</span><button type="button" class="lm-icon lm-flat" data-filters-close aria-label="${esc(w.closeFilters)}" title="${esc(w.closeFilters)}">${svg(ICON.close)}</button></header>`
+      + `<div class="lm-fbody">${body ? `<div class="lm-fcols">${body}</div>` : `<p class="lm-none">${esc(w.none)}</p>`}</div><footer class="lm-ffoot">${foot}</footer>${openPick ? popHTML(openPick) : ''}</div>`;
+  }
+
+  /* 浮层贴在搜索框正下方、左边和搜索框对齐，底边停在状态栏上面；窗口缩放时跟着重新量。 */
+  function placeFilters(host) {
+    const box = host.querySelector('.lm-filters');
+    if (!box) return;
+    const frame = host.getBoundingClientRect(), pod = document.querySelector('.main > .field-search')?.getBoundingClientRect();
+    const bar = host.querySelector('.lm-statusbar')?.getBoundingClientRect();
+    const top = (pod?.height ? pod.bottom : frame.top + 96) - frame.top + 8, left = (pod?.width ? pod.left : frame.left + 12) - frame.left;
+    const floor = (bar?.height ? bar.top : frame.bottom) - frame.top - 12;
+    box.style.top = top + 'px';
+    box.style.left = Math.max(12, Math.min(left, frame.width - box.offsetWidth - 12)) + 'px';
+    box.style.maxHeight = Math.max(200, floor - top) + 'px';
+    /* 下拉框贴在它的按钮下方 */
+    const pop = box.querySelector('.lm-pickpop'), trigger = pop && box.querySelector(`[data-pick-open="${CSS.escape(pop.dataset.pickFor)}"]`);
+    if (!pop || !trigger) return;
+    const at = trigger.getBoundingClientRect(), own = box.getBoundingClientRect();
+    pop.style.width = Math.min(Math.max(at.width, pop.classList.contains('is-two') ? 376 : 200), own.width - 16) + 'px';
+    pop.style.left = Math.min(at.left - own.left, own.width - pop.offsetWidth - 8) + 'px';
+    /* 先往下开、高度收到状态栏上方为止；下方连 200 都不够、上方更宽时才往上开，也不越过浮层顶边 */
+    const roomBelow = (bar?.height ? bar.top : innerHeight) - 8 - at.bottom - 4, roomAbove = at.top - own.top - 8 - 4;
+    const below = roomBelow >= Math.min(pop.scrollHeight, 200) || roomBelow >= roomAbove;
+    pop.style.maxHeight = Math.min(296, Math.max(120, below ? roomBelow : roomAbove)) + 'px';
+    pop.style.top = (below ? at.bottom - own.top + 4 : at.top - own.top - pop.offsetHeight - 4) + 'px';
   }
 
   function restoreFocus(host, data) {
     const pick = data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
-      : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]` : data.openBook ? `.lm-list [data-open-book="${CSS.escape(data.openBook)}"]`
+      : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.range ? `[data-range="${CSS.escape(data.range)}"]` : data.rangePreset !== undefined ? `[data-range-preset="${CSS.escape(data.rangePreset)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]` : data.openBook ? `.lm-list [data-open-book="${CSS.escape(data.openBook)}"]`
       : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
     const node = pick && host.querySelector(pick);
     if (!node) return;
@@ -589,7 +661,20 @@ export function createManageView(env) {
     controller = new AbortController();
     const signal = controller.signal;
     const rerender = () => { remember(); render(host); };
+    /* 年月框：回车、离开输入框（change）和按 Esc 关浮层都走这里，认不出的年月标红、条件不变；和已存的一样时不重画 */
+    const applyRange = target => {
+      const end = target.dataset.range === 'releasedTo', value = target.value.trim();
+      let month = parseMonth(value, end);
+      if (value && !month) { target.setAttribute('aria-invalid', 'true'); return; }
+      const snap = filterSnapshot(), other = (end ? snap.releasedFrom : snap.releasedTo)[0] || '';
+      /* 写反了会对调：只写年份时按对调后的那一端取 1 月或 12 月 */
+      if (month && other && (end ? month < other : month > other)) month = parseMonth(value, !end);
+      if (month === ((end ? snap.releasedTo : snap.releasedFrom)[0] || '')) { target.value = month; return; }
+      setReleaseRange(end ? other : month, end ? month : other); remember(); env.onChange();
+    };
     host.addEventListener('click', event => {
+      /* 点下拉框以外的地方先收起下拉框，这一下照常生效 */
+      if (pickOpen && !event.target.closest('.lm-pickpop, [data-pick-open]')) { pickOpen = null; host.querySelector('.lm-pickpop')?.remove(); host.querySelector('[data-pick-open][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false'); }
       const target = event.target.closest('button');
       if (!target || !host.contains(target)) return;
       const data = target.dataset;
@@ -638,10 +723,25 @@ export function createManageView(env) {
       if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
       if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
       if (data.chipFacet) { removeFilter(data.chipFacet, data.chipKey); remember(); env.onChange(); return; }
-      if (data.moreOptions) { expanded.add(data.moreOptions); render(host); return; }
-      if (data.filterFacet) { toggleFilter(data.filterFacet, data.filterKey); if (target.classList.contains('lm-hit')) finds[target.closest('[data-fgroup]')?.dataset.fgroup] = ''; remember(); env.onChange(); return; }
+      if (data.pickOpen) {
+        pickOpen = pickOpen === data.pickOpen ? null : data.pickOpen; render(host);
+        (host.querySelector(`.lm-pickpop [data-find]`) || host.querySelector(`[data-pick-open="${CSS.escape(data.pickOpen)}"]`))?.focus();
+        return;
+      }
+      if (data.filterFacet) { toggleFilter(data.filterFacet, data.filterKey); remember(); env.onChange(); return; }
+      if (data.rangePreset !== undefined) {
+        const [a, b] = data.rangePreset.split('|'), snap = filterSnapshot(), on = (snap.releasedFrom[0] || '') === a && (snap.releasedTo[0] || '') === b;
+        setReleaseRange(on ? '' : a, on ? '' : b); remember(); env.onChange(); return;
+      }
+      if (data.pickClear) {
+        const snap = filterSnapshot();
+        for (const key of data.pickClear.split(' ')) for (const item of snap[key] || []) removeFilter(key, item);
+        remember(); env.onChange();
+        host.querySelector('.lm-pickpop [data-find]')?.focus() ?? host.querySelector('.lm-pickpop .lm-check')?.focus();
+        return;
+      }
       if ('chipsClear' in data) {
-        prefs.scope = 'all'; opened = null; expanded.clear();
+        prefs.scope = 'all'; opened = null; pickOpen = null;
         for (const key of Object.keys(finds)) delete finds[key];
         clearFilters(); remember(); env.onChange(); return;
       }
@@ -681,11 +781,13 @@ export function createManageView(env) {
     }, { signal });
     host.addEventListener('change', event => {
       const target = event.target;
+      if (target.dataset.range) { applyRange(target); return; }
       if (target.dataset.pref) { prefs[target.dataset.pref] = target.value; rerender(); }
     }, { signal });
     host.addEventListener('input', event => {
       const target = event.target;
       if (target.dataset.find) { finds[target.dataset.find] = target.value; render(host); return; }
+      if (target.dataset.range) { target.removeAttribute('aria-invalid'); return; }
       if (target.matches('.lm-size input')) {
         prefs.size = clampCoverSize(target.value);
         host.querySelector('.lm-main').style.setProperty('--lm-cover', COVER_SIZES[prefs.size] + 'px');
@@ -695,6 +797,7 @@ export function createManageView(env) {
     host.addEventListener('keydown', event => {
       if (event.key === 'Escape' && editing) { event.stopPropagation(); editing = null; render(host); return; }
       const typing = event.target.matches?.('input, select, textarea');
+      if (event.key === 'Enter' && event.target.dataset?.range) { event.preventDefault(); applyRange(event.target); return; }
       if (!typing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && event.target.closest?.('.lm-main') && !host.querySelector('.lm-detail')) {
         event.preventDefault(); host.querySelectorAll('.lm-main [data-drag]').forEach(node => picked.add(node.dataset.drag)); markPicked(host); return;
       }
@@ -708,8 +811,22 @@ export function createManageView(env) {
           .then(() => { env.toast?.(manageWords(env.locale()).removed(name)); render(host); host.querySelector(`.lm-group[data-folder="${CSS.escape(id)}"] .lm-group-head`)?.focus(); }, () => env.toast?.(manageWords(env.locale()).failed));
         return;
       }
+      /* 下拉框里上下左右在选项之间走（两列时上下跨一行），在第一行按上回到搜索框 */
+      const inPop = event.target.closest?.('.lm-pickpop');
+      if (inPop && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key) && !(typing && event.key !== 'ArrowDown')) {
+        const items = [...inPop.querySelectorAll('.lm-picklist .lm-check')], at = items.indexOf(event.target);
+        if (!items.length) return;
+        event.preventDefault();
+        const step = { ArrowDown: inPop.classList.contains('is-two') ? 2 : 1, ArrowUp: inPop.classList.contains('is-two') ? -2 : -1, ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (at >= 0 && at + step < 0 && event.key === 'ArrowUp') { inPop.querySelector('[data-find]')?.focus(); return; }
+        items[at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + step))].focus();
+        return;
+      }
       if (event.key === 'Escape' && overlay) {
         if (event.target.dataset?.find && event.target.value) return;
+        /* 年月框里按 Esc 和离开输入框一样：写好的年月生效，再关浮层 */
+        if (event.target.dataset?.range) applyRange(event.target);
+        if (pickOpen) { event.stopPropagation(); const id = pickOpen; pickOpen = null; render(host); host.querySelector(`[data-pick-open="${CSS.escape(id)}"]`)?.focus(); return; }
         event.stopPropagation();
         toggleFilters(host, false);
         document.querySelector('.main > .field-search .lf-toggle')?.focus();
@@ -791,6 +908,7 @@ export function createManageView(env) {
       handle.addEventListener('pointercancel', up, { once: true, signal });
     }, { signal });
     /* 保留按下处的按钮，让用户一次点击即可从筛选切到搜索或类型菜单。 */
+    if (overlay) addEventListener('resize', () => placeFilters(host), { signal });
     if (overlay) document.addEventListener('pointerdown', event => {
       const box = host.querySelector('.lm-filters');
       if (!box || box.contains(event.target) || event.target.closest?.('.lf-toggle, .select-popup')) return;
@@ -962,7 +1080,7 @@ export function createManageView(env) {
 
   /* 胶囊里的筛选按钮：在管理视图里开关多栏浮层 */
   function toggleFilters(host, open = !overlay) {
-    overlay = open; naming = false;
+    overlay = open; naming = false; entering = open; pickOpen = null;
     render(host);
     if (overlay) host.querySelector('[data-filters-close]')?.focus({ preventScroll: true });
     return overlay;
