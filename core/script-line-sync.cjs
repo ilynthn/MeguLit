@@ -280,6 +280,9 @@ class ScriptLineSync {
     if (literal?.some(t=>t.includes('\n'))) return null;
     const lines=text.split(/\r?\n/).filter(s=>s.trim());
     if (lines.length<2) return null;
+    // Ordinary script matching may remove a confirmed name, never consume
+    // a menu or advance a choice group as a side effect.
+    if (speakersOnly && lines.some(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'))) return null;
     // A name plus a line may also be an alias. Never split a button pair.
     const buttons=lines.every(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'));
     if (lines.length===2 && !buttons) {
@@ -294,9 +297,6 @@ class ScriptLineSync {
       }
     }
     if (authored?.length) return null;
-    // Ordinary script matching may remove a confirmed name, never consume
-    // a menu or advance a choice group as a side effect.
-    if (speakersOnly && lines.some(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'))) return null;
     // A button can be a character name or share its label with a resource.
     // Resolve the complete screen before classifying individual lines.
     if (buttons) {
@@ -314,10 +314,13 @@ class ScriptLineSync {
     // itself to confirm which name belongs to this packet.
     if (body.length>1) for (const i of [0,body.length-1]) {
       const name=key(body[i]);
-      if (!this.byText.get(name)?.some(c=>c.row.kind==='speaker-name')) continue;
+      const tagged=this.byText.get(name)?.some(c=>c.row.kind==='speaker-name');
       const source=(i===0?body.slice(1):body.slice(0,-1)).join('\n');
+      if (!tagged && !this.byText.has(key(source))) continue;
       const row=this.find(source,true)?.row;
-      if (isBody(row)&&key(row.speaker)===name) return {source,labels};
+      // Some scripts store only the actor column on an utterance.
+      if (tagged ? isBody(row)&&key(row.speaker)===name :
+          hasActor(row)&&row.speaker===body[i]&&row.text===source) return {source,labels};
     }
     if (body.length===lines.length) return null;
     const source=body.join('\n');

@@ -1836,7 +1836,7 @@ class HookNative{
   if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
   const selected=selectedHook(authority);
   const reading=this.scriptSync&&this.profile?.source?.scriptReading===true;
-  const packet=reading||selected&&this.scriptSync?this.scriptSync.readingPacket(text,!reading):null;
+  const packet=this.scriptSync&&(reading||selected)?this.scriptSync.readingPacket(text,!reading):null;
   if(packet){
    if(!packet.source){
     if(packet.panel)this.requestChoices(0,false,null,packet.panel);
@@ -2002,10 +2002,10 @@ class HookNative{
  speakerPlate(name){
   if(!String(name||'').trim()||this.enabled!==true||HookNative.keepsName(this.profile))return false;
   const replace=this.namePlateHideWanted();
-  if(!replace&&!require('./name-plate.cjs').combinedMessage(this.profile,this.dialogueHook))return false;
+  const draw=this.profile?.draw;
+  if(!replace&&!Profiles.loadEngine(this.profile?.engine)?.combinedMessage?.(draw,this.dialogueHook))return false;
   if(this.route==='embed'&&(!this.sourceHidesName()||this.namePlaced()))return false;
   // These paths deliver the name at its own coordinates (art-text).
-  const draw=this.profile?.draw;
   return draw?.hideNames!==true&&draw?.embedAll!==true&&!(replace&&draw?.renpyNameHide===true);
  }
  /* the engine layer said where the game's own name stands and the reader draws it there (glyphExtra 'placed', kind n): the plate above the line would be a second name */

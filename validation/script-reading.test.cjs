@@ -36,6 +36,15 @@ for(const packet of ['葵\n明日は晴れるよ','明日は晴れるよ\n葵','
  assert.equal(h.state.hookScriptId,'line1');
 });
 
+for(const packet of ['葵\n明日は晴れるよ','明日は晴れるよ\n葵'])test('a script dialogue with only an actor field confirms '+JSON.stringify(packet),t=>{
+ const {h,set}=fixture(t);
+ h.profile=profileFor({engine:'kirikiri'});
+ const text='明日は晴れるよ';
+ set([{kind:'dialogue',text,speaker:'葵'}]);
+ h.emitSource(packet,'live','',0,{type:'hookSource'});
+ assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate,h.state.hookScriptId],[text,'葵',false,'line0']);
+});
+
 test('default script semantics preserve authored multiline text even when a line is a name',t=>{
  const {h,set}=fixture(t);
  h.profile=profileFor({engine:'kirikiri'});

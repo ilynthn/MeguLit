@@ -54,6 +54,17 @@ test('only an active combined message path retains the old name plate',()=>{
   assert.equal(h.speakerPlate('葵'),false,engine);
  }
 });
+
+test('Majiro keeps its own plate outside the old message hook and with a measured NameDisplay row',()=>{
+ const h=kernel({engine:'majiro',draw:{majiroMessage:true}},false);
+ h.dialogueHook='Majiro2';
+ assert.equal(h.speakerPlate('葵'),false,'the newer hook does not blank message pieces');
+ h.dialogueHook='Majiro';
+ h.profile.draw.engineTable={engine:'majiro',canvas:[1024,768],nameRect:[3,612,188,35,24],logRect:[147,34,832,720,24,35]};
+ assert.match(control(h.engineDrawProfile()),/majiroRows=1\b/);
+ assert.doesNotMatch(control(h.engineDrawProfile()),/#names/);
+ assert.equal(h.speakerPlate('葵'),false,'NameDisplay was handled independently of text comparison');
+});
 /* every name hide an engine layer or Seed can ask for (KiriKiri #2030/#2055, Unity #2023, Artemis #2018, Siglus/RealLive
    #2025/#2075, YU-RIS #2081), next to keys that are not about names */
 function named(){const p=Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'});

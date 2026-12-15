@@ -26,4 +26,9 @@ function roleMask(draw){
  return (draw?.majiroMessage===true&&logLayout(draw)?1:0)|(draw?.majiroName===true&&nameLayout(draw)?2:0)|
   (draw?.majiroChoice===true&&choiceLayout(draw)?4:0)|(draw?.majiroBacklog===true&&logLayout(draw)?8:0);
 }
-module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,settings:{source:{scriptSemantics:true}}};
+function combinedMessage(draw,stream){
+ // SpecialHookMajiro calls MajiroMessage::Piece on the old stream only.
+ // Active measured rows handle NameDisplay first even with #names off.
+ return stream==='Majiro'&&draw?.majiroMessage===true&&!(nameLayout(draw)&&(roleMask(draw)&~2));
+}
+module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,combinedMessage,settings:{source:{scriptSemantics:true}}};

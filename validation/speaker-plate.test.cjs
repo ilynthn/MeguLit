@@ -54,6 +54,14 @@ for(const [engine,sourceName,text] of [
  assert.deepEqual(h.state.hookSourceRuby,[[text[1],text[1]]]);
 });
 
+test('OCR keeps a marked actor out of the line without treating an unmarked quotation as a name',()=>{
+ for(const [raw,text,actor] of [['【葵】「大丈夫？」','「大丈夫？」','葵'],['本の題は「海」','本の題は「海」','']]){
+  const r=rig('unknown',true);
+  r.h.emitSource(raw,'ocr','',0,{type:'hookSource',origin:'ocr'});
+  assert.deepEqual(r.lines().map(l=>[l.text,l.speaker,l.plate]),[[text,actor,false]]);
+ }
+});
+
 test('switching replacement while a line is on screen changes just the plate and the font name request',async()=>{
  const {h,step}=rig('kirikiri',true),sent=[];
  h.send=m=>sent.push(m);h.stop=h.capGiveWay=h.drawSync=()=>{};

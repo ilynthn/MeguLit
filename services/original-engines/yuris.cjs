@@ -497,6 +497,7 @@ function erisConfig(scenarioFile,files){
   }catch{/* Keep the declared origin without inferring dimensions. */}
  });
 }
+yuris.semanticVersion = 'yuris-word-speaker-1';
 yuris.semanticSources = (dir,root,options) => {
  const files=yuris.sources(dir),plain=!options?.live&&!files.length&&scenarioOf(dir);
  const extra=options?.fields===true&&!options.live?companions(scenarioOf(dir)):[];

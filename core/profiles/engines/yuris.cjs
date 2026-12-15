@@ -8,11 +8,16 @@ const label=(s,limit)=>typeof s==='string'&&s.length<limit&&/^[\w.-]+$/.test(s);
 // The legacy WORD grammar also used by engine/src/yuris.rs. A named
 // ERIS slot is resolved separately by the semantic reader.
 function message(text){
- const m=/^([^\\\s、。！？「」『』…【】]{1,12})(「.*」)$/u.exec(text);
- return m?{name:m[1],text:m[2]}:null;
+ const m=/^(?:【([^【】\r\n]{1,12})】|([^\\\s、。！？「」『』…【】]{1,12}))(「.*」)$/u.exec(text);
+ return m?{name:m[1]||m[2],text:m[3]}:null;
 }
 module.exports={
  engine:'yuris',message,
+ combinedMessage(draw,stream){
+  // Only the rasterizer path blanks the full WORD message. A separate
+  // CG name window is outside that draw and still belongs to the game.
+  return stream==='EmbedYURISMessage'&&draw?.yurisMessage===true&&!this.nameLayout(draw);
+ },
  splitSpeaker(text,stream){
   if(stream==='EmbedYURISMessage'){
    // RETURNCODE delivers the original ERIS message. NameOf in YurisNamePlate.h

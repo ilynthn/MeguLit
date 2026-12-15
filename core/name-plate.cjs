@@ -43,11 +43,4 @@ function profile(p,on){
  if(Object.hasOwn(draw,'namePlates'))(next??={...draw}).namePlates=false;
  return next?{...p,draw:next}:p;
 }
-// These message hooks blank the speaker and the line in one operation.
-// The ordinary YU-RIS register streams and independent CG plates do not.
-function combinedMessage(p,stream){
- return p?.engine==='majiro' && p.draw?.majiroMessage===true ||
-   (p?.engine==='yuris' && p.draw?.yurisMessage===true && stream==='EmbedYURISMessage' &&
-    !require('./profiles/index.cjs').loadEngine('yuris').nameLayout(p.draw));
-}
-module.exports={wanted,profile,combinedMessage,RULES};
+module.exports={wanted,profile,RULES};
