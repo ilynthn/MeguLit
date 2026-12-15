@@ -27,9 +27,12 @@ function data(t,list,files={}){
  }))fs.writeFileSync(path.join(d,name),'\ufeff'+JSON.stringify(value));
  return d;
 }
-function expect(result,...languages){
- assert.equal(result.language,languages.length===1?languages[0]:'');
- assert.deepEqual(result.languages,languages);
+function expect(result,language='',languages=[]){
+ assert.deepEqual(result,{language,languages});
+}
+const copies=(text,n=20)=>Array(n).fill(text);
+function script(lines){
+ return evidence({scenes:[{name:'Map001.json',lines,keys:lines.map((_,i)=>'e1.p0:m#'+(i+1))}]});
 }
 
 test('the script language comes from Korean dialogue and choices despite Japanese UI, voices and actors',t=>{
@@ -37,23 +40,28 @@ test('the script language comes from Korean dialogue and choices despite Japanes
  expect(evidence(dir),'ko');
 });
 test('a pure English common event is not Japanese and face names and branch echoes are not extra tracks',t=>{
- const dir=data(t,[],{'CommonEvents.json':[null,{id:2,list:[...say('Where are you going?'),choose('Go to the gate','Stay here')]}]});
+ const dir=data(t,[],{'CommonEvents.json':[null,{id:2,list:[...say('Where are you going right now?'),choose('Go to the gate','Stay here')]}]});
  expect(evidence(dir),'en');
 });
 test('scrolling text in a troop page and a non-CJK script can each supply a language outside the study dictionaries',t=>{
- const dir=data(t,[],{'Troops.json':[null,{id:4,pages:[{list:[cmd(105,2,false),cmd(405,'Où est le village ?'),cmd(405,'Nous ne pouvons pas rester ici.')]}]}]});
+ const dir=data(t,[],{'Troops.json':[null,{id:4,pages:[{list:[cmd(105,2,false),cmd(405,'Où est le village maintenant ?'),cmd(405,'Nous ne pouvons pas rester ici.')]}]}]});
  expect(evidence(dir),'fr');
  expect(evidence(data(t,say('อย่าเพิ่งไปเลย'))),'th');
- expect(evidence(data(t,say('¿Dónde está la salida?'))),'es');
+ expect(evidence(data(t,say('Todos los seres humanos nacen libres e iguales en dignidad y derechos.'))),'es');
 });
-test('choice-only text counts even without dialogue, including a second language among many repeated messages',t=>{
- expect(evidence(data(t,[choose('Yes','No')])),'en');
- const dir=data(t,[...Array.from({length:16},()=>say('今すぐ出発しよう。')).flat(),choose('지금 떠난다','마을로 돌아간다')]);
- expect(evidence(dir),'ja','ko');
+test('choices count individually and short options cannot be joined into evidence',t=>{
+ expect(evidence(data(t,[choose('Yes','No','Come on, help me!','Put me on the ship.')])));
+ expect(evidence(data(t,[choose(...copies('마을로 돌아간다'))])),'ko',['ko']);
 });
-test('two Latin-script languages in the actual text are kept separate, including in a single message',t=>{
- const dir=data(t,[...say('We must leave the village now.','Nous devons partir maintenant.'),choose('Where are we going?','Où est le chemin ?')]);
- expect(evidence(dir),'en','fr');
+test('messages count by physical row, excluding unknown rows from both thresholds',t=>{
+ const en='We can go back to the village together.',fr='Nous devons partir maintenant.';
+ expect(evidence(data(t,say(...copies(en),...copies(fr)))),'',['en','fr']);
+ expect(script([...copies(en,380),...copies(fr),...copies('...',1000)]),'en',['en','fr']);
+ expect(script([...copies(en,381),...copies(fr)]),'en',['en']);
+ expect(script([...copies(en,180),...copies(fr)]),'en',['en','fr']);
+ expect(script([...copies(en,179),...copies(fr)]),'',['en','fr']);
+ expect(script([...copies(en,91),...copies(fr,19)]),'',['en']);
+ expect(script(copies(en,19)),'en',[]);
 });
 test('pre-parsed events use their own script, ignore non-event keys and never reload the installed track',t=>{
  const dir=data(t,say('日本語のシナリオだ。'));
@@ -74,18 +82,58 @@ test('ordinary Japanese remains Japanese',t=>{
 test('Chinese dialogue does not need a Japanese edition',t=>{
  expect(evidence(data(t,say('我们现在就要出发了吗？','你要去哪里？'))),'zh');
 });
-
-test('short messages can use a shared word with specific evidence, never a shared word on its own',t=>{
- for(const [text,lang] of [['Hello world!','en'],['Bonjour le monde !','fr'],['Olá, mundo!','pt'],['Привіт, світ!','uk'],
-    ['Привет, мир!','ru'],['Hola, mundo!','es'],['Vamos a buscar la puerta.','es'],['Guten Tag.','de'],['Να φύγουμε τώρα;','el']]){
-  expect(evidence(data(t,say(text))),lang);
- }
- for(const text of ['la la la', 'de la', 'no no no', 'はい.ogg', 'vo/한국어/01.m4a', 'YOU_ARE_HERE', '目的地']){
-  expect(evidence(data(t,say(text))));
+test('short or ambiguous lines do not create spurious language tracks',()=>{
+ for(const text of ['Il y a un village en bas.','Je veux en faire un.','Put me on the ship.',
+   'Hold on, let me think.','Come on, help me!','I was ready to die.','Who was going to die?',
+   'What is that van doing here?','Ta mère est là.','Il est là, ta maman aussi.',
+   'Так вам и надо.','Una cosa con te.','yes/no','He went home/came back']){
+  assert.deepEqual(script(copies(text)),{language:'',languages:[]},text);
  }
 });
+test('kana and unambiguous Chinese clauses can coexist without treating everyday kanji as Chinese',()=>{
+ expect(script(copies('こんにちは！你现在要去哪里？')),'',['ja','zh']);
+ for(const line of ['謝罪するのは明日にしよう。','謝罪、それだけだ。','申請、完了しました。','「謝罪」と書かれた紙',
+   '奪還、成功！','行く/行かない','そうだ/そうじゃない','あ']){
+  assert.deepEqual(script(copies(line)),{language:'ja',languages:['ja']},line);
+ }
+ for(const line of ['感謝感激雨霰！','【称号】無傷生還','謝','請','誰','還','東京','目的地'])expect(script(copies(line)));
+});
+test('anonymized MZ and MV event fixtures retain their dominant language',t=>{
+ // Sample every 13th / 50th physical event row plus the reported title and
+ // kana remnants. Preserve punctuation and marker characters, mask dialogue.
+ const {traceTag,sevenDays}=require('./fixtures/rpgmaker/script-languages.json');
+ expect(evidence(data(t,say(...traceTag))),'ja',['ja']);
+ expect(evidence(data(t,say(...sevenDays))),'zh',['zh']);
+ expect(script([...copies('我们现在出发吧。',100),'エロ EVENT','＜未作成＞メモ','保留のメモ']),'zh',['zh']);
+});
+test('pre-parsed dialogue, scrolling text and choices omit only expanded actor references',t=>{
+ const dir=data(t,[...say('\\N[1] 마을로 돌아가자.'),cmd(105),cmd(405,'\\n[1]'),choose('\\N[1]','돌아가자')]);
+ const scenes=rpg.scenes(path.dirname(dir)).map(f=>({name:f.name,...rpg.parse(f.read())}));
+ assert.equal(scenes[0].lines[0],'こんにちは、勇者さん 마을로 돌아가자.');
+ expect(evidence(dir),'ko');
+ expect(evidence({dir,scenes}),'ko');
+ expect(evidence(structuredClone({dir,scenes})),'ko');
+ const translated=data(t,[...say('\\N[1] 你现在要去哪里？'),cmd(105),cmd(405,'\\n[1]'),choose('\\N[1]','你要走吗？')]);
+ const patched=rpg.patchLines(scenes,{dirs:[translated]});
+ expect(evidence({scenes:JSON.parse(JSON.stringify(patched))}),'zh');
+ const literal=data(t,say(...copies('こんにちは、勇者さん 마을로 돌아가자.')));
+ expect(evidence({scenes:rpg.scenes(path.dirname(literal)).map(f=>({name:f.name,...rpg.parse(f.read())}))}),'',['ja','ko']);
+});
+for(const [text,list] of [['これは夢／現実なの？',say('これは夢／現実なの？')],['行く／行かない',[choose('行く／行かない')]]]){
+ test('a slash in a message or choice is not a resource path: '+text,t=>{
+  expect(evidence(data(t,list)),'ja');
+  expect(evidence(data(t,say('行く、行かない'))),'ja');
+  expect(evidence(data(t,say('audio/こんにちは','img/顔/ありがとう.png'))));
+ });
+}
+
+test('other scripts and identifiers remain separate from alphabetic language detection',()=>{
+ for(const [line,lang] of [['Να φύγουμε τώρα;','el'],['아니','ko'],['안녕','ko'],['가자!','ko']])expect(script(copies(line)),lang,[lang]);
+ for(const line of ['네','응','Hello world!','Bonjour le monde !','Olá, mundo!','Привіт, світ!','Привет, мир!',
+    'Hola, mundo!','Guten Tag.','la la la','de la','no no no','はい.ogg','vo/한국어/01.m4a','YOU_ARE_HERE'])expect(script(copies(line)));
+});
 test('an unreadable second map does not certify a monolingual edition',t=>{
- const dir=data(t,say('The village is here.'));
+ const dir=data(t,say('We can go back to the village together.'));
  fs.writeFileSync(path.join(dir,'Map002.json'),'{');
  expect(evidence(dir));
 });

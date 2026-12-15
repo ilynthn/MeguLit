@@ -1,5 +1,7 @@
 # Third-party inventory (migration work in progress)
 
+- [franc-min 6.2.0](https://github.com/wooorm/franc/tree/6.2.0), Titus Wormer, Kent S Johnson, Jacob R Rideout and Maciej Ceglowski, and its dependencies [trigram-utils 2.0.1](https://github.com/wooorm/trigram-utils), [n-gram 2.0.2](https://github.com/wooorm/n-gram) and [collapse-white-space 2.1.0](https://github.com/wooorm/collapse-white-space) by Titus Wormer, all MIT. Offline dialogue language detection in `services/vendor/franc-min`. The npm sources use local CommonJS imports and exports, with script expressions and trigram data limited to the candidate languages. The adjacent LICENSE files retain copyright and permission notices with contact addresses omitted.
+
 - [pylivemaker](https://github.com/pmrowla/pylivemaker/tree/ceeb12911c571fe6da77107bb0eaf7eb29594612), Peter Rowlands and tinfoil, GPL-3.0-or-later. LiveMaker VF, LSB and TpWord layouts and test fixtures. The semantic reader uses the field definitions of TextIns, Call and Jump in `src/livemaker/lsb/command.py`, To assignments in `core.py`, and glyphs, conditions, ruby and break types in `novel.py`. See docs/re-livemaker-reader.md and validation/fixtures/livemaker/COPYING.
 
 - [GARbro](https://github.com/morkt/GARbro/tree/master/ArcFormats), morkt, MIT. Legacy script archive layouts (ActiveSoft/ArcADPACK, FrontWing/ArcFLT, FC01/ArcMRG0, Valkyria/ArcODN, Gss/ArcARC, AZSys/ArcAZSys), no code copied.

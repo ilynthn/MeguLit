@@ -1,55 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {francAll}=require('../vendor/franc-min/index.cjs');
 
-// These are positive clues in dialogue, not a list of allowed game languages.
-// In particular, the Latin, Cyrillic, Arabic and Han scripts alone do not name a
-// language. Use separate words in context, not substrings of names or filenames.
-const clues={
- en:'the this that these those my your you we they our their them us here there where what when why how who i am it he she do did to of if in for and but or are is have has was were will would must should can please now hello yes no leave stay go back with from into welcome morning world village return want come help door open close enter',
- fr:'je tu vous nous ils elles le la du de un non il elle et est sont suis avez avons où ici maintenant dans une pas pour avec cette mon votre notre les des aux qui que bonjour merci oui partir chemin monde veux faire allons voulez village porte',
- es:'el la de los las no un y en por al mi tú yo es dónde está están estamos estoy eres hay aquí ahora nosotros ellos una del con para qué cómo vamos tienes puedo quiero gracias hola sí salida mundo quieres hacer ir pueblo puerta volver buscar',
- de:'ich du wir ihr sie mir mich dich uns ist sind bist habe haben hier jetzt nicht nach was wo wie und der die das den ein eine mit für gehen danke ja nein guten tag hallo welt zurück',
- pt:'você vocês nós são estou está estamos onde aqui agora vamos não muito uma com para que como quero posso obrigado obrigada olá sim voltar mundo de',
- it:'io noi voi sono siamo sei dove qui adesso non questo questa gli della per con come mondo cosa posso voglio andare grazie ciao sì',
- nl:'ik wij jij jullie mijn jouw dit dat is zijn ben heb hier waar wat niet het de een van naar met voor gaan dank nee',
- pl:'jest jestem jesteśmy gdzie teraz tutaj nie tak już się mnie żeby jak mogę możemy proszę dziękuję wrócić',
- tr:'ben sen biz siz nerede şimdi burada için nasıl değil bir var yok daha geri gitmek istiyorum evet hayır teşekkür',
- id:'aku kamu kita saya anda mereka tidak ini itu sudah apa dimana mana sekarang sini pergi kembali dengan yang iya ya terima kasih',
- vi:'tôi bạn chúng ta không này đó đang là có đi về ở đâu bây giờ hãy được một rồi cảm ơn',
- ru:'привет мир я ты куда идём всегда теперь это что как где здесь сейчас нам мне тебя мы она он уже надо можно пора да нет домой спасибо здравствуй',
- uk:'привіт світ це що як тут зараз мені тобі вам ми він вона треба можна вже так ні додому дякую',
- ar:'أنا نحن هذا هذه أين هنا الآن ماذا كيف هناك إلى على من في لا نعم شكرا',
- fi:'minä sinä me on missä mitä voin nyt täällä tämä ei kyllä kiitos olen päivä takaisin',
- sv:'jag du vi är det här och var ska inte nu ja nej tack tillbaka',
- hi:'मैं तुम हम यहाँ कहाँ क्या अब है हैं हो नहीं हाँ चलो जाना मुझे तुम्हें',
-};
-const words=new Map();
-for(const [lang,list] of Object.entries(clues))for(const word of list.split(' ')){
- if(!words.has(word))words.set(word,[]);
- words.get(word).push(lang);
-}
-
+// Keep detection narrower than the set of tags a translation may declare.
+const codes={eng:'en',fra:'fr',spa:'es',por:'pt',ita:'it',deu:'de',pol:'pl',nld:'nl',
+ tur:'tr',vie:'vi',ind:'id',rus:'ru',ukr:'uk',arb:'ar',hin:'hi'};
+const only=Object.keys(codes);
+const MIN_LETTERS=20, MIN_LEAD=0.15;
+const resource=/^[a-z0-9]+_[\w-]+$|\.(?:ogg|wav|mp3|m4a|png|jpe?g|webp|json)\b|^(?:[a-z]:|https?:|\.{0,2}|audio|img|data|movies|fonts|vo)[/\\]/i;
+const kana=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const chinese=/[你您妳们們吗嗎这這哪没沒说說还谁吧呢谢请怎么麼为对门见过个时让问开从觉给爱]/u;
 function observe(text,found){
  for(const row of text.normalize('NFKC').split(/\r?\n/)){
-  const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!/[_/\\]|\.(?:ogg|wav|mp3|m4a|png)\b/i.test(w)).join(' ');
-  if(/[\p{Script=Hiragana}\p{Script=Katakana}].*[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(line))found.add('ja');
-  else if(/\p{Script=Han}{2}/u.test(line)&&/[你您们們吗嗎这這哪没沒说說还還谁誰吧呢谢謝请請怎]/u.test(line))found.add('zh');
+  const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!resource.test(w)).join(' ').trim();
+  const japanese=kana.test(line);
+  if(japanese)found.add('ja');
+  // Shared kanji are not Chinese evidence. Require an independent Chinese
+  // clause next to kana; particles alone also occur in Japanese compounds.
+  const zh=line.split(/[\p{P}\s]+/u).some(part=>!kana.test(part)&&/\p{Script=Han}{2}/u.test(part)&&
+    (chinese.test(part)||!japanese&&/(?:\p{Script=Han}{2}[的了]|[我他她它][的]|那\p{Script=Han})/u.test(part)));
+  if(zh)found.add('zh');
+  // Short kanji-only announcements can use a Japanese pause between
+  // compounds without any kana. Shared Han without such a cue stays unknown.
+  else if(!japanese&&/\p{Script=Han}{2}、\p{Script=Han}{2}/u.test(line))found.add('ja');
   if(/\p{Script=Hangul}{2}/u.test(line))found.add('ko');
   if(/\p{Script=Thai}{4}/u.test(line))found.add('th');
   if(/\p{Script=Greek}{4}/u.test(line))found.add('el');
   if(/\p{Script=Georgian}{4}/u.test(line))found.add('ka');
   if(/\p{Script=Armenian}{4}/u.test(line))found.add('hy');
 
-  // Shared words ('la', 'con', 'non', ...) can corroborate, never decide.
-  const hits=new Map(),specific=new Set();
-  for(const word of new Set(line.toLowerCase().match(/[\p{L}\p{M}]+/gu))){
-   const candidates=words.get(word);
-   if(!candidates)continue;
-   if(candidates.length===1&&word.length>1)specific.add(candidates[0]);
-   for(const lang of candidates)hits.set(lang,(hits.get(lang)||0)+1);
-  }
-  for(const lang of specific)if(hits.get(lang)>=2)found.add(lang);
+  const letters=line.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu);
+  if(!letters||letters.join('').length<MIN_LETTERS)continue;
+  const [best,next]=francAll(letters.join(' '),{only});
+  if(codes[best[0]]&&(!next||best[1]-next[1]>=MIN_LEAD))found.add(codes[best[0]]);
  }
 }
-
 module.exports={observe};

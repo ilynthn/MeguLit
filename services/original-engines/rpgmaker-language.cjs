@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const rpg=require('./rpgmaker.cjs');
 const {observe}=require('./script-language.cjs');
+const rpg=require('./rpgmaker.cjs');
 
 // The name box, Actors, System.locale, plugin parameters and voice names can all
 // have a language of their own. Parse the bare event files so \N[n] stays empty.
@@ -12,29 +12,34 @@ function* eventFiles(dir){
  }
 }
 
-// A single directory represents one installed track. Report conflicting evidence
-// separately, never turn a majority language into a selectable edition. Callers
-// which already compared event files may pass {dir,scenes:[{name,...parse(buf)}]}.
+const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90;
+// Input is a data directory or {scenes:[{name,...rpg.parse(buf)}]}.
+// Keep the parser's optional unexpanded overrides when copying a scene.
+// Count a mixed row once in the denominator and once per observed language.
 function evidence(input){
- const found=new Set();
+ const counts=new Map();
+ let total=0;
  try{
   const scenes=typeof input==='string'?eventFiles(input):input.scenes;
-  for(const {name,keys,lines} of scenes){
+  for(const {name,keys,lines,unexpanded} of scenes){
    if(!rpg.test(name))continue;
-   const choices=new Map();
    for(const [i,key] of keys.entries()){
-    const match=/^((?:[et]\d+\.p\d+|c\d+)):([msc])#\d+$/.exec(key);
-    if(!match||typeof lines[i]!=='string')continue;
-    if(match[2]==='c'){
-     const group=match[1];
-     if(!choices.has(group))choices.set(group,[]);
-     choices.get(group).push(lines[i]);
-    }else observe(lines[i],found);
+    if(!/^(?:[et]\d+\.p\d+|c\d+):[msc]#\d+$/.test(key)||typeof lines[i]!=='string')continue;
+    for(const row of (unexpanded?.[i]??lines[i]).split(/\r?\n/)){
+     const found=new Set();
+     observe(row,found);
+     if(!found.size)continue;
+     total++;
+     for(const lang of found)counts.set(lang,(counts.get(lang)||0)+1);
+    }
    }
-   for(const options of choices.values())observe(options.join(' '),found);
   }
  }catch{return {language:'',languages:[]};}
- const languages=[...found].sort();
- return {language:languages.length===1?languages[0]:'',languages};
+ const languages=[],dominant=[];
+ for(const [lang,n] of counts){
+  if(n>=MIN_ROWS&&n/total>=MIN_SHARE)languages.push(lang);
+  if(n/total>=DOMINANT_SHARE)dominant.push(lang);
+ }
+ return {language:dominant.length===1?dominant[0]:'',languages:languages.sort()};
 }
 module.exports={evidence};
