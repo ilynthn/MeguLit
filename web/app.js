@@ -1135,8 +1135,7 @@ function editGame(id){
 }
 async function history(token){
   const main=document.querySelector('#main');if(!['sessions','dialogue'].includes(subtab))subtab='sessions';
-  main.innerHTML=heading(text.history,`<button class="text-button" data-history-font>${({zh:'字体与排版',en:'Font and spacing',ja:'フォントと行間'})[locale]}</button>`)+tabs(['sessions',
-   'dialogue'])+`<div id="history-content">${loading()}</div>`;bindTabs('history');main.querySelector('[data-history-font]').onclick=()=>{settingsSection='reader';
+  main.innerHTML=heading(text.history)+tabs(['sessions','dialogue'],{extra:`<button class="text-button" data-history-font>${({zh:'字体与排版',en:'Font and spacing',ja:'フォントと行間'})[locale]}</button>`})+`<div id="history-content">${loading()}</div>`;bindTabs('history');main.querySelector('[data-history-font]').onclick=()=>{settingsSection='reader';
    navigate('settings');};
   const items=await api(subtab==='sessions'?'history':'dialogue',{includeBooks:true});if(token!==pageToken)return;
   /* 2026-12-12 each game session shows the experience it brought (xp.cjs sessionXp); a failure only leaves the number out */
@@ -1168,7 +1167,12 @@ async function history(token){
    root:target,viewport:main,api,isCurrent:()=>token===pageToken,locale});
   stopHistoryView=()=>{stopCovers();if(stopTranslations)stopTranslations();};
 }
-const tabs=names=>`<div class="tabs">${names.map(k=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}">${text[k]}</button>`).join('')}</div>`;
+/* 2026-12-14 grid audit (§4): the sub-tab bar is the first row of the page content, on the 12-column grid from the first column, not a
+   tray hanging from the top bar. Groups by purpose sit 48 apart (24 inside a group), told apart by space alone; tools (回收站, the
+   page's own buttons, the tutorial 「?」) gather at the right edge. Buttons stay direct children of .tabs with data-tab. */
+const tabs=(names,{groups=[names],tools=[],extra=''}={})=>{const tab=(k,attrs='')=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}"${attrs}>${text[k]}</button>`;
+ return `<div class="tabs subtabs">${groups.map((group,g)=>group.map((k,i)=>tab(k,g&&!i?' data-group-start':'')).join('')).join('')}${tools.map((k,i)=>tab(k,' data-subtab-tool'+(i?'':' data-tools-start'))).join('')}${extra?`<span class="subtabs-extra"${tools.length?'':' data-tools-start'}>${extra}</span>`:''}</div>`;};
+const LEARNING_GROUPS=[['review','kana','grammar'],['words','sentences','readwords','dictionary'],['growth','statistics']];
 const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth','statistics'];
 const ACCENT_DEFAULTS=['#ad1539','#9d314d','#7b5ba7','#347b91','#398775'];
 function accentChipsHTML(prefs){return [...new Set([...(prefs.accentPresets||[]),...ACCENT_DEFAULTS])].map(color=>`<button type="button" class="swatch ${color===String(prefs.accent).toLowerCase()?'active':''}" data-color="${color}" style="--swatch:${color}" aria-label="${color}" title="${color.toUpperCase()}"></button>`).join('');
@@ -1197,7 +1201,7 @@ function bootEntrance(){const html=document.documentElement;if(!tabsMotion()){ht
  setTimeout(go,3000);}
 function bindTabs(page){{const group=page==='statistics'?'learning':page,bar=document.querySelector('#main>.tabs');if(bar&&tabsGroup!==group)dropTabs(bar);tabsGroup=group;
  }document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>page==='learning'&&button.dataset.tab==='statistics'?navigate('statistics'):navigate(page==='statistics'?'learning':page,
- button.dataset.tab)));alignSubtabs(); /* align as soon as the bar exists, not after the page finishes loading (复习 jumped right once Anki answered) */}
+ button.dataset.tab)));}
 let studyWordsState={},studyWordsUnmount=()=>{};
 async function learning(token){
   /* 2026-11-11 假名游戏 is no longer its own tab: old links open 五十音 at its practice block */
@@ -1495,7 +1499,7 @@ function basicSettings(main=document.querySelector('#main')){
 function learningSlot(){
  const main=document.querySelector('#main');
  if(main.dataset.page!=='learning'||!main.querySelector('#learning-content')){
-  main.innerHTML=heading(text.learning)+tabs(LEARNING_TABS)+'<div id="learning-content">'+loading()+'</div>';
+  main.innerHTML=heading(text.learning)+tabs(LEARNING_TABS,{groups:LEARNING_GROUPS,tools:['trash']})+'<div id="learning-content">'+loading()+'</div>';
   main.dataset.page='learning';bindTabs('learning');
  }
  main.querySelectorAll(':scope > .tabs > [data-tab]').forEach(button=>button.classList.toggle('active',button.dataset.tab===subtab));
@@ -1540,10 +1544,6 @@ function bindTopProfile(){
  me.addEventListener('click',()=>openProfile());
  paintTopProfile();
 }
-function alignSubtabs(){const bar=document.querySelector('#main>.tabs'),home=document.querySelector('.top-tabs .top-tab');if(!bar||!home)return;bar.style.setProperty('margin-left',
- '0px','important');const first=bar.querySelector('.tab');if(!first)return;const textLeft=el=>el.getBoundingClientRect().left+(parseFloat(getComputedStyle(el).paddingLeft)||0),
- delta=textLeft(home)-textLeft(first);bar.style.setProperty('margin-left',Math.max(0,Math.round(delta))+'px','important'); /* the theme sets margin with !important */}
-addEventListener('resize',()=>requestAnimationFrame(alignSubtabs));
 function syncStage(){const main=document.querySelector('#main'),layer=document.querySelector('.stage-cover');if(!main||!layer)return;const stage=document.documentElement.dataset.stage||'',
  src=main.querySelector(':scope>.dtv-bg');layer.hidden=!stage;layer.dataset.stage=stage;if(src){layer.dataset.kind=[...src.classList].filter(c=>c!=='dtv-bg').join(' ');
  layer.querySelector('.dtv-glyph').textContent=src.querySelector('.dtv-glyph')?.textContent||'';}else{layer.dataset.kind='';layer.querySelector('.dtv-glyph').textContent='';
@@ -1618,7 +1618,7 @@ async function renderRouteNow(){
       openFeedback:()=>openFeedback({api,locale,esc,toast,version:VERSION}),openAbout:()=>navigate('about'),
       openAdaptation:()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');}}).catch(()=>{})}});
      }else if(route==='statistics')await statistics(token);
-    if(token===pageToken){enhanceSelects(main);dockPageTools();moveTabInk();alignSubtabs();{const group=route==='statistics'?'learning':route,view=group+':'+subtab;
+    if(token===pageToken){enhanceSelects(main);dockPageTools();moveTabInk();{const group=route==='statistics'?'learning':route,view=group+':'+subtab;
      if(!main.querySelector(':scope>.tabs'))tabsGroup=null;if(main.dataset.lastRoute!==group){main.dataset.lastRoute=group;if(!reusedTorch&&!document.documentElement.classList.contains('app-boot-pre'))pageEnter(main);
      }else if(main.dataset.lastView!==view&&(group==='learning'||group==='history')){subpageEnter(main.querySelector(group==='learning'?'#learning-content':'#history-content'));
      }main.dataset.lastView=view;}requestAnimationFrame(()=>setupMarquees(main));}
