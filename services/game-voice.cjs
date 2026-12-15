@@ -172,6 +172,9 @@ function refresh(root,game){const k=gameKey(game.dir),until=refreshing.get(k)||0
 // undefined means no current cue. null means the script identified a
 // conflict, so even a matching text index cannot select the right take.
 function current(reader,text){
+ // An unidentified debate line must not fall through to the recording index.
+ if(reader?.gal?.hooks?.state?.hookSourceOrigin==='naninovel-ui'&&
+    require('../core/profiles/engines/naninovel.cjs').unidentifiedDebate(reader.gal.hooks.state,text))return null;
  const h=reader?.gal?.hooks,s=h?.state,b=h?.semanticBinding,f=s?.hookScriptFields;
  if(!s?.hookScriptReading||!s.hookActive||!b?.exe||!f||s.hookSource!==f.text||
     f.text.trim()!==String(text||'').trim()||h.semanticPending||s.hookSourcePreview)return;

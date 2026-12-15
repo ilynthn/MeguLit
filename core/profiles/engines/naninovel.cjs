@@ -5,6 +5,16 @@ const {scriptFiles}=require('../../../services/original-engines/naninovel.cjs');
 function matches(exe){return scriptFiles(path.dirname(exe)).length>0;}
 
 const {garbledSource}=require('../../text-sanity.cjs');
+// Only a declared body setter supplies this evidence. A JSON message
+// cannot mark itself, and a held frame must still match the same words.
+const debateFrame=Symbol('Naninovel body setter');
+function debateMarker(authority,text,sync){
+ return authority?.[debateFrame]===text&&sync?.multipleBodies(text)?debateFrame:null;
+}
+function unidentifiedDebate(state,text){
+ return !!state.hookSource&&state.hookScriptFields?.[debateFrame]===state.hookSource&&
+  state.hookSource.trim()===String(text||'').trim();
+}
 const segment=/^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
 const method=/^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)$/;
 
@@ -106,7 +116,7 @@ function receive(hooks,m){
   return;
  }
  hooks.trace('naninovel ui body chars='+text.length);
- hooks.emitSource(text,'naninovel-ui','naninovel-ui',0,capture);
+ hooks.emitSource(text,'naninovel-ui','naninovel-ui',0,{...capture,[debateFrame]:text});
 }
 
 const frameworkMenus=new Set(['BacklogPanel','GameSettingsMenu','SaveLoadMenu','CGGalleryPanel','PauseUI','TitleMenu'].map(name=>'Naninovel.UI.'+name));
@@ -124,5 +134,5 @@ module.exports={
  parent:'unity',
  matches,
  settings:{source:{scriptSemantics:true,uiTextRoute:'naninovel'}},
- bridgeSettings,receive,menuVisibility,
+ bridgeSettings,receive,menuVisibility,debateMarker,unidentifiedDebate,
 };
