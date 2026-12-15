@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const words={
  zh:{toggle:'学习模式',on:'默认带学习启动',off:'默认只玩游戏',priority:'已记住的作品按各自的设置启动',locked:'请先在设置中关闭「仅使用游戏库」',
- options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'默认',
+ options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'当前默认',
+ reset:'改成「每次询问」后，下次启动会再问',
  learnHint:'读取台词，显示注音和译文',playHint:'仅启动游戏，关闭伴读和 Anki 联动',askHint:'每次启动前选择，默认跟随学习模式',
  remember:'记住这部作品的选择',edit:'之后可在作品详情右侧的「启动选项」中更改',start:'启动',cancel:'取消',save:'保存',failed:'无法保存启动选项，请重试'},
  en:{toggle:'Learning mode',on:'Learn by default',off:'Play only by default',priority:'Saved choices take priority for each game',locked:'Turn off “Library only” in Settings first',
- options:'Launch options',choose:'Choose how to launch',learn:'Play and learn',play:'Play only',ask:'Ask every time',current:'Follow learning mode',default:'Default',
+ options:'Launch options',choose:'Choose how to launch',learn:'Play and learn',play:'Play only',ask:'Ask every time',current:'Follow learning mode',default:'Current default',
+ reset:'Choose “Ask every time” to be asked again at the next launch',
  learnHint:'Read dialogue with furigana and translations',playHint:'Start without the reader or Anki integration',askHint:'Ask at launch with the learning mode default selected',
  remember:'Remember my choice for this game',edit:'Change it later under Launch options on the game page',start:'Play',cancel:'Cancel',save:'Save',failed:'Could not save launch options. Please try again'},
  ja:{toggle:'学習モード',on:'通常は学習モードで起動',off:'通常はゲームのみ起動',priority:'作品ごとに保存した設定が優先されます',locked:'設定で「ライブラリのみ」をオフにしてください',
- options:'起動オプション',choose:'起動方法を選択',learn:'学習モードで起動',play:'ゲームのみ起動',ask:'毎回確認',current:'学習モードに従う',default:'既定',
+ options:'起動オプション',choose:'起動方法を選択',learn:'学習モードで起動',play:'ゲームのみ起動',ask:'毎回確認',current:'学習モードに従う',default:'現在の既定値',
+ reset:'「毎回確認」に戻すと、次回の起動時にもう一度選べます',
  learnHint:'台詞を読み取り、ふりがなと訳文を表示します',playHint:'読書レイヤーと Anki 連携を使わずに起動します',askHint:'学習モードの設定を初期値にして、起動時に選びます',
  remember:'この作品の選択を記憶する',edit:'作品の詳細画面右側の「起動オプション」で変更できます',start:'起動',cancel:'キャンセル',save:'保存',failed:'起動オプションを保存できませんでした'}
 };
@@ -17,20 +20,29 @@ export function showLearningMode(state,locale){
  const b=document.querySelector('[data-learning-mode]'),w=words[locale],enabled=state?.learningMode!==false;
  document.documentElement.toggleAttribute('data-play-only',!enabled);
  if(!b)return;
+ b.checked=enabled;
  b.setAttribute('aria-checked',String(enabled));
  b.disabled=!!state?.locked;
- b.title=state?.locked?w.locked:[enabled?w.on:w.off,w.priority].join('\n');
+ b.closest('label').title=state?.locked?w.locked:[enabled?w.on:w.off,w.priority].join('\n');
 }
 export function mountLearningMode({host,state,locale,change}){
- const b=document.createElement('button'),w=words[locale];
- b.type='button';b.dataset.learningMode='';b.setAttribute('role','switch');b.setAttribute('aria-label',w.toggle);
- b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>${w.toggle}</span><i aria-hidden="true"></i>`;
- host.prepend(b);
+ const label=document.createElement('label'),w=words[locale];
+ label.className='learning-mode';
+ label.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>${w.toggle}</span>
+  <input class="switch" type="checkbox" role="switch" data-learning-mode aria-label="${w.toggle}">`;
+ // The whole label is interactive, including the compact icon in the draggable title bar.
+ label.onmousedown=label.ondblclick=event=>event.stopPropagation();
+ host.prepend(label);
+ const b=label.querySelector('input');
  showLearningMode(state,locale);
- b.onclick=async()=>{
-  b.disabled=true;
-  try{await change(b.getAttribute('aria-checked')!=='true');}
-  finally{b.disabled=false;}
+ b.onchange=async()=>{
+  const next=b.checked;
+  // Only show a change confirmed by showLearningMode, even if a launch is already in progress.
+  b.checked=!next;
+  if(b.hasAttribute('aria-busy'))return;
+  b.setAttribute('aria-busy','true');
+  try{await change(next);}
+  finally{b.removeAttribute('aria-busy');}
  };
 }
 function dialogChoice({modal,state,locale,esc,settings=false}){
@@ -42,10 +54,10 @@ function dialogChoice({modal,state,locale,esc,settings=false}){
  const dialog=modal(`<form data-launch-form method="dialog">
   <header><p>${esc(state.title)}</p><h2 id="launch-title">${settings?w.options:w.choose}</h2></header>
   <fieldset aria-labelledby="launch-title">${settings?row('ask'):''}${row('learn')}${row('play')}</fieldset>
-  ${settings?`<p class="launch-hint">${w.priority}</p>`:`<div class="launch-memory">
+  ${settings?`<p class="launch-hint">${w.reset}</p>`:`<div class="launch-memory">
    <label><input type="checkbox" name="remember">${w.remember}</label><p class="launch-hint">${w.edit}</p></div>`}
   <div class="dialog-actions"><button type="button" class="secondary" data-cancel>${w.cancel}</button>
-  <button type="submit" class="primary">${settings?w.save:w.start}</button></div>
+  <button type="submit" class="primary mg-btn-primary"><span aria-hidden="true">✦</span>${settings?w.save:w.start}</button></div>
  </form>`);
  dialog.classList.add('launch-options');
  dialog.setAttribute('aria-labelledby','launch-title');
