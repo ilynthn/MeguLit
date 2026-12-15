@@ -259,6 +259,14 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
       assert.ok(box.footTop >= box.top && box.footBottom <= box.bottom, '清空、存为动态收藏夹那一条完整可见');
       assert.ok(box.width <= 760 && box.bottom - box.top <= 460, '浮层比旧版四栏小得多：' + JSON.stringify(box));
       assert.ok(box.scroll <= box.client + 1, '这份库的全部条件不用滚动就能看完：' + JSON.stringify(box));
+      /* 12-15 下拉框曾往上翻、盖住浮层标题和搜索框：现在先往下开，高度收到状态栏上方 */
+      for (const group of await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-pick-open]')].map(n=>n.dataset.pickOpen)")) {
+        await openPick(group);
+        const pop = await edge.evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),pop=r('.lm-pickpop'),at=r('[data-pick-open="${group}"]');
+          return {top:pop.top,bottom:pop.bottom,trigger:at.bottom,bar:r('.lm-statusbar').top,panel:r('.lm-filters').top};})()`);
+        assert.ok(pop.top >= pop.trigger && pop.bottom <= pop.bar, group + ' 的下拉框在按钮下方、状态栏上面：' + JSON.stringify(pop));
+        await closePick();
+      }
     } finally {
       await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(300);
@@ -282,6 +290,45 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     await until("document.querySelector('.lm-filters [data-pick-open=chinese] span').textContent!==" + JSON.stringify(ja), '取消日语后按钮回到「任意语言」');
     await closePick();
     await until(`${cards}.length===3 && !document.querySelector('.lm-pickpop')`, '条件去光后三部都回来');
+  });
+  /* 2026-12-15 (user: 列表改成双列 / 统一控件)：值多的下拉框排两列；复选框和应用里其他复选框是同一套（圆角、凹槽底、选中红底） */
+  await t.test('筛选浮层：长下拉框排两列，复选框和应用里的复选框同一个样子', async () => {
+    await openPick('tags');
+    const lefts = await edge.evaluate(`(()=>{const pop=document.querySelector('.lm-pickpop');pop.classList.add('is-two');
+      const out=[...new Set([...pop.querySelectorAll('.lm-picklist .lm-check')].map(n=>Math.round(n.getBoundingClientRect().left)))].length;pop.classList.remove('is-two');return out;})()`);
+    assert.equal(lefts, 2, '值多时选项排成两列');
+    assert.equal(await edge.evaluate("document.querySelector('.lm-pickpop').classList.contains('is-two')"), await edge.evaluate("document.querySelectorAll('.lm-pickpop .lm-check').length>6"), '超过 6 项才排两列');
+    await closePick();
+    const look = await edge.evaluate(`(()=>{const main=document.querySelector('.main'),native=document.createElement('input');native.type='checkbox';native.checked=true;main.append(native);
+      const box=document.createElement('button');box.className='lm-check';box.setAttribute('role','checkbox');box.setAttribute('aria-checked','true');box.innerHTML='<i></i><span>x</span>';
+      document.querySelector('.lm-filters .lm-fopts').append(box);const a=getComputedStyle(native),b=getComputedStyle(box.querySelector('i'));
+      const out={native:[a.backgroundColor,a.borderTopLeftRadius],ours:[b.backgroundColor,b.borderTopLeftRadius]};native.remove();box.remove();return out;})()`);
+    assert.deepEqual(look.ours, look.native, '勾上后的方框和应用里的复选框同色同圆角：' + JSON.stringify(look));
+  });
+  /* 2026-12-15 (user: 作品年份筛选不要删 优化成能自己输入几几年几月到几几年几月)：起止两个年月框，可只填一端；常用范围一点就填好 */
+  await t.test('筛选浮层：发行年月可以输入起止年月，只填一端也行，常用范围一点就填好', async () => {
+    const saved = () => edge.evaluate("localStorage.getItem('megulit-library-filters')").then(JSON.parse);
+    const type = (key, value) => edge.evaluate(`(()=>{const i=document.querySelector('.lm-filters [data-range=${key}]');i.focus();i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
+    const values = "[...document.querySelectorAll('.lm-filters [data-range]')].map(i=>i.value).join('|')";
+    await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1");
+    await type('releasedFrom', '2012-7');
+    await until(`${cards}.join()==='game-c'`, '从 2012 年 7 月起：2012 年 6 月的那部不算');
+    assert.equal(await edge.evaluate(values), '2012-07|', '写成完整年月，终点空着');
+    assert.equal(await edge.evaluate("document.activeElement?.dataset.range"), 'releasedFrom', '重画后光标还在原来的框里');
+    await type('releasedTo', '2008');
+    await until(`${cards}.length===2`, '起点晚于终点时两端对调：2008 年到 2012 年 7 月');
+    assert.equal(await edge.evaluate(values), '2008-01|2012-07');
+    assert.deepEqual([(await saved()).releasedFrom, (await saved()).releasedTo], [['2008-01'], ['2012-07']], '和其他条件一样存下来');
+    await type('releasedTo', '明年');
+    assert.equal(await edge.evaluate("document.querySelector('.lm-filters [data-range=releasedTo]').getAttribute('aria-invalid')"), 'true', '认不出的年月标红，不改条件');
+    assert.equal(await edge.evaluate(`${cards}.length`), 2);
+    await edge.evaluate("document.querySelector('.lm-filters [data-range-preset=\"2000-01|2009-12\"]').click();1");
+    await until(`${cards}.join()==='game-b'`, '点「2000–2009」只剩 2008 年那部');
+    assert.equal(await edge.evaluate(values), '2000-01|2009-12', '常用范围填进两个框');
+    assert.equal(await edge.evaluate("document.querySelector('.lm-filters [data-range-preset=\"2000-01|2009-12\"]').getAttribute('aria-checked')"), 'true');
+    await edge.evaluate("document.querySelector('.lm-filters [data-range-preset=\"2000-01|2009-12\"]').click();1");
+    await until(`${cards}.length===3`, '再点一下清掉范围');
+    assert.equal(await edge.evaluate(values), '|');
   });
   await t.test('题材里隐藏乙女，保留同一部作品的恋爱标签', async () => {
     await openPick('tags');

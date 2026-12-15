@@ -13,7 +13,8 @@ const messages = {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选游戏库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
     kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
     facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
-      libraryStatus: '标记状态', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '书籍格式', availability: '书籍可用性' },
+      libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '书籍格式', availability: '书籍可用性' },
+    range: { from: month => `${month} 起`, to: month => `至 ${month}` },
     year: { 2020: '2020 年以后', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000 年以前' },
     play: { recent: '近 30 天打开过', earlier: '更早打开过', never: '没开过' },
     chinese: { yes: '有中文版', no: '没有中文版' },
@@ -27,7 +28,8 @@ const messages = {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
     kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics' },
     facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
-      libraryStatus: 'Status', releaseYear: 'Release or publication year', language: 'Language', author: 'Author', publication: 'Publication status', format: 'Book format', availability: 'Book availability' },
+      libraryStatus: 'Status', releasedFrom: 'Released', releasedTo: 'Released', releaseYear: 'Release or publication year', language: 'Language', author: 'Author', publication: 'Publication status', format: 'Book format', availability: 'Book availability' },
+    range: { from: month => `From ${month}`, to: month => `Until ${month}` },
     year: { 2020: '2020 and later', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: 'Before 2000' },
     play: { recent: 'In the last 30 days', earlier: 'More than 30 days ago', never: 'Never opened' },
     chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' },
@@ -41,7 +43,8 @@ const messages = {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
     kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画' },
     facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
-      libraryStatus: 'ステータス', releaseYear: '発売年・出版年', language: '言語', author: '著者', publication: '連載状況', format: '書籍形式', availability: '書籍の保存状況' },
+      libraryStatus: 'ステータス', releasedFrom: '発売年月', releasedTo: '発売年月', releaseYear: '発売年・出版年', language: '言語', author: '著者', publication: '連載状況', format: '書籍形式', availability: '書籍の保存状況' },
+    range: { from: month => `${month} から`, to: month => `${month} まで` },
     year: { 2020: '2020年以降', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000年より前' },
     play: { recent: '過去30日以内', earlier: '30日より前', never: '未開封' },
     chinese: { yes: '中国語版あり', no: '中国語版なし' },
@@ -78,8 +81,30 @@ const yearBucket = year => year >= 2020 ? '2020' : year >= 2015 ? '2015' : year 
 const one = value => value ? [String(value)] : [];
 const yearOf = value => /^[12]\d{3}$/.test(String(value)) ? one(value) : [];
 const languageOf = code => String(code || '').trim().toLowerCase().match(/^([a-z]{2,3})(?:[-_]|$)/)?.[1] || '';
-export const emptyFilters = () => Object.fromEntries(FACETS.map(facet => [facet.key, []]));
-const emptyValues = emptyFilters();
+/* 发行年月范围：releasedFrom / releasedTo 各是空数组或一个 'YYYY-MM'，和其他条件一样存进 localStorage 和动态收藏夹。
+   作品只知道年份时按整年算；和范围有重叠就算在内。设了范围时，没有日期的作品不列。 */
+export const RANGE_KEYS = ['releasedFrom', 'releasedTo'];
+const MONTH = /^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/;
+export const emptyFilters = () => ({ ...Object.fromEntries(FACETS.map(facet => [facet.key, []])), releasedFrom: [], releasedTo: [] });
+const emptyValues = Object.fromEntries(FACETS.map(facet => [facet.key, []]));
+/* 用户输入的年月：2015、2015-4、2015/04、2015.4、2015年4月 都认；只写年份时起点取 1 月、终点取 12 月。认不出返回空串。 */
+export function parseMonth(text, end = false) {
+  const m = String(text || '').trim().match(/^(\d{4})\s*(?:(?:[-/.年]\s*(\d{1,2})\s*月?)|年)?$/);
+  if (!m) return '';
+  const month = m[2] ? Number(m[2]) : end ? 12 : 1;
+  const value = `${m[1]}-${String(month).padStart(2, '0')}`;
+  return MONTH.test(value) ? value : '';
+}
+const spanOf = released => {
+  const m = /^(\d{4})(?:-(\d{2}))?/.exec(String(released || ''));
+  return m ? m[2] ? [`${m[1]}-${m[2]}`, `${m[1]}-${m[2]}`] : [`${m[1]}-01`, `${m[1]}-12`] : null;
+};
+const inRange = (values, state) => {
+  const from = state?.releasedFrom?.[0], to = state?.releasedTo?.[0];
+  if (!from && !to) return true;
+  const span = spanOf(values.released);
+  return !!span && (!from || span[1] >= from) && (!to || span[0] <= to);
+};
 
 /* 每个版本单独匹配，同一张书卡只计一次。保留首版的字段供原有排序和分组使用。 */
 export function gameFacets(game, now = Date.now() / 1000) {
@@ -95,7 +120,7 @@ export function gameFacets(game, now = Date.now() / 1000) {
       return {
         ...emptyValues, kind: [c.kind || game.kind], play, libraryStatus,
         sub: one(c.sub), genres: c.genres || [], themes: c.themes || [], publication: one(c.status),
-        author: one(edition.author || game.author), language: one(languageOf(edition.language)), releaseYear: yearOf(edition.year),
+        author: one(edition.author || game.author), language: one(languageOf(edition.language)), releaseYear: yearOf(edition.year), released: String(edition.year || ''),
         source: one(edition.source), format: one(edition.format), availability: one(availability)
       };
     });
@@ -105,7 +130,7 @@ export function gameFacets(game, now = Date.now() / 1000) {
     ...emptyValues, kind: [work?.genres?.includes('otome') ? 'otome' : 'gal'],
     genres: work?.genres || [], themes: work?.themes || [],
     brand: (work?.developers || []).map(item => item.id),
-    length: one(work?.length), year: work?.year ? [yearBucket(work.year)] : [], releaseYear: yearOf(work?.year),
+    length: one(work?.length), year: work?.year ? [yearBucket(work.year)] : [], releaseYear: yearOf(work?.year), released: work?.released || String(work?.year || ''),
     language: [...new Set((work?.languages || []).map(languageOf).filter(Boolean))],
     play, libraryStatus, adapt: [embedStatus(game, 'en').kind], engine: one(game.engine),
     chinese: work ? [work.chinese ? 'yes' : 'no'] : [],
@@ -114,12 +139,12 @@ export function gameFacets(game, now = Date.now() / 1000) {
 }
 
 const selected = (state, key) => Array.isArray(state?.[key]) && state[key].length > 0;
-export const filtersActive = state => FACETS.some(({ key }) => selected(state, key));
+export const filtersActive = state => FACETS.some(({ key }) => selected(state, key)) || RANGE_KEYS.some(key => selected(state, key));
 const matches = (values, state, { key, all }) => all
   ? state[key].every(item => values[key].includes(item)) : state[key].some(item => values[key].includes(item));
 export function matchesFilters(values, state) {
   if (values.variants) return values.variants.some(version => matchesFilters(version, state));
-  return FACETS.every(facet => !selected(state, facet.key) || matches(values, state, facet));
+  return inRange(values, state) && FACETS.every(facet => !selected(state, facet.key) || matches(values, state, facet));
 }
 
 /* 每个版本只比较一次已选条件。只差一个「任一」维度时，它在该维度的其他选项中仍可计数。
@@ -133,13 +158,13 @@ function collectOptions(games, state, now, unified) {
     const values = gameFacets(game, now);
     let hit = false;
     for (const row of values.variants || [values]) {
-      const failures = active.filter(facet => !matches(row, state, facet));
+      const failures = active.filter(facet => !matches(row, state, facet)), outside = !inRange(row, state);
       const otherKind = unified && selected(state, 'kind') && !state.kind.includes(row.kind[0]);
-      if (!failures.length) hit = true;
+      if (!failures.length && !outside) hit = true;
       for (const facet of FACETS) {
         const { key, all } = facet;
         if (otherKind && key !== 'kind') continue;
-        const eligible = !failures.length || (!all && failures.length === 1 && failures[0] === facet);
+        const eligible = !outside && (!failures.length || (!all && failures.length === 1 && failures[0] === facet));
         const bucket = buckets[key];
         for (const value of row[key]) {
           let entry = bucket.get(value);
@@ -193,6 +218,7 @@ const state = emptyFilters();
 function setFilters(next) {
   for (const { key } of FACETS) state[key] = Array.isArray(next?.[key])
     ? [...new Set(next[key].filter(item => typeof item === 'string' && item))].slice(0, 200) : [];
+  for (const key of RANGE_KEYS) state[key] = Array.isArray(next?.[key]) && MONTH.test(next[key][0]) ? [next[key][0]] : [];
 }
 export function restoreLibraryFilters() {
   try { setFilters(JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
@@ -236,7 +262,8 @@ export function filterValueName(facet, key, list, labels, locale, kinds = state.
 /* 管理视图在网格上方把已选条件排成胶囊（library-manage.js）：列出、单个移除、全部清空。面板和胶囊用的是同一份 state。 */
 export function appliedFilters(list, labels, locale) {
   const text = filterMessages(locale);
-  return FACETS.flatMap(({ key }) => state[key].map(item => ({ facet: key, key: item, facetName: text.facets[key], name: filterValueName(key, item, list, labels, locale) })));
+  return [...FACETS.flatMap(({ key }) => state[key].map(item => ({ facet: key, key: item, facetName: text.facets[key], name: filterValueName(key, item, list, labels, locale) }))),
+    ...RANGE_KEYS.flatMap(key => state[key].map(item => ({ facet: key, key: item, facetName: text.facets[key], name: text.range[key === 'releasedFrom' ? 'from' : 'to'](item) })))];
 }
 export function removeFilter(facet, key) {
   if (!Object.hasOwn(state, facet)) return;
@@ -253,7 +280,14 @@ export function toggleFilter(facet, key) {
   state[facet] = state[facet].includes(key) ? state[facet].filter(item => item !== key) : [...state[facet], key];
   remember();
 }
-export const filterSnapshot = () => Object.fromEntries(FACETS.map(({ key }) => [key, [...state[key]]]));
+export const filterSnapshot = () => Object.fromEntries([...FACETS.map(({ key }) => key), ...RANGE_KEYS].map(key => [key, [...state[key]]]));
+/* 设发行年月范围（筛选浮层的年份组）：值是 'YYYY-MM' 或空串；起点晚于终点时两端对调。 */
+export function setReleaseRange(from, to) {
+  const ok = value => MONTH.test(value) ? [value] : [];
+  const [a, b] = from && to && from > to ? [to, from] : [from, to];
+  state.releasedFrom = ok(a); state.releasedTo = ok(b);
+  remember();
+}
 export function applyFilters(next) {
   setFilters(next);
   remember();
