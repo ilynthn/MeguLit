@@ -194,37 +194,42 @@ page('a dialogue-only reply cannot release the capsule, even if an older coverin
  assert.deepEqual(await cut(p),[]);
 });
 
-page('folding A, changing to B and expanding before the region reply shows the entire rail on its first frame',{},async p=>{
- await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
- await p.waitForFunction(()=>window.__megulitCapsule.state().folded&&!window.gsap.isTweening(document.querySelector('.mg-cap-b')));
- await p.evaluate(()=>{
-  window.__hold=true;
-  const cap=window.__megulitCapsule;
-  cap.set({style:'b',on:true});
-  cap.hold('open');
- });
- await p.waitForFunction(()=>window.__latest.regions.some(r=>r.x>900&&r.width>100&&r.height>200));
- const first=await p.evaluate(()=>{
-  const wrap=document.querySelector('.mg-cap-b'),rail=document.querySelector('.mg-cap-s');
-  const before=Number(getComputedStyle(wrap).opacity);
-  // A hidden window can receive both requests before it applies the latest one. Advance
-  // any reveal to its first 60 Hz frame. Neither end of the new rail may inherit A's clip.
-  const clock=window.gsap.globalTimeline;clock.pause();
-  window.__hold=false;window.__apply(window.__latest);
-  clock.time(clock.time()+1/60,false);
-  const keys=[...rail.querySelectorAll('.mg-cap-k')];
-  const visible=keys.map(k=>{
-   const r=k.getBoundingClientRect();
-   return k.parentElement.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+for(const [from,to,keys] of [['a','b','.mg-cap-k'],['b','c','.mg-cap-card button'],['c','a','.mg-cap-g button']]){
+ for(const size of ['s','m','l'])page('folding '+from+' and expanding '+to+' before the region reply shows every action on the first frame ('+size+')',{style:from,size},async p=>{
+  await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
+  await p.waitForFunction(()=>window.__megulitCapsule.state().folded&&!window.gsap.isTweening(document.querySelector('.mg-cap-b')));
+  await p.evaluate(style=>{
+   window.__hold=true;
+   const cap=window.__megulitCapsule;
+   cap.set({style,on:true});
+   cap.hold('open');
+  },to);
+  await p.waitForFunction(()=>{
+   const r=window.__megulitCapsule.rect(),m=window.__latest;
+   return m.seq&&m.regions.some(g=>g.x<=r.x&&g.y<=r.y&&g.x+g.width>=r.x+r.w&&g.y+g.height>=r.y+r.h);
   });
-  const frame={before,opacity:Number(getComputedStyle(wrap).opacity),visible};
-  clock.resume();return frame;
+  const first=await p.evaluate(keys=>{
+   const wrap=document.querySelector('.mg-cap-b'),surface=document.querySelector('.mg-cap-s');
+   const before=Number(getComputedStyle(wrap).opacity);
+   // A hidden window can receive both requests before it applies the latest one. Advance
+   // any reveal to its first 60 Hz frame. No button should inherit the previous style's clip.
+   const clock=window.gsap.globalTimeline;clock.pause();
+   window.__hold=false;window.__apply(window.__latest);
+   clock.time(clock.time()+1/60,false);
+   const visible=[...surface.querySelectorAll(keys)].map(k=>{
+    const r=k.getBoundingClientRect();
+    return k.closest('button').contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   });
+   const frame={before,opacity:Number(getComputedStyle(wrap).opacity),visible,size:document.querySelector('#mg-cap').dataset.size};
+   clock.resume();return frame;
+  },keys);
+  assert.equal(first.size,size);
+  assert.equal(first.before,0,'do not display a new surface under the old native region');
+  assert.ok(first.opacity>0,'the applied region reveals the capsule');
+  assert.ok(first.visible.length>=5&&first.visible.every(Boolean),'every action is visible on the first frame: '+JSON.stringify(first));
+  await wholeOpen(p);
  });
- assert.equal(first.before,0,'do not display the new rail under the old native region');
- assert.ok(first.opacity>0,'the applied region reveals B');
- assert.ok(first.visible.length>=5&&first.visible.every(Boolean),'every key is visible on the first rail frame: '+JSON.stringify(first));
- await wholeOpen(p);
-});
+}
 
 page('leaving before the intent delay cancels the expansion, even if the stale answer arrives later',{},async p=>{
  const stale=await p.evaluate(()=>{
