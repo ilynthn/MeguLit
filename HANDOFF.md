@@ -53,7 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 读码普通入口与详细入口按同一剧本语句读完整跨行台词及选项，含 RenPy 盲样转回归 | — | t3/reader-script-logical-lines | 12-15 | 在做 |
+| Codex | 读码普通入口与详细入口按同一剧本语句读完整跨行台词及选项，含 RenPy 盲样转回归 | — | t3/reader-script-logical-lines | 12-15 | 等 CI #2377 |
 | Codex | 读码与阅读层的补丁译文、预取富文本解释统一，保留换行与字面量 | — | t3/reader-patch-rich-text | 12-15 | 等 CI #2371 |
 | Codex | 按 RenPy 剧本 ID 对齐原文与 tl 正文和选项语种，供多语言阅读和启动取证 | — | t3/renpy-script-language-evidence | 12-15 | 等 CI #2364 |
 | Codex | 按 RPG 剧本实际对白和选项取证语种，排除界面与语音，不改启动和制卡 | — | t3/rpg-script-language-evidence | 12-15 | 等 CI #2357 |
