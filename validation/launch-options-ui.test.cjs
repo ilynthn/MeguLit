@@ -200,7 +200,13 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.keyboard.press('Escape');
   await options.waitFor({state:'detached'});
   await toggle.press('Space');
-  await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true');
+  await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true').catch(async error=>{
+   const state=await page.evaluate(()=>{const all=[...document.querySelectorAll('[data-learning-mode]')],b=all[0];
+    return {count:all.length,checked:b?.checked,aria:b?.getAttribute('aria-checked'),busy:b?.getAttribute('aria-busy'),disabled:b?.disabled,
+     active:document.activeElement?.outerHTML?.slice(0,120),dialogs:document.querySelectorAll('dialog[open]').length,playOnly:document.documentElement.hasAttribute('data-play-only')};});
+   const tail=calls.slice(-6).map(r=>typeof r==='string'?r:r.action);
+   throw Object.assign(error,{message:error.message+' state='+JSON.stringify(state)+' calls='+JSON.stringify(tail)});
+  });
   assert.ok(await page.locator('[data-route=learning]').isVisible());
   await page.setViewportSize({width:1120,height:700});
   assert.ok(await toggle.isVisible());
