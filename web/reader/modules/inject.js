@@ -95,7 +95,7 @@
         const latin=document.createElement('span');latin.className='megulit-latin';latin.textContent=part;return latin;
       }));
     }
-    output.style.opacity = error ? '.7' : '1';
+    output.style.opacity = error ? '.7' : '';
     settled();
   }
   function ensureRow(sentence) {

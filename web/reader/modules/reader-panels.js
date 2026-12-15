@@ -131,6 +131,7 @@ ${R} .megulit-backlog :is(.megulit-log-tr,.megulit-log-tr *){font-size:13px!impo
 ${R} .megulit-selection-card .megulit-word-heading strong{font-size:40px!important;line-height:1.05!important}
 
 ${R} .megulit-backlog :is(.megulit-log-tr,.megulit-log-tr *){opacity:1!important;color:var(--ink3)!important}
+${R} .megulit-backlog .megulit-log-tr:not([data-missing]){opacity:var(--mg-translationOpacity,1)!important}
 ${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-mask-card,.megulit-voice-pack,.megulit-calibration-imports)>details:first-of-type{border-top:0!important}
 ${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-mask-card,.megulit-voice-pack,.megulit-calibration-imports)>:first-child{border-top:0!important;margin-top:0!important}
 

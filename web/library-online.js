@@ -24,7 +24,7 @@ export const libraryOnlineWords = locale => WORDS[locale] || WORDS.zh;
    games-kind name for it */
 export const registerLibraryProvider = provider => registerSearchProvider({ kind:'games', ...provider });
 
-export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount, onSeeAll, onOpenGame }) {
+export function mountLibraryOnline({ main, pod, api, invoke, locale, kinds = 'games', localCount, onSeeAll, onOpenGame }) {
   const w = libraryOnlineWords(locale), aw = aggregateWords(locale);
   const panel = document.createElement('section');
   panel.className = 'lo-panel'; panel.hidden = true; panel.dataset.libraryOnline = '';
@@ -34,7 +34,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount,
     <div class="lo-body" data-lo-body><p class="lo-fails" data-lo-fails hidden></p><div data-lo-results></div><p class="lo-credit">${w.credit}</p></div>`;
   main.append(panel);
   const $ = selector => panel.querySelector(selector), status = $('[data-lo-status]'), fails = $('[data-lo-fails]'), toggle = $('[data-lo-toggle]');
-  let words = '', chosen = null, pending = 0, progress = null;
+  let words = '', chosen = null, pending = 0, progress = null, docked = null;
   const results = siteResults($('[data-lo-results]'), { locale, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
     onDownload:async () => { const { openDownloads } = await import('./downloads-panel.js'); await openDownloads({ api, locale, invoke, onOpenGame }); },
@@ -50,7 +50,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount,
   }
   /* under the capsule wherever the library put it (centre, beside a single game, the list's top row) */
   function place() {
-    if (panel.hidden) return;
+    if (panel.hidden || docked) return;
     const m = main.getBoundingClientRect(), p = pod.getBoundingClientRect();
     if (!p.width) return;
     const width = Math.min(Math.max(p.width, 640), m.width - 48), top = p.bottom - m.top + main.scrollTop + 12;
@@ -65,7 +65,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount,
   toggle.onclick = () => { chosen = !open(); paintState(); };
   $('[data-lo-all]').onclick = () => onSeeAll?.(words);
   function failLine(text) { fails.hidden = false; fails.textContent = fails.textContent ? fails.textContent + '；' + text : text; }
-  const runner = createSearchAll({ api, invoke, locale, kinds:'games',
+  const runner = createSearchAll({ api, invoke, locale, kinds,
     onStart:(next, count) => { words = next; chosen = null; panel.hidden = false; main.classList.add('lo-on');
       results.reset(); pending = count; progress = null; fails.hidden = true; fails.textContent = ''; paintState(); settle(); },
     onGroups:groups => { results.add(groups); paintState(); },
@@ -78,6 +78,12 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount,
     query(text) { if (!runner.query(text) && !panel.hidden) paintState(); },
     /* the library redrew (local matches changed): fold or open, and follow the capsule */
     sync() { if (!panel.hidden) { paintState(); settle(); } },
+    /* 统一库（管理视图）把在线结果放进自己主区的一格里，跟着内容走，不再浮在胶囊下面盖住工具条；null 放回原处 */
+    dock(slot) {
+      docked = slot || null;
+      if (docked) { docked.append(panel); panel.dataset.docked = ''; panel.style.left = panel.style.top = panel.style.width = ''; }
+      else if (panel.hasAttribute('data-docked')) { panel.removeAttribute('data-docked'); main.append(panel); place(); }
+    },
     close() { runner.cancel(); cancelAnimationFrame(settling); removeEventListener('resize', place); panel.remove(); main.classList.remove('lo-on'); }
   };
 }

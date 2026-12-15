@@ -27,6 +27,8 @@ function bridge({fail='',match=false}={}){
   './first-player.cjs':{async state(){events.push('state');if(fail==='state')throw Error('DB_READ_FAILED');return {state:'hidden'};}},
   './library.cjs':{signature:()=>({size:1}),matchGame:()=>match?existing:null},'./test-copies.cjs':{refused:()=>false},
   '../core/library-title.cjs':require(path.join(sourceRoot,'core/library-title.cjs')),
+  /* save_game reads a chosen launch script (.bat/.cmd/.lnk) through its one reader; an .exe passes through unchanged */
+  './launch-script.cjs':require(path.join(sourceRoot,'services/launch-script.cjs')),
   './series.cjs':{autoGroup(){events.push('series');}},
   './patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable(){events.push('mutation');if(fail==='mutation')throw Error('DB_MUTATION_FAILED');return {saved:true};}}
  }).dispatch;
