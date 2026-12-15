@@ -11,7 +11,7 @@ const {openAppPage} = require('./helpers/edge-page-ready.cjs');
    real local service on a temporary root) run in headless Edge; ui-state.json is the only memory between launches, as in
    the app, because every reader page starts with an empty localStorage here. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {startEdge,startService,startWeb}=require('./library-views-perf.cjs');
+const {startEdge,startService,startWeb,listenWeb}=require('./library-views-perf.cjs');
 const ROOT=path.join(__dirname,'..'),WEB=path.join(ROOT,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const TYPES={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json','.webp':'image/webp','.png':'image/png'};
@@ -31,8 +31,23 @@ function readerServer(uiFile){
   if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){if(/^\/reader\/modules\/[a-z0-9-]+\.js$/.test(rel)){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}res.writeHead(404);return res.end();}
   let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
   res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
- return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));
+ return listenWeb(server);
 }
+test('the reader tour page remains reachable after Chromium-restricted port assignments',async t=>{
+ const address=http.Server.prototype.address,assigned=[6000,6669];
+ t.mock.method(http.Server.prototype,'address',function(){
+  const actual=address.call(this);
+  return assigned.length?{...actual,port:assigned.shift()}:actual;
+ });
+ const server=await readerServer();
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const {port}=server.address();
+ assert.ok(port!==6000&&port!==6669,'browser-restricted port: '+port);
+ const response=await fetch('http://127.0.0.1:'+port+'/reader/index.html');
+ assert.equal(response.status,200);
+ assert.match(await response.text(),/window\.__TAURI_INTERNALS__/);
+});
+
 async function withReader(fn){
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-tour-')),uiFile=path.join(temp,'ui-state.json');let server,cdp;
  try{server=await readerServer(uiFile);cdp=await startEdge(path.join(temp,'edge'));
@@ -431,16 +446,17 @@ test('the top bar 教程 opens the tutorial center; 进游戏后带我走一遍 
   let state=null;for(let i=0;i<40&&!state?.replay;i++){await sleep(150);try{state=JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['megulit-onboarding']);}catch{}}
   assert.equal(state?.replay,true,'进游戏后带我走一遍 is saved in ui-state.json for the next game');
   assert.equal(state?.from,'calibrate','from the step the topic is about');assert.equal(state?.shown,2,'the launch count is kept');
-  /* the first visit to the bookshelf: one quiet line asks about its tour, once */
+  /* the first visit to the bookshelf: one quiet line asks about its tour, once (the 书架 tab is folded into the library tab in the manage
+     view since 2026-12-15, so the bookshelf page is opened directly, the way its tours open it) */
   /* a fresh root also has the first-run panels (正在开发中 → The Seed → 教程): the question waits until no dialog is open */
   for(let i=0;i<4;i++){await cdp.evaluate(`(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());return 1;})()`);await sleep(500);}
   const ask=()=>cdp.evaluate(`(e=>e?e.querySelector('p').textContent:'')(document.querySelector('.tut-ask:not(.tut-ask-out)'))`);
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);
+  await cdp.evaluate(`window.__megulitGo('novel','')`);
   let line='';for(let i=0;i<40&&!line;i++){await sleep(150);line=await ask();}
   assert.match(line,/第一次来「书架」[\s\S]*30 秒引导/,'the first visit to the bookshelf asks once: '+await cdp.evaluate(`JSON.stringify([location.hash.slice(0,40),[...document.querySelectorAll('dialog[open]')].map(d=>d.className+'#'+d.id)])`));
   await cdp.evaluate(`document.querySelector('.tut-ask [data-ask="later"]').click()`);await sleep(400);
   await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);await sleep(1600);
+  await cdp.evaluate(`window.__megulitGo('novel','')`);await sleep(1600);
   assert.equal(await ask(),'','the second visit says nothing');
   const progress=JSON.parse(fs.readFileSync(path.join(root,'data','tutorial-progress.json'),'utf8'));
   assert.equal(progress.asked.novel,1,'and that it asked is kept by the service, not in the page');

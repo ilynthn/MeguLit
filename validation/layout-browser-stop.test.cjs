@@ -17,18 +17,47 @@ function fakeCdp(t,refuseClose){
  return {methods,get socket(){return socket;}};
 }
 
-async function layoutBrowser(t,{refuseClose=false,launcherExited=false}={}){
+async function layoutBrowser(t,{refuseClose=false,launcherExited=false,ports=[12345],children=[],onExit}={}){
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cdp-stop-'));
  t.after(()=>fs.rmSync(profile,{recursive:true,force:true}));
  const original=process.env.MEGULIT_EDGE;process.env.MEGULIT_EDGE=process.execPath;
  t.after(()=>{if(original==null)delete process.env.MEGULIT_EDGE;else process.env.MEGULIT_EDGE=original;});
- const child=Object.assign(new(require('node:events').EventEmitter)(),{exitCode:launcherExited?0:null,signalCode:null,killed:false,kill(){this.killed=true;this.signalCode='SIGTERM';this.emit('exit',null,this.signalCode);return true;}});
- t.mock.method(cp,'spawn',()=>{fs.writeFileSync(path.join(profile,'DevToolsActivePort'),'12345\n');return child;});
+ t.mock.method(cp,'spawn',()=>{
+  assert.ok(ports.length,'unbounded browser retry');
+  const child=Object.assign(new(require('node:events').EventEmitter)(),{exitCode:launcherExited?0:null,signalCode:null,killed:false,kill(){this.killed=true;this.signalCode='SIGTERM';this.emit('exit',null,this.signalCode);return true;}});
+  if(children.length)assert.equal(children.at(-1).killed,true,'the previous browser must stop before retrying');
+  fs.writeFileSync(path.join(profile,'DevToolsActivePort'),ports.shift()+'\n');
+  if(onExit)child.once('exit',()=>onExit(profile));
+  children.push(child);
+  return child;
+ });
  const cdp=fakeCdp(t,refuseClose);
  const file=require.resolve('./library-views-perf.cjs');delete require.cache[file];
  const browser=await require(file).startEdge(profile);
- return {browser,child,methods:cdp.methods,socket:cdp.socket};
+ return {browser,child:children.at(-1),methods:cdp.methods,socket:cdp.socket};
 }
+
+test('a restricted DevTools port is replaced before the page is requested',async t=>{
+ const children=[];
+ const {browser}=await layoutBrowser(t,{ports:[5060,6669,12345],children,refuseClose:true});
+ await browser.stop();
+ assert.equal(children.length,3);
+ assert.ok(children.every(child=>child.killed));
+});
+
+test('a run of restricted DevTools ports fails after three stopped browsers',async t=>{
+ const children=[];
+ await assert.rejects(layoutBrowser(t,{ports:[5060,6000,6669],children}),/EDGE_RESTRICTED_PORT/);
+ assert.equal(children.length,3);
+ assert.ok(children.every(child=>child.killed));
+});
+
+test('retrying a restricted port leaves a different debug port alone',async t=>{
+ let file;
+ const onExit=profile=>{file=path.join(profile,'DevToolsActivePort');fs.writeFileSync(file,'54321\n');};
+ await assert.rejects(layoutBrowser(t,{ports:[5060],onExit}),/EDGE_PROFILE_ALREADY_HAS_DEBUG_PORT/);
+ assert.equal(fs.readFileSync(file,'utf8'),'54321\n');
+});
 
 test('stopping a layout test closes its browser even if the launcher has exited',async t=>{
  const {browser,child,methods,socket}=await layoutBrowser(t,{launcherExited:true});

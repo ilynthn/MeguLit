@@ -127,7 +127,7 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const tmpRoot=path.reso
  const probe=arg('probe');
  try{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${port}/#%7B%7D`});
   for(let i=0;i<80;i++){await sleep(250);if(await cdp.evaluate('!!(window.__megulitTest&&document.querySelector("#main"))').catch(()=>false))break;}await sleep(2000);
-  await cdp.evaluate(`(()=>{localStorage.setItem('megulit-library-view','list');localStorage.setItem('megulit-library-wall','off');return 1;})()`);await cdp.evaluate(HIDE);if(arg('css'))await cdp.evaluate('(()=>{const s=document.createElement("style");s.textContent='+JSON.stringify(arg('css'))+';document.head.append(s);return 1;})()');
+  await cdp.evaluate(`(()=>{localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');localStorage.setItem('megulit-library-wall','off');return 1;})()`);await cdp.evaluate(HIDE);if(arg('css'))await cdp.evaluate('(()=>{const s=document.createElement("style");s.textContent='+JSON.stringify(arg('css'))+';document.head.append(s);return 1;})()');
   await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate('library');return 1;})()`);await sleep(3000);await unhover();
   if(probe){if(arg('trace')==='probe'){await traced('probe',()=>cdp.evaluate(fs.readFileSync(probe,'utf8')),300);return;}console.log(JSON.stringify(await cdp.evaluate(fs.readFileSync(probe,'utf8')),null,1));return;}
   await shoot('normal');

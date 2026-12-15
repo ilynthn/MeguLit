@@ -10,37 +10,57 @@ import { embedStatus, embedStatusName } from './embed-status.js';
 const messages = {
   zh: {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选游戏库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
-    facets: { genres: '类型', themes: '题材', brand: '品牌', length: '时长', year: '年代', play: '游玩', adapt: '适配', engine: '引擎', chinese: '中文' },
+    kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
+    facets: { kind: '分类', genres: '类型', themes: '题材', brand: '品牌', length: '时长', year: '年代', play: '游玩', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长' },
     year: { 2020: '2020 年以后', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000 年以前' },
     play: { recent: '最近在玩', earlier: '之前玩过', never: '没开过' },
-    chinese: { yes: '有中文版', no: '没有中文版' }
+    chinese: { yes: '有中文版', no: '没有中文版' },
+    installed: { yes: '已安装', no: '未安装' },
+    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加' },
+    time: { 0: '还没读过', 1: '1 小时内', 2: '1–5 小时', 3: '5–20 小时', 4: '20 小时以上' }
   },
   en: {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
-    facets: { genres: 'Genre', themes: 'Theme', brand: 'Brand', length: 'Length', year: 'Year', play: 'Played', adapt: 'Support', engine: 'Engine', chinese: 'Chinese' },
+    kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics' },
+    facets: { kind: 'Type', genres: 'Genre', themes: 'Theme', brand: 'Brand', length: 'Length', year: 'Year', play: 'Played', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time' },
     year: { 2020: '2020 and later', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: 'Before 2000' },
     play: { recent: 'Playing lately', earlier: 'Played before', never: 'Never opened' },
-    chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' }
+    chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' },
+    installed: { yes: 'Installed', no: 'Not installed' },
+    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand' },
+    time: { 0: 'Not read yet', 1: 'Under 1 hour', 2: '1–5 hours', 3: '5–20 hours', 4: 'Over 20 hours' }
   },
   ja: {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
-    facets: { genres: 'ジャンル', themes: '題材', brand: 'ブランド', length: '長さ', year: '年代', play: 'プレイ', adapt: '対応', engine: 'エンジン', chinese: '中国語' },
+    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画' },
+    facets: { kind: '種類', genres: 'ジャンル', themes: '題材', brand: 'ブランド', length: '長さ', year: '年代', play: 'プレイ', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間' },
     year: { 2020: '2020年以降', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000年より前' },
     play: { recent: '最近プレイ中', earlier: '以前プレイ', never: '未プレイ' },
-    chinese: { yes: '中国語版あり', no: '中国語版なし' }
+    chinese: { yes: '中国語版あり', no: '中国語版なし' },
+    installed: { yes: 'インストール済み', no: '未インストール' },
+    source: { steam: 'Steam', folder: 'ゲームフォルダー', scan: '自動検出', manual: '手動で追加' },
+    time: { 0: 'まだ読んでいない', 1: '1 時間未満', 2: '1–5 時間', 3: '5–20 時間', 4: '20 時間以上' }
   }
 };
 export const filterMessages = locale => messages[locale] || messages.zh;
 
 /* 每个分面：all 表示多选时要同时具备（类型、题材）；其余多选是「其中之一」。ordered 的按固定顺序排，别的按数量排。 */
 const FACETS = [
+  /* 2026-12-14 统一库的第一维：条目类型。游戏按作品资料（services/game-classification.cjs 的 otome 类型）分 Galgame / 乙女，书进库后加小说、漫画 */
+  { key: 'kind', ordered: ['gal', 'otome', 'novel', 'comic'] },
   { key: 'genres', all: true }, { key: 'themes', all: true }, { key: 'brand' },
   { key: 'length', ordered: ['1', '2', '3', '4', '5'] },
   { key: 'year', ordered: ['2020', '2015', '2010', '2005', '2000', '1990'] },
   { key: 'play', ordered: ['recent', 'earlier', 'never'] },
   { key: 'adapt', ordered: ['verified', 'supported', 'pending', 'readonly', 'unsupported', 'unknown'] },
-  { key: 'engine' }, { key: 'chinese', ordered: ['yes', 'no'] }
+  { key: 'engine' }, { key: 'chinese', ordered: ['yes', 'no'] },
+  /* 2026-12-14 管理视图一起加：装没装（游戏文件还在不在）、来源（Steam / 扫描文件夹 / 手动添加…）、累计阅读时长区间 */
+  { key: 'installed', ordered: ['yes', 'no'] },
+  { key: 'source', ordered: ['steam', 'folder', 'scan', 'manual'] },
+  { key: 'time', ordered: ['0', '1', '2', '3', '4'] }
 ];
+/* 阅读时长区间：没读过、1 小时内、1–5 小时、5–20 小时、20 小时以上 */
+const timeBucket = seconds => !seconds ? '0' : seconds < 3600 ? '1' : seconds < 5 * 3600 ? '2' : seconds < 20 * 3600 ? '3' : '4';
 const RECENT_SECONDS = 30 * 86400;
 const yearBucket = year => year >= 2020 ? '2020' : year >= 2015 ? '2015' : year >= 2010 ? '2010' : year >= 2005 ? '2005' : year >= 2000 ? '2000' : '1990';
 
@@ -48,15 +68,23 @@ const yearBucket = year => year >= 2020 ? '2020' : year >= 2015 ? '2015' : year 
 export function gameFacets(game, now = Date.now() / 1000) {
   const work = game.work;
   const played = game.lastPlayedAt || 0;
+  const play = [played || game.readingSeconds ? (now - played <= RECENT_SECONDS ? 'recent' : 'earlier') : 'never'];
+  /* 统一库里的书（library-items.js 的 bookItem）：只有类型（小说 / 漫画，书架服务分好的）和打开过没有；
+     游戏才有的分面（引擎、适配、安装…）书上没有值，勾了这些条件书就不在结果里 */
+  if (game.isBook) return { ...Object.fromEntries(FACETS.map(facet => [facet.key, []])), kind: [game.kind], play };
   return {
+    kind: [work?.genres?.includes('otome') ? 'otome' : 'gal'],
     genres: work?.genres || [], themes: work?.themes || [],
     brand: (work?.developers || []).map(item => item.id),
     length: work?.length ? [String(work.length)] : [],
     year: work?.year ? [yearBucket(work.year)] : [],
-    play: [played || game.readingSeconds ? (now - played <= RECENT_SECONDS ? 'recent' : 'earlier') : 'never'],
+    play,
     adapt: [embedStatus(game, 'en').kind],
     engine: game.engine ? [game.engine] : [],
-    chinese: work ? [work.chinese ? 'yes' : 'no'] : []
+    chinese: work ? [work.chinese ? 'yes' : 'no'] : [],
+    installed: [game.available ? 'yes' : 'no'],
+    source: [game.source || 'manual'],
+    time: [timeBucket(game.readingSeconds)]
   };
 }
 
@@ -105,11 +133,52 @@ export const libraryFilter = {
   passes: game => matchesFilters(gameFacets(game), state)
 };
 
+/* 一个条件的显示名：类型、题材、时长取 model.workLabels，品牌取作品资料里的名字，其余取上面的三语文案 */
+export function filterValueName(facet, key, list, labels, locale) {
+  const text = filterMessages(locale);
+  if (facet === 'genres' || facet === 'themes' || facet === 'length') return labels?.[facet]?.[key]?.[locale] || labels?.[facet]?.[key]?.zh || key;
+  if (facet === 'brand') return list.find(game => game.work?.developers.some(item => item.id === key))?.work.developers.find(item => item.id === key).name || key;
+  if (facet === 'adapt') return embedStatusName(key, locale);
+  if (facet === 'engine') return key;
+  return text[facet]?.[key] || key;
+}
+/* 管理视图在网格上方把已选条件排成胶囊（library-manage.js）：列出、单个移除、全部清空。面板和胶囊用的是同一份 state。 */
+export function appliedFilters(list, labels, locale) {
+  const text = filterMessages(locale);
+  return FACETS.flatMap(({ key }) => state[key].map(item => ({ facet: key, key: item, facetName: text.facets[key], name: filterValueName(key, item, list, labels, locale) })));
+}
+export function removeFilter(facet, key) {
+  if (!state[facet]) return;
+  state[facet] = state[facet].filter(item => item !== key);
+  remember();
+}
+export function clearFilters() {
+  Object.assign(state, emptyFilters());
+  remember();
+}
+/* 管理视图的筛选浮层（library-manage.js）：勾一项、整体快照（存成动态合集）、整体换上（套用动态合集） */
+export function toggleFilter(facet, key) {
+  if (!state[facet]) return;
+  state[facet] = state[facet].includes(key) ? state[facet].filter(item => item !== key) : [...state[facet], key];
+  remember();
+}
+export const filterSnapshot = () => Object.fromEntries(FACETS.map(({ key }) => [key, [...state[key]]]));
+export function applyFilters(next) {
+  for (const { key } of FACETS) state[key] = Array.isArray(next?.[key]) ? next[key].filter(item => typeof item === 'string').slice(0, 200) : [];
+  remember();
+}
+/* 一组条件（动态合集存的那种）下这部游戏在不在 */
+export function passesFilters(game, filters, now = Date.now() / 1000) {
+  const full = { ...emptyFilters() };
+  for (const { key } of FACETS) if (Array.isArray(filters?.[key])) full[key] = filters[key];
+  return matchesFilters(gameFacets(game, now), full);
+}
+
 const funnel = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4V18l-3.6 2v-7.6Z"/></svg>';
 
 /* 筛选按钮放进搜索胶囊右侧，面板展开在胶囊下方。games() 给出当前搜索词下的全部游戏，labels() 给出 model.workLabels，
    pending() 表示作品资料还没取全；onChange 在条件变了以后重画结果。 */
-export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pending = () => false, onChange }) {
+export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pending = () => false, onChange, intercept = () => false }) {
   const text = filterMessages(locale);
   const button = document.createElement('button');
   button.type = 'button';
@@ -125,13 +194,7 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   side.prepend(button);
   pod.append(panel);
 
-  const name = (facet, key, list) => {
-    if (facet === 'genres' || facet === 'themes' || facet === 'length') return labels()?.[facet]?.[key]?.[locale] || labels()?.[facet]?.[key]?.zh || key;
-    if (facet === 'brand') return list.find(game => game.work?.developers.some(item => item.id === key))?.work.developers.find(item => item.id === key).name || key;
-    if (facet === 'adapt') return embedStatusName(key, locale);
-    if (facet === 'engine') return key;
-    return text[facet][key] || key;
-  };
+  const name = (facet, key, list) => filterValueName(facet, key, list, labels(), locale);
 
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let closing = 0;
@@ -212,7 +275,8 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
 
   /* 列表视图按面板的高度把封面往下让（library-filters.css）；窗口缩放后选项换行，高度跟着变。 */
   new ResizeObserver(() => pod.closest('.main')?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px')).observe(panel);
-  button.addEventListener('click', () => show(!open));
+  /* intercept：游戏库「管理」视图用自己的多栏浮层（library-manage.js），这个按钮交给它开关 */
+  button.addEventListener('click', () => { if (intercept()) { if (open) show(false); return; } show(!open); });
   panel.addEventListener('click', event => {
     const target = event.target.closest('button');
     if (!target) return;
