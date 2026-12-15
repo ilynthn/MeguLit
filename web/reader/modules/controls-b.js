@@ -45,7 +45,7 @@ ${R} body{
  & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):not(.megulit-look-tile):not(.megulit-log-clear):not(.megulit-log-hotkey):hover:not(:disabled){background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 55%,transparent)!important}
  & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):not(.megulit-look-tile):not(.megulit-log-clear):not(.megulit-log-hotkey):active:not(:disabled){background:var(--mgc-tint-2)!important;border-color:var(--mgc-ink)!important}
  /* 2026-11-19: same :not chain as the base rule, otherwise the base rule (more specific) wins and a disabled button looks enabled */
- & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):not(.megulit-look-tile):not(.megulit-log-clear):not(.megulit-log-hotkey):disabled,& .megulit-cn-dialog button:disabled{border-style:dashed!important;border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;color:var(--mgc-ink-3)!important;background:transparent!important;opacity:.55!important;cursor:not-allowed!important}
+ & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):not(.megulit-look-tile):not(.megulit-log-clear):not(.megulit-log-hotkey):disabled,& .megulit-cn-dialog button:disabled{border-style:solid!important;border-color:color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;color:var(--mgc-ink-3)!important;background:transparent!important;opacity:.5!important;cursor:not-allowed!important}
  /* 2026-12-14 (owner: the save button is one of the unified capsules, not a solid red square): the menu's primary actions
     (保存本作品设置, 校准当前句) are the frosted glass pill of the 我的网盘 sheet (web/controls-b.css); hover warms it to red */
  & .megulit-cn-dialog :is(footer button[type=submit],button[type=submit],.megulit-game-style-sync>[data-game-style-sync]){display:inline-flex!important;align-items:center!important;justify-content:center!important;height:40px!important;min-height:40px!important;padding:0 24px!important;
@@ -67,14 +67,32 @@ ${R} body{
  & .megulit-ruby-row-chip:hover{background:var(--mgc-tint)!important;color:var(--mgc-ink)!important}
  & .megulit-ruby-row-chip.is-on{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important}
 
- /* ---------- switches (every menu checkbox is drawn as a switch): rounded rail, diamond knob ---------- */
- & .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none!important;appearance:none!important;width:42px!important;height:22px!important;border-radius:11px!important;background:color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important;box-shadow:none!important;transition:background-color var(--mgc-t),border-color var(--mgc-t)!important}
- & .megulit-cn-dialog input[type=checkbox]::after,& .megulit-cn-dialog input[type=checkbox]::before{content:none!important}
- & .megulit-cn-dialog input[type=checkbox]::after{content:""!important;position:absolute!important;top:4px!important;left:5px!important;width:12px!important;height:12px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink-2)!important;box-shadow:none!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important;display:block!important}
- & .megulit-cn-dialog input[type=checkbox]:hover:not(:disabled){border-color:var(--mgc-ink)!important}
- & .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=checkbox]:checked::after{transform:translateX(19px) rotate(45deg)!important;background:#fff!important}
- & .megulit-cn-dialog input[type=checkbox]:disabled{border-style:dashed!important;opacity:.5!important}
+ /* ---------- switches (every menu checkbox is drawn as a switch) ----------
+    2026-12-15 (owner: altt 菜单里面的开关现在也是有点丑丑的 要继续美化; 开和关一眼分得清，不只靠颜色): one family with the slider
+    handle and the pill buttons. A 36 x 20 pill with a 14 px round knob. Off: a hollow knob (a ring) on the left of an empty
+    track; on: the track fills with the accent and the knob turns solid white with a check, on the right. Position, fill and
+    the knob's shape all change, so the state reads without colour. Hover lifts the ring, pressing stretches the knob, keyboard
+    focus is the gold ring of the menu's focus language, disabled fades and refuses the pointer. The whole row is the target. */
+ & .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none!important;appearance:none!important;position:relative!important;flex:none!important;box-sizing:border-box!important;width:36px!important;min-width:36px!important;height:20px!important;margin:0!important;padding:0!important;border:0!important;border-radius:10px!important;
+  background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 38%,transparent)!important;outline:none;cursor:pointer!important;vertical-align:middle;
+  transition:background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease)!important}
+ & .megulit-cn-dialog input[type=checkbox]::before{content:""!important;position:absolute!important;top:3px!important;left:3px!important;width:14px!important;height:14px!important;box-sizing:border-box!important;border:0!important;border-radius:7px!important;
+  background:transparent!important;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mgc-ink) 80%,transparent)!important;transform:none!important;display:block!important;
+  transition:transform var(--mgc-t) var(--mgc-ease),width var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t),box-shadow var(--mgc-t)!important}
+ & .megulit-cn-dialog input[type=checkbox]::after{content:""!important;position:absolute!important;top:7px!important;left:22.5px!important;width:5px!important;height:2.5px!important;box-sizing:content-box!important;border:solid var(--mgc-red)!important;border-width:0 0 2px 2px!important;border-radius:0!important;
+  background:none!important;box-shadow:none!important;transform:rotate(-45deg) scale(.3)!important;opacity:0!important;display:block!important;transition:opacity var(--mgc-t),transform var(--mgc-t) var(--mgc-ease)!important}
+ & .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mgc-red)!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important}
+ & .megulit-cn-dialog input[type=checkbox]:checked::before{transform:translateX(16px)!important;background:#fff!important;box-shadow:0 1px 2px rgb(0 0 0 / .35)!important}
+ & .megulit-cn-dialog input[type=checkbox]:checked::after{opacity:1!important;transform:rotate(-45deg) scale(1)!important}
+ & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):not(:disabled){background:color-mix(in srgb,var(--mgc-ink) 12%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 62%,transparent)!important}
+ & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):not(:disabled)::before{box-shadow:inset 0 0 0 2px var(--mgc-ink)!important}
+ & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):checked:not(:disabled){background:var(--mgc-red-hi)!important;box-shadow:inset 0 0 0 1px var(--mgc-red-hi)!important}
+ & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):checked:not(:disabled)::before{box-shadow:0 1px 3px rgb(0 0 0 / .4)!important}
+ & .megulit-cn-dialog input[type=checkbox]:active:not(:disabled)::before{width:17px!important}
+ & .megulit-cn-dialog input[type=checkbox]:checked:active:not(:disabled)::before{transform:translateX(13px)!important}
+ & .megulit-cn-dialog input[type=checkbox]:focus-visible{outline:2px solid color-mix(in srgb,var(--mgc-gold) 75%,transparent)!important;outline-offset:2px!important}
+ & .megulit-cn-dialog input[type=checkbox]:disabled{opacity:.4!important;cursor:not-allowed!important;border-style:none!important}
+ & .megulit-cn-dialog label:has(>input[type=checkbox]:disabled){cursor:not-allowed!important;color:var(--mgc-ink-3)!important}
 
  /* ---------- fields ---------- */
  & :is(.megulit-cn-dialog,.megulit-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea){border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background-color:color-mix(in srgb,var(--mgc-well) 70%,transparent)!important;color:var(--mgc-ink)!important;box-shadow:none!important;font-family:var(--mgc-ui)!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important}
@@ -83,11 +101,19 @@ ${R} body{
  & :is(.megulit-cn-dialog,.megulit-backlog) :is(input,select,textarea)::placeholder{color:var(--mgc-ink-3)!important}
  & .megulit-log-search{border-radius:var(--mgc-r)!important}
 
- /* ---------- sliders: 2px rail, diamond thumb ---------- */
- & .megulit-cn-dialog input[type=range]{accent-color:var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:14px!important;height:14px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink)!important;border:1px solid var(--mgc-gold)!important;box-shadow:none!important}
- & .megulit-cn-dialog input[type=range]:hover::-webkit-slider-thumb{background:#fff!important;border-color:var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=range]:active::-webkit-slider-thumb{background:var(--mgc-red)!important;border-color:#fff!important}
+ /* ---------- sliders: a 4 px pill rail, a 16 px round handle (the switch knob's family) ----------
+    2026-12-15: the handle was a gold-rimmed diamond and the switch knob a white diamond of another size; both are circles now.
+    The fill ends under the handle's centre (--fill-r is the 0..1 ratio set by polish.js; the handle travels 100% - 16px). */
+ & .megulit-cn-dialog input[type=range]{accent-color:var(--mgc-red)!important;height:20px!important}
+ & .megulit-cn-dialog input[type=range]::-webkit-slider-runnable-track{height:4px!important;border-radius:2px!important;
+  background:linear-gradient(90deg,var(--mgc-red),var(--mgc-red)) 0/calc(8px + (100% - 16px) * var(--fill-r,.5)) 100% no-repeat,color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important}
+ & .megulit-cn-dialog input[type=range]:hover:not(:disabled)::-webkit-slider-runnable-track{background-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important}
+ & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:16px!important;height:16px!important;margin-top:-6px!important;border:0!important;border-radius:50%!important;transform:none!important;background:var(--mgc-ink)!important;
+  box-shadow:0 0 0 1px rgb(0 0 0 / .3),0 1px 3px rgb(0 0 0 / .35)!important;transition:box-shadow var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
+ & .megulit-cn-dialog input[type=range]:hover:not(:disabled)::-webkit-slider-thumb{background:#fff!important;box-shadow:0 0 0 1px rgb(0 0 0 / .3),0 0 0 4px color-mix(in srgb,var(--mgc-red) 30%,transparent)!important}
+ & .megulit-cn-dialog input[type=range]:active:not(:disabled)::-webkit-slider-thumb{background:var(--mgc-red)!important;box-shadow:inset 0 0 0 3px #fff,0 0 0 1px rgb(0 0 0 / .3),0 0 0 5px color-mix(in srgb,var(--mgc-red) 32%,transparent)!important}
+ & .megulit-cn-dialog input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px color-mix(in srgb,var(--mgc-gold) 80%,transparent),0 0 0 5px color-mix(in srgb,var(--mgc-gold) 18%,transparent)!important}
+ & .megulit-cn-dialog input[type=range]:disabled::-webkit-slider-thumb{background:var(--mgc-ink-3)!important;box-shadow:none!important}
 
  /* ---------- marks ---------- */
  & :is(.megulit-menu-header,.megulit-cn-dialog,.megulit-backlog) kbd{border:1px solid color-mix(in srgb,var(--mgc-ink) 35%,transparent)!important;border-bottom-width:2px!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em!important;box-shadow:none!important}
@@ -204,10 +230,18 @@ ${A} .megulit-menu-header #mg-menu-tour{right:64px!important;padding:0 14px!impo
 ${A} form>.mgp-line{height:1px!important;bottom:0!important;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--mgc-ink) 14%,transparent) 24px,color-mix(in srgb,var(--mgc-ink) 14%,transparent) calc(100% - 24px),transparent)!important}
 
 /* ---------- 2026-12-14 Alt+T rows on the grid (see A / PG above) ---------- */
-${PG} label:has(>input[type=checkbox])${NO}{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;column-gap:12px!important;row-gap:4px!important;min-height:40px!important;box-sizing:border-box!important;margin:0!important;padding:4px 0!important;border:0!important;background:none!important;
- font:400 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink)!important;text-align:left!important}
-${PG} label:has(>input[type=checkbox])${NO}>input[type=checkbox]{order:9!important;flex:none!important;margin:0 0 0 auto!important;position:relative!important}
-${PG} label:has(>input[type=checkbox])${NO}>:is(small,p){order:10!important;flex:1 0 100%!important;margin:0!important}
+/* 2026-12-15 (owner: 这四个开关一行两个不行吗): a switch leads its name. In a two-column run the name then sits right after its own
+   switch instead of next to the neighbour's switch, and every switch starts on a column line. A note under a switch lines up
+   with the name. Short switches that belong together (.megulit-ac-switches, the log toggles, the hook switches, .mg-switches)
+   go two to a row, each on three of the six columns; a panel narrower than 360 px puts them one to a row again. */
+${PG} label:has(>input[type=checkbox])${NO}{display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;column-gap:12px!important;row-gap:2px!important;align-items:center!important;align-content:center!important;min-height:40px!important;box-sizing:border-box!important;margin:0!important;padding:8px 0!important;border:0!important;background:none!important;
+ font:400 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink)!important;text-align:left!important;cursor:pointer}
+${PG} label:has(>input[type=checkbox])${NO}>input[type=checkbox]{grid-column:1!important;grid-row:1!important;order:0!important;margin:0!important;align-self:start!important;margin-top:0!important;position:relative!important}
+${PG} label:has(>input[type=checkbox])${NO}>:not(input){grid-column:2!important;min-width:0!important;order:0!important}
+${PG} label:has(>input[type=checkbox])${NO}>:is(small,p){margin:0!important;font-size:12px!important;line-height:16px!important;color:var(--mgc-ink-3)!important}
+${PG} :is(.megulit-ac-switches,.megulit-log-toggles,.megulit-emb-rows,.mg-switches)${NO}{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:12px!important;row-gap:0!important;align-items:start!important}
+${PG} :is(.megulit-ac-switches,.megulit-log-toggles,.megulit-emb-rows,.mg-switches)${NO}>:not(label:has(>input[type=checkbox])){grid-column:1/-1!important}
+@container (max-width:359px){${PG} :is(.megulit-ac-switches,.megulit-log-toggles,.megulit-emb-rows,.mg-switches)${NO}{grid-template-columns:minmax(0,1fr)!important}}
 ${PG} label:has(>input[type=range])${NO}{display:grid!important;grid-template-columns:${C3}!important;column-gap:12px!important;row-gap:4px!important;align-items:center!important;min-height:40px!important;margin:0!important;padding:0!important;border:0!important;
  font:400 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink)!important}
 ${PG} label:has(>input[type=range])${NO}>input[type=range]{grid-column:2!important;grid-row:1!important;order:0!important;width:100%!important;min-width:0!important;margin:0!important}
@@ -216,14 +250,14 @@ ${PG} label:has(>input[type=range])${NO}>:is(small,p){grid-column:1/-1!important
 ${PG} .megulit-ruby-rows{grid-template-columns:${C3}!important;column-gap:12px!important;row-gap:0!important}
 ${PG} .megulit-ruby-rows>*{min-height:40px;display:flex;align-items:center}
 ${PG} :is(output.megulit-slider-value,.megulit-log-row>output,[data-gal-line-spacing-value],.megulit-ruby-rows-value)${NO}{display:flex!important;align-items:center!important;justify-content:flex-end!important;box-sizing:border-box!important;height:32px!important;width:auto!important;min-width:0!important;padding:0 8px!important;margin:0!important;position:static!important;float:none!important;
- border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border-radius:8px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;
+ border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border-radius:16px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;
  font:500 14px/1 var(--mgc-ui)!important;font-variant-numeric:tabular-nums!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden!important}
 ${PG} :is(label:has(>select),.megulit-log-row:not(:has(>input,>select,>output)))${NO}{display:grid!important;grid-template-columns:${C2}!important;column-gap:12px!important;row-gap:4px!important;align-items:center!important;min-height:40px!important;margin:0!important;padding:0!important;
  font:400 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink)!important}
 ${PG} :is(label:has(>select),.megulit-log-row:not(:has(>input,>select,>output)))${NO}>:is(select,.megulit-log-hk){grid-column:2!important;grid-row:1!important;width:100%!important;min-width:0!important;margin:0!important}
 ${PG} :is(label:has(>select),.megulit-log-row:not(:has(>input,>select,>output)))${NO}>:is(small,p){grid-column:1/-1!important}
 ${PG} select${NO}{box-sizing:border-box!important;height:36px!important;padding:0 32px 0 14px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background-color:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;font:400 13px/1 var(--mgc-ui)!important}
-${PG} h4${NO}{margin:32px 0 8px!important;padding:0!important;font:600 16px/24px var(--mgc-ui)!important;letter-spacing:.02em!important;color:var(--mgc-ink)!important}
+${PG} h4${NO}{margin:24px 0 4px!important;padding:0!important;font:600 12px/16px var(--mgc-ui)!important;letter-spacing:.08em!important;color:var(--mgc-group)!important}
 ${PG} h4${NO}:first-child{margin-top:0!important}
 ${PG} small${NO}{font-size:12px!important;line-height:20px!important}
 ${PG} :is(.megulit-mask-card,.megulit-v4-immersion,.megulit-gamefont,.megulit-calibration-imports,.megulit-dictionary-card,.megulit-voice-pack,.megulit-bg-panels,.megulit-credit){border-top:0!important;padding-top:0!important;margin-top:32px!important}
@@ -261,7 +295,7 @@ ${A} .megulit-look .megulit-look-row>.megulit-bg-range>input[type=range]{grid-co
 ${A} .megulit-look .megulit-look-row>.megulit-bg-range>.megulit-look-num{grid-column:2!important;width:auto!important;min-width:0!important}
 ${A} .megulit-look .megulit-look-row>:not(.megulit-look-label):not(.megulit-bg-range){grid-column:2/-1!important}
 ${A} .megulit-look .megulit-look-label{font-size:14px!important;line-height:20px!important}
-${A} .megulit-look .megulit-look-num>input[type=number]{padding:0 20px 0 4px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border-radius:8px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:500 14px/1 var(--mgc-ui)!important;font-variant-numeric:tabular-nums!important}
+${A} .megulit-look .megulit-look-num>input[type=number]{padding:0 20px 0 4px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border-radius:16px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:500 14px/1 var(--mgc-ui)!important;font-variant-numeric:tabular-nums!important}
 ${A} .megulit-look .megulit-look-num>input[type=number]:focus{border-color:color-mix(in srgb,var(--mgc-red) 60%,transparent)!important;background:color-mix(in srgb,var(--mgc-red) 10%,transparent)!important}
 /* the 外观 style chips: the sub-tab pills in a 2 x 2 trough */
 ${A} .megulit-look .mg-subtabs.megulit-look-chips{gap:4px!important;padding:4px!important;border:0!important;border-radius:20px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important}
@@ -270,6 +304,23 @@ ${A} .megulit-look .mg-subtabs.megulit-look-chips>button:hover{color:var(--mgc-i
 ${A} .megulit-look .mg-subtabs.megulit-look-chips>button[aria-selected=true],${A} .megulit-look .mg-subtabs.megulit-look-chips>button[aria-pressed=true]{color:var(--mgc-ink)!important;font-weight:600!important;border-color:var(--mgc-glass-line)!important;background:var(--mgc-glass)!important;box-shadow:var(--mgc-glass-shadow)!important}
 ${A} .megulit-look .megulit-look-num>span{right:6px!important}
 ${A} :is(.megulit-look-group,.megulit-look.megulit-look-group){border-top:0!important;margin-top:24px!important;padding-top:8px!important}
+/* ---------- 2026-12-15 one set of components on every Alt+T page (owner: 全部页面同一套组件和节奏) ----------
+   Group titles: one kind on every page (they were a 16 px white h4, a 14 px gold h5 and a 13 px bold h4): small gold text with
+   air above, the 设置 page's .sc-title. Rows stay 40 px; groups are 24 px apart. */
+${A}{--mgc-group:color-mix(in srgb,var(--mgc-gold) 82%,var(--mgc-ink))}
+${A} .megulit-menu-content :is([data-menu-category]:not([data-menu-category=learn]) h4:not(.megulit-log-preview *),.megulit-look-title,.megulit-cm-title,.mg-anki-group>h5,.megulit-hooks h5,.mg-group-title,.megulit-v4-settings>h4,.megulit-learning-panel h4){margin:24px 0 4px!important;padding:0!important;border:0!important;
+ font:600 12px/16px var(--mgc-ui)!important;letter-spacing:.08em!important;color:var(--mgc-group)!important;text-transform:none!important}
+${A} .megulit-menu-content :is([data-menu-category] h4,.mg-group-title,.megulit-v4-settings>h4):first-child{margin-top:0!important}
+${A} .megulit-menu-content .megulit-look-titlebar{min-height:32px!important;align-items:center!important;margin:24px 0 0!important}
+${A} .megulit-menu-content .megulit-look-titlebar>.megulit-look-title{margin:0!important}
+/* switch rows the grid above does not reach (学习 → Anki, 外观 → 快捷胶囊, 语音): the switch leads its name there too */
+${A} .megulit-menu-content :is(label.mg-anki-switch,label.mg-cap-row:has(>input[type=checkbox]),label.megulit-voice-switch){display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important;gap:12px!important;min-height:40px!important;padding:8px 0!important;cursor:pointer}
+${A} .megulit-menu-content :is(label.mg-anki-switch,label.mg-cap-row:has(>input[type=checkbox]),label.megulit-voice-switch)>input[type=checkbox]{order:-1!important;margin:0!important;flex:none!important}
+${A} .megulit-menu-content :is(label.mg-anki-switch,label.mg-cap-row:has(>input[type=checkbox]),label.megulit-voice-switch)>:not(input){flex:1 1 0!important;min-width:0!important}
+${A} .megulit-menu-content label.megulit-voice-switch{display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;column-gap:12px!important;row-gap:2px!important}
+${A} .megulit-menu-content label.megulit-voice-switch>input[type=checkbox]{grid-column:1!important;grid-row:1!important}
+${A} .megulit-menu-content label.megulit-voice-switch>:not(input){grid-column:2!important}
+${A} .megulit-menu-content :is(.mg-anki-hint,.mg-cap-row small,.megulit-voice-note){font-size:12px!important;line-height:16px!important;color:var(--mgc-ink-3)!important}
 @media (prefers-reduced-motion:reduce){${R} body :is(.megulit-cn-dialog,.megulit-selection-card,.megulit-backlog) *{transition:none!important}${R} body .megulit-selection-card .megulit-anki-button[data-state=busy]::before{animation:none!important;width:100%!important;opacity:.5}}
 `;
  const style=document.createElement('style');style.id='megulit-controls-b';style.textContent=css;document.head.appendChild(style);

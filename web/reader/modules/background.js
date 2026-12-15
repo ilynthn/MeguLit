@@ -651,9 +651,10 @@
  }
  /* 翻译 page: at its end, after the translation services; 文字 → 注音设置: after the line's furigana settings */
  function mountChoiceGroups(dialog){
-  const translate=dialog.querySelector('[data-menu-category=translate]');if(translate&&!translate.querySelector('[data-look-group=choice-cn]'))translate.append(buildChoiceGroup('cn'));
-  const ruby=dialog.querySelector('[data-menu-category=text] [name=galRubyFont]')?.closest('details');if(ruby&&!ruby.querySelector('[data-look-group=choice-ruby]'))ruby.append(buildChoiceGroup('ruby'));
-  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');if(menu&&!menu.querySelector('[data-look-group=menu-text]'))menu.append(buildChoiceGroup('menu'));
+  /* 2026-12-15 Alt+T 重做: the look of a choice (its translation and its furigana) and of menu text is one page, 文字 → 选项与菜单;
+     they were on 翻译, 文字 → 注音 and 文字 → 菜单. Built once, in this order: choice translation, choice furigana, menu text. */
+  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');
+  if(menu){for(const [kind,group] of [['cn','choice-cn'],['ruby','choice-ruby'],['menu','menu-text']])if(!dialog.querySelector('[data-look-group='+group+']'))menu.append(buildChoiceGroup(kind));}
   if(dialog.querySelector('.megulit-look-choice,.megulit-look-menutext'))refreshChoice();
  }
  function refreshChoice(){const p=choicePrefs(),G=window.MeguLitGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
