@@ -13,12 +13,13 @@ const MIN_LETTERS=20;
 const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90, SAMPLE_SIZE=2000;
 const resource=/^[a-z0-9]+_[\w-]+$|\.(?:ogg|wav|mp3|m4a|png|jpe?g|webp|json)\b|^(?:[a-z]:|https?:|\.{0,2}|audio|img|data|movies|fonts|vo)[/\\]/i;
 const kana=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-function alphabetic(line,cache){
+function alphabetic(line,cache,cacheOnly){
  const words=line.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu);
  if(!words)return '';
  const text=words.join(' '),length=text.length-words.length+1;
  if(length<MIN_LETTERS)return '';
  if(cache?.has(text))return cache.get(text);
+ if(cacheOnly)return '';
  // Indonesian and Malay count as one group for both the winner and margin.
  const ranked=francAll(text,{only}),best=ranked[0];
  let code=codes[best[0]]||'';
@@ -33,7 +34,7 @@ function alphabetic(line,cache){
  cache?.set(text,code);
  return code;
 }
-function observe(text,found,cache){
+function observe(text,found,cache,cacheOnly=false){
  for(const row of text.normalize('NFKC').split(/\r?\n/)){
   const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!resource.test(w)).join(' ').trim();
   const japanese=kana.test(line);
@@ -51,7 +52,7 @@ function observe(text,found,cache){
   if(/\p{Script=Georgian}{4}/u.test(line))found.add('ka');
   if(/\p{Script=Armenian}{4}/u.test(line))found.add('hy');
   if(!japanese){
-   const code=alphabetic(line,cache);
+   const code=alphabetic(line,cache,cacheOnly);
    if(code)found.add(code);
   }
  }

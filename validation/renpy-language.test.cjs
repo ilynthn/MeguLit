@@ -160,3 +160,79 @@ test('100k source rows across 100 files use a bounded work-wide sample',t=>{
   assert.deepEqual(inventory().scriptLanguages,['en','ja']);
   assert.ok(performance.now()-start<2000,'100k source rows should not require 100k language classifications');
 });
+
+const numbered=(pool,count)=>Array.from({length:count},(_,i)=>pool[i%pool.length]+' '+i);
+const japanese=['今日は晴れだね。','彼は何も言わなかった。','ここで待っていてください。','先生、お疲れ様です。'];
+const chinese=['你现在要去哪里？','我们走吧。','这是什么东西？','他说他明天会来。'];
+test('Japanese and Chinese source lines keep their labels outside the work-wide sample',t=>{
+  const {inventory,rows}=project(t,numbered(japanese,3000).map(source),numbered(chinese,300).map(source));
+  assert.deepEqual(inventory().scriptLanguages,['ja','zh']);
+  const lines=rows();
+  assert.equal(lines.filter(r=>r.lang==='ja').length,3000);
+  assert.equal(lines.filter(r=>r.lang==='zh').length,300);
+  assert.ok(lines.every((r,i)=>r.lang===(i<3000?'ja':'zh')));
+});
+test('a localized row always keeps its Japanese or Chinese source text for matching',t=>{
+  const originals=[...numbered(japanese,3000),...numbered(chinese,300)];
+  const {inventory,rows}=project(t,originals.map(sourceText=>({kind:'dialogue',text:'Hello!',lang:'en',sourceText})));
+  assert.deepEqual(inventory().scriptLanguages,['en','ja','zh']);
+  assert.ok(rows().every((r,i)=>r.lang==='en'&&r.langs?.[i<3000?'ja':'zh']===originals[i]));
+});
+test('a dominant Latin source covers ambiguous replies without discarding recognized French',t=>{
+  const en=['We have to leave before the guards come back.','I never thought I would see you again after all these years.',
+    'Thank you for everything you have done for us.'];
+  const fr=['Nous devons partir avant que les gardes reviennent.','Merci pour tout ce que tu as fait pour nous.',
+    'Je vais chercher quelque chose à manger pendant que tu te reposes.'];
+  const {inventory,rows}=project(t,numbered(en,3000).map(source),numbered(fr,300).map(source),[source('OK'),source('...')]);
+  assert.deepEqual(inventory().scriptLanguages,['en','fr']);
+  const lines=rows();
+  assert.equal(lines.slice(0,3000).filter(r=>r.lang==='en').length,3000);
+  assert.ok(lines.slice(3000,3300).every(r=>r.lang==='fr'||r.lang==='en'));
+  assert.ok(lines.filter(r=>r.lang==='fr').length>=200);
+  assert.deepEqual(lines.slice(-2).map(r=>r.lang),['en','']);
+});
+test('Russian source remains available on the reading layer',t=>{
+  const ru=['Нам нужно уходить отсюда, пока стража не вернулась.','Почему ты не сказал мне правду с самого начала?',
+    'Я поищу что-нибудь поесть, пока ты отдыхаешь.'];
+  const {inventory,rows}=project(t,numbered(ru,300).map(source));
+  assert.deepEqual(inventory().scriptLanguages,['ru']);
+  assert.ok(rows().every(r=>r.lang==='ru'));
+});
+
+// Simulate a data-only update in a new launcher worker. Keep the game and
+// native reader unchanged, and restore the test process's module graph.
+function withData(file,change,read){
+  const modules=[require.resolve('../services/original-engines/renpy.cjs'),
+    require.resolve('../services/original-engines/script-language.cjs'),
+    require.resolve('../services/vendor/franc-min/index.cjs')];
+  const saved=modules.map(id=>require.cache[id]),entry=require.cache[require.resolve(file)],before=entry.exports;
+  try {
+    entry.exports=structuredClone(before);
+    change(entry.exports);
+    for(const id of modules)delete require.cache[id];
+    return read(require(modules[0]));
+  }finally{
+    entry.exports=before;
+    modules.forEach((id,i)=>{require.cache[id]=saved[i];});
+  }
+}
+test('a kanji data change invalidates the stored language list',t=>{
+  const {inventory}=project(t,[source('你')]);
+  assert.deepEqual(inventory().scriptLanguages,['zh']);
+  const updated=withData('../services/original-engines/japanese-kanji.json',d=>{d.kanji+='你';},inventory);
+  assert.deepEqual(updated.scriptLanguages,[]);
+});
+test('a trigram model change invalidates the stored language list',t=>{
+  const {inventory}=project(t,[source('We have to leave before the guards come back.')]);
+  assert.deepEqual(inventory().scriptLanguages,['en']);
+  const updated=withData('../services/vendor/franc-min/data.cjs',({data:{Latin}})=>{
+    [Latin.eng,Latin.fra]=[Latin.fra,Latin.eng];
+  },inventory);
+  assert.deepEqual(updated.scriptLanguages,['fr']);
+});
+test('an alias table change invalidates the stored language list',t=>{
+  const {inventory}=project(t,[{...source('...'),langs:{custom:'...'}}]);
+  assert.deepEqual(inventory().scriptLanguages,[]);
+  const updated=withData('../services/original-engines/renpy-languages.json',d=>d.fr.push('custom'),inventory);
+  assert.deepEqual(updated.scriptLanguages,['fr']);
+});
