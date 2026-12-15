@@ -310,6 +310,25 @@ public static class GameStyleProbe{
   }
   return rows;
  }
+ // Windows OCR often reports one word per Japanese glyph. The box covers ink, not the full cell:
+ // take centre-to-centre differences within one matched row. Dropped punctuation can leave a two-cell gap.
+ static bool SingleJapanese(Word w){
+  if(w.Text.Length!=1)return false;
+  char c=w.Text[0];return (c>=0x3041&&c<=0x30ff||c>=0x3400&&c<=0x9fff)&&Char.IsLetter(c);
+ }
+ static double SingleAdvance(List<List<Word>> matched,double scale){
+  var steps=new List<double>();
+  foreach(var row in matched)for(int i=1;i<row.Count;i++){
+   Word a=row[i-1],b=row[i];if(!SingleJapanese(a)||!SingleJapanese(b))continue;
+   double step=b.Box.Left-a.Box.Left+(b.Box.Width-a.Box.Width)*.5;
+   int height=Math.Max(a.Box.Height,b.Box.Height);
+   if(step>=height*.7&&step<=height*1.6)steps.Add(step);
+  }
+  if(steps.Count<4)return 0;
+  double pitch=Median(steps);
+  // No single pitch for a proportional run or several unrelated fragments.
+  return steps.Count(d=>Math.Abs(d-pitch)<=pitch*.12)*4>=steps.Count*3?pitch/scale:0;
+ }
  static object Measure(Bitmap full,Rectangle region,string source,int width,int height,bool diagnostics,bool scanUi=false,bool manual=false,string hint=null){
    double scale=Math.Min(1,1600.0/region.Width);
    using(var image=RegionImage(full,region,scale)){
@@ -329,7 +348,7 @@ public static class GameStyleProbe{
        }
        return new{valid=items.Count>0,items=items,width=width,height=height};
       }
-      var words=new List<Word>();var rows=new List<Rectangle>();double confidence=0,bestMatch=0;
+      var words=new List<Word>();var rows=new List<Rectangle>();var matched=new List<List<Word>>();double confidence=0,bestMatch=0;
       // Furigana that OCR folds into a line (half-height words) is dropped before matching: the extra kana pushed
       // lines of games with ruby (manosaba) below the threshold although the text was plainly visible, and the row box
       // now starts at the glyphs instead of the ruby. Long lines get a slightly lower bar for stylised fonts.
@@ -339,7 +358,7 @@ public static class GameStyleProbe{
        foreach(var main in OcrRows(result,segmented,image.Width,image.Height)){
         string text=String.Concat(main.Select(w=>w.Text));
         double score=Match(text,source);bestMatch=Math.Max(bestMatch,score);if(score<.78&&!(score>=.62&&Normalize(text).Length>=8))continue;
-        Rectangle row=Rectangle.Empty;foreach(var w in main){words.Add(w);row=row.IsEmpty?w.Box:Rectangle.Union(row,w.Box);}rows.Add(row);confidence=Math.Max(confidence,score);
+        matched.Add(main);Rectangle row=Rectangle.Empty;foreach(var w in main){words.Add(w);row=row.IsEmpty?w.Box:Rectangle.Union(row,w.Box);}rows.Add(row);confidence=Math.Max(confidence,score);
        }
        if(words.Count>0||!segmented)break;
        segmented=false;result=Recognize(image);
@@ -350,10 +369,17 @@ public static class GameStyleProbe{
       double inkHeight=Median(words.Where(w=>Normalize(w.Text).Length>0).Select(w=>(double)w.Box.Height))/scale;
       // Ink bounds are measured, not a claimed font-family or em-size identification.
       var advances=words.Where(w=>w.Text.Count(ch=>ch>=0x3040&&ch<=0x9fff)>=2).Select(w=>w.Box.Width/(double)w.Text.Length/scale).ToArray();
+      double advance=advances.Length>0?Median(advances):SingleAdvance(matched,scale);
+      if(advances.Length==0&&advance>0){
+       // The reader compares this height to the ink of 漢字あ国語の. An OCR sentence made up of single
+       // kana and kanji boxes biases the median towards the shorter kana. Compare like-sized ideographs.
+       var kanji=words.Where(w=>SingleJapanese(w)&&w.Text[0]>=0x3400).Select(w=>w.Box.Height/scale).ToArray();
+       if(kanji.Length>=3)inkHeight=Median(kanji);
+      }
       var bounds=rows.Aggregate(Rectangle.Union);var ordered=rows.OrderBy(r=>r.Top).ToArray();var steps=new List<double>();for(int i=1;i<ordered.Length;i++){double step=(ordered[i].Top-ordered[i-1].Top)/scale;if(step>inkHeight*.7)steps.Add(step);}
       // OCR may use a downscaled image. Measure colour from the original pixels so
       // resampling cannot blend the fill with a dark outline or the dialogue box.
-      string gradientTop,gradientBottom;string color=Ink(full,SourcePixels(words,region,scale),out gradientTop,out gradientBottom);string edgeColor=LastEdge,backColor=LastBack;if(gradientTop!=null)color=gradientTop;double advance=Median(advances);double em=Math.Max(inkHeight,advance);var style=new Dictionary<string,object>();
+      string gradientTop,gradientBottom;string color=Ink(full,SourcePixels(words,region,scale),out gradientTop,out gradientBottom);string edgeColor=LastEdge,backColor=LastBack;if(gradientTop!=null)color=gradientTop;double em=Math.Max(inkHeight,advance);var style=new Dictionary<string,object>();
       style["x"]=(region.Left+bounds.Left/scale)*100/width;style["y"]=(region.Top+bounds.Top/scale)*100/height;// Width of the measured text itself (it used to run to the window edge, so MeguLit's box always reached the screen edge).
       style["width"]=Math.Min(100-styleNumber(style,"x"),bounds.Width/scale*100/width);
       // Rows before an explicit script break give no evidence of the game's automatic wrap width.
