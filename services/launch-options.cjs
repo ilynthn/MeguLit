@@ -53,7 +53,7 @@ function get(db,root,id){
  ).get(id);
  const mode=state.locked?'play':saved&&saved.mode!=='ask'?saved.mode:state.learningMode?'learn':'play';
  const assistLanguage=new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage;
- return {...state,title:row.title,mode,saved,assistLanguage,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
+ return {...state,title:row.title,mode,saved,assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
 }
 const inspected=new WeakMap();
 async function details(db,root,runtime,id){

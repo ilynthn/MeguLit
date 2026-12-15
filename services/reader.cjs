@@ -2,6 +2,7 @@
 'use strict';
 const components=require('./adapt-components.cjs');
 const study=require('./study-dialogue.cjs');
+const learningTools=require('./study-learning.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const logSink=require('../core/log-sink.cjs');
 const {readJSON,openStore}=require('./store.cjs');
@@ -668,7 +669,7 @@ class Reader{
  async invoke(command,args={}){if(!this.active())throw Error('READER_DISABLED');
   if(command.startsWith('plugin:sql|'))return require('./legacy-reader-sql.cjs').request(this.root,command,args,{sentenceTranslation:text=>this.sentenceTranslation(text,this.embedCached(text)||'')});
   if(command==='word_states'){const forms=Array.isArray(args.forms)?[...new Set(args.forms.filter(v=>typeof v==='string'&&v.length<=100))].slice(0,200):[];if(!forms.length)return [];const db=openStore(this.root);try{return db.prepare('SELECT id,spelling,reading,status FROM vocabulary WHERE spelling IN ('+forms.map(()=>'?').join(',')+')').all(...forms);}finally{db.close();}}
-  if(['tokenize_text','lookup_exact','lookup_at_position','scan_sentence'].includes(command)){if(typeof args.text!=='string'||args.text.length>4000)throw Error('INVALID_READER_TEXT');const result=await this.runtime.learning().request(command,args,this.prefs().learnerLanguage||'zh',{names:true});return result;}
+  if(['tokenize_text','lookup_exact','lookup_at_position','scan_sentence'].includes(command)){if(typeof args.text!=='string'||args.text.length>4000)throw Error('INVALID_READER_TEXT');const tag=learningTools.forReader(this);if(tag!==null)return learningTools.service(this.runtime).request(command,args,tag,this.prefs().learnerLanguage||'zh');const result=await this.runtime.learning().request(command,args,this.prefs().learnerLanguage||'zh',{names:true});return result;}
   if(command==='get_settings')return {...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))};
   if(command==='save_settings'){const safe={};for(const[k,v]of Object.entries(args.settings||{}))if(!/key|password|secret|token/i.test(k))safe[k]=v;atomic(path.join(this.folder,'native-preferences.json'),{...readJSON(path.join(this.folder,'native-preferences.json')),...safe});return safe;}
   throw Error('UNKNOWN_READER_COMMAND');
@@ -695,8 +696,9 @@ class Reader{
    case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...study.restore(this,g?.state),type:'restore'});reply('learningStatus',this.runtime.learning().status());
     /* a pending offer from the game profile (core/game-prompt.cjs), after the prompt itself */
     {const offer=this.workKey&&require('../core/game-prompt.cjs').readAuto(this.folder)[this.workKey]?.suggestion;if(offer?.length)reply('workPromptSuggestion',{key:this.workKey,lines:offer});}break;
-   case 'learningRequest':try{const result=r.engine==='unidic'&&r.result?(r.command==='tokenize_text'?this.runtime.learning().readings.resolve(this.runtime.learning().withNames(r.result)):this.runtime.learning().adaptResult(r.result,r.language)):await this.runtime.learning().request(r.command,r.args,r.language||this.prefs().learnerLanguage||'zh',{names:true});reply('learningDeliver',r.id,result,'');}catch(e){reply('learningDeliver',r.id,null,e.message);}break;
-   case 'galReadings':reply('deliverReadings',r.id,this.runtime.learning().readings.resolve(r.tokens||[]));break;
+   case 'learningRequest':try{const tag=learningTools.forReader(this);
+    const result=tag!==null?learningTools.service(this.runtime).request(r.command,r.args,tag,r.language||this.prefs().learnerLanguage||'zh'):r.engine==='unidic'&&r.result?(r.command==='tokenize_text'?this.runtime.learning().readings.resolve(this.runtime.learning().withNames(r.result)):this.runtime.learning().adaptResult(r.result,r.language)):await this.runtime.learning().request(r.command,r.args,r.language||this.prefs().learnerLanguage||'zh',{names:true});reply('learningDeliver',r.id,result,'');}catch(e){reply('learningDeliver',r.id,null,e.message);}break;
+   case 'galReadings':reply('deliverReadings',r.id,learningTools.forReader(this)!==null?[]:this.runtime.learning().readings.resolve(r.tokens||[]));break;
    /* Alt+T 外观 → 危险区: the same reset and undo as Settings → 数据与备份 (services/settings-reset.cjs) */
    case 'settingsReset':case 'settingsResetUndo':{try{const lib=require('./settings-reset.cjs'),result=r.type==='settingsReset'?lib.reset(this.root):lib.undo(this.root,String(r.id||''));for(const scope of ['text','panels'])try{await this.runtime.settingsSaved?.({scope});}catch{}reply('restoreSettings',this.prefs());reply(r.type==='settingsReset'?'settingsResetDone':'settingsResetUndone',result.id);this.runtime.emit?.('reader-event',{type:'settings-reset'});}catch(e){reply('settingsResetFailed',String(e.message||e));}break;}
    case 'sentenceSave':case 'sentenceDelete':case 'sentenceState':{/* 收藏这一句: the reader sends the line it shows; the game is the one this reader is attached to */const text=String(r.text||''),lib=require('./saved-sentences.cjs'),db=openStore(this.root);try{const args={gameId:this.gameId,text,translation:String(r.translation||''),source:'manual'};const result=r.type==='sentenceSave'?lib.save(db,args):r.type==='sentenceDelete'?lib.remove(db,args,{root:this.root}):lib.state(db,args);/* 2026-11-13 the clean game picture of this moment, when one matches (sentence-scenes.cjs; async, never blocks the save) */if(r.type==='sentenceSave'&&result.id){require('./sentence-scenes.cjs').attach(this,result.id);/* 2026-11-15 its game voice (saved-line-voice.cjs; async) */require('./saved-line-voice.cjs').attach({root:this.root,reader:this},result.id,text);}reply('sentenceState',text,!!result.saved,'',!!result.created);if(r.type!=='sentenceState')this.runtime.emit?.('reader-event',{type:'sentence-saved'});}catch(e){reply('sentenceState',text,false,e.message);}finally{db.close();}break;}
@@ -833,10 +835,14 @@ class Reader{
       through the same translation chain as the lines (the user's engine, then the fallbacks), quietly: no line cache, no late
       backfill, no context entry */
    case 'lookupTranslate':{const serial=this.lookupTranslation=(this.lookupTranslation||0)+1;try{const selection=[...String(r.args?.text||'')].slice(Number(r.args?.start)||0,Number(r.args?.end)||0).join('').trim();if(!selection||[...selection].length>400)throw Error('选区为空或过长');const options=this.requestOptions();
-    const result=await this.chainTranslate(selection,options,{current:()=>this.lookupTranslation===serial,quiet:true});
+    const selected=study.choice(this),line=this.studyLine;
+    const current=()=>this.lookupTranslation===serial&&(!selected||this.studyLine===line);
+    const result=selected ? await study.translate(this,selection,line?.displayLanguage,selected.languages[1],current)||{} :
+     await this.chainTranslate(selection,options,{current,quiet:true});
     if(this.lookupTranslation===serial){
+     if(!current()){reply('lookupDeliver',r.id,null,'SENTENCE_EXPIRED');break;}
      const answer={text:String(result.text||''),kind:'translation',source:result.source||'',provider:result.provider||''};
-     if(answer.provider&&answer.provider!==options.provider){
+     if(!selected&&answer.provider&&answer.provider!==options.provider){
       const failure=result.errors?.find(error=>error.startsWith(options.provider+': '));
       answer.fallback={from:options.provider,reason:/密钥无效|API Key .*不正确|\b40[13]\b/i.test(failure||'')?'auth':'unavailable'};
      }
@@ -887,9 +893,11 @@ class Reader{
    return {id};
   }
   /* #1110 the lookup card's Weblio button (and Weblio as the chosen lookup source): rows from Weblio 国語辞典 / 日中中日辞典, errors as a readable message */
+  if(action==='mojiFacts'&&learningTools.forReader(this)!==null)return null;
+  if(action==='weblio'&&learningTools.forReader(this)!==null)return {rows:[]};
   if(action==='weblio'){const W=require('./weblio-dictionary.cjs');try{return {rows:await W.lookupWeblio(String(args.word||'').slice(0,60),fetch,{root:this.root})};}catch(e){return {rows:[],error:W.message(e)};}}
   /* #1099 the lookup card asks the player's own dictionaries for the word (dictionary form first, then the selection) */
-  if(action==='userDict')return require('./user-dictionaries.cjs').lookup(this.root,(Array.isArray(args.words)?args.words:[args.word]).slice(0,4).map(w=>String(w||'').slice(0,60)));
+  if(action==='userDict')return require('./user-dictionaries.cjs').lookup(this.root,(Array.isArray(args.words)?args.words:[args.word]).slice(0,4).map(w=>String(w||'').slice(0,60)),{studyLanguage:learningTools.forReader(this)??'ja'});
   if(action==='mojiFacts')return await require('./moji-dictionary.cjs').cachedFacts(String(args.word||''),String(args.reading||''),{root:this.root}).catch(()=>null);
   if(action==='modelDelete')return this.runtime.models().remove(String(args.id));
   if(action==='runtimeDelete')return this.runtime.local().remove();
@@ -917,6 +925,16 @@ class Reader{
    const r=await runner.start({source:'reader'});return {...(r.started?{launched:true}:{running:true}),...await anki.status(config)};
   }
   if(['word','speak','prefetch','anki'].includes(action)){
+   const studyLanguage=learningTools.forWord(this,args);
+   if(studyLanguage!==null){
+    if(!studyLanguage)throw Error('STUDY_LANGUAGE_UNKNOWN');
+    const word=learningTools.service(this.runtime).word(args,studyLanguage,this.prefs().learnerLanguage||'zh');
+    if(action==='word')return word;
+    if(action==='anki')throw Error('STUDY_TEMPLATE_UNAVAILABLE');
+    const speech=this.studySpeech??=new(require('./study-speech.cjs').StudySpeech)();
+    const audio=await speech.synthesize(word.surface,studyLanguage,config,this.uiLanguage());
+    return action==='prefetch'?{ready:true}:audio;
+   }
    const captured=action==='anki'&&typeof args.screenshotId==='string'&&this.cardScreenshots?.get(args.screenshotId);
    const sameWindow=process.platform!=='darwin'||(macWindow&&macWindow.id===captured?.macWindow?.id&&macWindow.owner===captured?.macWindow?.owner);
    const screenshot=captured&&sameWindow&&captured.expires>Date.now()?captured.image:'';

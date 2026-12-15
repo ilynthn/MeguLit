@@ -24,7 +24,7 @@
  let autoSpoken={key:'',at:0};const minedKeys=new Set();
  b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.megulit-v4-actions')?.remove();const box=el('div'),status=el('small'),
   pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='megulit-v4-actions';
-  let ankiBusy=false;const minedKey=()=>[args.text,args.start,args.end,args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
+  let ankiBusy=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
   };if(minedKeys.has(minedKey())){anki.disabled=true;markMined();}audio.setAttribute('aria-label','朗读当前词');audio.title='使用 AivisSpeech 朗读当前词';pitch.hidden=true;
   pitch.className='megulit-pitch-choices';pitch.setAttribute('role','radiogroup');pitch.setAttribute('aria-label','选择音调');let pitchValue;anki.className='megulit-anki-button';
   audio.className='megulit-speak-button';box.append(audio,pitch,anki);const keep=b.savedSentences;let keepButton=null;if(keep){/* 收藏句子 on every lookup card (user 2026-11-13: a click-lookup card had no button): the whole line the word sits in */keepButton=button('',
@@ -61,7 +61,7 @@
      since the voice engine is optional; the speaker's tooltip, and for the first few cards a quiet line in the card
      meta, say where to turn it on. The same word is not spoken twice when the card redraws. */
   audio.title='朗读当前词（Alt+T → 语音 可开启「点读或选中后自动朗读」）';
-  if(config.aivisAutoSpeak){const key=[args.text,args.start,args.end].join('|'),now=Date.now();if(key!==autoSpoken.key||now-autoSpoken.at>1500){autoSpoken={key,
+  if(config.aivisAutoSpeak){const key=[args.studyLanguage||'',args.text,args.start,args.end].join('|'),now=Date.now();if(key!==autoSpoken.key||now-autoSpoken.at>1500){autoSpoken={key,
    at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
   else{let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
    }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}

@@ -682,7 +682,7 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
-        return await reader.v4('anki',{dictionary:true,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
+        return await reader.v4('anki',{dictionary:true,studyLanguage:request.studyLanguage,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
       case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
       /* 2026-12-11 游戏详情 → 引擎开关: the switches this game's engine layer reads, stored as this exe's user layer (services/engine-options.cjs) */
       case 'game_engine_options':case 'game_engine_options_save':{const game=require('./store.cjs').games(db,root).find(g=>g.id===String(request.id));if(!game)throw Error('GAME_NOT_FOUND');
@@ -883,6 +883,8 @@ async function dispatch(request,runtime=null) {
       case 'dictionary':{
         const query=String(request.query||'').trim().slice(0,100);
         if(!query)return [];
+        if(request.studyLanguage!=null&&require('../core/study-languages.cjs').base(require('./launch-options.cjs').normalizeLanguage(request.studyLanguage))!=='ja')
+          return require('./study-learning.cjs').dictionary(root,runtime,query,request.studyLanguage,request.language);
         const online=request.source==='moji'||request.source==='jisho'||request.source==='weblio';/* 2026-11-13 English UI: Jisho (services/jisho-dictionary.cjs) */
         /* #1110 Weblio 国語辞典 / 日中中日辞典 public pages (services/weblio-dictionary.cjs) */
         let entries=request.source==='weblio'?await require('./weblio-dictionary.cjs').lookupWeblio(query,fetch,{root,language:request.language==='en'?'en':'zh'}):request.source==='jisho'?await require('./jisho-dictionary.cjs').lookupJisho(query,fetch,{root}):request.source==='moji'?await require('./moji-dictionary.cjs').lookupMoji(query,fetch,{root}):db.prepare('SELECT DISTINCT e.spelling,e.reading,e.definition FROM dictionary_entries e JOIN dictionary_forms f ON e.id=f.entry_id WHERE f.form=? ORDER BY e.frequency LIMIT 20').all(query);
@@ -900,7 +902,7 @@ async function dispatch(request,runtime=null) {
       }
       case 'dictionary_related':{/* 2026-11-13 related words for the dictionary field (services/dict-related.cjs) */const vocab=db.prepare('SELECT spelling,reading,status,definitions FROM visible_vocabulary ORDER BY created_at DESC LIMIT 2000').all();return require('./dict-related.cjs').related({query:String(request.query||'').slice(0,40),reading:String(request.reading||'').slice(0,40),definition:String(request.definition||'').slice(0,400)},{vocab});}
       case 'user_dict_list':return require('./user-dictionaries.cjs').list(root);
-      case 'user_dict_import':return await require('./user-dictionaries.cjs').importDictionary(root,String(request.path||''),{name:request.name});
+      case 'user_dict_import':return await require('./user-dictionaries.cjs').importDictionary(root,String(request.path||''),{name:request.name,studyLanguage:request.studyLanguage});
       case 'user_dict_toggle':return require('./user-dictionaries.cjs').setEnabled(root,String(request.id||''),request.enabled!==false);
       case 'user_dict_move':return require('./user-dictionaries.cjs').move(root,String(request.id||''),Number(request.delta)||0);
       case 'user_dict_rename':return require('./user-dictionaries.cjs').rename(root,String(request.id||''),request.name);

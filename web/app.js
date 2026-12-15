@@ -1379,7 +1379,7 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.spelling||item.reading,...example});
+     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.spelling||item.reading,studyLanguage:item.studyLanguage,...example});
       toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});
@@ -1389,14 +1389,16 @@ function dictionary(target){
   target.querySelector('#lookup-form').addEventListener('submit',async event=>{
     event.preventDefault();const query=target.querySelector('#lookup-input').value.trim();if(!query)return;
     stopAudio();
-    const request=++ticket,online=event.submitter?.value!=='local',viaWeblio=event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
+    const studyLanguage=event.currentTarget.elements.namedItem('studyLanguage')?.value||event.currentTarget.dataset.studyLanguage||undefined;
+    const japanese=!studyLanguage||/^ja(?:-|$)/i.test(studyLanguage);
+    const request=++ticket,online=japanese&&event.submitter?.value!=='local',viaWeblio=japanese&&event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
     /* one search = one look-up: the local fallback reuses the same operationId, so it can never be counted twice */
     const operationId=crypto.randomUUID();
     results.innerHTML=loading();
     try{
       let items,used=online;
       /* #1110 the Weblio button asks Weblio 国語辞典 / 日中中日辞典; a failure falls back to the local dictionary like MOJi */
-      try{items=await api('dictionary',{query,source:viaWeblio?'weblio':online?onlineSource:'local',language,operationId});}
+      try{items=await api('dictionary',{query,studyLanguage,source:viaWeblio?'weblio':online?onlineSource:'local',language,operationId});}
       catch(error){if(!online)throw error;if(request===ticket)toast(viaWeblio?{zh:/WEBLIO_TIMEOUT/.test(error?.message)?'Weblio 响应超时，先显示本地词典':'暂时连不上 Weblio，先显示本地词典',ja:'Weblio に接続できません。ローカル辞書を表示します',en:'Could not reach Weblio; showing the offline dictionary'}[locale]:L.fail);used=false;items=await api('dictionary',{query,source:'local',language,operationId});
        }
       if(online&&used&&!items.length){const local=await api('dictionary',{query,source:'local',language,operationId}).catch(()=>[]);if(local.length){

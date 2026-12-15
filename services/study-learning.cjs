@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const {base,language} = require('../core/study-languages.cjs');
+const {Dictionary} = require('../core/study-dictionary.cjs');
+const personal = require('./user-dictionaries.cjs');
+const study = require('./study-dialogue.cjs');
+
+const tools = {en:require('../core/study-tools/english.cjs')};
+const labels = {
+  oewn:'Open English Wordnet',zhwiktionary:'中文维基词典',enwiktionary:'Wiktionary',
+  grammar:'MeguLit',krdict:'한국어기초사전',cedict:'CC-CEDICT'
+};
+const supported = ['ja',...Object.keys(tools)];
+function forReader(reader) {
+  const selected=study.choice(reader);
+  if (!selected) return null;
+  const tag=language(reader.studyLine?.displayLanguage??selected.languages[0]);
+  return base(tag)==='ja'?null:tag;
+}
+function forWord(reader,args) {
+  if (!args.dictionary) return forReader(reader);
+  if (args.studyLanguage===undefined) return null;
+  const tag=language(args.studyLanguage);
+  return base(tag)==='ja'?null:tag;
+}
+function service(runtime,root) {
+  if (!runtime) return new StudyLearning(root);
+  if (!runtime.studyLearning) runtime.studyLearning=new StudyLearning(root||runtime.root);
+  return runtime.studyLearning;
+}
+function segment(text,segmenter) {
+  // The IPC coordinates count Unicode code points. Intl.Segmenter uses UTF-16.
+  let offset=0;
+  return Array.from(segmenter.segment(text),({segment:surface,isWordLike})=>{
+    const start=offset;
+    offset+=[...surface].length;
+    return {surface,start,end:offset,isWordLike};
+  });
+}
+function entry({word,spellings=[word],readings=[],definitions=[],pos,source,dictionary,...other}) {
+  return {spellings,readings,definitions,pos:pos?[pos]:[],source,dictionary:dictionary||labels[source],...other};
+}
+function fromUser(hit) {
+  return entry({word:hit.term,readings:hit.reading?[hit.reading]:[],definitions:hit.definitions,source:'user',
+    dictionary:hit.dictionary.name,dictionaryId:hit.dictionary.id});
+}
+
+class StudyLearning {
+  constructor(root) {
+    this.root=root;
+    this.dict=new Dictionary(root);
+    this.segmenters=new Map();
+  }
+  close() { this.dict.close(); }
+  word(args,tag,learner) {
+    const result=this.request('lookup_exact',args,tag,learner);
+    if (!result) throw Error('INVALID_READER_RANGE');
+    const chosen=result.entries.find(e=>e.id===args.entryId)||result.entries[0];
+    const base=chosen?.spellings?.[0]||result.morphology.base;
+    return {studyLanguage:tag,base,surface:result.surface,clickedSurface:result.surface,reading:result.reading,
+      lemmaReading:chosen?.readings?.[0]||result.lemmaReading,inflection:result.inflection,forms:result.wordForms,
+      pronunciationForm:'surface',pos:chosen?.pos?.[0]||result.morphology.wordClass,
+      meaning:chosen?.definitions.join('\n')||'',dictionary:chosen?.dictionary||'',sourcePage:chosen?.sourcePage,
+      pitch:[],pitchSource:chosen?.dictionary||'',ambiguous:false,
+      sentence:args.dictionary?String(args.sentence||'').slice(0,1000):args.text};
+  }
+  request(command,args,tag,learner='zh') {
+    const text=args?.text;
+    if (typeof text!=='string' || text.length>4000) throw Error('INVALID_READER_TEXT');
+    const lang=base(language(tag)), tool=tools[lang];
+    if (!lang) return command==='tokenize_text'||command==='scan_sentence'?[]:null;
+    if (!this.segmenters.has(lang)) this.segmenters.set(lang,new Intl.Segmenter(lang,{granularity:'word'}));
+    const user=personal.prepareLookup(this.root,{studyLanguage:tag});
+    const parts=segment(text,this.segmenters.get(lang));
+    const spans=tool?.split?tool.split(parts,this.dict):parts;
+    let previous='';
+    const analyze=span=>{
+      const {surface,start,end,isWordLike}=span;
+      const data=isWordLike&&tool?tool.analyze(surface,this.dict,{previous}):null;
+      const word=data?.word||surface;
+      const row={...data,start,end,surface,word,base_form:word,normalized:word,studyLanguage:tag,
+        source:'study',reading:data?.reading||'',pos:data?.pos||'',isWordLike};
+      if (isWordLike&&!row.reading) row.reading=user([surface,surface.toLowerCase()]).find(h=>h.reading)?.reading||'';
+      if (isWordLike) previous=surface;
+      else if (surface.trim()) previous='';
+      return row;
+    };
+    const tokens=spans.map(analyze);
+    if (command==='tokenize_text') return tokens;
+    const lookup=token=>{
+      if (!token?.isWordLike) return null;
+      const {surface,word,start,end}=token;
+      const builtin=tool?tool.entries(token,this.dict,learner).map(entry):[];
+      const imported=user([surface,word,surface.toLowerCase()]).map(fromUser);
+      const entries=builtin.concat(imported).map((row,n)=>({...row,id:tag+'/'+row.source+'/'+n}));
+      const lemmaReading=token.baseReading||entries[0]?.readings[0]||'';
+      const reading=token.reading||(surface===word?lemmaReading:'');
+      const forms=token.kind?[token.kind]:[];
+      return {start,end,surface,entries,related_entries:[],studyLanguage:tag,reading,lemmaReading,
+        inflection:token.kind||'',wordForms:token.forms||[],deconjugated_from:token.kind||null,
+        morphology:{surface,base:word,reading,wordClass:token.pos,forms,rules:[],source:entries[0]?.dictionary||''}};
+    };
+    if (command==='scan_sentence') return tokens.map(lookup).filter(r=>r?.entries.length);
+    if (command==='lookup_at_position') {
+      if (Number(args.skip)>0) return null;
+      return lookup(tokens.find(t=>t.start<=args.position && args.position<t.end));
+    }
+    if (command!=='lookup_exact') throw Error('UNKNOWN_READER_COMMAND');
+    const {start,end}=args,chars=[...text];
+    if (!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<=start||end>chars.length)
+      throw Error('INVALID_READER_RANGE');
+    const exact=tokens.find(t=>t.start===start&&t.end===end);
+    if (exact) return lookup(exact);
+    previous='';
+    const surface=chars.slice(start,end).join('');
+    const result=lookup(analyze({surface,start,end,isWordLike:true}));
+    if (!result.entries.length) {
+      const parts=tokens.filter(t=>t.start>=start&&t.end<=end).map(lookup).filter(Boolean);
+      if (parts.length) result.analysis=parts;
+    }
+    return result;
+  }
+}
+
+function dictionary(root,runtime,query,studyLanguage,learner) {
+  const tag=language(studyLanguage);
+  if (!tag) throw Error('LAUNCH_MODE_INVALID');
+  const learning=service(runtime,root);
+  try {
+    const result=learning.request('lookup_exact',{text:query,start:0,end:[...query].length},tag,learner);
+    return (result?.entries||[]).slice(0,24).map(e=>({spelling:e.spellings[0],reading:e.readings.join(' · '),
+      definition:e.definitions.join('\n'),dictionary:e.dictionary,source:e.source,studyLanguage:tag,
+      ...(e.sourcePage&&{sourcePage:e.sourcePage}),...(result.inflection&&{inflection:result.inflection,surface:query})}));
+  } finally { if (!runtime) learning.close(); }
+}
+module.exports={service,forReader,forWord,dictionary,supported,StudyLearning};

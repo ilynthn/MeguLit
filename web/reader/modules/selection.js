@@ -177,7 +177,7 @@
  function wordHeader(result,entry,parent){const m=result.morphology||{},line=el('div','megulit-word-heading'),word=el('strong','',m.base||entry?.spellings?.[0]||result.surface);
   line.append(word);if(m.forms?.length){const shape=el('span','megulit-word-form');shape.append(el('b','',m.surface+' · '+m.forms.join(' · ')),el('small','',m.rules.join('；')));
   shape.title=m.source||'本地活用规则';line.append(shape);}else line.append(el('span'));const posCell=el('span','megulit-word-pos',m.wordClass||entry?.pos?.join('、')||'');line.append(posCell);
-  parent.append(line);mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
+  parent.append(line);if(!result.studyLanguage)mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
   '',`句中：${m.reading}`));parent.append(reading);if(m.ambiguity)parent.append(el('small','megulit-muted',m.ambiguity));if(result.colloquial)parent.append(colloquialLine(result.colloquial));if(result.match_note)parent.append(el('small',
   'megulit-muted megulit-match-note',result.match_note));}
  /* QQ group (舐めんなし, ええやん): a word read colloquially (core/colloquial.cjs). A cut dialect ending is tagged 「方言语尾」; when only a
@@ -231,7 +231,7 @@
    sub);spellings(replacement,replacement.entries[0],sub);b.decorateWordActions?.(host.closest('.megulit-selection-card'),current,replacement);place();};label.append(select);host.append(label);}}
  }
  /* #1099 the player's own dictionaries (Settings › 辞典与解释): their entries for this word under the local entry, each labelled with its dictionary */
- function userDict(result,args,host,mine){const request=b.v4Request;if(!request)return;const selection=[...String(args.text||'')].slice(args.start,args.end).join('').trim(),m=result?.morphology||{},
+ function userDict(result,args,host,mine){if(result?.studyLanguage)return;const request=b.v4Request;if(!request)return;const selection=[...String(args.text||'')].slice(args.start,args.end).join('').trim(),m=result?.morphology||{},
   words=[...new Set([m.base,result?.entries?.[0]?.spellings?.[0],selection].filter(Boolean))].slice(0,4);if(!words.length)return;
   request('userDict',{words},6000).then(hits=>{if(current!==mine||!card||!host.isConnected||!Array.isArray(hits)||!hits.length)return;const box=el('div','megulit-user-dict');
    for(const h of hits){const item=el('div','megulit-user-dict-entry'),head=el('div','megulit-user-dict-head');head.append(el('strong','',h.term),el('span','megulit-user-dict-reading',h.reading||''),
@@ -239,7 +239,9 @@
    host.append(box);place();}).catch(()=>{});}
  async function show(args,at,result){const container=at?.startContainer;
   const mark=args.sentenceMark??b.cardinalPair?.selection?.(container?.nodeType===1?container:container?.parentElement,args.text);
-  args={...args,sentenceMark:mark};if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
+  const line=b.studyLine;
+  args={...args,sentenceMark:mark,...(line&&{studyLanguage:line.displayLanguage??line.languages[0],hookSequence:line.hookSequence})};
+  if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.studyLanguage===args.studyLanguage&&current.hookSequence===args.hookSequence&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
   current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','megulit-selection-card word-image-preview-portal');{const shot=b.precaptureReader?.();
   if(shot)card.__megulitShot=shot;/* game-only picture: the card is never hidden for it */}card.setAttribute('role','dialog');card.setAttribute('aria-label',
   '本地查词与选区解释');const top=el('header');dragCard(top);if(typeof ResizeObserver==='function'){const watched=card;new ResizeObserver(()=>{if(card===watched&&watched.isConnected)place();
@@ -265,7 +267,7 @@
    }}place();}
   /* #1110 Weblio 国語辞典 / 日中中日辞典 for the word (its dictionary form when the local lookup found one), fetched on demand by the
      Weblio button, or right away when Weblio is the chosen lookup source (Settings › 辞典与解释 › 点读解释来源) */
-  async function askWeblio(){if(!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
+  async function askWeblio(){if(b.studyToolLanguage?.()!=null||!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
    word=looked?.morphology?.base||looked?.entries?.[0]?.spellings?.[0]||selection;if(!word)return;weblioBox.hidden=false;weblioBox.replaceChildren(el('strong','','Weblio 辞書'),el('div','megulit-muted','正在查询 Weblio…'));place();
    let value;try{value=await b.v4Request('weblio',{word},20000);}catch(e){value={rows:[],error:e.message||'Weblio 查询失败'};}if(current!==mine||!card)return;
    const rows=Array.isArray(value?.rows)?value.rows.slice(0,5):[];weblioBox.replaceChildren(el('strong','','Weblio 辞書 · '+word));
