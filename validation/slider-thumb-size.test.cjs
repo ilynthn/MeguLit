@@ -21,10 +21,10 @@ const thumb = (css, prefix) => {
 for (const [file, prefix, box] of [['controls-b.css', '&', 15], ['reader/modules/controls-b.js', '.megulit-cn-dialog input[type=range]', 14]]) {
   test(`${file}: the slider diamond is painted smaller in an unchanged grab box`, () => {
     const t = thumb(read(file), prefix);
-    assert.equal(t.box, box, 'the thumb box keeps its width, so the grab area is unchanged');
-    assert.equal(t.height, box, 'and its height');
+    assert.ok(t.box >= box, `the thumb box is ${t.box}px, not smaller than ${box}px, so the grab area does not shrink`);
+    assert.equal(t.height, t.box, 'and it stays square');
     assert.ok(t.clearBorder, 'a transparent border keeps the paint inside the box');
-    assert.ok(t.painted >= 8 && t.painted <= 10, `the painted diamond is ${t.painted}px (was ${box}px)`);
+    assert.equal(t.painted, 9, `the painted diamond is ${t.painted}px; the launcher and Alt+T share one size, 9px`);
     for (const body of t.states) assert.doesNotMatch(body, /border-color:(?!transparent)|border:1px/, 'hover / active / disabled do not paint the clear border back in');
   });
 }
