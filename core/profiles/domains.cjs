@@ -7,6 +7,8 @@
    the app (services/auto-profile-feed.cjs). validation/profile-domains.test.cjs fails when a key of defaults.cjs has no domain.
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
+/* draw.unityComponents: the Unity Mono plugin's component families (native/unitytext/MeguLitUnityText.Families.cs) */
+const UNITY_COMPONENTS=['ngui','textmesh','fairygui','imgui','utage'];
 const LAYER_ROLE=/^(?:auto(?:-name|-choice|-log)?|[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe))$/;
 const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
@@ -134,6 +136,7 @@ const DOMAINS={
  'draw.yuzuChoiceTitles':{titleIds:true},
  'draw.unityChoiceHide':{bool:true},
  'draw.unityBacklog':{bool:true},
+ 'draw.unityComponents':{unityComponents:true},
  'draw.hideNames':{bool:true},
  'draw.krkrLinkHide':{bool:true},
  'draw.krkrBacklog':{bool:true},
@@ -252,6 +255,7 @@ function okValue(d,v){
  if(d.titleIds)return Array.isArray(v)&&v.length<=64&&v.every(s=>typeof s==='string'&&/^[A-F0-9]{16}$/.test(s));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
  /* draw.layerRoles: "auto", or "<layer ids>=<role>" in the grammar the engine side reads (native/megulithook/ArtemisTags.h Roles) */
+ if(d.unityComponents)return Array.isArray(v)&&v.length<=UNITY_COMPONENTS.length&&new Set(v).size===v.length&&v.every(s=>UNITY_COMPONENTS.includes(s));
  if(d.layerRoles)return Array.isArray(v)&&v.length<=16&&v.every(s=>typeof s==='string'&&LAYER_ROLE.test(s));
  return false;}
 /* settings (a nested layer) -> {value, rejected}: only domain keys with in-domain values survive (any depth: hide.engineTrial.*) */
@@ -279,4 +283,4 @@ const layerOf=key=>DOMAINS[key]?.layer==='version'?'version':'game',tierOf=layer
 function split(settings){const out={version:{},game:{}};const walk=(obj,at,dst)=>{for(const [k,v] of Object.entries(obj||{})){const p=at?at+'.'+k:k;
   if(DOMAINS[p]){let o=dst[layerOf(p)];const path=p.split('.');for(const seg of path.slice(0,-1))o=o[seg]||(o[seg]={});o[path.at(-1)]=v;continue;}
   if(plain(v))walk(v,p,dst);}};walk(settings,'',out);return out;}
-module.exports={langMap,LANG_TAG,layerOf,tierOf,split,DOMAINS,RETIRED,clean,okValue,safeRegex,leaves};
+module.exports={langMap,LANG_TAG,layerOf,tierOf,split,DOMAINS,RETIRED,clean,okValue,safeRegex,leaves,UNITY_COMPONENTS};

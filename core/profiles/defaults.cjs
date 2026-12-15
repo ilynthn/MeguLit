@@ -355,6 +355,13 @@ module.exports={
   yuzuChoiceTitles:[],
   unityChoiceHide:false,
   unityBacklog:false,
+  /* 2026-12-15 (XUnity.AutoTranslator component families, docs/engine-unity-embed.md「组件族」) text components the Unity Mono
+     plugin also looks at besides TextMeshPro and uGUI: 'ngui' (UILabel), 'textmesh' (UnityEngine.TextMesh), 'fairygui'
+     (FairyGUI.TextField), 'imgui' (GUI.Label, needs BepInEx's Harmony), 'utage' (Utage.UguiNovelText's own glyph layout).
+     The line the hook read is found among them, drawn at alpha 0 (an IMGUI label is drawn with empty content for that call)
+     and its glyph boxes go to the reader; the game's text is never written. 'fairygui' also reads FairyGUI.TextField.set_text
+     (native/megulithook/UnityEngine.cpp). [] = the kernel: TextMeshPro and uGUI only, as before */
+  unityComponents:[],
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */

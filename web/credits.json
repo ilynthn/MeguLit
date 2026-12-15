@@ -18,6 +18,7 @@
     {"name": "Steamless", "by": "atom0s", "note": {"zh": "SteamStub 头部结构", "en": "SteamStub header layout", "ja": "SteamStub ヘッダー構造"}, "match": ["Steamless"], "url": "https://github.com/atom0s/Steamless"},
     {"name": "BepInEx", "note": {"zh": "Unity 文本运行时包", "en": "Unity text runtime pack", "ja": "Unity テキスト用ランタイムパック"}, "match": ["BepInEx"], "url": "https://github.com/BepInEx/BepInEx"},
     {"name": "UnityDoorstop · HarmonyX · MonoMod · Mono.Cecil", "note": {"zh": "随 BepInEx 一起使用", "en": "Shipped with BepInEx", "ja": "BepInEx と一緒に使用"}, "match": ["UnityDoorstop", "HarmonyX"]},
+    {"name": "XUnity.AutoTranslator", "by": "bbepis", "note": {"zh": "Unity 文字组件族的识别与恢复思路（只参考设计，不翻译、不写入游戏）", "en": "How Unity text component families are recognised and restored (design reference only; nothing is translated or written into the game)", "ja": "Unity テキストコンポーネント群の識別と復元の考え方（設計の参考のみ。翻訳もゲームへの書き込みもしない）"}, "match": ["XUnity.AutoTranslator"], "url": "https://github.com/bbepis/XUnity.AutoTranslator"},
     {"name": "Il2CppInterop · Cpp2IL", "note": {"zh": "IL2CPP 游戏的 Unity 文本", "en": "Unity text for IL2CPP games", "ja": "IL2CPP ゲームの Unity テキスト"}, "url": "https://github.com/BepInEx/Il2CppInterop"},
     {"name": "Il2CppDumper", "by": "Perfare", "note": {"zh": "IL2CPP 方法偏移表", "en": "IL2CPP method offsets", "ja": "IL2CPP メソッドオフセット"}, "url": "https://github.com/Perfare/Il2CppDumper"}
    ]
