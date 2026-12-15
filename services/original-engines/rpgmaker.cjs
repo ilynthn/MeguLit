@@ -145,7 +145,15 @@ function branches(list,combine){
  return {targets,menus};
 }
 // Every message of one command list: [{kind, text, speaker}] in order. 401/405 rows after their header form one message.
-function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list))return out;
+function messages(list,actors,scene,active,retainOriginal){const out=[];if(!Array.isArray(list))return out;
+ function emit(kind,raw,fields,speaker){
+  const text=clean(raw,actors,fields,kind==='c'?undefined:plugin);
+  if(text||kind==='c'){
+   if(retainOriginal&&/\\N\[\d+\]/i.test(raw))retainOriginal(out.length,clean(raw));
+   out.push(kind==='m'?{kind,text,speaker}:{kind,text});
+  }
+  return text;
+ }
  const plugin=scene&&active?.size?plugins.page(active):null;
  const {targets,menus}=scene?branches(list,plugin?.menuLabel):{};
  for(let i=0;i<list.length;i++){const c=list[i];if(!c||typeof c!=='object')continue;const p=Array.isArray(c.parameters)?c.parameters:[];
@@ -167,7 +175,7 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
     raw=box.text;
     if(box.name&&!p[4])speaker=messageSpeaker(box.name,actors,fields);
    }
-   i=j-1;const text=clean(raw,actors,fields,plugin);if(text)out.push({kind:'m',text,speaker});
+   i=j-1;const text=emit('m',raw,fields,speaker);
    if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,speaker,null,fields);continue;}
   if(c.code===105){
@@ -177,13 +185,12 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
    if(Number.isInteger(p[0]))window.speed=p[0];
    if(typeof p[1]==='boolean')window.noFast=p[1];
    const fields=scene?{window}:undefined;
-   const text=clean(rows.join('\n'),actors,fields,plugin);
-   if(text)out.push({kind:'s',text});
+   const text=emit('s',rows.join('\n'),fields);
    if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,'',null,fields);continue;
   }
   if(c.code===102&&Array.isArray(p[0])){
-   for(const choice of p[0])out.push({kind:'c',text:clean(choice,actors)});
+   for(const choice of p[0])emit('c',choice);
    if(!scene)continue;
    const group=menus.get(i);
    if(group[0]!==i)continue;
@@ -220,9 +227,15 @@ function parse(buf,{models,active}={}){
  if(doc&&doc.rpgmaker===1){name=doc.name;actors=doc.actors||[];doc=doc.data;}
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
+ // Keep only the lines with actor slots, on the original line array so a
+ // patched scene replacing lines never inherits the old track's evidence.
+ function retainOriginal(i,text){
+  if(!lines.unexpanded)Object.defineProperty(lines,'unexpanded',{value:new Map()});
+  lines.unexpanded.set(lines.length+i,text);
+ }
  for(const {group,list} of lists(name,doc)){
   const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index',{decoded:true});
-  const seen={};const msgs=messages(list,actors,scene,active);
+  const seen={};const msgs=messages(list,actors,scene,active,actors.length&&!scene?retainOriginal:null);
   const model=scene?.result().model;
   if(model&&(msgs.length||model.records.length))models.push(model);
   if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;

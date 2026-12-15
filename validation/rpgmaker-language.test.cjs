@@ -74,6 +74,31 @@ test('ordinary Japanese remains Japanese',t=>{
 test('Chinese dialogue does not need a Japanese edition',t=>{
  expect(evidence(data(t,say('我们现在就要出发了吗？','你要去哪里？'))),'zh');
 });
+for(const text of ['Il y a un village en bas.','Je veux en faire un.']){
+ test('French words shared with Spanish do not add a second track: '+text,t=>{
+  expect(evidence(data(t,say(text))),'fr');
+ });
+}
+test('Chinese and Japanese clauses count separately, but Japanese kanji stay Japanese',t=>{
+ expect(evidence(data(t,say('こんにちは！你现在要去哪里？'))),'ja','zh');
+ expect(evidence(data(t,say('謝罪するのは明日にしよう。'))),'ja');
+});
+test('pre-parsed dialogue, scrolling text and choices omit only expanded actor references',t=>{
+ const dir=data(t,[...say('\\N[1] 마을로 돌아가자.'),cmd(105),cmd(405,'\\n[1]'),choose('\\N[1]','돌아가자')]);
+ const scenes=rpg.scenes(path.dirname(dir)).map(f=>({name:f.name,...rpg.parse(f.read())}));
+ assert.equal(scenes[0].lines[0],'こんにちは、勇者さん 마을로 돌아가자.');
+ expect(evidence(dir),'ko');
+ expect(evidence({dir,scenes}),'ko');
+ const literal=data(t,say('こんにちは、勇者さん 마을로 돌아가자.'));
+ expect(evidence({scenes:rpg.scenes(path.dirname(literal)).map(f=>({name:f.name,...rpg.parse(f.read())}))}),'ja','ko');
+});
+for(const [text,list] of [['これは夢／現実なの？',say('これは夢／現実なの？')],['行く／行かない',[choose('行く／行かない')]]]){
+ test('a slash in a message or choice is not a resource path: '+text,t=>{
+  expect(evidence(data(t,list)),'ja');
+  expect(evidence(data(t,say('行く、行かない'))),'ja');
+  expect(evidence(data(t,say('audio/こんにちは','img/顔/ありがとう.png'))));
+ });
+}
 
 test('short messages can use a shared word with specific evidence, never a shared word on its own',t=>{
  for(const [text,lang] of [['Hello world!','en'],['Bonjour le monde !','fr'],['Olá, mundo!','pt'],['Привіт, світ!','uk'],
