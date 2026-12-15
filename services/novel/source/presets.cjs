@@ -13,7 +13,7 @@ const storage = require('./storage.cjs');
 const catalog = require('./preset-catalog.cjs');
 const consent = root => path.join(root, 'data', 'novel-preset-consent');
 const accepted = root => {
-  try { return fs.readFileSync(consent(root), 'utf8') === '1'; } catch { return false; }
+  try { return fs.readFileSync(consent(root), 'utf8') === '2'; } catch { return false; }
 };
 
 // 和下载站清单一起随应用更新。每次打开重读，站点撤下后已发出的目录引用也失效。
@@ -23,9 +23,16 @@ function sites() {
 }
 
 const tickets = new Map();
+const serial = site => ['syosetu', 'novelia'].includes(site.id);
+function provenance(site, item) {
+  return { source: site.id, series: item.series, workId: ['bestdori', 'pepper'].includes(site.id) ? item.id : undefined,
+    ncode: serial(site) ? item.id : undefined, first: item.first };
+}
 function offer(root, site, item, partner = '') {
   const { title, author, episodes, pages, series } = item;
-  const info = { title, author, episodes, pages, source: site.name, language: site.language, machine: site.machine };
+  const info = { title, author, episodes: item.first || episodes, pages, detail: item.detail, source: site.name, language: site.language,
+    first: item.first, release: editions.release({ title, preset: provenance(site, item) }),
+    format: site.format || (site.kind === 'comic' ? 'cbz' : 'txt'), machine: site.machine };
   if (!item.id && series) return { ...info, series };
   const id = randomUUID();
   tickets.set(id, { root, site, item, partner });
@@ -51,18 +58,22 @@ function local(ctx, id) {
 
 const key = name => searchKey(simplify(name || ''));
 const names = book => [book.title, book.alternate, ...(book.aliases || [])].filter(Boolean);
-function matches(anchor, item) {
+function matches(anchor, item, site) {
   const { book, kind } = anchor;
+  if (!item.id) return false;
   if (kind === 'comic') {
+    if (book.preset?.source === site.id && book.preset.workId) return book.preset.workId === item.id;
     const a = comic.comicTitle(book.title);
-    if (a.chapter !== item.chapter || (a.volume != null && a.volume !== item.volume)) return false;
-    if (book.preset?.series) return book.preset.series === item.series;
+    const b = comic.comicTitle(item.title);
+    if (a.chapter !== b.chapter || (a.volume != null && a.volume !== b.volume)) return false;
+    if (book.preset?.source === site.id && book.preset.series) return book.preset.series === item.series;
     return names(book).some(n => names(item).some(m => comic.comicTitle(n).key === comic.comicTitle(m).key));
   }
+  if (!editions.compatibleRelease(book, { title: item.title, preset: provenance(site, item) })) return false;
   const a = editions.label(book.title), b = editions.label(item.title);
   if (a.compound || b.compound || a.volume !== b.volume || a.part !== b.part) return false;
   if (book.author && item.author && key(book.author) !== key(item.author)) return false;
-  if (book.preset?.ncode && item.id === book.preset.ncode) return true;
+  if (book.preset?.ncode && serial(site)) return item.id === book.preset.ncode;
   const keys = new Set(names(book).map(n => key(editions.label(n).name)).filter(Boolean));
   return names(item).some(n => keys.has(key(editions.label(n).name)));
 }
@@ -70,16 +81,24 @@ function matches(anchor, item) {
 async function find(ctx, anchor) {
   const { book, language, kind } = anchor;
   const target = language === 'ja' ? 'zh' : 'ja';
-  const sources = sites().filter(site => site.kind === kind && site.language === target);
+  const rank = site => site.machine ? 2 : site.classic ? 1 : 0;
+  const sources = sites().filter(site => {
+    if (site.kind !== kind || site.language !== target) return false;
+    if (kind === 'comic') return !book.preset?.workId || site.id === book.preset.source;
+    if (book.preset?.ncode) return serial(site);
+    if (serial(site) || site.id === 'kakuyomu') return editions.release(book) === 'web';
+    return true;
+  }).sort((a, b) => rank(a) - rank(b));
   const results = await Promise.allSettled(sources.map(async site => {
-    const serial = ['syosetu', 'novelia'].includes(site.id);
     // 检索保留原文（例如「の」），归一化后的 key 只用于本机核对
-    const queries = serial && book.preset?.ncode ? [book.preset.ncode] :
+    const queries = serial(site) && book.preset?.ncode ? [book.preset.ncode] :
       [...new Set(names(book).map(n => kind === 'comic' ? comic.comicTitle(n, { keepName: true }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
-    const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: book.preset?.series } : {};
-    for (const query of ref.series ? queries.slice(0, 1) : queries) {
+    const own = book.preset?.source === site.id ? book.preset : null;
+    const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: own?.series, workId: own?.workId } : {};
+    for (const query of ref.series || ref.workId ? [queries[0] || ''] : queries) {
       const { items } = await catalog.browse(site, ctx, query.slice(0, 120), 0, ref);
-      const found = items.filter(item => matches(anchor, item));
+      const found = items.map(item => book.preset?.first ? { ...item, first: book.preset.first } : item)
+        .filter(item => matches(anchor, item, site));
       if (found.length) return found.map(item => offer(ctx.root, site, item, book.id));
     }
     return [];
@@ -92,7 +111,7 @@ async function dispatch(request, ctx) {
   const { root } = ctx;
   if (request.operation === 'accept') {
     fs.mkdirSync(path.dirname(consent(root)), { recursive: true });
-    fs.writeFileSync(consent(root), '1');
+    fs.writeFileSync(consent(root), '2');
     return { accepted: true };
   }
   if (request.operation === 'status') {
@@ -112,26 +131,30 @@ async function dispatch(request, ctx) {
   const page = Math.min(499, Math.max(0, Math.trunc(Number(request.page) || 0)));
   const query = String(request.query || '').trim().slice(0, 120);
   const { items, more } = await catalog.browse(site, ctx, query, page, request.series ? { series: String(request.series) } : null);
-  return { items: items.map(item => offer(root, site, item)), more: !!more };
+  return { items: items.map(item => offer(root, site, request.first === 5 && serial(site) && item.episodes > 5
+    ? { ...item, first: 5 } : item)), more: !!more };
 }
 
 async function importBook(ctx, site, item, report) {
   if (site.id === 'aozora') return require('./public-books.cjs').download(item.id, ctx, report);
   report({ phase: 'downloading' });
-  const data = await catalog.bytes(site, item, ctx, report);
+  const content = await catalog.bytes(site, item, ctx, report);
+  const chapters = Array.isArray(content) ? content : null;
+  const data = chapters ? chapters.map(c => c.title + '\n' + c.text).join('\n\n') : content;
   ctx.signal.throwIfAborted();
   const base = path.join(ctx.root, 'cache', 'novel-acquisitions');
   fs.mkdirSync(base, { recursive: true });
   const temp = fs.mkdtempSync(path.join(base, 'preset-'));
   try {
     const title = item.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 70);
-    const file = path.join(temp, site.language + '-' + title + (site.kind === 'comic' ? '.cbz' : '.txt'));
+    const file = path.join(temp, site.language + '-' + title + (site.kind === 'comic' ? '.cbz' : site.format === 'epub' ? '.epub' : '.txt'));
     await fs.promises.writeFile(file, data, { signal: ctx.signal });
     ctx.signal.throwIfAborted();
     report({ phase: 'importing' });
-    const preset = { source: site.id, series: item.series, ncode: ['syosetu', 'novelia'].includes(site.id) ? item.id : undefined };
+    const preset = provenance(site, item);
     const result = await library.importFiles(ctx.root, ctx.db, [file], { runtime: ctx.runtime,
-      downloadDirectory: storage.directoryForDownload(ctx.root), publicText: { ...item, language: site.language, preset } });
+      downloadDirectory: storage.directoryForDownload(ctx.root), publicText: { ...item, language: site.language, preset, chapters,
+        title: item.first ? item.title + ' (WEB版 1–' + item.first + ')' : item.title } });
     const entry = result.imported[0] || result.skipped[0];
     if (!entry) throw Error(result.failed[0]?.error || 'NOVEL_PARSE_FAILED');
     return { bookId: entry.id, fresh: !!result.imported.length, duplicate: !!result.skipped.length };
@@ -143,7 +166,7 @@ async function download(id, ctx, report) {
   const ticket = tickets.get(id);
   if (!accepted(root) || !ticket || ticket.root !== root) throw Error('NOVEL_DOWNLOAD_EXPIRED');
   const site = sites().find(s => s.key === ticket.site.key);
-  if (!site || site.api !== ticket.site.api) throw Error('NOVEL_DOWNLOAD_EXPIRED');
+  if (!site || JSON.stringify(site) !== JSON.stringify(ticket.site)) throw Error('NOVEL_DOWNLOAD_EXPIRED');
   const { item, partner } = ticket;
   if (partner && !local(ctx, partner)) throw Error('NOVEL_INVALID_PAIR');
   const result = await importBook(ctx, site, item, report);

@@ -113,7 +113,23 @@ test('查找后读者另选的配对不被下载覆盖，禁用的连载站不�
   const [item] = (await f.find('ja')).items;
   await assert.rejects(presets.download(item.task.id, f.ctx, () => {}), /NOVEL_INVALID_PAIR/);
   assert.deepEqual(f.detail('ja').editions.map(b => b.id), ['ja', 'other']);
-  assert.ok(f.requests.every(url => new URL(url).hostname === 'zh.wikisource.org'));
+  assert.ok(f.requests.every(url => !/syosetu\.com|novelia\.cc/.test(new URL(url).hostname)));
+});
+
+test('短篇只允许约定的 default 章节，不接受任意路径', async t => {
+  let chapterId = '../default';
+  const f = fixture(t, url => {
+    if (url.pathname.endsWith('/chapter/default')) return { paragraphs: ['月。'], sakuraParagraphs: ['月亮。'] };
+    if (url.hostname === 'n.novelia.cc') return { titleZh: '星夜', sakura: 1, toc: [{ chapterId, titleZh: '月' }] };
+    return serial(url);
+  });
+  await f.call('accept');
+  const [item] = (await f.browse('novelia-zh')).items;
+  await assert.rejects(presets.download(item.task.id, f.ctx, () => {}), /NOVEL_PARSE_FAILED/);
+  assert.ok(!f.requests.some(url => url.includes('chapter/')));
+  chapterId = 'default';
+  const done = await f.download(item);
+  assert.equal(f.detail(done.bookId).chapters.length, 1);
 });
 
 test('不完整机译不写入，站点离线和未知语言各有原因', async t => {
@@ -195,4 +211,82 @@ test('本地漫画保留日文原名检索，漫画目录先选作品再看章�
   assert.equal(works.items[0].task, undefined);
   const chapters = await f.call('browse', { site: 'mangadex-zh', series, query: '月' });
   assert.equal(chapters.items.length, 2);
+});
+
+test('WEB 版与文库版即使题名、作者和卷号相同也不分在一组，手动和联网均不可跨版', async t => {
+  const f = fixture(t, url => url.hostname === 'zh.wikisource.org' ? wiki(url) : serial(url));
+  await f.call('accept');
+  const add = f.ctx.db.prepare("INSERT INTO novels(id,title,author,languages,local_path,original,added_at) VALUES(?,?,'雪',?,?,?,1)");
+  add.run('a', '雪夜 (WEB版)', 'ja', 'a.txt', '{}');
+  add.run('b', '雪夜 (文庫版)', 'zh', 'b.epub', '{}');
+  add.run('c', '雪夜', 'ja', 'c.txt', JSON.stringify({ preset: { source: 'syosetu', ncode: 'n9999xx' } }));
+  add.run('d', '雪夜', 'zh', 'd.txt', JSON.stringify({ preset: { source: 'novelia', ncode: 'n1234ab' } }));
+  assert.ok(!f.detail('b').editions.some(book => ['a', 'c'].includes(book.id)));
+  assert.ok(!f.detail('c').editions.some(book => book.id === 'd'));
+  assert.throws(() => library.setEditionPair(f.ctx.db, 'a', 'b'), /INVALID_PAIR/);
+  assert.throws(() => library.setEditionPair(f.ctx.db, 'c', 'd'), /INVALID_PAIR/);
+  assert.deepEqual((await f.find('b')).items, []);
+  assert.ok(f.requests.every(url => !url.includes('syosetu')));
+});
+
+test('引号结尾的话名按原站分章，前五话只匹配同作品前五话，不自动配整部', async t => {
+  const numbers = [1, 2, 3, 4, 5, 6];
+  const f = fixture(t, url => {
+    if (url.hostname === 'api.syosetu.com') return [{}, { ncode: 'N1234AB', title: '星の夜', writer: '雪', general_all_no: 6 }];
+    if (url.hostname === 'ncode.syosetu.com' && url.pathname === '/n1234ab/') {
+      return '<div class="p-eplist">' + numbers.map(i => '<div class="p-eplist__sublist"><a class="p-eplist__subtitle" href="/n1234ab/' + i + '/">「月」</a></div>').join('') + '</div>';
+    }
+    if (url.hostname === 'n.novelia.cc') return url.pathname.includes('/chapter/') ?
+      { paragraphs: ['星が見える。'], gptParagraphs: ['能看见星星。'] } :
+      { titleZh: '星夜', titleJp: '星の夜', gpt: 6, toc: numbers.map(i => ({ chapterId: String(i), titleZh: '「月」' })) };
+    return serial(url);
+  });
+  await f.call('accept');
+  const [item] = (await f.call('browse', { site: 'syosetu-ja', first: 5 })).items;
+  const ja = await f.download(item);
+  assert.equal(f.detail(ja.bookId).chapters.length, 5);
+  const [other] = (await f.find(ja.bookId)).items;
+  assert.equal(other.first, 5);
+  assert.equal(other.release, 'web');
+  const zh = await f.download(other);
+  assert.equal(f.detail(zh.bookId).chapters.length, 5);
+  assert.equal(zh.readPair, ja.bookId);
+  assert.ok(!f.requests.some(url => /\/6\/?$/.test(url)));
+  const full = await f.download((await f.browse('novelia-zh')).items[0]);
+  assert.equal(f.detail(full.bookId).chapters.length, 6);
+  assert.throws(() => library.setEditionPair(f.ctx.db, ja.bookId, full.bookId), /INVALID_PAIR/);
+});
+
+test('可下载的中文分卷在公版前，忽略下架记录、错误卷号和不可信文件号', async t => {
+  const data = { items: [
+    { n: '23', t: '雪夜', au: '雪', B: [{ v: [['第一卷 月', 1], ['第二卷 星', 2]] }] },
+    { n: '24', t: '雪夜', k: 1, B: [{ v: [['第二卷']] }] },
+    { n: '../a', t: '雪夜', B: [{ v: [['第二卷']] }] }
+  ] };
+  const f = fixture(t, url => {
+    if (url.hostname === 'wenku.mojimoon.top') return '<script type="application/json" id="data">' + JSON.stringify(data) + '</script>';
+    if (url.hostname === 'zh.wikisource.org') return wiki(url);
+    return '';
+  });
+  await f.call('accept');
+  f.ctx.db.prepare('INSERT INTO novels(id,title,languages,local_path,added_at) VALUES(?,?,?,?,1)')
+    .run('ja', '雪夜 第2巻', 'ja', 'a.epub');
+  const { items } = await f.find('ja');
+  assert.deepEqual(items.map(i => i.source), ['Mojimoon EPUB', 'Wikisource']);
+  assert.equal(items[0].format, 'epub');
+  assert.equal(items[0].detail, '第二卷 星');
+  assert.ok(!JSON.stringify(items).includes('https:'));
+});
+
+test('Bestdori! 同名不同话不能串配，按两端都公开的图片编号生成漫画', async t => {
+  const f = fixture(t, url => url.pathname.includes('/assets/') ?
+    Buffer.from('89504e470d0a1a0a0' + (url.pathname.includes('/cn/') ? 1 : 2), 'hex').toString('base64') :
+    [1, 2].map(n => ({ title: ['同名', null, null, '同名'], publicStartAt: [1, null, null, 1], assetBundleName: 'comic_' + n })));
+  await f.call('accept');
+  const first = await f.download((await f.browse('bestdori-zh')).items[1]);
+  const { items } = await f.find(first.bookId);
+  assert.equal(items.length, 1);
+  const second = await f.download(items[0]);
+  assert.equal(second.readPair, second.bookId);
+  assert.ok(f.requests.filter(url => url.includes('/assets/')).every(url => url.endsWith('/comic_2.png')));
 });

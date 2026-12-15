@@ -154,6 +154,7 @@ test('公开书源确认前不查询，选择后才下载，打开配对和 API 
   });
   const dialog = page.locator('dialog');
   await dialog.getByText('同意并继续').waitFor();
+  assert.match(await dialog.innerText(), /与 MeguLit 无关.*版权归原作者.*自行承担/);
   assert.deepEqual(await page.evaluate(() => window.calls), ['status']);
   await dialog.getByText('同意并继续').click();
   await dialog.getByText('下载并导入', { exact: false }).waitFor();

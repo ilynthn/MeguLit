@@ -2,6 +2,8 @@
 'use strict';
 
 const web = require('../webnovel/index.cjs');
+const books = require('./book-archives.cjs');
+const comicsArchive = require('./comic-archives.cjs');
 const { ncodeOf } = require('../webnovel/syosetu.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { simplify } = require('../forms.cjs');
@@ -10,14 +12,15 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function client(site, ctx) {
   const { fetcher } = web.sources(ctx.root, ctx.web);
-  return async (url, image = false) => {
+  return async (url, type = 'json') => {
     ctx.signal?.throwIfAborted();
+    const binary = type === 'image' || type === 'gzip';
     const { body } = await fetcher.get(url, {
       site: { id: site.id, routes: ['proxy', 'direct'], gap: site.kind === 'comic' ? 300 : 1000 },
       headers: { 'User-Agent': 'MeguLit/1.0 (+https://github.com/ilynthn/MeguLit)' },
-      encoding: image ? 'base64' : 'utf8', ttl: image ? 0 : 600000,
+      encoding: binary ? 'base64' : 'utf8', ttl: type === 'image' ? 0 : type === 'gzip' ? 86400000 : 600000,
     });
-    return image ? Buffer.from(body, 'base64') : JSON.parse(body);
+    return binary ? Buffer.from(body, 'base64') : type === 'text' ? body : JSON.parse(body);
   };
 }
 
@@ -57,9 +60,10 @@ async function serialText(site, item, ctx, report) {
   const get = client(site, ctx);
   const ja = site.language === 'ja';
   const book = ja ? await syosetu.toc(item.id) : await get(site.api + item.id);
-  const chapters = ja ? book.chapters : book.toc.filter(row => row.chapterId);
+  const all = ja ? book.chapters : book.toc.filter(row => row.chapterId);
+  const chapters = item.first ? all.slice(0, item.first) : all;
   const engine = !ja && engines.find(key => book[key] >= chapters.length);
-  if (!chapters.length || book.truncatedToc || (!ja && !engine) || (item.episodes && chapters.length < item.episodes)) throw Error('NOVEL_EMPTY');
+  if (!chapters.length || book.truncatedToc || (!ja && !engine) || all.length < item.episodes || chapters.length < item.first) throw Error('NOVEL_EMPTY');
   const parts = [];
   let bytes = 0;
   for (const chapter of chapters) {
@@ -69,20 +73,22 @@ async function serialText(site, item, ctx, report) {
       const data = await syosetu.chapter(item.id, chapter.id);
       lines = data.blocks.filter(block => block.t === 'p').map(block => block.text);
     } else {
-      if (!/^\d+$/.test(chapter.chapterId)) throw Error('NOVEL_PARSE_FAILED');
+      const short = all.length === 1 && chapter.chapterId === 'default';
+      if (!short && !/^\d+$/.test(chapter.chapterId)) throw Error('NOVEL_PARSE_FAILED');
       const data = await get(site.api + item.id + '/chapter/' + chapter.chapterId);
       lines = data[engine + 'Paragraphs'];
       if (!Array.isArray(lines) || lines.length !== data.paragraphs?.length ||
           data.paragraphs.some((p, i) => p.trim() && !lines[i]?.trim())) throw Error('NOVEL_EMPTY');
     }
     if (!lines.join('').trim()) throw Error('NOVEL_EMPTY');
-    const part = '第' + (parts.length + 1) + '章 ' + (ja ? chapter.title : chapter.titleZh || chapter.titleJp) + '\n' + lines.join('\n');
-    bytes += Buffer.byteLength(part);
+    const title = '第' + (parts.length + 1) + '章 ' + (ja ? chapter.title : chapter.titleZh || chapter.titleJp);
+    const text = lines.join('\n');
+    bytes += Buffer.byteLength(title) + Buffer.byteLength(text) + 3;
     if (bytes > 24 * 1024 ** 2) throw Error('NOVEL_FILE_TOO_LARGE');
-    parts.push(part);
+    parts.push({ title, text });
     report({ phase: 'downloading', received: bytes, step: parts.length + '/' + chapters.length });
   }
-  return parts.join('\n\n');
+  return parts;
 }
 
 async function comics(site, ctx, query, page, anchor) {
@@ -129,32 +135,44 @@ async function comics(site, ctx, query, page, anchor) {
   return { items, more: (page + 1) * PAGE < Math.min(10000, data.total) };
 }
 
-async function comicBytes(site, item, ctx, report) {
-  const get = client(site, ctx);
+async function mangaImages(site, item, get) {
   const { baseUrl, chapter } = await get(site.api + '/at-home/server/' + item.id + '?forcePort443=true');
   const url = new URL(baseUrl);
   if (url.protocol !== 'https:' || url.username || url.password || url.port || !url.hostname.endsWith('.' + site.images) ||
       !/^[a-f0-9]{32,64}$/i.test(chapter.hash) || !chapter.data?.length || chapter.data.length !== item.pages ||
       chapter.data.length > 500) throw Error('NOVEL_PARSE_FAILED');
+  return chapter.data.map(name => {
+    if (!/^[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(name)) throw Error('NOVEL_PARSE_FAILED');
+    return url.origin + '/data/' + chapter.hash + '/' + name;
+  });
+}
+
+async function comicBytes(site, item, ctx, report) {
+  const get = client(site, ctx);
+  const urls = await (site.id === 'mangadex' ? mangaImages : comicsArchive.images)(site, item, get);
+  if (!urls.length || urls.length > 500 || (item.pages && urls.length !== item.pages)) throw Error('NOVEL_EMPTY');
   const files = [];
   let received = 0;
-  for (const name of chapter.data) {
-    const ext = /^[\w.-]+\.(jpg|jpeg|png|webp)$/i.exec(name)?.[1];
-    if (!ext) throw Error('NOVEL_PARSE_FAILED');
-    const data = await get(url.origin + '/data/' + chapter.hash + '/' + name, true);
+  for (const image of urls) {
+    const ext = image.split('.').pop();
+    const data = await get(image, 'image');
     if (!(data[0] === 255 && data[1] === 216 && data[2] === 255) &&
         !data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
         !(data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP')) throw Error('NOVEL_PARSE_FAILED');
     received += data.length;
     if (received > 96 * 1024 ** 2) throw Error('NOVEL_FILE_TOO_LARGE');
     files.push({ name: String(files.length + 1).padStart(4, '0') + '.' + ext, data });
-    report({ phase: 'downloading', received, step: files.length + '/' + item.pages });
+    report({ phase: 'downloading', received, step: files.length + '/' + urls.length });
   }
   // 固定时间戳，同一组图片再次导入时复用原来的书籍和进度
   return require('../../diagnostics.cjs').zip(files, new Date(2000, 0, 1));
 }
 
 async function browse(site, ctx, query, page, anchor) {
+  const get = client(site, ctx);
+  if (site.id === 'gutenberg') return books.gutenberg(site, get, ctx, query, page, anchor);
+  if (['kakuyomu', 'mojimoon', 'haodoo'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
+  if (['bestdori', 'twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
   if (site.kind === 'comic') return comics(site, ctx, query, page, anchor);
   if (site.id === 'wikisource') return wiki(site, ctx, query, page);
   if (site.id === 'aozora') {
@@ -167,6 +185,8 @@ async function browse(site, ctx, query, page, anchor) {
 }
 
 async function bytes(site, item, ctx, report) {
+  if (site.format === 'epub') return books.epub(site, item, client(site, ctx), ctx, report);
+  if (site.id === 'kakuyomu') return books.kakuyomuText(site, item, client(site, ctx), report);
   if (site.kind === 'comic') return comicBytes(site, item, ctx, report);
   if (site.id === 'wikisource') {
     const result = await client(site, ctx)(site.api + '?action=query&format=json&prop=extracts&explaintext=1&pageids=' + item.id);

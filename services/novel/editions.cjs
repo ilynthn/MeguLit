@@ -101,6 +101,23 @@ function titleFromChapters(value, chapters) {
     ? { title: match.title, seriesName: series[1].trim(), seriesVolume: declared.volume } : null;
 }
 
+// TXT / EPUB 都可能装连载或出版物。先识别发行版，再去掉书名中的版本标记。
+function release(book) {
+  if (book.preset?.ncode || book.preset?.source === 'kakuyomu') return 'web';
+  const title = String(book.declaredTitle || book.title || '').normalize('NFKC');
+  if (/web\s*(?:版|novel|[)\]】])|なろう版|网[络路文]版|網[絡路文]版|小説家になろう|カクヨム版/iu.test(title)) return 'web';
+  if (book.preset?.source === 'mojimoon' || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
+  return '';
+}
+
+function compatibleRelease(a, b) {
+  const left = release(a), right = release(b);
+  if (left !== 'web' && right !== 'web') return true;
+  if (left !== right || a.preset?.first !== b.preset?.first) return false;
+  if (a.preset?.ncode && b.preset?.ncode) return a.preset.ncode === b.preset.ncode;
+  return !((a.preset?.ncode || b.preset?.ncode) && [a, b].some(book => book.preset?.source === 'kakuyomu'));
+}
+
 function descriptor(book) {
   const title = label(book.title);
   title.seriesName ||= book.seriesName || '';
@@ -109,12 +126,13 @@ function descriptor(book) {
   const lang = languageOf(book);
   const names = [title.key, ...aliases(book, title)];
   const translatedNames = (lang === 'ja' || lang === 'zh') ? names.map(simplifiedKey) : [];
-  return { title, lang, subjectId: book.subjectId, position: book.series?.position,
+  return { title, book, lang, subjectId: book.subjectId, position: book.series?.position,
     isbns: identifiers(book.isbn), sourceIsbn: isbnOf(book.sourceIsbn),
     author: authorKey(book.author), names, translatedNames };
 }
 
 function sameEdition(a, b) {
+  if (!compatibleRelease(a.book, b.book)) return false;
   if (!a.title.key || !b.title.key) return false;
   if (a.subjectId && b.subjectId && a.subjectId !== b.subjectId) return false;
   if (a.position != null && b.position != null && a.position !== b.position) return false;
@@ -142,7 +160,7 @@ function pairable(book) {
 }
 
 function canPair(a, b) {
-  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b));
+  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b)) && compatibleRelease(a, b);
 }
 
 function groups(books, preferences = new Map()) {
@@ -222,4 +240,4 @@ function attachEditionAliases(books) {
   return books.map(book => mapped.get(book.id) || book);
 }
 
-module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair };
+module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair, release, compatibleRelease };

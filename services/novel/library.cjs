@@ -158,7 +158,7 @@ function setOnlineInfo(db, root, id, online, bytes, provider = 'bangumi') {
 
 /* ---------------- 导入 ---------------- */
 
-async function parseFile(file, bytes) {
+async function parseFile(file, bytes, serialChapters) {
   const ext = path.extname(file).toLowerCase();
   if (ext === '.pdf') {
     if (!/%PDF-[12]\.\d/.test(bytes.subarray(0, 1024).toString('latin1')) ||
@@ -194,7 +194,8 @@ async function parseFile(file, bytes) {
   }
   if (!TEXT_EXT.has(ext)) throw Error('NOVEL_UNSUPPORTED');
   const { text, encoding } = txt.decode(bytes);
-  const chapters = txt.splitChapters(text);
+  // 连载已有原站目录，带引号或较长的话名不应再由本地 TXT 启发式切章。
+  const chapters = serialChapters || txt.splitChapters(text);
   const front = txt.frontMatter(text);
   return {
     title: front.title || path.basename(file, ext),
@@ -465,10 +466,10 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       const duplicate = existing();
       if (duplicate) { result.skipped.push({ path: target, ...duplicate, reason: 'DUPLICATE' }); continue; }
       onProgress?.('parse');
-      const book = await parseFile(target, bytes);
-      if (publicText && (ext === '.txt' || ext === '.cbz')) Object.assign(book, {
-        title: publicText.title, author: publicText.author || '', language: publicText.language || 'ja',
-        aliases: publicText.aliases || [], preset: publicText.preset,
+      const book = await parseFile(target, bytes, publicText?.chapters);
+      if (publicText && ['.txt', '.cbz', '.epub'].includes(ext)) Object.assign(book, {
+        title: publicText.title, author: publicText.author || book.author || '', language: publicText.language || 'ja',
+        aliases: [...new Set([...(book.aliases || []), ...(publicText.aliases || [])])], preset: publicText.preset,
       });
       if (downloadDirectory || hosted) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
       if (ext !== '.pdf' && book.format !== 'comic' && !book.chapters.length) throw Error('NOVEL_EMPTY');
@@ -574,10 +575,13 @@ function pairingCandidates(db, root, id) {
 function setEditionPair(db, id, partnerId) {
   db.exec('SAVEPOINT novel_pair');
   try {
-    const lookup = db.prepare("SELECT source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+    const lookup = db.prepare("SELECT title,source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
     const read = key => {
       const row = typeof key === 'string' && lookup.get(key);
-      return row && { languages: row.languages, format: formatOf(row) };
+      if (!row) return null;
+      let preset;
+      try { preset = JSON.parse(row.original)?.preset; } catch {}
+      return { title: row.title, preset, languages: row.languages, format: formatOf(row) };
     };
     const current = read(id);
     if (!editions.pairable(current) || (partnerId !== null && !editions.canPair(current, read(partnerId)))) {
