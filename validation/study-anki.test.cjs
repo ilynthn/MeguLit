@@ -90,7 +90,7 @@ function render(template,fields){
     assert.notEqual(next,template,'unclosed conditional section');
     template=next;
   }
-  return template.replace(/\{\{(\w+)\}\}/g,(_,key)=>{assert.ok(Object.hasOwn(fields,key),key);return fields[key];});
+  return template.replace(/\{\{(?:text:)?(\w+)\}\}/g,(_,key)=>{assert.ok(Object.hasOwn(fields,key),key);return fields[key];});
 }
 test('study card answers separate headword pronunciation, forms and sentence readings',async t=>{
   let chromium;
@@ -99,6 +99,15 @@ test('study card answers separate headword pronunciation, forms and sentence rea
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:720,height:540},javaScriptEnabled:false});
   await page.route('**/*',route=>route.abort());
+  const {BACK,CSS,fields,extraFields}=require('../core/anki.cjs');
+  const sentence='彼女は家に走った。';
+  const japanese=render(BACK,{...Object.fromEntries([...fields,...extraFields].map(key=>[key,''])),
+    Word:'走る',WordReading:'はしる',Sentence:sentence,SentenceTranslation:'她跑回家了。',
+    SentenceFurigana:require('../core/example-ruby.cjs').exampleCardHtml(sentence,[],{pairs:[['走','はし']]})});
+  await page.setContent('<!doctype html><style>'+CSS+'</style><body class="card">'+japanese+'</body>');
+  const sizes=await page.evaluate(()=>['.tm-reading','.tm-jp','.tm-jp rt','.tm-tr'].map(
+    selector=>parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)));
+  assert.deepEqual(sizes,[30,24,12,21],'Japanese headword reading, example, furigana and translation');
   const {anki,notes,models}=recorder();
   async function answer(word,translation='',assistLanguage='zh'){
     const {id}=await anki.sync(word,legacy,null,{translation,assistLanguage});
@@ -112,7 +121,8 @@ test('study card answers separate headword pronunciation, forms and sentence rea
       const size=node=>node?parseFloat(getComputedStyle(node).fontSize):0;
       const reading=card.querySelector('.tm-reading');
       return {word:text(card.querySelector('.tm-word')),reading:text(reading),detail:text(detail),text:text(card),
-        exampleSize:size(example),detailSize:size(detail),readingSize:size(reading),formsSize:size(reading?.querySelector('.tm-forms')),
+        exampleSize:size(example?.querySelector('.tm-jp')),detailSize:size(detail?.firstElementChild||detail),
+        readingSize:size(reading),formsSize:size(reading?.querySelector('.tm-forms')),
         fits:card.scrollWidth<=card.clientWidth};
     });
   }
@@ -123,7 +133,7 @@ test('study card answers separate headword pronunciation, forms and sentence rea
       '[먹따]','먹어 · 먹습니다 · 먹었어요','먹었어요 [머거써요] → 먹다']
   ])await t.test(lang+' pronunciation, forms, and context',async()=>{
     const a=await answer(word,'译文');
-    assert.ok(a.detailSize>0&&a.detailSize<a.exampleSize,'the sentence must be larger than its reading');
+    assert.deepEqual([a.readingSize,a.exampleSize,a.detailSize],sizes.slice(0,3),'match the Japanese reading and example sizes');
     assert.deepEqual(a.reading.split(/\n+/),[reading,forms]);
     assert.ok(a.formsSize>0&&a.formsSize<a.readingSize);
     assert.equal(a.detail,detail);
@@ -136,6 +146,7 @@ test('study card answers separate headword pronunciation, forms and sentence rea
         simplified:same?surface:'银行',traditional:same?surface:'銀行',meaning:'definition',
         sentence:'例文'+surface+'。'},'Translation','en');
       assert.equal(a.word,surface);
+      assert.deepEqual([a.readingSize,a.exampleSize],sizes.slice(0,2));
       assert.equal(a.text.split(surface).length-1,2,'only the headword and the original sentence');
       assert.equal(a.reading,same?'gōng zuò':'yín háng '+variant);
       assert.match(a.detail,/Translation/,'no redundant line between the example and its translation');

@@ -48,7 +48,8 @@ function template(p){
   const detail=p.code==='en'?'{{Surface}}{{#SurfaceIPA}} /{{SurfaceIPA}}/{{/SurfaceIPA}}':
     p.code==='ko'?'{{Surface}}{{#SurfacePronunciation}} [{{SurfacePronunciation}}]{{/SurfacePronunciation}}'+
       '{{#Inflection}} → {{Word}}{{/Inflection}}':'{{Surface}}';
-  const context=p.code==='zh'?'':'{{#Surface}}<div class="tm-dim tm-tr">'+detail+'</div>{{/Surface}}';
+  // Match Japanese ruby (half the example size), independently of the translation.
+  const context=p.code==='zh'?'':'{{#Surface}}<div class="tm-ex"><span class="tm-dim" style="font-size:.5em">'+detail+'</span></div>{{/Surface}}';
   return {Name:p.name,Front:header+'</div>\n'+
     '{{#Sentence}}<div class="tm-sec"><div class="tm-ex tm-dim"><span class="tm-tag">[{{StudyLanguage}}]</span>{{Sentence}}</div></div>{{/Sentence}}\n</div>',
     Back:header+'<span class="tm-play">{{Audio}}</span></div>\n<div class="tm-sec">\n'+
