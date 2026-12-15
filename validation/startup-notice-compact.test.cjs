@@ -77,7 +77,8 @@ test('start-up notice: small, one size for its three steps, nothing cut, in ever
      }
      if(parseFloat(seen.rule.border)>0||!/rgba\(0, 0, 0, 0\)|transparent/.test(seen.rule.bg))problems.push(`${tag} the request note is still a plate (${seen.rule.border} ${seen.rule.bg})`);
      if(!(seen.cardRadius>=12))problems.push(`${tag} the success card has square corners (${seen.cardRadius}px)`);
-     if(seen.placeholder.need>seen.placeholder.room+1)problems.push(`${tag} the game-name placeholder is cut (${Math.round(seen.placeholder.need)} > ${Math.round(seen.placeholder.room)})`);
+     /* 12% spare: a CI runner falls back to other fonts and drew these a few px wider than a desktop (#2408 shard 8) */
+     if(seen.placeholder.need*1.12>seen.placeholder.room)problems.push(`${tag} the game-name placeholder has no room to spare (${Math.round(seen.placeholder.need)} needed, ${Math.round(seen.placeholder.room)} available; keep 12% spare for font fallback)`);
     }
    }
   }
