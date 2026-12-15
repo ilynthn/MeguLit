@@ -144,7 +144,7 @@ test('The 960×544 pen fills a 16:9 client without moving the first glyph seven 
  assert.deepEqual(out.at(-1).lines[0].rects,[[48,559,39,41],[87,559,39,41],[48,626,39,41]]);
 });
 
-test('PC dialogue pages use the game rows for ruby, lookup targets and the translation with default reader settings',async t=>{
+async function dialogueReader(t){
  const browser=await require('../services/cardinal/cdp.cjs').launch({viewport:{width:1920,height:1080}});
  const {page}=browser;t.after(()=>browser.close());
  await page.evaluate(p=>{
@@ -159,24 +159,104 @@ test('PC dialogue pages use the game rows for ruby, lookup targets and the trans
  await new Promise(r=>setImmediate(r));
  const tag=control().match(/ tag=([a-f0-9]{8})/)?.[1];
  assert.ok(tag);
- draw('line=1 tag='+tag+' n=3 at=0 cells=36,422,29,31;65,422,29,31;36,473,29,31');
- const boxes=await page.evaluate(async messages=>{
+ await page.evaluate(()=>window.__megulitChinese.textPlaceMode({on:true}));
+ const paint=(width=1920,height=1080)=>page.evaluate(async({messages,width,height})=>{
   const b=window.__megulitChinese;
-  b.textPlaceMode({on:true});
+  b.galLayoutInfo=()=>({clientWidth:width,clientHeight:height});
+  b.textPlaceClientArea({left:0,top:0,width,height});
   for(const m of messages)if(m.type==='textPlace'||m.type==='textPlacePage')b[m.type](m);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const tokens=[...document.querySelectorAll('.sentence-text .char-token')];
-  for(let i=0;i<40&&!tokens.at(-1).style.left;i++)await new Promise(resolve=>requestAnimationFrame(resolve));
+  const printed=messages.findLast(m=>m.type==='textPlacePage')?.lines?.[0]?.rects.length;
+  for(let i=0;printed&&i<40&&!tokens[printed-1].style.left;i++)await new Promise(resolve=>requestAnimationFrame(resolve));
   const xy=e=>{const r=e.getBoundingClientRect();return [r.x,r.y].map(Math.round);};
+  const cn=document.querySelector('.megulit-cn-row');
   return {glyphs:tokens.map(xy),ruby:xy(document.querySelector('.megulit-ruby-base')),
-    size:getComputedStyle(tokens[0]).fontSize,hit:document.elementFromPoint(100,870)?.closest('.char-token')?.textContent,
-    translation:xy(document.querySelector('.megulit-cn-row'))};
- },out);
+    size:getComputedStyle(tokens[0]).fontSize,hit:document.elementFromPoint(...(width===960?[50,523]:[100,870]))?.closest('.char-token')?.textContent,
+    translation:xy(cn),translationHidden:getComputedStyle(cn).display==='none'};
+ },{messages:out.splice(0),width,height});
+ const show=(line,n=3)=>draw('line='+line+' tag='+tag+' n='+n+' at=0 cells='+['36,422,29,31','65,422,29,31','36,473,29,31'].slice(0,n).join(';'));
+ return {paint,show,draw,resize,out,page};
+}
+
+test('PC dialogue pages use the game rows for ruby, lookup targets and the translation with default reader settings',async t=>{
+ const {show,paint}=await dialogueReader(t);
+ show(1);
+ const boxes=await paint();
  assert.deepEqual(boxes.glyphs,[[72,838],[130,838],[72,939]]);
  assert.deepEqual(boxes.ruby,[72,838]);
  assert.equal(boxes.size,'58px');
  assert.equal(boxes.hit,'朝');
  assert.equal(boxes.translation[0],72);
  assert.ok(boxes.translation[1]>=1001&&boxes.translation[1]<1080);
+});
+
+for(const n of [1,3])test('closing a dialogue with '+n+' of 3 glyphs printed retires its translation until the page returns',async t=>{
+ const {paint,show,draw,out,page}=await dialogueReader(t);
+ show(1,n);
+ assert.deepEqual((await paint()).glyphs[0],[72,838]);
+ draw('clear=1');
+ const notifications=out.filter(m=>m.type==='textPlace'&&m.gone);
+ assert.equal((await paint()).translationHidden,true);
+ assert.deepEqual(notifications.map(m=>m.text),['朝だね']);
+ await page.evaluate(()=>{document.querySelector('.megulit-cn-output').textContent='迟到的译文';});
+ assert.equal((await paint()).translationHidden,true);
+ show(2);
+ const restored=await paint();
+ assert.equal(restored.translationHidden,false);
+ assert.equal(restored.hit,'朝');
+});
+
+test('a paused dialogue follows the letterboxed client without another native draw',async t=>{
+ const {paint,show,resize,draw,out}=await dialogueReader(t);
+ show(1);
+ assert.deepEqual((await paint()).glyphs[0],[72,838]);
+ resize(960,720);
+ const small=await paint(960,720);
+ assert.deepEqual(small.glyphs,[[36,509],[65,509],[36,560]]);
+ assert.deepEqual(small.ruby,[36,509]);
+ assert.equal(small.hit,'朝');
+ assert.equal(small.size,'29px');
+ resize(1920,1080);
+ assert.deepEqual((await paint()).glyphs,[[72,838],[130,838],[72,939]]);
+ draw('clear=1');
+ await paint();
+ resize(960,720);
+ assert.equal(out.length,0,'resizing a retired page cannot revive it');
+ show(2,1);
+ assert.deepEqual((await paint(960,720)).glyphs[0],[36,509]);
+ resize(1920,1080);
+ assert.deepEqual((await paint()).glyphs[0],[72,838]);
+});
+
+test('a selected dialogue from a non-Japanese pack cannot blank the game',t=>{
+ const {h,control}=rig(t,2,builds[1][1]);
+ for(const text of ['朝だ。','欸……','聽得到我說話嗎……？','カフェ','Can you hear me?','ﾊｲ','……','学級裁判','ｰ']){
+  h.notify({hookActive:true,hookSource:text,hookSourceOrigin:'live'});
+  assert.equal(control().includes(' tag='),['朝だ。','カフェ','ﾊｲ'].includes(text),text);
+ }
+});
+
+test('a repeated full report recovers a lost middle batch without claiming the same line twice',async t=>{
+ const {h,out,messages,source,control,draw}=rig(t,2,builds[1][1]);
+ const sentence='朝早く学校へ向かうと校門の前に黒い猫がいたので足を止めて様子を見ていた。';
+ source(sentence);
+ await new Promise(r=>setImmediate(r));
+ const tag=control().match(/ tag=([a-f0-9]{8})/)?.[1];
+ assert.ok(tag);
+ assert.equal(h.state.hookSource,sentence);
+ const cells=[...sentence].map((_,i)=>[36+i%16*30,380+Math.floor(i/16)*45,29,31].join(','));
+ const chunk=at=>draw('line=1 tag='+tag+' n='+cells.length+' at='+at+' cells='+cells.slice(at,at+16).join(';'));
+ chunk(0);chunk(32);
+ assert.equal(out.some(m=>m.type==='textPlacePage'),false);
+ for(let i=0;i<2;i++){chunk(0);chunk(16);chunk(32);}
+ const pages=out.filter(m=>m.type==='textPlacePage');
+ assert.equal(pages.length,1);
+ assert.equal(pages[0].lines[0].rects.length,cells.length);
+ assert.equal(messages.filter(m=>m.type==='hookCharRects').length,1);
+ draw('clear=1');
+ chunk(0);chunk(16);chunk(32);
+ assert.deepEqual(out.at(-1).lines,[]);
 });
 
 test('A delayed tail cannot place the last page over a new one during a skip',async t=>{

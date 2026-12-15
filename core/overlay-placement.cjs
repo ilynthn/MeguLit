@@ -51,6 +51,8 @@ class OverlayPlacement {
     if (on === this.on && game === this.game && birth === this.birth) {
       // A cached surface can move between window and fullscreen without another text draw.
       if (resized && this.centeredRows) this.extras(this.centeredRows);
+      if (resized && this.hiding && this.ownsEngineRows() && this.rowPage?.length &&
+          this.rowPage.every(row => row.canvas)) this.reprojectRows();
       return;
     }
     if (this.on) {
@@ -86,7 +88,7 @@ class OverlayPlacement {
         if (this.hiding && m.hidden === true && rects.length && rects.length < flat.length &&
             this.profile?.page?.engineRows === true) {
           const cells = OverlayPlacement.sane(rects, this.client);
-          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells });
+          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m });
           return;
         }
         const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
@@ -111,16 +113,18 @@ class OverlayPlacement {
           this.send({ type: 'textPlace', clearedFallback: true, text: cleared });
           return;
         }
-        if (this.current?.id === id && !this.current.fallback && this.goneId !== id) {
+        // An engine page already knows the full sentence during typing.
+        // Retire it before the empty page, even when no line was committed.
+        const pageRow = m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1);
+        const retiring = pageRow || this.current;
+        if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id;
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
-          this.send({ type: 'textPlace', gone: true, text: this.current.text,
-            ...(m.retire === true && { clearedFallback: true }), ...(this.current.currentOnly && { currentOnly: true }) });
+          this.send({ type: 'textPlace', gone: true, text: retiring.text,
+            ...(m.retire === true && !pageRow && { clearedFallback: true }), ...(retiring.currentOnly && { currentOnly: true }) });
           this.rowsCleared(id);
-        } else if (m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1)?.id === id) {
-          this.rowsCleared(id); // dialogue closed before the last glyph
         }
         return;
       }
@@ -178,7 +182,7 @@ class OverlayPlacement {
       else this.engineHidden = true;
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
-      if (m.engine !== 'gpu') this.rows({ id, text: flat.join(''), rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null });
+      if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, canvas: m.reproject && m });
     }
   }
   /* 2026-11-21 (owner, ファタモルガーナの館 two-row page: the line above went undrawn once the reader moved on, the new one sat on the first
@@ -192,7 +196,7 @@ class OverlayPlacement {
     const top = Math.min(...rs.map(r => r[1])), P = this.rowPage || (this.rowPage = []);
     const bitmap = retainedBitmap && Number.isSafeInteger(l.bitmapPage);
     if (bitmap && this.bitmapPage !== l.bitmapPage) { P.length = 0; this.bitmapPage = l.bitmapPage; }
-    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}) };
+    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }) };
     const at = P.findIndex(x => x.id === l.id);
     if (at >= 0) P[at] = entry;
     else { const bottom = P.length ? Math.max(...P.flatMap(x => x.rects.filter(ok).map(r => r[1] + r[3]))) : -Infinity;
@@ -204,6 +208,20 @@ class OverlayPlacement {
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
       this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
     } else this.rowsUnpage();
+  }
+  // Fit the original canvas again. Scaling already letterboxed client pixels
+  // would stretch the page, and emitting another source line would replay it.
+  reprojectRows() {
+    const [sw, sh] = this.client;
+    const rows = this.rowPage.map(row => ({ ...row, rects: OverlayPlacement.sane(rectsToClient(row.canvas, sw, sh), this.client) }));
+    if (rows.some(row => !row.rects || !row.rects.every(Boolean))) return;
+    this.rowPage = rows;
+    const active = rows.find(row => row.id === this.current?.id);
+    if (active) {
+      this.current = { ...this.current, rects: active.rects, client: this.client.slice() };
+      this.lastKey = JSON.stringify(this.current);
+    }
+    this.page({ awake: true, armed: true, sw, sh, lines: rows }, { engineRows: true });
   }
   /* auto (null): back to the line model once the page holds one line again */
   rowsUnpage() { if (!this.rowsPaged) return; this.rowsPaged = false; this.pageKey = ''; this.send({ type: 'textPlacePage', lines: null }); }

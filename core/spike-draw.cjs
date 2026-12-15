@@ -11,7 +11,7 @@ function current(h){
  if(!h.process||!h.hidingWanted||h.preflight||h.preferences?.hookHide===false||h.ownTextFn?.()!==true||
     !h.state.hookActive||['history','ocr'].includes(h.state.hookSourceOrigin))return '';
  const text=String(h.state.hookSource||'').replace(/[\r\n \t\u3000]/g,'');
- return text.length<=320&&!/[\u0000-\u001f\ud800-\udfff]/.test(text)?text:'';
+ return text.length<=320&&/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)&&!/[\u0000-\u001f\ud800-\udfff]/.test(text)?text:'';
 }
 // Same UTF-16 FNV-1a as the laid-out cells. No sentence or translation is
 // written to the control file. The version table cannot supply its own tag.
@@ -56,8 +56,8 @@ function receive(h,raw){
  const clear=/^ToMe_DRAWRUN engine=spikechunsoft clear=([1-9]\d{0,9})$/.exec(raw);
  if(clear){
   if(h.spikePending?.line===+clear[1])h.spikePending=null;
-  if(h.spikeVisible!==+clear[1])return;
-  h.spikeRetired=h.spikeVisible;h.spikeVisible=null;
+  if(h.spikeVisible?.line!==+clear[1])return;
+  h.spikeRetired=h.spikeVisible.line;h.spikeVisible=null;
   h.emit({type:'hookCharRects',engine,line:+clear[1],hidden:false,rects:[],text:'',retire:true});
   return;
  }
@@ -65,7 +65,7 @@ function receive(h,raw){
  if(!m||!(h.sourceHideWanted()&1))return;
  const text=current(h),line=+m[1],n=+m[3],at=+m[4];
  if(!text||line<=(h.spikeRetired||0)||n>text.length||m[2]!==tag(text))return;
- const page=at?h.spikePending:{line,n,text,rects:[]};
+ const page=at?h.spikePending:{line,n,text,rects:[],cells:''};
  if(!page||page.line!==line||page.n!==n||page.text!==text||page.rects.length!==at)return;
  h.spikePending=null;
  for(const q of m[5].split(';')){
@@ -76,9 +76,14 @@ function receive(h,raw){
   // Keep fractional Y until the reader rounds to actual client pixels.
   page.rects.push([x,y*540/544,w,height*540/544]);
  }
+ page.cells+=(at?';':'')+m[5];
  if(page.rects.length<n){h.spikePending=page;return;}
- h.spikeVisible=line;
- h.emit({type:'hookCharRects',engine,line,hidden:true,sw:960,sh:540,viewport:[0,0,0,0],
+ // Only a fully assembled report can suppress a later retry. A real change
+ // to the pen positions or the typewriter prefix still goes to the reader.
+ const last=h.spikeVisible;
+ if(last?.line===line&&last.text===text&&last.cells===page.cells)return;
+ h.spikeVisible={line,text,cells:page.cells};
+ h.emit({type:'hookCharRects',engine,line,hidden:true,reproject:true,sw:960,sh:540,viewport:[0,0,0,0],
    text,rects:page.rects,...(n<text.length?{typing:true}:{})});
 }
 module.exports={edition,profile,start,sync,receive};

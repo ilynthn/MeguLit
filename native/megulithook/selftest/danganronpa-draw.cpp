@@ -15,7 +15,10 @@ namespace Msg {
  }
 }
 #define MEGULIT_SPIKE_TEST
+static DWORD ticks=1000;
+#define GetTickCount() ticks
 #include "../DanganronpaDraw.h"
+#undef GetTickCount
 using namespace DanganronpaDraw;
 // Optional local, read-only executable check. No executable pages, game
 // process, Steam, user profile, or game assets are needed for this test.
@@ -40,6 +43,11 @@ static void CheckFile(const wchar_t *file,int game){
 }
 static int draws[Slots];
 static void __cdecl ClearLayer(int row){assert(row>0);}
+static unsigned reads=0;
+static bool ReadGrant(int,unsigned &tag){
+ tag=++reads;
+ return reads!=2;
+}
 static Byte __cdecl Fade(int slot){++draws[slot];return 203;}
 __declspec(noinline) static Byte Display(int slot){
  // The test uses the same opacity decision without pretending to have
@@ -48,6 +56,12 @@ __declspec(noinline) static Byte Display(int slot){
 }
 int wmain(int argc,wchar_t **argv){
  if(argc==3){CheckFile(argv[1],1);CheckFile(argv[2],2);}
+ GrantCache cache;
+ for(DWORD i=0;i<250;i++)assert(cache.get(1,7,i,ReadGrant)==1);
+ // A failed refresh revokes the old grant, and does not cause per-frame retries.
+ for(DWORD i=250;i<500;i++)assert(cache.get(1,7,i,ReadGrant)==0);
+ assert(cache.get(1,7,500,ReadGrant)==3);
+ assert(cache.get(1,8,501,ReadGrant)==4&&reads==4);
  const std::string cfg="#cfg roles=1 embed=0 zh=1 srcHide=1\r\n#table spikechunsoft dialogue=1";
  unsigned grant=123;
  assert(ParseControl(cfg+"\r\n",1,grant)&&!grant);
@@ -91,6 +105,28 @@ int wmain(int argc,wchar_t **argv){
  Report(&frame,1);Report(&frame,1);
  assert(Msg::output.size()==1&&Msg::output[0].find("n=2 at=0 cells=36,388,32,32;36,428,32,32")!=std::string::npos);
  Report(nullptr,1);assert(Msg::output.back()=="ToMe_DRAWRUN engine=spikechunsoft clear=1");
+ // The game may be paused after a multi-part report lost its middle chunk.
+ Frame longPage{};longPage.n=33;longPage.tag=123;
+ for(int i=0;i<longPage.n;i++)longPage.cells[i]={1,i,36+i*24,422,24,30};
+ Msg::output.clear();
+ Report(&longPage,2);
+ assert(Msg::output.size()==3);
+ const auto chunks=Msg::output;
+ ticks+=499;Report(&longPage,2);assert(Msg::output==chunks);
+ Msg::output.clear();
+ ++ticks;Report(&longPage,2);
+ assert(Msg::output==chunks);
+ Report(nullptr,2);Msg::output.clear();
+ ticks+=500;Report(nullptr,2);assert(Msg::output.empty());
+ // A discarded renderer must leave the game's own sprites visible.
+ Frame lost{};
+ sites.sprites=nullptr;
+ assert(!lost.prepare(page,page.tag)&&SpriteHeight(10)==0);
+ sites.sprites=&pool;sites.layers=nullptr;
+ assert(!lost.prepare(page,page.tag));
+ sites.layers=layers;
+ *(float*)(sprites+10*88+0x28)=31.f;
+ assert(SpriteHeight(10)==31);
  Frame second{};
  sprites[88*10+1]=6;assert(!second.prepare(page,page.tag));
  sprites[88*10+1]=1;layers[62]=0;assert(!second.prepare(page,page.tag));

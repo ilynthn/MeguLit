@@ -115,11 +115,19 @@ struct Frame {
  bool owns[Slots];
  bool ink;
  bool prepare(const Page &page,unsigned grant){
-  if(!grant||!page.total||page.tag!=grant||!page.count||!*sites.sprites)return false;
+  // The game owns the sprite pool and can release it between observations.
+  // Keep the exception boundary inside the caller's lock and outside render().
+  __try { return observe(page,grant); }
+  __except(EXCEPTION_EXECUTE_HANDLER){return false;}
+ }
+ bool observe(const Page &page,unsigned grant){
+  if(!grant||!page.total||page.tag!=grant||!page.count)return false;
+  const Byte *pool=*sites.sprites;
+  if(!pool)return false;
   tag=grant;n=page.count;
   for(int i=0;i<n;i++){
    Cell &c=cells[i];c=page.cells[i];
-   const Byte *p=*sites.sprites+c.slot*88,*layer=sites.layers+c.row*60;
+   const Byte *p=pool+c.slot*88,*layer=sites.layers+c.row*60;
    if(owns[c.slot]||p[0]!=1||p[1]!=c.row||!layer[1]||!layer[2]||layer[3]==1||layer[5]==1)return false;
    // Grid coordinates are stored in the engine's 960x544 virtual canvas.
    // Its draw loop adds the layer translation before centring Y around 272.
@@ -167,6 +175,22 @@ static bool Control(int game,unsigned &tag){
  return ParseControl(lines,game,tag);
 }
 
+// A new script page checks immediately. On a stationary page bound control
+// file polling, including missing/invalid grants, to four reads per second.
+struct GrantCache {
+ bool loaded=false;
+ DWORD checked=0;
+ unsigned page=0,tag=0;
+ unsigned get(int game,unsigned id,DWORD now,bool (*read)(int,unsigned&)=Control){
+  if(!loaded||id!=page||now-checked>=250){
+   unsigned next=0;
+   tag=read(game,next)?next:0;
+   checked=now;page=id;loaded=true;
+  }
+  return tag;
+ }
+};
+
 static Page page{};
 static SRWLOCK lock=SRWLOCK_INIT;
 static unsigned generation=0;
@@ -207,6 +231,14 @@ static int __cdecl Print(int row,int x,int y,int ch,int colour,int flags){
  printing=previous;
  return advance;
 }
+static int SpriteHeight(int slot){
+ __try {
+  const Byte *pool=*sites.sprites;
+  if(!pool)return 0;
+  const Byte *sprite=pool+slot*88;
+  return int(*(const float*)(sprite+0x28)-*(const float*)(sprite+0x24));
+ } __except(EXCEPTION_EXECUTE_HANDLER){return 0;}
+}
 static int __cdecl Allocate(int row,int x,int y,int a,int colour,int font,int u,int v,int w,int h){
  const bool body=printing&&Address(_ReturnAddress())==sites.atlas&&printing->row==row;
  const int slot=allocateGlyph(row,x,y,a,colour,font,u,v,w,h);
@@ -217,8 +249,7 @@ static int __cdecl Allocate(int row,int x,int y,int a,int colour,int font,int u,
  ReleaseSRWLockExclusive(&lock);
  if(body){
   printing->slot=slot;printing->y=y;
-  const Byte *sprite=*sites.sprites+slot*88;
-  printing->h=int(*(const float*)(sprite+0x28)-*(const float*)(sprite+0x24));
+  printing->h=SpriteHeight(slot); // append rejects zero and leaves the game visible
  }
  return slot;
 }
@@ -235,6 +266,8 @@ static Byte ApplyOpacity(int slot,Byte value,Address caller){
 static Byte __cdecl Alpha(int slot){return ApplyOpacity(slot,opacity(slot),Address(_ReturnAddress()));}
 static void Report(const Frame *f,unsigned id){
  static unsigned visible=0,lastPage=0,lastTag=0,serial=0;
+ static DWORD sentAt=0;
+ constexpr int batch=16;
  static int previous=0;
  static Cell last[Capacity];
  if(!f||lastPage!=id||lastTag!=f->tag){
@@ -243,11 +276,16 @@ static void Report(const Frame *f,unsigned id){
  }
  if(!f)return;
  if(!visible){visible=++serial;lastPage=id;lastTag=f->tag;}
- if(previous==f->n&&!std::memcmp(last,f->cells,f->n*sizeof(Cell)))return;
+ // A lost chunk must not leave an otherwise stationary page blank.
+ // Resend all chunks under the same line id so assembly can restart at 0.
+ const DWORD now=GetTickCount();
+ if(previous==f->n&&!std::memcmp(last,f->cells,f->n*sizeof(Cell))&&
+    (f->n<=batch||now-sentAt<500))return;
+ sentAt=now;
  std::memcpy(last,f->cells,f->n*sizeof(Cell));previous=f->n;
- for(int at=0;at<f->n;at+=16){
+ for(int at=0;at<f->n;at+=batch){
   char cells[288]={};int used=0;
-  for(int i=at;i<f->n&&i<at+16;i++){
+  for(int i=at;i<f->n&&i<at+batch;i++){
    const Cell &r=f->cells[i];
    used+=sprintf_s(cells+used,sizeof(cells)-used,"%s%d,%d,%d,%d",i==at?"":";",r.x,r.y,r.w,r.h);
   }
@@ -261,12 +299,14 @@ static int __cdecl Render(int pass){
   return result;
  }
  Frame frame{};
- unsigned grant=0,id;
+ static GrantCache control;
+ unsigned id;
  AcquireSRWLockShared(&lock);
  id=generation;
  const bool pending=page.total&&page.count;
  ReleaseSRWLockShared(&lock);
- if(pending&&Control(sites.game,grant)&&grant){
+ const unsigned grant=pending?control.get(sites.game,id,GetTickCount()):0;
+ if(grant){
   AcquireSRWLockShared(&lock);
   if(generation==id&&frame.prepare(page,grant))presenting=&frame;
   ReleaseSRWLockShared(&lock);
