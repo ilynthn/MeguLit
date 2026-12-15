@@ -7,8 +7,9 @@ test('the desktop host retires other installations once it owns its own folder',
  assert.match(rs,/pub fn retire_other_installations/);assert.match(rs,/name!="megulit\.exe"/);assert.match(rs,/send\(dir,"exit"\)/);
  assert.match(main,/Owner\(lease\)\)=>\{if control\.is_none\(\)&&std::env::var\("MEGULIT_SIDE_BY_SIDE"\)[^{]*\{single_instance::retire_other_installations\(&root\);\}/);
 });
-test('the bridge ends foreign bridges, retries the keys and reports them',()=>{
+test('the second bridge reports busy hotkeys and acquires them after release',()=>{
  const cs=read('native/GalWindowBridge.cs'),js=read('core/gal-native.cjs');
- assert.match(cs,/static int EndForeignBridges\(\)/);assert.match(cs,/File\.Exists\(System\.IO\.Path\.Combine\(root,"MeguLit\.exe"\)\)/);
+ assert.match(cs,/HotkeyTakenTick\(noHotkeys\)/);
+ assert.match(cs,/DateTime\.UtcNow>=nextHotkeyTry\)\{nextHotkeyTry=DateTime\.UtcNow\.AddSeconds\(2\);HotkeysApplied\(/);
  assert.match(cs,/type="hotkeyState"/);assert.match(js,/message\.type==='hotkeyState'/);
 });

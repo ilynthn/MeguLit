@@ -6,7 +6,7 @@
  const tools=window.MeguLitGameProfile,session=new tools.Session(),owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),pick=tools.pick;
  const send=m=>{if(m.type==='gameStyleConfirm')awaitSaveReply();try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const lex={
-  zh:{saved:'已保存 · {time}',preview:'预览中 · 还没保存',unsaved:'本作品还没保存设置',unbound:'绑定游戏后可按作品保存设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
+  zh:{saved:'已保存 · {time}',preview:'预览中 · 未保存',unsaved:'本作品还没保存设置',unbound:'绑定游戏后可按作品保存设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
    firstRun:'请先从标题画面开一个新存档（Start / New Game），随意推进几句对话，让 MeguLit 自动捕捉文本并同步内嵌。捕捉结果会自动保存到这部作品的设置里，以后启动就不用再这样做了，直接读档也能自动内嵌',gotIt:'知道了',unknown:'当前作品',cancel:'取消修改目前的新设置',
    save:'保存本作品设置',saving:'正在保存…',failed:'保存失败，新设置仍在预览，可重试',history:'历史设置记录（最近 7 次保存）',empty:'还没有保存记录',current:'当前已保存',restore:'预览此记录',historyPreview:'已载入历史设置供预览，确认后保存；取消可恢复载入前的设置',
    automatic:'新作品自动校准，已有作品自动载入保存设置',sync:'校准当前句',textSync:'仅校准文字',positionSync:'仅校准位置',waiting:'等待游戏正文',waitingSource:'尚未读到正文，先推进一句；仍无正文时可重新选取文本流，或手动调整',revealing:'正在准备原文，若本句已被隐藏，请推进一句',
@@ -16,7 +16,7 @@
    positionReady:'已按当前句调整固定位置',noSource:'本作品尚无引擎坐标，仍可校准固定位置或拖动文本框',needMap:'本作品坐标已收到，校准后会自动跟随',following:'正在跟随本作品的引擎坐标',ready:'本作品的坐标映射已校准',hint:'当前句可测时直接校准字号、字距、行距、颜色和位置；纵向两色渐变为估测，字体可选游戏文件或系统字体',
    notSaved:'预览不会覆盖已保存设置，确认后请保存',importText:'文字外观导入',importPosition:'位置与换行导入',importPick:'选择本机已保存的作品…',importSave:'保存',importNone:'本机还没有其他已保存的作品',importPreview:'已导入「{source}」的{part}供预览，保存只写入当前作品，取消可恢复',
    partText:'文字外观',partPosition:'位置与换行',importMissing:'没有找到该作品的设置',saveUnconfirmed:'未收到保存结果，新设置仍在预览，可重试'},
-  en:{saved:'Saved · {time}',preview:'Previewing · not saved yet',unsaved:'Nothing saved for this game yet',unbound:'Bind a game to save settings for it',
+  en:{saved:'Saved · {time}',preview:'Previewing · not saved',unsaved:'Nothing saved for this game yet',unbound:'Bind a game to save settings for it',
    firstRunTitle:'New-game tip for {game}',firstRunCount:'Shown at launch {n} of 5 for this game · turn it off under Settings › Reading records',firstRun:'Start a new save from the title screen (Start / New Game) and advance a few lines so MeguLit can capture the text and sync the embedding. The result is saved to this game\u2019s settings automatically: next time you can simply load a save and embedding works right away',
    gotIt:'Got it',unknown:'this game',cancel:'Discard the current changes',save:'Save settings for this game',saving:'Saving…',failed:'Save failed; the new settings remain a preview. Retry',
    history:'Saved history (last 7 saves)',empty:'No saved history yet',current:'Current saved settings',restore:'Preview this version',historyPreview:'Previewing a saved version. Save to keep it or discard to restore the previous settings',
@@ -325,7 +325,7 @@
    wire(dialog);const h=dialog.querySelector('.megulit-menu-header h3');let status=h?.querySelector('[data-calibration-current]');if(h&&!status){status=document.createElement('span');
     status.dataset.calibrationCurrent='';status.dataset.noI18n='';h.append(status);}
    if(status){const label=dirty()?t('preview'):session.key?session.savedAt?t('saved',{time:shortDate(session.savedAt)}):t('unsaved'):t('unbound');if(status.textContent!==label)status.textContent=label;
-    status.dataset.preview=String(dirty());status.dataset.state=dirty()?'preview':session.key?session.savedAt?'saved':'unsaved':'unbound';}
+    status.dataset.preview=String(dirty());status.dataset.state=dirty()?'preview':session.key?session.savedAt?'saved':'unsaved':'unbound';b.paintBoundWindow?.();}
    const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;/* 只在有还没保存的改动时出现：没改过就没有可取消的东西 */cancel.hidden=!dirty()&&!saving;
     }
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');
@@ -383,7 +383,7 @@
  const style=document.createElement('style');style.textContent=`
  .megulit-menu-header h3{flex-wrap:wrap!important;align-items:center!important;gap:4px 10px!important}
  [data-calibration-current]{flex:1;min-width:160px;font-size:11px!important;font-weight:400!important;letter-spacing:0;line-height:1.55;color:var(--theme-textSecondary,#aaa);overflow-wrap:anywhere}
- [data-calibration-current][data-preview=true]{color:var(--megulit-picture-accent,var(--theme-primary,#e0495a))}
+ [data-calibration-current][data-preview=true]{color:var(--theme-text,#e8e9ec)}
  /* Window-sized containers never draw a focus ring (user, 2026-11-09): Alt+T is a keyboard action, so Chromium drew a
     light-blue focus-visible ring on a container as large as the reader window; the window only shows its hit regions,
     so the ring's top edge appeared as a blue line above the new-game tip, or above the menu dragged to the top. */
