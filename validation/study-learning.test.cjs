@@ -231,6 +231,38 @@ test('an unconfigured drag selection never contacts an automatic translation pro
   assert.equal(result.replies[0].args[1].text,'');
   assert.equal(result.replies[0].args[2],'');
 });
+test('only a Japanese lookup renders Weblio when the upper language changes in the same reader',async t=>{
+  const reader=readerFor('en');
+  t.mock.method(runtime,'learning',()=>({request:async(command,{text})=>command==='lookup_at_position'
+    ?{start:0,end:2,surface:text,entries:[{spellings:[text],readings:['ぎんこう'],definitions:['银行']}]}
+    :[]}));
+  const rig=await require('./helpers/study-reader.cjs').openReader(t,r=>{
+    if(r.type==='learningRequest')return reader.message(r);
+    return {replies:[]};
+  });
+  if(!rig)return;
+  const {page,send,calls,errors}=rig;
+  const card=page.locator('.megulit-selection-card');
+  const counts={};
+  let hookSequence=0;
+  for(const [tag,text] of [['ja','銀行'],['en','ran'],['ko','먹었어요'],['zh','银行'],['zh-Hant','銀行'],['ja-JP','銀行']]){
+    const languages=runtime.launchChoice.languages=[tag,tag.startsWith('ja')?'en':'ja'];
+    const studyLine=reader.studyLine={original:text,text,languages,displayLanguage:tag,hookSequence:++hookSequence,
+      assist:{text:tag.startsWith('ja')?'bank':'訳文',source:'script'}};
+    await send({hookSource:text,hookActive:true,hookSequence,hookSourceOrigin:'hook',hookRecovering:true,studyLine});
+    await page.waitForFunction(n=>window.__megulitChinese.studyLine?.hookSequence===n,hookSequence,{timeout:4000});
+    await page.locator('.megulit-hook-reader .sentence-text .char-token').first().click({timeout:4000});
+    await card.locator('.megulit-word-heading strong').waitFor({timeout:4000});
+    const buttons=card.locator('button').filter({hasText:/^Weblio$/});
+    counts[tag]=await buttons.count();
+    assert.equal(await card.locator('.megulit-weblio').count(),counts[tag]);
+    if(tag.startsWith('ja'))assert.ok(await buttons.isVisible());
+    await card.locator('header button').first().click({timeout:2500});
+  }
+  assert.deepEqual(counts,{ja:1,en:0,ko:0,zh:0,'zh-Hant':0,'ja-JP':1});
+  assert.equal(calls.some(c=>c.action==='weblio'),false);
+  assert.deepEqual(errors,[]);
+});
 test('real reader annotates only the upper line, opens its local entry and isolates same-text lookups by language',async t=>{
   const reader=readerFor('en');
   const allowed=new Set(['word','load','prefetch','speak']);
