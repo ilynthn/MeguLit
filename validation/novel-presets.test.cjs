@@ -292,7 +292,7 @@ test('Bestdori! 同名不同话不能串配，按两端都公开的图片编号�
   assert.ok(f.requests.filter(url => url.includes('/assets/')).every(url => url.endsWith('/comic_2.png')));
 });
 
-function hidden(f, page) {
+function hidden(f, page, settled) {
   const launches = [];
   f.ctx.web.browserBinary = () => 'fixture';
   f.ctx.web.startBrowser = async (_, args, options) => {
@@ -302,8 +302,13 @@ function hidden(f, page) {
       takeDownloads: async () => {}, on() {}, onExit() {}, exited: () => false, close: async () => {},
       navigate: async value => { url = value; },
       evaluate: async script => {
-        if (script.startsWith('document.readyState')) return true;
+        if (script.startsWith('document.readyState') || script === 'true') return true;
         if (script.includes('#challenge-form')) return false;
+        if (settled && script.includes('performance.timeOrigin')) return settled(new URL(url), script);
+        if (settled && new URL(url).pathname === '/user/page_direct') {
+          assert.ok(script.includes('location.href === "https://www.twmanga.com/comic/chapter/boat/0_3.html"'));
+          return page(new URL(url));
+        }
         assert.ok(script.includes('location.href === ' + JSON.stringify(url)));
         return page(new URL(url));
       },
@@ -505,4 +510,68 @@ test('直链 EPUB 中断后 fast-download 只请求剩余区间，拒绝超限�
   f.ctx.web.requestStream = async () => Object.assign(Readable.from([]), { statusCode: 302,
     headers: { location: 'https://cdn.example.org.invalid/file' } });
   await assert.rejects(get(f.ctx), /BOOK_SITE_DOWNLOAD_LINK/);
+});
+
+test('包子漫画从主站等到阅读页稳定，按话号找繁中译本，重叠分页只取一次', async t => {
+  const f = fixture(t, url => {
+    if (url.hostname !== 's1.bzcdn.net') throw Error('offline');
+    return Buffer.from('RIFF0000WEBP' + url.pathname).toString('base64');
+  });
+  const pages = n => 'https://s1.bzcdn.net/scomic/boat/0/4-ab/' + n + '.jpg';
+  const link = id => '?comic_id=boat&section_slot=0&chapter_slot=' + id;
+  const visited = [];
+  let stamps = 0;
+  const launches = hidden(f, url => {
+    visited.push(url.hostname + url.pathname);
+    if (url.hostname === 'www.mangacopy.com') return [];
+    if (url.pathname === '/search') {
+      assert.equal(url.searchParams.get('q'), '星與舟');
+      return [{ title: '星與舟', series: 'boat' }];
+    }
+    if (url.pathname === '/comic/boat') return { title: '星與舟',
+      links: [[link(3), '第02話'], [link(3), '第02話'], [link(4), '第03話'], [link(5), '插圖']] };
+    if (url.pathname === '/user/page_direct') {
+      assert.equal(url.search, link(3));
+      return { page: 1, total: 2, urls: [pages(1), pages(2)] };
+    }
+    assert.equal(url.pathname, '/comic/chapter/boat/0_3_2.html');
+    return { page: 2, total: 2, urls: [pages(2), pages(3)] };
+  }, (url, script) => {
+    assert.ok(script.includes('responseStatus === 200'));
+    if (++stamps === 1) throw Error('Execution context was destroyed.');
+    if (stamps === 2) return null;
+    return 'stable';
+  });
+  await f.call('accept');
+  f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('ja','星と舟 第2話','ja','a.cbz',1)").run();
+  const hits = await f.find('ja');
+  assert.deepEqual(hits.items.map(i => i.title), ['星與舟 第2話']);
+  const done = await f.download(hits.items[0]);
+  assert.equal(done.readPair, 'ja');
+  assert.ok(launches.every(visible => visible === false));
+  assert.deepEqual(visited.filter(v => !v.startsWith('www.mangacopy.com')), [
+    'www.baozimh.com/search', 'www.baozimh.com/comic/boat', 'www.baozimh.com/user/page_direct',
+    'www.twmanga.com/comic/chapter/boat/0_3_2.html',
+  ]);
+  assert.deepEqual(f.requests.filter(u => u.includes('bzcdn.net')), [pages(1), pages(2), pages(3)]);
+  const pictures = require('../services/novel/picture-pages.cjs');
+  assert.equal((await pictures.page(f.ctx, done.bookId)).count, 3);
+  assert.equal((await pictures.page(f.ctx, done.bookId, 1)).mime, 'image/webp');
+});
+
+test('包子漫画不接受断号图片、跨作品图片或冒充图床的域名', async t => {
+  const f = fixture(t, () => { throw Error('不应下载'); });
+  const site = require('../services/novel/source/presets.json').find(s => s.id === 'baozimh');
+  const adapter = require('../services/novel/source/baozimh.cjs');
+  const first = 'https://s1.bzcdn.net/scomic/boat/0/4-ab/1.jpg';
+  let next;
+  hidden(f, () => ({ page: 1, total: 1, urls: [first, next] }), () => 'stable');
+  const images = () => adapter.images(site, { series: 'boat', id: '3' }, f.ctx);
+  next = first.replace('1.jpg', '3.jpg');
+  await assert.rejects(images(), /NOVEL_VOLUME_INCOMPLETE/);
+  next = first.replace('boat', 'foreign');
+  await assert.rejects(images(), /NOVEL_PARSE_FAILED/);
+  next = first.replace('bzcdn.net', 'bzcdn.net.invalid');
+  await assert.rejects(images(), /NOVEL_PARSE_FAILED/);
+  assert.deepEqual(f.requests, []);
 });

@@ -109,7 +109,8 @@ async function find(ctx, anchor) {
   const search = async site => {
     // 检索保留原文（例如「の」），归一化后的 key 只用于本机核对
     const queries = serial(site) && book.preset?.ncode ? [book.preset.ncode] :
-      [...new Set(names(book).map(n => kind === 'comic' ? comic.comicTitle(n, { keepName: true }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
+      [...new Set(names(book).map(n => kind === 'comic' ?
+        comic.comicTitle(n, { keepName: true, traditional: site.id === 'baozimh' }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
     const own = book.preset?.source === site.id ? book.preset : null;
     const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: own?.series, workId: own?.workId } : { author: book.author };
     for (const query of ref.series || ref.workId ? [queries[0] || ''] : queries) {

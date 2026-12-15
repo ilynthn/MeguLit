@@ -155,13 +155,14 @@ async function comicBytes(site, item, ctx, report) {
   const files = [];
   let received = 0;
   for (const image of urls) {
-    const ext = image.split('.').pop();
     const data = await get(image, 'image');
     if (!(data[0] === 255 && data[1] === 216 && data[2] === 255) &&
         !data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
         !(data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP')) throw Error('NOVEL_PARSE_FAILED');
     received += data.length;
     if (received > 96 * 1024 ** 2) throw Error('NOVEL_FILE_TOO_LARGE');
+    // 包子漫画的 jpg 地址也会提供 WebP。其它书源保留原文件名，避免旧 CBZ 的去重哈希改变。
+    const ext = site.id === 'baozimh' ? require('../library.cjs').imageExt(data).slice(1) : image.split('.').pop();
     files.push({ name: String(files.length + 1).padStart(4, '0') + '.' + ext, data });
     report({ phase: 'downloading', received, step: files.length + '/' + urls.length });
   }

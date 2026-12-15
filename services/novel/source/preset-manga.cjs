@@ -10,7 +10,7 @@ async function works() {
     for (const a of document.links) {
       const path = /^\/(?:manga|comic)\/([\w-]+)\/?$/.exec(a.pathname);
       if (!path || a.origin !== location.origin) continue;
-      const title = a.querySelector('p.twoLines')?.title || a.querySelector('img')?.alt || a.innerText.trim();
+      const title = a.querySelector('p.twoLines')?.title || a.querySelector('img')?.alt || a.title || a.innerText.trim();
       if (title && title.length < 200 && !rows.has(path[1])) rows.set(path[1], { series: path[1], title });
     }
     if (rows.size) return [...rows.values()].slice(0, 200);
@@ -61,18 +61,19 @@ function directory(data, raw, series) {
 
 async function browse(site, ctx, query, page, anchor) {
   const raw = site.id === 'rawkuma';
+  const baozi = site.id === 'baozimh';
   return withPages(site, ctx, async read => {
     let series = anchor?.series;
     if (!series) {
       const path = raw ? '/library/?the_page=' + (page + 1) + '&search_term=' + encodeURIComponent(query) :
-        query ? '/search?q=' + encodeURIComponent(query) : '/comics';
+        query ? '/search?q=' + encodeURIComponent(query) : baozi ? '/' : '/comics';
       const items = (await read(path, works)).filter(i => slug.test(i.series) && typeof i.title === 'string');
       if (!anchor) return { items, more: raw && items.length >= 20 };
       series = items.find(i => key(i.title) === key(query))?.series;
     }
     if (!slug.test(series || '')) return { items: [] };
-    const data = await read(raw ? '/manga/' + series + '/' : '/comic/' + series, chapters);
-    const items = directory(data, raw, series);
+    const items = baozi ? await require('./baozimh.cjs').chapters(read, series) :
+      directory(await read(raw ? '/manga/' + series + '/' : '/comic/' + series, chapters), raw, series);
     if (anchor.chapter != null) return { items: items.filter(i => i.chapter === anchor.chapter) };
     return { items: items.slice(page * 20, page * 20 + 20), more: items.length > (page + 1) * 20 };
   });
@@ -102,6 +103,7 @@ async function copyPages() {
 }
 
 async function images(site, item, ctx) {
+  if (site.id === 'baozimh') return require('./baozimh.cjs').images(site, item, ctx);
   const raw = site.id === 'rawkuma';
   const route = raw ? '/manga/' + item.series + '/' + item.id + '/' : '/comic/' + item.series + '/chapter/' + item.id;
   const urls = await withPages(site, ctx, read => read(route, raw ? rawPages : copyPages));
