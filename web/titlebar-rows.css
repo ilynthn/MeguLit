@@ -1,41 +1,63 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* syncTopTabs 已经用 hidden 表示书架并入作品库；沿用这个状态，切回旧版就完整恢复原有顶栏。
-   12 栏，第一栏放品牌和前进后退，两行文字从第二栏同一条线开始。右上留给下载、个人主页和窗口操作。 */
+   版式（4px 单位）：标志占两行高度做刊头，左缘落在页边线 --nav-m；两行从同一条起始线 --nav-a 开始。
+   第一行 32px 是窗口拖动区，像系统菜单栏一样矮而安静（12px 无衬线、次要色）；
+   第二行 48px 先放前进后退，再放主导航（17px 粗无衬线）。主次靠字号、字重和明度分，不靠线和框。
+   选中标记沿用原来的星芒、亮光和中间亮向两边暗的底线，只改它所在的位置。 */
+:root {
+  /* 导航和密集列表用的无衬线：拉丁字形走 Segoe UI，汉字按界面语言落到系统的黑体。标题仍用衬线。 */
+  --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Yu Gothic UI", sans-serif;
+}
+:root:lang(ja), :root [lang|="ja"] {
+  --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
+}
 :root:has(#app > .app-frame > .titlebar .top-tabs-main > [data-route="novel"][hidden]) {
-  --titlebar-height: 88px;
+  --titlebar-height: 80px;
   & #app > .app-frame > .titlebar {
-    --nav-inset: 16px;
+    --nav-m: 12px;
+    --nav-logo-h: 36px;
+    --nav-a: 128px;
     --nav-pad: 12px;
-    --logo-x: calc(var(--nav-inset) + 36px);
+    --logo-x: calc(var(--nav-m) + 44px);
     --nav-accent: var(--gold-accent, #edb56e);
+    /* 全站 body 后代都用 var(--g-zh) 强制衬线；在顶栏这层换掉变量，按钮里的 span 也一起换成无衬线 */
+    --g-zh: var(--nav-sans);
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: 40px 48px;
+    grid-template-columns: var(--nav-a) minmax(0, 1fr) auto;
+    grid-template-rows: 32px 48px;
     align-items: center;
     gap: 0 !important;
     padding: 0;
     & .brand-logo {
-      grid-area: 1 / 1;
-      width: 72px;
-      height: 32px !important;
+      grid-area: 1 / 1 / 3 / 2;
+      align-self: center;
+      justify-self: start;
+      width: auto;
+      height: var(--nav-logo-h) !important;
+      margin: 0 0 0 var(--nav-m);
       object-fit: contain;
-      margin: 4px 0 0 var(--nav-inset);
+      object-position: left center;
     }
     & > .nav-history {
-      grid-area: 2 / 1;
+      grid-area: 2 / 2;
+      align-self: start;
       display: flex;
-      justify-content: space-between;
-      width: 72px;
-      height: 32px;
-      gap: 0;
-      margin: 0 0 8px var(--nav-inset) !important;
+      gap: 4px;
+      width: max-content;
+      height: 28px;
+      margin: 8px 0 0 !important;
       padding: 0 !important;
       background: transparent;
+      /* 箭头笔画在 28px 按钮里离左缘约 12px，左移让笔画和第一行文字落在同一条线上 */
+      translate: -12px 0;
+      z-index: 2;
     }
-    & .nav-step { width: 32px; height: 32px; border-radius: 50%; }
+    & .nav-step { width: 28px; height: 28px; border-radius: 50%; }
     & .nav-step svg { width: 20px; height: 20px; }
     & .titlebar-end {
-      grid-area: 1 / 2 / 2 / -1;
+      grid-area: 1 / 2 / 2 / 4;
+      display: flex;
+      height: 32px;
       margin: 0;
       align-items: center;
       min-width: 0;
@@ -43,53 +65,85 @@
     & .top-tabs { margin: 0 !important; gap: 0 !important; }
     & .top-tab { flex: none; padding-inline: var(--nav-pad) !important; white-space: nowrap; }
     & .top-tab:focus-visible, & .nav-step:focus-visible { outline: 1px solid var(--nav-accent); outline-offset: -4px; }
-    & .top-tabs-util { flex: 1; min-width: 0; }
-    & .top-tabs-util .top-tab { min-width: 0; font-size: 13px; line-height: 20px; }
+    & .top-tabs-util { flex: 1; min-width: 0; height: 32px; margin-left: -8px !important; }
+    & .top-tabs-util .top-tab {
+      min-width: 0;
+      height: 32px;
+      padding-inline: 8px !important;
+      font: 400 12px/32px var(--nav-sans) !important;
+      letter-spacing: .04em;
+      color: color-mix(in srgb, var(--t2, #b39b8d) 88%, transparent);
+    }
+    & .top-tabs-util .top-tab:hover { color: var(--t1, #f1e0d2); }
+    & .top-tabs-util .top-tab[aria-current="page"] { color: var(--t1, #f1e0d2); }
     & .top-tabs-util::after, & .top-sep { display: none; }
     & .top-tabs-util .dl-entry { order: 1; margin-left: auto; padding-inline: 8px !important; }
-    & .top-me { margin: 0 24px 0 12px !important; }
-    & .window-actions { gap: 0; }
-    & .window-action { width: 44px; }
+    & .top-me {
+      height: 24px;
+      gap: 8px;
+      margin: 0 16px 0 8px !important;
+      padding: 0 12px 0 4px;
+      border-color: transparent;
+      background: transparent;
+      color: color-mix(in srgb, var(--t2, #b39b8d) 88%, transparent);
+      font: 400 12px/24px var(--nav-sans);
+      letter-spacing: .04em;
+    }
+    & .top-me:hover { border-color: color-mix(in srgb, var(--t2, #b39b8d) 30%, transparent); color: var(--t1, #f1e0d2); }
+    & .top-me .leaderboard-avatar { width: 20px; height: 20px; }
+    & .window-actions { gap: 0; height: 32px; }
+    & .window-action { width: 44px; height: 32px; }
     & .top-tabs-main {
-      grid-area: 2 / 2 / 3 / -1;
+      grid-area: 2 / 2 / 3 / 3;
+      align-self: stretch;
+      align-items: stretch;
+      margin-left: 60px !important;
       mask-image: none;
-      gap: 8px !important;
     }
     & .top-tabs-main .top-tab {
-      padding-block: 0 8px;
-      font: 600 18px/24px var(--mgc-serif, serif);
-      letter-spacing: .02em;
+      height: 48px;
+      padding-block: 8px 16px;
+      font: 700 17px/24px var(--nav-sans) !important;
+      letter-spacing: .04em;
     }
-    & .top-tabs-main [data-route="leaderboard"] { margin-left: 16px; }
-    /* 原来的星芒、亮光和底线保留在主导航下沿，选择工具页时整体移到第一行。 */
+    & .top-tabs-main [data-route="leaderboard"] { margin-left: 24px; }
+    & #bar-tools { grid-area: 2 / 3; align-self: center; margin-right: 16px; }
+    /* 星芒、亮光和底线跟着主导航留在第二行下沿；当前页是第一行的工具、设置、关于时整套移到第一行文字下面。 */
     & .tab-ink { height: 48px; }
     &:has(.top-tabs-util [aria-current="page"]) {
-      & .tab-ink { bottom: 48px; height: 40px; }
+      & .tab-ink { bottom: 48px; height: 32px; }
       & .tab-ink::before {
+        height: 24px;
         border-bottom: 1px solid;
         border-image: linear-gradient(to right, transparent, color-mix(in srgb, var(--nav-accent) 44%, transparent), transparent) 1;
       }
-      & .tab-ink::after { bottom: 3px; }
+      & .tab-ink::after { bottom: 0; width: 4px; height: 4px; left: -2px; }
     }
     @media (max-width: 1120px) {
-      --nav-inset: 8px;
+      --nav-logo-h: 32px;
+      --nav-a: 112px;
       --nav-pad: 8px;
-      --logo-x: calc(var(--nav-inset) + 32px);
-      & .brand-logo, & > .nav-history { width: 64px; }
-      & .top-tabs-main .top-tab { font-size: 16px; }
-      & .top-me { margin-inline: 8px 16px !important; }
+      --logo-x: calc(var(--nav-m) + 36px);
+      & .top-tabs-main { margin-left: 56px !important; }
+      & .top-tabs-main .top-tab { font-size: 14px !important; }
+      & .top-me { margin-inline: 4px 8px !important; }
       & .window-action { width: 40px; }
     }
     @media (max-width: 880px) {
-      --nav-inset: 8px;
-      --nav-pad: 4px;
-      & .brand-logo, & > .nav-history { width: 56px; }
-      & .nav-step { width: 28px; }
+      --nav-m: 8px;
+      --nav-logo-h: 28px;
+      --nav-a: 88px;
+      --nav-pad: 8px;
+      --logo-x: calc(var(--nav-m) + 32px);
+      & .top-tabs-util .top-tab { padding-inline: 4px !important; }
+      & .top-tabs-util { margin-left: -4px !important; }
       & .top-tabs-util, & .top-tabs-main { overflow-x: auto; scrollbar-width: none; }
-      & .top-tabs-main { gap: 4px !important; }
-      & .top-tabs-main [data-route="leaderboard"] { margin-left: 4px; }
-      & .top-me { margin-inline: 4px 8px !important; }
+      & .top-tabs-main { margin-left: 52px !important; }
+      & .top-tabs-main [data-route="leaderboard"] { margin-left: 8px; }
+      & .top-me { margin-inline: 4px !important; }
       & .window-action { width: 32px; }
     }
   }
 }
+/* 亮色主题给前进后退垫过一块底；两行版里它和主导航同一行，去掉底色，深浅主题一致（theme-light.css 那条带 !important） */
+html:not(#tb1):not(#tb2):not(#tb3) body:has(.top-tabs-main > [data-route="novel"][hidden]) .titlebar > .nav-history { background: transparent !important; }
