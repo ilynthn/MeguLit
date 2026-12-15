@@ -21,13 +21,24 @@ mkdir "$stage/source"
 git -C "$repo" archive --format=tar HEAD | tar -xf - -C "$stage/source"
 source_dir="$stage/source"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$stage/target}"
-(cd "$source_dir/desktop" && cargo build --release --locked --features custom-protocol --bin megulit)
+features=custom-protocol
+name='MeguLit Dev'
+identifier=app.megulit.developer
+if [[ ${MEGULIT_MACOS_RELEASE:-0} == 1 ]]; then
+  features+=,macos-release
+  name=MeguLit
+  identifier=app.megulit
+fi
+(cd "$source_dir/desktop" && cargo build --release --locked --features "$features" --bin megulit)
 app="$stage/MeguLit.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 payload="$app/Contents/Resources/MeguLit"
 bash "$source_dir/tools/macos/stage-shell.sh" "$CARGO_TARGET_DIR/release/megulit" "$payload" --wine
 bash "$source_dir/tools/macos/stage-dev-runtime.sh" "$payload" "$pe"
 cp "$source_dir/docs/macos-wine.md" "$app/Contents/Resources/"
+if [[ "$name" == MeguLit ]]; then
+  cp "$source_dir/tools/macos/MeguLit-macOS-Install.md" "$app/Contents/Resources/"
+fi
 mv "$payload/megulit" "$app/Contents/MacOS/MeguLit"
 rmdir "$payload/validation"
 cp "$node_license" "$payload/runtime/NODE-LICENSE.txt"
@@ -37,8 +48,8 @@ plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
 plutil -insert CFBundlePackageType -string APPL "$plist"
 plutil -insert CFBundleInfoDictionaryVersion -string 6.0 "$plist"
-plutil -insert CFBundleIdentifier -string app.megulit.developer "$plist"
-plutil -insert CFBundleName -string 'MeguLit Dev' "$plist"
+plutil -insert CFBundleIdentifier -string "$identifier" "$plist"
+plutil -insert CFBundleName -string "$name" "$plist"
 plutil -insert CFBundleExecutable -string MeguLit "$plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$plist"
 plutil -insert CFBundleVersion -string "$version" "$plist"
@@ -47,4 +58,5 @@ plutil -lint "$plist"
 # mkdir reserves a fresh name even if two builders used the same destination.
 mkdir "$out"
 mv "$app/Contents" "$out/"
-echo "Built developer app: $out"
+codesign --force --deep --sign - "$out"
+echo "Built $name: $out"

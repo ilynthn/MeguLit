@@ -22,7 +22,7 @@ export function mergeGithub(snapshot, release) {
   const same = snapshot?.label === label;
   return {
     label, tag: release.tag_name, published: release.published_at, page: release.html_url,
-    notes: same ? snapshot.notes : null,
+    notes: same ? snapshot.notes : null, macos: same ? snapshot.macos : undefined,
     setup: asset ? { name, size: asset.size, sha256: asset.digest.slice(7).toLowerCase(), github: asset.browser_download_url } : null,
   };
 }
@@ -38,6 +38,38 @@ export function downloadSources(latest, mirror = MIRROR) {
     out.push({ id: 'github', url: gh });
   }
   return out;
+}
+
+// The macOS builds in latest.json (`macos.arm64`, `macos.intel`, `macos.install`). Missing or malformed entries come
+// back as null, so a release without macOS builds shows them as unavailable instead of breaking the page.
+export function macDownloads(release) {
+  const m = release?.macos;
+  const https = u => typeof u === 'string' && /^https:\/\/[^\s]+$/.test(u);
+  const build = b => (b && https(b.url) ? { name: String(b.name || ''), size: Number(b.size) || 0, sha256: String(b.sha256 || ''), url: b.url } : null);
+  return { arm64: build(m?.arm64), intel: build(m?.intel), install: https(m?.install?.url) ? m.install.url : null };
+}
+
+// Which system the visitor is on: 'mac', 'windows' or 'other'. iPadOS reports itself as a Mac but has a touch screen.
+export function detectOs(nav = {}) {
+  const hint = String(nav.userAgentData?.platform || '').toLowerCase();
+  if (hint) return hint === 'macos' ? 'mac' : hint === 'windows' ? 'windows' : 'other';
+  const ua = `${nav.platform || ''} ${nav.userAgent || ''}`;
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return 'other';
+  if (/Mac/i.test(ua)) return (nav.maxTouchPoints || 0) > 1 ? 'other' : 'mac';
+  if (/Win/i.test(ua)) return 'windows';
+  return 'other';
+}
+
+// Apple silicon or Intel from the browser's architecture hint ('arm' / 'x86') or the WebGL renderer name.
+// Safari reports only "Apple GPU" on both kinds, so that stays unknown (null).
+export function macArch({ architecture, renderer } = {}) {
+  const a = String(architecture || '').toLowerCase();
+  if (a === 'arm') return 'arm64';
+  if (a === 'x86') return 'intel';
+  const r = String(renderer || '');
+  if (/Apple M\d/i.test(r)) return 'arm64';
+  if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return 'intel';
+  return null;
 }
 
 export function formatSize(bytes, lang = 'zh') {

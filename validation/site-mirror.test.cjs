@@ -139,11 +139,40 @@ test('the generated website snapshot and live data select the EXE without borrow
  assert.equal(site.downloadSources(site.installerDownload(snapshot))[0].id, 'proxy');
 });
 
-test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub’s SHA-256', async t => {
+const macNames = ['MeguLit-macOS-ARM64.zip', 'MeguLit-macOS-Intel.zip', 'MeguLit-macOS-Install.md', 'SHA256SUMS-macOS.txt'];
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const macAssets = () => macNames.map(name => ({
+ name, size: name.length, digest: 'sha256:' + sha(name),
+ browser_download_url: 'https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/' + name,
+}));
+
+test('latest.json adds verified Mac links without changing Windows fields or download sources', async () => {
+ const m = await load('site/mirror/src/release.mjs');
+ const site = await load('site/public/assets/js/core.mjs');
+ const win = release().assets[0], mac = macAssets();
+ const shape = assets => m.shapeLatest(release({assets: [...assets, win]}), win, SHA_A);
+ const old = shape([]);
+ assert.ok(!('macos' in old));
+ assert.deepEqual(shape(mac.slice(0, 1)), old);
+ assert.deepEqual(shape([{...mac[0], digest:null}, ...mac.slice(1)]), old);
+ const mixed = JSON.parse(JSON.stringify(shape(mac)));
+ const {macos, ...unchanged} = mixed;
+ assert.deepEqual(unchanged, old);
+ assert.deepEqual(site.downloadSources(mixed), site.downloadSources(old));
+ const link = name => 'https://dl.megulit.com/files/' + sha(name) + '/' + name;
+ const zip = name => ({name, size:name.length, sha256:sha(name), url:link(name)});
+ assert.deepEqual(macos, {arm64:zip(macNames[0]), intel:zip(macNames[1]), install:{url:link(macNames[2])}});
+ const stable = release({assets:[win,...mac]});
+ assert.equal(m.syncDecision(old, stable).metaOnly, true);
+ assert.equal(m.syncDecision(mixed, stable).reason, 'same');
+ assert.equal(m.syncDecision(mixed, release()).metaOnly, true);
+ assert.equal(m.syncDecision(mixed, release({assets:[win, ...mac.map(a => a === mac[2] ? {...a,digest:'sha256:'+SHA_B} : a)]})).metaOnly, true);
+});
+
+async function mirrorFixture(t) {
  const worker = (await load('site/mirror/src/index.mjs')).default;
  const zipBytes = 'update ZIP';
  const setupBytes = 'setup EXE';
- const sha = bytes => createHash('sha256').update(bytes).digest('hex');
  const r = release();
  r.assets[0] = { ...r.assets[0], size: zipBytes.length, digest: 'sha256:' + sha(zipBytes) };
  const name = 'MeguLit-v1.2.8-win-x64-setup.exe';
@@ -151,6 +180,7 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
  r.assets.push({ name, size: setupBytes.length, digest: 'sha256:' + sha(setupBytes), browser_download_url: url });
  const privateFile = `files/${SHA_B}/MeguLit-macOS-Intel.zip`;
  const objects = new Map([[privateFile, 'private ZIP']]);
+ const metadata = new Map();
  const bucket = {
   get: async (key, options) => {
    const value = objects.get(key);
@@ -159,15 +189,17 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
    const range = options?.range?.get('range') === 'bytes=0-4' ? { offset: 0, length: 5 } : undefined;
    return {
     body: range ? value.slice(0, range.length) : value, size: value.length, range, httpEtag: '"file"',
-    writeHttpMetadata: headers => headers.set('content-type', 'application/vnd.microsoft.portable-executable'),
+    customMetadata: metadata.get(key)?.customMetadata,
+    writeHttpMetadata: headers => headers.set('content-type', metadata.get(key)?.httpMetadata.contentType),
    };
   },
-  head: async key => objects.has(key) ? { size: objects.get(key).length } : null,
+  head: async key => objects.has(key) ? { size: objects.get(key).length, customMetadata:metadata.get(key)?.customMetadata } : null,
   put: async (key, value, options) => {
    if (typeof value !== 'string') {
     value = await new Response(value).text();
     if (sha(value) !== options.sha256) throw new Error('R2 SHA mismatch');
    }
+   metadata.set(key, options);
    objects.set(key, value);
   },
   list: async () => ({ objects: [...objects.keys()].filter(k => k.startsWith('files/')).map(key => ({ key })) }),
@@ -175,25 +207,35 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
  };
  const restore = { fetch: global.fetch, FixedLengthStream: global.FixedLengthStream, caches: global.caches };
  t.after(() => Object.assign(global, restore));
- let corrupt = true;
+ const downloads = new Map([[r.assets[0].browser_download_url, zipBytes], [url, setupBytes]]);
  global.FixedLengthStream = class { constructor() { return new TransformStream(); } };
- global.caches = { default: {} };
- global.fetch = async target => {
-  if (target.endsWith('/latest')) return Response.json(r);
+ const cached = new Map();
+ global.caches = { default: { match: async req => cached.get(req.url), put: async (req,res) => cached.set(req.url,res) } };
+ global.fetch = async (target,init) => {
+  if (target.endsWith('/latest')) {
+   const etag = sha(JSON.stringify(r));
+   if (init.headers['if-none-match'] === etag) return new Response(null,{status:304});
+   return Response.json(r,{headers:{etag}});
+  }
   if (target.endsWith('per_page=60')) return Response.json([r]);
-  if (target === r.assets[0].browser_download_url) return new Response(zipBytes);
-  if (target === url) return new Response(corrupt ? setupBytes.replace('EXE', 'exe') : setupBytes);
+  if (downloads.has(target)) return new Response(downloads.get(target));
   throw new Error('Unexpected fetch ' + target);
  };
  const env = { BUCKET: bucket, VERIFY_IN_WORKER: '0', SYNC_TOKEN: 'fixture' };
  const sync = () => worker.fetch(new Request('https://dl.megulit.com/sync', {
   method: 'POST', headers: { authorization: 'Bearer fixture' },
  }), env, {});
+ return {r, worker, env, sync, objects, downloads, cached, url, setupBytes, zipBytes, privateFile, name};
+}
+
+test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub’s SHA-256', async t => {
+ const {worker,env,sync,objects,downloads,url,setupBytes,zipBytes,privateFile,name} = await mirrorFixture(t);
+ downloads.set(url, setupBytes.replace('EXE', 'exe'));
  const rejected = await sync();
  assert.equal(rejected.status, 500);
  assert.match(await rejected.text(), /R2 SHA mismatch/);
  assert.equal(objects.has('latest.json'), false);
- corrupt = false;
+ downloads.set(url, setupBytes);
  const synced = await sync();
  assert.equal(synced.status, 200, await synced.text());
  const latest = JSON.parse(objects.get('latest.json'));
@@ -215,7 +257,102 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
  assert.equal(await partial.text(), 'setup');
 });
 
-test('Mac testers can read the four named files and resume downloads until the objects are removed', async () => {
+test('a broken Mac download cannot stall Windows hotfixes or make the next cron skip a retry', async t => {
+ const {r,env,sync,objects,downloads} = await mirrorFixture(t);
+ assert.equal((await sync()).status,200);
+ const bytes='Windows hotfix';
+ Object.assign(r.assets[0],{digest:'sha256:' + sha(bytes),size:bytes.length});
+ r.name='MeguLit v1.2.8a';
+ r.body='hotfix notes';
+ downloads.set(r.assets[0].browser_download_url,bytes);
+ const mac=macAssets();
+ r.assets.push(...mac);
+ for(const a of mac) downloads.set(a.browser_download_url,a.name);
+ downloads.set(mac[0].browser_download_url,'bad');
+ const errors=t.mock.method(console,'error',()=>{});
+ const put=env.BUCKET.put;
+ env.BUCKET.put=async (key,...args)=>{
+  if(key.endsWith(mac[0].name)) assert.equal(JSON.parse(objects.get('latest.json')).sha256,sha(bytes));
+  return put(key,...args);
+ };
+ const result=await sync();
+ assert.equal(result.status,200);
+ const latest=JSON.parse(objects.get('latest.json'));
+ assert.equal(latest.label,'1.2.8a');
+ assert.equal(latest.notes.en,'hotfix notes');
+ assert.equal(objects.get(latest.key),bytes);
+ assert.ok(!('macos' in latest));
+ assert.match(errors.mock.calls.flatMap(c=>c.arguments).join(' '),/R2 SHA mismatch/);
+ downloads.set(mac[0].browser_download_url,mac[0].name);
+ assert.equal((await sync()).status,200);
+ assert.equal(objects.get('files/' + sha(mac[0].name) + '/' + mac[0].name),mac[0].name);
+});
+
+test('Mac downloads larger than the Cache API limit stream from R2 without a cache write', async t => {
+ const {worker,env,cached} = await mirrorFixture(t);
+ const url='https://dl.megulit.com/files/' + SHA_A + '/' + macNames[0];
+ for (const size of [465 * 1024 * 1024, 513 * 1024 * 1024]) {
+  cached.clear();
+  env.BUCKET.get=async()=>({size,body:'fixture',customMetadata:{macosRelease:'1'},writeHttpMetadata(){},httpEtag:'"large"'});
+  const response=await worker.fetch(new Request(url),env,{waitUntil(){}});
+  assert.equal(response.status,200);
+  assert.equal(await response.text(),'fixture');
+  assert.equal(cached.has(url),size===465*1024*1024);
+ }
+});
+
+test('late Mac uploads are checked before publication, cached publicly and kept separate from private builds', async t => {
+ const {r,worker,env,sync,objects,downloads,cached,privateFile} = await mirrorFixture(t);
+ assert.equal((await sync()).status, 200);
+ downloads.clear();
+ const mac = macAssets();
+ r.assets.push(...mac);
+ for (const asset of mac) downloads.set(asset.browser_download_url,asset.name);
+ const put=t.mock.method(env.BUCKET,'put');
+ for (let count=1;count<=mac.length;count++) {
+  const response=await sync();
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).macosPending,count<mac.length);
+  assert.equal(mac.filter(a=>objects.has('files/'+sha(a.name)+'/'+a.name)).length,count);
+  if(count<mac.length) assert.ok(!('macos' in JSON.parse(objects.get('latest.json'))));
+ }
+ assert.equal(put.mock.calls.filter(c=>c.arguments[0]==='latest.json').length,1);
+ const latest = JSON.parse(objects.get('latest.json'));
+ assert.ok(latest.macos);
+ const read = (url,init) => worker.fetch(new Request(url,init),env,{waitUntil() {}});
+ for (const name of macNames) {
+  const url = 'https://dl.megulit.com/files/' + sha(name) + '/' + name;
+  const response = await read(url);
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(response.headers.get('content-type').split(';')[0], name.endsWith('.zip') ? 'application/zip' : name.endsWith('.md') ? 'text/markdown' : 'text/plain');
+  assert.equal(await response.text(), name);
+  assert.ok(cached.has(url));
+ }
+ const range = await read(latest.macos.arm64.url,{headers:{range:'bytes=0-4'}});
+ assert.equal(range.status,206);
+ assert.equal(await range.text(),'MeguL');
+ assert.equal((await read('https://dl.megulit.com/' + privateFile)).headers.get('cache-control'),'private, no-store');
+ assert.equal((await (await sync()).json()).changed,false);
+ // A checksum-only replacement must sync even though it has no latest.json field.
+ // Three newer sets expire the original checksum, while shared ZIPs and private files survive.
+ for (const bytes of ['sums-1','sums-2','sums-3']) {
+  Object.assign(mac[3], {digest:'sha256:' + sha(bytes), size:bytes.length});
+  downloads.set(mac[3].browser_download_url,bytes);
+  assert.equal((await (await sync()).json()).changed,true);
+  assert.equal(objects.get('files/' + sha(bytes) + '/' + macNames[3]),bytes);
+ }
+ assert.equal(objects.has('files/' + sha(macNames[3]) + '/' + macNames[3]),false);
+ assert.equal(objects.get(new URL(latest.macos.arm64.url).pathname.slice(1)),macNames[0]);
+ r.assets.splice(2);
+ assert.equal((await sync()).status,200);
+ assert.ok(!('macos' in JSON.parse(objects.get('latest.json'))));
+ assert.equal(objects.get(privateFile),'private ZIP');
+});
+
+test('Mac testers can read the four named files and resume downloads until the objects are removed', async t => {
+ const previous = global.caches;
+ t.after(() => { global.caches = previous; });
+ global.caches = { default: { match:async () => undefined } };
  const worker = (await load('site/mirror/src/index.mjs')).default;
  const names = ['MeguLit-macOS-ARM64.zip', 'MeguLit-macOS-Intel.zip', 'MeguLit-macOS-Install.md', 'SHA256SUMS.txt'];
  const prefix = 'files/' + SHA_B + '/';
