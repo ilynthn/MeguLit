@@ -2026,7 +2026,12 @@ class HookNative{
   if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
   const selected=selectedHook(authority);
   const reading=this.scriptSync&&this.profile?.source?.scriptReading===true;
-  const packet=this.scriptSync&&(reading||selected)?this.scriptSync.readingPacket(text,!reading):null;
+  // Check after any pending model has loaded. A debate setter identifies
+  // the displayed words but cannot advance the cursor on a repeated line.
+  const sideBody=origin==='naninovel-ui';
+  const marker=sideBody&&require('./profiles/engines/naninovel.cjs').debateMarker(authority,text,this.scriptSync);
+  const unidentified=!!marker;
+  const packet=this.scriptSync&&(reading||selected)&&!unidentified?this.scriptSync.readingPacket(text,!reading):null;
   if(packet){
    if(!packet.source){
     if(packet.panel)this.requestChoices(0,false,null,packet.panel);
@@ -2037,7 +2042,8 @@ class HookNative{
    text=packet.source;
   }
   const named=packet?.named;
-  const row=this.scriptSync?.observe(text,selected,named,packet?.conflict);
+  const row=unidentified?{kind:'dialogue',text,colors:spansForLine(authority.colorSource,text)}
+   :this.scriptSync?.observe(text,selected,named,packet?.conflict);
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
@@ -2047,10 +2053,9 @@ class HookNative{
    }
    if(row)text=row.text;
    /* the side copy that holds the options can come before the line itself (a skip burst): looked at again once this line is shown */
-   const aux=this.lastAuxText;if(isBody(row)&&aux&&this.now()-aux.at<3000){const t=setTimeout(()=>this.scriptOptionsAfterLine(aux.text),0);t.unref?.();}
+   const aux=this.lastAuxText;if(!unidentified&&isBody(row)&&aux&&this.now()-aux.at<3000){const t=setTimeout(()=>this.scriptOptionsAfterLine(aux.text),0);t.unref?.();}
   }
   {const f=HookNative.flat(text);if(f){(this.recentSources||(this.recentSources=[])).push(f);if(this.recentSources.length>24)this.recentSources.shift();}}this.positionsCheck?.();
-  const sideBody=origin==='naninovel-ui';
   if(!sideBody)try{this.textPath?.want(origin==='ocr'&&this.textPath.legacyDialogue?'':text);}catch{}
   const scriptStep=authority===SCRIPT_PAGE_ROW,higurashi=authority?.higurashiLine;
   const authored=engine==='nitroplus'&&!!nativeLine||!!row||!!higurashi||scriptStep||this.filterHookRedraws()&&this.pageScriptParts(text).length===1;
@@ -2102,8 +2107,10 @@ class HookNative{
   }
   if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
   const nextSpeaker=(named||packet?.conflict) && row.text===this.state.hookSource && row.id!==this.state.hookScriptId && row.speaker!==this.state.hookSpeaker;
+  const wasUnidentified=this.state.hookSourceOrigin==='naninovel-ui'&&
+   require('./profiles/engines/naninovel.cjs').unidentifiedDebate(this.state,this.state.hookSource);
   const takesOverSayaPage=this.state.hookSourceEngine==='saya-page-ocr'&&origin!=='ocr'&&origin!=='history';
-  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&!nextSpeaker&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
+  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&!nextSpeaker&&unidentified===wasUnidentified&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
    if(packet?.labels.length&&origin!=='history')this.showScriptOptions(packet.labels);
    this.trace('source duplicate ignored chars='+text.length);return;
   }
@@ -2125,6 +2132,7 @@ class HookNative{
   }
   const gameRead=selected&&(origin||'live')==='live'&&typeof authority.hookSourceRead==='boolean'?authority.hookSourceRead:null;
   const fields=require('./script-line-sync.cjs').scriptFields(row,gameRead,named?null:this.scriptSync);
+  if(unidentified)fields[marker]=text;
   const matched=reading&&fields?.text===text;
   let speaker=matched ? (fields.speaker==='unknown'?'':fields.speaker) : row?.speaker||'';
   if(this.scriptSync&&!row&&!preview)this.scriptSync.partialAnchor=null;

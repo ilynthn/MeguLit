@@ -293,6 +293,17 @@ class ScriptLineSync {
     }
     return ahead || first || next(exact) || nonBody || this.comments.get(observed) || null;
   }
+  // Include localized forms, counting each authored row only once. A
+  // setter that reports just these words cannot distinguish two takes.
+  multipleBodies(text) {
+    let found=false;
+    for(const {row} of this.byText.get(key(text))||[]){
+      if(!isBody(row))continue;
+      if(found)return true;
+      found=true;
+    }
+    return false;
+  }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
     const rows = this.byText.get(key(text));
