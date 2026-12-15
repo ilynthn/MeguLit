@@ -175,18 +175,21 @@ class HookNative{
    }
   }
   if(this.profile?.engine==='nscripter'){
-   const d=this.profile.draw||{},body=d.nscripterBody===true||d.nscripterText===true;
+   const ns=require('./profiles/engines/nscripter.cjs'),d=this.profile.draw||{},body=ns.bodyEnabled(d);
    // The title's window menu can be the only stream before the first piece.
    // Also, converting select labels to UTF-8 produces one combined line in
    // the code page streams, even when only choices were requested.
-   const log=d.nscripterBacklog===true&&require('./profiles/engines/nscripter.cjs').logLayout(d);
+   const log=d.nscripterBacklog===true&&ns.logLayout(d);
    const rows=d.nscripterChoice===true||log;
    if(!body&&rows)profile.keepGameDialogue=true;
    if(body||rows)include('autoSelectSkip','^(?:MultiByteToWideChar|WideCharToMultiByte)$',16);
    if(body||log){
     include('autoSelectSkip','^(?:DrawText(?:Ex)?|(?:Ext)?TextOut)[AW]$',16);
     include('keepStream','^NScripter$',8);
-    if(body)include('skipHidden','^NScripter$',8);
+    if(body){
+     profile.nscripterBody=true;
+     include('skipHidden','^NScripter$',8);
+    }
    }
   }
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
@@ -275,10 +278,15 @@ class HookNative{
    }
   const needsRenderer=this.profile?.engine==='nscripter'||(this.profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(this.profile.draw)>0)||
    (this.profile?.engine==='cmvs'&&this.profile.draw?.cmvsBacklog===true);
+  // Before the first stream exists, 'read' is also the discovery plan. Only
+  // the interpreter's explicitly enabled body can be hidden that early.
+  const nscripter=this.profile?.engine==='nscripter';
+  const pendingBody=nscripter&&preferences.hookProfile==='read'&&preferences.hookHide===true&&
+   preferences.hookAutoStart===true&&!this.streamProbe&&require('./profiles/engines/nscripter.cjs').pendingBody(this.profile.draw,this.state);
   // The separate reader window replaces dialogue but cannot draw on buttons or history rows.
-  this.nscripterBodyOnly=this.profile?.engine==='nscripter'&&preferences.textRenderer==='overlay';
+  this.nscripterBodyOnly=nscripter&&(preferences.textRenderer==='overlay'||pendingBody);
   const rendererReady=!needsRenderer||(rendererOwnsText||this.nscripterBodyOnly)&&!this.preflight;
-  this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal,rendererReady});
+  this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal,rendererReady,pendingBody});
   this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly);
   require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
  renderRoute(p,enabled){
@@ -347,7 +355,12 @@ class HookNative{
     this.notify({hookFramework:m.framework});return;
    }
    /* E531: an embed-capable hook is inserted; its stream appears with the first dialogue line, so a title menu is not "unsupported" */
-   if(m.type==='hookEmbedPending'){this.trace('embed hook pending '+String(m.code||'').slice(0,200));this.notify({hookEmbedPending:true});return;}
+   if(m.type==='hookEmbedPending'){
+    this.trace('embed hook pending '+String(m.code||'').slice(0,200));
+    this.notify({hookEmbedPending:true});
+    if(this.profile?.engine==='nscripter'&&this.windowState)this.configure(this.preferences,this.windowState);
+    return;
+   }
    /* E520: the bridge found this game's remembered dialogue stream (it embedded before): no warm-up, replace from the first line */
    /* signature memory: the remembered hook was relocated by its byte signature (game updated/other build) and inserted before the first line, always on, no switch; a miss is silent and falls back to the existing search */
    if(m.type==='hookSignature'){this.state.hookSignature={found:!!m.found,moved:!!m.moved,module:String(m.module||'').slice(0,100)};this.trace('stream signature '+(m.found?(m.moved?'relocated ':'same place ')+String(m.code||'').slice(0,200):'not found in '+String(m.module||'')));return;}
@@ -943,7 +956,9 @@ class HookNative{
  /* nscripterHide (NScripter source no-draw) follows the user's own switch only: 隐藏游戏原文 on, not read mode, no calibration measuring
     the original, and the reader bound and replacing. Allowing embedded translation is no reason to hide (core review 2026-12-08:
     with 隐藏游戏原文 off, allowEmbed still made `enabled` true and the game's text stayed undrawn) */
- static nscripterHiding({enabled,hookHide,hookProfile,showOriginal,rendererReady=true}={}){return enabled===true&&rendererReady===true&&hookHide!==false&&hookProfile!=='read'&&showOriginal!==true;}
+ static nscripterHiding({enabled,hookHide,hookProfile,showOriginal,rendererReady=true,pendingBody=false}={}){
+  return enabled===true&&rendererReady===true&&hookHide!==false&&(hookProfile!=='read'||pendingBody)&&showOriginal!==true;
+ }
  static nscripterPos(line){const m=/^ToMe_NSCRIPTER_POS line=(\d{1,9}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4}) size=(\d{1,3}) n=(\d{1,5}) canvas=(\d{3,4})x(\d{3,4})$/.exec(String(line||''));if(!m)return null;
   const [l,x0,y0,x1,y1,size,n,sw,sh]=m.slice(1).map(Number);return l>0&&x0<=x1&&y0<y1&&x1<=sw&&y0<sh&&size>0&&size<=256?{line:l,x0,y0,x1,y1,size,n,sw,sh}:null;}
  static interleaved(t,content=true){const a=[...(content?HookNative.content(t):HookNative.flat(t))];if(a.length<8)return false;if(new Set(a).size/a.length<.55)return true;const m=new Map();for(let i=0;i+1<a.length;i++){const g=a[i]+a[i+1];m.set(g,(m.get(g)||0)+1);if(m.get(g)>=3)return true;}return false;}
