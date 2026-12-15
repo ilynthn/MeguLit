@@ -263,8 +263,10 @@ export function filterValueName(facet, key, list, labels, locale, kinds = state.
 export function appliedFilters(list, labels, locale) {
   const text = filterMessages(locale);
   return [...FACETS.flatMap(({ key }) => state[key].map(item => ({ facet: key, key: item, facetName: text.facets[key], name: filterValueName(key, item, list, labels, locale) }))),
-    ...RANGE_KEYS.flatMap(key => state[key].map(item => ({ facet: key, key: item, facetName: text.facets[key], name: text.range[key === 'releasedFrom' ? 'from' : 'to'](item) })))];
+    ...rangeApplied(text).map(item => ({ ...item, facetName: text.facets[item.facet] }))];
 }
+/* 生效中的发行年月（新版浮层里设的），旧版面板和新版胶囊都按它列成能单独去掉的标签 */
+const rangeApplied = text => RANGE_KEYS.flatMap(key => state[key].map(item => ({ facet: key, key: item, name: text.range[key === 'releasedFrom' ? 'from' : 'to'](item) })));
 export function removeFilter(facet, key) {
   if (!Object.hasOwn(state, facet)) return;
   state[facet] = state[facet].filter(item => item !== key);
@@ -358,7 +360,7 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   addEventListener('resize', fit);
   function draw() {
     const active = filtersActive(state);
-    const selected = FACETS.reduce((sum, facet) => sum + state[facet.key].length, 0);
+    const selected = [...FACETS.map(facet => facet.key), ...RANGE_KEYS].reduce((sum, key) => sum + state[key].length, 0);
     button.setAttribute('aria-expanded', String(open));
     button.classList.toggle('lf-on', active);
     button.innerHTML = funnel + (selected ? `<small>${selected}</small>` : '');
@@ -370,7 +372,8 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
     const scroll = panel.querySelector('.lf-options')?.scrollTop || 0;
     const current = facets.find(facet => facet.key === tab);
     const find = (finds[tab] || '').trim().toLowerCase();
-    const applied = FACETS.flatMap(({ key }) => state[key].map(item => ({ facet:key, key:item, name:name(key, item, list) })));
+    /* 2026-12-15 (#2405 评审)：新版设的发行年月在旧版里照样生效，这里一并列出、能去掉，不再显示「选几个条件」 */
+    const applied = [...FACETS.flatMap(({ key }) => state[key].map(item => ({ facet:key, key:item, name:name(key, item, list) }))), ...rangeApplied(text)];
     const chips = current ? current.options.filter(item => !find || name(tab, item.key, list).toLowerCase().includes(find) || item.selected) : [];
     panel.innerHTML = `<div class="lf-head">
       <div class="lf-applied">${applied.length ? applied.map(item => `<button type="button" class="lf-tag" data-lf-applied-facet="${item.facet}" data-lf-applied-key="${esc(item.key)}" aria-label="${esc(text.remove(item.name))}" title="${esc(text.remove(item.name))}"><span>${esc(text.facets[item.facet])}</span>${esc(item.name)}<i aria-hidden="true">×</i></button>`).join('')

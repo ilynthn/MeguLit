@@ -236,6 +236,8 @@ export function createManageView(env) {
     const main = host.querySelector('.lm-main'), side = host.querySelector('.lm-list'), shelf = host.querySelector('.lm-shelf-row');
     if (main && !host.querySelector('.lm-detail')) scrolls.main = main.scrollTop;
     const filterScroll = host.querySelector('.lm-fbody')?.scrollTop || 0;
+    /* 展开的下拉框重画后留在原来滚到的位置（#2405 评审：长列表勾下面的选项会跳回顶部） */
+    const pickList = host.querySelector('.lm-pickpop .lm-picklist'), pickScroll = pickList ? { id: pickList.parentElement.dataset.pickFor, top: pickList.scrollTop } : null;
     const local = main?.querySelector('.lm-local-list');
     if (local) scrolls.local = local.scrollTop;
     if (side) scrolls.side = side.scrollTop;
@@ -476,13 +478,19 @@ export function createManageView(env) {
     } else { mainEl.scrollTop = scrolls.main; if (artSrc) fade(); }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
-    if (overlay) { placeFilters(host); host.querySelector('.lm-fbody').scrollTop = filterScroll; }
+    if (overlay) {
+      placeFilters(host); host.querySelector('.lm-fbody').scrollTop = filterScroll;
+      const list = pickScroll && host.querySelector(`.lm-pickpop[data-pick-for="${CSS.escape(pickScroll.id)}"] .lm-picklist`);
+      if (list) list.scrollTop = pickScroll.top;
+    }
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
     /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
     const chosen = sideEl?.querySelector('.lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
+    /* 键盘走到的选项在下拉框里看得见 */
+    if (document.activeElement?.closest?.('.lm-picklist')) document.activeElement.scrollIntoView({ block: 'nearest' });
     for (const { input, mode, id, selection } of drafts) {
       const next = host.querySelector(mode ? '.lm-folder-form input' : '.lm-ffoot .lm-name-input');
       if (!next || next.form.dataset.folderForm !== mode || next.closest('[data-folder]')?.dataset.folder !== id) continue;
@@ -524,8 +532,10 @@ export function createManageView(env) {
     const { total, facets } = libraryFilterOptions(list, filterSnapshot(), { locale, labels: env.labels() });
     /* 作品类型由左栏的多选提供，题材里不重复列同名标签，保留原分类、计数和旧收藏夹的筛选条件。 */
     const byKey = new Map(facets.map(({ key, options }) => [key, key === 'genres' || key === 'themes' ? options.filter(option => !KINDS.includes(option.key)) : options]));
-    /* 「语言：中文」和「有中文版」说的是同一件事：有中文版这一分面时，语言里不再单列中文（已经选了的照样列出，能取消）。 */
-    if (byKey.get('chinese')?.length) byKey.set('language', (byKey.get('language') || []).filter(option => option.key !== 'zh' || option.selected));
+    /* 「语言：中文」和「有中文版」说的是同一件事：有中文版这一分面时，语言里不再单列中文（已经选了的照样列出，能取消）。
+       书只有语言、没有「有中文版」（#2405 评审）：库里有中文书时两者不等价，中文照样留在语言里。 */
+    const chineseOnlyByLanguage = list.some(item => { const values = gameFacets(item); return (values.variants || [values]).some(row => row.language.includes('zh') && !row.chinese.length); });
+    if (byKey.get('chinese')?.length && !chineseOnlyByLanguage) byKey.set('language', (byKey.get('language') || []).filter(option => option.key !== 'zh' || option.selected));
     const check = (facet, option) => `<button type="button" role="checkbox" class="lm-check${option.count ? '' : ' is-empty'}" aria-checked="${option.selected}" data-filter-facet="${esc(facet)}" data-filter-key="${esc(option.key)}" data-count="${option.count}" title="${esc(option.name + ' · ' + option.count)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(option.name)}</span></button>`;
     const groups = OVERLAY.map(group => {
       const checks = group.facets.filter(key => !PICK.has(key)), picks = group.facets.filter(key => PICK.has(key));
@@ -637,6 +647,17 @@ export function createManageView(env) {
     controller = new AbortController();
     const signal = controller.signal;
     const rerender = () => { remember(); render(host); };
+    /* 年月框：回车、离开输入框（change）和按 Esc 关浮层都走这里，认不出的年月标红、条件不变；和已存的一样时不重画 */
+    const applyRange = target => {
+      const end = target.dataset.range === 'releasedTo', value = target.value.trim();
+      let month = parseMonth(value, end);
+      if (value && !month) { target.setAttribute('aria-invalid', 'true'); return; }
+      const snap = filterSnapshot(), other = (end ? snap.releasedFrom : snap.releasedTo)[0] || '';
+      /* 写反了会对调：只写年份时按对调后的那一端取 1 月或 12 月 */
+      if (month && other && (end ? month < other : month > other)) month = parseMonth(value, !end);
+      if (month === ((end ? snap.releasedTo : snap.releasedFrom)[0] || '')) { target.value = month; return; }
+      setReleaseRange(end ? other : month, end ? month : other); remember(); env.onChange();
+    };
     host.addEventListener('click', event => {
       /* 点下拉框以外的地方先收起下拉框，这一下照常生效 */
       if (pickOpen && !event.target.closest('.lm-pickpop, [data-pick-open]')) { pickOpen = null; host.querySelector('.lm-pickpop')?.remove(); host.querySelector('[data-pick-open][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false'); }
@@ -753,15 +774,7 @@ export function createManageView(env) {
     }, { signal });
     host.addEventListener('change', event => {
       const target = event.target;
-      if (target.dataset.range) {
-        const end = target.dataset.range === 'releasedTo', value = target.value.trim();
-        let month = parseMonth(value, end);
-        if (value && !month) { target.setAttribute('aria-invalid', 'true'); return; }
-        const snap = filterSnapshot(), other = (end ? snap.releasedFrom : snap.releasedTo)[0] || '';
-        /* 写反了会对调：只写年份时按对调后的那一端取 1 月或 12 月 */
-        if (month && other && (end ? month < other : month > other)) month = parseMonth(value, !end);
-        setReleaseRange(end ? other : month, end ? month : other); remember(); env.onChange(); return;
-      }
+      if (target.dataset.range) { applyRange(target); return; }
       if (target.dataset.pref) { prefs[target.dataset.pref] = target.value; rerender(); }
     }, { signal });
     host.addEventListener('input', event => {
@@ -777,6 +790,7 @@ export function createManageView(env) {
     host.addEventListener('keydown', event => {
       if (event.key === 'Escape' && editing) { event.stopPropagation(); editing = null; render(host); return; }
       const typing = event.target.matches?.('input, select, textarea');
+      if (event.key === 'Enter' && event.target.dataset?.range) { event.preventDefault(); applyRange(event.target); return; }
       if (!typing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && event.target.closest?.('.lm-main') && !host.querySelector('.lm-detail')) {
         event.preventDefault(); host.querySelectorAll('.lm-main [data-drag]').forEach(node => picked.add(node.dataset.drag)); markPicked(host); return;
       }
@@ -803,6 +817,8 @@ export function createManageView(env) {
       }
       if (event.key === 'Escape' && overlay) {
         if (event.target.dataset?.find && event.target.value) return;
+        /* 年月框里按 Esc 和离开输入框一样：写好的年月生效，再关浮层 */
+        if (event.target.dataset?.range) applyRange(event.target);
         if (pickOpen) { event.stopPropagation(); const id = pickOpen; pickOpen = null; render(host); host.querySelector(`[data-pick-open="${CSS.escape(id)}"]`)?.focus(); return; }
         event.stopPropagation();
         toggleFilters(host, false);

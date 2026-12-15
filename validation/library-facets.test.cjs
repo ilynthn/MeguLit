@@ -383,6 +383,13 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=engine]')"), false);
   await click('.lm-ffoot [data-chips-clear]');
   await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
+  /* #2405 评审：书只有语言、没有「有中文版」。库里有中文书时，语言下拉里照样有「中文」，选它能筛出中文书 */
+  await click('.lm-filters [data-pick-open="chinese"]');
+  assert.equal(await evaluate(`!!${option('language', 'zh')}`), true, '有中文书时语言下拉里有「中文」');
+  await evaluate(`${option('language', 'zh')}.click();1`);
+  await until(`${cards}==='novel-b'`, '选「中文」筛出中文书');
+  await click('.lm-ffoot [data-chips-clear]');
+  await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
   await selectKinds('gal');
   assert.equal(await evaluate(`${cards}.split(',').length`), 6);
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=author]')"), false);

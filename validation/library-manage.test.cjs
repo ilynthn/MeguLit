@@ -330,6 +330,45 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     await until(`${cards}.length===3`, '再点一下清掉范围');
     assert.equal(await edge.evaluate(values), '|');
   });
+  /* #2405 评审：年月框按回车要生效；按 Esc 和离开输入框一样，写好的年月先生效再关浮层。用真实按键，不派发 change */
+  await t.test('筛选浮层：年月框按回车生效，按 Esc 先生效再关浮层', async () => {
+    await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1");
+    const KEYS = { Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 } };
+    const press = async key => { await edge.send('Input.dispatchKeyEvent', { type: 'keyDown', ...KEYS[key] }); await edge.send('Input.dispatchKeyEvent', { type: 'keyUp', ...KEYS[key] }); };
+    const typeIn = async (key, text) => { await edge.evaluate(`(()=>{const i=document.querySelector('.lm-filters [data-range=${key}]');i.focus();i.select();return 1})()`); await edge.send('Input.insertText', { text }); };
+    await typeIn('releasedFrom', '2012-6');
+    await press('Enter');
+    await until(`${cards}.join()==='game-c,game-a'`, '回车后从 2012 年 6 月起生效');
+    assert.equal(await edge.evaluate("document.querySelector('.lm-filters [data-range=releasedFrom]').value"), '2012-06');
+    assert.equal(await edge.evaluate("document.activeElement?.dataset.range"), 'releasedFrom', '回车后光标还在框里');
+    await typeIn('releasedTo', '2015');
+    await press('Escape');
+    await until(`!document.querySelector('.lm-filters') && ${cards}.join()==='game-a'`, 'Esc 关浮层前，写好的终点已经生效');
+    assert.deepEqual(JSON.parse(await edge.evaluate("localStorage.getItem('megulit-library-filters')")).releasedTo, ['2015-12']);
+    await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+    await until("!!document.querySelector('.lm-filters [data-chips-clear]')", '重新打开浮层');
+    await edge.evaluate("document.querySelector('.lm-ffoot [data-chips-clear]').click();1");
+    await until(`${cards}.length===3`, '清空后三部都回来');
+    await edge.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  });
+  /* #2405 评审：长下拉框（品牌、作者、引擎）滚到下面勾选后跳回顶部。这里把列表压到一行高，好在三部作品的库里也要滚；品牌是「其中之一」，勾了顺序不变 */
+  await t.test('筛选浮层：长下拉框滚到下面勾选后不跳回顶部，勾的那一项还在视野里并有焦点', async () => {
+    await edge.evaluate("document.head.insertAdjacentHTML('beforeend','<style id=\"short-pick\">.lm-picklist{max-height:24px!important}</style>');1");
+    if (!await edge.evaluate("!!document.querySelector('.lm-filters')")) await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+    await until("!!document.querySelector('.lm-filters [data-pick-open=brand]')", '浮层开着');
+    await openPick('brand');
+    const last = await edge.evaluate("(()=>{const list=document.querySelector('.lm-pickpop .lm-picklist');list.scrollTop=list.scrollHeight;const n=[...list.querySelectorAll('.lm-check')].at(-1);n.focus();n.click();return n.dataset.filterKey})()");
+    await until(`document.querySelector('.lm-pickpop [data-filter-key="${last}"]')?.getAttribute('aria-checked')==='true'`, '勾上列表最后一项');
+    const view = await edge.evaluate(`(()=>{const list=document.querySelector('.lm-pickpop .lm-picklist'),n=list.querySelector('[data-filter-key="${last}"]'),a=list.getBoundingClientRect(),b=n.getBoundingClientRect();
+      return {top:list.scrollTop,inside:b.top>=a.top-1&&b.bottom<=a.bottom+1,focus:document.activeElement===n};})()`);
+    assert.ok(view.top > 0, '列表没有跳回顶部：' + JSON.stringify(view));
+    assert.ok(view.inside && view.focus, '勾的那一项还在视野里、焦点在它上面：' + JSON.stringify(view));
+    await edge.evaluate(`document.querySelector('.lm-pickpop [data-filter-key="${last}"]').click();1`);
+    await until(`document.querySelector('.lm-pickpop [data-filter-key="${last}"]')?.getAttribute('aria-checked')==='false'`, '再取消');
+    await closePick();
+    await edge.evaluate("document.getElementById('short-pick').remove();1");
+  });
   await t.test('题材里隐藏乙女，保留同一部作品的恋爱标签', async () => {
     await openPick('tags');
     const tags = await edge.evaluate("[...document.querySelectorAll('.lm-pickpop [data-filter-key]')].map(item=>item.dataset.filterKey)");
