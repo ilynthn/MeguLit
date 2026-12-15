@@ -7,6 +7,7 @@ const { inner, text } = require('../webnovel/html.cjs');
 const { simplify } = require('../forms.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { fields } = require('./aozora.cjs');
+const { isbnOf } = require('../identity.cjs');
 const { requestStream } = require('./book-site.cjs');
 const { sources } = require('../webnovel/index.cjs');
 const key = value => searchKey(simplify(value));
@@ -121,8 +122,32 @@ async function gutenberg(site, get, ctx, query, page, anchor) {
   return filter(rows.filter(row => row.language === site.language), query, page, anchor);
 }
 
+async function archive(site, get, query, page) {
+  const isbn = isbnOf(query);
+  const term = query.replace(/["\\\x00-\x1f]/g, ' ').trim();
+  const language = site.language === 'ja' ? 'jpn' : '(chi OR zho)';
+  const field = isbn ? 'isbn:' + isbn : term ? 'title:"' + term + '"' : '';
+  const q = ['mediatype:texts', 'format:EPUB', 'language:' + language, '-access-restricted-item:true', field].filter(Boolean).join(' AND ');
+  const params = new URLSearchParams({ q, 'fl[]': 'identifier,title,creator,language', rows: PAGE, page: page + 1, output: 'json' });
+  const { response } = await get(site.api + 'advancedsearch.php?' + params);
+  const items = response.docs.filter(d => /^[a-zA-Z0-9_-][\w.-]{0,150}$/.test(d.identifier) && typeof d.title === 'string')
+    .map(d => ({ id: d.identifier, title: d.title, author: typeof d.creator === 'string' ? d.creator : '' }));
+  return { items, more: response.numFound > (page + 1) * PAGE };
+}
+
+async function archiveFile(site, item, get) {
+  const { metadata, files } = await get(site.api + 'metadata/' + item.id);
+  if (metadata.identifier !== item.id || metadata['access-restricted-item'] || metadata.title !== item.title) throw Error('NOVEL_EMPTY');
+  const candidates = files.filter(f => !f.private && f.format === 'EPUB' &&
+    /^[^/\\\x00-\x1f]+\.epub$/i.test(f.name) && !/_lcp\.epub$/i.test(f.name));
+  // 合集和加密借阅文件不能顶替单卷。
+  if (candidates.length !== 1) throw Error('NOVEL_EMPTY');
+  return site.api + 'download/' + item.id + '/' + encodeURIComponent(candidates[0].name);
+}
+
 async function epub(site, item, get, ctx, report) {
   let link = item.file;
+  if (site.id === 'archive') link = await archiveFile(site, item, get);
   if (site.id === 'haodoo') {
     const detail = await get(site.api + '?M=' + item.section + '&P=' + item.id, 'text');
     const code = /DownloadEpub\('([A-Z][A-Za-z0-9]+)'\)/.exec(detail)?.[1];
@@ -132,10 +157,11 @@ async function epub(site, item, get, ctx, report) {
   const { proxy } = sources(ctx.root, ctx.web);
   const options = { signal: ctx.signal, timeout: 90000, idle: 15000 };
   let response = await requestStream(new URL(link), proxy, options);
-  if (site.redirect && response.statusCode === 302) {
+  for (let hop = 0; hop < 3 && (site.redirect || site.id === 'archive') && [301, 302, 303, 307, 308].includes(response.statusCode); hop++) {
     response.destroy();
     const url = new URL(response.headers.location);
-    if (url.protocol !== 'https:' || url.hostname !== site.redirect || url.port || url.username || url.password) throw Error('BOOK_SITE_DOWNLOAD_LINK');
+    const allowed = site.id === 'archive' ? /^(?:[\w-]+\.)*archive\.org$/.test(url.hostname) : url.hostname === site.redirect;
+    if (url.protocol !== 'https:' || !allowed || url.port || url.username || url.password) throw Error('BOOK_SITE_DOWNLOAD_LINK');
     response = await requestStream(url, proxy, options);
   }
   if (response.statusCode !== 200) { response.destroy(); throw Error('BOOK_SITE_FILE_NETWORK'); }
@@ -153,4 +179,4 @@ async function epub(site, item, get, ctx, report) {
   return buffer;
 }
 
-module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, epub, filter };
+module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, archive, epub, filter };

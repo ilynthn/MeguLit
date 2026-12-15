@@ -22,7 +22,8 @@ function fixture(t, respond) {
     const data = respond(new URL(url), options);
     return { body: typeof data === 'string' ? data : JSON.stringify(data) };
   } };
-  const ctx = { root, db: openStore(root), web: { fetcher }, signal: new AbortController().signal };
+  const ctx = { root, db: openStore(root), web: { fetcher, titleVariants: async () => [],
+    startBrowser: async () => { throw Error('no browser in this fixture'); } }, signal: new AbortController().signal };
   t.after(() => {
     queue.forget(root);
     ctx.db.close();
@@ -289,4 +290,122 @@ test('Bestdori! 同名不同话不能串配，按两端都公开的图片编号�
   const second = await f.download(items[0]);
   assert.equal(second.readPair, second.bookId);
   assert.ok(f.requests.filter(url => url.includes('/assets/')).every(url => url.endsWith('/comic_2.png')));
+});
+
+function hidden(f, page) {
+  const launches = [];
+  f.ctx.web.browserBinary = () => 'fixture';
+  f.ctx.web.startBrowser = async (_, args, options) => {
+    launches.push(options.visible);
+    let url;
+    return {
+      takeDownloads: async () => {}, on() {}, onExit() {}, exited: () => false, close: async () => {},
+      navigate: async value => { url = value; },
+      evaluate: async script => {
+        if (script.startsWith('document.readyState')) return true;
+        if (script.includes('#challenge-form')) return false;
+        assert.ok(script.includes('location.href === ' + JSON.stringify(url)));
+        return page(new URL(url));
+      },
+    };
+  };
+  return launches;
+}
+
+test('同版已有普通译本不请求机译站，只有无候选时才返回标明机译的版本', async t => {
+  let available = true;
+  const f = fixture(t, url => {
+    if (url.hostname === 'zh.wikisource.org') return { query: { search: available ? [{ title: '星の夜 (WEB版)', pageid: 7 }] : [] } };
+    return serial(url);
+  });
+  await f.call('accept');
+  f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('ja','星の夜 (WEB版)','ja','a.txt',1)").run();
+  assert.deepEqual((await f.find('ja')).items.map(i => i.source), ['Wikisource']);
+  assert.ok(!f.requests.some(url => url.includes('novelia.cc')));
+  available = false;
+  assert.deepEqual((await f.find('ja')).items.map(i => [i.source, i.machine]), [['Novelia', true]]);
+});
+
+test('后台漫画按作品浏览，拒绝站外图片和验证页，不弹出登录窗口', async t => {
+  const f = fixture(t, () => { throw Error('不可发起图片请求'); });
+  let gated = false;
+  const launches = hidden(f, url => {
+    if (gated) return null;
+    if (url.pathname === '/library/') return [{ series: 'moon', title: 'Moon' }];
+    if (url.pathname === '/manga/moon/') return { title: 'Moon', aliases: ['月の船'], links: [
+      ['/manga/moon/chapter-2.121/', ''], ['/manga/moon/chapter-1.110/', ''], ['/manga/other/chapter-3.123/', ''],
+    ] };
+    return ['https://cdn.rawkuma.com.invalid/m/moon/chapter-1/1.jpg'];
+  });
+  await f.call('accept');
+  const [work] = (await f.browse('rawkuma-ja', 'Moon')).items;
+  assert.equal(work.series, 'moon');
+  const { items } = await f.call('browse', { site: 'rawkuma-ja', series: work.series });
+  assert.deepEqual(items.map(i => i.title), ['月の船 第1話', '月の船 第2話']);
+  await assert.rejects(presets.download(items[0].task.id, f.ctx, () => {}), /NOVEL_PARSE_FAILED/);
+  gated = true;
+  await assert.rejects(f.browse('mangacopy-zh'), /BOOK_SITE_WEB_REQUIRED/);
+  assert.deepEqual(launches, [false, false, false, false]);
+  assert.deepEqual(f.requests, []);
+});
+
+test('按中文别名找同卷汉化，目录和正文均不走验证码搜索，字符串只作为 EPUB 正文', async t => {
+  const f = fixture(t, url => {
+    if (url.hostname !== 'www.linovelib.com') throw Error('no other sources');
+    if (url.pathname === '/') return '<a href="/novel/23.html">月之舟</a>';
+    if (url.pathname === '/novel/23.html') return '<meta property="og:novel:book_name" content="月之舟"><meta property="og:novel:author" content="雪">';
+    if (url.pathname === '/novel/23/catalog') return [1, 2].map(i => '<div class="volume"><h2>月之舟 ' + i +
+      '</h2><li class="col-4"><a href="/novel/23/' + i + '.html">「雨」</a></li></div>').join('');
+    return '';
+  });
+  f.ctx.web.titleVariants = async () => ['月之舟'];
+  const launches = hidden(f, url => {
+    assert.equal(url.pathname, '/novel/23/1.html');
+    return { html: '<div id="TextContent"><p>月光洒在小舟上，夜色很静。</p><p>&lt;script&gt;这是书中的例子。&lt;/script&gt;</p></div>' };
+  });
+  await f.call('accept');
+  f.ctx.db.prepare("INSERT INTO novels(id,title,languages,local_path,author,added_at) VALUES('ja','月の舟 第1巻','ja','a.epub','雪',1)").run();
+  const found = await f.find('ja');
+  assert.deepEqual(found.items.map(i => i.title), ['月之舟 第1卷']);
+  const result = await f.download(found.items[0]);
+  assert.equal(result.readPair, 'ja');
+  assert.equal(f.detail(result.bookId).book.format, 'epub');
+  assert.match(library.chapter(f.ctx.db, f.ctx.root, result.bookId, 0).paragraphs.join(''), /月光洒在/);
+  assert.deepEqual(launches, [false]);
+  assert.ok(!f.requests.some(url => url.includes('/S6/')));
+});
+
+test('汉化卷中间的章节缺少下一页或下一章时不中途截断入库', async t => {
+  const f = fixture(t, url => url.pathname.endsWith('catalog') ? '<div class="volume"><h2>星夜 1</h2>' +
+    [1, 2].map(n => '<li class="col-4"><a href="/novel/8/' + n + '.html">星夜</a></li>').join('') +
+    '</div>' : '<meta property="og:title" content="星夜">');
+  await f.call('accept');
+  hidden(f, () => ({ html: '<div id="TextContent"><p>只有开头。</p></div>' }));
+  const [hit] = (await f.browse('linovelib-zh', '8')).items;
+  await assert.rejects(presets.download(hit.task.id, f.ctx, () => {}), /NOVEL_EMPTY/);
+  assert.equal(library.shelf(f.ctx.db, f.ctx.root).books.length, 0);
+});
+
+test('综合书库按 ISBN 和语种搜索，拒绝受限、加密或含多本的下载项', async t => {
+  const title = '月の舟 1';
+  const entry = { identifier: 'moon', title, creator: 'Snow' };
+  let metadata = entry, files = [];
+  const f = fixture(t, url => {
+    if (url.pathname === '/metadata/moon') return { metadata, files };
+    const query = url.searchParams.get('q');
+    assert.match(query, /isbn:9784101010014/);
+    assert.match(query, /language:jpn/);
+    return { response: { docs: [entry, { ...entry, identifier: '../foreign' }], numFound: 2 } };
+  });
+  await f.call('accept');
+  const { items } = await f.browse('archive-ja', '9784101010014');
+  assert.equal(items.length, 1);
+  const download = () => presets.download(items[0].task.id, f.ctx, () => {});
+  files = [{ name: 'book_lcp.epub', format: 'EPUB' }];
+  await assert.rejects(download(), /NOVEL_EMPTY/);
+  files = [{ name: '1.epub', format: 'EPUB' }, { name: '2.epub', format: 'EPUB' }];
+  await assert.rejects(download(), /NOVEL_EMPTY/);
+  files.pop();
+  metadata = { ...entry, 'access-restricted-item': true };
+  await assert.rejects(download(), /NOVEL_EMPTY/);
 });

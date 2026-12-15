@@ -149,7 +149,8 @@ async function mangaImages(site, item, get) {
 
 async function comicBytes(site, item, ctx, report) {
   const get = client(site, ctx);
-  const urls = await (site.id === 'mangadex' ? mangaImages : comicsArchive.images)(site, item, get);
+  const urls = site.rendered ? await require('./preset-manga.cjs').images(site, item, ctx) :
+    await (site.id === 'mangadex' ? mangaImages : comicsArchive.images)(site, item, get);
   if (!urls.length || urls.length > 500 || (item.pages && urls.length !== item.pages)) throw Error('NOVEL_EMPTY');
   const files = [];
   let received = 0;
@@ -169,9 +170,11 @@ async function comicBytes(site, item, ctx, report) {
 }
 
 async function browse(site, ctx, query, page, anchor) {
+  if (site.rendered) return require('./preset-manga.cjs').browse(site, ctx, query, page, anchor);
+  if (site.id === 'linovelib') return require('./linovelib-volumes.cjs').browse(site, ctx, query, page, anchor);
   const get = client(site, ctx);
   if (site.id === 'gutenberg') return books.gutenberg(site, get, ctx, query, page, anchor);
-  if (['kakuyomu', 'mojimoon', 'haodoo'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
+  if (['kakuyomu', 'mojimoon', 'haodoo', 'archive'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
   if (['bestdori', 'twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
   if (site.kind === 'comic') return comics(site, ctx, query, page, anchor);
   if (site.id === 'wikisource') return wiki(site, ctx, query, page);
@@ -185,6 +188,7 @@ async function browse(site, ctx, query, page, anchor) {
 }
 
 async function bytes(site, item, ctx, report) {
+  if (site.id === 'linovelib') return require('./linovelib-volumes.cjs').download(site, item, ctx, report);
   if (site.format === 'epub') return books.epub(site, item, client(site, ctx), ctx, report);
   if (site.id === 'kakuyomu') return books.kakuyomuText(site, item, client(site, ctx), report);
   if (site.kind === 'comic') return comicBytes(site, item, ctx, report);

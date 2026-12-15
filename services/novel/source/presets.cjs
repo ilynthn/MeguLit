@@ -10,10 +10,11 @@ const editions = require('../editions.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { simplify } = require('../forms.cjs');
 const storage = require('./storage.cjs');
+const bookSite = require('./book-site.cjs');
 const catalog = require('./preset-catalog.cjs');
 const consent = root => path.join(root, 'data', 'novel-preset-consent');
 const accepted = root => {
-  try { return fs.readFileSync(consent(root), 'utf8') === '2'; } catch { return false; }
+  try { return fs.readFileSync(consent(root), 'utf8') === '3'; } catch { return false; }
 };
 
 // 和下载站清单一起随应用更新。每次打开重读，站点撤下后已发出的目录引用也失效。
@@ -31,7 +32,8 @@ function provenance(site, item) {
 function offer(root, site, item, partner = '') {
   const { title, author, episodes, pages, series } = item;
   const info = { title, author, episodes: item.first || episodes, pages, detail: item.detail, source: site.name, language: site.language,
-    first: item.first, release: editions.release({ title, preset: provenance(site, item) }),
+    first: item.first, release: site.id === 'linovelib' ? 'print' : editions.release({ title, preset: provenance(site, item) }),
+    sourceId: site.id,
     format: site.format || (site.kind === 'comic' ? 'cbz' : 'txt'), machine: site.machine };
   if (!item.id && series) return { ...info, series };
   const id = randomUUID();
@@ -72,15 +74,27 @@ function matches(anchor, item, site) {
   if (!editions.compatibleRelease(book, { title: item.title, preset: provenance(site, item) })) return false;
   const a = editions.label(book.title), b = editions.label(item.title);
   if (a.compound || b.compound || a.volume !== b.volume || a.part !== b.part) return false;
-  if (book.author && item.author && key(book.author) !== key(item.author)) return false;
+  const romanized = value => /^[\p{Script=Latin}\s.,-]+$/u.test(value);
+  if (book.author && item.author && key(book.author) !== key(item.author) &&
+      !(a.volume != null && romanized(book.author) !== romanized(item.author) &&
+        (site.id === 'archive' || book.preset?.source === 'archive'))) return false;
   if (book.preset?.ncode && serial(site)) return item.id === book.preset.ncode;
   const keys = new Set(names(book).map(n => key(editions.label(n).name)).filter(Boolean));
   return names(item).some(n => keys.has(key(editions.label(n).name)));
 }
 
 async function find(ctx, anchor) {
-  const { book, language, kind } = anchor;
+  let { book } = anchor;
+  const { language, kind } = anchor;
   const target = language === 'ja' ? 'zh' : 'ja';
+  const edition = editions.label(book.title);
+  if (kind === 'novel' && edition.volume != null && editions.release(book) !== 'web') {
+    // 只取首个跨语言书名。书目服务还会给出同系列其它卷的 ISBN，不能当作本卷标识。
+    const expand = ctx.web?.titleVariants || bookSite.titleVariants;
+    const aliases = await expand(edition.name, ctx, bookSite.readConfig(ctx.root).proxy, []).catch(() => []);
+    const translated = aliases.find(name => !/^\d+$/.test(name) && /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name) === (target === 'ja'));
+    if (translated) book = { ...book, aliases: [translated, ...(book.aliases || [])] };
+  }
   const rank = site => site.machine ? 2 : site.classic ? 1 : 0;
   const sources = sites().filter(site => {
     if (site.kind !== kind || site.language !== target) return false;
@@ -89,29 +103,36 @@ async function find(ctx, anchor) {
     if (serial(site) || site.id === 'kakuyomu') return editions.release(book) === 'web';
     return true;
   }).sort((a, b) => rank(a) - rank(b));
-  const results = await Promise.allSettled(sources.map(async site => {
+  const search = async site => {
     // 检索保留原文（例如「の」），归一化后的 key 只用于本机核对
     const queries = serial(site) && book.preset?.ncode ? [book.preset.ncode] :
       [...new Set(names(book).map(n => kind === 'comic' ? comic.comicTitle(n, { keepName: true }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
     const own = book.preset?.source === site.id ? book.preset : null;
-    const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: own?.series, workId: own?.workId } : {};
+    const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: own?.series, workId: own?.workId } : { author: book.author };
     for (const query of ref.series || ref.workId ? [queries[0] || ''] : queries) {
       const { items } = await catalog.browse(site, ctx, query.slice(0, 120), 0, ref);
       const found = items.map(item => book.preset?.first ? { ...item, first: book.preset.first } : item)
-        .filter(item => matches(anchor, item, site));
+        .filter(item => matches({ ...anchor, book }, item, site));
       if (found.length) return found.map(item => offer(ctx.root, site, item, book.id));
     }
     return [];
-  }));
-  const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
-  return { items, reason: !items.length && results.some(r => r.status === 'rejected') ? 'offline' : 'missing' };
+  };
+  let offline = false;
+  // 有可用原文或译本时，连机译站的查询请求也不发。
+  for (const machine of [false, true]) {
+    const results = await Promise.allSettled(sources.filter(site => !!site.machine === machine).map(search));
+    const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+    if (items.length) return { items };
+    offline ||= results.some(r => r.status === 'rejected');
+  }
+  return { items: [], reason: offline ? 'offline' : 'missing' };
 }
 
 async function dispatch(request, ctx) {
   const { root } = ctx;
   if (request.operation === 'accept') {
     fs.mkdirSync(path.dirname(consent(root)), { recursive: true });
-    fs.writeFileSync(consent(root), '2');
+    fs.writeFileSync(consent(root), '3');
     return { accepted: true };
   }
   if (request.operation === 'status') {
