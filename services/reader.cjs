@@ -124,7 +124,18 @@ class Reader{
   if(message.gameProcessId&&(message.gameProcessId!==this.gamePid||reportedBirth&&reportedBirth!==this.gameBirth)){this.gamePid=message.gameProcessId;this.gameBirth=reportedBirth;require('./background-games.cjs').foreground().then(()=>require('./background-games.cjs').unmute(this.root,message.gameProcessId)).catch(()=>{});/* card wall: the save-CG worker yields to the open game */try{require('./card-wall.cjs').noteGame(this.root,this.gamePid);}catch{}this.gameId=null;this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.pendingLines=[];this.translation?.clearContext();this.setWorkPrompt('');this.stats.reset();const pid=this.gamePid,birth=this.gameBirth;
    require('../core/game-fonts.cjs').exePath(pid).then(exe=>{if(!this.active()||this.gamePid!==pid||this.gameBirth!==birth||this.gal?.state?.gameStarted&&String(this.gal.state.gameStarted)!==birth)return;exe=require('./launch-path.cjs').canonical(exe||String(message.gameExecutable||''),{root:this.root,pid,birth});exe=require('../core/owner-tests.cjs').sourceFor(this.root,exe,{pid,birth})||exe;this.gameExe=exe;try{require('./card-wall.cjs').noteGame(this.root,pid,exe);}catch{}this.componentGame=require('./adapt-components.cjs').forGame(exe);this.componentRead=false;try{if(require('./text-effects.cjs').has(this.root,exe)&&this.gal&&!this.gal.textEffectsHold&&!this.seedKeepsHide(exe,'remembered')){this.logVisibility({type:'readModeHint',reason:'text-effects',remembered:true});this.gal.textEffects(true);}}catch{}this.adoptTextSource(exe,pid);this.translation?.clearContext();this.bindLibraryGame(exe,pid);this.followEmulator(exe,pid,birth);}).catch(()=>{});this.confirmGameFont('bind').catch(()=>{});
   }
-  if(message.bound===false&&this.gal?.process&&this.gal.process.exitCode!==null&&!this.gal.stopped){this.runtime.readerReady=false;this.runtime.readerError='READER_NATIVE_EXITED';this.emit('reader-health',{ready:false,error:'READER_NATIVE_EXITED'});}
+  if(message.type==='error'&&message.bound===false&&message.error&&!this.gal?.stopped){
+   this.windowFault={gal:this.gal,ready:this.runtime.readerReady,error:message.error};
+   this.runtime.readerReady=false;this.runtime.readerError=message.error;
+   this.emit('reader-health',{ready:false,error:message.error});
+  }else if(message.type==='bound'&&message.gameProcessId&&message.processName&&this.windowFault){
+   // A named window confirms the bridge in both modes. In normal mode bound stays false.
+   const fault=this.windowFault;this.windowFault=null;
+   if(fault.gal===this.gal&&this.runtime.readerError===fault.error){
+    this.runtime.readerReady=fault.ready;this.runtime.readerError='';
+    this.emit('reader-health',this.runtime.readerStatus?.()||{ready:fault.ready,error:''});
+   }
+  }
   if(message.type==='hookTextEffects'){/* 2026-11-21 core counted the lines the game's text effect broke (hook-native textEffectsJudge): read mode for this exe, remembered, as galTextEffects */const g=this.gal;if(this.gameExe&&g&&!g.textEffectsHold&&!this.seedKeepsHide(this.gameExe,'core',message)){require('./text-effects.cjs').set(this.root,this.gameExe,{paired:Number(message.paired)||0,orphan:Number(message.orphan)||0,by:'core'});this.logVisibility({type:'readModeHint',reason:'text-effects',by:'core',paired:Number(message.paired)||0,orphan:Number(message.orphan)||0});g.textEffects(true);}return;}
   if(message.type==='gameClosed'){
    if(this.componentRead)this.componentGame?.finish('ok');
@@ -291,7 +302,8 @@ class Reader{
   this.gal=new(require('../core/gal-native.cjs').GalNative)(layout,pid,message=>this.event(message),this.runtime.spawnReaderNative);this.gal.onLineVoice=(text,wav)=>{/* E455 a kept clip loses its music first when separation is on and ready */const gv=require('./game-voice.cjs'),game=gv.readerScope(this.root,this);const keep=v=>{try{if(game)gv.remember(this.root,text,v,{game});}catch{}};if(this.runtime.config().ankiVoiceIsolate===false)return keep(wav);require('./vocal-sep.cjs').isolate(this.root,wav).then(clean=>keep(clean||wav),()=>keep(wav));};
   try{this.gal.onLine=require('./voice-harvest.cjs').recorder(this.root,()=>this.textExe||this.gameExe);}catch{}/* the game's own CV, recorded as it plays (MeguLitDump voice harvest) */
   if(!this.gal.process){this.stop();throw Error('READER_NATIVE_MISSING');}
-  this.gal.process.once('error',()=>{this.runtime.call({action:'reader_health',phase:'native-launch',error:'READER_NATIVE_START_FAILED'}).catch(()=>{});});
+  const launched=this.gal.process;
+  launched.once('error',()=>{if(this.gal?.process!==launched||!this.active())return;this.runtime.call({action:'reader_health',phase:'native-launch',error:'READER_NATIVE_START_FAILED'}).catch(()=>{});});
   if(this.runtime.pendingGame)this.selectGame(this.runtime.pendingGame,this.runtime.pendingGameEnter,this.runtime.pendingExecutable);
   else if(this.textExe||this.gameExe)this.refreshTextSource();/* E545 a reader started again while the game runs: the new hooks get the provider */
   return {attached:true};
@@ -1051,7 +1063,7 @@ class Reader{
   Reader.prototype.clearGameVisuals.call(this);this.visualIdentity='';
   this.closed=true;++this.latest;++this.lookup;this.pageScope='';this.gamePid=null;this.hotkeyBind=null;clearInterval(this.tick);clearTimeout(this.hideTimer);
   // Keep failed teardown resources out of the live reader, but reachable for another stop.
-  const gal=this.gal||this.stoppingGal,child=gal?.process;this.stoppingGal=gal;this.gal=null;
+  const gal=this.gal||this.stoppingGal,child=gal?.process;this.stoppingGal=gal;this.gal=null;this.windowFault=null;
   const stops=[()=>this.translation?.clearContext?.(),()=>this.retryQueue?.clear(),()=>this.stats.reset(),()=>gal?.send?.({type:'unbind'}),()=>gal?.stop(),()=>require('../core/owned-exit.cjs').trackStop(this,child)];
   const result=Promise.allSettled(stops.map(async stop=>stop())).then(results=>{const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;this.stoppingGal=null;this.stopError=null;this.stopFailed=false;});
   this.stopping=result;result.then(()=>{if(this.stopping===result)this.stopping=null;},error=>{this.stopError=error;this.stopFailed=true;if(this.stopping===result)this.stopping=null;});return result;
