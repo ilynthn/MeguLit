@@ -97,7 +97,19 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
    continue;
   }
   if(low.endsWith('.ovk')){const m=/(\d+)\.ovk$/.exec(low),l=ovkList(file);if(m&&l)for(const e of l){const id=Number(m[1])*100000+e.id;koe.set(id,()=>slice(file,e.offset,e.size));}continue;}}
- return {map,koe,hashed,get(ref){if(/^koe:\d+$/.test(ref))return koe.get(Number(ref.slice(4)))||null;const r=String(ref).toLowerCase();return map.get(r)||(r.includes('/')?map.get(r.slice(r.lastIndexOf('/')+1)):null)||(hashed.size?hashedClip(hashed,r):null)||null;}};}
+ // Read the Ren'Py directory only for an actual Ren'Py file reference.
+ // A missing exact path must never borrow a different take by basename.
+ let renpy;
+ return {map,koe,hashed,get(ref){
+  if(/^koe:\d+$/.test(ref))return koe.get(Number(ref.slice(4)))||null;
+  const r=String(ref).toLowerCase();
+  if(r.startsWith('renpy:')){
+   renpy??=require('./original-engines/renpy-rpyc.cjs').audioDir(dir,AUDIO);
+   return renpy.get(r)||null;
+  }
+  return map.get(r)||(r.includes('/')?map.get(r.slice(r.lastIndexOf('/')+1)):null)||(hashed.size?hashedClip(hashed,r):null)||null;
+ }};
+}
 /* the paths a voice name may be stored under: as written, or in a folder named by its prefix (sf0001 -> sf/sf0001,
    CAT_b101_001 -> cat/CAT_b101_001, kr0085_ep1 -> ep1/kr0085_ep1), with or without its audio extension */
 function hashedPaths(ref){const r=String(ref).replace(/\\/g,'/').toLowerCase(),name=r.slice(r.lastIndexOf('/')+1),stem=AUDIO.test(name)?name.replace(/\.[^.]+$/,''):name;
@@ -274,8 +286,10 @@ function current(reader,text){
     (f.voiceTracks.length!==1||f.voiceTracks[0].voice!==f.voice))return null;
  if(sync?.ambiguousVoice?.(f.text))return null;
  if(typeof f.voice!=='string'||f.voice==='unknown')return;
- const ref=(b.id==='reallive'||b.id==='siglus-pck'||b.id==='siglus')&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
+ const ref=b.id==='renpy'?require('./original-engines/renpy-rpyc.cjs').voiceRef(f.voice):
+  (b.id==='reallive'||b.id==='siglus-pck'||b.id==='siglus')&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
   f.voice.replace(/\\/g,'/').replace(AUDIO,'').split('/').slice(-2).join('/');
+ if(!ref)return null;
  const dir=path.dirname(b.exe);
  const lineId=f.id!=='unknown'&&f.id;
  return {game:gameKey(dir),ref,dir,...(lineId&&{lineId})};

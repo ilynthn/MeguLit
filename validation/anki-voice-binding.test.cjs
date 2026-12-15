@@ -69,6 +69,54 @@ test('mining freezes the source game and take before dictionary and audio work c
  gv._reset();
  assert.deepEqual((await saved.play(root,{id:1})).data,clip(1));
 });
+test('an exact RenPy voice in an archive reaches both the card and the saved line after a restart',async t=>{
+ const {root,first,hooks,state,mine,audio,row,reader,notes,requests}=rig(t);
+ const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
+ const mp3=Buffer.concat([Buffer.from('ID3'),Buffer.alloc(48,7)]);
+ writeTree(first,{'game/archive.rpa':rpa({
+  'part1/v/take.mp3':Buffer.concat([Buffer.from('ID3'),Buffer.alloc(48,6)]),
+  'part2/v/take.ogg':clip(5),'part2/v/take.mp3':mp3,
+ })});
+ hooks.semanticBinding.id='renpy';
+ state.hookScriptFields.voice='part2\\v\\take.mp3';
+ const studyLine=reader.studyLine={text:'We meet again.',original,hookSequence:8};
+ const {id}=await reader.v4('ankiScreenshot',{});
+ state.hookSequence++;
+ state.hookScriptFields.voice='part1/v/take.mp3';
+ await mine({screenshotId:id,text:studyLine.text,studyLine});
+ assert.deepEqual(audio(),[mp3]);
+ const stored=requests.find(r=>r.filename.endsWith('.mp3'));
+ assert.ok(stored&&notes[0].fields.SentenceAudio.includes(stored.filename));
+ assert.equal(JSON.parse(row().original).voice.lineId,'line-8');
+ gv._reset();
+ assert.deepEqual(saved.has(root,[{id:1}]),[true]);
+ assert.deepEqual((await saved.play(root,{id:1}))?.data,mp3);
+});
+test('a RenPy voice with a loose replacement resolves its whole path, never a sibling, root file or other extension',t=>{
+ const {root,first,hooks,state,reader}=rig(t);
+ const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
+ writeTree(first,{'game/data.rpa':rpa({'part2/v/take.ogg':clip(7)},{version:'2.0'}),
+  'game/part1/v/take.ogg':clip(4),'game/part2/v/take.ogg':clip(5)});
+ hooks.semanticBinding.id='renpy';
+ function hear(voice){state.hookScriptFields.voice=voice;return gv.find(root,original,reader)?.data;}
+ assert.deepEqual(hear('part2/v/take.ogg'),clip(5));
+ assert.deepEqual(hear('part1/v/take.ogg'),clip(4));
+ assert.equal(hear('part3/v/take.ogg'),undefined);
+ assert.equal(hear('part1/v/take.wav'),undefined);
+ assert.equal(hear('../take.ogg'),undefined);
+ assert.equal(hear('take.ogg'),undefined);
+});
+test('two RenPy archives with conflicting takes are silent, while a unique old-format take still plays',t=>{
+ const {root,first,hooks,state,reader}=rig(t);
+ const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
+ writeTree(first,{'game/a.rpa':rpa({'v/take.ogg':clip(4),'v/direct.ogg':clip(7)},{version:'2.0'}),
+  'game/b.rpa':rpa({'v/take.ogg':clip(6)})});
+ hooks.semanticBinding.id='renpy';
+ state.hookScriptFields.voice='v/take.ogg';
+ assert.equal(gv.find(root,original,reader),null);
+ state.hookScriptFields.voice='v/direct.ogg';
+ assert.deepEqual(gv.find(root,original,reader)?.data,clip(7));
+});
 test('the lookup snapshot keeps the same-text take even if the next line has already appeared',async t=>{
  const {reader,advance,mine,audio}=rig(t);
  const {id}=await reader.v4('ankiScreenshot',{});

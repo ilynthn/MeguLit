@@ -188,4 +188,31 @@ function scripts(gameDir,{tl=false}={}){const out=new Map();const inTl=rel=>/(^|
   for(const [name,e] of idx){if(!/\.rpyc$/i.test(name)||inTl(name)!==tl)continue;out.set(name.replace(/c$/i,'').toLowerCase(),{rel:name,read:()=>rpaRead(a,e),source:a});}}
  for(const f of walkFiles(gameDir,4,n=>/\.rpyc$/i.test(n))){const rel=path.relative(gameDir,f).replace(/\\/g,'/');if(inTl(rel)!==tl)continue;out.set(rel.replace(/c$/i,'').toLowerCase(),{rel,read:()=>fs.readFileSync(f),source:f});}
  return out;}
-module.exports={data,unpickle,rpaHeader,rpaIndex,rpaRead,zixKey,zixOffset,zixRun,isRpyc,statements,walk,parse,translations,scripts,PyObj};
+// Voice statements address a file below game/, including every directory
+// and its extension. Keep this namespace separate from basename lookups.
+function voiceRef(raw){
+ const name=String(raw).replace(/\\/g,'/').replace(/^(\.\/)+/,'').toLowerCase();
+ if(/[:\0]/.test(name)||name.split('/').some(part=>!part||part==='.'||part==='..'))return null;
+ return 'renpy:'+name;
+}
+function audioDir(dir,audio){
+ const game=path.join(dir,'game'),clips=new Map();
+ for(const file of walkFiles(game,3,n=>/\.rpa$/i.test(n))){
+  let index;
+  try{index=rpaIndex(file);}catch{continue;}
+  if(!index)continue;
+  for(const [name,entry] of index){
+   if(!audio.test(name))continue;
+   const ref=voiceRef(name);
+   // Two archives may have the same file. Without the active search order
+   // neither copy is verified. A loose replacement shadows both.
+   if(ref)clips.set(ref,clips.has(ref)?null:()=>rpaRead(file,entry));
+  }
+ }
+ for(const file of walkFiles(game,8,n=>audio.test(n))){
+  const ref=voiceRef(path.relative(game,file));
+  if(ref)clips.set(ref,()=>fs.readFileSync(file));
+ }
+ return clips;
+}
+module.exports={voiceRef,audioDir,data,unpickle,rpaHeader,rpaIndex,rpaRead,zixKey,zixOffset,zixRun,isRpyc,statements,walk,parse,translations,scripts,PyObj};
