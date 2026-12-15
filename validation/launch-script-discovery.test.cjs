@@ -20,7 +20,7 @@ test('a discovered game keeps its own folder and signature, refocuses and follow
  const {id}=await bridge.dispatch({action:'save_game',title:'Game',executable:script});
  const LS=require('../services/launch-script.cjs'),processes=require('../services/game-process.cjs');
  const ready=require('../services/game-readiness.cjs'),signature=require('../services/library.cjs').signature;
- t.mock.method(require('../core/library-mode.cjs'),'libraryOnly',()=>true);
+ t.mock.method(require('../core/library-mode.cjs'),'libraryOnly',()=>false);
  t.mock.method(require('../core/windows-features.cjs'),'watch',()=>({stop(){},found:[]}));
  t.mock.method(require('../services/background-games.cjs'),'unmute',async()=>{});
  let target=exe,running='',starts=0,scans=0;

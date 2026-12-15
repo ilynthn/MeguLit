@@ -172,7 +172,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     const dir=path.dirname(scriptPlan.exe);launchLease.extend(dir);game.executable=scriptPlan.exe;
     original.library={...profile,exe:scriptPlan.exe,dir,executableSignature:require('./library.cjs').signature(scriptPlan.exe)};
     db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(scriptPlan.exe,JSON.stringify(original),id);
-    Object.assign(profile,original.library);trace('launch-script-corrected',{executable:path.basename(scriptPlan.exe)});}
+    Object.assign(profile,original.library);trace('launch-script-corrected',{executable:path.basename(scriptPlan.exe)});
+    if(!require('../core/library-mode.cjs').libraryOnly(root)&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');}
    launchVia=scriptPlan.file;}
   if(privatePublisherPolicy){ownerPreparation=(async()=>{const token=await Owner.resolve(root,{exe:game.executable,engine:ownerEngine,signal:ownerAbort.signal});ownerPublisherGrant=token;if(ownerAbort.signal.aborted){if(token)Owner.revoke(token);throw Error('OWNER_PUBLISHER_CANCELLED');}const p=Owner.publisherLaunch(token,{exe:game.executable,engine:ownerEngine});if(!p)throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');return p;})();ownerPublisher=await ownerPreparation;launchVia=ownerPublisher.launcher;}
   if(!privateLaunchPolicy&&!scriptPlan){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}

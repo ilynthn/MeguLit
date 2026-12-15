@@ -16,6 +16,13 @@ const RELAYS=(()=>{try{const r=require('./download-sources.cjs').relays().map(m=
 const inChina=()=>{try{const o=Intl.DateTimeFormat().resolvedOptions();return o.timeZone==='Asia/Shanghai'||o.timeZone==='Asia/Urumqi'||/^zh-CN/i.test(o.locale||'');}catch{return false;}};
 const SOURCES=inChina()?[...[...DL].reverse(),...RELAYS,URL]:[URL,...DL,...RELAYS];
 const REQUIRED=['LEProc.exe','LECommonLibrary.dll','LoaderDll.dll','LocaleEmulator.dll'];
+// LEProc concatenates its decoded game arguments with spaces. Preserve Windows argument boundaries
+// across that second parse, including empty strings and backslashes before a closing quote.
+function leArgument(arg){
+ const s=String(arg);
+ if(s&&!/[\s"]/.test(s))return s;
+ return '"'+s.replace(/(\\*)"/g,'$1$1\\"').replace(/\\+$/,slashes=>slashes+slashes)+'"';
+}
 const GUID='b56f4ea1-f9ac-418a-add7-653dc2302e91';
 const XML=`<?xml version="1.0" encoding="utf-8"?><LEConfig><Profiles><Profile Name="Run in Japanese" Guid="${GUID}" MainMenu="false"><Parameter></Parameter><Location>ja-JP</Location><Timezone>Tokyo Standard Time</Timezone><RunAsAdmin>false</RunAsAdmin><RedirectRegistry>true</RedirectRegistry><IsAdvancedRedirection>false</IsAdvancedRedirection><RunWithSuspend>false</RunWithSuspend></Profile></Profiles></LEConfig>`;
 const run=(file,args,timeout=30000)=>new Promise((resolve,reject)=>execFile(file,args,{windowsHide:true,timeout,encoding:'utf8'},(e,out)=>e?reject(e):resolve(out)));
@@ -139,7 +146,7 @@ class LocaleEmulator{
      running=await withAlso(running);
      if(running.length){trace('locale-early-slow-window',{pid:running[0].pid});throw error;}}}}
   for(let attempt=0;;attempt++){
-   const child=await startProcess(s.path,['-runas',s.profile,launchExe,...args],path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,env);
+   const child=await startProcess(s.path,['-runas',s.profile,launchExe,...args.map(leArgument)],path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,env);
    trace('locale-helper-started',{pid:child.pid,alias:launchExe!==exe,...(attempt?{retry:attempt}:{})});
    try{result=await waitForVisibleGame(async()=>{
      const matches=await this.processes(launchExe);
