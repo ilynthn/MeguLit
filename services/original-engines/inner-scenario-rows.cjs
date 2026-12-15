@@ -48,7 +48,7 @@ function reader(directory){
   const order=new Map(entries.map((e,i)=>[e.name,i]));
   return models.sort((a,b)=>order.get(a.name)-order.get(b.name));
  }
- return {semanticSources,semanticScenes,semanticVersion:'inner-script-2'};
+ return {semanticSources,semanticScenes,semanticVersion:'inner-script-3'};
 }
 
 module.exports={accepts,reader};

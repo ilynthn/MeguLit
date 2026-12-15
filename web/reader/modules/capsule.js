@@ -267,7 +267,7 @@
   const wrap=document.createElement('div');wrap.className='mg-cap-b';
   const surface=document.createElement('div');surface.className='mg-cap-s';wrap.append(surface);rootEl.append(hit,wrap);document.body.append(rootEl);
 
-  const cur={state:'',style:'',g:null,pos:null,place:null,want:null,settle:0,visible:false,hovered:false,tucked:false};
+  const cur={state:'',painted:'',style:'',g:null,pos:null,place:null,want:null,settle:0,visible:false,hovered:false,tucked:false};
   let tl=null,timers={},drag=null,suppressClick=false,note='';
   const timer=(k,ms,fn)=>{clearTimeout(timers[k]);timers[k]=ms===null?0:setTimeout(()=>{timers[k]=0;fn();},ms);};
   /* the game's client area inside the overlay (the overlay covers the whole screen, a windowed game does not); the whole overlay when the host has not said yet */
@@ -313,7 +313,7 @@
     else card.append(head,row('menu','Alt+T',t('rowMenu')),row('cover','Alt+H',t('rowHide')),row('log','L',t('rowLog')),row('tab:text','',t('rowText'),true),row('tab:calibrate','',t('rowCal'),true),pin,msg);
     surface.append(dot,card);
    }
-   cur.g=null;cur.state='';paintTips();
+   cur.g=null;cur.state=cur.painted='';paintTips();
   }
   /* the handle's tip says how to float or dock it; tips open toward the game, away from the edge the capsule sits on */
   function paintTips(){
@@ -436,7 +436,9 @@
   function go(next,opt={}){
    const g=geom();if(!g||!cur.pos)return;
    if(next===cur.state&&!opt.force)return;
-   const prev=cur.state;cur.state=next;rootEl.dataset.state=next;
+   /* A second request can replace the first while its region is still pending. Only a
+      shape painted on this surface can be the starting clip for the next animation. */
+   const prev=cur.painted;cur.state=next;rootEl.dataset.state=next;
    const before=prev?hitFor(g,prev):null,after=hitFor(g,next),need=before?union(before,after):after;
    setHit(need);
    const items=[...surface.querySelectorAll('[data-show]')],on=items.filter(n=>shown(n,next)),off=items.filter(n=>!shown(n,next));
@@ -447,6 +449,7 @@
    whenShown(need,()=>{if(cur.state===next)paint(g,prev,next,after,items,on,off,opt);});
   }
   function paint(g,prev,next,after,items,on,off,opt){
+   cur.painted=next;
    const finish=()=>{tl=null;if(cur.state===next)setHit(after);};
    if(!animated()||opt.instant||!prev){
     Object.assign(clipNow,clipTo(g,shape(g,next)));paintClip();wrap.style.opacity=String(alpha(next));for(const n of on)n.style.opacity='1';for(const n of off)n.style.opacity='0';
@@ -588,7 +591,7 @@
    const want=wanted();
    if(want!==cur.visible){
     cur.visible=want;rootEl.hidden=!want;
-    if(want){loadGsap();if(cur.style!==prefs.style)build();cur.g=null;cur.pos=null;cur.state='';cur.firstShow=true;layout(true);go('rest',{instant:true});settle();if(!tick)tick=setInterval(()=>{layout(false);syncActive();},TICK_MS);}
+    if(want){loadGsap();if(cur.style!==prefs.style)build();cur.g=null;cur.pos=null;cur.state=cur.painted='';cur.firstShow=true;layout(true);go('rest',{instant:true});settle();if(!tick)tick=setInterval(()=>{layout(false);syncActive();},TICK_MS);}
     else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}dropWait();curHit=shownHit=null;cur.state='';cur.pos=null;window.__megulitHitRegionsRefresh?.();}
    }
    if(!cur.visible)return;

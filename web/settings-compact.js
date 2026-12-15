@@ -72,6 +72,9 @@ const SPEC={
   display:{hints:true,groups:[
    {title:T('显示','Display','表示'),parts:[['rows',['display']],['tiles',['translationInline','japaneseOneLine','autoScale'],3]]},
    {title:T('字号与换行宽度','Size and line width','文字サイズと折り返し幅'),parts:[['cells',['japaneseSize','translationSize','translationWidth'],3]]},
+   {fold:T('文字透明度与模糊','Text opacity and blur','文字の不透明度とぼかし'),parts:[
+    ['tiles',['translationBlur'],3],['cells',['translationBlurRadius','translationOpacity','japaneseOpacity','nameOpacity'],2],
+    ['cells',['choiceJpOpacity','choiceRubyOpacity','choiceCnOpacity','menuJpOpacity','menuRubyOpacity','menuCnOpacity'],3]]},
    {title:T('字体','Fonts','フォント'),parts:[['cells',['japaneseFont','chineseFont'],2],['tiles',['japaneseBold','chineseBold'],3]]}],
    more:['englishEnabled','englishFont','englishBold','englishSize','englishSpacingPx'],moreTitle:T('英文单独样式','Separate English style','英語の個別スタイル'),
    seg:['display'],dep:{englishFont:'englishEnabled',englishBold:'englishEnabled',englishSize:'englishEnabled',englishSpacingPx:'englishEnabled'}},
@@ -80,7 +83,7 @@ const SPEC={
    {id:'zh',pair:3,title:T('译文','Translation','翻訳'),parts:[['cells',['translationLineHeight','chineseSpacingPx'],1]]},
    {id:'both',pair:3,title:T('两者之间与边距','Between them and padding','間隔と余白'),parts:[['cells',['gap','paddingX','paddingY'],1]]}]},
   ruby:{hints:true,groups:[
-   {parts:[['tiles',['furigana'],3],['cells',['rubyScale','rubyOffsetX','rubyOffsetY'],3],['cells',['rubyFont'],3]]},
+   {parts:[['tiles',['furigana'],3],['cells',['rubyScale','rubyOffsetX','rubyOffsetY'],3],['cells',['rubyFont','rubyOpacity'],2]]},
    {title:T('注音描边','Furigana outline','ふりがなの縁取り'),parts:[['tiles',['rubyOutline'],3],['cells',['rubyOutlineWidth','rubyOutlineColor'],3]]}],
    dep:{rubyScale:'furigana',rubyOffsetX:'furigana',rubyOffsetY:'furigana',rubyFont:'furigana',rubyOutlineWidth:'rubyOutline',rubyOutlineColor:'rubyOutline'}},
   typewriter:{hints:true,groups:[{parts:[['tiles',['typewriter'],3],['cells',['typewriterSpeed','rubyFade'],3]]}],dep:{typewriterSpeed:'typewriter'}},

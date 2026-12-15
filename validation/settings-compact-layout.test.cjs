@@ -61,14 +61,14 @@ test('the long settings pages fit far shorter and every setting is still found',
  /* a pick from the search shows the row: a switch tile, a slider cell on another tab, a row folded under 高级 / 英文单独样式,
     a slider whose switch is off (逐字显示 is off by default), a segmented choice */
  const label=key=>fields.find(f=>f.key===key).label.zh;
- const picks=['hideWaitMarker','panels.card.glassDim','contextChars','aivisUrl','englishSize','typewriterSpeed','lookup_mode'];
+ const picks=['translationBlurRadius','choiceCnOpacity','hideWaitMarker','panels.card.glassDim','contextChars','aivisUrl','englishSize','typewriterSpeed','lookup_mode'];
  const shown=await browser.evaluate(`(async()=>{const out={};for(const [key,label] of ${JSON.stringify(picks.map(k=>[k,label(k)]))}){__quiet();
    const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));
    [...document.querySelectorAll('.settings-search-results [data-result]')].find(b=>b.querySelector('span').textContent===label).click();
    let row=null;for(let i=0;i<200&&!(row&&row.checkVisibility()&&row.closest('form.settings-compact'));i++){await __sleep(50);row=document.querySelector('.settings-content form.settings-compact')?.elements.namedItem(key)?.closest('.settings-row');}await __sleep(200);
    out[key]={visible:!!row?.checkVisibility(),kind:row?['sc-tile','sc-cell','sc-row'].find(c=>row.classList.contains(c))||'':'',folded:!!row?.closest('details.sc-more')};}
   return out;})()`);
- assert.deepEqual(shown,{hideWaitMarker:{visible:true,kind:'sc-tile',folded:false},'panels.card.glassDim':{visible:true,kind:'sc-cell',folded:false},
+ assert.deepEqual(shown,{translationBlurRadius:{visible:true,kind:'sc-cell',folded:true},choiceCnOpacity:{visible:true,kind:'sc-cell',folded:true},hideWaitMarker:{visible:true,kind:'sc-tile',folded:false},'panels.card.glassDim':{visible:true,kind:'sc-cell',folded:false},
   contextChars:{visible:true,kind:'sc-cell',folded:true},aivisUrl:{visible:true,kind:'sc-row',folded:true},englishSize:{visible:true,kind:'sc-row',folded:true},
   typewriterSpeed:{visible:true,kind:'sc-cell',folded:false},lookup_mode:{visible:true,kind:'sc-row',folded:false}});
 

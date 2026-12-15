@@ -4,7 +4,9 @@
   else root.MeguLitGameStyle = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const textLayers = require('./profiles/defaults.cjs').localTextLayers;
   const defaults = Object.freeze({
+    ...textLayers,legacyTranslationBlur:false,
     translationPrompt:'',choiceFont:'game',choiceSelectedColor:'',choiceUnselectedColor:'',
     /* 2026-11-28 option overlay (choice-overlay.js): its translation and furigana, adjustable like the line's. Empty colour / font = as
        before (the translation colour, the option's own font); scales are % of the size picked from the option's row; offsets px. */
@@ -27,7 +29,9 @@
     japaneseOutline:true, chineseOutline:true, japaneseOutlineColor:'#ffffff', chineseOutlineColor:'#ffffff', rubyOutline:true, rubyOutlineColor:'#ffffff', rubyOutlineWidth:.45,
     japaneseOutlineWidth:1, chineseOutlineWidth:1
   });
-  const ranges = { menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
+  const ranges = {
+    ...require('./profiles/domains.cjs').localTextRanges,
+    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
     lineHeight:[-1.9,4], translationLineHeight:[-.8,3], japaneseSpacing:[-.05,.5],japaneseSpacingPx:[-15,25],chineseSpacingPx:[-15,25], gap:[-28,40], translationWidth:[0,100], paddingX:[-200,200], paddingY:[-40,60],
     x:[0,95], y:[0,95], width:[20,100], height:[10,90],
     scanX:[0,95], scanY:[0,95], scanWidth:[5,100], scanHeight:[5,100], blurRadius:[5,30], maskPadding:[0,10],japaneseOutlineWidth:[0,4],chineseOutlineWidth:[0,4],rubyOutlineWidth:[0,2] };
@@ -66,6 +70,8 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     /* user 2026-11-13: the game's own font wins unless the user picked another one after the font-follow migration */
     result.japaneseFontSource = value.japaneseFontSource === 'user' ? 'user' : 'game';
     result.translationBlur = value.translationBlur === true;
+    // Old releases blurred only dialogue and choices. Keep their LOG clear until the user adjusts blur.
+    result.legacyTranslationBlur = result.translationBlur && (value.legacyTranslationBlur === true || !Object.hasOwn(value,'translationBlurRadius'));
     result.englishEnabled = value.englishEnabled === true;
     result.englishBold = value.englishBold === true;
     for(const key of ['japaneseOutline','chineseOutline','englishOutline'])result[key]=value[key]!==false;

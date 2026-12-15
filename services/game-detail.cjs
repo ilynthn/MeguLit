@@ -115,4 +115,4 @@ async function refreshSynopsis(db,root,id,locale,synopses){
  const current=record(db,id);
  return synopsisViews(root,current.row,current.original,locale).synopsis;
 }
-module.exports={detail,refreshSynopsis,studyWords,workIdentity};
+module.exports={detail,refreshSynopsis,studyWords,workIdentity,record};
