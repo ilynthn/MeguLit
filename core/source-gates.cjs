@@ -10,5 +10,7 @@ const GATES=[
  ['./unity-kemco-source.cjs',(e,h,m)=>e.shouldBlock(h.textPath,m,h.target)],
  ['./artemis-session.cjs',(e,h,m,origin)=>e.shouldBlock(h.textPath,m,h.target,origin,h.wanted!==false)],
 ];
-function blocks(h,m,origin,load=require){return m?.streamSelection?.withdrawn===true||h.textPath?.formActive===true||GATES.some(([name,gate])=>gate(load(name),h,m,origin));}
+function blocks(h,m,origin,load=require){
+ if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==h.serial)return true;
+ return m?.streamSelection?.withdrawn===true||h.textPath?.formActive===true||GATES.some(([name,gate])=>gate(load(name),h,m,origin));}
 module.exports={GATES,blocks};
