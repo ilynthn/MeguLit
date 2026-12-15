@@ -57,7 +57,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | — | t3/polish-lookup-card-ui | 12-15 | 在做 |
 | Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 已交接 #2346、#2331，#2375 已修复审意见，待复审 |
 | Codex | 书架点读层及兄弟宿主启动等待回归，阅读框拖角、无限墙筛选避让与 PR 脚本 Defender 更新偶发失败 | — | t3/reader-readiness-race | 12-15 | 等 CI #2400 |
-| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible、t3/hookbridge-hang、t3/hook-pipe-read-disconnect | 12-15 | 草稿 #2403、#2404、#2402，#2407 读档卡住已提；另修挂接中断时文件名列表持续增长及 OCR 误认名牌 |
+| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible、t3/hookbridge-hang、t3/hook-pipe-read-disconnect | 12-15 | 已提 #2402、#2403、#2404、#2407、#2409，核对 #2403 正式名牌配置与剧本优先级，另按分工补 #2349 旧行距临界回放 |
 | 魚魚棟 · Codex | 选项与菜单译文保留用户字号，只在自适应开启时缩小 | #2349 | t3/choice-menu-translation-size | 12-15 | 等 CI #2395 |
 | Codex | 读码已解析变量或条件分支后，同等候选间避免借用其他场景的录音，仅补原声歧义判断和回归 | — | t3/reader-voice-templates | 12-15 | 等 CI #2387 |
 | Codex | 按读码给出的完整路径取回章节原声，接入 RenPy 语音封包，沿用 #2361 的收藏和制卡绑定 | — | t3/reader-voice-paths | 12-15 | 等 CI #2383 |
