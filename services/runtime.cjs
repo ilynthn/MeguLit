@@ -252,6 +252,8 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'pack_cancel':return this.packs().cancel();
    case 'pack_uninstall':return this.packs().uninstall(String(request.id||''));
    case 'model_cancel':return this.models().cancel(String(request.id));
+   /* a downloaded model file, never the one the local server has loaded */
+   case 'model_remove':{const id=String(request.id),server=this.local().server;if(server&&!server.exited&&server.modelId===id)throw Error('MODEL_IN_USE');return this.models().remove(id);}
    case 'local_start':{const options=require('../core/providers.cjs').resolveOptions(require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))));if(!this.local().local(options))throw Error('LOCAL_ENGINE_REQUIRED');await this.local().ensure(options);return this.local().status();}
    case 'local_stop':await this.local().stop();return this.local().status();
    case 'runtime_download':return this.local().download();

@@ -47,7 +47,7 @@ function publicResult(result){
 const candidateKey=(game,lang,hit)=>JSON.stringify([game.key,lang,hit.site,hit.key,hit.version]);
 function summary(job){
  return {id:job.id,language:job.lang,mode:job.mode,status:job.status,token:job.token,source:job.source,
-  received:job.received,total:job.total,...(job.reason&&{reason:job.reason}),canDelete:job.status==='installed'};
+  received:job.received,total:job.total,step:job.step,...(job.reason&&{reason:job.reason}),canDelete:job.status==='installed'};
 }
 function reason(error){
  const code=String(error?.code||error?.message||'');
@@ -130,7 +130,7 @@ class LanguageSource {
    return {...base,status:'failed',reason:'busy'};
   if(store.binding(launch.studySource(ctx))!==item.proof)return {...base,status:'unverified',reason:'changed'};
   this.candidates.delete(token);
-  const job={id,lang,mode,token:randomUUID(),status:'downloading',source:item.hit.source,
+  const job={id,lang,mode,token:randomUUID(),status:'downloading',step:'download',source:item.hit.source,
    received:0,total:item.hit.size,controller:new AbortController()};
   this.jobs.set(job.token,job);
   job.work=this.run(job,item);
@@ -144,16 +144,21 @@ class LanguageSource {
     job.received=received;job.total=total;this.emit(job);
    });
    signal.throwIfAborted();
-   job.status='verifying';this.emit(job);
+   // The page shows each stage; a failure keeps the stage it stopped at.
+   const step=name=>{job.step=name;this.emit(job);};
+   job.status='verifying';step('unpack');
    const members=await archive.read(stage,files,hit,game,signal);
    signal.throwIfAborted();
    const db=this.open(),ctx={id,root:this.root,db};
    try{
     const source=launch.studySource(ctx);
     if(source?.edition!==game.edition||catalog.work(ctx,source)?.key!==game.key||store.binding(source)!==proof)changed();
+    step('extract');
     const lines=source.extract(members,lang,hit.source);
+    step('verify');
     const installed={edition:source.edition,language:lang,lines};
     if(mode==='play'&&!launch.validateInstalled({...ctx,language:lang,installed}))changed();
+    step('write');
     store.save(this.root,game,source,lang,lines,{id:job.token,source:hit.source,files});
     job.status='installed';
     const active=this.runtime?.launchChoice;

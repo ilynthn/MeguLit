@@ -72,7 +72,8 @@ const W = {
       custom: o => `连不上 ${o}：先启动你的服务，或在下面改地址。`
     },
     legacy: '这个模型是 Sakura / GalTransl，但提示词格式还是升级前的「通用对话」。', toAuto: '改为按模型自动',
-    saved: '已选择模型', failed: '操作失败，请重试'
+    saved: '已选择模型', failed: '操作失败，请重试',
+    remove: '删除', removeConfirm: gb => gb ? `确认删除，腾出 ${gb}` : '确认删除', removed: '已删除模型文件', inUse: '这个模型正在运行，先停止再删除'
   },
   en: {
     title: 'Choose a model', on: n => `Runs in ${n}`, detect: 'Check again', detecting: 'Checking…', start: 'Start', stop: 'Stop', starting: 'Loading the model…',
@@ -98,7 +99,8 @@ const W = {
       custom: o => `Cannot reach ${o}: start your server, or change the address below.`
     },
     legacy: 'This is a Sakura / GalTransl model, but it is still asked with the general chat prompt kept from before the update.', toAuto: 'Follow the model',
-    saved: 'Model selected', failed: 'That did not work; try again'
+    saved: 'Model selected', failed: 'That did not work; try again',
+    remove: 'Delete', removeConfirm: gb => gb ? `Delete and free ${gb}` : 'Confirm delete', removed: 'Model file deleted', inUse: 'This model is running. Stop it before deleting'
   },
   ja: {
     title: 'モデルを選ぶ', on: n => `${n} で実行`, detect: '再検出', detecting: '検出中…', start: '起動', stop: '停止', starting: 'モデルを読み込み中…',
@@ -124,7 +126,8 @@ const W = {
       custom: o => `${o} に接続できません。サーバーを起動するか、下でアドレスを変更してください。`
     },
     legacy: 'Sakura / GalTransl のモデルですが、プロンプトは更新前の「汎用チャット」のままです。', toAuto: 'モデルに合わせる',
-    saved: 'モデルを選択しました', failed: '失敗しました。もう一度お試しください'
+    saved: 'モデルを選択しました', failed: '失敗しました。もう一度お試しください',
+    remove: '削除', removeConfirm: gb => gb ? `削除して ${gb} 空ける` : '削除する', removed: 'モデルファイルを削除しました', inUse: 'このモデルは実行中です。停止してから削除してください'
   }
 };
 export const COPY = W;
@@ -178,7 +181,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   let deployment = null;
   const w = W[locale] || W.zh, tx = v => (v && (v[locale] || v.zh)) || '';
   const provider = form.elements.namedItem('provider'), model = form.elements.namedItem('model'), base = form.elements.namedItem('baseUrl'), prompt = form.elements.namedItem('localPrompt');
-  let status = null, advice = null, adviceAsked = false, adviceLoading = false, found = null, foundFor = '', checking = false, more = false, pendingUse = '', timer = 0, gone = false, ask = 0;
+  let status = null, advice = null, adviceAsked = false, adviceLoading = false, found = null, foundFor = '', checking = false, more = false, pendingUse = '', timer = 0, gone = false, ask = 0, armed = '', disarm = 0;
   const probes = {};
   const runtime = () => runtimeOf(provider.value, providers);
   const set = (el, value) => { if (!el || el.value === value) return; el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -278,6 +281,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   const fit = tier => tier ? `<span class="lm-fit" data-tier="${tier}">${esc(w[tier])}</span>` : '';
   const promptName = t => t ? (TEMPLATE_NAMES[t] || t) : w.chat;
   function builtinRow(r, current) {
+    const running = status?.runtime?.running ? status.runtime.modelId : '';
     const job = r.job, downloading = job?.state === 'downloading' || (pendingUse === r.id && !r.installed);
     const facts = [[r.params, r.quant].filter(Boolean).join(' · '), r.sizeGB ? w.gb(gbText(r.sizeGB)) : ''].filter(Boolean).join(' · ');
     const sub = [facts, ...(r.use || []).map(u => w.use[u] || u), r.template ? w.prompt(promptName(r.template === 'chat' ? null : r.template)) : '']
@@ -285,6 +289,8 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
     const action = current ? `<span class="lm-now">${esc(w.current)}</span>`
       : downloading ? `<button type="button" class="lm-btn" data-act="cancel" data-id="${esc(r.id)}">${esc(w.cancel)}</button>`
       : r.installed ? `<button type="button" class="lm-btn" data-act="use" data-id="${esc(r.id)}">${esc(w.pick)}</button>`
+        /* a downloaded file not in use can be deleted; the first click only arms it and says how much it frees */
+        + (running !== r.id ? `<button type="button" class="lm-link lm-remove" data-act="remove" data-id="${esc(r.id)}"${armed === r.id ? ' data-armed' : ''}>${esc(armed === r.id ? w.removeConfirm(r.sizeGB ? w.gb(gbText(r.sizeGB)) : '') : w.remove)}</button>` : '')
       : `<button type="button" class="lm-btn${r.best ? ' lm-main' : ''}" data-act="get" data-id="${esc(r.id)}"${r.tier === 'no' ? ' data-quiet' : ''}>${esc(job?.state === 'error' ? w.retry : w.get)}</button>`;
     const p = percent(job);
     return `<div class="lm-row" data-id="${esc(r.id)}"${r.tier ? ` data-tier="${r.tier}"` : ''}${current ? ' aria-current="true"' : ''}>`
@@ -395,6 +401,14 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
     if (act === 'cancel' && deployment?.id === b.dataset.id) { await guided.cancel(deployment.token); return refreshStatus(); }
     if (act === 'cancel') { if (pendingUse === b.dataset.id) pendingUse = ''; try { await api('model_cancel', { id: b.dataset.id }); } catch { /* it has stopped already */ } return refreshStatus(); }
     if (act === 'pick') return useNamed(b.dataset.name);
+    if (act === 'remove') {
+      clearTimeout(disarm);
+      if (armed !== b.dataset.id) { armed = b.dataset.id; disarm = setTimeout(() => { armed = ''; paint(); }, 5000); return paint(); }
+      armed = ''; b.disabled = true;
+      try { await api('model_remove', { id: b.dataset.id }); toast(w.removed); } catch (error) { toast(String(error?.message || error).includes('MODEL_IN_USE') ? w.inUse : w.failed); }
+      if (guided) loadAdvice(true);
+      return refreshStatus();
+    }
     if (act === 'auto') { if (prompt) set(prompt, 'auto'); try { await save(); } catch { toast(w.failed); } paint(); return; }
     if (act === 'start' || act === 'stop') { b.disabled = true; try { if (act === 'start') await save(); await api(act === 'start' ? 'local_start' : 'local_stop', {}); } catch { toast(w.failed); } return refreshStatus().then(tick); }
     if (act === 'open') { api('open_source', { url: b.dataset.url }).catch(() => toast(b.dataset.url)); return; }
@@ -409,5 +423,5 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   if (runtime() && runtime() !== 'builtin') listRuntime();
   if (!guided) for (const r of ['ollama', 'lmstudio']) if (r !== runtime()) probe(r);
   paint();
-  return { paint, refresh, probes, destroy() { gone = true; clearTimeout(timer); clearTimeout(typing); } };
+  return { paint, refresh, probes, destroy() { gone = true; clearTimeout(timer); clearTimeout(disarm); clearTimeout(typing); } };
 }
