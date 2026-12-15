@@ -15,6 +15,9 @@
     "engine": "spikechunsoft",
     "dialogue": 1
    }
+  },
+  "placement": {
+   "translationButtonRows": 0
   }
  },
  "exe": "DR1_us.exe",

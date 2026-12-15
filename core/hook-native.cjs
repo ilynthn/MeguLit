@@ -364,7 +364,7 @@ class HookNative{
   if(this.spawn===spawn)try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH'){this.retryAt=this.now()+3000;this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,hookMessage:'游戏进程已退出，等待游戏重新启动后自动绑定'});return;}}
   // A HookBridge built while ToMe ran is staged as HookBridge.updated.exe and installed here, before the bridge starts.
   const staged=path.join(this.folder,'HookBridge.updated.exe');if(fs.existsSync(staged))try{fs.copyFileSync(staged,path.join(this.folder,'HookBridge.exe'));fs.unlinkSync(staged);}catch{}
-  if(this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this,pid);
+  require('./spike-draw.cjs').start(this,pid);
   if(this.profile?.draw?.spikechunsoftInput===true&&require('./danganronpa-pc-source.cjs').allowed(this)){const draw=this.ensureEngineDraw(pid);draw.transport.flush(draw.cfg,draw.entries);}HookNative.syncShippedHook(this.folder);
   HookNative.fetchRuntimeDump(this.folder);
   const root=this.layout.hook,required=['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'],missing=required.filter(n=>!fs.existsSync(path.join(root,n)));if(missing.length||!fs.existsSync(path.join(this.folder,'HookBridge.exe'))){require('./yui-journal.cjs').mark('hook-components-missing');this.retryAt=this.now()+30000;this.notify({hookMessage:'Hook 组件缺失：'+missing.join('、'),hookAvailable:false});return;}

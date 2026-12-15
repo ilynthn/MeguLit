@@ -91,6 +91,15 @@ struct Page {
   }
  }
  void append(int ch,Cell cell){
+  // A menu can release the dialogue sprites, then replay the current LIN
+  // through the same printer without starting another script command.
+  // Rebuild ownership from the new allocations only if the printer starts
+  // again at the original first pen and the complete script is unchanged.
+  if(count&&ch==characters[0]&&cell.row==cells[0].row&&cell.x==cells[0].x&&cell.y==cells[0].y){
+   const unsigned previous=tag;
+   begin(sites.text,sites.rows);
+   if(tag!=previous)total=0;
+  }
   if(!total||Blank(wchar_t(ch)))return;
   if(count>=total||characters[count]!=ch||cell.slot<0||cell.slot>=Slots||
      cell.row<1||cell.row>sites.rows||cell.w<1||cell.w>128||cell.h<1||cell.h>128){
@@ -174,7 +183,9 @@ static void __cdecl Clear(int row){
  if(row>=1&&row<=sites.rows){
   AcquireSRWLockExclusive(&lock);
   if(lin&&row==1){++generation;page.begin(sites.text,sites.rows);}
-  else if(!lin)page.total=0;
+  // Menu layers can share the dialogue row range. A clear only frees
+  // sprites on that particular row, so keep the other rows' grant alive.
+  else if(!lin)for(int i=0;i<page.count;i++)if(page.cells[i].row==row){page.total=0;break;}
   ReleaseSRWLockExclusive(&lock);
  }
  clearRow(row);

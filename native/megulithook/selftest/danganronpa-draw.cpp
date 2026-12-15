@@ -39,6 +39,7 @@ static void CheckFile(const wchar_t *file,int game){
  printf("PASS DR%d layout, wrong edition and missing opacity test\n",game);
 }
 static int draws[Slots];
+static void __cdecl ClearLayer(int row){assert(row>0);}
 static Byte __cdecl Fade(int slot){++draws[slot];return 203;}
 __declspec(noinline) static Byte Display(int slot){
  // The test uses the same opacity decision without pretending to have
@@ -69,6 +70,10 @@ int wmain(int argc,wchar_t **argv){
   page.append(row==1?L'朝':L'夜',{row,slot,36,348+40*row,32,32});
  }
  assert(page.count==2);
+ // The control menu clears its own rows while the LIN page is still alive.
+ clearRow=ClearLayer;
+ Clear(4);
+ assert(page.total==2);
  Frame frame{};
  assert(!frame.prepare(page,0)&&!frame.prepare(page,page.tag+1));
  assert(frame.prepare(page,page.tag));
@@ -89,6 +94,29 @@ int wmain(int argc,wchar_t **argv){
  Frame second{};
  sprites[88*10+1]=6;assert(!second.prepare(page,page.tag));
  sprites[88*10+1]=1;layers[62]=0;assert(!second.prepare(page,page.tag));
+ Clear(2);
+ assert(!page.total);
+ // Closing the controls redraws the same LIN cells without a new LIN 02.
+ // A new slot is not owned until the dialogue printer allocates it again.
+ sites.text=text;
+ page.append(L'朝',{1,11,36,388,32,32});
+ page.append(L'夜',{2,21,36,428,32,32});
+ assert(page.total==2&&page.count==2);
+ for(int row=1;row<=2;row++){
+  sprites[(row*10+1)*88]=1;sprites[(row*10+1)*88+1]=Byte(row);
+  layers[row*60+2]=1;
+ }
+ Frame resumed{};
+ assert(resumed.prepare(page,page.tag));
+ presenting=&resumed;
+ assert(Display(10)==203&&Display(20)==203&&Display(11)==0&&Display(21)==0);
+ presenting=nullptr;
+ Clear(1);
+ page.append(L'朝',{1,10,88,388,32,32});
+ assert(!page.total);
+ text[Columns]=L'昼';
+ page.append(L'朝',{1,10,36,388,32,32});
+ assert(!page.total);
  page.begin(text,5);page.append(L'声',{1,10,36,388,32,32});
  assert(!page.total);
  puts("PASS only current dialogue invisible; fade, other callers, UI, restoration, geometry and clear");

@@ -15,6 +15,9 @@
     "engine": "spikechunsoft",
     "dialogue": 2
    }
+  },
+  "placement": {
+   "translationButtonRows": 0
   }
  },
  "exe": "DR2_us.exe",

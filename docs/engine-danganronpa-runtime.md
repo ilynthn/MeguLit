@@ -4,11 +4,13 @@
 
 The x86 version profiles for ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生） and スーパーダンガンロンパ2 さよなら絶望学園（超级弹丸论破2 再见绝望学园） set `draw.engineTable.dialogue` to 1 or 2, `draw.roles`, `draw.sourceHide` bit 1 and `page.engineRows`. V3 and unrecognised versions have no dialogue table.
 
-* Before attaching, HookNative publishes the version table. MeguLitHook32 checks the executable hash and the dialogue call sites. The existing selected source supplies the reader's text. While the reader owns placement, `core/spike-draw.cjs` sends the current line's UTF-16 FNV-1a tag, excluding blanks and line breaks.
+* Before attaching, HookNative publishes the version table. If the library lookup is still pending, the bound window's executable hash selects the bundled table without a sentence grant. MeguLitHook32 checks the executable hash and the dialogue call sites. The existing selected source supplies the reader's text. While the reader owns placement, `core/spike-draw.cjs` sends the current line's UTF-16 FNV-1a tag, excluding blanks and line breaks.
 * `DanganronpaDraw.h` tracks the LIN 02 row reset, both dialogue printing paths and their allocated glyphs. Only matching dialogue slots return zero opacity during the main pass. The game keeps its original text, advance, fade update and other sprites. A slot reassignment, mismatched line or withdrawn grant ends the hide.
-* DRAWRUN reports carry positions in the 960×544 canvas in chunks of up to 16 cells. The reader maps the advance, quad height and layer offset to its client, retires a cleared page, and keeps ruby and lookup targets on the original characters.
+* Returning from the controls menu can replay a line without a new LIN 02. The dialogue printer must return to the same first pen with the same script tag. Only its newly allocated sprites belong to the replay.
+* DRAWRUN reports carry positions in the 960×544 canvas in chunks of up to 16 cells. The adapter maps this canvas to the PC port's 16:9 picture before fitting it to the client. For example, a pen at X=36 is at X=72 in a 1920×1080 picture. The reader retires a cleared page and keeps ruby and lookup targets on the original characters.
+* The advance icon sits at the right edge. These versions set `placement.translationButtonRows` to 0 so a two-line page can use the space below its last row for the translation without moving it up over the speaker name.
 
-Offline checks use `validation/danganronpa-draw.test.cjs` and `native/megulithook/selftest/run-danganronpa-draw.cmd`. The latter optionally takes the two local executable paths in series order for read-only layout checks. Live Japanese builds, windowed and fullscreen placement, menus, choices, nameplates and trial text still require in-game verification.
+Offline checks use `validation/danganronpa-draw.test.cjs` and `native/megulithook/selftest/run-danganronpa-draw.cmd`. The latter optionally takes the two local executable paths in series order for read-only layout checks. A diagnostic grant for a measured line can verify opacity and geometry independently of stream selection. Japanese end-to-end acceptance still requires live dialogue, choices, nameplates and trial text in windowed and fullscreen modes.
 
 ## Private DR1 PC source candidate
 

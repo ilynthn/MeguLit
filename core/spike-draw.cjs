@@ -26,6 +26,20 @@ function profile(h,p){
  const text=(p.draw.sourceHide&1)?current(h):'';
  return {...p,draw:{...p.draw,engineTable:{engine,dialogue,...(text?{tag:tag(text)}:{})}}};
 }
+// Window binding already carries the executable hash. The library may finish
+// resolving the profile after the bridge has read its initial control file.
+// Publish only the verified version's table, never a sentence grant.
+function start(h,pid){
+ if(edition(h.profile))return sync(h,pid);
+ const s=h.windowState;
+ if(h.profile?.engine!=='unknown'||!s?.bound||Number(s.gameProcessId)!==pid||
+    s.gameStarted!==h.target?.started||!s.gameStyleKey)return;
+ const v=require('./profiles/seed.cjs').versionOf(String(s.gameStyleKey).toLowerCase());
+ if(v?.engine!==engine||!edition({engine,draw:v.settings?.draw}))return;
+ const draw=h.ensureEngineDraw(pid);
+ draw.setProfile(profile({},{engine,draw:v.settings.draw}));
+ draw.transport.flush(draw.cfg);
+}
 function sync(h,pid){
  const starting=pid!==undefined;
  if(!starting)pid=h.gamePid();
@@ -58,11 +72,13 @@ function receive(h,raw){
   if(!/^\d{1,3},\d{1,3},\d{1,3},\d{1,3}$/.test(q))return;
   const [x,y,w,height]=q.split(',').map(Number);
   if(!w||!height||x>=960||y>=544||w>128||height>128||page.rects.length>=n)return;
-  page.rects.push([x,y,w,height]);
+  // The PC port presents its 960×544 logical canvas in a 16:9 frame.
+  // Keep fractional Y until the reader rounds to actual client pixels.
+  page.rects.push([x,y*540/544,w,height*540/544]);
  }
  if(page.rects.length<n){h.spikePending=page;return;}
  h.spikeVisible=line;
- h.emit({type:'hookCharRects',engine,line,hidden:true,sw:960,sh:544,viewport:[0,0,0,0],
+ h.emit({type:'hookCharRects',engine,line,hidden:true,sw:960,sh:540,viewport:[0,0,0,0],
    text,rects:page.rects,...(n<text.length?{typing:true}:{})});
 }
-module.exports={edition,profile,sync,receive};
+module.exports={edition,profile,start,sync,receive};
