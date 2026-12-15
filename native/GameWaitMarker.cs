@@ -16,7 +16,36 @@ public sealed class GameWaitMarker:IDisposable{
  // Set while the reading layer is auto-hidden (no dialogue): keep reporting presence so the layer can come back when
  // the dialogue box (and its marker) returns, but put no patch on the game.
  public bool ProbeOnly;
- public void ResetPresence(){Present=null;SeenStreak=MissStreak=0;}
+ // Snow, a loading icon or another animation elsewhere in the picture is
+ // not the marker the player just advanced past. Track the spots last seen
+ // on that line, without changing detection for hiding or moving the icon.
+ Rectangle[] lastSpots,advanceSpots;
+ public void Advance(){if(PresenceWanted&&Present==true)advanceSpots=lastSpots;}
+ public void ResetPresence(){Present=null;SeenStreak=MissStreak=0;lastSpots=advanceSpots=null;}
+ bool MarkerStillHere(List<Rectangle> candidates){
+  if(candidates.Count==0)return false;
+  if(advanceSpots!=null){
+   foreach(var r in candidates)foreach(var old in advanceSpots)if(Near(old,r))return true;
+   return false;
+  }
+  lastSpots=candidates.ToArray();
+  return true;
+ }
+ internal static bool PresenceSelfTest(){
+  using(var marker=new GameWaitMarker(delegate(object m){})){
+   marker.PresenceWanted=true;marker.SetSource("first");
+   var old=new List<Rectangle>{new Rectangle(40,60,10,12)};
+   var bounce=new List<Rectangle>{new Rectangle(41,64,10,12)};
+   var other=new List<Rectangle>{new Rectangle(230,12,10,12)};
+   if(!marker.MarkerStillHere(old))return false;
+   marker.Present=true;marker.Advance();
+   if(!marker.MarkerStillHere(bounce)||marker.MarkerStillHere(other))return false;
+   marker.SetSource("next");
+   if(!marker.MarkerStillHere(other))return false;
+   marker.Advance();marker.ResetPresence();
+   return marker.MarkerStillHere(old);
+  }
+ }
  // Diagnostics: a short status line when the state changes, and an occasional copy of the scan area in logs\.
  string LastStatus="";DateTime LastStatusAt=DateTime.MinValue,LastFoundAt=DateTime.MinValue,LastDumpAt=DateTime.MinValue,BoundAt=DateTime.MinValue;
  public GameWaitMarker(Action<object> emit){Emit=emit;}
@@ -28,7 +57,7 @@ public sealed class GameWaitMarker:IDisposable{
  }
  // A new line only drops the moved copy (it belongs to the old line). The cover and the detection history stay: with
  // the original hidden the marker comes back at the same spot, so it stays covered instead of being found again.
- public void SetSource(string text){text=text??"";if(text==FrameSource)return;FrameSource=text;ClearFrame();if(!Current.IsEmpty)LastSeen=DateTime.UtcNow;LineAt=DateTime.UtcNow;}
+ public void SetSource(string text){text=text??"";if(text==FrameSource)return;FrameSource=text;lastSpots=advanceSpots=null;ClearFrame();if(!Current.IsEmpty)LastSeen=DateTime.UtcNow;LineAt=DateTime.UtcNow;}
  // Spots where the marker was already confirmed in this window (with the original hidden it reappears at a few fixed
  // places: after an empty line, after a name line): a shape there is covered at once instead of after two scans.
  readonly List<Rectangle> Known=new List<Rectangle>();DateTime LineAt=DateTime.MinValue;
@@ -60,7 +89,7 @@ public sealed class GameWaitMarker:IDisposable{
   return ink>=8&&same<=ink/20;
  }
  void ClearFrame(){LastPng=null;if(!FrameShown)return;FrameShown=false;Emit(new{type="waitMarkerFrame",id=++FrameId,clear=true});}
- public void Hide(){ClearFrame();Cover.Hide();Pending=Current=Rectangle.Empty;Confirmed=0;Present=null;SeenStreak=MissStreak=0;PrevLum=null;Spots.Clear();}
+ public void Hide(){ClearFrame();Cover.Hide();Pending=Current=Rectangle.Empty;Confirmed=0;ResetPresence();PrevLum=null;Spots.Clear();}
  static bool Near(Rectangle a,Rectangle b){return !a.IsEmpty&&!b.IsEmpty&&Math.Abs((a.X+a.Width/2)-(b.X+b.Width/2))<=6&&Math.Abs((a.Y+a.Height/2)-(b.Y+b.Height/2))<=9&&Math.Abs(a.Width-b.Width)<=6&&Math.Abs(a.Height-b.Height)<=6;}
  void Status(string text){
   if(text==LastStatus&&(DateTime.UtcNow-LastStatusAt).TotalSeconds<30)return;
@@ -119,7 +148,7 @@ public sealed class GameWaitMarker:IDisposable{
      else if((Enabled||Relocate)&&(DateTime.UtcNow-BoundAt).TotalSeconds>4&&(LastFoundAt==DateTime.MinValue||(DateTime.UtcNow-LastFoundAt).TotalSeconds>8))Dump(region,"no marker candidate");
      if(candidates.Count>3)Dump(region,candidates.Count+" candidates");
     }
-    if(candidates.Count>0){SeenStreak++;MissStreak=0;}else{MissStreak++;SeenStreak=0;}
+    if(PresenceWanted?MarkerStillHere(candidates):candidates.Count>0){SeenStreak++;MissStreak=0;}else{MissStreak++;SeenStreak=0;}
     if(PresenceWanted){if(Present!=true&&SeenStreak>=2){Present=true;Emit(new{type="markerPresence",present=true});}else if(Present!=false&&MissStreak>=6){Present=false;Emit(new{type="markerPresence",present=false});}}
     if(ProbeOnly){ClearFrame();Cover.Hide();Pending=Current=Rectangle.Empty;Confirmed=0;Status("reading layer hidden; probing");return;}
     // Relocation works on its own: with hiding off, the marker is still found, moved to MeguLit's text and covered here.

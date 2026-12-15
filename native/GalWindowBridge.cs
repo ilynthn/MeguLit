@@ -960,9 +960,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
         bool settled=ReaderLayerPolicy.Settled(allowed,NowMs());ProbesSettled=settled;
         if(LastReaderContext!=settled){LastReaderContext=settled;if(WaitMarker!=null)WaitMarker.ResetPresence();Emit(new{type="readerContext",active=settled});}
-        bool complete=allowed&&((mouse&&!ReaderMouseDown&&!ReaderOwnsPointer())||(space&&!ReaderSpaceDown)||(enter&&!ReaderEnterDown));
+        bool pressedInGame=PointerGate!=null&&PointerGate.TakeGamePress(GetAncestor(Target,2));
+        bool complete=allowed&&((!ReaderMouseDown&&(pressedInGame||mouse&&!ReaderOwnsPointer()))||(space&&!ReaderSpaceDown)||(enter&&!ReaderEnterDown));
         bool skip=allowed&&(GetAsyncKeyState(0x11)&0x8000)!=0;
-        ReaderMouseDown=mouse;ReaderSpaceDown=space;ReaderEnterDown=enter;
+        ReaderMouseDown=mouse||pressedInGame;ReaderSpaceDown=space;ReaderEnterDown=enter;
+        if(complete&&WaitMarker!=null)WaitMarker.Advance();
         if(complete||skip!=ReaderSkipHeld)Emit(new{type="readerInput",complete=complete,skipHeld=skip});
         ReaderSkipHeld=skip;
     }
@@ -1232,7 +1234,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
             try{int count=GameTextMask.SelfTest(args.Length>1?args[1]:null);Emit(new{type="mask-selftest",passed=true,words=count,fastPathMilliseconds=GameTextMask.LastFastTestMilliseconds});return 0;}catch(Exception error){Emit(new{type="mask-selftest",passed=false,message=error.Message});return 3;}
         }
         if(args.Length>0&&args[0]=="--mode-self-test"){
-            if(!GameSceneProbe.SelfTest())return 6;
+            if(!GameSceneProbe.SelfTest()||!GameWaitMarker.PresenceSelfTest())return 6;
             if(!GameCapture.FreezeSelfTest())return 10;
             if(!GameAudio.ClientShotSelfTest())return 9;
             /* the log key: Alt / Ctrl / Win plus a key (BridgeHotkeys.KeyValid); held only for a bound game in front in translation mode */

@@ -59,3 +59,35 @@ test('the bridge takes its probe frames through the plan, marker watch frames in
  assert.ok(/ProbeFrames\.Take\(epoch,recovery,WaitMarker!=null&&WaitMarker\.WantsPicture,/.test(bridge),'ObserveWindow asks the plan for its frame');
  assert.ok(/schedule\.Run\(use,delegate\{/.test(bridge),'the frame is taken for the use the plan chose');
 });
+
+// The game was on a black title card for this pulse. There was no new hook
+// line for another 13.7 s. A temporary marker must not bring back the old line.
+test('an advance followed by a short marker pulse stays hidden until the next source',()=>{
+ let t=0;const shown=[];
+ const im=new Immersion(m=>shown.push([t,m.dialogVisible]),()=>t);
+ im.configure({immersion:true,dialogDetection:'marker'});im.bind('game');
+ im.input();t=200;im.source('前の台詞','hook');t=1000;im.marker(true);
+ t=10969;im.input();t=11174;im.marker(false);t=11774;im.tick();
+ t=26922;im.marker(true);
+ for(;t<27852;t+=10)im.tick();
+ im.marker(false);t=41540;im.tick();
+ assert.deepEqual(shown,[[11774,false]]);
+ t=41541;im.source('次の台詞','hook');t+=100;im.marker(true);im.tick();
+ assert.deepEqual(shown,[[11774,false],[41641,true]]);
+});
+
+test('returning to the current line after hover, reading or a sustained marker still works',()=>{
+ for(const why of ['hover','reading','marker']){
+  let t=0;const shown=[];
+  const im=new Immersion(m=>shown.push(m.dialogVisible),()=>t);
+  im.configure({immersion:true,dialogDetection:'marker'});im.bind('game');
+  im.source('同じ台詞','hook');t=500;im.marker(true);t=3000;
+  if(why!=='hover')im.input();
+  im.marker(false);t+=why==='hover'?8000:600;im.tick();
+  assert.deepEqual(shown,[false],why);
+  t+=why==='marker'?3000:100;
+  if(why==='reading')im.reading();else im.marker(true);
+  if(why==='marker'){assert.deepEqual(shown,[false]);t+=1500;im.tick();}
+  assert.deepEqual(shown,[false,true],why);
+ }
+});
