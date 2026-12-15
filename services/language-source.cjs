@@ -81,6 +81,7 @@ class LanguageSource {
     if(operation==='cancel')job.controller.abort();
     return summary(job);
    }
+   if(operation==='cancel')return {...base,status:'unverified',reason:'changed'};
   }
   if(!['resolve','status','search','download','delete'].includes(operation))throw Error('SOURCE_INVALID');
   const inventory=await launch.query(ctx);
@@ -154,9 +155,13 @@ class LanguageSource {
     const installed={edition:source.edition,language:lang,lines};
     if(mode==='play'&&!launch.validateInstalled({...ctx,language:lang,installed}))changed();
     store.save(this.root,game,source,lang,lines,{id:job.token,source:hit.source,files});
-    const active=this.runtime?.launchChoice;
-    if(active?.id===id&&active.mode==='learn'&&active.languages?.includes(lang))attach(ctx,active,source);
     job.status='installed';
+    const active=this.runtime?.launchChoice;
+    if(active?.id===id&&active.mode==='learn'&&active.inventory?.edition===source.edition&&
+      active.languages?.includes(lang)&&attach(ctx,active,source)){
+     // Closing the reader during delivery cannot undo a verified install.
+     try{require('./study-dialogue.cjs').installed(this.runtime.reader,active);}catch{}
+    }
    }finally{db.close();}
   }catch(error){
    const failed=reason(error);
@@ -253,6 +258,7 @@ function attach(ctx,selected,local){
   const {source,tables}=set;
   for(const tag of tables.keys())if(!selected.inventory.scriptLanguages.includes(tag))selected.inventory.scriptLanguages.push(tag);
   lookup.set(selected,projection(source,tables));
+  return true;
  }catch{} // Never fall back to an earlier game's projection.
 }
 function languageRow(reader,text,role,fields){

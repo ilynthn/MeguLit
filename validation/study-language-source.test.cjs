@@ -146,6 +146,39 @@ test('a changed branch rejects the patch, then the verified edition is offered, 
  assert.equal((await f.request('delete',{token:valid.token,confirmed:true})).status,'cleaned');
  assert.ok(fs.existsSync(path.join(root,'data','study-scripts','downloads',rejected.token,'payload.zip')));
 });
+test('installing over a pending translation refreshes this dialogue and menu and rejects late answers for the old menu',async t=>{
+ const f=demo(t),{runtime}=f;
+ f.site(true,rpg('ko'));
+ const local=require('../services/original-engines/rpgmaker.cjs').launchPlan(f.dir,{originals:new Map()});
+ const state={hookSource:texts.en[0],hookSequence:11,hookChoices:{items:texts.en.slice(1).map(text=>({text}))}};
+ const hooks={scriptSync:new ScriptLineSync(local.studyModels()),state};
+ const calls=[],events=[];
+ const reader=runtime.reader={runtime,gameId:f.id,gal:{hooks},active:()=>true,prefs:()=>({provider:'gpt'}),
+  loadKeys(){},translator:()=>({translate:()=>new Promise(resolve=>calls.push(resolve))}),
+  emit:(type,value)=>events.push([type,value])};
+ await options.run(f.db,root,runtime,f.id,{mode:'learn',languages:['ko','en']},async()=>{
+  const selected=study.choice(reader),buttons=texts.en.slice(1);
+  study.present(reader,state,selected);
+  const first=reader.studyMenu.serial;
+  const old=study.choices(reader,selected,buttons,{studyMenu:first});
+  assert.equal(reader.studyLine.state,'pending');
+  assert.equal(calls.length,1+buttons.length);
+  assert.equal((await f.obtain()).status,'installed');
+  assert.equal(reader.studyLine.text,texts.ko[0]);
+  assert.equal(reader.studyLine.hookSequence,11);
+  assert.equal(reader.studyLine.original,state.hookSource);
+  const next=events.filter(([event,r])=>event==='reader-event'&&r.hookChoices).at(-1)[1].hookChoices.studyMenu;
+  assert.notEqual(next,first);
+  const current=await study.choices(reader,selected,buttons,{studyMenu:next});
+  assert.deepEqual(current.rows.map(r=>r.study.text),texts.ko.slice(1));
+  assert.equal(calls.length,1+buttons.length);
+  for(const reply of calls)reply('late answer');
+  assert.deepEqual((await old).rows,[]);
+  assert.equal(reader.studyLine.text,texts.ko[0]);
+  assert.equal(reader.studyLine.assist.text,texts.en[0]);
+  return {action:'launched'};
+ });
+});
 test('an unknown release, catalog failure or unsupported language is never called a worldwide single-language work',async t=>{
  const f=demo(t);
  f.source.sites.consent(true);
