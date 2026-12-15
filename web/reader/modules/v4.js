@@ -22,6 +22,14 @@
   svg.append(c);}return svg;}
  /* E270 (user: one word could be sent to Anki again and again): words already sent from a sentence, this session */
  let autoSpoken={key:'',at:0};const minedKeys=new Set();
+ // Available before the very first lookup. A delayed card must not capture the
+ // next line when its dictionary reply arrives or when the player presses Anki.
+ b.precaptureReader=()=>{if(config.ankiGameMedia===false||window.__megulitReaderHost)return null;const at=Date.now();return captureReader().then(id=>id?{id,at}:null).catch(()=>null);};
+ async function captureReader(){
+  // The existing game-window capture never hides the card or copies the desktop.
+  if(config.ankiGameMedia===false||window.__megulitReaderHost)return;
+  try{return (await request('ankiScreenshot',{},5000)).id;}catch{return;}
+ }
  b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.megulit-v4-actions')?.remove();const box=el('div'),status=el('small'),
   pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='megulit-v4-actions';
   let ankiBusy=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
@@ -65,20 +73,14 @@
    at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
   else{let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
    }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
-  /* #115 (user: + Anki made the lookup card flash): the picture is taken as the card opens, before it is drawn, so + Anki
-     needs no capture later. The card is never hidden for it (the picture is the game window alone). */
-  b.precaptureReader=()=>{if(config.ankiGameMedia===false)return null;const at=Date.now();return captureReader().then(id=>id?{id,at}:null).catch(()=>null);};
-  async function captureReader(){
-   /* 2026-11-14 (user: an Anki picture held MeguLit's own lookup card and furigana): the picture is the game window's own
-      surface (GalWindowBridge mediaClip -> GameCapture.Picture), never a copy of the screen, so nothing is hidden or measured here. */
-   if(config.ankiGameMedia===false)return;
-   try{return (await request('ankiScreenshot',{},5000)).id;}catch{return;}
-  }
   async function act(action){if(action==='anki'){if(ankiBusy)return;ankiBusy=true;anki.dataset.state='busy';}audio.disabled=anki.disabled=true;status.textContent=action==='speak'?'合成读音中…':'同步 Anki 中…';
    const started=Date.now(),ticker=action==='speak'?setInterval(()=>{if(!alive())return;const s=Math.round((Date.now()-started)/1000);status.textContent='合成读音中… '+s+' 秒'+(s>=5?'（语音引擎首次启动或加载模型会慢一些）':'');
-   },1000):0;try{const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,
-   translation:currentTranslation(scope.text),screenshotId:(await(card.__megulitShot||Promise.resolve(null)).then(v=>v&&Date.now()-v.at<170000?v.id:null).catch(()=>null).finally(()=>{
-   card.__megulitShot=null;}))||await captureReader()}:{})});if(!alive())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
+   },1000):0;try{
+   // Expiry and game ownership of the original handle belong to the service.
+   const shot=action==='anki'?await card.__megulitShot:null;
+   if(!alive())return;
+   const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,
+   translation:currentTranslation(scope.text),screenshotId:config.ankiGameMedia===false?undefined:shot?.id}:{})});if(!alive())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
    c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),player=currentAudio=new Audio(url);player.volume=Number.isFinite(config.aivisVolume)?config.aivisVolume:.9;
    clearInterval(ticker);
    const playback=el('span');
@@ -109,7 +111,7 @@
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(m.hookSource!==undefined&&typeof m.hookSource==='string'){b.hookSourceText=m.hookSource;/* 2026-11-20 core/page-text.cjs: characters of the shown sentence the game drew before this line */b.hookSourceContinues=Number(m.hookSourceContinues)||0;}if(m.type==='dialogCalibration')for(const node of document.querySelectorAll('[data-v4-calibration]'))node.textContent=m.message;
   if(typeof m.hookSequence==='number')b.hookSequence=m.hookSequence;for(const k of ['processAttached','streamSelected','receivedText','replacementState','hookRecovering'])if(m[k]!==undefined)b[k]=m[k];
-  if(typeof m.dialogVisible==='boolean'){document.body.classList.toggle('megulit-dialog-text-hidden',!m.dialogVisible);if(!m.dialogVisible)b.closeLocalSelection?.();}updateDiagnostic();
+  if(typeof m.dialogVisible==='boolean')document.body.classList.toggle('megulit-dialog-text-hidden',!m.dialogVisible);updateDiagnostic();
   };
  function diagnostic(){return ['进程：'+(b.processAttached?'已附加':'未附加'),'文本流：'+(b.streamSelected?'已选中':'未选中'),'文本：'+(b.receivedText?'已接收':b.hookRecovering?({en:'Reconnecting, waiting for fresh dialogue',ja:'再接続中、新しい台詞を待っています'}[window.__megulitI18n?.get?.()]||'恢复中，等待新对白'):'等待实际文本'),
   '替换：'+(b.replacementState==='user-verified'?'用户已确认原文隐藏':b.replacementState==='callback-acknowledged'?'已应答，画面待验证':b.replacementState==='clear-requested'?'已请求清空，画面待验证':'尚未验证'),window.MeguLitProfile?.performanceDiagnostic?.()].filter(Boolean).join(' · ');
