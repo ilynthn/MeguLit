@@ -82,19 +82,20 @@ const settings = root => {
   return { adult: require('./nsfw.cjs').enabled(root), spoilers: library.spoilerTags === true };
 };
 
-/* 游戏库每张卡要的那几项，按作品号取：{developers:[{id,name}], genres, themes, length:0–5, year:0|公历年, chinese:布尔}。
+/* 游戏库每张卡要的那几项，按作品号取：{developers:[{id,name}], genres, themes, length:0–5, year:0|公历年, languages, chinese:布尔}。
    没有资料的作品不在结果里。类型和题材已经按设置去掉了成人和剧透的。 */
 function views(db, root) {
   const options = settings(root);
   const out = new Map();
   for (const row of db.prepare('SELECT * FROM vndb_works WHERE missing=0').all()) {
     const tags = JSON.parse(row.tags).map(([id, rating, spoiler, adult]) => ({ id, rating, spoiler, adult: adult === 1 }));
+    const languages = [...new Set(JSON.parse(row.languages))];
     out.set(row.vndb_id, {
       developers: JSON.parse(row.developers).map(({ id, name }) => ({ id, name })),
       ...classify(tags, options),
       length: row.length,
       year: Number(row.released.slice(0, 4)) || 0,
-      chinese: JSON.parse(row.languages).some(code => /^zh/.test(code))
+      languages, chinese: languages.some(code => /^zh/.test(code))
     });
   }
   return out;
