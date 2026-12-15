@@ -321,6 +321,7 @@ function shell(){
   document.querySelectorAll('[data-resize]').forEach(handle=>handle.addEventListener('mousedown',event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();
    invoke('window_action',{action:'resize_'+handle.dataset.resize}).catch(error=>toast(errorMessage(error)));}));
   {const logo=document.querySelector('.titlebar .brand-logo'),hist=document.querySelector('.titlebar .nav-history');if(logo&&hist)logo.after(hist);}
+  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale})).catch(()=>{});
   bindTopProfile();
   bindDrag();
   moveTabInk();
