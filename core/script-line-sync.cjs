@@ -202,6 +202,25 @@ class ScriptLineSync {
       start += rows.length;
     }
   }
+  // Read an already identified line without advancing the cursor. An equal label
+  // elsewhere in the story is insufficient evidence for a particular branch.
+  languageRow(text, role, id) {
+    const rows = this.byText.get(key(text))?.filter(({row}) =>
+      (role === 'choice' ? row.kind === 'choice' : isBody(row)) &&
+      (!id || id === 'unknown' || row.id === id));
+    if (!rows?.length) return null;
+    if (role === 'choice') {
+      const active = new Set(this.groups.filter(g => g.after === this.position).map(g => g.id));
+      const options = rows.filter(({row}) => active.has(row.choiceGroup));
+      if (options.length === 1) return options[0].row;
+    } else {
+      const current = rows.find(r => r.position === this.position);
+      if (current) return current.row;
+    }
+    const first = rows[0].row;
+    return rows.every(({row}) => row.text === first.text && row.lang === first.lang &&
+      isDeepStrictEqual(row.langs, first.langs)) ? first : null;
+  }
   // Only the reader of the installed localization can declare a pair official. Looking up a
   // menu or a delayed translation must never advance the script cursor to that occurrence.
   officialTranslation(text,role,id) {

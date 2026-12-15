@@ -34,8 +34,9 @@
   // Story text that is not Japanese (a Chinese/English translation patch) cannot be read: furigana, lookups and
   // translation turn into garbage. Several Han-only lines in a row with no kana at all mean the story is translated;
   // a translated interface alone never trips this, because the dialogue still carries kana. (user, 2026-11-08)
-  let nonJapaneseRun=0,nonJapaneseDismissed=false;
+  let nonJapaneseRun=0,nonJapaneseDismissed=false,studyBlur=true,studyHint='';
   function checkStoryLanguage(text){
+    if (bridge.studyLine) {nonJapaneseRun=0;document.querySelector('.megulit-language-warning')?.remove();return;}
     const t=String(text||''),kana=(t.match(/[ぁ-ゖァ-ヺ]/g)||[]).length,han=(t.match(/[一-鿿]/g)||[]).length,latin=(t.match(/[A-Za-z]/g)||[]).length;
     if(kana>=2){nonJapaneseRun=0;document.querySelector('.megulit-language-warning')?.remove();return;}
     if(han>=6||latin>=20)nonJapaneseRun++;
@@ -659,14 +660,15 @@
        回到游戏原字位置) moves the line at once even when nothing else changed */
     root.setProperty('--megulit-anchor-offset', (Number(preferences.anchorDX) || 0) + ' ' + (Number(preferences.anchorDY) || 0));
     root.setProperty('--megulit-gal-cn-size', scaled(preferences.translationSize));
-    const inlineTranslation = preferences.display === 'bilingual' && preferences.translationInline;
+    const display = bridge.studyLine ? 'bilingual' : preferences.display;
+    const inlineTranslation = !bridge.studyLine && display === 'bilingual' && preferences.translationInline;
     if (document.body.classList.contains('megulit-inline-translation') !== inlineTranslation) {
       document.body.classList.toggle('megulit-inline-translation', inlineTranslation);
       bridge.textPlaceLayoutChanged?.();
     }
     /* one-line Japanese (QQ essence 1145): no wrapping, a line that does not fit shrinks as a whole (--megulit-jp-one-line-scale) */
     /* RRFZ #1177: refit on every apply while it is on (a larger Japanese size changes no text, so the observer never sees it) */
-    const oneLine = preferences.japaneseOneLine === true, oneLineChanged = document.body.classList.contains('megulit-jp-one-line') !== oneLine;
+    const oneLine = preferences.japaneseOneLine === true && (!bridge.studyLine || preferences.translationAutoShrink !== false), oneLineChanged = document.body.classList.contains('megulit-jp-one-line') !== oneLine;
     if (oneLineChanged) document.body.classList.toggle('megulit-jp-one-line', oneLine);
     if (oneLineChanged || oneLine) bridge.japaneseOneLineFit?.();
     if (oneLineChanged) bridge.textPlaceLayoutChanged?.();
@@ -718,7 +720,7 @@
     root.setProperty('--megulit-cn-weight', preferences.chineseBold?'700':'400');
     /* Immersive mode (#79): the translation stays blurred until the pointer is over it */
     /* E416 (user 2026-11-11: every display mode). Translations are blurred wherever MeguLit draws them (dialogue, full page, choices); the rule is !important and more specific than the outline filter that overrode it. Overlays let clicks through (pointer-events:none), so :hover never fires there: the pointer position decides, from mousemove on the document. When the game itself draws the translation, hook-native stops that while blur is on, since the game's pixels cannot be blurred. */if(!document.getElementById('megulit-translation-blur-style')){
-     const st=document.createElement('style');st.id='megulit-translation-blur-style';const T=['.megulit-cn-output','.megulit-choice-cn'],on=T.map(t=>'html.megulit-translation-blur body '+t+',html.megulit-translation-blur body.megulit-gal-bound '+t).join(','),
+     const st=document.createElement('style');st.id='megulit-translation-blur-style';const T=['.megulit-cn-output','.megulit-choice-cn','.megulit-page-tr[data-study]'],on=T.map(t=>'html.megulit-translation-blur body '+t+',html.megulit-translation-blur body.megulit-gal-bound '+t).join(','),
      shown=T.map(t=>'html.megulit-translation-blur body '+t+'.megulit-reveal,html.megulit-translation-blur body.megulit-gal-bound '+t+'.megulit-reveal,html.megulit-translation-blur body.megulit-gal-bound '+t+':hover').join(',');
      /* 2026-12-06 (owner, WHITE ALBUM2 recording: 「译文那边有的时候还会突然闪一下一个长方形黑框」): blurred, the dark outline (and the choice translation's dark glow) spread
         into a grey-black slab under the Japanese, shown each time a line came or the pointer left it. While blurred only the light fill is drawn; the outline comes back with the reveal. */
@@ -733,7 +735,7 @@
      type:'readerReading'}));}catch{}break;}}}}if(!document.documentElement.classList.contains('megulit-translation-blur'))return;for(const n of document.querySelectorAll(T.join(','))){
      const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;const was=n.classList.contains('megulit-reveal');n.classList.toggle('megulit-reveal',
      inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});}
-    document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true);
+    document.documentElement.classList.toggle('megulit-translation-blur',bridge.studyLine ? studyBlur : preferences.translationBlur===true);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
      translated.style.setProperty('font-synthesis','weight','important');}
     root.setProperty('--megulit-gal-color', preferences.textColor);root.setProperty('--megulit-gal-read-color', preferences.readTextColor||preferences.textColor);
@@ -750,12 +752,12 @@
     root.setProperty('--megulit-ruby-font',appearance.japaneseFonts[preferences.rubyFont]|| (preferences.rubyFont==='round'?'Meiryo,\"Yu Gothic UI\",sans-serif':preferences.rubyFont==='inherit'?appearance.japaneseFonts[preferences.japaneseFont]:appearance.japaneseFonts[preferences.rubyFont==='mincho'?'originalMincho':'originalGothic']));
     document.body.classList.toggle('megulit-game-style', preferences.interfaceMode==='translation' && preferences.style !== 'custom');
     if(document.querySelector('.sentence-text [data-inline-color]'))bridge.lineColorRepaint?.();
-    document.body.classList.toggle('megulit-gal-ja-only', preferences.interfaceMode==='translation' && preferences.display === 'japanese');
+    document.body.classList.toggle('megulit-gal-ja-only', preferences.interfaceMode==='translation' && display === 'japanese');
     /* E285 (user: English counterparts, and a way to show nothing while the game draws the translation itself) */
-    document.body.classList.toggle('megulit-gal-zh-only', preferences.interfaceMode==='translation' && (preferences.display === 'chinese' || preferences.display === 'english'));
-    document.body.classList.toggle('megulit-gal-none', preferences.interfaceMode==='translation' && preferences.display === 'none');
+    document.body.classList.toggle('megulit-gal-zh-only', preferences.interfaceMode==='translation' && (display === 'chinese' || display === 'english'));
+    document.body.classList.toggle('megulit-gal-none', preferences.interfaceMode==='translation' && display === 'none');
     bridge.quietTranslation = preferences.style !== 'custom';
-    bridge.setTranslationVisible(preferences.display !== 'japanese' && preferences.display !== 'none');
+    bridge.setTranslationVisible(display !== 'japanese' && display !== 'none');
     bridge.cardinalPair?.refresh();
     document.body.classList.toggle('megulit-gal-bound', bound);
     bridge.islandPage?.refresh();
@@ -804,7 +806,8 @@
   // Interface mode and window binding are runtime state owned by the launcher: a saved profile, import or form snapshot
   // carrying stale values (interfaceMode normal, bindEnabled false) dropped game style, so colours and embedding stopped.
   const styleOnly = values => { const { interfaceMode, bindEnabled, gameProcess, ...rest } = values || {}; return rest; };
-  bridge.applyGalPreferences = (values = {}, options = {}) => { values = styleOnly(values); preferences = appearance.clean({ ...preferences, ...values }); const applied = {
+  bridge.applyGalPreferences = (values = {}, options = {}) => { values = styleOnly(values); if (bridge.studyLine && typeof values.translationBlur === 'boolean') studyBlur=values.translationBlur;
+    preferences = appearance.clean({ ...preferences, ...values }); const applied = {
    }; for (const key of Object.keys(values)) if (preferences[key] !== undefined) applied[key] = preferences[key]; if (!options.preview&&commitSynchronizedStyle) commitSynchronizedStyle(applied);
    syncOpenForm(applied); if(!options.preview)localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined})); if(options.preview)send({
    type:'galPreview',settings:preferences});else if(options.persist!==false)send({ type:'galConfigure', settings:preferences }); apply(); return { ...preferences };
@@ -822,7 +825,7 @@
     if(!translated.height||!original.height)return null;
     return Math.max(-28,Math.min(40,Math.round(preferences.gap+(original.bottom+2-translated.top)/gameScale)));
   };
-  bridge.galPreferences = () => ({ ...preferences });
+  bridge.galPreferences = () => bridge.studyLine ? {...preferences,display:'bilingual',translationInline:false,translationBlur:studyBlur} : {...preferences};
   /* 2026-11-12 values the engine told us (its own font): applied and kept like a choice in the menu */
   bridge.enginePreferences=m=>{try{if(m&&m.values&&typeof m.values==='object')bridge.applyGalPreferences(m.values,{persist:true});}catch{}};
   /* the prompt for the bound game. 2026-11-29 one the host sends while the open Alt+T form holds typing in the prompt box that is not
@@ -896,7 +899,29 @@
    const tip=document.createElement('div'); tip.className='megulit-bind-hint'; tip.dataset.noI18n=''; tip.dataset.ok=String(message.ok===true); tip.setAttribute('role','status'); tip.textContent=text;
    tip.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
    document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},message.ok===true?2600:4500); };
+
   bridge.galStatus = message => {
+    if ('hookSource' in message || message.type==='gameClosed' || message.hookActive===false) {
+      const before = bridge.studyLine?.languages.join();
+      bridge.studyLine = message.studyLine || null;
+      if (before !== bridge.studyLine?.languages.join()) {
+        studyBlur = true;
+        studyHint = '';
+        apply();
+      }
+      const line = bridge.studyLine;
+      const state = line?.state === 'ready' ? line.assist?.state : line?.state;
+      if ((state === 'unverified' || state === 'failed') && studyHint !== state) {
+        studyHint = state;
+        const lang = (document.documentElement.lang||'zh').slice(0,2);
+        const hints = {
+          zh:'这句尚未配对。可在启动选项查找剧本，或按翻译设置补全',
+          en:'No match for this line yet. Find the script or set up translation in Launch options.',
+          ja:'この台詞の対訳は未確認です。起動オプションでシナリオの検索や翻訳の設定ができます'
+        };
+        bridge.bindHotkeyResult({ok:true,message:hints[lang]||hints.zh});
+      }
+    }
     if (typeof message.hookSourcePreview === 'boolean') bridge.setHookSourcePreview?.(message.hookSourcePreview);
     if ('hookSource' in message || message.type==='gameClosed') {
       const page=!!message.hookSource && ['saya-page-ocr','saya-script-read'].includes(message.hookSourceEngine);

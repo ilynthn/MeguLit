@@ -28,16 +28,7 @@ function defaults(root,options=read(root)){
 function mayStudy(root,id,options=read(root)){
  return defaults(root,options).learningMode&&options.games[id]?.mode!=='play';
 }
-// Preserve regional and script variants. An unspecified language is never a launch choice.
-function normalizeLanguage(input){
- if(typeof input!=='string'||input.length>63)return '';
- const tag=input.trim().replaceAll('_','-');
- if(!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(tag))return '';
- try{
-  const locale=new Intl.Locale(tag);
-  return !locale.language||['und','mul','zxx','mis'].includes(locale.language)?'':locale.baseName;
- }catch{return '';}
-}
+const {language:normalizeLanguage}=require('../core/study-languages.cjs');
 /* Both the one-off override and the saved choice use display order. A missing list preserves existing behavior. */
 function choice({mode,languages}){
  if(!modes.includes(mode))throw Error('LAUNCH_MODE_INVALID');
@@ -60,7 +51,8 @@ function get(db,root,id){
   "SELECT 1 FROM meta,json_each(meta.value) AS item WHERE meta.key='launch-existing-games' AND item.value=?"
  ).get(id);
  const mode=state.locked?'play':saved&&saved.mode!=='ask'?saved.mode:state.learningMode?'learn':'play';
- return {...state,title:row.title,mode,saved,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
+ const assistLanguage=new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage;
+ return {...state,title:row.title,mode,saved,assistLanguage,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
 }
 function save(db,root,id,request){
  game(db,id);

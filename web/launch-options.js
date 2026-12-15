@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {mountLearningLanguages,learningSummary} from './learning-languages.js';
 const words={
  zh:{toggle:'学习模式',on:'默认带学习启动',off:'默认只玩游戏',priority:'已记住的作品按各自的设置启动',locked:'请先在设置中关闭「仅使用游戏库」',
  options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'默认',
@@ -33,7 +34,7 @@ export function mountLearningMode({host,state,locale,change}){
   finally{b.disabled=false;}
  };
 }
-function dialogChoice({modal,state,locale,esc,settings=false}){
+function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
  const w=words[locale],selected=settings?state.saved?.mode||'ask':state.mode;
  const row=mode=>`<label class="launch-row">
   <input type="radio" name="mode" value="${mode}" ${mode===selected?'checked':''} ${mode==='learn'&&state.locked?'disabled':''}>
@@ -42,6 +43,7 @@ function dialogChoice({modal,state,locale,esc,settings=false}){
  const dialog=modal(`<form data-launch-form method="dialog">
   <header><p>${esc(state.title)}</p><h2 id="launch-title">${settings?w.options:w.choose}</h2></header>
   <fieldset aria-labelledby="launch-title">${settings?row('ask'):''}${row('learn')}${row('play')}</fieldset>
+  <div data-launch-languages hidden></div>
   ${settings?`<p class="launch-hint">${w.priority}</p>`:`<div class="launch-memory">
    <label><input type="checkbox" name="remember">${w.remember}</label><p class="launch-hint">${w.edit}</p></div>`}
   <div class="dialog-actions"><button type="button" class="secondary" data-cancel>${w.cancel}</button>
@@ -49,23 +51,32 @@ function dialogChoice({modal,state,locale,esc,settings=false}){
  </form>`);
  dialog.classList.add('launch-options');
  dialog.setAttribute('aria-labelledby','launch-title');
- const form=dialog.querySelector('form');
+ const form=dialog.querySelector('form'),host=form.querySelector('[data-launch-languages]');
+ let controls;
+ function mountLanguages(){
+  controls?.dispose();
+  controls=null;
+  host.hidden=true;
+  if(form.elements.mode.value==='learn')controls=mountLearningLanguages({host,state,locale,esc,api,id});
+ }
+ for(const mode of form.querySelectorAll('[name=mode]'))mode.onchange=mountLanguages;
+ mountLanguages();
  form.querySelector('[data-cancel]').onclick=()=>dialog.close();
  form.querySelector(':checked')?.focus({preventScroll:true});
  return new Promise(resolve=>{
   let value=null;
-  dialog.addEventListener('close',()=>resolve(value),{once:true});
+  dialog.addEventListener('close',()=>{controls?.dispose();resolve(value);},{once:true});
   form.onsubmit=event=>{
    event.preventDefault();
-   value={mode:form.elements.mode.value,remember:settings||form.elements.remember.checked};
+   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked};
    dialog.close();
   };
  });
 }
 export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings=false}){
- const state=await api('launch_options',{id});
+ const state=await api('launch_options',{id,includeScripts:true});
  if(!settings&&!force&&!state.ask)return state.saved?.mode===state.mode?state.saved:{mode:state.mode};
- const result=await dialogChoice({modal,state,locale,esc,settings});
+ const result=await dialogChoice({modal,state,locale,esc,api,id,settings});
  if(!result)return null;
  const {remember,...choice}=result;
  if(remember){
@@ -82,7 +93,7 @@ export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast}){
  let revision=0;
  const paint=state=>{
   if(!b.isConnected||!state)return;
-  b.querySelector('small').textContent=state.locked?w.play:state.saved?w[state.saved.mode]:state.ask?w.ask:w.current;
+  b.querySelector('small').textContent=learningSummary(state,locale)||(state.locked?w.play:state.saved?w[state.saved.mode]:state.ask?w.ask:w.current);
  };
  api('launch_options',{id}).then(state=>{if(!revision)paint(state);}).catch(()=>{});
  b.onclick=async()=>{

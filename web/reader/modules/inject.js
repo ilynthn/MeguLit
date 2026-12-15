@@ -124,6 +124,34 @@
   let skipKey = '';
   function skip(reason, text = '') { const k = reason + '|' + text; if (k === skipKey) return; skipKey = k; bridge.lastSkip = { reason, text: String(text).slice(0, 40) };
     try { window.__megulitTranslateRequest(JSON.stringify({ type: 'layoutDiagnostic', kind: 'translateSkip', reason, text: String(text).slice(0, 40) })); } catch {} }
+
+  /* The pair already comes from one script occurrence. The bottom line must
+     never be translated again from a projected (possibly translated) top line. */
+  function showAssist(sentence, text) {
+    const line = bridge.studyLine;
+    if (!line || !text || line.text.trim() !== text || !ensureRow(sentence)) return;
+    const assist = line.assist || {};
+    if (bridge.current !== text) { bridge.current = text; bridge.serial++; }
+    sentence.lang = line.displayLanguage ?? line.languages[0];
+    output.lang = line.languages[1];
+    output.hidden = false;
+    bridge.returnedTranslation = {line:text,id:bridge.serial,target:line.languages[1],source:assist.source,provider:assist.provider};
+    bridge.lastTranslationError = '';
+    setText(assist.text || '',false,false,bridge.returnedTranslation);
+    if (!assist.text) output.dataset.state = assist.state || 'pending';
+    bridge.refreshTranslationOrigin?.();
+  }
+  bridge.studyAssist = (sequence,text,assist) => {
+    const line = bridge.studyLine;
+    if (!line || line.hookSequence !== sequence || line.text !== text) return;
+    line.assist = assist;
+    if (bridge.updateStudyPage?.(line)) return;
+    const sentence = document.querySelector('.megulit-hook-reader .sentence-text');
+    if (sentence && sentence.__megulitHookText === text) {
+      showAssist(sentence, text.trim());
+      bridge.alignText?.();
+    }
+  };
   function read() {
     if (sourcePreview) return;
     if(bridge.pageTranslationActive?.()){skip('page translation active');return;}
@@ -145,6 +173,7 @@
     const text = (chars.length ? Array.from(chars, c => c.textContent).join('') : sentence.textContent).trim();
     bridge.cardinalPair?.bind(null, sentence, output);
     if (text !== bridge.sourceText) { bridge.sourceText = text; bridge.onSourceText?.(text); }
+    if (bridge.studyLine) { showAssist(sentence,text); return; }
     if (!enabled || !translationVisible || !text || text === bridge.current) { lineAsked(text); skip(!enabled ? 'translation off' : !translationVisible ? 'translation hidden' : !text ? 'empty line' : 'already asked', text); return; }
     const growing = grown(bridge.current, text) && output.dataset.state === 'ready' && !!output.textContent;
     bridge.current = text;
@@ -168,6 +197,11 @@
     const chars = sentence?.querySelectorAll('.char-token');
     const text = sentence ? (chars?.length ? Array.from(chars,c=>c.textContent).join('') : sentence.textContent).trim() : '';
     if(text !== bridge.sourceText){bridge.sourceText=text;bridge.onSourceText?.(text);}
+    if (bridge.studyLine) {
+      clearTimeout(bridge.timer); resetGuard();
+      if (sentence && text) showAssist(sentence,text);
+      return;
+    }
     guard(text); try { pageGuard(); } catch {}
     /* the translation row and its room exist from the first frame of the line, not 220 ms later */
     if(sentence&&text&&enabled&&translationVisible&&!output?.isConnected&&ensureRow(sentence))reserve(text);
@@ -212,7 +246,7 @@
   const guardNote = (what, text) => { try { window.__megulitTranslateRequest(JSON.stringify({ type: 'layoutDiagnostic', kind: 'translationGuard', what, text: String(text).slice(0, 40) })); } catch {} };
   const hasTranslation = () => output?.isConnected && output.dataset.state === 'ready' && !!output.textContent.trim() && output.textContent !== '翻译中…' && !bridge.lastTranslationError;
   function guard(text) {
-    if (sourcePreview || !text || !enabled || !translationVisible) { resetGuard(); return; }
+    if (bridge.studyLine || sourcePreview || !text || !enabled || !translationVisible) { resetGuard(); return; }
     if (text === guardText) return; guardText = text; guardAsked = false; guardHeld = null; for (const t of guardTimers) clearTimeout(t); guardTimers = [];
     for (const [ms, last] of [[600, false], [1500, false], [3000, true]]) guardTimers.push(setTimeout(() => guardStep(text, last), ms));
   }
@@ -235,7 +269,7 @@
   /* the page's earlier lines (.megulit-page-tr, hook-reader): each one still empty at 0.6 / 1.5 / 3 s after it was first seen is asked by its text */
   const pageSeen = new Map();
   function pageGuard() {
-    if (sourcePreview || !enabled || !translationVisible) return; const now = performance.now();
+    if (bridge.studyLine || sourcePreview || !enabled || !translationVisible) return; const now = performance.now();
     for (const tr of document.querySelectorAll('.megulit-page-lines .megulit-page-tr')) {
       const jp = [...(tr.parentElement?.querySelectorAll('.megulit-page-char') || [])].map(c => c.textContent).join('').trim(); if (!jp) continue;
       if (tr.textContent.trim()) { pageSeen.delete(jp); continue; }
@@ -247,10 +281,10 @@
   }
   /* 2026-11-21: a page line was first seen at the next 300 ms scan, so its 600 ms check came at 0.9 to 1.2 s; the scan is every 100 ms and also runs when a line is shown */
   (window.__megulitReaderIntervals?.set||setInterval)(pageGuard, 100);
-  bridge.translationTarget = () => /^(english|bilingual-en)$/.test(bridge.galPreferences?.().display || '') || bridge.options?.().learnerLanguage === 'en' ? 'en' : 'zh';
+  bridge.translationTarget = () => bridge.studyLine ? bridge.studyLine.languages[1] : /^(english|bilingual-en)$/.test(bridge.galPreferences?.().display || '') || bridge.options?.().learnerLanguage === 'en' ? 'en' : 'zh';
   bridge.acceptTranslationTarget = context => !context || context.target === bridge.translationTarget();
   bridge.deliverBackfill = (source, text, kind = '', context = null) => {
-    if (sourcePreview) return;
+    if (sourcePreview || bridge.studyLine) return;
     if (!bridge.acceptTranslationTarget(context)) return;
     if (!enabled || !translationVisible || !String(text || '').trim()) return;
     const shown = bridge.sourceText || bridge.current;
@@ -264,7 +298,7 @@
     bridge.lastTranslationError = ''; setText(text, false, true,bridge.returnedTranslation); bridge.alignText?.();
   };
   bridge.deliver = (id, text, error, message = '', context = null) => {
-    if (!bridge.acceptTranslationTarget(context)) return;
+    if (bridge.studyLine || !bridge.acceptTranslationTarget(context)) return;
     if(bridge.deliverPageTranslation?.(id,text,error,message,context))return;
     if (id !== bridge.serial || !enabled || !translationVisible || !output?.isConnected) return;
     if ((error || !String(text || '').trim()) && bridge.growingId === id && output.textContent) {

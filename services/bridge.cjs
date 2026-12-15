@@ -195,7 +195,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(!privateLaunchPolicy&&!disabled()){
   const japaneseRestoreOptions=require('./japanese-restore-options.cjs').forExecutable(game.executable);
   try{const fix=require('../core/japanese-restore.cjs').repairNameColumns(path.dirname(game.executable),japaneseRestoreOptions);if(fix.repaired)trace('japanese-name-columns-repaired',fix);}catch(error){trace('japanese-restore-repair-failed',{error:error.message,detail:error.detail});throw error;}
-  if(!retried)require('./japanese-auto-run.cjs').beforeLaunch(root,id,path.dirname(game.executable),trace,japaneseRestoreOptions);
+  if(!retried&&!(runtime?.launchChoice?.id===id&&runtime.launchChoice.languages))require('./japanese-auto-run.cjs').beforeLaunch(root,id,path.dirname(game.executable),trace,japaneseRestoreOptions);
   /* Japanese restore tables written before 1.2.2 crash Siglus games on start: rewrite them before launching */
   try{const fix=require('../core/japanese-restore.cjs').repairShared(path.dirname(game.executable),japaneseRestoreOptions);if(fix.repaired||fix.skipped)trace('japanese-restore-repaired',fix);}catch(error){trace('japanese-restore-repair-failed',{error:String(error?.message||error).slice(0,200),detail:error.detail});if(error.message==='JAPANESE_REPAIR_BLOCKED')throw error;}
   /* E333 (user 2026-11-10, 女装山脈): a YU-RIS Chinese patch (update*.ypf) is still in place while the Japanese program is started: the game shows the Chinese text as garbage. Say so instead of launching. */

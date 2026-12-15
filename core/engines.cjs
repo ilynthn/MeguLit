@@ -61,7 +61,10 @@ const SAKURA_SYSTEM='你是一个轻小说翻译模型，可以流畅通顺地�
 const SAKURA_PROMPT={user:'将下面的日文文本翻译成中文：',glossary:'根据以下术语表（可以为空）：\n',glossaryUser:'\n将下面的日文文本根据对应关系和备注翻译成中文：'};
 const GALTRANSL_SYSTEM='你是一个视觉小说翻译模型，可以通顺地使用给定的术语表以指定的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，注意不要混淆使役态和被动态的主语和宾语，不要擅自添加原文中没有的特殊符号，也不要擅自增加或减少换行。';
 const GALTRANSL_PROMPT='[History]\n参考以下术语表（可为空，格式为src->dst #备注）：\n[Glossary]\n根据以上术语表的对应关系和备注，结合历史剧情和上下文，将下面的文本从日文翻译成简体中文：\n[Input]';
-const supportsTranslationTarget=(provider,target)=>provider!=='sakura'||target!=='en';
+const supportsTranslationTarget=(provider,target,source='ja')=>{
+ if(provider==='sakura')return source==='ja'&&(!target||target==='zh');
+ return provider!=='caiyunapi'||(source!=='ko'&&target!=='ko');
+};
 
 function splitPair(key){const m=/^\s*([^:：|\s]+)\s*[:：|]\s*(\S+)\s*$/.exec(key||'');if(!m)throw Error('密钥格式应为「ID:密钥」（中间用英文冒号）');return [m[1],m[2]];}
 const md5=v=>createHash('md5').update(v,'utf8').digest('hex'),sha256=v=>createHash('sha256').update(v,'utf8').digest('hex');
@@ -69,22 +72,22 @@ const hmac=(key,v,enc)=>createHmac('sha256',key).update(v,'utf8').digest(enc);
 async function json(response,name){if(!response.ok){if([401,403].includes(response.status))throw Error(name+' 密钥无效或没有权限');if([402,429].includes(response.status))throw Error(name+' 额度不足或请求过快');throw Error(name+' 请求失败：HTTP '+response.status);}return response.json();}
 const form=o=>new URLSearchParams(o).toString();
 
-// lang: the learner language ('zh' or 'en'); every engine names the same two targets differently.
-async function machineTranslate(id,text,apiKey,fetcher,signal,lang='zh'){
- const opt={redirect:'error',signal},en=lang==='en';
+async function machineTranslate(id,text,apiKey,fetcher,signal,lang='zh',source='ja'){
+ const opt={redirect:'error',signal};
+ const baidu=code=>({ja:'jp',ko:'kor'}[code]||code),youdao=code=>code==='zh'?'zh-CHS':code,google=code=>code==='zh'?'zh-CN':code;
  switch(id){
-  case 'microsoft':return require('./translate.cjs').translateFree(text,{fetcher,signal,source:'ja',target:lang,preferred:'microsoft'});
+  case 'microsoft':return require('./translate.cjs').translateFree(text,{fetcher,signal,source,target:lang,preferred:'microsoft'});
   case 'baiduapi':{
    const [appid,key]=splitPair(apiKey),salt=String(Date.now());
-   const b=await json(await fetcher('https://fanyi-api.baidu.com/api/trans/vip/translate',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({q:text,from:'jp',to:en?'en':'zh',appid,salt,sign:md5(appid+text+salt+key)})}),'百度翻译');
+   const b=await json(await fetcher('https://fanyi-api.baidu.com/api/trans/vip/translate',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({q:text,from:baidu(source),to:baidu(lang),appid,salt,sign:md5(appid+text+salt+key)})}),'百度翻译');
    if(b.error_code&&b.error_code!=='52000')throw Error('百度翻译错误 '+b.error_code+'：'+(b.error_msg||''));return (b.trans_result||[]).map(x=>x.dst).join('\n');}
   case 'youdaoapi':{
    const [appKey,secret]=splitPair(apiKey),salt=randomUUID(),curtime=String(Math.floor(Date.now()/1000)),chars=[...text],input=chars.length<=20?text:chars.slice(0,10).join('')+chars.length+chars.slice(-10).join('');
-   const b=await json(await fetcher('https://openapi.youdao.com/api',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({q:text,from:'ja',to:en?'en':'zh-CHS',appKey,salt,curtime,signType:'v3',sign:sha256(appKey+input+salt+curtime+secret)})}),'有道智云');
+   const b=await json(await fetcher('https://openapi.youdao.com/api',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({q:text,from:youdao(source),to:youdao(lang),appKey,salt,curtime,signType:'v3',sign:sha256(appKey+input+salt+curtime+secret)})}),'有道智云');
    if(b.errorCode&&b.errorCode!=='0')throw Error('有道智云错误码 '+b.errorCode);return (b.translation||[]).join('\n');}
   case 'tencentapi':{
    const [sid,skey]=splitPair(apiKey),host='tmt.tencentcloudapi.com',service='tmt',ts=Math.floor(Date.now()/1000),date=new Date(ts*1000).toISOString().slice(0,10);
-   const payload=JSON.stringify({SourceText:text,Source:'ja',Target:en?'en':'zh',ProjectId:0});
+   const payload=JSON.stringify({SourceText:text,Source:source,Target:lang,ProjectId:0});
    const canonical=['POST','/','','content-type:application/json; charset=utf-8\nhost:'+host+'\n','content-type;host',sha256(payload)].join('\n');
    const scope=date+'/'+service+'/tc3_request',toSign=['TC3-HMAC-SHA256',ts,scope,sha256(canonical)].join('\n');
    const kDate=hmac('TC3'+skey,date),kService=hmac(kDate,service),kSign=hmac(kService,'tc3_request'),signature=hmac(kSign,toSign,'hex');
@@ -92,21 +95,21 @@ async function machineTranslate(id,text,apiKey,fetcher,signal,lang='zh'){
    if(b?.Response?.Error)throw Error('腾讯翻译：'+b.Response.Error.Message);return b?.Response?.TargetText;}
   case 'aliyunapi':{
    const [akid,secret]=splitPair(apiKey),enc=v=>encodeURIComponent(v).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
-   const p={AccessKeyId:akid,Action:'TranslateGeneral',Format:'JSON',FormatType:'text',Scene:'general',SignatureMethod:'HMAC-SHA1',SignatureNonce:randomUUID(),SignatureVersion:'1.0',SourceLanguage:'ja',SourceText:text,TargetLanguage:en?'en':'zh',Timestamp:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),Version:'2018-10-12'};
+   const p={AccessKeyId:akid,Action:'TranslateGeneral',Format:'JSON',FormatType:'text',Scene:'general',SignatureMethod:'HMAC-SHA1',SignatureNonce:randomUUID(),SignatureVersion:'1.0',SourceLanguage:source,SourceText:text,TargetLanguage:lang,Timestamp:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),Version:'2018-10-12'};
    const query=Object.keys(p).sort().map(k=>enc(k)+'='+enc(p[k])).join('&'),sig=createHmac('sha1',secret+'&').update('POST&%2F&'+enc(query)).digest('base64');
    const b=await json(await fetcher('https://mt.cn-hangzhou.aliyuncs.com/',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query+'&Signature='+enc(sig)}),'阿里云翻译');
    if(b.Code&&String(b.Code)!=='200')throw Error('阿里云翻译：'+(b.Message||b.Code));return b?.Data?.Translated;}
   case 'caiyunapi':{
-   const b=await json(await fetcher('https://api.interpreter.caiyunai.com/v1/translator',{...opt,method:'POST',headers:{'Content-Type':'application/json','x-authorization':'token '+apiKey},body:JSON.stringify({source:[text],trans_type:en?'ja2en':'ja2zh',request_id:'tome',detect:true})}),'彩云小译');
+   const b=await json(await fetcher('https://api.interpreter.caiyunai.com/v1/translator',{...opt,method:'POST',headers:{'Content-Type':'application/json','x-authorization':'token '+apiKey},body:JSON.stringify({source:[text],trans_type:source+'2'+lang,request_id:'tome',detect:true})}),'彩云小译');
    return singleResult(b?.target);}
   case 'xiaoniu':{
-   const b=await json(await fetcher('https://api.niutrans.com/NiuTransServer/translation',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({from:'ja',to:en?'en':'zh',apikey:apiKey,src_text:text})}),'小牛翻译');
+   const b=await json(await fetcher('https://api.niutrans.com/NiuTransServer/translation',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({from:source,to:lang,apikey:apiKey,src_text:text})}),'小牛翻译');
    if(b.error_code)throw Error('小牛翻译：'+(b.error_msg||b.error_code));return b.tgt_text;}
   case 'googleapi':{
-   const b=await json(await fetcher('https://translation.googleapis.com/language/translate/v2?key='+encodeURIComponent(apiKey),{...opt,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:text,source:'ja',target:en?'en':'zh-CN',format:'text'})}),'Google Cloud 翻译');
+   const b=await json(await fetcher('https://translation.googleapis.com/language/translate/v2?key='+encodeURIComponent(apiKey),{...opt,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:text,source:google(source),target:google(lang),format:'text'})}),'Google Cloud 翻译');
    return singleResult(b?.data?.translations)?.translatedText;}
   case 'yandexapi':{
-   const b=await json(await fetcher('https://translate.api.cloud.yandex.net/translate/v2/translate',{...opt,method:'POST',headers:{'Content-Type':'application/json',Authorization:'Api-Key '+apiKey},body:JSON.stringify({sourceLanguageCode:'ja',targetLanguageCode:en?'en':'zh',texts:[text]})}),'Yandex 翻译');
+   const b=await json(await fetcher('https://translate.api.cloud.yandex.net/translate/v2/translate',{...opt,method:'POST',headers:{'Content-Type':'application/json',Authorization:'Api-Key '+apiKey},body:JSON.stringify({sourceLanguageCode:source,targetLanguageCode:lang,texts:[text]})}),'Yandex 翻译');
    return b?.translations?.[0]?.text;}
  }
  throw Error('未知翻译引擎');

@@ -39,7 +39,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    calls.push(r);
    switch(r.action){
     case 'home':return {...home,launchDefaults:choices.defaults(root)};
-    case 'launch_options':return choices.get(db,root,r.id);
+    case 'launch_options':return {...choices.get(db,root,r.id),...(r.includeScripts&&{inventory:{current:'ja',scriptLanguages:['ja','en','fr','zh-Hans','zh-Hant'],languages:[]}})};
     case 'launch_options_save':return choices.save(db,root,r.id,r);
     case 'learning_mode':return choices.setDefault(root,null,r.enabled);
     case 'launch_prepare':return choices.resolve(db,root,r.id,r);
@@ -81,6 +81,30 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
   assert.equal(await options.locator('[name=remember]').isChecked(),false);
+  await shot('study-launch');
+  const study=options.locator('[name=studyLanguage]'),assist=options.locator('[name=assistLanguage]');
+  assert.equal(await study.count(),1);
+  assert.equal(await study.inputValue(),'ja');
+  assert.equal(await assist.inputValue(),'zh');
+  await study.selectOption('fr');
+  await assist.selectOption('zh-Hant');
+  await options.locator('[data-swap-languages]').click();
+  assert.equal(await study.inputValue(),'zh-Hant');
+  assert.equal(await assist.inputValue(),'fr');
+  await study.selectOption('fr');
+  assert.equal(await assist.inputValue(),'zh-Hant','selecting the opposite side swaps the pair');
+  await study.selectOption('en');
+  await assist.selectOption('ja');
+  const swap=options.locator('[data-swap-languages]');
+  const icon=await swap.locator('svg').boundingBox();
+  assert.ok(icon?.width>=16 && icon.height>=16);
+  await page.mouse.move(20,20);
+  await shot('study-launch-en');
+  if(shots){
+   const grid=await page.addStyleTag({content:'[data-launch-form]{background:repeating-linear-gradient(to right,rgba(241,160,112,.12) 0 calc(25% - 9px),transparent calc(25% - 9px) calc(25% + 3px))}'});
+   await shot('study-launch-grid');
+   await grid.evaluate(e=>e.remove());
+  }
   await page.keyboard.press('Escape');
   await options.waitFor({state:'detached'});
   assert.equal(calls.some(r=>r.action==='launch'),false);
@@ -132,7 +156,24 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.locator('[data-dh-menu=launch] summary').click();
   await page.locator('[data-launch-menu]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
+  await study.selectOption('en');
+  await assist.selectOption('ja');
+  await options.locator('[type=submit]').click();
+  await options.waitFor({state:'detached'});
+  await page.waitForFunction(()=>!document.querySelector('[data-play]')?.disabled);
+  assert.deepEqual(calls.filter(c=>c.action==='launch').at(-1).languages,['en','ja']);
+  assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
+  await page.locator('[data-launch-settings]').click();
+  await options.locator('[value=learn]').check();
+  await study.selectOption('ko');
+  await assist.selectOption('zh-Hans');
+  await options.locator('[type=submit]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small').textContent.includes('韩'));
+  assert.deepEqual(choices.resolve(db,root,'moon',{}),{mode:'learn',languages:['ko','zh-Hans']});
+  await page.locator('[data-launch-menu]').click();
+  assert.equal(await study.inputValue(),'ko');
+  assert.equal(await assist.inputValue(),'zh-Hans');
   await options.locator('[data-cancel]').click();
-  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play']);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play','learn']);
  }finally{await browser.close();}
 });

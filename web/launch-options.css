@@ -52,3 +52,17 @@ html[data-play-only] body :is(
  [data-detail-tab]:not([data-detail-tab=overview],[data-detail-tab=archive]),[data-story-entry],[data-detail-zero-status],
  .detail-diag,#adaptation-overview,#torch-entry,.tv-heat-card,.tv-figs,.tv-xp,.tv-script,.tv-line,.tv-lines-edit,.tv-tl
 ){display:none!important}
+.launch-options .study-languages{
+ display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);gap:8px 12px;align-items:end
+}
+.launch-options .study-languages label{
+ display:grid;gap:4px;color:var(--mgc-ink-2);font:500 13px/20px var(--mgc-ui);min-width:0
+}
+.launch-options .study-languages select{
+ box-sizing:border-box;height:36px;width:100%;min-width:0;padding:0 8px;text-overflow:ellipsis;
+ font:500 14px/20px var(--mgc-ui);color:var(--mgc-ink);background:var(--mgc-glass);
+ border:1px solid var(--mgc-glass-line);border-radius:8px;cursor:pointer
+}
+.launch-options [data-swap-languages]{width:36px;height:36px;padding:0;display:grid;place-items:center;color:var(--mgc-ink);align-self:end}
+.launch-options [data-swap-languages] svg{width:20px;height:20px}
+.launch-options .study-languages .launch-hint{grid-column:1/-1;margin:0}

@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const {language,order,base} = require('../core/study-languages.cjs');
+const {resolveOptions} = require('../core/providers.cjs');
+const chain = require('./translation-chain.cjs');
+const {isBody,ScriptLineSync} = require('../core/script-line-sync.cjs');
+
+function choice(reader) {
+  const selected = reader.runtime?.launchChoice;
+  if (!selected || selected.mode !== 'learn' || selected.id !== reader.gameId) return null;
+  const languages = order(selected.languages);
+  return languages && {...selected,languages};
+}
+function awaitingGame(reader) {
+  const selected = reader.runtime?.launchChoice;
+  return !reader.gameId && !!reader.pendingLines && selected?.mode === 'learn' && !!order(selected.languages);
+}
+// A model used solely for reading two tracks must not opt the hook into
+// semantic filtering. Reuse its worker and cache without advancing its cursor.
+function bind(reader, exe, profile) {
+  const hooks = reader.gal?.hooks;
+  if (!exe || !choice(reader) || !profile || hooks?.semanticBinding?.id || hooks?.scriptSync) {
+    reader.studyModel = reader.studyLoading = reader.studyScript = null;
+    return;
+  }
+  const holder = reader.studyModel ||= {
+    setScriptModel(scripts) {
+      if (reader.studyModel === this) reader.studyScript = scripts && new ScriptLineSync(scripts);
+    }
+  };
+  const work = require('./script-model.cjs').bind(holder,reader.root,exe,
+    {...profile,source:{...profile.source,scriptSemantics:true}},false,true);
+  if (work && holder.semanticBinding?.id) {
+    reader.studyLoading = work;
+    const done = () => { if (reader.studyLoading === work) reader.studyLoading = null; };
+    work.then(done,done);
+  }
+}
+
+/* These are clues about a particular spoken line, never an inventory of
+   available releases. A name, a menu label or a voice track proves neither. */
+function spoken(text, hint) {
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return 'ja';
+  if (/\p{Script=Hangul}/u.test(text)) return 'ko';
+  return language(hint);
+}
+function track(tracks, tag) {
+  if (tracks.has(tag)) return tracks.get(tag);
+  if (tag === 'zh-Hans') return tracks.get('zh-CN') || tracks.get('zh');
+  if (tag === 'zh-Hant') return tracks.get('zh-TW');
+  if (tag !== base(tag)) return null;
+  const variants = [...tracks.keys()].filter(k => base(k) === tag);
+  return tracks.get(variants.find(k=>k==='zh-Hans') || variants[0]);
+}
+function authored(reader, selected, text, role='body', fields) {
+  const hooks = reader.gal?.hooks;
+  const sync = hooks?.scriptSync || reader.studyScript;
+  const row = sync?.languageRow(text, role, fields?.id);
+  const tracks = new Map();
+  const add = (tag,value,source) => {
+    tag = language(tag);
+    if (tag && typeof value === 'string' && value.trim() && value.length <= 4000 && !tracks.has(tag))
+      tracks.set(tag,{text:value,source});
+  };
+  const original = row?.text || text;
+  const primary = language(row?.lang) || spoken(original, selected.inventory?.current);
+  add(primary, original, 'script');
+  if (!row?.machine && !row?.filled) {
+    for (const [tag,value] of Object.entries(row?.langs || {})) {
+      if (value !== original) add(tag, value, row.official ? 'official' : 'script');
+    }
+  }
+  /* The old reader also has bilingual containers and verified patch/original
+     pairs. A remembered machine translation is never an authored track. */
+  if (primary === 'ja' && selected.languages.some(tag=>base(tag)==='zh') && !track(tracks,'zh')) {
+    const result = {};
+    const value = role === 'choice' ? hooks?.officialTranslation?.(text,'choice')
+      : hooks?.scriptTranslation?.(text,result,'body');
+    if (value && value !== original && ['script','official','patch','group'].includes(result.source || 'official'))
+      add('zh', value, result.source || 'official');
+    if (!track(tracks,'zh') && role==='body') {
+      const human = reader.humanLine?.(text);
+      if (human && ['group','official'].includes(human.source)) add('zh',human.text,human.source);
+    }
+  }
+  return {original,primary,tracks,row};
+}
+
+/* A missing edition is not consent to send the line to another provider.
+   Use only an explicitly configured translator, including its prompt and local
+   runtime. Do not enqueue the legacy chain's other APIs or free MT. */
+async function translate(reader, text, sourceLanguage, targetLanguage, current) {
+  const prefs = reader.prefs();
+  if (!sourceLanguage || !prefs.provider || prefs.enabled === false || !current()) return {state:'unverified'};
+  const options = resolveOptions({...prefs,sourceLanguage,targetLanguage,detached:true,
+    translationPrompt:reader.workPrompt || '',gameMemory:reader.gameMemoryView?.()});
+  reader.loadKeys();
+  if (chain.isLocal(options.provider)) await reader.localReady(options,null,current);
+  if (!current()) return null;
+  const answer = await reader.translator().translate(text,options,current);
+  if (!answer?.trim()) return {state:'failed'};
+  return {text:answer.trim(),source:chain.sourceOf(options),provider:options.provider};
+}
+
+function cancel(reader) {
+  reader.studyTurn = null;
+  reader.studyLine = null;
+  reader.studyDeferred = null;
+  reader.studyPreview = null;
+}
+function projection(message, studyLine) {
+  return {...message,hookSource:studyLine.text,studyLine,
+    ...(studyLine.original !== studyLine.text && {hookSourceColors:[],hookSourceRuby:[],hookSourceReadings:[],hookScriptReading:false})};
+}
+function restore(reader, state) {
+  if (!state?.hookSource || (!choice(reader) && !awaitingGame(reader))) return state;
+  const line = reader.studyLine;
+  return line && line.original === state.hookSource && line.hookSequence === state.hookSequence
+    ? projection(state,line) : {...state,hookSource:''};
+}
+function needed(reader, selected, languages) {
+  if (reader.studyNotice?.choice !== reader.runtime.launchChoice)
+    reader.studyNotice = {choice:reader.runtime.launchChoice,asked:new Set()};
+  const wanted = languages.filter(l=>!reader.studyNotice.asked.has(l));
+  if (!wanted.length) return;
+  for (const l of wanted) reader.studyNotice.asked.add(l);
+  reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified'});
+}
+function present(reader, message, selected) {
+  if (message.hookSourcePreview === false && !('hookSource' in message) &&
+      message.hookActive !== false && selected && reader.studyPreview) {
+    message = {...reader.studyPreview,...message};
+  }
+  if (message.hookSource && awaitingGame(reader)) {
+    // The first event can precede process-to-library binding. Never let the
+    // previous game's language or its default translator handle that event.
+    reader.studyDeferred = message;
+    reader.emit('reader-event',{...message,hookSource:''});
+    return;
+  }
+  if (!message.hookSource || !selected || message.hookActive === false ||
+      (message.hookScriptFields?.kind && message.hookScriptFields.kind !== 'unknown' && !isBody(message.hookScriptFields))) {
+    if ('hookSource' in message || message.hookActive === false) cancel(reader);
+    reader.emit('reader-event',message);
+    return;
+  }
+  const turn = reader.studyTurn = {};
+  reader.studyPreview = message.hookSourcePreview ? message : null;
+  const launch = reader.runtime.launchChoice, generation = reader.visualGeneration;
+  const current = () => reader.studyTurn === turn && reader.active() && reader.runtime.launchChoice === launch &&
+    reader.gameId === selected.id && reader.visualGeneration === generation;
+  const [study,assist] = selected.languages;
+  const original = message.hookSource, hookSequence = message.hookSequence;
+  const publish = (top,bottom,displayLanguage=study) => {
+    if (!current()) return;
+    const text = top?.text || '';
+    const studyLine = {original,text,hookSequence,languages:selected.languages,displayLanguage,
+      source:top?.source || '',state:top?.state || 'ready',assist:bottom};
+    reader.studyLine = studyLine;
+    /* Only the reader sees the projection. Game geometry, the hook cursor, log,
+       evidence and audio references remain in the original coordinates. */
+    reader.emit('reader-event',projection(message,studyLine));
+  };
+  const project = () => {
+    if (!current()) return;
+    const {tracks,primary,original:source} = authored(reader,selected,original,'body',message.hookScriptFields);
+    const top = track(tracks,study), bottom = track(tracks,assist);
+    if (top && bottom) { publish(top,bottom); return; }
+    if (message.hookSourcePreview) { publish(top || {state:'pending'}, bottom || {state:'pending'}); return; }
+    needed(reader,selected,selected.languages.filter(tag=>!track(tracks,tag)));
+    const prefs = reader.prefs();
+    const ready = (a,b) => {
+      if (a?.text) return publish(a,b);
+      // The game has hidden this dialogue. Keep it legible while explaining
+      // that there is no verified version yet. Never tokenize it as the target.
+      publish({text:original,source:'original',state:a?.state || 'unverified'},
+        b?.text===original ? {} : b,language(selected.inventory?.current) || (source===original ? primary : ''));
+    };
+    if (!primary || !prefs.provider || prefs.enabled === false) {
+      ready(top || {state:'unverified'}, bottom || {state:'unverified'});
+      return;
+    }
+    const missing = tag => translate(reader,source,primary,tag,current).catch(()=>({state:'failed'}));
+    let lower = bottom || {state:'pending'};
+    publish(top || {state:'pending'},lower);
+    if (!top) missing(study).then(value=>ready(value,lower));
+    if (!bottom) missing(assist).then(value => {
+      if (!current() || !value) return;
+      lower = value;
+      const line = reader.studyLine;
+      if (!line?.text || line.text === value.text) return;
+      reader.studyLine = {...line,assist:value};
+      reader.emit('reader-event',{type:'call',method:'studyAssist',args:[hookSequence,line.text,value]});
+    });
+  };
+  const hooks = reader.gal?.hooks;
+  const pending = hooks?.semanticPending ? hooks.semanticBinding?.work : reader.studyLoading;
+  if (pending) {
+    publish({state:'pending'}, {state:'pending'});
+    pending.then(project,project);
+  } else project();
+}
+
+async function choices(reader, selected, items) {
+  const target = selected.languages[1], turn = reader.choiceRequest = {};
+  const generation = reader.visualGeneration, launch = reader.runtime.launchChoice;
+  const current = () => reader.choiceRequest === turn && reader.active() && generation===reader.visualGeneration &&
+    launch===reader.runtime.launchChoice && selected.id===reader.gameId;
+  const rows = await Promise.all(items.map(async text=>{
+    const {tracks,primary,original} = authored(reader,selected,text,'choice');
+    const hit = track(tracks,target);
+    if (hit) return hit.text === text ? {text:'',source:hit.source} : hit;
+    return translate(reader,original,primary,target,current).catch(()=>({state:'failed'}));
+  }));
+  return {target,rows:current() ? rows : []};
+}
+module.exports = {choice,awaitingGame,bind,authored,track,translate,present,cancel,restore,choices};
