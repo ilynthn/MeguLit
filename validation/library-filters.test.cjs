@@ -206,6 +206,9 @@ for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], 
   const works = Array.from({ length: 10 }, (_, index) => ['orbit-' + index, '軌道の話 ' + (index + 1), 'v' + (900100 + index),
     { released: '2015-01-30', length_minutes: minutes[index % 5], languages: ['ja'], developers: [{ id: 'p' + (90 + index), name: 'Kidou Koubou Seisakusho ' + (index + 1), original: null }], tags: index % 2 ? [tag(19, 2.8)] : [tag(19, 2.8), tag(147, 2.2)] }, false]);
   const { edge, until } = await openLibrary(t, works);
+  /* 失焦会把 boot-rise 暂停在透明的首帧，覆盖搜索框的居中 transform。此时点筛选会把面板按错误的
+     中心定位，启动结束后再横移回来。先等首页交接完，再以指定的焦点和动画状态打开游戏库。 */
+  await until("!document.documentElement.matches('.app-boot-pre,.app-boot')", '首页入场结束');
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await edge.send('Emulation.setFocusEmulationEnabled', { enabled: focused });
   await edge.evaluate(`document.hasFocus=()=>${focused};window.dispatchEvent(new Event('${focused ? 'focus' : 'blur'}'));1`);
