@@ -87,6 +87,10 @@ function sourceNoticeStyle() {
 export async function openReader(host, ctx) {
   const { api, esc, toast, w, id, locale = 'zh', lookup, windowAction, chapterIdx = 0, charOffset = 0, startPage, beginExit, beforeExit, onExit, openSettings } = ctx;
   const prefs = loadPrefs();
+  // 仅本次从配对结果打开时启用对照，保留其他书的阅读偏好
+  let pairedSource = ctx.pairedSource;
+  let pairedView = !!pairedSource;
+  const preferredSource = () => pairedSource || (Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto');
   typeStyle();
   const sourceWords = sourceText[locale] || sourceText.zh;
   const labels = { ...(readerLabels[locale] || readerLabels.zh), trGoogle: sourceWords.trGoogle, trApi: sourceWords.trApi };
@@ -1356,7 +1360,7 @@ export async function openReader(host, ctx) {
   }
 
   function bilingualEnabled() {
-    return allowsBilingual() && prefs.bilingual;
+    return allowsBilingual() && (pairedView || prefs.bilingual);
   }
 
   function hasLocalEdition() {
@@ -1367,7 +1371,7 @@ export async function openReader(host, ctx) {
   /* 一本书一种来源（web/novel-translation-source.js）：用户在阅读设置里选了就按选的；自动时有能对齐的汉化用汉化，否则用用户配置的
      翻译 API，没配 API 就不显示译文、提示去配置，不再退回免费机翻。对齐那边给出本章 perfect:false 时这一章不算能对齐。 */
   const sourceChoice = () => chooseSource({
-    choice: Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto',
+    choice: preferredSource(),
     human: hasLocalEdition() && currentChapter?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
     /* 付费 API 只自动用在日文书上；英文书等照旧用免费机翻 */
     japanese: isJapaneseBook() || !bookLang.trim() });
@@ -1870,7 +1874,7 @@ export async function openReader(host, ctx) {
       const choiceGroup = panelEl.querySelector('.nr-translation-choice');
       if (choiceGroup) {
         choiceGroup.insertAdjacentHTML('afterbegin', `<button type="button" data-setting="translationSource" data-value="auto">${esc(sourceWords.trAuto)}</button>`);
-        const chosen = Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto';
+        const chosen = preferredSource();
         for (const choice of choiceGroup.querySelectorAll('[data-setting="translationSource"]')) choice.setAttribute('aria-pressed', String(choice.dataset.value === chosen));
         choiceGroup.closest('.nr-translation-settings').insertAdjacentHTML('afterend', `
           <button type="button" class="nr-ruby-switch" role="switch" aria-checked="${prefs.prefetchTranslate !== false}" data-nr-prefetch><span>${esc(sourceWords.prefetch)}</span><span class="nr-ruby-track" aria-hidden="true"></span></button>
@@ -1891,6 +1895,7 @@ export async function openReader(host, ctx) {
         option.onclick = () => {
           const mode = option.dataset.value;
           const before = translationMode();
+          pairedSource = '';
           prefs.translationSource = mode;
           const changed = translationMode() !== before;
           savePrefs(prefs);
@@ -2278,7 +2283,8 @@ export async function openReader(host, ctx) {
       const splitHistory = readingHistory && isJapaneseBook();
       if (splitHistory) void readingHistory.finish(captureProgress());
       withParagraphAnchor(() => {
-        prefs.bilingual = !prefs.bilingual;
+        prefs.bilingual = !bilingualEnabled();
+        pairedView = false;
         applyPrefs();
         configureTranslationLayout();
         putTranslations();

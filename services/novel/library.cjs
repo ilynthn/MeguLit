@@ -294,7 +294,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
         content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
+      JSON.stringify({ ext, ...pictureMeta, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '', preset: book.preset }),
       restore ? id : null
     );
     if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
@@ -466,7 +466,10 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       if (duplicate) { result.skipped.push({ path: target, ...duplicate, reason: 'DUPLICATE' }); continue; }
       onProgress?.('parse');
       const book = await parseFile(target, bytes);
-      if (publicText && ext === '.txt') Object.assign(book, { title: publicText.title, author: publicText.author, language: 'ja' });
+      if (publicText && (ext === '.txt' || ext === '.cbz')) Object.assign(book, {
+        title: publicText.title, author: publicText.author || '', language: publicText.language || 'ja',
+        aliases: publicText.aliases || [], preset: publicText.preset,
+      });
       if (downloadDirectory || hosted) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
       if (ext !== '.pdf' && book.format !== 'comic' && !book.chapters.length) throw Error('NOVEL_EMPTY');
       const concurrent = existing();
@@ -531,7 +534,7 @@ function editionRecords(db, root, rows) {
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
-      source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series,
+      source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series, preset: meta?.preset,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });
 }

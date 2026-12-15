@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const library = require('../library.cjs');
+const comic = require('../comic-pair.cjs');
+const editions = require('../editions.cjs');
+const { searchKey } = require('../search-titles.cjs');
+const { simplify } = require('../forms.cjs');
+const storage = require('./storage.cjs');
+const catalog = require('./preset-catalog.cjs');
+const consent = root => path.join(root, 'data', 'novel-preset-consent');
+const accepted = root => {
+  try { return fs.readFileSync(consent(root), 'utf8') === '1'; } catch { return false; }
+};
+
+// 和下载站清单一起随应用更新。每次打开重读，站点撤下后已发出的目录引用也失效。
+function sites() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8')).flatMap(({ languages, ...site }) =>
+    (languages || [site.language]).map(language => ({ ...site, language, key: site.id + '-' + language })));
+}
+
+const tickets = new Map();
+function offer(root, site, item, partner = '') {
+  const { title, author, episodes, pages, series } = item;
+  const info = { title, author, episodes, pages, source: site.name, language: site.language, machine: site.machine };
+  if (!item.id && series) return { ...info, series };
+  const id = randomUUID();
+  tickets.set(id, { root, site, item, partner });
+  if (tickets.size > 2000) tickets.delete(tickets.keys().next().value);
+  return { ...info, task: { kind: 'preset', id } };
+}
+
+// 先在本地判断。排除私有书库、待读、已配好或明确取消配对的书。
+function local(ctx, id) {
+  const { db, root } = ctx;
+  const group = library.editionsFor(db, root, id);
+  const book = group.find(b => b.id === id);
+  if (!book || book.source !== 'local') return null;
+  if (['comic', 'pdf'].includes(book.format)) {
+    const { self, pair, disabled } = comic.dispatch(db, root, { id });
+    if (disabled || pair) return null;
+    return { book, kind: 'comic', language: self.language };
+  }
+  if (!editions.pairable(book) || group.some(other => editions.canPair(book, other)) ||
+      db.prepare('SELECT 1 FROM novel_edition_pairs WHERE novel_id=? OR partner_id=?').get(id, id)) return null;
+  return { book, kind: 'novel', language: editions.languageOf(book) };
+}
+
+const key = name => searchKey(simplify(name || ''));
+const names = book => [book.title, book.alternate, ...(book.aliases || [])].filter(Boolean);
+function matches(anchor, item) {
+  const { book, kind } = anchor;
+  if (kind === 'comic') {
+    const a = comic.comicTitle(book.title);
+    if (a.chapter !== item.chapter || (a.volume != null && a.volume !== item.volume)) return false;
+    if (book.preset?.series) return book.preset.series === item.series;
+    return names(book).some(n => names(item).some(m => comic.comicTitle(n).key === comic.comicTitle(m).key));
+  }
+  const a = editions.label(book.title), b = editions.label(item.title);
+  if (a.compound || b.compound || a.volume !== b.volume || a.part !== b.part) return false;
+  if (book.author && item.author && key(book.author) !== key(item.author)) return false;
+  if (book.preset?.ncode && item.id === book.preset.ncode) return true;
+  const keys = new Set(names(book).map(n => key(editions.label(n).name)).filter(Boolean));
+  return names(item).some(n => keys.has(key(editions.label(n).name)));
+}
+
+async function find(ctx, anchor) {
+  const { book, language, kind } = anchor;
+  const target = language === 'ja' ? 'zh' : 'ja';
+  const sources = sites().filter(site => site.kind === kind && site.language === target);
+  const results = await Promise.allSettled(sources.map(async site => {
+    const serial = ['syosetu', 'novelia'].includes(site.id);
+    // 检索保留原文（例如「の」），归一化后的 key 只用于本机核对
+    const queries = serial && book.preset?.ncode ? [book.preset.ncode] :
+      [...new Set(names(book).map(n => kind === 'comic' ? comic.comicTitle(n, { keepName: true }).name : editions.label(n).name).filter(Boolean))].slice(0, 3);
+    const ref = kind === 'comic' ? { ...comic.comicTitle(book.title), series: book.preset?.series } : {};
+    for (const query of ref.series ? queries.slice(0, 1) : queries) {
+      const { items } = await catalog.browse(site, ctx, query.slice(0, 120), 0, ref);
+      const found = items.filter(item => matches(anchor, item));
+      if (found.length) return found.map(item => offer(ctx.root, site, item, book.id));
+    }
+    return [];
+  }));
+  const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+  return { items, reason: !items.length && results.some(r => r.status === 'rejected') ? 'offline' : 'missing' };
+}
+
+async function dispatch(request, ctx) {
+  const { root } = ctx;
+  if (request.operation === 'accept') {
+    fs.mkdirSync(path.dirname(consent(root)), { recursive: true });
+    fs.writeFileSync(consent(root), '1');
+    return { accepted: true };
+  }
+  if (request.operation === 'status') {
+    const anchor = request.id && local(ctx, request.id);
+    return { accepted: accepted(root), sites: sites().map(({ key, name, language, kind, machine }) =>
+      ({ key, name, language, kind, machine })), book: anchor ? { title: anchor.book.title, language: anchor.language, kind: anchor.kind } : null };
+  }
+  if (!accepted(root)) throw Error('NOVEL_CONSENT_REQUIRED');
+  if (request.operation === 'find') {
+    const anchor = local(ctx, request.id);
+    if (!anchor) return { skip: true };
+    if (!['ja', 'zh'].includes(anchor.language)) return { items: [], reason: 'unknown' };
+    return find(ctx, anchor);
+  }
+  const site = sites().find(s => s.key === request.site);
+  if (!site || request.operation !== 'browse') throw Error('NOVEL_SOURCE_FAILED');
+  const page = Math.min(499, Math.max(0, Math.trunc(Number(request.page) || 0)));
+  const query = String(request.query || '').trim().slice(0, 120);
+  const { items, more } = await catalog.browse(site, ctx, query, page, request.series ? { series: String(request.series) } : null);
+  return { items: items.map(item => offer(root, site, item)), more: !!more };
+}
+
+async function importBook(ctx, site, item, report) {
+  if (site.id === 'aozora') return require('./public-books.cjs').download(item.id, ctx, report);
+  report({ phase: 'downloading' });
+  const data = await catalog.bytes(site, item, ctx, report);
+  ctx.signal.throwIfAborted();
+  const base = path.join(ctx.root, 'cache', 'novel-acquisitions');
+  fs.mkdirSync(base, { recursive: true });
+  const temp = fs.mkdtempSync(path.join(base, 'preset-'));
+  try {
+    const title = item.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 70);
+    const file = path.join(temp, site.language + '-' + title + (site.kind === 'comic' ? '.cbz' : '.txt'));
+    await fs.promises.writeFile(file, data, { signal: ctx.signal });
+    ctx.signal.throwIfAborted();
+    report({ phase: 'importing' });
+    const preset = { source: site.id, series: item.series, ncode: ['syosetu', 'novelia'].includes(site.id) ? item.id : undefined };
+    const result = await library.importFiles(ctx.root, ctx.db, [file], { runtime: ctx.runtime,
+      downloadDirectory: storage.directoryForDownload(ctx.root), publicText: { ...item, language: site.language, preset } });
+    const entry = result.imported[0] || result.skipped[0];
+    if (!entry) throw Error(result.failed[0]?.error || 'NOVEL_PARSE_FAILED');
+    return { bookId: entry.id, fresh: !!result.imported.length, duplicate: !!result.skipped.length };
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+}
+
+async function download(id, ctx, report) {
+  const { db, root } = ctx;
+  const ticket = tickets.get(id);
+  if (!accepted(root) || !ticket || ticket.root !== root) throw Error('NOVEL_DOWNLOAD_EXPIRED');
+  const site = sites().find(s => s.key === ticket.site.key);
+  if (!site || site.api !== ticket.site.api) throw Error('NOVEL_DOWNLOAD_EXPIRED');
+  const { item, partner } = ticket;
+  if (partner && !local(ctx, partner)) throw Error('NOVEL_INVALID_PAIR');
+  const result = await importBook(ctx, site, item, report);
+  if (!partner) return result;
+  ctx.signal.throwIfAborted();
+  const other = result.bookId;
+  if (other === partner) throw Error('NOVEL_INVALID_PAIR');
+  if (site.kind === 'comic') {
+    for (const [self, expected] of [[partner, other], [other, partner]]) {
+      const state = comic.dispatch(db, root, { id: self });
+      if (state.disabled || (state.pair && state.pair.id !== expected)) throw Error('NOVEL_INVALID_PAIR');
+    }
+    comic.dispatch(db, root, { id: partner, operation: 'set', other });
+  } else {
+    if (db.prepare('SELECT 1 FROM novel_edition_pairs WHERE novel_id IN (?,?) OR partner_id IN (?,?)')
+      .get(partner, other, partner, other)) throw Error('NOVEL_INVALID_PAIR');
+    library.setEditionPair(db, partner, other);
+  }
+  return { ...result, readPair: site.language === 'ja' ? other : partner };
+}
+
+module.exports = { dispatch, download };

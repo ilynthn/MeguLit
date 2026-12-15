@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { setImmediate: tick } = require('node:timers/promises');
+const { openStore } = require('../services/store.cjs');
+const { dispatch } = require('../services/novel/index.cjs');
+const library = require('../services/novel/library.cjs');
+const queue = require('../services/novel/source/downloads.cjs');
+const presets = require('../services/novel/source/presets.cjs');
+
+function fixture(t, respond) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-presets-'));
+  const env = { ...process.env };
+  process.env.MEGULIT_ROOT = process.env.MEGULIT_WORK = root;
+  const requests = [];
+  const fetcher = { async get(url, options) {
+    requests.push(url);
+    const data = respond(new URL(url), options);
+    return { body: typeof data === 'string' ? data : JSON.stringify(data) };
+  } };
+  const ctx = { root, db: openStore(root), web: { fetcher }, signal: new AbortController().signal };
+  t.after(() => {
+    queue.forget(root);
+    ctx.db.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    for (const k of ['MEGULIT_ROOT', 'MEGULIT_WORK']) {
+      if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+    }
+  });
+  const call = (operation, args) => dispatch({ action: 'novel_presets', operation, ...args }, ctx);
+  async function download(item) {
+    const { task } = queue.dispatch({ operation: 'start', task: item.task }, ctx);
+    while (queue.busy(root)) await tick();
+    const done = queue.list(ctx).tasks.find(row => row.id === task.id);
+    assert.equal(done.phase, 'done', done.error);
+    return done;
+  }
+  return { ctx, call, download, requests, status: id => call('status', { id }), find: id => call('find', { id }),
+    browse: (site, query = '') => call('browse', { site, query }), detail: id => library.detail(ctx.db, root, id) };
+}
+
+const wiki = url => url.searchParams.has('pageids') ? { query: { pages: {
+  12: { title: '雪夜', extract: '夜里的雪静静地落在了屋檐上。' } } } } :
+  { query: { search: [{ title: '雪夜', pageid: 12 }, { title: '雪夜 第2卷', pageid: 13 }] } };
+
+test('首次同意前不联网，目录不暴露下载地址，日文导入后确认同卷再下载并配对', async t => {
+  const f = fixture(t, url => url.hostname === 'zh.wikisource.org' ? wiki(url) : [{}]);
+  assert.equal((await f.status()).accepted, false);
+  await assert.rejects(f.browse('wikisource-zh'), /CONSENT/);
+  await assert.rejects(f.find('none'), /CONSENT/);
+  assert.deepEqual(f.requests, []);
+  await f.call('accept');
+  assert.equal((await f.status()).accepted, true);
+  await assert.rejects(f.browse('https://example.invalid'), /SOURCE_FAILED/);
+  await assert.rejects(presets.download('https://example.invalid', f.ctx, () => {}), /EXPIRED/);
+  const file = path.join(f.ctx.root, '雪夜.txt');
+  fs.writeFileSync(file, '雪がしずかに屋根の上にふりつもっていました。');
+  const { imported: [ja] } = await dispatch({ action: 'novel_import', paths: [file] }, f.ctx);
+  assert.equal((await f.status(ja.id)).book.language, 'ja');
+  const found = await f.find(ja.id);
+  assert.deepEqual(found.items.map(row => row.title), ['雪夜']);
+  assert.equal(f.requests.some(url => url.includes('pageids=')), false);
+  assert.deepEqual(Object.keys(found.items[0].task), ['kind', 'id']);
+  const result = await f.download(found.items[0]);
+  assert.equal(result.readPair, ja.id);
+  assert.deepEqual(f.detail(ja.id).editions.map(row => row.languages), ['ja', 'zh']);
+  assert.match(library.chapter(f.ctx.db, f.ctx.root, result.bookId, 0).paragraphs.join(''), /屋檐/);
+  assert.equal((await f.find(ja.id)).skip, true);
+  library.setEditionPair(f.ctx.db, ja.id, null);
+  assert.equal((await f.status(ja.id)).book, null, '尊重手动取消');
+});
+
+function serial(url) {
+  if (url.hostname === 'api.syosetu.com') return [{}, { ncode: 'N1234AB', title: '星の夜', writer: '雪', general_all_no: 1 }];
+  if (url.hostname === 'ncode.syosetu.com') return '<h1 class="p-novel__title">星の夜</h1><div class="js-novel-text p-novel__text"><p>星が見える。</p></div>';
+  if (url.hostname === 'n.novelia.cc') return url.pathname.endsWith('/chapter/1') ?
+    { paragraphs: ['星が見える。'], gptParagraphs: ['能看见星星。'] } :
+    { titleZh: '星夜', titleJp: '星の夜', gpt: 1, toc: [{ chapterId: '1', titleZh: '开头' }] };
+  throw Error('WEBNOVEL_UNREACHABLE');
+}
+
+test('中文机译先入库时按作品号找回日文，打开日文一侧', async t => {
+  const f = fixture(t, serial);
+  await f.call('accept');
+  const [work] = (await f.browse('novelia-zh')).items;
+  assert.equal(work.machine, true);
+  const zh = await f.download(work);
+  assert.equal(f.detail(zh.bookId).book.languages, 'zh');
+  const found = await f.find(zh.bookId);
+  assert.deepEqual(found.items.map(row => row.title), ['星の夜']);
+  assert.ok(f.requests.some(url => url.includes('ncode=n1234ab')));
+  const ja = await f.download(found.items[0]);
+  assert.equal(ja.readPair, ja.bookId);
+  assert.deepEqual(f.detail(ja.bookId).editions.map(row => row.title), ['星の夜', '星夜']);
+  assert.equal(f.requests.some(url => url.includes('/api/novel?')), false);
+});
+
+test('查找后读者另选的配对不被下载覆盖，禁用的连载站不发送查询', async t => {
+  const f = fixture(t, url => {
+    if (url.searchParams.has('pageids')) library.setEditionPair(f.ctx.db, 'ja', 'other');
+    return url.hostname === 'zh.wikisource.org' ? wiki(url) : [{}];
+  });
+  await f.call('accept');
+  fs.mkdirSync(path.join(f.ctx.root, 'data', 'config'), { recursive: true });
+  fs.writeFileSync(path.join(f.ctx.root, 'data', 'config', 'novel-web.json'), JSON.stringify({ enabled: { syosetu: false } }));
+  const add = f.ctx.db.prepare('INSERT INTO novels(id,title,languages,local_path,added_at) VALUES(?,?,?,?,1)');
+  add.run('ja', '雪夜', 'ja', 'ja.txt');
+  add.run('other', '另一个译名', 'zh', 'other.txt');
+  const [item] = (await f.find('ja')).items;
+  await assert.rejects(presets.download(item.task.id, f.ctx, () => {}), /NOVEL_INVALID_PAIR/);
+  assert.deepEqual(f.detail('ja').editions.map(b => b.id), ['ja', 'other']);
+  assert.ok(f.requests.every(url => new URL(url).hostname === 'zh.wikisource.org'));
+});
+
+test('不完整机译不写入，站点离线和未知语言各有原因', async t => {
+  const f = fixture(t, url => url.pathname.endsWith('/chapter/1') ? { paragraphs: ['正文'], gptParagraphs: [] } : serial(url));
+  await f.call('accept');
+  const [item] = (await f.browse('novelia-zh')).items;
+  await assert.rejects(presets.download(item.task.id, f.ctx, () => {}), /NOVEL_EMPTY/);
+  assert.equal(library.shelf(f.ctx.db, f.ctx.root).books.length, 0);
+  const add = f.ctx.db.prepare('INSERT INTO novels(id,title,languages,local_path,added_at) VALUES(?,?,?,?,1)');
+  add.run('a', '雪夜', 'zh', 'a.txt');
+  add.run('b', '夜', 'und', 'b.cbz');
+  assert.equal((await f.find('a')).reason, 'offline');
+  assert.equal((await f.find('b')).reason, 'unknown');
+});
+
+const series = '00000000-0000-0000-0000-000000000001';
+const chapter = '00000000-0000-0000-0000-000000000002';
+function manga(url) {
+  if (url.pathname === '/chapter') {
+    const translatedLanguage = url.searchParams.get('translatedLanguage[]');
+    return { total: 3, data: ['2', '3', '4'].map(n => ({ id: chapter.slice(0, -1) + n,
+      attributes: { volume: '1', chapter: n, translatedLanguage, pages: 1, externalUrl: n === '4' ? 'https://example.invalid/' : null },
+      relationships: [{ type: 'manga', id: series, attributes: { originalLanguage: 'ja', title: { ja: '月の舟' }, altTitles: [{ zh: '月之船' }] } }] })) };
+  }
+  if (url.pathname.startsWith('/at-home/')) return { baseUrl: 'https://img.mangadex.network', chapter: { hash: 'a'.repeat(32), data: ['1.png'] } };
+  if (url.hostname === 'img.mangadex.network') return Buffer.from('89504e470d0a1a0a01', 'hex').toString('base64');
+  throw Error('unexpected request');
+}
+
+test('同作品同话才列为漫画候选，CBZ 沿用书架导入，逐页对照从日文版打开', async t => {
+  let index = 0;
+  const f = fixture(t, url => url.hostname === 'img.mangadex.network' ?
+    Buffer.from('89504e470d0a1a0a0' + (++index), 'hex').toString('base64') : manga(url));
+  await f.call('accept');
+  const zh = await f.browse('mangadex-zh');
+  assert.deepEqual(zh.items.map(b => b.title), ['月之船 第1巻 第2話', '月之船 第1巻 第3話']);
+  const first = await f.download(zh.items[0]);
+  const found = await f.find(first.bookId);
+  assert.deepEqual(found.items.map(b => b.title), ['月の舟 第1巻 第2話']);
+  assert.ok(f.requests.some(url => url.includes('manga=' + series) && url.includes('chapter=2')));
+  const second = await f.download(found.items[0]);
+  assert.equal(second.readPair, second.bookId);
+  const info = await dispatch({ action: 'novel_comic_pair', id: second.bookId }, f.ctx);
+  assert.equal(info.pair.id, first.bookId);
+  assert.equal(info.pair.language, 'zh');
+  assert.equal(info.self.pages, 1);
+  assert.equal((await f.status(first.bookId)).book, null);
+});
+
+test('漫画拒绝跨域图片和非图片响应，不执行下载内容', async t => {
+  let hostile = true;
+  const f = fixture(t, url => {
+    if (url.hostname === 'img.mangadex.network') return Buffer.from('MZ').toString('base64');
+    const value = manga(url);
+    if (hostile && value.baseUrl) value.baseUrl = 'https://img.mangadex.network.example.invalid';
+    return value;
+  });
+  await f.call('accept');
+  const [book] = (await f.browse('mangadex-ja')).items;
+  const get = () => presets.download(book.task.id, f.ctx, () => {});
+  await assert.rejects(get(), /NOVEL_PARSE_FAILED/);
+  assert.equal(f.requests.length, 2);
+  hostile = false;
+  await assert.rejects(get(), /NOVEL_PARSE_FAILED/);
+  assert.equal(library.shelf(f.ctx.db, f.ctx.root).books.length, 0);
+});
+
+test('本地漫画保留日文原名检索，漫画目录先选作品再看章节', async t => {
+  const f = fixture(t, url => url.pathname === '/manga' ? { total: 1, data: [{ id: series,
+    attributes: { title: { ja: '月の舟' }, altTitles: [{ zh: '月之船' }] } }] } : manga(url));
+  await f.call('accept');
+  f.ctx.db.prepare('INSERT INTO novels(id,title,languages,local_path,added_at) VALUES(?,?,?,?,1)')
+    .run('ja', '[日文] 月の舟 第1巻 第2話', 'ja', 'ja.cbz');
+  const found = await f.find('ja');
+  assert.equal(new URL(f.requests[0]).searchParams.get('title'), '月の舟');
+  assert.deepEqual(found.items.map(b => b.title), ['月之船 第1巻 第2話']);
+  const works = await f.browse('mangadex-zh', '月');
+  assert.equal(works.items[0].series, series);
+  assert.equal(works.items[0].task, undefined);
+  const chapters = await f.call('browse', { site: 'mangadex-zh', series, query: '月' });
+  assert.equal(chapters.items.length, 2);
+});

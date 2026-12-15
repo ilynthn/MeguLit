@@ -137,6 +137,8 @@ async function invoke(request, ctx) {
     case 'novel_source_download_status':
       return downloads.status(request, ctx);
     /* 书架统一搜索和下载管理器（services/novel/search-all.cjs、source/downloads.cjs） */
+    case 'novel_presets':
+      return require('./source/presets.cjs').dispatch(request, ctx);
     case 'novel_search_sources':
       return require('./search-all.cjs').sources(ctx);
     case 'novel_search_all':

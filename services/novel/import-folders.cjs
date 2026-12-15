@@ -126,7 +126,7 @@ function watch(root, runtime) {
         const result = await importBooks({ root, db, runtime }, pending.map(item => item.path));
         const failed = new Set(result.failed.map(item => item.path));
         write(file, Object.fromEntries(items.filter(item => !failed.has(item.path)).map(item => [item.path, item.stamp])));
-        if (result.imported.length) runtime.emit?.('novel-shelf-updated', {});
+        if (result.imported.length) runtime.emit?.('novel-shelf-updated', { ids: result.imported.map(book => book.id) });
       } finally { db.close(); }
     }
   }

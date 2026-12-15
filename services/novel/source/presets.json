@@ -1,0 +1,7 @@
+[
+  { "id": "aozora", "name": "青空文庫", "kind": "novel", "language": "ja" },
+  { "id": "wikisource", "name": "Wikisource", "kind": "novel", "language": "zh", "api": "https://zh.wikisource.org/w/api.php", "category": "原文是日語的作品" },
+  { "id": "syosetu", "name": "小説家になろう", "kind": "novel", "language": "ja" },
+  { "id": "novelia", "name": "Novelia", "kind": "novel", "language": "zh", "api": "https://n.novelia.cc/api/novel/syosetu/", "machine": true },
+  { "id": "mangadex", "name": "MangaDex", "kind": "comic", "languages": ["ja", "zh"], "api": "https://api.mangadex.org", "images": "mangadex.network" }
+]

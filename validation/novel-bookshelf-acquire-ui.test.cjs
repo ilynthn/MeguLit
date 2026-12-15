@@ -132,6 +132,41 @@ test.after(async () => { await browser?.close(); server.close(); });
 test.beforeEach(fresh);
 test.afterEach(async () => { await page?.close(); });
 
+test('公开书源确认前不查询，选择后才下载，打开配对和 API 退回走各自的阅读入口', async () => {
+  await page.evaluate(async () => {
+    const { presetShelf } = await import('./novel-presets.js');
+    let accepted = false;
+    const items = [{ title: '雪夜', language: 'zh', source: 'Wikisource', task: { kind: 'preset', id: 'result' } }];
+    window.presets = presetShelf({ locale: 'zh', esc: String, active: () => true, toast: () => {},
+      api: async (action, request) => {
+        if (action === 'novel_translation_status') return { api: true };
+        window.calls.push(request.operation);
+        if (request.operation === 'accept') accepted = true;
+        if (['status', 'accept'].includes(request.operation)) return { accepted,
+          sites: [{ key: 'a', name: 'Wikisource', language: 'zh', kind: 'novel' }],
+          book: { title: '雪夜', language: 'ja', kind: 'novel' } };
+        return request.id === 'no-match' ? { reason: 'missing', items: [] } : { items };
+      },
+      downloads: { start: async task => { window.calls.push(task.id); return { phase: 'done', readPair: 'ja' }; } },
+      read: (id, source) => window.calls.push('read-' + id + '-' + source),
+    });
+    void window.presets.browse();
+  });
+  const dialog = page.locator('dialog');
+  await dialog.getByText('同意并继续').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status']);
+  await dialog.getByText('同意并继续').click();
+  await dialog.getByText('下载并导入', { exact: false }).waitFor();
+  await dialog.getByText('取消').click();
+  await page.evaluate(() => { void window.presets.imported('ja'); });
+  await dialog.getByText('下载并配对', { exact: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status', 'accept', 'browse', 'status', 'find']);
+  await dialog.getByText('雪夜', { exact: true }).last().click();
+  await page.waitForFunction(() => window.calls.includes('read-ja-auto'));
+  await page.evaluate(() => window.presets.imported('no-match'));
+  assert.deepEqual(await page.evaluate(() => window.calls.slice(-5)), ['result', 'read-ja-auto', 'status', 'find', 'read-no-match-api']);
+});
+
 test('search results mark what can be read and fold catalog-only entries', async () => {
   await searchFor('关于我转生变成史莱姆这档事');
   const cards = await page.$$eval('[data-nv-us-version]', nodes => nodes.map(node => ({ access: node.dataset.access, badge: node.querySelector('[data-nv-us-access]').textContent,

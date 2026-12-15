@@ -35,7 +35,7 @@ function number(text) {
 }
 
 /* 文件名里的书名、卷号、话数：去掉汉化组、扫图组、语言标记等方括号标签 */
-function comicTitle(value) {
+function comicTitle(value, { keepName = false } = {}) {
   let text = String(value || '').normalize('NFKC').replace(/\.(?:zip|cbz|rar|cbr|7z|pdf|epub)$/iu, '');
   // 「書名 (3)」的括号是卷号，先留下数字，其余方括号、圆括号里的汉化组、语言、版本标签都去掉
   text = text.replace(/[(（]\s*(\d{1,3})\s*[)）]/gu, ' $1 ').replace(/[[【(（{][^\]】)）}]*[\]】)）}]/gu, ' ').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -51,7 +51,7 @@ function comicTitle(value) {
   }
   text = text.replace(zhMark, ' ').replace(jaMark, ' ');
   const key = simplify(text).toLowerCase().replace(/の/g, '的').replace(/[^\p{L}\p{N}]/gu, '');
-  return { key, volume, chapter };
+  return { key, volume, chapter, ...(keepName ? { name: text.trim().replace(/\s+/g, ' ') } : {}) };
 }
 
 function readPairs(root) {
