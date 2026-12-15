@@ -96,7 +96,7 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const tmpRoot=path.reso
  const interrupt=async(s=1)=>{await type(Q);await sleep(420*s);await type(EMPTY);await sleep(380*s);await type('2');};
  try{await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+port+'/#%7B%7D'});
   for(let i=0;i<80;i++){await sleep(250);if(await cdp.evaluate('!!(window.__megulitTest&&document.querySelector("#main"))').catch(()=>false))break;}await sleep(2000);
-  await cdp.evaluate('(()=>{localStorage.setItem("megulit-library-view","tracks");localStorage.setItem("megulit-library-wall","on");return 1;})()');await cdp.evaluate(HIDE);
+  await cdp.evaluate('(()=>{localStorage.setItem("megulit-library-edition","old");localStorage.setItem("megulit-library-view","tracks");localStorage.setItem("megulit-library-wall","on");return 1;})()');await cdp.evaluate(HIDE);
   await cdp.evaluate('(async()=>{await window.__megulitTest.navigate("library");return 1;})()');await sleep(3500);await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:1075});
   perf.covers=await cdp.evaluate('document.querySelectorAll(".field-drift .field-plane>mg-cell").length');console.log('covers in drift',perf.covers);
   await shoot('drift-idle');

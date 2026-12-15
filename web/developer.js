@@ -47,7 +47,7 @@ export function initLibraryDevelopers({api,locale,esc=s=>String(s)}){
    and put back by place(tab). */
 export function mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent=()=>true}){
  const t=devWords(locale),card=document.createElement('section');card.className='dev-card';card.hidden=true;let ready=false;
- const place=(tab='overview')=>{if(!ready)return;const aside=tab==='overview'?main.querySelector('.detail-aside'):null;if(aside){if(card.parentNode!==aside||aside.firstChild!==card)aside.prepend(card);card.hidden=false;}else{card.remove();}};
+ const place=(tab='overview')=>{if(!ready)return;/* 作品资料: first in its aside; 动态: its own slot under my review and notes (detail-activity.js) */const slot=tab==='activity'?main.querySelector('[data-dev-slot]'):null,aside=slot||(tab==='overview'?main.querySelector('.detail-aside'):null);if(aside){if(card.parentNode!==aside||aside.firstChild!==card)aside.prepend(card);card.hidden=false;}else{card.remove();}};
  (async()=>{let d=null;try{d=await api('game_developer',{id});}catch{}if(!d||!isCurrent())return;
   const name=d.original||d.name;
   card.innerHTML=`<header class="dev-card-head">${logoChip(name,d.pid,esc)}<div><small>${esc(t.dev)}</small><b>${esc(name)}</b></div></header><div class="dev-card-body" data-body></div>`;

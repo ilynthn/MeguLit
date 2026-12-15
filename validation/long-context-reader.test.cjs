@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 /* 2026-11-29 long context in the reader: the reader sends its own context count with each request (bridge.options), so its
    default and its stored copy decide what the game gets. The old default 4 becomes 40 once, the user is told once next to the
    slider (Alt+T / reading settings), and a count the user chose stays. Real reader modules in headless Edge. */
@@ -23,8 +24,10 @@ test('reader: 40 lines by default, the old 4 moved to 40 with a one-time notice,
  try{
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   const base=`http://127.0.0.1:${server.address().port}/`;
-  const open=async stored=>{await cdp.send('Page.navigate',{url:base+(stored?'?ls='+encodeURIComponent(JSON.stringify(stored)):'')});
-   for(let i=0;i<300;i++){if(await cdp.evaluate('window.__ready===true&&!!window.__megulitChinese?.options').catch(()=>false))return;await new Promise(r=>setTimeout(r,10));}throw Error('reader did not start');};
+  const open=async stored=>{
+   await openAppPage(cdp,'fixture',base+(stored?'?ls='+encodeURIComponent(JSON.stringify(stored)):''));
+   assert.ok(await cdp.evaluate('!!window.__megulitChinese?.options'),'reader options installed');
+  };
   const look=()=>cdp.evaluate(`(()=>{const b=window.__megulitChinese,before=b.options().contextLines;b.openSettings();const d=document.querySelector('.megulit-cn-dialog'),r=d.querySelector('[name=contextLines]'),n=d.querySelector('[data-context-notice]');
    return {before,value:+r.value,max:+r.max,notice:!!n&&!n.hidden,text:n?.textContent||'',told:window.__sent.filter(m=>m.type==='learningSettings').map(m=>m.settings),stored:JSON.parse(localStorage.getItem('megulit-chinese-settings')||'{}')};})()`);
 
@@ -80,8 +83,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
    if(p==='/translation-settings.js'){res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});return res.end(read('web/translation-settings.js'));}
    res.writeHead(404);res.end();});s.listen(0,'127.0.0.1',()=>r(s));});
   cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
-  for(let i=0;i<300&&!(await cdp.evaluate('window.__ready===true').catch(()=>false));i++)await new Promise(r=>setTimeout(r,10));
+  await openAppPage(cdp,'fixture',`http://127.0.0.1:${server.address().port}/`);
   const v=await cdp.evaluate(`(()=>{const form=document.getElementById('f'),range=form.elements.namedItem('contextLines'),row=range.closest('.settings-row'),note=()=>document.querySelector('.context-estimate').textContent;
    const out={control:row.control===range,inside:!!row.querySelector('[data-preset]'),valid:form.checkValidity()};
    row.querySelector('.settings-label').click();row.querySelector('.settings-help').click();out.afterRowClick=range.value;

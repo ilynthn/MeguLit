@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 /* 2026-11-28 QQ 交流群 entry. The home page pill (web/qq-group.js) opens a card with the group's QR code, the number with a
    copy button and 「用电脑 QQ 加群」, which opens the group's join page (qm.qq.com) and lets it hand over to the desktop QQ;
    when the page cannot be opened the number is copied with the toast 「群号已复制」. The tencent://groupwpa route is gone:
@@ -71,16 +72,14 @@ test('the home card opens on pointing and on click, copies the number, and its b
 window.calls=[];window.copied=[];window.toasts=[];window.answer={opened:true};
 const root=document.querySelector('.tv-home');root.insertAdjacentHTML('beforeend',qqPillHTML('zh',s=>String(s)));
 window.card=wireQQCard(root.querySelector('.qq-anchor'),{locale:'zh',api:async(a,p)=>{calls.push([a,p]);if(answer instanceof Error)throw answer;return answer;},toast:m=>toasts.push(m),copy:async t=>{copied.push(t);}});
-window.ready=true;</script>`;
+window.__ready=true;</script>`;
  try{
   server=await new Promise(r=>{const s=http.createServer((req,res)=>{const u=new URL(req.url,'http://x').pathname;if(u==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end(page);}
    const f=path.join(ROOT,u.startsWith('/assets/')?'web'+u:u);if(!f.startsWith(path.join(ROOT,'web'))||!fs.existsSync(f)){res.writeHead(404);return res.end();}
    res.writeHead(200,{'content-type':u.endsWith('.js')?'text/javascript':u.endsWith('.css')?'text/css':u.endsWith('.svg')?'image/svg+xml':'application/octet-stream'});res.end(fs.readFileSync(f));});s.listen(0,'127.0.0.1',()=>r(s));});
   cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:900,height:600,deviceScaleFactor:1,mobile:false});
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
-  let ready=false;for(let i=0;i<80&&!ready;i++){await new Promise(r=>setTimeout(r,100));ready=await cdp.evaluate('window.ready===true').catch(()=>false);}
-  assert.ok(ready,'card page loaded');
+  await openAppPage(cdp,'fixture',`http://127.0.0.1:${server.address().port}/`);
   const state=()=>cdp.evaluate(`(()=>{const c=document.querySelector('.qq-card'),p=document.querySelector('.qq-pill'),img=c.querySelector('.qq-qr');return {open:!c.hidden,expanded:p.getAttribute('aria-expanded'),qr:img.complete&&img.naturalWidth>0}})()`);
   const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.qq-pill').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
   const mouse=(type,x,y)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1});
@@ -120,7 +119,7 @@ window.watch=ms=>new Promise(done=>{const a=document.querySelector('.qq-anchor')
  a.addEventListener('pointerenter',()=>{entered=true;},{once:true});
  const f=()=>{out.push([c.hidden,p.getAttribute('aria-expanded'),c.hidden?0:Number(getComputedStyle(c).opacity),entered]);performance.now()-t0<ms?requestAnimationFrame(f):done(out);};f();});
 window.fading=()=>new Promise(done=>{const c=document.querySelector('.qq-card'),t0=performance.now();const f=()=>{const o=Number(getComputedStyle(c).opacity);(!c.hidden&&o<.8&&o>.2)||performance.now()-t0>1500?done(c.hidden?-1:o):requestAnimationFrame(f);};f();});
-window.ready=true;</script>`;
+window.__ready=true;</script>`;
  try{
   server=await new Promise(r=>{const s=http.createServer((req,res)=>{const u=new URL(req.url,'http://x').pathname;if(u==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end(page);}
    const f=path.join(ROOT,u.startsWith('/assets/')?'web'+u:u);if(!f.startsWith(path.join(ROOT,'web'))||!fs.existsSync(f)){res.writeHead(404);return res.end();}
@@ -129,9 +128,7 @@ window.ready=true;</script>`;
   const sleep=ms=>new Promise(r=>setTimeout(r,ms)),size=(width,height)=>cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   /* the CI runner's Windows has animations turned off, so Edge there reports prefers-reduced-motion: reduce; the fade is tested with the setting named */
   const motion=value=>cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value}]});
-  await motion('no-preference');await size(1280,820);await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
-  let ready=false;for(let i=0;i<80&&!ready;i++){await sleep(100);ready=await cdp.evaluate('window.ready===true').catch(()=>false);}
-  assert.ok(ready,'card page loaded');
+  await motion('no-preference');await size(1280,820);await openAppPage(cdp,'fixture',`http://127.0.0.1:${server.address().port}/`);
   const move=(x,y)=>cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y,button:'none'});
   const pill=()=>cdp.evaluate(`(()=>{const r=document.querySelector('.qq-pill').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
   const away=()=>move(20,400);

@@ -1081,8 +1081,9 @@ function read(id,dir,overlay){const engine=ENGINES[id];
  });
  return engine.annotate?engine.annotate(dir,list):list;}
 function fingerprint(id,dir){
- // Rebuild multilingual KiriKiri indexes that omitted captions in tag arguments.
- const format=id==='kirikiri-lang'?'caption-text-v1\n':'';
+ // Rebuild stale caption indexes. CPK and EVB can also contain Dialogic timelines.
+ const format=id==='kirikiri-lang'?'caption-text-v1\n':
+  ['godot-dialogic','cpk','evbox'].includes(id)?'dialogic-events-v2\n':'';
  const sources=ENGINES[id].sources(dir).sort().map(f=>path.basename(f)+'|'+stat(f)).join('\n');
  return crypto.createHash('sha256').update(id+'\n'+format+sources).digest('hex');
 }

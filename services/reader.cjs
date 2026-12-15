@@ -722,7 +722,8 @@ class Reader{
     const ratio=require('./reader-pointer-relay.cjs').validRatio(Number(r.dpr));if(ratio)this.pageRatio=ratio;
     const grip=r.lookupGrip,lookupGrip=validRect(grip?.area)&&Array.isArray(grip.controls)&&grip.controls.length<=64&&grip.controls.every(validRect)?grip:null;
     const keepPhysicalWheelOutsideLookup=g?.hooks?.profile?.input?.keepPhysicalWheelOutsideLookup===true;
-    g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip,...(keepPhysicalWheelOutsideLookup?{keepPhysicalWheelOutsideLookup}: {})});break;
+    /* seq: the page waits for this region to be on the window before it paints a surface that grew (regionShown) */
+    g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip,...(Number.isSafeInteger(r.seq)&&r.seq>0?{seq:r.seq}:{}),...(keepPhysicalWheelOutsideLookup?{keepPhysicalWheelOutsideLookup}: {})});break;
    }
    case 'galGlass':if(Array.isArray(r.rects)&&r.rects.length<=16&&r.rects.every(x=>[x.x,x.y,x.width,x.height].every(Number.isFinite)))g?.send({type:'glass',rects:r.rects,radius:Number(r.radius)||18});break;
    case 'galToggleCover':g?.send({type:'toggleCover'});break;
@@ -963,7 +964,7 @@ class Reader{
   throw Error('UNKNOWN_LEARNING_ACTION');
  }
  async prepareMiningModel(config){
-  if(!['MeguLit','ToMe','tomoyo_megumin'].includes(config.ankiModel))return; // @legacy-tomoyo
+  if(!require('../core/anki.cjs').ownModel(config.ankiModel))return;
   const key=JSON.stringify([config.ankiUrl,config.ankiModel]);if(this.miningModelReady===key)return;
   const anki=new(require('../core/anki.cjs').Anki)();const models=await anki.call(config,'modelNames');
   if(models.includes(config.ankiModel))await require('./anki-model.cjs').removeManagedReading(this.root,config,anki);else await anki.prepareModel(config);

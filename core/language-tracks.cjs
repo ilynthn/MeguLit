@@ -82,7 +82,8 @@ function inlineCommands(text){return text.replace(/%(?!l)[a-z][^;%\r\n]{0,40};/g
 const MARKUP_TAG=/^(?:r|l|p|er|cm|ct|wait|font|resetfont|style|resetstyle|nowait|endnowait|locate|indent|endindent|delay|w|wc)$/i;
 function engineMarkup(text){if(typeof text!=='string'||!text)return text;let out=inlineCommands(text);
  out=out.replace(/\\[A-Za-z]{1,3}(?:\[[^\]\r\n]{0,20}\])?|\\[.|!><^{}]/g,'');
- out=out.replace(/<\/?(?:color|b|i|u|s|size|font|material|quad|sprite|link|mark|sup|sub|voffset|cspace|mspace|line-height|alpha|nobr|noparse|indent|align|style)(?:=[^>\r\n]{0,40})?>/gi,'');
+ // Use the renderer's tag list, including line breaks and literal noparse spans.
+ if(out.includes('<'))out=require('./rich-text.cjs').stripRichText(out);
  out=out.replace(/\[([a-z]+)(?:\s[^\[\]\r\n]{0,60})?\]/gi,(m,tag)=>MARKUP_TAG.test(tag)?'':m);
  return out;}
 function halveLoose(s){const once=halve(s);if(once!==s)return once;const m=/^([\s\S]*?)[A-Za-z]{1,2}\s*$/.exec(s);if(m&&KANA.test(m[1])){const body=m[1].trimEnd(),h=halve(body);if(h!==body)return h;}return s;}

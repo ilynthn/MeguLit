@@ -25,7 +25,7 @@ async function loadModules(){
  ({workTags}=await import(url('library-filters.js')));head=await import(url('detail-head.js'));
 }
 function hero(locale,title,kind='pending'){
- const context={main:{},info:{developer:'Studio Sample'},game:{id:'g1',title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284,lastPlayedAt:1797000000,aliases:['海市蜃楼之馆 中文名']},data:{counts:{sessions:57}},locale,embed:{kind},hook:'未测',
+ const context={main:{},info:{developer:'Studio Sample'},game:{id:'g1',title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284,lastPlayedAt:1797000000,aliases:['海市蜃楼之馆 中文名']},data:{counts:{sessions:57}},startTab:'',locale,embed:{kind},hook:'未测',
   esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'3 天前',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',
   localeToggleHTML,launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,detailHeadHTML:head.detailHeadHTML,detailStickyHTML:head.detailStickyHTML};
  // The production slots, labels and head are used without starting the app or a game
