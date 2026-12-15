@@ -210,6 +210,19 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     assert.equal(await edge.evaluate("[...document.querySelectorAll('.lm-filters .lm-check small')].some(n=>n.textContent==='0')"), false, '整张浮层没有计数为 0 的选项');
     await edge.evaluate("document.querySelector('.lm-filters [data-more-options=libraryStatus]').click();1");
     await until("document.querySelectorAll('.lm-filters [data-filter-facet=libraryStatus]').length===4", '「显示全部」后列出四种标记状态，0 部的也能先存成动态收藏夹');
+    await edge.evaluate("document.querySelector('.lm-filters [data-less-options=libraryStatus]').click();1");
+    await until("document.querySelectorAll('.lm-filters [data-filter-facet=libraryStatus]').length===1", '「收起」后又只剩有作品的一项');
+  });
+  /* 2026-12-15 (user: 思路对了 但是尺寸还要小点 其次 为啥有俩全部啊)：合并的分组也只有一个展开入口，写成行尾的「+N」，不像一个条件；子组之间不加竖线。 */
+  await t.test('筛选浮层：每组最多一个展开入口，写成「+N」，没有竖线分隔', async () => {
+    const look = await edge.evaluate(`(()=>{const panel=document.querySelector('.lm-filters');
+      return {perGroup:[...panel.querySelectorAll('[data-fgroup]')].map(g=>g.querySelectorAll('[data-more-options],[data-less-options]').length),
+        labels:[...panel.querySelectorAll('[data-more-options]')].map(n=>n.textContent.trim()),seps:panel.querySelectorAll('.lm-fsep').length,
+        bordered:[...panel.querySelectorAll('[data-more-options]')].map(n=>getComputedStyle(n).borderTopStyle)};})()`);
+    assert.ok(look.perGroup.every(count => count <= 1), '一组最多一个展开入口：' + JSON.stringify(look.perGroup));
+    assert.ok(look.labels.length > 0 && look.labels.every(label => /^\+\d+$/.test(label)), '展开入口写成 +N：' + look.labels.join());
+    assert.deepEqual([...new Set(look.bordered)], ['none'], '展开入口没有标签那样的框，不像一个条件');
+    assert.equal(look.seps, 0, '合并组里不再画竖线');
   });
   await t.test('筛选浮层：意思重复的分组合成一组', async () => {
     const groups = await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-fgroup]')].map(n=>n.dataset.fgroup)");
@@ -221,7 +234,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     assert.equal(await edge.evaluate("!!document.querySelector('.lm-filters [data-filter-facet=language][data-filter-key=zh]')"), false, '「中文」只以「有中文版」出现一次');
   });
   /* 2026-12-15 (user: 我的意思是把尺寸变小点 steam的筛选非常好用)：分组不收起，所有条件一眼看到、点一下就选，每一项都是 24 高的小标签。 */
-  await t.test('筛选浮层：不折叠任何分组，条件是一眼能点的小标签', async () => {
+  await t.test('筛选浮层：不折叠任何分组，条件是一眼能点的 20 高小标签', async () => {
     const look = await edge.evaluate(`(()=>{const panel=document.querySelector('.lm-filters'),opts=[...panel.querySelectorAll('[data-filter-facet]')];
       return {toggles:panel.querySelectorAll('.lm-fbody [aria-expanded], .lm-fbody [hidden]').length,hidden:opts.filter(n=>!n.getClientRects().length).length,count:opts.length,
         tall:Math.max(...opts.map(n=>n.getBoundingClientRect().height)),font:[...new Set(opts.map(n=>getComputedStyle(n).fontSize))].join(),
@@ -229,7 +242,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     assert.equal(look.toggles, 0, '没有展开 / 收起按钮，也没有藏起来的分组');
     assert.ok(look.count > 0 && look.hidden === 0, '每个条件都直接看得到：' + JSON.stringify(look));
     assert.deepEqual(look.groups, [], '每个分组都露出了自己的条件');
-    assert.ok(look.tall <= 24, '条件做成 24 高的小标签：' + look.tall);
+    assert.ok(look.tall <= 20, '条件做成 20 高的小标签：' + look.tall);
     assert.equal(look.font, '12px', '条件文字用 12 号');
   });
   await t.test('筛选浮层：1280×720 下完整可见，停在状态栏上面', async () => {
@@ -241,7 +254,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
       assert.ok(box.top >= box.below && box.left >= 0 && box.right <= 1280, '浮层在搜索框下面、没有出窗口：' + JSON.stringify(box));
       assert.ok(box.bottom <= box.bar, '底边停在状态栏上面：' + JSON.stringify(box));
       assert.ok(box.footTop >= box.top && box.footBottom <= box.bottom, '清空、存为动态收藏夹那一条完整可见');
-      assert.ok(box.width <= 900 && box.bottom - box.top <= 480, '浮层比旧版四栏小得多：' + JSON.stringify(box));
+      assert.ok(box.width <= 760 && box.bottom - box.top <= 420, '浮层比旧版四栏小得多：' + JSON.stringify(box));
       assert.ok(box.scroll <= box.client + 1, '这份库的全部条件不用滚动就能看完：' + JSON.stringify(box));
     } finally {
       await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
