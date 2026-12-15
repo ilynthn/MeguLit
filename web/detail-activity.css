@@ -1,0 +1,166 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 「动态」 tab of a work's page (web/detail-activity.js): the timeline on 8 of the head's 12 columns, the right column on 4.
+   Same tokens and steps as detail-head.css: 24px gutters, 4px rhythm (4 8 12 16 24 32 48), glass cards with one line. */
+.da {
+  --da-line: color-mix(in srgb, var(--g-t1, #f3f3f5) 14%, transparent);
+  --da-muted: color-mix(in srgb, var(--g-t1, #f3f3f5) 56%, transparent);
+  --da-glass: linear-gradient(180deg, color-mix(in srgb, var(--g-t1, #f3f3f5) 6%, transparent), color-mix(in srgb, var(--g-t1, #f3f3f5) 2%, transparent));
+  --da-gold: var(--g-gold, #edb56e);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+  padding-top: 8px;
+  color: var(--g-t1, #f3eee9);
+}
+.da-frame { container: da / inline-size; }
+/* the game page's tabs and their content sit on the head's 12 columns (detail-head.css: min(1352px, 100%), centred),
+   not on the old 1400px page column; detail.css and detail-story.css set the tabs' box with !important */
+.main .dh ~ .detail-tabs.detail-tabs { max-width: 1352px !important; margin-left: auto !important; margin-right: auto !important; }
+.main .dh ~ .game-detail-content { max-width: 1352px; margin-inline: auto; }
+/* the book page's two tabs (novel-page.js): the page's own layouts set display, so hidden needs saying */
+.nv-detail-activity[hidden], .nv-detail-layout[hidden] { display: none !important; }
+/* under the tab bar the old divider between head and content (an empty main row, a rule over the side column) is not needed */
+.nv-book-detail .nv-detail-tabs ~ .nv-detail-layout > .nv-detail-main:not(:has(*)) { display: none; }
+.nv-book-detail .nv-detail-tabs ~ .nv-detail-layout > .nv-detail-side { border-top: 0; padding-top: 8px; }
+.da-feed { grid-column: 1 / 9; min-width: 0; }
+.da-empty, .da-more { margin: 24px 0; font-size: 14px; line-height: 24px; color: var(--da-muted); }
+
+.da-day + .da-day { margin-top: 32px; }
+.da-day > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 16px 0 12px;
+  font: 600 13px/20px var(--mgc-ui, inherit);
+  letter-spacing: .14em;
+  color: var(--da-gold);
+}
+.da-day > h3 > span { font-weight: 400; letter-spacing: .08em; color: var(--da-muted); }
+
+.da-event, .da-release {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 20px 24px;
+  border: 1px solid var(--da-line);
+  border-radius: 16px;
+  background: var(--da-glass);
+}
+.da-event + .da-event { margin-top: 12px; }
+.da-ico {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, var(--da-gold) 44%, transparent);
+  border-radius: 50%;
+  color: var(--da-gold);
+}
+.da-ico svg { width: 20px; height: 20px; }
+.da-body { min-width: 0; }
+.da-body > h4 { margin: 0; font: 600 16px/24px var(--g-serif-ja, serif); letter-spacing: .02em; }
+.da-meta { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--da-muted); font-variant-numeric: tabular-nums; }
+.da-time { font: 500 12px/24px var(--mgc-ui, inherit); color: var(--da-muted); font-variant-numeric: tabular-nums; }
+
+.da-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 8px; margin-top: 16px; }
+.da-word { min-width: 0; padding: 12px; border: 1px solid var(--da-line); border-radius: 8px; background: color-mix(in srgb, var(--g-t1, #f3f3f5) 3%, transparent); }
+.da-word > b { display: block; font: 600 20px/32px var(--g-serif-ja, serif); }
+.da-word > b rt { font-size: 10px; font-weight: 400; color: var(--da-muted); }
+.da-word > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--da-muted); }
+.da-line { margin: 16px 0 0; padding: 4px 0 4px 16px; border-left: 2px solid color-mix(in srgb, var(--da-gold) 60%, transparent); }
+.da-line > p { margin: 0; font: 500 15px/24px var(--g-serif-ja, serif); }
+.da-line > p + p { margin-top: 4px; font: 400 13px/20px var(--mgc-ui, inherit); color: var(--da-muted); }
+
+.da-sentences { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+.da-sentences > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.da-sentences p { margin: 0; font: 500 15px/24px var(--g-serif-ja, serif); }
+.da-sentences p + p { font: 400 13px/20px var(--mgc-ui, inherit); color: var(--da-muted); }
+.da-sentences small { font-size: 12px; color: var(--da-muted); }
+.da-scene { width: 96px; aspect-ratio: 16 / 9; border-radius: 6px; background: color-mix(in srgb, var(--g-t1, #f3f3f5) 6%, transparent) center / cover no-repeat; }
+
+/* the release day: the cover's colours behind a large date */
+.da-release { grid-template-columns: 40px minmax(0, 1fr); min-height: 144px; align-items: end; overflow: hidden; isolation: isolate; }
+.da-release::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  z-index: -1;
+  background: var(--da-cover, none) center 30% / cover no-repeat;
+  filter: blur(18px) saturate(1.2) brightness(.55);
+  transform: scale(1.06);
+}
+.da-release .da-body > h4 { font: 600 28px/36px var(--g-serif-ja, serif); }
+
+/* the right column; a page's own cards come in their .detail-aside (the technical card keeps its usual rows), not sticky here */
+.da > .da-aside { grid-column: 9 / -1; display: grid; gap: 24px; padding-top: 16px; min-width: 0; }
+.da-aside > .detail-aside { position: static; padding-top: 0; }
+.da-slot:empty { display: none; }
+.da-card { padding: 24px; border: 1px solid var(--da-line); border-radius: 16px; background: var(--da-glass); }
+.da-card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.da-card h3 { margin: 0; font: 600 18px/28px var(--g-serif-ja, serif); }
+.da-card-meta { font-size: 12px; line-height: 16px; color: var(--da-muted); font-variant-numeric: tabular-nums; }
+.da-hint { margin: 0 0 16px; font-size: 13px; line-height: 20px; color: var(--da-muted); }
+.da-review-text { margin: 0 0 16px; font: 400 14px/24px var(--g-serif-ja, serif); white-space: pre-wrap; overflow-wrap: anywhere; }
+.da-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--da-gold) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--da-gold) 6%, transparent);
+  color: var(--g-t1, #f3eee9);
+  font: 500 13px/20px var(--mgc-ui, inherit);
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.da-button svg { width: 16px; height: 16px; color: var(--da-gold); }
+.da-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--da-gold) 72%, transparent); background: color-mix(in srgb, var(--da-gold) 12%, transparent); }
+.da-button:disabled { opacity: .5; cursor: default; }
+.da-link { padding: 0; border: 0; background: none; color: var(--da-muted); font: 500 12px/20px var(--mgc-ui, inherit); cursor: pointer; }
+.da-link:hover { color: var(--g-t1, #f3eee9); text-decoration: underline; text-underline-offset: 3px; }
+.da-link[data-da-armed] { color: var(--t-red, #e0525e); }
+.da-button:focus-visible, .da-link:focus-visible, .da-shot:focus-visible { outline: 2px solid var(--da-gold); outline-offset: 2px; }
+
+.da-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  padding: 12px;
+  border: 1px solid var(--da-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, #000 22%, transparent);
+  color: inherit;
+  font: 400 14px/22px var(--mgc-ui, inherit);
+  resize: vertical;
+}
+.da-editor textarea:focus { outline: none; border-color: color-mix(in srgb, var(--da-gold) 60%, transparent); }
+.da-editor > div { display: flex; justify-content: flex-end; align-items: center; gap: 16px; margin-top: 8px; }
+
+.da-notes { margin: 0 0 16px; padding: 0; list-style: none; }
+.da-notes > li { padding: 12px 0; border-top: 1px solid var(--da-line); }
+.da-notes > li:first-child { border-top: 0; padding-top: 0; }
+.da-notes p { margin: 0; font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.da-notes footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 12px; color: var(--da-muted); }
+
+.da-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.da-shot { aspect-ratio: 16 / 10; padding: 0; border: 1px solid var(--da-line); border-radius: 8px; background: color-mix(in srgb, var(--g-t1, #f3f3f5) 4%, transparent) center / cover no-repeat; cursor: pointer; }
+.da-shot.is-empty { border-style: dashed; background: none; cursor: default; }
+
+@container da (max-width: 860px) {
+  .da-feed, .da > .da-aside { grid-column: 1 / -1; }
+}
+@container da (max-width: 520px) {
+  .da-event, .da-release { grid-template-columns: minmax(0, 1fr) auto; padding: 16px; }
+  .da-event > .da-ico, .da-release > .da-ico { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .da-button { transition: none; } }
+
+:root[data-theme="light"] .da { --da-gold: #93601c; }
+:root[data-theme="light"] .da-editor textarea { background: color-mix(in srgb, #fff 60%, transparent); }
+:root[data-theme="light"] .da-release::before { filter: blur(18px) saturate(1.1) brightness(1.15); }

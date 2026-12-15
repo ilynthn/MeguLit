@@ -4,6 +4,7 @@
    点读框放在它的上、下，竖排对白上下都放不下时放到左右（web/reader/modules/selection.js）。
    真实的 reader/library.html 和阅读层模块在无头 Edge 里运行，后端是替身。没装 Edge 时跳过。 */
 'use strict';
+const { openReaderHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -44,9 +45,7 @@ test('漫画点读框不盖住整格对白：放在上下，竖排对白上下�
   const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/reader/library.html` });
-  for (let i = 0; i < 300 && !await cdp.evaluate('window.__MEGULIT_READER_READY__===true'); i++) await sleep(100);
-  assert.equal(await cdp.evaluate('window.__MEGULIT_READER_READY__===true'), true, 'library.html 启动');
+  await openReaderHost(cdp, `http://127.0.0.1:${server.address().port}/reader/library.html`);
 
   /* 实测那一页右上角的对白框（四列竖排，145 px 高），查的是第二列顶上的「目標」 */
   const top = await open(cdp, [rect(1005, 146, 10, 30)], [rect(964, 145, 71, 145)]);
