@@ -54,7 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 本地小说按章节逐句对齐、缺译提示与漫画注音开关 | — | t3/bilingual-alignment-furigana | 12-15 | 在做 #2416 三轮复审修改 |
+| Codex | 本地小说按章节逐句对齐、缺译提示与漫画注音开关 | — | t3/bilingual-alignment-furigana | 12-15 | 等 CI #2416 |
 | Codex | 书架预置公开小说漫画站、首次免责与导入后中日版本查找（接 #2412） | — | t3/book-comic-source-acquisition | 12-15 | 等 CI #2417 |
 | Codex | 本地模型硬件探针冷启动超时 | — | t3/hardware-probe-ci-timeout | 12-15 | 等 CI #2415 |
 | Codex | 书架双语书自动配对、保留各版书名及手动配对与取消 | — | t3/bilingual-book-pairing | 12-15 | 等 CI #2412 |
