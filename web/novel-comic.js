@@ -345,14 +345,15 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     return fragment.offset+fragment.start+Math.max(0,Math.min(count-1,Math.floor(along*count)));
   }
 
+  const scrollAt=()=>layer?`${layer.scrollLeft},${layer.scrollTop}`:'';
   /* 选中这一格对白（页上标出来），还没开点读框 */
   function pick(passage, trigger) {
-    if (selected?.passage===passage && pop.hidden) return selected;
+    if (selected?.passage===passage && pop.hidden && selected.scroll===scrollAt()) return selected;
     closeAll();
     const hits=[...hitByButton].filter(([,value])=>value===passage).map(([button])=>button);
     const overlay=trigger.closest('.nv-comic-layer'), page=Number(overlay.dataset.page);
     const result=pages.get(page);
-    selected={passage,buttons:hits,trigger,rect:sentenceBounds(hits),page,result,aspect:result.aspect};
+    selected={passage,buttons:hits,trigger,rect:sentenceBounds(hits),page,result,aspect:result.aspect,scroll:scrollAt()};
     overlay.append(highlights);
     return selected;
   }
@@ -656,6 +657,9 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   return {
     close() { return closeAll(); },
     dismiss: closeAll,
+    /* 页面滚动了：收起点读。滚动事件下一帧才派发，切换翻页方式、重排时位置在点开之前就变了、事件却晚到；
+       位置和点开时一样，就是点开之前那次滚动，不收（2026-12-15，CI #2335） */
+    scrolled() { if (!selected||scrollAt()!==selected.scroll) closeAll(); },
     count(count) { total = count; },
     setPreload(value) { preload=value; schedule(); },
     page(next) {

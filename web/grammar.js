@@ -271,7 +271,7 @@ export function listHTML(data,opts){const {locale,esc,level='N5',userLevel=null}
  /* the chosen stage's lessons open inside the stage map, right under that stage's row (mountGrammar places it): before
     2026-11-14 the map grew to five columns and the list sat a screen below every card */
  const tracks=`${n0note}${gtabs}<div class="gm-tracks one" id="gm-stage-panel">${groups}</div></nav>`;
- return `${hud}${goalBarHTML(opts.goal,{locale,esc})}${xpBarHTML(opts.rewards,{locale,esc,section:'grammar',extra:opts.rewards?albumChip(opts.rewards.album,{locale,esc}):''})}${opts.anki?ankiBannerHTML(opts.anki,{esc}):''}${data?.pending&&data?.counting?`<p class="gm-cap gm-status">${esc(w.counting)}</p>`:''}${heroHTML(data,{locale,esc,userLevel,level,order,pick:focusId})}${overview}${tracks}`;
+ /* 2026-12-14 grid audit: the level bar opens every learning page right under the sub-tab bar, here too */return `${xpBarHTML(opts.rewards,{locale,esc,section:'grammar',extra:opts.rewards?albumChip(opts.rewards.album,{locale,esc}):''})}${hud}${goalBarHTML(opts.goal,{locale,esc})}${opts.anki?ankiBannerHTML(opts.anki,{esc}):''}${data?.pending&&data?.counting?`<p class="gm-cap gm-status">${esc(w.counting)}</p>`:''}${heroHTML(data,{locale,esc,userLevel,level,order,pick:focusId})}${overview}${tracks}`;
 }
 /* ---- widgets ---- */
 export function conjHTML(pointId,{locale,esc,wordIndex=null,form=null}){

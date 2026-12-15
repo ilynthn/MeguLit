@@ -45,7 +45,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
     case 'launch_prepare':return choices.resolve(db,root,r.id,r);
     case 'launch':return {action:'launched'};
     case 'reader_status':return {ready:true,libraryOnly:!choices.defaults(root).learningMode};
-    case 'game_detail':return {game,info:{source:'本地'},counts:{sessions:2},sessions:[],reception:{reviews:[]},synopsis:{source:'',text:'山间小镇入夜以后，一间只在月光下开门的邮局亮起灯来'}};
+    case 'game_detail':return {game,info:{source:'本地'},counts:{sessions:2},sessions:[{id:1},{id:2}],sentences:[],words:[],reception:{reviews:[]},synopsis:{source:'',text:'山间小镇入夜以后，一间只在月光下开门的邮局亮起灯来'}};
     case 'tutorial_state':return {v:1,done:{},ever:{},step:{},asked:{},quiet:true};
     case 'site_updates':return [];
     case 'ui_state':return {'megulit-onboarding':'{"seen":true}'};
@@ -74,6 +74,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await play.waitFor();
   const gear=page.locator('[data-dh-menu=settings] summary');
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
+  const activeTab=page.locator('[data-detail-tab][aria-selected=true]');
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'activity');
   await shot('after');
   const toggle=page.locator('[data-learning-mode]'),options=page.locator('dialog[open] [data-launch-form]');
   assert.equal(await toggle.getAttribute('aria-checked'),'true');
@@ -90,6 +92,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.equal(await page.locator('[data-jp-restore]').isVisible(),false);
   await play.waitFor();
   assert.equal(await page.locator('.dh-game-stats').isVisible(),false);
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
+  assert.equal(await activeTab.isVisible(),true);
   await shot('play-only');
   const then=calls.length;
   await play.click();
