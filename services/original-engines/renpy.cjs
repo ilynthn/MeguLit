@@ -86,7 +86,8 @@ function ast(raw,fields) {
         break;
       // Skipping the first action of a menu arm could make a later jump
       // appear unconditional. Leave a barrier in the offline data.
-      default: return fields?{op:op==='Python'?'Python':'Barrier'}:null;
+      case 'Python': return {op};
+      default: return fields?{op:'Barrier'}:null;
     }
     return out;
   }
@@ -204,4 +205,4 @@ function inventory({root,exe}) {
   // Static assets do not say which translation the player currently uses.
   return {scriptLanguages:[...languages].sort(),current:''};
 }
-module.exports={semanticVersion:'renpy-languages-v1',semanticSources,semanticScenes,inventory};
+module.exports={semanticVersion:'renpy-statements-v2',semanticSources,semanticScenes,inventory};

@@ -233,6 +233,7 @@ pub(super) fn apply(row:&mut Line, key:&str, declared:bool, args:Option<&Args>) 
 // arguments and appends the new text after a fast tag. Render the whole
 // statement once so styles, ruby and pause offsets stay in one coordinate
 // system. Never cross a control-flow boundary or reuse a previous voice.
+pub(super) const MAX_DELIVERY:usize=65536;
 pub(super) struct Delivery {
     pub who:String,
     pub text:String,
@@ -246,7 +247,7 @@ impl Delivery {
         }
         let mut combined=previous?;
         // Bound repeated expansion even on malformed or untrusted input.
-        if combined.text.len().saturating_add(text.len())>65536 {return None;}
+        if combined.text.len().saturating_add(text.len())>MAX_DELIVERY {return None;}
         combined.text.push_str("{fast}");
         combined.text.push_str(text);
         combined.args.extend(args.clone());

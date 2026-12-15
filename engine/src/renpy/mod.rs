@@ -62,7 +62,7 @@ struct Document {
 
 impl Document {
     fn character(&mut self,key:&str,expr:&str) {
-        if self.rich {
+        if self.rich || key=="extend" {
             if let Some(args)=fields::character(expr) { self.declarations.insert(key.into(),args); }
             else { self.declarations.remove(key); }
         }
@@ -174,13 +174,10 @@ fn display(mut rest: &str, fields:bool) -> Option<Line> {
                 // Only a standalone {clear} in monologue mode is an NVL
                 // command. The source lexer or compiled AST emits it.
                 if tag=="clear" {continue;}
-                if text_fields::control(&mut line,&mut units,tag) {continue;}
             }
+            if text_fields::control(&mut line,&mut units,tag,fields) {continue;}
             match tag {
-                "w" | "p" | "nw" | "fast" | "clear" => {
-                    let kind = match tag { "w" => "wait", "p" => "page", "nw" => "noWait", _ => tag };
-                    line.controls.push(crate::model::Control::new(units, kind));
-                }
+                "clear" => line.controls.push(crate::model::Control::new(units, "clear")),
                 "b" | "i" | "u" | "s" => styles.push((tag,units,"true")),
                 _ if tag.starts_with("size=") => styles.push(("size",units,&tag[5..])),
                 "/b" | "/i" | "/u" | "/s" | "/size" => {
@@ -249,9 +246,33 @@ struct Details {
     args:fields::Args,
 }
 
+// An untranslated continuation must resume the original, even if the
+// previous row displayed a translation. Keep each script's own raw tags.
+#[derive(Default)]
+struct Continuations {
+    original:Option<fields::Delivery>,
+    japanese:Option<fields::Delivery>,
+}
+
+// Only this track's own extend command may carry a preceding segment.
+// A translation can start a new sentence where another language continues.
+fn paired_text(raw:&str, append:bool, previous:Option<&str>, fields:bool) -> Option<String> {
+    let text=display(raw,fields)?.text;
+    if !append {return Some(text);}
+    let prefix=previous?;
+    if prefix.len().saturating_add(text.len())>fields::MAX_DELIVERY {return None;}
+    Some(format!("{prefix}{text}"))
+}
+
+#[derive(Clone,PartialEq,Eq)]
+struct Translation {
+    text:String,
+    extend:bool,
+}
+
 #[derive(Default)]
 struct Track {
-    ids: HashMap<String, Option<String>>,
+    ids: HashMap<String, Option<Translation>>,
     sources: HashMap<(String, String), Option<String>>,
     id_details: HashMap<String,Option<Details>>,
 }
@@ -270,19 +291,20 @@ impl Track {
             let who=s.original_who.unwrap_or_else(||s.who.clone());
             remember(&mut self.sources, (who, s.original), &s.id);
         }
+        let translation=Translation {text:s.text,extend:s.who=="extend"};
         if rich {
             let details=Details {who:s.who,voice:s.audio,args:s.args};
             remember(&mut self.id_details,s.id.clone(),&details);
         }
-        remember(&mut self.ids, s.id, &s.text);
+        remember(&mut self.ids, s.id, &translation);
     }
-    fn renamed(&self, s: &Say) -> Option<&str> {
+    fn renamed(&self, s: &Say) -> Option<&Translation> {
         let key = (s.who.clone(), s.text.clone());
         if self.sources.get(&key)?.as_deref()? != s.id { return None; }
         self.get(s)
     }
-    fn get(&self, s: &Say) -> Option<&str> {
-        self.ids.get(&s.id).and_then(Option::as_deref)
+    fn get(&self, s: &Say) -> Option<&Translation> {
+        self.ids.get(&s.id).and_then(Option::as_ref)
     }
 }
 
@@ -304,6 +326,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     fields:bool,declarations:&fields::Cast) -> Option<Script> {
     let txt=|s:&str|display(s,fields);
     let ja = tracks.get("ja");
+    let builtin_extend = !declarations.contains_key("extend");
     let mut total = 0;
     let mut kana = 0;
     for event in &events {
@@ -323,7 +346,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     let mut voice = None;
     let mut after = -1;
     let mut nvl_empty=false;
-    let mut previous=None;
+    let mut previous:Option<Continuations>=None;
     for event in events {
         match event {
             Event::Voice(s) => voice=s,
@@ -343,10 +366,15 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 if !s.caption && s.id.is_empty() {
                     s.id=identify(&s,tracks,renamed_ja).unwrap_or_default();
                 }
-                let translated = if base_jp { None } else if s.caption { japanese(&s.text) }
-                else if s.id.is_empty() { None } else {
+                let prior=previous.as_ref().and_then(|_|script.lines.get(after as usize));
+                let before=previous.take().unwrap_or_default();
+                let original=fields::Delivery::next(before.original,&s.who,&s.text,&s.args,builtin_extend && s.who=="extend");
+                let unit = if base_jp || s.caption || s.id.is_empty() {None} else {
                     ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
+                        .filter(|u|!builtin_extend || !u.extend || before.japanese.is_some())
                 };
+                let translated = if s.caption && !base_jp {japanese(&s.text)}
+                    else {unit.map(|u|u.text.as_str())};
                 let primary = translated.unwrap_or(&s.text);
                 let localized=fields && translated.is_some() && !s.caption;
                 let details=if localized {
@@ -357,26 +385,26 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 // on the speaker or audio. Do not fall back to the base tag.
                 let ambiguous=localized && details.is_none();
                 let audio=if localized {details.and_then(|d|d.voice.clone())} else {base_audio};
-                let who=details.map_or(s.who.as_str(),|d|&d.who);
+                let actor=original.as_ref().map_or(s.who.as_str(),|d|d.who.as_str());
+                let who=details.map_or(actor,|d|&d.who);
                 let args=details.map_or(&s.args,|d|&d.args);
-                if fields {
-                    let extend=who=="extend" && !declarations.contains_key("extend");
-                    previous=if ambiguous {None}
-                        else {fields::Delivery::next(previous.take(),who,primary,args,extend)};
-                }
-                let missing_origin=fields && previous.is_none();
-                let who=if missing_origin {"?"} else {previous.as_ref().map_or(who,|d|&d.who)};
+                let japanese_line=if translated.is_none() || ambiguous {None} else {
+                    fields::Delivery::next(before.japanese,who,primary,args,builtin_extend && unit.is_some_and(|u|u.extend))
+                };
+                let current=if translated.is_some() {japanese_line.as_ref()} else {original.as_ref()};
+                if current.is_none() && !ambiguous {continue;}
+                let who=current.map_or("?",|d|d.who.as_str());
                 let key=if who.is_empty() {"narrator"} else {who};
                 let actor=declarations.get(if who.starts_with('=') {"name_only"} else {key});
-                let properties=previous.as_ref().and_then(|d|fields::properties(actor,&d.args));
+                let properties=current.filter(|_|fields).and_then(|d|fields::properties(actor,&d.args));
                 let attrs=properties.as_deref();
-                let text=previous.as_ref().map_or(primary,|d|d.text.as_str());
+                let text=current.map_or(primary,|d|d.text.as_str());
                 let mode=windows.get(key).copied().unwrap_or_else(|| (key=="narrator" || key.starts_with('=')).then_some(false));
                 let layout=mode.filter(|&nvl| !nvl || nvl_empty)
                     .and_then(|nvl|gui.layout(nvl,cast.get(key)==Some(&None)));
                 let cleared=nvl_empty;
                 if mode!=Some(false) {nvl_empty=false;}
-                let Some(mut line) = txt(&fields::affixes(text,attrs,false)) else { continue; };
+                let Some(mut line) = txt(&fields::affixes(text,attrs,false)) else {continue;};
                 line.layout=layout;
                 line.window=mode.map(|nvl| crate::model::MessageWindow {
                     kind:Some(if nvl {"nvl"} else {"adv"}.into()), ..Default::default()
@@ -386,8 +414,8 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 }
                 line.lang=Some(if translated.is_some() {"ja"} else {"und"}.into());
                 if translated.is_some() {
-                    if let Some(raw)=txt(&s.text) {
-                        if raw.text!=line.text { line.aliases.push(raw.text.clone()); }
+                    if let Some(raw)=original.as_ref().and_then(|d|txt(&d.text)) {
+                        if raw.text!=line.text {line.aliases.push(raw.text.clone());}
                         line.source_text=Some(raw.text);
                     }
                 }
@@ -396,7 +424,11 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 } else {
                     for (tag, track) in tracks {
                         if tag == "ja" { continue; }
-                        if let Some(alt) = track.get(&s).and_then(txt) { line.langs.insert(tag.clone(), alt.text); }
+                        let Some(alt)=track.get(&s) else {continue;};
+                        let prefix=prior.and_then(|r|r.langs.get(tag)).map(String::as_str);
+                        if let Some(text)=paired_text(&alt.text,builtin_extend && alt.extend,prefix,fields) {
+                            line.langs.insert(tag.clone(),text);
+                        }
                     }
                 }
                 let speaker=cast.get(who);
@@ -430,13 +462,14 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                         line.controls.insert(0,crate::model::Control::new(0,"clear"));
                     }
                     if !tagged {line.voice_owner=None;}
-                    if missing_origin {
+                    if ambiguous {
                         line.speaker_id=None;
                         line.kind=Some(Kind::Unknown);
                     }
                 }
                 line.id = format!("{name}#{}:{}", s.at, line.index);
                 after = line.index as i64;
+                previous=Some(Continuations{original,japanese:japanese_line});
                 script.lines.push(line);
             }
             Event::Menu(at,items,mut partial,menu_set) => {
