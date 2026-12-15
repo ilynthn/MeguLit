@@ -55,8 +55,8 @@ test('库里作品的品牌、类型、题材、时长、年份和中文版一�
 
   const work = id => home().games.find(g => g.id === id).work;
   assert.deepEqual(work('a'), { developers: [{ id: 'p1', name: '星空ソフト' }], genres: ['romance', 'mystery'], themes: ['school'],
-    length: 4, year: 2016, chinese: true }, '时长按玩家报的 40 小时归到「长」；剧透、成人、被否定和评分低的标签都不算');
-  assert.deepEqual(work('b'), { developers: [{ id: 'p2', name: 'Akane Koubou' }], genres: ['horror'], themes: [], length: 1, year: 2003, chinese: false });
+    length: 4, year: 2016, languages: ['ja', 'zh-Hans'], chinese: true }, '时长按玩家报的 40 小时归到「长」；剧透、成人、被否定和评分低的标签都不算');
+  assert.deepEqual(work('b'), { developers: [{ id: 'p2', name: 'Akane Koubou' }], genres: ['horror'], themes: [], length: 1, year: 2003, languages: ['ja'], chinese: false });
   assert.equal(work('c'), null);
   assert.equal(work('d'), null);
   assert.deepEqual(Object.keys(home().workLabels.genres.romance).sort(), ['en', 'ja', 'zh']);

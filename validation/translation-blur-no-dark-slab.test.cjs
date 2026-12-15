@@ -44,22 +44,42 @@ async function reader(t){
  return cdp;
 }
 /* the pixels of the translation's box (and the blur's spread around it) */
-async function pixels(cdp){
+async function pixels(cdp,compare=false){
  const box=await cdp.evaluate(`(()=>{const r=document.querySelector('#blur-line .megulit-cn-output').getBoundingClientRect();return {x:Math.max(0,r.left-10),y:Math.max(0,r.top-10),width:r.width+20,height:r.height+20};})()`);
  assert.ok(box.width>40&&box.height>20,'the translation is laid out: '+JSON.stringify(box));
- const {data}=await cdp.send('Page.captureScreenshot',{format:'png',clip:{...box,scale:1},captureBeyondViewport:false});
- return {box,...await cdp.evaluate(`(async()=>{const img=new Image();img.src='data:image/png;base64,${data}';await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);
-  const d=g.getImageData(0,0,c.width,c.height).data;let dark=0,darkest=255,sum=0;for(let i=0;i<d.length;i+=4){const l=.299*d[i]+.587*d[i+1]+.114*d[i+2];sum+=l;if(l<darkest)darkest=l;if(l<${GAME_LUMA}-40)dark++;}
-  return {dark,darkest:Math.round(darkest),mean:Math.round(sum/(d.length/4)),total:d.length/4};})()`)};
+ const capture=async()=>(await cdp.send('Page.captureScreenshot',{format:'png',clip:{...box,scale:1},captureBeyondViewport:false})).data;
+ const data=await capture();
+ // The 10 px halo also contains the bottom of the Japanese shadow. Compare the same pixels
+ // without the translation, preserving the layout, to isolate darkening caused by the blur.
+ let background;
+ if(compare){
+  await cdp.evaluate(`document.querySelector('#blur-line .megulit-cn-output').style.visibility='hidden'`);
+  await nextFrame(cdp);
+  background=await capture();
+ }
+ return {box,...await cdp.evaluate(`(async()=>{
+  async function pixels(data){
+   const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+   const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);
+   return g.getImageData(0,0,c.width,c.height).data;
+  }
+  const d=await pixels('${data}'),base=${background?`await pixels('${background}')`:'null'};
+  const luma=(d,i)=>.299*d[i]+.587*d[i+1]+.114*d[i+2];
+  let dark=0,darkest=255,sum=0,drop=0;
+  for(let i=0;i<d.length;i+=4){
+   const l=luma(d,i);sum+=l;darkest=Math.min(darkest,l);
+   if(l<${GAME_LUMA}-40)dark++;
+   if(base)drop=Math.max(drop,luma(base,i)-l);
+  }
+  return {dark,drop,darkest:Math.round(darkest),mean:Math.round(sum/(d.length/4)),total:d.length/4};})()`)};
 }
 
 test('blurred translation: no dark slab under the Japanese, only a light haze',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
  const cdp=await reader(t);
  const state=await cdp.evaluate(`(()=>{const o=document.querySelector('#blur-line .megulit-cn-output'),s=getComputedStyle(o);return {blur:document.documentElement.classList.contains('megulit-translation-blur'),filter:s.filter};})()`);
  assert.equal(state.blur,true,'translation blur is on: '+JSON.stringify(state));assert.match(state.filter,/blur/,JSON.stringify(state));
- const veiled=await pixels(cdp);
- /* before: darkest 168 and a mean of 179 over a picture of 184 (a grey band); now nothing under the blur is darker than the picture */
- assert.ok(veiled.darkest>=GAME_LUMA-3,`the blurred translation darkens the game picture: darkest ${veiled.darkest}, picture ${Math.round(GAME_LUMA)}`);
+ const veiled=await pixels(cdp,true);
+ assert.ok(veiled.drop<=3,`the blurred translation darkens the game picture by ${veiled.drop}`);
  assert.ok(veiled.mean>=GAME_LUMA-1,`the blurred translation is a darker band: mean ${veiled.mean}, picture ${Math.round(GAME_LUMA)}`);
  assert.ok(veiled.mean>GAME_LUMA+2,`a light haze still shows that a translation is there: mean ${veiled.mean}`);
 });

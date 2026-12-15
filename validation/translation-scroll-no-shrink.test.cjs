@@ -30,7 +30,7 @@ test('自适应 off: a long translation scrolls under its Japanese at the user\'
   await page.evaluate(() => {
     const b = window.__megulitChinese;
     window.__megulitMode.set('translation');
-    b.galLayout({readerX: 256, readerY: 480, readerWidth: 768, readerHeight: 171, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720});
+    b.galLayout({readerX: 256, readerY: 420, readerWidth: 768, readerHeight: 171, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720});
     b.galStatus({bound: true, hookActive: true, dialogVisible: true, interfaceMode: 'translation'});
     b.applyGalPreferences({japaneseSize: 30, translationSize: 28, sizeSource: 'user', autoScale: false, x: 20, y: 75, width: 60, typewriter: false,
       furigana: false, translationBlur: false, translationAutoShrink: false, gap: 0}, {persist: false});

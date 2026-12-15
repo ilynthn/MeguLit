@@ -19,9 +19,10 @@ import {historyHTML,mountBookCovers} from './history-view.js';
 import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.js';
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
-import {libraryFilter,mountLibraryFilters,workTags} from './library-filters.js';
+import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from './library-filters.js';
 import {resolveLibraryView} from './library-manage-model.js';
 import {createManageView,canShowLibraryDetail} from './library-manage.js';
+import {projectLibraryEntries} from './library-entry-groups.js';
 import {bookItem,itemState,stateItem} from './library-items.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
 import {searchTerms,matchesBookSearch} from './book-search.js';
@@ -524,9 +525,9 @@ function library(){
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
   libraryOnline?.close();libraryOnline=null;
   import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */
-   libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length+(libraryView()==='manage'?libraryBooksMatching(true).length:0);},
+   libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
    onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
-  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
+  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
    /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
@@ -699,7 +700,7 @@ let stopSimpleGrid=()=>{};
 
 /* 2026-12-14 unified library: the books of the bookshelf service (api('novel_shelf'), mapped by web/library-items.js) sit in the same list and grid.
    Asked once each time the library page is opened; the bookshelf's own search rule (web/book-search.js) picks them */
-let libraryBooks=[],libraryBooksAsked=false,libraryPreset;
+let libraryBooks=[],libraryBooksAsked=false,libraryPreset,libraryBookLabels={};
 /* 2026-12-15 unified library, stage 3: the bookshelf's stacks (volumes of one series, the groups made on the shelf; web/book-stacks.js, the same
    rule the bookshelf uses) show as one card, and the library's folders (services/library-collections.cjs, new tables) list in the side bar.
    Folders are asked once per visit. The dynamic folders of stage 1 lived in localStorage (megulit-library-manage); the first time the table
@@ -717,8 +718,9 @@ async function loadLibraryCollections(){
 }
 const libraryCollectionCall=(action,payload)=>api(action,payload).then(async result=>{libraryCollections=await api('library_collections');return result;});
 const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
+const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(model).model:model;
 const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
- filtered:()=>[...libraryEntries(model,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:()=>[...libraryEntries(model,search,true).games,...libraryBooksMatching(false)],labels:()=>model.workLabels,enhance:enhanceSelects,selected:()=>selectedGameId,
+ filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
  onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
@@ -739,7 +741,7 @@ function openInLibrary(item){
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
   if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
-  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryStacks=bookStacks(shelf,readShelfLayout());
+  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
     if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
@@ -1744,6 +1746,7 @@ async function start(){
     const saved=await api('ui_state');
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
     manageUI.restorePreferences();
+    restoreLibraryFilters();
     const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});

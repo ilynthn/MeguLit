@@ -42,11 +42,14 @@
   function clean(value = {}) {
     if (!value || typeof value !== 'object') value = {};
     // Signed em adjustment from the old 1.95 baseline. Migrate old ratios exactly once.
-    if(value.lineHeightMode!=='offset'&&Number(value.lineHeight)>=0&&Number.isFinite(Number(value.lineHeight))&&value.lineHeight!=null&&value.lineHeight!=='')value={...value,lineHeight:Number(value.lineHeight)-1.95};
+    if(value.lineHeightMode!=='offset'&&value.lineHeightMode!=='pitch'&&Number(value.lineHeight)>=0&&Number.isFinite(Number(value.lineHeight))&&value.lineHeight!=null&&value.lineHeight!=='')value={...value,lineHeight:Number(value.lineHeight)-1.95};
     const result = { ...defaults };
+    if (value.lineHeightMode === 'pitch') result.lineHeightMode = 'pitch';
     for (const [key, [min,max]] of Object.entries(ranges)) {
       const number = value[key] === '' || value[key] == null ? NaN : Number(value[key]);
-      if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(max, number));
+      // A maximum legacy offset of 4 with ruby corresponds to 4.6 on the pitch scale.
+      const upper = key === 'lineHeight' && result.lineHeightMode === 'pitch' ? max + .6 : max;
+      if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(upper, number));
     }
     for (const key of ['typewriter','furigana','autoScale','fastMask','scanAuto']) result[key] = value[key] !== false;
     for (const key of ['hideWaitMarker','relocateWaitMarker','translationInline','japaneseOneLine']) result[key] = value[key] === true;
@@ -164,9 +167,10 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     return {color:read?(settings.readTextColor||settings.textColor):settings.textColor,
       gradient:on?'linear-gradient(to bottom, '+settings[prefix+'GradientTop']+' '+(Number(settings[prefix+'GradientStart'])||0)+'%, '+settings[prefix+'GradientBottom']+' 100%)':'none',fill:on?'transparent':'currentColor'};
   }
-  function paintVariables(paint) {
+  function paintVariables(paint, shadow) {
     const gradient=paint.gradient!=='none';
     return {'--megulit-gal-color':paint.color,'--megulit-gal-gradient':paint.gradient,'--megulit-gal-fill':paint.fill,
+      '--megulit-gal-text-shadow':gradient?'none':shadow?shadowFor(paint.color,shadow):'var(--megulit-gal-shadow)',
       '--megulit-gal-jp-stroke':gradient?'0px':'var(--megulit-jp-stroke)',
       '--megulit-gal-cn-stroke':gradient?'0px':'var(--megulit-cn-stroke)',
       '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
@@ -175,9 +179,13 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   function defaultLineOffsetFor(ruby, layout) {
     return (ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset) ?? (ruby ? .6 : 0);
   }
+  // Both controls and the renderer use the same signed adjustment from 1.95 em.
+  function lineOffsetFor(settings, ruby=false, layout) {
+    const room = ruby && settings.lineHeightMode !== 'pitch' ? .6 : 0;
+    return Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : defaultLineOffsetFor(ruby, layout);
+  }
   function lineHeightFor(settings, ruby=false, layout) {
-    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + (ruby ? .6 : 0) : defaultLineOffsetFor(ruby, layout);
-    return Math.max(.05, 1.95 + offset);
+    return Math.max(.05, 1.95 + lineOffsetFor(settings, ruby, layout));
   }
   function insets(settings, scale=1) {
     const x=settings.paddingX*scale,y=settings.paddingY*scale;
@@ -284,5 +292,5 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!dark) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });
