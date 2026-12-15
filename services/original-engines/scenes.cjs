@@ -624,7 +624,7 @@ const siglus={
   };
  },
  // E450 voices: the release's Scene.pck keeps its original sources, where a KOE call comes before each spoken line
- voiceLines:dir=>require('./siglus-source.cjs').voiceLines(dir),
+ voiceLines:(dir,options)=>require('./siglus-source.cjs').voiceLines(dir,options),
  /* 2026-11-13 (Summer Pockets Steam, Chinese install: the opening poem is a picture of the Chinese column's text): every other
     language column of a table gives back the row's Japanese line. Read from the tables as shipped (MeguLit's Japanese
     restore keeps them in .megulit-japanese), so restored tables still know their other languages. */
