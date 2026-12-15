@@ -60,7 +60,7 @@ ${ctx&&!compact?`<span class="xp-ctx" data-xp-ctx>${esc(ctx)}</span>`:''}${extra
 /* 2026-12-14 owner (这个学习界面常驻的成长窗口也不该一直这样在哪都挂最上面 非常丑): on the learning tabs the level no longer
    hangs over every tab as a full-width bar. It sits on the 成长 tab itself, Lv and a hairline to the next level, the numbers
    in its tooltip; a gain still floats up where it was earned and a new level still gets its moment (applyXp updates it as a bar). */
-const tabTitle=(s,l,el,f,w)=>`Lv.${s.level} ${rankTitle(s.level,l,el)} · ${s.locked?classWords(l).due:`${f.format(s.into||0)} / ${f.format(s.need||0)} ${w.xp}`} · ${w.today} +${f.format(s.today||0)}`;
+const tabTitle=(s,l,el,f,w)=>`Lv.${s.level} ${el?elementName(el,l)+' · ':''}${rankTitle(s.level,l,el)} · ${s.locked?classWords(l).due:`${f.format(s.into||0)} / ${f.format(s.need||0)} ${w.xp}`} · ${w.today} +${f.format(s.today||0)}`;
 export function xpTabHTML(s,{locale='zh',esc=plain}={}){
  if(!s||!(s.level>0))return '';const w=xpWords(locale),f=nf(locale),l=lang(locale),el=SCHOOLS[s.element]?s.element:'',pct=s.locked?100:Math.max(0,Math.min(100,(s.into||0)/(s.need||1)*100));
  return `<span class="xp-tab" data-xp-bar data-xp-tab data-section="" title="${esc(tabTitle(s,l,el,f,w))}"><b>Lv.<span data-xp-level>${s.level}</span></b><i class="xp-tab-meter" aria-hidden="true"><i data-xp-fill style="--p:${pct.toFixed(1)}%"></i></i></span>`;

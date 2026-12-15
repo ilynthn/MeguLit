@@ -47,6 +47,25 @@ test('the profile card and the level on the 成长 tab show one level and the sa
  assert.equal(rc.readerLevel(body.stats.all,'').level,profile.level);
 });
 
+test('the Growth summary keeps the element and the class-change prompt without a second meter',async()=>{
+ const {growthHTML,xpTabHTML}=await import('../web/xp.js');
+ const {elementName,rankTitle,classWords}=await import('../web/reader-class.js');
+ for(const locale of ['zh','ja','en']){
+  const opts={locale,esc};
+  for(const state of [{level:130,element:'fire',into:20,need:600},{level:20,locked:true}]){
+   const page=growthHTML(state,opts),tab=xpTabHTML(state,opts);
+   const title=/title="([^"]+)"/.exec(tab)?.[1];
+   assert.ok(title&&page.includes(title),locale);
+   assert.doesNotMatch(page,/data-xp-bar|role="progressbar"/);
+   if(state.locked)assert.ok(title.includes(classWords(locale).due),locale);
+   else{
+    assert.ok(title.includes(elementName(state.element,locale)),locale);
+    assert.ok(title.includes(rankTitle(state.level,locale,state.element)),locale);
+   }
+  }
+ }
+});
+
 test('no 红魔族 ranks, 魔力 or RANK in the interface, in any language',async()=>{
  /* strings only: comments may still tell the story */
  const strings=src=>src.replace(/\/\*[\s\S]*?\*\//g,'');
