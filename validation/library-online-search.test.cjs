@@ -164,9 +164,16 @@ test('管理视图：在线结果放在主区工具条下面，不盖住工具�
   const place = () => edge.evaluate(`(()=>{const p=${panel},r=p.getBoundingClientRect(),bar=document.querySelector('#library-results .lm-toolbar').getBoundingClientRect();
     return { slot: p.parentElement.className, below: r.top >= bar.bottom - 1, status: p.querySelector('[data-lo-status]').textContent };})()`);
   assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '在线结果在主区工具条下面那一格');
+  const together = () => edge.evaluate(`(()=>{const local=document.querySelector('.lm-grid [data-member-id="game-a"]');
+    const online=document.querySelector('.lm-online .lo-panel[data-open] .ag-item');
+    return !!local && !!online && online.offsetHeight>0 && local.getBoundingClientRect().bottom<=online.getBoundingClientRect().top &&
+      online.getBoundingClientRect().top<document.querySelector('.lm-main').getBoundingClientRect().bottom;})()`);
+  assert.ok(await together(), '同一个关键词搜到的本地封面和可下载资源直接同屏显示');
+  assert.match(await edge.evaluate("document.querySelector('.lm-local-head').textContent"), /库里已有/);
   await edge.evaluate("(()=>{const s=document.querySelector('#library-results [data-pref=sort]');s.value='recent';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()");
   await until("document.querySelector('#library-results [data-pref=sort]').value==='recent'", '换了排序');
   assert.deepEqual(await place(), { slot: 'lm-online', below: true, status: '3 个站有结果' }, '主区重画后在线结果还在原处，没丢');
+  assert.ok(await together(), '切换排序后两类结果仍然同时可见');
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('home');1");
   await sleep(300);
   await edge.evaluate("window.__megulitTest.navigate('library');1");
