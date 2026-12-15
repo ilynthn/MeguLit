@@ -24,7 +24,14 @@ test('沙耶の唄 asks its engine layer to leave the dialogue undrawn; the kern
 
 test('the mask reaches the game only while MeguLit hides the game text',()=>{
  const saya=Profiles.profileFor({exeSha256:SAYA,exe:'saya.exe'}),want=s=>HookNative.prototype.sourceHideWanted.call(s,saya);
- assert.equal(want({enabled:true}),1);
+ const active={enabled:true,hidingWanted:true,scriptCodepage:936,originalText:{kind:'original',drawLine(){}}};
+ assert.equal(want(active),1);
+ assert.equal(want({...active,originalText:null}),0);
+ assert.equal(want({...active,hidingWanted:false}),0);
+ assert.equal(want({...active,scriptCodepage:undefined}),0);
+ assert.equal(want({...active,preflight:true}),0);
+ assert.equal(want({...active,scriptCodepage:932}),0);
+ assert.equal(want({...active,scriptCodepage:932,originalText:{kind:'patch',drawLine(){}}}),1);
  assert.equal(want({enabled:false}),0);
  assert.equal(want({enabled:false,preflight:true}),0);
 });

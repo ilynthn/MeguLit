@@ -4,7 +4,21 @@
  "key": "d3c47ed8b085fbfb51390d37a0a3f5a476364d13de7a852c20aee0ec4b81c8a1",
  "layer": "version",
  "source": "official",
- "settings": {},
+ "settings": {
+  "draw": {
+   "engineTable": {
+    "engine": "nitroplus",
+    "surface": [722, 488],
+    "choiceSite": "347c0",
+    "rubySites": ["33d53", "33d6e"],
+    "canvas": [800, 600],
+    "textBox": [60, 56, 672, 480, 24, 36, 0, 12]
+   }
+  },
+  "page": {
+   "engineRows": true
+  }
+ },
  "exe": "saya.exe",
  "engine": "nitropak",
  "app": "diff-maker/5",
@@ -14,5 +28,5 @@
   "head": "ac8cba01be91465c53e8ac6dd52c40c079430dbba8c2d18c5d0abe3eb6d88276",
   "pe": "1.0.0.0@3fcf9e96"
  },
- "rev": 1
+ "rev": 2
 }

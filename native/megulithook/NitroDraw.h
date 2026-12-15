@@ -3,7 +3,7 @@
 // window goes through one routine of system.dll (NitroDrawSig.h), called once for the shadow and once for the glyph.
 // The hook sits on its first instruction; there the stack holds the caller's return address and the seven arguments.
 // One record a run (the glyphs one window draws on one row, the shadow pass left out):
-//   ToMe_DRAWRUN engine=nitroplus run=N site=<rva> role=<line|-> win=<window> n= x0= y0= x1= y1= [hid=1] text=
+//   ToMe_DRAWRUN engine=nitroplus run=N site=<rva> role=<line|-> win=<window> n= x0= y0= x1= y1= [hid=1] raw=<two bytes per glyph, hex>
 // Source hide (draw.sourceHide, control file srcHide=<mask>: 1 line): a glyph of the dialogue is drawn as the full-width
 // space: the character pointer on the stack is swapped for a static 81 40 before the routine reads it, for the shadow and
 // for the glyph, so the routine only measures it (its own blank path). The game's script, its layout, its pen and its
@@ -15,7 +15,6 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
-#include <string>
 #include "MinHook.h"
 #include "NitroDrawSig.h"
 namespace NitroDraw {
@@ -23,6 +22,7 @@ static void *Orig = nullptr;
 static NitroDrawSig::Result Sig;
 static uintptr_t Base = 0;
 static volatile LONG Armed = 0, Found = 0, Installed = 0, Observing = 0, HideMask = 0, Hidden = 0;
+static volatile LONG Surface = 0, RubyShadow = 0, RubyLetter = 0;
 static bool Blocked = false, Missing = false;
 static CRITICAL_SECTION Lock;
 alignas(4) static const char Space[4] = {(char)0x81, (char)0x40, 0, 0};
@@ -30,28 +30,20 @@ alignas(4) static const char Space[4] = {(char)0x81, (char)0x40, 0, 0};
 // The game's thread only copies bytes into the current run (under Lock, no call out: the APIs a record needs to be written
 // are hooked by LunaHook's own text hooks, and Msg::Log talks to the host). A finished run waits in Done; the watcher
 // thread takes the finished runs out under Lock and writes them after it let go of it.
-struct RunRec { DWORD site, win; long x0, y0, x1, last; int n, nb, role; bool hid; unsigned char bytes[164]; };
+struct RunRec { DWORD site, win; long x0, y0, x1, last; int n, role; bool hid; unsigned char bytes[160]; };
 enum { MaxDone = 64 };
 static RunRec Cur = {}, Done[MaxDone]; static int NDone = 0; static DWORD RunTick = 0; static unsigned Run = 0;
 static void Finish() { if (Cur.n && NDone < MaxDone) Done[NDone++] = Cur; Cur.n = 0; }
 static void Observe(DWORD site, DWORD win, int role, const unsigned char *ch, long x, long y, bool hid) {
   bool same = Cur.n && win == Cur.win && site == Cur.site && y == Cur.y0 && x >= Cur.last;
-  if (!same) { Finish(); Cur.site = site; Cur.win = win; Cur.hid = hid; Cur.x0 = Cur.x1 = x; Cur.y0 = y; Cur.nb = 0; Cur.role = role; }
-  const int k = ch[0] >= 0x80 && ch[1] ? 2 : 1;
-  if (Cur.nb + k <= (int)sizeof Cur.bytes) { memcpy(Cur.bytes + Cur.nb, ch, k); Cur.nb += k; }
+  if (!same) { Finish(); Cur.site = site; Cur.win = win; Cur.hid = hid; Cur.x0 = Cur.x1 = x; Cur.y0 = y; Cur.role = role; }
+  // An indent is not hidden, the following text is. The engine consumes
+  // two bytes even when a pair contains a half-width kana.
+  Cur.hid |= hid;
+  Cur.bytes[2 * Cur.n] = ch[0];
+  Cur.bytes[2 * Cur.n + 1] = ch[0] >= 0x80 ? ch[1] : 0;
   Cur.n++; Cur.last = x; if (x > Cur.x1) Cur.x1 = x; RunTick = GetTickCount();
   if (Cur.n >= 80) Finish();
-}
-static std::string Utf8(const unsigned char *mb, int nb) {
-  if (nb <= 0) return {};
-  UINT cp = 932; int n = MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, (const char *)mb, nb, nullptr, 0);
-  if (n <= 0) { cp = 936; n = MultiByteToWideChar(cp, 0, (const char *)mb, nb, nullptr, 0); }
-  if (n <= 0) return "?";
-  std::wstring w(n, L'\0'); MultiByteToWideChar(cp, 0, (const char *)mb, nb, &w[0], n);
-  int m = WideCharToMultiByte(CP_UTF8, 0, w.data(), n, nullptr, 0, nullptr, nullptr);
-  std::string out(m > 0 ? m : 0, '\0'); if (m > 0) WideCharToMultiByte(CP_UTF8, 0, w.data(), n, &out[0], m, nullptr, nullptr);
-  for (char &c : out) if (c == '\r' || c == '\n' || c == '\t') c = ' ';
-  return out;
 }
 // the watcher thread: the finished runs (and the current one when the game drew nothing for 150 ms, or `all`), written outside Lock
 static RunRec Out[MaxDone + 1];
@@ -63,10 +55,14 @@ static void Drain(bool all) {
   LeaveCriticalSection(&Lock);
   for (int i = 0; i < n; i++) {
     const RunRec &r = Out[i];
-    std::string text = Utf8(r.bytes, r.nb);
-    if (text.size() > 240) { size_t cut = 240; while (cut > 0 && ((unsigned char)text[cut] & 0xc0) == 0x80) cut--; text.resize(cut); }
-    Msg::Log("ToMe_DRAWRUN engine=nitroplus run=%u site=%x role=%s win=%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld%s text=%s", ++Run, (unsigned)(r.site - (DWORD)Base),
-             r.role == NitroDrawSig::S_LINE ? "line" : "-", (unsigned)r.win, r.n, r.x0, r.y0, r.x1, r.y0, r.hid ? " hid=1" : "", text.c_str());
+    static const char hex[] = "0123456789abcdef";
+    char raw[321];
+    for (int j = 0; j < 2 * r.n; ++j) {
+      raw[2*j] = hex[r.bytes[j] >> 4]; raw[2*j+1] = hex[r.bytes[j] & 15];
+    }
+    raw[4*r.n] = 0;
+    Msg::Log("ToMe_DRAWRUN engine=nitroplus run=%u site=%x role=%s win=%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld%s raw=%s", ++Run, (unsigned)(r.site - (DWORD)Base),
+             r.role == NitroDrawSig::S_LINE ? "line" : "-", (unsigned)r.win, r.n, r.x0, r.y0, r.x1, r.y0, r.hid ? " hid=1" : "", raw);
   }
 }
 static volatile LONG HitSite = 0;
@@ -84,9 +80,19 @@ static void HandleUnsafe(DWORD *a) {
   if (!ch) return;
   const DWORD win = a[NitroDrawSig::ArgWindow];
   const int role = Sig.siteRole[at];
+  const LONG surface = Surface;
+  const DWORD offset = site - (DWORD)Base;
+  const bool ruby = surface && site < Sig.branch && offset && (offset == (DWORD)RubyShadow || offset == (DWORD)RubyLetter);
+  // Startup notices use the same typewriter but a different text bitmap.
+  // Only the measured dialogue surface owns the body and its ruby.
+  if (surface && (role == NitroDrawSig::S_LINE || ruby)) {
+    BITMAP bm = {};
+    if (!GetObjectW(GetCurrentObject((HDC)(uintptr_t)a[NitroDrawSig::ArgHdc], OBJ_BITMAP), sizeof bm, &bm)
+        || bm.bmWidth != (surface >> 16) || bm.bmHeight != (surface & 0xffff)) return;
+  }
   const LONG mask = HideMask;
-  const bool hide = role >= 0 && (mask >> role & 1) && NitroDrawSig::Visible(ch);
-  if (Observing && a[NitroDrawSig::ArgColour] != NitroDrawSig::ShadowColour) {
+  const bool hide = (role == NitroDrawSig::S_LINE || ruby) && (mask & 1) && NitroDrawSig::Visible(ch);
+  if (!ruby && Observing && a[NitroDrawSig::ArgColour] != NitroDrawSig::ShadowColour) {
     EnterCriticalSection(&Lock);
     __try { Observe(site, win, role, ch, (long)a[NitroDrawSig::ArgX], (long)a[NitroDrawSig::ArgY], hide); } __finally { LeaveCriticalSection(&Lock); }
   }
@@ -156,8 +162,11 @@ static bool LoadControl(NitroDrawSig::Control &c) {
 }
 static void Refresh() {
   NitroDrawSig::Control c; bool ok = LoadControl(c);
-  bool roles = ok && c.roles; LONG hide = ok ? c.hide : 0;
+  bool roles = ok && (c.roles || c.runs); LONG hide = ok ? c.hide : 0;
   if ((roles || hide) && Install()) {
+    InterlockedExchange(&Surface, c.surface);
+    InterlockedExchange(&RubyShadow, c.ruby[0]);
+    InterlockedExchange(&RubyLetter, c.ruby[1]);
     InterlockedExchange(&Observing, roles ? 1 : 0);
     InterlockedExchange(&HideMask, hide);
   } else {

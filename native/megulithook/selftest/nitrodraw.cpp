@@ -20,8 +20,8 @@ static int Failures = 0, Checks = 0;
 static void Check(bool ok, const std::string &what) { Checks++; if (!ok) { printf("FAIL %s\n", what.c_str()); Failures++; } }
 static int RoleOf(const NitroDrawSig::Result &r, unsigned ret) { int i = NitroDrawSig::SiteIndex(r, ret); return i < 0 ? -2 : r.siteRole[i]; }
 // one call of the routine as the hook sees it: [0] the return address, then window, hdc, x, y, ch, colour, flags
-static DWORD Draw(unsigned ret, const char *ch, DWORD colour = 0xffffff) {
-  DWORD a[8] = {ret, 0x19c548, 0x1234, 0, 12, (DWORD)(uintptr_t)ch, colour, 0};
+static DWORD Draw(unsigned ret, const char *ch, DWORD colour = 0xffffff, HDC dc = nullptr) {
+  DWORD a[8] = {ret, 0x19c548, (DWORD)(uintptr_t)dc, 0, 12, (DWORD)(uintptr_t)ch, colour, 0};
   NitroDraw::HandleUnsafe(a);
   return a[NitroDrawSig::ArgChar];
 }
@@ -81,9 +81,34 @@ int main() {
   NitroDraw::HideMask = 2;
   Check(Draw(Letter, hon) == orig, "srcHide=2 (names): the dialogue is the game's");
   Check(!memcmp(NitroDraw::Space, "\x81\x40\0", 3), "the stand-in is the full-width space");
+  // A paragraph beginning with indentation is hidden too. Transport the
+  // original byte pairs: C4 E3 is valid both as GBK and as Shift-JIS.
+  InitializeCriticalSection(&NitroDraw::Lock);
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, (const unsigned char *)space, 20, 18, false);
+  NitroDraw::Observe(Letter, 4, NitroDrawSig::S_LINE, (const unsigned char *)"\xc4\xe3", 44, 18, true);
+  NitroDraw::Drain(true);
+  Check(!Logs.empty() && Logs.back().find(" hid=1 raw=8140c4e3") != std::string::npos, "indented GBK dialogue arrives hidden and lossless");
+  DeleteCriticalSection(&NitroDraw::Lock);
   /* 3. control file */
   bool ok;
   auto c = Parse("#cfg roles=0 embed=0 zh=1 srcHide=1\r\n", &ok); Check(ok && !c.roles && c.hide == 1, "srcHide=1");
+  c = Parse("#cfg roles=0 srcHide=1\r\n#table nitroplus surface=722,488 rubySites=5,d canvas=800,600\r\n", &ok);
+  Check(ok && c.runs && !c.roles && c.hide == 1, "the calibrated reader does not enable unrelated diagnostics");
+  HDC dc = CreateCompatibleDC(nullptr);
+  HBITMAP notice = CreateBitmap(732,183,1,1,nullptr), body = CreateBitmap(722,488,1,1,nullptr);
+  HGDIOBJ previous = SelectObject(dc,notice);
+  NitroDraw::Surface = c.surface; NitroDraw::HideMask = c.hide;
+  NitroDraw::RubyShadow = c.ruby[0]; NitroDraw::RubyLetter = c.ruby[1];
+  Check(Draw(Letter,hon,1,dc) == orig && Draw(Shadow,hon,0x10101,dc) == orig, "startup notice shares the typewriter but stays visible");
+  Check(Draw(Letter,hon) == orig, "no bitmap is no proof of dialogue");
+  SelectObject(dc,body);
+  Check(Draw(Letter,hon,1,dc) == blank && Draw(Shadow,hon,0x10101,dc) == blank, "measured body and shadow hidden");
+  Check(Draw(5,hon,0x10101,dc) == blank && Draw(13,hon,1,dc) == blank, "ruby and its shadow hidden on the body");
+  Check(Draw(OptionLetter,hon,1,dc) == orig && Draw(0x8d,hon,1,dc) == orig, "same bitmap alone never hides an option or system text");
+  SelectObject(dc,previous); DeleteObject(notice); DeleteObject(body); DeleteDC(dc);
+  Parse("#cfg srcHide=1\n#table nitroplus surface=0,488\n", &ok); Check(!ok, "invalid calibration refused");
+  Parse("#cfg srcHide=1\n#table nitroplus surface=722,488 rubySites=5,g\n", &ok); Check(!ok, "invalid ruby sites refused");
+  Check(!Parse("#cfg roles=0\n#table nitroplusX canvas=800,600\n", &ok).runs, "another engine table is ignored");
   c = Parse("#cfg roles=1 srcHide=15\n#role 3d=line\n", &ok); Check(ok && c.roles && c.hide == 15, "roles=1 srcHide=15");
   c = Parse("#cfg roles=0 embed=0 zh=1\r\n", &ok); Check(ok && !c.hide, "no srcHide: nothing hidden");
   Check(!Parse("#cfg srcHide=16\n", &ok).hide && !ok, "srcHide=16 refused");
