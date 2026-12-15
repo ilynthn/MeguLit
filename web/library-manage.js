@@ -7,7 +7,7 @@
    搜索沿用顶部的搜索胶囊（#game-search，冻结设计；「一个框搜所有」也改在它上面），胶囊里的筛选按钮在这个视图里打开下面的多栏浮层。
    筛选条件的解释在 library-filters.js（唯一归属），这里只排版；分组、排序、合并、栏线吸附在 library-manage-model.js。
    右栏详情：由共享详情组件渲染（书架 / 详情会话），这里只给宿主容器，接口见 registerLibraryDetail；还没有注册时点条目照旧打开作品页。 */
-import { LIBRARY_VIEW_KEY, LIBRARY_VIEWS, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
+import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, filterOptions, filterSnapshot, applyFilters, passesFilters, filterValueName, filterMessages } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
@@ -29,8 +29,8 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 
 const W = {
   zh: {
-    views: { manage: '管理', tracks: '多轨道', wall: '无限墙', list: '简单网格' },
-    viewTitle: '视图', viewSetting: '打开游戏库时用', viewHelp: '默认是「管理」：左边按最近游玩分组的列表，右边最近在读和全部游戏。另外三种照旧可选',
+    editions: { new: '新版作品库', old: '旧版游戏库' },
+    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
     home: '首页', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没开始', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
     sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },
@@ -49,8 +49,8 @@ const W = {
     groupNames: { kind: '分类', play: '游玩状态', time: '阅读时长', installed: '安装', source: '来源', adapt: 'MeguLit 支持', chinese: '语言与汉化', length: '作品长度', year: '年代', tags: '类型与题材', brand: '品牌 / 社团', engine: '引擎' }
   },
   en: {
-    views: { manage: 'Manage', tracks: 'Tracks', wall: 'Infinite wall', list: 'Grid' },
-    viewTitle: 'View', viewSetting: 'Open the library in', viewHelp: 'Manage is the default: a list grouped by when you last played on the left, recent reads and every game on the right. The other three are still here',
+    editions: { new: 'New library', old: 'Classic library' },
+    viewTitle: 'View', viewSetting: 'Library style', viewHelp: 'New library: games and books together, a list on the left and covers on the right. Classic library: the tracks, infinite wall and grid you had before, with the layout you picked. Each keeps its own settings, so you can switch back any time',
     home: 'Home', scopes: { all: 'Everything', games: 'Games', books: 'Books', installed: 'Installed', verified: 'In-game verified', playing: 'Playing lately', collections: 'In a collection' },
     groups: { recent: 'Recent', never: 'Not started yet', year: year => String(year), loose: 'Not in a collection', noEngine: 'Engine unknown', all: '' },
     sorts: { name: 'Name', recent: 'Last played', time: 'Reading time', added: 'Recently added', year: 'Release year', chars: 'Characters read', words: 'Words learned' },
@@ -69,8 +69,8 @@ const W = {
     groupNames: { kind: 'Type', play: 'Play state', time: 'Reading time', installed: 'Installed', source: 'Source', adapt: 'MeguLit support', chinese: 'Language', length: 'Length', year: 'Release', tags: 'Genres and themes', brand: 'Brand', engine: 'Engine' }
   },
   ja: {
-    views: { manage: '管理', tracks: 'マルチトラック', wall: '無限ウォール', list: '一覧' },
-    viewTitle: '表示', viewSetting: 'ライブラリを開くときの表示', viewHelp: '既定は「管理」：左に最後に遊んだ時期ごとのリスト、右に最近読んだ作品とすべてのゲーム。ほかの 3 つも選べます',
+    editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
+    viewTitle: '表示', viewSetting: 'ライブラリの種類', viewHelp: '新しいライブラリ：ゲームと本をまとめて、左にリスト、右に表紙。従来のライブラリ：これまでのマルチトラック・無限ウォール・一覧で、選んでいた表示もそのまま。どちらの設定も残るので、いつでも戻せます',
     home: 'ホーム', scopes: { all: 'すべて', games: 'ゲーム', books: '本', installed: 'インストール済み', verified: 'ゲーム内表示 検証済み', playing: '最近プレイ中', collections: 'コレクション内' },
     groups: { recent: '最近', never: 'まだ始めていない', year: year => `${year} 年`, loose: 'コレクション外', noEngine: 'エンジン不明', all: '' },
     sorts: { name: '名前', recent: '最後にプレイ', time: '読書時間', added: '追加が新しい順', year: '発売年', chars: '読んだ文字数', words: '単語数' },
@@ -750,22 +750,23 @@ export function createManageView(env) {
     localDynamic: () => prefs.dynamic.map(one => ({ name: one.name, rules: { filters: one.filters, scope: one.scope || 'all' } })) };
 }
 
-/* 设置 → 游戏库：选视图（接在游戏库设置后面、「更多」前面）。和胶囊里的 LED 开关写同一个键（megulit-library-view），两边一致。 */
+/* 设置 → 游戏库：新版作品库 / 旧版游戏库（megulit-library-edition）。旧版里的三种显示方式还是由胶囊里的 LED 开关换，写 megulit-library-view，这里不碰它 */
 export function mountLibraryViewSetting(content, { locale, esc, enhance, current }) {
   const w = manageWords(locale);
   /* 一格开关大小的选择，放进「库里显示什么」那组开关的空位（5 个开关 3 栏，第 6 格本来空着），页面不因此变长（settings-pages-apply.test.cjs 限 340px）。
-     没有 name：设置表单不存它，选了直接写 megulit-library-view。找不到那组时接在页面最后 */
+     没有 name：设置表单不存它，选了直接写 megulit-library-edition。data-search-key 让设置搜索找得到它。找不到那组时接在页面最后 */
   const tile = document.createElement('label');
   tile.className = 'settings-row sc-tile lm-view-tile';
   tile.dataset.block = 'library-view';
+  tile.dataset.searchKey = 'libraryEdition';
   tile.title = w.viewHelp;
-  tile.innerHTML = `<span class="setting-description"><span class="settings-label">${esc(w.viewSetting)}</span></span><select data-library-view aria-label="${esc(w.viewSetting)}">${LIBRARY_VIEWS.map(view => `<option value="${view}"${view === current ? ' selected' : ''}>${esc(w.views[view])}</option>`).join('')}</select>`;
+  tile.innerHTML = `<span class="setting-description"><span class="settings-label">${esc(w.viewSetting)}</span></span><select data-library-view aria-label="${esc(w.viewSetting)}">${['new', 'old'].map(edition => `<option value="${edition}"${edition === current ? ' selected' : ''}>${esc(w.editions[edition])}</option>`).join('')}</select>`;
   const tiles = content.querySelector('form [name="libraryOnly"]')?.closest('.sc-tiles');
   if (tiles) tiles.append(tile); else content.append(tile);
   enhance(tile);
   tile.querySelector('[data-library-view]').addEventListener('change', event => {
-    try { localStorage.setItem(LIBRARY_VIEW_KEY, event.target.value); localStorage.setItem('megulit-library-wall', event.target.value === 'list' ? 'off' : 'on'); } catch {}
-    /* 顶栏跟着变：管理视图里「游戏库」「书架」合成一个入口（app.js syncTopTabs） */
+    try { localStorage.setItem(LIBRARY_EDITION_KEY, event.target.value); } catch {}
+    /* 顶栏跟着变：新版作品库里「游戏库」「书架」合成一个入口（app.js syncTopTabs） */
     dispatchEvent(new Event('megulit:library-view'));
   });
   return tile;

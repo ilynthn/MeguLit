@@ -70,8 +70,9 @@ let pendingDictionaryQuery=''; /* 学习 → 句子: a word clicked there opens 
 let settingsSection=(()=>{try{return localStorage.getItem('megulit-settings-section')||'';}catch{return '';}})(),settingsProfile='';
 const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-view';
 /* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on)
-   2026-12-14 a fourth, manage (sidebar + shelf + grid, web/library-manage.js), is the default for anyone who never picked a view;
-   a stored pick (either key) is kept (library-manage-model.js resolveLibraryView) */
+   2026-12-14 a fourth, manage (sidebar + shelf + grid, web/library-manage.js), is the new library
+   2026-12-15 new library (manage, the default) or the classic one (the three views) is picked in settings: megulit-library-edition new|old;
+   the classic view picked with the LEDs stays in the two keys above (library-manage-model.js resolveLibraryView) */
 const libraryView=()=>resolveLibraryView(key=>localStorage.getItem(key));
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
@@ -492,10 +493,10 @@ function library(){
   const wallToggle=document.createElement('button');
   const viewLabels={manage:{zh:'管理',en:'Manage',ja:'管理'},wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
   /* 2026-11-13 (user): the switch is three LEDs; each click lights one more (1 tracks, 2 infinite wall, 3 simple grid), all three lit -> back to one */
-  /* 2026-12-14 the manage view (the default) lights no LED; the switch goes on to the three cover views from it. It is picked again
-     in 设置 → 游戏库 → 游戏库视图 (web/library-manage.js mountLibraryViewSetting) */
+  /* 2026-12-15 the three LEDs belong to the classic library only: the new library (the default) hides them. New or classic is picked in
+     设置 → 游戏库 → 游戏库样式 (megulit-library-edition, web/library-manage.js mountLibraryViewSetting); the classic layout picked here stays stored */
   const viewOrder=['tracks','wall','list'];
-  const showView=view=>{const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
+  const showView=view=>{const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.style.display=view==='manage'?'none':'';wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
   wallToggle.type='button';wallToggle.className='library-wall-toggle library-view-leds';wallToggle.innerHTML='<i></i><i></i><i></i>';loadLibraryMotion();
   wallToggle.setAttribute('role','switch');showView(libraryView());
   wallToggle.onclick=async()=>{
