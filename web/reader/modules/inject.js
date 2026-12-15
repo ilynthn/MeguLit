@@ -169,11 +169,23 @@
     const text = sentence ? (chars?.length ? Array.from(chars,c=>c.textContent).join('') : sentence.textContent).trim() : '';
     if(text !== bridge.sourceText){bridge.sourceText=text;bridge.onSourceText?.(text);}
     guard(text); try { pageGuard(); } catch {}
+    // Invalidate the old request on the visible change, before the 220 ms
+    // debounce. Remember a growing prefix only while its translation survives.
+    const keep = output?.isConnected && output.dataset.state === 'ready' && output.textContent && grown(bridge.current, text);
+    if (bridge.current && text !== bridge.current) {
+      bridge.serial++;
+      if (!keep) bridge.current = '';
+    }
     /* the translation row and its room exist from the first frame of the line, not 220 ms later */
     if(sentence&&text&&enabled&&translationVisible&&!output?.isConnected&&ensureRow(sentence))reserve(text);
-    /* 2026-11-13 (STEINS;GATE: each new line showed the previous line's translation for ~250 ms): the translation is
-       requested after a 220 ms debounce, so the old one goes the moment the source line changes */
-    if(output&&text&&text!==bridge.current&&enabled&&translationVisible&&output.dataset.state!=='pending'&&!(output.dataset.state==='ready'&&grown(bridge.current,text))){reserve(text);window.MeguLitTypewriter?.stop(output);output.replaceChildren();bridge.markTranslationSource(output,null);output.dataset.state='pending';}
+    if (output && enabled && translationVisible && !keep && (!text || text !== bridge.current) &&
+        (output.dataset.state !== 'pending' || !text && output.textContent)) {
+      if (text) reserve(text);
+      window.MeguLitTypewriter?.stop(output);
+      output.replaceChildren();
+      bridge.markTranslationSource(output,null);
+      output.dataset.state = 'pending';
+    }
     clearTimeout(bridge.timer);
     bridge.timer = setTimeout(read, 220);
   }
