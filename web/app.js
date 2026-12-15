@@ -1287,13 +1287,12 @@ async function learning(token){
   let kanaFocus='';if(subtab==='kanagames'){subtab='kana';kanaFocus='practice';}
   if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth'].includes(subtab))subtab='review';
   const tab=subtab,slot=learningSlot(),target=document.createElement('div');
-  /* 2026-12-12 经验: each tab carries the same level bar with its own progress (xp.js); 语法 draws its own, 成长 is all about it */
-  const XP_SECTION={review:'review',kana:'kana',words:'words',sentences:'sentences',readwords:'insights',dictionary:'dictionary',trash:'trash'},xpHolder=XP_SECTION[tab]?document.createElement('div'):null;
-  if(xpHolder){xpHolder.className='xp-slot';xpHolder.dataset.xpSection=XP_SECTION[tab];import('./xp.js').then(m=>m.mountXpBar(xpHolder,{api,locale,esc,section:XP_SECTION[tab],openProfile:()=>navigate('profile')})).catch(()=>{});}
+  /* 2026-12-14 owner (成长窗口…在哪都挂最上面 非常丑): the level sits on the 成长 tab (xp.js xpTabHTML), not over every tab */
+  xpOnTabs();
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
- const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(...(xpHolder?[xpHolder]:[]),target);};
+ const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(target);};
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
@@ -1575,6 +1574,7 @@ function basicSettings(main=document.querySelector('#main')){
   mountSettingsAutosave({form,locale,status:saveStatus,save:async values=>{const languageChanged=values.language!==model.preferences.language;model.preferences=await api('save_preferences',
    {values});setAppearance();if(languageChanged){shell();renderRoute();await invoke('set_tray_language',{language:locale});}}});
 }
+function xpOnTabs(){if(!document.querySelector('#main>.tabs [data-tab="growth"]'))return;Promise.all([import('./xp.js'),api('xp_state')]).then(([m,s])=>{const t=document.querySelector('#main>.tabs [data-tab="growth"]');if(!t)return;t.querySelector('[data-xp-tab]')?.remove();t.insertAdjacentHTML('beforeend',m.xpTabHTML(s,{locale,esc}));}).catch(()=>{});}
 function learningSlot(){
  const main=document.querySelector('#main');
  if(main.dataset.page!=='learning'||!main.querySelector('#learning-content')){
@@ -1590,7 +1590,7 @@ async function statistics(token){
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
  if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});
-  /* 2026-12-12 the shared level over the charts; its 成长 button opens where the experience came from */if(token===pageToken&&!main.querySelector(':scope>.xp-slot')){const holder=document.createElement('div');holder.className='xp-slot';main.prepend(holder);import('./xp.js').then(m=>m.mountXpBar(holder,{api,locale,esc})).catch(()=>{});}}catch(error){
+  /* the level on the 成长 tab, as on the learning tabs */if(token===pageToken)xpOnTabs();}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
@@ -1645,7 +1645,7 @@ async function renderRouteNow(){
    const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home')||(main.querySelector(':scope>.dtv-bg')?main:null);
    if(out&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const targets=out===main?[...main.children].filter(el=>!el.matches('.tabs,.dtv-bg,.dtv-marks')):[out];
    targets.forEach(el=>el.style.pointerEvents='none');await Promise.race([Promise.all(targets.map(el=>el.animate([{opacity:1},{opacity:0}],{duration:200,easing:'cubic-bezier(.4,0,1,1)',
-   fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');
+   fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');main.dataset.route=route;
    if(route!=='home'){stopShelf();stopShelf=()=>{};main.onscroll=null;if(route==='game'){const g=model.games.find(x=>x.id===selectedGameId);paintGlow(g?.cover||'');
    }else stopGlow();main.closest('.workspace')?.classList.remove('home-fade','fade-off');}if(route!=='library'){stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
    main.classList.remove('searching','field-page','field-list','field-selecting','field-single');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');

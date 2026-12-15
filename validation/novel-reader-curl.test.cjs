@@ -14,6 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+const { openReaderFixture } = require('./helpers/novel-reader-test.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -167,9 +168,8 @@ if (require.main === module) test('本地书阅读器：卷页跟手、松手翻
     browser = await startEdge(path.join(temp, 'edge'));
     await size(1000, 760);
     await motion('no-preference');
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await openReaderFixture(browser, `http://127.0.0.1:${server.address().port}/`, '/test.mjs');
+    assert.equal(await ev('window.done === true'), true, '测试页的模块没有跑完');
     /* 鼠标事件的时间戳从页面的时间原点之后算起：早于原点的会被浏览器压成 0，松手时的速度就算错了 */
     clock = await ev('performance.timeOrigin + performance.now()');
     let state = await ev('mount()');
