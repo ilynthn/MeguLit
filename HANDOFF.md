@@ -134,5 +134,5 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 网格与版式审计落地：全站令牌（4px、字阶、12 栏）+ 输入框/按钮统一、去 HUD 尖角；学习/历史/作品页/设置/社区/统计子标签栏统一组件；每页字阶与行高、分隔线改间距、页边对齐 60/1476（不碰游戏库外壳、详情页、Alt+T、外部网站、换成日文、小说阅读器） | #2322 #2326 #2329 #2333 | t3/grid-layout-audit-batches、t3/grid-subtabs、t3/feedback-clip、t3/grid-type-margins | 12-14 | ① 令牌+控件 #2322、② 子标签栏 #2326、反馈弹窗被裁 #2329 等 CI、③ 字阶与页边 #2333 等 CI；Alt+T 设计统一等 #2302 和滑条 PR 合并后开做 |
 | 魚魚棟 · Claude | 关闭首页（Alt+F4 / 任务栏）后 MeguLit 不退出、再次启动只弹 WebView2 报错：首页所有关闭方式走同一路径 | — | t3/webview2-show-running-recovery | 12-14 | 等 CI #2318 |
 | 魚魚棟 · Claude | PR 上的 macOS 检查合成一个工作流、一台机器按改动跑需要的项，重推自动取消旧运行；触发路径按测试实际读到的文件收窄（main/发版照常验证） | — | t3/macos-ci-concurrency-paths | 12-15 | 在做 |
-| Codex | Godot Dialogic 封包与散装项目台词、角色和格式标签一致性 | — | t3/dialogic-packed-rows | 12-15 | #2237 复审和 CI 修复中 |
-| Codex | BGI 语音库与分段原声的可播放状态，保留其他引擎的原声匹配 | — | t3/bgi-voice-archive | 12-15 | #2232 解冲突、复审和 CI 修复中 |
+| Codex | Godot Dialogic 封包与散装项目台词、角色和格式标签一致性 | — | t3/dialogic-packed-rows | 12-15 | #2237 已变基，格式标签回归与评审已处理，等 CI |
+| Codex | BGI 语音库与分段原声的可播放状态，保留其他引擎的原声匹配 | — | t3/bgi-voice-archive | 12-15 | #2232 已解冲突，分段可播放性回归与评审已处理，等 CI |
