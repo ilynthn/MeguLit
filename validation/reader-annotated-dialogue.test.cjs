@@ -33,7 +33,7 @@ async function reader(t){
  await page.evaluate(data=>{
   const b=window.__megulitChinese;
   window.MeguLitProfile={data,get:(key,fallback)=>key.split('.').reduce((v,k)=>v?.[k],data)??fallback};
-  b.localTokenize=async text=>Object.entries({'今度':'コンド','歌詞':'カシ','聴':'キ','俺':'オレ','部':'ブ','側':'ガワ'})
+  b.localTokenize=async text=>Object.entries({'今度':'コンド','歌詞':'カシ','聴':'キ','俺':'オレ','部':'ブ','側':'ガワ','時':'トキ','岡崎':'オカザキ','僕':'ボク','背中':'セナカ','任':'マカ'})
    .filter(([surface])=>text.includes(surface)).map(([surface,reading])=>({surface,reading,start:text.indexOf(surface),end:text.indexOf(surface)+surface.length,source:'SudachiDict Full'}));
   window.__megulitMode.set('translation');
   b.galLayout({readerX:260,readerY:736,readerWidth:745,readerHeight:197,clientX:0,clientY:0,clientWidth:1243,clientHeight:933,surfaceWidth:1243,surfaceHeight:933});
@@ -45,11 +45,10 @@ async function reader(t){
  return page;
 }
 
-async function show(page,hookSource,hookSequence=1){
+async function show(page,hookSource,hookSequence=1,zh='“下次听听歌词吧，很带劲的。”'){
  await page.evaluate(([hookSource,hookSequence])=>window.__megulitChinese.galStatus({
   hookActive:true,dialogVisible:true,hookSequence,hookSourceOrigin:'live',hookSource}),[hookSource,hookSequence]);
  await page.waitForFunction(text=>window.__megulitChinese.current===text&&document.querySelector('.megulit-hook-reader [data-megulit-reading]'),hookSource);
- const zh='“下次听听歌词吧，很带劲的。”';
  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[hookSource,zh]);
  await page.waitForFunction(text=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent===text,zh);
  await page.evaluate(async()=>{
@@ -63,6 +62,22 @@ const measure=page=>page.evaluate(async()=>{
  const win=document.querySelector('.megulit-hook-reader'),jp=win.querySelector('.sentence-text'),cn=win.querySelector('.megulit-cn-output');
  const glyphs=[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.height);
  return {pitch:glyphs.at(-1).top-glyphs[0].top,last:glyphs.at(-1).bottom,cn:cn.getBoundingClientRect().top,bottom:cn.getBoundingClientRect().bottom};
+});
+
+test('CLANNAD（克兰娜德）两行日文下方能放一行译文，春原的名牌和窗口底部都不遮挡',{skip:!findBrowser()},async t=>{
+ const page=await reader(t);
+ await page.c.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1079,screenWidth:1920,screenHeight:1080,deviceScaleFactor:1,mobile:false});
+ await page.evaluate(()=>{
+  const b=window.__megulitChinese;
+  b.galLayout({readerX:588,readerY:827,readerWidth:768,readerHeight:211,clientX:320,clientY:71,clientWidth:1280,clientHeight:960,surfaceWidth:1920,surfaceHeight:1079});
+  b.applyGalPreferences({x:20.9,y:78.8,height:22,lineHeight:-.45,lineHeightMode:'pitch',japaneseSpacingPx:0},{preview:true});
+ });
+ await show(page,'「そん時は、岡崎、僕の背中はおまえに任せるぜっ」',1,'“那好，冈崎，我就把背交给你了！”');
+ const box=await measure(page);
+ t.diagnostic(JSON.stringify(box));
+ assert.ok(box.pitch>50&&box.pitch<55,'两行日文的间距 '+box.pitch);
+ assert.ok(box.cn>=box.last&&box.bottom<=1031,'译文应在第二行日文下方、游戏底边以内 '+JSON.stringify(box));
+ assert.ok(Math.abs(box.cn-967.625)<2,'保留原来的译文起点 '+box.cn);
 });
 
 test('Alt+T keeps the translation under two Japanese rows when the displayed ruby spacing is entered by hand',{skip:!findBrowser()},async t=>{

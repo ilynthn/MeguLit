@@ -6,6 +6,7 @@
  "source": "official",
  "settings": {
   "placement": {
+   "translationButtonRows": 0,
    "speakerArea": { "x": 76, "y": 679, "w": 315, "h": 58, "client": [1243, 933] }
   },
   "source": {
