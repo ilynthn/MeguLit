@@ -53,24 +53,29 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 点读卡细节打磨（游戏和书架共用）：对齐间距、字号层级、按钮状态、毛玻璃与拉条统一，只改呈现 | — | t3/polish-lookup-card-ui | 12-15 | 在做 |
+| Codex | 接手复审，清理 Nitroplus 自测夹具和工具链路径，修正窗口桥首次绑定及断开处理，合入书架网页分支的主线变更 | — | t3/nitro-engine-hide、t3/reading-window-reconnect、t3/shelf-sources-inline-window | 12-15 | 在做 #2346、#2375、#2331 |
+| Codex | 书架点读层及兄弟宿主启动等待回归，阅读框拖角与无限墙筛选避让偶发失败 | — | t3/reader-readiness-race | 12-15 | 在做 #2400 |
+| Codex | CLANNAD（克兰娜德）Steam 版读档后漏藏和旧背景、行距与阴影、点读卡避让注音，排查校准及未响应，名牌策略沿用 #2385 | — | t3/clannad-load-state、t3/clannad-reader-layout-fixes、t3/clannad-calibrate-visible | 12-15 | 草稿 #2403、#2404、#2402，待实机对照并查未响应 |
+| 魚魚棟 · Codex | 选项与菜单译文保留用户字号，只在自适应开启时缩小 | #2349 | t3/choice-menu-translation-size | 12-15 | 等 CI #2395 |
 | Codex | 读码已解析变量或条件分支后，同等候选间避免借用其他场景的录音，仅补原声歧义判断和回归 | — | t3/reader-voice-templates | 12-15 | 等 CI #2387 |
 | Codex | 按读码给出的完整路径取回章节原声，接入 RenPy 语音封包，沿用 #2361 的收藏和制卡绑定 | — | t3/reader-voice-paths | 12-15 | 等 CI #2383 |
 | Codex | 读码换句后防抖期内旧译文回包覆盖当前点读行，以及快速折返漏译，不碰排版、多语或重试时序 | — | t3/reader-translation-turnover | 12-15 | 等 CI #2379 |
 | Codex | 读码普通入口与详细入口按同一剧本语句读完整跨行台词及选项，含 RenPy 盲样转回归 | — | t3/reader-script-logical-lines | 12-15 | 等 CI #2377 |
 | Codex | 读码与阅读层的补丁译文、预取富文本解释统一，保留换行与字面量 | — | t3/reader-patch-rich-text | 12-15 | 等 CI #2371 |
-| Codex | 按 RenPy 剧本 ID 对齐原文与 tl 正文和选项语种，供多语言阅读和启动取证 | — | t3/renpy-script-language-evidence | 12-15 | 等 CI #2364 |
-| Codex | 按 RPG 剧本实际对白和选项取证语种，排除界面与语音，不改启动和制卡 | — | t3/rpg-script-language-evidence | 12-15 | 等 CI #2357 |
+| Codex | 按 RenPy 剧本 ID 对齐原文与 tl 正文和选项语种，供多语言阅读和启动取证 | — | t3/renpy-script-language-evidence | 12-15 | 英法标注和混排日译配对已修，等 CI #2364 |
+| Codex | 按 RPG 剧本实际对白和选项取证语种，排除界面与语音，不改启动和制卡 | — | t3/rpg-script-language-evidence | 12-15 | 第三轮复审已修，等 CI #2357 |
 | Codex | 读码到 Anki 与收藏句的原声精确绑定及跨游戏同文隔离，不改 BGI 解包与制卡语言 | — | t3/line-voice-binding | 12-15 | 等 CI #2361 |
 | Codex | 全引擎读码与阅读层（点读层、译文层）体检，按类修复，避开姓名、排版、NScripter 切流和多语言专项 | — | t3/engine-reading-layer-audit | 12-15 | 体检已交，修复各自登记，深化待确认 |
-| Codex | 学习语言与辅助语言双行阅读，英韩中点读、分语言制卡和缺失剧本获取，沿用启动选项 | — | t3/multilingual-study-mode、t3/study-dictionaries、t3/study-anki-languages | 12-15 | 在做（词典 #2378，分语言制卡与剧本来源继续） |
+| Codex | 学习语言与辅助语言双行阅读，英韩中点读、分语言制卡和缺失剧本获取，沿用启动选项 | — | t3/multilingual-study-mode、t3/study-dictionaries、t3/study-anki-languages、t3/study-script-sources | 12-15 | 等 CI #2392、#2378、#2382、#2390 |
 | Codex | 全引擎排查说话人读码、游戏名牌隐藏和阅读层重复补画，分离台词与名字 | — | t3/filter-speaker-names | 12-15 | 在做 |
 | Codex | 修复うみねこのなく頃に（海猫鸣泣之时）EP1 日文版自动选到字体名、切流后叠字和无响应 | — | t3/nscripter-reading-stream-fix | 12-15 | 等 CI #2362 |
 | Codex | 学习模式总开关和按作品记忆启动选项，只玩游戏按同发行版可用语言切换剧本并支持中断恢复 | — | t3/learning-mode-launch-choice、t3/launch-language-choice | 12-15 | 等 CI #2355、#2366，第二层待接语言控件 |
 | Codex | 接手新版作品库视觉重做，调整两行顶栏、左栏类型多选和时钟、搜索与筛选布局，保留旧版样式 | — | t3/library-visual-redesign | 12-15 | 在做 |
 | Codex | 接手统一作品库 #2351 新旧版切换、截图和前序栈回归，补游戏与书的单项/批量状态标记、打开目录和按作品类型细分筛选、动态收藏夹 | #2351 #2353 #2356 | t3/unified-library-switch t3/unified-library-status-folder t3/unified-library-facets | 12-15 | 等 CI #2353 #2356 |
 | 魚魚棟 · Codex | 阅读层全局译文按整行留在日文下方，空间不足时上移，滚轮查看并避开按钮 | #2349 | t3/translation-stays-under | 12-15 | 等 CI #2349 |
-| 魚魚棟 · Claude | WHITE ALBUM2（白色相簿2）阅读层三项：沉浸模式游戏文本框消失/转场时 MeguLit 文本不再自动隐藏（回归）；台词出现时一两秒只显示半截字形；打字机逐字显示时注音闪现，改为随底字渐入（可调） | #2307 | t3/fix-immersive-autohide-regression | 12-14 | 暂停：转场重现旧句 #2307 |
-| Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 等 CI #2350 |
+| 魚魚棟 · Claude | WHITE ALBUM2（白色相簿2）阅读层三项：沉浸模式游戏文本框消失/转场时 MeguLit 文本不再自动隐藏（回归）；台词出现时一两秒只显示半截字形；打字机逐字显示时注音闪现，改为随底字渐入（可调） | #2307 | t3/fix-immersive-autohide-regression | 12-14 | 等 CI #2307 |
+| Codex | 接手 #2350，修复网文阅读、PDF 点读、库扫描响应和 Windows CI 夹具偶发失败 | — | t3/stabilize-flaky-ci-tests | 12-15 | 完成 #2350 |
 | 魚魚棟 · Codex | Alt+T 按作品调译文模糊程度和各文字层透明度，阅读层与 LOG 同步 | — | t3/translation-layer-opacity | 12-15 | 等 CI #2352 |
 | 魚魚棟 · Claude | CI 偶发：书架导入界面测试 window.ready 30 秒超时（测试服务器逐请求读盘，读错误当 404，页面模块失败） | — | t3/fix-novel-acquire-ui-ready | 12-15 | CI 绿 待合 #2344 |
 | 魚魚棟 · Claude | 阅读层译文守卫竞态：CPU 紧张时 600 ms 补问先于该行 220 ms 延迟请求发出，带着上一行序号（translation-guard.test.cjs 偶发） | — | t3/fix-translation-guard-race | 12-15 | CI 绿 待合 #2336 |
@@ -113,7 +118,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架里外观设置不生效（点读框、Alt+T 一直实色）、语音页音量/语速滑条太短 | — | t3/reader-controls-appearance | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架阅读页控件合并：底部胶囊和右下角阅读菜单合成一套 | — | t3/shelf-reader-controls | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架网文阅读页 ✦ 点读与翻译设置做进右侧侧栏二级菜单，不再弹悬浮面板 | — | t3/reader-settings-submenu | 12-06 | 在做 |
-| 魚魚棟 · Claude | 点读卡顶部操作区重排、整句结构拆解改紧凑（游戏和书架共用） | — | t3/lookup-card-layout | 12-06 | 在做 |
 | 魚魚棟 · Claude | 「发现」书页导入书架 + 待读书（#1889）；哔哩轻小说正文「中文版没读到」修复（#1892）；去掉单独哔哩来源、作品等待页 / 作品页 / 配对卡 / 目录重排（#1900）；哔哩验证码后备（#1904） | — | t3/discover-book-import-flow、t3/linovelib-chapter-language、t3/discover-web-redesign、t3/linovelib-captcha | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架统一搜索 + 下载管理：书架搜索框同时搜本地、联网书源、自建书库，同一作品按来源/版本分组显示；点本地直接读、点联网直接导入，封面 iOS 式进度环，书架出现占位；工具栏下载管理器（并行、暂停/取消/重试、重启后恢复） | — | t3/unified-book-search（#1905 草稿，叠在 #1895 #1889 上）、t3/unified-book-downloads（#1906 草稿，叠在 #1905 上） | 12-06 | 等依赖合并 |
 | Codex | 排查剧情中按 Alt+T 返回标题、阅读层保留旧句 | — | t3/alt-t-input-isolation | 12-06 | 暂停：隔离桌面无法确认剧情画面，待可验证的现场或日志 |
@@ -135,6 +139,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 清理游戏绘制 MeguLit 文字的原生及页面残留，写回只留隐藏原文 | — | t3/remove-game-text-rendering | 12-11 | 等审 #2142 |
 | 魚魚棟 · Claude | Alt+T「学习」页和设置里的 Anki 制卡重排：连接状态一眼可见、一个按钮连上 Anki、高级项折叠、开关讲人话、按钮改毛玻璃胶囊；删掉早期 demo ToMe 的提及与专用路径（已有笔记类型和卡片不动） | — | t3/study-anki-redesign-remove-tome | 12-14 | 等 CI #2302 |
 | 魚魚棟 · Codex | Alt+T 菜单整体重做：十页信息结构重排（哪组在一起、常用在前、少用折叠）、短开关一行两个、开关控件重新设计、滑条/下拉/子标签/分组标题/保存条统一组件，中英日文案重写；给译文模糊程度、各层透明度、顶部胶囊外观留好位置 | — | t3/redesign-alt-t-menu | 12-15 | 等 CI #2358 |
+| 魚魚棟 · Claude | 多语言学习 E 段界面：启动框缺剧本提示、下载站检索结果、下载与清理两次确认、分步进度、试译与本地模型选择 | — | t3/study-language-source-ui-e | 12-15 | 等 CI #2399 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
@@ -144,7 +149,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 随 #2142 重编安装包内的 Unity Mono 文本插件并核对清单 | — | t3/rebuild-unity-text-2142 | 12-11 | 等 CI |
 | Codex | 第三轮引擎实机验收、原声与回想修复、scriptReading 实包回放、R4 坐标与 D2/D3 剧本入口 | — | t3/engine-game-validation | 12-13 | 等复审和 CI #2233 #2243 #2249 #2251 #2254 #2256，YU-RIS 离线回放中，实机暂停 |
 | 魚魚棟 · Claude | 游戏库默认改为「侧栏 + 主区」管理视图：左侧搜索/筛选/按最近游玩分组的紧凑列表，右侧最近货架 + 排序 + 统一尺寸封面网格，点侧栏直接看作品页；筛选条件胶囊、网格/列表切换、封面大小、分组方式、多栏筛选浮层 + 动态合集（统一库阶段 1；阶段 2 书进库+类型维度+右栏详情宿主 #2323、阶段 5 顶栏合成「作品库」#2330、阶段 3 收藏夹+卷册一张卡 #2345、阶段 4 右键菜单+多选批量 #2347 依次叠在上面） | #2317 #2323 #2330 #2345 #2347 | t3/game-library-steam-view | 12-14 | 待审 |
-| 魚魚棟 · Codex | 游戏顶部 MeguLit 胶囊：悬停展开有时只显示一半（拖窗口才恢复）修根因；胶囊重新设计；外观可调项进 Alt+T「外观」（大小、透明度、平时隐藏等，可按作品保存） | — | t3/reader-capsule-redesign | 12-15 | 在做 |
+| 魚魚棟 · Codex | 游戏顶部 MeguLit 胶囊：悬停展开有时只显示一半（拖窗口才恢复）修根因；胶囊重新设计；外观可调项进 Alt+T「外观」（大小、透明度、平时隐藏等，可按作品保存） | — | t3/reader-capsule-redesign t3/reader-capsule-appearance | 12-15 | 裁剪修复 #2359，外观设置草稿 #2394，等设计定稿 |
 | 魚魚棟 · Claude | 添加游戏可选 .bat/.cmd/.lnk 启动脚本：按脚本目录启动、不弹控制台、转区作用到脚本拉起的游戏，跟踪子进程认出真正的游戏进程 | — | t3/add-bat-launcher-support | 12-14 | 等 CI #2319 |
 | 魚魚棟 · Claude | 统一库详情页 A 方案：游戏和书共用 Steam 式头部（横幅、立体翻卡、主胶囊下拉、吸顶条、本机收藏），信息区+动态+右栏卡片（笔记、我的评价）叠在上面 #2334 | #2324 #2334 | t3/book-detail-grid-redesign t3/detail-activity | 12-14 | #2324 #2334 等 CI |
 | 魚魚棟 · Claude | 游戏库重新扫描清空作品的中文名等其他标题（详情页标题下中文名变空）：同一部作品重扫改为并入 | — | t3/library-rescan-keeps-names | 12-15 | #2327 等 CI |
@@ -156,3 +161,5 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | PR 上的 macOS 检查合成一个工作流、一台机器按改动跑需要的项，重推自动取消旧运行；触发路径按测试实际读到的文件收窄（main/发版照常验证） | — | t3/macos-ci-concurrency-paths | 12-15 | 在做 |
 | Codex | Godot Dialogic 封包与散装项目台词、角色和格式标签一致性 | — | t3/dialogic-packed-rows | 12-15 | #2237 已变基，格式标签回归与评审已处理，等 CI |
 | Codex | BGI 语音库与分段原声的可播放状态，保留其他引擎的原声匹配 | — | t3/bgi-voice-archive | 12-15 | #2232 已解冲突，分段可播放性回归与评审已处理，等 CI |
+| 魚魚棟 · Claude | 主窗口设计：标志改两行高刊头、第一行改安静菜单栏、主导航和作品条改无衬线（等店主定稿）；作品库字号落字阶；未安装方形封面重影；设置搜索移到左栏顶部；所有滑杆缩小菱形（含 Alt+T，统一 9px）；作品库在线结果去掉卡片套卡片 | #2391 #2393 | t3/main-window-topbar-type t3/library-square-cover-ghost t3/library-online-flat t3/settings-search-left t3/slider-thumb-smaller | 12-15 | 顶栏等店主看图；#2391 #2393 等 CI |
+| 魚魚棟 · Claude | 作品库筛选浮层改小：贴着搜索框的紧凑浮层，常用组展开、其余收起显示已选数，隐藏 0 计数、合并重复分组、长列表组内搜索/更多，已选条件标签可逐个移除 | — | t3/compact-library-filter-panel | 12-15 | 草稿 #2405，等 CI 和店主看图 |

@@ -1,0 +1,142 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-14 owner (Anki 复习页整体重排): the connected Anki review page on the 12-column grid of megulit-ui-design 「网格与版式」.
+   4 px unit (gaps 8 / 12 / 16 / 24 / 32 / 48), three type sizes (32 title, 14 text and controls, 12 notes and counts), counts in
+   tabular figures, groups split by space rather than rules. One deck picker (web/anki-deck-picker.js) and one 开始复习 capsule;
+   学习设置 folds under them, the rest sits in 「更多」. Controls use the glass capsule of remote-games.css .rg-cta.
+   The review card and its buttons are styled by several older layers (unify.css, grimoire*.css, controls-b.css with eight id
+   selectors), so these rules sit under ten. */
+html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#ah8):not(#ah9):not(#ah10) body{
+& .review-page #review-content>.review-card.anki-home{
+ --ah-gap:24px;--ah-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));
+ --ah-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));
+ --ah-edge:color-mix(in srgb,var(--mgc-ink) 18%,transparent);
+ position:relative;display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--ah-gap);row-gap:0;align-content:start;justify-items:start;text-align:left;
+ flex:0 0 auto!important;align-self:center;width:min(1056px,100%);margin:clamp(24px,8vh,96px) auto 24px!important;padding:48px!important;overflow:visible;
+ border:1px solid color-mix(in srgb,var(--mgc-ink) 10%,transparent)!important;border-radius:16px!important;
+ background:linear-gradient(165deg,color-mix(in srgb,var(--mgc-plate-2) 82%,transparent),color-mix(in srgb,var(--mgc-plate) 70%,transparent))!important;
+ -webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);
+ box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 8%,transparent),0 24px 56px -32px rgb(0 0 0 / .8)!important}
+& .review-page #review-content>.review-card.anki-home::before,& .review-page #review-content>.review-card.anki-home::after{content:none!important}
+& .review-card.anki-home>:is(.eyebrow,h2,p.muted){grid-column:1/-1;margin:0!important;padding:0!important}
+& .review-card.anki-home>.eyebrow{display:flex;align-items:center;gap:8px;font:600 12px/16px var(--mgc-ui)!important;letter-spacing:.08em;color:var(--mgc-ink-2)!important;text-transform:none}
+& .review-card.anki-home>.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:#5fbf7a;box-shadow:0 0 0 3px color-mix(in srgb,#5fbf7a 20%,transparent)}
+& .review-card.anki-home .ah-today{font-weight:400;letter-spacing:.04em;color:var(--mgc-ink-3)}
+& .review-card.anki-home .ah-today::before{content:"·";margin-right:8px}
+& .review-card.anki-home>h2{margin-top:8px!important;font:500 32px/40px var(--g-serif,serif)!important;letter-spacing:.02em;color:var(--mgc-ink)!important}
+& .review-card.anki-home>p.muted{grid-column:1/9;margin-top:8px!important;font:400 14px/24px var(--mgc-ui)!important;color:var(--mgc-ink-2)!important;max-width:none}
+
+/* deck picker (cols 1–6) · 开始复习 (cols 7–9) · 更多 (col 10) */
+& .review-card.anki-home>.ah-row{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;width:100%;margin-top:32px}
+& .review-card.anki-home .ah-deck{grid-column:1/7;width:100%;min-width:0}
+& .review-card.anki-home .ah-start{grid-column:7/10;width:100%}
+& .review-card.anki-home .ah-more{grid-column:10/11;justify-self:start}
+& :is(.review-card.anki-home .ah-start,.review-card.anki-home .ah-more,.adp-trigger){
+ display:inline-flex!important;align-items:center;justify-content:center;gap:8px;height:44px!important;min-height:44px!important;margin:0!important;
+ border:1px solid var(--ah-edge,color-mix(in srgb,var(--mgc-ink) 18%,transparent))!important;border-radius:999px!important;
+ background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent))!important;
+ -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);color:var(--mgc-ink)!important;font:600 14px/1 var(--mgc-ui)!important;letter-spacing:.02em;
+ box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 10px 28px rgb(0 0 0 / .22)!important;cursor:pointer;
+ transition:border-color var(--mgc-t),background-color var(--mgc-t),box-shadow var(--mgc-t),transform var(--mgc-t)!important}
+& :is(.review-card.anki-home .ah-start,.review-card.anki-home .ah-more,.adp-trigger)::before,& :is(.review-card.anki-home .ah-start,.review-card.anki-home .ah-more)::after{content:none!important}
+& :is(.review-card.anki-home .ah-start,.review-card.anki-home .ah-more,.adp-trigger):is(:hover,[aria-expanded=true]):not(:disabled){
+ border-color:color-mix(in srgb,var(--mgc-red) 55%,transparent)!important;
+ background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent))!important;
+ box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 12px 32px color-mix(in srgb,var(--mgc-red) 22%,transparent)!important}
+& :is(.review-card.anki-home .ah-start,.review-card.anki-home .ah-more,.adp-trigger):active:not(:disabled){transform:scale(.97)}
+& :is(.review-card.anki-home .ah-start,.review-card.anki-home .ah-more,.adp-trigger):focus-visible{outline:2px solid var(--mgc-red-ink)!important;outline-offset:3px}
+& .review-card.anki-home .ah-start{padding:0 24px!important;border-color:color-mix(in srgb,var(--mgc-red) 45%,transparent)!important;
+ background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 30%,transparent),color-mix(in srgb,var(--mgc-red) 14%,transparent))!important}
+& .review-card.anki-home .ah-start:disabled{opacity:.6;cursor:progress}
+& .review-card.anki-home .ah-count{min-width:24px;height:24px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;
+ font:600 12px/1 var(--mgc-ui);font-variant-numeric:tabular-nums lining-nums;background:color-mix(in srgb,var(--mgc-ink) 14%,transparent);color:var(--mgc-ink)}
+& .review-card.anki-home .ah-count[hidden]{display:none}
+& .review-card.anki-home .ah-more{width:44px!important;min-width:44px!important;padding:0!important}
+& .review-card.anki-home .ah-more i{display:block;width:4px;height:4px;border-radius:50%;background:currentColor;box-shadow:-8px 0 0 currentColor,8px 0 0 currentColor}
+
+/* the picker's trigger: the deck's own name, its parents dimmed before it */
+& .adp{position:relative;display:block;width:100%}
+& .adp-trigger{width:100%!important;justify-content:flex-start!important;padding:0 44px 0 20px!important;font-weight:500!important;text-align:left;position:relative}
+& .adp-value{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;white-space:nowrap}
+& .adp-value b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+& .adp-trail{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--mgc-ink-3);font-weight:400}
+& .adp-chev{position:absolute;right:20px;top:50%;width:8px;height:8px;margin-top:-6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.7;transition:transform var(--mgc-t),margin var(--mgc-t)}
+& .adp-trigger[aria-expanded=true] .adp-chev{transform:rotate(-135deg);margin-top:-2px}
+& .adp-mark{flex:none;display:block;width:auto;height:14px;user-select:none;filter:drop-shadow(0 0 4px rgba(208,91,52,.35))}
+
+/* the glass popup shared by the deck tree and 「更多」 */
+& .adp-pop{position:fixed;z-index:2147483000;display:flex;flex-direction:column;gap:4px;padding:8px;box-sizing:border-box;overflow:hidden;
+ border:1px solid color-mix(in srgb,var(--mgc-ink) 18%,transparent);border-radius:16px;
+ background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-plate) 82%,transparent),color-mix(in srgb,var(--mgc-plate) 70%,transparent));
+ -webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5);
+ box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 14%,transparent),0 16px 40px rgb(0 0 0 / .36);color:var(--mgc-ink);font:400 14px/20px var(--mgc-ui);
+ animation:adp-in .16s var(--mgc-ease) both}
+@keyframes adp-in{from{opacity:0;transform:translateY(-4px)}}
+& .adp-search{flex:none;width:100%;height:36px;box-sizing:border-box;margin:0 0 4px;padding:0 16px;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border-radius:999px!important;
+ background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:400 14px/1 var(--mgc-ui)!important;outline:none;box-shadow:none!important}
+& .adp-search:is(:focus,:focus-visible){outline:none!important;border-color:color-mix(in srgb,var(--mgc-red) 55%,transparent)!important;box-shadow:none!important}
+& .adp-head,& .adp-row{display:grid;grid-template-columns:24px minmax(0,1fr) 48px 48px;align-items:center;column-gap:8px}
+& .adp-head{flex:none;padding:0 12px;height:20px;font:600 12px/20px var(--mgc-ui);color:var(--mgc-ink-3);letter-spacing:.04em}
+& .adp-head span{text-align:right}
+& .adp-list{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0;scrollbar-width:thin}
+& .adp-list [role=group]{display:contents}
+& .adp-pin{display:contents}
+& .adp-pin+.adp-row{margin-top:12px}
+& .adp-row{min-height:36px;padding:0 12px 0 calc(12px + var(--d,0) * 16px);border-radius:8px;cursor:pointer;outline:none;user-select:none}
+& .adp-row:is(:hover,:focus-visible){background:color-mix(in srgb,var(--mgc-red) 16%,transparent)}
+& .adp-row[aria-selected=true]{background:color-mix(in srgb,var(--mgc-ink) 10%,transparent)}
+& .adp-row[aria-selected=true] .adp-name{font-weight:700}
+& .adp-row:focus-visible{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-red) 60%,transparent)}
+& .adp-name{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+& .adp-twist{all:unset;box-sizing:border-box;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--mgc-ink-2);cursor:pointer}
+& button.adp-twist::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--mgc-t)}
+& .adp-row[aria-expanded=true]>button.adp-twist::before{transform:rotate(45deg)}
+& button.adp-twist:hover{background:color-mix(in srgb,var(--mgc-ink) 10%,transparent);color:var(--mgc-ink)}
+& .adp-n{text-align:right;font:600 12px/20px var(--mgc-ui);font-variant-numeric:tabular-nums lining-nums}
+& .adp-due{color:#7fc79a}& .adp-new{color:#7ba7e0}
+& .adp-n.zero{color:var(--mgc-ink-3);font-weight:400;opacity:.6}
+& .adp-none{margin:0;padding:12px;color:var(--mgc-ink-3);font-size:12px}
+& .adp-menu{gap:0}
+& .adp-menu>button{all:unset;box-sizing:border-box;display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;cursor:pointer;font:400 14px/20px var(--mgc-ui);color:var(--mgc-ink)}
+& .adp-menu>button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--mgc-red) 18%,transparent)}
+& .adp-menu>button:disabled{opacity:.5;cursor:progress}
+
+/* 学习设置: a fold under the main row; label | control in two column spans, values in tabular figures */
+& .review-card.anki-home>.ah-settings{grid-column:1/-1;display:block;width:100%;margin-top:24px;padding:0;border:0;background:none}
+& .review-card.anki-home>.ah-settings>summary{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 0;list-style:none;cursor:pointer;
+ font:500 14px/20px var(--mgc-ui);color:var(--mgc-ink-2);border-radius:8px}
+& .review-card.anki-home>.ah-settings>summary::-webkit-details-marker{display:none}
+& .review-card.anki-home>.ah-settings>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-4px;transition:transform var(--mgc-t),margin var(--mgc-t)}
+& .review-card.anki-home>.ah-settings[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+& .review-card.anki-home>.ah-settings>summary:hover{color:var(--mgc-ink)}
+& .review-card.anki-home>.ah-settings>summary:focus-visible{outline:2px solid var(--mgc-red-ink);outline-offset:2px}
+& .review-card.anki-home .ah-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--ah-gap);row-gap:12px;align-items:center;margin-top:16px}
+& .review-card.anki-home .ah-label{grid-column:1/4;font:400 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink-2)!important;margin:0!important}
+& .review-card.anki-home :is(.ah-step,.ah-seg){grid-column:4/10;justify-self:start}
+& .review-card.anki-home .ah-step{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 4px;border-radius:999px;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent);
+ background:color-mix(in srgb,var(--mgc-ink) 5%,transparent)}
+& .review-card.anki-home .ah-step button,& .review-card.anki-home .ah-seg button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--mgc-ink-2);font:500 14px/1 var(--mgc-ui)}
+& .review-card.anki-home .ah-step button{width:28px;height:28px;border-radius:50%}
+& .review-card.anki-home .ah-step button:hover{background:color-mix(in srgb,var(--mgc-red) 20%,transparent);color:var(--mgc-ink)}
+& .review-card.anki-home .ah-step input{all:unset;box-sizing:border-box;width:64px;height:28px;text-align:right;padding:0 8px;font:600 14px/28px var(--mgc-ui);font-variant-numeric:tabular-nums lining-nums;color:var(--mgc-ink)}
+& .review-card.anki-home .ah-step input:disabled{color:var(--mgc-ink-3)}
+& .review-card.anki-home .ah-step:focus-within{border-color:color-mix(in srgb,var(--mgc-red) 55%,transparent)}
+& .review-card.anki-home .ah-seg{display:inline-flex;gap:4px;padding:4px;height:36px;box-sizing:border-box;border-radius:999px;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent);background:color-mix(in srgb,var(--mgc-ink) 5%,transparent)}
+& .review-card.anki-home .ah-seg button{height:26px;padding:0 12px;border-radius:999px;font-size:12px}
+& .review-card.anki-home .ah-seg button[aria-checked=true]{background:color-mix(in srgb,var(--mgc-red) 28%,transparent);color:var(--mgc-ink)}
+& .review-card.anki-home .ah-seg button:hover:not([aria-checked=true]){color:var(--mgc-ink)}
+& .review-card.anki-home :is(.ah-step button,.ah-seg button):focus-visible{outline:2px solid var(--mgc-red-ink);outline-offset:1px}
+& .review-card.anki-home .ah-note{grid-column:4/13;margin:-4px 0 0!important;font:400 12px/16px var(--mgc-ui)!important;color:var(--mgc-ink-3)!important}
+& .review-card.anki-home .ah-break{grid-column:1/-1;height:0}& .review-card.anki-home .ah-note:empty{display:none}
+}
+@media (max-width:900px){
+ html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#ah8):not(#ah9):not(#ah10) body{
+ & .review-page #review-content>.review-card.anki-home{grid-template-columns:repeat(6,minmax(0,1fr));padding:32px!important;--ah-gap:16px}
+ & .review-card.anki-home .ah-deck{grid-column:1/-1}
+ & .review-card.anki-home .ah-start{grid-column:1/5;margin-top:12px!important}
+ & .review-card.anki-home .ah-more{grid-column:5/6;margin-top:12px!important}
+ & .review-card.anki-home>p.muted{grid-column:1/-1}
+ & .review-card.anki-home .ah-label{grid-column:1/-1}
+ & .review-card.anki-home :is(.ah-step,.ah-seg),& .review-card.anki-home .ah-note{grid-column:1/-1}
+ & .review-card.anki-home .ah-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+}
+@media (prefers-reduced-motion:reduce){.adp-pop{animation:none}}
