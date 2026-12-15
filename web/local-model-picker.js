@@ -136,6 +136,7 @@ const portOf = origin => { try { const u = new URL(origin); return u.port || (u.
 /* the rows of the built-in runtime: the recommendation's order (the best first), each with what it needs and whether it fits */
 export function builtinRows(advice, status) {
   const files = new Map((status?.models || []).map(m => [m.id, m]));
+  if (advice?.direction && !advice.choices?.length) return [];
   if (advice?.choices?.length) return advice.choices.map(c => ({ ...c, installed: files.get(c.id)?.installed ?? c.installed, job: files.get(c.id)?.job || null, best: c.id === advice.best }));
   /* no reading of this computer: the catalog with its own figures, no verdict */
   return (status?.models || []).map(m => ({ id: m.id, name: m.label, model: m.label, quant: '', sizeGB: m.size, vramGB: m.vram, installed: m.installed, job: m.job, tier: null }));
@@ -160,7 +161,21 @@ export function runtimeRows(found) {
   return { suitable: order(rows.filter(r => r.template)), others: order(rows.filter(r => !r.template)) };
 }
 
-export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast = () => {}, providers = {}, save, onChange = () => {}, onStatus = () => {} }) {
+// A script may lack either track or both. The deployment and the recommendation
+// always use the same verified source and the same missing targets, never a line.
+export function studyModelPicker(api, { sourceLanguage, targets }) {
+  const pair = { sourceLanguage, targets: [...targets] };
+  return {
+    advice: fresh => api('model_advice', { purpose: 'translate', fresh, ...pair }),
+    deploy: (id, source) => api('study_model', { operation: 'deploy', id, source, ...pair, confirmed: true }),
+    trial: () => api('study_model', { operation: 'try-provider', ...pair, confirmed: true }),
+    status: token => api('study_model', { operation: 'status', token }),
+    cancel: token => api('study_model', { operation: 'cancel', token })
+  };
+}
+export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast = () => {}, providers = {}, save, onChange = () => {}, onStatus = () => {}, study }) {
+  const guided = study && studyModelPicker(api, study);
+  let deployment = null;
   const w = W[locale] || W.zh, tx = v => (v && (v[locale] || v.zh)) || '';
   const provider = form.elements.namedItem('provider'), model = form.elements.namedItem('model'), base = form.elements.namedItem('baseUrl'), prompt = form.elements.namedItem('localPrompt');
   let status = null, advice = null, adviceAsked = false, adviceLoading = false, found = null, foundFor = '', checking = false, more = false, pendingUse = '', timer = 0, gone = false, ask = 0;
@@ -176,12 +191,24 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   /* ---------- reading ---------- */
   async function refreshStatus() {
     try { status = await api('model_status'); } catch { status = null; }
+    if (deployment && !gone) {
+      const active = deployment;
+      try {
+        const result = await guided.status(active.token);
+        if (gone || deployment !== active) return;
+        study.onProgress?.(result);
+        if (['ready', 'failed', 'cancelled', 'unknown'].includes(result.status)) {
+          deployment = null;
+          if (result.status === 'ready') study.onApplied?.(result);
+        }
+      } catch { if (deployment === active) deployment = null; toast(w.failed); }
+    }
     if (!gone) { onStatus(status); paint(); }
     if (!gone && pendingUse && status?.models?.some(m => m.id === pendingUse && m.installed)) { const id = pendingUse; pendingUse = ''; useBuiltin(id); }
   }
   async function loadAdvice(fresh = false) {
     adviceAsked = true; adviceLoading = true;
-    try { advice = await api('model_advice', { purpose: 'translate', fresh }); } catch { advice = null; }
+    try { advice = guided ? await guided.advice(fresh) : await api('model_advice', { purpose: 'translate', fresh }); } catch { advice = null; }
     adviceLoading = false;
     if (!gone) paint();
   }
@@ -201,12 +228,23 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   }
   function tick() {
     clearTimeout(timer); if (gone || !panel.isConnected) return;
-    const busy = status?.runtime?.job?.state === 'downloading' || status?.runtime?.starting || (status?.models || []).some(m => m.job?.state === 'downloading');
+    const busy = deployment || status?.runtime?.job?.state === 'downloading' || status?.runtime?.starting || (status?.models || []).some(m => m.job?.state === 'downloading');
     timer = setTimeout(async () => { if (!panel.hidden && runtime() === 'builtin') await refreshStatus(); tick(); }, busy ? 1200 : 5000);
   }
 
   /* ---------- choosing ---------- */
+  async function guidedUse(id) {
+    if (deployment) return;
+    try {
+      const result = await guided.deploy(id, source());
+      if (gone) return;
+      study.onProgress?.(result);
+      if (result.token) deployment = result;
+    } catch { toast(w.failed); }
+    await refreshStatus(); tick();
+  }
   async function useBuiltin(id) {
+    if (guided) return guidedUse(id);
     const row = builtinRows(advice, status).find(r => r.id === id);
     const next = row?.template === 'chat' ? 'llamacpp' : 'sakura';
     if (provider.value !== next) set(provider, next);
@@ -221,6 +259,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
     await refreshStatus();
   }
   async function getBuiltin(id) {
+    if (guided) return guidedUse(id);
     try {
       if (!status?.runtime?.installed && status?.runtime?.job?.state !== 'downloading' && !status?.runtime?.external) await api('runtime_download', {});
       await api('model_download', { id, source: source() });
@@ -316,7 +355,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
       if (!adviceAsked) loadAdvice(false);
       hint.textContent = advice ? tx(advice.headline) || tx(advice.reason) : adviceLoading ? w.detecting : adviceAsked ? w.detectFailed : '';
       hint.dataset.tone = advice && (advice.cloud || !advice.best) ? 'warn' : '';
-      const rows = builtinRows(advice, status);
+      const rows = guided && !advice ? [] : builtinRows(advice, status);
       const running = s?.running ? s.modelId : '';
       const current = rows.some(x => x.id === model.value) ? model.value : running;
       const [first, rest] = splitRows(rows, current);
@@ -353,6 +392,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
     if (act === 'more') { more = !more; paint(); return; }
     if (act === 'use') return useBuiltin(b.dataset.id);
     if (act === 'get') return getBuiltin(b.dataset.id);
+    if (act === 'cancel' && deployment?.id === b.dataset.id) { await guided.cancel(deployment.token); return refreshStatus(); }
     if (act === 'cancel') { if (pendingUse === b.dataset.id) pendingUse = ''; try { await api('model_cancel', { id: b.dataset.id }); } catch { /* it has stopped already */ } return refreshStatus(); }
     if (act === 'pick') return useNamed(b.dataset.name);
     if (act === 'auto') { if (prompt) set(prompt, 'auto'); try { await save(); } catch { toast(w.failed); } paint(); return; }
@@ -367,7 +407,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   let typing = 0; base?.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { if (runtime() && runtime() !== 'builtin') listRuntime(); }, 600); });
   refreshStatus().then(tick);
   if (runtime() && runtime() !== 'builtin') listRuntime();
-  for (const r of ['ollama', 'lmstudio']) if (r !== runtime()) probe(r);
+  if (!guided) for (const r of ['ollama', 'lmstudio']) if (r !== runtime()) probe(r);
   paint();
   return { paint, refresh, probes, destroy() { gone = true; clearTimeout(timer); clearTimeout(typing); } };
 }

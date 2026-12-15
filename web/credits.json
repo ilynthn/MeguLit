@@ -28,6 +28,7 @@
    "items": [
     {"name": "Tauri · Wry", "note": {"zh": "桌面外壳", "en": "Desktop shell", "ja": "デスクトップシェル"}, "match": ["Tauri"], "url": "https://github.com/tauri-apps/tauri"},
     {"name": "Serde", "match": ["Serde"], "url": "https://github.com/serde-rs/serde"},
+    {"name": "franc-min · trigram-utils · n-gram · collapse-white-space", "by": "Titus Wormer & contributors", "note": {"zh": "离线识别剧本对白的语言 · MIT", "en": "Offline language detection for dialogue · MIT", "ja": "台詞の言語をオフラインで判定 · MIT"}, "match": ["franc-min", "trigram-utils", "n-gram", "collapse-white-space"], "url": "https://github.com/wooorm/franc"},
     {"name": "sax-js", "by": "Isaac Z. Schlueter & contributors", "note": {"zh": "解析 WebDAV 文件列表和 OPDS 书目的 XML 响应 · BlueOak-1.0.0", "en": "XML parser for WebDAV file listings and OPDS catalogs · BlueOak-1.0.0", "ja": "WebDAV のファイル一覧と OPDS カタログに使う XML パーサー · BlueOak-1.0.0"}, "match": ["sax-js"], "url": "https://github.com/isaacs/sax-js"},
     {"name": "OPDS · Anansi Project · Komga · LANraragi", "note": {"zh": "自建书库使用这些项目公开的目录、搜索和分页阅读规范", "en": "Public catalog, search, and page streaming specifications for self-hosted libraries", "ja": "自宅の書庫との連携に使うカタログ・検索・ページ配信の公開仕様"}, "match": ["[OPDS catalogs]", "[page streaming extension 1.2]", "[Komga REST API]", "[LANraragi API]"]},
     {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "书架里的 PDF 阅读器", "en": "The PDF reader in the bookshelf", "ja": "本棚の PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
@@ -47,7 +48,8 @@
     {"name": "numpy", "match": ["numpy"], "url": "https://github.com/numpy/numpy"},
     {"name": "ONNX Runtime", "by": "Microsoft", "match": ["ONNX Runtime"], "url": "https://github.com/microsoft/onnxruntime"},
     {"name": "llama.cpp", "by": "ggml-org", "note": {"zh": "本地翻译模型", "en": "Local translation models", "ja": "ローカル翻訳モデル"}, "url": "https://github.com/ggml-org/llama.cpp"},
-    {"name": "Sakura-GalTransl", "by": "SakuraLLM", "note": {"zh": "Galgame 本地翻译模型", "en": "Local galgame translation models", "ja": "ギャルゲー向けローカル翻訳モデル"}, "url": "https://github.com/SakuraLLM/SakuraLLM"},
+    {"name": "Qwen3 8B GGUF", "by": "Qwen", "match": ["Qwen3 8B GGUF"], "note": {"zh": "多语言本地翻译模型", "en": "Local multilingual translation model", "ja": "多言語ローカル翻訳モデル"}, "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF"},
+    {"name": "Sakura-GalTransl", "by": "SakuraLLM", "match": ["Sakura / Sakura-GalTransl / GalTransl"], "note": {"zh": "Galgame 本地翻译模型", "en": "Local galgame translation models", "ja": "ギャルゲー向けローカル翻訳モデル"}, "url": "https://github.com/SakuraLLM/SakuraLLM"},
     {"name": "FFmpeg", "note": {"zh": "语音处理", "en": "Voice processing", "ja": "音声処理"}, "url": "https://github.com/FFmpeg/FFmpeg"},
     {"name": "zstd", "note": {"zh": "解包压缩数据", "en": "Compressed archive data", "ja": "アーカイブの圧縮データ"}, "match": ["zstd"], "url": "https://github.com/facebook/zstd"},
     {"name": "WinCDEmu", "by": "Sysprogs", "note": {"zh": "光盘镜像挂载", "en": "Disc image mounting", "ja": "ディスクイメージのマウント"}, "match": ["WinCDEmu"], "url": "https://github.com/sysprogs/WinCDEmu"},

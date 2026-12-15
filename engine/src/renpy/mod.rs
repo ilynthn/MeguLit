@@ -19,6 +19,7 @@ struct Say {
     id: String,
     original: String,
     original_who: Option<String>,
+    caption: bool,
     args: fields::Args,
     audio: Option<fields::Voice>,
 }
@@ -87,15 +88,25 @@ impl Document {
     }
 }
 
-fn locale(name: &str) -> Option<&'static str> {
-    match name.to_ascii_lowercase().as_str() {
-        "ja" | "jp" | "japanese" | "日本語" => Some("ja"),
-        "en" | "english" => Some("en"),
-        "ko" | "korean" => Some("ko"),
-        "zh_cn" | "zh-hans" | "schinese" | "simplified_chinese" | "chinese" | "chinesesimple" => Some("zh-Hans"),
-        "zh_tw" | "zh-hant" | "tchinese" | "traditional_chinese" => Some("zh-Hant"),
-        _ => None,
-    }
+// Only a translate declaration names a track. The folder, interface,
+// character names and voice files are not evidence of a dialogue language.
+fn locale(name: &str) -> Option<String> {
+    static ALIASES: std::sync::LazyLock<HashMap<String,String>> = std::sync::LazyLock::new(|| {
+        let groups: HashMap<String,Vec<String>> = serde_json::from_str(
+            include_str!("../../../services/original-engines/renpy-languages.json")
+        ).expect("Ren'Py translation aliases");
+        let mut aliases = HashMap::new();
+        for (code, names) in groups {
+            for key in names { aliases.insert(key,code.clone()); }
+            aliases.insert(code.to_ascii_lowercase(),code);
+        }
+        aliases
+    });
+    if name.is_empty() || name.eq_ignore_ascii_case("none") { return None; }
+    let key = name.to_ascii_lowercase().replace('_', "-");
+    // Keep unrecognized tracks distinct until the service can observe their
+    // text. A project-defined name must never become a language declaration.
+    Some(ALIASES.get(&key).cloned().unwrap_or_else(||format!("?{name}")))
 }
 
 fn color(value: &str) -> Option<String> {
@@ -231,10 +242,9 @@ struct Details {
 #[derive(Default)]
 struct Track {
     ids: HashMap<String, Option<String>>,
-    pairs: HashMap<(String, String), Option<String>>,
     sources: HashMap<(String, String), Option<String>>,
+    pairs: HashMap<(String, String), Option<String>>,
     id_details: HashMap<String,Option<Details>>,
-    pair_details: HashMap<(String,String),Option<Details>>,
 }
 
 fn remember<K: std::hash::Hash + Eq, V:Clone+PartialEq>(map: &mut HashMap<K, Option<V>>, key: K, item: &V) {
@@ -246,45 +256,49 @@ impl Track {
     fn put(&mut self, s: Say, rich:bool) {
         // A translation unit may supply its own character and voice.
         // Keep conflicting metadata unknown without losing a unique text.
-        let original_who=s.original_who.unwrap_or_else(||s.who.clone());
+        if s.id.is_empty() {return;}
+        if !s.original.is_empty() {
+            let who=s.original_who.unwrap_or_else(||s.who.clone());
+            let pair=(who,s.original);
+            remember(&mut self.sources, pair.clone(), &s.id);
+            remember(&mut self.pairs, pair, &s.text);
+        }
         if rich {
             let details=Details {who:s.who,voice:s.audio,args:s.args};
-            if !s.id.is_empty() {remember(&mut self.id_details,s.id.clone(),&details);}
-            if !s.original.is_empty() {remember(&mut self.pair_details,(original_who.clone(),s.original.clone()),&details);}
+            remember(&mut self.id_details,s.id.clone(),&details);
         }
-        if !s.id.is_empty() { remember(&mut self.ids, s.id, &s.text); }
-        if !s.original.is_empty() { remember(&mut self.pairs, (original_who, s.original), &s.text); }
-    }
-    fn details(&self,s:&Say,text:&str)->Option<&Details> {
-        if self.ids.get(&s.id).and_then(Option::as_deref)==Some(text) {
-            return self.id_details.get(&s.id)?.as_ref();
-        }
-        let pair=(s.who.clone(),s.text.clone());
-        if self.pairs.get(&pair)?.as_deref()!=Some(text) {return None;}
-        self.pair_details.get(&pair)?.as_ref()
-    }
-    fn put_renamed(&mut self, s: &Say, rich:bool) {
-        if !s.original.is_empty() {
-            let who=s.original_who.as_ref().unwrap_or(&s.who);
-            remember(&mut self.sources, (who.clone(), s.original.clone()), &s.id);
-        }
-        self.put(s.clone(),rich);
+        remember(&mut self.ids, s.id, &s.text);
     }
     fn renamed(&self, s: &Say) -> Option<&str> {
         let key = (s.who.clone(), s.text.clone());
-        let id = self.sources.get(&key)?.as_deref()?;
-        if id.is_empty() || (!s.id.is_empty() && s.id != id) { return None; }
-        let text = self.pairs.get(&key)?.as_deref()?;
-        (self.ids.get(id)?.as_deref()? == text).then_some(text)
+        if self.sources.get(&key)?.as_deref()? != s.id { return None; }
+        self.get(s)
     }
     fn get(&self, s: &Say) -> Option<&str> {
-        self.ids.get(&s.id).and_then(Option::as_deref).or_else(|| {
-            self.pairs.get(&(s.who.clone(), s.text.clone())).and_then(Option::as_deref)
-        })
+        self.ids.get(&s.id).and_then(Option::as_deref)
+    }
+    fn alternative(&self, s: &Say) -> Option<&str> {
+        if !s.id.is_empty() { return self.get(s); }
+        // Several units may repeat the same line and agree on its text,
+        // without providing a unique id for speaker and voice metadata.
+        self.pairs.get(&(s.who.clone(),s.text.clone()))?.as_deref()
     }
 }
 
-type Strings = BTreeMap<String, HashMap<String, String>>;
+// Recover an absent or stale id only when no local track recognizes it.
+// A conflicting id is still a known id: never override it by matching text.
+fn identify(s: &Say, tracks: &Tracks, renamed_ja: &Track) -> Option<String> {
+    let pair = (s.who.clone(), s.text.clone());
+    let mut ids = tracks.values().filter_map(|t|t.sources.get(&pair));
+    let Some(first) = ids.next() else {
+        // A changed id is only recoverable inside the matching script.
+        if !s.id.is_empty() { return None; }
+        return renamed_ja.sources.get(&pair)?.clone();
+    };
+    if ids.all(|id|id == first) { first.clone() } else { None }
+}
+
+type Strings = BTreeMap<String, HashMap<String, Option<String>>>;
 type Tracks = BTreeMap<String, Track>;
 
 fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, strings: &Strings,
@@ -301,7 +315,12 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
         }
     }
     let base_jp = kana > 0 && kana * 2 >= total;
-    let japanese = |raw: &str| strings.get("ja").and_then(|m| m.get(raw)).map(String::as_str);
+    let japanese = |raw: &str| strings.get("ja")?.get(raw)?.as_deref();
+    let menu_tracks = |raw: &str| strings.iter().filter_map(|(tag,map)| {
+        if tag=="ja" {return None;}
+        let value=txt(map.get(raw)?.as_deref()?)?;
+        Some((tag.clone(),value.text))
+    }).collect();
     let mut script = Script { name: name.clone(), active: true, ..Default::default() };
     let mut voice = None;
     let mut after = -1;
@@ -321,15 +340,21 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                     kind: Some(Kind::Comment), text, ..Default::default()
                 });
             }
-            Event::Say(s) => {
+            Event::Say(mut s) => {
                 let base_audio=voice.take();
-                let jp = if base_jp { Some(s.text.as_str()) } else {
+                if !s.caption && (s.id.is_empty() ||
+                    (!tracks.values().any(|t|t.ids.contains_key(&s.id)) && renamed_ja.renamed(&s).is_none())) {
+                    s.id=identify(&s,tracks,renamed_ja).unwrap_or_default();
+                }
+                let translated = if base_jp { None } else if s.caption { japanese(&s.text) }
+                else if s.id.is_empty() { None } else {
                     ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
                 };
-                let localized=fields && !base_jp;
+                let primary = translated.unwrap_or(&s.text);
+                let localized=fields && translated.is_some() && !s.caption;
                 let details=if localized {
                     let track=ja.filter(|t|t.get(&s).is_some()).unwrap_or(renamed_ja);
-                    jp.and_then(|text|track.details(&s,text))
+                    track.id_details.get(&s.id).and_then(Option::as_ref)
                 } else {None};
                 // Conflicting translations may agree on their text but not
                 // on the speaker or audio. Do not fall back to the base tag.
@@ -339,9 +364,8 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 let args=details.map_or(&s.args,|d|&d.args);
                 if fields {
                     let extend=who=="extend" && !declarations.contains_key("extend");
-                    previous=jp.filter(|_|!ambiguous)
-                        .and_then(|text|fields::Delivery::next(previous.take(),who,text,args,extend));
-                    if jp.is_none() {continue;}
+                    previous=if ambiguous {None}
+                        else {fields::Delivery::next(previous.take(),who,primary,args,extend,translated.is_some())};
                 }
                 let missing_origin=fields && previous.is_none();
                 let who=if missing_origin {"?"} else {previous.as_ref().map_or(who,|d|&d.who)};
@@ -349,13 +373,13 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 let actor=declarations.get(if who.starts_with('=') {"name_only"} else {key});
                 let properties=previous.as_ref().and_then(|d|fields::properties(actor,&d.args));
                 let attrs=properties.as_deref();
-                let text=previous.as_ref().map(|d|d.text.as_str()).or(jp);
+                let text=previous.as_ref().map_or(primary,|d|d.text.as_str());
                 let mode=windows.get(key).copied().unwrap_or_else(|| (key=="narrator" || key.starts_with('=')).then_some(false));
                 let layout=mode.filter(|&nvl| !nvl || nvl_empty)
                     .and_then(|nvl|gui.layout(nvl,cast.get(key)==Some(&None)));
                 let cleared=nvl_empty;
                 if mode!=Some(false) {nvl_empty=false;}
-                let Some(mut line) = text.and_then(|body|txt(&fields::affixes(body,attrs,false))) else { continue; };
+                let Some(mut line) = txt(&fields::affixes(text,attrs,false)) else { continue; };
                 line.layout=layout;
                 line.window=mode.map(|nvl| crate::model::MessageWindow {
                     kind:Some(if nvl {"nvl"} else {"adv"}.into()), ..Default::default()
@@ -363,12 +387,20 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 if !who.is_empty() && !who.starts_with('=') && (!fields || source::ident(who)) {
                     line.speaker_id=Some(who.to_owned());
                 }
-                if jp != Some(&s.text) {
-                    if let Some(raw) = txt(&s.text) { line.aliases.push(raw.text); }
+                line.lang=Some(if translated.is_some() {"ja"} else {"und"}.into());
+                if translated.is_some() {
+                    if let Some(raw)=txt(&s.text) {
+                        if raw.text!=line.text { line.aliases.push(raw.text.clone()); }
+                        line.source_text=Some(raw.text);
+                    }
                 }
-                for (tag, track) in tracks {
-                    if tag == "ja" { continue; }
-                    if let Some(alt) = track.get(&s).and_then(txt) { line.langs.insert(tag.clone(), alt.text); }
+                if s.caption {
+                    line.langs=menu_tracks(&s.text);
+                } else {
+                    for (tag, track) in tracks {
+                        if tag == "ja" { continue; }
+                        if let Some(alt) = track.alternative(&s).and_then(txt) { line.langs.insert(tag.clone(), alt.text); }
+                    }
                 }
                 let speaker=cast.get(who);
                 let label=speaker.and_then(|v|v.as_deref()).or_else(||who.strip_prefix('='));
@@ -376,14 +408,14 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 let supplied=declared.and_then(|name|fields::literal(name));
                 let raw_name=if declared.is_some() {supplied.as_deref()} else {label};
                 let name_line=raw_name.and_then(|name| {
-                    let name=if fields && !base_jp {japanese(name).unwrap_or(name)} else {name};
+                    let name=if localized {japanese(name).unwrap_or(name)} else {name};
                     txt(&fields::affixes(name,attrs,true))
                 }).filter(|r|r.refs.is_empty());
                 let name_color=name_line.as_ref().and_then(|r|match r.colors.as_slice() {
                     [span] if span.start==0 && span.end==r.text.encode_utf16().count()=>Some(span.color.clone()),
                     _=>None,
                 });
-                line.speaker=name_line.map(|r|if base_jp || fields {r.text}
+                line.speaker=name_line.map(|r|if translated.is_none() || fields {r.text}
                     else {japanese(&r.text).unwrap_or(&r.text).to_owned()});
                 let narration=declared.map_or_else(||
                     who.is_empty() || speaker==Some(&None) || (fields && who=="narrator" && speaker.is_none()),
@@ -415,10 +447,12 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 previous=None;
                 partial|=menu_set.is_some();
                 let options: Vec<_> = items.into_iter().filter_map(|Arm{label:raw,target,condition,selection}| {
-                    let primary = if base_jp { Some(raw.as_str()) } else { japanese(&raw) };
-                    let Some(label) = primary.and_then(txt) else { partial = true; return None; };
+                    let translated = if base_jp { None } else { japanese(&raw) };
+                    let Some(label) = txt(translated.unwrap_or(&raw)) else { partial = true; return None; };
                     if !label.refs.is_empty() {partial=true;return None;}
                     let mut option = ChoiceOption {text:label.text,target,..Default::default()};
+                    option.lang=Some(if translated.is_some() {"ja"} else {"und"}.into());
+                    if translated.is_some() {option.source_text=txt(&raw).map(|r|r.text);}
                     if fields {
                         option.target_kind=option.target.as_ref().map(|_|"label");
                         option.conditional=condition.is_some() || menu_set.is_some();
@@ -431,10 +465,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                         option.readings=label.readings;
                         option.ruby=label.ruby;
                     }
-                    for (tag, map) in strings {
-                        if tag == "ja" { continue; }
-                        if let Some(s) = map.get(&raw).and_then(|v| txt(v)) { option.langs.insert(tag.clone(), s.text); }
-                    }
+                    option.langs=menu_tracks(&raw);
                     Some(option)
                 }).collect();
                 if !options.is_empty() {
@@ -443,7 +474,8 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
             }
         }
     }
-    script.lines.iter().any(|r| matches!(r.kind, Some(Kind::Dialogue | Kind::Narration))).then_some(script)
+    let body=script.lines.iter().any(|r| matches!(r.kind, Some(Kind::Dialogue | Kind::Narration)));
+    (body || !script.choices.is_empty()).then_some(script)
 }
 
 pub fn parse(input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
@@ -478,13 +510,13 @@ fn parse_mode(mut input: impl BufRead, fields:bool) -> Result<Vec<Script>, Box<d
         let base = mirror.map(|(_, p)| p).unwrap_or(name);
         for (lang, say) in doc.translations {
             if let Some(tag) = locale(&lang) {
-                if tag == "ja" { renamed_ja.put_renamed(&say,fields); }
-                tracks.entry(base.into()).or_default().entry(tag.into()).or_default().put(say,fields);
+                if tag == "ja" { renamed_ja.put(say.clone(),fields); }
+                tracks.entry(base.into()).or_default().entry(tag).or_default().put(say,fields);
             }
         }
         for (lang, old, new) in doc.strings {
             if let Some(tag) = locale(&lang) {
-                if !new.is_empty() { strings.entry(tag.into()).or_default().insert(old, new); }
+                if !new.is_empty() { remember(strings.entry(tag).or_default(), old, &new); }
             }
         }
         if mirror.is_none() { people.extend(doc.declarations);cast.extend(doc.cast);windows.extend(doc.windows); files.insert(name.to_owned(), doc.events); }

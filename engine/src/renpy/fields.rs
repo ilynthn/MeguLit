@@ -237,12 +237,16 @@ pub(super) struct Delivery {
     pub who:String,
     pub text:String,
     pub args:Args,
+    translated:bool,
 }
 
 impl Delivery {
-    pub fn next(previous:Option<Self>,who:&str,text:&str,args:&Args,extend:bool)->Option<Self> {
-        if !extend {
-            return Some(Self {who:who.into(),text:text.into(),args:args.clone()});
+    pub fn next(previous:Option<Self>,who:&str,text:&str,args:&Args,extend:bool,translated:bool)->Option<Self> {
+        // Partial translations can switch tracks at any Say. Keep the new
+        // fragment without inheriting another track's text, speaker or style.
+        if !extend || previous.as_ref().is_some_and(|p|p.translated!=translated) {
+            let who=if extend {"?"} else {who};
+            return Some(Self {who:who.into(),text:text.into(),args:args.clone(),translated});
         }
         let mut combined=previous?;
         // Bound repeated expansion even on malformed or untrusted input.

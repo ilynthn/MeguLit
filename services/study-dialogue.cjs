@@ -23,7 +23,7 @@ function bind(reader, exe, profile) {
     const launch=reader.runtime?.launchChoice;
     hooks.studyBody=exe&&choice(reader) ? text=>{
       if (reader.runtime.launchChoice!==launch || reader.gal?.hooks!==hooks || !reader.active() || reader.gameId!==launch.id) return false;
-      const row=(hooks.scriptSync||reader.studyScript)?.languageRow?.(text,'body');
+      const row=require('./language-source.cjs').languageRow(reader,text,'body');
       if (!row || row.machine || row.filled) return false;
       // Native frames can end with a layout newline. Preserve internal spaces.
       const observed=String(text).trim().normalize('NFC');
@@ -67,8 +67,7 @@ function track(tracks, tag) {
 }
 function authored(reader, selected, text, role='body', fields) {
   const hooks = reader.gal?.hooks;
-  const sync = hooks?.scriptSync || reader.studyScript;
-  const row = sync?.languageRow(text, role, fields?.id, fields);
+  const row = require('./language-source.cjs').languageRow(reader,text,role,fields);
   const tracks = new Map();
   const add = (tag,value,source) => {
     tag = language(tag);
@@ -105,6 +104,10 @@ function authored(reader, selected, text, role='body', fields) {
 async function translate(reader, text, sourceLanguage, targetLanguage, current) {
   const prefs = reader.prefs();
   if (!sourceLanguage || !prefs.provider || prefs.enabled === false || !current()) return {state:'unverified'};
+  // Older dictionary-only saves could write the default provider without a
+  // corresponding translation profile. Do not promote that to consent.
+  if (prefs.provider==='google' && reader.folder && !Object.hasOwn(require('../core/json-file.cjs').read(
+    require('node:path').join(reader.folder,'translation-profiles.json'))||{},'google')) return {state:'unverified'};
   const options = resolveOptions({...prefs,sourceLanguage,targetLanguage,detached:true,
     translationPrompt:reader.workPrompt || '',gameMemory:reader.gameMemoryView?.()});
   reader.loadKeys();
@@ -132,13 +135,28 @@ function restore(reader, state) {
   return line && line.original === state.hookSource && line.hookSequence === state.hookSequence
     ? projection(state,line) : {...state,hookSource:''};
 }
-function needed(reader, selected, languages) {
+function needed(reader, selected, languages, sourceLanguage) {
   if (reader.studyNotice?.choice !== reader.runtime.launchChoice)
     reader.studyNotice = {choice:reader.runtime.launchChoice,asked:new Set()};
-  const wanted = languages.filter(l=>!reader.studyNotice.asked.has(l));
+  const source=language(sourceLanguage),key=target=>source+'>'+target;
+  const wanted = languages.filter(l=>!reader.studyNotice.asked.has(key(l)));
   if (!wanted.length) return;
-  for (const l of wanted) reader.studyNotice.asked.add(l);
-  reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified'});
+  for (const l of wanted) reader.studyNotice.asked.add(key(l));
+  reader.emit('study-language-needed',{id:selected.id,languages:wanted,status:'unverified',
+    sourceLanguage:source,targets:languages,mode:'learn'});
+}
+// A newly verified local table supersedes even an in-flight translation. Only
+// project the existing event again, without appending to the hook log or
+// advancing the script, and invalidate the old per-option request.
+function installed(reader,launch) {
+  if (!reader || reader.runtime?.launchChoice!==launch || reader.gameId!==launch.id || !reader.active()) return;
+  const hooks=reader.gal?.hooks,menu=reader.studyMenu,state=hooks?.state;
+  reader.studyTurn?.refresh?.();
+  if (menu && menu.launch===launch && menu.hooks===hooks && state?.hookChoices?.items?.length) {
+    reader.studyMenu=null;
+    const update={hookChoices:state.hookChoices,hookSequence:state.hookSequence};
+    reader.emit('reader-event',require('./study-choices.cjs').packet(reader,choice(reader),update));
+  }
 }
 function present(reader, message, selected) {
   if ('hookChoices' in message || reader.studyMenu) message=require('./study-choices.cjs').packet(reader,selected,message);
@@ -168,13 +186,18 @@ function present(reader, message, selected) {
   const original = message.hookSource, hookSequence = message.hookSequence;
   const publish = (top,bottom,displayLanguage=study) => {
     if (!current()) return;
+    if (turn.top) {top=turn.top;displayLanguage=study;}
+    if (turn.bottom) bottom=turn.bottom;
     const text = top?.text || '';
     const studyLine = {original,text,hookSequence,languages:selected.languages,displayLanguage,
       source:top?.source || '',state:top?.state || 'ready',assist:bottom};
     reader.studyLine = studyLine;
     /* Only the reader sees the projection. Game geometry, the hook cursor, log,
        evidence and audio references remain in the original coordinates. */
-    reader.emit('reader-event',projection(message,studyLine));
+    const frame=projection(message,studyLine);
+    if (turn.published && frame.hookChoices) delete frame.hookChoices;
+    turn.published=true;
+    reader.emit('reader-event',frame);
   };
   const project = () => {
     if (!current()) return;
@@ -182,7 +205,7 @@ function present(reader, message, selected) {
     const top = track(tracks,study), bottom = track(tracks,assist);
     if (top && bottom) { publish(top,bottom); return; }
     if (message.hookSourcePreview) { publish(top || {state:'pending'}, bottom || {state:'pending'}); return; }
-    needed(reader,selected,selected.languages.filter(tag=>!track(tracks,tag)));
+    needed(reader,selected,selected.languages.filter(tag=>!track(tracks,tag)),primary);
     const prefs = reader.prefs();
     const ready = (a,b) => {
       if (a?.text) return publish(a,b);
@@ -190,6 +213,15 @@ function present(reader, message, selected) {
       // that there is no verified version yet. Never tokenize it as the target.
       publish({text:original,source:'original',state:a?.state || 'unverified'},
         b?.text===original ? {} : b,language(selected.inventory?.current) || (source===original ? primary : ''));
+    };
+    turn.refresh=()=>{
+      if (!current()) return;
+      const line=reader.studyLine;
+      if (line?.original!==original || line.hookSequence!==hookSequence) return;
+      const updated=authored(reader,selected,original,'body',message.hookScriptFields);
+      turn.top=track(updated.tracks,study);
+      turn.bottom=track(updated.tracks,assist);
+      if (turn.top||turn.bottom) publish(line,line.assist,line.displayLanguage);
     };
     if (!primary || !prefs.provider || prefs.enabled === false) {
       ready(top || {state:'unverified'}, bottom || {state:'unverified'});
@@ -200,7 +232,7 @@ function present(reader, message, selected) {
     publish(top || {state:'pending'},lower);
     if (!top) missing(study).then(value=>ready(value,lower));
     if (!bottom) missing(assist).then(value => {
-      if (!current() || !value) return;
+      if (!current() || !value || turn.bottom) return;
       lower = value;
       const line = reader.studyLine;
       if (!line?.text || line.text === value.text) return;
@@ -219,4 +251,4 @@ function present(reader, message, selected) {
 function choices(reader, selected, items, request) {
   return require('./study-choices.cjs').translate(reader,selected,items,request);
 }
-module.exports = {choice,awaitingGame,bind,authored,track,translate,present,cancel,restore,choices};
+module.exports = {choice,awaitingGame,bind,authored,track,translate,needed,present,cancel,restore,choices,installed};

@@ -62,7 +62,7 @@ const SAKURA_PROMPT={user:'将下面的日文文本翻译成中文：',glossary:
 const GALTRANSL_SYSTEM='你是一个视觉小说翻译模型，可以通顺地使用给定的术语表以指定的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，注意不要混淆使役态和被动态的主语和宾语，不要擅自添加原文中没有的特殊符号，也不要擅自增加或减少换行。';
 const GALTRANSL_PROMPT='[History]\n参考以下术语表（可为空，格式为src->dst #备注）：\n[Glossary]\n根据以上术语表的对应关系和备注，结合历史剧情和上下文，将下面的文本从日文翻译成简体中文：\n[Input]';
 const supportsTranslationTarget=(provider,target,source='ja')=>{
- if(provider==='sakura')return source==='ja'&&(!target||target==='zh');
+ if(provider==='sakura')return /^ja(?:-|$)/.test(source)&&(!target||['zh','zh-Hans','zh-CN','zh-Hans-CN'].includes(target));
  return provider!=='caiyunapi'||(source!=='ko'&&target!=='ko');
 };
 
