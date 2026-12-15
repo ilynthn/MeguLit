@@ -160,10 +160,20 @@ test('Text fits its switch names, tabs and default shortcuts in Chinese, Japanes
     const bad=switches.filter(l=>!fits(l)).map(l=>l.innerText);
     if(keys.scrollWidth>keys.clientWidth+1)bad.push('shortcuts overflow by '+(keys.scrollWidth-keys.clientWidth));
     if(getComputedStyle(keys).maskImage!=='none')bad.push('last shortcut faded');
-    if(tabs.scrollWidth>tabs.clientWidth+1)bad.push('tabs overflow by '+(tabs.scrollWidth-tabs.clientWidth));
-    d.style.setProperty('width','522px','important');
+    const checkTabs=()=>{
+     const width=Math.round(d.getBoundingClientRect().width);
+     if(tabs.scrollWidth>tabs.clientWidth+1)bad.push(width+'px: tabs overflow by '+(tabs.scrollWidth-tabs.clientWidth));
+     for(const tab of tabs.children){
+      const r=document.createRange();r.selectNodeContents(tab);
+      const text=r.getBoundingClientRect(),button=tab.getBoundingClientRect();
+      if(!text.width||text.left<button.left-1||text.right>button.right+1)bad.push(width+'px: clipped tab '+tab.innerText);
+     }
+    };
+    checkTabs();
+    if(new Set([...tabs.children].map(t=>t.offsetTop)).size!==1)bad.push('default tabs wrap');
+    d.style.setProperty('width','522px','important');checkTabs();
     for(const l of switches)if(!fits(l))bad.push('two-column breakpoint: '+l.innerText);
-    d.style.setProperty('width','440px','important');
+    d.style.setProperty('width','440px','important');checkTabs();
     if(!fits(d.querySelector('[name=galTypewriterSpeed]').closest('label')))bad.push('narrow speed');
     if(lang==='zh'&&!fits(d.querySelector('[name=galJapaneseOutlineWidth]').closest('label')))bad.push('narrow outline width');
     d.style.removeProperty('width');

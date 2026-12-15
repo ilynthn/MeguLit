@@ -339,8 +339,12 @@ ${A} .megulit-menu-content details:not(.megulit-ac-pane){padding:0!important;mar
 ${A} .megulit-menu-content details:not(.megulit-ac-pane)>summary{display:flex!important;align-items:center!important;gap:8px!important;min-height:40px!important;padding:8px 0!important;margin:0!important;box-sizing:border-box!important;font:500 14px/20px var(--mgc-ui)!important;cursor:pointer;overflow-wrap:anywhere}
 ${A} .megulit-menu-content details:not(.megulit-ac-pane)>summary::after{flex:none;margin-left:auto;margin-right:4px}
 ${A} .megulit-menu-content details.megulit-ac-fold[open]>summary{margin-bottom:8px!important}
-${PG} .mg-subtabs${NO}[data-ac-id=text]>button{padding-inline:8px!important}
-${PG} .mg-subtabs${NO}[data-ac-id=text]:lang(en)>button{padding-inline:4px!important}
+/* The six text tabs share spare width through flex-grow. Fixed inline padding would
+   reserve it before the labels fit, especially with wider Windows fallback fonts. */
+${PG} .mg-subtabs${NO}[data-ac-id=text]>button{padding-inline:0!important}
+@container (width < 404px){
+ ${PG} .mg-subtabs${NO}[data-ac-id=text]{display:grid!important;grid-template-columns:repeat(3,minmax(max-content,1fr))!important;border-radius:20px!important}
+}
 ${A} .megulit-menu-content:lang(ja) :is(.mg-page-lead,label,summary,button){word-break:auto-phrase;text-wrap:balance}
 ${PG} .megulit-ac-switches label:lang(ja)${NO}{word-break:keep-all}
 @container (min-width:360px) and (max-width:403px){
