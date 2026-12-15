@@ -20,14 +20,23 @@
   if(parent&&!notice){notice=document.createElement('div');notice.className='megulit-learning-notice';notice.setAttribute('role','status');notice.style.cssText='font:12px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:var(--theme-textSecondary,#aaa);margin-top:8px;pointer-events:none;text-shadow:none;-webkit-text-stroke:0;';parent.appendChild(notice);}
   if(notice){notice.dataset.learningOperation=message.learningOperation||'';if(notice.textContent!==message.learningMessage)notice.textContent=message.learningMessage;}
  }};
+ // A missing tag on an explicit line means the script language is unverified.
+ bridge.studyToolLanguage=()=>{
+  const line=bridge.studyLine;
+  if(!line)return null;
+  const tag=line.displayLanguage??line.languages[0];
+  return /^ja(?:-|$)/i.test(tag)?null:tag;
+ };
  const commands=new Set(['tokenize_text','lookup_at_position','lookup_exact','scan_sentence']);
- bridge.localTokenize=text=>request({command:'tokenize_text',args:{text},language:bridge.options?.().learnerLanguage||'zh',engine:'sudachi'});
- bridge.localLookup=(command,args)=>request({command,args,language:bridge.options?.().learnerLanguage||'zh',engine:'sudachi'});
+ const unavailable=command=>command.startsWith('lookup_')?null:[];
+ bridge.localTokenize=text=>bridge.studyToolLanguage()!==null?Promise.resolve([]):request({command:'tokenize_text',args:{text},language:bridge.options?.().learnerLanguage||'zh',engine:'sudachi'});
+ bridge.localLookup=(command,args)=>bridge.studyToolLanguage()!==null?Promise.resolve(unavailable(command)):request({command,args,language:bridge.options?.().learnerLanguage||'zh',engine:'sudachi'});
  function hook(){
   const internal=window.__TAURI_INTERNALS__;if(!internal?.invoke){setTimeout(hook,30);return;}
   const original=window.__megulitInvoke||internal.invoke.bind(internal);
   window.__megulitInvoke=async(command,args={},...rest)=>{
    if(!commands.has(command))return original(command,args,...rest);
+   if(bridge.studyToolLanguage()!==null)return unavailable(command);
    const options=bridge.options?.()||{},engine=options.readingEngine||'sudachi',language=options.learnerLanguage||'zh';
    if(engine==='sudachi'){const result=await request({command,args,language,engine});if(['lookup_at_position','lookup_exact'].includes(command)){bridge.lastLookupDetail=result;if(typeof CustomEvent==='function')document.dispatchEvent?.(new CustomEvent('megulit-local-lookup',{detail:result}));}return result;}
    const result=await original(command,args,...rest);

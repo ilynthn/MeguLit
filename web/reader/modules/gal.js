@@ -14,6 +14,7 @@
   let lineRuby = {}, lineReadings = [];
   const rubyText = text => text.replace(/\s+/g, '');
   function lineAnnotations(text, tokens) {
+    if (bridge.studyToolLanguage?.()!=null) return [];
     const learned = bridge.gameRuby;
     const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
     const furigana = window.MeguLitFurigana;
@@ -479,7 +480,7 @@
     for (const sentence of targets) {
       const text = sourceText(sentence);
       if (!preferences.furigana || !text) { paint([], sentence, false); continue; }
-      const cacheKey = (bridge.options?.().readingEngine || 'sudachi') + '\0' + text;
+      const cacheKey = rubyKey(text);
       if (sentence.__megulitRubyText === text && sentence.__megulitRubyKey === cacheKey && tokenCache.has(cacheKey)) { paint(tokenCache.get(cacheKey), sentence, false);
        continue; }
       try {
@@ -497,8 +498,9 @@
   // 2026-11-02). Tokenizing starts when the line's text arrives (prefetch); the island page awaits prepareRuby before
   // its reveal, so the readings are already attached to the still-hidden characters. One request per text.
   const rubyInflight = new Map();
-  const rubyKey = text => (bridge.options?.().readingEngine || 'sudachi') + '\0' + text;
+  const rubyKey = text => (bridge.studyToolLanguage?.() ?? (bridge.options?.().readingEngine || 'sudachi')) + '\0' + text;
   function rubyTokens(text) {
+    if (bridge.studyToolLanguage?.()!=null) return Promise.resolve([]);
     const key = rubyKey(text);if (tokenCache.has(key)) return Promise.resolve(tokenCache.get(key));
     if (!rubyInflight.has(key)) rubyInflight.set(key, tokenize(text, key).finally(() => rubyInflight.delete(key)));
     return rubyInflight.get(key);
@@ -507,7 +509,7 @@
   bridge.prepareRuby = async sentence => {
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
-    if (!preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
+    if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
   // The backlog annotates past lines with the same readings as the current one: the game's own ruby first, then the

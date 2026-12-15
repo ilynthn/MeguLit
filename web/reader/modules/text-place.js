@@ -1108,7 +1108,8 @@
     /* A verified translation has different glyphs. Keep the game's anchor and
        the reader's own typography instead of stretching it onto source cells. */
     if (b.studyLine && b.studyLine.text !== b.studyLine.original &&
-        readerText === b.studyLine.text.replace(/s/gu,'') && placeText.includes(b.studyLine.original.replace(/s/gu,''))) {
+        readerText === [...b.studyLine.text].filter(c=>!blank(c)).join('') &&
+        placeText.includes([...b.studyLine.original].filter(c=>!blank(c)).join(''))) {
       const map = mapper(line.client, line.frameLayout);
       const boxes = placeRects.map(r => r && map(r)).filter(r => r && r[2]>0 && r[3]>0);
       drawn(line);

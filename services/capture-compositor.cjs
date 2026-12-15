@@ -72,8 +72,9 @@ class CaptureCompositor {
     }
   }
   // The reader's translation / furigana of a line (full text as the reader has it: ruby spans are re-indexed).
-  annotate({ id = this.current, fullText, tl, ruby } = {}) {
+  annotate({ id = this.current, fullText, tl, ruby, study } = {}) {
     const o = { t: 'annotate', id };
+    if (study !== undefined) o.study = String(study);
     if (tl !== undefined) o.tl = String(tl || '');
     if (ruby) o.ruby = rubyToStripped(fullText ?? this.lines.get(id)?.text ?? '', ruby);
     this.send(o);

@@ -125,6 +125,13 @@ class CompositorHost {
   }
   // The reader translated a line: hand the translation to the compositor line that shows it (①'s text may carry more,
   // e.g. variable names before the line; matched on blank-stripped text).
+  study(line) {
+    if (!this.cc || !line?.text) return;
+    const source = strip(line.original).text;
+    if (!source) return;
+    const id = this.lineFor(source);
+    if (id !== null) this.cc.annotate({id, study:line.text, tl:line.assist?.text || ''});
+  }
   text(source, translation) {
     if (!this.cc || !translation) return;
     const s = strip(source).text; if (!s) return;
