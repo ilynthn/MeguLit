@@ -17,7 +17,7 @@ function fixture(t,{attached=true}={}){
  fs.writeFileSync(path.join(dir,'GalWindowBridge.exe'),'');
  const spawn=(_exe,args,options)=>{
   assert.equal(options.windowsHide,true);assert.deepEqual(args,['88','789']);
-  const c=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),exitCode:null,sent:[],sideBySide:options.env.MEGULIT_SIDE_BY_SIDE,
+  const c=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),exitCode:null,sent:[],
    say(m){c.stdout.write(JSON.stringify(m)+'\n');},
    die(code=1){c.exitCode=code;c.emit('exit',code,null);c.emit('close',code,null);}
   });
@@ -77,41 +77,20 @@ test('explicit unbind followed by another default configure still rejects unsoli
  assert.equal(r.g.state.bound,false);
  assert.equal(r.g.preferences.bindEnabled,false);
 });
-test('after an unexpected exit only a new ready bridge receives the exact owner and a fresh source is requested',t=>{
- const r=fixture(t),prefs={...r.g.preferences};
- r.old.die();r.tick(900);
- assert.equal(r.children.length,2);
- assert.ok(!r.old.sent.some(m=>m.type==='bindProcess'));
- assert.ok(!r.current.sent.some(m=>m.type==='bindProcess'));
- assert.equal(r.g.state.hookSource,null);
- r.current.say(ready);
- assert.deepEqual(r.current.sent.filter(m=>m.type==='bindProcess'),[{type:'bindProcess',pid:String(process.pid),started:bound.gameStarted}]);
- assert.equal(r.current.sent.find(m=>m.type==='configure').bindEnabled,false,'no broad fallback by process name');
- r.current.say({...lost,interfaceMode:'translation',gameAttached:false});
- r.current.say({...bound,gameHwnd:'432'});
- assert.equal(r.g.state.bound,true);
- assert.ok(r.writes.some(m=>m.type==='rescan'));
- assert.deepEqual(r.g.preferences,prefs);
- assert.ok(!r.events.some(m=>m.type==='applyProfile'));
- assert.ok(!fs.existsSync(path.join(r.g.folder,'gal-preferences.json')));
- assert.equal(r.runtime.readerError,'');
- assert.ok(!r.health.some(m=>m.error));
- assert.ok(!r.events.some(m=>m.hookSource));
- r.tick(30000);
- assert.equal(r.current.sent.filter(m=>m.type==='bindProcess').length,1);
-});
-test('late output on a dead window bridge cannot trigger input, overwrite the new binding or renew a retry',t=>{
+test('late output on a dead window bridge cannot trigger input or overwrite the disconnected reader',t=>{
  const r=fixture(t);
- r.old.die();r.tick(900);r.current.say(ready);r.current.say({...bound,gameHwnd:'432'});
+ r.old.die();r.tick(900);
  r.events.length=0;
- r.old.say(input);r.old.say(bound);r.old.say({type:'readerPointer',x:1,y:1});r.old.die();
+ r.old.say(ready);r.old.say(input);r.old.say({...bound,gameHwnd:'432'});r.old.say({type:'readerPointer',x:1,y:1});r.old.die();
  r.tick(2000);
- assert.ok(!r.events.some(m=>m.type==='readerInput'||m.type==='readerPointer'||m.type==='bound'));
- assert.equal(r.g.state.gameHwnd,'432');
- assert.equal(r.children.length,2);
+ assert.ok(!r.events.some(m=>['readerInput','readerPointer','ready','bound'].includes(m.type)));
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.g.state.hotkey,undefined);
+ assert.equal(r.children.length,1);
+ assert.equal(r.health.filter(m=>m.error).length,1);
 });
 test('a reused PID with another birth is rejected before restoring any settings or presenting a new window',t=>{
- const r=fixture(t);r.old.die();r.tick(900);r.current.say(ready);
+ const r=fixture(t);r.old.say(lost);r.tick(900);
  const reused={...bound,gameStarted:'639000000000000222',gameHwnd:'222'};
  r.current.say(reused);
  assert.ok(!r.events.some(m=>m.gameStarted===reused.gameStarted));
@@ -142,7 +121,7 @@ test('stop while the bridge is dead cannot respawn it or prevent reader teardown
  assert.equal(r.children.length,1);
 });
 test('an ordinary temporary window loss still rebinds the living helper, then stops after a real bound event',t=>{
- const r=fixture(t);r.old.say(lost);r.tick(900);
+ const r=fixture(t),prefs={...r.g.preferences};r.old.say(lost);r.tick(900);
  assert.deepEqual(r.old.sent.filter(m=>m.type==='bindProcess'),[{type:'bindProcess',pid:String(process.pid),started:bound.gameStarted}]);
  assert.equal(r.g.state.hookSource,null);
  r.g.hooks.notify({hookActive:true,hookSequence:2,hookSource:'接続を待つ間に消えた文章',hookRecovering:false});
@@ -151,25 +130,25 @@ test('an ordinary temporary window loss still rebinds the living helper, then st
  assert.equal(r.g.state.hookSource,null);
  assert.ok(r.writes.some(m=>m.type==='rescan'));
  assert.equal(r.g.state.gameHwnd,'654');assert.equal(r.children.length,1);
+ assert.deepEqual(r.g.preferences,prefs);
+ assert.ok(!r.events.some(m=>m.type==='applyProfile'));
+ assert.ok(!fs.existsSync(path.join(r.g.folder,'gal-preferences.json')));
+ assert.equal(r.runtime.readerError,'');
+ assert.ok(!r.health.some(m=>m.error));
  assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
 });
-test('successive failed starts and an unresponsive replacement are bounded, visibly reported and leave the player choice unchanged',t=>{
+test('window discovery expires on a live bridge without changing the player choice or accepting late results',t=>{
  const r=fixture(t);
- r.old.die();
- for(let i=0;i<16;i++){r.tick(1600);if(r.current.exitCode===null)r.current.die();}
- assert.ok(r.children.length>1&&r.children.length<=4);
- assert.equal(r.health.filter(m=>m.error==='READER_NATIVE_EXITED').length,1);
+ r.old.say(lost);
+ for(let i=0;i<16;i++)r.tick(1600);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,13);
+ assert.equal(r.health.filter(m=>m.error==='OTHER').length,1);
+ assert.equal(r.g.state.hotkey,true);
  assert.equal(r.g.preferences.hookHide,true);assert.equal(r.g.preferences.hookProfile,'embed');
-});
-test('a replacement that never becomes ready fails once and a late ready cannot reconnect',t=>{
- const r=fixture(t);r.old.die();for(let i=0;i<16;i++)r.tick(1600);
- assert.equal(r.health.filter(m=>m.error==='READER_START_TIMEOUT').length,1);
- r.current.say(ready);r.current.say(bound);r.tick(2000);
+ r.old.say(bound);r.tick(2000);
  assert.equal(r.g.state.bound,false);
- assert.ok(!r.current.sent.some(m=>m.type==='bindProcess'||m.type==='configure'&&m.bindEnabled));
- r.current.die();r.tick(2000);
- assert.equal(r.health.filter(m=>m.error).length,1);
- assert.equal(r.children.length,2);
+ assert.equal(r.children.length,1);
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });
 
 for(const [label,close] of [
@@ -177,39 +156,38 @@ for(const [label,close] of [
  ['explicit unbind',g=>g.send({type:'unbind'})],
  ['hook turned off',g=>g.save({...g.preferences,hookProfile:'off'})],
  ['switch game',g=>g.send({type:'expectExecutable',path:'another.exe'})],
- ['game closed',g=>g.notify({type:'gameClosed',bound:false,gameProcessId:0,gameStarted:''})]
-])test(label+' takes priority over a late replacement handshake',t=>{
- const r=fixture(t);r.old.die();r.tick(900);
- assert.equal(r.children.length,2);
- close(r.g);r.current.say(ready);r.current.say(bound);r.tick(2000);
- assert.ok(!r.current.sent.some(m=>m.type==='bindProcess'));
+ ['game closed',g=>g.notify({type:'gameClosed',bound:false,gameProcessId:0,gameStarted:''})],
+ ['normal mode',g=>g.notify({...lost,interfaceMode:'normal',gameAttached:false})]
+])test(label+' takes priority over a late window and its following mode change',t=>{
+ const r=fixture(t);r.old.say(lost);r.tick(900);
+ close(r.g);r.old.say(bound);r.old.say({type:'bound',bound:true,interfaceMode:'translation'});r.tick(2000);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
  assert.equal(r.g.state.bound,false);
  assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });
-test('a cancelled launch accepts a deliberate new binding but refuses the previous owner',t=>{
- const r=fixture(t);r.old.die();r.tick(900);r.current.say(ready);
- r.g.send({type:'unbind'});r.g.send({type:'expectExecutable',path:'another.exe'});
- r.current.say(bound);
+test('settings changes cannot authorize an old window after a cancelled selection',t=>{
+ const r=fixture(t);r.old.say(lost);r.tick(900);
+ r.old.say({...lost,interfaceMode:'normal'});
+ r.g.save({...r.g.preferences});
+ r.old.say(bound);
  assert.equal(r.g.state.bound,false);
- r.current.say({...bound,gameStarted:'639000000000000222',processName:'another'});
- assert.equal(r.g.state.processName,'another');
- assert.equal(r.g.state.bound,true);
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
 });
-test('a runtime bind retry cannot race ready or omit the process birth during recovery',t=>{
- const r=fixture(t);r.old.die();r.tick(900);
- r.g.send({type:'bindProcess',pid:String(process.pid),started:bound.gameStarted});
- assert.ok(!r.current.sent.some(m=>m.type==='bindProcess'));
- r.current.say(ready);r.g.send({type:'bindProcess',pid:String(process.pid)});
- assert.equal(r.current.sent.filter(m=>m.type==='bindProcess').length,1);
+test('a runtime bind retry cannot omit the process birth during window discovery',t=>{
+ const r=fixture(t);r.old.say(lost);
+ r.g.send({type:'bindProcess',pid:String(process.pid)});
+ assert.ok(!r.old.sent.some(m=>m.type==='bindProcess'));
+ r.tick(900);
+ assert.deepEqual(r.old.sent.filter(m=>m.type==='bindProcess'),[{type:'bindProcess',pid:String(process.pid),started:bound.gameStarted}]);
 });
-
-test('an exit during a temporary loss uses the same pending rebind and revalidates the process',t=>{
+test('an exit during a temporary window loss ends discovery without starting another process',t=>{
  const r=fixture(t);r.old.say(lost);r.tick(900);r.old.die();r.tick(1600);
- assert.equal(r.children.length,2);
- r.current.say(ready);r.current.say(bound);
- assert.equal(r.g.state.bound,true);
- assert.ok(r.writes.some(m=>m.type==='rescan'));
- assert.equal(r.health.filter(m=>m.error).length,0);
+ r.old.say(ready);r.old.say(bound);
+ assert.equal(r.children.length,1);
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
+ assert.ok(!r.writes.some(m=>m.type==='rescan'));
+ assert.equal(r.health.filter(m=>m.error==='READER_NATIVE_EXITED').length,1);
 });
 test('ordinary explicit mode changes and a deliberate window pick still reach the native owner',t=>{
  const r=fixture(t);
@@ -223,11 +201,18 @@ test('ordinary explicit mode changes and a deliberate window pick still reach th
  assert.equal(r.children.length,1);
 });
 
-test('a replacement bridge must not evict another installation to reclaim a global hotkey',t=>{
+test('a busy hotkey and its later release leave the current game bound',t=>{
  const r=fixture(t);
- r.old.die();r.tick(900);
- assert.equal(r.old.sideBySide,process.env.MEGULIT_SIDE_BY_SIDE);
- assert.equal(r.current.sideBySide,'1');
+ r.old.say({type:'hotkeyState',hotkey:false,coverHotkey:true,modeHotkey:true});
+ r.old.say({type:'hotkeyTaken',taken:['menu']});
+ assert.equal(r.g.state.hotkey,false);
+ assert.equal(r.g.state.bound,true);
+ assert.ok(r.events.some(m=>m.type==='hotkeyTaken'));
+ r.old.say({type:'hotkeyState',hotkey:true,coverHotkey:true,modeHotkey:true});
+ assert.equal(r.g.state.hotkey,true);
+ assert.equal(r.g.state.gameHwnd,bound.gameHwnd);
+ assert.equal(r.children.length,1);
+ assert.ok(!r.old.sent.some(m=>m.type==='unbind'||m.type==='bindProcess'));
 });
 test('disabling during recovery blocks even another process until a deliberate new binding',t=>{
  const r=fixture(t);
@@ -304,4 +289,89 @@ test('selecting a live window in normal mode clears the failed transport even be
  assert.equal(r.runtime.readerReady,true);
  r.old.say({type:'bound',bound:true,interfaceMode:'translation'});
  assert.equal(r.g.state.bound,true);
+});
+
+for(const source of ['library','hook panel'])test('after unbind the '+source+' can explicitly resume the same running game',t=>{
+ const r=fixture(t);
+ r.g.save({...r.g.preferences,bindEnabled:false});
+ r.old.say(lost);
+ if(source==='library')r.reader.selectGame('Fixture');
+ else{
+  r.g.save({...r.g.preferences,bindEnabled:true,hookProfile:'embed'});
+  r.g.send({type:'toggleMode'});
+ }
+ r.old.say(bound);
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,bound.gameHwnd);
+ assert.equal(r.g.preferences.bindEnabled,true);
+});
+
+test('the hook panel read action authorizes a new binding after explicit unbind',t=>{
+ const r=fixture(t);
+ r.g.save({...r.g.preferences,bindEnabled:false});
+ r.old.say(lost);
+ r.g.controller.start('read');
+ r.old.say({...bound,gameHwnd:'554'});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'554');
+});
+
+test('same game after cancelled window discovery accepts a fresh window, never the old request or its mode change',t=>{
+ const r=fixture(t);
+ r.old.say(lost);r.tick(900);
+ r.old.say({type:'interfaceMode',bound:false,interfaceMode:'normal',gameAttached:false});
+ r.reader.selectGame('Fixture');
+ const selection=r.old.sent.findLast(m=>m.type==='configure');
+ r.old.say({...bound,windowRequest:0,gameHwnd:'444'});
+ r.old.say({type:'bound',bound:true,interfaceMode:'translation',gameAttached:true});
+ assert.equal(r.g.state.bound,false);
+ assert.ok(!r.events.some(m=>m.gameHwnd==='444'));
+ r.old.say({...bound,windowRequest:selection.windowRequest,gameHwnd:'555',bound:false,interfaceMode:'normal'});
+ r.old.say({type:'bound',windowRequest:0,bound:true,interfaceMode:'translation',gameAttached:true});
+ assert.equal(r.g.state.bound,false);
+ r.old.say({type:'bound',windowRequest:selection.windowRequest,bound:true,interfaceMode:'translation',gameAttached:true});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,'555');
+ assert.ok(selection.windowRequest>0);
+ r.tick(30000);
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
+});
+
+test('repeated explicit requests accept only the latest window, even for the same PID and handle',t=>{
+ const r=fixture(t);
+ const resume=()=>{
+  r.g.save({...r.g.preferences,bindEnabled:false});r.old.say(lost);
+  r.reader.selectGame('fixture');
+  return r.old.sent.findLast(m=>m.type==='configure').windowRequest;
+ };
+ const first=resume(),second=resume();
+ r.old.say({...bound,windowRequest:first});
+ assert.equal(r.g.state.bound,false);
+ r.old.say({...bound,windowRequest:second});
+ assert.equal(r.g.state.bound,true);
+ assert.equal(r.g.state.gameHwnd,bound.gameHwnd);
+ assert.ok(second>first);
+});
+
+test('a confirmed window restores automatic binding for the next game launch',t=>{
+ const r=fixture(t);
+ r.old.say(lost);r.tick(900);
+ r.old.say({...bound,gameHwnd:'432'});
+ r.old.say({type:'gameClosed',gameProcessId:0,gameStarted:'',bound:false});r.tick(30000);
+ const config=r.old.sent.findLast(m=>m.type==='configure');
+ assert.equal(config?.bindEnabled,true);
+ assert.equal(config.gameProcess,'Fixture');
+ r.old.say({...bound,gameStarted:'639000000000000222',gameHwnd:'777',bound:false,interfaceMode:'normal'});
+ assert.equal(r.g.state.gameHwnd,'777');
+ assert.equal(r.old.sent.filter(m=>m.type==='bindProcess').length,1);
+});
+
+test('an unexpected exit reports the disconnected reader once and never starts another helper',t=>{
+ const r=fixture(t);
+ r.old.die(17);r.tick(900);r.tick(30000);
+ assert.equal(r.children.length,1);
+ assert.equal(r.g.state.bound,false);
+ assert.equal(r.g.state.hookSource,null);
+ assert.equal(r.runtime.readerError,'READER_NATIVE_EXITED');
+ assert.equal(r.health.filter(m=>m.error).length,1);
 });
