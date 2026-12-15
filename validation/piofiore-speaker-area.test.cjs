@@ -85,7 +85,7 @@ async function translationBounds(paddingY) {
   });
   reference.remove();
   const style = getComputedStyle(cn.firstElementChild);
-  return {jpBottom:jp.bottom, top:ink.top, bottom:ink.bottom, limit:Math.min(innerHeight,cn.getBoundingClientRect().bottom),
+  return {jpTop:jp.top, jpBottom:jp.bottom, top:ink.top, bottom:ink.bottom, limit:Math.min(innerHeight,cn.getBoundingClientRect().bottom),
     bottomInset:innerHeight-ink.bottom, jpInset:jp.left-w.getBoundingClientRect().left,
     aspects, size:parseFloat(style.fontSize),
     stroke:parseFloat(style.webkitTextStrokeWidth), spacing:parseFloat(style.letterSpacing)||0,
@@ -93,8 +93,8 @@ async function translationBounds(paddingY) {
 }
 
 for (const withMetrics of [false, true]) test(withMetrics
-  ? 'Artemis body type uses the game font size and baseline pitch, with the three-row translation below'
-  : 'a three-row line keeps its translation under the Japanese, off the name plate', {skip: !findBrowser()}, async t => {
+  ? 'Artemis body type uses the game font size and baseline pitch, with the three-row translation clear of the buttons'
+  : 'a three-row line with no room below clears the name plate above', {skip: !findBrowser()}, async t => {
   const event = profileEvent(t, withMetrics);
   const web = await startWeb({call() {}});
   t.after(() => new Promise(resolve => web.close(resolve)));
@@ -135,8 +135,12 @@ for (const withMetrics of [false, true]) test(withMetrics
     });
     t.diagnostic(JSON.stringify({i, ...m}));
     const rows = jp.split('\n').length;
+    assert.ok(m.cn.top >= 0 && m.cn.bottom > m.cn.top && m.cn.bottom <= 720 - 34 * 1.5 + 1, 'visible above the buttons ' + JSON.stringify({i, m}));
+    if (rows === 1 || (rows === 2 && withMetrics)) { assert.ok(m.cn.top >= m.jpBottom - 1, 'under its Japanese ' + JSON.stringify({i, m})); continue; }
+    assert.ok(m.cn.bottom <= m.jpTop, 'no full row below ' + JSON.stringify({i, m}));
+    const overlaps = m.cn.left < PLATE.right && m.cn.right > PLATE.left && m.cn.top < PLATE.bottom && m.cn.bottom > PLATE.top;
+    assert.equal(overlaps, false, 'off the name plate ' + JSON.stringify({i, m}));
     if (rows === 3 && withMetrics) {
-      assert.ok(m.cn.top >= m.jpBottom - 1, 'all three rows leave their translation below ' + JSON.stringify(m));
       assert.equal(m.rowTops.length, 3);
       assert.equal(m.font, 34);
       for (let row=1; row<3; row++) assert.ok(Math.abs(m.rowTops[row] - m.rowTops[row-1] - 38) < .5);
@@ -148,18 +152,10 @@ for (const withMetrics of [false, true]) test(withMetrics
         assert.ok(visible.aspects.every(a => Math.abs(a-1)<.01) && visible.spacing===0, JSON.stringify(visible));
         assert.ok(Math.abs(visible.stroke-2*visible.size/30)<.02, 'outline follows the fitted glyph ' + JSON.stringify(visible));
         assert.ok(visible.jpInset>0 && visible.bottomInset>=visible.jpInset-1, 'same safe inset as the Japanese ' + JSON.stringify(visible));
-        assert.ok(visible.top >= visible.jpBottom - 1 && visible.bottom <= visible.limit + 1, JSON.stringify(visible));
+        assert.ok(visible.top >= 0 && visible.bottom <= Math.min(visible.limit, visible.jpTop, PLATE.top) + 1, JSON.stringify(visible));
       }
       await page.evaluate(() => window.__megulitChinese.applyGalPreferences({paddingY:10}, {persist:false}));
-      continue;
     }
-    if (rows < 3) { assert.ok(m.cn.top >= m.jpBottom - 1, 'under its Japanese ' + JSON.stringify({i, m})); continue; }
-    /* 2026-12-06 owner, live (「译文怎么飞上面去了」): Artemis never moves the translation above its Japanese (engine diff
-       placement.translationAbove false, validation/artemis-translation-below.test.cjs); a three-row line keeps it below too */
-    assert.ok(m.cn.top >= m.jpBottom - 1, 'a three-row line\'s translation stays under its Japanese ' + JSON.stringify({i, m}));
-    const overlaps = m.cn.left < PLATE.right && m.cn.right > PLATE.left && m.cn.top < PLATE.bottom && m.cn.bottom > PLATE.top;
-    assert.equal(overlaps, false, 'off the name plate ' + JSON.stringify({i, m}));
-    assert.ok(m.cn.top >= 0, 'inside the client ' + JSON.stringify({i, m}));
   }
   if (withMetrics) {
     const metrics = await page.evaluate(async () => {

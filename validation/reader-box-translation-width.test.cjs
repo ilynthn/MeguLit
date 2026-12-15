@@ -60,7 +60,8 @@ test('the reader box takes the user 译文换行宽度 (ピオフィオーレの
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const win=document.querySelector('.megulit-hook-reader'),jp=win.querySelector('.sentence-text').getBoundingClientRect(),cn=win.querySelector('.megulit-cn-output');
     const range=document.createRange();range.selectNodeContents(cn);const ink=range.getBoundingClientRect(),cs=getComputedStyle(cn);
-    return {jpLeft:jp.left,jpWidth:jp.width,jpBottom:jp.bottom,cnLeft:ink.left,cnRight:ink.right,cnTop:ink.top,cnBottom:ink.bottom,
+    const offset=parseFloat(cs.getPropertyValue('--megulit-cn-offset'))||0;
+    return {jpTop:jp.top,origin:cn.getBoundingClientRect().top-offset,jpLeft:jp.left,jpWidth:jp.width,jpBottom:jp.bottom,cnLeft:ink.left,cnRight:ink.right,cnTop:ink.top,cnBottom:ink.bottom,
       rowWidth:win.querySelector('.megulit-cn-row').getBoundingClientRect().width,size:parseFloat(cs.fontSize),base:parseFloat(cs.getPropertyValue('--megulit-gal-cn-size'))};
   });
   const show = async ([jp,zh],i) => {
@@ -81,10 +82,17 @@ test('the reader box takes the user 译文换行宽度 (ピオフィオーレの
     assert.ok(Math.abs(m.rowWidth-(1706-8-m.jpLeft))<=1,'the #1888 width '+JSON.stringify({i,m}));
     assert.ok(Math.abs(m.cnLeft-m.jpLeft)<4,'starts under the Japanese '+JSON.stringify({i,m}));
     assert.ok(m.cnRight<=1706-8+.5,'inside the client '+JSON.stringify({i,m}));
-    assert.ok(Math.abs(m.size-m.base)<.02,'full size: one row fits under the Japanese '+JSON.stringify({i,m}));
-    assert.ok(m.cnTop>=m.jpBottom-1,'under its Japanese, not moved above it '+JSON.stringify({i,m}));
-    assert.ok(m.cnBottom<=1067-4+.5,'inside the client bottom '+JSON.stringify({i,m}));
+    assert.ok(m.size >= 45.33 * .55 - .02 && m.size <= m.base + .02, 'Artemis minimum ' + JSON.stringify({i,m}));
+    if (m.cnBottom <= m.jpTop) {
+      assert.ok(m.origin + 45.33*.55*1.65 > 1067-45.33*1.5-.5,'no row below at the Artemis minimum '+JSON.stringify({i,m}));
+      assert.ok(Math.abs(m.size-m.base)<.02 && m.cnTop>=0,'full size above '+JSON.stringify({i,m}));
+    } else assert.ok(m.cnTop>=m.jpBottom-1,'under its Japanese '+JSON.stringify({i,m}));
+    assert.ok(m.cnBottom<=1067-45.33*1.5+1,'inside the client above its buttons '+JSON.stringify({i,m}));
   }
+  // Preserve the full-size check at the same width with room for the configured line pitch.
+  await page.evaluate(()=>{const b=window.__megulitChinese;b.galLayout({...b.galLayoutInfo(),readerY:750});});
+  const full = await show(lines[0],25);
+  assert.ok(Math.abs(full.size-full.base)<.02 && full.cnTop>=full.jpBottom-1 && full.cnBottom<=1067-45.33*1.5+1,JSON.stringify(full));
 
   // A game without the declaration: the same 100 % stops at the box's right edge.
   await setup(100,KERNEL);
