@@ -5,8 +5,10 @@ const tx=require('../core/launch-script-transaction.cjs');
 const {normalizeLanguage}=require('./launch-options.cjs');
 function location({db,id}){
  const exe=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(id)?.executable;
- if(!exe||!path.isAbsolute(exe)||!fs.lstatSync(exe,{throwIfNoEntry:false})?.isFile())return null;
- return {exe,dir:fs.realpathSync.native(path.dirname(exe))};
+ try{
+  if(!exe||!path.isAbsolute(exe)||!fs.lstatSync(exe,{throwIfNoEntry:false})?.isFile())return null;
+  return {exe,dir:fs.realpathSync.native(path.dirname(exe))};
+ }catch{return null;}
 }
 function plan(root,{dir,exe}){
  const state=tx.snapshot(dir),backup=path.join(dir,'.megulit-japanese');

@@ -103,20 +103,30 @@ function snapshot(dir){
  return {active,originals};
 }
 function ensureIdle(dir,io){if((io.running||restore.gameRunning)(dir))throw Error('GAME_RUNNING');}
+function replace(dir,name,expected,bytes,io,write){
+ const file=target(dir,name);
+ // The backup and the temp file can take seconds. Repeat the process and
+ // identity checks immediately before each rename, including retries and undo.
+ const check=()=>{
+  if(sha(read(target(dir,name)))!==expected)conflict();
+  ensureIdle(dir,io);
+ };
+ if(write){check();write(file,bytes);}
+ else restore.writeAtomic(file,bytes,check);
+}
 function rollBack(dir,m,io){
  if(!matchesRelease(dir,m.anchors))conflict();
  // Validate every before-image and both allowed on-disk states before writing the first one.
  const entries=m.pending.map(e=>{
   const file=target(dir,e.file),bytes=backup(dir,e.from),live=sha(read(file));
   if(live!==e.from&&live!==e.to)conflict();
-  return {from:e.from,to:e.to,bytes,filePath:file};
+  return {...e,bytes,filePath:file};
  });
- ensureIdle(dir,io);
  for(const e of entries.reverse()){
   const actual=sha(read(e.filePath));
   if(actual===e.from)continue;
   if(actual!==e.to)conflict();
-  restore.writeAtomic(e.filePath,e.bytes);
+  replace(dir,e.file,e.to,e.bytes,io);
   if(sha(read(e.filePath))!==e.from)conflict();
  }
  publish(dir,{version:1,active:m.active});
@@ -184,12 +194,9 @@ function begin(dir,plan,io={}){
   }
   const record={version:1,active,anchors,pending:changes};
   publish(dir,record);pending=record;
-  ensureIdle(dir,io);
   for(const e of writes){
-   const file=target(dir,e.file);
-   if(sha(read(file))!==e.from)conflict();
-   (io.write||restore.writeAtomic)(file,e.next);
-   if(sha(read(file))!==e.to)conflict();
+   replace(dir,e.file,e.from,e.next,io,io.write);
+   if(sha(read(target(dir,e.file)))!==e.to)conflict();
   }
   const selected=files.length?{edition:plan.edition,language:plan.language,files,anchors}:null;
   handedOff=true;

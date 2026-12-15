@@ -229,14 +229,14 @@ function detect(gameDir,options={}){
 
 /* Native first (the same GameProcess.exe launch and patch-swap use): a cold PowerShell start under build or render load
    ran past 40 s twice and the check gave up with PROCESS_QUERY_FAILED. Each .exe in the folder (and one level down) is
-   asked by name and full path; any answer other than running/absent falls back to the PowerShell scan below. */
+   asked by name and full path. An unavailable helper falls back to the PowerShell scan, while denied access must stop a write. */
 function nativeRunning(gameDir){
  const tool=path.join(__dirname,'..','native','GameProcess.exe');if(!fs.existsSync(tool))return null;
- const exes=[];const add=d=>{let names=[];try{names=fs.readdirSync(d,{withFileTypes:true});}catch{return [];}for(const e of names)if(e.isFile()&&/\.exe$/i.test(e.name))exes.push(path.join(d,e.name));return names;};
- for(const e of add(gameDir))if(e.isDirectory())add(path.join(gameDir,e.name));
+ const exes=[];const add=d=>{let names=[];try{names=fs.readdirSync(d,{withFileTypes:true});}catch(error){if(['EACCES','EPERM'].includes(error.code))throw Error('PROCESS_QUERY_FAILED');return [];}for(const e of names)if(e.isFile()&&/\.exe$/i.test(e.name))exes.push(path.join(d,e.name));return names;};
+ for(const e of add(gameDir))if(e.isDirectory()&&!e.name.startsWith('.megulit-')&&!require('./save-path.cjs').protectedPath(e.name))add(path.join(gameDir,e.name));
  if(!exes.length||exes.length>40)return null;
- for(const exe of exes){let out;try{out=require('node:child_process').execFileSync(tool,['--patch-check',exe],{encoding:'utf8',windowsHide:true,timeout:15000}).trim();}catch{return null;}
-  if(out==='running')return true;if(out!=='absent')return null;}
+ for(const exe of exes){let out;try{out=require('node:child_process').execFileSync(tool,['--patch-check',exe],{encoding:'utf8',windowsHide:true,timeout:15000}).trim();}catch(error){if(['EACCES','EPERM'].includes(error.code))throw Error('PROCESS_QUERY_FAILED');return null;}
+  if(out==='running')return true;if(out!=='absent')throw Error('PROCESS_QUERY_FAILED');}
  return false;
 }
 function gameRunning(gameDir){
@@ -262,8 +262,22 @@ function gameRunning(gameDir){
 }
 /* E590 a rename can fail for a moment on Windows (antivirus / indexer holding the file, EPERM/EBUSY): wait and retry;
    on a final failure the temp file is removed so nothing half-written stays in the game folder */
-function writeAtomic(file,data){const tmp=path.join(path.dirname(file),crypto.randomUUID()+'.'+path.basename(file)+'.megulit-tmp');fs.writeFileSync(tmp,data,{flag:'wx',flush:true});
- for(let i=0;;i++){try{fs.renameSync(tmp,file);return;}catch(error){if(i>=8||!['EPERM','EBUSY','EACCES'].includes(error.code)){try{fs.rmSync(tmp,{force:true});}catch{}throw error;}Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,150*(i+1));}}}
+function writeAtomic(file,data,beforeRename){
+ const tmp=path.join(path.dirname(file),crypto.randomUUID()+'.'+path.basename(file)+'.megulit-tmp');
+ let created=false;
+ try{
+  const fd=fs.openSync(tmp,'wx');created=true;
+  try{fs.writeFileSync(fd,data);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  for(let i=0;;i++){
+   beforeRename?.();
+   try{fs.renameSync(tmp,file);created=false;return;}
+   catch(error){
+    if(i>=8||!['EPERM','EBUSY','EACCES'].includes(error.code))throw error;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,150*(i+1));
+   }
+  }
+ }finally{if(created)try{fs.unlinkSync(tmp);}catch{}}
+}
 
 function apply(gameDir,options={}){
  gameDir=path.resolve(String(gameDir||''));if(gameRunning(gameDir))throw Error('GAME_RUNNING');

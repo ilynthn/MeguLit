@@ -99,10 +99,7 @@ test('wrong editions, changed branches, controls, missing script IDs and mixed e
  assert.equal(await f.begin('fr',{edition:'rpgmaker:'+'0'.repeat(64)}),null);
  assert.equal(active.read()[2].parameters[0],text.en[0]);
 });
-test('the real launch route applies the selected script before starting the configured program and rolls back a failed start',async t=>{
- const f=fixture(t),active=pack(f.dir,'en');
- pack(path.join(f.dir,'language','fr'),'fr');
- const calls=[],runtime={async setLaunchMode(mode){calls.push(mode);},prepareGame(){assert.fail('reader touched');}};
+function mockLaunch(t){
  const mock=(file,name,fn)=>t.mock.method(require('../'+file+'.cjs'),name,fn);
  mock('core/directplay','prepare',()=>({missing:[],declined:[],copied:[]}));
  mock('core/windows-features','prepareDotnet',()=>[]);
@@ -116,6 +113,31 @@ test('the real launch route applies the selected script before starting the conf
  mock('core/steam-owned','partOf',()=>null);
  mock('services/steam-companion','launchArgs',()=>null);
  mock('services/game-readiness','waitForVisibleGame',async()=>({pid:42,started:1}));
+ return mock;
+}
+test('a plain game with no reader or a failed language scan starts normally and leaves all files alone',async t=>{
+ const f=fixture(t),mock=mockLaunch(t),started=[];
+ mock('services/game-readiness','startProcess',async file=>{started.push(file);return {pid:42};});
+ const runtime={async setLaunchMode(mode){assert.equal(mode,'play');},prepareGame(){assert.fail('reader touched');}};
+ const run=async()=>{
+  const before=fs.readdirSync(f.dir,{recursive:true}).sort();
+  const info=await f.inspect(runtime);
+  assert.deepEqual(info.languages,[]);assert.deepEqual(info.scriptLanguages,[]);assert.equal(info.current,'');
+  assert.equal((await dispatch({action:'launch',id:f.id,mode:'play',languages:['fr']},runtime)).action,'launched');
+  assert.deepEqual(fs.readdirSync(f.dir,{recursive:true}).sort(),before);
+ };
+ await run();
+ const data=pack(f.dir,'en');
+ fs.writeFileSync(data.file,'broken script');
+ await run();
+ assert.equal(fs.readFileSync(data.file,'utf8'),'broken script');
+ assert.deepEqual(started,[f.exe,f.exe]);assert.equal(fs.existsSync(path.join(f.dir,'.megulit-japanese')),false);
+});
+test('the real launch route applies the selected script before starting the configured program and rolls back a failed start',async t=>{
+ const f=fixture(t),active=pack(f.dir,'en');
+ pack(path.join(f.dir,'language','fr'),'fr');
+ const calls=[],runtime={async setLaunchMode(mode){calls.push(mode);},prepareGame(){assert.fail('reader touched');}};
+ const mock=mockLaunch(t);
  let fail=true;
  mock('services/game-readiness','startProcess',async file=>{
   calls.push([file,active.read()[2].parameters[0]]);
