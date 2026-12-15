@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { lookupHostScript, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 /* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
    阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
    这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身），检查：
@@ -13,7 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge, png } = require('./library-views-perf.cjs');
-const { pageDone } = require('./helpers/novel-web-page.cjs');
+const { openNovelWebPage } = require('./helpers/novel-web-page.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -21,7 +22,7 @@ const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Micro
 const shots = process.env.MEGULIT_SHOTS || '';
 
 const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css"><script src="/reader/modules/color-picker.js"></script>
-<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/test.mjs"></script>`;
+<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div>${lookupHostScript}<script type="module" src="/test.mjs"></script>`;
 
 const js = String.raw`
 import { mountWebNovel } from '/novel-web.js';
@@ -240,8 +241,6 @@ window.prefsPlace = () => JSON.parse(localStorage.getItem('megulit-novel-web-pla
 window.done = true;
 `;
 
-/* the reader iframe boots every reader module: on a CI runner sharing the machine with other Edge shards that took over 12 s (shard 7 of #2161), so CI waits up to 60 s; the test checks the order of events, not the boot time */
-const READER_BOOT_TRIES = process.env.CI ? 2000 : 400;
 async function waitFor(read, message, ms = 8000) {
   const end = Date.now() + ms;
   do {
@@ -302,9 +301,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     browser = await startEdge(path.join(temp, 'edge'));
     await size(1440, 960);
     await motion('no-preference');
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev(`localStorage.clear()`);
 
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
@@ -674,10 +671,13 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('menus'), 0, '不再弹悬浮面板');
     await ev(`press('Escape')`);
 
-    /* 目录里的「打开原网页」 */
+    /* 目录里的「打开原网页」：原网页在书架里读成正文（novel-page-view.js），不开网页（2026-12-15 店主） */
     await ev(`press('t')`);
     await ev(`document.querySelector('[data-nwb-open="ja"]').click()`);
-    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_web_open').at(-1)`), ['novel_web_open', { url: 'https://example.invalid/ja' }], '目录里的原文链接能打开');
+    await waitFor(() => ev(`Boolean(document.querySelector('.nv-page-view')?.open)`), '原网页没有在书架里打开');
+    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_page_read').at(-1)`), ['novel_page_read', { url: 'https://example.invalid/ja', route: false }], '目录里的原文链接在书架里读');
+    assert.equal(await ev(`calls.filter(([action]) => action === 'novel_web_open' || action === 'novel_page_open').length`), 0, '没有打开网页');
+    await ev(`document.querySelector('.nv-page-view [data-page-close]').click()`);
     await ev(`press('Escape')`);
 
     /* 读到一话的尽头往后翻进下一话（下一话的预取还没回来时再按一次不重复请求、不跳两话），往前翻回上一话的最后一页 */
@@ -938,9 +938,7 @@ test('网文阅读页的每屏页数：普通文档一到四页、自动、竖�
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
 
     /* 老用户：已经有阅读设置、还没存过每屏页数（升级前的存档）→ 普通文档迁成单页，版面不变；书本照旧自动 */
     await ev(`localStorage.clear(); localStorage.setItem('megulit-novel-web', JSON.stringify({ view: 'doc', theme: 'cloud-dancer', layout: { doc: { size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56 }, book: { size: 18 } } }))`);
@@ -1116,7 +1114,8 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     return ev('settle()');
   };
   const fit = async () => { await ev(`document.querySelector('[data-nwb-size-mode] [data-value="fit"]').click()`); await wait(200); return ev('settle()'); };
-  const ctrl = async (key, code = '') => { const prevented = await ev(`!window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${code}', ctrlKey: true, bubbles: true, cancelable: true }))`); await wait(200); await ev('settle()'); return prevented; };
+  const ctrlKey = (key, code = '') => `!window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${code}', ctrlKey: true, bubbles: true, cancelable: true }))`;
+  const ctrl = async (key, code) => { const prevented = await ev(ctrlKey(key, code)); await wait(200); await ev('settle()'); return prevented; };
   const PAGES = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')].map(page => { const r = page.getBoundingClientRect(), body = page.querySelector('.nwb-body');
     return { page: Number(page.dataset.page ?? -1), w: Math.round(r.width), h: Math.round(r.height), body: Boolean(body), inset: body ? Math.round(body.getBoundingClientRect().left - r.left) : 0 }; })`;
   /* 锚点那一句所在的页在屏上 */
@@ -1130,9 +1129,7 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
 
@@ -1286,9 +1283,18 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     })()`);
     await waitFor(() => ev('book().state().anchor === 35 && prefsPlace() === 35'), '第 35 段没有存下');
     for (const writing of ['v', 'h']) {
-      assert.ok(await ctrl('-', 'Minus'), 'Ctrl+- 调整栏宽');
-      assert.deepEqual(await ev('[book().state().anchor, prefsPlace()]'), [35, 35], '调栏宽保留第 35 段');
-      await ev(`pick('writing', '${writing}')`);
+      /* 同一帧连续操作，让调栏宽引起的 scroll 到换轴后才送达 */
+      const resized = await ev(`(() => {
+        const width = book().size().now;
+        const handled = ${ctrlKey('-', 'Minus')};
+        const result = [handled, book().size().now < width, book().state().anchor, prefsPlace()];
+        window.beforeWriting = book().ready();
+        document.querySelector('[data-nwb-set="writing"] [data-value="${writing}"]').click();
+        return result;
+      })()`);
+      assert.deepEqual(resized, [true, true, 35, 35], 'Ctrl+- 缩栏后保留第 35 段');
+      await waitFor(() => ev('book().ready() !== beforeWriting'), '换书写方向没有触发重排');
+      await ev('settle()');
       const place = await ev(`(() => {
         const flow = book().flow, box = flow.getBoundingClientRect();
         const block = flow.querySelector('[data-ord="35"]').getBoundingClientRect();
@@ -1386,9 +1392,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/?realhost`);
     await ev(`localStorage.clear()`);
     /* 点读层还没起来就进了翻译又马上关掉侧栏：等它起来以后不能再把面板摆出来（Codex 评审 #1942） */
     await ev(`(async () => {
@@ -1401,13 +1405,11 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
       return 1;
     })()`);
     assert.equal(await ev('earlyReady'), false, '这一段要在点读层起来之前做完');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
+    await waitForLookupHost(browser);
     await until(`document.querySelector('[data-nwb-drawer]').hidden`, '提前关闭的侧栏没有收起');
     await ev(`import('/lookup-host.js').then(m => m.lookupHost.warm())`);
     assert.equal(await ev(PANEL), null, '侧栏已经关了：点读层起来以后不再摆出面板');
     await ev('window.releaseChapter(); window.holdChapter = null; 1');
-    /* 点读层先起好：原来点 ✦ 时悬浮面板就是从这里弹出来的 */
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
 
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
     await until(`!!document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog.megulit-menu-docked[data-dock-parked]')`, '侧栏打开后没有提前搭好面板');
@@ -1493,7 +1495,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
 /* 2026-12-08 店主录屏：「这个菜单的过渡非常不自然」。侧栏开关从按钮方向展开；Aa → ✦ 换种类时新旧内容不同时看得清；
    点读与翻译设置的二级页左右推，一级列表和二级面板不叠字（原来返回时旧面板原样盖在一级上 320ms）；面板提前搭好、
    第二次进同一个面板不重建；动画中途再点立刻掉头；减少动态效果时只淡入淡出。逐帧（requestAnimationFrame）取样检查。 */
-test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二级页推入推出不叠字、可打断、减少动态时只淡入淡出', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二级页推入推出不叠字、可打断、减少动态时只淡入淡出', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-motion-'));
   let browser;
   const ev = expression => browser.evaluate(expression);
@@ -1514,21 +1516,34 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     };
     /* 已起步的动画在 reverse() 后也会 pending。同一帧再掉一次头，画面应从原处继续。
        把同组动画拨到中间帧，避免用墙钟猜当前进度 */
-    window.turnTwice = async (start, back, el) => {
+    window.reversalFrames = {};
+    window.turnTwice = async (name, start, back, el) => {
       start();
       const [anim] = el.getAnimations();
       const duration = anim.effect.getTiming().duration;
       const form = sample().dialog?.querySelector(':scope>form');
       const group = [...drawer.getAnimations({ subtree: true }), ...(form?.getAnimations() || [])]
         .filter(item => item.effect.getTiming().duration === duration);
-      await Promise.all(group.map(item => item.ready));
+      await Promise.all([new Promise(requestAnimationFrame), ...group.map(item => item.ready)]);
       for (const item of group) item.currentTime = duration / 3;
       const before = getComputedStyle(el).transform;
+      /* S 看可见宽度，二级页看横坐标。列表向左推出，点读层面板向右退 */
+      const measure = () => Math.round(el.getBoundingClientRect()[el === drawer ? 'width' : 'left']);
+      const frames = [measure()];
       back();
       start();
+      frames.push(measure());
       const continuous = before !== 'none' && getComputedStyle(el).transform === before && anim.playState === 'running';
+      while (anim.playState === 'running') {
+        await new Promise(requestAnimationFrame);
+        if (anim.playState === 'running') frames.push(measure());
+      }
       await drawerFinished();
-      return continuous;
+      if (el === drawer) frames.push(measure());
+      reversalFrames[name] = frames;
+      const direction = el === drawer || el === form ? 1 : -1;
+      return continuous && frames[0] === frames[1] && (el !== drawer || frames[0] < frames.at(-1)) &&
+        frames.every((value, i) => !i || direction * (value - frames[i - 1]) >= 0);
     };
     /* t 从动作后的第一帧算起（第一次打开某种侧栏要先搭内容，第一帧可能晚到） */
     window.run = (action, ms) => new Promise(resolve => { const out = []; let t0 = 0; action(); const tick = now => { t0 ||= now; out.push({ t: now - t0, ...sample() }); if (now - t0 < ms) requestAnimationFrame(tick); else resolve(out); }; requestAnimationFrame(tick); });
@@ -1538,12 +1553,10 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     await listenWeb(server);
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
-    if (errorText) throw Error(errorText);
-    await pageDone(ev);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/?realhost`);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
+    await waitForLookupHost(browser);
     await ev(SAMPLER);
     const tool = name => `root().querySelector('[data-nwb-tool="${name}"]').click()`;
 
@@ -1599,7 +1612,7 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
 
     /* 推到一半点返回：立刻掉头，不排队（面板往右退，没先推到底） */
     await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="2"]:not([data-mg-moving])') && !!sample().panel`, '学习页没有推入侧栏');
-    const docked = await ev(`turnTwice(() => document.querySelector('[data-nwb-mg-back]').click(),
+    const docked = await ev(`turnTwice('docked', () => document.querySelector('[data-nwb-mg-back]').click(),
       () => document.querySelector('[data-nwb-mg-tab="learn"]').click(), sample().dialog.querySelector(':scope>form'))`);
     await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="1"]:not([data-mg-moving])') && !sample().panel`, '学习页没有退回一级');
     const flip = strip(await ev(`run(() => { document.querySelector('[data-nwb-mg-tab="voice"]').click(); setTimeout(() => document.querySelector('[data-nwb-mg-back]').click(), 110); }, 500)`));
@@ -1629,17 +1642,18 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
       const click = selector => () => drawer.querySelector(selector).click();
       const toggle = () => press('s');
       const list = () => drawer.querySelector('[data-nwb-mg-page="1"]');
-      const settings = await turnTwice(toggle, toggle, drawer) && !drawer.hidden && book().state().drawer === 'settings';
-      const layout = await turnTwice(click('[data-nwb-page="layout"]'), click('[data-nwb-sub-back]'), list()) && drawer.dataset.mgLevel === '2';
+      const settings = await turnTwice('settings', toggle, toggle, drawer) && !drawer.hidden && book().state().drawer === 'settings';
+      const layout = await turnTwice('layout', click('[data-nwb-page="layout"]'), click('[data-nwb-sub-back]'), list()) && drawer.dataset.mgLevel === '2';
       book().closeDrawer();
       await drawerFinished();
       press('m');
       await drawerFinished();
-      const bilingual = await turnTwice(click('[data-nwb-mg-tab="bilingual"]'), click('[data-nwb-mg-back]'), list()) && drawer.dataset.mgLevel === '2';
+      const bilingual = await turnTwice('bilingual', click('[data-nwb-mg-tab="bilingual"]'), click('[data-nwb-mg-back]'), list()) && drawer.dataset.mgLevel === '2';
       book().closeDrawer();
       await drawerFinished();
       return { settings, layout, bilingual };
     })()`);
+    t.diagnostic('同帧反转前后及后续各帧的侧栏宽度和菜单横坐标（px）' + JSON.stringify(await ev('reversalFrames')));
     assert.deepEqual({ ...reversals, docked }, { settings: true, layout: true, bilingual: true, docked: true },
       'S 侧栏、排版、双语和点读层二级页同帧反转两次，位置连续且停在要求的页面');
 
@@ -1664,10 +1678,8 @@ async function withReader(name, run, { width = 1440, height = 960 } = {}) {
     browser = await startEdge(path.join(temp, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-    if (errorText) throw Error(errorText);
+    await openNovelWebPage(browser, `http://127.0.0.1:${server.address().port}/`);
     const ev = expression => browser.evaluate(expression);
-    await pageDone(ev);
     await ev('localStorage.clear()');
     await run({ browser, ev, wait: ms => new Promise(resolve => setTimeout(resolve, ms)) });
   } finally {

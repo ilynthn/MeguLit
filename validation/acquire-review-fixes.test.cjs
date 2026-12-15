@@ -140,7 +140,6 @@ test('申请适配: the main window comes forward when hidden, and 已申请 is 
   await openAppPage(browser, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const ev = js => browser.evaluate(js);
   const until = async (js, what) => { for (let i = 0; i < 160; i++) { if (await ev(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  await until('!!window.__megulitTest', 'page ready');
   await ev(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});
     const real = window.__MEGULIT_TEST_TRANSPORT__; window.__commands = []; window.__sendOk = false;
     window.__MEGULIT_TEST_TRANSPORT__ = async (command, args) => { window.__commands.push(command === 'window_action' ? 'window_action:' + args?.action : command);

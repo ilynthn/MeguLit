@@ -958,6 +958,8 @@
     bridge.cardinalPair?.source(message);
     if(message?.type==='modeRequest'){if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else send({type:'galToggleMode'});return;}
     if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('megulit-region-applied',{detail:message}));return;}
+    if(typeof message.regionAck==='boolean')bridge.regionAck=message.regionAck;
+    if(message?.type==='regionShown'){window.dispatchEvent(new CustomEvent('megulit-region-shown',{detail:message}));return;}
     if(typeof message.hookActive==='boolean'){bridge.hookActive=message.hookActive;if(!message.hookActive){bridge.hookSourceText='';lineRuby={};lineReadings=[];}}
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
      lineReadings=message.hookSourceReadings||[];
