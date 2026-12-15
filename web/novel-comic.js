@@ -348,7 +348,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   const scrollAt=()=>layer?`${layer.scrollLeft},${layer.scrollTop}`:'';
   /* 选中这一格对白（页上标出来），还没开点读框 */
   function pick(passage, trigger) {
-    if (selected?.passage===passage && pop.hidden) return selected;
+    if (selected?.passage===passage && pop.hidden && selected.scroll===scrollAt()) return selected;
     closeAll();
     const hits=[...hitByButton].filter(([,value])=>value===passage).map(([button])=>button);
     const overlay=trigger.closest('.nv-comic-layer'), page=Number(overlay.dataset.page);
