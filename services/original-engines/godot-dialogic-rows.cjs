@@ -12,6 +12,14 @@ const styles=new Map(Object.entries({b:'bold',i:'italic',u:'underline',s:'strike
  shake:'shake',wave:'wave',tornado:'tornado',rainbow:'rainbow',pulse:'pulse',fade:'fade',
  center:'align',left:'align',right:'align',fill:'align'}));
 const controls=new Set(['n','n+','input','pause','speed','lspeed','aa','ns','portrait','mood','signal','extra_data']);
+// RichTextLabel formatting with no equivalent in the line model. Keep the
+// enclosed text, never the link target, tooltip, or layout instructions.
+const formatting=new Set(['code','indent','url','hint','dropcap','opentype_features','lang','table','cell','ul','ol','hr']);
+const glyphs=new Map(Object.entries({
+ br:'\n',lb:'[',rb:']',lrm:'\u200e',rlm:'\u200f',lre:'\u202a',rle:'\u202b',lro:'\u202d',rlo:'\u202e',
+ pdf:'\u202c',alm:'\u061c',lri:'\u2066',rli:'\u2067',fsi:'\u2068',pdi:'\u2069',
+ zwj:'\u200d',zwnj:'\u200c',wj:'\u2060',shy:'\u00ad',
+}));
 const duration=s=>/^(?:\d+(?:\.\d*)?|\.\d+)!?$/.test(s)?{seconds:parseFloat(s),...(s.endsWith('!')&&{absolute:true})}:{};
 function attrs(s){
  const out=Object.create(null);
@@ -43,9 +51,12 @@ function inline(raw){
     const align=/(?:^|\s)align=(center|left|right|fill)\b/.exec(arg)?.[1];
     if(align)p.open('align',align);
    }
-  }else if(name==='br')p.append('\n');
-  else if(name==='lb'||name==='rb')p.append(name==='lb'?'[':']');
-  else if(name==='n'||name==='n+'||name==='input'){
+  }else if(formatting.has(name))continue;
+  else if(glyphs.has(m[2]))p.append(glyphs.get(m[2]));
+  else if(/^char=[\da-fA-F]{1,8}$/.test(m[2])){
+   const point=parseInt(arg,16);
+   p.append(point>0&&point<=0x10ffff&&(point<0xd800||point>0xdfff)?String.fromCodePoint(point):m[0]);
+  }else if(name==='n'||name==='n+'||name==='input'){
    p.control('wait',{command:name});
    if(name==='n'){p.control('page');p.control('clear');}
   }else if(name==='pause')p.control('pause',duration(arg));
@@ -173,7 +184,8 @@ function timeline(bytes,name,names){
    continue;
   }
   const short=/^\[(\w+)(?:\s+([^\n]*))?\]$/.exec(value);
-  if(short&&!styles.has(short[1])&&(!controls.has(short[1])||short[1]==='signal')&&!['lb','rb','br','img','if','p'].includes(short[1])){
+  if(short&&!styles.has(short[1])&&!formatting.has(short[1])&&!glyphs.has(short[1])&&
+     (!controls.has(short[1])||short[1]==='signal')&&!['img','if','p'].includes(short[1])){
    const command=short[1],args=attrs(short[2]||''),fields=action(command,args);
    // Dialogic HistoryEvent actions 1 and 2 explicitly pause/resume simple
    // history. Its state past control flow joins is unknown.

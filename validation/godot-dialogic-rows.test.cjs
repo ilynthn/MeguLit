@@ -73,6 +73,28 @@ for(const v of [2,3])test('GDPC v'+v+' and loose Dialogic share the visible inde
   [[name,['下雨了。'],['夏子']]]);
 });
 
+test('Dialogic matches rendered BBCode in the index and live sync while keeping literal brackets',t=>{
+ const {game,write,read}=project(t);
+ const text=[
+  'Hero: [code]こんにちは[/code]',
+  '[indent][url=https://example.org][hint="説明"][lang=ja]読む[/lang][/hint][/url][/indent]',
+  '[dropcap font_size=32]春[/dropcap][opentype_features=liga]です[/opentype_features][hr]',
+  '[table=2][cell][ul]左[/ul][/cell][cell][ol type=1]右[/ol][/cell][/table]',
+  'Hero: [lb]code[rb] [To be continued] [またね] [char=1F319][b]夜[/b]',
+  '字[char=110000][char=D800][char=xyz]。','絵[zwj]文字',
+  '- [code]続ける[/code]',
+ ].join('\n');
+ write('game.pck',pck(2,{'intro.dtl':text}));
+ const expected=['こんにちは','読む','春です','左右','[code] [To be continued] [またね] 🌙夜',
+  '字[char=110000][char=D800][char=xyz]。','絵\u200d文字'];
+ assert.deepEqual(sc.read('godot-dialogic',game).flatMap(s=>s.lines),expected);
+ const model=read(),sync=new ScriptLineSync(model);
+ assert.equal(sync.find('こんにちは')?.row.speaker,'Hero');
+ assert.deepEqual(model[0].choices[0].options.map(o=>o.text),['続ける']);
+ const line=sync.find(expected[4]).row;
+ assert.deepEqual(line.effects,[{type:'bold',value:'true',start:line.text.length-1,end:line.text.length}]);
+});
+
 for(const v of [2,3])test('GDPC v'+v+' resolves Dialogic name remaps, formatting and only the immediately preceding voice',t=>{
  const {game,write,read}=project(t);
  write(v===2?'story.pck':'game.exe',pck(v,{'project.binary':settings('夏','cast/guest.dch'),
