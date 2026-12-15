@@ -25,11 +25,12 @@ function evidence(input){
    for(const [i,key] of keys.entries()){
     const match=/^((?:[et]\d+\.p\d+|c\d+)):([msc])#\d+$/.exec(key);
     if(!match||typeof lines[i]!=='string')continue;
+    const text=lines.unexpanded?.get(i)??lines[i];
     if(match[2]==='c'){
      const group=match[1];
      if(!choices.has(group))choices.set(group,[]);
-     choices.get(group).push(lines[i]);
-    }else observe(lines[i],found);
+     choices.get(group).push(text);
+    }else observe(text,found);
    }
    for(const options of choices.values())observe(options.join(' '),found);
   }
