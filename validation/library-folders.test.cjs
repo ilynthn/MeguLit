@@ -124,8 +124,15 @@ async function openLibrary(t, { failImport = false, restore = false } = {}) {
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
   return { edge, until, real };
 }
-/* 启动时的提示框可能晚一点才弹出来（弹出时页面其余部分不可用）：每次试之前先关掉，菜单没开就再点一次「添加」 */
-const openAdd = check => `(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();return ${check};})()`;
+/* 启动提示和异步重画都可能关闭菜单。读到完整菜单的同一帧就选择新建，仍由页面处理点击。 */
+const newFolder = `(()=>{
+  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+  if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();
+  const items=[...document.querySelectorAll('.lm-menu-item')];
+  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入书|找书|新建收藏夹')return false;
+  items.at(-1).click();
+  return true;
+})()`;
 const heads = "[...document.querySelectorAll('#library-results .lm-group[data-folder] .lm-group-head span')].map(n=>n.textContent)";
 const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(c=>c.dataset.stackId||c.dataset.bookId||c.dataset.memberId)";
 
@@ -180,8 +187,7 @@ test('作品库：卷册叠成一张卡点开看各卷；旧动态收藏夹搬�
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-group[data-folder]').hasAttribute('data-droppable')"), false, '动态的不接受拖入');
 
   /* 新建收藏夹：「添加」菜单 → 原位起名 */
-  await until(openAdd("[...document.querySelectorAll('.lm-menu-item')].map(n=>n.textContent).join('|')==='添加游戏|导入书|找书|新建收藏夹'"), '添加菜单里有新建收藏夹');
-  await edge.evaluate("[...document.querySelectorAll('.lm-menu-item')].at(-1).click();1");
+  await until(newFolder, '添加菜单里有新建收藏夹');
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '起名框拿到焦点');
   await edge.evaluate("(()=>{const i=document.activeElement;i.value='想读的';i.form.requestSubmit();return 1;})()");
   await until(`${heads}.join()==='旧的动态,想读的'`, '新收藏夹出现在左栏');
@@ -232,8 +238,7 @@ test('作品库：旧动态收藏夹搬不进表时照旧显示本机那份，�
   const { edge, until } = await openLibrary(t, { failImport: true });
   await until(`${heads}.join()==='旧的动态'`, '搬失败时左栏照旧显示本机的动态收藏夹');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-group[data-folder]').dataset.group"), 'dyn:d1', '用的是本机那份');
-  await until(openAdd("[...document.querySelectorAll('.lm-menu-item')].at(-1)?.textContent==='新建收藏夹'"), '新建收藏夹照常可用');
-  await edge.evaluate("[...document.querySelectorAll('.lm-menu-item')].at(-1).click();1");
+  await until(newFolder, '新建收藏夹照常可用');
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '起名框');
   await edge.evaluate("(()=>{const i=document.activeElement;i.value='想读的';i.form.requestSubmit();return 1;})()");
   await until(`${heads}.join()==='想读的,旧的动态'`, '新收藏夹在表里，本机的动态收藏夹也还在');
