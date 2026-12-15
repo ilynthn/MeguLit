@@ -27,10 +27,17 @@ html:not(#u):not(#v):not(#w) body .xp-bar :is(.xp-more,.xp-chip):hover{box-shado
 html:not(#u):not(#v):not(#w) body .xp-bar.is-compact{padding:6px 12px;gap:6px 10px;margin:0}
 html:not(#u):not(#v):not(#w) body .xp-bar.is-compact .xp-rank{font-size:13px}
 html:not(#u):not(#v):not(#w) body .xp-bar.is-compact .xp-meter{flex-basis:80px;min-width:60px}
-/* the bar sitting on a learning tab (app.js mounts it above the tab's own content) */
-html:not(#u):not(#v):not(#w) body .xp-slot:empty{display:none}
-html:not(#u):not(#v):not(#w) body .xp-slot{display:block;flex:0 0 auto;width:100%;box-sizing:border-box;min-height:0;max-width:1288px;margin:0 auto;padding:0 24px}
-html:not(#u):not(#v):not(#w) body .xp-slot .xp-bar{margin:4px 0 12px}
+/* 2026-12-14 the level on the 成长 tab (xp.js xpTabHTML): Lv over a 2 px hairline to the next level, the numbers in the tooltip.
+   It replaces the bar that hung over every learning tab (owner: 在哪都挂最上面 非常丑). */
+html:not(#u):not(#v):not(#w):not(#x) body #main>.tabs .tab>.xp-tab{display:inline-flex;flex-direction:column;align-items:stretch;gap:2px;margin-left:8px;vertical-align:middle;line-height:1}
+html:not(#u):not(#v):not(#w):not(#x) body #main>.tabs .tab>.xp-tab b{font:600 12px/16px var(--u-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums lining-nums;letter-spacing:.04em;color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w):not(#x) body #main>.tabs .tab>.xp-tab .xp-tab-meter{display:block;height:2px;border-radius:1px;background:color-mix(in srgb,var(--g-t3,#8a746b) 30%,transparent);overflow:hidden}
+html:not(#u):not(#v):not(#w):not(#x) body #main>.tabs .tab>.xp-tab .xp-tab-meter i{display:block;height:100%;width:max(2px,var(--p,0%));background:var(--g-gold,#edb56e);transition:width .6s cubic-bezier(.16,1,.3,1)}
+/* the grammar page keeps its 图鉴 chip, on its own at the right */
+html:not(#u):not(#v):not(#w) body .gm-album-row{display:flex;justify-content:flex-end;margin:0 0 12px}
+html:not(#u):not(#v):not(#w) body .gm-album-row .xp-chip{height:28px;padding:0 12px;border-radius:999px;border:0;background:none;color:var(--g-t2,#c3ab9c);font-size:12px;cursor:pointer;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-t3,#8a746b) 28%,transparent)}
+html:not(#u):not(#v):not(#w) body .gm-album-row .xp-chip b{margin-left:4px;font-family:var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w) body .gm-album-row .xp-chip:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 60%,transparent);color:var(--g-t1,#f1e0d2)}
 /* gain */
 .xp-float{position:fixed;z-index:60;transform:translate(-50%,0);pointer-events:none;font:600 13px/1 var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e);padding:5px 9px;border-radius:999px;
  background:color-mix(in srgb,var(--g-raise,#1d1513) 92%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 45%,transparent);white-space:nowrap}
