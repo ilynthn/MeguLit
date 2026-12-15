@@ -6,6 +6,7 @@
 // translated before it is shown. A separate translator keeps the reader's own sentence context untouched; the script's
 // preceding lines are the context instead. Called once per captured line: ahead(reader).
 const fs=require('node:fs'),path=require('node:path');
+const {engineMarkup}=require('../core/language-tracks.cjs');
 const AHEAD=6,KEY_REFRESH=10*60*1000;
 function translator(reader){
  let t=reader.scriptPrefetch;
@@ -52,13 +53,24 @@ async function ahead(reader,{count=AHEAD}={}){
   for(const item of provider.upcoming(count,options.contextLines)){
    if(!current())break;
    if(provider.fill.has(item.text))continue;
+   const source=engineMarkup(item.text);
+   if(!source?.trim())continue;
    inProgress=item;
    /* the context lines and the line itself numbered by their place in the script (core/providers.cjs observeSource), so the window
       is aligned the same way for every line of a stretch and the provider's prefix cache applies */
-   t.service.clearContext?.();item.context.forEach((line,k)=>t.service.observeSource?.(line,item.contextAt?.[k]));
-   /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: 「然后%p-1;%fMS 哥特;——」): a script line's engine tags never go to the translator */const source=require('../core/language-tracks.cjs').engineMarkup(item.text);t.service.observeSource?.(source,item.at);let text='';try{text=normalizeTranslation(await t.service.translate(source,{...options,speaker:item.speaker},current));}catch{break;}
+   t.service.clearContext?.();
+   item.context.forEach((line,k)=>{
+    const visible=engineMarkup(line);
+    if(visible?.trim())t.service.observeSource?.(visible,item.contextAt?.[k]);
+   });
+   t.service.observeSource?.(source,item.at);
+   let text='';try{text=normalizeTranslation(await t.service.translate(source,{...options,speaker:item.speaker},current));}catch{break;}
    if(!current())break;
-   if(!text)continue;provider.fill.set(item.text,text);if(provider===reader.gal?.hooks?.originalText)reader.embedCached?.(item.text,text,{language:options.learnerLanguage==='en'?'en':'',source:'machine'});done++;
+   const visible=engineMarkup(text);
+   if(!visible?.trim())continue;
+   provider.fill.set(item.text,text);
+   if(current())reader.embedCached?.(item.text,visible,{language:options.learnerLanguage==='en'?'en':'',source:'machine'});
+   done++;
   }
  }finally{
   t.running=false;delete t.cancelLocal;delete t.refreshLocal;
