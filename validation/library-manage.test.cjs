@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 游戏库「管理」视图（侧栏 + 主区）：从没选过视图的人默认进它，选过的人照旧；侧栏按最近游玩分组；主区排序、分组、
+   系列合成一张卡；筛选浮层勾选即时收窄侧栏和网格，能存成动态合集出现在侧栏。
+   最后一个测试让真实的服务和 web/ 在无头 Edge 里运行（临时数据目录，作品是虚构的，不联网）；没装 Edge 时跳过。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)).href);
+
+/* 本地时间 2026-12-14 中午；月份分组按本地时间算，取每月中旬的时刻，避开时区跨日 */
+const NOW = new Date(2026, 11, 14, 12).getTime() / 1000;
+const at = (year, month, day = 15) => new Date(year, month - 1, day, 12).getTime() / 1000;
+
+test('视图：默认新版作品库（存过旧版显示方式的人也是）；切到旧版时用存过的那种，1.0 的两档开关也算', async () => {
+  const { resolveLibraryView, libraryEdition } = await web('library-manage-model.js');
+  const from = stored => key => stored[key] ?? null, old = more => from({ 'megulit-library-edition': 'old', ...more });
+  assert.equal(resolveLibraryView(from({})), 'manage', '从没选过');
+  assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'list', 'megulit-library-wall': 'off' })), 'manage', '旧版存过显示方式的人默认也是新版');
+  assert.equal(libraryEdition(from({ 'megulit-library-edition': 'bogus' })), 'new');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'list' })), 'list');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'tracks' })), 'tracks');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'wall' })), 'wall');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'manage' })), 'wall', '旧版里没有管理视图，回到旧版原来的默认');
+  assert.equal(resolveLibraryView(old({})), 'wall', '旧版原来的默认是无限墙');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-wall': 'off' })), 'list', '1.0 关掉无限墙的人回到列表');
+  assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'bogus', 'megulit-library-wall': 'off' })), 'list', '坏值不算选过，看旧开关');
+});
+
+test('侧栏按最近游玩分组：最近、今年每个月、往年、没玩过，组和组里都从近到远', async () => {
+  const { groupByPlay, playGroupName } = await web('library-manage-model.js');
+  const games = [
+    { id: 'never', title: 'B', lastPlayedAt: null },
+    { id: 'nov', title: 'C', lastPlayedAt: at(2026, 11) },
+    { id: 'today', title: 'D', lastPlayedAt: NOW - 3600 },
+    { id: 'old', title: 'E', lastPlayedAt: at(2024, 6) },
+    { id: 'dec', title: 'F', lastPlayedAt: at(2026, 12, 2) },
+    { id: 'nov2', title: 'G', lastPlayedAt: at(2026, 11, 20) },
+    { id: 'never2', title: 'A', lastPlayedAt: null }
+  ];
+  const groups = groupByPlay(games, NOW, 'zh');
+  assert.deepEqual(groups.map(group => [group.key, group.games.map(game => game.id)]), [
+    ['recent', ['today']], ['m:2026-12', ['dec']], ['m:2026-11', ['nov2', 'nov']], ['y:2024', ['old']], ['never', ['never2', 'never']]
+  ]);
+  const words = { recent: '最近', never: '还没玩过', year: year => `${year} 年` };
+  assert.deepEqual(groups.map(group => playGroupName(group.key, 'zh', words)), ['最近', '12 月', '11 月', '2024 年', '还没玩过']);
+  assert.equal(playGroupName('m:2026-11', 'en', words), 'November');
+});
+
+test('主区：系列合成一张卡并带合计，排序按名称或数值，分组按引擎或合集', async () => {
+  const { gridEntries, groupEntries, snapSpan } = await web('library-manage-model.js');
+  const games = [
+    { id: 'a1', title: '夏の約束 2', engine: 'KiriKiri', lastPlayedAt: at(2026, 12, 2), readingSeconds: 600, characters: 1000, learnedWords: 5, addedOrder: 3, work: { year: 2014 } },
+    { id: 'a2', title: '夏の約束 10', engine: 'KiriKiri', lastPlayedAt: at(2026, 10), readingSeconds: 1200, characters: 3000, learnedWords: 7, addedOrder: 1, work: { year: 2012 } },
+    { id: 'b', title: 'Alpha', engine: 'Unity', lastPlayedAt: at(2026, 11), readingSeconds: 5000, characters: 200, learnedWords: 1, addedOrder: 5, work: { year: 2020 } },
+    { id: 'c', title: 'Beta', engine: '', lastPlayedAt: null, readingSeconds: 0, addedOrder: 2 }
+  ];
+  const collections = { series: [{ id: 's', name: '夏の約束', kind: 'series' }, { id: 'lone', name: '一部', kind: 'series' }],
+    memberships: [{ seriesId: 's', gameId: 'a1' }, { seriesId: 's', gameId: 'a2' }, { seriesId: 'lone', gameId: 'b' }] };
+
+  const entries = gridEntries(games, collections, 'name', 'en');
+  assert.deepEqual(entries.map(entry => entry.id), ['b', 'c', 'series:s'], '只剩一部的合集按单作显示');
+  const series = entries.find(entry => entry.type === 'series');
+  assert.deepEqual([series.games.length, series.readingSeconds, series.characters, series.learnedWords, series.year, series.lastPlayedAt],
+    [2, 1800, 4000, 12, 2012, at(2026, 12, 2)], '合集卡取合计时长字数、最早年份、最近游玩');
+
+  const order = mode => gridEntries(games, collections, mode, 'en').map(entry => entry.id);
+  assert.deepEqual(order('recent'), ['series:s', 'b', 'c']);
+  assert.deepEqual(order('time'), ['b', 'series:s', 'c']);
+  assert.deepEqual(order('added'), ['b', 'series:s', 'c']);
+  assert.deepEqual(order('year'), ['b', 'series:s', 'c']);
+  assert.deepEqual(order('chars'), ['series:s', 'b', 'c']);
+  assert.deepEqual(gridEntries(games, collections, 'name', 'en', false).map(entry => entry.id), ['b', 'c', 'a1', 'a2'], '名称里的数字按大小排（2 在 10 前）');
+
+  assert.deepEqual(groupEntries(entries, 'engine', { locale: 'en' }).map(group => [group.key, group.entries.map(entry => entry.id)]),
+    [['KiriKiri', ['series:s']], ['Unity', ['b']], ['', ['c']]], '没有引擎的放最后');
+  assert.deepEqual(groupEntries(entries, 'series', { collections }).map(group => [group.key, group.entries.map(entry => entry.id)]),
+    [['series:s', ['a1', 'a2']], ['series:lone', ['b']], ['loose', ['c']]], '按合集分组时成员展开成单张卡');
+  assert.deepEqual(groupEntries(entries, 'play', { now: NOW }).map(group => group.key), ['m:2026-12', 'm:2026-11', 'never']);
+  assert.deepEqual(groupEntries(entries, 'none').map(group => group.entries.length), [3]);
+
+  /* 12 栏网格（栏宽 72、栏距 24）：侧栏拖到哪都落在栏线上，2–5 栏 */
+  assert.equal(snapSpan(3 * 96 - 24, 72, 24), 3);
+  assert.equal(snapSpan(3 * 96 + 30, 72, 24), 3);
+  assert.equal(snapSpan(3 * 96 + 60, 72, 24), 4);
+  assert.equal(snapSpan(10, 72, 24), 2);
+  assert.equal(snapSpan(5000, 72, 24), 5);
+});
+
+test('新的筛选维度：分类（Galgame / 乙女）、装没装、来源、阅读时长区间；动态合集按存下的条件判断', async () => {
+  const { gameFacets, passesFilters } = await web('library-filters.js');
+  const otome = { id: 'o', title: 'o', available: true, source: 'steam', readingSeconds: 7200, work: { genres: ['otome', 'romance'], themes: [], developers: [] } };
+  const gal = { id: 'g', title: 'g', available: false, readingSeconds: 0, work: { genres: ['drama'], themes: [], developers: [] } };
+  assert.deepEqual([gameFacets(otome, NOW).kind, gameFacets(otome, NOW).installed, gameFacets(otome, NOW).source, gameFacets(otome, NOW).time], [['otome'], ['yes'], ['steam'], ['2']]);
+  assert.deepEqual([gameFacets(gal, NOW).kind, gameFacets(gal, NOW).installed, gameFacets(gal, NOW).source, gameFacets(gal, NOW).time], [['gal'], ['no'], ['manual'], ['0']]);
+  assert.equal(passesFilters(otome, { kind: ['otome'], installed: ['yes'] }, NOW), true);
+  assert.equal(passesFilters(gal, { kind: ['otome'] }, NOW), false);
+  assert.equal(passesFilters(gal, {}, NOW), true, '空条件全过');
+  assert.equal(passesFilters(gal, { bogus: ['x'], time: ['0'] }, NOW), true, '不认识的分面忽略');
+});
+
+/* VNDB 标签 g19 Mystery、g147 Drama、g96 Romance */
+const tag = (id, rating) => ({ id: 'g' + id, rating, spoiler: 0, lie: false, category: 'cont' });
+const WORKS = [
+  ['game-a', '霧の館の証言', 'v900101', { released: '2012-06-29', length_minutes: 2400, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p1', name: 'Kirisame', original: null }], tags: [tag(19, 2.8), tag(147, 2.2)] }],
+  ['game-b', '路地裏の探偵', 'v900102', { released: '2008-03-28', length_minutes: 900, languages: ['ja'], developers: [{ id: 'p1', name: 'Kirisame', original: null }], tags: [tag(19, 2.6)] }],
+  ['game-c', '春風のソナタ', 'v900103', { released: '2021-04-23', length_minutes: 3600, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p2', name: 'Harukaze', original: null }], tags: [tag(96, 2.9)] }]
+];
+
+async function openLibrary(t) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-manage-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const store = require('../services/store.cjs'), meta = require('../services/game-metadata.cjs');
+    const db = store.openStore(root);
+    for (const [id, title, vndbId, vn] of WORKS) {
+      db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { vndbId, engine: 'KiriKiri' } }));
+      meta.save(db, { id: vndbId, ...vn });
+    }
+    db.close();
+  }
+  const service = startService(root), real = service.call;
+  service.call = (request, ms) => request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+  let server, edge;
+  t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
+    assert.fail('没有等到：' + what);
+  };
+  await until('!!window.__megulitTest', '页面就绪');
+  return { edge, until };
+}
+
+test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面一样大，排序、筛选和动态合集即时生效', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const cards = "[...document.querySelectorAll('#library-results .lm-grid [data-member-id]')].map(card=>card.dataset.memberId)";
+  const side = "[...document.querySelectorAll('#library-results .lm-side .lm-item')].map(item=>item.dataset.openGame)";
+
+  await edge.evaluate("localStorage.removeItem('megulit-library-view');localStorage.removeItem('megulit-library-wall');localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until(`${cards}.length===3`, '管理视图的网格列出三部作品');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results').classList.contains('lib-manage')"), true, '默认是管理视图');
+  assert.equal(await edge.evaluate(`${side}.length`), 3, '侧栏也列出三部');
+  assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-group-head')].map(head=>head.textContent).join('|').includes('还没开始')"), true, '侧栏按游玩分组，三部都还没开始（书也在这一组，2026-12-15 从「还没玩过」改名）');
+
+  const sizes = await edge.evaluate("[...document.querySelectorAll('#library-results .lm-grid .lm-cover')].map(cover=>{const r=cover.getBoundingClientRect();return Math.round(r.width)+'x'+Math.round(r.height);})");
+  assert.equal(new Set(sizes).size, 1, '封面统一尺寸：' + sizes.join(','));
+  const [w, h] = sizes[0].split('x').map(Number);
+  assert.ok(Math.abs(h / w - 4 / 3) < 0.02, '封面 3:4');
+
+  const pick = (pref, value) => edge.evaluate(`(()=>{const select=document.querySelector('#library-results select[data-pref="${pref}"]');select.value='${value}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+  await pick('sort', 'year');
+  await until(`${cards}.join()==='game-c,game-a,game-b'`, '按年份从新到旧');
+  assert.equal(JSON.parse(await edge.evaluate("localStorage.getItem('megulit-library-manage')")).sort, 'year', '排序记住');
+
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  await until("!!document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]')", '筛选浮层打开，有中文版一项');
+  assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lf-panel')).display"), 'none', '管理视图里用浮层，不用旧面板');
+  await edge.evaluate("document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]').click();1");
+  await until(`${cards}.join()==='game-c,game-a'`, '勾选「有中文」以后网格即时收窄');
+  assert.deepEqual((await edge.evaluate(side)).sort(), ['game-a', 'game-c'], '侧栏一起收窄');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]').getAttribute('aria-checked')"), 'true');
+
+  await edge.evaluate("document.querySelector('#library-results [data-save-dynamic]').click();1");
+  await until("!!document.querySelector('#library-results .lm-name-input')", '起名输入框');
+  await edge.evaluate("(()=>{const input=document.querySelector('#library-results .lm-name-input');input.value='有中文的';input.form.requestSubmit();return 1;})()");
+  await until("!!document.querySelector('#library-results .lm-side [data-folder]')", '侧栏出现动态收藏夹（2026-12-15 起存进收藏夹表，组的 key 从 dyn: 改成 col:，统一用 data-folder 找）');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-side [data-folder] .lm-group-head').textContent.includes('有中文的')"), true);
+
+  await edge.evaluate("document.querySelector('#library-results [data-chips-clear]').click();1");
+  await until(`${cards}.length===3`, '清除条件后三部都回来');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-side [data-folder] .lm-item')].map(item=>item.dataset.openGame).sort()"),
+    ['game-a', 'game-c'], '动态合集按存下的条件列，不跟当前筛选走');
+});

@@ -1,7 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.MeguLitGameProfile=api;})(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
- const textKeys=['choiceFont','choiceSelectedColor','choiceUnselectedColor','choiceCnColor','choiceCnScale','choiceCnFont','choiceCnX','choiceCnY','choiceRubyScale','choiceRubyFont','choiceRubyX','choiceRubyY','menuJpFont','menuCnFont','menuCnColor','menuCnScale','menuCnPlace','menuCnX','menuCnY','autoGameStyle','typewriter','typewriterSpeed','style','display','translationInline','japaneseOneLine','japaneseSize','translationSize','japaneseSpacingPx','chineseSpacingPx','lineHeight','lineHeightMode','translationLineHeight','gap','translationWidth','textColor','colorSource','readTextColor','speechTextColor','narrationTextColor','textGradient','textGradientTop','textGradientBottom','textGradientStart','readTextGradientStart','readTextGradient','readTextGradientTop','readTextGradientBottom','shadow','japaneseFont','japaneseFontSource','chineseFont','rubyFont','englishFont','englishEnabled','englishSize','englishSpacingPx','englishBold','englishOutline','englishOutlineColor','englishOutlineWidth','japaneseBold','chineseBold','japaneseOutline','chineseOutline','japaneseOutlineColor','chineseOutlineColor','japaneseOutlineWidth','chineseOutlineWidth','rubyOutline','rubyOutlineColor','rubyOutlineWidth','rubyScale','rubyOffsetX','rubyOffsetY','rubyRowOffsets','rubyRowOffsetsX','furigana','autoScale','sizeSource'];
+ // The same labels feed the reader, Settings and its search index.
+ const textLayerLabels={
+  translationBlurRadius:['译文模糊程度（px）','Translation blur (px)','訳文のぼかし（px）'],
+  translationOpacity:['译文透明度','Translation opacity','訳文の不透明度'],
+  japaneseOpacity:['日文原文透明度','Japanese opacity','日本語原文の不透明度'],
+  nameOpacity:['人名透明度','Speaker name opacity','話者名の不透明度'],
+  rubyOpacity:['注音透明度','Furigana opacity','ふりがなの不透明度'],
+  choiceJpOpacity:['选项原文透明度','Choice text opacity','選択肢原文の不透明度'],
+  choiceRubyOpacity:['选项注音透明度','Choice furigana opacity','選択肢のふりがなの不透明度'],
+  choiceCnOpacity:['选项译文透明度','Choice translation opacity','選択肢訳文の不透明度'],
+  menuJpOpacity:['菜单原文透明度','Menu text opacity','メニュー原文の不透明度'],
+  menuRubyOpacity:['菜单注音透明度','Menu furigana opacity','メニューのふりがなの不透明度'],
+  menuCnOpacity:['菜单译文透明度','Menu translation opacity','メニュー訳文の不透明度'],
+ };
+ const textKeys=['translationBlur','legacyTranslationBlur',...Object.keys(textLayerLabels),'choiceFont','choiceSelectedColor','choiceUnselectedColor','choiceCnColor','choiceCnScale','choiceCnFont','choiceCnX','choiceCnY','choiceRubyScale','choiceRubyFont','choiceRubyX','choiceRubyY','menuJpFont','menuCnFont','menuCnColor','menuCnScale','menuCnPlace','menuCnX','menuCnY','autoGameStyle','typewriter','typewriterSpeed','style','display','translationInline','japaneseOneLine','japaneseSize','translationSize','japaneseSpacingPx','chineseSpacingPx','lineHeight','lineHeightMode','translationLineHeight','gap','translationWidth','textColor','colorSource','readTextColor','speechTextColor','narrationTextColor','textGradient','textGradientTop','textGradientBottom','textGradientStart','readTextGradientStart','readTextGradient','readTextGradientTop','readTextGradientBottom','shadow','japaneseFont','japaneseFontSource','chineseFont','rubyFont','englishFont','englishEnabled','englishSize','englishSpacingPx','englishBold','englishOutline','englishOutlineColor','englishOutlineWidth','japaneseBold','chineseBold','japaneseOutline','chineseOutline','japaneseOutlineColor','chineseOutlineColor','japaneseOutlineWidth','chineseOutlineWidth','rubyOutline','rubyOutlineColor','rubyOutlineWidth','rubyScale','rubyOffsetX','rubyOffsetY','rubyRowOffsets','rubyRowOffsetsX','furigana','autoScale','sizeSource'];
  const positionKeys=['x','y','width','height','paddingX','paddingY','livePosition','anchorDX','anchorDY'];
  // 内嵌 panel: original-text hiding, mask/scan, Hook switches and the wait marker are per work too (user, 2026-11-02).
  const embedKeys=['maskMode','maskModeSource','maskStyle','maskPadding','blurRadius','fastMask','scanAuto','scanX','scanY','scanWidth','scanHeight','hideWaitMarker','relocateWaitMarker','waitCoverStyle','hookProfile','hookHide','hookAutoStart','hookFast'];
@@ -45,5 +59,5 @@
   select(id){const h=this.history.find(v=>v.id===id);return h?{prefs:copy(h.prefs),map:copy(h.positionMap)}:null;}
   saved(key,prefs,positionMap,at,history){if(key!==this.key)return false;this.load(key,this.name,prefs,positionMap,at,history);return true;}
  }
- return {textKeys,positionKeys,embedKeys,sizeKeys,pick,ownSizes,followFont,normalize,map,version,Session};
+ return {textLayerLabels,textKeys,positionKeys,embedKeys,sizeKeys,pick,ownSizes,followFont,normalize,map,version,Session};
 });

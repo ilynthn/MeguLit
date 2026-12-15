@@ -473,3 +473,10 @@ module.exports={
   thresholds:{settleMs:300,shownRate:0.9,stablePx:0,cnOverlapPx:2,lineMs:700,burstMs:300,calibGapMs:1000,calibWatchMs:2500,choiceMs:3000,staleChars:4,preflightMs:1500},
  },
 };
+
+// Local text preferences travel with the work's style, never with a shared engine/game diff.
+// Keep them out of the enumerable tree cloned by profileFor and exported to The Seed.
+Object.defineProperty(module.exports,'localTextLayers',{value:Object.freeze({
+ translationBlurRadius:7,translationOpacity:1,japaneseOpacity:1,nameOpacity:1,rubyOpacity:1,
+ choiceJpOpacity:1,choiceRubyOpacity:1,choiceCnOpacity:1,menuJpOpacity:1,menuRubyOpacity:1,menuCnOpacity:1
+})});

@@ -568,8 +568,10 @@ function editionSummary({ id, title, languages, format, source }) {
 }
 
 function shelf(db, root) {
-  const rows = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM novel_chapters c WHERE c.novel_id=n.id) chapters
-    FROM novels n WHERE n.status='active' AND n.source!='hosted-preview' ORDER BY COALESCE(n.last_opened_at,n.added_at) DESC, n.title`).all();
+  const { directory } = require('../library-item-actions.cjs');
+  const rows = db.prepare(`SELECT n.*, ls.status AS library_status, (SELECT COUNT(*) FROM novel_chapters c WHERE c.novel_id=n.id) chapters
+    FROM novels n LEFT JOIN library_item_statuses ls ON ls.item_id='book:'||n.id
+    WHERE n.status='active' AND n.source!='hosted-preview' ORDER BY COALESCE(n.last_opened_at,n.added_at) DESC, n.title`).all();
   const classes = classification.forBooks(db, root, rows);
   const items = rows.map(row => {
     const progress = progressOf(db, row.id);
@@ -581,6 +583,8 @@ function shelf(db, root) {
       author: row.author,
       category: row.category,
       classification: classes.get(row.id),
+      libraryStatus: row.library_status,
+      canOpenDirectory: !!directory(root, row),
       languages: row.languages,
       format: formatOf(row),
       ...(row.remote_id ? { remoteId: row.remote_id } : {}),
@@ -763,7 +767,12 @@ function savePdfCover(db, root, id, data) {
 }
 
 function sourceFile(db, root, id, pdfOnly = false) {
-  const row = db.prepare("SELECT local_path,original FROM novels WHERE id=? AND status='active'").get(id);
+  const row = db.prepare("SELECT id,local_path,original FROM novels WHERE id=? AND status='active'").get(id);
+  return sourceFileForRow(root, row, pdfOnly);
+}
+
+function sourceFileForRow(root, row, pdfOnly = false) {
+  const id = row?.id;
   const file = row?.local_path || '';
   const kind = row && (pictures.localFormat(row) || kindOf(path.extname(file).toLowerCase()));
   if (!pdfOnly && kind === 'comic' && path.isAbsolute(file) && fs.existsSync(file)) return file;
@@ -970,5 +979,5 @@ module.exports = {
   editionRecords, editionsFor, editionGroups, searchEditionRecords, historyCover,
   importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
-  coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
+  coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, sourceFileForRow, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };

@@ -57,7 +57,10 @@ class Settings{
     const session=readJSON(this.file('gal-preferences.json')),modern=Object.hasOwn(preset,'japaneseSize')||Object.hasOwn(preset,'translationSize');
     /* the session file alone takes the one-time spacing move (core/game-style.js), never the preset typed here (core/text-defaults.cjs
        moves an old preset itself): the mark goes on the merge, or with no session file every save of this page moved the spacing again */
-    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
+    // A work's live sliders must never prefill (and then overwrite) the global preset.
+    const layers=scope==='text'&&Object.hasOwn(session||{},'translationBlurRadius')
+      ? {...require('../core/profiles/defaults.cjs').localTextLayers,translationBlur:false,legacyTranslationBlur:false} : {};
+    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...layers,...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
     const entry=profile?readJSON(this.file('game-style-profiles.json')).entries?.[profile]:null;
     if(!entry?.prefs)return global;
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
@@ -145,6 +148,9 @@ class Settings{
   }
   if(scope==='dictionary'&&Object.hasOwn(values,'contextProvider')&&values.contextProvider!==current.contextProvider)next.contextProviderPicked=true; /* a context source changed on purpose (#1117, Codex #1176) */
   const written=Object.keys(values||{});
+  if(scope==='text'&&['translationBlur','translationBlurRadius'].some(key=>written.includes(key)&&next[key]!==current[key])){
+    next.legacyTranslationBlur=false;written.push('legacyTranslationBlur');
+  }
   if(scope==='text'&&written.includes('lineHeight')){
     // The form also sends unedited values. Keep the interpretation of a legacy offset in that case.
     next.lineHeightMode=next.lineHeight===current.lineHeight?current.lineHeightMode:next.lineHeight==null?'offset':'pitch';

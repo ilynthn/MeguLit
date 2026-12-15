@@ -203,6 +203,18 @@
     .megulit-ruby-rows-slider { grid-column:1/-1; width:100%; }
     body.megulit-game-style .sentence-window .sentence-text:not(.megulit-furigana) { margin-top:calc((1.95 - var(--megulit-gal-line-height,1.95)) * .5em)!important; margin-bottom:calc((1.95 - var(--megulit-gal-line-height,1.95)) * .5em)!important; } /* furigana needs room between wrapped rows even with a tight line height */
     .sentence-text .megulit-ruby-base { position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline;padding-right:var(--megulit-ruby-trailing-space,0px);text-indent:0!important; } /* E259: the sentence's hanging indent (text-indent:-17px for 「) was inherited by every inline-block base and shifted its kanji left over the previous glyph: the real cause of kana/kanji overlap */ /* E257: an inline-block drops the letter-spacing after its last glyph, so the next glyph overlapped; give it back */
+    /* Paint the glyphs, not the sentence: its ruby, previous lines and translations can be independent children. */
+    .sentence-window .sentence-text .char-token, .megulit-page-char, .megulit-place-line, .megulit-place-backlog,
+    .megulit-log-src .char-token, .megulit-log-src:not(:has(.char-token)) { opacity:var(--mg-japaneseOpacity,1); }
+    .sentence-text .megulit-ruby-base::before, .megulit-log-rb::before { opacity:var(--mg-rubyOpacity,1); }
+    .megulit-cn-output { opacity:var(--mg-translationOpacity,1); }
+    .mg-speaker-plate, .megulit-place-name, .megulit-log-name { opacity:var(--mg-nameOpacity,1); }
+    .megulit-place-choice, .megulit-choice-source { opacity:var(--mg-choiceJpOpacity,1); }
+    .megulit-choice-jp rt { opacity:var(--mg-choiceRubyOpacity,1); }
+    .megulit-choice-cn:not(.megulit-choice-summary *), .megulit-choice-target { opacity:var(--mg-choiceCnOpacity,1); }
+    .megulit-art-ja .char-token, .megulit-art-block-head.is-source { opacity:var(--mg-menuJpOpacity,1); }
+    .megulit-art-ja .megulit-ruby-base::before, .megulit-art-reading, .megulit-form-reading, .megulit-picture-reading { opacity:var(--mg-menuRubyOpacity,1); }
+    .megulit-art-cn, .megulit-form-translation, .megulit-art-block-part>div:not(.is-source) { opacity:var(--mg-menuCnOpacity,1); }
     .sentence-text .megulit-ruby-base::before { transition:opacity 70ms linear; }
     .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none; } }
@@ -715,14 +727,23 @@
     root.setProperty('--megulit-en-stroke-color',preferences.englishOutlineColor);
     root.setProperty('--megulit-jp-weight', preferences.japaneseBold?'700':'400');
     root.setProperty('--megulit-cn-weight', preferences.chineseBold?'700':'400');
+    for (const key of Object.keys(appearance.layerRanges || {})) {
+      if (key.endsWith('Opacity')) root.setProperty('--mg-'+key, String(preferences[key]));
+    }
+    root.setProperty('--mg-translation-blur', preferences.translationBlurRadius+'px');
     /* Immersive mode (#79): the translation stays blurred until the pointer is over it */
     /* E416 (user 2026-11-11: every display mode). Translations are blurred wherever MeguLit draws them (dialogue, full page, choices); the rule is !important and more specific than the outline filter that overrode it. Overlays let clicks through (pointer-events:none), so :hover never fires there: the pointer position decides, from mousemove on the document. When the game itself draws the translation, hook-native stops that while blur is on, since the game's pixels cannot be blurred. */if(!document.getElementById('megulit-translation-blur-style')){
-     const st=document.createElement('style');st.id='megulit-translation-blur-style';const T=['.megulit-cn-output','.megulit-choice-cn'],on=T.map(t=>'html.megulit-translation-blur body '+t+',html.megulit-translation-blur body.megulit-gal-bound '+t).join(','),
-     shown=T.map(t=>'html.megulit-translation-blur body '+t+'.megulit-reveal,html.megulit-translation-blur body.megulit-gal-bound '+t+'.megulit-reveal,html.megulit-translation-blur body.megulit-gal-bound '+t+':hover').join(',');
+     const st=document.createElement('style');st.id='megulit-translation-blur-style';
+     // LOG rows receive real hover events; never measure a long history on mousemove.
+     const T=['.megulit-cn-output','.megulit-choice-cn','.megulit-page-tr:not(.megulit-legacy-blur *)'],
+     targets=[...T,'.megulit-backlog .megulit-log-tr:not([data-missing],.megulit-legacy-blur *)'],
+     selectors=targets.flatMap(t=>['html.megulit-translation-blur body '+t,'html.megulit-translation-blur body.megulit-gal-bound '+t]),
+     on=selectors.join(','),shown=selectors.flatMap(s=>[s+'.megulit-reveal',s+':hover']).join(',');
      /* 2026-12-06 (owner, WHITE ALBUM2 recording: 「译文那边有的时候还会突然闪一下一个长方形黑框」): blurred, the dark outline (and the choice translation's dark glow) spread
         into a grey-black slab under the Japanese, shown each time a line came or the pointer left it. While blurred only the light fill is drawn; the outline comes back with the reveal. */
-     const veiled=T.map(t=>'html.megulit-translation-blur body '+t+':not(.megulit-reveal):not(:hover)').flatMap(s=>[s,s+' *']).join(',');
-     st.textContent=on+'{filter:blur(7px)!important;transition:filter .18s ease!important}'+veiled+'{-webkit-text-stroke-color:transparent!important;text-shadow:none!important}'+shown+'{filter:var(--megulit-gal-cn-filter,none)!important}';document.head.append(st);
+     const veiled=selectors.map(s=>s+':not(.megulit-reveal):not(:hover)').flatMap(s=>[s,s+' *']).join(',');
+     st.textContent=on+'{filter:blur(var(--mg-translation-blur))!important;transition:filter .18s ease!important}'+veiled+'{-webkit-text-stroke-color:transparent!important;text-shadow:none!important}'+shown+'{filter:var(--megulit-gal-cn-filter,none)!important}';
+     document.head.append(st);
      let readingSent=0;/* #134 (user: reading a word card's context explanation, a long one, the embedded subtitles vanished): while a look-up card or the selection card is open the reader is reading, wherever the pointer is; without this the marker rule hid the layer 8 s after the game's wait marker went out of sight */(window.__megulitReaderIntervals?.set||setInterval)(()=>{
      if(document.hidden||!document.body.classList.contains('megulit-gal-bound')||Date.now()-readingSent<1200)return;for(const n of document.querySelectorAll('.megulit-selection-card,.tooltip-entries')){
      const r=n.getBoundingClientRect();if(r.width>0&&r.height>0&&getComputedStyle(n).visibility!=='hidden'){readingSent=Date.now();try{window.__megulitTranslateRequest(JSON.stringify({
@@ -732,7 +753,8 @@
      type:'readerReading'}));}catch{}break;}}}}if(!document.documentElement.classList.contains('megulit-translation-blur'))return;for(const n of document.querySelectorAll(T.join(','))){
      const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;const was=n.classList.contains('megulit-reveal');n.classList.toggle('megulit-reveal',
      inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});}
-    document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true);
+    document.body.classList.toggle('megulit-legacy-blur',preferences.legacyTranslationBlur);
+    document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true && preferences.translationBlurRadius>0);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
      translated.style.setProperty('font-synthesis','weight','important');}
     root.setProperty('--megulit-gal-color', preferences.textColor);root.setProperty('--megulit-gal-read-color', preferences.readTextColor||preferences.textColor);
@@ -1146,6 +1168,12 @@
      gap:'galGap', translationWidth:'galTranslationWidth', paddingX:'galPaddingX', paddingY:'galPaddingY', autoGameStyle:'galAutoGameStyle',
      maskMode:'galMaskMode', scanX:'galScanX', scanY:'galScanY', scanWidth:'galScanWidth', scanHeight:'galScanHeight', blurRadius:'galBlurRadius', maskPadding:'galMaskPadding',
      fastMask:'galFastMask', maskStyle:'galMaskStyle', japaneseBold:'galJapaneseBold', chineseBold:'galChineseBold', translationBlur:'galTranslationBlur' };
+    for (const [key,[label]] of Object.entries(window.MeguLitGameProfile?.textLayerLabels || {})) {
+      const name = additional[key] = 'gal'+key[0].toUpperCase()+key.slice(1);
+      const row=document.createElement('label'), input=document.createElement('input');
+      input.type='number';input.name=name;[input.min,input.max]=appearance.layerRanges[key];input.step='.01';
+      row.dataset.layerKey=key;row.append(label,input);group.append(row);
+    }
     for(const [key] of fields)additional['english'+key[0].toLowerCase()+key.slice(1)]='galEnglish'+key;
     additional.scanAuto='galScanAuto';{const auto=f('galScanAuto'),sync=()=>{for(const n of ['galScanX','galScanY','galScanWidth','galScanHeight'])f(n).disabled=auto.checked;
      };auto.addEventListener('change',sync);(window.__megulitReaderIntervals?.set||setInterval)(sync,1000);}additional.relocateWaitMarker='galRelocateWaitMarker';additional.hideWaitMarker='galHideWaitMarker';
@@ -1243,7 +1271,7 @@
       
       input.insertAdjacentElement('beforebegin',output);
       /* E270 (user: values like 30.597 are too exact to read): the slider keeps full precision, the label is rounded */
-      const span=Math.abs(Number(input.max)-Number(input.min))||100,shown=v=>String(span>=10?Math.round(v):Math.round(v*100)/100);
+      const span=Math.abs(Number(input.max)-Number(input.min))||100,shown=v=>String(span>=10&&input.name!=='galTranslationBlurRadius'?Math.round(v):Math.round(v*100)/100);
       const update=()=>{input.value=String(Number(Number(input.value).toFixed(2)));output.value=shown(Number(input.value));output.textContent=output.value;};
       /* E270 (user: a slider stopped half way with a no-entry cursor): a drag that strayed over the label selected its text
          and turned into a native text drag; clear the selection and never start one from the settings. */
@@ -1324,6 +1352,25 @@
     let previewFrame=0;
     const preview = () => { if(syncingForm)return;preferences = current(); updateMaskForm(); apply(); if(bound&&!previewFrame)previewFrame=requestAnimationFrame(()=>{
      previewFrame=0;send({type:'galPreview',settings:preferences});}); };
+    const radius=f('galTranslationBlurRadius'), blurToggle=f('galTranslationBlur');
+    radius?.addEventListener('input',()=>{
+      if(syncingForm)return;
+      preferences.legacyTranslationBlur=false;
+      blurToggle.checked=radius.valueAsNumber>0;
+    });
+    blurToggle.addEventListener('input',()=>{
+      if(syncingForm)return;
+      preferences.legacyTranslationBlur=false;
+      if(blurToggle.checked && radius?.valueAsNumber===0){
+        radius.value=defaults.translationBlurRadius;
+        radius.dispatchEvent(new Event('input'));
+      }
+    });
+    // The translation tab is outside the gal fieldset. Preview its moved controls once.
+    form.addEventListener('input',event=>{
+      const input=event.target;
+      if(!group.contains(input)&&(input.name==='galTranslationBlur'||input.closest('label[data-layer-key]')))preview();
+    });
     extra.addEventListener('input',preview);
     group.addEventListener('input', preview);
     group.addEventListener('change', preview);
