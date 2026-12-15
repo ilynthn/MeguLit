@@ -3,7 +3,8 @@
    版式（4px 单位，店主 12-15：照 Steam 客户端左上角学）：两行，左缘都落在页边线 --nav-m。
    第一行 32px 是窗口拖动区：可点的小图标（菜单见 titlebar-menu.js），紧跟一排文字入口（历史、反馈、教程、工具、设置、关于，
    12px 无衬线、次要色），像系统菜单栏一样矮而安静；
-   第二行 48px：前进后退，然后从 --nav-a 开始一排连续的主导航（17px 粗无衬线），不再分组留空。
+   第二行 44px：前进后退（左缘和图标对齐），隔 16px 左右就是一排连续的主导航（17px 粗无衬线），不再分组留空。
+   两行文字中心相距 28px，和 Steam 一样读成一块；主导航文字下方 24px 是星芒和底线，再往下是内容。
    主次靠字号、字重和明度分，不靠线和框；图标没有底色和边框，只在悬停、按下、菜单打开时亮起一圈暖光。
    选中标记沿用原来的星芒、亮光和中间亮向两边暗的底线，只改它所在的位置。 */
 :root {
@@ -14,13 +15,13 @@
   --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
 }
 :root:has(#app > .app-frame > .titlebar .top-tabs-main > [data-route="novel"][hidden]) {
-  --titlebar-height: 80px;
+  --titlebar-height: 76px;
   & #app > .app-frame > .titlebar {
     --nav-m: 12px;
     --nav-icon: 20px;
-    /* 第一行文字紧跟在图标后面：页边线 + 图标 + 8px */
-    --nav-menu-x: calc(var(--nav-m) + var(--nav-icon) + 8px);
-    --nav-a: 80px;
+    /* 第一行文字紧跟在图标后面：页边线 + 图标 + 4px（图标字形两侧各有 1px 空，看上去约 6px，同 Steam） */
+    --nav-menu-x: calc(var(--nav-m) + var(--nav-icon) + 4px);
+    --nav-a: 68px;
     --nav-pad: 12px;
     /* 顶栏底下的暖光和底线最亮处跟着图标走（grimoire.css 用 --logo-x 定位） */
     --logo-x: calc(var(--nav-m) + var(--nav-icon) / 2);
@@ -29,7 +30,7 @@
     --g-zh: var(--nav-sans);
     display: grid;
     grid-template-columns: var(--nav-a) minmax(0, 1fr) auto;
-    grid-template-rows: 32px 48px;
+    grid-template-rows: 32px 44px;
     align-items: center;
     gap: 0 !important;
     padding: 0;
@@ -43,10 +44,10 @@
       place-items: center;
       position: relative;
       z-index: 2;
-      width: 32px;
+      width: 28px;
       height: 32px;
-      /* 图标 20px 居中在 32px 的可点区域里，图标左缘落在页边线上 */
-      margin: 0 0 0 calc(var(--nav-m) - 6px) !important;
+      /* 图标 20px 居中在 28px 宽的可点区域里，图标左缘落在页边线上 */
+      margin: 0 0 0 calc(var(--nav-m) - 4px) !important;
       padding: 0 !important;
       border: 0 !important;
       border-radius: 50%;
@@ -79,14 +80,14 @@
       align-self: start;
       justify-self: start;
       display: flex;
-      gap: 4px;
+      gap: 0;
       width: max-content;
       height: 28px;
       margin: 0 !important;
       padding: 0 !important;
-      /* 光学对齐：箭头笔画在 28px 按钮里离左缘约 13px，横向移到和标志左缘同一条页边线；
-         纵向让箭头中心和主导航文字中心同高（第二行 8px 上内边距 + 24px 行高的一半 = 20px，按钮半高 14px） */
-      translate: calc(var(--nav-m) - 13px) 6px;
+      /* 光学对齐：箭头笔画在 28px 按钮里离左缘约 12px，横向移到和图标字形左缘同一条线（图标字形离页边线约 1px）；
+         纵向让箭头中心和主导航文字中心同高（第二行 4px 上内边距 + 24px 行高的一半 = 16px，按钮半高 14px） */
+      translate: calc(var(--nav-m) - 11px) 2px;
       background: transparent;
       z-index: 2;
     }
@@ -140,16 +141,16 @@
       mask-image: none;
     }
     & .top-tabs-main .top-tab {
-      height: 48px;
-      padding-block: 8px 16px;
+      height: 44px;
+      padding-block: 4px 16px;
       font: 700 17px/24px var(--nav-sans) !important;
       letter-spacing: .04em;
     }
     & #bar-tools { grid-area: 2 / 3; align-self: center; margin-right: 16px; }
     /* 星芒、亮光和底线跟着主导航留在第二行下沿；当前页是第一行的工具、设置、关于时整套移到第一行文字下面。 */
-    & .tab-ink { height: 48px; }
+    & .tab-ink { height: 44px; }
     &:has(.top-tabs-util [aria-current="page"]) {
-      & .tab-ink { bottom: 48px; height: 32px; }
+      & .tab-ink { bottom: 44px; height: 32px; }
       & .tab-ink::before {
         height: 24px;
         border-bottom: 1px solid;
@@ -165,7 +166,7 @@
     }
     @media (max-width: 880px) {
       --nav-m: 8px;
-      --nav-a: 72px;
+      --nav-a: 60px;
       --nav-pad: 8px;
       & .top-tabs-util .top-tab { padding-inline: 4px !important; }
       & .top-tabs-util { margin-left: -4px !important; }
