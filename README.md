@@ -130,7 +130,14 @@ MeguLit 直接从游戏里读出正在显示的台词，在原文旁边标上假
 
 ### 阅读层
 
-<img src="docs/images/readme/reader.webp" width="100%" alt="阅读层：CLANNAD 里的注音、译文和点读卡">
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="游戏原文：CLANNAD 自己画的台词"></td>
+<td width="50%"><img src="docs/images/readme/reader.webp" alt="阅读层：CLANNAD 里的注音、译文和点读卡"></td>
+</tr>
+</table>
+
+<sub>同一句台词：左边是游戏自己画的字，右边是 MeguLit 藏起原文后在原处重画的，字体、字号和描边照着原文调过，多了注音和译文；点「ラグビー部」，点读卡就出在这个词上面</sub>
 
 两种显示方式，都不抢焦点，点它也不会让剧情往下走
 
@@ -695,8 +702,11 @@ It finds your games on the PC and in Steam, and can download from your own NAS, 
 
 <table>
 <tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="The game's own text in CLANNAD"></td>
 <td width="50%"><img src="docs/images/readme/reader.webp" alt="Reading layer on CLANNAD: furigana, translation and the lookup card"></td>
-<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
 </tr>
 </table>
 
@@ -912,8 +922,11 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 <table>
 <tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="CLANNAD のゲーム本来の文字"></td>
 <td width="50%"><img src="docs/images/readme/reader.webp" alt="CLANNAD でのリーディングレイヤー：ルビ・訳文・辞書カード"></td>
-<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
 </tr>
 </table>
 
