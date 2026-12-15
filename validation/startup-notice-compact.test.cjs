@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-15 (owner: 把开屏公告尺寸缩小点再做好看点) the start-up notice (正在开发中 → The Seed → tutorial) is a small frosted sheet,
-   not a 1040px board over the home page: it stays within 760 x 600, keeps one size and one button row across its three steps,
-   no text runs out of its box in any language or theme, the request note is not a red plate, and the sheet paints at full
+/* 2026-12-15 (owner: 把开屏公告尺寸缩小点再做好看点; then 稍微再大点) the start-up notice (正在开发中 → The Seed → tutorial) is a small frosted sheet,
+   not a 1040px board over the home page: it is about 860 x 640 in a 1280 x 720 window and never more than 920 x 680, keeps one size and one button row across its three steps,
+   no text runs out of its box in any language or theme, the last paragraph (where to report a problem) shows without scrolling, the request note is not a red plate, and the sheet paints at full
    opacity on its first frame (the startup timing waits for that). The notice is mounted for real (feedback-ui.js) in headless
    Edge with every stylesheet of web/index.html. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
@@ -50,6 +50,7 @@ test('start-up notice: small, one size for its three steps, nothing cut, in ever
       look('notice');
       /* blocks of the notice that run into each other (a tall card over the line under it) */
       const blocks=[...d.querySelectorAll('[data-page="1"]>:is(h2,.dev-notice-text,.dev-notice-form,.dev-notice-rule,.guide-success,.dev-notice-more,.dev-notice-updates,.dev-notice-updates-note)')].filter(e=>e.getClientRects().length);
+      const more=d.querySelector('[data-page="1"]>.dev-notice-more').getBoundingClientRect(),foot=d.querySelector('[data-page="1"]>.dev-notice-actions').getBoundingClientRect();out.moreShown=more.bottom<=foot.top+1;
       out.overlaps=[];for(let i=0;i<blocks.length;i++)for(let j=i+1;j<blocks.length;j++){const a=blocks[i].getBoundingClientRect(),b=blocks[j].getBoundingClientRect();if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)out.overlaps.push(`${blocks[i].className||blocks[i].tagName} overlaps ${blocks[j].className||blocks[j].tagName}`);}
       const rule=getComputedStyle(d.querySelector('.dev-notice-rule')),card=getComputedStyle(d.querySelector('.guide-success'));
       out.rule={border:rule.borderLeftWidth,bg:rule.backgroundColor};out.cardRadius=parseFloat(card.borderTopLeftRadius);
@@ -63,7 +64,10 @@ test('start-up notice: small, one size for its three steps, nothing cut, in ever
      const tag=`[${theme} ${w}x${h} ${locale}]`;
      if(seen.first!=='1')problems.push(`${tag} the sheet opens at opacity ${seen.first}`);
      const n=seen.steps.notice;
-     if(n.dialog[2]>760||n.dialog[3]>600)problems.push(`${tag} the notice is ${n.dialog[2]}x${n.dialog[3]}, larger than 760x600`);
+     const [maxW,maxH,minW,minH]=w<=1280?[860,640,840,620]:[920,680,860,640];
+     if(n.dialog[2]>maxW||n.dialog[3]>maxH)problems.push(`${tag} the notice is ${n.dialog[2]}x${n.dialog[3]}, larger than ${maxW}x${maxH}`);
+     if(n.dialog[2]<minW||n.dialog[3]<minH)problems.push(`${tag} the notice is ${n.dialog[2]}x${n.dialog[3]}, smaller than ${minW}x${minH}`);
+     if(!seen.moreShown)problems.push(`${tag} the last paragraph of the notice (where to report a problem) needs scrolling to be seen`);
      for(const o of seen.overlaps)problems.push(`${tag} ${o}`);
      for(const [name,s] of Object.entries(seen.steps)){
       if(s.dialog.join()!==n.dialog.join())problems.push(`${tag} ${name} sheet ${s.dialog} differs from the notice ${n.dialog}`);
