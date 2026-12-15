@@ -96,12 +96,12 @@ document.documentElement.classList.add('js');try{var t=localStorage.getItem('meg
    <div class="foot-rule" aria-hidden="true"><span>— 01</span><span>grimoire for galgame readers</span><i class="barcode"></i></div>
    <p class="lede" data-i="hero.lede">给喜欢 Galgame 的人做的日语学习工具。台词上直接标好读音和意思，不认识的词点一下就能查，顺手做成 Anki 卡片。读了多少、记住了哪些词，它都帮你记着</p>
    <div class="hero-dl">
-    <a class="dl-box js-download" href="https://github.com/ilynthn/MeguLit/releases/latest">
+    <a class="dl-box js-download" data-plat="slab" href="https://github.com/ilynthn/MeguLit/releases/latest">
      <span class="db-hud" aria-hidden="true"><span>download</span><span class="js-version">—</span><span class="js-size">—</span></span>
-     <span class="db-main" data-i="dl.button">下载 Windows 安装程序</span>
+     <span class="db-main" data-i="dl.button">下载 MeguLit</span>
      <span class="db-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 4v14m0 0-6-6m6 6 6-6"/></svg></span>
     </a>
-    <p class="hud hud-dl"><span class="js-size">—</span><span data-i="dl.first">first run +565 mb</span><span>win 10 · 11 x64</span><span>gpl-3.0</span><a class="alt-link" href="#download" data-i="dl.alt">备用下载</a></p>
+    <p class="hud hud-dl"><span class="js-size">—</span><span data-i="dl.first">first run +565 mb</span><span>windows · macos</span><span>gpl-3.0</span><a class="alt-link" href="#download" data-i="dl.alt">备用下载</a></p>
    </div>
   </div>
  </div>
@@ -463,9 +463,10 @@ document.documentElement.classList.add('js');try{var t=localStorage.getItem('meg
     <div><dt data-i="d.file">文件</dt><dd class="js-filename mono">MeguLit-*-setup.exe</dd></div>
     <div class="sha"><dt>SHA-256</dt><dd><code class="js-sha mono">—</code><button type="button" class="copy js-copy" data-i="d.copy" disabled>复制</button></dd></div>
    </dl>
-   <a class="btn btn-primary btn-wide js-download" href="https://github.com/ilynthn/MeguLit/releases/latest">
+   <a class="btn btn-primary btn-wide js-download" data-plat="card" href="https://github.com/ilynthn/MeguLit/releases/latest">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
-    <span data-i="dl.button">下载 Windows 安装程序</span>
+    <span data-i="dl.button">下载 MeguLit</span>
+    <svg class="btn-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
    </a>
    <p class="small js-source-note" data-i="d.mirror">下载按钮默认走 megulit.com 自己的镜像，文件和 GitHub Releases 上的一模一样，也校验过 SHA-256；镜像连不上会自动改走 GitHub</p>
    <div class="alt">

@@ -12,6 +12,7 @@ import { spectrum, eqBars, spectrumScrollbar } from './spectrum.js';
 import { heroPlay } from './heroplay.js';
 import { notice } from './notice.js';
 import { tryIt } from './try.js';
+import { downloadPicker } from './dlpick.js';
 // the entrance starts before anything else on the page is set up
 playIntro();
 prepareDecorations();
@@ -51,7 +52,7 @@ function applyLang(next) {
   setSoundLabel();
   dispatchEvent(new Event('megulit:lang'));
   document.title = document.body.dataset.page === 'changelog' ? `${pick('t', 'cl.title')} · MeguLit` : d('title');
-  if (release) fillRelease();
+  if (release) fillRelease(); else picker.rerender();
   if (engines) fillEngines(); else fillTicker();
   if (releases) fillReleases();
   setNotes(lang === 'zh' ? 'zh' : 'en');
@@ -112,6 +113,8 @@ tabs.forEach((t, i) => {
 
 // ---- release data ----------------------------------------------------------------------------------------------------------
 let release = null, mirrorOk = false, notesLang = 'zh', engines = null, releases = null;
+// Windows 11 or macOS (Apple silicon / Intel), chosen under the download button itself
+const picker = downloadPicker($$('.js-download'), k => d(k));
 
 async function getJson(url, ms) {
   const ctl = new AbortController();
@@ -127,7 +130,9 @@ function fillRelease() {
   const r = release;
   const setup = installerDownload(r);
   const sources = downloadSources(setup).filter(s => mirrorOk || s.id !== 'mirror');
-  for (const a of $$('.js-download')) a.href = sources[0]?.url || r.page || 'https://github.com/ilynthn/MeguLit/releases/latest';
+  const winUrl = sources[0]?.url || r.page || 'https://github.com/ilynthn/MeguLit/releases/latest';
+  for (const a of $$('.js-download')) a.href = winUrl;
+  picker.update({ version: r.label, win: { url: winUrl, size: setup?.size }, release: r });
   for (const el of $$('.js-version')) el.textContent = 'v' + r.label;
   for (const el of $$('.js-title')) el.textContent = 'MeguLit v' + r.label;
   for (const el of $$('.js-size')) el.textContent = formatSize(setup?.size, lang) || '—';
