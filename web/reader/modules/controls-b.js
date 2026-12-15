@@ -178,21 +178,34 @@ ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-sense *{font-si
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.megulit-senses summary,.megulit-muted,footer,.megulit-card-meta){font-size:11.5px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-word-part{padding-top:10px!important;margin-top:10px!important}
 /* ---------- 2026-12-14 Alt+T header: title line with 教程 and × as glass controls on its centre line; the save state is its own
-   quiet line under the title (a dot: gold saved, red previewing); a fading hairline instead of the red rule ---------- */
+   quiet line under the title (the 12-15 block below redraws title and state); a fading hairline instead of the red rule ---------- */
 /* the glass of these controls is made from the panel's own ink, so it reads in both themes and over a picture (whose ink stays light) */
 ${A}{--mgc-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));--mgc-glass-line:color-mix(in srgb,var(--mgc-ink) 18%,transparent);
  --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));--mgc-glass-line-hot:color-mix(in srgb,var(--mgc-red) 55%,transparent);
  --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,var(--mgc-ink) 16%,transparent),0 3px 8px -2px rgb(0 0 0 / .3);
  --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,var(--mgc-red-ink) 30%,transparent),0 0 0 1px color-mix(in srgb,var(--mgc-red) 14%,transparent),0 0 12px -3px color-mix(in srgb,var(--mgc-red) 45%,transparent),0 2px 6px -2px color-mix(in srgb,var(--mgc-red) 22%,transparent)}
-${A} .megulit-menu-header{display:block!important;padding:16px 140px 12px 24px!important;min-height:0!important;border-bottom:0!important}
-${A} .megulit-menu-header h3{display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center!important;column-gap:10px!important;row-gap:0!important;margin:0!important;min-height:32px!important;font:700 17px/24px var(--mgc-ui)!important;letter-spacing:.02em!important}
-${A} .megulit-menu-header h3::before{grid-row:1;grid-column:1}
-${A} .megulit-menu-header h3>[data-calibration-current]{grid-row:2!important;grid-column:2!important;display:block!important;min-width:0!important;max-width:100%!important;flex:none!important;margin:0!important;
- font:400 12px/16px var(--mgc-ui)!important;letter-spacing:0!important;color:var(--mgc-ink-3)!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-${A} .megulit-menu-header h3>[data-calibration-current]::before{content:""!important;display:inline-block!important;width:6px;height:6px;margin-right:6px;vertical-align:1px;border-radius:50%;background:color-mix(in srgb,var(--mgc-ink) 40%,transparent)}
-${A} .megulit-menu-header h3>[data-calibration-current][data-state=saved]::before{background:var(--mgc-gold)}
-${A} .megulit-menu-header h3>[data-calibration-current][data-state=preview]{color:var(--mgc-red-ink)!important}
-${A} .megulit-menu-header h3>[data-calibration-current][data-state=preview]::before{background:var(--mgc-red)}
+/* 2026-12-15 (owner: alt+t左上角设计简直是灾难; a big red dot, bold MeguLit, and a red 预览中 under it while the bound game sat
+   further down as 当前：…): the header is a subgrid of the form's two tracks. The small logo (the main window's mark) heads the
+   tab column, centred over the tab icons; the bound game is the title and starts on the content's text line; the save state
+   is a quiet line under it. The dot says the state without the error red: filled gold = saved, gold ring = previewing
+   (the title-coloured text is the only thing that asks for attention), grey ring = nothing saved yet or no game. */
+${A} .megulit-menu-header{display:grid!important;grid-column:1 / -1!important;grid-template-columns:subgrid!important;gap:0!important;align-items:center!important;padding:12px var(--megulit-head-end,140px) 12px 0!important;min-height:0!important;border-bottom:0!important}
+${A} .megulit-menu-header h3{grid-column:1 / -1!important;display:grid!important;grid-template-columns:subgrid!important;grid-template-rows:20px 16px!important;gap:4px 0!important;align-items:center!important;margin:0!important;min-height:0!important;font:400 0/0 var(--mgc-ui)!important;letter-spacing:0!important}
+${A} .megulit-menu-header h3::before{content:none!important;display:none!important}
+${A} .megulit-menu-header h3>.megulit-menu-brand{grid-column:1!important;grid-row:1 / 3!important;justify-self:center!important;display:block!important;width:57px!important;height:24px!important;overflow:hidden!important;color:transparent!important;font-size:0!important;user-select:none!important;
+ background:url("../assets/megulit-logo.svg") center / contain no-repeat!important;filter:drop-shadow(0 0 4px rgba(208,91,52,.3))!important}
+${R}[data-theme=light]:not(#mga1):not(#mga2) body .megulit-cn-dialog .megulit-menu-header h3>.megulit-menu-brand{filter:drop-shadow(0 0 .5px #301919) drop-shadow(0 0 .5px #301919)!important}
+${A} .megulit-menu-header h3>:is([data-menu-game],[data-calibration-current]){grid-column:2!important;display:block!important;min-width:0!important;max-width:none!important;flex:none!important;margin:0!important;padding:0 0 0 24px!important;
+ letter-spacing:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+${A} .megulit-menu-header h3>[data-menu-game]{grid-row:1!important;font:600 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink)!important}
+${A} .megulit-menu-header h3>[data-menu-game][data-bound=false]{font-weight:500!important;color:var(--mgc-ink-2)!important}
+${A} .megulit-menu-header h3>[data-calibration-current]{grid-row:2!important;font:400 12px/16px var(--mgc-ui)!important;color:var(--mgc-ink-3)!important}
+${A} .megulit-menu-header h3>[data-calibration-current]::before{content:""!important;display:inline-block!important;box-sizing:border-box!important;width:6px;height:6px;margin-right:8px;vertical-align:1px;border-radius:50%;
+ border:1px solid color-mix(in srgb,var(--mgc-ink) 40%,transparent);background:transparent}
+${A} .megulit-menu-header h3>[data-calibration-current][data-state=unbound]::before{border-color:color-mix(in srgb,var(--mgc-ink) 25%,transparent)}
+${A} .megulit-menu-header h3>[data-calibration-current][data-state=saved]::before{border-color:var(--mgc-gold);background:var(--mgc-gold)}
+${A} .megulit-menu-header h3>[data-calibration-current][data-state=preview]{color:var(--mgc-ink)!important}
+${A} .megulit-menu-header h3>[data-calibration-current][data-state=preview]::before{border:1.5px solid var(--mgc-gold)}
 ${A} .megulit-menu-header :is(#mg-menu-tour,.megulit-menu-close){position:absolute!important;top:16px!important;z-index:1;display:inline-flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;height:32px!important;min-height:32px!important;max-height:32px!important;margin:0!important;
  border:1px solid var(--mgc-glass-line)!important;background:var(--mgc-glass)!important;box-shadow:var(--mgc-glass-shadow)!important;color:var(--mgc-ink-2)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;
  transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease),color var(--mgc-t)!important}
@@ -358,6 +371,10 @@ ${PG} .megulit-game-style-sync>button[data-calibrate-stream]{grid-column:span 4}
 }
 ${PG} .megulit-game-style-sync>.mg-group-title:not(:first-child){margin-top:16px!important}
 ${PG} .megulit-ac-bindbar{padding:0!important;margin:0 0 16px!important}
+/* 2026-12-15 the bar only says bound or not, in the header's dot language (gold = bound, grey ring = not); the title is the header's */
+${PG} .megulit-ac-bindbar>small{font:400 12px/16px var(--mgc-ui)!important;color:var(--mgc-ink-2)!important}
+${PG} .megulit-ac-bindbar>small::before{box-sizing:border-box!important;width:6px!important;height:6px!important;margin-right:8px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 40%,transparent)!important;background:transparent!important}
+${PG} .megulit-ac-bindbar[data-bound=true]>small::before{border-color:var(--mgc-gold)!important;background:var(--mgc-gold)!important}
 ${PG} .megulit-window-bind-row>button[data-gal-anchor-reset]{white-space:normal!important;height:auto!important;min-height:32px!important;padding:4px 8px!important;line-height:16px!important;overflow-wrap:anywhere}
 ${PG} [data-calibration-window-bind]+.mg-subtabs{margin-top:16px!important}
 ${PG} .megulit-mask-card:not(.megulit-ac-off){margin:24px 0 0!important}

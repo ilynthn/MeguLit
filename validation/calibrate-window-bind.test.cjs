@@ -25,7 +25,7 @@ const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const d=doc
   presetVisible:!!q('[name=galPreset]')?.getClientRects().length&&!q('[name=galPreset]').closest('details'),gridVisible:!!q('[name=galX]')?.getClientRects().length&&!q('[name=galX]').closest('details'),
   hint:q('[data-gal-bind-hint]')?.textContent.trim(),bound:bound?.textContent,pick:pick?.textContent,pickBox:(()=>{const s=getComputedStyle(pick),o=getComputedStyle(q('[data-gal-drag]'));return [s.borderRadius===o.borderRadius,s.fontSize===o.fontSize,s.height===o.height];})(),
   blockBg:getComputedStyle(block).backgroundColor+'|'+getComputedStyle(block).backgroundImage,footer:d.querySelector('.megulit-menu-header small')?.textContent||''};
- window.__megulitChinese.galStatus({type:'bound',bound:true,gameHwnd:'42',gameTitle:'さくらの詩'});out.boundAfter=bound.textContent;
+ window.__megulitChinese.galStatus({type:'bound',bound:true,gameHwnd:'42',gameTitle:'さくらの詩'});out.boundAfter=bound.textContent;out.boundTitle=bound.title;
  window.__megulitChinese.galStatus({type:'pickWindow',active:true});out.picking=[pick.textContent,pick.classList.contains('megulit-picking')];
  window.__megulitChinese.bindHotkeyResult({type:'bindHotkeyResult',ok:true,message:'已绑定：さくらの詩'});out.pickAfter=pick.classList.contains('megulit-picking');out.tip=document.querySelector('.megulit-bind-hint')?.textContent;
  window.__megulitChinese.galStatus({type:'bound',bound:false,message:'已解除窗口绑定'});out.unbound=bound.textContent;
@@ -47,6 +47,6 @@ test('校准: 绑定游戏窗口 sits after 拖动文本框 and its hint, before
   assert.equal(s.hint,'先开游戏后开 MeguLit，或 MeguLit 重开后，用这里或 Alt+M 重新连接');assert.equal(s.bound,'未绑定');assert.equal(s.pick,'绑定游戏窗口');
   assert.deepEqual(s.pickBox,[true,true,true],'the pick button looks like 拖动文本框');assert.match(s.blockBg,/rgba\(0, 0, 0, 0\)\|none/,'no glass box');
   assert.match(s.footer,/Alt\+M ?绑定窗口/);
-  assert.equal(s.boundAfter,'当前：さくらの詩');assert.deepEqual(s.picking,['请点一下游戏窗口…（再点这里取消）',true]);assert.equal(s.pickAfter,false);assert.equal(s.tip,'已绑定：さくらの詩');assert.equal(s.unbound,'未绑定');
+  assert.equal(s.boundAfter,'已绑定');assert.equal(s.boundTitle,'さくらの詩','the title shows on hover; the header carries it');assert.deepEqual(s.picking,['请点一下游戏窗口…（再点这里取消）',true]);assert.equal(s.pickAfter,false);assert.equal(s.tip,'已绑定：さくらの詩');assert.equal(s.unbound,'未绑定');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

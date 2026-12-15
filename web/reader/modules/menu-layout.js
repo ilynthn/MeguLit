@@ -117,7 +117,7 @@
   if(!dialog||dialog.dataset.menuOrganized)return;
   const form=dialog.querySelector('form'),group=dialog.querySelector('.megulit-gal-fields');if(!form||!group)return;
   dialog.dataset.menuOrganized='true';
-  const header=document.createElement('header');header.className='megulit-menu-header';header.innerHTML='<h3>MeguLit</h3><small>Alt+M 绑定窗口 · Alt+T 开关菜单 · 拖动即时预览</small>';
+  const header=document.createElement('header');header.className='megulit-menu-header';header.innerHTML='<h3><span class="megulit-menu-brand" data-no-i18n>MeguLit</span><span data-menu-game data-no-i18n></span></h3><small>Alt+M 绑定窗口 · Alt+T 开关菜单 · 拖动即时预览</small>';
   const nav=document.createElement('nav');nav.className='megulit-menu-tabs';nav.setAttribute('role','tablist');
   const content=document.createElement('div');content.className='megulit-menu-content';
   const footer=form.querySelector('footer');

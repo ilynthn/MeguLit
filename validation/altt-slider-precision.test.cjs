@@ -160,9 +160,9 @@ test('Alt+T pages share one row grid and the header keeps its parts apart',{skip
   await openMenu(cdp,'misc');
   const look=await cdp.evaluate(`[...document.querySelectorAll('${menu} [data-menu-category=misc] .megulit-look-num')].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {right:Math.round(r.right),w:Math.round(r.width)};})`);
   for(const n of look)assert.deepEqual(n,{right:log.right,w:log.outputs[0].w},`外观 and 记录 share the value column: ${JSON.stringify({look,log:log.outputs[0]})}`);
-  /* header: the save state on its own line; 教程 and × on one centre line inside the header; the save button is a capsule */
+  /* header: the save state on its own line under the bound game (2026-12-15); 教程 and × on one centre line inside the header; the save button is a capsule */
   const head=await cdp.evaluate(`(()=>{const d=document.querySelector('${menu}'),r=e=>e.getBoundingClientRect(),h=r(d.querySelector('.megulit-menu-header')),t=d.querySelector('.megulit-menu-header h3'),s=r(t.querySelector('[data-calibration-current]'));
-   const range=document.createRange();range.selectNodeContents(t);const title=[...range.getClientRects()][0];
+   const title=r(t.querySelector('[data-menu-game]'));
    const tour=r(d.querySelector('#mg-menu-tour')),close=r(d.querySelector('.megulit-menu-close')),save=d.querySelector('footer button[type=submit]');
    return {statusTop:s.top,titleBottom:title.bottom,tourMid:tour.top+tour.height/2,closeMid:close.top+close.height/2,buttonsBottom:Math.max(tour.bottom,close.bottom),headerBottom:h.bottom,contentTop:r(d.querySelector('.megulit-menu-content')).top,
     saveRadius:parseFloat(getComputedStyle(save).borderTopLeftRadius),saveHeight:r(save).height,status:t.querySelector('[data-calibration-current]').textContent};})()`);

@@ -233,3 +233,46 @@ test('Text owns blur and reveal timing while Appearance alone owns the ten opaci
   const back=await read();assert.ok(back.same);assert.equal(back.value,'0.72');assert.deepEqual(back.shown,[layers[0]]);
  });
 });
+
+/* 2026-12-15 (owner, CLANNAD（克兰娜德）: alt+t左上角设计简直是灾难): a big red dot beside bold MeguLit, a second red dot with red
+   「预览中 · 还没保存」 under it, and the bound game shown again lower down as 「当前：…」. The header now carries the small logo over
+   the tab column, the bound game as its one title on the content's text line, and a quiet state line whose dot is never the
+   error red. The 校准 bar only says bound or not. The title stops before 教程 in every language. */
+test('Alt+T header: logo, bound game once, state line without the error red',options,async()=>{
+ await withReader(async(cdp,load)=>{
+  await load();await openMenu(cdp,'calibrate');
+  const title='CLANNAD HD 4月14日(月)';
+  const read=()=>probe(cdp,(d,title)=>{
+   const q=s=>d.querySelector(s),box=s=>q(s).getBoundingClientRect(),status=q('[data-calibration-current]'),game=q('.megulit-menu-header [data-menu-game]');
+   const swatch=document.createElement('span');swatch.style.color='var(--mgc-red)';d.append(swatch);const red=[getComputedStyle(swatch).color];swatch.style.color='var(--mgc-red-ink)';red.push(getComputedStyle(swatch).color);swatch.remove();
+   const lead=document.createRange();lead.selectNodeContents(q('[data-menu-category=calibrate]>*'));
+   const brandEl=q('.megulit-menu-brand'),brand=brandEl?brandEl.getBoundingClientRect():{left:NaN,top:NaN,width:0,height:0},tab=box('[data-menu-key=calibrate] svg'),tour=box('#mg-menu-tour'),close=box('.megulit-menu-close');
+   return {game:game?.textContent,gameLeft:game&&game.getBoundingClientRect().left+parseFloat(getComputedStyle(game).paddingLeft),gameRight:game?.getBoundingClientRect().right,
+    leadLeft:lead.getClientRects()[0].left,tourLeft:tour.left,tourMid:tour.top+tour.height/2,closeMid:close.top+close.height/2,
+    brand:[Math.round(brand.left+brand.width/2-(tab.left+tab.width/2)),Math.round(brand.top+brand.height/2),!!brandEl&&getComputedStyle(brandEl).backgroundImage.includes('megulit-logo.svg')],
+    status:status.textContent,state:status.dataset.state,statusColor:getComputedStyle(status).color,dot:[getComputedStyle(status,'::before').backgroundColor,getComputedStyle(status,'::before').borderTopColor],red,
+    bar:q('.megulit-ac-bindbar>small')?.textContent,headerText:q('.megulit-menu-header h3').textContent,repeats:title?d.innerText.split(title).length-1:0};
+  },title);
+  const unbound=await read();
+  assert.equal(unbound.game,'未绑定游戏');assert.equal(unbound.state,'unbound');
+  await probe(cdp,(d,t)=>{document.body.classList.add('megulit-gal-bound');window.__megulitChinese.galStatus({type:'bound',bound:true,gameHwnd:'42',gameTitle:t});
+   window.__megulitChinese.gameStyleStatus({gameStyleState:'profile',gameStyleKey:'k',gameStyleGameName:t,gameStyleSavedAt:Date.UTC(2026,10,12,16,29),gameStyleHistory:[],gameStyleEffectivePrefs:{}});},title);
+  const saved=await read();
+  assert.equal(saved.game,title);assert.equal(saved.state,'saved');assert.match(saved.status,/^已保存 · /);
+  assert.equal(saved.repeats,1,'the bound game appears once: '+JSON.stringify(saved));assert.equal(saved.bar,'已绑定');
+  assert.match(saved.headerText,/^MeguLit/,'the logo keeps the name for screen readers');
+  assert.ok(Math.abs(saved.gameLeft-saved.leadLeft)<=1,'the title starts on the content text line: '+JSON.stringify(saved));
+  assert.ok(Math.abs(saved.brand[0])<=1&&saved.brand[2],'the logo heads the tab column: '+JSON.stringify(saved.brand));
+  assert.ok(Math.abs(saved.brand[1]-saved.tourMid)<=1&&Math.abs(saved.tourMid-saved.closeMid)<=1,'logo, 教程 and × share one centre line: '+JSON.stringify(saved));
+  await probe(cdp,d=>{const i=d.querySelector('[name=galJapaneseSize]');i.value=String(Number(i.value||28)+2);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));});
+  await waitFor(cdp,`document.querySelector('${menu} [data-calibration-current]').dataset.state==='preview'`);
+  const preview=await read();
+  assert.equal(preview.state,'preview');assert.equal(preview.status,'预览中 · 未保存');
+  for(const c of [preview.statusColor,...preview.dot])assert.ok(!preview.red.includes(c),'previewing is not drawn in the error red: '+JSON.stringify(preview));
+  assert.notDeepEqual(preview.dot,saved.dot,'previewing and saved have different dots');
+  for(const [lang,label] of [['en','Bound'],['ja','割り当て中']]){
+   await probe(cdp,(d,l)=>window.__megulitI18n.set(l),lang);await new Promise(r=>setTimeout(r,300));
+   const s=await read();assert.equal(s.bar,label);assert.ok(s.gameRight<=s.tourLeft-8,`${lang}: the title stops before the tour button: ${JSON.stringify(s)}`);
+  }
+ });
+});

@@ -967,10 +967,15 @@
     else if (message.gameAttached === false || message.type === 'gameClosed' || message.type === 'bound' && message.bound === false && message.gameAttached !== true && !/^[1-9]\d*$/.test(String(message.gameHwnd || ''))) bridge.galBoundTitle = '';
     paintBoundWindow();
   };
-  const paintBoundWindow = () => { const boundLabel = document.querySelector('[data-gal-bound-window]'); if (!boundLabel) return;
-    const lang = (window.__megulitI18n?.get?.()||'zh').slice(0,2), w = {zh:['当前：','未绑定'],en:['Bound: ','Not bound'],ja:['割り当て中：','未割り当て']}[lang] || ['当前：','未绑定'];
-    boundLabel.textContent = bridge.galBoundTitle ? w[0] + bridge.galBoundTitle : w[1]; boundLabel.title = bridge.galBoundTitle || ''; };
+  /* 2026-12-15 (owner: alt+t左上角设计简直是灾难): the bound window's title is shown once, as the Alt+T header's title
+     ([data-menu-game]); the 校准 bar only says whether a window is bound, with the title on hover */
+  const paintBoundWindow = () => {
+    const lang = (window.__megulitI18n?.get?.()||'zh').slice(0,2), w = {zh:['已绑定','未绑定','未绑定游戏'],en:['Bound','Not bound','No game bound'],ja:['割り当て中','未割り当て','ゲーム未連携']}[lang] || ['已绑定','未绑定','未绑定游戏'];
+    const title = bridge.galBoundTitle || '';
+    for (const boundLabel of document.querySelectorAll('[data-gal-bound-window]')) { const text = title ? w[0] : w[1]; if (boundLabel.textContent !== text) boundLabel.textContent = text; boundLabel.title = title; boundLabel.dataset.bound = String(!!title); }
+    for (const game of document.querySelectorAll('[data-menu-game]')) { const text = title || w[2]; if (game.textContent !== text) game.textContent = text; game.title = title; game.dataset.bound = String(!!title); } };
   bridge.paintBoundWindow = paintBoundWindow;
+  addEventListener('megulit-language-change', paintBoundWindow);
   const open = bridge.openSettings;
   bridge.openSettings = () => {
     open();
