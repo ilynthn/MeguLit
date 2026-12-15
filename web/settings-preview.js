@@ -56,6 +56,7 @@ function readValues(form,values){
  for(const el of form.elements){const k=el.name;if(!k||!(k in values))continue;
   if(el.type==='checkbox')v[k]=el.checked;else if(el.type==='range'||el.type==='number')v[k]=settingNumber(el);else if(el.type==='color')v[k]=el.dataset.empty==='true'&&!el.dataset.touched?values[k]:el.value;
    else v[k]=el.value;}
+ if(v.lineHeight!=null&&v.lineHeight!==values.lineHeight)v.lineHeightMode='pitch';
  return v;
 }
 
@@ -68,9 +69,9 @@ function textPreview(box,s,readerLayout){
  const k=Math.max(.4,Math.min(1.2,(box.clientWidth||900)/1000));
  const q=f=>String(f).replace(/"/g,"'"),jaFont=q(G?.japaneseFonts?.[v.japaneseFont]||"'Yu Mincho','MS Mincho',serif"),zhFont=q(G?.chineseFonts?.[v.chineseFont]||"'Microsoft YaHei',sans-serif");
  const outline=(on,color,width)=>G?.outlineFor?G.outlineFor(!!on,hex(color)||'#1a1010',Number(width)*k,window.devicePixelRatio||1):'none';
- const shadow=v.shadow==='soft'?'0 1px 3px #000c':v.shadow==='outline'?(G?.shadows?.outline||'none'):'none';
  const join=(a,b)=>[a,b].filter(x=>x&&x!=='none').join(',')||'none';
  const paint=G.paintFor(G.clean(v),box.dataset.read==='1'),grad=paint.gradient!=='none';
+ const shadow=G.shadowFor(paint.color,v.shadow);
  const jaPaint=`color:${paint.color};`+(grad?`--sp-gradient:${paint.gradient};--sp-gradient-outline:${gradientOutline(v)};`:
   `text-shadow:${join(outline(v.japaneseOutline,v.japaneseOutlineColor,v.japaneseOutlineWidth),shadow)};`);
 

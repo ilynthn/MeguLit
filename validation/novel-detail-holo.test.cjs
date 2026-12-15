@@ -74,6 +74,9 @@ test('书籍详情页：封面是跟随鼠标的镭射卡，评分不摆没收�
     await browser.evaluate(`(async () => { await mountDetail(${JSON.stringify(locale)}, ${noRatings}); return true; })()`);
     await waitForReader(browser, noRatings ? 'Boolean(document.querySelector("#main .nv-detail .synopsis-panel"))'
       : 'Boolean(document.querySelector("#main .nv-detail .book-reception"))');
+    /* a book that has been read opens on 动态 (detail-activity.js); these checks are about 作品资料 */
+    /* showing it lays the section out once; the next frames wait for that */
+    await browser.evaluate('document.querySelector("#main [data-nv-tab=info]").click(); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   };
   await mount('zh');
 

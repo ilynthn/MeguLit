@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 新版作品库 / 旧版游戏库在设置里切换（megulit-library-edition：new 默认 / old）。
+   - 默认新版：存过旧版显示方式的人也先看到新版；新版里不出现旧版那三种显示方式的 LED 开关。
+   - 切到旧版：旧版照原样，用的是之前存的那种显示方式（megulit-library-view / megulit-library-wall 不动），LED 开关回来。
+   - 切回新版：新版自己的状态（megulit-library-manage）还在。
+   - 设置搜索找得到这一项，点结果落到这一格。
+   浏览器部分让真实的服务和 web/ 在无头 Edge 里运行（临时数据目录，作品是虚构的，书架由测试代答，不联网）；没装 Edge 时跳过。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+const { fields } = require('../services/settings-schema.cjs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)).href);
+
+test('设置搜索：搜「旧版游戏库」或拼音找得到游戏库样式这一项', async () => {
+  const { globalSearchEntries, matchesSetting } = await web('settings-search.js');
+  const entry = globalSearchEntries({ fields }, {}).find(one => one.key === 'libraryEdition');
+  assert.equal(entry?.scope, 'library');
+  for (const query of ['旧版游戏库', '新版作品库', 'jiubanyouxiku', 'Classic library', '従来のライブラリ']) assert(matchesSetting(entry, query), query);
+});
+
+test('作品库：默认新版且不显示三种显示方式的开关；设置里切到旧版用回之前的显示方式，切回新版状态还在', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-edition-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const db = require('../services/store.cjs').openStore(root);
+    for (const [id, title] of [['game-a', '霧の館'], ['game-b', '春風のソナタ']]) db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { engine: 'KiriKiri' } }));
+    db.close();
+  }
+  const service = startService(root), real = service.call;
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: [], collections: [], totals: {}, categoryLabels: {} })
+    : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : { groups: [], done: true, total: 0, completed: 0 })
+    : real(request, ms);
+  let server, edge;
+  t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(`(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());return ${js};})()`).catch(() => false)) return; await sleep(250); }
+    assert.fail('没有等到：' + what);
+  };
+  await until('!!window.__megulitTest', '页面就绪');
+  /* 一个用过旧版的人：存过「简单网格」和 1.0 的开关；新版也存过自己的列表布局。管理视图启动时读本机设置，所以存好以后重新载入 */
+  const manage = JSON.stringify({ layout: 'rows' });
+  await edge.evaluate(`localStorage.setItem('megulit-library-view','list');localStorage.setItem('megulit-library-wall','off');localStorage.setItem('megulit-library-manage',${JSON.stringify(manage)});location.reload();1`);
+  await sleep(500);
+  await until('!!window.__megulitTest', '重新载入');
+  const go = route => edge.evaluate(`window.__megulitTest.navigate(${JSON.stringify(route)});1`);
+  const led = "(()=>{const n=document.querySelector('.library-wall-toggle');return n?getComputedStyle(n).display+':'+n.dataset.view:'none';})()";
+  const pick = async edition => {
+    await go('settings');
+    await until("!!document.querySelector('.settings-nav [data-section=\"library\"]')", '设置页');
+    await edge.evaluate("document.querySelector('.settings-nav [data-section=\"library\"]').click();1");
+    await until("!!document.querySelector('.settings-content .sc-tiles [data-library-view]')", '游戏库样式在「库里显示什么」那组里');
+    const before = await edge.evaluate("document.querySelector('.settings-content [data-library-view]').value");
+    await edge.evaluate(`(()=>{const s=document.querySelector('.settings-content [data-library-view]');s.value=${JSON.stringify(edition)};s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+    return before;
+  };
+
+  await go('library');
+  await until("document.querySelector('#library-results')?.classList.contains('lib-manage')", '默认是新版作品库');
+  assert.match(await edge.evaluate(led), /^none/, '新版里没有三种显示方式的开关');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows', '新版用自己存的布局');
+
+  assert.equal(await pick('old'), 'new', '设置里默认选的是新版');
+  assert.deepEqual(await edge.evaluate("['megulit-library-edition','megulit-library-view','megulit-library-wall','megulit-library-manage'].map(k=>localStorage.getItem(k))"),
+    ['old', 'list', 'off', manage], '只写 megulit-library-edition，两边的旧数据都不动');
+  await go('library');
+  await until("document.querySelector('#library-results') && !document.querySelector('#library-results').classList.contains('lib-manage')", '旧版游戏库');
+  assert.match(await edge.evaluate(led), /^(?!none).+:list$/, '旧版用回之前存的简单网格，开关回来');
+
+  assert.equal(await pick('new'), 'old');
+  await go('library');
+  await until("document.querySelector('#library-results')?.classList.contains('lib-manage')", '切回新版');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows', '新版的状态还在');
+  assert.equal(await edge.evaluate("localStorage.getItem('megulit-library-view')"), 'list', '旧版的显示方式也还在');
+
+  /* 设置搜索：搜到这一项，点结果落到这一格 */
+  await go('settings');
+  await until("!!document.querySelector('input.settings-search')", '设置搜索框');
+  await edge.evaluate("(()=>{const i=document.querySelector('input.settings-search');i.focus();i.value='旧版游戏库';i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()");
+  await until("[...document.querySelectorAll('.settings-search-results [data-result]')].some(n=>/游戏库样式/.test(n.textContent))", '搜索结果里有游戏库样式');
+  await edge.evaluate("[...document.querySelectorAll('.settings-search-results [data-result]')].find(n=>/游戏库样式/.test(n.textContent)).click();1");
+  await until("document.querySelector('.settings-content [data-search-key=\"libraryEdition\"]')?.matches('.sc-flash, :focus-within')", '落到游戏库样式这一格');
+});

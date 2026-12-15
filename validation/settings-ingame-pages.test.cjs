@@ -22,9 +22,13 @@ const {fields}=require('../services/settings-schema.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 
-async function openSettings(t,section='general'){
+async function openSettings(t,section='general',legacyText=null){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-ingame-settings-'));process.env.MEGULIT_WORK=root;
  fs.mkdirSync(path.join(root,'data'),{recursive:true});fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language:'zh'}));
+ if(legacyText){
+  const settings=new (require('../services/settings.cjs').Settings)(root);
+  fs.writeFileSync(settings.file('gal-preferences.json'),JSON.stringify(legacyText));
+ }
  const service=startService(root);let server,browser;
  t.after(async()=>{await browser?.stop();server?.close();await service.stop();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  server=await startWeb(service);browser=await startEdge(path.join(root,'edge'));
@@ -91,7 +95,14 @@ test('沉浸模式 is part of 读取与显示: found, shown, saved to its own sc
 
 test('阅读框位置: the boxes on the game screen and the sliders are one value both ways',{skip:!hasEdge,timeout:300000},async t=>{
  const {browser,saved}=await openSettings(t);
- const page=await browser.evaluate(`(async()=>{await __open('position');const r=document.querySelector('.pos-rect[data-area=reader]'),o=document.querySelector('.pos-rect[data-area=ocr]');
+ /* In an unfocused window boot-rise can be paused in its transparent, translated first frame.
+    Even after focus, its delay looks stationary to __settle. Finish the entrance before aiming. */
+ await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+ const page=await browser.evaluate(`(async()=>{
+  await __wait(()=>!document.documentElement.matches('.app-boot-pre,.app-boot'),'the end of startup');
+  await __open('position');
+  await __wait(()=>[document.querySelector('.settings-layout'),__form()].every(el=>el&&!el.getAnimations().some(a=>a.playState!=='finished')),'the settings entrance');
+  const r=document.querySelector('.pos-rect[data-area=reader]'),o=document.querySelector('.pos-rect[data-area=ocr]');
   return {title:document.querySelector('.settings-section-title').textContent,tabs:document.querySelectorAll('.settings-content [data-page]').length,
    reader:r.style.cssText,ocr:o.style.cssText,x:__form().elements.namedItem('x').value,scanY:__form().elements.namedItem('scanY').value,
    notes:[...document.querySelectorAll('.sc-group-note')].map(n=>n.textContent)};})()`);
@@ -116,13 +127,21 @@ test('阅读框位置: the boxes on the game screen and the sliders are one valu
  assert.ok(Math.abs(afterMove.x-(box.start.x+10))<1.5,`x follows the drag: ${JSON.stringify(afterMove)} from ${JSON.stringify(box.start)}`);
  assert.ok(Math.abs(afterMove.y-(box.start.y-10))<1.5,`y follows the drag: ${JSON.stringify(afterMove)}`);
  assert.equal(afterMove.width,box.start.width,'moving keeps the size');assert.equal(afterMove.shown,String(Math.round(afterMove.x)),'the number beside the slider follows');
- const corner=await browser.evaluate(`(()=>{const h=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]').getBoundingClientRect();return {x:h.left+h.width/2,y:h.top+h.height/2};})()`);
+ const corner=await browser.evaluate(`(()=>{const handle=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]'),h=handle.getBoundingClientRect();
+  const x=h.left+h.width/2,y=h.top+h.height/2;return {x,y,hit:document.elementFromPoint(x,y)===handle};})()`);
+ assert.ok(corner.hit,'the bottom-right handle is exposed at its centre');
  await drag(corner.x,corner.y,-box.w*.2,box.h*.05);
- const afterResize=await browser.evaluate(`(async()=>{await __sleep(1500);const f=__form().elements;return {x:+f.x.value,width:+f.width.value,height:+f.height.value};})()`);
+ const afterResize=await browser.evaluate(`(()=>{const f=__form().elements;return {x:+f.x.value,width:+f.width.value,height:+f.height.value};})()`);
  assert.ok(Math.abs(afterResize.width-(box.start.width-20))<1.5,`the corner resizes: ${JSON.stringify(afterResize)}`);
  assert.ok(Math.abs(afterResize.x-afterMove.x)<.01,'the left edge stays');
- const stored=(await saved()).position;
- assert.ok(Math.abs(stored.x-afterResize.x)<.01&&Math.abs(stored.width-afterResize.width)<.01,`saved: ${JSON.stringify(stored)} ${JSON.stringify(afterResize)}`);
+ const persisted=p=>Math.abs(p.x-afterResize.x)<.01&&Math.abs(p.width-afterResize.width)<.01;
+ const deadline=Date.now()+60000;
+ let stored=(await saved()).position;
+ while(!persisted(stored)&&Date.now()<deadline){
+  await browser.evaluate('new Promise(requestAnimationFrame)');
+  stored=(await saved()).position;
+ }
+ assert.ok(persisted(stored),`saved: ${JSON.stringify(stored)} ${JSON.stringify(afterResize)}`);
 });
 
 test('游戏内面板 lists only the sliders of the chosen style and marks the layer on the preview',{skip:!hasEdge,timeout:300000},async t=>{
@@ -178,6 +197,36 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   assert.ok(fit.scale>.75,`${w}×${h}: the panels are drawn at ≥75% of their size, so their text reads: ${JSON.stringify(fit)}`);
   assert.ok(fit.menu>=.4,`${w}×${h}: the Alt+T menu takes ≥40% of the box's width: ${JSON.stringify(fit)}`);
   assert.ok(fit.radius>=12,'the rounded card frame: '+fit.radius);}
+});
+
+test('主设置展示旧版注音行距，自动保存其他字段后仍能按显示值微调',{skip:!hasEdge,timeout:300000},async t=>{
+ const {browser,service}=await openSettings(t,'general',{lineHeight:.25,lineHeightMode:'offset',furigana:true});
+ const change=async action=>browser.evaluate(`(async()=>{
+  const form=__form(),line=form.elements.namedItem('lineHeight'),number=form.querySelector('[data-slider-number=lineHeight]');
+  const edit=input=>{for(const type of ['input','change'])input.dispatchEvent(new Event(type,{bubbles:true}));};
+  ${action}
+  await (await import('/settings-autosave.js')).flushSettings();
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  return {thumb:+line.value,number:+number.value,pitch:+document.querySelector('.sp-ja').style.lineHeight};
+ })()`);
+ const saved=async()=>{const data=await service.call({action:'settings_get'});return [data.values.text.lineHeight,data.lineHeightMode];};
+ await browser.evaluate(`(async()=>{await __open('text');document.querySelector('.settings-content [data-page=spacing]').click();})()`);
+ const opened=await change('');
+ const kept=await change("const gap=form.elements.namedItem('gap');gap.value=1;edit(gap);");
+ const raw=await saved();
+ const plain=await change("form.elements.furigana.checked=false;edit(form.elements.furigana);");
+ const ruby=await change("form.elements.furigana.checked=true;edit(form.elements.furigana);");
+ const stillRaw=await saved();
+ const raised=await change("number.value='0.90';edit(number);");
+ const after=await saved();
+ assert.deepEqual(opened,{thumb:.85,number:.85,pitch:2.8});
+ assert.deepEqual(kept,opened);
+ assert.deepEqual(raw,[.25,'offset']);
+ assert.deepEqual(plain,{thumb:.25,number:.25,pitch:2.2});
+ assert.deepEqual(ruby,opened);
+ assert.deepEqual(stillRaw,raw);
+ assert.deepEqual(raised,{thumb:.9,number:.9,pitch:2.85});
+ assert.deepEqual(after,[.9,'pitch']);
 });
 
 test('文字与注音: the most used settings come first and the preview marks what a slider changes',{skip:!hasEdge,timeout:300000},async t=>{

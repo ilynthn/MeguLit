@@ -26,10 +26,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--me
     assert.deepStrictEqual([...new Set(sizes)], [24], 'one size for every line that fits: ' + sizes);
     /* a line that cannot fit near the bottom: smaller once, stable over repeated placing and a streaming (growing) Japanese box, the next line is standard again */
     const long = '衣服破破烂烂，皮肤上满是擦伤，连续走了好几个小时的双腿已经开始失去知觉。'.repeat(3);
-    const first = await put(32, 640, long), again = [];
-    for (let i = 0; i < 5; i++) again.push(await put(32, 640, long));
-    assert.ok(first < 24 && first >= 14, 'shrunk within the floor: ' + first);
+    const first = await put(32, 590, long), again = [];
+    for (let i = 0; i < 5; i++) again.push(await put(32, 590, long));
+    assert.ok(first < 24 && first >= Math.ceil(24 * .85), 'shrunk within the floor: ' + first);
     assert.deepStrictEqual([...new Set(again)], [first], 'shrunk once, not again: ' + again);
+    assert.equal(await put(32, 640, long), 24, 'no row below: the full size fits above');
     assert.strictEqual(await put(32, 300, '短句'), 24, 'the next line is standard again');
     console.log('PASS translation size stable');
   } finally { await browser.close(); }

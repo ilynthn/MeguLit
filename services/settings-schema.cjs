@@ -56,10 +56,13 @@ for(const[key,zh,en,ja]of [
   '翻訳を太字'],['japaneseOutline','日文描边','Japanese outline','日本語の縁取り'],['chineseOutline','译文描边','Translation outline','翻訳の縁取り'],['rubyOutline','注音描边','Furigana outline',
   'ふりがなの縁取り'],['autoScale','随游戏窗口缩放','Scale with game window','ゲーム画面に合わせて拡縮'],['textGradient','未读文字渐变','Unread text gradient','未読文字のグラデーション'],['readTextGradient',
   '已读文字渐变','Read text gradient','既読文字のグラデーション']])bool('text',key,zh,en,ja);
+bool('text','translationBlur','译文模糊（悬停显示）','Blur translations until hovered','訳文をぼかす（マウスを重ねて表示）');
+for(const [key,labels] of Object.entries(require('../core/game-profile.js').textLayerLabels))
+ num('text',key,...labels,...require('../core/profiles/domains.cjs').localTextRanges[key],.01);
 for(const[key,zh,en,ja,min,max,step]of [
  ['typewriterSpeed','逐字显示速度','Typewriter speed','文字送り速度',5,120,1],['japaneseSize','日文字号','Japanese size','日本語のサイズ',14,60,1],['translationSize','译文字号','Translation size',
   '翻訳のサイズ',12,60,1],['rubyScale','注音大小','Furigana size','ふりがなのサイズ',.2,.85,.01],['rubyOffsetX','注音横向偏移','Furigana horizontal offset','ふりがなの左右位置',-40,40,1],['rubyOffsetY',
-  '注音纵向偏移','Furigana vertical offset','ふりがなの上下位置',-100,100,1],['lineHeight','日文行距调整','Japanese line spacing','日本語の行間',-1.9,4,.05],['japaneseSpacingPx','日文字距','Japanese letter spacing',
+  '注音纵向偏移','Furigana vertical offset','ふりがなの上下位置',-100,100,1],['lineHeight','日文行距调整','Japanese line spacing','日本語の行間',-1.9,4.6,.05],['japaneseSpacingPx','日文字距','Japanese letter spacing',
   '日本語の字間',-15,25,.5],['chineseSpacingPx','译文字距','Translation letter spacing','翻訳の字間',-15,25,.5],['translationLineHeight','译文行距','Translation line spacing','訳文の行間',
   -.8,3,.05],['gap','原文与译文间距','Gap between original and translation','原文と訳文の間隔',-28,40,1],['translationWidth','译文换行宽度（0 跟随日文）','Translation wrap width (0 follows Japanese)',
   '翻訳の折返し幅（0 は日本語に合わせる）',0,100,1],['paddingX','文字左右边距','Horizontal text padding','文字の左右余白',-200,200,1],['paddingY','文字上下边距','Vertical text padding','文字の上下余白',-40,

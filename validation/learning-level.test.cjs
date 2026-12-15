@@ -175,7 +175,11 @@ test('rewards: the shared experience, the line collection, and 惠惠\'s real li
  }finally{db.close?.();}
  const w=await import('../web/rewards.js');for(const k of ['praise','clear','cheer'])for(const [line,src] of w.QUOTES[k]){assert.ok([...line].length<=30,line);assert.match(src,/^(TV \d期 \d+話|映画 紅伝説)$/,line+' says where it is from');}
  const g=await import('../web/grammar.js'),html=g.listHTML({progress:{}},{locale:'zh',esc,level:'N5',rewards:{level:3,into:20,need:200,total:270,element:'',today:12,section:{id:'grammar',today:12,learned:2},album:3}});
- assert.match(html,/台词收藏 <b>3<\/b>/);assert.match(html,/Lv\.<b data-xp-level>3<\/b>/);assert.match(html,/20 \/ 200 经验/);assert.doesNotMatch(html,/红魔族|魔力|RANK|战利品/);
+ assert.match(html,/台词收藏 <b>3<\/b>/);assert.doesNotMatch(html,/红魔族|魔力|RANK|战利品/);
+ /* 2026-12-15 the level lives on the 成长 tab (web/xp.js xpTabHTML), not in a strip on top of each learning page */
+ assert.doesNotMatch(html,/data-xp-bar|data-xp-level/,'no level strip on the grammar page');
+ const tab=(await import('../web/xp.js')).xpTabHTML({level:3,into:20,need:200,total:270,element:'',today:12},{locale:'zh',esc});
+ assert.match(tab,/Lv\.<span data-xp-level>3<\/span>/);assert.match(tab,/20 \/ 200 经验/);
 });
 
 test('the 蓝宝书 deck is detected before offering a download: profile folders, AnkiConnect, and the reason when it cannot be read',async()=>{

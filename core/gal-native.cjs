@@ -103,7 +103,7 @@ class GalNative {
       /* 2026-12-06: the keys another program holds (RegisterHotKey failed), for the hotkeys panels (services/reader.cjs -> core/hotkeys.cjs) */if(message.type==='hotkeyTaken'){this.onEvent(message);return;}if(message.type==='hotkeyState'){/* E476: Alt+T taken back once another program let go */this.notify({hotkey:message.hotkey,coverHotkey:message.coverHotkey,modeHotkey:message.modeHotkey});this.onEvent(message);return;}
       if ((message.type === 'hotkey'||message.type==='bindHotkey')) { this.onEvent(message); return; }
       if (message.type === 'readerInput' && message.complete) this.hooks.movieInput?.();
-      if (message.type === 'modeRequest' || message.type === 'backlogHotkey' || message.type === 'followHotkey' || message.type === 'typingEnded' || message.type === 'typingExclusive' || message.type === 'regionApplied' || message.type === 'readerInput') { this.onEvent(message); return; }
+      if (message.type === 'modeRequest' || message.type === 'backlogHotkey' || message.type === 'followHotkey' || message.type === 'typingEnded' || message.type === 'typingExclusive' || message.type === 'regionApplied' || message.type === 'regionShown' || message.type === 'readerInput') { this.onEvent(message); return; }
       if(message.type==='waitMarkerFrame'){this.onEvent(message);return;}
       if(message.type==='glassFrame'){this.onEvent(message);return;}
       if (message.type === 'maskFrame') { this.lastFrameId = message.id; this.onEvent(message); return; }
@@ -139,7 +139,21 @@ class GalNative {
     try{this.send(require('./hotkeys.cjs').nativeCommand(this.folder));}catch{}
     this.send({type:'gameAudio',enabled:!!this.gameAudioWanted});
   }
-  read() { try { return cleanGal(require('./json-file.cjs').parse(fs.readFileSync(path.join(this.folder, 'gal-preferences.json'), 'utf8'))); } catch { return cleanGal(); } }
+  read() {
+    try {
+      const saved=require('./json-file.cjs').parse(fs.readFileSync(path.join(this.folder, 'gal-preferences.json'), 'utf8'));
+      const prefs=cleanGal(saved);
+      // Migrate the old session-only switch before this session can write the new schema.
+      if(prefs.legacyTranslationBlur && !Object.hasOwn(saved,'translationBlurRadius')){
+        const presets=require('./text-defaults.cjs');
+        try{
+          if(!Object.hasOwn(presets.read(this.folder),'translationBlur'))
+            presets.write(this.folder,{translationBlur:true,legacyTranslationBlur:true});
+        }catch{ /* Use the intact session even if its preset cannot be written. */ }
+      }
+      return prefs;
+    } catch { return cleanGal(); }
+  }
   hookPrefs(){return {hookAutoStart:this.preferences.hookAutoStart,hookHide:this.preferences.hookHide,hookFast:this.preferences.hookFast,ocrReadLines:this.preferences.ocrReadLines!==false};}
   // The UI's copy of these can be stale, so the backend value always wins unless own=true.
   /* 2026-11-21 text effects (ファタモルガーナの館): the game's text effect cannot be hidden line by line, so for this game the original stays

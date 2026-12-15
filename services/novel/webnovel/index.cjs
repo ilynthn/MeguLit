@@ -528,13 +528,12 @@ async function image(root, request, options) {
   } catch (error) { return failure(error); }
 }
 
-/* 只打开两个书源的页面和浏览器搜索页 */
-const OPENABLE = /^https:\/\/(?:ncode\.syosetu\.com|syosetu\.com|www\.linovelib\.com|www\.bing\.com\/search)(?:[/?]|$)/;
-function open(request) {
+/* 少年ジャンプ＋ 免费期内的一话：jump-plus.cjs 定下只给原站阅读链接、不解析它的阅读器，所以这一处仍在无地址栏的
+   MeguLit 窗口里打开（services/novel/pages.cjs open），不是系统浏览器。其他网页都在书架里读（novel_page_read） */
+function open(request, root) {
   const url = String(request.url || '');
-  if (!OPENABLE.test(url) && !require('../source/jump-plus.cjs').episode.test(url)) throw Error('URL_NOT_ALLOWED');
-  require('../../../core/explorer.cjs').browse(url, require('node:child_process').spawn);
-  return { opened: true };
+  if (!require('../source/jump-plus.cjs').episode.test(url)) throw Error('URL_NOT_ALLOWED');
+  return require('../pages.cjs').open(root, url, request.locale);
 }
 
 async function test(root, request, options) {
@@ -550,7 +549,12 @@ async function search(root, request, options) {
   const src = sources(root, options);
   if (source === 'linovelib') {
     const keyword = String(request.keyword || '').trim();
-    return keyword ? { items: [], searchUrl: src.linovelib.searchUrl(keyword) } : { items: [] };
+    if (!keyword) return { items: [] };
+    const searchUrl = src.linovelib.searchUrl(keyword);
+    /* native:true：书架自己列结果（配对面板的「在哔哩轻小说搜」）；要验证码时回 WEBNOVEL_CHALLENGE，书架弹验证码小窗后重搜 */
+    if (!request.native) return { items: [], searchUrl };
+    try { return { items: (await src.linovelib.search(keyword)).slice(0, 30), searchUrl }; }
+    catch (error) { return { items: [], searchUrl, ...failure(error) }; }
   }
   try {
     const items = await src.syosetu.search(request.keyword, request);
@@ -569,4 +573,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };
+module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, IMAGE_HOSTS };
