@@ -44,7 +44,7 @@ test('recursive shelf import finds every supported kind, distinguishes EPUB ZIPs
   assert.deepEqual(result.failed, []); assert.equal(result.imported.length, 6);
   assert.equal(result.skipped.length, 1);
   const shelf = (await call('novel_shelf')).books;
-  assert.equal(enrich.mock.callCount(), 0);
+  assert.deepEqual(enrich.mock.calls.map(c => c.arguments[2]), [result.imported.map(book => book.id)]);
   assert.ok(shelf.some(b => b.title === '手紙' && b.author === '作家'));
   assert.ok(shelf.some(b => b.format === 'pdf'));
   for (const name of ['images', 'drawing', 'album']) {
@@ -84,9 +84,10 @@ test('watch import notices new nested files, resumes after restart and leaves re
   file('new/story.txt', '空が青いです。');
   const second = update();
   folders.resume(root, runtime); await second;
-  assert.deepEqual((await call('novel_shelf')).books.map(b => b.title), ['story']);
+  const refreshed = await call('novel_shelf');
+  assert.deepEqual(refreshed.books.map(b => b.title), ['story']);
   assert.deepEqual((await call('novel_import_folders', { operation: 'unwatch', folder: books })).watched, []);
   await folders.stop(runtime);
-  assert.equal(enrich.mock.callCount(), 0);
+  assert.deepEqual(enrich.mock.calls.map(c => c.arguments[2]), [[shelf.books[0].id], [refreshed.books[0].id]]);
   await assert.rejects(call('novel_import_folders', { operation: 'watch', folder: path.join(books, 'missing') }), /NOVEL_FOLDER_SETTINGS/);
 });

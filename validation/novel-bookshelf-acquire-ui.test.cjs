@@ -132,6 +132,44 @@ test.after(async () => { await browser?.close(); server.close(); });
 test.beforeEach(fresh);
 test.afterEach(async () => { await page?.close(); });
 
+test('拷贝漫画发现页的轮播宣传语不是书名，普通书卡不逐本请求详情', async t => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'copy-catalog-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+  const site = { id: 'mangacopy', api: 'https://catalog.invalid/' };
+  const visited = [];
+  const pages = {
+    '/comics': `<div class="carousel-item loadingSwiperIcon active">
+      <a href="/comic/boat"><img class="swiper" alt=""></a>
+      <div class="carousel-caption"><a href="/comic/boat"><p>兩人踏上冒險旅程</p></a></div>
+    </div>
+    <ul class="recommendRightContentList"><a href="/comic/moon"><li class="recommendRightContentItem">
+      <div class="recommendRightContentItemImage"><img alt="月光"></div>
+      <p class="recommendRightContentItemText twoLines">月光</p></li></a></ul>
+    <div class="col-auto exemptComic_Item">
+      <div class="exemptComic_Item-img loadingIcon hoverImage"><a href="/comic/snow"><img alt=""></a></div>
+      <div class="exemptComicItem-txt"><a href="/comic/snow"><p class="twoLines" title="雪夜">雪夜</p></a></div>
+    </div>`,
+    '/comic/boat': `<h6 title="星之舟">星之舟</h6>
+      <a href="/comic/boat/chapter/00000000-0000-0000-0000-000000000001" title="第01話"><li>第01話</li></a>`,
+  };
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (!(url.pathname in pages)) return route.abort();
+    visited.push(url.pathname);
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pages[url.pathname] });
+  });
+  const ctx = { root, web: { browserBinary: () => 'fixture', startBrowser: async () => ({
+    navigate: async url => { await page.goto(url); }, evaluate: script => page.evaluate(script),
+    takeDownloads: async () => {}, on() {}, onExit() {}, exited: () => false, close: async () => {},
+  }) } };
+  const manga = require('../services/novel/source/preset-manga.cjs');
+  const { items } = await manga.browse(site, ctx, '', 0);
+  assert.deepEqual(items.map(i => [i.series, i.title]), [['boat', '星之舟'], ['moon', '月光'], ['snow', '雪夜']]);
+  assert.deepEqual(visited, ['/comics', '/comic/boat']);
+  const chapters = await manga.browse(site, ctx, '', 0, { series: items[0].series });
+  assert.equal(chapters.items[0].title, items[0].title + ' 第1話');
+});
+
 test('详情按钮点击前不查询，确认后才下载，配对和无结果都不打开阅读器或调用翻译', async () => {
   await page.evaluate(async () => {
     const { presetShelf } = await import('./novel-presets.js');

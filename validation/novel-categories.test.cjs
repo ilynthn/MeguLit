@@ -76,9 +76,6 @@ async function library(t) {
   const { imported, failed } = await call('novel_import', { paths: Object.keys(files).map(name => path.join(root, name)) });
   assert.deepEqual(failed, []);
   const ids = imported.map(book => book.id);
-  await call('novel_shelf');
-  assert.ok(ids.every(id => !lookupState(root, id)), '批量导入后刷新书架不发起联网分类');
-  for (const id of ids) await call('novel_detail', { id });
   const early = await call('novel_shelf');
   assert(early.books.some(book => book.classificationPending), '分类还在查的时候书架会带上待查标志，前端据此轮询');
   for (let waited = 0; ids.some(id => lookupState(root, id)?.pending !== false); waited += 100) {

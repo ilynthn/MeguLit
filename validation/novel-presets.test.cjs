@@ -349,7 +349,7 @@ function hidden(f, page, settled) {
           return page(new URL(url));
         }
         assert.ok(script.includes('location.href === ' + JSON.stringify(url)));
-        return page(new URL(url), script);
+        return page(new URL(url));
       },
     };
   };
@@ -368,22 +368,6 @@ test('同版已有普通译本不请求机译站，只有无候选时才返回�
   assert.ok(!f.requests.some(url => url.includes('novelia.cc')));
   available = false;
   assert.deepEqual((await f.find('ja')).items.map(i => [i.source, i.machine]), [['Novelia', true]]);
-});
-
-test('拷贝漫画目录优先使用同作品链接上可见的卡片书名', async t => {
-  const f = fixture(t);
-  hidden(f, (url, script) => {
-    const link = { pathname: '/comic/boat', origin: url.origin, title: '其他作品' };
-    const links = [{ ...link, querySelector: () => null }, { ...link, querySelector: selector =>
-      selector === 'p.twoLines' ? { innerText: ' 星之舟 ', title: '旧标题' } : null }];
-    return require('node:vm').runInNewContext(script, {
-      location: url, performance: { getEntriesByType: () => [{ responseStatus: 200 }] }, document: { links },
-    });
-  });
-  await f.call('accept');
-  const [item] = (await f.browse('mangacopy-zh')).items;
-  assert.equal(item.series, 'boat');
-  assert.equal(item.title, '星之舟');
 });
 
 test('拷贝漫画允许作品分配的 CDN 子域导入整话，拒绝伪造后缀和非标准端口', async t => {

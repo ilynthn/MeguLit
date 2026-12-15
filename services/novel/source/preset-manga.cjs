@@ -10,9 +10,14 @@ async function works() {
     for (const a of document.links) {
       const path = /^\/(?:manga|comic)\/([\w-]+)\/?$/.exec(a.pathname);
       if (!path || a.origin !== location.origin) continue;
+      // 拷贝漫画的轮播图和宣传语分别链接到同一作品，两处都没有书名。
+      if (location.pathname === '/comics' && a.closest('.carousel-item')) {
+        if (!rows.has(path[1])) rows.set(path[1], { series: path[1], title: '' });
+        continue;
+      }
       const caption = a.querySelector('p.twoLines');
       const title = (caption?.innerText?.trim() || caption?.title || a.title || a.querySelector('img')?.alt || a.innerText).trim();
-      if (title && title.length < 200 && (caption || !rows.has(path[1]))) rows.set(path[1], { series: path[1], title });
+      if (title && title.length < 200 && (caption || !rows.get(path[1])?.title)) rows.set(path[1], { series: path[1], title });
     }
     if (rows.size) return [...rows.values()].slice(0, 200);
     await new Promise(resolve => setTimeout(resolve, 250));
@@ -70,7 +75,15 @@ async function browse(site, ctx, query, page, anchor) {
         query ? '/search?q=' + encodeURIComponent(query) : baozi ? '/' : '/comics';
       const items = (await read(path, works)).filter(i => slug.test(i.series) && typeof i.title === 'string' &&
         !/^sitemap$/i.test(i.series) && !/^sitemap$/i.test(i.title.trim()));
-      if (!anchor) return { items, more: raw && items.length >= 20 };
+      if (path === '/comics') {
+        // 同页有普通书卡时沿用卡片标题。只给剩下的轮播项读详情，个别失败不影响目录。
+        for (const item of items.filter(i => !i.title).slice(0, 4)) {
+          try {
+            item.title = await read('/comic/' + item.series, () => document.querySelector('h6[title]')?.title.trim() || '');
+          } catch { ctx.signal?.throwIfAborted(); }
+        }
+      }
+      if (!anchor) return { items: items.filter(i => i.title), more: raw && items.length >= 20 };
       series = items.find(i => key(i.title) === key(query))?.series;
     }
     if (!slug.test(series || '')) return { items: [] };

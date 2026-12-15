@@ -57,7 +57,7 @@ async function invoke(request, ctx) {
   switch (String(request.action || '')) {
     case 'novel_shelf': {
       const shelf = library.shelf(db, root, request.locale);
-      // Metadata for private libraries comes from their own catalog. Local imports start enrichment on detail open.
+      // Metadata for private libraries comes from their own catalog. Local imports retain normal enrichment.
       const versions = book => (book.editions || [book]).filter(edition => edition.source !== 'hosted').map(edition => edition.id);
       online.resume(root, runtime, shelf.books.filter(book => book.source !== 'hosted').map(book => book.id));
       online.classify(root, runtime, shelf.books.flatMap(versions));

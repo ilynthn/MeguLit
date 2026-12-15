@@ -77,7 +77,9 @@ async function importBooks(ctx, paths, options) {
   const library = require('./library.cjs');
   const { root, db, runtime } = ctx;
   const result = await library.importFiles(root, db, paths, { ...options, runtime });
-  const incoming = new Set(result.imported.map(book => book.id));
+  const ids = result.imported.map(book => book.id);
+  require('./online.cjs').schedule(root, runtime, ids);
+  const incoming = new Set(ids);
   if (incoming.size) for (const group of library.editionGroups(db, root)) {
     if (group.length < 2 || !group.some(book => incoming.has(book.id))) continue;
     const original = group.find(book => /^(?:ja|jpn)/i.test(book.languages));
