@@ -173,6 +173,16 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   assert.equal(new Set(sizes).size, 1, '封面统一尺寸：' + sizes.join(','));
   const [w, h] = sizes[0].split('x').map(Number);
   assert.ok(Math.abs(h / w - 7 / 5) < 0.02, '封面 5:7');
+  /* 12-15 月姫：方形封面垫了一张模糊底图（fitCover 加的 .lm-fill），未安装的灰度规则曾把底图的模糊盖掉，上下露出清晰的放大副本 */
+  const fills = await edge.evaluate(`(()=>{const grid=document.querySelector('#library-results .lm-grid'),out={};
+    for(const missing of [false,true]){const card=document.createElement('div');card.className='lm-card'+(missing?' is-missing':'');
+      card.innerHTML='<button type="button" class="lm-card-hit"><span class="lm-cover is-wide"><img class="lm-fill" alt=""><img alt=""></span><span class="lm-title">x</span></button>';
+      grid.append(card);const [fill,img]=card.querySelectorAll('img');out[missing?'missing':'installed']={fill:getComputedStyle(fill).filter,img:getComputedStyle(img).filter};card.remove();}
+    return out;})()`);
+  for (const [state, filter] of Object.entries(fills)) assert.match(filter.fill, /blur\(16px\)/, state + '：方形封面的底图保持模糊，完整图案只出现一次');
+  assert.match(fills.missing.img, /grayscale/, '未安装的封面仍然变灰');
+  assert.match(fills.missing.fill, /grayscale/, '未安装的底图一起变灰');
+  assert.doesNotMatch(fills.installed.img, /grayscale/, '已安装的封面不变灰');
 
   const pick = (pref, value) => edge.evaluate(`(()=>{const select=document.querySelector('#library-results select[data-pref="${pref}"]');select.value='${value}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
   await pick('sort', 'year');
