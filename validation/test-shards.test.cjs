@@ -117,7 +117,10 @@ test('a CI shard runs an indirect browser fixture without competing test-file wo
   for (const name of ['native', 'tools', 'validation', 'results']) fs.mkdirSync(path.join(dir, name));
   // Use the workflow's PowerShell, planner, Node runner and timing reporter with a tiny, offline suite.
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').replaceAll('\r\n', '\n');
-  const step = workflow.match(/- name: Unit and integration tests\n\s+shell: pwsh\n\s+run: \|\n((?:(?: {10}[^\n]*|)\n)+)/)[1];
+  // Step metadata (e.g. the id used by the cache save) can precede the shell.
+  const unit = workflow.split(/^      - /m).find(text => text.startsWith('name: Unit and integration tests\n'));
+  assert.match(unit, /^        shell: pwsh$/m);
+  const step = unit.match(/^        run: \|\n((?:(?: {10}[^\n]*|)\n)+)/m)[1];
   const shardCount = workflow.match(/^\s+shard: \[([\d, ]+)\]/m)[1].split(',').length;
   fs.writeFileSync(path.join(dir, 'run.ps1'), "\uFEFF$ErrorActionPreference='Stop'\n" + step
     .replace(/^ {10}/gm, '').replaceAll('$' + '{{ matrix.shard }}', '1')
