@@ -142,6 +142,7 @@ test('furigana is immediate by default, with or without the typewriter', {skip:!
       assert.deepEqual(readings.map(r => r.reading), ruby.map(([, reading]) => reading));
       for (const r of readings) {
         assert.notEqual(r.fullAt, null, r.word);
+        assert.deepEqual(r.early, [], `${r.word}: default reading shown before its kanji`);
         assert.equal(r.ramp, 0, r.word);
         assert.equal(r.firstAt, r.fullAt, r.word);
       }
@@ -174,6 +175,9 @@ test('furigana fades in with its kanji, typewriter on and off', {skip:!chromium,
 
     // 0 turns the fade off: the reading is there as soon as its kanji is.
     const off = rubies(await sample(browser, {...owner, typewriter:true, rubyFade:0}));
-    for (const r of off) assert.ok(r.fullAt - r.firstAt <= 40, `${r.word}: rubyFade 0 shows the reading at once`);
+    for (const r of off) {
+      assert.deepEqual(r.early, [], `${r.word}: reading shown before its kanji after switching the fade off`);
+      assert.equal(r.fullAt, r.firstAt, `${r.word}: rubyFade 0 shows the reading at once`);
+    }
   } finally { await browser.close(); }
 });

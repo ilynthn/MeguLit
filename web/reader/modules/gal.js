@@ -205,8 +205,9 @@
     .sentence-text .megulit-ruby-base { position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline;padding-right:var(--megulit-ruby-trailing-space,0px);text-indent:0!important; } /* E259: the sentence's hanging indent (text-indent:-17px for 「) was inherited by every inline-block base and shifted its kanji left over the previous glyph: the real cause of kana/kanji overlap */ /* E257: an inline-block drops the letter-spacing after its last glyph, so the next glyph overlapped; give it back */
     /* 2026-12-14 (WHITE ALBUM2, owner: 「假名注音是闪现出来的 不是跟着打字机效果一起加载出来的」): a reading fades in from the moment its first kanji is typed, over the
        Alt+T fade (rubyFade, ms) plus the time the rest of its kanji take to type (--megulit-ruby-chars x --megulit-ruby-step); with the typewriter off
-       it fades in with its line (typewriter.js .megulit-reveal-fade). 0 shows it at once. */
-    .sentence-text .megulit-ruby-base::before { transition:opacity calc(var(--megulit-ruby-fade,0ms) + (var(--megulit-ruby-chars,1) - 1) * var(--megulit-ruby-step,0ms)) ease-out; }
+       it fades in with its line (typewriter.js .megulit-reveal-fade). With zero fade, the first typed frame still has a transparent
+       kanji (its own 70 ms transition). A positive delay keeps the reading hidden for that frame, then shows it without interpolation. */
+    .sentence-text .megulit-ruby-base::before { transition:opacity calc(var(--megulit-ruby-fade,0ms) + (var(--megulit-ruby-chars,1) - 1) * var(--megulit-ruby-step,0ms)) ease-out var(--megulit-ruby-wait,0ms); }
     .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
     .sentence-text .megulit-ruby-base:has(> .megulit-reveal-fade:first-child)::before, .sentence-text .megulit-ruby-base.megulit-ruby-late::before { animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none;animation:none; } }
@@ -689,7 +690,14 @@
     root.setProperty('--megulit-gal-out-x', scaled(insets.outX));
     root.setProperty('--megulit-gal-out-y', scaled(insets.outY));
     window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed,fade:preferences.rubyFade});
-    {const fade=Math.max(0,Math.min(1000,Number(preferences.rubyFade)||0)),speed=Math.max(5,Math.min(120,Number(preferences.typewriterSpeed)||35));root.setProperty('--megulit-ruby-fade',fade+'ms');root.setProperty('--megulit-ruby-step',preferences.typewriter!==false&&fade>0?(1000/speed).toFixed(1)+'ms':'0ms');}
+    {
+      const fade = Math.max(0,Math.min(1000,Number(preferences.rubyFade)||0));
+      const speed = Math.max(5,Math.min(120,Number(preferences.typewriterSpeed)||35));
+      const typing = preferences.typewriter !== false;
+      root.setProperty('--megulit-ruby-fade',fade+'ms');
+      root.setProperty('--megulit-ruby-wait',typing && !fade ? '1ms' : '0ms');
+      root.setProperty('--megulit-ruby-step',typing && fade ? (1000/speed).toFixed(1)+'ms' : '0ms');
+    }
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
     root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);applyLineHeight();
      root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
