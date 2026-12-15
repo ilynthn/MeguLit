@@ -27,7 +27,7 @@ test('a site opens only after consent, only on its own hosts; consent is remembe
   let state = await service.handle({ operation:'sites' });
   const connections = require('../services/remote-connections.cjs');
   assert.equal(state.accepted,false);
-  for (const s of state.sites) assert.equal(s.connect,connections.siteSupported?.(s.url) === true,s.id+': connect follows the site file index backend, the rest open in the browser');
+  for (const s of state.sites) assert.equal(s.connect,connections.siteSupported?.(s.url) === true,s.id+': connect follows the site file index backend, the rest open in the MeguLit window');
   await assert.rejects(service.handle({ operation:'site_open',site:'shinnku' }),/HOSTED_CONSENT/);
   await service.handle({ operation:'sites_consent',accepted:true });
   assert.equal((await new RemoteGames(root).handle({ operation:'sites' })).accepted,true,'remembered across restarts');
@@ -110,9 +110,9 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, opened:'已在浏览器中打开：shinnku.com', hint:/shinnku\.com[\s\S]*常用下载站[\s\S]*shinnku\.com/ },
-    en:{ title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, opened:'Opened in your browser: shinnku.com', hint:/shinnku\.com[\s\S]*Download sites/ },
-    ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, opened:'ブラウザーで開きました：shinnku.com', hint:/shinnku\.com[\s\S]*よく使うダウンロードサイト/ } };
+    zh:{ title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, opened:'已在 MeguLit 窗口中打开，里面下载的文件会进下载面板：shinnku.com', hint:/shinnku\.com[\s\S]*常用下载站[\s\S]*shinnku\.com/ },
+    en:{ title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, opened:'Opened in a MeguLit window; files you download there go to Downloads: shinnku.com', hint:/shinnku\.com[\s\S]*Download sites/ },
+    ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, opened:'MeguLit のウィンドウで開きました。そこでダウンロードしたファイルはダウンロード一覧に入ります：shinnku.com', hint:/shinnku\.com[\s\S]*よく使うダウンロードサイト/ } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
     assert.equal(r.buttons.length,16,locale); assert.equal(r.buttons[0],'shinnku.com'); assert.equal(r.buttons.at(-1),'otoame.top');

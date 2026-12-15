@@ -7,15 +7,22 @@ const volumes=require('./volumes.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { archive, remotePath } = require('./paths.cjs');
 const { Sites } = require('./sites.cjs');
+const { SiteBrowser } = require('./site-browser.cjs');
 
 class RemoteGames {
-  constructor(root, { crypt, onAdded, open = provider, openSite, searchgal } = {}) {
+  constructor(root, { crypt, onAdded, open = provider, openSite, searchgal, browser } = {}) {
     this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map(); this.searchgal = searchgal;
-    this.sites = new Sites(root, openSite ? { open:openSite } : {});
-    this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded, { siteOf:id => { const c = this.config(id); return c.protocol === 'smb' ? 'smb' : c.address || c.protocol; } });
+    /* the built-in browser every download site goes through (site-browser.cjs): never the system browser */
+    this.browser = browser || new SiteBrowser(root, { folder:() => require('node:path').join(this.downloads.destination, '.megulit-browser'),
+      onCapture:capture => this.downloads.adopt(capture), locale:() => this.locale || 'zh' });
+    this.sites = new Sites(root, { open:openSite || (url => this.browser.browse(url)) });
+    this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded, { follow:(capture, options) => this.browser.follow(capture, options),
+      siteOf:id => { if (id === 'browser') return 'browser'; const c = this.config(id); return c.protocol === 'smb' ? 'smb' : c.address || c.protocol; } });
   }
   authorize(config) {
     if (config.protocol === 'site-index' && this.sites?.accepted() !== true) throw connections.error('CONSENT');
+    // not saved with the connection: the session a browser-read site (site-rules.cjs) is read through
+    if (config.protocol === 'site-index') Object.defineProperty(config, 'browser', { value:this.browser, enumerable:false, configurable:true });
     return config;
   }
   config(id) {
@@ -46,9 +53,9 @@ class RemoteGames {
         if (row.done) { this.pages.delete(id); return { items, cursor:null }; }
         if (!row.value) { directories++; continue; }
         if (!volumes.visible(row.value)) continue;
-        const { path,name,dir,size,time,tags } = row.value;
+        const { path,name,dir,size,time,tags,kind } = row.value;
         const job=this.downloads.existing(request.libraryId,path);
-        items.push({ path,name,dir,size,...(tags?.length?{tags}:{}),...(job?{downloadStatus:job.status,gameId:job.gameId}:{}),modified:time ?? null,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
+        items.push({ path,name,dir,size,...(tags?.length?{tags}:{}),...(job?{downloadStatus:job.status,gameId:job.gameId}:{}),modified:time ?? null,kind:dir ? 'folder' : kind || (archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file') });
       }
       page.at = Date.now();
       return { items, cursor:id };
@@ -57,6 +64,7 @@ class RemoteGames {
   }
   async handle(request) {
     const { operation = 'list', libraryId } = request;
+    if (['zh','en','ja'].includes(request.locale)) this.locale = request.locale;
     try {
       if (operation === 'list') return { libraries:connections.list(this.root,connections.games) };
       if (operation === 'groups') {
@@ -69,7 +77,9 @@ class RemoteGames {
       if (operation === 'state') return this.downloads.state();
       if (operation === 'sites') return this.sites.state();
       if (operation === 'sites_consent') return this.sites.consent(request.accepted);
-      if (operation === 'site_open') return this.sites.launch(request.site, request.host);
+      if (operation === 'site_open') return await this.sites.launch(request.site, request.host);
+      /* 聚合搜索 results and the like: one page of a third-party site, in the same built-in window */
+      if (operation === 'site_page') return await this.sites.page(request.url);
       if (operation === 'destination') return this.downloads.setDestination(request.directory);
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {
