@@ -12,7 +12,10 @@ function allowed(h,owner=ownerAPI()){
 function ownerAPI(){try{return require('./owner-tests.cjs');}catch{return null;}}
 function shouldBlock(h,m,origin,owner=ownerAPI()){
  if(!tagged(m)&&origin!==ORIGIN)return false;const mark=m?.[AUTH];
- return !mark||m.sourceName!==NAME||m.origin!==ORIGIN||mark.token!==h?.ownerTestGrant||mark.serial!==h?.serial||
+ // Two callbacks can be pending before either one reaches the reader.
+ // A different source or a clear can also advance the page in between.
+ return !mark||mark!==sessions.get(h)||mark.sequence!==h?.state?.hookSequence||
+  m.sourceName!==NAME||m.origin!==ORIGIN||mark.token!==h?.ownerTestGrant||mark.serial!==h?.serial||
   mark.pid!==h?.target?.pid||mark.birth!==h?.target?.started||!allowed(h,owner);
 }
 function receive(h,m,name,owner=ownerAPI()){
@@ -20,9 +23,9 @@ function receive(h,m,name,owner=ownerAPI()){
  if(m?.sourceName!==NAME||m.origin==='history'||!allowed(h,owner)||typeof m.text!=='string'||!m.text.trim()||m.text.length>4000)return true;
  const old=sessions.get(h),target=h.target;
  if(old&&old.pid===target.pid&&old.birth===target.started&&old.token!==h.ownerTestGrant)return true;
- sessions.set(h,{pid:target.pid,birth:target.started,token:h.ownerTestGrant});
- const source={...m,origin:ORIGIN};source[AUTH]=Object.freeze({token:h.ownerTestGrant,serial:h.serial,pid:h.target.pid,birth:h.target.started});
- h.source(source,name);return true;
+ const mark=Object.freeze({token:h.ownerTestGrant,serial:h.serial,pid:target.pid,birth:target.started,sequence:h.state?.hookSequence});
+ sessions.set(h,mark);
+ h.source({...m,origin:ORIGIN,[AUTH]:mark},name);return true;
 }
 function clear(h){
  if(h?.state?.hookSourceOrigin!==ORIGIN)return false;
