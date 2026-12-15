@@ -45,7 +45,7 @@ export const needsWork=g=>KEYS.some(([k])=>TONE[g[k]]==='bad');
 export const sortByNeed=(a,b)=>(needsWork(b)-needsWork(a))||(b.lastSeenAt||0)-(a.lastSeenAt||0);
 /* the reason under a title: what blocks, in the order a session meets it (read → embed → zero-latency), at most two */
 export const reasonFor=(g,why)=>KEYS.map(([k])=>g[k]).filter(v=>TONE[v]==='bad'&&why[v]).slice(0,2).map(v=>why[v]).join('；');
-const pad=n=>String(n).padStart(2,'0');
+
 const mark=(v,t)=>t==='bad'||t==='ok'||(t==='part'&&!FALLBACK.has(v))?'solid':'hollow';
 export async function openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame}){
  const t=T[locale]||T.en,dialog=document.createElement('dialog');dialog.className='game-dialog adapt-dialog';
@@ -53,7 +53,7 @@ export async function openAdaptationOverview({api,locale,esc,toast,relativeTime,
  dialog.innerHTML=`<header class="adapt-top"><h2>${esc(t.title)}</h2><span class="adapt-meta" data-meta></span><button type="button" class="adapt-close" data-close aria-label="${esc(t.close)}" title="${esc(t.close)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></header>
 <div class="adapt-tally" data-tally></div>
 <div class="adapt-tools"><button type="button" class="adapt-need" data-need aria-pressed="false" title="${esc(t.needTitle)}"><b data-need-n>00</b><span data-need-label></span></button><button type="button" class="adapt-scan" data-scan-all hidden></button><input type="search" class="adapt-search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}"><button type="button" class="adapt-clear" data-clear hidden>${esc(t.clear)}</button><label class="adapt-sort"><span>${esc(t.sort)}</span><select data-sort>${Object.entries(t.sorts).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label><label class="adapt-hidden"><input type="checkbox" data-hidden> ${esc(t.hidden)}</label></div>
-<div class="adapt-scroll"><div class="adapt-grid adapt-head" aria-hidden="true"><span></span><span>${esc(t.cols.game)}</span><span>${esc(t.cols.reading)}</span><span>${esc(t.cols.embed)}</span><span>${esc(t.cols.zero)}</span><span>${esc(t.cols.seen)}</span><span></span></div><div class="adapt-list" role="list" aria-busy="true"></div></div>`;
+<div class="adapt-scroll"><div class="adapt-grid adapt-head" aria-hidden="true"><span>${esc(t.cols.game)}</span><span>${esc(t.cols.reading)}</span><span>${esc(t.cols.embed)}</span><span>${esc(t.cols.zero)}</span><span>${esc(t.cols.seen)}</span><span></span></div><div class="adapt-list" role="list" aria-busy="true"></div></div>`;
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
  const $=s=>dialog.querySelector(s),list=$('.adapt-list');
  $('[data-close]').onclick=()=>dialog.close();
@@ -79,12 +79,12 @@ export async function openAdaptationOverview({api,locale,esc,toast,relativeTime,
   const pool=rows.filter(g=>hidden||!g.hidden),bad=pool.filter(needsWork);
   $('[data-meta]').textContent=t.meta(pool.length,updated);
   $('[data-tally]').innerHTML=tally(pool);
-  $('[data-need-n]').textContent=pad(bad.length);$('[data-need-label]').textContent=t.need(bad.length);
+  $('[data-need-n]').textContent=String(bad.length);$('[data-need-label]').textContent=t.need(bad.length);
   $('[data-need]').setAttribute('aria-pressed',String(!!pick?.need));
   const scanAll=$('[data-scan-all]');scanAll.hidden=!bad.length;scanAll.textContent=t.scanAll(bad.length);
   $('[data-clear]').hidden=!pick;
   const visible=pool.filter(matches).sort(compare[sort]);
-  list.innerHTML=visible.length?visible.map((g,i)=>{const need=needsWork(g),why=need?reasonFor(g,t.why):'';return `<div class="adapt-grid adapt-row${need?' need':''}" role="listitem"><span class="adapt-n">${pad(i+1)}</span><button type="button" class="adapt-open" data-open="${esc(g.id)}" title="${esc(evidence(g))}"><span><strong>${esc(g.title)}</strong><small>${esc(g.engine||'—')}${g.hidden?` · ${esc(t.hiddenTag)}`:''}</small></span>${why?`<em>${esc(why)}</em>`:''}</button>${cell('reading',g.reading)}${cell('embed',g.embedKind)}${cell('zero',g.zeroLatency)}<span class="adapt-seen">${g.lastSeenAt?esc(relativeTime(Math.floor(g.lastSeenAt/1000))):esc(t.never)}</span><button type="button" class="adapt-probe" data-probe="${esc(g.id)}" title="${esc(t.scanTitle)}">${esc(t.scan)}</button></div>`;}).join(''):`<p class="adapt-empty">${esc(t.empty)}</p>`;
+  list.innerHTML=visible.length?visible.map((g,i)=>{const need=needsWork(g),why=need?reasonFor(g,t.why):'';return `<div class="adapt-grid adapt-row${need?' need':''}" role="listitem"><button type="button" class="adapt-open" data-open="${esc(g.id)}" title="${esc(evidence(g))}"><span><strong>${esc(g.title)}</strong><small>${esc(g.engine||'—')}${g.hidden?` · ${esc(t.hiddenTag)}`:''}</small></span>${why?`<em>${esc(why)}</em>`:''}</button>${cell('reading',g.reading)}${cell('embed',g.embedKind)}${cell('zero',g.zeroLatency)}<span class="adapt-seen">${g.lastSeenAt?esc(relativeTime(Math.floor(g.lastSeenAt/1000))):esc(t.never)}</span><button type="button" class="adapt-probe" data-probe="${esc(g.id)}" title="${esc(t.scanTitle)}">${esc(t.scan)}</button></div>`;}).join(''):`<p class="adapt-empty">${esc(t.empty)}</p>`;
  }
  /* the probe pipeline calls onDone(result) when a scan finishes; the overview then reloads its rows */
  const probe=ids=>requestProbe({ids,source:'overview',api,locale,esc,toast,onDone:()=>reload()});
@@ -114,6 +114,6 @@ function playIntro(dialog){
  dialog.querySelectorAll('.adapt-seg').forEach((el,i)=>at(el,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],150+i*30,480));
  [...dialog.querySelectorAll('.adapt-row')].slice(0,12).forEach((el,i)=>at(el,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],180+i*35,380));
  const n=dialog.querySelector('[data-need-n]'),target=Number(n?.textContent)||0;if(!n||!target)return;
- const start=performance.now()+200,step=now=>{const k=Math.min(1,Math.max(0,(now-start)/600)),v=Math.round(target*(1-Math.pow(1-k,2)));n.textContent=pad(v);if(k<1)requestAnimationFrame(step);else n.animate([{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:350,easing:'cubic-bezier(.34,1.8,.64,1)'});};
- n.textContent=pad(0);requestAnimationFrame(step);
+ const start=performance.now()+200,step=now=>{const k=Math.min(1,Math.max(0,(now-start)/600)),v=Math.round(target*(1-Math.pow(1-k,2)));n.textContent=String(v);if(k<1)requestAnimationFrame(step);else n.animate([{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:350,easing:'cubic-bezier(.34,1.8,.64,1)'});};
+ n.textContent='0';requestAnimationFrame(step);
 }

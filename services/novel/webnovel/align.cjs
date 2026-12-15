@@ -1092,4 +1092,4 @@ function chapterEvidence(jaBlocks, zhBlocks) {
   return alignUnits(ja, zh).beads.filter(bead => bead.sure && bead.tier === 'anchor').length;
 }
 
-module.exports = { alignChapter, alignUnits, chapterEvidence, units, lexicon, glossTerms, features, sentenceSpans, numbers, P, PERFECT };
+module.exports = { alignChapter, alignUnits, chapterEvidence, units, lexicon, glossTerms, features, sentenceSpans, kanjiNumber, numbers, P, PERFECT };

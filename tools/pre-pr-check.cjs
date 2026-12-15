@@ -3,7 +3,8 @@
 /* Pre-PR check (AGENTS.md「测试与合并」: run before opening a pull request). It runs, in well under a minute on most changes:
    1. the guard tests that pull requests kept failing on CI because the author forgot one rule (12-03..12-07: profile-summary
       labels 7 times, 「文库」 7, credits vs THIRD-PARTY 4, windowsHide 3), each with a fix the author can follow;
-   2. two checks of the diff itself: a new source file carries the SPDX header, and an added HANDOFF.md row sits in the table
+   2. three checks of the diff itself: a new source file carries the SPDX header, new CSS under web/ stays on the 4px grid and
+      the type scale, and an added HANDOFF.md row sits in the table
       it belongs to with that table's columns;
    3. the tests the change reaches (tools/changed-tests.cjs, the same selection as Build.ps1 -TestsChanged). When the change
       would take longer than --budget seconds by CI's measured times (tools/test-timings.json, default 90), or reaches shared
@@ -85,6 +86,35 @@ function checkHandoff(base,root=ROOT){
  }
  return problems;
 }
+/* 2026-12-14 grid tokens (web/app.css :root, megulit-ui-design 「网格与版式」): a declaration a CSS change adds or rewrites under web/
+   keeps spacing on the 4px unit and type on the scale. Only declarations that are new in the diff count, so touching a long line
+   does not make its old values the author's problem. Pictorial type (30px and up) is free. */
+const GRID_SPACING=/^(padding|margin|gap|row-gap|column-gap)(-(top|right|bottom|left|inline|block)(-(start|end))?)?$/;
+const GRID_FONT=new Set([12,14,17,22]);
+const cssDecls=text=>{const out=[];for(const m of String(text).replace(/\/\*[\s\S]*?(\*\/|$)/g,'').matchAll(/([a-z-]+)\s*:\s*([^;{}]+)/gi))out.push([m[1].toLowerCase(),m[2].replace(/!important/i,'').trim()]);return out;};
+const pxValues=v=>[...v.replace(/var\([^)]*\)/g,'').matchAll(/(-?\d*\.?\d+)px/g)].map(m=>Math.abs(Number(m[1])));
+function gridProblems(prop,value){
+ if(GRID_SPACING.test(prop)){const bad=pxValues(value).filter(n=>n%4!==0);if(bad.length)return `${prop}:${value} 里的 ${bad.join('、')}px 不是 4 的倍数（只用 4 / 8 / 12 / 16 / 24 / 32 / 48，或 var(--s1)…var(--s12)）`;}
+ if(prop==='font-size'){const bad=pxValues(value).filter(n=>n<30&&!GRID_FONT.has(n));if(bad.length)return `font-size:${value} 不在字阶上（12 / 14 / 17 / 22，展示级 30 起；或 var(--fs-note|body|sub|title|display)）`;}
+ if(prop==='line-height'){const bad=pxValues(value).filter(n=>n%4!==0);if(bad.length)return `line-height:${value} 不是 4 的倍数（或用 var(--lh-*)）`;}
+ if(prop==='font'){const m=/(\d*\.?\d+)px(?:\s*\/\s*(\d*\.?\d+)px)?/.exec(value.replace(/var\([^)]*\)/g,''));if(m){const size=Number(m[1]),lh=m[2]?Number(m[2]):null;
+  if(size<30&&!GRID_FONT.has(size))return `font:${value} 的字号 ${size}px 不在字阶上（12 / 14 / 17 / 22，展示级 30 起）`;
+  if(lh!==null&&lh%4!==0)return `font:${value} 的行高 ${lh}px 不是 4 的倍数`;}}
+ return null;
+}
+function checkGrid(base,root=ROOT){
+ let files=[];try{files=git(['diff','--name-only','--diff-filter=AM',base,'--','web/'],root).split(/\r?\n/).filter(f=>/\.css$/i.test(f));}catch{return [];}
+ const problems=[];
+ for(const file of files){
+  let diff='';try{diff=git(['diff','-U0',base,'--',file],root);}catch{continue;}
+  const removed=new Set();const added=[];let at=0;
+  for(const line of diff.split(/\r?\n/)){const h=/^@@ -\S+ \+(\d+)/.exec(line);if(h){at=Number(h[1]);continue;}
+   if(line.startsWith('-')&&!line.startsWith('---')){for(const [p,v] of cssDecls(line.slice(1)))removed.add(p+':'+v);continue;}
+   if(line.startsWith('+')&&!line.startsWith('+++')){added.push({line:at,text:line.slice(1)});at++;}}
+  for(const {line,text} of added)for(const [p,v] of cssDecls(text)){if(removed.has(p+':'+v))continue;const why=gridProblems(p,v);if(why)problems.push(`${file}:${line} ${why}`);}
+ }
+ return problems;
+}
 function checkSpdx(base,root=ROOT){
  let added=[];
  try{added=git(['diff','--name-only','--diff-filter=A','-z',base],root).split('\0').concat(git(['ls-files','-z','--others','--exclude-standard'],root).split('\0'));}catch{return [];}
@@ -111,7 +141,7 @@ function main(){
  if(guards.status!==0&&!guards.failed.length){failed=true;report.push(`失败  守卫测试没跑起来（退出码 ${guards.status}${guards.error?'，'+guards.error.message:''}）`);}
 
  /* 2. diff checks */
- for(const [label,problems] of [['SPDX 头',checkSpdx(base)],['HANDOFF.md 表格',checkHandoff(base)]]){
+ for(const [label,problems] of [['SPDX 头',checkSpdx(base)],['HANDOFF.md 表格',checkHandoff(base)],['网格与字阶（web/ 的 CSS）',checkGrid(base)]]){
   if(!problems.length){report.push(`通过  ${label}`);continue;}
   failed=true;report.push(`失败  ${label}`);for(const p of problems)report.push('      ✗ '+p);
  }
@@ -144,4 +174,4 @@ function main(){
  process.exitCode=failed?1:0;
 }
 if(require.main===module)main();
-module.exports={checkHandoff,checkSpdx,GUARDS,HANDOFF_TABLES};
+module.exports={checkHandoff,checkSpdx,checkGrid,GUARDS,HANDOFF_TABLES};

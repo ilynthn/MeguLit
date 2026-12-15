@@ -60,11 +60,18 @@ const READ = `(() => {
     author: text('.nv-detail-author')[0], lead: text('[data-nv-category-lead] span'),
     facts: Object.fromEntries([...detail.querySelectorAll('[data-nv-fact]')].map(row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent])),
     tags: text('[data-nv-category-tags] span'), options: text('[data-nv-category-kind] option'), note: text('[data-nv-category-note]')[0],
+    /* the head's banner reaches the window's edges on purpose; closed menus and the hidden compact bar are not shown */
     outside: [...detail.querySelectorAll('*')].filter(element => {
+      if (element.closest('.dh-banner, .dh-pop, .dh-sticky')) return false;
       const rect = element.getBoundingClientRect();
       return rect.width && (rect.left < frame.left - 1 || rect.right > frame.left + main.clientWidth + 1);
     }).map(element => element.className || element.tagName),
-    categoryAboveActions: detail.querySelector('[data-nv-category]').getBoundingClientRect().bottom <= detail.querySelector('.nv-detail-actions').getBoundingClientRect().top + 1
+    /* 2026-12-14 the facts are numbers in the head's action bar (detail-head.js): they and the category line never sit on a button */
+    categoryClear: (() => {
+      const buttons = [...detail.querySelectorAll('.dh-bar :is(.dh-primary-group, .dh-secondary, .dh-ico)')].map(element => element.getBoundingClientRect());
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return [...detail.querySelectorAll('[data-nv-fact], [data-nv-category-lead]')].every(element => buttons.every(button => !hit(element.getBoundingClientRect(), button)));
+    })()
   };
 })()`;
 
@@ -124,7 +131,7 @@ test('书籍详情页：漫画显示卷数和作画，小说显示书系和插�
       const layout = await mount(id);
       if (width === 1280) await shoot(`detail-${id}-1280x720`);
       assert.deepEqual(layout.outside, [], `${width}x${height} ${id} 没有内容超出页面宽度`);
-      assert.equal(layout.categoryAboveActions, true, `${width}x${height} ${id} 分类信息排在按钮上面，不和按钮重叠`);
+      assert.equal(layout.categoryClear, true, `${width}x${height} ${id} 分类信息不和按钮重叠`);
     }
   }
 

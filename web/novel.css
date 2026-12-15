@@ -16,7 +16,7 @@
 .nv-folder-controls { padding-block: .5rem; overflow-wrap: anywhere; }
 .nv-folder-controls small { flex-basis: 100%; }
 
-.novel-page {
+.novel-page, .novel-reader {
   /* 书架页顶部控件共用的毛玻璃：小圆角、细描边、半透明渐变 + 背景模糊（和网盘弹窗同一套） */
   --nv-glass: linear-gradient(180deg, color-mix(in srgb, var(--text, #f3f3f5) 7%, transparent), color-mix(in srgb, var(--text, #f3f3f5) 3%, transparent)),
     color-mix(in srgb, var(--mgc-plate-2, #1f181a) 55%, transparent);
@@ -25,6 +25,8 @@
   --nv-glass-blur: blur(14px) saturate(1.2);
   --nv-cat-gold: var(--g-gold, #edb56e);
   --nv-glass-shadow: 0 12px 28px -18px rgba(0, 0, 0, .75), inset 0 1px 0 color-mix(in srgb, var(--text, #f3f3f5) 6%, transparent);
+}
+.novel-page {
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -2003,6 +2005,20 @@ body.nv-reading-body {
 .novel-reader button:focus-visible { outline: 2px solid var(--nr-focus, #a66a43); outline-offset: -2px; }
 .nr-book-search input:focus-visible { outline: none; }
 .nr-paragraph-translation { display: none; }
+.nr-translation-text, .nr-corrected {
+  display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer;
+}
+.nr-translation-text:hover, .nr-corrected { text-decoration: underline dotted; text-underline-offset: .2em; }
+.nr-edit-translation {
+  width: min(28rem, 90vw); padding: 20px; border-radius: 20px; color: var(--nr-ink);
+  background: color-mix(in srgb, var(--nr-paper) 78%, transparent);
+  border: 1px solid var(--nv-glass-line); backdrop-filter: var(--nv-glass-blur);
+  box-shadow: var(--nv-glass-shadow);
+}
+.nr-edit-translation::backdrop { background: rgb(0 0 0 / .25); }
+.nr-edit-translation textarea { display: block; width: 100%; margin-block: 16px; min-height: 6em; padding: 8px; color: inherit; background: var(--nr-chip); font: inherit; }
+.nr-edit-translation div { display: flex; justify-content: flex-end; gap: 8px; }
+.nr-edit-translation button { min-height: 40px; color: inherit; }
 .novel-reader[data-bilingual="true"] .nr-paragraph-translation:not([hidden]) {
   display: block;
   margin-block-end: .85em;
@@ -2682,21 +2698,24 @@ body > .nr-host.nr-fullscreen {
 .nv-discover-cover img + span { display: none; }
 .nv-discover-pagination { justify-content: center; margin: 32px 0 12px; }
 
-.nv-source-detail { width: min(100%, 990px); margin: 0 auto; gap: 24px; }
-.nv-source-detail-hero {
-  display: grid;
-  grid-template-columns: clamp(112px, 22%, 210px) minmax(0, 1fr);
-  align-items: start;
-  gap: clamp(16px, 4vw, 40px);
-}
-.nv-source-detail-hero .nv-discover-cover { cursor: default; }
-.nv-source-detail [data-source-download][hidden],
-.nv-source-detail [data-source-details-note]:empty,
+/* 发现的书页（web/novel-discover.js）：和书架、游戏同一个头部（detail-head.css）和「作品资料」版面，这里只补它自己的几样 */
 .nv-source-detail [data-source-author]:empty,
-.nv-source-detail [data-source-status]:empty { display: none; }
-.nv-source-description { max-width: 72ch; white-space: pre-line; line-height: 1.7; }
-.nv-source-description h3 { margin: 0 0 6px; }
-.nv-source-description p { margin: 0; }
+.nv-source-detail [data-source-facts]:empty,
+.nv-source-detail :is([data-source-added], [data-source-details-note], [data-source-status]):empty { display: none; }
+.nv-source-detail .dh-at[hidden] { display: none; }
+/* 加入书架后的轻提示：按钮下面一行，金色的勾，不挡内容、不抢焦点 */
+.nv-source-added, .nv-source-note { margin: 0; font: 400 14px/24px var(--mgc-ui, inherit); color: var(--dh-muted, color-mix(in srgb, #f3eee9 56%, transparent)); }
+.nv-source-added { display: flex; align-items: baseline; gap: 8px; color: color-mix(in srgb, #fff6ee 84%, transparent); }
+.nv-source-added::before { content: "✓"; color: var(--g-gold, #edb56e); }
+.nv-source-detail .dh-primary.nv-source-just-added { animation: nv-source-added 1.2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes nv-source-added {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--g-gold, #edb56e) 60%, transparent); }
+  100% { box-shadow: 0 0 0 12px transparent; }
+}
+.nv-source-detail .nv-source-progress { margin-top: 0; }
+.nv-source-detail .detail-aside[hidden] { display: none; }
+/* 简介按原文分段 */
+.nv-source-detail .game-synopsis { white-space: pre-line; }
 .nv-source-progress {
   max-width: 540px;
   margin-top: 16px;
@@ -2736,12 +2755,6 @@ body > .nr-host.nr-fullscreen {
 .nv-glass-cta:focus-visible { outline: 2px solid var(--mgc-red-ink, #e8a0a8); outline-offset: 3px; }
 .nv-glass-cta:disabled { opacity: .55; cursor: default; }
 .nv-glass-cta.nv-glass-quiet { min-height: 38px; padding: 0 16px; font-weight: 500; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent); background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent); }
-.nv-source-detail .nv-detail-actions .nv-glass-cta { min-width: 168px; min-height: 46px; font-size: 15px; }
-.nv-source-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 12px 0 0; }
-.nv-source-detail .nv-source-links > button { min-height: 0 !important; padding: 2px 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
-  color: var(--muted, #a59ba1) !important; font: 500 12.5px/1.5 var(--ui-font, inherit) !important; cursor: pointer; }
-.nv-source-detail .nv-source-links > button:hover { color: var(--text, #f3f3f5) !important; text-decoration: underline; text-underline-offset: 3px; }
-.nv-source-detail .nv-source-links > button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 3px; }
 
 /* 导入书架确认弹窗：外框是 .remote-connections-dialog */
 dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
@@ -2762,11 +2775,7 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-import-option small { display: block; margin-top: 2px; color: var(--mgc-ink-3, #a59ba1); font-size: 12px; }
 .nv-import-dialog .nv-import-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 0 !important; padding: 16px 28px 20px !important; }
 .nv-wish-note { max-width: 46ch; margin: 12px 0 0; color: var(--muted, #a59ba1); font-size: 12.5px; line-height: 1.7; }
-@media (prefers-reduced-motion: reduce) { .nv-glass-cta, .nv-import-option { transition: none; } .nv-import-spinner { animation-duration: 2.4s; } }
-@media (max-width: 560px) {
-  .nv-source-detail-hero { grid-template-columns: minmax(0, 1fr); }
-  .nv-source-detail-hero .nv-discover-cover { width: 112px; }
-}
+@media (prefers-reduced-motion: reduce) { .nv-glass-cta, .nv-import-option { transition: none; } .nv-import-spinner { animation-duration: 2.4s; } .nv-source-detail .dh-primary.nv-source-just-added { animation: none; } }
 
 .nv-pdf {
   position: relative;
@@ -2930,6 +2939,7 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-comic-modes { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
 .nv-comic-modes legend, .nr-menu-caption { float: left; width: 100%; margin: 2px 0 0; padding: 0 6px 3px; color: var(--nr-muted-ui); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .nv-pdf-tools .nv-comic-modes button { flex: 1 1 0; min-height: 36px; text-align: center; border-radius: 12px; background: var(--nr-chip); }
+.nv-pdf-tools .nv-comic-modes [data-comic-ruby] { flex-basis: 100%; background: none; }
 .nv-pdf-tools .nv-comic-modes button[aria-pressed="true"] { background: var(--nr-pressed); color: var(--nr-accent-ui); font-weight: 600; }
 .nr-lookup-tools { display: grid; min-width: 0; margin: 0; }
 .nr-lookup-tools[hidden] { display: none; }
@@ -2969,6 +2979,12 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-pdf:is([data-pdf-mode="flow-ltr"],[data-pdf-mode="flow-rtl"]) .nv-comic-line-hit { touch-action: pan-x; }
 .nv-pdf-stage [hidden] { display: none; }
 .nv-comic-layer { position: absolute; inset: 0; pointer-events: none; }
+.nv-comic-layer:has(.nv-comic-ruby) { container-type: inline-size; }
+.nv-comic-ruby {
+  position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  user-select: none; white-space: nowrap; line-height: 1; font-weight: 600; color: #181818;
+  paint-order: stroke fill; -webkit-text-stroke: .24em white;
+}
 .nv-pdf-stage canvas.nv-pair-page {
   position: absolute; inset: 0; opacity: 0; box-shadow: none; pointer-events: none;
   transition: opacity 120ms ease;
@@ -3212,3 +3228,34 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nr-curl-edge[data-edge="next"] { right: 0; }
 .nr-curl-page { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--nr-paper); }
 .nr-curl-sheet { position: absolute; }
+
+/* 书架里看网页（web/novel-page-view.js）：外框是 .remote-connections-dialog，网页读成正文、目录和上下页，不显示网页本身 */
+dialog.nv-page-view { width: min(860px, calc(100vw - 32px)); height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; }
+dialog.nv-page-view:not([open]) { display: none; }
+.nv-page-view .nv-page-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s4) var(--s6); }
+.nv-page-view .nv-page-head h2 { font: 600 var(--fs-title)/var(--lh-title) var(--t-serif, serif); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nv-page-heading { flex: 1; min-width: 0; }
+.nv-page-back, .nv-page-close { height: 36px; padding: 0 var(--s3); border: 1px solid var(--mgc-line-soft, rgba(255, 255, 255, .1)); border-radius: 999px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 4%, transparent); color: var(--mgc-ink-2, #d9ccc6); font: inherit; font-size: var(--fs-body); cursor: pointer; transition: background-color .2s, color .2s; }
+.nv-page-close { width: 36px; padding: 0; font-size: var(--fs-title); line-height: 1; }
+.nv-page-back:hover, .nv-page-close:hover { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 9%, transparent); color: var(--mgc-ink, #f3e9e4); }
+.nv-page-back:focus-visible, .nv-page-close:focus-visible, .nv-page-link:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 2px; }
+.nv-page-back[hidden] { display: none; }
+.nv-page-body { flex: 1; min-height: 0; overflow: auto; padding: var(--s4) var(--s6) var(--s6); line-height: var(--lh-body); font-size: var(--fs-body); overscroll-behavior: contain; }
+.nv-page-body > .nv-import-busy { margin: 8px 0; }
+.nv-page-note { display: grid; justify-items: start; gap: var(--s3); margin: var(--s2) 0; color: var(--mgc-ink-2, #d9ccc6); }
+.nv-page-view .nv-page-note p { margin: 0; max-width: 52ch; font-size: 14px; line-height: 1.8; color: inherit; }
+.nv-page-view .nv-page-description { margin: 0 0 var(--s4); font-size: 14px; line-height: 1.8; color: var(--mgc-ink-2, #d9ccc6); white-space: pre-line; }
+.nv-page-text { max-width: 40em; margin: 0 auto; font: var(--fs-sub)/2 var(--t-serif, serif); color: var(--mgc-ink, #f3e9e4); }
+/* 外框的 dialog p 是 12px 的说明字：正文用阅读字号 */
+.nv-page-view .nv-page-text p { margin: 0 0 .9em; font-size: 17px; line-height: 2; color: var(--mgc-ink, #f3e9e4); text-wrap: pretty; }
+.nv-page-text h3 { margin: 1.2em 0 .6em; font-size: 17px; font-weight: 600; }
+.nv-page-section { margin: var(--s6) 0 var(--s2); font-size: var(--fs-note); font-weight: 600; letter-spacing: .12em; color: var(--mgc-red-ink, #f09a8e); }
+.nv-page-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.nv-page-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; border-bottom: 1px solid var(--mgc-line-soft, rgba(255, 255, 255, .06)); }
+.nv-page-list li > span { padding: var(--s2); overflow-wrap: anywhere; }
+.nv-page-link { flex: 1; min-width: 0; min-height: 40px; padding: var(--s2); border: 0; border-radius: 8px; background: none; color: var(--mgc-ink, #f3e9e4);
+  font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: background-color .15s, color .15s; }
+.nv-page-link:hover { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 6%, transparent); color: var(--g-gold, #edb56e); }
+.nv-page-nav { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--s2); margin: var(--s6) 0 var(--s1); }
+@media (prefers-reduced-motion: reduce) { .nv-page-back, .nv-page-close, .nv-page-link { transition: none; } }

@@ -60,7 +60,7 @@ test('configured Chinese fits the actual wrapped text on CLANNAD sequence 33 and
       const win=document.querySelector('.megulit-hook-reader'),jp=win.querySelector('.sentence-text'),cn=win.querySelector('.megulit-cn-output');
       const cs=getComputedStyle(cn), rect=cn.getBoundingClientRect(), glyph=jp.querySelector('.char-token').getBoundingClientRect();
       const range=document.createRange();range.selectNodeContents(cn);
-      const result={size:parseFloat(cs.fontSize),base:parseFloat(cs.getPropertyValue('--megulit-gal-cn-size')),x:glyph.x,y:glyph.y,top:rect.top,
+      const result={jpTop:jp.getBoundingClientRect().top,scroll:cn.scrollHeight>cn.clientHeight+1,size:parseFloat(cs.fontSize),base:parseFloat(cs.getPropertyValue('--megulit-gal-cn-size')),x:glyph.x,y:glyph.y,top:rect.top,
         width:rect.width,bottom:rect.bottom,ink:range.getBoundingClientRect().bottom,reserve:cs.minHeight,fit:window.__megulitChinese.gameFit.state(),
         jpSize:getComputedStyle(jp).fontSize,ruby:jp.querySelectorAll('[data-megulit-reading]').length,
         rows:new Set(Array.from(range.getClientRects(),r=>Math.round(r.top))).size};
@@ -70,7 +70,7 @@ test('configured Chinese fits the actual wrapped text on CLANNAD sequence 33 and
       cn.style.setProperty('font-size',result.base+'px','important');result.fullBottom=cn.getBoundingClientRect().bottom;
       cn.style.setProperty('font-size',(result.size+.1)+'px','important');result.largerBottom=cn.getBoundingClientRect().bottom;
       cn.style.cssText=saved;
-      const g=window.__megulitChinese.galLayoutInfo();result.limit=Math.min(innerHeight,(g.clientY+g.clientHeight)/devicePixelRatio)-4;
+      const g=window.__megulitChinese.galLayoutInfo();result.limit=Math.min(innerHeight-4,(g.clientY+g.clientHeight)/devicePixelRatio-parseFloat(result.jpSize)*1.5);
       return result;
     });
     if(i===0)t.diagnostic(JSON.stringify(m));
@@ -84,7 +84,10 @@ test('configured Chinese fits the actual wrapped text on CLANNAD sequence 33 and
       readerX:566,readerY:776,readerWidth:974,readerHeight:207,clientX:192,clientY:92,clientWidth:1535,clientHeight:863}));
     const m=await run(input,i);
     if(i===0){assert.equal(m.ruby,5);assert.equal(m.jpSize,'31.85px');assert.equal(m.width,787);assert.ok(Math.abs(m.y-818.5)<.5);}
-    if(m.fullBottom<=m.limit){assert.ok(Math.abs(m.size-m.base)<.02,'full size fits '+JSON.stringify({i,m}));full++;if(m.rows>1)wrapped++;}
+    assert.ok(m.top>=0 && m.bottom>m.top && m.bottom<=m.limit+.02,'inside the client above the buttons '+JSON.stringify({i,m}));
+    if(m.bottom<=m.jpTop)assert.ok(Math.abs(m.size-m.base)<.02,'restore full size above '+JSON.stringify({i,m}));
+    else if(m.scroll)assert.ok(m.size<m.base&&m.fullBottom>m.limit,'still overflows at minimum '+JSON.stringify({i,m}));
+    else if(m.fullBottom<=m.limit){assert.ok(Math.abs(m.size-m.base)<.02,'full size fits '+JSON.stringify({i,m}));full++;if(m.rows>1)wrapped++;}
     else {assert.ok(m.size<m.base&&m.largerBottom>m.limit,'only as much as necessary '+JSON.stringify({i,m}));smaller++;}
   }
   t.diagnostic(JSON.stringify({lines:inputs.length,full,smaller,wrapped}));
@@ -95,10 +98,10 @@ test('configured Chinese fits the actual wrapped text on CLANNAD sequence 33 and
   t.diagnostic('two rows at configured size '+JSON.stringify(multi));
   // Resizing the same line can make room again without a page turn.
   await page.evaluate(()=>window.__megulitChinese.galLayout({
-    readerX:430,readerY:795,readerWidth:787,readerHeight:224,clientX:181,clientY:53,clientWidth:1243,clientHeight:882}));
+    readerX:430,readerY:795,readerWidth:787,readerHeight:224,clientX:181,clientY:53,clientWidth:1243,clientHeight:923}));
   const tight=await run(clannad[0],40);
   assert.ok(tight.fullBottom>tight.limit&&tight.size<tight.base&&tight.bottom<=tight.limit+.02&&tight.largerBottom>tight.limit,JSON.stringify(tight));
-  await page.evaluate(()=>{const b=window.__megulitChinese;b.galLayout({...b.galLayoutInfo(),clientHeight:933});});
+  await page.evaluate(()=>{const b=window.__megulitChinese;b.galLayout({...b.galLayoutInfo(),clientHeight:945});});
   await page.waitForFunction(()=>window.__megulitChinese.gameFit.state().fit===1);
   const restored=await page.evaluate(()=>{const w=document.querySelector('.megulit-hook-reader');return [getComputedStyle(w.querySelector('.megulit-cn-output')).fontSize,w.querySelector('.char-token').getBoundingClientRect().top];});
   assert.deepEqual(restored[0],'27.48px');assert.ok(Math.abs(restored[1]-tight.y)<.5);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { openNovelWebPage } = require('./helpers/novel-web-page.cjs');
 /* 2026-12-08 店主：「现在读书没办法拖选，只能点读」。书架网文阅读页（真实书本 / 瀑布流 / 普通文档）按住拖过一句日文，
    页上没有选区，松开后要么什么都没有，要么按单击开了一个词的点读卡。
    原因：主界面 grimoire.css 给 body 设了 user-select:none（壳上的按钮、卡片不被橡皮筋选中），网文阅读页和日报的正文
@@ -226,8 +227,7 @@ test('网文阅读页和日报：正文能拖选，松开查短语；单击仍�
 
   const url = `http://127.0.0.1:${server.address().port}`;
   await browser.send('Browser.grantPermissions', { origin: url, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
-  await browser.send('Page.navigate', { url: url + '/' });
-  for (let i = 0; i < 200 && !(await ev('window.done === true').catch(() => false)); i++) await sleep(50);
+  await openNovelWebPage(browser, url + '/', '/novel.mjs');
   await ev('mount()');
 
   for (const view of ['book', 'flow', 'doc']) {
@@ -247,8 +247,8 @@ test('网文阅读页和日报：正文能拖选，松开查短语；单击仍�
     }
   }
 
-  await browser.send('Page.navigate', { url: url + '/daily' });
-  for (let i = 0; i < 200 && !(await ev('window.done === true && !!document.querySelector(".rd-ja ruby")').catch(() => false)); i++) await sleep(50);
+  await openNovelWebPage(browser, url + '/daily', '/daily.mjs');
+  assert.ok(await ev('!!document.querySelector(".rd-ja ruby")'), '日报正文已注音');
   await sleep(400);
   await checkJapanese('日报', '.rd-ja', 0, 5);
 });

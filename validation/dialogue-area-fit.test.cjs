@@ -160,7 +160,8 @@ test('a fitted message window keeps Japanese and readings below the native name'
       const y=n=>(n-(full?0:45))/(full?1.5:1);
       return {size:parseFloat(getComputedStyle(source).fontSize),count:cells.length,readings:readings.length,
         rows:new Set(cells.map(c=>c.top)).size,top:y(Math.min(...readings,...cells.map(c=>c.top))),
-        bottom:y(Math.max(...cells.map(c=>c.bottom))),translationBottom:y(win.querySelector('.megulit-cn-output').getBoundingClientRect().bottom)};
+        bottom:y(Math.max(...cells.map(c=>c.bottom))),translationTop:y(win.querySelector('.megulit-cn-output').getBoundingClientRect().top),
+        translationBottom:y(win.querySelector('.megulit-cn-output').getBoundingClientRect().bottom)};
     },full);
     assert.equal(result.count,jp.replace(/\s/g,'').length);
     assert.equal(result.rows,rows);
@@ -169,7 +170,9 @@ test('a fitted message window keeps Japanese and readings below the native name'
   }
   for(const full of [false,true])for(const rows of [3,2,1]){
     const r=await show(rows,{full});
-    assert.ok(r.top>=594&&r.bottom<=720&&r.translationBottom<=561,JSON.stringify(r));
+    assert.ok(r.top>=594&&r.bottom<=720,JSON.stringify(r));
+    assert.ok(r.translationTop>=0&&r.translationBottom>r.translationTop&&r.translationBottom<=720,JSON.stringify(r));
+    assert.ok(r.translationBottom<=561,'windowed and fullscreen: above the reserved name plate '+JSON.stringify(r));
     if(rows===1)assert.equal(r.size,full?51:34,'the next short line returns to its own size');
   }
   assert.equal((await show(3,{fit:false})).size,34);

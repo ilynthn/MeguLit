@@ -4,6 +4,7 @@
    游戏里绑定游戏时就把引擎和话者备好了，书架没有这一步。现在打开阅读页就做同样的预热：
    页面（web/reader/library-bootstrap.js）→ 文库作用域（services/library-reader.cjs）→ core/services.cjs 的 warmSpeech。 */
 'use strict';
+const { openReaderHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -62,8 +63,7 @@ test('阅读页一打开（胶囊出现）就请服务预热语音，同一次�
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const cdp = await startEdge(path.join(temp, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/reader/library.html` });
-  for (let i = 0; i < 300 && !await cdp.evaluate('window.__MEGULIT_READER_READY__===true'); i++) await sleep(100);
+  await openReaderHost(cdp, `http://127.0.0.1:${server.address().port}/reader/library.html`);
   const opened = () => cdp.evaluate(`sent.filter(type=>type==='library:readingOpened').length`);
   assert.equal(await opened(), 0, '还没打开阅读页：不预热');
   await cdp.evaluate(`__megulitLibraryHost.capsule(true,{right:12,bottom:96});1`);

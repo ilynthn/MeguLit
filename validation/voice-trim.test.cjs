@@ -16,10 +16,18 @@ test('E454 music alone is not speech, and odd input is left alone',()=>{
 test('E454 the cut never runs past what the line could take to say',()=>{
  assert.ok(spokenLimit('あ')>=2);assert.ok(spokenLimit('あ'.repeat(500))<=20);
  const long=clip({speech:12,tail:2}),out=trimWav(long,'短い');assert.ok(out.seconds<=spokenLimit('短い')+0.6,'capped by the text, got '+out.seconds.toFixed(2));});
-test('E454 the reader prefers the scanned voice file over the game recording, and a card carries the AI note',()=>{
- const fs=require('node:fs'),path=require('node:path');
- const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');
- assert.match(reader,/if\(voice\?\.source==='scan'\)\{extra\.sentenceAudio=asAudio\(voice\);extra\.gameAudio=true;\}\s*(?:\/\*[\s\S]*?\*\/\s*)?else if\(media\?\.audio&&/);
- assert.match(reader,/aiNote:args\.aiNote/);
- const anki=fs.readFileSync(path.join(__dirname,'..','core','anki.cjs'),'utf8');assert.match(anki,/AI 归纳义项/);
- const native=fs.readFileSync(path.join(__dirname,'..','core','gal-native.cjs'),'utf8');assert.match(native,/voice-trim\.cjs'\)\.trimWav/);});
+test('E454 the game capture bridge returns trimmed speech for the requested line only',async()=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const text='今日はいい天気ですね',input=clip();
+ const gal={lines:[{text,at:1000}],send({id}){
+  this.mediaPending.get(id)({voiced:true,wav:input.toString('base64')});
+ }};
+ const captured=await GalNative.prototype.gameMedia.call(gal,text,9000,false);
+ assert.equal(captured.matched,true);
+ const back=parse(Buffer.from(captured.audio.data,'base64'));
+ const seconds=back.samples.length/back.rate;
+ assert.ok(seconds>1.4&&seconds<3,'keep the speech, drop the musical tail');
+ const other=await GalNative.prototype.gameMedia.call(gal,'別の台詞だよ',9000,false);
+ assert.equal(other.matched,false);
+ assert.equal(other.audio,null);
+});
