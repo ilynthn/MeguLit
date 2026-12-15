@@ -143,17 +143,18 @@ and replace the `sha256-...` value in `_headers`.
 The order lives in `downloadSources()` in `site/public/assets/js/core.mjs` and is covered by
 `validation/site-mirror.test.cjs`.
 
-Both download buttons open a small panel under themselves (`site/public/assets/js/dlpick.js`): **Windows 11** (the
-link above) or **macOS**, split into Apple silicon (ARM64) and Intel. The macOS links come from the optional
-`macos` object in `latest.json`:
+The hero's download button only scrolls down to the download section. There the button opens a list of builds right
+underneath itself (`site/public/assets/js/dlpick.js`): **Windows 11 / 10** (the link above), **macOS · Apple silicon**
+(ARM64) and **macOS · Intel**. The macOS links come from the optional `macos` object in `latest.json`:
 
 ```json
 "macos": { "arm64": { "name", "size", "sha256", "url" }, "intel": { ... }, "install": { "url" } }
 ```
 
-Only `https://` URLs are used. Without `macos` (older data, or a version with no Mac build) both chips show as
-unavailable. The visitor's system is marked; on a Mac the chip comes from the browser's architecture hint or WebGL
-renderer, and when it cannot be told the panel says how to look it up. Covered by
+Only `https://` URLs are used. Without `macos` (older data, or a version with no Mac build) both macOS rows show as
+unavailable. The visitor's own build gets one "recommended" note; on a Mac the chip comes from the browser's
+architecture hint or WebGL renderer, and when it cannot be told Apple silicon is recommended and the list says where to
+look it up. Covered by
 `validation/site-download-picker.test.cjs`.
 
 ## 5. Rebuilding assets

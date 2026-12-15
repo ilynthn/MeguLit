@@ -1,27 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The download buttons open a small panel right under themselves: Windows 11, or macOS for Apple silicon / Intel.
-// The visitor's own system is marked (and focused first); on a Mac the chip is read from the browser when it says.
-// The panel lives at the end of <body> so the hero's clipped edges cannot cut it off; Tab out of it, Esc or a click
-// anywhere else closes it and hands focus back to the button.
+// The download section's button opens its own list of builds underneath: Windows 11 / 10, macOS on Apple silicon, macOS
+// on Intel. One light "recommended" note marks the visitor's own system (on a Mac, the chip when the browser tells it).
+// Esc, a click elsewhere or focus leaving closes the list. The hero button only scrolls down to this section.
 import { detectOs, formatSize, macArch, macDownloads } from './core.mjs';
 
-const svgNs = 'http://www.w3.org/2000/svg';
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v; else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...kids.flat().filter(k => k != null && k !== false));
+  el.append(...kids.flat().filter(k => k != null && k !== false && k !== ''));
   return el;
-}
-function arrow() {
-  const s = document.createElementNS(svgNs, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '14'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(svgNs, 'path');
-  p.setAttribute('d', 'M7 17 17 7m0 0H9m8 0v8');
-  s.append(p);
-  return s;
 }
 
 async function readArch() {
@@ -39,113 +29,95 @@ async function readArch() {
   } catch { return null; }
 }
 
-/* buttons: the .js-download anchors (they keep their href, so the page still downloads without scripts).
+/* btn: the section's .js-download anchor (it keeps its href, so the page still downloads without scripts).
    t(key): the current language's strings. */
-export function downloadPicker(buttons, t) {
+export function downloadPicker(btn, t) {
+  const update = () => {};
+  if (!btn) return { update, rerender: update };
   const os = detectOs(navigator);
-  let arch = null, data = { version: '', win: null, release: null };
-  let openBtn = null;
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let arch = null, data = { win: null, release: null }, open = false;
   document.documentElement.dataset.os = os;
 
-  const panels = buttons.map((btn, i) => {
-    const p = h('div', { class: `plat plat--${btn.dataset.plat || 'card'}`, id: `plat-${i}`, hidden: true });
-    document.body.append(p);
-    btn.setAttribute('role', 'button');
-    btn.setAttribute('aria-expanded', 'false');
-    btn.setAttribute('aria-controls', p.id);
-    btn.addEventListener('click', e => { e.preventDefault(); openBtn === btn ? close(true) : open(btn); });
-    btn.addEventListener('keydown', e => {
-      if (e.key === ' ') { e.preventDefault(); btn.click(); }
-      if (e.key === 'ArrowDown' && openBtn !== btn) { e.preventDefault(); open(btn); }
-    });
-    p.addEventListener('keydown', e => onKey(e, btn, p));
-    p.addEventListener('click', e => { if (e.target.closest('a[href]')) setTimeout(() => close(false), 0); });
-    return p;
-  });
+  const wrap = h('div', { class: 'dl-pick' });
+  btn.before(wrap);
+  const list = h('div', { class: 'plat', id: 'plat', role: 'group', 'aria-label': '' }, h('div', { class: 'plat-in' }));
+  wrap.append(btn, list);
+  list.inert = true;
+  btn.setAttribute('role', 'button');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', list.id);
 
-  function render(p) {
-    const mac = macDownloads(data.release), macOk = Boolean(mac.arm64 || mac.intel);
-    const tag = (text, cls = '') => h('span', { class: `pr-tag ${cls}`.trim() }, text);
-    const head = h('p', { class: 'plat-head' }, h('span', {}, t('platPick')), h('span', { class: 'ph-v' }, data.version ? 'v' + data.version : ''));
-    const win = h('a', { class: `plat-row plat-win${os === 'windows' ? ' is-yours' : ''}`, href: data.win?.url || buttonsHref(), rel: 'noopener', 'data-os': 'windows' },
-      h('span', { class: 'pr-title' }, h('span', { class: 'pr-os' }, 'Windows 11'), os === 'windows' && tag(t('platYours'))),
-      h('span', { class: 'pr-size' }, formatSize(data.win?.size) || ''),
-      h('span', { class: 'pr-sub' }, t('platWinSub')));
-    const cell = (key, name, sub) => {
-      const b = mac[key], rec = os === 'mac' && arch === key && b;
-      const kids = [h('span', { class: 'pc-top' }, h('b', {}, name), rec && tag(t('platRec'), 'is-rec')), h('span', { class: 'pc-sub' }, sub),
-        h('span', { class: 'pc-size' }, b ? formatSize(b.size) : t('platOff'))];
-      return b ? h('a', { class: `pm-cell${rec ? ' is-rec' : ''}`, href: b.url, rel: 'noopener', download: b.name || null, 'data-arch': key }, kids)
-        : h('span', { class: 'pm-cell', 'aria-disabled': 'true', 'data-arch': key }, kids);
+  // the recommended build: the visitor's own; on a Mac whose chip cannot be told, Apple silicon (every Mac since 2020)
+  const recommended = mac => os === 'windows' ? 'win' : os === 'mac' ? ((arch && mac[arch]) ? arch : mac.arm64 ? 'arm64' : null) : null;
+
+  function render() {
+    const mac = macDownloads(data.release), rec = recommended(mac);
+    const row = (id, name, sub, build, href) => {
+      const on = Boolean(href);
+      const kids = [
+        h('span', { class: 'po-name' }, name),
+        h('span', { class: 'po-sub' }, on ? sub : t('platOff'), on && rec === id && h('span', { class: 'po-rec' }, t('platRec'))),
+        on && h('span', { class: 'po-size' }, formatSize(build?.size)),
+      ];
+      return on ? h('a', { class: 'po', href, rel: 'noopener', 'data-build': id, 'data-rec': rec === id ? '' : null }, kids)
+        : h('span', { class: 'po', 'aria-disabled': 'true', 'data-build': id }, kids);
     };
-    const macId = `${p.id}-mac`;
-    const macBox = h('div', { class: `plat-row plat-mac${os === 'mac' ? ' is-yours' : ''}${macOk ? '' : ' is-off'}`, role: 'group', 'aria-labelledby': macId, 'data-os': 'mac' },
-      h('span', { class: 'pr-title' }, h('span', { class: 'pr-os', id: macId }, 'macOS'), os === 'mac' && tag(t('platYours'))),
-      h('span', { class: 'pr-sub' }, macOk ? t('platMacSub') : t('platMacNone')),
-      h('span', { class: 'pm-arch' }, cell('arm64', t('platArm'), t('platArmSub')), cell('intel', 'Intel', t('platIntelSub'))),
-      macOk && os !== 'windows' && !(os === 'mac' && arch && mac[arch]) && h('span', { class: 'pm-hint' }, t('platHint')),
-      macOk && mac.install && h('a', { class: 'pm-help', href: mac.install, rel: 'noopener', target: '_blank' }, t('platInstall'), arrow()));
-    p.replaceChildren(head, win, macBox);
+    const foot = [];
+    if ((mac.arm64 || mac.intel) && os === 'mac' && !arch) foot.push(h('span', {}, t('platHint')));
+    if ((mac.arm64 || mac.intel) && mac.install) foot.push(h('a', { href: mac.install, rel: 'noopener', target: '_blank' }, t('platInstall')));
+    list.setAttribute('aria-label', t('platPick'));
+    list.firstChild.replaceChildren(
+      row('win', 'Windows 11 / 10', t('platWinSub'), data.win, data.win?.url || btn.getAttribute('href')),
+      row('arm64', `macOS · ${t('platArm')}`, t('platArmSub'), mac.arm64, mac.arm64?.url),
+      row('intel', 'macOS · Intel', t('platIntelSub'), mac.intel, mac.intel?.url),
+      foot.length > 0 && h('p', { class: 'plat-foot' }, foot));
   }
-  const buttonsHref = () => buttons[0]?.getAttribute('href') || 'https://github.com/ilynthn/MeguLit/releases/latest';
+  const links = () => [...list.querySelectorAll('a.po')];
+  const first = () => list.querySelector('a.po[data-rec]') || links()[0];
 
-  function place(btn, p) {
-    const r = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth, edge = 12;
-    const base = p.offsetParent ? p.offsetParent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
-    const width = Math.min(Math.max(r.width, 352), vw - edge * 2);
-    const left = Math.min(Math.max(r.left, edge), vw - edge - width);
-    p.style.width = `${width}px`;
-    p.style.left = `${left - base.left}px`;
-    p.style.top = `${r.bottom + 8 - base.top}px`;
-  }
-  const focusables = p => [...p.querySelectorAll('a[href]')];
-  function first(p) {
-    const pick = os === 'mac' ? p.querySelector('.pm-cell.is-rec') || p.querySelector('.plat-mac a[href]') : null;
-    return pick || p.querySelector('.plat-win');
-  }
-
-  function open(btn) {
-    if (openBtn) close(false);
-    const p = panels[buttons.indexOf(btn)];
-    render(p);
-    p.hidden = false;
-    place(btn, p);
-    openBtn = btn;
+  function show() {
+    render();
+    open = true;
+    list.inert = false;
+    wrap.classList.add('is-open');
     btn.setAttribute('aria-expanded', 'true');
-    first(p)?.focus({ preventScroll: true });
-    const r = p.getBoundingClientRect();
-    if (r.bottom > innerHeight || r.top < 0) p.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    first()?.focus({ preventScroll: true });
   }
-  function close(focusBack) {
-    if (!openBtn) return;
-    const btn = openBtn, p = panels[buttons.indexOf(btn)];
-    p.hidden = true;
-    openBtn = null;
+  function hide(focusBack) {
+    if (!open) return;
+    open = false;
+    list.inert = true;
+    wrap.classList.remove('is-open');
     btn.setAttribute('aria-expanded', 'false');
     if (focusBack) btn.focus({ preventScroll: true });
   }
-  function onKey(e, btn, p) {
-    const list = focusables(p), i = list.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-    if (step) { e.preventDefault(); list[(i + step + list.length) % list.length]?.focus(); return; }
-    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); list[e.key === 'Home' ? 0 : list.length - 1]?.focus(); return; }
-    if (e.key === 'Tab' && ((e.shiftKey && i <= 0) || (!e.shiftKey && i === list.length - 1))) { e.preventDefault(); close(true); }
-  }
 
-  document.addEventListener('pointerdown', e => {
-    if (!openBtn) return;
-    if (e.target.closest?.('.plat') || openBtn.contains(e.target)) return;
-    close(false);
-  }, true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openBtn) close(true); });
-  addEventListener('resize', () => { if (openBtn) place(openBtn, panels[buttons.indexOf(openBtn)]); });
+  btn.addEventListener('click', e => { e.preventDefault(); open ? hide(true) : show(); });
+  btn.addEventListener('keydown', e => {
+    if (e.key === ' ') { e.preventDefault(); btn.click(); }
+    if (e.key === 'ArrowDown' && !open) { e.preventDefault(); show(); }
+  });
+  list.addEventListener('keydown', e => {
+    const all = links(), i = all.indexOf(document.activeElement);
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); all[(i + step + all.length) % all.length]?.focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); all[e.key === 'Home' ? 0 : all.length - 1]?.focus(); }
+  });
+  list.addEventListener('click', e => { if (e.target.closest('a.po')) setTimeout(() => hide(false), 0); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) { e.preventDefault(); hide(true); } });
+  document.addEventListener('pointerdown', e => { if (open && !wrap.contains(e.target)) hide(false); }, true);
+  wrap.addEventListener('focusout', e => { if (open && e.relatedTarget && !wrap.contains(e.relatedTarget)) hide(false); });
 
-  if (os === 'mac') readArch().then(a => { arch = a; if (openBtn) render(panels[buttons.indexOf(openBtn)]); });
+  if (os === 'mac') readArch().then(a => { arch = a; if (open) render(); });
 
   return {
-    update(next) { data = { ...data, ...next }; if (openBtn) { const p = panels[buttons.indexOf(openBtn)]; const had = p.contains(document.activeElement); render(p); if (had) first(p)?.focus({ preventScroll: true }); } },
+    update(next) {
+      data = { ...data, ...next };
+      if (!open) return;
+      const had = list.contains(document.activeElement);
+      render();
+      if (had) first()?.focus({ preventScroll: true });
+    },
     rerender() { this.update({}); },
   };
 }

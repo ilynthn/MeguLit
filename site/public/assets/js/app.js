@@ -113,8 +113,8 @@ tabs.forEach((t, i) => {
 
 // ---- release data ----------------------------------------------------------------------------------------------------------
 let release = null, mirrorOk = false, notesLang = 'zh', engines = null, releases = null;
-// Windows 11 or macOS (Apple silicon / Intel), chosen under the download button itself
-const picker = downloadPicker($$('.js-download'), k => d(k));
+// Windows 11 / 10 or macOS (Apple silicon / Intel), chosen under the download section's button
+const picker = downloadPicker($('#download .js-download'), k => d(k));
 
 async function getJson(url, ms) {
   const ctl = new AbortController();
