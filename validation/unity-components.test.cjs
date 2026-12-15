@@ -54,3 +54,24 @@ test('the plugin hides the component families without writing their text, and bu
  assert.match(src,/fairyAlpha\.SetValue\(target, value, null\)/);
  assert.match(read('native/unitytext/Build-UnityText.ps1'),/MeguLitUnityText\.Families\.cs/);
 });
+
+/* An older MeguLit downloaded LunaTranslator's TMP fonts and had the reader actions unityFontStatus / unityFontDownload. What can be
+   left of that on a player's machine loads without error and changes nothing: stray keys in the settings file, in a profile layer
+   read from disk and in shared / Seed settings are dropped; the font folder cache\unity-font stays where it is (the cleaner keeps
+   it as before) and nothing reads it; no page still sends the two actions, and one that did gets the reader's ordinary
+   unknown-action answer, not a crash. */
+test('leftovers of the removed Unity font download are ignored on load',async()=>{
+ const legacy={unityFont:true,unityFontDir:'C:/old/cache/unity-font/x64',skipUnityFont:true,needUnityFont:true};
+ const v4=require('../core/v4-config.cjs').cleanV4(legacy);
+ assert.deepEqual(v4,require('../core/v4-config.cjs').cleanV4({}),'the settings file keeps its defaults');
+ assert.deepEqual(Profiles.known({...legacy,draw:{unityFont:true,unityComponents:['ngui']}}),{draw:{unityComponents:['ngui']}});
+ const shared=D.clean({...legacy,draw:{unityFont:true,unityFontDir:'x'}});
+ assert.deepEqual(shared.value,{});
+ assert.deepEqual(shared.rejected.sort(),['draw.unityFont','draw.unityFontDir','needUnityFont','skipUnityFont','unityFont','unityFontDir']);
+ assert.match(read('services/tools-cache.cjs'),/'cache\/unity-font'/);
+ const pages=fs.readdirSync(path.join(__dirname,'..','web')).filter(f=>/\.(js|html)$/.test(f));
+ for(const f of pages)assert.doesNotMatch(read('web/'+f),/unityFont(Status|Download)/,f);
+ const {Reader}=require('../services/reader.cjs');
+ await assert.rejects(Reader.prototype.v4.call({runtime:{config:()=>require('../core/v4-config.cjs').defaults}},'unityFontStatus',{}),/UNKNOWN_LEARNING_ACTION/);
+ assert.match(read('services/reader.cjs'),/case 'v4':try\{reply\('v4Deliver',r\.id,await this\.v4\([^]*?catch\(e\)\{reply\('v4Deliver',r\.id,null,e\.message\);\}/);
+});
