@@ -86,6 +86,11 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await shot('study-launch');
   const study=options.locator('[name=studyLanguage]'),assist=options.locator('[name=assistLanguage]');
   assert.equal(await study.count(),1);
+  const sizes=await study.evaluate(select=>{
+   const label=getComputedStyle(select.closest('label')),field=getComputedStyle(select);
+   return [label.fontSize,label.lineHeight,label.fontWeight,field.fontSize];
+  });
+  assert.deepEqual(sizes,['12px','20px','500','14px']);
   assert.equal(await study.inputValue(),'ja');
   assert.equal(await assist.inputValue(),'zh');
   await study.selectOption('fr');
