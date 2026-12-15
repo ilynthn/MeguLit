@@ -1174,8 +1174,8 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
       (redraw?!NaninovelRedraw(tp,out candidate)||candidate.hideOnly:tp.Key()!=Selected||!Candidates.TryGetValue(tp.Key(),out candidate))||!candidate.embed){
     Luna_EmbedCallback(tp,text,"");return;
    }
+   {string piece=GlyphPieceReply(candidate.name,text,SkipHeld||EngineDialogHidden);if(piece!=null){EmbedBatch.AddPiece(text,DateTime.UtcNow);Luna_EmbedCallback(tp,text,piece);LastEmbedCovered=piece.Length>0;Diagnostic("glyph piece "+(piece.Length>0?"hidden ":"passthrough ")+candidate.name+" chars="+text.Length);return;}}
    EmbedBatch.Add(text,DateTime.UtcNow);
-   {string piece=GlyphPieceReply(candidate.name,text,SkipHeld||EngineDialogHidden);if(piece!=null){Luna_EmbedCallback(tp,text,piece);LastEmbedCovered=piece.Length>0;Diagnostic("glyph piece "+(piece.Length>0?"hidden ":"passthrough ")+candidate.name+" chars="+text.Length);return;}}
    bool printer=Printer(candidate.code);
    bool veil=!printer&&UnitySetter(candidate.code);
    /* E560: the game handed our veil back (its typewriter reads Text.text and appends): it builds on what it reads, which froze
