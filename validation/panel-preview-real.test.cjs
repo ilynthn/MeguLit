@@ -7,6 +7,7 @@
    3. 预览不出这一页：Tauri 在场（__TAURI_INTERNALS__ 不可改写）时也没有一个请求到原生，存储也不落进真正的 localStorage。
    真实页面在无头 Edge 里运行；没装 Edge 时 2、3 跳过。 */
 'use strict';
+const { openReaderFixture, openReaderHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -48,10 +49,10 @@ async function browser(t, inject = {}) {
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   return { cdp, base: `http://127.0.0.1:${server.address().port}` };
 }
-async function until(cdp, expression, what, timeout = 30000) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) { if (await cdp.evaluate(expression).catch(() => false)) return; await sleep(100); }
-  assert.fail(what + ' did not happen: ' + await cdp.evaluate('document.querySelector("#reader-status")?.textContent||""').catch(() => ''));
+async function openPreview(cdp, base) {
+  await openReaderFixture(cdp, base + '/reader/panel-preview.html', '/reader/panel-preview.js');
+  const { ready, error } = await cdp.evaluate('({ready: window.__megulitPanelPreview?.ready, error: window.__megulitPanelPreview?.error})');
+  assert.equal(ready, true, error || '预览页没有启动');
 }
 const PANEL = '.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card';
 /* what the player sees of the open panel: its box, its look, and the classes of everything in it (text and inline geometry aside) */
@@ -72,16 +73,14 @@ test('the preview page and the game reader draw the same Alt+T menu, dialogue lo
       if(m.type==='lookupTranslate')return {replies:[{method:'lookupDeliver',args:[m.id,{text:'',provider:''}]}]};return {replies:[]};}
      return {};}};})();` });
   /* the settings preview page */
-  await cdp.send('Page.navigate', { url: base + '/reader/panel-preview.html' });
-  await until(cdp, 'window.__megulitPanelPreview?.ready===true', 'the preview page');
+  await openPreview(cdp, base);
   await cdp.evaluate(`window.__megulitPanelPreview.apply({scene:{home:'${base}/assets/default-background-dark.webp'},panels:${JSON.stringify(PANELS)}})`);
   session = await cdp.evaluate(`localStorage.getItem('megulit-backlog-session')`);
   word = /const WORD=(\{[\s\S]*?\]\}\]\});/.exec(read(path.join(READER, 'panel-preview.js')))[1];
   const preview = {};
   for (const kind of ['menu', 'log', 'card']) { await cdp.evaluate(`window.__megulitPanelPreview.show('${kind}')`); await sleep(1200); preview[kind] = JSON.parse(await cdp.evaluate(DESCRIBE)); }
   /* the game reader, given the same values and lines */
-  await cdp.send('Page.navigate', { url: base + '/reader/index.html' });
-  await until(cdp, 'window.__MEGULIT_READER_READY__===true', 'the game reader');
+  await openReaderHost(cdp, base + '/reader/index.html');
   await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});document.body.classList.add('megulit-gal-bound');
    b.galLayout({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});
    const s=document.createElement('style');s.textContent='#mg-cap,#mg-menu-tour,.megulit-tip,.megulit-learning-notice{display:none!important}';document.head.append(s);return 1;})()`);
@@ -113,8 +112,7 @@ test('the preview reaches no native command and keeps its storage to itself, eve
   const sent = [];
   await cdp.send('Network.enable');
   cdp.on('Network.requestWillBeSent', e => { if (/ipc\.localhost/.test(e.request.url)) sent.push(e.request.url); });
-  await cdp.send('Page.navigate', { url: base + '/reader/panel-preview.html' });
-  await until(cdp, 'window.__megulitPanelPreview?.ready===true', 'the preview page');
+  await openPreview(cdp, base);
   await cdp.evaluate(`window.__megulitPanelPreview.apply({scene:{home:'${base}/assets/default-background-dark.webp'},panels:${JSON.stringify(PANELS)}})`);
   for (const kind of ['menu', 'log', 'card']) { await cdp.evaluate(`window.__megulitPanelPreview.show('${kind}')`); await sleep(1000); }
   const out = JSON.parse(await cdp.evaluate(`JSON.stringify({card:!!document.querySelector('body>.megulit-selection-card .megulit-word-heading'),ipc:window.__ipcSeen.length,

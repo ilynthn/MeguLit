@@ -91,7 +91,14 @@ test('沉浸模式 is part of 读取与显示: found, shown, saved to its own sc
 
 test('阅读框位置: the boxes on the game screen and the sliders are one value both ways',{skip:!hasEdge,timeout:300000},async t=>{
  const {browser,saved}=await openSettings(t);
- const page=await browser.evaluate(`(async()=>{await __open('position');const r=document.querySelector('.pos-rect[data-area=reader]'),o=document.querySelector('.pos-rect[data-area=ocr]');
+ /* In an unfocused window boot-rise can be paused in its transparent, translated first frame.
+    Even after focus, its delay looks stationary to __settle. Finish the entrance before aiming. */
+ await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+ const page=await browser.evaluate(`(async()=>{
+  await __wait(()=>!document.documentElement.matches('.app-boot-pre,.app-boot'),'the end of startup');
+  await __open('position');
+  await __wait(()=>[document.querySelector('.settings-layout'),__form()].every(el=>el&&!el.getAnimations().some(a=>a.playState!=='finished')),'the settings entrance');
+  const r=document.querySelector('.pos-rect[data-area=reader]'),o=document.querySelector('.pos-rect[data-area=ocr]');
   return {title:document.querySelector('.settings-section-title').textContent,tabs:document.querySelectorAll('.settings-content [data-page]').length,
    reader:r.style.cssText,ocr:o.style.cssText,x:__form().elements.namedItem('x').value,scanY:__form().elements.namedItem('scanY').value,
    notes:[...document.querySelectorAll('.sc-group-note')].map(n=>n.textContent)};})()`);
@@ -116,13 +123,21 @@ test('阅读框位置: the boxes on the game screen and the sliders are one valu
  assert.ok(Math.abs(afterMove.x-(box.start.x+10))<1.5,`x follows the drag: ${JSON.stringify(afterMove)} from ${JSON.stringify(box.start)}`);
  assert.ok(Math.abs(afterMove.y-(box.start.y-10))<1.5,`y follows the drag: ${JSON.stringify(afterMove)}`);
  assert.equal(afterMove.width,box.start.width,'moving keeps the size');assert.equal(afterMove.shown,String(Math.round(afterMove.x)),'the number beside the slider follows');
- const corner=await browser.evaluate(`(()=>{const h=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]').getBoundingClientRect();return {x:h.left+h.width/2,y:h.top+h.height/2};})()`);
+ const corner=await browser.evaluate(`(()=>{const handle=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]'),h=handle.getBoundingClientRect();
+  const x=h.left+h.width/2,y=h.top+h.height/2;return {x,y,hit:document.elementFromPoint(x,y)===handle};})()`);
+ assert.ok(corner.hit,'the bottom-right handle is exposed at its centre');
  await drag(corner.x,corner.y,-box.w*.2,box.h*.05);
- const afterResize=await browser.evaluate(`(async()=>{await __sleep(1500);const f=__form().elements;return {x:+f.x.value,width:+f.width.value,height:+f.height.value};})()`);
+ const afterResize=await browser.evaluate(`(()=>{const f=__form().elements;return {x:+f.x.value,width:+f.width.value,height:+f.height.value};})()`);
  assert.ok(Math.abs(afterResize.width-(box.start.width-20))<1.5,`the corner resizes: ${JSON.stringify(afterResize)}`);
  assert.ok(Math.abs(afterResize.x-afterMove.x)<.01,'the left edge stays');
- const stored=(await saved()).position;
- assert.ok(Math.abs(stored.x-afterResize.x)<.01&&Math.abs(stored.width-afterResize.width)<.01,`saved: ${JSON.stringify(stored)} ${JSON.stringify(afterResize)}`);
+ const persisted=p=>Math.abs(p.x-afterResize.x)<.01&&Math.abs(p.width-afterResize.width)<.01;
+ const deadline=Date.now()+60000;
+ let stored=(await saved()).position;
+ while(!persisted(stored)&&Date.now()<deadline){
+  await browser.evaluate('new Promise(requestAnimationFrame)');
+  stored=(await saved()).position;
+ }
+ assert.ok(persisted(stored),`saved: ${JSON.stringify(stored)} ${JSON.stringify(afterResize)}`);
 });
 
 test('游戏内面板 lists only the sliders of the chosen style and marks the layer on the preview',{skip:!hasEdge,timeout:300000},async t=>{

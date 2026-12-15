@@ -237,4 +237,4 @@ function saveManual(db, root, id, kind) {
 
 const remove = (db, id) => db.prepare('DELETE FROM novel_classification WHERE novel_id=?').run(id);
 
-module.exports = { platformKind, KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, adaptation, forBooks, saveAuthority, saveManual, remove };
+module.exports = { platformKind, formatKind, KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, adaptation, forBooks, saveAuthority, saveManual, remove };

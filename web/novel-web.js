@@ -11,6 +11,7 @@ import { isLinovelibChallenge, solveLinovelibChallenge } from './novel-captcha.j
 import { createImporter, importMessages, isImported } from './novel-web-import.js';
 import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { openBookArchive } from './book-archive.js';
+import { openPageView, shelfPages } from './novel-page-view.js';
 
 const PREFS_KEY = 'megulit-novel-web';
 const RECENT_KEY = 'megulit-novel-web-recent';
@@ -66,7 +67,7 @@ const messages = {
       challenge: '要求人机验证', rate: '请求太频繁', server: '站点出错', missing: '不存在', http: '异常响应', redirect: '被重定向' },
     errors: {
       WEBNOVEL_CHAPTER_UNAVAILABLE: '书源没有提供本话正文。站点提示内容可能未通过审核，或需要阅读权限。',
-      WEBNOVEL_UNREACHABLE: '连不上书源。', WEBNOVEL_RATE_LIMIT: '书源说请求太频繁，等一会儿再试。', WEBNOVEL_CHALLENGE: '书源要求在浏览器里完成人机验证，MeguLit 不会替你过验证。',
+      WEBNOVEL_UNREACHABLE: '连不上书源。', WEBNOVEL_RATE_LIMIT: '书源说请求太频繁，等一会儿再试。', WEBNOVEL_CHALLENGE: '书源要求先完成人机验证，MeguLit 不会替你过验证。',
       WEBNOVEL_NOT_FOUND: '书源上没有这部作品或这一话。', WEBNOVEL_BAD_ID: '没认出这个作品号或链接。', WEBNOVEL_SOURCE_DISABLED: '这个书源在书源设置里关掉了。',
       WEBNOVEL_RESPONSE: '书源返回的页面看不懂，站点可能改版了。', WEBNOVEL_ALIGN_TIMEOUT: '这一话太长，逐句对照没算完，再打开一次试试。', WEBNOVEL_INTERNAL: '出了点问题，请把日志发给我们。' },
     unreachableHint: '所有线路都不通：可在 设置 → 书源设置 填 HTTP 代理，或开启系统全局代理后重试。',
@@ -79,7 +80,7 @@ const messages = {
     zhNoneFound: '没在哔哩轻小说找到这部作品的中文版，可以手动配对，或只读日文。', similarity: n => `相似度 ${n}%`, manual: '手动配对', manualHelp: '在哔哩轻小说找到这本书的书页后，把链接或书号贴进来。',
     recent: '最近读过', episodes: n => `${n} 话`, finished: '完结', ongoing: '连载中', short: '短篇',
     loadingWork: '正在读取目录…', zhFound: '中文版', zhNone: '还没有配上中文版', zhOff: '哔哩轻小说已关闭，只读日文',
-    change: '更换', pick: '选这个', candidates: '可能是这些，点一个配对：', paste: '粘贴哔哩轻小说的书页链接或书号', confirm: '配对', browser: '在浏览器里搜',
+    change: '更换', pick: '选这个', candidates: '可能是这些，点一个配对：', paste: '粘贴哔哩轻小说的书页链接或书号', confirm: '配对', browser: '在哔哩轻小说搜', zhSearching: '正在哔哩轻小说搜索…', zhSearchNone: '哔哩轻小说没有搜到这个书名。', zhSearchResults: '哔哩轻小说的搜索结果，点一个配对：',
     jaOnly: '只读日文', unpair: '解除配对', auto: '自动匹配', chapters: '目录', zhChapter: '中文章节', noZhChapter: '没有对应章节', unsure: '不确定',
     edition: '提示：中文多为书籍版译文，和网络连载版的章节、段落不一定一一对应，对不上的地方会标出来。',
     captcha: { kicker: '哔哩轻小说 · 验证', title: '输入图片里的验证码', hint: '哔哩轻小说要先验证一下才给中文版。验证码由你自己看图填写，MeguLit 只替你提交。',
@@ -107,7 +108,7 @@ const messages = {
       challenge: '認証が必要', rate: 'リクエスト過多', server: 'サイトのエラー', missing: '見つからない', http: '異常な応答', redirect: 'リダイレクト' },
     errors: {
       WEBNOVEL_CHAPTER_UNAVAILABLE: '配信元から本文が提供されていません。サイトによると、審査が通っていないか、閲覧権限が必要な可能性があります。',
-      WEBNOVEL_UNREACHABLE: 'ソースに接続できません。', WEBNOVEL_RATE_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', WEBNOVEL_CHALLENGE: 'ブラウザーでの認証が求められています。MeguLit は認証を代行しません。',
+      WEBNOVEL_UNREACHABLE: 'ソースに接続できません。', WEBNOVEL_RATE_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', WEBNOVEL_CHALLENGE: 'サイトで認証が求められています。MeguLit は認証を代行しません。',
       WEBNOVEL_NOT_FOUND: '作品または話が見つかりません。', WEBNOVEL_BAD_ID: '作品番号またはリンクを認識できません。', WEBNOVEL_SOURCE_DISABLED: 'このソースは設定でオフになっています。',
       WEBNOVEL_RESPONSE: 'ページを読み取れません。サイトが変更された可能性があります。', WEBNOVEL_ALIGN_TIMEOUT: 'この話は長すぎて、文ごとの対照が終わりませんでした。もう一度開いてみてください。', WEBNOVEL_INTERNAL: '問題が発生しました。ログを送ってください。' },
     unreachableHint: 'どの経路もつながりません。設定 → 書籍ソース設定で HTTP プロキシを入れるか、システムのプロキシを有効にしてください。',
@@ -120,7 +121,7 @@ const messages = {
     zhNoneFound: '哔哩軽小説でこの作品の中国語版が見つかりませんでした。手動で対応付けるか、日本語だけで読めます。', similarity: n => `類似度 ${n}%`, manual: '手動で対応付け', manualHelp: '哔哩軽小説でこの本のページを見つけたら、リンクか番号を貼り付けてください。',
     recent: '最近読んだ作品', episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
     loadingWork: '目次を読み込んでいます…', zhFound: '中国語版', zhNone: '中国語版はまだ対応付けられていません', zhOff: '哔哩軽小説はオフです（日本語のみ）',
-    change: '変更', pick: 'これにする', candidates: '候補をクリックして対応付け：', paste: '哔哩軽小説の作品ページのリンクか番号を貼り付け', confirm: '対応付け', browser: 'ブラウザーで検索',
+    change: '変更', pick: 'これにする', candidates: '候補をクリックして対応付け：', paste: '哔哩軽小説の作品ページのリンクか番号を貼り付け', confirm: '対応付け', browser: '哔哩軽小説で検索', zhSearching: '哔哩軽小説で検索しています…', zhSearchNone: '哔哩軽小説でこの書名は見つかりませんでした。', zhSearchResults: '哔哩軽小説の検索結果です。クリックして対応付け：',
     jaOnly: '日本語だけ読む', unpair: '対応を解除', auto: '自動で探す', chapters: '目次', zhChapter: '中国語の章', noZhChapter: '対応する章なし', unsure: '不確か',
     edition: '注意：中国語訳の多くは書籍版で、Web 版と章や段落が一致しないことがあります。一致しない箇所は表示で区別します。',
     captcha: { kicker: '哔哩軽小説 · 認証', title: '画像の認証コードを入力', hint: '哔哩軽小説が中国語版を表示する前に認証を求めています。コードはご自身で入力してください。MeguLit は送信だけを行います。',
@@ -148,7 +149,7 @@ const messages = {
       challenge: 'needs a human check', rate: 'too many requests', server: 'site error', missing: 'not found', http: 'bad response', redirect: 'redirected' },
     errors: {
       WEBNOVEL_CHAPTER_UNAVAILABLE: 'The source did not provide this chapter. The site says it may lack approval or require reading permission.',
-      WEBNOVEL_UNREACHABLE: 'The source cannot be reached.', WEBNOVEL_RATE_LIMIT: 'The source says too many requests. Try again later.', WEBNOVEL_CHALLENGE: 'The source wants a human check in a browser. MeguLit will not solve it for you.',
+      WEBNOVEL_UNREACHABLE: 'The source cannot be reached.', WEBNOVEL_RATE_LIMIT: 'The source says too many requests. Try again later.', WEBNOVEL_CHALLENGE: 'The source wants a human check first. MeguLit will not solve it for you.',
       WEBNOVEL_NOT_FOUND: 'The work or episode does not exist on the source.', WEBNOVEL_BAD_ID: 'That work ID or link was not recognised.', WEBNOVEL_SOURCE_DISABLED: 'This source is turned off in source settings.',
       WEBNOVEL_RESPONSE: 'The page could not be read. The site may have changed.', WEBNOVEL_ALIGN_TIMEOUT: 'This episode is too long; lining it up sentence by sentence did not finish. Try opening it again.', WEBNOVEL_INTERNAL: 'Something went wrong. Please send us the log.' },
     unreachableHint: 'No route worked. Set an HTTP proxy in Settings → Book sources, or turn on a system-wide proxy, then try again.',
@@ -161,7 +162,7 @@ const messages = {
     zhNoneFound: 'No Chinese edition of this work was found on Linovelib. Pair one by hand, or read in Japanese only.', similarity: n => `${n}% match`, manual: 'Pair by hand', manualHelp: 'Find this book on Linovelib, then paste its page link or number here.',
     recent: 'Recently read', episodes: n => `${n} episodes`, finished: 'Finished', ongoing: 'Ongoing', short: 'Short story',
     loadingWork: 'Reading the contents…', zhFound: 'Chinese edition', zhNone: 'No Chinese edition paired yet', zhOff: 'Linovelib is off; Japanese only',
-    change: 'Change', pick: 'Use this', candidates: 'It may be one of these. Click to pair:', paste: 'Paste a Linovelib book link or number', confirm: 'Pair', browser: 'Search in browser',
+    change: 'Change', pick: 'Use this', candidates: 'It may be one of these. Click to pair:', paste: 'Paste a Linovelib book link or number', confirm: 'Pair', browser: 'Search Linovelib', zhSearching: 'Searching Linovelib…', zhSearchNone: 'Linovelib found nothing under this title.', zhSearchResults: 'Linovelib results. Click one to pair:',
     jaOnly: 'Japanese only', unpair: 'Unpair', auto: 'Find automatically', chapters: 'Contents', zhChapter: 'Chinese chapter', noZhChapter: 'No matching chapter', unsure: 'unsure',
     edition: 'Note: the Chinese text is usually the published edition, so chapters and paragraphs may not line up with the web version. Places that do not line up are marked.',
     captcha: { kicker: 'Linovelib · Verification', title: 'Enter the code in the picture', hint: 'Linovelib asks for a check before it shows the Chinese edition. You type the code yourself; MeguLit only submits it.',
@@ -356,6 +357,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let workRequest = 0;
   /* 搜索结果留着：从作品页返回还在。{ note } | { error } | { items } */
   let results = null;
+  /* 配对面板里「在哔哩轻小说搜」的结果：{ busy } / { items } / { error }，换作品时清空 */
+  let zhSearch = null;
   /* 从书架上的书直接进来时，作品页的「返回」回到那本书 */
   let leaveWork = null;
   /* 已在书架的作品：书源作品号 → 书架书号 */
@@ -404,7 +407,21 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       <span class="nw-item-cover" data-nw-cover="${i}">${coverHtml(item, plainCover, esc)}</span><span class="nw-item-text"><b>${esc(item.title)}</b><small>${esc([item.author, item.short ? w.short : w.episodes(item.episodes), item.finished === true ? w.finished : item.finished === false ? w.ongoing : ''].filter(Boolean).join(' · '))}</small>
       ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</span></button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
 
-  const browse = url => api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
+  /* 配对面板的「在哔哩轻小说搜」：书架自己搜、自己列结果（点一个就配对），不开网页；站点要验证码就弹验证码小窗，填完再搜一次 */
+  async function searchZh() {
+    const id = work.ja.id;
+    const keyword = new URL(work.searchUrl).searchParams.get('searchkey') || work.ja.title;
+    const ask = () => api('novel_web_search', { source: 'linovelib', keyword, native: true }).catch(() => ({ items: [], error: 'WEBNOVEL_INTERNAL' }));
+    /* 只换配对卡，作品页不重画（不跳回页首） */
+    const repaint = () => { const panel = host.querySelector('section.nw-pair'); if (view === 'work' && panel) panel.outerHTML = pairPanel(); };
+    zhSearch = { busy: true };
+    repaint();
+    let result = await ask();
+    if (result.error && await verified(result)) result = await ask();
+    if (!alive || work?.ja.id !== id) return;
+    zhSearch = result.error ? { error: explain(w, result) } : { items: result.items };
+    repaint();
+  }
   /* 导入汉化（novel-web-import.js）：配对卡上的入口、每话对不对得上的标记、检查全部 */
   const importer = createImporter({ api, invoke, locale, esc, toast, alive: () => alive, work: () => work, host: () => host,
     note: index => tocNote(index), onChanged: () => refreshWork() });
@@ -488,6 +505,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
 
   async function openWork(id, { chapter, leave = null, known } = {}) {
     ++request;
+    if (work?.ja.id !== id) zhSearch = null;
     const ticket = ++workRequest;
     const current = () => alive && ticket === workRequest;
     leaveWork = leave;
@@ -552,15 +570,26 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
         `<button type="button" class="nw-candidate" data-nw-pick="${esc(item.id)}">${plainCover({ title: item.title }, esc, 'nw-candidate-cover')}
           <span><b>${esc(item.title)}</b><small>${esc(item.author || work.ja.author || '')}</small>
           <span class="nw-chip" ${item.match.sure ? 'data-tone="gold"' : ''}>${esc(w.similarity(Math.round(item.match.score * 100)))}</span></span></button>`).join('')}</div>` : ''}
-      <details class="nw-manual"><summary>${esc(w.manual)}</summary>
+      <details class="nw-manual" ${zhSearch ? "open" : ""}><summary>${esc(w.manual)}</summary>
         <p class="nw-muted">${esc(w.manualHelp)}</p>
         <form class="nw-pair-row" data-nw-paste><input name="zh" autocomplete="off" spellcheck="false" placeholder="${esc(w.paste)}" aria-label="${esc(w.paste)}">
           <button class="nv-glass-cta nv-glass-quiet">${esc(w.confirm)}</button>
-          ${work.searchUrl ? `<button type="button" class="nw-link" data-nw-browser>${esc(w.browser)} ↗</button>` : ''}</form>
+          ${work.searchUrl ? `<button type="button" class="nw-link" data-nw-browser ${zhSearch?.busy ? 'disabled' : ''}>${esc(w.browser)}</button>` : ''}</form>
+        ${zhSearchHtml()}
       </details>
       ${importer.entry()}
       <div class="nw-pair-foot">${work.manual ? `<button type="button" class="nw-link" data-nw-auto>${esc(w.auto)}</button>` : `<button type="button" class="nw-link" data-nw-jaonly>${esc(w.jaOnly)}</button>`}</div>
     </section>`;
+  }
+
+  function zhSearchHtml() {
+    if (!zhSearch) return '';
+    if (zhSearch.busy) return `<p class="nw-busy" role="status"><span class="nw-spinner" aria-hidden="true"></span>${esc(w.zhSearching)}</p>`;
+    if (zhSearch.error) return `<p class="nw-error">${esc(zhSearch.error)}</p>`;
+    if (!zhSearch.items.length) return `<p class="nw-muted">${esc(w.zhSearchNone)}</p>`;
+    return `<p class="nw-muted">${esc(w.zhSearchResults)}</p><div class="nw-candidates">${zhSearch.items.map(item =>
+      `<button type="button" class="nw-candidate" data-nw-pick="${esc(item.id)}">${plainCover({ title: item.title }, esc, 'nw-candidate-cover')}
+        <span><b>${esc(item.title)}</b><small>${esc(item.intro || '')}</small></span></button>`).join('')}</div>`;
   }
 
   /* 目录里一话右边那一格：配上的汉化话名、「不确定」，以及这一话逐句对上了没有（读过或检查过才有） */
@@ -972,7 +1001,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       onOpen: which => {
         const part = reading?.parts.at(-1)?.result;
         const url = which === 'ja' ? part?.ja?.url : part?.zh?.url || work.zh?.url;
-        if (url) browse(url);
+        /* 原网页在书架里读成正文（novel-page-view.js），不开网页 */
+        if (url) openPageView({ esc, locale, url, pages: shelfPages(api, { route: false }), toast });
       },
       onPosition: (ord, offset) => { savePlace(ord, offset); scheduleFill(); },
       onLaidOut: () => watchEnd(),
@@ -1291,7 +1321,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     else if (target.matches('[data-nw-change]')) { work = { ...work, zh: null, manual: true }; paintWork(); }
     else if (target.matches('[data-nw-jaonly]')) savePair({ zh: null });
     else if (target.matches('[data-nw-auto]')) savePair({ zh: '' });
-    else if (target.matches('[data-nw-browser]')) browse(work.searchUrl);
+    else if (target.matches('[data-nw-browser]')) void searchZh();
   };
   host.onsubmit = event => {
     event.preventDefault();

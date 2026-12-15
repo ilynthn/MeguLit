@@ -103,24 +103,25 @@ test('unified pages have no square 1px-frame buttons, and the page head keeps it
    and a clear button once there is a query, Esc and the clear button empty it, and ↓ / Enter reach the hits. */
 test('the settings search is a glass pill with a shortcut, a red focus and a clear button',{skip:!hasEdge,timeout:180000},async t=>{
  const {browser}=await openSettings(t);
- const seen=await browser.evaluate(`(async()=>{const bar=document.querySelector('.settings-content>.settings-search-bar'),field=bar.querySelector('.ssb-field'),s=bar.querySelector('input.settings-search');
+ const seen=await browser.evaluate(`(async()=>{const bar=document.querySelector('.settings-nav>.settings-search-bar'),field=bar.querySelector('.ssb-field'),s=bar.querySelector('input.settings-search');
   const key=bar.querySelector('.ssb-key'),clear=bar.querySelector('.ssb-clear'),content=document.querySelector('.settings-content');
   const look=()=>{const st=getComputedStyle(field),r=field.getBoundingClientRect();return {radius:parseFloat(st.borderTopLeftRadius)>=r.height/2-1,width:Math.round(r.width),
    inputFrame:getComputedStyle(s).borderTopWidth,shadow:st.boxShadow};};
   const rest=look();document.body.focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));/* CI 2026-12-13 (#2251): read 250 ms after the focus, the pill's .2 s box-shadow transition had only begun on a busy runner (it starts at the next style update, not at the focus). The look is read once the pill's own transitions have ended. */getComputedStyle(field).boxShadow;await Promise.all(field.getAnimations().map(a=>a.finished));
   const ctrlF=document.activeElement===s,focus=look();s.blur();document.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true,cancelable:true}));const slash=document.activeElement===s;
-  const hintEmpty=key.checkVisibility()&&!clear.checkVisibility();s.value='字体';s.dispatchEvent(new Event('input'));const hits=document.querySelectorAll('.settings-search-results [data-result]').length;
+  const hintEmpty=s.title.includes('Ctrl+F')&&!key.checkVisibility()&&!clear.checkVisibility();const nav=document.querySelector('.settings-nav'),cat=nav.querySelector('.settings-category'),pr=field.getBoundingClientRect(),nr=nav.getBoundingClientRect(),cr=content.getBoundingClientRect();const placed={first:nav.firstElementChild===bar,aboveCategories:pr.bottom<=cat.getBoundingClientRect().top,inNav:pr.left>=nr.left&&pr.right<=nr.right&&pr.right<=cr.left,navWide:pr.width>=nr.width-48};s.value='字体';s.dispatchEvent(new Event('input'));const hits=document.querySelectorAll('.settings-search-results [data-result]').length;
   const typed={hint:key.checkVisibility(),clear:clear.checkVisibility()};s.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
   const down=document.activeElement?.matches('.settings-search-results [data-result]');clear.click();const cleared={value:s.value,results:document.querySelector('.settings-search-results').hidden,searching:content.classList.contains('searching'),focused:document.activeElement===s};
   s.value='字体';s.dispatchEvent(new Event('input'));s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));const esc=s.value;
   return {rest,ctrlF,focusShadow:focus.shadow,focusRed:focus.shadow!==rest.shadow&&(focus.shadow.match(/(rgba?|color|oklab|oklch|lab|lch)[(][^)]*[)]/g)||[]).some(c=>{/* any CSS colour the browser computes (rgb, color(srgb), oklab from color-mix): painted on a canvas and read back as sRGB */const x=document.createElement('canvas').getContext('2d',{willReadFrequently:true});x.fillStyle='#000';x.fillStyle=c;x.fillRect(0,0,1,1);const [r,g,b,a]=x.getImageData(0,0,1,1).data;return a>0&&r>120&&r>g*2&&r>b*2;}),slash,hintEmpty,hits,typed,down,cleared,esc,
-   label:clear.getAttribute('aria-label'),contentWidth:Math.round(content.getBoundingClientRect().width)};})()`);
+   placed,label:clear.getAttribute('aria-label'),contentWidth:Math.round(content.getBoundingClientRect().width)};})()`);
  assert.ok(seen.rest.radius,'the search is a pill');
  assert.equal(seen.rest.inputFrame,'0px','the input inside the pill draws no frame of its own');
- assert.ok(seen.rest.width<=560&&seen.rest.width<seen.contentWidth-100,`the pill is ${seen.rest.width} px in a ${seen.contentWidth} px page`);
+ /* 2026-12-15 (owner: 「把这个悬浮搜索设置移到左边上面去 参考新版library」) the pill heads the settings nav instead of floating over the content */
+ assert.deepEqual(seen.placed,{first:true,aboveCategories:true,inNav:true,navWide:true},'the search sits at the top of the left settings nav, above the categories, as wide as the nav');
  assert.ok(seen.ctrlF,'Ctrl+F focuses the search');assert.ok(seen.slash,'/ focuses the search');
  assert.ok(seen.focusRed,'focus lights the pill red: '+seen.focusShadow);
- assert.ok(seen.hintEmpty,'an empty search shows the Ctrl F hint and no clear button');
+ assert.ok(seen.hintEmpty,'an empty search carries the Ctrl+F hint in its tooltip (the nav is too narrow for the key cap) and shows no clear button');
  assert.ok(seen.hits>0);assert.deepEqual(seen.typed,{hint:false,clear:true});
  assert.ok(seen.down,'↓ moves to the first hit');
  assert.deepEqual(seen.cleared,{value:'',results:true,searching:false,focused:true});
