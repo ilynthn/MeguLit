@@ -1,8 +1,20 @@
-# DR1 PC source candidate
+# Spike Chunsoft PC dialogue
+
+## Public WAD dialogue placement
+
+The x86 version profiles for ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生） and スーパーダンガンロンパ2 さよなら絶望学園（超级弹丸论破2 再见绝望学园） set `draw.engineTable.dialogue` to 1 or 2, `draw.roles`, `draw.sourceHide` bit 1 and `page.engineRows`. V3 and unrecognised versions have no dialogue table.
+
+* Before attaching, HookNative publishes the version table. MeguLitHook32 checks the executable hash and the dialogue call sites. The existing selected source supplies the reader's text. While the reader owns placement, `core/spike-draw.cjs` sends the current line's UTF-16 FNV-1a tag, excluding blanks and line breaks.
+* `DanganronpaDraw.h` tracks the LIN 02 row reset, both dialogue printing paths and their allocated glyphs. Only matching dialogue slots return zero opacity during the main pass. The game keeps its original text, advance, fade update and other sprites. A slot reassignment, mismatched line or withdrawn grant ends the hide.
+* DRAWRUN reports carry positions in the 960×544 canvas in chunks of up to 16 cells. The reader maps the advance, quad height and layer offset to its client, retires a cleared page, and keeps ruby and lookup targets on the original characters.
+
+Offline checks use `validation/danganronpa-draw.test.cjs` and `native/megulithook/selftest/run-danganronpa-draw.cmd`. The latter optionally takes the two local executable paths in series order for read-only layout checks. Live Japanese builds, windowed and fullscreen placement, menus, choices, nameplates and trial text still require in-game verification.
+
+## Private DR1 PC source candidate
 
 This is an ordinary LunaHook UTF-16 source stream, named `DanganronpaPcText`, with no embedding flags. It adds no DRAWRUN/CHARS geometry, role classification or replacement path. The exact PC LIN `0x02` handler's complete source reaches the existing HookBridge output handler, HookNative and Reader. It is not a PSP hook or the unrelated Chunsoft company hook
 
-Default `draw.spikechunsoftInput` is false, version scoped. Every public Seed remains unchanged/off. The native engine is registered in the x86 engine collection, but installs no text hook unless the control file explicitly says `spikechunsoftInput=1`, the executable is exact, and the three Japanese resource files have their exact hashes. No detached watcher is added; a connected session must start with its private grant already prepared. Root's glue flushes the control file before bridge startup. After withdrawal, restart the game to obtain a new private grant
+Default `draw.spikechunsoftInput` is false, version scoped. Public versions keep this private stream off. The native engine is registered in the x86 engine collection, but installs no text hook unless the control file explicitly says `spikechunsoftInput=1`, the executable is exact, and the three Japanese resource files have their exact hashes. A connected session must start with its private grant already prepared. Root's glue flushes the control file before bridge startup. After withdrawal, restart the game to obtain a new private grant
 
 ## Exact private entry
 

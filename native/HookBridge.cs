@@ -2873,6 +2873,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="reallive",line=s};
+    if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
+      return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
     if((s??"").StartsWith("ToMe_DRAWRUN engine=siglus ",StringComparison.Ordinal)){string rest=s.Substring(27);return s.Length<=1000&&(rest.StartsWith("run=",StringComparison.Ordinal)||rest.StartsWith("clear id=",StringComparison.Ordinal)||rest.StartsWith("origin ",StringComparison.Ordinal)||rest.StartsWith("sel ",StringComparison.Ordinal))?new{type="hookEngineDraw",engine="siglus",line=s}:null;}
@@ -2902,6 +2904,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   return rect;
  }
  static bool EngineInfoSelfTest(){
+  const string spike="ToMe_DRAWRUN engine=spikechunsoft line=1 tag=82d95b1c n=1 at=0 cells=36,388,32,32";
+  if(EngineInfo(spike)==null||EngineInfo("ToMe_DRAWRUN engine=spikechunsoft clear=1")==null||EngineInfo(spike+new string('0',420))!=null)return false;
   const string logRow="ToMe_CHARS engine=unity line=3 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=1 rects=40,60,20,24 role=log id=Nlog:19_0 text=声";
   if(EngineInfo(logRow)==null||EngineInfo(logRow.Replace("Nlog:","Other:"))!=null)return false;
   const string ui="UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY",line="駅に着いた。";

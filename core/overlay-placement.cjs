@@ -80,6 +80,15 @@ class OverlayPlacement {
       const id = String(m.engine || 'path') + ':' + (Number(m.line) || 0);
       const text = flat.join('');
       if (m.typing === true) {
+        // Some engines know the whole sentence before its last glyph is
+        // printed. An active page owns the reader even between two lines.
+        // Let it reveal just the reported cells, without claiming a new source.
+        if (this.hiding && m.hidden === true && rects.length && rects.length < flat.length &&
+            this.profile?.page?.engineRows === true) {
+          const cells = OverlayPlacement.sane(rects, this.client);
+          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells });
+          return;
+        }
         const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
         if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
         return;
@@ -110,6 +119,8 @@ class OverlayPlacement {
           this.send({ type: 'textPlace', gone: true, text: this.current.text,
             ...(m.retire === true && { clearedFallback: true }), ...(this.current.currentOnly && { currentOnly: true }) });
           this.rowsCleared(id);
+        } else if (m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1)?.id === id) {
+          this.rowsCleared(id); // dialogue closed before the last glyph
         }
         return;
       }

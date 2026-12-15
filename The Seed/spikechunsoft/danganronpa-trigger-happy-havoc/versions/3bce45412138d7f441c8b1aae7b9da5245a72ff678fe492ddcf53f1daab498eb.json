@@ -1,0 +1,30 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "3bce45412138d7f441c8b1aae7b9da5245a72ff678fe492ddcf53f1daab498eb",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "page": {
+   "engineRows": true
+  },
+  "draw": {
+   "roles": true,
+   "sourceHide": 1,
+   "engineTable": {
+    "engine": "spikechunsoft",
+    "dialogue": 1
+   }
+  }
+ },
+ "exe": "DR1_us.exe",
+ "engine": "spikechunsoft",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "3bce45412138d7f441c8b1aae7b9da5245a72ff678fe492ddcf53f1daab498eb",
+  "head": "c3dadd12dc6c42ae7a48f1a4d47a39a1eabb9c7d8b3bbbabb72f5c16403e6b42",
+  "pe": "0.0.0.0@57a33f66"
+ },
+ "rev": 1
+}

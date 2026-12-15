@@ -4,7 +4,19 @@
  "key": "8840bd4fd7aa2aaccb376f141e8ea12fce265107c2d94b87d243f77356893c4b",
  "layer": "version",
  "source": "official",
- "settings": {},
+ "settings": {
+  "page": {
+   "engineRows": true
+  },
+  "draw": {
+   "roles": true,
+   "sourceHide": 1,
+   "engineTable": {
+    "engine": "spikechunsoft",
+    "dialogue": 2
+   }
+  }
+ },
  "exe": "DR2_us.exe",
  "engine": "spikechunsoft",
  "app": "diff-maker/5",
@@ -14,5 +26,5 @@
   "head": "20a82360b23684a8b7709ae2a8494e258df2a5e9f7812ede7405c47e7af40b7c",
   "pe": "0.0.0.0@57c6d776"
  },
- "rev": 1
+ "rev": 2
 }
