@@ -227,11 +227,11 @@ function parse(buf,{models,active}={}){
  if(doc&&doc.rpgmaker===1){name=doc.name;actors=doc.actors||[];doc=doc.data;}
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
- // Keep only the lines with actor slots, on the original line array so a
- // patched scene replacing lines never inherits the old track's evidence.
+ // Sparse, serializable overrides for actor slots. The display index keeps
+ // its expanded names, even when the scene crosses a worker boundary.
+ let unexpanded;
  function retainOriginal(i,text){
-  if(!lines.unexpanded)Object.defineProperty(lines,'unexpanded',{value:new Map()});
-  lines.unexpanded.set(lines.length+i,text);
+  (unexpanded??={})[lines.length+i]=text;
  }
  for(const {group,list} of lists(name,doc)){
   const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index',{decoded:true});
@@ -240,7 +240,7 @@ function parse(buf,{models,active}={}){
   if(model&&(msgs.length||model.records.length))models.push(model);
   if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
   for(const m of msgs){seen[m.kind]=(seen[m.kind]||0)+1;lines.push(m.text);keys.push(group+':'+m.kind+'#'+seen[m.kind]);speakers.push(m.speaker||'');}}
- return {lines,anchors,keys,speakers,groups};}
+ return {lines,anchors,keys,speakers,groups,...(unexpanded&&{unexpanded})};}
 const wrap=(name,file,actors)=>()=>Buffer.from(JSON.stringify({rpgmaker:1,name,actors,data:readJson(fs.readFileSync(file))}));
 function sceneFiles(d){try{return fs.readdirSync(d).filter(DATA_FILE).sort();}catch{return [];}}
 const memo=new Map();
@@ -252,9 +252,17 @@ function parsedFile(file){const k=file+'|'+stat(file);if(memo.has(k))return memo
    rest the one that changes the most lines wins. */
 function pairScene(scene,dirs){let best=null,bestChanged=0;
  for(const d of dirs){const file=path.join(d,scene.name);if(!fs.existsSync(file))continue;const p=parsedFile(file);if(!p)continue;
-  const byKey=new Map(p.keys.map((k,i)=>[k,p.lines[i]]));let changed=0;
-  const lines=scene.lines.map((t,i)=>{const k=scene.keys?.[i],g=k&&k.slice(0,k.indexOf(':'));if(!k||p.groups[g]!==scene.groups?.[g])return t;const v=byKey.get(k);if(v===undefined||v===t)return t;changed++;return v;});
-  if(changed>bestChanged){best=lines;bestChanged=changed;}}
+  const byKey=new Map(p.keys.map((k,i)=>[k,i])),unexpanded={...scene.unexpanded};
+  let changed=0;
+  const lines=scene.lines.map((t,i)=>{
+   const k=scene.keys?.[i],g=k&&k.slice(0,k.indexOf(':')),j=byKey.get(k);
+   if(!k||p.groups[g]!==scene.groups?.[g]||j===undefined)return t;
+   if(p.unexpanded?.[j]!==undefined)unexpanded[i]=p.unexpanded[j];
+   else delete unexpanded[i];
+   if(p.lines[j]!==t)changed++;
+   return p.lines[j];
+  });
+  if(changed>bestChanged){best={lines,unexpanded};bestChanged=changed;}}
  return best;}
 // Every folder the patch offers that holds data files (a patch that only replaces the maps has no System.json).
 function patchDirs(found){const out=new Set();
@@ -267,7 +275,8 @@ const rpgmaker={
  sources:dir=>{const d=dataDir(dir);return d?[...sceneFiles(d),'Actors.json'].map(f=>path.join(d,f)):[];},
  parse,test:DATA_FILE,
  patchLines(base,found){const dirs=patchDirs(found);let any=false;
-  const list=base.map(scene=>{const lines=pairScene(scene,dirs);if(!lines)return scene;any=true;return {...scene,patched:true,lines};});
+  const list=base.map(scene=>{const pair=pairScene(scene,dirs);if(!pair)return scene;any=true;
+   return {...scene,patched:true,...pair};});
   return any?list:null;},
  dataDir,clean,messages,
 };
