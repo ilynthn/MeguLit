@@ -40,7 +40,9 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    calls.push(r);
    switch(r.action){
     case 'home':return {...home,preferences:{...home.preferences,language},launchDefaults:choices.defaults(root)};
-    case 'launch_options':return {...choices.get(db,root,r.id),...(r.includeScripts&&{inventory:{current:'ja',scriptLanguages:['ja','en','fr','zh-Hans','zh-Hant'],languages:[]}})};
+    // Exercise the four-language service contract even on the launch-only
+    // branch. When the learning service is present, its real response wins.
+    case 'launch_options':return {studyTools:['ja','en','ko','zh'],...choices.get(db,root,r.id),...(r.includeScripts&&{inventory:{current:'ja',scriptLanguages:['ja','en','fr','zh-Hans','zh-Hant'],languages:[]}})};
     case 'launch_options_save':return choices.save(db,root,r.id,r);
     case 'learning_mode':return choices.setDefault(root,null,r.enabled);
     case 'launch_prepare':return choices.resolve(db,root,r.id,r);
@@ -101,6 +103,16 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.equal(await options.locator('.launch-row small').innerText(),'当前默认');
   await shot('study-launch');
   const study=options.locator('[name=studyLanguage]'),assist=options.locator('[name=assistLanguage]');
+  const studyHint=options.locator('.study-languages > .launch-hint');
+  async function checkHints(enabled,unavailable,hover){
+   for(const tag of ['ja','en','ko','zh','zh-Hans','zh-Hant','fr']){
+    await study.selectOption(tag);
+    const message=await studyHint.innerText();
+    assert.match(message,tag==='fr'?unavailable:enabled,tag);
+    assert.match(message,hover,tag);
+    assert.equal(message.includes('Anki'),tag!=='fr',tag);
+   }
+  }
   assert.equal(await study.count(),1);
   const sizes=await study.evaluate(select=>{
    const label=getComputedStyle(select.closest('label')),field=getComputedStyle(select);
@@ -109,10 +121,12 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.deepEqual(sizes,['12px','20px','500','14px']);
   assert.equal(await study.inputValue(),'ja');
   assert.equal(await assist.inputValue(),'zh');
+  await checkHints(/点读.*查词/,/不支持点读/,/悬停/);
   await study.selectOption('fr');
   await assist.selectOption('zh-Hant');
   await options.locator('[data-swap-languages]').click();
   assert.equal(await study.inputValue(),'zh-Hant');
+  assert.match(await studyHint.innerText(),/点读.*Anki/);
   assert.equal(await assist.inputValue(),'fr');
   await study.selectOption('fr');
   assert.equal(await assist.inputValue(),'zh-Hant','selecting the opposite side swaps the pair');
@@ -219,6 +233,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    await play.click();
    await primary(playLabel);
    assert.equal(await options.locator('.launch-row small').innerText(),tag);
+   if(locale==='en')await checkHints(/look up/i,/unavailable/i,/hover/i);
+   else await checkHints(/辞書/,/未対応/,/カーソル/);
    await options.locator('[data-cancel]').click();
    await gear.click();
    await page.locator('[data-launch-settings]').click();

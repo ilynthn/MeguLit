@@ -105,7 +105,7 @@ export function createSeriesLibrary(env){
   const grid=root.querySelector('.library-grid'),reflow=modeOnly(grid);
   if(!selecting){selecting=true;selected.clear();root.querySelector('.library-empty-hint')?.remove();await selectMotion.prepare();
    await selectMotion.enter(root,()=>{const on=()=>{root.insertAdjacentHTML('beforeend',barHTML());bindBar(root);setModeClasses(root,true);};if(reflow)selectMotion.flip(grid,on);else on();});return;}
-  await selectMotion.leave(root,()=>{const off=()=>{selecting=false;clearPicks(root);root.querySelector('.bp-bar')?.remove();setModeClasses(root,false);};if(reflow)selectMotion.flip(grid,off);else off();});}
+  await selectMotion.leave(root,()=>{const off=()=>{selecting=false;clearPicks(root);root.querySelector('.bp-bar')?.remove();setModeClasses(root,false);};if(reflow)selectMotion.flip(grid,off);else off();});env.onSelectionDone?.();}
  /* create from the bar. One cut at t=0: the picked cards become members (.bp-sel-only, they stay in the DOM) and a
     placeholder collection card is appended (CSS order puts collections first), so the grid changes once and never shifts
     again. The stack animation runs straight through; the service result only fills the placeholder in. */
@@ -117,7 +117,7 @@ export function createSeriesLibrary(env){
    grid.insertAdjacentHTML('beforeend',collectionCard({id:'',name,count:ids.length},'bp-norm-only bp-pending',{src,ids}));card=grid.lastElementChild;return card;}});
   try{const result=await job,series=state().series.find(s=>s.id===result.id);if(!series||!card)throw Error('SERIES_MISSING');
    const t=document.createElement('template');t.innerHTML=collectionCard(series,'bp-norm-only');card.dataset.seriesDrop=series.id;card.classList.remove('bp-pending');
-   card.replaceChildren(...t.content.firstElementChild.childNodes);bindCollection(card);settle(grid,card);}
+   card.replaceChildren(...t.content.firstElementChild.childNodes);bindCollection(card);settle(grid,card);/* the manage view draws itself again with the new collection */setTimeout(()=>env.onSelectionDone?.(),900);}
   catch{env.toast(w().failed);card?.remove();nodes.forEach(n=>n.classList.remove('bp-sel-only'));}}
  function settle(grid,card){setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!card.isConnected||selectMotion.isBusy())return;const first=[...grid.children].find(n=>!n.classList.contains('series-collection'));if(first&&card.compareDocumentPosition(first)&Node.DOCUMENT_POSITION_PRECEDING)grid.insertBefore(card,first);}),1600);}
  function renderLibrary(target){if(!target)return;const model=env.model(),query=env.search(),entries=libraryEntries(model,query,selecting,env.filter?.());for(const id of selected)if(!model.games.some(g=>g.id===id))selected.delete(id);

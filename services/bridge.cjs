@@ -581,6 +581,8 @@ async function dispatch(request,runtime=null) {
   /* E456 (2026-11-11): every action is awaited before the database closes; a handler that returned its promise unawaited (learning_level_set) ran on a closed database ("database is not open") */
   try {return await (async()=>{
     if(String(request.action).startsWith('series_'))return require('./series.cjs').handle(db,root,request);
+    /* 2026-12-15 作品库的合集（统一库阶段 3，services/library-collections.cjs） */
+    if(String(request.action).startsWith('library_collection'))return require('./library-collections.cjs').handle(db,root,request);
     /* 2026-11-13 card wall (services/card-wall.cjs) */
     if(String(request.action).startsWith('cards_'))return require('./card-wall.cjs').handle(db,root,request);
     if(['story_list','story_graph','story_image'].includes(request.action))return await require('./story-progress.cjs').handle(db,root,request);
@@ -899,6 +901,8 @@ async function dispatch(request,runtime=null) {
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
+      case 'library_set_status':return require('./library-item-actions.cjs').setStatus(db,request);
+      case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);
       case 'set_game_hidden':{
         const result=db.prepare('UPDATE games SET hidden_at=? WHERE id=? AND removed_at IS NULL').run(request.hidden===true?Math.floor(Date.now()/1000):null,String(request.id));
         if(!result.changes)throw Error('GAME_NOT_FOUND');
