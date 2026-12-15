@@ -138,10 +138,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
-  const restoreStudy=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages&&
-   require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(game.executable));
+  const studyExe=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages?game.executable:'';
+  const restoreStudy=studyExe&&require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(studyExe));
   launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
-  if(restoreStudy)await require('./launch-options.cjs').refreshStudy(db,root,runtime,id);
   stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(disabled()&&(!playOnly||!runtime?.setLaunchMode))await runtime?.stopReading?.();
   let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};
   /* 2026-12-08 a Switch game in yuzu (or a fork): the emulator starts it with -g <game file> (services/emulator-games.cjs) */
@@ -192,6 +191,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(plan.executable,JSON.stringify(original),id);
       Object.assign(profile,original.library);trace('drm-corrected',{from:path.basename(before),executable:path.basename(plan.executable),launcher:path.basename(plan.launchVia||'')});}
      launchVia=plan.launchVia||'';}}}
+  // Discovery can replace the launch script with the actual engine program.
+  // Discard evidence for the earlier entry before the reader can bind.
+  if(restoreStudy||studyExe&&studyExe!==game.executable)await require('./launch-options.cjs').refreshStudy(db,root,runtime,id);
   const elevation=require('./locale-launch.cjs').requiresAdministrator(game.executable);if(privateLaunchPolicy&&(elevation||windowsLaunch))throw Error(privatePublisherPolicy?'OWNER_PUBLISHER_ELEVATION_UNSUPPORTED':'OWNER_STEAM_ELEVATION_UNSUPPORTED');
   /* E370: a first launch with nothing saved here starts from a matching shared adaptation record (stream memory before the Hook starts, locale mode for this launch) */
   if(!disabled())try{const before=profile.localeMode,shared=require('./shared-adaptation.cjs');shared.importFor(root,{executable:game.executable,engine:profile.engine||'',library:profile,styleSync:runtime?.reader?.gal?.styleSync});if(profile.localeMode!==before){original.library=profile;db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);}}catch{}
