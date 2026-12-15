@@ -547,7 +547,7 @@ internal sealed partial class UnityTextCore {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- internal void OnDestroy() { BacklogFrame(false); stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); FamilyDrop(); Unpatch(); self = null; HideLegacyDialogue(false); }
+ internal void OnDestroy() { BacklogFrame(false); stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); FamilyDrop(); self = null; HideLegacyDialogue(false); try { Unpatch(); } catch (Exception e) { logWarning("unpatch " + e.Message); } }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;

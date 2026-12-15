@@ -1171,6 +1171,8 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
       (redraw?!NaninovelRedraw(tp,out candidate)||candidate.hideOnly:tp.Key()!=Selected||!Candidates.TryGetValue(tp.Key(),out candidate))||!candidate.embed){
     Luna_EmbedCallback(tp,text,"");return;
    }
+   /* draw.unityComponents: the Unity text plugin hides this NGUI label itself; the stream is only read */
+   if(EmbedTextPolicy.UnityPluginHides(candidate.code,ProfileUnityPluginHides)){Luna_EmbedCallback(tp,text,"");return;}
    EmbedBatch.Add(text,DateTime.UtcNow);
    {string piece=GlyphPieceReply(candidate.name,text,SkipHeld||EngineDialogHidden);if(piece!=null){Luna_EmbedCallback(tp,text,piece);LastEmbedCovered=piece.Length>0;Diagnostic("glyph piece "+(piece.Length>0?"hidden ":"passthrough ")+candidate.name+" chars="+text.Length);return;}}
    bool printer=Printer(candidate.code);
@@ -2280,7 +2282,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     {"type":"profile","engineTrial":{...}} when it changes (core/hook-native.cjs bridgeProfile). A key the diff leaves out keeps the
     kernel rule: trial on, 2 unconfirmed lines end the proof, one click = EngineBatchMs, labels and name plates pass aside. */
  static volatile int ProfileTrial=-1,ProfileUnconfirmed=2,ProfileClickMs=EngineBatchMs;static volatile bool ProfileSkipAside=true;
- static volatile bool ProfileArtemisQuoteSpans,ProfileArtemisIet,ProfileBgiQuoteSpans;
+ static volatile bool ProfileArtemisQuoteSpans,ProfileArtemisIet,ProfileBgiQuoteSpans;static volatile string[] ProfileUnityPluginHides=new string[0];
  static volatile ArtemisIetPages ArtemisPages;
  /* page pieces the IET printer drew since its last source packet: 0 means the packet is the game's own UI (a dialog's question and buttons) */
  static int IetPagePieces;
@@ -2448,6 +2450,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
+  {var hides=new List<string>();var list=d!=null&&d.TryGetValue("unityPluginHides",out av)?av as System.Collections.IList:null;if(list!=null)foreach(object f in list){string n=Convert.ToString(f);if(n=="ngui"&&!hides.Contains(n))hides.Add(n);}ProfileUnityPluginHides=hides.ToArray();}
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
   string ietPath=ProfileArtemisIet&&d.TryGetValue("artemisIndex",out av)?Convert.ToString(av):"";
   string originalPath=ietPath!=""&&d.TryGetValue("artemisOriginalIndex",out av)?Convert.ToString(av):"";

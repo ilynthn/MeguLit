@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Text component families (draw.unityComponents, DRAW components=…; docs/engine-unity-embed.md「组件族」), after the way
 // XUnity.AutoTranslator (MIT) lives with Unity text: a component is known by its type name only (UGUI and TextMeshPro are
-// MeguLitUnityText.cs; here NGUI UILabel, UnityEngine.TextMesh, FairyGUI TextField, IMGUI GUI.Label and Utage UguiNovelText);
+// MeguLitUnityText.cs; here NGUI UILabel, FairyGUI TextField, IMGUI GUI.Label and Utage UguiNovelText; UnityEngine.TextMesh is
+// not one of them: it keeps its mesh inside the engine, with no MeshFilter to read glyph boxes from, so it could be hidden but
+// never drawn in place);
 // what is held is kept for that one object and dropped with it when Unity destroys it; a value the game sets again while it is
 // held is the game's newest value; and that value is what the game gets back when MeguLit lets go. Unlike XUnity nothing is
 // translated and no text is written into a component: the dialogue line is drawn transparent (an IMGUI label is drawn with
@@ -15,7 +17,7 @@ using System.Text.RegularExpressions;
 using UnityEngine;
 
 internal sealed partial class UnityTextCore {
- static readonly string[] FamilyNames = { "ngui", "textmesh", "fairygui", "imgui", "utage" };
+ static readonly string[] FamilyNames = { "ngui", "fairygui", "imgui", "utage" };
  static UnityTextCore self; // the Harmony patches are static methods
  volatile string[] families = new string[0];
  bool Family(string name) { return Array.IndexOf(families, name) >= 0; }
@@ -114,10 +116,13 @@ internal sealed partial class UnityTextCore {
   harmony = null; nguiPatched = imguiPatched = false;
  }
 
- // ---- the dialogue among NGUI / TextMesh / FairyGUI (only while no TextMeshPro or uGUI component holds it) ----------------
+ // ---- the dialogue among NGUI / FairyGUI (only while no TextMeshPro or uGUI component holds it) ----------------
  sealed class Candidate { internal string family, text; internal object target; internal GameObject owner; }
  object extra; string extraFamily = ""; GameObject extraOwner;
  float extraGame = 1f; bool extraHeld;
+ // The plugin's own "hidden": an alpha no game sets and no screen shows (8-bit 0). Any other value read while held, 0 included
+ // (the game faded the line out), is the game's newest value, and that is what it gets back.
+ internal const float Veil = 1f / 65536f;
 
  // what the player sees of it when MeguLit lets go: the held object answers with the game's own value
  float FamilyValue(string family, object target) {
@@ -127,13 +132,11 @@ internal sealed partial class UnityTextCore {
  float RawValue(string family, object target) {
   switch (family) {
    case "ngui": return (float)nguiFinalAlpha.GetValue(target, null);
-   case "textmesh": return ((TextMesh)target).color.a;
    default: return (float)fairyAlpha.GetValue(target, null);
   }
  }
  void SetValue(string family, object target, float value) {
-  if (family == "textmesh") { var mesh = (TextMesh)target; var c = mesh.color; c.a = value; mesh.color = c; }
-  else fairyAlpha.SetValue(target, value, null);
+  fairyAlpha.SetValue(target, value, null);
  }
 
  List<Candidate> FamilyCandidates() {
@@ -142,11 +145,6 @@ internal sealed partial class UnityTextCore {
    foreach (var o in UnityEngine.Object.FindObjectsOfType(nguiLabel)) {
     var c = o as Component;
     if (Shown(c) && (ReferenceEquals(c, extra) || FamilyValue("ngui", c) > 0.02f)) list.Add(new Candidate { family = "ngui", target = c, owner = c.gameObject, text = (string)nguiText.GetValue(c, null) });
-   }
-  if (Family("textmesh"))
-   foreach (var m in UnityEngine.Object.FindObjectsOfType<TextMesh>()) {
-    var r = m.GetComponent<Renderer>();
-    if (m.gameObject.activeInHierarchy && r != null && r.enabled && FamilyValue("textmesh", m) > 0.02f) list.Add(new Candidate { family = "textmesh", target = m, owner = m.gameObject, text = m.text });
    }
   if (Family("fairygui") && fairyDisplay != null && fairyMesh != null)
    foreach (var o in UnityEngine.Object.FindObjectsOfType(fairyInfo)) {
@@ -167,7 +165,7 @@ internal sealed partial class UnityTextCore {
   Candidate pick = null; int length = 0;
   if (current == null && want.Length >= 2)
    foreach (var c in FamilyCandidates()) {
-    string t = Norm(c.text);
+    string t = Norm(c.family == "ngui" ? NguiCodes.Replace(c.text ?? "", "") : c.text);
     if (t.Length == 0 || !(want.StartsWith(t) && t.Length >= Math.Min(4, want.Length) || t.Contains(want))) continue;
     if (pick == null || t.Length < length) { pick = c; length = t.Length; }
    }
@@ -187,21 +185,21 @@ internal sealed partial class UnityTextCore {
  void FamilyHold() {
   if (extraFamily == "ngui") { if (!extraHeld) { extraHeld = true; NguiRefill(); } return; }
   float now = RawValue(extraFamily, extra);
-  // the first hold, or the game set its value again while held (a fade, a colour per line): that is its newest value
-  if (!extraHeld || now != 0f) extraGame = now;
+  // the first hold, or the game set its value again while held (a fade, a colour per line, a fade-out to 0): its newest value
+  if (!extraHeld || now != Veil) extraGame = now;
   extraHeld = true;
-  if (now != 0f) SetValue(extraFamily, extra, 0f);
+  if (now != Veil) SetValue(extraFamily, extra, Veil);
  }
  void FamilyRelease() {
   if (!extraHeld) return;
   extraHeld = false;
   if (extraOwner == null) return; // destroyed with its object: nothing to give back
   if (extraFamily == "ngui") NguiRefill();
-  else if (RawValue(extraFamily, extra) == 0f) SetValue(extraFamily, extra, extraGame);
+  else if (RawValue(extraFamily, extra) == Veil) SetValue(extraFamily, extra, extraGame);
  }
  bool FamilyHidden() {
   if (!extraHeld) return false;
-  return extraFamily == "ngui" ? nguiFillHidden : RawValue(extraFamily, extra) == 0f;
+  return extraFamily == "ngui" ? nguiFillHidden : RawValue(extraFamily, extra) == Veil;
  }
 
  // LateUpdate: true while a family owns the dialogue (the TextMeshPro / uGUI path then leaves the published line alone)
@@ -221,6 +219,8 @@ internal sealed partial class UnityTextCore {
   if (imguiSeen != null) { Publish(imguiSeen, 0f, null, imguiBlanked); imguiOwns = true; }
   else if (imguiOwns) { imguiOwns = false; ClearPublished(); }
   imguiSeen = null; imguiBlanked = false;
+  // the next frame hides only this frame's pick among the calls that showed the line
+  imguiChosen = imguiBest; imguiChosenText = imguiBestText; imguiBest = -1; imguiBestText = null; imguiCalls = 0;
  }
 
  static Camera LayerCamera(int layer) {
@@ -238,7 +238,6 @@ internal sealed partial class UnityTextCore {
   }
   return new[] { x0, y0, x1 - x0, y1 - y0 };
  }
- static readonly Regex RichTags = new Regex("</?(b|i|size|color|material|quad)(=[^>]*)?>");
  static readonly Regex NguiCodes = new Regex(@"\[(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8}|-|/?[bisuBISU]|/?sub|/?sup|/?url(?:=[^\]]*)?|/?c)\]");
  // The characters behind the last n quads: a mesh holds a quad per drawn character, effect copies (shadow, outline) before the
  // characters themselves; which characters got a quad (blanks, line breaks) is the sequence whose length divides the count
@@ -263,11 +262,6 @@ internal sealed partial class UnityTextCore {
     var label = (Component)extra;
     string text = NguiCodes.Replace((string)nguiProcessed.GetValue(label, null) ?? "", "");
     return Glyphs(text, nguiQuads, LayerCamera(label.gameObject.layer), label.transform);
-   }
-   case "textmesh": {
-    var mesh = (TextMesh)extra; var filter = mesh.GetComponent<MeshFilter>();
-    string text = mesh.richText ? RichTags.Replace(mesh.text ?? "", "") : mesh.text ?? "";
-    return Glyphs(text, filter == null || filter.sharedMesh == null ? null : filter.sharedMesh.vertices, LayerCamera(mesh.gameObject.layer), mesh.transform);
    }
    default: {
     var graphics = fairyGraphics.GetValue(extra, null);
@@ -312,11 +306,14 @@ internal sealed partial class UnityTextCore {
   for (int i = 0; i < size; i++) yield return buffer.GetValue(i);
  }
 
- // ---- IMGUI: GUI.Label(Rect, GUIContent, GUIStyle), which GUI.Label(Rect, string) and GUILayout.Label end in. The call that
- // draws the hook's line (no other dialogue component showing it) is drawn with empty content while MeguLit hides; the game's
- // GUIContent is never touched, the next call draws it again. Its glyph boxes come from the style's own cursor positions ---
+ // ---- IMGUI: GUI.Label(Rect, GUIContent, GUIStyle), which GUI.Label(Rect, string) and GUILayout.Label end in. Of a frame's
+ // repaint calls that show the hook's line (no other dialogue component showing it), the shortest is the line itself (a log
+ // that also holds it is longer); the next frame draws that one call, and only it, with empty content while MeguLit hides
+ // and reports its glyph boxes from the style's own cursor positions. Layout and input events keep the content (a layout
+ // stays as the game made it); the game's GUIContent is never touched, the next call draws it again ---------------------
  static readonly GUIContent Empty = new GUIContent("");
  List<KeyValuePair<char, float[]>> imguiSeen; bool imguiBlanked, imguiOwns;
+ int imguiCalls, imguiBest = -1, imguiChosen = -1; string imguiBestText, imguiChosenText;
  static void ImguiLabel(Rect position, ref GUIContent content, GUIStyle style) {
   var core = self;
   if (core != null && content != null && style != null) core.ImguiCall(position, ref content, style);
@@ -325,11 +322,14 @@ internal sealed partial class UnityTextCore {
   if (current != null || extra != null || !connected || !Family("imgui")) return;
   string want = Norm(wanted), t = Norm(content.text);
   if (want.Length < 2 || t.Length == 0 || !(want.StartsWith(t) && t.Length >= Math.Min(4, want.Length) || t.Contains(want))) return;
-  bool repaint = Event.current != null && Event.current.type == EventType.Repaint;
-  if (repaint && imguiSeen == null) imguiSeen = ImguiGlyphs(position, content, style);
+  if (Event.current == null || Event.current.type != EventType.Repaint) return;
+  int at = imguiCalls++;
+  if (imguiBest < 0 || t.Length < imguiBestText.Length) { imguiBest = at; imguiBestText = t; }
+  if (at != imguiChosen || t != imguiChosenText) return;
+  imguiSeen = ImguiGlyphs(position, content, style);
   if (!hideAsked) return;
   content = Empty;
-  if (repaint) imguiBlanked = true;
+  imguiBlanked = true;
  }
  static List<KeyValuePair<char, float[]>> ImguiGlyphs(Rect position, GUIContent content, GUIStyle style) {
   var all = new List<KeyValuePair<char, float[]>>();
