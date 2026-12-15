@@ -56,11 +56,19 @@
    "Tsukihime.exe"
   ],
   "titles": [
-   "月姬 v1.4"
+   "月姬 v1.4",
+   "月姫(￣▽￣)"
   ]
  },
  "sourceLangs": [
-  "ja"
+  "zh-Hans"
  ],
- "rev": 1
+ "rev": 2,
+ "ext": {
+  "versionPrints": {
+   "fee5d7e1835cc934a3422afa5fdebca28b5df6288b2bfee57d83fe4ff42048f3": {
+    "data": "a34ef4e0e9d51db7b3d9c904349b018e82468f7d1341626a9cd0970f95762076"
+   }
+  }
+ }
 }

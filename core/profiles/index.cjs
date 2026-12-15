@@ -95,10 +95,38 @@ function findGame(input){input=withTitlePrint(input);let hits=candidates(input);
  /* 2026-12-10 发行版混用: seeds of several releases of one work share title and VNDB id; when more than one game is in the running
     and one of them records its archive print, this copy's own biggest archive (read once per program file state) decides */
  if(hits.length>1&&!input.prints?.pack&&hits.some(h=>h.game.match?.prints?.pack)){const pack=copyPack(input);if(pack){input={...input,prints:{...(input.prints||{}),pack}};hits=candidates(input);}}
+ if(hits.length>1&&!hits.some(h=>h.why.includes('script')))preferScriptData(hits,input);
  /* on equal scores, a seed that records a Steam app id is the Steam release: a copy that shows none goes to the other release */
  const steamOnly=h=>!!h.game.match?.steamAppId&&!input.steamAppId;
  let best=null;for(const h of hits)if(!best||h.score>best.score||h.score===best.score&&steamOnly(best)&&!steamOnly(h))best=h;return best;}
 function candidates(input){const out=[];for(const g of games()){const r=matchScore(g,input);if(r.score>=3)out.push({game:g,...r});}return out;}
+// A translated edition can change just the loose scripts. Only read them for
+// competing seeds of the same build. An exe-keyed cache would survive a script swap.
+function preferScriptData(hits,input){
+ const exe=String(input.exe||'');
+ if(!path.isAbsolute(exe))return;
+ const sha=String(input.exeSha256||'').toLowerCase(),byBuild=new Map();
+ for(const hit of hits){
+  if(!hit.why.includes(sha?'sha256':'pack'))continue;
+  for(const build of hit.game.match.exeSha256||[]){
+   if(sha&&build!==sha)continue;
+   const data=hit.game.ext?.versionPrints?.[build]?.data;
+   if(typeof data!=='string'||!/^[a-f0-9]{64}$/.test(data)||!require('./seed.cjs').versionOf(build))continue;
+   if(!byBuild.has(build))byBuild.set(build,[]);
+   byBuild.get(build).push({hit,data});
+  }
+ }
+ const groups=[...byBuild.values()].filter(group=>new Set(group.map(x=>x.data)).size>1);
+ if(!groups.length)return;
+ const dir=input.folder||path.dirname(exe);
+ let data;
+ try{data=require('../game-print.cjs').dataPrint(dir,require('../../services/original-engines/registry.cjs').readersFor(dir));}catch{return;}
+ for(const group of groups)for(const candidate of group){
+  if(candidate.data!==data||candidate.hit.why.includes('data'))continue;
+  candidate.hit.score+=10;
+  candidate.hit.why.push('data');
+ }
+}
 const packMemo=new Map();
 function copyPack(input){const exe=String(input.exe||'');if(!exe||!path.isAbsolute(exe))return '';let st;try{st=fs.statSync(exe);}catch{return '';}
  const dir=String(input.folder||path.dirname(exe)),k=exe.toLowerCase()+'|'+dir.toLowerCase()+'|'+st.size+'|'+st.mtimeMs;if(packMemo.has(k))return packMemo.get(k);
