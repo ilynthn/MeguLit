@@ -72,7 +72,7 @@ test('the game hiding its text window hides MeguLit\'s line with immersion off t
  im.window(false,'window text window hidden');assert.equal(seen.at(-1)?.dialogVisible,false);
  im.window(true,'window text window back');assert.equal(seen.at(-1)?.dialogVisible,true);
  im.scene(false,'scene');assert.equal(seen.at(-1)?.dialogVisible,true,'the scene path stays an immersion feature');
- const b=read('native/GalWindowBridge.cs');assert.match(b,/Scene\.Full=SceneDetection;/);assert.match(b,/reason=Scene\.Reason,box=Scene\.Box\}/);
+ const b=read('native/GalWindowBridge.cs');assert.match(b,/Scene\.Full=SceneDetection;/);assert.match(b,/reason=Scene\.Reason,box=Scene\.Box(?:,inputAt=Scene\.InputMillis)?\}/);
  assert.match(read('services/reader.cjs'),/if\(message\.box===true\)this\.immersion\.window\(message\.visible/);
  assert.match(read('native/GameSceneProbe.cs'),/E578: with immersion off \(Full=false\)/);
 });
