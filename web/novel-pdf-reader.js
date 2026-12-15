@@ -1059,7 +1059,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
 
   stage.addEventListener('wheel',onWheel,{passive:false,signal});
   stage.addEventListener('scroll',()=>{
-    comic.dismiss();
+    comic.scrolled();
     followScroll();
   },{passive:true,signal});
   stage.addEventListener('pointerdown',event=>{

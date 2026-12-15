@@ -20,6 +20,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
  try{
   const page=await browser.newPage({viewport:{width:1480,height:900},reducedMotion:'reduce'});
   page.setDefaultTimeout(6000);
+  let language='zh';
   const calls=[],shots=process.env.MEGULIT_LAUNCH_SCREENSHOTS;
   const shot=async name=>{
    if(!shots)return;
@@ -34,18 +35,18 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    return route.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
   });
   await page.exposeFunction('testInvoke',async(command,args)=>{
-   if(command!=='service'){calls.push(command);return null;}
+   if(command!=='service'){calls.push(command==='window_action'?command+':'+args.action:command);return null;}
    const r=args.request;
    calls.push(r);
    switch(r.action){
-    case 'home':return {...home,launchDefaults:choices.defaults(root)};
+    case 'home':return {...home,preferences:{...home.preferences,language},launchDefaults:choices.defaults(root)};
     case 'launch_options':return {...choices.get(db,root,r.id),...(r.includeScripts&&{inventory:{current:'ja',scriptLanguages:['ja','en','fr','zh-Hans','zh-Hant'],languages:[]}})};
     case 'launch_options_save':return choices.save(db,root,r.id,r);
     case 'learning_mode':return choices.setDefault(root,null,r.enabled);
     case 'launch_prepare':return choices.resolve(db,root,r.id,r);
     case 'launch':return {action:'launched'};
     case 'reader_status':return {ready:true,libraryOnly:!choices.defaults(root).learningMode};
-    case 'game_detail':return {game,info:{source:'本地'},counts:{sessions:2},sessions:[],reception:{reviews:[]},synopsis:{source:'',text:'山间小镇入夜以后，一间只在月光下开门的邮局亮起灯来'}};
+    case 'game_detail':return {game,info:{source:'本地'},counts:{sessions:2},sessions:[{id:1},{id:2}],sentences:[],words:[],reception:{reviews:[]},synopsis:{source:'',text:'山间小镇入夜以后，一间只在月光下开门的邮局亮起灯来'}};
     case 'tutorial_state':return {v:1,done:{},ever:{},step:{},asked:{},quiet:true};
     case 'site_updates':return [];
     case 'ui_state':return {'megulit-onboarding':'{"seen":true}'};
@@ -74,16 +75,38 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await play.waitFor();
   const gear=page.locator('[data-dh-menu=settings] summary');
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
+  const activeTab=page.locator('[data-detail-tab][aria-selected=true]');
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'activity');
   await shot('after');
   const toggle=page.locator('[data-learning-mode]'),options=page.locator('dialog[open] [data-launch-form]');
+  const primary=async name=>{
+   const submit=options.getByRole('button',{name,exact:true});
+   assert.equal(await submit.locator('[aria-hidden=true]').textContent(),'✦');
+   assert.ok(await submit.evaluate(button=>{
+    const main=getComputedStyle(button),cancel=getComputedStyle(button.form.querySelector('[data-cancel]'));
+    return main.backdropFilter.includes('blur')&&main.backgroundImage!==cancel.backgroundImage&&main.boxShadow!==cancel.boxShadow;
+   }),'the glass primary action is distinct from cancel');
+  };
+  assert.ok(await toggle.evaluate(el=>el.matches('input.switch[type=checkbox][role=switch]')));
+  assert.equal(await toggle.isChecked(),true);
   assert.equal(await toggle.getAttribute('aria-checked'),'true');
+  assert.ok(await toggle.evaluate(el=>el.closest('label').dispatchEvent(
+   new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,detail:1}))), 'clicking the caption must not start a window drag');
+  await toggle.dispatchEvent('dblclick');
   await play.click();
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
   assert.equal(await options.locator('[name=remember]').isChecked(),false);
+  await primary('启动');
+  assert.equal(await options.locator('.launch-row small').innerText(),'当前默认');
   await shot('study-launch');
   const study=options.locator('[name=studyLanguage]'),assist=options.locator('[name=assistLanguage]');
   assert.equal(await study.count(),1);
+  const sizes=await study.evaluate(select=>{
+   const label=getComputedStyle(select.closest('label')),field=getComputedStyle(select);
+   return [label.fontSize,label.lineHeight,label.fontWeight,field.fontSize];
+  });
+  assert.deepEqual(sizes,['12px','20px','500','14px']);
   assert.equal(await study.inputValue(),'ja');
   assert.equal(await assist.inputValue(),'zh');
   await study.selectOption('fr');
@@ -108,12 +131,16 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.keyboard.press('Escape');
   await options.waitFor({state:'detached'});
   assert.equal(calls.some(r=>r.action==='launch'),false);
-  await toggle.click();
+  await page.locator('.titlebar-end label').filter({has:toggle}).locator('span').click();
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='false');
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(calls.includes('window_action:maximize'),false,'a double-click on the switch must not maximize the window');
   assert.equal(await page.locator('[data-route=learning]').isVisible(),false);
   assert.equal(await page.locator('[data-jp-restore]').isVisible(),false);
   await play.waitFor();
   assert.equal(await page.locator('.dh-game-stats').isVisible(),false);
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
+  assert.equal(await activeTab.isVisible(),true);
   await shot('play-only');
   const then=calls.length;
   await play.click();
@@ -141,6 +168,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await shot('gear');
   await page.locator('[data-launch-settings]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
+  await primary('保存');
+  assert.equal(await options.locator('.launch-hint').innerText(),'改成「每次询问」后，下次启动会再问');
   await shot('settings');
   await options.locator('[value=ask]').check();
   await options.locator('[type=submit]').click();
@@ -148,7 +177,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
   await page.keyboard.press('Escape');
-  await toggle.click();
+  await toggle.press('Space');
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true');
   assert.ok(await page.locator('[data-route=learning]').isVisible());
   await page.setViewportSize({width:1120,height:700});
@@ -177,5 +206,26 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.equal(await assist.inputValue(),'zh-Hans');
   await options.locator('[data-cancel]').click();
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play','learn']);
+  choices.save(db,root,'moon',{mode:'ask'});
+  for(const [locale,mode,playLabel,saveLabel,tag,hint] of [
+   ['en','Learning mode','Play','Save','Current default','Choose “Ask every time” to be asked again at the next launch'],
+   ['ja','学習モード','起動','保存','現在の既定値','「毎回確認」に戻すと、次回の起動時にもう一度選べます']
+  ]){
+   language=locale;
+   await page.reload();
+   await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('.tv-cover'));
+   await page.getByRole('switch',{name:mode,exact:true}).waitFor();
+   await page.evaluate(()=>document.querySelector('[data-go="detail"]').click());
+   await play.click();
+   await primary(playLabel);
+   assert.equal(await options.locator('.launch-row small').innerText(),tag);
+   await options.locator('[data-cancel]').click();
+   await gear.click();
+   await page.locator('[data-launch-settings]').click();
+   await primary(saveLabel);
+   assert.equal(await options.locator('.launch-hint').innerText(),hint);
+   assert.ok(await options.evaluate(form=>form.scrollWidth<=form.clientWidth));
+   await options.locator('[data-cancel]').click();
+  }
  }finally{await browser.close();}
 });
