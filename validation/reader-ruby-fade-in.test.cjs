@@ -120,6 +120,9 @@ test('Alt+T text settings can turn the fade on and back off', {skip:!chromium, t
     await dialog.locator('.megulit-menu-tabs [data-menu-key="text"]').click({timeout:7000});
     const range = dialog.locator('[data-menu-category="text"] input[type="range"][name="galRubyFade"]');
     await range.waitFor({state:'visible', timeout:5000});
+    const speed = dialog.locator('[data-menu-category="text"] input[type="range"][name="galTypewriterSpeed"]');
+    const [speedBox, fadeBox] = await Promise.all([speed.boundingBox(), range.boundingBox()]);
+    assert.ok(speedBox && fadeBox && fadeBox.y >= speedBox.y + speedBox.height, 'the reading fade follows the typewriter speed');
     assert.equal(await range.inputValue(), '0');
     for (const ms of [160, 0]) {
       await range.evaluate((input, value) => {
