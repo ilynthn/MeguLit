@@ -185,7 +185,7 @@
   function save(){if(!drafting())writePrefs(prefs);else window.__megulitStyleSyncPaint?.();}
   const settings=host?null:{
    dirty:()=>prefs!==committed&&JSON.stringify(prefs)!==JSON.stringify(committed),
-   load(key){work=key;committed=readPrefs();setPrefs(committed,{restore:true,relayout:true});},
+   load(key){work=key;committed=readPrefs();if(this.dirty())setPrefs(committed,{restore:true,relayout:true});},
    cancel(){if(this.dirty())setPrefs(committed,{restore:true,relayout:true});},
    draft(){return this.dirty()?{work,prefs}:null;},
    commit(draft){if(draft&&draft.work===work)writePrefs(draft.prefs);}
@@ -359,7 +359,6 @@
    const w=Math.ceil(box.width/prior-.0001),h=Math.ceil(box.height/prior-.0001);if(!w||!h)return null;
    const bounds=prefs.out.on?screen():view(),fit=Math.min((bounds.w-2*EDGE)/w,(bounds.h-2*EDGE)/h);
    const scale=host?1:Math.min(prefs.scale/100,Math.max(.1,fit));
-   cur.scale=scale;bodyRule.style.setProperty('--cap-scale',scale===1?'none':String(scale));
    const g={w:w*scale,h:h*scale,scale,bounds,full:{x:0,y:0,w,h,r:s==='a'?22:s==='b'?24:16}};
    if(s==='a'){const b=surface.querySelector('.mg-cap-brand');g.rest={x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight,r:b.offsetHeight/2};
     /* on a host the island sits at the bottom of a page of text, where a thin line would not be found: idle keeps the pill and only fades it */
@@ -445,6 +444,13 @@
    let p=target(g);if(applyOrientation(p)){g=geom();p=target(g);}
    const pos={x:p.x-g.anchor.x,y:p.y-g.anchor.y},here=cur.pos;
    cur.tucked=!p.fits;
+   // Resizing the game need not resize the desktop overlay or move a left-aligned bar.
+   // Leave the old surface in place until the region for the new scale has been confirmed.
+   if(g.scale!==(cur.scale||1)){
+    cur.settle=0;cur.place=p;cur.pos=pos;
+    if(cur.state)go(cur.state,{force:true,instant:true});
+    return;
+   }
    const moved=!here||Math.abs(here.x-pos.x)>.5||Math.abs(here.y-pos.y)>.5;
    if(!moved){cur.settle=0;return;}
    if(here&&!force&&!p.out){const now=vp(g.anchor);if(!overlaps(now,p.obs)&&!(cur.place&&cur.place.fits===false)){if(++cur.settle<SETTLE_TICKS)return;}}
@@ -476,16 +482,20 @@
    const g=geom();if(!g||!cur.pos)return;
    if(next===cur.state&&!opt.force)return;
    const prev=cur.state;cur.state=next;rootEl.dataset.state=next;if(clickToOpen())paintTips();
-   const before=prev?hitFor(g,prev):null,after=hitFor(g,next),need=before?union(before,after):after;
+   const before=prev?hitFor(g,prev):null,after=hitFor(g,next),target=before?union(before,after):after;
+   const resizing=prev&&shownHit&&g.scale!==(cur.scale||1),need=resizing?union(shownHit,target):target;
    setHit(need);
    const items=[...surface.querySelectorAll('[data-show]')],on=items.filter(n=>shown(n,next)),off=items.filter(n=>!shown(n,next));
    const dot=surface.querySelector('.mg-cap-dot');if(dot)dot.setAttribute('aria-expanded',String(next==='open'));
    if(tl){tl.kill();tl=null;}
    /* nothing of the new shape is painted before its region is on the window: the old shape stays (a first showing stays hidden) */
-   if((!prev||opt.instant)&&regionWaits()&&!inside(need,shownHit))wrap.style.opacity='0';
+   if(!resizing&&(!prev||opt.instant)&&regionWaits()&&!inside(need,shownHit))wrap.style.opacity='0';
    whenShown(need,()=>{if(cur.state===next)paint(g,prev,next,after,items,on,off,opt);});
   }
   function paint(g,prev,next,after,items,on,off,opt){
+   if(g.scale!==(cur.scale||1)){
+    cur.scale=g.scale;bodyRule.style.setProperty('--cap-scale',g.scale===1?'none':String(g.scale));setBox(bodyRule,cur.pos);
+   }
    const finish=()=>{tl=null;if(cur.state===next){wrap.style.opacity=String(alpha(next));setHit(after);}};
    if(!animated()||opt.instant||!prev){
     Object.assign(clipNow,clipTo(g,shape(g,next)));paintClip();for(const n of on)n.style.opacity='1';for(const n of off)n.style.opacity='0';

@@ -54,6 +54,7 @@ const reader=(name,run)=>test(name,{skip:!chromium&&'no playwright-core'},async(
     if(m.type==='gameStyleConfirm')window.saves.push(m);
     if(m.type==='configure')return {replies:[{method:'configured',args:[true,'',m.configureId]}]};
     if(m.type==='galHitRegions'){
+     if(window.holdRegion&&m.seq){window.pendingRegion=m;return {replies:[]};}
      window.regions=m.regions;
      if(m.seq)return {replies:[{method:'galStatus',args:[{type:'regionShown',seq:m.seq}]}]};
     }
@@ -140,4 +141,36 @@ reader('a scaled click-to-open capsule stays within the applied window, includin
  const r=await p.locator('#mg-cap .mg-cap-s').boundingBox();
  assert.ok(r.x>=9&&r.x+r.width<=411,'the complete bar fits without clipping either end');
  assert.equal((await prefs(p)).scale,150,'fitting a small window does not overwrite the preference');
+});
+
+reader('growing only the game under a left-aligned bar reacquires its wider region before painting',async p=>{
+ await p.evaluate(()=>{
+  window.sizeGame=w=>{
+   const d=devicePixelRatio;
+   window.__megulitChinese.galLayout({clientX:0,clientY:0,clientWidth:w*d,clientHeight:460*d,
+    readerX:100*d,readerY:350*d,readerWidth:340*d,readerHeight:100*d,surfaceWidth:innerWidth*d,surfaceHeight:innerHeight*d});
+  };
+  window.sizeGame(480);
+  window.__megulitCapsule.set({a:{x:0},scale:150},{relayout:true});
+  window.__megulitCapsule.hold('open');
+ });
+ const bar=p.locator('#mg-cap .mg-cap-s');
+ await p.waitForFunction(()=>window.__megulitCapsule.state().state==='open'&&getComputedStyle(document.querySelector('.mg-cap-b')).opacity==='1');
+ const narrow=await bar.boundingBox();
+ assert.ok(narrow.width<=461&&narrow.x<12,'the compact bar fits flush to the left inset');
+ await p.evaluate(()=>{window.holdRegion=true;window.sizeGame(940);});
+ await p.waitForFunction(w=>window.pendingRegion||document.querySelector('.mg-cap-s').getBoundingClientRect().width>w+1,narrow.width);
+ const before=await p.evaluate(()=>[document.querySelector('.mg-cap-s').getBoundingClientRect().width,
+  Number(getComputedStyle(document.querySelector('.mg-cap-b')).opacity)]);
+ assert.deepEqual(before,[narrow.width,1],'the complete old bar stays visible until the wider region is applied');
+ await p.evaluate(()=>{
+  window.holdRegion=false;
+  window.regions=window.pendingRegion.regions;
+  window.readerEvent({type:'regionShown',seq:window.pendingRegion.seq});
+ });
+ await p.waitForFunction(()=>getComputedStyle(document.querySelector('.mg-cap-b')).opacity==='1');
+ const wide=await bar.boundingBox();
+ assert.ok(wide.width>narrow.width&&Math.abs(wide.x-narrow.x)<1,'the bar can grow without moving');
+ assert.ok(await p.evaluate(()=>{const r=document.querySelector('.mg-cap-s').getBoundingClientRect(),d=devicePixelRatio;
+  return window.regions.some(g=>g.x<=r.left*d&&g.y<=r.top*d&&g.x+g.width>=r.right*d&&g.y+g.height>=r.bottom*d);}));
 });
