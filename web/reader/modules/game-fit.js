@@ -51,7 +51,10 @@
    'html body.megulit-gal-bound'+band+'{min-height:0!important;font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+band+'{max-height:var(--megulit-fit-room)!important;overflow-y:auto!important}'+
    'html body.megulit-gal-bound .megulit-cn-row.megulit-fit-block .megulit-cn-output:not([hidden]){display:block!important}'+
-   'html body.megulit-gal-bound.megulit-cn-above .sentence-window:not(.megulit-island-page) .megulit-cn-row{translate:0 var(--megulit-cn-offset)!important}'+
+   // A late glyph map can take over before check() resets the previous reader offset.
+   // Only the reader box and the measured dialogue band use that offset.
+   'html body.megulit-gal-bound.megulit-cn-above'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-row,'+
+   'html body.megulit-gal-bound.megulit-cn-above .sentence-window.megulit-dialogue-band .megulit-cn-row{translate:0 var(--megulit-cn-offset)!important}'+
    'html body.megulit-gal-bound'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output[data-state=ready]{min-height:0!important}'+
    'html body.megulit-gal-bound.megulit-fit-on'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-up'+own+' .sentence-window:not(.megulit-island-page){top:calc(var(--megulit-reader-y,0px) + var(--megulit-fit-shift,0px))!important}'+

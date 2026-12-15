@@ -28,7 +28,7 @@ const wa2Layout = {readerX: 585, readerY: 699, readerWidth: 768, readerHeight: 1
 const anyLayout = {readerX: 256, readerY: 504, readerWidth: 768, readerHeight: 173, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720};
 const kernel = Profiles.profileFor({engine: 'kirikiri', exe: 'C:\\g\\a.exe', title: 'x'});
 
-async function reader(t, profile, layout, prefs) {
+async function reader(t, profile, layout, prefs, dpr = 1) {
   const web = await startWeb({call() {}});
   t.after(() => new Promise(resolve => web.close(resolve)));
   const browser = await launch({viewport: {width: 1920, height: 1080}});
@@ -45,6 +45,7 @@ async function reader(t, profile, layout, prefs) {
     }};
   });
   await openAppPage(page, 'reader', 'http://127.0.0.1:' + web.address().port + '/reader/index.html');
+  if (dpr !== 1) await page.c.send('Emulation.setDeviceMetricsOverride', {width: 1920, height: 1080, deviceScaleFactor: dpr, mobile: false});
   await page.evaluate(([data, layout, prefs]) => {
     const b = window.__megulitChinese;
     window.MeguLitProfile = {data, get: (key, fallback) => key.split('.').reduce((v, k) => v?.[k], data) ?? fallback};
@@ -238,6 +239,30 @@ test('non-hook output and translated text wider than the available client stay r
 
 // The same reader page receives real placement messages. Each pass replaces the
 // previous cap and translation offset, including when only the game geometry moves.
+test('a late glyph placement ignores the previous above-line offset at 200% DPI', {skip: !findBrowser()}, async t => {
+  const layout = {...anyLayout, clientX: 110, clientY: 80, readerX: 276, workBottom: 1040};
+  const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false, gap: 0};
+  const dpr = 2;
+  const {page, show} = await reader(t, kernel, layout, prefs, dpr);
+  const jp = '今日は晴れました。', y = 390;
+  await show([jp, Array.from({length: 34}, (_, i) => '这是第' + (i + 1) + '行译文').join('\n')]);
+  const first = await view(page);
+  // The same sentence receives real glyph coordinates after the translation was placed.
+  await page.evaluate(([text, y]) => {
+    const b = window.__megulitChinese;
+    b.textPlaceMode({on: true});
+    b.textPlaceAnchor(false);
+    b.textPlace({text, engine: 'engine', client: [1280, 720], rects: [...text].map((_, i) => [160 + i * 32, y, 32, 32])});
+  }, [jp, y]);
+  const placed = await view(page, row);
+  const limit = (layout.clientY + layout.clientHeight - 1.5 * 32) / dpr;
+  assert.ok(placed.top >= (layout.clientY + y + 32) / dpr && placed.bottom <= limit + .1, JSON.stringify(placed));
+  assert.ok(first.bottom <= first.jpTop && first.max > 0, JSON.stringify(first));
+  assert.equal(placed.size, 24);
+  assert.ok(Math.abs(placed.height - 4 * placed.pitch) < .1, JSON.stringify(placed));
+  await scrollBothWays(page, row, placed);
+});
+
 test('client placement across pinned, GPU, page and individual glyph paths', {skip: !findBrowser()}, async t => {
   const layout = {...anyLayout, clientX: 110, clientY: 80, readerX: 276, workBottom: 1040};
   const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false, gap: 0};
