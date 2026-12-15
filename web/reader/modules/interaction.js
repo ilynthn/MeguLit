@@ -134,19 +134,25 @@
  function repaint(){if(!document.body)return;if(!damage){damage=document.createElement('div');damage.setAttribute('aria-hidden','true');damage.setAttribute('data-megulit-repaint','');damage.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;background:rgba(0,0,0,.004);contain:strict';}
   if(!damage.isConnected)document.body.append(damage);const serial=++damageFrames;damage.style.opacity=damage.style.opacity==='1'?'.99':'1';
   requestAnimationFrame(()=>requestAnimationFrame(()=>{if(serial===damageFrames)damage.remove();}));}
- /* 2026-12-15 (owner: 「有的时候放上胶囊那边是显示一半 然后卡一下或者拖动一下窗口胶囊才正常显示」): the window region clips painting, and a
-    report reaches it through the service and the bridge's loop, between its ticks: 12-30 ms on an idle game, much later while the
-    bridge is busy. Whatever grew in the page in that gap was cut to the old region (the capsule opening into its quick bar showed as
-    the middle pill with square cut sides). A surface that grows asks for the next report to carry a number; the bridge says when a
-    region with that number is in place (regionShown, native/GalWindowBridge.cs) and the surface paints its larger shape after that.
-    supported() turns true with the first answer: a bridge that never answers (an older one, macOS) keeps the old timing. */
- let regionSeq=0,regionAcks=false;const regionWaiters=[];
- addEventListener('megulit-region-shown',e=>{const seq=Number(e.detail?.seq)||0;if(!seq)return;regionAcks=true;
-  /* every report after a request carries the newest number, so an answer covers every request up to it; a number above the newest
-     one is from before a reload of this page (the bridge kept counting what it saw last), and covers nothing yet */
-  if(seq>regionSeq)return;for(const w of regionWaiters.splice(0))if(w.seq<=seq)w.done();else regionWaiters.push(w);});
- window.__megulitRegion={supported:()=>regionAcks,after(done){const w={seq:++regionSeq,done};regionWaiters.push(w);window.__megulitHitRegionsRefresh?.(true);
-  return ()=>{const i=regionWaiters.indexOf(w);if(i>=0)regionWaiters.splice(i,1);};}};
+ /* A larger surface must fit the native paint region before it appears. A later report may coalesce
+    an earlier one. Its acknowledgement covers all requests up to that number. Start a fresh range
+    for each page so a WebView reload cannot consume an old reply or reuse the last native number. */
+ let regionSeq=0;
+ const regionWaiters=new Map();
+ addEventListener('megulit-region-shown',e=>{
+  const seq=e.detail?.seq;
+  if(!Number.isSafeInteger(seq)||seq>regionSeq)return;
+  for(const [id,done] of regionWaiters)if(id<=seq){regionWaiters.delete(id);done();}
+ });
+ window.__megulitRegion={
+  supported:()=>window.__megulitChinese?.regionAck===true,
+  after(done){
+   regionSeq=regionSeq?regionSeq+1:Date.now()*100;
+   const id=regionSeq;regionWaiters.set(id,done);
+   window.__megulitHitRegionsRefresh(true);
+   return ()=>regionWaiters.delete(id);
+  }
+ };
  // force: send even if nothing changed (the native side dropped its regions, e.g. after binding a game).
  window.__megulitHitRegionsRefresh=force=>{
   if(force===true){last='';nextReport=0;if(!bindingLayout&&(reportTimer||reportFrame)){cancelScheduled();queued=false;}}

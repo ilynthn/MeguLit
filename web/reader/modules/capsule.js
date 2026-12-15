@@ -340,28 +340,29 @@
   const vp=(r)=>({x:cur.pos.x+r.x,y:cur.pos.y+r.y,w:r.w,h:r.h});
   const grow=(r,p=PAD)=>({x:r.x-p,y:r.y-p,w:r.w+2*p,h:r.h+2*p});
   const union=(a,b)=>{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y};};
-  /* 2026-12-15 (owner: 「有的时候放上胶囊那边是显示一半 然后卡一下或者拖动一下窗口胶囊才正常显示」): the hit box is also the overlay's window
-     region, and the region clips painting. It reaches the window through the service and the bridge's loop, so the island used to
-     grow into its quick bar before the region did and showed as the middle pill with square cut sides (live: 12-30 ms on an idle
-     game, far longer while the bridge was busy). A larger shape is now painted only once the bridge says the region holding it is
-     on the window (interaction.js __megulitRegion); shownHit is the part of the hit box known to be there. A bridge that never
-     answers (older builds, macOS) keeps the old timing. */
-  let curHit=null,shownHit=null,pending=null,probed=false;
+  /* The Windows region clips drawing too. Only the intersection with the last acknowledged
+     rectangle is safe while a smaller or moved region is in flight. Older bridges and reader
+     hosts without a clipped window keep painting immediately. */
+  let curHit=null,shownHit=null,pending=null;
   const inside=(a,b)=>!!a&&!!b&&a.x>=b.x-.5&&a.y>=b.y-.5&&a.x+a.w<=b.x+b.w+.5&&a.y+a.h<=b.y+b.h+.5;
   const meet=(a,b)=>{if(!a||!b)return null;const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y),w=Math.min(a.x+a.w,b.x+b.w)-x,h=Math.min(a.y+a.h,b.y+b.h)-y;return w>0&&h>0?{x,y,w,h}:null;};
   const regionWaits=()=>window.__megulitRegion?.supported?.()===true;
   function setHit(r){
    curHit=r;shownHit=inside(r,shownHit)?r:meet(r,shownHit);
    setBox(hitRule,r);window.dispatchEvent(new Event('megulit-capsule-geometry'));window.__megulitHitRegionsRefresh?.();
-   if(!probed&&window.__megulitRegion&&!regionWaits()){probed=true;window.__megulitRegion.after(()=>{});}
   }
   /* run paint once the region holding r is on the window: at once when it already is; a newer wait inside the pending one only
      takes over its paint, so asking early (warm) and opening share one round trip */
   function whenShown(r,paint){
-   if(pending&&inside(r,pending.r)){pending.paint=paint;pending.warm=false;return;}
-   if(pending){pending.cancel();pending=null;}
-   if(!regionWaits()||inside(r,shownHit)){paint();return;}
-   const p={r,paint};p.cancel=window.__megulitRegion.after(()=>{if(pending!==p)return;pending=null;shownHit=inside(curHit,p.r)?curHit:meet(curHit,p.r);p.paint();});pending=p;
+   if(!regionWaits()||inside(r,shownHit)){dropWait();paint();return;}
+   if(pending&&inside(r,pending.r)){pending.paint=paint;return;}
+   dropWait();
+   const p={r,paint};pending=p;
+   p.cancel=window.__megulitRegion.after(()=>{
+    if(pending!==p)return;
+    pending=null;shownHit=inside(curHit,p.r)?curHit:meet(curHit,p.r);
+    p.paint();
+   });
   }
   function dropWait(){if(pending){pending.cancel();pending=null;}}
   const hitFor=(g,state)=>grow(vp(state==='idle'?g.hitIdle:shape(g,state)));
@@ -411,11 +412,19 @@
    cur.settle=0;cur.place=p;move(pos,!!here&&!force);
   }
   function move(pos,slip){
-   const apply=()=>{cur.pos=pos;setBox(bodyRule,pos);if(cur.g&&cur.state)setHit(hitFor(cur.g,cur.state));};
-   /* the new spot is painted once its region is there; until then it stays invisible rather than cut */
-   const reveal=show=>{const r=curHit;if(!cur.state||!r||!regionWaits()||inside(r,shownHit)){show();return;}wrap.style.opacity='0';whenShown(r,show);};
-   if(!slip||!animated()||cur.state==='idle'){apply();reveal(()=>{if(wrap.style.opacity==='0')wrap.style.opacity=String(alpha(cur.state));});if(cur.tucked&&cur.state&&cur.state!=='idle'&&!cur.hovered&&!menuOpen())go('idle');return;}
-   gsap.to(wrap,{opacity:0,duration:MOTION.slip.duration,ease:MOTION.slip.ease,onComplete:()=>{apply();reveal(()=>gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease}));}});
+   const apply=()=>{
+    cur.pos=pos;setBox(bodyRule,pos);
+    if(!cur.g||!cur.state)return;
+    const r=hitFor(cur.g,cur.state);
+    if(regionWaits()&&!inside(r,shownHit)){
+     /* A move can overtake an opening. Commit the intended shape at the new spot, never a stale clip. */
+     wrap.style.opacity='0';go(cur.state,{force:true,instant:true});
+    }else setHit(r);
+   };
+   if(!slip||!animated()||cur.state==='idle'){apply();if(cur.tucked&&cur.state&&cur.state!=='idle'&&!cur.hovered&&!menuOpen())go('idle');return;}
+   gsap.to(wrap,{opacity:0,duration:MOTION.slip.duration,ease:MOTION.slip.ease,onComplete:()=>{
+    apply();if(!pending)gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease});
+   }});
   }
   const alpha=state=>state==='idle'?IDLE_ALPHA[cur.style]*(folded()?.6:1):1;
   const shown=(el,state)=>(el.dataset.show||'').split(' ').includes(state);
@@ -434,7 +443,7 @@
    const dot=surface.querySelector('.mg-cap-dot');if(dot)dot.setAttribute('aria-expanded',String(next==='open'));
    if(tl){tl.kill();tl=null;}
    /* nothing of the new shape is painted before its region is on the window: the old shape stays (a first showing stays hidden) */
-   if(!prev&&regionWaits()&&!inside(need,shownHit))wrap.style.opacity='0';
+   if((!prev||opt.instant)&&regionWaits()&&!inside(need,shownHit))wrap.style.opacity='0';
    whenShown(need,()=>{if(cur.state===next)paint(g,prev,next,after,items,on,off,opt);});
   }
   function paint(g,prev,next,after,items,on,off,opt){
@@ -503,10 +512,12 @@
   /* the pointer arrived: the region for the open shape is asked for during the intent delay, so the island usually opens without
      waiting for it; the pointer left before it opened: back to the region of what is shown */
   let warmHit=null;
-  function warm(){const g=geom();if(!g||!cur.pos||!cur.state||!regionWaits())return;const r=union(hitFor(g,cur.state),hitFor(g,'open'));if(inside(r,shownHit))return;
-   setHit(r);warmHit=r;whenShown(r,()=>{});if(pending&&pending.r===r)pending.warm=true;}
+  function warm(){
+   const g=geom();if(!g||!cur.pos||!cur.state||pending||tl||!regionWaits())return;
+   const r=union(hitFor(g,cur.state),hitFor(g,'open'));if(inside(r,shownHit))return;
+   setHit(r);warmHit=r;whenShown(r,()=>{});}
   /* only the early ask is taken back: a shape that go() is showing or closing keeps its region */
-  function cool(){if(!warmHit||curHit!==warmHit){warmHit=null;return;}warmHit=null;if(pending?.warm)dropWait();const g=geom();if(g&&cur.pos&&cur.state)setHit(hitFor(g,cur.state));}
+  function cool(){if(!warmHit||curHit!==warmHit){warmHit=null;return;}warmHit=null;dropWait();const g=geom();if(g&&cur.pos&&cur.state)setHit(hitFor(g,cur.state));}
   /* hover: A and B open after a short intent delay; C only brightens and opens on click */
   rootEl.addEventListener('pointerover',e=>{if(rootEl.contains(e.relatedTarget)||drag)return;cur.hovered=true;cur.firstShow=false;timer('idle',null);timer('leave',null);
    if(folded())return;
@@ -530,10 +541,16 @@
   }
   function startDrag(){
    timer('intent',null);timer('idle',null);timer('leave',null);
-   if(cur.style!=='a'&&cur.state!=='rest')go('rest',{instant:cur.style==='c'});
+   if(tl){tl.kill();tl=null;}
+   if(cur.style!=='a'&&cur.state!=='rest')go('rest',{instant:true});
    rootEl.classList.add('mg-cap-dragging');window.__megulitTip?.hide?.();
    /* it follows the pointer once the whole-layer region is on the window, never cut on its way out of the old one */
-   const d=drag;setHit({x:0,y:0,w:window.innerWidth,h:window.innerHeight});whenShown(curHit,()=>{if(drag!==d)return;d.ready=true;if(dragLast&&!dragFrame)dragFrame=requestAnimationFrame(paintDrag);});
+   const d=drag;setHit({x:0,y:0,w:window.innerWidth,h:window.innerHeight});
+   whenShown(curHit,()=>{
+    if(drag!==d)return;
+    d.ready=true;
+    if(dragLast&&!dragFrame)dragFrame=requestAnimationFrame(paintDrag);
+   });
   }
   function paintDrag(){
    dragFrame=0;if(!drag||!dragLast||!drag.ready)return;const g=geom(),v=view(),a=g.anchor;
@@ -547,7 +564,7 @@
   function dragEnd(){
    window.removeEventListener('pointermove',dragMove,true);window.removeEventListener('pointerup',dragEnd,true);window.removeEventListener('pointercancel',dragEnd,true);
    const d=drag;if(!d||!d.moved){drag=null;return;}
-   cancelAnimationFrame(dragFrame);dragFrame=0;d.ready=true;paintDrag();drag=null;
+   const canSnap=d.ready;cancelAnimationFrame(dragFrame);dragFrame=0;d.ready=true;paintDrag();drag=null;
    suppressClick=true;setTimeout(()=>{suppressClick=false;},0);
    rootEl.classList.remove('mg-cap-dragging','mg-cap-outside');
    const g=geom(),v=view(),r=vp(g.anchor),cx=r.x+r.w/2-v.x,cy=r.y+r.h/2-v.y,drop=host?{out:true,x:Math.round(r.x),y:Math.round(r.y)}:dropAt(r,v,screen());
@@ -559,8 +576,8 @@
    save();paintTips();paintSettings();
    const fromAnchor=r;
    cur.pos=null;cur.place=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});
-   if(animated()&&cur.pos){const g2=geom(),to=vp(g2.anchor);gsap.fromTo(wrap,{x:fromAnchor.x-to.x,y:fromAnchor.y-to.y},{x:0,y:0,duration:MOTION.snap.duration,ease:MOTION.snap.ease,clearProps:'transform',onComplete:()=>setHit(hitFor(geom(),cur.state))});}
-   if(cur.g&&cur.state)setHit(animated()&&cur.pos?union(hitFor(cur.g,cur.state),grow(fromAnchor)):hitFor(cur.g,cur.state));
+   if(canSnap&&animated()&&cur.pos){const g2=geom(),to=vp(g2.anchor);gsap.fromTo(wrap,{x:fromAnchor.x-to.x,y:fromAnchor.y-to.y},{x:0,y:0,duration:MOTION.snap.duration,ease:MOTION.snap.ease,clearProps:'transform',onComplete:()=>setHit(hitFor(geom(),cur.state))});}
+   if(cur.g&&cur.state)setHit(canSnap&&animated()&&cur.pos?union(hitFor(cur.g,cur.state),grow(fromAnchor)):hitFor(cur.g,cur.state));
    if(cur.style!=='a'||!cur.hovered)settle();
   }
 
