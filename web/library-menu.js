@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 统一库的弹出菜单：左栏「添加」和条目的右键菜单共用一个。毛玻璃圆角面板，和网盘弹窗那一套一样的质感。
-   items: [{ id, label, icon?, danger?, disabled?, hint? } | 'sep']；onPick(id) 在点选或回车时调用一次，然后菜单关掉。
+   items: [{ id, label, icon?, danger?, disabled?, hint?, checked? } | 'sep']；onPick(id) 在点选或回车时调用一次，然后菜单关掉。
    at: { x, y }（右键处）或 anchor（按钮：菜单贴在按钮上方或下方，放不下就换边）。上下键移动、Home/End、Esc 关、点外面关；关掉以后焦点回到打开它的元素。 */
 let open = null;
 
@@ -20,7 +20,7 @@ export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop 
   menu.setAttribute('role', 'menu');
   if (label) menu.setAttribute('aria-label', label);
   menu.innerHTML = items.map(item => item === 'sep' ? '<hr role="separator">'
-    : `<button type="button" role="menuitem" class="lm-menu-item${item.danger ? ' is-danger' : ''}" data-menu="${esc(item.id)}"${item.disabled ? ' disabled' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`).join('');
+    : `<button type="button" ${typeof item.checked === 'boolean' ? `role="menuitemradio" aria-checked="${item.checked}"` : 'role="menuitem"'} class="lm-menu-item${item.danger ? ' is-danger' : ''}" data-menu="${esc(item.id)}"${item.disabled ? ' disabled' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`).join('');
   document.body.append(menu);
   const controller = new AbortController(), signal = controller.signal;
   open = { menu, controller, returnTo: document.activeElement };

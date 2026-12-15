@@ -882,6 +882,8 @@ async function dispatch(request,runtime=null) {
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
+      case 'library_set_status':return require('./library-item-actions.cjs').setStatus(db,request);
+      case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);
       case 'set_game_hidden':{
         const result=db.prepare('UPDATE games SET hidden_at=? WHERE id=? AND removed_at IS NULL').run(request.hidden===true?Math.floor(Date.now()/1000):null,String(request.id));
         if(!result.changes)throw Error('GAME_NOT_FOUND');

@@ -12,12 +12,25 @@ export const isBookId = id => typeof id === 'string' && id.startsWith(BOOK_PREFI
 /* 收藏夹（services/library-collections.cjs）里记的成员 id：书已经带 book: 前缀，游戏加 game: */
 export const itemKey = item => item.isBook ? item.id : 'game:' + item.id;
 
+/* 存储值与具体作品类型无关，混选时用游戏和书都适用的措辞。 */
+export const STATUS_KEYS = ['unplayed', 'playing', 'finished'];
+const statusWords = {
+  zh: { game: ['没玩', '在玩', '玩完'], book: ['没读', '在读', '读完'], mixed: ['未开始', '进行中', '已完成'], unmarked: '未标记' },
+  en: { game: ['Not played', 'Playing', 'Finished'], book: ['Unread', 'Reading', 'Finished'], mixed: ['Not started', 'In progress', 'Finished'], unmarked: 'Not marked' },
+  ja: { game: ['未プレイ', 'プレイ中', 'クリア済み'], book: ['未読', '読書中', '読了'], mixed: ['未開始', '進行中', '完了'], unmarked: '未設定' }
+};
+export function libraryStatusName(status, locale, type = 'mixed') {
+  const words = statusWords[locale] || statusWords.zh;
+  return words[type][STATUS_KEYS.indexOf(status)] || words.unmarked;
+}
+
 /* 书在库里的样子：管理视图按游戏的字段排版（标题、封面、上次打开、加入先后），书没有的字段（阅读时长、生词）留 0。
    lastOpenedAt / addedAt 是书架服务给的秒数，直接用；读到哪是书架算好的 progress.percent。 */
 export function bookItem(book) {
   const kind = book.classification?.kind === 'comic' ? 'comic' : 'novel';
   return {
     id: BOOK_PREFIX + book.id, bookId: book.id, isBook: true, kind,
+    libraryStatus: book.libraryStatus ?? null, canOpenDirectory: !!book.canOpenDirectory,
     title: book.title || '', author: book.author || '', aliases: book.aliases || [], editions: book.editions || [],
     cover: book.cover || '', available: true, format: book.format || '', source: 'book',
     lastPlayedAt: book.lastOpenedAt || null, addedAt: book.addedAt || 0,
