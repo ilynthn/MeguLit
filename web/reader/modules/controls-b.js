@@ -67,31 +67,6 @@ ${R} body{
  & .megulit-ruby-row-chip:hover{background:var(--mgc-tint)!important;color:var(--mgc-ink)!important}
  & .megulit-ruby-row-chip.is-on{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important}
 
- /* ---------- switches (every menu checkbox is drawn as a switch) ----------
-    2026-12-15 (owner: altt 菜单里面的开关现在也是有点丑丑的 要继续美化; 开和关一眼分得清，不只靠颜色): one family with the slider
-    handle and the pill buttons. A 36 x 20 pill with a 14 px round knob. Off: a hollow knob (a ring) on the left of an empty
-    track; on: the track fills with the accent and the knob turns solid white with a check, on the right. Position, fill and
-    the knob's shape all change, so the state reads without colour. Hover lifts the ring, pressing stretches the knob, keyboard
-    focus is the gold ring of the menu's focus language, disabled fades and refuses the pointer. The whole row is the target. */
- & .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none!important;appearance:none!important;position:relative!important;flex:none!important;box-sizing:border-box!important;width:36px!important;min-width:36px!important;height:20px!important;margin:0!important;padding:0!important;border:0!important;border-radius:10px!important;
-  background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 38%,transparent)!important;outline:none;cursor:pointer!important;vertical-align:middle;
-  transition:background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease)!important}
- & .megulit-cn-dialog input[type=checkbox]::before{content:""!important;position:absolute!important;top:3px!important;left:3px!important;width:14px!important;height:14px!important;box-sizing:border-box!important;border:0!important;border-radius:7px!important;
-  background:transparent!important;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mgc-ink) 80%,transparent)!important;transform:none!important;display:block!important;
-  transition:transform var(--mgc-t) var(--mgc-ease),width var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t),box-shadow var(--mgc-t)!important}
- & .megulit-cn-dialog input[type=checkbox]::after{content:""!important;position:absolute!important;top:7px!important;left:22.5px!important;width:5px!important;height:2.5px!important;box-sizing:content-box!important;border:solid var(--mgc-red)!important;border-width:0 0 2px 2px!important;border-radius:0!important;
-  background:none!important;box-shadow:none!important;transform:rotate(-45deg) scale(.3)!important;opacity:0!important;display:block!important;transition:opacity var(--mgc-t),transform var(--mgc-t) var(--mgc-ease)!important}
- & .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mgc-red)!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=checkbox]:checked::before{transform:translateX(16px)!important;background:#fff!important;box-shadow:0 1px 2px rgb(0 0 0 / .35)!important}
- & .megulit-cn-dialog input[type=checkbox]:checked::after{opacity:1!important;transform:rotate(-45deg) scale(1)!important}
- & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):not(:disabled){background:color-mix(in srgb,var(--mgc-ink) 12%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 62%,transparent)!important}
- & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):not(:disabled)::before{box-shadow:inset 0 0 0 2px var(--mgc-ink)!important}
- & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):checked:not(:disabled){background:var(--mgc-red-hi)!important;box-shadow:inset 0 0 0 1px var(--mgc-red-hi)!important}
- & .megulit-cn-dialog :is(input[type=checkbox]:hover,label:hover>input[type=checkbox],label:hover>span>input[type=checkbox]):checked:not(:disabled)::before{box-shadow:0 1px 3px rgb(0 0 0 / .4)!important}
- & .megulit-cn-dialog input[type=checkbox]:active:not(:disabled)::before{width:17px!important}
- & .megulit-cn-dialog input[type=checkbox]:checked:active:not(:disabled)::before{transform:translateX(13px)!important}
- & .megulit-cn-dialog input[type=checkbox]:focus-visible{outline:2px solid color-mix(in srgb,var(--mgc-gold) 75%,transparent)!important;outline-offset:2px!important}
- & .megulit-cn-dialog input[type=checkbox]:disabled{opacity:.4!important;cursor:not-allowed!important;border-style:none!important}
  & .megulit-cn-dialog label:has(>input[type=checkbox]:disabled){cursor:not-allowed!important;color:var(--mgc-ink-3)!important}
 
  /* ---------- fields ---------- */
@@ -232,7 +207,7 @@ ${A} form>.mgp-line{height:1px!important;bottom:0!important;background:linear-gr
    switch instead of next to the neighbour's switch, and every switch starts on a column line. A note under a switch lines up
    with the name. Short switches that belong together (.megulit-ac-switches, the log toggles, the hook switches, .mg-switches)
    go two to a row, each on three of the six columns; a panel narrower than 360 px puts them one to a row again. */
-${PG} label:has(>input[type=checkbox])${NO}{display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;column-gap:12px!important;row-gap:4px!important;align-items:center!important;align-content:center!important;min-height:40px!important;box-sizing:border-box!important;margin:0!important;padding:8px 0!important;border:0!important;background:none!important;
+${PG} label:has(>input[type=checkbox])${NO}{display:grid!important;grid-template-columns:max-content minmax(0,1fr)!important;column-gap:12px!important;row-gap:4px!important;align-items:center!important;align-content:center!important;min-height:40px!important;box-sizing:border-box!important;margin:0!important;padding:8px 0!important;border:0!important;background:none!important;
  font:400 14px/20px var(--mgc-ui)!important;color:var(--mgc-ink)!important;text-align:left!important;cursor:pointer}
 ${PG} label:has(>input[type=checkbox]:disabled)${NO}{cursor:not-allowed!important;color:var(--mgc-ink-3)!important}
 ${PG} label:has(>input[type=checkbox])${NO}>input[type=checkbox]{grid-column:1!important;grid-row:1!important;order:0!important;margin:0!important;align-self:start!important;margin-top:0!important;position:relative!important}
@@ -317,7 +292,7 @@ ${A} .megulit-menu-content .megulit-look-titlebar>.megulit-look-title{margin:0!i
 ${A} .megulit-menu-content :is(label.mg-anki-switch,label.mg-cap-row:has(>input[type=checkbox]),label.megulit-voice-switch){display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important;gap:12px!important;min-height:40px!important;padding:8px 0!important;cursor:pointer}
 ${A} .megulit-menu-content :is(label.mg-anki-switch,label.mg-cap-row:has(>input[type=checkbox]),label.megulit-voice-switch)>input[type=checkbox]{order:-1!important;margin:0!important;flex:none!important}
 ${A} .megulit-menu-content :is(label.mg-anki-switch,label.mg-cap-row:has(>input[type=checkbox]),label.megulit-voice-switch)>:not(input){flex:1 1 0!important;min-width:0!important}
-${A} .megulit-menu-content label.megulit-voice-switch{display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;column-gap:12px!important;row-gap:4px!important}
+${A} .megulit-menu-content label.megulit-voice-switch{display:grid!important;grid-template-columns:max-content minmax(0,1fr)!important;column-gap:12px!important;row-gap:4px!important}
 ${A} .megulit-menu-content label.megulit-voice-switch>input[type=checkbox]{grid-column:1!important;grid-row:1!important}
 ${A} .megulit-menu-content label.megulit-voice-switch>:not(input){grid-column:2!important}
 ${A} .megulit-menu-content :is(.mg-anki-hint,.mg-cap-row small,.megulit-voice-note){font-size:12px!important;line-height:16px!important;color:var(--mgc-ink-3)!important}
@@ -355,8 +330,11 @@ ${PG} .mg-subtabs${NO}[data-ac-id=text]>button{padding-inline:8px!important}
 ${PG} .mg-subtabs${NO}[data-ac-id=text]:lang(en)>button{padding-inline:4px!important}
 ${A} .megulit-menu-content:lang(ja) :is(.mg-page-lead,label,summary,button){word-break:auto-phrase;text-wrap:balance}
 ${PG} .megulit-ac-switches label:lang(ja)${NO}{word-break:keep-all}
-@container (min-width:360px) and (max-width:391px){
+@container (min-width:360px) and (max-width:403px){
  ${PG} .megulit-ac-switches label:has(>input[type=checkbox])${NO}{font-size:13px!important;column-gap:6px!important}
+}
+@container (min-width:360px) and (max-width:371px){
+ ${PG} .megulit-ac-switches label:has(>input[type=checkbox])${NO}{font-size:12px!important}
 }
 /* Layer names in Japanese and English need three of the six columns. */
 ${PG} .megulit-ac-effects:is(:lang(ja),:lang(en)) label[data-layer-key]${NO}{grid-template-columns:calc((100% - 12px) / 2) minmax(0,1fr) max(56px,(100% - 60px) / 6)!important}

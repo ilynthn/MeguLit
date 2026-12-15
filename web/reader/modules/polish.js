@@ -55,13 +55,6 @@
  .megulit-cn-dialog select{-webkit-appearance:none;appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important}
  .megulit-cn-dialog input[type=color]{-webkit-appearance:none;appearance:none;height:36px!important;padding:4px!important;border-radius:10px!important;border:1px solid var(--mg-line)!important;background:transparent!important;cursor:pointer}
  .megulit-cn-dialog input[type=color]::-webkit-color-swatch-wrapper{padding:0}.megulit-cn-dialog input[type=color]::-webkit-color-swatch{border:0;border-radius:7px}
- /* Checkboxes become switches */
- .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;display:inline-block!important;width:32px!important;height:18px!important;margin:0 9px 0 0!important;padding:0!important;vertical-align:-4px;border-radius:99px!important;border:0!important;background:color-mix(in srgb,var(--mg-text) 18%,transparent)!important;cursor:pointer;transition:background .18s var(--mg-ease)}
- .megulit-cn-dialog input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s var(--mg-ease)}
- .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mg-accent)!important}
- .megulit-cn-dialog input[type=checkbox]:checked::after{transform:translateX(14px)}
- .megulit-cn-dialog input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mg-tint)}
- .megulit-cn-dialog input[type=checkbox]:disabled{opacity:.45;cursor:default}
  /* Collapsible groups read as cards */
  .megulit-cn-dialog details{margin-top:14px!important;padding:0 14px 14px!important;border:1px solid var(--mg-line)!important;border-radius:14px;background:color-mix(in srgb,var(--mg-text) 2.5%,transparent);overflow:hidden}
  .megulit-cn-dialog details:not([open]){padding-bottom:0!important}

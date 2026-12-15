@@ -31,7 +31,12 @@
   for(const [selector,key]of [['[name=galRelocateWaitMarker]','move'],['[name=galHideWaitMarker]','hide'],['[data-hook-pref=hookHide]','hook'],['[data-hook-pref=hookAutoStart]','auto']]){
    for(const input of document.querySelectorAll(selector)){const label=input.closest('label');if(label){const tip=text(key);if(label.title!==tip)label.title=tip;input.setAttribute('aria-description',tip);if(!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}}
   }
-  for(const input of document.querySelectorAll('.megulit-cn-dialog input[type=checkbox]')){const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}
+  // Apply the settings switch to the original inputs, including late-mounted menu sections.
+  for(const input of document.querySelectorAll('.megulit-cn-dialog input[type=checkbox]')){
+   if(!input.classList.contains('switch'))input.classList.add('switch');
+   if(!input.hasAttribute('role'))input.setAttribute('role','switch');
+   const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());
+  }
   for(const scan of document.querySelectorAll('.megulit-cn-dialog details:has([name=galScanX])')){const summary=scan.querySelector(':scope>summary');if(summary){summary.dataset.noI18n='';if(summary.textContent!==text('scan'))summary.textContent=text('scan');summary.title=text('scanTip');}}
   for(const mode of document.querySelectorAll('[data-hook-mode]')){const summary=mode.closest('.megulit-hook-main')?.querySelector('[data-hook-summary]');if(summary&&summary.title!==mode.textContent)summary.title=mode.textContent;}
   // The colour field's own copy button is wanted (user, 2026-11-02); other copy buttons stay removed.

@@ -19,33 +19,56 @@ const fields={
 };
 const probe=(cdp,fn,...args)=>cdp.evaluate(`(${fn})(document.querySelector('${menu}'),...${JSON.stringify(args)})`);
 
-test('Alt+T shows six paired text switches, distinguishable without colour, and stacks them in a narrow panel',options,async()=>{
+test('Settings and every Alt+T host load one shared switch component',()=>{
+ const {readFileSync}=require('node:fs'),{join}=require('node:path');
+ for(const entry of ['index.html','reader/index.html','reader/library.html','reader/panel-preview.html']){
+  const html=readFileSync(join(__dirname,'../web',entry),'utf8');
+  assert.equal((html.match(/href="(?:\.\.\/)?controls-b-switch\.css"/g)||[]).length,1,entry);
+ }
+});
+
+test('Alt+T uses the shared diamond switch and pairs its six text options until the panel narrows',options,async()=>{
  await withReader(async(cdp,load)=>{
   await load();await openMenu(cdp,'text');
+  const shared=await probe(cdp,d=>{
+   const inputs=[...d.querySelectorAll('input[type=checkbox]')];
+   return {total:inputs.length,other:inputs.filter(n=>!n.matches('input.switch[role=switch]')).map(n=>n.name||n.outerHTML.slice(0,100))};
+  });
+  assert.ok(shared.total>=6);assert.deepEqual(shared.other,[],'every menu toggle uses the settings switch, including hidden pages');
   const rows=await probe(cdp,d=>{
    const names=['galTranslationInline','galJapaneseOneLine','galAutoScale','galTranslationAutoShrink','galTypewriter','galTranslationBlur'];
    return names.map(name=>{
     const i=d.querySelector('[name='+name+']'),r=i.getBoundingClientRect(),l=i.closest('label');
-    return {x:r.left,y:r.top,width:r.width,note:l.querySelector('small')?.innerText,visible:i.checkVisibility()};
+    return {x:r.left,y:r.top,note:l.querySelector('small')?.innerText,visible:i.checkVisibility()};
    });
   });
   assert.deepEqual([new Set(rows.map(n=>n.x)).size,new Set(rows.map(n=>n.y)).size],[2,3]);
   for(const [i,row] of rows.entries()){
-   assert.ok(row.visible&&row.note&&row.width===36);
+   assert.ok(row.visible&&row.note);
    assert.equal(row.y,rows[i-i%2].y);
    assert.equal(row.x,rows[i%2].x);
   }
-  const states=await probe(cdp,d=>{
+  const {off,on,withoutSheet,red}=await probe(cdp,d=>{
    const i=d.querySelector('[name=galTranslationInline]'),l=i.closest('label');
-   const state=()=>{const knob=getComputedStyle(i,'::before'),tick=getComputedStyle(i,'::after');
-    return {on:i.checked,fill:knob.backgroundColor,edge:knob.boxShadow,position:knob.transform,tick:tick.opacity,transition:knob.transitionDuration};};
+   const sheet=document.querySelector('link[href$="/controls-b-switch.css"]').sheet;
+   const state=()=>{
+    const rail=getComputedStyle(i),knob=getComputedStyle(i,'::before');
+    const transform=new DOMMatrixReadOnly(knob.transform);
+    return {on:i.checked,fill:rail.backgroundColor,x:transform.e,angle:Math.round(Math.atan2(transform.b,transform.a)*180/Math.PI),
+     after:getComputedStyle(i,'::after').content,transition:knob.transitionDuration};
+   };
    const first=state();l.click();const second=state();l.click();
-   return first.on?[second,first]:[first,second];
+   const swatch=document.createElement('span');swatch.style.background='var(--mgc-red)';l.append(swatch);
+   const red=getComputedStyle(swatch).backgroundColor;swatch.remove();
+   let withoutSheet;
+   try{sheet.disabled=true;withoutSheet=state();}finally{sheet.disabled=false;}
+   return {off:first.on?second:first,on:first.on?first:second,withoutSheet,red};
   });
-  const [off,on]=states;
   assert.deepEqual([off.on,on.on],[false,true],'clicking the label changes the original input');
-  assert.match(off.edge,/inset/);assert.notEqual(on.fill,off.fill);assert.notEqual(on.position,off.position);
-  assert.deepEqual([off.tick,on.tick],['0','1']);
+  assert.equal(on.fill,red);assert.notEqual(off.fill,on.fill);assert.ok(on.x>off.x);
+  assert.deepEqual([off.angle,on.angle],[45,45],'both positions have a diamond knob');
+  assert.deepEqual([off.after,on.after],['none','none'],'there is no separate tick');
+  assert.notEqual(withoutSheet.angle,45,'the shared stylesheet owns the knob, with no duplicate menu skin');
   assert.ok(on.transition.split(',').every(v=>parseFloat(v)===0),'reduced motion also covers the knob');
   const narrow=await probe(cdp,d=>{
    d.style.setProperty('width','440px','important');
