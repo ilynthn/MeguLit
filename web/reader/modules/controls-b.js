@@ -85,9 +85,10 @@ ${R} body{
 
  /* ---------- sliders: 2px rail, diamond thumb ---------- */
  & .megulit-cn-dialog input[type=range]{accent-color:var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:14px!important;height:14px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink)!important;border:1px solid var(--mgc-gold)!important;box-shadow:none!important}
- & .megulit-cn-dialog input[type=range]:hover::-webkit-slider-thumb{background:#fff!important;border-color:var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=range]:active::-webkit-slider-thumb{background:var(--mgc-red)!important;border-color:#fff!important}
+ /* 2026-12-15 (owner: 所有拉条的菱形缩小, Alt+T too): the 14px thumb box keeps the grab area; a 2px clear border paints a 10px diamond (the same size as the launcher's) with a gold inset edge */
+ & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:14px!important;height:14px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink) padding-box!important;border:2px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-gold)!important}
+ & .megulit-cn-dialog input[type=range]:hover::-webkit-slider-thumb{background:#fff padding-box!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important}
+ & .megulit-cn-dialog input[type=range]:active::-webkit-slider-thumb{background:var(--mgc-red) padding-box!important;box-shadow:inset 0 0 0 1px #fff!important}
 
  /* ---------- marks ---------- */
  & :is(.megulit-menu-header,.megulit-cn-dialog,.megulit-backlog) kbd{border:1px solid color-mix(in srgb,var(--mgc-ink) 35%,transparent)!important;border-bottom-width:2px!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em!important;box-shadow:none!important}

@@ -210,14 +210,16 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 & body .settings-content .settings-row .setting-slider input[type=number],& body .settings-content .settings-row>input[type=number]{border-radius:var(--r-pill)!important;font-family:var(--mgc-mono)!important}
 & body :is(.settings-content,.lookup-form,.page-tools,.input-group,dialog,.dev-notice-form,.key-panel) textarea{border-radius:var(--r-card)!important}
 
-/* ---------- slider: a 2px rail, crimson travelled, diamond thumb ---------- */
+/* ---------- slider: a 2px rail, crimson travelled, diamond thumb ----------
+   2026-12-15 (owner: 所有拉条的菱形缩小): the thumb box stays 15px so the grab area, range and step are unchanged; a 3px transparent
+   border keeps the painted diamond to 9px (about 13px corner to corner; Alt+T paints 10px in a 14px box) and an inset ring draws its gold edge. */
 & body :is(.settings-content,.megulit-crop,.panel,dialog,.main) input[type=range]{
  background:linear-gradient(to right,var(--mgc-red) 0 var(--range-fill,0%),var(--mgc-line) var(--range-fill,0%) 100%) center/100% 2px no-repeat!important;
- &::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-6px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink)!important;border:1px solid var(--mgc-gold)!important;box-shadow:none!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
- &:hover::-webkit-slider-thumb{transform:rotate(45deg) scale(1.15)!important;background:#fff!important;border-color:var(--mgc-red)!important;box-shadow:0 0 0 2px var(--mgc-ground),0 0 0 3px var(--mgc-red)!important}
- &:active::-webkit-slider-thumb{transform:rotate(135deg) scale(1.3)!important;background:var(--mgc-red)!important;border-color:#fff!important}
+ &::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-6px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink) padding-box!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-gold)!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
+ &:hover::-webkit-slider-thumb{transform:rotate(45deg) scale(1.15)!important;background:#fff padding-box!important;border-color:transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important;filter:drop-shadow(0 0 2px var(--mgc-red))}
+ &:active::-webkit-slider-thumb{transform:rotate(135deg) scale(1.3)!important;background:var(--mgc-red) padding-box!important;border-color:transparent!important;box-shadow:inset 0 0 0 1px #fff!important}
  &:disabled{opacity:.4}
- &:disabled::-webkit-slider-thumb{background:transparent!important;border:1px dashed var(--mgc-ink-3)!important}
+ &:disabled::-webkit-slider-thumb{background:transparent!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-ink-3)!important;filter:none}
 }
 
 /* ---------- popups: select list, context menu, settings search results ---------- */
