@@ -919,26 +919,57 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       window.originalThumbnail = savedDetail.querySelector('[data-nv-saved-list] img');
       window.originalThumbnailUrl = originalThumbnail.src;`);
     await browser.evaluate(`localStorage.removeItem('megulit-pdf-reader-settings:${id}')`);
-    /* 2026-12-15（CI #2336 等）：打开 PDF 时只等第一页预览 PDF_PREVIEW_DEADLINE 毫秒，过了就不播展开动画。
-       忙的 runner 上取 PDF、pdf.js 起步和画预览加起来就超过它，下面等展开动画的检查等不到。
-       这里验的是预览及时到达时的动画：打开期间扣住这一个时限的计时，结果不随机器快慢变 */
-    await browser.evaluate(`(async () => {
-      const { PDF_PREVIEW_DEADLINE } = await import('/novel-page.js');
-      const setTimer = window.setTimeout;
-      window.holdPreviewDeadline = () => {
-        window.previewHeld = false;
-        window.setTimeout = (callback, delay, ...rest) => {
-          if (delay !== PDF_PREVIEW_DEADLINE || !document.querySelector('.nr-host[data-reader-opening]')) {
-            return setTimer(callback, delay, ...rest);
-          }
-          window.setTimeout = setTimer;
-          window.previewHeld = true;
-          return 0;
-        };
+    // Only virtualize timers scheduled synchronously by the opening click. Pausing the
+    // whole document would also freeze PDF.js. Keep the callback and its actual delay,
+    // so a change to either side of the 480 ms limit fails independently of the runner.
+    await browser.evaluate(`window.openWithClock = () => {
+      const {setTimeout, clearTimeout} = window;
+      const jobs = new Map();
+      let next = 0, now = 0;
+      const cancel = id => {
+        if (!jobs.delete(id)) return clearTimeout(id);
+        if (!jobs.size) window.clearTimeout = clearTimeout;
       };
-      return true;
-    })()`);
+      window.setTimeout = (fn, delay = 0, ...args) => {
+        const id = --next;
+        jobs.set(id, {at: now + delay, run: () => fn(...args)});
+        window.clearTimeout = cancel;
+        return id;
+      };
+      try { savedDetail.querySelector('[data-nv-read]').click(); }
+      finally { window.setTimeout = setTimeout; }
+      window.tickPreview = ms => {
+        now += ms;
+        let fired = 0;
+        for (const [id, job] of jobs) {
+          if (job.at <= now) { cancel(id); job.run(); fired++; }
+        }
+        return fired;
+      };
+    }; true`);
+    const beginPreview = async fullscreen => {
+      await waitForReader(browser, 'window.pdfWaiting', `
+        localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
+        document.querySelector('#library').scrollTop = 28;
+        window.detailScroll = document.querySelector('#library').scrollTop;
+        const realApi = window.testLibraryApi;
+        const blocked = Promise.withResolvers();
+        window.pdfWaiting = false;
+        window.testLibraryApi = async (action, args) => {
+          if (action === 'novel_pdf') {
+            window.testLibraryApi = realApi;
+            window.pdfWaiting = true;
+            await blocked.promise;
+          }
+          return realApi(action, args);
+        };
+        window.resumePdf = blocked.resolve;
+        openWithClock();`);
+      assert.equal(await browser.evaluate(`tickPreview(479); Boolean(document.querySelector('.nr-host[data-reader-opening]'))`), true,
+        'at 479 ms the reader is still waiting for the cover preview');
+    };
     for (const fullscreen of [false, true]) {
+      await beginPreview(fullscreen);
       const openingPage = await waitForReader(browser, `(() => {
         const preview = document.querySelector('.nr-book-page-preview');
         const animation = preview?.getAnimations().find(item => item.id === 'nr-pdf-page-expand');
@@ -947,13 +978,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         const color = [...preview.getContext('2d').getImageData(20,20,1,1).data].slice(0,3);
         const [first,,, last] = animation.effect.getKeyframes();
         return [color, Boolean(front.querySelector('img')), first.transform !== last.transform];
-      })()`, `holdPreviewDeadline();
-        localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
-        document.querySelector('#library').scrollTop = 28;
-        window.detailScroll = document.querySelector('#library').scrollTop;
-        savedDetail.querySelector('[data-nv-read]').click();`);
+      })()`, 'resumePdf();');
       assert.deepEqual(openingPage, [[0,0,255], true, true], 'the blue resume page expands from behind the PDF cover in either window mode');
-      assert.equal(await browser.evaluate('window.previewHeld'), true, 'only the preview deadline was held');
+      assert.equal(await browser.evaluate('tickPreview(1)'), 0, 'a timely preview cancels the pending fallback');
       await waitForReader(browser, `!document.querySelector('.nr-book-opening') &&
         Boolean(document.querySelector('.nr-host canvas'))`);
       assert.equal(await browser.evaluate(`document.querySelector('.nr-host').classList.contains('nr-fullscreen')`), fullscreen);
@@ -975,29 +1002,18 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       if (fullscreen) await waitForReader(browser, `savedDetail.querySelector('[data-nv-saved-list]').textContent.includes('3')`);
     }
 
-    // Leave the real deadline running this time. A slow PDF must not block the controls.
-    const pendingPdf = await waitForReader(browser, 'window.pdfWaiting', `
-      const realApi = window.testLibraryApi;
-      const blocked = Promise.withResolvers();
-      window.testLibraryApi = async (action, args) => {
-        if (action === 'novel_pdf') {
-          // Capture this synchronously. A busy renderer can miss every frame before the deadline.
-          window.pdfWaiting = {opening: Boolean(document.querySelector('.nr-host[data-reader-opening]'))};
-          await blocked.promise;
-        }
-        return realApi(action, args);
-      };
-      window.resumePdf = () => { window.testLibraryApi = realApi; blocked.resolve(); };
-      savedDetail.querySelector('[data-nv-read]').click();`);
-    assert.equal(pendingPdf.opening, true, 'the reader initially waits for the cover preview');
-    await waitForReader(browser, 'Boolean(document.querySelector(".nr-host:not([data-reader-opening]) .nr-exit-trigger"))');
+    await beginPreview(false);
+    assert.equal(await browser.evaluate(`tickPreview(1); Boolean(document.querySelector('.nr-host:not([data-reader-opening]) .nr-exit-trigger'))`), true,
+      'at 480 ms the exit control is available even while the PDF is still pending');
     assert.equal(await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'), false,
-      'the exit control is available without a cover animation while the PDF is still pending');
-    await waitForReader(browser, 'Boolean(document.querySelector(".nr-host canvas"))', 'resumePdf();');
+      'a blocked PDF falls back without a cover animation');
+    const latePage = await waitForReader(browser, `pageColor() === '0,0,255' &&
+      ({animating: Boolean(document.querySelector('.nr-book-opening'))})`, 'resumePdf();');
+    assert.equal(latePage.animating, false, 'the late page appears without restarting the cover animation');
     await browser.evaluate(`document.querySelector('.nr-host .nr-exit-trigger').click()`);
     await waitForReader(browser, `!document.querySelector('.nr-host') && !savedDetail.closest('[inert]')`);
 
-    // Keep virtual time on its own document, after the real pointer and animation checks.
+    // Keep Edge virtual time on its own document, after the real pointer and animation checks.
     await openReaderFixture(browser, url, '/fixture.mjs');
     phase('PDF history fixture ready');
     await browser.evaluate('window.pdfReader = reader(); true');

@@ -1279,6 +1279,26 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     state = await ev(`pick('view','flow')`);
     const column = () => ev(`Math.round(document.querySelector('.nwb-flow-inner').getBoundingClientRect().width)`);
     assert.equal(await column(), 900, '瀑布流默认栏宽和原来一样');
+    /* 换书写方向时旧轴的滚动量会归零，不能把这个瞬间当成读者滚回了开头 */
+    await ev(`(() => {
+      const flow = book().flow, block = flow.querySelector('[data-ord="35"]');
+      flow.scrollTop += block.getBoundingClientRect().top - flow.getBoundingClientRect().top;
+    })()`);
+    await waitFor(() => ev('book().state().anchor === 35 && prefsPlace() === 35'), '第 35 段没有存下');
+    for (const writing of ['v', 'h']) {
+      assert.ok(await ctrl('-', 'Minus'), 'Ctrl+- 调整栏宽');
+      assert.deepEqual(await ev('[book().state().anchor, prefsPlace()]'), [35, 35], '调栏宽保留第 35 段');
+      await ev(`pick('writing', '${writing}')`);
+      const place = await ev(`(() => {
+        const flow = book().flow, box = flow.getBoundingClientRect();
+        const block = flow.querySelector('[data-ord="35"]').getBoundingClientRect();
+        const visible = block.left < box.right && block.right > box.left && block.top < box.bottom && block.bottom > box.top;
+        return [root().dataset.writing, visible, book().state().anchor, prefsPlace()];
+      })()`);
+      assert.deepEqual(place, [writing, true, 35, 35], '切换横竖排后第 35 段仍在屏内，阅读位置和存档都不变');
+    }
+    await fit();
+
     await ev('book().closeDrawer()');
     await shot('size-flow-default');
     await ev(`(() => { const flow = document.querySelector('.nwb-flow'), block = document.querySelector('.nwb-flow-inner [data-ord="40"]'); flow.scrollTop += block.getBoundingClientRect().top - flow.getBoundingClientRect().top - 24; })()`);
@@ -1492,6 +1512,24 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
         list: list && getComputedStyle(list).visibility !== 'hidden' ? { right: list.getBoundingClientRect().right, opacity: opacity(list) } : null,
         panel: shown && form ? { left: form.getBoundingClientRect().left, opacity: opacity(form), words: (form.innerText || '').trim().length } : null, dialog: d || null };
     };
+    /* 已起步的动画在 reverse() 后也会 pending。同一帧再掉一次头，画面应从原处继续。
+       把同组动画拨到中间帧，避免用墙钟猜当前进度 */
+    window.turnTwice = async (start, back, el) => {
+      start();
+      const [anim] = el.getAnimations();
+      const duration = anim.effect.getTiming().duration;
+      const form = sample().dialog?.querySelector(':scope>form');
+      const group = [...drawer.getAnimations({ subtree: true }), ...(form?.getAnimations() || [])]
+        .filter(item => item.effect.getTiming().duration === duration);
+      await Promise.all(group.map(item => item.ready));
+      for (const item of group) item.currentTime = duration / 3;
+      const before = getComputedStyle(el).transform;
+      back();
+      start();
+      const continuous = before !== 'none' && getComputedStyle(el).transform === before && anim.playState === 'running';
+      await drawerFinished();
+      return continuous;
+    };
     /* t 从动作后的第一帧算起（第一次打开某种侧栏要先搭内容，第一帧可能晚到） */
     window.run = (action, ms) => new Promise(resolve => { const out = []; let t0 = 0; action(); const tick = now => { t0 ||= now; out.push({ t: now - t0, ...sample() }); if (now - t0 < ms) requestAnimationFrame(tick); else resolve(out); }; requestAnimationFrame(tick); });
     return 1; })()`;
@@ -1561,7 +1599,8 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
 
     /* 推到一半点返回：立刻掉头，不排队（面板往右退，没先推到底） */
     await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="2"]:not([data-mg-moving])') && !!sample().panel`, '学习页没有推入侧栏');
-    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    const docked = await ev(`turnTwice(() => document.querySelector('[data-nwb-mg-back]').click(),
+      () => document.querySelector('[data-nwb-mg-tab="learn"]').click(), sample().dialog.querySelector(':scope>form'))`);
     await until(`!!document.querySelector('[data-nwb-drawer][data-mg-level="1"]:not([data-mg-moving])') && !sample().panel`, '学习页没有退回一级');
     const flip = strip(await ev(`run(() => { document.querySelector('[data-nwb-mg-tab="voice"]').click(); setTimeout(() => document.querySelector('[data-nwb-mg-back]').click(), 110); }, 500)`));
     const lefts = flip.filter(s => s.panel).map(s => s.panel.left);
@@ -1584,6 +1623,25 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     assert.deepEqual(translucentLarge(toggle).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '中途掉头时半透明的帧也都缩在按钮附近');
     assert.equal(toggle.at(-1).hidden, true, '收回后藏起');
     assert.equal(await ev(`root().querySelector('[data-nwb-tool="megulit"]').getAttribute('aria-pressed')`), 'false', '按钮的按下态跟着收回');
+
+    const reversals = await ev(`(async () => {
+      const drawer = document.querySelector('[data-nwb-drawer]');
+      const click = selector => () => drawer.querySelector(selector).click();
+      const toggle = () => press('s');
+      const list = () => drawer.querySelector('[data-nwb-mg-page="1"]');
+      const settings = await turnTwice(toggle, toggle, drawer) && !drawer.hidden && book().state().drawer === 'settings';
+      const layout = await turnTwice(click('[data-nwb-page="layout"]'), click('[data-nwb-sub-back]'), list()) && drawer.dataset.mgLevel === '2';
+      book().closeDrawer();
+      await drawerFinished();
+      press('m');
+      await drawerFinished();
+      const bilingual = await turnTwice(click('[data-nwb-mg-tab="bilingual"]'), click('[data-nwb-mg-back]'), list()) && drawer.dataset.mgLevel === '2';
+      book().closeDrawer();
+      await drawerFinished();
+      return { settings, layout, bilingual };
+    })()`);
+    assert.deepEqual({ ...reversals, docked }, { settings: true, layout: true, bilingual: true, docked: true },
+      'S 侧栏、排版、双语和点读层二级页同帧反转两次，位置连续且停在要求的页面');
 
     /* 减少动态效果：只淡入淡出，没有缩放、平移 */
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

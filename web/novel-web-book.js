@@ -671,10 +671,6 @@ export function createBookReader(ctx) {
       syncFlowPosition();
       applyLook();
       scrollToOrd(anchor);
-      /* 只忽略对齐到原句产生的滚动。拖完滑条马上继续读，也要记下新位置 */
-      reportedAt = flowAt();
-      anchorOffset = 0;
-      ctx.onPosition?.(anchor, 0);
       paintSizeNow();
       if (sizeToast && sizeClamped()) ctx.toast?.(t.sizeShrunk(sizeText(sizeNow())));
       sizeToast = false;
@@ -738,7 +734,7 @@ export function createBookReader(ctx) {
       remaps = [];
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
       flowPlacing = true;
-      requestAnimationFrame(() => { if (ticket === layoutTicket) { flowPlacing = false; scrollToOrd(at); reportPosition(); paintSizeNow(); } });
+      requestAnimationFrame(() => { if (ticket === layoutTicket) { flowPlacing = false; scrollToOrd(at); paintSizeNow(); } });
       paintChrome();
       ctx.onLaidOut?.();
       return;
@@ -1033,7 +1029,7 @@ export function createBookReader(ctx) {
     if (!flowPlacing && prefs.view === 'flow' && flowInner.childElementCount && flowAt() !== reportedAt) reportPosition();
   }
   function reportPosition(place) {
-    if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; reportedAt = flowAt(); }
+    if (prefs.view === 'flow') { anchor = place?.ord ?? firstVisibleOrd(); anchorOffset = 0; reportedAt = flowAt(); }
     else if (place) { anchor = place.ord; anchorOffset = place.offset; }
     else { anchor = pages[cursor]?.start ?? 0; anchorOffset = pages[cursor]?.offset || 0; }
     anchorSource = shownSource;
@@ -1048,13 +1044,15 @@ export function createBookReader(ctx) {
     return 0;
   }
   function scrollToOrd(at) {
-    if (at === 'end') { flow.scrollTo({ top: flow.scrollHeight, left: prefs.writing === 'v' ? -flow.scrollWidth : flow.scrollWidth }); return; }
+    if (at === 'end') { flow.scrollTo({ top: flow.scrollHeight, left: prefs.writing === 'v' ? -flow.scrollWidth : flow.scrollWidth }); return reportPosition(); }
     const ord = typeof at === 'number' ? at : at && typeof at === 'object' ? at.ord : 0;
     const block = flowInner.querySelector(`[data-ord="${ord}"]`);
-    if (!block || ord === 0) { flow.scrollTo({ top: 0, left: 0 }); return; }
+    if (!block || ord === 0) { flow.scrollTo({ top: 0, left: 0 }); return reportPosition(); }
     const box = flow.getBoundingClientRect(), rect = block.getBoundingClientRect();
     if (prefs.writing === 'v') flow.scrollLeft += rect.right - box.right + 24;
     else flow.scrollTop += rect.top - box.top - 24;
+    /* 对齐时留出的 24px 可能露出上一段的末尾。记目标段，等读者真的滚动后再按可见范围取段 */
+    reportPosition({ ord });
   }
 
   /* ---------- 控件 ---------- */
@@ -1147,10 +1145,11 @@ export function createBookReader(ctx) {
   /* 中途掉头。动画还没起步（pending）就掉头时，reverse() 只记下待生效的速率、先跳到终点再倒回来（整块弹开再缩回，一闪），
      playbackRate 仍读出 1；together 那一帧再改 startTime，动画就停在起点之外、finished 有时永远不兑现：
      侧栏刚打开就点正文，侧栏收不起来、一直挂在书页上（CI #2302、#2325）。
-     还没起步的直接取消（settled 照常收尾，等于没动过）；已经在动的照常倒回去，记下来，together 不再碰它 */
+     还没起步的直接取消（settled 照常收尾，等于没动过）。reverse() 也会重新进入 pending，
+     已经掉过头的仍然要从当前位置反转，together 不再碰它 */
   const turned = new WeakSet();
   function turnBack(anims) {
-    if (anims.every(anim => anim.pending)) { for (const anim of anims) anim.cancel(); return; }
+    if (anims.every(anim => anim.pending && !turned.has(anim))) { for (const anim of anims) anim.cancel(); return; }
     for (const anim of anims) { turned.add(anim); anim.reverse(); }
   }
   /* 元素在窗口里的位置，按布局算（不算正在进行的缩放、平移） */
@@ -1878,8 +1877,14 @@ export function createBookReader(ctx) {
   /* 改了版式：变量先生效，分页攒一下再排（拖滑条时不每一格都重排） */
   let relayoutTimer = 0;
   function relayoutSoon() {
-    applyLook();
     clearTimeout(relayoutTimer);
+    /* 横竖排互切会把旧轴的滚动量清零。趁换轴前记下的锚点还在，同一次重排里换轴、定位，
+       避免在两者之间把新轴的起点存成阅读位置 */
+    if (prefs.view === 'flow' && root.dataset.writing !== prefs.writing) {
+      relayout({ ord: anchor, offset: anchorOffset });
+      return;
+    }
+    applyLook();
     relayoutTimer = setTimeout(() => { syncFlowPosition(); relayout({ ord: anchor, offset: anchorOffset }); }, 90);
   }
   /* repaint = false：只是选了另一个值（分段、主题、字号），原地更新；true：结构变了（主题编辑、字体列表、重置）才重画那一页 */
@@ -2226,8 +2231,8 @@ export function createBookReader(ctx) {
   }
 
   function goToOrd(ord) {
-    if (prefs.view === 'flow') scrollToOrd(ord);
-    else jumpTo(pageOfPlace(ord, 0));
+    if (prefs.view === 'flow') return scrollToOrd(ord);
+    jumpTo(pageOfPlace(ord, 0));
     reportPosition();
   }
 
