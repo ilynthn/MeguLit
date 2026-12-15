@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 // Which macOS checks a change needs. .github/workflows/macos.yml runs every selected suite on one macOS machine
-// (pull requests: Apple silicon only; pushes to main also run the Intel suites; release branches, tags and manual
+// (release packaging PRs and pushes to main also run the Intel suites; release branches, tags and manual
 // runs select everything). Each list names the files its test actually builds, stages, loads or runs.
 // Patterns follow GitHub's paths syntax: * stays inside one folder, ** crosses folders, and a later
 // pattern that starts with ! takes a file back out.
@@ -76,6 +76,7 @@ const SUITES = {
   bundle: [
     ...DESKTOP_MAC, ...STAGE_SHELL,
     'tools/macos/package-dev-app.sh',
+    'tools/macos/MeguLit-macOS-Install.md',
     'tools/macos/stage-dev-runtime.sh',
     'tools/wine-smoke/build-bridge.ps1',
     'native/macos/**',

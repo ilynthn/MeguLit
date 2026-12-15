@@ -118,9 +118,10 @@ async function openLibrary(t, { failImport = false, restore = false, onImport } 
   await until('!!window.__megulitTest', '页面就绪');
   /* 阶段 1 存在本机的一个动态收藏夹（只要乙女）：管理视图启动时读本机设置，所以存好以后重新载入页面 */
   if (!restore) {
-    await edge.evaluate(`localStorage.removeItem('megulit-library-view');localStorage.setItem('megulit-library-manage',JSON.stringify({dynamic:[{id:'d1',name:'旧的动态',filters:{},scope:'otome'}]}));location.reload();1`);
-    await sleep(500);
-    await until('!!window.__megulitTest', '重新载入');
+    await edge.evaluate(`localStorage.removeItem('megulit-library-view');localStorage.setItem('megulit-library-manage',JSON.stringify({dynamic:[{id:'d1',name:'旧的动态',filters:{},scope:'otome'}]}));1`);
+    /* 等新文档自己报告启动完成（和首次打开一样）。原先 location.reload() 后睡 500 ms 再轮询 20 秒：忙的 CI 上新文档 20 秒内还没起来就判失败，
+       重载还没开始时又会读到旧页面的 __megulitTest，在旧页面上导航 */
+    await openAppPage(edge, 'home');
   }
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
   return { edge, until, real };
@@ -130,7 +131,7 @@ const newFolder = `(()=>{
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();
   const items=[...document.querySelectorAll('.lm-menu-item')];
-  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入书|找书|新建收藏夹')return false;
+  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入书|找书|外部网站 / NAS / 网盘|新建收藏夹')return false;
   items.at(-1).click();
   return true;
 })()`;
@@ -145,8 +146,10 @@ test('作品库：首次导入还在路上时保存的动态收藏夹不会在�
   try {
     await started.promise;
     await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
-    await edge.evaluate("import('./library-filters.js').then(m=>m.toggleFilter('kind','comic'))");
     await edge.evaluate(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+      document.querySelector('.lm-scope').click();
+      document.querySelector('.lm-menu [data-menu="comic"]').click();
+      document.querySelector('.lm-scope').click();
       document.querySelector('.field-search .lf-toggle').click();
       document.querySelector('[data-save-dynamic]').click();
       (()=>{const i=document.querySelector('.lm-ffoot input'); i.value='漫画'; i.form.requestSubmit();})();1`);
@@ -155,6 +158,26 @@ test('作品库：首次导入还在路上时保存的动态收藏夹不会在�
   assert.deepEqual(await edge.evaluate(heads), ['旧的动态', '漫画']);
   const state = await real({ action: 'library_collections' });
   assert.deepEqual(state.collections.map(one => one.rules.filters.kind || []), [[], ['comic']]);
+});
+
+test('作品库：「添加」菜单开着时收藏夹表才取到，菜单不关、补上「新建收藏夹」，键盘停在原来那一项', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const started = Promise.withResolvers(), gate = Promise.withResolvers();
+  const { edge, until } = await openLibrary(t, { onImport: async result => {
+    started.resolve(); await gate.promise; return result;
+  } });
+  const items = "[...document.querySelectorAll('.lm-menu .lm-menu-item')].map(n=>n.textContent).join('|')";
+  try {
+    await started.promise;
+    await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
+    await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#library-results [data-add]').click();1");
+    assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|外部网站 / NAS / 网盘', '收藏夹表还没取到：还没有新建收藏夹');
+    await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));1");
+  } finally { gate.resolve(); }
+  await until(`!!document.querySelector('#library-results .lm-group[data-group^="col:"]')`, '收藏夹表取到，左栏重画');
+  assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|外部网站 / NAS / 网盘|新建收藏夹', '重画以后菜单还开着，菜单项按新数据补上');
+  assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'book', '键盘停在的那一项不变');
+  await edge.evaluate(`document.querySelector('.lm-menu [data-menu="folder"]').click();1`);
+  await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '从重新打开的菜单新建收藏夹');
 });
 
 test('作品库：空浏览器首次恢复设置后再搬动态收藏夹，保留已选布局和原始数据', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {

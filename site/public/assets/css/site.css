@@ -2158,3 +2158,50 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 
 /* The error page is static. The return link already has a hover shine. */
 .not-found .btn-primary::before { animation: none; }
+
+/* ---- download picker: the download section's button opens the builds right underneath ------------------------- */
+/* The list grows out of the button: same width, 4px apart; while it is open the pill's bottom corners tighten and the
+   list's top corners match them, so the two read as one piece. One type family, three sizes; the only accent is the
+   gold "recommended" word. Grouping by space, no rules or nested boxes. */
+.dl-pick { margin-top: 1.5rem; }
+.dl-pick .btn-wide { margin-top: 0; transition: border-radius .28s cubic-bezier(.16, 1, .3, 1), transform .12s ease, box-shadow .2s; }
+.dl-pick.is-open .btn-wide { border-radius: 28px 28px 8px 8px; }
+.btn-chev { transition: rotate .28s cubic-bezier(.16, 1, .3, 1); }
+.dl-pick.is-open .btn-chev { rotate: 180deg; }
+.plat {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows .28s cubic-bezier(.16, 1, .3, 1), opacity .2s ease, margin-top .28s cubic-bezier(.16, 1, .3, 1);
+}
+.dl-pick.is-open .plat { grid-template-rows: 1fr; opacity: 1; margin-top: 4px; }
+.plat-in {
+  min-height: 0; overflow: hidden; display: grid; padding: 0 4px; border-radius: 8px 8px 28px 28px;
+  background: color-mix(in srgb, var(--crimson) 10%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crimson) 24%, transparent);
+}
+.plat-in > :first-child { margin-top: 4px; }
+.plat-in > :last-child { margin-bottom: 4px; }
+.po {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; min-height: 48px;
+  padding: 12px 16px; border-radius: 20px; color: var(--text); text-decoration: none;
+  transition: background-color .15s, box-shadow .15s;
+}
+.plat-in > .po:first-child { border-top-left-radius: 4px; border-top-right-radius: 4px; }
+.plat-in > .po:last-child { border-bottom-left-radius: 24px; border-bottom-right-radius: 24px; }
+.po-name { grid-column: 1; font: 600 1rem/1.5 var(--sans); }
+.po-sub { grid-column: 1; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.po-rec { color: var(--gold); white-space: nowrap; }
+.po-rec::before { content: "·"; margin: 0 8px; color: var(--faint); }
+.po-size { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; gap: 8px; font-size: .8125rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.po-size::after { content: "↓"; font-size: .9375rem; transition: color .15s, translate .2s cubic-bezier(.16, 1, .3, 1); }
+a.po:hover, a.po:focus-visible { background: var(--gold-soft); outline: none; }
+a.po:focus-visible { box-shadow: inset 0 0 0 1px var(--gold); }
+a.po:hover .po-size::after, a.po:focus-visible .po-size::after { color: var(--gold); translate: 0 2px; }
+.po[aria-disabled="true"] { cursor: default; }
+.po[aria-disabled="true"] .po-name, .po[aria-disabled="true"] .po-sub { color: var(--faint); }
+.plat-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 16px 16px; font-size: .75rem; line-height: 1.5; color: var(--faint); }
+.plat-in > .plat-foot:last-child { margin-bottom: 16px; }
+.plat-foot a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .25em; }
+.plat-foot a:hover, .plat-foot a:focus-visible { color: var(--gold); text-decoration-color: currentColor; }
+@media (prefers-reduced-motion: reduce) {
+  .plat, .dl-pick .btn-wide, .btn-chev, .po, .po-size::after { transition: none; }
+}

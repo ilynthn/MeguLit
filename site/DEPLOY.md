@@ -103,7 +103,34 @@ SHA-256 on upload, so no unverified file is ever published.
 | `/files/<sha256>/<name>` | the installer; immutable, edge-cached, supports `Range` so broken downloads resume |
 | `/latest.json` | version label, tag, size, sha256, release date, bilingual notes, GitHub URL (CORS `*`) |
 | `/releases.json` | the last 40 app releases for the changelog page (CORS `*`) |
+| `/japanese-data.json` | independently maintained Japanese package catalog in the root of the mirror bucket |
 | `POST /sync` | runs a sync now; needs `Authorization: Bearer <SYNC_TOKEN>` |
+
+### Japanese package catalog
+
+Neither cron nor `POST /sync` publishes this catalog. From the repository root, check
+`curl -i https://dl.megulit.com/japanese-data.json` first. A plain 404 means the request
+did not reach the catalog handler. Check the domain binding and deploy the reviewed mirror
+Worker with `npx wrangler deploy -c site/mirror/wrangler.toml` if outdated. The handler
+returns 503 for a missing R2 object. Preserve any existing object before replacing it.
+
+Prepare a complete, reviewed version 1 manifest outside the checkout. Each package needs
+the target executable SHA-256, VNDB ID, engine, release, kind, archive format, exact byte
+size, archive SHA-256 and stable HTTPS URLs (see `services/japanese-catalog.cjs`).
+Verify redistribution rights, download integrity and compatibility with the target release
+before publishing. The tool checks structure only. The empty bundled catalog is not a
+production source and cannot overwrite the remote object.
+
+```bash
+node tools/japanese-catalog.cjs reviewed.json expected.json
+node tools/japanese-catalog.cjs reviewed.json --publish
+curl -fsS https://dl.megulit.com/japanese-data.json -o served.json
+cmp expected.json served.json
+```
+
+Run the comparison only after a successful download. Publishing uses the mirror's Wrangler
+account and replaces the entire `megulit-downloads/japanese-data.json` object. To roll back,
+republish the previous reviewed manifest. Clients can cache a successful response for six hours.
 
 ## 3. Website (Worker with static assets)
 
@@ -142,6 +169,20 @@ and replace the `sha256-...` value in `_headers`.
 
 The order lives in `downloadSources()` in `site/public/assets/js/core.mjs` and is covered by
 `validation/site-mirror.test.cjs`.
+
+The hero's download button only scrolls down to the download section. There the button opens a list of builds right
+underneath itself (`site/public/assets/js/dlpick.js`): **Windows 11 / 10** (the link above), **macOS · Apple silicon**
+(ARM64) and **macOS · Intel**. The macOS links come from the optional `macos` object in `latest.json`:
+
+```json
+"macos": { "arm64": { "name", "size", "sha256", "url" }, "intel": { ... }, "install": { "url" } }
+```
+
+Only `https://` URLs are used. Without `macos` (older data, or a version with no Mac build) both macOS rows show as
+unavailable. The visitor's own build gets one "recommended" note; on a Mac the chip comes from the browser's
+architecture hint or WebGL renderer, and when it cannot be told Apple silicon is recommended and the list says where to
+look it up. Covered by
+`validation/site-download-picker.test.cjs`.
 
 ## 5. Rebuilding assets
 

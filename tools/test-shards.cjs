@@ -3,14 +3,25 @@
 /* Splits validation/*.test.cjs into CI shards of similar duration. tools/test-timings.json holds each file's
    recorded milliseconds (from tools/test-file-times.mjs); a file without a record counts as the median. Files go,
    longest first, to the shard with the least total so far, so every file lands in exactly one shard.
+   CI runs the whole suite in FULL_SHARDS shards on pushes to main, tags and manual runs. A pull request runs only the
+   tests its change reaches (tools/changed-tests.cjs) in as many shards as their recorded time needs at SHARD_TARGET_MS
+   each, at most FULL_SHARDS, and none when nothing is selected (--matrix).
    Usage: node tools/test-shards.cjs <shard> <count> [parallelism]  prints that shard's files, one per line
           node tools/test-shards.cjs --plan <shard> <count> [parallelism]  prints JSON lanes {replay,browser,standard}
           node tools/test-shards.cjs --report <count>  prints each shard's predicted minutes
+          node tools/test-shards.cjs --matrix  prints the CI matrix as JSON {shard:[1..n],files:[...]|null}; files is
+            null when the whole suite runs
           node tools/test-shards.cjs --update <times.json>...  replaces the timings with the median of the recorded ones
-          (tools/refresh-test-timings.cjs downloads the CI artifacts of recent green runs and runs --update on them) */
+          (tools/refresh-test-timings.cjs downloads the CI artifacts of recent green runs and runs --update on them)
+   --files <list> (with any of the above but --update) limits the suite to the test files of <list>, one per line, as
+   tools/changed-tests.cjs --out writes it. */
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const timingsFile = path.join(root, 'tools', 'test-timings.json');
+/* The CI shard count of a full run; tools/refresh-test-timings.cjs and the tests read it from here. */
+const FULL_SHARDS = 8;
+/* A pull request gets one shard per this much recorded test time. */
+const SHARD_TARGET_MS = 12 * 60000;
 const REPLAY_TEST = 'validation/games-regression.test.cjs';
 const BROWSER_TEST_RE = /\bstartEdge\s*\(|require\([^)\r\n(]*cardinal\/cdp|--headless=new/;
 const NON_BROWSER_MOCKS = new Set([
@@ -21,6 +32,28 @@ const NON_BROWSER_MOCKS = new Set([
 
 function testFiles() {
   return fs.readdirSync(path.join(root, 'validation')).filter(n => n.endsWith('.test.cjs')).sort().map(n => 'validation/' + n);
+}
+
+function readFileList(file) {
+  return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).map(f => f.trim().replace(/\\/g, '/')).filter(Boolean);
+}
+
+/* The files of the suite that the list names; the whole suite without a list. */
+function scopeFiles(files, list) {
+  if (!list) return files;
+  const wanted = new Set(list);
+  return files.filter(f => wanted.has(f));
+}
+
+/* The CI tests matrix. selected is null for the whole suite, else the selected test files: a selection that covers the
+   whole suite runs as a full run. Each shard gets about SHARD_TARGET_MS of recorded time. */
+function ciMatrix(files, timings, selected = null) {
+  const range = n => Array.from({ length: n }, (_, i) => i + 1);
+  const scoped = scopeFiles(files, selected);
+  if (scoped.length === files.length) return { shard: range(FULL_SHARDS), files: null };
+  if (!scoped.length) return { shard: [], files: [] };
+  const total = shardPlan(scoped, timings, 1)[0].total;
+  return { shard: range(Math.min(FULL_SHARDS, Math.max(1, Math.ceil(total / SHARD_TARGET_MS)))), files: scoped };
 }
 
 function readTimings(file = timingsFile) {
@@ -152,18 +185,31 @@ function shards(files, timings, count, parallelism = 1, options) {
   return shardPlan(files, timings, count, parallelism, options).map(({ total, files: list }) => ({ total, files: list }));
 }
 
-module.exports = { shards, shardPlan, testFiles, readTimings, mergeTimings, writeTimings, median, isBrowserTest, detectBrowserFiles };
+module.exports = {
+  FULL_SHARDS, SHARD_TARGET_MS, shards, shardPlan, ciMatrix, testFiles, readFileList, readTimings, mergeTimings,
+  writeTimings, median, isBrowserTest, detectBrowserFiles,
+};
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  if (args[0] === '--update') {
+  const at = args.indexOf('--files');
+  let selected = null;
+  if (at >= 0) {
+    if (args[0] === '--update' || !args[at + 1]) { console.error('usage: --files <list> needs a file and does not go with --update'); process.exit(2); }
+    selected = readFileList(path.resolve(args[at + 1]));
+    args.splice(at, 2);
+  }
+  const suite = () => scopeFiles(testFiles(), selected);
+  if (args[0] === '--matrix') {
+    console.log(JSON.stringify(ciMatrix(testFiles(), readTimings(), selected)));
+  } else if (args[0] === '--update') {
     const kept = mergeTimings(args.slice(1).map(f => readTimings(path.resolve(f))));
     writeTimings(kept);
     console.log('recorded ' + Object.keys(kept).length + ' of ' + testFiles().length + ' test files');
   } else if (args[0] === '--report') {
     const count = Number(args[1]);
     if (!Number.isInteger(count) || count < 1) { console.error('usage: node tools/test-shards.cjs --report <count>'); process.exit(2); }
-    shards(testFiles(), readTimings(), count).forEach((s, i) =>
+    shards(suite(), readTimings(), count).forEach((s, i) =>
       console.log('shard ' + (i + 1) + '/' + count + ': ' + (s.total / 60000).toFixed(1) + ' min, ' + s.files.length + ' files'));
   } else if (args[0] === '--plan') {
     const index = Number(args[1]), count = Number(args[2]), parallelism = Number(args[3] ?? 1);
@@ -171,7 +217,7 @@ if (require.main === module) {
         !Number.isSafeInteger(parallelism) || parallelism < 1) {
       console.error('usage: node tools/test-shards.cjs --plan <shard 1..count> <count> [parallelism]'); process.exit(2);
     }
-    const s = shardPlan(testFiles(), readTimings(), count, parallelism)[index - 1];
+    const s = shardPlan(suite(), readTimings(), count, parallelism)[index - 1];
     console.log(JSON.stringify({ replay: s.replay, browser: s.browser, standard: s.standard }));
   } else {
     const index = Number(args[0]), count = Number(args[1]), parallelism = Number(args[2] ?? 1);
@@ -179,6 +225,6 @@ if (require.main === module) {
         !Number.isSafeInteger(parallelism) || parallelism < 1) {
       console.error('usage: node tools/test-shards.cjs <shard 1..count> <count> [parallelism]'); process.exit(2);
     }
-    for (const f of shards(testFiles(), readTimings(), count, parallelism)[index - 1].files) console.log(f);
+    for (const f of shards(suite(), readTimings(), count, parallelism)[index - 1].files) console.log(f);
   }
 }

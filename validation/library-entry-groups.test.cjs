@@ -240,13 +240,14 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   for (const area of [main, side, recent, folder(all) + ' [data-open-game]', folder(dynamic) + ' [data-open-game]']) {
     assert.deepEqual(await ids(area), ['first'], area);
   }
-  for (const [kind, count] of [['gal', '1'], ['otome', '0'], ['all', '1']]) {
-    await evaluate(`(()=>{const select=document.querySelector('.lm-scope');select.value='${kind}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1})()`);
-    assert.equal(await evaluate("document.querySelector('.lm-side-count').textContent"), count, kind);
+  await click('.lm-scope');
+  for (const key of ['all', 'gal']) {
+    assert.equal(await evaluate(`document.querySelector('.lm-menu [data-menu="${key}"] small')?.textContent`), '1', key);
   }
+  await click('.lm-scope');
   await click('.field-search .lf-toggle');
   for (const [facet, key] of [['source', 'steam'], ['source', 'folder']]) {
-    assert.equal(await evaluate(`document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"] small')?.textContent`), '1', key);
+    assert.equal(await evaluate(`document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')?.dataset.count`), '1', key + '（2026-12-15 起筛选里不显示计数，数字在 data-count 上）');
   }
   await click('.field-search .lf-toggle');
   await evaluate(`import('./library-manage.js').then(m=>{window.unregisterDetail=m.registerLibraryDetail({canShow:one=>one.type==='game',
@@ -257,7 +258,8 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   assert.equal(await evaluate(`document.querySelector('${side}')?.getAttribute('aria-current')`), 'true');
   await click('[data-nav-step="-1"]'); await detail('first');
   await click('[data-nav-step="1"]'); await detail('second');
-  await click('.lm-side [data-home]');
+  const back = () => evaluate("document.querySelector('.lm-detail').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape', bubbles:true}))");
+  await back();
   await click(folder(manual) + ' [data-open-folder]');
   assert.deepEqual(await ids(main), ['second']);
   const menu = (action, sub) => evaluate(`(() => {
@@ -272,7 +274,7 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   assert.deepEqual(actions, [{ action: 'library_open_directory', item: 'game:second' },
     { action: 'library_set_status', items: ['game:second'], status: 'finished' }]);
   await click(main); await detail('second');
-  await click('.lm-side [data-home]');
+  await back();
   await evaluate(`(()=>{const input=document.querySelector('#game-search');input.value='Blue sky';input.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   await until(`!document.querySelector('.lm-shelf') && !!document.querySelector('${side}')`, '副本别名搜索');
   assert.deepEqual(await ids(side), ['first']);

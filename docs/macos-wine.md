@@ -1,9 +1,23 @@
 # 在 macOS 上用 MeguLit 阅读 Wine 游戏
 
+## 安装与发布正式版
+
+用户按随包的[中英日安装说明](../tools/macos/MeguLit-macOS-Install.md)选择架构并核对摘要。正式版使用独立的 `MeguLit.app` 和数据目录，升级时退出应用后手动替换，Mac 不安装 Windows 更新包
+
+维护者发布正式版时，`macos.yml` 在推送 `vX.Y.Z` 标签后构建两种架构，验证解压后的临时签名并做隔离自检，等待对应的公开正式 Release 最多 15 分钟。其他 `v*` 标签只运行检查
+
+推送标签触发的运行即使重跑也不带 `--clobber`。上传失败或只传了部分资产时，确认已有正式 Release 和标签提交无误，在 GitHub Actions 的 macOS 工作流中用 **Run workflow** 填写 `tag`，或执行以下命令（将示例版本换成目标版本）
+
+```sh
+gh workflow run macos.yml --ref main -f tag=v1.4.44
+```
+
+只有这种手动补传会替换同名的两个 macOS ZIP、安装说明和校验清单。留空 `tag` 只运行检查。镜像每 10 分钟最多同步一个 Mac 文件，四个新文件通常需要四轮。确认 `latest.json` 中的 `macos` 包含两个架构和安装说明后再检查下载
+
 ## 安装开发测试包
 
-1. 在对应提交的 GitHub Actions **macOS developer app** 作业里下载测试工件。Apple 芯片选 `MeguLit-Dev-ARM64`，Intel 选 `MeguLit-Dev-X64`。解开工件和其中的 `MeguLit-Dev.zip`，把 `MeguLit Dev.app` 放到固定位置
-2. 用 Finder 打开应用。这是未签名、未经公证的测试构建。请核对仓库及提交，按所在设备的应用运行策略使用。窗口、翻译设置和学习数据由 Mac 主程序管理
+1. 在对应提交的 GitHub Actions **macOS** 作业里下载测试工件。Apple 芯片选 `MeguLit-Dev-ARM64`，Intel 选 `MeguLit-Dev-X64`。解开工件和其中的 `MeguLit-Dev.zip`，把 `MeguLit Dev.app` 放到固定位置
+2. 用 Finder 打开应用。这是临时签名、未经公证的测试构建。请核对仓库及提交，按所在设备的应用运行策略使用。窗口、翻译设置和学习数据由 Mac 主程序管理
 3. 用平常的 Wine 或 CrossOver 启动游戏，进入有台词的画面。测试应用自带 Windows 桥、原生 Node、Vision 助手、钥匙串助手、Python、分词器和词典。游戏使用玩家现有的 bottle 和 Wine 运行器
 
 ## 选择阅读层窗口

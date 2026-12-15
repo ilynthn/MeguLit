@@ -446,7 +446,7 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 之后每次启动会自动检查更新，只换程序文件，游戏库、学习记录和设置都保留
 
-需要 Windows 10 / 11 x64 和 Microsoft Edge WebView2 Runtime
+需要 Windows 11 / 10 x64 和 Microsoft Edge WebView2 Runtime
 
 <br>
 
@@ -818,7 +818,7 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 2. Choose an install folder and shortcuts, then click *Install* to download the runtime components (about 565 MB, including the furigana dictionaries and AivisSpeech voice engine). Setup installs the Microsoft Visual C++ x64 Runtime if needed
 3. Choose your game folder, pick a game and press *Launch*. Play in **windowed mode**. Press <kbd>Alt</kbd> + <kbd>T</kbd> for the menu
 
-The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 and the WebView2 Runtime. MeguLit updates itself; only program files are replaced.
+The game's story text must be the original Japanese. Needs Windows 11 / 10 x64 and the WebView2 Runtime. MeguLit updates itself; only program files are replaced.
 
 ### The Seed and the QQ group
 
@@ -1038,7 +1038,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 2. インストール先とショートカットを選んで「インストール」を押すと、コンポーネント（約 565 MB）のダウンロードが始まります。必要に応じて Microsoft Visual C++ x64 ランタイムもインストールします
 3. ゲームフォルダを選び、作品を選んで「ゲーム起動」。**ウィンドウモード**で遊んでください。<kbd>Alt</kbd> + <kbd>T</kbd> でメニュー
 
-シナリオ本文は日本語原文である必要があります。Windows 10 / 11 x64 と WebView2 Runtime が必要です。アップデートは自動で、プログラムだけを置き換えます
+シナリオ本文は日本語原文である必要があります。Windows 11 / 10 x64 と WebView2 Runtime が必要です。アップデートは自動で、プログラムだけを置き換えます
 
 ### The Seed と QQ グループ
 

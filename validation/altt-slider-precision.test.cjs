@@ -7,24 +7,13 @@
    - dragging a 外观 slider previews live without drawing the panel picture again on every move: no long tasks while the pointer is
      held, the picture is drawn once after it is let go;
    - the 背景图 surface is opaque: the game behind does not show through it, and nothing dark is drawn outside its rounded corners;
-   - the pages share one row grid: switches in one right-aligned column, one row of sub-tabs, value boxes on one right edge, the
+   - the pages share one row grid: paired switches on the left, one row of sub-tabs, value boxes on one right edge, the
      记录 shortcut on one line; the header keeps the save state on its own line and 教程 / × on one centre line. */
-const {openAppPage}=require('./helpers/edge-page-ready.cjs');
+const {withReader,openMenu,waitFor,hasEdge,menu}=require('./helpers/altt-reader.cjs');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const http=require('node:http');
-const os=require('node:os');
-const path=require('node:path');
 const zlib=require('node:zlib');
 const test=require('node:test');
 const {setTimeout:sleep}=require('node:timers/promises');
-const {startEdge}=require('./library-views-perf.cjs');
-
-const web=path.join(__dirname,'..','web');
-const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
-const menu='.megulit-cn-dialog[open]';
-const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
- 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 const TWO=/^-?\d+(\.\d{1,2})?$/;
 
 /* a PNG data URL: a bright diagonal gradient with fine detail, like a home picture */
@@ -37,70 +26,6 @@ function picture(w,h){
  const chunk=(type,data)=>{const len=Buffer.alloc(4);len.writeUInt32BE(data.length);const td=Buffer.concat([Buffer.from(type),data]);const c=Buffer.alloc(4);c.writeUInt32BE(crc(td));return Buffer.concat([len,td,c]);};
  const ih=Buffer.alloc(13);ih.writeUInt32BE(w);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=2;
  return 'data:image/png;base64,'+Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ih),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]).toString('base64');
-}
-
-function readerStub(fixture){
- return `<script>(${function({state,home}){
-  localStorage.clear();
-  window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
-   if(cmd!=='service')return null;
-   const {action,message}=args.request;
-   if(action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
-   if(action==='ui_state')return state;
-   if(action==='reader_bootstrap')return {engines:[],native:{}};
-   if(action==='reader_message'){
-    if(message.type==='v4'){const result=message.action==='backgroundGet'?{image:message.args.slot==='game'?'':home}:{};return {replies:[{method:'v4Deliver',args:[message.id,result,'']}]};}
-    return {replies:[]};
-   }
-   return {};
-  }};
- }.toString()})(${JSON.stringify(fixture)});</script>`;
-}
-
-async function waitFor(cdp,condition,timeout=8000){
- const deadline=performance.now()+timeout;
- do{if(await cdp.evaluate(condition).catch(()=>false))return;await sleep(50);}while(performance.now()<deadline);
- assert.fail(`${condition} did not become true`);
-}
-
-async function withReader(run){
- const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-altt-precision-'));
- let fixture,cdp,page=0;
- const server=http.createServer((req,res)=>{
-  const rel=decodeURIComponent(new URL(req.url,'http://localhost').pathname),file=path.join(web,rel);
-  if(!file.startsWith(web+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
-  const content=fs.readFileSync(file);
-  res.writeHead(200,{'content-type':types[path.extname(file)]||'application/octet-stream'});
-  res.end(rel==='/reader/index.html'?String(content).replace('<head>','<head>'+readerStub(fixture)):content);
- });
- try{
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  cdp=await startEdge(path.join(temp,'edge'));
-  async function load({home,panels={},surfaces={}}){
-   fixture={home,state:{'megulit-menu-background':JSON.stringify({panels,surfaces})}};
-   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false,screenWidth:1366,screenHeight:768});
-   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-   await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html?fixture=${++page}`);
-   await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
-    b.galLayout({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});})()`);
-   if(home)await waitFor(cdp,`getComputedStyle(document.documentElement).getPropertyValue('--megulit-menu-image').startsWith('url(')`,15000);
-  }
-  await run(cdp,load);
- }finally{
-  await cdp?.stop();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
-  try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch(error){if(!['EBUSY','EPERM','ENOTEMPTY'].includes(error?.code))throw error;}
- }
-}
-
-async function openMenu(cdp,tab){
- if(!await cdp.evaluate(`!!document.querySelector('${menu}')`)){
-  await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
-  await waitFor(cdp,`!!document.querySelector('${menu} [data-menu-key=misc]')`);
-  await waitFor(cdp,`(()=>{const d=document.querySelector('${menu}');return d&&d.style.opacity!=='0'&&!d.classList.contains('megulit-menu-enter');})()`);
- }
- await cdp.evaluate(`document.querySelector('${menu} [data-menu-key=${tab}]').click()`);
- await waitFor(cdp,`!!document.querySelector('${menu} [data-menu-category=${tab}]')?.checkVisibility()`);
- await sleep(400);
 }
 
 /* the centre of a slider's track at fraction f, scrolled into view */
@@ -199,28 +124,35 @@ test('the 背景图 surface is opaque and draws nothing outside its rounded corn
 test('Alt+T pages share one row grid and the header keeps its parts apart',{skip:!hasEdge,timeout:180000},async()=>{
  await withReader(async(cdp,load)=>{
   await load({home:picture(1200,700),panels:{menu:{blur:0,dim:0,saturate:100,alpha:76}},surfaces:{menu:'image'}});
-  /* 文字: the four layout switches are one right-aligned column of equal rows; the sub-tabs are one row */
+  /* Each short switch leads its label. Two equal columns share the same grid on 文字 and 记录. */
   await openMenu(cdp,'text');
-  const text=await cdp.evaluate(`(()=>{const c=document.querySelector('${menu} .megulit-menu-content'),cr=c.getBoundingClientRect(),right=cr.right-parseFloat(getComputedStyle(c).paddingRight)-(c.offsetWidth-c.clientWidth);
-   const rows=['galTranslationInline','galAutoScale','galJapaneseOneLine','galTranslationAutoShrink'].map(n=>{const i=document.querySelector('${menu} [name='+n+']'),l=i.closest('label'),a=i.getBoundingClientRect(),b=l.getBoundingClientRect();return {right:Math.round(a.right),left:Math.round(b.left),h:Math.round(b.height),parent:l.parentElement===document.querySelector('${menu} [name=galTranslationInline]').closest('label').parentElement};});
-   const tabs=[...document.querySelectorAll('${menu} [data-menu-category=text] .mg-subtabs>button')].filter(b=>b.checkVisibility()).map(b=>Math.round(b.getBoundingClientRect().top));
-   return {right:Math.round(right),rows,tabs:[...new Set(tabs)]};})()`);
-  for(const row of text.rows){
-   assert.ok(Math.abs(row.right-text.right)<=1,`文字: every switch sits on the content's right edge: ${JSON.stringify(text)}`);
-   assert.ok(row.h>=40&&row.h<=44,`文字: switch rows are one height: ${JSON.stringify(text.rows)}`);
-   assert.ok(row.parent,`文字: the four switches are one group: ${JSON.stringify(text.rows)}`);
+  const text=await cdp.evaluate(`(()=>{
+   const d=document.querySelector('${menu}'),rect=n=>n.getBoundingClientRect();
+   const rows=['galTranslationInline','galJapaneseOneLine','galAutoScale','galTranslationAutoShrink'].map(name=>{
+    const i=d.querySelector('[name='+name+']'),l=i.closest('label'),r=rect(l),g=rect(l.parentElement);
+    return {x:r.left-g.left,y:r.top,w:r.width,h:r.height,area:g.width,switchX:rect(i).left-r.left};
+   });
+   const bar=d.querySelector('[data-ac-id=text]');
+   return {rows,tops:[...new Set([...bar.children].map(b=>rect(b).top))],overflow:bar.scrollWidth-bar.clientWidth};
+  })()`);
+  for(const [i,row] of text.rows.entries()){
+   assert.ok(Math.abs(row.switchX)<1&&row.h>=40,'the switch leads its clickable label');
+   assert.ok(Math.abs(2*row.w+12-row.area)<1,'two equal cells with a 12px gutter');
+   assert.ok(Math.abs(row.x-(i%2)*(row.w+12))<1,'each column starts on the grid');
+   assert.equal(row.y,text.rows[i-i%2].y,'paired switches line up');
   }
-  assert.equal(new Set(text.rows.map(r=>r.left)).size,1,`文字: the switch labels start on one line: ${JSON.stringify(text.rows)}`);
-  assert.equal(text.tabs.length,1,`文字: the sub-tabs are one row: ${JSON.stringify(text.tabs)}`);
-  /* 记录: the toggles are one column on the same edge, the value boxes end there too, the shortcut row is one line */
+  assert.ok(text.rows[2].y>text.rows[0].y);
+  assert.equal(text.tops.length,1,'one row of sub-tabs');
+  assert.ok(text.overflow<=1,'all Chinese sub-tabs fit at the default width');
+  /* 记录 keeps the same two columns, aligned value boxes and one-line shortcut. */
   await openMenu(cdp,'log');
   const log=await cdp.evaluate(`(()=>{const c=document.querySelector('${menu} .megulit-menu-content'),cr=c.getBoundingClientRect(),right=Math.round(cr.right-parseFloat(getComputedStyle(c).paddingRight)-(c.offsetWidth-c.clientWidth));
    const s=document.querySelector('${menu} .megulit-log-settings');
-   const toggles=[...s.querySelectorAll('.megulit-log-toggles input[type=checkbox]')].map(i=>Math.round(i.getBoundingClientRect().right));
+   const toggles=[...s.querySelectorAll('.megulit-log-toggles input[type=checkbox]')].map(i=>Math.round(i.getBoundingClientRect().left-s.getBoundingClientRect().left));
    const outputs=[...s.querySelectorAll('.megulit-log-row>output')].map(o=>{const r=o.getBoundingClientRect();return {right:Math.round(r.right),w:Math.round(r.width)};});
    const hk=s.querySelector('.megulit-log-hotkey').closest('.megulit-log-row').getBoundingClientRect();
-   return {right,toggles:[...new Set(toggles)],outputs,hotkeyRow:Math.round(hk.height),max:[...s.querySelectorAll('select')].pop().selectedOptions[0].textContent};})()`);
-  assert.deepEqual(log.toggles,[log.right],`记录: the switches are one column on the right edge: ${JSON.stringify(log)}`);
+   return {right,width:s.getBoundingClientRect().width,toggles:[...new Set(toggles)],outputs,hotkeyRow:Math.round(hk.height),max:[...s.querySelectorAll('select')].pop().selectedOptions[0].textContent};})()`);
+  assert.deepEqual(log.toggles,[0,Math.round((log.width+12)/2)],`记录: the switches occupy two columns: ${JSON.stringify(log)}`);
   for(const o of log.outputs)assert.equal(o.right,log.right,`记录: the value boxes end on the right edge: ${JSON.stringify(log.outputs)}`);
   assert.equal(new Set(log.outputs.map(o=>o.w)).size,1,`记录: the value boxes are one width: ${JSON.stringify(log.outputs)}`);
   assert.ok(log.hotkeyRow<=44,`记录: the shortcut row is one line: ${log.hotkeyRow}px`);
@@ -228,9 +160,9 @@ test('Alt+T pages share one row grid and the header keeps its parts apart',{skip
   await openMenu(cdp,'misc');
   const look=await cdp.evaluate(`[...document.querySelectorAll('${menu} [data-menu-category=misc] .megulit-look-num')].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {right:Math.round(r.right),w:Math.round(r.width)};})`);
   for(const n of look)assert.deepEqual(n,{right:log.right,w:log.outputs[0].w},`外观 and 记录 share the value column: ${JSON.stringify({look,log:log.outputs[0]})}`);
-  /* header: the save state on its own line; 教程 and × on one centre line inside the header; the save button is a capsule */
+  /* header: the save state on its own line under the bound game (2026-12-15); 教程 and × on one centre line inside the header; the save button is a capsule */
   const head=await cdp.evaluate(`(()=>{const d=document.querySelector('${menu}'),r=e=>e.getBoundingClientRect(),h=r(d.querySelector('.megulit-menu-header')),t=d.querySelector('.megulit-menu-header h3'),s=r(t.querySelector('[data-calibration-current]'));
-   const range=document.createRange();range.selectNodeContents(t);const title=[...range.getClientRects()][0];
+   const title=r(t.querySelector('[data-menu-game]'));
    const tour=r(d.querySelector('#mg-menu-tour')),close=r(d.querySelector('.megulit-menu-close')),save=d.querySelector('footer button[type=submit]');
    return {statusTop:s.top,titleBottom:title.bottom,tourMid:tour.top+tour.height/2,closeMid:close.top+close.height/2,buttonsBottom:Math.max(tour.bottom,close.bottom),headerBottom:h.bottom,contentTop:r(d.querySelector('.megulit-menu-content')).top,
     saveRadius:parseFloat(getComputedStyle(save).borderTopLeftRadius),saveHeight:r(save).height,status:t.querySelector('[data-calibration-current]').textContent};})()`);

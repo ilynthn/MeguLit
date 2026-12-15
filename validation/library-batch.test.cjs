@@ -82,7 +82,7 @@ test('作品库：左栏 Shift 连选跳过折叠组，折叠后不可见的条�
   const { edge, until, hidden } = await openLibrary(t, { folders: true });
   await until(`${grid}==='game-a,game-b,game-c,novel-solo' && document.querySelectorAll('.lm-group[data-droppable]').length===3`, '三个收藏夹');
   /* 主区只看书，让游戏只在左栏的收藏夹里出现。 */
-  await edge.evaluate(`(()=>{${calm}const s=document.querySelector('.lm-scope');s.value='books';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+  await edge.evaluate(`(()=>{${calm}document.querySelector('.lm-scope').click();document.querySelector('.lm-menu [data-menu=novel]').click();document.querySelector('.lm-scope').click();return 1;})()`);
   await until(`${grid}==='novel-solo'`, '主区只剩一本书');
   const side = id => `document.querySelector('.lm-group[data-droppable] [data-drag="game:game-${id}"]')`;
   const click = (id, modifier) => edge.evaluate(`${side(id)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,${modifier}:true}))`);

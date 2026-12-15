@@ -43,7 +43,14 @@
   if(/HOTKEY_CONFLICT/.test(m)){const other=error&&error.other||(/HOTKEY_CONFLICT:(\w+)/.exec(m)||[])[1];return w(lang,'conflict',{a:H.actionName(other,lang)||'?'});}
   if(/HOTKEY_RESERVED/.test(m))return w(lang,'reserved');if(/HOTKEY_MODIFIER/.test(m))return w(lang,'modifier');if(/HOTKEY_INVALID/.test(m))return w(lang,'invalid');return w(lang,'failed');}
  /* the key row under the Alt+T menu title: every action with its current key, read from MeguHotkeys */
- function hintRow(lang,extra){const l=L(lang);const parts=H.ACTIONS.filter(a=>H.get(a)).map(a=>'<span data-no-i18n=""><kbd>'+esc(H.display(a,l))+'</kbd>'+esc(H.actionName(a,l))+'</span>');
+ const shortHints={
+  en:{bind:'Bind game',menu:'Menu',cover:'Toggle inline',log:'Log',follow:'Reset position'},
+  ja:{bind:'ゲーム連携',menu:'メニュー',cover:'埋め込み切替',log:'ログ',follow:'位置を戻す'}
+ };
+ function hintRow(lang,extra){const l=L(lang);const parts=H.ACTIONS.filter(a=>H.get(a)).map(a=>{
+   const full=H.actionName(a,l),hint=shortHints[l]?.[a]||full;
+   return '<span data-no-i18n="" title="'+esc(full)+'"><kbd>'+esc(H.display(a,l))+'</kbd>'+esc(hint)+'</span>';
+  });
   for(const x of extra||[])parts.push('<span>'+esc(x)+'</span>');return parts.join('');}
 
  function mountPanel(host,opts){
@@ -54,7 +61,7 @@
   function paint(){
    const l=lang();
    box.innerHTML='<p class="megu-hotkeys-note">'+esc(w(l,'note'))+'</p>'+H.ACTIONS.map(a=>{const v=bindings[a];
-    return '<div class="megu-hotkeys-row" data-action="'+a+'"><div class="megu-hotkeys-name"><b>'+esc(H.actionName(a,l))+'</b><small>'+esc(w(l,H.SCOPE[a]==='game'?'scopeGame':'scopeGlobal'))+' · '+esc(w(l,'defaultIs',{k:H.label(H.DEFAULTS[a],l)}))+'</small></div>'+
+    return '<div class="megu-hotkeys-row" data-action="'+a+'"><div class="megu-hotkeys-name"><b>'+esc(H.actionName(a,l))+'</b><small><span class="megu-hotkeys-scope">'+esc(w(l,H.SCOPE[a]==='game'?'scopeGame':'scopeGlobal'))+' · </span>'+esc(w(l,'defaultIs',{k:H.label(H.DEFAULTS[a],l)}))+'</small></div>'+
      '<button type="button" class="megu-hotkeys-key" data-record="'+a+'" aria-label="'+esc(H.actionName(a,l))+'"'+(v?'':' data-off=""')+'>'+(v?'<span class="megu-hotkeys-k">'+esc(H.label(v,l))+'</span>':esc(w(l,'off')))+'</button>'+
      '<button type="button" class="megu-hotkeys-small" data-clear="'+a+'"'+(v?'':' disabled')+'>'+esc(w(l,'clear'))+'</button>'+
      '<button type="button" class="megu-hotkeys-small" data-reset="'+a+'"'+(v===H.DEFAULTS[a]?' disabled':'')+'>'+esc(w(l,'reset'))+'</button>'+
