@@ -56,6 +56,9 @@ for(const[key,zh,en,ja]of [
   '翻訳を太字'],['japaneseOutline','日文描边','Japanese outline','日本語の縁取り'],['chineseOutline','译文描边','Translation outline','翻訳の縁取り'],['rubyOutline','注音描边','Furigana outline',
   'ふりがなの縁取り'],['autoScale','随游戏窗口缩放','Scale with game window','ゲーム画面に合わせて拡縮'],['textGradient','未读文字渐变','Unread text gradient','未読文字のグラデーション'],['readTextGradient',
   '已读文字渐变','Read text gradient','既読文字のグラデーション']])bool('text',key,zh,en,ja);
+bool('text','translationBlur','译文模糊（悬停显示）','Blur translations until hovered','訳文をぼかす（マウスを重ねて表示）');
+for(const [key,labels] of Object.entries(require('../core/game-profile.js').textLayerLabels))
+ num('text',key,...labels,...require('../core/profiles/domains.cjs').localTextRanges[key],.01);
 for(const[key,zh,en,ja,min,max,step]of [
  ['typewriterSpeed','逐字显示速度','Typewriter speed','文字送り速度',5,120,1],['japaneseSize','日文字号','Japanese size','日本語のサイズ',14,60,1],['translationSize','译文字号','Translation size',
   '翻訳のサイズ',12,60,1],['rubyScale','注音大小','Furigana size','ふりがなのサイズ',.2,.85,.01],['rubyOffsetX','注音横向偏移','Furigana horizontal offset','ふりがなの左右位置',-40,40,1],['rubyOffsetY',
