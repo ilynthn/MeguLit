@@ -163,8 +163,12 @@ class Settings{
   }else if(nativeScopes.has(scope))atomic(this.file('native-preferences.json'),{...readJSON(this.file('native-preferences.json')),...next});
   else if(v4Scopes.has(scope))atomic(this.file('v4-preferences.json'),{...readJSON(this.file('v4-preferences.json')),...cleanV4(next)});
   else if(['translation','dictionary'].includes(scope)){
-    const cleaned=cleanPreferences(next);atomic(this.file('preferences.json'),{...readJSON(this.file('preferences.json')),...cleaned});
-    if(scope==='translation'){const profiles=readJSON(this.file('translation-profiles.json'));profiles[next.provider]=Object.fromEntries(['baseUrl','model','region','deeplTier'].filter(key=>Object.hasOwn(cleaned,key)).map(key=>[key,cleaned[key]]));atomic(this.file('translation-profiles.json'),profiles);}
+    const previous=readJSON(this.file('preferences.json')),cleaned=cleanPreferences(next);
+    // The initial Google row is a display default. Saving a dictionary or
+    // an unrelated toggle is not a choice to upload missing dialogue.
+    if(!previous.provider&&(scope!=='translation'||!Object.hasOwn(values,'provider')))delete cleaned.provider;
+    atomic(this.file('preferences.json'),{...previous,...cleaned});
+    if(scope==='translation'&&cleaned.provider){const profiles=readJSON(this.file('translation-profiles.json'));profiles[next.provider]=Object.fromEntries(['baseUrl','model','region','deeplTier'].filter(key=>Object.hasOwn(cleaned,key)).map(key=>[key,cleaned[key]]));atomic(this.file('translation-profiles.json'),profiles);}
   }
   else if(scope==='background'||scope==='panels'){
     const ui=this.ui(),name=scope==='background'?'background':'menu-background',text=JSON.stringify(next);
@@ -188,6 +192,30 @@ class Settings{
   /* the contribution switch is the player's decision: written only when it was changed here (an untouched switch must not decide for them) */
   if(scope==='library'&&Object.hasOwn(values,'adapterContrib')&&(c=>c.decided||(next.adapterContrib===true)!==c.enabled)(require('./adapter-contrib.cjs').consentState(this.root)))require('./adapter-contrib.cjs').setConsent(this.root,next.adapterContrib===true,{source:'settings'});
   return this.get(profile);
+ }
+ translationSnapshot(){
+  return ['preferences.json','translation-profiles.json'].map(name=>{
+   const file=this.file(name);
+   if(!fs.existsSync(file))return null;
+   libraryForSave(file);
+   return fs.readFileSync(file,'utf8');
+  });
+ }
+ commitTranslation(snapshot,values){
+  // Trial and download may take minutes. Do not overwrite a newer settings
+  // change, and restore both existing files if a later write fails.
+  if(!this.translationSnapshot().every((text,i)=>text===snapshot[i]))throw Error('MODEL_SETTINGS_CHANGED');
+  try{this.save({scope:'translation',values});}
+  catch(error){
+   for(const [i,name] of ['preferences.json','translation-profiles.json'].entries()){
+    const file=this.file(name),text=snapshot[i];
+    if(text==null){if(fs.existsSync(file))fs.unlinkSync(file);continue;}
+    if(fs.existsSync(file)&&fs.readFileSync(file,'utf8')===text)continue;
+    const tmp=file+'.'+require('node:crypto').randomUUID()+'.tmp';
+    fs.writeFileSync(tmp,text,{flag:'wx'});fs.renameSync(tmp,file);
+   }
+   throw error;
+  }
  }
  saveKey({provider,baseUrl,apiKey}){
   if(typeof apiKey!=='string'||!apiKey.trim()||apiKey.length>10000||/[\r\n]/.test(apiKey))throw Error('SETTINGS_INVALID_KEY');

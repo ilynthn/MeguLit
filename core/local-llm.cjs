@@ -32,7 +32,7 @@ class LocalLlm{
   if(this.job?.state==='downloading')return this.status();
   const controller=new AbortController(),job={state:'downloading',received:0,total:RUNTIME.size,error:'',controller};this.job=job;
   const zip=path.join(this.root,'runtime',RUNTIME.file),stage=this.dir+'.new';
-  (async()=>{try{
+  job.work=(async()=>{try{
     fs.mkdirSync(path.dirname(zip),{recursive:true});
     /* v1.1.4 (user: download speed is the big problem): mainland China lists the GitHub mirrors from setup/runtime.json
        first, like the runtime packs. 2026-11-19: core/fast-download.cjs measures them all at once and pulls the fast ones

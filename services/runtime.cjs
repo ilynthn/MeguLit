@@ -212,6 +212,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     return this.reader.attach(request);}
    case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
    case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);
+   case 'study_model':return (this.studyModel??=new(require('./study-model.cjs').Deployment)(this)).request(request);
    case 'model_status':return {...this.models().status(),runtime:this.local().status()};
    /* 2026-11-29 what the 模型名 field offers for a model on this computer (core/local-models.cjs): MeguLit's own llama-server (Sakura,
       llama.cpp) needs no name and says which file it runs; Ollama, LM Studio or a server of the user's own list theirs */
@@ -233,10 +234,11 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     const profile=await advisor.detect({fresh:request.fresh===true,root:this.root});
     /* the memory MeguLit's own llama-server holds counts as free: it is let go when the server restarts with the chosen model */
     const server=this.local().status(),own=server.running&&server.modelId?advisor.serverHoldsMB({shape:shapes[server.modelId]||advisor.SHAPES[server.modelId],sizeMB:sizesMB[server.modelId],ctx:server.ctx||4096,ngl:server.ngl}):0;
-    const advice=advisor.recommend(profile,{installed:installed.map(m=>m.id),purpose:request.purpose==='memory'?'memory':'translate',shapes,sizesMB,ownServerMB:own,gameRunning:!!this.reader?.gamePid});
+    const {models,direction}=require('./study-model.cjs').choices(request);
+    const advice=advisor.recommend(profile,{models,installed:installed.map(m=>m.id),purpose:request.purpose==='memory'?'memory':'translate',shapes,sizesMB,ownServerMB:own,gameRunning:!!this.reader?.gamePid});
     /* the adapter ids stay here: the page needs names and sizes only */
     const strip=g=>g&&(({luid,...rest})=>rest)(g);
-    return {...advice,gpu:strip(advice.gpu),profile:{...profile,gpus:profile.gpus.map(strip)},ownServerMB:own};}
+    return {...advice,...(direction&&{direction}),gpu:strip(advice.gpu),profile:{...profile,gpus:profile.gpus.map(strip)},ownServerMB:own};}
    /* 2026-11-29 the game profile for the page that shows and edits it (services/game-memory-api.cjs) */
    case 'game_memory_get':return require('./game-memory-api.cjs').get(this.root,request);
    case 'game_memory_edit':return require('./game-memory-api.cjs').edit(this.root,request);
@@ -280,7 +282,11 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'translate_preview':{
     const text=String(request.text||'').trim();if(!text||text.length>1000)throw Error('INVALID_PREVIEW_TEXT');
     const {createTranslationService,resolveOptions}=require('../core/providers.cjs');this.translator??=createTranslationService(undefined,'',{onUsage:(key,row)=>require('../core/usage-meter.cjs').open(this.folder).record(key,row)});
-    const preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))),options=resolveOptions(preferences);
+    const preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));
+    const directed=request.targetLanguage!==undefined;
+    if(directed&&!preferences.provider)throw Error('MODEL_PROVIDER');
+    const pair=directed?require('./study-model.cjs').direction(request):null;
+    const options=resolveOptions({...preferences,...(pair&&{sourceLanguage:pair.sourceLanguage,targetLanguage:pair.targets[0],detached:true,contextEnabled:false})});
     if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless){const {SecretStore}=require('../core/secrets.cjs');for(const[base,key]of new SecretStore(this.folder,undefined,path.join(this.root,'native','KeyVault.exe')).entries())this.translator.setKey(base,key);}
     /* 2026-12-07 the 试译 of the translation page says what went wrong: the engine's Chinese messages become codes the page can name (the service passes codes only) */
     try{await this.local().ensure(options);return {text:await this.translator.translate(text,options)};}catch(error){throw Error(previewError(error));}
@@ -295,7 +301,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
   this.stopping=(async()=>{
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
-   await settle([()=>this.remoteGames?.downloads.stop(),()=>this.jpFetch?.stop(),()=>this.languageSource?.stop()]);
+   await settle([()=>this.remoteGames?.downloads.stop(),()=>this.jpFetch?.stop(),()=>this.languageSource?.stop(),()=>this.studyModel?.stop()]);
    await settle([()=>this.remoteGames?.browser?.close()]);
    await settle([()=>require('./novel/import-folders.cjs').stop(this),()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);

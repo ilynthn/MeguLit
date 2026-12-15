@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Recommended local translation models (core/local-model-catalog.cjs). Every file is the author's own release on Hugging Face (repo), checked 2026-12-12 with the Hugging Face API: file name, size (GiB) and license. vramGB: the weights, an 8k window and llama-server's compute buffer, rounded up (validation/local-model-catalog.test.cjs recomputes it). shape: the base model's layers and KV heads, used until the downloaded file's own header is read. class: the quality step the recommendation compares first (1 small, 2 about 7B, 3 about 14B and up); rank: the order within a step, Galgame first.",
+  "note": "Recommended local translation models (core/local-model-catalog.cjs). Every file is the author's own release on Hugging Face (repo), checked 2026-12-12 with the Hugging Face API: file name, size (GiB) and license. The revision, exact bytes and SHA-256 come from the publisher LFS manifest checked 2026-12-15. vramGB: the weights, an 8k window and llama-server's compute buffer, rounded up (validation/local-model-catalog.test.cjs recomputes it). shape: the base model's layers and KV heads, used until the downloaded file's own header is read. class: the quality step the recommendation compares first (1 small, 2 about 7B, 3 about 14B and up); rank: the order within a step, Galgame first.",
   "templates": {
     "sakura-v1": { "since": "Sakura v0.10 / v1.0", "glossary": true, "history": false },
     "sakura-v0.9": { "since": "Sakura v0.9", "glossary": false, "history": false },
@@ -16,78 +16,91 @@
     {
       "id": "galtransl4b", "name": "GalTransl v4 4B", "series": "galtransl", "version": "v4 (2601)", "params": "4B", "quant": "Q5_K_S",
       "repo": "SakuraLLM/GalTransl-v4-4B-2601", "file": "Galtransl-v4-4B-2601-Q5_K_S.gguf", "sizeGB": 2.63, "vramGB": 5,
+      "revision": "d56c8770a37d93b2bd408a13ddd24d55c53f8578", "bytes": 2823707232, "sha256": "2458cd336abc86d91f37df1a4375d59b96d32012fe6382c8265e640e84cea204",
       "use": ["galgame"], "template": "galtransl", "license": "CC BY-NC-SA 4.0", "class": 1, "rank": 60,
       "shape": { "layers": 36, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakuragal7b", "name": "Sakura-GalTransl 7B v3.7", "series": "galtransl", "version": "v3.7", "params": "7B", "quant": "IQ4_XS",
       "repo": "SakuraLLM/Sakura-GalTransl-7B-v3.7", "file": "Sakura-Galtransl-7B-v3.7-IQ4_XS.gguf", "sizeGB": 3.96, "vramGB": 5,
+      "revision": "759d76b1745f4428308de6564c5ab710d4358b2e", "bytes": 4250296192, "sha256": "8f515bf4769f279a7fcf43e57446455a9d4de7f65b1bc9eddee76717e1ff7919",
       "use": ["galgame"], "template": "galtransl", "license": "CC BY-NC-SA 4.0", "class": 2, "rank": 80,
       "shape": { "layers": 28, "kvHeads": 4, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura7b-q6k", "name": "Sakura 7B v1.0", "series": "sakura", "version": "v1.0", "params": "7B", "quant": "Q6_K",
       "repo": "SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF", "file": "sakura-7b-qwen2.5-v1.0-q6k.gguf", "sizeGB": 5.82, "vramGB": 7,
+      "revision": "24393225dfab4750c6fb9ec2468fb76ad3d2dd1d", "bytes": 6254198624, "sha256": "2c623bd4074f7cddb3be91a33a093b7608caf5096e3b5c53eaaec7bbbf88f46b",
       "use": ["novel"], "template": "sakura-v1", "license": "CC BY-NC-SA 4.0", "class": 2, "rank": 78,
       "shape": { "layers": 28, "kvHeads": 4, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura7b", "name": "Sakura 7B v1.0", "series": "sakura", "version": "v1.0", "params": "7B", "quant": "IQ4_XS",
       "repo": "SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF", "file": "sakura-7b-qwen2.5-v1.0-iq4xs.gguf", "sizeGB": 3.96, "vramGB": 5,
+      "revision": "24393225dfab4750c6fb9ec2468fb76ad3d2dd1d", "bytes": 4250298208, "sha256": "30e82ca13bc1e321f4f7b77459d533d483d46200522dc5c31eef9d2f2a6335d6",
       "use": ["novel"], "template": "sakura-v1", "license": "CC BY-NC-SA 4.0", "class": 2, "rank": 76,
       "shape": { "layers": 28, "kvHeads": 4, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "qwen3_8b", "name": "Qwen3 8B", "series": "qwen", "version": "Qwen3", "params": "8B", "quant": "Q4_K_M",
       "repo": "Qwen/Qwen3-8B-GGUF", "file": "Qwen3-8B-Q4_K_M.gguf", "sizeGB": 4.68, "vramGB": 7,
+      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974", "bytes": 5027783488, "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
       "use": ["general"], "template": "chat", "license": "Apache-2.0", "class": 2, "rank": 50,
       "shape": { "layers": 36, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakuragal14b-q5ks", "name": "Sakura-GalTransl 14B v3.8", "series": "galtransl", "version": "v3.8", "params": "14B", "quant": "Q5_K_S",
       "repo": "SakuraLLM/Sakura-GalTransl-14B-v3.8", "file": "Sakura-Galtransl-14B-v3.8-Q5_K_S.gguf", "sizeGB": 9.56, "vramGB": 12,
+      "revision": "10bab61b45d8970dc5c5fd7a4aec920d49a3cd8e", "bytes": 10266551616, "sha256": "da70896d5e22f91f0b4b9f52df0bcb8f9be3b3009832cccbabd77c66d22233c9",
       "use": ["galgame"], "template": "galtransl", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 100,
       "shape": { "layers": 48, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakuragal14b-q4km", "name": "Sakura-GalTransl 14B v3.8", "series": "galtransl", "version": "v3.8", "params": "14B", "quant": "Q4_K_M",
       "repo": "SakuraLLM/Sakura-GalTransl-14B-v3.8", "file": "Sakura-Galtransl-14B-v3.8-Q4_K_M.gguf", "sizeGB": 8.37, "vramGB": 11,
+      "revision": "10bab61b45d8970dc5c5fd7a4aec920d49a3cd8e", "bytes": 8988108096, "sha256": "33610118a8280cbf7d60589703df3cf98c1fb634b52cd0efff207cf6ebf377ae",
       "use": ["galgame"], "template": "galtransl", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 98,
       "shape": { "layers": 48, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakuragal14b", "name": "Sakura-GalTransl 14B v3.8", "series": "galtransl", "version": "v3.8", "params": "14B", "quant": "IQ4_XS",
       "repo": "SakuraLLM/Sakura-GalTransl-14B-v3.8", "file": "Sakura-Galtransl-14B-v3.8-IQ4_XS.gguf", "sizeGB": 7.62, "vramGB": 10,
+      "revision": "10bab61b45d8970dc5c5fd7a4aec920d49a3cd8e", "bytes": 8186193216, "sha256": "4762c2600d3b358dc913ef94b71f6f6b24010a2b73fb82786d21c72263c74573",
       "use": ["galgame"], "template": "galtransl", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 96,
       "shape": { "layers": 48, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura14b-q6k", "name": "Sakura 14B v1.0", "series": "sakura", "version": "v1.0", "params": "14B", "quant": "Q6_K",
       "repo": "SakuraLLM/Sakura-14B-Qwen2.5-v1.0-GGUF", "file": "sakura-14b-qwen2.5-v1.0-q6k.gguf", "sizeGB": 11.29, "vramGB": 14,
+      "revision": "f370f85114971e556ba9ab7cdfd00fe9fe88dd53", "bytes": 12124683584, "sha256": "2c1fc22a43c15cc42cf1443822115b979c2f9143671f5369df0158d9fc184b77",
       "use": ["novel"], "template": "sakura-v1", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 94,
       "shape": { "layers": 48, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura14b-q4km", "name": "Sakura 14B v1.0", "series": "sakura", "version": "v1.0", "params": "14B", "quant": "Q4_K_M",
       "repo": "SakuraLLM/Sakura-14B-Qwen2.5-v1.0-GGUF", "file": "sakura-14b-qwen2.5-v1.0-q4km.gguf", "sizeGB": 8.37, "vramGB": 11,
+      "revision": "f370f85114971e556ba9ab7cdfd00fe9fe88dd53", "bytes": 8988110144, "sha256": "c87697cd9c7898464426cb7a1ec5e220755affaa08096766e8d20de1853c2063",
       "use": ["novel"], "template": "sakura-v1", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 92,
       "shape": { "layers": 48, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura14b", "name": "Sakura 14B v1.0", "series": "sakura", "version": "v1.0", "params": "14B", "quant": "IQ4_XS",
       "repo": "SakuraLLM/Sakura-14B-Qwen2.5-v1.0-GGUF", "file": "sakura-14b-qwen2.5-v1.0-iq4xs.gguf", "sizeGB": 7.62, "vramGB": 10,
+      "revision": "f370f85114971e556ba9ab7cdfd00fe9fe88dd53", "bytes": 8186195264, "sha256": "34af88f99c113418d0665d3ceede767c9a12040c9e7c4bb5e87cdb1b1e06e94a",
       "use": ["novel"], "template": "sakura-v1", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 90,
       "shape": { "layers": 48, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura32b-v09-q4km", "name": "Sakura 32B v0.9", "series": "sakura", "version": "v0.9", "params": "32B", "quant": "Q4_K_M",
       "repo": "SakuraLLM/Sakura-32B-Qwen2beta-v0.9-GGUF", "file": "sakura-32b-qwen2beta-v0.9-q4km.gguf", "sizeGB": 18.35, "vramGB": 21,
+      "revision": "90e7ffc74cbf62835809046e7215d246ab2be28b", "bytes": 19698962176, "sha256": "7300e80e7432fd4aa5fa715335a99a5f3e651a49479d346709fface1e11ce696",
       "use": ["novel"], "template": "sakura-v0.9", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 88,
       "shape": { "layers": 64, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     },
     {
       "id": "sakura32b-v09", "name": "Sakura 32B v0.9", "series": "sakura", "version": "v0.9", "params": "32B", "quant": "IQ4_XS",
       "repo": "SakuraLLM/Sakura-32B-Qwen2beta-v0.9-GGUF", "file": "sakura-32b-qwen2beta-v0.9-iq4xs.gguf", "sizeGB": 16.52, "vramGB": 20,
+      "revision": "90e7ffc74cbf62835809046e7215d246ab2be28b", "bytes": 17734766336, "sha256": "3a80b6d8faa202bf7e6ac4c367501f1e01aaf468d9f54f01e18f3a8a5d5a277f",
       "use": ["novel"], "template": "sakura-v0.9", "license": "CC BY-NC-SA 4.0", "class": 3, "rank": 86,
       "shape": { "layers": 64, "kvHeads": 8, "headDim": 128, "trainCtx": 32768 }
     }

@@ -104,6 +104,10 @@ function authored(reader, selected, text, role='body', fields) {
 async function translate(reader, text, sourceLanguage, targetLanguage, current) {
   const prefs = reader.prefs();
   if (!sourceLanguage || !prefs.provider || prefs.enabled === false || !current()) return {state:'unverified'};
+  // Older dictionary-only saves could write the default provider without a
+  // corresponding translation profile. Do not promote that to consent.
+  if (prefs.provider==='google' && reader.folder && !Object.hasOwn(require('../core/json-file.cjs').read(
+    require('node:path').join(reader.folder,'translation-profiles.json'))||{},'google')) return {state:'unverified'};
   const options = resolveOptions({...prefs,sourceLanguage,targetLanguage,detached:true,
     translationPrompt:reader.workPrompt || '',gameMemory:reader.gameMemoryView?.()});
   reader.loadKeys();
