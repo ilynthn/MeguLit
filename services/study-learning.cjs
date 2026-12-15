@@ -11,6 +11,16 @@ const labels = {
   grammar:'MeguLit',krdict:'한국어기초사전',cedict:'CC-CEDICT'
 };
 const supported = ['ja',...Object.keys(tools)];
+const forms = {
+  possessive:{zh:'所有格',en:'possessive',ja:'所有格'},plural:{zh:'复数',en:'plural',ja:'複数形'},
+  inflection:{zh:'词形变化',en:'inflection',ja:'語形変化'},negative:{zh:'否定形式',en:'negative',ja:'否定形'},
+  contraction:{zh:'缩约形式',en:'contraction',ja:'短縮形'},conjugation:{zh:'活用',en:'conjugation',ja:'活用'}
+};
+function formLabel(token,tag,locale) {
+  if (!token.kind) return '';
+  const label=forms[base(tag)==='ko'?'conjugation':token.kind];
+  return label?.[base(locale)]||label?.zh||token.kind;
+}
 function forReader(reader) {
   const selected=study.choice(reader);
   if (!selected) return null;
@@ -68,7 +78,7 @@ class StudyLearning {
       pitch:[],pitchSource:chosen?.dictionary||'',ambiguous:false,
       sentence:args.dictionary?String(args.sentence||'').slice(0,1000):args.text};
   }
-  request(command,args,tag,learner='zh') {
+  request(command,args,tag,learner='zh',locale=learner) {
     const text=args?.text;
     if (typeof text!=='string' || text.length>4000) throw Error('INVALID_READER_TEXT');
     const lang=base(language(tag)), tool=tools[lang];
@@ -100,10 +110,10 @@ class StudyLearning {
       const entries=builtin.concat(imported).map((row,n)=>({...row,id:tag+'/'+row.source+'/'+n}));
       const lemmaReading=token.baseReading||entries[0]?.readings[0]||'';
       const reading=token.reading||(surface===word?lemmaReading:'');
-      const forms=token.kind?[token.kind]:[];
+      const form=formLabel(token,tag,locale);
       return {start,end,surface,entries,related_entries:[],studyLanguage:tag,reading,lemmaReading,
         inflection:token.kind||'',wordForms:token.forms||[],deconjugated_from:token.kind||null,
-        morphology:{surface,base:word,reading,wordClass:token.pos,forms,rules:[],source:entries[0]?.dictionary||''}};
+        morphology:{surface,base:word,reading,wordClass:token.pos,forms:form?[form]:[],rules:[],source:entries[0]?.dictionary||''}};
     };
     if (command==='scan_sentence') return tokens.map(lookup).filter(r=>r?.entries.length);
     if (command==='lookup_at_position') {

@@ -80,6 +80,11 @@ test('an English click resolves the displayed inflection and its own pronunciati
   assert.equal(result.morphology.base,'run');
   assert.equal(result.reading,'ɹæn');
   assert.equal(result.lemmaReading,'ɹʌn');
+  assert.deepEqual(result.morphology.forms,['词形变化']);
+  reader.uiLanguage=()=>'ja';
+  assert.deepEqual((await reader.invoke('lookup_at_position',{text,position:7})).morphology.forms,['語形変化']);
+  reader.uiLanguage=()=>'en';
+  assert.deepEqual((await reader.invoke('lookup_at_position',{text,position:7})).morphology.forms,['inflection']);
   assert.equal(result.entries[0].source,'oewn');
   assert.ok(result.entries[0].definitions[0].includes('跑'));
   assert.deepEqual(result.entries[0].senses[0].zh,['跑']);
