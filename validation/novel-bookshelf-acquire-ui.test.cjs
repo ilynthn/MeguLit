@@ -47,11 +47,24 @@ window.failureCopy = failureCopy;
 window.FAILURE_REASONS = FAILURE_REASONS;
 window.ready = true;
 </script></body></html>`;
+/* CI 2026-12-14 (#2321, shard 5): one test's page never set window.ready. page.goto had come back, so the harness module had run
+   or failed (a request that never answers makes goto itself time out); with one of its modules answered 404 it fails exactly so.
+   The server read each file from disk per request and answered any read error, a busy runner's passing EBUSY too, with a 404.
+   The scripts and styles are read once here, before any page asks for them; a file that cannot be read fails the whole file. */
+const preloaded = new Map();
+(function load(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) load(file);
+    else if (types[path.extname(entry.name)]) preloaded.set(file, fs.readFileSync(file));
+  }
+})(web);
 const server = http.createServer((request, response) => {
   const url = decodeURIComponent(request.url.split('?')[0]);
   if (url === '/') { response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return response.end(harness); }
   const file = path.join(web, url);
   if (!file.startsWith(web)) { response.writeHead(403); return response.end(); }
+  if (preloaded.has(file)) { response.writeHead(200, { 'content-type': types[path.extname(file)] }); return response.end(preloaded.get(file)); }
   fs.readFile(file, (error, data) => {
     if (error) { response.writeHead(404); return response.end(); }
     response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
@@ -81,8 +94,13 @@ const SOURCES = ['local', 'syosetu', 'bangumi', 'jump-plus', 'aozora', 'hosted:n
 let browser, page;
 async function fresh() {
   page = await browser.newPage({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' });
+  /* the harness module runs before the load event page.goto waits for: not ready then means it failed, and this says why */
+  const problems = [];
+  page.on('pageerror', error => problems.push('page error: ' + error.message));
+  page.on('response', reply => { if (reply.status() >= 400 && !reply.url().endsWith('/favicon.ico')) problems.push(reply.status() + ' ' + reply.url()); });
+  page.on('requestfailed', request => problems.push('failed ' + request.url() + ' ' + request.failure()?.errorText));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.waitForFunction(() => window.ready);
+  assert.equal(await page.evaluate(() => window.ready), true, 'the harness did not start: ' + (problems.join('; ') || 'no error reported'));
   await page.evaluate(({ results, sources }) => {
     let tasks = [];
     Object.assign(window.handlers, {

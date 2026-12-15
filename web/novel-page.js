@@ -21,6 +21,14 @@ import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
+import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
+
+/* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
+const bookHeadText = {
+  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节' },
+  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動' },
+  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter' }
+};
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
@@ -139,6 +147,7 @@ export async function mountNovel(main, ctx) {
   let stopDetailEntry;
   let detailRequest = 0;
   let disposeSavedPages;
+  let disposeHead;
   let flowBook;
   let query = '';
   let shelfRequest;
@@ -1083,35 +1092,42 @@ export async function mountNovel(main, ctx) {
     const coverHtml = source => source
       ? `<img src="${esc(source)}" alt="" draggable="false">`
       : plainCover(book, esc, 'nv-spine-lg');
+    const headWords = bookHeadText[locale] || bookHeadText.zh;
+    const atOf = progress => progress && (paged(book) ? onlineLabels.atPage((progress.page || 0) + 1)
+      : book.format === 'web' ? onlineLabels.atEpisode((progress.chapterIdx || 0) + 1) : onlineLabels.atChapter((progress.chapterIdx || 0) + 1));
+    const readLabel = () => book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start;
+    const bookPrimary = { label: readLabel(), at: atOf(startAt) || '', attrs: { 'data-nv-read': true } };
+    /* the primary's menu: every chapter, the one you are in marked (paged books and wishes have no chapters to jump to) */
+    const chapterList = !paged(book) && book.format !== 'wish' && Array.isArray(detail.chapters) ? detail.chapters : [];
+    const chapterMenu = chapterList.length > 1 ? `<p class="dh-head">${esc(headWords.jump)}</p>${chapterList.map(chapter =>
+      `<button type="button" data-nv-jump="${chapter.idx}"${chapter.idx === (startAt?.chapterIdx ?? -1) ? ' aria-current="true"' : ''}><span class="dh-item-n">${chapter.idx + 1}</span><span class="dh-item-t">${esc(chapter.title || atOf({ chapterIdx: chapter.idx }))}</span></button>`).join('')}` : '';
+    const lastDate = seconds => seconds ? new Date(seconds * 1000).toLocaleDateString(locale === 'en' ? 'en-US' : locale === 'ja' ? 'ja-JP' : 'zh-CN', { month: 'short', day: 'numeric' }) : '—';
+    const progressStat = () => {
+      const total = paged(book) ? 0 : Number(book.chapterCount) || chapterList.length;
+      const now = startAt ? (paged(book) ? (startAt.page || 0) + 1 : (startAt.chapterIdx || 0) + 1) : 0;
+      const percent = Math.max(0, Math.min(1, Number(startAt?.percent) || (total ? now / total : 0)));
+      return `<dt>${esc(headWords.progress)}</dt><dd>${now ? now : '—'}${total ? `<small>/ ${total}</small>` : ''}<span class="dh-progress" aria-hidden="true"><i style="width:${(percent * 100).toFixed(1)}%"></i></span></dd>`;
+    };
+    const bookStats = `<div data-nv-progress>${progressStat()}</div><div><dt>${esc(headWords.last)}</dt><dd data-nv-last>${esc(lastDate(startAt?.updatedAt))}</dd></div><div class="dh-stat-group" data-nv-category-facts></div>`;
+    const bookSettings = `<div class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
+                  <span class="nv-category-note dh-help" data-nv-category-note role="status"></span></div><div class="dh-sep" role="separator"></div><button type="button" class="dh-danger" data-nv-remove data-dh-keep>${esc(w.remove)}</button>`;
+    const bookCover = `<div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
+    const bookNotes = `<p class="xp-work-line" data-xp-work hidden></p>
+                ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
+                ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
+                ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
+                ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}`;
+    const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: chapterMenu, settings: bookSettings };
     const next = document.createElement('div');
     next.innerHTML = `
       <div class="nv-detail nv-book-detail">
-        <button type="button" class="nv-back" data-nv-back>‹ ${esc(collectionId ? w.backToCollection : w.back)}</button>
+        ${detailStickyHTML({ ...bookHead, thumb: book.cover || '' })}
+        ${detailHeadHTML({ ...bookHead, back: { label: collectionId ? w.backToCollection : w.back, attrs: { 'data-nv-back': true } }, cover: bookCover, coverImage: book.cover || '', coverRatio: '5 / 7', titleTag: 'h2',
+          eyebrow: `<span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span>`,
+          sub: `<span class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</span>`,
+          tags: '<div class="dh-tag-list" data-nv-category-tags></div>', notes: bookNotes, stats: { html: bookStats, attrs: { 'data-nv-category': true } } })}
         <div class="nv-detail-layout">
           <div class="nv-detail-main">
-            <div class="nv-detail-top">
-              <div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>
-              <div class="nv-detail-meta">
-                <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
-                <h2>${esc(book.title)}</h2>
-                <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
-                <p class="xp-work-line" data-xp-work hidden></p>
-                ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
-                <div class="nv-category" data-nv-category>
-                  <dl class="nv-category-facts" data-nv-category-facts></dl>
-                  <p class="nv-category-tags" data-nv-category-tags></p>
-                </div>
-                ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
-                <div class="nv-detail-actions">
-                  <button type="button" class="nv-primary" data-nv-read>${esc(book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start)}</button>
-                  <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
-                </div>
-                <p class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
-                  <span class="nv-category-note" data-nv-category-note role="status"></span></p>
-                ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
-                ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}
-              </div>
-            </div>
             ${paged(book) ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
               <h3 id="nv-saved-heading">${esc(savedText.title)}</h3>
               <ul data-nv-saved-list></ul><p class="settings-help" data-nv-saved-note role="status"></p>
@@ -1147,6 +1163,7 @@ export async function mountNovel(main, ctx) {
     const keepFocus = previous?.picker === document.activeElement;
     disposeSavedPages?.();
     disposeSavedPages = undefined;
+    disposeHead?.();
     bodyEl.replaceChildren(detailView);
     const webEdition = detailView.querySelector('[data-nv-web-edition]');
     if (webEdition) {
@@ -1180,7 +1197,10 @@ export async function mountNovel(main, ctx) {
       shelf = null;
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
-    bindBookArchiveButton(detailView.querySelector('.nv-detail-actions'), { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
+    const bookActions = detailView.querySelector('.dh-bar [data-dh-actions]');
+    bindBookArchiveButton(bookActions, { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
+    /* the archive button is one of the head's same-size capsules */
+    bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');
     enhanceSelects(detailView.querySelector('.nv-category-edit'));
     cardify(detailView.querySelector('.nv-detail-cover'));
     bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, onCover: cover => {
@@ -1194,7 +1214,7 @@ export async function mountNovel(main, ctx) {
       /* 飞过来的封面是正的：落地时卡片先摆正，落稳后再转回镭射卡的小倾角 */
       const card = bodyEl.querySelector('.nv-detail-cover');
       if (flight) card.classList.add('nv-cover-landing');
-      const incoming = bodyEl.querySelectorAll(flight ? '.nv-detail > .nv-back, .nv-detail-meta, .nv-detail-contents, .nv-detail-side' : '.nv-detail');
+      const incoming = bodyEl.querySelectorAll(flight ? '.dh-banner, .dh-back, .dh-title, .dh-bar, .dh-tags, .dh-notes, .nv-detail-contents, .nv-detail-side' : '.nv-detail');
       const landing = flight?.land(target);
       for (const surface of incoming) {
         animations.push(surface.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }],
@@ -1215,16 +1235,36 @@ export async function mountNovel(main, ctx) {
     const readButton = detailView.querySelector('[data-nv-read]');
     /* 继续阅读后面用小字标出读到哪一话 / 章 / 页（CSS 用 data-nv-at 画出来，按钮文字不变） */
     function paintReadButton() {
-      readButton.textContent = book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start;
-      const at = startAt && (paged(book) ? onlineLabels.atPage((startAt.page || 0) + 1)
-        : book.format === 'web' ? onlineLabels.atEpisode((startAt.chapterIdx || 0) + 1) : onlineLabels.atChapter((startAt.chapterIdx || 0) + 1));
-      if (at) readButton.dataset.nvAt = at;
-      else delete readButton.dataset.nvAt;
+      readButton.querySelector('.dh-label').textContent = readLabel();
+      const at = atOf(startAt);
+      let mark = readButton.querySelector('.dh-at');
+      if (at) {
+        readButton.dataset.nvAt = at;
+        if (!mark) readButton.append(mark = Object.assign(document.createElement('span'), { className: 'dh-at' }));
+        mark.setAttribute('aria-hidden', 'true');
+        mark.dataset.at = at;
+      } else {
+        delete readButton.dataset.nvAt;
+        mark?.remove();
+      }
+      const progress = detailView.querySelector('[data-nv-progress]');
+      if (progress) progress.innerHTML = progressStat();
+      const last = detailView.querySelector('[data-nv-last]');
+      if (last) last.textContent = lastDate(startAt?.updatedAt);
+      detailView.querySelectorAll('[data-nv-jump]').forEach(item => item.toggleAttribute('aria-current', Number(item.dataset.nvJump) === (startAt?.chapterIdx ?? -1)));
     }
     paintReadButton();
     readButton.onclick = () => book.format === 'wish' ? attachWishFile(book, readButton)
       : book.format === 'web' ? openWebBook(book, startAt?.chapterIdx)
       : open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
+    detailView.querySelectorAll('[data-nv-jump]').forEach(item => item.onclick = () => {
+      const chapterIdx = Number(item.dataset.nvJump) || 0;
+      if (book.format === 'web') openWebBook(book, chapterIdx);
+      else open(chapterIdx, 0, 0);
+    });
+    disposeHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast,
+      sticky: detailView.querySelector('[data-dh-sticky]'),
+      onInfo: () => detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) });
     if (readOnOpen === book.id) {
       readOnOpen = '';
       if (book.format !== 'wish') readButton.click();
@@ -1684,6 +1724,8 @@ export async function mountNovel(main, ctx) {
   /* ---------------- 调度 ---------------- */
 
   function paint(entry) {
+    disposeHead?.();
+    disposeHead = undefined;
     if (!reading) {
       disposeSavedPages?.();
       disposeSavedPages = undefined;
@@ -2016,6 +2058,7 @@ export async function mountNovel(main, ctx) {
     downloadManager.destroy();
     hosted.hide();
     disposeSavedPages?.();
+    disposeHead?.();
     webView?.destroy();
     if (readerOpen) {
       stopReaderTransition?.();
