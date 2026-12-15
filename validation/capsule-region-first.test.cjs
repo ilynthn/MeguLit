@@ -47,13 +47,13 @@ window.__cut=[];(function frame(){const s=document.querySelector('#mg-cap .mg-ca
   if(box.w>1&&box.h>1&&!window.__covers(box)&&window.__cut.length<4)
    window.__cut.push({state:c.dataset.state,paintedWidth:Math.round(box.w),applied:window.__applied});}
  requestAnimationFrame(frame);})();</script></body></html>`;}
-const page=(name,{ack=true,style='a',reduce=false,dpr=1,scale=100,first=false}={},fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
+const page=(name,{ack=true,style='a',reduce=false,dpr=1,size='m',first=false}={},fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const p=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:dpr,reducedMotion:reduce?'reduce':'no-preference'});
   await p.route('http://megulit.test/**',route=>{const u=new URL(route.request().url());if(u.pathname==='/web/reader/index.html')return route.fulfill({contentType:'text/html',body:harness(ack)});
    const f=path.join(root,decodeURIComponent(u.pathname));return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404,body:''});});
   await p.goto(BASE,{waitUntil:'load'});
-  await p.evaluate(v=>localStorage.setItem('megulit-capsule',JSON.stringify(v)),{style,scale});
+  await p.evaluate(({style,size})=>{localStorage.setItem('megulit-capsule',JSON.stringify({style}));window.__megulitReaderLayout={capsule:{capsuleSize:size}};},{style,size});
   if(first)await p.evaluate(()=>{window.__hold=true;});
   for(const m of ['interaction','tip','capsule'])await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
   await p.waitForFunction(()=>window.__megulitCapsule?.state().visible&&window.gsap&&window.__latest);
@@ -90,7 +90,7 @@ async function wholeOpen(p){
 for(const [name,options] of [
  ['the top island grows only inside the applied region',{}],
  ['reduced motion still waits for the applied region at 125%',{reduce:true,dpr:1.25}],
- ['a 140% capsule at 150% display scaling grows inside its confirmed region',{scale:140,dpr:1.5}],
+ ['a large capsule at 150% display scaling grows inside its confirmed region',{size:'l',dpr:1.5}],
  ['the side rail widens to its labels at 150%',{style:'b',dpr:1.5}],
  ['the corner card unfolds without cut edges',{style:'c'}]
 ])page(name,options,async p=>{

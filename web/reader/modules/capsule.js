@@ -9,7 +9,7 @@
    region, interaction.js) follows the state: it grows before an opening animation and shrinks after a closing one, so nothing is clipped.
    Positions avoid the reading layer and the game's dialogue (no overlap with Japanese/Chinese lines, choices, the lookup card or the
    menu) and only move back to the chosen spot after it has stayed free for a while, so the capsule does not jump line by line.
-   Preferences live in localStorage 'megulit-capsule' and its per-work keys: personal, never part of a seed or a shared diff.
+   Game preferences share the reader's work profile. The original localStorage 'megulit-capsule' stays the starting point for an unconfigured work.
    Mouse-hiding games (#1144): the capsule is a normal hit region, so the pointer gate relays its clicks and does not let them
    advance the game; opening the menu from it frees the clipped cursor like Alt+T does.
    2026-11-28 (owner, beta test on ISLAND: 「胶囊要能拖出去，放在游戏窗口外面」): dropping the capsule with its handle outside the
@@ -21,7 +21,7 @@
  'use strict';
  const KEY='megulit-capsule',STYLES=['a','b','c'],CORNERS=['tl','tr','br','bl'];
  const TOP=10,EDGE=10,PAD=10,STEP=8;
- const SCALE=[75,150],OPACITY=[20,100];
+ const SIZES=['s','m','l'];
  const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
  const num=(v,d,lo,hi)=>v===null||v===''||v===undefined||!Number.isFinite(Number(v))?d:clamp(Number(v),lo,hi);
  function clean(value){
@@ -29,10 +29,18 @@
   return {on:o.on!==false,style:STYLES.includes(o.style)?o.style:'a',a:{x:num(o.a?.x,.5,0,1)},b:{side:o.b?.side==='left'?'left':'right',y:num(o.b?.y,.42,0,1)},c:{corner:CORNERS.includes(o.c?.corner)?o.c.corner:'tl'},
    out:{on:o.out?.on===true,x:num(o.out?.x,0,0,1e5),y:num(o.out?.y,0,0,1e5)}};
  }
- function appearance(value={},layout={}){
-  const percent=(v,k,lo,hi)=>Math.round(num(v,num(layout[k],100,lo,hi),lo,hi));
-  return {scale:percent(value.scale,'capsuleScale',...SCALE),opacity:percent(value.opacity,'capsuleOpacity',...OPACITY),
-   expand:(['click','hover'].includes(value.expand)?value.expand:layout.capsuleExpand)==='click'?'click':'hover'};
+ function appearance(value={},defaults={}){
+  return {size:SIZES.includes(value.size)?value.size:defaults.capsuleSize||'m',
+   opacity:Math.round(num(value.opacity,defaults.capsuleOpacity??.6,.2,1)*20)/20,
+   expand:(['click','hover'].includes(value.expand)?value.expand:defaults.capsuleExpand)==='click'?'click':'hover'};
+ }
+ function profile(p){
+  return {capsuleSize:p.size,capsuleOpacity:p.opacity,capsuleExpand:p.expand,capsuleStyle:p.style,capsuleOn:p.on,
+   capsuleX:p.a.x,capsuleSide:p.b.side,capsuleY:p.b.y,capsuleCorner:p.c.corner,capsuleOutside:p.out.on,capsuleLeft:p.out.x,capsuleTop:p.out.y};
+ }
+ function fromProfile(p){
+  return {size:p.capsuleSize,opacity:p.capsuleOpacity,expand:p.capsuleExpand,style:p.capsuleStyle,on:p.capsuleOn,
+   a:{x:p.capsuleX},b:{side:p.capsuleSide,y:p.capsuleY},c:{corner:p.capsuleCorner},out:{on:p.capsuleOutside,x:p.capsuleLeft,y:p.capsuleTop}};
  }
  /* the handle counts as outside the game once its centre leaves the game's client area */
  const outside=(r,game)=>{const cx=r.x+r.w/2,cy=r.y+r.h/2;return cx<game.x||cy<game.y||cx>game.x+game.w||cy>game.y+game.h;};
@@ -109,7 +117,7 @@
   return {prefs,send:null};
  }
  const shownAs=(prefs,ctx={})=>prefs.on||ctx.menu||ctx.held?'capsule':'handle';
- const core={KEY,STYLES,CORNERS,TOP,EDGE,PAD,clean,appearance,press,shownAs,overlaps,placeA,placeB,placeC,placeOut,placeClear,outside,dropAt,snapCorner,sideOf,clip};
+ const core={KEY,STYLES,CORNERS,TOP,EDGE,PAD,clean,appearance,profile,fromProfile,press,shownAs,overlaps,placeA,placeB,placeC,placeOut,placeClear,outside,dropAt,snapCorner,sideOf,clip};
 
  function install(window){
   const document=window.document;
@@ -118,16 +126,21 @@
   let localStorage;try{localStorage=window.localStorage;}catch{const m=new Map();localStorage={getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v));}};}
   const bridge=()=>window.__megulitChinese||{};
   const IDLE_MS=2600,FIRST_IDLE_MS=4200,INTENT_MS=110,GRACE_MS=380,CARD_GRACE_MS=1400,DRAG_PX=5,TICK_MS=500,SETTLE_TICKS=3;
-  const MOTION={open:{duration:.42,ease:'expo.out'},close:{duration:.28,ease:'power3.out'},idle:{duration:.5,ease:'power2.out'},
-   show:{duration:.22,ease:'power2.out',stagger:.026},hide:{duration:.1,ease:'power1.in'},snap:{duration:.4,ease:'expo.out'},slip:{duration:.14,ease:'power1.out'}};
-  const IDLE_ALPHA={a:.62,b:.55,c:.5};
+  const MOTION={open:{duration:.36,ease:'expo.out'},close:{duration:.22,ease:'power3.out'},idle:{duration:.4,ease:'power2.out'},
+   show:{duration:.18,ease:'power2.out',stagger:.02},hide:{duration:.1,ease:'power1.in'},snap:{duration:.36,ease:'expo.out'},slip:{duration:.14,ease:'power1.out'}};
   const T={
    zh:{brand:'MeguLit',menuTip:'打开 / 收起 Alt+T 菜单\n按住拖动换位置，拖到游戏窗口外即外置',menuTipOut:'打开 / 收起 Alt+T 菜单\n已外置；拖回游戏画面即收回',translate:'翻译',text:'文字',calibrate:'校准',log:'记录',look:'外观',hide:'收起',learn:'学习',voice:'语音',menuTipHost:'打开 / 收起点读设置\n按住拖动换位置',setHintHost:'阅读页上的 MeguLit 入口：点它打开点读设置（翻译、词典、语音），按住拖动换位置',rowLearn:'词典与学习',rowTranslate:'翻译设置',
     logTip:'对话记录（L）',hideTip:'收起胶囊，只留一个半透明小把手；原文、注音、译文和点读照常工作。隐藏全部覆盖用 Alt+H',lookTip:'外观与胶囊设置',
     cardTitle:'快捷键',rowMenu:'打开设置菜单',rowHide:'显示 / 隐藏全部覆盖',rowLog:'对话记录',rowText:'文字设置',rowCal:'校准位置',pin:'常驻显示',
     pinOff:'已收起成小把手：指上去变清楚，点一下展开',handleTip:'MeguLit 胶囊已收起：点一下展开',
-    setTitle:'快捷胶囊',setHint:'按住胶囊可拖动，也能拖到游戏窗口外。展开后点 MeguLit 开关 Alt+T 菜单',setOut:'已外置到游戏窗口外',setOutHint:'位置会记住；游戏最小化时一起隐藏，恢复时回来',dock:'收回游戏窗口',setOn:'常驻显示',setOnHint:'关闭后只留一个可点击的小把手，文字和点读照常使用',
-    scale:'胶囊大小',opacity:'平时不透明度',align:'顶部位置',left:'靠左',centre:'居中',right:'靠右',expand:'展开方式',hover:'悬停',click:'点击',
+    setTitle:'快捷胶囊',setHint:'按住胶囊可拖动，也能拖到游戏窗口外。展开后点 MeguLit 开关 Alt+T 菜单。这里的改动立刻显示在游戏上方的胶囊上',setOut:'已外置到游戏窗口外',setOutHint:'位置会记住；游戏最小化时一起隐藏，恢复时回来',dock:'收回游戏窗口',setOn:'常驻显示',setOnHint:'关闭后只留一个可点击的小把手，文字和点读照常使用',
+    translateTip:'翻译设置（Alt+T 菜单「翻译」页）',textTip:'文字设置（Alt+T 菜单「文字」页）',calibrateTip:'校准位置（Alt+T 菜单「校准」页）',
+    disabledTip:'绑定游戏窗口后可用',grpPlace:'样式与位置',grpLook:'大小与透明度',
+    grpOpen:'展开与显示',setPos:'位置',posA:['左','居中','右'],
+    posB:['左边','右边'],posC:['左上','右上','左下','右下'],posCustom:'已拖到自定义位置；点一个选项回到预设',
+    setSize:'大小',sizes:['紧凑','标准','大'],setAlpha:'平时的不透明度',
+    setAlphaHint:'没指着它时那条细线有多明显',setOpen:'展开方式',opens:['指上去展开','点一下展开'],
+    openC:'角落圆点总是点一下展开',
     clickHint:'点击展开快捷区，再点 MeguLit 打开菜单',setStyle:'样式',styleA:'顶部灵动岛',styleB:'侧边竖条',styleC:'角落圆点',
     descA:'平时缩成一条细线，可沿顶部左右拖动',descB:'沿侧边上下拖动，拖过画面中线可换边',
     descC:'角落半透明小圆点，几乎不挡画面；点开看快捷键和常驻开关，拖到四个角之一',reset:'位置复原'},
@@ -135,8 +148,14 @@
     logTip:'Dialogue log (L)',hideTip:'Tuck the capsule into a faint handle; text, readings, translation and lookup keep working. Alt+H hides every overlay',lookTip:'Appearance and capsule settings',
     cardTitle:'Shortcuts',rowMenu:'Open the settings menu',rowHide:'Show / hide all overlays',rowLog:'Dialogue log',rowText:'Text settings',rowCal:'Calibrate position',pin:'Always show',
     pinOff:'Tucked into a small handle: point at it to see it, click to open',handleTip:'MeguLit capsule tucked away: click to open',
-    setTitle:'Quick capsule',setHint:'Drag the capsule to move it, even outside the game. Click MeguLit on the expanded bar to toggle the Alt+T menu',setOut:'Floating outside the game window',setOutHint:'The spot is remembered. It hides while the game is minimised and comes back with it',dock:'Dock in the game',setOn:'Always show',setOnHint:'When off, a small clickable handle remains. Text and lookup stay available',
-    scale:'Capsule size',opacity:'Resting opacity',align:'Top position',left:'Left',centre:'Center',right:'Right',expand:'Expand on',hover:'Hover',click:'Click',
+    setTitle:'Quick capsule',setHint:'Drag the capsule to move it, even outside the game. Click MeguLit on the expanded bar to toggle the Alt+T menu. Changes here show on the capsule at once',setOut:'Floating outside the game window',setOutHint:'The spot is remembered. It hides while the game is minimised and comes back with it',dock:'Dock in the game',setOn:'Always show',setOnHint:'When off, a small clickable handle remains. Text and lookup stay available',
+    translateTip:'Translation settings (Alt+T → Translate)',textTip:'Text settings (Alt+T → Text)',calibrateTip:'Calibrate position (Alt+T → Calibrate)',
+    disabledTip:'Available once a game window is bound',grpPlace:'Style & position',grpLook:'Size & opacity',
+    grpOpen:'Opening & showing',setPos:'Position',posA:['Left','Centre','Right'],
+    posB:['Left edge','Right edge'],posC:['Top left','Top right','Bottom left','Bottom right'],posCustom:'Dragged to a spot of its own; pick one to snap back',
+    setSize:'Size',sizes:['Compact','Standard','Large'],setAlpha:'Resting opacity',
+    setAlphaHint:'How visible the thin line is while you are not pointing at it',setOpen:'Opens',opens:['On hover','On click'],
+    openC:'The corner dot always opens on click',
     clickHint:'Click to expand, then click MeguLit to open the menu',setStyle:'Style',styleA:'Top island',styleB:'Side rail',styleC:'Corner dot',
     descA:'Shrinks to a line when idle. Drag along the top edge',descB:'Drag along the edge or across the middle to switch sides',
     descC:'A faint dot in a corner; click for the shortcuts and the always-show switch. Drops into any of the four corners',reset:'Reset position'},
@@ -144,8 +163,14 @@
     logTip:'バックログ（L）',hideTip:'カプセルを半透明の小さなつまみにしまいます。原文・ルビ・訳文・タップ辞書はそのまま使えます。全体を隠すのは Alt+H',lookTip:'外観とカプセルの設定',
     cardTitle:'ショートカット',rowMenu:'設定メニューを開く',rowHide:'表示 / 非表示を切り替え',rowLog:'バックログ',rowText:'文字の設定',rowCal:'位置の校正',pin:'常に表示',
     pinOff:'小さなつまみにしまいました。ポインタを合わせると表示、クリックで展開',handleTip:'MeguLit カプセル（しまい中）：クリックで展開',
-    setTitle:'クイックカプセル',setHint:'ドラッグでゲーム画面の外にも移動できます。展開後に MeguLit を押すと Alt+T メニューを開閉できます',setOut:'ゲームウィンドウの外に表示中',setOutHint:'位置は記憶されます。ゲームを最小化すると一緒に隠れ、戻すと再表示',dock:'ゲーム画面に戻す',setOn:'常に表示',setOnHint:'オフにすると小さなつまみだけが残ります。文字とタップ辞書はそのまま使えます',
-    scale:'カプセルの大きさ',opacity:'通常時の不透明度',align:'上部の位置',left:'左寄せ',centre:'中央',right:'右寄せ',expand:'展開方法',hover:'ホバー',click:'クリック',
+    setTitle:'クイックカプセル',setHint:'ドラッグでゲーム画面の外にも移動できます。展開後に MeguLit を押すと Alt+T メニューを開閉できます。ここでの変更はすぐ上のカプセルに反映されます',setOut:'ゲームウィンドウの外に表示中',setOutHint:'位置は記憶されます。ゲームを最小化すると一緒に隠れ、戻すと再表示',dock:'ゲーム画面に戻す',setOn:'常に表示',setOnHint:'オフにすると小さなつまみだけが残ります。文字とタップ辞書はそのまま使えます',
+    translateTip:'翻訳の設定（Alt+T メニュー「翻訳」）',textTip:'文字の設定（Alt+T メニュー「文字」）',calibrateTip:'位置の校正（Alt+T メニュー「校正」）',
+    disabledTip:'ゲームウィンドウを結び付けると使えます',grpPlace:'スタイルと位置',grpLook:'サイズと不透明度',
+    grpOpen:'開き方と表示',setPos:'位置',posA:['左','中央','右'],
+    posB:['左端','右端'],posC:['左上','右上','左下','右下'],posCustom:'ドラッグした位置にあります。選ぶと定位置に戻ります',
+    setSize:'サイズ',sizes:['小さめ','標準','大きめ'],setAlpha:'待機中の不透明度',
+    setAlphaHint:'触れていないときの細い線の濃さ',setOpen:'開き方',opens:['ポインタで開く','クリックで開く'],
+    openC:'コーナードットは常にクリックで開きます',
     clickHint:'クリックで展開し、MeguLit を押すとメニューが開きます',setStyle:'スタイル',styleA:'トップアイランド',styleB:'サイドレール',styleC:'コーナードット',
     descA:'普段は細い線になります。画面上部を左右にドラッグできます',descB:'画面の端を上下にドラッグできます。中央を越えると反対側に移動します',
     descC:'隅の半透明の小さな点。クリックでショートカットと常駐スイッチ。四隅のどこかへ吸着',reset:'位置を戻す'}};
@@ -153,8 +178,12 @@
   const t=k=>{const v=(T[window.__megulitI18n?.get?.()]||T.zh)[k]??T.zh[k];return typeof v==='string'&&window.MeguHotkeys?window.MeguHotkeys.localize(v.replace(/（L）|\(L\)/,m=>m.replace('L','Alt+L'))):v;};
   /* the key of an action as the capsule writes it: 'Alt T'; '' when the action has no key */
   const keyOf=(action,fallback)=>{const H=window.MeguHotkeys;if(!H)return fallback;return H.get(action)?H.display(action).replace(/\+/g,' '):'';};
-  const GLYPH={zh:{translate:'译',text:'字',calibrate:'校',log:'记',hide:'收',learn:'学',voice:'声',look:'观'},ja:{translate:'訳',text:'字',calibrate:'校',log:'履',hide:'収',learn:'学',voice:'声',look:'観'},en:{translate:'Tr',text:'Aa',calibrate:'Ca',log:'Lg',hide:'Tk',learn:'St',voice:'Vo',look:'Lk'}};
-  const glyph=k=>(GLYPH[window.__megulitI18n?.get?.()]||GLYPH.zh)[k];
+  const icons={...window.__megulitMenuIcons,
+   tuck:'<path d="M5 4.5h14"/><path d="M12 20V9.5M7.5 14 12 9.5l4.5 4.5"/>',
+   tuckR:'<path d="M19.5 5v14"/><path d="M4 12h10.5M10 7.5l4.5 4.5-4.5 4.5"/>',
+   cover:'<path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.5 6.6C4.4 8 2.8 10 2 12c1 2.5 5 7 10 7 1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+   menu:'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',go:'<path d="m9.5 6 6 6-6 6"/>'};
+  const icon=k=>'<svg class="mg-cap-i" viewBox="0 0 24 24" aria-hidden="true">'+(icons[k.replace(/^tab:/,'')]||'')+'</svg>';
   let gsap=window.gsap||null;const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   const loadGsap=()=>{if(gsap||loadGsap.p)return;loadGsap.p=1;const s=document.createElement('script');s.src=new URL('../vendor/gsap.min.js',document.baseURI).href;s.async=true;
    s.onload=()=>{gsap=window.gsap||null;};s.onerror=()=>{loadGsap.p=0;};document.head.append(s);};
@@ -166,124 +195,168 @@
      host.visible() says when a book is open, host.area() is the part of the window it may use. It is always free-floating there
      (prefs.out): there is no game window to dock in. Buttons that need a game (校准, 记录, Alt+H) are left out. */
   const host=window.__megulitReaderHost?.capsule||null,STORE=host?.key||KEY,home=()=>clean(host?.home||{});
-  // The original key remains the starting point for works without personal settings. Like the
-  // library key, each work key is local to this reader and never exported as an engine/game diff.
-  const defaults=()=>window.MeguLitProfile?.data?.layout??window.__megulitReaderLayout;
-  const normalize=value=>host?clean(value):{...clean(value),...appearance(value,defaults())};
-  let work=host?'':bridge().gameProfileKey?.()||'';
-  const storeKey=()=>work?STORE+':'+work:STORE;
+  const defaults=window.__megulitReaderLayout?.capsule;
+  const normalize=value=>({...clean(value),...appearance(value,defaults)});
   function readPrefs(){
-   let saved;
-   try{saved=JSON.parse(localStorage.getItem(storeKey())||(work&&localStorage.getItem(STORE))||'null');}catch{}
-   const p=normalize(saved||home());if(host)p.out.on=true;return p;
+   let saved;try{saved=JSON.parse(localStorage.getItem(STORE));}catch{}
+   const p=normalize(clean(saved||home()));if(host)p.out.on=true;return p;
   }
-  let prefs=readPrefs(),committed=prefs;
-  function writePrefs(value){
-   try{localStorage.setItem(storeKey(),JSON.stringify(value));committed=value;}catch{}
-  }
-  const drafting=()=>!host&&!!bridge().gameProfileKey&&!!openDialog();
-  function save(){if(!drafting())writePrefs(prefs);else window.__megulitStyleSyncPaint?.();}
+  const initial=profile(readPrefs());
+  let prefs=normalize(fromProfile({...initial,...(!host&&bridge().savedCapsule?.())}));
+  /* An Alt+T draft, its confirmed snapshot and history belong to the same Session as fonts and
+     positioning. An outside drag or fold saves only the capsule without confirming a calibration. */
   const settings=host?null:{
-   dirty:()=>prefs!==committed&&JSON.stringify(prefs)!==JSON.stringify(committed),
-   load(key){work=key;committed=readPrefs();if(this.dirty())setPrefs(committed,{restore:true,relayout:true});},
-   cancel(){if(this.dirty())setPrefs(committed,{restore:true,relayout:true});},
-   draft(){return this.dirty()?{work,prefs}:null;},
-   commit(draft){if(draft&&draft.work===work)writePrefs(draft.prefs);}
+   initial,values:()=>profile(prefs),
+   apply(values){
+    if(!values||!Object.keys(values).some(k=>k in initial))return;
+    const next=normalize(fromProfile({...initial,...values}));
+    if(JSON.stringify(next)!==JSON.stringify(prefs))setPrefs(next,{restore:true,relayout:true});
+   }
   };
+  function save(){
+   if(!host&&bridge().gameProfileKey){
+    if(openDialog())window.__megulitStyleSyncPaint?.();
+    else if(bridge().gameProfileKey())bridge().saveCapsuleFromGame();
+    return;
+   }
+   try{localStorage.setItem(STORE,JSON.stringify(clean(prefs)));}catch{}
+  }
 
   const DIAMOND='<svg class="mg-cap-sigil" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8 11.2 6 6 11.2.8 6Z"/></svg>';
   const css=String.raw`
-#mg-cap{--ink:#f0e5da;--ink2:#b8a69a;--ink3:#8f8178;--plate:rgba(22,16,18,.93);--tint:rgba(240,229,218,.09);--tint2:rgba(240,229,218,.16);--red:#c8323c;--red-ink:#ff8a90;--gold:#d6a434;--cap-fast:.15s;--cap-mid:.22s;--cap-ease-out:cubic-bezier(.19,1,.22,1);
- position:fixed;left:0;top:0;width:0;height:0;z-index:2147481500;font:500 12.5px/1 "Microsoft YaHei UI","Yu Gothic UI","Segoe UI",sans-serif;color:var(--ink);
- -webkit-font-smoothing:antialiased;letter-spacing:.04em;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;-webkit-app-region:no-drag}
+#mg-cap{
+ --cap-ink:#f0e5da;--cap-ink2:#d2c3b7;--cap-ink3:#9a8b81;
+ --cap-tint:rgba(18,13,15,.70);--cap-plate:rgba(20,14,16,.86);--cap-sheen:linear-gradient(180deg,rgba(255,244,232,.07),rgba(255,244,232,0) 60%);
+ --cap-hover:rgba(240,229,218,.10);--cap-press:rgba(240,229,218,.16);--cap-sep:rgba(240,229,218,.18);
+ --cap-red:#c8323c;--cap-red-ink:#ff8a90;--cap-gold:#d6a434;--cap-edge:rgba(255,244,232,.42);
+ --cap-blur:16px;--cap-glass-filter:blur(var(--cap-blur)) saturate(1.25) brightness(.75);
+ --cap-shadow:drop-shadow(0 0 1px var(--cap-edge)) drop-shadow(0 2px 6px rgba(0,0,0,.38));
+ --cap-shadow-drag:drop-shadow(0 0 1px var(--cap-edge)) drop-shadow(0 3px 6px rgba(0,0,0,.5));
+ /* size M (default) */
+ --cap-h:44px;--cap-btn:36px;--cap-inset:4px;--cap-icon:16px;--cap-fs:var(--fs-body,14px);--cap-lh:var(--lh-body,24px);
+ --cap-pad-i:8px;--cap-pad-t:12px;--cap-gap:8px;--cap-sigil:10px;--cap-brand-l:12px;--cap-brand-r:16px;
+ --cap-idle-w:48px;--cap-idle-h:6px;--cap-key:40px;--cap-dot:32px;--cap-card-w:272px;--cap-row:40px;
+ --cap-fast:.15s;--cap-mid:.22s;--cap-ease-out:cubic-bezier(.19,1,.22,1);
+ position:fixed;left:0;top:0;width:0;height:0;z-index:2147481500;color:var(--cap-ink);
+ font:500 var(--cap-fs)/var(--cap-lh) "Microsoft YaHei UI","Yu Gothic UI","Segoe UI",sans-serif;
+ -webkit-font-smoothing:antialiased;letter-spacing:.02em;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;-webkit-app-region:no-drag}
+#mg-cap[data-size=s]{--cap-h:36px;--cap-btn:28px;--cap-icon:14px;--cap-fs:var(--fs-note,12px);--cap-lh:var(--lh-note,20px);--cap-pad-i:8px;--cap-pad-t:8px;--cap-gap:4px;--cap-sigil:8px;--cap-brand-l:8px;--cap-brand-r:12px;
+ --cap-idle-w:40px;--cap-idle-h:4px;--cap-key:32px;--cap-dot:28px;--cap-card-w:240px;--cap-row:32px}
+#mg-cap[data-size=l]{--cap-h:52px;--cap-btn:44px;--cap-icon:20px;--cap-fs:var(--fs-sub,17px);--cap-lh:var(--lh-sub,28px);--cap-pad-i:12px;--cap-pad-t:16px;--cap-gap:8px;--cap-sigil:12px;--cap-brand-l:16px;--cap-brand-r:20px;
+ --cap-idle-w:56px;--cap-idle-h:6px;--cap-key:48px;--cap-dot:40px;--cap-card-w:320px;--cap-row:48px}
 #mg-cap[hidden]{display:none!important}
 #mg-cap .mg-cap-hit{position:fixed;left:0;top:0;width:0;height:0;background:transparent;pointer-events:auto}
-#mg-cap .mg-cap-b{position:fixed;left:0;top:0;pointer-events:none;filter:drop-shadow(0 0 .6px rgba(240,229,218,.34)) drop-shadow(0 3px 7px rgba(0,0,0,.46))}
-#mg-cap .mg-cap-s{position:relative;pointer-events:auto;transform-origin:0 0;scale:var(--cap-scale,none);background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,0) 58%),var(--plate);touch-action:none}
+#mg-cap .mg-cap-b{position:fixed;left:0;top:0;width:max-content;pointer-events:none;filter:var(--cap-shadow)}
+#mg-cap.mg-cap-dragging .mg-cap-b{filter:var(--cap-shadow-drag)}
+#mg-cap .mg-cap-s{position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;pointer-events:auto;transform-origin:0 0;scale:var(--cap-scale,none);touch-action:none}
+#mg-cap .mg-cap-s::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cap-sheen),var(--cap-plate);transition:background-color .16s linear}
+#mg-cap .mg-cap-glass{position:absolute;inset:0;z-index:-2;opacity:1;background:transparent;border-radius:0;overflow:visible;pointer-events:none}
+#mg-cap .mg-cap-glass>b{display:block;position:absolute;inset:-40px;filter:var(--cap-glass-filter);opacity:0;transition:opacity .16s linear;background-repeat:no-repeat}
+#mg-cap[data-glass=on] .mg-cap-glass>b{opacity:1}
+#mg-cap[data-glass=on] .mg-cap-s::before{background-color:var(--cap-tint)}
+#mg-cap .mg-cap-glass>i,#mg-cap .mg-cap-glass::after{display:none}
+#mg-cap .mg-cap-i{width:var(--cap-icon);height:var(--cap-icon);flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#mg-cap .mg-cap-sigil{width:var(--cap-sigil);height:var(--cap-sigil);flex:none;fill:var(--cap-red)}
 #mg-cap :is(button,label){font:inherit;color:inherit;letter-spacing:inherit}
-#mg-cap button{appearance:none;border:0;margin:0;background:transparent;cursor:var(--mg-cursor-pointer,pointer);position:relative;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;
- transition-property:background-color,color,transform;transition-duration:var(--cap-fast);transition-timing-function:ease-out}
-#mg-cap button:not(.mg-cap-brand):hover{background:var(--tint)}
-#mg-cap button:active{transform:scale(.96)}
-#mg-cap button:focus-visible,#mg-cap input:focus-visible{outline:1px solid rgba(214,164,52,.55);outline-offset:1px}
+#mg-cap button{appearance:none;border:0;margin:0;background:transparent;color:var(--cap-ink2);position:relative;display:inline-flex;align-items:center;white-space:nowrap;cursor:var(--mg-cursor-pointer,pointer);
+ transition:background-color var(--cap-fast) ease-out,color var(--cap-fast) ease-out,transform .1s ease-out}
+#mg-cap button:enabled:hover{background:var(--cap-hover);color:var(--cap-ink)}
+#mg-cap button:enabled:active{background:var(--cap-press);color:var(--cap-ink);transform:scale(.96)}
+#mg-cap button:disabled{opacity:.38!important;cursor:default}
+#mg-cap button:focus-visible,#mg-cap input:focus-visible{outline:1px solid rgba(214,164,52,.7);outline-offset:-1px}
 #mg-cap.mg-cap-dragging button:active{transform:none}
 #mg-cap.mg-cap-dragging,#mg-cap.mg-cap-dragging *{cursor:var(--mg-cursor-grabbing,grabbing)!important}
 #mg-cap[data-folded] .mg-cap-b{transition:opacity .18s ease-out}
 #mg-cap[data-folded]:hover .mg-cap-b{opacity:1!important}
 #mg-cap[data-folded] .mg-cap-hit{cursor:var(--mg-cursor-pointer,pointer)}
-#mg-cap.mg-cap-outside .mg-cap-s{box-shadow:inset 0 0 0 1px rgba(214,164,52,.55)}
-#mg-cap .mg-cap-sigil{width:9px;height:9px;flex:none;fill:var(--red)}
-#mg-cap kbd{font:600 10.5px/1 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace;letter-spacing:0;padding:3px 5px 2px;border-radius:5px;background:var(--tint);color:var(--ink2);box-shadow:inset 0 -1px 0 rgba(0,0,0,.35)}
-#mg-cap [data-active]{color:var(--red-ink)}
-#mg-cap :is(.mg-cap-g,[data-style=b] .mg-cap-s)>[data-active]::before{content:'';position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;background:var(--red);transform:rotate(45deg)}
-#mg-cap:not([data-state=open]) [data-show=open]{pointer-events:none}
-#mg-cap[data-state=idle] [data-show]:not([data-show~=idle]){pointer-events:none}
-/* A: brand centred between two equal groups, so the pill stays put while the island grows to both sides */
-#mg-cap[data-style=a] .mg-cap-s{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;padding:0 6px;box-sizing:border-box}
-#mg-cap[data-style=a] .mg-cap-g{display:flex;gap:2px}
-#mg-cap[data-style=a] .mg-cap-g:first-child{justify-content:flex-end;padding-right:4px}
+#mg-cap button[data-active]{color:var(--cap-red-ink)}
+#mg-cap .mg-cap-g>button[data-active]::before,#mg-cap[data-style=b] .mg-cap-s>button[data-active]::before{content:'';position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;background:var(--cap-red);transform:rotate(45deg)}
+#mg-cap .mg-cap-brand[data-active]{background:rgba(200,50,60,.22);box-shadow:inset 0 0 0 1px rgba(200,50,60,.5);color:var(--cap-ink)}
+#mg-cap:is(.mg-cap-dragging,.mg-cap-outside,[data-out]) :is(.mg-cap-brand,.mg-cap-dot){box-shadow:inset 0 0 0 1px rgba(214,164,52,.6)}
+#mg-cap:not([data-state=open]) [data-show=open],#mg-cap[data-state=idle] [data-show]:not([data-show~=idle]){pointer-events:none}
+/* A: two equal groups grow outward from the centre of the resting brand. */
+#mg-cap[data-style=a] .mg-cap-s{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:var(--cap-h);padding:0 var(--cap-inset)}
+/* At the library's bottom-right corner the shorter, two-button arm sits against the edge. */
+#mg-cap[data-host][data-style=a] .mg-cap-s{grid-template-columns:auto auto auto}
+#mg-cap[data-style=a] .mg-cap-g{display:flex;gap:4px;align-items:center}
+#mg-cap[data-style=a] .mg-cap-glass+.mg-cap-g{justify-content:flex-end;padding-right:4px}
 #mg-cap[data-style=a] .mg-cap-g:last-child{justify-content:flex-start;padding-left:4px}
-#mg-cap[data-style=a] .mg-cap-g button{height:32px;padding:0 11px;border-radius:16px;color:var(--ink2)}
-#mg-cap[data-style=a] .mg-cap-g button:hover{color:var(--ink)}
-#mg-cap[data-style=a] :is(.mg-cap-g button,.mg-cap-brand)::after{content:'';position:absolute;inset:-6px 0}
-#mg-cap[data-style=a] .mg-cap-brand{height:32px;padding:0 6px 0 13px;border-radius:16px;gap:8px;font-weight:600;letter-spacing:.06em;cursor:var(--mg-cursor-grab,grab)}
-#mg-cap[data-style=a] .mg-cap-brand[data-active] kbd{background:rgba(200,50,60,.28);color:var(--ink)}
-#mg-cap[data-style=a] .mg-cap-sep{width:1px;height:14px;align-self:center;background:var(--tint2);margin:0 4px}
-/* B: one column of 40 px keys; labels sit on the inner side and only show while it is open */
-#mg-cap[data-style=b] .mg-cap-s{display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:24px;box-sizing:border-box}
-#mg-cap[data-style=b] .mg-cap-s button{height:40px;padding:0;border-radius:20px;display:grid;grid-template-columns:40px auto;align-items:center;justify-items:start;gap:0;color:var(--ink2)}
-#mg-cap[data-style=b][data-side=right] .mg-cap-s button{grid-template-columns:auto 40px;justify-items:end}
-#mg-cap[data-style=b] .mg-cap-s button:hover{color:var(--ink)}
-#mg-cap[data-style=b] .mg-cap-k{width:40px;height:40px;display:grid;place-items:center;font-size:14px;font-weight:600;letter-spacing:0}
-#mg-cap[data-style=b] .mg-cap-l{padding:0 14px 0 2px;font-size:12.5px}
-#mg-cap[data-style=b][data-side=right] .mg-cap-l{order:-1;padding:0 2px 0 14px}
-#mg-cap[data-style=b] .mg-cap-l kbd{margin-left:6px}
+#mg-cap[data-style=a] button{height:var(--cap-btn);padding:0 var(--cap-pad-t) 0 var(--cap-pad-i);gap:var(--cap-gap);border-radius:calc(var(--cap-btn)/2)}
+#mg-cap[data-style=a] button::after{content:'';position:absolute;inset:-4px 0}
+#mg-cap[data-style=a] .mg-cap-brand{padding:0 var(--cap-brand-r) 0 var(--cap-brand-l);gap:8px;color:var(--cap-ink);font-weight:600;letter-spacing:.04em;cursor:var(--mg-cursor-grab,grab)}
+#mg-cap[data-style=a] .mg-cap-sep{width:1px;height:var(--cap-icon);background:var(--cap-sep);margin:0 4px;flex:none}
+/* B: labels face the game. */
+#mg-cap[data-style=b] .mg-cap-s{display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:calc(var(--cap-key)/2 + 4px)}
+#mg-cap[data-style=b] .mg-cap-s>button{height:var(--cap-key);border-radius:calc(var(--cap-key)/2);display:grid;grid-template-columns:var(--cap-key) auto;justify-items:start;padding:0}
+#mg-cap[data-style=b][data-side=right] .mg-cap-s>button{grid-template-columns:auto var(--cap-key);justify-items:end}
+#mg-cap[data-style=b] .mg-cap-k{width:var(--cap-key);height:var(--cap-key);display:grid;place-items:center}
+#mg-cap[data-style=b] .mg-cap-l{padding-right:16px}
+#mg-cap[data-style=b][data-side=right] .mg-cap-l{order:-1;padding:0 0 0 16px}
 #mg-cap[data-style=b] .mg-cap-brand{cursor:var(--mg-cursor-grab,grab)}
-#mg-cap[data-style=b] .mg-cap-brand .mg-cap-sigil{width:12px;height:12px}
-#mg-cap[data-style=b] [data-active]::before{left:auto;right:6px;bottom:auto;top:50%;margin:-2px 0 0}
-#mg-cap[data-style=b][data-side=right] [data-active]::before{right:auto;left:6px}
-#mg-cap[data-style=b] .mg-cap-sep{height:1px;margin:2px 10px;background:var(--tint2)}
-/* C: a 32 px dot that unfolds into a card from its own corner */
-#mg-cap[data-style=c] .mg-cap-s{width:264px;border-radius:16px;box-sizing:border-box;padding:6px}
-#mg-cap[data-style=c] .mg-cap-dot{position:absolute;width:32px;height:32px;display:grid;place-items:center;z-index:2;border-radius:16px;cursor:var(--mg-cursor-grab,grab)}
-#mg-cap[data-style=c] .mg-cap-dot .mg-cap-sigil{width:11px;height:11px}
+#mg-cap[data-style=b] .mg-cap-brand .mg-cap-l{color:var(--cap-ink);font-weight:600;letter-spacing:.04em}
+#mg-cap:is([data-style=b],[data-style=c]) .mg-cap-sigil{width:calc(var(--cap-sigil) + 2px);height:calc(var(--cap-sigil) + 2px)}
+#mg-cap[data-style=b] .mg-cap-s>button[data-active]::before{left:auto;right:4px;bottom:auto;top:50%;margin:-2px 0 0}
+#mg-cap[data-style=b][data-side=right] .mg-cap-s>button[data-active]::before{right:auto;left:4px}
+#mg-cap[data-style=b] .mg-cap-sep{height:1px;margin:0 8px;background:var(--cap-sep)}
+#mg-cap[data-style=b][data-side=left] [data-act=fold] .mg-cap-i{transform:scaleX(-1)}
+/* C: unfold the card from its own corner, keeping the dot in place. */
+#mg-cap[data-style=c] .mg-cap-s{width:var(--cap-card-w);border-radius:20px;padding:8px}
+#mg-cap[data-style=c] .mg-cap-dot{position:absolute;width:var(--cap-dot);height:var(--cap-dot);padding:0;display:grid;place-items:center;border-radius:50%;z-index:2;cursor:var(--mg-cursor-grab,grab)}
 #mg-cap[data-style=c][data-v=t] .mg-cap-dot{top:0}#mg-cap[data-style=c][data-v=b] .mg-cap-dot{bottom:0}
 #mg-cap[data-style=c][data-h=l] .mg-cap-dot{left:0}#mg-cap[data-style=c][data-h=r] .mg-cap-dot{right:0}
-#mg-cap[data-style=c] .mg-cap-card{display:flex;flex-direction:column;gap:1px}
+#mg-cap[data-style=c] .mg-cap-card{display:flex;flex-direction:column}
 #mg-cap[data-style=c][data-v=b] .mg-cap-card{flex-direction:column-reverse}
-#mg-cap[data-style=c] .mg-cap-head{height:32px;margin:-6px 0 0;display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.06em;padding:0 8px}
-#mg-cap[data-style=c][data-v=b] .mg-cap-head{margin:0 0 -6px}
-#mg-cap[data-style=c][data-h=l] .mg-cap-head{padding-left:32px}#mg-cap[data-style=c][data-h=r] .mg-cap-head{padding-right:32px;flex-direction:row-reverse}
-#mg-cap[data-style=c] .mg-cap-head small{font:inherit;font-weight:400;color:var(--ink3);letter-spacing:.04em}
-#mg-cap[data-style=c] .mg-cap-card button{height:38px;width:100%;padding:0 10px;border-radius:10px;justify-content:flex-start;gap:10px;color:var(--ink)}
-#mg-cap[data-style=c] .mg-cap-card button :is(kbd,.mg-cap-go){width:48px;flex:none;text-align:center;box-sizing:border-box}
-#mg-cap[data-style=c] .mg-cap-card button .mg-cap-go{color:var(--ink3);font-size:15px;line-height:1}
-#mg-cap[data-style=c] .mg-cap-pin{height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;margin-top:3px;border-top:1px solid var(--tint);color:var(--ink2);cursor:var(--mg-cursor-pointer,pointer)}
-#mg-cap[data-style=c][data-v=b] .mg-cap-pin{margin:0 0 3px;border-top:0;border-bottom:1px solid var(--tint)}
-#mg-cap[data-style=c] .mg-cap-note{padding:2px 10px 6px;color:var(--red-ink);font-size:11.5px;line-height:1.5;text-wrap:pretty}
+#mg-cap[data-style=c] .mg-cap-head{height:calc(var(--cap-dot) - 8px);display:flex;align-items:center;gap:8px;margin:-4px 0 4px;font-weight:600;letter-spacing:.04em}
+#mg-cap[data-style=c][data-v=b] .mg-cap-head{margin:4px 0 -4px}
+#mg-cap[data-style=c][data-h=l] .mg-cap-head{padding-left:calc(var(--cap-dot) - 4px)}
+#mg-cap[data-style=c][data-h=r] .mg-cap-head{padding-right:calc(var(--cap-dot) - 4px);flex-direction:row-reverse}
+#mg-cap[data-style=c] .mg-cap-head small{font-size:var(--fs-note,12px);line-height:var(--lh-note,20px);font-weight:400;color:var(--cap-ink3)}
+#mg-cap[data-style=c] .mg-cap-card button{width:100%;height:var(--cap-row);border-radius:12px;padding:0 12px;gap:12px;color:var(--cap-ink);display:grid;grid-template-columns:var(--cap-icon) 1fr auto;text-align:left;white-space:normal;line-height:calc(var(--cap-row)/2)}
+#mg-cap[data-style=c] .mg-cap-card button>.mg-cap-i{color:var(--cap-ink2)}
+#mg-cap[data-style=c] kbd{font:600 var(--fs-note,12px)/var(--lh-note,20px) "Cascadia Mono",Consolas,monospace;white-space:nowrap;padding:0 6px;border-radius:6px;background:rgba(240,229,218,.08);color:var(--cap-ink2);letter-spacing:0}
+#mg-cap[data-style=c] .mg-cap-go{color:var(--cap-ink3);display:grid;place-items:center}
+#mg-cap[data-style=c] .mg-cap-pin{height:var(--cap-row);display:flex;align-items:center;justify-content:space-between;padding:0 12px;margin-top:4px;border-top:1px solid rgba(240,229,218,.08);color:var(--cap-ink2);cursor:var(--mg-cursor-pointer,pointer)}
+#mg-cap[data-style=c][data-v=b] .mg-cap-pin{margin:0 0 4px;border-top:0;border-bottom:1px solid rgba(240,229,218,.08)}
+#mg-cap[data-style=c] .mg-cap-note{padding:4px 12px 8px;color:var(--cap-red-ink);font-size:var(--fs-note,12px);line-height:var(--lh-note,20px);text-wrap:pretty}
 #mg-cap[data-style=c] .mg-cap-note:empty{display:none}
-#mg-cap .mg-cap-switch,.mg-cap-set .mg-cap-switch{appearance:none;-webkit-appearance:none;flex:none;width:34px;height:20px;margin:0;border-radius:10px;background:rgba(240,229,218,.18);position:relative;
- cursor:var(--mg-cursor-pointer,pointer);transition:background-color var(--cap-mid,.22s) ease-out}
-:is(#mg-cap,.mg-cap-set) .mg-cap-switch::after{content:'';position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:7px;background:#f0e5da;transition:transform var(--cap-mid,.22s) var(--cap-ease-out,ease-out)}
-:is(#mg-cap,.mg-cap-set) .mg-cap-switch:checked{background:#c8323c}
-:is(#mg-cap,.mg-cap-set) .mg-cap-switch:checked::after{transform:translateX(14px)}
-.mg-cap-set{--cap-mid:.22s;--cap-ease-out:cubic-bezier(.19,1,.22,1);padding:18px 0 14px;margin:0;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
-.megulit-cn-dialog .mg-cap-set h4,.mg-cap-set h4{margin:0 0 6px;font-size:15px;text-wrap:balance}
-.mg-cap-set>small{display:block;margin:0 0 10px;color:var(--megulit-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
-.mg-cap-set .mg-cap-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
-.mg-cap-set .mg-cap-row>span{display:flex;flex-direction:column;gap:3px}
-.megulit-cn-dialog .mg-cap-set .mg-cap-row>span>b{font-size:14px;font-weight:500}
-.mg-cap-set .mg-cap-row>span>small{color:var(--megulit-picture-muted,#b5b9c9);font-size:12px}
-.mg-cap-set>.mg-subtabs{--mg-seg-cols:3}
-.mg-cap-set>.mg-subtabs>button{display:flex!important;flex-direction:column;align-items:center;gap:6px;padding:9px 4px 8px!important}
-.mg-cap-set .mg-subtabs>button svg{width:42px;height:26px;flex:none}
-.mg-cap-set .mg-subtabs>button svg .scr{fill:none;stroke:currentColor;stroke-opacity:.45}
-.mg-cap-set .mg-subtabs>button svg .cap{fill:currentColor}
-.mg-cap-set .mg-subtabs>button svg .txt{fill:currentColor;opacity:.25}
-.mg-cap-set .mg-subtabs>button[aria-selected=true] svg .cap{fill:var(--menu-accent,#e0495a)}
-.mg-cap-set .mg-cap-desc{display:block;min-height:3.2em;margin:2px 0 6px;color:var(--megulit-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
-.mg-cap-set .mg-cap-reset{margin:0!important;padding:5px 12px!important;height:30px;border-radius:6px;cursor:pointer}
-@media (prefers-reduced-motion:reduce){#mg-cap button,:is(#mg-cap,.mg-cap-set) .mg-cap-switch,:is(#mg-cap,.mg-cap-set) .mg-cap-switch::after{transition:none}#mg-cap button:active{transform:none}}
+#mg-cap .mg-cap-switch{appearance:none;-webkit-appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:rgba(240,229,218,.18);position:relative;cursor:var(--mg-cursor-pointer,pointer);transition:background-color var(--cap-mid) ease-out}
+#mg-cap .mg-cap-switch::after{content:'';position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:8px;background:var(--cap-ink);transition:transform var(--cap-mid) var(--cap-ease-out)}
+#mg-cap .mg-cap-switch:checked{background:var(--cap-red)}
+#mg-cap .mg-cap-switch:checked::after{transform:translateX(16px)}
+.mg-cap-set{--cap-mid:.22s;--cap-ease-out:cubic-bezier(.19,1,.22,1);--cap-muted:var(--mgc-ink-2,var(--megulit-picture-muted,#b9ada3));--cap-gold:var(--mgc-gold,#e8b84a);padding:16px 0;margin:0;container:cap-settings/inline-size}
+.megulit-cn-dialog .mg-cap-set :is(h4,h5){margin:0 0 4px;color:var(--cap-gold);font-size:var(--fs-body,14px);font-weight:600;line-height:var(--lh-body,24px)}
+.mg-cap-set small{display:block;color:var(--cap-muted);font-size:var(--fs-note,12px);line-height:var(--lh-note,20px);text-wrap:pretty}
+.mg-cap-set [hidden]{display:none!important}
+.mg-cap-set [data-cap-outrow]{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 16px;margin-top:16px;border-radius:16px;background:rgba(214,164,52,.08);box-shadow:inset 0 0 0 1px rgba(214,164,52,.3);color:var(--cap-gold)}
+.mg-cap-set .mg-cap-controls{display:grid;gap:8px;margin:0;padding:0;min-width:0;grid-template-columns:minmax(0,1fr)}
+.megulit-cn-dialog .mg-cap-set .mg-cap-controls h5{margin:16px 0 0;color:var(--cap-gold)!important;font-size:var(--fs-body,14px)!important;line-height:var(--lh-body,24px)!important}
+.mg-cap-set .mg-cap-controls .mg-cap-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:16px;row-gap:4px;align-items:center;min-height:48px;margin:0}
+.mg-cap-set .mg-cap-row>.megulit-look-label{align-self:start;padding-top:8px;line-height:var(--lh-body,24px);white-space:normal}
+.mg-cap-set .mg-cap-row>:not(.megulit-look-label){grid-column:2/-1;min-width:0}
+.mg-cap-set .mg-cap-row .mg-subtabs{display:grid!important;grid-template-columns:repeat(var(--mg-seg-cols,3),minmax(0,1fr))!important}
+.mg-cap-set .mg-cap-controls .mg-cap-row .mg-subtabs>button{padding-inline:4px!important;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25!important;text-wrap:balance}
+.mg-cap-set .mg-cap-row .mg-cap-tiles{gap:4px;padding:4px;margin:0;border-radius:20px;background:color-mix(in srgb,currentColor 6%,transparent)}
+.mg-cap-set .mg-cap-tiles>button{display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:12px 4px 8px!important;height:auto!important;border-radius:16px!important}
+.mg-cap-set .mg-cap-tiles>button[aria-selected=true]{background:rgba(200,50,60,.22)!important;box-shadow:inset 0 0 0 1px rgba(200,50,60,.65)!important}
+.mg-cap-set .mg-cap-tiles>button svg{width:52px;height:32px;flex:none}
+.mg-cap-set .mg-cap-tiles>button svg .scr{fill:none;stroke:currentColor;stroke-opacity:.45}
+.mg-cap-set .mg-cap-tiles>button svg .cap{fill:currentColor}
+.mg-cap-set .mg-cap-tiles>button svg .txt{fill:currentColor;opacity:.25}
+.mg-cap-set .mg-cap-tiles>button[aria-selected=true] svg .cap{fill:var(--menu-accent,#e0495a)}
+.mg-cap-set [data-cap-custom]{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mg-cap-set .mg-cap-reset{flex:none;margin:0!important}
+.mg-cap-set [data-cap-row=setOpen][aria-disabled=true] :is(.megulit-look-label,.mg-subtabs){opacity:.45}
+.mg-cap-set .mg-cap-always{display:flex;flex-direction:column;align-items:flex-start;gap:4px;justify-self:start}
+.mg-cap-set .mg-cap-always>*{align-self:start;justify-self:start}
+.mg-cap-set .megulit-bg-range>.megulit-look-num{max-width:80px;justify-self:end}
+@container cap-settings (max-width:680px){
+ .mg-cap-set .mg-cap-row [data-cap-pos=c]{--mg-seg-cols:2!important}
+}
+@media (prefers-reduced-motion:reduce){
+ #mg-cap button,#mg-cap .mg-cap-switch,#mg-cap .mg-cap-switch::after{transition:none}
+ #mg-cap button:enabled:active{transform:none}
+ #mg-cap .mg-cap-b{transition:opacity .12s linear}
+}
 `;
   const style=document.createElement('style');style.id='megulit-capsule-style';style.textContent=css;document.head.append(style);
   /* geometry lives in a rule of its own: moving the capsule edits the CSSOM, not an attribute, so the page's mutation observers
@@ -292,7 +365,7 @@
   const [bodyRule,hitRule]=dyn.sheet.cssRules;
   const setBox=(rule,r)=>{rule.style.setProperty('left',Math.round(r.x)+'px');rule.style.setProperty('top',Math.round(r.y)+'px');if('w' in r){rule.style.setProperty('width',Math.round(r.w)+'px');rule.style.setProperty('height',Math.round(r.h)+'px');}};
 
-  const rootEl=document.createElement('div');rootEl.id='mg-cap';rootEl.className='mg-cap';rootEl.hidden=true;rootEl.dataset.noI18n='';rootEl.setAttribute('role','toolbar');
+  const rootEl=document.createElement('div');rootEl.id='mg-cap';rootEl.className='mg-cap';rootEl.hidden=true;rootEl.dataset.noI18n='';rootEl.toggleAttribute('data-host',!!host);rootEl.setAttribute('role','toolbar');
   const hit=document.createElement('div');hit.className='mg-cap-hit';hit.setAttribute('aria-hidden','true');
   const wrap=document.createElement('div');wrap.className='mg-cap-b';
   const surface=document.createElement('div');surface.className='mg-cap-s';wrap.append(surface);rootEl.append(hit,wrap);document.body.append(rootEl);
@@ -312,30 +385,35 @@
   const button=(act,html,title)=>{const b=document.createElement('button');b.type='button';b.dataset.act=act;b.innerHTML=html;if(title)b.dataset.mgTip=title;return b;};
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
   function build(){
-   const s=prefs.style;cur.style=s;rootEl.dataset.style=s;surface.replaceChildren();
+   const s=prefs.style;cur.style=s;rootEl.dataset.style=s;rootEl.dataset.open=prefs.expand;rootEl.dataset.size=prefs.size;
+   delete rootEl.dataset.glass;
+   surface.innerHTML='<div class="megulit-menu-bg mg-cap-glass" aria-hidden="true"><b></b><i></i></div>';
    rootEl.dataset.side=prefs.b.side;rootEl.dataset.v=prefs.c.corner[0];rootEl.dataset.h=prefs.c.corner[1];
    if(s==='a'){
     const left=document.createElement('div');left.className='mg-cap-g';left.dataset.show='open';
     const right=left.cloneNode();
-    if(host){left.append(button('tab:translate',esc(t('translate'))),button('tab:learn',esc(t('learn'))),button('tab:voice',esc(t('voice'))));
-     right.append(button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));}
-    else{left.append(button('tab:translate',esc(t('translate'))),button('tab:text',esc(t('text'))),button('tab:calibrate',esc(t('calibrate'))));
-    right.append(button('log',esc(t('log')),t('logTip')),button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));}
-    const brand=button('menu',DIAMOND+'<span>'+esc(t('brand'))+'</span>'+(!host&&keyOf('menu','Alt T')?'<kbd>'+esc(keyOf('menu','Alt T'))+'</kbd>':''),t('menuTip'));brand.classList.add('mg-cap-brand');brand.dataset.show=host?'idle rest open':'rest open';
+    const tab=k=>button('tab:'+k,icon(k)+'<span>'+esc(t(k==='misc'?'look':k))+'</span>',t(k==='misc'?'lookTip':host?k:k+'Tip'));
+    left.append(tab('translate'),...(host?['learn','voice']:['text','calibrate']).map(tab));
+    if(!host)right.append(button('log',icon('log')+'<span>'+esc(t('log'))+'</span>',t('logTip')));
+    right.append(tab('misc'),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',icon('tuck')+'<span>'+esc(t('hide'))+'</span>',t('hideTip')));
+    const brand=button('menu',DIAMOND+'<span>'+esc(t('brand'))+'</span>',t('menuTip'));brand.classList.add('mg-cap-brand');brand.dataset.show=host?'idle rest open':'rest open';
     surface.append(left,brand,right);
    }else if(s==='b'){
-    const key=(act,glyph,label,k,title,show)=>{const b=button(act,'<span class="mg-cap-k">'+glyph+'</span><span class="mg-cap-l" data-show="open">'+esc(label)+(k?'<kbd>'+esc(k)+'</kbd>':'')+'</span>',title);b.dataset.show='rest open';return b;};
-    const brand=key('menu',DIAMOND,t('brand'),host?'':keyOf('menu','Alt T'),t('menuTip'));brand.classList.add('mg-cap-brand');
+    const key=(act,label,title)=>{const b=button(act,'<span class="mg-cap-k">'+(act==='menu'?DIAMOND:icon(act==='fold'?'tuckR':act))+'</span><span class="mg-cap-l" data-show="open">'+esc(label)+'</span>',title);b.dataset.show='rest open';return b;};
+    const brand=key('menu',t('brand'),t('menuTip'));brand.classList.add('mg-cap-brand');
     const sep=()=>{const i=document.createElement('i');i.className='mg-cap-sep';i.dataset.show='rest open';return i;};
-    if(host)surface.append(brand,sep(),key('tab:translate',esc(glyph('translate')),t('translate')),key('tab:learn',esc(glyph('learn')),t('learn')),key('tab:voice',esc(glyph('voice')),t('voice')),sep(),
-     key('tab:misc',esc(glyph('look')),t('look'),'',t('lookTip')),key('fold',esc(glyph('hide')),t('hide'),'',t('hideTip')));
-    else surface.append(brand,sep(),key('tab:translate',esc(glyph('translate')),t('translate')),key('tab:text',esc(glyph('text')),t('text')),key('tab:calibrate',esc(glyph('calibrate')),t('calibrate')),sep(),
-     key('log',esc(glyph('log')),t('log'),keyOf('log','L'),t('logTip')),key('fold',esc(glyph('hide')),t('hide'),'',t('hideTip')));
+    const tab=k=>key('tab:'+k,t(k),t(host?k:k+'Tip'));
+    surface.append(brand,sep(),tab('translate'),...(host?['learn','voice']:['text','calibrate']).map(tab),sep(),
+     host?key('tab:misc',t('look'),t('lookTip')):key('log',t('log'),t('logTip')),key('fold',t('hide'),t('hideTip')));
    }else{
-    const dot=button('card',DIAMOND,t('menuTip'));dot.className='mg-cap-dot';dot.dataset.show='idle rest open';dot.setAttribute('aria-expanded','false');
+    const dot=button('card',DIAMOND,t('menuTip'));dot.className='mg-cap-dot';dot.setAttribute('aria-label',t('cardTitle'));dot.dataset.show='idle rest open';dot.setAttribute('aria-expanded','false');
     const card=document.createElement('div');card.className='mg-cap-card';card.dataset.show='open';
     const head=document.createElement('div');head.className='mg-cap-head';head.innerHTML='<span>'+esc(t('brand'))+'</span><small>'+esc(t('cardTitle'))+'</small>';
-    const row=(act,key,label,go)=>{/* the default key is the marker: menu / cover / log show the key the user set (web/hotkeys.js) */if(key&&(act==='menu'||act==='cover'||act==='log'))key=keyOf(act,key).replace(/ /g,'+');return button(act,(go?'<span class="mg-cap-go">›</span>':key?'<kbd>'+esc(key)+'</kbd>':'')+'<span>'+esc(label)+'</span>');};
+    const row=(act,key,label,go)=>{
+     if(key)key=keyOf(act,key).replace(/ /g,'+');
+     const tail=go?'<span class="mg-cap-go">'+icon('go')+'</span>':key?'<kbd>'+esc(key)+'</kbd>':'';
+     return button(act,icon(act)+'<span>'+esc(label)+'</span>'+tail);
+    };
     const pin=document.createElement('label');pin.className='mg-cap-pin';pin.innerHTML='<span>'+esc(t('pin'))+'</span>';
     const sw=document.createElement('input');sw.type='checkbox';sw.className='mg-cap-switch';sw.setAttribute('role','switch');sw.checked=prefs.on;sw.dataset.capPin='';pin.append(sw);
     const msg=document.createElement('div');msg.className='mg-cap-note';msg.setAttribute('role','status');msg.textContent=note;
@@ -353,23 +431,34 @@
   }
   /* the open shape is the surface itself; rest and idle are rectangles inside it */
   function measure(){
-   // Measure in unscaled CSS pixels, then keep layout, drag and hit regions in viewport pixels.
-   // Clipping alone runs in the local coordinates of the scaled element.
-   const box=surface.getBoundingClientRect(),s=cur.style,prior=cur.scale||1;
-   const w=Math.ceil(box.width/prior-.0001),h=Math.ceil(box.height/prior-.0001);if(!w||!h)return null;
-   const bounds=prefs.out.on?screen():view(),fit=Math.min((bounds.w-2*EDGE)/w,(bounds.h-2*EDGE)/h);
-   const scale=host?1:Math.min(prefs.scale/100,Math.max(.1,fit));
-   const g={w:w*scale,h:h*scale,scale,bounds,full:{x:0,y:0,w,h,r:s==='a'?22:s==='b'?24:16}};
-   if(s==='a'){const b=surface.querySelector('.mg-cap-brand');g.rest={x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight,r:b.offsetHeight/2};
-    /* on a host the island sits at the bottom of a page of text, where a thin line would not be found: idle keeps the pill and only fades it */
-    g.idle=host?g.rest:{x:Math.round((w-40)/2),y:2,w:40,h:5,r:2.5};g.anchor=g.rest;g.hitIdle=g.rest;}
-   else if(s==='b'){const right=rootEl.dataset.side==='right',rw=48;g.rest={x:right?w-rw:0,y:0,w:rw,h,r:24};
-    g.idle={x:right?w-6:1,y:Math.round((h-56)/2),w:5,h:56,r:2.5};g.anchor=g.rest;g.hitIdle={x:right?w-16:0,y:g.idle.y-4,w:16,h:64};}
-   else{const right=rootEl.dataset.h==='r',bottom=rootEl.dataset.v==='b';g.rest={x:right?w-32:0,y:bottom?h-32:0,w:32,h:32,r:16};
-    g.idle={x:g.rest.x+6,y:g.rest.y+6,w:20,h:20,r:10};g.anchor=g.rest;g.hitIdle=g.rest;}
+   /* Try the chosen size first, then the smaller type steps. Only a client too narrow for the
+      compact bar needs a scale. Restore the painted size until the new window region is ready. */
+   const s=cur.style,prior=cur.scale||1,painted=rootEl.dataset.size,bounds=prefs.out.on?screen():view();
+   let size,w,h,fit;
+   for(let i=SIZES.indexOf(prefs.size);i>=0;i--){
+    size=SIZES[i];if(rootEl.dataset.size!==size)rootEl.dataset.size=size;
+    const box=surface.getBoundingClientRect();
+    w=Math.ceil(box.width/prior-.0001);h=Math.ceil(box.height/prior-.0001);
+    fit=Math.min((bounds.w-2*EDGE)/w,(bounds.h-2*EDGE)/h);
+    if(fit>=1)break;
+   }
+   if(!w||!h){rootEl.dataset.size=painted;return null;}
+   const css=getComputedStyle(rootEl),px=name=>parseFloat(css.getPropertyValue('--cap-'+name));
+   const scale=Math.min(1,Math.max(.1,fit)),rail=px('key')+8,dot=px('dot');
+   const g={w:w*scale,h:h*scale,size,scale,bounds,full:{x:0,y:0,w,h,r:s==='a'?h/2:s==='b'?rail/2:20}};
+   if(s==='a'){const b=surface.querySelector('.mg-cap-brand'),iw=px('idle-w'),ih=px('idle-h');
+    g.rest={x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight,r:b.offsetHeight/2};
+    /* A library host keeps its pill in view beside the reading controls. */
+    g.idle=host?g.rest:{x:Math.round((w-iw)/2),y:2,w:iw,h:ih,r:ih/2};g.anchor=g.rest;g.hitIdle=g.rest;}
+   else if(s==='b'){const right=rootEl.dataset.side==='right';g.rest={x:right?w-rail:0,y:0,w:rail,h,r:rail/2};
+    g.idle={x:right?w-7:1,y:Math.round((h-56)/2),w:6,h:56,r:3};g.anchor=g.rest;g.hitIdle={x:right?w-16:0,y:g.idle.y-4,w:16,h:64};}
+   else{const right=rootEl.dataset.h==='r',bottom=rootEl.dataset.v==='b';g.rest={x:right?w-dot:0,y:bottom?h-dot:0,w:dot,h:dot,r:dot/2};
+    g.idle={x:g.rest.x+6,y:g.rest.y+6,w:dot-12,h:dot-12,r:dot/2-6};g.anchor=g.rest;g.hitIdle=g.rest;}
+   if(size!==painted)rootEl.dataset.size=painted;
    if(scale!==1)for(const r of new Set([g.full,g.rest,g.idle,g.hitIdle]))for(const key of Object.keys(r))r[key]*=scale;
    return g;
   }
+  const changingSize=g=>g.size!==rootEl.dataset.size||g.scale!==(cur.scale||1);
   const geom=()=>cur.g||(cur.g=measure());
   const shape=(g,state)=>state==='open'?g.full:state==='idle'?g.idle:g.rest;
   const vp=(r)=>({x:cur.pos.x+r.x,y:cur.pos.y+r.y,w:r.w,h:r.h});
@@ -444,9 +533,8 @@
    let p=target(g);if(applyOrientation(p)){g=geom();p=target(g);}
    const pos={x:p.x-g.anchor.x,y:p.y-g.anchor.y},here=cur.pos;
    cur.tucked=!p.fits;
-   // Resizing the game need not resize the desktop overlay or move a left-aligned bar.
-   // Leave the old surface in place until the region for the new scale has been confirmed.
-   if(g.scale!==(cur.scale||1)){
+   /* A wider client need not resize the desktop overlay or move a left-aligned bar. */
+   if(changingSize(g)){
     cur.settle=0;cur.place=p;cur.pos=pos;
     if(cur.state)go(cur.state,{force:true,instant:true});
     return;
@@ -471,31 +559,42 @@
     apply();if(!pending)gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease});
    }});
   }
-  const alpha=state=>state==='open'?1:(prefs.opacity??100)/100*(state==='idle'?IDLE_ALPHA[cur.style]*(folded()?.6:1):1);
+  const alpha=state=>state==='idle'?prefs.opacity*(folded()?.6:1):1;
   const shown=(el,state)=>(el.dataset.show||'').split(' ').includes(state);
   /* the clip is tweened through plain numbers: a computed clip-path folds equal sides together, which string tweening cannot follow */
   const clipNow={t:0,r:0,b:0,l:0,rad:0};
   const clipTo=(g,r)=>({t:r.y/g.scale,r:(g.w-r.x-r.w)/g.scale,b:(g.h-r.y-r.h)/g.scale,l:r.x/g.scale,rad:r.r/g.scale});
   const paintClip=()=>{surface.style.clipPath='inset('+clipNow.t+'px '+clipNow.r+'px '+clipNow.b+'px '+clipNow.l+'px round '+clipNow.rad+'px)';};
 
+  function reportGlass(){
+   if(!cur.visible||cur.state==='idle'&&!warmHit)delete rootEl.dataset.glass;
+   window.__megulitGlassReport?.();
+  }
   function go(next,opt={}){
    const g=geom();if(!g||!cur.pos)return;
    if(next===cur.state&&!opt.force)return;
+   if(warmHit){warmHit=null;delete rootEl.dataset.warm;}
    const prev=cur.state;cur.state=next;rootEl.dataset.state=next;if(clickToOpen())paintTips();
    const before=prev?hitFor(g,prev):null,after=hitFor(g,next),target=before?union(before,after):after;
-   const resizing=prev&&shownHit&&g.scale!==(cur.scale||1),need=resizing?union(shownHit,target):target;
+   const resizing=prev&&shownHit&&changingSize(g),need=resizing?union(shownHit,target):target;
    setHit(need);
    const items=[...surface.querySelectorAll('[data-show]')],on=items.filter(n=>shown(n,next)),off=items.filter(n=>!shown(n,next));
    const dot=surface.querySelector('.mg-cap-dot');if(dot)dot.setAttribute('aria-expanded',String(next==='open'));
-   if(tl){tl.kill();tl=null;}
+   if(tl){tl.kill();tl=null;
+    if(cur.style==='a')gsap.set(surface.querySelectorAll('.mg-cap-g>*'),{clearProps:'transform,opacity'});
+   }
    /* nothing of the new shape is painted before its region is on the window: the old shape stays (a first showing stays hidden) */
-   if(!resizing&&(!prev||opt.instant)&&regionWaits()&&!inside(need,shownHit))wrap.style.opacity='0';
+   if(!resizing&&(!prev||opt.instant)&&regionWaits()&&!inside(need,shownHit)){
+    wrap.style.transition='none';wrap.style.opacity='0';
+   }
    whenShown(need,()=>{if(cur.state===next)paint(g,prev,next,after,items,on,off,opt);});
   }
   function paint(g,prev,next,after,items,on,off,opt){
-   if(g.scale!==(cur.scale||1)){
-    cur.scale=g.scale;bodyRule.style.setProperty('--cap-scale',g.scale===1?'none':String(g.scale));setBox(bodyRule,cur.pos);
+   wrap.style.transition='';
+   if(changingSize(g)){
+    rootEl.dataset.size=g.size;cur.scale=g.scale;bodyRule.style.setProperty('--cap-scale',g.scale===1?'none':String(g.scale));setBox(bodyRule,cur.pos);
    }
+   reportGlass();
    const finish=()=>{tl=null;if(cur.state===next){wrap.style.opacity=String(alpha(next));setHit(after);}};
    if(!animated()||opt.instant||!prev){
     Object.assign(clipNow,clipTo(g,shape(g,next)));paintClip();for(const n of on)n.style.opacity='1';for(const n of off)n.style.opacity='0';
@@ -507,7 +606,16 @@
    tl.to(clipNow,{...clipTo(g,shape(g,next)),duration:m.duration,ease:m.ease,onUpdate:paintClip},0)
     .to(wrap,{opacity:alpha(next),duration:m.duration*.7,ease:'power1.out'},0)
     .to(off,{opacity:0,[axis]:-from/2,duration:MOTION.hide.duration,ease:MOTION.hide.ease},0);
-   if(fresh.length)tl.fromTo(fresh,{opacity:0,[axis]:from},{opacity:1,[axis]:0,duration:MOTION.show.duration,ease:MOTION.show.ease,stagger:next==='open'?MOTION.show.stagger:0,clearProps:'transform'},next==='open'?.07:.1);
+   /* Both arms of A reveal the buttons nearest the brand first. */
+   const arms=cur.style==='a'&&next==='open'?fresh.filter(n=>n.matches('.mg-cap-g')):[];
+   if(arms.length){
+    const [left,right]=arms;gsap.set(arms,{opacity:1,clearProps:'transform'});
+    const l=[...left.children].reverse(),r=[...right.children];
+    for(let i=0;i<Math.max(l.length,r.length);i++)tl.fromTo([l[i],r[i]].filter(Boolean),{opacity:0,y:from},
+     {opacity:1,y:0,duration:MOTION.show.duration,ease:MOTION.show.ease,clearProps:'transform,opacity'},.06+i*MOTION.show.stagger);
+   }
+   const entering=fresh.filter(n=>!arms.includes(n));
+   if(entering.length)tl.fromTo(entering,{opacity:0,[axis]:from},{opacity:1,[axis]:0,duration:MOTION.show.duration,ease:MOTION.show.ease,stagger:next==='open'?MOTION.show.stagger:0,clearProps:'transform'},next==='open'?.06:.1);
    const stay=on.filter(n=>!fresh.includes(n));if(stay.length)tl.to(stay,{opacity:1,duration:MOTION.show.duration},0);
   }
   /* what the capsule should show when nobody is pointing at it */
@@ -519,15 +627,21 @@
   function unfold(){setPrefs({on:true});if(cur.visible){timer('idle',null);go('rest');settle();}}
   function settle(){
    if(!cur.visible||drag)return;
-   paintFold();if(folded()){timer('idle',null);timer('intent',null);go('idle');return;}
+   paintFold();
+   if(cur.preview){
+    if(editing()){go('idle',{instant:true});return;}
+    cur.preview=false;timer('preview',null);
+   }
+   if(folded()){timer('idle',null);timer('intent',null);go('idle');return;}
    /* pointed at while it comes back from the handle (常驻 switched on, menu opened over it): show it, do not stay a line */
    if(cur.hovered){if(cur.state==='idle'||cur.state==='')go(cur.style==='c'||clickToOpen()?'rest':'open');if(cur.style==='c'&&cur.state==='open')timer('leave',null);return;}
    /* 2026-11-27 the 新手引导 holds the capsule open while it explains it (onboarding.js), so it does not fade to idle under the light */
    if(cur.held){go(cur.held);timer('idle',null);return;}
-   if(menuOpen()&&cur.style!=='c'){go(!editing()&&fitsOpen()?'open':'rest');timer('idle',null);return;}
+   if(editing()){go('rest');timer('idle',null);return;}
+   if(menuOpen()&&cur.style!=='c'){go(fitsOpen()?'open':'rest');timer('idle',null);return;}
    if(cur.state==='open'||cur.state===''){go('rest');}
    if(cur.tucked){go('idle');return;}
-   if(cur.state!=='idle')timer('idle',cur.firstShow?FIRST_IDLE_MS:IDLE_MS,()=>{cur.firstShow=false;if(!cur.hovered&&!drag&&!(menuOpen()&&cur.style!=='c'))go('idle');});
+   if(cur.state!=='idle'&&!timers.idle)timer('idle',cur.firstShow?FIRST_IDLE_MS:IDLE_MS,()=>{cur.firstShow=false;if(!cur.hovered&&!drag&&!(menuOpen()&&cur.style!=='c'))go('idle');});
   }
   function fitsOpen(){const g=geom();if(!g||!cur.pos)return false;const d=openDialog();if(!d)return true;
    const box={x:d.offsetLeft,y:d.offsetTop,w:d.offsetWidth,h:d.offsetHeight};return !overlaps(vp(g.full),[box]);}
@@ -567,16 +681,17 @@
   function warm(){
    const g=geom();if(!g||!cur.pos||!cur.state||pending||tl||!regionWaits())return;
    const r=union(hitFor(g,cur.state),hitFor(g,'open'));if(inside(r,shownHit))return;
-   setHit(r);warmHit=r;whenShown(r,()=>{});}
+   setHit(r);warmHit=r;rootEl.dataset.warm='';reportGlass();whenShown(r,()=>{});}
   /* only the early ask is taken back: a shape that go() is showing or closing keeps its region */
-  function cool(){if(!warmHit||curHit!==warmHit){warmHit=null;return;}warmHit=null;dropWait();const g=geom();if(g&&cur.pos&&cur.state)setHit(hitFor(g,cur.state));}
+  function cool(){if(!warmHit)return;const cancel=curHit===warmHit;warmHit=null;delete rootEl.dataset.warm;reportGlass();if(!cancel)return;dropWait();const g=geom();if(g&&cur.pos&&cur.state)setHit(hitFor(g,cur.state));}
   /* hover: A and B open after a short intent delay; C only brightens and opens on click */
   rootEl.addEventListener('pointerover',e=>{if(rootEl.contains(e.relatedTarget)||drag)return;cur.hovered=true;cur.firstShow=false;timer('idle',null);timer('leave',null);
    if(folded())return;
-   if(cur.style==='c'||clickToOpen()){if(cur.state==='idle')go('rest');return;}
-   if(cur.state!=='open'){warm();timer('intent',cur.state==='idle'?INTENT_MS+60:INTENT_MS,()=>{if(cur.hovered&&!drag)go('open');});}});
+   if(cur.state==='idle')go('rest');
+   if(cur.style==='c'||clickToOpen())return;
+   if(cur.state!=='open'){warm();timer('intent',INTENT_MS,()=>{if(cur.hovered&&!drag)go('open');});}});
   rootEl.addEventListener('pointerout',e=>{if(rootEl.contains(e.relatedTarget)||drag)return;cur.hovered=false;timer('intent',null);cool();if(folded())return;
-   timer('leave',cur.style==='c'&&cur.state==='open'?CARD_GRACE_MS:GRACE_MS,()=>{if(!cur.hovered)settle();});});
+   timer('leave',(cur.style==='c'||clickToOpen())&&cur.state==='open'?CARD_GRACE_MS:GRACE_MS,()=>{if(!cur.hovered)settle();});});
 
   /* drag: A along the top, B anywhere then onto the nearer edge, C anywhere then into the nearest corner */
   surface.addEventListener('pointerdown',e=>{
@@ -594,7 +709,7 @@
   function startDrag(){
    timer('intent',null);timer('idle',null);timer('leave',null);
    if(tl){tl.kill();tl=null;}
-   if(cur.style!=='a'&&cur.state!=='rest')go('rest',{instant:true});
+   if(cur.state!=='rest')go('rest',{instant:true});
    rootEl.classList.add('mg-cap-dragging');window.__megulitTip?.hide?.();
    /* it follows the pointer once the whole-layer region is on the window, never cut on its way out of the old one */
    const d=drag;setHit({x:0,y:0,w:window.innerWidth,h:window.innerHeight});
@@ -641,7 +756,7 @@
    if(want!==cur.visible){
     cur.visible=want;rootEl.hidden=!want;
     if(want){loadGsap();if(cur.style!==prefs.style)build();cur.g=null;cur.pos=null;cur.state='';cur.firstShow=true;layout(true);go('rest',{instant:true});settle();if(!tick)tick=setInterval(()=>{layout(false);syncActive();},TICK_MS);}
-    else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}dropWait();curHit=shownHit=null;cur.state='';cur.pos=null;window.__megulitHitRegionsRefresh?.();}
+    else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}dropWait();curHit=shownHit=warmHit=null;delete rootEl.dataset.warm;cur.state='';cur.pos=null;reportGlass();window.__megulitHitRegionsRefresh?.();}
    }
    if(!cur.visible)return;
    syncActive();layout(false);settle();
@@ -649,8 +764,9 @@
   /* back into the game at the style's own spot; the floating spot stays remembered for the next time it is dragged out */
   function dock(){if(host)return;if(prefs.out.on)setPrefs({out:{...prefs.out,on:false}});}
   function setPrefs(patch,opt={}){
+   if(cur.preview&&(opt.restore||!Object.hasOwn(patch,'opacity'))){cur.preview=false;timer('preview',null);}
    const was=prefs;prefs=normalize({...prefs,...patch});if(!opt.restore&&Object.keys(patch).length)save();
-   if(was.scale!==prefs.scale||was.out.on!==prefs.out.on){cur.g=null;opt={...opt,relayout:true};}
+   if(was.size!==prefs.size||was.out.on!==prefs.out.on){cur.g=null;opt={...opt,relayout:true};}
    if(!opt.restore&&!was.on&&prefs.on){const r=press(was,'unfold',{coverHidden:document.body.classList.contains('megulit-cover-hidden')});if(r.send)send(r.send);}
    if(was.out.on!==prefs.out.on||was.out.x!==prefs.out.x||was.out.y!==prefs.out.y){paintTips();if(!opt.rebuild&&prefs.style===cur.style)opt={...opt,relayout:true};}
    if(opt.from==='card'&&was.on&&!prefs.on){note=t('pinOff');const msg=surface.querySelector('.mg-cap-note');if(msg)msg.textContent=note;timer('note',2200,()=>{note='';const m=surface.querySelector('.mg-cap-note');if(m)m.textContent='';refresh();});}
@@ -658,6 +774,7 @@
    else if(opt.relayout){cur.pos=null;cur.place=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});}
    if(was.opacity!==prefs.opacity&&cur.state&&!tl&&!pending)wrap.style.opacity=String(alpha(cur.state));
    if(was.expand!==prefs.expand){timer('intent',null);paintTips();}
+   rootEl.dataset.open=prefs.expand;
    const pin=surface.querySelector('[data-cap-pin]');if(pin)pin.checked=prefs.on;
    refresh();paintSettings();
   }
@@ -666,60 +783,88 @@
   const PIC={a:'<svg viewBox="0 0 42 26" aria-hidden="true"><rect class="scr" x=".5" y=".5" width="41" height="25" rx="3"/><rect class="txt" x="6" y="17" width="30" height="5" rx="1"/><rect class="cap" x="15" y="3" width="12" height="3.4" rx="1.7"/></svg>',
    b:'<svg viewBox="0 0 42 26" aria-hidden="true"><rect class="scr" x=".5" y=".5" width="41" height="25" rx="3"/><rect class="txt" x="6" y="17" width="26" height="5" rx="1"/><rect class="cap" x="35" y="5" width="3.6" height="12" rx="1.8"/></svg>',
    c:'<svg viewBox="0 0 42 26" aria-hidden="true"><rect class="scr" x=".5" y=".5" width="41" height="25" rx="3"/><rect class="txt" x="6" y="17" width="30" height="5" rx="1"/><circle class="cap" cx="5.5" cy="5.5" r="2.4"/></svg>'};
-  // Share the Appearance page's labelled sliders, number fields and segmented buttons.
-  function appearanceControls(box){
-   const group=document.createElement('div');group.className='megulit-look mg-cap-controls';
-   const row=(key,control)=>'<div data-cap-field="'+key+'"><div class="setting-row megulit-look-row">'+
-    '<span class="megulit-look-label" data-cap-copy="'+key+'"></span>'+control+'</div></div>';
-   const slider=(key,min,max)=>{
-    const attrs=' min="'+min+'" max="'+max+'" step="1" data-cap-label="'+key+'"';
-    return row(key,'<div class="megulit-bg-range"><input type="range" data-cap-range="'+key+'"'+attrs+'>'+
-     '<label class="megulit-look-num"><input type="number" inputmode="numeric" data-cap-num="'+key+'"'+attrs+'><span>%</span></label></div>');
-   };
-   const choices=(key,list)=>row(key,'<div class="mg-subtabs megulit-look-chips" role="tablist" data-cap-label="'+key+'" style="--mg-seg-cols:'+list.length+'">'+
-    list.map(([id,label])=>'<button type="button" role="tab" data-cap-'+key+'="'+id+'" data-cap-copy="'+label+'"></button>').join('')+'</div>');
-   group.innerHTML=slider('scale',...SCALE)+slider('opacity',...OPACITY)+
-    choices('align',[[0,'left'],[.5,'centre'],[1,'right']])+choices('expand',[['hover','hover'],['click','click']]);
-   for(const input of group.querySelectorAll('input')){
-    const key=input.dataset.capLabel;
-    const set=()=>{if(Number.isFinite(input.valueAsNumber))setPrefs({[key]:input.valueAsNumber});input.value=prefs[key];};
-    if(input.type==='range')input.oninput=set;
-    else{input.onchange=set;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();set();input.select();}};}
-   }
-   for(const b of group.querySelectorAll('[data-cap-expand]'))b.onclick=()=>setPrefs({expand:b.dataset.capExpand});
-   for(const b of group.querySelectorAll('[data-cap-align]'))b.onclick=()=>setPrefs({a:{x:Number(b.dataset.capAlign)}},{relayout:true});
-   box.append(group);
+  const POSITIONS={a:['0','0.5','1'],b:['left','right'],c:['tl','tr','bl','br']};
+  function previewOpacity(value,held){
+   if(!Number.isFinite(value))return;
+   cur.preview=true;timer('preview',null);
+   setPrefs({opacity:value/100});
+   if(!held)finishPreview();
   }
-  function paintControls(box){
-   for(const n of box.querySelectorAll('[data-cap-label]')){
-    const k=n.dataset.capLabel;n.setAttribute('aria-label',t(k));
-    if(n.tagName==='INPUT'&&(n.type==='range'||document.activeElement!==n)&&n.value!==String(prefs[k]))n.value=prefs[k];
-   }
-   for(const b of box.querySelectorAll('[data-cap-align]'))b.setAttribute('aria-selected',String(Number(b.dataset.capAlign)===prefs.a.x));
-   for(const b of box.querySelectorAll('[data-cap-expand]'))b.setAttribute('aria-selected',String(b.dataset.capExpand===prefs.expand));
-   box.querySelector('[data-cap-field=align]').hidden=prefs.style!=='a'||prefs.out.on;
-   box.querySelector('[data-cap-field=expand]').hidden=prefs.style==='c';
+  function finishPreview(){
+   if(cur.preview)timer('preview',600,()=>{cur.preview=false;settle();});
   }
   function buildSettings(panel){
    const box=document.createElement('section');box.className='mg-cap-set';box.dataset.noI18n='';
-   box.innerHTML='<h4 data-cap-copy="setTitle"></h4><small data-cap-copy="setHint"></small>'+
-    '<label class="mg-cap-row"><span><b data-cap-copy="setOn"></b><small data-cap-copy="setOnHint"></small></span><input type="checkbox" class="mg-cap-switch" role="switch" data-cap-on></label>'+
-    '<div class="mg-cap-row" data-cap-outrow hidden><span><b data-cap-copy="setOut"></b><small data-cap-copy="setOutHint"></small></span><button type="button" class="mg-cap-reset" data-cap-dock data-cap-copy="dock"></button></div>'+
-    '<div class="mg-cap-row"><span><b data-cap-copy="setStyle"></b></span><button type="button" class="mg-cap-reset" data-cap-reset data-cap-copy="reset"></button></div>'+
-    '<div class="mg-subtabs" role="tablist">'+STYLES.map(s=>'<button type="button" role="tab" data-cap-style="'+s+'">'+PIC[s]+'<span data-cap-copy="style'+s.toUpperCase()+'"></span></button>').join('')+'</div>'+
-    '<small class="mg-cap-desc" data-cap-desc></small>';
-   box.querySelector('[data-cap-on]').addEventListener('change',e=>setPrefs({on:e.target.checked}));
-   for(const b of box.querySelectorAll('[data-cap-style]'))b.addEventListener('click',()=>setPrefs({style:b.dataset.capStyle}));
-   box.querySelector('[data-cap-reset]').addEventListener('click',()=>{const s=prefs.style,d=host?home():clean({});setPrefs({[s]:d[s],out:host?{...d.out,on:true}:{...prefs.out,on:false}},{relayout:true});});
-   box.querySelector('[data-cap-dock]').addEventListener('click',()=>dock());
-   if(!host)appearanceControls(box);
+   const copy=(tag,name)=>'<'+tag+(tag==='h5'?' class="mg-group-title"':'')+' data-cap-copy="'+name+'"></'+tag+'>';
+   const row=(name,control,extra='',hint='')=>'<div class="setting-row megulit-look-row mg-cap-row" data-cap-row="'+name+'">'+
+    '<span class="megulit-look-label">'+copy('span',name)+hint+'</span>'+control+extra+'</div>';
+   const tabs=(key,values)=>'<div class="mg-subtabs megulit-look-chips" role="tablist" data-cap-'+key+' style="--mg-seg-cols:'+values.length+'">'+
+    values.map(v=>'<button type="button" role="tab" data-cap-'+key+'-value="'+v+'"></button>').join('')+'</div>';
+   const styles='<div class="mg-subtabs mg-cap-tiles" role="tablist">'+STYLES.map(s=>'<button type="button" role="tab" data-cap-style="'+s+'">'+PIC[s]+
+    copy('span','style'+s.toUpperCase())+'</button>').join('')+'</div>';
+   const reset='<button type="button" class="mg-cap-reset" data-cap-reset data-cap-copy="reset"></button>';
+   const alpha='<div class="megulit-bg-range"><input type="range" min="20" max="100" step="5" data-cap-alpha>'+
+    '<label class="megulit-look-num"><input type="number" min="20" max="100" step="5" inputmode="numeric" data-cap-num="opacity"><span>%</span></label></div>';
+   const pin='<label class="mg-cap-always"><input type="checkbox" role="switch" data-cap-on>'+copy('small','setOnHint')+'</label>';
+   box.innerHTML=copy('h4','setTitle')+copy('small','setHint')+
+    '<div data-cap-outrow hidden><span>'+copy('b','setOut')+copy('small','setOutHint')+'</span><button type="button" class="mg-cap-reset" data-cap-dock data-cap-copy="dock"></button></div>'+
+    '<div class="megulit-look mg-cap-controls">'+(host?'':copy('h5','grpPlace'))+
+    row('setStyle',styles,'<small class="mg-cap-desc" data-cap-desc></small>')+
+    (host?reset:row('setPos',tabs('pos',[]),'<div data-cap-custom hidden>'+copy('small','posCustom')+reset+'</div>')+
+    copy('h5','grpLook')+row('setSize',tabs('size',SIZES))+row('setAlpha',alpha,'',copy('small','setAlphaHint'))+
+    copy('h5','grpOpen')+row('setOpen',tabs('open',['hover','click']),copy('small','openC')))+row('setOn',pin)+'</div>';
+   box.querySelector('[data-cap-on]').onchange=e=>setPrefs({on:e.target.checked});
+   for(const b of box.querySelectorAll('[data-cap-style]'))b.onclick=()=>setPrefs({style:b.dataset.capStyle});
+   box.querySelector('[data-cap-reset]').onclick=()=>{const s=prefs.style,d=host?home():clean({});setPrefs({[s]:d[s],out:host?{...d.out,on:true}:{...prefs.out,on:false}},{relayout:true});};
+   box.querySelector('[data-cap-dock]').onclick=dock;
+   if(!host){
+    const pos=box.querySelector('[data-cap-pos]');
+    pos.onclick=e=>{
+     const value=e.target.closest('button')?.dataset.capPosValue;if(!value)return;
+     const s=prefs.style,spot=s==='a'?{x:Number(value)}:s==='b'?{side:value,y:.42}:{corner:value};
+     setPrefs({[s]:spot,out:{...prefs.out,on:false}},{relayout:true});
+    };
+    for(const b of box.querySelectorAll('[data-cap-size-value]'))b.onclick=()=>setPrefs({size:b.dataset.capSizeValue});
+    for(const b of box.querySelectorAll('[data-cap-open-value]'))b.onclick=()=>setPrefs({expand:b.dataset.capOpenValue});
+    const slider=box.querySelector('[data-cap-alpha]'),number=box.querySelector('[data-cap-num]');
+    slider.oninput=()=>previewOpacity(slider.valueAsNumber,slider.matches(':active'));
+    slider.onchange=slider.onpointerup=slider.onpointercancel=finishPreview;
+    number.onchange=()=>{previewOpacity(number.valueAsNumber,false);number.value=Math.round(prefs.opacity*100);};
+    number.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();number.onchange();number.select();}};
+   }
    panel.prepend(box);paintSettings();
+  }
+  function paintControls(box){
+   const s=prefs.style,corner=s==='c',floating=prefs.out.on,position=box.querySelector('[data-cap-pos]');
+   if(position.dataset.capPos!==s){
+    position.dataset.capPos=s;position.style.setProperty('--mg-seg-cols',POSITIONS[s].length);
+    position.replaceChildren(...POSITIONS[s].map(v=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.dataset.capPosValue=v;return b;}));
+   }
+   const choices=(key,label,labels,selected,disabled=false)=>{
+    const group=box.querySelector('[data-cap-'+key+']');group.setAttribute('aria-label',t(label));
+    group.setAttribute('aria-disabled',String(disabled));
+    Array.from(group.children).forEach((b,i)=>{
+     const word=t(labels)[i];if(b.textContent!==word)b.textContent=word;
+     b.setAttribute('aria-selected',String(selected(b.getAttribute('data-cap-'+key+'-value'))));b.disabled=disabled;
+    });
+   };
+   choices('pos','setPos','pos'+s.toUpperCase(),v=>!floating&&(s==='a'?Math.abs(prefs.a.x-Number(v))<.02:v===(s==='b'?prefs.b.side:prefs.c.corner)));
+   choices('size','setSize','sizes',v=>v===prefs.size);
+   choices('open','setOpen','opens',v=>v===(corner?'click':prefs.expand),corner);
+   box.querySelector('[data-cap-row=setOpen]').setAttribute('aria-disabled',String(corner));
+   box.querySelector('[data-cap-copy=openC]').hidden=!corner;
+   box.querySelector('[data-cap-custom]').hidden=s!=='a'||floating||!!position.querySelector('[aria-selected=true]');
+   for(const input of box.querySelectorAll('[data-cap-alpha],[data-cap-num]')){
+    input.setAttribute('aria-label',t('setAlpha'));const v=String(Math.round(prefs.opacity*100));
+    if((input.type==='range'||document.activeElement!==input)&&input.value!==v)input.value=v;
+   }
   }
   function paintSettings(){
    for(const box of document.querySelectorAll('.mg-cap-set')){
     for(const n of box.querySelectorAll('[data-cap-copy]')){const v=t(host&&n.dataset.capCopy==='setHint'?'setHintHost':n.dataset.capCopy);if(n.textContent!==v)n.textContent=v;}
     if(!host)paintControls(box);
-    const on=box.querySelector('[data-cap-on]');if(on.checked!==prefs.on)on.checked=prefs.on;
+    box.querySelector('.mg-cap-tiles').setAttribute('aria-label',t('setStyle'));
+    const on=box.querySelector('[data-cap-on]');on.setAttribute('aria-label',t('setOn'));if(on.checked!==prefs.on)on.checked=prefs.on;
     for(const b of box.querySelectorAll('[data-cap-style]')){const sel=String(b.dataset.capStyle===prefs.style);if(b.getAttribute('aria-selected')!==sel)b.setAttribute('aria-selected',sel);}
     const row=box.querySelector('[data-cap-outrow]'),floating=prefs.out.on&&!host;if(row.hidden===floating)row.hidden=!floating;
     const desc=box.querySelector('[data-cap-desc]'),dv=t('desc'+prefs.style.toUpperCase());if(desc.textContent!==dv)desc.textContent=dv;
@@ -731,7 +876,6 @@
   new MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:['class']});
   new MutationObserver(records=>{if(records.some(r=>!rootEl.contains(r.target)))schedule();}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-menu-tab','data-open','data-leaving']});
   window.addEventListener('resize',()=>{if(!cur.visible)return;cur.g=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});});
-  window.addEventListener('megulit-profile',()=>{if(settings&&!settings.dirty())settings.load(work);});
   window.addEventListener('megulit-language-change',()=>{if(cur.visible)setPrefs({},{rebuild:true});else build();paintSettings();});
   window.MeguHotkeys?.onChange(()=>{if(cur.visible)setPrefs({},{rebuild:true});else build();paintSettings();});
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&(cur.style==='c'||clickToOpen())&&cur.state==='open'){go('rest');settle();}});

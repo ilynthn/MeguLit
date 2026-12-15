@@ -746,10 +746,15 @@
  // Reported every animation frame while one is open (dragging and the open/close animations move it by transform).
  let glassKey='',glassFrame=0;const glassHeld=new WeakMap();
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
- let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
+ let glassLive=null;const panelLayers=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
  const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]:not(.megulit-menu-docked)>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
   const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
   });
+ /* Keep the resident capsule after the movable panels, outside their drag cache. */
+ const glassPanels=()=>{
+  const panels=panelLayers(),cap=document.querySelector('#mg-cap:not([hidden]):not([data-folded]):is([data-state=rest],[data-state=open],[data-warm]) .mg-cap-glass');
+  return cap?[...panels,cap]:panels;
+ };
  const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.matches('.megulit-ui-translation,.megulit-library-host')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
   visibilityProperty:true})!==false)&&getComputedStyle(p).display!=='none'):[];
   // Each panel has its own corner radius (separate settings since 2026-11-03), so every rectangle carries it.
@@ -768,7 +773,15 @@
    /* the bookshelf host (library.html) has no picture to ride along: its glass is a blur under the iframe at the reported box
       (lookup-host.js), so a dragged or resized panel reports its live box every frame (review on #1885) */
    const live=!document.body.classList.contains('megulit-library-host')&&p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
-   const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.megulit-backlog')?'log':'card'],fw=Math.max(r.width,
+   const r=p.getBoundingClientRect();
+  if(p.classList.contains('mg-cap-s')){
+   /* A single picture covers every clipped state. The real surface may be scaled to fit a small game. */
+   const style=getComputedStyle(p),pad=40*(parseFloat(style.scale)||1);
+   return {x:Math.floor(r.left*scale),y:Math.floor(r.top*scale),width:Math.ceil(r.width*scale),height:Math.ceil(r.height*scale),
+    fx:Math.floor((r.left-pad)*scale),fy:Math.floor((r.top-pad)*scale),fw:Math.ceil((r.width+pad*2)*scale),fh:Math.ceil((r.height+pad*2)*scale),
+    radius:Math.round(parseFloat(style.getPropertyValue('--cap-h'))*scale/2),blur:Math.round(16*scale),dim:0,saturate:125,alpha:100};
+  }
+  const v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.megulit-backlog')?'log':'card'],fw=Math.max(r.width,
    p.offsetWidth||0)+96,fh=Math.max(r.height,p.offsetHeight||0)+96,cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,op=Math.max(0,Math.min(1,parseFloat(getComputedStyle(p).opacity)));
    const edge=live?String(p.dataset.megulitResizeEdge||''):'';let fl=cx-fw/2,ft=cy-fh/2,fr=cx+fw/2,fb=cy+fh/2;
    if(edge.includes('w'))fl=0;if(edge.includes('e'))fr=innerWidth;if(edge.includes('n'))ft=0;if(edge.includes('s'))fb=innerHeight;
@@ -777,10 +790,10 @@
    blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};if(live)glassHeld.set(p,rect);return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
   const radius=rects[0]?.radius||0,key=JSON.stringify(rects);
-  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
+  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]')))glassLive=list.filter(p=>!p.classList.contains('mg-cap-s')).map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
   if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
   placeGlass(list);
-  if(rects.length&&!glassFrame)glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
+  if(!glassFrame&&list.some(p=>!p.classList.contains('mg-cap-s')))glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
  // The latest picture from the bridge: x/y/w/h in device px relative to the overlay's client area (= this page).
  let glassArea=null,glassUrl='';
  b.glassFrame=m=>{if(!m||m.clear||!m.image){glassArea=null;glassUrl='';}else{glassArea=m;glassUrl='url("data:image/jpeg;base64,'+m.image+'")';}const list=glassPanels().map(l=>l.parentElement);
@@ -789,6 +802,18 @@
  // Lines the picture up with the screen behind each glass panel. The layer sits 40 px outside the panel's unscaled box
  // (the open animation scales the panel around its centre, and the picture with it).
  function placeGlass(list){const scale=Number(devicePixelRatio)||1;for(const p of list){const layer=p.querySelector(':scope>.megulit-menu-bg>b');if(!layer)continue;
+   if(layer.parentElement.classList.contains('mg-cap-glass')){
+    const root=p.closest('#mg-cap'),r=p.getBoundingClientRect(),a=glassArea;
+    if(!a||r.left*scale<a.x||r.top*scale<a.y||r.right*scale>a.x+a.w||r.bottom*scale>a.y+a.h){
+     delete root.dataset.glass;if(layer.style.backgroundImage)layer.style.backgroundImage='';continue;
+    }
+    const zoom=parseFloat(getComputedStyle(p).scale)||1;
+    const size=(a.w/scale/zoom)+'px '+(a.h/scale/zoom)+'px',pos=((a.x/scale-r.left)/zoom+40)+'px '+((a.y/scale-r.top)/zoom+40)+'px';
+    if(layer.style.backgroundImage!==glassUrl)layer.style.backgroundImage=glassUrl;
+    if(layer.style.backgroundSize!==size)layer.style.backgroundSize=size;
+    if(layer.style.backgroundPosition!==pos)layer.style.backgroundPosition=pos;
+    if(root.dataset.glass!=='on')root.dataset.glass='on';continue;
+   }
    if(p.matches('.megulit-menu-dragging,[data-lookup-drag]')&&glassArea&&layer.style.backgroundImage)continue; /* dragged: the picture moves with the panel's transform */
    if(!glassArea){if(layer.style.backgroundImage)layer.style.backgroundImage='';continue;}
    const r=p.getBoundingClientRect(),w=p.offsetWidth||r.width,h=p.offsetHeight||r.height,left=(r.left+r.right)/2-w/2-40,top=(r.top+r.bottom)/2-h/2-40;

@@ -770,7 +770,7 @@ class Reader{
     if(!r.key||r.key!==g?.styleSync?.profileKey||!r.prefs||typeof r.prefs!=='object'){
      reply('gameStyleStatus',{gameStyleState:'saveFailed',gameStyleKey:r.key,gameStyleSaveId:r.saveId});break;
     }
-    g.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId);
+    g.styleSync.saveProfile(r.prefs,['text','position','capsule'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId);
     break;
    case 'gameStyleUpdate':g?.styleSync.updateProfile(r.prefs||{});break;
    case 'speakerColorsSave':if(r.key&&r.key===g?.styleSync.profileKey)g.styleSync.saveSpeakers(r.table,r.key);break; /* 2026-11-28 per-speaker colours (分角色) */

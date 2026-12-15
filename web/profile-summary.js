@@ -50,9 +50,6 @@ const settingNames = {
  'placement.translationPastBox':'译文换行宽度可越过阅读框，延伸到游戏窗口右边',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
- 'layout.capsuleScale':'游戏胶囊的默认大小（%）',
- 'layout.capsuleOpacity':'游戏胶囊平时的默认不透明度（%）',
- 'layout.capsuleExpand':'游戏胶囊的默认展开方式',
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
  'page.sceneAspectReturn':'按原画面比例确认是否已返回正文',
  'page.sideBacklog':'从辅助文本流识别回想页并收起正文',
@@ -199,7 +196,6 @@ const settingNames = {
 };
 
 const enums = {
- 'layout.capsuleExpand':{hover:'悬停展开',click:'点击展开'},
  'source.scriptSpeakerCommentPrefix':{'':'不从注释识别角色名',';＜':'分号及全角小于号'},
  'hide.textTarget':{unityTmp:'Unity TextMeshPro 正文通道'},
  'source.uiTextRoute':{naninovel:'Naninovel 引擎'},
