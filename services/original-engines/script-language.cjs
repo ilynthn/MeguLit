@@ -1,43 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {francAll}=require('../vendor/franc-min/index.cjs');
+const {stat}=require('./file-key.cjs');
+const japaneseKanji=new Set(require('./japanese-kanji.json').kanji);
 
-// Keep detection narrower than the set of tags a translation may declare.
 const codes={eng:'en',fra:'fr',spa:'es',por:'pt',ita:'it',deu:'de',pol:'pl',nld:'nl',
  tur:'tr',vie:'vi',ind:'id',rus:'ru',ukr:'uk',arb:'ar',hin:'hi'};
-const only=Object.keys(codes);
-const MIN_LETTERS=20, MIN_LEAD=0.15;
+const MIN_LETTERS=20;
+const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90, SAMPLE_SIZE=2000;
 const resource=/^[a-z0-9]+_[\w-]+$|\.(?:ogg|wav|mp3|m4a|png|jpe?g|webp|json)\b|^(?:[a-z]:|https?:|\.{0,2}|audio|img|data|movies|fonts|vo)[/\\]/i;
 const kana=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const chinese=/[你您妳们們吗嗎这這哪没沒说說还谁吧呢谢请怎么麼为对门见过个时让问开从觉给爱]/u;
-function observe(text,found){
+function alphabetic(line,cache){
+ const words=line.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu);
+ if(!words)return '';
+ const text=words.join(' '),length=text.length-words.length+1;
+ if(length<MIN_LETTERS)return '';
+ if(cache?.has(text))return cache.get(text);
+ // Rank the complete model before checking product support. Short samples
+ // need a larger lead because a few matching trigrams can change the winner.
+ const [best,next]=francAll(text);
+ const lead=length<40?0.22:0.15;
+ const code=next&&best[1]-next[1]<lead?'':codes[best[0]]||'';
+ cache?.set(text,code);
+ return code;
+}
+function observe(text,found,cache){
  for(const row of text.normalize('NFKC').split(/\r?\n/)){
   const line=row.replace(/<[^<>]*>/g,' ').split(/\s+/).filter(w=>!resource.test(w)).join(' ').trim();
   const japanese=kana.test(line);
   if(japanese)found.add('ja');
-  // Shared kanji are not Chinese evidence. Require an independent Chinese
-  // clause next to kana; particles alone also occur in Japanese compounds.
-  const zh=line.split(/[\p{P}\s]+/u).some(part=>!kana.test(part)&&/\p{Script=Han}{2}/u.test(part)&&
-    (chinese.test(part)||!japanese&&/(?:\p{Script=Han}{2}[的了]|[我他她它][的]|那\p{Script=Han})/u.test(part)));
-  if(zh)found.add('zh');
-  // Short kanji-only announcements can use a Japanese pause between
-  // compounds without any kana. Shared Han without such a cue stays unknown.
-  else if(!japanese&&/\p{Script=Han}{2}、\p{Script=Han}{2}/u.test(line))found.add('ja');
+  for(const part of line.split(/[\p{P}\s]+/u)){
+   if(kana.test(part))continue;
+   for(const ch of part)if(/\p{Unified_Ideograph}/u.test(ch)&&!japaneseKanji.has(ch)){
+    found.add('zh');
+    break;
+   }
+  }
   if(/\p{Script=Hangul}{2}/u.test(line))found.add('ko');
   if(/\p{Script=Thai}{4}/u.test(line))found.add('th');
   if(/\p{Script=Greek}{4}/u.test(line))found.add('el');
   if(/\p{Script=Georgian}{4}/u.test(line))found.add('ka');
   if(/\p{Script=Armenian}{4}/u.test(line))found.add('hy');
-
-  const letters=line.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}]+/gu);
-  if(!letters||letters.join('').length<MIN_LETTERS)continue;
-  const [best,next]=francAll(letters.join(' '),{only});
-  if(codes[best[0]]&&(!next||best[1]-next[1]>=MIN_LEAD))found.add(codes[best[0]]);
+  if(!japanese){
+   const code=alphabetic(line,cache);
+   if(code)found.add(code);
+  }
  }
 }
 
-const MIN_ROWS=20, MIN_SHARE=0.05, DOMINANT_SHARE=0.90;
-// Count each known row once, including those with several language clues.
+// A mixed row contributes one vote per language but only one to the total.
 function tally(){
  const counts=new Map();
  let total=0;
@@ -52,8 +63,50 @@ function tally(){
    if(n>=MIN_ROWS&&n/total>=MIN_SHARE)languages.push(lang);
    if(n/total>=DOMINANT_SHARE)dominant.push(lang);
   }
-  return {language:dominant.length===1?dominant[0]:'',languages:languages.sort()};
+  const language=dominant.length===1?dominant[0]:'';
+  if(language&&!languages.includes(language))languages.push(language);
+  return {language,languages:languages.sort()};
  }
  return {count,result};
 }
-module.exports={observe,tally};
+
+// Visit equal-width strata with a rotating offset so periodic choices or
+// bilingual rows cannot coincide with a fixed stride. Refill unknown slots
+// from the same strata, and bound expensive model comparisons per track.
+function sample(lines,cache=new Map()){
+ const rows=tally(),size=Math.min(lines.length,SAMPLE_SIZE);
+ if(!size)return rows.result();
+ const found=new Set();
+ let known=0;
+ const initial=cache.size;
+ for(let pass=0;pass<Math.ceil(lines.length/size)&&known<size;pass++){
+  for(let i=0;i<size&&known<size;i++){
+   const start=Math.floor(i*lines.length/size),width=Math.floor((i+1)*lines.length/size)-start;
+   if(pass>=width)continue;
+   const offset=Math.floor(((i*((Math.sqrt(5)-1)/2))%1)*width);
+   const text=lines[start+(offset+pass)%width];
+   found.clear();
+   observe(text,found,cache);
+   rows.count(found);
+   if(found.size)known++;
+   if(cache.size-initial>=SAMPLE_SIZE)return rows.result();
+  }
+ }
+ return rows.result();
+}
+
+// Keep only small inventories. A new, removed or modified script invalidates
+// the entry, and callers cannot mutate the next query's language list.
+function inventoryCache(){
+ const entries=new Map();
+ return (key,files,read)=>{
+  const stamp=JSON.stringify(files.map(file=>[file,stat(file)]));
+  const hit=entries.get(key);
+  if(hit?.stamp===stamp)return structuredClone(hit.value);
+  const value=read();
+  entries.set(key,{stamp,value:structuredClone(value)});
+  if(entries.size>32)entries.delete(entries.keys().next().value);
+  return value;
+ };
+}
+module.exports={observe,tally,sample,inventoryCache};
