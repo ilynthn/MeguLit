@@ -147,3 +147,63 @@ test('the same basename in two folders requires the actual voice path',t=>{
   assert.equal(gv.find(root,text,a.reader),null);
  }
 });
+
+// Both scenes can spell the same visible sentence even when that sentence
+// never appears verbatim in the index. Exercise the real selection and save.
+const expanded='「凛、また会えたね」';
+const slot=(voice,ref='player')=>({text:'「、また会えたね」',refs:[{ref,start:1,end:1}],voice});
+const branch=(voice,name)=>({text:'「'+name+'、また会えたね」',branches:[{start:1,end:2,options:[name,'凛']}],voice});
+function expandedLine(t,rows,reading=true){
+ const {root,a,db}=rig(t);
+ a.scan(['one'],[expanded]); // There is a tempting, but unverified, text-only hit.
+ const h=new HookNative({native:__dirname,hook:__dirname},()=>{},()=>{},()=>5000);
+ clearInterval(h.timer);t.after(()=>clearTimeout(h.choiceTimer));
+ h.profile={source:{scriptSemantics:true,scriptReading:reading}};
+ h.trace=h.locateChoices=()=>{};h.enabled=true;
+ h.semanticBinding=a.reader.gal.hooks.semanticBinding;a.reader.gal.hooks=h;
+ h.setScriptModel(rows.map((r,i)=>({records:[{kind:'dialogue',id:'scene:'+i,index:0,...r}]})));
+ h.emitSource(expanded,'live','',1,{type:'hookSource'});
+ assert.equal(h.state.hookSource,expanded);
+ return {root,a,db,h};
+}
+test('substituted dialogue in different scenes never borrows the first take for an identical name',t=>{
+ const {root,a}=expandedLine(t,[slot('one'),slot('two','friend')]);
+ assert.equal(gv.find(root,expanded,a.reader),null);
+});
+test('a voiced template and a silent one remain unresolved even without script reading enabled',t=>{
+ const {root,a}=expandedLine(t,[slot('one'),slot(null)],false);
+ assert.equal(gv.find(root,expanded,a.reader),null);
+});
+test('two different authored branches expanding to the same body cannot choose the first recording',t=>{
+ const {root,a}=expandedLine(t,[branch('one','澪'),branch('two','葵')]);
+ assert.equal(gv.find(root,expanded,a.reader),null);
+});
+test('a literal and a fully authored alternate spelling cannot identify different recordings',t=>{
+ const {root,a}=expandedLine(t,[{text:expanded,voice:'one'},branch('two','葵')]);
+ assert.equal(gv.find(root,expanded,a.reader),null);
+});
+test('an ambiguous substituted sentence stays unvoiced across saving, page advance and restart',async t=>{
+ const next='「もう行かないと」';
+ const {root,a,db,h}=expandedLine(t,[slot('one'),slot('two'),{text:next,voice:'one'}]);
+ const id=sentences.save(db,{gameId:'a',text:expanded}).id;
+ await saved.attach({root,reader:a.reader},id,expanded);
+ h.emitSource(next,'live','',1,{type:'hookSource'});
+ assert.equal(h.state.hookSource,next);
+ gv._reset();
+ assert.deepEqual(saved.has(root,[{id}]),[false]);
+ assert.equal(await saved.play(root,{id}),null);
+});
+test('an identical take in both scenes stays available for a substituted line',t=>{
+ const {root,a}=expandedLine(t,[slot('two'),slot('two','friend')]);
+ assert.deepEqual(gv.find(root,expanded,a.reader)?.data,clip(2));
+});
+test('a broader placeholder, a different suffix and a non-body do not disqualify a specific take',t=>{
+ const broad={text:'「」',refs:[{ref:'any',start:1,end:1}],voice:'one'};
+ const unrelated={...slot('one'),text:'「、また帰ったね」'};
+ const {root,a}=expandedLine(t,[broad,slot('two'),unrelated,{...slot('one'),kind:'template'}]);
+ assert.deepEqual(gv.find(root,expanded,a.reader)?.data,clip(2));
+});
+test('an exact dialogue line keeps its own recording when a generic slot would fit',t=>{
+ const {root,a}=expandedLine(t,[slot('one'),{text:expanded,voice:'two'}]);
+ assert.deepEqual(gv.find(root,expanded,a.reader)?.data,clip(2));
+});
