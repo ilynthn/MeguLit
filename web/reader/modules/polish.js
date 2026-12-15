@@ -164,7 +164,7 @@
  const bubble=document.createElement('div');bubble.className='mg-bubble';let dragging=null;
  const ownValue=input=>!!input.closest('label')?.querySelector('output.megulit-slider-value');
  function format(input){return String(Math.round(Number(input.value)*100)/100);}
- function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=host.matches('.megulit-cn-dialog')?14:6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
+ function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=host.matches('.megulit-cn-dialog')?15:6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
  document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled||ownValue(e.target))return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
  document.addEventListener('input',e=>{if(e.target===dragging)requestAnimationFrame(()=>dragging&&place(dragging));},true);
  const release=()=>{if(!dragging)return;dragging=null;bubble.classList.remove('mg-on');};

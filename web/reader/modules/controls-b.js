@@ -101,18 +101,17 @@ ${R} body{
  & :is(.megulit-cn-dialog,.megulit-backlog) :is(input,select,textarea)::placeholder{color:var(--mgc-ink-3)!important}
  & .megulit-log-search{border-radius:var(--mgc-r)!important}
 
- /* Match the launcher treatment. The 14px grab box has a 2px clear border, leaving
-    a 10px diamond. The 4px track fills to its centre, using --fill-r from polish.js. */
+ /* The Alt+T and launcher thumbs share a 15px grab box and a 9px diamond.
+    On the 4px track the fill ends under its centre. --fill-r comes from polish.js. */
  & .megulit-cn-dialog input[type=range]{accent-color:var(--mgc-red)!important;height:20px!important}
  & .megulit-cn-dialog input[type=range]::-webkit-slider-runnable-track{height:4px!important;border-radius:2px!important;
-  background:linear-gradient(90deg,var(--mgc-red),var(--mgc-red)) 0/calc(7px + (100% - 14px) * var(--fill-r,.5)) 100% no-repeat,color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important}
+  background:linear-gradient(90deg,var(--mgc-red),var(--mgc-red)) 0/calc(7.5px + (100% - 15px) * var(--fill-r,.5)) 100% no-repeat,color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important}
  & .megulit-cn-dialog input[type=range]:hover:not(:disabled)::-webkit-slider-runnable-track{background-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important}
- & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:14px!important;height:14px!important;margin-top:-5px!important;box-sizing:border-box!important;border:2px solid transparent!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink) padding-box!important;
-  box-shadow:inset 0 0 0 1px var(--mgc-gold)!important;transition:box-shadow var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
- & .megulit-cn-dialog input[type=range]:hover:not(:disabled)::-webkit-slider-thumb{background:#fff padding-box!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important}
- & .megulit-cn-dialog input[type=range]:active:not(:disabled)::-webkit-slider-thumb{background:var(--mgc-red) padding-box!important;box-shadow:inset 0 0 0 1px #fff!important}
- & .megulit-cn-dialog input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:inset 0 0 0 1px var(--mgc-gold),0 0 0 2px var(--mgc-gold)!important}
- & .megulit-cn-dialog input[type=range]:disabled::-webkit-slider-thumb{background:var(--mgc-ink-3) padding-box!important;box-shadow:none!important}
+ & .megulit-cn-dialog input[type=range]::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-5.5px!important;box-sizing:border-box!important;border-radius:0!important;transform:rotate(45deg)!important;
+  background:var(--mgc-ink) padding-box!important;border:3px solid transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-gold)!important}
+ & .megulit-cn-dialog input[type=range]:hover::-webkit-slider-thumb{background:#fff padding-box!important;box-shadow:inset 0 0 0 1px var(--mgc-red)!important}
+ & .megulit-cn-dialog input[type=range]:active::-webkit-slider-thumb{background:var(--mgc-red) padding-box!important;box-shadow:inset 0 0 0 1px #fff!important}
+ & .megulit-cn-dialog input[type=range]:disabled::-webkit-slider-thumb{background:transparent!important;box-shadow:inset 0 0 0 1px var(--mgc-ink-3)!important}
 
  /* ---------- marks ---------- */
  & :is(.megulit-menu-header,.megulit-cn-dialog,.megulit-backlog) kbd{border:1px solid color-mix(in srgb,var(--mgc-ink) 35%,transparent)!important;border-bottom-width:2px!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em!important;box-shadow:none!important}
