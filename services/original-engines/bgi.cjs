@@ -4,16 +4,27 @@ const kit=require('./kit.cjs');/* E577 shared engine kit */
 // BGI / Ethornell: "BURIKO ARC20" archives whose scenario entries are "DSC FORMAT 1.00" compressed
 // (keyed Huffman + LZ) "BurikoCompiledScriptVer1.00" bytecode. Text is Shift-JIS, NUL terminated.
 const fs=require('node:fs'),path=require('node:path');
-function readArc(file){
- const b=fs.readFileSync(file);
- /* Older BGI builds (穢翼のユースティア) use "PackFile    ": count, then 32-byte entries (16-byte name, offset, size, 8 reserved). */
- if(b.subarray(0,12).toString('latin1')==='PackFile    '){const n=b.readUInt32LE(12),base=16+n*32,entries=[];if(n<=0||base>b.length)return null;
-  for(let i=0;i<n;i++){const e=16+i*32,name=b.subarray(e,e+16).toString('latin1').replace(/\0[\s\S]*$/,''),offset=b.readUInt32LE(e+16),size=b.readUInt32LE(e+20);if(base+offset+size>b.length)throw Error('BGI_ARC_TRUNCATED');entries.push({name,data:b.subarray(base+offset,base+offset+size)});}
-  return entries;}
- if(b.subarray(0,12).toString('latin1')!=='BURIKO ARC20')return null;
- const n=b.readUInt32LE(12),base=16+n*128,entries=[];
- for(let i=0;i<n;i++){const e=16+i*128,name=b.subarray(e,e+96).toString('latin1').replace(/\0[\s\S]*$/,''),offset=b.readUInt32LE(e+96),size=b.readUInt32LE(e+100);if(base+offset+size>b.length)throw Error('BGI_ARC_TRUNCATED');entries.push({name,data:b.subarray(base+offset,base+offset+size)});}
+// Voice banks can be hundreds of MB. Share the index with the script reader
+// without retaining the archive while a single recording is played.
+function arcIndex(file,data){
+ const h=data||kit.head(file,16), magic=h.toString('latin1',0,12);
+ if(h.length<16||!['PackFile    ','BURIKO ARC20'].includes(magic))return null;
+ const old=magic==='PackFile    ',stride=old?32:128,width=old?16:96;
+ const count=h.readUInt32LE(12),base=16+count*stride,length=data?.length??kit.size(file);
+ if(!count||base>length||(!data&&base>64*1024*1024))return null;
+ const index=data||kit.readAt(file,0,base),entries=[];
+ if(index.length<base)throw Error('BGI_ARC_TRUNCATED');
+ for(let at=16;at<base;at+=stride){
+  const name=index.toString('latin1',at,at+width).replace(/\0[\s\S]*$/,'');
+  const offset=base+index.readUInt32LE(at+width),size=index.readUInt32LE(at+width+4);
+  if(offset+size>length)throw Error('BGI_ARC_TRUNCATED');
+  entries.push({name,offset,size});
+ }
  return entries;
+}
+function readArc(file){
+ const data=fs.readFileSync(file);
+ return arcIndex(file,data)?.map(e=>({name:e.name,data:data.subarray(e.offset,e.offset+e.size)}))||null;
 }
 function dsc(input,program=false){
  const strict=program===true;
@@ -137,6 +148,9 @@ function semanticSources(dir,root,options){
 function semanticScenes(dir,root,options){
  const {arcs,loose,extra,packed,programs}=sources(dir,options);
  if(extra.length || packed.length)return [];
+ return readScenes(root,arcs,loose,options?.fields?programs:null);
+}
+function readScenes(root,arcs,loose,programs){
  const overrides=new Set(loose.map(f=>f.name.toLowerCase())), active=new Map();
  for(const arc of arcs){
   for(const entry of readArc(arc)||[]){
@@ -146,11 +160,11 @@ function semanticScenes(dir,root,options){
    active.set(key,{name:entry.name,read:()=>dsc(entry.data)});
   }
  }
- if(!options?.fields)return bridge.framed(root,'bgi',active.values());
+ if(!programs)return bridge.framed(root,'bgi',active.values());
  const flags=require('./bgi-services.cjs').verifiedPrograms(programs,readArc,dsc);
  const header=Buffer.from([0x42,0x47,0x49,0x46,flags]); // BGIF and the proven service bits
  return bridge.framed(root,'bgi-fields',Array.from(active.values(),s=>({
   name:s.name,read:()=>Buffer.concat([header,s.read()])
  })));
 }
-module.exports={semanticSources,semanticScenes,readArc,arcFiles,dsc,scriptLines,scan,codepage,isScript,alignLines,splitRuby};
+module.exports={semanticSources,semanticScenes,readScenes,arcIndex,readArc,arcFiles,dsc,scriptLines,scan,codepage,isScript,alignLines,splitRuby};
