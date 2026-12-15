@@ -330,10 +330,12 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
   const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
   const select = (facet, key) => evaluate(`${option(facet, key)}.click();1`);
-  /* 类型在浮层外选择，沿用多选入口的快照接口，再打开浮层组合细分条件。 */
+  /* 搜索框上方多选类型，再打开浮层组合细分条件。 */
   const selectKinds = async (...kind) => {
-    await click('.field-search .lf-toggle');
-    await evaluate(`import('./library-filters.js').then(m=>m.applyFilters({...m.filterSnapshot(),kind:${JSON.stringify(kind)}}))`);
+    await click('[data-filters-close]');
+    await click('.lm-scope');
+    for (const key of kind) await click(`.lm-menu [data-menu="${key}"]`);
+    await click('.lm-scope');
     await click('.field-search .lf-toggle');
   };
   const enter = async () => {
@@ -367,7 +369,7 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   for (const [key, value] of [['releaseYear', '2010'], ['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
   assert.equal(await evaluate(cards), 'novel-a,novel-b');
   const saved = JSON.parse(await evaluate("localStorage.getItem('megulit-library-filters')"));
-  assert.deepEqual(saved.kind, ['comic', 'novel']);
+  assert.deepEqual(saved.kind, ['novel', 'comic']);
   assert.deepEqual(saved.releaseYear, ['2010']);
   await edge.send('Page.reload', { ignoreCache: true });
   await enter();
