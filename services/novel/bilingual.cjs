@@ -8,7 +8,7 @@ const { languageOf } = require('./editions.cjs');
 
 const { key: titleKey } = require('./webnovel/match.cjs');
 const { kanjiNumber, features: languageFeatures } = require('./webnovel/align.cjs');
-const version = 7;
+const version = 8;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -110,26 +110,43 @@ function sentenceSpans(paragraph, segmenter) {
   });
 }
 
+// Test the whole line for headings and colophons. A number or a date
+// embedded in a sentence is part of the prose.
+function nonProse(text) {
+  const line = text.normalize('NFKC').replace(/\s+/gu, '');
+  return (!/\p{L}/u.test(line) && !dialogueOpen.test(line)) ||
+    /^(?:第)?[0-9〇零一二三四五六七八九十百千万]+[章節节話话回部巻卷]?$/u.test(line) ||
+    /^\(?(?:明治|大正|昭和|平成|令和)?[0-9元〇零一二三四五六七八九十百千]+年(?:[0-9一二三四五六七八九十]+月(?:[0-9一二三四五六七八九十]+日)?)?\)?$/u.test(line);
+}
+
 function units(chapter, locale, counterpart) {
   const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
   const translated = locale === 'zh';
   // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
   const preserveBreaks = chapter.paragraphs.length === counterpart?.paragraphs.length;
   return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
-    const spans = sentenceSpans(text, segmenter);
+    if (nonProse(text)) return [];
+    // A quoted pause can be the translation of a gasp. Keep its place
+    // in the sequence, but never ask the reader to translate silence.
+    const spans = sentenceSpans(text, segmenter).filter(span => /\p{L}/u.test(span.text) || dialogueOpen.test(span.text));
     return spans.flatMap(({ text, index }, i) => {
-      if (!text || (translated && editorialHeading.test(text))) return [];
+      if (translated && editorialHeading.test(text)) return [];
       const normalized = text.normalize('NFKC');
       const position = positions.findLast(position => position.start <= index);
       return [{
         chapter: chapter.idx, paragraph: position.index, start: index - position.start, text, tokens: features(text),
         length: Math.max(1, [...text].length),
-        dialogue: /^[「『“‘«"]/u.test(text),
+        dialogue: dialogueOpen.test(text), silent: !/\p{L}/u.test(text),
         emphatic: /[!?][」』”’»"\s]*$/u.test(normalized),
         paragraphStart: i === 0, paragraphEnd: i === spans.length - 1
       }];
     });
   });
+}
+
+function sharedVocabulary(source, target) {
+  const tokens = new Set(languageFeatures(target, 'zh').tokens);
+  return languageFeatures(source, 'ja').tokens.some(token => tokens.has(token) && !token.startsWith('s'));
 }
 
 function overlap(source, target) {
@@ -148,6 +165,8 @@ function alignChapter(ja, zh, anchors, sameTitle) {
   const sum = list => list.reduce((total, unit) => total + unit.length, 0);
   const ratio = Math.max(.6, Math.min(1.15, sum(zh) / sum(ja)));
   const band = Math.min(96, Math.max(16, Math.abs(n - m) + 10));
+  // Trace codes: 0/1 skip source/target, 2..5 join 1..4 originals,
+  // 6 swaps neighbours, 5+y joins y translations.
   const starts = new Int32Array(n + 1);
   const trace = new Array(n + 1);
   const rows = [];
@@ -172,21 +191,21 @@ function alignChapter(ja, zh, anchors, sameTitle) {
       if (at(i, j - 1) + 1.45 < cost) { cost = at(i, j - 1) + 1.45; step = 1; }
       if (i && j) {
         const source = ja[i - 1], target = zh[j - 1];
-        const consider = (x, y, length, translated, shared) => {
+        const consider = (x, y, length, translated, shared, penalty = 0) => {
           const diff = Math.abs(Math.log((translated + 4) / (length * ratio + 4)));
-          const score = at(i - x, j - y) + diff * 2.4 + (x + y - 2) * .72 - Math.min(2, shared) +
+          const score = at(i - x, j - y) + penalty + diff * 2.4 + (x + y - 2) * .72 - Math.min(2, shared) +
             Number(ja[i - x].dialogue !== zh[j - y].dialogue) * .5 +
             Number(source.emphatic !== target.emphatic) * .25 +
             Number(ja[i - x].paragraphStart !== zh[j - y].paragraphStart) * .6 +
             Number(source.paragraphEnd !== target.paragraphEnd) * .6;
-          if (score < cost) { cost = score; step = y === 2 ? 6 : x + 1; }
+          if (score < cost) { cost = score; step = y > 1 ? 5 + y : x + 1; }
         };
         const shared = overlap(source, target);
         consider(1, 1, source.length, target.length, shared);
         let length = source.length, evidence = shared;
         for (let x = 2; x <= Math.min(4, i); x++) {
           const before = ja[i - x];
-          if (before.chapter !== source.chapter) break;
+          if (before.silent || source.silent || before.chapter !== source.chapter) break;
           if (before.paragraph !== source.paragraph &&
               (before.dialogue && source.dialogue || !overlap(before, target) || !shared)) break;
           length += before.length;
@@ -195,8 +214,46 @@ function alignChapter(ja, zh, anchors, sameTitle) {
           consider(x, 1, length, target.length, evidence);
         }
         const before = zh[j - 2];
-        if (before && before.chapter === target.chapter && before.paragraph === target.paragraph && !target.dialogue)
-          consider(1, 2, source.length, before.length + target.length, shared + overlap(source, before));
+        if (before && before.paragraph === target.paragraph && !target.dialogue) {
+          // Do not take a short standalone translation away from its own
+          // source simply because it also fits the previous sentence.
+          const first = overlap(source, before);
+          const attribution = /[：:]$/u.test(target.text) && zh[j]?.dialogue && !/[、，,]$/u.test(source.text);
+          if (!attribution) consider(1, 2, source.length, before.length + target.length,
+            shared + first, first && shared ? -.35 : .35);
+          // An unclosed quotation may have been segmented at every stop.
+          if (source.dialogue && source.length >= 18) {
+            let size = before.length + target.length, score = first + shared;
+            for (let y = 3; y <= Math.min(10, j); y++) {
+              const start = zh[j - y];
+              if (start.paragraph !== target.paragraph) break;
+              size += start.length;
+              score += overlap(source, start);
+              if (start.dialogue) {
+                if (!/[」』”’»"]$/u.test(start.text)) consider(1, y, source.length, size, score);
+                break;
+              }
+            }
+          }
+        }
+        // Allow a single adjacent transposition, either with lexical evidence
+        // on both sides or an explicit speech tag moved before a quotation.
+        if (i >= 2 && before) {
+          const prev = ja[i - 2];
+          const tag = prev.dialogue && !source.dialogue && !before.dialogue && target.dialogue &&
+            /[：:]$/u.test(before.text) && source.length <= 24;
+          const local = prev.paragraph === source.paragraph && before.paragraph === target.paragraph &&
+            !(/[、，,]$/u.test(source.text) && /[：:]$/u.test(target.text));
+          if (tag || local) {
+            const x = overlap(prev, target), y = overlap(source, before);
+            if (tag || (x >= .54 && y >= .54 && x + y > shared + overlap(prev, before) + 1)) {
+              const diff = (a, b) => Math.abs(Math.log((b.length + 4) / (a.length * ratio + 4)));
+              const swap = at(i - 2, j - 2) + 2.4 * (diff(prev, target) + diff(source, before)) +
+                .35 - Math.min(2, x) - Math.min(2, y);
+              if (swap < cost) { cost = swap; step = 6; }
+            }
+          }
+        }
       }
       costs[offset] = cost;
       steps[offset] = step;
@@ -211,10 +268,17 @@ function alignChapter(ja, zh, anchors, sameTitle) {
     const step = trace[i][j - starts[i]];
     if (step === 0) { i--; continue; }
     if (step === 1) { j--; continue; }
-    const x = step === 6 ? 1 : step - 1, y = step === 6 ? 2 : 1;
+    if (step === 6) {
+      pairs.push([[ja[i - 1]], zh[j - 2].text], [[ja[i - 2]], zh[j - 1].text]);
+      i -= 2;
+      j -= 2;
+      continue;
+    }
+    const x = step > 6 ? 1 : step - 1, y = step > 6 ? step - 5 : 1;
     const source = ja.slice(i - x, i);
     const unit = source[0], other = zh[j - y];
-    const text = y === 1 ? other.text : other.text + wordSpace(other.text, zh[j - 1].text) + zh[j - 1].text;
+    let text = other.text;
+    for (let k = j - y + 1; k < j; k++) text += wordSpace(text, zh[k].text) + zh[k].text;
     i -= x;
     j -= y;
     // On a sparse page, similar lengths alone cannot distinguish a missing
@@ -224,14 +288,29 @@ function alignChapter(ja, zh, anchors, sameTitle) {
       if (shared < .36 && !speech) {
         if (n !== m || unit.dialogue !== other.dialogue) continue;
         if (!shared && (unit.tokens.size >= 4 || unit.length > 18)) {
-          const tokens = new Set(languageFeatures(text, 'zh').tokens);
-          if (!languageFeatures(unit.text, 'ja').tokens.some(token => tokens.has(token) && !token.startsWith('s'))) continue;
+          if (!sharedVocabulary(unit.text, text)) continue;
         } else if (!sameTitle && !anchors.length && !shared) continue;
       }
     }
     pairs.push([source, text]);
   }
-  return pairs.reverse();
+  // A semicolon can hide the boundary between two source sentences.
+  // Move a clause only when its vocabulary clearly favours the last
+  // sentence of the previous group over the following one.
+  pairs.reverse();
+  for (let i = 1; i < pairs.length; i++) {
+    const [group, text] = pairs[i];
+    const [previous] = pairs[i - 1];
+    const unit = previous.at(-1);
+    if (previous.length < 2 || group.length !== 1 || unit.paragraph !== group[0].paragraph) continue;
+    const cut = text.search(/[；;]/u) + 1;
+    if (!cut || cut === text.length) continue;
+    const prefix = { tokens: features(text.slice(0, cut)) };
+    if (overlap(unit, prefix) - overlap(group[0], prefix) < .86) continue;
+    pairs[i][1] = text.slice(cut);
+    pairs.splice(i++, 0, [[previous.pop()], text.slice(0, cut)]);
+  }
+  return pairs;
 }
 
 function chapterKey(chapter) {
@@ -241,55 +320,55 @@ function chapterKey(chapter) {
   return '#' + (/^\d+$/.test(ordinal[1]) ? Number(ordinal[1]) : kanjiNumber(ordinal[1]));
 }
 
-// In stretches without unique matching headings, locate chapter boundaries
-// from the book-wide chain of shared vocabulary. Counts alone prove nothing.
+// Vote across the entire book before trusting the table of contents. A
+// numbered preface can shift every ordinal while leaving the counts equal.
 function chapterPairs(ja, zh) {
-  const unique = chapters => {
-    const map = new Map();
-    chapters.forEach((chapter, index) => {
-      const key = chapterKey(chapter);
-      if (key) map.set(key, map.has(key) ? null : index);
-    });
-    return map;
-  };
-  const left = unique(ja), right = unique(zh);
-  const pairs = [];
-  let from = 0, next = 0;
-  for (let i = 0; i <= ja.length; i++) {
-    const key = i < ja.length && chapterKey(ja[i]);
-    const j = i === ja.length ? zh.length : right.get(key);
-    if (i < ja.length && (left.get(key) !== i || j == null || j < next)) continue;
-    if (i > from && j > next) {
-      const originals = ja.slice(from, i), translations = zh.slice(next, j);
-      const source = originals.flatMap(c => units(c, 'ja')), target = translations.flatMap(c => units(c, 'zh'));
-      const votes = new Map();
-      for (const link of anchorsFor(source, target)) {
-        const a = source[link.source].chapter, b = target[link.target].chapter;
-        if (!votes.has(a)) votes.set(a, new Map());
-        const counts = votes.get(a);
-        counts.set(b, (counts.get(b) || 0) + 1);
-      }
-      const accepted = new Map();
-      for (const original of originals) {
-        const counts = votes.get(original.idx);
-        const [best, second] = [...(counts || [])].sort((a, b) => b[1] - a[1]);
-        const single = ja.length === 1 && zh.length === 1;
-        if (!single && (!best || best[1] < (original.paragraphs.length > 3 ? 2 : 1) ||
-            best[1] <= (second?.[1] || 0) * 2)) continue;
-        const translation = single ? translations[0] : translations.find(c => c.idx === best[0]);
-        const a = chapterKey(original), b = chapterKey(translation);
-        if (a.startsWith('#') && b.startsWith('#') && a !== b) continue;
-        const count = best?.[1] || 0;
-        if (!accepted.has(translation) || count > accepted.get(translation).count)
-          accepted.set(translation, { original, count });
-      }
-      for (const [translation, { original }] of accepted) pairs.push([original, translation]);
-    }
-    if (i < ja.length) pairs.push([ja[i], zh[j]]);
-    from = i + 1;
-    next = j + 1;
+  const source = ja.map(c => units(c, 'ja')), target = zh.map(c => units(c, 'zh'));
+  const left = source.flat(), right = target.flat();
+  const votes = new Map();
+  for (const { source: i, target: j } of anchorsFor(left, right)) {
+    const a = left[i].chapter, b = right[j].chapter;
+    if (!votes.has(a)) votes.set(a, new Map());
+    const counts = votes.get(a);
+    counts.set(b, (counts.get(b) || 0) + 1);
   }
-  return new Map(pairs);
+
+  const byIndex = new Map(zh.map((c, i) => [c.idx, i]));
+  const unique = chapters => {
+    const titles = new Map();
+    chapters.forEach((c, i) => {
+      const key = chapterKey(c);
+      if (key) titles.set(key, titles.has(key) ? null : i);
+    });
+    return titles;
+  };
+  const originals = unique(ja), translations = unique(zh);
+  const accepted = new Map();
+  for (const [i, original] of ja.entries()) {
+    const [best, second] = [...(votes.get(original.idx) || [])].sort((a, b) => b[1] - a[1]);
+    const key = chapterKey(original);
+    const titled = originals.get(key) === i ? translations.get(key) : null;
+    const j = best ? byIndex.get(best[0]) : titled ?? (zh.length === 1 && ja.length === 1 ? 0 : null);
+    if (j == null) continue;
+    const a = source[i], b = target[j];
+    if (!a.length || !b.length) continue;
+    const count = best?.[1] || 0;
+    // Sparse dialogue pages often have no shared kanji. Require matching
+    // structure there and let the per-sentence evidence filter decide.
+    const short = Math.max(a.length, b.length) <= 8;
+    if (short && !count) {
+      const sameLayout = a.length === b.length && a.every((s, k) => s.dialogue === b[k].dialogue);
+      const lexical = a.some(s => b.some(t => overlap(s, t) >= .36)) ||
+        sameLayout && a.some((s, k) => sharedVocabulary(s.text, b[k].text));
+      const dialogue = sameLayout && a.some(s => s.dialogue) &&
+        (titled === j && a.every(s => s.tokens.size <= 1) || a.some(s => !s.dialogue));
+      if (!lexical && !dialogue) continue;
+    }
+    if (!short && count < Math.max(2, Math.min(a.length, b.length) * .04)) continue;
+    if (second && count <= second[1] * 2) continue;
+    if (!accepted.has(j) || count > accepted.get(j).count) accepted.set(j, { original, count });
+  }
+  return new Map([...accepted].map(([j, { original }]) => [original, zh[j]]));
 }
 
 const address = unit => unit.paragraph + ':' + unit.start;
@@ -307,13 +386,14 @@ function alignBook(japanese, chinese) {
     const sameTitle = !!chapterKey(original) && target && chapterKey(original) === chapterKey(target);
     const sentences = {}, links = {};
     for (const [group, text] of alignChapter(ja, zh, anchorsFor(ja, zh), sameTitle)) {
+      if (group.at(-1).silent) continue;
       const key = address(group.at(-1));
       sentences[key] = text;
       for (const unit of group.slice(0, -1)) links[address(unit)] = key;
     }
     if (Object.keys(sentences).length) chapters[original.idx] = sentences;
     joined[original.idx] = links;
-    missing[original.idx] = ja.map(address).filter(key => !sentences[key] && !links[key]);
+    missing[original.idx] = ja.filter(unit => !unit.silent).map(address).filter(key => !sentences[key] && !links[key]);
   }
   return { chapters, missing, joined };
 }
@@ -410,7 +490,7 @@ if (!isMainThread) {
       fs.writeFileSync(temp, JSON.stringify(result));
       fs.renameSync(temp, workerData.cache);
       // Only discard computed caches for this edition after the replacement is durable.
-      for (const old of [5, 6]) {
+      for (const old of [5, 6, 7]) {
         const file = path.join(path.dirname(workerData.cache), 'aligned-' + target.id + '-v' + old + '.json');
         try { fs.unlinkSync(file); } catch {}
       }

@@ -50,7 +50,7 @@ test('1923 年译本的逐句对应不能少于改动前，错配不能增加', 
   }
   t.diagnostic(JSON.stringify({ correct, wrong, blank, complete }));
   assert.equal(correct + wrong + blank, 1328);
-  // Measured on 9e910ad7d with these same sentence spans.
+  // Keep the original floor even after correcting the annotated sentence boundaries.
   assert.ok(correct >= 1084, '正确句数低于基线');
   assert.ok(wrong <= 44, '错配句数高于基线');
 });
@@ -96,14 +96,15 @@ test('只有插图的零句章节不需要翻译或补译', async t => {
   assert.deepEqual(result.sentences, {});
 });
 
-test('罗生门正文全部有对应，单独加上的日文落款仍算缺译', async t => {
+test('罗生门正文全部有对应，单独加上的日文落款不算缺译', async t => {
   const { ja, zh } = books[0];
   const body = await pair(t, [['羅生門', ja.slice(0, -1)]], [['羅生門', zh]])(0);
   assert.equal(body.perfect, true);
   assert.equal(Object.keys(body.sentences).length + Object.keys(body.joined).length, 137);
   const full = await pair(t, [['羅生門', ja]], [['羅生門', zh]])(0);
-  assert.equal(full.perfect, false);
-  assert.deepEqual(full.missing, ['36:0']);
+  assert.equal(full.perfect, true);
+  assert.deepEqual(full.missing, []);
+  assert.deepEqual(full.sentences, body.sentences);
 });
 
 test('用户能校订已有译文，撤销后恢复版本原文', async t => {
@@ -116,4 +117,69 @@ test('用户能校订已有译文，撤销后恢复版本原文', async t => {
   assert.ok(corrected.sentences[key].startsWith('他苦笑'));
   assert.equal((await page(0, { key, text: '' })).sentences[key], initial.sentences[key]);
   await assert.rejects(page(0, { key: '7:0', text: '不存在的句子' }), /NOVEL_CORRECTION_INVALID/);
+});
+
+test('中文把序言编为第一章，章号相同也要按内容还原前四篇，末篇留空', async t => {
+  const ja = originals.map(([, body], i) => ['第' + (i + 1) + '章', body]);
+  const zh = [preface, ...translated.slice(0, 4)].map(([, body], i) => ['第' + '一二三四五'[i] + '章', body]);
+  const page = pair(t, ja, zh);
+  let correct = 0, wrong = 0;
+  for (let i = 0; i < books.length; i++) {
+    const { sentences, joined } = await page(i);
+    for (const [key, where] of Object.entries(books[i].expected)) {
+      const text = sentences[joined?.[key] || key];
+      if (!text) continue;
+      const [p, start, end] = where || [];
+      if (where && text === books[i].zh[p].slice(start, end)) correct++;
+      else wrong++;
+    }
+  }
+  t.diagnostic(JSON.stringify({ correct, wrong }));
+  assert.ok(correct >= 670);
+  assert.ok(wrong <= 25);
+  assert.equal(Object.keys((await page(4)).sentences).length, 0);
+});
+
+test('单章书没有足够共同内容时不展示其他作品的译文', async t => {
+  for (const [i, j] of [[1, 4], [4, 0]]) {
+    for (const title of ['', '第一章']) {
+      const result = await pair(t, [[title, books[i].ja]], [[title, books[j].zh]])(0);
+      assert.equal(Object.keys(result.sentences).length, 0);
+      assert.equal(result.perfect, false);
+    }
+  }
+});
+
+test('分隔线、节号、纯标点和日期不提示补译，正文中的数字与日期不被过滤', async t => {
+  const decorations = ['△▼△▼△▼△', '二', '一一', '第３節', '「――――」', '……', '（大正四年九月）', '2026年12月15日'];
+  const page = pair(t, [['第一章', [...decorations, '夕凪図書館の扉を開けた。']], ['第二章', ['十二月に帰った。', '一人だった。']]],
+    [['第一章', ['我推开了夕凪图书馆的大门。']], ['第二章', []]]);
+  const result = await page(0);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.sentences, { '8:0': '我推开了夕凪图书馆的大门。' });
+  assert.equal(result.perfect, true);
+  assert.deepEqual((await page(1)).missing, ['0:0', '1:0']);
+});
+
+for (const [description, i, keys] of [
+  ['分号两侧的短句与长句分别落回各自的原句', 2, ['14:279', '14:298']],
+  ['节号不能吸走上段译文', 4, ['180:37', '180:76']],
+  ['同段拆分短句仍跟随正确的原句', 3, ['7:0', '7:22', '38:45', '38:77', '26:311']],
+  ['引语与旁白换序后分别落回各自原句', 4, ['135:0', '136:0', '194:0', '195:0']],
+  ['相邻两句合译与长句拆译各自保留完整范围', 4, ['127:12', '127:30']]
+]) {
+  test(description, async t => {
+    const { sentences, joined } = await pair(t, [originals[i]], [translated[i]])(0);
+    for (const key of keys) {
+      const [p, start, end] = books[i].expected[key];
+      assert.equal(sentences[joined[key] || key], books[i].zh[p].slice(start, end), key);
+    }
+    if (keys.includes('180:37')) assert.equal(sentences['181:0'], undefined);
+  });
+}
+
+test('同段译文调换语序时，点读仍取到各自的译文', async t => {
+  const result = await pair(t, [['夜', ['銀色の羅針盤が回った。夕凪図書館の扉を開けた。']]],
+    [['夜', ['我推开了夕凪图书馆的大门。银色的罗盘转动了。']]])(0);
+  assert.deepEqual(result.sentences, { '0:0': '银色的罗盘转动了。', '0:11': '我推开了夕凪图书馆的大门。' });
 });

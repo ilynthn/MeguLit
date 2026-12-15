@@ -1416,7 +1416,7 @@ export async function openReader(host, ctx) {
     const dialog = document.createElement('dialog');
     dialog.className = 'nr-edit-translation';
     dialog.innerHTML = `<form><label><span lang="ja"></span><textarea maxlength="4000" autofocus></textarea></label>
-      <div><button type="button">${esc(sourceWords.cancelFix)}</button><button type="submit">${esc(sourceWords.saveFix)}</button></div></form>`;
+      <div class="dialog-actions rc-actions"><button type="button" class="mg-btn">${esc(sourceWords.cancelFix)}</button><button type="submit" class="mg-btn-primary">${esc(sourceWords.saveFix)}</button></div></form>`;
     const related = [...prepared.alignedParts.get(index).values()].filter(entry => entry.joined === part.key);
     dialog.querySelector('span').textContent = prepared.data.paragraphs[index].slice(related[0]?.start ?? part.start, part.end);
     const input = dialog.querySelector('textarea');
