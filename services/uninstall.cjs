@@ -77,10 +77,12 @@ function compatFiles(dir){
 }
 function gamePlan(root,entry){
  const dir=entry.dir,actions=[];if(!isDir(dir))return null;
+ const launch=require('../core/launch-script-transaction.cjs').hasJournal(dir);
+ if(launch)actions.push({kind:'launch-restore'});
  const states=patchStates(root);
  for(const id of entry.ids){const s=states[id];if(s&&s.active!=='zh'&&norm(s.gameDir||path.dirname(s.backup||''))===norm(dir))actions.push({kind:'patch-swap',id});}
  if(exists(path.join(dir,'.megulit-japanese','manifest.json')))actions.push({kind:'jp-restore'});
- else if(isDir(path.join(dir,'.megulit-japanese')))actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese'),what:'jp-restore-empty'});
+ else if(!launch&&isDir(path.join(dir,'.megulit-japanese'))&&!list(path.join(dir,'.megulit-japanese')).length)actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese'),what:'jp-restore-empty'});
  const im=readJSON(path.join(dir,'.megulit-japanese-import','manifest.json'));
  if(im)actions.push({kind:im.adapter==='original-files'?'jp-import-original':'jp-import'});
  else if(isDir(path.join(dir,'.megulit-japanese-import')))actions.push({kind:'remove',path:path.join(dir,'.megulit-japanese-import'),what:'jp-import-empty'});
@@ -138,16 +140,17 @@ function undoGame(root,g,modules){
  for(const a of g.actions){
   try{
    let r={};
-   if(a.kind==='patch-swap')r=M.patchSwap().toTranslated(root,a.id,g.dir)||{};
+   if(a.kind==='launch-restore')require('./embedded-japanese-jobs.cjs').restoreLaunchScripts(g.dir);
+   else if(a.kind==='patch-swap')r=M.patchSwap().toTranslated(root,a.id,g.dir)||{};
    else if(a.kind==='jp-restore')r=M.jpRestore().restore(g.dir)||{};
    else if(a.kind==='jp-import')r=M.jpImport().restore(g.dir)||{};
    else if(a.kind==='jp-import-original'){r=M.jpOriginal().restore(g.dir)||{};M.jpOriginal().cleanup(g.dir);}
    else if(a.kind==='compat')r=undoCompat(g.dir,a);
-   else if(a.kind==='remove'){if(!inside(a.path,g.dir))throw Error('OUTSIDE_GAME');removePath(a.path);}
+   else if(a.kind==='remove'){if(!inside(a.path,g.dir))throw Error('OUTSIDE_GAME');if(a.what==='jp-restore-empty')fs.rmdirSync(a.path);else removePath(a.path);}
    const skipped=Array.isArray(r.skipped)?r.skipped:[];
    if(a.kind==='patch-swap'&&r.active&&r.active!=='zh')throw Error(r.issue||'PATCH_NOT_RESTORED');
    results.push({dir:g.dir,kind:a.kind,ok:!skipped.length,skipped});
-  }catch(e){results.push({dir:g.dir,kind:a.kind,ok:false,error:e.message});}
+  }catch(e){results.push({dir:g.dir,kind:a.kind,ok:false,error:e.message});if(a.kind==='launch-restore')break;}
  }
  return results;
 }

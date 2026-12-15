@@ -57,7 +57,10 @@ class Settings{
     const session=readJSON(this.file('gal-preferences.json')),modern=Object.hasOwn(preset,'japaneseSize')||Object.hasOwn(preset,'translationSize');
     /* the session file alone takes the one-time spacing move (core/game-style.js), never the preset typed here (core/text-defaults.cjs
        moves an old preset itself): the mark goes on the merge, or with no session file every save of this page moved the spacing again */
-    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
+    // A work's live sliders must never prefill (and then overwrite) the global preset.
+    const layers=scope==='text'&&Object.hasOwn(session||{},'translationBlurRadius')
+      ? {...require('../core/profiles/defaults.cjs').localTextLayers,translationBlur:false,legacyTranslationBlur:false} : {};
+    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...layers,...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
     const entry=profile?readJSON(this.file('game-style-profiles.json')).entries?.[profile]:null;
     if(!entry?.prefs)return global;
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
@@ -143,7 +146,11 @@ class Settings{
     setPath(next,key,value);
   }
   if(scope==='dictionary'&&Object.hasOwn(values,'contextProvider')&&values.contextProvider!==current.contextProvider)next.contextProviderPicked=true; /* a context source changed on purpose (#1117, Codex #1176) */
-  const written=Object.keys(values||{});if(scope==='text'&&written.includes('lineHeight')){next.lineHeightMode='offset';written.push('lineHeightMode');}if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
+  const written=Object.keys(values||{});
+  if(scope==='text'&&['translationBlur','translationBlurRadius'].some(key=>written.includes(key)&&next[key]!==current[key])){
+    next.legacyTranslationBlur=false;written.push('legacyTranslationBlur');
+  }
+  if(scope==='text'&&written.includes('lineHeight')){next.lineHeightMode='offset';written.push('lineHeightMode');}if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
   /* a text colour changed here is the user's (game-style.js colorSource): every line keeps it over the game's colour. The page saves the
      whole text form, so only a value that differs from the stored one counts (a read colour shown as the unread one is the same as '') */
   if(scope==='text'){const colour=(v,k)=>{const x=String(v??'').toLowerCase();return k==='readTextColor'&&x===String(current.textColor??'').toLowerCase()?'':x;};

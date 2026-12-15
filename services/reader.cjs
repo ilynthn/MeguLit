@@ -973,7 +973,7 @@ class Reader{
   throw Error('UNKNOWN_LEARNING_ACTION');
  }
  async prepareMiningModel(config){
-  if(!['MeguLit','ToMe','tomoyo_megumin'].includes(config.ankiModel))return; // @legacy-tomoyo
+  if(!require('../core/anki.cjs').ownModel(config.ankiModel))return;
   const key=JSON.stringify([config.ankiUrl,config.ankiModel]);if(this.miningModelReady===key)return;
   const anki=new(require('../core/anki.cjs').Anki)();const models=await anki.call(config,'modelNames');
   if(models.includes(config.ankiModel))await require('./anki-model.cjs').removeManagedReading(this.root,config,anki);else await anki.prepareModel(config);

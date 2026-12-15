@@ -10,14 +10,14 @@ const jr=require('../core/japanese-restore.cjs'),embedded=require('../services/e
 const {install}=require('./helpers/utage-embedded-fixture.cjs'),dbs=require('./helpers/siglus-dbs-table.cjs');
 const idle={running:()=>false,atomic:embedded._internal.atomic};
 test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
-function fixture(t,exeName='entry.exe'){
+function fixture(t,exeName='entry.exe',running=idle.running){
  const dir=fs.mkdtempSync(path.join(root,'story-')),id=path.basename(dir),exe=path.join(dir,exeName);
  fs.writeFileSync(exe,'an inert entry, never run');
  fs.mkdirSync(path.join(dir,'Save'));fs.writeFileSync(path.join(dir,'Save','slot1.sav'),'old progress');
  const db=store.openStore(root);
  db.prepare('INSERT INTO games(id,title,executable) VALUES(?,?,?)').run(id,'Story',exe);
  t.after(()=>{db.close();assert.equal(fs.readFileSync(path.join(dir,'Save','slot1.sav'),'utf8'),'old progress');});
- t.mock.method(jr._internal,'gameRunning',idle.running);
+ t.mock.method(jr._internal,'gameRunning',running);
  const ctx={root,db,id};
  const inspect=async runtime=>(await dispatch({action:'launch_options',id,includeScripts:true},runtime)).inventory;
  const begin=async (language,extra)=>require('../services/launch-language.cjs').begin({...ctx,language,...extra},dir,idle);
@@ -34,6 +34,17 @@ function pack(dir,code,change=()=>{}){
  const file=path.join(data,'Map001.json'),read=()=>JSON.parse(fs.readFileSync(file)).events[1].pages[0].list;
  return {data,file,read};
 }
+test('turning learning off restores a one-time play language without losing the saved choice',async t=>{
+ const f=fixture(t),data=pack(f.dir,'en'),before=fs.readFileSync(data.file);
+ pack(path.join(f.dir,'translations','fr'),'fr');
+ options.save(f.db,root,f.id,{mode:'play',languages:['fr']});
+ (await f.begin('fr')).commit();
+ assert.equal(data.read()[2].parameters[0],text.fr[0]);
+ await dispatch({action:'learning_mode',enabled:false});
+ assert.deepEqual(fs.readFileSync(data.file),before);
+ assert.deepEqual(options.get(f.db,root,f.id).saved.languages,['fr']);
+ await dispatch({action:'learning_mode',enabled:true});
+});
 test('one Korean, English or French RPG script never offers a language prompt despite Japanese UI and audio',async t=>{
  for(const language of ['ko','en','fr']){
   const f=fixture(t);pack(f.dir,language);
@@ -107,6 +118,23 @@ function mockLaunch(t){
  mock('services/game-readiness','waitForVisibleGame',async()=>({pid:42,started:1}));
  return mock;
 }
+test('dynamic launcher discovery sees the selected script before it starts the process',async t=>{
+ let running=false,seen;
+ const f=fixture(t,'entry.exe',()=>running),mock=mockLaunch(t),data=pack(f.dir,'en');
+ pack(path.join(f.dir,'translations','fr'),'fr');
+ const script=path.join(f.dir,'play.bat');
+ fs.writeFileSync(script,'@echo off\r\nstart "" "!GAME!.exe"\r\n');
+ f.db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify({library:{launchScript:script}}),f.id);
+ mock('services/game-process','gameProcesses',async()=>[]);
+ mock('services/launch-script','discover',async()=>{
+  seen=data.read()[2].parameters[0];running=true;
+  return {exe:f.exe,child:{pid:42}};
+ });
+ mock('services/game-readiness','startProcess',async()=>assert.fail('second start'));
+ const result=await dispatch({action:'launch',id:f.id,mode:'play',languages:['fr']},{async setLaunchMode(){}});
+ assert.equal(result.action,'launched');assert.equal(seen,text.fr[0]);
+ assert.equal(data.read()[2].parameters[0],text.fr[0]);
+});
 test('a plain game with no reader or a failed language scan starts normally and leaves all files alone',async t=>{
  const f=fixture(t),mock=mockLaunch(t),started=[];
  mock('services/game-readiness','startProcess',async file=>{started.push(file);return {pid:42};});
@@ -153,6 +181,7 @@ test('an updated installation cannot receive the previous release on reset',asyn
  const transaction=await f.begin('fr');transaction.commit();
  fs.writeFileSync(path.join(active.data,'System.json'),JSON.stringify({versionId:456}));
  assert.deepEqual((await f.inspect()).languages,[]);
+ assert.throws(()=>jobs.restoreLaunchScripts(f.dir),/LAUNCH_SCRIPT_CONFLICT/);
  const lease=jobs.reserveLaunch(f.dir,undefined,true);lease.release();
  assert.equal(active.read()[2].parameters[0],text.fr[0]);
 });
@@ -173,6 +202,21 @@ test('Utage exposes complete named script columns beyond the restore pair while 
  assert.ok(out.includes(Buffer.from('voice/a.ogg'))&&out.includes(Buffer.from('script-id'))&&out.includes(g.tail));
  assert.ok(!out.includes(Buffer.from(text.en[1]))&&!out.includes(Buffer.from(text.fr[1])));
  assert.equal((await f.inspect()).current,'ko');
+});
+test('Utage assets unchanged by Japanese restore can switch to English, roll back and reset',async t=>{
+ const f=fixture(t,'Game.exe'),tx=require('../core/launch-script-transaction.cjs');
+ const add=rows=>rows.forEach((r,i)=>{
+  if(i&&r[0]!=='Jump')r[3]=r[2];
+  r.push(i?text.en[i%3]:'English');
+ });
+ const g=install(f.dir,{mutateBase:add,mutatePatch:add});
+ const images=()=>[fs.readFileSync(g.baseFile),fs.readFileSync(g.patchFile)],before=images();
+ const attempt=await f.begin('en');
+ assert.notDeepEqual(images(),before);
+ attempt.rollback();assert.deepEqual(images(),before);
+ (await f.begin('en')).commit();
+ assert.equal(tx.snapshot(f.dir).active.language,'en');
+ tx.reset(f.dir,idle);assert.deepEqual(images(),before);assert.equal(tx.hasJournal(f.dir),false);
 });
 test('Utage switch works after restore, rollback keeps old data and re-entering learning preserves the original undo',async t=>{
  const f=fixture(t,'Game.exe'),g=install(f.dir,{mutateBase:complete,mutatePatch:complete});

@@ -77,7 +77,7 @@ struct Ruby { int start = 0, end = 0; std::wstring text; };
 struct CharMetric { bool known = false; float h = 0, b = 0, a = 0, x = 0, y = 0; };
 struct ChoiceText { std::u32string text; std::wstring tl; };
 struct LineMsg {
-  int id = 0; std::u32string text; std::vector<Ruby> ruby; std::wstring tl; std::vector<int> dotChar;
+  int id = 0; std::u32string text; std::vector<Ruby> ruby; std::wstring tl, study; std::vector<int> dotChar;
   int vertical = -1; float em = 0; bool colorKnown = false; Rgb color; std::vector<Box> cells;
   std::vector<CharMetric> metric; // by dot index (= index into ①'s blank-stripped text)
   // Characters ① reported as drawn as dots in this line (k d/c), sorted. When there are any, dot k in reading order is
@@ -230,10 +230,12 @@ public:
       s.hint = cur.centered ? std::max(0, s.expected) : int(cur.rec.size()); tracker.BeginLine(s); choicesOn = false; layouts.clear(); recheck = 8;
       if (opt.trace) Emit("{\"e\":\"trace\",\"what\":\"line\",\"id\":" + std::to_string(cur.id) + ",\"hint\":" + std::to_string(s.hint) + ",\"expected\":" + std::to_string(s.expected) + ",\"dotsSeen\":" + (dotsSeen ? "true" : "false") + "}");
     } else if (t == "annotate") { // translation / furigana that arrive after the line: {"t":"annotate","id":7,"tl":"…","ruby":[[s,e,"よみ"],...]}
-      const int id = int(j["id"].num());
+      int id = int(j["id"].num());
+      if (alias.count(id)) id = alias[id];
       LineMsg *l = cur.id == id ? &cur : kept.count(id) ? &kept[id] : nullptr;
       if (l) {
-        if (j.has("tl")) l->tl = Wide(j["tl"].str());
+        if (j.has("study")) l->study = Wide(j["study"].str());
+        if (j.has("tl") && (l->study.empty() || j.has("study"))) l->tl = Wide(j["tl"].str());
         if (j.has("ruby")) { l->ruby.clear(); for (size_t i = 0; i < j["ruby"].size(); ++i) { const Json &r = j["ruby"][i]; l->ruby.push_back({ int(r[0].num()), int(r[1].num()), Wide(r[2].str()) }); } }
       }
     } else if (t == "rects") { // {"t":"rects","id":3,"text":"…","rects":[[x,y,w,h],...],"hidden":true} client px
@@ -908,7 +910,10 @@ private:
     if (cur.id && !cur.undot) DrawLine(cur, lastResult.dots, false, hits);
     // A line MeguLit cannot place (no dots, no cells: the game draws it itself, or it was handed back): with the reader
     // overlay off while the compositor owns the game, its translation is shown as a caption above the text area.
-    if (cur.id && style.mode != 1 && !cur.tl.empty() && (cur.undot || (!cur.everDots && lastResult.dots.empty())) && NowMs() - cur.started > 1200) DrawCaption(cur.tl);
+    if (cur.id && (cur.undot || (!cur.everDots && lastResult.dots.empty())) && NowMs() - cur.started > 1200) {
+      if (!cur.study.empty()) DrawCaption(cur.tl.empty() ? cur.study : cur.study + L"\n" + cur.tl);
+      else if (style.mode != 1 && !cur.tl.empty()) DrawCaption(cur.tl);
+    }
     if (choicesOn && lastChoices.ok && !choiceUndot) DrawChoices();
     else if (choicesOn && !menuMarks.empty()) DrawMenuList();
     if (opt.scale) DrawCursor();
@@ -952,6 +957,20 @@ private:
     const float emSrc = l.em > 0 ? l.em : std::max(8.f, lastResult.pitch > 0 ? lastResult.pitch : 24.f);
     const float em = emSrc * Sy();
     Box area = dots[0].box; for (const Dot &d : dots) { area.x0 = std::min(area.x0, d.box.x0); area.y0 = std::min(area.y0, d.box.y0); area.x1 = std::max(area.x1, d.box.x1); area.y1 = std::max(area.y1, d.box.y1); }
+    // The projection can have a different number of glyphs. Keep the source cells for
+    // tracking only, and lay out the two requested languages in reading order.
+    if (!l.study.empty()) {
+      const auto at = Map(float(area.x0), float(area.y0));
+      const float width = std::max(em, float(outW) - std::max(0.f, at.x));
+      const std::wstring pair = l.tl.empty() ? l.study : l.study + L"\n" + l.tl;
+      com_ptr<IDWriteTextLayout> layout;
+      dw->CreateTextLayout(pair.c_str(), UINT32(pair.size()), Format(style.jpFont, em, false), width, 4096, layout.put());
+      if (!layout) return;
+      if (!l.tl.empty()) layout->SetFontSize(em * style.tlScale, { UINT32(l.study.size() + 1), UINT32(l.tl.size()) });
+      DWRITE_TEXT_METRICS m{}; layout->GetMetrics(&m);
+      Text(layout.get(), { std::max(0.f, at.x), std::clamp(at.y, 0.f, std::max(0.f, float(outH) - m.height)) }, style.jpColor, 1);
+      return;
+    }
     const std::vector<int> tg = Targets(l, int(dots.size()));
     const int n = std::min<int>(int(dots.size()), int(tg.size()));
     // Translation only replaces the whole line: only when every character of it is a dot (reported characters without
