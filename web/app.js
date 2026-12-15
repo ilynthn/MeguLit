@@ -739,7 +739,7 @@ function openInLibrary(item){
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
   if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
-  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf').then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryStacks=bookStacks(shelf,readShelfLayout());
+  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryStacks=bookStacks(shelf,readShelfLayout());
     if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();

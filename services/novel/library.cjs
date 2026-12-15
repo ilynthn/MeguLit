@@ -8,6 +8,7 @@ const txt = require('./parse-txt.cjs');
 const epub = require('./parse-epub.cjs');
 const { isbnOf } = require('./identity.cjs');
 const editions = require('./editions.cjs');
+const { simplify } = require('./forms.cjs');
 const storage = require('./source/storage.cjs');
 const classification = require('./classification.cjs');
 const { reasonOf } = require('./source/failure.cjs');
@@ -513,12 +514,15 @@ function editionRecords(db, root, rows) {
     const aliases = [...(Array.isArray(meta?.aliases) ? meta.aliases : [])];
     let author = row.author;
     let originalTitle = meta?.originalTitle;
+    let subjectId;
     if (online && online.title) {
       const a = editions.label(row.title);
       const published = [online.title, online.alternate].filter(Boolean).map(editions.label);
-      const confirmed = published.some(entry => entry.key === a.key &&
+      const chinese = editions.languageOf(row) === 'zh';
+      const confirmed = published.some(entry => (entry.key === a.key || (chinese && simplify(entry.key) === simplify(a.key))) &&
         (entry.volume == null || entry.volume === a.volume) && entry.part === a.part);
       if (confirmed) {
+        subjectId = Number(online.subjectId) || undefined;
         aliases.push(online.title, online.alternate, ...(Array.isArray(online.aliases) ? online.aliases : []));
         author ||= online.author;
         if (!originalTitle && online.title && (editions.languageOf(row) === 'ja' || online.alternate)) originalTitle = online.title;
@@ -527,7 +531,7 @@ function editionRecords(db, root, rows) {
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
-      source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, series: meta?.series,
+      source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });
 }
@@ -537,12 +541,69 @@ function searchEditionRecords(db, root) {
   return editionRecords(db, root, rows);
 }
 
-function editionGroups(db, root) {
-  return editions.groups(searchEditionRecords(db, root));
+// 一对只存一行，partner_id 为 NULL 表示读者明确把这本书单列
+function pairingPreferences(db, records) {
+  const byId = new Map(records.map(book => [book.id, book]));
+  const preferences = new Map();
+  for (const { novel_id: id, partner_id: partner } of db.prepare('SELECT * FROM novel_edition_pairs').all()) {
+    if (partner === null) preferences.set(id, null);
+    else if (editions.canPair(byId.get(id), byId.get(partner))) {
+      preferences.set(id, partner);
+      preferences.set(partner, id);
+    }
+  }
+  return preferences;
+}
+
+function editionGroups(db, root, records = searchEditionRecords(db, root)) {
+  return editions.groups(records, pairingPreferences(db, records));
+}
+
+function pairingCandidates(db, root, id) {
+  const records = searchEditionRecords(db, root);
+  const current = records.find(book => book.id === id);
+  const preferences = pairingPreferences(db, records);
+  // 不把另一组手选的版本拆走
+  return records.filter(book => editions.canPair(current, book) && !preferences.get(book.id))
+    .map(book => ({ ...editionSummary(book), author: book.author, aliases: book.aliases }));
+}
+
+function setEditionPair(db, id, partnerId) {
+  db.exec('SAVEPOINT novel_pair');
+  try {
+    const lookup = db.prepare("SELECT source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+    const read = key => {
+      const row = typeof key === 'string' && lookup.get(key);
+      return row && { languages: row.languages, format: formatOf(row) };
+    };
+    const current = read(id);
+    if (!editions.pairable(current) || (partnerId !== null && !editions.canPair(current, read(partnerId)))) {
+      throw Error('NOVEL_INVALID_PAIR');
+    }
+    db.prepare('DELETE FROM novel_edition_pairs WHERE novel_id=? OR partner_id=?').run(id, id);
+    if (partnerId !== null) {
+      db.prepare('DELETE FROM novel_edition_pairs WHERE novel_id=? AND partner_id IS NULL').run(partnerId);
+      if (db.prepare('SELECT 1 FROM novel_edition_pairs WHERE novel_id=? OR partner_id=?').get(partnerId, partnerId)) {
+        throw Error('NOVEL_INVALID_PAIR');
+      }
+    }
+    db.prepare('INSERT INTO novel_edition_pairs(novel_id,partner_id) VALUES(?,?)').run(id, partnerId);
+    db.exec('RELEASE novel_pair');
+    return { id, partnerId };
+  } catch (error) {
+    db.exec('ROLLBACK TO novel_pair; RELEASE novel_pair');
+    throw error;
+  }
 }
 
 function editionsFor(db, root, id) {
   return editionGroups(db, root).find(group => group.some(book => book.id === id)) || [];
+}
+
+// 手选关系只用于本地阅读，不把另一端的题名作为联网检索词
+function editionLookupTitles(db, root, id) {
+  if (db.prepare('SELECT 1 FROM novel_edition_pairs WHERE novel_id=? OR partner_id=?').get(id, id)) return [];
+  return editionsFor(db, root, id).filter(book => book.source !== 'hosted').flatMap(book => [book.title, ...book.aliases]);
 }
 
 function versionCover(db, root, row, cover, versions) {
@@ -563,11 +624,12 @@ function historyCover(db, root, id) {
   return book ? versionCover(db, root, book, coverDataUrl(root, id, book.cover) || bookCover(root, book)) : '';
 }
 
-function editionSummary({ id, title, languages, format, source }) {
-  return { id, title, languages, format, ...(source === 'hosted' ? { source } : {}) };
+function editionSummary(book) {
+  const { id, languages, format, source } = book;
+  return { id, title: editions.canonicalTitle(book), languages, format, ...(source === 'hosted' ? { source } : {}) };
 }
 
-function shelf(db, root) {
+function shelf(db, root, locale) {
   const { directory } = require('../library-item-actions.cjs');
   const rows = db.prepare(`SELECT n.*, ls.status AS library_status, (SELECT COUNT(*) FROM novel_chapters c WHERE c.novel_id=n.id) chapters
     FROM novels n LEFT JOIN library_item_statuses ls ON ls.item_id='book:'||n.id
@@ -606,10 +668,11 @@ function shelf(db, root) {
   });
   const byId = new Map(items.map(book => [book.id, book]));
   const records = editionRecords(db, root, rows);
-  const books = editions.groups(records).map(([first, ...others]) => {
+  const books = editionGroups(db, root, records).map(([first, ...others]) => {
     const book = byId.get(first.id);
-    const displayTitle = book.source === 'syosetu' ? book.title : editions.canonicalTitle(first);
-    const bookNames = [...first.aliases, first.title, ...others.flatMap(item => [item.title, ...item.aliases])];
+    // 保留日文版的阅读入口、封面和进度，只按界面语言选书卡题名
+    const displayTitle = editions.canonicalTitle([first, ...others].find(item => editions.languageOf(item) === locale) || first);
+    const bookNames = [first, ...others].flatMap(item => [item.title, item.declaredTitle, item.originalTitle, ...item.aliases]).filter(Boolean);
     /* 文件里没写作者（PDF 常见）：用已经核对过是同一本书的书目上的作者（editionRecords），不显示「作者未知」 */
     const author = book.author || first.author || '';
     if (!others.length) return { ...book, author, title: displayTitle, aliases: [...new Set(bookNames)] };
@@ -642,14 +705,13 @@ function detail(db, root, id) {
   const online = onlineDetails(root, row.id);
   const localCover = coverDataUrl(root, row.id, row.cover);
   const versions = editionsFor(db, root, row.id);
-  const displayTitle = row.source === 'syosetu' ? row.title : versions.length ? editions.canonicalTitle(versions[0]) : editions.label(row.title).title;
   const edition = versions.find(item => item.id === row.id);
   const localInfo = { title: edition?.title || row.title, isbn: edition?.isbn, alternate: edition?.originalTitle,
     author: row.author, summary: row.intro, volume: editions.label(edition?.title || row.title).volume };
   return {
     book: {
       id: row.id,
-      title: displayTitle,
+      title: row.title,
       author: row.author || edition?.author || '',
       intro: row.intro,
       localInfo,
@@ -669,6 +731,7 @@ function detail(db, root, id) {
       addedAt: row.added_at
     },
     chapters: chapters.map(chapter => ({ idx: chapter.idx, title: chapter.title, chars: chapter.chars })),
+    canPair: editions.pairable(edition),
     editions: versions.map(editionSummary),
     progress: progressOf(db, row.id),
     seconds: readingSeconds(db, row.id)
@@ -810,6 +873,7 @@ function remove(db, root, id) {
   db.prepare('DELETE FROM novel_bookmarks WHERE novel_id=?').run(row.id);
   db.prepare('DELETE FROM novel_excerpts WHERE novel_id=?').run(row.id);
   classification.remove(db, row.id);
+  db.prepare('DELETE FROM novel_edition_pairs WHERE novel_id=? OR partner_id=?').run(row.id, row.id);
   db.prepare('DELETE FROM novels WHERE id=?').run(row.id);
   for (const folder of [cacheRoot(root, row.id), assetRoot(root, row.id)]) {
     try { fs.rmSync(folder, { recursive: true, force: true }); } catch { /* 文件被占用时留到下次 */ }
@@ -976,7 +1040,7 @@ function removeExcerpt(db, id, excerptId) {
   return { removed: true };
 }
 module.exports = {
-  editionRecords, editionsFor, editionGroups, searchEditionRecords, historyCover,
+  editionRecords, editionsFor, editionGroups, searchEditionRecords, historyCover, pairingCandidates, setEditionPair, editionLookupTitles,
   importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, sourceFileForRow, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE

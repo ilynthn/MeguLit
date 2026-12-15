@@ -68,7 +68,7 @@ const authorKey = value => key(String(value || '').normalize('NFKC').replace(/(?
 const translatedAuthorKey = value => simplifiedKey(value.replace(/維/g, '维'));
 
 function aliases(book, title) {
-  return [book.alternate, ...(book.aliases || [])].filter(Boolean).map(label).filter(alias =>
+  return [book.originalTitle, book.alternate, ...(book.aliases || [])].filter(Boolean).map(label).filter(alias =>
     alias.key.length > 1 && !alias.compound && (alias.volume == null || alias.volume === title.volume) &&
     (!alias.part || alias.part === title.part)).map(alias => alias.key);
 }
@@ -109,12 +109,15 @@ function descriptor(book) {
   const lang = languageOf(book);
   const names = [title.key, ...aliases(book, title)];
   const translatedNames = (lang === 'ja' || lang === 'zh') ? names.map(simplifiedKey) : [];
-  return { title, lang, isbns: identifiers(book.isbn), sourceIsbn: isbnOf(book.sourceIsbn),
+  return { title, lang, subjectId: book.subjectId, position: book.series?.position,
+    isbns: identifiers(book.isbn), sourceIsbn: isbnOf(book.sourceIsbn),
     author: authorKey(book.author), names, translatedNames };
 }
 
 function sameEdition(a, b) {
   if (!a.title.key || !b.title.key) return false;
+  if (a.subjectId && b.subjectId && a.subjectId !== b.subjectId) return false;
+  if (a.position != null && b.position != null && a.position !== b.position) return false;
   const exactIsbn = a.isbns.some(isbn => b.isbns.includes(isbn));
   if (a.title.volume !== b.title.volume || a.title.part !== b.title.part) return false;
   if (a.title.seriesVolume != null && b.title.seriesVolume != null && a.title.seriesVolume !== b.title.seriesVolume) return false;
@@ -134,11 +137,29 @@ function sameEdition(a, b) {
   return left.some(name => right.includes(name));
 }
 
-function groups(books) {
+function pairable(book) {
+  return ['txt', 'epub'].includes(book?.format) && ['ja', 'zh'].includes(languageOf(book));
+}
+
+function canPair(a, b) {
+  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b));
+}
+
+function groups(books, preferences = new Map()) {
   const index = new Map();
   const output = [];
+  const manual = new Map();
   for (const book of books) {
     const identity = descriptor(book);
+    // 手选的两版只进自己的组，明确取消的那本单列，都不进入自动匹配索引
+    if (preferences.has(book.id)) {
+      const partner = preferences.get(book.id);
+      const group = manual.get(partner) || { entries: [] };
+      if (!group.entries.length) output.push(group);
+      group.entries.push({ book, identity });
+      manual.set(book.id, group);
+      continue;
+    }
     /* 网文连载和书籍版章节对不上，不并进同名书的版本里 */
     if (book.format === 'pdf' || book.extension === 'pdf' || book.format === 'web' || book.format === 'comic') {
       output.push({ entries: [{ book, identity }] });
@@ -168,16 +189,8 @@ function withSharedAliases(books) {
 }
 
 function canonicalTitle(book) {
-  const source = label(book.title);
-  const original = label(book.originalTitle);
-  if (source.compound) return String(book.title || '').normalize('NFKC').trim();
-  if (!original.name || original.compound || (original.volume != null && original.volume !== (source.volume ?? book.seriesVolume)) ||
-      (original.part && original.part !== source.part)) return source.title;
-  /* 同一部书，只是卷号写法不同（书目写「(01)」，自己的书名是「第1巻」）：用自己的书名，不拿书目的写法顶替 */
-  if (original.key === source.key && original.volume === source.volume && original.part === source.part) return source.title;
-  const numbered = source.volume == null || source.seriesVolume != null || original.volume === source.volume ? '' : ' ' + source.volume;
-  const part = source.part && !original.part ? ' ' + source.part + '巻' : '';
-  return original.title + numbered + part;
+  // 章名推断、原名和别名仅用于识别，展示始终取导入时的题名
+  return book.declaredTitle || book.title;
 }
 
 function collections(books, metadata) {
@@ -185,7 +198,7 @@ function collections(books, metadata) {
   for (const book of books) {
     const record = metadata.get(book.id);
     if (book.format === 'pdf' || record?.format === 'pdf') continue;
-    const identity = label(record?.declaredTitle || book.title);
+    const identity = label(record ? canonicalTitle(record) : book.title);
     const author = authorKey(book.author || record?.author);
     if (!author || identity.compound || identity.part) continue;
     const series = record?.series || {};
@@ -209,4 +222,4 @@ function attachEditionAliases(books) {
   return books.map(book => mapped.get(book.id) || book);
 }
 
-module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters };
+module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair };

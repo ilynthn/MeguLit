@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { bindReception, receptionHTML } from './game-reception.js';
+import { bindPairing, pairingMenu } from './novel-pairing.js';
 
 const labels = {
   zh: {
@@ -45,9 +46,11 @@ const labels = {
 
 export const novelOnlineLabels = locale => labels[locale] || labels.zh;
 
-export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onCover }) {
+export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onCover, toast, pairing, onPair }) {
   const t = novelOnlineLabels(locale);
   const sidebar = detail.querySelector('.nv-detail-side');
+  const pairActions = pairingMenu(pairing, locale);
+  if (pairActions) bindPairing(sidebar, { id: book.id, api, locale, esc, toast, onChange: onPair });
   const names = { bangumi: 'Bangumi', ndl: t.ndl, openlibrary: 'Open Library', shlibrary: t.shlibrary, moegirl: t.moegirl,
     douban: t.douban, 'bilibili-manga': t.manga, weread: t.weread, local: t.local };
   const reviewId = 'book-' + book.id;
@@ -136,14 +139,15 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
       };
     }).filter(platform => platform.available || (!worldNames[platform.key] && platform.pending));
     /* 手动关联哔哩哔哩漫画收在「…」里，写清楚是做什么的：有评分卡时在卡片右上角，评分全空时在资料栏底部 */
-    const menu = records['bilibili-manga'] ? '' : `<details class="nv-reception-more">
-        <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
-        <form class="nv-reception-menu" data-nv-manga-link>
+    const manga = records['bilibili-manga'] ? '' : `<form data-nv-manga-link>
           <label for="nv-manga-url-${esc(book.id)}">${esc(t.mangaManual)}</label>
           <span class="nv-manga-row"><input id="nv-manga-url-${esc(book.id)}" type="url" required maxlength="300" placeholder="${esc(t.mangaUrl)}">
           <button type="submit" class="text-button">${esc(t.link)}</button></span>
           <span role="status"></span>
-        </form>
+        </form>`;
+    const menu = !manga && !pairActions ? '' : `<details class="nv-reception-more">
+        <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
+        <div class="nv-reception-menu">${pairActions}${manga}</div>
       </details>`;
     const aside = facts.map(row).join('') +
       (extraFacts.length ? `<details class="nv-more-facts"${moreFacts ? ' open' : ''}><summary>${esc(t.moreFacts)}</summary>${extraFacts.map(row).join('')}</details>` : '') +

@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS novels (
   content_hash TEXT NOT NULL DEFAULT '', added_at INTEGER NOT NULL, last_opened_at INTEGER,
   original TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS novel_edition_pairs (
+  novel_id TEXT PRIMARY KEY, partner_id TEXT UNIQUE, CHECK (novel_id <> partner_id)
+);
 CREATE TABLE IF NOT EXISTS novel_chapters (
   novel_id TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '',
   chars INTEGER NOT NULL DEFAULT 0, cached_at INTEGER, PRIMARY KEY(novel_id,idx)

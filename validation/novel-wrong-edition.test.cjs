@@ -59,10 +59,10 @@ test('一页白纸的扫描件不是封面：180×222 只有 1621 字节的图�
   assert.equal(online.blankCover(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(900)])), false, '只认 JPEG');
 });
 
-test('书名：书目和自己的书名只是卷号写法不同，用自己的；译本照旧显示原名', () => {
+test('书名：保留自己的卷号写法和译本题名', () => {
   assert.equal(editions.canonicalTitle({ title: 'ブラックジャックによろしく 第2巻', originalTitle: 'ブラックジャックによろしく (02)' }), 'ブラックジャックによろしく 第2巻');
   assert.equal(editions.canonicalTitle({ title: 'ブラックジャックによろしく 第2巻', originalTitle: '' }), 'ブラックジャックによろしく 第2巻');
-  assert.equal(editions.canonicalTitle({ title: '我是猫', originalTitle: '吾輩は猫である' }), '吾輩は猫である');
+  assert.equal(editions.canonicalTitle({ title: '我是猫', originalTitle: '吾輩は猫である' }), '我是猫');
 });
 
 test('漫画 PDF 文件里没写作者：书架和详情页显示核对过的书目上的作者，不是「作者未知」', t => {

@@ -75,7 +75,7 @@ const TABLE = [
   '遷迁 邪邪 郎郎 鄰邻 醫医 医医 釋释 野野 錢钱 鍊炼 鎧铠 鐵铁 閑闲 閒闲',
   '陳陈 陶陶 隨随 雜杂 韓韩 顏颜 飼饲 餘余 馴驯 驗验 鬥斗 魅魅 鳩鸠 黨党',
   '齡龄 圖图 點点 覺觉 驛站 險险 傷伤 別别 帶带 總总 買买 曉晓 綠绿 藍蓝',
-  '牀床 檻槛 繼继 階阶 聽听 臉脸 權权 種种 眾众 衞卫'
+  '牀床 檻槛 繼继 階阶 聽听 臉脸 權权 種种 眾众 衞卫 縋缒'
 ].join(' ');
 const standard = new Map(TABLE.split(' ').map(pair => [pair[0], pair[1]]));
 const simplify = value => [...String(value || '').normalize('NFKC')].map(char => standard.get(char) || char).join('');
