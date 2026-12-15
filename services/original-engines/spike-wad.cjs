@@ -35,7 +35,7 @@ function linStrings(b){if(!b||b.length<16||b.readUInt32LE(0)!==2)return null;con
  for(let i=0;i<n;i++){const a=to+b.readUInt32LE(to+4+i*4),next=b.readUInt32LE(to+8+i*4),z=next?to+next:b.length;if(a>z||z>b.length)return null;
   out.push(clean(b.toString('utf16le',a,z-((z-a)&1))));}
  return out;}
-const clean=t=>t.replace(/^﻿/,'').replace(/\0[\s\S]*$/,'').replace(/<CLT[^>]*>/g,'').replace(/\r/g,'').replace(/^\n+|\n+$/g,'');
+const {plain:clean}=require('./spike-caption.cjs');
 const wads=dir=>{let l=[];try{l=fs.readdirSync(dir).filter(n=>/\.wad$/i.test(n)).map(n=>path.join(dir,n));}catch{}return l.filter(f=>wadList(f));};
 // Script sets: one per wad and language folder -> {lang, scripts: Map(base name -> reader)}.
 const setMemo=new Map();

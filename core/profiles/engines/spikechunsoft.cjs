@@ -9,5 +9,5 @@ module.exports={
     dialogue (WideCharToMultiByte) hands over the script string with its display codes. The codes are the ones the script parser
     reads (services/original-engines/spike-rows.cjs caption): <CLT n> / <CLT=key> / <CLT> colour, <PAD=…> pad icon, <R…>, and the
     %HLP_SELECT% / %CTRL_EXIT_RETURN% button-icon placeholders of the help pages. Line breaks stay. */
- settings:{source:{stripCodes:['<CLT(?:[ =][^<>]*)?>','<PAD=[^<>]*>','<R(?:[ =][^<>]*)?>','%[A-Z][A-Z0-9_]*%']}},
+ settings:{source:{stripCodes:require('../../../services/original-engines/spike-caption.cjs').stripCodes}},
 };
