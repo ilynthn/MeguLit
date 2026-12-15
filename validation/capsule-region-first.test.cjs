@@ -194,6 +194,38 @@ page('a dialogue-only reply cannot release the capsule, even if an older coverin
  assert.deepEqual(await cut(p),[]);
 });
 
+page('folding A, changing to B and expanding before the region reply shows the entire rail on its first frame',{},async p=>{
+ await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
+ await p.waitForFunction(()=>window.__megulitCapsule.state().folded&&!window.gsap.isTweening(document.querySelector('.mg-cap-b')));
+ await p.evaluate(()=>{
+  window.__hold=true;
+  const cap=window.__megulitCapsule;
+  cap.set({style:'b',on:true});
+  cap.hold('open');
+ });
+ await p.waitForFunction(()=>window.__latest.regions.some(r=>r.x>900&&r.width>100&&r.height>200));
+ const first=await p.evaluate(()=>{
+  const wrap=document.querySelector('.mg-cap-b'),rail=document.querySelector('.mg-cap-s');
+  const before=Number(getComputedStyle(wrap).opacity);
+  // A hidden window can receive both requests before it applies the latest one. Advance
+  // any reveal to its first 60 Hz frame. Neither end of the new rail may inherit A's clip.
+  const clock=window.gsap.globalTimeline;clock.pause();
+  window.__hold=false;window.__apply(window.__latest);
+  clock.time(clock.time()+1/60,false);
+  const keys=[...rail.querySelectorAll('.mg-cap-k')];
+  const visible=keys.map(k=>{
+   const r=k.getBoundingClientRect();
+   return k.parentElement.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  });
+  const frame={before,opacity:Number(getComputedStyle(wrap).opacity),visible};
+  clock.resume();return frame;
+ });
+ assert.equal(first.before,0,'do not display the new rail under the old native region');
+ assert.ok(first.opacity>0,'the applied region reveals B');
+ assert.ok(first.visible.length>=5&&first.visible.every(Boolean),'every key is visible on the first rail frame: '+JSON.stringify(first));
+ await wholeOpen(p);
+});
+
 page('leaving before the intent delay cancels the expansion, even if the stale answer arrives later',{},async p=>{
  const stale=await p.evaluate(()=>{
   window.__hold=true;
