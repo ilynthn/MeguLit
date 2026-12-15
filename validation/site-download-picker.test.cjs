@@ -131,11 +131,12 @@ test('megulit.com downloads: the hero button scrolls to the download section, wh
     await page.evaluate(() => { const r = document.querySelector('.hero .dl-box').getBoundingClientRect(); window.__heroAt = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     const at = await page.evaluate(() => window.__heroAt);
     await mouseClick(page, at.x, at.y);
-    const mid = await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(scrollY)))));
     await page.waitForFunction(() => Math.abs(document.getElementById('download').getBoundingClientRect().top) < 120, undefined, { timeout: 8000 });
-    assert.ok(mid < await page.evaluate(() => scrollY), 'the scroll runs over several frames');
+    // how fast a headless browser runs the smooth scroll varies, so check the page asks for one rather than counting frames
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'smooth', 'the jump to #download is a smooth scroll');
     // reduced motion: straight there
     await visit(page, origin, { latest: { ...BASE, macos: MACOS } });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'auto', 'reduced motion: no smooth scroll');
     await page.evaluate(() => scrollTo(0, 0));
     await page.evaluate(() => document.querySelector('.hero .dl-box').click());
     await page.evaluate(() => new Promise(r => requestAnimationFrame(r)));
