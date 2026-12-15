@@ -54,7 +54,7 @@
   function paint(){
    const l=lang();
    box.innerHTML='<p class="megu-hotkeys-note">'+esc(w(l,'note'))+'</p>'+H.ACTIONS.map(a=>{const v=bindings[a];
-    return '<div class="megu-hotkeys-row" data-action="'+a+'"><div class="megu-hotkeys-name"><b>'+esc(H.actionName(a,l))+'</b><small>'+esc(w(l,H.SCOPE[a]==='game'?'scopeGame':'scopeGlobal'))+' · '+esc(w(l,'defaultIs',{k:H.label(H.DEFAULTS[a],l)}))+'</small></div>'+
+    return '<div class="megu-hotkeys-row" data-action="'+a+'"><div class="megu-hotkeys-name"><b>'+esc(H.actionName(a,l))+'</b><small><span class="megu-hotkeys-scope">'+esc(w(l,H.SCOPE[a]==='game'?'scopeGame':'scopeGlobal'))+' · </span>'+esc(w(l,'defaultIs',{k:H.label(H.DEFAULTS[a],l)}))+'</small></div>'+
      '<button type="button" class="megu-hotkeys-key" data-record="'+a+'" aria-label="'+esc(H.actionName(a,l))+'"'+(v?'':' data-off=""')+'>'+(v?'<span class="megu-hotkeys-k">'+esc(H.label(v,l))+'</span>':esc(w(l,'off')))+'</button>'+
      '<button type="button" class="megu-hotkeys-small" data-clear="'+a+'"'+(v?'':' disabled')+'>'+esc(w(l,'clear'))+'</button>'+
      '<button type="button" class="megu-hotkeys-small" data-reset="'+a+'"'+(v===H.DEFAULTS[a]?' disabled':'')+'>'+esc(w(l,'reset'))+'</button>'+

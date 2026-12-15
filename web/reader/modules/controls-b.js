@@ -408,6 +408,9 @@ ${A} .megulit-menu-content .megulit-look-sub h6{font:600 12px/16px var(--mgc-ui)
 ${A} .megulit-menu-content .mg-cap-set{margin-top:0!important;padding-top:0!important;border-top:0!important}
 ${A} .megulit-menu-content .megu-hotkeys-row button{min-width:0!important;padding:4px 12px!important;margin:0!important;line-height:16px!important;white-space:normal!important;overflow-wrap:anywhere}
 ${A} .megulit-menu-content .megu-hotkeys-name{min-width:0!important}
+/* Only the grouped menu has scope headings. Settings still needs the scope on each row. */
+${A} .megulit-menu-content .megu-hotkeys .mg-page-lead+.mg-group-title{margin-top:0!important}
+${A} .megulit-menu-content .megu-hotkeys .mg-group-title~.megu-hotkeys-row .megu-hotkeys-scope{display:none!important}
 ${A} .megulit-menu-content .megu-hotkeys-name small{font-size:12px!important;line-height:16px!important}
 ${A} .megulit-menu-content .megulit-about-page{padding:0!important;margin:24px 0 0!important}
 ${A} .megulit-menu-content .megulit-about-page :is(.megulit-credits,.megulit-credit){margin:0!important;padding:0!important}

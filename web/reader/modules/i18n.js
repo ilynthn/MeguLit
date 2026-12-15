@@ -284,9 +284,9 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   'ゲーム自身の「クリック待ち」マークで会話の有無を判断します。設定は不要で、ウィンドウサイズが変わっても自動で合わせます'],'游戏发出空文本时隐藏，适合文字钩子稳定的游戏':['Hides when the game sends empty text; best for games with a stable text hook',
   'ゲームが空のテキストを送ったときに隠します。テキストフックが安定したゲーム向け'],'检测对话框边缘是否还在。先进入有对话框的画面，再点「记住当前对话框边缘」':['Checks whether the dialogue box edge is still on screen. Open a scene with the dialogue box, then click "Remember current dialogue box edge"',
   '会話ボックスの端が画面にあるかを調べます。会話ボックスが出ている場面で「現在の会話ボックスの端を記憶」を押してください']});
- Object.assign(ZH,{"学习与辞书": ["Learning & dictionaries", "学習と辞書"], "学习者与本地辞书 / Learner & dictionaries": ["Learning & local dictionaries", "学習とローカル辞書"], "释义用什么语言": ["Definition language",
-  "辞書の説明言語"], "中文学习者：中文释义、词性和动词类别": ["Chinese definitions, parts of speech and verb types", "中国語の語義・品詞・動詞分類"], "注音和点读用哪套词典": ["Dictionary for furigana and lookups",
-  "ふりがなと辞書引きに使う辞書"], "SudachiDict Full ＋ JMdict（全流程）": ["SudachiDict Full + JMdict (complete local pipeline)", "SudachiDict Full ＋ JMdict（ローカル処理）"], "UniDic（MeguLit 内置分词）＋ JMdict 读音校正": ["UniDic (built-in) + JMdict reading corrections",
+ Object.assign(ZH,{"学习与辞书": ["Learning & dictionaries", "学習と辞書"], "学习者与本地辞书 / Learner & dictionaries": ["Learning & local dictionaries", "学習とローカル辞書"], "释义语言": ["Definitions in",
+  "語義の言語"], "中文学习者：中文释义、词性和动词类别": ["Chinese definitions, parts of speech and verb types", "中国語の語義・品詞・動詞分類"], "注音与点读词典": ["Reading and lookup dictionary",
+  "ふりがな・検索用辞書"], "SudachiDict Full ＋ JMdict（全流程）": ["SudachiDict Full + JMdict (complete local pipeline)", "SudachiDict Full ＋ JMdict（ローカル処理）"], "UniDic（MeguLit 内置分词）＋ JMdict 读音校正": ["UniDic (built-in) + JMdict reading corrections",
   "UniDic（内蔵解析）＋ JMdict の読み補正"], "一般用默认的 SudachiDict Full：分词、注音和点读都用它。第一次要下载词典，之后全在本机离线运行，不用联网。": ["The default SudachiDict Full is usually right: it splits words, adds furigana and answers lookups. The dictionary downloads once; after that everything runs offline on this PC.",
   "通常は既定の SudachiDict Full で十分です。単語の区切り・ふりがな・辞書引きをこれで行います。辞書は最初に一度ダウンロードし、その後はこの PC だけでオフライン動作します。"], "选择 Full 后不会静默切回旧分词器；缺少组件时会显示安装状态": ["Full mode keeps the selected tokenizer. Missing components appear in the installation status.",
   "Full モードでは選択した解析器を維持します。不足するコンポーネントはインストール状態に表示されます。"], "全自动：读取台词、同步原文样式并内嵌": ["Automatic: capture dialogue, sync original style and embed", "自動：台詞取得・原文スタイル同期・埋め込み"]});
