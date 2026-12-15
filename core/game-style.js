@@ -34,8 +34,9 @@
   function clean(value = {}) {
     if (!value || typeof value !== 'object') value = {};
     // Signed em adjustment from the old 1.95 baseline. Migrate old ratios exactly once.
-    if(value.lineHeightMode!=='offset'&&Number(value.lineHeight)>=0&&Number.isFinite(Number(value.lineHeight))&&value.lineHeight!=null&&value.lineHeight!=='')value={...value,lineHeight:Number(value.lineHeight)-1.95};
+    if(value.lineHeightMode!=='offset'&&value.lineHeightMode!=='pitch'&&Number(value.lineHeight)>=0&&Number.isFinite(Number(value.lineHeight))&&value.lineHeight!=null&&value.lineHeight!=='')value={...value,lineHeight:Number(value.lineHeight)-1.95};
     const result = { ...defaults };
+    if (value.lineHeightMode === 'pitch') result.lineHeightMode = 'pitch';
     for (const [key, [min,max]] of Object.entries(ranges)) {
       const number = value[key] === '' || value[key] == null ? NaN : Number(value[key]);
       if (Number.isFinite(number)) result[key] = Math.max(min, Math.min(max, number));
@@ -142,18 +143,22 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     return {color:read?(settings.readTextColor||settings.textColor):settings.textColor,
       gradient:on?'linear-gradient(to bottom, '+settings[prefix+'GradientTop']+' '+(Number(settings[prefix+'GradientStart'])||0)+'%, '+settings[prefix+'GradientBottom']+' 100%)':'none',fill:on?'transparent':'currentColor'};
   }
-  function paintVariables(paint) {
+  function paintVariables(paint, shadow) {
     const gradient=paint.gradient!=='none';
     return {'--megulit-gal-color':paint.color,'--megulit-gal-gradient':paint.gradient,'--megulit-gal-fill':paint.fill,
+      '--megulit-gal-text-shadow':gradient?'none':shadow?shadowFor(paint.color,shadow):'var(--megulit-gal-shadow)',
       '--megulit-gal-jp-stroke':gradient?'0px':'var(--megulit-jp-stroke)',
       '--megulit-gal-cn-stroke':gradient?'0px':'var(--megulit-cn-stroke)',
       '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
       '--megulit-gal-cn-filter':gradient?'var(--megulit-gradient-cn-outline)':'none'};
   }
+  function defaultLineOffsetFor(ruby, layout) {
+    return (ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset) ?? (ruby ? .6 : 0);
+  }
   function lineHeightFor(settings, ruby=false, layout) {
-    const automatic = ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset;
-    const room = ruby ? .6 : 0;
-    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : automatic ?? room;
+    // The value shown by the slider already includes ruby room. Old saved offsets predate that display.
+    const room = ruby && settings.lineHeightMode !== 'pitch' ? .6 : 0;
+    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : defaultLineOffsetFor(ruby, layout);
     return Math.max(.05, 1.95 + offset);
   }
   function insets(settings, scale=1) {

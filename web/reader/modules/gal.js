@@ -206,7 +206,7 @@
     .sentence-text .megulit-ruby-base::before { transition:opacity 70ms linear; }
     .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none; } }
-    body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
+    body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-text-shadow:var(--megulit-gal-read-text-shadow); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
     body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
@@ -278,8 +278,8 @@
     body.megulit-gal-bound .megulit-cn-dialog { top:calc(var(--megulit-screen-top,0px) + 12px); right:calc(var(--megulit-screen-right,0px) + 12px); left:auto; bottom:auto; margin:0; width:390px; max-height:calc(var(--megulit-screen-height,100vh) - 24px); }
     body.megulit-gal-bound .megulit-cn-dialog::backdrop { background:transparent; }
     .megulit-cn-dialog input[type=range] { padding:0; accent-color:#b6c8e8; cursor:ew-resize; }
-    body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text,body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { -webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
-    body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
+    body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text,body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { -webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:var(--megulit-gal-text-shadow,none)!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
+    body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:var(--megulit-gal-text-shadow,none)!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-ruby-stroke,0px) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
     .megulit-slider-value { color:var(--megulit-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
     .megulit-cn-dialog [data-gal-line-spacing-value] { display:inline-flex; float:right; align-items:center; justify-content:flex-end; gap:5px; white-space:nowrap; }
@@ -342,8 +342,7 @@
      sentence.style.setProperty('--megulit-ruby-floor',Math.ceil(em*1.08+minRuby+2*minGap+travel)+'px');}
     // The glyph's em box excludes the leading in its line box.
     const rows=[];
-    const compact = !placed && preferences.lineHeight === null && preferences.rubyScale === defaults.rubyScale &&
-      (window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout)?.defaultRubyLineOffset < 0;
+    const compact = !placed && preferences.rubyScale === defaults.rubyScale && bridge.galLineHeight(true) < 1.95;
     /* E276 (user: every row chip moved every row): a page draws each line as its own .sentence-text, so rows counted per
        element always started at row 1. Rows are counted over the whole page, so row 2 is the page's second line. */
     const page=sentence.closest('.megulit-island-page'),rowChars=page?[...page.querySelectorAll('.sentence-text .char-token')]:chars;
@@ -740,8 +739,8 @@
     gradientOutline('jp',preferences.japaneseOutline,preferences.japaneseOutlineWidth*gameScale,preferences.japaneseOutlineColor);
     gradientOutline('cn',preferences.chineseOutline,preferences.chineseOutlineWidth*gameScale,preferences.chineseOutlineColor);
     const unreadPaint=appearance.paintFor(preferences),readPaint=appearance.paintFor(preferences,true);
-    for(const [key,value]of Object.entries(appearance.paintVariables(unreadPaint)))root.setProperty(key,value);
-    for(const [key,value]of Object.entries(appearance.paintVariables(readPaint)))root.setProperty(key.replace('--megulit-gal-','--megulit-gal-read-'),value);
+    for(const [key,value]of Object.entries(appearance.paintVariables(unreadPaint,preferences.shadow)))root.setProperty(key,value);
+    for(const [key,value]of Object.entries(appearance.paintVariables(readPaint,preferences.shadow)))root.setProperty(key.replace('--megulit-gal-','--megulit-gal-read-'),value);
     root.setProperty('--megulit-gal-gradient',unreadPaint.gradient);root.setProperty('--megulit-gal-fill',unreadPaint.fill);
     root.setProperty('--megulit-gal-read-gradient',readPaint.gradient);root.setProperty('--megulit-gal-read-fill',readPaint.fill);
     root.setProperty('--megulit-gal-shadow', appearance.shadowFor(preferences.textColor, preferences.shadow));
@@ -778,9 +777,9 @@
     const next = { ...preferences };
     for (const [from,to] of Object.entries(map)) if (style[from] !== undefined && style[from] !== null) next[to] = style[from];
     if (style.outlineColor) next.japaneseOutline = true;
-    if(Number.isFinite(style.lineHeight))next.lineHeight=style.lineHeight-1.95;
+    if(Number.isFinite(style.lineHeight)){next.lineHeight=style.lineHeight-1.95;next.lineHeightMode='pitch';}
     const cleaned = appearance.clean(next), changed = {};
-    for (const key of Object.values(map).concat('japaneseOutline')) if (cleaned[key] !== preferences[key]) changed[key] = cleaned[key];
+    for (const key of Object.values(map).concat('japaneseOutline','lineHeightMode')) if (cleaned[key] !== preferences[key]) changed[key] = cleaned[key];
     if (changed.textColor) try { localStorage.setItem('megulit-previous-text-color', preferences.textColor); } catch {}
     if(commitSynchronizedStyle)commitSynchronizedStyle(changed);syncOpenForm(changed);
     preferences = cleaned; localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined})); send({ type:'galConfigure',
@@ -1083,7 +1082,6 @@
     group.append(english);
     const f = name => form.elements.namedItem(name);
     f('galStyle').closest('label').hidden=true;
-    f('galShadow').closest('label').hidden=true;
     const uiCopy={zh:['自定义翻译提示词','追加到默认提示词，当前作品独立保存，仅用于大模型。可填写术语、人名译法和语气','选项字体','跟随原版','已选颜色','未选颜色','恢复原版配色'],en:['Custom translation instructions','Appended to the default prompt for this game and used by language models. Add terms, names, or tone preferences.',
      'Choice font','Follow game','Selected colour','Unselected colour','Restore game colours'],ja:['翻訳用の追加指示','既定の指示に追加され、作品ごとに保存されます。言語モデル用の用語や文体を指定できます','選択肢のフォント',
      '原版に合わせる','選択済みの色','未選択の色','原版の配色に戻す']}[document.documentElement.lang.slice(0,2)]||[];
@@ -1286,8 +1284,8 @@
       lineSpacing.setAttribute('aria-valuetext', automatic ? value+' '+label : value);
     };
     lineSpacing.addEventListener('pointerdown',() => getSelection()?.removeAllRanges());
-    lineSpacing.addEventListener('input',() => { preferences.lineHeight = lineSpacing.valueAsNumber; });
-    spacingReset.onclick = () => { preferences.lineHeight = null; preview(); lineSpacing.focus({preventScroll:true}); };
+    lineSpacing.addEventListener('input',() => { preferences.lineHeight = lineSpacing.valueAsNumber; preferences.lineHeightMode = 'pitch'; });
+    spacingReset.onclick = () => { preferences.lineHeight = null; preferences.lineHeightMode = defaults.lineHeightMode; preview(); lineSpacing.focus({preventScroll:true}); };
     paintLineSpacing();
     dialogFields = { lineSpacing: paintLineSpacing, game: f('galGame'), state: group.querySelector('.megulit-gal-state'), maskState: group.querySelector('.megulit-mask-state:not([data-gal-wait-state])'),
      hookState:group.querySelector('.megulit-hook-state'),waitMarkerState:group.querySelector('[data-gal-wait-state]'),hookThreads:f('galHookThread') };

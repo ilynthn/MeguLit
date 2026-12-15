@@ -284,3 +284,28 @@ test('missing and explicitly saved offsets survive text settings and profile rou
   assert.equal(settings.read('text').lineHeight,lineHeight);
  }
 });
+
+test('Settings and per-game saves keep the displayed Japanese pitch with ruby, including after reopening',async t=>{
+ const {Settings}=require('../services/settings.cjs');
+ const G=require('../core/game-style.js');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-pitch-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const settings=new Settings(root),profile='a'.repeat(64);
+ fs.writeFileSync(settings.file('game-style-profiles.json'),JSON.stringify({entries:{[profile]:{prefs:{lineHeight:.25,lineHeightMode:'offset'}}}}));
+ const pitch=(id='')=>G.lineHeightFor(new Settings(root).read('text',id),true,Profiles.DEFAULTS.layout);
+ const initial=pitch();
+ settings.save({scope:'text',values:{lineHeight:-.45,furigana:true}});
+ assert.equal(pitch(),initial);
+ assert.equal(pitch(profile),2.8,'the old game keeps its saved offset');
+ settings.save({scope:'text',profile,values:{lineHeight:.25,shadow:'none'}});
+ assert.equal(pitch(profile),2.8,'saving another field keeps the old pitch');
+ settings.save({scope:'text',profile,values:{lineHeight:-.4}});
+ assert.ok(Math.abs(pitch(profile)-initial-.05)<.001);
+ settings.save({scope:'text',profile,values:{...settings.get(profile).values.text,shadow:'soft'}});
+ assert.ok(Math.abs(pitch(profile)-initial-.05)<.001);
+ await settings.profileAction({action:'revert',profile,keys:['lineHeight']});
+ assert.equal(pitch(profile),initial);
+ await settings.profileAction({action:'copyGlobal',profile});
+ settings.save({scope:'text',values:{lineHeight:null}});
+ assert.equal(pitch(profile),initial);
+});
