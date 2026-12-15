@@ -4,6 +4,7 @@
    浮在书页上，阅读菜单在右下角，各管各的。现在合成一套：胶囊的入口并进阅读菜单的「点读设置」，书页上不再另外浮胶囊。
    真实的 PDF 阅读页（novel-pdf-reader.js）、点读层（lookup-host.js + reader/library.html）在无头 Edge 里运行，书库是临时目录。 */
 'use strict';
+const { lookupHostScript, openReaderFixture, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -45,7 +46,7 @@ test('书架阅读页只有一套控件：点读设置并进阅读菜单，书�
   const { imported: [{ id }] } = await call('novel_import', { paths: [file] });
   const server = http.createServer(async (req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (rel === '/') { res.setHeader('content-type', TYPES['.html']); return res.end('<!doctype html><meta charset=utf-8><link rel="stylesheet" href="/daily.css"><link rel="stylesheet" href="/novel.css"><style>:root{color-scheme:dark}html,body{margin:0;height:100%}#host{position:fixed;inset:0}#host>.nv-pdf{height:100%;width:100%}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/fixture.mjs"></script>'); }
+    if (rel === '/') { res.setHeader('content-type', TYPES['.html']); return res.end(`<!doctype html><meta charset=utf-8><link rel="stylesheet" href="/daily.css"><link rel="stylesheet" href="/novel.css"><style>:root{color-scheme:dark}html,body{margin:0;height:100%}#host{position:fixed;inset:0}#host>.nv-pdf{height:100%;width:100%}body [hidden]{display:none!important}</style><div id="host"></div>${lookupHostScript}<script type="module" src="/fixture.mjs"></script>`); }
     if (rel === '/fixture.mjs') {
       res.setHeader('content-type', TYPES['.js']);
       return res.end(`import {openPdfReader} from '/novel-pdf-reader.js';const api=async(action,args)=>{const r=await fetch('/api',{method:'POST',body:JSON.stringify({action,...args})});if(!r.ok)throw Error(await r.text());return r.json()};
@@ -67,11 +68,9 @@ openPdfReader(document.querySelector('#host'),{api,id:${JSON.stringify(id)},esc:
   const cdp = await startEdge(path.join(root, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); db.close?.(); await sleep(300); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-  let layer = null;
-  for (let i = 0; i < 150 && !(layer = await cdp.evaluate(LAYER).catch(() => null))?.capsule && !await cdp.evaluate(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`).catch(() => false); i++) await sleep(100);
-  await sleep(2500);
-  layer = await cdp.evaluate(LAYER);
+  await openReaderFixture(cdp, `http://127.0.0.1:${server.address().port}/`, '/fixture.mjs');
+  await waitForLookupHost(cdp);
+  const layer = await cdp.evaluate(LAYER);
   assert.ok(layer, '点读层挂上了');
   assert.equal(layer.capsule, false, '书页上不再另外浮一个点读胶囊');
 

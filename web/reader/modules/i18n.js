@@ -87,6 +87,7 @@
  };
  // MeguLit Chinese source -> [English, 日本語]
  const ZH={
+  ...Object.fromEntries(Object.values(window.MeguLitGameProfile?.textLayerLabels||{}).map(([zh,en,ja])=>[zh,[en,ja]])),
   '校准':['Calibration','調整'],'字体、字号与显示':['Fonts, size and display','フォント・サイズ・表示'],
   '文字颜色与已读未读':['Text colours, read and unread','文字色・既読と未読'],'行距、间距与留白':['Line spacing, gaps and insets','行間・字間・余白'],
   '文本位置与实时跟随':['Text position and live tracking','文字位置とリアルタイム追従'],'先开游戏后开 MeguLit，或 MeguLit 重开后，用这里或 Alt+M 重新连接':['Opened the game before MeguLit, or restarted MeguLit: reconnect here or with Alt+M','ゲームを先に起動したときや MeguLit を開き直したときは、ここか Alt+M で接続し直します'],'绑定游戏窗口':['Bind game window','ゲームウィンドウを割り当て'],'窗口绑定（高级）':['Window binding (advanced)','ウィンドウ連携（詳細）'],
