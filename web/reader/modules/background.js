@@ -764,6 +764,7 @@
   // The open/close animations scale and fade the panel (the menu unfolds from its centre line): the glass shows the
   // visible box at the panel's current opacity, and reads the full, unscaled box from the start, so the area being read
   // does not change every frame of the animation (user, 2026-11-03: glass covered the unfold and flashed).
+  const library=document.body.classList.contains('megulit-library-host');
   const rects=list.map(p=>{
    /* 2026-11-15 (user: alt+t现在调整位置和尺寸非常卡): while the menu is dragged or resized its glass read is fixed at the
       start of the gesture. Rebuilding it every frame sent one galGlass per frame through Tauri to the bridge, which moved
@@ -772,7 +773,12 @@
       the screen edge on the sides being dragged, so a growing panel never shows an empty band. One full update on release. */
    /* the bookshelf host (library.html) has no picture to ride along: its glass is a blur under the iframe at the reported box
       (lookup-host.js), so a dragged or resized panel reports its live box every frame (review on #1885) */
-   const live=!document.body.classList.contains('megulit-library-host')&&p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
+   const live=!library&&p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
+   if(library&&p.classList.contains('mg-cap-s')){
+    const v=window.__megulitCapsule.glassBounds(),x=Math.round(v.left*scale),y=Math.round(v.top*scale);
+    return {x,y,width:Math.round(v.right*scale)-x,height:Math.round(v.bottom*scale)-y,
+     radius:Math.round(v.radius*scale),blur:Math.round(16*scale),dim:0,saturate:125,alpha:Math.round(100*v.opacity)};
+   }
    const r=p.getBoundingClientRect();
   if(p.classList.contains('mg-cap-s')){
    /* A single picture covers every clipped state. The real surface may be scaled to fit a small game. */

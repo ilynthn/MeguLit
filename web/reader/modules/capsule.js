@@ -553,10 +553,11 @@
      /* A move can overtake an opening. Commit the intended shape at the new spot, never a stale clip. */
      wrap.style.opacity='0';go(cur.state,{force:true,instant:true});
     }else setHit(r);
+    hostGlass?.();
    };
    if(!slip||!animated()||cur.state==='idle'){apply();if(cur.tucked&&cur.state&&cur.state!=='idle'&&!cur.hovered&&!menuOpen())go('idle');return;}
-   gsap.to(wrap,{opacity:0,duration:MOTION.slip.duration,ease:MOTION.slip.ease,onComplete:()=>{
-    apply();if(!pending)gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease});
+   gsap.to(wrap,{opacity:0,duration:MOTION.slip.duration,ease:MOTION.slip.ease,onUpdate:hostGlass,onComplete:()=>{
+    apply();if(!pending)gsap.to(wrap,{opacity:alpha(cur.state),duration:MOTION.slip.duration*1.6,ease:MOTION.slip.ease,onUpdate:hostGlass});
    }});
   }
   const alpha=state=>state==='idle'?prefs.opacity*(folded()?.6:1):1;
@@ -566,6 +567,13 @@
   const clipTo=(g,r)=>({t:r.y/g.scale,r:(g.w-r.x-r.w)/g.scale,b:(g.h-r.y-r.h)/g.scale,l:r.x/g.scale,rad:r.r/g.scale});
   const paintClip=()=>{surface.style.clipPath='inset('+clipNow.t+'px '+clipNow.r+'px '+clipNow.b+'px '+clipNow.l+'px round '+clipNow.rad+'px)';};
 
+  /* The book's blur is outside the iframe. It follows this frame's clip and transform, even mid-tween. */
+  const hostGlass=host?reportGlass:undefined;
+  function glassBounds(){
+   const r=surface.getBoundingClientRect(),s=cur.scale||1;
+   return {left:r.left+clipNow.l*s,top:r.top+clipNow.t*s,right:r.right-clipNow.r*s,bottom:r.bottom-clipNow.b*s,
+    radius:clipNow.rad*s,opacity:Number(getComputedStyle(wrap).opacity)};
+  }
   function reportGlass(){
    if(!cur.visible||cur.state==='idle'&&!warmHit)delete rootEl.dataset.glass;
    window.__megulitGlassReport?.();
@@ -597,15 +605,15 @@
    if(changingSize(g)){
     rootEl.dataset.size=g.size;cur.scale=g.scale;bodyRule.style.setProperty('--cap-scale',g.scale===1?'none':String(g.scale));setBox(bodyRule,cur.pos);
    }
-   reportGlass();
    const finish=()=>{tl=null;if(cur.state===next){wrap.style.opacity=String(alpha(next));setHit(after);}};
    if(!animated()||opt.instant||!prev){
     Object.assign(clipNow,clipTo(g,shape(g,next)));paintClip();for(const n of on)n.style.opacity='1';for(const n of off)n.style.opacity='0';
-    if(gsap)gsap.set([surface,wrap,...items],{clearProps:'transform'});finish();return;
+    if(gsap)gsap.set([surface,wrap,...items],{clearProps:'transform'});finish();reportGlass();return;
    }
+   reportGlass();
    const m=next==='open'?MOTION.open:next==='idle'?MOTION.idle:MOTION.close;
    const fresh=on.filter(n=>!prev||!shown(n,prev)),axis=cur.style==='b'?'x':'y',from=cur.style==='b'?(rootEl.dataset.side==='right'?6:-6):cur.style==='c'?(rootEl.dataset.v==='b'?4:-4):-3;
-   tl=gsap.timeline({onComplete:()=>{finish();}});
+   tl=gsap.timeline({onUpdate:hostGlass,onComplete:finish});
    tl.to(clipNow,{...clipTo(g,shape(g,next)),duration:m.duration,ease:m.ease,onUpdate:paintClip},0)
     .to(wrap,{opacity:alpha(next),duration:m.duration*.7,ease:'power1.out'},0)
     .to(off,{opacity:0,[axis]:-from/2,duration:MOTION.hide.duration,ease:MOTION.hide.ease},0);
@@ -729,7 +737,7 @@
    const out=!!host||outside({x:x+a.x,y:y+a.y,w:a.w,h:a.h},v);
    if(!out&&cur.style==='a'){y=v.y+TOP;if(g.w<=v.w-2*EDGE)x=clamp(x,v.x+EDGE,v.x+v.w-EDGE-g.w);}
    rootEl.classList.toggle('mg-cap-outside',out&&!host);
-   cur.pos={x,y};setBox(bodyRule,cur.pos);
+   cur.pos={x,y};setBox(bodyRule,cur.pos);hostGlass?.();
   }
   function dragEnd(){
    window.removeEventListener('pointermove',dragMove,true);window.removeEventListener('pointerup',dragEnd,true);window.removeEventListener('pointercancel',dragEnd,true);
@@ -746,7 +754,7 @@
    save();paintTips();paintSettings();
    const fromAnchor=r;
    cur.pos=null;cur.place=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});
-   if(canSnap&&animated()&&cur.pos){const g2=geom(),to=vp(g2.anchor);gsap.fromTo(wrap,{x:fromAnchor.x-to.x,y:fromAnchor.y-to.y},{x:0,y:0,duration:MOTION.snap.duration,ease:MOTION.snap.ease,clearProps:'transform',onComplete:()=>setHit(hitFor(geom(),cur.state))});}
+   if(canSnap&&animated()&&cur.pos){const g2=geom(),to=vp(g2.anchor);gsap.fromTo(wrap,{x:fromAnchor.x-to.x,y:fromAnchor.y-to.y},{x:0,y:0,duration:MOTION.snap.duration,ease:MOTION.snap.ease,clearProps:'transform',onUpdate:hostGlass,onComplete:()=>setHit(hitFor(geom(),cur.state))});}
    if(cur.g&&cur.state)setHit(canSnap&&animated()&&cur.pos?union(hitFor(cur.g,cur.state),grow(fromAnchor)):hitFor(cur.g,cur.state));
    if(cur.style!=='a'||!cur.hovered)settle();
   }
@@ -884,7 +892,7 @@
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&(cur.style==='c'||clickToOpen())&&cur.state==='open'){go('rest');settle();}});
   document.fonts?.ready.then(()=>{if(cur.visible){cur.g=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});}});
   build();
-  window.__megulitCapsule={settings,prefs:()=>({...prefs}),set:(p,o)=>setPrefs(p,o||{}),state:()=>({state:cur.state,style:cur.style,visible:cur.visible,tucked:cur.tucked,out:prefs.out.on,folded:folded(),side:rootEl.dataset.side||'',corner:(rootEl.dataset.v||'')+(rootEl.dataset.h||'')}),
+  window.__megulitCapsule={settings,glassBounds,prefs:()=>({...prefs}),set:(p,o)=>setPrefs(p,o||{}),state:()=>({state:cur.state,style:cur.style,visible:cur.visible,tucked:cur.tucked,out:prefs.out.on,folded:folded(),side:rootEl.dataset.side||'',corner:(rootEl.dataset.v||'')+(rootEl.dataset.h||'')}),
    rect:()=>{const g=geom();return g&&cur.pos?vp(shape(g,cur.state||'rest')):null;},refresh:()=>{cur.g=null;layout(true);refresh();},/* the host's page changed (a menu opened): look for a free spot now, not at the next tick */avoid:()=>layout(false),hold:state=>{cur.held=['open','rest'].includes(state)?state:'';settle();},dock,core};
   schedule();
  }
