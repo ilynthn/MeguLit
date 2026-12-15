@@ -34,10 +34,8 @@ bool GuestDirect(uint64_t type, bool reader)
 {
     return !reader && !(type & ~(uint64_t)(CODEC_UTF16 | CODEC_UTF8 | CODEC_UTF32 | FULL_STRING | USING_STRING));
 }
-// The speaker's name of a call that draws name and line together goes out on a stream of its own (the same hook, this split
-// value), right before the line: the reader host takes a short name on a side stream as the speaker of the line that follows
-// (core/hook-native.cjs noteAuxName), so the name the hook hides is not lost. The stream is read-only: the string is blanked
-// with the line, not by an answer of its own.
+// A separate read-only name stream precedes the dialogue. HookBridge
+// maps this split to the name role even though it has no embed flag.
 const uintptr_t GuestNameSplit = 0x4E414D45; // "NAME"
 void GuestSendName(HookParam *hp, const MeguLitGuest::Bytes &name)
 {

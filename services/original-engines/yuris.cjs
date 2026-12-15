@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const kit=require('./kit.cjs');/* E577 shared engine kit */
+const {message}=require('../../core/profiles/engines/yuris.cjs');
 /* E329 YU-RIS scenes for zero-latency translation (女装山脈, YU-RIS 0x1C2/0x1C3).
    The scripts are ysbin\yst?????.ybn (YSTB) inside YPF archives: pac/ysbin.ypf, overlaid by update*.ypf next to the
    program in load order. A YSTB has four segments (instructions, arguments, resource strings, line numbers), each XOR
@@ -175,19 +176,26 @@ function scenarioModel(scene){
    continue;
   }
   if(/\\(?!R(?![A-Za-z])|TXSG\(\d+\))/.test(s))continue;
-  const quote=/^(?:(?:\\(TXSG\(\d+\)))|([^\\\s、。！？「」『』…]{1,12}))?(「.*」)$/u.exec(s);
-  const {text,...fields}=substitutions(quote?quote[3]:s,/\\(TXSG\(\d+\))|\\R(?![A-Za-z])/g);
-  if(quote)fields.kind='dialogue';
-  if(quote?.[1])fields.speakerRef=quote[1];
+  const slot=/^\\(TXSG\(\d+\))(「.*」)$/u.exec(s),actor=message(s),body=slot?.[2]||actor?.text||s;
+  const {text,...fields}=substitutions(body,/\\(TXSG\(\d+\))|\\R(?![A-Za-z])/g);
+  if(/^「.*」$/u.test(body))fields.kind='dialogue';
+  if(slot)fields.speakerRef=slot[1];
   if(!text&&fields.refs)fields.kind='template';
-  out.message(pos,text,quote?.[2],pending,fields);
+  out.message(pos,text,actor?.name,pending,fields);
  }
  return out.result().model;
 }
 const isYstb=buf=>Buffer.isBuffer(buf)&&buf.length>=4&&buf.toString('latin1',0,4)==='YSTB';
+function dialogue(lines){
+ const who=[];
+ const body=lines.map(line=>{const part=message(line);who.push(part?.name||'');return part?.text||line;});
+ return {lines:body,...(who.some(Boolean)&&{who})};
+}
 const parse=buf=>{
- if(!isYstb(buf)){const t=textScript(buf),tv=require('./voice-ref.cjs').keep(t.voices);return tv?{lines:t.lines,anchors:t.anchors,voices:tv}:{lines:t.lines,anchors:t.anchors};}
- const w=words(buf),v=require('./voice-ref.cjs').keep(w.voices);return v?{lines:w.raw.map(b=>sjis.decode(b)),anchors:w.anchors,voices:v}:{lines:w.raw.map(b=>sjis.decode(b)),anchors:w.anchors};};
+ const data=isYstb(buf)?words(buf):textScript(buf);
+ const voices=require('./voice-ref.cjs').keep(data.voices);
+ return {...dialogue(data.lines||data.raw.map(b=>sjis.decode(b))),anchors:data.anchors,...(voices&&{voices})};
+};
 
 // ---- rioLoader code table + font --------------------------------------------------------------------------------
 // UPX (NRV2E, the method rioLoader builds use) unpacking of the program image.
@@ -436,7 +444,7 @@ const yuris={
    // In order, not by position: a patch may add a few commands of its own (euphoria: extra POSDATA / voice calls).
    if(scene.anchors.length>=5&&(w.anchors.length>scene.anchors.length*1.5||inOrder(scene.anchors,w.anchors)<scene.anchors.length*.9))return {...scene,skipped:'anchors'};
    const codec=(loader&&w.codec)||defaultCodec;
-   any=true;return {...scene,patched:true,lines:w.raw.map(b=>codec.decode(b))};});
+   any=true;return {...scene,patched:true,lines:dialogue(w.raw.map(b=>codec.decode(b))).lines};});
   return any?list:null;
  },
  _internal:{maiCodec,ypfList,ypfRead,ypfScenes,ystb,words,loaderCodec,codecFor,unpackUpx,amanoPack,moleBox},

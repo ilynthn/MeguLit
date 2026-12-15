@@ -26,6 +26,25 @@ function fixture(t) {
  return {root,dir,h,exe,reader,runtime,set};
 }
 
+for(const packet of ['葵\n明日は晴れるよ','明日は晴れるよ\n葵','葵「おはよう」'])test('default script semantics separate a confirmed speaker and its line '+JSON.stringify(packet),t=>{
+ const {h,set}=fixture(t);
+ h.profile=profileFor({engine:'kirikiri'});
+ const text=packet.includes('\n')?'明日は晴れるよ':'「おはよう」';
+ set([{kind:'speaker-name',text:'葵'},{kind:'dialogue',text,speaker:'葵'}]);
+ h.emitSource(packet,'live','',0,{type:'hookSource'});
+ assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate],[text,'葵',false]);
+ assert.equal(h.state.hookScriptId,'line1');
+});
+
+test('default script semantics preserve authored multiline text even when a line is a name',t=>{
+ const {h,set}=fixture(t);
+ h.profile=profileFor({engine:'kirikiri'});
+ const text='葵\nここからが本題だ。';
+ set([{kind:'speaker-name',text:'葵'},{kind:'narration',text},{kind:'dialogue',text:'ここからが本題だ。',speaker:'葵'}]);
+ h.emitSource(text,'live','',0,{type:'hookSource'});
+ assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate],[text,'',false]);
+});
+
 test('real engine profiles keep the legacy live bindings and never opt in by engine name',async t=>{
  const {root,dir,exe}=fixture(t);
  // Use the native reader when it has been built. The selected reader and
@@ -78,7 +97,7 @@ test('WebGAL binding delivers native ranges and voices, reverts to the old model
  fs.writeFileSync(file,'葵:🌸[花](はな)と[花](か) -vocal=rain.ogg;\nchoose:山へ:mountain|海へ:sea;');
  await scripts.bind(h,root,exe,h.profile);
  h.emitSource('🌸花と花','live');
- assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate],['🌸花と花','葵',true]);
+ assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate],['🌸花と花','葵',false]);
  assert.deepEqual(h.state.hookSourceReadings,[{start:2,end:3,reading:'はな'},{start:4,end:5,reading:'か'}]);
  assert.equal(h.state.hookScriptFields.voice,'rain.ogg');
  const legacy={engine:'webgal',source:{scriptSemantics:true,scriptReading:false}};

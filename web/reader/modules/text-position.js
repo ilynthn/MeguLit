@@ -141,7 +141,7 @@
      Not through lineColor: a dark speaker colour (実桜 #003c3c) is the fill here, never an outline, and the glyphs show it with
      the contrast outline in its span. */
   if(useSpeakerColors&&lineInk&&!mineAll&&!readFirst&&!color&&!style&&p.autoGameStyle!==false)paint={color:lineInk.color.toLowerCase(),edge:lineInk.edge||'',sampled:true};
-  const who=text&&(String(lineSpeaker||'').trim()||window.MeguLitSpeakerColors?.nameIn(text));
+  const who=text&&String(lineSpeaker||'').trim();
   if(who){
    /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
    if(useSpeakerColors&&lineInk)b.speakerColorsLearn?.(who,lineInk.color);

@@ -262,8 +262,17 @@ class ScriptLineSync {
   // A selected text stream may deliver several widgets in one packet.
   // Keep an authored multiline sentence whole. Only separate widgets
   // identified by this script, never infer names from quotes or length.
-  readingPacket(text) {
-    if (typeof text!=='string' || !text.includes('\n')) return null;
+  readingPacket(text, speakersOnly=false) {
+    if (typeof text!=='string') return null;
+    // Some transports concatenate the label and the utterance. A quote
+    // alone is never evidence. A literal script row takes precedence.
+    if (!text.includes('\n')) {
+      const at=text.search(/[「『（(]/u);
+      if (at<=0 || this.byText.has(key(text))) return null;
+      const speaker=text.slice(0,at).trim(),source=text.slice(at);
+      const row=this.find(source,true)?.row;
+      return hasActor(row) && speaker===row.speaker && source===row.text ? {source,labels:[]} : null;
+    }
     const whole=key(text), authored=this.byText.get(whole)?.filter(c=>isBody(c.row));
     // Preserve authored line breaks. Joining a name and a line can also
     // collide with an unrelated single-line sentence from a different actor.
@@ -285,6 +294,9 @@ class ScriptLineSync {
       }
     }
     if (authored?.length) return null;
+    // Ordinary script matching may remove a confirmed name, never consume
+    // a menu or advance a choice group as a side effect.
+    if (speakersOnly && lines.some(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'))) return null;
     // A button can be a character name or share its label with a resource.
     // Resolve the complete screen before classifying individual lines.
     if (buttons) {

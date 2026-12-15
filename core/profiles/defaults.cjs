@@ -262,8 +262,7 @@ module.exports={
   /* 2026-11-29 (群友: 人名也会被隐藏, 很多游戏都这样; owner: 分引擎) where this engine's speaker name comes from, so the hide layers keep
      the game's own name plate: 'stream' a hook stream of its own (never written back), 'script' a script command, 'font' a name plate
      drawn by its own text calls in its own font, 'inline' at the start of the hooked line itself (with nameBrackets). null = not
-     declared: the hide layers stay as they are and, while the game's text is hidden, the reader shows the speaker above its own line
-     (core HookNative.speakerPlate, web/reader/modules/text-position.js) */
+     declared. The default dialogue hide never requests a separate reader plate (core/name-plate.cjs). */
   nameChannel:null,
   /* with nameChannel 'inline': the brackets the hooked line starts its speaker with ('【】': 【隼人】「…」, or '［］'; the pairs the reader
      splits a speaker by, core/hook-native.cjs splitSpeaker); the GDI hide of the hook DLL leaves that name to the game's plate
@@ -343,7 +342,7 @@ module.exports={
   spikechunsoftInput:false,
   kemcoSprites:false,
   /* 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP 32-bit): the uGUI dialogue stream the bridge switches on is hidden at its
-     CanvasRenderer (alpha 0, or culled where the build stripped the alpha calls; with the name plate of its message window)
+     CanvasRenderer (alpha 0, or culled where the build stripped the alpha calls; the companion plate uses unityNameHide)
      instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
      the write-back as before */
   unityUiHide:false,

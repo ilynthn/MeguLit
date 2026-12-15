@@ -11,6 +11,49 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 /* enabled: MeguLit is hiding the game's text (draw.sourceHide only reaches the engine then, #2025 HookNative.sourceHideWanted) */
 const kernel=(profile,hookHideNames)=>Object.assign(Object.create(HookNative.prototype),{profile,preferences:{hookHideNames},enabled:true});
 const control=p=>ED.krkrControlText(ED.settings(p),[]);
+
+test('Unity uGUI only hides the companion name component on explicit replacement',()=>{
+ const p={engine:'unity',draw:{unityUiHide:true}};
+ for(const on of [false,true]){
+  const h=kernel(p,on),cfg=control(h.engineDrawProfile());
+  assert.ok(cfg.includes(' unityUiHide=1'));
+  assert.equal(cfg.includes(' unityNameHide=1'),on);
+  assert.equal(h.speakerPlate('葵'),on);
+ }
+});
+
+test("Ren'Py legacy embedAll keeps choice and backlog behavior without hiding the name by default",()=>{
+ const p={engine:'renpy',draw:{embedAll:true}};
+ const off=kernel(p,false),cfg=control(off.engineDrawProfile());
+ assert.doesNotMatch(cfg,/embedAll=1|renpyNameHide=1/);
+ assert.match(cfg,/renpyChoiceHide=1/);
+ assert.match(cfg,/renpyBacklog=1/);
+ assert.equal(off.speakerPlate('葵'),false);
+ const on=kernel(p,true);
+ assert.match(control(on.engineDrawProfile()),/embedAll=1/);
+ assert.equal(on.speakerPlate('葵'),false,'placed at the original name box');
+});
+
+test('only an active combined message path retains the old name plate',()=>{
+ for(const [engine,key,stream] of [['majiro','majiroMessage','Majiro'],['yuris','yurisMessage','EmbedYURISMessage']]){
+  const h=kernel({engine,draw:{[key]:true}},false);
+  h.dialogueHook=stream;
+  assert.equal(h.speakerPlate('葵'),true,engine);
+  h.enabled=false;assert.equal(h.speakerPlate('葵'),false);
+  h.enabled=true;
+  if(engine==='yuris'){
+   h.dialogueHook='YU-RIS6';
+   assert.equal(h.speakerPlate('葵'),false,'a register stream does not blank the combined message');
+   h.dialogueHook=stream;
+   h.profile.draw.engineTable={engine:'yuris',nameMode:'separate',canvas:[800,600],nameCg:1,nameFile:29,
+    nameLayer:'_NAMETMP',nameSize:24,nameAt:[168,403]};
+   assert.equal(h.speakerPlate('葵'),false,'the game has a separate picture plate');
+   assert.equal(h.engineDrawProfile().draw.engineTable.nameCg,undefined);
+  }
+  h.profile={engine,draw:{[key]:false}};
+  assert.equal(h.speakerPlate('葵'),false,engine);
+ }
+});
 /* every name hide an engine layer or Seed can ask for (KiriKiri #2030/#2055, Unity #2023, Artemis #2018, Siglus/RealLive
    #2025/#2075, YU-RIS #2081), next to keys that are not about names */
 function named(){const p=Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'});

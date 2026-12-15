@@ -401,24 +401,31 @@ struct State<'m> {
 }
 
 impl<'m> State<'m> {
-    fn push_line(&mut self, text: &str, ruby: Vec<[String; 2]>, color: Option<String>) {
+    fn push_line(&mut self, text: &str, mut ruby: Vec<[String; 2]>, color: Option<String>) {
         let mut effects = std::mem::take(&mut self.effects);
         let mut controls = std::mem::take(&mut self.controls);
         let mut branches = std::mem::take(&mut self.branches);
         let mut colors = std::mem::take(&mut self.colors);
         let mut readings = std::mem::take(&mut self.readings);
-        let t = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{3000}');
+        let mut t = text.trim();
         if t.is_empty() {
             return;
         }
-        // a 【name】 line names the speaker of what follows
-        if t.starts_with('【') && t.ends_with('】') && t.chars().count() >= 3 && !t[3..t.len() - 3].contains('【') {
-            self.speaker_id = None;
-            self.speaker = Some(t[3..t.len() - 3].to_string());
-            return;
+        // A KAG label can introduce quoted speech on the same line. Slice
+        // before projecting the UTF-16 spans so only the body is clickable.
+        if let Some((name, rest)) = t.strip_prefix('【').and_then(|s| s.split_once('】')) {
+            let body = rest.trim_start();
+            if !name.contains('【') && (body.is_empty() || body.starts_with(['「', '『', '（', '('])) {
+                self.speaker_id = None;
+                self.speaker = (!name.trim().is_empty()).then(|| name.trim().to_string());
+                if body.is_empty() { return; }
+                t = body;
+            }
         }
         let index = self.lines.len() as u32;
-        let left = text[..text.find(t).unwrap()].encode_utf16().count();
+        let left = text[..text.trim_end().len()-t.len()].encode_utf16().count();
+        let label_readings = readings.iter().take_while(|r| r.end <= left).count();
+        ruby.drain(..label_readings.min(ruby.len()));
         let length = t.encode_utf16().count();
         for span in &mut effects {
             span.start=span.start.saturating_sub(left).min(length);
@@ -895,6 +902,17 @@ mod tests {
         assert_eq!(d.window.as_ref().unwrap().y, None);
         assert_eq!(d.window.as_ref().unwrap().w, Some(100));
         assert_eq!(color_of("赤12345"), None);
+    }
+
+    #[test]
+    fn inline_speaker_keeps_body_offsets() {
+        let s = parse("【葵】　「[明日'あした]ね」[p][cm]\n【注意】雨天中止。[p]\n", &HashMap::new());
+        assert_eq!(s.lines[0].speaker.as_deref(), Some("葵"));
+        assert_eq!(s.lines[0].text, "「明日ね」");
+        let reading = &s.lines[0].readings[0];
+        assert_eq!((reading.start, reading.end, reading.reading.as_str()), (1, 3, "あした"));
+        assert_eq!(s.lines[1].text, "【注意】雨天中止。");
+        assert_eq!(s.lines[1].speaker, None);
     }
 
     #[test]

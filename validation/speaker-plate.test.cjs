@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
-/* 2026-11-29 (群友, MeguLit 1.4.26: 「人名也会被隐藏 …很多游戏都这样」): with the game's text hidden, the game's name plate was empty
-   and the reader showed no name either. Engines whose hide path is known to keep the game's name box declare it in their profile
-   (hide.nameChannel, owner: 分引擎; Ciel 'inline' with nameBrackets 【】); for every other engine the reader shows the speaker it knows just above its own line while the hide is on
-   (core HookNative.speakerPlate -> hookSpeakerPlate, web/reader/modules/text-position.js). Read mode leaves the name to the game.
+/* Only explicit replacement and combined-message paths can request a reader plate.
    Replays: KiriKiri (死に逝く君、館に芽吹く憎悪 integration run, names on side streams, fixtures/games/shiniyuku) and NeXAS
    (アイキス3 sexy: the script names the speaker of a hooked line). The plate itself: the real reader page in headless Edge.
    Set MEGULIT_SPEAKER_PLATE_SHOTS=<folder> for screenshots. */
@@ -34,11 +31,58 @@ function rig(engine,hiding,settings){let clock=0;const out=[];const h=Object.cre
   else if(p.hookSpeakerLate){const x=L.find(l=>l.sequence===p.hookSpeakerLate);if(x&&!x.speaker){x.speaker=p.hookSpeaker;x.plate=p.hookSpeakerPlate===true;}}}return L;};
  return {h,step,finish:()=>settle(Infinity),lines};}
 
-test('KiriKiri replay: while the game\'s text is hidden every named line asks the reader for the speaker plate, narration does not',()=>{
- const r=rig('kirikiri',true);for(const e of kirikiriEvents())r.step(e);r.finish();const L=r.lines();
+const layers=fs.readdirSync(path.join(__dirname,'../core/profiles/engines')).filter(f=>f.endsWith('.cjs')).map(f=>path.basename(f,'.cjs'));
+for(const engine of ['unknown',...layers])test(engine+' default: the game owns the plate and only the dialogue reaches the reader',()=>{
+ const r=rig(engine,true),h=r.h;
+ r.step({line:'【葵】「おはよう」',t:5000});r.finish();
+ const p=h.engineDrawProfile(),cfg=require('../core/engine-draw.cjs').settings(p);
+ assert.equal(cfg.names,undefined);
+ assert.equal((cfg.sourceHide||0)&2,0);
+ assert.ok(!cfg.hideNames&&!cfg.unityNameHide&&!cfg.renpyNameHide&&!cfg.embedAll);
+ assert.deepEqual(r.lines().map(l=>[l.text,l.speaker,l.plate]),[['「おはよう」','葵',false]]);
+});
+
+for(const [engine,sourceName,text] of [
+ ['catsystem2','EmbedToMeCS2_DrawPreserve','「おはよう」'],
+ ['yuris','EmbedYURISMessage','（これでいい）'],
+ ['yuris','EmbedYURIS6','「おはよう」']
+])test(sourceName+' splits the name from the actual dialogue at the source',()=>{
+ const r=rig(engine,true),h=r.h,raw='葵'+text;
+ h.sourceRuby=new Map([[raw,[[text[1],text[1]]]]]);
+ h.emitSource(raw,'live','',0,{type:'hookSource',sourceName});
+ assert.deepEqual(r.lines().map(l=>[l.text,l.speaker,l.plate]),[[text,'葵',false]]);
+ assert.deepEqual(h.state.hookSourceRuby,[[text[1],text[1]]]);
+});
+
+test('switching replacement while a line is on screen changes just the plate and the font name request',async()=>{
+ const {h,step}=rig('kirikiri',true),sent=[];
+ h.send=m=>sent.push(m);h.stop=h.capGiveWay=h.drawSync=()=>{};
+ h.setGlyphExtras({names:true});
+ step({line:'【葵】「おはよう」',t:5000});
+ for(const hookHideNames of [true,false]){
+  h.configure({hookHideNames,bindEnabled:false,hookProfile:'off'},{});
+  await Promise.resolve();
+  assert.deepEqual([h.state.hookSource,h.state.hookSpeaker,h.state.hookSpeakerPlate],['「おはよう」','葵',hookHideNames]);
+  assert.deepEqual(sent.at(-1),{type:'glyphExtras',names:hookHideNames});
+ }
+});
+
+test('a title quoted in narration stays clickable in full, even with a speaker on the message',()=>{
+ const bridge={galStatus(){}},document={documentElement:{},head:{append(){}},createElement:()=>({})};
+ require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/hook-reader.js'),'utf8'),
+  {document,window:{__megulitChinese:bridge},MutationObserver:class {observe(){}}});
+ const line='本の題は「海」';
+ for(const hookSpeaker of ['','葵']){
+  const shown=bridge.splitDialogue(line,{hookSpeaker});
+  assert.deepEqual([shown.text,shown.name],[line,hookSpeaker]);
+ }
+});
+
+for(const replace of [false,true])test('KiriKiri side streams keep early and late speakers separate, replacement='+replace,()=>{
+ const r=rig('kirikiri',true);r.h.preferences={hookHideNames:replace};for(const e of kirikiriEvents())r.step(e);r.finish();const L=r.lines();
  const named=L.filter(l=>l.speaker);assert.ok(named.length>=5,'the run names its speakers: '+named.length);
- for(const l of named)assert.equal(l.plate,true,'plate for '+JSON.stringify(l));
- assert.ok(named.some(l=>/^「ここは/.test(l.text)&&l.speaker==='美亜'&&l.plate),'a name drawn after its line (late) brings the plate too');
+ for(const l of named){assert.ok(!l.text.startsWith(l.speaker),l.text);assert.equal(l.plate,replace,'plate for '+JSON.stringify(l));}
+ assert.ok(named.some(l=>/^「ここは/.test(l.text)&&l.speaker==='美亜'),'a name drawn after its line (late) remains in the metadata');
  for(const l of L.filter(l=>!l.speaker))assert.equal(l.plate,false,'no plate without a speaker: '+l.text);});
 
 test('KiriKiri replay: read mode (the game keeps its text), embed (the game draws the translation) and an engine that declares its name channel get no plate',()=>{
@@ -47,9 +91,8 @@ test('KiriKiri replay: read mode (the game keeps its text), embed (the game draw
  assert.ok(read.lines().every(l=>!l.plate),'read mode: the game shows the name');
  const kept=rig('kirikiri',true,{hide:{nameChannel:'inline',nameBrackets:'【】'}});for(const e of kirikiriEvents())kept.step(e);kept.finish();
  assert.ok(kept.lines().some(l=>l.speaker)&&kept.lines().every(l=>!l.plate),'inline with its brackets: the hide keeps the game\'s plate, no second name');
- /* a channel no hide path acts on yet (or inline without brackets): the reader still shows the speaker, the name is never lost */
  for(const hide of [{nameChannel:'stream'},{nameChannel:'script'},{nameChannel:'font'},{nameChannel:'inline'}]){const r=rig('kirikiri',true,{hide});for(const e of kirikiriEvents())r.step(e);r.finish();
-  assert.ok(r.lines().filter(l=>l.speaker).every(l=>l.plate),JSON.stringify(hide)+': plate kept until a hide path acts on it');}
+  assert.ok(r.lines().filter(l=>l.speaker).every(l=>!l.plate),JSON.stringify(hide)+': an undeclared hide never implies replacement');}
  const embed=rig('kirikiri',true);embed.h.route='embed';for(const e of kirikiriEvents())embed.step(e);embed.finish();
  assert.ok(embed.lines().every(l=>!l.plate),'embed: the game draws the translation and its own name');});
 
@@ -66,16 +109,16 @@ function bridge(t,hiding){const {EventEmitter}=require('node:events'),{PassThrou
  h.start({pid:123,hwnd:'123',name:'Aikiss3.exe',started:'1795280000000'});h.enabled=hiding;
  t.after(async()=>{child.stdout.end();h.process=null;await h.stop();});
  const lines=[];return {h,lines,send:async m=>{clock+=1500;h.enabled=hiding;child.stdout.write(JSON.stringify(m)+'\n');await new Promise(r=>setImmediate(r));
-  lines.push([h.state.hookSpeaker||'',h.state.hookSpeakerPlate===true]);}};}
+  lines.push([h.state.hookSource,h.state.hookSpeaker||'',h.state.hookSpeakerPlate===true]);}};}
 
-test('NeXAS: a hooked line whose speaker the script names gets the plate while hidden, narration none, read mode none',async t=>{
+test('NeXAS: the script names a live line without adding a speaker to the dialogue or painting a second name',async t=>{
  const said={'「わたしはアヤメちゃん」':'アヤメ','「誰だ？」':'蓮'};
  for(const hiding of [true,false]){const {h,send,lines}=bridge(t,hiding);
   h.originalText={kind:'original',resolve:text=>said[text]?{status:'exact',indices:[0],speaker:said[text]}:null};
   for(const text of ['「わたしはアヤメちゃん」','窓の外は雨だ。','「誰だ？」'])await send({type:'hookSource',sourceName:'NeXAS4',sourceCode:'HSX0@1FA4F0',text,hookActive:true});
-  assert.deepEqual(lines,[['アヤメ',hiding],['',false],['蓮',hiding]],'hiding='+hiding);}});
+  assert.deepEqual(lines,[['「わたしはアヤメちゃん」','アヤメ',false],['窓の外は雨だ。','',false],['「誰だ？」','蓮',false]],'hiding='+hiding);}});
 
-test('profile: hide.nameChannel is null by default (the reader fallback) and Ciel declares its bracketed names',()=>{
+test('profile: hide.nameChannel is null by default and Ciel declares its bracketed names',()=>{
  assert.equal(Profiles.profileFor({}).hide.nameChannel,null);
  for(const e of ['kirikiri','nexas','artemis','catsystem2','cmvs','yuris']){const h=Profiles.profileFor({engine:e}).hide;assert.equal(h.nameChannel,null,e+': not declared yet, unchanged');assert.equal(h.nameBrackets,null);}
  assert.equal(Profiles.engineId('Ciel'),'ciel');const c=Profiles.profileFor({engine:'ciel'}).hide;assert.equal(c.nameChannel,'inline');assert.equal(c.nameBrackets,'【】');});
@@ -89,7 +132,8 @@ test('Ciel: the selected Ciel hook stream gives an unknown game the Ciel profile
  assert.equal(h.profile.engine,'ciel');assert.equal(h.bridgeProfile().nameBrackets,'【】','the GDI hide leaves the bracketed name to the plate');
  h.enabled=true;h.route='custom';assert.equal(h.speakerPlate('美咲'),false,'the game keeps its name plate: no second one from the reader');
  const k=Object.create(HookNative.prototype);k.profile=Profiles.profileFor({engine:'kirikiri'});k.enabled=true;k.route='custom';
- assert.equal(k.bridgeProfile().nameBrackets,undefined,'another engine: unchanged');assert.equal(k.speakerPlate('美咲'),true,'another engine: the reader shows the speaker');});
+ assert.equal(k.bridgeProfile().nameBrackets,undefined,'another engine: unchanged');assert.equal(k.speakerPlate('美咲'),false);
+ k.preferences=h.preferences={hookHideNames:true};assert.equal(k.speakerPlate('美咲'),true);assert.equal(h.speakerPlate('美咲'),false);});
 
 /* ---- the plate in the real reader page ---- */
 const {startEdge}=require('./library-views-perf.cjs');
@@ -176,6 +220,16 @@ test('reader: the plate shows the speaker just above the line in the line\'s col
    await shot('utage-'+seq);
   }
   assert.deepEqual(inks,[['夢羽','rgb(228, 73, 137)',['rgb(228, 73, 137)']],['古賀','rgb(240, 80, 0)',['rgb(240, 80, 0)']]]);
+  // A synthetic game plate under the actual reader. The default response
+  // comes from HookNative, including the flag under test.
+  const r=rig('kirikiri',true),line='「明日もここで会おう」';
+  r.step({t:5000,line:'【葵】'+line});
+  await cdp.evaluate("(()=>{const n=document.createElement('div');n.textContent='葵';n.style.cssText='position:fixed;left:255px;top:444px;font:26px serif;color:white;background:#573749;border:1px solid #e6abb5;padding:4px 36px;border-radius:5px;pointer-events:none';document.body.prepend(n)})()");
+  await say({...r.h.state,hookSequence:9,hookUseSpeakerColors:false,hookSourceColors:[]});
+  await waitFor(cdp,"[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(g=>g.textContent).join('')==="+JSON.stringify(line));
+  await sleep(300);
+  await shot('default-name');
+  assert.equal((await plate()).name,'','no duplicate plate above the clickable body');
   await cdp.evaluate(`window.__megulitChinese.galStatus({type:'gameClosed',hookSource:null})`);await sleep(200);
   assert.equal(await cdp.evaluate(`document.querySelectorAll('.mg-speaker-plate').length`),0,'a closed game removes it');
  }finally{await cdp?.stop().catch(()=>{});await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true});}});

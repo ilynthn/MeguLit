@@ -54,7 +54,7 @@ test('Siglus 引擎层默认不开：键是 0，所有 Siglus 游戏的设置和
  assert.doesNotMatch(read('core/profiles/engines/siglus.cjs'),/sourceHide:/);
  const {hook,text}=hookIn(t,siglus());hook.enabled=true;hook.ownTextFn=()=>true;hook.syncSourceHide();hook.drawSync();await wait(120);
  assert.equal(text(),null,'隐藏开着、阅读层在原位画：没开键就不写控制文件，原生一侧不装画字钩子');
- assert.equal(hook.speakerPlate('朋也'),hook.enabled===true&&hook.route!=='embed','名牌规则和 base 一样');
+ assert.equal(hook.speakerPlate('朋也'),false,'普通隐藏时仍由游戏画名牌');
 });
 
 test('选项和回想页只有 MeguLit 画得出来时才隐藏：阅读层不在游戏原位画字、或读不到游戏画面尺寸时只隐藏正文和名字',async t=>{
@@ -127,7 +127,7 @@ test('名字也由引擎层隐藏时（位 2），写回路线上也由 MeguLit 
  /* 「名字牌也换成 MeguLit 的字」关着（默认）：内核把名字位清掉、游戏自己画名字，阅读层不再画名牌，不会两个名字（统筹 #2025 合并前复核） */
  hook.preferences={...hook.preferences,hookHideNames:false};
  assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),false,'开关关：游戏画名字，阅读层不叠名牌');
- assert.equal(plate(other(),'custom'),true,'开关关时非写回路线也不变');
+ assert.equal(plate(other(),'custom'),false,'开关关时普通隐藏路线也交给游戏画名牌');
  hook.preferences={...hook.preferences,hookHideNames:true};
  assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),true,'开关开：按原逻辑由名牌接替');
 });

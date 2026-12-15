@@ -385,9 +385,8 @@ namespace MeguLitGuest
       h.beside = Span(), h.besideOrig.clear(), h.besideRestored = false;
       return true;
     }
-    // After Read: a second string the same call draws beside the line and no hook reads (a speaker name). It is hidden
-    // whenever the line is, and put back with it. `name` receives its bytes as the game wrote them, for the caller to send on
-    // a stream of its own. False: nothing there.
+    // Only Yuzu's two-argument setter supplies a second string. Always
+    // report its metadata, even when the game draws its own plate.
     bool Beside(DWORD thread, uint32_t hook, const Span &s, Bytes *name = nullptr)
     {
       Bytes text;
@@ -396,7 +395,13 @@ namespace MeguLitGuest
         return false;
       if (name)
         *name = text;
+      const bool replace = MeguLitYuzu::ReplaceName();
       std::lock_guard<std::mutex> g(lock);
+      if (!replace)
+      {
+        if (mine) kept.erase(s.p); // Original already restored a previously replaced plate.
+        return true;
+      }
       auto it = hits.find(thread);
       if (it != hits.end() && it->second.hook == hook)
         it->second.beside = s, it->second.besideOrig = text, it->second.besideRestored = mine;

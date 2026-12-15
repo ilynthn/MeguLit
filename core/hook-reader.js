@@ -3,11 +3,10 @@
  'use strict';if(!document.documentElement||!window.__megulitChinese?.galStatus){document.addEventListener('DOMContentLoaded',installHookReader,{once:true});return;}const b=window.__megulitChinese;if(b.hookReader)return;b.hookReader=true;if(!b.islandPage)window.MeguLitIslandPage?.install(window);let root,text='',active=false,recovering=false,sequence=0;
  window.MeguLitTypewriter?.bindBridge(b);
  // Speaker metadata belongs in LOG; the reading overlay and its character indexes contain only dialogue.
- b.splitDialogue=src=>{const value=String(src||''),trimmed=value.trim();
-  let m=/^【([^【】\r\n]{1,40})】\s*([「『][\s\S]*)$/.exec(trimmed);if(m)return {name:m[1].trim(),text:m[2]};
-  const lines=trimmed.split(/\r?\n/);if(lines.length>=2&&lines[0].length<=12&&!/[「『（(。、]/.test(lines[0])&&/^[「『（(]/.test(lines[1].trim()))return {name:lines[0].trim(),text:lines.slice(1).join('\n').trim()};
-  m=/^([^\s「『（(]{1,10})([「『][\s\S]*[」』])$/.exec(trimmed);if(m)return {name:m[1],text:m[2]};
-  return {name:'',text:value};};
+ b.splitDialogue=(src,message)=>({
+  name:message?.hookSpeaker||'',text:String(src||''),
+  ...(message?.hookScriptReading&&message.hookScriptFields?.text===src&&{scriptReading:true})
+ });
  // Games that put several lines on one page (ISLAND) report per line whether it joins the page (hookPage, from the
  // engine draw hook, a few ms after the text). The page's earlier lines stay above the current one until the game
  // turns the page. A new line waits up to 150 ms for that report so the earlier lines never flash away and back.
@@ -30,7 +29,7 @@
   if(m.type==='gameClosed'||m.hookSource===null){document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
   if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(engine)resetPage();engine=m.hookSourceEngine;}
-  if(typeof m.hookSource==='string'){const next=b.splitDialogue(m.hookSource).text,old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;text=next;
+  if(typeof m.hookSource==='string'){const next=b.splitDialogue(m.hookSource,m).text,old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;text=next;
    if(sequence!==oldSequence){if(pending)decide(false);const key=/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?token(next):null,report=key!==null?reports.get(key):early&&Date.now()-early.at<300?early:null;early=null;
     if(report&&Date.now()-report.at<5000){if(key!==null)reports.delete(key);page=report.same&&old?page.concat(old):[];}
     else if((/^(?:cs2|krkr|renpy|ocr)$/.test(engine)||Date.now()-pageEngineAt<10*60*1000)&&next){pending={page,previous:old,token:key,timer:setTimeout(()=>decide(false),/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?1200:150)};return;}else page=[];}}
