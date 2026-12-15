@@ -122,7 +122,7 @@ function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(
    if(m.type==='dialog')dialog(m.what,'');
    else if(m.type==='init'){ladder.record.inject={ok:m.ok===true,why:String(m.why||''),bits:bits()};if(m.ok!==true)ladder.drop('inputctl',String(m.why||'init failed'));}
    else if(m.type==='error'||m.type==='done'&&m.ok===false)err(String(m.cmd||'')+': '+String(m.why||''));});
-  write('hwnd '+String(res.window?.hwnd||0));};
+  write('hwnd '+String(res.window?.hwnd||0));if(res.desktop)write('desk '+res.desktop);};
  const via=(level,a)=>{ladder.sent(level);if(level==='post')return post(a);start();
   if(level==='inputctl'&&!inited){inited=true;write('init '+(res.pid|0)+' '+String(res.window?.hwnd||0)+' '+bits()+' '+dir);}
   const cmd=a.do==='keydown'?'down':a.do==='keyup'?'up':a.do;write((level==='inputctl'?'shim ':'fg ')+cmd+' '+(a.x!=null?(a.x|0)+' '+(a.y|0):(a.vk|0).toString(16)));};
@@ -242,7 +242,7 @@ function runOne(opts,deps={}){const {root='',exe,runDir,budgetMs=360000,profile=
    catch(e){res.errors.push('hook '+String(e?.message||e).slice(0,100));}};
   createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}
    switch(m.type){
-    case 'started':res.pid=m.pid|0;started=String(m.started||'');break;
+    case 'started':res.pid=m.pid|0;started=String(m.started||'');/* 2026-12-15 the desktop the game is on: services/cold-input.ps1 posts from a thread set to it */res.desktop=String(m.desktop||'');break;
     case 'window':res.window={hwnd:String(m.hwnd||''),w:m.w|0,h:m.h|0};
      /* started through Locale Emulator: the window's owner is the game, the started pid was LEProc (the hook goes to the game) */
      if(!hooks&&m.pid>0&&(m.pid|0)!==res.pid){res.launcherPid=res.pid;res.pid=m.pid|0;if(m.started)started=String(m.started);}
