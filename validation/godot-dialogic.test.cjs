@@ -42,6 +42,23 @@ test('Godot ignores encrypted, truncated and media-only packs',t=>{
  }
 });
 
+test('GDPC retains valid timelines without inventing speakers from unavailable character data',t=>{
+ const dir=folder(t),file=path.join(dir,'story.pck');
+ for(const resource of [['project.binary','broken'],['Hero.dch','hidden',1]]){
+  fs.writeFileSync(file,pack(2,[['intro.dtl','Hero: [b]霧[/b]の中。'],resource]));
+  const [s]=sc.read('godot-dialogic',dir);
+  assert.deepEqual(s?.lines,['霧の中。']);assert.equal(s.who,undefined);
+ }
+});
+
+test('Godot rebuilds indexes that cached unparsed GDPC text',t=>{
+ const dir=folder(t),file=path.join(dir,'story.pck');
+ fs.writeFileSync(file,pack(2,[['intro.dtl','[b]ただいま！[/b]']]));
+ const stat=require('../services/original-engines/file-key.cjs').stat(file);
+ const old=require('node:crypto').createHash('sha256').update('godot-dialogic\nstory.pck|'+stat).digest('hex');
+ assert.notEqual(sc.fingerprint('godot-dialogic',dir),old);
+});
+
 test('Dialogic discovers loose timelines in an application and indexes only visible story text',t=>{
  const dir=folder(t),put=(n,s)=>fs.writeFileSync(path.join(dir,n),s);
  const app='config_version=5\n[application]\nrun/main_scene="res://main.tscn"\n';

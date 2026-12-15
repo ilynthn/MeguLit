@@ -76,19 +76,38 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
 function edgePath(){for(const p of [process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'])if(p&&fs.existsSync(p))return p;throw Error('EDGE_NOT_FOUND');}
 const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
-async function startEdge(profile){checkLayoutProfile(profile);const child=launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
+function launchEdge(profile){
+ checkLayoutProfile(profile);
+ return launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
   '--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--disable-component-update','--disable-sync','--disable-default-apps','--mute-audio',
   /* the GitHub Windows runner has animation effects off (Edge: prefers-reduced-motion: reduce); every test sees the same motion as a
      developer desk, and one that wants reduce sets it with Emulation.setEmulatedMedia */
   '--force-prefers-no-reduced-motion','about:blank'],profile);
+}
+async function startEdge(profile){
  /* 2026-11-19 (CI of v1.4.17, and 11-17): DevToolsActivePort read while Edge was still writing it threw EBUSY; the caller had no
     handle yet, so nothing stopped Edge and the test file never exited (the job sat until its 30-minute limit). The file is read
     until it holds a port, and any failure before the handle is returned ends Edge. */
- try{return await connect(child,profile);}catch(e){await stopLayoutProcess(child);throw e;}}
+ for(let attempt=1;;attempt++){
+  const child=launchEdge(profile);
+  try{return await connect(child,profile);}catch(e){
+   await stopLayoutProcess(child);
+   /* Edge also chooses a dynamic port for DevTools. Node fetch rejects a restricted one
+      before sending /json/list. Retry only this allocation, never a failed test or page. */
+   if(!e.restrictedPort||attempt>=3)throw e;
+   const file=path.join(profile,'DevToolsActivePort');
+   try{
+    if(fs.readFileSync(file,'utf8').split(/\r?\n/)[0].trim()!==e.restrictedPort)throw Error('EDGE_PROFILE_ALREADY_HAS_DEBUG_PORT');
+    fs.unlinkSync(file);
+   }catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+ }
+}
 async function connect(child,profile){
  const portFile=path.join(profile,'DevToolsActivePort');let port='';/* Edge that is still starting is waited for (up to 60 s on a runner); a launcher that exited may still have started Edge (it hands over and exits, and layout-browser-stop.test.cjs pins that), so after the exit the file gets 3 s more and then the wait ends (MEGULIT_EDGE pointing at node never writes it) */
  let exitedAt=0;for(let i=0;i<(SLOW_RUNNER?600:150)&&!port;i++){if(child.exitCode!=null||child.signalCode!=null){exitedAt||=Date.now();if(Date.now()-exitedAt>3000)break;}try{port=(fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0]||'').trim();}catch{}if(!/^\d+$/.test(port)){port='';await sleep(100);}}
  if(!port)throw Error('EDGE_NO_PORT');
+ if(restrictedWebPorts.has(Number(port)))throw Object.assign(Error('EDGE_RESTRICTED_PORT '+port),{restrictedPort:port});
   /* EDGE_NO_PAGE has happened with 30+ browser tests running together, also with this wait raised to 15 s; the cause is not known yet:
     say what the DevTools list held last (or why it could not be read) and whether Edge was still running */
  let target,seen='';for(let i=0;i<50&&!target;i++){const list=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(e=>{seen=String(e?.cause?.code||e?.message||e);return [];});
@@ -108,7 +127,7 @@ async function connect(child,profile){
     so nothing above ended the wait before CDP_MS (150 s on a runner, past most tests' own limit). */
  events.on('Inspector.targetCrashed',()=>fail(Error('CDP_TARGET_CRASHED')));
  const send=(method,params={},ms=CDP_MS)=>new Promise((res,rej)=>{const id=next++,t=setTimeout(()=>{if(waits.delete(id))rej(Error('CDP_TIMEOUT '+method));},ms);
-  waits.set(id,[v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);}]);try{ws.send(JSON.stringify({id,method,params}));}catch(e){waits.delete(id);clearTimeout(t);rej(e);}});
+  waits.set(id,[v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);},method,Date.now()]);try{ws.send(JSON.stringify({id,method,params}));}catch(e){waits.delete(id);clearTimeout(t);rej(e);}});
  /* 2026-12-08 (CI shard 3 of #2072, profile-avatar-dialog.test.cjs): import() reported only "Failed to fetch dynamically
     imported module: .../profile-page.js". Chromium gives that same text for a 404, a 500, a reset connection, a cut-off body
     or a wrong MIME type on any module in the graph, so the failure could not be traced. The page logs which resource failed
@@ -118,7 +137,9 @@ async function connect(child,profile){
   if(r.exceptionDetails){const logged=pageErrors.slice(from);throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text)+(logged.length?' | page errors: '+logged.join(' ; '):''));}return r.result.value;};
  const stop=stopLayoutBrowser(ws,child);
  try{await send('Page.enable');await send('Runtime.enable');await send('Log.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
- const api={send,evaluate,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
+ /* the calls still unanswered, oldest first, with how long each has waited: a test about to run out of time can say where */
+ const pending=()=>[...waits.values()].map(w=>({method:w[2],ms:Date.now()-w[3]}));
+ const api={send,evaluate,pending,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
 
 
 /* tiny PNG writer: a vertical two-colour gradient cover */
@@ -143,7 +164,7 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const temp=fs.mkdtempSy
  const web=await startWeb(service),port=web.address().port,cdp=await startEdge(path.join(temp,'edge'));const report={rounds:[]};
  try{await openAppPage(cdp, 'home', `http://127.0.0.1:${port}/#%7B%7D`);
   await sleep(2000);
-  await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});localStorage.setItem('megulit-library-view','tracks');const st=document.createElement('style');st.textContent='.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}';document.head.append(st);return 1;})()`);
+  await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','tracks');const st=document.createElement('style');st.textContent='.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}';document.head.append(st);return 1;})()`);
   await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate('library');return 1;})()`);await sleep(3000);
   const shoot=async name=>{const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(OUT,name+'.png'),Buffer.from(r.data,'base64'));};
   await shoot('settled-'+await cdp.evaluate(VIEW));

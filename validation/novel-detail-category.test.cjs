@@ -36,16 +36,29 @@ ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
 <script type="module" src="/test.mjs"></script>`;
 const js = `import { mountNovel } from '/novel-page.js';
 const books = ${JSON.stringify(books)};
+books.pair = { ...books.novel, id: 'pair', title: '恋する寄生虫', author: '三秋縋', online: null, localInfo: { title: '恋する寄生虫' } };
 window.saved = [];
 window.mountDetail = async (id, locale) => {
   const book = structuredClone(books[id]);
+  if (id === 'pair' && locale !== 'zh') book.onlineSources = { 'bilibili-manga': { recordId: 1, score: 8 } };
+  let partner;
   const api = async (action, values) => {
+    if (action === 'novel_edition_candidates') return { books: [
+      { id: 'zh', title: '恋爱寄生虫', author: '三秋缒', languages: 'zh', format: 'epub' },
+      { id: 'second', title: '三日间的幸福', author: '三秋缒', languages: 'zh', format: 'txt' }
+    ] };
+    if (action === 'novel_edition_pair') {
+      window.saved.push(values);
+      partner = values.partnerId;
+      return {};
+    }
     if (action === 'novel_category_save') {
       window.saved.push(values);
       return { classification: { ...book.classification, kind: values.kind || books[id].classification.kind, manual: values.kind,
         source: values.kind ? 'manual' : books[id].classification.source, sub: values.kind && values.kind !== books[id].classification.kind ? '' : books[id].classification.sub } };
     }
-    return action === 'novel_shelf' ? { books: [book], categoryLabels: book.categoryLabels } : action === 'novel_detail' ? { book } : {};
+    return action === 'novel_shelf' ? { books: [book], categoryLabels: book.categoryLabels } : action === 'novel_detail'
+      ? { book, canPair: book.format === 'epub', editions: partner ? [book, { id: partner, title: '恋爱寄生虫', languages: 'zh', format: 'epub' }] : [book] } : {};
   };
   window.disposeNovel?.();
   window.disposeNovel = await mountNovel(document.querySelector('#main'),
@@ -60,11 +73,18 @@ const READ = `(() => {
     author: text('.nv-detail-author')[0], lead: text('[data-nv-category-lead] span'),
     facts: Object.fromEntries([...detail.querySelectorAll('[data-nv-fact]')].map(row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent])),
     tags: text('[data-nv-category-tags] span'), options: text('[data-nv-category-kind] option'), note: text('[data-nv-category-note]')[0],
+    /* the head's banner reaches the window's edges on purpose; closed menus and the hidden compact bar are not shown */
     outside: [...detail.querySelectorAll('*')].filter(element => {
+      if (element.closest('.dh-banner, .dh-pop, .dh-sticky')) return false;
       const rect = element.getBoundingClientRect();
       return rect.width && (rect.left < frame.left - 1 || rect.right > frame.left + main.clientWidth + 1);
     }).map(element => element.className || element.tagName),
-    categoryAboveActions: detail.querySelector('[data-nv-category]').getBoundingClientRect().bottom <= detail.querySelector('.nv-detail-actions').getBoundingClientRect().top + 1
+    /* 2026-12-14 the facts are numbers in the head's action bar (detail-head.js): they and the category line never sit on a button */
+    categoryClear: (() => {
+      const buttons = [...detail.querySelectorAll('.dh-bar :is(.dh-primary-group, .dh-secondary, .dh-ico)')].map(element => element.getBoundingClientRect());
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return [...detail.querySelectorAll('[data-nv-fact], [data-nv-category-lead]')].every(element => buttons.every(button => !hit(element.getBoundingClientRect(), button)));
+    })()
   };
 })()`;
 
@@ -124,7 +144,7 @@ test('书籍详情页：漫画显示卷数和作画，小说显示书系和插�
       const layout = await mount(id);
       if (width === 1280) await shoot(`detail-${id}-1280x720`);
       assert.deepEqual(layout.outside, [], `${width}x${height} ${id} 没有内容超出页面宽度`);
-      assert.equal(layout.categoryAboveActions, true, `${width}x${height} ${id} 分类信息排在按钮上面，不和按钮重叠`);
+      assert.equal(layout.categoryClear, true, `${width}x${height} ${id} 分类信息不和按钮重叠`);
     }
   }
 
@@ -138,4 +158,25 @@ test('书籍详情页：漫画显示卷数和作画，小说显示书系和插�
   assert.deepEqual((await mount('comic', 'ja')).facts, { 作画: '佐藤', 巻数: '全13巻', 連載: 'モーニング' });
   assert.deepEqual((await mount('novel', 'en')).facts, { Imprint: '電撃文庫', Illustration: '白井', Volumes: '8' });
   assert.deepEqual((await mount('novel', 'en')).lead, ['Novels', 'Light novels', 'Ongoing']);
+
+  await mount('pair');
+  const click = selector => browser.evaluate(`document.querySelector('${selector}').click()`);
+  await click('.nv-reception-more > summary');
+  assert.equal(await browser.evaluate('document.querySelector("[data-nv-pair]")?.textContent || ""'), '与另一本配对');
+  await click('[data-nv-pair]');
+  await waitForReader(browser, 'document.querySelectorAll("[data-nv-partner]").length === 2');
+  await browser.evaluate('(() => { const q = document.querySelector("[data-nv-pair-query]"); q.value = "寄生虫"; q.dispatchEvent(new Event("input")); })()');
+  assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("[data-nv-partner]")].map(b => b.dataset.nvPartner)'), ['zh']);
+  await click('[data-nv-partner]');
+  await waitForReader(browser, 'document.querySelector("[data-nv-edition]")?.options.length === 2');
+  await click('.nv-reception-more > summary');
+  await click('[data-nv-unpair]');
+  await waitForReader(browser, '!!document.querySelector("[data-nv-pair]") && !document.querySelector("[data-nv-edition]")');
+  assert.deepEqual(await browser.evaluate('saved.slice(-2)'), [{ id: 'pair', partnerId: 'zh' }, { id: 'pair', partnerId: null }]);
+  for (const [locale, label] of [['en', 'Pair with another book'], ['ja', '別の本とペアにする']]) {
+    await mount('pair', locale);
+    await click('.nv-reception-more > summary');
+    assert.equal(await browser.evaluate('document.querySelector("[data-nv-pair]").textContent'), label);
+    assert.equal(await browser.evaluate('!!document.querySelector("[data-nv-manga-link]")'), false);
+  }
 });

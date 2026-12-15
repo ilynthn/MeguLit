@@ -20,5 +20,7 @@
     "cover":"https://image.kungal.iloveren.link/",
     "intervalMs":1000
   },
-  {"id":"otoame","hosts":["otoame.top","www.otoame.top"],"browserOnly":true,"archivePassword":"otoame"}
+  {"id":"touchgal","hosts":["www.touchgal.us","touchgal.us","touchgal.ink","touchgal.net","www.touchgal.pro","touchgal.pro"],"driver":"browser","rules":"kun-next"},
+  {"id":"kungal","hosts":["www.kungal.com","kungal.com","www.kungal.org","kungal.org"],"driver":"browser","rules":"kungal"},
+  {"id":"otoame","hosts":["www.otoame.top","otoame.top"],"driver":"browser","rules":"kun-next","overrides":{"list":"/otomegame"},"archivePassword":"otoame"}
 ]

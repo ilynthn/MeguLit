@@ -32,7 +32,27 @@ const keptList=(names,total,more)=>names.slice(0,3).join('、')+(total>3?more(to
 WORDS.zh.kept=(names,total)=>'汉化补丁把日文原件留在了游戏目录里（'+keptList(names,total,n=>' 等 '+n+' 个')+'）。点「恢复日文」就能换回日文，随时可以还原';
 WORDS.en.kept=(names,total)=>'The translation patch kept the Japanese files in the game folder ('+keptList(names,total,n=>' and '+(n-3)+' more').replaceAll('、',', ')+'). Choose Restore Japanese to put them back; undo any time';
 WORDS.ja.kept=(names,total)=>'中国語パッチが日本語の元ファイルをゲームフォルダーに残しています（'+keptList(names,total,n=>' など '+n+' 個')+'）。「日本語に戻す」で日本語に戻せます。いつでも元に戻せます';
+/* 2026-12-14 (owner: 恢复日文 needs a real progress bar and an idea of how long; the window must not lock) */
+const human=(bytes,locale)=>{const u=['B','KB','MB','GB','TB'];let i=0,v=bytes;while(v>=1024&&i<4){v/=1024;i++;}return v.toLocaleString(locale==='en'?'en-US':locale==='ja'?'ja-JP':'zh-CN',{maximumFractionDigits:i>=3?1:0})+' '+u[i];};
+Object.assign(WORDS.zh,{applying:'正在恢复日文。可以关掉这个窗口，恢复会在后台继续，完成后会提示',undoing:'正在还原。可以关掉这个窗口，还原会在后台继续，完成后会提示',
+ phases:{prepare:'准备中',check:'正在比对文件',copy:'正在换回日文文件',verify:'正在校验',pair:'正在建立零延迟翻译',write:'正在写入',starting:'准备中',queued:'排队中'},files:(d,t)=>d+' / '+t+' 个文件',
+ eta:x=>'约剩 '+x,seconds:n=>n+' 秒',minutes:n=>n+' 分钟',hours:n=>n+' 小时',estimate:(size,x)=>'要处理约 '+size+'，预计 '+x+'左右',quick:'预计几秒就好'});
+Object.assign(WORDS.en,{applying:'Restoring Japanese. You can close this window: the restore carries on in the background and you will be told when it is done',undoing:'Undoing. You can close this window: it carries on in the background and you will be told when it is done',
+ phases:{prepare:'Preparing',check:'Comparing files',copy:'Putting the Japanese files back',verify:'Checking',pair:'Building zero-latency translation',write:'Writing',starting:'Preparing',queued:'Queued'},files:(d,t)=>d+' / '+t+' files',
+ eta:x=>'about '+x+' left',seconds:n=>n+' s',minutes:n=>n+' min',hours:n=>n+' h',estimate:(size,x)=>'About '+size+' to process, roughly '+x,quick:'This takes a few seconds'});
+Object.assign(WORDS.ja,{applying:'日本語に戻しています。このウィンドウは閉じても大丈夫です。処理はバックグラウンドで続き、終わったらお知らせします',undoing:'元に戻しています。このウィンドウは閉じても大丈夫です。処理はバックグラウンドで続き、終わったらお知らせします',
+ phases:{prepare:'準備中',check:'ファイルを照合中',copy:'日本語のファイルに戻しています',verify:'検証中',pair:'ゼロ遅延翻訳を作成中',write:'書き込み中',starting:'準備中',queued:'待機中'},files:(d,t)=>d+' / '+t+' ファイル',
+ eta:x=>'残り約 '+x,seconds:n=>n+' 秒',minutes:n=>n+' 分',hours:n=>n+' 時間',estimate:(size,x)=>'約 '+size+' を処理します。目安は '+x+' ほどです',quick:'数秒で終わります'});
 export const originalScanWords=locale=>WORDS[locale]||WORDS.zh;
+/* seconds as words: under a minute in seconds (rounded up to 5), then minutes, then hours */
+export function durationWords(seconds,locale='zh'){const t=originalScanWords(locale);if(!Number.isFinite(seconds)||seconds<0)return '';
+ if(seconds<60)return t.seconds(Math.max(5,Math.ceil(seconds/5)*5));if(seconds<3600)return t.minutes(Math.ceil(seconds/60));return t.hours(Math.round(seconds/360)/10);}
+/* Before a restore starts: the bytes it reads and writes (each file hashed, copied, hashed again) at a rate a hard disk still
+   keeps with a cold cache. Measured 2026-12-14 on a hard disk: 4.5 GB of such work in 3.6 s with the files cached, so this
+   errs long; during the restore the time left comes from the measured rate instead. */
+export const RESTORE_BYTES_PER_SECOND=150*1024*1024;
+export function restoreEstimate(bytes,locale='zh'){const t=originalScanWords(locale);if(!Number.isSafeInteger(bytes)||bytes<=0)return '';
+ const seconds=bytes/RESTORE_BYTES_PER_SECOND;return seconds<5?t.quick:t.estimate(human(bytes,locale),durationWords(seconds,locale));}
 const count=value=>Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
 const byteCount=value=>Number.isSafeInteger(value)&&value>=0;
 const DIAGNOSTIC_STATES=new Set(['read-only','no-japanese','detected','unknown']);
@@ -70,6 +90,9 @@ export function originalScanPresentation(state={},locale='zh'){
  const reportStatus=phase==='preview'&&valid?(diagnostic&&p.kept?.length?t.kept(p.kept,p.keptTotal):[diagnostic?t.diagnostic[p.state]:status,p.engine].filter(Boolean).join(' · ')):status;
  const progress=state.progress;
  const knownProgress=!!progress&&count(progress.done)&&count(progress.total)&&progress.total>0&&progress.done<=progress.total;
+ const knownBytes=!!progress&&byteCount(progress.bytes)&&byteCount(progress.totalBytes)&&progress.totalBytes>0&&progress.bytes<=progress.totalBytes;
+ const etaText=progress&&Number.isFinite(progress.eta)&&progress.eta>=0?t.eta(durationWords(progress.eta,locale)):'';
+ const workText=[knownBytes?human(progress.bytes,locale)+' / '+human(progress.totalBytes,locale):'',knownProgress?t.files(progress.done,progress.total):'',etaText].filter(Boolean);
  return {phase,lead:t.lead,status:phase==='error'?(state.pendingJob&&state.error==='EMBEDDED_REQUEST_LIMIT'?t.capacityPending:t.errors[ERROR_ALIASES[state.error]||state.error]||t.unknown):phase==='idle'&&!hasGame?t.pick:phase==='applying'&&state.operation==='undo'?t.undoing:reportStatus,
   showCounts:showResult&&(!diagnostic||p.state==='read-only'),showSources:showResult&&!!p.sources?.length,counts:valid?[p.japanese,p.local,p.missing]:[],
   localLabel:diagnostic?t.diagnosticTranslations:t.local,
@@ -78,12 +101,12 @@ export function originalScanPresentation(state={},locale='zh'){
   cancelPending:phase==='cancelling',showRestore:phase==='preview'&&!diagnostic,canRestore:hasGame&&ready&&phase==='preview',
   showConfirm:phase==='confirm',canConfirm:hasGame&&ready&&phase==='confirm',
   blockedNote:phase==='preview'&&(diagnostic?p.partial:!ready)?(diagnostic?t.partial:valid&&p.local===0?t.noLocal:t.notReady):'',
-  progressVisible:['scanning','cancelling','applying'].includes(phase),progressValue:knownProgress?Math.floor(progress.done*100/progress.total):null,
-  progressText:knownProgress?progress.done.toLocaleString(locale)+' / '+progress.total.toLocaleString(locale):progress&&(progress.file||byteCount(progress.bytes))?[progress.file?.split(/[/\\]/).pop(),byteCount(progress.bytes)?progress.bytes.toLocaleString(locale)+' B':''].filter(Boolean).join(' · '):t.wait,
+  progressVisible:['scanning','cancelling','applying'].includes(phase),progressValue:knownBytes?Math.floor(progress.bytes*100/progress.totalBytes):knownProgress?Math.floor(progress.done*100/progress.total):null,
+  progressText:workText.length?[t.phases?.[progress.phase]||'',...workText].filter(Boolean).join(' · '):progress&&(progress.file||byteCount(progress.bytes))?[progress.file?.split(/[/\\]/).pop(),byteCount(progress.bytes)?progress.bytes.toLocaleString(locale)+' B':''].filter(Boolean).join(' · '):phase==='applying'&&t.phases?.[progress?.phase]?t.phases[progress.phase]+'…':t.wait,
   closeAllowed:phase!=='applying'&&!(writing&&state.pendingJob)};
 }
 
-export function createOriginalScanController({api,recoverJob,makeRequestId=()=>globalThis.crypto.randomUUID(),onChange=()=>{},onApplied=()=>{},onRefreshError=()=>{},schedule=setTimeout,unschedule=clearTimeout,pollMs=400}={}){
+export function createOriginalScanController({api,recoverJob,makeRequestId=()=>globalThis.crypto.randomUUID(),onChange=()=>{},onApplied=()=>{},onRefreshError=()=>{},schedule=setTimeout,unschedule=clearTimeout,pollMs=400,now=()=>Date.now()}={}){
  if(typeof api!=='function'||recoverJob!==undefined&&typeof recoverJob!=='function'||!Number.isInteger(pollMs)||pollMs<300||pollMs>500)throw Error('ORIGINAL_SCAN_OPTIONS');
  let state=Object.freeze({phase:'idle',gameId:'',preview:null,progress:null,error:'',pendingJob:false,operation:'',cancellable:false});
  let current=null,serial=0,disposed=false,cleanupIncomplete=false;
@@ -108,7 +131,8 @@ export function createOriginalScanController({api,recoverJob,makeRequestId=()=>g
   if(disposed){if(++c.cleanupFailures<3)queue(c);else{cleanupIncomplete=true;current=null;c.resolveCleanup(false);c.reject(Error('ORIGINAL_SCAN_CLEANUP_INCOMPLETE'));onRefreshError('ORIGINAL_SCAN_CLEANUP_INCOMPLETE');}}
  }
  function legacyResult(operation,result){
-  return result&&typeof result==='object'&&!Array.isArray(result)&&(operation==='undo'?count(result.restored)&&Array.isArray(result.skipped):count(result.applied)&&count(result.cells));
+  /* an import from a Japanese original (jp_import_apply) answers with the files it imported */
+  return result&&typeof result==='object'&&!Array.isArray(result)&&(operation==='undo'?count(result.restored)&&Array.isArray(result.skipped):count(result.applied)&&count(result.cells)||count(result.imported));
  }
  function accept(c,dto){
   if(!active(c))return;
@@ -144,7 +168,13 @@ export function createOriginalScanController({api,recoverJob,makeRequestId=()=>g
    if(!r||typeof r!=='object'||(c.operation==='restore'&&(!count(r.applied)||!count(r.cells)||r.patch!==true||r.localIndex!==true))||(c.operation==='undo'&&(!count(r.restored)||!Array.isArray(r.skipped))))throw Error('ORIGINAL_SCAN_PROTOCOL');
    finish(c,{phase:c.operation==='restore'?'applied':'idle',result:r,preview:c.operation==='restore'?state.preview:null});return;
   }
-  const p=dto.progress,progress=p&&typeof p==='object'?Object.freeze({phase:typeof p.phase==='string'?p.phase.slice(0,80):'',file:typeof p.file==='string'?p.file.slice(0,4096):'',...(byteCount(p.bytes)?{bytes:p.bytes}:{})}):null;
+  const p=dto.progress,work={};if(p&&typeof p==='object')for(const key of ['done','total','bytes','totalBytes'])if(byteCount(p[key]))work[key]=p[key];
+  /* remaining time from the rate since this phase began here; none until two seconds of real work have been seen */
+  if(p&&typeof p==='object'){const at=now(),amount=byteCount(work.totalBytes)&&work.totalBytes>0&&byteCount(work.bytes)?'bytes':count(work.total)&&work.total>0&&count(work.done)?'done':'';
+   if(!c.rate||c.rate.phase!==p.phase||c.rate.amount!==amount)c.rate={phase:p.phase,amount,at,from:amount?work[amount]:0};
+   const seconds=(at-c.rate.at)/1000,moved=amount?work[amount]-c.rate.from:0,left=amount==='bytes'?work.totalBytes-work.bytes:amount==='done'?work.total-work.done:0;
+   if(amount&&seconds>=2&&moved>0)work.eta=Math.ceil(left/(moved/seconds));}
+  const progress=p&&typeof p==='object'?Object.freeze({phase:typeof p.phase==='string'?p.phase.slice(0,80):'',file:typeof p.file==='string'?p.file.slice(0,4096):'',...work}):null;
   c.cancellable=dto.cancellable&&p?.cancellable!==false;
   publish({phase:c.operation==='scan'?(c.cancelRequested||dto.state==='cancelling'?'cancelling':'scanning'):'applying',progress,pendingJob:true,cancellable:c.cancellable,recoverable:true,error:''});
   if(c.cancelRequested&&c.cancellable&&!c.cancelSent){c.cancelSent=true;void call(c,'jp_restore_scan_cancel',{id:c.id,jobId:c.jobId});}else queue(c);
@@ -171,13 +201,28 @@ export function createOriginalScanController({api,recoverJob,makeRequestId=()=>g
   requestRestore(){if(disposed||current||!originalScanPresentation(state).canRestore)return false;publish({phase:'confirm'});return true;},
   back(){if(disposed||current||state.phase!=='confirm')return false;publish({phase:'preview'});return true;},
   confirm(){if(disposed||current||!originalScanPresentation(state).canConfirm||!state.preview?.scanToken)return Promise.resolve(false);return begin('restore','jp_restore_apply',{id:state.gameId,embedded:true,scanToken:state.preview.scanToken},{notifyApplied:true});},
-  runExisting(action,params={}){if(disposed||current)return Promise.reject(Error('ORIGINAL_SCAN_BUSY'));if(!['jp_restore_apply','jp_restore_undo'].includes(action)||!state.gameId||params.id!==state.gameId)return Promise.reject(Error('ORIGINAL_SCAN_OPTIONS'));return begin(action==='jp_restore_undo'?'undo':'restore',action,{id:state.gameId},{allowDirect:true,notifyApplied:true});},
+  runExisting(action,params={}){if(disposed||current)return Promise.reject(Error('ORIGINAL_SCAN_BUSY'));if(!['jp_restore_apply','jp_restore_undo','jp_import_apply'].includes(action)||!state.gameId||params.id!==state.gameId)return Promise.reject(Error('ORIGINAL_SCAN_OPTIONS'));
+   /* an import names the Japanese original the user picked and, for a single archive, the preview it confirmed */
+   const extra={};if(action==='jp_import_apply'){if(typeof params.source!=='string'||params.source.length>4096||Object.hasOwn(params,'archiveToken')&&(typeof params.archiveToken!=='string'||params.archiveToken.length>512))return Promise.reject(Error('ORIGINAL_SCAN_OPTIONS'));extra.source=params.source;if(Object.hasOwn(params,'archiveToken'))extra.archiveToken=params.archiveToken;}
+   /* background: the service answers with the job at once, so its progress is polled and the window can be closed */
+   return begin(action==='jp_restore_undo'?'undo':'restore',action,{id:state.gameId,...extra,background:true},{allowDirect:true,notifyApplied:true});},
+  /* 2026-12-14 a restore or undo of this game still running from a window closed earlier: follow it here instead of
+     detecting a folder that is being written. Resolves null when there is none, else {done} with its final result. */
+  async resume(){if(disposed||current||!state.gameId)return null;const id=state.gameId;let dto;try{dto=await api('jp_restore_scan_status',{id});}catch{return null;}
+   if(disposed||current||state.gameId!==id||!dto||typeof dto.jobId!=='string'||!dto.jobId||dto.jobId.length>512||typeof dto.requestId!=='string'||!/^[a-z0-9_-]{8,80}$/i.test(dto.requestId)||!['restore','undo'].includes(dto.operation)||!['queued','running'].includes(dto.state))return null;
+   let resolve,reject,resolveCleanup;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;}),cleanupPromise=new Promise(yes=>{resolveCleanup=yes;});promise.catch(()=>{});
+   const c={serial:++serial,id,operation:dto.operation,requestId:dto.requestId,jobId:'',timer:null,inFlight:false,cancelRequested:false,cancelSent:false,cancellable:false,terminal:false,cleanupFailures:0,allowDirect:dto.legacy===true,notifyApplied:true,resolve,reject,promise,cleanupPromise,resolveCleanup};current=c;
+   publish({phase:'applying',operation:dto.operation,preview:null,progress:null,error:'',pendingJob:true,cancellable:false});
+   try{accept(c,dto);}catch(error){failed(c,error);}
+   return {done:promise};},
   dispose(){if(!closeAllowed()||cleanupIncomplete)return Promise.resolve(false);disposed=true;const c=current;if(!c){++serial;return Promise.resolve(true);}c.cancelRequested=true;if(!c.inFlight){if(c.jobId&&c.cancellable){c.cancelSent=true;void call(c,'jp_restore_scan_cancel',{id:c.id,jobId:c.jobId});}else queue(c);}return c.cleanupPromise;}
  };
  publish({});return controller;
 }
 
-export function mountOriginalScanView(container,{locale='zh',actions={}}={}){
+/* compact (2026-12-14, owner: most users never understood 扫描游戏文件夹): the 换成日文 window checks the folder by itself and
+   owns the one 恢复日文 button and the status line; this view then shows only the progress bar and what the check found */
+export function mountOriginalScanView(container,{locale='zh',actions={},compact=false}={}){
  const doc=container.ownerDocument,t=originalScanWords(locale),section=doc.createElement('section');
  section.className='jr-folder-scan';
  section.innerHTML='<p class="jr-folder-scan-lead"></p><p class="settings-help" role="status" aria-live="polite" data-os-status></p><div data-os-progress><progress max="100"></progress><p class="settings-help" data-os-progress-text></p></div><dl class="jr-folder-scan-counts" data-os-counts></dl><details data-os-sources><summary></summary><ul class="jr-folder-scan-sources"></ul></details><p class="settings-help" data-os-local></p><p class="settings-help" data-os-missing></p><p class="settings-help" data-os-blocked></p><p class="settings-help" data-os-confirm-note></p><div class="jr-folder-scan-actions"><button type="button" class="secondary" data-os-scan></button><button type="button" class="secondary" data-os-cancel></button><button type="button" class="primary" data-os-restore></button><button type="button" class="secondary" data-os-back></button><button type="button" class="primary" data-os-confirm></button></div>';
@@ -186,6 +231,7 @@ export function mountOriginalScanView(container,{locale='zh',actions={}}={}){
  for(const [name,button] of Object.entries(buttons)){button.textContent=t[{scan:'scan',cancel:'cancel',restore:'restore',back:'cancelConfirm',confirm:'confirm'}[name]];button.addEventListener('click',()=>{if(!button.disabled&&!button.hidden)Promise.resolve(actions[name]?.()).catch(()=>{});});}
  node('progress').setAttribute('aria-label',t.scanning);
  for(const label of [t.jp,t.local,t.missing]){const row=doc.createElement('div'),dt=doc.createElement('dt'),dd=doc.createElement('dd');dt.textContent=label;row.append(dt,dd);node('[data-os-counts]').append(row);}
+ if(compact){section.dataset.compact='';for(const selector of ['.jr-folder-scan-lead','[data-os-status]','[data-os-confirm-note]','.jr-folder-scan-actions'])node(selector).hidden=true;}
  container.append(section);let disposed=false;
  function render(state){if(disposed)return;const v=originalScanPresentation(state,locale);section.dataset.phase=v.phase;section.setAttribute('aria-busy',String(['scanning','cancelling','applying'].includes(v.phase)));node('[data-os-status]').textContent=v.status;
   const progress=node('progress');if(v.progressValue===null)progress.removeAttribute('value');else progress.value=v.progressValue;
@@ -194,19 +240,24 @@ export function mountOriginalScanView(container,{locale='zh',actions={}}={}){
   const sources=node('[data-os-sources]');sources.hidden=!v.showSources;sources.querySelector('summary').textContent=t.sources;
   const list=sources.querySelector('ul');list.replaceChildren();for(const source of v.showSources?state.preview.sources:[]){const item=doc.createElement('li');item.textContent=source.path+' · '+source.bytes.toLocaleString(locale)+' B';list.append(item);}
   for(const [selector,value] of [['[data-os-local]',v.localNote],['[data-os-missing]',v.missingNote],['[data-os-blocked]',v.blockedNote]]){node(selector).textContent=value;node(selector).hidden=!value;}
-  node('[data-os-confirm-note]').textContent=t.confirmNote;node('[data-os-confirm-note]').hidden=!v.showConfirm;
+  node('[data-os-confirm-note]').textContent=t.confirmNote;node('[data-os-confirm-note]').hidden=compact||!v.showConfirm;
   buttons.scan.disabled=!v.canScan;buttons.scan.textContent=state.pendingJob&&v.phase==='error'?t.refresh:v.phase==='idle'?t.scan:t.retry;
   buttons.cancel.hidden=!v.canCancel;buttons.cancel.disabled=v.cancelPending;
   buttons.restore.hidden=!v.showRestore;buttons.restore.disabled=!v.canRestore;
   buttons.confirm.hidden=!v.showConfirm;buttons.confirm.disabled=!v.canConfirm;buttons.back.hidden=!v.showConfirm;
+  /* compact: only the counts of what the check found; the window says what they mean. A status read that failed leaves the
+     job waiting for refresh() (#2301 review): then its one retry button shows here (the window's status line says why) */
+  if(compact){const stuck=v.phase==='error'&&state.pendingJob===true;section.hidden=!(v.progressVisible||v.showCounts||stuck);
+   for(const selector of ['[data-os-sources]','[data-os-local]','[data-os-missing]','[data-os-blocked]'])node(selector).hidden=true;
+   node('.jr-folder-scan-actions').hidden=!stuck;if(stuck)for(const name of ['cancel','restore','back','confirm'])buttons[name].hidden=true;}
  }
  render({phase:'idle'});
  return {render,dispose(){disposed=true;section.remove();}};
 }
 
-export function mountOriginalScan(container,{api,recoverJob,locale='zh',onApplied,onRefreshError,onState}={}){
+export function mountOriginalScan(container,{api,recoverJob,locale='zh',onApplied,onRefreshError,onState,compact=false}={}){
  let controller;
- const view=mountOriginalScanView(container,{locale,actions:{scan:()=>controller.scan(),cancel:()=>controller.cancel(),restore:()=>controller.requestRestore(),back:()=>controller.back(),confirm:()=>controller.confirm()}});
+ const view=mountOriginalScanView(container,{locale,compact,actions:{scan:()=>controller.scan(),cancel:()=>controller.cancel(),restore:()=>controller.requestRestore(),back:()=>controller.back(),confirm:()=>controller.confirm()}});
  controller=createOriginalScanController({api,recoverJob,onApplied,onRefreshError,onChange:state=>{view.render(state);onState?.(state);}});
  return {...controller,async dispose(){const complete=await controller.dispose();if(complete)view.dispose();return complete;}};
 }

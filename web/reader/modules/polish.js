@@ -55,13 +55,6 @@
  .megulit-cn-dialog select{-webkit-appearance:none;appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important}
  .megulit-cn-dialog input[type=color]{-webkit-appearance:none;appearance:none;height:36px!important;padding:4px!important;border-radius:10px!important;border:1px solid var(--mg-line)!important;background:transparent!important;cursor:pointer}
  .megulit-cn-dialog input[type=color]::-webkit-color-swatch-wrapper{padding:0}.megulit-cn-dialog input[type=color]::-webkit-color-swatch{border:0;border-radius:7px}
- /* Checkboxes become switches */
- .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;display:inline-block!important;width:32px!important;height:18px!important;margin:0 9px 0 0!important;padding:0!important;vertical-align:-4px;border-radius:99px!important;border:0!important;background:color-mix(in srgb,var(--mg-text) 18%,transparent)!important;cursor:pointer;transition:background .18s var(--mg-ease)}
- .megulit-cn-dialog input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s var(--mg-ease)}
- .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mg-accent)!important}
- .megulit-cn-dialog input[type=checkbox]:checked::after{transform:translateX(14px)}
- .megulit-cn-dialog input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mg-tint)}
- .megulit-cn-dialog input[type=checkbox]:disabled{opacity:.45;cursor:default}
  /* Collapsible groups read as cards */
  .megulit-cn-dialog details{margin-top:14px!important;padding:0 14px 14px!important;border:1px solid var(--mg-line)!important;border-radius:14px;background:color-mix(in srgb,var(--mg-text) 2.5%,transparent);overflow:hidden}
  .megulit-cn-dialog details:not([open]){padding-bottom:0!important}
@@ -141,7 +134,21 @@
  // Values restored by code do not fire input events: refresh on every value assignment and when sliders are added,
  // so a freshly opened menu never shows the 50% default fill for a moment. The interval stays as a fallback.
  {const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');if(desc?.set&&!HTMLInputElement.prototype.__mgFillPatched){Object.defineProperty(HTMLInputElement.prototype,'value',{...desc,set(v){desc.set.call(this,v);if(this.type==='range')fill(this);}});HTMLInputElement.prototype.__mgFillPatched=true;}}
- new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches?.('input[type=range]'))fill(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])fill(i);}}).observe(document.documentElement,{childList:true,subtree:true});
+ /* 2026-12-14 (owner: 「滑条精准到小数点后两位就可以了」; the bubble over 背景模糊 read 25.9649122807018): no reader slider moves
+    finer than 0.01. One made with step any (or a finer step) gets step 0.01 here as it enters the page or changes, so its value, its
+    bubble, its own number and what is saved carry two decimals at most. The arrow keys keep the step any moved it by: 1% of the
+    range (Page Up / Page Down 10%). */
+ const FINEST=.01;
+ function snapStep(input){if(input.type!=='range')return;const s=(input.getAttribute('step')||'').trim(),n=Number(s);
+  if(!/^any$/i.test(s)&&!(Number.isFinite(n)&&n>0&&n<FINEST))return;input.dataset.mgFine='';input.step=String(FINEST);}
+ const snapAll=n=>{if(n.matches?.('input[type=range]'))snapStep(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])snapStep(i);};
+ snapAll(document.documentElement);
+ document.addEventListener('keydown',e=>{const i=e.target,k=e.key;if(i?.type!=='range'||!i.matches('[data-mg-fine]')||i.disabled||!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down))$/.test(k))return;
+  e.preventDefault();const min=Number(i.min||0),max=i.max===''?100:Number(i.max),unit=Math.max(FINEST,Math.round(max-min)/100)*(k.startsWith('Page')?10:1),dir=/Right|Up/.test(k)?1:-1;
+  const v=Math.min(max,Math.max(min,Number(i.value)+dir*unit));if(String(v)===i.value)return;i.value=String(Math.round(v*100)/100);
+  i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));},true);
+ new MutationObserver(records=>{for(const r of records){if(r.type==='attributes'){snapStep(r.target);continue;}for(const n of r.addedNodes)if(n.nodeType===1){snapAll(n);if(n.matches?.('input[type=range]'))fill(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])fill(i);}}})
+  .observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['step','type']});
  (window.__megulitReaderIntervals?.set||setInterval)(()=>{for(const r of document.querySelectorAll('input[type=range]'))fill(r);},400);
  // While dragging, a small bubble follows the thumb with the live value.
  /* 2026-12-06 (QQ, 1.4.35, Alt+T 校准: dragging 文字换行宽度 showed its number on the 文本框上边距 row): the bubble stands above the
@@ -149,24 +156,26 @@
     value (output.megulit-slider-value, every Alt+T slider) shows it there only; a slider without one keeps the bubble. */
  const bubble=document.createElement('div');bubble.className='mg-bubble';let dragging=null;
  const ownValue=input=>!!input.closest('label')?.querySelector('output.megulit-slider-value');
- function format(input){const v=Number(input.value),step=Number(input.step)||1;return step<1?v.toFixed(Math.min(2,String(step).split('.')[1]?.length||2)):String(v);}
- function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
+ function format(input){return String(Math.round(Number(input.value)*100)/100);}
+ function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=host.matches('.megulit-cn-dialog')?15:6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
  document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled||ownValue(e.target))return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
  document.addEventListener('input',e=>{if(e.target===dragging)requestAnimationFrame(()=>dragging&&place(dragging));},true);
  const release=()=>{if(!dragging)return;dragging=null;bubble.classList.remove('mg-on');};
  document.addEventListener('pointerup',release,true);document.addEventListener('pointercancel',release,true);addEventListener('blur',release);
 
  const icons={calibrate:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="2"/>',translate:'<path d="M4 5h9M8.5 3v2M6 5c.6 3 2.6 5.6 5.5 7M11 5c-.7 3.5-3.2 6.5-6.5 8"/><path d="m12 21 4.5-10 4.5 10M13.6 17.5h5.8"/>',text:'<path d="M4 19 9 5l5 14M5.8 14h6.4"/><path d="M15.5 12.2a3 3 0 1 1 0 4.6M20 10v9"/>',layout:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 14h18M7 17h6"/>',mask:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>',learn:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M8 7h8M8 11h5"/>',log:'<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4.5"/>',voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',hotkeys:'<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/>',misc:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',about:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>'};
+ window.__megulitMenuIcons=icons;
  const aiIcons={explain:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',summary:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',anki:'<path d="M12 5v14M5 12h14"/>'};
  const speaker='<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>';
  function svg(paths){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+paths+'</svg>';}
  /* the key row under the menu title: the keys chosen in 热键 (web/hotkeys.js), written in the page language; repainted when either changes */
  function paintKeys(h){/* a host without a game has no window to bind and no line to drag over: no key row */if(window.__megulitReaderHost){h.hidden=true;h.replaceChildren();return;}const H=window.MeguHotkeys;h.innerHTML=(H?H.hintRow(window.__megulitI18n?.get?.()||'zh'):'')+'<span>拖动滑块即时预览</span><span>在台词上拖选文字：查词、加 Anki 或收藏句子</span>';}
  /* 2026-12-12 the key row scrolls sideways when the keys do not fit (reader-panels.js): the wheel scrolls it, the end fade goes at the end */
- function keyScroll(h){const end=()=>{const at=h.scrollLeft+h.clientWidth>=h.scrollWidth-2;if(at)h.dataset.scrolledEnd='';else delete h.dataset.scrolledEnd;};
+ function keyEdge(h){h.toggleAttribute('data-scrolled-end',h.scrollLeft+h.clientWidth>=h.scrollWidth-2);}
+ function keyScroll(h){const end=()=>keyEdge(h);
   h.addEventListener('scroll',end,{passive:true});h.addEventListener('wheel',event=>{if(h.scrollWidth<=h.clientWidth||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;event.preventDefault();h.scrollLeft+=event.deltaY;},{passive:false});
-  requestAnimationFrame(end);}
- const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]'))paintKeys(h);};
+  new ResizeObserver(end).observe(h);}
+ const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]')){paintKeys(h);requestAnimationFrame(()=>keyEdge(h));}};
  window.MeguHotkeys?.onChange(repaintKeys);addEventListener('megulit-language-change',repaintKeys);
  function decorate(){
   for(const b of document.querySelectorAll('.megulit-menu-tabs button[data-menu-key]:not([data-mg-icon])')){const icon=icons[b.dataset.menuKey];if(!icon)continue;b.dataset.mgIcon='1';b.insertAdjacentHTML('afterbegin',svg(icon));}

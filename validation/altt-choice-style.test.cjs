@@ -55,12 +55,12 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()`);
   let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`document.querySelectorAll('.megulit-cn-dialog[open] .megulit-look-choice').length===2`);}
   assert.ok(built,'both option groups built');
-  // 选项译文 on the 翻译 page, 选项注音 next to the line's furigana settings in 文字 → 注音设置, nothing on 外观.
+  // Both sets of controls live with choice fonts and colours.
   const where=await cdp.evaluate(`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),cn=d.querySelector('[data-look-group=choice-cn]'),ruby=d.querySelector('[data-look-group=choice-ruby]');
    return {cn:cn.closest('[data-menu-category]').dataset.menuCategory,cnTitle:cn.querySelector('.megulit-look-title').textContent,ruby:ruby.closest('[data-menu-category]').dataset.menuCategory,
-    rubyPane:!!ruby.closest('details')?.querySelector('[name=galRubyFont]'),rubyTitle:ruby.querySelector('.megulit-look-title').textContent,onLook:!!d.querySelector('[data-menu-category=misc] .megulit-look-choice'),
+    rubyPane:!!ruby.closest('[data-text-menu-text]')?.contains(cn),rubyTitle:ruby.querySelector('.megulit-look-title').textContent,onLook:!!d.querySelector('[data-menu-category=misc] .megulit-look-choice'),
     cnKeys:[...cn.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).sort(),rubyKeys:[...ruby.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).sort()};})()`);
-  assert.deepEqual(where,{cn:'translate',cnTitle:'选项译文',ruby:'text',rubyPane:true,rubyTitle:'选项注音',onLook:false,
+  assert.deepEqual(where,{cn:'text',cnTitle:'选项译文',ruby:'text',rubyPane:true,rubyTitle:'选项注音',onLook:false,
    cnKeys:KEYS.filter(k=>k.startsWith('choiceCn')).sort(),rubyKeys:KEYS.filter(k=>k.startsWith('choiceRuby')).sort()},'placement');
 
   const READ=`(()=>{const node=document.querySelector('.megulit-choice'),cn=node.querySelector('.megulit-choice-cn'),rt=node.querySelector('rt'),jp=node.querySelector('.megulit-choice-jp');

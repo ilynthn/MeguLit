@@ -43,9 +43,9 @@ class Runtime {
   const {signal}=this.libraryNetworkAbort??=new AbortController();
   const run=async()=>{this.libraryNetworkWaiting=false;if(this.stopped)return;
    const library=new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   /* off the service thread (services/library-scan-thread.cjs) */await require('./library-scan-thread.cjs').scanLibrary(library,()=>{},{incremental:options?.incremental===true,network:true,signal});
+   const games=await require('./library-scan-thread.cjs').scanLibrary(library,()=>{},{incremental:options?.incremental===true,network:true,signal});
    if(this.stopped)return;
-   const result=await this.reconcileLibrary(library,{signal,confirmedFolderMatches:library.confirmedFolderMatches});
+   const result=await this.reconcileLibrary(games,{signal,confirmedFolderMatches:library.confirmedFolderMatches});
    if(this.stopped)return;
    if(this.libraryManager)this.libraryManager.state=this.libraryManager.read();
    if(!result.added&&!result.updated)return;
@@ -53,11 +53,9 @@ class Runtime {
    this.emit('library-updated',{scan:true,added:result.added,updated:result.updated});};
   return this.libraryNetwork=(this.libraryNetwork||Promise.resolve()).then(run).catch(error=>{if(!signal.aborted)console.warn('library network pass',error?.message||error);});
  }
- reconcileLibrary(library,options){
+ reconcileLibrary(games,options){
   // Foreground and network passes can discover games concurrently. Apply their results in order.
-  const items=library.state.games;
   const apply=async()=>{
-   const games=await library.scanGames(items,options.signal);
    const result=await require('./library.cjs').reconcile(this.root,games,{...options,responsive:true});
    return {...result,games};
   };
@@ -153,22 +151,28 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     if(this.stopped)throw Error('RUNTIME_STOPPED');
     const library=this.library(),{signal}=this.libraryNetworkAbort??=new AbortController();
     library.state=state;
-    await require('./library-scan-thread.cjs').scanLibrary(library,progress=>this.emit('library-progress',progress),{...options,network:false,signal});
+    const games=await require('./library-scan-thread.cjs').scanLibrary(library,progress=>this.emit('library-progress',progress),{...options,network:false,signal});
     if(this.stopped)throw Error('RUNTIME_STOPPED');
-    const result=await this.reconcileLibrary(library,{signal,restoreRemoved:!options.incremental,confirmedFolderMatches:library.confirmedFolderMatches});
+    const result=await this.reconcileLibrary(games,{signal,restoreRemoved:!options.incremental,confirmedFolderMatches:library.confirmedFolderMatches});
     if(this.stopped)throw Error('RUNTIME_STOPPED');
-    const db=require('./store.cjs').openStore(this.root);try{this.metadata().enqueue(db.prepare('SELECT id FROM games WHERE removed_at IS NULL').all().map(g=>g.id),options?.incremental!==true);require('./torch-receive.cjs').enqueue(this.root,db.prepare("SELECT id FROM games WHERE removed_at IS NULL AND executable!=''").all().map(g=>g.id));
-     /* E297 Hxv4 KiriKiri games found: read their scripts once in the background (setting 后台准备加密剧本) */
-     try{
-      const cold=require('./kirikiri-cold.cjs');this.coldWatch??=cold.onDone(()=>this.reader?.refreshTextSource?.());
-      const enabled=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false;
-      await cold.considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{enabled,signal});
-     }catch{}
-     if(this.stopped)throw Error('RUNTIME_STOPPED');
-     /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
-     try{require('./japanese-auto-run.cjs').considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
-     /* E450 the game's own voices for every game in the library, a game every 20 s, off the start-up path */
-     try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');db.prepare('SELECT executable FROM games WHERE removed_at IS NULL').all().forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
+    const db=require('./store.cjs').openStore(this.root);try{
+     // An empty library needs no background jobs. Check the reconciled database:
+     // it can also contain manually added games outside the scanned folders.
+     const ids=db.prepare('SELECT id FROM games WHERE removed_at IS NULL').all().map(g=>g.id);
+     if(ids.length){
+      this.metadata().enqueue(ids,options?.incremental!==true);require('./torch-receive.cjs').enqueue(this.root,db.prepare("SELECT id FROM games WHERE removed_at IS NULL AND executable!=''").all().map(g=>g.id));
+      /* E297 Hxv4 KiriKiri games found: read their scripts once in the background (setting 后台准备加密剧本) */
+      try{
+       const cold=require('./kirikiri-cold.cjs');this.coldWatch??=cold.onDone(()=>this.reader?.refreshTextSource?.());
+       const enabled=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false;
+       await cold.considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{enabled,signal});
+      }catch{}
+      if(this.stopped)throw Error('RUNTIME_STOPPED');
+      /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
+      try{require('./japanese-auto-run.cjs').considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
+      /* E450 the game's own voices for every game in the library, a game every 20 s, off the start-up path */
+      try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');db.prepare('SELECT executable FROM games WHERE removed_at IS NULL').all().forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
+     }
     }finally{db.close();}
     this.libraryNetworkPass(options,library.lookups>0||!options.incremental);
     return {...result,unconfirmed:(library.unconfirmed||[]).slice(0,50)};});
@@ -176,7 +180,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'library_find_steam':return this.library().findSteam();
    case 'reader_status':return this.readerStatus();
    case 'reader_health':{if(this.libraryOnly())return {saved:false,libraryOnly:true};const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;if(error)await this.reader?.stop();this.emit('reader-health',this.readerStatus());require('node:fs').appendFileSync(path.join(this.root,'logs','reader-startup.log'),new Date().toISOString()+' '+phase+' '+error+'\n');return {saved:true};}
-   case 'reader_bootstrap':return {readerLayout:require('../core/profiles/defaults.cjs').layout,native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
+   case 'reader_bootstrap':return {readerLayout:{...require('../core/profiles/defaults.cjs').layout,textLayers:require('../core/profiles/defaults.cjs').localTextLayers,capsule:require('../core/profiles/defaults.cjs').localCapsule},native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_detach':await this.stopReading();return {stopped:true};
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
     if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
@@ -267,6 +271,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
    await settle([()=>this.remoteGames?.downloads.stop(),()=>this.jpFetch?.stop()]);
+   await settle([()=>this.remoteGames?.browser?.close()]);
    await settle([()=>require('./novel/import-folders.cjs').stop(this),()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);
    await settle([()=>this.serviceManager?.stop(),()=>this.localEngine?.stop()]);

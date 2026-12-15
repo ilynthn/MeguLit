@@ -18,6 +18,9 @@
 ${R} ${P}{--ink:#f3efe8;--ink2:#cfc8bd;--ink3:#b0aaa0;--line:rgba(243,239,232,.13);--red:#d8343e;--redi:#ff7880;
  color:var(--ink)!important;border:1px solid rgba(243,239,232,var(--megulit-p-border,.08))!important;border-radius:var(--megulit-p-radius,18px)!important;
  box-shadow:0 24px 64px rgba(0,0,0,.5)!important}
+/* 2026-12-14 (owner: a dark triangle outside the menu's bottom-right rounded corner): over a game the overlay window is cut to
+   the panels' rectangles, so the drop shadow survived only between a rounded corner and its rectangle. No outer shadow there. */
+${R}.megulit-ui-translation ${P}{box-shadow:none!important}
 ${R} ${P} .megulit-menu-bg{background-color:#0a090a!important}
 /* 2026-12-06: on the bookshelf host the frosted glass is drawn under the iframe by the page itself (lookup-host.js), not as a
    picture inside this layer: the layer has no dark base there, or the glass panel would show as solid black. */
@@ -128,6 +131,7 @@ ${R} .megulit-backlog :is(.megulit-log-tr,.megulit-log-tr *){font-size:13px!impo
 ${R} .megulit-selection-card .megulit-word-heading strong{font-size:40px!important;line-height:1.05!important}
 
 ${R} .megulit-backlog :is(.megulit-log-tr,.megulit-log-tr *){opacity:1!important;color:var(--ink3)!important}
+${R} .megulit-backlog .megulit-log-tr:not([data-missing]){opacity:var(--mg-translationOpacity,1)!important}
 ${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-mask-card,.megulit-voice-pack,.megulit-calibration-imports)>details:first-of-type{border-top:0!important}
 ${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-mask-card,.megulit-voice-pack,.megulit-calibration-imports)>:first-child{border-top:0!important;margin-top:0!important}
 
@@ -175,16 +179,12 @@ ${picturePanels}{color-scheme:dark;--ink2:#e6ded3;--ink3:#ddd5cb;--redi:#ffd0d4;
 ${picturePanels} :is(button:disabled,.megulit-autospeak-hint,.megulit-hook-time,.megulit-trouble>summary small){opacity:1!important}
 ${picturePanels} .megulit-menu-close{color:var(--mgc-ink)!important}
 ${picturePanels} .megulit-anki-button:disabled:not([data-state]){background:#443436!important}
-/* Keep the picture's weight A. The requested opacity B solves A * peak + (B - A) * tint + (1 - B) * 255 = limit.
-   Cap B at the value for a bright picture on the ink tint so a lighter backing never hides more of the game.
-   The picture palette also covers the brighter result when that cap is reached. */
-${pictureLayer}{--megulit-p-picture-alpha:clamp(0,var(--megulit-p-layer-alpha,var(--megulit-p-alpha,.62)),1);
- --megulit-p-tint:var(--megulit-p-picture-tint,var(--megulit-p-picture-ink-tint));
- --megulit-p-requested-alpha:calc((255 - var(--megulit-p-picture-limit) + var(--megulit-p-picture-alpha) * (var(--megulit-p-picture-peak) - var(--megulit-p-tint))) / (255 - var(--megulit-p-tint)));
- --megulit-p-alpha-cap:calc(1 - (1 - var(--megulit-p-picture-alpha)) * (var(--megulit-p-picture-limit) - var(--megulit-p-picture-ink-tint)) / (255 - var(--megulit-p-picture-ink-tint)));
- --megulit-p-composite-alpha:clamp(var(--megulit-p-picture-alpha),var(--megulit-p-requested-alpha),var(--megulit-p-alpha-cap));
- opacity:var(--megulit-p-composite-alpha)!important;background-color:rgb(var(--megulit-p-tint) var(--megulit-p-tint) var(--megulit-p-tint))!important}
-${pictureLayer}>i{background-image:var(--megulit-p-readable-image,var(--megulit-p-image,none));opacity:calc(var(--megulit-p-picture-alpha) / var(--megulit-p-composite-alpha))}
+/* 2026-12-14 (owner: 背景图 looked overlaid, grey and dark, with a seam: 「应该长得像背景图+毛玻璃这边这样子」): the picture
+   surface is opaque. The game no longer shows through it (its edges read as seams and ghosts); 面板不透明度 is how strongly
+   the picture shows over the ink backing. The readable picture (highlights squeezed to the picture limit in background.js)
+   keeps the text at 4.5:1 at any strength. */
+${pictureLayer}{opacity:1!important;background-color:rgb(var(--megulit-p-picture-ink-tint) var(--megulit-p-picture-ink-tint) var(--megulit-p-picture-ink-tint))!important}
+${pictureLayer}>i{background-image:var(--megulit-p-readable-image,var(--megulit-p-image,none));opacity:clamp(0,var(--megulit-p-alpha,.62),1)}
 ${R} .megulit-selection-card .megulit-sense{grid-template-columns:minmax(0,1fr)!important}
 ${R} .megulit-selection-card>header button:not(.megulit-anki-button),${R} .megulit-selection-card>footer button{color:var(--ink2)!important;border-color:rgba(243,239,232,.24)!important}
 ${R} .megulit-selection-card>header button:not(.megulit-anki-button):hover,${R} .megulit-selection-card>footer button:hover{color:var(--ink)!important;background:rgba(243,239,232,.08)!important}

@@ -34,6 +34,8 @@ jobs:
     outputs:
       cargo: ${{ steps.changes.outputs.cargo }}
       engine: ${{ steps.changes.outputs.engine }}
+      shards: ${{ steps.tests.outputs.shards }}
+      selective: ${{ steps.tests.outputs.selective }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,6 +63,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Free accounts run 20 jobs at a time, and eight full shards per pull request kept the queue over an hour long. A
+      # pull request runs only the tests its change reaches (tools/changed-tests.cjs, which selects the whole suite when the
+      # change is on shared ground), one shard per 12 recorded minutes; none when it reaches no test. Pushes to main, tags
+      # and manual runs run the whole suite in tools/test-shards.cjs FULL_SHARDS shards.
+      - name: Which tests this change runs
+        id: tests
+        shell: bash
+        run: |
+          if [ '${{ github.event_name }}' = pull_request ]; then
+            node tools/changed-tests.cjs --base HEAD^1 --rev HEAD --out "$RUNNER_TEMP/selected-tests.txt"
+            node tools/test-shards.cjs --matrix --files "$RUNNER_TEMP/selected-tests.txt" > "$RUNNER_TEMP/matrix.json"
+          else
+            node tools/test-shards.cjs --matrix > "$RUNNER_TEMP/matrix.json"
+          fi
+          echo "shards=$(jq -c .shard "$RUNNER_TEMP/matrix.json")" >> "$GITHUB_OUTPUT"
+          echo "selective=$(jq -r 'if .files then "true" else "false" end' "$RUNNER_TEMP/matrix.json")" >> "$GITHUB_OUTPUT"
+          jq -r '"Test shards: \(.shard | length); test files: \(if .files then (.files | length | tostring) else "all" end)"' "$RUNNER_TEMP/matrix.json"
 
       - name: node --check every script
         shell: bash
@@ -220,16 +240,22 @@ jobs:
     name: Tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     # Waits for the cheap syntax check so that a broken script does not occupy Windows test runners.
     needs: [syntax, native]
+    # A pull request whose change reaches no test file runs no shard.
+    if: needs.syntax.outputs.shards != '[]'
     runs-on: windows-latest
-    # Eight shards of about 12 minutes each (tools/test-shards.cjs --report 8). Four shards took 20-29 minutes and one
-    # was cancelled at the old 30-minute limit; refresh tools/test-timings.json with tools/refresh-test-timings.cjs.
+    # Shards of about 12 minutes each (tools/test-shards.cjs --report 8). Four shards took 20-29 minutes and one was
+    # cancelled at the old 30-minute limit; refresh tools/test-timings.json with tools/refresh-test-timings.cjs.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # The syntax job's "Which tests this change runs": all FULL_SHARDS shards, or fewer for a pull request.
+        shard: ${{ fromJSON(needs.syntax.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A pull request's shards select its test files again (the base is the merge commit's first parent).
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
@@ -295,10 +321,45 @@ jobs:
           foreach ($f in Get-ChildItem C:\Windows\Fonts -File) { $bytes += [IO.File]::ReadAllBytes($f.FullName).Length }
           Write-Host "Read $([math]::Round($bytes / 1MB)) MiB of fonts in $($sw.ElapsedMilliseconds) ms"
 
+      # C# replay fixtures (validation/helpers/roslyn-compile.cjs) are compiled once for their exact inputs and kept between runs:
+      # one csc run on a runner hung for its whole 120 s (2026-12-15, CI #2322); with the cache most runs do not start csc.
+      - name: Runner image
+        id: image
+        shell: pwsh
+        run: '"id=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
+
+      - uses: actions/cache/restore@v4
+        id: roslyn
+        with:
+          path: ${{ runner.temp }}/roslyn-fixtures
+          # A new test or a shard reassignment can introduce a new compiler invocation.
+          # A prefix hit only seeds the directory. The helper checks every build's inputs.
+          key: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-${{ hashFiles('native/**/*.cs', 'validation/**/*.cs', 'validation/**/*.cjs', 'tools/test-shards.cjs', 'tools/test-timings.json') }}
+          restore-keys: roslyn-fixtures-${{ steps.image.outputs.id }}-${{ matrix.shard }}-
+
+      # The same selection as the syntax job's, from the same commit. A job output could carry the list, but more than a
+      # thousand file names do not fit in one Windows environment variable.
+      - name: Test files this pull request selected
+        if: needs.syntax.outputs.selective == 'true'
+        shell: pwsh
+        run: |
+          $list = Join-Path $env:RUNNER_TEMP 'selected-tests.txt'
+          node tools/changed-tests.cjs --base HEAD^1 --rev HEAD --out $list
+          if ($LASTEXITCODE) { throw 'Test selection failed (tools/changed-tests.cjs)' }
+          "MEGULIT_TEST_LIST=$list" >> $env:GITHUB_ENV
+
       - name: Unit and integration tests
+        id: tests
         shell: pwsh
         run: |
           $env:MEGULIT_ROSLYN_CSC = ./native/Build-HookBridge.ps1 -CompilerPathOnly
+          $env:MEGULIT_ROSLYN_CACHE = Join-Path $env:RUNNER_TEMP 'roslyn-fixtures'
+          # Rebuild the archive from this run's hits and misses. Otherwise each prefix
+          # restore carries forward obsolete builds and every random temp source path.
+          if (Test-Path -LiteralPath $env:MEGULIT_ROSLYN_CACHE -PathType Container) {
+            Rename-Item -LiteralPath $env:MEGULIT_ROSLYN_CACHE -NewName 'roslyn-restored'
+            $env:MEGULIT_ROSLYN_RESTORED = Join-Path $env:RUNNER_TEMP 'roslyn-restored'
+          }
           # Use the real temp path for fixtures that reject redirected paths.
           $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:TEMP -PathType Container)) { throw 'Could not resolve test temp directory' }
@@ -315,7 +376,9 @@ jobs:
           }
           # Keep the whole runner for one test file, including browsers and services launched through helpers.
           # The single-slot planner balances their recorded wall times across independent runners.
-          $files = @(node tools/test-shards.cjs ${{ matrix.shard }} ${{ strategy.job-total }})
+          # A pull request runs only its selected files (MEGULIT_TEST_LIST, one per line); other runs, the whole suite.
+          $selection = if ($env:MEGULIT_TEST_LIST) { @('--files', $env:MEGULIT_TEST_LIST) } else { @() }
+          $files = @(node tools/test-shards.cjs ${{ matrix.shard }} ${{ strategy.job-total }} @selection)
           if ($LASTEXITCODE -or -not $files.Count) { throw 'Could not get test files for this shard' }
 
           $failed = $false
@@ -416,6 +479,15 @@ jobs:
           if ($batchErrors.Count) { throw ($batchErrors -join '; ') }
           if ($failed) { throw 'Tests failed' }
           "Ran $count tests"
+          if (Test-Path -LiteralPath $env:MEGULIT_ROSLYN_CACHE -PathType Container) {
+            'compiled=true' >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: actions/cache/save@v4
+        if: ${{ success() && steps.tests.outputs.compiled == 'true' && steps.roslyn.outputs.cache-hit != 'true' }}
+        with:
+          path: ${{ runner.temp }}/roslyn-fixtures
+          key: ${{ steps.roslyn.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

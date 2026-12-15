@@ -168,11 +168,20 @@ async function cells(list){
  /* no frame cap: the menu ends its own opening (interaction.js waits at most 700 ms for the surface, menu-layout.js clears the unfold
     450 ms on), and fitting before that end was undone by it */
  if(missing.length){await frames(2);while(!list.every(c=>settled(panelOf(c.kind))))await frames(1);}
- sceneLayer.replaceChildren(...list.map(c=>{const i=document.createElement('i');i.style.cssText=`left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;border-radius:${c.r||0}px;background-image:${cssUrl(scene.home)}`;return i;}));
+ /* 2026-12-14 (owner: Alt+T 外观 dragging a slider was very slow): the Alt+T menu hands over the same three boxes with every slider
+    step. The game screen under them (each cell carries the whole picture as a data URL in its style) is laid again only when the boxes
+    change, and fit() leaves a panel alone while its size, place and box are as it last fitted them */
+ const key=JSON.stringify(list);
+ if(key!==sceneKey||sceneLayer.children.length!==list.length){sceneKey=key;sceneLayer.replaceChildren(...list.map(c=>{const i=document.createElement('i');i.style.cssText=`left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;border-radius:${c.r||0}px;background-image:${cssUrl(scene.home)}`;return i;}));}
  fit();if(glassOn)window.__megulitGlassReport?.();return true;
 }
+let sceneKey='';const fitKeys=new WeakMap();
 function fit(){
- for(const c of cellList||[]){const el=panelOf(c.kind);if(!el)continue;for(const k of ['transform','clip-path'])el.style.removeProperty(k);
+ for(const c of cellList||[]){const el=panelOf(c.kind);if(!el)continue;
+  /* offset sizes ignore transforms: one style and layout pass tells whether the panel is still where it was fitted */
+  const cs=getComputedStyle(el),seen=[c.x,c.y,c.w,c.h,c.r,el.offsetWidth,el.offsetHeight,el.offsetLeft,el.offsetTop,cs.translate,cs.scale].join(',');
+  if(fitKeys.get(el)===seen&&el.style.getPropertyValue('clip-path'))continue;fitKeys.set(el,seen);
+  for(const k of ['transform','clip-path'])el.style.removeProperty(k);
   const s=Math.min(2,c.w*.86/el.offsetWidth,c.h*.86/el.offsetHeight);fitted[c.kind]=s;el.style.setProperty('transform',`scale(${s.toFixed(4)})`,'important');
   const r=el.getBoundingClientRect(),dx=Math.round(c.x+c.w/2-(r.left+r.right)/2),dy=Math.round(c.y+c.h/2-(r.top+r.bottom)/2);el.style.setProperty('transform',`translate(${dx}px,${dy}px) scale(${s.toFixed(4)})`,'important');
   /* 面板的阴影不出格：裁到格子（面板自己的坐标里，按缩放换算） */
@@ -181,12 +190,18 @@ function fit(){
 }
 addEventListener('resize',()=>{if(cellList)requestAnimationFrame(fit);});
 /* 设置页交来的：面板外观（存储里 megulit-menu-background 那一份，含没保存的改动）、背景图、语言、主题 */
+/* 2026-12-14: a slider step hands over the same pictures and theme again; only what changed is laid again (a picture is a data URL of
+   several MB: setting it on the scene and asking the reader to load it again cost more than the step itself) */
+let sceneShown=null,appearanceShown='';
 async function apply(o={}){
- const before=scene.home;if(o.scene)scene={...scene,...o.scene};sceneLayer.style.backgroundImage=cssUrl(scene.home);for(const cell of sceneLayer.children)cell.style.backgroundImage=cssUrl(scene.home);if(glassOn&&scene.home!==before)glass([1]);
- if(o.appearance){appearancePrefs={...appearancePrefs,...o.appearance};appearance(appearancePrefs);}
+ const before={...scene};if(o.scene)scene={...scene,...o.scene};const pictures=scene.home!==before.home||scene.game!==before.game;
+ if(scene.home!==sceneShown){sceneShown=scene.home;sceneLayer.style.backgroundImage=cssUrl(scene.home);for(const cell of sceneLayer.children)cell.style.backgroundImage=cssUrl(scene.home);if(glassOn)glass([1]);}
+ if(o.appearance){appearancePrefs={...appearancePrefs,...o.appearance};const key=JSON.stringify(appearancePrefs);if(key!==appearanceShown){appearanceShown=key;appearance(appearancePrefs);}}
  if(o.language&&o.language!==language){language=o.language;storage.setItem('megulit-ui-language',language);window.__megulitI18n?.set?.(language);}
  if(o.panels)storage.setItem('megulit-menu-background',JSON.stringify(o.panels));
- await window.__megulitChinese?.hostRefreshAppearance?.().catch(()=>{});
+ /* the live flag: a slider of the menu is being dragged, its picture effects are shown without baking (background.js) */
+ const b=window.__megulitChinese;if(b)b.pictureLive=!!o.live;
+ await b?.hostRefreshAppearance?.({pictures}).catch(()=>{});
  if(cellList){await frames(1);fit();}
  window.__megulitGlassReport?.();
 }

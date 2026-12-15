@@ -3,12 +3,13 @@
 /* 2026-11-13 replays a recording made with MEGULIT_HOOK_RECORD=<file.jsonl> (every HookBridge message and every OCR choice
    answer, with its time) through HookNative on a fake clock. Returns what the reader would have been told. */
 const fs=require('fs'),{HookNative}=require('../../core/hook-native.cjs');
-function replay(file,{name='game.exe',profile=null,model=null}={}){
+function replay(file,{name='game.exe',profile=null,model=null,originalText=null}={}){
  const rows=Array.isArray(file)?file:fs.readFileSync(file,'utf8').split(/\r?\n/).filter(Boolean).map(l=>JSON.parse(l));
  let now=rows.length?rows[0].t:0;const timers=[];
  const events=[],times=[],locates=[],traces=[];
  const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>{events.push(m);times.push(now);},()=>{},()=>now);
  h.trace=s=>traces.push(s);h.send=()=>{};if(profile)h.setProfile(profile);h.locateChoices=options=>locates.push({t:now,options});
+ if(originalText)h.originalText=originalText;
  if(model)h.setScriptModel(model);
  const realSet=global.setTimeout,realClear=global.clearTimeout;
  global.setTimeout=(fn,ms)=>{const t={at:now+(ms||0),fn,unref(){}};timers.push(t);return t;};
@@ -20,7 +21,7 @@ function replay(file,{name='game.exe',profile=null,model=null}={}){
    else if(m.type==='hookThreads')h.state.hookThreads=m.hookThreads;
    else if(m.type==='hookAuxText')h.auxText(m);
    else if(m.type==='hookPageText')h.auxPage(m);
-   else if(m.type==='hookName'){const n=String(m.text||'').trim();if(n)h.speaker={text:n,at:now};}
+   else if(m.type==='hookName'&&typeof m.text==='string')h.recordSpeaker(m.text);
    else if(m.type==='hookChoiceBoxes')h.choiceBoxes(m);
    else if(m.type==='readerInput'){if(m.complete)h.advance();if(typeof m.skipHeld==='boolean')h.skipHeld(m.skipHeld);}
    else if(m.type==='artText')h.ocrLine(m);

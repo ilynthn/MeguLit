@@ -17,7 +17,8 @@
    - its own restore pack (还原 / 恢复 / restore / uninstall / 原版 … .zip / .7z / .rar) holding the replaced files, or
      a program of that kind (uninstall.exe, 卸载.exe, 还原.exe) that is a self-extracting archive. The pack's
      directory is read (core/patch-pack.cjs); the program is never started. One that cannot be read as an archive
-     (NSIS, Inno Setup) is only named, so the dialog can say MeguLit will not run it
+     (NSIS, Inno Setup) is only named, so the dialog can say MeguLit will not run it, and only when it is the patch's
+     own (core/patch-pack.cjs uninstallers): the game's own uninstaller would remove the whole game
    A copy counts when its content differs from the file in use. The folder must also show a translation, so the
    backups an official updater leaves are never taken for one: a name that says 汉化 / 中文 / chs, a text file beside
    the game that speaks of the translation, or the kept copy reading as Japanese where the file in use reads as Chinese.
@@ -100,6 +101,7 @@ function keptFiles(gameDir){
  const renamed=(rel,entries)=>{const lower=new Map(entries.filter(e=>e.isFile()).map(e=>[e.name.toLowerCase(),e.name]));
   for(const n of lower.values()){const target=standsFor(n,lower);if(target)add(path.join(rel,target),path.join(rel,n),'renamed');}};
  const top=list(gameDir),dirs=top.filter(e=>e.isDirectory()&&!skipDir(e.name));
+ const own=require('./patch-pack.cjs').uninstallers(gameDir,top.filter(e=>e.isFile()).map(e=>e.name)),theirs=new Set([...own.named,...own.inno]);
  for(const d of dirs.filter(d=>KEPT_DIR.test(d.name))){let files=[];try{files=walk(path.join(gameDir,d.name),MAX_KEPT);}catch{}
   for(const rel of files)if(stat(path.join(gameDir,rel))?.isFile())add(rel,path.join(d.name,rel),'folder');}
  renamed('',top);for(const d of dirs.filter(d=>!KEPT_DIR.test(d.name)))renamed(d.name,list(path.join(gameDir,d.name)));
@@ -110,7 +112,7 @@ function keptFiles(gameDir){
    const parts=name.replace(/\\/g,'/').split('/').filter(Boolean);if(!parts.length||parts.includes('..'))return null;
    const rel=[parts,parts.slice(1)].map(p=>p.join(path.sep)).find(r=>r&&stat(path.join(gameDir,r))?.isFile());
    return !rel||out.has(rel.toLowerCase())||protectedPath(rel)||skipFile(path.basename(rel))?null:{rel,file:path.join(gameDir,rel)};});
-  if(files?.length)packs.push({archive:e.name,files});else if(exe)uninstallers.push(e.name);}
+  if(files?.length)packs.push({archive:e.name,files});else if(exe&&theirs.has(e.name))uninstallers.push(e.name);}
  return {files:[...out.values()],packs,uninstallers};
 }
 /* the replaced files with a Japanese copy kept beside them, when the folder shows a translation */

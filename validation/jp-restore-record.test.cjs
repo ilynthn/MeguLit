@@ -10,7 +10,7 @@ test('a restore that changed files marks the program on record Japanese; its und
  assert.equal(changedFiles({added:0,exe:'',imported:1,removed:1,replaced:0}),true);
  assert.equal(changedFiles({added:0,removed:0,replaced:0,imported:0}),false);assert.equal(changedFiles(null),false);
  // overlay patch turned off: the same program becomes the verified Japanese original
- assert.match(src,/jio\.apply\(dir,dir,row\.executable\)\.then\(r=>\{if\(changedFiles\(r\)\)importedExecutable\(db,id,r\.exe\|\|row\.executable,'ja'\);return withPatch\(\{\.\.\.r,applied:r\.imported,cells:0\}\);\}\)/);
+ assert.match(src,/jio\.apply\(dir,dir,row\.executable,\{onProgress:report\}\)\.then\(r=>\{if\(changedFiles\(r\)\)importedExecutable\(db,id,r\.exe\|\|row\.executable,'ja'\);return withPatch\(\{\.\.\.r,applied:r\.imported,cells:0\}\);\}\)/);
  // import from a Japanese original that keeps the program name
  assert.match(src,/else if\(changedFiles\(r\)\)importedExecutable\(db,id,row\.executable,'ja'\);return withPatch\(r\);/);
  // undo of the generic import / overlay removal: back to the translated program, also when the name is the same

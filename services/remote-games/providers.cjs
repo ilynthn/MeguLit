@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { client, sameOrigin, error, refusal } = require('../remote-connections.cjs');
 const { remotePath, relativeURL, entry } = require('./paths.cjs');
 const { directoryIndex, webdav } = require('./catalogs.cjs');
@@ -44,14 +45,30 @@ function smb(config) {
 
 // Learn the actual byte length and validator before reserving storage or reopening any .part file.
 // info.sign: the link is a presigned GET that expires. HEAD is not signed, and a refused request gets a fresh link once.
+/* 2026-12-14: shinnku's galgame0 files sit in one Backblaze B2 account that every visitor shares, and B2 answers a share of
+   all requests with 503 SlowDown ("Your account has made too many requests; try again later") in runs of up to six. A
+   public site's 429/503 is asked again after a growing wait (or the wait it names), as B2 and S3 ask clients to do, so one
+   busy answer to the size probe or to any piece no longer ends the download. */
+const timing = { busyWaits:[1000,2000,4000,8000,16000,32000] };
+async function busyRetry(ask, signal) {
+  for (let i = 0;; i++) {
+    const res = await ask();
+    if (![429,503].includes(res.status) || i >= timing.busyWaits.length) return res;
+    const named = Number(res.headers.get('retry-after'));
+    res.body.destroy();
+    await delay(Number.isFinite(named) && named > 0 ? Math.min(named*1000, 60000) : timing.busyWaits[i], null, { signal });
+  }
+}
 async function httpFile(net, url, info, signal) {
   let current = url;
   const get = async options => {
-    let res=await net.stream(current, { credentials:info.credentials, ...options });
+    const ask = () => net.stream(current, { credentials:info.credentials, ...options });
+    const send = info.website ? () => busyRetry(ask, options.signal) : ask;
+    let res=await send();
     if (info.sign && [401,403].includes(res.status)) {
       res.body.destroy();
       current = await info.sign(options.signal);
-      res = await net.stream(current, { credentials:info.credentials, ...options });
+      res = await send();
     }
     if (info.website && res.ok && /^(?:text\/html|application\/(?:json|xhtml))/i.test(res.headers.get('content-type')||'')) {
       res.body.destroy(); throw Object.assign(error('REFUSED'),{fatal:true});
@@ -164,4 +181,4 @@ async function* browse(source, parent, query) {
     yield null;
   }
 }
-module.exports = { provider, browse, smb };
+module.exports = { provider, browse, smb, httpFile, _timing:timing };

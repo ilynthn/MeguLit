@@ -171,7 +171,7 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
    window.__megulitMode.set('translation');
    b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:1100,clientHeight:850,readerX:110,readerY:590,readerWidth:880,readerHeight:160,surfaceWidth:1100,surfaceHeight:850});
-   b.restoreGalSettings({lineHeight:value,furigana:true});
+   b.restoreGalSettings({lineHeight:value,lineHeightMode:'offset',furigana:true});
    b.toggleGalMenu();
    dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}}));
   },legacy);
@@ -195,7 +195,7 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
    return {type:line.type,step:line.step,value:value?.textContent,reset:reset?.title,neighbour:dialog.querySelector('[name=galTranslationLineHeight]').type};
   });
   assert.equal(manual.type,'range','Japanese line spacing is a slider');
-  assert.deepEqual(manual,{type:'range',step:'0.05',value:'0.88',reset:'恢复默认',neighbour:'range'});
+  assert.deepEqual(manual,{type:'range',step:'0.05',value:'1.48',reset:'恢复默认',neighbour:'range'});
   const automatic=await page.evaluate(()=>{
    const b=window.__megulitChinese,form=document.querySelector('.megulit-cn-dialog[open] form');
    const line=form.elements.namedItem('galLineHeight'),label=line.closest('label'),messages=[];
@@ -283,4 +283,34 @@ test('missing and explicitly saved offsets survive text settings and profile rou
   settings.save({scope:'text',values:{lineHeight}});
   assert.equal(settings.read('text').lineHeight,lineHeight);
  }
+});
+
+test('Settings and per-game saves keep the displayed Japanese pitch with ruby, including after reopening',async t=>{
+ const {Settings}=require('../services/settings.cjs');
+ const G=require('../core/game-style.js');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-pitch-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const settings=new Settings(root),profile='a'.repeat(64);
+ fs.writeFileSync(settings.file('game-style-profiles.json'),JSON.stringify({entries:{[profile]:{prefs:{lineHeight:.25,lineHeightMode:'offset'}}}}));
+ const pitch=(id='')=>G.lineHeightFor(new Settings(root).read('text',id),true,Profiles.DEFAULTS.layout);
+ const initial=pitch();
+ settings.save({scope:'text',values:{lineHeight:-.45,furigana:true}});
+ assert.equal(pitch(),initial);
+ assert.equal(pitch(profile),2.8,'the old game keeps its saved offset');
+ settings.save({scope:'text',profile,values:{lineHeight:.25,shadow:'none'}});
+ assert.equal(pitch(profile),2.8,'saving another field keeps the old pitch');
+ settings.save({scope:'text',profile,values:{lineHeight:.25,lineHeightMode:'pitch'}});
+ assert.equal(pitch(profile),2.2,'an explicit pitch can have the same number as the previous offset');
+ settings.save({scope:'text',profile,values:{lineHeight:4.55,lineHeightMode:'pitch'}});
+ assert.equal(pitch(profile),6.5,'decreasing the uppermost legacy offset by one tick keeps the full range');
+ assert.throws(()=>settings.save({scope:'text',profile,values:{lineHeightMode:'pitch'}}),/SETTINGS_FIELD_INVALID/);
+ settings.save({scope:'text',profile,values:{lineHeight:-.4}});
+ assert.ok(Math.abs(pitch(profile)-initial-.05)<.001);
+ settings.save({scope:'text',profile,values:{...settings.get(profile).values.text,shadow:'soft'}});
+ assert.ok(Math.abs(pitch(profile)-initial-.05)<.001);
+ await settings.profileAction({action:'revert',profile,keys:['lineHeight']});
+ assert.equal(pitch(profile),initial);
+ await settings.profileAction({action:'copyGlobal',profile});
+ settings.save({scope:'text',values:{lineHeight:null}});
+ assert.equal(pitch(profile),initial);
 });

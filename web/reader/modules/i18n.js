@@ -87,6 +87,7 @@
  };
  // MeguLit Chinese source -> [English, 日本語]
  const ZH={
+  ...Object.fromEntries(Object.values(window.MeguLitGameProfile?.textLayerLabels||{}).map(([zh,en,ja])=>[zh,[en,ja]])),
   '校准':['Calibration','調整'],'字体、字号与显示':['Fonts, size and display','フォント・サイズ・表示'],
   '文字颜色与已读未读':['Text colours, read and unread','文字色・既読と未読'],'行距、间距与留白':['Line spacing, gaps and insets','行間・字間・余白'],
   '文本位置与实时跟随':['Text position and live tracking','文字位置とリアルタイム追従'],'先开游戏后开 MeguLit，或 MeguLit 重开后，用这里或 Alt+M 重新连接':['Opened the game before MeguLit, or restarted MeguLit: reconnect here or with Alt+M','ゲームを先に起動したときや MeguLit を開き直したときは、ここか Alt+M で接続し直します'],'绑定游戏窗口':['Bind game window','ゲームウィンドウを割り当て'],'窗口绑定（高级）':['Window binding (advanced)','ウィンドウ連携（詳細）'],
@@ -143,10 +144,10 @@
   '自动：只读取台词 + OCR 遮盖原文（当前已发现的文本流没有提供内嵌）':['Auto: Hook capture + OCR cover (currently discovered streams do not expose embedding)','自動：Hook 読み取り + OCR カバー（検出済みストリームに埋め込み機能なし）'],
   '此功能由':['This feature was created by','この機能の作者：'],'创作':['',''],'bilibili：':['bilibili:','bilibili：'],
   '翻译':['Translate','翻訳'],'语音角色':['Voice character','音声キャラクター'],'同步位置':['Sync position','位置を同期'],'实时同步原文坐标':['Follow original text coordinates live','原文の座標にリアルタイム追従'],
-   '优先使用游戏原声，并在答案附游戏截图':['Prefer the game’s own voice and add a game screenshot to the answer','ゲーム本来の音声を優先し、答えにゲーム画面を添付'],'下载推荐声音（男 4 女 4）':['Download recommended voices (4 male, 4 female)',
+   '下载推荐声音（男 4 女 4）':['Download recommended voices (4 male, 4 female)',
    'おすすめ音声をダウンロード（男性 4・女性 4）'],'情感／风格':['Emotion / style','感情・スタイル'],'朗读声音':['Reading voice','読み上げ音声'],'文字':['Text','文字'],
   '文字逐字显示':['Typewriter text','文字を一文字ずつ表示'],
-  '速度（字/秒）':['Speed (chars/sec)','速度（文字/秒）'],'显示速度（字/秒）':['Reveal speed (characters/sec)','表示速度（文字/秒）'],
+  '速度（字/秒）':['Speed (chars/sec)','速度（文字/秒）'],'注音渐入（ms）':['Furigana fade (ms)','ルビのフェード（ms）'],'假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入':['How long furigana takes to fade in with its kanji; 0 shows it at once. With the typewriter off the whole line fades in','ふりがなが漢字と一緒にフェードインする時間。0 で即表示。文字送りがオフのときは一文全体がフェードインします'],'显示速度（字/秒）':['Reveal speed (characters/sec)','表示速度（文字/秒）'],
   '点击游戏或按空格可补全当前文字；按住 Ctrl 快速显示，不拦截游戏操作':['Click the game or press Space to reveal the current text; hold Ctrl for instant text. Game input is passed through','ゲームをクリックするかスペースで全文表示、Ctrl長押しで即時表示。ゲームの操作は妨げません'],'点游戏或按空格补全当前句；按住 Ctrl 快速显示':['Click or press Space to finish the line; hold Ctrl for instant text','クリックかスペースで文を最後まで表示、Ctrl 長押しで即時表示'],
    '位置':['Layout','位置'],'内嵌':['Embedding','埋め込み'],'学习':['Study','学習'],'外观':['Appearance','外観'],'关于':['About','情報'],
   '切换界面':['Switch view','表示切替'],'开关菜单':['Toggle menu','メニュー開閉'],'绑定窗口':['Bind window','ウィンドウ割り当て'],'Alt+M 绑定窗口 · Alt+T 开关菜单 · 拖动即时预览':['Alt+M bind window · Alt+T toggle menu · drag to preview','Alt+M ウィンドウ割り当て · Alt+T メニュー開閉 · ドラッグでプレビュー'],'Alt+M 绑定当前游戏窗口，Alt+T 开关菜单':['Alt+M binds the game window in front, Alt+T toggles the menu','Alt+M 前面のゲームウィンドウを割り当て、Alt+T メニュー開閉'],'在台词上拖选文字：查词、加 Anki 或收藏句子':['Drag across a line: look up, add to Anki or save the sentence','台詞をドラッグで選択：辞書・Anki 追加・文を保存'],
@@ -188,10 +189,10 @@
    '日本語の縁取り色'],'日文描边粗细':['Japanese outline width','日本語の縁取りの太さ'],'中文描边颜色':['Chinese outline color','中国語の縁取り色'],'中文描边粗细':['Chinese outline width','中国語の縁取りの太さ'],'中文字距（px）':['Chinese letter spacing (px)',
    '中国語の字間（px）'],'日文字距（px）':['Japanese letter spacing (px)','日本語の字間（px）'],'日文行距':['Japanese line height','日本語の行間'],'日文字号':['Japanese size','日本語の文字サイズ'],'中文字号':['Chinese size',
    '中国語の文字サイズ'],'日文加粗':['Bold Japanese','日本語を太字'],'中文加粗':['Bold Chinese','中国語を太字'],
-  '中文紧随日文':['Continue Chinese after Japanese','中国語訳を日本語の後に続ける'],
+  '中文紧随日文':['Inline Chinese','中国語を続けて表示'],
   '显示内容':['Show','表示内容'],'日文＋假名／中文':['Japanese + furigana / Chinese','日本語＋ふりがな／中国語'],'仅日文＋假名':['Japanese + furigana only','日本語＋ふりがなのみ'],'仅中文 · 接近汉化版':['Chinese only · like a translation patch',
    '中国語のみ・翻訳パッチ風'],'文字阴影':['Text shadow','文字の影'],'细描边 · 适合复杂背景':['Thin outline · busy backgrounds','細い縁取り・複雑な背景向け'],'柔和阴影':['Soft shadow','柔らかい影'],'无阴影':['No shadow',
-   '影なし'],'字号跟随游戏窗口缩放':['Scale text with the game window','ゲームウィンドウに合わせて拡大縮小'],'译文放不下时自动缩小':['Shrink the translation when it does not fit','収まらない訳文を自動で縮小'],'行距与留白':['Spacing & padding','行間と余白'],'译文行距':['Translation line spacing','訳文の行間'],
+   '影なし'],'字号跟随游戏窗口缩放':['Scale with window','文字を自動拡縮'],'日文原文只占一行':['One-line Japanese','原文を1行に収める'],'英文':['English','英語'],'译文放不下时自动缩小':['Shrink translation','訳文を自動縮小'],'行距与留白':['Spacing & padding','行間と余白'],'译文行距':['Translation line spacing','訳文の行間'],
    '原文与译文间距':['Gap between original and translation','原文と訳文の間隔'],'译文间距':['Translation gap','訳文との間隔'],'译文换行宽度（0 = 跟随日文）':['Translation wrap width (0 = follow the Japanese)',
    '訳文の折り返し幅（0 = 日本語に合わせる）'],'左右留白':['Horizontal padding','左右の余白'],'上下留白':['Vertical padding','上下の余白'],'系统黑体':['SimHei (system)','SimHei（システム）'],'微软雅黑':['Microsoft YaHei',
    'Microsoft YaHei'],'宋体':['SimSun','SimSun'],'楷体':['KaiTi','KaiTi'],'游明朝':['Yu Mincho','游明朝'],'游黑体':['Yu Gothic','游ゴシック'],'跟随日文字体':['Same as Japanese font','日本語フォントと同じ'],
@@ -199,7 +200,7 @@
   '使用游戏字体':['Use game fonts','ゲームのフォントを使う'],'重新查找游戏字体':['Search game fonts again','ゲームのフォントを再検索'],'还没检测游戏字体':['Game fonts not checked yet','ゲームのフォントは未検出'],'绑定游戏窗口后会自动到游戏目录里查找原版字体和汉化字体':['After binding a game window, MeguLit looks for the original and patch fonts in the game folder',
    'ゲームウィンドウを連携すると、ゲームフォルダの元フォントと翻訳パッチのフォントを自動で探します'],'正在游戏目录里查找字体…':['Searching the game folder for fonts…','ゲームフォルダでフォントを検索中…'],'游戏字体查找失败':['Could not search game fonts',
    'ゲームフォントの検索に失敗'],
-  '游戏窗口与对话框位置':['Game window & dialog position','ゲームウィンドウと会話欄の位置'],'版式预设':['Layout preset','レイアウトのプリセット'],'自定义位置':['Custom position','カスタム位置'],'底部对话框（ADV）':['Bottom dialog (ADV)',
+  '游戏窗口与对话框位置':['Game window & dialog position','ゲームウィンドウと会話欄の位置'],'版式预设':['Layout preset','配置プリセット'],'自定义位置':['Custom position','カスタム位置'],'底部对话框（ADV）':['Bottom dialog (ADV)',
    '下部の会話欄（ADV）'],'全屏文本（NVL）':['Full-screen text (NVL)','全画面テキスト（NVL）'],'画面上方字幕':['Subtitles at top','画面上部の字幕'],'文本框左边距':['Box left','テキスト枠 左'],'文本框上边距':['Box top',
    'テキスト枠 上'],'文字换行宽度':['Text wrapping width','文字の折り返し幅'],'按原文位置排布，文字可自然延伸到游戏窗口外':['ISLAND places each Japanese/Chinese pair at its original position and makes room on dense pages; no box size is needed',
    'ISLAND は各原文の位置に日中の組を配置し、密なページでは訳文の空間を確保します。枠の幅・高さの設定は不要です'],'显示区域随实际文字增长，高度自动调整':['The visible area follows rendered text; height adjusts automatically','表示領域は描画された文字に追従し、高さは自動調整されます'],
@@ -220,7 +221,7 @@
    '原文を非表示中'],'隐藏已开启':['Hiding on','非表示オン'],'隐藏切换中':['Switching…','切替中…'],'原文仍可见':['Original still visible','原文がまだ見えます'],'原文显示中（只读取）':['Original shown (read only)',
    '原文表示中（読み取りのみ）'],'等待可隐藏的文本流':['Waiting for a hideable stream','隠せるストリームを待機中'],'等待新台词':['Waiting for a new line','新しい文を待機中'],'仅读取':['Read only','読み取りのみ'],'隐藏检查通过':['Hide check passed',
    '非表示チェック合格'],'画面待确认':['Screen not confirmed','画面未確認'],
-  '译文模糊（悬停显示）':['Blur translation (hover to show)','訳文をぼかす（ホバーで表示）'],'译文默认模糊，鼠标移上去才显示':['Translation stays blurred until the pointer is over it','マウスを乗せるまで訳文をぼかします'],
+  '译文模糊（悬停显示）':['Blur translation','訳文をぼかす'],'译文默认模糊，鼠标移上去才显示':['Translation stays blurred until the pointer is over it','マウスを乗せるまで訳文をぼかします'],
    '沉浸模式':['Immersion mode','没入モード'],'无对话时自动隐藏，下一句出现时再显示':['Auto-hide when no dialog, show again on the next line','会話がないときは自動で隠し、次の文で再表示'],'沉浸模式判断方式':['Dialog detection',
    '会話の判定方法'],'游戏等待标记 ▼（推荐，无需校准）':['Game wait marker ▼ (recommended)','ゲームの待機マーク ▼（推奨）'],'Hook 明确空文本信号':['Hook empty-text signal','フックの空テキスト信号'],'画面对话框边缘检测（需校准）':['Dialog edge detection (needs calibration)',
    '会話欄の縁検出（要調整）'],'边缘左侧':['Edge left','縁 左'],'边缘顶部':['Edge top','縁 上'],'边缘宽度':['Edge width','縁 幅'],'边缘高度':['Edge height','縁 高さ'],'记住当前对话框边缘':['Remember current dialog edge',
@@ -229,9 +230,8 @@
    '読み上げ音声（話者・スタイル）'],'AivisSpeech 里每个「话者」是一种声音，每个声音有几种说话风格（普通、温柔、开心等），每种风格对应一个 ID；在这里直接选声音和风格即可。':['In AivisSpeech each speaker is a voice, and each voice has a few speaking styles (normal, gentle, happy…), each with its own ID. Just pick the voice and style here.',
    'AivisSpeech では「話者」が声、各声に複数の話し方スタイル（ノーマル・あまあま等）があり、スタイルごとに ID があります。ここで声とスタイルを選ぶだけで OK です。'],'AivisSpeech 地址':['AivisSpeech URL','AivisSpeech アドレス'],'话者样式 ID':['Speaker style ID',
    '話者スタイル ID'],'朗读音量':['Volume','読み上げ音量'],'语速':['Speed','話速'],'使用显卡加速朗读（更快；重启软件后生效）':['GPU-accelerated speech (faster; applies after restart)','GPU で読み上げを高速化（再起動後に反映）'],
-   'AnkiConnect 地址':['AnkiConnect URL','AnkiConnect アドレス'],'Anki 牌组':['Anki deck','Anki デッキ'],'Anki 笔记类型':['Anki note type','Anki ノートタイプ'],'Anki 程序路径（anki.exe，留空则自动查找）':['Anki path (anki.exe, blank = auto)',
-   'Anki のパス（anki.exe、空欄で自動検索）'],'制卡包含语音':['Include audio in cards','カードに音声を含める'],'保存学习服务':['Save study services','学習サービスを保存'],'刷新声音列表':['Refresh voice list','声の一覧を更新'],
-   '读取话者':['Load speakers','話者を読み込む'],'检查 Anki':['Check Anki','Anki を確認'],'启动 Anki':['Launch Anki','Anki を起動'],'自动查找 anki.exe':['Find anki.exe','anki.exe を自動検索'],
+   'Anki 牌组':['Anki deck','Anki デッキ'],'刷新声音列表':['Refresh voice list','声の一覧を更新'],
+   '读取话者':['Load speakers','話者を読み込む'],
    '朗读当前词':['Read word aloud','単語を読み上げ'],'选择音调':['Choose pitch','アクセントを選択'],
   '上下文解释':['Explain in context','文脈で解説'],'归纳义项':['Summarize senses','語義をまとめる'],'AI 归纳义项':['AI sense summary','AI 語義まとめ'],'本句':['This line','この文'],
   '原版与来源':['Original & credits','オリジナルとクレジット'],'快捷键':['Shortcuts','ショートカット'],'原文隐藏（内嵌页）怎么用':['How original-text hiding works (Embedding tab)','原文非表示の使い方（埋め込みタブ）'],
@@ -285,18 +285,54 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   'ゲーム自身の「クリック待ち」マークで会話の有無を判断します。設定は不要で、ウィンドウサイズが変わっても自動で合わせます'],'游戏发出空文本时隐藏，适合文字钩子稳定的游戏':['Hides when the game sends empty text; best for games with a stable text hook',
   'ゲームが空のテキストを送ったときに隠します。テキストフックが安定したゲーム向け'],'检测对话框边缘是否还在。先进入有对话框的画面，再点「记住当前对话框边缘」':['Checks whether the dialogue box edge is still on screen. Open a scene with the dialogue box, then click "Remember current dialogue box edge"',
   '会話ボックスの端が画面にあるかを調べます。会話ボックスが出ている場面で「現在の会話ボックスの端を記憶」を押してください']});
- Object.assign(ZH,{"学习与辞书": ["Learning & dictionaries", "学習と辞書"], "学习者与本地辞书 / Learner & dictionaries": ["Learning & local dictionaries", "学習とローカル辞書"], "学习者语言 / Learner language": ["Definition language",
-  "辞書の説明言語"], "中文学习者：中文释义、词性和动词类别": ["Chinese definitions, parts of speech and verb types", "中国語の語義・品詞・動詞分類"], "本地分词 · 注音 · 点读": ["Local tokenization, readings & lookup",
-  "ローカルの形態素解析・読み・単語検索"], "SudachiDict Full ＋ JMdict（全流程）": ["SudachiDict Full + JMdict (complete local pipeline)", "SudachiDict Full ＋ JMdict（ローカル処理）"], "UniDic（MeguLit 内置分词）＋ JMdict 读音校正": ["UniDic (built-in) + JMdict reading corrections",
-  "UniDic（内蔵解析）＋ JMdict の読み補正"], "Sudachi 模式下分词、书写读音、词形还原和点读均经同一条本地流程；首次安装需要下载词典，日常使用不调用注音或查词 API": ["Sudachi handles tokenization, readings, lemmatization and lookup locally. Dictionaries download once; everyday use needs no reading or lookup API.",
-  "Sudachi は形態素解析・読み・原形復元・単語検索をローカルで処理します。初回のみ辞書をダウンロードし、通常は API を使用しません。"], "选择 Full 后不会静默切回旧分词器；缺少组件时会显示安装状态": ["Full mode keeps the selected tokenizer. Missing components appear in the installation status.",
+ Object.assign(ZH,{"学习与辞书": ["Learning & dictionaries", "学習と辞書"], "学习者与本地辞书 / Learner & dictionaries": ["Learning & local dictionaries", "学習とローカル辞書"], "释义语言": ["Definitions in",
+  "語義の言語"], "中文学习者：中文释义、词性和动词类别": ["Chinese definitions, parts of speech and verb types", "中国語の語義・品詞・動詞分類"], "注音与点读词典": ["Reading and lookup dictionary",
+  "ふりがな・検索用辞書"], "SudachiDict Full ＋ JMdict（全流程）": ["SudachiDict Full + JMdict (complete local pipeline)", "SudachiDict Full ＋ JMdict（ローカル処理）"], "UniDic（MeguLit 内置分词）＋ JMdict 读音校正": ["UniDic (built-in) + JMdict reading corrections",
+  "UniDic（内蔵解析）＋ JMdict の読み補正"], "一般用默认的 SudachiDict Full：分词、注音和点读都用它。第一次要下载词典，之后全在本机离线运行，不用联网。": ["The default SudachiDict Full is usually right: it splits words, adds furigana and answers lookups. The dictionary downloads once; after that everything runs offline on this PC.",
+  "通常は既定の SudachiDict Full で十分です。単語の区切り・ふりがな・辞書引きをこれで行います。辞書は最初に一度ダウンロードし、その後はこの PC だけでオフライン動作します。"], "选择 Full 后不会静默切回旧分词器；缺少组件时会显示安装状态": ["Full mode keeps the selected tokenizer. Missing components appear in the installation status.",
   "Full モードでは選択した解析器を維持します。不足するコンポーネントはインストール状態に表示されます。"], "全自动：读取台词、同步原文样式并内嵌": ["Automatic: capture dialogue, sync original style and embed", "自動：台詞取得・原文スタイル同期・埋め込み"]});
+ Object.assign(ZH,{
+  '上下文解释与义项归纳（自备 AI 的 API Key）':['AI explanations and sense summaries (your API key)','文脈の解説と語義の要約（ご自身の API キーが必要です）'],
+  '上下文解释来源':['AI provider for explanations','文脈の解説に使う AI'],
+  'DeepSeek（推荐，性价比很高）':['DeepSeek (recommended for value)','DeepSeek（費用対効果が高く、おすすめ）'],
+  'OpenAI / 兼容接口':['OpenAI / compatible API','OpenAI / 互換 API'],
+  'Qwen / 通义千问':['Qwen','Qwen'],'Kimi / 月之暗面':['Kimi','Kimi'],'GLM / 智谱':['GLM / Zhipu','GLM / 智譜'],
+  '上下文解释要让 AI 读懂整句台词再解释这个词在这里的意思，不用 AI 做不到，所以需要你自己的 AI 服务 API Key。':['The AI reads the full line to explain what a word means in context. You need your own API key for this.','文脈に合う語義を説明するために、AI が台詞全体を読み取ります。ご自身の API キーが必要です。'],
+  '如果产生费用，钱是付给 AI 服务商的，MeguLit 本身完全免费，不收任何钱。':['Your AI provider may charge for use. MeguLit is free.','利用料金が発生する場合は AI 提供元へのお支払いになります。MeguLit は無料です。'],
+  '免费方案：智谱开放平台（open.bigmodel.cn）注册后有免费的 Flash 模型，在「上下文解释来源」选「GLM / 智谱」，模型填免费的 Flash 型号，再粘贴 Key。':['For the free Flash models, sign up at open.bigmodel.cn, select GLM / Zhipu, enter the Flash model name and paste your key.','無料の Flash モデルを使うには open.bigmodel.cn に登録し、「GLM / 智譜」を選んで、無料の Flash モデル名とキーを入力します。'],
+  '推荐 DeepSeek（性价比很高，充几块钱能用很久），获取方法：':['To get a key for DeepSeek, a low-cost option, follow these steps.','低コストで使える DeepSeek のキーを取得する手順です。'],
+  '打开 platform.deepseek.com，用手机号注册并登录':['Go to platform.deepseek.com and use your phone number to register and sign in.','platform.deepseek.com にアクセスし、電話番号で登録してログインします。'],
+  '在「充值」里充一点钱（几块钱就够用很久）':['Add a small amount to your balance.','「チャージ」から少額を入金します。'],
+  '左侧「API Keys」→「创建 API Key」，复制生成的 sk- 开头的那串字':['Open API Keys, create a key and copy the text starting with sk-.','左側の「API Keys」でキーを作成し、sk- で始まる文字列をコピーします。'],
+  'Alt+T → 学习 →「上下文解释与义项归纳」，来源选 DeepSeek，把 Key 粘贴进去，点「保存学习模型」':['In Alt+T → Study → AI explanations and sense summaries, choose DeepSeek, paste your key and click Save learning models.','Alt+T → 学習 →「文脈の解説と語義の要約」で DeepSeek を選び、キーを貼り付けて「学習用モデルを保存」を押します。'],
+  '点词释义（点读解释来源）是另一个设置，不受这里影响；本地查词、读音和变形分析始终离线可用，API 只在你点击「上下文解释」「归纳义项」时调用。':['The click lookup provider is set separately. Local definitions, readings and inflections work offline. The API runs only when you click Explain in context or Summarize senses.','クリック時の辞書は個別に設定できます。辞書引き・読み・活用解析はオフラインで使えます。「文脈で解説」「語義をまとめる」を押したときだけ API を呼び出します。']
+ });
  Object.assign(ZH,{"选区解释与义项归纳（可选大模型）": ["Selection explanation & sense summaries (optional AI)", "選択範囲の解説・語義の要約（任意の AI）"], "使用方式": ["Mode", "使用方法"], "只用本地词典（不需要 Key）": ["Local dictionaries only (no key required)",
   "ローカル辞書のみ（キー不要）"], "跟随台词翻译引擎": ["Use the dialogue translation engine", "台詞翻訳のエンジンに合わせる"], "OpenAI／兼容接口": ["OpenAI / compatible API", "OpenAI／互換 API"], "模型名（按服务商提供的名称填写）": ["Model name provided by your service",
   "サービスが指定するモデル名"], "API Key，由 Windows 加密保存": ["API key, encrypted by Windows", "API キー（Windows で暗号化して保存）"], "接口地址": ["API endpoint", "API エンドポイント"], "保存学习模型": ["Save learning models",
   "学習用モデルを保存"], "本地查词、读音和变形分析始终可离线使用；API 只在主动点击时调用，结果单独标记，不替换辞书原文。": ["Local lookup, readings and inflection analysis work offline. AI runs only when requested and is shown separately from dictionary entries.",
-  "単語検索・読み・活用解析はオフラインで利用できます。AI は手動で実行した場合のみ使用し、辞書の原文とは分けて表示します。"], "制卡要先让本机的 Anki 软件开着，并装好 AnkiConnect 插件（工具 → 插件 → 获取插件，代码 2055492159，装完重启 Anki）。也可以在下面填好 anki.exe 的路径并保存，之后点「启动 Anki」就行；默认安装位置一般是 C:\\Users\\你的用户名\\AppData\\Local\\Programs\\Anki\\anki.exe。": ["Open Anki with AnkiConnect installed (Tools → Add-ons → Get Add-ons, code 2055492159), then restart Anki. You can also save the anki.exe path below and launch Anki here.",
-  "AnkiConnect をインストールした Anki を起動してください（ツール → アドオン → アドオンを取得、コード 2055492159。追加後に Anki を再起動）。下で anki.exe のパスを保存すると、ここから起動できます。"]});
+  "単語検索・読み・活用解析はオフラインで利用できます。AI は手動で実行した場合のみ使用し、辞書の原文とは分けて表示します。"]});
+ /* 2026-12-15 点读卡: the card's own labels (its body is skipped as dictionary content, see UI_IN_SKIP below) */
+ Object.assign(ZH,{'异表记':['Other spellings','異表記'],'其他同形词条':['Same spelling, other entries','同表記の別項目'],'其他词条':['Other entries','ほかの項目'],
+  '未找到完整词条；可调整选区或查看上下文解释':['No full entry found. Adjust the selection or explain it in context.','見出し語が見つかりません。選択範囲を調整するか、文脈で解説してください。'],
+  '按句子结构分段 · 点一个词展开完整释义':['Split by sentence structure · click a word for its full entry','文の構造で区切り表示 · 語をクリックで詳しい語釈'],
+  '修饰':['Modifier','修飾'],'主题':['Topic','主題'],'主语':['Subject','主語'],'宾语':['Object','目的語'],'谓语':['Predicate','述語'],'接续':['Connective','接続'],'感叹':['Exclamation','感動'],
+  '列举':['Listing','並列'],'比较':['Comparison','比較'],'范围':['Limit','範囲'],'方向':['Direction','方向'],'终点':['Goal','到達点'],'起点 / 原因':['Origin / cause','起点・原因'],
+  '场所 / 手段':['Place / means','場所・手段'],'对象 / 时间':['Target / time','対象・時'],'对象（强调）':['Target (emphasis)','対象（強調）'],'同伴 / 引用':['Partner / quote','相手・引用'],
+  '引用 / 主题':['Quote / topic','引用・主題'],'也':['Also','も'],'选区翻译':['Selection translation','選択範囲の翻訳'],'本句译文来源':['Translation of this line','この文の訳'],'未知':['Unknown','不明'],
+  '词组':['Phrase','フレーズ'],'音调由语音引擎估计':['pitch estimated by the voice engine','アクセントは音声エンジンの推定'],'UniDic 无对应音调':['no UniDic pitch','UniDic にアクセントなし'],
+  'UniDic 未匹配':['not in UniDic','UniDic に該当なし'],
+  '显示 / 隐藏助词与助动词':['Show / hide particles and auxiliaries','助詞・助動詞の表示を切り替え'],'本地查询中…':['Looking up…','辞書を検索中…'],'翻译中…':['Translating…','翻訳中…'],
+  '未收录的表记':['Spelling not in the dictionary','辞書にない表記'],'本地辞书没有收录这个写法':['The local dictionary has no entry for this spelling','ローカル辞書にこの表記はありません'],
+  '只查到前面部分':['Only the first part was found','前半だけ見つかりました'],'同音词（只是读音相同）':['Homophones (same reading only)','同音語（読みが同じだけ）'],'官方译文':['Official translation','公式訳'],
+  '机器翻译':['Machine translation','機械翻訳'],'收藏句子':['Save sentence','文を保存'],'校订原文':['Correct the original','原文を校正'],'AI 上下文解释':['AI explanation in context','AI 文脈解説'],
+  'AI 归纳（可对照上方词典原义项）':['AI summary (compare with the dictionary senses above)','AI の要約（上の辞書の語義と比べてください）'],'AI 正在结合台词解释…':['The AI is reading the line…','AI が台詞を読んで解説中…'],
+  'AI 正在归纳词典义项…':['The AI is summarizing the senses…','AI が語義をまとめています…'],'AI 正在给出释义…':['The AI is writing a gloss…','AI が語釈を作成中…'],'正在查询 Weblio…':['Looking up Weblio…','Weblio を検索中…'],
+  'Weblio 查询失败':['Weblio lookup failed','Weblio の検索に失敗しました'],'选区翻译失败':['Selection translation failed','選択範囲の翻訳に失敗しました']});
+ /* Chinese-source labels that carry a value: [pattern, English, 日本語]; a captured part is translated too when it is a known label */
+ const ZH_PATTERNS=[[/^句中：(.+)$/,'In this line: $1','文中：$1'],[/^展开其余 (\d+) 个义项$/,'Show $1 more senses','ほか $1 件の語義を表示'],
+  [/^被查 ([\d,]+) 次$/,'Looked up $1×','検索 $1 回'],[/^在 MOJi 辞書被查过 ([\d,]+) 次，越多说明越常碰到$/,'Looked up $1 times on MOJi: the more, the more often you will meet it','MOJi 辞書で $1 回検索された語。多いほどよく出会います'],
+  [/^音调 (\d+(?: \/ \d+)?)$/,'Pitch $1','アクセント $1'],[/^朗读 (.+)$/,'Read aloud: $1','読み上げ：$1']];
  const PATTERNS=[
   [/^([\d,]+) characters read$/,'已读 $1 字','$1 文字を読了'],[/^([\d,.]+) chars?\/h$/,'$1 字/小时','$1 文字/時'],[/^([\d,]+) characters?$/,'$1 字','$1 文字'],[/^([\d,]+) sessions?$/,
    '$1 次阅读','$1 セッション'],
@@ -316,11 +352,17 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   [/^Select (.+) theme$/,'选择 $1 主题','$1 テーマを選択'],[/^Imported from (.+)$/,'导入自 $1','$1 からインポート'],[/^Export failed: (.+)$/,'导出失败：$1','エクスポート失敗：$1'],[/^Import failed: (.+)$/,
    '导入失败：$1','インポート失敗：$1']
  ];
- function pattern(s){if(lang==='en')return null;for(const [re,zh,ja] of PATTERNS){const m=re.exec(s);if(m)return (lang==='zh'?zh:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'';
+ function pattern(s){if(lang!=='zh')for(const [re,en,ja] of ZH_PATTERNS){const m=re.exec(s);if(m)return (lang==='en'?en:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'',t=lookup(v);
+  return t===null?v:t;});}
+  if(lang==='en')return null;for(const [re,zh,ja] of PATTERNS){const m=re.exec(s);if(m)return (lang==='zh'?zh:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'';
   return Object.hasOwn(EN,v)?EN[v][lang==='zh'?0:1]:v;});}return null;}
  const LANGS=[['zh','中文'],['en','English'],['ja','日本語']];
  const KEY='megulit-ui-language';let lang='zh';try{const v=localStorage.getItem(KEY);if(LANGS.some(([k])=>k===v))lang=v;}catch{}
  const SKIP='.sentence-text,.megulit-cn-output,.megulit-selection-body,.megulit-ai-result,.megulit-local-entry,.lookup-tooltip,textarea,[contenteditable],script,style,code,[data-no-i18n]';
+ /* 2026-12-15 the lookup card's body is skipped (dictionary entries are never translated), but its labels are interface text:
+    these elements' own text and titles are translated by exact label match even inside it */
+ const UI_IN_SKIP='.megulit-selection-card :is(.megulit-muted,small,summary,.megulit-chunk-role,.megulit-chunk-title,.megulit-spellings,.megulit-alternative,.megulit-word-freq,.megulit-speak-button,.megulit-ai-result>strong)';
+ const skippedAt=el=>!!el.closest(SKIP)&&!el.matches(UI_IN_SKIP);
  const source=new WeakMap(),shown=new WeakMap();
  const normalized=s=>s.replace(/\s+/g,' ').replace(/\.\.\./g,'…').trim().toLowerCase();
  const canonical=new Map([...Object.keys(EN),...Object.keys(ZH)].map(k=>[normalized(k),k]));
@@ -333,21 +375,25 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   if(key&&Object.hasOwn(EN,key))out=(lang==='en'?key:EN[key][lang==='zh'?0:1])+suffix;
   else if(key&&Object.hasOwn(ZH,key))out=(lang==='zh'?key:ZH[key][lang==='en'?0:1])+suffix;
   else out=pattern(trimmed);
+  /* a note made of labels joined by « · » (the card's 「カイギ · 音调 1 / 3 · UniDic lite」): each known part is translated, the rest kept */
+  if(out===null&&trimmed.includes(' · ')){const parts=trimmed.split(' · '),done=parts.map(p=>{const t=lookup(p);return t===null?p:t;});if(done.some((p,i)=>p!==parts[i]))out=done.join(' · ');}
   return out===null?null:src.replace(trimmed,out);
  }
 
  function textNode(n){
-  const p=n.parentElement;if(!p||p.closest(SKIP))return;
+  const p=n.parentElement;if(!p||skippedAt(p))return;
   const cur=n.nodeValue;let src=source.get(n);
   if(src===undefined||cur!==shown.get(n)){src=cur;source.set(n,src);}  // app changed the text: new source
   const out=lookup(src);const next=out===null?src:out;if(next!==cur)n.nodeValue=next;shown.set(n,next);
  }
  const ATTRS=['placeholder','title','aria-label','label','data-placeholder'];
  // Editable boxes keep their content untouched, but their empty-state hint (data-placeholder) is still UI text.
- function attrs(el){const skipped=!!el.closest(SKIP);for(const a of ATTRS){if(skipped&&a!=='data-placeholder'&&!(el.matches('input,textarea')&&a==='placeholder'))continue;
+ function attrs(el){const skipped=skippedAt(el);for(const a of ATTRS){if(skipped&&a!=='data-placeholder'&&!(el.matches('input,textarea')&&a==='placeholder'))continue;
   if(!el.hasAttribute(a))continue;const k='data-i18n-'+a,cur=el.getAttribute(a);let src=el.getAttribute(k);if(src===null||cur!==el.__i18nShown?.[a]){src=cur;el.setAttribute(k,
   src);}const out=lookup(src);const next=out===null?src:out;if(next!==cur)el.setAttribute(a,next);(el.__i18nShown||(el.__i18nShown={}))[a]=next;}}
- function walk(root){if(!root)return;if(root.nodeType===3){textNode(root);return;}if(root.nodeType!==1)return;if(root.matches?.(SKIP)){if(root.hasAttribute?.('data-placeholder'))attrs(root);
+ /* the labels inside a skipped region: their own text nodes and titles */
+ function labels(root){for(const e of [...(root.matches(UI_IN_SKIP)?[root]:[]),...root.querySelectorAll(UI_IN_SKIP)]){if(!e.closest(SKIP))continue;attrs(e);for(const t of e.childNodes)if(t.nodeType===3)textNode(t);}}
+ function walk(root){if(!root)return;if(root.nodeType===3){textNode(root);return;}if(root.nodeType!==1)return;labels(root);if(root.matches?.(SKIP)){if(root.hasAttribute?.('data-placeholder'))attrs(root);
   return;}attrs(root);for(const e of root.querySelectorAll?.('[data-placeholder]')||[])attrs(e);const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,
   {acceptNode:n=>n.nodeType===1&&n.matches(SKIP)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});let n;while((n=w.nextNode()))n.nodeType===3?textNode(n):attrs(n);
   }

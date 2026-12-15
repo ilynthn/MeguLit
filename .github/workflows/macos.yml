@@ -1,0 +1,465 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every macOS check in one workflow. GitHub gives this repository few macOS machines, and six workflows that each took
+# one or two of them per pull request left checks queued until they were cancelled (#2302, #2313, #2319). Now one
+# machine runs, one after another, the suites a change needs; tools/macos/ci-suites.cjs lists the files each suite
+# depends on. Only release packaging PRs also test Intel. Pushes to main also run the suites that have an Intel leg (wine,
+# bundle) on Intel, and release branches, v* tags and manual runs run every suite on both.
+name: macOS
+on:
+  pull_request:
+    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
+  push:
+    branches: [main, 'release/**', 'release-*']
+    tags: ['v*']
+    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '补传已有正式 Release 的 macOS 包（如 v1.4.44），留空只运行检查'
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  # A newer push to the same pull request cancels its older run, queued or running. Every other run keeps its own group.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  changes:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      tag: ${{ steps.source.outputs.tag }}
+      release_bundle: ${{ steps.source.outputs.release_bundle }}
+      shell: ${{ steps.suites.outputs.shell }}
+      reader: ${{ steps.suites.outputs.reader }}
+      wine: ${{ steps.suites.outputs.wine }}
+      bundle: ${{ steps.suites.outputs.bundle }}
+      host: ${{ steps.suites.outputs.host }}
+      learning: ${{ steps.suites.outputs.learning }}
+      pe: ${{ steps.suites.outputs.pe }}
+      runners: ${{ steps.suites.outputs.runners }}
+      any: ${{ steps.suites.outputs.any }}
+    steps:
+      - name: Resolve the release tag
+        id: target
+        env:
+          TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: |
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$TAG" ]]; then
+            echo "Not a stable vX.Y.Z tag, running checks only"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          # A pull request checks out its merge commit; the first parent is the base branch.
+          fetch-depth: 2
+      - name: Pin every build to the same commit and test release packaging on packaging PRs
+        id: source
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ -n "$TAG" ]]; then
+            test "$TAG" = "v$(jq -r .version desktop/tauri.conf.json)"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "release_bundle=1" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT" == pull_request ]] && ! git diff --quiet HEAD^1 HEAD -- .github/workflows/macos.yml tools/macos/package-dev-app.sh tools/macos/MeguLit-macOS-Install.md; then
+            echo "release_bundle=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Choose the suites
+        id: suites
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          RELEASE_BUNDLE: ${{ steps.source.outputs.release_bundle }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            flags=()
+            if [[ "$RELEASE_BUNDLE" == 1 ]]; then flags+=(--intel); fi
+            node tools/macos/ci-suites.cjs diff HEAD^1 HEAD "${flags[@]}"
+          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != '' ] &&
+               git fetch -q --depth=1 origin "$BEFORE"; then
+            node tools/macos/ci-suites.cjs diff "$BEFORE" HEAD --intel
+          else
+            node tools/macos/ci-suites.cjs all --intel
+          fi
+
+  # Windows executables for the bundle (bridge) and wine (bridge, game fixture, redraw replay) suites.
+  windows-pe:
+    needs: changes
+    if: needs.changes.outputs.pe == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
+      - name: Build the bridge
+        shell: pwsh
+        run: ./tools/wine-smoke/build-bridge.ps1 -Destination "$env:RUNNER_TEMP/pe"
+      - name: Build the Wine game fixture
+        if: needs.changes.outputs.wine == 'true'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pe'
+          $csc = & ./native/Build-HookBridge.ps1 -CompilerPathOnly
+          & $csc /nologo /platform:x64 /codepage:65001 "/reference:$out/HookBridge.exe" /reference:System.Web.Extensions.dll "/out:$out/GdiRedrawReplay.exe" tools/wine-smoke/GdiRedrawReplay.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $where = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $where -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $env:MEGULIT_VS = Join-Path $vs 'Common7/Tools/VsDevCmd.bat'
+          ./tools/wine-smoke/build-window-fixture.cmd $out
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-pe
+          path: ${{ runner.temp }}/pe/*.exe
+          retention-days: 1
+          if-no-files-found: error
+
+  # Renders the host service settings before and after the pull request (Windows, no macOS machine).
+  host-settings:
+    needs: changes
+    if: needs.changes.outputs.host == 'true' && github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: before
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Render both versions of the settings with synthetic host status
+        shell: pwsh
+        run: |
+          foreach ($version in 'before', 'after') {
+            node after/tools/run-isolated.cjs (Get-Command node).Source after/tools/macos/tests/service-settings-screens.cjs $version "screens/$version"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-service-settings
+          path: screens
+
+  # Each suite's first step runs when the suite is selected, even after another suite failed; its later steps run only
+  # while the suite itself is passing. Order matters: bundle writes an untracked folder into web/ (after the suites that
+  # copy web/), and learning puts setup-python's python3 on PATH (last).
+  macos:
+    needs: [changes, windows-pe]
+    if: ${{ !cancelled() && needs.changes.outputs.any == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.changes.outputs.runners) }}
+    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      ARM: ${{ matrix.runner == 'macos-15' }}
+      MEGULIT_MACOS_RELEASE: ${{ needs.changes.outputs.release_bundle || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: needs.windows-pe.result == 'success'
+        with:
+          name: macos-pe
+          path: ${{ runner.temp }}/pe
+      - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.shell == 'true' || needs.changes.outputs.reader == 'true' || needs.changes.outputs.wine == 'true' || needs.changes.outputs.bundle == 'true'
+        with:
+          workspaces: desktop
+
+      # shell: follow a synthetic game window without taking input; run host, Node broker and hidden WKWebView; Vision OCR.
+      - name: 'shell: ReaderPanel follows a synthetic game window'
+        id: shell
+        if: ${{ !cancelled() && needs.changes.outputs.shell == 'true' && env.ARM == 'true' }}
+        run: |
+          xcrun clang -fobjc-arc -framework AppKit -framework WebKit -framework CoreGraphics -framework Carbon desktop/macos/ReaderPanel.m desktop/macos/tests/ReaderPanelTests.m -o "$RUNNER_TEMP/panel-test"
+          "$RUNNER_TEMP/panel-test"
+      - name: 'shell: build the WKWebView host and run it with the Node broker'
+        id: shell-host
+        if: ${{ !cancelled() && steps.shell.outcome == 'success' }}
+        run: |
+          set -eu
+          (cd desktop && cargo build --locked --features custom-protocol --bin megulit)
+          export MEGULIT_ROOT="$RUNNER_TEMP/shell" MEGULIT_WORK="$RUNNER_TEMP/shell-work"
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$MEGULIT_ROOT"
+          cd "$MEGULIT_ROOT"
+          ./megulit --service-self-test
+          ./megulit --headless-check
+          jq -e '.nativeBroker and .home and .settings and .models' validation/service-host-check.json
+          jq -e '.service' validation/desktop-smoke.json
+          jq -e '.frontend and (.visible == false)' validation/frontend-smoke.json
+          grep -q 'first-window-ready' logs/yui/*.log
+          if grep -E 'startup-failed|route-failed' logs/yui/*.log; then exit 1; fi
+      - name: 'shell: recognize Japanese text and verify image-space coordinates'
+        if: ${{ !cancelled() && steps.shell-host.outcome == 'success' }}
+        run: |
+          export MEGULIT_ROOT="$RUNNER_TEMP/shell" MEGULIT_VISION_FIXTURE="$RUNNER_TEMP/fixture.png"
+          swift desktop/macos/tests/VisionFixture.swift "$MEGULIT_VISION_FIXTURE"
+          node --test validation/macos-capture-vision.test.cjs
+          swift desktop/macos/tests/WindowCaptureFixture.swift "$MEGULIT_ROOT/runtime/megulit-capture"
+
+      # reader: two Japanese pages through the native service into the reader page in WKWebView.
+      - name: 'reader: build the shell and a synthetic AppKit game window'
+        id: reader
+        if: ${{ !cancelled() && needs.changes.outputs.reader == 'true' && env.ARM == 'true' }}
+        run: |
+          (cd desktop && cargo build --locked --features custom-protocol,macos-reader-test --bin megulit)
+          xcrun swiftc desktop/macos/tests/ReaderSourceWindow.swift -o "$RUNNER_TEMP/game-window"
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$RUNNER_TEMP/reader-shell"
+      - name: 'reader: two Japanese pages through the native service and WKWebView'
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
+        run: |
+          export MEGULIT_WORK="$RUNNER_TEMP/reader-work"
+          node --test validation/macos-reader-events.test.cjs
+          node tools/macos/test-reader-source.cjs "$RUNNER_TEMP/game-window" "$RUNNER_TEMP/reader-shell"
+
+      # wine: read two real game pages under Wine, hide and restore the painted original.
+      - name: 'wine: build the shell with the WKWebView observation fixture'
+        id: wine
+        if: ${{ !cancelled() && needs.changes.outputs.wine == 'true' }}
+        run: |
+          (cd desktop && cargo build --locked --features custom-protocol,macos-reader-test --bin megulit)
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$RUNNER_TEMP/wine-shell" --wine
+          xcrun swiftc desktop/macos/tests/WineFixtureWindow.swift -o "$RUNNER_TEMP/window"
+      - name: 'wine: prepare disposable Wine and verified runtime'
+        id: wine-runtime
+        if: ${{ !cancelled() && steps.wine.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fLsS https://gstreamer.freedesktop.org/data/pkg/osx/1.28.1/gstreamer-1.0-1.28.1-universal.pkg -o gstreamer.pkg
+          echo '02803f73435daabe8fb12b79c38c6775d0efb83af001474558ba25c4f874d305  gstreamer.pkg' | shasum -a 256 -c -
+          sudo /usr/sbin/installer -pkg gstreamer.pkg -target /
+          gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-macos-x64.tar.xz' -O wine.tar.xz
+          echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine.tar.xz' | shasum -a 256 -c -
+          tar -xf wine.tar.xz
+          if [[ $(uname -m) == x86_64 ]]; then
+            # With the virtual Intel runner GPU, bundled MoltenVK stalls Wine's
+            # display initialization. This GDI fixture needs only the Mac driver.
+            mv "$(find 'Wine Stable.app' -type f -iname '*moltenvk*.dylib')" "$RUNNER_TEMP/fixture-unused-moltenvk.dylib"
+          fi
+          cp pe/*.exe wine-shell/native/
+      - name: 'wine: initialize the Wine prefix and run its command interpreter'
+        id: wine-prefix
+        if: ${{ !cancelled() && steps.wine-runtime.outcome == 'success' }}
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+          WINEDEBUG: '-all,err+all,trace+wineboot'
+        run: |
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          "$bin/wine" wineboot --init
+          "$bin/wineserver" -w
+          "$bin/wine" cmd.exe /d /c ver
+      - name: 'wine: read two real game pages, hide and restore the painted original'
+        if: ${{ !cancelled() && steps.wine-prefix.outcome == 'success' }}
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+          WINEDEBUG: '-all'
+          MEGULIT_WORK: ${{ runner.temp }}/wine-work
+        run: |
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          trap '"$bin/wineserver" -k' EXIT
+          mkdir -p "$WINEPREFIX/drive_c/Reader Fixture"
+          cp "$RUNNER_TEMP/pe/WineReaderFixture.exe" "$WINEPREFIX/drive_c/Reader Fixture/"
+          "$bin/wine" "$RUNNER_TEMP/pe/GdiRedrawReplay.exe"
+          node tools/macos/wine-e2e.cjs "$RUNNER_TEMP/wine-shell" "$bin/wine" "$RUNNER_TEMP/window"
+
+      # host: Anki, translation and secrets on native Node, and the Keychain vault.
+      - name: 'host: exercise native Node with isolated HTTP peers'
+        id: host
+        if: ${{ !cancelled() && needs.changes.outputs.host == 'true' && env.ARM == 'true' }}
+        run: node --test validation/macos-host-services.test.cjs
+      - name: 'host: encrypt and decrypt with a temporary Keychain'
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        run: |
+          bash tools/macos/build-key-vault.sh "$RUNNER_TEMP/native"
+          xcrun swiftc -parse-as-library -DVAULT_TEST core/macos/KeyVault.swift tools/macos/tests/KeyVaultTests.swift -o "$RUNNER_TEMP/vault-test"
+          "$RUNNER_TEMP/vault-test"
+
+      # bundle: assemble the app, launch it, move it and launch it again.
+      - name: 'bundle: assemble the committed shell and native Node'
+        id: bundle
+        if: ${{ !cancelled() && needs.changes.outputs.bundle == 'true' }}
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/desktop/target"
+          name='MeguLit Dev'
+          identifier=app.megulit.developer
+          archive=MeguLit-Dev
+          if [[ "$MEGULIT_MACOS_RELEASE" == 1 ]]; then
+            name=MeguLit
+            identifier=app.megulit
+            archive=MeguLit-macOS-Intel
+            if [[ "$ARM" == true ]]; then archive=MeguLit-macOS-ARM64; fi
+          fi
+          app="$RUNNER_TEMP/$name.app"
+          echo "APP_NAME=$name" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          mkdir -p web/local-private-fixture
+          echo private > web/local-private-fixture/untracked.txt
+          node_license="$(dirname "$(dirname "$(node -p process.execPath)")")/LICENSE"
+          bash tools/macos/package-dev-app.sh "$app" "$node_license" "$RUNNER_TEMP/pe"
+          test ! -e "$app/Contents/Resources/MeguLit/web/local-private-fixture"
+          if bash tools/macos/package-dev-app.sh "$app" "$node_license"; then exit 1; fi
+          test -x "$app/Contents/MacOS/MeguLit"
+          test -s "$app/Contents/Resources/MeguLit/runtime/NODE-LICENSE.txt"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = MeguLit
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$identifier"
+          test "$(plutil -extract CFBundleName raw "$app/Contents/Info.plist")" = "$name"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/$archive.zip"
+          echo "$archive.zip — $(stat -f '%z' "$RUNNER_TEMP/$archive.zip") bytes" >> "$GITHUB_STEP_SUMMARY"
+      - name: 'bundle: launch the extracted app in an isolated profile'
+        id: bundle-launch
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/test user"
+          mkdir "$home"
+          export MEGULIT_ROOT="$home/Library/Application Support/$APP_NAME" MEGULIT_WORK="$RUNNER_TEMP/test work"
+          dest="$RUNNER_TEMP/first location"
+          mkdir "$dest"
+          ditto -x -k "$RUNNER_TEMP/$ARCHIVE.zip" "$dest"
+          app="$dest/$APP_NAME.app"
+          codesign --verify --deep --strict "$app"
+          chmod -R a-w "$app"
+          # Test the compiled channel's default profile without touching the runner's own home.
+          env -u MEGULIT_ROOT -u TOME_FINAL_ROOT HOME="$home" "$app/Contents/MacOS/MeguLit" --service-self-test
+          jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
+          first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
+          for file in native/KeyVault runtime/megulit-capture runtime/python/bin/python3; do
+            test -x "$first_root/$file"
+          done
+          "$first_root/runtime/node" - "$first_root" <<'JS'
+          const root = process.argv[2], fs = require('node:fs'), path = require('node:path');
+          const {payload} = require(path.join(root,'services/macos/bottle.cjs'));
+          for (const name of payload) if (!fs.statSync(path.join(root,name)).size) throw Error(name);
+          JS
+          "$first_root/runtime/node" -e '
+            const root = process.argv[1];
+            const { Settings } = require(root + "/services/settings.cjs");
+            new Settings(root).save({scope: "text", values: {japaneseSize: 40}});
+          ' "$first_root"
+          relocated="$RUNNER_TEMP/moved.app"
+          # Moving a directory to another parent on macOS updates its ".." entry.
+          chmod u+w "$app"
+          mv "$app" "$relocated"
+          chmod a-w "$relocated"
+          open -n -W -a "$relocated" --env "MEGULIT_ROOT=$MEGULIT_ROOT" --env "MEGULIT_WORK=$MEGULIT_WORK" --args --headless-check
+          jq -e '.frontend and (.visible == false)' "$MEGULIT_ROOT/validation/frontend-smoke.json"
+          grep -q 'first-window-ready' "$MEGULIT_ROOT"/logs/yui/*.log
+          if grep -E 'startup-failed|route-failed' "$MEGULIT_ROOT"/logs/yui/*.log; then exit 1; fi
+          for view in "$MEGULIT_ROOT"/bundles/*; do
+            if [[ -x "$view/runtime/node" ]]; then moved_root="$view"; fi
+          done
+          test "$moved_root" != "$first_root"
+          unset MEGULIT_PYTHON
+          MEGULIT_ROOT="$moved_root" PIP_NO_INDEX=1 MEGULIT_TEST_MAC_LEARNING=1 \
+            "$moved_root/runtime/node" --test "$GITHUB_WORKSPACE/validation/macos-learning.test.cjs"
+          # Exercise the relocated production worker itself with networking disabled for pip.
+          MEGULIT_ROOT="$moved_root" PIP_NO_INDEX=1 "$moved_root/runtime/node" - "$moved_root" <<'JS'
+          const root = process.argv[2], assert = require('node:assert/strict');
+          const {LocalLearning} = require(root + '/core/learning-native.cjs');
+          const reader = new LocalLearning(root + '/data/config');
+          (async () => {
+            try {
+              assert.ok(reader.installed());
+              const [cat] = await reader.tokenize('猫');
+              assert.equal(require(root + '/core/furigana.js').kana(cat.reading),'ねこ');
+            } finally { await reader.stop(); }
+          })().catch(e => {console.error(e);process.exitCode=1;});
+          JS
+          "$moved_root/runtime/node" -e '
+            const root = process.argv[1];
+            const { Settings } = require(root + "/services/settings.cjs");
+            require("node:assert/strict").equal(new Settings(root).get().values.text.japaneseSize, 40);
+          ' "$moved_root"
+          test ! -e "$relocated/Contents/Resources/MeguLit/logs"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.bundle-launch.outcome == 'success' }}
+        with:
+          name: ${{ env.MEGULIT_MACOS_RELEASE == '1' && env.ARCHIVE || format('MeguLit-Dev-{0}', runner.arch) }}
+          path: ${{ runner.temp }}/${{ env.ARCHIVE }}.zip
+          retention-days: 5
+          if-no-files-found: error
+
+      # learning: install the production dictionaries and read Japanese.
+      - uses: actions/setup-python@v5
+        id: learning
+        if: ${{ !cancelled() && needs.changes.outputs.learning == 'true' && env.ARM == 'true' }}
+        with:
+          python-version: '3.13'
+      - name: 'learning: install the production dictionaries and read Japanese'
+        if: ${{ !cancelled() && steps.learning.outcome == 'success' }}
+        run: |
+          export MEGULIT_PYTHON="$(command -v python3)"
+          export MEGULIT_ROOT="$RUNNER_TEMP/learning" MEGULIT_WORK="$RUNNER_TEMP/learning-work"
+          export PIP_CACHE_DIR="$RUNNER_TEMP/pip-cache" MEGULIT_TEST_MAC_LEARNING=1
+          bash tools/macos/stage-dictionaries.sh "$MEGULIT_ROOT/runtime"
+          node --test validation/macos-learning.test.cjs
+
+  publish:
+    needs: [changes, macos]
+    if: needs.changes.outputs.tag != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency: macos-release-${{ needs.changes.outputs.tag }}
+    env:
+      TAG: ${{ needs.changes.outputs.tag }}
+      COMMIT: ${{ needs.changes.outputs.commit }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: tools/macos/MeguLit-macOS-Install.md
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: MeguLit-macOS-*
+          merge-multiple: true
+          path: dist
+      - name: Upload verified bundles to the existing public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          cp tools/macos/MeguLit-macOS-Install.md dist/
+          cd dist
+          files=(MeguLit-macOS-ARM64.zip MeguLit-macOS-Intel.zip MeguLit-macOS-Install.md)
+          sha256sum "${files[@]}" > SHA256SUMS-macOS.txt
+          for attempt in {1..30}; do
+            if gh release view "$TAG" --json tagName,isDraft,isPrerelease |
+              jq -e --arg tag "$TAG" '.tagName == $tag and (.isDraft or .isPrerelease | not)' >/dev/null; then
+              test "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+              flags=()
+              if [[ "$EVENT" == workflow_dispatch ]]; then flags+=(--clobber); fi
+              gh release upload "$TAG" "${files[@]}" SHA256SUMS-macOS.txt "${flags[@]}"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "No public stable release for $TAG after 15 minutes" >&2
+          exit 1

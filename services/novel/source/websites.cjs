@@ -11,6 +11,8 @@ const { schedule } = require('../online.cjs');
 const bookSite = require('./book-site.cjs');
 const catalog = require('./website-catalog.cjs');
 const builtin = require('./builtin-catalog.cjs');
+const { browserPath, launchArgs, initializeProfile } = require('../../browser/profile.cjs');
+const { interfaceLocale } = require('../../browser/titles.cjs');
 
 const settingsPath = root => path.join(root, 'data', 'config', 'novel-websites.json');
 const sourceId = /^[a-f\d]{16}$/;
@@ -87,35 +89,6 @@ function save(root, request) {
 function folders(root, id, route = '') {
   const base = path.join(root, 'cache', 'novel-websites', id);
   return { profile: path.join(base, 'browser' + route), incoming: path.join(base, 'downloads') };
-}
-
-function browserPath() {
-  const locations = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean);
-  for (const vendor of ['Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe']) {
-    for (const root of locations) {
-      const file = path.join(root, vendor);
-      if (fs.existsSync(file)) return file;
-    }
-  }
-  throw Error('NOVEL_WEBSITE_BROWSER_MISSING');
-}
-
-function launchArgs(profile, url, proxy, mode) {
-  const args = ['--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-sync'];
-  if (mode === 'direct') args.push('--no-proxy-server');
-  if (mode === 'proxy') args.push('--proxy-server=' + proxy);
-  return [...args, '--new-window', url];
-}
-
-function initializeProfile(profile, incoming) {
-  const prefs = path.join(profile, 'Default', 'Preferences');
-  fs.mkdirSync(path.dirname(prefs), { recursive: true });
-  fs.mkdirSync(incoming, { recursive: true });
-  if (fs.existsSync(prefs)) return;
-  fs.writeFileSync(prefs, JSON.stringify({
-    download: { default_directory: incoming, directory_upgrade: true, prompt_for_download: false },
-    plugins: { always_open_pdf_externally: true }
-  }), { flag: 'wx' });
 }
 
 function watchState(root) {
@@ -211,7 +184,7 @@ function browserOptions(root, site) {
   const { profile, incoming } = folders(root, id, routeFor(root, site));
   const browser = browserPath();
   initializeProfile(profile, incoming);
-  return { key: profile, binary: browser, args: launchArgs(profile, url, proxy, site.mode).slice(0, -2), url };
+  return { key: profile, binary: browser, args: launchArgs(profile, proxy, site.mode), url };
 }
 
 async function dispatch(request, ctx) {
@@ -222,7 +195,7 @@ async function dispatch(request, ctx) {
     writeSites(root, readSites(root).filter(site => site.id !== id));
     return { sites: readSites(root) };
   }
-  if (operation === 'open' || ['browse', 'cover', 'download', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
+  if (['browse', 'cover', 'download', 'page', 'fetch', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
     const site = accessibleSites(root).find(item => item.id === id);
     if (!site) throw Error('NOVEL_WEBSITE_NOT_FOUND');
     const provider = builtin.providerFor(site.url);
@@ -230,8 +203,8 @@ async function dispatch(request, ctx) {
     const options = browserOptions(root, site);
     const proxy = site?.mode === 'proxy' ? bookSite.readConfig(root).proxy : '';
     options.titleVariants = (query, books) => bookSite.titleVariants(query, { root, runtime, db }, proxy, books);
-    if (['open', 'download', 'authenticate'].includes(operation)) watch(root, runtime);
-    return catalog.handle(options, { ...request, operation: operation === 'open' ? 'openBrowser' : operation });
+    if (['fetch', 'download', 'authenticate'].includes(operation)) watch(root, runtime);
+    return catalog.handle(options, { ...request, locale: interfaceLocale(root, request.locale) });
   }
   if (operation === 'status') {
     if (!accessibleSites(root).some(site => site.id === id)) throw Error('NOVEL_WEBSITE_NOT_FOUND');

@@ -6,7 +6,7 @@ const {failure}=require('./failure.cjs');
 const volumes = require('./volumes.cjs');
 const fast = require('../../core/fast-download.cjs');
 const { error } = require('../remote-connections.cjs');
-const { archive, remotePath } = require('./paths.cjs');
+const { archive, remotePath, nameOK } = require('./paths.cjs');
 const { space, checkedTree, unpack, register } = require('./install.cjs');
 const finished = status => ['done','unrecognized'].includes(status);
 const hash = value => createHash('sha256').update(String(value)).digest('hex');
@@ -84,9 +84,18 @@ async function inventory(source, top, signal, group=[top]) {
   return { files, directories, total };
 }
 
+/* a browser download lands in the browser's folder; the job takes it into its own stage (another drive: copy, then delete) */
+async function move(from,to) {
+  try { await fsp.rename(from,to); }
+  catch (e) { if (e.code!=='EXDEV') throw e; await fsp.copyFile(from,to); await fsp.rm(from,{force:true}); }
+}
+
 class Downloads {
-  constructor(root, openSource, onAdded = () => {}, {extractOnly=false,siteOf=()=>''}={}) {
-    this.extractOnly=extractOnly;
+  constructor(root, openSource, onAdded = () => {}, {extractOnly=false,siteOf=()=>'',follow=null}={}) {
+    this.extractOnly=extractOnly; this.follow=follow;
+    /* downloads begun in the built-in window (site-browser.cjs) and the archive password a site writes next to a resource:
+       memory only, like typed passwords */
+    this.adopted=new Map(); this.hints=new Map();
     this.root = root; this.openSource = openSource; this.onAdded = onAdded; this.siteOf = siteOf;
     this.folder = path.join(root, 'data', 'remote-game-downloads');
     fs.mkdirSync(this.folder, { recursive:true });
@@ -155,6 +164,13 @@ class Downloads {
     if (password) this.passwords.set(j.id,password);
     this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
   }
+  /* a download the user started in the built-in window with no job waiting for it: a job of its own, same steps as any other */
+  adopt(capture) {
+    const name=nameOK(capture.name)?capture.name:'download';
+    const j={ id:randomUUID(), source:'browser', key:'/'+name, name, base:this.destination, status:'queued', received:0, total:0 };
+    this.adopted.set(j.id,capture);
+    this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
+  }
   pump() {
     if (this.running || this.stopping) return;
     const j = this.jobs.findLast(j => j.status === 'queued');
@@ -200,7 +216,7 @@ class Downloads {
     this.save();
   }
   async run(j, signal) {
-    const stem = volumes.title(j.name);
+    let stem = volumes.title(j.name);
     const marker = '.megulit-' + j.id;
     // The marker travels with the directory through the rename. After a crash, repeat just the library transaction.
     if (!j.final || !exists(path.join(j.final,marker))) {
@@ -221,6 +237,7 @@ class Downloads {
         const split=files.length>1 || /\.001$/i.test(first);
         await unpack(path.join(path.dirname(j.local),first),first,out,signal,{split,onProgress,site:j.site,password:this.passwords.get(j.id)});
       } else await this.transfer(j,signal);
+      stem = volumes.title(j.name);
       const out=path.join(j.stage,'files');
       signal.throwIfAborted();
       await fsp.writeFile(path.join(out,marker), '', { flag:'wx' }).catch(e => { if (e.code !== 'EEXIST') throw e; });
@@ -244,8 +261,45 @@ class Downloads {
     await fsp.rm(path.join(j.final,marker),{force:true});
     if (j.gameId) this.onAdded(j.gameId);
   }
+  /* a site read through the built-in browser (site-rules.cjs fetch), or a download the user began in its window (adopt): the
+     browser downloads, the job shows its progress, then takes the file and extracts it like any other archive */
+  async viaBrowser(j,source,signal) {
+    const out=path.join(j.stage,'files'), parts=path.join(j.stage,'parts');
+    await fsp.rm(out,{recursive:true,force:true}); await fsp.mkdir(out,{recursive:true}); await fsp.mkdir(parts,{recursive:true});
+    if (source?.urlFor) j.sourceUrl=source.urlFor(j.key);
+    let got=j.fetched && exists(j.fetched.file) ? j.fetched : null;
+    if (!got) {
+      j.status='downloading'; j.step='download'; j.received=0; j.total=0; j.rate=0;
+      const since=Date.now();
+      const onProgress=c=>{
+        j.status='downloading'; j.step='download'; j.received=c.received||0; j.total=c.total||c.received||0;
+        j.rate=j.received*1000/Math.max(1,Date.now()-since);
+        if (nameOK(c.name)) j.name=c.name;
+      };
+      let taken;
+      if (source) taken=await source.fetch(j.key,{signal,onProgress});
+      else {
+        const capture=this.adopted.get(j.id);
+        if (!capture || !this.follow) throw error('EXPIRED');
+        taken=await this.follow(capture,{signal,onProgress});
+      }
+      if (taken.password) this.hints.set(j.id,taken.password);
+      const name=nameOK(taken.name)?taken.name:'download', file=path.join(parts,name);
+      await move(taken.file,file);
+      this.adopted.delete(j.id);
+      got=j.fetched={file,name}; j.name=name; this.save();
+    }
+    signal.throwIfAborted();
+    if (archive(got.name)) {
+      j.status='extracting'; j.step='extract';
+      const onProgress=extractionProgress(j,[fs.statSync(got.file).size]);
+      await unpack(got.file,got.name,out,signal,{site:source?.site,onProgress,password:this.passwords.get(j.id)||this.hints.get(j.id)});
+    } else await move(got.file,path.join(out,got.name));
+  }
   async transfer(j,signal) {
+    if (j.source==='browser') return this.viaBrowser(j,null,signal);
     const source = await this.openSource(j.source, signal);
+    if (source.browser) return this.viaBrowser(j,source,signal);
     j.patch=!!source.patch;
     if (source.site && source.urlFor) j.sourceUrl=source.urlFor(j.key);
     const group=await volumes.selection(source,j.key), top=group[0];
@@ -291,7 +345,9 @@ class Downloads {
         if (!remote.size) await fsp.writeFile(file.dest, Buffer.alloc(0), { flag:'wx' });
         else {
           const since=Date.now(), offset=fast.savedBytes(file.part,remote.size);
-          await fast.download({ ...(source.singleFile?{connections:1,maxConnections:1,endgame:false}:{}), urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
+          /* a site that takes one connection gets the rest of the file in one request, not one per 4 MiB piece: each request
+             is another chance at the shared storage's 503 SlowDown (shinnku galgame0 on Backblaze B2, 2026-12-14) */
+          await fast.download({ ...(source.singleFile?{connections:1,maxConnections:1,endgame:false,segment:Infinity}:{}), urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
           sha256:remote.sha256, fetch:remote.fetch, signal, china:false,
           onVerify:()=>{ j.step='verify'; },
           onProgress:({received}) => { j.status='downloading'; j.step='download'; j.received = completed + received; j.rate=Math.max(0,received-offset)*1000/Math.max(1,Date.now()-since); } });

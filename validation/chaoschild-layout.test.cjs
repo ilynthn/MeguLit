@@ -6,8 +6,8 @@ test('box line: Japanese-only fitting is separate from translation overflow, wit
   assert.match(src, /set\(sentence, 'line-height', closeRows\(sentence\)\)/); /* rows close up, never under 1.45 and never so far the furigana sits on the row above */
   assert.match(src, /Math\.max\(1\.45, Math\.round\(\(1 \+ rs \+ \.12\)/);
   assert.match(src, /\.megulit-anchor-window\.megulit-game-rows \.sentence-text\{white-space:nowrap!important\}/, 'a line on the game rows breaks only where the game did');
-  assert.match(src, /Math\.ceil\(cnBase \* \.85\)/);
-  assert.match(src, /available >= oneLine/);
+  assert.match(src, /Math\.ceil\(base \* \.85\)/);
+  assert.match(src, /b\.translationRows\(row, hi - lo\)/);
   assert.match(src, /!anchor\.center && tr && tr\.height/);
 });
 test('centred line keeps only its top while typing', () => { assert.match(src, /anchor\.center && Number\.isFinite\(center\) && anchorLine === lineKey[^\n]*a = \[projected && Math\.abs\(center - anchor\[0\]\) <= Math\.max\(6, size \* \.6\) \? anchor\[0\] : center, anchor\[1\]\]/); });

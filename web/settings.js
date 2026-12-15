@@ -12,6 +12,8 @@ import {renderAccount,accountLabel} from './account-ui.js';
 import {profileLabel} from './profile-settings.js';
 
 import {enhanceSelects} from './select-control.js';
+import {mountLibraryViewSetting} from './library-manage.js';
+import {libraryEdition} from './library-manage-model.js';
 import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
 import {mountAdaptComponents} from './adapt-component-settings.js';
@@ -97,7 +99,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  main.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{setSection(button.dataset.section);renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
  const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,pageOf:sectionOf,pathOf:pagePath,helpOf:fieldHelp,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
+  toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] :is(input,select)`);
   if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('.sc-off')?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
   provider.dispatchEvent(new Event('change',{bubbles:true}));}/* a connection field the chosen engine does not use: show the API engines instead of a hidden row */(row?.dataset.unavailable==='true'?area.querySelector('[data-engine-group=api]'):row)?.scrollIntoView({
@@ -126,9 +128,11 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  const group=data.groups.find(g=>g.id===section),fields=scopes.flatMap(scope=>visibleFields(scope,data.fields).filter(field=>!movedFrom(scope,field.key))),values=Object.assign({},...scopes.map(scope=>data.values[scope]));
  const scoped=['text','embedding','position'].includes(section);
  const pages=fieldPages(section,fields);let activePage=selectedPages.get(section)||pages[0].id;if(!pages.some(p=>p.id===activePage))activePage=pages[0].id;
+ // Display an old offset as the pitch the reader draws. Keep its original units and precision until edited.
+ const spacingFor=ruby=>window.MeguLitGameStyle.lineOffsetFor({...values,lineHeightMode:data.lineHeightMode},ruby,data.readerLayout);
  const input=field=>{
   const automatic=field.key==='lineHeight'&&values[field.key]===null;
-  const value=automatic?(data.readerLayout?.[values.furigana?'defaultRubyLineOffset':'defaultLineOffset']??0):values[field.key],name=esc(field.key);
+  const value=field.key==='lineHeight'?spacingFor(values.furigana):values[field.key],name=esc(field.key);
   if(field.type==='boolean')return `<input class="switch" name="${name}" type="checkbox" ${value?'checked':''}>`;
   if(field.type==='select')return `<select name="${name}">${field.options.filter(option=>!option.hidden||option.value===value).map(option=>`<option value="${esc(option.value)}" ${option.value===value?'selected':''}>${esc(option.label[locale])}</option>`).join('')}${value&&!field.options.some(o=>o.value===value)?`<option value="${esc(value)}" selected>${esc(value)}</option>`:''}</select>`;
   if(field.type==='multiline')return `<textarea name="${name}" rows="4">${esc(value)}</textarea>`;
@@ -137,7 +141,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   return `<input name="${name}" type="${field.type==='number'?'number':'text'}" value="${esc(value)}" ${field.type==='number'?`min="${field.min??''}" max="${field.max??''}" step="${field.step??1}"`:''} ${field.readOnly?'readonly':''} autocomplete="off">`;
  };
  content.insertAdjacentHTML('beforeend',`<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
- const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values,locale,readerLayout:data.readerLayout,api});
+ const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values:{...values,lineHeightMode:'pitch'},locale,readerLayout:data.readerLayout,api});
  /* 学习目标 (web/learning-goal.js) follows the two kinds of review; its holder is placed now, so a page switch before the import lands leaves it detached */
  if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.after(goal);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(()=>{});}
  if(section==='online'){mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});mountYuiSetting({form,api,locale,esc,toast});const box=document.createElement('section');box.className='sc-block';box.dataset.block='account';form.before(box);
@@ -153,12 +157,25 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   event.stopImmediatePropagation();box.checked=false;import('./nsfw.js').then(m=>m.confirmAdult({locale,esc})).then(ok=>{if(!ok)return;box.dataset.confirmed='1';box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});},true);
  if(section==='background')form.addEventListener('input',()=>{const update={};for(const field of fields){const element=form.elements.namedItem(field.key);update[field.key]=field.type==='boolean'?element.checked:field.type==='number'?Number(element.value):element.value;
   }dispatchEvent(new CustomEvent('megulit-background-preview',{detail:update}));});
- /* v1.1.6 (user): the slider stays stepless; its number shows a whole value, or one or two decimals on small ranges */
- const shown=range=>{const v=Number(range.value),span=Number(range.max)-Number(range.min);const d=span>=20?0:span>=2?1:2;return String(Number(v.toFixed(d)));};
+ /* Keep the Japanese pitch precise enough for a .05 em change in either direction. */
+ const shown=range=>{const v=Number(range.value),span=Number(range.max)-Number(range.min);const d=range.name==='lineHeight'?3:span>=20?0:span>=2?1:2;return String(Number(v.toFixed(d)));};
  form.querySelectorAll('[data-slider-number]').forEach(number=>{const range=form.elements.namedItem(number.dataset.sliderNumber);range.addEventListener('input',
   ()=>{if(range.step==='any')range.value=String(Number(Number(range.value).toFixed(3)));number.value=shown(range);});number.value=shown(range);number.addEventListener('change',
   ()=>{if(number.value!==''&&Number.isFinite(Number(number.value))){range.value=number.value;number.value=range.value;range.dispatchEvent(new Event('input',{bubbles:true}));
   }});});
+ const spacing=form.elements.namedItem('lineHeight'),ruby=form.elements.namedItem('furigana');
+ let spacingEdited=false;
+ if(spacing){
+  const number=form.querySelector('[data-slider-number=lineHeight]');
+  let initial=spacing.value;
+  for(const type of ['input','change']){
+   spacing.addEventListener(type,()=>{if(spacing.value!==initial)spacingEdited=true;});
+   ruby?.addEventListener(type,()=>{
+    if(spacingEdited)return;
+    spacing.value=String(spacingFor(ruby.checked));initial=spacing.value;number.value=shown(spacing);
+   });
+  }
+ }
  if(section==='background'){
   const controls=document.createElement('section');controls.className='panel background-tools';controls.innerHTML=`<div class="settings-row background-image-row"><span class="settings-label">${{zh:'背景图片',en:'Background image',ja:'背景画像'}[locale]}</span><div class="review-controls"><button type="button" class="secondary" data-choose>${{zh:'选择图片',en:'Choose image',ja:'画像を選択'}[locale]}</button><button type="button" class="secondary" data-crop>${{zh:'调整显示区域',en:'Adjust visible area',ja:'表示範囲を調整'}[locale]}</button><button type="button" class="secondary" data-default-bg>${{zh:'恢复默认背景',en:'Use default background',ja:'既定の背景に戻す'}[locale]}</button></div></div>`;
    form.before(controls);
@@ -212,7 +229,9 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   const pack=id=>async()=>{try{const now=(await api('pack_status')).packs?.find(p=>p.id===id);if(now?.installed){toast(ready);return;}await api('pack_download',{ids:[id]});toast(started);content.querySelector('.runtime-packs,[data-runtime-packs]')?.scrollIntoView({
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
   mountGuide({content,section,locale,esc,api,toast,installed,provider:section==='translation'?form.elements.namedItem('provider'):null,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{const result=await checkAnkiPlain({api,form,locale});toast(result.text);}}});}
- enhanceSelects(content);compactSettings({form,section,locale});stopColors();stopColors=mountSettingsColors({form,locale});mountPreviews({form,section,locale,content,api});
+ enhanceSelects(content);compactSettings({form,section,locale});
+ /* 2026-12-14 which library view (manage is the default; web/library-manage.js): a tile in 库里显示什么, so it goes in once the groups are laid out */
+ if(section==='library')mountLibraryViewSetting(content,{locale,esc,enhance:enhanceSelects,current:libraryEdition(key=>localStorage.getItem(key))});stopColors();stopColors=mountSettingsColors({form,locale});mountPreviews({form,section,locale,content,api});
  if(section==='anki')mountAnkiPlain({content,form,api,locale,esc,enhance:enhanceSelects}).catch(()=>{});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
@@ -240,16 +259,22 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  const sent=new Map(scopes.length>1?scopes.map(scope=>[scope,JSON.stringify(Object.fromEntries(fields.filter(f=>f.scope===scope&&form.elements.namedItem(f.key)).map(f=>[f.key,shownValue(form.elements.namedItem(f.key))])))]):[]);
  mountSettingsAutosave({form,locale,status:saveStatus,save:async update=>{const parts=scopes.length>1?scopes.map(scope=>[scope,Object.fromEntries(fields.filter(f=>f.scope===scope&&f.key in update).map(f=>[f.key,update[f.key]]))]):[[section,update]];
   for(const [scope,part] of parts){const key=JSON.stringify(part);if(scopes.length>1&&sent.get(scope)===key)continue;
+  if(scope==='text'&&part.lineHeight!=null){
+   if(!spacingEdited&&data.lineHeightMode==='offset'&&values.lineHeight!=null)delete part.lineHeight;
+   else part.lineHeightMode='pitch';
+  }
   const result=await api('settings_save',{scope,values:part,profile});sent.set(scope,key);scopeBar?.mark(Object.keys(part));if(['background',
   'panels'].includes(scope)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
-  await onSaved({...result,scope});}}});
+  await onSaved({...result,scope});if(scope==='translation')dispatchEvent(new CustomEvent('megulit:translation-settings-saved'));}}});
  stopHistory();const history=mountSettingsHistory({form,key:section+'|'+(scoped?profile||'':''),host:headTools,locale,esc,label:name=>fields.find(f=>f.key===name)?.label?.[locale]||name});stopHistory=()=>history.stop();
  content.querySelector('#save-translation-key')?.addEventListener('click',async event=>{
   const element=content.querySelector('#translation-key');if(!element.value)return toast(labels.keyRequired);const button=event.currentTarget;button.disabled=true;
   try{await saveTranslationKey();toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}
  });
  async function saveTranslationKey(){const element=content.querySelector('#translation-key');await api('save_key',{provider:form.elements.namedItem('provider').value,baseUrl:form.elements.namedItem('baseUrl').value,apiKey:element.value});element.value='';
-  element.placeholder='••••••••';keyTest?.keySaved();}
+  element.placeholder='••••••••';keyTest?.keySaved();
+  /* 书架阅读页停在后台：密钥被拒后改好了，回去就重新翻译（web/novel-translation-source.js TRANSLATION_SETTINGS_SAVED） */
+  dispatchEvent(new CustomEvent('megulit:translation-settings-saved'));}
 }
 
 function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){

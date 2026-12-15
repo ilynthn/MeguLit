@@ -127,6 +127,11 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
   next.vndbId=saved.vndbId;
   if(saved.appid&&(saved.vndbSteamAppid===saved.appid||original.vndbManual===saved.vndbId))next.appid=saved.appid;
  }
+ /* the work's other titles came from its online records (game-enrichment.cjs: every VNDB title, the Chinese ones too);
+    the scanner knows only the folder title and VNDB's main title, so a rescan of the same work adds to them.
+    A scan that names another work (another VNDB id or Steam appid) starts its titles over */
+ const vnOf=v=>String(v||'').replace(/^v/,''),differs=(a,b)=>!!a&&!!b&&String(a)!==String(b);
+ if(Array.isArray(saved.names)&&!differs(vnOf(saved.vndbId),vnOf(next.vndbId))&&!differs(saved.appid,next.appid))next.names=[...new Set([...(Array.isArray(next.names)?next.names:[]),...saved.names].filter(Boolean))];
  const selected=existing&&saved.contentLanguage&&saved.languageExecutables?.[saved.contentLanguage];
  /* the program the user picked in 编辑游戏 (executableChosen) is what 启动游戏 starts: the old folder's versions still match the
     scan to this game, and the scanned program does not replace it while it exists */

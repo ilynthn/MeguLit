@@ -38,6 +38,7 @@ const DOMAINS={
  'source.stripCodes':{regexList:{max:16,chars:100}},
  'source.embedGlyphPieces':{regexList:{max:8,chars:100},layer:'game'},
  'source.firstGlyphSiblings':{bool:true},
+ 'source.scriptStreamPick':{bool:true,layer:'game'},
  'source.siglusDbsNameColumn':{number:[0,2147483647],nullable:true,int:true,layer:'version'},
  'source.versionMatch':{enum:['exe','prints']},
  'layout.defaultLineOffset':{number:[-1.9,4]},
@@ -279,4 +280,7 @@ const layerOf=key=>DOMAINS[key]?.layer==='version'?'version':'game',tierOf=layer
 function split(settings){const out={version:{},game:{}};const walk=(obj,at,dst)=>{for(const [k,v] of Object.entries(obj||{})){const p=at?at+'.'+k:k;
   if(DOMAINS[p]){let o=dst[layerOf(p)];const path=p.split('.');for(const seg of path.slice(0,-1))o=o[seg]||(o[seg]={});o[path.at(-1)]=v;continue;}
   if(plain(v))walk(v,p,dst);}};walk(settings,'',out);return out;}
-module.exports={langMap,LANG_TAG,layerOf,tierOf,split,DOMAINS,RETIRED,clean,okValue,safeRegex,leaves};
+// User-editable style ranges are deliberately separate from the shared DOMAINS allowlist.
+const localTextRanges=Object.fromEntries(Object.keys(require('./defaults.cjs').localTextLayers)
+ .map(key=>[key,[0,key==='translationBlurRadius'?20:1]]));
+module.exports={localTextRanges,langMap,LANG_TAG,layerOf,tierOf,split,DOMAINS,RETIRED,clean,okValue,safeRegex,leaves};

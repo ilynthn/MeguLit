@@ -213,7 +213,11 @@ function detect(gameDir,options={}){
  /* 2026-12-14 the patch's uninstall program that cannot be read as an archive: named in every answer from here on,
     so the dialog can say MeguLit will not run it */
  const noted=r=>ov.uninstallers.length?{...r,uninstallers:ov.uninstallers}:r;
- if(ov.translated)return noted({state:'restorable',adapter:'overlay-patch',files:n,overlays:ov.overlays.map(o=>o.file),backups:ov.backups.map(b=>({file:b.file,from:b.from})),packs:ov.packs.map(p=>p.archive),evidence:ov.evidence,cells:0,pending:n,manifest:null});
+ /* 2026-12-14 the work the restore does, in bytes, so the window can say about how long it takes before it starts:
+    a file in use is hashed before it moves aside; a kept Japanese file is copied and hashed; a restore pack is unpacked too */
+ const size=rel=>{try{return fs.statSync(path.join(gameDir,rel)).size;}catch{return 0;}};
+ const work=()=>ov.backups.reduce((sum,b)=>sum+size(b.file)+2*size(b.from),0)+ov.overlays.reduce((sum,o)=>sum+(o.size||0),0)+ov.packs.reduce((sum,p)=>sum+3*size(p.archive),0);
+ if(ov.translated)return noted({state:'restorable',adapter:'overlay-patch',files:n,overlays:ov.overlays.map(o=>o.file),backups:ov.backups.map(b=>({file:b.file,from:b.from})),packs:ov.packs.map(p=>p.archive),evidence:ov.evidence,cells:0,pending:n,bytes:work(),manifest:null});
  {const ls=langSwitch().detect(gameDir,options);if(ls.state!=='none')return noted(ls);}
  /* E591 Artemis multi-language: an added archive picks the Japanese text (core/artemis-language.cjs) */
  {const ar=artemis().detect(gameDir);if(ar.state!=='none')return noted(ar);}

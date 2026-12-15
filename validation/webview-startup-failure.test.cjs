@@ -27,6 +27,7 @@ async function runFixture(mode, root) {
   const blocked = mode === 'blocked' || interactive;
   const task = mode === 'task-reopen';
   const shared = mode === 'shared-owner';
+  const closed = mode === 'closed-home';
   const legacyFallback = mode === 'legacy-fallback';
   const damaged = mode === 'damaged-profile' || legacyFallback;
   const deniedFiles = mode === 'denied-files';
@@ -80,7 +81,7 @@ async function runFixture(mode, root) {
     const build = spawnSync(csc, ['/nologo', '/out:' + holder, path.join(__dirname, 'helpers/WebviewProfileHolder.cs')], { windowsHide: true });
     assert.equal(build.status, 0, String(build.stdout));
   }
-  if (needsHelper && !task) {
+  if (needsHelper && !task && !closed) {
     fs.copyFileSync(holder, path.join(root, mode === 'scanner' ? 'FixtureScanner.exe' : 'msedgewebview2.exe'));
     assert.equal(spawnSync(holder, ['--launch', mode === 'scanner' ? 'scanner' : (blocked || fallback ? 'another-app.exe' : path.basename(host))], { env, stdio: 'ignore', windowsHide: true }).status, 0);
     const start = Date.now();
@@ -104,7 +105,7 @@ async function runFixture(mode, root) {
       }
     }
   }
-  if (interactive || shared || task) {
+  if (interactive || shared || task || closed) {
     for (const dir of ['native','services','runtime/python/Lib/encodings','runtime/python/Lib/zipfile']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
@@ -120,8 +121,12 @@ async function runFixture(mode, root) {
         console.log(JSON.stringify({ id, ok: true, data: { language: 'en' } }));
       });`);
   }
+  if (closed) {
+    fs.mkdirSync(path.join(root, 'data'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'data/preferences.json'), JSON.stringify({ closeToTray: false }));
+  }
   let owner;
-  if (shared || task) {
+  if (shared || task || closed) {
     // A second, live host publishes its real installation record and show channel.
     // The smoke-profile lock holder's original parent has already exited.
     owner = spawn(host, ['--side-by-side'], { cwd: root, stdio: 'ignore', windowsHide: true, env });
@@ -132,7 +137,24 @@ async function runFixture(mode, root) {
       await delay(50);
     }
     assert.equal(JSON.parse(fs.readFileSync(path.join(cache, 'desktop-instance.json'))).pid, owner.pid);
-    assert.equal(spawnSync(holder, ['--hide-home', String(owner.pid)], { env, windowsHide: true }).status, 0);
+    if (!closed) assert.equal(spawnSync(holder, ['--hide-home', String(owner.pid)], { env, windowsHide: true }).status, 0);
+  }
+  if (closed) {
+    // 12-14: with "close to tray" off, Alt+F4 / the taskbar's "Close window" destroyed the home window while the hidden
+    // tray menu and reader windows kept the host running. It still held the installation and its WebView2 data, and every
+    // later start only asked it to show a home it no longer had, which reported a WebView2 failure.
+    try {
+      assert.equal(spawnSync(holder, ['--visible-home', String(owner.pid)], { env, windowsHide: true }).status, 0, 'home never showed');
+      assert.equal(spawnSync(holder, ['--close-home', String(owner.pid)], { env, windowsHide: true }).status, 0, 'home window not found');
+      const start = Date.now();
+      while (owner.exitCode === null && Date.now() - start < 8000) await delay(50);
+      assert.equal(owner.exitCode, 0, 'closing home with close-to-tray off must end MeguLit, not leave it running without a home');
+      const journalDir = path.join(root, 'logs/yui');
+      const journal = fs.readFileSync(path.join(journalDir, fs.readdirSync(journalDir).find(f => f.endsWith('-' + owner.pid + '.log'))), 'utf8');
+      assert.match(journal, /\bclosed\b/);
+      assert.doesNotMatch(journal, /home-window-unavailable/);
+    } finally { if (owner.exitCode === null) owner.kill(); }
+    return;
   }
   if (mode === 'different-options') {
     const other = path.join(root, 'DifferentWebviewHost.exe');
@@ -268,7 +290,7 @@ if (process.argv[2] === '--fixture') {
   runFixture(process.argv[3], process.argv[4]).catch(e => { console.error(e); process.exitCode = 1; });
 } else {
   const test = require('node:test');
-  for (const mode of ['shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'legacy-selection', 'legacy-fallback', 'denied-files', 'locked-install', 'blocked', 'dialog', 'available']) {
+  for (const mode of ['closed-home', 'shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'legacy-selection', 'legacy-fallback', 'denied-files', 'locked-install', 'blocked', 'dialog', 'available']) {
     test('desktop startup with ' + mode + ' WebView2 user data directory', {
       skip: process.platform !== 'win32' || !fs.existsSync(host) ? 'requires built Windows desktop host'
         : mode === 'locked-install' && elevated ? 'an elevated host starts its browser through the desktop shell, outside the test desktop' : false

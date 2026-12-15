@@ -118,6 +118,27 @@ function proves(program,token,args){
  }catch{return false;}
 }
 
+// Single-file voice service. Its file argument must be used both to look up
+// data04xxx.arc and to play channel zero. A sound effect uses another bank.
+function directVoice(sound){
+ try{
+  const {code,handlers,end}=sound, start=handlers.get(0x1a5);
+  check(start>=end);
+  const r=reader(code,start);
+  r.take(0x10,0,4,0x20,0x11);
+  r.number(2,4);r.take(8,2,0x16,4,4,0,10,2);
+  const archive=r.relative(5);
+  check(code.subarray(archive,archive+14).toString('latin1')==='data04xxx.arc\0');
+  r.take(4,4,0,8,2);r.number(2,4);r.take(8,2,0x16);
+  const fail=r.relative(6);
+  r.take(0x15,1,0,0,4,4,0,8,2,1,128,0);
+  r.relative(6);r.take(0x16);
+  check(r.at===fail);
+  r.take(0,0,0x10,0,4,0x21,0x11,0x17);
+  return true;
+ }catch{return false;}
+}
+
 // Trace the compact-VM routines used for the message log. Relative operands
 // are measured from their own opcode. Stop at return, never scan string data.
 function routine(code,start){
@@ -247,6 +268,7 @@ function verifiedPrograms(files,readArc,dsc){
  if(proves(msg,0x14c,[['フォント番号',0,2],['フォントサイズ',8,201],['フォントの太さ',0,2]]))flags|=2;
  if(proves(msg,0x14e,['赤','緑','青'].map(c=>['モノローグカラー（'+c+'）',0,256])))flags|=4;
  if(provesHistory(msg,load('logwnd._bp',code=>code)))flags|=8;
+ if(directVoice(sound))flags|=16;
  return flags;
 }
 module.exports={verifiedPrograms};

@@ -14,16 +14,16 @@
     while the Alt+T menu (or the log) is open. 2026-11-27 that key is chosen with the others on the 热键 page (web/hotkeys.js). */
  const T={
   zh:{title:'对话记录',count:'{n} 条',empty:'还没有记录。游戏里出现的台词和译文会保存在这里。',noMatch:'没有找到包含「{q}」的台词',hint:'滚轮向上打开 · Esc / 右键关闭',search:'搜索台词或译文',close:'关闭',settings:'记录设置',copy:'复制原文',copyTr:'复制译文',copied:'已复制',pending:'翻译中…',none:'未翻译',narration:'旁白',
-   page:'对话记录（LOG）',pageNote:'调整 LOG 的外观和保存方式，改动立即生效。',open:'打开对话记录',preview:'预览',fonts:'字体',jpFont:'原文字体',cnFont:'译文字体',followGame:'跟随游戏原文字体',followCn:'跟随汉化 / 译文字体',followJp:'与原文相同',current:'当前：{f}',jpSize:'原文字号',trSize:'译文字号',lineHeight:'行距',
-   display:'显示',showTr:'显示译文',showName:'显示说话人',showTime:'显示时间',compact:'紧凑排列',panel:'面板',width:'宽度',height:'高度（占窗口）',opacity:'背景不透明度',keeping:'记录',keep:'重启后保留记录',max:'最多保留',wheel:'在台词上滚轮向上打开',keyL:'Alt+T 菜单开着时按 L 打开',hotkey:'打开 LOG 的快捷键',hotkeyWhere:'在「热键」页修改',copyAll:'复制全部记录',clear:'清空记录',cleared:'已清空',confirmClear:'再点一次确认清空',
+   page:'对话记录（LOG）',pageNote:'LOG 的样子和保存方式，改了立刻生效。',open:'打开对话记录',preview:'预览',fonts:'字体与字号',jpFont:'原文字体',cnFont:'译文字体',followGame:'跟随游戏原文字体',followCn:'跟随汉化 / 译文字体',followJp:'与原文相同',current:'当前：{f}',jpSize:'原文字号',trSize:'译文字号',lineHeight:'行距',
+   display:'显示',showTr:'显示译文',showName:'显示说话人',showTime:'显示时间',compact:'紧凑排列',panel:'面板大小',width:'宽度',height:'高度',opacity:'不透明度',keeping:'打开与保存',keep:'重启后保留',max:'最多保留',wheel:'台词上滚轮向上打开',keyL:'菜单开着时按 L 打开',hotkey:'快捷键',hotkeyWhere:'去「热键」修改',maxItem:'{n} 条',copyAll:'复制全部记录',clear:'清空记录',cleared:'已清空',confirmClear:'再点一次清空',
    sampleName:'司',sampleSrc:'「ゆきはここでどんな表情でいるんだろ……」',sampleTr:'“雪在这里会是什么样的表情呢……”',sampleSrc2:'空がとても青かった。',sampleTr2:'天空非常蓝。'},
   en:{title:'Backlog',count:'{n} lines',empty:'Nothing yet. Lines from the game and their translations are kept here.',noMatch:'No line contains “{q}”',hint:'Scroll up to open · Esc or right-click to close',search:'Search lines or translations',close:'Close',settings:'Log settings',copy:'Copy line',copyTr:'Copy translation',copied:'Copied',pending:'Translating…',none:'Not translated',narration:'Narration',
-   page:'Backlog (LOG)',pageNote:'How the log looks and what it keeps; changes apply at once.',open:'Open backlog',preview:'Preview',fonts:'Fonts',jpFont:'Original text font',cnFont:'Translation font',followGame:'Follow the game text font',followCn:'Follow the translation (patch) font',followJp:'Same as original',current:'now: {f}',jpSize:'Original size',trSize:'Translation size',lineHeight:'Line height',
-   display:'Display',showTr:'Show translations',showName:'Show speakers',showTime:'Show times',compact:'Compact',panel:'Panel',width:'Width',height:'Height (of window)',opacity:'Background opacity',keeping:'History',keep:'Keep the log after restarting',max:'Keep at most',wheel:'Wheel up over the line opens it',keyL:'L opens it while the Alt+T menu is open',hotkey:'Shortcut to open the log',hotkeyWhere:'Change it on the Hotkeys page',copyAll:'Copy whole log',clear:'Clear log',cleared:'Cleared',confirmClear:'Click again to clear',
+   page:'Backlog (LOG)',pageNote:'How the log looks and what it keeps; changes apply at once.',open:'Open backlog',preview:'Preview',fonts:'Fonts & sizes',jpFont:'Original text font',cnFont:'Translation font',followGame:'Follow the game text font',followCn:'Follow the translation (patch) font',followJp:'Same as original',current:'now: {f}',jpSize:'Original size',trSize:'Translation size',lineHeight:'Line height',
+   display:'Display',showTr:'Show translations',showName:'Show speakers',showTime:'Show times',compact:'Compact',panel:'Panel size',width:'Width',height:'Height',opacity:'Opacity',keeping:'Opening & keeping',keep:'Keep after restart',max:'Keep at most',wheel:'Wheel up on a line opens it',keyL:'L opens it from the menu',hotkey:'Shortcut',hotkeyWhere:'Change in Hotkeys',maxItem:'{n} lines',copyAll:'Copy whole log',clear:'Clear log',cleared:'Cleared',confirmClear:'Click again to clear',
    sampleName:'Tsukasa',sampleSrc:'「ゆきはここでどんな表情でいるんだろ……」',sampleTr:'“I wonder what kind of face Yuki makes here…”',sampleSrc2:'空がとても青かった。',sampleTr2:'The sky was very blue.'},
   ja:{title:'バックログ',count:'{n} 件',empty:'まだ記録はありません。ゲームのセリフと訳がここに残ります。',noMatch:'「{q}」を含むセリフはありません',hint:'ホイール上で開く · Esc / 右クリックで閉じる',search:'セリフや訳文を検索',close:'閉じる',settings:'ログ設定',copy:'原文をコピー',copyTr:'訳文をコピー',copied:'コピーしました',pending:'翻訳中…',none:'未翻訳',narration:'地の文',
-   page:'バックログ（LOG）',pageNote:'ログの見た目と保存方法。変更はすぐ反映されます。',open:'バックログを開く',preview:'プレビュー',fonts:'フォント',jpFont:'原文フォント',cnFont:'訳文フォント',followGame:'ゲームの本文フォントに合わせる',followCn:'訳文（パッチ）フォントに合わせる',followJp:'原文と同じ',current:'現在：{f}',jpSize:'原文サイズ',trSize:'訳文サイズ',lineHeight:'行間',
-   display:'表示',showTr:'訳文を表示',showName:'話者を表示',showTime:'時刻を表示',compact:'詰めて表示',panel:'パネル',width:'幅',height:'高さ（ウィンドウ比）',opacity:'背景の不透明度',keeping:'記録',keep:'再起動後も残す',max:'最大件数',wheel:'セリフ上でホイール上で開く',keyL:'Alt+T メニューが開いている間は L キーで開く',hotkey:'ログを開くショートカット',hotkeyWhere:'「ホットキー」ページで変更',copyAll:'全件コピー',clear:'ログを消去',cleared:'消去しました',confirmClear:'もう一度押すと消去',
+   page:'バックログ（LOG）',pageNote:'ログの見た目と保存方法。変更はすぐ反映されます。',open:'バックログを開く',preview:'プレビュー',fonts:'フォントとサイズ',jpFont:'原文フォント',cnFont:'訳文フォント',followGame:'ゲームの本文フォントに合わせる',followCn:'訳文（パッチ）フォントに合わせる',followJp:'原文と同じ',current:'現在：{f}',jpSize:'原文サイズ',trSize:'訳文サイズ',lineHeight:'行間',
+   display:'表示',showTr:'訳文を表示',showName:'話者を表示',showTime:'時刻を表示',compact:'詰めて表示',panel:'パネルの大きさ',width:'幅',height:'高さ',opacity:'不透明度',keeping:'開き方と保存',keep:'再起動後も残す',max:'最大件数',wheel:'セリフ上で上スクロールで開く',keyL:'メニュー表示中に L で開く',hotkey:'ショートカット',hotkeyWhere:'「ホットキー」で変更',maxItem:'{n} 件',copyAll:'全件コピー',clear:'ログを消去',cleared:'消去しました',confirmClear:'もう一度押すと消去',
    sampleName:'司',sampleSrc:'「ゆきはここでどんな表情でいるんだろ……」',sampleTr:'“雪在这里会是什么样的表情呢……”',sampleSrc2:'空がとても青かった。',sampleTr2:'天空非常蓝。'}};
  const t=(k,v={})=>{const lang=window.__megulitI18n?.get?.()||'zh';let s=(T[lang]||T.zh)[k]??T.zh[k]??k;for(const [a,x] of Object.entries(v))s=s.replace('{'+a+'}',x);return s;};
  let cfg={...DEFAULTS};try{cfg={...DEFAULTS,...JSON.parse(localStorage.getItem(SETTINGS)||'{}')};}catch{}
@@ -184,12 +184,16 @@
  .megulit-log-settings .megulit-log-preview .megulit-log-actions{display:none}
  .megulit-log-settings .megulit-log-row{display:flex;align-items:center;gap:10px;margin:0 0 12px}
  .megulit-log-settings .megulit-log-row>span{flex:none;width:96px;font-size:13px}
+ .megulit-log-settings .megulit-log-hk{display:flex;align-items:center;gap:12px;min-width:0}
+ .megulit-log-settings .megulit-log-hk>kbd{flex:none}
+ .megulit-log-settings .megulit-log-hk>.megulit-log-hotkey{min-height:0!important;height:auto!important;padding:0!important;border:0!important;background:none!important;color:var(--mgc-ink-3,#aaa)!important;font-size:12px!important;text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+ .megulit-log-settings .megulit-log-hk>.megulit-log-hotkey:hover{color:var(--mgc-ink,#eee)!important}
  .megulit-log-settings .megulit-log-row>select,.megulit-log-settings .megulit-log-row>input[type=range]{flex:1;min-width:0}
  .megulit-log-settings .megulit-log-row output{flex:none;min-width:42px;text-align:right;font:600 11.5px/1.6 Consolas,"Cascadia Mono",monospace;color:var(--megulit-picture-accent,var(--theme-primary,#e0495a))}
  .megulit-log-settings .megulit-log-row small{flex:none;color:var(--theme-textSecondary,#999);font-size:11px}
- .megulit-log-settings .megulit-log-toggles{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:0 0 12px}
+ .megulit-log-settings .megulit-log-toggles{display:block;margin:0}
  .megulit-log-settings .megulit-log-toggles label{display:flex;align-items:center;gap:8px;font-size:13px;margin:0}
- .megulit-log-settings .megulit-log-actions-row{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 4px}
+ .megulit-log-settings .megulit-log-actions-row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
  .megulit-log-settings h4{margin:18px 0 10px!important}
  .megulit-log-settings .megulit-log-open-big{display:inline-flex!important;align-items:center;gap:8px;width:auto!important;white-space:nowrap;padding:0 16px!important;height:36px}
  .megulit-log-settings svg{flex:none;width:16px;height:16px;fill:none!important;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -299,8 +303,11 @@
  const OTHER_PANELS='.megulit-cn-dialog,.megulit-selection-card,.lookup-tooltip,.mg-select-pop,.megulit-color-panel';
  /* 2026-11-26 (QQ #1130): in translation mode the bridge holds the real wheel and asks the page whose it is (interaction.js
     __megulitResolveWheel). 'all': the open log scrolls it; 'up': an upward wheel opens the log (a downward one stays the game's). */
- b.backlogWheelTarget=target=>{if(panel)return !target?.closest?.('.megulit-backlog')&&target?.closest?.(OTHER_PANELS)?'':'all';if(!cfg.wheel)return '';const win=target?.closest?.('.sentence-window');return win&&!target.closest('.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog')?'up':'';};
- document.addEventListener('wheel',e=>{if(panel){if(!e.target?.closest?.('.megulit-backlog')&&e.target?.closest?.(OTHER_PANELS))return;e.preventDefault();e.stopImmediatePropagation();const list=panel.querySelector('.megulit-log-list');list.scrollTop+=e.deltaY*(e.deltaMode===1?24:e.deltaMode===2?list.clientHeight:1);return;}if(!cfg.wheel||e.deltaY>=0||e.ctrlKey)return;const win=e.target?.closest?.('.sentence-window');if(!win||e.target.closest('.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog'))return;e.preventDefault();e.stopImmediatePropagation();open();},{capture:true,passive:false});
+ /* 2026-12-15 (#2349 review, owner: 「用滚轮上下看」): a translation (or OCR notice page) that scrolls and is not at its top takes the wheel
+    up itself; only from its top does a wheel up open the log */
+ const scrolledDown=target=>{const n=target?.closest?.('[data-scroll]');return !!n&&n.closest('.sentence-window')&&n.scrollTop>0;};
+ b.backlogWheelTarget=target=>{if(panel)return !target?.closest?.('.megulit-backlog')&&target?.closest?.(OTHER_PANELS)?'':'all';if(!cfg.wheel||scrolledDown(target))return '';const win=target?.closest?.('.sentence-window');return win&&!target.closest('.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog')?'up':'';};
+ document.addEventListener('wheel',e=>{if(panel){if(!e.target?.closest?.('.megulit-backlog')&&e.target?.closest?.(OTHER_PANELS))return;e.preventDefault();e.stopImmediatePropagation();const list=panel.querySelector('.megulit-log-list');list.scrollTop+=e.deltaY*(e.deltaMode===1?24:e.deltaMode===2?list.clientHeight:1);return;}if(!cfg.wheel||e.deltaY>=0||e.ctrlKey||scrolledDown(e.target))return;const win=e.target?.closest?.('.sentence-window');if(!win||e.target.closest('.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog'))return;e.preventDefault();e.stopImmediatePropagation();open();},{capture:true,passive:false});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel){if(e.target?.closest?.('.megulit-log-search input')&&e.target.value){e.target.value='';query='';render();e.preventDefault();e.stopImmediatePropagation();return;}e.preventDefault();e.stopImmediatePropagation();close();return;}
   if(cfg.keyL&&(panel||menuOpen())&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&(e.key==='l'||e.key==='L')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')&&document.body.classList.contains('megulit-ui-translation')){e.preventDefault();b.toggleBacklog();}},true);
 
@@ -322,20 +329,22 @@
   const row=(label,control,extra)=>{const r=el('label','megulit-log-row');r.append(el('span',null,label),control);if(extra)r.append(extra);return r;};
   const range=(key,min,max,step,fmt)=>{const i=el('input');i.type='range';i.min=min;i.max=max;i.step=step;i.value=cfg[key];const o=el('output');const show=()=>{o.textContent=fmt(Number(i.value));};show();i.oninput=()=>{cfg[key]=Number(i.value);show();changed();};return [i,o];};
   const toggle=(key,label)=>{const l=el('label');const c=el('input');c.type='checkbox';c.checked=!!cfg[key];c.onchange=()=>{cfg[key]=c.checked;if(key==='keep')persist();changed();};l.append(c,label);return l;};
-  const hotkey=el('button','megulit-log-hotkey');hotkey.type='button';hotkey.dataset.noI18n='';const H=window.MeguHotkeys;hotkey.textContent=(H?H.display('log'):'Alt+L')+' · '+t('hotkeyWhere');hotkey.onclick=e=>{e.preventDefault();document.querySelector('.megulit-cn-dialog [data-menu-key=hotkeys]')?.click();};
+  /* 2026-12-14 (owner: the 记录 page's lower half): the shortcut is a key chip and a quiet link to 热键, not a fake button */
+  const H=window.MeguHotkeys,hotkey=el('span','megulit-log-hk'),go=el('button','megulit-log-hotkey',t('hotkeyWhere'));go.type='button';go.dataset.noI18n='';go.onclick=e=>{e.preventDefault();document.querySelector('.megulit-cn-dialog [data-menu-key=hotkeys]')?.click();};hotkey.append(el('kbd',null,H?H.display('log'):'Alt+L'),go);
+  const hotkeyRow=el('div','megulit-log-row');hotkeyRow.append(el('span',null,t('hotkey')),hotkey);
   const toggles=(...items)=>{const g=el('div','megulit-log-toggles');g.append(...items);return g;};
   const [jpSize,jpOut]=range('jpSize',12,30,.5,v=>v+'px'),[trSize,trOut]=range('trSize',10,26,.5,v=>v+'px'),[lh,lhOut]=range('lineHeight',1.3,2.4,.05,v=>v.toFixed(2));
   const [width,wOut]=range('width',520,1400,10,v=>v+'px'),[height,hOut]=range('height',40,100,1,v=>v+'%'),[opacity,oOut]=range('opacity',50,100,1,v=>v+'%');
-  const max=el('select');for(const n of [100,300,500,1000,2000])max.add(new Option(String(n),String(n)));max.value=String(cfg.max);max.onchange=()=>{cfg.max=Number(max.value);if(entries.length>cfg.max){entries.splice(0,entries.length-cfg.max);persist();}changed();};
-  const actions=el('div','megulit-log-actions-row'),copyAll=el('button',null,t('copyAll')),clear=el('button',null,t('clear'));copyAll.type=clear.type='button';
+  const max=el('select');for(const n of [100,300,500,1000,2000])max.add(new Option(t('maxItem',{n}),String(n)));max.value=String(cfg.max);max.onchange=()=>{cfg.max=Number(max.value);if(entries.length>cfg.max){entries.splice(0,entries.length-cfg.max);persist();}changed();};
+  const actions=el('div','megulit-log-actions-row'),copyAll=el('button',null,t('copyAll')),clear=el('button','megulit-log-clear',t('clear'));copyAll.type=clear.type='button';
   copyAll.onclick=()=>{const text=entries.map(e=>{const s=dialogueOf(e);return (s.name?s.name+'：':'')+s.text+(e.tr?'\n'+e.tr:'');}).join('\n\n');try{navigator.clipboard.writeText(text);copyAll.textContent=t('copied');setTimeout(()=>{copyAll.textContent=t('copyAll');},1400);}catch{}};
-  let armed=0;clear.onclick=()=>{if(Date.now()-armed>3000){armed=Date.now();clear.textContent=t('confirmClear');setTimeout(()=>{clear.textContent=t('clear');},3000);return;}entries=[];persist();clear.textContent=t('cleared');if(panel)render();};
+  let armed=0;clear.onclick=()=>{if(Date.now()-armed>3000){armed=Date.now();clear.textContent=t('confirmClear');clear.dataset.armed='';setTimeout(()=>{clear.textContent=t('clear');delete clear.dataset.armed;},3000);return;}entries=[];persist();delete clear.dataset.armed;clear.textContent=t('cleared');if(panel)render();};
   actions.append(copyAll,clear);
   box.append(h,note,openBtn,el('h4',null,t('preview')),preview,
    el('h4',null,t('fonts')),row(t('jpFont'),fontSelect('jp')),row(t('cnFont'),fontSelect('cn')),row(t('jpSize'),jpSize,jpOut),row(t('trSize'),trSize,trOut),row(t('lineHeight'),lh,lhOut),
    el('h4',null,t('display')),toggles(toggle('showTr',t('showTr')),toggle('showName',t('showName')),toggle('showTime',t('showTime')),toggle('compact',t('compact'))),
    el('h4',null,t('panel')),row(t('width'),width,wOut),row(t('height'),height,hOut),row(t('opacity'),opacity,oOut),
-   el('h4',null,t('keeping')),toggles(toggle('keep',t('keep')),toggle('wheel',t('wheel')),toggle('keyL',window.MeguHotkeys?window.MeguHotkeys.localize(t('keyL')):t('keyL'))),row(t('hotkey'),hotkey),row(t('max'),max),actions);
+   el('h4',null,t('keeping')),toggles(toggle('keep',t('keep')),toggle('wheel',t('wheel')),toggle('keyL',window.MeguHotkeys?window.MeguHotkeys.localize(t('keyL')):t('keyL'))),hotkeyRow,row(t('max'),max),actions);
   host.replaceChildren(box);drawPreview();
  }
  // A LOG button in the Alt+T menu header opens this page; the page is (re)built whenever the menu is.

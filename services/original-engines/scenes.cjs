@@ -614,7 +614,7 @@ const siglus={
   };
  },
  // E450 voices: the release's Scene.pck keeps its original sources, where a KOE call comes before each spoken line
- voiceLines:dir=>require('./siglus-source.cjs').voiceLines(dir),
+ voiceLines:(dir,options)=>require('./siglus-source.cjs').voiceLines(dir,options),
  /* 2026-11-13 (Summer Pockets Steam, Chinese install: the opening poem is a picture of the Chinese column's text): every other
     language column of a table gives back the row's Japanese line. Read from the tables as shipped (MeguLit's Japanese
     restore keeps them in .megulit-japanese), so restored tables still know their other languages. */
@@ -1081,8 +1081,9 @@ function read(id,dir,overlay){const engine=ENGINES[id];
  });
  return engine.annotate?engine.annotate(dir,list):list;}
 function fingerprint(id,dir){
- // Rebuild multilingual KiriKiri indexes that omitted captions in tag arguments.
- const format=id==='kirikiri-lang'?'caption-text-v1\n':'';
+ // Rebuild stale caption indexes. CPK and EVB can also contain Dialogic timelines.
+ const format=id==='kirikiri-lang'?'caption-text-v1\n':
+  ['godot-dialogic','cpk','evbox'].includes(id)?'dialogic-events-v2\n':'';
  const sources=ENGINES[id].sources(dir).sort().map(f=>path.basename(f)+'|'+stat(f)).join('\n');
  return crypto.createHash('sha256').update(id+'\n'+format+sources).digest('hex');
 }

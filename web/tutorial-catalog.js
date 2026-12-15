@@ -44,77 +44,83 @@ const L = (zh, en, ja) => ({ zh, en, ja });
 const SET = section => ({ route: 'settings', section, at: [`[data-section="${section}"]`] });
 const LEARN = tab => ({ route: 'learning', tab, at: [`main [data-tab="${tab}"]`] });
 
+/* 旧版工具栏直接点按钮，新版先点左下角的「添加」再点菜单项。两次点击仍属同一步。 */
+const ADD_MENU = '.lm-statusbar [data-add]';
+const libraryAction = (button, item) => ({
+  route: 'library', at: [button, `.lm-menu [data-menu="${item}"]`, ADD_MENU], via: ADD_MENU, act: 'click'
+});
+
 /* topic(id, group, meta, steps, text): steps[i] goes with text.*[2][i] */
 const topic = (id, group, meta, steps, text) => ({ id, group, ...meta, steps, text });
 
 export const TOPICS = [
   /* ---------- 第一次使用 ---------- */
   topic('add-local', 'start', { seconds: 30, keys: '添加 加游戏 导入游戏 导人游戏 游戏没显示 入库 exe 扫描 add game import scan library 追加 登録 スキャン' }, [
-    { route: 'library', at: ['#add-game'], act: 'click', demo: { scene: 'main', page: 'library', focus: 'add' } },
+    { ...libraryAction('#add-game', 'game'), demo: { scene: 'main', page: 'library', focus: 'add' } },
     { at: ['dialog[open] #pick-exe'], act: 'click', demo: { scene: 'main', page: 'add', focus: 'exe' } },
     { at: ['dialog[open] #game-title'], demo: { scene: 'main', page: 'add', focus: 'name', state: 'filled' } },
     { at: ['dialog[open] .dialog-actions .primary'], demo: { scene: 'main', page: 'add', focus: 'save', state: 'filled' } },
     { ...SET('library'), demo: { scene: 'main', page: 'settings', section: 'library', focus: 'row' } },
   ], {
     zh: ['添加本地游戏', '把电脑里的游戏放进游戏库，之后都从 MeguLit 启动。', [
-      '打开顶栏「游戏库」，点工具栏右边的「＋」。',
+      '打开「作品库」，点左下角「＋ 添加」，选择「添加游戏」。旧版游戏库点工具栏右侧的「＋」。',
       '点「选择游戏程序」，选游戏文件夹里双击就能开游戏的那个 .exe。不要选安装程序（setup）或卸载程序。',
       '游戏名会自动填上。核对一下，最好是完整的日文原名，封面和资料按名字自动找。',
       '点「保存」，游戏就出现在游戏库里了。',
       '游戏很多：到「设置 → 游戏库」选放游戏的文件夹，点「开始扫描」一次全加进来。']],
     en: ['Add a game from this PC', 'Put a game on this computer into the library and start it from MeguLit from then on.', [
-      'Open Library in the top bar and click + at the right of the toolbar.',
+      'Open Library and choose + Add → Add a game at the bottom left. In the old library, click + on the right of the toolbar.',
       'Click Choose the game program and pick the .exe in the game folder that starts the game when double-clicked. Not the installer (setup) or the uninstaller.',
       'The name fills in by itself. Check it; the full original Japanese title works best, because the cover and details are found by name.',
       'Click Save and the game is in the library.',
       'Many games: in Settings → Library pick the folder that holds them and click Start scan to add them all at once.']],
     ja: ['PC のゲームを追加', 'この PC にあるゲームをライブラリに入れ、以後は MeguLit から起動します。', [
-      '上部の「ライブラリ」を開き、ツールバー右の「＋」をクリック。',
+      '「ライブラリ」の左下で「＋ 追加」→「ゲームを追加」を選びます。旧版ではツールバー右の「＋」を押します。',
       '「ゲームのプログラムを選ぶ」で、ゲームフォルダー内のダブルクリックで起動する .exe を選びます。インストーラー（setup）やアンインストーラーは選ばないでください。',
       'ゲーム名は自動で入ります。確認してください。表紙や情報は名前で探すので、正式な日本語タイトルがいちばんです。',
       '「保存」を押すと、ライブラリにゲームが並びます。',
       'ゲームが多いときは「設定 → ライブラリ」でゲームを置いたフォルダーを選び、「スキャン開始」でまとめて追加できます。']],
   }),
   topic('add-remote', 'start', { seconds: 40, keys: '网盘 NAS 外部网站 网站 AList OpenList WebDAV SMB 下载 远程 云 cloud drive website download remote クラウド サイト ダウンロード' }, [
-    { route: 'library', at: ['#remote-storage'], act: 'click', demo: { scene: 'main', page: 'library', focus: 'remote' } },
+    { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'paste' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'download', state: 'browse' } },
     { demo: { scene: 'main', page: 'library', focus: 'card', state: 'added' } },
   ], {
     zh: ['从外部网站、NAS 或网盘添加', '游戏放在网盘、NAS 或网页文件列表上，不用先手动下载。', [
-      '在「游戏库」工具栏点「外部网站 / NAS / 网盘」（云朵图标）；「添加游戏」窗口里也有同名的卡片。',
+      '在「作品库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版游戏库点工具栏的云朵图标。',
       '点「添加连接」，把网址、网盘分享链接或 NAS 地址粘贴进去，点「测试连接」，通过后点「添加连接」。要登录的填用户名和密码。',
       '点进连接，找到游戏的压缩包或文件夹，点右边的「下载」。下面的「下载到」可以改保存位置。',
       '下载、解压完会自动加入游戏库；中途可以暂停和继续。']],
     en: ['Add from a website, NAS or cloud drive', 'For games on a cloud drive, a NAS or a web file list: no need to download them by hand first.', [
-      'In the Library toolbar click Websites / NAS / Cloud drive (the cloud icon); the Add game window has a card with the same name.',
+      'In Library, choose + Add → Websites / NAS / Cloud drive at the bottom left. In the old library, click the cloud icon on the toolbar.',
       'Click Add connection, paste the address, the share link or the NAS address, click Test connection and, once it passes, Add connection. Fill in user name and password if it asks you to sign in.',
       'Open the connection, find the game’s archive or folder and click Download beside it. Download to below changes where it is saved.',
       'Once downloaded and unpacked it joins the library by itself; a download can be paused and resumed.']],
     ja: ['外部サイト・NAS・クラウドから追加', 'クラウドや NAS、Web のファイル一覧にあるゲームを、手でダウンロードせずに追加します。', [
-      '「ライブラリ」のツールバーで「外部サイト / NAS / クラウド」（雲のアイコン）をクリック。「ゲームを追加」の画面にも同じ名前のカードがあります。',
+      '「ライブラリ」の左下で「＋ 追加」→「外部サイト / NAS / クラウド」を選びます。旧版ではツールバーの雲のアイコンを押します。',
       '「接続を追加」でアドレス、共有リンク、NAS のアドレスを貼り付け、「接続テスト」が通ったら「接続を追加」。ログインが必要ならユーザー名とパスワードを入れます。',
       '接続を開き、ゲームの圧縮ファイルかフォルダーを見つけて右の「ダウンロード」をクリック。下の「保存先」で保存場所を変えられます。',
       'ダウンロードと展開が終わると自動でライブラリに入ります。途中で一時停止・再開もできます。']],
   }),
   topic('add-sites', 'start', { seconds: 30, keys: '下载站 资源站 网站 生肉 找游戏 去哪找 download site where to find games ダウンロードサイト 探す' }, [
-    { route: 'library', at: ['#remote-storage'], act: 'click', demo: { scene: 'main', page: 'library', focus: 'remote' } },
+    { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'download', state: 'browse' } },
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
     zh: ['从常用下载站找游戏', '不知道去哪找日文原版？常用下载站在同一个窗口里。', [
-      '打开「外部网站 / NAS / 网盘」。',
+      '从「作品库」左下角「＋ 添加」或旧版游戏库的云朵图标打开「外部网站 / NAS / 网盘」。',
       '点「常用下载站」里的一个站。第一次会说明：这些是第三方网站，与 MeguLit 无关，看完点「我已了解，开始使用」。',
       '能直接浏览的站像网盘一样打开，找到游戏点「下载」；其他站在浏览器里打开，下好后用「添加本地游戏」加进来。',
       '下回来的是汉化版、没有日文：看「缺日文数据怎么办」。']],
     en: ['Find games on download sites', 'Not sure where to get the Japanese release? The usual download sites are in the same window.', [
-      'Open Websites / NAS / Cloud drive.',
+      'Open Websites / NAS / Cloud drive from + Add at the bottom left of Library, or the cloud icon in the old library.',
       'Click one of the download sites. The first time it explains that these are third-party sites with no tie to MeguLit; read it and click the button to start using them.',
       'A site that can be browsed opens like a cloud drive: find the game and click Download. Other sites open in your browser; add the game with Add a game from this PC once it is downloaded.',
       'Got a translated release without Japanese? See No Japanese text.']],
     ja: ['よく使うダウンロードサイトで探す', '日本語版がどこにあるか分からないときは、同じ画面にあるダウンロードサイトから。', [
-      '「外部サイト / NAS / クラウド」を開きます。',
+      '「ライブラリ」左下の「＋ 追加」か旧版の雲のアイコンから「外部サイト / NAS / クラウド」を開きます。',
       'ダウンロードサイトを 1 つクリック。初回は、MeguLit とは無関係の第三者サイトだという説明が出ます。読んだら利用開始のボタンを。',
       'そのまま見られるサイトはクラウドのように開くので、ゲームを見つけて「ダウンロード」。ほかのサイトはブラウザーで開きます。ダウンロードしたら「PC のゲームを追加」で入れてください。',
       '中国語版で日本語が入っていないときは「日本語データがないとき」を見てください。']],
@@ -642,24 +648,24 @@ export const TOPICS = [
 
   /* ---------- 书架 ---------- */
   topic('shelf-search', 'shelf', { seconds: 30, keys: '搜书 找书 小说 轻小说 网文 成为小说家吧 哔哩轻小说 发现 search books novel web novel discover 小説 なろう 発見' }, [
-    { route: 'novel', at: ['main [data-nv-discover]'], act: 'click', demo: { scene: 'main', page: 'novel', focus: 'discover' } },
+    { route: 'novel', at: ['main [data-nv-search]'], act: 'click', demo: { scene: 'main', page: 'novel', focus: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'sources', state: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'add', state: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'settings', state: 'discover' } },
   ], {
-    zh: ['搜书', '在「发现」里搜小说和漫画，加进书架。', [
-      '书架顶部右边红色的「搜索小说漫画」打开「发现」页；书架空着时中间也有这个按钮。',
-      '上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说；「哔哩轻小说」用中文书名搜；「我的书库」是你自己的服务器。',
+    zh: ['搜书', '书架顶部的搜索框连在线书源一起搜，找到的书加进书架。', [
+      '在书架顶部的搜索框输入书名或作者：书架里的书在前，在线书源的结果接在后面。搜索框空着时点它，下拉里能去「发现」逛。',
+      '「发现」上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说；「哔哩轻小说」用中文书名搜；「我的书库」是你自己的服务器。',
       '结果右边点「加入书架」，读到哪记到哪；两边都有的作品会配成日中对照。',
       '小说家吧连不上：点右上角「书源设置」填代理。']],
-    en: ['Find books', 'Search novels and comics in Discover and put them on your shelf.', [
-      'The red Find novels & manga at the top right of the shelf opens Discover; an empty shelf shows the same button in the middle.',
-      'The row at the top is the sources: Book catalog by title, author or ISBN; Syosetu for Japanese web novels; Linovelib by Chinese title; My libraries is your own server.',
+    en: ['Find books', 'The search box at the top of the shelf searches online sources too; add what you find to the shelf.', [
+      'Type a title or author in the search box at the top of the shelf: your shelf comes first, then online sources. Click it while empty to browse in Discover.',
+      'In Discover the row at the top is the sources: Book catalog by title, author or ISBN; Syosetu for Japanese web novels; Linovelib by Chinese title; My libraries is your own server.',
       'Add to shelf beside a result keeps it on your shelf and remembers where you stopped; a work found on both sides is paired Japanese–Chinese.',
       'Syosetu unreachable: set a proxy under Book source settings at the top right.']],
-    ja: ['本を探す', '「発見」で小説や漫画を探し、本棚に入れます。', [
-      '本棚の上、右の赤い「小説・漫画を探す」で「発見」が開きます。本棚が空なら中央にも同じボタンがあります。',
-      '上の列が検索先です。「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「哔哩軽小説」は中国語の書名、「マイライブラリ」は自分のサーバー。',
+    ja: ['本を探す', '本棚の上の検索欄はオンラインの検索先もまとめて検索し、見つけた本を本棚に入れられます。', [
+      '本棚の上の検索欄に書名か著者を入力すると、本棚の本のあとにオンラインの結果が続きます。空の検索欄をクリックすると「発見」へ行けます。',
+      '「発見」の上の列が検索先です。「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「哔哩軽小説」は中国語の書名、「マイライブラリ」は自分のサーバー。',
       '結果の右の「本棚に追加」で本棚に入り、読んだ位置も記録されます。両方にある作品は日中対訳になります。',
       'なろうにつながらないときは、右上の「書籍ソース設定」でプロキシを。']],
   }),
@@ -718,20 +724,20 @@ export const TOPICS = [
       '開いているページの吹き出しの文字を直接クリックして引きます。']],
   }),
   topic('shelf-library', 'shelf', { seconds: 30, keys: '书库 OPDS Komga LANraragi 服务器 在线阅读 library server my library 書庫 サーバー' }, [
-    { route: 'novel', at: ['main [data-nv-discover]'], act: 'click', demo: { scene: 'main', page: 'novel', focus: 'discover' } },
+    { route: 'novel', at: ['main [data-nv-search]'], act: 'click', demo: { scene: 'main', page: 'novel', focus: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'connect', state: 'discover' } },
     { demo: { scene: 'main', page: 'novel', focus: 'online', state: 'discover' } },
   ], {
     zh: ['连上自己的书库', '家里服务器上的书，不用拷也能读。', [
-      '打开「发现」，选「我的书库」，点「管理连接」。',
+      '点书架顶部的搜索框，在下拉里选「我的书库」，再点「管理连接」。',
       '协议选 OPDS、Komga 或 LANraragi，填服务器网址和账号，点「测试连接」，通了再点「添加连接」。',
       '每本书有两个按钮：「在线阅读」不下载直接读；「加入书架」下载到本机，离线也能读。']],
     en: ['Connect your own library', 'Books on your home server, readable without copying them.', [
-      'Open Discover, pick My libraries and click Manage connections.',
+      'Click the search box at the top of the shelf, pick My libraries in the list, then click Manage connections.',
       'Choose OPDS, Komga or LANraragi, enter the server address and account, click Test connection and then Add connection.',
       'Each book has two buttons: Read online reads it without downloading; Add to shelf downloads it so it can be read offline.']],
     ja: ['自分の書庫につなぐ', '家のサーバーにある本を、コピーせずに読めます。', [
-      '「発見」で「マイライブラリ」を選び、「接続を管理」をクリック。',
+      '本棚の上の検索欄をクリックし、一覧から「マイライブラリ」を選んで「接続を管理」をクリック。',
       'プロトコルは OPDS・Komga・LANraragi から選び、アドレスとアカウントを入れて「接続テスト」、通ったら「接続を追加」。',
       '本ごとに 2 つのボタン。「オンラインで読む」はダウンロードせずに読み、「本棚に追加」はこの PC に入れてオフラインでも読めます。']],
   }),

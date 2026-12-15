@@ -20,7 +20,8 @@
  // the other two). Old saves held one shared set: each panel starts from it.
  const PANELS=['menu','log','card'],PANEL_KEYS=['blur','dim','saturate','alpha','radius','border','glassBlur','glassDim','glassSaturate'];
  const LOOK_PANELS=[['menu','menuSurface'],['log','logSurface'],['card','cardSurface']],LOOK_MODES=[['image','modeImage'],['glass','modeGlass'],['both','modeBoth'],['plain','modePlain']];
- const pictureLimit=48,highlightStart=40,pictureInkTint=10;
+ /* 2026-12-14: the picture surface is opaque (reader-panels.js), so a picture at full strength must itself stay at or below 64: the muted ink on the tinted chips and glass controls (which lighten what is under them) keeps 4.5:1 */
+ const pictureLimit=64,highlightStart=54,pictureInkTint=10;
  {const old=gcfg.panels||{},next={};for(const p of PANELS){next[p]={};for(const k of PANEL_KEYS){const v=Number(old[p]?.[k]??gcfg[k]??gameDefaults[k]);next[p][k]=Number.isFinite(v)?v:gameDefaults[k];
   }}gcfg.panels=next;}
  const T={
@@ -264,7 +265,8 @@
   const root=document.documentElement;
   root.classList.toggle('megulit-glass',!!(preview||image)&&cfg.glass);
   const shown=preview?preview.src:image,crop=preview?preview.crop:cfg.crop;root.classList.toggle('megulit-has-bg',!!shown);
-  layer.style.backgroundImage=shown?'url("'+shown+'")':'';place(shown,crop);
+  /* the picture is a data URL of several MB: given to the style only when it changes (paint() runs with every slider step) */
+  if(layer.__shown!==shown){layer.__shown=shown;layer.style.backgroundImage=shown?'url("'+shown+'")':'';}place(shown,crop);
   // Dimming is a dark overlay drawn over the picture; blur and saturation are filters on the picture itself.
   layer.style.filter=image?'blur('+cfg.blur+'px) saturate('+cfg.saturate+'%) brightness('+(100-cfg.dim)+'%)':'';
   root.style.setProperty('--megulit-glass-blur',cfg.glassBlur+'px');root.style.setProperty('--megulit-glass-alpha',String(cfg.glassAlpha/100));
@@ -334,16 +336,35 @@
     if(!safe)throw Error('Panel picture could not be encoded');
     readable=URL.createObjectURL(safe);const prepared=new Image();prepared.src=readable;await prepared.decode();
    }
-   return {url,readable,peak,tint};
+   return {url,readable,peak,tint,w,h};
   }catch(error){revokePicture({url,readable});throw error;}
  }
+ /* 2026-12-14 (owner: 「调整 alt+t 菜单非常卡 很卡」): baking a panel picture costs 150-200 ms of this page's time (the canvas, two PNG
+    encodes and a pass over every pixel), and it ran at every pause of a drag on 背景模糊 / 背景变暗 / 饱和度. While a slider is held
+    (b.pictureLive) nothing is baked: the panel shows the picture it has, and a CSS filter on that layer adds what the slider changed
+    since (a further blur adds in quadrature; a lighter blur than the baked one starts from the original picture). One bake follows
+    on release and takes the filter's place. */
+ const LIVE_LAYERS={menu:'.megulit-cn-dialog>.megulit-menu-bg>i',log:'.megulit-backlog>.megulit-menu-bg>i',card:'.megulit-selection-card>.megulit-menu-bg>i'};
+ function showLive(p,v,base,picture,source){
+  for(const el of document.querySelectorAll(LIVE_LAYERS[p])){
+   const W=el.offsetWidth,H=el.offsetHeight;if(!W||!H||!picture?.w)continue;
+   const s=Math.max(W/picture.w,H/picture.h),cover=picture.w*s,px=b=>Math.max(0,Number(b)||0)*.8*cover/640;
+   const sharper=Number(v.blur)<Number(base.blur),blur=sharper?px(v.blur):Math.sqrt(Math.max(0,px(v.blur)**2-px(base.blur)**2)),pad=Math.ceil(blur*2);
+   const bright=sharper?(100-v.dim)/100:(100-v.dim)/Math.max(1,100-base.dim),sat=sharper?v.saturate/100:v.saturate/Math.max(1,base.saturate);
+   const st=el.style;st.setProperty('filter',`blur(${blur.toFixed(2)}px) brightness(${bright.toFixed(4)}) saturate(${sat.toFixed(4)})`,'important');
+   st.setProperty('inset',-pad+'px','important');st.setProperty('background-size',`${cover.toFixed(1)}px ${(picture.h*s).toFixed(1)}px`,'important');
+   if(sharper){if(el.__liveSource!==source){el.__liveSource=source;st.setProperty('background-image','url("'+source+'")','important');}}
+   else if(el.__liveSource){el.__liveSource=null;st.removeProperty('background-image');}
+  }
+ }
+ function clearLive(p){for(const el of document.querySelectorAll(LIVE_LAYERS[p])){el.__liveSource=null;for(const k of ['filter','inset','background-size','background-image'])el.style.removeProperty(k);}}
  function dropPanelImages(){
   const used=new Set(Object.values(panelKeys));
   for(const [key,picture] of panelImages)if(!used.has(key)){revokePicture(picture);panelImages.delete(key);}
  }
  function showPanelPicture(p,key,picture){
   const root=document.documentElement,prefix='--megulit-'+p+'-';
-  panelKeys[p]=key;
+  panelKeys[p]=key;clearLive(p);
   if(picture){
    root.style.setProperty(prefix+'image','url("'+picture.url+'")');
    root.style.setProperty(prefix+'readable-image','url("'+picture.readable+'")');
@@ -360,7 +381,10 @@
   if(!source){pictureSource='';for(const p of PANELS)showPanelPicture(p,'');dropPanelImages();return;}
   if(source!==pictureSource){pictureSource=source;sourceVersion++;}
   const keys=PANELS.map(p=>{const {blur,dim,saturate}=settings[p];return [sourceVersion,blur,dim,saturate].join('|');});
-  if(PANELS.every((p,i)=>panelKeys[p]===keys[i])){dropPanelImages();return;}
+  if(PANELS.every((p,i)=>panelKeys[p]===keys[i])){for(const p of PANELS)clearLive(p);dropPanelImages();return;}
+  if(b.pictureLive){let all=true;for(const [i,p] of PANELS.entries()){if(panelKeys[p]===keys[i]){clearLive(p);continue;}const was=(panelKeys[p]||'').split('|'),picture=panelImages.get(panelKeys[p]);
+    if(!picture||was[0]!==String(sourceVersion)){all=false;continue;}showLive(p,settings[p],{blur:was[1],dim:was[2],saturate:was[3]},picture,source);}
+   if(all)return;}
   menuTimer=setTimeout(async()=>{
    try{
     const img=new Image();img.src=source;await img.decode();
@@ -408,7 +432,7 @@
    {});}catch{}image='';cfg={...defaults};save();refreshMenu();};
   actions.append(adjust,pick,clear);
   const slider=(k,min,max)=>{const box=el('div','megulit-bg-range');const i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.bgKey=k;i.oninput=()=>{
-   cfg[k]=Number(Number(i.value).toFixed(3));save();refreshMenu();};box.append(i,el('output'));return row(k,box);};
+   cfg[k]=Number(Number(i.value).toFixed(2));save();refreshMenu();};box.append(i,el('output'));return row(k,box);};
   // The app's own switch: only the switch toggles, the label text does not.
   const sw=el('label','switch svelte-1u31gb4'),gi=el('input','svelte-1u31gb4');gi.type='checkbox';gi.dataset.bgKey='glass';gi.onchange=()=>{cfg.glass=gi.checked;
    save();};sw.append(gi,el('span','switch-track svelte-1u31gb4'));
@@ -432,7 +456,7 @@
   const row=(copy,control)=>{const r=el('div','setting-row svelte-1u31gb4'),l=el('div','setting-label svelte-1u31gb4'),s=el('span');s.dataset.bgCopy=copy;l.append(s);
    r.append(l,control);return r;};
   const slider=(p,k,min,max)=>{const range=el('div','megulit-bg-range'),i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
-   i.oninput=()=>{gcfg.panels[p][k]=Number(Number(i.value).toFixed(3));saveGame();};range.append(i,el('output'));return row(k,range);};
+   i.oninput=()=>{gcfg.panels[p][k]=Number(Number(i.value).toFixed(2));saveGame();};range.append(i,el('output'));return row(k,range);};
   // The app's own switch: on = a separate picture for in-game panels, off = follow the home picture.
   const sw=el('label','switch svelte-1u31gb4'),ci=el('input','svelte-1u31gb4');ci.type='checkbox';ci.dataset.gameKey='custom';ci.onchange=()=>{gcfg.custom=ci.checked;
    saveGame();};sw.append(ci,el('span','switch-track svelte-1u31gb4'));
@@ -479,7 +503,7 @@
   const slider=(p,k)=>{const [min,max]=LOOK_RANGES[k],row=el('div','setting-row megulit-look-row'),range=el('div','megulit-bg-range'),i=el('input'),value=el('label','megulit-look-num'),n=el('input'),u=el('span');
    i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
    n.type='number';n.min=min;n.max=max;n.step=1;n.inputMode='numeric';n.dataset.numPanel=p;n.dataset.numKey=k;u.textContent=unit(k);
-   const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshGameMenu();return;}v=Math.min(max,Math.max(min,v));gcfg.panels[p][k]=Number(v.toFixed(3));saveGame();};
+   const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshGameMenu();return;}v=Math.min(max,Math.max(min,v));gcfg.panels[p][k]=Number(v.toFixed(2));saveGame();};
    i.oninput=()=>set(i.value);n.onchange=()=>set(n.value===''?NaN:n.value);
    /* Enter applies the typed value at once; change alone waits for the field to lose focus. */
    n.onkeydown=e=>{if(e.key==='Enter'){set(n.value===''?NaN:n.value);n.select();}};
@@ -559,7 +583,7 @@
    const css=getComputedStyle(document.documentElement);
    /* moving the 外观 page reloads the frame: what was asked of the page it had never answers, so stop waiting when it goes (its load asks again) */
    const win=own.contentWindow,gone=new Promise(r=>win.addEventListener('pagehide',r,{once:true})),hold=p=>Promise.race([p,gone]);
-   await hold(view.apply({scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}}));
+   await hold(view.apply({live:!!b.pictureLive,scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}}));
    await hold(view.cells(L.cells));if(own===frame&&own.contentWindow?.__megulitPanelPreview===view)own.dataset.ready='';}}finally{busy=false;}};
   /* moveBefore keeps the frame's document; without it (Chromium before 133) a move reloads it, so the page goes with the menu as before */
   const keep=typeof Element.prototype.moveBefore==='function';
@@ -573,16 +597,14 @@
     shelf.moveBefore(frame,null);}};
   return self;
  }
- /* 2026-11-28 (user: 选项下面的译文颜色啊位置 大小 字体啥的也要能修改才对啊 包括选项的注音 有的时候位置不对也应该可以修改啊; then
-    这他妈不该放在翻译或者字体里面吗): the option overlay's translation (choice-overlay.js) is set in its own group 选项译文 on the 翻译 page,
-    its furigana in 选项注音 inside 文字 → 注音设置, next to the line's furigana. These are reader text settings (game-style.js choice*
+ /* Choice translation and furigana appear together in 文字 → 选项与菜单. These are reader text settings (game-style.js choice*
     keys): applied at once as the default for every game, and saved for one work with the menu's 「保存本作品设置」 like the line's.
     Each group has a sample drawn like the overlay: the game's option, an invisible copy carrying the furigana over it, the
     translation under it. Same rows as the 外观 page (label | slider | typed value). */
  const CHOICE_SLIDERS={menuCnScale:[50,200,'%'],menuCnX:[-200,200,'px'],menuCnY:[-120,120,'px'],choiceCnScale:[50,200,'%'],choiceCnX:[-200,200,'px'],choiceCnY:[-120,120,'px'],choiceRubyScale:[50,200,'%'],choiceRubyX:[-60,60,'px'],choiceRubyY:[-60,60,'px']};
  const choicePrefs=()=>b.galPreferences?.()||{},setChoice=values=>{b.applyGalPreferences?.(values);refreshChoice();};
  /* 2026-12-03 (user: 菜单啊选项啥的字体和颜色还有位置可以自定义吗): the text MeguLit adds to menus, galleries and system screens (art-text.js) gets its
-    own group, 文字 → 菜单 (game-style.js menu* keys), built from the same rows; every group has 恢复原版, which puts its keys back to the defaults. */
+    own group in 文字 → 选项与菜单 (game-style.js menu* keys), built from the same rows; every group has 恢复原版, which puts its keys back to the defaults. */
  const GROUP_KEYS={cn:['choiceCnColor','choiceCnScale','choiceCnFont','choiceCnX','choiceCnY'],ruby:['choiceRubyScale','choiceRubyFont','choiceRubyX','choiceRubyY'],menu:['menuJpFont','menuCnFont','menuCnColor','menuCnScale','menuCnPlace','menuCnX','menuCnY']};
  function buildChoiceGroup(kind){
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;},copy=(tag,cls,key)=>{const n=el(tag,cls);n.dataset.bgCopy=key;return n;};
@@ -625,11 +647,11 @@
   }
   return group;
  }
- /* 翻译 page: at its end, after the translation services; 文字 → 注音设置: after the line's furigana settings */
  function mountChoiceGroups(dialog){
-  const translate=dialog.querySelector('[data-menu-category=translate]');if(translate&&!translate.querySelector('[data-look-group=choice-cn]'))translate.append(buildChoiceGroup('cn'));
-  const ruby=dialog.querySelector('[data-menu-category=text] [name=galRubyFont]')?.closest('details');if(ruby&&!ruby.querySelector('[data-look-group=choice-ruby]'))ruby.append(buildChoiceGroup('ruby'));
-  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');if(menu&&!menu.querySelector('[data-look-group=menu-text]'))menu.append(buildChoiceGroup('menu'));
+  /* 2026-12-15 Alt+T 重做: the look of a choice (its translation and its furigana) and of menu text is one page, 文字 → 选项与菜单;
+     they were on 翻译, 文字 → 注音 and 文字 → 菜单. Built once, in this order: choice translation, choice furigana, menu text. */
+  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');
+  if(menu){for(const [kind,group] of [['cn','choice-cn'],['ruby','choice-ruby'],['menu','menu-text']])if(!dialog.querySelector('[data-look-group='+group+']'))menu.append(buildChoiceGroup(kind));}
   if(dialog.querySelector('.megulit-look-choice,.megulit-look-menutext'))refreshChoice();
  }
  function refreshChoice(){const p=choicePrefs(),G=window.MeguLitGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
@@ -651,7 +673,10 @@
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');
    const over=group.querySelector('.megulit-look-choice-over'),text=t('choiceSample'),ruby=t('choiceSampleRuby'),at=text.indexOf('一緒'),key=text+'|'+ruby;
    if(over.dataset.text!==key){over.dataset.text=key;over.replaceChildren(document.createTextNode(text.slice(0,at)));const r=document.createElement('ruby');r.append('一緒');const rt=document.createElement('rt');rt.textContent=ruby;r.append(rt);over.append(r,text.slice(at+2));}
-   /* the copy's furigana pushes its text down: line its text up with the game's, then the offsets move only the furigana */
+   /* the copy's furigana pushes its text down: line its text up with the game's, then the offsets move only the furigana.
+      Measured only on its own page: on another page it has no geometry, and measuring there made every slider step of 外观 lay out
+      the menu once more (mountTab measures it again when its page is shown) */
+   const page=group.closest('[data-menu-category]'),menuTab=group.closest('dialog')?.dataset.menuTab;if(page&&menuTab&&page.dataset.menuCategory!==menuTab)continue;
    const base=document.createRange(),gameRange=document.createRange(),gameNode=group.querySelector('.megulit-look-choice-game').firstChild,baseNode=over.querySelector('ruby').firstChild;
    if(gameNode&&baseNode&&gameNode.textContent.indexOf('一緒')>=0){gameRange.setStart(gameNode,gameNode.textContent.indexOf('一緒'));gameRange.setEnd(gameNode,gameNode.textContent.indexOf('一緒')+1);base.setStart(baseNode,0);base.setEnd(baseNode,1);
     const g=gameRange.getBoundingClientRect(),o=base.getBoundingClientRect();if(g.height&&o.height){over.style.left=((parseFloat(over.style.left)||0)+g.left-(o.left-num(p.choiceRubyX,0)))+'px';over.style.top=((parseFloat(over.style.top)||0)+g.top-(o.top-num(p.choiceRubyY,0)))+'px';}}
@@ -674,7 +699,7 @@
    const misc=!active||active==='misc'?dialog.querySelector('[data-menu-category=misc]'):null;if(misc&&!misc.querySelector('.megulit-game-bg'))buildGameMenu(misc,true);
    /* the panel groups come first on the page, whichever of them and the capsule's own section was mounted first */
    const look=misc?.querySelector(':scope>.megulit-look');if(look&&misc.firstElementChild!==look)misc.prepend(look);
-   /* the option groups on 翻译 and 文字; their samples line the furigana up once shown (a hidden tab has no geometry) and follow settings restored for a work */
+   /* the option groups on 文字; their samples line the furigana up once shown (a hidden tab has no geometry) and follow settings restored for a work */
    if(!active||active==='translate'||active==='text')mountChoiceGroups(dialog);}
  document.addEventListener('megulit-menu-tab',e=>mountTab(e.target));
  const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .megulit-bg-menu:not(.megulit-game-bg)'))old.remove();
@@ -717,12 +742,17 @@
  // Glass panels (user, 2026-11-03): the menu can be dragged anywhere on the desktop, so the bridge puts a live
  // Windows-blurred window under each glass panel; a captured game frame (E87/E95) showed the game even over the desktop.
  // Reported every animation frame while one is open (dragging and the open/close animations move it by transform).
- let glassKey='',glassFrame=0;const glassHeld=new WeakMap();
+ let glassKey='',glassFrame=0,glassGesture=null;
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
- let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
+ let glassLive=null;const panelLayers=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
  const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]:not(.megulit-menu-docked)>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
   const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
   });
+ /* Keep the resident capsule after the movable panels, outside their drag cache. */
+ const glassPanels=()=>{
+  const panels=panelLayers(),cap=document.querySelector('#mg-cap:not([hidden]):not([data-folded]):is([data-state=rest],[data-state=open],[data-warm]) .mg-cap-glass');
+  return cap?[...panels,cap]:panels;
+ };
  const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.matches('.megulit-ui-translation,.megulit-library-host')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
   visibilityProperty:true})!==false)&&getComputedStyle(p).display!=='none'):[];
   // Each panel has its own corner radius (separate settings since 2026-11-03), so every rectangle carries it.
@@ -732,6 +762,14 @@
   // The open/close animations scale and fade the panel (the menu unfolds from its centre line): the glass shows the
   // visible box at the panel's current opacity, and reads the full, unscaled box from the start, so the area being read
   // does not change every frame of the animation (user, 2026-11-03: glass covered the unfold and flashed).
+  const library=document.body.classList.contains('megulit-library-host');
+  // The capsule moves out of a growing menu's way. Keep the game's entire capture
+  // fixed for the gesture, but place the current picture at the new coordinates.
+  // The bookshelf draws a live blur behind the iframe and must follow every frame.
+  const active=list.find(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'));
+  if(!glassFrame&&list.some(p=>!p.classList.contains('mg-cap-s')))glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});
+  if(!library&&active&&active===glassGesture){placeGlass(list);return;}
+  glassGesture=library?null:active;
   const rects=list.map(p=>{
    /* 2026-11-15 (user: alt+t现在调整位置和尺寸非常卡): while the menu is dragged or resized its glass read is fixed at the
       start of the gesture. Rebuilding it every frame sent one galGlass per frame through Tauri to the bridge, which moved
@@ -740,20 +778,33 @@
       the screen edge on the sides being dragged, so a growing panel never shows an empty band. One full update on release. */
    /* the bookshelf host (library.html) has no picture to ride along: its glass is a blur under the iframe at the reported box
       (lookup-host.js), so a dragged or resized panel reports its live box every frame (review on #1885) */
-   const live=!document.body.classList.contains('megulit-library-host')&&p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
-   const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.megulit-backlog')?'log':'card'],fw=Math.max(r.width,
+   const live=p===glassGesture;
+   if(library&&p.classList.contains('mg-cap-s')){
+    const v=window.__megulitCapsule.glassBounds(),x=Math.round(v.left*scale),y=Math.round(v.top*scale);
+    return {x,y,width:Math.round(v.right*scale)-x,height:Math.round(v.bottom*scale)-y,
+     radius:Math.round(v.radius*scale),blur:Math.round(16*scale),dim:0,saturate:125,alpha:Math.round(100*v.opacity)};
+   }
+   const r=p.getBoundingClientRect();
+  if(p.classList.contains('mg-cap-s')){
+   /* A single picture covers every clipped state. The real surface may be scaled to fit a small game. */
+   const style=getComputedStyle(p),pad=40*(parseFloat(style.scale)||1);
+   return {x:Math.floor(r.left*scale),y:Math.floor(r.top*scale),width:Math.ceil(r.width*scale),height:Math.ceil(r.height*scale),
+    fx:Math.floor((r.left-pad)*scale),fy:Math.floor((r.top-pad)*scale),fw:Math.ceil((r.width+pad*2)*scale),fh:Math.ceil((r.height+pad*2)*scale),
+    radius:Math.round(parseFloat(style.getPropertyValue('--cap-h'))*scale/2),blur:Math.round(16*scale),dim:0,saturate:125,alpha:100};
+  }
+  const v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.megulit-backlog')?'log':'card'],fw=Math.max(r.width,
    p.offsetWidth||0)+96,fh=Math.max(r.height,p.offsetHeight||0)+96,cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,op=Math.max(0,Math.min(1,parseFloat(getComputedStyle(p).opacity)));
    const edge=live?String(p.dataset.megulitResizeEdge||''):'';let fl=cx-fw/2,ft=cy-fh/2,fr=cx+fw/2,fb=cy+fh/2;
    if(edge.includes('w'))fl=0;if(edge.includes('e'))fr=innerWidth;if(edge.includes('n'))ft=0;if(edge.includes('s'))fb=innerHeight;
    const rect={x:Math.round(r.left*scale),y:Math.round(r.top*scale),width:Math.round(r.width*scale),height:Math.round(r.height*scale),fx:Math.round(fl*scale),
    fy:Math.round(ft*scale),fw:Math.round((fr-fl)*scale),fh:Math.round((fb-ft)*scale),alpha:Math.round((Number.isFinite(op)?op:1)*100),radius:Math.round((parseFloat(getComputedStyle(p).borderTopLeftRadius)||0)*scale),
-   blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};if(live)glassHeld.set(p,rect);return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
+   blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
   const radius=rects[0]?.radius||0,key=JSON.stringify(rects);
-  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
+  if(!glassLive&&active)glassLive=list.filter(p=>!p.classList.contains('mg-cap-s')).map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
   if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
   placeGlass(list);
-  if(rects.length&&!glassFrame)glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
+ };
  // The latest picture from the bridge: x/y/w/h in device px relative to the overlay's client area (= this page).
  let glassArea=null,glassUrl='';
  b.glassFrame=m=>{if(!m||m.clear||!m.image){glassArea=null;glassUrl='';}else{glassArea=m;glassUrl='url("data:image/jpeg;base64,'+m.image+'")';}const list=glassPanels().map(l=>l.parentElement);
@@ -762,6 +813,18 @@
  // Lines the picture up with the screen behind each glass panel. The layer sits 40 px outside the panel's unscaled box
  // (the open animation scales the panel around its centre, and the picture with it).
  function placeGlass(list){const scale=Number(devicePixelRatio)||1;for(const p of list){const layer=p.querySelector(':scope>.megulit-menu-bg>b');if(!layer)continue;
+   if(layer.parentElement.classList.contains('mg-cap-glass')){
+    const root=p.closest('#mg-cap'),r=p.getBoundingClientRect(),a=glassArea;
+    if(!a||r.left*scale<a.x||r.top*scale<a.y||r.right*scale>a.x+a.w||r.bottom*scale>a.y+a.h){
+     delete root.dataset.glass;if(layer.style.backgroundImage)layer.style.backgroundImage='';continue;
+    }
+    const zoom=parseFloat(getComputedStyle(p).scale)||1;
+    const size=(a.w/scale/zoom)+'px '+(a.h/scale/zoom)+'px',pos=((a.x/scale-r.left)/zoom+40)+'px '+((a.y/scale-r.top)/zoom+40)+'px';
+    if(layer.style.backgroundImage!==glassUrl)layer.style.backgroundImage=glassUrl;
+    if(layer.style.backgroundSize!==size)layer.style.backgroundSize=size;
+    if(layer.style.backgroundPosition!==pos)layer.style.backgroundPosition=pos;
+    if(root.dataset.glass!=='on')root.dataset.glass='on';continue;
+   }
    if(p.matches('.megulit-menu-dragging,[data-lookup-drag]')&&glassArea&&layer.style.backgroundImage)continue; /* dragged: the picture moves with the panel's transform */
    if(!glassArea){if(layer.style.backgroundImage)layer.style.backgroundImage='';continue;}
    const r=p.getBoundingClientRect(),w=p.offsetWidth||r.width,h=p.offsetHeight||r.height,left=(r.left+r.right)/2-w/2-40,top=(r.top+r.bottom)/2-h/2-40;
@@ -776,9 +839,14 @@
  addEventListener('megulit-language-change',()=>{refreshMenu();refreshGameMenu();});
  load();
 
- b.hostRefreshAppearance=async()=>{
+ /* the menu's own sliders: held, their picture effects show live (showLive); let go, the picture is baked once */
+ document.addEventListener('pointerdown',e=>{if(e.button===0&&e.target?.matches?.('.megulit-cn-dialog input[type=range][data-game-key]'))b.pictureLive=true;},true);
+ const letGo=()=>{if(!b.pictureLive)return;b.pictureLive=false;saveGame();};
+ document.addEventListener('pointerup',letGo,true);document.addEventListener('pointercancel',letGo,true);addEventListener('blur',letGo);
+ /* pictures:false (the cards' page handing over slider values only): the pictures are the ones already loaded, not asked for again */
+ b.hostRefreshAppearance=async({pictures=true}={})=>{
   cfg={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')};gcfg={...gameDefaults,...JSON.parse(localStorage.getItem(GAME_KEY)||'{}')};
   const old=gcfg.panels||{},next={};for(const p of PANELS){next[p]={};for(const k of PANEL_KEYS){const v=Number(old[p]?.[k]??gcfg[k]??gameDefaults[k]);next[p][k]=Number.isFinite(v)?v:gameDefaults[k];
-   }}gcfg.panels=next;await load();glassReport();
+   }}gcfg.panels=next;if(pictures)await load();else{paint();refreshMenu();refreshGameMenu();}glassReport();
  };
 })();

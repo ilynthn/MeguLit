@@ -45,19 +45,19 @@
 
 ## 它做什么
 
-玩日文原版 Galgame 的时候开着它。屏幕上正在显示的台词，它直接从游戏里读出来，不靠截图识字，所以不会认错字，然后在旁边标上假名、配上翻译。哪个词不认识，就在游戏画面上点一下，读音和意思马上出来，点了也不会翻到下一句。游戏装了汉化补丁的话，译文直接用汉化组的。
+一边玩日文原版 Galgame，一边学日语。
 
-看不懂的句子可以让 AI 讲讲语法；有配音的句子能重播原声。查过的词都记在生词本里，想背就一键做成 Anki 卡，卡上带截图和原声。完全零基础也能用，里面有五十音和语法课。
+MeguLit 直接从游戏里读出正在显示的台词，在原文旁边标上假名、配上译文。不是截图识字，所以字不会认错。遇到不认识的词，在游戏画面上点一下就能看到读音和意思，剧情不会被点着往下走。装了汉化补丁的游戏，译文直接用汉化组的。
 
-游戏库会自己扫本机和 Steam，也能从 NAS、网盘和常用的下载站拉游戏。不玩游戏的时候，书架上有日文轻小说、网文和漫画，日报会推 Galgame 和轻小说的新闻。
+卡住的句子可以问 AI 讲语法，有配音的台词能再听一遍。查过的词会进生词本，一键做成带截图和原声的 Anki 卡。零基础也能上手，里面有五十音和语法课。
 
-界面有简体中文、English、日本語。主要面向学日语的中文 / 英文用户，反过来用日语学中文或英文也可以
+游戏库会自动找到本机和 Steam 里的游戏，也能从 NAS、网盘和下载站拿。不玩游戏的时候，书架上有日文轻小说、网文和漫画可以看，日报每天推 Galgame 和轻小说的新闻。
+
+界面支持简体中文、English、日本語。
 
 <a id="zh-new"></a>
 
 ## 功能展示
-
-下面都是 MeguLit 当前版本的界面截图，用的是开发者自己电脑上的真实数据：游戏库、书架、学习记录、等级和 Anki 牌组都是平时在用的，成人向作品不入镜。阅读层和 Alt+T 两张是真实的阅读层页面叠在 CLANNAD（クラナド）的实机画面上，台词和译文来自开发者的阅读记录
 
 ### 首页
 
@@ -130,7 +130,14 @@
 
 ### 阅读层
 
-<img src="docs/images/readme/reader.webp" width="100%" alt="阅读层：CLANNAD 里的注音、译文和点读卡">
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="游戏原文：CLANNAD 自己画的台词"></td>
+<td width="50%"><img src="docs/images/readme/reader.webp" alt="阅读层：CLANNAD 里的注音、译文和点读卡"></td>
+</tr>
+</table>
+
+<sub>同一句台词：左边是游戏自己画的字，右边是 MeguLit 藏起原文后在原处重画的，字体、字号和描边照着原文调过，多了注音和译文；点「ラグビー部」，点读卡就出在这个词上面</sub>
 
 两种显示方式，都不抢焦点，点它也不会让剧情往下走
 
@@ -641,8 +648,6 @@ It finds your games on the PC and in Steam, and can download from your own NAS, 
 
 ### Features
 
-All screenshots are MeguLit's current interface on the developer's own real data: the game library, bookshelf, learning records, level and Anki decks in everyday use, with adult titles kept out of frame. The reading layer and Alt+T shots are the real reading-layer page over a real in-game CLANNAD frame, with a line and translation from the developer's reading history.
-
 **Home**: greeting, level, learning calendar and total reading; the card of the work you picked with lines from it; the **The Seed** and **QQ group** capsules
 
 <img src="docs/images/readme/home.webp" width="100%" alt="Home">
@@ -697,8 +702,11 @@ All screenshots are MeguLit's current interface on the developer's own real data
 
 <table>
 <tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="The game's own text in CLANNAD"></td>
 <td width="50%"><img src="docs/images/readme/reader.webp" alt="Reading layer on CLANNAD: furigana, translation and the lookup card"></td>
-<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
 </tr>
 </table>
 
@@ -860,8 +868,6 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### 機能紹介
 
-スクリーンショットはすべて現在の MeguLit の画面で、開発者のパソコンにある実データ（普段使っているゲームライブラリ・本棚・学習記録・レベル・Anki デッキ）を使っています。成人向け作品は写していません。リーディングレイヤーと Alt+T の 2 枚は、実際のリーディングレイヤーのページを CLANNAD（クラナド）の実機画面に重ねたもので、台詞と訳文は開発者の読書記録から取っています
-
 **ホーム**：あいさつ、レベル、学習カレンダー、累計読書。選んだ作品のカードとその台詞。**The Seed** と **QQ グループ**のカプセル
 
 <img src="docs/images/readme/home.webp" width="100%" alt="ホーム">
@@ -916,8 +922,11 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 <table>
 <tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="CLANNAD のゲーム本来の文字"></td>
 <td width="50%"><img src="docs/images/readme/reader.webp" alt="CLANNAD でのリーディングレイヤー：ルビ・訳文・辞書カード"></td>
-<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
 </tr>
 </table>
 

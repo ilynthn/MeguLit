@@ -15,52 +15,7 @@
 .main[data-kids~="dtv-bg"] .detail-engine{font-family:var(--dtv-mono)!important;font-size:12px!important;letter-spacing:.35em!important;text-transform:uppercase;color:var(--g-gold)!important}
 .main[data-kids~="dtv-bg"] .detail-title h1{font-family:var(--g-serif-ja)!important;font-weight:400!important;font-size:clamp(44px,5.6vw,96px)!important;line-height:1.08!important;letter-spacing:-.01em;text-shadow:0 6px 40px #000a}
 .main[data-kids~="dtv-bg"] .detail-title>.settings-help{font-family:var(--dtv-mono);font-size:12px;letter-spacing:.14em;color:var(--g-t2)}
-.main[data-kids~="dtv-bg"] .detail-actions>button[data-edit]{background:color-mix(in srgb,var(--bg) 55%,transparent)!important;border:1px solid color-mix(in srgb,var(--g-t1) 24%,transparent)!important}
-.main[data-kids~="dtv-bg"] .detail-actions>button[data-edit]:hover{border-color:var(--g-gold)!important;color:var(--g-gold)!important}
-
-/* The eden* launch treatment is local to game details. The progress uses the existing launch tracker. */
-@layer story-detail-responsive{
- .main[data-kids~="dtv-bg"] .detail-actions>button.detail-launch{
-  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;overflow:hidden;isolation:isolate;
-  min-width:min(128px,100%);min-height:48px!important;padding:8px 16px!important;
-  border:1px solid #ae8159!important;border-radius:10px!important;
-  color:#fff0df!important;background:radial-gradient(ellipse at 20% 45%,#8a2535,#551d28 56%,#302022)!important;
-  box-shadow:inset 0 0 0 2px #2a181bb3,inset 0 0 0 3px #edb56e38,0 4px 17px #70273147!important;
-  font:600 16px/1.25 var(--g-serif-ja,serif)!important;overflow-wrap:anywhere;
- }
- .main[data-kids~="dtv-bg"] .detail-launch:hover:not(:disabled){border-color:#edb56e!important;background:radial-gradient(ellipse at 20% 45%,#a03042,#601d2b 64%,#392528)!important}
- .main[data-kids~="dtv-bg"] .detail-launch:active:not(:disabled){background:#571c29!important}
- .main[data-kids~="dtv-bg"] .detail-launch:focus-visible{outline:2px solid var(--g-gold,#edb56e)!important;outline-offset:3px!important}
- .main[data-kids~="dtv-bg"] .detail-launch:disabled:not([aria-busy=true]):not([data-launch-state=failed]){opacity:.55!important}
- .main[data-kids~="dtv-bg"] .detail-launch[aria-busy=true]::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:#edb56e38;transform-origin:left;transform:scaleX(var(--lp-progress,0));
- }
- .main[data-kids~="dtv-bg"] .detail-launch[data-launch-state=failed]::before{background:#190d1366}
- .main[data-kids~="dtv-bg"] .detail-launch[data-launch-state=failed]{border-color:#db6673!important}
- @media(max-width:1000px){
-  .main[data-kids~="dtv-bg"] .detail-actions>button.detail-launch{min-width:auto;min-height:38px!important;padding:8px 12px!important;gap:6px;font-size:14px!important}
- }
- @media(max-width:660px){
-  .main[data-kids~="dtv-bg"] .detail-actions>button.detail-launch{padding-inline:5px!important}
- }
-}
-.detail-actions .detail-launch-mark{width:12px;height:12px;flex:none;fill:#ffd7a0;filter:drop-shadow(0 0 3px #ffd7a080)}
-@media (prefers-reduced-motion:no-preference){
- .detail-actions .detail-launch-mark{transform-origin:center;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
- .detail-actions .detail-launch:hover:not(:disabled,[aria-busy=true],[data-launch-state=failed]) .detail-launch-mark{
-  transform:rotate(90deg) scale(1.2);
- }
- .detail-actions .detail-launch:hover:not(:disabled,[aria-busy=true],[data-launch-state=failed])::after{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:var(--star-seal-dust);animation:detail-launch-stardust .7s ease-out both;
- }
-}
-@keyframes detail-launch-stardust{
- from{opacity:0;transform:translate(-8px,3px)}
- 30%{opacity:1}
- to{opacity:0;transform:translate(5px,-3px)}
-}
+/* the launch capsule and its motion moved to detail-head.css (.dh-primary), 2026-12-14 */
 .main[data-kids~="dtv-bg"] .detail-title>.detail-engine{
  display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;
 }

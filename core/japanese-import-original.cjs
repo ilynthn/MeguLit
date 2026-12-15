@@ -53,7 +53,7 @@ function hashSync(file){
  try{for(let n;(n=fs.readSync(fd,chunk,0,chunk.length,null))>0;)h.update(chunk.subarray(0,n));return h.digest('hex');}
  finally{fs.closeSync(fd);}
 }
-async function hashFile(file){const h=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file,{highWaterMark:1<<20}))h.update(chunk);return h.digest('hex');}
+async function hashFile(file,onBytes){const h=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file,{highWaterMark:1<<20})){h.update(chunk);onBytes?.(chunk.length);}return h.digest('hex');}
 async function same(a,b){const x=stat(a),y=stat(b);if(!x||!y||x.size!==y.size)return false;return (await hashFile(a))===(await hashFile(b));}
 
 // Archives unpack into a staging folder next to the game (same drive, so apply only renames). A second preview or
@@ -131,7 +131,7 @@ function separatePlan(gameDir,source,info){
  const target=info.staged?freeFolder(path.join(path.dirname(path.resolve(source)),path.basename(source).replace(/\.(zip|7z|rar)$/i,'').replace(/[<>:"|?*]/g,'').trim()||'Japanese')):root;
  return {root,exe:path.relative(root,exe),target,move:info.staged};}
 
-async function plan(gameDir,source,executable,{archiveOnly=false,dataOnly=false}={}){
+async function plan(gameDir,source,executable,{archiveOnly=false,dataOnly=false,onProgress}={}){
  gameDir=path.resolve(String(gameDir||''));if(readManifest(gameDir))throw Error('ALREADY_IMPORTED');
  if(/\.(?:npa|zip)$/i.test(String(source||''))){
   const archive=await npa().plan(fs.realpathSync(gameDir),path.resolve(source),executable);
@@ -158,8 +158,8 @@ async function plan(gameDir,source,executable,{archiveOnly=false,dataOnly=false}
  if(!root&&require('./saya-script-port.cjs').steamArchive(gameDir))throw Error('IMPORT_SAYA_NEEDS_PAK');
  if(!root)return {separate:separatePlan(gameDir,source,info)};const theirs=walk(root),ours=walk(gameDir);
  const mine=new Map(ours.map(r=>[r.toLowerCase(),r])),them=new Set(theirs.map(r=>r.toLowerCase()));
- const replace=[],add=[],remove=[];let addedBytes=0;
- for(const rel of theirs){const target=mine.get(rel.toLowerCase()),from=path.join(root,rel);
+ const replace=[],add=[],remove=[];let addedBytes=0,checked=0;
+ for(const rel of theirs){const target=mine.get(rel.toLowerCase()),from=path.join(root,rel);onProgress?.({phase:'check',done:checked++,total:theirs.length});
   if(target){if(!(await same(from,path.join(gameDir,target))))replace.push({file:target,from,size:stat(from).size});}
   else{const size=stat(from)?.size||0;addedBytes+=size;add.push({file:rel,from,size});}}
  if(!dataOnly)for(const rel of ours)if(!them.has(rel.toLowerCase())&&OVERRIDE(path.basename(rel)))remove.push({file:rel,size:stat(path.join(gameDir,rel))?.size||0});
@@ -191,8 +191,9 @@ async function discoverArchive(gameDir,executable){
 
 async function place(from,to,staged){await fsp.mkdir(path.dirname(to),{recursive:true});if(staged){try{await fsp.rename(from,to);return;}catch{}}await fsp.copyFile(from,to);}
 
-async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dataOnly=false}={}){
- const p=await plan(gameDir,source,previousExe,{archiveOnly:archiveToken!==undefined,dataOnly});
+async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dataOnly=false,onProgress}={}){
+ onProgress?.({phase:'check'});
+ const p=await plan(gameDir,source,previousExe,{archiveOnly:archiveToken!==undefined,dataOnly,onProgress});
  if(p.archive)return npa().apply(p.archive,path.join(p.archive.gameDir,BACKUP_DIR),ADAPTER,archiveToken,beforeWrite);
  if(p.separate?.installer)throw Error('IMPORT_DISC_INSTALLER');
  if(p.port)return applyPort(p.gameDir,p.port,previousExe);
@@ -208,6 +209,13 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
  }
  await space(p.gameDir,changes.reduce((sum,r)=>sum+r.size,0));
  const backup=path.join(p.gameDir,BACKUP_DIR,'files'),done=[];
+ /* real work for the progress bar: each file in use is hashed before it moves aside, each new file is copied and hashed */
+ const work=r=>(r.kind!=='add'?stat(path.join(p.gameDir,r.file))?.size||0:0)+(r.kind!=='remove'?2*(r.size||0):0);
+ const todo=[['replace',p.replace],['remove',p.remove],['add',p.add]].flatMap(([kind,list])=>list.map(r=>({...r,kind})));
+ const totalBytes=todo.reduce((sum,r)=>sum+work(r),0);let bytes=0,files=0;
+ const tell=()=>onProgress?.({phase:'copy',done:files,total:todo.length,bytes:Math.min(bytes,totalBytes),totalBytes});
+ let told=0;const counted=n=>{bytes+=n;if(bytes-told>=8<<20){told=bytes;tell();}};
+ tell();
  beforeWrite?.();
  await fsp.mkdir(path.join(p.gameDir,BACKUP_DIR));
  try{
@@ -217,15 +225,16 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
     const target=path.join(p.gameDir,r.file),keep=path.join(backup,r.file),entry={file:r.file,kind};
     if(kind!=='add'){
      await fsp.mkdir(path.dirname(keep),{recursive:true});
-     entry.originalSha256=await hashFile(target);
+     entry.originalSha256=await hashFile(target,counted);
      await fsp.rename(target,keep);
     }
     done.push(entry);
     if(kind!=='remove'){
-     await place(r.from,target,r.staged??p.staged);
+     await place(r.from,target,r.staged??p.staged);counted(r.size||0);
      const current=await fsp.stat(target);
-     Object.assign(entry,{size:current.size,mtime:current.mtimeMs,patchedSha256:await hashFile(target)});
+     Object.assign(entry,{size:current.size,mtime:current.mtimeMs,patchedSha256:await hashFile(target,counted)});
     }
+    files++;tell();
    }
   }
   await fsp.writeFile(manifestPath(p.gameDir),JSON.stringify({version:1,adapter:ADAPTER,at:new Date().toISOString(),exe:p.exe,previousExe:path.basename(String(previousExe||'')),files:done},null,1),{flag:'wx'});

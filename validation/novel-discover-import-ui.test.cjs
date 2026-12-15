@@ -51,6 +51,10 @@ const api = async (action, params = {}) => {
     shelfBooks.unshift({ id: 'novel-00000000000000c1', title: params.title, author: params.author, format: 'wish', languages: 'ja', chapterCount: 0, chars: 0, cover: '', source: 'wish', addedAt: 10, classification: kind, progress: null });
     return { bookId: 'novel-00000000000000c1' };
   }
+  if (action === 'novel_page_read') return params.url.endsWith('/ep/1')
+    ? { kind: 'text', site: 'bgm.tv', url: params.url, title: '第1話 兵士の娘', text: [{ t: 'p', text: '本須麗乃は本が好きだ。' }, { t: 'p', text: '司書になる夢を叶えた。' }], links: [], files: [], next: 'https://bgm.tv/ep/2', prev: '', toc: 'https://bgm.tv/subject/210001' }
+    : { kind: 'links', site: 'bgm.tv', url: params.url, title: '本好きの下剋上', description: '本がなければ作ればいい。', text: [], files: [],
+      links: [{ title: '第1話 兵士の娘', href: 'https://bgm.tv/ep/1' }, { title: '第2話 本のない世界', href: 'https://bgm.tv/ep/2' }], next: '', prev: '', toc: '' };
   if (action === 'novel_import') return { imported: [{ id: params.attach }], skipped: [], failed: [] };
   if (action === 'novel_web_work') return { ja: { source: 'syosetu', id: params.id, title: '本好きの下剋上', author: '香月　美夜', chapters: [{ id: '1', title: 'プロローグ', volume: '' }], url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: 'novel-00000000000000b1' };
   if (action === 'novel_detail') { const book = shelfBooks.find(entry => entry.id === params.id);
@@ -102,8 +106,8 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   const calls = action => run(`return calls.filter(call => call[0] === ${JSON.stringify(action)}).map(call => call[1]);`);
   const openCatalogBook = async index => {
     await run('localStorage.clear(); await mountShelf("zh"); return true;');
-    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-discover]"))');
-    await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
+    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-browse-source]"))');
+    await run('(document.querySelector(`.nv-toolbar [data-nv-browse-source="${localStorage.getItem("megulit-novel-hub")}"]`) || document.querySelector(".nv-toolbar [data-nv-browse-source]")).click(); return true;');
     await until(`Boolean(document.querySelector('[data-source-open="${index}"]'))`);
     await run(`document.querySelector('[data-source-open="${index}"]').click(); return true;`);
     await until('Boolean(document.querySelector(".nv-source-detail [data-source-download]"))');
@@ -124,11 +128,55 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
 
   /* 书页：主按钮是「导入书架」，原站降为小链接，不再有「打开书页」大按钮 */
   await openCatalogBook(0);
-  assert.deepEqual(await run(`const actions = document.querySelector('.nv-source-detail .nv-detail-actions');
-    return { buttons: [...actions.querySelectorAll('button')].filter(button => !button.hidden).map(button => button.textContent.trim()),
-      links: [...document.querySelectorAll('.nv-source-links button')].map(button => button.textContent.trim()) };`),
-  { buttons: ['导入书架'], links: ['打开原站 ↗', '导入已下载文件', '书源设置'] });
   await shot('after-book-page');
+
+  /* 2026-12-15 店主：书架的网页也做成 shinnku 那样直接浏览，不显示网页。「原站书页」在书架里读成目录，点一话读成正文和上下页；
+     既不开系统浏览器，也不开 MeguLit 的网页窗口（novel_page_open / novel_source_open / open_source 一次都没有） */
+  await run('document.querySelector("[data-source-original]").click(); return true;');
+  assert.deepEqual(await run('return calls.filter(([action]) => action === "open_source" || action === "novel_source_open").map(([action]) => action);'), [], '点原站书页应留在书架，不能交给外部浏览器');
+  await until('document.querySelector(".nv-page-view")?.open && document.querySelectorAll(".nv-page-link").length === 2');
+  assert.deepEqual(await run(`const view = document.querySelector('.nv-page-view');
+    return { site: view.querySelector('[data-page-site]').textContent, title: view.querySelector('[data-page-title]').textContent,
+      intro: view.querySelector('.nv-page-description').textContent, links: [...view.querySelectorAll('.nv-page-link')].map(link => link.textContent.trim()) };`),
+  { site: 'bgm.tv', title: '本好きの下剋上', intro: '本がなければ作ればいい。', links: ['第1話 兵士の娘', '第2話 本のない世界'] });
+  await shot('page-view-contents');
+  await run('document.querySelector(".nv-page-link").click(); return true;');
+  await until('document.querySelectorAll(".nv-page-text p").length === 2');
+  assert.deepEqual(await run(`const view = document.querySelector('.nv-page-view');
+    return { title: view.querySelector('[data-page-title]').textContent, text: [...view.querySelectorAll('.nv-page-text p')].map(p => p.textContent),
+      nav: [...view.querySelectorAll('.nv-page-nav button')].map(button => button.textContent.trim()), back: !view.querySelector('[data-page-back]').hidden };`),
+  { title: '第1話 兵士の娘', text: ['本須麗乃は本が好きだ。', '司書になる夢を叶えた。'], nav: ['目录', '下一页 ›'], back: true });
+  await shot('page-view-text');
+  assert.deepEqual((await calls('novel_page_read')).map(call => call.url), ['https://bgm.tv/subject/210001', 'https://bgm.tv/ep/1']);
+  assert.deepEqual(await run(`return calls.filter(([action]) => /^(?:novel_page_open|novel_source_open|novel_web_open|open_source)$/.test(action)).length;`), 0, 'no web page was opened');
+  assert.deepEqual(await run('return invokeCalls.length;'), 0);
+  await run('document.querySelector(".nv-page-view [data-page-close]").click(); return true;');
+  await until('!document.querySelector(".nv-page-view")');
+
+  /* 2026-12-15 店主：发现里的书页太丑（缩在左上角、小字、三个散落的小链接、一大段密排简介）。现在和书架、游戏的详情页同一套：
+     detail-head 的横幅 + 镭射封面卡 + 书名 + 按钮栏（主按钮「导入书架」，原站书页、导入已下载文件是同尺寸的次级胶囊，书源设置在齿轮菜单），
+     下面是「作品资料」版面：简介（可展开）和资料栏。 */
+  assert.deepEqual(await run(`const page = document.querySelector('.nv-source-detail');
+    const box = node => node.getBoundingClientRect();
+    const head = page.querySelector('.dh'), cover = box(head.querySelector('.dh-cover .nv-detail-cover')), title = box(head.querySelector('.dh-name'));
+    const primary = head.querySelector('.dh-bar .dh-primary'), seconds = [...head.querySelectorAll('.dh-bar .dh-secondary')];
+    return {
+      shared: page.classList.contains('nv-book-detail') && head.dataset.dhKind === 'book',
+      primary: primary.textContent.trim(), download: primary.hasAttribute('data-source-download'),
+      secondary: seconds.map(button => button.textContent.trim()),
+      sameHeight: seconds.every(button => Math.round(box(button).height) === Math.round(box(seconds[0]).height) && box(button).height >= 40),
+      settings: [...head.querySelectorAll('.dh-pop [data-source-account-settings]')].map(button => button.textContent.trim()),
+      star: Boolean(page.querySelector('[data-dh-favorite]')), links: Boolean(page.querySelector('.nv-source-links')),
+      coverBeside: cover.right < title.left && cover.width >= 160, titleSize: parseFloat(getComputedStyle(head.querySelector('.dh-name')).fontSize) >= 28,
+      facts: page.querySelector('[data-source-facts]').textContent, author: page.querySelector('[data-source-author]').textContent,
+      info: [...page.querySelectorAll('.detail-aside .detail-info-row')].map(row => [...row.children].map(cell => cell.textContent)),
+      synopsis: page.querySelector('.synopsis-panel .game-synopsis').textContent,
+    };`), {
+    shared: true, primary: '导入书架', download: true, secondary: ['原站书页', '导入已下载文件'], sameHeight: true, settings: ['书源设置'],
+    star: false, links: false, coverBeside: true, titleSize: true, facts: '日文 · TOブックス · 2015', author: '香月美夜',
+    info: [['作者', '香月美夜'], ['出版社', 'TOブックス'], ['出版年份', '2015'], ['来源', 'Bangumi']], synopsis: '本がなければ作ればいい。',
+  });
+  await shot('after-book-page-head');
 
   /* 确认弹窗：先在现有书源找正文，找到的可以选；确认后进书架，「在 MeguLit 里阅读」直接开读 */
   await run('document.querySelector("[data-source-download]").click(); return true;');
@@ -138,12 +186,17 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
     [['本好きの下剋上　～司書になるためには手段を選んでいられません～', true], ['都不是：先作为待读书放进书架', false]]);
   assert.equal(await run('return getComputedStyle(document.querySelector(".nv-import-dialog [data-import-action=confirm]")).borderRadius;'), '12px', '毛玻璃小圆角按钮');
   await shot('after-confirm-found');
+  /* 加入书架后不再弹「已加入书架」确认框（它盖住简介、只重复书名）：弹窗关掉，主按钮原地变成「在 MeguLit 里阅读」带「已在书架」，
+     按钮下面一行轻提示，焦点留在主按钮上 */
   await run('document.querySelector(".nv-import-dialog [data-import-action=confirm]").click(); return true;');
-  await until('Boolean(document.querySelector(".nv-import-dialog [data-import-action=open]"))');
+  await until('document.querySelector(".dh-bar [data-source-download] .dh-label")?.textContent === "在 MeguLit 里阅读"');
   assert.deepEqual(await calls('novel_web_shelf'), [{ id: 'n4830bu' }]);
-  assert.equal(await run('return document.querySelector("[data-source-download]").textContent;'), '在 MeguLit 里阅读', '书页按钮也换成去读');
+  assert.deepEqual(await run(`const primary = document.querySelector('.dh-bar [data-source-download]');
+    return { dialogs: document.querySelectorAll('dialog').length, label: primary.textContent.trim(), at: primary.querySelector('.dh-at')?.dataset.at,
+      note: document.querySelector('[data-source-added]').textContent, live: document.querySelector('[data-source-added]').getAttribute('role'), focus: document.activeElement === primary };`),
+  { dialogs: 0, label: '在 MeguLit 里阅读', at: '已在书架', note: '已经放进书架，现在就能在 MeguLit 里读。', live: 'status', focus: true });
   await shot('after-confirm-added');
-  await run('document.querySelector(".nv-import-dialog [data-import-action=open]").click(); return true;');
+  await run('document.querySelector(".dh-bar [data-source-download]").click(); return true;');
   await until('calls.some(call => call[0] === "novel_web_work")');
   assert.deepEqual(await calls('novel_web_work'), [{ id: 'n4830bu', pair: false }], '书架上的这本书直接打开读（先读目录；假书源没在找中文版，不再请求第二次）');
 
@@ -154,10 +207,12 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   assert.match(await run('return document.querySelector(".nv-import-body").textContent;'), /现有书源里没有找到这本书的正文。[\s\S]*以后导入已下载的文件，就接在这本书上/);
   await shot('after-confirm-none');
   await run('document.querySelector(".nv-import-dialog [data-import-action=confirm]").click(); return true;');
-  await until('Boolean(document.querySelector(".nv-import-dialog [data-import-action=open]"))');
+  await until('document.querySelector(".dh-bar [data-source-download] .dh-label")?.textContent === "去书架查看"');
   const [wish] = await calls('novel_wish_add');
   assert.deepEqual([wish.provider, wish.id, wish.author, wish.intro], ['bangumi', '210002', '時雨沢恵一', '僕は、硬い床に背中をつけて横たわっている。']);
-  await run('document.querySelector(".nv-import-dialog [data-import-action=open]").click(); return true;');
+  assert.deepEqual(await run(`return [document.querySelectorAll('dialog').length, document.querySelector('.dh-bar [data-source-download] .dh-at')?.dataset.at, document.querySelector('[data-source-added]').textContent];`),
+    [0, '已在书架', '已作为待读书放进书架。这本书还没有正文，可以导入已下载的文件。'], '待读书也不弹框，按钮下面写明没有正文');
+  await run('document.querySelector(".dh-bar [data-source-download]").click(); return true;');
   await until('Boolean(document.querySelector(".nv-book-detail .nv-wish-note"))');
   assert.deepEqual(await run(`return [document.querySelector('.nv-detail-facts').textContent, document.querySelector('[data-nv-read]').textContent];`),
     ['待读 · 还没有正文', '导入已下载文件']);

@@ -82,7 +82,17 @@ test('kana pos intro excludes ん from LEARNED fallback, finish records effectiv
   const mounted=await mountKana(hostWrap,{api,start:'index'});
   const shadow=hostWrap.querySelector('.kana-host').shadowRoot;
   shadow.querySelector('a[href="lesson.html?id=h0"],[data-go="lesson.html?id=h0"]').click();
-  for(let i=0;i<50&&!shadow.querySelector('#nx');i++)await new Promise(r=>setTimeout(r,20));
+  // The click starts a dynamic import. Advance only once the lesson has rendered.
+  if(!shadow.querySelector('#nx'))await new Promise((resolve,reject)=>{
+   const observer=new MutationObserver(()=>{
+    if(!shadow.querySelector('#nx'))return;
+    observer.disconnect();clearTimeout(timeout);resolve();
+   });
+   const timeout=setTimeout(()=>{
+    observer.disconnect();reject(new Error('Kana lesson h0 did not render its Next button (#nx)'));
+   },15000);
+   observer.observe(shadow,{childList:true,subtree:true});
+  });
   for(let i=0;i<5;i++)shadow.querySelector('#nx').click(); /* 5 kana in あ行 -> enters step 1 (1 / 5) */
   const numBefore=shadow.querySelector('.q-meta .num')?.textContent||'';
   const k=shadow.querySelector('.prompt .big')?.textContent||'';
