@@ -70,10 +70,10 @@ test('learning map keeps the selected words in place and learning pages follow t
   await setTheme('light');
   const lightKana=ink(heading),lightSheet=getComputedStyle(sheet).backgroundImage;
   const tabs=q('.tabs'),top=tabs.getBoundingClientRect().top;
-  frame.scrollTop=100;const sticky=frame.scrollTop>0&&tabs.getBoundingClientRect().top===top;
-  const backing=getComputedStyle(tabs).backgroundImage;
   const tab=tabs.querySelector('.tab'),rectTab=tab.getBoundingClientRect();
   const tabClickable=document.elementFromPoint(rectTab.left+rectTab.width/2,rectTab.top+rectTab.height/2)===tab;
+  frame.scrollTop=100;const sticky=frame.scrollTop>0&&tabs.getBoundingClientRect().top===top;
+  const backing=getComputedStyle(tabs).backgroundImage;
   return {firstSelected,nextSelected,stationary,closed,dark,light,lightReading,blackReading,blackKana,lightKana,lightSheet,sticky,backing,tabClickable};
  })()`);
  assert.ok(map.firstSelected&&map.nextSelected&&map.stationary&&map.closed,JSON.stringify(map));
@@ -81,10 +81,11 @@ test('learning map keeps the selected words in place and learning pages follow t
  assert.ok(map.lightReading.every((value,i)=>value!==map.blackReading[i]),JSON.stringify(map));
  assert.notEqual(map.lightKana,map.blackKana);
  assert.match(map.lightSheet,/gradient/);
- assert.ok(map.sticky&&map.backing!=='none'&&map.tabClickable,JSON.stringify(map));
+ /* 2026-12-14 grid audit: the sub-tab bar is the first row of the content, not a tray pinned under the top bar */
+ assert.ok(!map.sticky&&map.backing==='none'&&map.tabClickable,JSON.stringify(map));
 });
 
-test('learning tabs leave wallpaper visible beside the capsule and cover scrolling text',async t=>{
+test('learning tabs are the first content row: nothing painted over the wallpaper beside or between them, and they scroll with the page',async t=>{
  const server=await startWeb({});t.after(()=>server.close());
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megu-learning-tabs-'));let edge;
  t.after(async()=>{await edge?.stop();await fs.promises.rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100});});
@@ -118,12 +119,13 @@ test('learning tabs leave wallpaper visible beside the capsule and cover scrolli
    const visible=await pixels(sides);
    await evaluate("document.querySelector('.tabs').style.visibility='hidden'");
    assert.deepEqual(visible,await pixels(sides),`${theme} ${width}: wallpaper beside the tabs must not be painted over`);
+   /* between the tabs (the bar's right end, beside its last tab) the wallpaper shows too: no tray behind them */
+   const inside=[[Math.floor(rect.right-6),Math.floor(rect.top+8)]];await evaluate("(async()=>{document.querySelector('.tabs').style.visibility='';await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));})()");const shown=await pixels(inside);
+   await evaluate("(async()=>{document.querySelector('.tabs').style.visibility='hidden';await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));})()");
+   assert.deepEqual(shown,await pixels(inside),`${theme} ${width}: no tray painted behind the tabs`);
    await evaluate("document.querySelector('.tabs').style.visibility='';document.querySelector('.main').scrollTop=120");
-   const state=await evaluate("(()=>{const nav=document.querySelector('.tabs'),tab=nav.querySelector('.tab'),r=nav.getBoundingClientRect(),b=tab.getBoundingClientRect();return {top:r.top,point:[Math.floor(r.right-6),Math.floor(r.top+8)],clickable:document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===tab,scroll:document.querySelector('.main').scrollTop};})()");
-   assert.equal(state.top,rect.top);assert.ok(state.clickable&&state.scroll>0);
-   const covered=await pixels([state.point]);
-   await evaluate("document.querySelector('#scroll-probe').style.visibility='hidden'");
-   assert.deepEqual(covered,await pixels([state.point]),`${theme}: scrolling content must not show through the capsule`);
+   const state=await evaluate("(()=>({top:document.querySelector('.tabs').getBoundingClientRect().top,scroll:document.querySelector('.main').scrollTop}))()");
+   assert.ok(state.scroll>0);assert.equal(state.top,rect.top-state.scroll,`${theme} ${width}: the bar scrolls away with the content`);
   }
  }
 });
