@@ -15,6 +15,22 @@ test('update: only the official zip from GitHub is accepted',async()=>{
  const ok=await u.latest(rel([{name:'MeguLit-v9.9.9-win-x64.zip',size:3,digest:'sha256:'+'a'.repeat(64),browser_download_url:'https://github.com/ilynthn/MeguLit/releases/download/v9.9.9/MeguLit-v9.9.9-win-x64.zip'}]));
  assert.equal(ok.version,'9.9.9');assert.equal(ok.digest,'a'.repeat(64));
 });
+test('update: mixed releases still select only the Windows ZIP and its digest-addressed mirrors', async () => {
+ const asset = (name, hex) => ({name, size: 42, digest: 'sha256:' + hex.repeat(64),
+  browser_download_url: 'https://github.com/ilynthn/MeguLit/releases/download/v9.9.9/' + name});
+ const win = asset('MeguLit-v9.9.9-win-x64.zip', 'b');
+ const mac = ['MeguLit-macOS-ARM64.zip','MeguLit-macOS-Intel.zip','MeguLit-macOS-Install.md','SHA256SUMS-macOS.txt']
+  .map(name => asset(name, 'a'));
+ const get = assets => u.latest(async url => {
+  assert.match(url, /\/releases?\/latest$/);
+  return Response.json({tag_name:'v9.9.9', assets});
+ });
+ const mixed = await get([...mac,win]);
+ assert.deepEqual(mixed, await get([win]));
+ assert.equal(mixed.url, win.browser_download_url);
+ assert.ok(u.sources(mixed).includes('https://dl.megulit.com/files/' + 'b'.repeat(64) + '/' + win.name));
+ await assert.rejects(get(mac), /UPDATE_ASSET_MISSING/);
+});
 test('update: background download reports real progress, verifies and reuses the package',async()=>{
  const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto');
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'upd-'));u.reset();

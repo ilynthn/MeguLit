@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // dl.megulit.com: mirrors the latest MeguLit installer from GitHub Releases into R2, so downloads work where GitHub
 // is slow or blocked. A cron trigger checks GitHub; the fetch handler serves the file and latest.json.
-import { REPO, SETUP_RE, syncDecision, shapeLatest, shapeReleases, objectKey } from './release.mjs';
+import { REPO, SETUP_RE, isMacName, syncDecision, shapeLatest, shapeReleases, objectKey } from './release.mjs';
 import { releaseStaging } from './release-staging.mjs';
 
 const UA = 'megulit-download-mirror';
@@ -68,7 +68,7 @@ export default {
     if (path.startsWith('/hf/')) return serveModel(request, env, ctx, path.slice(4));
     if (path.startsWith('/files/')) {
       const key = path.slice(1);
-      const privateFile = url.pathname === path && MACOS_TEST_FILE.test(key);
+      const privateFile = url.pathname === path && isMacFile(key);
       if (privateFile || INSTALLER.test(key) || SETUP_EXE.test(key) || RUNTIME_FILE.test(key) || COMPONENT_FILE.test(key))
         return serveFile(request, env, ctx, key, privateFile);
     }
@@ -83,16 +83,22 @@ const INSTALLER = /^files\/[0-9a-f]{64}\/MeguLit-v[\d.]+-win-x64\.zip$/;
 const COMPONENT_FILE = /^files\/[0-9a-f]{64}\/megulit-adapt\.zip$/;
 const SETUP_EXE = /^files\/[0-9a-f]{64}\/MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/;
 const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
-const MACOS_TEST_FILE = /^files\/[0-9a-f]{64}\/(?:MeguLit-macOS-(?:ARM64|Intel)\.zip|MeguLit-macOS-Install\.md|SHA256SUMS\.txt)$/;
 
-async function serveFile(request, env, ctx, key, privateFile) {
-  const cache = privateFile ? null : caches.default;
+function isMacFile(key) {
+  const name = /^files\/[0-9a-f]{64}\/([^/]+)$/.exec(key)?.[1];
+  return name === 'SHA256SUMS.txt' || isMacName(name);
+}
+
+async function serveFile(request, env, ctx, key, macos) {
+  const cache = caches.default;
   const ranged = request.headers.has('range');
   if (cache && !ranged && request.method === 'GET') {
     const hit = await cache.match(request);
     if (hit) return hit;
   }
   const obj = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
+  // Testers' old R2 objects have the same names. Only GitHub-verified uploads may enter the public cache.
+  const privateFile = macos && obj?.customMetadata?.macosRelease !== '1';
   const headers = new Headers(obj ? cors() : undefined);
   obj?.writeHttpMetadata(headers);
   if (privateFile) {
@@ -113,46 +119,54 @@ async function serveFile(request, env, ctx, key, privateFile) {
     status = 206;
   } else headers.set('content-length', String(obj.size));
   const res = new Response(request.method === 'HEAD' ? null : obj.body, { status, headers });
-  if (cache && status === 200 && request.method === 'GET') ctx.waitUntil(cache.put(request, res.clone()));
+  if (!privateFile && cache && status === 200 && request.method === 'GET') ctx.waitUntil(cache.put(request, res.clone()));
   return res;
 }
 
 async function sync(env, { force = false } = {}) {
   const state = (await readJson(env, 'state.json')) || {};
-  const gh = await github(env, `/repos/${REPO}/releases/latest`, force || !state.setupFiles ? null : state.etag);
+  const gh = await github(env, `/repos/${REPO}/releases/latest`, force || !state.macosFiles ? null : state.etag);
   if (gh.status === 304) return { changed: false, reason: 'not-modified' };
   if (!gh.ok) throw new Error(`GitHub API ${gh.status}`);
   const release = await gh.json();
   const prev = force ? null : await readJson(env, 'latest.json');
-  const decision = syncDecision(prev, release);
+  const base = env.PUBLIC_BASE || 'https://dl.megulit.com';
+  const decision = syncDecision(prev, release, { base, previousSums: state.macosSums || null });
   if (decision.reason === 'setup-pending') return { changed: false, reason: decision.reason };
   const now = new Date().toISOString();
 
-  if (decision.sync) {
-    const { asset, sha256 } = decision;
-    const key = objectKey(sha256, asset.name);
-    const existing = await env.BUCKET.head(key);
-    if (!existing || existing.size !== asset.size) await mirrorAsset(env, asset, key, sha256, release);
-  }
-  if (decision.setup?.sync) {
-    const { asset, sha256 } = decision.setup;
-    const key = objectKey(sha256, asset.name);
-    const existing = await env.BUCKET.head(key);
-    if (!existing || existing.size !== asset.size) await mirrorAsset(env, asset, key, sha256, release);
-  }
   if (decision.sync || decision.metaOnly) {
-    const latest = shapeLatest(release, decision.asset, decision.sha256, { base: env.PUBLIC_BASE || 'https://dl.megulit.com', syncedAt: now });
+    const macKeys = [];
+    const pending = [decision, decision.setup].filter(file => file?.sync);
+    for (const { asset, sha256 } of [...pending, ...Object.values(decision.macos || {})]) {
+      const key = objectKey(sha256, asset.name);
+      const macos = isMacName(asset.name);
+      if (macos) macKeys.push(key);
+      const existing = await env.BUCKET.head(key);
+      if (!existing || existing.size !== asset.size || (macos && existing.customMetadata?.macosRelease !== '1'))
+        await mirrorAsset(env, asset, key, sha256, release);
+    }
+    const latest = shapeLatest(release, decision.asset, decision.sha256, { base, syncedAt: now });
     await putJson(env, 'releases.json', shapeReleases(await releasesList(env)));
     // latest.json moves last: until here visitors keep getting the previous, verified installer.
     await putJson(env, 'latest.json', latest);
     const files = [latest.key, ...(state.files || []).filter(k => k !== latest.key)].slice(0, KEEP_FILES);
     const setupFiles = [latest.setup?.key, ...(state.setupFiles || [])].filter(Boolean);
     state.setupFiles = [...new Set(setupFiles)].slice(0, KEEP_FILES);
+    // Retain three sets. Only expire keys recorded by this sync, never unrelated private test uploads.
+    const groups = state.macosFiles || [];
+    if (macKeys.length && JSON.stringify(groups[0]) !== JSON.stringify(macKeys)) groups.unshift(macKeys);
+    state.macosFiles = groups.slice(0, KEEP_FILES);
+    const keep = new Set(state.macosFiles.flat());
+    const stale = groups.slice(KEEP_FILES).flat().filter(key => !keep.has(key));
+    if (stale.length) await env.BUCKET.delete(stale);
+    state.macosSums = decision.macos?.sums?.sha256 || null;
     await prune(env, [...files, ...state.setupFiles]);
     state.files = files;
   }
   state.etag = gh.headers.get('etag') || null;
   state.setupFiles ||= [];
+  state.macosFiles ||= [];
   state.checkedAt = now;
   await putJson(env, 'state.json', state);
   return { changed: Boolean(decision.sync || decision.metaOnly), reason: decision.reason, label: decision.label || null };
@@ -174,10 +188,13 @@ async function mirrorAsset(env, asset, key, sha256, release) {
   }
   const fixed = new FixedLengthStream(asset.size);
   const piping = toStore.pipeTo(fixed.writable);
+  const contentType = SETUP_EXE.test(key) ? 'application/vnd.microsoft.portable-executable'
+    : key.endsWith('.md') ? 'text/markdown; charset=utf-8'
+    : key.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'application/zip';
   const putting = env.BUCKET.put(key, fixed.readable, {
     sha256,
-    httpMetadata: { contentType: SETUP_EXE.test(key) ? 'application/vnd.microsoft.portable-executable' : 'application/zip' },
-    customMetadata: { tag: release.tag_name, title: release.name || '' },
+    httpMetadata: { contentType },
+    customMetadata: { tag: release.tag_name, title: release.name || '', ...(isMacName(asset.name) ? { macosRelease: '1' } : {}) },
   });
   try {
     await Promise.all([hashing, piping, putting]);

@@ -67,7 +67,7 @@ function shellLaunch(directory, readPlist = (file, key) =>
   if (path.extname(root) !== '.app') return {executable:path.join(root, 'megulit'), cwd:root, env:{MEGULIT_ROOT:root}};
   const plist = path.join(root, 'Contents', 'Info.plist');
   const name = readPlist(plist, 'CFBundleExecutable');
-  if (readPlist(plist, 'CFBundleIdentifier') !== 'app.megulit.developer' ||
+  if (!['app.megulit.developer', 'app.megulit'].includes(readPlist(plist, 'CFBundleIdentifier')) ||
       !name || /[/\\]/.test(name) || name === '.' || name === '..') throw Error('INVALID_MEGULIT_BUNDLE');
   const bin = path.join(root, 'Contents', 'MacOS');
   const executable = fs.realpathSync(path.join(bin, name));

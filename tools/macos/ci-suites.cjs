@@ -76,6 +76,7 @@ const SUITES = {
   bundle: [
     ...DESKTOP_MAC, ...STAGE_SHELL,
     'tools/macos/package-dev-app.sh',
+    'tools/macos/MeguLit-macOS-Install.md',
     'tools/macos/stage-dev-runtime.sh',
     'tools/wine-smoke/build-bridge.ps1',
     'native/macos/**',
