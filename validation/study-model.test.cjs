@@ -185,6 +185,44 @@ test('the trial for an explicitly chosen service accepts only synthetic samples 
  assert.deepEqual(body,[{source:'en',target:'ko',text:'Where is the library?',detached:true},
   {source:'en',target:'ja',text:'Where is the library?',detached:true}]);
 });
+test('Spanish, Italian and Portuguese trials distinguish all six directions despite the shared noun',async t=>{
+ const f=fixture(t),samples={es:'¿Dónde está la biblioteca?',it:'Dov’è la biblioteca?',pt:'Onde fica a biblioteca?'};
+ f.settings.save({scope:'translation',values:{provider:'google'}});
+ let answer;
+ f.runtime.translator={setKey(){},async translate(){return answer;}};
+ for(const sourceLanguage of Object.keys(samples))for(const target of Object.keys(samples)){
+  if(sourceLanguage===target)continue;
+  const request={action:'study_model',operation:'try-provider',sourceLanguage,targets:[target],confirmed:true};
+  answer=samples[target];
+  assert.equal((await f.runtime.call(request)).status,'ready');
+  answer=samples[Object.keys(samples).find(tag=>tag!==target&&tag!==sourceLanguage)];
+  await assert.rejects(f.runtime.call(request),/MODEL_TRIAL/);
+ }
+});
+test('only a confirmed reader save authorizes Google for a missing track and retains reader fields',async t=>{
+ const {runtime,settings}=fixture(t),reader=new Reader(runtime);
+ let calls=0;
+ reader.loadKeys=()=>{};
+ reader.translator=()=>({translate:async()=>{calls++;return '도서관';}});
+ const send=configureId=>reader.message({type:'configure',configureId,provider:'google',settings:{provider:'google',color:'#112233',enabled:true}});
+ const line=()=>study.translate(reader,'library','en','ko',()=>true);
+ await send(undefined);
+ assert.equal((await line()).state,'unverified');
+ assert.equal(calls,0);
+ assert.equal((await send(1)).replies[0].args[0],true);
+ assert.equal((await line()).text,'도서관');
+ assert.equal(calls,1);
+ assert.equal(reader.prefs().color,'#112233');
+ assert.ok(Object.hasOwn(JSON.parse(fs.readFileSync(settings.file('translation-profiles.json'))),'google'));
+});
+test('a passive Google preference and an unrelated toggle do not authorize dialogue upload',async t=>{
+ const {runtime,settings}=fixture(t),reader=new Reader(runtime);
+ reader.translator=()=>({translate:async()=>assert.fail('unexpected translation')});
+ reader.loadKeys=()=>{};
+ await reader.message({type:'configure',provider:'google',settings:{provider:'google',color:'#112233'}});
+ settings.save({scope:'translation',values:{enabled:true}});
+ assert.equal((await study.translate(reader,'library','en','ko',()=>true)).state,'unverified');
+});
 test('failure to publish the provider profile restores the old preferences byte for byte',t=>{
  const {settings}=fixture(t),prior={provider:'gpt',model:'chosen-model',baseUrl:'https://example.invalid/v1'};
  settings.save({scope:'translation',values:prior});

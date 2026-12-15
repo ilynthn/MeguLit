@@ -204,7 +204,9 @@ function companions(ctx,inventory,local){
  if(source?.edition!==inventory.edition)return null;
  const proof=store.binding(source),tables=new Map();
  for(const tag of names){
-  if(inventory.languages.includes(tag))continue;
+  // Launch details also include playable companions. Only a native track
+  // takes precedence over a companion on a subsequent learning launch.
+  if(source.inventory.languages.includes(tag))continue;
   // A damaged or stale companion must not displace another valid track.
   try{tables.set(tag,store.load(ctx.root,game,source,tag,proof).installed);}catch{}
  }

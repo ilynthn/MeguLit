@@ -28,8 +28,8 @@ const samples={
  ja:['図書館はどこですか？',/図書館/],zh:['请问图书馆在哪里？',/图书馆/],
  'zh-Hant':['請問圖書館在哪裡？',/圖書館/],ko:['도서관은 어디에 있나요?',/도서관/],
  en:['Where is the library?',/\blibrary\b/i],fr:['Où se trouve la bibliothèque ?',/bibliothèque/i],
- es:['¿Dónde está la biblioteca?',/biblioteca/i],de:['Wo ist die Bibliothek?',/Bibliothek|Bücherei/i],
- it:['Dov’è la biblioteca?',/biblioteca/i],pt:['Onde fica a biblioteca?',/biblioteca/i],
+ es:['¿Dónde está la biblioteca?',/\bd[oó]nde\b.*\bbiblioteca\b/iu],de:['Wo ist die Bibliothek?',/Bibliothek|Bücherei/i],
+ it:['Dov’è la biblioteca?',/\bdov(?:e|['’]\s*è).*?\bbiblioteca\b/iu],pt:['Onde fica a biblioteca?',/\bonde\b.*\bbiblioteca\b/iu],
  ru:['Где находится библиотека?',/библиотек/iu],vi:['Thư viện ở đâu?',/thư viện/iu]
 };
 function sample(tag){

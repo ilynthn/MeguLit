@@ -408,6 +408,13 @@ test('a complete matching table is revalidated by play-only begin and restored o
  assert.equal(task.status,'installed',JSON.stringify(task));
  const state=await options.details(f.db,root,f.runtime,f.id);
  assert.deepEqual(state.inventory.languages,['ko']);
+ await options.run(f.db,root,f.runtime,f.id,{mode:'learn',languages:['ko','en']},async()=>{
+  const reader={runtime:f.runtime,gameId:f.id,gal:{hooks:{}},prefs:()=>({}),active:()=>true,emit(){}};
+  study.present(reader,{hookSource:f.live,hookSequence:10},study.choice(reader));
+  assert.equal(reader.studyLine.text,texts.ko[0]);
+  assert.equal((await study.choices(reader,study.choice(reader),[f.button])).rows[0].study.text,texts.ko[1]);
+  return {action:'cancelled'};
+ });
  const read=()=>fs.readFileSync(path.join(f.dir,'dat/text01.dbs'));
  const frame=await options.run(f.db,root,f.runtime,f.id,{mode:'play',languages:['ko']},async(_,id,runtime,win,options)=>{
   await options.prepareScripts(f.dir);
