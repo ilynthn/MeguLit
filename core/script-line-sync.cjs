@@ -227,6 +227,13 @@ class ScriptLineSync {
     const first=translation(matches[0]);
     return first && matches.every(c=>translation(c)===first) ? first : '';
   }
+  // find() may choose the first line ahead of the cursor for rendering. That
+  // is not proof of the take when the same sentence occurs in other scenes.
+  ambiguousVoice(text) {
+    if (this.namedAnchor === this.position) return false;
+    const candidates=this.byText.get(key(text));
+    return !!candidates?.some(({row})=>isBody(row)&&row.voice!==this.currentRow?.voice);
+  }
   find(text, preferBody = false) {
     const observed = key(text), exact = this.byText.get(observed);
     const next = candidates => candidates?.find(c => c.position >= this.position) || candidates?.[0];

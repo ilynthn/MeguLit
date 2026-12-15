@@ -40,9 +40,12 @@ function placeOptions(hooks,visible){
 // Each bridge owns its panel map. A hidden panel can be shown again with the
 // same buttons; removing a button (or clearing its panel) retires its ID.
 function choice(hooks,panels,m){
- if(hooks.windowState?.bound!==true||hooks.wanted===false||hooks.streamProbe||
-    !/^[0-9a-f]{1,16}$/i.test(m.panel)||!['add','remove','clear','hide','show','box','lost','covered','uncovered'].includes(m.event))return;
+ if(!/^[0-9a-f]{1,16}$/i.test(m.panel)||!['add','remove','clear','hide','show','box','lost','covered','uncovered'].includes(m.event))return;
  let panel=panels.get(m.panel);
+ // A panel can disappear during a stream probe or a window transition.
+ // Consume retirements for known panels without accepting new content.
+ const inactive=hooks.windowState?.bound!==true||hooks.wanted===false||hooks.streamProbe;
+ if(inactive&&(!panel||!['remove','clear','hide','lost','uncovered'].includes(m.event)))return;
  if(!panel){
   if(!['add','hide'].includes(m.event)||panels.size>=32)return;
   panel={visible:true,buttons:new Map()};panels.set(m.panel,panel);
@@ -77,8 +80,9 @@ function choice(hooks,panels,m){
  const buttons=[];
  for(const p of panels.values())if(p.visible)buttons.push(...p.buttons.values());
  const visible=buttons.slice(0,12),next=visible.map(b=>b.text),previous=hooks.naninovelOptions;
- placeOptions(hooks,hooks.choiceReaderAllowed?.()===false?[]:visible);
- if(hooks.choiceReaderAllowed?.()===false||!next.length){
+ const allowed=!inactive&&hooks.choiceReaderAllowed?.()!==false;
+ placeOptions(hooks,allowed?visible:[]);
+ if(!allowed||!next.length){
   if(previous)hooks.clearChoices('Naninovel panel closed');
   return;
  }

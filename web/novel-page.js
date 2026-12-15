@@ -21,6 +21,8 @@ import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
+import { searchTerms, matchesBookSearch } from './book-search.js';
+import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
 import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
 import { activityHTML, mountActivity } from './detail-activity.js';
 
@@ -33,7 +35,6 @@ const bookHeadText = {
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
-const SHELF_LAYOUT_KEY = 'megulit-novel-shelf-layout';
 const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
 const HUB_KEY = 'megulit-novel-hub';
 /* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口。
@@ -74,21 +75,6 @@ function readChoice(storageKey, options) {
   return options[0];
 }
 
-function readShelfLayout() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SHELF_LAYOUT_KEY) || '{}');
-    return {
-      order: new Map(Object.entries(saved.order || {}).filter(([, ids]) => Array.isArray(ids))),
-      standalone: new Set(Array.isArray(saved.standalone) ? saved.standalone : []),
-      collections: Array.isArray(saved.collections) ? saved.collections.filter(group =>
-        group && typeof group.id === 'string' && typeof group.title === 'string' && Array.isArray(group.books)) : []
-    };
-  } catch {
-    return { order: new Map(), collections: [], standalone: new Set() };
-  }
-}
-
-const normalizeSearch = value => String(value ?? '').normalize('NFKC').toLowerCase();
 
 /* 拖放：WebView2 的 File 带绝对路径（同 disc-install.js 的做法） */
 
@@ -706,27 +692,9 @@ export async function mountNovel(main, ctx) {
 
   function shelfEntries() {
     const data = new Map(shelf.books.map(book => [book.id, book]));
-    const editionIds = new Map(shelf.books.flatMap(book => (book.editions || []).map(edition => [edition.id, book.id])));
-    const resolve = id => data.has(id) ? id : editionIds.get(id);
-    const standalone = new Set([...shelfLayout.standalone].map(resolve));
-    const assigned = new Set();
-    const collections = [];
-    const savedGroups = new Map(shelfLayout.collections.map(group => [group.id, group]));
-    const automatic = new Map((shelf.collections || []).map(group => [group.id, group]));
-    const manualMembers = new Set(shelfLayout.collections.flatMap(group => group.books.map(resolve)).filter(Boolean));
-    const eligibleAutomatic = id => !standalone.has(id) && !manualMembers.has(id);
-    const groups = [...savedGroups.values(), ...(shelf.collections || []).filter(group => !savedGroups.has(group.id))];
-    for (const group of groups) {
-      const saved = savedGroups.has(group.id);
-      const books = group.books.map(resolve).filter(id => saved || eligibleAutomatic(id));
-      if (group.followsSeries) {
-        books.push(...(automatic.get(group.id)?.books || []).map(resolve).filter(eligibleAutomatic));
-      }
-      const available = [...new Set(books)].filter(id => data.has(id) && !assigned.has(id));
-      if (available.length < 2) continue;
-      collections.push({ ...group, books: available });
-      available.forEach(id => assigned.add(id));
-    }
+    /* 哪些书叠成一摞：和作品库共用 book-stacks.js */
+    const collections = bookStacks(shelf, shelfLayout);
+    const assigned = new Set(collections.flatMap(group => group.books));
     const opened = collections.find(group => group.id === collectionId);
     if (opened) return { collection: opened, books: opened.books.map(id => data.get(id)) };
     collectionId = '';
@@ -896,11 +864,8 @@ export async function mountNovel(main, ctx) {
     }
     /* 空书架收起的工具栏在书架有书时放回来：监视文件夹、书库等直接重画书架的路径不经过 paint() */
     toolbar.hidden = false;
-    const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
-    const scope = new Map(books.filter(book => {
-      const text = normalizeSearch([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
-      return terms.every(term => text.includes(term));
-    }).map(book => [book.id, classesOf(book)]));
+    const terms = searchTerms(query);
+    const scope = new Map(books.filter(book => matchesBookSearch(book, terms)).map(book => [book.id, classesOf(book)]));
     if (!collection) {
       const pending = books.some(book => scope.has(book.id) && (book.collection
         ? book.collection.books.some(id => shelved.get(id)?.classificationPending) : book.classificationPending));
@@ -1659,9 +1624,24 @@ export async function mountNovel(main, ctx) {
     navigateShelf('discover');
   }
 
+  /* 书架里看的网页是成为小说家吧的作品（novel-page-view.js）：进网文阅读器，返回时回到图书目录 */
+  function openWebRoute(route) {
+    discoveredBook = null;
+    toolbar.hidden = false;
+    hubSource = 'syosetu';
+    pendingWork = { id: route.id, leave: () => {
+      hubSource = 'catalog';
+      toolbar.hidden = false;
+      mountHub();
+      syncHub(discoverState.page);
+    } };
+    mountHub();
+    syncHub(1);
+  }
+
   function renderDiscovery(result, signal) {
     paintDiscovery(hubBody(), {
-      state: discoverState, result, api, esc, w: sourceText, toast, signal,
+      state: discoverState, result, api, esc, w: sourceText, locale, toast, signal, onWebNovel: openWebRoute,
       onImported: () => { shelf = null; }, onRead: id => navigateShelf('shelf', id),
       onProvider: source => {
         discoverState.source = source;
@@ -1692,7 +1672,7 @@ export async function mountNovel(main, ctx) {
   function showDiscoveryDetail() {
     const selection = discoveredBook;
     paintDiscoveryDetail(bodyEl, {
-      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton,
+      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton, onWebNovel: openWebRoute,
       onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
       onImported: () => { shelf = null; }, onRead: (id, options) => { readOnOpen = options?.read ? id : ''; navigateShelf('shelf', id); },
       onBack: () => {
@@ -2115,6 +2095,8 @@ export async function mountNovel(main, ctx) {
     return true;
   };
 
-  paint();
+  /* 统一库「添加」菜单的导入书 / 找书直接打开这两页（app.js 的 novel/local、novel/discover） */
+  if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
+  else paint();
   return dispose;
 }

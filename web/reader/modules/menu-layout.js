@@ -138,6 +138,13 @@
   const sizes=[];
   for(const n of [...group.children]){
    if(n.tagName==='LEGEND')continue;
+   if(n.dataset.layerKey){
+    const key=n.dataset.layerKey;
+    const host=key.startsWith('menu')?menuText:key.startsWith('translation')||key==='choiceCnOpacity'?panels.translate:
+     key==='rubyOpacity'||key==='choiceRubyOpacity'?ruby:jp;
+    const hint=host.querySelector(':scope>small:last-child');
+    host.insertBefore(n,hint);continue;
+   }
    const names=[...n.querySelectorAll('[name]')].map(x=>x.name);if(n.name)names.push(n.name);
    const mask=names.some(x=>/^gal(Mask|Scan|Blur|Fast|Hook|HideWait|RelocateWait|WaitCover)/.test(x))||n.hasAttribute('data-gal-hook-options')||n.classList.contains('megulit-mask-state')||(n.tagName==='SMALL'&&/遮罩|局部模糊|扫描/.test(n.textContent));
    if(mask){panels.mask.append(n);continue;}
@@ -185,7 +192,8 @@
    const startCell=name=>cellOf(field(name));
    row(d.grid,C.start,[startCell('galTextGradientStart'),startCell('galReadTextGradientStart')],'g');
    const undo=d.grid.querySelector('[data-gal-color-undo]')||colours.querySelector('[data-gal-color-undo]');if(undo){undo.classList.add('megulit-cm-link');d.head.append(undo);}
-   /* what is left of the old fold (the hidden 文字阴影 select and the emptied labels) stays in the form, out of sight */
+   const shadow=field('galShadow')?.closest('label');if(shadow){shadow.classList.add('megulit-cm-font');d.box.append(shadow);}
+   /* Keep the emptied labels in the form for the legacy controls. */
    const rest=el('div','megulit-cm-rest');for(const n of [...colours.children])if(n.tagName!=='SUMMARY')rest.append(n);rest.hidden=true;
    /* 选项 */
    const choiceBox=choiceColours.querySelector('[data-megulit-choice-fields]');const c=block(C.chc,[C.unsel,C.sel]);

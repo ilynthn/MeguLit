@@ -89,6 +89,15 @@ namespace MeguLitGdiHide
   // Called by TextHook::Send for a hook that is not EMBED_ABLE, only when the host switched its thread on.
   inline void Feed(const ThreadParam &tp, const HookParam &hp, const TextBuffer &buff)
   {
+    // TextHook::Send has already reported this text. Replacing the selected
+    // draw API from its own callback would wait in RemoveHookCode for this
+    // very Send to return. Keep direct draw streams read-only, including
+    // manual selections, without consuming the first real dialogue feed.
+    if (tp.addr == (uintptr_t)TextOutA || tp.addr == (uintptr_t)TextOutW ||
+        tp.addr == (uintptr_t)ExtTextOutA || tp.addr == (uintptr_t)ExtTextOutW ||
+        tp.addr == (uintptr_t)DrawTextA || tp.addr == (uintptr_t)DrawTextW ||
+        tp.addr == (uintptr_t)DrawTextExA || tp.addr == (uintptr_t)DrawTextExW)
+      return;
     std::wstring text = Decode(hp, buff);
     if (text.empty())
       return;

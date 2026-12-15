@@ -46,7 +46,7 @@ const show=(text,translation)=>`(()=>{for(const old of document.querySelectorAll
 const READ=`(()=>{const win=document.querySelector('.sentence-window.megulit-hook-reader'),toks=[...win.querySelectorAll('.char-token')],cn=win.querySelector('.megulit-cn-output');
  const cs=getComputedStyle(toks[0]),rows=new Set(toks.map(n=>Math.round(n.getBoundingClientRect().top))).size,first=toks[0].getBoundingClientRect(),last=toks.at(-1).getBoundingClientRect(),c=cn.getBoundingClientRect();
  return {band:win.classList.contains('megulit-dialogue-band'),size:parseFloat(cs.fontSize),family:cs.fontFamily,color:cs.color,rows,left:first.left,top:first.top,right:Math.max(...toks.map(n=>n.getBoundingClientRect().right)),jpBottom:last.bottom,
-  cnSize:parseFloat(getComputedStyle(cn).fontSize),cnTop:c.top,cnBottom:c.bottom,cnRight:c.right,
+  fit:window.__megulitChinese.gameFit.state(),display:getComputedStyle(cn).display,height:getComputedStyle(cn).maxHeight,scroll:cn.scrollHeight-cn.clientHeight,cnSize:parseFloat(getComputedStyle(cn).fontSize),cnTop:c.top,cnBottom:c.bottom,cnRight:c.right,
   seen:(()=>{const x=(last.left+last.right)/2,y=(last.top+last.bottom)/2,hit=document.elementFromPoint(x,y);return !!hit&&win.contains(hit);})()};})()`;
 /* the bundled Noto Sans JP is a web font: on a runner without it installed the first line is measured in the fallback face, whose
    line box sits 2 px lower (CI, 2026-12-03). Wait until the faces the page declares are loaded before measuring. */
@@ -78,16 +78,15 @@ test('Unity TMP box: the Japanese keeps one size and one font from short to two-
   assert.ok(Math.abs(s.left-short.left)<1&&Math.abs(s.top-short.top)<1,'the first glyph stays on the box\'s first row: '+JSON.stringify([s.left,s.top,short.left,short.top]));
   assert.ok(s.right<=CLIENT.left+1049+1,'the Japanese wraps at the box\'s right edge: '+s.right);
   assert.equal(s.seen,true,'the last Japanese character is drawn, not clipped away');
-  assert.ok(s.cnTop>=s.jpBottom-1,'the translation sits under the Japanese');
-  assert.ok(s.jpBottom<=CLIENT.bottom&&s.cnBottom<=CLIENT.bottom&&s.cnRight<=CLIENT.right,'everything stays inside the game client: '+JSON.stringify(s));
+  if(s.rows===1)assert.ok(s.cnTop>=s.jpBottom-1,'room below '+JSON.stringify(s));
+  else assert.ok(s.cnBottom<=s.top,'two rows leave less than one translation row below '+JSON.stringify(s));
+  assert.ok(s.jpBottom<=CLIENT.bottom&&s.cnTop>=CLIENT.top&&s.cnBottom>s.cnTop&&s.cnBottom<=CLIENT.bottom-26*1.5+1&&s.cnRight<=CLIENT.right,'clear of buttons in the game client: '+JSON.stringify(s));
  }
  const long=seen.filter(s=>s.text.length>40);
  assert.equal(long.length,2);
  for(const s of long)assert.equal(s.rows,2,'a long sentence wraps to a second row: '+s.rows);
- /* the box ends 15 px above the game's bottom edge: under one Japanese row the translation fits at the set size; under two rows it is
-    the translation that gives way, never below 60 % */
- for(const s of seen){if(s.rows===1)assert.equal(s.cnSize,30,'translation size of 「'+s.text.slice(0,12)+'」: '+JSON.stringify(seen.map(x=>x.cnSize)));
-  else assert.ok(s.cnSize<=30&&s.cnSize>=18,'translation size under two rows: '+s.cnSize);}
+ // Both a short line below and the long line placed above fit at the full size.
+ for(const s of seen)assert.equal(s.cnSize,30,'translation size of 「'+s.text.slice(0,12)+'」: '+JSON.stringify(seen.map(x=>x.cnSize)));
 });
 
 test('Unity TMP box: a size the user set by hand is kept for every line, the short ones as before the fix',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
@@ -110,7 +109,8 @@ test('Unity TMP box: with 自动同步游戏原文样式 off the Japanese keeps 
 });
 
 test('Unity TMP box: only a translation that would cross the game\'s bottom edge is made smaller, and the next line is full size again',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
- const cdp=await reader(t,'megulit-tmp-box-fit-');
+ // Raise the box by 5 % of the client height to leave one whole scrollable row below two Japanese rows.
+ const cdp=await reader(t,'megulit-tmp-box-fit-',{anchorDY:-5});
  await cdp.evaluate(show(LINES[2][0],''));await settle(cdp);
  const pending=await cdp.evaluate(READ);
  await cdp.evaluate(`(()=>{const cn=document.querySelector('.megulit-dialogue-band .megulit-cn-output');
@@ -121,7 +121,8 @@ test('Unity TMP box: only a translation that would cross the game\'s bottom edge
  assert.deepEqual(position(crowded),position(pending),'a late translation keeps the first Japanese glyph at its original position');
  assert.equal(crowded.size,26,'the Japanese is not what gives way');assert.equal(crowded.seen,true);
  assert.ok(crowded.cnSize<30&&crowded.cnSize>=30*.6-.01,'the translation is made smaller, not below 60 %: '+crowded.cnSize);
- assert.ok(crowded.cnTop<CLIENT.bottom,'the translation is still drawn inside the client');
+ assert.ok(crowded.cnTop>=crowded.jpBottom-1&&crowded.cnBottom<=CLIENT.bottom-26*1.5+1,'the translation fits under the original '+JSON.stringify(crowded));
+ assert.ok(crowded.scroll>0&&Math.abs(crowded.cnBottom-crowded.cnTop-18*1.65)<.1,'one complete scrollable row '+JSON.stringify(crowded));
  await cdp.evaluate(show(...LINES[0]));await settle(cdp);
  const next=await cdp.evaluate(READ);
  assert.equal(next.size,26);assert.equal(next.cnSize,30,'the next line starts at the set size');

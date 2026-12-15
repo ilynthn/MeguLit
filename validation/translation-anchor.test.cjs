@@ -17,14 +17,14 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speak
   const pin = source.slice(source.indexOf('  function pin('), source.indexOf('  function release('));
   const setters = source.slice(source.indexOf('  function closeRows('), source.indexOf('\n', source.indexOf('  function set(')));
   const geometry = source.slice(source.indexOf('  b.gameReferenceRect ='), source.indexOf('  function placeBand('));
-  const classes = { add() {}, contains: () => false };
+  const classes = { add() {}, remove() {}, contains: () => false };
   let height = 20;
   const rect = (top, h, left = 100, width = 600) => ({ top, bottom: top + h, left, right: left + width, width, height: h });
   const win = { style: style(), classList: classes, getBoundingClientRect: () => rect(Number.parseFloat(win.style.top) || 0, jpHeight + height), querySelector: q => q === '.megulit-cn-row' ? row : null };
   const top = () => Number.parseFloat(win.style.top) || 0;
   const token = { closest: () => null, getBoundingClientRect: () => rect(top(), 30, 100, 30) };
   const sentence = { style: style(), querySelector: q => q === '.char-token' ? token : null, querySelectorAll: () => [token], getBoundingClientRect: () => rect(top(), jpHeight) };
-  const row = { style: style(), querySelectorAll: () => [], getBoundingClientRect: () => {
+  const row = { style: style(), classList: classes, setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => {
     const size = Number.parseFloat(row.style.getPropertyValue('font-size')) || 24;
     const full = height * size / 24;
     const cap = Number.parseFloat(row.style.getPropertyValue('max-height'));
@@ -37,11 +37,11 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speak
       galLayoutInfo: () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720 }) },
     document: { body: { classList: classes } }, devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720,
     anchor, anchorLine: 'synthetic', cnBelow: { key: null, below: false },
-    window: { MeguLitProfile: { get: key => key === 'placement.speakerArea' ? speakerArea : grows } },
+    window: { MeguLitProfile: { get: (key, fallback) => key === 'placement.speakerArea' ? speakerArea : key === 'placement.translationGrowsDown' ? grows : fallback } },
     getComputedStyle: n => ({ fontSize: n.style.getPropertyValue('font-size') || '24px', lineHeight: '32px', marginTop: '0px', getPropertyValue: () => '' })
   });
   /* pin() reads the user's translation wrap width through userRowLayout (QQ essence 1137) */
-  const own = /  const userRowLayout = prefs => \{[\s\S]*?\n  \};/.exec(source)[0];
+  const own = source.slice(source.indexOf('  const userRowLayout ='), source.indexOf('  const userRowWidth ='));
   vm.runInContext(own + '\n' + setters + '\n' + geometry + '\n' + pin + '\nglobalThis.invoke = pin;', context);
   return { show(h) { height = h; context.invoke(win, sentence); return { jp: top(), jpHeight: sentence.getBoundingClientRect().height, cn: row.getBoundingClientRect(), cap: row.style.getPropertyValue('max-height'), scroll: row.style.getPropertyValue('overflow-y') }; } };
 }
@@ -53,7 +53,8 @@ for (const center of [false, true]) for (const grows of [false, true]) {
     assert.equal(pending.jp, 560);
     for (const value of [delivered, streaming, next]) assert.equal(value.jp, pending.jp);
     assert.equal(delivered.scroll, 'auto');
-    assert.ok(delivered.cn.height >= 32 && delivered.cn.bottom <= 712);
+    assert.equal(delivered.cn.height, 64, 'two whole rows before the buttons');
+    assert.ok(delivered.cn.bottom <= 720 - 1.5 * 30);
     assert.equal(next.cap, '', 'next short line clears the previous constraint');
   });
 }
