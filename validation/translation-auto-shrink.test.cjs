@@ -85,11 +85,11 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
   // glyph ink may hang a few px under its line box (descenders); more than that is text drawn past the client
   const inside = m => assert.ok(m.bottom <= BOTTOM + .5 && m.inkBottom <= BOTTOM + 4, JSON.stringify(m));
 
-  /* the kernel keeps 1.3 rows free above the client's bottom for a game's own buttons (placement.bottomReserveLines): there a
+  /* the kernel keeps 1.5 rows free above the client's bottom for a game's own buttons (placement.translationButtonRows): there a
      two-row translation is made smaller, but never below 85 % */
-  const reserved = await measure('今日は晴れ', long, 590);
+  const reserved = await measure('今日は晴れ', long, 570);
   // a game whose diff says nothing sits under its text box gets the whole height
-  const reserveLines = lines => page.evaluate(lines => { const p = window.MeguLitProfile || {}, get = p.get; window.MeguLitProfile = { ...p, get: (key, fallback) => key === 'placement.bottomReserveLines' ? lines : get ? get.call(p, key, fallback) : fallback }; }, lines);
+  const reserveLines = lines => page.evaluate(lines => { const p = window.MeguLitProfile || {}, get = p.get; window.MeguLitProfile = { ...p, get: (key, fallback) => key === 'placement.translationButtonRows' ? lines : get ? get.call(p, key, fallback) : fallback }; }, lines);
   await reserveLines(0);
   const fit = await measure('今日は晴れた', long, 590);
   const tight = await measure('明日は雨だ', long, 625);
@@ -101,6 +101,7 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
 
   await t.test('the button reserve shrinks a two-row translation by at most 15 %', () => {
     assert.ok(reserved.size < 24 && reserved.size >= Math.ceil(24 * .85), JSON.stringify(reserved));
+    assert.ok(reserved.bottom <= BOTTOM - 1.5 * 40 + .5, JSON.stringify(reserved));
     inside(reserved);
   });
   await t.test('two rows that fit keep the configured size', () => {

@@ -109,7 +109,7 @@ export function gameFacets(game, now = Date.now() / 1000) {
     language: [...new Set((work?.languages || []).map(languageOf).filter(Boolean))],
     play, libraryStatus, adapt: [embedStatus(game, 'en').kind], engine: one(game.engine),
     chinese: work ? [work.chinese ? 'yes' : 'no'] : [],
-    installed: [game.available ? 'yes' : 'no'], source: [game.source || 'manual'], time: [timeBucket(game.readingSeconds)]
+    installed: [game.available ? 'yes' : 'no'], source: game.librarySources || [game.source || 'manual'], time: [timeBucket(game.readingSeconds)]
   };
 }
 
