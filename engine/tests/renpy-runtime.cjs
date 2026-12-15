@@ -238,6 +238,9 @@ function verifyLanguages(game) {
   const root=path.dirname(game), exe=path.join(game,'game.exe'), scripts=path.join(game,'game');
   const say=(language,identifier,what)=>node('TranslateSay',{language,identifier,what});
   writeTree(scripts,{
+    // Establish an English source across files even with the Korean voice test below.
+    'background.rpy':'label background:\n'+Array.from({length:20},(_,i)=>
+      '    "We have to leave before the guards come back. '+i+'"').join('\n'),
     'pairs.rpy':`label pairs:
     a "Where are you going right now?" id changed
     a "I can see the river from here."
@@ -342,6 +345,8 @@ translate pt_BR first:
     'original.rpyc':rpyc([say(null,'intro','We can go back to the village together.'),say(null,'return','Go back.')]),
     'tl/korean/original.rpyc':rpyc([say('korean','return','돌아가자.'),say('korean','intro','여기 있어요.')]),
   });
+  const expected={scriptLanguages:['en','fr','ja','ko','pt-BR','vi','zh-Hans','zh-Hant'],current:''};
+  assert.deepEqual(reader.inventory({root,exe}),expected);
   for(const fields of [false,true]){
     const model=reader.semanticScenes(game,root,{fields});
     const aliases=model.find(s=>s.name==='aliases.rpy');
@@ -386,7 +391,7 @@ translate pt_BR first:
     assert.deepEqual(body('unknown.rpy').map(r=>[r.text,r.lang]),[['...','']]);
     assert.deepEqual(body('original.rpy').map(r=>[r.lang,r.langs.ko]),[['en','여기 있어요.'],['en','돌아가자.']]);
   }
-  assert.deepEqual(reader.inventory({root,exe}),{scriptLanguages:['en','fr','ja','ko','pt-BR','vi','zh-Hans','zh-Hant'],current:''});
+  assert.deepEqual(reader.inventory({root,exe}),expected);
   fs.renameSync(scripts,path.join(game,'languages-probe'));
 }
 
