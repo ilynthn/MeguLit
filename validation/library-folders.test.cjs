@@ -170,11 +170,11 @@ test('作品库：「添加」菜单开着时收藏夹表才取到，菜单不�
     await started.promise;
     await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
     await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#library-results [data-add]').click();1");
-    assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书', '收藏夹表还没取到：还没有新建收藏夹');
+    assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|外部网站 / NAS / 网盘', '收藏夹表还没取到：还没有新建收藏夹');
     await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));1");
   } finally { gate.resolve(); }
   await until(`!!document.querySelector('#library-results .lm-group[data-group^="col:"]')`, '收藏夹表取到，左栏重画');
-  assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|新建收藏夹', '重画以后菜单还开着，菜单项按新数据补上');
+  assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|外部网站 / NAS / 网盘|新建收藏夹', '重画以后菜单还开着，菜单项按新数据补上');
   assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'book', '键盘停在的那一项不变');
   await edge.evaluate(`document.querySelector('.lm-menu [data-menu="folder"]').click();1`);
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '从重新打开的菜单新建收藏夹');
