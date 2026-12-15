@@ -11,7 +11,7 @@ const { startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
 const sheets = ['app.css', 'controls.css', 'reception.css', 'grimoire.css', 'grimoire-controls.css', 'detail.css', 'unify.css', 'judge-r2.css', 'controls-b-tokens.css', 'controls-b.css', 'select-blueprint.css', 'novel.css'];
-const assets = new Set([...sheets, 'novel-online.js', 'novel-page-view.js', 'game-reception.js', 'synopsis-view.js', 'select-control.js']);
+const assets = new Set([...sheets, 'novel-online.js', 'novel-page-view.js', 'novel-pairing.js', 'book-search.js', 'game-reception.js', 'synopsis-view.js', 'select-control.js']);
 const html = `<!doctype html><html lang="zh-CN" data-theme="black"><meta charset="utf-8">
 ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
 <style>body{padding:28px} .nv-detail{max-width:480px}.detail-main{min-width:0}</style>

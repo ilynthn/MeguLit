@@ -85,6 +85,141 @@ test('mining freezes the source game and take before dictionary and audio work c
  gv._reset();
  assert.deepEqual((await saved.play(root,{id:1})).data,clip(1));
 });
+for(const [engine,prefix] of [['kirikiri',''],['tyrano','data/sound/']]){
+ test(engine+' keeps the chapter of a repeated voice path for the card and the saved take',async t=>{
+  const {first,hooks,state,mine,audio,root,reader}=rig(t);
+  const {writeTree}=require('./helpers/engine-fixtures.cjs');
+  writeTree(first,{
+   [prefix+'part1/v/line.ogg']:clip(1),
+   [prefix+'part2/v/line.ogg']:clip(2),
+   [prefix+'part1/v/only.ogg']:clip(3),
+  });
+  hooks.semanticBinding.id=engine;
+  state.hookScriptFields.voice='part2/v/line.ogg';
+  await mine();
+  assert.deepEqual(audio(),[clip(2)]);
+  state.hookScriptFields.voice='part1/v/line.ogg';
+  assert.deepEqual(gv.find(root,original,reader)?.data,clip(1));
+  state.hookScriptFields.voice='v/only';
+  assert.deepEqual(gv.find(root,original,reader)?.data,clip(3));
+  for(const ref of ['v/line.ogg','line.ogg','other/v/line.ogg','part2/v/only.ogg','part1/v/only.mp3']){
+   state.hookScriptFields.voice=ref;
+   assert.equal(gv.find(root,original,reader),null);
+  }
+  gv._reset();
+  assert.deepEqual((await saved.play(root,{id:1}))?.data,clip(2));
+ });
+}
+// The capture helper receives storage names but only writes their basenames.
+function coldRig(t){
+ const vc=require('../services/voice-cold.cjs'),r=rig(t),{root,first}=r;
+ const hook=vc.HOOKS.kirikiri,out=path.join(root,'capture'),voice=path.join(out,'voice');
+ fs.mkdirSync(voice,{recursive:true});
+ t.mock.method(hook,'outDir',()=>voice);
+ t.mock.method(hook,'wantFile',()=>path.join(out,'want.txt'));
+ const exe=path.join(first,'game.exe'),pe=Buffer.alloc(4096);
+ pe.writeUInt32LE(0x80,0x3c);pe.writeUInt16LE(0x14c,0x84);fs.writeFileSync(exe,pe);
+ vc.consider.anyPlatform=true;
+ t.after(()=>{delete vc.consider.anyPlatform;});
+ async function capture(refs){
+  const wanted=[];
+  vc._setRunner((job,seconds,done)=>{
+   for(const name of fs.readFileSync(hook.wantFile(),'utf8').split('\n').filter(Boolean)){
+    wanted.push(name);
+    const file=path.join(voice,path.basename(name));
+    if(name.endsWith('.ogg')&&!fs.existsSync(file))fs.writeFileSync(file,clip(6));
+   }
+   done('done');
+  },()=>false);
+  const finished=new Promise(resolve=>{const off=vc.onDone((job,result)=>{off();resolve(result);});});
+  assert.ok(vc.consider(root,{executable:exe,dir:first,engine:'kirikiri'},refs,{force:true}));
+  const status=await finished;
+  assert.equal(status,wanted.length?'done':'empty');
+  gv._reset();
+  return wanted;
+ }
+ return {...r,voice,capture};
+}
+test('KiriKiri cold scan keeps the storage path for playback, mining and replay after restart',async t=>{
+ const {root,first,state,mine,reader,audio,capture}=coldRig(t);
+ const scan=()=>gv.scan(root,first,{engine:'kirikiri',scenes:[{lines:[original],voices:['v/cold01']}]});
+ const wanted=await capture(scan().missing);
+ assert.deepEqual(wanted,['v/cold01.ogg','v/cold01.opus']);
+ fs.writeFileSync(path.join(root,'capture','want.txt'),'ev01.png\n');
+ assert.equal(scan().found,1);
+ state.hookScriptFields.voice='v/cold01.ogg';
+ assert.deepEqual(gv.find(root,original,reader)?.data,clip(6));
+ await mine();
+ assert.deepEqual(audio(),[clip(6)]);
+ gv._reset();
+ assert.deepEqual((await saved.play(root,{id:1}))?.data,clip(6));
+});
+test('a cold cache slot cannot be reassigned to a sibling chapter, old file or another extension',async t=>{
+ const {first,voice,capture}=coldRig(t);
+ fs.writeFileSync(path.join(voice,'old.ogg'),clip(3));
+ await capture(['part1/v/cold02.ogg','part1/v/old','part2/v/duplicate','part1/v/duplicate']);
+ assert.deepEqual(await capture(['part2/v/cold02.ogg']),[]);
+ const cat=gv.catalog(first,true);
+ assert.deepEqual(cat.get('part1/v/cold02.ogg')?.(),clip(6));
+ for(const ref of ['part2/v/cold02.ogg','part1/v/cold02.wav','other/cold02','part1/v/old.ogg',
+  'part1/v/duplicate.ogg','part2/v/duplicate.ogg'])assert.equal(cat.get(ref),null,ref);
+ assert.deepEqual(cat.get('old')(),clip(3));
+});
+test('an exact cold storage path cannot acquire a different prefix or accept unsafe paths',async t=>{
+ const {first,capture}=coldRig(t);
+ assert.deepEqual(await capture(['v\\cold03.ogg','../take','/take','C:/take','voice\nother','v/./take']),['v/cold03.ogg']);
+ const cat=gv.catalog(first,true);
+ assert.deepEqual(cat.get('v/cold03.ogg')?.(),clip(6));
+ assert.equal(cat.get('other/v/cold03.ogg'),null);
+});
+test('an exact RenPy voice in an archive reaches both the card and the saved line after a restart',async t=>{
+ const {root,first,hooks,state,mine,audio,row,reader,notes,requests}=rig(t);
+ const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
+ const mp3=Buffer.concat([Buffer.from('ID3'),Buffer.alloc(48,7)]);
+ writeTree(first,{'game/archive.rpa':rpa({
+  'part1/v/take.mp3':Buffer.concat([Buffer.from('ID3'),Buffer.alloc(48,6)]),
+  'part2/v/take.ogg':clip(5),'part2/v/take.mp3':mp3,
+ })});
+ hooks.semanticBinding.id='renpy';
+ state.hookScriptFields.voice='part2\\v\\take.mp3';
+ const studyLine=reader.studyLine={text:'We meet again.',original,hookSequence:8};
+ const {id}=await reader.v4('ankiScreenshot',{});
+ state.hookSequence++;
+ state.hookScriptFields.voice='part1/v/take.mp3';
+ await mine({screenshotId:id,text:studyLine.text,studyLine});
+ assert.deepEqual(audio(),[mp3]);
+ const stored=requests.find(r=>r.filename.endsWith('.mp3'));
+ assert.ok(stored&&notes[0].fields.SentenceAudio.includes(stored.filename));
+ assert.equal(JSON.parse(row().original).voice.lineId,'line-8');
+ gv._reset();
+ assert.deepEqual(saved.has(root,[{id:1}]),[true]);
+ assert.deepEqual((await saved.play(root,{id:1}))?.data,mp3);
+});
+test('a RenPy voice with a loose replacement resolves its whole path, never a sibling, root file or other extension',t=>{
+ const {root,first,hooks,state,reader}=rig(t);
+ const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
+ writeTree(first,{'game/data.rpa':rpa({'part2/v/take.ogg':clip(7)},{version:'2.0'}),
+  'game/part1/v/take.ogg':clip(4),'game/part2/v/take.ogg':clip(5)});
+ hooks.semanticBinding.id='renpy';
+ function hear(voice){state.hookScriptFields.voice=voice;return gv.find(root,original,reader)?.data;}
+ assert.deepEqual(hear('part2/v/take.ogg'),clip(5));
+ assert.deepEqual(hear('part1/v/take.ogg'),clip(4));
+ assert.equal(hear('part3/v/take.ogg'),undefined);
+ assert.equal(hear('part1/v/take.wav'),undefined);
+ assert.equal(hear('../take.ogg'),undefined);
+ assert.equal(hear('take.ogg'),undefined);
+});
+test('two RenPy archives with conflicting takes are silent, while a unique old-format take still plays',t=>{
+ const {root,first,hooks,state,reader}=rig(t);
+ const {rpa,writeTree}=require('./helpers/engine-fixtures.cjs');
+ writeTree(first,{'game/a.rpa':rpa({'v/take.ogg':clip(4),'v/direct.ogg':clip(7)},{version:'2.0'}),
+  'game/b.rpa':rpa({'v/take.ogg':clip(6)})});
+ hooks.semanticBinding.id='renpy';
+ state.hookScriptFields.voice='v/take.ogg';
+ assert.equal(gv.find(root,original,reader),null);
+ state.hookScriptFields.voice='v/direct.ogg';
+ assert.deepEqual(gv.find(root,original,reader)?.data,clip(7));
+});
 test('the lookup snapshot keeps the same-text take even if the next line has already appeared',async t=>{
  const {reader,advance,mine,audio}=rig(t);
  const {id}=await reader.v4('ankiScreenshot',{});

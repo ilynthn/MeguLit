@@ -247,7 +247,7 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   await click('.lm-scope');
   await click('.field-search .lf-toggle');
   for (const [facet, key] of [['source', 'steam'], ['source', 'folder']]) {
-    assert.equal(await evaluate(`document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"] small')?.textContent`), '1', key);
+    assert.equal(await evaluate(`document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')?.dataset.count`), '1', key + '（2026-12-15 起筛选里不显示计数，数字在 data-count 上）');
   }
   await click('.field-search .lf-toggle');
   await evaluate(`import('./library-manage.js').then(m=>{window.unregisterDetail=m.registerLibraryDetail({canShow:one=>one.type==='game',
