@@ -162,7 +162,7 @@ async function invoke(request, ctx) {
     case 'novel_edition_pair':
       return library.setEditionPair(db, request.id, request.partnerId);
     case 'novel_bilingual':
-      return bilingual.chapter(db, root, String(request.id || ''), request.index);
+      return bilingual.chapter(db, root, String(request.id || ''), request.index, request.correction);
     /* 无汉化的书用用户自己配置的翻译 API 翻译，书本档案随每段发送（services/novel/book-translate.cjs） */
     case 'novel_translation_status':
       return require('./book-translate.cjs').status(bookContext(ctx), request);
@@ -220,6 +220,7 @@ async function invoke(request, ctx) {
       return library.removeExcerpt(db, String(request.id || ''), request.excerptId);
     /* 注音与点读：走 runtime 的 Sudachi + JMdict（services/novel/annotate.cjs） */
     case 'novel_annotate':
+      if (request.comicLines !== undefined) return annotate.comic(runtime, request.comicLines);
       return annotate.chapter(root, runtime, String(request.id || ''), request.index, db, request.range);
     case 'novel_lookup':
       return annotate.lookup(root, db, ctx.runtime, request);

@@ -78,6 +78,21 @@ internal sealed class ReaderPointerGate {
     }
 
     internal volatile Context Current;
+    // A short press can start and finish between two ReaderInputTick polls.
+    // Remember only a left down already routed to the foreground game's client.
+    internal sealed class GamePress {
+        readonly IntPtr game;readonly uint at;
+        GamePress(IntPtr target,uint time){game=target;at=time;}
+        public static void Remember(ref GamePress pending,IntPtr game,uint now){
+            Interlocked.Exchange(ref pending,new GamePress(game,now));
+        }
+        public static bool Take(ref GamePress pending,IntPtr game,uint now){
+            var press=Interlocked.Exchange(ref pending,null);
+            return press!=null&&press.game==game&&game!=IntPtr.Zero&&unchecked(now-press.at)<=500;
+        }
+    }
+    GamePress pendingPress;
+    internal bool TakeGamePress(IntPtr game){return GamePress.Take(ref pendingPress,game,GetTickCount());}
     readonly BlockingCollection<object> events=new BlockingCollection<object>();
     sealed class PendingWheel {
         internal Context Context;
@@ -169,6 +184,7 @@ internal sealed class ReaderPointerGate {
         GalWindowBridge.Rect client;
         if(!ScreenToClient(context.Game,ref point)||!GetClientRect(context.Game,out client)||
            point.X<0||point.Y<0||point.X>=client.Right||point.Y>=client.Bottom)return;
+        if(message==LeftDown&&!context.Lookup)GamePress.Remember(ref pendingPress,context.Game,GetTickCount());
         events.Add(new{type="hostFrame",pointer=down?"down":"up",isolated=false,button,gameX=point.X,gameY=point.Y,
             gameWidth=client.Right,gameHeight=client.Bottom,game=context.Game.ToInt64(),ctrl=GetAsyncKeyState(0x11)<0,
             x=mouse.Position.X,y=mouse.Position.Y,dismissLookup=down&&context.Lookup});
@@ -301,6 +317,13 @@ internal sealed class ReaderPointerGate {
     }
 
     internal static bool SelfTest(){
+        {GamePress press=null;var game=new IntPtr(1);
+         GamePress.Remember(ref press,game,100);
+         if(!GamePress.Take(ref press,game,146)||GamePress.Take(ref press,game,147))return false;
+         GamePress.Remember(ref press,game,200);
+         if(GamePress.Take(ref press,new IntPtr(2),220)||GamePress.Take(ref press,game,221))return false;
+         GamePress.Remember(ref press,game,300);
+         if(GamePress.Take(ref press,game,801))return false;}
         /* a press on the panel is the panel's; a press on the reader's text outside it is the gate's */
         {var c=new Context(IntPtr.Zero,IntPtr.Zero,new GalWindowBridge.Rect(0,0,1920,1080),false,new[]{new GalWindowBridge.Rect(1300,0,1900,740),new GalWindowBridge.Rect(100,600,900,660)},new[]{new GalWindowBridge.Rect(1300,0,1900,740)});
          if(!c.InMenu(1500,400)||c.InMenu(300,620)||!c.Hit(300,620))return false;}

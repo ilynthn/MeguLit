@@ -16,7 +16,7 @@
 .nv-folder-controls { padding-block: .5rem; overflow-wrap: anywhere; }
 .nv-folder-controls small { flex-basis: 100%; }
 
-.novel-page {
+.novel-page, .novel-reader {
   /* 书架页顶部控件共用的毛玻璃：小圆角、细描边、半透明渐变 + 背景模糊（和网盘弹窗同一套） */
   --nv-glass: linear-gradient(180deg, color-mix(in srgb, var(--text, #f3f3f5) 7%, transparent), color-mix(in srgb, var(--text, #f3f3f5) 3%, transparent)),
     color-mix(in srgb, var(--mgc-plate-2, #1f181a) 55%, transparent);
@@ -25,6 +25,8 @@
   --nv-glass-blur: blur(14px) saturate(1.2);
   --nv-cat-gold: var(--g-gold, #edb56e);
   --nv-glass-shadow: 0 12px 28px -18px rgba(0, 0, 0, .75), inset 0 1px 0 color-mix(in srgb, var(--text, #f3f3f5) 6%, transparent);
+}
+.novel-page {
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -2017,6 +2019,20 @@ body.nv-reading-body {
 .novel-reader button:focus-visible { outline: 2px solid var(--nr-focus, #a66a43); outline-offset: -2px; }
 .nr-book-search input:focus-visible { outline: none; }
 .nr-paragraph-translation { display: none; }
+.nr-translation-text, .nr-corrected {
+  display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer;
+}
+.nr-translation-text:hover, .nr-corrected { text-decoration: underline dotted; text-underline-offset: .2em; }
+.nr-edit-translation {
+  width: min(28rem, 90vw); padding: 20px; border-radius: 20px; color: var(--nr-ink);
+  background: color-mix(in srgb, var(--nr-paper) 78%, transparent);
+  border: 1px solid var(--nv-glass-line); backdrop-filter: var(--nv-glass-blur);
+  box-shadow: var(--nv-glass-shadow);
+}
+.nr-edit-translation::backdrop { background: rgb(0 0 0 / .25); }
+.nr-edit-translation textarea { display: block; width: 100%; margin-block: 16px; min-height: 6em; padding: 8px; color: inherit; background: var(--nr-chip); font: inherit; }
+.nr-edit-translation div { display: flex; justify-content: flex-end; gap: 8px; }
+.nr-edit-translation button { min-height: 40px; color: inherit; }
 .novel-reader[data-bilingual="true"] .nr-paragraph-translation:not([hidden]) {
   display: block;
   margin-block-end: .85em;
@@ -2944,6 +2960,7 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-comic-modes { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
 .nv-comic-modes legend, .nr-menu-caption { float: left; width: 100%; margin: 2px 0 0; padding: 0 6px 3px; color: var(--nr-muted-ui); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .nv-pdf-tools .nv-comic-modes button { flex: 1 1 0; min-height: 36px; text-align: center; border-radius: 12px; background: var(--nr-chip); }
+.nv-pdf-tools .nv-comic-modes [data-comic-ruby] { flex-basis: 100%; background: none; }
 .nv-pdf-tools .nv-comic-modes button[aria-pressed="true"] { background: var(--nr-pressed); color: var(--nr-accent-ui); font-weight: 600; }
 .nr-lookup-tools { display: grid; min-width: 0; margin: 0; }
 .nr-lookup-tools[hidden] { display: none; }
@@ -2983,6 +3000,12 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-pdf:is([data-pdf-mode="flow-ltr"],[data-pdf-mode="flow-rtl"]) .nv-comic-line-hit { touch-action: pan-x; }
 .nv-pdf-stage [hidden] { display: none; }
 .nv-comic-layer { position: absolute; inset: 0; pointer-events: none; }
+.nv-comic-layer:has(.nv-comic-ruby) { container-type: inline-size; }
+.nv-comic-ruby {
+  position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  user-select: none; white-space: nowrap; line-height: 1; font-weight: 600; color: #181818;
+  paint-order: stroke fill; -webkit-text-stroke: .24em white;
+}
 .nv-pdf-stage canvas.nv-pair-page {
   position: absolute; inset: 0; opacity: 0; box-shadow: none; pointer-events: none;
   transition: opacity 120ms ease;
