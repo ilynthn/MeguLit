@@ -1916,8 +1916,12 @@ class HookNative{
   if(this.scriptSync&&!row&&!preview)this.scriptSync.partialAnchor=null;
   if(!sideBody){
    this.beforeDialogue?.({hookSequence:(this.state.hookSequence||0)+1,hookSource:text,hookSourceOrigin:origin,hookSourceContinues:continues});
-   if(!row)this.learnBareName(text);
-   if(!row)speaker=(this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'')||this.scriptSpeaker(text);
+   if(!row){
+    this.learnBareName(text);
+    const recent=this.speaker&&this.now()-this.speaker.at<2500?this.speaker:null;
+    // A plate can still show the previous speaker. Prefer a name stream, then the matched script.
+    speaker=recent&&!recent.ocr?recent.text:this.scriptSpeaker(text)||recent?.text||'';
+   }
    this.speaker=null;
    (this.choice||(this.choice=this.newChoiceCapture())).noteDialogue(text,speaker);
    // Panel events can arrive before the buffered dialogue that precedes the buttons.
@@ -2032,7 +2036,6 @@ class HookNative{
   this.trace('past line on a side stream ('+kind+') '+JSON.stringify(String(raw).slice(0,40)));
   if(kind==='line'&&!this.skipKey&&!P){const seq=this.state?.hookSequence,at=this.now();const S={seq,at,hidden:false,dates:this.artDates>0,line:HookNative.flat(LineOnce.collapse(String(raw||'')).text)};S.timer=setTimeout(()=>{if(this.pastScreen!==S||this.state?.hookSequence!==seq||this.skipKey||(this.lastSourceAt||0)>at)return;S.hidden=true;this.trace('game screen of past lines: reader line hidden');this.clearChoices?.('game screen of past lines');this.emit({type:'hookDialog',engine:'pastlines',visible:false});},PAST_SCREEN_MS);S.timer.unref?.();this.pastScreen=S;}
   return true;}catch{return false;}}
- /* #141 names seen in a name stream or split from a line; at most 200 are kept. */
  // Keep OCR names transient. An explicit speaker from the script takes precedence,
  // and a misread plate must not teach the bare-name filter a word for the whole session.
  recordSpeaker(raw,ocr=false){
@@ -2043,6 +2046,7 @@ class HookNative{
   if(!ocr)this.noteSpeaker(n);
   this.sentencePieces?.nameAfter(n,at);
  }
+ /* #141 names seen in a name stream or split from a line; at most 200 are kept. */
  noteSpeaker(n){const K=this.knownSpeakers||(this.knownSpeakers=new Set());if(!n||n.length>16)return;K.delete(n);K.add(n);if(K.size>200)K.delete(K.values().next().value);}
  markerTarget(v){this.waitTarget=v;this.syncMarker();this.flowMarker(v);}
  /* E323 (user: WoH kept the old page's lines when the game cleared the page). A full-screen page has no clear signal in

@@ -16,8 +16,8 @@ const row = {text:first,x:267,y:779,w:735,h:35};
 const scan = (t,id,rows,extra={}) => ({t,m:{type:'artText',source:'ocr',id,visible:true,
   text:rows.map(r=>r.text).join(''),rows,sw:1280,sh:960,...extra}});
 const line = (t,text) => ({t,m:{type:'hookSource',text,sourceName:'EmbedSiglus',stream:'96daa0:0:0'}});
-function shown(tape,p=profile) {
-  const {events} = replay(tape,{profile:p,name:game.exe});
+function shown(tape,p=profile,originalText=null) {
+  const {events} = replay(tape,{profile:p,name:game.exe,originalText});
   return events.filter(e=>e.hookSource).map(e=>[e.hookSource,e.hookSpeaker||'']);
 }
 
@@ -41,6 +41,17 @@ test('a plate and the sentence can arrive together or in either order without lo
 test('a declared speaker wins over conflicting OCR, and a later plate cannot overwrite dialogue',()=>{
   assert.deepEqual(shown([{t:6200,m:{type:'hookName',text:'岡崎'}},scan(6308,1,[plate]),line(7350,first),
     scan(14000,2,[plate])]),[[first,'岡崎']]);
+});
+
+test('正文优先用明确名字流和原版剧本的说话人，只有未匹配时才采用 OCR 名牌',()=>{
+  const picture=scan(6308,1,[plate]);
+  const dialogue=line(7350,first);
+  const script=status=>({kind:'original',resolve:text=>text===first?{status,indices:[0],speaker:'岡崎'}:null});
+  for(const status of ['exact','high'])
+    assert.deepEqual(shown([picture,dialogue],profile,script(status)),[[first,'岡崎']]);
+  assert.deepEqual(shown([picture,dialogue],profile,script('low')),[[first,'春原']]);
+  const explicit={t:6450,m:{type:'hookName',text:'渚'}};
+  assert.deepEqual(shown([picture,explicit,dialogue],profile,script('exact')),[[first,'渚']]);
 });
 
 test('a letterboxed client scales the plate, while short body text outside it remains readable',()=>{
