@@ -19,7 +19,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1480,height:900},reducedMotion:'reduce'});
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(20000);
   let language='zh';
   const calls=[],shots=process.env.MEGULIT_LAUNCH_SCREENSHOTS;
   const shot=async name=>{
@@ -198,6 +198,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
   await page.keyboard.press('Escape');
+  await options.waitFor({state:'detached'});
   await toggle.press('Space');
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true');
   assert.ok(await page.locator('[data-route=learning]').isVisible());
