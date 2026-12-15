@@ -432,8 +432,8 @@
     const l = clamp(left + (Number(prefs.anchorDX) || 0) * client.width / 100, minX, maxX - width);
     const t = clamp(top + (Number(prefs.anchorDY) || 0) * client.height / 100, minY, maxY - height);
     const ruby = prefs.furigana && prefs.display !== 'chinese' ? (Number(prefs.rubyScale) || .55) : 0;
-    const automaticPitch = prefs.lineHeight == null ? b.galLineHeight?.(ruby > 0) : undefined;
-    const pitch = Math.max(1.18 + ruby, automaticPitch ?? ((ruby ? 1.85 : 1.4) + (Number(prefs.lineHeight) || 0)));
+    const chosenPitch = prefs.lineHeight == null || prefs.lineHeightMode === 'pitch' ? b.galLineHeight?.(ruby > 0) : undefined;
+    const pitch = Math.max(1.18 + ruby, chosenPitch ?? ((ruby ? 1.85 : 1.4) + (Number(prefs.lineHeight) || 0)));
     const em = Number(region.size) * rect.scale;
     const authoredStep = prefs.lineHeight == null && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false && em > 4 && Number.isFinite(region.step) && region.step > 0;
     set(win,'--megulit-dialogue-pitch',authoredStep ? Math.max(region.step * rect.scale, ruby ? (1.18 + ruby) * em : 0) + 'px' : String(pitch));

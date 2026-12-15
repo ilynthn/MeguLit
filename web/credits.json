@@ -28,6 +28,7 @@
    "items": [
     {"name": "Tauri · Wry", "note": {"zh": "桌面外壳", "en": "Desktop shell", "ja": "デスクトップシェル"}, "match": ["Tauri"], "url": "https://github.com/tauri-apps/tauri"},
     {"name": "Serde", "match": ["Serde"], "url": "https://github.com/serde-rs/serde"},
+    {"name": "franc-min · franc · trigram-utils · n-gram · collapse-white-space", "by": "Titus Wormer & contributors", "note": {"zh": "离线识别剧本对白的语言 · MIT", "en": "Offline language detection for dialogue · MIT", "ja": "台詞の言語をオフラインで判定 · MIT"}, "match": ["franc-min", "trigram-utils", "n-gram", "collapse-white-space"], "url": "https://github.com/wooorm/franc"},
     {"name": "sax-js", "by": "Isaac Z. Schlueter & contributors", "note": {"zh": "解析 WebDAV 文件列表和 OPDS 书目的 XML 响应 · BlueOak-1.0.0", "en": "XML parser for WebDAV file listings and OPDS catalogs · BlueOak-1.0.0", "ja": "WebDAV のファイル一覧と OPDS カタログに使う XML パーサー · BlueOak-1.0.0"}, "match": ["sax-js"], "url": "https://github.com/isaacs/sax-js"},
     {"name": "OPDS · Anansi Project · Komga · LANraragi", "note": {"zh": "自建书库使用这些项目公开的目录、搜索和分页阅读规范", "en": "Public catalog, search, and page streaming specifications for self-hosted libraries", "ja": "自宅の書庫との連携に使うカタログ・検索・ページ配信の公開仕様"}, "match": ["[OPDS catalogs]", "[page streaming extension 1.2]", "[Komga REST API]", "[LANraragi API]"]},
     {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "书架里的 PDF 阅读器", "en": "The PDF reader in the bookshelf", "ja": "本棚の PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
@@ -61,7 +62,7 @@
    "id": "data",
    "title": {"zh": "词典与数据", "en": "Dictionaries and data", "ja": "辞書・データ"},
    "items": [
-    {"name": "JMdict", "by": "Jim Breen · EDRDG", "note": {"zh": "点读查词的日英词典", "en": "The dictionary behind every lookup", "ja": "すべてのクリック辞書を支える辞書"}, "match": ["JMdict"]},
+    {"name": "JMdict", "by": "Jim Breen · EDRDG", "note": {"zh": "点读词典和剧本语种判定用的日语汉字集 · CC BY-SA 4.0", "en": "Word lookup and the kanji set for script language detection · CC BY-SA 4.0", "ja": "クリック辞書と台詞の言語判定用の漢字集合 · CC BY-SA 4.0"}, "match": ["JMdict"]},
     {"name": "UniDic-lite", "by": "polm · UniDic Consortium", "note": {"zh": "离线日语读音词典", "en": "Dictionary for offline Japanese readings", "ja": "オフラインで日本語の読みを調べる辞書"}, "match": ["UniDic-lite"], "url": "https://github.com/polm/unidic-lite"},
     {"name": "tessdata_fast", "by": "Tesseract OCR contributors", "note": {"zh": "日文、竖排日文和英文识别模型", "en": "Japanese, vertical Japanese and English recognition models", "ja": "日本語・縦書き日本語・英語の認識モデル"}, "match": ["tessdata_fast 4.1.0"], "url": "https://github.com/tesseract-ocr/tessdata_fast"},
     {"name": "KanjiVG", "by": "Ulrich Apel", "note": {"zh": "五十音笔顺", "en": "Kana stroke order", "ja": "かなの筆順"}, "match": ["KanjiVG"], "url": "https://github.com/KanjiVG/kanjivg"},
