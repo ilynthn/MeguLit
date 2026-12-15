@@ -1019,6 +1019,11 @@ async function dispatch(request,runtime=null) {
       case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
       case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
       case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
+      case 'library_marks':return require('./library-marks.cjs').marks(db,request);
+      case 'library_review_set':return require('./library-marks.cjs').setReview(db,request);
+      case 'library_note_add':return require('./library-marks.cjs').addNote(db,request);
+      case 'library_note_delete':return require('./library-marks.cjs').deleteNote(db,request);
+      case 'detail_activity':return require('./detail-activity.cjs').activity(db,root,request);
       case 'grammar_learned':return require('./grammar.cjs').setLearned(db,String(request.point||''),request.learned!==false);
       case 'grammar_answer':return require('./grammar.cjs').recordAnswer(db,String(request.point||''),request.correct===true);
       /* furigana for example sentences on every study page (core/example-ruby.cjs): game ruby → dictionary, names bare */
