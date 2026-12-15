@@ -6,6 +6,13 @@ export const REPO = 'ilynthn/MeguLit';
 export const ASSET_RE = /^MeguLit-v(\d+\.\d+\.\d+)-win-x64\.zip$/;
 export const SETUP_RE = /^MeguLit-v(\d+\.\d+\.\d+)-win-x64-setup\.exe$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+const MACOS_NAMES = {
+  arm64: 'MeguLit-macOS-ARM64.zip',
+  intel: 'MeguLit-macOS-Intel.zip',
+  install: 'MeguLit-macOS-Install.md',
+  sums: 'SHA256SUMS-macOS.txt',
+};
+export const isMacName = name => Object.values(MACOS_NAMES).includes(name);
 
 // The installer zip of a release, or null (runtime-* releases and drafts carry other assets).
 export function pickAsset(release) {
@@ -27,6 +34,25 @@ export function pickSetup(release) {
   return release.assets.find(a => a?.name === name && a.size > 0 && assetSha256(a)) || null;
 }
 
+// The two downloads and their instructions appear together, even if a cron
+// tick lands between uploads. The checksum file has no latest.json field.
+function pickMacos(release) {
+  if (release.draft || release.prerelease) return null;
+  const files = {};
+  for (const [kind, name] of Object.entries(MACOS_NAMES)) {
+    const asset = release.assets.find(a => a?.name === name && a.size > 0 && assetSha256(a));
+    if (asset) files[kind] = { asset, sha256: assetSha256(asset) };
+    else if (kind !== 'sums') return null;
+  }
+  return files;
+}
+
+function macLinks(files, base) {
+  const link = ({ asset, sha256 }) => base + '/' + objectKey(sha256, asset.name);
+  const zip = file => ({ name: file.asset.name, size: file.asset.size, sha256: file.sha256, url: link(file) });
+  return { arm64: zip(files.arm64), intel: zip(files.intel), install: { url: link(files.install) } };
+}
+
 // "MeguLit v1.2.8d" -> "1.2.8d". Hotfixes keep the numeric tag and asset name, so the title carries the letter.
 // Falls back to the tag, then to the asset's version.
 export function versionLabel(release, asset = pickAsset(release)) {
@@ -42,13 +68,13 @@ export function versionLabel(release, asset = pickAsset(release)) {
 // object a visitor may be downloading, and latest.json only moves once the new object is verified.
 export function objectKey(sha256, name) {
   if (!HEX64.test(sha256 || '')) throw new Error('objectKey needs a sha256 hex digest');
-  if (!ASSET_RE.test(name || '') && !SETUP_RE.test(name || '')) throw new Error('objectKey needs a MeguLit release file name');
+  if (!ASSET_RE.test(name || '') && !SETUP_RE.test(name || '') && !isMacName(name)) throw new Error('objectKey needs a MeguLit release file name');
   return `files/${sha256}/${name}`;
 }
 
 // Decides whether the mirror must fetch the asset again. prev is the latest.json the mirror published last.
 // A same-named asset with a new digest (a hotfix) or a new title label counts as a change.
-export function syncDecision(prev, release) {
+export function syncDecision(prev, release, { base = 'https://dl.megulit.com', previousSums } = {}) {
   if (release?.assets?.some(a => a?.name?.startsWith('next-MeguLit-'))) return { sync: false, reason: 'setup-pending' };
   const asset = pickAsset(release);
   if (!asset) return { sync: false, reason: 'no-asset' };
@@ -59,10 +85,15 @@ export function syncDecision(prev, release) {
   const setupSha = assetSha256(setupAsset);
   if (prev?.setup && prev.tag === release.tag_name && !setupAsset) return { sync: false, reason: 'setup-pending' };
   const setup = setupAsset ? { sync: prev?.setup?.sha256 !== setupSha || prev?.setup?.name !== setupAsset.name, asset: setupAsset, sha256: setupSha } : null;
-  const data = { asset, sha256: sha, label, ...(setup ? { setup } : {}) };
+  const macos = pickMacos(release);
+  const data = { asset, sha256: sha, label, ...(setup ? { setup } : {}), ...(macos ? { macos } : {}) };
   if (!prev || !prev.sha256) return { sync: true, reason: 'first', ...data };
   if (prev.sha256 !== sha || prev.name !== asset.name) return { sync: true, reason: prev.name === asset.name ? 'digest' : 'asset', ...data };
   if (setup?.sync || Boolean(prev.setup) !== Boolean(setup)) return { sync: false, metaOnly: true, reason: 'setup', ...data };
+  const links = macos ? macLinks(macos, base) : undefined;
+  if (JSON.stringify(links) !== JSON.stringify(prev.macos) ||
+      (previousSums !== undefined && previousSums !== (macos?.sums?.sha256 || null)))
+    return { sync: false, metaOnly: true, reason: 'macos', ...data };
   // Same file: only the metadata (title letter, notes) may need a refresh, never the 20 MB download.
   if (prev.label !== label || prev.tag !== release.tag_name || prev.notesHash !== hashText(release.body || ''))
     return { sync: false, metaOnly: true, reason: 'meta', ...data };
@@ -114,6 +145,7 @@ export function shapeLatest(release, asset, sha256, { base = 'https://dl.megulit
   const label = versionLabel(release, asset);
   const setup = pickSetup(release);
   const setupSha = assetSha256(setup);
+  const macos = pickMacos(release);
   return {
     schema: 1,
     label,
@@ -140,6 +172,7 @@ export function shapeLatest(release, asset, sha256, { base = 'https://dl.megulit
       url: base + '/latest-setup',
       github: githubUrl(release, setup),
     } } : {}),
+    ...(macos ? { macos: macLinks(macos, base) } : {}),
   };
 }
 
