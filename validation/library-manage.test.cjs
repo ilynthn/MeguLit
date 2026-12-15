@@ -192,11 +192,11 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('#library-results .lm-filters [data-filter-facet=\"chinese\"][data-filter-key=\"yes\"]')", '筛选浮层打开，有中文版一项');
   assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lf-panel')).display"), 'none', '管理视图里用浮层，不用旧面板');
-  await t.test('作品库字阶：正文与按钮 14，辅助计数 12，筛选标题 17，页面标题 22', async () => {
+  await t.test('作品库字阶：正文与按钮 14，辅助计数和筛选条件 12，筛选标题 14，页面标题 22', async () => {
     const scale = await edge.evaluate(`Object.fromEntries(['#game-search', '.lm-item', '.lm-title', '.lm-check', '.lm-total', '.lm-fhead h3', '.lm-row-head h2']
       .map(selector => [selector, getComputedStyle(document.querySelector(selector)).fontSize]))`);
-    assert.deepEqual(scale, { '#game-search': '14px', '.lm-item': '14px', '.lm-title': '14px', '.lm-check': '14px',
-      '.lm-total': '12px', '.lm-fhead h3': '17px', '.lm-row-head h2': '22px' });
+    assert.deepEqual(scale, { '#game-search': '14px', '.lm-item': '14px', '.lm-title': '14px', '.lm-check': '12px',
+      '.lm-total': '12px', '.lm-fhead h3': '14px', '.lm-row-head h2': '22px' });
   });
   await t.test('筛选浮层保留细分条件，不重复提供作品类型选择', async () => {
     assert.equal(await edge.evaluate("document.querySelectorAll('.lm-filters [data-fgroup=kind], .lm-filters [data-filter-facet=kind]').length"), 0);
@@ -219,18 +219,30 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     assert.equal(await facetsIn('play'), 'play,time', '打开记录和阅读时长是一组');
     assert.equal(await facetsIn('year'), 'releaseYear,year', '年代和具体年份是一组');
     assert.equal(await edge.evaluate("!!document.querySelector('.lm-filters [data-filter-facet=language][data-filter-key=zh]')"), false, '「中文」只以「有中文版」出现一次');
-    assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-fgroup]:not([data-open])')].map(n=>n.querySelector('.lm-fopen').hidden)").then(list => [...new Set(list)]), [true], '除标记状态外的分组默认收起');
+  });
+  /* 2026-12-15 (user: 我的意思是把尺寸变小点 steam的筛选非常好用)：分组不收起，所有条件一眼看到、点一下就选，每一项都是 24 高的小标签。 */
+  await t.test('筛选浮层：不折叠任何分组，条件是一眼能点的小标签', async () => {
+    const look = await edge.evaluate(`(()=>{const panel=document.querySelector('.lm-filters'),opts=[...panel.querySelectorAll('[data-filter-facet]')];
+      return {toggles:panel.querySelectorAll('.lm-fbody [aria-expanded], .lm-fbody [hidden]').length,hidden:opts.filter(n=>!n.getClientRects().length).length,count:opts.length,
+        tall:Math.max(...opts.map(n=>n.getBoundingClientRect().height)),font:[...new Set(opts.map(n=>getComputedStyle(n).fontSize))].join(),
+        groups:[...panel.querySelectorAll('[data-fgroup]')].filter(g=>!g.querySelector('[data-filter-facet]')?.getClientRects().length).map(g=>g.dataset.fgroup)};})()`);
+    assert.equal(look.toggles, 0, '没有展开 / 收起按钮，也没有藏起来的分组');
+    assert.ok(look.count > 0 && look.hidden === 0, '每个条件都直接看得到：' + JSON.stringify(look));
+    assert.deepEqual(look.groups, [], '每个分组都露出了自己的条件');
+    assert.ok(look.tall <= 24, '条件做成 24 高的小标签：' + look.tall);
+    assert.equal(look.font, '12px', '条件文字用 12 号');
   });
   await t.test('筛选浮层：1280×720 下完整可见，停在状态栏上面', async () => {
     await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     try {
       await sleep(400);
       const box = await edge.evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),panel=r('.lm-filters'),foot=r('.lm-ffoot'),bar=r('.lm-statusbar'),grid=r('.lm-main');
-        return {top:panel.top,left:panel.left,right:panel.right,bottom:panel.bottom,width:panel.width,footBottom:foot.bottom,footTop:foot.top,bar:bar.top,grid:grid.width,below:r('.field-search').bottom};})()`);
+        return {top:panel.top,left:panel.left,right:panel.right,bottom:panel.bottom,width:panel.width,footBottom:foot.bottom,footTop:foot.top,bar:bar.top,grid:grid.width,below:r('.field-search').bottom,scroll:document.querySelector('.lm-fbody').scrollHeight,client:document.querySelector('.lm-fbody').clientHeight};})()`);
       assert.ok(box.top >= box.below && box.left >= 0 && box.right <= 1280, '浮层在搜索框下面、没有出窗口：' + JSON.stringify(box));
       assert.ok(box.bottom <= box.bar, '底边停在状态栏上面：' + JSON.stringify(box));
       assert.ok(box.footTop >= box.top && box.footBottom <= box.bottom, '清空、存为动态收藏夹那一条完整可见');
-      assert.ok(box.width <= 420 && box.right - 320 < box.grid / 3, '浮层只盖住网格最左一点：' + JSON.stringify(box));
+      assert.ok(box.width <= 900 && box.bottom - box.top <= 480, '浮层比旧版四栏小得多：' + JSON.stringify(box));
+      assert.ok(box.scroll <= box.client + 1, '这份库的全部条件不用滚动就能看完：' + JSON.stringify(box));
     } finally {
       await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(300);
@@ -243,7 +255,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
     await until(`${chips}.join()==='chinese:yes'`, '选了「有中文版」');
     await edge.evaluate("document.querySelector('.lm-filters [data-filter-facet=language][data-filter-key=ja]').click();1");
     await until(`${chips}.length===2`, '再选「日语」');
-    assert.equal(await edge.evaluate("document.querySelector('.lm-filters [data-fgroup=chinese] .lm-fbadge')?.textContent"), '2', '收起的分组标题上写着选了两项');
+    assert.equal(await edge.evaluate("document.querySelectorAll('.lm-filters [data-fgroup=chinese] [aria-checked=true]').length"), 2, '组里两个标签都亮着');
     await edge.evaluate("document.querySelector('.lm-filters .lm-fapplied [data-chip-facet=chinese]').click();1");
     await until(`${chips}.join()==='language:ja'`, '点掉「有中文版」只去掉这一个');
     assert.deepEqual(JSON.parse(await edge.evaluate("localStorage.getItem('megulit-library-filters')")).chinese, [], '存下的条件里也去掉了');

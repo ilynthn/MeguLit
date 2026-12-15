@@ -381,76 +381,65 @@ html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#
   border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot))!important; background: var(--mgc-btn-fill-hot, var(--mgc-glass-hot))!important; box-shadow: var(--mgc-btn-shadow-hot, none)!important; }
 .lm-tool .select-control { width: auto; }
 
-/* ── 筛选浮层：搜索框正下方的一张小卡（宽 416，左边和搜索框对齐，位置由 placeFilters 量），只盖住左栏和网格最左一点。
-   头部：标题、符合数、关闭；已选条件一行；中间一列可收起的分组；底部：清空、存为动态收藏夹。字阶只用 12 / 14 / 17。 ── */
+/* ── 筛选浮层：搜索框正下方的一张小卡（位置由 placeFilters 量）。学 Steam 库的筛选：分组不收起，
+   每组一行，左边 12 号小标题，右边一串 24 高的紧凑标签，点一下选中；条目多的组先列前几项，最前面放组内搜索。
+   头部一行：标题、符合数、清空、存为动态收藏夹、关闭；下面是已选条件，再下面是两栏分组。字阶只用 12 / 14。 ── */
 .main.field-manage .lf-panel { display: none !important; }
-.lm-filters { position: absolute; z-index: 7; top: 104px; left: 12px; width: min(416px, calc(100% - 24px)); max-height: calc(100% - 160px); box-sizing: border-box;
+.lm-filters { position: absolute; z-index: 7; top: 104px; left: 12px; width: min(880px, calc(100% - 24px)); max-height: calc(100% - 160px); box-sizing: border-box;
   display: flex; flex-direction: column; overflow: hidden; transform-origin: 32px 0;
-  border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--mgc-plate-hi, #2a2023) 94%, transparent), color-mix(in srgb, var(--mgc-plate, #191315) 97%, transparent));
+  border-radius: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--mgc-plate-hi, #2a2023) 94%, transparent), color-mix(in srgb, var(--mgc-plate, #191315) 97%, transparent));
   -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
   box-shadow: 0 28px 64px -24px rgb(0 0 0 / .75), inset 0 0 0 1px var(--mgc-glass-line, color-mix(in srgb, #fff 12%, transparent)); }
 .lm-filters.is-entering { animation: lm-sheet 200ms var(--lm-ease) both; }
 @keyframes lm-sheet { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
-.lm-fhead { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 8px 4px 16px; }
-.lm-fhead h3 { margin: 0; font: 600 var(--fs-sub, 17px)/var(--lh-sub, 28px) var(--mgc-serif, serif); color: var(--mgc-ink, #f0e5da); letter-spacing: .02em; }
+.lm-fhead { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 8px 4px 16px; box-sizing: border-box; }
+.lm-fhead h3 { margin: 0; font: 600 var(--fs-body, 14px)/var(--lh-body, 24px) var(--mgc-serif, serif); color: var(--mgc-ink, #f0e5da); letter-spacing: .02em; }
 .lm-fhead .lm-total { flex: 1; min-width: 0; }
+.lm-fhead .lm-icon { width: 32px; height: 32px; }
 .lm-total { font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); color: var(--mgc-ink-3, #8f8178); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 已选条件：小金色胶囊，点一下去掉；多到两行以上就在这一条里滚动，不把分组挤走 */
-.lm-fapplied { flex: none; display: flex; flex-wrap: wrap; gap: 4px; max-height: 56px; overflow-y: auto; scrollbar-width: thin; padding: 4px 16px 8px; }
+.lm-fapplied { flex: none; display: flex; flex-wrap: wrap; gap: 4px; max-height: 56px; overflow-y: auto; scrollbar-width: thin; padding: 4px 16px; }
 .lm-fapplied .lm-chip { height: 24px; max-width: 100%; padding: 0 4px 0 8px; gap: 4px; font-size: var(--fs-note, 12px); animation: none; }
 .lm-fapplied .lm-chip > :not(i) { overflow: hidden; text-overflow: ellipsis; }
-.lm-fbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 8px 8px; }
-.lm-fgroup { min-width: 0; }
-.lm-fgroup h4 { margin: 0; font: inherit; }
-/* 分组标题：一整行可点，箭头朝右是收起；右侧是已选项的名字（淡金、截断）和个数 */
-.lm-fgroup-head { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent;
-  color: var(--mgc-ink-2, #b8a69a); font: 600 var(--fs-body, 14px)/var(--lh-body, 24px) var(--mgc-ui, inherit); text-align: left; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
-.lm-fgroup-head:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 6%, transparent); color: var(--mgc-ink, #f0e5da); }
-.lm-fgroup-head:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
-.lm-fgroup-head .icon { flex: none; width: 16px; height: 16px; color: var(--mgc-ink-3, #8f8178); transform: rotate(-90deg); transition: transform 200ms var(--lm-ease); }
-.lm-fgroup[data-open] .lm-fgroup-head { color: var(--mgc-ink, #f0e5da); }
-.lm-fgroup[data-open] .lm-fgroup-head .icon { transform: none; }
-.lm-fname { flex: none; white-space: nowrap; }
-.lm-fsum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-  font: 400 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); color: color-mix(in srgb, var(--lm-gold) 72%, var(--mgc-ink, #f0e5da)); }
-.lm-fbadge { flex: none; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 10px;
-  background: var(--lm-gold); color: var(--mgc-ground, #0f0b0d); font: 600 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); font-variant-numeric: tabular-nums; }
-/* 展开的内容和标题文字左对齐（8 + 16 + 8 = 32） */
-.lm-fopen { padding: 0 8px 12px 32px; }
-.lm-fopen[hidden] { display: none; }
-.lm-fopts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-.lm-fopts.is-wide { grid-template-columns: minmax(0, 1fr); }
-.lm-fopts + .lm-fopts { margin-top: 8px; }
-.lm-check { appearance: none; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; margin: 0 -8px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--mgc-ink-2, #b8a69a); font: 400 14px/20px var(--mgc-ui, inherit); text-align: left; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
-.lm-check:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 7%, transparent); color: var(--mgc-ink, #f0e5da); }
-.lm-check > i { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--mgc-ink, #f0e5da) 30%, transparent); color: transparent;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
-.lm-check[aria-checked="true"] { color: var(--mgc-ink, #f0e5da); }
-.lm-check[aria-checked="true"] > i { background: var(--lm-gold); border-color: var(--lm-gold); color: var(--mgc-ground, #0f0b0d); }
-.lm-check span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lm-filters .lm-check { min-height: 28px; font: 400 var(--fs-body, 14px)/var(--lh-body, 24px) var(--mgc-ui, inherit); }
-.lm-check.is-empty { opacity: .5; }
-.lm-fmore { appearance: none; display: inline-flex; align-items: center; min-height: 28px; margin-top: 4px; padding: 0; border: 0; background: transparent;
-  color: color-mix(in srgb, var(--lm-gold) 80%, var(--mgc-ink, #f0e5da)); font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); cursor: pointer; }
-.lm-fmore:is(:hover, :focus-visible) { color: var(--lm-gold); text-decoration: underline; text-underline-offset: 4px; }
+.lm-fbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 16px 4px; }
+/* 分组排两栏（窗口窄到一栏放不下两组时自动并成一栏），一组不拆到两栏 */
+.lm-fcols { columns: 2 320px; column-gap: 24px; }
+.lm-fgroup { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 8px; padding: 4px 0; min-width: 0; break-inside: avoid; box-shadow: inset 0 -1px 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
+.lm-fname { margin: 0; align-self: start; display: flex; align-items: center; min-height: 24px; font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); color: var(--mgc-ink-3, #8f8178); overflow-wrap: anywhere; }
+.lm-fflow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.lm-fopts { display: contents; }
+.lm-fsep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--mgc-line, rgba(240,229,218,.2)); }
+/* 条件标签：没选是淡描边，选中是金色底；计数跟在名字后面 */
+.lm-check { appearance: none; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; padding: 0 8px; margin: 0; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink, #f0e5da) 14%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 4%, transparent);
+  color: var(--mgc-ink-2, #b8a69a); font: 400 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); text-align: left; cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
+.lm-check:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--mgc-ink, #f0e5da) 32%, transparent); background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 9%, transparent); color: var(--mgc-ink, #f0e5da); }
+.lm-check:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: 1px; }
+.lm-check[aria-checked="true"] { border-color: color-mix(in srgb, var(--lm-gold) 72%, transparent); background: color-mix(in srgb, var(--lm-gold) 22%, transparent); color: var(--mgc-ink, #f0e5da); }
+.lm-check span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-check small { flex: none; font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); color: var(--mgc-ink-3, #8f8178); font-variant-numeric: tabular-nums; }
+.lm-check[aria-checked="true"] small { color: color-mix(in srgb, var(--lm-gold) 70%, var(--mgc-ink, #f0e5da)); }
+.lm-check.is-empty { opacity: .5; }
+.lm-fmore { appearance: none; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border: 1px dashed color-mix(in srgb, var(--lm-gold) 40%, transparent); border-radius: 999px; background: transparent;
+  color: color-mix(in srgb, var(--lm-gold) 80%, var(--mgc-ink, #f0e5da)); font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); white-space: nowrap; cursor: pointer; }
+.lm-fmore:is(:hover, :focus-visible) { color: var(--lm-gold); border-color: var(--lm-gold); }
 .lm-none { margin: 0; font-size: var(--fs-note, 12px); line-height: var(--lh-note, 20px); color: var(--mgc-ink-3, #8f8178); }
 html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#lm8):not(#lm9):not(#lm10):not(#lm11):not(#lm12):not(#lm13):not(#lm14) body .lm-filters .lm-find {
-  width: 100%; height: 32px; margin: 0 0 8px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--mgc-btn-line, var(--mgc-glass-line))!important; border-radius: 999px!important;
-  background: var(--mgc-btn-fill-quiet, transparent)!important; color: var(--mgc-ink)!important; font: 400 14px/20px var(--mgc-ui, inherit)!important; box-shadow: none!important; }
+  flex: none; width: 96px; height: 24px; margin: 0; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--mgc-btn-line, var(--mgc-glass-line))!important; border-radius: 999px!important;
+  background: var(--mgc-btn-fill-quiet, transparent)!important; color: var(--mgc-ink)!important; font: 400 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit)!important; box-shadow: none!important; }
 html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#lm8):not(#lm9):not(#lm10):not(#lm11):not(#lm12):not(#lm13):not(#lm14) body .lm-filters .lm-find:focus {
   border-color: color-mix(in srgb, var(--lm-gold) 60%, transparent)!important; }
-.lm-ffoot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 56px; padding: 8px 16px; box-sizing: border-box; box-shadow: inset 0 1px 0 var(--mgc-line-soft, rgba(240,229,218,.07));
-  background: radial-gradient(120% 220% at 100% 100%, color-mix(in srgb, var(--mgc-red, #c8323c) 12%, transparent), transparent 60%); }
-.lm-ffoot .lm-chip-clear { margin-right: auto; }
-.lm-save-dynamic, .lm-name-form .mg-btn, .lm-save { display: inline-flex; align-items: center; gap: 8px; height: 36px; font: 500 14px/20px var(--mgc-ui, inherit); white-space: nowrap; cursor: pointer; }
+/* 清空、存为动态收藏夹放在标题行右边（命名时这一段变成输入框），不再单占一条底栏 */
+.lm-ffoot { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lm-ffoot:has(.lm-name-form) { flex: 1 1 320px; }
+.lm-save-dynamic, .lm-name-form .mg-btn, .lm-save { display: inline-flex; align-items: center; gap: 8px; height: 32px; font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit); white-space: nowrap; cursor: pointer; }
 .lm-name-form { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#lm8):not(#lm9):not(#lm10):not(#lm11):not(#lm12):not(#lm13):not(#lm14) body .lm-name-form .lm-name-input {
-  flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--lm-gold) 50%, transparent)!important; border-radius: 999px!important;
-  background: var(--mgc-btn-fill-quiet, transparent)!important; color: var(--mgc-ink)!important; font: 500 14px/20px var(--mgc-ui, inherit)!important; }
-.lm-save { min-height: 36px !important; padding: 0 20px !important; font-size: 14px !important; }
-@media (prefers-reduced-motion: reduce) { .lm-filters.is-entering { animation: none; } .lm-fgroup-head .icon { transition: none; } }
+  flex: 1; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--lm-gold) 50%, transparent)!important; border-radius: 999px!important;
+  background: var(--mgc-btn-fill-quiet, transparent)!important; color: var(--mgc-ink)!important; font: 500 var(--fs-note, 12px)/var(--lh-note, 20px) var(--mgc-ui, inherit)!important; }
+.lm-save { min-height: 32px !important; padding: 0 16px !important; font-size: var(--fs-note, 12px) !important; }
+@media (prefers-reduced-motion: reduce) { .lm-filters.is-entering { animation: none; } }
 
 /* ── 弹出菜单（左栏「添加」「更多」、条目右键）：毛玻璃圆角面板，挂在 body 上 ── */
 .lm-menu { position: fixed; z-index: 1000; min-width: 192px; max-width: 320px; padding: 8px; display: flex; flex-direction: column; gap: 4px;
