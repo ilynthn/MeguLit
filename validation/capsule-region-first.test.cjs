@@ -42,17 +42,18 @@ window.__covers=box=>window.__applied.some(g=>g.x<=box.x*devicePixelRatio+1&&g.y
 window.__cut=[];(function frame(){const s=document.querySelector('#mg-cap .mg-cap-s'),w=document.querySelector('#mg-cap .mg-cap-b'),c=document.getElementById('mg-cap');
  if(s&&w&&c&&!c.hidden&&Number(getComputedStyle(w).opacity)>.02){const b=s.getBoundingClientRect(),m=/inset\\(([^)]*?)(?: round[^)]*)?\\)/.exec(s.style.clipPath||'');
   /* the browser writes the inset back in its short form: one to four lengths, as for margin */
-  const v=(m?m[1].trim().split(/\\s+/):['0']).map(parseFloat),t=v[0],r=v[1]??t,bo=v[2]??t,l=v[3]??r,box={x:b.left+l,y:b.top+t,w:b.width-l-r,h:b.height-t-bo};
+  const v=(m?m[1].trim().split(/\\s+/):['0']).map(parseFloat),t=v[0],r=v[1]??t,bo=v[2]??t,l=v[3]??r,k=parseFloat(getComputedStyle(s).scale)||1,
+    box={x:b.left+l*k,y:b.top+t*k,w:b.width-(l+r)*k,h:b.height-(t+bo)*k};
   if(box.w>1&&box.h>1&&!window.__covers(box)&&window.__cut.length<4)
    window.__cut.push({state:c.dataset.state,paintedWidth:Math.round(box.w),applied:window.__applied});}
  requestAnimationFrame(frame);})();</script></body></html>`;}
-const page=(name,{ack=true,style='a',reduce=false,dpr=1,first=false}={},fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
+const page=(name,{ack=true,style='a',reduce=false,dpr=1,size='m',first=false}={},fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const p=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:dpr,reducedMotion:reduce?'reduce':'no-preference'});
   await p.route('http://megulit.test/**',route=>{const u=new URL(route.request().url());if(u.pathname==='/web/reader/index.html')return route.fulfill({contentType:'text/html',body:harness(ack)});
    const f=path.join(root,decodeURIComponent(u.pathname));return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404,body:''});});
   await p.goto(BASE,{waitUntil:'load'});
-  await p.evaluate(v=>localStorage.setItem('megulit-capsule',JSON.stringify(v)),{style});
+  await p.evaluate(({style,size})=>{localStorage.setItem('megulit-capsule',JSON.stringify({style}));window.__megulitReaderLayout={capsule:{capsuleSize:size}};},{style,size});
   if(first)await p.evaluate(()=>{window.__hold=true;});
   for(const m of ['interaction','tip','capsule'])await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
   await p.waitForFunction(()=>window.__megulitCapsule?.state().visible&&window.gsap&&window.__latest);
@@ -89,6 +90,7 @@ async function wholeOpen(p){
 for(const [name,options] of [
  ['the top island grows only inside the applied region',{}],
  ['reduced motion still waits for the applied region at 125%',{reduce:true,dpr:1.25}],
+ ['a large capsule at 150% display scaling grows inside its confirmed region',{size:'l',dpr:1.5}],
  ['the side rail widens to its labels at 150%',{style:'b',dpr:1.5}],
  ['the corner card unfolds without cut edges',{style:'c'}]
 ])page(name,options,async p=>{
@@ -192,37 +194,42 @@ page('a dialogue-only reply cannot release the capsule, even if an older coverin
  assert.deepEqual(await cut(p),[]);
 });
 
-page('folding A, changing to B and expanding before the region reply shows the entire rail on its first frame',{},async p=>{
- await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
- await p.waitForFunction(()=>window.__megulitCapsule.state().folded&&!window.gsap.isTweening(document.querySelector('.mg-cap-b')));
- await p.evaluate(()=>{
-  window.__hold=true;
-  const cap=window.__megulitCapsule;
-  cap.set({style:'b',on:true});
-  cap.hold('open');
- });
- await p.waitForFunction(()=>window.__latest.regions.some(r=>r.x>900&&r.width>100&&r.height>200));
- const first=await p.evaluate(()=>{
-  const wrap=document.querySelector('.mg-cap-b'),rail=document.querySelector('.mg-cap-s');
-  const before=Number(getComputedStyle(wrap).opacity);
-  // A hidden window can receive both requests before it applies the latest one. Advance
-  // any reveal to its first 60 Hz frame. Neither end of the new rail may inherit A's clip.
-  const clock=window.gsap.globalTimeline;clock.pause();
-  window.__hold=false;window.__apply(window.__latest);
-  clock.time(clock.time()+1/60,false);
-  const keys=[...rail.querySelectorAll('.mg-cap-k')];
-  const visible=keys.map(k=>{
-   const r=k.getBoundingClientRect();
-   return k.parentElement.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+for(const [from,to,keys] of [['a','b','.mg-cap-k'],['b','c','.mg-cap-card button'],['c','a','.mg-cap-g button']]){
+ for(const size of ['s','m','l'])page('folding '+from+' and expanding '+to+' before the region reply shows every action on the first frame ('+size+')',{style:from,size},async p=>{
+  await p.evaluate(()=>window.__megulitCapsule.set({on:false}));
+  await p.waitForFunction(()=>window.__megulitCapsule.state().folded&&!window.gsap.isTweening(document.querySelector('.mg-cap-b')));
+  await p.evaluate(style=>{
+   window.__hold=true;
+   const cap=window.__megulitCapsule;
+   cap.set({style,on:true});
+   cap.hold('open');
+  },to);
+  await p.waitForFunction(()=>{
+   const r=window.__megulitCapsule.rect(),m=window.__latest;
+   return m.seq&&m.regions.some(g=>g.x<=r.x&&g.y<=r.y&&g.x+g.width>=r.x+r.w&&g.y+g.height>=r.y+r.h);
   });
-  const frame={before,opacity:Number(getComputedStyle(wrap).opacity),visible};
-  clock.resume();return frame;
+  const first=await p.evaluate(keys=>{
+   const wrap=document.querySelector('.mg-cap-b'),surface=document.querySelector('.mg-cap-s');
+   const before=Number(getComputedStyle(wrap).opacity);
+   // A hidden window can receive both requests before it applies the latest one. Advance
+   // any reveal to its first 60 Hz frame. No button should inherit the previous style's clip.
+   const clock=window.gsap.globalTimeline;clock.pause();
+   window.__hold=false;window.__apply(window.__latest);
+   clock.time(clock.time()+1/60,false);
+   const visible=[...surface.querySelectorAll(keys)].map(k=>{
+    const r=k.getBoundingClientRect();
+    return k.closest('button').contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   });
+   const frame={before,opacity:Number(getComputedStyle(wrap).opacity),visible,size:document.querySelector('#mg-cap').dataset.size};
+   clock.resume();return frame;
+  },keys);
+  assert.equal(first.size,size);
+  assert.equal(first.before,0,'do not display a new surface under the old native region');
+  assert.ok(first.opacity>0,'the applied region reveals the capsule');
+  assert.ok(first.visible.length>=5&&first.visible.every(Boolean),'every action is visible on the first frame: '+JSON.stringify(first));
+  await wholeOpen(p);
  });
- assert.equal(first.before,0,'do not display the new rail under the old native region');
- assert.ok(first.opacity>0,'the applied region reveals B');
- assert.ok(first.visible.length>=5&&first.visible.every(Boolean),'every key is visible on the first rail frame: '+JSON.stringify(first));
- await wholeOpen(p);
-});
+}
 
 page('leaving before the intent delay cancels the expansion, even if the stale answer arrives later',{},async p=>{
  const stale=await p.evaluate(()=>{

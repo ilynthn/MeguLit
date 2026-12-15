@@ -304,7 +304,12 @@
  function headerButton(){const head=document.querySelector('.megulit-cn-dialog .megulit-menu-header');if(!head||head.querySelector('#mg-menu-tour'))return;
   const b=document.createElement('button');b.type='button';b.id='mg-menu-tour';b.className='megulit-menu-tour';b.dataset.noI18n='';
   b.innerHTML='<span></span>';b.querySelector('span').textContent=w('again');b.title=w('againTip');b.setAttribute('aria-label',w('againTip'));
-  b.onclick=e=>{e.preventDefault();e.stopPropagation();start();};head.insertBefore(b,head.querySelector('.megulit-menu-close'));paintDot();}
+  b.onclick=e=>{e.preventDefault();e.stopPropagation();start();};head.insertBefore(b,head.querySelector('.megulit-menu-close'));paintDot();
+  /* 2026-12-15 the header's title stops before this button: its width changes with the language (教程 / Tutorial / チュートリアル),
+     so the room it takes from the header's right edge is handed to the header as --megulit-head-end (controls-b.js). offsetWidth
+     ignores the menu's open animation scale. */
+  const fit=()=>{const right=parseFloat(getComputedStyle(b).right);if(b.offsetWidth&&right>=0)head.style.setProperty('--megulit-head-end',Math.ceil(right+b.offsetWidth+12)+'px');else head.style.removeProperty('--megulit-head-end');};
+  if(window.ResizeObserver)new ResizeObserver(fit).observe(b);fit();}
  new MutationObserver(headerButton).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});headerButton();
  window.addEventListener('megulit-language-change',()=>{const b=document.getElementById('mg-menu-tour');if(b){b.querySelector('span').textContent=w('again');b.title=w('againTip');b.setAttribute('aria-label',w('againTip'));}if(cur)paint();});
  window.addEventListener('megulit-hotkeys-changed',()=>{if(cur)paint();});

@@ -153,7 +153,7 @@ test('Alt+T 文字 → 菜单: every control changes the menu text that is up, i
    tabs.at(-1).click();return {tab:tabs.at(-1).textContent,title:g.querySelector('.megulit-look-title').textContent,keys:[...g.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).filter((k,i,a)=>a.indexOf(k)===i).sort(),
     places:[...g.querySelectorAll('[data-place-pick]')].map(n=>n.textContent),reset:g.querySelector('[data-look-reset]').textContent,
     optionResets:[...d.querySelectorAll('.megulit-look-choice [data-look-reset]')].map(n=>n.dataset.lookReset+':'+n.textContent).sort()};})()`);
-  assert.deepEqual(where,{tab:'菜单',title:'菜单与界面文字',keys:[...KEYS].sort(),places:['自动','下方','旁边'],reset:'恢复原版',optionResets:['cn:恢复原版','ruby:恢复原版']},'one control per setting, and 恢复原版 on every group');
+  assert.deepEqual(where,{tab:'选项与菜单',title:'菜单与界面文字',keys:[...KEYS].sort(),places:['自动','下方','旁边'],reset:'恢复原版',optionResets:['cn:恢复原版','ruby:恢复原版']},'one control per setting, and 恢复原版 on every group');
   await sleep(300);
   assert.ok(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-look-group=menu-text]').getBoundingClientRect().height>100`),'the 菜单 tab shows the group');
 

@@ -54,6 +54,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 沙耶の唄（沙耶之歌）2003 版汉化及恢复日文，接 #2346 画字行到原位阅读层 | — | t3/saya-embedded-replacement | 12-16 | 在做 |
+| Codex | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）、スーパーダンガンロンパ2 さよなら絶望学園（超级弹丸论破2 再见绝望学园）PC 对话正文隐藏与阅读层原位显示 | — | t3/danganronpa-embed-replacement | 12-16 | 在做 |
+| Codex | macOS 双架构 Release 自动打包、镜像同步和 Windows 更新兼容测试 | — | t3/macos-release-bundles | 12-16 | 等 CI #2439 |
 | Codex | 修复 kana-prefetch-cancel 测试慢加载超时 | — | t3/kana-prefetch-cancel-race | 12-15 | 等 CI #2432 |
 | 魚魚棟 · Claude | Unity 接入 XUnity.AutoTranslator 的组件族（NGUI、TextMesh、FairyGUI、IMGUI、Utage），默认关，由 Seed 打开；审 Unity 写回：去掉换中文字体、输入框只读 | #2422 | t3/unity-xunity-text-components | 12-15 | 待审，等 CI 和店主实机 |
 | Codex | 本地书日中对齐后可选 MiniLM 漏译提示及模型镜像（接 #2416） | — | t3/vecalign-labse-alignment | 12-15 | 等复审 #2424，截图待店主补，不进本次发版 |

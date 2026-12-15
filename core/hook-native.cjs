@@ -493,7 +493,10 @@ class HookNative{
   this.sendStreamProbe();
   // Query the connected stream without changing a manual selection. History
   // alone cannot authenticate a page. Only a fresh source/draw can resume it.
-  if(this.state.hookRecovering&&!this.streamProbe){
+  this.requestCurrentLine();
+ }
+ requestCurrentLine(){
+  if(this.state.hookRecovering&&!this.streamProbe&&!this.state.hookGaveUp){
    this.recoveryUntil=this.now()+30000;
    this.notify({hookReselectState:'waiting'});
    this.rescan();

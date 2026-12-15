@@ -65,6 +65,19 @@ const rect=p=>p.evaluate(()=>window.__megulitCapsule.rect());
 const outsideGame=r=>{const cx=r.x+r.w/2,cy=r.y+r.h/2;return cx<game.x||cx>game.x+game.w||cy<game.y||cy>game.y+game.h;};
 async function drag(p,from,to){await p.mouse.move(from.x,from.y);await p.mouse.down();await p.mouse.move(to.x,to.y,{steps:14});await p.mouse.up();await p.waitForTimeout(650);}
 
+page('dragging the resting pill against the desktop edge still shows the entire brand',async p=>{
+ const start=await rect(p);
+ await p.mouse.move(start.x+start.w/2,start.y+start.h/2);await p.mouse.down();
+ await p.mouse.move(1275,60,{steps:10});
+ await p.waitForFunction(()=>document.querySelector('.mg-cap-dragging')&&window.__megulitCapsule.rect().x>1100);
+ const drawn=await p.evaluate(()=>{
+  const brand=document.querySelector('.mg-cap-brand').getBoundingClientRect(),clip=window.__megulitCapsule.rect();
+  return {left:brand.left,right:brand.right,clipLeft:clip.x,clipRight:clip.x+clip.w};
+ });
+ await p.mouse.up();
+ assert.ok(drawn.left>=drawn.clipLeft-1&&drawn.right<=drawn.clipRight+1,'the pill clips its own brand: '+JSON.stringify(drawn));
+});
+
 page('dragging A off the game floats it there, remembers the spot after a reload, and dragging it back docks it',async(p,{reload})=>{
  let r=await rect(p);assert.ok(!outsideGame(r)&&r.y-game.y>=10&&r.y-game.y<=20,'starts docked at the top of the game: '+JSON.stringify(r));
  await drag(p,{x:r.x+r.w/2,y:r.y+r.h/2},{x:1180,y:60});

@@ -14,7 +14,7 @@ test('MEGULIT_NO_HOTKEYS=1 turns off every global hotkey of the bridge, nothing 
  assert.match(keys,/public static void UpdateMouseHook\(bool noHotkeys\)\{bool want=!noHotkeys&&/);
  assert.match(keys,/public static void UpdateKeyHook\(bool noHotkeys\)\{bool want=!noHotkeys&&/,'2026-12-06 the keyboard hook that keeps a hotkey from the game is off too');
  assert.match(cs,/bool hotkey=!noHotkeys&&BridgeHotkeys\.SlotOk\(0\),coverHotkey=!noHotkeys&&BridgeHotkeys\.SlotOk\(1\),modeHotkey=!noHotkeys&&BridgeHotkeys\.SlotOk\(2\);/);
- assert.match(cs,/if\(!sideBySide&&!noHotkeys&&\(!hotkey\|\|!coverHotkey\|\|!modeHotkey\)\)\{if\(EndForeignBridges\(\)>0\)/,'no ending of other helpers');
+ assert.doesNotMatch(cs,/EndForeignBridges/,'no ending of other helpers');
  assert.match(cs,/if\(!noHotkeys&&\(!hotkey\|\|!coverHotkey\|\|!modeHotkey\)&&DateTime\.UtcNow>=nextHotkeyTry\)/,'no 2 s retry');
  assert.match(cs,/bool want=!noHotkeys&&BacklogKeyWanted\(/,'2026-11-26 the log key (Alt+L) is off too');
  assert.match(cs,/if\(want&&!noHotkeys&&RegisterHotKey\(IntPtr\.Zero,0x544,/);

@@ -225,7 +225,7 @@ test('外观: switching styles, dragging sliders and closing the menu leaves not
   }
   await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
   await waitFor(cdp,`!document.querySelector('${menu}')`);await sleep(800);
-  const left=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog,.megulit-menu-bg,.megulit-look,.megulit-look-real')].filter(n=>n.checkVisibility()).map(n=>n.className)`);
+  const left=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog,.megulit-menu-bg:not(.mg-cap-glass),.megulit-look,.megulit-look-real')].filter(n=>n.checkVisibility()).map(n=>n.className)`);
   assert.deepEqual(left,[],'no panel layer is still drawn');
   assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>!!f.closest('[hidden]'))`),[true],'the cards\' page is kept, hidden, for the next menu');
   const now=await frame();

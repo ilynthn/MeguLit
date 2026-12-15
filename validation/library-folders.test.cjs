@@ -131,7 +131,7 @@ const newFolder = `(()=>{
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();
   const items=[...document.querySelectorAll('.lm-menu-item')];
-  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入书|找书|新建收藏夹')return false;
+  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入书|找书|外部网站 / NAS / 网盘|新建收藏夹')return false;
   items.at(-1).click();
   return true;
 })()`;
@@ -146,8 +146,10 @@ test('作品库：首次导入还在路上时保存的动态收藏夹不会在�
   try {
     await started.promise;
     await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
-    await edge.evaluate("import('./library-filters.js').then(m=>m.toggleFilter('kind','comic'))");
     await edge.evaluate(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+      document.querySelector('.lm-scope').click();
+      document.querySelector('.lm-menu [data-menu="comic"]').click();
+      document.querySelector('.lm-scope').click();
       document.querySelector('.field-search .lf-toggle').click();
       document.querySelector('[data-save-dynamic]').click();
       (()=>{const i=document.querySelector('.lm-ffoot input'); i.value='漫画'; i.form.requestSubmit();})();1`);

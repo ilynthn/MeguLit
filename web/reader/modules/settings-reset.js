@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Alt+T 外观 → 危险区: 重置所有设置, the same reset as Settings → 数据与备份 (web/settings-reset.js), served by the
+// Alt+T 关于 → 危险区: 重置所有设置, the same reset as Settings → 数据与备份 (web/settings-reset.js), served by the
 // same services/settings-reset.cjs through the reader service, so both entries reset the same files the same way.
 // Same safeguards: small block at the bottom, a dialog that says what is and is not reset, focus on Cancel, a red
 // confirm button, a backup before the reset and a 10-second undo. Engine independent: only menu DOM and the service.
@@ -38,7 +38,14 @@
  const el=(tag,cls,html)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(html!=null)n.innerHTML=html;n.dataset.noI18n='';return n;};
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
  function zone(){const w=t(),z=el('section','megulit-reset-zone',`<h4>${esc(w.zone)}</h4><div class="megulit-reset-row"><span>${esc(w.title)}<small>${esc(w.hint)}</small></span><button type="button" data-reset-open>${esc(w.button)}</button></div>`);z.querySelector('[data-reset-open]').onclick=open;return z;}
- function mount(){const panel=document.querySelector('.megulit-cn-dialog [data-menu-category=misc]');if(!panel)return;const old=panel.querySelector(':scope>.megulit-reset-zone');if(old&&old.dataset.lang===String(window.__megulitI18n?.get?.()||'zh')&&old===panel.lastElementChild)return;old?.remove();const z=zone();z.dataset.lang=String(window.__megulitI18n?.get?.()||'zh');panel.append(z);}
+ function mount(){
+  const menu=document.querySelector('.megulit-cn-dialog:not([data-leaving])');if(!menu)return;
+  const hasAbout=menu.querySelector('[data-menu-key=about]:not([hidden])');
+  const panel=menu.querySelector(hasAbout?'[data-menu-category=about]':'[data-menu-category=misc]');if(!panel)return;
+  const old=menu.querySelector('.megulit-reset-zone'),lang=String(window.__megulitI18n?.get?.()||'zh');
+  if(old?.dataset.lang===lang){if(old!==panel.lastElementChild)panel.append(old);return;}
+  old?.remove();const z=zone();z.dataset.lang=lang;panel.append(z);
+ }
  let dialog=null,pending=null;
  function open(){
   const w=t();dialog?.remove();

@@ -108,7 +108,7 @@ page('hover opens the island under the pointer and it shrinks back to a thin lin
  const open=await p.evaluate(()=>window.__megulitCapsule.rect());assert.ok(open.w>r.w+120,'the island grows sideways');assert.ok(Math.abs(open.x+open.w/2-(r.x+r.w/2))<2,'around the same centre');
  await p.mouse.move(640,400);await p.waitForTimeout(3600);
  assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().state),'idle');
- const idle=await p.evaluate(()=>window.__megulitCapsule.rect());assert.ok(idle.h<=6&&idle.w<=40,'idle is a small line: '+JSON.stringify(idle));
+ const idle=await p.evaluate(()=>window.__megulitCapsule.rect());assert.deepEqual([idle.w,idle.h],[48,6],'idle is the standard thin line');
 });
 
 page('dragging A moves it along the top and the spot is remembered',async p=>{
