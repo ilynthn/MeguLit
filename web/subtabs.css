@@ -56,10 +56,8 @@
  }
  &>button:focus-visible{outline:var(--mgc-focus)!important;outline-offset:2px}
  &>button:disabled{opacity:.5;cursor:default}
- /* numbers riding in a pill (单词 全部 114, the level on 成长) keep the pill's colour */
+ /* numbers riding in a pill (单词 全部 114) keep the pill's colour */
  &>button :is(b,small,em){margin:0!important;color:inherit!important;font:inherit!important;font-variant-numeric:tabular-nums;opacity:.8}
- &>button .xp-tab{margin:0!important}
- &>button .xp-tab b{opacity:1}
  /* a group by purpose starts after a short hairline */
  &>button[data-group-start]{margin-left:8px!important}
  &>button[data-group-start]::before{content:""!important;position:absolute;left:-7px;top:8px;bottom:8px;width:1px;background:color-mix(in srgb,var(--mgc-ink) 18%,transparent);pointer-events:none}

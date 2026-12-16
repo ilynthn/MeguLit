@@ -79,9 +79,9 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.ok(dict.input>=400&&dict.input>dict.select*3,'the search box is the widest thing on the row: '+JSON.stringify(dict));
  assert.ok(dict.select<=200&&dict.left&&dict.sameRow,'the language picker is a small control left of the box: '+JSON.stringify(dict));
 
- /* 成长: every line on the cards reaches 4.5:1 against the card */
- await open('growth','.xp-growth .xp-ups');
- assert.deepEqual(JSON.parse(await ev(UNDERLINES)),[],'成长 selected, its Lv has no meter line under it');
+ /* 成长 (on the 个人主页 since 2026-12-16, reached by the old 成长 links): every line on the cards reaches 4.5:1 against the card */
+ await ev("(()=>{const b=document.createElement('button');b.dataset.xpGrowth='';document.body.append(b);b.click();b.remove();})(),1");
+ await until("!!document.querySelector('#pp-growth .xp-growth .xp-ups')",'成长 on the profile');await new Promise(r=>setTimeout(r,400));await ev('document.getAnimations().forEach(a=>{try{a.finish()}catch{}}),1');
  const contrast=JSON.parse(await ev(`JSON.stringify((()=>{
   const css=getComputedStyle(document.documentElement);
   const rgba=s=>{const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.fillStyle=s;x.fillRect(0,0,1,1);const d=x.getImageData(0,0,1,1).data;return [d[0],d[1],d[2],d[3]/255];};
@@ -91,7 +91,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
   const ground=rgba(css.getPropertyValue('--mgc-plate-2').trim()||css.getPropertyValue('--mgc-plate').trim()||'#191315');
   const out=[];for(const e of document.querySelectorAll('.xp-growth .xp-card :is(h3,li span,li small,li b,th,td,p)')){if(!e.checkVisibility()||!e.textContent.trim())continue;
    let o=1;for(let n=e;n&&n!==document.documentElement;n=n.parentElement)o*=+getComputedStyle(n).opacity;const f=rgba(getComputedStyle(e).color);f[3]*=o;
-   out.push({sel:e.tagName.toLowerCase()+'.'+(e.closest('.xp-ups,.xp-how,.xp-src,.xp-days')?.className.split(' ').pop()||''),text:e.textContent.trim().slice(0,12),ratio:Math.round(ratio(over(f,ground),ground)*100)/100,size:parseFloat(getComputedStyle(e).fontSize)});}
+   out.push({sel:e.tagName.toLowerCase()+'.'+(['xp-ups','xp-how','xp-src','xp-days'].find(k=>e.closest('.'+k))||''),text:e.textContent.trim().slice(0,12),ratio:Math.round(ratio(over(f,ground),ground)*100)/100,size:parseFloat(getComputedStyle(e).fontSize)});}
   return out;})())`));
  assert.ok(contrast.length>=20,'the growth cards were measured: '+contrast.length);
  const faint=contrast.filter(c=>c.ratio<4.5);
@@ -102,6 +102,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.ok(ups.length>=8,'every level-up has its date: '+ups.length);
 
  /* 读过的词: 收录 / 已掌握 are glass pills, not a solid red block */
+ await ev("document.querySelector('[data-route=\"learning\"]').click()");await until("!!document.querySelector('#main>.tabs [data-tab=\"readwords\"]')",'back to the study tabs');
  await open('readwords','.ri-word .ri-save');
  const pill=JSON.parse(await ev(`JSON.stringify((()=>{const b=document.querySelector('.ri-word .ri-save'),k=document.querySelector('.ri-word .ri-known'),c=getComputedStyle(b);
   return {radius:parseFloat(c.borderTopLeftRadius),h:b.getBoundingClientRect().height,bg:c.backgroundColor,knownRadius:parseFloat(getComputedStyle(k).borderTopLeftRadius)};})())`));
@@ -110,7 +111,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.ok(alpha(pill.bg)<0.6,'收录 is see-through glass, not a solid block: '+JSON.stringify(pill));
 
  /* every study subpage scrolls to its end with the mouse wheel */
- for(const [tab,ready] of [['readwords','.ri-word'],['growth','.xp-how'],['dictionary','.dict-home .dh-days'],['grammar','.gm-page']]){
+ for(const [tab,ready] of [['readwords','.ri-word'],['dictionary','.dict-home .dh-days'],['grammar','.gm-page']]){
   await open(tab,ready);
   const box=JSON.parse(await ev(`JSON.stringify((()=>{let s=document.querySelector('#learning-content');while(s&&!(s.scrollHeight>s.clientHeight+4&&/auto|scroll/.test(getComputedStyle(s).overflowY)))s=s.parentElement;
    s=s||document.scrollingElement;const r=document.querySelector('#learning-content').getBoundingClientRect();window.__scroller=s;s.scrollTop=0;return {x:Math.round(r.left+r.width/2),y:Math.round(Math.min(innerHeight-40,r.top+200)),max:s.scrollHeight-s.clientHeight};})())`));

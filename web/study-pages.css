@@ -15,7 +15,7 @@
 html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#sp8):not(#sp9):not(#sp10):not(#sp11):not(#sp12):not(#sp13):not(#sp14):not(#sp15):not(#sp16):not(#sp17) body{
 
 /* ================= the study card ================= */
-& #learning-content :is(.dh-col,.ri-panel,.ri-stage,.xp-card){
+& #learning-content :is(.dh-col,.ri-panel){
  position:relative;box-sizing:border-box;margin:0!important;padding:24px!important;
  border:1px solid var(--sp-card-line)!important;border-top:1px solid var(--sp-card-line)!important;border-radius:var(--r-card,12px)!important;
  background:var(--sp-card)!important;-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)!important;clip-path:none!important
@@ -73,16 +73,9 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 
 /* ================= 读过的词 ================= */
 /* the numbers lead the page on the left, in body type, not a mono HUD on the right */
-& #learning-content .ri-hud{display:flex!important;align-items:baseline;gap:24px;margin:0 0 24px!important;padding:0!important;border:0!important;background:none!important}
-& #learning-content .ri-hud .ri-tag{display:none}
 & #learning-content .ri-hud-stats{display:flex!important;gap:32px!important;margin:0!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.04em!important}
 & #learning-content .ri-hud-stats span{display:inline-flex;align-items:baseline;gap:8px}
 & #learning-content .ri-hud-stats b{margin:0!important;color:var(--mgc-ink)!important;font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))!important;font-variant-numeric:tabular-nums;letter-spacing:0!important}
-/* the word of the week: one card, the word and its actions left, the top 24 as soft bars right; no corner marks */
-& #learning-content .ri-stage{display:grid!important;grid-template-columns:minmax(0,5fr) minmax(0,7fr)!important;gap:24px!important;align-items:end!important;min-height:0!important;margin:0 0 24px!important;padding:32px!important;overflow:hidden;background-image:var(--sp-card)!important}
-& #learning-content .ri-stage .ri-corner{display:none!important}
-& #learning-content .ri-stage .ri-ghost{right:auto!important;left:24px;top:50%;font-size:240px!important;opacity:.04!important}
-& #learning-content .ri-stage-main{gap:8px!important}
 & #learning-content .ri-kicker{color:var(--mgc-ink-2)!important;font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.08em!important}
 & #learning-content .ri-kicker::before{content:none!important}
 & #learning-content .ri-top-word{color:var(--mgc-red-ink)!important;font:500 64px/72px var(--g-serif-ja,"Noto Serif JP",serif)!important}
@@ -92,14 +85,6 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .ri-top-count{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.04em!important}
 & #learning-content .ri-top-count b{color:var(--mgc-ink)!important;font:600 30px/40px var(--g-serif,var(--mgc-serif))!important;font-variant-numeric:tabular-nums;margin-right:4px!important}
 & #learning-content .ri-actions{display:flex!important;align-items:center;gap:8px!important;opacity:1!important}
-/* the week's most-met words: count over each bar, the word under it, a caption saying what the chart is */
-& #learning-content .ri-stage-bars{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;gap:8px!important;height:auto!important;padding:0 0 28px!important}
-& #learning-content .ri-stage-bar{display:grid;grid-template-rows:20px 128px 20px;justify-items:center;align-items:end;min-width:0}
-& #learning-content .ri-stage-bar>b{color:var(--mgc-ink)!important;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
-& #learning-content .ri-stage-bar>i{width:100%;height:var(--h);border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important}
-& #learning-content .ri-stage-bar:first-child>i{background:var(--mgc-red)!important}
-& #learning-content .ri-stage-bar>small{position:static!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--g-serif,var(--mgc-serif))!important;letter-spacing:0!important}
-& #learning-content .ri-stage-bars>.ri-stage-cap{position:absolute!important;left:0;bottom:0;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important}
 /* the two lists: equal columns, each a card with a heading pair; the work picker is a small field at the heading's right */
 & #learning-content .ri-pair{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:24px!important;align-items:start;margin:0 0 24px!important}
 & #learning-content .ri-panel+.ri-panel,& #learning-content .ri-pair+.ri-panel,& #learning-content .ri-panel+.ri-pair{margin-top:24px!important}
@@ -146,47 +131,10 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .ri-lean-row{padding:8px 0!important;border-bottom:0!important;border-top:1px solid var(--sp-row-line)!important;color:var(--mgc-ink)!important;font-size:var(--fs-body)!important}
 & #learning-content .ri-status{color:var(--mgc-red-ink)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important}
 
-/* ================= 成长 ================= */
-/* today and this week side by side over the two-week chart, the level-ups down the right; every card ends with its content */
-& #learning-content .xp-growth{display:grid!important;gap:24px!important;padding:0 0 48px!important}
-& #learning-content .xp-growth-head h2{margin:0 0 8px!important;color:var(--mgc-ink)!important;font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))!important}
-& #learning-content .xp-growth-head p{margin:0!important;max-width:none!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
-& #learning-content .xp-growth-head p:nth-of-type(1){color:var(--mgc-ink)!important}
-& #learning-content .xp-growth-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-template-rows:auto auto;gap:24px!important;align-items:stretch!important}
-& #learning-content .xp-growth-grid>.xp-card:nth-child(1){grid-column:1;grid-row:1}
-& #learning-content .xp-growth-grid>.xp-card:nth-child(2){grid-column:2;grid-row:1}
-& #learning-content .xp-growth-grid>.xp-days{grid-column:1/3;grid-row:2;align-self:stretch;display:flex;flex-direction:column}
-& #learning-content .xp-growth-grid>.xp-card:nth-child(4){grid-column:3;grid-row:1/3;align-self:stretch}
-& #learning-content .xp-card h3{display:flex!important;justify-content:space-between;align-items:baseline;margin:0 0 12px!important;color:var(--mgc-ink)!important;font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important;letter-spacing:.02em!important}
-& #learning-content .xp-card h3 b{color:var(--mgc-gold)!important;font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important;font-variant-numeric:tabular-nums}
-& #learning-content :is(.xp-src,.xp-ups){gap:4px!important}
-& #learning-content :is(.xp-src li,.xp-ups li){align-items:baseline;padding:4px 0;color:var(--mgc-ink)!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
-& #learning-content .xp-src li{display:flex!important;justify-content:space-between;gap:16px}
-& #learning-content .xp-src li span{color:var(--mgc-ink)!important}
-& #learning-content .xp-src li b{color:var(--mgc-gold)!important;font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
-& #learning-content .xp-ups li{display:grid!important;grid-template-columns:56px minmax(0,1fr) auto!important;gap:12px!important}
-& #learning-content .xp-ups li b{color:var(--mgc-gold)!important;font:600 var(--fs-note)/var(--lh-body) var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
-& #learning-content .xp-ups li span{color:var(--mgc-ink)!important}
-& #learning-content .xp-ups li small{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-body) var(--mgc-ui)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
-& #learning-content .xp-none{color:var(--mgc-ink-2)!important;font-size:var(--fs-body)!important}
-/* 最近两周: the value over each bar and the date under it, like 词典's 近两周查词 */
-& #learning-content .xp-days .xp-spark{display:grid!important;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px!important;height:auto!important;align-items:end}
-& #learning-content .xp-day{display:grid;grid-template-rows:20px 96px 20px;justify-items:center;align-items:end;min-width:0}
-& #learning-content .xp-day>b{color:var(--mgc-ink)!important;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
-& #learning-content .xp-day>i{width:100%;height:max(2px,var(--h))}
-& #learning-content .xp-day>small{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
-& #learning-content .xp-how{padding:24px!important}
-& #learning-content .xp-how table{width:100%;border-collapse:collapse}
-& #learning-content .xp-how :is(th,td){padding:8px 12px!important;border:0!important;border-top:1px solid var(--sp-row-line)!important;background:none!important;color:var(--mgc-ink)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;text-align:left;vertical-align:baseline}
-& #learning-content .xp-how thead th{border-top:0!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
-& #learning-content .xp-how tbody th{font-weight:600!important;white-space:nowrap}
 
 }
 @media (max-width:1099px){html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#sp8):not(#sp9):not(#sp10):not(#sp11):not(#sp12):not(#sp13):not(#sp14):not(#sp15):not(#sp16):not(#sp17) body{
  & #learning-content :is(.dict-home,.ri-pair){grid-template-columns:minmax(0,1fr)!important}
- & #learning-content .ri-stage{grid-template-columns:minmax(0,1fr)!important}
- & #learning-content .xp-growth-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
- & #learning-content .xp-growth-grid>.xp-card:nth-child(n){grid-column:auto;grid-row:auto}
  & #learning-content .lookup-form{flex-wrap:wrap}
 }}
 @media (prefers-reduced-motion:reduce){html body #learning-content :is(.ri-save,.ri-known):active{transform:none!important}}

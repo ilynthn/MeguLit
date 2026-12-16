@@ -36,7 +36,7 @@ test('grammar: next lesson follows the stage order and stats wait for the report
  assert.equal(kicker[1],'01','first lesson of the first stage');
  const firstStage=/<button[^>]*class="gm-stg[^"]*"[^>]*data-gtab="([^"]+)"/.exec(html)[1];
  assert.equal(firstStage,second,'goal stage comes first');
- assert.match(/<button[^>]*class="gm-stg[^"]*"[\s\S]*?<\/button>/.exec(html)[0],/gm-stg-flag">next/,'NEXT sits on stage 01');
+ assert.match(/<button[^>]*class="gm-stg[^"]*"[\s\S]*?<\/button>/.exec(html)[0],/gm-stg-flag" data-flag="next">/,'NEXT sits on stage 01');
  assert.match(g.listHTML({},{locale:'zh',esc,level:'N5'}),/gm-hud-stats wait/);
  assert.doesNotMatch(html,/gm-hud-stats wait/);
 });
