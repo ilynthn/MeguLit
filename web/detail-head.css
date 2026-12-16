@@ -72,6 +72,11 @@
   letter-spacing: .14em;
   color: var(--g-gold, #edb56e);
 }
+/* only the maker's name is set in spaced small caps (Epic, Xbox: the publisher line over the title); the states beside it
+   (引擎, 内嵌已验证, 零延迟翻译) and a book's category are CJK words, which spacing pulls apart */
+.dh-eyebrow > :not(.dh-dev) { letter-spacing: 0; }
+/* the old hero's engine line (detail-tv.css: mono, .35em, !important) does not reach into the head */
+.main[data-kids~="dtv-bg"] .dh-eyebrow > .detail-engine { font-family: var(--mgc-ui, inherit) !important; letter-spacing: 0 !important; }
 .dh-name {
   margin: 0;
   font: 500 clamp(28px, 3.4cqi, 48px) / 1.17 var(--g-serif-ja, serif);
