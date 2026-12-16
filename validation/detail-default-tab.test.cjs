@@ -187,8 +187,9 @@ test('one detail page: a game and a book share the head, the tab bar and the fac
   const game = (await renderGame('', { info: { developer: 'minori' }, engine: 'KiriKiri' })).html;
   /* the game's 技术资料 card is written by its overview tab, which the stand-ins above do not reach: its markup, as game-detail.js writes it */
   const facts = '<div class="detail-overview"><div class="detail-main"><section class="panel"><h2 class="panel-title">作品简介</h2></section></div><aside class="detail-aside"><details class="panel detail-technical" open><summary>技术资料</summary><div class="detail-info-row"><span>游戏引擎</span><span>KiriKiri</span></div><div class="detail-info-row"><span>开发商</span><span>minori</span></div></details></aside></div>';
-  await browser.evaluate(`(() => { window.disposeNovel?.(); const main = document.querySelector('#main'); main.dataset.kids = 'dtv-bg'; main.innerHTML = ${JSON.stringify(game)};
-    main.querySelector('.game-detail-content').innerHTML = ${JSON.stringify(facts)}; return true; })()`);
+  /* #main's data-kids, as web/main-kids.js writes it in the app */
+  await browser.evaluate(`(async () => { window.disposeNovel?.(); const main = document.querySelector('#main'); main.innerHTML = ${JSON.stringify(game)};
+    main.querySelector('.game-detail-content').innerHTML = ${JSON.stringify(facts)}; main.dataset.kids = (await import('/main-kids.js')).kidsOf(main); return true; })()`);
   const gamePage = await browser.evaluate(measure);
   assert.deepEqual(gamePage.parts, book.parts, 'the head is made of the same parts in the same order');
   assert.deepEqual(gamePage.tabs, book.tabs, 'the tab bar is the same component');
