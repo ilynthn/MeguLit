@@ -26,10 +26,20 @@
  }
  window.MeguLitTypewriter?.bindBridge(b);
  // Speaker metadata belongs in LOG; the reading overlay and its character indexes contain only dialogue.
- b.splitDialogue=(src,message)=>({
-  name:message?.hookSpeaker||'',text:String(src||''),
-  ...(message?.hookScriptReading&&message.hookScriptFields?.text===src&&{scriptReading:true})
- });
+ b.splitDialogue=(src,message)=>{
+  const text=String(src||''),name=message?.hookSpeaker||'';
+  if(message?.hookScriptReading&&message.hookScriptFields?.text===src)return {name,text,scriptReading:true};
+  // Older messages carried the label inside the line. An explicit empty
+  // speaker is authoritative, including for narration that ends in a quote.
+  if(!message?.hookScriptReading&&!(message&&'hookSpeaker' in message)){
+   const value=text.trim();
+   const label=/^【([^【】\r\n]{1,40})】\s*([「『][\s\S]*)$/.exec(value)
+    ||/^([^「『（(。、\r\n]{1,12})\r?\n\s*([「『（(][\s\S]*)$/.exec(value)
+    ||/^([^\s「『（(]{1,10})([「『][\s\S]*[」』])$/.exec(value);
+   if(label)return {name:label[1].trim(),text:label[2]};
+  }
+  return {name,text};
+ };
  // Games that put several lines on one page (ISLAND) report per line whether it joins the page (hookPage, from the
  // engine draw hook, a few ms after the text). The page's earlier lines stay above the current one until the game
  // turns the page. A new line waits up to 150 ms for that report so the earlier lines never flash away and back.

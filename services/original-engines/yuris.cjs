@@ -189,7 +189,9 @@ const isYstb=buf=>Buffer.isBuffer(buf)&&buf.length>=4&&buf.toString('latin1',0,4
 function dialogue(lines){
  const who=[];
  const body=lines.map(line=>{const part=message(line);who.push(part?.name||'');return part?.text||line;});
- return {lines:body,...(who.some(Boolean)&&{who})};
+ // The patch and the original identify the same WORD by its complete
+ // spelling. Only the reader uses the separate name and dialogue columns.
+ return {lines:body,...(who.some(Boolean)&&{who,identityProjection:{lines}})};
 }
 const parse=buf=>{
  const data=isYstb(buf)?words(buf):textScript(buf);
@@ -444,7 +446,7 @@ const yuris={
    // In order, not by position: a patch may add a few commands of its own (euphoria: extra POSDATA / voice calls).
    if(scene.anchors.length>=5&&(w.anchors.length>scene.anchors.length*1.5||inOrder(scene.anchors,w.anchors)<scene.anchors.length*.9))return {...scene,skipped:'anchors'};
    const codec=(loader&&w.codec)||defaultCodec;
-   any=true;return {...scene,patched:true,lines:dialogue(w.raw.map(b=>codec.decode(b))).lines};});
+   any=true;return {...scene,patched:true,lines:w.raw.map(b=>codec.decode(b))};});
   return any?list:null;
  },
  _internal:{maiCodec,ypfList,ypfRead,ypfScenes,ystb,words,loaderCodec,codecFor,unpackUpx,amanoPack,moleBox},
