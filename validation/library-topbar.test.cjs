@@ -99,15 +99,15 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const on = await edge.evaluate(learning);
   assert.equal(on.history, true);
   await edge.evaluate("document.querySelector('[data-learning-mode]').click();1");
-  await until(`!${learning}.on && !document.querySelector('[data-learning-mode]').hasAttribute('aria-busy')`, '关掉学习模式');
+  await until(`!${learning}.on && !document.querySelector('[data-learning-mode]').hasAttribute('aria-busy') && !document.querySelector('.titlebar .learning-mode').getAnimations({subtree:true}).length`, '关掉学习模式');
   const off = await edge.evaluate(learning);
   assert.notEqual(off.label, on.label, '关着时字的颜色和开着不同');
   assert.notEqual(off.knob, on.knob, '关着时小开关的点不再是金色');
   assert.notEqual(off.shift, on.shift, '小开关的点回到左边');
   assert.equal(off.history, false, '关掉学习模式后历史收起');
   await edge.evaluate("document.querySelector('[data-learning-mode]').click();1");
-  await until(`${learning}.on && !document.querySelector('[data-learning-mode]').hasAttribute('aria-busy')`, '重新打开学习模式');
-  assert.deepEqual(await edge.evaluate(learning), on, '再打开后和原来一样');
+  /* 颜色和位置有 160ms 过渡：等它停下再比 */
+  await until(`JSON.stringify(${learning})===${JSON.stringify(JSON.stringify(on))}`, '重新打开学习模式，样子和原来一样');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
   await until(libraryCurrent, '回到作品库');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
