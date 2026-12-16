@@ -23,7 +23,7 @@ import {createSeriesLibrary,libraryEntries} from './series-library.js';
 import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from './library-filters.js';
 import {resolveLibraryView} from './library-manage-model.js';
 import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
-import {projectLibraryEntries} from './library-entry-groups.js';
+import {projectLibraryEntries,versionChoices} from './library-entry-groups.js';
 import {bookItem,itemState,stateItem} from './library-items.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
 import {searchTerms,matchesBookSearch} from './book-search.js';
@@ -1741,7 +1741,7 @@ let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
 function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute){
  return renderGamePage({main,id,tab,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
-     onBack,onLaunch:startGame,modal,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack,onLaunch:startGame,modal,versions:versionChoices(model,id,locale),onVersion:next=>{if(!isCurrent())return;if(route==='library')gameDetail(next);else{selectedGameId=next;gameTab='';navigate('game');}},onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(isCurrent())refresh();
      },toast});
 }

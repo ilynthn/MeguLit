@@ -20,7 +20,7 @@ function routeFixture(previewLayout=null){
   matchMedia:()=>({matches:true}),guideVisit:noop,stopShelf:noop,paintGlow:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,home:()=>events.push('paint:home'),
   loading:()=> 'loading',api:noop,invoke:noop,locale:'zh',text:{},esc:String,icon:noop,cover:noop,duration:noop,datetime:noop,relativeTime:noop,number:noop,definitions:noop,
   libraryOnline:null,route:'home',selectedGameId:'',gameTab:'',gameOrigin:'library',navigate:noop,startGame:noop,modal:noop,editGame:noop,removeGame:noop,japaneseRestore:noop,toast:noop,
-  enhanceSelects:noop,dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop,setupMarquees:noop,
+  enhanceSelects:noop,versionChoices:()=>[],dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop,setupMarquees:noop,
   renderGamePage({id,isCurrent}){const d=deferred();pending.set(id,{...d,isCurrent});events.push('start:'+id);return d.promise;}};
  vm.createContext(context);vm.runInContext(routeSource+'\nglobalThis.start=(next,id)=>{route=next;selectedGameId=id;return renderRoute();};',context,{timeout:1000});
  return {events,disposed,pending,start:context.start,openSearch(){context.libraryOnline={close:()=>events.push('close:search')};},finish(id){pending.get(id).resolve(()=>{disposed.push(id);events.push('dispose:'+id);});}};

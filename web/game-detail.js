@@ -50,7 +50,7 @@ function workTagsHTML(work,labels,locale,esc){
  return `<ul class="detail-work-tags" aria-label="${({zh:'类型和题材',ja:'ジャンルと題材',en:'Genres and themes'})[locale]||'类型和题材'}">${tags.map(tag=>`<li data-work-tag="${tag.group}">${esc(tag.name)}</li>`).join('')}${length?`<li data-work-tag="length">${esc(length)}</li>`:''}</ul>`;
 }
 export async function renderGamePage({main,id,tab:startTab='',api,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,onLaunch,onEdit,
- onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,modal}){
+ onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,modal,versions=[],onVersion}){
  ensureStoryStyles();
  /* 2026-11-13 关联单词 / 收录句子 keep their selection, filter and paging across re-renders; GSAP is warmed now so the tab intros start with the markup */
  const collect={words:{},sentences:{},story:{}};let unmount=()=>{};loadGsap().catch(()=>{});
@@ -58,10 +58,13 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   if(!isCurrent())return;const game=data.game,info=data.info,embed=embedStatus(game,locale),hook=embed.label;
  /* 2026-12-14 the shared head (detail-head.js): banner, flip cover, title, one action bar, the compact bar */
  const hw=headWords[locale]||headWords.zh,cnName=chineseNameOf([...(info.names||[]),...(game.aliases||[])],game.title),zeroLabel=w.zeroAction||zeroLatencyLabel(locale);
+ /* a work with several versions: the capsule says which one it starts (GOG Galaxy's 「Play · platform」) */const versionNow=versions.length>1?versions.find(one=>one.current):null;
+ /* 2026-12-16 the versions of this work (web/library-entry-groups.js versionChoices): picked here, the page turns to that version and 启动 starts it */
+ const versionMenu=versions.length>1?`<p class="dh-head">${({zh:'版本',en:'Version',ja:'バージョン'})[locale]||'版本'}</p>${versions.map(one=>`<button type="button" role="menuitemradio" aria-checked="${one.current}" data-version="${esc(one.id)}">${one.current?icon('check'):'<span style="width:20px;flex:none" aria-hidden="true"></span>'}<span class="dh-item-t">${esc(one.label)}</span>${one.last?`<small class="dh-item-n">${({zh:'上次玩的',en:'Last played',ja:'前回プレイ'})[locale]||'上次玩的'}</small>`:''}</button>`).join('')}<div class="dh-sep" role="separator"></div>`:'';
  const inLibrary=!!main.closest?.('.lm-detail'),relocate=inLibrary&&!game.available&&typeof onEdit==='function';
  const locateLabel=({zh:'重新定位',ja:'場所を指定',en:'Locate game'})[locale];
- const launchPrimary={label:relocate?locateLabel:w.launch,at:'',last:game.lastPlayedAt?{label:w.last,value:relativeTime(game.lastPlayedAt)}:null,className:'detail-launch',attrs:relocate?{'data-relocate':true,title:w.missing,'aria-label':locateLabel+' · '+w.missing}:{'data-play':game.id},disabled:!game.available&&!relocate};
- const launchMenu=localeToggleHTML(locale,game.localeMode);
+ const launchPrimary={label:relocate?locateLabel:w.launch,at:versionNow?.label||'',last:game.lastPlayedAt?{label:w.last,value:relativeTime(game.lastPlayedAt)}:null,className:'detail-launch',attrs:relocate?{'data-relocate':true,title:w.missing,'aria-label':locateLabel+' · '+w.missing}:{'data-play':game.id},disabled:!game.available&&!relocate};
+ const launchMenu=versionMenu+localeToggleHTML(locale,game.localeMode);
  const rawLabel=({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale]||'Switch to Japanese';
  const headSettings=`<button type="button" data-edit>${icon('edit')}${w.edit}</button>`;
  const headCover=`<div class="detail-cover tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false"><div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front">${cover(game)}<i class="tv-foil"></i><i class="tv-glare"></i></div><div class="dtv-side dtv-back" aria-hidden="true"><div class="dtv-back-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div></div></div>`;
@@ -122,6 +125,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  mountCnGuide({host:main.querySelector('.dh'),id,api,locale,esc,toast,isCurrent,onChanged:onOriginalChanged,openLanguage:openOriginal,onState:g=>{guideCn=g||null;paintGuide();}});
  bindLocaleToggle(main,{id,api,locale});
  led.onclick=openZero;main.querySelectorAll('[data-language]').forEach(button=>button.onclick=openZero);
+ main.querySelectorAll('[data-version]').forEach(button=>button.onclick=()=>{if(button.getAttribute('aria-checked')!=='true')onVersion?.(button.dataset.version);});
  main.querySelector('[data-edit]').onclick=()=>onEdit(id);
  if(relocate)main.querySelector('[data-relocate]').onclick=()=>onEdit(id);
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');

@@ -25,8 +25,47 @@ export function projectLibraryEntries(model) {
       lastPlayedAt: list.reduce((last, game) => Math.max(last, opened(game)), 0) || null
     });
   }
-  const canonicalId = id => members.get(id)?.[0] ?? id;
+  const entryId = id => members.get(id)?.[0] ?? id;
   const memberIds = id => members.get(id)?.slice() || [id];
+
+  /* 2026-12-16 (owner: 一个游戏有不同版本的时候……左侧这种作品可以下拉收回的抽屉 标注都是什么版本)：
+     同一作品的几个入口（Steam、零售、汉化、恢复日文的原版……）在新版库里只占一行 / 一张卡，versions 按固定顺序列出各个入口。
+     作品归属只认服务端给的 workId（services/game-detail.cjs workIdentity：手选的 VNDB、Steam、The Seed），没有就不合。
+     代表项是最近打开过、还装着的那个版本：点作品就打开它，启动的也是它。各版本的记录、设置和统计仍归各自的 ID。 */
+  const memberships = new Map((model.collections?.memberships || []).map(item => [item.gameId, item]));
+  const seriesName = new Map((model.collections?.series || []).map(one => [one.id, String(one.recognitionKey || '').startsWith('work:') || one.kind === 'versions' ? one.name : '']));
+  const works = new Map();
+  for (const game of games) {
+    const key = !game.isBook && typeof game.workId === 'string' && game.workId.trim();
+    if (!key) continue;
+    if (!works.has(key)) works.set(key, []);
+    works.get(key).push(game);
+  }
+  const leads = new Map(), folded = new Map();
+  for (const [key, list] of works) {
+    if (list.length < 2) continue;
+    list.sort(rank);
+    const lead = [...list].sort((a, b) => Number(!!b.available) - Number(!!a.available) || opened(b) - opened(a) || rank(a, b))[0];
+    const named = new Set(list.map(game => seriesName.get(memberships.get(game.id)?.seriesId) || ''));
+    const counts = new Map();
+    for (const game of list) counts.set(game.title, (counts.get(game.title) || 0) + 1);
+    const title = named.size === 1 && [...named][0] || [...counts].sort((a, b) => b[1] - a[1])[0][0];
+    const aliases = new Set(list.flatMap(game => [game.title, ...(game.aliases || [])]));
+    aliases.delete(title);
+    const sum = field => list.reduce((total, game) => total + (game[field] || 0), 0);
+    const versions = list.map(game => ({ ...game, versionEdition: memberships.get(game.id)?.edition || '', versionLanguage: memberships.get(game.id)?.language || '' }));
+    for (const game of list) leads.set(game.id, lead.id);
+    folded.set(lead.id, {
+      ...lead, title, aliases: [...aliases], versions, readingSeconds: sum('readingSeconds'), characters: sum('characters'), learnedWords: sum('learnedWords'),
+      lastPlayedAt: list.reduce((last, game) => Math.max(last, game.lastPlayedAt || 0), 0) || null, workKey: key
+    });
+  }
+  if (leads.size) {
+    const kept = games.filter(game => !leads.has(game.id) || leads.get(game.id) === game.id).map(game => folded.get(game.id) || game);
+    games.splice(0, games.length, ...kept);
+  }
+  const canonicalId = id => leads.get(entryId(id)) ?? entryId(id);
+  const workOf = id => folded.get(canonicalId(id)) || null;
 
   /* 同一入口在系列里也只算一次，优先保留代表项所属的系列。原有系列关系原样留给旧库和编辑页。 */
   let collections = model.collections;
@@ -64,5 +103,50 @@ export function projectLibraryEntries(model) {
       if (edition) games[index] = { ...game, title: game.title + ' · ' + edition, aliases: [...(game.aliases || []), game.title] };
     });
   }
-  return { model: { ...model, games, collections }, canonicalId, memberIds };
+  return { model: { ...model, games, collections }, canonicalId, memberIds, entryId, workOf };
+}
+
+/* 版本名：先用 The Seed / 适配记下的发行版名，再用合集里给这个入口记的版本（library-dedupe.cjs 自动写的「Steam版 · 2003」或用户改的），
+   再用扫描记下的版本号；都没有或重名时，按几个版本之间真正不同的地方起名：内容语言、来源、安装文件夹、转区启动。 */
+const VERSION_WORDS = {
+  zh: { steam: 'Steam 版', hd: 'HD 版', zh: '中文版', ja: '日文原版', restored: '恢复日文后的原版', local: '本地安装', manual: '手动添加', locale: '转区启动', direct: '直接启动', nth: n => `版本 ${n}` },
+  en: { steam: 'Steam', hd: 'HD', zh: 'Chinese', ja: 'Japanese original', restored: 'Restored Japanese original', local: 'Local install', manual: 'Added by hand', locale: 'Japanese locale', direct: 'Default locale', nth: n => `Version ${n}` },
+  ja: { steam: 'Steam 版', hd: 'HD 版', zh: '中国語版', ja: '日本語版', restored: '日本語に戻した原版', local: 'ローカル', manual: '手動で追加', locale: '日本語ロケール', direct: '通常起動', nth: n => `バージョン ${n}` }
+};
+/* library-dedupe.cjs 自动写进合集的几个词，按界面语言换说法；年份、版本号和用户自己写的原样显示 */
+const DEDUPE_WORDS = { 'Steam版': 'steam', 'HD版': 'hd', '中文版': 'zh' };
+const releaseName = (text, w) => {
+  const clean = String(text || '').replace(/\bWindows\s*/g, '').replace(/^Steam(?:\s+\d+)?/, 'Steam').replace(/\s+/g, ' ').trim();
+  return clean === 'Steam' ? w.steam : clean;
+};
+const editionName = (text, w) => String(text || '').split(' · ').map(part => DEDUPE_WORDS[part.trim()] ? w[DEDUPE_WORDS[part.trim()]] : part.trim()).filter(Boolean).join(' · ');
+const folderOf = game => String(game.executable || '').split(/[\\/]+/).slice(-2, -1)[0] || '';
+const DIMENSIONS = [
+  (game, w) => game.restoredJapanese ? w.restored : w[game.contentLanguage || game.versionLanguage] || '',
+  (game, w) => game.source === 'steam' ? w.steam : game.source === 'manual' ? w.manual : w.local,
+  game => folderOf(game),
+  (game, w) => game.localeMode === 'japanese' ? w.locale : w.direct
+];
+export function versionNames(versions, locale = 'zh') {
+  const w = VERSION_WORDS[locale] || VERSION_WORDS.zh;
+  /* library-dedupe.cjs 认不出区别时把安装文件夹名记成版本，那不算版本名：交给下面按语言、来源起名，文件夹名留到最后 */
+  const names = versions.map(game => releaseName(game.release, w) || (game.versionEdition !== folderOf(game) && editionName(game.versionEdition, w)) || String(game.edition || '').trim());
+  const clash = () => names.map((name, index) => !name || names.indexOf(name) !== index || names.lastIndexOf(name) !== index);
+  for (const dimension of DIMENSIONS) {
+    const need = clash();
+    if (!need.some(Boolean)) break;
+    const values = versions.map(game => dimension(game, w));
+    if (new Set(values.filter((_, index) => need[index])).size < 2 && new Set(values).size < 2) continue;
+    values.forEach((value, index) => { if (need[index] && value && !names[index].includes(value)) names[index] = names[index] ? names[index] + ' · ' + value : value; });
+  }
+  const left = clash();
+  return names.map((name, index) => left[index] ? (name ? name + ' · ' : '') + w.nth(index + 1) : name);
+}
+
+/* 详情页启动下拉里的版本：这一项所在作品的各个版本，current 是正在看的那个，last 是作品默认打开的（最近玩过的）那个。只有一个版本时是空表 */
+export function versionChoices(model, id, locale = 'zh') {
+  const view = projectLibraryEntries(model), work = view.workOf(id);
+  if (!work) return [];
+  const names = versionNames(work.versions, locale), current = view.entryId(id);
+  return work.versions.map((game, index) => ({ id: game.id, label: names[index], current: game.id === current, last: game.id === work.id && !!game.lastPlayedAt }));
 }
