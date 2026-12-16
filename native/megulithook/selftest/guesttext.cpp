@@ -294,7 +294,7 @@ int main()
   }
 
   {
-    // a speaker name the same call draws beside the line: no stream reads it, it is hidden and put back with the line
+    // The setter has separate arguments. Test the actual name switch on the process control file.
     Guest names;
     const std::wstring line = L"ヤッベー…… これマジでカッコイイじゃん！", who = L"風真 玲太";
     Session session;
@@ -305,7 +305,9 @@ int main()
     {
       Terminated(p, Utf16, text), Terminated(q, Utf16, name);
       session.Read(1, 0x817e7da8, 0, text, got);
-      session.Beside(1, 0x817e7da8, name);
+      Bytes actor;
+      session.Beside(1, 0x817e7da8, name, &actor);
+      Check(got == rawLine && actor == rawWho, "name: the reader receives only the dialogue and separate metadata");
       if (dropped)
         return session.Dropped(1, 0x817e7da8);
       session.Sent(1, 0x817e7da8, Wide(got.data(), got.size(), Utf16));
@@ -313,6 +315,20 @@ int main()
         session.Answer(1, 0x817e7da8, *answer);
     };
     std::wstring hidden = Hide(line);
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring folder = std::wstring(tmp) + L"MeguLit";
+    CreateDirectoryW(folder.c_str(), nullptr);
+    folder += L"\\draw";
+    CreateDirectoryW(folder.c_str(), nullptr);
+    auto file = folder + L"\\" + std::to_wstring(GetCurrentProcessId()) + L".txt";
+    hit(&hidden);
+    Check(Now(p, Utf16) == hidden && Now(q, Utf16) == who, "name: no request leaves the game plate visible");
+    FILE *ctrl = nullptr;
+    if (_wfopen_s(&ctrl, file.c_str(), L"wbx") != 0) return 1;
+    const wchar_t on[] = L"\ufeff#cfg roles=0 embed=0 zh=0\r\n#names\r\n";
+    fwrite(on, sizeof(wchar_t), _countof(on) - 1, ctrl);
+    fclose(ctrl);
     hit(&hidden);
     Check(Now(p, Utf16) == hidden && Now(q, Utf16) == L"　　 　　" && names.Intact(0x100, rawWho.size(), 2), "name: hidden with the line, its blank kept, same length");
     hit(nullptr, true);
@@ -322,6 +338,9 @@ int main()
     std::wstring marked = Hide(line, true);
     hit(&marked);
     Check(Now(q, Utf16) == L"・・ ・・", "name: marks mode marks the name too");
+    DeleteFileW(file.c_str());
+    hit(&hidden);
+    Check(Now(p, Utf16) == hidden && Now(q, Utf16) == who, "name: disabling replacement returns the plate while dialogue stays hidden");
   }
 
   {

@@ -647,7 +647,7 @@ namespace
         return true;
     }
     /* MeguLit: the speaker's name. LunaHook's note on the 1.0.0 setter YuzuGuestText.h lists is "name (x1) + dialogue (x2)": the
-       same call draws the name, and no hook reads it, so it is hidden with the line. It must be a System.String like the line (the
+       same call draws the name. The name switch is applied in Session::Beside. It must be a System.String like the line (the
        same class pointer) and short. */
     bool GuestBeside(hook_context *context, HookParam *hp, const MeguLitGuest::Span &line, MeguLitGuest::Span &beside)
     {

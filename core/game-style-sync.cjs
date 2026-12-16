@@ -85,7 +85,7 @@ class GameStyleSync{
  replay(){this.status('profile',{gameStyleProfile:this.profile?.prefs||{},gameStyleEffectivePrefs:this.effective(this.profile),gameStylePositionMap:this.positionMap()});}
  // Measuring only runs during a calibration (the original is shown for it); between calibrations nothing is scanned.
  observe(source,read,engine='',line={}){this.sourceEngine=engine;if(!source?.trim())return;
-  const speaker=line.hookSpeaker||speakerColors.nameIn(source);
+  const speaker=line.hookSpeaker||line.hookColorSpeaker;
   const span=line.hookSourceColors?.find(s=>s.end-s.start>=source.length*.7);
   this.inkColor=line.hookScriptColor||span?.color||this.speakerTable()?.seen?.[speaker]||'';
   if(source===this.source)return;this.source=source.slice(0,4000);this.sourceRead=read===true;this.generation++;this.waitNext=false;if(this.calibrating&&(this.sessionMisses||0)<SESSION_MISSES)this.request(true);}

@@ -301,8 +301,17 @@ class ScriptLineSync {
   // A selected text stream may deliver several widgets in one packet.
   // Keep an authored multiline sentence whole. Only separate widgets
   // identified by this script, never infer names from quotes or length.
-  readingPacket(text) {
-    if (typeof text!=='string' || !text.includes('\n')) return null;
+  readingPacket(text, speakersOnly=false) {
+    if (typeof text!=='string') return null;
+    // Some transports concatenate the label and the utterance. A quote
+    // alone is never evidence. A literal script row takes precedence.
+    if (!text.includes('\n')) {
+      const at=text.search(/[「『（(]/u);
+      if (at<=0 || this.byText.has(key(text))) return null;
+      const speaker=text.slice(0,at).trim(),source=text.slice(at);
+      const row=this.find(source,true)?.row;
+      return hasActor(row) && speaker===row.speaker && source===row.text ? {source,labels:[]} : null;
+    }
     const whole=key(text), authored=this.byText.get(whole)?.filter(c=>isBody(c.row));
     // Preserve authored line breaks. Joining a name and a line can also
     // collide with an unrelated single-line sentence from a different actor.
@@ -310,6 +319,9 @@ class ScriptLineSync {
     if (literal?.some(t=>t.includes('\n'))) return null;
     const lines=text.split(/\r?\n/).filter(s=>s.trim());
     if (lines.length<2) return null;
+    // Ordinary script matching may remove a confirmed name, never consume
+    // a menu or advance a choice group as a side effect.
+    if (speakersOnly && lines.some(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'))) return null;
     // A name plus a line may also be an alias. Never split a button pair.
     const buttons=lines.every(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'));
     if (lines.length===2 && !buttons) {
@@ -318,7 +330,9 @@ class ScriptLineSync {
         const source=lines.find(line=>line!==names[0]);
         const speaker=names[0];
         const named=!literal?.length && this.namedRepeat(source,speaker);
-        if (named) return {source,labels:[],named};
+        // Only script reading can select a recording by name. Ordinary
+        // matching still knows who spoke, but has no confirmed row or cue.
+        if (named) return speakersOnly ? {source,labels:[],conflict:speaker} : {source,labels:[],named};
         if (this.conflictingTake(source,speaker,literal?.length?text:source))
           return {source,labels:[],conflict:speaker};
       }
@@ -341,10 +355,13 @@ class ScriptLineSync {
     // itself to confirm which name belongs to this packet.
     if (body.length>1) for (const i of [0,body.length-1]) {
       const name=key(body[i]);
-      if (!this.byText.get(name)?.some(c=>c.row.kind==='speaker-name')) continue;
+      const tagged=this.byText.get(name)?.some(c=>c.row.kind==='speaker-name');
       const source=(i===0?body.slice(1):body.slice(0,-1)).join('\n');
+      if (!tagged && !this.byText.has(key(source))) continue;
       const row=this.find(source,true)?.row;
-      if (isBody(row)&&key(row.speaker)===name) return {source,labels};
+      // Some scripts store only the actor column on an utterance.
+      if (tagged ? isBody(row)&&key(row.speaker)===name :
+          hasActor(row)&&row.speaker===body[i]&&row.text===source) return {source,labels};
     }
     if (body.length===lines.length) return null;
     const source=body.join('\n');

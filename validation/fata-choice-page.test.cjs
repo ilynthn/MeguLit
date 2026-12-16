@@ -20,7 +20,7 @@ const js=t=>t.replace(/typeof rs!='Object'/g,"(rs===null||typeof rs!=='object')"
 
 function rig(frames){
  const st={cfg:{roles:0,embed:0,...(frames?{choiceFrames:frames.map(f=>new RegExp(f))}:{})},screen:()=>[800,600],kag:{historyWriteEnabled:true},link:0,choiceDraws:0,hid:0};
- new Function('st',js(fn('st.choicePage=function(P)'))+';'+js(fn('st.uiDraw=function(ll)'))+';')(st);
+ new Function('st',js(fn('st.nameLayer=function(P,sh)'))+';'+js(fn('st.choicePage=function(P)'))+';'+js(fn('st.uiDraw=function(ll)'))+';')(st);
  /* the drawText wrapper's decision as script.inc writes it: only '' is hidden */
  const draw=layer=>{const ui=st.uiDraw({parent:layer});if(ui==='link')st.link++;else if(ui==='choice')st.choiceDraws++;const hidden=ui==='';if(hidden)st.hid++;return hidden;};
  return {st,draw};
@@ -80,12 +80,12 @@ test('wiring: the key, the seed, the control file, the script',()=>{
 
 test('drawSync starts the choice control channel only with a game pid and keeps unrelated switches independent',()=>{
  const P=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
- const exercise=(profile,pid,kemcoSprites=false)=>{
+ const exercise=(profile,pid,kemcoSprites=false,expected=profile)=>{
   const calls=[],h=Object.create(HookNative.prototype);
   Object.assign(h,{profile,gamePid:()=>pid,ensureEngineDraw:id=>calls.push(['ensure',id]),
    engineDraw:{setProfile:p=>calls.push(['profile',p])},textPath:{drawConfig:c=>calls.push(['config',c])}});
   h.drawSync();
-  assert.deepEqual(calls[0],['config',{...ED.settings(profile),kemcoSprites}],'the text path receives the actual profile settings');
+  assert.deepEqual(calls[0],['config',{...ED.settings(expected),kemcoSprites}],'the text path receives only permitted roles, including both non-name roles of embedAll');
   return calls.slice(1);
  };
  const off=P.profileFor({}),fata=P.profileFor({exe:'E:/GAL/海市蜃楼之馆/fata_jp.exe',engine:'KiriKiri'});
@@ -96,7 +96,8 @@ test('drawSync starts the choice control channel only with a game pid and keeps 
  assert.deepEqual(exercise(kemco,4321,true),[['profile',kemco]],'the Unity switch is passed to the text path independently');
  for(const [section,key] of [['draw','roles'],['draw','embedAll'],['draw','advhdInput'],['draw','cmvsInput'],['draw','fvpInput'],['page','reportClear']]){
   const p=JSON.parse(JSON.stringify(off));p[section]={...p[section],[key]:true};
-  assert.deepEqual(exercise(p,4321),[['ensure',4321]],section+'.'+key+' independently starts its channel');
-  assert.deepEqual(exercise(p,0),[['profile',p]],section+'.'+key+' still requires a game pid');
+  const sent=key==='embedAll'?{...p,draw:{...p.draw,embedAll:false,renpyChoiceHide:true,renpyBacklog:true}}:p;
+  assert.deepEqual(exercise(p,4321,false,sent),[['ensure',4321]],section+'.'+key+' independently starts its channel');
+  assert.deepEqual(exercise(p,0,false,sent),[['profile',sent]],section+'.'+key+' still requires a game pid');
  }
 });

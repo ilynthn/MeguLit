@@ -38,9 +38,8 @@
    if(!plausibleMap(next))return;map=next;if(options.persist!==false)send({type:'textPosMapSave',map:next,key:b.gameProfileKey?.()});repaint();return next;}
  };
  window.__megulitTextPosition=api;
- /* 2026-11-29 speaker plate (群友: 人名也会被隐藏, 很多游戏都这样): while the game's text is hidden and the engine does not declare that its
-    hide keeps the game's name plate (core HookNative.speakerPlate / keepsName, profile hide.nameChannel), the reader shows the speaker it
-    knows just above its own line, in the line's colour (the speaker's colour from 分角色 or the game). Placed on its own (fixed): the
+ /* Only the source knows whether it hid a name together with its line or the user requested replacement.
+    On hookSpeakerPlate the reader shows the speaker just above the line, in the line's colour (the speaker's colour from 分角色 or the game). Placed on its own (fixed): the
     line's size and place never move for it; read mode, a hidden reader line, a line without a speaker and a closed game remove it. */
  let plateOn=false,plateTries=0,plateTimer=0;
  /* fixed to the screen at the first row of the line on screen (the hook reader window is a full-screen frame in the placed and page
@@ -78,6 +77,7 @@
    scriptText=body ? body.replace(/[\s\u200b\ufeff]/gu,'') : '';
    b.textPlaceLayoutChanged?.();
   }
+  if('hookSource' in m)inlineColorSpeaker=m.hookColorSpeaker||'';
   /* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';useSpeakerColors=m.hookUseSpeakerColors===true;lineInk=useSpeakerColors?speakerSpan(m.hookSourceColors,m.hookSource):null;lineScript=typeof m.hookScriptColor==='string'&&/^#[0-9a-f]{6}$/i.test(m.hookScriptColor)?m.hookScriptColor:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}else if(useSpeakerColors&&m.hookColorSequence!=null&&m.hookColorSequence===colorSequence&&Array.isArray(m.hookSourceColors)){lineInk=speakerSpan(m.hookSourceColors,colorSource);if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string'){readState='';if(m.hookSourceRead===null)document.body.classList.remove('megulit-line-read');}
   /* the engine named the state of the sentence already on screen (no new source with it): paint it again under that state */
   if(typeof m.hookSourceRead==='boolean'&&m.hookSourceReadOrigin==='engine'&&typeof m.hookSource!=='string'&&colorSource)repaintCurrent();if(m.type==='gameClosed'){api.resetSession('');}else if(m.hookSource===null||typeof m.hookSource==='string'&&!m.hookSource.trim())b.lineColorReset?.();else if(typeof m.hookSource==='string')b.lineColorFor?.(m.hookSource,m.hookSequence);else if(m.gameStarted||m.gameProcessId){const old=identity.split('|'),next=String(m.gameProcessId||old[0]||'')+'|'+String(m.gameStarted||old[1]||'');if(identity&&next!==identity)api.resetSession(next);identity=next;}
@@ -113,7 +113,7 @@
  /* Read styles: every sentence is painted from its own evidence (the engine's draw call, else the game's pixels: fill, opacity,
     outline). A sentence with none takes the last reliable sample of the same engine-reported read state, never the other state's
     and never a guess; with no state or no sample the saved colours apply. Furigana reads the same variables. */
- const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null;
+ const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',inlineColorSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null;
  /* 2026-12-01 制服カノジョ3（制服女友3）: an engine that colours its lines by speaker (hookUseSpeakerColors: Utage's character table) sends
     the speaker's colour as one inline span over the line (the same span hook-reader.js paints on the glyphs, with the outline the
     contrast check gave it); the 70% rule is core game-style-sync observe's for a line's ink */
@@ -141,7 +141,7 @@
      Not through lineColor: a dark speaker colour (実桜 #003c3c) is the fill here, never an outline, and the glyphs show it with
      the contrast outline in its span. */
   if(useSpeakerColors&&lineInk&&!mineAll&&!readFirst&&!color&&!style&&p.autoGameStyle!==false)paint={color:lineInk.color.toLowerCase(),edge:lineInk.edge||'',sampled:true};
-  const who=text&&(String(lineSpeaker||'').trim()||window.MeguLitSpeakerColors?.nameIn(text));
+  const who=text&&String(lineSpeaker||inlineColorSpeaker||'').trim();
   if(who){
    /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
    if(useSpeakerColors&&lineInk)b.speakerColorsLearn?.(who,lineInk.color);

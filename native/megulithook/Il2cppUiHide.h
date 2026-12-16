@@ -3,7 +3,7 @@
 // MeguLit 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP 32-bit, Utage): hiding a uGUI dialogue without touching its text.
 // When this game's diff turns draw.unityUiHide on (control file %TEMP%\MeguLit\draw\<pid>.txt, "#cfg ... unityUiHide=1",
 // core/engine-draw.cjs), the UnityEngine.UI.Text.set_text stream the bridge switched on for replacement is not written
-// back. Instead the component's CanvasRenderer, and that of the name plate in the same message window, draws nothing: alpha 0
+// back. Instead the component's CanvasRenderer draws nothing (the name plate only with unityNameHide): alpha 0
 // (CanvasRenderer.SetAlpha), or culled (CanvasRenderer.cull) where the build stripped the alpha calls (星空列车 keeps only cull).
 // The value each renderer had is kept and given back when the bridge switches the stream off, the host goes away, or the hook
 // is detached. Main thread: the set_text hook (UnityEngine.cpp) and one hook on UnityEngine.UI.CanvasUpdateRegistry.PerformUpdate,
@@ -437,7 +437,7 @@ namespace Il2cppUiHide
     Start(installFrame, installOwners);
   }
   static bool Enabled() { return A.invoke && On; }
-  // the name plates are watched for either hide: the renderer hide of the line takes them with it, the name hide alone as well
+  // Track both components even for body-only hiding. A shared setter can report the name on the dialogue stream.
   static bool Names() { return A.invoke && (On || NameOn); }
   // which runtime call of UnityRoles::Met raised, logged once (2026-12-08 live: 制服カノジョ3, Mono, raised on every owner)
   static void MetWhy(void *owner, int row)
@@ -737,6 +737,7 @@ namespace Il2cppUiHide
         Seen.push_back({component, name, ThreadParam{}, false, false, false, ++Order, Epoch, owner});
       }
     known:
+      if (!NameOn) return;
       for (auto &p : Seen)
       {
         if (p.component != component || !p.name) continue;
@@ -773,11 +774,13 @@ namespace Il2cppUiHide
   {
     __try
     {
+      for (const auto &p : Seen) if (p.component == component && p.name) return;
       if (!HaveStream) Msg::Log("ToMe_UIHIDE stream on");
       Stream = tp; HaveStream = true;
       for (auto &p : Seen) if (p.component == component) p.hidden = true;
       ResetEvent(Restored);
       HideOne(component, false);
+      if (!NameOn) return;
       for (auto &p : Seen) if (p.name && p.component != component && SameWindow(component, p.component)) HideOne(p.component, true, component);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -821,6 +824,7 @@ namespace Il2cppUiHide
   // written back: the game set a new text on the line of this name plate and the bridge left it as the game drew it
   static bool LineLeft(const Hidden &h)
   {
+    if (h.name && !NameOn) return true;
     if (On || !h.name || !h.line) return false;
     for (auto &p : Seen) if (p.component == h.line) return !p.hidden;
     return false;
