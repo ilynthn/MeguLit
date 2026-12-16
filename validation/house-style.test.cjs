@@ -77,6 +77,14 @@ test('settings, tools and about follow the library: two flush columns, one type 
  checkPills(buttons,'settings');assert.ok(buttons.length>=8,'settings buttons were measured');
  assert.ok(segments.length>=1,'a segmented control was measured');
  for(const s of segments)assert.match(s.img,/gradient/,`${s.section} 「${s.t}」 is the warm glass pill, not a solid block: ${s.bg} ${s.img}`);
+ /* the local model list's 推荐 tag sits after the model's name in its own row (it used to float to the top edge of the row, cut off) */
+ await evaluate(`(()=>{document.querySelector('.settings-nav [data-section=translation]').click();return 1;})()`);await sleep(700);
+ const tag=await evaluate(`(()=>{const host=document.querySelector('.settings-content .lm-row')?.parentElement||document.querySelector('.settings-content');const row=document.createElement('div');row.className='lm-row';
+  row.innerHTML='<div class="lm-main"><b class="lm-name">GalTransl v4 4B</b><span class="lm-badge" data-kind="gold">推荐</span></div>';host.prepend(row);
+  const r=row.getBoundingClientRect(),n=row.querySelector('.lm-name').getBoundingClientRect(),b=row.querySelector('.lm-badge').getBoundingClientRect(),fs=getComputedStyle(row.querySelector('.lm-badge')).fontSize;row.remove();
+  return {row:[r.top,r.bottom],name:n.right,tag:[b.left,b.top,b.bottom],fs};})()`);
+ assert.ok(tag.tag[1]>=tag.row[0]&&tag.tag[2]<=tag.row[1]&&tag.tag[0]>=tag.name,`推荐 sits inside its row after the name: ${JSON.stringify(tag)}`);
+ assert.equal(tag.fs,'12px','the model tags are the 12px note size');
  /* the settings content scrolls under the wheel */
  await evaluate(`(()=>{document.querySelector('.settings-nav [data-section=general]').click();return 1;})()`);await sleep(700);
  await wheel(900,600);

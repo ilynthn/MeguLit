@@ -78,6 +78,9 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
  background:var(--hs-card)!important;box-shadow:inset 0 0 0 1px var(--hs-line)!important;border:0!important;border-radius:8px!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
 }
 & .main[data-route=settings] .settings-content :is(.model-download,.context-view,.memory-view,.veil-pages,.sc-tile,.sc-nav-row,.sc-stage,.ap-preview,.hb-preview,.ns-row,.pv-mode,.pv-face,.pv-lookcard,.veil-preset,.tr-card){border-radius:8px!important}
+/* the model list's 推荐 / 显存 tags: .lm-badge is also the library cover's corner badge (position:absolute there), so in a
+   settings row it floated to the row's top edge, half cut off; here it is an inline 12px tag in its row */
+& .main[data-route=settings] .settings-content :is(.lm-badge,.lm-fit,.lm-now){position:static!important;padding:0 8px!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
 /* the page head: title 22, lede 14 */
 & .main[data-route=settings] .settings-content .sc-page-head{padding-bottom:16px!important;margin-bottom:24px!important;border-bottom:1px solid var(--hs-line)!important}
 & .main[data-route=settings] .settings-content .sc-page-title{font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
@@ -106,10 +109,10 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 
 /* ---------- buttons: the library's glass pill, one size ---------- */
 & .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]) :is(button.secondary,.text-button,.guide-chip,.mg-btn,.mg-btn-text,.tk-go,.tk-faq,.lm-btn,.lm-more,.tr-more,.rpk-act,.hb-capsule,.megu-hotkeys-small,.about-update,.daily-refresh):not(.icon-button):not(.mg-btn-icon):not(.switch):not(.select-trigger){
- min-height:32px!important;height:32px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:30px!important;
+ min-height:32px!important;height:32px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:var(--lh-note)!important;
 }
 & .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]) :is(button.primary,.mg-btn-primary):not(.titlebar *){
- min-height:36px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:34px!important;
+ min-height:36px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:var(--lh-note)!important;
 }
 
 /* ---------- tools ---------- */
