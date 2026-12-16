@@ -137,6 +137,7 @@ test('新版作品库：左栏同一作品一行带版本数，抽屉列出版�
   await click('[data-version="zh-v"]');
   await until(`document.querySelector('.detail-launch[data-play]')?.dataset.play==='zh-v'`, '换到中文版');
   assert.equal(await evaluate(`document.querySelector('[data-version="zh-v"]').getAttribute('aria-checked')`), 'true');
+  assert.equal(await evaluate(`document.querySelector('.detail-launch .dh-at')?.dataset.at`), '中文版', '启动按钮写出当前版本');
   await click('.detail-launch[data-play]');
   await until('window.__launched.length===1', '启动');
   assert.deepEqual(await launched(), ['zh-v']);
