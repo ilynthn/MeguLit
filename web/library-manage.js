@@ -25,6 +25,7 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 
 const W = {
   zh: {
+    home: "主页",
     editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
@@ -51,6 +52,7 @@ const W = {
     appliedFilters: '已选条件', findShort: '搜索', listJoin: '、',
   },
   en: {
+    home: "Home",
     editions: { new: 'New library', old: 'Classic library' },
     anyOf: { language: 'Any language' }, any: 'Any', pickCount: count => `${count} selected`, pickClear: 'Clear',
     range: { from: 'From', to: 'To', placeholder: 'YYYY-MM', fromLabel: 'Earliest release month', toLabel: 'Latest release month', hint: 'Type a month like 2015-04, or just a year', presets: 'Common ranges' },
@@ -77,6 +79,7 @@ const W = {
     appliedFilters: 'Active filters', findShort: 'Search', listJoin: ', ',
   },
   ja: {
+    home: "ホーム",
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
     anyOf: { language: 'すべての言語' }, any: '指定なし', pickCount: count => `${count} 件選択中`, pickClear: 'クリア',
     range: { from: '開始', to: '終了', placeholder: '年-月', fromLabel: '発売年月（開始）', toLabel: '発売年月（終了）', hint: '2015-04 のように入力（年だけでも可）', presets: 'よく使う期間' },
@@ -470,6 +473,7 @@ export function createManageView(env) {
       previous.get(id).push(img);
     }
     host.innerHTML = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
+      + `<button type="button" class="lm-home" data-library-home${!showingDetail && !query && !opened ? ' aria-current="page"' : ''}><span>${esc(w.home)}</span></button>`
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu"><span>${esc(typeLabel)}</span>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.side, 18)}</button></div>`
@@ -642,7 +646,7 @@ export function createManageView(env) {
   }
 
   function restoreFocus(host, data) {
-    const pick = data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
+    const pick = 'libraryHome' in data ? '[data-library-home]' : data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
       : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.range ? `[data-range="${CSS.escape(data.range)}"]` : data.rangePreset !== undefined ? `[data-range-preset="${CSS.escape(data.rangePreset)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]` : data.openBook ? `.lm-list [data-open-book="${CSS.escape(data.openBook)}"]`
       : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
     const node = pick && host.querySelector(pick);
@@ -706,6 +710,19 @@ export function createManageView(env) {
       if (data.openSeries) { remember(); env.onOpenSeries(data.openSeries); return; }
       if (data.openStack) { openIn(host, { kind: 'stack', id: data.openStack }); return; }
       if (data.openFolder) { openIn(host, opened?.id === data.openFolder ? null : { kind: 'folder', id: data.openFolder }); return; }
+      if ('libraryHome' in data) {
+        opened = null;
+        picked.clear();
+        scrolls.main = scrolls.local = 0;
+        const search = document.getElementById('game-search');
+        if (search?.value) {
+          search.value = '';
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        select(host, null);
+        host.querySelector('[data-library-home]')?.focus({ preventScroll: true });
+        return;
+      }
       if ('openedClear' in data) { openIn(host, null); return; }
       if (data.folderMenu) { const id = data.folderMenu; anchoredMenu(`[data-folder-menu="${CSS.escape(id)}"]`, anchor => folderMenu(host, anchor, id), target); return; }
       if ('editCancel' in data) { const id = editing?.id; editing = null; render(host); host.querySelector(id ? `[data-folder-menu="${CSS.escape(id)}"]` : '[data-add]')?.focus(); return; }

@@ -162,7 +162,7 @@ export async function mountNovel(main, ctx) {
   /* A book or a 发现 result opened inside this page is a step in the title bar's ‹ › (web/page-nav.js): the detail page has no
      back button of its own since 2026-12-16 (owner: 「我们顶部导航左上角都有返回了 要这个干啥啊」). */
   let navReplay = false;
-  const stopNav = pageNav.listen(state => {
+  const stopNav = ctx.inLibrary ? () => {} : pageNav.listen(state => {
     if (!aliveNow() || reading) return false;
     if (state?.found != null && state.pick) { if (discoveredBook?.index !== state.found) openFound(state.pick, state.found, false); return true; }
     if (discoveredBook && state?.found == null) { leaveDiscoveryDetail(); return true; }
@@ -1333,7 +1333,7 @@ export async function mountNovel(main, ctx) {
         shelf = null;
         bookId = '';
         toast(w.removed);
-        paint();
+        if (ctx.onRemoved) ctx.onRemoved(); else paint();
       } catch (error) {
         removeButton.disabled = false;
         toast(String(error?.message || error));
@@ -1834,7 +1834,8 @@ export async function mountNovel(main, ctx) {
     readerOpen = true;
     const target = reading;
     const detailView = bodyEl.querySelector('.nv-detail');
-    const detailScroll = main.scrollTop;
+    const scroller = main.closest('.lm-main') || main;
+    const detailScroll = scroller.scrollTop;
     let detailRestored = false;
     let bookOpening;
     const cover = detailView?.querySelector('.nv-detail-cover :is(img, .nv-spine)');
@@ -2010,7 +2011,7 @@ export async function mountNovel(main, ctx) {
       page.style.display = '';
       if (!readerSuspended && !detailRestored) {
         setReadingLayout(false);
-        main.scrollTop = detailScroll;
+        scroller.scrollTop = detailScroll;
         detailRestored = true;
       }
     }
@@ -2154,7 +2155,7 @@ export async function mountNovel(main, ctx) {
 
   /* 统一库「添加」菜单的导入书 / 找书直接打开这两页（app.js 的 novel/local、novel/discover） */
   /* ‹ › onto a step of this page while another page was showing: open the view that step was (web/page-nav.js) */
-  const resumed = pageNav.take()?.state;
+  const resumed = ctx.inLibrary ? null : pageNav.take()?.state;
   if (resumed?.found != null && resumed.pick) openFound(resumed.pick, resumed.found, false);
   else if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
   else { if (typeof resumed?.book === 'string') bookId = resumed.book; paint(); }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { placeWorkPanel } from './detail-head.js';
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { bindReception, receptionHTML } from './game-reception.js';
 import { bindPairing, pairingMenu } from './novel-pairing.js';
@@ -160,6 +161,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     sidebar.innerHTML = `<div class="detail-overview nv-detail-overview${aside ? '' : ' is-single'}"><div class="detail-main" data-nv-overview>${
       synopsisHTML({ locale, esc, title: esc(t.synopsis), actions: false })}</div>${
       aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.publication)}</summary>${aside}</details></aside>` : ''}</div>`;
+    if (detail.closest('.lm-detail')) placeWorkPanel(detail, sidebar.firstElementChild, () => api('book_records',{id:book.id}));
     const overview = sidebar.querySelector('[data-nv-overview]');
     const synopsis = overview.querySelector('.synopsis-panel');
     synopsis.classList.add(expanded ? 'is-expanded' : 'is-collapsed');
