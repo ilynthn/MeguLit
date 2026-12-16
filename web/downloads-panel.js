@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-12-12 下载 (approved by the maintainer): one panel for every download — games (remote_game_library), Japanese data (jp_fetch_*)
-   and the bookshelf (novel_downloads) — opened from a top-bar entry that shows a small progress ring while something runs.
+   and the bookshelf (novel_downloads) — opened from the bottom centre (the library's 管理下载, elsewhere a pill while something runs).
    Every task draws with the same progress row (steps: 排队 · 下载 · 校验 · 解压 · 部署 · 完成 / 失败, speed and time left, the
    volume being unpacked) and fails with the same error box (a cause in plain words and buttons that fix it; an unknown cause
    asks for the log package). On top sits one search for games, novels and comics; game results are grouped by work, each
@@ -20,7 +20,10 @@ const WORDS = {
       CORRUPT:['文件损坏','下载的文件和来源对不上。重试，或者换一个来源。'], NOEXE:['找不到游戏程序','压缩包已经解开，但认不出哪个是游戏程序。手动选一下就能加入游戏库。'] },
     fix:{ retry:'重试', source:'换一个来源', space:'更改下载位置', password:'输入密码', exe:'手动选择启动程序', browser:'在浏览器里打开' }, passwordPh:'解压密码', passwordGo:'用这个密码继续',
     unknown:['原因不明','请在「帮助」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开帮助 · 提取日志',
-    entry:'下载', running:n => `${n} 个下载进行中` },
+    entry:'下载', running:n => `${n} 个下载进行中`, queuedN:n => `${n} 个下载在排队`, failedN:n => `${n} 个下载需要处理`, others:n => `等 ${n} 项`,
+    groups:{ active:'正在下载', attention:'需要你处理', queued:'排队中', paused:'已暂停', done:'已完成' }, clearDone:'清除已完成', pauseAll:'全部暂停', resumeAll:'全部继续',
+    first:'下一个就下它', up:'往前排', down:'往后排', folder:'打开所在目录', launch:'开始游戏', deploy:'去部署',
+    sumSpeed:'速度', sumLeft:'还剩', sumDisk:'下载位置可用', change:'更改', none:'—' },
   en: { title:'Downloads', close:'Close', search:'Search games, novels, comics', go:'Search', all:'All', game:'Games', novel:'Novels', comic:'Comics', tasks:'Downloads', idle:'Nothing is downloading. Search for a work, or pick a file in Websites / NAS / Cloud drive in the library.',
     steps:{ queued:'Queued', download:'Download', verify:'Verify', extract:'Extract', deploy:'Install', done:'Done', failed:'Failed', paused:'Paused', review:'Waiting for you' },
     kinds:{ game:'Game', jp:'Japanese data', book:'Bookshelf' }, volume:(n, m) => `volume ${n} of ${m}`, left:s => `${s} left`, speed:'Speed',
@@ -33,7 +36,10 @@ const WORDS = {
       CORRUPT:['File damaged','The download does not match its source. Retry, or use another source.'], NOEXE:['Game program not found','The archive is unpacked, but which file starts the game is unclear. Pick it and the game joins the library.'] },
     fix:{ retry:'Retry', source:'Use another source', space:'Change download folder', password:'Enter password', exe:'Choose the game program', browser:'Open in browser' }, passwordPh:'Archive password', passwordGo:'Continue with this password',
     unknown:['Unknown cause','In Help, click Export logs, send the log package to QQ group 1131267542 and @lazydoll with “download failed”.'], logs:'Open Help · Export logs',
-    entry:'Downloads', running:n => n === 1 ? '1 download running' : `${n} downloads running` },
+    entry:'Downloads', running:n => n === 1 ? '1 download running' : `${n} downloads running`, queuedN:n => n === 1 ? '1 download queued' : `${n} downloads queued`, failedN:n => n === 1 ? '1 download needs you' : `${n} downloads need you`, others:n => `and ${n} more`,
+    groups:{ active:'Downloading', attention:'Needs you', queued:'Up next', paused:'Paused', done:'Completed' }, clearDone:'Clear completed', pauseAll:'Pause all', resumeAll:'Resume all',
+    first:'Download this next', up:'Move up', down:'Move down', folder:'Open folder', launch:'Play', deploy:'Install now',
+    sumSpeed:'Speed', sumLeft:'Time left', sumDisk:'Free in download folder', change:'Change', none:'—' },
   ja: { title:'ダウンロード', close:'閉じる', search:'ゲーム・小説・漫画を検索', go:'検索', all:'すべて', game:'ゲーム', novel:'小説', comic:'漫画', tasks:'ダウンロード', idle:'ダウンロード中のものはありません。作品を検索するか、ライブラリの「外部サイト / NAS / クラウド」でファイルを選んでください。',
     steps:{ queued:'待機', download:'ダウンロード', verify:'検証', extract:'展開', deploy:'配置', done:'完了', failed:'失敗', paused:'一時停止', review:'確認待ち' },
     kinds:{ game:'ゲーム', jp:'日本語データ', book:'本棚' }, volume:(n, m) => `${m} 分割中 ${n} 番目`, left:s => `残り ${s}`, speed:'速度',
@@ -46,7 +52,10 @@ const WORDS = {
       CORRUPT:['ファイルが壊れています','ダウンロードしたファイルが提供元と一致しません。再試行するか、別の提供元を使ってください。'], NOEXE:['ゲームの実行ファイルが見つかりません','展開は済んでいますが、どれがゲームの実行ファイルか分かりません。選ぶとライブラリに追加されます。'] },
     fix:{ retry:'再試行', source:'別の提供元', space:'保存先を変更', password:'パスワードを入力', exe:'実行ファイルを選ぶ', browser:'ブラウザーで開く' }, passwordPh:'展開パスワード', passwordGo:'このパスワードで続ける',
     unknown:['原因不明','「ヘルプ」で「ログを抽出」を押し、ログの圧縮ファイルを QQ グループ 1131267542 に送って @lazydoll に「ダウンロード失敗」と伝えてください。'], logs:'ヘルプを開く · ログを抽出',
-    entry:'ダウンロード', running:n => `${n} 件ダウンロード中` }
+    entry:'ダウンロード', running:n => `${n} 件ダウンロード中`, queuedN:n => `${n} 件が待機中`, failedN:n => `${n} 件の対応が必要`, others:n => `ほか ${n} 件`,
+    groups:{ active:'ダウンロード中', attention:'対応が必要', queued:'待機中', paused:'一時停止中', done:'完了' }, clearDone:'完了したものを消去', pauseAll:'すべて一時停止', resumeAll:'すべて再開',
+    first:'次にダウンロード', up:'前へ', down:'後ろへ', folder:'フォルダーを開く', launch:'プレイ', deploy:'配置する',
+    sumSpeed:'速度', sumLeft:'残り', sumDisk:'保存先の空き', change:'変更', none:'—' }
 };
 export const downloadWords = locale => WORDS[locale] || WORDS.zh;
 const STEPS = ['queued','download','verify','extract','deploy','done'];
@@ -62,14 +71,14 @@ export function fromGameJob(j) {
   const step = failed ? (j.step || (j.status === 'unrecognized' ? 'deploy' : 'download')) : j.status === 'paused' ? (j.step || 'download') : GAME_STEP[j.status] || 'queued';
   return { kind:'game', id:j.id, title:j.name, step, state:failed ? 'failed' : j.status === 'paused' ? 'paused' : j.status === 'done' ? 'done' : 'active',
     received:j.received || 0, total:j.total || 0, fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null,
-    volume:j.volume || 0, volumes:j.volumes || 0, reason:j.status === 'unrecognized' ? 'NOEXE' : j.reasonCode || j.reason || '', details:j.details || null, gameId:j.gameId || '', libraryId:j.libraryId || '', path:j.path || '', directory:j.directory || '' };
+    volume:j.volume || 0, volumes:j.volumes || 0, reason:j.status === 'unrecognized' ? 'NOEXE' : j.reasonCode || j.reason || '', details:j.details || null, gameId:j.gameId || '', libraryId:j.libraryId || '', path:j.path || '', directory:j.directory || '', queued:j.status === 'queued' };
 }
 const JP_STEP = { idle:'queued', checking:'queued', find:'queued', queued:'queued', downloading:'download', download:'download', verifying:'verify', verify:'verify', extracting:'extract', extract:'extract', preview:'deploy', deploying:'deploy', deploy:'deploy', done:'done' };
 export function fromJapaneseJob(j) {
   const status = j.status || j.phase || 'idle', failed = status === 'error' || status === 'failed';
   return { kind:'jp', id:j.id, title:j.title || j.name || '', step:failed ? JP_STEP[j.step] || 'download' : JP_STEP[status] || 'queued',
     state:failed ? 'failed' : status === 'paused' ? 'paused' : status === 'done' ? 'done' : status === 'preview' ? 'review' : 'active', received:j.received || 0, total:j.total || 0,
-    fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null, volume:0, volumes:0, reason:j.reasonCode || j.error || j.reason || '', details:j.details || null, gameId:j.gameId || j.id };
+    fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null, volume:0, volumes:0, reason:j.reasonCode || j.error || j.reason || '', details:j.details || null, gameId:j.gameId || j.id, queued:status === 'queued' };
 }
 /* the service keeps Japanese-data jobs per game and has no list of them: the window remembers which games it started one for */
 const JP_KEY = 'megulit-jp-fetch-jobs';
@@ -84,7 +93,17 @@ const BOOK_STEP = { queued:'queued', resolving:'queued', matching:'verify', down
 export function fromBookTask(task) {
   return { kind:'book', id:task.id, title:task.display?.title || task.title || '', step:BOOK_STEP[task.phase] || 'download',
     state:task.phase === 'failed' ? 'failed' : task.phase === 'paused' ? 'paused' : task.phase === 'done' ? 'done' : 'active',
-    received:0, total:0, fraction:taskFraction(task), speed:task.speed || 0, eta:task.eta ?? null, volume:0, volumes:0, reason:task.error || task.reason || '', bookId:task.bookId || '' };
+    received:0, total:0, fraction:taskFraction(task), speed:task.speed || 0, eta:task.eta ?? null, volume:0, volumes:0, reason:task.error || task.reason || '', bookId:task.bookId || '', queued:task.phase === 'queued' };
+}
+/* the panel's groups, Steam's 正在下载 / 接下来 / 已完成 with PS5's failed items first: a task the user has to act on, then the rest */
+export const GROUPS = ['active','attention','queued','paused','done'];
+export const groupOf = task => task.state === 'failed' || task.state === 'review' ? 'attention' : task.state === 'paused' ? 'paused' : task.state === 'done' ? 'done' : task.queued ? 'queued' : 'active';
+/* what the dock and the summary say: the speed of everything running, the longest time left, the mean of the known fractions */
+export function summarize(tasks) {
+  const running = tasks.filter(t => groupOf(t) === 'active'), known = running.filter(t => t.fraction != null), etas = running.map(t => t.eta).filter(v => v != null && isFinite(v));
+  return { running, queued:tasks.filter(t => groupOf(t) === 'queued'), attention:tasks.filter(t => groupOf(t) === 'attention'),
+    speed:running.reduce((sum, t) => sum + (t.speed || 0), 0), eta:etas.length ? Math.max(...etas) : null,
+    fraction:known.length ? known.reduce((sum, t) => sum + t.fraction, 0) / known.length : null };
 }
 
 const reasonCode = reason => { const raw = String(reason?.reasonCode || reason?.message || reason || ''); return /^[a-z_]+$/.test(raw) ? raw.toUpperCase() : (raw.match(/(?:HOSTED_|DOWNLOAD_|JP_FETCH_|NOVEL_)?([A-Z]+)$/)?.[1]) || ''; };
@@ -142,6 +161,14 @@ export function openLogExport() {
   find();
 }
 
+/* what a row offers, by group: Steam's pause / remove on the row, Xbox's move up / down in the queue, a next step once done */
+const rowOps = task => ({ active:['pause','cancel','folder'], queued:['first','up','down','cancel'], paused:['resume','cancel','folder'],
+  attention:task.state === 'review' ? ['review','cancel'] : ['cancel','folder'],
+  done:task.kind === 'book' ? ['openBook','remove'] : task.kind === 'jp' ? ['launch','remove'] : ['launch','openWork','folder','remove'] })[groupOf(task)];
+const GAME_ONLY = new Set(['first','up','down','folder']);
+const OP_ICON = { first:'M6 5h12M12 19V9.5M7.5 14 12 9.5l4.5 4.5', up:'M12 18.5V6M7 11l5-5 5 5', down:'M12 5.5V18M7 13l5 5 5-5',
+  folder:'M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z' };
+
 /* the progress row: icon, title, the step line, a bar that eases to its value, speed and time left, the controls */
 export function progressRow(task, { locale = 'zh', on = {} } = {}) {
   const w = downloadWords(locale), row = document.createElement('article');
@@ -166,7 +193,7 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
   }
   const fraction = task.state === 'done' ? 1 : task.fraction;
   const bar = row.querySelector('.dl-bar');
-  bar.dataset.indeterminate = String(fraction == null && task.state === 'active');
+  bar.dataset.indeterminate = String(fraction == null && task.state === 'active' && !task.queued);
   bar.style.setProperty('--p', String(fraction ?? 0));
   bar.setAttribute('aria-valuenow', String(Math.round((fraction ?? 0) * 100))); bar.setAttribute('aria-label', task.title);
   const parts = [task.state === 'done' ? w.steps.done : task.state === 'paused' ? w.steps.paused : task.state === 'review' ? w.steps.review : task.state === 'failed' ? w.steps.failed : w.steps[task.step]];
@@ -182,14 +209,14 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
     fail.dataset.key = key;
     fail.replaceChildren(...(key || task.state === 'failed' ? [failureBox(task.reason, { locale, actions:on.fixes?.(task) || {}, details:task.details })] : []));
   }
-  const actions = row.querySelector('.dl-task-actions'), ops = task.state === 'active' ? ['pause'] : task.state === 'paused' ? ['resume','cancel'] : task.state === 'review' ? ['review','cancel'] : task.state === 'failed' ? ['cancel']
-    : task.kind === 'book' ? ['openBook','remove'] : ['openWork','remove'];
-  const want = ops.filter(op => on[op]).join();
+  const actions = row.querySelector('.dl-task-actions'), ops = rowOps(task).filter(op => on[op] && (!GAME_ONLY.has(op) || task.kind === 'game') && (op !== 'launch' || task.gameId));
+  const want = ops.join();
   if (actions.dataset.ops !== want) {
     actions.dataset.ops = want;
-    actions.replaceChildren(...ops.filter(op => on[op]).map(op => {
-      const b = document.createElement('button'); b.type = 'button'; b.dataset.op = op; b.textContent = w[op];
-      b.className = ['openWork','openBook','review'].includes(op) ? 'dl-btn dl-primary' : op === 'remove' || op === 'cancel' ? 'dl-btn dl-quiet' : 'dl-btn';
+    actions.replaceChildren(...ops.map(op => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.op = op;
+      if (OP_ICON[op]) { b.innerHTML = svg(OP_ICON[op], 16); b.setAttribute('aria-label', w[op]); b.title = w[op]; } else b.textContent = op === 'review' ? w.deploy : w[op];
+      b.className = OP_ICON[op] ? 'dl-btn dl-op-icon' : ['launch','openBook','review'].includes(op) || op === 'openWork' && !ops.includes('launch') ? 'dl-btn dl-primary' : op === 'remove' || op === 'cancel' ? 'dl-btn dl-quiet' : 'dl-btn';
       b.onclick = async () => { b.disabled = true; try { await on[op](task); } finally { b.disabled = false; } };
       return b;
     }));
@@ -199,11 +226,12 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
 /* all tasks, polled: fast while something runs, slowly otherwise. Sources that do not exist yet answer nothing. */
 export function createTaskHub(api) {
   const listeners = new Set(), books = createDownloadStore(api);
-  let tasks = [], timer = 0, bookTasks = [], stopBooks = null;
+  let tasks = [], timer = 0, bookTasks = [], stopBooks = null, info = { destination:'', free:null };
   const emit = () => { for (const listener of listeners) listener(tasks); };
   async function refresh() {
     const [games, japanese] = await Promise.all([
-      api('remote_game_library', { operation:'state' }).then(s => (s?.jobs || []).map(fromGameJob)).catch(() => []),
+      /* the service lists jobs newest first and runs the oldest queued one next: the queue is shown in the order it runs */
+      api('remote_game_library', { operation:'state' }).then(s => { info = { destination:s?.destination || '', free:s?.free ?? null }; const all = (s?.jobs || []).map(fromGameJob); return [...all.filter(t => !t.queued), ...all.filter(t => t.queued).reverse()]; }).catch(() => []),
       Promise.all(trackedJapanese().map(([id, title]) => api('jp_fetch_status', { id }).then(s => s && s.status !== 'idle' && s.status !== 'cancelled' ? fromJapaneseJob({ ...s, id, gameId:id, title }) : null).catch(() => null)))
         .then(list => list.filter(Boolean))]);
     void books.refresh().catch(() => {});
@@ -216,7 +244,7 @@ export function createTaskHub(api) {
     if (listeners.size) timer = setTimeout(() => refresh().catch(() => {}), tasks.some(t => t.state === 'active') ? 800 : 8000);
   }
   return {
-    get tasks() { return tasks; }, refresh, books,
+    get tasks() { return tasks; }, get info() { return info; }, refresh, books,
     subscribe(listener) {
       listeners.add(listener);
       if (!stopBooks) stopBooks = books.subscribe(state => { bookTasks = (state.tasks || []).map(fromBookTask); tasks = [...tasks.filter(t => t.kind !== 'book'), ...bookTasks]; emit(); });
@@ -226,43 +254,58 @@ export function createTaskHub(api) {
   };
 }
 
-/* the top-bar entry: a download arrow; while something runs, a thin ring around it fills with the overall progress */
+/* 2026-12-16 (owner: 右上角下载不用了吧，下面不是有下载吗): no top-bar icon. Downloads live at the bottom centre, like Steam's 管理下载:
+   the library's status bar keeps its 管理下载 button, and every other page gets a small glass pill in the same place, shown only
+   while something downloads, waits or needs the user. Both carry Steam's thin progress line. The state goes on <html> as
+   data-downloads and --dl-p / --dl-meta, so the library's button shows it without this module touching the library. */
 let mounted = null;
-export function mountDownloadsEntry({ host, api, locale = 'zh', invoke, onOpenGame, onOpenBook, onLaunch }) {
-  mounted?.stop(); mounted?.button.remove();
-  const w = downloadWords(locale), button = document.createElement('button'), hub = createTaskHub(api);
-  button.type = 'button'; button.className = 'top-tab dl-entry'; button.dataset.topDownloads = '';
-  button.setAttribute('aria-label', w.entry); button.title = w.entry;
-  button.innerHTML = `<svg class="dl-ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" pathLength="100"/><circle class="dl-ring-fill" cx="16" cy="16" r="13" pathLength="100"/></svg>${svg(ICON.down, 17)}`;
-  host.prepend(button);
+export function mountDownloadsDock({ api, locale = 'zh', invoke, onOpenGame, onOpenBook, onLaunch, host = document.body }) {
+  mounted?.stop(); mounted?.dock.remove();
+  const w = downloadWords(locale), hub = createTaskHub(api), root = document.documentElement, dock = document.createElement('button');
+  dock.type = 'button'; dock.className = 'dl-dock'; dock.dataset.downloadsDock = ''; dock.hidden = true;
+  dock.innerHTML = `<span class="dl-dock-icon">${svg(ICON.down, 16)}</span><span class="dl-dock-text"><strong></strong><small></small></span><span class="dl-dock-bar" aria-hidden="true"><i></i></span>`;
+  host.append(dock);
+  const open = () => openDownloads({ api, locale, invoke, hub, onOpenGame, onOpenBook, onLaunch });
+  dock.onclick = open;
   const stop = hub.subscribe(tasks => {
-    const running = tasks.filter(t => t.state === 'active');
-    const known = running.filter(t => t.fraction != null);
-    button.dataset.busy = String(running.length > 0);
-    button.style.setProperty('--p', String(known.length ? known.reduce((sum, t) => sum + t.fraction, 0) / known.length : 0));
-    button.title = running.length ? w.running(running.length) : w.entry;
+    const sum = summarize(tasks), state = sum.running.length ? 'busy' : sum.attention.length ? 'attention' : sum.queued.length ? 'queued' : '';
+    const label = sum.running.length ? (sum.running.length === 1 ? sum.running[0].title : w.running(sum.running.length)) : sum.attention.length ? w.failedN(sum.attention.length) : sum.queued.length ? w.queuedN(sum.queued.length) : '';
+    const meta = sum.running.length ? [sum.fraction != null ? Math.floor(sum.fraction * 100) + '%' : '', sum.speed ? human(sum.speed, locale) + '/s' : '', sum.running.length === 1 && sum.queued.length ? w.others(sum.queued.length) : ''].filter(Boolean).join(' · ') : '';
+    dock.hidden = !state; dock.dataset.state = state;
+    dock.querySelector('strong').textContent = label; dock.querySelector('small').textContent = meta;
+    dock.setAttribute('aria-label', label ? `${w.entry} · ${label}${meta ? ' · ' + meta : ''}` : w.entry); dock.title = dock.getAttribute('aria-label');
+    if (state) root.dataset.downloads = state; else delete root.dataset.downloads;
+    root.style.setProperty('--dl-p', String(sum.fraction ?? 0));
+    root.style.setProperty('--dl-meta', JSON.stringify(sum.running.length ? meta : label));
   });
-  button.onclick = () => openDownloads({ api, locale, invoke, hub, onOpenGame, onOpenBook, onLaunch });
-  mounted = { button, hub, stop };
+  mounted = { dock, hub, stop, open };
   return mounted;
 }
+/* the library's 管理下载, the add-game dialog's 还没有游戏？ and anything else that wants the panel: the one the dock opens */
+export function showDownloads() { return mounted?.open(); }
 
 let opened = null;
 export async function openDownloads({ api, locale = 'zh', invoke, hub = createTaskHub(api), query = '', type = 'all', onOpenGame, onOpenBook, onLaunch }) {
   if (opened?.isConnected) { opened.querySelector('[data-dl-query]').focus(); return opened; }
   const w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'dl-panel'; d.setAttribute('aria-label', w.title);
-  d.innerHTML = `<header class="dl-head"><h2>${esc(w.title)}</h2><button type="button" class="dl-icon-btn" data-dl-close aria-label="${esc(w.close)}">${svg(ICON.close, 16)}</button></header>
+  /* the summary is Steam's: how fast, how long, is there room, in one row of numbers */
+  d.innerHTML = `<header class="dl-head"><h2>${esc(w.title)}</h2>
+      <dl class="dl-sum"><div data-sum="speed"><dt>${esc(w.sumSpeed)}</dt><dd>${esc(w.none)}</dd></div><div data-sum="left"><dt>${esc(w.sumLeft)}</dt><dd>${esc(w.none)}</dd></div>
+        <div data-sum="disk"><dt>${esc(w.sumDisk)}</dt><dd><span>${esc(w.none)}</span><button type="button" class="dl-link" data-dl-destination>${esc(w.change)}</button></dd></div></dl>
+      <button type="button" class="dl-icon-btn" data-dl-close aria-label="${esc(w.close)}">${svg(ICON.close, 16)}</button></header>
     <form class="dl-search" role="search"><label class="dl-field"><span class="dl-search-icon">${svg(ICON.search, 16)}</span><input type="search" data-dl-query placeholder="${esc(w.search)}" aria-label="${esc(w.search)}"></label>
       <div class="dl-seg" role="radiogroup">${['all','game','novel','comic'].map(k => `<button type="button" role="radio" data-dl-type="${k}" aria-checked="${k === type}">${esc(w[k])}</button>`).join('')}</div></form>
     <div class="dl-scroll"><section class="dl-results" data-dl-results hidden></section>
-      <section class="dl-tasks"><h3>${esc(w.tasks)}</h3><div data-dl-tasks></div><p class="dl-idle" data-dl-idle>${esc(w.idle)}</p></section></div>`;
+      <section class="dl-tasks" aria-label="${esc(w.tasks)}" data-dl-tasks>${GROUPS.map(g => `<section class="dl-group" data-group="${g}" hidden><header class="dl-group-head"><h3>${esc(w.groups[g])}<span class="dl-group-count"></span></h3>${g === 'done' ? `<button type="button" class="dl-link" data-dl-clear>${esc(w.clearDone)}</button>` : g === 'active' ? `<button type="button" class="dl-link" data-dl-all="pause">${esc(w.pauseAll)}</button>` : g === 'paused' ? `<button type="button" class="dl-link" data-dl-all="resume">${esc(w.resumeAll)}</button>` : ''}</header><div class="dl-group-list"></div></section>`).join('')}
+      <p class="dl-idle" data-dl-idle>${esc(w.idle)}</p></section></div>`;
   document.body.append(d); opened = d;
   const input = d.querySelector('[data-dl-query]'), list = d.querySelector('[data-dl-tasks]'), results = d.querySelector('[data-dl-results]');
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
+  const pickDestination = () => invoke?.('pick_directories', { multiple:false }).then(p => p?.[0] && call('destination', { directory:p[0] })).then(() => hub.refresh());
   const fixes = task => ({
     retry:() => control(task, 'resume'), source:() => { input.focus(); }, browser:task.site ? () => call('site_open', { site:task.site }) : null,
-    space:() => invoke?.('pick_directories', { multiple:false }).then(p => p?.[0] && call('destination', { directory:p[0] })).then(() => hub.refresh()),
+    space:pickDestination,
     password:password => call('resume', { id:task.id, password }).then(() => hub.refresh()),
     exe:() => invoke?.('pick_executable', { directory:task.directory }).then(p => p && call('select_exe', { id:task.id, executable:p })).then(() => hub.refresh())
   });
@@ -270,29 +313,58 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     if (task.kind === 'book') await hub.books.control(op === 'cancel' || op === 'remove' ? 'remove' : op, task.id);
     else if (task.kind === 'jp' && task.state === 'done') untrackJapanese(task.id);
     else if (task.kind === 'jp') await api(op === 'pause' ? 'jp_fetch_pause' : op === 'cancel' || op === 'remove' ? 'jp_fetch_cancel' : 'jp_fetch_resume', { id:task.id });
+    else if (['first','up','down'].includes(op)) await call('move', { id:task.id, to:op });
     else { if (op === 'cancel' && task.state === 'active') await call('pause', { id:task.id }); await call(op === 'cancel' || op === 'remove' ? 'dismiss' : op, { id:task.id }); }
     await hub.refresh();
   }
   const on = { pause:t => control(t, 'pause'), resume:t => control(t, 'resume'), retry:t => control(t, 'resume'), cancel:t => control(t, 'cancel'), remove:t => control(t, 'remove'),
+    first:t => control(t, 'first'), up:t => control(t, 'up'), down:t => control(t, 'down'), folder:t => api('remote_game_open_directory', { id:t.id }),
+    launch:t => { d.close(); onLaunch?.(t.gameId); },
     openWork:t => { if (t.gameId) { d.close(); onOpenGame?.(t.gameId); } }, openBook:t => { d.close(); onOpenBook?.(t.bookId); },
     review:t => { d.close(); import('./japanese-fetch.js').then(m => m.openJapaneseFetch({ api, locale, id:t.gameId, title:t.title, onLaunch:() => onLaunch?.(t.gameId) })); }, fixes };
-  /* rows are kept and updated in place, so bars ease from their last value; new rows slide in, gone rows fade out */
+  d.querySelector('[data-dl-destination]').onclick = pickDestination;
+  /* PS5's Options → pause everything, and back: one control per row, run for each */
+  for (const b of d.querySelectorAll('[data-dl-all]')) b.onclick = async () => {
+    const op = b.dataset.dlAll, from = op === 'pause' ? ['active','queued'] : ['paused'];
+    b.disabled = true;
+    try { for (const task of hub.tasks.filter(t => from.includes(groupOf(t)))) await control(task, op).catch(() => {}); } finally { b.disabled = false; }
+  };
+  d.querySelector('[data-dl-clear]').onclick = async () => {
+    for (const task of hub.tasks.filter(t => t.state === 'done')) await control(task, 'remove').catch(() => {});
+  };
+  const paintSummary = tasks => {
+    const sum = summarize(tasks), info = hub.info || {};
+    d.querySelector('[data-sum="speed"] dd').textContent = sum.speed ? human(sum.speed, locale) + '/s' : w.none;
+    d.querySelector('[data-sum="left"] dd').textContent = sum.eta != null ? duration(sum.eta, locale) : w.none;
+    d.querySelector('[data-sum="disk"] span').textContent = info.free != null ? human(info.free, locale) : w.none;
+    d.querySelector('[data-sum="disk"]').title = info.destination || '';
+  };
+  /* rows are kept and updated in place, so bars ease from their last value; new rows slide in, gone rows fade out; a row whose
+     group changes (downloading → done) moves to that group */
   const unsubscribe = hub.subscribe(tasks => {
-    const seen = new Set();
+    const seen = new Set(), byGroup = new Map(GROUPS.map(g => [g, []]));
     for (const task of tasks) {
       const key = task.kind + ':' + task.id; seen.add(key);
-      let row = list.querySelector(`[data-key="${CSS.escape(key)}"]`);
-      if (row && !row.classList.contains('dl-leaving')) updateProgressRow(row, task, { locale, on });
-      else { row = progressRow(task, { locale, on }); row.dataset.key = key; row.classList.add('dl-entering'); list.append(row); row.addEventListener('animationend', () => row.classList.remove('dl-entering'), { once:true }); }
+      let row = list.querySelector(`.dl-task[data-key="${CSS.escape(key)}"]:not(.dl-leaving)`);
+      if (row) updateProgressRow(row, task, { locale, on });
+      else { row = progressRow(task, { locale, on }); row.dataset.key = key; row.classList.add('dl-entering'); row.addEventListener('animationend', () => row.classList.remove('dl-entering'), { once:true }); }
+      byGroup.get(groupOf(task)).push(row);
     }
-    const order = [...seen], rows = [...list.querySelectorAll('.dl-task:not(.dl-leaving)')].filter(row => seen.has(row.dataset.key));
-    if (rows.some((row, i) => row.dataset.key !== order[i])) for (const key of order) list.append(list.querySelector(`[data-key="${CSS.escape(key)}"]`));
     for (const row of list.querySelectorAll('.dl-task:not(.dl-leaving)')) if (!seen.has(row.dataset.key)) {
       row.classList.add('dl-leaving');
       const gone = () => row.remove();
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) gone(); else { row.addEventListener('animationend', gone, { once:true }); setTimeout(gone, 400); }
     }
+    for (const [group, rows] of byGroup) {
+      const section = list.querySelector(`.dl-group[data-group="${group}"]`), box = section.querySelector('.dl-group-list');
+      section.hidden = !rows.length; section.querySelector('.dl-group-count').textContent = rows.length ? String(rows.length) : '';
+      const here = [...box.children].filter(row => !row.classList.contains('dl-leaving'));
+      if (rows.some((row, i) => here[i] !== row) || here.length !== rows.length) for (const row of rows) box.append(row);
+      /* the queue's ends: the first cannot go up or jump ahead, the last cannot go down */
+      rows.forEach((row, i) => { for (const [op, off] of [['first', i === 0], ['up', i === 0], ['down', i === rows.length - 1]]) { const b = row.querySelector(`[data-op="${op}"]`); if (b) b.disabled = group === 'queued' && off; } });
+    }
     d.querySelector('[data-dl-idle]').hidden = tasks.length > 0;
+    paintSummary(tasks);
     for (const card of results.querySelectorAll('[data-dl-version]')) paintVersionProgress(card, tasks);
   });
   /* search: games from the download sites (cursor batches), books from the bookshelf search; one result list, grouped */

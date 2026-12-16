@@ -3,7 +3,10 @@
 /* 下载 panel (2026-12-12): games, Japanese data and bookshelf downloads in one list with the same progress row (a real bar, the step
    it is on, speed and time left, the volume being unpacked) and the same failure box (a cause in plain words with buttons that fix
    it; an unknown cause asks for the log package in the QQ group). One search on top finds games (grouped by work, each version a
-   card with 安装) and books; download-site results wait for the third-party notice. The top-bar entry rings while something runs. */
+   card with 安装) and books; download-site results wait for the third-party notice.
+   2026-12-16 (owner: 右上角下载不用了吧，下面不是有下载吗): no top-bar icon. The panel groups tasks (正在下载 / 需要你处理 / 排队中 /
+   已暂停 / 已完成) under a speed · time left · free space line; queued games move up, down or first through the service's move; a
+   finished game offers 开始游戏. Pages without the library's status bar show a bottom pill while something runs, waits or failed. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { startWeb, startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE, ...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '', 'Microsoft/Edge/Application/msedge.exe'))].some(p => p && fs.existsSync(p));
@@ -21,7 +24,7 @@ const PAGE = `(async () => {
       if (action === 'novel_search_sources') return { sources:[{ id:'syosetu', name:'小説家になろう' }] };
       if (action === 'novel_search_all') return { items:[{ title:'無職転生', author:'理不尽な孫の手', kind:'novel', readable:true, task:{ source:'syosetu', id:'n9669bk' } }, { title:'ぼっち・ざ・ろっく！', author:'はまじあき', kind:'comic', task:{ source:'syosetu', id:'c1' } }] };
       switch (req.operation) {
-        case 'state': return { jobs };
+        case 'state': return { jobs, destination:'D:/Games', free:412e9 };
         case 'sites': return { sites:[], accepted:ok };
         case 'sites_consent': ok = req.accepted; return { accepted:ok };
         case 'search': return req.query ? { cursor:'c2', items:[
@@ -49,29 +52,50 @@ async function page(t) {
   return browser;
 }
 
-test('the top-bar entry is quiet when idle and rings with the overall progress while something runs', { skip:!edge }, async t => {
+test('the bottom pill: hidden when idle, shows the running download with its progress, a failure count, and the library status bar carries the same line', { skip:!edge }, async t => {
   const browser = await page(t);
   const out = JSON.parse(await browser.evaluate(`(async () => {
-    const r = {};
+    const r = {}, root = document.documentElement, dock = () => document.querySelector('[data-downloads-dock]');
+    const shown = el => !!el && !el.hidden && getComputedStyle(el).display !== 'none';
+    document.body.replaceChildren();
+    const idle = window.__fake();
+    window.__m.mountDownloadsDock({ api:idle.api, locale:'zh' });
+    await new Promise(r => setTimeout(r, 150));
+    r.idle = { shown:shown(dock()), state:root.dataset.downloads || '' };
+    const busy = window.__fake({ jobs:[{ id:'1', name:'Summer Pockets.7z', status:'downloading', received:30, total:100, speed:2097152 }, { id:'2', name:'CLANNAD.zip', status:'queued', received:0, total:0 }] });
+    const mounted = window.__m.mountDownloadsDock({ api:busy.api, locale:'zh' });
+    await window.__until(() => root.dataset.downloads === 'busy', 'busy');
+    r.busy = { shown:shown(dock()), label:dock().querySelector('strong').textContent, meta:dock().querySelector('small').textContent, p:root.style.getPropertyValue('--dl-p'),
+      docks:document.querySelectorAll('[data-downloads-dock]').length, bar:getComputedStyle(dock().querySelector('.dl-dock-bar')).display };
+    /* the library's own status bar is the entry there: the pill steps aside, the 管理下载 button shows the numbers */
+    document.body.insertAdjacentHTML('afterbegin', '<footer class="lm-statusbar"><button type="button" data-downloads>管理下载</button></footer>');
+    r.library = { shown:shown(dock()), after:getComputedStyle(document.querySelector('.lm-statusbar [data-downloads]'), '::after').content };
+    document.querySelector('.lm-statusbar').remove();
+    dock().click();
+    r.opened = !!(await window.__until(() => document.querySelector('dialog.dl-panel[open]'), 'panel'));
+    document.querySelector('dialog.dl-panel').close();
+    mounted.stop();
     for (const locale of ['zh','en','ja']) {
-      document.body.innerHTML = '<nav class="top-tabs-util"></nav>';
-      const idle = window.__fake();
-      const a = window.__m.mountDownloadsEntry({ host:document.querySelector('nav'), api:idle.api, locale });
-      await new Promise(r => setTimeout(r, 120));
-      r[locale] = { label:a.button.getAttribute('aria-label'), busy:a.button.dataset.busy };
+      const failed = window.__fake({ jobs:[{ id:'f', name:'ATRI.7z', status:'error', reason:'HOSTED_SPACE', received:1, total:4 }] });
+      window.__m.mountDownloadsDock({ api:failed.api, locale });
+      await window.__until(() => root.dataset.downloads === 'attention' && dock().querySelector('strong').textContent, 'attention ' + locale);
+      r[locale] = { label:dock().querySelector('strong').textContent, shown:shown(dock()), aria:dock().getAttribute('aria-label') };
     }
-    document.body.innerHTML = '<nav class="top-tabs-util"></nav>';
-    const busy = window.__fake({ jobs:[{ id:'1', name:'a', status:'downloading', received:30, total:100 }, { id:'2', name:'b', status:'extracting', received:90, total:100 }] });
-    const b = window.__m.mountDownloadsEntry({ host:document.querySelector('nav'), api:busy.api, locale:'zh' });
-    await window.__until(() => b.button.dataset.busy === 'true', 'busy');
-    r.busy = { p:b.button.style.getPropertyValue('--p'), title:b.button.title, ring:getComputedStyle(b.button.querySelector('.dl-ring')).opacity, entries:document.querySelectorAll('[data-top-downloads]').length };
     return JSON.stringify(r);
   })()`));
-  assert.deepEqual([out.zh.label, out.en.label, out.ja.label], ['下载', 'Downloads', 'ダウンロード']);
-  assert.equal(out.zh.busy, 'false', 'nothing running: no ring');
-  assert.equal(out.busy.p, '0.6', 'the ring is the mean of the running tasks');
-  assert.equal(out.busy.title, '2 个下载进行中');
-  assert.equal(out.busy.entries, 1, 'mounting again (language change) replaces the entry');
+  assert.deepEqual(out.idle, { shown:false, state:'' }, 'nothing running: no pill');
+  assert.equal(out.busy.shown, true);
+  assert.equal(out.busy.label, 'Summer Pockets.7z');
+  assert.equal(out.busy.meta, '30% · 2 MB/s · 等 1 项');
+  assert.equal(out.busy.p, '0.3');
+  assert.equal(out.busy.bar, 'block');
+  assert.equal(out.busy.docks, 1, 'mounting again (language change) replaces the pill');
+  assert.equal(out.library.shown, false, 'on the library page the status bar is the entry');
+  assert.equal(out.library.after, '"30% · 2 MB/s · 等 1 项"');
+  assert.equal(out.opened, true, 'the pill opens the panel');
+  assert.deepEqual([out.zh.label, out.en.label, out.ja.label], ['1 个下载需要处理', '1 download needs you', '1 件の対応が必要']);
+  assert.equal(out.ja.shown, true, 'a failure keeps the pill up although nothing runs');
+  assert.match(out.en.aria, /^Downloads · 1 download needs you/);
 });
 
 test('one list for every kind: real bar, the step, speed, time left and the volume; controls by state', { skip:!edge }, async t => {
@@ -91,23 +115,84 @@ test('one list for every kind: real bar, the step, speed, time left and the volu
     const marks = el => [...el.querySelectorAll('.dl-steps li')].map(li => li.dataset.step + ':' + (li.dataset.mark || ''));
     return JSON.stringify({
       kinds:[...d.querySelectorAll('.dl-task')].map(r => r.dataset.kind),
+      groups:[...d.querySelectorAll('.dl-group:not([hidden])')].map(g => g.dataset.group + ':' + g.querySelector('h3').textContent + ':' + [...g.querySelectorAll('.dl-task')].map(r => r.dataset.id).join('|')),
+      sum:[...d.querySelectorAll('.dl-sum > div')].map(x => x.querySelector('dt').textContent + '=' + x.querySelector('dd').firstChild.textContent),
       g1:{ line:row('g1').querySelector('.dl-task-line').textContent, bar:row('g1').querySelector('.dl-bar').getAttribute('aria-valuenow'), marks:marks(row('g1')), ops:[...row('g1').querySelectorAll('[data-op]')].map(b => b.dataset.op) },
       g2:{ line:row('g2').querySelector('.dl-task-line').textContent, marks:marks(row('g2')) },
-      g3:{ line:row('g3').querySelector('.dl-task-line').textContent, ops:[...row('g3').querySelectorAll('[data-op]')].map(b => b.textContent) },
+      g3:{ line:row('g3').querySelector('.dl-task-line').textContent, ops:[...row('g3').querySelectorAll('[data-op]')].map(b => b.textContent || b.getAttribute('aria-label')) },
       jp:row('jp1').querySelector('.dl-task-line').textContent, jpTitle:row('jp1').querySelector('strong').textContent, idle:d.querySelector('[data-dl-idle]').hidden });
   })()`));
-  assert.deepEqual(out.kinds, ['game', 'game', 'game', 'jp', 'book']);
+  assert.deepEqual(out.kinds, ['game', 'game', 'jp', 'book', 'game']);
+  assert.deepEqual(out.groups, ['active:正在下载4:g1|g2|jp1|b1', 'done:已完成1:g3'], 'running tasks first, the finished one in its own group, empty groups hidden');
+  assert.deepEqual(out.sum, ['速度=11.9 MB/s', '还剩=6 分钟', '下载位置可用=383.7 GB'], 'Steam\'s top line: speed, time left, room on the drive');
   assert.match(out.g1.line, /^下载 · 1\.4 GB \/ 5\.59 GB · 11\.9 MB\/s · 还剩 6 分钟$/);
   assert.equal(out.g1.bar, '25');
   assert.deepEqual(out.g1.marks, ['queued:done', 'download:now', 'verify:', 'extract:', 'deploy:']);
-  assert.deepEqual(out.g1.ops, ['pause']);
+  assert.deepEqual(out.g1.ops, ['pause', 'cancel', 'folder']);
   assert.match(out.g2.line, /^解压 · 第 2 \/ 3 卷/);
   assert.deepEqual(out.g2.marks.slice(2), ['verify:done', 'extract:now', 'deploy:']);
   assert.match(out.g3.line, /完成 · 已加入游戏库/);
-  assert.deepEqual(out.g3.ops, ['打开作品页', '从列表移除（不删文件）']);
+  assert.deepEqual(out.g3.ops, ['开始游戏', '打开作品页', '打开所在目录', '从列表移除（不删文件）'], 'a finished game offers the next step first');
   assert.match(out.jp, /^校验/);
   assert.equal(out.jpTitle, '喫茶ステラと死神の蝶', 'Japanese-data jobs are asked per game the window started one for');
   assert.equal(out.idle, true);
+});
+
+test('groups and controls: the queue in the order it runs moves through the service, pause / resume / cancel / folder reach the existing calls, a failure says why with its fix, a finished game starts', { skip:!edge }, async t => {
+  const browser = await page(t);
+  const out = JSON.parse(await browser.evaluate(`(async () => {
+    document.body.replaceChildren(); sessionStorage.clear();
+    const f = window.__fake({ jobs:[
+      { id:'run', name:'Summer Pockets.7z', status:'downloading', received:2, total:8, speed:1048576, eta:60 },
+      { id:'q3', name:'CLANNAD.zip', status:'queued', received:0, total:0 },
+      { id:'q2', name:'STEINS;GATE.rar', status:'queued', received:0, total:0 },
+      { id:'q1', name:'ISLAND.7z', status:'queued', received:0, total:0 },
+      { id:'held', name:'Flowers.7z', status:'paused', step:'download', received:1, total:4 },
+      { id:'bad', name:'ATRI.7z', status:'error', reason:'HOSTED_SPACE', step:'download', received:1, total:4 },
+      { id:'ok', name:'Doki Doki.zip', status:'done', received:1, total:1, gameId:'game-ok' }] });
+    let launched = '';
+    const d = await window.__m.openDownloads({ api:f.api, locale:'zh', invoke:async () => ['E:/Games'], onLaunch:id => { launched = id; } });
+    await window.__until(() => d.querySelectorAll('.dl-task').length === 7, 'seven rows');
+    const group = g => d.querySelector('.dl-group[data-group="' + g + '"]');
+    const ids = g => [...group(g).querySelectorAll('.dl-task')].map(r => r.dataset.id);
+    const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
+    const r = { order:['active','attention','queued','paused','done'].map(g => g + ':' + ids(g).join('|')),
+      heads:[...d.querySelectorAll('.dl-group:not([hidden]) h3')].map(h => h.firstChild.textContent) };
+    r.queueOps = [...row('q2').querySelectorAll('[data-op]')].map(b => b.dataset.op + (b.disabled ? '-' : ''));
+    r.firstOps = [...row('q1').querySelectorAll('[data-op]')].filter(b => b.disabled).map(b => b.dataset.op);
+    r.lastOps = [...row('q3').querySelectorAll('[data-op]')].filter(b => b.disabled).map(b => b.dataset.op);
+    r.labels = ['first','up','down','folder'].map(op => d.querySelector('[data-op="' + op + '"]').getAttribute('aria-label'));
+    r.fail = { title:row('bad').querySelector('.dl-fail strong').textContent, fixes:[...row('bad').querySelectorAll('[data-fix]')].map(b => b.textContent) };
+    const sent = () => f.calls.filter(c => c[0] !== 'jp_fetch_status' && c[1] !== 'state' && c[0] !== 'novel_downloads').map(c => { const q = JSON.parse(c[2]); return c[0] === 'remote_game_open_directory' ? 'folder:' + q.id : [q.operation, q.id, q.to, q.directory].filter(Boolean).join(':'); });
+    const press = async (id, op) => { const before = sent().length; row(id).querySelector('[data-op="' + op + '"]').click(); await window.__until(() => sent().length > before, op); };
+    await press('q2', 'up'); await press('q2', 'down'); await press('q3', 'first');
+    await press('run', 'pause'); await press('held', 'resume'); await press('held', 'folder'); await press('held', 'cancel');
+    row('bad').querySelector('[data-fix="space"]').click();
+    await window.__until(() => sent().some(c => c.startsWith('destination')), 'destination');
+    r.calls = sent();
+    f.calls.length = 0;
+    d.querySelector('[data-dl-all="pause"]').click();
+    await window.__until(() => sent().length >= 4, 'pause all');
+    r.pauseAll = sent();
+    f.calls.length = 0;
+    d.querySelector('[data-dl-clear]').click();
+    await window.__until(() => sent().length >= 1, 'clear');
+    r.clear = sent();
+    row('ok').querySelector('[data-op="launch"]').click();
+    r.launched = launched;
+    return JSON.stringify(r);
+  })()`));
+  assert.deepEqual(out.order, ['active:run', 'attention:bad', 'queued:q1|q2|q3', 'paused:held', 'done:ok'], 'the queue reads in the order it runs (oldest first)');
+  assert.deepEqual(out.heads, ['正在下载', '需要你处理', '排队中', '已暂停', '已完成']);
+  assert.deepEqual(out.queueOps, ['first', 'up', 'down', 'cancel']);
+  assert.deepEqual(out.firstOps, ['first', 'up'], 'the next one cannot go further up');
+  assert.deepEqual(out.lastOps, ['down'], 'the last one cannot go further down');
+  assert.deepEqual(out.labels, ['下一个就下它', '往前排', '往后排', '打开所在目录']);
+  assert.deepEqual(out.fail, { title:'磁盘空间不足', fixes:['更改下载位置', '重试'] });
+  assert.deepEqual(out.calls, ['move:q2:up', 'move:q2:down', 'move:q3:first', 'pause:run', 'resume:held', 'folder:held', 'dismiss:held', 'destination:E:/Games']);
+  assert.deepEqual(out.pauseAll, ['pause:run', 'pause:q1', 'pause:q2', 'pause:q3'], 'pause all pauses the running one and the queue');
+  assert.deepEqual(out.clear, ['dismiss:ok'], 'clear completed removes only finished rows (files stay)');
+  assert.equal(out.launched, 'game-ok');
 });
 
 test('failures say why in plain words with buttons that fix it; an unknown cause asks for the logs in the QQ group', { skip:!edge }, async t => {

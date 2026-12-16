@@ -33,6 +33,14 @@ function extractionProgress(j,sizes) {
   if (/\.zip$/i.test(j.name)) sizes.push(sizes.shift());
   return percent=>{ j.volume=Math.max(j.volume,volumes.volumeAt(sizes,percent)); };
 }
+/* free bytes on the drive the downloads go to (the folder may not exist yet: its nearest existing parent) */
+function freeBytes(directory) {
+  try {
+    let at=directory;
+    while (!exists(at)&&path.dirname(at)!==at) at=path.dirname(at);
+    const s=fs.statfsSync(at); return Number(s.bavail)*Number(s.bsize);
+  } catch { return null; }
+}
 function jobDirectory(j) {
   return finished(j.status)||j.step==='deploy'&&j.final&&exists(j.final) ? j.final : j.stage;
 }
@@ -109,7 +117,21 @@ class Downloads {
     this.running = null; this.stopping = false;
   }
   save() { saveJSON(this.stateFile, { destination:this.destination, jobs:this.jobs, completed:this.completed }); }
-  state() { return { destination:this.destination, jobs:this.jobs.map(publicJob) }; }
+  state() { return { destination:this.destination, free:freeBytes(this.destination), jobs:this.jobs.map(publicJob) }; }
+  /* the queue runs oldest first (pump takes the last queued job): 'up' runs a queued job one earlier, 'down' one later, 'first' next */
+  move(id,to) {
+    const j=this.jobs.find(x=>x.id===id&&x.status==='queued');
+    if (!j) throw error('MISSING');
+    const queued=this.jobs.filter(x=>x.status==='queued'), i=queued.indexOf(j);
+    const k={ up:i+1, down:i-1, first:queued.length-1 }[to];
+    if (k===undefined) throw error('FORMAT');
+    const target=queued[k];
+    if (!target||target===j) return this.state();
+    this.jobs.splice(this.jobs.indexOf(j),1);
+    const at=this.jobs.indexOf(target);
+    this.jobs.splice(k>i?at+1:at,0,j);
+    this.save(); return this.state();
+  }
   openDirectory(id) {
     const job=this.jobs.find(j=>j.id===id);
     if (!job) throw error('MISSING');
