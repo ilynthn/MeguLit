@@ -54,6 +54,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 小说漫画沿用游戏版本抽屉收纳卷册，修复侧栏筛选标题与右侧空隙 | — | t3/library-volume-shelf | 12-16 | 在做 |
+| Codex | 书内标题标志与无标志书名排版，按横幅明暗选择文字颜色 | — | t3/book-title-art | 12-16 | 在做 |
+| Codex | 游戏商店条目匹配、库横幅与独立标志 | — | t3/work-store-identity | 12-16 | 在做 |
 | Codex | 下载与详情复用横图，补本地标题和发行版配图 | — | t3/download-landscape-art | 12-16 | 在做 |
 | Codex | 保留库侧栏，详情复用原有启动条，分栏整理作品资料与入口 | — | t3/library-persistent-detail | 12-16 | 在做 |
 | Codex | 作品动态使用公开阅读和更新信息 | — | t3/public-work-activity | 12-16 | 在做 |
