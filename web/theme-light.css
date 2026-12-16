@@ -101,3 +101,5 @@ html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not
 /* ---------- both themes: the Anki offline note is a note, not a page-high empty board ---------- */
 html:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not(#l7):not(#l8):not(#l9):not(#l10):not(#l11):not(#l12):not(#l13):not(#l14):not(#l15) body .review-page #review-content>.review-card:has([data-reconnect]){
  flex:0 0 auto!important;align-self:center!important;width:min(720px,100%)!important;margin:auto 0!important;padding:40px 48px!important;box-sizing:border-box}
+/* 云端额度小标（app.js 内联的是深色配色）：浅色标题栏上换成深字、浅纸底，保证读得清 */
+:root[data-theme=light] #relay-quota-note{color:rgba(60,42,32,.78)!important;background:rgba(255,250,244,.86)!important;box-shadow:inset 0 0 0 1px rgba(60,42,32,.14)!important}
