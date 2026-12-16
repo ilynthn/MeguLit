@@ -80,3 +80,10 @@ test('课程能跨组搜索原文和释义，掌握筛选与进度共用同一�
  assert.equal(g.filterLessons(order,'','new',progress).length,order.length-1);
  assert.equal(g.filterLessons(order,'<i>missing</i>','all',progress).length,0);
 });
+test('查语法先列原形，再列含词条的标题和释义，保留同等级的课程顺序',async()=>{
+ const g=await load();
+ const order=[{id:'x',title:{ja:'例'},gist:{zh:'ない'}},{id:'y',title:{ja:'ではない'}},{id:'z',title:{ja:'ない'}},{id:'s',title:{ja:'ないで'}}];
+ assert.deepEqual(g.filterLessons(order,'ない','all',{}).map(row=>row.id),['z','y','s','x']);
+ assert.deepEqual(g.filterLessons(order,'ない','new',{z:{learned:true}}).map(row=>row.id),['y','s','x']);
+ assert.deepEqual(g.filterLessons(order,'','all',{}),order);
+});

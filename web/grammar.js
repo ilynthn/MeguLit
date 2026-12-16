@@ -256,12 +256,20 @@ const searchWords = {
 export function filterLessons(order,query,status,progress){
  const normalize=value=>String(value).normalize('NFKC').toLowerCase().trim();
  const key=normalize(query);
- return order.filter(p=>(status==='all'||!!progress?.[p.id]?.learned===(status==='learned'))&&
-  (!key||[...Object.values(p.title),...Object.values(p.gist||{})].some(s=>normalize(s).includes(key))));
+ const courses=order.filter(p=>status==='all'||!!progress?.[p.id]?.learned===(status==='learned'));
+ if(!key)return courses;
+ const exact=[],titles=[],meanings=[];
+ for(const p of courses){
+  const names=Object.values(p.title).map(normalize);
+  if(names.includes(key))exact.push(p);
+  else if(names.some(name=>name.includes(key)))titles.push(p);
+  else if(Object.values(p.gist||{}).some(value=>normalize(value).includes(key)))meanings.push(p);
+ }
+ return [...exact,...titles,...meanings];
 }
 function lessonFinder(locale,esc){
  const [hint,all,todo,done,,title]=searchWords[locale]||searchWords.zh;
- return `<div class="gm-finder"><strong>${esc(title)}</strong><input type="search" data-gm-filter aria-label="${esc(hint)}" placeholder="${esc(hint)}">
+ return `<div class="gm-finder"><strong>${esc(title)}</strong><output hidden></output><input type="search" data-gm-filter aria-label="${esc(hint)}" placeholder="${esc(hint)}">
  <div class="gm-filter-choices">${[all,todo,done].map((name,i)=>`<button type="button" data-gm-status="${['all','new','learned'][i]}" aria-pressed="${i===0}">${esc(name)}</button>`).join('')}</div></div>
  <div class="gm-results" hidden></div>`;
 }
@@ -480,7 +488,7 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
   root.querySelector('[data-album]')?.addEventListener('click',()=>go('album'));
   const input=root.querySelector('[data-gm-filter]');
   if(input){
-   const results=root.querySelector('.gm-results'),list=root.querySelector('.gm-stgs');
+   const results=root.querySelector('.gm-results'),list=root.querySelector('.gm-stgs'),count=root.querySelector('.gm-finder output');
    const {order}=stageOrder(level,memo.goal),progress=data?.progress||{};
    const filters=root.querySelectorAll('[data-gm-status]');
    input.value=memo.query||'';
@@ -491,13 +499,29 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
     filters.forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.gmStatus)));
     list.hidden=!!input.value.trim()||mode!=='all';
     results.hidden=!list.hidden;
-    if(results.hidden)return;
+    count.hidden=results.hidden;
+    if(results.hidden){count.textContent='';results.replaceChildren();return;}
     const rows=filterLessons(order,memo.query,mode,progress);
+    count.textContent=rows.length+' / '+order.length;
     results.innerHTML=rows.length?rows.map(p=>`<button type="button" data-hit="${esc(p.id)}"><b>${esc(loc(p.title,locale))}</b><span>${esc(loc(p.gist,locale))}</span><small>${progress[p.id]?.learned?'✓':'›'}</small></button>`).join(''):`<p role="status">${esc((searchWords[locale]||searchWords.zh)[4])}</p>`;
    };
    results.onclick=e=>{const hit=e.target.closest('[data-hit]');if(hit)openPoint(hit.dataset.hit);};
    input.oninput=search;
-   input.onkeydown=e=>{if(!results.hidden&&!e.isComposing&&e.key==='Enter')results.querySelector('button:not([hidden])')?.click();};
+   const navigateHits=e=>{
+    if(e.isComposing||e.keyCode===229||results.hidden)return;
+    if(e.key==='Escape'){
+     e.preventDefault();e.stopPropagation();
+     memo.filter='all';input.value='';search();input.focus();input.scrollIntoView({block:'nearest'});return;
+    }
+    if(e.key==='Enter'&&e.target===input){
+     e.preventDefault();results.querySelector('[data-hit]')?.click();return;
+    }
+    if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+    const buttons=[...results.querySelectorAll('[data-hit]')],index=buttons.indexOf(e.target);
+    const next=e.key==='ArrowDown'?buttons[index+1]:index===0?input:buttons[index-1];
+    if(next){e.preventDefault();next.focus();next.scrollIntoView({block:'nearest'});}
+   };
+   input.onkeydown=results.onkeydown=navigateHits;
    filters.forEach(b=>b.onclick=()=>{memo.filter=b.dataset.gmStatus;search();});
    search();
   }

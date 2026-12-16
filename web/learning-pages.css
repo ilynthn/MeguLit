@@ -209,6 +209,9 @@ html:not(#lp1):not(#lp2):not(#lp3):not(#lp4):not(#lp5):not(#lp6):not(#lp7):not(#
   & .gm-filter-choices {display:flex;gap:4px}
   & .gm-filter-choices button {color:var(--mgc-ink-2);font:500 14px/20px var(--nav-sans);padding:8px 12px;border:0;border-radius:4px;background:transparent;cursor:pointer}
   & .gm-filter-choices [aria-pressed=true],& .gm-filter-choices button:hover {background:var(--mgc-plate);color:var(--mgc-gold)}
+  &:has(.gm-results:not([hidden])) > :is(.gm-hero,.gm-overview,.gm-anki-offer,.gm-n0note) {display:none!important}
+  & .gm-finder output {font-variant-numeric:tabular-nums;color:var(--mgc-ink-2)}
+  & .gm-results button:focus-visible {outline:2px solid var(--mgc-gold);outline-offset:-2px}
   & .gm-results {order:20;display:grid;align-content:start}
   & .gm-results button {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;align-items:center;text-align:left;gap:16px;padding:16px;border:0;background:transparent;border-bottom:1px solid var(--mgc-line);cursor:pointer;color:var(--mgc-ink)}
   & .gm-results span {color:var(--mgc-ink-2)}
