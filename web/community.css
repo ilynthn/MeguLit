@@ -14,6 +14,9 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .leaderboard-page{--cm-card:var(--sp-card);--cm-line:var(--sp-card-line);--cm-row-line:var(--sp-row-line);--cm-hover:var(--sp-row-hover);--cm-blur:var(--sp-card-blur);--lb-ink-3:var(--mgc-ink-2)}
 /* the two tab rows sit 12 apart, like 学习's; the period switch and the tab's tools keep to the right edge */
 & .leaderboard-page>.mg-subnav.is-minor{margin:-12px 0 0!important}
+/* the server quota line (#2455, only when today's free quota is spent): one plain sans line between the two tab rows */
+& .leaderboard-page>.lb-quota{margin:-12px 0 4px!important;color:var(--mgc-ink-2)!important}
+& .leaderboard-page>.lb-quota+.mg-subnav.is-minor{margin-top:0!important}
 & .leaderboard-page>.mg-subnav>:is([data-lb-group=period],.lb-week,.cm-subrow-note){margin-left:auto!important}
 & .leaderboard-page>.mg-subnav>.lb-toprow-end:empty{display:none}
 & .leaderboard-page>.mg-subnav>.lb-toprow-end>button{height:36px!important;min-height:36px!important;padding:0 16px!important;font-size:var(--fs-body)!important;line-height:1!important}
