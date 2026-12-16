@@ -22,7 +22,7 @@ class Immersion{
  constructor(emit,now=Date.now){this.emit=emit;this.now=now;this.thawAt=0;this.deferred={};this.visible=true;this.pending=null;this.enabled=false;this.mode='hook';this.target='';this.markerPresent=false;this.resetLine();}
  // markerPresent mirrors the screen and is kept: the native side reports only changes, and a new line's marker is
  // often detected a little before the hook text arrives.
- resetLine(){this.lineAt=this.now?this.now():0;/* 2026-11-19 (1.4.17 live, 千恋＊万花 / 死に逝く君: the subtitle vanished ~30 s into a line the player was still reading, the animated wait marker no longer detected) a line the player's own click or key brought up is read by hand: no marker loss alone closes it */this.manualLine=this.inputAt!=null&&this.lineAt-this.inputAt<3000;this.lineLength=0;this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;this.typing=false;this.lineReadyAt=this.lineAt;this.currentText='';}
+ resetLine(){this.lineAt=this.now?this.now():0;/* 2026-11-19 (1.4.17 live, 千恋＊万花 / 死に逝く君: the subtitle vanished ~30 s into a line the player was still reading, the animated wait marker no longer detected) a line the player's own click or key brought up is read by hand: no marker loss alone closes it */this.manualLine=this.inputAt!=null&&this.lineAt-this.inputAt<3000;this.lineLength=0;this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;this.markerAdvanceAt=null;this.markerReturnAt=0;this.typing=false;this.lineReadyAt=this.lineAt;this.currentText='';}
  frozen(){return this.contextActive===false||this.menuOpen===true||this.thawAt>0&&this.now()<this.thawAt;}
  /* 2026-11-19 (user, 千恋＊万花: the original showed for a moment now and then). The reading layer is away because the game's text window is
     not on screen: the game took it away for a staged pause (log 11:20:44.415 "text window hidden: box 73%, picture 0%", the next line 2.8 s
@@ -40,7 +40,7 @@ class Immersion{
  /* the menu was opened or closed (reader service): frozen while it is open and for a while after, with or without a native context report */
  menu(open){this.menuOpen=open===true;this.freeze();}
  freeze(ms=900){this.thawAt=Math.max(this.thawAt,this.now()+ms);this.forget();}
- forget(){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;this.inputAt=null;if(this.pending&&!FACT.has(this.pending.source))this.pending=null;}
+ forget(){this.markerReturnAt=0;this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;this.inputAt=null;if(this.pending&&!FACT.has(this.pending.source))this.pending=null;}
  /* 2026-11-19 16:17 (user: back from another window, nothing was left). A hide that rested only on a missing wait marker
     (the weakest inference) does not outlive leaving and coming back: its evidence was thrown away when the context
     froze, so nothing could ever lift it again before the next line. The player coming back is a fact: the current line
@@ -53,7 +53,7 @@ class Immersion{
  bind(target){if(target!==this.target){this.target=target;this.resumeAt=0;this.pending=null;this.markerPresent=false;this.engineSignal=null;this.engineText=undefined;this.skipAt=null;this.sceneHidden=false;this.thawAt=0;this.menuOpen=false;this.deferred={};this.resetLine();this.set(true,'','bind');}}
  /* 2026-11-13 choices on screen (hookChoices): MeguLit draws over them, so the reader is not hidden while they are up */
  choices(on){this.choiceUp=on===true;if(this.choiceUp&&!this.visible){this.set(true,'','choices');this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}else if(!this.choiceUp&&this.choiceOnly){this.choiceOnly=false;this.emit({dialogVisible:true,choiceOnly:false});}}
- /* a hide while choices are up keeps the reader for them but not its dialogue line (the game hid its text box) */set(visible,why='',source='unknown'){if(this.visible!==visible&&!FACT.has(source)&&this.frozen())return this.refuse(source,visible,why);if(!visible&&this.choiceUp){if(!this.choiceOnly){this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}return;}if(visible&&this.choiceOnly&&!this.choiceUp)this.choiceOnly=false;this.reason=visible?'':why;this.showAt=0;if(visible){this.hiddenByMarker=false;this.hiddenByAuto=false;this.resumeAt=0;}if(this.visible!==visible){this.visible=visible;this.onDecision?.({source,visible,why});this.emit(visible?{dialogVisible:true}:{dialogVisible:false,reason:why||'unknown'});}}
+ /* a hide while choices are up keeps the reader for them but not its dialogue line (the game hid its text box) */set(visible,why='',source='unknown'){if(this.visible!==visible&&!FACT.has(source)&&this.frozen())return this.refuse(source,visible,why);if(!visible&&this.choiceUp){if(!this.choiceOnly){this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}return;}if(visible&&this.choiceOnly&&!this.choiceUp)this.choiceOnly=false;this.reason=visible?'':why;this.showAt=0;if(visible){this.hiddenByMarker=false;this.markerAdvanceAt=null;this.markerReturnAt=0;this.hiddenByAuto=false;this.resumeAt=0;}if(this.visible!==visible){this.visible=visible;this.onDecision?.({source,visible,why});this.emit(visible?{dialogVisible:true}:{dialogVisible:false,reason:why||'unknown'});}}
  // CS2 re-sends the current line's text several times per line and again on redraws: only a different line counts as
  // a new line, or a repeat would cancel every pending hide (OP, CG) right after the sprite went off.
  input(){this.inputAt=this.now();}
@@ -83,7 +83,11 @@ class Immersion{
   else if(this.skipAt==null)this.set(true,'','scene');
  }
  /* E323: a flow page (WoH) has no dialogue box; the box probes (auto box, scene) hid and showed the layer at random there. */
- source(text,engine,origin){const flow=engine==='nvl';if(flow&&this.sceneHidden){this.sceneHidden=false;this.hiddenByMarker=false;this.hiddenByAuto=false;}this.flow=flow;if(this.sceneHidden&&text===this.currentText)return;/* E282 (user: 爱上火车 kept the layer on the title screen): KiriKiri redraws hand the same line over again and again; only a different line restarts the line timers */if(engine!=='cs2'&&typeof text==='string'&&text.trim()&&text===this.currentText&&this.now()-this.lineAt<60000)return;if(engine==='cs2'&&typeof text==='string'){if(text===this.engineText)return;this.engineText=text;}if(engine==='cs2'){this.engineSignal=true;this.pending=null;}if(typeof text==='string'&&text.trim()){this.pending=null;this.resetLine();this.currentText=text;this.lineLength=[...text].length;this.lineReadyAt=this.lineAt+Math.min(15000,Math.max(0,(this.lineLength-40)*35));this.sceneHidden=false;if(this.skipAt==null)this.showWhenDrawn();}else if(typeof text==='string'&&text==='')this.evidence(false,origin==='leave'?'leave':'hook');}
+ source(text,engine,origin){
+  // A confirmed page end also retires the duplicate check. A title
+  // screen can be followed by a load of exactly the same sentence.
+  if(text===''&&origin==='page-retired'){this.resetLine();return;}
+  const flow=engine==='nvl';if(flow&&this.sceneHidden){this.sceneHidden=false;this.hiddenByMarker=false;this.hiddenByAuto=false;}this.flow=flow;if(this.sceneHidden&&text===this.currentText)return;/* E282 (user: 爱上火车 kept the layer on the title screen): KiriKiri redraws hand the same line over again and again; only a different line restarts the line timers */if(engine!=='cs2'&&typeof text==='string'&&text.trim()&&text===this.currentText&&this.now()-this.lineAt<60000)return;if(engine==='cs2'&&typeof text==='string'){if(text===this.engineText)return;this.engineText=text;}if(engine==='cs2'){this.engineSignal=true;this.pending=null;}if(typeof text==='string'&&text.trim()){this.pending=null;this.resetLine();this.currentText=text;this.lineLength=[...text].length;this.lineReadyAt=this.lineAt+Math.min(15000,Math.max(0,(this.lineLength-40)*35));this.sceneHidden=false;if(this.skipAt==null)this.showWhenDrawn();}else if(typeof text==='string'&&text==='')this.evidence(false,origin==='leave'?'leave':'hook');}
  /* E277 (user, 2026-11-09): the hook often reads the next line while the game is still in a transition or on a black
     screen, and the layer showed before the game drew a single character. While the layer is auto-hidden, a new line
     shows it only once something proves it is on screen (wait marker, dialog box, engine signal, scene) or after
@@ -103,7 +107,23 @@ class Immersion{
  engine(visible,engine,settled=false){if(!/^[a-z][a-z0-9_-]{1,40}$/i.test(engine||'')||typeof visible!=='boolean')return;this.engineAt=this.now();this.engineSignal=visible;/* 2026-11-12 (user: our text must do what the game's does) when the engine itself shows or hides its text window, so do our lines, whatever the immersion setting */if(!this.enabled){this.set(visible,visible?'':'engine','engine');return;}if(visible){this.drawn();if(this.sceneHidden||this.skipAt!=null)return;this.pending=null;if(this.visible)this.set(true,'','engine');else if(!this.resumeAt)this.resumeAt=this.now()+150;}else{this.resumeAt=0;if(settled===true){this.pending=null;this.set(false,'engine','engine');}else this.evidence(false,'engine');}}
  // E263: the auto-calibrated box probe (any game, no setup). A visible wait marker or an engine signal wins.
  autoBox(visible){if(!this.enabled||typeof visible!=='boolean'||this.engineLive()||this.isFlow())return;if(this.frozen())return this.refuse('auto',visible);if(visible){this.drawn();if(this.hiddenByAuto){this.hiddenByAuto=false;if(!this.sceneHidden&&this.skipAt==null)this.set(true,'','auto');}if(this.pending?.source==='auto')this.pending=null;return;}if(this.typing||this.present())return;this.hiddenByAuto=true;this.evidence(false,'auto');}
- marker(present){if(this.contextActive===false||this.engineLive())return;/* the mirror of the screen is kept while settling, what follows from it waits for the thaw */this.markerPresent=!!present;if(this.frozen())return;if(present)this.drawn();if(this.typing||this.now()<this.lineReadyAt)return;if(present){this.markerSeen=true;if(this.hiddenByMarker&&this.enabled&&this.mode==='marker'&&!this.sceneHidden&&this.skipAt==null){this.hiddenByMarker=false;this.set(true,'','marker');}}else if(this.markerSeen)this.markerGoneAt=this.now();}
+ marker(present){
+  if(this.contextActive===false||this.engineLive())return;
+  // Keep the screen mirror while settling. Only draw conclusions after thaw.
+  this.markerPresent=!!present;
+  if(!present)this.markerReturnAt=0;
+  if(this.frozen())return;
+  if(present)this.drawn();
+  if(this.typing||this.now()<this.lineReadyAt)return;
+  if(!present){if(this.markerSeen)this.markerGoneAt=this.now();return;}
+  this.markerSeen=true;
+  if(!this.hiddenByMarker||!this.enabled||this.mode!=='marker'||this.sceneHidden||this.skipAt!=null)return;
+  // Long after an advance a brief animation (e.g. a title card) can look like a
+  // marker. Require a sustained return for the old line only. A new source,
+  // user reading or an ordinary hover still brings the text back immediately.
+  if(this.markerAdvanceAt!=null&&this.now()-this.markerAdvanceAt>2500){if(!this.markerReturnAt)this.markerReturnAt=this.now()+1500;}
+  else this.set(true,'','marker');
+ }
  markerDrawn(){if(this.frozen())return;this.drawn();if(this.engineLive()||this.typing||this.now()<this.lineReadyAt)return;this.drawnAt=this.now();this.markerSeen=true;}
  present(){return this.markerPresent||this.now()-this.drawnAt<1500;}
  tick(){
@@ -116,6 +136,7 @@ class Immersion{
   if(this.resumeAt&&this.now()>=this.resumeAt){this.resumeAt=0;this.set(true,'','engine');}
   if(this.pending&&this.now()-this.pending.at>=(this.pending.source==='engine'?600:350)){const why=this.pending.source;this.pending=null;this.set(false,why,why);return;}
   if(this.engineLive()||this.frozen())return;
+  if(this.hiddenByMarker&&this.markerPresent&&this.markerReturnAt&&this.now()>=this.markerReturnAt&&this.skipAt==null)this.set(true,'','marker');
   /* E411: on a full-screen page the wait marker leaves at every click while the page's text stays (reader log: "marker"
      hides every few seconds); its absence is no sign that the text is gone. Skip and the page's own lines still decide. */
   if(this.isFlow())return;
@@ -131,7 +152,9 @@ class Immersion{
      shortly before, a missing marker only hides after 8 s (auto mode, a long hover); after such an advance input 0.6 s. */
   const advanced=this.inputAt!=null&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
   if(this.readingAt!=null&&this.now()-this.readingAt<3000)return;
-  if(gone&&this.now()-gone>=(advanced?600:this.manualLine?Infinity:8000)){if(this.set(false,'marker','marker')!==false)this.hiddenByMarker=true;}
+  if(gone&&this.now()-gone>=(advanced?600:this.manualLine?Infinity:8000)){
+   if(this.set(false,'marker','marker')!==false){this.hiddenByMarker=true;this.markerAdvanceAt=advanced?this.inputAt:null;this.markerReturnAt=0;}
+  }
  }
 }
 module.exports={Immersion,FACT,SETTLE};

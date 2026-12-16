@@ -432,7 +432,7 @@ test('a Linovelib title search opens the source verification form with the typed
     const url = new URL(result.searchUrl);
     assert.equal(url.origin + url.pathname, 'https://www.linovelib.com/S6/');
     assert.equal(url.searchParams.get('searchkey'), term);
-    assert.ok(webnovel.OPENABLE.test(url.href));
+    assert.equal(require('../services/novel/pages.cjs').pageUrl(url.href).href, url.href, 'the shelf reads the search page itself');
   }
   assert.deepEqual(await search('  '), { items: [] });
   webnovel.config(root, { operation: 'save', enabled: { linovelib: false } });

@@ -67,6 +67,29 @@ test('ordinary translations follow the visible sentence during the request debou
     await r.answer(old,'星期一。');
     assert.equal(await r.output(),'今天是星期一。');
   });
+  await t.test('a different line immediately clears a displayed translation', async t => {
+    const r = await reader(t,browser);
+    await r.show(first); await r.wait(220);
+    await r.answer((await r.requests())[0],'今天是星期一。');
+    assert.equal(await r.output(),'今天是星期一。');
+    await r.show(second);
+    assert.equal(await r.output(),'');
+  });
+  await t.test('returning to a growing line renews its request while keeping the translated prefix', async t => {
+    const r = await reader(t,browser);
+    await r.show('今日は'); await r.wait(220);
+    await r.answer((await r.requests())[0],'今天');
+    await r.show(first); await r.wait(220);
+    const old = (await r.requests())[1];
+    await r.show(first+'行こう。'); await r.wait(50);
+    await r.show(first); await r.wait(220);
+    await r.answer(old,'旧译文');
+    assert.equal(await r.output(),'今天');
+    const requests = await r.requests();
+    assert.deepEqual(requests.map(m=>m.text),['今日は',first,first]);
+    await r.answer(requests[2],'今天是星期一。');
+    assert.equal(await r.output(),'今天是星期一。');
+  });
   await t.test('a cleared source cannot keep or regain its translation', async t => {
     const r = await reader(t,browser);
     await r.show(first); await r.wait(220);

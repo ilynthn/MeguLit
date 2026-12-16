@@ -39,13 +39,36 @@ test('glyph-dots: off by default; the placed setting turns on the launcher and p
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
-test('launch flow: direct starts use the launcher (helper, not indirect); Steam keeps the late attach; HookBridge gets the dot env', () => {
-  const b = read('services/bridge.cjs');
-  /* ③ text paths (web/Unity) start the game themselves: no early glyph launcher then; the launcher starts the shadow program */assert.ok(b.includes("const early=steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);"));
-  assert.ok(b.includes("startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:"));
-  assert.ok(b.includes('{helper:steam||!!early,indirect:steam,'), 'the launcher exiting is not the game exiting; a game that quits at once is still seen');
+test('direct and locale starts bypass the glyph helper in play only and use it for placed text when learning', async t => {
+  const f = require('./helpers/learning-launch.cjs')(t);
+  const locale = new (require('../core/locale-emulator.cjs').LocaleEmulator)(f.root);
+  const dir = path.join(f.root, 'locale'), proc = path.join(dir, 'LEProc.exe');
+  fs.mkdirSync(dir);
+  t.mock.method(locale, 'status', async () => ({installed:true, path:proc, profile:'fixture', dir}));
+  for (const playOnly of [true, false]) {
+    assert.equal((await f.run(playOnly)).action, 'launched');
+    const [file, args] = f.start.mock.calls.at(-1).arguments;
+    assert.equal(file, playOnly ? f.exe : f.launcher);
+    assert.deepStrictEqual(args, playOnly ? [] : [f.dll, f.exe]);
+    const [, wait] = f.wait.mock.calls.at(-1).arguments;
+    assert.equal(wait.helper, !playOnly);
+    assert.equal(wait.indirect, false);
+    await locale.launch(f.exe, {playOnly, args:['-windowed']});
+    const [le, leArgs, , , , env] = f.start.mock.calls.at(-1).arguments;
+    assert.equal(le, playOnly ? proc : path.join(dir, 'MeguLitLaunch32.exe'));
+    assert.deepStrictEqual(leArgs, playOnly ? ['-runas', 'fixture', f.exe, '-windowed'] : [f.dll, f.exe, '-windowed']);
+    if (!playOnly) assert.equal(env.MEGULIT_LAUNCH_LE, dir);
+    assert.deepStrictEqual(f.glyphCalls(), {wanted:0, earlyStart:playOnly ? 0 : 1, earlyLocale:playOnly ? 0 : 1});
+  }
+  // A failed early spawn still hands off to LEProc, preserving the original arguments.
+  f.start.mock.mockImplementationOnce(async () => { throw Error('LE_SPAWN_FAILED'); });
+  const result = await locale.launch(f.exe, {args:['-windowed']});
+  assert.equal(result.gamePid, 42);
+  assert.deepStrictEqual(f.start.mock.calls.slice(-2).map(call => call.arguments[0]), [path.join(dir, 'MeguLitLaunch32.exe'), proc]);
+  assert.deepStrictEqual(f.start.mock.calls.at(-1).arguments[1], ['-runas', 'fixture', f.exe, '-windowed']);
+});
+
+test('HookBridge gets the dot env and the native launcher uses the locale loader', () => {
   assert.match(read('core/hook-native.cjs'),/env:\{\.\.\.process\.env,(?:MEGULIT_PROFILE:JSON\.stringify\(this\.bridgeProfile\(\)\),)?(?:\.\.\.\(this\.sourceLanguage\?\{MEGULIT_SOURCE_LANGUAGE:this\.sourceLanguage\}:\{\}\),)?\.\.\.require\('\.\/glyph-dots\.cjs'\)\.bridgeEnv\(path\.join\(this\.folder,'\.\.'\)\)/);
-  const lc = read('core/locale-emulator.cjs');
-  assert.ok(lc.includes("const early=require('./glyph-dots.cjs').earlyLocale(this.root,s.dir,launchExe,env||process.env,args);")&&lc.includes("trace('locale-early-failed'"),'日文环境 tries the early launcher, falls back to LEProc');
   assert.ok(read('native/fontprobe/Launch.cpp').includes('GetProcAddress(m, "LeCreateProcess")'),'launcher creates through LE loader');
 });

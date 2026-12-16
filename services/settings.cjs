@@ -57,7 +57,10 @@ class Settings{
     const session=readJSON(this.file('gal-preferences.json')),modern=Object.hasOwn(preset,'japaneseSize')||Object.hasOwn(preset,'translationSize');
     /* the session file alone takes the one-time spacing move (core/game-style.js), never the preset typed here (core/text-defaults.cjs
        moves an old preset itself): the mark goes on the merge, or with no session file every save of this page moved the spacing again */
-    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
+    // A work's live sliders must never prefill (and then overwrite) the global preset.
+    const layers=scope==='text'&&Object.hasOwn(session||{},'translationBlurRadius')
+      ? {...require('../core/profiles/defaults.cjs').localTextLayers,translationBlur:false,legacyTranslationBlur:false} : {};
+    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...layers,...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
     const entry=profile?readJSON(this.file('game-style-profiles.json')).entries?.[profile]:null;
     if(!entry?.prefs)return global;
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
@@ -101,9 +104,9 @@ class Settings{
    if(!document.entries[key]){document.entries[key]={name:String(game.title||'').slice(0,240),prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};document.version=3;atomic(file,document);}return {profile:key};}
   const entry=document.entries[profile];if(!/^[a-f0-9]{64}$/.test(profile)||!entry)throw Error('SETTINGS_PROFILE_INVALID');
   const prefs={...(profileTools.normalize(entry)?.prefs||{})};
-  if(action==='revert'){for(const key of Array.isArray(keys)?keys:[])delete prefs[key];if(!profileTools.sizeKeys.some(key=>key in prefs))delete prefs.sizeSource;}
+  if(action==='revert'){for(const key of Array.isArray(keys)?keys:[]){delete prefs[key];if(key==='lineHeight')delete prefs.lineHeightMode;}if(!profileTools.sizeKeys.some(key=>key in prefs))delete prefs.sizeSource;}
   else if(action==='clear'){for(const key of Object.keys(prefs))delete prefs[key];}
-  else if(action==='copyGlobal'){for(const[key,value]of Object.entries(this.globalScoped()))if(value!==undefined)prefs[key]=value;}
+  else if(action==='copyGlobal'){for(const[key,value]of Object.entries(this.globalScoped()))if(value!==undefined)prefs[key]=value;prefs.lineHeightMode=this.read('text').lineHeightMode;}
   else throw Error('SETTINGS_PROFILE_INVALID');
   const now=Date.now();document.entries[profile]={...entry,prefs,sizes:1,savedAt:now};document.version=3;atomic(file,document);return {profile};
  }
@@ -111,12 +114,13 @@ class Settings{
   if(profile&&!/^[a-f0-9]{64}$/.test(profile))throw Error('SETTINGS_PROFILE_INVALID');
   const macHost=process.platform==='darwin';
   const availableFields=fields.filter(field=>(!profile||!field.globalOnly)&&(!macHost||!['ankiHidden','ankiAutoClose','ankiVoiceIsolate','aivisGpu'].includes(field.key)));
-  const values={};for(const group of groups){const source=this.read(group.id,profile);values[group.id]={};for(const field of availableFields.filter(f=>f.scope===group.id))values[group.id][field.key]=field.key==='lineHeight'?source.lineHeight:getPath(source,field.key)??(field.type==='boolean'?false:field.type==='number'?field.min??0:'');}
+  let lineHeightMode;
+  const values={};for(const group of groups){const source=this.read(group.id,profile);if(group.id==='text')lineHeightMode=source.lineHeightMode;values[group.id]={};for(const field of availableFields.filter(f=>f.scope===group.id))values[group.id][field.key]=field.key==='lineHeight'?source.lineHeight:getPath(source,field.key)??(field.type==='boolean'?false:field.type==='number'?field.min??0:'');}
   const entries=readJSON(this.file('game-style-profiles.json')).entries||{};
   if(profile&&!entries[profile])throw Error('SETTINGS_PROFILE_INVALID');
   const {resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),translationProfiles=readJSON(this.file('translation-profiles.json'));
   const providers={};for(const option of fields.find(field=>field.scope==='translation'&&field.key==='provider').options){const provider=option.value,base=resolveOptions({provider});providers[provider]={models:require('../core/engines.cjs').modelsFor(provider),defaultBaseUrl:base.baseUrl||'',defaultModel:base.model||'',baseUrl:base.baseUrl||'',model:base.model||(provider==='gpt'?'gpt-4.1-mini':''),editable:provider==='gpt'||ENGINES[provider]?.editable===true,keyless:provider==='google'||ENGINES[provider]?.keyless===true,context:require('../core/providers.cjs').sendsContext(provider),memory:require('../core/providers.cjs').sendsMemory(provider),local:require('../core/providers.cjs').localEngine(provider,base.baseUrl),billing:require('../core/providers.cjs').billing(provider),runtime:ENGINES[provider]?.runtime||null,...translationProfiles[provider]};}
-  return {...(macHost?{macHost:true}:{}),groups,fields:availableFields,values,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,...this.profileList(entries,games,playing),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS,contextMeter:require('../core/usage-meter.cjs').forSettings(this.folder)};
+  return {...(macHost?{macHost:true}:{}),groups,fields:availableFields,values,lineHeightMode,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,...this.profileList(entries,games,playing),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS,contextMeter:require('../core/usage-meter.cjs').forSettings(this.folder)};
  }
  /* Issues 119 / 800: a text size changed in Settings reaches the running work too; it stops holding sizes of its own and follows
     Settings from now on (copying the sizes in kept them frozen in that work after the next change). */
@@ -132,6 +136,8 @@ class Settings{
   const library=scope==='library'?libraryForSave(this.file('library.json')):undefined;
   const current=this.read(scope,profile,library),next=structuredClone(current),allowed=new Map(fields.filter(f=>f.scope===scope).map(field=>[field.key,field]));
   for(const[key,input]of Object.entries(values||{})){
+    // The pitch shown by the form can equal the old numeric offset but mean a different distance.
+    if(scope==='text'&&key==='lineHeightMode'&&input==='pitch'&&Number.isFinite(values.lineHeight))continue;
     const field=allowed.get(key);if(!field||profile&&field.globalOnly)throw Error('SETTINGS_FIELD_INVALID');let value=input;
     if(field.readOnly&&value!==getPath(current,key))throw Error('SETTINGS_READ_ONLY');
     if(field.type==='boolean'){if(typeof value!=='boolean')throw Error('SETTINGS_INVALID_VALUE');}
@@ -143,7 +149,17 @@ class Settings{
     setPath(next,key,value);
   }
   if(scope==='dictionary'&&Object.hasOwn(values,'contextProvider')&&values.contextProvider!==current.contextProvider)next.contextProviderPicked=true; /* a context source changed on purpose (#1117, Codex #1176) */
-  const written=Object.keys(values||{});if(scope==='text'&&written.includes('lineHeight')){next.lineHeightMode='offset';written.push('lineHeightMode');}if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
+  const written=Object.keys(values||{});
+  if(scope==='text'&&['translationBlur','translationBlurRadius'].some(key=>written.includes(key)&&next[key]!==current[key])){
+    next.legacyTranslationBlur=false;written.push('legacyTranslationBlur');
+  }
+  if(scope==='text'&&written.includes('lineHeight')){
+    // Older callers also send unedited values, without a mode.
+    const edited=values.lineHeightMode==='pitch'||next.lineHeight!==current.lineHeight;
+    next.lineHeightMode=next.lineHeight==null?'offset':edited?'pitch':current.lineHeightMode;
+    if(!written.includes('lineHeightMode'))written.push('lineHeightMode');
+  }
+  if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
   /* a text colour changed here is the user's (game-style.js colorSource): every line keeps it over the game's colour. The page saves the
      whole text form, so only a value that differs from the stored one counts (a read colour shown as the unread one is the same as '') */
   if(scope==='text'){const colour=(v,k)=>{const x=String(v??'').toLowerCase();return k==='readTextColor'&&x===String(current.textColor??'').toLowerCase()?'':x;};
@@ -163,8 +179,11 @@ class Settings{
   }else if(nativeScopes.has(scope))atomic(this.file('native-preferences.json'),{...readJSON(this.file('native-preferences.json')),...next});
   else if(v4Scopes.has(scope))atomic(this.file('v4-preferences.json'),{...readJSON(this.file('v4-preferences.json')),...cleanV4(next)});
   else if(['translation','dictionary'].includes(scope)){
-    const cleaned=cleanPreferences(next);atomic(this.file('preferences.json'),{...readJSON(this.file('preferences.json')),...cleaned});
-    if(scope==='translation'){const profiles=readJSON(this.file('translation-profiles.json'));profiles[next.provider]=Object.fromEntries(['baseUrl','model','region','deeplTier'].filter(key=>Object.hasOwn(cleaned,key)).map(key=>[key,cleaned[key]]));atomic(this.file('translation-profiles.json'),profiles);}
+    const previous=readJSON(this.file('preferences.json')),cleaned=cleanPreferences(next);
+    // The initial Google row is a display default. Saving a dictionary or
+    // an unrelated toggle is not a choice to upload missing dialogue.
+    if(!previous.provider&&(scope!=='translation'||!Object.hasOwn(values,'provider')))delete cleaned.provider;
+    this.persistPreferences(cleaned,scope==='translation',Object.hasOwn(values,'provider'));
   }
   else if(scope==='background'||scope==='panels'){
     const ui=this.ui(),name=scope==='background'?'background':'menu-background',text=JSON.stringify(next);
@@ -188,6 +207,42 @@ class Settings{
   /* the contribution switch is the player's decision: written only when it was changed here (an untouched switch must not decide for them) */
   if(scope==='library'&&Object.hasOwn(values,'adapterContrib')&&(c=>c.decided||(next.adapterContrib===true)!==c.enabled)(require('./adapter-contrib.cjs').consentState(this.root)))require('./adapter-contrib.cjs').setConsent(this.root,next.adapterContrib===true,{source:'settings'});
   return this.get(profile);
+ }
+ persistPreferences(cleaned,translation,explicit){
+  const file=this.file('preferences.json');
+  atomic(file,{...readJSON(file),...cleaned});
+  if(!translation||!cleaned.provider)return;
+  const profiles=readJSON(this.file('translation-profiles.json'));
+  if(cleaned.provider==='google'&&!explicit&&!Object.hasOwn(profiles,'google'))return;
+  profiles[cleaned.provider]=Object.fromEntries(['baseUrl','model','region','deeplTier'].filter(key=>Object.hasOwn(cleaned,key)).map(key=>[key,cleaned[key]]));
+  atomic(this.file('translation-profiles.json'),profiles);
+ }
+ translationSnapshot(){
+  return ['preferences.json','translation-profiles.json'].map(name=>{
+   const file=this.file(name);
+   if(!fs.existsSync(file))return null;
+   libraryForSave(file);
+   return fs.readFileSync(file,'utf8');
+  });
+ }
+ commitTranslation(snapshot,values){
+  this.withTranslationRollback(snapshot,()=>this.save({scope:'translation',values}));
+ }
+ withTranslationRollback(snapshot,save){
+  // Trial and download may take minutes. Do not overwrite a newer settings
+  // change, and restore both existing files if a later write fails.
+  if(!this.translationSnapshot().every((text,i)=>text===snapshot[i]))throw Error('MODEL_SETTINGS_CHANGED');
+  try{save();}
+  catch(error){
+   for(const [i,name] of ['preferences.json','translation-profiles.json'].entries()){
+    const file=this.file(name),text=snapshot[i];
+    if(text==null){if(fs.existsSync(file))fs.unlinkSync(file);continue;}
+    if(fs.existsSync(file)&&fs.readFileSync(file,'utf8')===text)continue;
+    const tmp=file+'.'+require('node:crypto').randomUUID()+'.tmp';
+    fs.writeFileSync(tmp,text,{flag:'wx'});fs.renameSync(tmp,file);
+   }
+   throw error;
+  }
  }
  saveKey({provider,baseUrl,apiKey}){
   if(typeof apiKey!=='string'||!apiKey.trim()||apiKey.length>10000||/[\r\n]/.test(apiKey))throw Error('SETTINGS_INVALID_KEY');

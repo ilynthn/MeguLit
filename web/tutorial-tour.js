@@ -179,6 +179,9 @@ function onClick(e) {
   }
   if (own) { const b = e.target.closest('[data-tut]'); if (b) press(b.dataset.tut); return; }
   if (cur.waiting && cur.target && (cur.target === e.target || cur.target.contains(e.target))) {
+    /* A menu trigger only reveals the step's target. Let tick find that item, or the trigger again if dismissed. */
+    const via = cur.steps[cur.i].via;
+    if (via && cur.target.matches(via)) { cur.target = null; return; }
     cur.waiting = false; cur.clicked = true;
     const i = cur.i;
     setTimeout(() => { if (cur && cur.i === i) { if (i === cur.steps.length - 1) endTour({ finished: true }); else show(i + 1); } }, 380);

@@ -23,6 +23,31 @@ for(const folder of [path.join('ゲーム','素晴らしき日々'),path.join('�
  });
 }
 
+for(const reverse of [false,true])test('a running game blocks script writes across a directory junction '+(reverse?'from physical to alias':'from alias to physical'),async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'running-junction-'));
+ const dir=path.join(root,'physical'),other=path.join(root,'physical-extra'),alias=path.join(root,'alias');
+ let child;
+ t.after(async()=>{
+  if(child?.pid&&child.exitCode===null&&child.signalCode===null){
+   const exited=new Promise(resolve=>child.once('exit',resolve));child.kill();await exited;
+  }
+  fs.rmSync(root,{recursive:true,force:true,maxRetries:3});
+ });
+ for(const folder of [dir,other]){
+  fs.mkdirSync(folder);
+  fs.copyFileSync(path.join(process.env.SystemRoot,'System32','PING.EXE'),path.join(folder,'story.exe'));
+ }
+ fs.symlinkSync(fs.realpathSync.native(dir),alias,'junction');
+ const physical=fs.realpathSync.native(dir);
+ child=spawn(path.join(reverse?physical:alias,'story.exe'),['-n','60','127.0.0.1'],{windowsHide:true,stdio:'ignore'});
+ await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
+ const target=reverse?alias:physical;
+ assert.equal(jr._internal.nativeRunning(other),false,'same prefix and executable name in a different installation');
+ assert.equal(jr._internal.nativeRunning(target),true,'native process checks must compare resolved file identities');
+ assert.throws(()=>jr.apply(target),/GAME_RUNNING/);
+ assert.throws(()=>jr.restore(target),/GAME_RUNNING/);
+});
+
 test('a folder with nothing running is not reported as running',()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-running-')),dir=path.join(root,'ゲーム','素晴らしき日々');
  fs.mkdirSync(dir,{recursive:true});

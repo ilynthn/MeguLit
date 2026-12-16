@@ -90,7 +90,8 @@ test('the reader’s furigana, lookup and speech button read the bound game’s 
  assert.equal(reader.match(/this\.gameId=null;this\.runtime\.localLearning\?\.useNames\(null\);/g)?.length,2,'game change and game exit');
  assert.match(reader,/readings\.resolve\(this\.runtime\.learning\(\)\.withNames\(r\.result\)\)/,'the UniDic engine path too');
  assert.match(reader,/learning\(\)\.request\(r\.command,r\.args,r\.language\|\|this\.prefs\(\)\.learnerLanguage\|\|'zh',\{names:true\}\)/,'the reader page furigana');
- assert.match(reader,/learning\(\)\.request\(command,args,this\.prefs\(\)\.learnerLanguage\|\|'zh',\{names:true\}\)/,'the reader page invoke path');
+ // The main dictionary lookup (args.dictionary) looks the word up in the learner's dictionaries only; every other reader-page call reads the game's names.
+ assert.match(reader,/learning\(\)\.request\(command,args,this\.prefs\(\)\.learnerLanguage\|\|'zh',\{names:!args\.dictionary\}\)/,'the reader page invoke path');
 });
 
 test('the reader card reads game names, the dictionary page’s Anki button does not',async()=>{

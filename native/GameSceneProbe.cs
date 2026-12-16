@@ -47,6 +47,9 @@ public sealed class GameSceneProbe : IDisposable {
  // E578 live beta39 (user setting immersion off): the text window going away is followed always; the whole-picture scene
  // path only with immersion (Full). Box is true when the last hide/show decision came from the box band alone.
  public bool Full=true, Box;
+ // Identify the input that froze the comparison, not the later frame
+ // that won the vote. A new engine line can arrive between the two.
+ public long InputMillis { get { return inputAt==DateTime.MinValue?0:new DateTimeOffset(inputAt).ToUnixTimeMilliseconds(); } }
  public bool AwaitingChange { get { return baseline!=null; } }
 
  public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
@@ -191,8 +194,9 @@ public sealed class GameSceneProbe : IDisposable {
    if(run(night,2600)==false)return false;
    p.Line();run(day,170);p.Input();
    // Box goes away with the picture (CG): hidden after it settles, shown again when the picture comes back.
-   if(run(cg,2000)!=false)return false;
-   if(run(day,600)!=true)return false;
+   long input=p.InputMillis;
+   if(input<=0||run(cg,2000)!=false||p.InputMillis!=input)return false;
+   if(run(day,600)!=true||p.InputMillis!=0)return false;
    // A flash that settles back within the window: not hidden.
    p.Line();run(day,170);p.Input();run(cg,600);if(run(day,1500)==false)return false;
    // E578: the text window alone is hidden (picture unchanged): hidden after it holds, shown again when the window is back.

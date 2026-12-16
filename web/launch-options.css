@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.titlebar-end .learning-mode{
+ align-self:center;display:inline-flex;align-items:center;flex:none;gap:8px;padding:0 12px;height:32px;margin-right:8px;
+ border-radius:16px;border:1px solid var(--mgc-line);background:transparent;color:var(--mgc-ink-2);
+ font:500 14px/1 var(--mgc-ui);white-space:nowrap;cursor:pointer;-webkit-app-region:no-drag
+}
+.titlebar-end .learning-mode:hover{background:var(--mgc-tint)}
+.titlebar-end .learning-mode:has(:checked){color:var(--mgc-ink)}
+.titlebar-end .learning-mode svg{display:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}
+@media(max-width:1300px){
+ .titlebar-end .learning-mode svg{display:block}
+ .titlebar-end .learning-mode{padding:0 8px;margin-right:4px;gap:4px}
+ .titlebar-end .learning-mode span{display:none}
+}
+.dh-pop [data-launch-settings] small{margin-left:auto;color:var(--mgc-ink-2);line-height:1.4}
+dialog.launch-options{box-sizing:border-box;width:min(456px,100vw - 32px);max-height:calc(100vh - 32px);padding:24px;overflow:auto}
+.launch-options form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 12px}
+.launch-options form>*{grid-column:1/-1;min-width:0;margin:0}
+.launch-options header p{margin:0 0 4px;font-size:12px;color:var(--mgc-red-ink);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.launch-options header h2{margin:0;font:600 22px/32px var(--mgc-serif);color:var(--mgc-ink)}
+.launch-options fieldset{display:grid;gap:8px;border:0;padding:0}
+.launch-options .launch-row{
+ display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;
+ background:var(--mgc-glass);border:1px solid var(--mgc-glass-line);cursor:pointer;color:var(--mgc-ink)
+}
+.launch-options .launch-row:hover{border-color:var(--mgc-ink-3)}
+.launch-options .launch-row:has(:checked){border-color:var(--mgc-glass-line-hot);background:var(--mgc-glass-hot)}
+.launch-options .launch-row:has(:disabled){cursor:default;opacity:.6}
+.launch-options .launch-row strong{font:600 17px/24px var(--mgc-ui)}
+.launch-options .launch-row small{color:var(--mgc-red-ink);margin-left:8px;font:500 12px/20px var(--mgc-ui)}
+.launch-options .launch-row span span,.launch-options .launch-hint{
+ display:block;color:var(--mgc-ink-2);font:400 14px/20px var(--mgc-ui);margin:4px 0 0
+}
+.launch-options .launch-memory label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font:500 14px/20px var(--mgc-ui)}
+.launch-options .launch-memory p{padding-left:24px}
+.launch-options .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.launch-options .mg-btn-primary{
+ --mgc-glass:var(--mgc-glass-hot);
+ --mgc-glass-shadow:var(--mgc-glass-shadow-hot)
+}
+html[data-play-only] body :is(
+ [data-route=learning],[data-route=history],.embed-status,[data-zero-indicator],[data-xp-work],
+ .dh [data-language],.dh [data-dh-menu=launch] .dh-sep,[data-jp-restore],[data-jp-raw],.detail-adapt,.detail-warn:has([data-warn-restore]),[data-hook-permission],
+ [data-detail-tab]:not([data-detail-tab=overview],[data-detail-tab=archive]),[data-story-entry],[data-detail-zero-status],
+ .detail-diag,#adaptation-overview,#torch-entry,.tv-heat-card,.tv-figs,.tv-xp,.tv-script,.tv-line,.tv-lines-edit,.tv-tl
+){display:none!important}
+.launch-options .study-languages{
+ display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);gap:8px 12px;align-items:end
+}
+.launch-options .study-languages label{
+ display:grid;gap:4px;color:var(--mgc-ink-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);min-width:0
+}
+.launch-options .study-languages select{
+ box-sizing:border-box;height:36px;width:100%;min-width:0;padding:0 8px;text-overflow:ellipsis;
+ font:500 var(--fs-body)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink);background:var(--mgc-glass);
+ border:1px solid var(--mgc-glass-line);border-radius:8px;cursor:pointer
+}
+.launch-options [data-swap-languages]{width:36px;height:36px;padding:0;display:grid;place-items:center;color:var(--mgc-ink);align-self:end}
+.launch-options [data-swap-languages] svg{width:20px;height:20px}
+.launch-options .study-languages .launch-hint{grid-column:1/-1;margin:0}

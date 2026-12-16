@@ -63,6 +63,7 @@ function runtime(fail=''){
  }};
  const deps={'./story-analysis.cjs':{stop(){events.push('story-stop');return new Promise(resolve=>{releaseStory=()=>{events.push('story-ended');resolve();};});}},'./torch-receive.cjs':receiver,'./store.cjs':store,'./library-scan.cjs':require(path.join(sourceRoot,'services/library-scan.cjs')),'./library.cjs':{reconcile(){events.push('reconcile');if(fail==='reconcile')throw Error('DB_RECONCILE_FAILED');return {};}}};
  deps['./novel/import-folders.cjs']=idleImportFolders;
+ deps['./launch-options.cjs']={read:()=>({games:{}})};
  /* the scan's thread (services/library-scan-thread.cjs) runs the fixture library's own scan here */deps['./library-scan-thread.cjs']={scanLibrary:(library,...args)=>library.scan(...args)};
  const {Runtime}=cjs('services/runtime.cjs',deps),r=new Runtime(fixtureRoot);
  r.config=()=>({});r.libraryOnly=()=>false;r.library=()=>({scan:async()=>events.push('scan'),scanGames:async()=>[],read:()=>({folders:[]})});r.metadata=()=>({enqueue(){events.push('metadata');}});

@@ -47,13 +47,13 @@ function run(file,args,{timeout=8000,exec}={}){
 /* DXGI adapters, dedicated memory in use per adapter (performance counter by its English name) and the commit charge, from
    core/hardware-probe.cs compiled by PowerShell (about 1 s) */
 async function probe(options){
- let source;try{source=fs.readFileSync(path.join(__dirname,'hardware-probe.cs'),'utf8');}catch{return null;}
- const {runProbe,readyLine}=require('./powershell-probe.cjs');
- const script="$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n"+source+"\n'@\n\n"+readyLine+"\n[Console]::Out.Write([MeguLitHardwareProbe]::Read())";
- /* the script goes in on stdin as plain text (-Command -), as core/anki-process.cjs does: an encoded command with Add-Type is what
-    antivirus heuristics flag, and stdin has no command-line length limit. From stdin a multi-line statement runs only once a
-    blank line follows it. */
- const out=await runProbe(['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','-'],{timeout:15000,input:script.replace(/\r\n/g,'\n')+'\n\n',...options});
+ const {runProbe,compilingLine,readyLine}=require('./powershell-probe.cjs');
+ // Pass the literal source path separately. PowerShell need not parse the entire C# file
+ // as interactive input, and a compile error stops before announcing query readiness.
+ const env={...process.env,MEGULIT_PROBE_SOURCE:path.join(__dirname,'hardware-probe.cs')};
+ const script=["$ErrorActionPreference='Stop'","$ProgressPreference='SilentlyContinue'",compilingLine,
+  'Add-Type -LiteralPath $env:MEGULIT_PROBE_SOURCE',readyLine,'[Console]::Out.Write([MeguLitHardwareProbe]::Read())'].join(';');
+ const out=await runProbe(['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','-'],{timeout:15000,env,input:script+'\n',...options});
  const json=out&&out.slice(out.indexOf('{"'));try{return json?JSON.parse(json):null;}catch{return null;}
 }
 /* the display adapters' class key: the 64-bit memory size and the driver's name (Win32_VideoController.AdapterRAM is 32-bit and

@@ -38,7 +38,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  /* 2026-12-03 Alt+T 文字 → 菜单与界面 (game-style.js menu* keys): the fonts, and the translation's size, colour, side and offsets. Read here
     only; with the defaults every value below is the one the code used before (scale 1, no colour, 'auto', no offset). */
  const gameStyle=window.MeguLitGameStyle,num=(v,f)=>Number.isFinite(Number(v))?Number(v):f;
- const lookOf=p=>({scale:Math.max(.5,Math.min(2,num(p.menuCnScale,100)/100)),color:/^#[0-9a-f]{6}$/i.test(p.menuCnColor||'')?p.menuCnColor:'',place:p.menuCnPlace==='below'||p.menuCnPlace==='side'?p.menuCnPlace:'auto',
+ const lookOf=p=>({shrink:p.translationAutoShrink!==false,scale:Math.max(.5,Math.min(2,num(p.menuCnScale,100)/100)),color:/^#[0-9a-f]{6}$/i.test(p.menuCnColor||'')?p.menuCnColor:'',place:p.menuCnPlace==='below'||p.menuCnPlace==='side'?p.menuCnPlace:'auto',
    jp:p.menuJpFont&&gameStyle?.japaneseFonts?.[p.menuJpFont]||'',cn:p.menuCnFont&&gameStyle?.chineseFonts?.[p.menuCnFont]||'',x:num(p.menuCnX,0),y:num(p.menuCnY,0)}),look=()=>lookOf(b.galPreferences?.()||{});
  let lookKey=JSON.stringify(lookOf({}));
  function paintLook(l){const s=layer.style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
@@ -125,11 +125,12 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  function fitPageTranslations(key,page,occupied){
   const gap=4,reported=page.find(cn=>cn.anchor.view)?.anchor||page[0].anchor;
   const {pageLeft,pageRight,g,entry,view,controls,floor}=reported;
+  const shrink=look().shrink;
   let state=pageStates.get(key);
-  if(!state||state.entry!==entry)pageStates.set(key,state={entry,locked:false,tier:'',band:null});
+  if(!state||state.entry!==entry||state.shrink!==shrink)pageStates.set(key,state={entry,shrink,locked:false,tier:'',band:null});
   const colLeft=Math.min(...page.map(cn=>cn.anchor.left)),colRight=Math.max(...page.map(cn=>cn.anchor.right));
   const size=Math.min(...page.map(cn=>cn.anchor.size)),wide=colRight-colLeft,spine=g.left+g.w/2;
-  const smaller=share=>Math.max(floor,size*share/PARAGRAPH_CN);
+  const smaller=share=>shrink?Math.max(floor,size*share/PARAGRAPH_CN):size;
   // Beyond a page's outer edge the picture may hold tabs and buttons. The spine side of the column is paper; the outer
   // side is used only as far as the game's own scroll view reaches.
   const outer=edge=>view?Math.abs(edge-(edge===colRight?view.right:view.left))-gap:0;
@@ -158,7 +159,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    block:forced=>fitPageBlock(key,page,state,forced?state.band:freeBand(page,reported,occupied,gap,5*smaller(MENU_CN)),smaller(MENU_CN),smaller(BLOCK_CN)),
    over:below(size)
   };
-  const order=state.locked?[state.tier]:['below','compact',...(roomLeft>roomRight?['left','right']:['right','left']),'block','over'];
+  const order=state.locked?[state.tier]:['below',...(shrink?['compact']:[]),...(roomLeft>roomRight?['left','right']:['right','left']),'block','over'];
   for(const tier of order){
    const boxes=layouts[tier](state.locked||tier==='over')||state.locked&&layouts.over(true);
    if(!boxes)continue;
@@ -225,7 +226,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   }));
   flow.style.transform=clip.style.webkitMaskImage='';
   block.style.fontSize=size+'px';
-  if(flow.offsetHeight>clip.clientHeight)block.style.fontSize=least+'px';
+  if(least<size&&flow.offsetHeight>clip.clientHeight)block.style.fontSize=least+'px';
   const extra=flow.offsetHeight-clip.clientHeight;
   if(extra>0){
    // The block follows the game's scroll: the share of text hidden above the view against the share hidden below it.
@@ -289,7 +290,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const body=block(bodyRows.map(r=>r.zh).join('\n'),g.left+x*g.k,y,(right-x)*g.k);
   const limit=g.top+layout.buttonTop*g.k-12;
   requestAnimationFrame(()=>{
-   if(b.galPreferences?.().translationAutoShrink!==false){
+   if(look().shrink){
     const floor=Math.ceil(font*.85),step=Math.max(1,Math.round(font*.03));
     for(let size=font;size>floor&&body.getBoundingClientRect().bottom>limit;){
      size=Math.max(floor,size-step);body.style.fontSize=size+'px';
@@ -337,7 +338,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
      const before=r.text.slice(0,r.text.indexOf(word));
      const wordLeft=g.left+r.x*g.k+ctx.measureText(before).width*scale;
      const wordRight=g.left+r.x*g.k+ctx.measureText(before+word).width*scale;
-     const reading=document.createElement('span');reading.textContent=kana;
+     const reading=document.createElement('span');reading.className='megulit-picture-reading';reading.textContent=kana;
      let rubyBottom=topInk;
      if(above.length&&rubyBottom-rubySize<above[0].bottom){
       rubyBottom=topInk;
@@ -405,10 +406,24 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    const cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-row';cn.textContent=tr;const h=r.h*g.k,x0=g.left+r.x*g.k,x1=x0+r.w*g.k,y=g.top+r.y*g.k;let size=Math.max(10,h*.85);size*=l.scale;
    set(cn,'white-space','nowrap');set(cn,'color',cnInk);set(cn,'text-shadow',cnShadow);set(cn,'-webkit-text-stroke-width','0');set(cn,'margin','0');set(cn,'padding','0');set(cn,'background','none');set(cn,'line-height','1');set(cn,'font-size',size+'px');set(cn,'top',clampY(y+(h-size)/2,size)+'px');
    /* under its own row, from the row's left edge */if(under){const room=Math.max(20,gameRight-x0-6);set(cn,'top',clampY(y+h+2,size)+'px');set(cn,'left',x0+'px');set(cn,'max-width',room+'px');set(cn,'text-align','left');
-    item.append(cn);requestAnimationFrame(()=>{while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});return;}
+    fitRow(room);return;}
    /* beside the row on the side with more room in the picture: rows at the right edge (menus) get it on their left */
    const roomR=gameRight-x1-6,roomL=x0-g.left-6,right=roomR>=roomL;set(cn,'text-align',right?'left':'right');if(right){set(cn,'left',(x1+6)+'px');set(cn,'max-width',Math.max(20,roomR)+'px');}else{set(cn,'left',g.left+'px');set(cn,'width',Math.max(20,roomL)+'px');}
-   item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
+   fitRow(Math.max(20,right?roomR:roomL));
+   function fitRow(room){
+    item.append(cn);
+    requestAnimationFrame(()=>{
+     if(!cn.isConnected)return;
+     if(l.shrink){
+      while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}
+     }else if(cn.scrollWidth>room){
+      set(cn,'white-space','normal');set(cn,'overflow-wrap','anywhere');set(cn,'line-height','1.2');
+      const height=cn.getBoundingClientRect().height;
+      set(cn,'top',clampY(under?y+h+2:y+(h-height)/2,height)+'px');
+     }
+    });
+   }
+  });
   else if(m.translationLayout&&translation&&translation===m.presetZh&&document.body.classList.contains('megulit-ui-translation')){
    placePageTranslation(item,rows,m.translationLayout,g,cnInk,cnShadow);
   }else if((m.paragraphEnd!==false||facingPages&&m.paragraph&&m.translationSource==='official')&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
@@ -444,9 +459,16 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    if(m.image&&!side)requestAnimationFrame(()=>{
     const below=g.top+g.h-bottom,above=top-g.top,room=Math.max(above,below)-4;
     const h=cn.getBoundingClientRect().height;
-    if(h>room&&room>0)set(cn,'font-size',size*room/h+'px');
+    if(l.shrink&&h>room&&room>0)set(cn,'font-size',size*room/h+'px');
     const height=cn.getBoundingClientRect().height;
-    set(cn,'top',clampY(below>=above||under?bottom+2:top-height-2,height)+'px');
+    let y=clampY(below>=above||under?bottom+2:top-height-2,height);
+    // At the requested size the font's ink can extend past its line boxes.
+    if(!l.shrink){
+     const range=document.createRange();range.selectNodeContents(cn);
+     const ink=range.getBoundingClientRect(),offset=ink.top-cn.getBoundingClientRect().top;
+     y=clampY(y+offset,ink.height)-offset;
+    }
+    set(cn,'top',y+'px');
    });
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);

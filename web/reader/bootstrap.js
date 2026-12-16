@@ -15,8 +15,18 @@ const status=document.querySelector('#reader-status');let phase='bootstrap',load
 const health=(stage,error='')=>api('reader_health',{phase:stage,error:String(error)}).catch(()=>{});
 // The original modules retain their own names, classes, storage keys and public interfaces.
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
+// Both module startup and the final settings load can race a live update.
+// A superseded request still delivers settings, but cannot rewind galStatus.
+let restoring;
+async function restorePreferences(){
+ const request=restoring={};
+ const result=await api('reader_message',{message:{type:'loadGalPreferences'}});
+ if(request===restoring){restoring=null;deliver(result);}
+ else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus')});
+}
 function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
+ if(message.type==='loadGalPreferences'){restorePreferences().catch(error=>{status.textContent=String(error);});return;}
  if(message.type==='galLookup'&&window.__megulitLookupDismissing)message={...message,open:true};
  if(message.type==='uiState'){uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});return;}
  api('reader_message',{message:hostRegionMessage(message)}).then(deliver).catch(error=>{status.textContent=String(error);});
@@ -41,7 +51,9 @@ window.__megulitOverlayRoute=path=>{const reader=path==='@reader'||/^\/media\/\d
 function appearance(p){const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';if(p.fontFamily)document.documentElement.style.fontFamily='"'+String(p.fontFamily).replace(/["\\;{}]/g,'')+'",sans-serif';}
 /* 2026-11-27 the player's hotkeys (web/hotkeys.js): every hint in this page reads MeguHotkeys.display(action) */
 api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings,state?.taken)).catch(()=>{});
-function event(message){if(message.type==='hotkeys'){window.MeguHotkeys?.set(message.bindings,message.taken);return;}if(message.type==='libraryOnly'&&message.enabled){loaded=false;queued.length=0;native('window_action',{action:'reader_disabled'}).catch(()=>{});return;}if(!loaded){queued.push(message);return;}if(typeof message.bound==='boolean')window.__megulitReaderIntervals?.setBound(message.bound);if(message.type==='gameClosed')window.__megulitReaderIntervals?.setBound(false);if(message.type==='activeGame'){localStorage.setItem('megulit-reader-path',message.legacyId==null?'':'/media/'+message.legacyId);return;}const b=window.__megulitChinese;if(!b)return;
+function event(message){
+ if('hookSource' in message||message.type==='gameClosed'||typeof message.bound==='boolean')restoring=null;
+ if(message.type==='hotkeys'){window.MeguHotkeys?.set(message.bindings,message.taken);return;}if(message.type==='libraryOnly'&&message.enabled){loaded=false;queued.length=0;native('window_action',{action:'reader_disabled'}).catch(()=>{});return;}if(!loaded){queued.push(message);return;}if(typeof message.bound==='boolean')window.__megulitReaderIntervals?.setBound(message.bound);if(message.type==='gameClosed')window.__megulitReaderIntervals?.setBound(false);if(message.type==='activeGame'){localStorage.setItem('megulit-reader-path',message.legacyId==null?'':'/media/'+message.legacyId);return;}const b=window.__megulitChinese;if(!b)return;
  if(message.type==='compositorLookup'){b.compositorLookup?.(message);return;} if(message.type==='word-status-changed'){dispatchEvent(new Event('megulit-word-status-changed'));return;}if(message.type==='sentence-saved'){dispatchEvent(new Event('megulit-sentences-changed'));return;}
  if(message.type==='appearance'){appearance(message.preferences);return;}
  if(message.type==='panelAppearance'){for(const[key,value]of Object.entries(message.values||{}))if(['megulit-background','megulit-menu-background'].includes(key))localStorage.setItem(key,value);b.hostRefreshAppearance?.().catch(error=>{status.textContent=String(error);});return;}
@@ -100,7 +112,7 @@ try{
  loaded=true;for(const message of queued.splice(0))event(message);
  installHostRegions(message=>api('reader_message',{message}).catch(error=>{status.textContent=String(error);}));
  installGameUiScan(window.__megulitChinese);
- deliver(await api('reader_message',{message:{type:'loadGalPreferences'}}));
+ await restorePreferences();
  // The faces a bound game shows are loaded now, not inside its first frame (font-warmup.js).
  warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
  const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);}}; // @legacy-tomoyo

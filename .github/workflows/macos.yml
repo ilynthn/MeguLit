@@ -2,7 +2,7 @@
 # Every macOS check in one workflow. GitHub gives this repository few macOS machines, and six workflows that each took
 # one or two of them per pull request left checks queued until they were cancelled (#2302, #2313, #2319). Now one
 # machine runs, one after another, the suites a change needs; tools/macos/ci-suites.cjs lists the files each suite
-# depends on. Pull requests use Apple silicon only. Pushes to main also run the suites that have an Intel leg (wine,
+# depends on. Only release packaging PRs also test Intel. Pushes to main also run the suites that have an Intel leg (wine,
 # bundle) on Intel, and release branches, v* tags and manual runs run every suite on both.
 name: macOS
 on:
@@ -13,6 +13,11 @@ on:
     tags: ['v*']
     paths-ignore: [HANDOFF.md, HANDOFF-done.md]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '补传已有正式 Release 的 macOS 包（如 v1.4.44），留空只运行检查'
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -21,9 +26,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      tag: ${{ steps.source.outputs.tag }}
+      release_bundle: ${{ steps.source.outputs.release_bundle }}
       shell: ${{ steps.suites.outputs.shell }}
       reader: ${{ steps.suites.outputs.reader }}
       wine: ${{ steps.suites.outputs.wine }}
@@ -34,19 +43,47 @@ jobs:
       runners: ${{ steps.suites.outputs.runners }}
       any: ${{ steps.suites.outputs.any }}
     steps:
+      - name: Resolve the release tag
+        id: target
+        env:
+          TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: |
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$TAG" ]]; then
+            echo "Not a stable vX.Y.Z tag, running checks only"
+          fi
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           # A pull request checks out its merge commit; the first parent is the base branch.
           fetch-depth: 2
+      - name: Pin every build to the same commit and test release packaging on packaging PRs
+        id: source
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ -n "$TAG" ]]; then
+            test "$TAG" = "v$(jq -r .version desktop/tauri.conf.json)"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "release_bundle=1" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT" == pull_request ]] && ! git diff --quiet HEAD^1 HEAD -- .github/workflows/macos.yml tools/macos/package-dev-app.sh tools/macos/MeguLit-macOS-Install.md; then
+            echo "release_bundle=1" >> "$GITHUB_OUTPUT"
+          fi
       - name: Choose the suites
         id: suites
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          RELEASE_BUNDLE: ${{ steps.source.outputs.release_bundle }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            node tools/macos/ci-suites.cjs diff HEAD^1 HEAD
+            flags=()
+            if [[ "$RELEASE_BUNDLE" == 1 ]]; then flags+=(--intel); fi
+            node tools/macos/ci-suites.cjs diff HEAD^1 HEAD "${flags[@]}"
           elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != '' ] &&
                git fetch -q --depth=1 origin "$BEFORE"; then
             node tools/macos/ci-suites.cjs diff "$BEFORE" HEAD --intel
@@ -62,6 +99,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
       - name: Build the bridge
         shell: pwsh
         run: ./tools/wine-smoke/build-bridge.ps1 -Destination "$env:RUNNER_TEMP/pe"
@@ -128,8 +167,11 @@ jobs:
     timeout-minutes: 60
     env:
       ARM: ${{ matrix.runner == 'macos-15' }}
+      MEGULIT_MACOS_RELEASE: ${{ needs.changes.outputs.release_bundle || '0' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -253,14 +295,25 @@ jobs:
           xcrun swiftc -parse-as-library -DVAULT_TEST core/macos/KeyVault.swift tools/macos/tests/KeyVaultTests.swift -o "$RUNNER_TEMP/vault-test"
           "$RUNNER_TEMP/vault-test"
 
-      # bundle: assemble the developer app, launch it, move it and launch it again.
+      # bundle: assemble the app, launch it, move it and launch it again.
       - name: 'bundle: assemble the committed shell and native Node'
         id: bundle
         if: ${{ !cancelled() && needs.changes.outputs.bundle == 'true' }}
         run: |
           set -euo pipefail
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/desktop/target"
-          app="$RUNNER_TEMP/MeguLit Dev.app"
+          name='MeguLit Dev'
+          identifier=app.megulit.developer
+          archive=MeguLit-Dev
+          if [[ "$MEGULIT_MACOS_RELEASE" == 1 ]]; then
+            name=MeguLit
+            identifier=app.megulit
+            archive=MeguLit-macOS-Intel
+            if [[ "$ARM" == true ]]; then archive=MeguLit-macOS-ARM64; fi
+          fi
+          app="$RUNNER_TEMP/$name.app"
+          echo "APP_NAME=$name" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
           mkdir -p web/local-private-fixture
           echo private > web/local-private-fixture/untracked.txt
           node_license="$(dirname "$(dirname "$(node -p process.execPath)")")/LICENSE"
@@ -270,19 +323,26 @@ jobs:
           test -x "$app/Contents/MacOS/MeguLit"
           test -s "$app/Contents/Resources/MeguLit/runtime/NODE-LICENSE.txt"
           test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = MeguLit
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/MeguLit-Dev.zip"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$identifier"
+          test "$(plutil -extract CFBundleName raw "$app/Contents/Info.plist")" = "$name"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/$archive.zip"
+          echo "$archive.zip — $(stat -f '%z' "$RUNNER_TEMP/$archive.zip") bytes" >> "$GITHUB_STEP_SUMMARY"
       - name: 'bundle: launch the extracted app in an isolated profile'
         id: bundle-launch
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: |
           set -euo pipefail
-          export MEGULIT_ROOT="$RUNNER_TEMP/test profile" MEGULIT_WORK="$RUNNER_TEMP/test work"
+          home="$RUNNER_TEMP/test user"
+          mkdir "$home"
+          export MEGULIT_ROOT="$home/Library/Application Support/$APP_NAME" MEGULIT_WORK="$RUNNER_TEMP/test work"
           dest="$RUNNER_TEMP/first location"
           mkdir "$dest"
-          ditto -x -k "$RUNNER_TEMP/MeguLit-Dev.zip" "$dest"
-          app="$dest/MeguLit Dev.app"
+          ditto -x -k "$RUNNER_TEMP/$ARCHIVE.zip" "$dest"
+          app="$dest/$APP_NAME.app"
+          codesign --verify --deep --strict "$app"
           chmod -R a-w "$app"
-          "$app/Contents/MacOS/MeguLit" --service-self-test
+          # Test the compiled channel's default profile without touching the runner's own home.
+          env -u MEGULIT_ROOT -u TOME_FINAL_ROOT HOME="$home" "$app/Contents/MacOS/MeguLit" --service-self-test
           jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
           first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
           for file in native/KeyVault runtime/megulit-capture runtime/python/bin/python3; do
@@ -336,8 +396,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.bundle-launch.outcome == 'success' }}
         with:
-          name: MeguLit-Dev-${{ runner.arch }}
-          path: ${{ runner.temp }}/MeguLit-Dev.zip
+          name: ${{ env.MEGULIT_MACOS_RELEASE == '1' && env.ARCHIVE || format('MeguLit-Dev-{0}', runner.arch) }}
+          path: ${{ runner.temp }}/${{ env.ARCHIVE }}.zip
           retention-days: 5
           if-no-files-found: error
 
@@ -355,3 +415,51 @@ jobs:
           export PIP_CACHE_DIR="$RUNNER_TEMP/pip-cache" MEGULIT_TEST_MAC_LEARNING=1
           bash tools/macos/stage-dictionaries.sh "$MEGULIT_ROOT/runtime"
           node --test validation/macos-learning.test.cjs
+
+  publish:
+    needs: [changes, macos]
+    if: needs.changes.outputs.tag != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency: macos-release-${{ needs.changes.outputs.tag }}
+    env:
+      TAG: ${{ needs.changes.outputs.tag }}
+      COMMIT: ${{ needs.changes.outputs.commit }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: tools/macos/MeguLit-macOS-Install.md
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: MeguLit-macOS-*
+          merge-multiple: true
+          path: dist
+      - name: Upload verified bundles to the existing public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          cp tools/macos/MeguLit-macOS-Install.md dist/
+          cd dist
+          files=(MeguLit-macOS-ARM64.zip MeguLit-macOS-Intel.zip MeguLit-macOS-Install.md)
+          sha256sum "${files[@]}" > SHA256SUMS-macOS.txt
+          for attempt in {1..30}; do
+            if gh release view "$TAG" --json tagName,isDraft,isPrerelease |
+              jq -e --arg tag "$TAG" '.tagName == $tag and (.isDraft or .isPrerelease | not)' >/dev/null; then
+              test "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+              flags=()
+              if [[ "$EVENT" == workflow_dispatch ]]; then flags+=(--clobber); fi
+              gh release upload "$TAG" "${files[@]}" SHA256SUMS-macOS.txt "${flags[@]}"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "No public stable release for $TAG after 15 minutes" >&2
+          exit 1

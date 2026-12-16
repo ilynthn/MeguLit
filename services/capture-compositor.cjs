@@ -41,6 +41,7 @@ class CaptureCompositor {
     /* test aid: extra switches, e.g. "--shots <dir> --shot-every 120" */if (process.env.MEGULIT_COMPOSITOR_ARGS) args.push(...process.env.MEGULIT_COMPOSITOR_ARGS.split('|'));
     try { this.proc = this.spawnFn(this.exe, args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); }
     catch (e) { this.onEvent({ e: 'fallback', reason: 'spawn', message: String(e && e.message || e) }); return false; }
+    this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', d => this.read(d));
     this.proc.on('exit', code => { this.proc = null; this.onEvent({ e: 'exit', code }); });
     this.proc.on('error', e => { this.proc = null; this.onEvent({ e: 'fallback', reason: 'spawn', message: String(e && e.message || e) }); });
@@ -51,7 +52,10 @@ class CaptureCompositor {
     while ((i = this.buf.indexOf('\n')) >= 0) {
       const l = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1);
       if (!l) continue; let e; try { e = JSON.parse(l); } catch { continue; }
-      if (e.e === 'lookup') { const line = this.lines.get(e.id); if (line) e.char = [...line.text][e.index] ?? ''; }
+      if (e.e === 'lookup') {
+        const text = e.study || this.lines.get(e.id)?.text;
+        if (text) e.char = [...text][e.index] ?? '';
+      }
       this.onEvent(e);
     }
   }
@@ -72,8 +76,9 @@ class CaptureCompositor {
     }
   }
   // The reader's translation / furigana of a line (full text as the reader has it: ruby spans are re-indexed).
-  annotate({ id = this.current, fullText, tl, ruby } = {}) {
+  annotate({ id = this.current, fullText, tl, ruby, study } = {}) {
     const o = { t: 'annotate', id };
+    if (study !== undefined) o.study = String(study);
     if (tl !== undefined) o.tl = String(tl || '');
     if (ruby) o.ruby = rubyToStripped(fullText ?? this.lines.get(id)?.text ?? '', ruby);
     this.send(o);

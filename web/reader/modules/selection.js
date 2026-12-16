@@ -42,14 +42,27 @@
  b.lookupCardSide=sideFor;
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
- const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:anchor?.startContainer?.parentElement||null;const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
+ const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:(anchor?.startContainer?.nodeType===1?anchor.startContainer:anchor?.startContainer?.parentElement);const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
   if(!block)return null;
   /* 2026-11-16 (user: 我点读窗口呢？, The Song of Saya): in overlay placement the sentence block is a full-window box (0,0,1920,1079) with the
      glyphs placed inside it, so the "whole sentence" swallowed the window and the card went above the top edge. The sentence is the
      union of its glyphs; the block's own box counts only when it is not page-sized. */
   let list=[...block.querySelectorAll('.char-token')].flatMap(t=>[...t.getClientRects()]).filter(r=>r.width&&r.height);
   if(!list.length)list=[...block.getClientRects()].filter(r=>r.width&&r.height&&r.height<innerHeight*.6);
-  return list.length?{top:Math.min(...list.map(r=>r.top)),bottom:Math.max(...list.map(r=>r.bottom))}:null;};
+  if(!list.length)return null;
+  let top=Math.min(...list.map(r=>r.top)),bottom=Math.max(...list.map(r=>r.bottom));
+  // The reading is an absolutely positioned ::before, outside both the range and the glyph boxes.
+  for(const base of block.querySelectorAll('.megulit-ruby-base[data-megulit-reading]')){
+   const rect=base.getBoundingClientRect();
+   if(!rect.height||!base.offsetHeight)continue;
+   const style=getComputedStyle(base,'::before');
+   if(style.content==='none'||style.display==='none'||style.visibility==='hidden')continue;
+   const scale=rect.height/base.offsetHeight;
+   const y=rect.top+(parseFloat(style.top)||0)*scale;
+   top=Math.min(top,y-(parseFloat(style.lineHeight)||parseFloat(style.fontSize)||0)*scale);
+   bottom=Math.max(bottom,y);
+  }
+  return {top,bottom};};
  /* the part of the reader window on the monitor's work area (window coordinates): the reader window can be larger than the monitor
     or hang over its edge (game window partly off screen, overlay spanning monitors, taskbar), and a card clamped to the window alone
     then lands off screen. Falls back to the window when the screen numbers are missing or nonsense. */
@@ -177,7 +190,7 @@
  function wordHeader(result,entry,parent){const m=result.morphology||{},line=el('div','megulit-word-heading'),word=el('strong','',m.base||entry?.spellings?.[0]||result.surface);
   line.append(word);if(m.forms?.length){const shape=el('span','megulit-word-form');shape.append(el('b','',m.surface+' · '+m.forms.join(' · ')),el('small','',m.rules.join('；')));
   shape.title=m.source||'本地活用规则';line.append(shape);}else line.append(el('span'));const posCell=el('span','megulit-word-pos',m.wordClass||entry?.pos?.join('、')||'');line.append(posCell);
-  parent.append(line);mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
+  parent.append(line);if(!result.studyLanguage)mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
   '',`句中：${m.reading}`));parent.append(reading);if(m.ambiguity)parent.append(el('small','megulit-muted',m.ambiguity));if(result.colloquial)parent.append(colloquialLine(result.colloquial));if(result.match_note)parent.append(el('small',
   'megulit-muted megulit-match-note',result.match_note));}
  /* QQ group (舐めんなし, ええやん): a word read colloquially (core/colloquial.cjs). A cut dialect ending is tagged 「方言语尾」; when only a
@@ -231,7 +244,7 @@
    sub);spellings(replacement,replacement.entries[0],sub);b.decorateWordActions?.(host.closest('.megulit-selection-card'),current,replacement);place();};label.append(select);host.append(label);}}
  }
  /* #1099 the player's own dictionaries (Settings › 辞典与解释): their entries for this word under the local entry, each labelled with its dictionary */
- function userDict(result,args,host,mine){const request=b.v4Request;if(!request)return;const selection=[...String(args.text||'')].slice(args.start,args.end).join('').trim(),m=result?.morphology||{},
+ function userDict(result,args,host,mine){if(result?.studyLanguage)return;const request=b.v4Request;if(!request)return;const selection=[...String(args.text||'')].slice(args.start,args.end).join('').trim(),m=result?.morphology||{},
   words=[...new Set([m.base,result?.entries?.[0]?.spellings?.[0],selection].filter(Boolean))].slice(0,4);if(!words.length)return;
   request('userDict',{words},6000).then(hits=>{if(current!==mine||!card||!host.isConnected||!Array.isArray(hits)||!hits.length)return;const box=el('div','megulit-user-dict');
    for(const h of hits){const item=el('div','megulit-user-dict-entry'),head=el('div','megulit-user-dict-head');head.append(el('strong','',h.term),el('span','megulit-user-dict-reading',h.reading||''),
@@ -239,18 +252,25 @@
    host.append(box);place();}).catch(()=>{});}
  async function show(args,at,result){const container=at?.startContainer;
   const mark=args.sentenceMark??b.cardinalPair?.selection?.(container?.nodeType===1?container:container?.parentElement,args.text);
-  args={...args,sentenceMark:mark};if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
+  const line=b.studyLine;
+  args={...args,sentenceMark:mark,...(line&&{studyLanguage:line.displayLanguage??line.languages[0],hookSequence:line.hookSequence,
+    studyLine:{text:line.text,original:line.original,hookSequence:line.hookSequence}})};
+  if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.studyLanguage===args.studyLanguage&&current.hookSequence===args.hookSequence&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
   current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','megulit-selection-card word-image-preview-portal');{const shot=b.precaptureReader?.();
   if(shot)card.__megulitShot=shot;/* game-only picture: the card is never hidden for it */}card.setAttribute('role','dialog');card.setAttribute('aria-label',
   '本地查词与选区解释');const top=el('header');dragCard(top);if(typeof ResizeObserver==='function'){const watched=card;new ResizeObserver(()=>{if(card===watched&&watched.isConnected)place();
   }).observe(watched);}top.append(el('span',''),button('×',()=>close()));const body=el('div','megulit-selection-body'),status=el('div','megulit-muted','本地查询中…'),actions=el('footer'),
-  ai=el('div','megulit-ai-result');ai.hidden=true;const translated=el('div','megulit-ai-result megulit-selection-translation');translated.hidden=true;const weblioBox=el('div','megulit-ai-result megulit-weblio');weblioBox.hidden=true;let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')),button('Weblio',()=>askWeblio()));body.append(status);
+  ai=el('div','megulit-ai-result');ai.hidden=true;const translated=el('div','megulit-ai-result megulit-selection-translation');translated.hidden=true;
+  const weblioBox=b.studyToolLanguage?.()==null?el('div','megulit-ai-result megulit-weblio'):null;
+  let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')));
+  if(weblioBox){weblioBox.hidden=true;actions.append(button('Weblio',askWeblio));}
+  body.append(status);
   const anchorNode=at?.startContainer;const pair=(anchorNode?.parentElement||anchorNode)?.closest?.(".megulit-island-pair");
   const origin=el('small','megulit-muted megulit-translation-origin');
   b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
    const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型'};
    origin.textContent='本句译文来源 · '+(hit?.cached?'缓存 · ':'')+(names[hit?.source]||'未知')+(hit?.provider?' · '+hit.provider:'');};
-  b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
+  b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);if(weblioBox)translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
   // The native grip and the visible header share the same box throughout the entrance.
   if(!['glass','both'].includes(document.documentElement.dataset.megulitCardSurface)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    try{for(const part of card.children)part.animate([{opacity:0},{opacity:1}],{duration:110,easing:'ease-out'});}catch{}}
@@ -265,7 +285,7 @@
    }}place();}
   /* #1110 Weblio 国語辞典 / 日中中日辞典 for the word (its dictionary form when the local lookup found one), fetched on demand by the
      Weblio button, or right away when Weblio is the chosen lookup source (Settings › 辞典与解释 › 点读解释来源) */
-  async function askWeblio(){if(!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
+  async function askWeblio(){if(!weblioBox||b.studyToolLanguage?.()!=null||!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
    word=looked?.morphology?.base||looked?.entries?.[0]?.spellings?.[0]||selection;if(!word)return;weblioBox.hidden=false;weblioBox.replaceChildren(el('strong','','Weblio 辞書'),el('div','megulit-muted','正在查询 Weblio…'));place();
    let value;try{value=await b.v4Request('weblio',{word},20000);}catch(e){value={rows:[],error:e.message||'Weblio 查询失败'};}if(current!==mine||!card)return;
    const rows=Array.isArray(value?.rows)?value.rows.slice(0,5):[];weblioBox.replaceChildren(el('strong','','Weblio 辞書 · '+word));

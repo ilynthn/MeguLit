@@ -1,5 +1,6 @@
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader} from './library-mode.js';
+import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
@@ -19,7 +20,13 @@ import {historyHTML,mountBookCovers} from './history-view.js';
 import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.js';
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
-import {libraryFilter,mountLibraryFilters,workTags} from './library-filters.js';
+import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from './library-filters.js';
+import {resolveLibraryView} from './library-manage-model.js';
+import {createManageView,canShowLibraryDetail} from './library-manage.js';
+import {projectLibraryEntries} from './library-entry-groups.js';
+import {bookItem,itemState,stateItem} from './library-items.js';
+import {bookStacks,readShelfLayout} from './book-stacks.js';
+import {searchTerms,matchesBookSearch} from './book-search.js';
 import {driftFilter} from './library-drift.js';
 import {createLibraryRefresh} from './library-refresh.js';
 import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
@@ -64,8 +71,11 @@ let pendingDictionaryQuery=''; /* 学习 → 句子: a word clicked there opens 
 /* v1.1.6 (user: coming back to Settings started from scratch): the last section is remembered, also across restarts */
 let settingsSection=(()=>{try{return localStorage.getItem('megulit-settings-section')||'';}catch{return '';}})(),settingsProfile='';
 const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-view';
-/* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on) */
-const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
+/* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on)
+   2026-12-14 a fourth, manage (sidebar + shelf + grid, web/library-manage.js), is the new library
+   2026-12-15 new library (manage, the default) or the classic one (the three views) is picked in settings: megulit-library-edition new|old;
+   the classic view picked with the LEDs stays in the two keys above (library-manage-model.js resolveLibraryView) */
+const libraryView=()=>resolveLibraryView(key=>localStorage.getItem(key));
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
 const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
@@ -275,6 +285,23 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
+const studyPage=page=>['learning','history','statistics'].includes(page);
+async function changeLearningMode(enabled){
+ if(launchInFlight)return;
+ try{
+  if(route==='settings')await flushSettings();
+  model.launchDefaults=await api('learning_mode',{enabled});
+  showLearningMode(model.launchDefaults,locale);
+  readerNotice('');
+  if(enabled)openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+  if(!enabled&&studyPage(route))await navigate('library');
+  else if(route!=='settings')await renderRoute();
+  moveTabInk();
+ }catch(error){
+  toast(launchReason(error.message||error,locale)||errorMessage(error));
+  try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
+ }
+}
 function shell(){
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
@@ -283,11 +310,13 @@ function shell(){
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
     <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
+  mountLearningMode({host:document.querySelector('.titlebar-end'),state:model.launchDefaults,locale,change:changeLearningMode});
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
    if(choice.remember)values.closeAsk=false;model.preferences=await api('save_preferences',{values});}await invoke('window_action',{action:button.dataset.window});
    }catch(error){toast(errorMessage(error));}}));
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
+  syncTopTabs();
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
   api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
   document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
@@ -295,11 +324,13 @@ function shell(){
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
   document.querySelector('[data-top-feedback]')?.addEventListener('click',()=>openFeedback({api,locale,esc,toast,version:VERSION}));
+  /* 多语言学习 E: a missing study language, its script download and a local model setup are heard once here (web/study-language-source.js) */
+  if(!window.__megulitStudySourceListen){window.__megulitStudySourceListen=true;import('./study-language-source.js').then(m=>m.listenStudyLanguage(invoke)).catch(()=>{});}
   /* 2026-12-12 申请适配: the game page's 还没适配 line and the reader's calibration timeout (service event adaptation-request) open 反馈 → 游戏适配 with the game filled in */
   if(!window.__megulitAdaptListen){window.__megulitAdaptListen=true;addEventListener('megulit-adaptation-request',event=>{const g=event.detail||{};/* from the reader the main window may be hidden behind the game (hide_home): bring it up first, as the reader notice does */if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});/* 已申请 is remembered only once the request was really sent */openGuide({api,locale,esc,toast,version:VERSION,tab:'game',prefill:g.title||'',onSent:()=>{if(g.gameId)try{const all=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}');all[g.gameId]=Date.now();localStorage.setItem('megulit-adapt-requested',JSON.stringify(all));}catch{}}});});
    const cb=window.__TAURI_INTERNALS__?.transformCallback(response=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:response?.payload||{}})));if(cb!==undefined)invoke('plugin:event|listen',{event:'adaptation-request',target:{kind:'Any'},handler:cb}).catch(()=>{});}
   /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads; the top-bar entry carries a progress ring while something runs */
-  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>navigate('novel',id?'book:'+id:'')});}).catch(()=>{});}
+  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});}
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
@@ -393,7 +424,7 @@ function homeContext(){const hour=new Date().getHours();
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeTVSignature(model)+locale+ctx.greeting;
+  const signature=homeTVSignature(model)+locale+ctx.greeting+model.launchDefaults?.learningMode;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   renderHomeTV(main,ctx);
@@ -427,17 +458,30 @@ function trackLaunch(button,id){
 function launchFailed(button,reason){if(!button)return;button.dataset.launchState='failed';button.title=reason||'';const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();if(node)node.textContent=LAUNCH_FAILED[locale]||LAUNCH_FAILED.zh;}
 function markLaunching(button,on){
  if(!button)return;if(!on){delete button.dataset.launchState;button.style.removeProperty('--lp-progress');button.title='';}const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
- if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
+ if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel??=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
  button.removeAttribute('aria-busy');if(node&&button.dataset.idleLabel!==undefined){node.textContent=button.dataset.idleLabel;delete button.dataset.idleLabel;}
 }
-async function startGame(id,button){
+async function startGame(id,button,force=false,retryChoice=null){
  if(launchInFlight)return;
+ let choice=retryChoice;
+ if(!choice){
+  launchInFlight=true;
+  try{choice=await chooseLaunch({id,api,modal,locale,esc,force});}
+  catch(error){toast(launchReason(error.message||error,locale)||errorMessage(error));return;}
+  finally{launchInFlight=false;}
+ }
+ if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
  launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
  let started=false,failed=false;
  try{
-  await openPlayReader({api,invoke});
-  const result=await api('launch',{id});started=true;await waitReader();
+  if(choice.mode==='learn'){
+   choice=await api('launch_prepare',{id,...choice});
+   if(choice.mode==='learn')await openPlayReader({api,invoke});
+  }
+  const result=await api('launch',{id,...choice});started=true;
+  if(choice.mode==='learn')await waitReader();
+  else readerNotice('');
   toast(result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
   /* v1.1.6 (user): launching a game no longer hides the home window; the game is just brought to the front */
   api('focus_game',{id}).catch(()=>{});model=await api('home');if(route==='home')home();
@@ -456,7 +500,7 @@ async function startGame(id,button){
    '正在安装…','没有装上（权限请求被取消，或安装失败）'],ja:[dp?'DirectPlay をインストール':'必要なコンポーネントをインストール','インストール中…','インストールできませんでした（許可が取り消されたか、失敗しました）'],en:[dp?'Install DirectPlay':'Install the component',
    'Installing…','It was not installed (the permission prompt was cancelled, or it failed)']})[locale]||['Install','Installing…','It was not installed'];
    const add=document.createElement('button');add.className='primary';add.textContent=words[0];
-   add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button);}catch{add.disabled=false;
+   add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button,false,choice);}catch{add.disabled=false;
     add.textContent=words[0];const p=dialog.querySelector('p');if(p)p.textContent=words[2];}};
    dialog.querySelector('.dialog-actions').append(add);}
   if(code==='JAPANESE_EXECUTABLE_REQUIRED'&&dialog.open){
@@ -468,7 +512,7 @@ async function startGame(id,button){
 }
 
 const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
- toast,bindGames:attachGameActions,onLibraryRendered:showLibraryResults,refresh:async()=>{model=await api('home');},libraryView:()=>libraryView(),openSeries:id=>{selectedSeriesId=id;navigate('series');},back:()=>navigate('library'),reload:async()=>{
+ toast,bindGames:attachGameActions,onLibraryRendered:showLibraryResults,onSelectionDone:()=>{if(route==='library'&&libraryView()==='manage')renderGames();},refresh:async()=>{model=await api('home');},libraryView:()=>libraryView(),openSeries:id=>{selectedSeriesId=id;navigate('series');},back:()=>navigate('library'),reload:async()=>{
  model=await api('home');const main=document.querySelector('#main'),scroll=main.scrollTop;if(route==='library')renderGames();else if(route==='series')seriesUI.renderDetail(main,
  selectedSeriesId);main.scrollTop=scroll;}});
 /* The view switch and the library entrance live in library-switch-motion.js. Once it has loaded, opening the library starts
@@ -477,13 +521,17 @@ let libraryMotion=null;
 const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>libraryMotion=m).catch(()=>null);
 function library(){
   const main=document.querySelector('#main');
-  main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${text.searchGames}" aria-label="${text.searchGames}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
+  /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
+  libraryBooksAsked=false;libraryCollectionsReady=null;{const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
+  main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${librarySearchLabel()}" aria-label="${librarySearchLabel()}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
-  const viewLabels={wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
+  const viewLabels={manage:{zh:'管理',en:'Manage',ja:'管理'},wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
   /* 2026-11-13 (user): the switch is three LEDs; each click lights one more (1 tracks, 2 infinite wall, 3 simple grid), all three lit -> back to one */
+  /* 2026-12-15 the three LEDs belong to the classic library only: the new library (the default) hides them. New or classic is picked in
+     设置 → 游戏库 → 游戏库样式 (megulit-library-edition, web/library-manage.js mountLibraryViewSetting); the classic layout picked here stays stored */
   const viewOrder=['tracks','wall','list'];
-  const showView=view=>{const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
+  const showView=view=>{const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.style.display=view==='manage'?'none':'';wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
   wallToggle.type='button';wallToggle.className='library-wall-toggle library-view-leds';wallToggle.innerHTML='<i></i><i></i><i></i>';loadLibraryMotion();
   wallToggle.setAttribute('role','switch');showView(libraryView());
   wallToggle.onclick=async()=>{
@@ -492,7 +540,9 @@ function library(){
     if(motion?.isBusy())return;
     const from=libraryView(),view=viewOrder[(viewOrder.indexOf(from)+1)%3];
     localStorage.setItem(LIBRARY_VIEW_KEY,view);localStorage.setItem(LIBRARY_WALL_KEY,view==='list'?'off':'on');
-    showView(view);
+    showView(view);syncTopTabs();
+    /* the manage view is a different page layout, not a cover arrangement: no shared-element switch into or out of it */
+    if(from==='manage'){renderGames();return;}
     if(motion)motion.switchLibrary(view,()=>renderGamesNow('plain'),from).catch(()=>renderGamesNow('plain'));else renderGames();
   };
 
@@ -508,9 +558,11 @@ function library(){
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
   libraryOnline?.close();libraryOnline=null;
-  import('./library-online.js').then(m=>{if(!input.isConnected)return;libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length;},
-   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
-  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames()});
+  import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */
+   libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
+   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
+  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
+   /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
@@ -535,7 +587,8 @@ function library(){
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
      loading fade in once decoded */
   /* hidden from the first paint (cards start at opacity 0) and revealed only once each card holds its start frame, so the laid-out view never flashes */
-  if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
+  if(libraryView()==='manage'){const h=document.querySelector('#library-results');if(h&&!matchMedia('(prefers-reduced-motion: reduce)').matches){h.classList.add('lm-entering');setTimeout(()=>h.classList.remove('lm-entering'),700);}}
+  else if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
   else if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const h0=document.querySelector('#library-results'),view=libraryView();
    h0?.classList.add('lib-entering');const reveal=()=>document.querySelector('#library-results')?.classList.remove('lib-entering');setTimeout(reveal,900);requestAnimationFrame(()=>requestAnimationFrame(async()=>{
    try{const m=await import('./library-switch-motion.js');const h=document.querySelector('#library-results');if(h&&route==='library'&&libraryView()===view)m.libraryIn(h,view);}catch{}finally{
@@ -548,6 +601,7 @@ function renderGames(){
   const host=document.querySelector('#library-results');if(!host)return;
   if(libraryFilters&&host.isConnected)libraryFilters.update();
   if(gameTransition){gameTransition.cancel();gameTransition=null;}
+  if(libraryView()==='manage'&&!host.classList.contains('lib-selecting'))return renderManage(host);
   /* multi-track view: library-drift.js carries every cover from where it is, so the render is a plain one */
   if(libraryView()==='tracks'&&host.classList.contains('field-drift')){
     let ids=null;if(libraryNarrowed()){const e=libraryEntries(model,search,false,libraryFilter);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
@@ -676,9 +730,66 @@ function animateFeatureCard(card,from,bounds){
    easing:'cubic-bezier(.22,.72,.24,1)'});
 }
 let stopSimpleGrid=()=>{};
+/* the manage view (default): sidebar, shelf and grid drawn by web/library-manage.js; the wall and the simple grid stop first */
+
+/* 2026-12-14 unified library: the books of the bookshelf service (api('novel_shelf'), mapped by web/library-items.js) sit in the same list and grid.
+   Asked once each time the library page is opened; the bookshelf's own search rule (web/book-search.js) picks them */
+let libraryBooks=[],libraryBooksAsked=false,libraryPreset,libraryBookLabels={};
+/* 2026-12-15 unified library, stage 3: the bookshelf's stacks (volumes of one series, the groups made on the shelf; web/book-stacks.js, the same
+   rule the bookshelf uses) show as one card, and the library's folders (services/library-collections.cjs, new tables) list in the side bar.
+   Folders are asked once per visit. The dynamic folders of stage 1 lived in localStorage (megulit-library-manage); the first time the table
+   has not had them they are copied in, in one transaction under the key manage-dynamic. When that fails nothing is written, the page keeps
+   using the copy in localStorage (which is never deleted) and the next visit tries again. */
+let libraryStacks=[],libraryCollections=null,libraryCollectionsReady=null;
+async function loadLibraryCollections(){
+  let state=await api('library_collections');
+  if(!state.imports.includes('manage-dynamic')){
+    try{await api('library_collection_import',{key:'manage-dynamic',collections:manageUI.localDynamic()});}
+    catch(error){console.warn('library folders import',error);libraryCollections=state;return;}
+    state=await api('library_collections');
+  }
+  libraryCollections=state;
+}
+const libraryCollectionCall=(action,payload)=>api(action,payload).then(async result=>{libraryCollections=await api('library_collections');return result;});
+const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
+const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(model).model:model;
+const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
+ filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
+
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
+ onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
+ collectionsReady:()=>libraryCollectionsReady,
+ setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
+ stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,
+ gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
+ seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
+ hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}});
+/* old entry points (a game's page, a book's page) open the item in the library's right pane once a detail component that shows it is registered
+   (web/library-manage.js registerLibraryDetail); until then they keep opening their own pages */
+function openInLibrary(item){
+  if(libraryView()!=='manage'||!canShowLibraryDetail(item))return false;
+  const host=document.querySelector('#library-results.lib-manage');
+  if(route==='library'&&host){manageUI.select(host,item);return true;}
+  libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
+}
+const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
+function renderManage(host){
+  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
+  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
+    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
+  pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
+  stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
+  const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
+  main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
+  manageUI.render(host);
+}
 function showLibraryResults(grid,selecting){
+  /* leaving the multi-select (or any plain re-render) while the manage view is chosen draws the manage view again */
+  if(!selecting&&libraryView()==='manage'){renderManage(grid.parentElement);return;}
+  manageUI.dispose();libraryOnline?.dock(null);
   stopSimpleGrid();stopSimpleGrid=()=>{};
   const host=grid.parentElement,main=host.closest('.main');
+  host.classList.remove('lib-manage');main.classList.remove('field-manage');
   const view=libraryView(),wall=!selecting&&view!=='list';
   host.classList.toggle('lib-field',wall);
   host.classList.toggle('lib-list',!wall);
@@ -1012,7 +1123,7 @@ async function elevationPrompt(){
  bindElevationAction(dialog,api,state,w);
 }
 window.addEventListener('megulit:hook-permission',()=>{elevationPrompt().catch(()=>{});});
-function gameDetail(id){if(!model.games.some(game=>game.id===id))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
+function gameDetail(id){if(!model.games.some(game=>game.id===id))return;if(openInLibrary({type:'game',id}))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
  }
 
 const libraryActions={
@@ -1045,6 +1156,8 @@ function closeContextMenu(){contextMenu?.remove();contextMenu=null;}
 document.addEventListener('contextmenu',event=>{
   event.preventDefault();closeContextMenu();
   if(route==='torch')return;
+  /* the library manage view has its own menu for games and books (web/library-manage.js) */
+  if(event.target.closest?.('#library-results.lib-manage [data-drag]'))return;
   const card=event.target.closest('[data-game],[data-edit],[data-launch]');
   const id=card?.dataset.game||card?.dataset.edit||card?.dataset.launch||event.target.closest('.hero')?.querySelector('[data-launch]')?.dataset.launch;
   const items=id?[
@@ -1160,7 +1273,7 @@ async function history(token){
   target.innerHTML=historyHTML(items,{mode:subtab,locale,text,esc,icon,duration,datetime,number,games:model.games,cover,empty});
   attachGameActions(target);
   for(const button of target.querySelectorAll('[data-history-book]'))button.onclick=()=>{
-    navigate('novel','book:'+button.dataset.historyBook);
+    openBookPage(button.dataset.historyBook);
   };
   const stopCovers=mountBookCovers(target,getCover);
   const stopTranslations=subtab==='dialogue'&&mountHistoryTranslations({
@@ -1208,13 +1321,12 @@ async function learning(token){
   let kanaFocus='';if(subtab==='kanagames'){subtab='kana';kanaFocus='practice';}
   if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth'].includes(subtab))subtab='review';
   const tab=subtab,slot=learningSlot(),target=document.createElement('div');
-  /* 2026-12-12 经验: each tab carries the same level bar with its own progress (xp.js); 语法 draws its own, 成长 is all about it */
-  const XP_SECTION={review:'review',kana:'kana',words:'words',sentences:'sentences',readwords:'insights',dictionary:'dictionary',trash:'trash'},xpHolder=XP_SECTION[tab]?document.createElement('div'):null;
-  if(xpHolder){xpHolder.className='xp-slot';xpHolder.dataset.xpSection=XP_SECTION[tab];import('./xp.js').then(m=>m.mountXpBar(xpHolder,{api,locale,esc,section:XP_SECTION[tab],openProfile:()=>navigate('profile')})).catch(()=>{});}
+  /* 2026-12-14 owner (成长窗口…在哪都挂最上面 非常丑): the level sits on the 成长 tab (xp.js xpTabHTML), not over every tab */
+  xpOnTabs();
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
- const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(...(xpHolder?[xpHolder]:[]),target);};
+ const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(target);};
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
@@ -1235,7 +1347,7 @@ async function learning(token){
   if(subtab==='sentences'){try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
    toast,errorMessage,empty,emptyLabel:text.emptySentences,readTime,datetime,icon,isCurrent:()=>token===pageToken,rerender:()=>renderRoute(),lookup:word=>{pendingDictionaryQuery=word;
    navigate('learning','dictionary');},openGame:(id,opts)=>{gameOrigin='library';selectedGameId=id;gameTab=opts?.tab||'';navigate('game');},
-   openBook:id=>navigate('novel','book:'+id),games:model.games,cover});}catch(error){learningFailed(target,error,token);
+   openBook:id=>openBookPage(id),games:model.games,cover});}catch(error){learningFailed(target,error,token);
    }if(token===pageToken)commit();return;}
   /* 2026-11-15 单词 = the game page's 关联单词 layout (detail-collect.js mountWords) over every game; status picker and delete live in the
      detail column, 常查单词 is one of the filters */
@@ -1245,7 +1357,7 @@ async function learning(token){
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
-     onBook:id=>navigate('novel','book:'+id),
+     onBook:id=>openBookPage(id),
      onStatus:async(word,status)=>{try{const r=await api('set_word_status',{id:word.id,status});if(r?.xp)import('./xp.js').then(m=>m.applyXp(r.xp,{locale,openProfile:()=>navigate('profile')})).catch(()=>{});}catch(error){toast(errorMessage(error));throw error;}},
      onDelete:(word,done)=>confirmDelete(word,{onDone:done}),enhance:enhanceSelects,canLaunch:false,
      peek:word=>api('dictionary',{query:word,source:'local'}).then(r=>r?.[0]||null)});}
@@ -1294,6 +1406,22 @@ function dictionary(target){
   let ticket=0,poll=0,lastItems=[],lastOnline=false,lastWeblio=false;
   target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form"><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
   const account=target.querySelector('#moji-account'),results=target.querySelector('#lookup-results');
+  const form=target.querySelector('#lookup-form'),studySelect=document.createElement('select');
+  studySelect.name='studyLanguage';
+  studySelect.setAttribute('aria-label',{zh:'查词语言',ja:'検索する言語',en:'Lookup language'}[locale]);
+  const names=new Intl.DisplayNames(locale,{type:'language'});
+  for(const tag of ['ja','en','ko','zh'])studySelect.add(new Option(names.of(tag),tag));
+  form.prepend(studySelect);
+  studySelect.addEventListener('change',()=>{
+    const japanese=studySelect.value==='ja';
+    for(const button of form.querySelectorAll('button:not([value=local])')){
+      button.hidden=!japanese;
+      button.type=japanese?'submit':'button';
+    }
+    account.hidden=!japanese||onlineSource==='jisho';
+    stopAudio();unmountEntries();ticket++;lastItems=[];openWanted='';results.innerHTML='';
+    form.querySelector('#lookup-input').focus();
+  });
   if(pendingDictionaryQuery){const word=pendingDictionaryQuery,form=target.querySelector('#lookup-form');pendingDictionaryQuery='';target.querySelector('#lookup-input').value=word;
    setTimeout(()=>{if(form.isConnected)(form.querySelector('button[type=submit]:not([value=local])')||form.querySelector('button[value=local]')).click();},0);}
   /* 2026-11-13 评委第二轮：词典还没查时，下面列出常查词释义、最近收的生词、近两周查词，点一下就查；有结果时整块收起（dict-home.js）。
@@ -1351,7 +1479,7 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.spelling||item.reading,...example});
+     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
       toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});
@@ -1361,14 +1489,15 @@ function dictionary(target){
   target.querySelector('#lookup-form').addEventListener('submit',async event=>{
     event.preventDefault();const query=target.querySelector('#lookup-input').value.trim();if(!query)return;
     stopAudio();
-    const request=++ticket,online=event.submitter?.value!=='local',viaWeblio=event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
+    const studyLanguage=studySelect.value,japanese=studyLanguage==='ja';
+    const request=++ticket,online=japanese&&event.submitter?.value!=='local',viaWeblio=japanese&&event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
     /* one search = one look-up: the local fallback reuses the same operationId, so it can never be counted twice */
     const operationId=crypto.randomUUID();
     results.innerHTML=loading();
     try{
       let items,used=online;
       /* #1110 the Weblio button asks Weblio 国語辞典 / 日中中日辞典; a failure falls back to the local dictionary like MOJi */
-      try{items=await api('dictionary',{query,source:viaWeblio?'weblio':online?onlineSource:'local',language,operationId});}
+      try{items=await api('dictionary',{query,source:viaWeblio?'weblio':online?onlineSource:'local',studyLanguage,language,operationId});}
       catch(error){if(!online)throw error;if(request===ticket)toast(viaWeblio?{zh:/WEBLIO_TIMEOUT/.test(error?.message)?'Weblio 响应超时，先显示本地词典':'暂时连不上 Weblio，先显示本地词典',ja:'Weblio に接続できません。ローカル辞書を表示します',en:'Could not reach Weblio; showing the offline dictionary'}[locale]:L.fail);used=false;items=await api('dictionary',{query,source:'local',language,operationId});
        }
       if(online&&used&&!items.length){const local=await api('dictionary',{query,source:'local',language,operationId}).catch(()=>[]);if(local.length){
@@ -1421,7 +1550,7 @@ async function settings(token){
   await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
-   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();if(reload)applyBackground(image);}});
+   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
   if(token===pageToken&&settingsSection)restoreSettingsScroll(settingsSection);
 }
 function basicSettings(main=document.querySelector('#main')){
@@ -1496,6 +1625,7 @@ function basicSettings(main=document.querySelector('#main')){
   mountSettingsAutosave({form,locale,status:saveStatus,save:async values=>{const languageChanged=values.language!==model.preferences.language;model.preferences=await api('save_preferences',
    {values});setAppearance();if(languageChanged){shell();renderRoute();await invoke('set_tray_language',{language:locale});}}});
 }
+function xpOnTabs(){if(!document.querySelector('#main>.tabs [data-tab="growth"]'))return;Promise.all([import('./xp.js'),api('xp_state')]).then(([m,s])=>{const t=document.querySelector('#main>.tabs [data-tab="growth"]');if(!t)return;t.querySelector('[data-xp-tab]')?.remove();t.insertAdjacentHTML('beforeend',m.xpTabHTML(s,{locale,esc}));}).catch(()=>{});}
 function learningSlot(){
  const main=document.querySelector('#main');
  if(main.dataset.page!=='learning'||!main.querySelector('#learning-content')){
@@ -1511,7 +1641,7 @@ async function statistics(token){
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
  if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});
-  /* 2026-12-12 the shared level over the charts; its 成长 button opens where the experience came from */if(token===pageToken&&!main.querySelector(':scope>.xp-slot')){const holder=document.createElement('div');holder.className='xp-slot';main.prepend(holder);import('./xp.js').then(m=>m.mountXpBar(holder,{api,locale,esc})).catch(()=>{});}}catch(error){
+  /* the level on the 成长 tab, as on the learning tabs */if(token===pageToken)xpOnTabs();}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
@@ -1566,7 +1696,7 @@ async function renderRouteNow(){
    const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home')||(main.querySelector(':scope>.dtv-bg')?main:null);
    if(out&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const targets=out===main?[...main.children].filter(el=>!el.matches('.tabs,.dtv-bg,.dtv-marks')):[out];
    targets.forEach(el=>el.style.pointerEvents='none');await Promise.race([Promise.all(targets.map(el=>el.animate([{opacity:1},{opacity:0}],{duration:200,easing:'cubic-bezier(.4,0,1,1)',
-   fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');
+   fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');main.dataset.route=route;
    if(route!=='home'){stopShelf();stopShelf=()=>{};main.onscroll=null;if(route==='game'){const g=model.games.find(x=>x.id===selectedGameId);paintGlow(g?.cover||'');
    }else stopGlow();main.closest('.workspace')?.classList.remove('home-fade','fade-off');}if(route!=='library'){stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
    main.classList.remove('searching','field-page','field-list','field-selecting','field-single');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');
@@ -1592,18 +1722,18 @@ async function renderRouteNow(){
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
     }else if(route==='home')home();else if(route==='library'){library();}else if(route==='novel'){
-     const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
+     const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1],initialTab=['discover','local'].includes(subtab)?subtab:'';
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
      else {
       retained?.();
-      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,initialBookId,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
+      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,initialBookId,initialTab,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
       if(token===pageToken)stopDetailPage=novelCleanup;
       else novelCleanup?.();
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
-     onBack:()=>navigate(gameOrigin),onLaunch:startGame,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,learningMode:model.launchDefaults?.learningMode!==false,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
      },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1639,13 +1769,23 @@ function stepNavigation(step){const target=navIndex+step,entry=navStack[target];
  if(samePage&&pageNav.apply(pageState)){updateNavButtons();return;}if(!samePage)pageNav.expect(pageState);
  selectedGameId=entry.game;selectedSeriesId=entry.series;gameOrigin=entry.origin;navigate(entry.route,entry.subtab,true);}
 /* 2026-12-12 the spotlight tour opens the page of its step and asks which page is shown (web/tutorial-tour.js) */
-window.__megulitGo=(next,tab)=>navigate(next,tab||'');window.__megulitRoute=()=>({route,tab:subtab});
+window.__megulitGo=(next,tab)=>navigate(next,tab||'',false,{direct:true});window.__megulitRoute=()=>({route,tab:subtab});
 window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(0,40);navigate('learning','dictionary');};
-async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+/* 2026-12-15 (owner: 不该再分两个) the top bar's 游戏库 and 书架 are one entry in the manage view (the unified library): the 书架 tab is hidden,
+   the library tab is named for both, and the bookshelf's own route without a sub-page lands in the library on 书. The bookshelf's import
+   (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
+const libraryMerged=()=>libraryView()==='manage';
+const libraryTabLabel={zh:'作品库',en:'Library',ja:'ライブラリ'};
+const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
+function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
+  if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
+  if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
+addEventListener('megulit:library-view',()=>syncTopTabs());
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
- }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
+ }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='novel'&&button.dataset.route==='library'&&libraryMerged()||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
  'page');else button.removeAttribute('aria-current');});
  {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
  /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */
@@ -1656,6 +1796,8 @@ async function start(){
   try{
     const saved=await api('ui_state');
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
+    manageUI.restorePreferences();
+    restoreLibraryFilters();
     const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
@@ -1697,12 +1839,13 @@ async function start(){
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
      {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
      const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
-     const opening=openReader();
+     const takeover=api('elevation_resume').catch(()=>null);
+     const opening=takeover.then(openReader);
      /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps
         the service busy for longer than a status read waits (22 s measured, the read gives up after 12 s), so the reader
         was never opened and 「游戏内功能未就绪」 stayed up with no game running. The scan now starts once the reader is up */
      opening.catch(error=>readerNotice(error.message||error)).finally(()=>refreshLibrary({startup:true}).catch(()=>{}));
-     api('elevation_resume').then(async pending=>{
+     takeover.then(async pending=>{
       if(!pending?.gameId)return;
       // Retry the normal reader startup once if takeover interrupted its first attempt.
       if(!await opening.catch(()=>Date.now()-pending.at<120000&&openReader()))return;
@@ -1729,6 +1872,7 @@ async function jpAutoLine(status,id,refresh,request=api,isCurrent=()=>true,onRea
 }
 /* one notice per automatic switch, with an undo action; checked at start, on focus and every minute */
 async function jpAutoNotices(){
+ if(model?.launchDefaults?.learningMode===false)return;
  let list=[];try{list=await api('jp_auto_notices');}catch{return;}
  const w=jpAutoWords[locale]||jpAutoWords.zh;
  for(const n of list){const el=document.createElement('div');el.className='jp-auto-notice';el.setAttribute('role','status');

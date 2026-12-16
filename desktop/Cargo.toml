@@ -1,6 +1,6 @@
 [package]
 name = "megulit"
-version = "1.4.43"
+version = "1.4.44"
 description = "MeguLit desktop"
 edition = "2021"
 license = "GPL-3.0-or-later"
@@ -24,6 +24,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_Threading", "Win32_S
 [features]
 custom-protocol = ["tauri/custom-protocol"]
 macos-reader-test = []
+macos-release = []
 
 [profile.release]
 opt-level = "s"

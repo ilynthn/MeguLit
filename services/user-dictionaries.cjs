@@ -7,6 +7,7 @@
    kept in memory; index.json is re-read when another process (bridge / reader) changed it. */
 const fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 
+const {language,base}=require('../core/study-languages.cjs');
 const MAX_FILE=512*1024*1024,MAX_BANK=64*1024*1024,MAX_ROWS=600000,MAX_DEF=2000,MAX_NAME=60;
 const folder=root=>path.join(root,'data','user-dictionaries');
 const indexFile=root=>path.join(folder(root),'index.json');
@@ -100,7 +101,7 @@ async function readYomitan(file){
  const rows=[];
  for(const bank of banks){let json;try{json=JSON.parse(decodeText(await zip.readMember(file,bank,MAX_BANK)));}catch(e){throw Error(e.message==='IMPORT_NPA_LIMIT'?'USER_DICT_TOO_LARGE':'USER_DICT_BAD_FORMAT');}
   for(const row of parseTermBank(json)){rows.push(row);if(rows.length>MAX_ROWS)throw Error('USER_DICT_TOO_LARGE');}}
- return {name:clean(meta.title,MAX_NAME),revision:clean(meta.revision,40),rows,format:'yomitan'};
+ return {name:clean(meta.title,MAX_NAME),revision:clean(meta.revision,40),studyLanguage:language(meta.sourceLanguage),rows,format:'yomitan'};
 }
 async function readFile(file){
  const stat=await fsp.stat(file).catch(()=>null);if(!stat?.isFile())throw Error('USER_DICT_FILE_MISSING');if(stat.size>MAX_FILE)throw Error('USER_DICT_TOO_LARGE');
@@ -117,7 +118,7 @@ function readIndex(root){
  const file=indexFile(root);let mtime=0;try{mtime=fs.statSync(file).mtimeMs;}catch{mtime=0;}
  if(state.root===root&&state.mtime===mtime)return state.list;
  let list=[];try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(Array.isArray(v?.dictionaries))list=v.dictionaries;}catch{}
- list=list.filter(d=>d&&/^[a-f0-9]{16}$/.test(d.id)).map(d=>({id:d.id,name:clean(d.name,MAX_NAME)||'未命名辞典',format:clean(d.format,20),enabled:d.enabled!==false,count:Number(d.count)||0,revision:clean(d.revision,40),importedAt:Number(d.importedAt)||0}));
+ list=list.filter(d=>d&&/^[a-f0-9]{16}$/.test(d.id)).map(d=>({id:d.id,name:clean(d.name,MAX_NAME)||'未命名辞典',format:clean(d.format,20),enabled:d.enabled!==false,...(language(d.studyLanguage)&&{studyLanguage:language(d.studyLanguage)}),count:Number(d.count)||0,revision:clean(d.revision,40),importedAt:Number(d.importedAt)||0}));
  state={root,mtime,list};return list;
 }
 function writeIndex(root,list){atomicWrite(indexFile(root),JSON.stringify({version:1,dictionaries:list},null,1));state={root:'',mtime:-1,list:[]};}
@@ -126,9 +127,11 @@ const publicList=root=>readIndex(root).map((d,i)=>({...d,priority:i+1}));
 async function importDictionary(root,file,options={}){
  if(typeof file!=='string'||!path.isAbsolute(file))throw Error('USER_DICT_FILE_MISSING');
  const data=await readFile(file);if(!data.rows.length)throw Error('USER_DICT_NO_TERMS');
+ const tag=options.studyLanguage===undefined?data.studyLanguage:language(options.studyLanguage);
+ if(options.studyLanguage!==undefined&&!tag)throw Error('LAUNCH_MODE_INVALID');
  const id=crypto.randomBytes(8).toString('hex'),name=clean(options.name,MAX_NAME)||data.name||clean(path.basename(file,path.extname(file)),MAX_NAME)||'我的辞典';
  atomicWrite(path.join(folder(root),id+'.json'),JSON.stringify(data.rows));
- const list=readIndex(root).slice();list.push({id,name,format:data.format,enabled:true,count:data.rows.length,revision:data.revision||'',importedAt:Date.now()});writeIndex(root,list);
+ const list=readIndex(root).slice();list.push({id,name,format:data.format,enabled:true,...(tag&&{studyLanguage:tag}),count:data.rows.length,revision:data.revision||'',importedAt:Date.now()});writeIndex(root,list);
  return {id,name,count:data.rows.length,format:data.format,dictionaries:publicList(root)};
 }
 function update(root,id,change){const list=readIndex(root).slice(),i=list.findIndex(d=>d.id===id);if(i<0)throw Error('USER_DICT_NOT_FOUND');change(list,i);writeIndex(root,list);return publicList(root);}
@@ -147,18 +150,31 @@ function rowsOf(root,id){
  const value={mtime,rows,byTerm,byReading};loaded.set(file,value);while(loaded.size>12)loaded.delete(loaded.keys().next().value);return value;
 }
 /* Every enabled dictionary in the player's order: exact written forms first, then (for kana queries) readings. */
-function lookup(root,words,options={}){
+function prepareLookup(root,options={}){
+ const target=language(options.studyLanguage??'ja');
+ const dictionaries=[];
+ if(root&&target)for(const d of readIndex(root)){
+  const tag=d.studyLanguage||'ja';
+  if(d.enabled&&(tag===target||tag===base(target)||target===base(tag)))dictionaries.push({d});
+ }
+ if(!dictionaries.length)return ()=>[];
+ return words=>{
  const wanted=[...new Set((Array.isArray(words)?words:[words]).map(key).filter(w=>w&&[...w].length<=60))];if(!wanted.length||!root)return [];
  const perDict=options.perDict||4,limit=options.limit||12,out=[];
- for(const d of readIndex(root)){if(!d.enabled)continue;const data=rowsOf(root,d.id);if(!data)continue;const seen=new Set();
+ for(const item of dictionaries){
+  const {d}=item;
+  if(!('data'in item))item.data=rowsOf(root,d.id);
+  const {data}=item;if(!data)continue;const seen=new Set();
   const take=list=>{for(const n of list||[]){if(seen.has(n)||seen.size>=perDict)continue;seen.add(n);const [term,reading,defs]=data.rows[n]||[];if(term)out.push({dictionary:{id:d.id,name:d.name},term,reading:reading||'',definitions:Array.isArray(defs)?defs.slice(0,8):[]});}};
   for(const w of wanted)take(data.byTerm.get(w));
   for(const w of wanted)if(/^[぀-ヿー]+$/.test(w))take(data.byReading.get(toHiragana(w)));
   if(out.length>=limit)break;}
  return out.slice(0,limit);
+ };
 }
+function lookup(root,words,options={}){return prepareLookup(root,options)(words);}
 /* The 学习 › 词典 result row shape (spelling / reading / definition) with the dictionary's name as its source. */
 const rows=(root,words)=>lookup(root,words).map(h=>({spelling:h.term,reading:h.reading,pron:h.reading,definition:h.definitions.join('\n'),source:'user',dictionary:h.dictionary.name}));
 function _reset(){state={root:'',mtime:-1,list:[]};loaded.clear();}
 
-module.exports={importDictionary,list:publicList,setEnabled,rename,move,remove,lookup,rows,parseTermBank,parseTable,glossText,readFile,decodeText,_reset,folder};
+module.exports={importDictionary,list:publicList,setEnabled,rename,move,remove,lookup,prepareLookup,rows,parseTermBank,parseTable,glossText,readFile,decodeText,_reset,folder};

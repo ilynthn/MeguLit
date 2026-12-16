@@ -13,7 +13,7 @@ const nativeDir=()=>path.join(__dirname,'..','native');
 const dump=()=>require('./original-engines/scenes.cjs').ENGINES['kirikiri-dump'];
 const HOOKS={
  kirikiri:{engines:/^kirikiri(?!-cg)/,helper:'ColdCapture',dll:'MeguLitScn',
-  want:ref=>[ref+'.ogg',ref+'.opus'],
+  want:ref=>/\.(?:ogg|opus|wav|m4a)$/i.test(ref)?[ref]:[ref+'.ogg',ref+'.opus'],
   wantFile:dir=>path.join(dump().captureDir(dir),'want.txt'),
   report:dir=>path.join(dump().captureDir(dir),'cold-done.txt'),
   outDir:dir=>path.join(dump().captureDir(dir),'voice')},
@@ -28,6 +28,39 @@ const HOOKS={
 const hookFor=engine=>Object.values(HOOKS).find(h=>h.engines.test(String(engine||'')))||null;
 // Folders where a cold run left clips for a game folder (game-voice.cjs adds them to the catalog).
 function outDirs(dir){const out=[];for(const h of Object.values(HOOKS)){if(h.kind)continue;try{const d=h.outDir(dir);if(fs.existsSync(d))out.push(d);}catch{}}return out;}
+// AskAudio writes BaseOf(storage) and skips an existing file. Reserve each
+// flat output name before publishing want.txt, including for a running game.
+// A later request (or a CG capture) can replace want.txt before we rescan.
+const sourceFile=out=>out+'.storage-names.json';
+function sources(out){
+ try{return new Map(JSON.parse(fs.readFileSync(sourceFile(out),'utf8')));}
+ catch(e){if(e.code==='ENOENT')return new Map();throw e;}
+}
+function voiceNames(out,refs){
+ const owners=sources(out),batch=new Map(),names=[];
+ for(const ref of refs){
+  const storage=String(ref).replace(/\\/g,'/').replace(/^(\.\/)+/,'');
+  if(/[\x00-\x1f:]/.test(storage)||storage.split('/').some(s=>!s||s==='.'||s==='..'))continue;
+  for(const name of HOOKS.kirikiri.want(storage)){
+   const key=path.posix.basename(name).toLowerCase();
+   // The capture helper cannot distinguish two source paths in one slot.
+   if(!batch.has(key))batch.set(key,name);
+   else if(batch.get(key)?.toLowerCase()!==name.toLowerCase())batch.set(key,null);
+  }
+ }
+ const existing=new Set(fs.existsSync(out)?fs.readdirSync(out).map(file=>file.toLowerCase()):[]);
+ for(const [key,name] of batch){
+  if(!name||existing.has(key))continue;
+  const source=name.toLowerCase();
+  if(owners.has(key)&&owners.get(key)!==source)continue;
+  owners.set(key,source);
+  names.push(name);
+ }
+ const file=sourceFile(out);
+ fs.writeFileSync(file+'.tmp',JSON.stringify([...owners]));
+ fs.renameSync(file+'.tmp',file);
+ return names;
+}
 const stateFile=root=>path.join(root,'data','voice-cache','cold.json');
 function readState(root){try{return JSON.parse(fs.readFileSync(stateFile(root),'utf8'))||{};}catch{return {};}}
 function writeState(root,key,value){const all=readState(root);all[key]={...value,at:Date.now()};try{fs.mkdirSync(path.dirname(stateFile(root)),{recursive:true});fs.writeFileSync(stateFile(root)+'.tmp',JSON.stringify(all,null,1));fs.renameSync(stateFile(root)+'.tmp',stateFile(root));}catch{}}
@@ -51,11 +84,17 @@ function next(){
  if(!next.allowed){if(checking)return;checking=true;const job=queue[0];if(!job){checking=false;return;}require('./background-games.cjs').idle(job.root).then(ok=>{checking=false;if(ok){next.allowed=true;next();next.allowed=false;}else{clearTimeout(retry);retry=setTimeout(next,30000);retry.unref?.();}});return;}
  if(busy||!queue.length)return;const job=queue.shift();busy=true;
  const finish=result=>{let saved=0;try{saved=fs.readdirSync(job.hook.outDir(job.game.dir)).length;}catch{}writeState(job.root,job.key,{result,missing:job.missing.length,saved});busy=false;for(const f of listeners)try{f(job,result);}catch{}next();};
- try{const file=job.hook.wantFile(job.game.dir);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,job.missing.flatMap(job.hook.want).join('\n')+'\n');}catch{return finish('failed');}
+ try{
+  const file=job.hook.wantFile(job.game.dir),out=job.hook.outDir(job.game.dir);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const names=job.hook.kind?job.missing.flatMap(job.hook.want):voiceNames(out,job.missing);
+  if(!names.length)return finish('empty');
+  fs.writeFileSync(file,names.join('\n')+'\n');
+ }catch{return finish('failed');}
  // The player has the game open: the capture DLL already in it reads want.txt, nothing to start.
  if(isRunning(job.game.executable))return finish('running');
  runner(job,secondsFor(job.missing.length),word=>finish(word||'failed'));}
 let isRunning=exe=>require('./game-process.cjs').imageRunning(exe);
 let runner=(job,seconds,done)=>require('./background-games.cjs').capture(job,[job.game.executable,job.dll,job.hook.report(job.game.dir),String(seconds)],done);
 function onDone(f){listeners.add(f);return ()=>listeners.delete(f);}
-module.exports={HOOKS,hookFor,outDirs,consider,onDone,secondsFor,_setRunner:(f,r)=>{runner=f;next.allowed=true;if(r)isRunning=r;},_queue:queue,_state:readState};
+module.exports={HOOKS,hookFor,outDirs,sources,consider,onDone,secondsFor,_setRunner:(f,r)=>{runner=f;next.allowed=true;if(r)isRunning=r;},_queue:queue,_state:readState};

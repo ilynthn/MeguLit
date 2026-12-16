@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt, editionsFor, editionRecords } = require('./library.cjs');
+const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt, editionLookupTitles, editionRecords } = require('./library.cjs');
 const { catalogs, searchMoegirl } = require('./catalogs.cjs');
 const { chineseReviews, findWeRead } = require('./chinese-reviews.cjs');
 const worldReviews = require('./world-reviews.cjs');
@@ -613,7 +613,7 @@ async function enrich(root, runtime, id) {
   })();
   const reviewBook = { ...book, title: book.reviewTitle };
   const editionTitles = pending.some(key => key === 'weread' || chineseReviews.has(key))
-    ? activeBook(root, id, db => editionsFor(db, root, id).flatMap(edition => [edition.title, ...edition.aliases])) || []
+    ? activeBook(root, id, db => editionLookupTitles(db, root, id)) || []
     : [];
   const titles = [...new Set([reviewBook.title, original?.originalTitle,
     ...(Array.isArray(original?.aliases) ? original.aliases : []), ...editionTitles].filter(Boolean))].slice(0, 8);

@@ -179,6 +179,17 @@ test('同一卷内的原文和译本共用详情，阅读进度各自保存，�
   assert.equal(page.sentences['3:0'], chinese[3]);
   assert(!Object.values(page.sentences).includes(chinese[1]), 'the translator-only sentence is never displayed');
   assert.equal((await call('novel_bilingual', { id: other.id, index: 0 })).available, false);
+  assert.equal(page.perfect, false, '中间漏了一句，自动模式不能直接选汉化');
+  assert.deepEqual(page.missing, ['1:0']);
+  const update = text => call('novel_bilingual', { id: original.id, index: 0,
+    correction: { target: translated.id, key: '1:0', text } });
+  await assert.rejects(call('novel_bilingual', { id: original.id, index: 0,
+    correction: { target: other.id, key: '1:0', text: '别的版本' } }), /NOVEL_CORRECTION_INVALID/);
+  await update('啊啊。');
+  const fixed = await call('novel_bilingual', { id: original.id, index: 0 });
+  assert.equal(fixed.sentences['1:0'], '啊啊。');
+  assert.equal(fixed.perfect, true);
+  assert.deepEqual((await update('')).missing, ['1:0']);
 });
 
 test('用章节中反复出现的正式卷名识别只有系列编号的 EPUB', t => {
@@ -332,10 +343,10 @@ test('带后缀的旧式中文 EPUB 可与原版一起导入，同系列分卷�
   assert.equal((await call('novel_chapter',{id:zh.id,index:0})).paragraphs[0],'简体中文');
   const shelf = await call('novel_shelf');
   assert.equal(shelf.books.length,2);
-  assert.equal(shelf.books.find(book=>book.id===ja.id).title,'山の物語 第1巻');
+  assert.equal(shelf.books.find(book=>book.id===ja.id).title,'山の物語 第1巻（電子版）');
   assert.deepEqual(shelf.collections.map(group=>[group.title, group.books]), [['山の物語',[ja.id,v2.id]]]);
   const detail = await call('novel_detail',{id:zh.id});
-  assert.equal(detail.book.title,'山の物語 第1巻');
+  assert.equal(detail.book.title,'群山物語 第一冊（精校版）');
   assert.equal(detail.book.languages,'zh');
 });
 
@@ -347,4 +358,20 @@ test('书名缺少全称时可从题名别称或原版 ISBN 找到另一语言�
   assert.deepEqual(await expand('夏へのトンネル', { books:[{title:alternate.title}] }),[alternate.title]);
   assert.equal((await expand('夏天的隧道', { books:[{title:alternate.alternate, isbn:'9789572653968,9784094518023,9572653962,4094518029'}] }))[0],
     '9784094518023');
+});
+
+test('中文独有的段落不影响整章完整性，也不进入译文', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-edition-extra-'));
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const paths = ['ja', 'zh'].map(language => {
+    const file = path.join(root, language + '.epub');
+    fixture(file, '夕凪図書館', language, language === 'ja' ? [japanese[0], japanese[3]]
+      : [chinese[0], '今天是特别页。', chinese[3]]);
+    return file;
+  });
+  const { imported } = await dispatch({ action: 'novel_import', paths }, { root, db });
+  const page = await dispatch({ action: 'novel_bilingual', id: imported[0].id, index: 0 }, { root, db });
+  assert.deepEqual(page.sentences, { '0:0': chinese[0], '1:0': chinese[3] });
+  assert.equal(page.perfect, true);
 });
