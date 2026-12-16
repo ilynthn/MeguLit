@@ -157,6 +157,14 @@ export async function leaderboardPost(request,env,ip,now=new Date()){
 export async function leaderboardGet(url,env,ip,now=new Date()){
  if(!await hit(env,'lb-get',ip,now.getTime()))return fail('RATE_LIMITED',429);
  const checked=validateBoardQuery(url.searchParams,now);if(!checked.ok)return fail(checked.error);const q=checked.value;
+ if(q.metric==='games'&&q.game===null&&url.searchParams.get('recent')==='1'){
+  const end=Math.floor(now.getTime()/1000);
+  const {results}=await env.DB.prepare(`SELECT g.title,u.name FROM leaderboard_games g
+    JOIN leaderboard_users u ON u.id_hash=g.id_hash AND u.share_games=1
+    JOIN profiles p ON p.id_hash=g.id_hash AND p.public=1 AND p.hidden=0
+    WHERE g.last_at BETWEEN ? AND ? AND g.characters>0 ORDER BY g.last_at DESC LIMIT 256`).bind(end-30*86400,end).all();
+  return json({recent:results});
+ }
  if(q.metric==='games'&&q.game===null){
   const {results}=await env.DB.prepare(`SELECT g.game_key,MAX(g.title) title,COUNT(*) readers,
     (SELECT u.name FROM leaderboard_games t JOIN leaderboard_users u ON u.id_hash=t.id_hash WHERE t.game_key=g.game_key ORDER BY t.characters DESC LIMIT 1) top_name,

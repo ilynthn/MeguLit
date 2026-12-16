@@ -111,4 +111,72 @@ function activity(db, root, request) {
   throw Error('INVALID_WORK');
 }
 
-module.exports = { activity, dayOf };
+
+const norm = s => String(s || '').normalize('NFKC').toLowerCase().trim();
+
+async function steamNews(appid, locale, fetcher) {
+  if (!/^\d{1,10}$/.test(appid)) return [];
+  const lang = locale==='ja' ? 'japanese' : locale==='en' ? 'english' : 'schinese';
+  const response = await fetcher('https://store.steampowered.com/feeds/news/app/'+appid+'/?l='+lang,
+    { signal:AbortSignal.timeout(5000),redirect:'error' });
+  if (!response.ok || !response.body) throw Error('NEWS_UNAVAILABLE');
+  const bytes = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > 2*1024*1024) throw Error('NEWS_LIMIT');
+    bytes.push(chunk);
+  }
+  const items = [], base = 'https://store.steampowered.com/news/app/'+appid+'/';
+  for (const block of Buffer.concat(bytes).toString('utf8').matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
+    const field = name => (block[1].split('<'+name+'>')[1]?.split('</'+name+'>')[0] || '')
+      .trim().replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&');
+    const time = Date.parse(field('pubDate')), text = field('title').slice(0,300), link = field('link');
+    if (text && Number.isFinite(time)) items.push({ source:'Steam', text, date:new Date(time).toISOString().slice(0,10),
+      url:link.startsWith(base) && /^view\/\d+$/.test(link.slice(base.length)) ? link : base });
+    if (items.length === 8) break;
+  }
+  return items;
+}
+
+// Same query for every work. Never send local titles, library IDs, or private sessions.
+async function publicFeed(title, appid, locale, { readers, updates, fetch:fetcher=globalThis.fetch }) {
+  const key = norm(title);
+  if (!key) throw Error('INVALID_WORK');
+  const [people, changes, news] = await Promise.allSettled([readers(), updates(), steamNews(appid, locale, fetcher)]);
+  const recent = people.value?.recent;
+  const names = Array.isArray(recent) ? recent.filter(r => norm(r?.title)===key && typeof r.name==='string')
+    .slice(0,8).map(r=>r.name.slice(0,32)) : null;
+  const items = news.value || [];
+  const match = new RegExp('(?:^|[^a-z0-9])'+key.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')+'(?![a-z0-9])','i');
+  for (const row of changes.value || []) {
+    if (key.length < 2 || !/^\d{4}-\d\d-\d\d$/.test(row?.date)) continue;
+    if (![row.text,row.text_ja,row.text_en].some(s=>match.test(norm(s)))) continue;
+    const text = (locale==='ja' ? row.text_ja : locale==='en' ? row.text_en : '') || row.text;
+    if (typeof text==='string') items.push({source:'MeguLit',text:text.slice(0,1200),date:row.date});
+  }
+  return { readers:names, items:items.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,16), newsUnavailable:news.status==='rejected' };
+}
+
+function publicActivity(db, root, {kind,id,locale}, updates) {
+  const board = require('./leaderboard.cjs');
+  let title, appid='';
+  if (kind==='game') {
+    const detail = require('./game-detail.cjs');
+    const {row,original} = detail.record(db,id);
+    title=row.title;
+    const identity=detail.workIdentity(root,row,original);
+    if (!identity.rejectLegacy) appid=identity.appid;
+  } else if (kind==='book') {
+    title=db.prepare("SELECT title FROM novels WHERE id=? AND status='active'").get(id)?.title;
+  }
+  return publicFeed(title,appid,locale,{updates,readers:async()=>{
+    const {base}=board.config(root);
+    if (!base) return null;
+    const response=await board.relayCall(base+'/api/leaderboard?metric=games&recent=1',{method:'GET'},globalThis.fetch);
+    return response.state==='ok'?response.data:null;
+  }});
+}
+
+module.exports = { activity, dayOf, publicActivity, publicFeed };
+

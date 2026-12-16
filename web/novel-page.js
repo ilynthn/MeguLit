@@ -1280,7 +1280,7 @@ export async function mountNovel(main, ctx) {
       const record = ['sessions', 'words', 'sentences'].includes(tab);
       detailView.querySelector('[data-nv-records]').hidden = !record;
       if (record) void showRecords(tab);
-      if (tab === 'activity' && !disposeActivity) disposeActivity = mountActivity(detailView.querySelector('[data-nv-activity]'), { api, kind: 'book', id: book.id, locale, esc, toast,
+      if (tab === 'activity' && !disposeActivity) disposeActivity = mountActivity(detailView.querySelector('[data-nv-activity]'), { community: true, api, kind: 'book', id: book.id, locale, esc, toast,
         title: book.title, cover: book.cover || '', chapters: detail.chapters?.length || book.chapterCount || 0,
         meta: startAt ? atOf(startAt) || '' : '', isCurrent: aliveNow });
     };

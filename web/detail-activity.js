@@ -95,6 +95,20 @@ function eventHTML(event, ctx) {
 }
 
 /* the timeline: day headers and their events, then the release day as a large card over the cover */
+function communityFeed(value, {esc,locale}) {
+  const [recent,empty,none,offline,unavailable] = ({
+    zh:['最近在玩或阅读','暂无公开动态','暂无公开记录','暂时无法获取公开记录','暂时无法获取发行商公告'],
+    ja:['最近プレイ・読書した人','公開されたお知らせはありません','公開記録なし','公開記録を取得できません','配信元のお知らせを取得できません'],
+    en:['Recently played or read','No announcements yet','No public entries','Public activity unavailable','Publisher news unavailable']
+  })[locale] || ['Recently played or read','No announcements yet','No public entries','Public activity unavailable','Publisher news unavailable'];
+  const people = value?.readers;
+  const names = people?.length ? people.join('　·　') : people ? none : offline;
+  return `<section class="da-day"><h3>${esc(recent)}</h3><div class="da-card">${esc(names)}</div></section>` +
+    (value?.items || []).map(item => `<section class="da-day"><h3><time>${esc(item.date)}</time><span>${esc(item.source)}</span></h3><div class="da-card">${item.url
+      ? `<button class="da-link" data-da-news="${esc(item.url)}">${esc(item.text)} ↗</button>` : esc(item.text)}</div></section>`).join('') +
+    (value?.newsUnavailable ? `<p class="da-empty">${esc(unavailable)}</p>` : value?.items?.length ? '' : `<p class="da-empty">${esc(empty)}</p>`);
+}
+
 export function activityFeedHTML(value, ctx) {
   const { esc, locale, kind, cover } = ctx, t = activityWords(locale);
   const days = Array.isArray(value?.days) ? value.days : [];
@@ -144,7 +158,7 @@ export function activityHTML({ esc, locale, aside = '', shots = null }) {
 
 /* mountActivity(host, …) fills the frame and returns its cleanup.
    sceneURL(file) → Promise<data URL> of a kept game picture; onSentences opens the page's sentence list. */
-export function mountActivity(host, { api, kind, id, locale = 'zh', esc, toast, title = '', cover = '', chapters = 0, meta = '', shots = null, sceneURL, onSentences, isCurrent = () => true }) {
+export function mountActivity(host, { api, kind, id, community = false, locale = 'zh', esc, toast, title = '', cover = '', chapters = 0, meta = '', shots = null, sceneURL, onSentences, isCurrent = () => true }) {
   const root = host.querySelector('[data-da]'), t = activityWords(locale);
   if (!root) return () => {};
   let alive = true, marks = { review: null, notes: [] };
@@ -199,11 +213,13 @@ export function mountActivity(host, { api, kind, id, locale = 'zh', esc, toast, 
   });
 
   Promise.resolve().then(() => api('library_marks', { kind, id })).then(value => { if (!live() || !value) return; marks = value; if (!root.querySelector('[data-da-editor]')) { paintReview(); paintNotes(); } }).catch(() => {});
-  Promise.resolve().then(() => api('detail_activity', { kind, id })).then(value => {
+  Promise.resolve().then(() => api('detail_activity', { kind, id, locale, community })).then(value => {
     if (!live()) return;
-    feed.innerHTML = activityFeedHTML(value, { ...ctx, chapters: value?.chapters || chapters });
+    feed.innerHTML = community ? communityFeed(value,ctx) : activityFeedHTML(value, { ...ctx, chapters: value?.chapters || chapters });
     feed.removeAttribute('aria-busy');
-    paintScenes(feed);
+    if (community) {
+      for (const b of feed.querySelectorAll('[data-da-news]')) b.onclick = () => api('open_source',{url:b.dataset.daNews}).catch(()=>toast?.(t.failed));
+    } else paintScenes(feed);
   }).catch(() => { if (live()) { feed.innerHTML = `<p class="da-empty">${esc(t.failed)}</p>`; feed.removeAttribute('aria-busy'); } });
 
   return () => { alive = false; };
