@@ -7,7 +7,9 @@
 @keyframes gr-drift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,1%,0) scale(1.04)}}
 html:not(#lp1):not(#lp2):not(#lp3):not(#lp4):not(#lp5):not(#lp6):not(#lp7):not(#lp8):not(#lp9):not(#lp10):not(#lp11):not(#lp12):not(#lp13):not(#lp14):not(#lp15):not(#lp16):not(#lp17):not(#lp18) body{
 
-& :is(#learning-content,.pp-growth){--g-zh:var(--nav-sans);--mgc-ui:var(--nav-sans);--mgc-serif:var(--nav-sans);--g-serif:var(--nav-sans);font-family:var(--nav-sans)}
+& :is(#learning-content,.profile-page){--g-zh:var(--nav-sans);--mgc-ui:var(--nav-sans);--mgc-serif:var(--nav-sans);--g-serif:var(--nav-sans);font-family:var(--nav-sans)}
+
+& .profile-page .pcard-name,& .profile-page .pcard-name .profile-hero-name-input{font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
 
 /* ================= 成长 (on 个人主页 since 2026-12-16) ================= */
 & .gr-page{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:24px!important;padding:0 0 48px!important;max-width:none!important;margin:0!important}

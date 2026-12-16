@@ -88,6 +88,7 @@ test('成长 lives in your own 个人主页: not in the learning menu, every old
 
  /* the card at the top of your own page carries the level and its bar; the section below does not draw them again */
  await until("!!document.querySelector('#main .profile-page .pcard')",'your card');
+ assert.ok(await ev("getComputedStyle(document.querySelector('.profile-page .pcard-name')).fontFamily===getComputedStyle(document.documentElement).getPropertyValue('--nav-sans').trim()"),'the card and its growth section share the library font');
  const once=JSON.parse(await ev(`JSON.stringify((()=>{const v=s=>[...document.querySelectorAll('#main .profile-page '+s)].filter(e=>e.checkVisibility()).length;
   return {cardBar:v('.pcard [role=progressbar]')+v('.profile-rank-bar'),growthBar:v('#pp-growth [role=progressbar]'),growthBadge:v('#pp-growth .gr-badge')};})())`));
  assert.ok(once.cardBar>=1&&once.growthBar===0&&once.growthBadge===0,'one level bar, on the card: '+JSON.stringify(once));
