@@ -81,7 +81,7 @@ function readChoice(storageKey, options) {
 
 /* 样式表用模块 URL 兜底挂载：index.html 里的 <link> 若被资源层拦掉，这里仍然能加载（同 detail-story.js 的做法） */
 let stylePromise = null;
-function ensureNovelStyle() {
+export function ensureNovelStyle() {
   if (stylePromise) return stylePromise;
   if (document.querySelector('link[data-novel-style]')) return Promise.resolve();
   /* 带时间戳：改了样式表立刻生效，避免 WebView 缓存旧版 */

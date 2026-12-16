@@ -558,7 +558,8 @@ function library(){
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
   libraryOnline?.close();libraryOnline=null;
   import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */
-   libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
+   libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,esc,toast,onOpenBook:openBookPage,
+   openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},games:()=>model.games,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
    onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
    /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
@@ -1731,7 +1732,7 @@ async function renderRouteNow(){
    fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');main.dataset.route=route;
    if(route!=='home'){stopShelf();stopShelf=()=>{};main.onscroll=null;if(route==='game'){const g=model.games.find(x=>x.id===selectedGameId);paintGlow(g?.cover||'');
    }else if(route==='library'){/* 店主 12-16：库也要首页的动态光晕当背景装饰，颜色取最近玩的封面三色；画在 .stage-cover 那层，压在「最近」「全部」和左栏下面、自定义背景上面，不再从顶栏漏到内容上 */const g=model.games.filter(x=>x.lastPlayedAt&&x.cover).sort((a,b)=>b.lastPlayedAt-a.lastPlayedAt)[0];paintGlow(g?.cover||'','.stage-cover>.grimoire-glow');
-   }else stopGlow();main.closest('.workspace')?.classList.remove('home-fade','fade-off');}if(route!=='library'){stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
+   }else stopGlow();main.closest('.workspace')?.classList.remove('home-fade','fade-off');}if(route!=='library'){libraryOnline?.close();libraryOnline=null;stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
    if(main.querySelector('#library-results.lib-manage'))manageUI.dispose();
    main.classList.remove('searching','field-page','field-list','field-selecting','field-single','field-manage','lm-side-off');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');
    if(route!=='learning'&&route!=='statistics')main.classList.remove('review-page');if(route!=='learning'&&route!=='statistics')delete main.dataset.page;main.scrollTop=0;

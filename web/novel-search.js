@@ -148,12 +148,12 @@ function ensureStyle() {
   document.head.append(link);
 }
 
-export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenBook, openSettings, toast }) {
+export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenBook, openSettings, toast, preview = false }) {
   ensureStyle();
   const w = unifiedSearchLabels(locale);
   const d = downloadLabels(locale);
   const filters = readFilters();
-  const covers = new Map();
+  const covers = new Map(), loadingCovers = new Map();
   /* 只有书目的那一卷读者选了「待读书」或「整部网文」：记在这里，封面按那本书 / 那个任务画 */
   const linked = new Map();
   const opened = new Set();
@@ -296,19 +296,30 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
         <div class="nv-us-work-volumes">${folded.map(volume).join('')}</div></details>` : ''}</article>`;
   }
 
+  // The library lists each work once, with the same acquisition controls inside the disclosure.
+  function previewHtml(work) {
+    const lead = work.items.find(i => i.cover && i.coverFrom) || work.items[0];
+    const key = 'preview:' + work.key, kind = kindOf(lead);
+    const meta = [w.kinds[kind], lead.author, availabilityLabel(work.items.find(i => availabilityOf(i) === 'direct') || lead, locale)].filter(Boolean);
+    return `<details class="lo-work" data-kind="${esc(kind)}" data-nv-us-fold="${esc(key)}"${opened.has(key) ? ' open' : ''}>
+      <summary><span class="nv-cover">${coverHtml(lead, items.indexOf(lead))}</span>
+        <span><strong>${esc(lead.workTitle || lead.title)}</strong><small>${esc(meta.join(' · '))}</small></span></summary>
+      ${workHtml(work, true)}</details>`;
+  }
+
   function paintGroups() {
     observer?.disconnect();
-    const visible = items.filter(item => passes(item, filters));
+    const visible = preview ? items : items.filter(item => passes(item, filters));
     const pending = sources.some(source => !results.has(source.id));
     if (!visible.length) {
-      groupsEl.innerHTML = pending ? '' : `<div class="nv-empty"><span class="nv-empty-mark" aria-hidden="true"></span>
+      groupsEl.innerHTML = pending || preview ? '' : `<div class="nv-empty"><span class="nv-empty-mark" aria-hidden="true"></span>
         <h2>${esc(items.length ? w.noMatchesFiltered : w.none)}</h2><p>${esc(w.emptyHint)}</p></div>`;
       return;
     }
     const { readable, catalog } = groupWorks(visible);
     /* 没有能读的作品时（比如只搜到漫画书目），折叠组直接展开，不让页面只剩一行标题 */
     const foldOpen = opened.has('catalog') || !readable.length;
-    groupsEl.innerHTML = readable.map(work => workHtml(work, false)).join('') + (catalog.length
+    groupsEl.innerHTML = preview ? [...readable, ...catalog].map(previewHtml).join('') : readable.map(work => workHtml(work, false)).join('') + (catalog.length
       ? `<details class="nv-us-fold" data-nv-us-fold="catalog"${foldOpen ? ' open' : ''}><summary><span>${esc(w.catalogFold(catalog.length))}</span><small>${esc(w.catalogFoldHint)}</small></summary>
           <div class="nv-us-fold-body">${catalog.map(work => workHtml(work, true)).join('')}</div></details>` : '');
     for (const card of groupsEl.querySelectorAll('[data-nv-us-version]')) paintState(card);
@@ -333,7 +344,9 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
         observer.unobserve(entry.target);
         const item = items[Number(entry.target.dataset.nvUsLazy)];
         const run = generation;
-        coverRequest(item).then(({ data }) => {
+        if (!item?.coverFrom || !entry.target.isConnected) continue;
+        if (!loadingCovers.has(item.cover)) loadingCovers.set(item.cover, coverRequest(item).finally(() => loadingCovers.delete(item.cover)));
+        loadingCovers.get(item.cover).then(({ data }) => {
           if (run !== generation || !SAFE_IMAGE.test(data)) return;
           covers.set(item.cover, data);
           const image = new Image();
@@ -486,8 +499,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       const result = results.get(source.id);
       return (result?.items || []).map(item => ({ ...item, sourceId: source.id, aliasHit: result.alias || '' }));
     });
-    paintNotes();
-    paintFilters();
+    if (!preview) { paintNotes(); paintFilters(); }
     paintGroups();
   }
   function accept(id, result, run) {
@@ -517,6 +529,15 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
   return {
     filterBar,
     active: () => !host.hidden,
+    previewBatch(words, source, result) {
+      if (!preview) return;
+      query = words;
+      if (!results.has(source.id)) sources.push(source);
+      host.hidden = false;
+      unsubscribe ||= downloads.subscribe(repaintStates);
+      // Identically named adaptations in different media have distinct volumes.
+      accept(source.id, { ...result, items:result.items.map(i => i.workKey ? { ...i, workKey:kindOf(i) + ':' + i.workKey } : i) }, generation);
+    },
     run(next) {
       const value = String(next || '').trim();
       if (!value) { this.stop(); return; }
@@ -554,6 +575,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       results = new Map();
       items = [];
       linked.clear();
+      if (preview) opened.clear();
     },
   };
 }
