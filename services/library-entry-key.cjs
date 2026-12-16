@@ -66,7 +66,8 @@ function entryKeys(rows) {
     const target = emulator && [emulator.kind, emulator.key, emulator.titleId, program(emulator.file), choices(emulator)];
     // 恢复日文时自动记录的语言和转区不代表新发行版。保留用户指定的转区和可切换的语言入口
     const restored = library.originalExecutableVerified && library.contentLanguage === 'ja' && !library.languageExecutables;
-    const autoSwitched = restored && !library.localeUserSet && library.localeBeforeJapanese !== undefined && library.localeMode === 'japanese';
+    // 旧记录没有保存恢复前的转区，新记录用空串表示默认值。两者都按 auto 比较，明确的 off 保留
+    const autoSwitched = restored && !library.localeUserSet && library.localeMode === 'japanese';
     const locale = autoSwitched ? library.localeBeforeJapanese || 'auto' : library.localeMode || (library.localeJapanese ? 'japanese' : 'auto');
     // 旧的原文来源被重扫到目标程序上时，它已经指向同一份安装。其他导入关系仍要区分
     const linked = library.missing && visible.get(library.originalFor) === exe;
