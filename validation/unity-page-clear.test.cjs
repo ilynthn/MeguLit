@@ -135,6 +135,17 @@ class H {
  void SetAlpha(Component area, float alpha) { throw new Exception("unexpected alpha fallback"); }
  void Send(string message) { output.Add(message); }
  void FindTypes() {} void EmbedTick() {} void RoleScan(List<Component> visible) {}
+ // No optional component family owns the legacy dialogue in this scene.
+ static H self;
+ bool unpatched;
+ void FamilyScan(string target) {}
+ bool FamilyFrame(bool want) { return false; }
+ void FamilyDrop() {}
+ void Unpatch() {
+  if (self != null || published || !GameObject.Body.Renderer.enabled)
+   throw new Exception("unpatched before releasing the dialogue");
+  unpatched = true;
+ }
  bool ScanForm() { return false; } // The legacy dialogue scene has no name form.
  ${source.slice(source.indexOf(' readonly List<Component> backlogLabels'),source.indexOf(' string BacklogRow('))}
  string BacklogRow(Component label, HashSet<CanvasRenderer> keep) { throw new Exception("legacy scene has no backlog rows"); }
@@ -188,8 +199,9 @@ class H {
   hideAsked = false; LateUpdate();
   if (dialogue.enabled) throw new Exception("a disabled renderer should stay disabled");
   dialogue.enabled = true; hideAsked = true; LateUpdate(); ExpectHidden(body, menu);
-  line = 42; published = true; lastText = wanted;
+  line = 42; published = true; lastText = wanted; self = this;
   OnDestroy();
+  if (!unpatched) throw new Exception("teardown left the patch active");
   if (!dialogue.enabled) throw new Exception("teardown did not restore dialogue");
   if (published || !output.Exists(message => message.StartsWith("ToMe_CHARS engine=unity line=42 hidden=0 "))) throw new Exception("teardown left the published dialogue on the reader");
  }
@@ -209,7 +221,7 @@ test('all actual retirement paths use the publication lifecycle',()=>{
  assert.match(source,/if \(all.Count == 0\) \{ ClearPublished\(\); return; \}/);
  assert.match(source,/if \(rects.Count == 0\) \{ ClearPublished\(\); return; \}/);
  assert.match(source,/lastKey = key; lastText = flat; published = true;/);
- const teardown=source.match(/void OnDestroy\(\)\s*\{([^{}]*)\}/)?.[1];
+ const teardown=methodSource('void OnDestroy()');
  assert.ok(teardown,'Unity plugin teardown');
  assert.match(teardown,/ClearPublished\(\);\s*Restore\(\);/);
  assert.match(teardown,/HideLegacyDialogue\(false\);/);

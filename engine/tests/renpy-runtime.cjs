@@ -233,14 +233,16 @@ translate japanese duplicate:
   fs.renameSync(dir,path.join(game,'offline-probe'));
 }
 
+// Short English fragments need project-wide evidence in a mixed script.
+const englishBackground='label background:\n'+Array.from({length:20},(_,i)=>
+  '    "We have to leave before the guards come back. '+i+'"').join('\n');
+
 function verifyLanguages(game) {
   const reader=require('../../services/original-engines/renpy.cjs');
   const root=path.dirname(game), exe=path.join(game,'game.exe'), scripts=path.join(game,'game');
   const say=(language,identifier,what)=>node('TranslateSay',{language,identifier,what});
   writeTree(scripts,{
-    // Establish an English source across files even with the Korean voice test below.
-    'background.rpy':'label background:\n'+Array.from({length:20},(_,i)=>
-      '    "We have to leave before the guards come back. '+i+'"').join('\n'),
+    'background.rpy':englishBackground,
     'pairs.rpy':`label pairs:
     a "Where are you going right now?" id changed
     a "I can see the river from here."
@@ -358,13 +360,13 @@ translate pt_BR first:
       ['That was a different question.',undefined],['Several statements belong together.',undefined],
       ['Where are you going right now?',undefined],
     ]);
-    if(fields){
+    {
       const partial=model.find(s=>s.name==='partial.rpy').records.filter(r=>r.kind==='dialogue');
       assert.deepEqual(partial.map(r=>[r.text,r.lang,r.langs]),[
         ['こんにちは！','ja',{en:'Hello world!'}],
-        ['Where are you now?','en',undefined],
+        ['Hello world!Where are you now?','en',undefined],
         ['Welcome back!','en',undefined],
-        ['今すぐ出発しよう。','ja',{en:'We must leave now.'}],
+        ['Welcome back!We must leave now.','en',undefined],
         ['Stay here.','en',undefined],
         ['Stay here.Please wait.','en',undefined],
       ]);
@@ -395,6 +397,127 @@ translate pt_BR first:
   fs.renameSync(scripts,path.join(game,'languages-probe'));
 }
 
+function verifyContinuations(game) {
+  const reader=require('../../services/original-engines/renpy.cjs');
+  const scripts=path.join(game,'game'),root=path.dirname(game);
+  writeTree(scripts,{
+    'background.rpy':englishBackground,
+    'start.rpy':String.raw`define a = Character("夏")
+label start:
+    voice "begin.ogg"
+    a "私たちは" id begin
+    show sky
+    extend "歩こう。" id more
+    "一段落。{p=.2}次の段落。"
+    menu:
+        "帰る":
+            pass
+    extend "メニュー後の断片。"
+    a "別の一言。"
+    $ step()
+    extend "処理後の断片。"
+    a "ここで終わる。"
+    jump finish
+    extend "移動後の断片。"`,
+    'tl/english/start.rpy':`translate english begin:
+    a "Let us"
+translate english more:
+    extend " walk."`,
+    'tl/french/start.rpy':`translate french more:
+    extend " ensemble."`,
+    'tl/spanish/start.rpy':`translate spanish begin:
+    a "Ahora"
+translate spanish more:
+    a "Vamos a caminar."`,
+    'original.rpy':'label ask:\n    a "Where are you" id ask\n    extend " now?" id end_ask',
+    'tl/japanese/original.rpy':'translate japanese ask:\n    a "どこに"\ntranslate japanese end_ask:\n    extend "いるの？"',
+    'partial.rpy':`label partial:
+    a "Can you hear" id hear
+    extend " me?" id hear_more
+    a "Look at the" id look
+    extend " sky!" id look_more`,
+    'tl/japanese/partial.rpy':`translate japanese hear:
+    a "聞こえますか"
+translate japanese look_more:
+    extend "空を！"`,
+    'more.rpyc':rpyc([node('Say',{who:'a',what:'海まで'}),node('Say',{who:'extend',what:'進もう。'}),
+      node('Python',{}),node('Say',{who:'extend',what:'実行後の断片。'})]),
+  });
+  for(const fields of [false,true]){
+    const model=reader.semanticScenes(game,root,{fields});
+    const rows=name=>model.find(s=>s.name===name).records.filter(r=>r.kind==='dialogue'||r.kind==='narration');
+    const lines=rows('start.rpy');
+    assert.deepEqual(lines.map(r=>r.text),['私たちは','私たちは歩こう。','一段落。\n次の段落。','別の一言。','ここで終わる。']);
+    assert.deepEqual([lines[0].voice,lines[1].voice,lines[1].speaker],['begin.ogg',undefined,'夏']);
+    assert.deepEqual(lines[1].langs,{en:'Let us walk.',es:'Vamos a caminar.'});
+    const end=rows('original.rpy')[1];
+    assert.deepEqual([end.text,end.langs.en,end.aliases],['どこにいるの？','Where are you now?',['Where are you now?']]);
+    assert.deepEqual(rows('more.rpy').map(r=>r.text),['海まで','海まで進もう。']);
+    assert.deepEqual(rows('partial.rpy').map(r=>r.text),['聞こえますか','Can you hear me?','Look at the','Look at the sky!']);
+  }
+  fs.renameSync(scripts,path.join(game,'continuation-probe'));
+  writeTree(scripts,{'shadow.rpy':'define extend = Character("夏")\nlabel start:\n    "まだ。"\n    extend "一人だ。"'});
+  for(const fields of [false,true]){
+    const [scene]=reader.semanticScenes(game,root,{fields});
+    const body=scene.records.filter(r=>r.kind==='dialogue'||r.kind==='narration');
+    assert.deepEqual(body.map(r=>r.text),['まだ。','一人だ。']);
+    assert.equal(body[1].speaker,'夏');
+  }
+  fs.renameSync(scripts,path.join(game,'shadow-probe'));
+}
+
+async function verifyStatements(game,hook,refresh) {
+  const root=path.dirname(game), scripts=path.join(game,'game');
+  const reader=require('../../services/original-engines/renpy.cjs');
+  const source=String.raw`define a = Character("夏")
+label start:
+    voice "intro.ogg"
+    a "最初の文章は
+        ここまで。\n改行の後も。#1" id intro
+    a "次の一言。" # this comment is outside the quotation
+    menu:
+        "森を
+         通る":
+            jump forest
+        "帰る":
+            jump home
+    """
+    一つ目の段落。
+
+    二つ目の段落。
+    """
+    "最後の一言。"
+`;
+  writeTree(scripts,{
+    'story.rpy':source.replaceAll('\n','\r\n'),
+    'tl/english/story.rpy':`translate english intro:
+    a "The first
+        sentence."
+translate english strings:
+    old "森を 通る"
+    new "Through the
+        forest"`,
+  });
+  const first='最初の文章は ここまで。\n改行の後も。#1';
+  for(const fields of [false,true]){
+    const [story]=reader.semanticScenes(game,root,{fields});
+    const body=story.records.filter(r=>r.kind==='dialogue'||r.kind==='narration');
+    assert.deepEqual(body.map(r=>r.text),[first,'次の一言。','一つ目の段落。','二つ目の段落。','最後の一言。']);
+    assert.deepEqual(body.map(r=>r.voice),['intro.ogg',undefined,undefined,undefined,undefined]);
+    assert.deepEqual([body[0].speaker,body[0].lang,body[0].langs.en],['夏','ja','The first sentence.']);
+    assert.match(body[0].id,/story\.rpy#4:/);
+    assert.match(body[1].id,/story\.rpy#6:/);
+    assert.deepEqual(story.choices[0].options.map(o=>[o.text,o.target,o.langs?.en]),[
+      ['森を 通る','forest','Through the forest'],['帰る','home',undefined]]);
+  }
+  await refresh();
+  const live=hook.scriptSync.observe(first);
+  assert.deepEqual([live.kind,live.speaker,live.voice,live.langs.en],['dialogue','夏','intro.ogg','The first sentence.']);
+  assert.equal(hook.scriptSync.observe('次の一言。').voice,undefined);
+  assert.deepEqual(hook.scriptSync.choiceGroup(['森を 通る','帰る']).options.map(o=>o.text),['森を 通る','帰る']);
+  fs.renameSync(scripts,path.join(game,'statement-probe'));
+}
+
 function verifyJapaneseTrack(hook) {
   assert.equal(hook.scriptSync.observe('脚を引き摺る音と資料を片付ける音で、始めて講義が終ったことに気付いた。').kind,'narration');
   const greeting = 'こんにちは、授業は？';
@@ -408,6 +531,8 @@ function verifyJapaneseTrack(hook) {
 }
 
 require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
+  verifyContinuations(game);
+  await verifyStatements(game,hook,refresh);
   verifyLanguages(game);
   await verifyFields(game,hook,refresh);
   const scripts = path.join(game,'game');

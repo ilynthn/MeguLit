@@ -81,6 +81,7 @@ class RemoteGames {
       /* 聚合搜索 results and the like: one page of a third-party site, in the same built-in window */
       if (operation === 'site_page') return await this.sites.page(request.url);
       if (operation === 'destination') return this.downloads.setDestination(request.directory);
+      if (operation === 'move') return this.downloads.move(request.id,request.to);
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {
         const config=await require('./detect.cjs').detect(this,request);
@@ -101,9 +102,9 @@ class RemoteGames {
       if (operation==='install' && config.protocol==='site-index' && /^\/\d+$/.test(request.path)) {
         const info=await require('./search.cjs').detail(this,libraryId,request.path);
         if (info.files.length!==1) throw connections.error('FORMAT');
-        return this.downloads.start(libraryId,info.files[0].path,{install:true,password:request.password});
+        return this.downloads.start(libraryId,info.files[0].path,{install:true,password:request.password,cover:request.cover||info.cover,work:request.work||info.title});
       }
-      if (operation === 'download'||operation==='install') return this.downloads.start(libraryId,request.path,{password:request.password,install:operation==='install'||config.protocol==='site-index'});
+      if (operation === 'download'||operation==='install') return this.downloads.start(libraryId,request.path,{password:request.password,install:operation==='install'||config.protocol==='site-index',cover:request.cover,work:request.work});
       if (operation === 'remove') {
         for (const job of this.downloads.jobs.filter(j => j.source === libraryId && !['done','unrecognized'].includes(j.status))) {
           if (this.downloads.running?.j === job || job.status === 'queued') await this.downloads.action(job.id,'pause');

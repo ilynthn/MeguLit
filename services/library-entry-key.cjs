@@ -38,7 +38,9 @@ function editionLabel(row, original) {
   return folder !== generated && label === (generated + ' · ' + folder).slice(0, 100) ? '' : label;
 }
 
-function entryKeys() {
+function entryKeys(rows) {
+  const visible = new Map(rows.filter(row => row.hidden_at == null && row.removed_at == null)
+    .map(row => [row.id, program(row.executable)]));
   const routes = new Map();
   function steamTarget(exe, library) {
     /* 手动或文件夹扫描到的 Steam 安装也经 Steam 启动。与 bridge 的判定共用同一来源；
@@ -62,10 +64,19 @@ function entryKeys() {
     /* 不读取模拟器的个人配置来猜目标。缺少可辨认的游戏就保留独立入口。 */
     if (emulator && (!emulator.key || (emulator.file ? !program(emulator.file) : !emulator.titleId))) return '';
     const target = emulator && [emulator.kind, emulator.key, emulator.titleId, program(emulator.file), choices(emulator)];
-    const locale = library.localeMode || (library.localeJapanese ? 'japanese' : 'auto');
+    // 恢复日文时自动记录的语言和转区不代表新发行版。保留用户指定的转区和可切换的语言入口
+    const restored = library.originalExecutableVerified && library.contentLanguage === 'ja' && !library.languageExecutables;
+    // 旧记录没有保存恢复前的转区，新记录用空串表示默认值。两者都按 auto 比较，明确的 off 保留
+    const autoSwitched = restored && !library.localeUserSet && library.localeMode === 'japanese';
+    const locale = autoSwitched ? library.localeBeforeJapanese || 'auto' : library.localeMode || (library.localeJapanese ? 'japanese' : 'auto');
+    // 旧的原文来源被重扫到目标程序上时，它已经指向同一份安装。其他导入关系仍要区分
+    const linked = library.missing && visible.get(library.originalFor) === exe;
+    const options = { ...library };
+    if (restored) delete options.contentLanguage;
+    if (linked) delete options.originalFor;
     const signature = [exe, steamTarget(row.executable, library), script, via, target,
       locale, editionLabel(row, original),
-      choices(original), choices(library)];
+      choices(original), choices(options)];
     return crypto.createHmac('sha256', secret).update(JSON.stringify(signature)).digest('hex');
   };
 }

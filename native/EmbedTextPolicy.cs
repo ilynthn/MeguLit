@@ -113,6 +113,17 @@ internal static class EmbedTextPolicy {
         if (HasInnerColor(v)) return "";
         return UnityVeilOpen + v + UnityVeilClose;
     }
+    /* draw.unityComponents (docs/engine-unity-embed.md「组件族」): the Unity text plugin hides an NGUI UILabel it took over itself
+       (its vertex colours) and finds it by the line it shows. Its LunaHook setter stream is then read only:
+       a write-back would blank the very text the plugin looks for, and turning the hide off could not bring it back. */
+    public static bool UnityPluginHides(string code, string[] families) {
+        code = code ?? "";
+        if (families == null || !code.EndsWith(":JIT:UNITY", StringComparison.Ordinal)) return false;
+        foreach (string f in families) {
+            if (f == "ngui" && code.Contains(":UILabel:set_text:")) return true;
+        }
+        return false;
+    }
     public static string Unveil(string value) {
         string v = value ?? "";
         while (v.StartsWith(UnityVeilOpen, StringComparison.Ordinal)) {

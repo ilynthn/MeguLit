@@ -79,8 +79,9 @@ test('读码表在本机三部样本的类布局上都能定位正文与名字',
 test('DLL 只在写回路径上处理名字框，并且不改文字', () => {
  const unity=read('native/megulithook/UnityEngine.cpp'),hide=read('native/megulithook/Il2cppUiHide.h');
  /* every write-back of a Unity text tells the name hide after the write; the renderer hide of the line returns before it */
- assert.equal((unity.match(/unity_ui_string_embed_fun\(context->argof\(hp->offset, hp\), buffer\);\s*Il2cppUiHide::Written\(SelfOf\(context, hp\), MeguLitEmbedTp\);\s*\}/g)||[]).length,2,'the uGUI write-back and the write-back of a framework setter');
- assert.match(unity,/g_monoil2cpp->apply_font\(\(void \*\)context->argof_thiscall\(\)\);\s*Il2cppUiHide::Written\(SelfOf\(context, hp\), MeguLitEmbedTp\);/);
+ assert.equal((unity.match(/unity_ui_string_embed_fun\(context->argof\(hp->offset, hp\), buffer\);\s*Il2cppUiHide::Written\(SelfOf\(context, hp\), MeguLitEmbedTp\);\s*\}/g)||[]).length,3,'the uGUI, TextMeshPro and framework-setter write-backs');
+ /* 2026-12-15 the TextMeshPro write-back no longer puts LunaTranslator's Chinese font on the component (validation/unity-components.test.cjs) */
+ assert.doesNotMatch(unity,/apply_font\s*\(/);
  assert.match(unity,/if \(Embed && !hp\.embed_fun && \(hp\.type & CSHARP_STRING\)\)\s*hp\.embed_fun = csharpembed;/);
  assert.match(hide,/if \(On \|\| !NameOn \|\| !A\.invoke \|\| !component \|\| Detaching\) return;/,'off, or with the renderer hide on: Written does nothing');
  assert.match(hide,/find\(" unityNameHide=1 "\)/);

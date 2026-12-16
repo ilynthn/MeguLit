@@ -16,7 +16,7 @@ fn duration(value:&str) -> Option<String> {
     Some(format!("{}ms",secs.checked_mul(1000)?.checked_add(extra)?))
 }
 
-pub(super) fn control(row:&mut Line, at:&mut usize, tag:&str) -> bool {
+pub(super) fn control(row:&mut Line, at:&mut usize, tag:&str, fields:bool) -> bool {
     if tag=="fast" {
         // Fast-forward through all previous pause and no-wait tags.
         row.controls.retain(|c|!matches!(c.kind.as_str(),"wait"|"noWait"));
@@ -28,7 +28,10 @@ pub(super) fn control(row:&mut Line, at:&mut usize, tag:&str) -> bool {
         None => (tag,None),
     };
     if !matches!(command,"w"|"p"|"nw") {return false;}
-    let mut event=Control::new(*at,if command=="nw" {"noWait"} else {"wait"});
+    // The live model exposes a page control, the detailed model a timed
+    // pause. In both projections the next paragraph starts on a new line.
+    let kind=match command {"nw"=>"noWait", "p" if !fields=>"page", _=>"wait"};
+    let mut event=Control::new(*at,kind);
     if let Some(value)=timeout {
         let Some(time)=duration(value) else {return false};
         event.value=Some(time);

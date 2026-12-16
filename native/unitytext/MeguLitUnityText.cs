@@ -39,6 +39,7 @@ internal sealed partial class UnityTextCore {
   string file = Path.Combine(dir, "MeguLitUnityText.port");
   if (!File.Exists(file) || !int.TryParse(File.ReadAllText(file).Trim(), out port)) { logInfo("no MeguLit control port: idle"); return false; }
   KemcoOwner();
+  self = this;
   net = new Thread(() => Net(port)) { IsBackground = true, Name = "MeguLitUnityText" };
   net.Start();
   return true;
@@ -102,6 +103,7 @@ internal sealed partial class UnityTextCore {
  void DrawCommand(string line) {
   drawBacklog = line.Contains(" unityBacklog=1");
   drawRoles = line.Contains("roles=1"); KemcoControl(KemcoFlag(line),KemcoFlag(line,"roles"));
+  FamiliesCommand(line);
  }
 
  static float[] ScreenBox(Component c) {
@@ -211,7 +213,7 @@ internal sealed partial class UnityTextCore {
 
  void Scan() {
   FindTypes();
-  if (ScanForm()) { ClearPublished(); Restore(); current = null; return; }
+  if (ScanForm()) { ClearPublished(); Restore(); current = null; FamilyDrop(); return; }
   if (legacyDialogueType != null) {
    try {
     var area = GameObject.FindGameObjectWithTag("TextArea");
@@ -240,6 +242,7 @@ internal sealed partial class UnityTextCore {
    if (k >= 2 && (at > bestAt || at == bestAt && k > bestLen)) { best = c; bestAt = at; bestLen = k; }
   }
   if (best != current) { ClearPublished(); Restore(); current = best; }
+  FamilyScan(want);
   if (drawRoles) try { RoleScan(list); } catch (Exception e) { logWarning("roles " + e.Message); }
  }
 
@@ -418,6 +421,7 @@ internal sealed partial class UnityTextCore {
   bool want = hideAsked && connected;
   BacklogFrame(want && drawBacklog);
   HideLegacyDialogue(want);
+  if (FamilyFrame(want)) return;
   if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
   if (want && !hidingCurrent) hidingCurrent = true;
   if (!want) Restore();
@@ -429,7 +433,7 @@ internal sealed partial class UnityTextCore {
   while (true) {
    yield return wait;
    try { KemcoTick(); } catch (Exception) { kemcoPages.Reset(Screen.width,Screen.height,Send); KemcoSendSource("gone",0,""); }
-   try { if (current != null && connected) Report(); } catch (Exception e) { logWarning("report " + e.Message); }
+   try { if (current != null && connected) Report(); else if (connected) FamilyReport(); } catch (Exception e) { logWarning("report " + e.Message); }
   }
  }
 
@@ -489,6 +493,7 @@ internal sealed partial class UnityTextCore {
     if (body > 0 && Convert.ToSingle(ciPoint.GetValue(ci)) < body * 0.75f) continue;
     add((char)ciChar.GetValue(ci), (Vector3)ciBL.GetValue(ci), (Vector3)ciTR.GetValue(ci));
    }
+  } else if (NovelGlyphs(component, add)) {
   } else if (uGen != null) {
    var gen = (TextGenerator)uGen.GetValue(component, null); float ppu = uPpu != null ? (float)uPpu.GetValue(component, null) : 1f; if (ppu <= 0) ppu = 1f;
    // Which characters got a quad differs by Unity version: rich-text tags (empty quads before 2019, none after),
@@ -510,6 +515,10 @@ internal sealed partial class UnityTextCore {
  void Report() {
   float tmpEm;
   var all = GlyphBoxes(current, out tmpEm);
+  Publish(all, tmpEm, current);
+ }
+ // boxOwner: the TextMeshPro component whose text box goes with the line (null for a component family's line)
+ void Publish(List<KeyValuePair<char, float[]>> all, float tmpEm, Component boxOwner, bool familyHidden = false) {
   if (all.Count == 0) { ClearPublished(); return; }
   // Quads far smaller than the line's glyphs in both directions are not readable characters (markup some games leave as near-empty
   // glyphs, underline / cursor quads): left out, so the record holds what a reader sees.
@@ -526,8 +535,8 @@ internal sealed partial class UnityTextCore {
   if (!(lastText.Length > 0 && (flat.StartsWith(lastText) || lastText.StartsWith(flat)))) line++;
   string target = Norm(wanted), visible = Norm(flat);
   bool dialogue = target.Length > 0 && visible.Length > 0 && (target.StartsWith(visible) || visible == target);
-  PublishBox(dialogue && tmpEm > 0 ? DialogueBox(current,CameraOf(current),tmpEm) : "");
-  bool hidden = hidingCurrent && AllHidden(current);
+  PublishBox(dialogue && tmpEm > 0 && boxOwner != null ? DialogueBox(boxOwner,CameraOf(boxOwner),tmpEm) : "");
+  bool hidden = boxOwner != null ? hidingCurrent && AllHidden(boxOwner) : familyHidden;
   var sb = new StringBuilder();
   foreach (var r in rects) { if (sb.Length > 0) sb.Append(';'); sb.Append(F(r[0])).Append(',').Append(F(r[1])).Append(',').Append(F(r[2])).Append(',').Append(F(r[3])); }
   string key = line + "|" + hidden + "|" + sb;
@@ -538,7 +547,7 @@ internal sealed partial class UnityTextCore {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- internal void OnDestroy() { BacklogFrame(false); stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
+ internal void OnDestroy() { BacklogFrame(false); stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); FamilyDrop(); self = null; HideLegacyDialogue(false); try { Unpatch(); } catch (Exception e) { logWarning("unpatch " + e.Message); } }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;

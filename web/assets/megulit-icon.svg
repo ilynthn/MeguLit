@@ -1,0 +1,19 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- 顶栏左上角的小图标：桌面图标 desktop/icons/source/icon.svg 那本魔导书的单色剪影（星盘、圆环、书脊镂空）。
+     作为 CSS mask 使用，颜色由顶栏决定，和文字入口同色，像 Steam 客户端左上角的单色图标。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 12 196 216" width="196" height="216">
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="32" y="12" width="196" height="216">
+      <rect x="32" y="12" width="196" height="216" fill="#fff"/>
+      <rect x="74" y="18" width="10" height="196" fill="#000"/>
+      <circle cx="136" cy="116" r="44" fill="none" stroke="#000" stroke-width="9"/>
+      <path d="M136 56L141 108L156 96L146 111L196 116L146 121L156 136L141 124L136 176L131 124L116 136L126 121L76 116L126 111L116 96L131 108Z" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#cut)">
+    <path d="M50 18 H190 Q202 18 202 30 V202 Q202 214 190 214 H50 Q38 214 38 202 V30 Q38 18 50 18 Z"/>
+    <rect x="56" y="210" width="152" height="12" rx="4"/>
+    <rect x="202" y="30" width="10" height="186" rx="4"/>
+    <rect x="186" y="96" width="34" height="40" rx="6"/>
+  </g>
+</svg>

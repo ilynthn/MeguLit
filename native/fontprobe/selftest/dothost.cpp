@@ -18,8 +18,9 @@
 #include <vector>
 #include <map>
 #include <algorithm>
-static std::string Got; static SRWLOCK GotLock = SRWLOCK_INIT;
-static bool Has(const char *t) { AcquireSRWLockShared(&GotLock); bool r = Got.find(t) != std::string::npos; ReleaseSRWLockShared(&GotLock); return r; }
+static std::string Incoming; static SRWLOCK GotLock = SRWLOCK_INIT;
+static std::string Reports() { AcquireSRWLockShared(&GotLock); std::string copy = Incoming; ReleaseSRWLockShared(&GotLock); return copy; }
+static bool Has(const char *t) { AcquireSRWLockShared(&GotLock); bool r = Incoming.find(t) != std::string::npos; ReleaseSRWLockShared(&GotLock); return r; }
 static HANDLE Ctl = INVALID_HANDLE_VALUE;
 static int Failed = 0;
 static void Check(bool ok, const std::string &what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str()); if (!ok) Failed++; }
@@ -27,7 +28,7 @@ DWORD WINAPI Listen(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitFont-%lu", GetCurrentProcessId());
  HANDLE p = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE, 1, 0, 65536, 0, NULL);
  if (p == INVALID_HANDLE_VALUE || !ConnectNamedPipe(p, NULL) && GetLastError() != ERROR_PIPE_CONNECTED) return 1;
- char buf[4096]; DWORD n; while (ReadFile(p, buf, sizeof buf, &n, NULL) && n) { AcquireSRWLockExclusive(&GotLock); Got.append(buf, n); ReleaseSRWLockExclusive(&GotLock); }
+ char buf[4096]; DWORD n; while (ReadFile(p, buf, sizeof buf, &n, NULL) && n) { AcquireSRWLockExclusive(&GotLock); Incoming.append(buf, n); ReleaseSRWLockExclusive(&GotLock); }
  return 0;
 }
 static std::string Utf8(const std::wstring &w) { int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), NULL, 0, NULL, NULL); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, NULL, NULL); return s; }
@@ -105,24 +106,35 @@ DWORD WINAPI Ticker(void *) { for (;;) { if (Ticking && Bt) { Bt->presenting = 1
 static const std::wstring &Next(const char *path) { const std::wstring &l = (++Seq % 2) ? A : B; SeqText[Seq] = l; SeqPath[Seq] = path; Push("LINE " + Utf8(l)); return l; }
 int wmain(int argc, wchar_t **argv) {
  if (argc < 2) return 2;
- if (argc > 2) { Shots = argv[2]; CreateDirectoryW(Shots.c_str(), NULL); }
+ const bool controlFirst = argc == 3 && !wcscmp(argv[2], L"--control-first");
+ if (argc > 2 && !controlFirst) { Shots = argv[2]; CreateDirectoryW(Shots.c_str(), NULL); }
  ULONG_PTR token; Gdiplus::GdiplusStartupInput in; Gdiplus::GdiplusStartup(&token, &in, NULL);
  ID2D1Factory *d2 = NULL; D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &d2); IDWriteFactory *dw = NULL; DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown **)&dw);
- CreateThread(NULL, 0, Listen, NULL, 0, NULL);
+ if (!controlFirst) CreateThread(NULL, 0, Listen, NULL, 0, NULL);
  { wchar_t bn[64]; swprintf_s(bn, L"Local\\MeguLitCompositorBeat-%lu", GetCurrentProcessId()); HANDLE bm = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(Beat), bn);
   Bt = bm ? (Beat *)MapViewOfFile(bm, FILE_MAP_WRITE, 0, 0, sizeof(Beat)) : NULL; if (Bt) { *Bt = {0x4243474D, 1, GetCurrentProcessId(), 1, GetTickCount64(), 1}; { HANDLE tk = CreateThread(NULL, 0, Ticker, NULL, 0, NULL); if (tk) SetThreadPriority(tk, THREAD_PRIORITY_TIME_CRITICAL); } } }
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitFontCtl-%lu", GetCurrentProcessId());
  Ctl = CreateNamedPipeW(name, PIPE_ACCESS_OUTBOUND, PIPE_TYPE_BYTE, 1, 65536, 0, 0, NULL);
- Sleep(100);
  HMODULE dll = LoadLibraryW(argv[1]); if (!dll) { printf("load failed\n"); return 3; }
  typedef DWORD(__cdecl * VER)(); VER ver = (VER)GetProcAddress(dll, "MeguLitFontVersion"); DWORD version = ver ? ver() : 0;
  Check(version >= 3, "exports MeguLitFontVersion >= 3 (glyph dots)"); printf("version %lu\n", version);
  if (version < 3) { printf("FAIL old DLL\n"); return 5; }
  if (!ConnectNamedPipe(Ctl, NULL) && GetLastError() != ERROR_PIPE_CONNECTED) { printf("control pipe not connected\n"); return 4; }
+ if (controlFirst) {
+  // Flush returns only once Control has read the empty command, past its ready notification.
+  // Keep the report pipe absent until then, forcing ready into (or before) the first batch.
+  DWORD done = 0;
+  if (!WriteFile(Ctl, "\n", 1, &done, NULL) || done != 1 || !FlushFileBuffers(Ctl)) { printf("control barrier failed\n"); return 4; }
+  CreateThread(NULL, 0, Listen, NULL, 0, NULL);
+ }
  // Late hooks (GDI+, DirectWrite, Direct2D) are set up by the DLL once a second: wait until all three say so (a loaded
  // machine can take many seconds), otherwise the GDI+/Direct2D cases would be drawn before their hooks exist.
- for (int i = 0; i < 600 && !(Has("status gdiplus hooked") && Has("status dwrite hooked") && Has("status d2d1 hooked")); i++) Sleep(100);
+ const char *ready = "ToMe_GLYPHHIDE ready version=3 modes=blank,dot,place records=4\n";
+ // With control already connected, ready precedes the first replayed hook status.
+ for (int i = 0; i < 600 && !((controlFirst || Has(ready)) && Has("status gdiplus hooked") && Has("status dwrite hooked") && Has("status d2d1 hooked")); i++) Sleep(100);
  Check(Has("status d2d1 hooked text run") && Has("status gdiplus hooked"), "late hooks in place (GDI+, Direct2D text and glyph runs)");
+ Check(Has(ready), "control connection answered with version 3 and the modes");
+ if (controlFirst) { printf("%s", Reports().c_str()); return Failed ? 1 : 0; }
  BITMAPINFO bi{}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB};
  Dc = CreateCompatibleDC(NULL); Bmp = CreateDIBSection(Dc, &bi, DIB_RGB_COLORS, (void **)&Bits, NULL, 0); SelectObject(Dc, Bmp);
  bool japanese = false;
@@ -181,7 +193,7 @@ int wmain(int argc, wchar_t **argv) {
  // A blind mode request cannot identify unpushed title/menu text from a shared dialogue font.
  { Push("MODE dot-blind"); const std::wstring blind = L"見知らぬ天井だった"; Measure(blind); Clear(); std::vector<POINT> e; bool same = true; DrawGgo(blind, GGO_GRAY8_BITMAP, X0, base, e, same); (void)same; Check(Ink() > 100, "unmatched glyphs under the dialogue font stay real in blind mode");
   HFONT tiny = CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, Face); SelectObject(Dc, tiny); Clear(); TextOutW(Dc, X0, Y0, blind.c_str(), (int)blind.size()); Check(Ink() > 100, "blind: the same text in another size is drawn normally"); SelectObject(Dc, dialogue); DeleteObject(tiny);
-  Push("MODE dot"); Sleep(200); Check(Got.find(":b:") == std::string::npos, "unmatched title/menu glyphs never reported as blind dots"); }
+  Push("MODE dot"); Sleep(200); Check(!Has(":b:"), "unmatched title/menu glyphs never reported as blind dots"); }
  // Compositor heartbeat (owner rule: the player never sees marks): dots only while the beat says presenting and fresh.
  { InterlockedExchange(&Ticking, 0); Sleep(150); Beat *bt = Bt;
   auto inked = [&](wchar_t c) { MAT2 m = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; GLYPHMETRICS gm{}; DWORD n = GetGlyphOutlineW(Dc, c, GGO_GRAY8_BITMAP, &gm, 0, NULL, &m); if (n == GDI_ERROR || !n) return -1; std::vector<BYTE> b(n); GetGlyphOutlineW(Dc, c, GGO_GRAY8_BITMAP, &gm, n, b.data(), &m); int k = 0; for (BYTE x : b) k += x != 0; return k; };
@@ -189,7 +201,7 @@ int wmain(int argc, wchar_t **argv) {
    *bt = {0x4243474D, 1, GetCurrentProcessId(), 1, GetTickCount64(), 1};
    ++Seq; Push("LINE 鳥魚馬羊"); Push("MODE dot-blind"); Check(inked(L'鳥') > 0 && inked(L'鳥') <= 16, "heartbeat presenting and fresh: dot");
    bt->presenting = 0; Check(inked(L'魚') > 30, "heartbeat presenting=0: real glyph at once");
-   Sleep(500); Check(Got.find("ToMe_GLYPHDOT status needs-relaunch") != std::string::npos, "lapse after served dots: needs-relaunch reported");
+   Sleep(500); Check(Has("ToMe_GLYPHDOT status needs-relaunch"), "lapse after served dots: needs-relaunch reported");
    bt->presenting = 1; bt->tick = GetTickCount64(); Check(inked(L'馬') > 0 && inked(L'馬') <= 16, "heartbeat back: new glyphs are dots again");
    bt->tick = GetTickCount64() - 5000; Check(inked(L'羊') > 30, "stale heartbeat (5 s): real glyph");
    bt->tick = GetTickCount64(); InterlockedExchange(&Ticking, 1); Sleep(150);
@@ -228,7 +240,7 @@ int wmain(int argc, wchar_t **argv) {
    Save("mark-ggo"); Check(at && darkest >= 251 && same, "marks: exactly 3 pixels (first, second, last character) at their black box top-left, at most 4 levels from the background (" + std::to_string(got.size()) + " found, darkest " + std::to_string(darkest) + ")");
    const std::wstring &l4 = Next("ggo"); Clear(); e.clear(); DrawGgo(l4, GGO_GRAY4_BITMAP, X0, base, e, same); GdiFlush(); int any = 0; for (int i = 0; i < W * H; i++) any += (Bits[i] & 0xff) < 255;
    Check(any == 0, "marks: none in GRAY4 (1/16 would be visible)");
-   Sleep(200); AcquireSRWLockShared(&GotLock); std::string g = Got; ReleaseSRWLockShared(&GotLock);
+   Sleep(200); std::string g = Reports();
    std::string tag = "ToMe_GLYPHDOT dots seq=" + std::to_string(Seq - 1) + " "; size_t p0 = g.find(tag); int ones = 0; while (p0 != std::string::npos) { size_t eol = g.find('\n', p0); std::string m = g.substr(p0, eol - p0); for (size_t q = 0; (q = m.find(":1:d:", q)) != std::string::npos; q++) ones++; p0 = g.find(tag, eol); }
    Check(ones == 3, "marks: the three marked characters are reported with s = 1 (" + std::to_string(ones) + ")");
    // MARK on covers two lines only: the third line after it gets no mark although MARK off was never sent
@@ -244,7 +256,7 @@ int wmain(int argc, wchar_t **argv) {
    Clear(); TextOutW(Dc, 100, 10, L"セーブ", 3); Check(Ink() > 30, "extra: an unrelated string is drawn normally");
    std::vector<int> nameAdv; for (wchar_t c : std::wstring(L"古河渚")) { SIZE z{}; GetTextExtentPoint32W(Dc, &c, 1, &z); nameAdv.push_back(z.cx); }
    Sleep(300); size_t at = 0; int named = 0, chosen = 0; bool where = true;
-   AcquireSRWLockShared(&GotLock); std::string got = Got; ReleaseSRWLockShared(&GotLock);
+   std::string got = Reports();
    while ((at = got.find("ToMe_GLYPHDOT xdots ", at)) != std::string::npos) { size_t eol = got.find('\n', at); std::string msg = got.substr(at, eol - at); at = eol; std::string list = msg.substr(msg.find("list=") + 5); size_t a = 0;
     while (a < list.size()) { size_t b = list.find(';', a); if (b == std::string::npos) b = list.size(); int i, h, bl, ad, x, y, sd, px, py; unsigned ch; char k; char sp[24] = {};
      if (sscanf_s(list.substr(a, b - a).c_str(), "%d:%x:%d:%d:%d:%d:%d:%d:%c:%d:%d:%23[^;]", &i, &ch, &h, &bl, &ad, &x, &y, &sd, &k, 1, &px, &py, sp, (unsigned)sizeof sp) == 12) {
@@ -260,8 +272,8 @@ int wmain(int argc, wchar_t **argv) {
   Push("MODE dot"); }
  Push("OFF"); Sleep(400);
  { Clear(); TextOutW(Dc, X0, Y0, A.c_str(), (int)A.size()); Save("after-off"); Check(Ink() > 500, "after OFF: the line is drawn in full again"); }
+ const std::string Got = Reports();
  printf("%s", Got.c_str());
- Check(Got.find("ToMe_GLYPHHIDE ready version=3 modes=blank,dot,place records=4") != std::string::npos, "control connection answered with version 3 and the modes");
  // Every case: one ToMe_GLYPHDOT line + its dots, each index of the line exactly once, the right character, kind d.
  for (auto &kv : SeqText) {
   int seq = kv.first; const std::wstring &l = kv.second; std::string tag = "seq=" + std::to_string(seq) + " ";

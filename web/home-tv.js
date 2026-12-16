@@ -366,7 +366,7 @@ export function renderHomeTV(main,ctx){
   const g=typeof i==='object'?i:list[i];if(!root.isConnected){if(live?.root===root)stopHomeTV();return;}if(!g||!live||live.root!==root)return;shown=g;cur=list.indexOf(g);
    const mine=++token;
   const started=performance.now(),reveal=deal($('.tv-cover'),art(g,['#3b2a26','#3b2a26','#1a1110']),flash,mode);
-  const [p,d]=await Promise.all([palette(g),model.launchDefaults?.learningMode===false?{}:detail(api,g.id,locale)]);if(mine!==token||!live||live.root!==root)return;
+  const [p,d]=await Promise.all([palette(g),detail(api,g.id,locale)]);if(mine!==token||!live||live.root!==root)return;
   const wait=flash&&!soft?Math.max(0,reveal-(performance.now()-started)):0;const ho=soft&&startHandoff(root,live);if(wait){await new Promise(r=>setTimeout(r,wait));if(mine!==token||!live||live.root!==root)return;
    }
   glowTo(ctx.onGame,g);root.style.setProperty('--tv-a',p[0]);root.style.setProperty('--tv-b',p[1]);root.style.setProperty('--tv-c',p[2]);
@@ -432,8 +432,8 @@ export function renderHomeTV(main,ctx){
   {const mo=monthHTML(all,locale,esc,w,v=>number(Math.round(v)));let box=$('.tv-month');if(!box){box=document.createElement('div');box.className='tv-month';$('.tv-heat').before(box);}box.innerHTML=mo.html;card?.classList.add('heat-a');
    $('.tv-heatlink').textContent=sum.empty?`${w.activity} →`:`${w.activity} · ${mo.month}${locale==='en'?'':'月'} · ${mo.active} ${w.days} →`;}const best=sum.best,secs=sum.secs;$('.tv-heatsum').innerHTML=`<span><b>${active}</b>${w.days}</span><span><b>${esc(duration(secs))}</b>${w.total}</span><span><b>${best}</b>${w.streak}</span>`;
   fitLeft(root);};
- /* 2026-12-12 the shared level under the greeting, with today's experience; a click opens 学习 → 成长 (app.js data-xp-growth) */if(model.launchDefaults?.learningMode!==false)api('xp_state').then(x=>{const b=$('.tv-xp');if(!b||!live||live.root!==root)return;const xw=xpWords(locale),h=xpBarHTML(x,{locale,esc,compact:true,extra:`<span class="xp-today"><small>${esc(xw.today)}</small> <b>+${Number(x.today)||0}</b></span>`});if(h){b.innerHTML=h;b.title=xw.growth;b.hidden=false;}}).catch(()=>{});
- if(model.launchDefaults?.learningMode!==false){let actSig=JSON.stringify(cachedActivity()||null);if(cachedActivity())showActivity(cachedActivity());api('learning_activity',{range:'year'}).then(r=>{rememberActivity(r);const n=JSON.stringify(r||null);if(n!==actSig){actSig=n;showActivity(r);}}).catch(()=>{});}
+ /* 2026-12-12 the shared level under the greeting, with today's experience; a click opens 学习 → 成长 (app.js data-xp-growth) */api('xp_state').then(x=>{const b=$('.tv-xp');if(!b||!live||live.root!==root)return;const xw=xpWords(locale),h=xpBarHTML(x,{locale,esc,compact:true,extra:`<span class="xp-today"><small>${esc(xw.today)}</small> <b>+${Number(x.today)||0}</b></span>`});if(h){b.innerHTML=h;b.title=xw.growth;b.hidden=false;}}).catch(()=>{});
+ {let actSig=JSON.stringify(cachedActivity()||null);if(cachedActivity())showActivity(cachedActivity());api('learning_activity',{range:'year'}).then(r=>{rememberActivity(r);const n=JSON.stringify(r||null);if(n!==actSig){actSig=n;showActivity(r);}}).catch(()=>{});}
  const canvas=$('.tv-canvas'),planes=[...root.querySelectorAll('.tv-plane')],reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
  /* 2026-11-13 (user) every layer has its own depth: the far headline picture drifts against the pointer, near ones (cards, figures, rail, bottom bar) lead it */
  {const L=(sel,z)=>{const el=$(sel);return el?{el,z}:null;};live.depth=createDepth(root,{canvas,planes,layers:[L('.tv-left',7),L('.tv-figs',8),
