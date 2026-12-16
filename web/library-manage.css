@@ -27,18 +27,19 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-side-hidden .lm-show-side { grid-area: 1 / 2; z-index: 4; justify-self: start; align-self: start; margin: 12px 0 0 12px; }
 
 .lib-manage { position: relative; height: 100%; box-sizing: border-box; padding: 0;
+  /* 店主 12-16：作品库整页（标题、左栏、封面名、底栏）都用顶部导航那套无衬线，不用宋体；全站 body 后代用 var(--g-zh) 强制衬线，这里连同标题字体变量一起换掉 */
+  --g-zh: var(--nav-sans); --mgc-serif: var(--nav-sans);
   --lm-shelf-h: clamp(192px, calc(14vw + 40px), 248px);
   display: grid; grid-template-columns: var(--lm-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
   /* 不铺实色底，用户的自定义背景透到「最近」后面；往下到「全部作品」逐渐压暗，封面墙落在更沉的底上（店主 12-16） */
-  background: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--lm-ground) 72%, transparent) 62%, color-mix(in srgb, var(--lm-ground) 90%, transparent) 100%); color: var(--mgc-ink, #f0e5da); font-family: var(--mgc-ui, inherit); }
+  background: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--lm-ground) 72%, transparent) 62%, color-mix(in srgb, var(--lm-ground) 90%, transparent) 100%); color: var(--mgc-ink, #f0e5da); font-family: var(--nav-sans); }
 .main.field-manage #library-results.lib-manage { padding: 0; }
 .lib-manage.lm-entering > * { animation: lm-in 360ms var(--lm-ease) both; }
 .lib-manage.lm-entering > .lm-main { animation-delay: 60ms; }
 @keyframes lm-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* ── 左栏：贴左边、通到底，没有圆角和外框；和主区之间一条细线 ── */
-/* 左栏是密集列表，和顶部导航、底栏一样用无衬线（全站 body 后代用 var(--g-zh) 强制衬线，这里换掉变量） */
-.lm-side { --g-zh: var(--nav-sans); font-family: var(--nav-sans); grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
+.lm-side { grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
   background: var(--lm-side-bg); box-shadow: inset -1px 0 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-side-hidden .lm-side { display: none; }
 /* 类型和时钟并排；下一行给现有 #game-search 留位。 */
