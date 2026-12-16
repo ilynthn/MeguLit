@@ -9,12 +9,13 @@ assert.ok(routeStart>=0&&routeEnd>routeStart,'actual route source boundaries');
 const routeSource=app.slice(routeStart,routeEnd);
 console.log('route-dispose sources '+JSON.stringify({root,app:crypto.createHash('sha256').update(app).digest('hex'),detail:crypto.createHash('sha256').update(detail).digest('hex')}));
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
-function routeFixture(){
+function routeFixture(previewLayout=null){
  const events=[],pending=new Map(),disposed=[];
  const classList={toggle(){},remove(){},contains(){return true;}};
  const main={dataset:{},classList,children:[],querySelector:()=>null,closest:()=>({classList})};
  Object.defineProperty(main,'innerHTML',{set(value){events.push('paint:'+value);}});
  const noop=()=>{},context={console:{error(...args){throw Error('Unexpected render error: '+String(args.at(-1)));}},document:{querySelector:()=>main,documentElement:{dataset:{},classList}},
+  window:{},previewLayout,syncTopTabs:()=>events.push('tabs:'+context.previewLayout),
   watchStage:noop,placeReaderNotice:noop,stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,model:{preferences:{},games:[{id:'A'},{id:'B'}]},
   matchMedia:()=>({matches:true}),guideVisit:noop,stopShelf:noop,paintGlow:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,home:()=>events.push('paint:home'),
   loading:()=> 'loading',api:noop,invoke:noop,locale:'zh',text:{},esc:String,icon:noop,cover:noop,duration:noop,datetime:noop,relativeTime:noop,number:noop,definitions:noop,
@@ -76,7 +77,7 @@ test('route refresh and navigation preserve an open novel reader until it exits'
   readerOpen=true;
   return true;
  };
- const context={route:'novel',watchStage:()=>events.push('render'),placeReaderNotice:noop,document:{
+ const context={route:'novel',previewLayout:null,syncTopTabs:noop,watchStage:()=>events.push('render'),placeReaderNotice:noop,document:{
   querySelector:selector=>selector==='#main'||selector==='#main.nv-reading'&&readerOpen ? main : null,
   documentElement:{dataset:{},classList:{contains:()=>false}}
  },window:{},stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,
@@ -106,4 +107,11 @@ test('route refresh and navigation preserve an open novel reader until it exits'
  context.route='home';
  await context.render();
  assert.deepEqual(events.slice(10),['render','dispose','home']);
+});
+
+test('leaving a temporary library layout resets the preview before restoring navigation',async()=>{
+ const f=routeFixture('list');
+ await f.start('home');
+ await f.start('home');
+ assert.deepEqual(f.events,['tabs:null','paint:home','paint:home']);
 });
