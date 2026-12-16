@@ -31,6 +31,14 @@ const STUB={
  sentences:[],anki_status:{connected:false},update_required_status:null,
 };
 
+/* the selected tab shows one sign only, its glass pill: no underline, no bar under or inside a tab (owner: 「这里咋有个红线」) */
+const UNDERLINES=`JSON.stringify((()=>{const out=[];const walk=root=>{for(const t of root.querySelectorAll('.mg-subnav-track,.esr-f'))for(const b of t.querySelectorAll(':scope>button')){if(!b.checkVisibility())continue;
+ const name=b.dataset.tab||b.dataset.lbTab||b.textContent.trim().slice(0,8),c=getComputedStyle(b);
+ if(b.matches('.active,.on,[aria-pressed=true],[aria-selected=true],[aria-checked=true]')){if(c.borderBottomWidth!==c.borderTopWidth||c.borderBottomColor!==c.borderTopColor)out.push(name+': border-bottom '+c.borderBottomWidth+' '+c.borderBottomColor);if(c.boxShadow!=='none')out.push(name+': shadow '+c.boxShadow);}
+ for(const p of ['::before','::after']){const s=getComputedStyle(b,p);if(s.content==='none'||s.content==='normal'||s.display==='none')continue;const w=parseFloat(s.width)||0,h=parseFloat(s.height)||0;if(w>h&&w>4)out.push(name+': '+p+' bar '+w+'x'+h);}
+ for(const e of b.querySelectorAll('*')){if(!e.checkVisibility())continue;const r=e.getBoundingClientRect();if(r.height>0&&r.height<=4&&r.width>4)out.push(name+': line '+(e.className||e.tagName)+' '+Math.round(r.width)+'x'+r.height);}}
+ for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot);};walk(document);return out;})())`;
+
 test('学习 and 社区: one shared tab component, a wide dictionary search, readable 成长, every subpage scrolls',{skip:!hasEdge&&'Edge not installed',timeout:240000},async t=>{
  const {startEdge}=require('./library-views-perf.cjs'),{openAppPage}=require('./helpers/edge-page-ready.cjs'),WEB=path.join(__dirname,'..','web');
  const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.png':'image/png'};
@@ -60,6 +68,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.ok(nav.count>=8&&nav.inTrack===nav.count,'every study tab sits in the one capsule: '+JSON.stringify(nav));
  assert.ok(nav.groups>=2,'the groups are split: '+JSON.stringify(nav));
  assert.ok(nav.onFilled&&!nav.offFilled&&nav.radius>=14&&nav.h>=32,'the open tab is a filled pill, the others are not: '+JSON.stringify(nav));
+ assert.deepEqual(JSON.parse(await ev(UNDERLINES)),[],'学习 tabs: no line under the selected tab');
 
  /* 词典: the search box takes the row, the language picker stays small at its left */
  await open('dictionary','#lookup-form');
@@ -70,6 +79,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
 
  /* 成长: every line on the cards reaches 4.5:1 against the card */
  await open('growth','.xp-growth .xp-ups');
+ assert.deepEqual(JSON.parse(await ev(UNDERLINES)),[],'成长 selected, its Lv has no meter line under it');
  const contrast=JSON.parse(await ev(`JSON.stringify((()=>{
   const css=getComputedStyle(document.documentElement);
   const rgba=s=>{const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.fillStyle=s;x.fillRect(0,0,1,1);const d=x.getImageData(0,0,1,1).data;return [d[0],d[1],d[2],d[3]/255];};
@@ -126,6 +136,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
   const look=e=>{const c=getComputedStyle(e);return [c.borderTopLeftRadius,c.paddingTop,c.backdropFilter||c.webkitBackdropFilter,c.display].join('|');};
   return {topIsTrack:top.classList.contains('mg-subnav-track'),sameLook:!study||look(top)===look(study)};})())`));
  assert.ok(community.topIsTrack&&community.sameLook,'社区 tabs are the shared capsule: '+JSON.stringify(community));
+ assert.deepEqual(JSON.parse(await ev(UNDERLINES)),[],'社区 tabs and filters: no line under the selected one');
  assert.equal(await ev("document.querySelectorAll('.leaderboard-page .lb-mychip,.leaderboard-page [data-lb-me]').length"),0,'no 我的主页 / 注册 · 登录 chip: the top bar has 个人主页');
 
  /* 交流 signed out: the note sits in the row of 我的帖子 / 发帖, and both buttons lead to the sign-in instead of a standing chip */

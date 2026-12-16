@@ -287,7 +287,9 @@ async function retryReader(button){button.disabled=true;try{await invoke('reader
  }finally{button.disabled=false;}}
 const studyPage=page=>['learning','history','statistics'].includes(page);
 async function changeLearningMode(enabled){
- if(launchInFlight)return;
+ /* only a game that is really starting holds the switch; the launch picker is modal and, once closed, its choice ends a task
+    later (the close event), so a press in that gap must still count (2026-12-16) */
+ if(gameStarting)return;
  try{
   if(route==='settings')await flushSettings();
   model.launchDefaults=await api('learning_mode',{enabled});
@@ -441,7 +443,7 @@ function attachGameActions(main){
   main.querySelectorAll('[data-edit]').forEach(button=>button.addEventListener('click',()=>editGame(button.dataset.edit)));
   main.querySelectorAll('[data-launch]').forEach(button=>button.addEventListener('click',()=>startGame(button.dataset.launch,button)));
 }
-let launchInFlight=false,pendingHomeGame='';
+let launchInFlight=false,gameStarting=false,pendingHomeGame='';
 const playHomeMotion=createHomeMotion({frame:()=>document.querySelector('.app-frame'),reduced:()=>matchMedia('(prefers-reduced-motion:reduce)').matches});
 /* 2026-11-13 launch plate (user pick F1): while a launch runs the button says so and its foot line sweeps */
 const LAUNCHING={zh:'启动中…',ja:'起動中…',en:'Starting…'};
@@ -472,7 +474,7 @@ async function startGame(id,button,force=false,retryChoice=null){
  }
  if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
- launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
+ gameStarting=true;launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
  let started=false,failed=false;
  try{
   if(choice.mode==='learn'){
@@ -508,7 +510,7 @@ async function startGame(id,button,force=false,retryChoice=null){
    choose.onclick=()=>{dialog.close();japaneseRestore({id,title:model.games.find(game=>game.id===id)?.title,onChanged:async()=>{model=await api('home');renderRoute();}});};
    dialog.querySelector('.dialog-actions').append(choose);
   }
- }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}}
+ }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}gameStarting=false;}
 }
 
 const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,

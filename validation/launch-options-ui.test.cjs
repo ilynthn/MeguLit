@@ -257,5 +257,15 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    assert.ok(await options.evaluate(form=>form.scrollWidth<=form.clientWidth));
    await options.locator('[data-cancel]').click();
   }
+  // 2026-12-16: the switch right after the picker closes. Closing a dialog drops [open] at once but fires its close event
+  // (which ends the choice) a task later, and input runs ahead of that task: on a busy runner the switch was pressed in
+  // that gap and the change was dropped without a word (CI: checked=false, no learning_mode call). Only a game that is
+  // really starting may hold the switch, not a picker that is already gone.
+  await options.locator('[data-cancel]').waitFor({state:'detached'});
+  await play.click();
+  await options.waitFor();
+  const before=await toggle.getAttribute('aria-checked');
+  await page.evaluate(()=>{document.querySelector('dialog[open]').close();document.querySelector('[data-learning-mode]').click();});
+  await page.waitForFunction(was=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')===(was==='true'?'false':'true'),before,{timeout:5000});
  }finally{await browser.close();}
 });
