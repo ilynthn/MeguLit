@@ -65,7 +65,8 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   await edge.evaluate("document.querySelector('.top-tabs-util [data-route=about]').click();1");
   await until("window.__megulitRoute().route==='about' && document.querySelector('.top-tabs-util [data-route=about]').getAttribute('aria-current')==='page'", '第一行的关于打开关于页并亮起');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
-  await until(libraryCurrent, '回到作品库');
+  /* 顶栏先亮起，随后书架数据到达会重绘作品库并关闭菜单。等书卡出现再打开菜单。 */
+  await until(`${libraryCurrent} && ${grid}.includes('novel-aaaaaaaaaaaaaaaa')`, '回到作品库并显示书卡');
   await edge.evaluate("document.querySelector('.brand-menu').click();1");
   await until("document.querySelectorAll('.brand-menu-list .lm-menu-item').length", '应用菜单');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('.brand-menu-list > *')].map(e=>e.tagName==='HR'?'|':e.textContent).join()"),
