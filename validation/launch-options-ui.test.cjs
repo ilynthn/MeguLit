@@ -175,6 +175,13 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await play.waitFor();
   const then=calls.length;
   await play.click();
+  await launched(1);
+  assert.equal(await options.count(),0);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
+  assert.equal(calls.slice(then).includes('reader_open'),false);
+  // Explicitly opening the launch menu still allows editing the remembered choice.
+  await page.locator('[data-dh-menu=launch] summary').click();
+  await page.locator('[data-launch-menu]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
   assert.ok(await options.locator('[value=learn]').isDisabled());
   await options.locator('[name=remember]').check();
@@ -186,10 +193,6 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    await grid.evaluate(e=>e.remove());
   }
   await options.locator('[type=submit]').click();
-  await launched(1);
-  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
-  assert.equal(calls.slice(then).includes('reader_open'),false);
-  await play.click();
   await launched(2);
   // A reader window already in flight must close before loading any overlay modules.
   await page.evaluate(()=>document.body.append(Object.assign(document.createElement('iframe'),{name:'reader-test'})));
@@ -219,10 +222,9 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await play.click();
-  await options.waitFor();
-  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
-  await page.keyboard.press('Escape');
-  await options.waitFor({state:'detached'});
+  await launched(3);
+  assert.equal(await options.count(),0);
+  assert.equal(calls.slice(then).includes('reader_open'),false);
   await toggle.press('Space');
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true').catch(async error=>{
    const state=await page.evaluate(()=>{const all=[...document.querySelectorAll('[data-learning-mode]')],b=all[0];
@@ -241,7 +243,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await assist.selectOption('ja');
   await options.locator('[type=submit]').click();
   await options.waitFor({state:'detached'});
-  await launched(3);
+  await launched(4);
   assert.deepEqual(calls.filter(c=>c.action==='launch').at(-1).languages,['en','ja']);
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await gear.click();
@@ -257,7 +259,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.equal(await study.inputValue(),'ko');
   assert.equal(await assist.inputValue(),'zh-Hans');
   await options.locator('[data-cancel]').click();
-  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play','learn']);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play','play','learn']);
   choices.save(db,root,'moon',{mode:'ask'});
   for(const [locale,mode,playLabel,saveLabel,tag,hint] of [
    ['en','Learning mode','Play','Save','Current default','Choose “Ask every time” to be asked again at the next launch'],
