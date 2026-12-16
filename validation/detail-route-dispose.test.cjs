@@ -18,12 +18,19 @@ function routeFixture(){
   watchStage:noop,placeReaderNotice:noop,stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,model:{preferences:{},games:[{id:'A'},{id:'B'}]},
   matchMedia:()=>({matches:true}),guideVisit:noop,stopShelf:noop,paintGlow:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,home:()=>events.push('paint:home'),
   loading:()=> 'loading',api:noop,invoke:noop,locale:'zh',text:{},esc:String,icon:noop,cover:noop,duration:noop,datetime:noop,relativeTime:noop,number:noop,definitions:noop,
-  route:'home',selectedGameId:'',gameTab:'',gameOrigin:'library',navigate:noop,startGame:noop,modal:noop,editGame:noop,removeGame:noop,japaneseRestore:noop,toast:noop,
+  libraryOnline:null,route:'home',selectedGameId:'',gameTab:'',gameOrigin:'library',navigate:noop,startGame:noop,modal:noop,editGame:noop,removeGame:noop,japaneseRestore:noop,toast:noop,
   enhanceSelects:noop,dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop,setupMarquees:noop,
   renderGamePage({id,isCurrent}){const d=deferred();pending.set(id,{...d,isCurrent});events.push('start:'+id);return d.promise;}};
  vm.createContext(context);vm.runInContext(routeSource+'\nglobalThis.start=(next,id)=>{route=next;selectedGameId=id;return renderRoute();};',context,{timeout:1000});
- return {events,disposed,pending,start:context.start,finish(id){pending.get(id).resolve(()=>{disposed.push(id);events.push('dispose:'+id);});}};
+ return {events,disposed,pending,start:context.start,openSearch(){context.libraryOnline={close:()=>events.push('close:search')};},finish(id){pending.get(id).resolve(()=>{disposed.push(id);events.push('dispose:'+id);});}};
 }
+test('leaving library search closes the panel once before painting the next page',async()=>{
+ const f=routeFixture();
+ f.openSearch();
+ await f.start('home');
+ await f.start('home');
+ assert.deepEqual(f.events,['close:search','paint:home','paint:home']);
+});
 test('completed detail is disposed once before the next page paints',{timeout:2000},async()=>{
  const f=routeFixture(),a=f.start('game','A');f.finish('A');await a;
  assert.deepEqual(f.disposed,[]);await f.start('home');
@@ -81,7 +88,7 @@ test('route refresh and navigation preserve an open novel reader until it exits'
   documentElement:{dataset:{},classList:{contains:()=>false}}
  },window:{},stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,
   model:{preferences:{}},guideVisit:noop,stopShelf:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,
-  home:()=>events.push('home'),mountNovel:async()=>{events.push('mount');return cleanup;},
+  libraryOnline:null,home:()=>events.push('home'),mountNovel:async()=>{events.push('mount');return cleanup;},
   api:noop,invoke:noop,locale:'zh',text:{},esc:String,toast:noop,navigate:noop,
   enhanceSelects:noop,dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop};
  context.cleanup=cleanup;
