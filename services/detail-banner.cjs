@@ -101,13 +101,7 @@ async function steamHero(executable, { appid: known = '', format = '', findSteam
 
 /* A queue may precede installation. Match exact built-in titles locally. Neither archive
    names nor paths leave the service. Only public IDs go to the existing artwork sources. */
-function seedIdentity(title) {
-  const key = String(title || '').normalize('NFKC').trim().toLowerCase();
-  if (!key || key.length > 240) return null;
-  const matches = require('../core/profiles/seed.cjs').seeds().games.filter(g =>
-    g.match?.titles?.some(t => t.normalize('NFKC').trim().toLowerCase() === key));
-  return matches.length === 1 ? { appid:matches[0].prints?.steam, vndbId:matches[0].prints?.vndb } : null;
-}
+const { seedIdentity, steamForWork } = require('./work-store.cjs');
 
 async function storeHeader(appid, fetcher) {
   const url = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/' + appid + '/header.jpg';
@@ -129,15 +123,17 @@ async function banner(db, root, request, options = {}) {
   const detail = require('./game-detail.cjs');
   const { format, id, title } = request || {};
   const download = format === 'download' || format === 'lead';
-  let identity, executable = '';
+  let identity, executable = '', workTitle = title, releaseId;
   if (id || !download) {
     const { row, original } = detail.record(db, String(id || ''));
     identity = detail.workIdentity(root, row, original);
     executable = row.executable;
+    workTitle = row.title;
+    releaseId = original.library?.releaseId;
     if (download && identity.rejectLegacy) identity = { vndbId:identity.vndbId };
   } else identity = seedIdentity(title);
   if (!identity) return null;
-  let { appid, vndbId } = identity;
+  let { appid } = identity;
   if (!download) return steamHero(executable, { ...options, format, appid });
   try {
     if (appid) {
@@ -147,12 +143,7 @@ async function banner(db, root, request, options = {}) {
     const local = bundledArt(executable);
     if (local) return local;
     const known = appid;
-    if (!appid && /^v?\d+$/.test(vndbId)) {
-      const releases = options.releases || require('./game-enrichment.cjs').vndbReleases;
-      const work = await releases({ vnid:vndbId }, options.fetch, { timeoutMs:3500 });
-      const ids = new Set(work?.releases.filter(r => r.official && !r.patch).map(r => r.ext?.steam).filter(Boolean));
-      if (ids.size === 1) [appid] = ids;
-    }
+    if (!appid) appid = await steamForWork({ ...identity, title:workTitle, releaseId }, options);
     if (!/^\d+$/.test(appid)) return null;
     return (!known && await steamHero(executable, { ...options, format, appid })) || await storeHeader(appid, options.fetch || globalThis.fetch);
   } catch { return null; }

@@ -40,7 +40,7 @@ test('uninstalled downloads resolve a unique built-in title locally and a known 
   fs.mkdirSync(folder,{recursive:true});
   fs.writeFileSync(path.join(folder,'header.jpg'),'local');
   const urls = [], opts = {findSteam:async()=>root,
-    releases:async ({vnid}) => vnid==='v4' ? { releases:[{official:true,ext:{steam:'324160'}}] } : null,
+    request:async (_,o) => ({results:JSON.parse(o.body).filters[2][2]==='v4' ? [{official:true,extlinks:[{url:'https://store.steampowered.com/app/324160/'}]}] : []}),
     fetch:async url=>{urls.push(url);return new Response(Uint8Array.of(255,216,255,1),{headers:{'content-type':'image/jpeg'}})} };
   const db={prepare:()=>({get:()=>({title:'Other', executable:'',original:JSON.stringify({vndbManual:'v4'})})})};
   const art=await banner(null,root,{title:'STEINS;GATE',format:'download'},opts);
@@ -50,7 +50,7 @@ test('uninstalled downloads resolve a unique built-in title locally and a known 
   const remote=await banner(db,root,{id:'work',format:'download'},opts);
   assert.equal(remote.mime,'image/jpeg');
   assert.deepEqual(urls,['https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/324160/header.jpg']);
-  assert.equal(await banner(db,root,{id:'work',format:'download'},{...opts,releases:async()=>({releases:['123','456'].map(steam=>({official:true,ext:{steam}}))})}),null);
+  assert.equal(await banner(db,root,{id:'work',format:'download'},{...opts,fetch:async()=>{throw Error('ambiguous')},request:async()=>({results:['123','456'].map(id=>({official:true,extlinks:[{url:'https://store.steampowered.com/app/'+id+'/'}]}))})}),null);
   assert.equal(await banner(db,root,{id:'work'},opts),null);
   assert.equal(urls.length,1);
 });
@@ -64,7 +64,7 @@ test('installed titles without a store listing use bundled title art, ignoring u
   fs.writeFileSync(executable,'');
   const db = {prepare:()=>({get:()=>({title:'A', executable, original:JSON.stringify({vndbManual:'v4'})})})};
   let queries = 0;
-  const get = format => banner(db,root,{id:'a',format},{findSteam:async()=>'',releases:async()=>{queries++;return null}});
+  const get = format => banner(db,root,{id:'a',format},{findSteam:async()=>'',request:async()=>{queries++;return {results:[]}}});
   const src = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
   fs.writeFileSync(path.join(game,'cg01.png'),src);
   fs.writeFileSync(path.join(game,'banner.jpg'),'not an image');
