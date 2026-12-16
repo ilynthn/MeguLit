@@ -60,8 +60,26 @@ test('the DLL record format is the one parsed here', () => {
   assert.ok(b.includes('f.Length!=9&&f.Length!=12'));
 });
 
+test('GDI placement keeps names out of the hide list and ignores late name dots by default', () => {
+  const h = host(), sent = []; h.send = m => sent.push(m);
+  const name = {type: 'hookGlyphExtra', state: 'line', id: 1, kind: 'n', text: '古河渚'};
+  h.setGlyphExtras({names: true, choices: ['やめておく']});
+  assert.deepEqual(sent[0], {type: 'glyphExtras', names: false, choices: ['やめておく']});
+  h.glyphExtra(name);
+  assert.equal(h.state.hookGlyphExtras?.[1], undefined);
+  h.preferences = {hookHideNames: true};
+  h.setGlyphExtras({names: true});
+  h.glyphExtra(name);
+  h.glyphExtra({...name, id: 2, kind: 'o', text: 'やめておく'});
+  assert.equal(h.state.hookGlyphExtras[1].text, name.text);
+  h.preferences.hookHideNames = false;
+  h.setGlyphExtras({names: true});
+  assert.deepEqual(Object.keys(h.state.hookGlyphExtras), ['2']);
+});
+
 test('names and choices (extra lines): own ids, own tables, boxes and a click point for each choice', () => {
   const h = host(), sent = []; h.send = m => sent.push(m);
+  h.preferences = {hookHideNames: true};
   h.setGlyphExtras({names: true, choices: ['上書きで何か吹き込む', 'やめておく', ' ']});
   assert.deepEqual(sent[0], {type: 'glyphExtras', names: true, choices: ['上書きで何か吹き込む', 'やめておく']});
   h.glyphExtra({type: 'hookGlyphExtra', state: 'line', id: 1, kind: 'n', text: '古河渚'});

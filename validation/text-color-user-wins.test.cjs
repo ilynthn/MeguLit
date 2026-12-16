@@ -32,7 +32,7 @@ function fixture(t,prefs={}){
  const box={nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:28,sw:1280,sh:720,count:0};
  /* the colour the line is shown in: the per-line colour when one is set, else the paint from the settings (gal.js --megulit-gal-color) */
  const shown=()=>classes.has('megulit-line-color')?vars.get('--megulit-gal-line-color'):ctx.MeguLitGameStyle.paintFor(ctx.MeguLitGameStyle.clean(preferences),false,'').color;
- return {b,preferences,learned,shown,setUser:(n,c)=>{user={...user,[n]:c};},
+ return {b,hook,preferences,learned,shown,setUser:(n,c)=>{user={...user,[n]:c};},
   source(text){now+=1000;hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin'){hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,...box,...(color?{color}:{})});},
   /* the glyph colour of a line the hide layer blanked (core/hook-native.cjs glyphColor), matched by text */
@@ -62,6 +62,29 @@ test('the game colour is still learned for 分角色, and a colour picked for on
  assert.deepEqual(f.learned.at(-1),['京梅','#ffeeaa'],'the game colour for 京梅 is learned while the user colour is shown');
  assert.equal(f.shown(),'#ff2020');
  f.setUser('京梅','#40a0ff');f.b.lineColorRepaint();assert.equal(f.shown(),'#40a0ff');
+});
+
+test('an inline colour key cannot remove text, create a plate or override an authored line',t=>{
+ const f=fixture(t,{colorSource:'user'});
+ const {GameStyleSync}=require('../core/game-style-sync.cjs');
+ const style=new GameStyleSync({},()=>{});
+ style.speakerTable=()=>({seen:{京梅:'#ffeeaa',本の題は:'#008800'}});
+ f.setUser('京梅','#40a0ff');
+ f.source(LINE);
+ assert.equal(f.shown(),'#40a0ff');
+ assert.deepEqual([f.hook.state.hookSource,f.hook.state.hookSpeaker,f.hook.state.hookSpeakerPlate],[LINE,'',false]);
+ style.observe(LINE,false,'krkr',f.hook.state);
+ assert.equal(style.inkColor,'#ffeeaa');
+ const title='本の題は「海」';
+ f.setUser('本の題は','#008800');
+ f.hook.setScriptModel([{records:[{id:'title',index:0,kind:'narration',text:title}]}]);
+ f.source(title);
+ assert.equal(f.hook.state.hookSource,title);
+ style.observe(title,false,'krkr',f.hook.state);
+ assert.equal(style.inkColor,'');
+ assert.equal(f.shown(),'#ff2020');
+ f.draw(2,'#ffeeaa');
+ assert.ok(!f.learned.some(([name])=>name==='本の題は'));
 });
 
 test('without a colour the user picked, 同步原文样式 follows the game (unchanged)',t=>{

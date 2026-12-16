@@ -63,6 +63,10 @@ test('a matched narrative quote is displayed intact, with no inferred speaker in
  assert.equal(b.hookLineSpeaker(text),'葵');
  b.galStatus({...line(quoted,3,'legacy'),hookScriptReading:false});
  assert.equal(b.hookLineSpeaker('「春」'),'本には');
+ b.galStatus({...line(quoted,4,'explicit'),hookScriptReading:false,hookSpeaker:''});
+ assert.equal(b.hookLineSpeaker(quoted),'');
+ assert.equal(b.hookLineFields(quoted)?.id,'explicit');
+ assert.equal(b.hookLineSpeaker('「春」'),undefined);
 });
 
 test('page lookups use the actual display text and sequence, including redraws and page turns',()=>{

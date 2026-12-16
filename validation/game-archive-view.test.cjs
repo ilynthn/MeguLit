@@ -50,8 +50,11 @@ test('the game profile shows, edits, deletes and restores characters and terms, 
   assert.equal(await evaluate("document.querySelector('#host [role=alert]')"), null);
   await evaluate("window.__getFail=false");
 
-  /* not generated yet: say so, and keep asking until it is there */
-  await until("document.querySelector('#host .ga-banner')?.textContent.includes('正在从剧本生成')");
+  /* not generated yet: say so, and when it will be (it is built once the game has run half a minute, so nothing spins as if it
+     were being built while no game runs), and keep asking until it is there */
+  await until("document.querySelector('#host .ga-banner')?.textContent.includes('还没有档案')");
+  assert.match(await evaluate("document.querySelector('#host .ga-banner').textContent"), /开始游戏约半分钟后/, 'it says when the profile comes');
+  assert.equal(await evaluate("!!document.querySelector('#host .ga-banner .ga-spin')"), false, 'no spinner while nothing is being built');
   assert.equal(await evaluate("!!document.querySelector('#host [data-edit]')"), false, 'nothing to edit before the profile exists');
   assert.equal(await evaluate("!!document.querySelector('#host [data-add]')"), true, 'but an entry can be added by hand while it is being generated');
   await evaluate("window.__db.state='ok'");

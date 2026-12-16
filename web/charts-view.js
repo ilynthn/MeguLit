@@ -43,9 +43,11 @@ export function chartsHTML(data,locale,esc){
  const items=Array.isArray(data?.items)?data.items:[],date=day(data?.updatedAt);
  const status=data?.state==='stale'?`<p class="lb-note lb-charts-stale">${esc(fill(w.stale,{date:date||'—'}))}</p>`:'';
  let body;
- if(items.length)body=`<ol class="leaderboard-list lb-rows lb-charts" role="list">${items.map(x=>row(x,source,w,locale,esc)).join('')}</ol>`;
+ /* 2026-12-16 the top three as covers (the library's grid), the rest as Bangumi's rows: both names, year, score next to its votes */
+ if(items.length)body=`<ol class="cm-chart-top" role="list">${items.slice(0,3).map(x=>row(x,source,w,locale,esc)).join('')}</ol>${items.length>3?`<ol class="leaderboard-list lb-rows lb-charts cm-chart-rows" role="list">${items.slice(3).map(x=>row(x,source,w,locale,esc)).join('')}</ol>`:''}`;
  else if(data?.state==='pending')body=`<p class="lb-empty">${w.pending}</p>`;
  else if(data?.state==='not-configured')body=`<p class="lb-empty">${w.notReady}</p>`;
  else body=`<div class="leaderboard-offline"><p>${w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
- return `<section class="lb-card leaderboard-charts" data-lb-board="${board}">${date&&data?.state==='ok'?`<div class="lb-card-head"><small>${esc(fill(w.updated,{date}))}</small></div>`:''}${status}${body}</section>${creditHTML(source,locale,esc)}`;
+ /* no heading: the tab and the source switch above already name the list, the date sits at the right of the sub row */
+ return `<section class="cm-charts leaderboard-charts" data-lb-board="${board}">${status}${body}</section>${creditHTML(source,locale,esc)}`;
 }

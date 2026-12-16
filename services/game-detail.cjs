@@ -54,13 +54,15 @@ function translate(db,lines){
  take(`SELECT d.text translationText,d.translation,s.novel_id owner FROM novel_reading_dialogue d
   JOIN novel_reading_sessions s ON s.id=d.session_id WHERE d.text IN(?L) AND d.translation!='' ORDER BY d.id DESC`);
 }
-function collected(db,id){
- const words=db.prepare('SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,COUNT(*) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE e.game_id=? GROUP BY v.id ORDER BY last_at DESC,v.id DESC LIMIT 250').all(id);
- const groups=db.prepare('SELECT v.status,COUNT(DISTINCT v.id) n FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE e.game_id=? GROUP BY v.status').all(id);
+/* book: the words and sentences saved while reading a book, whose original names it (learning-books.cjs bookIdOf) */
+function collected(db,id,book=false){
+ const {bookIdOf}=require('./learning-books.cjs'),byE=book?`${bookIdOf('e.')}=?`:'e.game_id=?',byS=book?`${bookIdOf('')}=?`:'game_id=?';
+ const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,COUNT(*) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE ${byE} GROUP BY v.id ORDER BY last_at DESC,v.id DESC LIMIT 250`).all(id);
+ const groups=db.prepare(`SELECT v.status,COUNT(DISTINCT v.id) n FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE ${byE} GROUP BY v.status`).all(id);
  const wordCounts={total:groups.reduce((a,g)=>a+g.n,0),byStatus:Object.fromEntries(groups.map(g=>[g.status,g.n]))};
  const byWord=new Map(words.map(w=>[w.id,w])),byText=new Map();
- const line=e=>({text:e.text,translation:e.translation||'',start:Number(e.highlight_start)||0,end:Number(e.highlight_end)||0,at:e.created_at,gameId:id});
- for(const e of db.prepare('SELECT e.word_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,v.spelling FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE e.game_id=? ORDER BY e.created_at,e.id').iterate(id)){
+ const line=e=>({text:e.text,translation:e.translation||'',start:Number(e.highlight_start)||0,end:Number(e.highlight_end)||0,at:e.created_at,...(book?{bookId:id}:{gameId:id})});
+ for(const e of db.prepare(`SELECT e.word_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,v.spelling FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE ${byE} ORDER BY e.created_at,e.id`).iterate(id)){
   const w=byWord.get(e.word_id);if(w){w.first??=line(e);w.latest=line(e);(w.times??=[]).push(e.created_at);if(w.times.length>200)w.times.shift();}
   if(e.text){const list=byText.get(e.text)||[];if(list.length<12)list.push({spelling:e.spelling,start:Number(e.highlight_start)||0,end:Number(e.highlight_end)||0});byText.set(e.text,list);}
  }
@@ -70,8 +72,16 @@ function collected(db,id){
  for(const w of words){w.jlpt=jlpt?(jlpt.byForm.get(w.spelling)||jlpt.byForm.get(w.reading)||null)?.level||null:null;w.inAnki=anki.has(w.id);w.times??=[];}
  /* 2026-11-13 scene: the clean game picture kept with the sentence (sentence-scenes.cjs; read through bridge sentence_scene) or null */
  const {sceneOf}=require('./sentence-scenes.cjs');
- const sentences=db.prepare('SELECT id,text,translation,created_at,source,original FROM saved_sentences WHERE game_id=? ORDER BY created_at DESC,id DESC LIMIT 250').all(id).map(({original,...s})=>({...s,source:s.source||'manual',scene:sceneOf(original),words:byText.get(s.text)||[]}));
+ const sentences=db.prepare(`SELECT id,text,translation,created_at,source,original FROM saved_sentences WHERE ${byS} ORDER BY created_at DESC,id DESC LIMIT 250`).all(id).map(({original,...s})=>({...s,source:s.source||'manual',scene:sceneOf(original),words:byText.get(s.text)||[]}));
  return {words,sentences,wordCounts};
+}
+/* 2026-12-16 a book's page has the same 阅读记录 / 关联单词 / 收录句子 tabs as a game's (owner: one detail page for every work):
+   its reading sessions, and the words and sentences saved while reading it, in the shapes game_detail gives a game */
+function bookRecords(db,id){
+ const sessions=db.prepare('SELECT id,started_at,ended_at,active_seconds,characters,sentences FROM novel_reading_sessions WHERE novel_id=? ORDER BY started_at DESC LIMIT 60').all(id);
+ const {words,sentences,wordCounts}=collected(db,id,true);
+ const count=db.prepare('SELECT COUNT(*) n FROM novel_reading_sessions WHERE novel_id=?').get(id).n;
+ return {sessions,words,sentences,counts:{sessions:count,sentences:sentences.length,words:wordCounts}};
 }
 /* 2026-11-15 学习 › 单词 uses the 关联单词 layout over every game: the same word rows, but ×N sums the lines met in all games, the first / latest
    line names its game, words saved with no line yet are kept (met 0, ordered by when they were saved), and 常查单词 (unknown_words) marks each
@@ -115,4 +125,4 @@ async function refreshSynopsis(db,root,id,locale,synopses){
  const current=record(db,id);
  return synopsisViews(root,current.row,current.original,locale).synopsis;
 }
-module.exports={detail,refreshSynopsis,studyWords,workIdentity,record};
+module.exports={detail,bookRecords,refreshSynopsis,studyWords,workIdentity,record};

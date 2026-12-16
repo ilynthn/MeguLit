@@ -5,8 +5,28 @@
 function canvas(t){return t?.engine==='yuris'&&Array.isArray(t.canvas)&&t.canvas.length===2
  &&t.canvas.every((n,i)=>Number.isInteger(n)&&n>=(i?240:320)&&n<=8192);}
 const label=(s,limit)=>typeof s==='string'&&s.length<limit&&/^[\w.-]+$/.test(s);
+// The legacy WORD grammar also used by engine/src/yuris.rs. A named
+// ERIS slot is resolved separately by the semantic reader.
+function message(text){
+ const m=/^(?:【([^【】\r\n]{1,12})】|([^\\\s、。！？「」『』…【】]{1,12}))(「.*」)$/u.exec(text);
+ return m?{name:m[1]||m[2],text:m[3]}:null;
+}
 module.exports={
- engine:'yuris',
+ engine:'yuris',message,
+ combinedMessage(draw,stream){
+  // Only the rasterizer path blanks the full WORD message. A separate
+  // CG name window is outside that draw and still belongs to the game.
+  return stream==='EmbedYURISMessage'&&draw?.yurisMessage===true&&!this.nameLayout(draw);
+ },
+ splitSpeaker(text,stream){
+  if(stream==='EmbedYURISMessage'){
+   // RETURNCODE delivers the original ERIS message. NameOf in YurisNamePlate.h
+   // uses its first name mark, including the thought mark.
+   const m=/^([^\x00-\x1f「『（【】]{1,16})([「『（][\s\S]*)$/u.exec(text);
+   if(m&&m[1].trim())return {name:m[1].trim(),text:m[2]};
+  }
+  if(/^(?:EmbedYURIS6|YU-RIS6|EmbedEuphoria474_DrawHide)/.test(stream||''))return message(text);
+ },
  nameLayout(draw){
   const t=draw?.engineTable;
   return canvas(t)&&t.nameMode==='separate'&&Number.isInteger(t.nameCg)&&t.nameCg>=0&&t.nameCg<=255

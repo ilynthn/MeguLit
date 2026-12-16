@@ -112,8 +112,10 @@ test('kernel: the history rows and the name are drawn by the reader in place, an
 
 test('kernel: with draw.embedAll the reader draws no second name above its line (the name is drawn in place)',()=>{
  const {HookNative}=require('../core/hook-native.cjs');
- const plate=profile=>HookNative.prototype.speakerPlate.call({enabled:true,route:'custom',profile},NAME);
- assert.equal(plate({}),true,'without the key: the speaker above the line, as before');
+ const plate=(profile,hookHideNames=false)=>Object.assign(Object.create(HookNative.prototype),{enabled:true,route:'custom',profile,preferences:{hookHideNames}}).speakerPlate(NAME);
+ assert.equal(plate({}),false);
+ assert.equal(plate({},true),true);
+ assert.equal(plate({draw:{embedAll:true}},true),false);
  assert.equal(plate({draw:{embedAll:true}}),false);
 });
 

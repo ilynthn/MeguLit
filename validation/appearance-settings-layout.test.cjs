@@ -131,6 +131,7 @@ test('a custom value typed into its pill also moves every page that follows the 
  const pages=await browser.evaluate(`(async()=>{document.querySelector('[data-veil-preset=custom]').click();
   const pill=document.querySelector('[data-veil-custom] [data-part=b] .value-pill');pill.focus();pill.value='22';pill.dispatchEvent(new Event('change',{bubbles:true}));
   const read=key=>{const el=document.querySelector('[data-veil-page-panel='+key+'] [data-part=b]');return [el.querySelector('.value-pill').value,el.querySelector('input[type=number]').value];};
-  return {home:read('home'),detail:read('detail'),history:read('history')};})()`);
- assert.deepEqual(pages,{home:['22 px','22'],detail:['22 px','22'],history:['10 px','10']},'followers take the typed value, the page set on its own keeps its own');
+  return {home:read('home'),detail:!!document.querySelector('[data-veil-page-panel=detail]'),history:read('history')};})()`);
+ /* 2026-12-16 the work detail page stands on the home glass (web/page-veils.js stageFor), so it has no tab of its own */
+ assert.deepEqual(pages,{home:['22 px','22'],detail:false,history:['10 px','10']},'followers take the typed value, the page set on its own keeps its own');
 });
