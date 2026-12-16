@@ -131,11 +131,20 @@ namespace
   {
     Il2cppUiHide::Frame();
   }
+  /* 2026-12-15 (the game never draws MeguLit's text): the reply is the bridge's veil or blanks, so no font is swapped in; LunaHook's
+     apply_font put LunaTranslator's Chinese TMP font on the component, which only a game drawing a translation needs and which
+     re-laid out the veiled line the reader is placed on */
   void tmpembed(hook_context *context, TextBuffer buffer, HookParam *hp)
   {
     unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
-    g_monoil2cpp->apply_font((void *)context->argof_thiscall());
     Il2cppUiHide::Written(SelfOf(context, hp), MeguLitEmbedTp);
+  }
+  /* draw.unityComponents 'fairygui' (control file unityComponents=…fairygui): FairyGUI.TextField.set_text read, never written back.
+     Without it the hook stays silent, so a FairyGUI game without the switch has the streams it had */
+  void fairygui_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
+  {
+    if (!Il2cppUiHide::FairyRead) return;
+    if (auto sw = commonsolvemonostring(context->argof(hp->offset, hp))) buffer->from(sw.value());
   }
   /* A framework's own text setter (Naninovel RevealableText.SetTextValue, the 07th TextController, …) has no embed function of
      its own: the C# string is written back exactly as texthook.cc does it for a CSHARP_STRING hook, and the name hide is told. */
@@ -260,10 +269,12 @@ namespace
       {"Unity.TextMeshPro", "TMPro", "TextMeshProUGUI", "SetText", 2, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
       {"UnityEngine.UI", "UnityEngine.UI", "Text", "set_text", 1, 2, nullptr, true, true, nullptr, nullptr, uguiembed, 2},
       {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextElement", "set_text", 1, 2, nullptr, true},
-      {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextField", "set_value", 1, 2, nullptr, true},
+      /* an input field's value is what the player typed (a name kept in the save): read, never written back */
+      {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextField", "set_value", 1, 2, nullptr, false},
       {"UnityEngine.TextRenderingModule", "UnityEngine", "GUIText", "set_text", 1, 2, nullptr, true},
       {"UnityEngine.TextRenderingModule", "UnityEngine", "TextMesh", "set_text", 1, 2, nullptr, true},
       {"UGUI", "", "UILabel", "set_text", 1, 2, nullptr, true},
+      {"Assembly-CSharp", "FairyGUI", "TextField", "set_text", 1, 2, fairygui_text, false},
   };
   functioninfo extrahooks[] = {
       // https://vndb.org/r37234 && https://vndb.org/r37235
@@ -567,8 +578,6 @@ namespace
         NaninovelChoices::Geometry::Backlog::asked = Il2cppUiHide::BacklogOn;
         NaninovelChoices::Geometry::Backlog::cover = Il2cppUiHide::CoverBacklog;
         NaninovelChoices::Geometry::Backlog::retain = Il2cppUiHide::KeepBacklog;
-        patch_fun = []()
-        { g_monoil2cpp->ensure_tmp_font_loaded(); };
         runtime.release();
         return true;
       }
