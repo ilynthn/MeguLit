@@ -570,3 +570,35 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail .detail-overv
   .lm-detail .dh-bar .dh-last { display:none; }
   .lm-detail .dh-bar .dh-secondary { padding-inline:12px!important; }
 }
+
+/* Library overview: developer, compatibility and reading data share the same column. */
+.lm-detail .detail-aside > .dev-card { order:-2; margin:0; min-width:0; }
+.lm-detail .detail-aside .dev-card-head { display:flex; gap:12px; align-items:center; margin:0; }
+.lm-detail .dev-card-head .dev-logo { width:40px; height:40px; flex:none; }
+.lm-detail .dev-card-head .dh-studio { display:grid; gap:4px; min-width:0; }
+.lm-detail .dev-card-head .dh-studio small { font:500 12px/16px var(--nav-sans)!important; color:var(--g-t2)!important; }
+.lm-detail .dev-card-head .dh-studio b { font:600 17px/24px var(--nav-sans); overflow-wrap:anywhere; }
+.lm-detail .dev-card-body:not(:empty) { margin-top:12px; }
+.lm-detail .work-meta .dh-eyebrow:has(.detail-engine) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:8px;
+  padding-block:12px; border-top:1px solid var(--mgc-line-soft); letter-spacing:0;
+  color:var(--g-t2); font:400 14px/20px var(--nav-sans);
+}
+.lm-detail .work-meta .dh-eyebrow .detail-engine,
+.lm-detail .work-meta .dh-eyebrow .detail-zero-indicator {
+  display:flex; justify-content:space-between; align-items:center; gap:4px 12px; flex-wrap:wrap;
+  min-width:0; margin:0; padding:0; border:0; background:none; color:inherit;
+  font:inherit; text-align:start; overflow-wrap:anywhere;
+}
+.lm-detail .work-meta .dh-eyebrow .detail-engine .embed-status,
+.lm-detail .work-meta .dh-eyebrow [data-zero-label] {
+  display:inline-flex; align-items:center; gap:8px; color:var(--g-t1)!important; font:500 14px/20px var(--nav-sans);
+  border:none; text-decoration:none; letter-spacing:0;
+}
+.lm-detail .work-meta .dh-eyebrow .embed-status::before {
+  content:''; width:8px; height:8px; border-radius:50%; flex:none; background:var(--g-t2);
+}
+.lm-detail .work-meta .dh-eyebrow :is(.embed-verified,.embed-supported)::before { background:#79c39d; }
+.lm-detail .work-meta .dh-eyebrow .embed-pending::before { background:var(--mgc-gold); }
+.lm-detail .work-meta .dh-eyebrow .detail-zero-indicator[data-active=true] [data-zero-label]::before { background:#79c39d; }
+.lm-detail .work-meta .dh-eyebrow [data-zero-label]::before { content:''; width:8px; height:8px; background:#8b8582; border-radius:50%; }
