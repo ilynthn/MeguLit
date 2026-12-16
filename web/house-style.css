@@ -45,11 +45,9 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
  background:var(--hs-plate)!important;box-shadow:inset -1px 0 0 var(--hs-line)!important;padding:0 8px 16px!important;gap:0!important;
  &::before{content:none!important}
 }
-/* the search sits on the plate, so the rows scroll behind something solid, not behind a see-through field */
+/* the search sits on the plate, so the rows scroll behind something solid; the field itself keeps its own glass pill and red focus (settings-design.test.cjs) */
 & .main[data-route=settings] .settings-nav .settings-search-bar{
  position:sticky!important;top:0!important;z-index:3;margin:0 -8px 4px!important;padding:12px 8px 8px!important;background:var(--hs-plate)!important;
- & .ssb-field{height:36px!important;box-sizing:border-box;border-radius:8px!important;border:1px solid var(--hs-field-line)!important;background:var(--hs-field)!important;box-shadow:none!important}
- & .ssb-field:focus-within{border-color:color-mix(in srgb,var(--hs-gold) 55%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--hs-gold) 18%,transparent)!important}
  & input{font-family:inherit!important;font-weight:400!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
 }
 & .main[data-route=settings] .settings-nav .settings-category{border:0!important;margin:0!important}
