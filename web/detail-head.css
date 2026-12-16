@@ -570,3 +570,24 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail .detail-overv
   .lm-detail .dh-bar .dh-last { display:none; }
   .lm-detail .dh-bar .dh-secondary { padding-inline:12px!important; }
 }
+
+/* A publisher's mark or a typeset title shares the same space, never both. */
+.lm-detail [data-dh-kind="book"] {
+  & .dh-landscape::after {
+    background:linear-gradient(90deg,rgba(13,10,16,.92),rgba(18,13,18,.72) 36%,rgba(18,13,18,.04) 78%),
+      linear-gradient(0deg,rgba(12,11,16,.55),transparent 60%);
+  }
+  & .dh-grid.dh-grid > .dh-title { align-self:center; width:56%; margin-left:2%; padding-block:24px; }
+  & .dh-title .dh-name { color:#fff7e7; font-size:clamp(32px,5cqi,64px); font-weight:700; line-height:1.24; letter-spacing:.08em; }
+  & .dh-title .dh-name.is-long { font-size:clamp(30px,3.6cqi,48px); letter-spacing:.04em; }
+  & .dh-title .dh-name-sub { font-size:clamp(17px,2cqi,22px); line-height:1.5; letter-spacing:.1em; margin-top:8px; }
+  & .dh-title .dh-volume { display:flex; gap:12px; align-items:center; color:#f2cf96; font:600 17px/24px var(--nav-sans); margin-bottom:12px; letter-spacing:.12em; }
+  & .dh-volume::after { content:""; width:64px; height:1px; background:currentColor; }
+  & .dh-title .dh-sub { display:flex; align-items:center; gap:12px; color:#f4e7da; font-size:14px; line-height:20px; margin-top:16px; letter-spacing:.12em; }
+  & .dh-sub::before { content:""; width:24px; height:1px; background:#dab178; }
+  & .dh-sub:empty { display:none; }
+  & .dh-book-mark { display:block; width:100%; max-width:40cqi; max-height:16cqi; object-fit:contain; object-position:left center; filter:drop-shadow(0 2px 8px #08060bb3); }
+}
+html:not(#u):not(#v):not(#w) body .main .lm-detail [data-dh-kind="book"] .dh-title :is(.dh-name,.dh-name-sub) {
+  font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",var(--g-serif-ja,serif)!important;
+}

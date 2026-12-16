@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { titleArt } = require('./title-art.cjs');
 /* 本地 EPUB：用 core/zip-extract.cjs 读包（已支持 Zip64 / stored / deflate / Shift-JIS 文件名），
    再走 container.xml → OPF(manifest+spine) → nav.xhtml 或 toc.ncx → 逐个 XHTML 转段落。
    不引 XML 库：EPUB 的这几个文件结构稳定，正则足够，且能容忍属性顺序、命名空间前缀与自闭合写法。 */
@@ -343,6 +344,8 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
     }
   }
 
+  const titleLogo = await titleArt(items.filter(item => item !== coverItem && item.type.startsWith('image/')),
+      item => item.href, (item, limit) => zip.readMember(file, find(resolveHref(base, item.href)), limit));
   return {
     title: title || path.basename(file, path.extname(file)),
     ...(publication ? { publicationDate: stripTags(publication) } : {}),
@@ -356,6 +359,7 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
     intro: htmlToParagraphs(decodeEntities(introRaw)).join('\n').slice(0, 1200),
     chapters,
     assets,
+    ...(titleLogo ? { titleLogo } : {}),
     cover
   };
 }

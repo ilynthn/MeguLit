@@ -15,7 +15,7 @@
 
 import {libraryArt,positionCover} from './library-art.js';
 // A shared, independently scrolling detail pane. Keep the original cover controls accessible.
-function libraryLandscape(head, api, kind, id, cover) {
+function libraryLandscape(head, api, kind, id, cover, titleLogo) {
   const grid = head.querySelector('.dh-grid');
   if (!grid || !head.closest('.lm-detail')) return;
   const landscape = document.createElement('div');
@@ -28,6 +28,28 @@ function libraryLandscape(head, api, kind, id, cover) {
   const facts = grid.querySelector('.dh-eyebrow');
   if (facts) grid.append(facts);
   let active = true;
+  if (kind === 'book') {
+    const name = grid.querySelector('.dh-name');
+    const title = name.getAttribute('aria-label') || '';
+    const match = /^(.+?)[\s　]*(第\s*[0-9０-９一二三四五六七八九十百]+\s*[巻卷冊册])$/u.exec(title);
+    const volume = match && document.createElement('div');
+    if (volume) {
+      volume.className = 'dh-volume';
+      volume.textContent = match[2];
+      name.before(volume);
+      name.textContent = match[1];
+    }
+    name.classList.toggle('is-long', [...splitTitle(match?.[1] || title)[0]].length > 8);
+    if (/^data:image\/(?:png|jpeg|webp);base64,/.test(titleLogo)) {
+      const mark = new Image();
+      mark.alt = title;
+      mark.className = 'dh-book-mark';
+      mark.src = titleLogo;
+      mark.decode().then(() => {
+        if (active && mark.naturalWidth >= mark.naturalHeight) name.replaceChildren(mark);
+      }).catch(() => {});
+    }
+  }
   const paint = async (src, logo, wide) => {
     if (!src) return;
     const img = new Image();
@@ -37,6 +59,11 @@ function libraryLandscape(head, api, kind, id, cover) {
     if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
     if (!wide || img.naturalWidth < img.naturalHeight) {
       await positionCover(img, landscape.clientWidth, landscape.clientHeight);
+      // Book jackets often print the title at the top and the imprint at the foot.
+      if (kind === 'book' && img.naturalHeight > img.naturalWidth) {
+        const y = parseFloat(img.style.objectPosition.split(' ')[1]) || 50;
+        img.style.objectPosition = '50% ' + (grid.querySelector('.dh-volume') ? 26 : Math.max(36, Math.min(58, y))) + '%';
+      }
       if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
     }
     landscape.replaceChildren(img);
@@ -166,11 +193,11 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* Wires one head: menus, 收藏, the compact bar and the glow. Returns dispose().
    options: {api, kind, id, locale, toast, onInfo, sticky, glow: the cover whose colours the home glow takes ('' for none yet)} */
-export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sticky, glow = '' } = {}) {
+export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sticky, glow = '', titleLogo = '' } = {}) {
   const words = detailHeadWords(locale);
   const scroller = scrollerOf(head);
   const cleanups = [];
-  const disposeLandscape = libraryLandscape(head, api, kind, id, glow);
+  const disposeLandscape = libraryLandscape(head, api, kind, id, glow, titleLogo);
   if (disposeLandscape) cleanups.push(disposeLandscape);
   const on = (target, type, handler, options) => { target.addEventListener(type, handler, options); cleanups.push(() => target.removeEventListener(type, handler, options)); };
 

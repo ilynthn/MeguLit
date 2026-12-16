@@ -1286,7 +1286,7 @@ export async function mountNovel(main, ctx) {
     };
     detailView.querySelectorAll('[data-nv-tab]').forEach(button => { button.onclick = () => showTab(button.dataset.nvTab); });
     showTab(firstTab);
-    const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast, glow: book.cover || '',
+    const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast, titleLogo: book.titleLogo, glow: book.cover || '',
       sticky: detailView.querySelector('[data-dh-sticky]'),
       onInfo: () => { showTab('info'); detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }); } });
     disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); };

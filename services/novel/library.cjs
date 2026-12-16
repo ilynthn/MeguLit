@@ -184,6 +184,7 @@ async function parseFile(file, bytes) {
       intro: book.intro,
       language: book.language,
       cover: book.cover,
+      titleLogo: book.titleLogo,
       assets: book.assets || [],
       chapters: book.chapters.map(chapter => ({
         title: chapter.title,
@@ -221,6 +222,19 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
   for (const chapter of book.chapters) chars += chapter.chars;
   const language = languageOf(book, book.chapters.slice(0, 3).flatMap(chapter => chapter.paragraphs));
 
+  let titleMark = '';
+  if (book.titleLogo) {
+    const ext = imageExt(book.titleLogo);
+    if (ext && ext !== '.gif') {
+      const dir = assetRoot(root, id);
+      try {
+        fs.mkdirSync(dir, {recursive:true});
+        const file = 'mark-' + sha1(book.titleLogo).slice(0,12) + ext;
+        fs.writeFileSync(path.join(dir,file),book.titleLogo);
+        titleMark = file;
+      } catch { /* optional title art cannot block reading */ }
+    }
+  }
   let coverName = '';
   const coverExt = book.cover && book.cover.bytes && book.cover.bytes.length ? imageExt(book.cover.bytes) : '';
   if (coverExt && book.cover.bytes.length <= 12 * 1024 * 1024) {
@@ -296,7 +310,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
         content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
+      JSON.stringify({ ext, ...pictureMeta, ...(titleMark ? {titleMark} : {}), ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
       restore ? id : null
     );
     if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
@@ -757,6 +771,8 @@ function detail(db, root, id) {
   const row = db.prepare('SELECT * FROM novels WHERE id=?').get(String(id || ''));
   if (!row) throw Error('NOVEL_NOT_FOUND');
   const chapters = db.prepare('SELECT idx,title,chars FROM novel_chapters WHERE novel_id=? ORDER BY idx').all(row.id);
+  let titleMark;
+  try { titleMark = JSON.parse(row.original || '{}')?.titleMark; } catch { /* older imports */ }
   const online = onlineDetails(root, row.id);
   const localCover = coverDataUrl(root, row.id, row.cover);
   const versions = editionsFor(db, root, row.id);
@@ -777,6 +793,8 @@ function detail(db, root, id) {
       chapterCount: row.chapter_count,
       localPath: row.source === 'hosted-preview' ? '' : row.local_path,
       source: row.source,
+      ...(typeof titleMark === 'string' && /^mark-[a-f0-9]{12}\.(?:jpg|png|webp)$/.test(titleMark)
+        ? { titleLogo: coverDataUrl(root, row.id, titleMark) } : {}),
       cover: versionCover(db, root, row, bookCover(root, row, online.online, online.onlineLookup), versions),
       hasLocalCover: Boolean(localCover),
       classification: classification.forBooks(db, root, [row]).get(row.id),

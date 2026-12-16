@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { titleArt } = require('./title-art.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -75,7 +76,8 @@ async function archiveBook(file, bytes) {
   if (!pages.length || pages.length > maxPages) throw Error('NOVEL_EMPTY');
   if (pages.some(e => e.usize > MAX_PAGE)) throw Error('NOVEL_FILE_TOO_LARGE');
   const cover = await zip.readMember(bytes, pages[0], MAX_PAGE);
-  return { format: 'comic', pages, title: path.basename(file, path.extname(file)), language: 'und', chapters: [], cover: { bytes: cover } };
+  const titleLogo = await titleArt(pages, entry => entry.name, (entry, limit) => zip.readMember(bytes, entry, limit));
+  return { format: 'comic', pages, title: path.basename(file, path.extname(file)), language: 'und', chapters: [], titleLogo, cover: { bytes: cover } };
 }
 async function folderBook(target) {
   const file = await fs.promises.realpath(target);
@@ -84,13 +86,14 @@ async function folderBook(target) {
   if (!pages.length || pages.length > maxPages) throw Error('NOVEL_EMPTY');
   const hash = crypto.createHash('sha1').update('image-folder\0').update(process.platform === 'win32' ? file.toLowerCase() : file).digest('hex');
   const bytes = await readImage(file, pages[0]);
-  return { hash, book: { format: 'comic', pages, directory: true, title: path.basename(file), language: 'und', chapters: [], cover: { bytes } } };
+  const titleLogo = await titleArt(pages, name => name, (name, limit) => readImage(file, name, limit));
+  return { hash, book: { format: 'comic', pages, directory: true, titleLogo, title: path.basename(file), language: 'und', chapters: [], cover: { bytes } } };
 }
-async function readImage(directory, name) {
+async function readImage(directory, name, limit = MAX_PAGE) {
   if (!name || name !== path.basename(name)) throw Error('INVALID_COMIC_PAGE');
   const file = path.join(directory, name);
   const stat = await fs.promises.lstat(file);
-  if (!stat.isFile() || stat.size > MAX_PAGE) throw Error('NOVEL_FILE_TOO_LARGE');
+  if (!stat.isFile() || stat.size > limit) throw Error('NOVEL_FILE_TOO_LARGE');
   return fs.promises.readFile(file);
 }
 
