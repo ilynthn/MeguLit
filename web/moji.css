@@ -20,6 +20,7 @@
 
 /* E426 Dictionary readability: one row of equal-height controls, larger result cards and a roomy entry page */
 .lookup-form{display:flex;align-items:stretch;gap:10px}
+.lookup-form>button[hidden]{display:none}
 .lookup-form>input,.lookup-form>button{box-sizing:border-box;height:46px!important;min-height:46px!important;margin:0!important}
 .lookup-form>input{flex:1;min-width:0;font-size:15px!important;padding:0 16px!important}
 .lookup-form>button{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0 20px!important;font-size:14px!important;line-height:1;border-radius:12px!important;white-space:nowrap}

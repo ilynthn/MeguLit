@@ -304,7 +304,8 @@ function scanRunning(root,id,executable,opts={}){
     could not pair (unreliable: a newer reader pairs 沙耶の唄's Chinese build screen by screen) or one made for other running files
     (needs-recheck: the Chinese files back after 「换成日文」 was undone). An unreliable pairing's mode was set off by it, never by
     the player (setMode refuses original while it is unpaired): the new pairing sets it */
- const repair=original?.auto===true&&original.backup===true&&(state.status==='unreliable'||state.status==='needs-recheck');
+ const updatedPairing=eng?.refreshScreenPairs===true&&current?.runtime?.reader!==READER&&state.status==='ready';
+ const repair=original?.auto===true&&original.backup===true&&(state.status==='unreliable'||state.status==='needs-recheck'||updatedPairing);
  if(repair&&state.status==='unreliable'&&!opts.noBackup)writeState(root,id,{mode:''});
  if(!opts.noBackup&&((state.status==='chinese-only'||state.status==='awaiting-original')&&!original?.index||repair))try{const b=backupOriginal(dir,loc.engine,path.parse(executable).name);if(b)return importInto(root,id,state,b,path.parse(executable).name,true);}catch{}
  return state;
@@ -700,6 +701,7 @@ const PATCH_VERSION=5;
 function patchCurrent(state){
  const patch=state?.patch;
  if(!patch||patch.runtimeSha&&patch.runtimeSha!==state.runtime?.sha256)return false;
+ if(scenes.ENGINES[state.runtime?.engine]?.refreshScreenPairs===true&&patch.reader!==state.runtime.reader&&patch.source&&fs.existsSync(patch.source))return false;
  if(state.patchStatus==='ready'&&patch.coverage&&!(patch.coverage.script?.paired>0))return false;
  return patch.version===PATCH_VERSION||[3,4].includes(patch.version)&&state.runtime?.engine!=='siglus'&&state.patchAlignment?.pairing?.paired>0;
 }
@@ -730,7 +732,7 @@ const READER=(()=>{try{const h=require('node:crypto').createHash('sha256');const
  return h.digest('hex').slice(0,12);}catch{return '';}})();
 function projectedIndexStale(state){
  // A legacy index has no display field yet. The reader declares whether it needs one.
- if(['naninovel','artemis'].includes(state?.runtime?.engine))return state.runtime.reader!==READER;
+ if(['naninovel','artemis'].includes(state?.runtime?.engine)||scenes.ENGINES[state?.runtime?.engine]?.refreshScreenPairs===true)return state.runtime.reader!==READER;
  if(!hasDisplayProjection(state?.runtime?.engine))return false;
  const own=state.original;
  const runtime=state.runtime;
@@ -995,10 +997,18 @@ const fillStores=new Map();
 function fillStore(root,id,sha){const file=fillFile(root,id,sha);if(!fillStores.has(file))fillStores.set(file,openFill(file));return fillStores.get(file);}
 function openFill(file){let map=new Map(),timer=null;
  const {invalidGeneration}=require('../core/local-generation.cjs');
- try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v.schema===SCHEMA&&v.lines)map=new Map(Object.entries(v.lines).filter(([source,value])=>!invalidGeneration(value,source)));}catch{}
+ const clean=v=>v==null?v:require('../core/language-tracks.cjs').engineMarkup(v);
+ try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v.schema===SCHEMA&&v.lines)map=new Map(Object.entries(v.lines).filter(([source,value])=>!invalidGeneration(clean(value),source)));}catch{}
  const save=()=>{timer=null;try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({schema:SCHEMA,lines:Object.fromEntries(map)}));fs.renameSync(file+'.tmp',file);}catch{}};
- /* 2026-11-16 a stored line kept from before engine tags were stripped is read without them */const clean=v=>v==null?v:require('../core/language-tracks.cjs').engineMarkup(v);
- return {get:text=>clean(map.get(norm(text))),has:text=>map.has(norm(text)),set(text,value){const line=clean(value);if(invalidGeneration(line,text))return;map.set(norm(text),line);if(!timer)timer=setTimeout(save,2000);timer.unref?.();},flush(){if(timer){clearTimeout(timer);save();}},size:()=>map.size};
+ // The file is input to the same renderer as a legacy cache. Keep the
+ // original literal boundaries so <noparse> survives saving and reopening.
+ return {get:text=>clean(map.get(norm(text))),has:text=>map.has(norm(text)),
+  set(text,value){
+   if(invalidGeneration(clean(value),text))return;
+   map.set(norm(text),value);
+   if(!timer)timer=setTimeout(save,2000);
+   timer.unref?.();
+  },flush(){if(timer){clearTimeout(timer);save();}},size:()=>map.size};
 }
 // E293/E296 scripts the game hands over while it runs (kirikiri-dump: KiriKiri Z scene files with the game's own Chinese;
 // kirikiri-ks: a packed Chinese build's scripts, with the Japanese ones as the original): the provider rebuilds the
@@ -1240,10 +1250,34 @@ function displaySpeakers(runtime,index=runtime){
    position: core/hook-native.cjs scriptStreamPick finds the hook stream that carries the script by it. 沙耶の唄's own exe keeps
    only lines of its script (sayaPageLine), checked after a line became the one shown: in the Chinese build that is the Japanese
    original (shown), or the Chinese line itself where its screen has none */
-function withScriptLines(api,running,shown,state,executable){
+function withScriptLines(api,running,shown,state,executable,paired=shown){
  const saya=require('../core/saya-page-ocr.cjs');let lookup,page;const find=()=>lookup??=saya.scriptLookup(running);
  api.scriptLine=text=>find()(text,true);
  if(state.runtime.engine==='nitro-pak'&&saya.legacyExe(path.basename(executable))){
+  // A drawn run is lossless. Different script lines can share a key
+  // after OCR punctuation removal. Prefer the literal spelling for runs.
+  const nitro=require('./original-engines/nitro-pak.cjs'),original=api.kind==='original';
+  let literal,groups,paragraphs;
+  api.drawParagraph=text=>(paragraphs??=nitro.paragraphs(running,paired,original)).get(text.trim());
+  api.drawChoices=()=>groups??=nitro.choicePairs(original?state.original.dir:state.runtime.file,
+   original?state.runtime.file:api.patch?state.patch.dir:null);
+  const lookup=api.resolveChoice;
+  api.resolveChoice=text=>{
+   const choices=api.drawChoices().flat().filter(b=>b.japanese===text);
+   return choices.length===1&&choices[0].chinese?{status:'exact',translation:choices[0].chinese}:lookup(text);
+  };
+  api.drawLine=text=>(literal??=new Set(running)).has(text.trim())?text.trim():api.scriptLine(text);
+  let history;
+  api.drawHistory=text=>{
+   const part=api.drawParagraph(text);
+   if(part)return part.japanese;
+   const full=api.drawLine(text);
+   if(!full)return '';
+   history??=new Map(running.map((line,i)=>[line,shown[i]]));
+   return history.get(full)||'';
+  };
+  api.drawComplete=running.length>0 && running.length===shown.length && shown.every(line=>!!line?.trim());
+  api.drawPrefix=text=>{const prefix=text.trimStart();return running.some(line=>line.startsWith(prefix));};
   const pageFind=shown===running?find:()=>page??=saya.scriptLookup([...running,...shown.filter(Boolean)]);
   api.sayaPageLine=(text,mode)=>pageFind()(text,mode);
  }
@@ -1339,12 +1373,21 @@ function staticProvider(root,executable,opts={}){
    },
    matchedBody:text=>roles?.[m.last]==='b'&&norm(rt[m.last])===norm(prepare(text)),
    resolveChoice:choice(rt,patched?m.og:[],roles,rtIndex.roles,aliases),pageParts:text=>m.pageParts(text),pageNext:(previous,text)=>m.pageNext(previous,text),pageBetween:(previous,packet,next)=>m.pageBetween(previous,packet,next),resolve:(text,options)=>withColor(withSpeaker(withRuby(resolveLine(text,options)),who),colors)};
-  withScriptLines(api,rt,rt,state,executable);
+  withScriptLines(api,rt,rt,state,executable,pair);
   function resolveLine(text,options){const r=withLayout(m.match(text,options),m);if(r.japanese===undefined)return r;
     // E449 lines the release leaves in Japanese take the filled translation written for them (fill.cjs), marked filled.
     /* line by line: the patch's line, else its filled translation, else the line translated ahead (script-prefetch keeps
        each script line on its own, so a capture of two lines in one box finds them; a patched line keeps its wording) */
-    if(r.indices.some(untranslated)){let machine=false;const parts=r.indices.map(i=>{if(!untranslated(i))return m.og[i];const f=fillLines.lookup(rt[i]);if(f&&f.zh)return f.zh;const t=fill.get(rt[i]);if(t)machine=true;return t||null;});
+    if(r.indices.some(untranslated)){
+     // A joined result may mix patch, curated and cached lines. A cached
+     // literal is already plain, so render only the two script inputs here.
+     const {engineMarkup}=require('../core/language-tracks.cjs');
+     let machine=false;
+     const parts=r.indices.map(i=>{
+      if(!untranslated(i))return engineMarkup(m.og[i]);
+      const f=fillLines.lookup(rt[i]);if(f&&f.zh)return engineMarkup(f.zh);
+      const t=fill.get(rt[i]);if(t)machine=true;return t||null;
+     });
      if(parts.every(p=>p!=null))return machine?{...r,translation:parts.join(''),japanese:undefined,machine:true}:{...r,translation:parts.join(''),japanese:undefined,filled:true,source:'filled'};
      const t=fill.get(r.indices.map(i=>rt[i]).join(''));return t?{...r,translation:t,japanese:undefined,machine:true}:{status:'none',method:'untranslated',indices:r.indices,...(r.layout?{layout:r.layout}:{})};}
     return {...r,translation:r.japanese,japanese:undefined,source:'local-script'};}

@@ -74,7 +74,7 @@ const LOG=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));
 const MENU=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__megulitChinese;
  setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
  b.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const cs=getComputedStyle(d),r=d.getBoundingClientRect();
- d.querySelector('[data-menu-key=misc]').click();await w(500);const z=d.querySelector('.megulit-reset-zone');z.scrollIntoView({block:'center'});await w(100);
+ d.querySelector('[data-menu-key=about]').click();await w(500);const z=d.querySelector('.megulit-reset-zone');z.scrollIntoView({block:'center'});await w(100);
  const h4=getComputedStyle(z.querySelector('h4')),btn=z.querySelector('[data-reset-open]'),row=z.querySelector('.megulit-reset-row').getBoundingClientRect(),br=btn.getBoundingClientRect();
  return {transform:cs.transform,scale:cs.scale,inline:['transform','scale','translate','rotate'].map(k=>d.style.getPropertyValue(k)).join(''),h:r.height,
   label:eff(d.querySelector('.megulit-menu-header h3')),h4Top:h4.marginTop,btnMargin:getComputedStyle(btn).margin,btnCentre:Math.abs((br.top+br.bottom)/2-(row.top+row.bottom)/2),btnRight:row.right-br.right};})()`;

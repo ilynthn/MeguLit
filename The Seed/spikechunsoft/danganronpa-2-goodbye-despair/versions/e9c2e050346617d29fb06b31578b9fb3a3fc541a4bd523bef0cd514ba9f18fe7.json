@@ -1,0 +1,33 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "e9c2e050346617d29fb06b31578b9fb3a3fc541a4bd523bef0cd514ba9f18fe7",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "page": {
+   "engineRows": true
+  },
+  "draw": {
+   "roles": true,
+   "sourceHide": 1,
+   "engineTable": {
+    "engine": "spikechunsoft",
+    "dialogue": 2
+   }
+  },
+  "placement": {
+   "translationButtonRows": 0
+  }
+ },
+ "exe": "DR2_us.exe",
+ "engine": "spikechunsoft",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "e9c2e050346617d29fb06b31578b9fb3a3fc541a4bd523bef0cd514ba9f18fe7",
+  "head": "427acc9386d7012198bdc34337609efab85bd7a3264c28465e8d2ba260c204d7",
+  "pe": "0.0.0.0@57a3437d"
+ },
+ "rev": 1
+}

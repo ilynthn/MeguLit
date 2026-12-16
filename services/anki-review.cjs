@@ -18,8 +18,17 @@ class AnkiReviewer{
  saveSession(value){this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run('anki-review-state',JSON.stringify(value));}
  // E215.6 (user): newest decks first (Anki deck ids are creation times; subdecks stay under their parent) and the
  // mining deck (MeguLit or the user's own) selected by default.
- async status(){try{const version=await this.call('version');let decks;try{decks=orderDecks(await this.call('deckNamesAndIds'));}catch{decks=await this.call('deckNames');}
-  const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';return {connected:true,version,decks,defaultDeck};}catch(error){return {connected:false,reason:error.message};}}
+ /* 2026-12-14 owner (anki复习这边选择的抽屉…告诉用户哪个才是我们玩游戏的时候加的卡): the deck picker also gets the word book
+    MeguLit mines into (mining) and each deck's due / new counts for today (counts, from Anki's own deck tree, so subdecks and
+    daily limits are counted the way Anki counts them), and the cards Anki reviewed today (reviewedToday, said on the page
+    instead of on the level bar that used to hang over the tab). Counts are skipped by the page's connection poll (counts:false) and
+    left out when AnkiConnect cannot give them. */
+ async status({counts=true}={}){try{const version=await this.call('version');let decks,ids=null;try{ids=await this.call('deckNamesAndIds');decks=orderDecks(ids);}catch{decks=await this.call('deckNames');}
+  const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';const out={connected:true,version,decks,defaultDeck,mining:this.config.ankiDeck||''};
+  if(counts&&decks.length){try{out.counts=await this.deckCounts(decks,ids);}catch{}try{out.reviewedToday=Number(await this.call('getNumCardsReviewedToday'))||0;}catch{}}return out;}catch(error){return {connected:false,reason:error.message};}}
+ async deckCounts(decks,ids){const byId=new Map(Object.entries(ids||{}).map(([name,id])=>[String(id),name])),stats=await this.call('getDeckStats',{decks}),out={};
+  for(const [id,s] of Object.entries(stats||{})){const name=byId.get(String(s?.deck_id??id))||(decks.includes(s?.name)?s.name:'');if(!name)continue;out[name]={due:(Number(s.learn_count)||0)+(Number(s.review_count)||0),new:Number(s.new_count)||0};}
+  return out;}
  sourceHidden(card){
   const title=card.fields?.Game?.value;
   if(title){
@@ -111,13 +120,18 @@ class AnkiReviewer{
   /* (user 2026-11-12) a game-voice clip that is silent (music recorded under an unvoiced line, then separated) is
      replaced, once, by the synthesized sentence under the same media name, so the card plays the line again */
   const cache=require('../core/anki-media-cache.cjs');
-  if(this.speak||this.gameVoice)for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
+  // Study cards already bind the recorded source before projection. Their displayed sentence
+  // can be in a different language and cannot identify the recording or a Japanese TTS repair.
+  if(!card?.fields?.StudyKey?.value&&(this.speak||this.gameVoice))for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
+   if(cache.isScript(this.mediaDir,name))continue;
    const buf=Buffer.from(src.slice(src.indexOf(',')+1),'base64');
    const at=html.indexOf(name),before=at<0?'':html.slice(Math.max(0,at-4000),at),m=[...before.matchAll(/<span class="tm-jp">([\s\S]*?)<\/span><span class="tm-play">/g)].pop();
    const text=m?m[1].replace(/<rt>[\s\S]*?<\/rt>|<rp>[\s\S]*?<\/rp>/g,'').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim():'';if(!text||text.length>400)continue;
    /* 2026-11-15 (user: 有的例句和原配音不一致) also a clip recorded under a line the script plays no voice for, or a piece of a
       voiced line (voiceCheck: game-voice recordedFits), is replaced */
-   let wrong=false;try{wrong=!!this.voiceCheck&&!(await this.voiceCheck(text,buf));}catch{}if(!wrong&&!require('../core/voice-trim.cjs').quiet(buf))continue;
+   // An old card has no event id. A collision cannot prove that its audio is wrong.
+   let fits;try{fits=await this.voiceCheck?.(text,buf);}catch{}
+   if(fits===null||fits!==false&&!require('../core/voice-trim.cjs').quiet(buf))continue;
    /* 2026-11-15 (user: 游戏里明明有配音，这里却是 AI 合成) the game's own clip the script names for the line (for a piece of a
       voiced line: the whole line's clip) comes before the synthesized sentence */
    let real=null;try{real=this.gameVoice?await this.gameVoice(text):null;}catch{}

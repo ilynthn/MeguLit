@@ -5,6 +5,19 @@ const path = require('node:path');
 const kit = require('./kit.cjs');
 const rpyc = require('./renpy-rpyc.cjs');
 const bridge = require('./rust-reader.cjs');
+const crypto = require('node:crypto');
+const {stat} = require('./file-key.cjs');
+const {sample,sourceClassifier} = require('./script-language.cjs');
+const locales=require('./renpy-languages.json');
+// Data-only updates must invalidate both the reading model and inventory.
+const dataHash=crypto.createHash('sha256').update(JSON.stringify([
+  require('./japanese-kanji.json'),require('../vendor/franc-min/data.cjs').data,locales,
+])).digest('hex');
+const semanticVersion='renpy-languages-v5/'+dataHash;
+const aliases=new Map();
+for(const [code,names] of Object.entries(locales)){
+  for(const name of [code,...names])aliases.set(name.toLowerCase(),code);
+}
 
 const script = name => /\.rpyc?$/i.test(name);
 const skip = /^(saves?|cache|\.megulit)/i;
@@ -91,8 +104,12 @@ function ast(raw,fields) {
   }
   return Buffer.from(JSON.stringify(block(decoded?.tuple ? decoded[1] : decoded)));
 }
-function semanticScenes(dir,root,options) {
-  const {game,archives,loose} = inputs(dir);
+// Keep the same sampling order around menus. For plain dialogue we need
+// neither speaker rows nor a second copy of each line with reader indices.
+function inventoryRows(script) {
+  return script.choices?.length?bridge.sceneRecords(script):{records:script.lines,choices:[]};
+}
+function readScenes({game,archives,loose},root,options,inventoryOnly) {
   const files = new Map();
   function addLayer(entries) {
     // A loose replacement takes priority even if the archive had the other extension.
@@ -120,6 +137,143 @@ function semanticScenes(dir,root,options) {
       } else yield entry;
     }
   }
-  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames());
+  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames(),inventoryOnly?inventoryRows:undefined);
 }
-module.exports={semanticSources,semanticScenes};
+
+// A short response can belong to the established source track only when
+// its writing system also fits. Punctuation alone is never language evidence.
+function writingSystem(tag) {
+  if(tag==='ja')return /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+  if(tag==='zh')return /\p{Script=Han}/u;
+  if(tag==='ko')return /\p{Script=Hangul}/u;
+  return new RegExp('\\p{Script='+new Intl.Locale(tag).maximize().script+'}','u');
+}
+const spoken = row => ['dialogue','narration','choice'].includes(row.kind);
+const sourceOf=row=>row.lang==='und'?row.text:row.sourceText;
+
+// Ren'Py's source is one undeclared track across all files. An unknown
+// translation name also identifies one track, even across separate menus.
+function tagProject(scenes,inventoryOnly) {
+  const source=[], names=new Map(), unknown=new Map();
+  function collect(name,text) {
+    if(!name||!text||name==='und')return;
+    if(!names.has(name)){
+      const code=aliases.get(name.toLowerCase().replaceAll('_','-'));
+      names.set(name,code);
+      if(!code)unknown.set(name,[]);
+    }
+    unknown.get(name)?.push(text);
+  }
+  for(const scene of scenes)for(const row of scene.records){
+    if(!spoken(row))continue;
+    const text=sourceOf(row);
+    if(text)source.push(text);
+    collect(row.lang,row.text);
+    if(row.langs)for(const [name,value] of Object.entries(row.langs))collect(name,value);
+  }
+  const cache=new Map(), evidence=new Map();
+  const {language:dominant,languages}=sample(source,cache,evidence);
+  for(const [name,lines] of unknown)names.set(name,sample(lines,cache).language);
+  const available=new Set(languages);
+  const scripts=languages.map(code=>[code,writingSystem(code)]);
+  const dominantScript=dominant&&writingSystem(dominant);
+  const classify=sourceClassifier(languages);
+  function original(text) {
+    if(!text||!languages.length)return '';
+    const seen=evidence.get(text);
+    if(seen===''||languages.includes(seen))return seen;
+    // The work-wide vote limits which languages can label an ambiguous
+    // original. Translations and below-threshold languages never compete.
+    let match='';
+    for(const [code,script] of scripts)if(script.test(text)){
+      if(match){
+        const inferred=classify(text);
+        if(inferred===''||languages.includes(inferred))return inferred;
+        return dominantScript&&dominantScript.test(text)?dominant:'';
+      }
+      match=code;
+    }
+    return match||(dominant&&seen)||'';
+  }
+  function tag(row) {
+    if(inventoryOnly&&!row.langs){
+      const code=names.get(row.lang);
+      if(code)available.add(code);
+      return;
+    }
+    const lang=original(sourceOf(row));
+    const primary=row.lang==='und'?lang:names.get(row.lang)||'';
+    if(row.lang!=='und'&&primary)available.add(primary);
+    row.lang=primary;
+    const sourceText=row.sourceText;
+    if(sourceText)delete row.sourceText;
+    if(!row.langs){
+      if(sourceText&&lang&&lang!==primary)row.langs={[lang]:sourceText};
+      return;
+    }
+    const tracks=new Map();
+    function add(code,value) {
+      if(!code||code===primary||!value)return;
+      if(tracks.has(code)&&tracks.get(code)!==value)tracks.set(code,null);
+      else tracks.set(code,value);
+    }
+    for(const [name,value] of Object.entries(row.langs))add(names.get(name),value);
+    add(lang,sourceText);
+    delete row.langs;
+    for(const [code,value] of tracks)if(value){
+      (row.langs??={})[code]=value;
+      if(code!==lang||!sourceText)available.add(code);
+    }
+  }
+  for(const scene of scenes){
+    for(const row of scene.records) {
+      if(spoken(row))tag(row);
+      else if(row.lang) {
+        delete row.lang;
+        delete row.sourceText;
+      }
+    }
+    // The bridge copies physical choice buttons. Tag them without voting twice.
+    for(const group of scene.choices)for(const option of group.options)tag(option);
+  }
+  for(const code of available)if(code.includes('-'))available.delete(code.split('-')[0]);
+  return {scriptLanguages:[...available].sort(),current:''};
+}
+
+// The launcher starts a fresh worker for each query. Persist only the small
+// inventory, keyed by reader version and the same files as the reading model.
+function project(dir,root,options,inventoryOnly) {
+  const files=inputs(dir);
+  let file;
+  if(options?.fields){
+    const sources=[bridge.executable(root),...files.archives,...files.loose];
+    const hash=crypto.createHash('sha256').update(semanticVersion).update(path.resolve(dir));
+    for(const source of sources)hash.update(JSON.stringify([source,stat(source)]));
+    file=path.join(root,'cache','script-model','renpy-'+hash.digest('hex')+'.json');
+    if(inventoryOnly&&fs.existsSync(file)){
+      try {
+        const languages=JSON.parse(fs.readFileSync(file,'utf8'));
+        if(Array.isArray(languages)&&languages.every(code=>typeof code==='string')){
+          return {scriptLanguages:languages,current:''};
+        }
+      } catch { /* Rebuild an incomplete cache entry from the scripts. */ }
+    }
+  }
+  const scenes=readScenes(files,root,options,inventoryOnly);
+  const result=tagProject(scenes,inventoryOnly);
+  if(file){
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    const temp=file+'.'+crypto.randomUUID()+'.tmp';
+    try { fs.writeFileSync(temp,JSON.stringify(result.scriptLanguages)); fs.renameSync(temp,file); }
+    finally { fs.rmSync(temp,{force:true}); }
+  }
+  return inventoryOnly?result:scenes;
+}
+function semanticScenes(dir,root,options) {
+  return project(dir,root,options,false);
+}
+function inventory({root,exe}) {
+  if(!root||!exe||!fs.existsSync(bridge.executable(root)))return {scriptLanguages:[],current:''};
+  return project(path.dirname(exe),root,{fields:true},true);
+}
+module.exports={semanticVersion,semanticSources,semanticScenes,inventory};

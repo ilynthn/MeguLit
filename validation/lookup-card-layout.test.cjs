@@ -5,6 +5,7 @@
    游戏阅读层（index.html）和书架的点读宿主（library.html）用的是同一张卡片，两边都测。
    真实页面和阅读层模块在无头 Edge 里运行，查词后端换成替身。没装 Edge 时跳过。 */
 'use strict';
+const { openReaderHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -46,9 +47,7 @@ async function open(t, file, width, height) {
   const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/reader/${file}` });
-  for (let i = 0; i < 300 && !await cdp.evaluate('window.__MEGULIT_READER_READY__===true'); i++) await sleep(100);
-  assert.equal(await cdp.evaluate('window.__MEGULIT_READER_READY__===true'), true, file + ' 没有启动');
+  await openReaderHost(cdp, `http://127.0.0.1:${server.address().port}/reader/${file}`);
   if (file === 'index.html') await cdp.evaluate(`window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');window.__megulitChinese.galStatus({bound:true});1`);
   await sleep(600);
   return cdp;

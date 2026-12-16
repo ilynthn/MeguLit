@@ -79,7 +79,8 @@ class GameStyleSync{
  newWorkPosition(){const saved=Object.entries(this.profiles||{}).filter(([key,e])=>key!==this.profileKey&&e?.positionSavedAt&&['x','y','width'].every(k=>Number.isFinite(Number(e.prefs?.[k])))).map(([,e])=>e.prefs);
   const pos=saved.length>=3?{x:median(saved.map(p=>Number(p.x))),y:median(saved.map(p=>Number(p.y))),width:median(saved.map(p=>Number(p.width)))}:{x:20,y:76,width:60};
   pos.x=Math.max(0,Math.min(95,pos.x));pos.y=Math.max(0,Math.min(95,pos.y));pos.width=Math.max(20,Math.min(100-pos.x,pos.width));pos.height=Math.max(5,Math.min(Number(gameStyle.defaults.height)||27,100-pos.y));return pos;}
- effective(entry){return {...this.base(),...(entry?.prefs?{}:this.newWorkPosition()),...entry?.prefs};}
+ effective(entry){const positioned=entry?.prefs&&(entry.savedAt||Object.keys(entry.prefs).length&&!profileTools.capsuleOnly(entry));
+  return {...this.base(),...(positioned?{}:this.newWorkPosition()),...entry?.prefs};}
  base(){return this.profileFile?require('./text-defaults.cjs').workBase(path.dirname(this.profileFile)):profileTools.pick(gameStyle.defaults,'base');}
  replay(){this.status('profile',{gameStyleProfile:this.profile?.prefs||{},gameStyleEffectivePrefs:this.effective(this.profile),gameStylePositionMap:this.positionMap()});}
  // Measuring only runs during a calibration (the original is shown for it); between calibrations nothing is scanned.
@@ -105,6 +106,13 @@ class GameStyleSync{
  saveProfile(prefs,kind='all',key=this.profileKey,map,saveId){
   if(!this.profileKey||key!==this.profileKey||!prefs||typeof prefs!=='object')return false;
   const previous=this.profile||{prefs:{},textSavedAt:0,positionSavedAt:0},clean=profileTools.ownSizes(profileTools.pick(prefs,kind),this.base(),previous.prefs),now=Math.max(Date.now(),(previous.savedAt||0)+1);
+  // Dragging or folding the capsule outside Alt+T must not confirm a text measurement, create
+  // a position map, or turn off the initial placement of an otherwise uncalibrated work.
+  if(kind==='capsule'){
+   const next={...previous,name:this.gameName||previous.name||'',prefs:{...previous.prefs,...clean}},entries={...this.profiles,[key]:next};
+   if(!this.writeProfiles(entries)){this.status('saveFailed',{gameStyleSavedPart:kind,gameStyleSaveId:saveId});return false;}
+   this.profiles=entries;this.status('saved',{gameStyleSavedPart:kind,gameStyleSaveId:saveId,gameStyleProfile:next.prefs});return true;
+  }
   if(map!==undefined&&profileTools.map(map)===undefined){this.status('saveFailed',{gameStyleSavedPart:kind,gameStyleSaveId:saveId});return false;}
   const next={...previous,name:this.gameName||previous.name||'',prefs:{...previous.prefs,...clean},savedAt:now,sizes:1};if(kind!=='position')next.textSavedAt=now;if(kind!=='text')next.positionSavedAt=now;
   const currentMap=map===undefined?this.positionMap():profileTools.map(map);next.positionMap=currentMap||null;

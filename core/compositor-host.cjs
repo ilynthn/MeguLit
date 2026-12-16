@@ -125,6 +125,13 @@ class CompositorHost {
   }
   // The reader translated a line: hand the translation to the compositor line that shows it (①'s text may carry more,
   // e.g. variable names before the line; matched on blank-stripped text).
+  study(line) {
+    if (!this.cc || !line?.text) return;
+    const source = strip(line.original).text;
+    if (!source) return;
+    const id = this.lineFor(source);
+    if (id !== null) this.cc.annotate({id, study:line.text, tl:line.assist?.text || ''});
+  }
   text(source, translation) {
     if (!this.cc || !translation) return;
     const s = strip(source).text; if (!s) return;
@@ -166,7 +173,11 @@ class CompositorHost {
     if (e.e === 'line') this.lastStatus = e.status;
     if (e.e === 'fallback') { this.failedFor = this.identity; this.setDrawing(false); this.onEvent({ type: 'compositorState', state: 'fallback', reason: e.reason }); this.stop(); }
     else if (e.e === 'exit') { this.cc = null; this.setDrawing(false); if (e.reason === 'game-closed') { this.identity = ''; this.onEvent({ type: 'compositorState', state: 'gameClosed' }); } } // a launcher window closed: the owner binds the game's next window
-    else if (e.e === 'lookup') { const text = String(this.cc?.lines?.get?.(e.id)?.text || ''); if (text) this.onEvent({ type: 'compositorLookup', id: e.id, index: e.index, text, x: e.x, y: e.y }); } // a click on a composited glyph: the reader opens its word card there
+    else if (e.e === 'lookup') {
+      // Study hits refer to the exact projection drawn in that frame, even if the source line has since changed.
+      const text = String(e.study || this.cc?.lines?.get?.(e.id)?.text || '');
+      if (text) this.onEvent({ type: 'compositorLookup', id: e.id, index: e.index, text, x: e.x, y: e.y });
+    }
     else if (e.e === 'conv') this.onEvent({ type: 'compositorConv', ok: e.ok === true }); // oss-universal conv source: confirm / reject
     else if (e.e === 'ready') { this.setDrawing(true); this.onEvent({ type: 'compositorState', state: 'running' }); }
   }

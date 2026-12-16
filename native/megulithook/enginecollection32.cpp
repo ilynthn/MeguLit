@@ -231,8 +231,10 @@
 #include "MeguLitEngines.h" /* MeguLit: exact-program adapters, listed first */
 #include "MusicaBasic.h" /* explicit private, exact executable + scenario pair; ordinary Luna body stream */
 #include "IgaText.h"
+#include "DanganronpaDraw.h"
 std::vector<ENGINE *> check_engines()
 {
+    DanganronpaDraw::Arm(processName, processStartAddress);
     return {
         new ToMeIsland,
         new ToMeSteinsGate,

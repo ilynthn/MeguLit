@@ -63,17 +63,60 @@ const COVERED = `(()=>{const c=document.querySelector('iframe.mg-lookup-host').c
  const out=[...document.querySelectorAll('#menu,#full,#back')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.left<c.x+c.w&&r.right>c.x&&r.top<c.y+c.h&&r.bottom>c.y;}).map(b=>b.textContent);
  return {covered:out,x:Math.round(c.x),y:Math.round(c.y),w:Math.round(c.w),h:Math.round(c.h)};})()`;
 
-test('胶囊让开阅读页的菜单按钮，菜单收起后回到原位；翻页热区和被盖住的按钮不算；阅读器停放时胶囊不留在别的页面上', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+async function openReader(t, scale = 1) {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-capsule-avoid-'));
   const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: scale, mobile: false });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
   await sleep(500);
   /* 和漫画阅读器一样的让位：右边 12、下边 96 */
   await cdp.evaluate(`import('/lookup-host.js').then(m=>{window.host=m;m.lookupHost.capsule(true,{right:12,bottom:96});return 1})`);
   for (let i = 0; i < 300 && !await cdp.evaluate(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__megulitCapsule?.rect()`); i++) await sleep(100);
   await sleep(800);
+  return cdp;
+}
+
+test('library capsule glass stays inside the visible pill, rail and dot as they move and fade', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await openReader(t, 1.25);
+  const shots = await cdp.evaluate(`(async()=>{
+    const w=document.querySelector('iframe.mg-lookup-host').contentWindow,c=w.__megulitCapsule;
+    const surface=w.document.querySelector('.mg-cap-s'),wrap=surface.parentElement;
+    const frames=()=>new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
+    const out=[];
+    const read=label=>{
+      const plate=document.querySelector('.mg-lookup-glass'),box=plate?.getBoundingClientRect(),r=surface.getBoundingClientRect();
+      const v=surface.style.clipPath.split(' round')[0].match(/-?[\\d.]+px/g).map(parseFloat);
+      const [top,right=top,bottom=top,left=right]=v;
+      const visible=[r.left+left,r.top+top,r.right-right,r.bottom-bottom];
+      const actual=box&&[box.left,box.top,box.right,box.bottom];
+      const alpha=parseFloat(w.getComputedStyle(wrap).opacity);
+      const radius=parseFloat(surface.style.clipPath.split(' round ')[1]),blurRadius=plate&&parseFloat(plate.style.borderRadius);
+      out.push({label,visible,actual,radius,blurRadius,alpha,blurAlpha:plate&&Number(plate.style.opacity)});
+    };
+    c.hold('rest');
+    for(const style of ['a','b','c']){
+      c.set({style,out:{on:true,x:550,y:320}},{rebuild:true});await frames();read(style);
+    }
+    // The book is in the parent document. Its glass must follow the painted clip mid-transition too.
+    const clock=w.gsap.globalTimeline;clock.pause();
+    c.hold('open');clock.time(clock.time()+.08,false);await frames();read('opening');
+    clock.time(clock.time()+1,false);await frames();read('open');
+    w.gsap.set(wrap,{opacity:.45});w.__megulitGlassReport();read('fading');
+    clock.resume();
+    window.host.lookupHost.capsule(false);await frames();
+    return {out,remaining:document.querySelectorAll('.mg-lookup-glass').length};
+  })()`);
+  for (const s of shots.out) {
+    assert.ok(s.actual && s.actual.every((v,i)=>Math.abs(v-s.visible[i])<=1), 'blur outside the capsule: '+JSON.stringify(s));
+    assert.ok(Math.abs(s.radius-s.blurRadius)<=1, 'rounded edge: '+JSON.stringify(s));
+    assert.ok(Math.abs(s.alpha-s.blurAlpha)<.011, 'opacity: '+JSON.stringify(s));
+  }
+  assert.equal(shots.remaining, 0);
+});
+
+test('胶囊让开阅读页的菜单按钮，菜单收起后回到原位；翻页热区和被盖住的按钮不算；阅读器停放时胶囊不留在别的页面上', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await openReader(t);
   const home = await cdp.evaluate(COVERED);
   assert.deepEqual(home.covered, [], '菜单没开：原位不压任何按钮');
   assert.ok(home.x + home.w > 1400 && home.y + home.h > 850, '原位在右下角：' + JSON.stringify(home));

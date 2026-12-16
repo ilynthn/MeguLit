@@ -33,9 +33,14 @@ test('files the macOS builds and pages never read start nothing', () => {
   assert.match(main, /#\[cfg\(not\(target_os = "macos"\)\)\]\s*mod runtime_setup;/);
 });
 
-test('a pull request takes at most one macOS machine; pushes add Intel only for the Intel suites', () => {
+test('ordinary pull requests use Apple silicon, release packaging adds Intel for the bundle', () => {
   assert.deepEqual(JSON.parse(outputs(select(['desktop/macos/ReaderPanel.m']), {intel:false}).runners), ['macos-15']);
   assert.deepEqual(JSON.parse(outputs(Object.keys(SUITES), {intel:false}).runners), ['macos-15']);
+  for (const file of ['tools/macos/package-dev-app.sh','tools/macos/MeguLit-macOS-Install.md','.github/workflows/macos.yml']) {
+    const suites = select([file]);
+    assert.ok(suites.includes('bundle'));
+    assert.deepEqual(JSON.parse(outputs(suites, {intel:true}).runners), ['macos-15', 'macos-15-intel']);
+  }
   assert.deepEqual(JSON.parse(outputs(Object.keys(SUITES), {intel:true}).runners), ['macos-15', 'macos-15-intel']);
   assert.deepEqual(JSON.parse(outputs(['host'], {intel:true}).runners), ['macos-15']);
   const none = outputs([], {intel:true});

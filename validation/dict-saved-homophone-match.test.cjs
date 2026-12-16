@@ -91,12 +91,13 @@ test('dictionary saved-word check matches spelling rather than reading and refre
           dictCalls: 0,
           vocabCalls: 0,
           savedCalls: [],
+          ankiCalls: [],
         };
         const entriesByQuery = {
           'はし': [
             { spelling: '橋', reading: 'はし', definition: '桥' },
             { spelling: '箸', reading: 'はし', definition: '筷子' },
-            { spelling: '端', reading: 'はし', definition: '边缘；尽头' },
+            { spelling: '端', reading: 'はし', definition: '边缘；尽头', studyLanguage: 'ja' },
           ],
           'かみ': [
             { spelling: '紙', reading: 'かみ', definition: '纸' },
@@ -126,6 +127,9 @@ test('dictionary saved-word check matches spelling rather than reading and refre
             case 'dictionary':
               window.__state.dictCalls++;
               return (entriesByQuery[req.query] || []).map(x => ({ ...x }));
+            case 'dictionary_anki':
+              window.__state.ankiCalls.push(req);
+              return { id: 42 };
             case 'reading_save_word': {
               const key = String(req.key || req.base || '');
               window.__state.savedCalls.push(key);
@@ -223,11 +227,15 @@ test('dictionary saved-word check matches spelling rather than reading and refre
         await searchLocal('はし', '橋');
         const chopsticksAfterResearch = await inspect(1);
         const edgeAfterResearch = await inspect(2);
+        document.querySelector('.dict-entries [data-anki]').click();
+        await waitUntil(() => window.__state.ankiCalls.length && document.querySelector('.dict-entries [data-anki]')?.disabled,
+          'Anki completion for the selected homophone');
         return {
           hashiBridge,
           hashiChopsticks,
           hashiEdge,
           savedCalls: window.__state.savedCalls.slice(),
+          ankiCalls: window.__state.ankiCalls.slice(),
           vocabCallsBefore,
           vocabCallsAfter: window.__state.vocabCalls,
           chopsticksAfterResearch,
@@ -239,6 +247,7 @@ test('dictionary saved-word check matches spelling rather than reading and refre
       assert.equal(res.hashiChopsticks.disabled, false, 'homophone 箸 must not be disabled just because 橋 shares はし');
       assert.equal(res.hashiEdge.disabled, false, 'homophone 端 must not be disabled just because 橋 shares はし');
       assert.deepEqual(res.savedCalls, ['箸']);
+      assert.deepEqual(res.ankiCalls, [{ action: 'dictionary_anki', word: '端', studyLanguage: 'ja' }]);
       assert.ok(res.vocabCallsAfter > res.vocabCallsBefore, 'onSave must clear cached savedSet so subsequent search re-reads vocabulary');
       assert.equal(res.chopsticksAfterResearch.disabled, true, 'newly saved 箸 must stay marked saved after re-searching');
       assert.equal(res.edgeAfterResearch.disabled, false, 'unsaved homophone 端 must stay savable after re-searching');

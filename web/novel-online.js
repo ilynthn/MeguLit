@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { bindReception, receptionHTML } from './game-reception.js';
+import { bindPairing, pairingMenu } from './novel-pairing.js';
+import { openPageView, shelfPages } from './novel-page-view.js';
 
 const labels = {
   zh: {
@@ -45,9 +47,11 @@ const labels = {
 
 export const novelOnlineLabels = locale => labels[locale] || labels.zh;
 
-export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onCover }) {
+export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onCover, toast, pairing, onPair }) {
   const t = novelOnlineLabels(locale);
   const sidebar = detail.querySelector('.nv-detail-side');
+  const pairActions = pairingMenu(pairing, locale);
+  if (pairActions) bindPairing(sidebar, { id: book.id, api, locale, esc, toast, onChange: onPair });
   const names = { bangumi: 'Bangumi', ndl: t.ndl, openlibrary: 'Open Library', shlibrary: t.shlibrary, moegirl: t.moegirl,
     douban: t.douban, 'bilibili-manga': t.manga, weread: t.weread, local: t.local };
   const reviewId = 'book-' + book.id;
@@ -110,7 +114,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     const row = ([key, value]) => '<div class="detail-info-row"><span>' + esc(key) + '</span><span>' + esc(value) + '</span></div>';
     const links = entries.filter(record => matchedUrl(record.key, record)).map(record =>
       '<button type="button" class="text-button" data-nv-source="' + esc(matchedUrl(record.key, record)) + '">' +
-      esc(sourceName(record)) + ' ↗</button>').join('');
+      esc(sourceName(record)) + '</button>').join('');
     const retry = !records.bangumi && state.sources?.bangumi?.status === 'failed'
       ? `<div class="nv-online-sources"><button type="button" class="text-button" data-nv-bangumi-retry>${esc(t.retryBangumi)}</button><span role="status"></span></div>` : '';
     /* 按中文、日本、英文分栏；没收录、没取到的来源不占位 */
@@ -136,14 +140,15 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
       };
     }).filter(platform => platform.available || (!worldNames[platform.key] && platform.pending));
     /* 手动关联哔哩哔哩漫画收在「…」里，写清楚是做什么的：有评分卡时在卡片右上角，评分全空时在资料栏底部 */
-    const menu = records['bilibili-manga'] ? '' : `<details class="nv-reception-more">
-        <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
-        <form class="nv-reception-menu" data-nv-manga-link>
+    const manga = records['bilibili-manga'] ? '' : `<form data-nv-manga-link>
           <label for="nv-manga-url-${esc(book.id)}">${esc(t.mangaManual)}</label>
           <span class="nv-manga-row"><input id="nv-manga-url-${esc(book.id)}" type="url" required maxlength="300" placeholder="${esc(t.mangaUrl)}">
           <button type="submit" class="text-button">${esc(t.link)}</button></span>
           <span role="status"></span>
-        </form>
+        </form>`;
+    const menu = !manga && !pairActions ? '' : `<details class="nv-reception-more">
+        <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
+        <div class="nv-reception-menu">${pairActions}${manga}</div>
       </details>`;
     const aside = facts.map(row).join('') +
       (extraFacts.length ? `<details class="nv-more-facts"${moreFacts ? ' open' : ''}><summary>${esc(t.moreFacts)}</summary>${extraFacts.map(row).join('')}</details>` : '') +
@@ -171,7 +176,8 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
 
   sidebar.addEventListener('click', event => {
     const link = event.target.closest('button[data-nv-source]');
-    if (link) api('open_source', { url: link.dataset.nvSource }).catch(() => {});
+    /* 资料来源的页面也在书架里看（novel-page-view.js），不开系统浏览器 */
+    if (link) openPageView({ esc, locale, url: link.dataset.nvSource, pages: shelfPages(api) });
     const retry = event.target.closest('button[data-nv-bangumi-retry]');
     if (retry) void retryBangumi(retry);
   });

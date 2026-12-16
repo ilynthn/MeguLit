@@ -44,7 +44,14 @@ test('a discovered game keeps its own folder and signature, refocuses and follow
  assert.equal((await bridge.launch(db,id)).action,'launched');
  assert.equal(starts,2);assert.equal(scans,1,'the same program is recognized directly');
  running='';target=other;
- assert.equal((await bridge.launch(db,id)).action,'launched');
+ // Only the process which the script actually starts identifies the new edition.
+ const runtime={launchChoice:{mode:'learn',languages:['en','fr'],id,inventory:{current:'ja'}},prepareGame(){}};
+ t.mock.method(require('../services/launch-language.cjs'),'query',async ctx=>{
+  assert.equal(read().exe,other);
+  return {current:'en',languages:[],scriptLanguages:['en'],edition:'rpgmaker:'+'1'.repeat(64)};
+ });
+ assert.equal((await bridge.launch(db,id,runtime)).action,'launched');
+ assert.equal(runtime.launchChoice.inventory.current,'en');
  assert.equal(read().exe,other);assert.deepEqual(read().executableSignature,signature(other));
  assert.equal(starts,3,'a changed target is discovered without rerunning the script');
 });

@@ -233,6 +233,168 @@ translate japanese duplicate:
   fs.renameSync(dir,path.join(game,'offline-probe'));
 }
 
+function verifyLanguages(game) {
+  const reader=require('../../services/original-engines/renpy.cjs');
+  const root=path.dirname(game), exe=path.join(game,'game.exe'), scripts=path.join(game,'game');
+  const say=(language,identifier,what)=>node('TranslateSay',{language,identifier,what});
+  writeTree(scripts,{
+    // Establish an English source across files even with the Korean voice test below.
+    'background.rpy':'label background:\n'+Array.from({length:20},(_,i)=>
+      '    "We have to leave before the guards come back. '+i+'"').join('\n'),
+    'pairs.rpy':`label pairs:
+    a "Where are you going right now?" id changed
+    a "I can see the river from here."
+    a "That was a different question."
+    a "Several statements belong together." id divided
+    b "Where are you going right now?" id another`,
+    'tl/jp/pairs.rpy':`translate jp earlier:
+    # a "Where are you going right now?"
+    a "どこへ行くの？"`,
+    'tl/french/pairs.rpy':`translate french first_river:
+    # a "I can see the river from here."
+    a "Je vois la rivière."
+translate french second_river:
+    # a "I can see the river from here."
+    a "Je vois la rivière."
+translate french first_question:
+    # a "That was a different question."
+    a "Encore ?"
+translate french second_question:
+    # a "That was a different question."
+    a "Autre chose ?"
+translate french divided:
+    # a "Several statements belong together."
+    a "Un début."
+    a "Une suite."`,
+    'aliases.rpy':'label aliases:\n    "..." id names\n    menu:\n        "…":\n            jump town',
+    'tl/extra/aliases.rpy':`translate tw names:
+    "繁體"
+translate cn names:
+    "简体"
+translate my names:
+    "마을로 돌아가자."
+translate fan names:
+    "..."
+translate vn strings:
+    old "…"
+    new "Được"
+translate custom strings:
+    old "…"
+    new "こんにちは！"`,
+    'partial.rpy':`label greeting:
+    "Where are you going right now?"
+    a "Hello world!" id greeting_ja
+    extend "Where are you now?" id suffix_en
+    a "Welcome back!" id greeting_en
+    extend "We must leave now." id suffix_ja
+    a "Stay here." id same_track
+    extend "Please wait." id same_suffix`,
+    'tl/japanese/partial.rpy':`translate japanese greeting_ja:
+    a "こんにちは！"
+translate japanese suffix_ja:
+    extend "今すぐ出発しよう。"`,
+    'story.rpy':String.raw`define a = Character("こんにちは")
+label start:
+    "Where are you going right now?"
+    a "Where are you now?" id first
+    a "Where are you now?" id second
+    menu:
+        "What will we do?"
+        "Go back":
+            jump home
+        "Open the door":
+            jump inside
+        "Stay here":
+            jump wait
+`,
+    'tl/japanese/story.rpy':`translate japanese second:
+    a "今どこにいるの？" nointeract
+translate japanese first:
+    a "どこにいますか？"
+translate japanese strings:
+    old "What will we do?"
+    new ""
+    old "Stay here"
+    new ""
+    old "Go back"
+    new "戻る"
+    old "Open the door"
+    new "扉を開く"`,
+    'tl/misleading/story.rpy':`translate french first:
+    a "Où êtes-vous ?"
+translate french second:
+    a "Tu es où ?"
+translate french strings:
+    old "What will we do?"
+    new "Que faire ?"
+    old "Go back"
+    new "Retour"
+translate spanish strings:
+    old "Preferences"
+    new "Preferencias"
+translate german wrong:
+    # a "Where are you now?"
+    a "Wo bist du?"
+translate pt_BR first:
+    a "Onde você está?"`,
+    'voice-ja.rpy':'label start:\n    voice "japanese.ogg"\n    "지금 어디에 있어요?"',
+    'unknown.rpy':'label start:\n    "..."',
+    'menu.rpy':'label ask:\n    menu:\n        "We can go back to the village together.":\n            jump town',
+    'tl/french/menu.rpy':'translate french strings:\n    old "We can go back to the village together."\n    new "Entrer dans le village"',
+    'tl/conflict/menu.rpy':'translate german strings:\n    old "We can go back to the village together."\n    new "Erste"\n    old "We can go back to the village together."\n    new "Zweite"',
+    'original.rpyc':rpyc([say(null,'intro','We can go back to the village together.'),say(null,'return','Go back.')]),
+    'tl/korean/original.rpyc':rpyc([say('korean','return','돌아가자.'),say('korean','intro','여기 있어요.')]),
+  });
+  const expected={scriptLanguages:['en','fr','ja','ko','pt-BR','vi','zh-Hans','zh-Hant'],current:''};
+  assert.deepEqual(reader.inventory({root,exe}),expected);
+  for(const fields of [false,true]){
+    const model=reader.semanticScenes(game,root,{fields});
+    const aliases=model.find(s=>s.name==='aliases.rpy');
+    assert.deepEqual(aliases.records.find(r=>r.kind==='narration').langs,{'zh-Hant':'繁體','zh-Hans':'简体',ko:'마을로 돌아가자.'});
+    assert.deepEqual(aliases.choices[0].options[0].langs,{vi:'Được',ja:'こんにちは！'});
+    const pairs=model.find(s=>s.name==='pairs.rpy').records.filter(r=>r.kind==='dialogue');
+    assert.deepEqual(pairs.map(r=>[r.text,r.langs?.fr]),[
+      ['どこへ行くの？',undefined],['I can see the river from here.','Je vois la rivière.'],
+      ['That was a different question.',undefined],['Several statements belong together.',undefined],
+      ['Where are you going right now?',undefined],
+    ]);
+    if(fields){
+      const partial=model.find(s=>s.name==='partial.rpy').records.filter(r=>r.kind==='dialogue');
+      assert.deepEqual(partial.map(r=>[r.text,r.lang,r.langs]),[
+        ['こんにちは！','ja',{en:'Hello world!'}],
+        ['Where are you now?','en',undefined],
+        ['Welcome back!','en',undefined],
+        ['今すぐ出発しよう。','ja',{en:'We must leave now.'}],
+        ['Stay here.','en',undefined],
+        ['Stay here.Please wait.','en',undefined],
+      ]);
+    }
+    const only=model.find(s=>s.name==='menu.rpy');
+    assert.deepEqual(only?.records.map(r=>[r.lang,r.text,r.langs,r.target]),[
+      ['en','We can go back to the village together.',{fr:'Entrer dans le village'},'town']]);
+    const story=model.find(s=>s.name==='story.rpy');
+    const lines=story.records.filter(r=>r.kind==='dialogue');
+    assert.deepEqual(lines.map(r=>[r.lang,r.langs?.en,r.langs?.fr]),[
+      ['ja','Where are you now?','Où êtes-vous ?'],['ja','Where are you now?','Tu es où ?']]);
+    assert.equal(lines[0].langs['pt-BR'],'Onde você está?');
+    assert.ok(!lines.some(r=>r.langs.de || r.langs.ja));
+    const caption=story.records.find(r=>r.text==='What will we do?');
+    assert.deepEqual([caption.lang,caption.langs.fr,caption.langs.ja],['en','Que faire ?',undefined]);
+    const choices=story.records.filter(r=>r.kind==='choice');
+    for(const group of [choices,story.choices[0].options]) {
+      assert.deepEqual(group.map(r=>[r.lang,r.langs?.en,r.langs?.fr]),[
+        ['ja','Go back','Retour'],['ja','Open the door',undefined],['en',undefined,undefined]]);
+      assert.deepEqual([group[2].text,group[2].target,group[2].langs?.ja],['Stay here','wait',undefined]);
+    }
+    const body=name=>model.find(s=>s.name===name)?.records.filter(r=>r.kind==='narration');
+    assert.equal(body('voice-ja.rpy')[0].lang,'ko');
+    assert.deepEqual(body('unknown.rpy').map(r=>[r.text,r.lang]),[['...','']]);
+    assert.deepEqual(body('original.rpy').map(r=>[r.lang,r.langs.ko]),[['en','여기 있어요.'],['en','돌아가자.']]);
+  }
+  assert.deepEqual(reader.inventory({root,exe}),expected);
+  fs.renameSync(scripts,path.join(game,'languages-probe'));
+}
+
 function verifyJapaneseTrack(hook) {
   assert.equal(hook.scriptSync.observe('脚を引き摺る音と資料を片付ける音で、始めて講義が終ったことに気付いた。').kind,'narration');
   const greeting = 'こんにちは、授業は？';
@@ -246,6 +408,7 @@ function verifyJapaneseTrack(hook) {
 }
 
 require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
+  verifyLanguages(game);
   await verifyFields(game,hook,refresh);
   const scripts = path.join(game,'game');
   // GUI, screens, character definitions and localized messages from Ren'Py's

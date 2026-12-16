@@ -18,9 +18,9 @@
  function translationNear(node){let p=node.parentElement;for(let i=0;p&&i<4;i++,p=p.parentElement){const out=p.querySelector('.megulit-cn-output');if(out){if(['pending','error'].includes(out.dataset.state)||out.hidden)return '';const v=out.textContent.trim();return v==='翻译中…'?'':v;}}return '';}
  /* the translation drawn beside the line whose text is `text` */
  function translationOf(text){const want=String(text||'').replace(/\s+/g,'');for(const node of document.querySelectorAll('.sentence-text'))if(plain(node).replace(/\s+/g,'')===want)return translationNear(node);return '';}
- function request(type,text,translation){
+ function request(type,text,translation,studyLine){
   text=String(text||'').trim();if(!text)return Promise.reject(Error('INVALID_SENTENCE'));
-  return new Promise((resolve,reject)=>{const list=waiting.get(text)||[];list.push({resolve,reject});waiting.set(text,list);send({type,text,translation:translation??translationOf(text)});setTimeout(()=>{const l=waiting.get(text);const i=l?l.findIndex(x=>x.resolve===resolve):-1;if(i>=0){l.splice(i,1);reject(Error('TIMEOUT'));}},10000);});
+  return new Promise((resolve,reject)=>{const list=waiting.get(text)||[];list.push({resolve,reject});waiting.set(text,list);send({type,text,translation:translation??translationOf(text),...(studyLine&&{studyLine})});setTimeout(()=>{const l=waiting.get(text);const i=l?l.findIndex(x=>x.resolve===resolve):-1;if(i>=0){l.splice(i,1);reject(Error('TIMEOUT'));}},10000);});
  }
  b.sentenceState=(text,saved,error,created)=>{
   text=String(text);if(!error)known.set(text,!!saved);
@@ -32,7 +32,7 @@
   t,translationOf,
   isSaved:text=>known.get(String(text||'').trim()),
   state:text=>request('sentenceState',text,''),
-  save:(text,translation)=>request('sentenceSave',text,translation),
+  save:(text,translation,studyLine)=>request('sentenceSave',text,translation,studyLine),
   remove:text=>request('sentenceDelete',text,''),
   markSaved:text=>{known.set(String(text||'').trim(),true);for(const f of listeners)try{f(text);}catch{}},
   onChange:f=>{listeners.add(f);return()=>listeners.delete(f);}

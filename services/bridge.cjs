@@ -120,32 +120,36 @@ const LAUNCH_MILESTONES={prepare:.08,features:.16,'process-check':.26,request:.3
 const launchProgress=new Map();
 function markLaunch(id,key,extra={}){const p=LAUNCH_MILESTONES[key];if(p===undefined&&!extra.state)return;const prev=launchProgress.get(id);const keep=prev&&!extra.state&&prev.state==='run'&&prev.p>p?prev.p:p;
  launchProgress.set(id,{p:extra.state==='failed'?(prev?.p||0):keep,key,state:extra.state||(key==='ready'?'done':'run'),error:extra.error||'',at:Date.now(),next:Object.values(LAUNCH_MILESTONES).find(v=>v>keep)||1});}
-async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redirected=false,launchToken}={}) {
+async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redirected=false,launchToken,playOnly=false,prepareScripts}={}) {
+  const disabled=()=>playOnly||require('../core/library-mode.cjs').libraryOnly(root);
   const game=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);
   if(!game)throw Error('GAME_NOT_FOUND');
   /* 2026-11-12 a folder used as another game's Japanese original starts that game (services/import-source.cjs) */
-  if(!require('../core/library-mode.cjs').libraryOnly(root)){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
+  if(!disabled()){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
    const trace=(stage,extra={})=>{try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
   /* 2026-12-10 恶性 (Fate/stay night REMASTERED): an earlier switch to Japanese replaced the player's program or DLL (it then
      needed Steam). Those files go back before this start, and the game starts the program it had (services/patch-swap.cjs). */
   if(require('./patch-swap.cjs').replacedProgram(root,id)){
+   if(playOnly)throw Error('PATCH_RECOVERY_REQUIRED');
    try{require('./game-language.cjs').select(db,id,'zh',undefined,root);if(require('./patch-swap.cjs').replacedProgram(root,id))throw Error('PATCH_RECOVERY_REQUIRED');}catch(error){trace('patch-program-restore-failed',{error:String(error?.message||error).slice(0,160)});throw error;}
-   trace('patch-program-restored');return launch(db,id,runtime,windowsLaunch,{retried,redirected,launchToken});
+   trace('patch-program-restored');return launch(db,id,runtime,windowsLaunch,{retried,redirected,launchToken,playOnly});
   }
   let componentGame, unityChild, preparedGeneration;
   let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
-  launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken);
-  stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(require('../core/library-mode.cjs').libraryOnly(root))await runtime?.stopReading?.();
+  const studyExe=!disabled()&&runtime?.launchChoice?.id===id&&runtime.launchChoice.languages?game.executable:'';
+  const restoreStudy=studyExe&&require('../core/launch-script-transaction.cjs').hasJournal(path.dirname(studyExe));
+  launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken,!disabled());
+  stage='background-stop';trace('background-stop');await require('./background-games.cjs').foreground();trace('background-stopped');if(disabled()&&(!playOnly||!runtime?.setLaunchMode))await runtime?.stopReading?.();
   let original={};try{original=JSON.parse(game.original||'{}')||{};}catch{}const profile=original.library || {};
   /* 2026-12-08 a Switch game in yuzu (or a fork): the emulator starts it with -g <game file> (services/emulator-games.cjs) */
   const emulatorPlan=require('./emulator-games.cjs').launchPlan(game,profile);
   /* E-SteamOwned: a game Steam installed (appmanifest lists its folder) starts through Steam even when it was added by hand or by a folder scan (core/steam-owned.cjs) */
   const steamAppid=(()=>{try{return require('../core/steam-owned.cjs').launchAppid(game.executable,profile);}catch{return '';}})();if(steamAppid)trace('steam-owned',{appid:steamAppid,source:profile.source||''});
-  const ownerEngine=require('../core/profiles/index.cjs').engineId(profile.engine),Owner=process.env.MEGULIT_OWNER_TESTS==='1'&&process.env.MEGULIT_SIDE_BY_SIDE==='1'?require('../core/owner-tests.cjs'):null,privateSteamPolicy=Owner?.launchPolicy(root,game.executable,ownerEngine)==='private-steam',privatePublisherPolicy=Owner?.launchPolicy(root,game.executable,ownerEngine)==='publisher-launch',privateLaunchPolicy=privateSteamPolicy||privatePublisherPolicy;if(privateSteamPolicy&&!steamAppid)throw Error('OWNER_STEAM_APPID');
+  const ownerEngine=require('../core/profiles/index.cjs').engineId(profile.engine),Owner=!disabled()&&process.env.MEGULIT_OWNER_TESTS==='1'&&process.env.MEGULIT_SIDE_BY_SIDE==='1'?require('../core/owner-tests.cjs'):null,privateSteamPolicy=Owner?.launchPolicy(root,game.executable,ownerEngine)==='private-steam',privatePublisherPolicy=Owner?.launchPolicy(root,game.executable,ownerEngine)==='publisher-launch',privateLaunchPolicy=privateSteamPolicy||privatePublisherPolicy;if(privateSteamPolicy&&!steamAppid)throw Error('OWNER_STEAM_APPID');
   if(privateLaunchPolicy){ownerAbort=new AbortController();ownerPending={async stop(){ownerAbort.abort();if(ownerPublisherGrant)Owner.revoke(ownerPublisherGrant);if(ownerPreparation)await ownerPreparation.catch(()=>{});}};runtime?.trackTextPath?.({session:ownerPending});}
-  if(!require('../core/library-mode.cjs').libraryOnly(root)&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');
+  if(!disabled()&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');
   /* E-DRM (user 2026-11-15, 死に逝く君、館に芽吹く憎悪): a DRM-wrapped program (SoftDenchi's SdWrap, DMM, DLsite) quits on
      its own when started directly. The record is corrected once to the engine program, and a crack / translation launcher
      beside it starts it (core/drm-wrap.cjs). The game's process and window stay the engine program's. */
@@ -164,6 +168,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     if(lookup&&await lookup())scriptPlan.exe=known;
     else{
      stage='script-discover';markLaunch(id,'process-start');const {startProcess}=require('./game-readiness.cjs');
+     // Discovery itself starts the process. Never switch under the discovered game.
+     if(prepareScripts&&!retried&&!emulatorPlan)await prepareScripts(path.dirname(game.executable));
      scriptStarted=await LS.discover(scriptPlan,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED'),trace,known,lookup});
      scriptPlan.exe=scriptStarted.exe;
     }
@@ -173,7 +179,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     original.library={...profile,exe:scriptPlan.exe,dir,executableSignature:require('./library.cjs').signature(scriptPlan.exe)};
     db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(scriptPlan.exe,JSON.stringify(original),id);
     Object.assign(profile,original.library);trace('launch-script-corrected',{executable:path.basename(scriptPlan.exe)});
-    if(!require('../core/library-mode.cjs').libraryOnly(root)&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');}
+    if(!disabled()&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');}
    launchVia=scriptPlan.file;}
   if(privatePublisherPolicy){ownerPreparation=(async()=>{const token=await Owner.resolve(root,{exe:game.executable,engine:ownerEngine,signal:ownerAbort.signal});ownerPublisherGrant=token;if(ownerAbort.signal.aborted){if(token)Owner.revoke(token);throw Error('OWNER_PUBLISHER_CANCELLED');}const p=Owner.publisherLaunch(token,{exe:game.executable,engine:ownerEngine});if(!p)throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');return p;})();ownerPublisher=await ownerPreparation;launchVia=ownerPublisher.launcher;}
   if(!privateLaunchPolicy&&!scriptPlan){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
@@ -187,12 +193,15 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(plan.executable,JSON.stringify(original),id);
       Object.assign(profile,original.library);trace('drm-corrected',{from:path.basename(before),executable:path.basename(plan.executable),launcher:path.basename(plan.launchVia||'')});}
      launchVia=plan.launchVia||'';}}}
+  // Discovery can replace the launch script with the actual engine program.
+  // Discard evidence for the earlier entry before the reader can bind.
+  if(restoreStudy||studyExe&&studyExe!==game.executable)await require('./launch-options.cjs').refreshStudy(db,root,runtime,id);
   const elevation=require('./locale-launch.cjs').requiresAdministrator(game.executable);if(privateLaunchPolicy&&(elevation||windowsLaunch))throw Error(privatePublisherPolicy?'OWNER_PUBLISHER_ELEVATION_UNSUPPORTED':'OWNER_STEAM_ELEVATION_UNSUPPORTED');
   /* E370: a first launch with nothing saved here starts from a matching shared adaptation record (stream memory before the Hook starts, locale mode for this launch) */
-  try{const before=profile.localeMode,shared=require('./shared-adaptation.cjs');shared.importFor(root,{executable:game.executable,engine:profile.engine||'',library:profile,styleSync:runtime?.reader?.gal?.styleSync});if(profile.localeMode!==before){original.library=profile;db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);}}catch{}
+  if(!disabled())try{const before=profile.localeMode,shared=require('./shared-adaptation.cjs');shared.importFor(root,{executable:game.executable,engine:profile.engine||'',library:profile,styleSync:runtime?.reader?.gal?.styleSync});if(profile.localeMode!==before){original.library=profile;db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);}}catch{}
   const canUseLanguageLauncher=!privateLaunchPolicy&&!steamAppid&&!launchVia;
   let wheelLaunch=canUseLanguageLauncher&&!elevation&&!windowsLaunch&&
-   !require('../core/library-mode.cjs').libraryOnly(root)?require('./fata-wheel.cjs').launchPlan(game.executable):null;
+   !disabled()?require('./fata-wheel.cjs').launchPlan(game.executable):null;
   if(wheelLaunch&&require('./locale-launch.cjs').requiresAdministrator(wheelLaunch.executable))wheelLaunch=null;
   const languageTarget=canUseLanguageLauncher&&!wheelLaunch
    ?require('./original-engines/krkr-lang.cjs').launchTarget(game.executable)?.executable:null;
@@ -202,23 +211,23 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    trace('language-launcher-target',{launcher:path.basename(launchVia),executable:path.basename(languageTarget)});
   }
   // Let the reader bind as soon as the game window appears, including after a language launcher hands off to the engine.
-  if(!privateLaunchPolicy){
+  if(!privateLaunchPolicy&&!playOnly){
    runtime?.prepareGame(gameProcessExe,{enter:true});
    preparedGeneration=runtime?.bindGeneration;
   }
   else preparedGeneration=runtime?.bindGeneration;
   const currentLaunch=()=>preparedGeneration===runtime?.bindGeneration;
   const bindReady=state=>{
-   if(!currentLaunch())return;
+   if(playOnly||!currentLaunch())return;
    runtime?.prepareGame(gameProcessExe);
    preparedGeneration=runtime?.bindGeneration;
    runtime?.bindLaunched?.(state?.pid,state?.started);
   };
   /* E590 automatic Japanese: self-check an earlier automatic switch, then switch a localized build once */
-  if(!privateLaunchPolicy&&!require('../core/library-mode.cjs').libraryOnly(root)){
+  if(!privateLaunchPolicy&&!disabled()){
   const japaneseRestoreOptions=require('./japanese-restore-options.cjs').forExecutable(game.executable);
   try{const fix=require('../core/japanese-restore.cjs').repairNameColumns(path.dirname(game.executable),japaneseRestoreOptions);if(fix.repaired)trace('japanese-name-columns-repaired',fix);}catch(error){trace('japanese-restore-repair-failed',{error:error.message,detail:error.detail});throw error;}
-  if(!retried)require('./japanese-auto-run.cjs').beforeLaunch(root,id,path.dirname(game.executable),trace,japaneseRestoreOptions);
+  if(!retried&&!(runtime?.launchChoice?.id===id&&runtime.launchChoice.languages))require('./japanese-auto-run.cjs').beforeLaunch(root,id,path.dirname(game.executable),trace,japaneseRestoreOptions);
   /* Japanese restore tables written before 1.2.2 crash Siglus games on start: rewrite them before launching */
   try{const fix=require('../core/japanese-restore.cjs').repairShared(path.dirname(game.executable),japaneseRestoreOptions);if(fix.repaired||fix.skipped)trace('japanese-restore-repaired',fix);}catch(error){trace('japanese-restore-repair-failed',{error:String(error?.message||error).slice(0,200),detail:error.detail});if(error.message==='JAPANESE_REPAIR_BLOCKED')throw error;}
   /* E333 (user 2026-11-10, 女装山脈): a YU-RIS Chinese patch (update*.ypf) is still in place while the Japanese program is started: the game shows the Chinese text as garbage. Say so instead of launching. */
@@ -248,22 +257,23 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(focused==='focused'||focused==='running') {
     // An earlier instance that never showed (or lost) its window blocks single-instance games: say so (E215.2, user:
     // サノバウィッチ 'would not start' while a hidden copy from a Japanese-locale launch kept running).
-    let readyState=null;try{const state=await ready();readyState=state;trace('existing-window-ready',state);markLaunch(id,'ready');try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}}catch(error){trace('existing-window-not-ready',{error:error.message});throw error.message==='GAME_WINDOW_NOT_READY'?Object.assign(Error('GAME_RUNNING_HIDDEN'),{detail:path.basename(game.executable),pendingProcess:error.pendingProcess}):error;}
+    let readyState=null;try{const state=await ready();readyState=state;trace('existing-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}}catch(error){trace('existing-window-not-ready',{error:error.message});throw error.message==='GAME_WINDOW_NOT_READY'?Object.assign(Error('GAME_RUNNING_HIDDEN'),{detail:path.basename(game.executable),pendingProcess:error.pendingProcess}):error;}
     db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
     await require('./background-games.cjs').unmute(root,readyState?.pid);if(ownerPublisher){if(!Number.isSafeInteger(readyState?.pid)||readyState.pid<1||readyState.unverified)throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');if(ownerAbort.signal.aborted||!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');}bindReady(readyState);return {action:focused,connected:false};
   }
   /* owner test entries (private Steam / publisher) keep the installed engine code */
-  if (!processQueryFailed && focused === 'absent' && runtime && !privateLaunchPolicy && !require('../core/library-mode.cjs').libraryOnly(root)) {
+  if (!processQueryFailed && focused === 'absent' && runtime && !privateLaunchPolicy && !disabled()) {
     componentGame = require('./adapt-components.cjs').start(root, gameProcessExe, profile.engine || game.engine, {
       resolveWork:() => require('./game-detail.cjs').workIdentity(root, game, original).vndbId
     });
   }
   if(emulatorPlan?.missing)throw Error('EMULATOR_GAME_FILE_UNKNOWN');if(emulatorPlan){require('./emulator-games.cjs').setCurrent(game.executable,emulatorPlan.identity);trace('emulator-game-file',{ext:path.extname(emulatorPlan.file).toLowerCase()});}
+  if(prepareScripts&&!scriptStarted&&!retried&&!emulatorPlan)await prepareScripts(gameDir);
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
   if(!privateLaunchPolicy)featureWatch=require('../core/windows-features.cjs').watch(gameDir,{trace,onFeature:feature=>{if(/^directplay$/i.test(feature)){const dp=require('../core/directplay.cjs').prepare(gameDir,{root,exe:game.executable,all:true});trace('directplay',dp);}}});
-  const prepareEnginePath=async()=>{if(require('../core/library-mode.cjs').libraryOnly(root))return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,title:game.title,ownerTestGrant,enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
+  const prepareEnginePath=async()=>{if(disabled())return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,title:game.title,ownerTestGrant,enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
   if(rgssPath&&!launchVia&&!elevation&&!windowsLaunch){await prepareEnginePath();if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe,componentGame);}
   let state;
   // "Japanese system environment": non-Unicode Japanese games (WA2) show their own dialogs garbled under a Chinese locale.
@@ -305,14 +315,14 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       arguments and variables the script gives it */
    else if(scriptPlan&&profile.localeMode==='japanese'&&!steamAppid&&LE.x86(game.executable)&&!LE.steamApi(game.executable)){
     stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    const options={trace,args:scriptPlan.args,env:{...process.env,...scriptPlan.env}};
+    const options={trace,args:scriptPlan.args,env:{...process.env,...scriptPlan.env},playOnly:disabled()};
     trace('launch-script-locale',{executable:path.basename(game.executable),args:scriptPlan.args.length,variables:Object.keys(scriptPlan.env).length,skipped:scriptPlan.skipped||0});
     let result=await lib.locale.launch(game.executable,options);
     if(result.needLocaleEmulator){await lib.locale.ensure();result=await lib.locale.launch(game.executable,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    }
    else if(profile.localeMode==='japanese'&&require('../core/locale-emulator.cjs').x86(launchVia)){
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    try{const result=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe});if(result.needLocaleEmulator){await lib.locale.ensure();const retry=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe});if(ownerPublisher&&retry.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}}catch(error){if(ownerPublisher)throw error;trace('launcher-locale-wait',{error:error.message});}
+    try{const result=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(result.needLocaleEmulator){await lib.locale.ensure();const retry=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(ownerPublisher&&retry.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}}catch(error){if(ownerPublisher)throw error;trace('launcher-locale-wait',{error:error.message});}
    }else if(require('./locale-launch.cjs').requiresAdministrator(launchVia))await require('./game-process.cjs').shellOpen(root,launchVia);
    else child=scriptPlan?await startProcess(launchVia,scriptPlan.fileArgs,scriptPlan.fileCwd,'GAME_LAUNCH_FAILED'):await startProcess(launchVia,[],path.dirname(launchVia),'GAME_LAUNCH_FAILED');
    trace('launcher-started',{launcher:path.basename(launchVia),pid:child.pid});markLaunch(id,'started');
@@ -324,8 +334,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    });
   }else if(!elevation&&!windowsLaunch&&profile.localeMode==='japanese'&&!steamAppid&&require('../core/locale-emulator.cjs').x86(game.executable)&&!(require('../core/locale-emulator.cjs').steamApi(game.executable)&&(trace('locale-skipped-steam',{}),true))){
    stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable;let result=await lib.locale.launch(localeExe,{trace});
-   if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,{trace});if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
+   const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable;let result=await lib.locale.launch(localeExe,{trace,playOnly:disabled()});
+   if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,{trace,playOnly:disabled()});if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    state={pid:result.gamePid,started:result.started,locale:'japanese'};
   }else if(elevation||windowsLaunch){
    stage='windows-launch';
@@ -358,10 +368,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       root's BaldrSky.exe): Steam's only launch option starts the root program, never the part, so steam:// started the other
       game and the launch waited for a window that never came. A part is started directly from the install root (its folder
       has neither steam_api.dll nor the shared archives), through the shadow with steam_appid.txt like a companion start. */
-   if(textPath){runtime?.trackTextPath?.(textPath);if(require('../core/library-mode.cjs').libraryOnly(root)){await textPath.session.stop();textPath=null;}}
+   if(textPath){runtime?.trackTextPath?.(textPath);if(disabled()){await textPath.session.stop();textPath=null;}}
    const part=steamApp&&!textPath?require('../core/steam-owned.cjs').partOf(game.executable):null;if(part)trace('steam-part',{folder:part.folder});
    if(privateSteamPolicy){ownerPreparation=(async()=>{const token=await Owner.resolve(root,{exe:game.executable,engine:ownerEngine,signal:ownerAbort.signal});if(ownerAbort.signal.aborted){if(token)Owner.revoke(token);throw Error('OWNER_STEAM_CANCELLED');}return require('../core/owner-steam-direct.cjs').prepare({root,exe:game.executable,engine:ownerEngine,appid:steamAppid,token,signal:ownerAbort.signal,trace});})();ownerSteam=await ownerPreparation;runtime?.forgetTextPath?.(ownerPending);runtime?.trackTextPath?.(ownerSteam);}
-   let steamDirect=null;if(steamApp&&!textPath&&(companion||part||require('../core/glyph-dots.cjs').wanted(root))){if(!ownerSteam){try{steamDirect=require('../core/text-paths-launch.cjs').steamDirect({exe:game.executable,appid:steamAppid,base:part?part.root:null,trace});}catch(error){steamDirect=null;trace('steam-direct-failed',{error:String(error?.message||error).slice(0,160)});}}}
+   let steamDirect=null;if(steamApp&&!textPath&&(companion||part||!disabled()&&require('../core/glyph-dots.cjs').wanted(root))){if(!ownerSteam){try{steamDirect=require('../core/text-paths-launch.cjs').steamDirect({exe:game.executable,appid:steamAppid,base:part?part.root:null,trace});}catch(error){steamDirect=null;trace('steam-direct-failed',{error:String(error?.message||error).slice(0,160)});}}}
    if(ownerSteam)steamDirect=ownerSteam;
    const steam=steamApp&&!companion&&!textPath&&!steamDirect;
    const launchExe=steamDirect?steamDirect.exe:game.executable;
@@ -369,7 +379,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const {startProcess,waitForVisibleGame}=require('./game-readiness.cjs');
    const directEnv=steamDirect?{...process.env,...steamDirect.env}:companion?{...process.env,SteamAppId:String(steamAppid),SteamGameId:String(steamAppid),SteamOverlayGameId:String(steamAppid)}:null;
    /* Text architecture ①: with 文字显示 = compositor a direct start goes through MeguLitLaunch<bit>.exe, so the glyph dots are in place before the game's first glyph (core/glyph-dots.cjs); Steam keeps the late attach */
-   const early=steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);
+   const early=disabled()||steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);
    if(early)trace('glyph-dots-early',{launcher:path.basename(early.file),font:early.env.MEGULIT_GLYPH_FONT||''});
    /* ③ dot font at the source (native/fontdot): with the early launcher, MeguLitFontDot<bit>.dll is loaded right after
       MeguLitFont while the game is still suspended (core/text-paths-launch.cjs fontDot: compositor mode, binaries, crash canary) */
@@ -415,7 +425,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     const LE=require('../core/locale-emulator.cjs'),fallbackExe=textPath?.path==='rgss'?textPath.exe:game.executable;
     if(error.message!=='GAME_PROCESS_EXITED'||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace});if(result.needLocaleEmulator)throw error;
+    trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled()});if(result.needLocaleEmulator)throw error;
     state={pid:result.gamePid,started:result.started,locale:'japanese'};
     }
    }
@@ -423,12 +433,12 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* ③ dot font: the game must live 20 s with it, or the crash canary turns it off for this game */
    if(fontDot)fontDot.watch(state?.pid);
    /* ③ the engine path joins the hook reader once the game is up; its exit code goes to the crash canary */
-   if(textPath&&textPath.path!=='rgss'){try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||require('../core/library-mode.cjs').libraryOnly(root)){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
+   if(textPath&&textPath.path!=='rgss'){try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
     const exitWatch=setInterval(()=>{if(child.exit){clearInterval(exitWatch);try{textPath.session.exited(child.exit.code??-1);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}}
   }
-  if(textPath?.path==='rgss'){runtime?.trackTextPath?.(textPath);const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(textPath.session.stopped)return;if(!currentLaunch()||require('../core/library-mode.cjs').libraryOnly(root)){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};textPath.session.watch(state?.pid);join();}
+  if(textPath?.path==='rgss'){runtime?.trackTextPath?.(textPath);const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(textPath.session.stopped)return;if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};textPath.session.watch(state?.pid);join();}
   if(ownerPublisher&&(!Number.isSafeInteger(state?.pid)||state.pid<1||state.unverified))throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');
-  await require('./background-games.cjs').unmute(root,state?.pid);trace('new-window-ready',state);markLaunch(id,'ready');try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}
+  await require('./background-games.cjs').unmute(root,state?.pid);trace('new-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}
   if(ownerSteam?.session.stopped||ownerAbort?.signal.aborted)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');
   if(ownerPublisher&&!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
@@ -437,7 +447,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.
    // Only cancel our own request, and only if that game is no longer pending.
-   if(preparedGeneration===runtime?.bindGeneration){
+   if(!playOnly&&preparedGeneration===runtime?.bindGeneration){
     if(error.pendingProcess)trace('awaiting-game-window',{pid:error.pendingProcess.pid,started:error.pendingProcess.started});
     else try{runtime?.reader?.gal?.send({type:'enterGame',cancel:true});}catch{}
    }
@@ -446,7 +456,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    if(featureWatch){featureWatch.stop();const asked=featureWatch.found;featureWatch=null;
     if(asked.length&&['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY','GAME_LAUNCH_FAILED'].includes(error.message)){
      const feature=asked[0];trace('windows-feature-needed',{feature,retried});
-     if(/^directplay$/i.test(feature)&&!retried){const dp=require('../core/directplay.cjs').prepare(path.dirname(game.executable),{root,exe:game.executable,all:true});if(!dp.missing.length)return await launch(db,id,runtime,windowsLaunch,{retried:true,launchToken:launchLease?.token});}
+     if(/^directplay$/i.test(feature)&&!retried){const dp=require('../core/directplay.cjs').prepare(path.dirname(game.executable),{root,exe:game.executable,all:true});if(!dp.missing.length)return await launch(db,id,runtime,windowsLaunch,{retried:true,launchToken:launchLease?.token,playOnly});}
      neededFeature.set(id,feature);error=Object.assign(Error(/^directplay$/i.test(feature)?'DIRECTPLAY_REQUIRED':'WINDOWS_FEATURE_REQUIRED'),{detail:feature});}}
    /* E299: a boxed release whose protection plug-in wants the original DVD quits on start; say so (disc-check.cjs). */
    if(['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY'].includes(error.message)&&game.executable&&require('./disc-check.cjs').discProtected(path.dirname(game.executable)))error=Object.assign(Error('GAME_DISC_REQUIRED'),{detail:error.message});
@@ -454,7 +464,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    if(drmPlan&&['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY','GAME_LAUNCH_FAILED'].includes(error.message))error=Object.assign(Error(drmPlan.kind==='steam'?'GAME_STEAM_REQUIRED':drmPlan.launchVia?'GAME_DRM_LAUNCHER_FAILED':'GAME_DRM_WRAPPED'),{detail:error.message});
    trace('launch-failed',{phase:stage,error:error.message,detail:error.detail||error.code});markLaunch(id,'failed',{state:'failed',error:error.message});
    /* Yui: the launch failure, the step it stopped at and the time since the launch began (services/yui.cjs) */
-   try{const Yui=require('./yui.cjs');let engine='';try{engine=String(JSON.parse(game.library||'{}').engine||'');}catch{}Yui.record(root,{type:Yui.launchFault(error.message),previous:'launch-'+String(stage).replace(/^launch-/,''),ms:Date.now()-launchBegan,reasonCode:error.message,stage,rawError:error.detail||error.code||'',game:{title:game.title,engine}});}catch{}try{require('../core/japanese-auto.cjs').launchResult(root,id,false);}catch{}throw error;}finally{launchLease?.release();}
+   try{const Yui=require('./yui.cjs');let engine='';try{engine=String(JSON.parse(game.library||'{}').engine||'');}catch{}Yui.record(root,{type:Yui.launchFault(error.message),previous:'launch-'+String(stage).replace(/^launch-/,''),ms:Date.now()-launchBegan,reasonCode:error.message,stage,rawError:error.detail||error.code||'',game:{title:game.title,engine}});}catch{}if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,false);}catch{}throw error;}finally{launchLease?.release();}
 }
 function deleteWord(db,id) {
   const word=db.prepare('SELECT * FROM vocabulary WHERE id=?').get(id);
@@ -558,6 +568,8 @@ async function dispatch(request,runtime=null) {
       if(runtime){
         runtime.libraryManager=null;
         runtime.libraryOnlyState=undefined;
+        runtime.defaultLearning=undefined;
+        runtime.launchMode=null;
         runtime.remoteGames=null;
       }
       require('./novel/hosted/index.cjs').invalidate(runtime,root);
@@ -571,6 +583,8 @@ async function dispatch(request,runtime=null) {
   /* E456 (2026-11-11): every action is awaited before the database closes; a handler that returned its promise unawaited (learning_level_set) ran on a closed database ("database is not open") */
   try {return await (async()=>{
     if(String(request.action).startsWith('series_'))return require('./series.cjs').handle(db,root,request);
+    /* 2026-12-15 作品库的合集（统一库阶段 3，services/library-collections.cjs） */
+    if(String(request.action).startsWith('library_collection'))return require('./library-collections.cjs').handle(db,root,request);
     /* 2026-11-13 card wall (services/card-wall.cjs) */
     if(String(request.action).startsWith('cards_'))return require('./card-wall.cjs').handle(db,root,request);
     if(['story_list','story_graph','story_image'].includes(request.action))return await require('./story-progress.cjs').handle(db,root,request);
@@ -585,12 +599,13 @@ async function dispatch(request,runtime=null) {
         /* 2026-12-12 a word moving up a step is experience (services/xp.cjs, each step once) */
         let xp=null;if(status>(from??0)){try{xp=require('./xp.cjs').award(db,root,'wordStatus',{id,from,to:status});}catch(error){console.warn('xp word status',error.message);}}return {id,status,xp};}
       case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
-      case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
+      case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'study_model':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'model_remove':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       /* one scope for the home request: refreshInBackground's check and the model judge each game's work once (core/request-cache.cjs) */
-      case 'home': return require('../core/request-cache.cjs').within(()=>{try{require('./import-source.cjs').backfill(db);}catch{}try{require('./game-metadata.cjs').refreshInBackground(db,root,()=>runtime?.emit('library-updated',{}));}catch{}return store.home(db,root);});
+      case 'home': return require('../core/request-cache.cjs').within(()=>{try{require('./import-source.cjs').backfill(db);}catch{}try{require('./game-metadata.cjs').refreshInBackground(db,root,()=>runtime?.emit('library-updated',{}));}catch{}return {...store.home(db,root),launchDefaults:require('./launch-options.cjs').defaults(root)};});
+      case 'novel_edition_candidates':case 'novel_edition_pair':
       case 'novel_hosted_library':case 'novel_import_folders':case 'novel_picture_page':
-      case 'novel_reveal_file':case 'novel_download_settings':case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_bangumi_retry':case 'novel_online_save':case 'novel_online_clear':case 'novel_community_score':case 'novel_online_reviews':case 'novel_category_save':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_history_status':case 'novel_history_cover':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_battery':case 'novel_pdf_cover_save':case 'novel_comic_ocr':case 'novel_comic_pair':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_shelf':case 'novel_text_find':case 'novel_wish_add':case 'novel_web_chapter':case 'novel_web_image':case 'novel_web_zh_pages':case 'novel_web_open':case 'novel_translation_status':case 'novel_translate':case 'novel_book_memory':case 'novel_book_memory_edit':case 'novel_book_memory_generate':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_search_sources':case 'novel_search_all':case 'novel_downloads':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':case 'novel_web_cancel':case 'novel_web_import':case 'novel_web_import_remove':case 'novel_web_check':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
+      case 'novel_reveal_file':case 'novel_download_settings':case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_bangumi_retry':case 'novel_online_save':case 'novel_online_clear':case 'novel_community_score':case 'novel_online_reviews':case 'novel_category_save':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_history_status':case 'novel_history_cover':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_battery':case 'novel_pdf_cover_save':case 'novel_comic_ocr':case 'novel_comic_pair':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_shelf':case 'novel_text_find':case 'novel_wish_add':case 'novel_web_chapter':case 'novel_web_image':case 'novel_web_zh_pages':case 'novel_web_open':case 'novel_page_open':case 'novel_page_read':case 'novel_page_verify':case 'novel_translation_status':case 'novel_translate':case 'novel_book_memory':case 'novel_book_memory_edit':case 'novel_book_memory_generate':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_search_sources':case 'novel_search_all':case 'novel_downloads':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':case 'novel_web_cancel':case 'novel_web_import':case 'novel_web_import_remove':case 'novel_web_check':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
       case 'game_shots':case 'game_shot':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const shots=require('./scene-shots.cjs');
         return request.action==='game_shots'?{items:shots.list(root,game.executable)}:shots.read(root,game.executable,String(request.file||''));}
       case 'game_cgs':case 'game_cg':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const cg=require('./game-cg.cjs');
@@ -712,7 +727,7 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
-        return await reader.v4('anki',{dictionary:true,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
+        return await reader.v4('anki',{dictionary:true,studyLanguage:request.studyLanguage,...(request.studyLanguage&&{entryId:request.entryId}),text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
       case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
       /* 2026-12-11 游戏详情 → 引擎开关: the switches this game's engine layer reads, stored as this exe's user layer (services/engine-options.cjs) */
       case 'game_engine_options':case 'game_engine_options_save':{const game=require('./store.cjs').games(db,root).find(g=>g.id===String(request.id));if(!game)throw Error('GAME_NOT_FOUND');
@@ -729,14 +744,23 @@ async function dispatch(request,runtime=null) {
       /* 维护者 11-30：游戏以管理员权限运行时的两条路，都由 Windows 每次确认（services/elevation.cjs） */
       case 'elevation_status':{const E=require('./elevation.cjs');return {elevated:await E.elevated(),silent:await E.silent(),available:!!E.exePath()};}
       case 'elevation_silent':{const E=require('./elevation.cjs');return request.on===true?E.enableSilent():E.disableSilent();}
-      case 'elevation_relaunch':return require('./elevation.cjs').relaunchForGame(root,runtime?.readerStatusRaw().hookPermission?.gameId);
+      case 'elevation_relaunch':return require('./elevation.cjs').relaunchForGame(root,runtime?.readerStatusRaw().hookPermission?.gameId,undefined,runtime?.launchChoice);
       case 'elevation_resume':{
         /* 维护者 12-01：默认以管理员身份运行，第一次提权打开时登记计划任务，之后不再弹确认 */
         require('./elevation.cjs').ensureDefault(root).catch(()=>{});
         const pending=await require('./elevation.cjs').takePendingAttach(root);
         if(!pending)return null;
         const game=db.prepare('SELECT title FROM games WHERE id=? AND removed_at IS NULL').get(pending.gameId);
-        return game?{...pending,title:game.title}:null;
+        if(!game)return null;
+        if(runtime&&pending.mode==='learn'){
+          const choice=require('./launch-options.cjs').resolve(db,root,pending.gameId,pending);
+          if(choice.mode==='learn'){
+            await runtime.setLaunchMode('learn');
+            runtime.launchChoice={id:pending.gameId,...choice};
+            await require('./launch-options.cjs').refreshStudy(db,root,runtime,pending.gameId);
+          }
+        }
+        return {gameId:pending.gameId,at:pending.at,title:game.title};
       }
       /* 2026-12-12 the per-game picker: the library games behind each game's own settings, and the game being played (its own settings open first) */
       case 'settings_get':{const sync=runtime?.reader?.gal?.styleSync,snap=sync?.snapshot?.()||{};return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''),{games:db.prepare('SELECT id,title,executable FROM games WHERE removed_at IS NULL').all(),playing:snap.gameStyleIdentity?String(sync.profileKey||''):''});}
@@ -880,6 +904,8 @@ async function dispatch(request,runtime=null) {
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
+      case 'library_set_status':return require('./library-item-actions.cjs').setStatus(db,request);
+      case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);
       case 'set_game_hidden':{
         const result=db.prepare('UPDATE games SET hidden_at=? WHERE id=? AND removed_at IS NULL').run(request.hidden===true?Math.floor(Date.now()/1000):null,String(request.id));
         if(!result.changes)throw Error('GAME_NOT_FOUND');
@@ -908,6 +934,8 @@ async function dispatch(request,runtime=null) {
       case 'dictionary':{
         const query=String(request.query||'').trim().slice(0,100);
         if(!query)return [];
+        if(request.studyLanguage!=null&&require('../core/study-languages.cjs').base(require('./launch-options.cjs').normalizeLanguage(request.studyLanguage))!=='ja')
+          return require('./study-learning.cjs').dictionary(root,runtime,query,request.studyLanguage,request.language);
         const online=request.source==='moji'||request.source==='jisho'||request.source==='weblio';/* 2026-11-13 English UI: Jisho (services/jisho-dictionary.cjs) */
         /* #1110 Weblio 国語辞典 / 日中中日辞典 public pages (services/weblio-dictionary.cjs) */
         let entries=request.source==='weblio'?await require('./weblio-dictionary.cjs').lookupWeblio(query,fetch,{root,language:request.language==='en'?'en':'zh'}):request.source==='jisho'?await require('./jisho-dictionary.cjs').lookupJisho(query,fetch,{root}):request.source==='moji'?await require('./moji-dictionary.cjs').lookupMoji(query,fetch,{root}):db.prepare('SELECT DISTINCT e.spelling,e.reading,e.definition FROM dictionary_entries e JOIN dictionary_forms f ON e.id=f.entry_id WHERE f.form=? ORDER BY e.frequency LIMIT 20').all(query);
@@ -925,7 +953,7 @@ async function dispatch(request,runtime=null) {
       }
       case 'dictionary_related':{/* 2026-11-13 related words for the dictionary field (services/dict-related.cjs) */const vocab=db.prepare('SELECT spelling,reading,status,definitions FROM visible_vocabulary ORDER BY created_at DESC LIMIT 2000').all();return require('./dict-related.cjs').related({query:String(request.query||'').slice(0,40),reading:String(request.reading||'').slice(0,40),definition:String(request.definition||'').slice(0,400)},{vocab});}
       case 'user_dict_list':return require('./user-dictionaries.cjs').list(root);
-      case 'user_dict_import':return await require('./user-dictionaries.cjs').importDictionary(root,String(request.path||''),{name:request.name});
+      case 'user_dict_import':return await require('./user-dictionaries.cjs').importDictionary(root,String(request.path||''),{name:request.name,studyLanguage:request.studyLanguage});
       case 'user_dict_toggle':return require('./user-dictionaries.cjs').setEnabled(root,String(request.id||''),request.enabled!==false);
       case 'user_dict_move':return require('./user-dictionaries.cjs').move(root,String(request.id||''),Number(request.delta)||0);
       case 'user_dict_rename':return require('./user-dictionaries.cjs').rename(root,String(request.id||''),request.name);
@@ -1051,7 +1079,19 @@ async function dispatch(request,runtime=null) {
       case 'focus_game':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');return {status:await require('./game-process.cjs').gameProcess(root,game.executable,{focus:true})};}
       case 'owner_test_status':return require('../core/owner-tests.cjs').status(root);
       case 'launch_progress':return launchProgress.get(String(request.id))||{p:0,state:'idle',next:.08};
-      case 'launch':return await launch(db,String(request.id),runtime,request.windowsLaunch===true);
+      case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled,db);
+      case 'language_source':return require('./language-source.cjs').handle(root,db,runtime,request);
+      case 'launch_options':return request.includeScripts===true?
+        await require('./launch-options.cjs').details(db,root,runtime,String(request.id)):
+        require('./launch-options.cjs').get(db,root,String(request.id));
+      case 'launch_options_save':return require('./launch-options.cjs').save(db,root,String(request.id),request,runtime);
+      case 'launch_prepare':{
+        if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
+        const choice=require('./launch-options.cjs').resolve(db,root,String(request.id),request);
+        if(choice.mode==='learn')await runtime?.setLaunchMode('learn');
+        return choice;
+      }
+      case 'launch':return await require('./launch-options.cjs').run(db,root,runtime,String(request.id),request,launch);
       /* E-DRM: the words for a DRM launch failure (which program, which licence check, what to choose instead) */
       case 'launch_hint':{const row=db.prepare('SELECT executable,original FROM games WHERE id=?').get(String(request.id));if(!row?.executable)return {text:''};let lib={};try{lib=JSON.parse(row.original||'{}').library||{};}catch{}
        const drm=require('../core/drm-wrap.cjs');let plan=null;try{plan=drm.plan(row.executable,{allowTranslated:true,source:require('../core/steam-owned.cjs').launchAppid(row.executable,lib)?'steam':lib.source});}catch{}return {text:drm.hint(plan,String(request.locale||'zh'))};}

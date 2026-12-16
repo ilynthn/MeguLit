@@ -37,7 +37,7 @@ async function openLibrary(t,{games=5,view='list',slowCovers=false}={}){
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
  await evaluate(`document.documentElement.classList.remove('app-boot-pre');document.querySelectorAll('dialog').forEach(d=>{d.close();d.remove()});
-  localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');`);
+  localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');`);
  // The motion module loads on idle; the entrance under test is the one a running app plays.
  await wait("(async()=>{try{await import('/library-switch-motion.js');return true;}catch{return false;}})()");
  await sleep(600);
@@ -168,7 +168,7 @@ test('the switch keeps the search field, lands the capsule exactly and skips the
 test('opening the library from another page plays the entrance of its view', {timeout:180000}, async t=>{
  const page=await openLibrary(t,{games:12});if(!page)return;const {evaluate,wait,settled}=page;
  for(const view of ['list','tracks','wall']){
-  await evaluate(`localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');1`);
+  await evaluate(`localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');1`);
   await wait("!document.querySelector('#library-results')");await sleep(900);
   await evaluate(CALM);
   await evaluate(WATCH("window.__megulitTest.navigate('library')",2600));

@@ -226,8 +226,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
   const seenModes=[];
   let retryTranslation = true;
   let seenLookup = '';
-  let releaseOcr;
-  let releaseLookup;
+  // Block preloading only until the first assertion. A new promise for each
+  // render left later OCR requests waiting until the browser navigated away.
+  const {promise: ocrReady, resolve: releaseOcr} = Promise.withResolvers();
   let corrections;
   let retriedRegion;
   const mixed = [
@@ -295,7 +296,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             if (!args.data) return res.end(JSON.stringify(args.page === 3 ? { available:true } : { available:true, regions:[] }));
             assert.equal(Buffer.from(args.data,'base64').subarray(0,3).toString('hex'), 'ffd8ff');
             submitted.push(args.page);
-            await new Promise(resolve => { releaseOcr = resolve; });
+            await ocrReady;
             return res.end(JSON.stringify({ available:true, regions:mixed }));
           }
           if (action === 'tokenize') {
@@ -305,7 +306,6 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
           }
           if (action === 'dictionary') {
             seenLookup = args.query;
-            await new Promise(resolve => { releaseLookup = resolve; });
             return res.end(JSON.stringify([{spelling:args.query,reading:'がっこう',definition:'用于测试的词典释义'}]));
           }
           if (action === 'daily_translate') {
@@ -325,7 +325,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
           assert(['novel_shelf','novel_detail','novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add','novel_event','novel_history_status'].includes(action), action);
           return res.end(JSON.stringify(await call(action,args)));
         }
-        const local = path.join(web,req.url);
+        const local = path.join(web,req.url.split('?')[0]);
         assert(local.startsWith(web + path.sep));
         res.setHeader('Content-Type',local.endsWith('.mjs') || local.endsWith('.js') ? 'text/javascript' : local.endsWith('.css') ? 'text/css' : 'application/octet-stream');
         res.end(fs.readFileSync(local));
@@ -418,7 +418,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.equal(await browser.evaluate('document.querySelector("[data-comic-mode=replace]")===null'),true);
     await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="Read OpenAI PDF.")');
     assert(!queriedOcr.includes(1),'PDF 自带的英文文本无需光学识别');
-    await waitUntil(() => submitted.includes(3) && releaseOcr);
+    await waitUntil(() => submitted.includes(3));
     assert.equal(await browser.evaluate('pageColor()'),'255,0,0','提前识别还未翻到的第三页');
     releaseOcr();
     await browser.evaluate('turn("ArrowRight");turn("ArrowRight")');
@@ -547,7 +547,15 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.equal(flowPicked.onText,false,'连续滚动：起点在字旁边');
     assert.deepEqual(await scroll(),scrollBefore,'连续滚动时按在字旁边起拖：页面不跟着移动');
     assert.deepEqual({kind:flowPicked.kind,picked:flowPicked.picked},{kind:'range',picked:'実は知っている。'},'连续滚动时按在字旁边起拖：选中拖过的全部列，选区没有被页面滚动收掉');
-    await browser.evaluate('closeComicLookup()');
+    /* 2026-12-15（CI #2335）：滚动事件下一帧才派发。页面先滚过（切换翻页方式、重排时都会这样），同一帧里再次点开同一句，
+       晚到的那次滚动事件不能把刚开的点读框收掉 */
+    assert.deepEqual(await browser.evaluate(`(()=>{
+      document.querySelector('.nv-pdf-stage').scrollTop+=40;
+      [...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='実は知っている。').click();
+      return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve([comicLookup()?.kind,comicLookup()?.text]))));
+    })()`),['range','実は知っている。'],'点开之前的那次滚动晚到，点读框仍然开着');
+    assert.equal(await browser.evaluate(`new Promise(resolve=>{document.querySelector('.nv-pdf-stage').scrollTop+=40;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(comicLookup())));})`),null,'点开以后再滚动页面：点读框收起');
     await setMode(modeBefore);
     await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="実は知っている。")');
     /* 从页面空白处起拖过，阅读器把这一下当成拖动（松手不翻页）；真实操作里下一次按下会清掉这个状态，这里补上那一下按下 */
@@ -913,7 +921,57 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       window.originalThumbnail = savedDetail.querySelector('[data-nv-saved-list] img');
       window.originalThumbnailUrl = originalThumbnail.src;`);
     await browser.evaluate(`localStorage.removeItem('megulit-pdf-reader-settings:${id}')`);
+    // Only virtualize timers scheduled synchronously by the opening click. Pausing the
+    // whole document would also freeze PDF.js. Keep the callback and its actual delay,
+    // so a change to either side of the 480 ms limit fails independently of the runner.
+    await browser.evaluate(`window.openWithClock = () => {
+      const {setTimeout, clearTimeout} = window;
+      const jobs = new Map();
+      let next = 0, now = 0;
+      const cancel = id => {
+        if (!jobs.delete(id)) return clearTimeout(id);
+        if (!jobs.size) window.clearTimeout = clearTimeout;
+      };
+      window.setTimeout = (fn, delay = 0, ...args) => {
+        const id = --next;
+        jobs.set(id, {at: now + delay, run: () => fn(...args)});
+        window.clearTimeout = cancel;
+        return id;
+      };
+      try { savedDetail.querySelector('[data-nv-read]').click(); }
+      finally { window.setTimeout = setTimeout; }
+      window.tickPreview = ms => {
+        now += ms;
+        let fired = 0;
+        for (const [id, job] of jobs) {
+          if (job.at <= now) { cancel(id); job.run(); fired++; }
+        }
+        return fired;
+      };
+    }; true`);
+    const beginPreview = async fullscreen => {
+      await waitForReader(browser, 'window.pdfWaiting', `
+        localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
+        document.querySelector('#library').scrollTop = 28;
+        window.detailScroll = document.querySelector('#library').scrollTop;
+        const realApi = window.testLibraryApi;
+        const blocked = Promise.withResolvers();
+        window.pdfWaiting = false;
+        window.testLibraryApi = async (action, args) => {
+          if (action === 'novel_pdf') {
+            window.testLibraryApi = realApi;
+            window.pdfWaiting = true;
+            await blocked.promise;
+          }
+          return realApi(action, args);
+        };
+        window.resumePdf = blocked.resolve;
+        openWithClock();`);
+      assert.equal(await browser.evaluate(`tickPreview(479); Boolean(document.querySelector('.nr-host[data-reader-opening]'))`), true,
+        'at 479 ms the reader is still waiting for the cover preview');
+    };
     for (const fullscreen of [false, true]) {
+      await beginPreview(fullscreen);
       const openingPage = await waitForReader(browser, `(() => {
         const preview = document.querySelector('.nr-book-page-preview');
         const animation = preview?.getAnimations().find(item => item.id === 'nr-pdf-page-expand');
@@ -922,11 +980,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         const color = [...preview.getContext('2d').getImageData(20,20,1,1).data].slice(0,3);
         const [first,,, last] = animation.effect.getKeyframes();
         return [color, Boolean(front.querySelector('img')), first.transform !== last.transform];
-      })()`, `localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
-        document.querySelector('#library').scrollTop = 28;
-        window.detailScroll = document.querySelector('#library').scrollTop;
-        savedDetail.querySelector('[data-nv-read]').click();`);
+      })()`, 'resumePdf();');
       assert.deepEqual(openingPage, [[0,0,255], true, true], 'the blue resume page expands from behind the PDF cover in either window mode');
+      assert.equal(await browser.evaluate('tickPreview(1)'), 0, 'a timely preview cancels the pending fallback');
       await waitForReader(browser, `!document.querySelector('.nr-book-opening') &&
         Boolean(document.querySelector('.nr-host canvas'))`);
       assert.equal(await browser.evaluate(`document.querySelector('.nr-host').classList.contains('nr-fullscreen')`), fullscreen);
@@ -948,7 +1004,18 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       if (fullscreen) await waitForReader(browser, `savedDetail.querySelector('[data-nv-saved-list]').textContent.includes('3')`);
     }
 
-    // Keep virtual time on its own document, after the real pointer and animation checks.
+    await beginPreview(false);
+    assert.equal(await browser.evaluate(`tickPreview(1); Boolean(document.querySelector('.nr-host:not([data-reader-opening]) .nr-exit-trigger'))`), true,
+      'at 480 ms the exit control is available even while the PDF is still pending');
+    assert.equal(await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'), false,
+      'a blocked PDF falls back without a cover animation');
+    const latePage = await waitForReader(browser, `pageColor() === '0,0,255' &&
+      ({animating: Boolean(document.querySelector('.nr-book-opening'))})`, 'resumePdf();');
+    assert.equal(latePage.animating, false, 'the late page appears without restarting the cover animation');
+    await browser.evaluate(`document.querySelector('.nr-host .nr-exit-trigger').click()`);
+    await waitForReader(browser, `!document.querySelector('.nr-host') && !savedDetail.closest('[inert]')`);
+
+    // Keep Edge virtual time on its own document, after the real pointer and animation checks.
     await openReaderFixture(browser, url, '/fixture.mjs');
     phase('PDF history fixture ready');
     await browser.evaluate('window.pdfReader = reader(); true');
@@ -997,11 +1064,13 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.equal(queriedOcr.length, ocrBeforeHistory, 'history does not launch OCR on scanned pages');
   } finally {
     phase('Stopping PDF fixture');
-    releaseOcr?.();
-    releaseLookup?.();
-    await browser?.stop();
-    if (server) await new Promise(resolve => server.close(resolve));
-    db.close();
-    fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+    releaseOcr();
+    try {
+      await browser?.stop();
+    } finally {
+      if (server) await new Promise(resolve => server.close(resolve));
+      db.close();
+      fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+    }
   }
 });

@@ -5,8 +5,18 @@
  "layer": "version",
  "source": "official",
  "settings": {
+  "placement": {
+   "translationButtonRows": 0,
+   "speakerArea": { "x": 76, "y": 679, "w": 315, "h": 58, "client": [1243, 933] }
+  },
   "source": {
    "siglusDbsNameColumn": 50
+  },
+  "draw": {
+   "sourceHide": 1
+  },
+  "page": {
+   "recoverScriptAdvance": true
   }
  },
  "exe": "SiglusEngine_Steam.exe",
@@ -18,5 +28,5 @@
   "head": "27c87e4242516f33d2b85f686732880f351a442b905eda7cfd88fed46cd9c2e6",
   "pe": "1.1.134.0@5b3ecb72"
  },
- "rev": 2
+ "rev": 3
 }

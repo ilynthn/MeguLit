@@ -42,11 +42,20 @@ test('键的值域：0–15 的整数，版本层；别的值整层不用',()=>{
  for(const v of [16,-1,1.5,'3',0])assert.equal('sourceHide' in ED.settings({draw:{sourceHide:v}}),false,JSON.stringify(v));
 });
 
-/* 2026-12-08 转正合并（统筹）：完整 MeguLit 实机没全过之前，引擎层不默认打开；所有 Siglus 游戏（含 CLANNAD 的版本差分）都和 base 一样：
-   键是 0、设置和控制文件与原来逐字节相同、隐藏开着也不写控制文件。打开由版本差分加 draw.sourceHide（店主实测时手动加） */
-test('Siglus 引擎层默认不开：键是 0，所有 Siglus 游戏的设置和控制文件与 base 逐字节相同',async t=>{
+test('CLANNAD（克兰娜德）Steam 版藏正文时游戏保留名牌，暂停隐藏也把正文还给游戏',async t=>{
+ const profile=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',title:'CLANNAD',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'});
+ const {hook,text}=hookIn(t,profile);
+ hook.route='embed';
+ for(const enabled of [true,false,true]){
+  hook.enabled=enabled;hook.drawSync();await wait(120);
+  assert.equal(text(),enabled?'#cfg roles=0 embed=0 zh=1 srcHide=1\r\n':null);
+  assert.equal(hook.speakerPlate('春原'),false,'阅读层不遮盖游戏名牌');
+ }
+});
+
+test('Siglus 引擎层默认不开，名称相同但未经验证的版本也不隐藏任何角色',async t=>{
  for(const profile of [siglus(),Profiles.profileFor({engine:'SiglusEngine',exe:'SiglusEngine_Steam.exe'}),
-  Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'})]){
+  Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',title:'CLANNAD',exeSha256:'a'.repeat(64)})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
   assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);

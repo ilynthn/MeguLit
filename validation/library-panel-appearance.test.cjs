@@ -5,6 +5,7 @@
    2. 语音页的音量、语速滑条只有三十来像素长（游戏里的 Alt+T 也一样）。
    真实的 lookup-host.js、library.html、index.html 和阅读层模块在无头 Edge 里运行，后端换成替身。没装 Edge 时跳过。 */
 'use strict';
+const { lookupHostScript, openReaderFixture, openReaderHost, waitForLookupHost } = require('./helpers/novel-reader-test.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { startEdge } = require('./library-views-perf.cjs');
@@ -19,7 +20,7 @@ const STUB = `<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke
   return {};}return null;}};</script>`;
 /* 主窗口的阅读页：书页上铺满文字，点读层由 lookup-host.js 挂上来 */
 const SHELL = `<!doctype html><html><head><meta charset="utf-8"><style>:root{color-scheme:dark}body{margin:0;background:#c8102e;color:#fff;font:20px/1.5 serif}</style></head>
-<body><p>${'吾輩は猫である。名前はまだ無い。'.repeat(80)}</p><script type="module">import {lookupHost} from '/lookup-host.js';lookupHost.capsule(true);</script></body></html>`;
+<body>${lookupHostScript}<p>${'吾輩は猫である。名前はまだ無い。'.repeat(80)}</p><script type="module">import {lookupHost} from '/lookup-host.js';lookupHost.capsule(true);</script></body></html>`;
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
 function serve() {
   const server = http.createServer((req, res) => {
@@ -44,10 +45,12 @@ async function open(t, url, surface) {
   /* 先在同源下存好外观设置（面板的外观存在 localStorage，书架和游戏共用这一份），再打开页面 */
   await cdp.send('Page.navigate', { url: base + '/reader/scrollbar.css' }); await sleep(300);
   await cdp.evaluate(LOOK(surface) + `;localStorage.setItem('megulit-menu-tab-library','voice');localStorage.setItem('megulit-menu-tab','voice');1`);
-  await cdp.send('Page.navigate', { url: base + url });
-  const ready = inside('return window.__MEGULIT_READER_READY__===true');
-  for (let i = 0; i < 300 && !await cdp.evaluate(ready).catch(() => false); i++) await sleep(100);
-  assert.equal(await cdp.evaluate(ready), true, url + ' 没有启动');
+  if (url === '/page.html') {
+    await openReaderFixture(cdp, base + url);
+    await waitForLookupHost(cdp);
+  } else {
+    await openReaderHost(cdp, base + url);
+  }
   await sleep(1500);
   return cdp;
 }

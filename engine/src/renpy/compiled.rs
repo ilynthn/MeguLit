@@ -78,7 +78,7 @@ fn walk(nodes: &[Node], doc: &mut Document, lang: &str, id: &str) {
                         });
                         visible_bodies.push(body);
                     } else if !item.caption.is_empty() {
-                        doc.events.push(Event::Say(Say { at:n.at,text:item.caption.clone(),..Default::default() }));
+                        doc.events.push(Event::Say(Say { at:n.at,text:item.caption.clone(),caption:true,..Default::default() }));
                     }
                 }
                 doc.events.push(Event::Menu(n.at,options,partial,n.set.clone()));

@@ -28,7 +28,8 @@ class HookControl{
   this.autoOcr=false;const userOcr=false;/* 2026-11-12 (user) OCR never covers the original */
   h.save({...h.preferences,bindEnabled:true,maskMode:userOcr?'local':'hook',maskModeSource:userOcr?'user':'',hookProfile:profile});
   if(this.styleCalibration)this.beginStyleSync(false);
-  if(profile!=='off'&&profile!=='read'&&!h.state.bound)h.send({type:'toggleMode'});
+  // A launcher can replace its window while translation mode is already active.
+  if(profile!=='off'&&profile!=='read'&&!h.state.bound&&h.state.interfaceMode!=='translation')h.send({type:'toggleMode'});
   if(profile!=='off'&&profile!=='read'&&h.state.coverEnabled===false)h.send({type:'toggleCover'});
   this.status({hookProfile:profile,...(profile==='read'?{}:{hookEmbedUnsupported:false}),hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:profile==='off'?'stopped':profile==='read'?'reading':force?'unverified':'baseline',hookCheckMessage:profile==='off'?'Hook 已停止':profile==='read'?'读取已启动，推进一句后检查捕捉结果':force?'隐藏已开启，约 3 秒后从下一句开始生效':'先检查游戏原文，请推进一句；识别到原文后自动启动隐藏'});
  }
@@ -62,7 +63,9 @@ class HookControl{
     h.styleSync.status('following');return;}}
   if (manual) h.placement?.endScriptRow?.();
   h.hooks.onGiveWayCapped=()=>this.giveWayCapped();
-  this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');clearTimeout(this.styleTimer);this.styleManual=manual;this.styleRetryLine=null;this.styleAwaitLive=false;this.styleCalibration=true;this.styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleRestore=['embed','euphoria474'].includes(this.plan)&&h.preferences.hookHide!==false;
+  this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');clearTimeout(this.styleTimer);this.styleManual=manual;this.styleRetryLine=null;this.styleAwaitLive=false;this.styleCalibration=true;this.styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');
+  // Alt+H leaves the selected stream and its plan in place while the game draws its own lines.
+  this.styleRestore=h.state.coverEnabled!==false&&['embed','euphoria474'].includes(this.plan)&&h.preferences.hookHide!==false;
   const noNativeStream=h.state.processAttached===false||h.state.streamSelected===false;
   // Try the current tracked ADV line first. A native write-back stream without boxes may need the next line.
   /* 2026-12-03 (owner, test pack combined-1203a, ひぐらしのなく頃に奉 綿流し編: 「校准当前句」 asked to advance a line, and until then the game's

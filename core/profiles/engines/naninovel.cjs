@@ -102,7 +102,9 @@ function receive(hooks,m){
 
 const frameworkMenus=new Set(['BacklogPanel','GameSettingsMenu','SaveLoadMenu','CGGalleryPanel','PauseUI','TitleMenu'].map(name=>'Naninovel.UI.'+name));
 function menuVisibility(hooks,open,m){
- if(hooks.windowState?.bound!==true||hooks.profile?.source?.uiTextRoute!=='naninovel')return;
+ if(hooks.profile?.source?.uiTextRoute!=='naninovel')return;
+ // A log closed while switching windows must release its existing pause.
+ if(hooks.windowState?.bound!==true&&(m.visible!==false||!open.has(m.panel)))return;
  const table=hooks.profile.draw?.engineTable;
  if(!frameworkMenus.has(m.component)&&!table?.fullScreenMenus?.some(name=>table.namespace+'.'+name===m.component))return;
  const before=open.size>0;

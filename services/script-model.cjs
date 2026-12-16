@@ -91,9 +91,11 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   for (const file of reader.semanticSources(dir, root, options)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
   const fingerprint = hash.digest('hex');
-  if (!force && fingerprint === previous) return {fingerprint};
+  // A second RPG folder can be replaced or removed while the base map stays
+  // unchanged. Only the current, fully verified set may serve a paired launch.
+  if (!options?.studyEdition && !force && fingerprint === previous) return {fingerprint};
   const name = path.join(cache,fingerprint+'.json');
-  if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
+  if (!options?.studyEdition && !force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir, root, options);
   const {isBody}=require('../core/script-line-sync.cjs');
   const resources=resourceReaders.has(id) && options?.resources===true;
@@ -102,6 +104,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
   }
+  if (options?.studyEdition) return {fingerprint,model};
   fs.mkdirSync(cache,{recursive:true});
   const temp = name+'.'+crypto.randomUUID()+'.tmp';
   try { fs.writeFileSync(temp,JSON.stringify(model)); fs.renameSync(temp,name); }
@@ -115,13 +118,13 @@ function detailOptions(id,options) {
   return fieldReaders.has(id)?{...options,fields:true}:options;
 }
 
-function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
+function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
   const session = components.forGame(exe);
   const id = exe && profile?.source?.scriptSemantics
     ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
   // An opted-in reader uses the same instruction projection as read().
   // Keep the legacy binding and its cache key intact for other profiles.
-  const extra=optionsFor(id,profile,session,exe);
+  const extra=id==='rpgmaker'&&study?.inventory?.edition ? {studyEdition:study.inventory.edition} : optionsFor(id,profile,session,exe);
   const options=profile?.source?.scriptReading===true ? detailOptions(id,extra)
     : ['higurashi','artemis','catsystem2','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel','siglus-pck'].includes(id)
     ? {...extra,live:true} : extra;

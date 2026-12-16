@@ -63,6 +63,29 @@ test('import applies a matching record only where this PC has nothing saved, and
  assert.deepEqual(shared.importFor(root,{executable:exe,engine:'kirikiri',library:{},styleSync}).applied,[],'applied once per game');
 });
 
+test('capsule-only work: the first shared adaptation supplies the layout and preserves the local handle',t=>{
+ const {root,exe,body}=fixture(),config=path.join(root,'data','config'),key=sha(body);
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {GameStyleSync}=require('../core/game-style-sync.cjs'),events=[];
+ const open=()=>{const style=new GameStyleSync({config},m=>events.push(m));
+  style.configure({},{gameProcessId:1,gameStarted:'1',gameTitle:'Test',gameStyleKey:key});return style;};
+ const styleSync=open(),capsule={capsuleX:.38,capsuleOn:false,capsuleCorner:'br'};
+ assert.equal(styleSync.saveProfile(capsule,'capsule',key),true);
+ const fp=shared.fingerprint(exe,'kirikiri');
+ shared.save(root,shared.build({fingerprint:fp,hookProfile:'embed',profile:calibrated}),'remote');
+ const options={executable:exe,engine:'kirikiri',styleSync};
+ const result=shared.importFor(root,options);
+ const replay=events.at(-1),loaded=open().profile;
+ assert.equal(loaded.prefs.x,10,'moving a handle must not prevent the shared text position from loading');
+ assert.equal(loaded.prefs.scanWidth,76);assert.equal(loaded.prefs.hookProfile,'embed');assert.equal(loaded.prefs.textColor,'#ffffff');
+ assert.equal(loaded.name,'Test');
+ for(const [k,v] of Object.entries(capsule))assert.equal(loaded.prefs[k],v);
+ assert.equal(styleSync.profile.prefs.x,10);
+ assert.equal(replay.gameStyleEffectivePrefs.x,10,'the already open reader receives the layout too');
+ assert.deepEqual(result.applied,['profile']);
+ assert.deepEqual(shared.importFor(root,options).applied,[]);
+});
+
 test('import never overrides settings the user saved for that game',()=>{
  const {root,exe}=fixture();const fp=shared.fingerprint(exe,'kirikiri');
  shared.save(root,shared.build({fingerprint:fp,stream,embed:'verified',hookProfile:'embed',profile:calibrated,localeMode:'japanese'}),'remote');
