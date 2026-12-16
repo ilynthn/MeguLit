@@ -7,8 +7,11 @@
    host：菜单挂在哪，默认 body；在模态对话框里打开时传那个对话框，否则菜单落在对话框外面点不到。 */
 let open = null;
 
-export function closeLibraryMenu() {
+/* scope：只关挂在这块界面里的菜单。作品库重画时传自己的根节点，顶栏的应用菜单（锚点在顶栏）不跟着被关掉，
+   否则后台刷新一次作品库，用户刚打开的「MeguLit」菜单就在眼前消失 */
+export function closeLibraryMenu(scope = null) {
   if (!open) return;
+  if (scope && open.anchor && !scope.contains(open.anchor)) return;
   const { menu, controller, returnTo, trigger } = open;
   trigger?.setAttribute('aria-expanded', 'false');
   open = null;
@@ -30,7 +33,7 @@ export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop 
     : `<button type="button" ${typeof item.checked === 'boolean' ? `role="${multiple ? 'menuitemcheckbox' : 'menuitemradio'}" aria-checked="${item.checked}"` : 'role="menuitem"'} class="lm-menu-item${item.danger ? ' is-danger' : ''}" data-menu="${esc(item.id)}"${item.disabled ? ' disabled' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`).join('');
   host.append(menu);
   const controller = new AbortController(), signal = controller.signal;
-  open = { menu, controller, trigger, returnTo: returnTo || trigger || document.activeElement };
+  open = { menu, controller, trigger, anchor, returnTo: returnTo || trigger || document.activeElement };
   if (drop === 'start') menu.style.minWidth = Math.max(192, anchor.offsetWidth) + 'px';
   if (focusId) menu.style.animation = 'none';
 

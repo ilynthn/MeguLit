@@ -58,7 +58,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId).sort().join()";
   const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
 
-  assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库，历史挪到第一行');
+  assert.equal(await edge.evaluate(tabs), 'home:首页,library:库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库，历史挪到第一行');
   /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」第一行和应用菜单里都有（店主 12-16） */
   const utilRow = "[document.querySelector('.titlebar-end .brand-menu'),...document.querySelectorAll('.top-tabs-util .top-tab:not(.dl-entry)')].filter(b=>b&&b.offsetParent).map(b=>b.textContent.trim()).join()";
   assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,帮助,教程,工具,设置,关于', '第一行：图标 + MeguLit，历史、帮助、教程、工具、设置、关于');
@@ -94,7 +94,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
     await until(`document.querySelector('.top-me') && innerWidth===${width}`, '窗口宽度就绪');
     await until(`${navLayout}.aligned && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的星芒到达当前标签');
     assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、「图标 + MeguLit」在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
-    assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
+    assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏没有下载入口（店主 12-16：下载从作品库底栏进），顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
   }
   /* 学习模式开关的文字和圆点随状态变化，历史入口始终可见 */
   const learning = `(()=>{const b=document.querySelector('[data-learning-mode]'),l=b.closest('.learning-mode'),s=getComputedStyle(b,'::before');
@@ -115,6 +115,21 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   await until(`JSON.stringify(${learning})===${JSON.stringify(JSON.stringify(on))}`, '重新打开学习模式，样子和原来一样');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
   await until(libraryCurrent, '回到作品库');
+  /* 店主 12-16：底栏「添加 / 管理下载 / 更多」和顶栏主导航同一套无衬线，不用宋体 */
+  await until("!!document.querySelector('.lm-statusbar .lm-bar-btn span, .lm-statusbar .lm-bar-btn')", '底栏出现');
+  const fonts = await edge.evaluate("(()=>{const f=el=>getComputedStyle(el).fontFamily;const b=document.querySelector('.lm-statusbar .lm-bar-btn');return {bar:f(b.querySelector('span')||b),nav:f(document.querySelector('.top-tabs-main .top-tab span')||document.querySelector('.top-tabs-main .top-tab'))};})()");
+  assert.equal(fonts.bar, fonts.nav, '底栏按钮和顶栏主导航字体相同');
+  assert.doesNotMatch(fonts.bar, /^\s*"?(Sitka|Noto Serif|SimSun|STSong)/, '底栏不是衬线体');
+  /* 店主 12-16：底栏图标和字要在同一条中线上 */
+  const mid = await edge.evaluate("[...document.querySelectorAll('.lm-statusbar .lm-bar-btn')].filter(b=>b.offsetParent).map(b=>{const i=b.querySelector('svg').getBoundingClientRect(),s=b.querySelector('span'),r=document.createRange();r.selectNodeContents(s);const g=r.getBoundingClientRect();return Math.abs((i.top+i.bottom)/2-(g.top+g.bottom)/2);})");
+  assert.ok(mid.length===3 && mid.every(d=>d<=1), '底栏三个按钮的图标和文字中线对齐：'+mid.join());
+  /* 店主 12-16：作品库不铺实色底，自定义背景透到「最近」后面；顶栏下面不能漏光（「像漏光一样」：光晕不能挂在顶栏层画到内容上，#main 顶部的透明遮罩也不能把左栏淡出去）；动态光晕作为背景装饰画在内容下面那层；左栏作品列表不用宋体，和顶部导航同一种无衬线 */
+  const ground = await edge.evaluate("(()=>{const lib=document.querySelector('#library-results.lib-manage'),item=document.querySelector('.lm-side .lm-item'),nav=document.querySelector('.top-tab[data-route=library]');return {lib:getComputedStyle(lib).backgroundColor,leak:!!document.querySelector('.titlebar .grimoire-glow.ready')||getComputedStyle(document.querySelector('#main')).maskImage!=='none',glow:!!document.querySelector('.stage-cover > .grimoire-glow.ready'),side:getComputedStyle(item).fontFamily===getComputedStyle(nav).fontFamily&&!/serif\\b(?!-)/i.test(getComputedStyle(item).fontFamily.replace(/sans-serif/ig,''))};})()");
+  assert.deepEqual(ground, {lib:'rgba(0, 0, 0, 0)',leak:false,glow:true,side:true}, '作品库透出自定义背景、顶栏下无光晕漏下、左栏无衬线：'+JSON.stringify(ground));
+  /* 顶栏的下载入口去掉后，底栏「管理下载」自己打开下载面板，不再去找顶栏按钮代点 */
+  await edge.evaluate("document.querySelector('.lm-statusbar [data-downloads]').click();1");
+  await until("!!document.querySelector('dialog.dl-panel')", '底栏「管理下载」打开下载面板');
+  await edge.evaluate("document.querySelectorAll('dialog.dl-panel').forEach(d=>{try{d.close()}catch{}d.remove()});1");
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');

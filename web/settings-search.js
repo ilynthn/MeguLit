@@ -47,7 +47,7 @@ export function globalSearchEntries(data,text){return [
  ...['language','username','closeToTray','accent','fontFamily','themeMode','homeFontScale'].map(key=>({scope:'general',key,label:{zh:({fontFamily:'界面字体',homeFontScale:'界面尺寸',
   themeMode:'明暗模式',avatar:'头像'})[key]||text[key]||key,en:key}})),
  {scope:'general',key:'pageVeilPreset',label:{zh:'页面玻璃 模糊 不透明度 清透 标准 浓郁 自定义 按页面单独调整',en:'Page glass layer blur opacity clear standard rich custom per page',ja:'ページのガラス ぼかし 濃さ クリア 標準 濃いめ カスタム ページごと'}},
- {scope:'library',key:'libraryEdition',label:{zh:'游戏库样式 新版作品库 旧版游戏库 多轨道 无限墙 简单网格',en:'Library style new library classic library tracks infinite wall grid',ja:'ライブラリの種類 新しいライブラリ 従来のライブラリ マルチトラック 無限ウォール 一覧'}},
+ {scope:'library',key:'libraryEdition',label:{zh:'游戏库样式 新版库 库 新版作品库 旧版游戏库 多轨道 无限墙 简单网格',en:'Library style new library classic library tracks infinite wall grid',ja:'ライブラリの種類 新しいライブラリ 従来のライブラリ マルチトラック 無限ウォール 一覧'}},
  {scope:'general',key:'barColor',label:{zh:'顶部栏颜色',en:'Top bar colour',ja:'トップバーの色'}},
  {scope:'general',key:'glassColor',label:{zh:'玻璃面板颜色',en:'Glass panel colour',ja:'すりガラスの色'}},
  {scope:'general',key:'goldColor',label:{zh:'点缀色',en:'Detail colour',ja:'装飾色'}},
