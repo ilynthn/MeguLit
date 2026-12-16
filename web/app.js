@@ -48,6 +48,7 @@ import {bindHelp} from './tutorial-help.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
 import {toolsPageHTML,mountTools} from './tools-page.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
+import {setRelayQuotaSpent,watchQuotaNote} from './relay-quota-note.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
 import {maybeFirstRun} from './first-run.js';
@@ -157,7 +158,6 @@ import {pageNav} from './page-nav.js';
 import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings} from './page-veils.js';
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
-import {QUOTA_WORDS} from './rate-limit.js';
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
@@ -288,18 +288,16 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
-const studyPage=page=>['learning','history','statistics'].includes(page);
 async function changeLearningMode(enabled){
- if(launchInFlight)return;
+ /* only a game that is really starting holds the switch; the launch picker is modal and, once closed, its choice ends a task
+    later (the close event), so a press in that gap must still count (2026-12-16) */
+ if(gameStarting)return;
  try{
   if(route==='settings')await flushSettings();
   model.launchDefaults=await api('learning_mode',{enabled});
   showLearningMode(model.launchDefaults,locale);
   readerNotice('');
   if(enabled)openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
-  if(!enabled&&studyPage(route))await navigate('library');
-  else if(route!=='settings')await renderRoute();
-  moveTabInk();
  }catch(error){
   toast(launchReason(error.message||error,locale)||errorMessage(error));
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
@@ -311,8 +309,8 @@ function shell(){
     <header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div>
     <img class="brand-logo" src="assets/megulit-logo.svg" alt="MeguLit" width="3424" height="1452" draggable="false">
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
-    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
-    <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
+    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'帮助',ja:'ヘルプ',en:'Help'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
+    <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><div class="grimoire-glow" aria-hidden="true"></div><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
   mountLearningMode({host:document.querySelector('.titlebar-end'),state:model.launchDefaults,locale,change:changeLearningMode});
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
@@ -332,8 +330,8 @@ function shell(){
   /* 2026-12-12 申请适配: the game page's 还没适配 line and the reader's calibration timeout (service event adaptation-request) open 反馈 → 游戏适配 with the game filled in */
   if(!window.__megulitAdaptListen){window.__megulitAdaptListen=true;addEventListener('megulit-adaptation-request',event=>{const g=event.detail||{};/* from the reader the main window may be hidden behind the game (hide_home): bring it up first, as the reader notice does */if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});/* 已申请 is remembered only once the request was really sent */openGuide({api,locale,esc,toast,version:VERSION,tab:'game',prefill:g.title||'',onSent:()=>{if(g.gameId)try{const all=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}');all[g.gameId]=Date.now();localStorage.setItem('megulit-adapt-requested',JSON.stringify(all));}catch{}}});});
    const cb=window.__TAURI_INTERNALS__?.transformCallback(response=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:response?.payload||{}})));if(cb!==undefined)invoke('plugin:event|listen',{event:'adaptation-request',target:{kind:'Any'},handler:cb}).catch(()=>{});}
-  /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads; the top-bar entry carries a progress ring while something runs */
-  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});}
+  /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads. 2026-12-16 no top-bar icon: it opens from the bottom centre (the library status bar, elsewhere a pill while something runs) */
+  import('./downloads-panel.js').then(m=>{m.mountDownloadsDock({api,invoke,locale,games:()=>model?.games||[],onFindSource:title=>{search=title;navigate('library');setTimeout(()=>document.querySelector('#game-search')?.dispatchEvent(new Event('input',{bubbles:true})),0);},onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
@@ -346,6 +344,7 @@ function shell(){
   document.querySelectorAll('[data-resize]').forEach(handle=>handle.addEventListener('mousedown',event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();
    invoke('window_action',{action:'resize_'+handle.dataset.resize}).catch(error=>toast(errorMessage(error)));}));
   {const logo=document.querySelector('.titlebar .brand-logo'),hist=document.querySelector('.titlebar .nav-history');if(logo&&hist)logo.after(hist);}
+  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
   bindTopProfile();
   bindDrag();
   moveTabInk();
@@ -427,7 +426,7 @@ function homeContext(){const hour=new Date().getHours();
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeTVSignature(model)+locale+ctx.greeting+model.launchDefaults?.learningMode;
+  const signature=homeTVSignature(model)+locale+ctx.greeting;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   renderHomeTV(main,ctx);
@@ -444,7 +443,7 @@ function attachGameActions(main){
   main.querySelectorAll('[data-edit]').forEach(button=>button.addEventListener('click',()=>editGame(button.dataset.edit)));
   main.querySelectorAll('[data-launch]').forEach(button=>button.addEventListener('click',()=>startGame(button.dataset.launch,button)));
 }
-let launchInFlight=false,pendingHomeGame='';
+let launchInFlight=false,gameStarting=false,pendingHomeGame='';
 const playHomeMotion=createHomeMotion({frame:()=>document.querySelector('.app-frame'),reduced:()=>matchMedia('(prefers-reduced-motion:reduce)').matches});
 /* 2026-11-13 launch plate (user pick F1): while a launch runs the button says so and its foot line sweeps */
 const LAUNCHING={zh:'启动中…',ja:'起動中…',en:'Starting…'};
@@ -475,7 +474,7 @@ async function startGame(id,button,force=false,retryChoice=null){
  }
  if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
- launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
+ gameStarting=true;launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
  let started=false,failed=false;
  try{
   if(choice.mode==='learn'){
@@ -511,7 +510,7 @@ async function startGame(id,button,force=false,retryChoice=null){
    choose.onclick=()=>{dialog.close();japaneseRestore({id,title:model.games.find(game=>game.id===id)?.title,onChanged:async()=>{model=await api('home');renderRoute();}});};
    dialog.querySelector('.dialog-actions').append(choose);
   }
- }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}}
+ }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}gameStarting=false;}
 }
 
 const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
@@ -759,7 +758,7 @@ const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(mode
 const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
@@ -1221,7 +1220,7 @@ function editGame(id){
     none.innerHTML=`<span class="exe-card-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20"/></svg></span><span class="exe-card-text"><strong></strong><small></small></span>`;
     none.querySelector('strong').textContent=nw[0];none.querySelector('small').textContent=nw[1];
     storage.after(none);
-    none.onclick=()=>{dialog.close();document.querySelector('[data-top-downloads]')?.click();};
+    none.onclick=()=>{dialog.close();import('./downloads-panel.js').then(m=>m.showDownloads());};
   }
   const exeInput=dialog.querySelector('#game-exe'),titleInput=dialog.querySelector('#game-title');
   const showExe=()=>{const value=exeInput.value.trim(),parts=value.split(/[\\/]+/).filter(Boolean),card=dialog.querySelector('#pick-exe');card.classList.toggle('picked',
@@ -1697,8 +1696,10 @@ async function renderRouteNow(){
    targets.forEach(el=>el.style.pointerEvents='none');await Promise.race([Promise.all(targets.map(el=>el.animate([{opacity:1},{opacity:0}],{duration:200,easing:'cubic-bezier(.4,0,1,1)',
    fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');main.dataset.route=route;
    if(route!=='home'){stopShelf();stopShelf=()=>{};main.onscroll=null;if(route==='game'){const g=model.games.find(x=>x.id===selectedGameId);paintGlow(g?.cover||'');
+   }else if(route==='library'){/* 店主 12-16：库也要首页的动态光晕当背景装饰，颜色取最近玩的封面三色；画在 .stage-cover 那层，压在「最近」「全部」和左栏下面、自定义背景上面，不再从顶栏漏到内容上 */const g=model.games.filter(x=>x.lastPlayedAt&&x.cover).sort((a,b)=>b.lastPlayedAt-a.lastPlayedAt)[0];paintGlow(g?.cover||'','.stage-cover>.grimoire-glow');
    }else stopGlow();main.closest('.workspace')?.classList.remove('home-fade','fade-off');}if(route!=='library'){stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
-   main.classList.remove('searching','field-page','field-list','field-selecting','field-single');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');
+   if(main.querySelector('#library-results.lib-manage'))manageUI.dispose();
+   main.classList.remove('searching','field-page','field-list','field-selecting','field-single','field-manage','lm-side-off');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');
    if(route!=='learning'&&route!=='statistics')main.classList.remove('review-page');if(route!=='learning'&&route!=='statistics')delete main.dataset.page;main.scrollTop=0;
   const showFailure=error=>{
    if(token!==pageToken)return;window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);main.innerHTML=empty(text.loadingFailed,'refresh');
@@ -1732,7 +1733,7 @@ async function renderRouteNow(){
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
-     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,learningMode:model.launchDefaults?.learningMode!==false,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
      },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1774,13 +1775,13 @@ window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(
    the library tab is named for both, and the bookshelf's own route without a sub-page lands in the library on 书. The bookshelf's import
    (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
 const libraryMerged=()=>libraryView()==='manage';
-const libraryTabLabel={zh:'作品库',en:'Library',ja:'ライブラリ'};
+const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
 const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());
-async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='learning'&&tab==='growth'){next='profile';tab='';profileFocus='growth';}if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='learning'&&tab==='growth'){next='profile';tab='';profileFocus='growth';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
@@ -1818,11 +1819,11 @@ async function start(){
      const timer=setInterval(async()=>{if(showingRequired||updateIsRequired())return;try{const policy=await api('update_required_status');if(!policy)return;showingRequired=true;
       await checkForUpdates({api,invoke,version:VERSION,toast,requiredPolicy:policy});
      }catch{}finally{showingRequired=false;}},3000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
-     /* 2026-11-29 the relay's free daily quota is spent (Cloudflare 1027): one line at the top until 08:00 Beijing time;
-        the service process (services/relay-gate.cjs) already holds every relay call until then */
-     const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}let el=document.getElementById('relay-quota-note');
-      if(!q){el?.remove();return;}if(el)return;el=document.createElement('div');el.id='relay-quota-note';el.setAttribute('role','status');el.textContent=QUOTA_WORDS[locale]||QUOTA_WORDS.zh;
-      el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483000;pointer-events:none;font:12px/1.7 system-ui,sans-serif;padding:2px 12px;border-radius:10px;background:rgba(173,21,57,.92);color:#fff;white-space:nowrap';document.body.append(el);},5000);
+     /* 2026-11-29 the relay's free daily quota is spent (Cloudflare 1027); the service process (services/relay-gate.cjs)
+        holds every relay call until 08:00 Beijing time. 店主 12-16：顶栏不挂提示，只在社区、个人主页、关于赞助区说一声（web/relay-quota-note.js） */
+     const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}setRelayQuotaSpent(!!q,locale);},5000);watchQuotaNote(document.getElementById('main'));
+     document.addEventListener('click',event=>{if(!event.target.closest?.('[data-quota-support]'))return;navigate('about');
+      const seek=(n=0)=>{const sec=document.querySelector('.ab-support');if(sec)sec.scrollIntoView({block:'start',behavior:'smooth'});else if(n<20)setTimeout(()=>seek(n+1),100);};seek();});
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
     }
     await renderRoute();bootEntrance();
@@ -1871,7 +1872,6 @@ async function jpAutoLine(status,id,refresh,request=api,isCurrent=()=>true,onRea
 }
 /* one notice per automatic switch, with an undo action; checked at start, on focus and every minute */
 async function jpAutoNotices(){
- if(model?.launchDefaults?.learningMode===false)return;
  let list=[];try{list=await api('jp_auto_notices');}catch{return;}
  const w=jpAutoWords[locale]||jpAutoWords.zh;
  for(const n of list){const el=document.createElement('div');el.className='jp-auto-notice';el.setAttribute('role','status');

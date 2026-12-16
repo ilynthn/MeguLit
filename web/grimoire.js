@@ -66,9 +66,11 @@ function syncGlow(){
  }
  if(run)glow.blobs.forEach(pulse);
 }
-export function paintGlow(cover){
- const layer=document.querySelector('.grimoire-glow');if(!layer)return;
+/* where：画在哪一层。默认是顶栏里那层（首页、详情页）；库传 .stage-cover 里那层，压在内容底下、自定义背景之上 */
+export function paintGlow(cover,where='.grimoire-glow'){
+ const layer=document.querySelector(where);if(!layer)return;
  if(layer!==glow.layer){
+  glow.layer?.classList.remove('ready');
   for(const motion of glow.motions.values())motion.cancel();
   glow.motions.clear();glow.blobs=[];glow.layer=layer;glow.cover=null;glow.paintedCover=null;
  }

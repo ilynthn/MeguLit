@@ -7,6 +7,38 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-refresh-'));process.env
 const store=require('../services/store.cjs'),{GameEnrichment}=require('../services/game-enrichment.cjs');
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 
+test('热修：一批作品补全只通知作品库重画一次，单独刷新立即可见',async t=>{
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-enrichment-batch-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const db=store.openStore(work),ids=['a','b','c'],paints=[];
+ try{
+  const add=db.prepare("INSERT INTO games(id,title,executable,source,original) VALUES(?,?,?,'folder',?)");
+  ids.forEach((id,i)=>add.run(id,id,path.join(work,id+'.exe'),JSON.stringify({vndbManual:'v'+(i+1)})));
+ }finally{db.close();}
+ const meta=new GameEnrichment(work,event=>{
+  if(event!=='library-updated')return;
+  const db=store.openStore(work);
+  try{paints.push(db.prepare("SELECT id FROM games WHERE cover<>'' ORDER BY id").all().map(row=>row.id));}
+  finally{db.close();}
+ },async(url,req)=>{
+  if(url.endsWith('/kana/vn')){
+   const id=JSON.parse(req.body).filters[2];
+   return Response.json({results:[{id,title:id,image:{url:'https://example.invalid/'+id+'.jpg'}}]});
+  }
+  if(url.endsWith('.jpg'))return new Response(Buffer.from([255,216,255,224]));
+  return Response.json({results:[]});
+ });
+ meta.synopses.get=async()=>null;t.after(()=>meta.stop());
+ meta.queue.push(...ids,'missing');
+ await meta.pump();
+ assert.deepEqual(paints,[ids]);
+ meta.queue.push(...ids);
+ await meta.pump();
+ assert.equal(paints.length,1,'缓存命中且标题没变，不重画');
+ await meta.ensure('a','zh',true);
+ assert.deepEqual(paints,[ids,ids]);
+});
+
 for(const corrected of [false,true])test('two detail languages keep the right work when corrected='+corrected,async t=>{
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-detail-langs-'));
  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));

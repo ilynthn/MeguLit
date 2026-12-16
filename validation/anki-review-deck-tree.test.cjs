@@ -109,6 +109,15 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  await ev("document.querySelector('#review-content [data-study-settings]>summary').click()");
  await until("document.querySelector('#review-content [data-new]')?.value==='10'",'the limits load in the fold');
  assert.ok(await ev("!!document.querySelector('#review-content .anki-home [data-start]')"),'the fold opens inside the deck view, not on a page of its own');
+ /* 小窗口展开学习设置后，牌组首页要能从标题滚到最后一行，答题卡仍用自己的滚动区 */
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:1280,height:600,deviceScaleFactor:1,mobile:false});
+ const scroll=await ev(`(() => {const area=document.querySelector('#review-content'),card=area.querySelector('.anki-home');
+  const top=card.getBoundingClientRect().top>=area.getBoundingClientRect().top;
+  area.scrollTo({top:area.scrollHeight,behavior:'instant'});
+  return {moved:area.scrollTop>0,top,bottom:card.getBoundingClientRect().bottom<=area.getBoundingClientRect().bottom+1,
+   overflow:getComputedStyle(area).overflowY};})()`);
+ assert.deepEqual(scroll,{moved:true,top:true,bottom:true,overflow:'auto'});
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
  await ev("document.querySelector('#review-content [data-step=\"new\"][data-d=\"1\"]').click()");
  await until("__ctrl.calls.some(c=>c.action==='anki_deck_limits')",'the change is saved to Anki');
  assert.deepEqual(await ev("JSON.stringify(__ctrl.calls.filter(c=>c.action==='anki_deck_limits').map(c=>[c.deck,c.newPerDay,c.revPerDay]))").then(JSON.parse),[['eggrolls-JLPT10k-v3::4-N1',15,200]]);

@@ -10,7 +10,7 @@
   function resetGuard() { guardText = ''; guardAsked = false; guardHeld = null; for (const t of guardTimers) clearTimeout(t); guardTimers = []; }
   bridge.refresh = () => { bridge.cardinalPair?.refresh();bridge.choiceOverlay?.refresh();resetGuard();if(bridge.refreshPageTranslations?.())return;bridge.current = ''; bridge.serial++; clearTimeout(bridge.timer); schedule(); };
   bridge.sourceText = '';
-  let row, output, parent;
+  let row, output, parent, translatedLine = '';
   let translationVisible = true;
   bridge.isTranslationVisible = () => translationVisible;
   bridge.setTranslationVisible = value => {
@@ -81,6 +81,7 @@
   };
   function setText(text, error = false, animate = false, context=null) {
     if (!output) return;
+    translatedLine = bridge.current;
     bridge.markTranslationSource(output,context);
     const was = output.dataset.state === 'ready' ? [...output.textContent] : [];
     output.dataset.state = error ? 'error' : 'ready';
@@ -175,7 +176,7 @@
     if (text !== bridge.sourceText) { bridge.sourceText = text; bridge.onSourceText?.(text); }
     if (bridge.studyLine) { showAssist(sentence,text); return; }
     if (!enabled || !translationVisible || !text || text === bridge.current) { lineAsked(text); skip(!enabled ? 'translation off' : !translationVisible ? 'translation hidden' : !text ? 'empty line' : 'already asked', text); return; }
-    const growing = grown(bridge.current, text) && output.dataset.state === 'ready' && !!output.textContent;
+    const growing = keepsTranslation(text);
     bridge.current = text;
     const id = ++bridge.serial;
     bridge.lastTranslationError = '';
@@ -190,6 +191,9 @@
     }
     lineAsked(text);
   }
+  function keepsTranslation(text) {
+    return output?.isConnected && output.dataset.state === 'ready' && !!output.textContent && grown(translatedLine, text);
+  }
   function schedule() {
     if(bridge.pageTranslationActive?.())return;
     // Source masking is local and latency-sensitive; translation keeps its debounce.
@@ -203,11 +207,23 @@
       return;
     }
     guard(text); try { pageGuard(); } catch {}
+    // Invalidate the old request on the visible change, before the 220 ms
+    // debounce. The displayed prefix can outlive several cancelled requests.
+    const keep = keepsTranslation(text);
+    if (bridge.current && text !== bridge.current) {
+      bridge.serial++;
+      bridge.current = '';
+    }
     /* the translation row and its room exist from the first frame of the line, not 220 ms later */
     if(sentence&&text&&enabled&&translationVisible&&!output?.isConnected&&ensureRow(sentence))reserve(text);
-    /* 2026-11-13 (STEINS;GATE: each new line showed the previous line's translation for ~250 ms): the translation is
-       requested after a 220 ms debounce, so the old one goes the moment the source line changes */
-    if(output&&text&&text!==bridge.current&&enabled&&translationVisible&&output.dataset.state!=='pending'&&!(output.dataset.state==='ready'&&grown(bridge.current,text))){reserve(text);window.MeguLitTypewriter?.stop(output);output.replaceChildren();bridge.markTranslationSource(output,null);output.dataset.state='pending';}
+    if (output && enabled && translationVisible && !keep && (!text || text !== bridge.current) &&
+        (output.dataset.state !== 'pending' || !text && output.textContent)) {
+      if (text) reserve(text);
+      window.MeguLitTypewriter?.stop(output);
+      output.replaceChildren();
+      bridge.markTranslationSource(output,null);
+      output.dataset.state = 'pending';
+    }
     clearTimeout(bridge.timer);
     bridge.timer = setTimeout(read, 220);
   }

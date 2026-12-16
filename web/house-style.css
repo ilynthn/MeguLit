@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-16 (owner, on 1.4.44: 「不少界面都有问题，好好学习我们的作品库设计风格和 steam 的优秀设计」) the pages around the library are
+   brought onto the library's own language (web/library-manage.css, web/library-filters.css) instead of each page's older layer:
+   - a page is one surface from edge to edge: the library's ground, with the user's wallpaper only glowing through; no floating dark
+     slab inside a margin, no box inside a box. Settings is the library's two columns: a full-height side plate with one hairline;
+   - type keeps app.css's scale only: notes 12/20, body 14/24, subheads 17/28, titles 22/32 (figures 30/40);
+   - secondary text is --mgc-ink-2 / --mgc-ink-3 at full strength, never a half-transparent ink;
+   - a button is the library's glass pill, 32 high with 14px words (primaries 36); fields and drop-downs are the library's search
+     field: 8px corners, 36 high, a 6% ink fill and a hairline;
+   - side lists are the library's list: 32 rows of 14px, the current one gold on a 14% gold wash; group heads 12px/600 ink-3.
+   Home keeps its own showcase, the library and the work / book detail pages are not touched, the learning and community pages
+   belong to their own sheet. One root of eighteen ids sits above the older layers (grid-pages.css sixteen, subtabs.css fifteen). */
+:root{
+ --hs-ground:color-mix(in srgb,var(--mgc-ground,#0f0b0d) 86%,transparent);
+ --hs-plate:color-mix(in srgb,var(--mgc-plate,#191315) 94%,transparent);
+ --hs-card:color-mix(in srgb,var(--mgc-plate,#191315) 72%,transparent);
+ --hs-line:var(--mgc-line-soft,rgba(240,229,218,.07));
+ --hs-field:color-mix(in srgb,var(--mgc-ink,#f0e5da) 6%,transparent);
+ --hs-field-line:color-mix(in srgb,var(--mgc-ink,#f0e5da) 12%,transparent);
+ --hs-gold:var(--g-gold,var(--mgc-gold,#d6a434));
+}
+:root[data-theme=light]{
+ --hs-ground:color-mix(in srgb,var(--mgc-ground) 92%,transparent);
+ --hs-plate:color-mix(in srgb,var(--mgc-plate) 96%,transparent);
+ --hs-card:var(--mgc-plate);
+}
+
+html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#hs8):not(#hs9):not(#hs10):not(#hs11):not(#hs12):not(#hs13):not(#hs14):not(#hs15):not(#hs16):not(#hs17):not(#hs18) body{
+
+/* ---------- one surface per page ---------- */
+& .workspace>.main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]){
+ background:var(--hs-ground)!important;
+ -webkit-backdrop-filter:blur(var(--glass-b,10px)) saturate(1.1);backdrop-filter:blur(var(--glass-b,10px)) saturate(1.1);
+}
+
+/* ---------- settings: the library's two columns ---------- */
+& .workspace>.main[data-route=settings]{padding:0!important}
+& .main[data-route=settings] .settings-layout{
+ grid-template-columns:clamp(232px,round(down,17vw,4px),288px) minmax(0,1fr)!important;gap:0!important;padding:0!important;margin:0!important;height:100%;
+}
+& .main[data-route=settings] .settings-layout>:is(.settings-nav,.settings-content){
+ background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;height:100%;max-height:none;box-sizing:border-box;
+}
+& .main[data-route=settings] .settings-layout>.settings-nav{
+ background:var(--hs-plate)!important;box-shadow:inset -1px 0 0 var(--hs-line)!important;padding:0 8px 16px!important;gap:0!important;
+ &::before{content:none!important}
+}
+/* the search sits on the plate, so the rows scroll behind something solid; the field itself keeps its own glass pill and red focus (settings-design.test.cjs) */
+& .main[data-route=settings] .settings-nav .settings-search-bar{
+ position:sticky!important;top:0!important;z-index:3;margin:0 -8px 4px!important;padding:12px 8px 8px!important;background:var(--hs-plate)!important;
+ & input{font-family:inherit!important;font-weight:400!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
+}
+& .main[data-route=settings] .settings-nav .settings-category{border:0!important;margin:0!important}
+& .main[data-route=settings] .settings-nav .settings-category+.settings-category{margin-top:8px!important}
+& .main[data-route=settings] .settings-nav .settings-category>summary{
+ min-height:28px!important;height:28px;padding:0 8px 0 4px!important;border-radius:6px!important;background:none!important;
+ color:var(--mgc-ink-3)!important;font-family:inherit!important;font-weight:600!important;font-size:var(--fs-note)!important;line-height:16px!important;letter-spacing:.04em!important;
+ &:hover{color:var(--mgc-ink)!important}
+}
+& .main[data-route=settings] .settings-nav .settings-category[open]>summary{color:var(--mgc-ink-3)!important}
+& .main[data-route=settings] .settings-nav .settings-category-items{margin:0!important;padding:0!important;border:0!important;gap:0!important}
+& .main[data-route=settings] .settings-nav .settings-category-items>button{
+ height:32px!important;min-height:32px!important;padding:0 8px 0 12px!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;
+ color:var(--mgc-ink)!important;font-family:inherit!important;font-weight:400!important;font-size:var(--fs-body)!important;line-height:20px!important;letter-spacing:0!important;
+ &::before,&::after{content:none!important}
+ &:hover{background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important}
+ &.active{background:color-mix(in srgb,var(--hs-gold) 14%,transparent)!important;color:var(--hs-gold)!important;padding-left:12px!important;font-weight:600!important}
+ &:active{transform:none!important}
+}
+& .main[data-route=settings] .settings-layout>.settings-content{
+ padding:24px 32px 48px!important;scrollbar-gutter:stable;
+ /* the row sizes other settings modules read (unify.css, settings-ingame.css: the hotkey names and notes) follow the scale too */
+ --settings-label-size:var(--fs-body);--settings-help-size:var(--fs-note);
+ /* on a wide window the page stops at the width it had before (about 1440): the slider cells keep their room and the live preview its proportions */
+ & > *,& .sp-preview{max-width:1440px!important}
+}
+/* cards inside a settings page: the library card, 8px corners and one hairline; the big glass sub-panels lose their own blur */
+& .main[data-route=settings] .settings-content :is(.lm-panel,.tr-conn,.sp-preview,.ns-card,.guide-block,.lg-bar){
+ background:var(--hs-card)!important;box-shadow:inset 0 0 0 1px var(--hs-line)!important;border:0!important;border-radius:8px!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+& .main[data-route=settings] .settings-content :is(.model-download,.context-view,.memory-view,.veil-pages,.sc-tile,.sc-nav-row,.sc-stage,.ap-preview,.hb-preview,.ns-row,.pv-mode,.pv-face,.pv-lookcard,.veil-preset,.tr-card){border-radius:8px!important}
+/* the model list's 推荐 / 显存 tags: .lm-badge is also the library cover's corner badge (position:absolute there), so in a
+   settings row it floated to the row's top edge, half cut off; here it is an inline 12px tag in its row */
+& .main[data-route=settings] .settings-content :is(.lm-badge,.lm-fit,.lm-now){position:static!important;padding:0 8px!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
+/* a 高级 fold's title keeps its one line; the note beside it is the part that gives way (it ends in an ellipsis) */
+& .main[data-route=settings] .settings-content .settings-more>summary>.settings-label{flex:none!important;white-space:nowrap}
+/* the page head: title 22, lede 14 */
+& .main[data-route=settings] .settings-content .sc-page-head{padding-bottom:16px!important;margin-bottom:24px!important;border-bottom:1px solid var(--hs-line)!important}
+& .main[data-route=settings] .settings-content .sc-page-title{font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
+& .main[data-route=settings] .settings-content .sc-page-lede{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;color:var(--mgc-ink-2)!important}
+/* group heads: the library's 12px head, not a gold letter-spaced kicker */
+& .main[data-route=settings] .settings-content :is(h3.panel-title,h2.panel-title,.panel>h3:first-child,.sc-title){
+ font-family:inherit!important;font-weight:600!important;font-size:var(--fs-note)!important;line-height:16px!important;letter-spacing:.04em!important;color:var(--mgc-ink-3)!important;text-transform:none!important;
+}
+/* rows: the label 14/600, the line under it 12/20 in ink-2 */
+& .main[data-route=settings] .settings-content :is(.settings-label,div.settings-label,.ns-label){
+ font-size:var(--fs-body)!important;line-height:20px!important;font-weight:600!important;color:var(--mgc-ink)!important;
+}
+& .main[data-route=settings] .settings-content :is(.settings-help,.sc-sub,.ns-help,.sc-group-note,.settings-label small,.settings-label .settings-help){
+ font-size:var(--fs-note)!important;line-height:var(--lh-note)!important;font-weight:400!important;color:var(--mgc-ink-2)!important;
+}
+& .main[data-route=settings] .settings-content .sc-where{font-family:inherit!important;font-weight:600!important;font-size:var(--fs-note)!important;line-height:16px!important;letter-spacing:0!important}
+
+/* ---------- fields and drop-downs in the pages: the library's search field ---------- */
+& .main:is([data-route=settings],[data-route=tools]) :is(.select-trigger,input[type=text],input[type=search],input[type=url],input[type=number],input:not([type]),textarea):not(.ssb-field *):not(.tk-search *):not(.setting-slider *):not(.megulit-color-field *):not([type=range]):not(.switch *){
+ min-height:36px;box-sizing:border-box;border-radius:8px!important;border:1px solid var(--hs-field-line)!important;border-style:solid!important;background:var(--hs-field)!important;box-shadow:none!important;
+ font-size:var(--fs-body)!important;color:var(--mgc-ink)!important;
+}
+& .main:is([data-route=settings],[data-route=tools]) :is(.select-trigger,input,textarea):not([type=range]):focus-visible{border-color:color-mix(in srgb,var(--hs-gold) 55%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--hs-gold) 18%,transparent)!important;outline:0!important}
+& .main:is([data-route=settings],[data-route=tools]) .select-trigger{height:36px!important}
+& .main:is([data-route=settings],[data-route=tools]) textarea{height:auto}
+
+/* ---------- buttons: the library's glass pill, one size ---------- */
+& .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]) :is(button.secondary,.text-button,.guide-chip,.mg-btn,.mg-btn-text,.tk-go,.tk-faq,.lm-btn,.lm-more,.tr-more,.rpk-act,.hb-capsule,.megu-hotkeys-small,.about-update,.daily-refresh):not(.icon-button):not(.mg-btn-icon):not(.switch):not(.select-trigger){
+ min-height:32px!important;height:32px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:var(--lh-note)!important;
+}
+& .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]) :is(button.primary,.mg-btn-primary):not(.titlebar *){
+ min-height:36px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:var(--lh-note)!important;
+}
+
+/* ---------- tools ---------- */
+& .main[data-route=tools] .tk-page{
+ & .tk-head h1{font-size:var(--fs-title)!important;line-height:var(--lh-title)!important;font-weight:600!important}
+ & .tk-lede{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;color:var(--mgc-ink-2)!important}
+ /* 遇到问题: one row of pills, no dark tray under it */
+ & .tk-faqs{background:none!important;box-shadow:none!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:0!important;gap:8px!important}
+ & .tk-faqs-label{font-family:inherit!important;font-weight:600!important;font-size:var(--fs-note)!important;line-height:16px!important;letter-spacing:.04em!important;color:var(--mgc-ink-3)!important;margin-right:4px}
+ & .tk-group-head h2{font-size:var(--fs-sub)!important;line-height:var(--lh-sub)!important;font-weight:600!important}
+ & .tk-group-head p{font-size:var(--fs-note)!important;line-height:var(--lh-note)!important;color:var(--mgc-ink-2)!important}
+ & .tk-card{background:var(--hs-card)!important;box-shadow:inset 0 0 0 1px var(--hs-line)!important;border:0!important;border-radius:8px!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+ & .tk-card h3{font-size:var(--fs-sub)!important;line-height:var(--lh-sub)!important;font-weight:600!important}
+ & .tk-what{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;font-weight:400!important;color:var(--mgc-ink)!important}
+ & .tk-facts :is(dt,dd){font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
+ & .tk-facts dt{color:var(--mgc-ink-3)!important}
+ & .tk-facts dd{color:var(--mgc-ink-2)!important}
+}
+
+/* ---------- history: the day is a 30px figure, the meta lines readable ---------- */
+& .main[data-route=history]{
+ & .history-day>b,& .history-day b:first-child{font-size:var(--fs-display)!important;line-height:var(--lh-display)!important}
+ & .history-day :is(span,small),& .history-session time,& .history-dialogue time{color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important}
+ & .history-session dt,& .history-dialogue dt{font-size:var(--fs-note)!important;color:var(--mgc-ink-3)!important}
+ & .history-session summary{font-size:var(--fs-note)!important;color:var(--mgc-ink-2)!important}
+}
+
+/* ---------- about: cards are the library's plate, labels ink-3 ---------- */
+& .main[data-route=about]{
+ & .ab-plate{background:var(--hs-card)!important;box-shadow:inset 0 0 0 1px var(--hs-line)!important;border-radius:8px!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+ & dt,& .ab-hint,& .ab-sep,& .ab-danger{color:var(--mgc-ink-3)!important}
+ & .seed-homage{font-size:var(--fs-note)!important;color:var(--mgc-ink-3)!important}
+ & .seed-lead dd,& dl dd{color:var(--mgc-ink-2)}
+}
+
+/* ---------- daily: the issue number is the library's round tag ---------- */
+& .main[data-route=daily] :is(.daily-issue,.dl-issue){border-radius:999px!important}
+
+/* ---------- home: the small print stays the showcase's, but nothing under 12px and no caption below AA ---------- */
+& .main[data-route=home]{
+ & :is(.tv-face em,.tv-face small,.tv-month-wd span,.xp-bar .xp-num,.xp-bar .xp-lv,.xp-today small,.xp-today b,.tv-fig small,.tv-more,.tv-lines-edit span,.tv-clock span,.tv-heatlink,.tv-pop-when b,.tv-pop-when span){font-size:var(--fs-note)!important}
+ & :is(.tv-face em,.tv-face small,.tv-month-wd span,.xp-bar .xp-num,.xp-today small){color:var(--mgc-ink-2)!important}
+}
+
+/* ---------- profile without an account: the library's empty state, not a lone card at the top ---------- */
+& .main[data-route=profile] .profile-page-intro{
+ margin:96px auto 0!important;max-width:480px;background:none!important;box-shadow:none!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-align:center;
+ & .settings-help{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;color:var(--mgc-ink-2)!important}
+}
+
+/* ---------- windows: the library's side list and cards inside the sheets ---------- */
+/* 外部网站 / NAS / 网盘: the side entries are list rows, not dashed boxes; corners are the library's 8 */
+& dialog.remote-games-dialog{
+ & .rg-kicker{font-size:var(--fs-note)!important;line-height:16px!important;font-weight:600!important;letter-spacing:.04em!important;color:var(--mgc-ink-3)!important}
+ & .rg-add{min-height:36px!important;height:36px;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;color:var(--mgc-ink)!important;font-size:var(--fs-body)!important;justify-content:flex-start!important}
+ & .rg-add:is(:hover,:focus-visible){background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important}
+ & .rg-manage{border:0!important;background:none!important;box-shadow:none!important;justify-content:flex-start!important;text-align:left!important;font-size:var(--fs-note)!important;color:var(--mgc-ink-2)!important;border-radius:6px!important}
+ & .rg-manage:is(:hover,:focus-visible){background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important;color:var(--mgc-ink)!important}
+ & :is(.rg-source,.rg-dest,.rg-kind,.ag-entry){border-radius:8px!important}
+}
+/* 帮助 / 反馈: the export note is a card with a hairline, not a dashed box */
+& dialog.fb-sheet .fb-export{border:1px solid var(--hs-line)!important;border-radius:8px!important}
+/* 开发中 → The Seed → 教程 and the tutorial on its own: one head size (22, as the tutorial sheet), 8px cards on the type scale */
+& dialog.seed-flow h2:not(.dev-notice-title2){font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
+& dialog .tut-card{border-radius:8px!important;
+ & .tut-card-title{font-size:var(--fs-body)!important}
+ & :is(.tut-card-sum,.tut-card-meta){font-size:var(--fs-note)!important}
+}
+}

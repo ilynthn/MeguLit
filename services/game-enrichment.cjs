@@ -60,20 +60,34 @@ class GameEnrichment{
  }
  stop(){this.closed=true;this.queue.length=0;this.abort.abort();return Promise.allSettled(this.running.values());}
  enqueue(ids,refresh=false){if(this.closed)return;this.refreshIds??=new Set();for(const id of ids){if(refresh)this.refreshIds.add(id);if(!this.queue.includes(id))this.queue.push(id);}if(!this.pumping)this.pump();}
- async pump(){this.pumping=true;try{while(!this.closed&&this.queue.length){const id=this.queue.shift();const refresh=!!this.refreshIds?.delete(id);try{await this.ensure(id,require('./store.cjs').publicPreferences(this.root).language,refresh);}catch{}}}finally{this.pumping=false;}}
+ async pump(){
+  // 主窗收到一次通知就重新取整个作品库。后台队列排空后一起通知，详情页独立发起的请求仍立即通知。
+  this.pumping=true;
+  const changed=new Set();
+  try{
+   while(!this.closed&&this.queue.length){
+    const id=this.queue.shift(),refresh=!!this.refreshIds?.delete(id);
+    try{await this.ensure(id,require('./store.cjs').publicPreferences(this.root).language,refresh,changed);}catch{}
+   }
+  }finally{
+   this.pumping=false;
+   if(!this.closed&&changed.size)this.emit('library-updated',changed.size===1?{id:[...changed][0]}:{ids:[...changed]});
+  }
+ }
  /* A forced refresh asked while a run for the game is still fetching (details opened, then the VNDB entry corrected in the
     edit dialog) runs again once that run ends: the run read the row before the edit, and joining it lost the correction. */
- ensure(id,locale='zh',refresh=false){if(this.closed)return Promise.reject(Error('RUNTIME_STOPPED'));const key=id+':'+locale;
+ ensure(id,locale='zh',refresh=false,changed){if(this.closed)return Promise.reject(Error('RUNTIME_STOPPED'));const key=id+':'+locale;
   if(this.running.has(key)){if(!refresh)return this.running.get(key);this.again??=new Map();let next=this.again.get(key);
-   if(!next){next=this.running.get(key).catch(()=>{}).then(()=>{this.again.delete(key);return this.ensure(id,locale,true);});this.again.set(key,next);}return next;}
+   if(!next){next=this.running.get(key).catch(()=>{}).then(()=>{this.again.delete(key);return this.ensure(id,locale,true,changed);});this.again.set(key,next);}return next;}
   const previous=this.byGame.get(id);
   // All languages share the game's metadata and cover. Re-read them after an earlier language finishes.
-  const run=()=>{if(this.closed)throw Error('RUNTIME_STOPPED');return this.run(id,locale,refresh);};
+  const run=()=>{if(this.closed)throw Error('RUNTIME_STOPPED');return this.run(id,locale,refresh,changed);};
   const job=(previous?previous.catch(()=>{}).then(run):run()).finally(()=>{
    this.running.delete(key);if(this.byGame.get(id)===job)this.byGame.delete(id);
   });
   this.running.set(key,job);this.byGame.set(id,job);return job;}
- async run(id,locale,refresh){const store=require('./store.cjs');let db=store.openStore(this.root),game;try{const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');game={row,original:JSON.parse(row.original||'{}')};}finally{db.close();}
+ async run(id,locale,refresh,changed){const store=require('./store.cjs');let db=store.openStore(this.root),game;try{const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');game={row,original:JSON.parse(row.original||'{}')};}finally{db.close();}
+  const updated=()=>changed?changed.add(id):this.emit('library-updated',{id});
   // A VNDB entry the user set (save_game) wins over every automatic match and is kept outside `library`, which each
   // library scan rewrites. When it differs from the last match, the cover and synopsis follow it like a correction.
   const key=await require('../core/auto-profile.cjs').exeKey(this.root,game.row.executable);
@@ -90,7 +104,7 @@ class GameEnrichment{
   if(!refresh&&Array.isArray(cached?.reviews?.[locale])&&Date.now()-cached.at<86400000&&coverPresent){
    await this.synopses.get({mediaId:game.row.legacy_id??id,titles,vndbId:vnid,appid,lang:locale});
    if(this.closed)throw Error('RUNTIME_STOPPED');
-   if(this.retitle(id,{key,vnid}))this.emit('library-updated',{id});
+   if(this.retitle(id,{key,vnid}))updated();
    return this.result(id,locale,cached);
   }
   // A Steam appid identifies the exact VNDB entry; it also corrects an earlier wrong title match.
@@ -132,7 +146,7 @@ class GameEnrichment{
   if(this.closed)throw Error('RUNTIME_STOPPED');const value={...cached,matchedVnid:vnid,coverKey:coverKey||cached?.coverKey,at:Date.now(),vndb:vn?{rating:Number.isFinite(vn.rating)?vn.rating/10:null,votes:vn.votecount||0,url:`https://vndb.org/${vnid}`}:(corrected?null:cached?.vndb||null),steam:steamScore||cached?.steam||null,critic,reviews:{...cached?.reviews,[locale]:reviews.length?reviews:cached?.reviews?.[locale]||[]}};
   delete value.synopses;delete value.synopsisPolicy;
   // Preserve other games completed while this network request was in flight.
-  const latest=store.readJSON(this.file);latest[id]=value;fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(latest));fs.renameSync(this.file+'.tmp',this.file);this.emit('library-updated',{id});return this.result(id,locale,value);
+  const latest=store.readJSON(this.file);latest[id]=value;fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(latest));fs.renameSync(this.file+'.tmp',this.file);updated();return this.result(id,locale,value);
  }
  /* the library title follows the work once the seed match or the VNDB match is known (core/library-title.cjs): a folder or
     program name, or a scan's name, becomes the work's name; a name the user typed stays. VNDB's name is remembered in

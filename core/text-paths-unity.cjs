@@ -167,9 +167,9 @@ class UnityTextPath{
    return;
   }
   const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls);}
- drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed=0 zh=1'+(c.unityBacklog?' unityBacklog=1':'')+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
+ drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed=0 zh=1'+(c.unityBacklog?' unityBacklog=1':'')+(c.kemcoSprites?' kemcoSprites=1':'')+(c.components?' components='+c.components.join(','):'')+'\n';}
  /* engine-draw: the switches (the plugin never draws MeguLit's text: embed=0 on the wire) */
- drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,...(cfg?.unityBacklog===true?{unityBacklog:true}:{}),kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
+ drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,...(cfg?.unityBacklog===true?{unityBacklog:true}:{}),kemcoSprites:cfg?.kemcoSprites===true,...(cfg?.unityComponents?.length?{components:cfg.unityComponents.slice()}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
  blockSource(message,owner){return this.kemco.block(message,owner);}
  blockIl2CppSource(message,owner){return this.il2cpp?this.il2cpp.block(message,owner):true;}
  stopIl2CppSource(){return this.il2cpp?this.stop():null;}

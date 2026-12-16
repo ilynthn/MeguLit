@@ -49,5 +49,20 @@ export function projectLibraryEntries(model) {
     });
     collections = { ...collections, memberships, series };
   }
+  // 只在同名条目并列时附上发行版，原标题仍可用于搜索。书籍的卷册由书架处理
+  const titles = new Set(), repeated = new Set();
+  for (const game of games) {
+    if (game.isBook) continue;
+    if (titles.has(game.title)) repeated.add(game.title);
+    titles.add(game.title);
+  }
+  if (repeated.size) {
+    const editions = new Map((collections?.memberships || []).map(m => [m.gameId, m.edition]));
+    games.forEach((game, index) => {
+      if (game.isBook || !repeated.has(game.title)) return;
+      const edition = editions.get(game.id) || game.edition;
+      if (edition) games[index] = { ...game, title: game.title + ' · ' + edition, aliases: [...(game.aliases || []), game.title] };
+    });
+  }
   return { model: { ...model, games, collections }, canonicalId, memberIds };
 }

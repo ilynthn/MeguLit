@@ -233,24 +233,21 @@ pub(super) fn apply(row:&mut Line, key:&str, declared:bool, args:Option<&Args>) 
 // arguments and appends the new text after a fast tag. Render the whole
 // statement once so styles, ruby and pause offsets stay in one coordinate
 // system. Never cross a control-flow boundary or reuse a previous voice.
+pub(super) const MAX_DELIVERY:usize=65536;
 pub(super) struct Delivery {
     pub who:String,
     pub text:String,
     pub args:Args,
-    translated:bool,
 }
 
 impl Delivery {
-    pub fn next(previous:Option<Self>,who:&str,text:&str,args:&Args,extend:bool,translated:bool)->Option<Self> {
-        // Partial translations can switch tracks at any Say. Keep the new
-        // fragment without inheriting another track's text, speaker or style.
-        if !extend || previous.as_ref().is_some_and(|p|p.translated!=translated) {
-            let who=if extend {"?"} else {who};
-            return Some(Self {who:who.into(),text:text.into(),args:args.clone(),translated});
+    pub fn next(previous:Option<Self>,who:&str,text:&str,args:&Args,extend:bool)->Option<Self> {
+        if !extend {
+            return Some(Self {who:who.into(),text:text.into(),args:args.clone()});
         }
         let mut combined=previous?;
         // Bound repeated expansion even on malformed or untrusted input.
-        if combined.text.len().saturating_add(text.len())>65536 {return None;}
+        if combined.text.len().saturating_add(text.len())>MAX_DELIVERY {return None;}
         combined.text.push_str("{fast}");
         combined.text.push_str(text);
         combined.args.extend(args.clone());
