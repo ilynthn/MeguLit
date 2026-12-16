@@ -190,6 +190,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 整页插图融入书本模式纸面 | — | t3/reader-paper-illustration | 12-16 | 已合并 #2467 |
 | Codex | 聚合搜索下载队列匹配作品标题与横幅 | — | t3/search-download-art | 12-16 | 已合并 #2468 |
 | Codex | 作品库在详情保留左栏并从主页入口返回，显示完整作者 | — | t3/library-home-entry | 12-16 | 已合并 #2469 |
-| Codex | 新版库首次进入提示与旧版样式设置入口 | — | t3/library-edition-hint | 12-16 | 等 CI #2470 |
+| Codex | 新版库首次进入提示与旧版样式设置入口 | — | t3/library-edition-hint | 12-16 | 已合并 #2470 |
 | Codex | 新版库半透明侧栏、主页入口与游戏小说漫画并发配图搜索 | — | t3/library-search-surface | 12-16 | 等 CI #2471 |
 | Codex | 从首页卡牌跳转时根据库版本定位游戏，兼容已有筛选 | — | t3/home-card-library-selection | 12-16 | 已合并 #2472 |
