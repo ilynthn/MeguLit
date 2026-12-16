@@ -7,7 +7,7 @@
    - every Settings page keeps the type scale: page title 22, row label 14, the line under it 12, group heads 12;
    - captions (row help, tool facts, About's labels) read at 4.5:1 on the page ground over the default-dimmed wallpaper;
    - buttons in Settings and Tools are one glass pill: 32 high, 14px words, a solid line (disabled too, never dashed);
-   - a chosen segment is the warm glass pill, not a solid crimson block;
+   - a chosen segment uses the translucent minor navigation pill or the regular glass gradient;
    - Tools and Settings scroll with the wheel. */
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
@@ -60,7 +60,10 @@ test('settings, tools and about follow the library: two flush columns, one type 
   const page=await evaluate(`(()=>{for(const a of document.getAnimations()){try{a.finish();}catch{}}const vis=e=>e.getClientRects().length&&e.offsetWidth&&!e.closest('.sp-preview,.sc-stage,.ap-preview,.hb-preview,.guide-body,details:not([open])');const c=document.querySelector('.settings-content');
    const sizes=sel=>[...new Set([...c.querySelectorAll(sel)].filter(vis).map(e=>getComputedStyle(e).fontSize))];
    const help=[...c.querySelectorAll('.settings-help,.sc-sub')].filter(vis).filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).slice(0,6).map(e=>({t:e.textContent.trim().slice(0,12),c:getComputedStyle(e).color,o:(()=>{let o=1;for(let n=e;n;n=n.parentElement)o*=+getComputedStyle(n).opacity;return o;})()}));
-   const seg=[...c.querySelectorAll('.segmented')].filter(vis).map(s=>{const on=[...s.children].find(k=>k.matches('.active,.on,[aria-pressed=true],[aria-checked=true]')||k.querySelector?.('input:checked'));return on&&{t:on.textContent.trim(),img:getComputedStyle(on).backgroundImage,bg:getComputedStyle(on).backgroundColor};}).filter(Boolean);
+   const seg=[...c.querySelectorAll('.segmented')].filter(vis).map(s=>{const on=[...s.children].find(k=>k.matches('.active,.on,[aria-pressed=true],[aria-checked=true]')||k.querySelector?.('input:checked'));if(!on)return null;
+    const style=getComputedStyle(on);
+    return {t:on.textContent.trim(),minor:s.matches('.mg-subnav-track.is-minor'),scale:s.closest('.ui-scale-row')!==null,
+     img:style.backgroundImage,bg:style.backgroundColor,radius:style.borderRadius,weight:style.fontWeight};}).filter(Boolean);
    return {title:sizes('.sc-page-title'),label:sizes('.settings-label'),help:sizes('.settings-help'),head:sizes('h3.panel-title,.sc-title'),help2:help,seg};})()`);
   type[section]=page;captions.push(...page.help2.map(h=>({...h,section})));segments.push(...page.seg.map(s=>({...s,section})));
   buttons.push(...(await pills('.settings-content')).map(b=>({...b,t:section+' '+b.t})));
@@ -75,8 +78,16 @@ test('settings, tools and about follow the library: two flush columns, one type 
  for(const h of captions){const c=rgb(h.c);const r=ratio(over(c.c,c.a*h.o,settingsBg),settingsBg);assert.ok(r>=4.5,`${h.section} 「${h.t}」 reads: ${r.toFixed(2)} (${h.c})`);}
  assert.ok(captions.length>=10,'captions were measured');
  checkPills(buttons,'settings');assert.ok(buttons.length>=8,'settings buttons were measured');
- assert.ok(segments.length>=1,'a segmented control was measured');
- for(const s of segments)assert.match(s.img,/gradient/,`${s.section} 「${s.t}」 is the warm glass pill, not a solid block: ${s.bg} ${s.img}`);
+ assert.ok(segments.some(s=>s.scale&&s.minor),'the interface size selector uses the shared minor navigation');
+ for(const s of segments){
+  const label=`${s.section} 「${s.t}」`;
+  if(!s.minor){assert.match(s.img,/gradient/,`${label} uses the glass gradient`);continue;}
+  assert.equal(s.img,'none',`${label} has no gradient overlay`);
+  const color=rgb(s.bg);
+  assert.ok(color&&Math.abs(color.a-.11)<.005,`${label} has the selected navigation tint: ${s.bg}`);
+  assert.equal(s.radius,'999px',`${label} keeps the pill shape`);
+  assert.equal(s.weight,'600',`${label} emphasizes the selection`);
+ }
  /* the local model list's 推荐 tag sits after the model's name in its own row (it used to float to the top edge of the row, cut off) */
  await evaluate(`(()=>{document.querySelector('.settings-nav [data-section=translation]').click();return 1;})()`);await sleep(700);
  const tag=await evaluate(`(()=>{const host=document.querySelector('.settings-content .lm-row')?.parentElement||document.querySelector('.settings-content');const row=document.createElement('div');row.className='lm-row';
