@@ -157,7 +157,7 @@ import {pageNav} from './page-nav.js';
 import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings} from './page-veils.js';
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
-import {QUOTA_WORDS} from './rate-limit.js';
+import {QUOTA_WORDS,QUOTA_SHORT} from './rate-limit.js';
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
@@ -326,7 +326,7 @@ function shell(){
   if(!window.__megulitAdaptListen){window.__megulitAdaptListen=true;addEventListener('megulit-adaptation-request',event=>{const g=event.detail||{};/* from the reader the main window may be hidden behind the game (hide_home): bring it up first, as the reader notice does */if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});/* 已申请 is remembered only once the request was really sent */openGuide({api,locale,esc,toast,version:VERSION,tab:'game',prefill:g.title||'',onSent:()=>{if(g.gameId)try{const all=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}');all[g.gameId]=Date.now();localStorage.setItem('megulit-adapt-requested',JSON.stringify(all));}catch{}}});});
    const cb=window.__TAURI_INTERNALS__?.transformCallback(response=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:response?.payload||{}})));if(cb!==undefined)invoke('plugin:event|listen',{event:'adaptation-request',target:{kind:'Any'},handler:cb}).catch(()=>{});}
   /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads; the top-bar entry carries a progress ring while something runs */
-  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});}
+  /* 右上角的下载入口去掉（店主 12-16）：下载统一从作品库底栏的「管理下载」进 */
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
@@ -1821,7 +1821,10 @@ async function start(){
         the service process (services/relay-gate.cjs) already holds every relay call until then */
      const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}let el=document.getElementById('relay-quota-note');
       if(!q){el?.remove();return;}if(el)return;el=document.createElement('div');el.id='relay-quota-note';el.setAttribute('role','status');el.textContent=QUOTA_WORDS[locale]||QUOTA_WORDS.zh;
-      el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483000;pointer-events:none;font:12px/1.7 system-ui,sans-serif;padding:2px 12px;border-radius:10px;background:rgba(173,21,57,.92);color:#fff;white-space:nowrap';document.body.append(el);},5000);
+      el.title=el.textContent;el.textContent=(QUOTA_SHORT[locale]||QUOTA_SHORT.zh);
+      /* 店主 12-16：额度用完不是故障，别用红底吓人；一枚安静的小提示，悬停看完整说明 */
+      el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483000;font:12px/20px var(--nav-sans,system-ui,sans-serif);padding:0 10px;border-radius:999px;background:rgba(240,229,218,.06);box-shadow:inset 0 0 0 1px rgba(240,229,218,.10);color:rgba(240,229,218,.62);white-space:nowrap;display:inline-flex;align-items:center;gap:6px';
+      const dot=document.createElement('i');dot.setAttribute('aria-hidden','true');dot.style.cssText='width:6px;height:6px;border-radius:50%;background:#d9a25a;opacity:.8';el.prepend(dot);document.body.append(el);},5000);
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
     }
     await renderRoute();bootEntrance();

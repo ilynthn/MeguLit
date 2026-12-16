@@ -83,18 +83,18 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
     return { two:util.bottom<=main.top+1 && brand.top>=0 && brand.bottom<=util.bottom+1 && brand.right<=first.left+1 && history.top>=brand.bottom-1 && history.left<=logo.left, fits:history.right<=main.left && end.right<=innerWidth &&
       r('.top-me').right<=actions.left+1 && actions.right<=innerWidth+1, aligned:Math.abs(center-ink.x)<2 };})()`;
   /* 学习模式开关在第一行右侧：下载之后、个人主页之前，和文字入口同一行；顶栏里每段字都只占一行（不换行、不挤掉窗口按钮） */
-  const rowOne = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),util=r('.top-tabs-util'),lm=r('.titlebar .learning-mode'),me=r('.top-me'),dl=r('.dl-entry'),actions=r('.window-actions');
+  const rowOne = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),util=r('.top-tabs-util'),lm=r('.titlebar .learning-mode'),me=r('.top-me'),actions=r('.window-actions'),noDl=!document.querySelector('.titlebar .dl-entry, .titlebar [data-top-downloads]'),last=[...document.querySelectorAll('.top-tabs-util .top-tab')].filter(b=>b.offsetParent).pop().getBoundingClientRect();
       const texts=[],walk=document.createTreeWalker(document.querySelector('.titlebar'),NodeFilter.SHOW_TEXT);
       while(walk.nextNode()){const n=walk.currentNode;if(n.textContent.trim()&&n.parentElement.offsetParent)texts.push(n);}
       const lines=n=>{const g=document.createRange();g.selectNodeContents(n);return new Set([...g.getClientRects()].filter(x=>x.width).map(x=>Math.round(x.top))).size;};
-      return { learning:lm.top>=util.top-1 && lm.bottom<=util.bottom+1 && lm.left>=dl.right-1 && lm.right<=me.left+1, oneLine:texts.every(n=>lines(n)===1),
+      return { learning:lm.top>=util.top-1 && lm.bottom<=util.bottom+1 && lm.left>=last.right-1 && lm.right<=me.left+1 && noDl, oneLine:texts.every(n=>lines(n)===1),
         buttons:actions.width>=96 && actions.right<=innerWidth+1 };})()`;
   for (const width of [900,1280,1920]) {
     await edge.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-    await until(`document.querySelector('.dl-entry') && innerWidth===${width}`, '窗口宽度和下载入口就绪');
+    await until(`innerWidth===${width}`, '窗口宽度就绪');
     await until(`${navLayout}.aligned && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的星芒到达当前标签');
     assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、「图标 + MeguLit」在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
-    assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
+    assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏没有下载入口（店主 12-16：下载从作品库底栏进），顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
   }
   /* 学习模式开关的文字和圆点随状态变化，历史入口始终可见 */
   const learning = `(()=>{const b=document.querySelector('[data-learning-mode]'),l=b.closest('.learning-mode'),s=getComputedStyle(b,'::before');
@@ -115,6 +115,11 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   await until(`JSON.stringify(${learning})===${JSON.stringify(JSON.stringify(on))}`, '重新打开学习模式，样子和原来一样');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
   await until(libraryCurrent, '回到作品库');
+  /* 店主 12-16：底栏「添加 / 管理下载 / 更多」和顶栏主导航同一套无衬线，不用宋体 */
+  await until("!!document.querySelector('.lm-statusbar .lm-bar-btn span, .lm-statusbar .lm-bar-btn')", '底栏出现');
+  const fonts = await edge.evaluate("(()=>{const f=el=>getComputedStyle(el).fontFamily;const b=document.querySelector('.lm-statusbar .lm-bar-btn');return {bar:f(b.querySelector('span')||b),nav:f(document.querySelector('.top-tabs-main .top-tab span')||document.querySelector('.top-tabs-main .top-tab'))};})()");
+  assert.equal(fonts.bar, fonts.nav, '底栏按钮和顶栏主导航字体相同');
+  assert.doesNotMatch(fonts.bar, /^\s*"?(Sitka|Noto Serif|SimSun|STSong)/, '底栏不是衬线体');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');

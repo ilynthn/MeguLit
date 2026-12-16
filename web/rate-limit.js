@@ -7,6 +7,8 @@ const WORDS={zh:'请求太频繁，{n} 秒后自动重试',ja:'リクエスト�
 /* 2026-11-29 the relay's free daily request quota is spent (Cloudflare error 1027, services/relay-gate.cjs → QUOTA_EXCEEDED):
    it comes back at 00:00 UTC, so the page says when and does not retry by itself */
 export const QUOTA_WORDS={zh:'服务器今日额度已满，北京时间 8 点恢复',ja:'サーバーの本日の利用上限に達しました。日本時間 9 時（北京時間 8 時）に回復します',en:'The server’s daily quota is used up. It comes back at 08:00 Beijing time (00:00 UTC)'};
+/* 顶部常驻的那枚小提示用短句，完整说明放悬停提示里 */
+export const QUOTA_SHORT={zh:'云端今日额度用完 · 8 点恢复',ja:'本日のクラウド枠は終了 · 9 時に回復',en:'Cloud quota used up today · back at 08:00 (UTC+8)'};
 export function isDailyQuota(res){return res?.error==='QUOTA_EXCEEDED'||res?.code==='QUOTA_EXCEEDED'||/(^|[^A-Z_])QUOTA_EXCEEDED\b/.test(String(res?.message||''));}
 export function quotaText(res,locale){return isDailyQuota(res)?QUOTA_WORDS[locale]||QUOTA_WORDS.zh:'';}
 export function isRateLimited(res){return res?.error==='RATE_LIMITED'||/RATE_LIMITED/.test(String(res?.message||''));}
