@@ -135,6 +135,33 @@ function setScope(scope) {
 
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
+const INTRO = 'megulit-library-view-intro';
+let introShown = false;
+
+function showEditionHint(frame, locale, esc) {
+  const settings = frame.querySelector('#library-settings');
+  if (introShown || !settings || !frame.isConnected) return;
+  try { if (localStorage.getItem(INTRO) === '1') return; } catch {}
+  const w = manageWords(locale);
+  const [title, body, open, close] = {
+    zh: ['新版库', '游戏和书现在都在这里。想用旧版？在设置中找到「' + w.viewSetting + '」即可切换。', '打开设置', '关闭提示'],
+    en: ['New library', 'Games and books now share one library. To switch back, choose Classic library under “' + w.viewSetting + '” in Settings.', 'Open settings', 'Dismiss'],
+    ja: ['新しいライブラリ', 'ゲームと本をまとめました。従来の表示に戻すには、設定の「' + w.viewSetting + '」を変更してください。', '設定を開く', '閉じる']
+  }[locale] || [];
+  if (!title) return;
+  const hint = document.createElement('aside');
+  hint.className = 'lm-edition-hint';
+  hint.setAttribute('aria-label', title);
+  hint.innerHTML = `<strong>${esc(title)}</strong><button type="button" class="lm-icon lm-flat" data-edition-close aria-label="${esc(close)}">${svg(ICON.close, 16)}</button>
+    <p>${esc(body)}</p><button type="button" data-edition-settings>${esc(open)}${svg(ICON.right, 16)}</button>`;
+  hint.querySelector('[data-edition-close]').onclick = () => hint.remove();
+  hint.querySelector('[data-edition-settings]').onclick = () => { hint.remove(); settings.click(); };
+  hint.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); hint.remove(); } };
+  // The results are replaced as folders and books arrive. Keep this outside that subtree.
+  frame.append(hint);
+  introShown = true;
+  try { localStorage.setItem(INTRO, '1'); } catch {}
+}
 const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], span: 3, sideHidden: false, sideRecent: false, dynamic: [] };
 /* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
 function restorePreferences() {
@@ -525,6 +552,8 @@ export function createManageView(env) {
     /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host, filterItems);
+    if (showingDetail || query || opened) frame.querySelector('.lm-edition-hint')?.remove();
+    else showEditionHint(frame, locale, esc);
     if (kindMenu) chooseKinds(host, filterItems, kindMenu);
     else if (kindButton) host.querySelector('.lm-scope')?.focus({ preventScroll: true });
     const anchor = again && host.querySelector(again.selector);
@@ -1117,7 +1146,7 @@ export function mountLibraryViewSetting(content, { locale, esc, enhance, current
   /* 一格开关大小的选择，放进「库里显示什么」那组开关的空位（5 个开关 3 栏，第 6 格本来空着），页面不因此变长（settings-pages-apply.test.cjs 限 340px）。
      没有 name：设置表单不存它，选了直接写 megulit-library-edition。data-search-key 让设置搜索找得到它。找不到那组时接在页面最后 */
   const tile = document.createElement('label');
-  tile.className = 'settings-row sc-tile lm-view-tile';
+  tile.className = 'settings-row sc-cell lm-view-tile';
   tile.dataset.block = 'library-view';
   tile.dataset.searchKey = 'libraryEdition';
   tile.title = w.viewHelp;

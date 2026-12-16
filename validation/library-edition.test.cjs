@@ -74,6 +74,15 @@ test('作品库：默认新版且不显示三种显示方式的开关；设置�
   assert.match(await edge.evaluate(led), /^none/, '新版里没有三种显示方式的开关');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows', '新版用自己存的布局');
 
+  const hint = 'document.querySelector(".lm-edition-hint")';
+  assert.ok(await edge.evaluate(`!!${hint} && ${hint}.textContent.includes('旧版') && ${hint}.offsetWidth <= 336`), '第一次进新版库显示小提示');
+  await edge.evaluate(`${hint}.querySelector('[data-edition-close]').click();1`);
+  assert.equal(await edge.evaluate(`!!${hint}`), false, '可以直接关闭');
+  assert.equal(await edge.evaluate("localStorage.getItem('megulit-library-edition')"), null, '关闭不改库样式');
+  await go('home');
+  await go('library');
+  await until("!!document.querySelector('#library-results.lib-manage .lm-main')", '再次进入新版库');
+  assert.equal(await edge.evaluate(`!!${hint}`), false, '离开再进不会重复提示');
   assert.equal(await pick('old'), 'new', '设置里默认选的是新版');
   assert.deepEqual(await edge.evaluate("['megulit-library-edition','megulit-library-view','megulit-library-wall','megulit-library-manage'].map(k=>localStorage.getItem(k))"),
     ['old', 'list', 'off', manage], '只写 megulit-library-edition，两边的旧数据都不动');
@@ -81,11 +90,32 @@ test('作品库：默认新版且不显示三种显示方式的开关；设置�
   await until("document.querySelector('#library-results') && !document.querySelector('#library-results').classList.contains('lib-manage')", '旧版游戏库');
   assert.match(await edge.evaluate(led), /^(?!none).+:list$/, '旧版用回之前存的简单网格，开关回来');
 
+  assert.equal(await edge.evaluate(`!!${hint}`), false, '旧版不显示新版提示');
   assert.equal(await pick('new'), 'old');
   await go('library');
   await until("document.querySelector('#library-results')?.classList.contains('lib-manage')", '切回新版');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows', '新版的状态还在');
   assert.equal(await edge.evaluate("localStorage.getItem('megulit-library-view')"), 'list', '旧版的显示方式也还在');
+
+  assert.equal(await edge.evaluate(`!!${hint}`), false, '切回新版时记住已关闭');
+  await edge.evaluate("localStorage.removeItem('megulit-library-view-intro');location.reload();1");
+  await sleep(500);
+  await until('!!window.__megulitTest', '新配置就绪');
+  await go('library');
+  await until(`!!${hint}`, '首次提示入口');
+  await edge.evaluate(`${hint}.querySelector('[data-edition-settings]').click();1`);
+  await until("!!document.querySelector('.settings-content [data-library-view]')", '提示直达包含样式选择的设置页');
+  assert.equal(await edge.evaluate(`!!${hint}`), false);
+  for (const width of [1440, 1024, 800]) {
+    await edge.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    const layout = await edge.evaluate(`(() => {
+      const tile = document.querySelector('.lm-view-tile'), label = tile.querySelector('.settings-label');
+      const control = tile.querySelector('.select-trigger');
+      return [label.offsetHeight, label.scrollWidth <= label.clientWidth, control.getBoundingClientRect().right <= tile.getBoundingClientRect().right + 1];
+    })()`);
+    assert.ok(layout[0] > 0 && layout[0] <= 24 && layout[1] && layout[2], '库样式名称横排完整，选择器不溢出 ' + width + ' ' + layout);
+  }
+  await edge.send('Emulation.setDeviceMetricsOverride', { width:1440, height:900, deviceScaleFactor:1, mobile:false });
 
   /* 设置搜索：搜到这一项，点结果落到这一格 */
   await go('settings');
