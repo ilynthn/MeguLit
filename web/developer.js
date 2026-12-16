@@ -50,7 +50,8 @@ export function mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent=()=
  const place=(tab='overview')=>{if(!ready)return;/* 作品资料: first in its aside; 动态: its own slot under my review and notes (detail-activity.js) */const slot=tab==='activity'?main.querySelector('[data-dev-slot]'):null,aside=slot||(tab==='overview'?main.querySelector('.detail-aside'):null);if(aside){if(card.parentNode!==aside||aside.firstChild!==card)aside.prepend(card);card.hidden=false;}else{card.remove();}};
  (async()=>{let d=null;try{d=await api('game_developer',{id});}catch{}if(!d||!isCurrent())return;
   const name=d.original||d.name;
-  card.innerHTML=`<header class="dev-card-head">${logoChip(name,d.pid,esc)}<div><small>${esc(t.dev)}</small><b>${esc(name)}</b></div></header><div class="dev-card-body" data-body></div>`;
+  /* the name is already the line over the title (2026-12-16, owner: a name shows once on the page): the card is the logo, the introduction and the links */
+  card.innerHTML=`<header class="dev-card-head" aria-label="${esc(name)}">${logoChip(name,d.pid,esc)}<small>${esc(t.dev)}</small></header><div class="dev-card-body" data-body></div>`;
   fillLogo(card.querySelector('.dev-logo'),api,d.pid);ready=true;place(main.querySelector('.detail-tabs [aria-selected="true"]')?.dataset.detailTab||'overview');
   openPanel({panel:card.querySelector('[data-body]'),pid:d.pid,api,t,esc,toast,locale});})();
  return {place};

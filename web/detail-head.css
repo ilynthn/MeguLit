@@ -30,16 +30,36 @@
   grid-template-rows: auto auto auto 1fr;
   width: min(1352px, 100%);
   margin: 0 auto;
-  padding: 24px 0;
+  padding: 24px 0 8px;
 }
 /* what follows the head on a game's page stands in the same 1352px as the head, so the tabs, the cards and the aside line up
    with its columns on a wide window too */
 .main[data-kids~="dtv-bg"] > :is(.detail-tabs, .game-detail-content, .cn-guide, .detail-warn) { width: min(1352px, 100%); max-width: none; margin-inline: auto !important; box-sizing: border-box; }
-/* a book's page (novel.css): the shelf's page pads its top for the shelf's toolbar and spaces its blocks by 20px; the
-   compact bar takes no room, so the head starts as close under the top bar as on a game's page */
-.novel-page:has(> .nv-body > .nv-detail > .dh) { padding-top: 0; }
-.nv-detail > .dh-sticky + .dh { margin-top: -20px; }
-.nv-detail > .dh ~ .nv-detail-tabs { padding-top: 0; }
+/* a book's page (novel.css): the shelf's page pads its top for the shelf's toolbar and spaces its blocks by 20px; here the
+   compact bar takes no room and the tabs give their own spacing, so the head and the tabs sit as on a game's page */
+.novel-page:has(> .nv-body > .nv-detail > .dh) { padding-top: 0; padding-inline: 0; }
+.nv-book-detail.nv-detail { gap: 0; }
+.nv-book-detail.nv-detail .nv-detail-tabs ~ .nv-detail-layout > .nv-detail-side { padding-top: 0; }
+/* a PDF's or a comic's saved pages: a card in the main column's width above 作品资料's cards; with none saved yet it says nothing */
+.nv-book-detail .nv-detail-layout > .nv-detail-main:has(.nv-saved-pages) { width: calc((min(1352px, 100%) - 11 * 24px) / 12 * 9 + 8 * 24px); max-width: 100%; margin: 0 auto 16px 0; }
+.nv-book-detail .nv-detail-layout > .nv-detail-main:has(> .nv-saved-pages:not([aria-busy="true"]) [data-nv-saved-list]:empty) { display: none; }
+/* one tab bar under the head on every work's page (detail-tabs from detailTabsHTML): it starts right under the head's last line
+   (8px here plus the tabs' own 14px above their words) and the first card 16px under it; detail.css and detail-story.css
+   set the old pages' bars with !important, hence the doubled class */
+.main .dh ~ .detail-tabs.detail-tabs { margin-top: 0 !important; margin-bottom: 16px !important; padding-top: 0 !important; }
+/* the facts card of every work's page: 技术资料 on a game, 出版资料 on a book, one component (details.panel.detail-technical with
+   .detail-info-row rows), set as Switch eShop's details table: the label and the value side by side, a hairline between rows.
+   The old pages styled each card on its own with !important and id-weighted selectors (detail.css, unify.css), hence the html:not(#…) */
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-technical.detail-technical { padding: 16px 20px !important; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-technical.detail-technical > summary { margin: 0 !important; padding: 0 0 8px !important; font: 600 14px/20px var(--g-serif-ja, serif) !important; letter-spacing: .04em !important; color: var(--g-t1, #f3eee9) !important; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row { display: grid !important; grid-template-columns: 88px minmax(0, 1fr) !important; align-items: baseline; gap: 12px !important; margin: 0 !important; padding: 8px 0 !important; border: 0 !important; border-top: 1px solid rgb(255 255 255 / .08) !important; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row > span:first-child { font: 500 12px/16px var(--mgc-ui, inherit) !important; letter-spacing: .04em !important; color: color-mix(in srgb, var(--g-t1, #f3eee9) 56%, transparent) !important; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row > span:last-child { min-width: 0; font: 500 14px/20px var(--mgc-ui, inherit) !important; color: var(--g-t1, #f3eee9) !important; overflow-wrap: anywhere; }
+/* the 游戏社 card stands in the same column as the facts card and is drawn the same: same glass, same padding, its label set
+   like the card's title (game-dialog.css gave it a gold edge of its own) */
+html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card.dev-card { padding: 16px 20px; border-radius: 2px; background: linear-gradient(160deg, rgb(24 24 30 / .66), rgb(14 14 18 / .54)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); }
+html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card-head { margin-bottom: 8px; }
+html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card-head small { font: 600 14px/20px var(--g-serif-ja, serif); letter-spacing: .04em; color: var(--g-t1, #f3eee9); }
 .dh-cover {
   grid-column: 1 / span 2;
   grid-row: 1 / span 4;
@@ -86,6 +106,12 @@
   text-wrap: balance;
 }
 .dh-sub { margin: 0; font: 400 17px/24px var(--g-serif-ja, serif); color: color-mix(in srgb, #fff6ee 74%, transparent); }
+/* the subtitle of a long title (splitTitle in detail-head.js) on its own line, a step down, so the title never breaks mid-name */
+.dh-name-sub { display: block; margin-top: 4px; font: 500 22px/32px var(--g-serif-ja, serif); letter-spacing: .02em; color: color-mix(in srgb, #fff6ee 82%, transparent); }
+/* 上次游玩 / 上次阅读 beside the capsule, Steam's LAST PLAYED: a small label over the date */
+.dh-last { display: grid; gap: 0; margin: 0 8px 0 4px; min-width: 0; }
+.dh-last small { font: 500 12px/16px var(--mgc-ui, inherit); letter-spacing: .08em; color: var(--dh-muted); }
+.dh-last span { font: 500 14px/20px var(--mgc-ui, inherit); font-variant-numeric: tabular-nums; color: var(--g-t1, #f3eee9); white-space: nowrap; }
 .dh-sub:empty { display: none; }
 
 .dh-bar {
@@ -99,7 +125,7 @@
   padding-top: 16px;
 }
 .dh-tags { grid-column: 3 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding-top: 8px; }
-.dh-notes { grid-column: 3 / -1; grid-row: 4; display: grid; gap: 8px; min-width: 0; padding-top: 12px; font-size: 14px; line-height: 20px; color: var(--dh-muted); }
+.dh-notes { grid-column: 3 / -1; grid-row: 4; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding-top: 12px; font-size: 14px; line-height: 20px; color: var(--dh-muted); }
 .dh-tags:empty, .dh-notes:empty { display: none; }
 .dh-actions, .dh-stat-group { display: contents; }
 /* a book's genres and themes (novel-categories.js) as the same pills as a game's */
@@ -120,13 +146,15 @@
 /* the next step (detail-guide.js): one glass card under the launch row, what this copy is and the one button that acts on it */
 .dh-guide {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 24px;
+  gap: 16px;
   margin-top: 4px;
-  padding: 12px 16px;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 4px 4px 16px;
   border: 1px solid var(--dh-line);
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--dh-glass);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
   backdrop-filter: blur(18px) saturate(1.5);
@@ -135,11 +163,15 @@
   text-shadow: none;
 }
 .dh-guide[hidden] { display: none; }
-.dh-guide-text { flex: 1 1 320px; display: grid; gap: 4px; min-width: 0; }
-.dh-guide-text b { font: 600 14px/20px var(--g-serif-ja, serif); color: var(--g-gold, #edb56e); }
-.dh-guide-text p { margin: 0; font: 400 14px/20px var(--mgc-ui, inherit); color: color-mix(in srgb, var(--g-t1, #f3eee9) 78%, transparent); }
-.dh-guide-acts { display: flex; align-items: center; gap: 8px; }
+/* one line, Steam's in-page notice: what this copy is, then why, cut short with … when the line runs out; the button and × end it */
+.dh-guide-text { flex: 1 1 auto; display: flex; align-items: baseline; gap: 12px; min-width: 0; white-space: nowrap; }
+.dh-guide-text b { flex: none; font: 600 14px/20px var(--g-serif-ja, serif); color: var(--g-gold, #edb56e); }
+/* unify.css sets every p of the page to text-wrap: pretty with id-weighted selectors, which brings wrapping back */
+html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-wrap: nowrap; text-overflow: ellipsis; font: 400 14px/20px var(--mgc-ui, inherit); color: color-mix(in srgb, var(--g-t1, #f3eee9) 72%, transparent); }
+.dh-guide-acts { flex: none; display: flex; align-items: center; gap: 4px; }
 .dh-guide-go, .dh-guide-close { height: 36px; padding: 0 16px; border-radius: 999px; font: 500 14px/20px var(--mgc-ui, inherit); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
+.dh-guide-close { display: grid; place-items: center; width: 36px; padding: 0; }
+.dh-guide-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .dh-guide-go { border: 1px solid color-mix(in srgb, #edb56e 42%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--dh-red) 40%, transparent), color-mix(in srgb, var(--dh-red) 14%, transparent)); color: var(--g-t1, #f3eee9); }
 .dh-guide-go:hover { border-color: #edb56e; }
 .dh-guide-close { border: 0; background: none; color: var(--dh-muted); }
@@ -290,10 +322,6 @@
 .dh-stats dd { margin: 0; font: 500 22px/32px var(--g-serif-ja, serif); font-variant-numeric: tabular-nums lining-nums; color: var(--g-t1, #f3eee9); overflow-wrap: anywhere; }
 .dh-stats dd small { margin-left: 4px; font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-stats:empty { display: none; }
-/* a book's facts are words (书系, 插画, 卷数), not counts: they read at the subtitle's size, and the five rows sit 16px apart so
-   the column ends near the cover instead of pushing the tabs down */
-.dh[data-dh-kind="book"] .dh-stats { gap: 16px; }
-.dh-stat-group dd { font: 500 17px/24px var(--g-serif-ja, serif); }
 .dh-progress { display: block; width: 100%; height: 4px; margin-top: 4px; border-radius: 2px; background: color-mix(in srgb, #fff 12%, transparent); overflow: hidden; }
 .dh-progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--dh-red), var(--g-gold, #edb56e)); }
 
@@ -425,7 +453,7 @@
   .dh-notes { grid-row: 7; }
   .dh-cover { grid-row: 1 / span 3; }
   .dh-grid:has(> .dh-stats:not(:empty)) > .dh-title { grid-column: 5 / -1; }
-  .dh-stats, .dh[data-dh-kind="book"] .dh-stats { grid-row: 8; display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 16px 0 0; border-left: 0; }
+  .dh-stats { grid-row: 8; display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 16px 0 0; border-left: 0; }
   .dh-stats dd { font-size: 17px; line-height: 24px; }
 }
 @container dh-sticky (max-width: 640px) { .dh-sticky-work { display: none; } .dh-sticky .dh-icons { margin-left: auto; } }

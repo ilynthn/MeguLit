@@ -240,3 +240,18 @@ test('head: no back button and no blurred layer, the title right under the top, 
     await browser.close();
   }
 });
+
+/* 2026-12-16 (無職転生　- 異世界行ったら本気だす -: the title broke in the middle with a wide gap, its end on a line of its own):
+   a subtitle between dashes or after a colon is set as its own smaller line; a title without one, or whose first part is too
+   short to stand alone (Re：ゼロから…), is left whole */
+test('a long title is set as the title and its subtitle, never broken mid-name', async () => {
+  const { splitTitle, detailHeadHTML } = await import(require('node:url').pathToFileURL(path.join(web, 'detail-head.js')).href);
+  assert.deepEqual(splitTitle('無職転生　- 異世界行ったら本気だす -'), ['無職転生', '異世界行ったら本気だす']);
+  assert.deepEqual(splitTitle('ATRI -My Dear Moments-'), ['ATRI', 'My Dear Moments']);
+  assert.deepEqual(splitTitle('Summer Pockets: Reflection Blue'), ['Summer Pockets', 'Reflection Blue']);
+  for (const whole of ['9-nine-ゆきいろゆきはなゆきのあと', 'WHITE ALBUM2', 'Fate/stay night', 'Re：ゼロから始める異世界生活'])
+    assert.deepEqual(splitTitle(whole), [whole, ''], whole + ' stays whole');
+  const html = detailHeadHTML({ esc: String, locale: 'zh', kind: 'book', cover: '', title: '無職転生　- 異世界行ったら本気だす -', primary: { label: '继续阅读' } });
+  assert.match(html, /<h1 class="dh-name" aria-label="無職転生　- 異世界行ったら本気だす -">無職転生<span class="dh-name-sub">異世界行ったら本気だす<\/span><\/h1>/,
+    'the subtitle is its own line, and the heading still reads the whole title');
+});

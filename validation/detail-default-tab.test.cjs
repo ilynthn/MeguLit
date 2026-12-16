@@ -20,19 +20,19 @@ async function renderGame(tab, { info = {}, engine = '' } = {}) {
     mountDetailDeveloper: () => ({}), mountCnGuide: noop, zeroLatencyLabel: () => '', zeroActivityLabel: () => '', originalLabel: () => '', localeToggleHTML: () => '', bindLocaleToggle: noop, durHTML: () => '',
     launchReason: () => '', receptionMessages: { zh: {} }, requestAnimationFrame: noop, matchMedia: () => ({ matches: true }), mountWords: () => noop, mountActivity: () => noop, activityHTML: () => '',
     workTags: (await import(require('node:url').pathToFileURL(path.join(web, 'library-filters.js')).href)).workTags,
-    detailHeadHTML: head.detailHeadHTML, detailStickyHTML: head.detailStickyHTML, bindDetailHead: () => noop,
+    detailHeadHTML: head.detailHeadHTML, detailStickyHTML: head.detailStickyHTML, detailTabsHTML: head.detailTabsHTML, bindDetailHead: () => noop,
     window: { addEventListener: noop, removeEventListener: noop }, document: {}, Promise };
   vm.createContext(context);
   vm.runInContext(detail.replace(/^import .*;\r?\n/gm, '').replace('export async function renderGamePage', 'async function renderGamePage') + '\nglobalThis.renderActual=renderGamePage;', context, { timeout: 1000 });
-  const game = { id: 'g1', title: 'Sample game', available: true, readingSeconds: 3600, characters: 1200, engine };
+  const game = { id: 'g1', title: 'Sample game', available: true, readingSeconds: 3600, characters: 1200, engine, lastPlayedAt: 1765000000 };
   /* a game with records of every kind: the old page opened these on 动态 */
   const data = { game, info, counts: { sessions: 3 }, words: [{ id: 1 }], sentences: [{ id: 1 }], sessions: [{ id: 1 }, { id: 2 }, { id: 3 }] };
   /* the tab bar is written with the page; the tab's own content (stood in for only in part here) may stop short after it */
-  await context.renderActual({ main, id: 'g1', tab, locale: 'zh', text: {}, esc: String, icon: () => '', cover: () => '', number: String, relativeTime: () => '', duration: String, isCurrent: () => true,
+  await context.renderActual({ main, id: 'g1', tab, locale: 'zh', text: {}, esc: String, icon: () => '', cover: () => '', number: String, relativeTime: () => '3 天前', duration: String, isCurrent: () => true,
     api: action => action === 'game_detail' ? Promise.resolve(data) : new Promise(() => {}), onBack: noop, onEdit: noop, onLaunch: noop, toast: noop }).catch(() => {});
   return { selected: [...main.innerHTML.matchAll(/data-detail-tab="(\w+)" aria-selected="true"/g)].map(match => match[1]),
     order: [...main.innerHTML.matchAll(/data-detail-tab="(\w+)"/g)].map(match => match[1]).slice(0, 2),
-    back: /data-back|dh-back|>返回</.test(main.innerHTML), eyebrow: (main.innerHTML.match(/<div class="dh-eyebrow">([\s\S]*?)<\/div>/) || [])[1] || '' };
+    back: /data-back|dh-back|>返回</.test(main.innerHTML), eyebrow: (main.innerHTML.match(/<div class="dh-eyebrow">([\s\S]*?)<\/div>/) || [])[1] || '', html: main.innerHTML };
 }
 
 test('game page: 作品资料 first even with reading records; a tab asked for by name opens that tab', async () => {
@@ -80,7 +80,7 @@ window.mountDetail = async () => {
     locale: 'zh', toast: () => {}, initialBookId: book.id, isCurrent: () => true });
 };`;
 
-test('book page: 作品资料 first once the book has been read, and the wheel scrolls the page to its end', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
+async function openBookPage(t) {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'detail-default-tab-'));
   const server = http.createServer((request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -103,12 +103,17 @@ test('book page: 作品资料 first once the book has been read, and the wheel s
   await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port + '/', '/test.mjs');
   await browser.evaluate('mountDetail().then(() => true)');
   await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail [data-nv-tab][aria-selected=true]"))');
+  return browser;
+}
+
+test('book page: 作品资料 first once the book has been read, and the wheel scrolls the page to its end', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
+  const browser = await openBookPage(t);
   const tabs = await browser.evaluate(`(() => ({ selected: [...document.querySelectorAll('#main [data-nv-tab][aria-selected=true]')].map(b => b.dataset.nvTab),
     info: !document.querySelector('#main .nv-detail-layout').hidden, activity: !document.querySelector('#main [data-nv-activity]').hidden }))()`);
   assert.deepEqual(tabs, { selected: ['info'], info: true, activity: false }, 'a book that has been read opens on 作品资料');
   const head = await browser.evaluate(`(() => ({ order: [...document.querySelectorAll('#main .nv-detail [data-nv-tab]')].map(b => b.dataset.nvTab),
     backs: [...document.querySelectorAll('#main .nv-detail button')].filter(b => b.matches('.dh-back, [data-nv-back]') || /^\\s*返回/.test(b.textContent)).length }))()`);
-  assert.deepEqual(head, { order: ['info', 'activity'], backs: 0 }, '作品资料 is the first tab and there is no back button');
+  assert.deepEqual(head, { order: ['info', 'activity', 'sessions', 'words', 'sentences'], backs: 0 }, '作品资料 is the first tab, a book has a game\'s 阅读记录 / 关联单词 / 收录句子 too, and there is no back button');
 
   /* the wheel over the page goes down to its end (the page, not the window, is what scrolls) */
   const room = await browser.evaluate(`(() => { const main = document.querySelector('#main'); return main.scrollHeight - main.clientHeight; })()`);
@@ -130,4 +135,32 @@ test('book page: 作品资料 first once the book has been read, and the wheel s
     document.querySelector('#main [data-nv-book]')?.click(); for (let i = 0; i < 100 && !document.querySelector('#main .nv-detail'); i++) await new Promise(r => setTimeout(r, 20));
     return { took, shelf, pushed: pushed.map(p => p.state), again: !!document.querySelector('#main .nv-detail') }; })()`);
   assert.deepEqual(back, { took: true, shelf: true, pushed: [{ book: 'fixture' }], again: true }, 'the title bar\'s back leaves the book for the shelf, opening it again is a new step');
+});
+
+/* 2026-12-16 (owner: 「游戏也好漫画也好小说也好全部都是一个风格的详情页」): one page for every work. A game's page (its real
+   renderGamePage markup) and a book's (the real book page) put in the same place with every stylesheet of the app: the head is
+   made of the same parts, the tab bar and the facts card are the same component, and the parts one sees are the same size. */
+test('one detail page: a game and a book share the head, the tab bar and the facts card, at the same sizes', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
+  const browser = await openBookPage(t);
+  /* the book's facts card comes with the online lookup; the tab bar and the head are there at once */
+  await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail-side .detail-aside .detail-technical .detail-info-row"))');
+  const measure = `(() => { const q = s => document.querySelector('#main ' + s), css = (s, p) => q(s) && getComputedStyle(q(s))[p], box = s => q(s)?.getBoundingClientRect();
+    return { parts: [...q('.dh-grid').children].map(e => e.className.split(' ')[0]),
+      tabs: [...q('.detail-tabs').classList].filter(c => c !== 'nv-detail-tabs'), tab: { role: q('.detail-tabs button').getAttribute('role'), size: css('.detail-tabs button', 'fontSize'), height: Math.round(box('.detail-tabs button').height) },
+      card: Boolean(q('.detail-aside details.panel.detail-technical > summary + .detail-info-row')),
+      sizes: { cover: Math.round(box('.dh-cover').width), name: css('.dh-name', 'fontSize'), primary: Math.round(box('.dh-primary').height), last: css('.dh-last small', 'fontSize') + '/' + css('.dh-last span', 'fontSize'),
+        stats: css('.dh-stats dt', 'fontSize') + '/' + css('.dh-stats dd', 'fontSize'), column: Math.round(box('.dh-stats').left - box('.dh-grid').left),
+        summary: css('.detail-aside .detail-technical > summary', 'fontSize'), row: css('.detail-aside .detail-info-row', 'gridTemplateColumns') + ' ' + css('.detail-aside .detail-info-row > span:first-child', 'fontSize') } }; })()`;
+  const book = await browser.evaluate(measure);
+  const game = (await renderGame('', { info: { developer: 'minori' }, engine: 'KiriKiri' })).html;
+  /* the game's 技术资料 card is written by its overview tab, which the stand-ins above do not reach: its markup, as game-detail.js writes it */
+  const facts = '<div class="detail-overview"><div class="detail-main"></div><aside class="detail-aside"><details class="panel detail-technical" open><summary>技术资料</summary><div class="detail-info-row"><span>游戏引擎</span><span>KiriKiri</span></div><div class="detail-info-row"><span>开发商</span><span>minori</span></div></details></aside></div>';
+  await browser.evaluate(`(() => { window.disposeNovel?.(); const main = document.querySelector('#main'); main.dataset.kids = 'dtv-bg'; main.innerHTML = ${JSON.stringify(game)};
+    main.querySelector('.game-detail-content').innerHTML = ${JSON.stringify(facts)}; return true; })()`);
+  const gamePage = await browser.evaluate(measure);
+  assert.deepEqual(gamePage.parts, book.parts, 'the head is made of the same parts in the same order');
+  assert.deepEqual(gamePage.tabs, book.tabs, 'the tab bar is the same component');
+  assert.deepEqual(gamePage.tab, book.tab, 'and its tabs look the same');
+  assert.equal(book.card && gamePage.card, true, 'the facts card is the same component on both');
+  assert.deepEqual(gamePage.sizes, book.sizes, 'cover, title, button, 上次 note, numbers, tabs and facts card are the same size');
 });

@@ -32,7 +32,9 @@ const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" class="dh-icon
 const attrs = (values, esc) => Object.entries(values || {}).filter(([, value]) => value !== false && value != null)
   .map(([key, value]) => value === true ? ` ${key}` : ` ${key}="${esc(value)}"`).join('');
 
-/* primary: {label, at, className, attrs, disabled}; at is where you are, drawn as a quiet second half of the capsule.
+/* primary: {label, at, last, className, attrs, disabled}; at is where you are (第 13 话, the version it starts), drawn as a
+   quiet second half of the capsule. last: {label, value, attrs}, 上次游玩 / 上次阅读 set as a two-line note right beside the
+   capsule (Steam's LAST PLAYED beside PLAY), on games and books alike.
    The label is the capsule's last text, so app.js markLaunching can put 「启动中…」 in its place. */
 function primaryHTML(primary, menu, esc, words, sticky = false) {
   const at = primary.at ? `<span class="dh-at" data-at="${esc(primary.at)}" aria-hidden="true"></span>` : '';
@@ -42,7 +44,30 @@ function primaryHTML(primary, menu, esc, words, sticky = false) {
   const caret = menu ? (sticky
     ? `<button type="button" class="dh-caret" data-dh-proxy="launch" aria-label="${esc(words.more)}" title="${esc(words.more)}" aria-haspopup="menu">${icon('caret')}</button>`
     : `<details class="dh-menu" data-dh-menu="launch"><summary class="dh-caret" aria-label="${esc(words.more)}" title="${esc(words.more)}" aria-haspopup="menu">${icon('caret')}</summary><div class="dh-pop" role="menu">${menu}</div></details>`) : '';
-  return `<div class="dh-primary-group${menu ? ' has-menu' : ''}">${button}${caret}</div>`;
+  const last = !sticky && primary.last?.value ? `<p class="dh-last"><small>${esc(primary.last.label)}</small><span${attrs(primary.last.attrs, esc)}>${esc(primary.last.value)}</span></p>` : '';
+  return `<div class="dh-primary-group${menu ? ' has-menu' : ''}">${button}${caret}</div>${last}`;
+}
+
+/* a title with a subtitle between dashes or after a colon (「無職転生　- 異世界行ったら本気だす -」, 「ATRI -My Dear Moments-」)
+   is set as the title and a smaller line under it, instead of breaking wherever the width runs out */
+export function splitTitle(title) {
+  const text = String(title || '').trim();
+  const match = /^(.+?)[\s\u3000]+[-‐－―–—~〜～][\s\u3000]*(.+?)[\s\u3000]*[-‐－―–—~〜～]?$/u.exec(text)
+    || /^(.+?)[\s\u3000]*[:：][\s\u3000]+(.+)$/u.exec(text) || /^(.+?)：(.+)$/u.exec(text);
+  return match && [...match[1]].length >= 3 && [...match[2]].length >= 2 ? [match[1], match[2]] : [text, ''];
+}
+const nameHTML = (title, esc) => {
+  const [main, sub] = splitTitle(title);
+  return sub ? `${esc(main)}<span class="dh-name-sub">${esc(sub)}</span>` : esc(main);
+};
+
+/* the tabs of every work's page, in one order (2026-12-16, owner: one detail page for games, novels and manga);
+   a page passes those that have something for its kind. tabs: [{id, label, value?}], value is what the page's own attribute holds */
+const TAB_ORDER = ['overview', 'activity', 'sessions', 'words', 'sentences', 'archive', 'memories', 'flowchart'];
+export function detailTabsHTML({ esc, tabs, current, attr = 'data-detail-tab', className = '' }) {
+  const shown = tabs.filter(tab => TAB_ORDER.includes(tab.id)).sort((a, b) => TAB_ORDER.indexOf(a.id) - TAB_ORDER.indexOf(b.id));
+  return `<div class="settings-page-tabs detail-tabs ${className}" role="tablist">${shown.map(tab =>
+    `<button type="button" role="tab" ${attr}="${esc(tab.value ?? tab.id)}" aria-selected="${tab.id === current}">${esc(tab.label)}</button>`).join('')}</div>`;
 }
 
 function iconsHTML({ settings, info, favorite = true }, esc, words, sticky = false) {
@@ -66,7 +91,7 @@ export function detailHeadHTML({ esc, locale, kind, cover, coverRatio = '3 / 4',
   return `<section class="dh ${className}" data-dh-kind="${esc(kind)}" style="--dh-cover-ratio:${esc(coverRatio)}">
     <div class="dh-grid">
       <div class="dh-cover">${cover}</div>
-      <div class="dh-title">${eyebrow ? `<div class="dh-eyebrow">${eyebrow}</div>` : ''}<${titleTag} class="dh-name">${esc(title)}</${titleTag}><p class="dh-sub">${sub}</p></div>
+      <div class="dh-title">${eyebrow ? `<div class="dh-eyebrow">${eyebrow}</div>` : ''}<${titleTag} class="dh-name" aria-label="${esc(title)}">${nameHTML(title, esc)}</${titleTag}><p class="dh-sub">${sub}</p></div>
       <div class="dh-tags">${tags}</div>
       <div class="dh-bar">${primaryHTML(primary, launchMenu, esc, words)}<div class="dh-actions" data-dh-actions>${second}</div>${iconsHTML({ settings, info, favorite }, esc, words)}</div>
       <div class="dh-notes">${notes}</div>

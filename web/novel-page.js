@@ -23,15 +23,15 @@ import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
 import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
-import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
+import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
 import { activityHTML, mountActivity } from './detail-activity.js';
 import { pageNav } from './page-nav.js';
 
 /* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
 const bookHeadText = {
-  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', activity: '动态', info: '作品资料' },
-  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', activity: 'アクティビティ', info: '作品情報' },
-  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', activity: 'Activity', info: 'About' }
+  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', activity: '动态', info: '作品资料', sessions: '阅读记录', words: '关联单词', sentences: '收录句子' },
+  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', activity: 'アクティビティ', info: '作品情報', sessions: '読書履歴', words: '関連単語', sentences: '保存した例文' },
+  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', activity: 'Activity', info: 'About', sessions: 'Reading history', words: 'Linked words', sentences: 'Saved sentences' }
 };
 
 const SORT_KEY = 'megulit-novel-sort';
@@ -1090,7 +1090,9 @@ export async function mountNovel(main, ctx) {
       const percent = Math.max(0, Math.min(1, Number(startAt?.percent) || (total ? now / total : 0)));
       return `<dt>${esc(headWords.progress)}</dt><dd>${now ? now : '—'}${total ? `<small>/ ${total}</small>` : ''}<span class="dh-progress" aria-hidden="true"><i style="width:${(percent * 100).toFixed(1)}%"></i></span></dd>`;
     };
-    const bookStats = `<div data-nv-progress>${progressStat()}</div><div><dt>${esc(headWords.last)}</dt><dd data-nv-last>${esc(lastDate(startAt?.updatedAt))}</dd></div><div class="dh-stat-group" data-nv-category-facts></div>`;
+    /* 上次阅读 sits beside 继续阅读 as on a game's page (Steam's LAST PLAYED beside PLAY), so the column keeps what the book is */
+    bookPrimary.last = { label: headWords.last, value: startAt?.updatedAt ? lastDate(startAt.updatedAt) : '', attrs: { 'data-nv-last': true } };
+    const bookStats = `<div data-nv-progress>${progressStat()}</div><div class="dh-stat-group" data-nv-category-facts></div>`;
     const bookSettings = `<div class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
                   <span class="nv-category-note dh-help" data-nv-category-note role="status"></span></div><div class="dh-sep" role="separator"></div><button type="button" class="dh-danger" data-nv-remove data-dh-keep>${esc(w.remove)}</button>`;
     const bookCover = `<div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
@@ -1110,8 +1112,10 @@ export async function mountNovel(main, ctx) {
           eyebrow: `<span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span>`,
           sub: `<span class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</span>`,
           tags: '<div class="dh-tag-list" data-nv-category-tags></div>', notes: bookNotes, stats: { html: bookStats, attrs: { 'data-nv-category': true } } })}
-        <div class="detail-tabs nv-detail-tabs" role="tablist">${['info', 'activity'].map(tab => `<button type="button" role="tab" data-nv-tab="${tab}" aria-selected="${tab === firstTab}">${esc(headWords[tab])}</button>`).join('')}</div>
+        ${detailTabsHTML({ esc, attr: 'data-nv-tab', className: 'nv-detail-tabs', current: firstTab === 'info' ? 'overview' : firstTab,
+          tabs: [['overview', 'info'], ['activity'], ['sessions'], ['words'], ['sentences']].map(([id, value = id]) => ({ id, value, label: headWords[value] })) })}
         <div class="nv-detail-activity" data-nv-activity${firstTab === 'activity' ? '' : ' hidden'}>${activityHTML({ esc, locale })}</div>
+        <div class="nv-detail-records" data-nv-records hidden></div>
         <div class="nv-detail-layout"${firstTab === 'info' ? '' : ' hidden'}>
           <div class="nv-detail-main">
             ${paged(book) ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
@@ -1253,10 +1257,28 @@ export async function mountNovel(main, ctx) {
       else open(chapterIdx, 0, 0);
     });
     let disposeActivity = null;
+    /* 阅读记录 / 关联单词 / 收录句子: a game's page's tabs and views (detail-sessions.js, detail-collect.js) on this book's
+       sessions and the words and sentences saved while reading it (bridge book_records) */
+    let records = null, disposeRecords = () => {};
+    const collect = { words: {}, sentences: {} };
+    const showRecords = async tab => {
+      const host = detailView.querySelector('[data-nv-records]');
+      disposeRecords(); disposeRecords = () => {};
+      records ??= Promise.all([api('book_records', { id: book.id }), import('./detail-sessions.js'), import('./detail-collect.js')]);
+      const [data, sessions, collected] = await records.catch(() => { records = null; return []; });
+      if (!data || !aliveNow() || host.hidden || detailView.querySelector('[data-nv-tab][aria-selected="true"]')?.dataset.nvTab !== tab) return;
+      if (tab === 'sessions') host.innerHTML = sessions.sessionsView(data.sessions, { locale, esc, number: n => Number(n || 0).toLocaleString(), duration: seconds => readingDuration(seconds, locale, w) });
+      else if (tab === 'words') disposeRecords = collected.mountWords(host, { words: data.words, counts: data.counts?.words, locale, esc, state: collect.words, canLaunch: false }) || (() => {});
+      else disposeRecords = collected.mountSentences(host, { sentences: data.sentences, locale, esc, state: collect.sentences, api, gameId: '', toast, canLaunch: false,
+        onRemoved: id => { data.sentences = data.sentences.filter(one => one.id !== id); void showRecords('sentences'); } }) || (() => {});
+    };
     const showTab = tab => {
       detailView.querySelectorAll('[data-nv-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.nvTab === tab)));
       detailView.querySelector('[data-nv-activity]').hidden = tab !== 'activity';
       detailView.querySelector('.nv-detail-layout').hidden = tab !== 'info';
+      const record = ['sessions', 'words', 'sentences'].includes(tab);
+      detailView.querySelector('[data-nv-records]').hidden = !record;
+      if (record) void showRecords(tab);
       if (tab === 'activity' && !disposeActivity) disposeActivity = mountActivity(detailView.querySelector('[data-nv-activity]'), { api, kind: 'book', id: book.id, locale, esc, toast,
         title: book.title, cover: book.cover || '', chapters: detail.chapters?.length || book.chapterCount || 0,
         meta: startAt ? atOf(startAt) || '' : '', isCurrent: aliveNow });
@@ -1266,7 +1288,7 @@ export async function mountNovel(main, ctx) {
     const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast, glow: book.cover || '',
       sticky: detailView.querySelector('[data-dh-sticky]'),
       onInfo: () => { showTab('info'); detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }); } });
-    disposeHead = () => { disposeBookHead(); disposeActivity?.(); };
+    disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); };
     if (readOnOpen === book.id) {
       readOnOpen = '';
       if (book.format !== 'wish') readButton.click();

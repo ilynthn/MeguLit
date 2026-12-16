@@ -54,7 +54,7 @@ export function mountDetailGuide({ host, id, locale, esc, actions }) {
     shown = state;
     const [title, body, act] = w[state];
     host.dataset.state = state;
-    host.innerHTML = `<div class="dh-guide-text"><b>${esc(title)}</b><p>${esc(body)}</p></div><div class="dh-guide-acts"><button type="button" class="dh-guide-go" data-guide-go>${esc(act)}</button><button type="button" class="dh-guide-close" data-guide-close>${esc(w.close)}</button></div>`;
+    host.innerHTML = `<div class="dh-guide-text"><b>${esc(title)}</b><p>${esc(body)}</p></div><div class="dh-guide-acts"><button type="button" class="dh-guide-go" data-guide-go>${esc(act)}</button><button type="button" class="dh-guide-close" data-guide-close aria-label="${esc(w.close)}" title="${esc(w.close)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
     host.hidden = false;
     host.querySelector('[data-guide-go]').onclick = () => actions[state]();
     host.querySelector('[data-guide-close]').onclick = () => { try { localStorage.setItem(key(id, state), '1'); } catch {} hide(); };

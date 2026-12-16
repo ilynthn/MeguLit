@@ -48,7 +48,7 @@ test('actual game-detail return cleans first-player and active collection mount'
  const filters=path.join(root,'web/library-filters.js');if(fs.existsSync(filters))context.workTags=(await import(require('node:url').pathToFileURL(filters).href)).workTags;
  /* the shared head (web/detail-head.js): its real markup; its wiring is a stand-in that says when it is let go. A target tree from before the shared head has neither */
  const shared=path.join(root,'web/detail-head.js'),hasHead=fs.existsSync(shared);
- if(hasHead){const m=await import(require('node:url').pathToFileURL(shared).href);Object.assign(context,{detailHeadHTML:m.detailHeadHTML,detailStickyHTML:m.detailStickyHTML,bindDetailHead:()=>()=>events.push('head.dispose'),gameBannerArt:()=>Promise.resolve('')});}
+ if(hasHead){const m=await import(require('node:url').pathToFileURL(shared).href);Object.assign(context,{detailHeadHTML:m.detailHeadHTML,detailStickyHTML:m.detailStickyHTML,detailTabsHTML:m.detailTabsHTML,bindDetailHead:()=>()=>events.push('head.dispose'),gameBannerArt:()=>Promise.resolve('')});}
  vm.createContext(context);
  // Preserve the actual function and its lexical labels; only module import/export syntax is removed
  vm.runInContext(detail.replace(/^import .*;\r?\n/gm,'').replace('export async function renderGamePage','async function renderGamePage')+'\nglobalThis.renderActual=renderGamePage;',context,{timeout:1000});
