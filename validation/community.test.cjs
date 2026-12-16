@@ -157,7 +157,7 @@ test('settlement ranking: people first, then lookups, top 50; AI failure keeps a
  assert.equal(cleanReason('看 https://x.com'),'');assert.equal(cleanReason('x'.repeat(81)),'');assert.equal(cleanReason('<b>可能</b>是口头禅'),'b可能/b是口头禅');
 });
 
-test('page: podium 1–3 (shown 2·1·3), cards 4–10 with the AI label, 11–50 as a plain list',async()=>{
+test('page: top three in rank order with medals, cards 4–10 with the AI label, 11–50 as a plain list',async()=>{
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','leaderboard-view.js')).href);
  const awards=Array.from({length:50},(_,i)=>({rank:i+1,term:'語'+(i+1),users:60-i,lookups:200-i,reason:i<10?'可能是口头禅'+(i+1):'',ai:i<10&&i!==4}));
  const split=view.splitAwards([...awards].reverse());
@@ -165,7 +165,8 @@ test('page: podium 1–3 (shown 2·1·3), cards 4–10 with the AI label, 11–5
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  const html=view.hotHTML({state:'ok',week:'2026-W46',weeks:['2026-W46','2026-W45'],settled:true,participants:12,awards},view.leaderboardWords('zh'),'zh',esc);
  const podium=html.slice(html.indexOf('leaderboard-podium'),html.indexOf('leaderboard-cards'));
- assert.deepEqual([...podium.matchAll(/data-rank="(\d)"/g)].map(m=>m[1]),['2','1','3']);
+ /* 2026-12-16 redesign: the three cards read left to right as 1, 2, 3 (the first one wider), not a 2·1·3 podium */
+ assert.deepEqual([...podium.matchAll(/data-rank="(\d)"/g)].map(m=>m[1]),['1','2','3']);
  assert.match(podium,/medal-gold/);assert.match(podium,/medal-silver/);assert.match(podium,/medal-bronze/);
  const cards=html.slice(html.indexOf('leaderboard-cards'),html.indexOf('leaderboard-hot-list'));
  assert.equal((cards.match(/AI 推测/g)||[]).length,6,'rank 5 has a plain reason without the label');
