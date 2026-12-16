@@ -49,3 +49,16 @@ test('state tells the free space of the drive downloads go to, even before the f
   assert.equal(typeof state.free, 'number');
   assert.ok(state.free > 0);
 });
+
+test('a job keeps the work the user picked and its cover, so the 下载 page shows them instead of a file name; only a web image is kept', t => {
+  const { d } = queue(t);
+  const picked = d.start('s1', '/games/senren-ja.7z', { cover:'https://img.example/senren.jpg', work:'  千恋＊万花  ' });
+  assert.equal(picked.name, 'senren-ja.7z');
+  assert.equal(picked.work, '千恋＊万花');
+  assert.equal(picked.cover, 'https://img.example/senren.jpg');
+  const local = d.start('s1', '/games/other.7z', { cover:'file:///C:/secret.png', work:'' });
+  assert.equal(local.cover, '', 'a local path is not shown as a cover');
+  assert.equal(local.work, '');
+  const listed = d.state().jobs.find(j => j.id === picked.id);
+  assert.deepEqual([listed.work, listed.cover], ['千恋＊万花', 'https://img.example/senren.jpg']);
+});

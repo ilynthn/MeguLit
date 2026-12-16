@@ -48,7 +48,7 @@ function publicJob(j) {
   const { id, name, status, received, total, reason, gameId } = j;
   const speed=status==='downloading'?Math.round(j.rate||0):0;
   return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null,
-    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId };
+    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId, cover:j.cover||'', work:j.work||'' };
 }
 function ownedStage(j) {
   const base = localDirectory(j.base);
@@ -177,12 +177,15 @@ class Downloads {
     const prior=this.completed[hash(JSON.stringify([source,key,local]))];
     return prior && exists(prior.final)?prior:null;
   }
-  start(source, key, {local,password,site,install=false}={}) {
+  start(source, key, {local,password,site,install=false,cover,work}={}) {
     key = remotePath(key);
     if (key === '/') throw error('PATH');
     const existing = this.existing(source,key,local);
     if (existing) return publicJob(existing);
     const j = { id:randomUUID(), source, key, local, site, name:path.posix.basename(key), base:install?path.join(this.root,'games'):this.destination, status:'queued', received:0, total:0 };
+    /* the work the user picked, so the 下载 panel shows its cover and name instead of a file name (only a web image is kept) */
+    if (/^https?:\/\//i.test(String(cover||''))) j.cover=String(cover).slice(0,2048);
+    if (typeof work==='string' && work.trim()) j.work=work.trim().slice(0,200);
     if (password) this.passwords.set(j.id,password);
     this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
   }

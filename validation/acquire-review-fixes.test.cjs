@@ -112,19 +112,24 @@ test('下载 panel: a Japanese-data job at its preview waits for the user; a fin
     const d = await p.openDownloads({ api, locale:'zh' });
     const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
     await until(() => row('g1') && row('g2'), 'rows');
-    const r = { waiting:row('g1').querySelector('.dl-task-line').textContent, waitingOps:[...row('g1').querySelectorAll('.dl-task-actions button')].map(b => b.textContent) };
-    [...row('g2').querySelectorAll('.dl-task-actions button')].find(b => b.textContent === '从列表移除（不删文件）').click();
+    /* 2026-12-16: the row's end is one control and ⋯; a row that waits for the user has its button on its own line */
+    const menu = async id => { row(id).querySelector('[data-op="more"]').click(); return until(() => d.querySelector('.lm-menu'), 'menu'); };
+    const r = { waiting:row('g1').querySelector('.dl-stage').textContent, fix:[...row('g1').querySelectorAll('[data-fix]')].map(b => b.textContent), waitingOps:[...(await menu('g1')).querySelectorAll('[data-menu]')].map(b => b.textContent) };
+    d.querySelector('.lm-menu [data-menu]').focus(); d.querySelector('.lm-menu').dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
+    await until(() => !d.querySelector('.lm-menu'), 'menu closed');
+    (await menu('g2')).querySelector('[data-menu="remove"]').click();
     await until(() => !JSON.parse(sessionStorage.getItem('megulit-jp-fetch-jobs') || '{}').g2, 'forgotten');
     await until(() => !row('g2') || row('g2').dataset.leaving !== undefined || !row('g2').isConnected, 'row gone');
     r.cancelAsked = calls.includes('jp_fetch_cancel');
-    [...row('g1').querySelectorAll('.dl-task-actions button')].find(b => b.textContent === '去部署').click();
+    row('g1').querySelector('[data-fix="review"]').click();
     const w = await until(() => document.querySelector('dialog.jf-dialog[open]'), 'fetch window');
     await until(() => w.querySelector('.jf-preview'), 'preview step');
     r.preview = w.querySelector('.jf-preview').textContent; r.panelOpen = d.open; r.resumed = calls.includes('jp_fetch_resume');
     return JSON.stringify(r);
   })()`));
   assert.match(out.waiting, /^待确认/);
-  assert.deepEqual(out.waitingOps, ['去部署', '取消'], 'not 继续, which would download it again');
+  assert.deepEqual(out.fix, ['去部署']);
+  assert.deepEqual(out.waitingOps, ['取消下载'], 'not 继续, which would download it again');
   assert.equal(out.cancelAsked, false, 'a finished job is only taken off this list');
   assert.match(out.preview, /将替换 1 个文件/, '去部署 continues at the preview');
   assert.equal(out.panelOpen, false);

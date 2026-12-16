@@ -37,7 +37,7 @@ test('no download icon in the title bar; the bottom pill shows a running downloa
   for (let i = 0; i < 4; i++) { await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1"); await sleep(300); }
   const shown = "(el=>!!el&&!el.hidden&&getComputedStyle(el).display!=='none')(document.querySelector('[data-downloads-dock]'))";
 
-  await until(`${shown}&&document.querySelector('[data-downloads-dock] strong').textContent==='Summer Pockets.7z'`, '首页底部的下载胶囊');
+  await until(`${shown}&&document.querySelector('[data-downloads-dock] strong').textContent==='Summer Pockets'`, '首页底部的下载胶囊');
   assert.equal(await edge.evaluate("document.querySelectorAll('.titlebar [data-top-downloads], .titlebar .dl-entry, .titlebar [aria-label=\"下载\"]').length"), 0, '顶栏没有下载图标');
   assert.equal(await edge.evaluate("document.querySelector('[data-downloads-dock] small').textContent"), '30% · 1 MB/s · 等 1 项');
 
@@ -47,5 +47,7 @@ test('no download icon in the title bar; the bottom pill shows a running downloa
   assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lm-statusbar [data-downloads]'),'::after').content"), '"30% · 1 MB/s · 等 1 项"');
   await edge.evaluate("document.querySelector('.lm-statusbar [data-downloads]').click();1");
   await until("!!document.querySelector('dialog.dl-panel[open] .dl-task[data-id=\"run\"]')", '管理下载打开下载面板');
-  assert.equal(await edge.evaluate("[...document.querySelectorAll('dialog.dl-panel .dl-group:not([hidden]) h3')].map(h=>h.firstChild.textContent).join()"), '正在下载,排队中');
+  /* 2026-12-16 (owner: 好丑呀): a page under the top bar, not a box on the page; the running game on top, the queue under it */
+  assert.equal(await edge.evaluate("document.querySelector('dialog.dl-panel [data-dl-hero]:not([hidden]) .dl-task').dataset.id+'|'+[...document.querySelectorAll('dialog.dl-panel .dl-group:not([hidden]) h3')].map(h=>h.firstChild.textContent).join()"), 'run|排队中');
+  assert.equal(await edge.evaluate("(()=>{const d=document.querySelector('dialog.dl-panel').getBoundingClientRect(),t=document.querySelector('.titlebar').getBoundingClientRect();return [Math.round(d.left),Math.round(d.width)===innerWidth,Math.abs(d.top-t.bottom)<=1,Math.round(d.bottom)===innerHeight].join()})()"), '0,true,true,true', '整页：贴着顶栏下沿铺满窗口');
 });

@@ -94,7 +94,7 @@ export async function openResult(item, { api, locale, askConsent, onDownload, on
   const w = aggregateWords(locale), say = text => { if (line) line.textContent = text; };
   if (!(await askConsent())) return;
   try {
-    if (item.libraryId) { await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path }); say(w.started(item.name)); await onDownload?.(); }
+    if (item.libraryId) { await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path, cover:item.cover || undefined, work:item.title || item.name || undefined }); say(w.started(item.name)); await onDownload?.(); }
     else if (item.direct) { await api('remote_game_library', { operation:'aggregate_download', url:item.url, locale }); say(w.started(item.name)); await onDownload?.(); }
     else await openPage(api, item.url, item.name, line, locale, onBrowse);
   } catch (e) { say(w.failed + (e?.message || e)); }
