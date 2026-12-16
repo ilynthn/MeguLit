@@ -61,7 +61,7 @@ test('类型是一等维度：筛选分类、侧栏下拉、按类型分组都�
   assert.deepEqual(groupByKind(all, NOW, 'en').map(group => group.key), ['kind:gal', 'kind:otome', 'kind:novel', 'kind:comic']);
 });
 
-async function openLibrary(t) {
+async function openLibrary(t,books=BOOKS,collections=[]) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-unified-library-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -71,7 +71,7 @@ async function openLibrary(t) {
     db.close();
   }
   const service = startService(root), real = service.call;
-  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books, collections, totals: {}, categoryLabels: {} })
     : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
     /* 主框的在线搜索（search-all.js）由测试代答，不联网：SearchGal 回一个站，已接入的下载站没有结果 */
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
@@ -111,6 +111,8 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   assert.deepEqual(await edge.evaluate(kinds), [['all','true','4'],['gal','false','2'],['otome','false','0'],['novel','false','1'],['comic','false','1']], '全部、四种类型及数量，默认选全部');
   await click('.lm-menu [data-menu=comic]');
   assert.equal(await edge.evaluate(`${grid}.join()`), 'novel-bbbbbbbbbbbbbbbb', '只看漫画');
+  assert.equal(await edge.evaluate("document.querySelector('.lm-side [data-group=all] .lm-group-head span').textContent"),'筛选结果');
+  assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lm-side [data-group=all] .lm-group-bar')).position"),'static');
   await click('.lm-menu [data-menu=gal]');
   assert.deepEqual((await edge.evaluate(grid)).sort(), ['game-a','game-b','novel-bbbbbbbbbbbbbbbb'], '连续勾选的类型取并集');
   assert.deepEqual(await edge.evaluate(`${kinds}.filter(k=>k[1]==='true').map(k=>k[0])`), ['gal','comic']);
@@ -162,4 +164,26 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   /* 详情组件不认的条目（game-b）照旧打开作品页 */
   await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-game=\"game-b\"]').click();1");
   await until("window.__megulitRoute().route==='game'", '不认的条目打开作品页');
+});
+
+test('书名只列一次，展开收起、切换卷册、筛选与详情边距', {skip:!hasEdge,timeout:90000},async t=>{
+  const books=BOOKS.flatMap((b,i)=>[1,2].map(n=>({...b,id:'novel-'+String(i*2+n).repeat(16),title:b.title+' 第'+n+'巻',lastOpenedAt:n===2?NOW:null})));
+  const collections=BOOKS.map((b,i)=>({id:'stack'+i,title:b.title,books:books.slice(i*2,i*2+2).map(book=>book.id)}));
+  const {edge,until}=await openLibrary(t,books,collections);
+  const run=js=>edge.evaluate(js);
+  await run("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-side [data-open-book]')",'书架就绪');
+  const q='.lm-side .lm-work[data-work^="books:"]';
+  assert.deepEqual(await run(`[...document.querySelectorAll('${q}')].map(el=>[el.querySelector('.lm-name').textContent,el.querySelector('.lm-work-toggle').ariaExpanded,el.querySelector('.lm-versions').inert]).sort()`),
+    BOOKS.map(b=>[b.title,'false',true]).sort());
+  await run(`import('./library-manage.js').then(m=>{m.registerLibraryDetail({canShow:()=>true,mount:(box,item)=>{box.innerHTML='<p style="height:2000px" class="probe">'+item.id+'</p>';}});return 1;})`);
+  const vol='.lm-side [data-work="books:stack1"]';
+  const click=s=>run(`document.querySelector('${s}').click();1`);
+  await click(vol+' .lm-work-toggle');
+  assert.deepEqual(await run(`[...document.querySelectorAll('${vol} .lm-version')].map(e=>e.dataset.openBook)`),collections[1].books);
+  await click(vol+' .lm-version');
+  await until(`document.querySelector('.lm-detail .probe')?.textContent==='${books[2].id}'`,'打开的是点到的卷');
+  assert.ok(await run("((m)=>m.offsetWidth-m.clientWidth<=4)(document.querySelector('.lm-main'))"));
+  await click(vol+' .lm-work-toggle');
+  assert.ok(await run(`document.querySelector('${vol} .lm-versions').inert`));
 });

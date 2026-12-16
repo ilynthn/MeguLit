@@ -37,7 +37,7 @@ const W = {
     groupings: { none: '不分组', play: '按最近游玩', kind: '按类型', engine: '按引擎', series: '按合集' },
     sortBy: '排序', groupBy: '分组', layout: '展示方式', grid: '网格', rows: '列表', size: '封面大小',
     shelf: '最近', progressLabel: '进度', shelfPrev: '往前', shelfNext: '往后', buckets: { today: '今天', yesterday: '昨天', week: '这周', month: '这个月', earlier: '更早' }, more: '更多',
-    inLibrary: '库里已有', manageDownloads: '管理下载', kindRow: '类型', otome: '乙女', closeFilters: '关闭筛选', emptyLibrary: '库里还空着', emptyHint: '添加一部游戏，或者导入小说和漫画，它们会排在这里', addGameShort: '添加游戏', addBookShort: '导入书', all: '全部', results: '搜索结果', clear: '清空条件',
+    inLibrary: '库里已有', manageDownloads: '管理下载', kindRow: '类型', otome: '乙女', closeFilters: '关闭筛选', emptyLibrary: '库里还空着', emptyHint: '添加一部游戏，或者导入小说和漫画，它们会排在这里', addGameShort: '添加游戏', addBookShort: '导入书', all: '全部', results: '搜索结果', filtered: '筛选结果', clear: '清空条件',
     add: '添加', addGame: '添加游戏', addBook: '导入书', findBook: '找书', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
     hideSide: '收起左栏', showSide: '展开左栏', resize: '拖动调整左栏宽度（按栏对齐）',
     read: '阅读', chars: '已读字数', words: '生词', last: '上次打开', adapt: '状态', title: '名称', author: '作者',
@@ -63,7 +63,7 @@ const W = {
     groupings: { none: 'No groups', play: 'By last played', kind: 'By type', engine: 'By engine', series: 'By collection' },
     sortBy: 'Sort', groupBy: 'Group', layout: 'Layout', grid: 'Grid', rows: 'List', size: 'Cover size',
     shelf: 'Recent', progressLabel: 'Progress', shelfPrev: 'Back', shelfNext: 'Forward', buckets: { today: 'Today', yesterday: 'Yesterday', week: 'This week', month: 'This month', earlier: 'Earlier' }, more: 'More',
-    inLibrary: 'In your library', manageDownloads: 'Manage downloads', kindRow: 'Type', otome: 'Otome', closeFilters: 'Close filters', emptyLibrary: 'Your library is empty', emptyHint: 'Add a game or import novels and manga, and they show up here', addGameShort: 'Add a game', addBookShort: 'Import books', all: 'Everything', results: 'Search results', clear: 'Clear filters',
+    inLibrary: 'In your library', manageDownloads: 'Manage downloads', kindRow: 'Type', otome: 'Otome', closeFilters: 'Close filters', emptyLibrary: 'Your library is empty', emptyHint: 'Add a game or import novels and manga, and they show up here', addGameShort: 'Add a game', addBookShort: 'Import books', all: 'Everything', results: 'Search results', filtered: 'Filtered results', clear: 'Clear filters',
     add: 'Add', addGame: 'Add a game', addBook: 'Import books', findBook: 'Find books', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
     hideSide: 'Hide the list', showSide: 'Show the list', resize: 'Drag to resize the list (snaps to columns)',
     read: 'Reading', chars: 'Characters', words: 'Words', last: 'Last opened', adapt: 'Status', title: 'Name', author: 'Author',
@@ -89,7 +89,7 @@ const W = {
     groupings: { none: 'グループなし', play: '最後にプレイ', kind: '種類別', engine: 'エンジン別', series: 'コレクション別' },
     sortBy: '並べ替え', groupBy: 'グループ', layout: '表示', grid: 'グリッド', rows: 'リスト', size: '表紙サイズ',
     shelf: '最近', progressLabel: '進み具合', shelfPrev: '前へ', shelfNext: '次へ', buckets: { today: '今日', yesterday: '昨日', week: '今週', month: '今月', earlier: 'それ以前' }, more: 'その他',
-    inLibrary: 'ライブラリにある作品', manageDownloads: 'ダウンロード管理', kindRow: '種類', otome: '乙女ゲーム', closeFilters: '絞り込みを閉じる', emptyLibrary: 'ライブラリはまだ空です', emptyHint: 'ゲームを追加するか、小説や漫画を取り込むと、ここに並びます', addGameShort: 'ゲームを追加', addBookShort: '本を取り込む', all: 'すべて', results: '検索結果', clear: '条件を解除',
+    inLibrary: 'ライブラリにある作品', manageDownloads: 'ダウンロード管理', kindRow: '種類', otome: '乙女ゲーム', closeFilters: '絞り込みを閉じる', emptyLibrary: 'ライブラリはまだ空です', emptyHint: 'ゲームを追加するか、小説や漫画を取り込むと、ここに並びます', addGameShort: 'ゲームを追加', addBookShort: '本を取り込む', all: 'すべて', results: '検索結果', filtered: '絞り込み結果', clear: '条件を解除',
     add: '追加', addGame: 'ゲームを追加', addBook: '本を取り込む', findBook: '本を探す', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
     hideSide: 'リストを隠す', showSide: 'リストを表示', resize: 'ドラッグでリストの幅を変更（列に揃います）',
     read: '読書', chars: '文字数', words: '単語', last: '前回開いた日', adapt: '状態', title: '名前', author: '著者',
@@ -135,6 +135,27 @@ function setScope(scope) {
 
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
+// 只在本组可见的卷册中选默认卷。手动拆分、书的版本与顺序都以 bookStacks 为准。
+function stackRows(items, stacks, selected) {
+  const byId = new Map(items.filter(one => one.isBook).map(one => [one.bookId, one]));
+  if (byId.size < 2) return items;
+  const groups = new Map();
+  for (const stack of stacks) {
+    const versions = stack.books.map(id => byId.get(id)).filter(Boolean);
+    if (versions.length < 2) continue;
+    const lead = versions.find(one => one.id === selected) ||
+      versions.reduce((a, b) => (a.lastPlayedAt || 0) >= (b.lastPlayedAt || 0) ? a : b);
+    const row = { ...lead, title: stack.title, workKey: 'books:' + stack.id, versions };
+    for (const one of versions) groups.set(one.id, row);
+  }
+  return [...new Set(items.map(item => groups.get(item.id) || item))];
+}
+
+function drawerLabel(words, open, name, count, book) {
+  if (book) return (open ? words.collapse : words.expand)(name + ' · ' + words.volumes(count));
+  return (open ? words.versionsClose : words.versionsOpen)(name, count);
+}
+
 const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], openWorks: [], span: 3, sideHidden: false, sideRecent: false, dynamic: [] };
 /* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
 function restorePreferences() {
@@ -333,13 +354,16 @@ export function createManageView(env) {
     /* 同一作品有几个版本：一行作品（点它打开最近玩的那个版本）+ 行尾的版本数，点版本数拉开下面的抽屉，每行一个版本、写明是什么版本 */
     const item = game => {
       if (!(game.versions?.length > 1)) return `<li>${sideRow(game)}</li>`;
-      const key = game.workKey, open = prefs.openWorks.includes(key), count = game.versions.length, names = versionNames(game.versions, locale);
-      const versions = game.versions.map((one, index) => `<li><button type="button" class="lm-item lm-version${one.id === exact ? ' is-current' : ''}${one.available ? '' : ' is-missing'}" data-open-game="${esc(one.id)}" draggable="true" data-drag="${esc(itemKey(one))}" title="${esc(one.title + ' · ' + names[index])}"${one.id === exact ? ' aria-current="true"' : ''}><span class="lm-name">${esc(names[index])}</span>${one.id === game.id && game.lastPlayedAt ? `<small>${esc(w.lastVersion)}</small>` : ''}</button></li>`).join('');
-      return `<li class="lm-work" data-work="${esc(key)}"${open ? ' data-open' : ''}><div class="lm-work-bar">${sideRow(game)}<button type="button" class="lm-work-toggle" data-toggle-work="${esc(key)}" aria-expanded="${open}" aria-label="${esc((open ? w.versionsClose : w.versionsOpen)(game.title, count))}" title="${esc(w.versionBadge(count))}"><small>${count}</small>${svg(ICON.chevron, 14)}</button></div>`
+      const key = game.workKey, open = prefs.openWorks.includes(key), count = game.versions.length, names = game.isBook
+        ? game.versions.map(one => (one.title.startsWith(game.title) && one.title.slice(game.title.length).trim()) || one.title)
+        : versionNames(game.versions, locale);
+      const versions = game.versions.map((one, index) => `<li><button type="button" class="lm-item lm-version${one.id === exact ? ' is-current' : ''}${one.available ? '' : ' is-missing'}" ${opener(one)} draggable="true" data-drag="${esc(itemKey(one))}" title="${esc(one.title + ' · ' + names[index])}"${one.id === exact ? ' aria-current="true"' : ''}><span class="lm-name">${esc(names[index])}</span>${!game.isBook && one.id === game.id && game.lastPlayedAt ? `<small>${esc(w.lastVersion)}</small>` : ''}</button></li>`).join('');
+      return `<li class="lm-work" data-work="${esc(key)}"${open ? ' data-open' : ''}><div class="lm-work-bar">${sideRow(game)}<button type="button" class="lm-work-toggle" data-toggle-work="${esc(key)}" aria-expanded="${open}" aria-label="${esc(drawerLabel(w, open, game.title, count, game.isBook))}" title="${esc(game.isBook ? w.volumes(count) : w.versionBadge(count))}"><small>${count}</small>${svg(ICON.chevron, 14)}</button></div>`
         + `<div class="lm-versions"${open ? '' : ' inert'}><ul class="lm-version-list" role="list">${versions}</ul></div></li>`;
     };
     const group = (key, name, list, extra = '', folder = null) => {
       const closed = prefs.collapsed.includes(key);
+      list = stackRows(list, stacks, exact);
       const hint = folder && !folder.dynamic && !list.length ? `<li class="lm-drop-hint">${esc(w.dropHint)}</li>` : '';
       return `<section class="lm-group" data-group="${esc(key)}"${folder ? ` data-folder="${esc(folder.id)}"${folder.dynamic ? '' : ' data-droppable'}` : ''}${closed ? ' data-closed' : ''}><div class="lm-group-bar"><button type="button" class="lm-group-head" data-toggle-group="${esc(key)}" aria-expanded="${!closed}" aria-label="${esc(closed ? w.expand(name) : w.collapse(name))}">${svg(ICON.chevron, 14)}<span>${esc(name)}</span><small>${list.length}</small></button>${extra}</div>`
         + `<ul class="lm-items" role="list"${closed ? ' hidden' : ''}>${list.map(item).join('')}${hint}</ul></section>`;
@@ -364,7 +388,7 @@ export function createManageView(env) {
       ? groupByPlay(scoped, now, locale).map(entry => group(entry.key, playGroupName(entry.key, locale, w.groups), entry.games)).join('')
       : prefs.grouping === 'kind'
         ? groupByKind(scoped, now, locale).map(entry => group(entry.key, kindName(entry.kind), entry.games)).join('')
-        : scoped.length ? group('all', searching ? w.results : w.allWorks, [...scoped].sort(compareBy('name', locale))) : '';
+        : scoped.length ? group('all', searching ? w.results : prefs.scope !== 'all' ? scopeName(prefs.scope) : env.filter.active() ? w.filtered : w.allWorks, [...scoped].sort(compareBy('name', locale))) : '';
     const options = (list, labels, chosen) => list.map(key => `<option value="${key}"${key === chosen ? ' selected' : ''}>${esc(labels[key])}</option>`).join('');
 
     /* ── 右栏首页：最近货架 + 全部 ──
@@ -736,7 +760,7 @@ export function createManageView(env) {
         work.querySelector('.lm-versions').inert = !open;
         target.setAttribute('aria-expanded', String(open));
         const name = work.querySelector('.lm-work-bar .lm-name')?.textContent || '', count = work.querySelectorAll('.lm-version').length;
-        target.setAttribute('aria-label', (open ? words.versionsClose : words.versionsOpen)(name, count));
+        target.setAttribute('aria-label', drawerLabel(words, open, name, count, !!work.querySelector('.lm-work-bar [data-open-book]')));
         return;
       }
       if (data.toggleGroup) {
@@ -880,7 +904,10 @@ export function createManageView(env) {
         next.focus();
         next.scrollIntoView({ block: 'nearest' });
         const item = next.dataset.openBook ? { type: 'book', id: next.dataset.openBook } : { type: 'game', id: next.dataset.openGame };
-        if (select(host, item)) host.querySelector(item.type === 'book' ? `.lm-list [data-open-book="${CSS.escape(item.id)}"]` : `.lm-list ${next.classList.contains('lm-version') ? '.lm-version' : '.lm-item:not(.lm-version)'}[data-open-game="${CSS.escape(item.id)}"]`)?.focus();
+        if (select(host, item)) {
+          const row = next.classList.contains('lm-version') ? '.lm-version' : '.lm-item:not(.lm-version)';
+          host.querySelector(`.lm-list ${row}[data-open-${item.type}="${CSS.escape(item.id)}"]`)?.focus();
+        }
         return;
       }
       const handle = event.target.closest?.('.lm-resize');
