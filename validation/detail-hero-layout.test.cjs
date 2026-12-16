@@ -159,11 +159,11 @@ test('an unsupported or unrecognised game shows 还没适配 · 申请适配 in 
  assert.equal(pick(hero('zh','A','pending')),'');
  assert.equal(pick(hero('zh','A','verified')),'');
 });
-test('a saved words tab opens in learning mode and falls back to overview in play-only mode',async()=>{
+test('a saved words tab opens with learning mode both on and off',async()=>{
  await loadModules();
  const selected=learningMode=>hero('zh','A','verified',{learningMode,startTab:'words'}).match(/data-detail-tab="([^"]+)" aria-selected="true"/)?.[1];
  assert.equal(selected(true),'words');
- assert.equal(selected(false),'overview');
+ assert.equal(selected(false),'words');
 });
 test('the shared head: name, one action bar and the numbers fit every page width, in three languages',async()=>{
  await loadModules();
