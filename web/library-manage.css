@@ -252,14 +252,14 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   border-radius: 4px; background: var(--mgc-tint); color: var(--mgc-ink-3); font: 600 17px/24px var(--nav-sans); }
 .lm-online .lo-thumb img { object-position: center 26%; }
 .lm-online .lo-thumb img, .lm-online .lo-work summary img { width: 100%; height: 100%; object-fit: cover; }
-.lm-online .lo-body:has(.nv-usearch:not([hidden])) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; }
+.lm-online .lo-body[data-books] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; }
 .lm-online .lo-panel:not([data-open]) .lo-body { display: none; }
-.lm-online .lo-body:has(.nv-usearch:not([hidden])) .ag-results:not(:has(.ag-group)) { grid-column: 1 / -1; order: 1; }
-.lm-online .lo-body:not(:has(.ag-group)) .nv-usearch, .lm-online .lo-credit, .lm-online .lo-fails { grid-column: 1 / -1; }
+.lm-online .lo-body[data-books]:not([data-games]) .ag-results { grid-column: 1 / -1; order: 1; }
+.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-credit, .lm-online .lo-fails { grid-column: 1 / -1; }
 .lm-online .lo-credit { order: 2; }
 .lm-online .nv-usearch { max-width: none; padding: 0; margin: 0; gap: 8px; align-content: start; }
 .lm-online .nv-usearch[hidden] { display: none; }
-.lm-online .nv-usearch::before, .lm-online .ag-results:has(.ag-group)::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
+.lm-online .nv-usearch::before, .lm-online .lo-body[data-games] .ag-results::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
 .lm-online .ag-results { min-width: 0; align-content: start; }
 .lm-online .nv-us-groups { display: grid; gap: 0; min-width: 0; }
 .lm-online .lo-work { border-bottom: 1px solid var(--mgc-line-soft); min-width: 0; }
@@ -274,8 +274,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-work .nv-us-work-volumes { max-height: 320px; overflow-y: auto; }
 .lm-online { container-type: inline-size; }
 @container (max-width: 720px) {
-  .lm-online .lo-body:has(.nv-usearch:not([hidden])) { grid-template-columns: minmax(0,1fr); }
-  .lm-online .ag-results:has(+ .nv-usearch:not([hidden])) { max-height: 300px; overflow-y: auto; }
+  .lm-online .lo-body[data-books] { grid-template-columns: minmax(0,1fr); }
+  .lm-online .lo-body[data-books] .ag-results { max-height: 300px; overflow-y: auto; }
 }
 .lm-online .lo-panel .ag-more { margin: 0 -8px !important; padding: 0 8px !important; }
 .lm-online .ag-line { right: 0; bottom: 0; }

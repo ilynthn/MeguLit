@@ -93,7 +93,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   let words = '', chosen = null, pending = 0, progress = null, docked = null;
   const unified = [].concat(kinds).includes('books');
   const previews = unified ? gamePreviews(api, games) : null;
-  const bookHost = document.createElement('div');
+  const resultBody = $('[data-lo-body]'), bookHost = document.createElement('div');
   let books = null, bookSites = 0, stopDownloads;
   if (unified) {
     const labels = { zh:['游戏', '小说与漫画'], en:['Games', 'Novels and manga'], ja:['ゲーム', '小説・漫画'] }[locale] || ['Games', 'Books'];
@@ -115,7 +115,10 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   function paintState() {
     const expanded = open();
     panel.toggleAttribute('data-open', expanded); toggle.setAttribute('aria-expanded', String(expanded)); toggle.title = expanded ? w.hide : w.show;
-    const found = results.found() + bookSites;
+    const gameSites = results.found(), found = gameSites + bookSites;
+    resultBody.toggleAttribute('data-games', gameSites > 0);
+    // Login and retry actions also need a column when no book source returned items.
+    resultBody.toggleAttribute('data-books', unified && !bookHost.hidden);
     status.textContent = pending ? (progress && progress[1] ? aw.searching(progress[0], progress[1]) : w.searching) : found ? w.found(found) : w.none;
     panel.dataset.state = pending ? 'searching' : found ? 'found' : 'none';
     place();

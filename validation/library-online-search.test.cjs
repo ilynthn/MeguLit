@@ -246,6 +246,15 @@ test('新版库同一搜索并发查游戏、小说和漫画，配图、收卷�
   await until("document.querySelector('.lo-exact img')?.naturalWidth && [...document.querySelectorAll('.lm-online summary img')].filter(i=>i.naturalWidth).length===2", '游戏和两种图书都显示图片');
   assert.equal(await edge.evaluate("document.querySelectorAll('.lo-exact .ag-item').length"), 2, '同名游戏共用封面，保留两路操作');
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-online .lo-work')].map(e=>e.dataset.kind).sort()"), ['comic','novel']);
+  const layout = `(() => {
+    const box = selector => document.querySelector('.lm-online ' + selector).getBoundingClientRect();
+    const games = box('.ag-results'), books = box('.nv-usearch');
+    return games.width > 0 && books.width > 0 && (games.right <= books.left ? 'columns' : games.bottom <= books.top ? 'stack' : 'overlap');
+  })()`;
+  assert.equal(await edge.evaluate(layout), 'columns', '宽屏时游戏和图书并排');
+  await edge.evaluate("document.querySelector('.lm-online').style.width='680px';1");
+  await until(layout + "==='stack'", '窄屏时图书排在游戏下方');
+  await edge.evaluate("document.querySelector('.lm-online').style.removeProperty('width');1");
   await edge.evaluate("document.querySelector('.lo-work[data-kind=comic] summary').click();1");
   await until("document.querySelectorAll('.lo-work[open] .nv-us-pick').length===2", '展开漫画两卷');
   await edge.evaluate("document.querySelector('[data-library-home]').click();1");
