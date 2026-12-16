@@ -26,6 +26,7 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 const W = {
   zh: {
     home: "主页",
+    switchEdition: '切换新旧版库',
     editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
@@ -53,6 +54,7 @@ const W = {
   },
   en: {
     home: "Home",
+    switchEdition: 'Switch library layout',
     editions: { new: 'New library', old: 'Classic library' },
     anyOf: { language: 'Any language' }, any: 'Any', pickCount: count => `${count} selected`, pickClear: 'Clear',
     range: { from: 'From', to: 'To', placeholder: 'YYYY-MM', fromLabel: 'Earliest release month', toLabel: 'Latest release month', hint: 'Type a month like 2015-04, or just a year', presets: 'Common ranges' },
@@ -80,6 +82,7 @@ const W = {
   },
   ja: {
     home: "ホーム",
+    switchEdition: 'ライブラリの新旧表示を切り替える',
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
     anyOf: { language: 'すべての言語' }, any: '指定なし', pickCount: count => `${count} 件選択中`, pickClear: 'クリア',
     range: { from: '開始', to: '終了', placeholder: '年-月', fromLabel: '発売年月（開始）', toLabel: '発売年月（終了）', hint: '2015-04 のように入力（年だけでも可）', presets: 'よく使う期間' },
@@ -147,9 +150,18 @@ function saveEdition(edition) {
   return true;
 }
 
-function showEditionHint(frame, locale, esc, preview) {
-  if (introShown || !frame.isConnected) return;
-  try { if (localStorage.getItem(INTRO) === '1') return; } catch {}
+function showEditionHint(frame, locale, esc, preview, initial) {
+  if (!frame.isConnected) return;
+  const existing = frame.querySelector('.lm-edition-hint');
+  if (existing) {
+    if (initial) existing.querySelector('[aria-pressed="true"]')?.focus();
+    return;
+  }
+  if (!initial) {
+    if (introShown) return;
+    try { if (localStorage.getItem(INTRO) === '1') return; } catch {}
+  }
+  const original = initial || 'new';
   const [title, modern, classic, apply, close, failed] = {
     zh: ['选择库样式', '游戏和书放在一起，左侧可切换作品', '游戏和书架分开，保留原来的游戏布局', '使用此样式', '关闭并保留原样', '无法保存，请重试'],
     en: ['Choose your library', 'Switch between games and books in one sidebar.', 'Keep games and books separate with your classic layout.', 'Use this layout', 'Close and keep current layout', 'Could not save. Try again.'],
@@ -161,9 +173,9 @@ function showEditionHint(frame, locale, esc, preview) {
   hint.className = 'lm-edition-hint';
   hint.setAttribute('aria-label', title);
   hint.innerHTML = `<strong>${esc(title)}</strong><button type="button" class="lm-icon lm-flat" data-edition-close aria-label="${esc(close)}">${svg(ICON.close, 16)}</button>
-    <div class="mg-seg" role="group" aria-label="${esc(title)}">${['new','old'].map(key => `<button type="button" data-preview-edition="${key}" aria-pressed="${key === 'new'}">${esc(labels[key])}</button>`).join('')}</div>
-    <p aria-live="polite">${esc(modern)}</p><button type="button" class="mg-btn-primary" data-edition-apply>${esc(apply)}</button>`;
-  let choice = 'new';
+    <div class="mg-seg" role="group" aria-label="${esc(title)}">${['new','old'].map(key => `<button type="button" data-preview-edition="${key}" aria-pressed="${key === original}">${esc(labels[key])}</button>`).join('')}</div>
+    <p aria-live="polite">${esc(original === 'old' ? classic : modern)}</p><button type="button" class="mg-btn-primary" data-edition-apply>${esc(apply)}</button>`;
+  let choice = original;
   const buttons = hint.querySelectorAll('[data-preview-edition]');
   const description = hint.querySelector('p');
   for (const button of buttons) button.onclick = () => {
@@ -171,18 +183,21 @@ function showEditionHint(frame, locale, esc, preview) {
     choice = button.dataset.previewEdition;
     for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
     description.textContent = choice === 'old' ? classic : modern;
-    preview(choice === 'old' ? resolveOldView(key => localStorage.getItem(key)) : null);
+    preview(choice === original ? null : choice === 'old' ? resolveOldView(key => localStorage.getItem(key)) : 'manage');
   };
-  hint.querySelector('[data-edition-close]').onclick = () => {
-    if (choice === 'old') preview(null);
+  const finish = confirmed => {
     hint.remove();
+    if (choice !== original) preview(null, confirmed);
+    if (initial) (frame.querySelector('.lm-statusbar [data-more]') || frame.querySelector('#library-edition'))?.focus({preventScroll:true});
   };
+  hint.querySelector('[data-edition-close]').onclick = () => finish(false);
   hint.querySelector('[data-edition-apply]').onclick = () => {
     if (!saveEdition(choice)) { description.textContent = failed; return; }
-    hint.remove();
-    if (choice === 'old') preview(null, true);
+    finish(true);
   };
+  if (initial) hint.dataset.manual = '';
   frame.append(hint);
+  if (initial) hint.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
   introShown = true;
   try { localStorage.setItem(INTRO, '1'); } catch {}
 }
@@ -597,7 +612,7 @@ export function createManageView(env) {
     /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host, filterItems);
-    if (showingDetail || query || opened) frame.querySelector('.lm-edition-hint')?.remove();
+    if (showingDetail || query || opened) frame.querySelector('.lm-edition-hint:not([data-manual])')?.remove();
     if (kindMenu) chooseKinds(host, filterItems, kindMenu);
     else if (kindButton) host.querySelector('.lm-scope')?.focus({ preventScroll: true });
     const anchor = again && host.querySelector(again.selector);
@@ -1170,8 +1185,8 @@ export function createManageView(env) {
       } });
   }
 
-  /* 状态栏的「更多」：胶囊搬进左栏以后，胶囊里除了搜索和筛选的按钮（刷新、游戏库设置、统计、传火碑、卡面墙、多选）都在这里，点的还是原来那颗按钮，行为只有一处 */
-  const TUCKED = ['#refresh-library', '#library-settings', '#adaptation-overview', '#torch-entry', '.card-wall-entry', '#select-games'];
+  /* 状态栏的「更多」：胶囊搬进左栏以后，胶囊里除了搜索和筛选的按钮（刷新、游戏库设置、切换新旧版库、统计、传火碑、卡面墙、多选）都在这里，点的还是原来那颗按钮，行为只有一处 */
+  const TUCKED = ['#refresh-library', '#library-settings', '#library-edition', '#adaptation-overview', '#torch-entry', '.card-wall-entry', '#select-games'];
   function moreMenu(anchor) {
     const pod = document.querySelector('.main > .field-search'), words = manageWords(env.locale());
     const buttons = TUCKED.map(pick => pod?.querySelector(pick)).filter(Boolean);
@@ -1190,7 +1205,17 @@ export function createManageView(env) {
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
-    showEditionHint: (frame, preview) => showEditionHint(frame, env.locale(), env.esc, preview),
+    editionButton() {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'library-edition';
+      button.className = 'icon-button';
+      button.title = manageWords(env.locale()).switchEdition;
+      button.setAttribute('aria-label', button.title);
+      button.innerHTML = svg(ICON.side, 18);
+      return button;
+    },
+    showEditionHint: (frame, preview, initial) => showEditionHint(frame, env.locale(), env.esc, preview, initial),
     preset: item => { lastSearch = env.search().trim(); current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口同时选中小说与漫画。 */
     setScope,
