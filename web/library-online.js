@@ -10,7 +10,7 @@
    ({ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }). */
 import { aggregateWords, aggregateProblem, siteResults, openResult, aggregateIcon } from './remote-aggregate.js';
 import { libraryArt } from './library-art.js';
-import { createUnifiedSearch } from './novel-search.js';
+import { createUnifiedSearch, searchBookSource } from './novel-search.js';
 import { createDownloadStore } from './novel-downloads.js';
 import { ensureNovelStyle } from './novel-page.js';
 import { registerSearchProvider, createSearchAll } from './search-all.js';
@@ -33,14 +33,10 @@ registerSearchProvider({ id:'book-sources', kind:'books', search:async (query, {
   const { sources } = await api('novel_search_sources');
   if (signal.aborted) return;
   const online = sources.filter(s => s.id !== 'local' && s.group !== 'local');
-  const failed = await Promise.all(online.map(async source => {
-    try {
-      const result = await api('novel_search_all', { source:source.id, query });
-      if (result.items?.length) emit([{ source, result }]);
-      return !!result.error;
-    } catch { return true; }
+  await Promise.all(online.map(async source => {
+    const result = await searchBookSource(api, source.id, query);
+    if (result.items?.length || result.error) emit([{ source, result }]);
   }));
-  if (failed.length && failed.every(Boolean)) throw Error('BOOK_SEARCH_FAILED');
 } });
 
 function gamePreviews(api, games) {
@@ -84,7 +80,7 @@ function gamePreviews(api, games) {
   };
 }
 
-export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast, onOpenBook, openSettings, games = () => [], kinds = 'games', localCount, onSeeAll, onOpenGame }) {
+export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast, onOpenBook, onShelfChange, openSettings, games = () => [], kinds = 'games', localCount, onSeeAll, onOpenGame }) {
   const w = libraryOnlineWords(locale), aw = aggregateWords(locale);
   const panel = document.createElement('section');
   panel.className = 'lo-panel'; panel.hidden = true; panel.dataset.libraryOnline = '';
@@ -98,7 +94,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   const unified = [].concat(kinds).includes('books');
   const previews = unified ? gamePreviews(api, games) : null;
   const bookHost = document.createElement('div');
-  let books = null, bookSites = 0;
+  let books = null, bookSites = 0, stopDownloads;
   if (unified) {
     const labels = { zh:['游戏', '小说与漫画'], en:['Games', 'Novels and manga'], ja:['ゲーム', '小説・漫画'] }[locale] || ['Games', 'Books'];
     const gameHost = $('[data-lo-results]');
@@ -147,8 +143,15 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
     onGroups:(groups, provider) => {
       if (provider.id === 'book-sources') {
         void ensureNovelStyle();
-        books ||= createUnifiedSearch(bookHost, { api, esc, locale, downloads:createDownloadStore(api), onOpenBook, openSettings, toast, preview:true });
-        for (const { source, result } of groups) { bookSites++; books.previewBatch(words, source, result); }
+        if (!books) {
+          const downloads = createDownloadStore(api);
+          // Keep tracking imports when the query is cleared or replaced, until the library closes.
+          stopDownloads = downloads.subscribe((state, finished) => { if (finished.length) onShelfChange?.(); });
+          books = createUnifiedSearch(bookHost, { api, esc, locale, downloads, onOpenBook, onShelfChange, openSettings, toast, preview:true,
+            onPreviewCount:count => { bookSites = count; paintState(); } });
+        }
+        for (const { source, result } of groups) books.previewBatch(words, source, result);
+        return;
       } else {
         if (previews) previews.reset();
         results.add(groups);
@@ -170,6 +173,6 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
       if (docked) { docked.append(panel); panel.dataset.docked = ''; panel.style.left = panel.style.top = panel.style.width = ''; }
       else if (panel.hasAttribute('data-docked')) { panel.removeAttribute('data-docked'); main.append(panel); place(); }
     },
-    close() { runner.cancel(); reset(); cancelAnimationFrame(settling); removeEventListener('resize', place); panel.remove(); main.classList.remove('lo-on'); }
+    close() { runner.cancel(); stopDownloads?.(); reset(); cancelAnimationFrame(settling); removeEventListener('resize', place); panel.remove(); main.classList.remove('lo-on'); }
   };
 }

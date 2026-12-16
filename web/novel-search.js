@@ -148,7 +148,12 @@ function ensureStyle() {
   document.head.append(link);
 }
 
-export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenBook, openSettings, toast, preview = false }) {
+export async function searchBookSource(api, source, query) {
+  try { return await api('novel_search_all', { source, query }); }
+  catch (error) { return { items: [], error: error?.message || 'NOVEL_SEARCH_FAILED', reason: 'unknown' }; }
+}
+
+export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenBook, onShelfChange, openSettings, toast, preview = false, onPreviewCount }) {
   ensureStyle();
   const w = unifiedSearchLabels(locale);
   const d = downloadLabels(locale);
@@ -438,7 +443,10 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     if (access === 'external') { await confirmExternal({ api, esc, locale, item, siteName: sourceName(item) }); return; }
     if (access === 'catalog') {
       const outcome = await confirmCatalog({ api, esc, locale, item, volume, sourceName: sourceName(item), start, failureContext: failureContext({}) });
-      if (outcome?.wish) linked.set(itemKey(item), { bookId: outcome.wish, wish: true });
+      if (outcome?.wish) {
+        linked.set(itemKey(item), { bookId: outcome.wish, wish: true });
+        onShelfChange?.();
+      }
       if (outcome?.started === 'syosetu') linked.set(itemKey(item), { task: { kind: 'syosetu', id: outcome.id } });
       repaintStates();
       return;
@@ -477,15 +485,16 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     if (event.target.closest('.nv-us-pick')) void pick(card).catch(() => {});
   });
   notes.addEventListener('click', event => {
+    const run = generation;
     const consent = event.target.closest('[data-nv-us-consent]');
     const login = event.target.closest('[data-nv-us-login]');
     if (consent) {
       const libraryId = consent.dataset.nvUsConsent;
-      void allowHttp(libraryId).then(allowed => { if (allowed) void searchSource({ id: 'hosted:' + libraryId }, generation); });
+      void allowHttp(libraryId).then(allowed => { if (allowed && run === generation) void searchSource({ id: 'hosted:' + libraryId }, run); });
     }
     if (login) {
       const siteId = login.dataset.nvUsLogin;
-      void signIn(siteId, 'manual', { query }).then(ready => { if (ready) void searchSource({ id: 'website:' + siteId }, generation); });
+      void signIn(siteId, 'manual', { query }).then(ready => { if (ready && run === generation) void searchSource({ id: 'website:' + siteId }, run); });
     }
   });
   /* 搜索失败块的「重试」：这个原因下失败的来源重搜一遍 */
@@ -499,20 +508,27 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       const result = results.get(source.id);
       return (result?.items || []).map(item => ({ ...item, sourceId: source.id, aliasHit: result.alias || '' }));
     });
-    if (!preview) { paintNotes(); paintFilters(); }
+    paintNotes();
+    if (!preview) paintFilters();
     paintGroups();
+    if (preview) {
+      host.hidden = !items.length && notes.hidden && fails.hidden;
+      onPreviewCount?.([...results.values()].filter(result => result.items?.length).length);
+    }
   }
   function accept(id, result, run) {
     if (run !== generation) return;
+    // Initial batches and per-source retries must group same-named adaptations identically.
+    if (preview && result.items?.length) result = { ...result, items:result.items.map(item =>
+      item.workKey ? { ...item, workKey:kindOf(item) + ':' + item.workKey } : item) };
     results.set(id, result);
     repaint();
   }
   function searchSource(source, run) {
     results.delete(source.id);
     paintNotes();
-    paintFilters();
-    return api('novel_search_all', { source: source.id, query })
-      .then(result => accept(source.id, result, run), error => accept(source.id, { items: [], error: error?.message || 'NOVEL_SEARCH_FAILED', reason: 'unknown' }, run));
+    if (!preview) paintFilters();
+    return searchBookSource(api, source.id, query).then(result => accept(source.id, result, run));
   }
 
   async function search(run) {
@@ -535,8 +551,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       if (!results.has(source.id)) sources.push(source);
       host.hidden = false;
       unsubscribe ||= downloads.subscribe(repaintStates);
-      // Identically named adaptations in different media have distinct volumes.
-      accept(source.id, { ...result, items:result.items.map(i => i.workKey ? { ...i, workKey:kindOf(i) + ':' + i.workKey } : i) }, generation);
+      accept(source.id, result, generation);
     },
     run(next) {
       const value = String(next || '').trim();
