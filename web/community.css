@@ -42,8 +42,8 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 
 /* ================= 阅读榜 ================= */
 /* everyone's total and the most-read work, side by side (Goodreads challenge / 読書メーター) */
-& .leaderboard-page .cm-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);align-items:end;gap:24px;margin:0 0 24px}
-& .leaderboard-page .cm-hero-sum{min-width:0}
+& .leaderboard-page .cm-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:16px;margin:0 0 24px}
+& .leaderboard-page .cm-hero-sum{min-width:0;grid-column:span 2}
 & .leaderboard-page .cm-hero-num{display:block;color:var(--mgc-ink);font:600 var(--fs-display)/var(--lh-display) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;letter-spacing:.01em}
 & .leaderboard-page .cm-hero-sub{margin:4px 0 0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
 & .leaderboard-page .cm-feature{display:flex;align-items:center;gap:16px;min-height:120px;padding:16px!important}
@@ -57,7 +57,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .leaderboard-page .cm-feature-word{display:block;margin:0;padding:0;border:0;background:none;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif));text-decoration:underline 1px color-mix(in srgb,var(--mgc-gold) 60%,transparent);text-underline-offset:6px;cursor:pointer}
 & .leaderboard-page .cm-feature-word:hover{color:var(--mgc-gold)}
 /* readers as equal cards (E419: no podium, no number), each with a share bar against the week's most (Strava) */
-& .leaderboard-page .cm-readers{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:16px}
+& .leaderboard-page .cm-readers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 & .leaderboard-page .cm-reader{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:start;gap:8px;min-height:144px;padding:16px!important;transition:border-color var(--mgc-t) var(--mgc-ease)}
 & .leaderboard-page .cm-reader:hover{border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important}
 & .leaderboard-page .cm-reader>.lb-person{display:grid;gap:4px;min-width:0}
@@ -66,7 +66,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .leaderboard-page .cm-reader-name{min-width:0;color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 & .leaderboard-page .lb-person:hover .cm-reader-name{color:var(--mgc-gold)}
 & .leaderboard-page .cm-reader .lb-rank-tag{display:block;padding-left:52px;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;background:none!important;border:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-& .leaderboard-page .cm-reader-value{align-self:end;padding-left:52px;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;white-space:nowrap}
+& .leaderboard-page .cm-reader-value{align-self:end;padding-left:52px;text-align:left!important;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;white-space:nowrap}
 & .leaderboard-page .cm-reader-bar{align-self:end;position:relative;height:4px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent);overflow:hidden}
 & .leaderboard-page .cm-reader-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:calc(var(--share,0)*100%);min-width:4px;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 55%,transparent),var(--mgc-gold))}
 & .leaderboard-page .cm-reader.is-me{border-color:var(--mgc-btn-line-hot)!important;box-shadow:var(--mgc-btn-shadow-hot),0 12px 32px -16px rgb(0 0 0 / .45)!important}
@@ -82,9 +82,9 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .leaderboard-page .cm-reader .lb-gdetail dd{margin:0;color:var(--mgc-ink);font-variant-numeric:tabular-nums}
 & .leaderboard-page .cm-reader .lb-gdetail-total dd{font-weight:600}
 /* you, not on the board yet: a card of the same size (Duolingo: finish one lesson to join) */
-& .leaderboard-page .cm-reader.is-invite{grid-template-rows:auto auto 1fr;border-style:dashed!important;background:color-mix(in srgb,var(--mgc-ink) 3%,transparent)!important}
+& .leaderboard-page .cm-reader.is-invite{display:flex;align-items:center;flex-wrap:wrap;gap:16px;grid-column:1/-1;min-height:0;border-style:dashed!important;background:color-mix(in srgb,var(--mgc-ink) 3%,transparent)!important}
 & .leaderboard-page .cm-reader.is-invite .leaderboard-avatar{width:40px!important;height:40px!important}
-& .leaderboard-page .cm-reader-note{margin:0;padding-left:52px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-reader-note{margin:0 auto 0 0;padding-left:0;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums}
 & .leaderboard-page .cm-reader .cm-join{justify-self:start;align-self:end;margin-left:52px}
 /* 按游戏: back to the games, then the game's name */
 & .leaderboard-page .cm-crumb{display:flex;align-items:baseline;gap:16px;margin:0 0 24px}
@@ -103,7 +103,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 /* ================= 每周热词 ================= */
 & .leaderboard-page .cm-trend-week{font-variant-numeric:tabular-nums}
 /* the top three: #1 wide, #2 and #3 beside it; a medal rim instead of a podium (Duolingo leagues) */
-& .leaderboard-page .cm-trend-top{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:16px;margin-bottom:32px!important}
+& .leaderboard-page .cm-trend-top{margin:0!important;padding:0!important;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:32px!important}
 & .leaderboard-page .cm-trend-card{position:relative;display:flex;flex-direction:column;gap:8px;min-height:160px;padding:24px!important;overflow:hidden}
 & .leaderboard-page .cm-trend-card::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--medal,var(--mgc-gold));opacity:.8}
 & .leaderboard-page .cm-trend-card.medal-gold{--medal:var(--mgc-gold)}
@@ -303,7 +303,8 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 }
 
 @media (max-width:1099px){html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body{
- & .leaderboard-page .cm-hero{grid-template-columns:minmax(0,1fr)}
+ & .leaderboard-page :is(.cm-hero,.cm-readers){grid-template-columns:repeat(2,minmax(0,1fr))}
+ & .leaderboard-page .cm-hero-sum{grid-column:span 1}
  & .leaderboard-page .cm-trend-top{grid-template-columns:repeat(2,minmax(0,1fr))}
  & .leaderboard-page .cm-trend-top>li:first-child{grid-column:1/-1}
  & .leaderboard-page .cm-chart-top{grid-template-columns:minmax(0,1fr)}
