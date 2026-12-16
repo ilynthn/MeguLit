@@ -491,7 +491,11 @@ html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :
   background: linear-gradient(90deg,rgba(12,11,16,.92),rgba(12,11,16,.56) 42%,transparent 80%),linear-gradient(0deg,rgba(12,11,16,.55),transparent 60%);
 }
 .dh-landscape > .dh-logo { z-index: 1; margin: auto 6% auto auto; width: 36%; height: 64%; object-fit: contain; }
-.dh-branded .dh-landscape::after { background: linear-gradient(0deg,rgba(12,11,16,.72),transparent 32%); }
+.dh-independent .dh-landscape > .dh-logo {
+  margin: auto auto auto 5%; width: 40%; height: 56%; object-position: left center;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 2px #fff) drop-shadow(0 2px 10px #fff8);
+}
+.dh-branded:not(.dh-independent) .dh-landscape::after { background: linear-gradient(0deg,rgba(12,11,16,.72),transparent 32%); }
 .lm-detail .dh-grid.dh-grid > .dh-cover { grid-row:1; z-index:1; align-self:end; justify-self:end; width:36px; margin-bottom:12px; }
 .lm-detail .dh-grid.dh-grid > .dh-title { grid-row:1; align-self:end; justify-self:start; max-width:80%; padding:20px 0; z-index:1; color:#fffbf7; }
 .lm-detail .dh-grid.dh-grid:not(.dh-branded) .dh-title { align-self:center; }

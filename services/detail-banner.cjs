@@ -36,12 +36,13 @@ function readArt(files, verify = false) {
 
 /* Only look beside the registered executable, never in saves or galleries.
    Bound each directory scan even for an unpacked game with thousands of sprites. */
-function bundledArt(executable) {
+function bundledArt(executable, lead) {
   if (!executable || !path.isAbsolute(executable) || /^[\\/]{2}/.test(executable)) return null;
   const root = path.dirname(executable);
   if (root === path.parse(root).root || !fs.lstatSync(executable,{throwIfNoEntry:false})?.isFile()) return null;
   const names = ['library_hero','banner','header','keyart','title','title_bg','titlebg','title1','cover'];
-  const choices = [];
+  const marks = ['title_logo','titlelogo','game_logo','library_logo'];
+  const choices = [], logos = [];
   for (const folder of ['', 'images', 'game/images', 'img/titles1', 'www/img/titles1']) {
     let here = root, dir;
     try {
@@ -56,13 +57,18 @@ function bundledArt(executable) {
         if (!entry) break;
         if (!entry.isFile()) continue;
         const { name, ext } = path.parse(entry.name.toLowerCase());
+        if (lead && marks.includes(name) && MIME[ext]) logos.push(path.join(here,entry.name));
         const rank = names.indexOf(name);
         if (rank >= 0 && MIME[ext]) choices.push({ rank, file:path.join(here,entry.name) });
       }
     } catch { /* Optional asset directory. */ } finally { dir?.closeSync(); }
   }
-  const image = readArt(choices.sort((a,b) => a.rank-b.rank).map(c => c.file),true);
-  return image && {source:'game',...image};
+  choices.sort((a,b) => a.rank-b.rank);
+  const hero = lead && readArt(choices.filter(c=>c.rank===0).map(c=>c.file),true);
+  const image = hero || readArt(choices.map(c => c.file),true);
+  // A finished title screen may already include lettering.
+  const logo = !image || hero ? readArt(logos,true) : null;
+  return (image || logo) && {source:'game',...image,...(hero ? {hero:true} : {}),...(logo ? {logo} : {})};
 }
 
 /* The client's folder is asked once per service run: findSteam reads the registry through a child process. */
@@ -126,13 +132,20 @@ async function leadArt(appid, cached, fetcher) {
   if (cached?.logo) return cached;
   const get = file => storeArt(appid, fetcher, file).catch(() => null);
   const [hero,logo] = await Promise.all([cached?.hero ? cached : get('library_hero.jpg'), get('logo.png')]);
-  if (hero) return logo ? { ...hero, logo } : hero;
+  if (hero) return { ...hero,hero:true,...(logo ? {logo} : {}) };
   return cached || get('header.jpg');
 }
 
 async function banner(db, root, request, options = {}) {
   const detail = require('./game-detail.cjs');
   const { format, id, title } = request || {};
+  const marks = require('./work-logo.cjs');
+  const fallback = async (key,art=null) => {
+    if (!id || (art && (!art.hero || art.logo))) return art;
+    const logo = await marks.resolve(root,key,options);
+    return logo ? { ...art,source:'wikimedia',logo } : art;
+  };
+  if (format === 'book-mark') return fallback(marks.bookKey(root,id));
   const download = format === 'download' || format === 'lead';
   let identity, executable = '', workTitle = title, releaseId;
   if (id || !download) {
@@ -146,21 +159,22 @@ async function banner(db, root, request, options = {}) {
   if (!identity) return null;
   let { appid } = identity;
   if (!download) return steamHero(executable, { ...options, format, appid });
+  const withMark = art => fallback(marks.workKey(identity.vndbId),art);
   try {
     if (appid) {
       const cached = await steamHero(executable, { ...options, format, appid });
-      if (cached) return format === 'lead' ? leadArt(appid,cached,options.fetch || globalThis.fetch) : cached;
+      if (cached) return format === 'lead' ? withMark(await leadArt(appid,cached,options.fetch || globalThis.fetch)) : cached;
     }
-    const local = bundledArt(executable);
-    if (local) return local;
+    const local = bundledArt(executable,format === 'lead');
+    if (local) return format === 'lead' ? withMark(local) : local;
     const known = appid;
     if (!appid) appid = await steamForWork({ ...identity, title:workTitle, releaseId }, options);
-    if (!/^\d+$/.test(appid)) return null;
+    if (!/^\d+$/.test(appid)) return format === 'lead' ? withMark(null) : null;
     const cached = !known && await steamHero(executable, { ...options, format, appid });
     const fetcher = options.fetch || globalThis.fetch;
-    if (format === 'lead') return leadArt(appid,cached,fetcher);
+    if (format === 'lead') return withMark(await leadArt(appid,cached,fetcher));
     return cached || await storeArt(appid,fetcher,'header.jpg');
-  } catch { return null; }
+  } catch { return format === 'lead' ? withMark(null) : null; }
 }
 
 module.exports = { banner, steamHero, heroFiles };
