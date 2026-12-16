@@ -25,12 +25,12 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 
 const W = {
   zh: {
-    editions: { new: '新版作品库', old: '旧版游戏库' },
+    editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
-    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
+    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
     allWorks: '全部作品', sideRecent: '按最近打开时间分组', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没开始', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
     sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },

@@ -58,7 +58,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId).sort().join()";
   const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
 
-  assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库，历史挪到第一行');
+  assert.equal(await edge.evaluate(tabs), 'home:首页,library:库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库，历史挪到第一行');
   /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」第一行和应用菜单里都有（店主 12-16） */
   const utilRow = "[document.querySelector('.titlebar-end .brand-menu'),...document.querySelectorAll('.top-tabs-util .top-tab:not(.dl-entry)')].filter(b=>b&&b.offsetParent).map(b=>b.textContent.trim()).join()";
   assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,帮助,教程,工具,设置,关于', '第一行：图标 + MeguLit，历史、帮助、教程、工具、设置、关于');

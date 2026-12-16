@@ -1773,7 +1773,7 @@ window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(
    the library tab is named for both, and the bookshelf's own route without a sub-page lands in the library on 书. The bookshelf's import
    (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
 const libraryMerged=()=>libraryView()==='manage';
-const libraryTabLabel={zh:'作品库',en:'Library',ja:'ライブラリ'};
+const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
 const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
