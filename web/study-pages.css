@@ -183,7 +183,7 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & .leaderboard-page .lb-h2 span{font-size:var(--fs-body)!important;letter-spacing:.02em}
 & .leaderboard-page .lb-h3{color:var(--mgc-ink-2)!important;font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
 & .leaderboard-page .lb-score{display:inline-flex;align-items:center;height:24px;padding:0 12px!important;border-radius:999px!important;clip-path:none!important;font:600 var(--fs-note)/1 var(--mgc-ui)!important}
-& .leaderboard-page .lb-candidate{padding:0 12px!important;line-height:22px!important}
+& .leaderboard-page .lb-candidate{padding:0 12px!important;line-height:var(--lh-body,24px)!important}
 /* 往期: the glass pill select of the library filters */
 & .leaderboard-page .lb-week{display:inline-flex;align-items:center;gap:8px;margin:0!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
 & .leaderboard-page .lb-week select{height:32px!important;padding:0 32px 0 12px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:999px!important;
