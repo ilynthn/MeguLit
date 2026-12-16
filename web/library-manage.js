@@ -196,16 +196,23 @@ function fitCover(img) {
   fill.className = 'lm-fill'; fill.removeAttribute('data-cover'); fill.setAttribute('aria-hidden', 'true');
   box.classList.add('is-wide'); box.prepend(fill);
 }
-function lazyCovers(root, scroller, coverOf) {
+function lazyCovers(root, scroller, coverOf, previous) {
   const load = img => {
-    const src = coverOf(img.dataset.cover); img.removeAttribute('data-cover');
+    const id = img.dataset.cover, src = coverOf(id); img.removeAttribute('data-cover');
     if (!src) { img.closest('.lm-thumb,.lm-cover')?.classList.add('lm-blank'); return; }
+    img.dataset.loadedCover = id;
     if (img.closest('.lm-cover')) img.addEventListener('load', () => fitCover(img), { once: true });
     img.src = src;
   };
   if (typeof IntersectionObserver !== 'function') { root.querySelectorAll('img[data-cover]').forEach(load); return () => {}; }
   const io = new IntersectionObserver(items => { for (const item of items) if (item.isIntersecting) { io.unobserve(item.target); load(item.target); } }, { root: scroller, rootMargin: '480px 0px' });
-  root.querySelectorAll('img[data-cover]').forEach(img => io.observe(img));
+  root.querySelectorAll('img[data-cover]').forEach(img => {
+    const id = img.dataset.cover, old = previous.get(id)?.pop();
+    if (old && old.getAttribute('src') === coverOf(id)) {
+      img.replaceWith(old);
+      fitCover(old);
+    } else io.observe(img);
+  });
   return () => io.disconnect();
 }
 
@@ -447,6 +454,14 @@ export function createManageView(env) {
     for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); node.classList.toggle('lm-side-off', prefs.sideHidden); }
     host.classList.toggle('lm-side-hidden', prefs.sideHidden);
     host.classList.toggle('lm-is-detail', showingDetail);
+    // 元数据、书架和收藏夹异步刷新时，复用已经解码的图。等下一次交叉观察回调才填 src 会空白一帧
+    const previous = new Map();
+    for (const img of host.querySelectorAll('img[data-loaded-cover]:not(.lm-fill)')) {
+      if (!img.naturalWidth) continue;
+      const id = img.dataset.loadedCover;
+      if (!previous.has(id)) previous.set(id, []);
+      previous.get(id).push(img);
+    }
     host.innerHTML = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu"><span>${esc(typeLabel)}</span>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
@@ -473,8 +488,8 @@ export function createManageView(env) {
     if (artSrc) { art.style.setProperty('--lm-art', `url("${artSrc.replace(/["\\]/g, '\\$&')}")`); art.classList.add('is-on'); }
     const fade = () => host.style.setProperty('--lm-scrolled', String(Math.min(1, mainEl.scrollTop / 320).toFixed(3)));
     if (artSrc) { let frameId = 0; mainEl.addEventListener('scroll', () => { if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; fade(); }); }, { passive: true }); stop.push(() => cancelAnimationFrame(frameId)); }
-    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id)));
-    stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id)));
+    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
+    stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
     markPicked(host);
     if (showingDetail) {
       /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */

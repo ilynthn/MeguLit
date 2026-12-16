@@ -1700,7 +1700,8 @@ async function renderRouteNow(){
    fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');main.dataset.route=route;
    if(route!=='home'){stopShelf();stopShelf=()=>{};main.onscroll=null;if(route==='game'){const g=model.games.find(x=>x.id===selectedGameId);paintGlow(g?.cover||'');
    }else stopGlow();main.closest('.workspace')?.classList.remove('home-fade','fade-off');}if(route!=='library'){stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
-   main.classList.remove('searching','field-page','field-list','field-selecting','field-single');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');
+   if(main.querySelector('#library-results.lib-manage'))manageUI.dispose();
+   main.classList.remove('searching','field-page','field-list','field-selecting','field-single','field-manage','lm-side-off');}main.classList.toggle('statistics-page',route==='statistics');main.classList.toggle('torch-page',route==='torch');
    if(route!=='learning'&&route!=='statistics')main.classList.remove('review-page');if(route!=='learning'&&route!=='statistics')delete main.dataset.page;main.scrollTop=0;
   const showFailure=error=>{
    if(token!==pageToken)return;window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);main.innerHTML=empty(text.loadingFailed,'refresh');
