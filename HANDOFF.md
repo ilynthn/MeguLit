@@ -54,8 +54,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 库侧栏分组标题移除实底和遮挡 | — | t3/library-group-labels | 12-16 | 在做 |
-| Codex | 作品库按公开作品标识自动解析和缓存标题标志 | — | t3/library-work-marks | 12-16 | 在做 |
+| Codex | 库侧栏分组标题移除实底和遮挡 | — | t3/library-group-labels | 12-16 | 等 CI #2475 |
+| Codex | 作品库按公开作品标识自动解析和缓存标题标志 | — | t3/library-work-marks | 12-16 | 等 CI #2474 |
 | Codex | 学习模式只控制游戏内伴读，恢复主窗口学习导航、首页和作品详情 | — | t3/learning-mode-overlay-scope | 12-16 | 等 CI #2449 |
 | Codex | 修复 fontprobe 控制连接先建立时丢失 ready 回执及字点自测偶发失败 | — | t3/fontprobe-ready-race | 12-16 | 已合并 #2450 |
 | 魚魚棟 · Claude | 下载管理重做（1.4.45）：删顶栏下载图标，入口统一在底部（作品库底栏「管理下载」，其他页底部胶囊），面板按正在下载/需要处理/排队/暂停/完成分组，排队可调序 | — | t3/downloads-management-redesign | 12-16 | 等 CI #2453 |
