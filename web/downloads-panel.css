@@ -33,64 +33,69 @@ body[data-main-kids~="lib-manage"] .dl-dock { display: none; }
 
 /* 2026-12-16 round 4 (owner: 都单独一页了 还是好丑 都说了去学习借鉴了 / 不要强行把什么都模块化): the 下载 page is one list, the way
    Steam's 下载 page and Xbox's 管理队列 are: a section title with a hairline running to its right, rows with nothing around them, a
-   faint rule between rows, space between groups. Only what is downloading now sits on a plate. The library's plain ground, the top
-   bar's sans for every word, type 12 / 14 / 17 / 22, spacing in 4s; red only on the one mark that says something failed. */
+   faint rule between rows, space between groups. Only what is downloading now sits on a plate. The user's own background under it,
+   the top bar's sans for every word, type 12 / 14 / 17 / 22, spacing in 4s; red only on the one mark that says something failed. */
 /* every word on the page in the top bar's sans: grimoire-controls.css sets each body descendant to var(--g-zh), so the page swaps the variable */
-dialog.dl-panel, .dl-dock { --g-zh: var(--nav-sans, var(--mgc-ui, sans-serif)); }
+dialog.dl-panel, .dl-dock { --g-zh: var(--nav-sans, var(--mgc-ui, sans-serif)); --mgc-serif: var(--nav-sans, var(--mgc-ui, sans-serif)); }
+/* 2026-12-16 round 5 (owner: 直接抄 Steam 呗): the 下载 page is Steam's 下载 page in MeguLit's colours. A band across the top (what is
+   downloading on the left, the network graph and its numbers on the right), then 接下来 / 已完成 … as plain lists: a section title with a
+   hairline to its right, rows in Steam's columns with a faint rule between them. The page spans the window like the library; it has no
+   ground of its own: the user's background shows through and darkens downwards (owner: the library's 最近 went black). Gold for
+   Steam's blue, the top bar's sans for every word, type 12 / 14 / 17 / 22, spacing in 4s. */
 dialog.dl-panel { position: fixed; inset: var(--titlebar-height, 52px) 0 0 0; width: 100vw; max-width: none; height: calc(100vh - var(--titlebar-height, 52px)); max-height: none; margin: 0; padding: 0;
-  overflow: hidden; border: 0; border-radius: 0; background: var(--mgc-ground, #0f0b0d); color: var(--mgc-ink); box-shadow: none; animation: dl-in .24s ease; }
+  overflow: hidden; border: 0; border-radius: 0; background: var(--dl-ground); color: var(--mgc-ink); box-shadow: none; animation: dl-in .24s ease; }
+dialog.dl-panel, .dl-dock { --dl-ground: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 72%, transparent) 62%, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 90%, transparent) 100%); }
+/* what the page covers is hidden while it is open, so no page shows through it; the bottom pill too, the page is where it leads */
+:root[data-downloads-page] #main { visibility: hidden; }
+:root[data-downloads-page] .dl-dock { display: none; }
 dialog.dl-panel:not([open]) { display: none; }
 dialog.dl-panel::backdrop { background: transparent; }
 dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 @keyframes dl-in { from { opacity: 0; } }
 @keyframes dl-out { to { opacity: 0; } }
 .dl-page { --dl-sans: var(--nav-sans, var(--mgc-ui, sans-serif)); --dl-rule: color-mix(in srgb, var(--mgc-ink, #f0e5da) 8%, transparent);
-  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 32px max(48px, calc((100% - 1040px) / 2)) 96px; font-family: var(--dl-sans); }
+  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 24px 48px 96px; font-family: var(--dl-sans); }
 
-/* the head: the page's name, then quietly where files go and how much room is left; Xbox's 全部暂停 / 全部继续 and close at the end */
 .dl-head { display: flex; align-items: center; gap: 24px; min-height: 40px; }
 .dl-head h2 { flex: none; margin: 0; font: 600 22px/32px var(--dl-sans); letter-spacing: .02em; }
-.dl-head .dl-sum { display: flex; gap: 8px; min-width: 0; margin: 0; }
-.dl-head .dl-sum div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.dl-head .dl-sum dt { color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; white-space: nowrap; }
-.dl-head .dl-sum dd { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dl-head-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .dl-link { padding: 0; border: 0; background: none; color: var(--mgc-gold); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .dl-link:hover, .dl-link:focus-visible { text-decoration: underline; text-underline-offset: 4px; outline: none; }
 
-/* Steam: the one plate on the page. The cover, the work, one stage word and a long bar, how much and how long on the left; on the right
-   Steam's three numbers over the speed of the last two minutes */
-.dl-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 336px); gap: 40px; margin-top: 24px; padding: 24px; border-radius: 16px;
-  background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 5%, transparent); }
-.dl-hero[hidden] { display: none; }
+/* Steam's band: full width, a little darker than the page, a gold hairline under it. Left: the download that is running now; right:
+   the graph with Steam's numbers under it */
+.dl-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); gap: 48px; align-items: end; margin: 16px -48px 0; padding: 24px 48px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 40%, transparent), color-mix(in srgb, var(--mgc-ground, #0f0b0d) 64%, transparent));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mgc-gold, #d6a434) 45%, transparent); }
 .dl-hero-slot { min-width: 0; }
-.dl-task.dl-task-hero { grid-template-columns: 96px minmax(0, 1fr) auto; gap: 24px; align-items: end; margin: 0; padding: 0; border: 0; background: none; }
+.dl-task.dl-task-hero { grid-template-columns: 96px minmax(0, 1fr) auto; grid-template-areas: "thumb main end" "thumb status end"; gap: 8px 24px; align-items: end;
+  margin: 0; padding: 0; border: 0; background: none; }
 .dl-task-hero:hover { background: none; }
-.dl-task-hero .dl-thumb { width: 96px; height: 128px; border-radius: 8px; }
+.dl-task-hero .dl-thumb { grid-area: thumb; width: 96px; height: 128px; border-radius: 4px; }
 .dl-task-hero .dl-thumb span { font-size: 40px; }
-.dl-task-hero .dl-task-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "kind kind" "title title" "stage pct" "bar bar" "line line" "fail fail" "steps steps"; align-self: stretch; align-content: end; }
-.dl-task-hero :is(.dl-task-head, .dl-task-status) { display: contents; }
-.dl-task-hero .dl-task-kind { grid-area: kind; font-size: 12px; line-height: 16px; }
-.dl-task-hero .dl-task-title { grid-area: title; margin: 4px 0 12px; }
+.dl-task-hero .dl-task-main { grid-area: main; }
 .dl-task-hero .dl-task-title strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; font: 600 22px/32px var(--dl-sans); }
-.dl-task-hero .dl-stage { grid-area: stage; align-self: end; font-size: 14px; line-height: 20px; }
-.dl-task-hero .dl-pct { grid-area: pct; width: auto; font-size: 22px; font-weight: 600; line-height: 32px; color: var(--mgc-ink); }
-.dl-task-hero .dl-bar { grid-area: bar; height: 6px; margin: 8px 0 12px; }
-.dl-task-hero .dl-task-line { grid-area: line; margin: 0; font-size: 14px; line-height: 20px; }
-.dl-task-hero .dl-task-fail { grid-area: fail; }
-.dl-task-hero .dl-steps { grid-area: steps; }
-.dl-graph { display: grid; grid-template-rows: auto 1fr; gap: 16px; min-width: 0; margin: 0; color: var(--mgc-gold); }
+.dl-task-hero .dl-task-line { font-size: 14px; line-height: 20px; }
+.dl-task-hero .dl-task-status { grid-area: status; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "stage pct" "bar bar"; align-items: baseline; gap: 8px 12px; text-align: left; }
+.dl-task-hero .dl-stage { grid-area: stage; font-size: 14px; line-height: 20px; }
+.dl-task-hero .dl-pct { grid-area: pct; width: auto; text-align: left; font-size: 17px; font-weight: 600; line-height: 24px; color: var(--mgc-ink); }
+.dl-task-hero .dl-bar { grid-area: bar; width: auto; height: 6px; }
+.dl-task-hero .dl-task-end { grid-area: end; align-self: end; }
+.dl-graph { display: grid; gap: 12px; min-width: 0; margin: 0; color: var(--mgc-gold); }
+.dl-graph svg { display: block; width: 100%; height: 96px; overflow: hidden; }
+.dl-graph-bars { fill: color-mix(in srgb, currentColor 55%, transparent); }
+.dl-graph-slide { will-change: transform; }
+.dl-graph-peak { fill: none; stroke: color-mix(in srgb, var(--mgc-ink, #f0e5da) 55%, transparent); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.dl-graph-base { fill: none; stroke: var(--dl-rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* Steam's numbers: the value over its name, spread across the graph's width */
 .dl-stats { display: flex; justify-content: space-between; gap: 16px; margin: 0; }
 .dl-stats div { display: grid; min-width: 0; }
 .dl-stats dt { order: 2; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; white-space: nowrap; }
-.dl-stats dd { margin: 0; color: var(--mgc-ink); font-size: 17px; font-weight: 600; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dl-graph svg { display: block; width: 100%; height: 100%; min-height: 80px; align-self: end; overflow: visible; }
-.dl-graph-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.dl-graph-grid { fill: none; stroke: var(--dl-rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dl-stats dd { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--mgc-ink); font-size: 14px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Steam's section title: the name and its count, a hairline to the right, the group's one action at the end */
-.dl-tasks { margin-top: 40px; }
-.dl-group + .dl-group { margin-top: 40px; }
+.dl-tasks { margin-top: 32px; }
+.dl-group + .dl-group { margin-top: 32px; }
 .dl-group[hidden] { display: none; }
 .dl-group-head { display: flex; align-items: center; gap: 16px; margin: 0 0 8px; }
 .dl-group-head::after { content: ''; order: 1; flex: 1 1 auto; height: 1px; background: var(--dl-rule); }
@@ -98,13 +103,13 @@ dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 .dl-group-head h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 600 17px/24px var(--dl-sans); color: var(--mgc-ink); }
 .dl-group-count { color: var(--mgc-ink-3); font: 500 14px/20px var(--dl-sans); font-variant-numeric: tabular-nums; }
 /* Steam's empty queue: one plain line where the rows would be */
-.dl-idle { margin: 40px 0 0; color: var(--mgc-ink-3); font-size: 14px; line-height: 20px; }
+.dl-idle { margin: 32px 0 0; color: var(--mgc-ink-3); font-size: 14px; line-height: 20px; }
 
-/* a row: the work's cover, its name, one stage word with that stage's bar, the row's end. Nothing around it; a faint rule between rows */
-.dl-task { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) 72px; gap: 16px; align-items: center; padding: 12px 8px; margin: 0 -8px; border-radius: 8px;
-  cursor: default; transition: background-color .2s ease; }
+/* a row in Steam's columns: cover | name over how much | status (word, percent, bar) | fix | buttons. Nothing around it, a faint rule between rows */
+.dl-task { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) 240px 320px; gap: 16px; align-items: center; padding: 12px 8px; margin: 0 -8px;
+  border-radius: 4px; cursor: default; transition: background-color .2s ease; }
 .dl-group-list > .dl-task + .dl-task::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; height: 1px; background: var(--dl-rule); }
-.dl-group-list > .dl-task:hover { background: color-mix(in srgb, var(--mgc-ink) 4%, transparent); }
+.dl-group-list > .dl-task:hover { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 5%, transparent); }
 .dl-group-list > .dl-task:hover::before, .dl-group-list > .dl-task:hover + .dl-task::before { opacity: 0; }
 .dl-thumb { display: grid; place-items: center; width: 48px; height: 64px; overflow: hidden; border-radius: 4px;
   background: linear-gradient(145deg, hsl(var(--dl-h, 350) 42% 34%), hsl(calc(var(--dl-h, 350) + 28) 46% 18%)); color: rgb(255 255 255 / .9); }
@@ -116,23 +121,25 @@ dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 .dl-task-title:focus-visible { outline: 2px solid color-mix(in srgb, var(--mgc-gold) 60%, transparent); outline-offset: 4px; border-radius: 4px; }
 .dl-task-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 20px; }
 .dl-task-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; }
-.dl-task-line { flex: none; margin-left: auto; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dl-task-status { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-.dl-stage { flex: none; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.dl-task-line { display: block; min-height: 16px; margin-top: 4px; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Steam's status column: the word and the percent on one line, the stage's bar under them */
+.dl-task-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.dl-stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mgc-ink-2); font-size: 12px; font-weight: 600; line-height: 16px; letter-spacing: .04em; white-space: nowrap; }
 .dl-task[data-state="active"]:not([data-group="queued"]) .dl-stage { color: var(--mgc-gold); }
-.dl-pct { flex: none; width: 40px; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+/* the one word that says something failed is the only red on the page */
+.dl-task[data-state="failed"] .dl-stage { color: var(--mgc-red-ink, #e0697e); cursor: help; }
+.dl-task[data-state="review"] .dl-stage { color: var(--mgc-gold); cursor: help; }
+.dl-pct { color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; text-align: right; font-variant-numeric: tabular-nums; }
 .dl-pct:empty { display: none; }
-.dl-bar { position: relative; flex: 1 1 auto; height: 4px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 10%, transparent); }
+.dl-bar { position: relative; grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 10%, transparent); }
 .dl-bar i { position: absolute; inset: 0; border-radius: inherit; background: var(--mgc-gold); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
 .dl-task[data-state="paused"] .dl-bar i { background: color-mix(in srgb, var(--mgc-ink) 40%, transparent); }
 .dl-bar[data-indeterminate="true"] i { width: 34%; transform: none; animation: dl-slide 1.3s ease-in-out infinite; }
 @keyframes dl-slide { from { left: -34%; } to { left: 100%; } }
-/* a stage word is enough where there is nothing to measure: waiting, finished (Xbox's queue, Steam's completed list) */
-.dl-task:is([data-group="queued"], [data-state="done"]):not(.dl-task-hero) .dl-bar { visibility: hidden; }
-/* a failed or waiting row says it in its cause line: no stage word, no bar */
-.dl-task:is([data-state="failed"], [data-state="review"]) .dl-task-status { display: none; }
+/* a word is enough where there is nothing to measure: waiting, finished, failed (Steam's 接下来 and 已完成) */
+.dl-task:is([data-group="queued"], [data-state="done"], [data-state="failed"], [data-state="review"]):not(.dl-task-hero) .dl-bar { display: none; }
 /* the five steps open with the row */
-.dl-steps { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--mgc-ink-3); }
+.dl-steps { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--mgc-ink-3); }
 .dl-task:not([data-open="1"]) .dl-steps { display: none; }
 .dl-steps li { position: relative; padding-left: 12px; transition: color .3s ease; }
 .dl-steps li::before { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: color-mix(in srgb, var(--mgc-ink) 22%, transparent); transition: background-color .3s ease, box-shadow .3s ease; }
@@ -143,18 +150,16 @@ dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 .dl-steps li[data-mark="failed"] { color: var(--mgc-red-ink, var(--mgc-red)); }
 .dl-steps li[data-mark="failed"]::before { background: var(--mgc-red); }
 .dl-steps li[data-mark="paused"] { color: var(--mgc-ink); }
-/* Xbox: a failed row is a row like the others; the cause sits under the name with one red mark before it, the fix beside it */
+/* the fix sits beside the row's buttons, a button like them; its explanation is on the status word's hover */
 .dl-task-fail:empty { display: none; }
-.dl-task .dl-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 0; padding: 0; border: 0; border-radius: 0; background: none; }
-.dl-task .dl-fail-text { flex: 1 1 240px; min-width: 0; }
-.dl-task .dl-fail strong { display: flex; align-items: center; gap: 8px; color: var(--mgc-ink); font-size: 14px; font-weight: 500; line-height: 20px; }
-.dl-task .dl-fail strong::before { content: '!'; flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--mgc-red, #ad1539); color: #fff; font: 700 12px/1 var(--dl-sans); }
-.dl-task .dl-fail[data-reason="review"] p { color: var(--mgc-ink-2); }
-.dl-task .dl-fail p { margin: 0; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; }
-.dl-task .dl-fail-actions { margin: 0; }
+.dl-task .dl-fail { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.dl-task .dl-fail-text { display: none; }
+.dl-task .dl-fail-actions { display: flex; gap: 8px; margin: 0; }
 .dl-task .dl-fail[data-reason] { background: none; border: 0; }
+.dl-task .dl-password { flex-wrap: nowrap; margin: 0; }
 
-/* the row's end: one control, then ⋯; every button the same 32px glass circle, its name on hover */
+/* the row's end: a fix, then the row's buttons; one column, right-aligned on every row */
+.dl-task-end { display: flex; justify-content: flex-end; align-items: center; gap: 16px; min-width: 0; }
 .dl-task-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .dl-op-gap { width: 32px; height: 32px; }
 .dl-btn { height: 32px; padding: 0 16px; border: 1px solid var(--mgc-glass-line, var(--mgc-line)); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent);
@@ -167,14 +172,16 @@ dialog.dl-panel .dl-btn { height: 32px !important; min-height: 0 !important; mar
   border: 1px solid var(--mgc-btn-line, var(--mgc-glass-line)) !important; background: var(--mgc-btn-fill, var(--mgc-glass)) !important; color: var(--mgc-ink) !important; font-size: 14px !important;
   -webkit-backdrop-filter: var(--mgc-btn-blur, none); backdrop-filter: var(--mgc-btn-blur, none); box-shadow: var(--mgc-btn-shadow, none); }
 dialog.dl-panel .dl-btn:hover:not(:disabled) { border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot)) !important; background: var(--mgc-btn-fill-hot, var(--mgc-glass-hot)) !important; box-shadow: var(--mgc-btn-shadow-hot, none); }
-dialog.dl-panel .dl-btn.dl-primary { border-color: color-mix(in srgb, var(--mgc-gold) 45%, transparent) !important; background: color-mix(in srgb, var(--mgc-gold) 16%, transparent) !important; }
+/* Steam's 开始游戏 in gold where Steam's is green */
+dialog.dl-panel .dl-btn.dl-primary { border-color: color-mix(in srgb, var(--mgc-gold) 50%, transparent) !important; background: color-mix(in srgb, var(--mgc-gold) 20%, transparent) !important; }
+dialog.dl-panel .dl-btn.dl-play { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 12px !important; }
+dialog.dl-panel .dl-btn.dl-play svg { color: var(--mgc-gold); }
 dialog.dl-panel .dl-btn.dl-quiet { border-color: transparent !important; background: transparent !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--mgc-ink-2) !important; }
 dialog.dl-panel .dl-btn.dl-quiet:hover:not(:disabled) { border-color: transparent !important; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent) !important; box-shadow: none; color: var(--mgc-ink) !important; }
 dialog.dl-panel .dl-btn.dl-op-icon { width: 32px; padding: 0 !important; color: var(--mgc-ink-2) !important; }
-dialog.dl-panel .dl-btn.dl-op-icon.dl-primary { color: var(--mgc-gold) !important; }
 dialog.dl-panel .dl-btn.dl-op-icon:hover:not(:disabled) { color: var(--mgc-ink) !important; }
-/* in the list the row's buttons stay quiet until the row is pointed at (Steam / Xbox); the one that plays stays lit */
-dialog.dl-panel .dl-group-list .dl-btn.dl-op-icon:not(.dl-primary):not([aria-expanded="true"]) { border-color: transparent !important; background: transparent !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* in the lists the icon buttons stay quiet until the row is pointed at (Steam); 开始游戏 and a fix stay lit */
+dialog.dl-panel .dl-group-list .dl-btn.dl-op-icon:not([aria-expanded="true"]) { border-color: transparent !important; background: transparent !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-icon { border-color: var(--mgc-btn-line, var(--mgc-glass-line)) !important; background: var(--mgc-btn-fill, var(--mgc-glass)) !important; }
 .dl-btn.dl-op-icon { position: relative; display: inline-grid; place-items: center; width: 32px; padding: 0; }
 .dl-btn.dl-op-icon[aria-expanded="true"] { border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot)) !important; }
@@ -207,17 +214,15 @@ dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-
 @keyframes dl-flash { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mgc-gold) 45%, transparent); } }
 
 @media (max-width: 760px) {
-  .dl-page { padding: 24px 16px 96px; }
-  .dl-head { flex-wrap: wrap; row-gap: 8px; }
-  .dl-head .dl-sum { order: 3; flex-basis: 100%; }
-  .dl-hero { grid-template-columns: 1fr; gap: 24px; padding: 16px; }
-  .dl-task.dl-task-hero { grid-template-columns: 72px minmax(0, 1fr); }
+  .dl-page { padding: 16px 16px 96px; }
+  .dl-hero { grid-template-columns: 1fr; gap: 24px; margin: 16px -16px 0; padding: 16px; }
+  .dl-task.dl-task-hero { grid-template-columns: 72px minmax(0, 1fr); grid-template-areas: "thumb main" "thumb status" "end end"; }
   .dl-task-hero .dl-thumb { width: 72px; height: 96px; }
-  .dl-task-hero .dl-task-actions { grid-column: 1 / -1; justify-content: flex-start; }
-  .dl-task { grid-template-columns: 40px minmax(0, 1fr) 72px; gap: 12px; }
+  .dl-task-hero .dl-task-end { justify-content: flex-start; }
+  .dl-task { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .dl-task-status { grid-column: 2; grid-row: 2; }
+  .dl-task-end { grid-column: 3; grid-row: 1 / span 2; }
   .dl-thumb { width: 40px; height: 52px; }
-  .dl-task-head { flex-wrap: wrap; }
-  .dl-task-line { flex-basis: 100%; margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.dl-panel, dialog.dl-panel[data-closing], .dl-entering, .dl-leaving, .dl-flash, .dl-dock { animation: none; }
@@ -226,7 +231,7 @@ dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-
 }
 
 /* the app styles every dialog (controls-b.css: a translucent blurred card, a rounded border, its header); the page is a page: the ground, no edge */
-html:not(#u):not(#v):not(#w) body dialog.dl-panel { border: 0 !important; border-radius: 0 !important; background: var(--mgc-ground, #0f0b0d) !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html:not(#u):not(#v):not(#w) body dialog.dl-panel { border: 0 !important; border-radius: 0 !important; background: var(--dl-ground) !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html:not(#u):not(#v):not(#w) body dialog.dl-panel .dl-head { border: 0 !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; background: none !important; }
 
 /* 自动获取日文数据 (japanese-fetch.js): the card in the 换成日文 window and the six-step window */

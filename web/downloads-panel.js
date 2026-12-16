@@ -207,17 +207,17 @@ function paintThumb(box, task, cover) {
   else { box.innerHTML = `<span>${esc(initial(name))}</span>`; box.style.setProperty('--dl-h', String(340 + hue(name))); }
 }
 
-/* the progress row: the work's cover, its name, one stage word with that stage's bar, how much and how long, the row's end.
-   The row opens (click) to the five steps. on.cover(task) gives the cover; on[op] the controls; on.fixes(task) the failure's fixes. */
+/* the progress row, in Steam's columns: the work's cover; its name over how much; the status (one word, the percent, that stage's
+   bar); a failure's fix; the row's buttons. The row opens (click) to the five steps. on.cover(task) gives the cover; on[op] the
+   controls; on.fixes(task) the failure's fixes. */
 export function progressRow(task, { locale = 'zh', on = {} } = {}) {
   const w = downloadWords(locale), row = document.createElement('article');
   row.className = 'dl-task'; row.dataset.kind = task.kind; row.dataset.id = task.id;
   row.innerHTML = `<span class="dl-thumb" aria-hidden="true"></span>
-    <div class="dl-task-main"><div class="dl-task-head"><button type="button" class="dl-task-title" data-dl-toggle aria-expanded="false"><strong></strong></button><small class="dl-task-kind"></small><span class="dl-task-line"></span></div>
-      <div class="dl-task-status"><span class="dl-stage"></span><div class="dl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="dl-pct"></span></div>
-      <div class="dl-task-fail"></div>
-      <ol class="dl-steps">${STEPS.slice(0, -1).map(step => `<li data-step="${step}">${esc(w.steps[step])}</li>`).join('')}</ol></div>
-    <div class="dl-task-actions"></div>`;
+    <div class="dl-task-main"><div class="dl-task-head"><button type="button" class="dl-task-title" data-dl-toggle aria-expanded="false"><strong></strong></button><small class="dl-task-kind"></small></div>
+      <span class="dl-task-line"></span><ol class="dl-steps">${STEPS.slice(0, -1).map(step => `<li data-step="${step}">${esc(w.steps[step])}</li>`).join('')}</ol></div>
+    <div class="dl-task-status"><span class="dl-stage"></span><span class="dl-pct"></span><div class="dl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <div class="dl-task-end"><div class="dl-task-fail"></div><div class="dl-task-actions"></div></div>`;
   row.addEventListener('click', event => {
     if (event.target.closest('button:not([data-dl-toggle]), a, input, form, .dl-task-fail')) return;
     const open = row.dataset.open !== '1'; row.dataset.open = open ? '1' : '';
@@ -251,18 +251,21 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
     if (task.state === 'active' && task.eta != null) parts.push(w.left(duration(task.eta, locale)));
   }
   row.querySelector('.dl-task-line').textContent = parts.join(' · ');
-  /* PS5 / Xbox: a failed row says why on the next line with the fix as its one coloured button; a row that waits for the user the same */
+  /* Steam: a failed row is a row; its status says what went wrong in a word or two (the rest on hover) and the fix sits beside the row's buttons */
   const fail = row.querySelector('.dl-task-fail'), key = task.state === 'failed' ? 'failed:' + String(task.reason) : task.state === 'review' ? 'review' : '';
   if (fail.dataset.key !== key) {
     fail.dataset.key = key;
     if (task.state === 'failed') fail.replaceChildren(failureBox(task.reason, { locale, actions:on.fixes?.(task) || {}, details:task.details }));
     else if (task.state === 'review' && on.review) {
       const box = document.createElement('div'); box.className = 'dl-fail'; box.dataset.reason = 'review';
-      box.innerHTML = `<div class="dl-fail-text"><p>${esc(w.reviewNote)}</p></div><div class="dl-fail-actions"><button type="button" class="dl-btn dl-primary" data-fix="review">${esc(w.deploy)}</button></div>`;
+      box.innerHTML = `<div class="dl-fail-text"><p>${esc(w.reviewNote)}</p></div><div class="dl-fail-actions"><button type="button" class="dl-btn" data-fix="review">${esc(w.deploy)}</button></div>`;
       box.querySelector('button').onclick = () => on.review(row.task);
       fail.replaceChildren(box);
     } else fail.replaceChildren();
   }
+  const stageWord = row.querySelector('.dl-stage'), cause = fail.querySelector('.dl-fail strong')?.textContent;
+  if (task.state === 'failed' && cause) stageWord.textContent = cause;
+  stageWord.title = task.state === 'failed' || task.state === 'review' ? fail.querySelector('.dl-fail p')?.textContent || '' : '';
   /* an entry that cannot start the game (opened from a search, not from the app) shows the work's page in its place */
   const ops = rowOps(task), ok = usable(task, on), main = ok(ops.main) ? ops.main : ops.main === 'launch' && ok('openWork') ? 'openWork' : '', menu = ops.menu.filter(op => op !== main && ok(op));
   const actions = row.querySelector('.dl-task-actions'), want = main + '|' + menu.join();
@@ -274,9 +277,14 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
     return b;
   };
   const kids = [];
-  if (main) {
+  if (main === 'launch' || main === 'openBook') {
+    /* Steam's 开始游戏: the one worded button on a finished row */
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'dl-btn dl-play dl-primary'; b.dataset.op = main;
+    b.innerHTML = svg(OP_ICON[main], 16) + `<span>${esc(w[main])}</span>`;
+    b.onclick = async () => { b.disabled = true; try { await on[main](row.task); } finally { b.disabled = false; } };
+    kids.push(b);
+  } else if (main) {
     const b = button(main, svg(OP_ICON[main], 16));
-    if (main === 'launch' || main === 'openBook') b.classList.add('dl-primary');
     b.onclick = async () => { b.disabled = true; try { await on[main](row.task); } finally { b.disabled = false; } };
     kids.push(b);
   } else kids.push(Object.assign(document.createElement('span'), { className:'dl-op-gap' }));
@@ -295,7 +303,7 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
 const HISTORY = 150;
 export function createTaskHub(api) {
   const listeners = new Set(), books = createDownloadStore(api), history = [];
-  let tasks = [], timer = 0, bookTasks = [], stopBooks = null, info = { destination:'', free:null };
+  let tasks = [], timer = 0, bookTasks = [], stopBooks = null, info = { destination:'', free:null }, samples = 0;
   const emit = () => { for (const listener of listeners) listener(tasks); };
   async function refresh() {
     const [games, japanese] = await Promise.all([
@@ -306,7 +314,7 @@ export function createTaskHub(api) {
     void books.refresh().catch(() => {});
     tasks = [...games, ...japanese, ...bookTasks];
     const sum = summarize(tasks);
-    if (sum.running.length) { history.push(sum.speed); if (history.length > HISTORY) history.splice(0, history.length - HISTORY); } else history.length = 0;
+    if (sum.running.length) { history.push(sum.speed); samples++; if (history.length > HISTORY) history.splice(0, history.length - HISTORY); } else history.length = 0;
     emit(); schedule();
     return tasks;
   }
@@ -315,7 +323,7 @@ export function createTaskHub(api) {
     if (listeners.size) timer = setTimeout(() => refresh().catch(() => {}), tasks.some(t => t.state === 'active') ? 800 : 8000);
   }
   return {
-    get tasks() { return tasks; }, get info() { return info; }, get history() { return history; }, refresh, books,
+    get tasks() { return tasks; }, get info() { return info; }, get history() { return history; }, get samples() { return samples; }, refresh, books,
     subscribe(listener) {
       listeners.add(listener);
       if (!stopBooks) stopBooks = books.subscribe(state => { bookTasks = (state.tasks || []).map(fromBookTask); tasks = [...tasks.filter(t => t.kind !== 'book'), ...bookTasks]; emit(); });
@@ -355,15 +363,26 @@ export function mountDownloadsDock({ api, locale = 'zh', invoke, onOpenGame, onO
 /* the library's 管理下载, the add-game dialog's 还没有游戏？ and anything else that wants the page: the one the dock opens */
 export function showDownloads() { return mounted?.open(); }
 
-/* Steam's network graph: the speed of the last two minutes as a soft area, the newest on the right, its peak over it */
-function paintGraph(figure, history, locale) {
-  /* the samples so far fill the width; once two minutes are kept, the oldest leaves on the left */
-  const w = downloadWords(locale), W = 320, H = 96, peak = Math.max(0, ...history), top = Math.max(1, peak * 1.15), step = W / Math.max(1, history.length - 1);
-  const points = history.map((v, i) => [i * step, H - (v / top) * (H - 4)]);
-  const line = points.length > 1 ? 'M' + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') : `M0 ${H}L${W} ${H}`;
-  figure.querySelector('.dl-graph-line').setAttribute('d', line);
-  figure.querySelector('.dl-graph-area').setAttribute('d', points.length > 1 ? `${line}L${W} ${H}L${points[0][0].toFixed(1)} ${H}Z` : '');
+/* Steam's network graph: one bar per sample (0.8 s) at a fixed width, the newest on the right, and a line at the peak. A new sample
+   slides the bars one slot to the left instead of redrawing them stretched, so the graph moves steadily and never jumps */
+export const GRAPH = { width:600, height:96, slots:120 };
+function paintGraph(figure, history, locale, samples = history.length) {
+  const w = downloadWords(locale), { width:W, height:H, slots:N } = GRAPH, slot = W / N, shown = history.slice(-N);
+  const peak = Math.max(0, ...history), top = Math.max(1, peak * 1.2);
+  figure.querySelector('.dl-graph-bars').setAttribute('d', shown.map((v, i) => {
+    const x = W - (shown.length - i) * slot, y = H - (v / top) * H;
+    return v > 0 ? `M${(x + slot * .15).toFixed(2)} ${H}V${y.toFixed(2)}H${(x + slot * .85).toFixed(2)}V${H}Z` : '';
+  }).join(''));
+  const peakY = H - (peak / top) * H;
+  figure.querySelector('.dl-graph-peak').setAttribute('d', peak ? `M0 ${peakY.toFixed(2)}H${W}` : '');
   figure.querySelector('[data-sum="peak"] dd').textContent = peak ? human(peak, locale) + '/s' : w.none;
+  const bars = figure.querySelector('.dl-graph-slide');
+  if (Number(figure.dataset.samples || 0) < samples && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    bars.style.transition = 'none'; bars.style.transform = `translateX(${slot}px)`;
+    void bars.getBoundingClientRect();
+    bars.style.transition = 'transform .8s linear'; bars.style.transform = 'translateX(0)';
+  }
+  figure.dataset.samples = String(samples);
 }
 
 let opened = null;
@@ -371,19 +390,19 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   if (opened?.isConnected) { opened.querySelector('[data-dl-close]').focus(); return opened; }
   const w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'dl-panel'; d.setAttribute('aria-label', w.title);
-  /* the head says quietly where files go and how much room is left, Xbox's pause all / resume all at its end. How fast and how long
-     are Steam's three numbers over the graph, beside what is downloading */
+  /* Steam's 下载 page: a band across the top with what is downloading on the left and the network graph on the right, its numbers
+     (now, peak, time left, room on the drive) in one row under it; then the lists. Pause all / resume all and close sit over the band */
   d.innerHTML = `<div class="dl-page"><header class="dl-head"><h2>${esc(w.title)}</h2>
-      <dl class="dl-sum"><div data-sum="disk"><dt>${esc(w.sumDisk)}</dt><dd><span>${esc(w.none)}</span><button type="button" class="dl-link" data-dl-destination>${esc(w.change)}</button></dd></div></dl>
       <div class="dl-head-actions"><button type="button" class="dl-btn" data-dl-all="pause" hidden>${esc(w.pauseAll)}</button><button type="button" class="dl-btn" data-dl-all="resume" hidden>${esc(w.resumeAll)}</button>
         <button type="button" class="dl-btn dl-op-icon" data-dl-close aria-label="${esc(w.close)}" data-tip="${esc(w.close)}">${svg(ICON.close, 16)}</button></div></header>
-    <section class="dl-hero" data-dl-hero hidden aria-label="${esc(w.now)}"><div class="dl-hero-slot"></div>
-      <figure class="dl-graph" aria-label="${esc(w.network)}"><figcaption><dl class="dl-stats">${[['speed', w.sumSpeed], ['peak', w.sumPeak], ['left', w.sumLeft]].map(([k, t]) => `<div data-sum="${k}"><dt>${esc(t)}</dt><dd>${esc(w.none)}</dd></div>`).join('')}</dl></figcaption>
-        <svg viewBox="0 0 320 96" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="dl-graph-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
-          <path class="dl-graph-grid" d="M0 32H320M0 64H320"/><path class="dl-graph-area" fill="url(#dl-graph-fill)"/><path class="dl-graph-line"/></svg></figure></section>
+    <section class="dl-hero" data-dl-hero aria-label="${esc(w.now)}"><div class="dl-hero-slot"></div>
+      <figure class="dl-graph" aria-label="${esc(w.network)}">
+        <svg viewBox="0 0 ${GRAPH.width} ${GRAPH.height}" preserveAspectRatio="none" aria-hidden="true"><path class="dl-graph-base" d="M0 ${GRAPH.height}H${GRAPH.width}"/><g class="dl-graph-slide"><path class="dl-graph-bars"/></g><path class="dl-graph-peak"/></svg>
+        <figcaption><dl class="dl-stats">${[['speed', w.sumSpeed], ['peak', w.sumPeak], ['left', w.sumLeft]].map(([k, t]) => `<div data-sum="${k}"><dt>${esc(t)}</dt><dd>${esc(w.none)}</dd></div>`).join('')}
+          <div data-sum="disk"><dt>${esc(w.sumDisk)}</dt><dd><span>${esc(w.none)}</span><button type="button" class="dl-link" data-dl-destination>${esc(w.change)}</button></dd></div></dl></figcaption></figure></section>
     <section class="dl-tasks" aria-label="${esc(w.tasks)}" data-dl-tasks>${GROUPS.map(g => `<section class="dl-group" data-group="${g}" hidden><header class="dl-group-head"><h3>${esc(w.groups[g])}<span class="dl-group-count"></span></h3>${g === 'done' ? `<button type="button" class="dl-link" data-dl-clear>${esc(w.clearDone)}</button>` : ''}</header><div class="dl-group-list"></div></section>`).join('')}
       <p class="dl-idle" data-dl-idle>${esc(w.idle)}</p></section></div>`;
-  document.body.append(d); opened = d;
+  document.body.append(d); opened = d; document.documentElement.dataset.downloadsPage = '';
   const list = d.querySelector('[data-dl-tasks]'), hero = d.querySelector('[data-dl-hero]'), slot = hero.querySelector('.dl-hero-slot');
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
   const pickDestination = () => invoke?.('pick_directories', { multiple:false }).then(p => p?.[0] && call('destination', { directory:p[0] })).then(() => hub.refresh());
@@ -449,10 +468,10 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     }
     const running = byGroup.get('active'), lead = running.find(row => row.task.kind === 'game') || running[0];
     byGroup.set('active', running.filter(row => row !== lead));
-    hero.hidden = !lead;
     for (const row of d.querySelectorAll('.dl-task-hero')) if (row !== lead) row.classList.remove('dl-task-hero');
-    if (lead) { lead.classList.add('dl-task-hero'); if (slot.firstElementChild !== lead) slot.replaceChildren(lead); paintGraph(hero.querySelector('.dl-graph'), hub.history || [], locale); }
+    if (lead) { lead.classList.add('dl-task-hero'); if (slot.firstElementChild !== lead) slot.replaceChildren(lead); }
     else slot.replaceChildren();
+    paintGraph(hero.querySelector('.dl-graph'), hub.history || [], locale, hub.samples);
     for (const [group, rows] of byGroup) {
       const section = list.querySelector(`.dl-group[data-group="${group}"]`), box = section.querySelector('.dl-group-list');
       section.hidden = !rows.length; section.querySelector('.dl-group-count').textContent = rows.length ? String(rows.length) : '';
@@ -473,7 +492,7 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   };
   d.querySelector('[data-dl-close]').onclick = close;
   d.addEventListener('cancel', event => { event.preventDefault(); close(); });
-  d.addEventListener('close', () => { unsubscribe(); d.remove(); if (opened === d) opened = null; }, { once:true });
+  d.addEventListener('close', () => { unsubscribe(); d.remove(); if (opened === d) { opened = null; delete document.documentElement.dataset.downloadsPage; } }, { once:true });
   d.showModal();
   d.querySelector('[data-dl-close]').focus();
   return d;

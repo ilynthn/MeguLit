@@ -49,5 +49,13 @@ test('no download icon in the title bar; the bottom pill shows a running downloa
   await until("!!document.querySelector('dialog.dl-panel[open] .dl-task[data-id=\"run\"]')", '管理下载打开下载面板');
   /* 2026-12-16 (owner: 好丑呀): a page under the top bar, not a box on the page; the running game on top, the queue under it */
   assert.equal(await edge.evaluate("document.querySelector('dialog.dl-panel [data-dl-hero]:not([hidden]) .dl-task').dataset.id+'|'+[...document.querySelectorAll('dialog.dl-panel .dl-group:not([hidden]) h3')].map(h=>h.firstChild.textContent).join()"), 'run|排队中');
+  /* the title bar and the page's open animation settle a frame or two after the dialog appears */
+  await until("(()=>{const d=document.querySelector('dialog.dl-panel').getBoundingClientRect(),t=document.querySelector('.titlebar').getBoundingClientRect();return Math.abs(d.top-t.bottom)<=1})()", '下载页贴着顶栏下沿');
   assert.equal(await edge.evaluate("(()=>{const d=document.querySelector('dialog.dl-panel').getBoundingClientRect(),t=document.querySelector('.titlebar').getBoundingClientRect();return [Math.round(d.left),Math.round(d.width)===innerWidth,Math.abs(d.top-t.bottom)<=1,Math.round(d.bottom)===innerHeight].join()})()"), '0,true,true,true', '整页：贴着顶栏下沿铺满窗口');
+  /* owner 12-16 (库「最近」全黑): no solid ground over the user's background; it shows through and darkens downwards, the page under it is hidden */
+  const ground = "(()=>{const s=getComputedStyle(document.querySelector('dialog.dl-panel'));return [s.backgroundColor,/^linear-gradient\\(rgba\\(0, 0, 0, 0\\)/.test(s.backgroundImage),!/url\\(/.test(s.backgroundImage),getComputedStyle(document.querySelector('#main')).visibility,getComputedStyle(document.querySelector('.app-backdrop')).visibility].join('|')})()";
+  assert.equal(await edge.evaluate(ground), 'rgba(0, 0, 0, 0)|true|true|hidden|visible', '自定义背景透出来往下压暗，下面的页面藏起来');
+  await edge.evaluate("document.querySelector('dialog.dl-panel [data-dl-close]').click();1");
+  await until("!document.querySelector('dialog.dl-panel')", '关闭下载页');
+  assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('#main')).visibility"), 'visible', '关掉后页面回来');
 });

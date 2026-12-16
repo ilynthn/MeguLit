@@ -149,7 +149,7 @@ test('the hero and the rows: the running game on top with its cover, one stage w
   assert.deepEqual(out.hero, { shown:true, id:'g1', name:'千恋＊万花', kind:'游戏 · senren-ja.7z', stage:'下载中', pct:'25%', line:'1.4 GB / 5.59 GB · 11.9 MB/s · 还剩 6 分钟', bar:'25', graph:true, speed:'11.9 MB/s' },
     'Steam: the running game is the hero — its name, one stage word, a big percentage, how much and how long, the speed graph');
   assert.deepEqual(out.groups, ['active:同时在下载:g2|jp1|b1', 'done:已完成:g3'], 'the other running tasks under the hero, the finished one in its own group');
-  assert.deepEqual(out.sum, ['head:下载位置可用=383.7 GB', 'hero:速度=11.9 MB/s', 'hero:峰值=11.9 MB/s', 'hero:还剩=6 分钟'], 'Steam: how fast, the peak and how long over the graph; the head only says how much room is left');
+  assert.deepEqual(out.sum, ['hero:速度=11.9 MB/s', 'hero:峰值=11.9 MB/s', 'hero:还剩=6 分钟', 'hero:下载位置可用=383.7 GB'], 'Steam: one line under the graph — now, peak, how long, disk');
   assert.deepEqual(out.fonts, ['"Test Sans"'], 'every word on the page in the top bar\'s sans, no serif');
   assert.deepEqual(out.covers, { g1:'job', g2:'library', g3:'library', jp1:'letter:喫', b1:'letter:無' }, 'the library cover by game or title, the picked work\'s cover, else the first letter');
   assert.deepEqual(out.g2, { stage:'解压中 2/3', bar:'33' }, 'the bar measures this stage (the volumes), not the download');
@@ -195,15 +195,15 @@ test('groups and controls: 需要你处理 under the hero, the queue in the orde
     const fail = row('bad').querySelector('.dl-fail'), failStyle = getComputedStyle(fail);
     r.fail = { title:fail.querySelector('strong').textContent, fixes:[...row('bad').querySelectorAll('[data-fix]')].map(b => b.textContent + (b.classList.contains('dl-primary') ? '*' : '')),
       edge:getComputedStyle(row('bad')).boxShadow.includes('inset'), flat:failStyle.borderTopWidth === '0px' && failStyle.backgroundColor === 'rgba(0, 0, 0, 0)', stage:getComputedStyle(row('bad').querySelector('.dl-task-status')).display,
-      mark:getComputedStyle(fail.querySelector('strong'), '::before').content, plainWords:getComputedStyle(fail.querySelector('strong')).color === getComputedStyle(row('held').querySelector('strong')).color,
+      word:row('bad').querySelector('.dl-stage').textContent, why:!!(row('bad').querySelector('.dl-stage').title || row('bad').querySelector('.dl-stage').dataset.tooltip), mark:getComputedStyle(row('bad').querySelector('.dl-stage'), '::before').content, plainWords:getComputedStyle(fail.querySelector('strong')).color === getComputedStyle(row('held').querySelector('strong')).color,
       plainHead:getComputedStyle(group('attention').querySelector('h3')).color === getComputedStyle(group('queued').querySelector('h3')).color };
     /* Steam / Xbox: rows and groups stand on the ground with nothing around them; only the running download sits on a plate */
     const boxed = e => { const c = getComputedStyle(e); return c.borderTopWidth !== '0px' || c.backgroundColor !== 'rgba(0, 0, 0, 0)' || c.boxShadow !== 'none'; };
     r.boxes = { rows:[...d.querySelectorAll('.dl-group-list > .dl-task')].filter(boxed).map(e => e.dataset.id), groups:[...d.querySelectorAll('.dl-group, .dl-group-list, .dl-tasks')].filter(boxed).length,
       hero:boxed(d.querySelector('[data-dl-hero]')), ruled:getComputedStyle(row('q2'), '::before').height };
-    const buttons = [...d.querySelectorAll('.dl-task-actions button')];
+    const buttons = [...d.querySelectorAll('.dl-task-actions button:not(.dl-play)')];
     r.buttons = { sizes:[...new Set(buttons.map(b => Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)))], named:buttons.every(b => b.getAttribute('aria-label') && b.dataset.tip),
-      tip:getComputedStyle(row('run').querySelector('[data-op="pause"]'), '::after').content };
+      tip:getComputedStyle(row('run').querySelector('[data-op="pause"]'), '::after').content, play:row('ok').querySelector('.dl-play')?.textContent };
     const sent = () => f.calls.filter(c => c[0] !== 'jp_fetch_status' && c[1] !== 'state' && c[0] !== 'novel_downloads').map(c => { const q = JSON.parse(c[2]); return c[0] === 'remote_game_open_directory' ? 'folder:' + q.id : [q.operation, q.id, q.to, q.directory].filter(Boolean).join(':'); });
     const press = async (id, op) => {
       const before = sent().length, direct = row(id).querySelector('.dl-task-actions [data-op="' + op + '"]');
@@ -238,11 +238,12 @@ test('groups and controls: 需要你处理 under the hero, the queue in the orde
   assert.deepEqual(out.runMenu, ['cancel', 'folder'], 'cancel and open folder are in ⋯, pause is on the row');
   assert.deepEqual(out.doneMenu, ['openWork', 'folder', 'remove']);
   assert.deepEqual(out.menuText, ['下一个就下它', '往前排', '往后排', '取消下载']);
-  assert.deepEqual(out.fail, { title:'磁盘空间不足', fixes:['更改下载位置*', '重试'], edge:false, flat:true, stage:'none', mark:'"!"', plainWords:true, plainHead:true },
-    'the cause with one red mark before it and one coloured fix; no red edge or tint on the row, no red heading');
+  assert.deepEqual(out.fail, { title:'磁盘空间不足', fixes:['更改下载位置*', '重试'], edge:false, flat:true, stage:'grid', word:'磁盘空间不足', why:true, mark:'none', plainWords:true, plainHead:true },
+    'Steam: the status column says the cause (why on hover), the fix sits where the other rows keep their controls; no badge, no red edge, no red heading');
   assert.deepEqual(out.boxes, { rows:[], groups:0, hero:true, ruled:'1px' }, 'no box around a row or a group, a hairline between rows; only the running download on a plate');
   assert.deepEqual(out.buttons.sizes, ['32x32'], 'every row button the same size');
   assert.equal(out.buttons.named, true);
+  assert.equal(out.buttons.play, '开始游戏', 'Steam: a finished game ends in a worded Play');
   assert.equal(out.buttons.tip, '"暂停"', 'its name shows on hover');
   assert.deepEqual(out.calls, ['move:q2:up', 'move:q2:down', 'move:q3:first', 'pause:run', 'resume:held', 'folder:held', 'dismiss:held', 'destination:E:/Games']);
   assert.deepEqual(out.pauseAll, ['pause:run', 'pause:q1', 'pause:q2', 'pause:q3'], 'pause all pauses the running one and the queue');
