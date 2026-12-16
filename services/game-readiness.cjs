@@ -24,7 +24,9 @@ function startOutsideJob(launcher,file,args,cwd,errorCode,spawnProcess,env){
 }
 async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null){
  const launcher=outsideJobLauncher();if(launcher)return startOutsideJob(launcher,file,args,cwd,errorCode,spawnProcess,env);
- const child=spawnProcess(file,args,{cwd,detached:true,stdio:'ignore',windowsHide:false,...(env?{env}:{})});
+ /* a launch script (.bat / .cmd, services/launch-script.cjs) runs in cmd.exe; detached, cmd gets no console window */
+ const batch=require('./launch-script.cjs').isBatch(file),run=batch?require('./launch-script.cjs').cmdLine(file,args):{file,args};
+ const child=spawnProcess(run.file,run.args,{cwd,detached:true,stdio:'ignore',windowsHide:false,...(batch?{windowsVerbatimArguments:true}:{}),...(env?{env}:{})});
  const state={pid:child.pid,exit:null};
  child.once('exit',(code,signal)=>{state.exit={code,signal};});
  await new Promise((resolve,reject)=>{

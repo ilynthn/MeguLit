@@ -8,7 +8,8 @@ test('a launch asks the bridge to enter the game from the start and cancels on f
  assert.match(src,/runtime\?\.prepareGame\(gameProcessExe,\{enter:true\}\);/);
  assert.doesNotMatch(src,/prepareGame\((?:gameProcessExe|game\.executable),\{enter:false\}\)/);
  assert.match(src,/else try\{runtime\?\.reader\?\.gal\?\.send\(\{type:'enterGame',cancel:true\}\)/);
- assert.match(src,/lib\.locale\.launch\(launchVia,\{trace,alsoExe:gameProcessExe\}\)/);
+ // launch-options.test.cjs also verifies the actual game path on launch and retry.
+ assert.match(src,/lib\.locale\.launch\(launchVia,\{(?=[^{}]*\btrace\b)[^{}]*\balsoExe:gameProcessExe(?=[,}])/);
 });
 test('the bridge binds on EVENT_OBJECT_SHOW and compares programs by file identity',()=>{
  const cs=read('native/GalWindowBridge.cs');

@@ -1,0 +1,141 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 多语言学习 E (web/study-language-source.js): the missing-script region inside the launch dialog and the game page's right column.
+   One glass block on the 4px grid; type from the scale only (note 12, body 14, sub 17); buttons are the shared glass pills. */
+.launch-options .study-languages .study-source-host{grid-column:1/-1;min-width:0}
+.launch-options .study-languages .study-source-host:empty{display:none}
+dialog.launch-options[data-source-wide]{width:min(640px,100vw - 32px)}
+@media(prefers-reduced-motion:no-preference){dialog.launch-options{transition:width var(--mgc-t) var(--mgc-ease)}}
+
+.study-source{
+ --mgc-btn-h-lg:36px;
+ display:grid;gap:8px;min-width:0;margin:4px 0 0;padding:16px;border-radius:12px;
+ background:var(--mgc-glass);border:1px solid var(--mgc-glass-line);color:var(--mgc-ink)
+}
+.study-source>*{margin:0;min-width:0}
+.study-source .ss-kicker{font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);letter-spacing:.08em;color:var(--mgc-gold)}
+.study-source .ss-kicker[data-tone=error]{color:var(--mgc-red-ink)}
+.study-source .ss-title{font:600 var(--fs-sub)/var(--lh-sub) var(--mgc-serif);color:var(--mgc-ink);text-wrap:balance}
+.study-source .ss-text{font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);color:var(--mgc-ink-2);text-wrap:pretty}
+.study-source .ss-text[data-tone=error]{color:var(--mgc-red-ink)}
+.study-source .ss-note{font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
+.study-source .ss-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px}
+.study-source .ss-actions button{white-space:nowrap}
+/* a step inside the dialog: smaller than the dialog's own 取消 / 启动 */
+html body .study-source .ss-actions button{height:36px!important;min-height:36px!important;padding:0 16px!important;font:500 var(--fs-body)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:0!important}
+.study-source .ss-actions button:disabled{cursor:default}
+
+/* waiting for the sites: a quiet line, no spinner */
+.study-source .ss-wait{height:4px;border-radius:4px;overflow:hidden;background:var(--mgc-tint)}
+.study-source .ss-wait i{display:block;width:32%;height:100%;border-radius:inherit;background:linear-gradient(90deg,transparent,var(--mgc-gold),transparent)}
+@media(prefers-reduced-motion:no-preference){.study-source .ss-wait i{animation:ss-wait 1.6s var(--mgc-ease) infinite}}
+@keyframes ss-wait{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+
+/* candidates: the same row as the launch choices, one line each */
+.study-source .ss-candidates{display:grid;gap:8px;border:0;padding:0}
+.study-source .ss-candidate{
+ display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;cursor:pointer;
+ border:1px solid var(--mgc-glass-line);background:transparent
+}
+.study-source .ss-candidate:hover{border-color:var(--mgc-ink-3)}
+.study-source .ss-candidate:has(:checked){border-color:var(--mgc-glass-line-hot);background:var(--mgc-glass-hot)}
+.study-source .ss-candidate input{margin:0}
+.study-source .ss-candidate-main{display:grid;min-width:0}
+.study-source .ss-candidate strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 var(--fs-body)/var(--lh-note) var(--mgc-ui)}
+.study-source .ss-candidate small{display:flex;flex-wrap:wrap;gap:0 8px;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
+.study-source .ss-candidate small [data-kind=patch]{color:var(--mgc-gold)}
+.study-source .ss-size{font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;color:var(--mgc-ink-2);text-align:right}
+
+/* what the confirmation says, label | value */
+.study-source .ss-facts{display:grid;gap:4px}
+.study-source .ss-facts div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:baseline}
+.study-source .ss-facts dt{font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
+.study-source .ss-facts dd{margin:0;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);color:var(--mgc-ink);font-variant-numeric:tabular-nums}
+
+/* the steps: one hairline each, gold when done, red where it is now or where it stopped */
+/* a label never breaks (unify.css sets text-wrap:pretty on every dialog li, which would split ダウンロード): each step is at least its label and some air */
+.study-source .ss-steps{display:flex;gap:4px;margin:4px 0 0;padding:0;list-style:none}
+.study-source .ss-steps li{padding-top:8px;padding-right:8px;flex:1 1 0;min-width:max-content;border-top:2px solid var(--mgc-tint-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3);text-wrap:nowrap!important}
+.study-source .ss-steps li[data-mark=done]{border-top-color:var(--mgc-gold);color:var(--mgc-ink-2)}
+.study-source .ss-steps li[data-mark=now]{border-top-color:var(--mgc-red);color:var(--mgc-ink);font-weight:600}
+.study-source .ss-steps li[data-mark=failed]{border-top-color:var(--mgc-red-ink);color:var(--mgc-red-ink);font-weight:600}
+@media(prefers-reduced-motion:no-preference){.study-source .ss-steps li{transition:border-color var(--mgc-t) var(--mgc-ease),color var(--mgc-t) var(--mgc-ease)}}
+.study-source .ss-bar{display:flex;align-items:center;gap:12px}
+.study-source .ss-bar span{flex:1;height:4px;border-radius:4px;overflow:hidden;background:var(--mgc-tint-2)}
+.study-source .ss-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--mgc-red),var(--mgc-gold))}
+@media(prefers-reduced-motion:no-preference){.study-source .ss-bar i{transition:width .4s var(--mgc-ease)}}
+.study-source .ss-bar small{flex:none;font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;color:var(--mgc-ink-2)}
+
+/* the sample lines */
+.study-source .ss-samples{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.study-source .ss-samples li{display:grid;gap:4px;padding:12px 16px;border-radius:12px;background:var(--mgc-tint)}
+.study-source .ss-samples small{font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
+.study-source .ss-samples span{font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);color:var(--mgc-ink-2)}
+.study-source .ss-samples b{font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);color:var(--mgc-ink)}
+
+/* the shared model picker (web/local-model-picker.js) inside the region: the settings page's rows on this scale, glass instead of a red block */
+.study-source .ss-picker:empty{display:none}
+.study-source .lm-panel{display:grid;gap:8px;padding:0;background:none;box-shadow:none}
+.study-source .lm-panel[hidden]{display:none}
+.study-source .lm-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.study-source .lm-title{display:none}
+.study-source .lm-state{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-2);background:var(--mgc-tint)}
+.study-source .lm-state:has(span:empty){display:none}
+.study-source .lm-state i{width:8px;height:8px;border-radius:50%;background:var(--mgc-ink-3)}
+.study-source .lm-state[data-state=on] i{background:var(--mgc-green)}
+.study-source .lm-state[data-state=busy] i{background:var(--mgc-gold)}
+.study-source .lm-tools{display:flex;gap:8px;margin-left:auto}
+.study-source .lm-tools [data-act=start],.study-source .lm-tools [data-act=stop]{display:none}
+.study-source .lm-hint{margin:0;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-2)}
+.study-source .lm-hint:empty{display:none}
+.study-source .lm-hint[data-tone=warn]{color:var(--mgc-gold)}
+.study-source .lm-list{display:grid;gap:8px}
+.study-source .lm-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 16px;padding:12px 16px;border-radius:12px;border:1px solid var(--mgc-glass-line)}
+.study-source .lm-row[aria-current=true]{border-color:var(--mgc-glass-line-hot);background:var(--mgc-glass-hot)}
+.study-source .lm-row[data-tier=no]:not([aria-current=true]) :is(.lm-main,.lm-sub){opacity:.6}
+.study-source .lm-main{grid-column:1;display:flex;align-items:center;gap:8px;min-width:0}
+.study-source .lm-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 var(--fs-body)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink)}
+.study-source .lm-sub{grid-column:1;display:flex;flex-wrap:wrap;gap:0 12px;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
+.study-source .lm-need{grid-column:2;grid-row:1/3;display:flex;align-items:center;gap:8px;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;color:var(--mgc-ink-2)}
+.study-source .lm-act{grid-column:3;grid-row:1/3;display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.study-source :is(.lm-badge,.lm-fit,.lm-now){padding:0 8px;border-radius:999px;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-2);background:var(--mgc-tint)}
+.study-source .lm-badge[data-kind=gold],.study-source .lm-fit[data-tier=tight]{color:var(--mgc-gold)}
+.study-source .lm-fit[data-tier=ok]{color:var(--mgc-green)}
+.study-source .lm-fit[data-tier=no]{color:var(--mgc-red-ink)}
+.study-source .lm-now{color:var(--mgc-ink);background:var(--mgc-glass-hot);box-shadow:inset 0 0 0 1px var(--mgc-glass-line-hot)}
+.study-source :is(.lm-btn,.lm-more){
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;padding:0 16px;border-radius:999px;cursor:pointer;white-space:nowrap;
+ font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink);background:var(--mgc-btn-fill);border:1px solid var(--mgc-btn-line);box-shadow:var(--mgc-btn-shadow)
+}
+.study-source :is(.lm-btn,.lm-more):hover:not(:disabled){border-color:var(--mgc-btn-line-hot);background:var(--mgc-btn-fill-hot);box-shadow:var(--mgc-btn-shadow-hot)}
+.study-source :is(.lm-btn,.lm-more):active:not(:disabled){transform:var(--mgc-btn-press)}
+.study-source :is(.lm-btn,.lm-more,.lm-link):focus-visible{outline:var(--mgc-focus);outline-offset:2px}
+.study-source .lm-btn:disabled{opacity:.5;cursor:default}
+.study-source .lm-btn.lm-main{border-color:var(--mgc-glass-line-hot);background:var(--mgc-glass-hot)}
+.study-source .lm-btn.lm-main::before{content:"✦";color:var(--mgc-gold)}
+.study-source .lm-btn[data-quiet]{color:var(--mgc-ink-3)}
+.study-source .lm-link{padding:0;border:0;background:none;cursor:pointer;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3);text-decoration:underline;text-underline-offset:4px}
+.study-source .lm-link:hover{color:var(--mgc-ink)}
+.study-source .lm-progress{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin-top:4px}
+.study-source .lm-bar{flex:1;height:4px;border-radius:4px;overflow:hidden;background:var(--mgc-tint-2)}
+.study-source .lm-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--mgc-red),var(--mgc-gold))}
+.study-source .lm-progress small{flex:none;font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;color:var(--mgc-ink-2)}
+.study-source .lm-error{grid-column:1/-1;margin:0;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-red-ink)}
+.study-source .lm-more{justify-self:start;height:28px;font-weight:500;color:var(--mgc-ink-2)}
+.study-source .lm-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding-top:12px;border-top:1px solid var(--mgc-line-soft);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-3)}
+.study-source .lm-foot[hidden]{display:none}
+.study-source .lm-foot label{display:inline-flex;align-items:center;gap:8px}
+/* 下载源: the shared segmented pill (buttons.css .mg-seg), the chosen one warm glass rather than a red block */
+.study-source .download-source>span{padding:4px;gap:4px;border-radius:999px;background:var(--mgc-btn-fill-quiet);border:1px solid var(--mgc-btn-line-quiet)}
+.study-source .download-source>span>label{padding:4px 12px;border-radius:999px;font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui);color:var(--mgc-ink-2)}
+.study-source .download-source>span>label:has(input:checked){background:var(--mgc-glass-hot);color:var(--mgc-ink);box-shadow:inset 0 0 0 1px var(--mgc-glass-line-hot)}
+/* the 删除 next to 使用, in the settings page as here */
+.lm-panel .lm-act:has(.lm-remove){gap:12px;align-items:center}
+.lm-panel .lm-remove[data-armed]{color:var(--mgc-red-ink)}
+
+/* the game page: a panel at the top of the right column; the region draws no second frame inside it */
+.study-source-card{display:grid;gap:8px}
+.study-source-card .ss-card-title{margin:0;font:600 var(--fs-title)/var(--lh-title) var(--mgc-serif);color:var(--mgc-ink)}
+.study-source-card .study-source{margin:0;padding:0;border:0;border-radius:0;background:none}
+.study-source-card .study-source .ss-actions{justify-content:flex-start}
+.study-source-card .study-source .ss-steps{flex-wrap:wrap}
+.study-source-card .study-source .ss-steps li{flex:1 0 48px}

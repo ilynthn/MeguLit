@@ -164,6 +164,35 @@ async function lookupParagraph(root, db, request) {
     end: Number.isInteger(request.end) ? position(request.end) : undefined };
 }
 
+async function annotateBatch(learning, selected) {
+  const result = [];
+  const words = [];
+  let failed = false;
+  /* 2026-12-08 (perf, docs/perf-baseline.md): eight paragraphs in flight, so the tokenizer never waits on this side and its
+     helper processes (core/learning-native.cjs) share the chapter; each paragraph's result keeps its place */
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, selected.length) }, async () => {
+    while (next < selected.length) {
+      const at = next++;
+      const annotated = await annotateParagraph(learning, selected[at]);
+      result[at] = annotated.spans;
+      words[at] = annotated.words;
+      failed ||= annotated.failed;
+    }
+  }));
+  return { result, words, failed };
+}
+
+// Comic text comes from the current OCR geometry, not a cached prose chapter.
+async function comic(runtime, lines) {
+  if (!Array.isArray(lines) || lines.length > 64 || lines.some(line => typeof line !== 'string' || line.length > 4000))
+    throw Error('NOVEL_COMIC_TEXT_INVALID');
+  const learning = runtime?.learning?.();
+  if (!learning?.installed?.()) return { available: false, reason: 'TOKENIZER_MISSING' };
+  const { result } = await annotateBatch(learning, lines);
+  return { available: true, paragraphs: result };
+}
+
 async function chapter(root, runtime, id, index, db, range) {
   const idx = Number(index) || 0;
   const data = readChapter(root, id, idx);
@@ -187,21 +216,7 @@ async function chapter(root, runtime, id, index, db, range) {
   const cached = readCachedRuby(root, id, idx, hash);
   if (cached) return { available: true, hash, cached: true,
     paragraphs: withSource(cached.paragraphs.slice(from, to)), words: cached.words.slice(from, to) };
-  const result = [];
-  const words = [];
-  let failed = false;
-  /* 2026-12-08 (perf, docs/perf-baseline.md): eight paragraphs in flight, so the tokenizer never waits on this side and its
-     helper processes (core/learning-native.cjs) share the chapter; each paragraph's result keeps its place */
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, selected.length) }, async () => {
-    while (next < selected.length) {
-      const at = next++;
-      const annotated = await annotateParagraph(learning, selected[at]);
-      result[at] = annotated.spans;
-      words[at] = annotated.words;
-      failed ||= annotated.failed;
-    }
-  }));
+  const { result, words, failed } = await annotateBatch(learning, selected);
   if (!failed && from === 0 && to === paragraphs.length) {
     try {
       const file = cacheFile(root, id, idx);
@@ -294,4 +309,4 @@ async function save(root, db, runtime, request) {
   return { ...saved, word: found.surface };
 }
 
-module.exports = { chapter, lookup, save, withSourceRuby };
+module.exports = { chapter, comic, lookup, save, withSourceRuby };

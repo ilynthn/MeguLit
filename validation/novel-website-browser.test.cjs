@@ -67,7 +67,11 @@ function fakeChromium({ unreachable = {}, elevated = true } = {}) {
         Object.assign(page, { href: url, origin: new URL(url).origin });
         return { frameId: 'f' };
       },
-      'Runtime.evaluate': async ({ expression }) => ({ result: { value: await vm.runInContext(expression, context) } }),
+      // like Chromium, a script that throws comes back as exceptionDetails, not as a broken pipe
+      'Runtime.evaluate': async ({ expression }) => {
+        try { return { result: { value: await vm.runInContext(expression, context) } }; }
+        catch (error) { return { exceptionDetails: { text: String(error?.message || error) } }; }
+      },
       'Browser.getWindowForTarget': () => ({ windowId: 1 }),
       'Browser.setWindowBounds': ({ bounds }) => { launch.windowState = bounds.windowState; return {}; },
       'Target.activateTarget': () => ({}),

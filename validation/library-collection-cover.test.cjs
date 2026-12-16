@@ -40,7 +40,7 @@ async function openLibrary(t,{reduce=false}={}){
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:reduce?'reduce':'no-preference'}]});
  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
  await evaluate(`document.documentElement.classList.remove('app-boot-pre');document.querySelectorAll('dialog').forEach(d=>{d.close();d.remove()});
-  localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1`);
+  localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1`);
  /* a 合集's games stay in the grid, hidden, under their 合集 card */
  await wait(`(()=>{const shown=[...document.querySelectorAll('.library-grid .library-card')].filter(c=>c.offsetWidth);
   return shown.length===6&&shown.every(c=>[...c.querySelectorAll('img')].every(i=>i.complete&&i.naturalWidth));})()`);

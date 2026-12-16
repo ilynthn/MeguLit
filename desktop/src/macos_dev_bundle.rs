@@ -37,18 +37,19 @@ pub fn root() -> io::Result<Option<PathBuf>> {
         return Ok(None);
     };
     let payload = macos.with_file_name("Resources").join("MeguLit");
-    // A broken developer bundle must fail here instead of trying the checkout
+    // A broken bundle must fail here instead of trying the checkout
     // path baked into the Rust binary on the machine where it was built.
     let payload = payload.canonicalize()?;
     let profile = match env::var_os("MEGULIT_ROOT").or_else(|| env::var_os("TOME_FINAL_ROOT")) {
         Some(profile) => PathBuf::from(profile),
         None => PathBuf::from(env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?)
-            .join("Library/Application Support/MeguLit Dev"),
+            .join("Library/Application Support")
+            .join(if cfg!(feature = "macos-release") { "MeguLit" } else { "MeguLit Dev" }),
     };
     fs::create_dir_all(&profile)?;
     let profile = profile.canonicalize()?;
     // A moved or second copy gets its own resource links. All copies keep the
-    // same settings, study data and logs under the developer-only profile.
+    // same settings, study data and logs within their release channel.
     let mut location = DefaultHasher::new();
     payload.hash(&mut location);
     let root = profile.join("bundles").join(format!("{:016x}", location.finish()));

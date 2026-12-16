@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-11-19 (user, windowed 千恋＊万花 1456x819: 「不要再挤压我的汉字了 我窗口化呢 只要显示器上还有位置就不要这样」): the translation
-   under an anchored line keeps the user's size and goes below the game window while the monitor's work area has room (the
-   overlay spans the desktop); only a sentence that does not fit above the work-area bottom is made smaller, once and never
-   under 60 %, and if it still does not fit the block moves up just enough; over the game's own bottom bar it gets a stronger
-   outline, no plate. */
+/* The desktop continues below a windowed game. Keep the translation, its shadow
+   settings and the reader's clickable ruby within the game's actual layout. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
 try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP text-place work area (no playwright-core)'); process.exit(0); }
@@ -23,18 +20,21 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.setContent(html); await page.addStyleTag({ content: rubyStyles }); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const cn = () => page.evaluate(() => { const r = document.querySelector('.megulit-cn-row'); const b = r.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), size: parseFloat(getComputedStyle(r).fontSize), onUi: r.classList.contains('megulit-cn-on-ui') || getComputedStyle(r).textShadow.includes('0px 0px 5px') }; });
+    const cn = () => page.evaluate(() => { const r = document.querySelector('.megulit-cn-row'); const b = r.getBoundingClientRect(); return { jp: document.querySelector('.sentence-text').getBoundingClientRect().toJSON(), scroll: r.scrollHeight - r.clientHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), size: parseFloat(getComputedStyle(r).fontSize), onUi: r.classList.contains('megulit-cn-on-ui') || getComputedStyle(r).textShadow.includes('0px 0px 5px') }; });
     const at = (y, text) => page.evaluate(([y, text]) => { document.querySelector('.megulit-cn-row').textContent = text; window.__megulitChinese.textPlace({ text: '今日は晴れ', client: [1456, 819], rects: [0, 1, 2, 3, 4].map(i => [300 + i * 40, y, 40, 40]) }); }, [y, text]);
     await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
-    /* the game's text near the bottom of its window (client bottom = 919 on the overlay): the translation goes below it at full size */
+    const limit = 919 - 40 * 1.5;
     await at(760, '你好，出租车师傅。'); await frame();
-    const a = await cn(); assert.strictEqual(a.size, 30, 'full size while the monitor has room ' + JSON.stringify(a)); assert.ok(a.bottom > 919 - 52, 'it may sit over or below the game\'s bottom bar ' + JSON.stringify(a)); assert.ok(a.bottom <= 1040, 'inside the work area');
-    assert.strictEqual(a.onUi, false, 'over the game bar too: no automatic shadow, only the user own outline (user: 为啥译文一直有投影，很重很烦还关不掉)');
-    /* a long translation that does not fit above the work-area bottom: smaller once, never under 60 %, then moved up just enough */
-    await at(700, '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(6)); await frame();
-    const c = await cn(); assert.ok(c.size >= 18 && c.size < 30, 'smaller, not under 60 % ' + JSON.stringify(c)); assert.ok(c.bottom <= 1032 + 1, 'fully visible ' + JSON.stringify(c));
-    /* the next short sentence is back to full size */
-    await at(700, '谢谢。'); await frame(); assert.strictEqual((await cn()).size, 30);
+    const a = await cn();
+    assert.strictEqual(a.size, 30, 'full size above the line ' + JSON.stringify(a));
+    assert.ok(a.top >= 100 && a.bottom > a.top && a.bottom <= Math.min(limit, a.jp.top) + 1, JSON.stringify(a));
+    assert.strictEqual(a.onUi, false, 'no automatic shadow, only the user outline');
+    await at(620, '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(6)); await frame();
+    const c = await cn();
+    assert.ok(c.size >= 30 * .85 && c.size < 30, 'smaller once ' + JSON.stringify(c));
+    assert.ok(c.top >= c.jp.bottom - 1 && c.bottom <= limit + 1 && c.scroll > 0, 'scroll under the source ' + JSON.stringify(c));
+    await at(620, '谢谢。'); await frame();
+    const short = await cn(); assert.strictEqual(short.size, 30); assert.strictEqual(short.scroll, 0);
     const readerRuby = () => page.evaluate(() => {
       const base = document.querySelector('.sentence-text .megulit-ruby-base');
       const token = base.firstElementChild;

@@ -6,6 +6,9 @@ const { DatabaseSync } = require('node:sqlite');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS library_item_statuses (
+  item_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('unplayed','playing','finished'))
+);
 CREATE TABLE IF NOT EXISTS novels (
   id TEXT PRIMARY KEY, source TEXT NOT NULL DEFAULT 'local', remote_id TEXT NOT NULL DEFAULT '',
   title TEXT NOT NULL, author TEXT NOT NULL DEFAULT '', cover TEXT NOT NULL DEFAULT '',
@@ -14,6 +17,9 @@ CREATE TABLE IF NOT EXISTS novels (
   status TEXT NOT NULL DEFAULT 'active', local_path TEXT NOT NULL DEFAULT '',
   content_hash TEXT NOT NULL DEFAULT '', added_at INTEGER NOT NULL, last_opened_at INTEGER,
   original TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS novel_edition_pairs (
+  novel_id TEXT PRIMARY KEY, partner_id TEXT UNIQUE, CHECK (novel_id <> partner_id)
 );
 CREATE TABLE IF NOT EXISTS novel_chapters (
   novel_id TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '',
@@ -174,6 +180,9 @@ function migrationState(db,file){
 function migrateStore(db,root){
   const brand=require('./brand-migration.cjs');let ok=true;
   db.exec(SCHEMA);
+  /* Snapshot existing IDs once. New games ask on launch, an untouched upgrade keeps one-click launch. */
+  if(!db.prepare("SELECT 1 FROM meta WHERE key='launch-existing-games'").get())
+    db.exec("INSERT OR IGNORE INTO meta(key,value) SELECT 'launch-existing-games',json_group_array(id) FROM games");
   if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
     db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
   }
@@ -356,9 +365,10 @@ function imageData(root,folder,name) {
 /* the games of the library: their files and works are asked once for the whole list (core/request-cache.cjs) */
 function games(db,root,options={}) {return require('../core/request-cache.cjs').within(()=>listGames(db,root,options));}
 function listGames(db,root,{includeRemoved=false}={}) {
+  const {directory}=require('./library-item-actions.cjs'),entryKey=require('./library-entry-key.cjs').entryKeys();
   /* the readonly verdict of another build is shown as untested (services/hook-verdict.cjs) */let version;const build=()=>version??=require('./hook-verdict.cjs').appVersion(root);
   /* brand, genres, themes, length, year and Chinese release of each work, for the library filters (services/game-metadata.cjs) */const works=require('./game-metadata.cjs').views(db,root),workId=require('./game-metadata.cjs').workId,profiles=require('./library-profile.cjs'),verdict=require('./hook-verdict.cjs'),tick=require('../core/request-cache.cjs');
-  return db.prepare(`SELECT g.*, MAX(s.started_at) AS last_read_at, COALESCE(SUM(s.active_seconds),0) AS reading_seconds, COALESCE(SUM(s.characters),0) AS characters,(SELECT COUNT(DISTINCT e.word_id) FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE e.game_id=g.id) AS learned_words FROM games g LEFT JOIN reading_sessions s ON g.id=s.game_id ${includeRemoved?'':'WHERE g.removed_at IS NULL'} GROUP BY g.id ORDER BY MAX(COALESCE(g.last_launched_at,0),COALESCE(MAX(s.started_at),0)) DESC,g.title`).all().map(g=>{let catalog={},vndbManual='',titleAliases=[],runtimeProfile,work=null;try{const original=JSON.parse(g.original||'{}');work=works.get(workId(root,g,original))||null;catalog=original.library||{};runtimeProfile=profiles.forGame(g,original);vndbManual=original.vndbManual||'';if(Array.isArray(original.titleAliases))titleAliases=original.titleAliases;}catch{}return({id:g.id,title:g.title,vndbId:String(vndbManual||catalog.vndbId||''),executable:g.executable,source:g.source,aliases:[...new Set([...(Array.isArray(catalog.names)?catalog.names:[]),...titleAliases])],status:g.status,removed:g.removed_at!=null,hidden:g.hidden_at!=null,lastLaunchedAt:g.last_launched_at||null,lastPlayedAt:Math.max(g.last_launched_at||0,g.last_read_at||0)||null,readingSeconds:g.reading_seconds,characters:g.characters,learnedWords:g.learned_words,engine:String(runtimeProfile?.engine||catalog.engine||''),localeMode:catalog.localeMode||(catalog.localeJapanese===true?'japanese':'auto'),hookSupport:verdict.shown(catalog,build()),cover:imageData(root,'covers',g.cover),work,available:!!g.executable&&!!tick.stat(g.executable)});});
+  return db.prepare(`SELECT g.*, ls.status AS library_status, g.rowid AS added_order, m.source AS entry_membership, m.edition AS entry_edition, COUNT(s.id) AS reading_session_count, MAX(s.started_at) AS last_read_at, COALESCE(SUM(s.active_seconds),0) AS reading_seconds, COALESCE(SUM(s.characters),0) AS characters,(SELECT COUNT(DISTINCT e.word_id) FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE e.game_id=g.id) AS learned_words FROM games g LEFT JOIN library_item_statuses ls ON ls.item_id='game:'||g.id LEFT JOIN series_memberships m ON m.game_id=g.id LEFT JOIN reading_sessions s ON g.id=s.game_id ${includeRemoved?'':'WHERE g.removed_at IS NULL'} GROUP BY g.id ORDER BY MAX(COALESCE(g.last_launched_at,0),COALESCE(MAX(s.started_at),0)) DESC,g.title`).all().map(g=>{let catalog={},launchEntryKey='',vndbManual='',titleAliases=[],runtimeProfile,work=null;try{const original=JSON.parse(g.original||'{}');work=works.get(workId(root,g,original))||null;catalog=original.library||{};runtimeProfile=profiles.forGame(g,original);vndbManual=original.vndbManual||'';if(Array.isArray(original.titleAliases))titleAliases=original.titleAliases;launchEntryKey=entryKey(g,original);}catch{}return({id:g.id,title:g.title,vndbId:String(vndbManual||catalog.vndbId||''),executable:g.executable,launchScript:String(catalog.launchScript||''),launchEntryKey,readingSessionCount:g.reading_session_count,source:g.source,aliases:[...new Set([...(Array.isArray(catalog.names)?catalog.names:[]),...titleAliases])],status:g.status,libraryStatus:g.library_status,canOpenDirectory:g.removed_at==null&&!!directory(root,g),removed:g.removed_at!=null,hidden:g.hidden_at!=null,lastLaunchedAt:g.last_launched_at||null,/* the order games joined the library (rowid): the library sorts by it */addedOrder:g.added_order||0,lastPlayedAt:Math.max(g.last_launched_at||0,g.last_read_at||0)||null,readingSeconds:g.reading_seconds,characters:g.characters,learnedWords:g.learned_words,engine:String(runtimeProfile?.engine||catalog.engine||''),localeMode:catalog.localeMode||(catalog.localeJapanese===true?'japanese':'auto'),hookSupport:verdict.shown(catalog,build()),cover:imageData(root,'covers',g.cover),work,available:!!g.executable&&!!tick.stat(g.executable)});});
 }
 function home(db,root,now = new Date()) {return require('../core/request-cache.cjs').within(()=>homeModel(db,root,now));}
 function homeModel(db,root,now) {

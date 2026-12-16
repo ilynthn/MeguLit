@@ -368,7 +368,7 @@
   max-width: none;
   margin: 0 calc(-1 * var(--dh-bleed-r, 0px)) -64px calc(-1 * var(--dh-bleed-l, 0px));
   border-bottom: 1px solid color-mix(in srgb, var(--g-t1, #fff) 9%, transparent);
-  background: color-mix(in srgb, #170d10 92%, transparent);
+  background: color-mix(in srgb, #170d10 97%, transparent);
   -webkit-backdrop-filter: blur(22px) saturate(1.4);
   backdrop-filter: blur(22px) saturate(1.4);
   box-shadow: 0 12px 32px rgb(0 0 0 / .35);
@@ -413,7 +413,8 @@
 @container dh-sticky (max-width: 640px) { .dh-sticky-work { display: none; } .dh-sticky .dh-icons { margin-left: auto; } }
 
 :root[data-theme="light"] :is(.dh, .dh-sticky) { --dh-muted: color-mix(in srgb, var(--g-t1, #2a1d1f) 60%, transparent); }
-:root[data-theme="light"] .dh-pop, :root[data-theme="light"] .dh-sticky { background: color-mix(in srgb, #fbf6f0 86%, transparent); }
+:root[data-theme="light"] .dh-pop { background: color-mix(in srgb, #fbf6f0 86%, transparent); }
+:root[data-theme="light"] .dh-sticky { background: color-mix(in srgb, #fbf6f0 96%, transparent); }
 /* light theme: the banner fades to the light page, so the words over it turn dark */
 :root[data-theme="light"] .dh-banner::after { background: linear-gradient(90deg, rgb(251 246 240 / .6), transparent 60%), linear-gradient(180deg, transparent 36%, rgb(251 246 240 / .62)); }
 :root[data-theme="light"] .dh-title { text-shadow: 0 1px 16px rgb(255 250 244 / .9); }

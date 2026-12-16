@@ -273,6 +273,25 @@ int main() {
   DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
   Check(on && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "control file removed (MeguLit closed): no hide");
 
+  // CLANNAD Steam: load a line a second time with no blank reply. Count what the game's glyph queue actually receives.
+  wchar_t control[MAX_PATH];
+  DWORD length = GetEnvironmentVariableW(L"MEGULIT_CLANNAD_CONTROL", control, MAX_PATH);
+  if (length) {
+    Check(length < MAX_PATH && CopyFileW(control, ControlFile().c_str(), FALSE), "load the shipped Steam version control file");
+    SiglusDraw::RefreshControl();
+    for (int pass = 0; pass < 2; ++pass) {
+      SiglusDraw::LineEntry();
+      Check(Own(One(NamePush, MsgName, L'春'), L'春') && Own(One(NamePush, MsgName, L'原'), L'原'),
+            "the game still draws the speaker on its name plate");
+      Check(Blank(One(LineCall, MsgA, L'ぜ')) && Blank(One(LineCall, MsgA, L'っ')),
+            pass ? "no second copy of the last syllables after loading" : "only the reader draws the dialogue");
+      Check(Own(One(BacklogCall, MsgA, L'ぜ'), L'ぜ') && Own(One(SelPush, Item, L'は'), L'は'),
+            "the backlog and choices keep their original lettering");
+    }
+    DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
+    Check(Own(One(LineCall, MsgA, L'ぜ'), L'ぜ'), "turning hide off returns the line to the game");
+  }
+
   Check(MH_DisableHook((void *)(uintptr_t)S.push) == MH_OK, "push detour disables cleanly"); MH_Uninitialize();
   printf("siglus source hide: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;

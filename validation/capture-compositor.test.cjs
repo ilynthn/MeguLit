@@ -53,7 +53,7 @@ test('borderless: exclusive fullscreen kept windowed on every API, generic', () 
 });
 
 class FakeProc extends EventEmitter {
-  constructor() { super(); this.stdout = new EventEmitter(); this.lines = []; this.stdin = { destroyed: false, write: s => this.lines.push(JSON.parse(s)) }; this.exitCode = null; }
+  constructor() { super(); this.stdout = new (require('node:stream').PassThrough)(); this.lines = []; this.stdin = { destroyed: false, write: s => this.lines.push(JSON.parse(s)) }; this.exitCode = null; }
   kill() { this.exitCode = 1; }
 }
 
@@ -77,6 +77,11 @@ test('bridge: ① events and reader annotations become compositor commands', () 
   proc.stdout.emit('data', '{"e":"lookup","id":7,"index":3,"x":1,"y":2}\n{"e":"undot","id":7,"reason":"reveal-stalled"}\n');
   assert.strictEqual(events[0].char, '猫', 'look-up click → the character of ①\'s line');
   assert.strictEqual(events[1].e, 'undot');
+  const message = Buffer.from('{"e":"lookup","id":7,"index":1,"study":"🌸猫"}\n');
+  const split = message.indexOf('🌸') + 2;
+  proc.stdout.write(message.subarray(0, split));
+  proc.stdout.write(message.subarray(split));
+  assert.equal(events[2].char, '猫');
   cc.stop(); assert.deepStrictEqual(proc.lines.at(-1), { t: 'quit' });
 });
 

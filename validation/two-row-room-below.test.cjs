@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-11-20 release check (CHAOS;CHILD rig, two-row box line in a window with room below it on the monitor): both rules hold at once.
    MeguLit's Japanese never enters the game's button strip (two glyph rows above the client bottom), and the translation keeps the
-   user's size; when it would land on the strip it goes below the window. 84be64e7 skipped the strip rule whole when there was room
+   user's size; when it would land on the strip it goes above the Japanese inside the client. 84be64e7 skipped the strip rule whole when there was room
    below, and the Japanese third row sat on AUTO/SKIP. Headless Edge; skipped without playwright-core. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
@@ -14,7 +14,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:1100px;height:150px}
 .sentence-text{font-size:40px}.megulit-cn-row{display:block;font-family:'Microsoft YaHei','Noto Sans SC',sans-serif;font-size:30px;line-height:1.6;width:1000px}</style></head><body>
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${tokens}</div><div class="megulit-cn-row">要说的话还想再宽敞一点，但和去年住的破旧单间相比简直天壤之别。</div></div></main>
-<script>window.__megulitChinese={};</script></body></html>`;
+<script>window.__megulitChinese={};window.MeguLitProfile={get:(k,d)=>k==='placement.translationButtonRows'?2:d};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -27,11 +27,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       b.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1456, 819], rects }); }, [[...text].length]);
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 300)))));
     const m = await page.evaluate(() => { const s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.megulit-cn-row'), cr = c.getBoundingClientRect(); return { jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top), cnBottom: Math.round(cr.bottom), cnSize: parseFloat(getComputedStyle(c).fontSize) }; });
-    const strip = 839, clientBottom = 919;
+    const strip = 839;
     assert.ok(m.jpBottom <= strip + 1, 'the Japanese stays above the button strip ' + JSON.stringify(m));
-    assert.strictEqual(m.cnSize, 30, 'the translation keeps the user size while the monitor has room ' + JSON.stringify(m));
-    assert.ok(m.cnBottom <= strip + 1 || m.cnTop >= clientBottom, 'the translation is not on the button strip ' + JSON.stringify(m));
-    assert.ok(m.cnBottom <= 1040, 'inside the work area ' + JSON.stringify(m));
+    assert.strictEqual(m.cnSize, 30, 'full size above ' + JSON.stringify(m));
+    const jpTop = await page.locator('.sentence-text').evaluate(n => n.getBoundingClientRect().top);
+    assert.ok(m.cnTop >= 100 && m.cnTop < m.cnBottom && m.cnBottom <= Math.min(strip, jpTop) + 1, 'above the Japanese inside the client ' + JSON.stringify(m));
     console.log('ok two-row room below');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

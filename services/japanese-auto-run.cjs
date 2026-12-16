@@ -5,13 +5,13 @@ const path=require('node:path');
 const auto=require('../core/japanese-auto.cjs');
 const {forExecutable}=require('./japanese-restore-options.cjs');
 let queue=[],timer=null;
-function considerLibrary(root,games,{delay=45000,gap=4000,onDone}={}){
+function considerLibrary(root,games,{delay=45000,gap=4000,onDone,disabled=()=>false}={}){
  if(require('../core/library-mode.cjs').libraryOnly(root))return 0;
  const seen=auto.read(root).games;
  for(const g of games){const id=String(g.id);if(!g.executable||seen[id]?.checked||seen[id]?.state)continue;if(!queue.some(q=>q.id===id))queue.push({id,dir:path.dirname(g.executable),executable:g.executable});}
  if(timer||!queue.length)return queue.length;
  const step=()=>{timer=null;const next=queue.shift();if(!next)return;
-  try{if(require('../core/library-mode.cjs').libraryOnly(root)){queue=[];return;}const r=auto.run(root,next.id,next.dir,{trigger:'scan',options:forExecutable(next.executable)});if(r.done)onDone?.(next.id,r);}catch(error){try{require('../core/log-sink.cjs').append(path.join(root,'logs','japanese-auto.log'),new Date().toISOString()+' '+String(error?.message||error).slice(0,160)+'\n');}catch{}}
+  try{if(disabled()||require('../core/library-mode.cjs').libraryOnly(root)){queue=[];return;}const launch=require('./launch-options.cjs'),options=launch.read(root);if(launch.mayStudy(root,next.id,options)&&!options.games[next.id]?.languages){const r=auto.run(root,next.id,next.dir,{trigger:'scan',options:forExecutable(next.executable)});if(r.done)onDone?.(next.id,r);}}catch(error){try{require('../core/log-sink.cjs').append(path.join(root,'logs','japanese-auto.log'),new Date().toISOString()+' '+String(error?.message||error).slice(0,160)+'\n');}catch{}}
   if(queue.length)timer=setTimeout(step,gap);};
  timer=setTimeout(step,delay);if(timer.unref)timer.unref();return queue.length;
 }

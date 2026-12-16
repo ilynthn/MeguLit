@@ -56,7 +56,7 @@ async function invoke(request, ctx) {
   const pick = () => source(request.source);
   switch (String(request.action || '')) {
     case 'novel_shelf': {
-      const shelf = library.shelf(db, root);
+      const shelf = library.shelf(db, root, request.locale);
       // Metadata for private libraries comes from their own catalog. Local imports retain normal enrichment.
       const versions = book => (book.editions || [book]).filter(edition => edition.source !== 'hosted').map(edition => edition.id);
       online.resume(root, runtime, shelf.books.filter(book => book.source !== 'hosted').map(book => book.id));
@@ -123,8 +123,6 @@ async function invoke(request, ctx) {
       return websites.dispatch(request, ctx);
     case 'novel_source_config':
       return bookSite.configuration(request, ctx);
-    case 'novel_source_open':
-      return bookSite.openSite(request, ctx);
     case 'novel_source_cover': {
       const source = ['bangumi', 'openlibrary', 'syosetu'].includes(request.source) ? publicCatalog : bookSite;
       const image = await source.cover(request, ctx).catch(() => null);
@@ -159,8 +157,12 @@ async function invoke(request, ctx) {
       return annotate.withSourceRuby(db, id, library.chapter(db, root, id, request.index),
         request.includeRuby === true ? root : undefined);
     }
+    case 'novel_edition_candidates':
+      return { books: library.pairingCandidates(db, root, request.id) };
+    case 'novel_edition_pair':
+      return library.setEditionPair(db, request.id, request.partnerId);
     case 'novel_bilingual':
-      return bilingual.chapter(db, root, String(request.id || ''), request.index);
+      return bilingual.chapter(db, root, String(request.id || ''), request.index, request.correction);
     /* 无汉化的书用用户自己配置的翻译 API 翻译，书本档案随每段发送（services/novel/book-translate.cjs） */
     case 'novel_translation_status':
       return require('./book-translate.cjs').status(bookContext(ctx), request);
@@ -218,6 +220,7 @@ async function invoke(request, ctx) {
       return library.removeExcerpt(db, String(request.id || ''), request.excerptId);
     /* 注音与点读：走 runtime 的 Sudachi + JMdict（services/novel/annotate.cjs） */
     case 'novel_annotate':
+      if (request.comicLines !== undefined) return annotate.comic(runtime, request.comicLines);
       return annotate.chapter(root, runtime, String(request.id || ''), request.index, db, request.range);
     case 'novel_lookup':
       return annotate.lookup(root, db, ctx.runtime, request);
@@ -268,7 +271,14 @@ async function invoke(request, ctx) {
     case 'novel_web_zh_pages':
       return webnovel.savePages(root, request);
     case 'novel_web_open':
-      return webnovel.open(request);
+      return webnovel.open(request, root);
+    /* 书架里的网页读成书架自己的界面（pages.cjs）：read 读一页，verify 弹验证窗口，open 是读不出来时的窗口退路 */
+    case 'novel_page_read':
+      return require('./pages.cjs').read(root, request);
+    case 'novel_page_verify':
+      return require('./pages.cjs').verify(root, request);
+    case 'novel_page_open':
+      return require('./pages.cjs').open(root, request.url, request.locale);
     case 'novel_source_test':
       return pick().test(request, ctx);
     case 'novel_discover':

@@ -123,7 +123,7 @@ test('dictionary page in English locale sends language=en for local lookup and J
           if (a === 'vocabulary') return [];
           if (a === 'learning_activity') return [];
           if (a === 'dictionary') {
-            window.__dictCalls.push({ query: req.query, source: req.source, language: req.language, hasOp: !!req.operationId });
+            window.__dictCalls.push({ query: req.query, source: req.source, language: req.language, studyLanguage:req.studyLanguage, hasOp: !!req.operationId });
             if (req.source === 'jisho') throw new Error('JISHO_UNAVAILABLE');
             return [{ spelling: req.query, reading: 'ゆめ', definition: req.language === 'en' ? 'dream' : '梦' }];
           }
@@ -187,6 +187,19 @@ test('dictionary page in English locale sends language=en for local lookup and J
     assert.equal(res.localCall?.language, 'en', 'local dictionary button in en locale must pass language=en');
     assert.match(res.localText, /dream/);
     assert.equal(res.fallbackCall?.language, 'en', 'Jisho fallback to local in en locale must pass language=en');
+    assert.deepEqual(await cdp.evaluate(`(async()=>{
+      const form=document.querySelector('#lookup-form'),select=form.elements.namedItem('studyLanguage');
+      if(!select)return [];
+      const sent=[];
+      for(const [tag,query] of [['en','ran'],['ko','먹다'],['zh','银行']]){
+        select.value=tag;select.dispatchEvent(new Event('change',{bubbles:true}));
+        document.querySelector('#lookup-input').value=query;
+        form.requestSubmit();
+        const request=window.__dictCalls.at(-1);
+        sent.push([request.studyLanguage,request.query,request.source,request.language]);
+      }
+      return sent;
+    })()`),[['en','ran','local','en'],['ko','먹다','local','en'],['zh','银行','local','en']]);
   } finally {
     await cdp?.stop();
     server?.close();

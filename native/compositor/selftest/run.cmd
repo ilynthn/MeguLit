@@ -4,3 +4,4 @@ setlocal
 set "OUT=%MEGULIT_BUILD_OUT%"
 if "%OUT%"=="" set "OUT=%~dp0..\obj"
 "%OUT%\DotSelfTest.exe" || exit /b 1
+"%~dp0..\..\MeguLitCompositor.exe" --self-test-study || exit /b 1

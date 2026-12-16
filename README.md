@@ -24,7 +24,7 @@
 [![Sponsor](https://img.shields.io/badge/%E2%99%A1-Sponsor-c8323c?style=flat-square)](https://github.com/sponsors/ilynthn)
 [![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-1131267542-c8323c?style=flat-square)](https://qm.qq.com/q/C95LXYb5Sg)
 
-**[下载 v1.4.43](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
+**[下载 v1.4.44](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
 
 <br>
 
@@ -130,7 +130,14 @@ MeguLit 直接从游戏里读出正在显示的台词，在原文旁边标上假
 
 ### 阅读层
 
-<img src="docs/images/readme/reader.webp" width="100%" alt="阅读层：CLANNAD 里的注音、译文和点读卡">
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="游戏原文：CLANNAD 自己画的台词"></td>
+<td width="50%"><img src="docs/images/readme/reader.webp" alt="阅读层：CLANNAD 里的注音、译文和点读卡"></td>
+</tr>
+</table>
+
+<sub>同一句台词：左边是游戏自己画的字，右边是 MeguLit 藏起原文后在原处重画的，字体、字号和描边照着原文调过，多了注音和译文；点「ラグビー部」，点读卡就出在这个词上面</sub>
 
 两种显示方式，都不抢焦点，点它也不会让剧情往下走
 
@@ -237,7 +244,14 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 ## 最近更新
 
-### 1.4.43（当前版本）
+### 1.4.44（当前版本）
+
+- 从这一版开始同时提供 macOS 版（Apple 芯片、Intel），和 Windows 11 / 10 版一起发布
+- ダンガンロンパ（弹丸论破）一、二代 PC 版和沙耶の唄（沙耶之歌）旧版：游戏不再画日文正文，阅读层在原位置画日文、注音和译文
+- 标题栏新增学习模式总开关，关掉后只当游戏管理器和启动器；可以按作品选学习语言，英文、韩文、中文台词也能点读和制卡
+- 游戏库和书架合成一个作品库，筛选改成搜索框下的小卡；书架按书名和作者配对中日版本
+
+### 1.4.43
 
 - 「换成日文」能认出汉化补丁留在游戏目录里的日文原版（备份文件夹、改名备份、还原包），一键放回，随时可以还原
 - 作品页确认没有日文时，一键找日文原版（生肉）换进游戏，换完删掉下载包
@@ -439,7 +453,7 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 之后每次启动会自动检查更新，只换程序文件，游戏库、学习记录和设置都保留
 
-需要 Windows 10 / 11 x64 和 Microsoft Edge WebView2 Runtime
+需要 Windows 11 / 10 x64 和 Microsoft Edge WebView2 Runtime
 
 <br>
 
@@ -695,8 +709,11 @@ It finds your games on the PC and in Steam, and can download from your own NAS, 
 
 <table>
 <tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="The game's own text in CLANNAD"></td>
 <td width="50%"><img src="docs/images/readme/reader.webp" alt="Reading layer on CLANNAD: furigana, translation and the lookup card"></td>
-<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
 </tr>
 </table>
 
@@ -747,7 +764,14 @@ Also: the **Torch monument (传火碑)**, a 3D page with the names of players wh
 
 ### Recent updates
 
-**1.4.43 (current)**
+**1.4.44 (current)**
+
+- macOS builds (Apple silicon and Intel) now ship alongside Windows 11 / 10, starting with this release
+- Danganronpa 1 and 2 (PC) and the older release of The Song of Saya: the game stops drawing the Japanese text and the reader draws Japanese, furigana and translation in its place
+- A learning-mode switch in the title bar turns MeguLit into a plain game manager and launcher; pick a study language per game, so English, Korean and Chinese lines get lookup and cards too
+- Games and books are one library, with a compact filter card under the search box; the bookshelf pairs Chinese and Japanese editions by title and author
+
+**1.4.43**
 
 - Switch to Japanese finds the Japanese originals a translation patch left in the game folder (backup folder, renamed copies, restore packs) and puts them back, with undo
 - When a game has no Japanese script, one click fetches the Japanese release and swaps it in, then deletes the download
@@ -808,7 +832,7 @@ Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
 2. Choose an install folder and shortcuts, then click *Install* to download the runtime components (about 565 MB, including the furigana dictionaries and AivisSpeech voice engine). Setup installs the Microsoft Visual C++ x64 Runtime if needed
 3. Choose your game folder, pick a game and press *Launch*. Play in **windowed mode**. Press <kbd>Alt</kbd> + <kbd>T</kbd> for the menu
 
-The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 and the WebView2 Runtime. MeguLit updates itself; only program files are replaced.
+The game's story text must be the original Japanese. Needs Windows 11 / 10 x64 and the WebView2 Runtime. MeguLit updates itself; only program files are replaced.
 
 ### The Seed and the QQ group
 
@@ -912,8 +936,11 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 <table>
 <tr>
+<td width="50%"><img src="docs/images/readme/native.webp" alt="CLANNAD のゲーム本来の文字"></td>
 <td width="50%"><img src="docs/images/readme/reader.webp" alt="CLANNAD でのリーディングレイヤー：ルビ・訳文・辞書カード"></td>
-<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
 </tr>
 </table>
 
@@ -964,7 +991,14 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### 最近の更新
 
-**1.4.43（現在のバージョン）**
+**1.4.44（現在のバージョン）**
+
+- このバージョンから macOS 版（Apple シリコン・Intel）を Windows 11 / 10 版と同時に配布
+- ダンガンロンパ 1・2（PC 版）と沙耶の唄（旧版）：ゲームは日本語本文を描かず、読書レイヤーが元の位置に日本語・ふりがな・訳文を表示
+- タイトルバーに学習モードの切り替えを追加。オフにするとゲーム管理とランチャーだけに。作品ごとに学習言語を選べ、英語・韓国語・中国語の台詞も辞書引きとカード作成に対応
+- ゲームと本を一つのライブラリに統合し、絞り込みは検索欄の下の小さなカードに。本棚は書名と著者で日中の版を対応付け
+
+**1.4.43**
 
 - 「日本語版へ」が翻訳パッチの残した日本語の元ファイル（バックアップフォルダ・リネーム・復元パック）を見つけて戻せるように。元に戻すことも可能
 - 日本語シナリオがない作品は、ワンクリックで日本語版を取得して差し替え、ダウンロードは削除
@@ -1025,7 +1059,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 2. インストール先とショートカットを選んで「インストール」を押すと、コンポーネント（約 565 MB）のダウンロードが始まります。必要に応じて Microsoft Visual C++ x64 ランタイムもインストールします
 3. ゲームフォルダを選び、作品を選んで「ゲーム起動」。**ウィンドウモード**で遊んでください。<kbd>Alt</kbd> + <kbd>T</kbd> でメニュー
 
-シナリオ本文は日本語原文である必要があります。Windows 10 / 11 x64 と WebView2 Runtime が必要です。アップデートは自動で、プログラムだけを置き換えます
+シナリオ本文は日本語原文である必要があります。Windows 11 / 10 x64 と WebView2 Runtime が必要です。アップデートは自動で、プログラムだけを置き換えます
 
 ### The Seed と QQ グループ
 

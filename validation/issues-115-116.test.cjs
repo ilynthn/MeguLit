@@ -40,7 +40,7 @@ test('#115: the lookup card picture is taken before the card shows, and its back
  /* 2026-11-14: the picture is the game window alone, so the card is never hidden for it */
  assert.doesNotMatch(read('web/reader/modules/selection.js'),/megulit-precapture/);
  assert.match(read('web/reader/modules/background.js'),/translateY\('\+n\.scrollTop\+'px\)/);
- assert.match(read('services/reader.cjs'),/cardScreenshots\.set\(id,\{id,image,expires:Date\.now\(\)\+180000\}\)/);
+ assert.match(read('services/reader.cjs'),/cardScreenshots\.set\(id,\{id,image,(?:studyLine,)?expires:Date\.now\(\)\+180000\}\)/);
 });
 test('#115: a new thread context of the selected hook takes over and the new choice is remembered',()=>{
  const cs=read('native/HookBridge.cs');

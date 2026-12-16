@@ -202,6 +202,30 @@ class ScriptLineSync {
       start += rows.length;
     }
   }
+  // Read an already identified line without advancing the cursor. An equal label
+  // elsewhere in the story is insufficient evidence for a particular branch.
+  languageRow(text, role, id, option, project) {
+    let rows = this.byText.get(key(text))?.filter(({row}) =>
+      (role === 'choice' ? row.kind === 'choice' : isBody(row)) &&
+      (!id || id === 'unknown' || row.id === id) &&
+      (role !== 'choice' || (!option?.choiceGroup || row.choiceGroup === option.choiceGroup) &&
+        (option?.target == null || row.target === option.target) && (!option?.targetKind || row.targetKind === option.targetKind)));
+    if (!rows?.length) return null;
+    // Repeated originals can have different translations on different branches.
+    // Compare the projected rows before accepting a text-only match.
+    if (project) rows = rows.map(r => ({...r,row:project(r.row)}));
+    if (role === 'choice') {
+      const active = new Set(this.groups.filter(g => g.after === this.position).map(g => g.id));
+      const options = rows.filter(({row}) => active.has(row.choiceGroup));
+      if (options.length === 1) return options[0].row;
+    } else {
+      const current = rows.find(r => r.position === this.position);
+      if (current) return current.row;
+    }
+    const first = rows[0].row;
+    return rows.every(({row}) => row.text === first.text && row.lang === first.lang &&
+      isDeepStrictEqual(row.langs, first.langs)) ? first : null;
+  }
   // Only the reader of the installed localization can declare a pair official. Looking up a
   // menu or a delayed translation must never advance the script cursor to that occurrence.
   officialTranslation(text,role,id) {
@@ -226,6 +250,21 @@ class ScriptLineSync {
     }
     const first=translation(matches[0]);
     return first && matches.every(c=>translation(c)===first) ? first : '';
+  }
+  // find() may choose the first line ahead of the cursor for rendering. That
+  // is not proof of the take when the same sentence occurs in other scenes.
+  ambiguousVoice(text) {
+    if (this.namedAnchor === this.position) return false;
+    const observed=key(text), current=this.currentRow;
+    const different=row=>isBody(row)&&row.voice!==current?.voice;
+    if (this.byText.get(observed)?.some(({row})=>different(row))) return true;
+    if (!current || !this.conditionals.length) return false;
+    // Expanded names never enter byText. Only equally specific templates
+    // compete, while authored alternatives are as specific as literals.
+    this.voiceCandidates ??= Map.groupBy(this.conditionals,c=>c.literals ?? Infinity);
+    const score=current.refs?.length ? fixedLength(current) : Infinity;
+    return !!this.voiceCandidates.get(score)?.some(({position,match})=>
+      position!==this.position && different(this.rows[position]) && match(observed,text));
   }
   find(text, preferBody = false) {
     const observed = key(text), exact = this.byText.get(observed);

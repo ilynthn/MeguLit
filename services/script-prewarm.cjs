@@ -16,7 +16,7 @@ async function run(root){
  const ot=require('./original-text.cjs'),store=require('./store.cjs');let db;try{db=store.openStore(root);}catch{return {done:true,checked:0};}
  let checked=0;
  try{const games=db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all();
-  for(const g of games){await require('./background-budget.cjs').wait(root);if(!g.executable||!fs.existsSync(g.executable))continue;
+  for(const g of games){await require('./background-budget.cjs').wait(root);if(!g.executable||!fs.existsSync(g.executable)||!require('./launch-options.cjs').mayStudy(root,g.id))continue;
    try{ot.status(root,db,g.id);checked++;await ot.autoPatch(root,db,g.id,{drives:false});}catch{}
    await new Promise(r=>setTimeout(r,200));}}
  finally{try{db.close();}catch{}}

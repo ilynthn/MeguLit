@@ -91,32 +91,22 @@ impl Document {
 // Only a translate declaration names a track. The folder, interface,
 // character names and voice files are not evidence of a dialogue language.
 fn locale(name: &str) -> Option<String> {
-    let lower = name.to_ascii_lowercase();
-    let tag = match lower.as_str() {
-        "ja" | "jp" | "japanese" | "日本語" => "ja",
-        "en" | "english" => "en",
-        "ko" | "korean" => "ko",
-        "zh_cn" | "zh-hans" | "zh_hans" | "schinese" | "simplified_chinese" | "chinese" | "chinesesimple" => "zh-Hans",
-        "zh_tw" | "zh-hant" | "zh_hant" | "tchinese" | "traditional_chinese" => "zh-Hant",
-        "czech" => "cs", "danish" => "da", "french" => "fr", "italian" => "it",
-        "malay" => "ms", "russian" => "ru", "spanish" => "es", "ukrainian" => "uk",
-        "arabic" => "ar", "dutch" => "nl", "german" => "de", "greek" => "el",
-        "hungarian" => "hu", "indonesian" => "id", "polish" => "pl", "portuguese" => "pt",
-        "brazilian" | "brazilian_portuguese" => "pt-BR",
-        "thai" => "th", "turkish" => "tr", "vietnamese" => "vi",
-        _ => {
-            // Projects may also use a language code with a script or region.
-            // The service canonicalizes these with Intl.Locale.
-            let mut parts = name.split(['_', '-']);
-            let code = parts.next()?;
-            if !(2..=3).contains(&code.len()) || !code.bytes().all(|b|b.is_ascii_alphabetic())
-                || !parts.all(|p|(2..=8).contains(&p.len()) && p.bytes().all(|b|b.is_ascii_alphanumeric())) {
-                return None;
-            }
-            return Some(name.replace('_', "-"));
+    static ALIASES: std::sync::LazyLock<HashMap<String,String>> = std::sync::LazyLock::new(|| {
+        let groups: HashMap<String,Vec<String>> = serde_json::from_str(
+            include_str!("../../../services/original-engines/renpy-languages.json")
+        ).expect("Ren'Py translation aliases");
+        let mut aliases = HashMap::new();
+        for (code, names) in groups {
+            for key in names { aliases.insert(key,code.clone()); }
+            aliases.insert(code.to_ascii_lowercase(),code);
         }
-    };
-    Some(tag.into())
+        aliases
+    });
+    if name.is_empty() || name.eq_ignore_ascii_case("none") { return None; }
+    let key = name.to_ascii_lowercase().replace('_', "-");
+    // Keep unrecognized tracks distinct until the service can observe their
+    // text. A project-defined name must never become a language declaration.
+    Some(ALIASES.get(&key).cloned().unwrap_or_else(||format!("?{name}")))
 }
 
 fn color(value: &str) -> Option<String> {
@@ -274,6 +264,7 @@ struct Translation {
 struct Track {
     ids: HashMap<String, Option<Translation>>,
     sources: HashMap<(String, String), Option<String>>,
+    pairs: HashMap<(String, String), Option<Translation>>,
     id_details: HashMap<String,Option<Details>>,
 }
 
@@ -287,11 +278,13 @@ impl Track {
         // A translation unit may supply its own character and voice.
         // Keep conflicting metadata unknown without losing a unique text.
         if s.id.is_empty() {return;}
+        let translation=Translation {text:s.text,extend:s.who=="extend"};
         if !s.original.is_empty() {
             let who=s.original_who.unwrap_or_else(||s.who.clone());
-            remember(&mut self.sources, (who, s.original), &s.id);
+            let pair=(who,s.original);
+            remember(&mut self.sources, pair.clone(), &s.id);
+            remember(&mut self.pairs, pair, &translation);
         }
-        let translation=Translation {text:s.text,extend:s.who=="extend"};
         if rich {
             let details=Details {who:s.who,voice:s.audio,args:s.args};
             remember(&mut self.id_details,s.id.clone(),&details);
@@ -306,15 +299,24 @@ impl Track {
     fn get(&self, s: &Say) -> Option<&Translation> {
         self.ids.get(&s.id).and_then(Option::as_ref)
     }
+    fn alternative(&self, s: &Say) -> Option<&Translation> {
+        if !s.id.is_empty() { return self.get(s); }
+        // Several units may repeat the same line and agree on its text,
+        // without providing a unique id for speaker and voice metadata.
+        self.pairs.get(&(s.who.clone(),s.text.clone()))?.as_ref()
+    }
 }
 
-// Loose Say statements often have no explicit id. A translation's commented
-// original can recover it only when both the speaker and text identify one
-// unit. Never pair by file order or fall back from an explicit, different id.
+// Recover an absent or stale id only when no local track recognizes it.
+// A conflicting id is still a known id: never override it by matching text.
 fn identify(s: &Say, tracks: &Tracks, renamed_ja: &Track) -> Option<String> {
     let pair = (s.who.clone(), s.text.clone());
     let mut ids = tracks.values().filter_map(|t|t.sources.get(&pair));
-    let Some(first) = ids.next() else { return renamed_ja.sources.get(&pair)?.clone(); };
+    let Some(first) = ids.next() else {
+        // A changed id is only recoverable inside the matching script.
+        if !s.id.is_empty() { return None; }
+        return renamed_ja.sources.get(&pair)?.clone();
+    };
     if ids.all(|id|id == first) { first.clone() } else { None }
 }
 
@@ -326,16 +328,11 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     fields:bool,declarations:&fields::Cast) -> Option<Script> {
     let txt=|s:&str|display(s,fields);
     let ja = tracks.get("ja");
+    // A partially localized file can contain several source languages.
+    // Protect an already Japanese statement without suppressing its neighbors.
+    let has_kana = |text: &str| text.chars().any(|c| matches!(c,
+        'ぁ'..='ゖ' | 'ゝ'..='ゟ' | 'ァ'..='ヺ' | 'ヽ'..='ヿ' | 'ｦ'..='ﾝ'));
     let builtin_extend = !declarations.contains_key("extend");
-    let mut total = 0;
-    let mut kana = 0;
-    for event in &events {
-        if let Event::Say(s) = event {
-            total += 1;
-            if s.text.chars().any(|c| ('ぁ'..='ヿ').contains(&c)) { kana += 1; }
-        }
-    }
-    let base_jp = kana > 0 && kana * 2 >= total;
     let japanese = |raw: &str| strings.get("ja")?.get(raw)?.as_deref();
     let menu_tracks = |raw: &str| strings.iter().filter_map(|(tag,map)| {
         if tag=="ja" {return None;}
@@ -363,12 +360,14 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
             }
             Event::Say(mut s) => {
                 let base_audio=voice.take();
-                if !s.caption && s.id.is_empty() {
+                if !s.caption && (s.id.is_empty() ||
+                    (!tracks.values().any(|t|t.ids.contains_key(&s.id)) && renamed_ja.renamed(&s).is_none())) {
                     s.id=identify(&s,tracks,renamed_ja).unwrap_or_default();
                 }
                 let prior=previous.as_ref().and_then(|_|script.lines.get(after as usize));
                 let before=previous.take().unwrap_or_default();
                 let original=fields::Delivery::next(before.original,&s.who,&s.text,&s.args,builtin_extend && s.who=="extend");
+                let base_jp = has_kana(&s.text);
                 let unit = if base_jp || s.caption || s.id.is_empty() {None} else {
                     ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
                         .filter(|u|!builtin_extend || !u.extend || before.japanese.is_some())
@@ -424,7 +423,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 } else {
                     for (tag, track) in tracks {
                         if tag == "ja" { continue; }
-                        let Some(alt)=track.get(&s) else {continue;};
+                        let Some(alt)=track.alternative(&s) else {continue;};
                         let prefix=prior.and_then(|r|r.langs.get(tag)).map(String::as_str);
                         if let Some(text)=paired_text(&alt.text,builtin_extend && alt.extend,prefix,fields) {
                             line.langs.insert(tag.clone(),text);
@@ -477,7 +476,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 previous=None;
                 partial|=menu_set.is_some();
                 let options: Vec<_> = items.into_iter().filter_map(|Arm{label:raw,target,condition,selection}| {
-                    let translated = if base_jp { None } else { japanese(&raw) };
+                    let translated = if has_kana(&raw) { None } else { japanese(&raw) };
                     let Some(label) = txt(translated.unwrap_or(&raw)) else { partial = true; return None; };
                     if !label.refs.is_empty() {partial=true;return None;}
                     let mut option = ChoiceOption {text:label.text,target,..Default::default()};
@@ -576,6 +575,70 @@ mod tests {
         records.iter().flat_map(|s|&s.lines).find(|l|l.text=="次の台詞").unwrap().layout.clone()
     }
     use crate::model::LineLayout;
+
+    fn read_tracks(files: &[(&str, &str)], fields: bool) -> Vec<Script> {
+        let mut frames = Vec::new();
+        for &(name, source) in files {
+            for value in [name, source] {
+                frames.extend_from_slice(&(value.len() as u32).to_le_bytes());
+                frames.extend_from_slice(value.as_bytes());
+            }
+        }
+        parse_mode(std::io::Cursor::new(frames), fields).unwrap()
+    }
+
+    #[test]
+    fn japanese_translation_ids_do_not_depend_on_neighboring_dialogue() {
+        use std::fmt::Write;
+        let mut japanese = String::from("label start:\n");
+        let mut chinese = String::new();
+        let mut translations = String::new();
+        for i in 0..3000 {
+            writeln!(japanese, "    \"今日は晴れだね。 {i}\" id msg_{i}").unwrap();
+        }
+        for i in 3000..3300 {
+            writeln!(chinese, "    \"你现在要去哪里？ {i}\" id msg_{i}").unwrap();
+            writeln!(translations, "translate japanese msg_{i}:\n    # \"你现在要去哪里？ {i}\"\n    \"明日どこへ行くの？ {i}\"\n").unwrap();
+        }
+        let mixed = format!("{japanese}{chinese}");
+        let separate = format!("label next:\n{chinese}");
+        for fields in [false, true] {
+            for files in [
+                vec![("script.rpy", mixed.as_str()), ("tl/japanese/script.rpy", &translations)],
+                vec![("a.rpy", &japanese), ("b.rpy", &separate), ("tl/japanese/b.rpy", &translations)],
+            ] {
+                let scripts = read_tracks(&files, fields);
+                let lines: Vec<_> = scripts.iter().flat_map(|s| &s.lines).collect();
+                assert_eq!(lines.len(), 3300);
+                assert_eq!(lines.iter().filter(|l| l.source_text.is_some()).count(), 300);
+                for (i, line) in lines.iter().enumerate() {
+                    if i < 3000 {
+                        assert_eq!(line.text, format!("今日は晴れだね。 {i}"));
+                    } else {
+                        assert_eq!(line.lang.as_deref(), Some("ja"));
+                        assert_eq!(line.text, format!("明日どこへ行くの？ {i}"));
+                        assert_eq!(line.source_text.as_ref().unwrap(), &format!("你现在要去哪里？ {i}"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn japanese_menu_keys_are_selected_per_caption_and_option() {
+        let source = "label start:\n    \"今日は晴れだね。\"\n    \"出発だ。\"\n    menu:\n        \"你要去哪里？\"\n        \"回家吧\":\n            pass\n        \"待って\":\n            pass\n";
+        let translations = "translate japanese strings:\n    old \"你要去哪里？\"\n    new \"どこへ行く？\"\n    old \"回家吧\"\n    new \"帰ろう\"\n    old \"待って\"\n    new \"置換しない\"\n";
+        let scripts = read_tracks(&[("script.rpy", source), ("tl/japanese/script.rpy", translations)], true);
+        let scene = &scripts[0];
+        let caption = scene.lines.last().unwrap();
+        assert_eq!(caption.text, "どこへ行く？");
+        assert_eq!(caption.source_text.as_deref(), Some("你要去哪里？"));
+        let options = &scene.choices[0].options;
+        assert_eq!(options[0].text, "帰ろう");
+        assert_eq!(options[0].source_text.as_deref(), Some("回家吧"));
+        assert_eq!(options[1].text, "待って");
+        assert!(options[1].source_text.is_none());
+    }
 
     #[test]
     fn nvl_container_overrides_require_measured_placement() {

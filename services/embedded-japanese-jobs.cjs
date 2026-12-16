@@ -19,15 +19,37 @@ function recoveryPending(dir){
  const backup=path.join(dir,'.megulit-japanese');
  try{const file=path.join(backup,'manifest.json');if(fs.statSync(file).size>1<<20)return true;const m=JSON.parse(fs.readFileSync(file));return m.adapter==='utage-embedded'&&m.phase!=='applied';}catch{return fs.existsSync(path.join(backup,'embedded-pairs.json'));}
 }
-function assertLaunchSafe(dir){if(legacyWrites.has(directory(dir))||launches.has(directory(dir))||active(dir).some(job=>job.operation!=='scan')||locked(dir))throw Error('EMBEDDED_JOB_BUSY');if(recoveryPending(dir))throw Error('EMBEDDED_RECOVERY_REQUIRED');}
-function reserveLegacyWrite(dir){if(legacyWrites.has(directory(dir))||launches.has(directory(dir))||active(dir).length||locked(dir))throw Error('EMBEDDED_JOB_BUSY');if(recoveryPending(dir))throw Error('EMBEDDED_RECOVERY_REQUIRED');const key=directory(dir);legacyWrites.add(key);return ()=>legacyWrites.delete(key);}
-function reserveLaunch(dir,priorToken){
+function prepareScripts(dir,restore){
+ const tx=require('../core/launch-script-transaction.cjs');
+ if(locked(dir)&&require('./embedded-japanese.cjs').lockState(dir)!=='stale')return;
+ if(!tx.hasJournal(dir)&&!locked(dir))return;
+ if(restore)tx.reset(dir);else tx.recover(dir);
+}
+function assertLaunchSafe(dir,restore=false){
+ if(legacyWrites.has(directory(dir))||launches.has(directory(dir))||active(dir).some(job=>job.operation!=='scan'))throw Error('EMBEDDED_JOB_BUSY');
+ prepareScripts(dir,restore);
+ if(locked(dir))throw Error('EMBEDDED_JOB_BUSY');
+ if(recoveryPending(dir))throw Error('EMBEDDED_RECOVERY_REQUIRED');
+}
+function restoreLaunchScripts(dir){
+ const tx=require('../core/launch-script-transaction.cjs');
+ if(!tx.hasJournal(dir))return;
+ assertLaunchSafe(dir,true);
+ // A release change leaves the journal intact. Never let another undo consume it.
+ if(tx.hasJournal(dir))throw Error('LAUNCH_SCRIPT_CONFLICT');
+}
+function reserveLegacyWrite(dir){
+ if(active(dir).length)throw Error('EMBEDDED_JOB_BUSY');
+ assertLaunchSafe(dir,true);
+ const key=directory(dir);legacyWrites.add(key);return ()=>legacyWrites.delete(key);
+}
+function reserveLaunch(dir,priorToken,restore=false){
  const token=priorToken||crypto.randomBytes(16).toString('hex'),prior=launchOwners.get(token);
  if(priorToken&&!prior)throw Error('EMBEDDED_JOB_BUSY');
  const keys=prior||new Set();
  const acquire=folder=>{
   const key=directory(folder),held=launches.get(key);if(held&&held!==token)throw Error('EMBEDDED_JOB_BUSY');
-  if(!held)assertLaunchSafe(folder);
+  if(!held)assertLaunchSafe(folder,restore);
   launches.set(key,token);keys.add(key);launchOwners.set(token,keys);
  };
  acquire(dir);let released=false;
@@ -100,6 +122,9 @@ function start(id,dir,{operation='scan',scanToken,requestId,onDone}={}){
  /* Register before cancellation waits or fork. A retired nonce cannot be revived
     by a late start on the same service connection. */
  remember(requestKey(id,requestId),job);jobs.set(job.jobId,job);
+ if(!legacyWrites.has(job.directory)&&!launches.has(job.directory)&&!previous.length&&operation!=='scan'){
+  try{prepareScripts(dir,true);}catch(error){job.error=error.message;finish(job);throw error;}
+ }
  const recoverable=operation==='undo'&&require('./embedded-japanese.cjs').lockState(dir)==='stale';
  if(legacyWrites.has(job.directory)||launches.has(job.directory)||locked(dir)&&!recoverable||previous.some(prior=>prior.operation!=='scan'||operation!=='scan')){job.error='EMBEDDED_JOB_BUSY';finish(job);throw Error(job.error);}
  if(operation==='restore'&&recoveryPending(dir)){job.error='EMBEDDED_RECOVERY_REQUIRED';finish(job);throw Error(job.error);}
@@ -138,4 +163,4 @@ async function runLegacy(id,dir,{operation,requestId,background=false},perform){
  if(background&&job){work.catch(()=>{});return dto(job);}
  return work;
 }
-module.exports={start,status,cancel,known,runLegacy,assertLaunchSafe,reserveLegacyWrite,reserveLaunch,_internal:{jobs,requests,legacyWrites,launches,active,MAX_REQUESTS}};
+module.exports={start,status,cancel,known,runLegacy,assertLaunchSafe,restoreLaunchScripts,reserveLegacyWrite,reserveLaunch,_internal:{jobs,requests,legacyWrites,launches,active,MAX_REQUESTS}};
