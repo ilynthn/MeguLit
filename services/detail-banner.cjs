@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* The wide picture at the top of a work's page (2026-12-14, owner: Steam 式横幅). For a Steam game it is the library hero
-   the Steam client already keeps on this PC (<Steam>\appcache\librarycache): read only, never fetched, nothing written.
-   The page falls back to an unlocked CG (game_cgs) and then to the cover itself, so an answer of null is normal.
-   Where Steam lives belongs to core/library.cjs (findSteam) and core/steam-owned.cjs; which Steam app a game is belongs to
-   services/game-detail.cjs (workIdentity, the same appid the page's reception and VNDB match use). */
+/* Regular detail lookups stay local. Lead and download slots can also resolve a public store header by ID. */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -22,15 +18,51 @@ function heroFiles(steamRoot, appid, kind = 'library_hero', files = require('../
     .concat(['jpg', 'png'].map(ext => path.join(cache, appid + '_' + kind + '.' + ext)));
 }
 
-function readArt(files) {
+function readArt(files, verify = false) {
   for (const file of files) {
     try {
       const stat = fs.lstatSync(file);
       if (!stat.isFile() || !stat.size || stat.size > MAX_BYTES) continue;
-      return { mime:MIME[path.extname(file).toLowerCase()], data:fs.readFileSync(file).toString('base64') };
+      const mime = MIME[path.extname(file).toLowerCase()];
+      const bytes = fs.readFileSync(file);
+      if (verify && !(mime === 'image/jpeg' && bytes.readUIntBE(0,3) === 0xffd8ff ||
+        mime === 'image/png' && bytes.subarray(0,8).toString('hex') === '89504e470d0a1a0a' ||
+        mime === 'image/webp' && bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP')) continue;
+      return { mime, data:bytes.toString('base64') };
     } catch { /* Steam can evict a file between listing and reading it. */ }
   }
   return null;
+}
+
+/* Only look beside the registered executable, never in saves or galleries.
+   Bound each directory scan even for an unpacked game with thousands of sprites. */
+function bundledArt(executable) {
+  if (!executable || !path.isAbsolute(executable) || /^[\\/]{2}/.test(executable)) return null;
+  const root = path.dirname(executable);
+  if (root === path.parse(root).root || !fs.lstatSync(executable,{throwIfNoEntry:false})?.isFile()) return null;
+  const names = ['library_hero','banner','header','keyart','title','title_bg','titlebg','title1','cover'];
+  const choices = [];
+  for (const folder of ['', 'images', 'game/images', 'img/titles1', 'www/img/titles1']) {
+    let here = root, dir;
+    try {
+      for (const part of ['', ...folder.split('/').filter(Boolean)]) {
+        here = path.join(here,part);
+        if (!fs.lstatSync(here).isDirectory()) { here = ''; break; }
+      }
+      if (!here) continue;
+      dir = fs.opendirSync(here);
+      for (let i = 0; i < 256; i++) {
+        const entry = dir.readSync();
+        if (!entry) break;
+        if (!entry.isFile()) continue;
+        const { name, ext } = path.parse(entry.name.toLowerCase());
+        const rank = names.indexOf(name);
+        if (rank >= 0 && MIME[ext]) choices.push({ rank, file:path.join(here,entry.name) });
+      }
+    } catch { /* Optional asset directory. */ } finally { dir?.closeSync(); }
+  }
+  const image = readArt(choices.sort((a,b) => a.rank-b.rank).map(c => c.file),true);
+  return image && {source:'game',...image};
 }
 
 /* The client's folder is asked once per service run: findSteam reads the registry through a child process. */
@@ -108,6 +140,13 @@ async function banner(db, root, request, options = {}) {
   let { appid, vndbId } = identity;
   if (!download) return steamHero(executable, { ...options, format, appid });
   try {
+    if (appid) {
+      const cached = await steamHero(executable, { ...options, format, appid });
+      if (cached) return cached;
+    }
+    const local = bundledArt(executable);
+    if (local) return local;
+    const known = appid;
     if (!appid && /^v?\d+$/.test(vndbId)) {
       const releases = options.releases || require('./game-enrichment.cjs').vndbReleases;
       const work = await releases({ vnid:vndbId }, options.fetch, { timeoutMs:3500 });
@@ -115,7 +154,7 @@ async function banner(db, root, request, options = {}) {
       if (ids.size === 1) [appid] = ids;
     }
     if (!/^\d+$/.test(appid)) return null;
-    return await steamHero(executable, { ...options, format, appid }) || await storeHeader(appid, options.fetch || globalThis.fetch);
+    return (!known && await steamHero(executable, { ...options, format, appid })) || await storeHeader(appid, options.fetch || globalThis.fetch);
   } catch { return null; }
 }
 

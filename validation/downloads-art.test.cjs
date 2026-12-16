@@ -54,3 +54,31 @@ test('uninstalled downloads resolve a unique built-in title locally and a known 
   assert.equal(await banner(db,root,{id:'work'},opts),null);
   assert.equal(urls.length,1);
 });
+
+test('installed titles without a store listing use bundled title art, ignoring unrelated files and linked folders', async t => {
+  const { banner } = require('../services/detail-banner.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'local-banner-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const game = path.join(root,'game'), executable = path.join(game,'game.exe');
+  fs.mkdirSync(game);
+  fs.writeFileSync(executable,'');
+  const db = {prepare:()=>({get:()=>({title:'A', executable, original:JSON.stringify({vndbManual:'v4'})})})};
+  let queries = 0;
+  const get = format => banner(db,root,{id:'a',format},{findSteam:async()=>'',releases:async()=>{queries++;return null}});
+  const src = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+  fs.writeFileSync(path.join(game,'cg01.png'),src);
+  fs.writeFileSync(path.join(game,'banner.jpg'),'not an image');
+  fs.writeFileSync(path.join(root,'header.png'),src);
+  fs.symlinkSync(root,path.join(game,'images'),'junction');
+  const title = path.join(game,'www','img','titles1');
+  fs.mkdirSync(title,{recursive:true});
+  fs.writeFileSync(path.join(title,'Title.png'),src);
+  for (const format of ['lead','download']) {
+    const art = await get(format);
+    assert.equal(art?.source,'game');
+    assert.equal(art.data,src.toString('base64'));
+  }
+  assert.equal(queries,0);
+  fs.unlinkSync(path.join(title,'Title.png'));
+  assert.equal(await get('lead'),null);
+});
