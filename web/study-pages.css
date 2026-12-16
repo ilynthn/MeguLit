@@ -173,6 +173,10 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .xp-how thead th{border-top:0!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
 & #learning-content .xp-how tbody th{font-weight:600!important;white-space:nowrap}
 
+/* 成长 header: the level as a progress bar, like a course or an achievement page (Duolingo, Steam achievements) */
+& #learning-content .xp-growth-meter{position:relative;width:min(560px,100%);height:8px;margin:8px 0 12px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 10%,transparent);overflow:hidden}
+& #learning-content .xp-growth-meter>i{position:absolute;inset:0 auto 0 0;width:var(--p,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 70%,transparent),var(--mgc-gold));box-shadow:0 0 12px color-mix(in srgb,var(--mgc-gold) 45%,transparent)}
+
 /* ================= 社区 ================= */
 /* the two rows of tabs sit 12 apart, like 学习's, and the page's own buttons line up with the lower row */
 & .leaderboard-page>.mg-subnav.is-minor{margin:-12px 0 0!important}
@@ -212,6 +216,9 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & .leaderboard-page .forum-row-meta :is(span,small,a,.leaderboard-name){color:var(--mgc-ink-2)!important;font-size:var(--fs-body)!important}
 & .leaderboard-page .forum-row-meta .leaderboard-name{color:var(--mgc-ink)!important;font-weight:500}
 & .leaderboard-page .forum-row-meta>:last-child:not(:first-child){margin-left:auto}
+/* the reply count as a bubble, the way Steam discussions and Discord threads show it */
+& .leaderboard-page .forum-row-count{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 12px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent);color:var(--mgc-ink-2)!important;font-variant-numeric:tabular-nums}
+& .leaderboard-page .forum-row-count::before{content:"";width:12px;height:12px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat}
 /* the tag of a post: a pill like the work and engine chips */
 & .leaderboard-page :is(.forum-tag,.forum-meta-chip){
  display:inline-flex;align-items:center;flex:none;height:24px;padding:0 12px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;

@@ -88,6 +88,9 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.deepEqual(small,[],'成长 text under 12px');
  const ups=contrast.filter(c=>c.sel==='small.xp-ups');
  assert.ok(ups.length>=8,'every level-up has its date: '+ups.length);
+ const meter=JSON.parse(await ev(`JSON.stringify((()=>{const m=document.querySelector('.xp-growth-head [role=progressbar]');if(!m)return null;return {now:m.getAttribute('aria-valuenow'),max:m.getAttribute('aria-valuemax'),track:m.getBoundingClientRect().width,fill:m.firstElementChild.getBoundingClientRect().width};})())`));
+ assert.ok(meter&&meter.now==='14'&&meter.max==='600'&&meter.track>=200,'the level reads as a progress bar: '+JSON.stringify(meter));
+ assert.ok(Math.abs(meter.fill/meter.track-14/600)<0.01,'filled as far as the experience into the level: '+JSON.stringify(meter));
 
  /* 读过的词: 收录 / 已掌握 are glass pills, not a solid red block */
  await open('readwords','.ri-word .ri-save');
