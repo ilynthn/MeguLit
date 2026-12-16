@@ -34,10 +34,10 @@ test('untouched upgrades launch immediately, new games ask, and the per-game def
  db.close();db=store.openStore(dir);
  assert.equal(options.get(db,dir,'old').ask,true);
  assert.equal(options.get(db,dir,'old').mode,'play');
- assert.equal(options.get(db,dir,'new').mode,'learn');
+ assert.equal(options.get(db,dir,'new').mode,'play');
  assert.equal(options.get(db,dir,'new').ask,false);
  assert.equal(options.resolve(db,dir,'new',{mode:'play'}).mode,'play');
- assert.equal(options.get(db,dir,'new').mode,'learn','one launch cannot overwrite the saved override');
+ assert.equal(options.get(db,dir,'new').saved.mode,'learn','one launch cannot overwrite the saved override');
  options.save(db,dir,'new',{mode:'play'});
  await options.setDefault(dir,null,true);
  assert.equal(options.get(db,dir,'new').mode,'play');
@@ -180,7 +180,7 @@ test('one launch, a saved launch, a legacy launch and an error each replace the 
   assert.throws(()=>options.save(db,root,'order',{mode:'play',languages:['en','ko']}),/LAUNCH_MODE_INVALID/);
  }finally{db.close();}
 });
-test('a saved learning launch can resume automatic Anki even with the global default off',async()=>{
+test('saved learning stays dormant until the global switch is enabled',async()=>{
  const log=[],runtime=service(log),db=store.openStore(root);
  try{
   insert(db,'study');
@@ -188,9 +188,15 @@ test('a saved learning launch can resume automatic Anki even with the global def
   await runtime.autoAnki();
   assert.equal(log.filter(([s])=>s==='anki').length,0);
   options.save(db,root,'study',{mode:'learn'});
-  await options.run(db,root,runtime,'study',{},()=>{});
+  for(const request of [{},{mode:'learn'}]){
+   await options.run(db,root,runtime,'study',request,(_db,_id,_runtime,_windows,{playOnly})=>assert.equal(playOnly,true));
+   assert.equal(runtime.readerStatus().libraryOnly,true,'the reader window hosting the island and Alt+T must stay closed');
+  }
+  assert.equal(log.filter(([s])=>s==='anki').length,0);
+  await options.setDefault(root,runtime,true);
+  await options.run(db,root,runtime,'study',{},(_db,_id,_runtime,_windows,{playOnly})=>assert.equal(playOnly,false));
   await runtime.autoAnki();
-  assert.equal(runtime.backgroundLearning(),false);
+  assert.equal(runtime.backgroundLearning(),true);
   assert.equal(log.filter(([s])=>s==='anki').length,1,'only one auto-start per enabled session');
   await runtime.setLaunchMode('play');
   await runtime.autoAnki();
@@ -213,12 +219,18 @@ test('elevation keeps this game’s one-off learning override without changing i
  const after=service();
  assert.equal(after.libraryOnly(),true);
  assert.equal((await dispatch({action:'elevation_resume'},after)).gameId,id);
+ assert.equal(after.libraryOnly(),true);
+ assert.ok(!after.launchChoice);
+ await dispatch({action:'learning_mode',enabled:true},after);
+ await dispatch({action:'elevation_relaunch'},before);
+ await dispatch({action:'elevation_resume'},after);
  assert.equal(after.libraryOnly(),false);
  assert.deepEqual(after.launchChoice,{id,mode:'learn',languages});
  assert.equal((await dispatch({action:'launch_options',id},after)).mode,'play');
  assert.equal(await dispatch({action:'elevation_resume'},after),null);
  before.launchChoice={id:'other',mode:'learn'};
  await dispatch({action:'elevation_relaunch'},before);
+ await dispatch({action:'learning_mode',enabled:false},after);
  const other=service();
  await dispatch({action:'elevation_resume'},other);
  assert.equal(other.libraryOnly(),true,'a different game cannot inherit the override');

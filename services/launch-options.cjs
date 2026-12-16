@@ -51,7 +51,7 @@ function get(db,root,id){
  const legacy=!saved&&!Object.hasOwn(options,'learningMode')&&!!db.prepare(
   "SELECT 1 FROM meta,json_each(meta.value) AS item WHERE meta.key='launch-existing-games' AND item.value=?"
  ).get(id);
- const mode=state.locked?'play':saved&&saved.mode!=='ask'?saved.mode:state.learningMode?'learn':'play';
+ const mode=!state.learningMode||saved?.mode==='play'?'play':'learn';
  const assistLanguage=new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage;
  return {...state,title:row.title,mode,saved,assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
 }
@@ -97,7 +97,7 @@ function resolve(db,root,id,request){
  const state=get(db,root,id);
  const selected=request.mode===undefined?(state.saved?.mode===state.mode?state.saved:{mode:state.mode}):choice(request);
  if(selected.mode==='ask')throw Error('LAUNCH_MODE_INVALID');
- return state.locked?{mode:'play'}:selected;
+ return state.learningMode?selected:{mode:'play'};
 }
 async function refreshStudy(db,root,runtime,id){
  const selected=runtime?.launchChoice;

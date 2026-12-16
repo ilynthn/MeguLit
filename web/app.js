@@ -285,7 +285,6 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
-const studyPage=page=>['learning','history','statistics'].includes(page);
 async function changeLearningMode(enabled){
  if(launchInFlight)return;
  try{
@@ -294,9 +293,6 @@ async function changeLearningMode(enabled){
   showLearningMode(model.launchDefaults,locale);
   readerNotice('');
   if(enabled)openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
-  if(!enabled&&studyPage(route))await navigate('library');
-  else if(route!=='settings')await renderRoute();
-  moveTabInk();
  }catch(error){
   toast(launchReason(error.message||error,locale)||errorMessage(error));
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
@@ -424,7 +420,7 @@ function homeContext(){const hour=new Date().getHours();
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeTVSignature(model)+locale+ctx.greeting+model.launchDefaults?.learningMode;
+  const signature=homeTVSignature(model)+locale+ctx.greeting;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   renderHomeTV(main,ctx);
@@ -1733,7 +1729,7 @@ async function renderRouteNow(){
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
-     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,learningMode:model.launchDefaults?.learningMode!==false,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
      },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1781,7 +1777,7 @@ function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());
-async function navigate(next,tab='',replay=false,{direct=false}={}){if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
@@ -1872,7 +1868,6 @@ async function jpAutoLine(status,id,refresh,request=api,isCurrent=()=>true,onRea
 }
 /* one notice per automatic switch, with an undo action; checked at start, on focus and every minute */
 async function jpAutoNotices(){
- if(model?.launchDefaults?.learningMode===false)return;
  let list=[];try{list=await api('jp_auto_notices');}catch{return;}
  const w=jpAutoWords[locale]||jpAutoWords.zh;
  for(const n of list){const el=document.createElement('div');el.className='jp-auto-notice';el.setAttribute('role','status');
