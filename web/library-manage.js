@@ -8,7 +8,7 @@ import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
 import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
 import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
-import { projectLibraryEntries } from './library-entry-groups.js';
+import { projectLibraryEntries, versionNames } from './library-entry-groups.js';
 
 /* 样式随模块进来（不改 index.html）：app.js 启动时就 import 这个模块，进游戏库之前样式已经在了 */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-library-manage]')) {
@@ -41,7 +41,7 @@ const W = {
     add: '添加', addGame: '添加游戏', addBook: '导入书', findBook: '找书', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
     hideSide: '收起左栏', showSide: '展开左栏', resize: '拖动调整左栏宽度（按栏对齐）',
     read: '阅读', chars: '已读字数', words: '生词', last: '上次打开', adapt: '状态', title: '名称', author: '作者',
-    series: count => `系列 · ${count} 部作品`, versions: count => `同一作品 · ${count} 个版本`, missing: '未安装', empty: '没有符合条件的作品', progress: percent => `读到 ${percent}%`, unopened: '还没打开',
+    series: count => `系列 · ${count} 部作品`, versions: count => `同一作品 · ${count} 个版本`, versionsOpen: (name, count) => `展开「${name}」的 ${count} 个版本`, versionsClose: (name, count) => `收起「${name}」的 ${count} 个版本`, lastVersion: '上次玩的', versionBadge: count => `${count} 个版本`, missing: '未安装', empty: '没有符合条件的作品', progress: percent => `读到 ${percent}%`, unopened: '还没打开',
     filters: '筛选', match: count => `${count} 部符合`, saveDynamic: '存为动态收藏夹', dynamicName: '收藏夹名称', save: '保存', cancel: '取消',
     dynamicDefault: '我的筛选', removeDynamic: name => `删除动态收藏夹「${name}」`, dynamic: '动态收藏夹',
     volumes: count => `${count} 卷`, newFolder: '新建收藏夹', folderName: '收藏夹名称', folderDefault: '新收藏夹', openFolder: name => `在右边看「${name}」`, folderMenu: name => `「${name}」的操作`,
@@ -67,7 +67,7 @@ const W = {
     add: 'Add', addGame: 'Add a game', addBook: 'Import books', findBook: 'Find books', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
     hideSide: 'Hide the list', showSide: 'Show the list', resize: 'Drag to resize the list (snaps to columns)',
     read: 'Reading', chars: 'Characters', words: 'Words', last: 'Last opened', adapt: 'Status', title: 'Name', author: 'Author',
-    series: count => `Series · ${count} works`, versions: count => `One work · ${count} versions`, missing: 'Not installed', empty: 'Nothing matches', progress: percent => `${percent}% read`, unopened: 'Not opened yet',
+    series: count => `Series · ${count} works`, versions: count => `One work · ${count} versions`, versionsOpen: (name, count) => `Show the ${count} versions of ${name}`, versionsClose: (name, count) => `Hide the ${count} versions of ${name}`, lastVersion: 'Last played', versionBadge: count => `${count} versions`, missing: 'Not installed', empty: 'Nothing matches', progress: percent => `${percent}% read`, unopened: 'Not opened yet',
     filters: 'Filters', match: count => count === 1 ? '1 item matches' : `${count} items match`, saveDynamic: 'Save as smart folder', dynamicName: 'Folder name', save: 'Save', cancel: 'Cancel',
     dynamicDefault: 'My filter', removeDynamic: name => `Delete smart folder ${name}`, dynamic: 'Smart folder',
     volumes: count => count === 1 ? '1 volume' : `${count} volumes`, newFolder: 'New folder', folderName: 'Folder name', folderDefault: 'New folder', openFolder: name => `Show ${name}`, folderMenu: name => `Options for ${name}`,
@@ -93,7 +93,7 @@ const W = {
     add: '追加', addGame: 'ゲームを追加', addBook: '本を取り込む', findBook: '本を探す', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
     hideSide: 'リストを隠す', showSide: 'リストを表示', resize: 'ドラッグでリストの幅を変更（列に揃います）',
     read: '読書', chars: '文字数', words: '単語', last: '前回開いた日', adapt: '状態', title: '名前', author: '著者',
-    series: count => `シリーズ · ${count} 作品`, versions: count => `同じ作品 · ${count} バージョン`, missing: '未インストール', empty: '条件に合う作品はありません', progress: percent => `${percent}% 読了`, unopened: 'まだ開いていません',
+    series: count => `シリーズ · ${count} 作品`, versions: count => `同じ作品 · ${count} バージョン`, versionsOpen: (name, count) => `「${name}」の ${count} バージョンを表示`, versionsClose: (name, count) => `「${name}」の ${count} バージョンを閉じる`, lastVersion: '前回プレイ', versionBadge: count => `${count} バージョン`, missing: '未インストール', empty: '条件に合う作品はありません', progress: percent => `${percent}% 読了`, unopened: 'まだ開いていません',
     filters: '絞り込み', match: count => `${count} 作品が該当`, saveDynamic: 'スマートフォルダとして保存', dynamicName: 'フォルダ名', save: '保存', cancel: 'キャンセル',
     dynamicDefault: 'マイフィルター', removeDynamic: name => `スマートフォルダ「${name}」を削除`, dynamic: 'スマートフォルダ',
     volumes: count => `${count} 巻`, newFolder: '新しいフォルダ', folderName: 'フォルダ名', folderDefault: '新しいフォルダ', openFolder: name => `「${name}」を右に表示`, folderMenu: name => `「${name}」の操作`,
@@ -135,7 +135,7 @@ function setScope(scope) {
 
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
-const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], span: 3, sideHidden: false, sideRecent: false, dynamic: [] };
+const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], openWorks: [], span: 3, sideHidden: false, sideRecent: false, dynamic: [] };
 /* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
 function restorePreferences() {
   let saved;
@@ -147,6 +147,8 @@ function restorePreferences() {
   if (saved.layout === 'grid' || saved.layout === 'rows') prefs.layout = saved.layout;
   if (saved.size != null) prefs.size = clampCoverSize(saved.size);
   if (Array.isArray(saved.collapsed)) prefs.collapsed = saved.collapsed.filter(key => typeof key === 'string').slice(0, 60);
+  /* 左栏里展开着版本抽屉的作品（workId）；没存过的都收着 */
+  if (Array.isArray(saved.openWorks)) prefs.openWorks = saved.openWorks.filter(key => typeof key === 'string').slice(0, 200);
   if (SIDE_SPANS.includes(saved.span)) prefs.span = saved.span;
   prefs.sideHidden = saved.sideHidden === true;
   prefs.sideRecent = saved.sideRecent === true;
@@ -291,7 +293,7 @@ export function createManageView(env) {
     const inScope = game => scopePasses(game, prefs.scope, collected, now);
     const filtered = env.filtered(model), scoped = filtered.filter(inScope);
     const searched = env.searched(model), searchedIds = new Set(searched.map(game => game.id));
-    const selected = canonicalId(current ? (current.type === 'book' ? BOOK_PREFIX + current.id : current.id) : env.selected());
+    const exact = current ? (current.type === 'book' ? BOOK_PREFIX + current.id : current.id) : env.selected(), selected = canonicalId(exact);
     /* 打开一项：游戏交 data-open-game（游戏 id），书交 data-open-book（书架的书 id，不带前缀） */
     const opener = game => game.isBook ? `data-open-book="${esc(game.bookId)}"` : `data-open-game="${esc(game.id)}"`;
     /* 没有封面：书用书架的布面封面；游戏画一张「空盒」——按类型分底色（Galgame / 乙女），标题用衬线排在左上，品牌或引擎压在底下 */
@@ -327,7 +329,15 @@ export function createManageView(env) {
     const filterItems = () => (manualModel ? env.searched(manualModel) : searched).filter(one => openKeys ? openKeys.has(itemKey(one)) : inScope(one));
 
     /* 收藏夹固定在索引上方，时钟不改变收藏夹和主区的顺序。 */
-    const item = game => `<li><button type="button" class="lm-item${canonicalId(game.id) === selected ? ' is-current' : ''}${game.available ? '' : ' is-missing'}" ${opener(game)} draggable="true" data-drag="${esc(itemKey(game))}" title="${esc(game.title)}"${canonicalId(game.id) === selected ? ' aria-current="true"' : ''}><span class="lm-thumb">${picture(game)}</span><span class="lm-name">${esc(game.title)}</span></button></li>`;
+    const sideRow = game => `<button type="button" class="lm-item${canonicalId(game.id) === selected ? ' is-current' : ''}${game.available ? '' : ' is-missing'}" ${opener(game)} draggable="true" data-drag="${esc(itemKey(game))}" title="${esc(game.title)}"${canonicalId(game.id) === selected ? ' aria-current="true"' : ''}><span class="lm-thumb">${picture(game)}</span><span class="lm-name">${esc(game.title)}</span></button>`;
+    /* 同一作品有几个版本：一行作品（点它打开最近玩的那个版本）+ 行尾的版本数，点版本数拉开下面的抽屉，每行一个版本、写明是什么版本 */
+    const item = game => {
+      if (!(game.versions?.length > 1)) return `<li>${sideRow(game)}</li>`;
+      const key = game.workKey, open = prefs.openWorks.includes(key), count = game.versions.length, names = versionNames(game.versions, locale);
+      const versions = game.versions.map((one, index) => `<li><button type="button" class="lm-item lm-version${one.id === exact ? ' is-current' : ''}${one.available ? '' : ' is-missing'}" data-open-game="${esc(one.id)}" draggable="true" data-drag="${esc(itemKey(one))}" title="${esc(one.title + ' · ' + names[index])}"${one.id === exact ? ' aria-current="true"' : ''}><span class="lm-name">${esc(names[index])}</span>${one.id === game.id && game.lastPlayedAt ? `<small>${esc(w.lastVersion)}</small>` : ''}</button></li>`).join('');
+      return `<li class="lm-work" data-work="${esc(key)}"${open ? ' data-open' : ''}><div class="lm-work-bar">${sideRow(game)}<button type="button" class="lm-work-toggle" data-toggle-work="${esc(key)}" aria-expanded="${open}" aria-label="${esc((open ? w.versionsClose : w.versionsOpen)(game.title, count))}" title="${esc(w.versionBadge(count))}"><small>${count}</small>${svg(ICON.chevron, 14)}</button></div>`
+        + `<div class="lm-versions"${open ? '' : ' inert'}><ul class="lm-version-list" role="list">${versions}</ul></div></li>`;
+    };
     const group = (key, name, list, extra = '', folder = null) => {
       const closed = prefs.collapsed.includes(key);
       const hint = folder && !folder.dynamic && !list.length ? `<li class="lm-drop-hint">${esc(w.dropHint)}</li>` : '';
@@ -408,8 +418,9 @@ export function createManageView(env) {
         const book = entry.game;
         return `<div class="lm-card is-book" data-book-id="${esc(book.bookId)}"><button type="button" class="lm-card-hit" ${opener(book)} draggable="true" data-drag="${esc(itemKey(book))}" aria-label="${esc(book.title)}"><span class="lm-cover" data-initial="${esc(initial(book.title))}">${picture(book)}</span><span class="lm-title">${esc(book.title)}</span><span class="lm-meta"><i class="lm-dot is-book" aria-hidden="true"></i>${esc(kindName(book.kind))}<span class="lm-time">${esc(bookState(book))}</span></span></button></div>`;
       }
-      const game = entry.game, adapt = adaptOf(game);
-      return `<div class="lm-card${game.available ? '' : ' is-missing'}" data-member-id="${esc(game.id)}"><button type="button" class="lm-card-hit" data-open-game="${esc(game.id)}" draggable="true" data-drag="${esc(itemKey(game))}" aria-label="${esc(game.title)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span><span class="lm-title">${esc(game.title)}</span><span class="lm-meta"><i class="lm-dot is-${tone(adapt.kind)}"></i><span class="lm-adapt" title="${esc(game.available ? adapt.tooltip || adapt.label : w.missing)}">${esc(game.available ? adapt.label : w.missing)}</span>${game.readingSeconds ? `<span class="lm-time">${esc(env.duration(game.readingSeconds))}</span>` : ''}</span></button></div>`;
+      const game = entry.game, adapt = adaptOf(game), count = game.versions?.length > 1 ? game.versions.length : 0;
+      /* 同一作品的几个版本是一张卡：角上标版本数，点开是最近玩的那个版本，详情页启动按钮的下拉里换版本 */
+      return `<div class="lm-card${game.available ? '' : ' is-missing'}" data-member-id="${esc(game.id)}"${count ? ` data-versions="${count}"` : ''}><button type="button" class="lm-card-hit" data-open-game="${esc(game.id)}" draggable="true" data-drag="${esc(itemKey(game))}" aria-label="${esc(count ? game.title + ' · ' + w.versionBadge(count) : game.title)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}${count ? `<span class="lm-badge lm-version-badge" title="${esc(w.versionBadge(count))}">${env.icon('layers')}${count}</span>` : ''}</span><span class="lm-title">${esc(game.title)}</span><span class="lm-meta"><i class="lm-dot is-${tone(adapt.kind)}"></i><span class="lm-adapt" title="${esc(game.available ? adapt.tooltip || adapt.label : w.missing)}">${esc(game.available ? adapt.label : w.missing)}</span>${game.readingSeconds ? `<span class="lm-time">${esc(env.duration(game.readingSeconds))}</span>` : ''}</span></button></div>`;
     };
     const row = entry => {
       if (entry.type === 'series' && entry.series.books) {
@@ -424,7 +435,7 @@ export function createManageView(env) {
       }
       const isSeries = entry.type === 'series', game = isSeries ? (entry.games.find(one => one.cover) || entry.games[0]) : entry.game, adapt = isSeries ? null : adaptOf(game);
       const open = isSeries ? `data-open-series="${esc(entry.series.id)}"` : `data-open-game="${esc(game.id)}"`;
-      return `<button type="button" class="lm-row${!isSeries && !game.available ? ' is-missing' : ''}" ${open}${isSeries ? '' : ` draggable="true" data-drag="${esc(itemKey(game))}"`}><span class="lm-thumb">${picture(game)}</span><span class="lm-row-title"><b>${esc(entry.title)}</b><small>${esc(isSeries ? (entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length)) : (game.engine || ''))}</small></span>`
+      return `<button type="button" class="lm-row${!isSeries && !game.available ? ' is-missing' : ''}" ${open}${isSeries ? '' : ` draggable="true" data-drag="${esc(itemKey(game))}"`}><span class="lm-thumb">${picture(game)}</span><span class="lm-row-title"><b>${esc(entry.title)}</b><small>${esc(isSeries ? (entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length)) : game.versions?.length > 1 ? w.versionBadge(game.versions.length) : (game.engine || ''))}</small></span>`
         + `<span class="lm-col lm-col-adapt">${adapt ? `<i class="lm-dot is-${tone(adapt.kind)}"></i>${esc(game.available ? adapt.label : w.missing)}` : ''}</span><span class="lm-col lm-num">${entry.lastPlayedAt ? esc(env.relativeTime(entry.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">${esc(env.duration(entry.readingSeconds))}</span><span class="lm-col lm-num">${esc(env.number(entry.characters || 0))}</span><span class="lm-col lm-num">${esc(env.number(entry.learnedWords || 0))}</span></button>`;
     };
     const head = `<div class="lm-row lm-row-labels" aria-hidden="true"><span></span><span class="lm-row-title">${esc(w.title)}</span><span class="lm-col lm-col-adapt">${esc(w.adapt)}</span><span class="lm-col lm-num">${esc(w.last)}</span><span class="lm-col lm-num">${esc(w.read)}</span><span class="lm-col lm-num">${esc(w.chars)}</span><span class="lm-col lm-num">${esc(w.words)}</span></div>`;
@@ -643,7 +654,7 @@ export function createManageView(env) {
   function restoreFocus(host, data) {
     const pick = data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
       : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.range ? `[data-range="${CSS.escape(data.range)}"]` : data.rangePreset !== undefined ? `[data-range-preset="${CSS.escape(data.rangePreset)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]` : data.openBook ? `.lm-list [data-open-book="${CSS.escape(data.openBook)}"]`
-      : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
+      : data.toggleWork ? `[data-toggle-work="${CSS.escape(data.toggleWork)}"]` : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
     const node = pick && host.querySelector(pick);
     if (!node) return;
     node.focus({ preventScroll: true });
@@ -717,6 +728,17 @@ export function createManageView(env) {
         return;
       }
       if ('sideToggle' in data) { prefs.sideHidden = !prefs.sideHidden; rerender(); host.querySelector('[data-side-toggle]')?.focus(); return; }
+      if (data.toggleWork) {
+        const key = data.toggleWork, work = target.closest('.lm-work'), open = !work.hasAttribute('data-open'), words = manageWords(env.locale());
+        prefs.openWorks = open ? [...prefs.openWorks.filter(one => one !== key), key] : prefs.openWorks.filter(one => one !== key);
+        remember();
+        work.toggleAttribute('data-open', open);
+        work.querySelector('.lm-versions').inert = !open;
+        target.setAttribute('aria-expanded', String(open));
+        const name = work.querySelector('.lm-work-bar .lm-name')?.textContent || '', count = work.querySelectorAll('.lm-version').length;
+        target.setAttribute('aria-label', (open ? words.versionsClose : words.versionsOpen)(name, count));
+        return;
+      }
       if (data.toggleGroup) {
         const key = data.toggleGroup, closed = prefs.collapsed.includes(key), words = manageWords(env.locale());
         prefs.collapsed = closed ? prefs.collapsed.filter(one => one !== key) : [...prefs.collapsed, key];
@@ -852,13 +874,13 @@ export function createManageView(env) {
       const at = event.target.closest?.('.lm-item');
       if (at && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
-        const items = [...host.querySelectorAll('.lm-items:not([hidden]) .lm-item')], index = items.indexOf(at);
+        const items = [...host.querySelectorAll('.lm-items:not([hidden]) .lm-item')].filter(node => !node.closest('[inert]')), index = items.indexOf(at);
         const next = event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1) : items[Math.max(0, Math.min(items.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))];
         if (!next || next === at) return;
         next.focus();
         next.scrollIntoView({ block: 'nearest' });
         const item = next.dataset.openBook ? { type: 'book', id: next.dataset.openBook } : { type: 'game', id: next.dataset.openGame };
-        if (select(host, item)) host.querySelector(item.type === 'book' ? `.lm-list [data-open-book="${CSS.escape(item.id)}"]` : `.lm-list [data-open-game="${CSS.escape(item.id)}"]`)?.focus();
+        if (select(host, item)) host.querySelector(item.type === 'book' ? `.lm-list [data-open-book="${CSS.escape(item.id)}"]` : `.lm-list ${next.classList.contains('lm-version') ? '.lm-version' : '.lm-item:not(.lm-version)'}[data-open-game="${CSS.escape(item.id)}"]`)?.focus();
         return;
       }
       const handle = event.target.closest?.('.lm-resize');

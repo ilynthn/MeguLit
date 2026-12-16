@@ -50,7 +50,7 @@ function workTagsHTML(work,labels,locale,esc){
  return `<ul class="detail-work-tags" aria-label="${({zh:'类型和题材',ja:'ジャンルと題材',en:'Genres and themes'})[locale]||'类型和题材'}">${tags.map(tag=>`<li data-work-tag="${tag.group}">${esc(tag.name)}</li>`).join('')}${length?`<li data-work-tag="length">${esc(length)}</li>`:''}</ul>`;
 }
 export async function renderGamePage({main,id,tab:startTab='',api,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,onBack,onLaunch,onEdit,
- onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,modal}){
+ onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,modal,versions=[],onVersion}){
  ensureStoryStyles();
  /* 2026-11-13 关联单词 / 收录句子 keep their selection, filter and paging across re-renders; GSAP is warmed now so the tab intros start with the markup */
  const collect={words:{},sentences:{},story:{}};let unmount=()=>{};loadGsap().catch(()=>{});
@@ -59,7 +59,9 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  /* 2026-12-14 the shared head (detail-head.js): banner, flip cover, title, one action bar, the compact bar */
  const hw=headWords[locale]||headWords.zh,cnName=chineseNameOf([...(info.names||[]),...(game.aliases||[])],game.title),zeroLabel=w.zeroAction||zeroLatencyLabel(locale);
  const launchPrimary={label:w.launch,at:game.lastPlayedAt?hw.last+' '+relativeTime(game.lastPlayedAt):'',className:'detail-launch',attrs:{'data-play':game.id},disabled:!game.available};
- const launchMenu=`${localeToggleHTML(locale,game.localeMode)}<div class="dh-sep" role="separator"></div><button type="button" class="detail-tool" data-jp-restore aria-haspopup="dialog" title="${originalLabel(locale)}">${w.japanese}</button><button type="button" class="detail-tool" data-language aria-haspopup="dialog">${zeroLabel}</button>`;
+ /* 2026-12-16 the versions of this work (web/library-entry-groups.js versionChoices): picked here, the page turns to that version and 启动 starts it */
+ const versionMenu=versions.length>1?`<p class="dh-head">${({zh:'版本',en:'Version',ja:'バージョン'})[locale]||'版本'}</p>${versions.map(one=>`<button type="button" role="menuitemradio" aria-checked="${one.current}" data-version="${esc(one.id)}">${one.current?icon('check'):'<span style="width:20px;flex:none" aria-hidden="true"></span>'}<span class="dh-item-t">${esc(one.label)}</span>${one.last?`<small class="dh-item-n">${({zh:'上次玩的',en:'Last played',ja:'前回プレイ'})[locale]||'上次玩的'}</small>`:''}</button>`).join('')}<div class="dh-sep" role="separator"></div>`:'';
+ const launchMenu=`${versionMenu}${localeToggleHTML(locale,game.localeMode)}<div class="dh-sep" role="separator"></div><button type="button" class="detail-tool" data-jp-restore aria-haspopup="dialog" title="${originalLabel(locale)}">${w.japanese}</button><button type="button" class="detail-tool" data-language aria-haspopup="dialog">${zeroLabel}</button>`;
  const headSettings=`<button type="button" data-edit>${icon('edit')}${w.edit}</button>`;
  const headCover=`<div class="detail-cover tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false"><div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front">${cover(game)}<i class="tv-foil"></i><i class="tv-glare"></i></div><div class="dtv-side dtv-back" aria-hidden="true"><div class="dtv-back-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div></div></div>`;
  const headEyebrow=`${info.developer?`<span class="dh-dev">${esc(Array.isArray(info.developer)?info.developer.join(' / '):info.developer)}</span>`:''}<span class="detail-engine">${esc(game.engine||'—')} <span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">· ${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-label="${esc(zeroLatencyLabel(locale)+'. '+zeroActivityLabel(locale))}" aria-haspopup="dialog"><span aria-hidden="true" class="detail-zero-dot"></span><span data-zero-label>${esc(zeroLatencyLabel(locale))}</span></button>`;
@@ -113,6 +115,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  mountCnGuide({host:main.querySelector('.dh'),id,api,locale,esc,toast,isCurrent,onChanged:onOriginalChanged,openLanguage:openOriginal});
  bindLocaleToggle(main,{id,api,locale});
  led.onclick=openZero;main.querySelectorAll('[data-language]').forEach(button=>button.onclick=openZero);
+ main.querySelectorAll('[data-version]').forEach(button=>button.onclick=()=>{if(button.getAttribute('aria-checked')!=='true')onVersion?.(button.dataset.version);});
  main.querySelector('[data-back]').onclick=onBack;main.querySelector('[data-edit]').onclick=()=>onEdit(id);
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
