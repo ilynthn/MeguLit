@@ -76,7 +76,23 @@ test('作品库：默认新版且不显示三种显示方式的开关；设置�
 
   const hint = 'document.querySelector(".lm-edition-hint")';
   assert.ok(await edge.evaluate(`!!${hint} && ${hint}.textContent.includes('旧版') && ${hint}.offsetWidth <= 336`), '第一次进新版库显示小提示');
+  const preview = edition => edge.evaluate(`${hint}.querySelector('[data-preview-edition="${edition}"]').click();1`);
+  const selected = () => edge.evaluate(`${hint}?.querySelector('[aria-pressed="true"]')?.dataset.previewEdition`);
+  const saved = () => edge.evaluate("localStorage.getItem('megulit-library-edition')");
+  assert.equal(await selected(), 'new', '默认预览当前的新版');
+  const position = () => edge.evaluate(`(() => { const {x,y} = ${hint}.getBoundingClientRect(); return [x,y]; })()`);
+  const original = await position();
+  await preview('old');
+  assert.deepEqual(await position(), original, '切换预览时按钮位置固定');
+  assert.equal(await selected(), 'old');
+  assert.match(await edge.evaluate(led), /^(?!none).+:list$/, '旧版实时预览使用之前的网格');
+  assert.equal(await saved(), null, '预览不写设置');
+  await preview('new');
+  assert.equal(await selected(), 'new');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows', '即时切回原有新版布局');
+  await preview('old');
   await edge.evaluate(`${hint}.querySelector('[data-edition-close]').click();1`);
+  assert.match(await edge.evaluate(led), /^none/, '关闭时撤销旧版预览');
   assert.equal(await edge.evaluate(`!!${hint}`), false, '可以直接关闭');
   assert.equal(await edge.evaluate("localStorage.getItem('megulit-library-edition')"), null, '关闭不改库样式');
   await go('home');
@@ -103,8 +119,26 @@ test('作品库：默认新版且不显示三种显示方式的开关；设置�
   await until('!!window.__megulitTest', '新配置就绪');
   await go('library');
   await until(`!!${hint}`, '首次提示入口');
-  await edge.evaluate(`${hint}.querySelector('[data-edition-settings]').click();1`);
-  await until("!!document.querySelector('.settings-content [data-library-view]')", '提示直达包含样式选择的设置页');
+  await preview('old');
+  assert.equal(await saved(), 'new', '已有新版偏好，预览仍不得提前保存');
+  await edge.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await edge.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await until(`!${hint} && !!document.querySelector('#library-results.lib-manage')`, 'Esc 恢复新版并关闭选择窗');
+  assert.equal(await saved(), 'new');
+  await edge.evaluate("localStorage.removeItem('megulit-library-view-intro');location.reload();1");
+  await sleep(500);
+  await until('!!window.__megulitTest', '重新进入选择流程');
+  await go('library');
+  await until(`!!${hint}`, '首次选择');
+  await preview('old');
+  await edge.evaluate(`${hint}.querySelector('[data-edition-apply]').click();1`);
+  assert.equal(await saved(), 'old', '确认后保存选择');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results').inert || document.querySelector('.field-search').inert"), false, '确认后游戏和搜索都能操作');
+  assert.match(await edge.evaluate(led), /^(?!none).+:list$/, '确认后留在所选的旧版');
+  await go('home');
+  await go('library');
+  await until("document.querySelector('.library-wall-toggle')?.dataset.view === 'list'", '重进保留已确认的旧版');
+  assert.equal(await pick('new'), 'old', '设置和首次确认使用同一选项');
   assert.equal(await edge.evaluate(`!!${hint}`), false);
   for (const width of [1440, 1024, 800]) {
     await edge.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -117,8 +151,7 @@ test('作品库：默认新版且不显示三种显示方式的开关；设置�
   }
   await edge.send('Emulation.setDeviceMetricsOverride', { width:1440, height:900, deviceScaleFactor:1, mobile:false });
 
-  /* 设置搜索：搜到这一项，点结果落到这一格 */
-  await go('settings');
+  /* 仍在设置页，直接搜索，避免再次导航异步替换已经找到的搜索结果。 */
   await until("!!document.querySelector('input.settings-search')", '设置搜索框');
   await edge.evaluate("(()=>{const i=document.querySelector('input.settings-search');i.focus();i.value='旧版游戏库';i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()");
   await until("[...document.querySelectorAll('.settings-search-results [data-result]')].some(n=>/游戏库样式/.test(n.textContent))", '搜索结果里有游戏库样式');

@@ -2,7 +2,7 @@
 /* 新版作品库：左栏的类型、搜索和细分筛选控制列表与右栏，时钟只切换左栏的时间分组。
    搜索沿用 app.js 的 #game-search，同一个输入同时驱动本地与在线结果。详情由 registerLibraryDetail 注册。
    筛选条件和动态收藏夹共用 library-filters.js，排序、分组与合并由 library-manage-model.js 负责。 */
-import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
+import { LIBRARY_EDITION_KEY, resolveOldView, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
@@ -138,26 +138,47 @@ const STORE = 'megulit-library-manage';
 const INTRO = 'megulit-library-view-intro';
 let introShown = false;
 
-function showEditionHint(frame, locale, esc) {
-  const settings = frame.querySelector('#library-settings');
-  if (introShown || !settings || !frame.isConnected) return;
+function saveEdition(edition) {
+  try { localStorage.setItem(LIBRARY_EDITION_KEY, edition); } catch { return false; }
+  dispatchEvent(new Event('megulit:library-view'));
+  return true;
+}
+
+function showEditionHint(frame, locale, esc, preview) {
+  if (introShown || !frame.isConnected) return;
   try { if (localStorage.getItem(INTRO) === '1') return; } catch {}
-  const w = manageWords(locale);
-  const [title, body, open, close] = {
-    zh: ['新版库', '游戏和书现在都在这里。想用旧版？在设置中找到「' + w.viewSetting + '」即可切换。', '打开设置', '关闭提示'],
-    en: ['New library', 'Games and books now share one library. To switch back, choose Classic library under “' + w.viewSetting + '” in Settings.', 'Open settings', 'Dismiss'],
-    ja: ['新しいライブラリ', 'ゲームと本をまとめました。従来の表示に戻すには、設定の「' + w.viewSetting + '」を変更してください。', '設定を開く', '閉じる']
+  const [title, modern, classic, apply, close, failed] = {
+    zh: ['选择库样式', '游戏和书放在一起，左侧可切换作品', '游戏和书架分开，保留原来的游戏布局', '使用此样式', '关闭并保留原样', '无法保存，请重试'],
+    en: ['Choose your library', 'Switch between games and books in one sidebar.', 'Keep games and books separate with your classic layout.', 'Use this layout', 'Close and keep current layout', 'Could not save. Try again.'],
+    ja: ['ライブラリの表示を選択', 'サイドバーでゲームと本を切り替えます', 'ゲームと本棚を分け、従来の配置を使います', 'この表示を使う', '変更せずに閉じる', '保存できませんでした']
   }[locale] || [];
   if (!title) return;
   const hint = document.createElement('aside');
+  const labels = manageWords(locale).editions;
   hint.className = 'lm-edition-hint';
   hint.setAttribute('aria-label', title);
   hint.innerHTML = `<strong>${esc(title)}</strong><button type="button" class="lm-icon lm-flat" data-edition-close aria-label="${esc(close)}">${svg(ICON.close, 16)}</button>
-    <p>${esc(body)}</p><button type="button" data-edition-settings>${esc(open)}${svg(ICON.right, 16)}</button>`;
-  hint.querySelector('[data-edition-close]').onclick = () => hint.remove();
-  hint.querySelector('[data-edition-settings]').onclick = () => { hint.remove(); settings.click(); };
-  hint.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); hint.remove(); } };
-  // The results are replaced as folders and books arrive. Keep this outside that subtree.
+    <div class="mg-seg" role="group" aria-label="${esc(title)}">${['new','old'].map(key => `<button type="button" data-preview-edition="${key}" aria-pressed="${key === 'new'}">${esc(labels[key])}</button>`).join('')}</div>
+    <p aria-live="polite">${esc(modern)}</p><button type="button" class="mg-btn-primary" data-edition-apply>${esc(apply)}</button>`;
+  let choice = 'new';
+  const buttons = hint.querySelectorAll('[data-preview-edition]');
+  const description = hint.querySelector('p');
+  for (const button of buttons) button.onclick = () => {
+    if (choice === button.dataset.previewEdition) return;
+    choice = button.dataset.previewEdition;
+    for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
+    description.textContent = choice === 'old' ? classic : modern;
+    preview(choice === 'old' ? resolveOldView(key => localStorage.getItem(key)) : null);
+  };
+  hint.querySelector('[data-edition-close]').onclick = () => {
+    if (choice === 'old') preview(null);
+    hint.remove();
+  };
+  hint.querySelector('[data-edition-apply]').onclick = () => {
+    if (!saveEdition(choice)) { description.textContent = failed; return; }
+    hint.remove();
+    if (choice === 'old') preview(null, true);
+  };
   frame.append(hint);
   introShown = true;
   try { localStorage.setItem(INTRO, '1'); } catch {}
@@ -553,7 +574,6 @@ export function createManageView(env) {
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host, filterItems);
     if (showingDetail || query || opened) frame.querySelector('.lm-edition-hint')?.remove();
-    else showEditionHint(frame, locale, esc);
     if (kindMenu) chooseKinds(host, filterItems, kindMenu);
     else if (kindButton) host.querySelector('.lm-scope')?.focus({ preventScroll: true });
     const anchor = again && host.querySelector(again.selector);
@@ -1133,6 +1153,7 @@ export function createManageView(env) {
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
+    showEditionHint: (frame, preview) => showEditionHint(frame, env.locale(), env.esc, preview),
     preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口同时选中小说与漫画。 */
     setScope,
@@ -1155,9 +1176,7 @@ export function mountLibraryViewSetting(content, { locale, esc, enhance, current
   if (tiles) tiles.append(tile); else content.append(tile);
   enhance(tile);
   tile.querySelector('[data-library-view]').addEventListener('change', event => {
-    try { localStorage.setItem(LIBRARY_EDITION_KEY, event.target.value); } catch {}
-    /* 顶栏跟着变：新版作品库里「游戏库」「书架」合成一个入口（app.js syncTopTabs） */
-    dispatchEvent(new Event('megulit:library-view'));
+    saveEdition(event.target.value);
   });
   return tile;
 }

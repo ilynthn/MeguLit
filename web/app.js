@@ -76,7 +76,8 @@ const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-
    2026-12-14 a fourth, manage (sidebar + shelf + grid, web/library-manage.js), is the new library
    2026-12-15 new library (manage, the default) or the classic one (the three views) is picked in settings: megulit-library-edition new|old;
    the classic view picked with the LEDs stays in the two keys above (library-manage-model.js resolveLibraryView) */
-const libraryView=()=>resolveLibraryView(key=>localStorage.getItem(key));
+let previewLayout=null;
+const libraryView=()=>previewLayout||resolveLibraryView(key=>localStorage.getItem(key));
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
 const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
@@ -556,10 +557,13 @@ function library(){
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
+  const mountOnline=()=>{
   libraryOnline?.close();libraryOnline=null;
   import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */
    libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
    onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
+  };
+  mountOnline();
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
    /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
@@ -581,6 +585,18 @@ function library(){
   /* E362 adaptation overview: a hidden game is not in model.games, so open its page directly */
   main.querySelector('#adaptation-overview').onclick=()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;
    navigate('game');}}).catch(()=>{});renderGames();
+  const results=main.querySelector('#library-results');
+  if(libraryView()==='manage'&&!search&&!manageUI.current()){
+    manageUI.showEditionHint(main,(layout,confirmed=false)=>{
+      // Keep the chooser outside the results so that swapping the real layouts preserves focus.
+      previewLayout=layout;
+      results.inert=pod.inert=!!previewLayout;
+      showView(libraryView());syncTopTabs();
+      input.placeholder=librarySearchLabel();input.setAttribute('aria-label',input.placeholder);
+      if(confirmed)mountOnline();
+      else renderGames();
+    });
+  }
   /* v1.1.6 (user): opening the library straight into the wall plays the same outside-in gathering as switching to it */
   /* 2026-11-29 (owner: coming to the library from another page did not feel natural): every view now has its entrance
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
@@ -1178,6 +1194,11 @@ document.addEventListener('contextmenu',event=>{
   menu.querySelector('button')?.focus();
 },true);
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.context-menu'))closeContextMenu();},true);
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
+  const dismiss=document.querySelector('.lm-edition-hint [data-edition-close]');
+  if(dismiss){event.preventDefault();dismiss.click();}
+});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeContextMenu();else if(contextMenu&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();
  const buttons=[...contextMenu.querySelectorAll('button')];let index=buttons.indexOf(document.activeElement);buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();
  }});
@@ -1684,6 +1705,7 @@ let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
 function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
 async function renderRouteNow(){
+  if(previewLayout){previewLayout=null;syncTopTabs();}
   placeReaderNotice();
   if(route==='novel'&&document.querySelector('#main.nv-reading'))return;
   watchStage();
