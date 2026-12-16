@@ -186,6 +186,13 @@ test('库里从游戏切换到书和返回时，左栏常驻，操作行与资�
   await check('game');
   await click('.lm-side [data-open-book=novel-aaaaaaaaaaaaaaaa]');
   await check('book');
+  assert.deepEqual(await edge.evaluate(`(()=>{
+    const head=document.querySelector('.lm-detail .dh-title');
+    const volume=document.createElement('span');volume.className='dh-volume';head.prepend(volume);
+    const author=document.createElement('span');author.className='dh-sub';head.append(author);
+    return [getComputedStyle(volume,'::after').content,getComputedStyle(author,'::before').content,
+      getComputedStyle(document.querySelector('.dh-landscape'),'::after').backgroundImage.includes('90deg')];
+  })()`),['none','none',false],'自排书名左侧没有渐隐，卷号和作者没有装饰横线');
   await click('[data-nav-step="-1"]');
   await check('game');
   await click('[data-nav-step="1"]');

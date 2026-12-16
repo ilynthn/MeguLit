@@ -14,6 +14,28 @@
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
 import {libraryArt,positionCover} from './library-art.js';
+// Sample only the part of the cover behind the lettering, after object-fit:cover.
+function lightTitleArea(image, landscape) {
+  const {clientWidth: w, clientHeight: h} = landscape;
+  if (!w || !h) return false;
+  const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
+  const [x, y] = (image.style.objectPosition || '50% 50%').split(' ').map(parseFloat);
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 8;
+  try {
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, (image.naturalWidth - w / scale) * x / 100 + .04 * w / scale,
+      (image.naturalHeight - h / scale) * y / 100 + .25 * h / scale,
+      .44 * w / scale, .42 * h / scale, 0, 0, 16, 8);
+    const data = ctx.getImageData(0, 0, 16, 8).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4)
+      sum += (.2126 * data[i] + .7152 * data[i+1] + .0722 * data[i+2]) * data[i+3] / 255;
+    return sum / (data.length / 4) > 152;
+  } catch { return false; }
+}
+
 // A shared, independently scrolling detail pane. Keep the original cover controls accessible.
 function libraryLandscape(head, api, kind, id, cover, titleLogo) {
   const grid = head.querySelector('.dh-grid');
@@ -67,6 +89,7 @@ function libraryLandscape(head, api, kind, id, cover, titleLogo) {
       if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
     }
     landscape.replaceChildren(img);
+    grid.classList.toggle('dh-light-art', lightTitleArea(img, landscape));
     if (wide && img.naturalWidth > img.naturalHeight) grid.classList.add('dh-wide');
     if (logo) {
       const mark = new Image();
