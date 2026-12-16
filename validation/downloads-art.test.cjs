@@ -64,7 +64,7 @@ test('installed titles without a store listing use bundled title art, ignoring u
   fs.writeFileSync(executable,'');
   const db = {prepare:()=>({get:()=>({title:'A', executable, original:JSON.stringify({vndbManual:'v4'})})})};
   let queries = 0;
-  const get = format => banner(db,root,{id:'a',format},{findSteam:async()=>'',request:async()=>{queries++;return {results:[]}}});
+  const get = format => banner(db,root,{id:'a',format},{findSteam:async()=>'',fetch:async()=>new Response('{"results":{"bindings":[]}}'),request:async()=>{queries++;return {results:[]}}});
   const src = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
   fs.writeFileSync(path.join(game,'cg01.png'),src);
   fs.writeFileSync(path.join(game,'banner.jpg'),'not an image');
@@ -102,4 +102,79 @@ test('detail resolves a matching public hero and separate logo even without a St
   };
   assert.equal((await get(false)).logo.mime,'image/png');
   assert.equal((await get(true)).logo,undefined);
+});
+
+test('an installed game may supply just a title mark, never use a studio logo or send a local title', async t => {
+  const {banner} = require('../services/detail-banner.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'local-mark-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const executable = path.join(root,'game.exe');
+  fs.writeFileSync(executable,'');
+  const db = {prepare:()=>({get:()=>({title:'Secret', executable, original:'{}'})})};
+  const src = require('./library-views-perf.cjs').png(300,100,[0,0,0],[240,240,240]);
+  fs.writeFileSync(path.join(root,'logo.png'),src);
+  const get = format => banner(db,root,{id:'id',format});
+  assert.equal(await get('lead'),null);
+  fs.writeFileSync(path.join(root,'title_logo.png'),src);
+  assert.equal((await get('lead'))?.logo?.data,src.toString('base64'));
+  assert.equal(await get('download'),null);
+});
+
+test('a title logo follows a verified public id across editions and stays available from the offline cache', async t => {
+  const {banner} = require('../services/detail-banner.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'marks-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const db = {prepare:()=>({get:()=>({title:'private',executable:'',original:JSON.stringify({vndbManual:'v432'})})})};
+  const src = require('./library-views-perf.cjs').png(300,100,[0,0,0],[240,240,240]);
+  const calls = [];
+  const options = {request:async()=>({results:[]}),fetch:async (url,{redirect})=>{
+    calls.push(url);
+    assert.equal(redirect,'error');
+    if (url.startsWith('https://query.wikidata.org/')) return Response.json({results:{bindings:[
+      {item:{value:'http://www.wikidata.org/entity/Q345'},logo:{value:'http://commons.wikimedia.org/wiki/Special:FilePath/Mark.svg'}}
+    ]}});
+    if (url.startsWith('https://commons.wikimedia.org/')) return Response.json({query:{pages:[
+      {title:'File:Mark.svg',imageinfo:[{mime:'image/svg+xml',thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/mark.png',width:300,height:100}]}
+    ]}});
+    return new Response(src);
+  }};
+  const get = id=>banner(db,root,{id,format:'lead'},options);
+  const result = await Promise.all([get('private-a'),get('private-b')]);
+  assert.equal(result[0]?.logo.mime,'image/png');
+  assert.deepEqual(await get('private-c'),result[1]);
+  assert.equal(calls.length,3);
+  assert.match(new URL(calls[0]).searchParams.get('query'),/P3180 "v432"/);
+  assert.ok(!calls.join('').includes('private'));
+  const novel = 'novel-aaaaaaaaaaaaaaaa';
+  const dir = path.join(root,'data','novel-cache',novel);
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'online-info.json'),JSON.stringify({subjectId:234,title:'private'}));
+  assert.equal((await banner(db,root,{id:novel,format:'book-mark'},options)).logo.mime,'image/png');
+  assert.match(new URL(calls[3]).searchParams.get('query'),/P5732 "234"/);
+  assert.deepEqual(await require('../tools/library-logos.cjs').warm(root,new Set(['v432','b234']),options),
+    {identified:2,found:2,unmatched:0});
+  assert.equal(calls.length,6);
+  options.fetch = async()=>{throw Error('offline')};
+  options.now = Date.now()+31*86400000;
+  assert.deepEqual(await get('private-d'),result[0]);
+});
+
+test('ambiguous identities, external hosts and unverified titles never replace the fallback text',async t=>{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'mark-reject-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const {resolve} = require('../services/work-logo.cjs');
+  const rows = [1,2].map(n=>({item:{value:'http://www.wikidata.org/entity/Q'+n},logo:{value:'http://commons.wikimedia.org/wiki/Special:FilePath/Mark.svg'}}));
+  let calls = 0;
+  const options = {fetch:async url=>{
+    calls++;
+    if (url.startsWith('https://query.wikidata.org/')) return Response.json({results:{bindings:rows}});
+    return Response.json({query:{pages:[{title:'File:Mark.svg',imageinfo:[{mime:'image/png',url:'https://example.invalid/mark.png',width:500,height:200}]}]}});
+  }};
+  assert.equal(await resolve(root,'arbitrary title',options),null);
+  assert.equal(await resolve(root,'v54',options),null);
+  assert.equal(await resolve(root,'v54',options),null);
+  assert.equal(calls,1);
+  rows.pop();
+  assert.equal(await resolve(root,'v123',options),null);
+  assert.equal(calls,3);
 });

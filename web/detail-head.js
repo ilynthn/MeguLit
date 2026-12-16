@@ -13,7 +13,7 @@
    so the same head fits the unified library's right pane. Pages pass their own markup for the slots and keep their own
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
-import {libraryArt,positionCover} from './library-art.js';
+import {libraryArt,positionCover,prepareTitleMark} from './library-art.js';
 // A shared, independently scrolling detail pane. Keep the original cover controls accessible.
 function libraryLandscape(head, api, kind, id, cover) {
   const grid = head.querySelector('.dh-grid');
@@ -28,7 +28,7 @@ function libraryLandscape(head, api, kind, id, cover) {
   const facts = grid.querySelector('.dh-eyebrow');
   if (facts) grid.append(facts);
   let active = true;
-  const paint = async (src, logo, wide) => {
+  const paint = async (src, wide) => {
     if (!src) return;
     const img = new Image();
     img.alt = '';
@@ -41,19 +41,34 @@ function libraryLandscape(head, api, kind, id, cover) {
     }
     landscape.replaceChildren(img);
     if (wide && img.naturalWidth > img.naturalHeight) grid.classList.add('dh-wide');
-    if (logo) {
+    return true;
+  };
+  const initial = paint(cover, false);
+  if (api && id && (kind === 'game' || kind === 'book')) {
+    libraryArt(api)(id,kind === 'book' ? 'book-mark' : 'lead').then(async art => {
+      if (!active || !art) return;
+      if (art.src && !await paint(art.src,true)) return;
+      if (!art.logo) return;
+      if (!art.src) await initial;
       const mark = new Image();
       mark.alt = '';
-      mark.src = logo;
-      try { await mark.decode(); } catch { return; }
+      mark.src = art.logo;
+      try {
+        await mark.decode();
+        if (art.independent && !await prepareTitleMark(mark)) return;
+      } catch { return; }
       if (!active) return;
+      const background = landscape.querySelector('img');
+      if (art.independent && background && kind === 'book') {
+        await positionCover(background,landscape.clientWidth,landscape.clientHeight,true);
+        if (!active) return;
+      }
       mark.className = 'dh-logo';
       landscape.append(mark);
+      grid.classList.toggle('dh-independent',art.independent);
       grid.classList.add('dh-branded');
-    }
-  };
-  paint(cover, '', false);
-  if (kind === 'game') libraryArt(api)(id,'lead').then(a => paint(a?.src,a?.logo,true));
+    });
+  }
   return () => { active = false; };
 }
 

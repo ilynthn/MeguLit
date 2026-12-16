@@ -61,7 +61,7 @@ test('类型是一等维度：筛选分类、侧栏下拉、按类型分组都�
   assert.deepEqual(groupByKind(all, NOW, 'en').map(group => group.key), ['kind:gal', 'kind:otome', 'kind:novel', 'kind:comic']);
 });
 
-async function openLibrary(t, { webBook = false } = {}) {
+async function openLibrary(t, { webBook = false, banner } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-unified-library-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -73,6 +73,7 @@ async function openLibrary(t, { webBook = false } = {}) {
   const service = startService(root), real = service.call;
   let shelfBooks = BOOKS;
   service.call = (request, ms) => {
+    if (banner && request?.action === 'detail_banner') return Promise.resolve(banner(request));
     if (request?.action === 'novel_remove') {
       shelfBooks = shelfBooks.filter(book => book.id !== request.id);
       return Promise.resolve({});
@@ -233,4 +234,28 @@ test('库内网文在侧栏刷新时不中断，退出后前进后退仍指向�
   await until("!!document.querySelector('.lm-main .lm-grid')", '移除后返回主页');
   const remaining = await edge.evaluate("[...document.querySelectorAll('.lm-side [data-open-book]')].map(el=>el.dataset.openBook)");
   assert.deepEqual({kept,restored,remaining}, {kept:true,restored:true,remaining:['novel-bbbbbbbbbbbbbbbb']});
+});
+
+test('没有独立横图时游戏和书都可用透明标题，坏图保留原名', {skip:!hasEdge,timeout:90000}, async t=>{
+  let data;
+  const {edge,until} = await openLibrary(t,{banner:request=>({source:'wikimedia',logo:{
+    mime:'image/png',data:request.id === 'game-b' ? 'AAAA' : data
+  }})});
+  data = await edge.evaluate(`(()=>{
+    const c = document.createElement('canvas'), ctx=c.getContext('2d');
+    c.width=320;c.height=100;ctx.fillStyle='#fff';ctx.fillRect(0,0,320,100);
+    ctx.fillStyle='#235';
+    for(let i=0;i<10;i++) ctx.fillRect(20+28*i,30,16,40);
+    return c.toDataURL().split(',')[1];
+  })()`);
+  await edge.evaluate("localStorage.setItem('megulit-library-view','manage');window.__megulitTest.navigate('library');1");
+  await until("document.querySelectorAll('.lm-side .lm-item').length===4",'作品列表');
+  const open = selector=>edge.evaluate("document.querySelector('.lm-side "+selector+"').click();1");
+  await open('[data-open-game=game-a]');
+  await until("document.querySelector('.dh-independent .dh-logo')?.naturalWidth===268",'游戏标志已裁掉白边');
+  await open('[data-open-book=novel-aaaaaaaaaaaaaaaa]');
+  await until("document.querySelector('[data-dh-kind=book] .dh-independent .dh-logo')?.naturalHeight===40",'书籍标志已裁掉白边');
+  await open('[data-open-game=game-b]');
+  await until("document.querySelector('.lm-detail .dh-name')?.innerText.includes('春風')",'坏图保留游戏名');
+  assert.equal(await edge.evaluate("!!document.querySelector('.lm-detail .dh-branded')"),false);
 });
