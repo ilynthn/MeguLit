@@ -733,7 +733,7 @@ let stopSimpleGrid=()=>{};
 
 /* 2026-12-14 unified library: the books of the bookshelf service (api('novel_shelf'), mapped by web/library-items.js) sit in the same list and grid.
    Asked once each time the library page is opened; the bookshelf's own search rule (web/book-search.js) picks them */
-let libraryBooks=[],libraryBooksAsked=false,libraryPreset,libraryBookLabels={};
+let libraryBooks=[],libraryBooksAsked=false,libraryShelfRequest=0,libraryPreset,libraryBookLabels={};
 /* 2026-12-15 unified library, stage 3: the bookshelf's stacks (volumes of one series, the groups made on the shelf; web/book-stacks.js, the same
    rule the bookshelf uses) show as one card, and the library's folders (services/library-collections.cjs, new tables) list in the side bar.
    Folders are asked once per visit. The dynamic folders of stage 1 lived in localStorage (megulit-library-manage); the first time the table
@@ -770,10 +770,16 @@ registerLibraryDetail({
   let disposed=false,stop;
   const isCurrent=()=>!disposed&&box.isConnected&&route==='library';
   const refresh=()=>{if(isCurrent())renderGames();};
-  const removed=()=>{if(isCurrent()){libraryBooksAsked=false;libraryBooks=[];back();}};
+  const removed=id=>{
+   libraryBooks=libraryBooks.filter(book=>book.bookId!==id);
+   libraryBooksAsked=false;
+   if(isCurrent())back();
+   if(route==='library')renderGames();
+  };
   box.innerHTML=loading();
   const pending=item.type==='book'
    ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
+        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
    : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{
@@ -791,8 +797,11 @@ function openInLibrary(item){
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
   if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
-  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
-    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
+  if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
+   api('novel_shelf',{locale}).then(shelf=>{
+    if(request!==libraryShelfRequest)return;
+    libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
+    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');

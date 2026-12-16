@@ -302,6 +302,11 @@ export async function mountNovel(main, ctx) {
     }
   }, { signal: motionEvents.signal });
 
+  function recordBook(id) {
+    if (ctx.onSelectBook) ctx.onSelectBook(id);
+    else pageNav.push({ book: id });
+  }
+
   function navigateShelf(next, targetId = '') {
     shelfDrag.cancel();
     cancelCollectionMotion();
@@ -326,7 +331,7 @@ export async function mountNovel(main, ctx) {
     browse.hidden = true;
     updateSortOptions();
     paint();
-    if (targetId && !navReplay) pageNav.push({ book: targetId });
+    if (targetId && !navReplay) recordBook(targetId);
     if (next === 'shelf' && !targetId) addButton.focus();
     else bodyEl.querySelector('[data-nv-back]')?.focus();
   }
@@ -651,7 +656,7 @@ export async function mountNovel(main, ctx) {
     cancelCollectionMotion();
     if (view === 'flow') flowBook = card.dataset.nvBook;
     bookId = card.dataset.nvBook;
-    pageNav.push({ book: bookId });
+    recordBook(bookId);
     const flow = bodyEl.querySelector('.nv-flow');
     const entry = flow && !reducedMotion()
       ? { flow, art: shelfFlow?.artFor(card) } : null;
@@ -1333,7 +1338,7 @@ export async function mountNovel(main, ctx) {
         shelf = null;
         bookId = '';
         toast(w.removed);
-        if (ctx.onRemoved) ctx.onRemoved(); else paint();
+        if (ctx.onRemoved) ctx.onRemoved(id); else paint();
       } catch (error) {
         removeButton.disabled = false;
         toast(String(error?.message || error));

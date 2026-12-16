@@ -245,10 +245,10 @@ export function createManageView(env) {
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
-  const cleanup = (scope = null) => {
+  const cleanup = (scope = null, keepBook = false) => {
     closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
-    if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
+    if (!keepBook && unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
   const isDetail = () => !!(current && detailProvider?.canShow(current));
 
@@ -275,7 +275,6 @@ export function createManageView(env) {
     }));
     const again = menuAgain?.menu?.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
     menuAgain = null;
-    cleanup(host);
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
     const visible = raw.games.filter(game => !game.hidden && !game.removed);
@@ -287,6 +286,10 @@ export function createManageView(env) {
       if (current && main) { current = null; env.onSelect?.(null); }
       opened = null;
     }
+    // The book owns a live reader. Refresh the surrounding controls without detaching its pane.
+    const mounted = main?.querySelector('.lm-detail[data-type="book"]');
+    const keepBook = current?.type === 'book' && mounted?.dataset.id === current.id && isDetail();
+    cleanup(host, keepBook);
     const now = Date.now() / 1000;
     const collections = model.collections || { series: [], memberships: [] };
     const collected = new Set((collections.memberships || []).map(m => m.gameId));
@@ -472,7 +475,7 @@ export function createManageView(env) {
       if (!previous.has(id)) previous.set(id, []);
       previous.get(id).push(img);
     }
-    host.innerHTML = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
+    const sidebar = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
       + `<button type="button" class="lm-home" data-library-home${!showingDetail && !query && !opened ? ' aria-current="page"' : ''}><span>${esc(w.home)}</span></button>`
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu"><span>${esc(typeLabel)}</span>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
@@ -480,11 +483,17 @@ export function createManageView(env) {
       + `<div class="lm-side-search" aria-hidden="true"></div>`
       + sideChips
       + `<div class="lm-list" role="navigation">${folderGroups}${sideGroups || (folderGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
-      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
-      + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
-      + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
+      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`);
+    const pane = `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`;
+    const extras = (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
       + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(BAR.add, 18)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(BAR.down, 18)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(BAR.more, 18)}<span>${esc(w.more)}</span></button></footer>`;
+
+    if (keepBook) {
+      for (const child of [...host.children]) if (child !== main) child.remove();
+      main.insertAdjacentHTML('beforebegin', sidebar);
+      main.insertAdjacentHTML('afterend', extras);
+    } else host.innerHTML = sidebar + pane + extras;
 
     const filterButton = frame.querySelector('.field-search .lf-toggle');
     if (filterButton) {
@@ -500,10 +509,12 @@ export function createManageView(env) {
       /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */
       frame.classList.add('lm-detail-open');
       stop.push(() => frame.classList.remove('lm-detail-open'));
-      const box = mainEl.querySelector('.lm-detail');
-      box.dataset.type = current.type; box.dataset.id = current.id;
-      const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
-      unmountDetail = typeof result === 'function' ? result : null;
+      if (!keepBook) {
+        const box = mainEl.querySelector('.lm-detail');
+        box.dataset.type = current.type; box.dataset.id = current.id;
+        const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
+        unmountDetail = typeof result === 'function' ? result : null;
+      }
     } else { mainEl.scrollTop = scrolls.main; }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
