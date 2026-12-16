@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 个人主页 is a page of its own (2026-12-07, 店主: 上面留空还是没解决 整体抽屉形式太奇怪了 … 不如给个人主页单开一个页面呢;
    社区页「我的主页」和「编辑个人主页」硬边框也丑). The real app in headless Edge, with the real local service and the
-   profile / relay actions answered here: every way in (the picture at the right of the top bar, Settings → 个人主页, the
-   我的主页 chip and 编辑个人主页 on the 社区 page) opens the page, never a drawer; the card starts at the top of the page;
+   profile / relay actions answered here: every way in (the picture at the right of the top bar, Settings → 个人主页, and on
+   the 社区 page the same top-bar 个人主页 and 编辑个人主页) opens the page, never a drawer; the card starts at the top of the page;
+   2026-12-16 the 社区 page no longer has its own 我的主页 chip (owner: the top bar already has 个人主页), so it is not a way in;
    the signature, the favourite games and the banner are edited on the card and saved with the same values as before;
    each sharing switch shows at once what others see; another reader's page is read-only. */
 const test=require('node:test');
@@ -87,12 +88,14 @@ test('every way in opens the 个人主页 page, which starts at the top and has 
  assert.equal(fromSettings.navRow,true,'个人主页 in the settings nav is a row that leads out, with an arrow');
  assert.equal(fromSettings.stored,'online','coming back to Settings shows 联网服务, not a bounce to the page');
 
- for(const entry of ['[data-lb-me]','[data-lb-profile]']){
+ for(const entry of ['[data-top-me]','[data-lb-profile]']){
   const r=await browser.evaluate(`(async()=>{__quiet();await window.__megulitTest.navigate('leaderboard');__quiet();
+   await __wait(()=>document.querySelector('.leaderboard-page [data-lb-profile]'),'the 社区 page');const chips=document.querySelectorAll('.leaderboard-page :is(.lb-mychip,[data-lb-me])').length;
    const b=await __wait(()=>document.querySelector('${entry}'),'${entry}');await __sleep(300);const cs=getComputedStyle(b);
-   const look={radius:cs.borderTopLeftRadius,blur:cs.backdropFilter.includes('blur'),clip:cs.clipPath};b.click();return {...(await __profile()),look};})()`);
+   const look={radius:cs.borderTopLeftRadius,blur:cs.backdropFilter.includes('blur'),clip:cs.clipPath};b.click();return {...(await __profile()),look,chips};})()`);
   assert.deepEqual(pick(r),{...page,topMe:'page'},entry+' on the 社区 page');
-  assert.deepEqual(r.look,{radius:'999px',blur:true,clip:'none'},entry+' is a frosted glass capsule, not a hard-edged box');
+  assert.equal(r.chips,0,'the 社区 page has no 我的主页 chip of its own');
+  if(entry==='[data-lb-profile]')assert.deepEqual(r.look,{radius:'999px',blur:true,clip:'none'},entry+' is a frosted glass capsule, not a hard-edged box');
  }
 });
 
