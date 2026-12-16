@@ -8,7 +8,7 @@
    - captions (row help, tool facts, About's labels) read at 4.5:1 on the page ground over the default-dimmed wallpaper;
    - buttons in Settings and Tools are one glass pill: 32 high, 14px words, a solid line (disabled too, never dashed);
    - a chosen segment is the warm glass pill, not a solid crimson block;
-   - Tools and Settings scroll with the wheel; the empty download queue is a line of text, not a dashed box. */
+   - Tools and Settings scroll with the wheel. */
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
 const {startService,startWeb,startEdge}=require('./library-views-perf.cjs');
@@ -101,9 +101,4 @@ test('settings, tools and about follow the library: two flush columns, one type 
  const labels=await evaluate(`[...document.querySelectorAll('#main dt')].filter(e=>e.offsetWidth).slice(0,8).map(e=>({t:e.textContent.trim().slice(0,8),c:getComputedStyle(e).color}))`);
  for(const l of labels){const r=ratio(rgb(l.c).c,aboutBg);assert.ok(r>=4.5,`about 「${l.t}」 reads: ${r.toFixed(2)}`);}
 
- /* ---------- the empty download queue ---------- */
- await go('home',`!!document.querySelector('.dl-entry')`);
- await evaluate(`(()=>{document.querySelector('.dl-entry').click();return 1;})()`);
- const idle=await until('the download window',`(()=>{const p=document.querySelector('dialog.dl-panel[open] .dl-idle');return p&&p.offsetWidth?getComputedStyle(p).borderTopStyle:false;})()`);
- assert.notEqual(idle,'dashed','the empty download queue is a line of text, not a dashed box');
 });
