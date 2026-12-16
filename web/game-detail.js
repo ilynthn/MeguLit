@@ -59,7 +59,8 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  /* 2026-12-14 the shared head (detail-head.js): banner, flip cover, title, one action bar, the compact bar */
  const hw=headWords[locale]||headWords.zh,cnName=chineseNameOf([...(info.names||[]),...(game.aliases||[])],game.title),zeroLabel=w.zeroAction||zeroLatencyLabel(locale);
  const launchPrimary={label:w.launch,at:'',last:game.lastPlayedAt?{label:w.last,value:relativeTime(game.lastPlayedAt)}:null,className:'detail-launch',attrs:{'data-play':game.id},disabled:!game.available};
- const launchMenu=`${localeToggleHTML(locale,game.localeMode)}<div class="dh-sep" role="separator"></div><button type="button" class="detail-tool" data-jp-restore aria-haspopup="dialog" title="${originalLabel(locale)}">${w.japanese}</button><button type="button" class="detail-tool" data-language aria-haspopup="dialog">${zeroLabel}</button>`;
+ const launchMenu=localeToggleHTML(locale,game.localeMode);
+ const rawLabel=({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale]||'Switch to Japanese';
  const headSettings=`<button type="button" data-edit>${icon('edit')}${w.edit}</button>`;
  const headCover=`<div class="detail-cover tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false"><div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front">${cover(game)}<i class="tv-foil"></i><i class="tv-glare"></i></div><div class="dtv-side dtv-back" aria-hidden="true"><div class="dtv-back-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div></div></div>`;
  const devLine=info.developer?(Array.isArray(info.developer)?info.developer.join(' / '):String(info.developer)):'',engineName=game.engine&&devLine.toLowerCase().includes(String(game.engine).toLowerCase())?'':game.engine||(devLine?'':'—'),headEyebrow=`${devLine?`<span class="dh-dev">${esc(devLine)}</span>`:''}<span class="detail-engine">${engineName?esc(engineName)+' ':''}<span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">· ${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-label="${esc(zeroLatencyLabel(locale)+'. '+zeroActivityLabel(locale))}" aria-haspopup="dialog"><span aria-hidden="true" class="detail-zero-dot"></span><span data-zero-label>${esc(zeroLatencyLabel(locale))}</span></button>`;
@@ -67,7 +68,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const headNotes=`${game.available?(launchReason(data.launchIssue,locale)?`<p class="settings-help detail-warn" role="status" title="${esc(launchReason(data.launchIssue,locale))}">${icon('alert','detail-warn-icon')}<span>${esc(launchShort(data.launchIssue,locale))}${launchRestorable(data.launchIssue)?` <a href="#" role="button" class="detail-warn-link" data-warn-restore>${originalLabel(locale)}</a>`:''}</span></p>`:''):`<p class="settings-help" role="status">${({zh:"游戏已删除或移动，请重新安装或选择启动程序",ja:"ゲームが削除または移動されました",en:"Game deleted or moved. Reinstall it or choose its executable."})[locale]}</p>`}<small class="detail-locale-error" role="status"></small><p class="xp-work-line" data-xp-work hidden></p>${['unsupported','unknown'].includes(embed.kind)?`<p class="detail-adapt" data-detail-adapt><span>${esc(w.adaptLine)}</span><span aria-hidden="true"> · </span><button type="button" class="detail-adapt-ask" data-adapt-request>${esc(w.adaptAsk)}</button></p>`:''}`;
  /* 作品资料 opens first, for every work (2026-12-16, owner: 「动态不要优先于作品资料啊」); a tab asked for by name (a link into 关联单词…) opens that */
  const firstTab=['activity','overview','sessions','words','sentences','archive','memories','flowchart'].includes(startTab)?startTab:'overview';activeTab=firstTab;
- main.innerHTML=`<div class="dtv-bg" aria-hidden="true" style="--dtv-cover:${game.cover?`url(&quot;${esc(game.cover)}&quot;)`:'none'}"><i class="dtv-glyph">${esc([...String(game.title||'')].find(c=>/[一-鿿぀-ヿ]/.test(c))||String(game.title||' ').trim().charAt(0).toUpperCase())}</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>${detailStickyHTML({esc,locale,title:game.title,thumb:game.cover||'',primary:launchPrimary,launchMenu,settings:headSettings})}${detailHeadHTML({esc,locale,kind:'game',cover:headCover,coverRatio:'3 / 4',eyebrow:headEyebrow,title:game.title,sub:esc(cnName),tags:`<div class="detail-work" data-work-tags>${workTagsHTML(game.work,data.workLabels,locale,esc)}</div>`,notes:headNotes+'<div class="dh-guide" data-dh-guide aria-live="polite" hidden></div>',primary:launchPrimary,launchMenu,secondary:[{label:zeroLabel,className:'detail-tool',attrs:{'data-language':true,'aria-haspopup':'dialog'}}],stats:{html:headStats,className:'dh-game-stats'},settings:headSettings})}<p class="settings-help detail-warn" data-hook-permission role="status" hidden></p>${detailTabsHTML({esc,current:firstTab,tabs:['overview','activity','sessions','words','sentences','archive','memories','flowchart'].map(id=>({id,label:w[id]}))})}<div class="game-detail-content"></div>`;
+ main.innerHTML=`<div class="dtv-bg" aria-hidden="true" style="--dtv-cover:${game.cover?`url(&quot;${esc(game.cover)}&quot;)`:'none'}"><i class="dtv-glyph">${esc([...String(game.title||'')].find(c=>/[一-鿿぀-ヿ]/.test(c))||String(game.title||' ').trim().charAt(0).toUpperCase())}</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>${detailStickyHTML({esc,locale,title:game.title,thumb:game.cover||'',primary:launchPrimary,launchMenu,settings:headSettings})}${detailHeadHTML({esc,locale,kind:'game',cover:headCover,coverRatio:'3 / 4',eyebrow:headEyebrow,title:game.title,sub:esc(cnName),tags:`<div class="detail-work" data-work-tags>${workTagsHTML(game.work,data.workLabels,locale,esc)}</div>`,notes:headNotes+'<div class="dh-guide" data-dh-guide aria-live="polite" hidden></div>',primary:launchPrimary,launchMenu,secondary:[{label:zeroLabel,className:'detail-tool',attrs:{'data-language':true,'aria-haspopup':'dialog'}},{label:rawLabel,className:'detail-tool',attrs:{'data-jp-restore':true,'aria-haspopup':'dialog',title:originalLabel(locale)}}],stats:{html:headStats,className:'dh-game-stats'},settings:headSettings})}<p class="settings-help detail-warn" data-hook-permission role="status" hidden></p>${detailTabsHTML({esc,current:firstTab,tabs:['overview','activity','sessions','words','sentences','archive','memories','flowchart'].map(id=>({id,label:w[id]}))})}<div class="game-detail-content"></div>`;
   attachEmbedPopover(main.querySelector('.embed-status'),embed,esc);
   /* 2026-12-12 the experience this game has brought (services/xp.cjs workXp: its reading, lookups and finish) */
   {const slot=main.querySelector('[data-xp-work]');if(slot)Promise.all([import('./xp.js'),api('xp_works',{works:['game:'+game.id]})]).then(([m,r])=>{if(!slot.isConnected||!(isCurrent?.()??true))return;const n=Number(r?.['game:'+game.id])||0;if(n>0){slot.innerHTML=m.xpWorkHTML(n,{locale,esc,kind:'game'});slot.hidden=false;}}).catch(()=>{});}
@@ -190,7 +191,26 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
    target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));return;}
   if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource(),available:synopsisAvailable()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside">${technicalHTML(layers)}<button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
    target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));const aside=target.querySelector('.detail-aside');
-   placeWorkPanel(main,target.querySelector('.detail-overview'),data,async strip=>{
+   placeWorkPanel(main,target.querySelector('.detail-overview'),data,async (strip,panel)=>{
+    // The cover is already a valid card source. Add only safe, completed scenes, never future CGs.
+    const t=({zh:['收藏卡','卡面墙','制作收藏卡','封面'],en:['Trading cards','Card wall','Make a card','Cover'],ja:['コレクションカード','カードウォール','カードを作る','表紙']})[locale];
+    const cards=document.createElement('section');
+    cards.className='work-cards';
+    const wall=document.createElement('button'),make=document.createElement('button');
+    wall.type=make.type='button';
+    wall.textContent=t[1]+' ›';
+    wall.onclick=()=>import('./card-wall.js').then(m=>m.openCardWall());
+    make.className='work-card-faces';
+    make.setAttribute('aria-label',t[2]);make.title=t[2];
+    make.onclick=()=>import('./card-maker.js').then(m=>m.openCardMaker({from:make,api}));
+    const label=document.createElement('strong');
+    label.textContent=t[0];cards.append(label,wall,make);
+    const add=(src,caption)=>{
+     const frame=document.createElement('span'),face=new Image(),name=document.createElement('small');
+     face.alt='';face.src=src;name.textContent=caption;frame.append(face,name);make.append(frame);
+     if(!cards.parentNode)panel.append(cards);
+    };
+    if(game.cover)add(game.cover,t[3]);
     const listing=await api('story_list',{gameId:id,locale});
     if(!strip.isConnected||listing?.status!=='ready')return;
     const items=listing.groups.filter(g=>g.state==='done'&&!g.adult).map(g=>g.items?.[0]).filter(item=>item&&!item.adult).slice(0,3);
@@ -198,7 +218,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
      if(!strip.isConnected)return;
      const image=await api('story_image',{gameId:id,id:item.id,revision:listing.revision});
      if(image?.status!=='ready'||image.adult||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image.src))continue;
-     const img=new Image();img.alt='';img.src=image.src;strip.append(img);
+     add(image.src, String(make.childElementCount+1).padStart(2,'0'));
     }
    });
    mountEngineOptions({host:aside,api,id,locale,esc,toast,isCurrent});

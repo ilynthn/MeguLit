@@ -22,6 +22,11 @@ function libraryLandscape(head, api, kind, id, cover) {
   landscape.className = 'dh-landscape';
   landscape.setAttribute('aria-hidden','true');
   grid.prepend(landscape);
+  const tabs = head.parentElement.querySelector('.detail-tabs');
+  const notes = grid.querySelector('.dh-notes');
+  if (tabs && notes) tabs.after(notes);
+  const facts = grid.querySelector('.dh-eyebrow');
+  if (facts) grid.append(facts);
   let active = true;
   const paint = async (src, logo, wide) => {
     if (!src) return;
@@ -307,7 +312,7 @@ export function placeWorkPanel(root, overview, records, story) {
     panel = document.createElement('section');
     panel.className = 'work-meta';
     panels.set(head,panel);
-    for (const node of head.querySelectorAll('.dh-stats,.dh-tags')) panel.append(node);
+    for (const node of head.querySelectorAll('.dh-stats,.dh-tags,.dh-eyebrow')) panel.append(node);
     const link = tab => {
       const original = root.querySelector('[data-detail-tab="'+tab+'"],[data-nv-tab="'+tab+'"]');
       if (!original) return;
@@ -322,6 +327,8 @@ export function placeWorkPanel(root, overview, records, story) {
       panel.append(button);
       return value;
     };
+    const location = root.querySelector('.nv-file-row');
+    if (location) panel.append(location);
     const sessions = link('sessions'), words = link('words');
     Promise.resolve().then(()=>typeof records === 'function' ? records() : records).then(data => {
       const start = data?.sessions?.[0]?.started_at;
@@ -330,7 +337,7 @@ export function placeWorkPanel(root, overview, records, story) {
     }).catch(() => {});
     if (story) {
       const strip = link('memories');
-      if (strip) story(strip).catch(() => {});
+      if (strip) story(strip,panel).catch(() => {});
     }
   }
   let aside = overview.querySelector('.detail-aside');

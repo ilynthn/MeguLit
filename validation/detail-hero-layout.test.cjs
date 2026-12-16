@@ -191,7 +191,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      return {beyond,overflow:main.scrollWidth>main.clientWidth+1,name:box('.dh-name'),nameScroll:name.scrollHeight,nameHeight:name.clientHeight,main:r(main).toJSON(),grid:box('.dh-grid'),cover:box('.dh-cover'),bar:box('.dh-bar'),
       group:r(group).toJSON(),radius:parseFloat(getComputedStyle(group).borderTopLeftRadius),star:r(primary.querySelector('svg')).toJSON(),label:r(label).toJSON(),labelClip:label.scrollWidth>label.clientWidth+1,
       secondary:[...main.querySelectorAll('.dh-bar .dh-secondary')].map(e=>r(e).toJSON()),stats,icons:[...main.querySelectorAll('.dh-bar .dh-ico')].map(e=>r(e).toJSON()),
-      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',pop('launch').querySelector('[data-jp-restore]')?.textContent,pop('launch').querySelector('[data-language]')?.textContent],
+      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',main.querySelector('.dh-actions [data-jp-restore]')?.textContent,main.querySelector('.dh-actions [data-language]')?.textContent],
       settings:pop('settings').querySelector('[data-edit]')?.textContent,sticky:[q('[data-dh-sticky]').inert,q('[data-dh-sticky]').getAttribute('aria-hidden')],sub:q('.dh-sub').textContent};
     });
     const tag=width+'/'+locale+'/'+title;
@@ -213,7 +213,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
-    assert.deepEqual(result.launchMenu,['locale',original[locale],zeroAction[locale]],tag+' the primary\'s menu holds the other ways to start');
+    assert.deepEqual(result.launchMenu,['locale',({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale stays in the menu and both script tools are directly accessible');
     assert.equal(result.settings?.trim(),edit[locale],tag+' settings hold 编辑作品');
     assert.deepEqual(result.sticky,[true,'true'],tag+' the compact bar is hidden until the bar scrolls away');
    }
