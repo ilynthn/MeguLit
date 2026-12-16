@@ -368,7 +368,9 @@ export function createManageView(env) {
        货架照 Steam「最近游戏」：第一张是横向大卡（和竖封面同高，宽约 1.9 倍：左边封面、右边标题和读了多少），其余是同高的竖封面；
        每张上方一格时间标签（今天 / 昨天 / 这周…），同一段只写在第一张上。卡上只有图和字，不放启动按钮。 */
     const recent = narrowed ? [] : everything.filter(game => game.lastPlayedAt).sort((a, b) => b.lastPlayedAt - a.lastPlayedAt).slice(0, 12);
-    const stat = (label, value) => `<span class="lm-stat"><span>${esc(label)}</span><b>${value}</b></span>`;
+    /* 店主 12-16「数据啊字体啥的要继续优化」：数字做主角（大号等宽数字，单位缩小），标签在下面小字，三栏横排，学 Steam 游戏页那排 游戏时间 / 最后运行 */
+    const unit = text => text.replace(/([^\d,.\s]+)/g, '<small>$1</small>');
+    const stat = (label, value) => `<span class="lm-stat"><b>${value}</b><span>${esc(label)}</span></span>`;
     let lastBucket = '';
     const shelfItem = (game, index) => {
       const bucket = bucketOf(game.lastPlayedAt), label = bucket === lastBucket ? '' : w.buckets[bucket];
@@ -377,10 +379,10 @@ export function createManageView(env) {
       if (index) return `<div class="lm-shelf-item">${when}<button type="button" class="lm-recent${game.isBook ? ' is-book' : ''}" ${opener(game)} aria-label="${esc(game.title)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span><span class="lm-recent-title">${esc(game.title)}</span></button></div>`;
       const stats = game.isBook
         ? stat(w.progressLabel, esc(bookState(game))) + (game.author ? stat(w.author, esc(game.author)) : '')
-        : stat(w.read, esc(env.duration(game.readingSeconds))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.words, esc(env.number(game.learnedWords || 0)));
+        : stat(w.read, unit(esc(env.duration(game.readingSeconds)))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.words, esc(env.number(game.learnedWords || 0)));
       const meter = game.isBook && game.opened ? `<span class="lm-meter" aria-hidden="true"><i style="width:${Math.round(game.progress * 100)}%"></i></span>` : '';
       return `<div class="lm-shelf-item is-featured">${when}<button type="button" class="lm-recent is-featured${game.isBook ? ' is-book' : ''}" ${opener(game)}><span class="lm-recent-fill" aria-hidden="true">${game.cover ? `<img data-cover="${esc(game.id)}" alt="" decoding="async">` : ''}</span><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span>`
-        + `<span class="lm-recent-body"><small class="lm-recent-kind">${esc(kindName(kindOf(game)))}</small><strong>${esc(game.title)}</strong><small class="lm-when">${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stats}</span>${meter}</span></button></div>`;
+        + `<span class="lm-recent-body"><small class="lm-recent-kind">${esc(kindName(kindOf(game)))}</small><strong>${esc(game.title)}</strong><small class="lm-when">${esc(w.last)} · ${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stats}</span>${meter}</span></button></div>`;
     };
     const shelfHTML = recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head lm-shelf-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
       + `<div class="lm-shelf-row">${recent.map(shelfItem).join('')}</div></section>` : '';

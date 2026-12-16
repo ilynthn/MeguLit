@@ -48,7 +48,7 @@ import {bindHelp} from './tutorial-help.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
 import {toolsPageHTML,mountTools} from './tools-page.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
-import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
+import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView,setRelayQuotaSpent} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
 import {maybeFirstRun} from './first-run.js';
 let selectedGameId='',gameOrigin='library',selectedSeriesId='';
@@ -157,7 +157,6 @@ import {pageNav} from './page-nav.js';
 import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings} from './page-veils.js';
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
-import {QUOTA_WORDS,QUOTA_SHORT} from './rate-limit.js';
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
@@ -1818,14 +1817,11 @@ async function start(){
      const timer=setInterval(async()=>{if(showingRequired||updateIsRequired())return;try{const policy=await api('update_required_status');if(!policy)return;showingRequired=true;
       await checkForUpdates({api,invoke,version:VERSION,toast,requiredPolicy:policy});
      }catch{}finally{showingRequired=false;}},3000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
-     /* 2026-11-29 the relay's free daily quota is spent (Cloudflare 1027): one line at the top until 08:00 Beijing time;
-        the service process (services/relay-gate.cjs) already holds every relay call until then */
-     const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}let el=document.getElementById('relay-quota-note');
-      if(!q){el?.remove();return;}if(el)return;el=document.createElement('div');el.id='relay-quota-note';el.setAttribute('role','status');el.textContent=QUOTA_WORDS[locale]||QUOTA_WORDS.zh;
-      el.title=el.textContent;el.textContent=(QUOTA_SHORT[locale]||QUOTA_SHORT.zh);
-      /* 店主 12-16：额度用完不是故障，别用红底吓人；一枚安静的小提示，悬停看完整说明 */
-      el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483000;font:12px/20px var(--nav-sans,system-ui,sans-serif);padding:0 10px;border-radius:999px;background:rgba(240,229,218,.06);box-shadow:inset 0 0 0 1px rgba(240,229,218,.10);color:rgba(240,229,218,.62);white-space:nowrap;display:inline-flex;align-items:center;gap:6px';
-      const dot=document.createElement('i');dot.setAttribute('aria-hidden','true');dot.style.cssText='width:6px;height:6px;border-radius:50%;background:#d9a25a;opacity:.8';el.prepend(dot);document.body.append(el);},5000);
+     /* 2026-11-29 the relay's free daily quota is spent (Cloudflare 1027); the service process (services/relay-gate.cjs)
+        holds every relay call until 08:00 Beijing time. 店主 12-16：顶栏不挂提示，社区页说一声并请大家赞赏 */
+     const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}setRelayQuotaSpent(!!q,locale);},5000);
+     document.addEventListener('click',event=>{if(!event.target.closest?.('[data-quota-support]'))return;navigate('about');
+      const seek=(n=0)=>{const sec=document.querySelector('.ab-support');if(sec)sec.scrollIntoView({block:'start',behavior:'smooth'});else if(n<20)setTimeout(()=>seek(n+1),100);};seek();});
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
     }
     await renderRoute();bootEntrance();

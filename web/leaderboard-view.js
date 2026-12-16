@@ -195,7 +195,16 @@ function boardControls(w){return `${underline('metric',METRICS,view.metric,w)}${
    crop marks at the window corners (styles in web/detail-tv.css, layout in web/leaderboard.css) */
 let stageCover='';
 const stage=()=>`<div class="dtv-bg lb-backdrop" aria-hidden="true" style="--dtv-cover:${stageCover?`url(&quot;${stageCover}&quot;)`:'none'}"><i class="dtv-glyph">読</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`;
-function page(top,sub,body){return `${stage()}<div class="leaderboard-page">${top}${subRow(sub)}<div class="lb-body">${body}</div></div>`;}
+/* 店主 12-16：服务器今日额度用完别在顶栏挂提示（莫名其妙），在社区页说一声，顺便请大家赞赏。
+   app.js 每 5 秒问一次 relay_quota_status，经 setRelayQuotaSpent 告诉这里；赞赏按钮去「关于」的赞助区 */
+const QUOTA_NOTE={zh:{t:'今天服务器的免费额度用完了，排行、交流和热词北京时间 8 点恢复。',a:'MeguLit 一直是用爱发电，喜欢的话可以赞赏一下，帮服务器多撑几天',b:'去赞赏'},
+ ja:{t:'本日のサーバー無料枠を使い切りました。ランキング・交流・ホットワードは日本時間 9 時に戻ります。',a:'MeguLit は個人の手弁当で動いています。気に入ったら少しだけ応援してもらえると、サーバーが長持ちします',b:'応援する'},
+ en:{t:'The server’s free quota for today is used up. Rankings, posts and hot words come back at 08:00 Beijing time.',a:'MeguLit runs on goodwill. If you enjoy it, a small tip keeps the server going',b:'Leave a tip'}};
+let relaySpent=false,relayLocale='zh';
+export function quotaNoteHTML(locale){const n=QUOTA_NOTE[locale]||QUOTA_NOTE.zh;return `<p class="lb-quota" role="status"><i aria-hidden="true"></i><span>${n.t}${n.a}</span><button type="button" data-quota-support>${n.b}</button></p>`;}
+export function setRelayQuotaSpent(on,locale='zh'){relaySpent=!!on;relayLocale=locale;const page=document.querySelector('.leaderboard-page');if(!page)return;
+ const old=page.querySelector(':scope>.lb-quota');if(relaySpent&&!old)page.querySelector(':scope>.lb-toprow')?.insertAdjacentHTML('afterend',quotaNoteHTML(locale));else if(!relaySpent)old?.remove();}
+function page(top,sub,body){return `${stage()}<div class="leaderboard-page">${top}${relaySpent?quotaNoteHTML(relayLocale):''}${subRow(sub)}<div class="lb-body">${body}</div></div>`;}
 /* E388 your own avatar is the way to change it: click → pick → crop window → upload. */
 /* E404 the 我的主页 chip, on every tab: your picture and name (or 注册 / 登录 when signed out); on 阅读榜 with a rank it
    also shows the rank and value. The whole chip opens the 个人主页 panel. Same two-line height in every state. */
