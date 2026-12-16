@@ -26,8 +26,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| ??? ? Codex | ?????????????????? | ? | t3/download-landscape-art | 12-16 | ?? |
-| ??? ? Codex | ?????????????????????? | ? | t3/library-persistent-detail | 12-16 | ?? |
 | Codex | Defender ? CI #2419??? WinDefend ????????? | ? | t3/defender-provider-startup-race | 12-15 | ?? |
 | 魚魚棟 · Claude | 游戏详情加「游戏设置 · 原位显示」：按引擎开关名字牌/选项/回想（1.4.38 说明里说的入口），写进这个 exe 的用户层 | — | t3/engine-game-settings-toggles | 12-11 | draft #2141 |
 | 魚魚棟 · Claude | 两行句译文字号 ≤25px 时留在 CHAOS;CHILD（混沌之子）AUTO/SKIP 按钮上：译文让开的按钮区高度改为配置键，CHAOS;CHILD 设 2 行 | — | t3/translation-row-height-boundary | 12-11 | 等合并 #2138 |
@@ -56,6 +54,12 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 下载与详情复用横图，补本地标题和发行版配图 | — | t3/download-landscape-art | 12-16 | 在做 |
+| Codex | 保留库侧栏，详情复用原有启动条，分栏整理作品资料与入口 | — | t3/library-persistent-detail | 12-16 | 在做 |
+| Codex | 作品动态使用公开阅读和更新信息 | — | t3/public-work-activity | 12-16 | 在做 |
+| Codex | 语法课程目录与查找 | — | t3/learning-layout-followup | 12-16 | 在做 |
+| Codex | 阅读榜和每周热词按统一网格对齐 | — | t3/community-board-grid | 12-16 | 在做 |
+| Codex | 五十音底字按展示区域对齐 | — | t3/kana-ghost-align | 12-16 | 在做 |
 | Codex | 学习模式只控制游戏内伴读，恢复主窗口学习导航、首页和作品详情 | — | t3/learning-mode-overlay-scope | 12-16 | 等 CI #2449 |
 | Codex | 修复 fontprobe 控制连接先建立时丢失 ready 回执及字点自测偶发失败 | — | t3/fontprobe-ready-race | 12-16 | 已合并 #2450 |
 | 魚魚棟 · Claude | 下载管理重做（1.4.45）：删顶栏下载图标，入口统一在底部（作品库底栏「管理下载」，其他页底部胶囊），面板按正在下载/需要处理/排队/暂停/完成分组，排队可调序 | — | t3/downloads-management-redesign | 12-16 | 等 CI #2453 |
