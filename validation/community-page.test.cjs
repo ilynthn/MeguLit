@@ -11,7 +11,7 @@ const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/A
 const local={stats:{week:{seconds:900,characters:1200}},totals:{words:3},currentStreak:2};
 const VIEWS={
  board:{configured:true,joined:false,account:false,tab:'board',local,avatars:{},board:{state:'ok',entries:[{rank:1,name:'読者A',value:3600,pid:'p1'},{rank:2,name:'読者B',value:1800,pid:'p2'}]}},
- hot:{configured:true,joined:false,account:false,tab:'hot',local,hot:{state:'ok',settled:true,week:'2026-W50',weeks:['2026-W50','2026-W49'],participants:3,awards:[{rank:1,term:'それに',users:3,lookups:7},{rank:2,term:'悪い',users:2,lookups:3}]}},
+ hot:{configured:true,joined:false,account:false,tab:'hot',local,hot:{state:'ok',settled:true,week:'2026-W50',weeks:['2026-W50','2026-W49'],participants:3,awards:[{rank:1,term:'それに',users:3,lookups:7},{rank:2,term:'悪い',users:2,lookups:3},...[11,12,49,50].map(rank=>({rank,term:'日本語'+rank,users:2,lookups:3}))]}},
  follow:{configured:true,joined:false,account:false,tab:'follow',local,social:{state:'login'}},
 };
 const CHART={state:'ok',updatedAt:'2026-12-14T00:00:00.000Z',items:[{rank:1,id:'v1',title:'作品一',zh:'作品一',score:9,votes:100,year:2020,cover:'',url:'https://vndb.org/v1'}]};
@@ -29,6 +29,7 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`const STUB=${JSON.stringify(STUB)},VIEWS=${JSON.stringify(VIEWS)},CHART=${JSON.stringify(CHART)};window.__calls=[];
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};window.__calls.push(q.action);
+   if(q.action==='forum_status'&&window.delayForum)return new Promise(resolve=>{window.finishForum=resolve;});
    if(q.action==='leaderboard_view')return structuredClone(VIEWS[q.tab]||VIEWS.board);if(q.action==='charts_view')return structuredClone(CHART);
    return q.action in STUB?structuredClone(STUB[q.action]):{};};`});
  await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
@@ -39,6 +40,7 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
  await until("!!document.querySelector('.leaderboard-page [data-lb-tab=\"board\"]')",'the community tabs');
 
  /* every tab: the label only in the tab capsule; no title, eyebrow or plain text that is just the tab name; no profile chip */
+ let hotWidths;
  for(const tab of ['board','hot','gal','ln','otome','forum','follow']){
   await ev(`document.querySelector('.leaderboard-page [data-lb-tab="${tab}"]').click()`);
   await until(`document.querySelector('#main')?.dataset.lbTab===${JSON.stringify(tab)}&&(b=>b&&b.children.length&&!b.querySelector('.lb-loading,.spinner')&&!b.classList.contains('is-loading'))(document.querySelector('.leaderboard-page .lb-body'))`,tab);
@@ -47,6 +49,11 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
    const repeats=[...page.querySelectorAll('*')].filter(e=>!track.contains(e)&&e.tagName!=='BUTTON'&&!e.closest('button')&&e.offsetParent!==null&&e.textContent.trim().replace(/\\s*·.*$/,'')===label).map(e=>e.tagName+'.'+e.className);
    const chip=[...page.querySelectorAll('.lb-mychip,[data-lb-me],[data-lb-login]')].length+(/我的主页|注册 \\/ 登录/.test(page.innerText)?1:0);
    return {label,pressed,repeats,chip,end:page.querySelector('.lb-toprow-end')?.innerText.trim()||''};})())`));
+  if(tab==='hot'){
+   const widths=JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.cm-trend-mini')].map(b=>[b.clientWidth,b.parentElement.clientWidth,b.scrollWidth]))"));
+   assert.equal(widths.length,4);
+   hotWidths=widths;
+  }
   assert.equal(r.pressed,tab,tab+' is the open tab');
   assert.deepEqual(r.repeats,[],`${tab}: nothing on the page repeats the tab name ${r.label}`);
   assert.equal(r.chip,0,`${tab}: no 我的主页 / 注册 / 登录 chip`);
@@ -66,5 +73,18 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
   await ev("document.querySelector('dialog.mg-login-dialog [data-login-close]').click()");
   await until("!document.querySelector('dialog.mg-login-dialog')",name+' popup closes');
  }
+ const stale=[];
+ for(const signedIn of [true,false]){
+  await ev("document.querySelector('[data-lb-tab=forum]').click()");
+  await until("!!document.querySelector('[data-forum-new]')&&!document.querySelector('.lb-body .spinner')",'forum ready');
+  await ev("window.delayForum=true;window.finishForum=null;document.querySelector('[data-forum-new]').click()");
+  await until("!!window.finishForum",'pending sign in check');
+  await ev("document.querySelector('[data-lb-tab=hot]').click()");
+  await until("!!document.querySelector('.cm-trend-mini')",'back to the weekly list');
+  await ev("window.delayForum=false;window.finishForum({signedIn:"+signedIn+"});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))");
+  stale.push(await ev("!!document.querySelector('dialog.mg-login-dialog,.cm-compose,[data-forum-new]')||!document.querySelector('.cm-trend-mini')"));
+  await ev("document.querySelector('dialog.mg-login-dialog [data-login-close]')?.click()");
+ }
+ assert.deepEqual({stale,fullWidth:hotWidths.every(([w,p,s])=>w>150&&p-w<=16&&s<=w+1)},{stale:[false,false],fullWidth:true},JSON.stringify({stale,hotWidths}));
  assert.ok(!(await ev('window.__calls.includes("forum_post")')),'nothing is posted');
 });

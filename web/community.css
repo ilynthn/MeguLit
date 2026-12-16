@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 社区 (route leaderboard), 2026-12-16 redesign. Owner: 「学习和社区都去学习学习全面重做」「把最好的设计都拿过来然后我们来融合成
-   属于我们的风格」. Each element comes from the product that does it best (H:\MeguLit-Work\community-redesign-1216\research.md
-   on the maintainer's PC; the PR lists them), drawn in the library's language: the warm dark glass of the study card
+   属于我们的风格」. The PR lists the design references. Use the library's language: the warm dark glass of the study card
    (study-pages.css --sp-card), type steps 12 / 14 / 17 / 22 (30 once per page for the one hero figure), a 4px unit,
    the glass buttons of buttons.css and the moving glow of the home (grimoire.js paintGlow, fed the cover of the
    most-read work). Secondary text is --mgc-ink-2 (4.5:1 on the glass). Groups are split by space, not by rules; a list
@@ -11,7 +10,7 @@
 html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body{
 
 /* ================= frame ================= */
-& .leaderboard-page{--cm-card:var(--sp-card);--cm-line:var(--sp-card-line);--cm-row-line:var(--sp-row-line);--cm-hover:var(--sp-row-hover);--cm-blur:var(--sp-card-blur);--lb-ink-3:var(--mgc-ink-2)}
+& .leaderboard-page{--g-zh:var(--nav-sans);--g-serif:var(--nav-sans);--mgc-serif:var(--nav-sans);--mgc-ui:var(--nav-sans);--cm-card:var(--sp-card);--cm-line:var(--sp-card-line);--cm-row-line:var(--sp-row-line);--cm-hover:var(--sp-row-hover);--cm-blur:var(--sp-card-blur);--lb-ink-3:var(--mgc-ink-2)}
 /* the two tab rows sit 12 apart, like 学习's; the period switch and the tab's tools keep to the right edge */
 & .leaderboard-page>.mg-subnav.is-minor{margin:-12px 0 0!important}
 /* the server quota line (#2455 relay-quota-note.js, only when today's free quota is spent): one plain sans line between the two tab rows */
@@ -137,6 +136,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .leaderboard-page .cm-trend-rows .leaderboard-reason{padding:0 24px 12px 72px}
 /* 11–50: a compact index in two columns */
 & .leaderboard-page .cm-trend-index{display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,20),auto);grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;padding:8px 24px!important}
+& .leaderboard-page .cm-trend-index>li{display:block;min-width:0}
 & .leaderboard-page .cm-trend-mini{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:16px;width:100%;min-height:36px}
 & .leaderboard-page .cm-trend-mini .leaderboard-rank{color:var(--mgc-ink-2);font:400 var(--fs-note)/1 var(--mgc-ui);font-variant-numeric:tabular-nums;text-align:right}
 & .leaderboard-page .cm-trend-mini .leaderboard-name{color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

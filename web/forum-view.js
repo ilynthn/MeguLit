@@ -182,7 +182,13 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
    tools.querySelector('[data-forum-new]').onclick=()=>needLogin(()=>go('compose'));}};
  /* forum_status is a local check of the saved sign-in (services/forum.cjs); an error lets the click through and the relay answers UNAUTHORIZED */
  const signedIn=async()=>{try{return (await api('forum_status')).signedIn!==false;}catch{return true;}};
- const needLogin=async next=>{if(await signedIn()){next();return;}openLoginDialog({api,locale,esc,toast,onDone:()=>{if(isCurrent())next();}});};
+ const needLogin=async next=>{
+  const mine=seq,active=()=>mine===seq&&isCurrent();
+  const ready=await signedIn();
+  if(!active())return;
+  if(ready){next();return;}
+  openLoginDialog({api,locale,esc,toast,onDone:()=>{if(active())next();}});
+ };
  const go=(name,id='',kind)=>{const prev=screen;nav={kind:kind||(name==='thread'&&prev.name==='list'?'open':name==='list'&&prev.name==='thread'?'back':name==='list'&&prev.name==='list'?'tab':'enter'),id:name==='list'?prev.id:id};screen={name,id};paintSub();show();};
  const login=()=>{body.querySelectorAll('[data-forum-signin]').forEach(b=>b.onclick=()=>openLoginDialog({api,locale,esc,toast,onDone:()=>{if(isCurrent())show();}}));};
  const common=()=>{

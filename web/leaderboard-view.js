@@ -75,8 +75,7 @@ export function avatarHTML(entry,images,esc){
  if(src&&/^data:image\/webp;base64,/.test(src))return `<img class="leaderboard-avatar" src="${esc(src)}" alt="" width="36" height="36" loading="lazy" decoding="async">`;
  const d=defaultAvatar(entry?.name);return `<span class="leaderboard-avatar is-default" style="--avatar-color:${d.color}" aria-hidden="true">${esc(d.initial)}</span>`;
 }
-/* 2026-12-16 社区 redesign (owner: 学习和社区都去学习学习全面重做 · 把最好的设计都拿过来融合成属于我们的风格; research in
-   H:\MeguLit-Work\community-redesign-1216\research.md). Every tab is element by element:
+/* 2026-12-16 社区 redesign (owner: 学习和社区都去学习学习全面重做 · 把最好的设计都拿过来融合成属于我们的风格; references in the PR). Every tab is element by element:
    - top row: the shared mg-subnav capsule, tabs grouped 榜单 | 作品 | 人 by a hairline (Steam community hub); no 我的主页 chip,
      the top bar already has 个人主页, and no page or card title that repeats the tab (owner: 都进交流了左上角还放个交流);
    - 阅读榜: the board is shown to everyone; the head is everyone's total (Goodreads challenge / 読書メーター みんな) with the
@@ -297,8 +296,8 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   const next=()=>{const v=queue.shift();if(!v||token!==prefetching||!isCurrent())return;load(v).then(d=>{if(!cache.has(keyOf(v)))cache.set(keyOf(v),JSON.stringify(d));}).catch(()=>{}).finally(()=>setTimeout(next,120));};
   setTimeout(next,300);setTimeout(next,450);};
  /* #117 交流 owns the sub row and body; the top row (and its switch) stay the same */
- const forum=async()=>{const w2=words(locale),html=page(topRow(w2,'forum',forumTools(locale)),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
-  await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
+ const forum=async()=>{const visit=seq,w2=words(locale),html=page(topRow(w2,'forum',forumTools(locale)),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
+  await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>visit===seq&&isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
    bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
  const render=async(action='leaderboard_view',extra={})=>{
   if(view.tab==='forum'&&action==='leaderboard_view'){seq++;return forum();}
