@@ -216,6 +216,12 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   const sections = "[...document.querySelectorAll('.lm-side .lm-group')].map(n=>n.dataset.group)";
   assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
   assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
+  const group = await edge.evaluate(`(() => {
+    const bar = document.querySelector('.lm-side .lm-group-bar');
+    const style = getComputedStyle(bar);
+    return [style.backgroundColor, style.backdropFilter, style.position, bar.querySelector('small').textContent];
+  })()`);
+  assert.deepEqual(group, ['rgba(0, 0, 0, 0)', 'none', 'relative', '(3)'], '分组标题随列表滚动，透明底和括号计数');
   const clickClock = () => edge.evaluate("document.querySelector('[data-side-recent]').click();1");
   await clickClock();
   assert.deepEqual(await edge.evaluate(sections), ['never'], '没有打开过的作品单列一组');

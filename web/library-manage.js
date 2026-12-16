@@ -392,7 +392,7 @@ export function createManageView(env) {
     const group = (key, name, list, extra = '', folder = null) => {
       const closed = prefs.collapsed.includes(key);
       const hint = folder && !folder.dynamic && !list.length ? `<li class="lm-drop-hint">${esc(w.dropHint)}</li>` : '';
-      return `<section class="lm-group" data-group="${esc(key)}"${folder ? ` data-folder="${esc(folder.id)}"${folder.dynamic ? '' : ' data-droppable'}` : ''}${closed ? ' data-closed' : ''}><div class="lm-group-bar"><button type="button" class="lm-group-head" data-toggle-group="${esc(key)}" aria-expanded="${!closed}" aria-label="${esc(closed ? w.expand(name) : w.collapse(name))}">${svg(ICON.chevron, 14)}<span>${esc(name)}</span><small>${list.length}</small></button>${extra}</div>`
+      return `<section class="lm-group" data-group="${esc(key)}"${folder ? ` data-folder="${esc(folder.id)}"${folder.dynamic ? '' : ' data-droppable'}` : ''}${closed ? ' data-closed' : ''}><div class="lm-group-bar"><button type="button" class="lm-group-head" data-toggle-group="${esc(key)}" aria-expanded="${!closed}" aria-label="${esc(closed ? w.expand(name) : w.collapse(name))}">${svg(ICON.chevron, 14)}<span>${esc(name)}</span><small>(${list.length})</small></button>${extra}</div>`
         + `<ul class="lm-items" role="list"${closed ? ' hidden' : ''}>${list.map(item).join('')}${hint}</ul></section>`;
     };
     /* 左栏的收藏夹：每个一组，组头有「在右边看」和「操作」（改名、删除）；手动的能把游戏或书拖进来 */
