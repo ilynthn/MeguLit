@@ -11,11 +11,26 @@ const path = require('node:path');
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 const MAX_BYTES = 8 * 1024 * 1024;
 
-/* The client has used two layouts: librarycache\<appid>\library_hero.jpg (2024 and later) and the older flat
-   librarycache\<appid>_library_hero.jpg. Both are looked for, newest first. */
-function heroFiles(steamRoot, appid) {
+/* One inventory covers both flat and per-app caches, including the client's hash subfolders.
+   A list capsule has its own lettering. Only a library hero takes a separate transparent logo. */
+function heroFiles(steamRoot, appid, kind = 'library_hero', files = require('../core/library.cjs').steamArtFiles(steamRoot, appid)) {
   const cache = path.join(steamRoot, 'appcache', 'librarycache');
-  return ['library_hero.jpg', 'library_hero.png'].flatMap(name => [path.join(cache, appid, name), path.join(cache, `${appid}_${name}`)]);
+  const pattern = new RegExp('^' + kind + '(?:_[a-z]+)?[.](?:jpe?g|png|webp)$', 'i');
+  const name = f => path.basename(f).toLowerCase();
+  const local = files.filter(f => pattern.test(name(f)) && !name(f).includes('_blur'));
+  return local.sort((a, b) => name(a).length - name(b).length || name(a).localeCompare(name(b)))
+    .concat(['jpg', 'png'].map(ext => path.join(cache, appid + '_' + kind + '.' + ext)));
+}
+
+function readArt(files) {
+  for (const file of files) {
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || !stat.size || stat.size > MAX_BYTES) continue;
+      return { mime:MIME[path.extname(file).toLowerCase()], data:fs.readFileSync(file).toString('base64') };
+    } catch { /* Steam can evict a file between listing and reading it. */ }
+  }
+  return null;
 }
 
 /* The client's folder is asked once per service run: findSteam reads the registry through a child process. */
@@ -33,17 +48,20 @@ async function steamRoots(owned, findSteam) {
   return [...new Set(roots.map(root => path.normalize(root).toLowerCase()))].map(key => roots.find(root => path.normalize(root).toLowerCase() === key));
 }
 
-async function steamHero(executable, { appid: known = '', findSteam = require('../core/library.cjs').findSteam } = {}) {
+async function steamHero(executable, { appid: known = '', format = '', findSteam = require('../core/library.cjs').findSteam } = {}) {
   let owned = null;
   try { owned = require('../core/steam-owned.cjs').steamOf(executable); } catch {}
   const appid = String(known || owned?.appid || '');
   if (!/^\d+$/.test(String(appid || ''))) return null;
   for (const root of await steamRoots(owned, findSteam)) {
-    for (const file of heroFiles(root, String(appid))) {
-      let stat;
-      try { stat = fs.statSync(file); } catch { continue; }
-      if (!stat.isFile() || !stat.size || stat.size > MAX_BYTES) continue;
-      return { source: 'steam', mime: MIME[path.extname(file).toLowerCase()] || 'image/jpeg', data: fs.readFileSync(file).toString('base64') };
+    const files = require('../core/library.cjs').steamArtFiles(root, appid);
+    const kinds = format === 'download' ? ['library_header', 'header', 'library_hero']
+      : format === 'lead' ? ['library_hero', 'library_header', 'header'] : ['library_hero'];
+    for (const kind of kinds) {
+      const image = readArt(heroFiles(root, appid, kind, files));
+      if (!image) continue;
+      const logo = format === 'lead' && kind === 'library_hero' && readArt(heroFiles(root, appid, 'logo', files));
+      return { source:'steam', ...image, ...(logo ? { logo } : {}) };
     }
   }
   return null;
@@ -53,7 +71,7 @@ async function steamHero(executable, { appid: known = '', findSteam = require('.
 async function banner(db, root, request, options = {}) {
   const detail = require('./game-detail.cjs');
   const { row, original } = detail.record(db, String(request?.id || ''));
-  return steamHero(row.executable, { ...options, appid: detail.workIdentity(root, row, original).appid });
+  return steamHero(row.executable, { ...options, format: request?.format, appid: detail.workIdentity(root, row, original).appid });
 }
 
 module.exports = { banner, steamHero, heroFiles };

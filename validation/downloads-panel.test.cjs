@@ -120,6 +120,7 @@ test('the hero and the rows: the running game on top with its cover, one stage w
     const d = await window.__m.openDownloads({ api:f.api, locale:'zh', games:() => games, onLaunch:() => {} });
     await window.__until(() => d.querySelectorAll('.dl-task').length === 5, 'five rows');
     const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
+    await window.__until(() => row('g3').querySelector('.dl-thumb img') && row('g2').querySelector('.dl-thumb img'), 'local covers');
     const thumb = id => { const box = row(id).querySelector('.dl-thumb'); return box.querySelector('img')?.getAttribute('src') || 'letter:' + box.textContent; };
     const stage = id => row(id).querySelector('.dl-stage').textContent;
     const hero = d.querySelector('[data-dl-hero]');
@@ -129,7 +130,11 @@ test('the hero and the rows: the running game on top with its cover, one stage w
         graph:!!hero.querySelector('.dl-graph svg'), speed:hero.querySelector('.dl-graph [data-sum="speed"] dd').textContent },
       groups:[...d.querySelectorAll('.dl-group:not([hidden])')].map(g => g.dataset.group + ':' + g.querySelector('h3').firstChild.textContent + ':' + [...g.querySelectorAll('.dl-task')].map(r => r.dataset.id).join('|')),
       sum:[...d.querySelectorAll('.dl-sum > div, .dl-stats > div')].map(x => (x.closest('[data-dl-hero]') ? 'hero:' : 'head:') + x.querySelector('dt').textContent + '=' + x.querySelector('dd').firstChild.textContent),
-      fonts:[...new Set(['h2', 'h3', '.dl-task-hero strong', '.dl-group .dl-task strong', '.dl-stage', '.dl-stats dd', '.dl-thumb span'].map(q => getComputedStyle(d.querySelector(q)).fontFamily))],
+      layout:{ title:!!d.querySelector('h2, .dl-head'), label:d.getAttribute('aria-label'), controls:hero.querySelectorAll('[data-dl-all], [data-dl-close]').length,
+        width:row('g3').querySelector('.dl-thumb').offsetWidth, height:row('g3').querySelector('.dl-thumb').offsetHeight,
+        labelFirst:hero.querySelector('dt').getBoundingClientRect().top < hero.querySelector('dd').getBoundingClientRect().top,
+        statsFirst:hero.querySelector('figcaption').getBoundingClientRect().bottom <= hero.querySelector('.dl-graph svg').getBoundingClientRect().top },
+      fonts:[...new Set(['h3', '.dl-task-hero strong', '.dl-group .dl-task strong', '.dl-stage', '.dl-stats dd', '.dl-thumb span'].map(q => getComputedStyle(d.querySelector(q)).fontFamily))],
       covers:{ g1:thumb('g1').includes('gold') ? 'job' : thumb('g1'), g2:thumb('g2').includes('blue') ? 'library' : thumb('g2'), g3:thumb('g3').includes('red') ? 'library' : thumb('g3'), jp1:thumb('jp1'), b1:thumb('b1') },
       g2:{ stage:stage('g2'), bar:row('g2').querySelector('.dl-bar').getAttribute('aria-valuenow') },
       jp:{ stage:stage('jp1'), moving:row('jp1').querySelector('.dl-bar').dataset.indeterminate },
@@ -149,7 +154,8 @@ test('the hero and the rows: the running game on top with its cover, one stage w
   assert.deepEqual(out.hero, { shown:true, id:'g1', name:'千恋＊万花', kind:'游戏 · senren-ja.7z', stage:'下载中', pct:'25%', line:'1.4 GB / 5.59 GB · 11.9 MB/s · 还剩 6 分钟', bar:'25', graph:true, speed:'11.9 MB/s' },
     'Steam: the running game is the hero — its name, one stage word, a big percentage, how much and how long, the speed graph');
   assert.deepEqual(out.groups, ['active:同时在下载:g2|jp1|b1', 'done:已完成:g3'], 'the other running tasks under the hero, the finished one in its own group');
-  assert.deepEqual(out.sum, ['hero:速度=11.9 MB/s', 'hero:峰值=11.9 MB/s', 'hero:还剩=6 分钟', 'hero:下载位置可用=383.7 GB'], 'Steam: one line under the graph — now, peak, how long, disk');
+  assert.deepEqual(out.sum, ['hero:速度=11.9 MB/s', 'hero:峰值=11.9 MB/s', 'hero:还剩=6 分钟', 'hero:下载位置可用=383.7 GB'], 'Steam: one line above the graph — now, peak, how long, disk');
+  assert.deepEqual(out.layout, { title:false, label:'下载', controls:1, width:184, height:86, labelFirst:true, statsFirst:true }, 'no repeated heading, no duplicate batch controls in the band, labels and values over the graph, large landscape art');
   assert.deepEqual(out.fonts, ['"Test Sans"'], 'every word on the page in the top bar\'s sans, no serif');
   assert.deepEqual(out.covers, { g1:'job', g2:'library', g3:'library', jp1:'letter:喫', b1:'letter:無' }, 'the library cover by game or title, the picked work\'s cover, else the first letter');
   assert.deepEqual(out.g2, { stage:'解压中 2/3', bar:'33' }, 'the bar measures this stage (the volumes), not the download');
@@ -204,7 +210,7 @@ test('groups and controls: 需要你处理 under the hero, the queue in the orde
     const buttons = [...d.querySelectorAll('.dl-task-actions button:not(.dl-play)')];
     r.buttons = { sizes:[...new Set(buttons.map(b => Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)))], named:buttons.every(b => b.getAttribute('aria-label') && b.dataset.tip),
       tip:getComputedStyle(row('run').querySelector('[data-op="pause"]'), '::after').content, play:row('ok').querySelector('.dl-play')?.textContent };
-    const sent = () => f.calls.filter(c => c[0] !== 'jp_fetch_status' && c[1] !== 'state' && c[0] !== 'novel_downloads').map(c => { const q = JSON.parse(c[2]); return c[0] === 'remote_game_open_directory' ? 'folder:' + q.id : [q.operation, q.id, q.to, q.directory].filter(Boolean).join(':'); });
+    const sent = () => f.calls.filter(c => c[0] !== 'jp_fetch_status' && c[0] !== 'detail_banner' && c[1] !== 'state' && c[0] !== 'novel_downloads').map(c => { const q = JSON.parse(c[2]); return c[0] === 'remote_game_open_directory' ? 'folder:' + q.id : [q.operation, q.id, q.to, q.directory].filter(Boolean).join(':'); });
     const press = async (id, op) => {
       const before = sent().length, direct = row(id).querySelector('.dl-task-actions [data-op="' + op + '"]');
       if (direct) direct.click(); else (await menu(id)).querySelector('[data-menu="' + op + '"]').click();
@@ -325,4 +331,69 @@ test('review fixes: no dead Play where the opener cannot start a game, cancellin
   assert.equal(out.opened, 'game-ok');
   assert.deepEqual(out.resumeAll, ['resume:a', 'resume:b', 'resume:c'], 'resume all starts the oldest first, as the queue would');
   assert.deepEqual(out.cancelBook, ['cancel:bk', 'remove:bk'], 'a running book download is cancelled before it leaves the list');
+});
+
+test('only an identified work supplies art, never a sequel or an ambiguous title', { skip:!edge }, async t => {
+  const browser = await page(t);
+  const out = JSON.parse(await browser.evaluate(`(() => {
+    const games=[{ id:'a', title:'Orbit', cover:'first' }, { id:'b', title:'Orbit II', cover:'second' }];
+    const pick = (title,gameId) => window.__m.coverFor({ title,gameId,cover:'source' },games);
+    const exact=pick('Orbit II.zip'), other=pick('Orbit III.zip');
+    games.push({ id:'c', title:'Orbit', cover:'other' });
+    return JSON.stringify([exact,other,pick('Orbit'),pick('Orbit','c')]);
+  })()`));
+  assert.deepEqual(out,['second','source','source','other']);
+});
+
+test('a paused download keeps its artwork, position, history and one resume action without refetching', { skip:!edge }, async t => {
+  const browser = await page(t);
+  const out = JSON.parse(await browser.evaluate(`(async () => {
+    const job = { id:'a', gameId:'one', name:'One.zip', status:'downloading', received:35, total:100, speed:5000 };
+    const fake = window.__fake({ jobs:[job] }), calls = [];
+    const canvas = document.createElement('canvas'), png = { mime:'image/png', data:canvas.toDataURL().split(',')[1] };
+    const api = async (a, q) => {
+      if (a !== 'detail_banner') return fake.api(a, q);
+      calls.push(q); return { ...png, logo:png };
+    };
+    const hub = window.__m.createTaskHub(api), d = await window.__m.openDownloads({ api, hub });
+    const band = d.querySelector('[data-dl-hero]');
+    await window.__until(() => band.querySelector('.dl-logo')?.naturalWidth, 'logo');
+    const row = band.querySelector('.dl-task'), graph = band.querySelector('svg.dl-graph, .dl-graph svg');
+    const bars = band.querySelector('.dl-graph-bars').getAttribute('d');
+    job.status = 'paused';
+    await hub.refresh(); await hub.refresh();
+    const rect = q => band.querySelector(q).getBoundingClientRect();
+    return JSON.stringify({ calls, retained:row === band.querySelector('.dl-task') && !!row.querySelector('.dl-logo'),
+      once:d.querySelectorAll('.dl-task').length, visible:[...band.querySelectorAll('[data-op]')].map(b => b.dataset.op),
+      pct:row.querySelector('.dl-pct').textContent, stage:row.querySelector('.dl-stage').textContent,
+      graph:!!bars && band.querySelector('.dl-graph-bars').getAttribute('d') === bars,
+      columns:rect('.dl-thumb').left < graph.getBoundingClientRect().left && graph.getBoundingClientRect().right <= rect('.dl-bar').left,
+      clear:d.querySelector('[data-dl-all="resume"]').hidden && d.querySelector('[data-dl-all="pause"]').hidden });
+  })()`));
+  assert.deepEqual(out, { calls:[{ id:'one', format:'lead' }], retained:true, once:1, visible:['resume','more'],
+    pct:'35%', stage:'已暂停', graph:true, columns:true, clear:true });
+});
+
+test('a portrait without a header follows detail near either edge, preserving the original cover', { skip:!edge }, async t => {
+  const browser = await page(t);
+  const results = JSON.parse(await browser.evaluate(`(async () => {
+    document.body.replaceChildren();
+    const result = [];
+    for (const offset of [20, 280]) {
+      const canvas = document.createElement('canvas'); canvas.width=200; canvas.height=400;
+      const ctx=canvas.getContext('2d'); ctx.fillStyle='#20242b'; ctx.fillRect(0,0,200,400);
+      ctx.fillStyle='#ffc193';
+      for (let y=0;y<90;y+=8) for (let x=36;x<164;x+=8) ctx.fillRect(x,y+offset,5,5);
+      const src=canvas.toDataURL(), row=window.__m.progressRow({ id:'portrait', title:'Portrait', state:'paused', kind:'game', step:'download', cover:src });
+      document.body.append(row);
+      const image=row.querySelector('.dl-thumb img');
+      image.loading='eager'; await image.decode();
+      await window.__until(() => image.style.objectPosition, 'cover with automatic framing');
+      result.push([image.src===src,parseFloat(image.style.objectPosition.split(' ')[1])]);
+      row.remove();
+    }
+    return JSON.stringify(result);
+  })()`));
+  assert.ok(results.every(([original, y]) => original && Number.isFinite(y)), JSON.stringify(results));
+  assert.ok(results[0][1] < 30 && results[1][1] > 70, JSON.stringify(results));
 });
