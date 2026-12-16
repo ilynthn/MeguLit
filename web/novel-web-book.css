@@ -83,8 +83,10 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb[data-view="doc"] .nwb-page-blank { visibility: hidden; }
 
 /* 插图整页 */
-.nwb-plate { display: grid; place-items: center; }
-.nwb-plate img { max-width: calc(100% - 28px); max-height: calc(100% - 28px); object-fit: contain; cursor: zoom-in; box-shadow: 0 2px 12px rgba(0, 0, 0, .18); }
+.nwb-plate { display: grid; place-items: center; isolation: isolate; }
+.nwb-plate img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; cursor: zoom-in; }
+/* 纸色和纸纹透过插画的白底，页脊阴影与正文连续。深色纸保留原图亮度。 */
+.nwb:not([data-dark="on"]) .nwb-plate img { mix-blend-mode: multiply; }
 .nwb-plate[data-half] img { position: absolute; top: 0; height: 100%; width: 200%; max-width: none; max-height: none; box-shadow: none; }
 .nwb-plate[data-half="a"] img { left: 0; }
 .nwb-plate[data-half="b"] img { left: -100%; }
