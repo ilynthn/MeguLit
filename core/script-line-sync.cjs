@@ -330,7 +330,9 @@ class ScriptLineSync {
         const source=lines.find(line=>line!==names[0]);
         const speaker=names[0];
         const named=!literal?.length && this.namedRepeat(source,speaker);
-        if (named) return {source,labels:[],named};
+        // Only script reading can select a recording by name. Ordinary
+        // matching still knows who spoke, but has no confirmed row or cue.
+        if (named) return speakersOnly ? {source,labels:[],conflict:speaker} : {source,labels:[],named};
         if (this.conflictingTake(source,speaker,literal?.length?text:source))
           return {source,labels:[],conflict:speaker};
       }
