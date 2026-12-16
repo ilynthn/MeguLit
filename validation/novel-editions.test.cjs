@@ -375,3 +375,13 @@ test('中文独有的段落不影响整章完整性，也不进入译文', async
   assert.deepEqual(page.sentences, { '0:0': chinese[0], '1:0': chinese[3] });
   assert.equal(page.perfect, true);
 });
+
+test('同作者、同类型的明确分卷 PDF 按卷次收纳，保留每卷独立条目，不混排小说漫画', () => {
+  const {collections,groups}=require('../services/novel/editions.cjs');
+  const rows=['comic','novel'].flatMap(kind=>[3,1,2].map(n=>({id:kind+n,title:'遠い星 第'+n+'巻',format:'pdf',author:'星野',classification:{kind}})));
+  const stacks=collections(rows,new Map(rows.map(row=>[row.id,row])));
+  assert.deepEqual(stacks.map(s=>s.books),[['comic1','comic2','comic3'],['novel1','novel2','novel3']]);
+  assert.equal(groups(rows).length,6);
+  const ambiguous=[...rows.slice(0,3),{...rows[0],id:'copy'}];
+  assert.deepEqual(collections(ambiguous,new Map()),[]);
+});

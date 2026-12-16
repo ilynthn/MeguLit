@@ -36,7 +36,7 @@ function ordinal(value) {
 const special = /合本|全集|全\s*[零〇一二三四五六七八九十\d]+\s*[巻卷册冊]|套装|套裝|合订|合訂|合集|総集編|總集編|短編集|短篇集|外伝|外傳|外传|番外|前日譚|後日譚|特別編|特别篇|特別篇|アンソロジー|omnibus|anthology|box\s*set/iu;
 const range = /(?:第|vol\.?|(?<=[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]))\s*\d+\s*[-–〜～~]\s*\d+\s*[巻卷册冊]?$|(?:[巻卷册冊]|vol\.?)\s*\d+\s*[-–〜～~]\s*\d+/iu;
 
-function label(value) {
+function label(value, { explicitOnly = false } = {}) {
   const raw = String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
   const decoration = raw.replace(/\.(?:epub|pdf|txt)$/iu, '')
     .replace(/(?:\s*[([](?:電子書籍版|電子版|电子版|電子書籍|文庫版|精校版?|校对版|簡體中文版?|简体中文版?|繁體中文版?|繁体中文版?|中文版|日文版|日语版|日本語版|EPUB|PDF)\s*[)\]])+$/iu, '')
@@ -57,7 +57,7 @@ function label(value) {
   }
   const explicit = /^(.*?)(?:[ (]*(?:第|vol(?:ume)?\.?|[巻卷])\s*([零〇一二两兩三四五六七八九十百\d]+(?:\.\d+)?)\s*[巻卷册冊]?|[ (]*(\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百]+)\s*[巻卷册冊])\)?$/iu.exec(base);
   const simple = titleParts(base);
-  const numbered = explicit?.[1].trim() ? ordinal(explicit[2] || explicit[3]) : simple.volume != null && simple.volume <= 200 ? simple.volume : null;
+  const numbered = explicit?.[1].trim() ? ordinal(explicit[2] || explicit[3]) : !explicitOnly && simple.volume != null && simple.volume <= 200 ? simple.volume : null;
   base = explicit?.[1].trim() || (numbered != null ? simple.base : base);
   return { name: base, title, key: key(base), full: key(title), raw: decoration.toLowerCase(),
     volume: numbered ?? seriesVolume, seriesName, seriesVolume, part, compound };
@@ -197,20 +197,24 @@ function collections(books, metadata) {
   const candidates = new Map();
   for (const book of books) {
     const record = metadata.get(book.id);
-    if (book.format === 'pdf' || record?.format === 'pdf') continue;
-    const identity = label(record ? canonicalTitle(record) : book.title);
+    const pdf = book.format === 'pdf' || record?.format === 'pdf';
+    // PDF 的版本仍各自独立。只有分类和卷次明确时才叠放，裸数字可能是年份。
+    const kind = book.classification?.kind;
+    if (pdf && !['comic', 'novel'].includes(kind)) continue;
+    const identity = label(record ? canonicalTitle(record) : book.title, { explicitOnly: pdf });
     const author = authorKey(book.author || record?.author);
     if (!author || identity.compound || identity.part) continue;
     const series = record?.series || {};
     const title = series.title || identity.name;
     const volume = series.position ?? identity.volume;
     if (!title || volume == null || !Number.isFinite(volume)) continue;
-    const seriesKey = [author, key(title)].join(':');
+    const seriesKey = (pdf ? 'pdf:' + kind + ':' : '') + [author, key(title)].join(':');
     if (!candidates.has(seriesKey)) candidates.set(seriesKey, { title, entries: [] });
     candidates.get(seriesKey).entries.push({ id: book.id, volume });
   }
   return [...candidates].flatMap(([identity, value]) => {
-    if (new Set(value.entries.map(entry => entry.volume)).size < 2) return [];
+    const count = new Set(value.entries.map(entry => entry.volume)).size;
+    if (count < 2 || (identity.startsWith('pdf:') && count !== value.entries.length)) return [];
     const id = 'collection-' + createHash('sha256').update(identity).digest('hex').slice(0, 16);
     return [{ id, title: value.title, books: value.entries.sort((a, b) => a.volume - b.volume).map(entry => entry.id) }];
   });
