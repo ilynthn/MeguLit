@@ -81,7 +81,7 @@ dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 .dl-task-hero .dl-thumb { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .dl-task-hero .dl-thumb:has(.dl-logo) + .dl-task-main .dl-task-head:not(:focus-within) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .dl-task-hero .dl-thumb .dl-logo { position: absolute; inset: 16% auto auto 6%; width: 44%; height: 68%; object-fit: contain; }
-.dl-task-hero .dl-thumb span { font-size: 96px; opacity: .5; }
+.dl-task-hero .dl-thumb span { font-size: 32px; max-width: 72%; justify-self: start; padding-left: 24px; text-align: left; }
 .dl-task-hero .dl-task-main { grid-area: main; }
 .dl-task-hero .dl-task-kind { display: none; }
 .dl-task-hero .dl-task-title strong { font: 600 17px/24px var(--dl-sans); }
@@ -129,10 +129,11 @@ dialog.dl-panel .dl-task-hero .dl-op-icon:is([data-op="pause"], [data-op="resume
   background: linear-gradient(145deg, hsl(var(--dl-h, 350) 42% 34%), hsl(calc(var(--dl-h, 350) + 28) 46% 18%)); color: rgb(255 255 255 / .9); }
 /* Keep a useful default for images that do not permit local pixel reads. */
 .dl-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
-.dl-thumb .dl-fill { position: absolute; inset: 0; filter: blur(12px) brightness(.7); transform: scale(1.2); }
-.dl-thumb .dl-portrait { position: absolute; height: 100%; width: auto; aspect-ratio: 1; mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent); }
-.dl-task-hero .dl-portrait { left: 12%; max-width: 76%; }
-.dl-thumb span { font: 600 40px/1 var(--dl-sans); }
+.dl-thumb:has(> span) { background: radial-gradient(ellipse at 85% 120%, hsl(calc(var(--dl-h) + 42) 54% 46%), transparent 74%),
+  linear-gradient(125deg,hsl(var(--dl-h) 36% 14%),hsl(var(--dl-h) 38% 28%)); }
+.dl-thumb span { font: 600 17px/1.25 var(--dl-sans); text-align: center; padding: 0 8px; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-width: 800px) { .dl-group .dl-thumb span { font-size: 12px; } }
 .dl-task-main { min-width: 0; }
 .dl-task-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .dl-task-title { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

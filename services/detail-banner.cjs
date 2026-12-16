@@ -67,11 +67,56 @@ async function steamHero(executable, { appid: known = '', format = '', findSteam
   return null;
 }
 
-/* detail_banner {id}: a game's Steam hero, or null when there is none on this PC. */
+/* A queue may precede installation. Match exact built-in titles locally. Neither archive
+   names nor paths leave the service. Only public IDs go to the existing artwork sources. */
+function seedIdentity(title) {
+  const key = String(title || '').normalize('NFKC').trim().toLowerCase();
+  if (!key || key.length > 240) return null;
+  const matches = require('../core/profiles/seed.cjs').seeds().games.filter(g =>
+    g.match?.titles?.some(t => t.normalize('NFKC').trim().toLowerCase() === key));
+  return matches.length === 1 ? { appid:matches[0].prints?.steam, vndbId:matches[0].prints?.vndb } : null;
+}
+
+async function storeHeader(appid, fetcher) {
+  const url = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/' + appid + '/header.jpg';
+  const r = await fetcher(url, { redirect:'error', signal:AbortSignal.timeout(4500) });
+  if (!r.ok || !r.body || Number(r.headers.get('content-length')) > MAX_BYTES) { await r.body?.cancel(); return null; }
+  const chunks = [];
+  let total = 0;
+  for await (const part of r.body) {
+    total += part.length;
+    if (total > MAX_BYTES) return null;
+    chunks.push(part);
+  }
+  const bytes = Buffer.concat(chunks);
+  return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+    ? { source:'steam', mime:'image/jpeg', data:bytes.toString('base64') } : null;
+}
+
 async function banner(db, root, request, options = {}) {
   const detail = require('./game-detail.cjs');
-  const { row, original } = detail.record(db, String(request?.id || ''));
-  return steamHero(row.executable, { ...options, format: request?.format, appid: detail.workIdentity(root, row, original).appid });
+  const { format, id, title } = request || {};
+  const download = format === 'download' || format === 'lead';
+  let identity, executable = '';
+  if (id || !download) {
+    const { row, original } = detail.record(db, String(id || ''));
+    identity = detail.workIdentity(root, row, original);
+    executable = row.executable;
+    if (download && identity.rejectLegacy) identity = { vndbId:identity.vndbId };
+  } else identity = seedIdentity(title);
+  if (!identity) return null;
+  let { appid, vndbId } = identity;
+  if (!download) return steamHero(executable, { ...options, format, appid });
+  try {
+    if (!appid && /^v?\d+$/.test(vndbId)) {
+      const releases = options.releases || require('./game-enrichment.cjs').vndbReleases;
+      const work = await releases({ vnid:vndbId }, options.fetch, { timeoutMs:3500 });
+      const ids = new Set(work?.releases.filter(r => r.official && !r.patch).map(r => r.ext?.steam).filter(Boolean));
+      if (ids.size === 1) [appid] = ids;
+    }
+    if (!/^\d+$/.test(appid)) return null;
+    return await steamHero(executable, { ...options, format, appid }) || await storeHeader(appid, options.fetch || globalThis.fetch);
+  } catch { return null; }
 }
 
 module.exports = { banner, steamHero, heroFiles };

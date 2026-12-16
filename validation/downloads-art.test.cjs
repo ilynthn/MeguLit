@@ -31,3 +31,26 @@ test('download art prefers a local capsule for rows and a separate logo on the w
   assert.equal(row.logo,undefined);
   assert.equal((await read()).logo,undefined);
 });
+
+test('uninstalled downloads resolve a unique built-in title locally and a known work via its official release', async t => {
+  const { banner } = require('../services/detail-banner.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-art-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const folder = path.join(root,'appcache','librarycache','412830');
+  fs.mkdirSync(folder,{recursive:true});
+  fs.writeFileSync(path.join(folder,'header.jpg'),'local');
+  const urls = [], opts = {findSteam:async()=>root,
+    releases:async ({vnid}) => vnid==='v4' ? { releases:[{official:true,ext:{steam:'324160'}}] } : null,
+    fetch:async url=>{urls.push(url);return new Response(Uint8Array.of(255,216,255,1),{headers:{'content-type':'image/jpeg'}})} };
+  const db={prepare:()=>({get:()=>({title:'Other', executable:'',original:JSON.stringify({vndbManual:'v4'})})})};
+  const art=await banner(null,root,{title:'STEINS;GATE',format:'download'},opts);
+  assert.equal(Buffer.from(art.data,'base64').toString(),'local');
+  assert.equal(await banner(null,root,{title:'STEINS;GATE special edition',format:'download'},opts),null);
+  assert.equal(urls.length,0);
+  const remote=await banner(db,root,{id:'work',format:'download'},opts);
+  assert.equal(remote.mime,'image/jpeg');
+  assert.deepEqual(urls,['https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/324160/header.jpg']);
+  assert.equal(await banner(db,root,{id:'work',format:'download'},{...opts,releases:async()=>({releases:['123','456'].map(steam=>({official:true,ext:{steam}}))})}),null);
+  assert.equal(await banner(db,root,{id:'work'},opts),null);
+  assert.equal(urls.length,1);
+});

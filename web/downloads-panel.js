@@ -106,7 +106,7 @@ export function summarize(tasks) {
 /* the name a person knows: the work they picked, else the file name without its archive ending */
 export const taskName = task => task.work || String(task.title || '').replace(/\.(7z|zip|rar|tar|gz|iso)(\.\d+)?$/i, '') || task.title || '';
 /* the work's cover, from the library's own covers: the game it became, else a game whose title is the same work; only then the
-   cover the site showed when it was picked. Nothing found: the row draws the first letter instead. */
+   cover the site showed when it was picked. Missing images use a typographic landscape. */
 const norm = value => String(value || '').toLowerCase().replace(/\.(7z|zip|rar|tar|gz|iso)(\.\d+)?$/i, '').replace(/[\s\-_~〜・:：;；!！?？「」『』()（）[\]【】.,，。'"＊*]/g, '');
 function indexCovers(games) {
   const ids = new Map(), names = new Map();
@@ -203,8 +203,6 @@ const OP_ICON = { pause:'M9 6.5v11M15 6.5v11', resume:'M8.5 5.8v12.4L18.5 12z', 
 const MORE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>';
 const usable = (task, on) => op => !!op && !!on[op] && (!GAME_ONLY.has(op) || task.kind === 'game') && (op !== 'launch' || !!task.gameId) && (op !== 'openWork' || !!task.gameId);
 
-/* the first letter of the work on a warm tile, for a work the library has no cover of */
-const initial = title => ([...String(title || '').replace(/^[\s[(（【「『〈《]+/, '').trim()][0] || '·').toUpperCase();
 const hue = title => [...String(title || '')].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % 64;
 const paintings = new WeakMap();
 function paintThumb(box, task, cover, art, id, lead = false) {
@@ -216,28 +214,23 @@ function paintThumb(box, task, cover, art, id, lead = false) {
     box.replaceChildren();
     box.style.setProperty('--dl-h', String(340 + hue(name)));
     if (!source) {
-      const letter = document.createElement('span');
-      letter.textContent = initial(name); box.append(letter); return;
+      const label = document.createElement('span');
+      label.textContent = name; box.append(label); return;
     }
     const image = new Image();
     image.loading = lead ? 'eager' : 'lazy'; image.decoding = 'async';
     image.onload = () => {
       if (image.parentNode !== box) return;
-      if (image.naturalWidth >= image.naturalHeight) return positionCover(image, lead ? 640 : 184, lead ? 208 : 86);
-      // Extend the sides with the same cover as the library. Keep a nearly square crop in focus.
-      const fill = image.cloneNode();
-      fill.className = 'dl-fill'; image.className = 'dl-portrait';
-      box.prepend(fill);
-      positionCover(image, 1, 1);
+      positionCover(image, lead ? 640 : 184, lead ? 208 : 86);
     };
     image.onerror = () => { if (image.parentNode === box) fallback(''); };
     image.alt = ''; image.src = source; box.append(image);
   }
-  if (!id || !art) return fallback();
-  box.replaceChildren();
-  art(id, lead ? 'lead' : 'download').then(asset => {
+  fallback();
+  if (task.kind !== 'game' || !art || (!id && !name)) return;
+  art(id, lead ? 'lead' : 'download', name).then(asset => {
     if (paintings.get(box) !== current || !box.isConnected) return;
-    if (!asset?.src) return fallback();
+    if (!asset?.src) return;
     const wide = new Image();
     wide.alt = '';
     wide.onerror = () => { if (paintings.get(box) === current) fallback(); };
@@ -498,7 +491,7 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     const t = row.task, lead = row.classList.contains('dl-task-hero'), game = match(t);
     const id = t.kind === 'game' && (t.gameId || game?.id);
     const box = row.querySelector('.dl-thumb');
-    if (id && !lead && !near.has(row)) {
+    if (t.kind === 'game' && !lead && !near.has(row)) {
       visible.observe(row);
       if (paintings.has(box)) { paintings.delete(box); box.replaceChildren(); }
       return;
