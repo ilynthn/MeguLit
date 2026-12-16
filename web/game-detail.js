@@ -20,7 +20,7 @@ import {workTags} from './library-filters.js';
 import {mountEngineOptions} from './game-engine-options.js';
 import {mountLaunchMenu,mountLaunchSettings} from './launch-options.js';
 import {openEngineCard,engineWikiWords} from './engine-wiki.js';
-import {detailHeadHTML,detailStickyHTML,detailTabsHTML,bindDetailHead} from './detail-head.js';
+import {placeWorkPanel,detailHeadHTML,detailStickyHTML,detailTabsHTML,bindDetailHead} from './detail-head.js';
 import {activityHTML,mountActivity} from './detail-activity.js';
 /* the work's Chinese title for the line under its name: a name with Han characters and no kana, other than the title */
 const chineseNameOf=(names,title)=>(Array.isArray(names)?names:[]).map(name=>String(name||'').trim()).find(name=>name&&name!==title&&/\p{Script=Han}/u.test(name)&&!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name))||'';
@@ -58,19 +58,22 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   if(!isCurrent())return;const game=data.game,info=data.info,embed=embedStatus(game,locale),hook=embed.label;
  /* 2026-12-14 the shared head (detail-head.js): banner, flip cover, title, one action bar, the compact bar */
  const hw=headWords[locale]||headWords.zh,cnName=chineseNameOf([...(info.names||[]),...(game.aliases||[])],game.title),zeroLabel=w.zeroAction||zeroLatencyLabel(locale);
- const launchPrimary={label:w.launch,at:'',last:game.lastPlayedAt?{label:w.last,value:relativeTime(game.lastPlayedAt)}:null,className:'detail-launch',attrs:{'data-play':game.id},disabled:!game.available};
- const launchMenu=`${localeToggleHTML(locale,game.localeMode)}<div class="dh-sep" role="separator"></div><button type="button" class="detail-tool" data-jp-restore aria-haspopup="dialog" title="${originalLabel(locale)}">${w.japanese}</button><button type="button" class="detail-tool" data-language aria-haspopup="dialog">${zeroLabel}</button>`;
+ const inLibrary=!!main.closest?.('.lm-detail'),relocate=inLibrary&&!game.available&&typeof onEdit==='function';
+ const locateLabel=({zh:'重新定位',ja:'場所を指定',en:'Locate game'})[locale];
+ const launchPrimary={label:relocate?locateLabel:w.launch,at:'',last:game.lastPlayedAt?{label:w.last,value:relativeTime(game.lastPlayedAt)}:null,className:'detail-launch',attrs:relocate?{'data-relocate':true,title:w.missing,'aria-label':locateLabel+' · '+w.missing}:{'data-play':game.id},disabled:!game.available&&!relocate};
+ const launchMenu=localeToggleHTML(locale,game.localeMode);
+ const rawLabel=({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale]||'Switch to Japanese';
  const headSettings=`<button type="button" data-edit>${icon('edit')}${w.edit}</button>`;
  const headCover=`<div class="detail-cover tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false"><div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front">${cover(game)}<i class="tv-foil"></i><i class="tv-glare"></i></div><div class="dtv-side dtv-back" aria-hidden="true"><div class="dtv-back-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div></div></div>`;
- const devLine=info.developer?(Array.isArray(info.developer)?info.developer.join(' / '):String(info.developer)):'',engineName=game.engine&&devLine.toLowerCase().includes(String(game.engine).toLowerCase())?'':game.engine||(devLine?'':'—'),headEyebrow=`${devLine?`<span class="dh-dev">${esc(devLine)}</span>`:''}<span class="detail-engine">${engineName?esc(engineName)+' ':''}<span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">· ${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-label="${esc(zeroLatencyLabel(locale)+'. '+zeroActivityLabel(locale))}" aria-haspopup="dialog"><span aria-hidden="true" class="detail-zero-dot"></span><span data-zero-label>${esc(zeroLatencyLabel(locale))}</span></button>`;
+ const devLine=info.developer?(Array.isArray(info.developer)?info.developer.join(' / '):String(info.developer)):'',engineName=game.engine&&devLine.toLowerCase().includes(String(game.engine).toLowerCase())?'':game.engine||(devLine?'':'—'),headEyebrow=inLibrary?`<span class="detail-engine"><span>${esc(game.engine||w.engine)}</span><span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-haspopup="dialog"><span>${esc(zeroLatencyLabel(locale))}</span><span data-zero-label>—</span></button>`:`${devLine?`<span class="dh-dev">${esc(devLine)}</span>`:''}<span class="detail-engine">${engineName?esc(engineName)+' ':''}<span class="embed-status embed-${embed.kind}" aria-describedby="embed-pop" tabindex="0">· ${esc(hook)}</span></span><button type="button" class="detail-zero-indicator" data-zero-indicator title="${esc(zeroActivityLabel(locale))}" aria-label="${esc(zeroLatencyLabel(locale)+'. '+zeroActivityLabel(locale))}" aria-haspopup="dialog"><span aria-hidden="true" class="detail-zero-dot"></span><span data-zero-label>${esc(zeroLatencyLabel(locale))}</span></button>`;
  const headStats=[[w.reading,durHTML(game.readingSeconds,locale,true)],[w.characters,number(game.characters)],[w.words,number(game.learnedWords||0)],[w.sessions,number(data.counts.sessions)]].map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join('');
- const headNotes=`${game.available?(launchReason(data.launchIssue,locale)?`<p class="settings-help detail-warn" role="status" title="${esc(launchReason(data.launchIssue,locale))}">${icon('alert','detail-warn-icon')}<span>${esc(launchShort(data.launchIssue,locale))}${launchRestorable(data.launchIssue)?` <a href="#" role="button" class="detail-warn-link" data-warn-restore>${originalLabel(locale)}</a>`:''}</span></p>`:''):`<p class="settings-help" role="status">${({zh:"游戏已删除或移动，请重新安装或选择启动程序",ja:"ゲームが削除または移動されました",en:"Game deleted or moved. Reinstall it or choose its executable."})[locale]}</p>`}<small class="detail-locale-error" role="status"></small><p class="xp-work-line" data-xp-work hidden></p>${['unsupported','unknown'].includes(embed.kind)?`<p class="detail-adapt" data-detail-adapt><span>${esc(w.adaptLine)}</span><span aria-hidden="true"> · </span><button type="button" class="detail-adapt-ask" data-adapt-request>${esc(w.adaptAsk)}</button></p>`:''}`;
+ const headNotes=`${relocate?'':game.available?(launchReason(data.launchIssue,locale)?`<p class="settings-help detail-warn" role="status" title="${esc(launchReason(data.launchIssue,locale))}">${icon('alert','detail-warn-icon')}<span>${esc(launchShort(data.launchIssue,locale))}${launchRestorable(data.launchIssue)?` <a href="#" role="button" class="detail-warn-link" data-warn-restore>${originalLabel(locale)}</a>`:''}</span></p>`:''):`<p class="settings-help" role="status">${({zh:"游戏已删除或移动，请重新安装或选择启动程序",ja:"ゲームが削除または移動されました",en:"Game deleted or moved. Reinstall it or choose its executable."})[locale]}</p>`}<small class="detail-locale-error" role="status"></small><p class="xp-work-line" data-xp-work hidden></p>${['unsupported','unknown'].includes(embed.kind)?`<p class="detail-adapt" data-detail-adapt><span>${esc(w.adaptLine)}</span><span aria-hidden="true"> · </span><button type="button" class="detail-adapt-ask" data-adapt-request>${esc(w.adaptAsk)}</button></p>`:''}`;
  /* 作品资料 opens first, for every work (2026-12-16, owner: 「动态不要优先于作品资料啊」); a tab asked for by name (a link into 关联单词…) opens that */
  const firstTab=['activity','overview','sessions','words','sentences','archive','memories','flowchart'].includes(startTab)?startTab:'overview';activeTab=firstTab;
- main.innerHTML=`<div class="dtv-bg" aria-hidden="true" style="--dtv-cover:${game.cover?`url(&quot;${esc(game.cover)}&quot;)`:'none'}"><i class="dtv-glyph">${esc([...String(game.title||'')].find(c=>/[一-鿿぀-ヿ]/.test(c))||String(game.title||' ').trim().charAt(0).toUpperCase())}</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>${detailStickyHTML({esc,locale,title:game.title,thumb:game.cover||'',primary:launchPrimary,launchMenu,settings:headSettings})}${detailHeadHTML({esc,locale,kind:'game',cover:headCover,coverRatio:'3 / 4',eyebrow:headEyebrow,title:game.title,sub:esc(cnName),tags:`<div class="detail-work" data-work-tags>${workTagsHTML(game.work,data.workLabels,locale,esc)}</div>`,notes:headNotes+'<div class="dh-guide" data-dh-guide aria-live="polite" hidden></div>',primary:launchPrimary,launchMenu,secondary:[{label:zeroLabel,className:'detail-tool',attrs:{'data-language':true,'aria-haspopup':'dialog'}}],stats:{html:headStats,className:'dh-game-stats'},settings:headSettings})}<p class="settings-help detail-warn" data-hook-permission role="status" hidden></p>${detailTabsHTML({esc,current:firstTab,tabs:['overview','activity','sessions','words','sentences','archive','memories','flowchart'].map(id=>({id,label:w[id]}))})}<div class="game-detail-content"></div>`;
+ main.innerHTML=`<div class="dtv-bg" aria-hidden="true" style="--dtv-cover:${game.cover?`url(&quot;${esc(game.cover)}&quot;)`:'none'}"><i class="dtv-glyph">${esc([...String(game.title||'')].find(c=>/[一-鿿぀-ヿ]/.test(c))||String(game.title||' ').trim().charAt(0).toUpperCase())}</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>${detailStickyHTML({esc,locale,title:game.title,thumb:game.cover||'',primary:launchPrimary,launchMenu,settings:headSettings})}${detailHeadHTML({esc,locale,kind:'game',cover:headCover,coverRatio:'3 / 4',eyebrow:headEyebrow,title:game.title,sub:esc(cnName),tags:`<div class="detail-work" data-work-tags>${workTagsHTML(game.work,data.workLabels,locale,esc)}</div>`,notes:headNotes+'<div class="dh-guide" data-dh-guide aria-live="polite" hidden></div>',primary:launchPrimary,launchMenu,secondary:[{label:zeroLabel,className:'detail-tool',attrs:{'data-language':true,'aria-haspopup':'dialog'}},{label:rawLabel,className:'detail-tool',attrs:{'data-jp-restore':true,'aria-haspopup':'dialog',title:originalLabel(locale)}}],stats:{html:headStats,className:'dh-game-stats'},settings:headSettings})}<p class="settings-help detail-warn" data-hook-permission role="status" hidden></p>${detailTabsHTML({esc,current:firstTab,tabs:['overview','activity','sessions','words','sentences','archive','memories','flowchart'].map(id=>({id,label:w[id]}))})}<div class="game-detail-content"></div>`;
   attachEmbedPopover(main.querySelector('.embed-status'),embed,esc);
   /* 2026-12-12 the experience this game has brought (services/xp.cjs workXp: its reading, lookups and finish) */
-  {const slot=main.querySelector('[data-xp-work]');if(slot)Promise.all([import('./xp.js'),api('xp_works',{works:['game:'+game.id]})]).then(([m,r])=>{if(!slot.isConnected||!(isCurrent?.()??true))return;const n=Number(r?.['game:'+game.id])||0;if(n>0){slot.innerHTML=m.xpWorkHTML(n,{locale,esc,kind:'game'});slot.hidden=false;}}).catch(()=>{});}
+  {const slot=main.querySelector('[data-xp-work]');if(slot)Promise.all([import('./xp.js'),api('xp_works',{works:['game:'+game.id]})]).then(([m,r])=>{if(!(isCurrent?.()??true))return;const n=Number(r?.['game:'+game.id])||0;if(n>0){slot.innerHTML=m.xpWorkHTML(n,{locale,esc,kind:'game'});slot.hidden=false;}}).catch(()=>{});}
   const permissionWarning=main.querySelector('[data-hook-permission]');
   let permissionRequest=0;
   async function refreshHookPermission(){
@@ -84,7 +87,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   window.addEventListener('megulit:hook-permission',refreshHookPermission);refreshHookPermission();
   {const holo=main.querySelector('.detail-cover.tv-holo');if(holo){cardify(holo);flipCard(holo,{api,id,esc,game,locale});}}
  /* 2026-11-21 首位玩家 card (first player of an exe the engine reads, nobody has calibrated); asks the service once, never blocks */const firstPlayer=mountFirstPlayer({host:main.querySelector('.dh'),id,api,locale,esc,isCurrent,placement:'aside'});
- /* 2026-11-21 the developer line under the title: logo, name, a small panel with VNDB's introduction and links */const devCard=mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent});
+ /* 2026-11-21 the developer line under the title: logo, name, a small panel with VNDB's introduction and links */const devCard=mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent,library:inLibrary,developer:devLine});
  const led=main.querySelector('[data-zero-indicator]');
  let activity,activityRequest=0,discovery,disposed=false;
  function paintActivity(value){
@@ -94,7 +97,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   led.dataset.active=String(active);led.title=label;
   led.setAttribute('aria-label',zeroLatencyLabel(locale)+'. '+label);
   const short=({zh:['已开启','未开启'],en:['On','Off'],ja:['オン','オフ']})[locale]||['On','Off'];
-  led.querySelector('[data-zero-label]').textContent=zeroLatencyLabel(locale)+(value?' · '+short[active?0:1]:'');
+  led.querySelector('[data-zero-label]').textContent=inLibrary?(value?short[active?0:1]:'—'):zeroLatencyLabel(locale)+(value?' · '+short[active?0:1]:'');
   const row=main.querySelector('[data-detail-zero-status] span:last-child');
   if(row)row.textContent=label;
  }
@@ -120,10 +123,11 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  bindLocaleToggle(main,{id,api,locale});
  led.onclick=openZero;main.querySelectorAll('[data-language]').forEach(button=>button.onclick=openZero);
  main.querySelector('[data-edit]').onclick=()=>onEdit(id);
+ if(relocate)main.querySelector('[data-relocate]').onclick=()=>onEdit(id);
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
  /* 2026-12-14 一键换成生肉 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
- if(originalButton&&game.available)absentAsk.then(async a=>{if(a?.absent!==true||isCurrent?.()===false||!originalButton.isConnected)return;
+ if(originalButton&&game.available&&!(inLibrary&&onJapaneseRestore))absentAsk.then(async a=>{if(a?.absent!==true||isCurrent?.()===false||!originalButton.isConnected)return;
   const m=await import('./japanese-fetch.js'),r=m.rawSwitchWords(locale),b=document.createElement('button');
   b.type='button';b.className='detail-tool detail-raw';b.dataset.jpRaw='';b.title=r.hint;b.setAttribute('aria-haspopup','dialog');b.textContent=r.button;
   b.onclick=()=>m.switchToRaw({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged});
@@ -190,6 +194,36 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
    target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));return;}
   if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource(),available:synopsisAvailable()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside">${technicalHTML(layers)}<button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
    target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));const aside=target.querySelector('.detail-aside');
+   placeWorkPanel(main,target.querySelector('.detail-overview'),data,async (strip,panel)=>{
+    // The cover is already a valid card source. Add only safe, completed scenes, never future CGs.
+    const t=({zh:['收藏卡','卡面墙','制作收藏卡','封面'],en:['Trading cards','Card wall','Make a card','Cover'],ja:['コレクションカード','カードウォール','カードを作る','表紙']})[locale];
+    const cards=document.createElement('section');
+    cards.className='work-cards';
+    const wall=document.createElement('button'),make=document.createElement('button');
+    wall.type=make.type='button';
+    wall.textContent=t[1]+' ›';
+    wall.onclick=()=>import('./card-wall.js').then(m=>m.openCardWall());
+    make.className='work-card-faces';
+    make.setAttribute('aria-label',t[2]);make.title=t[2];
+    make.onclick=()=>import('./card-maker.js').then(m=>m.openCardMaker({from:make,api}));
+    const label=document.createElement('strong');
+    label.textContent=t[0];cards.append(label,wall,make);
+    const add=(src,caption)=>{
+     const frame=document.createElement('span'),face=new Image(),name=document.createElement('small');
+     face.alt='';face.src=src;name.textContent=caption;frame.append(face,name);make.append(frame);
+     if(!cards.parentNode)panel.append(cards);
+    };
+    if(game.cover)add(game.cover,t[3]);
+    const listing=await api('story_list',{gameId:id,locale});
+    if(!strip.isConnected||listing?.status!=='ready')return;
+    const items=listing.groups.filter(g=>g.state==='done'&&!g.adult).map(g=>g.items?.[0]).filter(item=>item&&!item.adult).slice(0,3);
+    for(const item of items){
+     if(!strip.isConnected)return;
+     const image=await api('story_image',{gameId:id,id:item.id,revision:listing.revision});
+     if(image?.status!=='ready'||image.adult||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image.src))continue;
+     add(image.src, String(make.childElementCount+1).padStart(2,'0'));
+    }
+   });
    mountEngineOptions({host:aside,api,id,locale,esc,toast,isCurrent});
    unmount=mountSynopsis();bindReception(target,{api,id,locale,esc,value:data.reception,openFirst:['egs','vndb','steam','twodfan','bangumi']});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
    target.querySelector('[data-forum]').onclick=()=>onForum?.(game);target.querySelector('[data-diag]').onclick=()=>openDiagnostics({api,id,locale,esc,toast}).catch(()=>{

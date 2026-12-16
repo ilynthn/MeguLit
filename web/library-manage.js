@@ -25,6 +25,7 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 
 const W = {
   zh: {
+    home: "主页",
     editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
@@ -51,6 +52,7 @@ const W = {
     appliedFilters: '已选条件', findShort: '搜索', listJoin: '、',
   },
   en: {
+    home: "Home",
     editions: { new: 'New library', old: 'Classic library' },
     anyOf: { language: 'Any language' }, any: 'Any', pickCount: count => `${count} selected`, pickClear: 'Clear',
     range: { from: 'From', to: 'To', placeholder: 'YYYY-MM', fromLabel: 'Earliest release month', toLabel: 'Latest release month', hint: 'Type a month like 2015-04, or just a year', presets: 'Common ranges' },
@@ -77,6 +79,7 @@ const W = {
     appliedFilters: 'Active filters', findShort: 'Search', listJoin: ', ',
   },
   ja: {
+    home: "ホーム",
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
     anyOf: { language: 'すべての言語' }, any: '指定なし', pickCount: count => `${count} 件選択中`, pickClear: 'クリア',
     range: { from: '開始', to: '終了', placeholder: '年-月', fromLabel: '発売年月（開始）', toLabel: '発売年月（終了）', hint: '2015-04 のように入力（年だけでも可）', presets: 'よく使う期間' },
@@ -290,10 +293,10 @@ export function createManageView(env) {
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
-  const cleanup = (scope = null) => {
+  const cleanup = (scope = null, keepBook = false) => {
     closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
-    if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
+    if (!keepBook && unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
   const isDetail = () => !!(current && detailProvider?.canShow(current));
 
@@ -320,7 +323,6 @@ export function createManageView(env) {
     }));
     const again = menuAgain?.menu?.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
     menuAgain = null;
-    cleanup(host);
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
     const visible = raw.games.filter(game => !game.hidden && !game.removed);
@@ -332,6 +334,10 @@ export function createManageView(env) {
       if (current && main) { current = null; env.onSelect?.(null); }
       opened = null;
     }
+    // The book owns a live reader. Refresh the surrounding controls without detaching its pane.
+    const mounted = main?.querySelector('.lm-detail[data-type="book"]');
+    const keepBook = current?.type === 'book' && mounted?.dataset.id === current.id && isDetail();
+    cleanup(host, keepBook);
     const now = Date.now() / 1000;
     const collections = model.collections || { series: [], memberships: [] };
     const collected = new Set((collections.memberships || []).map(m => m.gameId));
@@ -517,18 +523,25 @@ export function createManageView(env) {
       if (!previous.has(id)) previous.set(id, []);
       previous.get(id).push(img);
     }
-    host.innerHTML = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
+    const sidebar = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
+      + `<button type="button" class="lm-home" data-library-home${!showingDetail && !query && !opened ? ' aria-current="page"' : ''}><span>${esc(w.home)}</span></button>`
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu"><span>${esc(typeLabel)}</span>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.side, 18)}</button></div>`
       + `<div class="lm-side-search" aria-hidden="true"></div>`
       + sideChips
       + `<div class="lm-list" role="navigation">${folderGroups}${sideGroups || (folderGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
-      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
-      + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
-      + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
+      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`);
+    const pane = `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`;
+    const extras = (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
       + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(BAR.add, 18)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(BAR.down, 18)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(BAR.more, 18)}<span>${esc(w.more)}</span></button></footer>`;
+
+    if (keepBook) {
+      for (const child of [...host.children]) if (child !== main) child.remove();
+      main.insertAdjacentHTML('beforebegin', sidebar);
+      main.insertAdjacentHTML('afterend', extras);
+    } else host.innerHTML = sidebar + pane + extras;
 
     const filterButton = frame.querySelector('.field-search .lf-toggle');
     if (filterButton) {
@@ -537,17 +550,28 @@ export function createManageView(env) {
     }
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
-    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
+    // A deep link may target a game outside a saved filter or inside a collapsed group.
+    // Keep the user's filters intact and pin only the selected entry until detail closes.
+    if (showingDetail && sideEl && current.type === 'game' && !sideEl.querySelector('.lm-items:not([hidden]) .lm-item.is-current')) {
+      const game = visible.find(one => canonicalId(one.id) === selected);
+      if (game) {
+        sideEl.querySelector('.lm-empty')?.remove();
+        sideEl.insertAdjacentHTML('afterbegin', '<ul class="lm-items" role="list">' + item(game) + '</ul>');
+      }
+    }
+    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     markPicked(host);
     if (showingDetail) {
       /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */
       frame.classList.add('lm-detail-open');
       stop.push(() => frame.classList.remove('lm-detail-open'));
-      const box = mainEl.querySelector('.lm-detail');
-      box.dataset.type = current.type; box.dataset.id = current.id;
-      const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
-      unmountDetail = typeof result === 'function' ? result : null;
+      if (!keepBook) {
+        const box = mainEl.querySelector('.lm-detail');
+        box.dataset.type = current.type; box.dataset.id = current.id;
+        const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
+        unmountDetail = typeof result === 'function' ? result : null;
+      }
     } else { mainEl.scrollTop = scrolls.main; }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
@@ -559,7 +583,7 @@ export function createManageView(env) {
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
     /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
-    const chosen = sideEl?.querySelector('.lm-item.is-current');
+    const chosen = sideEl?.querySelector('.lm-items:not([hidden]) .lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
     /* 键盘走到的选项在下拉框里看得见 */
@@ -691,7 +715,7 @@ export function createManageView(env) {
   }
 
   function restoreFocus(host, data) {
-    const pick = data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
+    const pick = 'libraryHome' in data ? '[data-library-home]' : data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
       : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.range ? `[data-range="${CSS.escape(data.range)}"]` : data.rangePreset !== undefined ? `[data-range-preset="${CSS.escape(data.rangePreset)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]` : data.openBook ? `.lm-list [data-open-book="${CSS.escape(data.openBook)}"]`
       : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
     const node = pick && host.querySelector(pick);
@@ -755,6 +779,19 @@ export function createManageView(env) {
       if (data.openSeries) { remember(); env.onOpenSeries(data.openSeries); return; }
       if (data.openStack) { openIn(host, { kind: 'stack', id: data.openStack }); return; }
       if (data.openFolder) { openIn(host, opened?.id === data.openFolder ? null : { kind: 'folder', id: data.openFolder }); return; }
+      if ('libraryHome' in data) {
+        opened = null;
+        picked.clear();
+        scrolls.main = scrolls.local = 0;
+        const search = document.getElementById('game-search');
+        if (search?.value) {
+          search.value = '';
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        select(host, null);
+        host.querySelector('[data-library-home]')?.focus({ preventScroll: true });
+        return;
+      }
       if ('openedClear' in data) { openIn(host, null); return; }
       if (data.folderMenu) { const id = data.folderMenu; anchoredMenu(`[data-folder-menu="${CSS.escape(id)}"]`, anchor => folderMenu(host, anchor, id), target); return; }
       if ('editCancel' in data) { const id = editing?.id; editing = null; render(host); host.querySelector(id ? `[data-folder-menu="${CSS.escape(id)}"]` : '[data-add]')?.focus(); return; }
@@ -1154,7 +1191,7 @@ export function createManageView(env) {
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
     showEditionHint: (frame, preview) => showEditionHint(frame, env.locale(), env.esc, preview),
-    preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
+    preset: item => { lastSearch = env.search().trim(); current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口同时选中小说与漫画。 */
     setScope,
     /* 阶段 1 存在本机的动态收藏夹，app.js 拿去一次搬进收藏夹表（services/library-collections.cjs 的 library_collection_import）；本机这份不删 */

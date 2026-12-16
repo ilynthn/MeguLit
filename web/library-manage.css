@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 新版作品库：左栏是作品索引，右栏浏览封面或阅读详情，底部操作栏横跨两栏。
    左栏按 12 栏吸附，组内以 4px 为单位，5:7 封面与宽图的处理见 library-manage.js。 */
-.main.field-manage { --selection-header: 72px; --lm-band: 60px; --lm-search-top: 52px; --lm-margin: 32px; --lm-gutter: 16px;
+.main.field-manage { --selection-header: 72px; --lm-band: 60px; --lm-search-top: 92px; --lm-margin: 32px; --lm-gutter: 16px;
   --lm-side-w: clamp(240px, calc(100% * var(--lm-span, 3) / 12), 640px);
   --lm-gold: var(--g-gold, var(--mgc-gold, #d6a434)); --lm-ease: cubic-bezier(.22, .8, .28, 1);
   --lm-side-bg: var(--mgc-plate, #191315); --lm-ground: var(--mgc-ground, #0f0b0d); }
@@ -46,6 +46,13 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-side { grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
   background: var(--lm-side-bg); box-shadow: inset -1px 0 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-side-hidden .lm-side { display: none; }
+.lm-home { position: relative; flex: none; height: 32px; margin: 8px 12px 0; padding: 0 12px; text-align: start;
+  overflow: hidden; border: 0; border-radius: 3px; color: var(--mgc-ink-2); background: color-mix(in srgb, var(--mgc-ink) 5%, transparent);
+  font: 600 14px/32px var(--nav-sans); letter-spacing: .08em; cursor: pointer; }
+.lm-home::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .09;
+  background: url("./assets/megulit-logo.svg") right center / 76% auto no-repeat; filter: grayscale(1) brightness(2);
+  mask-image: linear-gradient(to right, transparent 18%, black 82%); }
+.lm-home:is(:hover, :focus-visible, [aria-current]) { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 12%, transparent); }
 /* 类型和时钟并排；下一行给现有 #game-search 留位。 */
 .lm-side-scope { flex: none; display: flex; align-items: center; gap: 4px; padding: 12px 12px 8px; }
 .lm-side-search { flex: none; height: 48px; }
@@ -175,6 +182,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-stats { margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .lm-stat { display: flex; flex-direction: column; min-width: 0; font: 400 12px/16px var(--nav-sans); color: var(--mgc-ink-3, #8f8178); }
 .lm-stat b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink, #f0e5da); font-variant-numeric: tabular-nums; }
+.lm-recent.is-book .lm-stats { grid-template-columns: max-content minmax(0, 1fr); align-items: end; }
+.lm-recent.is-book .lm-stat:nth-child(2) b { white-space: normal; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
 .lm-stat b small { font: 500 12px/16px var(--nav-sans); color: var(--mgc-ink-2, #b8a69a); }
 .lm-meter { display: block; height: 2px; margin-top: 8px; border-radius: 1px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 14%, transparent); overflow: hidden; }
 .lm-meter i { display: block; height: 100%; background: var(--lm-gold); }

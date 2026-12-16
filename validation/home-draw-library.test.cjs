@@ -38,3 +38,29 @@ test('double-click draws games from the whole library, deleted ones included, hi
  const deadline=Date.now()+10_000;while(!await evaluate(`!!document.querySelector('.dtv-bg')&&!document.querySelector('.tv-home')`)){
   if(Date.now()>deadline)assert.fail('clicking the drawn game opens its page');await sleep(150);}
 });
+
+test('首页卡牌尊重库版本，新版定位对应游戏，即使先前只筛选了小说',async t=>{
+ const ids={};
+ const page=await openHome(t,{covers:[GREY,GREY],chips:2,async setup(service,games){for(const g of games)ids[g.title]=g.id;}});
+ if(!page)return;
+ const {evaluate}=page;
+ async function until(expression){
+  for(let n=0;n<80;n++){if(await evaluate(expression))return;await sleep(125);}
+  assert.fail(expression);
+ }
+ await evaluate("import('./library-filters.js').then(m=>m.applyFilters({kind:['novel']}))");
+ for(const edition of ['new','old']){
+  await until("!!document.querySelector('.tv-h1')?.title && !document.querySelector('.tv-cover').dataset.busy");
+  const id=ids[await evaluate("document.querySelector('.tv-h1').title")];
+  assert.ok(id);
+  await evaluate("localStorage.setItem('megulit-library-edition','"+edition+"');1");
+  await sleep(550);
+  const c=await page.cover();await page.click(c.cx,c.cy);
+  if(edition==='new'){
+   await until("!!document.querySelector('.lm-detail[data-type=game]')");
+   assert.equal(await evaluate("document.querySelector('.lm-detail').dataset.id"),id);
+   assert.equal(await evaluate("document.querySelector('.lm-list .lm-item.is-current')?.dataset.openGame||''"),id);
+   await evaluate("window.__megulitTest.navigate('home');1");
+  }else await until("!!document.querySelector('#main[data-route=game] .dtv-bg') && !document.querySelector('.lm-detail')");
+ }
+});
