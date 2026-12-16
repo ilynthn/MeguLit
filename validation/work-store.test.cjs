@@ -28,7 +28,7 @@ test('versions share a public Steam match across the queue, installed work and r
   assert.deepEqual(await reviews.find_steam({appid:''}),{id:'324160'});
   assert.equal(calls.length,1);
   assert.deepEqual(calls[0].filters,['vn','=', ['id','=','v4']]);
-  assert.ok(images.length && images.every(url=>url.endsWith('/324160/header.jpg')));
+  assert.deepEqual(images.map(url=>url.split('/').slice(-2).join('/')).sort(), ['324160/header.jpg','324160/library_hero.jpg','324160/logo.png']);
   assert.equal(row.title,'Work v1.6');
 });
 

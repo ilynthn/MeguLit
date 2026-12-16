@@ -93,7 +93,7 @@ async function steamHero(executable, { appid: known = '', format = '', findSteam
       const image = readArt(heroFiles(root, appid, kind, files));
       if (!image) continue;
       const logo = format === 'lead' && kind === 'library_hero' && readArt(heroFiles(root, appid, 'logo', files));
-      return { source:'steam', ...image, ...(logo ? { logo } : {}) };
+      return { source:'steam', ...image, ...(format==='lead' ? { hero:kind==='library_hero' } : {}), ...(logo ? { logo } : {}) };
     }
   }
   return null;
@@ -103,8 +103,8 @@ async function steamHero(executable, { appid: known = '', format = '', findSteam
    names nor paths leave the service. Only public IDs go to the existing artwork sources. */
 const { seedIdentity, steamForWork } = require('./work-store.cjs');
 
-async function storeHeader(appid, fetcher) {
-  const url = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/' + appid + '/header.jpg';
+async function storeArt(appid, fetcher, file) {
+  const url = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/' + appid + '/' + file;
   const r = await fetcher(url, { redirect:'error', signal:AbortSignal.timeout(4500) });
   if (!r.ok || !r.body || Number(r.headers.get('content-length')) > MAX_BYTES) { await r.body?.cancel(); return null; }
   const chunks = [];
@@ -115,8 +115,19 @@ async function storeHeader(appid, fetcher) {
     chunks.push(part);
   }
   const bytes = Buffer.concat(chunks);
+  if (file === 'logo.png') return bytes.subarray(0,8).toString('hex') === '89504e470d0a1a0a'
+    ? { mime:'image/png', data:bytes.toString('base64') } : null;
   return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
     ? { source:'steam', mime:'image/jpeg', data:bytes.toString('base64') } : null;
+}
+
+// A capsule already contains its lettering. Pair only matching library art, never overlay a capsule.
+async function leadArt(appid, cached, fetcher) {
+  if (cached?.logo) return cached;
+  const get = file => storeArt(appid, fetcher, file).catch(() => null);
+  const [hero,logo] = await Promise.all([cached?.hero ? cached : get('library_hero.jpg'), get('logo.png')]);
+  if (hero) return logo ? { ...hero, logo } : hero;
+  return cached || get('header.jpg');
 }
 
 async function banner(db, root, request, options = {}) {
@@ -138,14 +149,17 @@ async function banner(db, root, request, options = {}) {
   try {
     if (appid) {
       const cached = await steamHero(executable, { ...options, format, appid });
-      if (cached) return cached;
+      if (cached) return format === 'lead' ? leadArt(appid,cached,options.fetch || globalThis.fetch) : cached;
     }
     const local = bundledArt(executable);
     if (local) return local;
     const known = appid;
     if (!appid) appid = await steamForWork({ ...identity, title:workTitle, releaseId }, options);
     if (!/^\d+$/.test(appid)) return null;
-    return (!known && await steamHero(executable, { ...options, format, appid })) || await storeHeader(appid, options.fetch || globalThis.fetch);
+    const cached = !known && await steamHero(executable, { ...options, format, appid });
+    const fetcher = options.fetch || globalThis.fetch;
+    if (format === 'lead') return leadArt(appid,cached,fetcher);
+    return cached || await storeArt(appid,fetcher,'header.jpg');
   } catch { return null; }
 }
 

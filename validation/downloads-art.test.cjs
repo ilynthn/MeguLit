@@ -82,3 +82,24 @@ test('installed titles without a store listing use bundled title art, ignoring u
   fs.unlinkSync(path.join(title,'Title.png'));
   assert.equal(await get('lead'),null);
 });
+
+test('detail resolves a matching public hero and separate logo even without a Steam installation',async()=>{
+  const {banner}=require('../services/detail-banner.cjs');
+  const db={prepare:()=>({get:()=>({title:'Other',executable:'',original:JSON.stringify({vndbManual:'v4'})})})};
+  const get=async badLogo=>{
+    const urls=[];
+    const art=await banner(db,'',{id:'id',format:'lead'},{
+      findSteam:async()=>'',request:async()=>({results:[{official:true,extlinks:[{url:'https://store.steampowered.com/app/324160/'}]}]}),
+      fetch:async url=>{
+        urls.push(url);
+        if(url.endsWith('logo.png'))return new Response(badLogo?'invalid':Buffer.from('89504e470d0a1a0a','hex'));
+        return new Response(Buffer.from('ffd8ff','hex'));
+      }
+    });
+    assert.equal(art.mime,'image/jpeg');
+    assert.deepEqual(urls.sort(),['library_hero.jpg','logo.png'].map(n=>'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/324160/'+n));
+    return art;
+  };
+  assert.equal((await get(false)).logo.mime,'image/png');
+  assert.equal((await get(true)).logo,undefined);
+});
