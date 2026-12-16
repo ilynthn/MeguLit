@@ -22,7 +22,7 @@ import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
 import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from './library-filters.js';
 import {resolveLibraryView} from './library-manage-model.js';
-import {createManageView,canShowLibraryDetail} from './library-manage.js';
+import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
 import {projectLibraryEntries} from './library-entry-groups.js';
 import {bookItem,itemState,stateItem} from './library-items.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
@@ -733,7 +733,7 @@ let stopSimpleGrid=()=>{};
 
 /* 2026-12-14 unified library: the books of the bookshelf service (api('novel_shelf'), mapped by web/library-items.js) sit in the same list and grid.
    Asked once each time the library page is opened; the bookshelf's own search rule (web/book-search.js) picks them */
-let libraryBooks=[],libraryBooksAsked=false,libraryPreset,libraryBookLabels={};
+let libraryBooks=[],libraryBooksAsked=false,libraryShelfRequest=0,libraryPreset,libraryBookLabels={};
 /* 2026-12-15 unified library, stage 3: the bookshelf's stacks (volumes of one series, the groups made on the shelf; web/book-stacks.js, the same
    rule the bookshelf uses) show as one card, and the library's folders (services/library-collections.cjs, new tables) list in the side bar.
    Folders are asked once per visit. The dynamic folders of stage 1 lived in localStorage (megulit-library-manage); the first time the table
@@ -763,8 +763,31 @@ const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,dura
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}});
-/* old entry points (a game's page, a book's page) open the item in the library's right pane once a detail component that shows it is registered
-   (web/library-manage.js registerLibraryDetail); until then they keep opening their own pages */
+// One selection belongs to one right pane. Late responses must not paint its successor.
+registerLibraryDetail({
+ canShow:item=>!!item.id&&(item.type==='game'||item.type==='book'),
+ mount(box,item,{back}){
+  let disposed=false,stop;
+  const isCurrent=()=>!disposed&&box.isConnected&&route==='library';
+  const refresh=()=>{if(isCurrent())renderGames();};
+  const removed=id=>{
+   libraryBooks=libraryBooks.filter(book=>book.bookId!==id);
+   libraryBooksAsked=false;
+   if(isCurrent())back();
+   if(route==='library')renderGames();
+  };
+  box.innerHTML=loading();
+  const pending=item.type==='book'
+   ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
+        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},
+      openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
+   : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
+  pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{
+   if(isCurrent()){box.textContent=errorMessage(error);console.warn('library detail',error);}
+  });
+  return ()=>{disposed=true;stop?.();};
+ }
+});
 function openInLibrary(item){
   if(libraryView()!=='manage'||!canShowLibraryDetail(item))return false;
   const host=document.querySelector('#library-results.lib-manage');
@@ -774,8 +797,11 @@ function openInLibrary(item){
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
   if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
-  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
-    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
+  if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
+   api('novel_shelf',{locale}).then(shelf=>{
+    if(request!==libraryShelfRequest)return;
+    libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
+    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
@@ -1682,6 +1708,13 @@ let stageWatch=null;function watchStage(){const main=document.querySelector('#ma
 let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
 /* 2026-11-26 (#1090) renderRoute is called without await from clicks, events and timers (24 places); work before its own try (stage, veil,
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
+function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute){
+ return renderGamePage({main,id,tab,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
+     onBack,onLaunch:startGame,modal,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(isCurrent())refresh();
+     },toast});
+}
+
 function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
 async function renderRouteNow(){
   placeReaderNotice();
@@ -1733,10 +1766,7 @@ async function renderRouteNow(){
       else novelCleanup?.();
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
-     const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
-     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
-     tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
-     },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
+     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin));if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',

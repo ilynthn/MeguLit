@@ -191,7 +191,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      return {beyond,overflow:main.scrollWidth>main.clientWidth+1,name:box('.dh-name'),nameScroll:name.scrollHeight,nameHeight:name.clientHeight,main:r(main).toJSON(),grid:box('.dh-grid'),cover:box('.dh-cover'),bar:box('.dh-bar'),
       group:r(group).toJSON(),radius:parseFloat(getComputedStyle(group).borderTopLeftRadius),star:r(primary.querySelector('svg')).toJSON(),label:r(label).toJSON(),labelClip:label.scrollWidth>label.clientWidth+1,
       secondary:[...main.querySelectorAll('.dh-bar .dh-secondary')].map(e=>r(e).toJSON()),stats,icons:[...main.querySelectorAll('.dh-bar .dh-ico')].map(e=>r(e).toJSON()),
-      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',pop('launch').querySelector('[data-jp-restore]')?.textContent,pop('launch').querySelector('[data-language]')?.textContent],
+      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',main.querySelector('.dh-actions [data-jp-restore]')?.textContent,main.querySelector('.dh-actions [data-language]')?.textContent],
       settings:pop('settings').querySelector('[data-edit]')?.textContent,sticky:[q('[data-dh-sticky]').inert,q('[data-dh-sticky]').getAttribute('aria-hidden')],sub:q('.dh-sub').textContent};
     });
     const tag=width+'/'+locale+'/'+title;
@@ -213,7 +213,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
-    assert.deepEqual(result.launchMenu,['locale',original[locale],zeroAction[locale]],tag+' the primary\'s menu holds the other ways to start');
+    assert.deepEqual(result.launchMenu,['locale',({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale stays in the menu and both script tools are directly accessible');
     assert.equal(result.settings?.trim(),edit[locale],tag+' settings hold 编辑作品');
     assert.deepEqual(result.sticky,[true,'true'],tag+' the compact bar is hidden until the bar scrolls away');
    }
@@ -223,6 +223,36 @@ test('the shared head: name, one action bar and the numbers fit every page width
   await page.evaluate(html=>{const main=document.querySelector('main');main.innerHTML=html;decoratePrimaryButtons(main);window.__decorateHelp(document);},hero('zh','沙耶の唄'));
   assert.equal(await page.evaluate(()=>document.querySelectorAll('main .tut-help').length),0,'no tutorial 「?」 in the game page head');
   await assertMemoriesScrollbars(page);
+  const studio=await page.evaluate(async()=>{
+   const {mountDetailDeveloper}=await import('https://detail.invalid/developer.js');
+   const main=document.querySelector('main');
+   const overview='<div class="lm-detail"><div class="game-detail-content"><div class="detail-overview"><div class="detail-main"></div><aside class="detail-aside"><div class="work-meta">Engine</div></aside></div></div></div>';
+   main.innerHTML=overview;
+   let resolve;
+   const producer=new Promise(r=>{resolve=r;});
+   const api=async action=>action==='game_developer'?producer:action==='seed_producer'?{intro:'Studio intro',links:[]}:null;
+   const dev=mountDetailDeveloper({main,id:'7',api,library:true,developer:'Sample Studio',locale:'zh',esc:String});
+   dev.place('overview');
+   const title=()=>main.querySelector('.dev-card-head b')?.innerText;
+   const before=title();
+   resolve({pid:'p1',name:'Sample Studio'});
+   await new Promise(r=>requestAnimationFrame(r));
+   dev.place('words');
+   main.innerHTML=overview;
+   dev.place('overview');
+   const card=main.querySelector('.dev-card'),meta=main.querySelector('.work-meta');
+   return [before,title(),card?.innerText.includes('Studio intro'),card?.getBoundingClientRect().bottom<=meta.getBoundingClientRect().top,main.querySelectorAll('.dev-card').length];
+  });
+  assert.deepEqual(studio,['Sample Studio','Sample Studio',true,true,1]);
   await assertDetailTheme(page);
+  const panes=await page.evaluate(()=>{
+    const main=document.querySelector('main');
+    main.innerHTML='<div class="lm-detail"><div class="game-detail-content"><div class="detail-overview"><div class="detail-main"><section class="panel synopsis-panel">简介</section></div><aside class="detail-aside"><section class="work-meta">统计</section></aside></div></div></div>';
+    return [...main.querySelectorAll('.synopsis-panel,.work-meta')].map(el=>{
+      const s=getComputedStyle(el);
+      return [s.backgroundImage,s.boxShadow,s.paddingLeft];
+    });
+  });
+  assert.deepEqual(panes,[['none','none','0px'],['none','none','0px']],'库内简介和阅读统计共用背景，无卡片边框和额外缩进');
  }finally{await browser.close();console.log('Detail layout headless browser closed: '+browser.pid);}
 });

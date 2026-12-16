@@ -61,7 +61,7 @@ test('类型是一等维度：筛选分类、侧栏下拉、按类型分组都�
   assert.deepEqual(groupByKind(all, NOW, 'en').map(group => group.key), ['kind:gal', 'kind:otome', 'kind:novel', 'kind:comic']);
 });
 
-async function openLibrary(t) {
+async function openLibrary(t, { webBook = false } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-unified-library-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -71,13 +71,22 @@ async function openLibrary(t) {
     db.close();
   }
   const service = startService(root), real = service.call;
-  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
+  let shelfBooks = BOOKS;
+  service.call = (request, ms) => {
+    if (request?.action === 'novel_remove') {
+      shelfBooks = shelfBooks.filter(book => book.id !== request.id);
+      return Promise.resolve({});
+    }
+    if (webBook && request?.action === 'novel_web_work') return Promise.resolve({ error:'WEBNOVEL_INTERNAL' });
+    return request?.action === 'novel_shelf' ? Promise.resolve({ books: shelfBooks, collections: [], totals: {}, categoryLabels: {} })
+    : request?.action === 'novel_detail' ? Promise.resolve({book:{...BOOKS[0],languages:'ja', ...(webBook ? {format:'web',remoteId:'n1234aa'} : {})},chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
     : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
     /* 主框的在线搜索（search-all.js）由测试代答，不联网：SearchGal 回一个站，已接入的下载站没有结果 */
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
       ? { groups: [{ name: '真红小站', tags: [], items: [{ name: request.query, url: 'https://example.invalid/a', direct: false }], error: null }], total: 1, completed: 1, done: true, error: null, cursor: null }
       : request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : {})
     : real(request, ms);
+  };
   let server, edge;
   t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
@@ -162,4 +171,66 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   /* 详情组件不认的条目（game-b）照旧打开作品页 */
   await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-game=\"game-b\"]').click();1");
   await until("window.__megulitRoute().route==='game'", '不认的条目打开作品页');
+});
+
+test('库里从游戏切换到书和返回时，左栏常驻，操作行与资料分开', {skip:!hasEdge,timeout:120000}, async t=>{
+  const {edge,until}=await openLibrary(t);
+  await edge.evaluate("localStorage.setItem('megulit-library-view','manage');window.__megulitTest.navigate('library');1");
+  await until("document.querySelectorAll('.lm-side .lm-item').length===4",'书与游戏就绪');
+  const click = selector=>edge.evaluate("document.querySelector("+JSON.stringify(selector)+").click();1");
+  const check = async type=>{
+    await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='"+type+"' && !!document.querySelector('.lm-side .is-current')",type);
+    assert.ok(await edge.evaluate(`(()=>{const q=s=>document.querySelector('.lm-detail '+s),r=s=>q(s).getBoundingClientRect();
+      const bar=r('.dh-bar'),tabs=r('.detail-tabs'),buttons=q('.detail-tabs').querySelectorAll('button');
+      return tabs.top>=bar.bottom-1 && tabs.top-bar.bottom<=8 && tabs.height>=38 && tabs.height<=44 &&
+        r('.dh-cover').width<=48 && !q('.dh-title .dh-eyebrow') && buttons.length>=4 &&
+        Math.abs(buttons[0].offsetWidth-buttons[1].offsetWidth)<=1 &&
+        (!q('[data-dh-kind=game]') || !!q('.dh-actions [data-language] + [data-jp-restore]'));
+    })()`),'横幅和操作条下方是等宽导航，游戏提供两个并排的语言操作');
+    await until(`(()=>{const controls=[...document.querySelectorAll('.lm-detail .dh-bar :is(.dh-primary-group,.dh-secondary)')];return controls.length>=2&&controls.every(b=>parseFloat(getComputedStyle(b).borderTopLeftRadius)>=b.offsetHeight/2)&&getComputedStyle(controls[0]).backgroundImage.includes('gradient')})()`,'主次操作沿用共享胶囊，保留主操作渐变');
+    assert.ok(await edge.evaluate(`(()=>{const r=q=>document.querySelector(q).getBoundingClientRect();return r('.lm-side').right<=r('.dh').left+1&&r('.dh-bar').top>=r('.dh-landscape').bottom-1&&r('.dh-landscape').width>r('.dh-landscape').height*2&&r('.lm-main').width>=r('.dh-bar').width&&r('.dh-primary-group').width>0})()`));
+  };
+  await click('.lm-side [data-open-game=game-a]');
+  await check('game');
+  await click('.lm-side [data-open-book=novel-aaaaaaaaaaaaaaaa]');
+  await check('book');
+  await click('[data-nav-step="-1"]');
+  await check('game');
+  await click('[data-nav-step="1"]');
+  await check('book');
+});
+
+test('库内网文在侧栏刷新时不中断，退出后前进后退仍指向同一本书，移除只影响选中书', { skip: !hasEdge, timeout:90000 }, async t => {
+  const { edge, until } = await openLibrary(t, { webBook:true });
+  const click = selector => edge.evaluate("document.querySelector("+JSON.stringify(selector)+").click();1");
+  const detail = "!!document.querySelector('.lm-detail [data-nv-read]')";
+  const open = async () => {
+    await click('.lm-side [data-open-book=novel-aaaaaaaaaaaaaaaa]');
+    await until(detail, '书籍详情');
+    await click('.lm-detail [data-nv-read]');
+    await until("!!document.querySelector('.lm-detail [data-nw-back]')", '网文返回按钮');
+  };
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("document.querySelectorAll('.lm-side [data-open-book]').length===2", '两本书');
+  await open();
+  const kept = await edge.evaluate(`(() => {
+    const back = document.querySelector('.lm-detail [data-nw-back]');
+    const recent = document.querySelector('[data-side-recent]');
+    recent.click();
+    return !recent.isConnected && back.isConnected;
+  })()`);
+  if (!kept) await open();
+  await click('.lm-detail [data-nw-back]');
+  await until(detail, '回到详情');
+  await click('[data-nav-step="-1"]');
+  await until("document.querySelector('[data-nav-step=\"1\"]:not([disabled])')", '前进可用');
+  await click('[data-nav-step="1"]');
+  const restored = await edge.evaluate("!!document.querySelector('.lm-detail[data-id=novel-aaaaaaaaaaaaaaaa]')");
+  if (!restored) await click('.lm-side [data-open-book=novel-aaaaaaaaaaaaaaaa]');
+  await until(detail, '前进到书籍详情');
+  await click('.lm-detail [data-nv-remove]');
+  await click('.lm-detail [data-nv-remove]');
+  await until("!!document.querySelector('.lm-main .lm-grid')", '移除后返回主页');
+  const remaining = await edge.evaluate("[...document.querySelectorAll('.lm-side [data-open-book]')].map(el=>el.dataset.openBook)");
+  assert.deepEqual({kept,restored,remaining}, {kept:true,restored:true,remaining:['novel-bbbbbbbbbbbbbbbb']});
 });

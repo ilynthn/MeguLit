@@ -141,11 +141,11 @@ test('the game page offers the button only for a sure absence; the third-party n
     const { renderGamePage } = await import('/game-detail.js');
     const until = async (fn, what) => { for (let i = 0; i < 400; i++) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 10)); } throw Error('UI wait timed out: ' + what); };
     const empty = () => {}, r = {};
-    const mount = async (locale, absent, calls) => {
-      document.body.innerHTML = '<main></main>';
+    const mount = async (locale, absent, calls, library = false, available = true) => {
+      document.body.innerHTML = library ? '<main class="lm-detail"></main>' : '<main></main>';
       const api = async (action, req = {}) => {
         calls.push([action, req.operation || '', req.sites === true]);
-        if (action === 'game_detail') return { game:{ id:'g1', title:'沙耶之歌', engine:'NScripter', available:true, readingSeconds:0, learnedWords:0, characters:0 }, info:{}, counts:{ sessions:0 }, sessions:[], reception:{ reviews:[] }, synopsis:{ text:'', source:'' } };
+        if (action === 'game_detail') return { game:{ id:'g1', title:'沙耶之歌', engine:'NScripter', available, readingSeconds:0, learnedWords:0, characters:0 }, info:{}, counts:{ sessions:0 }, sessions:[], reception:{ reviews:[] }, synopsis:{ text:'', source:'' } };
         if (action === 'game_enrich') return new Promise(() => {});
         if (action === 'jp_fetch_absence') return { absent, evidence:absent ? ['chinese-only'] : [] };
         if (action === 'remote_game_library') return req.operation === 'list' ? { libraries:[] } : req.operation === 'sites_consent' ? { accepted:true } : {};
@@ -154,7 +154,15 @@ test('the game page offers the button only for a sure absence; the third-party n
         return null;
       };
       await renderGamePage({ main:document.querySelector('main'), locale, id:'g1', api, esc:s => String(s ?? ''), icon:() => '', cover:() => '', number:String, datetime:String, relativeTime:() => '', isCurrent:() => true,
-        onBack:empty, onRemove:empty, onEdit:empty, onLaunch:empty, toast:empty });
+        onBack:empty, onRemove:empty, onEdit:id=>calls.push(['edit',id]), onLaunch:()=>calls.push(['play']), onJapaneseRestore:({id})=>calls.push(['restore',id]), toast:empty });
+      if (library) {
+        await import('/japanese-fetch.js');
+        await new Promise(res => setTimeout(res, 100));
+        document.querySelector('.dh-bar [data-jp-restore]').click();
+        if (!available) document.querySelector('.dh-bar .dh-primary').click();
+        return [document.querySelectorAll('.dh-actions > button').length, !!document.querySelector('.work-meta [data-xp-work]'),
+          !!document.querySelector('.dh-notes .settings-help'),calls.filter(c=>['play','edit','restore'].includes(c[0]))];
+      }
       await until(() => calls.some(c => c[0] === 'jp_fetch_absence'), 'absence asked');
       /* 12-14 (CI of #2297): the page loads japanese-fetch.js and its imports only after a sure absence, and on a busy runner that
          took longer than the fixed 300 ms this used to wait, so a button that was on its way read as missing. A sure absence now waits
@@ -183,8 +191,12 @@ test('the game page offers the button only for a sure absence; the third-party n
     const d = await until(() => document.querySelector('.jf-dialog .jf-candidates') && document.querySelector('.jf-dialog'), 'window');
     r.accepted = { order:calls.filter(c => c[1] === 'sites_consent' || c[0] === 'jp_fetch_find').map(c => c[0] + ':' + (c[1] || c[2])),
       line:d.querySelector('[data-jf-source=sites] span')?.textContent, checked:d.querySelector('.jf-candidates input:checked')?.value };
+    r.offline = await mount('zh', null, [], true, false);
+    r.installed = await mount('zh', true, [], true);
     return JSON.stringify(r);
   })()`));
+  assert.deepEqual(out.offline,[2,true,false,[['restore','g1'],['edit','g1']]],'可直接重新指定启动文件，经验随阅读统计显示');
+  assert.deepEqual(out.installed,[2,true,false,[['restore','g1']]],'库内仅保留一个生肉入口并打开原有恢复流程');
   const words = { zh:['一键换成生肉', '换成生肉之前', /第三方网站，和 MeguLit 没有任何关系/, /你自己负责/, /删掉下载的压缩包/, '我已了解，同意并继续'],
     en:['Switch to the raw Japanese release', 'Before switching to the Japanese original', /nothing to do with MeguLit/, /your own responsibility/, /archive and its unpacked copy are deleted/, 'I understand, agree and continue'],
     ja:['日本語原版に切り替える', '日本語原版に切り替える前に', /MeguLit とは一切関係がありません/, /ご自身の責任/, /一時ファイルを削除/, '理解しました。同意して続ける'] };
