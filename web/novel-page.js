@@ -164,6 +164,7 @@ export async function mountNovel(main, ctx) {
   let navReplay = false;
   const stopNav = pageNav.listen(state => {
     if (!aliveNow() || reading) return false;
+    if (state?.found != null && state.pick) { if (discoveredBook?.index !== state.found) openFound(state.pick, state.found, false); return true; }
     if (discoveredBook && state?.found == null) { leaveDiscoveryDetail(); return true; }
     if (state?.book) {
       if (state.book !== bookId) { navReplay = true; try { navigateShelf('shelf', state.book); } finally { navReplay = false; } }
@@ -1704,12 +1705,21 @@ export async function mountNovel(main, ctx) {
           syncHub(1);
           return;
         }
-        discoveredBook = { origin: result.host, provider: result.provider, catalog: result.catalog, website: result.website, book, preview, index, scroll: main.scrollTop, proxiedCovers: result.proxiedCovers };
-        main.scrollTop = 0;
-        paint();
-        pageNav.push({ found: index });
+        openFound({ origin: result.host, provider: result.provider, catalog: result.catalog, website: result.website, book, preview, proxiedCovers: result.proxiedCovers }, index, true);
       },
     });
+  }
+
+  /* A 发现 result's ‹ › entry carries the result itself, not only its place in the list: › opens it again, and so does a page
+     mounted afresh on that entry, when the list it came from is gone. */
+  function openFound(pick, index, record) {
+    clearTimeout(discoverTimer);
+    hubSource = 'catalog';
+    if (tab !== 'discover' || bookId) { navReplay = true; try { navigateShelf('discover'); } finally { navReplay = false; } }
+    discoveredBook = { ...pick, index, scroll: main.scrollTop };
+    main.scrollTop = 0;
+    paint();
+    if (record) pageNav.push({ found: index, pick });
   }
 
   function showDiscoveryDetail() {
@@ -1727,7 +1737,8 @@ export async function mountNovel(main, ctx) {
     toolbar.hidden = false;
     mountHub();
     labelHub();
-    renderDiscovery(discoverResult, newDiscoveryView());
+    if (discoverResult) renderDiscovery(discoverResult, newDiscoveryView());
+    else fetchDiscovery(discoverState.page);
     main.scrollTop = selection.scroll;
     bodyEl.querySelector(`[data-source-open="${selection.index}"]`)?.focus({ preventScroll: true });
   }
@@ -2142,7 +2153,10 @@ export async function mountNovel(main, ctx) {
   };
 
   /* 统一库「添加」菜单的导入书 / 找书直接打开这两页（app.js 的 novel/local、novel/discover） */
-  if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
-  else paint();
+  /* ‹ › onto a step of this page while another page was showing: open the view that step was (web/page-nav.js) */
+  const resumed = pageNav.take()?.state;
+  if (resumed?.found != null && resumed.pick) openFound(resumed.pick, resumed.found, false);
+  else if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
+  else { if (typeof resumed?.book === 'string') bookId = resumed.book; paint(); }
   return dispose;
 }

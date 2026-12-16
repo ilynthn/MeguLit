@@ -74,13 +74,15 @@ ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
 /* a book that has been read: progress and time on it */
 const js = `import { mountNovel } from '/novel-page.js';
 const book = ${JSON.stringify(book)};
-const api = async action => action === 'novel_shelf' ? { books: [book] } : action === 'novel_detail' ? { book, chapters: ${JSON.stringify(chapters)}, progress: { chapterIdx: 4, charOffset: 0, percent: .4, updatedAt: 1765000000 }, seconds: 5400 } : {};
-window.mountDetail = async () => {
-  window.disposeNovel = await mountNovel(document.querySelector('#main'), { api, invoke: async () => {}, esc: value => String(value ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
-    locale: 'zh', toast: () => {}, initialBookId: book.id, isCurrent: () => true });
-};`;
+const found = [{ id: 'found-1', title: '走れメロス', author: '太宰治' }, { id: 'found-2', title: '斜陽', author: '太宰治' }];
+const api = async action => action === 'novel_shelf' ? { books: [book] } : action === 'novel_detail' ? { book, chapters: ${JSON.stringify(chapters)}, progress: { chapterIdx: 4, charOffset: 0, percent: .4, updatedAt: 1765000000 }, seconds: 5400 }
+  : action === 'novel_website_sources' ? { sites: [] } : action === 'novel_discover' ? { provider: 'annas', host: 'example.test', books: found } : {};
+const context = extra => ({ api, invoke: async () => {}, esc: value => String(value ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
+  locale: 'zh', toast: () => {}, isCurrent: () => true, ...extra });
+window.mountDetail = async () => { window.disposeNovel = await mountNovel(document.querySelector('#main'), context({ initialBookId: book.id })); };
+window.mountDiscover = async () => { window.disposeNovel = await mountNovel(document.querySelector('#main'), context({ initialTab: 'discover' })); };`;
 
-async function openBookPage(t) {
+async function openBookPage(t, mount = 'mountDetail') {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'detail-default-tab-'));
   const server = http.createServer((request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -101,8 +103,8 @@ async function openBookPage(t) {
   await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port + '/', '/test.mjs');
-  await browser.evaluate('mountDetail().then(() => true)');
-  await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail [data-nv-tab][aria-selected=true]"))');
+  await browser.evaluate(mount + '().then(() => true)');
+  if (mount === 'mountDetail') await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail [data-nv-tab][aria-selected=true]"))');
   return browser;
 }
 
@@ -135,6 +137,34 @@ test('book page: 作品资料 first once the book has been read, and the wheel s
     document.querySelector('#main [data-nv-book]')?.click(); for (let i = 0; i < 100 && !document.querySelector('#main .nv-detail'); i++) await new Promise(r => setTimeout(r, 20));
     return { took, shelf, pushed: pushed.map(p => p.state), again: !!document.querySelector('#main .nv-detail') }; })()`);
   assert.deepEqual(back, { took: true, shelf: true, pushed: [{ book: 'fixture' }], again: true }, 'the title bar\'s back leaves the book for the shelf, opening it again is a new step');
+});
+
+/* 2026-12-16 (review on #2448): with the detail page's own back button gone, a 发现 result is a step of the title bar's ‹ ›,
+   and › has to open it again: on the page that is showing, and on a page mounted afresh on that step (app.js remounts the
+   novel page when ‹ › crosses to it from another page). */
+test('book page: ‹ › over a 发现 result leaves it for the list and opens it again, also on a page mounted afresh', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
+  const browser = await openBookPage(t, 'mountDiscover');
+  const steps = await browser.evaluate(`(async () => { const { pageNav } = await import('/page-nav.js'); const pushed = [];
+    pageNav.record = (state, replace) => { if (!replace) pushed.push(state); };
+    const until = async test => { for (let i = 0; i < 150 && !test(); i++) await new Promise(r => setTimeout(r, 20)); return test(); };
+    const detail = () => document.querySelector('#main [data-source-download]') ? document.querySelector('#main .dh-name')?.getAttribute('aria-label') : '';
+    const list = () => document.querySelectorAll('#main [data-source-open]').length;
+    await until(() => list() === 2);
+    document.querySelector('#main [data-source-open="1"]').click();
+    await until(detail);
+    const opened = detail(), step = pushed.at(-1);
+    pageNav.apply(null); await until(() => !detail() && list());
+    const back = { detail: detail(), list: list() };
+    const tookForward = pageNav.apply(step); await until(detail);
+    const forward = { took: tookForward, detail: detail() };
+    pageNav.apply(null); await until(() => !detail() && list());
+    window.disposeNovel?.(); document.querySelector('#main').replaceChildren();
+    pageNav.expect(step); await mountDiscover(); await until(detail);
+    const remount = detail();
+    pageNav.apply(null); await until(() => !detail() && list());
+    return { opened, found: step?.found, back, forward, remount, listAgain: list() }; })()`);
+  assert.deepEqual(steps, { opened: '斜陽', found: 1, back: { detail: '', list: 2 }, forward: { took: true, detail: '斜陽' }, remount: '斜陽', listAgain: 2 },
+    '‹ shows the list, › opens the same result again, and a page mounted on that step opens it and can go back to the list');
 });
 
 /* 2026-12-16 (owner: 「游戏也好漫画也好小说也好全部都是一个风格的详情页」): one page for every work. A game's page (its real

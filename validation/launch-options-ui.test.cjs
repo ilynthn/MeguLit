@@ -163,7 +163,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.ok(await learning.isVisible());
   assert.ok(await page.locator('[data-route=history]').isVisible());
   assert.ok(await page.locator('.dh-game-stats').isVisible());
-  assert.equal(await activeTab.getAttribute('data-detail-tab'),'activity');
+  /* 2026-12-16 a game's page opens on 作品资料 (owner: 「动态不要优先于作品资料啊」) */
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
   await page.locator('[data-dh-menu=launch] summary').click();
   assert.ok(await page.locator('[data-jp-restore]').first().isVisible());
   await learning.click();
