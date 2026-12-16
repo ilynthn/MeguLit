@@ -242,8 +242,8 @@ export function createManageView(env) {
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
-  const cleanup = () => {
-    closeLibraryMenu();
+  const cleanup = (scope = null) => {
+    closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
     if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
@@ -272,7 +272,7 @@ export function createManageView(env) {
     }));
     const again = menuAgain?.menu?.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
     menuAgain = null;
-    cleanup();
+    cleanup(host);
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
     const visible = raw.games.filter(game => !game.hidden && !game.removed);
@@ -384,8 +384,6 @@ export function createManageView(env) {
     };
     const shelfHTML = recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head lm-shelf-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
       + `<div class="lm-shelf-row">${recent.map(shelfItem).join('')}</div></section>` : '';
-    /* 顶上那一片模糊的封面（胶囊那条带子和货架的底）：最近那部 */
-    const artOf = recent[0];
     const entries = gridEntries(games, openStack ? null : shown, prefs.sort, locale, !openStack);
     const groups = groupEntries(entries, prefs.grouping, { now, locale, collections: shown, games });
     const count = games.length;
@@ -477,7 +475,6 @@ export function createManageView(env) {
       + sideChips
       + `<div class="lm-list" role="navigation">${folderGroups}${sideGroups || (folderGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
       + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
-      + `<div class="lm-art" aria-hidden="true"></div>`
       + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
       + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
@@ -490,11 +487,6 @@ export function createManageView(env) {
     }
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
-    /* 顶上那片模糊封面：首页用最近的那部；看详情时不画（详情自己的横幅从主区顶边开始）。往下滚就淡掉 */
-    const art = host.querySelector('.lm-art'), artSrc = !showingDetail && artOf ? covers.get(artOf.id) : '';
-    if (artSrc) { art.style.setProperty('--lm-art', `url("${artSrc.replace(/["\\]/g, '\\$&')}")`); art.classList.add('is-on'); }
-    const fade = () => host.style.setProperty('--lm-scrolled', String(Math.min(1, mainEl.scrollTop / 320).toFixed(3)));
-    if (artSrc) { let frameId = 0; mainEl.addEventListener('scroll', () => { if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; fade(); }); }, { passive: true }); stop.push(() => cancelAnimationFrame(frameId)); }
     if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
     markPicked(host);
@@ -506,7 +498,7 @@ export function createManageView(env) {
       box.dataset.type = current.type; box.dataset.id = current.id;
       const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
       unmountDetail = typeof result === 'function' ? result : null;
-    } else { mainEl.scrollTop = scrolls.main; if (artSrc) fade(); }
+    } else { mainEl.scrollTop = scrolls.main; }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
     if (overlay) {
