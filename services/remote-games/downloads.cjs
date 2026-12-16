@@ -33,6 +33,14 @@ function extractionProgress(j,sizes) {
   if (/\.zip$/i.test(j.name)) sizes.push(sizes.shift());
   return percent=>{ j.volume=Math.max(j.volume,volumes.volumeAt(sizes,percent)); };
 }
+/* free bytes on the drive the downloads go to (the folder may not exist yet: its nearest existing parent) */
+function freeBytes(directory) {
+  try {
+    let at=directory;
+    while (!exists(at)&&path.dirname(at)!==at) at=path.dirname(at);
+    const s=fs.statfsSync(at); return Number(s.bavail)*Number(s.bsize);
+  } catch { return null; }
+}
 function jobDirectory(j) {
   return finished(j.status)||j.step==='deploy'&&j.final&&exists(j.final) ? j.final : j.stage;
 }
@@ -40,7 +48,7 @@ function publicJob(j) {
   const { id, name, status, received, total, reason, gameId } = j;
   const speed=status==='downloading'?Math.round(j.rate||0):0;
   return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null,
-    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId };
+    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId, cover:j.cover||'', work:j.work||'' };
 }
 function ownedStage(j) {
   const base = localDirectory(j.base);
@@ -109,7 +117,21 @@ class Downloads {
     this.running = null; this.stopping = false;
   }
   save() { saveJSON(this.stateFile, { destination:this.destination, jobs:this.jobs, completed:this.completed }); }
-  state() { return { destination:this.destination, jobs:this.jobs.map(publicJob) }; }
+  state() { return { destination:this.destination, free:freeBytes(this.destination), jobs:this.jobs.map(publicJob) }; }
+  /* the queue runs oldest first (pump takes the last queued job): 'up' runs a queued job one earlier, 'down' one later, 'first' next */
+  move(id,to) {
+    const j=this.jobs.find(x=>x.id===id&&x.status==='queued');
+    if (!j) throw error('MISSING');
+    const queued=this.jobs.filter(x=>x.status==='queued'), i=queued.indexOf(j);
+    const k={ up:i+1, down:i-1, first:queued.length-1 }[to];
+    if (k===undefined) throw error('FORMAT');
+    const target=queued[k];
+    if (!target||target===j) return this.state();
+    this.jobs.splice(this.jobs.indexOf(j),1);
+    const at=this.jobs.indexOf(target);
+    this.jobs.splice(k>i?at+1:at,0,j);
+    this.save(); return this.state();
+  }
   openDirectory(id) {
     const job=this.jobs.find(j=>j.id===id);
     if (!job) throw error('MISSING');
@@ -155,12 +177,15 @@ class Downloads {
     const prior=this.completed[hash(JSON.stringify([source,key,local]))];
     return prior && exists(prior.final)?prior:null;
   }
-  start(source, key, {local,password,site,install=false}={}) {
+  start(source, key, {local,password,site,install=false,cover,work}={}) {
     key = remotePath(key);
     if (key === '/') throw error('PATH');
     const existing = this.existing(source,key,local);
     if (existing) return publicJob(existing);
     const j = { id:randomUUID(), source, key, local, site, name:path.posix.basename(key), base:install?path.join(this.root,'games'):this.destination, status:'queued', received:0, total:0 };
+    /* the work the user picked, so the 下载 panel shows its cover and name instead of a file name (only a web image is kept) */
+    if (/^https?:\/\//i.test(String(cover||''))) j.cover=String(cover).slice(0,2048);
+    if (typeof work==='string' && work.trim()) j.work=work.trim().slice(0,200);
     if (password) this.passwords.set(j.id,password);
     this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
   }

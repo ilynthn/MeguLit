@@ -25,12 +25,12 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 
 const W = {
   zh: {
-    editions: { new: '新版作品库', old: '旧版游戏库' },
+    editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
-    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
+    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
     allWorks: '全部作品', sideRecent: '按最近打开时间分组', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没开始', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
     sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },
@@ -177,6 +177,13 @@ function bucketOf(seconds, now = new Date()) {
   return seconds >= midnight ? 'today' : seconds >= midnight - 86400 ? 'yesterday' : seconds >= midnight - 6 * 86400 ? 'week' : seconds >= midnight - 29 * 86400 ? 'month' : 'earlier';
 }
 const svg = (d, size = 16) => `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+/* 底栏三颗图标（店主 12-16：原来的细十字、箭头、三点太单薄）：学 Steam 底栏和 Xbox App 的线性图标，同一 24 网格、同一线宽，
+   都有一个「容器」轮廓托住，读起来分量一致：添加 = 圆里一个加号，下载 = 箭头落进托盘，更多 = 三个实心圆点 */
+const BAR = {
+  add: 'M12 3.75a8.25 8.25 0 1 0 0 16.5 8.25 8.25 0 0 0 0-16.5zM12 8.5v7M8.5 12h7',
+  down: 'M12 4.5v9.5M8.25 10.25 12 14l3.75-3.75M4.75 15v2.75c0 .83.67 1.5 1.5 1.5h11.5c.83 0 1.5-.67 1.5-1.5V15',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+};
 const ICON = {
   chevron: 'M8 10l4 4 4-4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', plus: 'M12 5v14M5 12h14', down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z', rows: 'M4.5 6.5h15M4.5 12h15M4.5 17.5h15', close: 'M7 7l10 10M17 7L7 17',
@@ -235,8 +242,8 @@ export function createManageView(env) {
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
-  const cleanup = () => {
-    closeLibraryMenu();
+  const cleanup = (scope = null) => {
+    closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
     if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
@@ -265,7 +272,7 @@ export function createManageView(env) {
     }));
     const again = menuAgain?.menu?.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
     menuAgain = null;
-    cleanup();
+    cleanup(host);
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
     const visible = raw.games.filter(game => !game.hidden && !game.removed);
@@ -361,7 +368,9 @@ export function createManageView(env) {
        货架照 Steam「最近游戏」：第一张是横向大卡（和竖封面同高，宽约 1.9 倍：左边封面、右边标题和读了多少），其余是同高的竖封面；
        每张上方一格时间标签（今天 / 昨天 / 这周…），同一段只写在第一张上。卡上只有图和字，不放启动按钮。 */
     const recent = narrowed ? [] : everything.filter(game => game.lastPlayedAt).sort((a, b) => b.lastPlayedAt - a.lastPlayedAt).slice(0, 12);
-    const stat = (label, value) => `<span class="lm-stat"><span>${esc(label)}</span><b>${value}</b></span>`;
+    /* 店主 12-16「数据啊字体啥的要继续优化」：数字做主角（大号等宽数字，单位缩小），标签在下面小字，三栏横排，学 Steam 游戏页那排 游戏时间 / 最后运行 */
+    const unit = text => text.replace(/([^\d,.\s]+)/g, '<small>$1</small>');
+    const stat = (label, value) => `<span class="lm-stat"><b>${value}</b><span>${esc(label)}</span></span>`;
     let lastBucket = '';
     const shelfItem = (game, index) => {
       const bucket = bucketOf(game.lastPlayedAt), label = bucket === lastBucket ? '' : w.buckets[bucket];
@@ -370,15 +379,13 @@ export function createManageView(env) {
       if (index) return `<div class="lm-shelf-item">${when}<button type="button" class="lm-recent${game.isBook ? ' is-book' : ''}" ${opener(game)} aria-label="${esc(game.title)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span><span class="lm-recent-title">${esc(game.title)}</span></button></div>`;
       const stats = game.isBook
         ? stat(w.progressLabel, esc(bookState(game))) + (game.author ? stat(w.author, esc(game.author)) : '')
-        : stat(w.read, esc(env.duration(game.readingSeconds))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.words, esc(env.number(game.learnedWords || 0)));
+        : stat(w.read, unit(esc(env.duration(game.readingSeconds)))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.words, esc(env.number(game.learnedWords || 0)));
       const meter = game.isBook && game.opened ? `<span class="lm-meter" aria-hidden="true"><i style="width:${Math.round(game.progress * 100)}%"></i></span>` : '';
       return `<div class="lm-shelf-item is-featured">${when}<button type="button" class="lm-recent is-featured${game.isBook ? ' is-book' : ''}" ${opener(game)}><span class="lm-recent-fill" aria-hidden="true">${game.cover ? `<img data-cover="${esc(game.id)}" alt="" decoding="async">` : ''}</span><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span>`
-        + `<span class="lm-recent-body"><small class="lm-recent-kind">${esc(kindName(kindOf(game)))}</small><strong>${esc(game.title)}</strong><small class="lm-when">${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stats}</span>${meter}</span></button></div>`;
+        + `<span class="lm-recent-body"><small class="lm-recent-kind">${esc(kindName(kindOf(game)))}</small><strong>${esc(game.title)}</strong><small class="lm-when">${esc(w.last)} · ${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stats}</span>${meter}</span></button></div>`;
     };
     const shelfHTML = recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head lm-shelf-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
       + `<div class="lm-shelf-row">${recent.map(shelfItem).join('')}</div></section>` : '';
-    /* 顶上那一片模糊的封面（胶囊那条带子和货架的底）：最近那部 */
-    const artOf = recent[0];
     const entries = gridEntries(games, openStack ? null : shown, prefs.sort, locale, !openStack);
     const groups = groupEntries(entries, prefs.grouping, { now, locale, collections: shown, games });
     const count = games.length;
@@ -470,11 +477,10 @@ export function createManageView(env) {
       + sideChips
       + `<div class="lm-list" role="navigation">${folderGroups}${sideGroups || (folderGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
       + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
-      + `<div class="lm-art" aria-hidden="true"></div>`
       + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
       + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
-      + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(ICON.more)}<span>${esc(w.more)}</span></button></footer>`;
+      + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(BAR.add, 18)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(BAR.down, 18)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(BAR.more, 18)}<span>${esc(w.more)}</span></button></footer>`;
 
     const filterButton = frame.querySelector('.field-search .lf-toggle');
     if (filterButton) {
@@ -483,11 +489,6 @@ export function createManageView(env) {
     }
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
-    /* 顶上那片模糊封面：首页用最近的那部；看详情时不画（详情自己的横幅从主区顶边开始）。往下滚就淡掉 */
-    const art = host.querySelector('.lm-art'), artSrc = !showingDetail && artOf ? covers.get(artOf.id) : '';
-    if (artSrc) { art.style.setProperty('--lm-art', `url("${artSrc.replace(/["\\]/g, '\\$&')}")`); art.classList.add('is-on'); }
-    const fade = () => host.style.setProperty('--lm-scrolled', String(Math.min(1, mainEl.scrollTop / 320).toFixed(3)));
-    if (artSrc) { let frameId = 0; mainEl.addEventListener('scroll', () => { if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; fade(); }); }, { passive: true }); stop.push(() => cancelAnimationFrame(frameId)); }
     if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
     markPicked(host);
@@ -499,7 +500,7 @@ export function createManageView(env) {
       box.dataset.type = current.type; box.dataset.id = current.id;
       const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
       unmountDetail = typeof result === 'function' ? result : null;
-    } else { mainEl.scrollTop = scrolls.main; if (artSrc) fade(); }
+    } else { mainEl.scrollTop = scrolls.main; }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
     if (overlay) {
