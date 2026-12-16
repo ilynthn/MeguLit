@@ -6,7 +6,9 @@
    while something runs, waits or failed. The queue moves up, down or first through the service's move.
    2026-12-16 (owner: 好丑呀 还要继续优化): a page, each part from the platform that does it best: Steam's hero (cover, big bar, speed
    graph), PS5 / Xbox rows with the work's cover, Epic / Battle.net's one stage word, Steam / Xbox's row end (one control, then ⋯),
-   PS5 / Xbox's failed row (a red edge, the cause, one fix), 需要你处理 under the hero; no search box or filter on the page. */
+   PS5 / Xbox's failed row (the cause, one fix), 需要你处理 under the hero; no search box or filter on the page.
+   2026-12-16 round 4 (owner: 还是好丑 / 不要强行把什么都模块化): one list like Steam's and Xbox's — no box around a row or a group,
+   a faint rule between rows, only the running download on a plate; the top bar's sans for every word; red only on the failure's mark. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { startWeb, startEdge } = require('./library-views-perf.cjs');
 const edge = [process.env.MEGULIT_EDGE, ...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '', 'Microsoft/Edge/Application/msedge.exe'))].some(p => p && fs.existsSync(p));
@@ -103,6 +105,9 @@ test('the hero and the rows: the running game on top with its cover, one stage w
   const browser = await page(t);
   const out = JSON.parse(await browser.evaluate(`(async () => {
     document.body.replaceChildren();
+    document.documentElement.style.setProperty('--nav-sans', '"Test Sans"'); document.documentElement.style.setProperty('--mgc-serif', '"Test Serif"');
+    /* the app sets every body descendant to var(--g-zh), a serif, with !important: the page has to swap the variable, not just set a font */
+    const site = document.createElement('link'); site.rel = 'stylesheet'; site.href = '/grimoire-controls.css'; await new Promise(done => { site.onload = site.onerror = done; document.head.append(site); });
     const pic = fill => 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='3' height='4'><rect width='3' height='4' fill='" + fill + "'/></svg>");
     const games = [{ id:'game-1', title:'RIDDLE JOKER', cover:pic('red') }, { id:'game-9', title:'サノバウィッチ', cover:pic('blue') }];
     const f = window.__fake({
@@ -121,9 +126,10 @@ test('the hero and the rows: the running game on top with its cover, one stage w
     const r = {
       hero:{ shown:!hero.hidden, id:hero.querySelector('.dl-task')?.dataset.id, name:row('g1').querySelector('strong').textContent, kind:row('g1').querySelector('.dl-task-kind').textContent,
         stage:stage('g1'), pct:row('g1').querySelector('.dl-pct').textContent, line:row('g1').querySelector('.dl-task-line').textContent, bar:row('g1').querySelector('.dl-bar').getAttribute('aria-valuenow'),
-        graph:!!hero.querySelector('.dl-graph svg'), speed:hero.querySelector('.dl-graph strong').textContent },
+        graph:!!hero.querySelector('.dl-graph svg'), speed:hero.querySelector('.dl-graph [data-sum="speed"] dd').textContent },
       groups:[...d.querySelectorAll('.dl-group:not([hidden])')].map(g => g.dataset.group + ':' + g.querySelector('h3').firstChild.textContent + ':' + [...g.querySelectorAll('.dl-task')].map(r => r.dataset.id).join('|')),
-      sum:[...d.querySelectorAll('.dl-sum > div')].map(x => x.querySelector('dt').textContent + '=' + x.querySelector('dd').firstChild.textContent),
+      sum:[...d.querySelectorAll('.dl-sum > div, .dl-stats > div')].map(x => (x.closest('[data-dl-hero]') ? 'hero:' : 'head:') + x.querySelector('dt').textContent + '=' + x.querySelector('dd').firstChild.textContent),
+      fonts:[...new Set(['h2', 'h3', '.dl-task-hero strong', '.dl-group .dl-task strong', '.dl-stage', '.dl-stats dd', '.dl-thumb span'].map(q => getComputedStyle(d.querySelector(q)).fontFamily))],
       covers:{ g1:thumb('g1').includes('gold') ? 'job' : thumb('g1'), g2:thumb('g2').includes('blue') ? 'library' : thumb('g2'), g3:thumb('g3').includes('red') ? 'library' : thumb('g3'), jp1:thumb('jp1'), b1:thumb('b1') },
       g2:{ stage:stage('g2'), bar:row('g2').querySelector('.dl-bar').getAttribute('aria-valuenow') },
       jp:{ stage:stage('jp1'), moving:row('jp1').querySelector('.dl-bar').dataset.indeterminate },
@@ -143,11 +149,12 @@ test('the hero and the rows: the running game on top with its cover, one stage w
   assert.deepEqual(out.hero, { shown:true, id:'g1', name:'千恋＊万花', kind:'游戏 · senren-ja.7z', stage:'下载中', pct:'25%', line:'1.4 GB / 5.59 GB · 11.9 MB/s · 还剩 6 分钟', bar:'25', graph:true, speed:'11.9 MB/s' },
     'Steam: the running game is the hero — its name, one stage word, a big percentage, how much and how long, the speed graph');
   assert.deepEqual(out.groups, ['active:同时在下载:g2|jp1|b1', 'done:已完成:g3'], 'the other running tasks under the hero, the finished one in its own group');
-  assert.deepEqual(out.sum, ['速度=11.9 MB/s', '还剩=6 分钟', '下载位置可用=383.7 GB']);
+  assert.deepEqual(out.sum, ['head:下载位置可用=383.7 GB', 'hero:速度=11.9 MB/s', 'hero:峰值=11.9 MB/s', 'hero:还剩=6 分钟'], 'Steam: how fast, the peak and how long over the graph; the head only says how much room is left');
+  assert.deepEqual(out.fonts, ['"Test Sans"'], 'every word on the page in the top bar\'s sans, no serif');
   assert.deepEqual(out.covers, { g1:'job', g2:'library', g3:'library', jp1:'letter:喫', b1:'letter:無' }, 'the library cover by game or title, the picked work\'s cover, else the first letter');
   assert.deepEqual(out.g2, { stage:'解压中 2/3', bar:'33' }, 'the bar measures this stage (the volumes), not the download');
   assert.deepEqual(out.jp, { stage:'校验中', moving:'true' });
-  assert.deepEqual(out.g3, { stage:'已完成', line:'已加入游戏库' });
+  assert.deepEqual(out.g3, { stage:'已完成', line:'已加入库' });
   assert.deepEqual(out.ops, { g1:['pause', 'more'], g3:['launch', 'more'] }, 'the row ends in one control and ⋯');
   assert.equal(out.search, 0, 'no search box and no type filter on the page');
   assert.deepEqual(out.blurred, [], 'the page has a plain ground: no cover image or blur behind it');
@@ -187,7 +194,13 @@ test('groups and controls: 需要你处理 under the hero, the queue in the orde
     await window.__until(() => !d.querySelector('.lm-menu'), 'closed');
     const fail = row('bad').querySelector('.dl-fail'), failStyle = getComputedStyle(fail);
     r.fail = { title:fail.querySelector('strong').textContent, fixes:[...row('bad').querySelectorAll('[data-fix]')].map(b => b.textContent + (b.classList.contains('dl-primary') ? '*' : '')),
-      edge:getComputedStyle(row('bad')).boxShadow.includes('inset'), flat:failStyle.borderTopWidth === '0px' && failStyle.backgroundColor === 'rgba(0, 0, 0, 0)', stage:getComputedStyle(row('bad').querySelector('.dl-task-status')).display };
+      edge:getComputedStyle(row('bad')).boxShadow.includes('inset'), flat:failStyle.borderTopWidth === '0px' && failStyle.backgroundColor === 'rgba(0, 0, 0, 0)', stage:getComputedStyle(row('bad').querySelector('.dl-task-status')).display,
+      mark:getComputedStyle(fail.querySelector('strong'), '::before').content, plainWords:getComputedStyle(fail.querySelector('strong')).color === getComputedStyle(row('held').querySelector('strong')).color,
+      plainHead:getComputedStyle(group('attention').querySelector('h3')).color === getComputedStyle(group('queued').querySelector('h3')).color };
+    /* Steam / Xbox: rows and groups stand on the ground with nothing around them; only the running download sits on a plate */
+    const boxed = e => { const c = getComputedStyle(e); return c.borderTopWidth !== '0px' || c.backgroundColor !== 'rgba(0, 0, 0, 0)' || c.boxShadow !== 'none'; };
+    r.boxes = { rows:[...d.querySelectorAll('.dl-group-list > .dl-task')].filter(boxed).map(e => e.dataset.id), groups:[...d.querySelectorAll('.dl-group, .dl-group-list, .dl-tasks')].filter(boxed).length,
+      hero:boxed(d.querySelector('[data-dl-hero]')), ruled:getComputedStyle(row('q2'), '::before').height };
     const buttons = [...d.querySelectorAll('.dl-task-actions button')];
     r.buttons = { sizes:[...new Set(buttons.map(b => Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)))], named:buttons.every(b => b.getAttribute('aria-label') && b.dataset.tip),
       tip:getComputedStyle(row('run').querySelector('[data-op="pause"]'), '::after').content };
@@ -225,7 +238,9 @@ test('groups and controls: 需要你处理 under the hero, the queue in the orde
   assert.deepEqual(out.runMenu, ['cancel', 'folder'], 'cancel and open folder are in ⋯, pause is on the row');
   assert.deepEqual(out.doneMenu, ['openWork', 'folder', 'remove']);
   assert.deepEqual(out.menuText, ['下一个就下它', '往前排', '往后排', '取消下载']);
-  assert.deepEqual(out.fail, { title:'磁盘空间不足', fixes:['更改下载位置*', '重试'], edge:true, flat:true, stage:'none' }, 'a red edge, the cause, one coloured fix; no box inside the row');
+  assert.deepEqual(out.fail, { title:'磁盘空间不足', fixes:['更改下载位置*', '重试'], edge:false, flat:true, stage:'none', mark:'"!"', plainWords:true, plainHead:true },
+    'the cause with one red mark before it and one coloured fix; no red edge or tint on the row, no red heading');
+  assert.deepEqual(out.boxes, { rows:[], groups:0, hero:true, ruled:'1px' }, 'no box around a row or a group, a hairline between rows; only the running download on a plate');
   assert.deepEqual(out.buttons.sizes, ['32x32'], 'every row button the same size');
   assert.equal(out.buttons.named, true);
   assert.equal(out.buttons.tip, '"暂停"', 'its name shows on hover');

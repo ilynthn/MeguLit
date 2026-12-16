@@ -10,21 +10,21 @@ import { createDownloadStore, taskFraction } from './novel-downloads.js';
 import { openLibraryMenu } from './library-menu.js';
 
 const WORDS = {
-  zh: { title:'下载', close:'关闭', tasks:'下载任务', idle:'现在没有下载。在游戏库里搜一部作品，或者在「外部网站 / NAS / 网盘」里挑一个文件。',
+  zh: { title:'下载', close:'关闭', tasks:'下载任务', idle:'现在没有下载。在库里搜一部作品，或者在「外部网站 / NAS / 网盘」里挑一个文件。',
     steps:{ queued:'排队', download:'下载', verify:'校验', extract:'解压', deploy:'部署', done:'完成', failed:'失败', paused:'已暂停', review:'待确认' },
     stage:{ queued:'排队中', download:'下载中', verify:'校验中', extract:'解压中', deploy:'部署中', done:'已完成', failed:'失败', paused:'已暂停', review:'待确认' },
     kinds:{ game:'游戏', jp:'日文数据', book:'书架' }, left:s => `还剩 ${s}`,
-    pause:'暂停', resume:'继续', cancel:'取消下载', remove:'从列表移除（不删文件）', openWork:'打开作品页', openBook:'去书架阅读', added:'已加入游戏库', more:'更多',
+    pause:'暂停', resume:'继续', cancel:'取消下载', remove:'从列表移除（不删文件）', openWork:'打开作品页', openBook:'去书架阅读', added:'已加入库', more:'更多',
     reasons:{ NETWORK:['网络不通','检查网络或代理，然后重试。'], LOGIN:['站点要求登录或有验证码','在浏览器里打开这个站，登录或过了验证以后再试；也可以换一个来源。'],
       SPACE:['磁盘空间不足','腾出空间，或者把下载位置换到空间多的盘。'], PASSWORD:['解压密码不对','输入发布页写的解压密码再试。'], VOLUMES:['分卷不全','有的分卷没下到。重试，或者换一个来源。'],
-      CORRUPT:['文件损坏','下载的文件和来源对不上。重试，或者换一个来源。'], NOEXE:['找不到游戏程序','压缩包已经解开，但认不出哪个是游戏程序。手动选一下就能加入游戏库。'] },
+      CORRUPT:['文件损坏','下载的文件和来源对不上。重试，或者换一个来源。'], NOEXE:['找不到游戏程序','压缩包已经解开，但认不出哪个是游戏程序。手动选一下就能加入库。'] },
     fix:{ retry:'重试', source:'换一个来源', space:'更改下载位置', password:'输入密码', exe:'手动选择启动程序', browser:'在浏览器里打开' }, passwordPh:'解压密码', passwordGo:'用这个密码继续',
     unknown:['原因不明','请在「帮助」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开帮助 · 提取日志',
     reviewNote:'日文数据下好了，看一眼要替换哪些文件再部署。',
     entry:'下载', running:n => `${n} 个下载进行中`, queuedN:n => `${n} 个下载在排队`, failedN:n => `${n} 个下载需要处理`, others:n => `等 ${n} 项`,
     groups:{ active:'同时在下载', attention:'需要你处理', queued:'排队中', paused:'已暂停', done:'已完成' }, now:'正在下载', clearDone:'清除已完成', pauseAll:'全部暂停', resumeAll:'全部继续',
     nextUp:'下一个', queueAt:n => `第 ${n} 个`, first:'下一个就下它', up:'往前排', down:'往后排', folder:'打开所在目录', launch:'开始游戏', deploy:'去部署',
-    sumSpeed:'速度', sumLeft:'还剩', sumDisk:'下载位置可用', change:'更改', none:'—', peak:s => `峰值 ${s}`, network:'下载速度' },
+    sumSpeed:'速度', sumPeak:'峰值', sumLeft:'还剩', sumDisk:'下载位置可用', change:'更改', none:'—', network:'下载速度' },
   en: { title:'Downloads', close:'Close', tasks:'Downloads', idle:'Nothing is downloading. Search for a work in the library, or pick a file in Websites / NAS / Cloud drive.',
     steps:{ queued:'Queued', download:'Download', verify:'Verify', extract:'Extract', deploy:'Install', done:'Done', failed:'Failed', paused:'Paused', review:'Waiting for you' },
     stage:{ queued:'Queued', download:'Downloading', verify:'Verifying', extract:'Extracting', deploy:'Installing', done:'Completed', failed:'Failed', paused:'Paused', review:'Waiting for you' },
@@ -39,7 +39,7 @@ const WORDS = {
     entry:'Downloads', running:n => n === 1 ? '1 download running' : `${n} downloads running`, queuedN:n => n === 1 ? '1 download queued' : `${n} downloads queued`, failedN:n => n === 1 ? '1 download needs you' : `${n} downloads need you`, others:n => `and ${n} more`,
     groups:{ active:'Also downloading', attention:'Needs you', queued:'Up next', paused:'Paused', done:'Completed' }, now:'Downloading', clearDone:'Clear completed', pauseAll:'Pause all', resumeAll:'Resume all',
     nextUp:'Next', queueAt:n => `#${n} in line`, first:'Download this next', up:'Move up', down:'Move down', folder:'Open folder', launch:'Play', deploy:'Install now',
-    sumSpeed:'Speed', sumLeft:'Time left', sumDisk:'Free in download folder', change:'Change', none:'—', peak:s => `Peak ${s}`, network:'Download speed' },
+    sumSpeed:'Speed', sumPeak:'Peak', sumLeft:'Time left', sumDisk:'Free in download folder', change:'Change', none:'—', network:'Download speed' },
   ja: { title:'ダウンロード', close:'閉じる', tasks:'ダウンロード', idle:'ダウンロード中のものはありません。ライブラリで作品を検索するか、「外部サイト / NAS / クラウド」でファイルを選んでください。',
     steps:{ queued:'待機', download:'ダウンロード', verify:'検証', extract:'展開', deploy:'配置', done:'完了', failed:'失敗', paused:'一時停止', review:'確認待ち' },
     stage:{ queued:'待機中', download:'ダウンロード中', verify:'検証中', extract:'展開中', deploy:'配置中', done:'完了', failed:'失敗', paused:'一時停止中', review:'確認待ち' },
@@ -54,7 +54,7 @@ const WORDS = {
     entry:'ダウンロード', running:n => `${n} 件ダウンロード中`, queuedN:n => `${n} 件が待機中`, failedN:n => `${n} 件の対応が必要`, others:n => `ほか ${n} 件`,
     groups:{ active:'同時にダウンロード中', attention:'対応が必要', queued:'待機中', paused:'一時停止中', done:'完了' }, now:'ダウンロード中', clearDone:'完了したものを消去', pauseAll:'すべて一時停止', resumeAll:'すべて再開',
     nextUp:'次', queueAt:n => `${n} 番目`, first:'次にダウンロード', up:'前へ', down:'後ろへ', folder:'フォルダーを開く', launch:'プレイ', deploy:'配置する',
-    sumSpeed:'速度', sumLeft:'残り', sumDisk:'保存先の空き', change:'変更', none:'—', peak:s => `ピーク ${s}`, network:'ダウンロード速度' }
+    sumSpeed:'速度', sumPeak:'ピーク', sumLeft:'残り', sumDisk:'保存先の空き', change:'変更', none:'—', network:'ダウンロード速度' }
 };
 export const downloadWords = locale => WORDS[locale] || WORDS.zh;
 const STEPS = ['queued','download','verify','extract','deploy','done'];
@@ -354,7 +354,7 @@ export function mountDownloadsDock({ api, locale = 'zh', invoke, onOpenGame, onO
 /* the library's 管理下载, the add-game dialog's 还没有游戏？ and anything else that wants the page: the one the dock opens */
 export function showDownloads() { return mounted?.open(); }
 
-/* Steam's network graph: the speed of the last two minutes as a soft area, the newest on the right */
+/* Steam's network graph: the speed of the last two minutes as a soft area, the newest on the right, its peak over it */
 function paintGraph(figure, history, locale) {
   /* the samples so far fill the width; once two minutes are kept, the oldest leaves on the left */
   const w = downloadWords(locale), W = 320, H = 96, peak = Math.max(0, ...history), top = Math.max(1, peak * 1.15), step = W / Math.max(1, history.length - 1);
@@ -362,8 +362,7 @@ function paintGraph(figure, history, locale) {
   const line = points.length > 1 ? 'M' + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') : `M0 ${H}L${W} ${H}`;
   figure.querySelector('.dl-graph-line').setAttribute('d', line);
   figure.querySelector('.dl-graph-area').setAttribute('d', points.length > 1 ? `${line}L${W} ${H}L${points[0][0].toFixed(1)} ${H}Z` : '');
-  figure.querySelector('strong').textContent = history.length ? human(history.at(-1), locale) + '/s' : w.none;
-  figure.querySelector('small').textContent = peak ? w.peak(human(peak, locale) + '/s') : '';
+  figure.querySelector('[data-sum="peak"] dd').textContent = peak ? human(peak, locale) + '/s' : w.none;
 }
 
 let opened = null;
@@ -371,14 +370,14 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   if (opened?.isConnected) { opened.querySelector('[data-dl-close]').focus(); return opened; }
   const w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'dl-panel'; d.setAttribute('aria-label', w.title);
-  /* the summary is Steam's: how fast, how long, is there room, in one row of numbers; pause all / resume all beside it (PS5) */
+  /* the head says quietly where files go and how much room is left, Xbox's pause all / resume all at its end. How fast and how long
+     are Steam's three numbers over the graph, beside what is downloading */
   d.innerHTML = `<div class="dl-page"><header class="dl-head"><h2>${esc(w.title)}</h2>
-      <dl class="dl-sum"><div data-sum="speed"><dt>${esc(w.sumSpeed)}</dt><dd>${esc(w.none)}</dd></div><div data-sum="left"><dt>${esc(w.sumLeft)}</dt><dd>${esc(w.none)}</dd></div>
-        <div data-sum="disk"><dt>${esc(w.sumDisk)}</dt><dd><span>${esc(w.none)}</span><button type="button" class="dl-link" data-dl-destination>${esc(w.change)}</button></dd></div></dl>
+      <dl class="dl-sum"><div data-sum="disk"><dt>${esc(w.sumDisk)}</dt><dd><span>${esc(w.none)}</span><button type="button" class="dl-link" data-dl-destination>${esc(w.change)}</button></dd></div></dl>
       <div class="dl-head-actions"><button type="button" class="dl-btn" data-dl-all="pause" hidden>${esc(w.pauseAll)}</button><button type="button" class="dl-btn" data-dl-all="resume" hidden>${esc(w.resumeAll)}</button>
         <button type="button" class="dl-btn dl-op-icon" data-dl-close aria-label="${esc(w.close)}" data-tip="${esc(w.close)}">${svg(ICON.close, 16)}</button></div></header>
     <section class="dl-hero" data-dl-hero hidden aria-label="${esc(w.now)}"><div class="dl-hero-slot"></div>
-      <figure class="dl-graph" aria-label="${esc(w.network)}"><figcaption><span>${esc(w.network)}</span><strong></strong><small></small></figcaption>
+      <figure class="dl-graph" aria-label="${esc(w.network)}"><figcaption><dl class="dl-stats">${[['speed', w.sumSpeed], ['peak', w.sumPeak], ['left', w.sumLeft]].map(([k, t]) => `<div data-sum="${k}"><dt>${esc(t)}</dt><dd>${esc(w.none)}</dd></div>`).join('')}</dl></figcaption>
         <svg viewBox="0 0 320 96" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="dl-graph-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
           <path class="dl-graph-grid" d="M0 32H320M0 64H320"/><path class="dl-graph-area" fill="url(#dl-graph-fill)"/><path class="dl-graph-line"/></svg></figure></section>
     <section class="dl-tasks" aria-label="${esc(w.tasks)}" data-dl-tasks>${GROUPS.map(g => `<section class="dl-group" data-group="${g}" hidden><header class="dl-group-head"><h3>${esc(w.groups[g])}<span class="dl-group-count"></span></h3>${g === 'done' ? `<button type="button" class="dl-link" data-dl-clear>${esc(w.clearDone)}</button>` : ''}</header><div class="dl-group-list"></div></section>`).join('')}
