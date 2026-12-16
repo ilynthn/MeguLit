@@ -148,10 +148,13 @@ function steamLibraries(steam){
 // A Steam client in another language caches art with a language suffix (library_capsule_schinese.jpg,
 // header_schinese.jpg), often with no unsuffixed copy. Portrait art comes first, wherever it sits.
 const STEAM_ART=['library_600x900','library_capsule','header','library_header'];
-function steamCover(steam,appid){
+function steamArtFiles(steam,appid){
  const base=path.join(steam,'appcache','librarycache',String(appid));let dirs=[base];
  try{dirs=dirs.concat(fs.readdirSync(base,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>path.join(base,d.name)));}catch{}
- const files=dirs.map(d=>{try{return fs.readdirSync(d).map(n=>path.join(d,n));}catch{return [];}}).flat();
+ return dirs.flatMap(d=>{try{return fs.readdirSync(d,{withFileTypes:true}).filter(f=>f.isFile()).map(f=>path.join(d,f.name));}catch{return [];}});
+}
+function steamCover(steam,appid){
+ const files=steamArtFiles(steam,appid);
  for(const kind of STEAM_ART)for(const name of [kind+'_schinese.jpg',kind+'_japanese.jpg',kind+'.jpg',new RegExp('^'+kind+'_[a-z]+\\.jpg$')]){
   const hit=files.find(f=>typeof name==='string'?path.basename(f)===name:name.test(path.basename(f)));if(hit)return hit;}
  const old=path.join(steam,'appcache','librarycache',appid+'_library_600x900.jpg');return fs.existsSync(old)?old:'';
@@ -499,4 +502,4 @@ class Synopses{
   return out;
  }
 }
-module.exports={_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
+module.exports={steamArtFiles,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
