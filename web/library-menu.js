@@ -3,7 +3,8 @@
    items: [{ id, label, icon?, danger?, disabled?, checked?, hint? } | 'sep']；onPick(id) 在点选或回车时调用一次，然后菜单关掉。
    带 checked 的选项默认单选，multiple 为 true 时多选。focusId 是重画后继续操作的选项。
    at: { x, y }（右键处）或 anchor（按钮：菜单贴在按钮上方或下方，放不下就换边）。上下键移动、Home/End、Esc 关、点外面关；关掉以后焦点回到打开它的元素
-   （returnTo，默认是打开它的按钮或打开时有焦点的元素；页面重画后重新打开时传新按钮）。 */
+   （returnTo，默认是打开它的按钮或打开时有焦点的元素；页面重画后重新打开时传新按钮）。
+   host：菜单挂在哪，默认 body；在模态对话框里打开时传那个对话框，否则菜单落在对话框外面点不到。 */
 let open = null;
 
 /* scope：只关挂在这块界面里的菜单。作品库重画时传自己的根节点，顶栏的应用菜单（锚点在顶栏）不跟着被关掉，
@@ -19,7 +20,7 @@ export function closeLibraryMenu(scope = null) {
   if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
 }
 
-export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop = false, label = '', multiple = false, focusId, esc, icon = () => '', returnTo = null }) {
+export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop = false, label = '', multiple = false, focusId, esc, icon = () => '', returnTo = null, host = document.body }) {
   const trigger = anchor?.hasAttribute('aria-expanded') ? anchor : null;
   if (trigger && open?.trigger === trigger) { closeLibraryMenu(); return; }
   closeLibraryMenu();
@@ -30,7 +31,7 @@ export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop 
   if (label) menu.setAttribute('aria-label', label);
   menu.innerHTML = items.map(item => item === 'sep' ? '<hr role="separator">'
     : `<button type="button" ${typeof item.checked === 'boolean' ? `role="${multiple ? 'menuitemcheckbox' : 'menuitemradio'}" aria-checked="${item.checked}"` : 'role="menuitem"'} class="lm-menu-item${item.danger ? ' is-danger' : ''}" data-menu="${esc(item.id)}"${item.disabled ? ' disabled' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`).join('');
-  document.body.append(menu);
+  host.append(menu);
   const controller = new AbortController(), signal = controller.signal;
   open = { menu, controller, trigger, anchor, returnTo: returnTo || trigger || document.activeElement };
   if (drop === 'start') menu.style.minWidth = Math.max(192, anchor.offsetWidth) + 'px';
