@@ -1337,3 +1337,29 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 :host .v-index.mg .mg-seg button[aria-checked="true"]{background:color-mix(in srgb,var(--mgc-red,#c8323c) 34%,transparent);box-shadow:inset 0 0 0 1px var(--mgc-glass-line-hot,rgba(200,50,60,.55))}
 :host .v-index.mg .mastery button{border-radius:var(--r-card,12px)!important}
 :host .v-index.mg .mg-legend i{border-radius:4px!important}
+
+/* 2026-12-16 学习 pages redone (learning-pages.css holds the rest; this view lives in a shadow root, so its part is here) */
+/* the strip: WaniKani's level progress (how many are familiar out of all) for each script first, the week's numbers after */
+.v-index.mg.mg .kn-hud{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:32px;padding:16px 24px!important;min-height:0!important}
+.v-index.mg.mg .kn-prog{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:4px 8px}
+.v-index.mg.mg .kn-prog span{color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+.v-index.mg.mg .kn-prog b{color:var(--mgc-gold);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums}
+.v-index.mg.mg .kn-prog small{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+.v-index.mg.mg .kn-prog i{grid-column:1/-1;height:8px;border-radius:999px;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 60%,transparent),var(--mgc-gold)) no-repeat left/var(--p,0%) 100%,color-mix(in srgb,var(--mgc-ink) 10%,transparent)}
+.v-index.mg.mg .kn-hud .mg-hud-stats{display:flex!important;justify-content:flex-end;gap:24px!important;font:400 var(--fs-note,12px)/var(--lh-note,20px) var(--mgc-ui,inherit)!important;letter-spacing:.02em!important;color:var(--mgc-ink-2)!important}
+.v-index.mg.mg .kn-hud .mg-hud-stats b{font:600 var(--fs-sub,17px)/1 var(--g-serif,serif)!important;color:var(--mgc-ink)!important;margin-right:4px!important}
+/* each kana on the board carries Duolingo's little progress bar: 未学 none, 见过 a third, 熟悉 two thirds, 掌握 full */
+.v-index.mg.mg .mg-board .mastery button{position:relative;overflow:hidden}
+.v-index.mg.mg .mg-board .mastery button::after{content:"";display:block!important;position:absolute;left:12%;bottom:8%;height:3px;width:0;border-radius:3px;background:var(--mgc-gold);opacity:.85}
+.v-index.mg.mg .mg-board .mastery button.m1::after{width:25%}
+.v-index.mg.mg .mg-board .mastery button.m2::after{width:50%}
+.v-index.mg.mg .mg-board .mastery button.m3::after{width:76%}
+/* the side panel at rest: what to do next (review, weak kana, the chart, kanji) instead of an empty card */
+.v-index.mg.mg .kn-rest{display:grid!important;align-content:start!important;justify-items:stretch!important;gap:12px!important;padding:24px!important;text-align:left!important}
+.v-index.mg.mg .kn-rest>p{margin:0!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+.v-index.mg.mg .kn-rest .kn-next{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;margin:0!important;padding:0!important}
+.v-index.mg.mg .kn-next .mg-tile{display:grid!important;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"b em" "b small";align-items:center;column-gap:16px;min-height:0!important;padding:12px 16px!important;text-align:left}
+.v-index.mg.mg .kn-next .mg-tile em{grid-area:em;font:600 var(--fs-note,12px)/var(--lh-note,20px) var(--mgc-ui,inherit)!important;letter-spacing:.04em!important;color:var(--mgc-ink)!important;font-style:normal}
+.v-index.mg.mg .kn-next .mg-tile b{grid-area:b;min-width:48px;text-align:center}
+.v-index.mg.mg .kn-next .mg-tile small{grid-area:small;color:var(--mgc-ink-2)!important;font-size:var(--fs-note,12px)!important}
+.v-index.mg.mg .kn-next .mg-tile b{font-size:30px!important;color:var(--mgc-ink)!important}

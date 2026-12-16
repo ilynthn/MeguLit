@@ -17,14 +17,14 @@ import {mountProfileCard,socialWords,ago} from './leaderboard-social.js';
 const T={
  zh:{title:'个人主页',view:'预览',self:'我看到的',visitor:'别人看到的',onlyYou:'仅你可见',seen:'公开',unseen:'仅自己',hiddenBoard:'没有参加排行榜，别人看不到你的主页',hiddenCard:'资料卡没有公开，别人只看到你的头像和昵称',hiddenGames:'读过的游戏没有公开',joinTitle:'注册 / 登录 MeguLit 账号',joinText:'用邮箱收一个 6 位验证码就能登录，第一次登录就是注册，不用密码',
   perks:['公开个人主页：头像、签名、最喜欢的游戏','关注别的读者，看他们最近在玩什么，找到同好','参加排行榜，几台电脑合并成一行','云同步单词、收藏的句子和阅读记录'],
-  privacy:'邮箱只用来登录，不会显示在任何地方',notReady:'联网服务还在准备中，暂时不能登录',offline:'暂时连不上联网服务',welcome:'已登录，欢迎'},
+  privacy:'邮箱只用来登录，不会显示在任何地方',growth:'成长',notReady:'联网服务还在准备中，暂时不能登录',offline:'暂时连不上联网服务',welcome:'已登录，欢迎'},
  ja:{title:'プロフィール',view:'プレビュー',self:'自分の表示',visitor:'ほかの人の表示',onlyYou:'自分だけ',seen:'公開',unseen:'自分だけ',hiddenBoard:'ランキングに参加していないため、ほかの人にはプロフィールが見えません',hiddenCard:'プロフィールカードは非公開です。ほかの人にはアイコンとニックネームだけが見えます',hiddenGames:'読んだゲームは非公開です',joinTitle:'MeguLit アカウントに登録 / ログイン',joinText:'メールに届く 6 桁のコードでログインします。初回のログインがそのまま登録になり、パスワードは不要です',
   perks:['プロフィールを公開：アイコン・ひとこと・好きなゲーム','ほかの読者をフォローして最近読んでいるゲームを見たり、同好を探したり','ランキングに参加（複数の PC を 1 行にまとめます）','単語・保存した文・読書記録をクラウド同期'],
-  privacy:'メールアドレスはログインにのみ使い、どこにも表示されません',notReady:'オンラインサービスは準備中のため、まだログインできません',offline:'オンラインサービスに接続できません',welcome:'ログインしました'},
+  privacy:'メールアドレスはログインにのみ使い、どこにも表示されません',growth:'成長',notReady:'オンラインサービスは準備中のため、まだログインできません',offline:'オンラインサービスに接続できません',welcome:'ログインしました'},
  en:{title:'Profile',view:'Preview',self:'As you see it',visitor:'As others see it',onlyYou:'Only you',seen:'Public',unseen:'Only you',hiddenBoard:'You have not joined the leaderboard, so nobody else can see your profile',hiddenCard:'Your card is not public; others see only your picture and nickname',hiddenGames:'The games you read are not shared',joinTitle:'Sign up / sign in to MeguLit',joinText:'Sign in with a 6-digit code sent to your e-mail; the first sign-in creates your account. No password',
   perks:['A public profile: picture, signature, favourite games','Follow readers, see what they read lately, find kindred ones','Join the leaderboard, all your PCs as one row',
    'Cloud sync for words, saved sentences and reading records'],
-  privacy:'Your e-mail is only used to sign in and is never shown',notReady:'Online services are not ready yet, so signing in is unavailable',offline:'Cannot reach the online service right now',
+  privacy:'Your e-mail is only used to sign in and is never shown',growth:'Growth',notReady:'Online services are not ready yet, so signing in is unavailable',offline:'Cannot reach the online service right now',
    welcome:'Signed in'}
 };
 
@@ -54,6 +54,17 @@ async function localHero(api){
 const FADE_MS=180;
 const fadeIn=(el,from=0)=>{if(!el||matchMedia('(prefers-reduced-motion:reduce)').matches)return null;return el.animate([{opacity:from},{opacity:1}],{duration:FADE_MS,easing:'ease-out'});};
 
+/* 成长 on your own page: the level in detail (xp.js growthHTML) over the home heat map's days. With the card above it
+   the card already carries the Lv and its bar, so the section starts at the next milestone (profile-page.css) */
+async function paintGrowth(host,{api,locale,esc,focus}){
+ if(!host)return;
+ const [{growthHTML,bindGrowth},{activityCells},g,days]=await Promise.all([import('./xp.js'),import('./learning-activity.js'),api('xp_growth'),api('learning_activity',{range:'year'}).catch(()=>null)]);
+ if(!host.isConnected)return;
+ const when=new Intl.DateTimeFormat({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale]||'zh-CN',{year:'numeric',month:'numeric',day:'numeric'});
+ host.innerHTML=`<h2 class="pp-growth-title">${esc(panelWords(locale).growth)}</h2>${growthHTML(g,{locale,esc,datetime:ms=>when.format(new Date(ms)),cells:Array.isArray(days)?activityCells(days):null})}`;
+ bindGrowth(host);
+ if(focus==='growth')host.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
 /* the level, ranks and 转职 live in reader-class.js */
 export {readerLevel};
 export const panelWords=locale=>T[locale]||T.zh;
@@ -62,10 +73,14 @@ export const panelWords=locale=>T[locale]||T.zh;
 const SWITCHES={leaderboardEnabled:'board',profilePublic:'card',leaderboardShareGames:'games'};
 /* draws the page into main; resolves, once it is drawn, to the function that saves an open signature on leaving.
    person = another reader ({pid,name,avatar}) for their card, read-only; none for your own. */
-export async function mountProfilePage(main,{api,locale,esc,toast,person=null,images={},avatarHTML=()=>'',openSettings=()=>{},openProfile=()=>{},onChanged=()=>{}}){
+export async function mountProfilePage(main,{api,locale,esc,toast,person=null,images={},avatarHTML=()=>'',openSettings=()=>{},openProfile=()=>{},onChanged=()=>{},focus=''}){
  const t=panelWords(locale);
- main.innerHTML=`<div class="profile-page${person?' is-other':''}" data-profile-page style="--pp-only-you:'${t.onlyYou}'"><h1 class="pp-title">${person?esc(person.name||t.title):t.title}</h1><div class="pp-body" data-body></div></div>`;
+ main.innerHTML=`<div class="profile-page${person?' is-other':''}" data-profile-page style="--pp-only-you:'${t.onlyYou}'"><h1 class="pp-title">${person?esc(person.name||t.title):t.title}</h1><div class="pp-body" data-body></div>${person?'':`<section class="pp-growth" id="pp-growth" data-pp-growth aria-label="${esc(t.growth)}"></section>`}</div>`;
  const page=main.querySelector('[data-profile-page]'),body=page.querySelector('[data-body]');
+ /* 2026-12-16 成长 (moved here from the learning tabs): only on your own page. Its experience by source, calendar and
+    level-ups are this PC's own records and were never shared, so another reader's card never draws it, and the
+    「别人看到的」 preview hides it (profile-page.css). */
+ if(!person)paintGrowth(page.querySelector('[data-pp-growth]'),{api,locale,esc,focus}).catch(()=>{});
  if(person){body.innerHTML='<div class="pp-other" data-card></div>';
   await mountProfileCard(body.querySelector('[data-card]'),person,{api,locale,esc,toast,images,avatarHTML,openProfile:()=>openProfile(null),onChange:onChanged});return ()=>{};}
  /* swap the body with a short fade */

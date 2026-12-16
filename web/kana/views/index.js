@@ -48,8 +48,8 @@ const DIFFS=t.diffs;
 
 el.className='v-index mg';
 el.innerHTML=`<main class="mg-page">
- <header class="mg-hud">
-  <span class="mg-tag">${esc(t.hira)}</span>
+ <header class="mg-hud kn-hud">
+  ${[[t.hira,seionH],[t.kata,seionH.map(k=>D.toKata(k))]].map(([name,list])=>{const n=list.filter(k=>lv(k)>=2).length;return `<div class="kn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${n}" aria-label="${esc(name)} ${n} / ${list.length} ${esc(t.familiar)}"><span>${esc(name)}</span><b class="mg-num">${n}</b><small>/ ${list.length} ${esc(t.familiar)}</small><i style="--p:${list.length?(n/list.length*100).toFixed(1):0}%"></i></div>`;}).join('')}
   <span class="mg-hud-stats"><span><b>${streak}</b>${t.streak}</span><span><b>${qWeek}</b>${t.week}</span><span><b>${avg?avg.toFixed(1)+'s':'—'}</b>${t.avg}</span><span><b>${bestStreak}</b>${t.best}</span></span>
   <span class="mg-hud-note" title="${t.beta}">Beta</span>
  </header>
@@ -64,7 +64,14 @@ el.innerHTML=`<main class="mg-page">
   </div>
   <aside class="mg-board-side">
    <div class="mk-card" data-mk-card hidden></div>
-   <div class="mg-board-empty" data-mk-empty><b>あ</b><p>${t.empty}</p></div>
+   <div class="mg-board-empty kn-rest" data-mk-empty><p>${t.empty}</p>
+ <section class="mg-extra kn-next">
+    <button class="mg-tile${due.length?' hot':''}" data-go="${due.length?`play.html?g=conv&d=intro&only=${encodeURIComponent(due.join(','))}`:'records.html'}"><em>${t.review}</em><b class="mg-num">${due.length}</b><small>${due.length?t.dueYes:t.dueNo}</small></button>
+    ${weak.length?`<button class="mg-tile" data-go="play.html?g=conv&d=intro&only=${encodeURIComponent(weak.map(x=>x[0]).join(','))}"><em>${t.weak}</em><b lang="ja">${weak.map(([k])=>esc(k)).join(' ')}</b><small>${t.weakN(weak.length)}</small></button>`:''}
+    <button class="mg-tile" data-go="gojuon.html"><em>${t.chart}</em><b lang="ja">あ ア</b><small>${t.chartSub}</small></button>
+    <button class="mg-tile" data-go="kanji.html"><em>${t.kanji}</em><b lang="ja">漢</b><small>${t.kanjiSub}</small></button>
+   </section>
+   </div>
    <div class="mg-voice"></div>
   </aside>
  </section>
@@ -75,12 +82,6 @@ el.innerHTML=`<main class="mg-page">
   <button class="mg-link" data-go="games.html">${t.rules}</button>
  </section>
 
- <section class="mg-extra">
-  <button class="mg-tile${due.length?' hot':''}" data-go="${due.length?`play.html?g=conv&d=intro&only=${encodeURIComponent(due.join(','))}`:'records.html'}"><em>${t.review}</em><b class="mg-num">${due.length}</b><small>${due.length?t.dueYes:t.dueNo}</small></button>
-  ${weak.length?`<button class="mg-tile" data-go="play.html?g=conv&d=intro&only=${encodeURIComponent(weak.map(x=>x[0]).join(','))}"><em>${t.weak}</em><b lang="ja">${weak.map(([k])=>esc(k)).join(' ')}</b><small>${t.weakN(weak.length)}</small></button>`:''}
-  <button class="mg-tile" data-go="gojuon.html"><em>${t.chart}</em><b lang="ja">あ ア</b><small>${t.chartSub}</small></button>
-  <button class="mg-tile" data-go="kanji.html"><em>${t.kanji}</em><b lang="ja">漢</b><small>${t.kanjiSub}</small></button>
- </section>
 </main>`;
 let cur=next,set=0,script='h';
 const stage=el.querySelector('[data-stage]'),board=el.querySelector('[data-board]');

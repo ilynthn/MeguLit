@@ -56,7 +56,8 @@ function rowsOf(text){const chars=[...text],n=chars.length;if(n<=9)return [chars
   if(c<dp[k][i]){dp[k][i]=c;from[k][i]=j;}}}
  if(dp[count][n]>=INF)return [chars.join('')];const cuts=[];for(let k=count,i=n;k>0;k--){cuts.unshift(i);i=from[k][i];}
  const out=[];let a=0;for(const c of cuts){out.push(chars.slice(a,c).join(''));a=c;}return out;}
-const INDENT=[[0],[0,18],[0,10,22],[0,12,4,20],[0,12,4,18,8]];
+/* 2026-12-16 the kept line reads as a quote (Readwise), flush left; the staircase of rows is gone */
+const INDENT=[[0],[0,0],[0,0,0],[0,0,0,0],[0,0,0,0,0]];
 /* where the words added from this line sit in it (the list gives spellings only) */
 function rangesOf(text,words){const out=[];for(const w of words||[]){const sp=String(w.spelling||'');if(!sp)continue;const at=text.indexOf(sp);if(at<0)continue;
  const start=[...text.slice(0,at)].length;out.push({start,end:start+[...sp].length});}return out;}

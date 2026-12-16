@@ -171,6 +171,9 @@ try{installExampleRuby({api});}catch{}
 /* 2026-12-12 经验: every level bar's 成长 button opens the 成长 tab; the class-change button of the level-up moment opens the profile */
 const xpSpot=el=>{const r=el?.getBoundingClientRect?.();return r?{getBoundingClientRect:()=>r}:null;};
 document.addEventListener('click',event=>{if(event.target.closest?.('[data-xp-growth]'))navigate('learning','growth');});document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('[data-xp-growth][role=link]')){event.preventDefault();navigate('learning','growth');}});
+/* 2026-12-16 学习 › 成长 is now the growth section of your own 个人主页: every old link (the home page's Lv, a level-up
+   card, a remembered tab or a history entry) goes there; the page scrolls to the section once it is drawn */
+let profileFocus='';
 const number=value=>new Intl.NumberFormat(locales[locale]).format(value||0);
 const cover=(game,cls='cover')=>game.cover?`<img class="${cls}" src="${esc(game.cover)}" alt="" loading="lazy">`:`<div class="${cls} hero-placeholder">${icon('game')}<span class="ph-title" lang="ja">${esc(String(game.title||'').replace(/^(\s*\[[^\]]*\])+\s*/,''))}</span></div>`;
 function relativeTime(timestamp){
@@ -1285,8 +1288,10 @@ async function history(token){
    page's own buttons, the tutorial 「?」) gather at the right edge. Buttons stay direct children of .tabs with data-tab. */
 const tabs=(names,{groups=[names],tools=[],extra=''}={})=>{const tab=(k,attrs='')=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}"${attrs}>${text[k]}</button>`;
  return `<div class="tabs subtabs mg-subnav"><div class="mg-subnav-track" role="group">${groups.map((group,g)=>group.map((k,i)=>tab(k,g&&!i?' data-group-start':'')).join('')).join('')}</div>${tools.map((k,i)=>tab(k,' data-subtab-tool'+(i?'':' data-tools-start'))).join('')}${extra?`<span class="subtabs-extra"${tools.length?'':' data-tools-start'}>${extra}</span>`:''}</div>`;};
-const LEARNING_GROUPS=[['review','kana','grammar'],['words','sentences','readwords','dictionary'],['growth','statistics']];
-const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth','statistics'];
+/* 2026-12-16 成长 moved to 个人主页 (owner; Steam's level, Xbox's Gamerscore and Duolingo's XP all live on the profile):
+   the learning tabs end with 学习统计, and the old 学习 › 成长 route lands on the profile's growth section (navigate) */
+const LEARNING_GROUPS=[['review','kana','grammar'],['words','sentences','readwords','dictionary'],['statistics']];
+const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','statistics'];
 const ACCENT_DEFAULTS=['#ad1539','#9d314d','#7b5ba7','#347b91','#398775'];
 function accentChipsHTML(prefs){return [...new Set([...(prefs.accentPresets||[]),...ACCENT_DEFAULTS])].map(color=>`<button type="button" class="swatch ${color===String(prefs.accent).toLowerCase()?'active':''}" data-color="${color}" style="--swatch:${color}" aria-label="${color}" title="${color.toUpperCase()}"></button>`).join('');
  }
@@ -1319,10 +1324,8 @@ let studyWordsState={},studyWordsUnmount=()=>{};
 async function learning(token){
   /* 2026-11-11 假名游戏 is no longer its own tab: old links open 五十音 at its practice block */
   let kanaFocus='';if(subtab==='kanagames'){subtab='kana';kanaFocus='practice';}
-  if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth'].includes(subtab))subtab='review';
+  if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash'].includes(subtab))subtab='review';
   const tab=subtab,slot=learningSlot(),target=document.createElement('div');
-  /* 2026-12-14 owner (成长窗口…在哪都挂最上面 非常丑): the level sits on the 成长 tab (xp.js xpTabHTML), not over every tab */
-  xpOnTabs();
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
@@ -1330,8 +1333,6 @@ async function learning(token){
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
-  if(subtab==='growth'){try{const [{growthHTML},g]=await Promise.all([import('./xp.js'),api('xp_growth')]);if(token!==pageToken)return;target.innerHTML=growthHTML(g,{locale,esc,datetime:ms=>datetime(Math.floor(ms/1000))});}
-   catch(error){learningFailed(target,error,token);}if(token===pageToken)commit();return;}
   /* 读过的词: frequency, this week's new words and JLPT coverage from the lines read */
   /* 语法: N5 → N0 lessons with examples and exercises from the lines you read */
   if(subtab==='grammar'){commit();try{const {mountGrammar}=await import('./grammar.js');if(token===pageToken)await mountGrammar(target,{api,locale,esc,toast,isCurrent:()=>token===pageToken});
@@ -1625,7 +1626,6 @@ function basicSettings(main=document.querySelector('#main')){
   mountSettingsAutosave({form,locale,status:saveStatus,save:async values=>{const languageChanged=values.language!==model.preferences.language;model.preferences=await api('save_preferences',
    {values});setAppearance();if(languageChanged){shell();renderRoute();await invoke('set_tray_language',{language:locale});}}});
 }
-function xpOnTabs(){if(!document.querySelector('#main>.tabs [data-tab="growth"]'))return;Promise.all([import('./xp.js'),api('xp_state')]).then(([m,s])=>{const t=document.querySelector('#main>.tabs [data-tab="growth"]');if(!t)return;t.querySelector('[data-xp-tab]')?.remove();t.insertAdjacentHTML('beforeend',m.xpTabHTML(s,{locale,esc}));}).catch(()=>{});}
 function learningSlot(){
  const main=document.querySelector('#main');
  if(main.dataset.page!=='learning'||!main.querySelector('#learning-content')){
@@ -1640,8 +1640,7 @@ async function statistics(token){
  subtab='statistics';const main=learningSlot();main.closest('.main').classList.remove('review-page');
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
- if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});
-  /* the level on the 成长 tab, as on the learning tabs */if(token===pageToken)xpOnTabs();}catch(error){
+ if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
@@ -1741,7 +1740,7 @@ async function renderRouteNow(){
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
-     const stop=await mountProfilePage(main,{api,locale,esc,toast,person,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
+     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
      }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
      mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},
@@ -1781,7 +1780,7 @@ function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());
-async function navigate(next,tab='',replay=false,{direct=false}={}){if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='learning'&&tab==='growth'){next='profile';tab='';profileFocus='growth';}if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
