@@ -19,7 +19,7 @@ const WORDS = {
       SPACE:['磁盘空间不足','腾出空间，或者把下载位置换到空间多的盘。'], PASSWORD:['解压密码不对','输入发布页写的解压密码再试。'], VOLUMES:['分卷不全','有的分卷没下到。重试，或者换一个来源。'],
       CORRUPT:['文件损坏','下载的文件和来源对不上。重试，或者换一个来源。'], NOEXE:['找不到游戏程序','压缩包已经解开，但认不出哪个是游戏程序。手动选一下就能加入游戏库。'] },
     fix:{ retry:'重试', source:'换一个来源', space:'更改下载位置', password:'输入密码', exe:'手动选择启动程序', browser:'在浏览器里打开' }, passwordPh:'解压密码', passwordGo:'用这个密码继续',
-    unknown:['原因不明','请在「反馈」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开反馈 · 提取日志',
+    unknown:['原因不明','请在「帮助」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开帮助 · 提取日志',
     entry:'下载', running:n => `${n} 个下载进行中` },
   en: { title:'Downloads', close:'Close', search:'Search games, novels, comics', go:'Search', all:'All', game:'Games', novel:'Novels', comic:'Comics', tasks:'Downloads', idle:'Nothing is downloading. Search for a work, or pick a file in Websites / NAS / Cloud drive in the library.',
     steps:{ queued:'Queued', download:'Download', verify:'Verify', extract:'Extract', deploy:'Install', done:'Done', failed:'Failed', paused:'Paused', review:'Waiting for you' },
@@ -32,7 +32,7 @@ const WORDS = {
       SPACE:['Not enough disk space','Free some space, or move the download folder to a larger drive.'], PASSWORD:['Wrong archive password','Enter the password from the release page and try again.'], VOLUMES:['Volumes missing','Some volumes did not arrive. Retry, or use another source.'],
       CORRUPT:['File damaged','The download does not match its source. Retry, or use another source.'], NOEXE:['Game program not found','The archive is unpacked, but which file starts the game is unclear. Pick it and the game joins the library.'] },
     fix:{ retry:'Retry', source:'Use another source', space:'Change download folder', password:'Enter password', exe:'Choose the game program', browser:'Open in browser' }, passwordPh:'Archive password', passwordGo:'Continue with this password',
-    unknown:['Unknown cause','In Report, click Export logs, send the log package to QQ group 1131267542 and @lazydoll with “download failed”.'], logs:'Open Report · Export logs',
+    unknown:['Unknown cause','In Help, click Export logs, send the log package to QQ group 1131267542 and @lazydoll with “download failed”.'], logs:'Open Help · Export logs',
     entry:'Downloads', running:n => n === 1 ? '1 download running' : `${n} downloads running` },
   ja: { title:'ダウンロード', close:'閉じる', search:'ゲーム・小説・漫画を検索', go:'検索', all:'すべて', game:'ゲーム', novel:'小説', comic:'漫画', tasks:'ダウンロード', idle:'ダウンロード中のものはありません。作品を検索するか、ライブラリの「外部サイト / NAS / クラウド」でファイルを選んでください。',
     steps:{ queued:'待機', download:'ダウンロード', verify:'検証', extract:'展開', deploy:'配置', done:'完了', failed:'失敗', paused:'一時停止', review:'確認待ち' },
@@ -45,7 +45,7 @@ const WORDS = {
       SPACE:['ディスクの空きが足りません','空きを作るか、保存先を空きの多いドライブに変えてください。'], PASSWORD:['展開パスワードが違います','配布ページのパスワードを入力して再試行してください。'], VOLUMES:['分割ファイルが足りません','一部の分割ファイルが届いていません。再試行するか、別の提供元を使ってください。'],
       CORRUPT:['ファイルが壊れています','ダウンロードしたファイルが提供元と一致しません。再試行するか、別の提供元を使ってください。'], NOEXE:['ゲームの実行ファイルが見つかりません','展開は済んでいますが、どれがゲームの実行ファイルか分かりません。選ぶとライブラリに追加されます。'] },
     fix:{ retry:'再試行', source:'別の提供元', space:'保存先を変更', password:'パスワードを入力', exe:'実行ファイルを選ぶ', browser:'ブラウザーで開く' }, passwordPh:'展開パスワード', passwordGo:'このパスワードで続ける',
-    unknown:['原因不明','「不具合報告」で「ログを抽出」を押し、ログの圧縮ファイルを QQ グループ 1131267542 に送って @lazydoll に「ダウンロード失敗」と伝えてください。'], logs:'不具合報告を開く · ログを抽出',
+    unknown:['原因不明','「ヘルプ」で「ログを抽出」を押し、ログの圧縮ファイルを QQ グループ 1131267542 に送って @lazydoll に「ダウンロード失敗」と伝えてください。'], logs:'ヘルプを開く · ログを抽出',
     entry:'ダウンロード', running:n => `${n} 件ダウンロード中` }
 };
 export const downloadWords = locale => WORDS[locale] || WORDS.zh;
