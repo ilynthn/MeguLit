@@ -191,12 +191,12 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
  const size=async(w,h)=>{await browser.send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   return browser.evaluate(`(async()=>{document.querySelector('.settings-content [data-page=menu]').click();await __sleep(800);const p=document.querySelector('.sp-preview'),stage=p.querySelector('.sp-stage'),screen=stage.querySelector('.sp-real-screen');
    const doc=p.querySelector('iframe').contentDocument;await __wait(()=>doc.querySelector('.megulit-cn-dialog[open]'),'the menu');const s=stage.getBoundingClientRect(),r=screen.getBoundingClientRect(),m=doc.querySelector('.megulit-cn-dialog[open]');
-   return {fill:r.width/s.width,scale:r.width/screen.offsetWidth,menu:m.getBoundingClientRect().width*r.width/screen.offsetWidth/s.width,radius:parseFloat(getComputedStyle(p).borderTopLeftRadius)};})()`);};
+   return {fill:r.width/s.width,scale:r.width/screen.offsetWidth,menu:m.getBoundingClientRect().width*r.width/screen.offsetWidth/s.width,radius:parseFloat(getComputedStyle(p).borderTopLeftRadius),card:(()=>{const c=document.createElement('div');c.className='ns-card';document.querySelector('.settings-content').append(c);const v=parseFloat(getComputedStyle(c).borderTopLeftRadius);c.remove();return v;})()};})()`);};
  for(const [w,h] of [[1360,860],[1280,720],[1920,1080]]){const fit=await size(w,h);
   assert.ok(fit.fill>.98,`${w}×${h}: the game screen fills the box's width: ${JSON.stringify(fit)}`);
   assert.ok(fit.scale>.75,`${w}×${h}: the panels are drawn at ≥75% of their size, so their text reads: ${JSON.stringify(fit)}`);
   assert.ok(fit.menu>=.4,`${w}×${h}: the Alt+T menu takes ≥40% of the box's width: ${JSON.stringify(fit)}`);
-  assert.ok(fit.radius>=12,'the rounded card frame: '+fit.radius);}
+  assert.equal(fit.radius,fit.card,`the preview is the same rounded card as the other Settings cards: ${fit.radius} vs ${fit.card}`);assert.ok(fit.radius>=8,'the rounded card frame: '+fit.radius);}
 });
 
 test('主设置展示旧版注音行距，自动保存其他字段后仍能按显示值微调',{skip:!hasEdge,timeout:300000},async t=>{
@@ -267,7 +267,8 @@ test('热键 rows use the settings row sizes at every 界面尺寸 and show the 
   assert.equal(v.hotkey.label,v.ref.label,`hotkey name size at ${zoom}`);assert.equal(v.hotkey.help,v.ref.help,`hotkey help size at ${zoom}`);
   assert.ok(Math.abs(v.ratio-Number(zoom))<.03,`the hotkey rows scale with 界面尺寸 ${zoom}: ${v.ratio}`);
  }
- assert.equal(sizes[1].hotkey.label,'17px');
+ /* 2026-12-16 (#2454) settings row labels are the library's 14 (scale 12/14/17/22); the hotkey names follow them */
+ assert.equal(sizes[1].hotkey.label,'14px');
  const held=await browser.evaluate(`(async()=>{await __open('hotkeys');document.querySelector('.megu-hotkeys-row[data-action=menu] [data-record]').click();await __sleep(100);
   document.dispatchEvent(new KeyboardEvent('keydown',{key:'Control',code:'ControlLeft',ctrlKey:true,bubbles:true}));await __sleep(50);
   const row=document.querySelector('.megu-hotkeys-row[data-action=menu]');const a={chip:row.querySelector('[data-record]').textContent,msg:row.querySelector('.megu-hotkeys-msg').textContent};

@@ -85,6 +85,10 @@ test('settings, tools and about follow the library: two flush columns, one type 
   return {row:[r.top,r.bottom],name:n.right,tag:[b.left,b.top,b.bottom],fs};})()`);
  assert.ok(tag.tag[1]>=tag.row[0]&&tag.tag[2]<=tag.row[1]&&tag.tag[0]>=tag.name,`推荐 sits inside its row after the name: ${JSON.stringify(tag)}`);
  assert.equal(tag.fs,'12px','the model tags are the 12px note size');
+ /* a 高级 fold's title is one line (文字透明度与模糊 broke into three beside its long note) */
+ await evaluate(`(()=>{document.querySelector('.settings-nav [data-section=text]').click();return 1;})()`);await sleep(700);
+ const folds=await evaluate(`[...document.querySelectorAll('.settings-content .settings-more>summary>.settings-label')].filter(e=>e.offsetWidth).map(e=>({t:e.textContent.trim(),lines:Math.round(e.getBoundingClientRect().height/parseFloat(getComputedStyle(e).lineHeight))}))`);
+ assert.ok(folds.length,'a 高级 fold was measured');for(const f of folds)assert.equal(f.lines,1,`「${f.t}」 is one line`);
  /* the settings content scrolls under the wheel */
  await evaluate(`(()=>{document.querySelector('.settings-nav [data-section=general]').click();return 1;})()`);await sleep(700);
  await wheel(900,600);
