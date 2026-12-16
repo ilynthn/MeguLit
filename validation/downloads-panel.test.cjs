@@ -117,7 +117,7 @@ test('the hero and the rows: the running game on top with its cover, one stage w
       jp:[{ id:'jp1', status:'verifying', received:5, total:10 }],
       books:[{ id:'b1', phase:'downloading', received:3, total:4, display:{ title:'無職転生' } }] });
     sessionStorage.clear(); window.__m.trackJapanese('jp1', '喫茶ステラと死神の蝶');
-    const d = await window.__m.openDownloads({ api:f.api, locale:'zh', games:() => games });
+    const d = await window.__m.openDownloads({ api:f.api, locale:'zh', games:() => games, onLaunch:() => {} });
     await window.__until(() => d.querySelectorAll('.dl-task').length === 5, 'five rows');
     const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
     const thumb = id => { const box = row(id).querySelector('.dl-thumb'); return box.querySelector('img')?.getAttribute('src') || 'letter:' + box.textContent; };
@@ -290,4 +290,38 @@ test('failures say why in plain words with buttons that fix it; an unknown cause
   assert.deepEqual(out.named, { reason:'named', title:'引擎不匹配，未部署', logs:false }, 'a cause the service names is shown in its words, not as unknown');
   assert.equal(out.used, 'abc');
   assert.deepEqual(JSON.parse(out.select), { operation:'select_exe', id:'u', executable:'D:/Games/x/game.exe' });
+});
+
+test('review fixes: no dead Play where the opener cannot start a game, cancelling a running book download stops it, resume all keeps the queue order', { skip:!edge }, async t => {
+  const browser = await page(t);
+  const out = JSON.parse(await browser.evaluate(`(async () => {
+    document.body.replaceChildren(); sessionStorage.clear();
+    /* the service lists jobs newest first: c was added last, a first, so a runs first */
+    const f = window.__fake({ jobs:[{ id:'c', name:'c.7z', status:'paused', step:'download', received:1, total:4 }, { id:'b', name:'b.7z', status:'paused', step:'download', received:1, total:4 },
+      { id:'a', name:'a.7z', status:'paused', step:'download', received:1, total:4 }, { id:'ok', name:'ok.zip', status:'done', received:1, total:1, gameId:'game-ok' }],
+      books:[{ id:'bk', phase:'downloading', received:1, total:4, display:{ title:'無職転生' } }] });
+    let opened = '';
+    /* opened the way the online search opens it: it can show a work but not start a game */
+    const d = await window.__m.openDownloads({ api:f.api, locale:'zh', onOpenGame:id => { opened = id; } });
+    await window.__until(() => d.querySelectorAll('.dl-task').length === 5, 'five rows');
+    const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
+    const r = { doneOps:[...row('ok').querySelectorAll('.dl-task-actions [data-op]')].map(b => b.dataset.op) };
+    const sent = () => f.calls.filter(c => ['novel_downloads', 'remote_game_library'].includes(c[0]) && !['state', 'list', ''].includes(c[1])).map(c => { const q = JSON.parse(c[2]); return q.operation + ':' + q.id; });
+    f.calls.length = 0;
+    d.querySelector('[data-dl-all="resume"]').click();
+    await window.__until(() => sent().length >= 3, 'resume all');
+    r.resumeAll = sent();
+    f.calls.length = 0;
+    row('bk').querySelector('[data-op="more"]').click();
+    (await window.__until(() => d.querySelector('.lm-menu [data-menu="cancel"]'), 'menu')).click();
+    await window.__until(() => sent().length >= 2, 'cancel book');
+    r.cancelBook = sent();
+    row('ok').querySelector('[data-op="openWork"]').click();
+    r.opened = opened;
+    return JSON.stringify(r);
+  })()`));
+  assert.deepEqual(out.doneOps, ['openWork', 'more'], 'without a way to start the game the row offers its page, not a Play that does nothing');
+  assert.equal(out.opened, 'game-ok');
+  assert.deepEqual(out.resumeAll, ['resume:a', 'resume:b', 'resume:c'], 'resume all starts the oldest first, as the queue would');
+  assert.deepEqual(out.cancelBook, ['cancel:bk', 'remove:bk'], 'a running book download is cancelled before it leaves the list');
 });

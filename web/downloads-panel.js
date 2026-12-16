@@ -263,7 +263,8 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
       fail.replaceChildren(box);
     } else fail.replaceChildren();
   }
-  const ops = rowOps(task), ok = usable(task, on), main = ok(ops.main) ? ops.main : '', menu = ops.menu.filter(ok);
+  /* an entry that cannot start the game (opened from a search, not from the app) shows the work's page in its place */
+  const ops = rowOps(task), ok = usable(task, on), main = ok(ops.main) ? ops.main : ops.main === 'launch' && ok('openWork') ? 'openWork' : '', menu = ops.menu.filter(op => op !== main && ok(op));
   const actions = row.querySelector('.dl-task-actions'), want = main + '|' + menu.join();
   if (actions.dataset.ops === want) return;
   actions.dataset.ops = want;
@@ -393,7 +394,11 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     exe:() => invoke?.('pick_executable', { directory:task.directory }).then(p => p && call('select_exe', { id:task.id, executable:p })).then(() => hub.refresh())
   });
   async function control(task, op) {
-    if (task.kind === 'book') await hub.books.control(op === 'cancel' || op === 'remove' ? 'remove' : op, task.id);
+    if (task.kind === 'book') {
+      /* the bookshelf service removes only a finished, failed or paused task: a running one is cancelled first, then removed */
+      if (op === 'cancel' && task.state !== 'done' && task.state !== 'failed' && task.state !== 'paused') await hub.books.control('cancel', task.id);
+      await hub.books.control(op === 'cancel' || op === 'remove' ? 'remove' : op, task.id);
+    }
     else if (task.kind === 'jp' && task.state === 'done') untrackJapanese(task.id);
     else if (task.kind === 'jp') await api(op === 'pause' ? 'jp_fetch_pause' : op === 'cancel' || op === 'remove' ? 'jp_fetch_cancel' : 'jp_fetch_resume', { id:task.id });
     else if (['first','up','down'].includes(op)) await call('move', { id:task.id, to:op });
@@ -403,14 +408,16 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   const cover = task => coverFor(task, (typeof games === 'function' ? games() : games) || []);
   const on = { cover, pause:t => control(t, 'pause'), resume:t => control(t, 'resume'), cancel:t => control(t, 'cancel'), remove:t => control(t, 'remove'),
     first:t => control(t, 'first'), up:t => control(t, 'up'), down:t => control(t, 'down'), folder:t => api('remote_game_open_directory', { id:t.id }),
-    launch:t => { d.close(); onLaunch?.(t.gameId); },
+    launch:onLaunch ? t => { d.close(); onLaunch(t.gameId); } : null,
     openWork:t => { if (t.gameId) { d.close(); onOpenGame?.(t.gameId); } }, openBook:t => { d.close(); onOpenBook?.(t.bookId); },
     review:t => { d.close(); import('./japanese-fetch.js').then(m => m.openJapaneseFetch({ api, locale, id:t.gameId, title:t.title, onLaunch:() => onLaunch?.(t.gameId) })); }, fixes };
   d.querySelector('[data-dl-destination]').onclick = pickDestination;
   for (const b of d.querySelectorAll('[data-dl-all]')) b.onclick = async () => {
-    const op = b.dataset.dlAll, from = op === 'pause' ? ['active','queued'] : ['paused'];
+    const op = b.dataset.dlAll, from = op === 'pause' ? ['active','queued'] : ['paused'], tasks = hub.tasks.filter(t => from.includes(groupOf(t)));
+    /* the service lists paused games newest first and runs whatever is resumed first: resume the oldest first, so the queue keeps its order */
+    const order = op === 'resume' ? [...tasks.filter(t => t.kind === 'game').reverse(), ...tasks.filter(t => t.kind !== 'game')] : tasks;
     b.disabled = true;
-    try { for (const task of hub.tasks.filter(t => from.includes(groupOf(t)))) await control(task, op).catch(() => {}); } finally { b.disabled = false; }
+    try { for (const task of order) await control(task, op).catch(() => {}); } finally { b.disabled = false; }
   };
   d.querySelector('[data-dl-clear]').onclick = async () => {
     for (const task of hub.tasks.filter(t => t.state === 'done')) await control(task, 'remove').catch(() => {});
