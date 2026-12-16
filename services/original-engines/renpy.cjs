@@ -13,7 +13,7 @@ const locales=require('./renpy-languages.json');
 const dataHash=crypto.createHash('sha256').update(JSON.stringify([
   require('./japanese-kanji.json'),require('../vendor/franc-min/data.cjs').data,locales,
 ])).digest('hex');
-const semanticVersion='renpy-languages-v5/'+dataHash;
+const semanticVersion='renpy-languages-v6/'+dataHash;
 const aliases=new Map();
 for(const [code,names] of Object.entries(locales)){
   for(const name of [code,...names])aliases.set(name.toLowerCase(),code);
@@ -98,7 +98,8 @@ function ast(raw,fields) {
         break;
       // Skipping the first action of a menu arm could make a later jump
       // appear unconditional. Leave a barrier in the offline data.
-      default: return fields?{op:op==='Python'?'Python':'Barrier'}:null;
+      case 'Python': return {op};
+      default: return fields?{op:'Barrier'}:null;
     }
     return out;
   }
