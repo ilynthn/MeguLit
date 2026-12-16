@@ -23,14 +23,15 @@ import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
 import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
-import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
+import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
 import { activityHTML, mountActivity } from './detail-activity.js';
+import { pageNav } from './page-nav.js';
 
 /* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
 const bookHeadText = {
-  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', activity: '动态', info: '作品资料' },
-  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', activity: 'アクティビティ', info: '作品情報' },
-  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', activity: 'Activity', info: 'About' }
+  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', activity: '动态', info: '作品资料', sessions: '阅读记录', words: '关联单词', sentences: '收录句子' },
+  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', activity: 'アクティビティ', info: '作品情報', sessions: '読書履歴', words: '関連単語', sentences: '保存した例文' },
+  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', activity: 'Activity', info: 'About', sessions: 'Reading history', words: 'Linked words', sentences: 'Saved sentences' }
 };
 
 const SORT_KEY = 'megulit-novel-sort';
@@ -80,7 +81,7 @@ function readChoice(storageKey, options) {
 
 /* 样式表用模块 URL 兜底挂载：index.html 里的 <link> 若被资源层拦掉，这里仍然能加载（同 detail-story.js 的做法） */
 let stylePromise = null;
-function ensureNovelStyle() {
+export function ensureNovelStyle() {
   if (stylePromise) return stylePromise;
   if (document.querySelector('link[data-novel-style]')) return Promise.resolve();
   /* 带时间戳：改了样式表立刻生效，避免 WebView 缓存旧版 */
@@ -158,6 +159,20 @@ export async function mountNovel(main, ctx) {
   let pickTimer = null;
   /* 阅读器：reading 非空时整页交给 novel-reader.js，退出后回到这本书的详情 */
   let reading = null;
+  /* A book or a 发现 result opened inside this page is a step in the title bar's ‹ › (web/page-nav.js): the detail page has no
+     back button of its own since 2026-12-16 (owner: 「我们顶部导航左上角都有返回了 要这个干啥啊」). */
+  let navReplay = false;
+  const stopNav = ctx.inLibrary ? () => {} : pageNav.listen(state => {
+    if (!aliveNow() || reading) return false;
+    if (state?.found != null && state.pick) { if (discoveredBook?.index !== state.found) openFound(state.pick, state.found, false); return true; }
+    if (discoveredBook && state?.found == null) { leaveDiscoveryDetail(); return true; }
+    if (state?.book) {
+      if (state.book !== bookId) { navReplay = true; try { navigateShelf('shelf', state.book); } finally { navReplay = false; } }
+      return true;
+    }
+    if (bookId && !state) { bookId = ''; paint(); return true; }
+    return false;
+  });
   let readerOpen = false;
   let readerHost;
   let closeReader;
@@ -287,6 +302,11 @@ export async function mountNovel(main, ctx) {
     }
   }, { signal: motionEvents.signal });
 
+  function recordBook(id) {
+    if (ctx.onSelectBook) ctx.onSelectBook(id);
+    else pageNav.push({ book: id });
+  }
+
   function navigateShelf(next, targetId = '') {
     shelfDrag.cancel();
     cancelCollectionMotion();
@@ -311,6 +331,7 @@ export async function mountNovel(main, ctx) {
     browse.hidden = true;
     updateSortOptions();
     paint();
+    if (targetId && !navReplay) recordBook(targetId);
     if (next === 'shelf' && !targetId) addButton.focus();
     else bodyEl.querySelector('[data-nv-back]')?.focus();
   }
@@ -635,6 +656,7 @@ export async function mountNovel(main, ctx) {
     cancelCollectionMotion();
     if (view === 'flow') flowBook = card.dataset.nvBook;
     bookId = card.dataset.nvBook;
+    recordBook(bookId);
     const flow = bodyEl.querySelector('.nv-flow');
     const entry = flow && !reducedMotion()
       ? { flow, art: shelfFlow?.artFor(card) } : null;
@@ -1074,7 +1096,9 @@ export async function mountNovel(main, ctx) {
       const percent = Math.max(0, Math.min(1, Number(startAt?.percent) || (total ? now / total : 0)));
       return `<dt>${esc(headWords.progress)}</dt><dd>${now ? now : '—'}${total ? `<small>/ ${total}</small>` : ''}<span class="dh-progress" aria-hidden="true"><i style="width:${(percent * 100).toFixed(1)}%"></i></span></dd>`;
     };
-    const bookStats = `<div data-nv-progress>${progressStat()}</div><div><dt>${esc(headWords.last)}</dt><dd data-nv-last>${esc(lastDate(startAt?.updatedAt))}</dd></div><div class="dh-stat-group" data-nv-category-facts></div>`;
+    /* 上次阅读 sits beside 继续阅读 as on a game's page (Steam's LAST PLAYED beside PLAY), so the column keeps what the book is */
+    bookPrimary.last = { label: headWords.last, value: startAt?.updatedAt ? lastDate(startAt.updatedAt) : '', attrs: { 'data-nv-last': true } };
+    const bookStats = `<div data-nv-progress>${progressStat()}</div><div class="dh-stat-group" data-nv-category-facts></div>`;
     const bookSettings = `<div class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
                   <span class="nv-category-note dh-help" data-nv-category-note role="status"></span></div><div class="dh-sep" role="separator"></div><button type="button" class="dh-danger" data-nv-remove data-dh-keep>${esc(w.remove)}</button>`;
     const bookCover = `<div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
@@ -1085,17 +1109,19 @@ export async function mountNovel(main, ctx) {
                 ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}`;
     const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: chapterMenu, settings: bookSettings };
     const next = document.createElement('div');
-    /* 2026-12-15 动态 (detail-activity.js) opens first once the book has been read; 作品资料 is the page as it was */
-    const firstTab = previous?.tab || (detail.progress || detail.seconds > 0 ? 'activity' : 'info');
+    /* 作品资料 opens first (2026-12-16, owner: 「动态不要优先于作品资料啊」); a repaint of the same book keeps the tab it was on */
+    const firstTab = previous?.tab || 'info';
     next.innerHTML = `
       <div class="nv-detail nv-book-detail">
         ${detailStickyHTML({ ...bookHead, thumb: book.cover || '' })}
-        ${detailHeadHTML({ ...bookHead, back: { label: collectionId ? w.backToCollection : w.back, attrs: { 'data-nv-back': true } }, cover: bookCover, coverImage: book.cover || '', coverRatio: '5 / 7', titleTag: 'h2',
+        ${detailHeadHTML({ ...bookHead, cover: bookCover, coverRatio: '5 / 7', titleTag: 'h2',
           eyebrow: `<span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span>`,
           sub: `<span class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</span>`,
           tags: '<div class="dh-tag-list" data-nv-category-tags></div>', notes: bookNotes, stats: { html: bookStats, attrs: { 'data-nv-category': true } } })}
-        <div class="detail-tabs nv-detail-tabs" role="tablist">${['activity', 'info'].map(tab => `<button type="button" role="tab" data-nv-tab="${tab}" aria-selected="${tab === firstTab}">${esc(headWords[tab])}</button>`).join('')}</div>
+        ${detailTabsHTML({ esc, attr: 'data-nv-tab', className: 'nv-detail-tabs', current: firstTab === 'info' ? 'overview' : firstTab,
+          tabs: [['overview', 'info'], ['activity'], ['sessions'], ['words'], ['sentences']].map(([id, value = id]) => ({ id, value, label: headWords[value] })) })}
         <div class="nv-detail-activity" data-nv-activity${firstTab === 'activity' ? '' : ' hidden'}>${activityHTML({ esc, locale })}</div>
+        <div class="nv-detail-records" data-nv-records hidden></div>
         <div class="nv-detail-layout"${firstTab === 'info' ? '' : ' hidden'}>
           <div class="nv-detail-main">
             ${paged(book) ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
@@ -1189,7 +1215,7 @@ export async function mountNovel(main, ctx) {
       /* 飞过来的封面是正的：落地时卡片先摆正，落稳后再转回镭射卡的小倾角 */
       const card = bodyEl.querySelector('.nv-detail-cover');
       if (flight) card.classList.add('nv-cover-landing');
-      const incoming = bodyEl.querySelectorAll(flight ? '.dh-banner, .dh-back, .dh-title, .dh-bar, .dh-tags, .dh-notes, .nv-detail-tabs, .nv-detail-activity:not([hidden]), .nv-detail-contents, .nv-detail-side' : '.nv-detail');
+      const incoming = bodyEl.querySelectorAll(flight ? '.dh-title, .dh-bar, .dh-tags, .dh-notes, .nv-detail-tabs, .nv-detail-activity:not([hidden]), .nv-detail-contents, .nv-detail-side' : '.nv-detail');
       const landing = flight?.land(target);
       for (const surface of incoming) {
         animations.push(surface.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }],
@@ -1200,7 +1226,6 @@ export async function mountNovel(main, ctx) {
         stop();
       });
     }
-    bodyEl.querySelector('[data-nv-back]').onclick = () => { bookId = ''; paint(); };
     const open = (chapterIdx, charOffset, startPage) => {
       bookId = book.id;
       ++detailRefresh;
@@ -1238,20 +1263,38 @@ export async function mountNovel(main, ctx) {
       else open(chapterIdx, 0, 0);
     });
     let disposeActivity = null;
+    /* 阅读记录 / 关联单词 / 收录句子: a game's page's tabs and views (detail-sessions.js, detail-collect.js) on this book's
+       sessions and the words and sentences saved while reading it (bridge book_records) */
+    let records = null, disposeRecords = () => {};
+    const collect = { words: {}, sentences: {} };
+    const showRecords = async tab => {
+      const host = detailView.querySelector('[data-nv-records]');
+      disposeRecords(); disposeRecords = () => {};
+      records ??= Promise.all([api('book_records', { id: book.id }), import('./detail-sessions.js'), import('./detail-collect.js')]);
+      const [data, sessions, collected] = await records.catch(() => { records = null; return []; });
+      if (!data || !aliveNow() || host.hidden || detailView.querySelector('[data-nv-tab][aria-selected="true"]')?.dataset.nvTab !== tab) return;
+      if (tab === 'sessions') host.innerHTML = sessions.sessionsView(data.sessions, { locale, esc, number: n => Number(n || 0).toLocaleString(), duration: seconds => readingDuration(seconds, locale, w) });
+      else if (tab === 'words') disposeRecords = collected.mountWords(host, { words: data.words, counts: data.counts?.words, locale, esc, state: collect.words, canLaunch: false }) || (() => {});
+      else disposeRecords = collected.mountSentences(host, { sentences: data.sentences, locale, esc, state: collect.sentences, api, gameId: '', toast, canLaunch: false,
+        onRemoved: id => { data.sentences = data.sentences.filter(one => one.id !== id); void showRecords('sentences'); } }) || (() => {});
+    };
     const showTab = tab => {
       detailView.querySelectorAll('[data-nv-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.nvTab === tab)));
       detailView.querySelector('[data-nv-activity]').hidden = tab !== 'activity';
       detailView.querySelector('.nv-detail-layout').hidden = tab !== 'info';
+      const record = ['sessions', 'words', 'sentences'].includes(tab);
+      detailView.querySelector('[data-nv-records]').hidden = !record;
+      if (record) void showRecords(tab);
       if (tab === 'activity' && !disposeActivity) disposeActivity = mountActivity(detailView.querySelector('[data-nv-activity]'), { api, kind: 'book', id: book.id, locale, esc, toast,
         title: book.title, cover: book.cover || '', chapters: detail.chapters?.length || book.chapterCount || 0,
         meta: startAt ? atOf(startAt) || '' : '', isCurrent: aliveNow });
     };
     detailView.querySelectorAll('[data-nv-tab]').forEach(button => { button.onclick = () => showTab(button.dataset.nvTab); });
     showTab(firstTab);
-    const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast,
+    const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast, glow: book.cover || '',
       sticky: detailView.querySelector('[data-dh-sticky]'),
       onInfo: () => { showTab('info'); detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }); } });
-    disposeHead = () => { disposeBookHead(); disposeActivity?.(); };
+    disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); };
     if (readOnOpen === book.id) {
       readOnOpen = '';
       if (book.format !== 'wish') readButton.click();
@@ -1295,7 +1338,7 @@ export async function mountNovel(main, ctx) {
         shelf = null;
         bookId = '';
         toast(w.removed);
-        paint();
+        if (ctx.onRemoved) ctx.onRemoved(id); else paint();
       } catch (error) {
         removeButton.disabled = false;
         toast(String(error?.message || error));
@@ -1667,11 +1710,21 @@ export async function mountNovel(main, ctx) {
           syncHub(1);
           return;
         }
-        discoveredBook = { origin: result.host, provider: result.provider, catalog: result.catalog, website: result.website, book, preview, index, scroll: main.scrollTop, proxiedCovers: result.proxiedCovers };
-        main.scrollTop = 0;
-        paint();
+        openFound({ origin: result.host, provider: result.provider, catalog: result.catalog, website: result.website, book, preview, proxiedCovers: result.proxiedCovers }, index, true);
       },
     });
+  }
+
+  /* A 发现 result's ‹ › entry carries the result itself, not only its place in the list: › opens it again, and so does a page
+     mounted afresh on that entry, when the list it came from is gone. */
+  function openFound(pick, index, record) {
+    clearTimeout(discoverTimer);
+    hubSource = 'catalog';
+    if (tab !== 'discover' || bookId) { navReplay = true; try { navigateShelf('discover'); } finally { navReplay = false; } }
+    discoveredBook = { ...pick, index, scroll: main.scrollTop };
+    main.scrollTop = 0;
+    paint();
+    if (record) pageNav.push({ found: index, pick });
   }
 
   function showDiscoveryDetail() {
@@ -1680,16 +1733,19 @@ export async function mountNovel(main, ctx) {
       selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton, onWebNovel: openWebRoute,
       onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
       onImported: () => { shelf = null; }, onRead: (id, options) => { readOnOpen = options?.read ? id : ''; navigateShelf('shelf', id); },
-      onBack: () => {
-        discoveredBook = null;
-        toolbar.hidden = false;
-        mountHub();
-        labelHub();
-        renderDiscovery(discoverResult, newDiscoveryView());
-        main.scrollTop = selection.scroll;
-        bodyEl.querySelector(`[data-source-open="${selection.index}"]`)?.focus({ preventScroll: true });
-      },
     });
+  }
+
+  function leaveDiscoveryDetail() {
+    const selection = discoveredBook;
+    discoveredBook = null;
+    toolbar.hidden = false;
+    mountHub();
+    labelHub();
+    if (discoverResult) renderDiscovery(discoverResult, newDiscoveryView());
+    else fetchDiscovery(discoverState.page);
+    main.scrollTop = selection.scroll;
+    bodyEl.querySelector(`[data-source-open="${selection.index}"]`)?.focus({ preventScroll: true });
   }
 
   async function fetchDiscovery(pageNumber) {
@@ -1783,7 +1839,8 @@ export async function mountNovel(main, ctx) {
     readerOpen = true;
     const target = reading;
     const detailView = bodyEl.querySelector('.nv-detail');
-    const detailScroll = main.scrollTop;
+    const scroller = main.closest('.lm-main') || main;
+    const detailScroll = scroller.scrollTop;
     let detailRestored = false;
     let bookOpening;
     const cover = detailView?.querySelector('.nv-detail-cover :is(img, .nv-spine)');
@@ -1959,7 +2016,7 @@ export async function mountNovel(main, ctx) {
       page.style.display = '';
       if (!readerSuspended && !detailRestored) {
         setReadingLayout(false);
-        main.scrollTop = detailScroll;
+        scroller.scrollTop = detailScroll;
         detailRestored = true;
       }
     }
@@ -2054,6 +2111,7 @@ export async function mountNovel(main, ctx) {
   function dispose() {
     if (!alive) return;
     alive = false;
+    stopNav();
     stopShelfEvents();
     stopDownloads();
     unifiedSearch.stop();
@@ -2101,7 +2159,10 @@ export async function mountNovel(main, ctx) {
   };
 
   /* 统一库「添加」菜单的导入书 / 找书直接打开这两页（app.js 的 novel/local、novel/discover） */
-  if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
-  else paint();
+  /* ‹ › onto a step of this page while another page was showing: open the view that step was (web/page-nav.js) */
+  const resumed = ctx.inLibrary ? null : pageNav.take()?.state;
+  if (resumed?.found != null && resumed.pick) openFound(resumed.pick, resumed.found, false);
+  else if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
+  else { if (typeof resumed?.book === 'string') bookId = resumed.book; paint(); }
   return dispose;
 }

@@ -69,7 +69,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
  ...(Profiles.get(profile,'draw.krkrBacklog',false)===true?{krkrBacklog:true,backlogSignal:true}:
     Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
- ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
+ ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true,...(profile?.source?.emulatorGuestWrite===true&&{guestNames:true})}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),
  ...Object.fromEntries(RENPY_ROLES.filter(key=>Profiles.get(profile,'draw.'+key,false)===true).map(key=>[key,true])),
@@ -205,7 +205,7 @@ class EngineDraw{
   if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly)return;
   this.hiding=on===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
  }
- get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear
+ get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear||this.cfg.guestNames===true
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true

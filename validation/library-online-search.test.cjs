@@ -50,7 +50,9 @@ async function openLibrary(t) {
       case 'sites': return { sites: [], accepted: true };
       case 'aggregate_search': {
         if (request.cursor) { await sleep(150); return state.second; }
-        const [first, second] = pages(request.query); state.second = second; return first;
+        const [first, second] = pages(request.query);
+        if (request.query === '同名') first.groups[0].items[0].name = request.query;
+        state.second = second; return first;
       }
       case 'aggregate_cancel': return {};
       case 'search':
@@ -61,7 +63,40 @@ async function openLibrary(t) {
     return {};
   };
   const service = startService(root), real = service.call;
-  service.call = (request, ms) => request?.action === 'remote_game_library' ? remote(request) : real(request, ms);
+  service.call = async (request, ms) => {
+    if (request.action === 'remote_game_library') return remote(request);
+    const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    if (request.action === 'detail_banner') return { mime: 'image/png', data };
+    if (state.books) {
+      if (request.action === 'novel_search_sources') return { sources: ['bangumi','syosetu','hosted:nas','website:site','online'].map(id => ({ id, name:id })) };
+      if (request.action === 'novel_search_all') {
+        if (request.source === 'hosted:nas') return { error:'HOSTED_INSECURE', items:[] };
+        if (request.source === 'website:site') return { error:'NOVEL_WEBSITE_LOGIN' };
+        if (request.source === 'online' && !state.retry) return { error:'FAILED', reason:'network', items:[] };
+        const comic = request.source === 'bangumi';
+        return { items:[{ id:request.source, source:request.source, group:'online', kind:comic ? 'comic' : 'novel',
+          workKey:'match', title:'试读作品', format:comic ? 'catalog' : 'web', task:comic
+            ? { kind:'catalog', provider:'bangumi', id:'comic1' } : { kind:'syosetu', id:'novel1' } }] };
+      }
+      if (request.action === 'novel_text_find') return { items:[], failures:[] };
+      if (request.action === 'novel_wish_add') { state.books.push({ id:'wish', title:'试读作品', wish:true }); return { bookId:'wish' }; }
+      if (request.action === 'novel_shelf') return { books:state.books };
+      if (request.action === 'novel_downloads') {
+        if (request.operation === 'start') state.task = { id:'t1', request:request.task, phase:'queued' };
+        return { tasks:state.task ? [state.task] : [], task:state.task };
+      }
+    }
+    if (request.action === 'novel_search_sources') return { sources: [{ id: 'local' }, { id: 'bangumi' }, { id: 'syosetu' }] };
+    if (request.action === 'novel_source_cover') return { data: 'data:image/png;base64,' + data };
+    if (request.action === 'novel_search_all') {
+      calls.push([request.source, request.query, null, Date.now()]);
+      if (request.query !== '同名') return { items: [] };
+      const kind = request.source === 'bangumi' ? 'comic' : 'novel';
+      return { items: [1, 2].map(n => ({ source: request.source, id: kind + n, kind, workKey: request.query, volumeKey: String(n),
+        title: '同名' + kind, format: 'catalog', cover: 'https://example.invalid/' + kind, coverFrom: { source: request.source } })) };
+    }
+    return real(request, ms);
+  };
   let web, edge;
   t.after(async () => { await edge?.stop(); web?.close(); await service.stop().catch(() => {}); await sleep(300);
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
@@ -197,4 +232,75 @@ test('管理视图：在线结果放在主区工具条下面，不盖住工具�
   await until("!!document.querySelector('#game-search')&&!document.querySelector('#library-results.lib-manage')", '列表视图');
   await type('霧の');
   await until(`!!${panel} && !${panel}.hidden && ${panel}.parentElement.classList.contains('main')`, '旧视图里在线结果回到胶囊下面');
+});
+
+test('新版库同一搜索并发查游戏、小说和漫画，配图、收卷并保留来源操作', { skip: !hasEdge, timeout: 90000 }, async t => {
+  const { edge, until, calls } = await openLibrary(t);
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-toolbar')", '新版库');
+  await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='同名';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
+  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found'", '有结果');
+  const starts = calls.filter(c => c[2] === null && c[1] === '同名');
+  assert.deepEqual(starts.map(c => c[0]).sort(), ['aggregate_search','bangumi','search','syosetu']);
+  assert.ok(Math.max(...starts.map(c => c[3])) - Math.min(...starts.map(c => c[3])) < 500);
+  await until("document.querySelector('.lo-exact img')?.naturalWidth && [...document.querySelectorAll('.lm-online summary img')].filter(i=>i.naturalWidth).length===2", '游戏和两种图书都显示图片');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lo-exact .ag-item').length"), 2, '同名游戏共用封面，保留两路操作');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-online .lo-work')].map(e=>e.dataset.kind).sort()"), ['comic','novel']);
+  const layout = `(() => {
+    const box = selector => document.querySelector('.lm-online ' + selector).getBoundingClientRect();
+    const games = box('.ag-results'), books = box('.nv-usearch');
+    return games.width > 0 && books.width > 0 && (games.right <= books.left ? 'columns' : games.bottom <= books.top ? 'stack' : 'overlap');
+  })()`;
+  assert.equal(await edge.evaluate(layout), 'columns', '宽屏时游戏和图书并排');
+  await edge.evaluate("document.querySelector('.lm-online').style.width='680px';1");
+  await until(layout + "==='stack'", '窄屏时图书排在游戏下方');
+  await edge.evaluate("document.querySelector('.lm-online').style.removeProperty('width');1");
+  await edge.evaluate("document.querySelector('.lo-work[data-kind=comic] summary').click();1");
+  await until("document.querySelectorAll('.lo-work[open] .nv-us-pick').length===2", '展开漫画两卷');
+  await edge.evaluate("document.querySelector('[data-library-home]').click();1");
+  await until("!document.querySelector('.lm-online .lo-work') && !document.querySelector('#game-search').value", '回到主页清空结果');
+});
+
+async function searchBooks(t) {
+  const app = await openLibrary(t);
+  const { edge, until, state } = app;
+  state.books = [];
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-toolbar')", '新版库');
+  await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='试读';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
+  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found' && document.querySelectorAll('.lo-work').length===2", '书源有结果');
+  return app;
+}
+
+test('新版库保留失败书源的登录、HTTP 确认和重试入口，重试后更新站数', { skip: !hasEdge }, async t => {
+  const { edge, until, state } = await searchBooks(t);
+  const count = "document.querySelector('[data-lo-status]').textContent";
+  assert.equal(await edge.evaluate(count), '5 个站有结果');
+  for (const selector of ['[data-nv-us-login=site]', '[data-nv-us-consent=nas]', '[data-nv-fail-action=retry]']) {
+    assert.ok(await edge.evaluate("!!document.querySelector('.lm-online " + selector + "')?.getClientRects().length"), selector);
+  }
+  state.retry = true;
+  await edge.evaluate("document.querySelector('.lm-online [data-nv-fail-action=retry]').click();1");
+  await until(count + "==='6 个站有结果' && !document.querySelector('.lm-online [data-nv-fail-action=retry]')", '失败书源重试成功');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lo-work').length"), 2, '重试的同名小说合并，漫画独立');
+});
+
+for (const kind of ['comic', 'novel']) test('新版库从搜索' + (kind === 'comic' ? '加入待读立即刷新本地结果' : '开始下载，回到主页后完成也能显示新书'), { skip: !hasEdge }, async t => {
+  const { edge, until, state } = await searchBooks(t);
+  await edge.evaluate("(()=>{const work=document.querySelector('.lo-work[data-kind=" + kind + "]');work.open=true;work.querySelector('.nv-us-pick').click();return 1})()");
+  const confirm = "document.querySelector('dialog[data-nv-acquire] [data-import-action=confirm]')";
+  await until("!!" + confirm, '导入确认');
+  await edge.evaluate(confirm + ".click();1");
+  if (kind === 'comic') {
+    await until("!!document.querySelector('.lm-item[data-open-book=wish]')", '待读书出现在本地匹配');
+    assert.equal(await edge.evaluate("document.querySelector('#game-search').value"), '试读');
+  } else {
+    await until("!!document.querySelector('.lo-work [data-phase=queued]')", '已排队');
+    await edge.evaluate("document.querySelector('[data-library-home]').click();1");
+    await until("!document.querySelector('#game-search').value", '已清空搜索');
+    state.books.push({ id:'imported', title:'试读作品' });
+    state.task.phase = 'done';
+    state.task.bookId = 'imported';
+    await until("!!document.querySelector('.lm-item[data-open-book=imported]')", '下载完成后主页出现新书');
+  }
 });

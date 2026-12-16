@@ -54,6 +54,10 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 1.4.45 双平台发布准备及同步已有子导航和版本抽屉分支 | #2451 #2452 | t3/release-1445-sync | 12-16 | 在做 |
+| Codex | 从库的更多菜单再次打开新旧版选择窗口 | — | t3/library-edition-more | 12-16 | 等 CI #2476 |
+| Codex | 库侧栏分组标题移除实底和遮挡 | — | t3/library-group-labels | 12-16 | 等 CI #2475 |
+| Codex | 作品库按公开作品标识自动解析和缓存标题标志 | — | t3/library-work-marks | 12-16 | 已合并 #2474 |
 | Codex | 学习模式只控制游戏内伴读，恢复主窗口学习导航、首页和作品详情 | — | t3/learning-mode-overlay-scope | 12-16 | 等 CI #2449 |
 | Codex | 修复 fontprobe 控制连接先建立时丢失 ready 回执及字点自测偶发失败 | — | t3/fontprobe-ready-race | 12-16 | 已合并 #2450 |
 | 魚魚棟 · Claude | 下载管理重做（1.4.45）：删顶栏下载图标，入口统一在底部（作品库底栏「管理下载」，其他页底部胶囊），面板按正在下载/需要处理/排队/暂停/完成分组，排队可调序 | — | t3/downloads-management-redesign | 12-16 | 等 CI #2453 |
@@ -187,3 +191,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 主窗口设计：标志改两行高刊头、第一行改安静菜单栏、主导航和作品条改无衬线（等店主定稿）；作品库字号落字阶；未安装方形封面重影；设置搜索移到左栏顶部；所有滑杆缩小菱形（含 Alt+T，统一 9px）；作品库在线结果去掉卡片套卡片 | #2391 #2393 | t3/main-window-topbar-type t3/library-square-cover-ghost t3/library-online-flat t3/settings-search-left t3/slider-thumb-smaller | 12-15 | 顶栏等店主看图；#2391 #2393 等 CI |
 | 魚魚棟 · Claude | 作品库筛选浮层改小：贴着搜索框的紧凑浮层，常用组展开、其余收起显示已选数，隐藏 0 计数、合并重复分组、长列表组内搜索/更多，已选条件标签可逐个移除 | — | t3/compact-library-filter-panel | 12-15 | 草稿 #2405，等 CI 和店主看图 |
 | 魚魚棟 · Claude | 「发现」书籍详情页改成统一作品库详情页同一套（横幅、镭射封面卡、按钮栏、作品资料），加入书架不再弹框改按钮原地变+轻提示 | — | t3/book-detail-ui-refresh | 12-15 | 等 CI #2414（base #2331） |
+| Codex | 整页插图融入书本模式纸面 | — | t3/reader-paper-illustration | 12-16 | 已合并 #2467 |
+| Codex | 聚合搜索下载队列匹配作品标题与横幅 | — | t3/search-download-art | 12-16 | 已合并 #2468 |
+| Codex | 作品库在详情保留左栏并从主页入口返回，显示完整作者 | — | t3/library-home-entry | 12-16 | 已合并 #2469 |
+| Codex | 新版库首次进入提示与旧版样式设置入口 | — | t3/library-edition-hint | 12-16 | 已合并 #2470 |
+| Codex | 新版库半透明侧栏、主页入口与游戏小说漫画并发配图搜索 | — | t3/library-search-surface | 12-16 | 已合并 #2471 |
+| Codex | 从首页卡牌跳转时根据库版本定位游戏，兼容已有筛选 | — | t3/home-card-library-selection | 12-16 | 已合并 #2472 |

@@ -121,8 +121,11 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
  document.addEventListener('visibilitychange',visibility);addEventListener('focus',visibility);addEventListener('blur',visibility);box.addEventListener('focusout',leaveInput);
  /* where the card sits (it survives tab swaps, so it is moved, not re-created): tabs = a slim strip under the tab bar (every tab),
     main = top of the overview's left column, aside = top of its right column; other tabs keep it under the tab bar */
+ /* aside (the game page, 2026-12-16, owner: the strip under the tabs 「不要压在标签下方当头」): right under 技术资料 in the
+    overview's right column, and on no other tab */
  const place=(tab='overview')=>{const root=host.closest('.main')||document;const tabs=root.querySelector('.detail-tabs');let to=null;
-  if(tab==='overview'&&placement==='main')to=root.querySelector('.detail-main');else if(tab==='overview'&&placement==='aside')to=root.querySelector('.detail-aside');
+  if(placement==='aside'){to=tab==='overview'?root.querySelector('.detail-aside'):null;const tech=to?.querySelector(':scope>.detail-technical');if(tech){if(tech.nextElementSibling!==box)tech.after(box);}else if(to){if(to.lastElementChild!==box)to.append(box);}else if(box.parentNode!==host.parentNode)host.after(box);box.dataset.place=to?'aside':'away';return;}
+  if(tab==='overview'&&placement==='main')to=root.querySelector('.detail-main');
   if(to){if(box.parentNode!==to||to.firstChild!==box)to.prepend(box);}else if(tabs&&tabs.nextElementSibling!==box)tabs.after(box);box.dataset.place=to?placement:'tabs';};
  place('overview');load(true);return {place,dispose,refresh:()=>load(false)};
 }

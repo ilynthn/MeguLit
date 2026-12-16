@@ -175,7 +175,7 @@ int main() {
   on.push_back(dialogue);
   Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 0.f, "the first line, set before its stream was switched on, is hidden once the stream is on");
-  Check(name.renderer.alpha == 0.f, "its name plate in the same window is hidden with it");
+  Check(name.renderer.alpha == 1.f, "the first line leaves its own name plate visible by default");
   Check(button.renderer.alpha == 1.f, "a text of another window on another stream stays");
   Check(lateLogs == 1, "the late hide is reported once");
   Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
@@ -184,6 +184,16 @@ int main() {
   // 2. the next line goes the usual way (the bridge is asked and hides it): nothing late
   SetText(line, dialogue, true); Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 0.f && lateLogs == 1, "the second line is hidden by the embed function, not late");
+  SetText(name, menu, false); Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 0.f && name.renderer.alpha == 1.f, "a name set after its line stays visible");
+  SetText(name, dialogue, true); Il2cppUiHide::Frame();
+  Check(name.renderer.alpha == 1.f, "a name on the same stream is not a body component");
+  InterlockedExchange(&Il2cppUiHide::NameOn, 1);
+  SetText(line, dialogue, true); Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 0.f && name.renderer.alpha == 0.f, "explicit name replacement hides both components");
+  InterlockedExchange(&Il2cppUiHide::NameOn, 0);
+  Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 0.f && name.renderer.alpha == 1.f, "disabling name replacement restores just the name");
 
   // 3. the hide is paused (calibration) and switched on again: the line on screen comes back and is taken away again
   on.clear(); Il2cppUiHide::Frame();
@@ -217,6 +227,7 @@ int main() {
   auto detach = [] { HANDLE t = CreateThread(nullptr, 0, [](void *) -> DWORD { Il2cppUiHide::BeforeDetach(); return 0; }, nullptr, 0, nullptr);
                      for (int i = 0; i < 400 && WaitForSingleObject(t, 5) == WAIT_TIMEOUT; i++) Il2cppUiHide::Frame(); // the game keeps drawing frames
                      WaitForSingleObject(t, 2000); CloseHandle(t); };
+  InterlockedExchange(&Il2cppUiHide::NameOn, 1);
   Reset(); Make(line, L"Text", &windowT); Make(name, L"NameText", &windowT); on.push_back(dialogue);
   SetText(name, menu, false); SetText(line, dialogue, true); Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 0.f && name.renderer.alpha == 0.f, "before the detach the line and its name plate are hidden");

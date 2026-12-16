@@ -445,6 +445,11 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.ok(plate > 0, '竖图单独占一页');
     assert.ok(starts[plate - 1] < starts[plate] && starts[plate + 1] === starts[plate] + 1, '插图页前面是它前一段，后面接它后一段');
     await ev(`book().closeDrawer(); book().jumpTo(${plate})`);
+    assert.deepEqual(await ev(`(() => {
+      const img = document.querySelector('.nwb-book .nwb-plate img');
+      const style = getComputedStyle(img);
+      return [style.boxShadow, style.mixBlendMode, img.clientWidth === img.parentElement.clientWidth, img.clientHeight === img.parentElement.clientHeight];
+    })()`), ['none', 'multiply', true, true], '整页插画印在纸面上，保留纸色和书脊，不再卡片化');
     await shot('12-book-plate');
     const half = pagesText.indexOf('[img:a]');
     assert.ok(half > 0 && half % 2 === 0, '横图从跨页的左边那页开始');

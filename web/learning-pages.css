@@ -1,0 +1,262 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-16 学习 pages redone (owner: 「学习和社区都去学习学习全面重做」「把最好的设计都拿过来然后融合成属于我们的风格」).
+   Each page is stitched from the best element of several apps (the table per page is in the PR); the frame is the
+   library's: type steps 12 / 14 / 17 / 22 (and the display step for one hero number), a 4px unit, the warm glass study card
+   of study-pages.css, glass pills, and the home page's halo behind the one hero of a page. Secondary text stays on
+   --mgc-ink-2 (4.5:1 on the card). Loaded after study-pages.css; one root with 18 id-weights so these rules sit above it. */
+@keyframes gr-drift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,1%,0) scale(1.04)}}
+html:not(#lp1):not(#lp2):not(#lp3):not(#lp4):not(#lp5):not(#lp6):not(#lp7):not(#lp8):not(#lp9):not(#lp10):not(#lp11):not(#lp12):not(#lp13):not(#lp14):not(#lp15):not(#lp16):not(#lp17):not(#lp18) body{
+
+& :is(#learning-content,.profile-page){--g-zh:var(--nav-sans);--mgc-ui:var(--nav-sans);--mgc-serif:var(--nav-sans);--g-serif:var(--nav-sans);font-family:var(--nav-sans)}
+
+& .profile-page .pcard-name,& .profile-page .pcard-name .profile-hero-name-input{font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
+
+/* ================= 成长 (on 个人主页 since 2026-12-16) ================= */
+& .gr-page{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:24px!important;padding:0 0 48px!important;max-width:none!important;margin:0!important}
+/* the level: badge | title, bar, next milestone | totals */
+& .gr-page .gr-hero{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:32px;padding:32px 48px 32px 32px;
+ border:1px solid var(--sp-card-line);border-radius:16px;background:var(--sp-card);-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 16px 40px -20px rgb(0 0 0 / .55)}
+& .gr-page .gr-halo{position:absolute;inset:-40%;z-index:-1;pointer-events:none;
+ background:radial-gradient(420px circle at var(--mx,18%) var(--my,40%),color-mix(in srgb,var(--mgc-gold) 30%,transparent),transparent 70%),
+  radial-gradient(520px circle at 82% 110%,color-mix(in srgb,var(--mgc-red) 34%,transparent),transparent 70%),
+  radial-gradient(360px circle at 50% -20%,color-mix(in srgb,var(--mgc-gold) 10%,transparent),transparent 70%);
+ animation:gr-drift 18s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){& .gr-page .gr-halo{animation:none}}
+& .gr-page .gr-badge{position:relative;display:grid;place-items:center;align-content:center;width:112px;height:112px;border-radius:50%;
+ background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--mgc-plate-hi,#3a2a2a) 80%,transparent),color-mix(in srgb,var(--mgc-plate) 90%,transparent));
+ box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--mgc-gold) 80%,transparent),inset 0 0 0 7px color-mix(in srgb,var(--mgc-gold) 14%,transparent),0 0 32px -4px color-mix(in srgb,var(--mgc-gold) 45%,transparent)}
+& .gr-page .gr-badge small{color:var(--mgc-ink-2);font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);letter-spacing:.12em;text-transform:uppercase}
+& .gr-page .gr-badge b{color:var(--mgc-ink);font:600 48px/48px var(--nav-sans,sans-serif);font-variant-numeric:tabular-nums}
+& .gr-page .gr-rank{min-width:0;display:grid;gap:8px}
+& .gr-page .gr-rank h2{margin:0!important;color:var(--mgc-ink)!important;font:600 var(--fs-title)/var(--lh-title) var(--nav-sans,sans-serif)!important;letter-spacing:.04em}
+& .gr-page .gr-hero p{margin:0!important;max-width:none!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important;color:var(--mgc-ink-2)!important}
+& .gr-page .gr-hero .gr-school{margin-top:-8px!important}
+& .gr-page .gr-meter{width:100%!important;max-width:640px;height:12px!important;margin:8px 0 0!important;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 10%,transparent)!important;box-shadow:inset 0 1px 2px rgb(0 0 0 / .35)}
+& .gr-page .gr-meter>i{background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 60%,var(--mgc-red)),var(--mgc-gold))!important;box-shadow:0 0 16px color-mix(in srgb,var(--mgc-gold) 55%,transparent)!important;min-width:12px}
+& .gr-page .gr-hero .gr-meter-cap{display:flex;justify-content:space-between;gap:16px;max-width:640px!important}
+& .gr-page .gr-meter-cap span{color:var(--mgc-ink-2);font-variant-numeric:tabular-nums}
+& .gr-page .gr-meter-cap b{color:var(--mgc-ink);font-weight:600;font-variant-numeric:tabular-nums}
+& .gr-page .gr-hero .gr-next{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:8px;justify-self:start;margin-top:4px!important;padding:4px 12px;border:1px solid var(--mgc-btn-line,var(--sp-card-line));border-radius:999px;background:var(--mgc-btn-fill,transparent)}
+& .gr-page .gr-next small{color:var(--mgc-ink-2);font-size:var(--fs-note)}
+& .gr-page .gr-next b{color:var(--mgc-gold);font:600 var(--fs-body)/var(--lh-note) var(--mgc-ui)}
+& .gr-page .gr-next span{color:var(--mgc-ink-2)}
+& .gr-page .gr-next.is-due b{color:var(--mgc-red-hi,var(--mgc-gold))}
+& .gr-page .gr-kpis{display:grid;grid-template-columns:repeat(3,auto);gap:32px;margin:0}
+& .gr-page .gr-kpis div{display:grid;gap:4px;justify-items:end}
+& .gr-page .gr-kpis dt{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .gr-page .gr-kpis dd{margin:0;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--nav-sans,sans-serif);font-variant-numeric:tabular-nums}
+& .gr-page .gr-help{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;border:1px solid var(--mgc-btn-line);border-radius:50%;background:var(--mgc-btn-fill);color:var(--mgc-ink-2);font:600 var(--fs-note)/1 var(--mgc-ui);cursor:pointer;-webkit-backdrop-filter:var(--mgc-btn-blur);backdrop-filter:var(--mgc-btn-blur)}
+& .gr-page .gr-help:hover{color:var(--mgc-ink)}
+/* the calendar: streak at the left, the year of days at the right */
+& .gr-page .gr-cal-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0 0 16px}
+& .gr-page .gr-cal-head h3{margin:0!important}
+& .gr-page .gr-legend{display:inline-flex;align-items:center;gap:4px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .gr-page .gr-legend i{width:12px;height:12px;border-radius:3px}
+& .gr-page .gr-cal-body{display:grid;grid-template-columns:184px minmax(0,1fr);gap:32px;align-items:start}
+& .gr-page .gr-streak{display:grid;gap:16px;margin:0}
+& .gr-page .gr-streak div{display:grid;gap:0}
+& .gr-page .gr-streak dt{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .gr-page .gr-streak dd{margin:0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-title) var(--mgc-ui)}
+& .gr-page .gr-streak dd b{color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--nav-sans,sans-serif);font-variant-numeric:tabular-nums}
+& .gr-page .gr-streak .gr-now dd b{color:var(--mgc-gold);font-size:var(--fs-display);line-height:var(--lh-display);text-shadow:0 0 20px color-mix(in srgb,var(--mgc-gold) 45%,transparent)}
+& .gr-page .gr-streak .gr-now.is-zero dd b{color:var(--mgc-ink-2);text-shadow:none}
+& .gr-page .gr-streak p{margin:0!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
+& .gr-page .gr-heat-wrap{min-width:0;display:grid;gap:4px}
+& .gr-page :is(.gr-months,.gr-heat){display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));column-gap:4px}
+& .gr-page .gr-months{height:20px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);white-space:nowrap}
+& .gr-page .gr-months span{grid-row:1}
+& .gr-page .gr-heat{grid-template-rows:repeat(7,auto);row-gap:4px}
+& .gr-page .gr-heat i{display:block;aspect-ratio:1;border-radius:3px}
+& .gr-page :is(.gr-heat,.gr-legend) i.l0{background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)}
+& .gr-page :is(.gr-heat,.gr-legend) i.l1{background:color-mix(in srgb,var(--mgc-gold) 28%,transparent)}
+& .gr-page :is(.gr-heat,.gr-legend) i.l2{background:color-mix(in srgb,var(--mgc-gold) 50%,transparent)}
+& .gr-page :is(.gr-heat,.gr-legend) i.l3{background:color-mix(in srgb,var(--mgc-gold) 75%,transparent)}
+& .gr-page :is(.gr-heat,.gr-legend) i.l4{background:var(--mgc-gold);box-shadow:0 0 8px color-mix(in srgb,var(--mgc-gold) 50%,transparent)}
+& .gr-page .gr-heat i.is-today{outline:1px solid var(--mgc-ink);outline-offset:1px}
+/* today, this week, level-ups side by side */
+& .gr-page .gr-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+& .gr-page .gr-bars{display:grid!important;gap:8px!important;margin:0;padding:0;list-style:none}
+& .gr-page .gr-bars li{display:grid!important;grid-template-columns:minmax(96px,36%) minmax(0,1fr) 48px!important;align-items:center!important;gap:12px!important;padding:0!important}
+& .gr-page .gr-bars li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .gr-page .gr-bars li i{position:relative;height:8px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)}
+& .gr-page .gr-bars li i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 55%,transparent),var(--mgc-gold))}
+& .gr-page .gr-bars li b{text-align:right}
+/* the level-up track: one stop per level, new titles are gold stops */
+& .gr-page .gr-line{position:relative;display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(96px,1fr);gap:0!important;margin:0;padding:8px 0 0;list-style:none;overflow-x:auto}
+& .gr-page .gr-line::before{content:"";position:absolute;left:8px;right:8px;top:15px;height:2px;border-radius:2px;background:color-mix(in srgb,var(--mgc-ink) 14%,transparent)}
+& .gr-page .gr-line li{position:relative;display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start;gap:0!important;padding:24px 8px 0 0!important}
+& .gr-page .gr-line li::before{content:"";position:absolute;left:0;top:2px;width:12px;height:12px;border-radius:50%;background:var(--mgc-plate-2,#221a1b);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mgc-ink) 45%,transparent)}
+& .gr-page .gr-line li.is-title::before{left:-2px;top:0;width:16px;height:16px;background:var(--mgc-gold);box-shadow:0 0 12px color-mix(in srgb,var(--mgc-gold) 60%,transparent)}
+& .gr-page .gr-line li.is-next::before{background:var(--mgc-plate-2,#221a1b);box-shadow:inset 0 0 0 2px var(--mgc-gold),0 0 0 4px color-mix(in srgb,var(--mgc-gold) 14%,transparent)}
+& .gr-page .gr-line li.is-next :is(b,span){color:var(--mgc-ink-2)!important}
+& .gr-page .gr-line li b{font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& .gr-page .gr-line li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .gr-page .gr-line li em{justify-self:start;margin:4px 0;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--mgc-gold) 16%,transparent);color:var(--mgc-gold);font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-style:normal;white-space:nowrap}
+& .gr-page .gr-line li small{white-space:normal!important}
+/* how to earn, folded */
+& .gr-page .gr-how>summary{display:flex;align-items:center;justify-content:space-between;list-style:none;cursor:pointer}
+& .gr-page .gr-how>summary::-webkit-details-marker{display:none}
+& .gr-page .gr-how>summary h3{margin:0!important}
+& .gr-page .gr-how>summary::after{content:"";width:8px;height:8px;margin-right:4px;border-right:2px solid var(--mgc-ink-2);border-bottom:2px solid var(--mgc-ink-2);transform:rotate(45deg);transition:transform .2s var(--mgc-ease,ease)}
+& .gr-page .gr-how[open]>summary::after{transform:rotate(-135deg)}
+& .gr-page .gr-how[open]>summary{margin-bottom:12px}
+& .gr-page .gr-how>p{margin:0 0 12px!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
+@media (max-width:1180px){
+ & .gr-page .gr-hero{grid-template-columns:auto minmax(0,1fr);padding:24px 48px 24px 24px}
+ & .gr-page .gr-kpis{grid-column:1/-1;justify-content:start}
+ & .gr-page .gr-kpis div{justify-items:start}
+ & .gr-page .gr-cal-body{grid-template-columns:minmax(0,1fr)}
+ & .gr-page .gr-streak{grid-template-columns:repeat(3,auto);justify-content:start;gap:32px}
+}
+
+/* the study card and its rows, as on the learning pages (study-pages.css scopes them to #learning-content) */
+& .pp-growth{margin:48px 0 0;scroll-margin-top:24px}
+& .pp-growth-title{margin:0 0 16px;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--nav-sans,sans-serif)}
+& .gr-page .xp-card{position:relative;box-sizing:border-box;margin:0;padding:24px;border:1px solid var(--sp-card-line);border-radius:var(--r-card,12px);background:var(--sp-card);-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)}
+& .gr-page .xp-card h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 12px;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--nav-sans,sans-serif);letter-spacing:.02em}
+& .gr-page .xp-card h3 b{color:var(--mgc-gold);font:600 var(--fs-sub)/var(--lh-sub) var(--nav-sans,sans-serif);font-variant-numeric:tabular-nums}
+& .gr-page :is(.xp-src li,.xp-ups li){color:var(--mgc-ink);font-size:var(--fs-body);line-height:var(--lh-body)}
+& .gr-page .xp-src li b{color:var(--mgc-gold);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);font-variant-numeric:tabular-nums}
+& .gr-page .xp-ups li b{color:var(--mgc-gold)}
+& .gr-page .xp-ups li span{color:var(--mgc-ink)}
+& .gr-page .xp-ups li small{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums}
+& .gr-page .xp-none{margin:0;color:var(--mgc-ink-2);font-size:var(--fs-body)}
+& .gr-page .xp-how table{width:100%;border-collapse:collapse}
+& .gr-page .xp-how :is(th,td){padding:8px 12px;border:0;border-top:1px solid var(--sp-row-line);background:none;color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);text-align:left;vertical-align:baseline}
+& .gr-page .xp-how thead th{border-top:0;color:var(--mgc-ink-2);font-size:var(--fs-note);line-height:var(--lh-note)}
+& .gr-page .xp-how tbody th{font-weight:600;white-space:nowrap}
+& .gr-page .gr-meter{position:relative;overflow:hidden}
+& .gr-page .gr-meter>i{position:absolute;inset:0 auto 0 0;width:var(--p,0%);border-radius:inherit}
+/* under the card, which already carries the Lv, its title and its bar, the level block keeps the next milestone and the totals */
+& .profile-page:has(.pcard) .gr-hero{grid-template-columns:minmax(0,1fr) auto;padding:24px 48px 24px 24px}
+& .profile-page:has(.pcard) .gr-hero :is(.gr-badge,.gr-rank>h2,.gr-school,.gr-meter,.gr-meter-cap){display:none}
+& .profile-page:has(.pcard) .gr-hero .gr-rank{align-self:center}
+& .profile-page:has(.pcard) .gr-hero .gr-next{margin:0}
+/* 「别人看到的」 shows the card as a visitor gets it: the growth records are yours only */
+& .profile-page[data-visitor="1"] .pp-growth{display:none}
+/* ================= 读过的词 ================= */
+/* the head: LingQ's known-word numbers as one strip, Migaku's 「word in focus」 as a card you can act on */
+& #learning-content .ri-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,44%);align-items:stretch;gap:32px;margin:0 0 24px;padding:24px 24px 24px 32px;
+ border:1px solid var(--sp-card-line);border-radius:16px;background:var(--sp-card);-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)}
+& #learning-content .ri-hero .ri-hud-stats{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-content:center;gap:24px;margin:0!important}
+& #learning-content .ri-hud-stats>span{display:grid!important;gap:4px;margin:0!important;padding:0!important;border:0!important}
+& #learning-content .ri-hud-stats b{margin:0!important;color:var(--mgc-ink)!important;font:600 var(--fs-display)/var(--lh-display) var(--nav-sans,sans-serif)!important;font-variant-numeric:tabular-nums}
+& #learning-content .ri-hud-stats small{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& #learning-content .ri-spot{display:grid;align-content:center;gap:4px;padding:16px 24px;border-radius:12px;background:color-mix(in srgb,var(--mgc-ink) 5%,transparent);box-shadow:inset 0 0 0 1px var(--sp-row-line)}
+& #learning-content .ri-spot .ri-kicker{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.04em!important;text-transform:none!important}
+& #learning-content .ri-spot-word{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px}
+& #learning-content .ri-spot .ri-top-word{color:var(--mgc-red-hi,var(--mgc-ink))!important;font:600 var(--fs-display)/var(--lh-display) var(--nav-sans,sans-serif)!important;letter-spacing:.02em}
+& #learning-content .ri-spot .ri-top-reading{color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& #learning-content .ri-spot .ri-top-def{margin:0!important;color:var(--mgc-ink)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& #learning-content .ri-spot .ri-top-row{display:flex;align-items:center;gap:12px;margin-top:8px}
+& #learning-content .ri-spot .ri-top-count{margin-right:auto;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/1 var(--mgc-ui)!important}
+& #learning-content .ri-spot .ri-top-count b{margin-right:4px;color:var(--mgc-ink)!important;font:600 var(--fs-title)/var(--lh-title) var(--nav-sans,sans-serif)!important}
+/* the lists: one line a word like jisho's results — word and reading | meaning with where it came from | count | actions */
+& #learning-content .ri-word{display:grid!important;grid-template-columns:minmax(112px,30%) minmax(0,1fr) 48px auto!important;grid-template-areas:"main def count actions"!important;align-items:center!important;gap:0 16px!important;padding:8px 12px!important;min-height:0!important}
+& #learning-content .ri-word .ri-word-main{flex-wrap:wrap;gap:0 8px!important}
+& #learning-content .ri-word .word-spelling{font-size:var(--fs-sub)!important;line-height:var(--lh-sub)!important}
+& #learning-content .ri-word .ri-word-def{gap:0!important}
+& #learning-content .ri-word .word-def{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& #learning-content .ri-word .ri-meta{display:block!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& #learning-content .ri-word .ri-meta span+span::before{content:" · "}
+& #learning-content .ri-word .ri-count{align-self:center}
+& #learning-content .ri-word .ri-count b{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
+& #learning-content .ri-word>.ri-actions{align-self:center!important;display:flex;gap:8px}
+& #learning-content .ri-word :is(.ri-save,.ri-known){height:28px}
+/* JLPT: one bar per level like Bunpro's level progress (read, and saved inside it), not five tall tiles */
+& #learning-content .ri-levels{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+& #learning-content .ri-level{display:grid!important;grid-template-columns:48px 72px minmax(0,1fr) 128px!important;grid-template-areas:"name pct bar num"!important;align-items:center!important;gap:16px!important;padding:8px 16px!important;text-align:left}
+& #learning-content .ri-level-name{grid-area:name}
+& #learning-content .ri-level-pct{grid-area:pct;font-size:var(--fs-sub)!important;line-height:var(--lh-sub)!important;text-align:right}
+& #learning-content .ri-level .ri-bar{grid-area:bar;height:8px!important;margin:0!important}
+& #learning-content .ri-level-sub{display:none!important}
+& #learning-content .ri-level-num{grid-area:num;text-align:right}
+@media (max-width:1180px){& #learning-content .ri-hero{grid-template-columns:minmax(0,1fr)}}
+
+/* ================= 词典 ================= */
+/* often looked up: each row filled behind as far as its share (Migaku's frequency bar, quiet), the count right-aligned */
+& #learning-content .dh-often li{background:linear-gradient(color-mix(in srgb,var(--mgc-gold) 55%,transparent),color-mix(in srgb,var(--mgc-gold) 55%,transparent)) no-repeat 12px calc(100% - 4px);background-size:calc((100% - 24px) * var(--fr,0)) 2px;border-radius:8px}
+& #learning-content .dh-often li+li{border-top:0!important;margin-top:4px}
+& #learning-content .dh-often li>button small{font-variant-numeric:tabular-nums}
+& #learning-content .dh-days>header p{font-variant-numeric:tabular-nums}
+
+
+/* ================= 语法 ================= */
+/* the level tabs carry their counts (Bunpro), the stage cards say 下一课 / 已通关 / 目标 in words, as small pills */
+& #learning-content .gm-level small{margin-left:8px;color:var(--mgc-ink-2);font:400 var(--fs-note)/1 var(--mgc-ui);font-variant-numeric:tabular-nums}
+& #learning-content .gm-level.active small{color:var(--mgc-ink)}
+& #learning-content .gm-stg.goal::before{content:none!important}
+& #learning-content .gm-stg :is(.gm-stg-flag,.gm-stg-goal){position:absolute;top:12px;padding:0 8px!important;border-radius:999px!important;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none!important}
+& #learning-content .gm-stg .gm-stg-flag{right:12px}
+& #learning-content .gm-stg .gm-stg-goal{right:12px;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent);color:var(--mgc-ink-2)}
+& #learning-content .gm-stg:is(.has-next,.clear) .gm-stg-goal{right:auto;left:16px;top:auto;bottom:40px;display:none}
+& #learning-content .gm-stg.has-next .gm-stg-flag{background:var(--mgc-red)!important;color:#fff!important}
+& #learning-content .gm-stg.clear .gm-stg-flag{background:color-mix(in srgb,var(--mgc-gold) 16%,transparent)!important;color:var(--mgc-gold)!important}
+/* the level total sits on its tab now; the strip keeps accuracy and the lines from reading */
+& #learning-content .gm-hud-stats>span:first-child{display:none!important}
+
+/* ================= 单词 (learning page only; the game page's 收集 keeps its own look) ================= */
+/* Anki's browser and Busuu's word list: every word readable at once, one line each, reading always shown, the open
+   one marked by the red bar and a lighter row; status filters stay Busuu-style pills with counts */
+& #learning-content>.study-words .esr{--esr-row:40px;--esr-wcol:clamp(176px,15vw,240px)}
+& #learning-content>.study-words .esr-row{padding-top:16px!important}
+& #learning-content>.study-words .esr-w{color:var(--mgc-ink)!important;font-weight:600!important}
+& #learning-content>.study-words .esr-w rt{visibility:visible!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important;font-weight:400!important}
+& #learning-content>.study-words .esr-row.is-cur .esr-w rt{color:var(--mgc-red-hi,var(--mgc-ink))!important}
+& #learning-content>.study-words .esr-gm{color:var(--mgc-ink)!important;font-size:var(--fs-body)!important}
+& #learning-content>.study-words .esr-row.is-cur .esr-gm{text-decoration:none!important;font-weight:600}
+& #learning-content>.study-words :is(.esr-mt,.cnt){color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important}
+
+/* ================= 句子 ================= */
+/* Readwise's highlight: the line you kept is a quote on a card, a gold bar at its left, its source and time under it, in
+   reading size (not a poster); the strip is Migaku's card row, every card upright and the same height, scene beside its line */
+& #learning-content .sp-hero{min-height:0;padding:24px 0 0}
+& #learning-content .sp-hero-in{box-sizing:border-box;padding:24px 32px 24px 40px;border:1px solid var(--sp-card-line);border-radius:12px;background:var(--sp-card);-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)}
+& #learning-content .sp-hero-in::before{content:"";position:absolute;left:24px;top:24px;bottom:24px;width:3px;border-radius:2px;background:var(--mgc-gold)}
+& #learning-content .sp-lede{margin:0;font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;color:var(--mgc-ink-2)}
+& #learning-content .sp-lede::before{content:none}
+& #learning-content .sp-lede span{font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;color:var(--mgc-ink-2)!important}
+& #learning-content h2.sp-big{--sp-base:clamp(30px,2.6vw,40px);margin:8px 0 0;font-weight:700!important;line-height:1.4!important;letter-spacing:.01em;text-shadow:none}
+& #learning-content .sp-big:not(.sp-big-long) :is(.sp-row,.sp-mask){display:inline;white-space:normal;padding-left:0}
+& #learning-content h2.sp-big:not(.sp-big-long){text-wrap:pretty;max-width:36em}
+& #learning-content .sp-big .u.em{background-size:100% 2px;background-image:linear-gradient(var(--mgc-gold),var(--mgc-gold))}
+& #learning-content .sp-meta{margin:16px 0 0;max-width:none}
+& #learning-content .sp-zh{font:400 var(--fs-sub)/var(--lh-sub) var(--nav-sans,sans-serif)!important;color:var(--mgc-ink)}
+& #learning-content .sp-zh.is-none{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;color:var(--mgc-ink-2)}
+& #learning-content .sp-line{margin:12px 0 0;gap:8px 24px}
+& #learning-content .sp-who{font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;color:var(--mgc-ink-2)}
+& #learning-content .sp-who time{color:var(--mgc-ink-2)}
+& #learning-content .sp-hero-pol{rotate:none!important}
+& #learning-content .sp-hero.has-cg .sp-cg{align-self:stretch}
+& #learning-content .sp-hero-pol{--pol-max:min(40vh,320px)}
+
+& #learning-content :is(.sp-h){padding:0 0 12px}
+& #learning-content .sp-k{padding-left:0;font:600 var(--fs-sub)/var(--lh-sub) var(--nav-sans,sans-serif)!important;letter-spacing:.02em}
+& #learning-content .sp-k::before{content:none}
+& #learning-content .sp-sub{font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;color:var(--mgc-ink-2)}
+& #learning-content .sp-strip{margin:32px 0 0}
+& #learning-content .sp-viewport{padding:16px 4px 24px}
+& #learning-content .sp-track{gap:32px;align-items:stretch}
+& #learning-content .sp-pair{gap:8px;align-items:stretch}
+& #learning-content .sp-pair::after{content:none!important}
+& #learning-content .sp-pair :is(.sp-pol,.sp-card){margin:0!important;rotate:none!important;translate:none!important}
+& #learning-content .sp-pair :is(.sp-pol,.sp-card):hover{translate:0 -4px!important}
+& #learning-content .sp-card{width:248px;min-height:200px;padding:16px;gap:8px;border:1px solid var(--sp-card-line);border-radius:12px;background:var(--sp-card);-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 12px 28px -18px rgb(0 0 0 / .5)}
+& #learning-content .sp-pair.is-cur .sp-card{border-color:var(--mgc-red);box-shadow:inset 3px 0 0 var(--mgc-red),0 12px 28px -18px rgb(0 0 0 / .5)}
+& #learning-content .sp-card-k{font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;color:var(--mgc-ink-2)!important}
+& #learning-content .sp-card-ja{font-size:var(--fs-sub)!important;line-height:var(--lh-sub)!important;color:var(--mgc-ink)!important}
+& #learning-content .sp-card-zh{font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;color:var(--mgc-ink-2)!important}
+& #learning-content .sp-card-t{margin-top:auto;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;color:var(--mgc-ink-2)!important}
+
+/* ================= 学习统计 ================= */
+/* LingQ's and Anki's key figures: label, big number, and how it moved against the period before; labels at a readable size */
+& #learning-content .stg-keys{padding:24px 8px}
+& #learning-content .stg-keys div{display:grid;grid-template-rows:auto auto 20px;align-content:start;gap:4px;padding:0 24px}
+& #learning-content .stg-keys span{font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important;color:var(--mgc-ink-2)!important}
+& #learning-content .stg-keys b{margin:0;font-size:var(--fs-display)!important;line-height:var(--lh-display)!important}
+& #learning-content .stg-keys b small{font-size:var(--fs-note)!important;color:var(--mgc-ink-2)!important}
+& #learning-content .stg-delta{display:inline-flex;align-items:baseline;gap:8px;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-style:normal;font-variant-numeric:tabular-nums;color:var(--mgc-ink-2)}
+& #learning-content .stg-delta.up{color:var(--mgc-gold)}
+& #learning-content .stg-delta small{font-weight:400;color:var(--mgc-ink-2)}
+& #learning-content :is(.stg-sub,.stg-note,.stg-legend,.stg-axis){font-size:var(--fs-note)!important;letter-spacing:.02em!important;color:var(--mgc-ink-2)!important}
+}

@@ -23,7 +23,7 @@ const nf=locale=>new Intl.NumberFormat(locale==='zh'?'zh-CN':locale==='ja'?'ja-J
 const day=v=>{const t=Date.parse(v||'');return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';};
 /* 原名（中文名）: the Chinese name in full-width brackets after the original, only when it differs */
 export function workName(x){const t=String(x?.title||''),z=String(x?.zh||'');return z&&z!==t?`${t}（${z}）`:t;}
-export function sourceSwitch(board,current,esc){const list=CHART_SOURCES[board]||[];return `<div class="lb-seg" role="group" data-lb-group="source">${list.map(id=>`<button type="button" data-lb-source="${id}" aria-pressed="${id===current}">${esc(SOURCE_LINKS[id].name)}</button>`).join('')}</div>`;}
+export function sourceSwitch(board,current,esc){const list=CHART_SOURCES[board]||[];return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-lb-group="source">${list.map(id=>`<button type="button" data-lb-source="${id}" aria-pressed="${id===current}">${esc(SOURCE_LINKS[id].name)}</button>`).join('')}</div>`;}
 /* the credit line, its source a link that opens in the browser through the app */
 export function creditHTML(source,locale,esc){const w=chartWords(locale),s=SOURCE_LINKS[source]||SOURCE_LINKS.vndb;const parts=w.credit.split('{src}');return `<p class="lb-charts-credit" data-lb-credit="${esc(source)}">${esc(parts[0])}<button type="button" class="lb-charts-link" data-lb-open="${esc(s.url)}">${esc(s.name)}</button>${esc(parts[1]||'')}</p>`;}
 /* one ranked work as a row: rank, cover, 原名（中文名） with a small line under it, a value and a side note. Shared by the
@@ -43,9 +43,11 @@ export function chartsHTML(data,locale,esc){
  const items=Array.isArray(data?.items)?data.items:[],date=day(data?.updatedAt);
  const status=data?.state==='stale'?`<p class="lb-note lb-charts-stale">${esc(fill(w.stale,{date:date||'—'}))}</p>`:'';
  let body;
- if(items.length)body=`<ol class="leaderboard-list lb-rows lb-charts" role="list">${items.map(x=>row(x,source,w,locale,esc)).join('')}</ol>`;
+ /* 2026-12-16 the top three as covers (the library's grid), the rest as Bangumi's rows: both names, year, score next to its votes */
+ if(items.length)body=`<ol class="cm-chart-top" role="list">${items.slice(0,3).map(x=>row(x,source,w,locale,esc)).join('')}</ol>${items.length>3?`<ol class="leaderboard-list lb-rows lb-charts cm-chart-rows" role="list">${items.slice(3).map(x=>row(x,source,w,locale,esc)).join('')}</ol>`:''}`;
  else if(data?.state==='pending')body=`<p class="lb-empty">${w.pending}</p>`;
  else if(data?.state==='not-configured')body=`<p class="lb-empty">${w.notReady}</p>`;
  else body=`<div class="leaderboard-offline"><p>${w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
- return `<section class="lb-card leaderboard-charts" data-lb-board="${board}"><div class="lb-card-head"><h2 class="lb-h2">${w[board+'Title']} <span>· ${esc(SOURCE_LINKS[source].name)}</span></h2>${date&&data?.state==='ok'?`<small>${esc(fill(w.updated,{date}))}</small>`:''}</div>${status}${body}</section>${creditHTML(source,locale,esc)}`;
+ /* no heading: the tab and the source switch above already name the list, the date sits at the right of the sub row */
+ return `<section class="cm-charts leaderboard-charts" data-lb-board="${board}">${status}${body}</section>${creditHTML(source,locale,esc)}`;
 }

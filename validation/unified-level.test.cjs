@@ -22,7 +22,7 @@ function seeded(t){
  return {db,root};
 }
 
-test('the profile card and the level on the 成长 tab show one level and the same experience',async t=>{
+test('the profile card and the growth section show one level and the same experience',async t=>{
  const {db,root}=seeded(t);
  const rc=await import('../web/reader-class.js'),g=await import('../web/grammar.js');
  /* the profile card: readerLevel over the statistics the profile page receives */
@@ -33,12 +33,12 @@ test('the profile card and the level on the 成长 tab show one level and the sa
  const grammarHTML=g.listHTML({progress:{}},{locale:'zh',esc,level:'N5',rewards:require('../services/learning-rewards.cjs').state(db,root)});
  assert.doesNotMatch(grammarHTML,/data-xp-bar/,'no level bar over the grammar page');
  assert.match(grammarHTML,/data-album/,'the grammar page keeps its 图鉴 chip');
- /* the 成长 tab: Lv on the tab, rank and experience in its tooltip */
- const {xpTabHTML}=await import('../web/xp.js');
- const tab=xpTabHTML(require('../services/xp.cjs').state(db,root,{}),{locale:'zh',esc});
- assert.equal(Number(/data-xp-level>(\d+)</.exec(tab)?.[1]),want.level,'成长 tab = profile card');
- const title=/title="([^"]*)"/.exec(tab)?.[1]||'';
- assert.ok(title.includes(want.rank)&&title.includes(want.num),`成长 tab tooltip says ${want.rank} ${want.num}: ${title}`);
+ /* the growth section of the 个人主页: the badge, and the rank and experience in the level block's tooltip */
+ const {growthHTML}=await import('../web/xp.js');
+ const page=growthHTML(require('../services/xp.cjs').growth(db,root,{}),{locale:'zh',esc});
+ assert.equal(Number(/class="gr-badge[^"]*"[^>]*><small>Lv<\/small><b>(\d+)</.exec(page)?.[1]),want.level,'growth section = profile card');
+ const title=/data-gr-halo title="([^"]*)"/.exec(page)?.[1]||'';
+ assert.ok(title.includes(want.rank)&&title.includes(want.num),`growth tooltip says ${want.rank} ${want.num}: ${title}`);
  /* nobody drops: the reading (2,542) and the old 380 mana are both kept */
  assert.ok(stats.xp>=2542+380,`carried over: ${stats.xp}`);
  assert.ok(profile.level>=8);
@@ -47,16 +47,19 @@ test('the profile card and the level on the 成长 tab show one level and the sa
  assert.equal(rc.readerLevel(body.stats.all,'').level,profile.level);
 });
 
-test('the Growth summary keeps the element and the class-change prompt without a second meter',async()=>{
- const {growthHTML,xpTabHTML}=await import('../web/xp.js');
+test('the Growth summary keeps the element and the class-change prompt, and its one meter says the same',async()=>{
+ const {growthHTML}=await import('../web/xp.js');
  const {elementName,rankTitle,classWords}=await import('../web/reader-class.js');
  for(const locale of ['zh','ja','en']){
   const opts={locale,esc};
   for(const state of [{level:130,element:'fire',into:20,need:600},{level:20,locked:true}]){
-   const page=growthHTML(state,opts),tab=xpTabHTML(state,opts);
-   const title=/title="([^"]+)"/.exec(tab)?.[1];
-   assert.ok(title&&page.includes(title),locale);
-   assert.doesNotMatch(page,/data-xp-bar|role="progressbar"/);
+   const page=growthHTML(state,opts);
+   const title=/data-gr-halo title="([^"]+)"/.exec(page)?.[1];
+   assert.ok(title,locale);
+   /* one meter, reading the same summary; a level waiting for its class change has none to fill */
+   assert.equal((page.match(/role="progressbar"/g)||[]).length,state.locked?0:1,`${locale}: one meter`);
+   if(!state.locked)assert.ok(page.includes(`aria-label="${title}"`),`${locale}: the meter reads the summary`);
+   assert.doesNotMatch(page,/data-xp-bar/);
    if(state.locked)assert.ok(title.includes(classWords(locale).due),locale);
    else{
     assert.ok(title.includes(elementName(state.element,locale)),locale);

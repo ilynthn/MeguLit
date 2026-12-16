@@ -346,12 +346,27 @@ test('写回只写空白：答复先过 Substitution，再按原字节宽度落�
  assert.doesNotMatch(core,/new |malloc|VirtualAlloc/,'nothing is allocated in or for the guest');
 });
 
-test('同一次调用里的名字跟着台词一起藏：只在认得出的那条 setter 上，且必须是同类的 System.String', () => {
+test('同一次调用里的独立名字只在主动替换时隐藏，台词和名字走不同的流', () => {
+ const {HookNative}=require('../core/hook-native.cjs'),ED=require('../core/engine-draw.cjs');
+ const h=Object.assign(Object.create(HookNative.prototype),{
+  profile:{source:{emulatorGuestWrite:true},draw:{}},preferences:{hookHideNames:false},enabled:true
+ });
+ let file='';
+ const draw=new ED.EngineDraw({profile:h.engineDrawProfile(),hiding:true,
+  transport:{write:cfg=>file=ED.krkrControlText(cfg),stop:()=>file=''}});
+ assert.equal(file,'');
+ assert.equal(h.speakerPlate('葵'),false);
+ h.preferences.hookHideNames=true;
+ draw.setProfile(h.engineDrawProfile());
+ assert.match(file,/\r\n#names\r\n/);
+ h.preferences.hookHideNames=false;
+ draw.setProfile(h.engineDrawProfile());
+ assert.equal(file,'');
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/if \(CurrentTitle\(\) != 0x0100B0100E26C000ull \|\| hp->emu_addr != 0x817e7da8\)\s*return false;/,'only the setter LunaHook documents as name (x1) + dialogue (x2)');
  assert.match(engine,/\*\(uint64_t \*\)name != \*\(uint64_t \*\)text\)\s*return false;/,'the name must be an object of the same class as the line');
  const glue=read('native/megulithook/GuestTextHook.h');
- assert.match(glue,/if \(GuestBeside\(context, hp, s, beside\) && guestText\.Beside\(thread, hp->emu_addr, beside, &name\)\)\s*GuestSendName\(hp, name\);/,'the hidden name goes out on a stream of its own, before the line');
+ assert.match(glue,/if \(GuestBeside\(context, hp, s, beside\) && guestText\.Beside\(thread, hp->emu_addr, beside, &name\)\)\s*GuestSendName\(hp, name\);/,'the name goes out on a stream of its own, before the line');
  assert.match(glue,/out->type = hp->type & ~\(uint64_t\)EMBED_ABLE;\s*TextOutput\(ThreadParam\{GetCurrentProcessId\(\), hp->address, 0, GuestNameSplit\}, \*hp, out, \(int\)name\.size\(\)\);/,'a read-only stream of the same hook');
 });
 

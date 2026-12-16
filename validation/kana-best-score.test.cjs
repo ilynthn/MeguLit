@@ -18,6 +18,8 @@ test('kana games and records views show personal best score and accuracy without
  browser=await startEdge(path.join(root,'edge'));
  const origin='http://127.0.0.1:'+server.address().port;
  await browser.send('Page.navigate',{url:origin+'/index.html'});
+ /* CI 2026-12-16 (#2459's run): a busy runner had not drawn the kana views within the old 1.2 s polls; every step now waits for its condition, up to 30 s like the other browser tests */
+ for(const end=Date.now()+30000;!await browser.evaluate('document.readyState==="complete"').catch(()=>false);){assert.ok(Date.now()<end,'the page loads');await new Promise(r=>setTimeout(r,100));}
 
  const out=await browser.evaluate(`(async()=>{
   document.body.innerHTML='<div id="host"></div>';
@@ -37,9 +39,10 @@ test('kana games and records views show personal best score and accuracy without
   const host=document.getElementById('host');
   await mountKana(host,{api,start:'index'});
   const root=host.querySelector('.kana-host').shadowRoot;
-  const waitFor=async fn=>{for(let i=0;i<60;i++){if(fn())return true;await new Promise(r=>setTimeout(r,20));}return false;};
+  const waitFor=async(fn,what)=>{const end=Date.now()+30000;while(!fn()){if(Date.now()>end)throw Error('timed out waiting for '+what);await new Promise(r=>setTimeout(r,20));}return true;};
+  await waitFor(()=>root.querySelector('[data-go="games.html"]'),'the games link');
   root.querySelector('[data-go="games.html"]').click();
-  await waitFor(()=>root.querySelectorAll('#games .game').length===3);
+  await waitFor(()=>root.querySelectorAll('#games .game').length===3&&root.querySelector('#games .game[data-g="2"] .best'),'the three game cards');
   const posCardText=root.querySelector('#games .game[data-g="0"] .best').textContent;
   const convCardText=root.querySelector('#games .game[data-g="2"] .best').textContent;
   root.querySelector('.diff[data-d="2"]').click();
@@ -49,7 +52,7 @@ test('kana games and records views show personal best score and accuracy without
 
   await mountKana(host,{api,start:'records'});
   const r2=host.querySelector('.kana-host').shadowRoot;
-  await waitFor(()=>r2.querySelectorAll('table tbody tr').length===3);
+  await waitFor(()=>r2.querySelectorAll('table tbody tr').length===3,'the records table');
   const tableText=r2.querySelector('table').textContent;
   const advCell=r2.querySelectorAll('table tbody tr')[0].querySelectorAll('td')[3].textContent;
   return {posCardText,convCardText,startBestAdv,startBestIntro,tableText,advCell};

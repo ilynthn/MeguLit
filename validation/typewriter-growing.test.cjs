@@ -7,9 +7,14 @@
      - five stages, sequence + 1 each: every character is typed once, a shown one never hides, each stage types after the
        characters already shown;
      - the translation stays on screen while the line grows and the grown line's translation keeps what it shares with it;
-     - the same in another engine form (KiriKiri: name in the source, new lines held for the page report);
+     - the same in another engine form (KiriKiri: name split at capture, new lines held for the page report);
      - not growth: a box cleared in between, another speaker, or a line already finished types the new line from the start. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
+const {splitSpeaker} = require('../core/hook-native.cjs');
+function captured(raw) {
+  const {name, text} = splitSpeaker(raw);
+  return {hookSpeaker:name, hookSource:text};
+}
 let chromium;
 try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP typewriter-growing (no playwright-core)'); process.exit(0); }
 /* inject.js makes the bridge (as in the app); the rest attach to it */
@@ -42,7 +47,21 @@ async function open(browser) {
   });
   return page;
 }
-const shownNow = page => page.evaluate(() => window.__megulitChinese.hookReaderStatus().typing?.shown ?? -1);
+// Read the starting count before a frame can reveal the first character.
+// A second Playwright call may already be one or more frames late.
+function startCount(page, first, second, {clear = false, wait = 500} = {}) {
+  return page.evaluate(async ({first, second, clear, wait}) => {
+    const b = window.__megulitChinese;
+    b.galStatus({ hookActive: true, ...first, hookSequence: 1 });
+    await window.__wait(wait);
+    if (clear) {
+      b.galStatus({ dialogVisible: false, reason: 'window' });
+      b.galStatus({ dialogVisible: true });
+    }
+    b.galStatus({ hookActive: true, ...second, hookSequence: 2 });
+    return b.hookReaderStatus().typing?.shown ?? -1;
+  }, {first, second, clear, wait});
+}
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -72,13 +91,14 @@ const shownNow = page => page.evaluate(() => window.__megulitChinese.hookReaderS
     /* another engine form: KiriKiri-style source (【name】 in the text, engine krkr whose new lines wait for the page report),
        the line grown in three steps with sequence + 1 each; the same rule, no engine branch */
     page = await open(browser);
-    const krkr = await page.evaluate(async () => {
-      const b = window.__megulitChinese, steps = ['「で？', '「で？　１人？', '「で？　１人？　ほんとに？」'];
+    const steps = ['「で？', '「で？　１人？', '「で？　１人？　ほんとに？」'];
+    const krkr = await page.evaluate(async messages => {
+      const b = window.__megulitChinese;
       b.galStatus({ hookActive: true, hookSourceEngine: 'krkr' });
       const starts = [];
-      for (const [i, t] of steps.entries()) { b.galStatus({ hookActive: true, hookSource: '【芦花】' + t, hookSequence: 70 + i }); starts.push(b.hookReaderStatus().typing?.shown ?? -1); await window.__wait(1400); }
+      for (const [i, message] of messages.entries()) { b.galStatus({ hookActive: true, ...message, hookSequence: 70 + i }); starts.push(b.hookReaderStatus().typing?.shown ?? -1); await window.__wait(1400); }
       return { starts, typedTwice: [...window.__typed].filter(([, n]) => n > 1).map(([k]) => k), lost: window.__lost, shown: [...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(t => t.textContent).join('') };
-    });
+    }, steps.map(t => captured('【芦花】' + t)));
     assert.strictEqual(krkr.shown, '「で？　１人？　ほんとに？」', 'krkr form: the whole grown line, without the name');
     assert.deepStrictEqual(krkr.starts.slice(1), [3, 7], 'krkr form: each step types after the shown characters');
     assert.deepStrictEqual(krkr.typedTwice, [], 'krkr form: each character typed once');
@@ -86,18 +106,18 @@ const shownNow = page => page.evaluate(() => window.__megulitChinese.hookReaderS
     await page.close();
     /* not growth: the box cleared in between */
     page = await open(browser);
-    await page.evaluate(async S => { const b = window.__megulitChinese; b.galStatus({ hookActive: true, hookSource: S[0], hookSequence: 1 }); await window.__wait(500); b.galStatus({ dialogVisible: false, reason: 'window' }); b.galStatus({ dialogVisible: true }); b.galStatus({ hookActive: true, hookSource: S[1], hookSequence: 2 }); }, STAGES);
-    assert.strictEqual(await shownNow(page), 0, 'box cleared in between: a new line, typed from the start');
+    assert.strictEqual(await startCount(page, {hookSource:STAGES[0]}, {hookSource:STAGES[1]}, {clear:true}),
+      0, 'box cleared in between: a new line, typed from the start');
     await page.close();
     /* not growth: another speaker */
     page = await open(browser);
-    await page.evaluate(async S => { const b = window.__megulitChinese; b.galStatus({ hookActive: true, hookSource: '【皆守】' + S[0], hookSequence: 1 }); await window.__wait(500); b.galStatus({ hookActive: true, hookSource: '【由岐】' + S[1], hookSequence: 2 }); }, STAGES);
-    assert.strictEqual(await shownNow(page), 0, 'another speaker: a new line, typed from the start');
+    assert.strictEqual(await startCount(page, captured('【皆守】' + STAGES[0]), captured('【由岐】' + STAGES[1])),
+      0, 'another speaker: a new line, typed from the start');
     await page.close();
     /* not growth: the line on screen was finished */
     page = await open(browser);
-    await page.evaluate(async () => { const b = window.__megulitChinese; b.galStatus({ hookActive: true, hookSource: '「そうか」', hookSequence: 1 }); await window.__wait(400); b.galStatus({ hookActive: true, hookSource: '「そうか」と彼は言った。', hookSequence: 2 }); });
-    assert.strictEqual(await shownNow(page), 0, 'a finished line followed by one that starts with it: a new line');
+    assert.strictEqual(await startCount(page, {hookSource:'「そうか」'}, {hookSource:'「そうか」と彼は言った。'}, {wait:400}),
+      0, 'a finished line followed by one that starts with it: a new line');
     await page.close();
     console.log('ok typewriter-growing');
   } finally { await browser.close(); }

@@ -60,12 +60,12 @@ test('progress, NEXT and the next lesson after finishing one follow the stage or
  const html=g.listHTML({progress:prog},{locale:'zh',esc,level:'N0'});
  const card=new RegExp(`<button[^>]*data-gtab="${keys[0]}"[\\s\\S]*?</button>`).exec(html)[0];
  assert.match(card,new RegExp(`gm-stg-sub">1 / ${first.length}<`));
- assert.match(card,/gm-stg-flag">next/);
+ assert.match(card,/gm-stg-flag" data-flag="next">/);
  assert.equal(kicker(html)[1],'02');
  const all=Object.fromEntries(first.map(p=>[p.id,{learned:true}]));
  const after=g.listHTML({progress:all},{locale:'zh',esc,level:'N0'});
- assert.match(new RegExp(`<button[^>]*data-gtab="${keys[0]}"[\\s\\S]*?</button>`).exec(after)[0],/gm-stg-flag">clear/);
- assert.match(new RegExp(`<button[^>]*data-gtab="${keys[1]}"[\\s\\S]*?</button>`).exec(after)[0],/gm-stg-flag">next/);
+ assert.match(new RegExp(`<button[^>]*data-gtab="${keys[0]}"[\\s\\S]*?</button>`).exec(after)[0],/gm-stg-flag" data-flag="clear">/);
+ assert.match(new RegExp(`<button[^>]*data-gtab="${keys[1]}"[\\s\\S]*?</button>`).exec(after)[0],/gm-stg-flag" data-flag="next">/);
  /* the lesson page hands this back: 下一课 uses the stage order, and the list returns on that stage */
  const src=fs.readFileSync(path.join(__dirname,'..','web','grammar.js'),'utf8');
  assert.match(src,/n=on\?nextAfter\(data\.progress,point,lv,memo\.goal\):null/);

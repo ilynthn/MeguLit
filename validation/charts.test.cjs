@@ -135,7 +135,7 @@ test('page: three category tabs, a source switch, rows, and the credit line in a
  view.setView({tab:'gal',sources:{gal:'vndb',ln:'bangumi',otome:'vndb'}});
  const zh=view.leaderboardHTML({state:'ok',items,updatedAt:'2026-11-28T20:40:00.000Z'},'zh',esc);
  for(const tab of ['gal','ln','otome'])assert.match(zh,new RegExp(`data-lb-tab="${tab}"`));
- assert.match(zh,/data-lb-tab="gal" aria-pressed="true">Gal</);assert.match(zh,/>轻小说</);assert.match(zh,/>乙游</);
+ assert.match(zh,/data-lb-tab="gal" aria-pressed="true"[^>]*>Gal</);assert.match(zh,/>轻小说</);assert.match(zh,/>乙游</);
  assert.match(zh,/data-lb-source="vndb" aria-pressed="true">VNDB/);assert.match(zh,/data-lb-source="bangumi" aria-pressed="false">Bangumi/);
  assert.match(zh,/装甲悪鬼村正（装甲恶鬼村正）/,'原名（中文名）');assert.match(zh,/>CLANNAD</,'no brackets when the names are the same');
  assert.match(zh,/data-lb-game-id="g1"/,'in the library: opens its detail page');assert.match(zh,/data-lb-open="https:\/\/vndb\.org\/v2002"/,'otherwise the source');
@@ -146,7 +146,7 @@ test('page: three category tabs, a source switch, rows, and the credit line in a
  for(const [loc,re] of Object.entries(credit)){for(const state of ['ok','stale','error','pending']){const html=view.leaderboardHTML({state,items:state==='ok'||state==='stale'?items:[],updatedAt:'2026-11-28T20:40:00.000Z'},loc,esc);assert.match(html,re,`${loc}/${state}: credit line`);}}
  /* the credit names the source being shown */
  view.setView({tab:'ln',sources:{gal:'vndb',ln:'anilist',otome:'vndb'}});
- const ln=view.leaderboardHTML({state:'ok',items},'zh',esc);assert.match(ln,/排名数据来自 <button[^>]*data-lb-open="https:\/\/anilist\.co"[^>]*>AniList/);assert.match(ln,/轻小说排行 <span>· AniList/);
+ const ln=view.leaderboardHTML({state:'ok',items},'zh',esc);assert.match(ln,/排名数据来自 <button[^>]*data-lb-open="https:\/\/anilist\.co"[^>]*>AniList/);assert.doesNotMatch(ln,/轻小说排行/,'2026-12-16 no heading repeats the 轻小说 tab; the source is in the switch and the credit');
  assert.match(view.leaderboardHTML({state:'stale',items,updatedAt:'2026-11-27T20:40:00.000Z'},'zh',esc),/显示的是上次保存的排名（2026-11-27）/);
  assert.match(view.leaderboardHTML(null,'zh',esc),/lb-loading/,'loading keeps the tab and source rows');
  assert.equal(cv.workName({title:'恋物語',zh:''}),'恋物語');

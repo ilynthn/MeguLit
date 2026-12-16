@@ -36,7 +36,7 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 /* ---------- settings: the library's two columns ---------- */
 & .workspace>.main[data-route=settings]{padding:0!important}
 & .main[data-route=settings] .settings-layout{
- grid-template-columns:clamp(232px,17vw,288px) minmax(0,1fr)!important;gap:0!important;padding:0!important;margin:0!important;height:100%;
+ grid-template-columns:clamp(232px,round(down,17vw,4px),288px) minmax(0,1fr)!important;gap:0!important;padding:0!important;margin:0!important;height:100%;
 }
 & .main[data-route=settings] .settings-layout>:is(.settings-nav,.settings-content){
  background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;height:100%;max-height:none;box-sizing:border-box;
@@ -45,11 +45,9 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
  background:var(--hs-plate)!important;box-shadow:inset -1px 0 0 var(--hs-line)!important;padding:0 8px 16px!important;gap:0!important;
  &::before{content:none!important}
 }
-/* the search sits on the plate, so the rows scroll behind something solid, not behind a see-through field */
+/* the search sits on the plate, so the rows scroll behind something solid; the field itself keeps its own glass pill and red focus (settings-design.test.cjs) */
 & .main[data-route=settings] .settings-nav .settings-search-bar{
  position:sticky!important;top:0!important;z-index:3;margin:0 -8px 4px!important;padding:12px 8px 8px!important;background:var(--hs-plate)!important;
- & .ssb-field{height:36px!important;box-sizing:border-box;border-radius:8px!important;border:1px solid var(--hs-field-line)!important;background:var(--hs-field)!important;box-shadow:none!important}
- & .ssb-field:focus-within{border-color:color-mix(in srgb,var(--hs-gold) 55%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--hs-gold) 18%,transparent)!important}
  & input{font-family:inherit!important;font-weight:400!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important}
 }
 & .main[data-route=settings] .settings-nav .settings-category{border:0!important;margin:0!important}
@@ -71,7 +69,10 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 }
 & .main[data-route=settings] .settings-layout>.settings-content{
  padding:24px 32px 48px!important;scrollbar-gutter:stable;
- & > *{max-width:1200px!important}
+ /* the row sizes other settings modules read (unify.css, settings-ingame.css: the hotkey names and notes) follow the scale too */
+ --settings-label-size:var(--fs-body);--settings-help-size:var(--fs-note);
+ /* on a wide window the page stops at the width it had before (about 1440): the slider cells keep their room and the live preview its proportions */
+ & > *,& .sp-preview{max-width:1440px!important}
 }
 /* cards inside a settings page: the library card, 8px corners and one hairline; the big glass sub-panels lose their own blur */
 & .main[data-route=settings] .settings-content :is(.lm-panel,.tr-conn,.sp-preview,.ns-card,.guide-block,.lg-bar){
@@ -81,6 +82,8 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 /* the model list's 推荐 / 显存 tags: .lm-badge is also the library cover's corner badge (position:absolute there), so in a
    settings row it floated to the row's top edge, half cut off; here it is an inline 12px tag in its row */
 & .main[data-route=settings] .settings-content :is(.lm-badge,.lm-fit,.lm-now){position:static!important;padding:0 8px!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
+/* a 高级 fold's title keeps its one line; the note beside it is the part that gives way (it ends in an ellipsis) */
+& .main[data-route=settings] .settings-content .settings-more>summary>.settings-label{flex:none!important;white-space:nowrap}
 /* the page head: title 22, lede 14 */
 & .main[data-route=settings] .settings-content .sc-page-head{padding-bottom:16px!important;margin-bottom:24px!important;border-bottom:1px solid var(--hs-line)!important}
 & .main[data-route=settings] .settings-content .sc-page-title{font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
@@ -91,7 +94,7 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 }
 /* rows: the label 14/600, the line under it 12/20 in ink-2 */
 & .main[data-route=settings] .settings-content :is(.settings-label,div.settings-label,.ns-label){
- font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;font-weight:600!important;color:var(--mgc-ink)!important;
+ font-size:var(--fs-body)!important;line-height:20px!important;font-weight:600!important;color:var(--mgc-ink)!important;
 }
 & .main[data-route=settings] .settings-content :is(.settings-help,.sc-sub,.ns-help,.sc-group-note,.settings-label small,.settings-label .settings-help){
  font-size:var(--fs-note)!important;line-height:var(--lh-note)!important;font-weight:400!important;color:var(--mgc-ink-2)!important;
@@ -99,7 +102,7 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 & .main[data-route=settings] .settings-content .sc-where{font-family:inherit!important;font-weight:600!important;font-size:var(--fs-note)!important;line-height:16px!important;letter-spacing:0!important}
 
 /* ---------- fields and drop-downs in the pages: the library's search field ---------- */
-& .main:is([data-route=settings],[data-route=tools]) :is(.select-trigger,input[type=text],input[type=search],input[type=url],input[type=number],input:not([type]),textarea):not(.ssb-field *):not(.tk-search *):not([type=range]):not(.switch *){
+& .main:is([data-route=settings],[data-route=tools]) :is(.select-trigger,input[type=text],input[type=search],input[type=url],input[type=number],input:not([type]),textarea):not(.ssb-field *):not(.tk-search *):not(.setting-slider *):not(.megulit-color-field *):not([type=range]):not(.switch *){
  min-height:36px;box-sizing:border-box;border-radius:8px!important;border:1px solid var(--hs-field-line)!important;border-style:solid!important;background:var(--hs-field)!important;box-shadow:none!important;
  font-size:var(--fs-body)!important;color:var(--mgc-ink)!important;
 }

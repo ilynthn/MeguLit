@@ -58,6 +58,8 @@ test('YU-RIS (OZMAFIA!! 夜鸮汉化): the Chinese overlay in the game folder is
   assert.strictEqual(p.resolve('空は高く、澄んだ青がどこまでも続いている。').translation,'天空遥不可及，澄澈的蔚蓝向天际延伸。');
   assert.strictEqual(p.resolve('そう言って、彼は笑った。').translation,'他这么说着，笑了。','这 comes from a borrowed code');
   assert.strictEqual(p.resolve('フーカ「家族の証……？」').translation,'フーカ「家族证明……？」','a line led by the speaker\'s katakana name is translated, not kept Japanese');
+  const speech=p.resolve('「家族の証……？」');
+  assert.deepStrictEqual([speech.speaker,speech.translation],['フーカ','「家族证明……？」'],'a separate name plate keeps the same translation without duplicating the name');
  }finally{fs.rmSync(top,{recursive:true,force:true});}
 });
 

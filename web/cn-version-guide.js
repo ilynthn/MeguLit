@@ -91,7 +91,7 @@ const missingText={
  en:{title:'Japanese text is missing from this edition',voice:'Selecting Japanese under Voice changes only the audio. ',patch:'Use the Japanese edition or a Japanese text patch for this release.',steam:'In Steam, open the game’s Properties and set Language to Japanese (日本語). Steam will download *_jp.wad.'},
  ja:{title:'この版には日本語のテキストがありません',voice:'「声音的选择」で「日本語」を選んでも音声しか変わりません。',patch:'日本語版を使用するか、この版に対応する日本語テキストパッチを導入してください',steam:'Steam のゲームのプロパティで言語を「日本語」に変更してください。Steam が *_jp.wad をダウンロードします'}
 };
-export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,onChanged,openLanguage}){
+export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,onChanged,openLanguage,onState}){
  if(!host)return;const w=W[locale]||W.zh;let tries=0,timer=0;
  const box=document.createElement('section');box.className='cn-guide';box.hidden=true;box.setAttribute('aria-live','polite');host.after(box);
  const item=(x,i)=>`<li class="cn-guide-item${x.strong?' is-strong':''}${x.muted?' is-muted':''}"><p>${esc(x.text)}</p>${x.fix?`<button type="button" class="${x.fix==='reveal'?'secondary':'primary'}" data-cn-fix="${x.fix}" data-cn-i="${i}">${esc(x.label||(x.fix==='reveal'?w.reveal:w[FIX_LABEL[x.fix]]))}</button>`:''}</li>`;
@@ -108,8 +108,10 @@ export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,on
   return `<li class="cn-site-row"><div class="cn-site-main"><b class="cn-site-host">${esc(host)}</b>${t.note?`<span class="cn-site-note">${esc(t.note)}</span>`:''}</div><div class="cn-site-acts"><button type="button" class="cn-site-btn" data-cn-copy="${esc(host)}">${esc(w.copy)}</button><button type="button" class="cn-site-btn" data-cn-open="${esc(url)}">${esc(w.open)} ↗</button></div></li>`;};
  const siteList=lines=>{laws=[];const rows=lines.map(site).join('');const law=[...new Set(laws)];return `<ul class="cn-sites">${rows}</ul>${law.length?`<p class="cn-site-law">${esc(law.join('；'))}</p>`:''}`;};
  const foldKey='megulit.cnGuide.fold.'+id;let folded=false;try{folded=localStorage.getItem(foldKey)==='1';}catch{}
+ /* onState: what each check found (or null when it failed), for the next step in the head (detail-guide.js) */
  function paint(g){
   if(!isCurrent()){box.hidden=true;return;}
+  onState?.(g);
   if(g?.japaneseData?.status==='missing'){
    const {title,voice,patch,steam}=missingText[locale]||missingText.zh;
    const detail=g.japaneseData.remedies?.includes('steam-language')?steam:(g.japaneseData.languages?.includes('zh')?voice:'')+patch;
@@ -138,6 +140,6 @@ export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,on
   /* the online check runs in the background: ask again a few times while it is pending */
   clearTimeout(timer);if(g.online?.state==='pending'&&tries++<8)timer=setTimeout(()=>{if(isCurrent()&&box.isConnected)load();},2500);
  }
- const load=()=>api('cn_version_guide',{id}).then(paint,()=>{box.hidden=true;});
+ const load=()=>api('cn_version_guide',{id}).then(paint,()=>{box.hidden=true;onState?.(null);});
  load();
 }

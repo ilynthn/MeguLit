@@ -2,13 +2,13 @@
 
 /* 游戏详情页的「游戏档案」：角色表和术语表，用户可以看、改、加备注、删除（删掉的能恢复）。
    数据和改动都走 game_memory_get / game_memory_edit（services/game-memory-api.cjs），这里只管显示和交互。
-   用户改过的字段标出来（金色「已改」），每个改过的字段旁有「恢复自动」；档案还没生成时显示「正在从剧本生成…」并每几秒问一次。 */
+   用户改过的字段标出来（金色「已改」），每个改过的字段旁有「恢复自动」；档案还没生成时说清楚什么时候会有（开始游戏约半分钟后才整理，2026-12-16 前写「正在从剧本生成…」配转圈，没开游戏时永远停在那），并每几秒问一次。 */
 
 const copy = {
   zh: {
     title: '游戏档案', characters: '角色', terms: '术语', add: '添加', addCharacter: '添加角色', addTerm: '添加术语', edit: '编辑', remove: '删除', restore: '恢复',
-    save: '保存', cancel: '取消', deleted: n => `已删除 ${n}`, hideDeleted: '收起已删除', empty: '还没有条目', generating: '正在从剧本生成…',
-    generatingSub: '读完剧本里的人物和专有名词后，这里会自动出现。生成期间可以先去玩。', unreadable: '档案读不了：文件损坏，或是更新版本写的。暂时不能编辑，原文件不会被改动。',
+    save: '保存', cancel: '取消', deleted: n => `已删除 ${n}`, hideDeleted: '收起已删除', empty: '还没有条目', generating: '还没有档案',
+    generatingSub: '开始游戏约半分钟后，会从剧本里整理出人物和专有名词，整理好就出现在这里。也可以先自己添加。', unreadable: '档案读不了：文件损坏，或是更新版本写的。暂时不能编辑，原文件不会被改动。',
     edited: '已改', auto: '恢复自动', autoValue: v => '自动值：' + v, updated: t => '更新于 ' + t, loading: '读取中…', loadFailed: '暂时读不到档案，稍后自动重试…',
     name: '名字', reading: '读音', zh: '译名', aliases: '别名', gender: '性别', firstPerson: '自称', calls: '称呼', tics: '口癖', style: '说话风格', note: '备注',
     ja: '原词', kind: '类别', callWho: '对谁', callAs: '称为', addCall: '加一条称呼', genders: { '': '未标', f: '女', m: '男', x: '其他' },
@@ -18,8 +18,8 @@ const copy = {
   },
   en: {
     title: 'Game profile', characters: 'Characters', terms: 'Terms', add: 'Add', addCharacter: 'Add character', addTerm: 'Add term', edit: 'Edit', remove: 'Delete', restore: 'Restore',
-    save: 'Save', cancel: 'Cancel', deleted: n => `Deleted ${n}`, hideDeleted: 'Hide deleted', empty: 'Nothing here yet', generating: 'Building it from the script…',
-    generatingSub: 'It appears here once the characters and terms in the script have been read. You can keep playing meanwhile.', unreadable: 'The profile cannot be read: the file is damaged or was written by a newer version. Editing is off and the file is left untouched.',
+    save: 'Save', cancel: 'Cancel', deleted: n => `Deleted ${n}`, hideDeleted: 'Hide deleted', empty: 'Nothing here yet', generating: 'No profile yet',
+    generatingSub: 'About half a minute after the game starts, the characters and proper nouns are gathered from the script and appear here. You can also add them yourself.', unreadable: 'The profile cannot be read: the file is damaged or was written by a newer version. Editing is off and the file is left untouched.',
     edited: 'edited', auto: 'Reset to auto', autoValue: v => 'Auto value: ' + v, updated: t => 'Updated ' + t, loading: 'Loading…', loadFailed: 'Cannot read the profile right now; retrying…',
     name: 'Name', reading: 'Reading', zh: 'Chinese name', aliases: 'Aliases', gender: 'Gender', firstPerson: 'Calls self', calls: 'Forms of address', tics: 'Verbal tics', style: 'Speech style', note: 'Note',
     ja: 'Original', kind: 'Kind', callWho: 'To', callAs: 'Calls them', addCall: 'Add a form of address', genders: { '': 'Unset', f: 'Female', m: 'Male', x: 'Other' },
@@ -29,8 +29,8 @@ const copy = {
   },
   ja: {
     title: 'ゲームのプロフィール', characters: '登場人物', terms: '用語', add: '追加', addCharacter: '人物を追加', addTerm: '用語を追加', edit: '編集', remove: '削除', restore: '元に戻す',
-    save: '保存', cancel: 'キャンセル', deleted: n => `削除済み ${n}`, hideDeleted: '削除済みを隠す', empty: 'まだ項目がありません', generating: 'シナリオから作成しています…',
-    generatingSub: 'シナリオの人物と用語を読み終えると、ここに自動で表示されます。作成中も遊べます。', unreadable: 'プロフィールを読めません。ファイルが壊れているか、新しい版で書かれています。編集はできず、ファイルも変更しません。',
+    save: '保存', cancel: 'キャンセル', deleted: n => `削除済み ${n}`, hideDeleted: '削除済みを隠す', empty: 'まだ項目がありません', generating: 'まだプロフィールがありません',
+    generatingSub: 'ゲームを始めて30秒ほどで、シナリオから人物と固有名詞をまとめてここに表示します。自分で追加することもできます。', unreadable: 'プロフィールを読めません。ファイルが壊れているか、新しい版で書かれています。編集はできず、ファイルも変更しません。',
     edited: '編集済み', auto: '自動に戻す', autoValue: v => '自動値：' + v, updated: t => '更新 ' + t, loading: '読み込み中…', loadFailed: 'プロフィールを読めません。自動で再試行します…',
     name: '名前', reading: '読み', zh: '中国語名', aliases: '別名', gender: '性別', firstPerson: '一人称', calls: '呼び方', tics: '口癖', style: '話し方', note: 'メモ',
     ja: '原語', kind: '種類', callWho: '相手', callAs: '呼び名', addCall: '呼び方を追加', genders: { '': '未設定', f: '女性', m: '男性', x: 'その他' },
@@ -234,7 +234,7 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
     const holder = kind === 'characters' ? 'ga-grid' : 'ga-rows';
     target.innerHTML = `<section class="ga">${header.replace('</div>', `<div class="ga-tabs" role="group">${['characters', 'terms'].map(k => `<button type="button" data-kind="${k}" aria-pressed="${k === kind}">${esc(t[k])}</button>`).join('')}</div>
       <div class="ga-tools"><button type="button" data-add>＋ ${esc(kind === 'characters' ? t.addCharacter : t.addTerm)}</button>${gone.length ? `<button type="button" data-toggle-deleted>${esc(showDeleted ? t.hideDeleted : t.deleted(gone.length))}</button>` : ''}</div></div>`)}
-      ${state.state === 'missing' ? `<p class="ga-empty ga-banner" role="status"><span class="ga-spin" aria-hidden="true"></span>${esc(t.generating)}<br><small>${esc(t.generatingSub)}</small></p>` : ''}
+      ${state.state === 'missing' ? `<p class="ga-empty ga-banner" role="status">${esc(t.generating)}<br><small>${esc(t.generatingSub)}</small></p>` : ''}
       <div data-new></div>
       ${entries.length || editing === '' ? `<div class="${holder}">${entries.map(entry => editing === idOf(entry) ? form(entry) : render(entry, false)).join('')}</div>` : state.state === 'missing' ? '' : `<p class="ga-empty">${esc(t.empty)}</p>`}
       ${showDeleted && gone.length ? `<div class="${holder}">${goneEntries.map(entry => render(entry, true)).join('')}</div>` : ''}</section>`;

@@ -64,6 +64,8 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  const ev=expr=>browser.evaluate(expr);
  await ev("document.querySelector('[data-route=\"learning\"]').click()");
  await until("!!document.querySelector('#review-content [data-start]')",'the Anki deck view');
+ // The start button can be ready before the SVG. A broken image also completes, so still check naturalWidth below.
+ await until("document.querySelector('#review-content .adp-value img.adp-mark')?.complete",'the deck logo request to finish');
  const page=JSON.parse(await ev(`JSON.stringify({tree:!!document.querySelector('#review-content .adp-trigger'),select:!!document.querySelector('#review-content select[data-deck]'),
   current:!!document.querySelector('#review-content [data-current]'),links:!!document.querySelector('#review-content .anki-tools'),
   text:document.querySelector('#review-content').innerText,shown:document.querySelector('#review-content .adp-value')?.textContent||'',
@@ -126,26 +128,20 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  assert.deepEqual(await ev("JSON.stringify([...document.querySelectorAll('.adp-menu [role=menuitem]')].map(b=>b.textContent))").then(JSON.parse),['在 Anki 中打开','插件管理','隐藏 Anki','同步单词和复习记录']);
  await ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));document.querySelector('.adp-menu')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
 
- /* the level: on the 成长 tab, no bar over the tab's content */
- await until("!!document.querySelector('#main>.tabs [data-tab=\"growth\"] [data-xp-tab]')",'the level on the 成长 tab');
- assert.match(await ev("document.querySelector('#main>.tabs [data-tab=\"growth\"]').textContent"),/成长\s*Lv\.17/);
- assert.match(await ev("document.querySelector('#main>.tabs [data-tab=\"growth\"] [data-xp-tab]').title"),/14 \/ 600 经验/);
+ /* the level: 成长 is on the 个人主页 now, not a learning tab, and no bar hangs over the tab's content */
+ assert.equal(await ev("!!document.querySelector('#main>.tabs [data-tab=\"growth\"]')"),false,'成长 is not a learning tab');
  assert.equal(await ev("document.querySelectorAll('#learning-content .xp-bar,#learning-content .xp-slot').length"),0,'no level bar over the tab');
 
  await ev("document.querySelector('#review-content [data-start]').click()");
  await until("__ctrl.calls.some(c=>c.action==='anki_start')",'开始复习');
  assert.equal(await ev("__ctrl.calls.find(c=>c.action==='anki_start').deck"),'eggrolls-JLPT10k-v3::4-N1','开始复习 reviews the deck chosen in the tree');
 
- /* Switching pages must leave a single, visible progress meter on the same tab. */
- for(const [tab,content] of [['grammar','.gm-page [data-album]'],['growth','.xp-growth'],['grammar','.gm-page [data-album]']]){
+ /* switching pages leaves no level meter on any learning page; grammar keeps its 台词收藏 chip */
+ for(const [tab,content] of [['grammar','.gm-page [data-album]'],['review','.anki-home'],['grammar','.gm-page [data-album]']]){
   await ev(`document.querySelector('#main>.tabs [data-tab="${tab}"]').click()`);
   await until(`!!document.querySelector('#learning-content ${content}')`,tab);
   if(tab==='grammar')assert.equal(await ev("document.querySelector('.gm-page [data-album]').innerText.trim()"),'台词收藏 3');
-  assert.equal(await ev("document.querySelectorAll('#main [data-xp-bar]').length"),1,tab);
-  const meter=await ev(`(()=>{const badge=document.querySelector('#main>.tabs [data-tab="growth"] [data-xp-tab]');
-   return badge?.querySelector('[data-xp-fill]')?.getBoundingClientRect().width>0 && badge.title;})()`);
-  assert.match(meter,/Lv\.17 .*14 \/ 600 经验 .*今日 \+8/,tab);
-  if(tab==='growth')assert.ok((await ev("document.querySelector('.xp-growth-head').innerText")).includes(meter));
+  assert.equal(await ev("document.querySelectorAll('#main [data-xp-bar]').length"),0,tab);
  }
 });
 

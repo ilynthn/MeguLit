@@ -441,7 +441,8 @@ function growth(db,root,{now=Date.now()}={}){
  const ups=[];let run=0,level=1;
  /* levels the carry-over alone reached are not shown as level-ups of that day */
  for(const r of db.prepare('SELECT at,points,kind FROM learning_xp WHERE points>0 ORDER BY at,id').iterate()){run+=r.points;const l=rc.readerLevel({xp:run},s.element).level;if(l>level){if(r.kind!=='carry')ups.push({level:l,at:r.at});level=l;}}
- const days=[];for(let i=13;i>=0;i--){const x=new Date(t*1000);x.setHours(12,0,0,0);x.setDate(x.getDate()-i);days.push(dayOf(Math.floor(x.getTime()/1000)));}
+ /* Match activityCells: 53 calendar weeks starting on Sunday, through today. */
+ const days=[];for(let i=52*7+new Date(t*1000).getDay();i>=0;i--){const x=new Date(t*1000);x.setHours(12,0,0,0);x.setDate(x.getDate()-i);days.push(dayOf(Math.floor(x.getTime()/1000)));}
  const perDay=new Map(db.prepare("SELECT day,SUM(points) n FROM learning_xp WHERE day>=? AND kind<>'carry' GROUP BY day").all(days[0]).map(r=>[r.day,r.n]));
  return {...s,todayRows:sum(dayOf(t)),weekRows:sum(week),levelUps:ups.slice(-8).reverse(),days:days.map(day=>({day,xp:perDay.get(day)||0})),rules:RULES};
 }

@@ -1,161 +1,266 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* 下载 panel, its top-bar entry, the shared progress row and the shared error box (downloads-panel.js) */
+/* 下载 page, its bottom-centre pill, the shared progress row and the shared error box (downloads-panel.js) */
 
-.dl-entry { position: relative; display: inline-grid !important; place-items: center; width: 34px; min-width: 34px !important; padding: 0 !important; }
-.dl-entry > svg:not(.dl-ring) { position: relative; z-index: 1; opacity: .72; transition: opacity var(--mgc-t, .18s); }
-.dl-entry:hover > svg:not(.dl-ring), .dl-entry[data-busy="true"] > svg:not(.dl-ring) { opacity: 1; }
-.dl-ring { position: absolute; inset: 50% auto auto 50%; width: 28px; height: 28px; transform: translate(-50%, -50%) rotate(-90deg); fill: none; stroke-width: 2.2; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
-.dl-ring circle { stroke: color-mix(in srgb, var(--mgc-ink, #fff) 14%, transparent); }
-.dl-ring .dl-ring-fill { stroke: var(--mgc-gold, #d8b26a); stroke-linecap: round; stroke-dasharray: calc(var(--p, 0) * 100) 100; transition: stroke-dasharray .6s cubic-bezier(.2, .7, .2, 1); }
-.dl-entry[data-busy="true"] .dl-ring { opacity: 1; }
+/* the bottom-centre pill (2026-12-16, Steam's 管理下载 in the same place on every page): only while something downloads, waits or
+   needs the user; hidden where the library's own status bar is, which carries the same line through the <html> state */
+.dl-dock { position: fixed; z-index: 40; left: 50%; bottom: 16px; transform: translateX(-50%); display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 8px;
+  max-width: min(480px, calc(100vw - 32px)); height: 40px; padding: 0 16px 0 8px; overflow: hidden; border: 1px solid var(--mgc-btn-line, var(--mgc-glass-line)); border-radius: 999px;
+  background: color-mix(in srgb, var(--mgc-plate, #191315) 72%, transparent); color: var(--mgc-ink); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--mgc-shadow, 0 12px 32px rgb(0 0 0 / .32)); font: inherit; text-align: left; cursor: pointer; animation: dl-dock-in .32s cubic-bezier(.2, .8, .2, 1);
+  transition: border-color var(--mgc-t, .18s), background-color var(--mgc-t, .18s); }
+.dl-dock[hidden] { display: none; }
+/* the library's manage view always has its status bar; main-kids.js names #main's children on body (an ancestor :has() would restyle the page on every change) */
+body[data-main-kids~="lib-manage"] .dl-dock { display: none; }
+.dl-dock:hover, .dl-dock:focus-visible { border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot)); background: color-mix(in srgb, var(--mgc-plate, #191315) 84%, transparent); outline: none; }
+.dl-dock:active { transform: translateX(-50%) scale(.97); }
+.dl-dock-icon { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-gold); }
+.dl-dock[data-state="attention"] .dl-dock-icon { color: var(--mgc-red-ink, var(--mgc-red)); }
+.dl-dock[data-state="attention"] .dl-dock-icon::after { content: ''; position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--mgc-red); box-shadow: 0 0 0 2px var(--mgc-plate, #191315); }
+.dl-dock-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dl-dock-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 20px; }
+.dl-dock-text small { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.dl-dock-text small:empty { display: none; }
+.dl-dock-bar { position: absolute; left: 16px; right: 16px; bottom: 0; height: 2px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 10%, transparent); }
+.dl-dock-bar i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--mgc-red), var(--mgc-gold)); transform-origin: left; transform: scaleX(var(--dl-p, 0)); transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+.dl-dock:not([data-state="busy"]) .dl-dock-bar { display: none; }
+@keyframes dl-dock-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* the library status bar's 管理下载: the same line under it and the numbers after it */
+:root[data-downloads] .lm-statusbar [data-downloads] { position: relative; }
+:root[data-downloads] .lm-statusbar [data-downloads]::after { content: var(--dl-meta, ''); color: var(--mgc-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+:root[data-downloads="busy"] .lm-statusbar [data-downloads]::before { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 999px;
+  background: linear-gradient(90deg, var(--mgc-red), var(--mgc-gold)) left / calc(var(--dl-p, 0) * 100%) 100% no-repeat, color-mix(in srgb, var(--mgc-ink) 10%, transparent); transition: background-size .6s cubic-bezier(.2, .7, .2, 1); }
+:root[data-downloads="attention"] .lm-statusbar [data-downloads]::after { color: var(--mgc-red-ink, var(--mgc-red)); }
 
-dialog.dl-panel { width: min(760px, calc(100vw - 32px)); max-width: none; height: min(720px, calc(100vh - 64px)); max-height: none; padding: 0; overflow: hidden;
-  display: flex; flex-direction: column; border-radius: 20px; border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-plate-2) 86%, transparent), color-mix(in srgb, var(--mgc-plate) 90%, transparent));
-  -webkit-backdrop-filter: blur(26px) saturate(1.4); backdrop-filter: blur(26px) saturate(1.4); color: var(--mgc-ink); box-shadow: var(--mgc-shadow);
-  animation: dl-in .24s cubic-bezier(.2, .8, .2, 1); }
+/* 2026-12-16 round 4 (owner: 都单独一页了 还是好丑 都说了去学习借鉴了 / 不要强行把什么都模块化): the 下载 page is one list, the way
+   Steam's 下载 page and Xbox's 管理队列 are: a section title with a hairline running to its right, rows with nothing around them, a
+   faint rule between rows, space between groups. Only what is downloading now sits on a plate. The user's own background under it,
+   the top bar's sans for every word, type 12 / 14 / 17 / 22, spacing in 4s; red only on the one mark that says something failed. */
+/* every word on the page in the top bar's sans: grimoire-controls.css sets each body descendant to var(--g-zh), so the page swaps the variable */
+dialog.dl-panel, .dl-dock { --g-zh: var(--nav-sans, var(--mgc-ui, sans-serif)); --mgc-serif: var(--nav-sans, var(--mgc-ui, sans-serif)); }
+/* 2026-12-16 round 5 (owner: 直接抄 Steam 呗): the 下载 page is Steam's 下载 page in MeguLit's colours. A band across the top (what is
+   downloading on the left, the network graph and its numbers on the right), then 接下来 / 已完成 … as plain lists: a section title with a
+   hairline to its right, rows in Steam's columns with a faint rule between them. The page spans the window like the library; it has no
+   ground of its own: the user's background shows through and darkens downwards (owner: the library's 最近 went black). Gold for
+   Steam's blue, the top bar's sans for every word, type 12 / 14 / 17 / 22, spacing in 4s. */
+dialog.dl-panel { position: fixed; inset: var(--titlebar-height, 52px) 0 0 0; width: 100vw; max-width: none; height: calc(100vh - var(--titlebar-height, 52px)); max-height: none; margin: 0; padding: 0;
+  overflow: hidden; border: 0; border-radius: 0; background: var(--dl-ground); color: var(--mgc-ink); box-shadow: none; animation: dl-in .24s ease; }
+dialog.dl-panel, .dl-dock { --dl-ground: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 72%, transparent) 62%, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 90%, transparent) 100%); }
+/* what the page covers is hidden while it is open, so no page shows through it; the bottom pill too, the page is where it leads */
+:root[data-downloads-page] #main { visibility: hidden; }
+:root[data-downloads-page] .dl-dock { display: none; }
 dialog.dl-panel:not([open]) { display: none; }
-dialog.dl-panel::backdrop { background: rgb(0 0 0 / .28); }
+dialog.dl-panel::backdrop { background: transparent; }
 dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
-@keyframes dl-in { from { opacity: 0; transform: translateY(10px) scale(.985); } }
-@keyframes dl-out { to { opacity: 0; transform: translateY(6px) scale(.99); } }
-.dl-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 12px;
-  background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--mgc-red) 18%, transparent), transparent 60%); }
-.dl-head h2 { margin: 0; font: 600 20px/1.2 var(--mgc-serif, inherit); letter-spacing: .04em; }
-.dl-icon-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--mgc-ink-2); cursor: pointer; transition: background-color var(--mgc-t), color var(--mgc-t); }
-.dl-icon-btn:hover { background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink); }
+@keyframes dl-in { from { opacity: 0; } }
+@keyframes dl-out { to { opacity: 0; } }
+.dl-page { --dl-sans: var(--nav-sans, var(--mgc-ui, sans-serif)); --dl-rule: color-mix(in srgb, var(--mgc-ink, #f0e5da) 8%, transparent);
+  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 0 48px 96px; font-family: var(--dl-sans); }
 
-.dl-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 24px 16px; border-bottom: 1px solid var(--mgc-line-soft); }
-.dl-field { position: relative; flex: 1 1 260px; min-width: 0; display: flex; }
-.dl-search input { flex: 1 1 auto; width: 100%; min-width: 0; height: 42px; padding: 0 16px 0 40px; border: 1px solid var(--mgc-glass-line, var(--mgc-line)); border-radius: 999px;
-  background: color-mix(in srgb, var(--mgc-ink) 5%, transparent); color: var(--mgc-ink); font: inherit; font-size: 14px; outline: none; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
-.dl-search input:focus { border-color: color-mix(in srgb, var(--mgc-gold) 60%, transparent); background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); }
-.dl-search-icon { position: absolute; z-index: 1; left: 15px; top: 50%; transform: translateY(-50%); color: var(--mgc-ink-3); pointer-events: none; display: flex; }
-.dl-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); }
-.dl-seg button { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--mgc-ink-2); font: inherit; font-size: 13px; cursor: pointer; transition: background-color var(--mgc-t), color var(--mgc-t); }
-.dl-seg button[aria-checked="true"] { background: color-mix(in srgb, var(--mgc-ink) 13%, transparent); color: var(--mgc-ink); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent); }
+.dl-link { padding: 0; border: 0; background: none; color: var(--mgc-gold); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.dl-link:hover, .dl-link:focus-visible { text-decoration: underline; text-underline-offset: 4px; outline: none; }
 
-.dl-scroll { flex: 1 1 auto; overflow: auto; padding: 14px 24px 24px; overscroll-behavior: contain; }
-.dl-tasks h3, .dl-results h3 { margin: 6px 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--mgc-ink-3); }
-.dl-idle { margin: 18px 0; padding: 28px 20px; border: 1px dashed var(--mgc-line); border-radius: 14px; color: var(--mgc-ink-3); text-align: center; line-height: 1.7; }
-.dl-note { margin: 6px 0 12px; color: var(--mgc-ink-3); font-size: 13px; }
-.dl-warn { color: var(--mgc-gold); }
-.dl-results { margin-bottom: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--mgc-line-soft); }
+/* Left art, speed history along its fading edge, one column for stats and controls. */
+.dl-hero { --dl-side: clamp(448px, 34%, 560px); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--dl-side);
+  gap: 24px; align-content: space-between; min-height: 208px; margin: 0 -48px; padding: 24px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 40%, transparent), color-mix(in srgb, var(--mgc-ground, #0f0b0d) 64%, transparent));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mgc-gold, #d6a434) 45%, transparent); }
+/* The running task owns its pause button. Batch actions sit with the groups. */
+.dl-hero-tools { position: absolute; z-index: 2; top: 12px; right: 16px; display: flex; gap: 4px; }
+.dl-hero-tools [hidden] { display: none !important; }
+.dl-hero-tools .dl-op-icon[data-tip]::after { top: calc(100% + 8px); bottom: auto; transform: translateY(-4px); }
+.dl-hero[data-lead=""] { min-height: 0; row-gap: 0; }
+.dl-hero[data-lead=""] .dl-graph svg { display: none; }
+.dl-hero-slot { min-width: 0; grid-area: 2 / 2; }
+.dl-task.dl-task-hero { position: static; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "status status" "main end"; gap: 16px;
+  align-items: center; margin: 0; padding: 0; border: 0; background: none; }
+.dl-task-hero > :not(.dl-thumb) { position: relative; z-index: 1; }
+.dl-task-hero .dl-thumb { position: absolute; grid-area: auto; inset: 0 auto 0 0; width: min(56%, calc(100% - var(--dl-side) - 24px), 720px); height: auto; border-radius: 0;
+  mask-image: linear-gradient(to right, black 35%, transparent); }
+.dl-task-hero .dl-thumb img { object-position: center; min-height: 0; }
+.dl-task-hero .dl-logo { filter: drop-shadow(0 2px 4px rgb(0 0 0 / .6)); }
+.dl-task-hero .dl-thumb { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.dl-task-hero:not([data-work-title]) .dl-thumb:has(.dl-logo) + .dl-task-main .dl-task-head:not(:focus-within) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.dl-task-hero .dl-thumb .dl-logo { position: absolute; inset: 16% auto auto 6%; width: 44%; height: 68%; object-fit: contain; }
+.dl-task-hero .dl-thumb span { font-size: 32px; max-width: 72%; justify-self: start; padding-left: 24px; text-align: left; }
+.dl-task-hero .dl-task-main { grid-area: main; }
+.dl-task-hero .dl-task-kind { display: none; }
+.dl-task-hero .dl-task-title strong { font: 600 17px/24px var(--dl-sans); }
+.dl-task-hero .dl-task-line { color: var(--mgc-ink-2); }
+.dl-task-hero .dl-task-status { grid-area: status; gap: 4px 12px; }
+.dl-task-hero .dl-stage, .dl-task-hero .dl-pct { font-size: 14px; line-height: 20px; }
+.dl-task-hero .dl-pct { font-weight: 600; color: var(--mgc-ink); }
+.dl-task-hero .dl-task-end { grid-area: end; }
+dialog.dl-panel .dl-task-hero .dl-op-icon:is([data-op="pause"], [data-op="resume"]) { order: 1; border-radius: 4px !important;
+  background: var(--mgc-gold, #d6a434) !important; color: var(--mgc-ground, #0f0b0d) !important; }
+.dl-task-hero [data-op="resume"] svg { fill: currentColor; }
+.dl-graph { display: contents; color: var(--mgc-gold); }
+.dl-graph svg { position: absolute; bottom: 0; right: calc(var(--dl-side) + 48px); width: min(32%, calc(100% - var(--dl-side) - 64px)); height: 96px; overflow: hidden; pointer-events: none; }
+.dl-graph-bars { fill: color-mix(in srgb, currentColor 55%, transparent); }
+.dl-graph-slide { will-change: transform; }
+.dl-graph-peak { fill: none; stroke: color-mix(in srgb, var(--mgc-ink, #f0e5da) 55%, transparent); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.dl-graph-base { fill: none; stroke: var(--dl-rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* The labels sit above the values, before the graph. */
+.dl-graph figcaption { grid-area: 1 / 2; padding-right: 48px; }
+.dl-stats { display: flex; justify-content: space-between; gap: 16px; margin: 0; }
+.dl-stats div { display: grid; min-width: 0; }
+.dl-stats dt { color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.dl-stats dd { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--mgc-ink); font-size: 14px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.dl-task { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: start; margin-bottom: 10px; padding: 14px 16px; border: 1px solid var(--mgc-line-soft); border-radius: 14px;
-  background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); transition: border-color .3s ease, background-color .3s ease; }
-.dl-task[data-state="failed"] { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent); background: color-mix(in srgb, var(--mgc-red) 6%, transparent); }
-.dl-task[data-state="done"] { border-color: color-mix(in srgb, var(--mgc-gold) 35%, transparent); }
-.dl-task-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--mgc-ink) 7%, transparent); color: var(--mgc-ink-2); }
+/* Steam's section title: the name and its count, a hairline to the right, the group's one action at the end */
+.dl-tasks { margin-top: 32px; }
+.dl-group:not([hidden]) ~ .dl-group { margin-top: 32px; }
+.dl-group .dl-idle { margin: 12px 0 0 16px; }
+.dl-group[hidden] { display: none; }
+.dl-group-head { display: flex; align-items: center; gap: 16px; margin: 0 0 8px; }
+.dl-group-head::after { content: ''; order: 1; flex: 1 1 auto; height: 1px; background: var(--dl-rule); }
+.dl-group-head .dl-link { order: 2; }
+.dl-group-head h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 600 17px/24px var(--dl-sans); color: var(--mgc-ink); }
+.dl-group-count { color: var(--mgc-ink-3); font: 500 14px/20px var(--dl-sans); font-variant-numeric: tabular-nums; }
+/* Steam's empty queue: one plain line where the rows would be */
+.dl-idle { margin: 32px 0 0; color: var(--mgc-ink-3); font-size: 14px; line-height: 20px; }
+
+/* a row in Steam's columns, Steam's wide capsule (184×86) first: cover | name over how much | status (word, percent, bar) | fix | buttons. Nothing around it, a faint rule between rows */
+.dl-task { position: relative; display: grid; grid-template-columns: 184px minmax(0, 1fr) 240px 320px; gap: 24px; align-items: center; padding: 8px; margin: 0 -8px;
+  border-radius: 4px; cursor: default; transition: background-color .2s ease; }
+.dl-group-list > .dl-task + .dl-task::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; height: 1px; background: var(--dl-rule); }
+.dl-group-list > .dl-task:hover { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 5%, transparent); }
+.dl-group-list > .dl-task:hover::before, .dl-group-list > .dl-task:hover + .dl-task::before { opacity: 0; }
+.dl-thumb { position: relative; display: grid; place-items: center; width: 184px; height: 86px; overflow: hidden; border-radius: 4px;
+  background: linear-gradient(145deg, hsl(var(--dl-h, 350) 42% 34%), hsl(calc(var(--dl-h, 350) + 28) 46% 18%)); color: rgb(255 255 255 / .9); }
+/* Keep a useful default for images that do not permit local pixel reads. */
+.dl-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+.dl-thumb:has(> span) { background: radial-gradient(ellipse at 85% 120%, hsl(calc(var(--dl-h) + 42) 54% 46%), transparent 74%),
+  linear-gradient(125deg,hsl(var(--dl-h) 36% 14%),hsl(var(--dl-h) 38% 28%)); }
+.dl-thumb span { font: 600 17px/1.25 var(--dl-sans); text-align: center; padding: 0 8px; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-width: 800px) { .dl-group .dl-thumb span { font-size: 12px; } }
 .dl-task-main { min-width: 0; }
-.dl-task-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.dl-task-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.dl-task-kind { flex: none; color: var(--mgc-ink-3); font-size: 12px; }
-.dl-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 8px; padding: 0; list-style: none; font-size: 12px; color: var(--mgc-ink-3); }
+.dl-task-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dl-task-title { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dl-task-title:focus-visible { outline: 2px solid color-mix(in srgb, var(--mgc-gold) 60%, transparent); outline-offset: 4px; border-radius: 4px; }
+.dl-task-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; line-height: 24px; }
+.dl-task-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; }
+.dl-task-line { display: block; min-height: 16px; margin-top: 4px; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Steam's status column: the word and the percent on one line, the stage's bar under them */
+.dl-task-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.dl-stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mgc-ink-2); font-size: 12px; font-weight: 600; line-height: 16px; letter-spacing: .04em; white-space: nowrap; }
+.dl-task[data-state="active"]:not([data-group="queued"]) .dl-stage { color: var(--mgc-gold); }
+/* the one word that says something failed is the only red on the page */
+.dl-task[data-state="failed"] .dl-stage { color: var(--mgc-red-ink, #e0697e); cursor: help; }
+.dl-task[data-state="review"] .dl-stage { color: var(--mgc-gold); cursor: help; }
+.dl-pct { color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.dl-pct:empty { display: none; }
+.dl-bar { position: relative; grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 10%, transparent); }
+.dl-bar i { position: absolute; inset: 0; border-radius: inherit; background: var(--mgc-gold); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+.dl-task[data-state="paused"] .dl-bar i { background: color-mix(in srgb, var(--mgc-ink) 40%, transparent); }
+.dl-bar[data-indeterminate="true"] i { width: 34%; transform: none; animation: dl-slide 1.3s ease-in-out infinite; }
+@keyframes dl-slide { from { left: -34%; } to { left: 100%; } }
+/* a word is enough where there is nothing to measure: waiting, finished, failed (Steam's 接下来 and 已完成) */
+.dl-task:is([data-group="queued"], [data-state="done"], [data-state="failed"], [data-state="review"]):not(.dl-task-hero) .dl-bar { display: none; }
+/* the five steps open with the row */
+.dl-steps { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--mgc-ink-3); }
+.dl-task:not([data-open="1"]) .dl-steps { display: none; }
 .dl-steps li { position: relative; padding-left: 12px; transition: color .3s ease; }
 .dl-steps li::before { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: color-mix(in srgb, var(--mgc-ink) 22%, transparent); transition: background-color .3s ease, box-shadow .3s ease; }
 .dl-steps li[data-mark="done"] { color: var(--mgc-ink-2); }
 .dl-steps li[data-mark="done"]::before { background: var(--mgc-gold); }
 .dl-steps li[data-mark="now"] { color: var(--mgc-ink); font-weight: 600; }
 .dl-steps li[data-mark="now"]::before { background: var(--mgc-gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mgc-gold) 25%, transparent); }
-.dl-steps li[data-mark="failed"] { color: var(--mgc-red-ink, var(--mgc-red)); font-weight: 600; }
+.dl-steps li[data-mark="failed"] { color: var(--mgc-red-ink, var(--mgc-red)); }
 .dl-steps li[data-mark="failed"]::before { background: var(--mgc-red); }
 .dl-steps li[data-mark="paused"] { color: var(--mgc-ink); }
-.dl-bar { position: relative; height: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 10%, transparent); }
-.dl-bar i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--mgc-red), var(--mgc-gold)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
-.dl-task[data-state="done"] .dl-bar i { background: var(--mgc-gold); }
-.dl-task[data-state="failed"] .dl-bar i { background: var(--mgc-red); opacity: .55; }
-.dl-task[data-state="paused"] .dl-bar i { background: color-mix(in srgb, var(--mgc-ink) 40%, transparent); }
-.dl-bar[data-indeterminate="true"] i { width: 34%; transform: none; animation: dl-slide 1.3s ease-in-out infinite; }
-@keyframes dl-slide { from { left: -34%; } to { left: 100%; } }
-.dl-task-line { margin: 7px 0 0; color: var(--mgc-ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.dl-task-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 220px; }
-.dl-task[data-state="done"] .dl-task-actions { grid-column: 2 / -1; justify-content: flex-start; max-width: none; margin-top: -2px; }
-.dl-btn { height: 32px; padding: 0 14px; border: 1px solid var(--mgc-glass-line, var(--mgc-line)); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent);
-  color: var(--mgc-ink); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t), transform var(--mgc-t); }
+/* the fix sits beside the row's buttons, a button like them; its explanation is on the status word's hover */
+.dl-task-fail:empty { display: none; }
+.dl-task .dl-fail { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.dl-task .dl-fail-text { display: none; }
+.dl-task .dl-fail-actions { display: flex; gap: 8px; margin: 0; }
+.dl-task .dl-fail[data-reason] { background: none; border: 0; }
+.dl-task .dl-password { flex-wrap: nowrap; margin: 0; }
+
+/* the row's end: a fix, then the row's buttons; one column, right-aligned on every row */
+.dl-task-end { display: flex; justify-content: flex-end; align-items: center; gap: 16px; min-width: 0; }
+.dl-task-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.dl-op-gap { width: 32px; height: 32px; }
+.dl-btn { height: 32px; padding: 0 16px; border: 1px solid var(--mgc-glass-line, var(--mgc-line)); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent);
+  color: var(--mgc-ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t), transform var(--mgc-t); }
 .dl-btn:hover { border-color: color-mix(in srgb, var(--mgc-ink) 30%, transparent); background: color-mix(in srgb, var(--mgc-ink) 11%, transparent); }
 .dl-btn:active { transform: scale(.96); }
+/* inside the page every button is the launcher's glass pill (buttons.css tokens); daily.css styles its own .dl-btn with !important,
+   so the page's are scoped and marked too */
+dialog.dl-panel .dl-btn { height: 32px !important; min-height: 0 !important; margin: 0 !important; padding: 0 16px !important; letter-spacing: 0 !important; font-family: var(--dl-sans) !important;
+  border: 1px solid var(--mgc-btn-line, var(--mgc-glass-line)) !important; background: var(--mgc-btn-fill, var(--mgc-glass)) !important; color: var(--mgc-ink) !important; font-size: 14px !important;
+  -webkit-backdrop-filter: var(--mgc-btn-blur, none); backdrop-filter: var(--mgc-btn-blur, none); box-shadow: var(--mgc-btn-shadow, none); }
+dialog.dl-panel .dl-btn:hover:not(:disabled) { border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot)) !important; background: var(--mgc-btn-fill-hot, var(--mgc-glass-hot)) !important; box-shadow: var(--mgc-btn-shadow-hot, none); }
+/* Steam's 开始游戏 in gold where Steam's is green */
+dialog.dl-panel .dl-btn.dl-primary { border-color: color-mix(in srgb, var(--mgc-gold) 50%, transparent) !important; background: color-mix(in srgb, var(--mgc-gold) 20%, transparent) !important; }
+dialog.dl-panel .dl-btn.dl-play { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 12px !important; }
+dialog.dl-panel .dl-btn.dl-play svg { color: var(--mgc-gold); }
+dialog.dl-panel .dl-btn.dl-quiet { border-color: transparent !important; background: transparent !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--mgc-ink-2) !important; }
+dialog.dl-panel .dl-btn.dl-quiet:hover:not(:disabled) { border-color: transparent !important; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent) !important; box-shadow: none; color: var(--mgc-ink) !important; }
+dialog.dl-panel .dl-btn.dl-op-icon { width: 32px; padding: 0 !important; color: var(--mgc-ink-2) !important; }
+dialog.dl-panel .dl-btn.dl-op-icon:hover:not(:disabled) { color: var(--mgc-ink) !important; }
+/* in the lists the icon buttons stay quiet until the row is pointed at (Steam); 开始游戏 and a fix stay lit */
+dialog.dl-panel .dl-group-list .dl-btn.dl-op-icon:not([aria-expanded="true"]) { border-color: transparent !important; background: transparent !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-icon { border-color: var(--mgc-btn-line, var(--mgc-glass-line)) !important; background: var(--mgc-btn-fill, var(--mgc-glass)) !important; }
+.dl-btn.dl-op-icon { position: relative; display: inline-grid; place-items: center; width: 32px; padding: 0; }
+.dl-btn.dl-op-icon[aria-expanded="true"] { border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot)) !important; }
 .dl-btn:disabled { opacity: .5; cursor: default; }
 .dl-btn.dl-primary { border-color: color-mix(in srgb, var(--mgc-red) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-red) 26%, transparent), color-mix(in srgb, var(--mgc-red) 10%, transparent)); }
-.dl-btn.dl-quiet { border-color: transparent; background: transparent; color: var(--mgc-ink-3); }
+.dl-btn.dl-quiet { border-color: transparent; background: transparent; color: var(--mgc-ink-2); }
 .dl-btn.dl-quiet:hover { color: var(--mgc-ink); }
-.dl-entering { animation: dl-row-in .32s cubic-bezier(.2, .8, .2, 1); }
+.dl-op-icon[data-tip]::after { content: attr(data-tip); position: absolute; z-index: 2; right: 0; bottom: calc(100% + 8px); padding: 4px 8px; border-radius: 8px; pointer-events: none;
+  border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft)); background: color-mix(in srgb, var(--mgc-plate, #191315) 92%, transparent); color: var(--mgc-ink);
+  font-size: 12px; line-height: 16px; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity .15s ease, transform .15s ease; }
+.dl-op-icon[data-tip]:is(:hover, :focus-visible)::after { opacity: 1; transform: none; transition-delay: .3s; }
+.dl-op-icon[aria-expanded="true"]::after { display: none; }
+.dl-entering:not(.dl-task-hero) { animation: dl-row-in .32s cubic-bezier(.2, .8, .2, 1); }
 .dl-leaving { animation: dl-row-out .26s ease forwards; pointer-events: none; }
-@keyframes dl-row-in { from { opacity: 0; transform: translateY(-6px); } }
-@keyframes dl-row-out { to { opacity: 0; transform: translateX(14px); } }
+@keyframes dl-row-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes dl-row-out { to { opacity: 0; transform: translateX(12px); } }
 
-.dl-fail { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--mgc-red) 9%, transparent); border: 1px solid color-mix(in srgb, var(--mgc-red) 28%, transparent); }
-.dl-fail strong { display: block; font-size: 13px; color: var(--mgc-red-ink, var(--mgc-ink)); }
-.dl-fail p { margin: 4px 0 0; color: var(--mgc-ink-2); font-size: 12.5px; line-height: 1.65; }
+/* the failure box where it stands alone (the 换成日文 window, a card): a soft red block */
+.dl-fail { margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--mgc-red) 9%, transparent); border: 1px solid color-mix(in srgb, var(--mgc-red) 28%, transparent); }
+.dl-fail strong { display: block; font-size: 14px; color: var(--mgc-red-ink, var(--mgc-ink)); }
+.dl-fail p { margin: 4px 0 0; color: var(--mgc-ink-2); font-size: 12px; line-height: 20px; }
 .dl-fail[data-reason="unknown"] { background: color-mix(in srgb, var(--mgc-gold) 8%, transparent); border-color: color-mix(in srgb, var(--mgc-gold) 30%, transparent); }
 .dl-fail[data-reason="unknown"] strong { color: var(--mgc-gold); }
-.dl-fail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dl-fail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .dl-fail-actions:empty { display: none; }
-.dl-password { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.dl-password input { flex: 1 1 180px; height: 32px; padding: 0 12px; border: 1px solid var(--mgc-line); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); color: var(--mgc-ink); font: inherit; font-size: 13px; }
+.dl-password { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; flex-basis: 100%; }
+.dl-password input { flex: 1 1 180px; height: 32px; padding: 0 12px; border: 1px solid var(--mgc-line); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); color: var(--mgc-ink); font: inherit; font-size: 14px; }
 .dl-flash { animation: dl-flash 1.2s ease 2; }
 @keyframes dl-flash { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mgc-gold) 45%, transparent); } }
 
-.dl-work { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: start; margin-bottom: 12px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); border: 1px solid var(--mgc-line-soft); animation: dl-row-in .3s cubic-bezier(.2, .8, .2, 1); }
-.dl-cover { display: grid; place-items: center; width: 64px; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink-3); }
-.dl-cover img { width: 100%; height: 100%; object-fit: cover; }
-.dl-work-main { min-width: 0; }
-.dl-work h4 { margin: 2px 0 2px; font: 600 15px/1.35 var(--mgc-serif, inherit); overflow-wrap: anywhere; }
-.dl-work-kind { color: var(--mgc-ink-3); font-size: 12px; }
-.dl-work:not(.dl-book) { grid-template-columns: 64px 1fr; }
-.dl-versions { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.dl-version { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; padding: 8px 32px 8px 12px; overflow: hidden; border: 1px solid transparent; border-radius: 10px;
-  background: color-mix(in srgb, var(--mgc-ink) 5%, transparent); color: var(--mgc-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
-.dl-version:hover, .dl-version:focus-visible { border-color: color-mix(in srgb, var(--mgc-gold) 40%, transparent); background: color-mix(in srgb, var(--mgc-ink) 9%, transparent); outline: none; }
-.dl-site { font-weight: 600; }
-.dl-meta { color: var(--mgc-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.dl-go { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--mgc-ink-3); font-size: 18px; }
-.dl-version-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--mgc-red), var(--mgc-gold)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
-.dl-version-progress[data-state=""] { display: none; }
-.dl-version-progress[data-state="failed"] { background: var(--mgc-red); }
-.dl-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 9%, transparent); color: var(--mgc-ink-2); font-size: 11.5px; line-height: 1.5; }
-.dl-tag[data-tag="original"], .dl-tag[data-tag="readable"] { background: color-mix(in srgb, var(--mgc-gold) 18%, transparent); color: var(--mgc-gold); }
-.dl-tag[data-tag="chinese"] { background: color-mix(in srgb, var(--mgc-red) 18%, transparent); color: var(--mgc-red-ink, var(--mgc-ink)); }
-.dl-book-tags { display: flex; gap: 6px; margin-top: 6px; }
-.dl-book .dl-btn { align-self: center; }
-
-dialog.dl-version-card { width: min(560px, calc(100vw - 32px)); }
-.dl-vc-head { display: flex; gap: 18px; align-items: flex-start; }
-.dl-vc-cover { width: 92px; flex: none; }
-.dl-vc-head h2 { overflow-wrap: anywhere; }
-.dl-vc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
-.dl-vc-body h3 { margin: 4px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--mgc-ink-3); }
-.dl-vc-about { margin: 0 0 16px; color: var(--mgc-ink-2); line-height: 1.75; font-size: 13.5px; }
-.dl-vc-files { margin: 0 0 16px; padding: 0; list-style: none; max-height: 180px; overflow: auto; border: 1px solid var(--mgc-line-soft); border-radius: 12px; }
-.dl-vc-files li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 13px; border-top: 1px solid var(--mgc-line-soft); }
-.dl-vc-files li:first-child { border-top: 0; }
-.dl-vc-files span { min-width: 0; overflow-wrap: anywhere; }
-.dl-vc-files small { flex: none; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
-.dl-vc-from { margin: 0 0 14px; color: var(--mgc-ink-3); font-size: 12.5px; overflow-wrap: anywhere; }
-
-@media (max-width: 620px) {
-  dialog.dl-panel { width: calc(100vw - 16px); height: calc(100vh - 24px); border-radius: 16px; }
-  .dl-head, .dl-search, .dl-scroll { padding-left: 14px; padding-right: 14px; }
-  .dl-seg { width: 100%; }
-  .dl-seg button { flex: 1; padding: 0 6px; }
-  .dl-task { grid-template-columns: 1fr; padding: 12px; }
-  .dl-task-icon { display: none; }
-  .dl-task-actions { justify-content: flex-start; max-width: none; }
-  .dl-work, .dl-work:not(.dl-book) { grid-template-columns: 48px 1fr; }
-  .dl-cover { width: 48px; }
-  .dl-book .dl-btn { grid-column: 2; justify-self: start; }
+@media (max-width: 1152px) {
+  .dl-task { grid-template-columns: 184px minmax(0, 1fr) minmax(112px, 18%) auto; gap: 16px; }
+  .dl-hero { --dl-side: 408px; }
+  .dl-stats { gap: 8px; flex-wrap: wrap; }
+}
+@media (max-width: 960px) {
+  .dl-task { grid-template-columns: 184px minmax(0, 1fr) auto; gap: 4px 16px; }
+  .dl-group .dl-thumb { grid-row: 1 / span 2; }
+  .dl-task:not(.dl-task-hero) .dl-task-status { grid-column: 2; grid-row: 2; }
+  .dl-task:not(.dl-task-hero) .dl-task-end { grid-column: 3; grid-row: 1 / span 2; }
+}
+@media (max-width: 760px) {
+  .dl-page { padding: 0 16px 96px; }
+  .dl-hero { --dl-side: 100%; grid-template-columns: 1fr; gap: 16px; margin: 0 -16px; padding: 144px 16px 16px; }
+  .dl-hero-slot { grid-area: 2 / 1; }
+  .dl-hero[data-lead=""] { padding-top: 48px; }
+  .dl-task-hero .dl-thumb { width: min(100%, 400px); height: 128px; }
+  .dl-task { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 16px; }
+  .dl-graph svg { right: 16px; bottom: auto; top: 64px; height: 64px; width: 44%; }
+  .dl-graph figcaption { grid-area: 1 / 1; padding: 0; }
+  .dl-thumb { width: 92px; height: 43px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  dialog.dl-panel, dialog.dl-panel[data-closing], .dl-entering, .dl-leaving, .dl-work, .dl-flash { animation: none; }
-  .dl-bar i, .dl-version-progress, .dl-ring .dl-ring-fill, .dl-steps li, .dl-steps li::before, .dl-task { transition: none; }
+  dialog.dl-panel, dialog.dl-panel[data-closing], .dl-entering, .dl-leaving, .dl-flash, .dl-dock { animation: none; }
+  .dl-bar i, .dl-dock-bar i, .dl-steps li, .dl-steps li::before, .dl-task, .dl-op-icon::after, :root[data-downloads] .lm-statusbar [data-downloads]::before { transition: none; }
   .dl-bar[data-indeterminate="true"] i { animation: none; left: 0; width: 100%; opacity: .45; }
 }
 
-/* the app styles every dialog input (controls-b.css: eight ids plus one inside :not) and dialog header; the panel keeps its own pill search box and borderless head */
-html:not(#u):not(#v):not(#w) body dialog.dl-panel .dl-head { border: 0 !important; box-shadow: none !important; margin: 0 !important; }
-html:not(#dl1):not(#dl2):not(#dl3):not(#dl4):not(#dl5):not(#dl6):not(#dl7):not(#dl8):not(#dl9):not(#dl10) body dialog.dl-panel .dl-search input { height: 42px !important; min-height: 0 !important; padding: 0 16px 0 40px !important; border: 1px solid var(--mgc-glass-line, var(--mgc-line)) !important; border-radius: 999px !important;
-  background: color-mix(in srgb, var(--mgc-ink) 5%, transparent) !important; box-shadow: none !important; outline: none !important; color: var(--mgc-ink) !important; font-size: 14px !important; }
-html:not(#dl1):not(#dl2):not(#dl3):not(#dl4):not(#dl5):not(#dl6):not(#dl7):not(#dl8):not(#dl9):not(#dl10) body dialog.dl-panel .dl-search input:focus { border-color: color-mix(in srgb, var(--mgc-gold) 55%, transparent) !important; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent) !important; }
+/* the app styles every dialog (controls-b.css: a translucent blurred card, a rounded border, its header); the page is a page: the ground, no edge */
+html:not(#u):not(#v):not(#w) body dialog.dl-panel { border: 0 !important; border-radius: 0 !important; background: var(--dl-ground) !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* 自动获取日文数据 (japanese-fetch.js): the card in the 换成日文 window and the six-step window */
 .jf-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: 14px 0; padding: 16px 18px; border-radius: 14px;

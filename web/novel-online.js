@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { placeWorkPanel } from './detail-head.js';
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { bindReception, receptionHTML } from './game-reception.js';
 import { bindPairing, pairingMenu } from './novel-pairing.js';
@@ -7,7 +8,7 @@ import { openPageView, shelfPages } from './novel-page-view.js';
 const labels = {
   zh: {
     registered: '{n} 人登记', bookmarks: '{n} 个书签', publishedReviews: '{n} 条感想',
-    chapters: '目录', info: '作品资料', pending: '正在自动匹配作品资料…', offline: '部分来源暂时无法访问，稍后打开时会自动重试。',
+    chapters: '目录', info: '作品资料', publication: '出版资料', pending: '正在自动匹配作品资料…', offline: '部分来源暂时无法访问，稍后打开时会自动重试。',
     coverEdition: '封面底本', empty: '暂未找到可信的作品资料。', authors: '作者', illustrator: '插画', publisher: '出版社',
     date: '出版日期', volume: '卷次', related: '系列资料', alt: '关联书名', sources: '来源',
     ndl: '国立国会图书馆', moegirl: '萌娘百科', shlibrary: '上海图书馆', weread: '微信读书', local: '本地文件', workScore: '作品级',
@@ -20,7 +21,7 @@ const labels = {
   ja: {
     registered: '登録 {n} 件', bookmarks: 'ブックマーク {n} 件', publishedReviews: '感想 {n} 件',
     coverEdition: '書影の底本',
-    chapters: '目次', info: '作品情報', pending: '作品情報を自動で検索しています…', offline: '一部の出典に接続できません。後で開くと再試行します。',
+    chapters: '目次', info: '作品情報', publication: '書誌情報', pending: '作品情報を自動で検索しています…', offline: '一部の出典に接続できません。後で開くと再試行します。',
     empty: '一致する作品情報がまだ見つかりません。', authors: '著者', illustrator: 'イラスト', publisher: '出版社',
     date: '刊行日', volume: '巻次', related: 'シリーズ情報', alt: '関連する書名', sources: '出典',
     ndl: '国立国会図書館', moegirl: '萌娘百科', shlibrary: '上海図書館', weread: '微信読書', local: 'ローカルファイル', workScore: '作品全体',
@@ -33,7 +34,7 @@ const labels = {
   en: {
     registered: '{n} registrations', bookmarks: '{n} bookmarks', publishedReviews: '{n} reader comments',
     coverEdition: 'Cover edition',
-    chapters: 'Contents', info: 'Book information', pending: 'Matching online book information…', offline: 'Some sources could not be reached. They will retry on a later visit.',
+    chapters: 'Contents', info: 'Book information', publication: 'Publication', pending: 'Matching online book information…', offline: 'Some sources could not be reached. They will retry on a later visit.',
     empty: 'No reliable book information found yet.', authors: 'Author', illustrator: 'Illustrator', publisher: 'Publisher',
     date: 'Published', volume: 'Volume', related: 'Series information', alt: 'Matched title', sources: 'Sources',
     ndl: 'National Diet Library', moegirl: 'Moegirlpedia', shlibrary: 'Shanghai Library', weread: 'WeRead', local: 'Local file', workScore: 'Work rating',
@@ -159,7 +160,8 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     /* 和游戏详情页的「作品资料」页同一套版面：左边简介和评分，右边资料栏 */
     sidebar.innerHTML = `<div class="detail-overview nv-detail-overview${aside ? '' : ' is-single'}"><div class="detail-main" data-nv-overview>${
       synopsisHTML({ locale, esc, title: esc(t.synopsis), actions: false })}</div>${
-      aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.info)}</summary>${aside}</details></aside>` : ''}</div>`;
+      aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.publication)}</summary>${aside}</details></aside>` : ''}</div>`;
+    if (detail.closest('.lm-detail')) placeWorkPanel(detail, sidebar.firstElementChild, () => api('book_records',{id:book.id}));
     const overview = sidebar.querySelector('[data-nv-overview]');
     const synopsis = overview.querySelector('.synopsis-panel');
     synopsis.classList.add(expanded ? 'is-expanded' : 'is-collapsed');

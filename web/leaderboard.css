@@ -240,6 +240,11 @@
 .lb-subrow .lb-tabs{flex:1;min-width:0;border-bottom:0}
 .lb-subrow>.lb-seg,.lb-subrow>.lb-week{margin-bottom:6px;flex:none}
 .lb-subrow>.lb-seg:first-child{margin-right:auto}
+/* 额度提示（web/relay-quota-note.js）：社区、个人主页、关于赞助区共用，各页的段落样式不许改它的字 */
+html body .mg-quota{display:flex;align-items:center;gap:8px;margin:0 0 12px;font:400 14px/20px var(--nav-sans)!important;letter-spacing:0!important;color:var(--mgc-ink-3,#8f8178)!important}
+html body .mg-quota>i{flex:none;width:6px;height:6px;border-radius:50%;background:#d9a25a;opacity:.8}
+html body .mg-quota>button{flex:none;appearance:none;margin-left:4px;padding:0;border:0;background:none;color:#d9a25a;font:500 14px/20px var(--nav-sans)!important;cursor:pointer}
+html body .mg-quota>button:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
 .lb-subrow-caption{margin:0 0 10px;font-size:12.5px;color:var(--lb-ink-3)}
 .lb-body{display:flex;flex-direction:column;gap:18px;animation:lb-fade .2s var(--g-ease,ease) both}
 @keyframes lb-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}

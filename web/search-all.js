@@ -38,7 +38,7 @@ registerSearchProvider({ id:'site-index', kind:'games', name:null, search:async 
     const bySite = new Map();
     for (const item of page.items || []) {
       if (!bySite.has(item.site)) bySite.set(item.site, { name:item.site, tags:[], items:[] });
-      bySite.get(item.site).items.push({ name:[item.title, item.version && item.version !== item.title ? item.version : ''].filter(Boolean).join(' · '), libraryId:item.libraryId, path:item.path });
+      bySite.get(item.site).items.push({ name:[item.title, item.version && item.version !== item.title ? item.version : ''].filter(Boolean).join(' · '), title:item.title, cover:item.cover, libraryId:item.libraryId, path:item.path });
     }
     if (bySite.size) emit([...bySite.values()]);
     if (page.done || !page.cursor) break;

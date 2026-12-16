@@ -1,17 +1,81 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* The head of a work's page, one for games and books (2026-12-14, owner: 统一库的详情, Steam 式头部).
-   A wide banner (the Steam hero on this PC, an unlocked CG, or the cover blown up and blurred), the 3D flip cover small at
-   its lower left, the title over the banner, then one action bar: the primary capsule with where you are (上次 / 第 13 话)
-   and a menu of other ways to start, same-size secondary capsules, the numbers, and the icons (设置 / 信息 / 收藏).
+   The 3D flip cover at the left right under the top bar, beside it the title and the work's tags (right under the title,
+   2026-12-16 owner: 标签行和启动行对调), then one action bar: the
+   primary capsule with where you are (上次 / 第 13 话) and a menu of other ways to start, same-size secondary capsules
+   and the icons (设置 / 信息 / 收藏). The numbers stand in a column of their own at the right, one under another, as the
+   page had them before (2026-12-16, owner: 「什么阅读字数 时间啥的还是和以前的版本一样去右边竖着放最好看」). Behind the top is the home page's own glow in the work's cover colours
+   (grimoire.js paintGlow), not a banner of its own (2026-12-16, owner on 1.4.44: the blurred banner and the room above
+   the cover 「丑爆了」「详情界面应该和主页一样是动态光晕的啊顶部」). No back button of its own: the title bar's ‹ › go back
+   (2026-12-16, owner: 「我们顶部导航左上角都有返回了 要这个干啥啊」).
    When the bar scrolls out of the page a compact bar stays at the top with the same primary, the title and the icons.
    Everything is laid on a 12-column grid sized by the width of the page it sits in (container units), never the window,
    so the same head fits the unified library's right pane. Pages pass their own markup for the slots and keep their own
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
+import {libraryArt,positionCover,prepareTitleMark} from './library-art.js';
+// A shared, independently scrolling detail pane. Keep the original cover controls accessible.
+function libraryLandscape(head, api, kind, id, cover) {
+  const grid = head.querySelector('.dh-grid');
+  if (!grid || !head.closest('.lm-detail')) return;
+  const landscape = document.createElement('div');
+  landscape.className = 'dh-landscape';
+  landscape.setAttribute('aria-hidden','true');
+  grid.prepend(landscape);
+  const tabs = head.parentElement.querySelector('.detail-tabs');
+  const notes = grid.querySelector('.dh-notes');
+  if (tabs && notes) tabs.after(notes);
+  const facts = grid.querySelector('.dh-eyebrow');
+  if (facts) grid.append(facts);
+  let active = true;
+  const paint = async (src, wide) => {
+    if (!src) return;
+    const img = new Image();
+    img.alt = '';
+    img.src = src;
+    try { await img.decode(); } catch { return; }
+    if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
+    if (!wide || img.naturalWidth < img.naturalHeight) {
+      await positionCover(img, landscape.clientWidth, landscape.clientHeight);
+      if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
+    }
+    landscape.replaceChildren(img);
+    if (wide && img.naturalWidth > img.naturalHeight) grid.classList.add('dh-wide');
+    return true;
+  };
+  const initial = paint(cover, false);
+  if (api && id && (kind === 'game' || kind === 'book')) {
+    libraryArt(api)(id,kind === 'book' ? 'book-mark' : 'lead').then(async art => {
+      if (!active || !art) return;
+      if (art.src && !await paint(art.src,true)) return;
+      if (!art.logo) return;
+      if (!art.src) await initial;
+      const mark = new Image();
+      mark.alt = '';
+      mark.src = art.logo;
+      try {
+        await mark.decode();
+        if (art.independent && !await prepareTitleMark(mark)) return;
+      } catch { return; }
+      if (!active) return;
+      const background = landscape.querySelector('img');
+      if (art.independent && background && kind === 'book') {
+        await positionCover(background,landscape.clientWidth,landscape.clientHeight,true);
+        if (!active) return;
+      }
+      mark.className = 'dh-logo';
+      landscape.append(mark);
+      grid.classList.toggle('dh-independent',art.independent);
+      grid.classList.add('dh-branded');
+    });
+  }
+  return () => { active = false; };
+}
+
 const WORDS = {
-  zh: { favorite: '收藏', unfavorite: '取消收藏', settings: '设置', info: '作品资料', top: '回到顶部', more: '其他启动方式', back: '返回', favoriteFailed: '收藏没能保存，再试一次' },
-  ja: { favorite: 'お気に入り', unfavorite: 'お気に入りから外す', settings: '設定', info: '作品情報', top: 'トップへ戻る', more: 'ほかの起動方法', back: '戻る', favoriteFailed: 'お気に入りを保存できませんでした。もう一度お試しください' },
-  en: { favorite: 'Favorite', unfavorite: 'Remove from favorites', settings: 'Settings', info: 'Details', top: 'Back to top', more: 'Other ways to start', back: 'Back', favoriteFailed: 'Could not save the favorite. Try again.' }
+  zh: { favorite: '收藏', unfavorite: '取消收藏', settings: '设置', info: '作品资料', top: '回到顶部', more: '其他启动方式', favoriteFailed: '收藏没能保存，再试一次' },
+  ja: { favorite: 'お気に入り', unfavorite: 'お気に入りから外す', settings: '設定', info: '作品情報', top: 'トップへ戻る', more: 'ほかの起動方法', favoriteFailed: 'お気に入りを保存できませんでした。もう一度お試しください' },
+  en: { favorite: 'Favorite', unfavorite: 'Remove from favorites', settings: 'Settings', info: 'Details', top: 'Back to top', more: 'Other ways to start', favoriteFailed: 'Could not save the favorite. Try again.' }
 };
 export const detailHeadWords = locale => WORDS[locale] || WORDS.zh;
 
@@ -21,14 +85,15 @@ const ICONS = {
   gear: '<path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
   star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  back: '<path d="m14 6-6 6 6 6"/>'
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>'
 };
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" class="dh-icon">${ICONS[name]}</svg>`;
 const attrs = (values, esc) => Object.entries(values || {}).filter(([, value]) => value !== false && value != null)
   .map(([key, value]) => value === true ? ` ${key}` : ` ${key}="${esc(value)}"`).join('');
 
-/* primary: {label, at, className, attrs, disabled}; at is where you are, drawn as a quiet second half of the capsule.
+/* primary: {label, at, last, className, attrs, disabled}; at is where you are (第 13 话, the version it starts), drawn as a
+   quiet second half of the capsule. last: {label, value, attrs}, 上次游玩 / 上次阅读 set as a two-line note right beside the
+   capsule (Steam's LAST PLAYED beside PLAY), on games and books alike.
    The label is the capsule's last text, so app.js markLaunching can put 「启动中…」 in its place. */
 function primaryHTML(primary, menu, esc, words, sticky = false) {
   const at = primary.at ? `<span class="dh-at" data-at="${esc(primary.at)}" aria-hidden="true"></span>` : '';
@@ -38,7 +103,30 @@ function primaryHTML(primary, menu, esc, words, sticky = false) {
   const caret = menu ? (sticky
     ? `<button type="button" class="dh-caret" data-dh-proxy="launch" aria-label="${esc(words.more)}" title="${esc(words.more)}" aria-haspopup="menu">${icon('caret')}</button>`
     : `<details class="dh-menu" data-dh-menu="launch"><summary class="dh-caret" aria-label="${esc(words.more)}" title="${esc(words.more)}" aria-haspopup="menu">${icon('caret')}</summary><div class="dh-pop" role="menu">${menu}</div></details>`) : '';
-  return `<div class="dh-primary-group${menu ? ' has-menu' : ''}">${button}${caret}</div>`;
+  const last = !sticky && primary.last?.value ? `<p class="dh-last"><small>${esc(primary.last.label)}</small><span${attrs(primary.last.attrs, esc)}>${esc(primary.last.value)}</span></p>` : '';
+  return `<div class="dh-primary-group${menu ? ' has-menu' : ''}">${button}${caret}</div>${last}`;
+}
+
+/* a title with a subtitle between dashes or after a colon (「無職転生　- 異世界行ったら本気だす -」, 「ATRI -My Dear Moments-」)
+   is set as the title and a smaller line under it, instead of breaking wherever the width runs out */
+export function splitTitle(title) {
+  const text = String(title || '').trim();
+  const match = /^(.+?)[\s\u3000]+[-‐－―–—~〜～][\s\u3000]*(.+?)[\s\u3000]*[-‐－―–—~〜～]?$/u.exec(text)
+    || /^(.+?)[\s\u3000]*[:：][\s\u3000]+(.+)$/u.exec(text) || /^(.+?)：(.+)$/u.exec(text);
+  return match && [...match[1]].length >= 3 && [...match[2]].length >= 2 ? [match[1], match[2]] : [text, ''];
+}
+const nameHTML = (title, esc) => {
+  const [main, sub] = splitTitle(title);
+  return sub ? `${esc(main)}<span class="dh-name-sub">${esc(sub)}</span>` : esc(main);
+};
+
+/* the tabs of every work's page, in one order (2026-12-16, owner: one detail page for games, novels and manga);
+   a page passes those that have something for its kind. tabs: [{id, label, value?}], value is what the page's own attribute holds */
+const TAB_ORDER = ['overview', 'activity', 'sessions', 'words', 'sentences', 'archive', 'memories', 'flowchart'];
+export function detailTabsHTML({ esc, tabs, current, attr = 'data-detail-tab', className = '' }) {
+  const shown = tabs.filter(tab => TAB_ORDER.includes(tab.id)).sort((a, b) => TAB_ORDER.indexOf(a.id) - TAB_ORDER.indexOf(b.id));
+  return `<div class="settings-page-tabs detail-tabs ${className}" role="tablist">${shown.map(tab =>
+    `<button type="button" role="tab" ${attr}="${esc(tab.value ?? tab.id)}" aria-selected="${tab.id === current}">${esc(tab.label)}</button>`).join('')}</div>`;
 }
 
 function iconsHTML({ settings, info, favorite = true }, esc, words, sticky = false) {
@@ -54,20 +142,19 @@ function iconsHTML({ settings, info, favorite = true }, esc, words, sticky = fal
 /* The page's head. Slots are the page's own markup (already escaped); kind is 'game' or 'book'.
    cover: the flip card markup; eyebrow / sub / tags / notes: lines; stats: {html, attrs} of the numbers' <dl>;
    primary / secondary / launchMenu / settings: the action bar; favorite: false for a work that is not in the library yet (a book in 发现). */
-export function detailHeadHTML({ esc, locale, kind, back, cover, coverImage = '', coverRatio = '3 / 4', eyebrow = '', title, titleTag = 'h1', sub = '',
+export function detailHeadHTML({ esc, locale, kind, cover, coverRatio = '3 / 4', eyebrow = '', title, titleTag = 'h1', sub = '',
   tags = '', notes = '', primary, launchMenu = '', secondary = [], stats = null, settings = '', info = true, favorite = true, className = '' }) {
   const words = detailHeadWords(locale);
   const second = secondary.map(button => `<button type="button" class="dh-secondary ${button.className || ''}"${attrs(button.attrs, esc)}>${button.icon || ''}<span>${esc(button.label)}</span></button>`).join('');
   const numbers = stats ? `<dl class="dh-stats ${stats.className || ''}"${attrs(stats.attrs, esc)}>${stats.html || ''}</dl>` : '';
   return `<section class="dh ${className}" data-dh-kind="${esc(kind)}" style="--dh-cover-ratio:${esc(coverRatio)}">
-    <div class="dh-banner" aria-hidden="true"><div class="dh-art dh-art-cover"${coverImage ? ` style="background-image:url(&quot;${esc(coverImage)}&quot;)"` : ''}></div><div class="dh-art dh-art-hero"></div></div>
-    ${back ? `<button type="button" class="dh-back ${back.className || ''}"${attrs(back.attrs, esc)}>${icon('back')}<span>${esc(back.label || words.back)}</span></button>` : ''}
     <div class="dh-grid">
       <div class="dh-cover">${cover}</div>
-      <div class="dh-title">${eyebrow ? `<div class="dh-eyebrow">${eyebrow}</div>` : ''}<${titleTag} class="dh-name">${esc(title)}</${titleTag}><p class="dh-sub">${sub}</p></div>
-      <div class="dh-bar">${primaryHTML(primary, launchMenu, esc, words)}<div class="dh-actions" data-dh-actions>${second}</div>${numbers}${iconsHTML({ settings, info, favorite }, esc, words)}</div>
+      <div class="dh-title">${eyebrow ? `<div class="dh-eyebrow">${eyebrow}</div>` : ''}<${titleTag} class="dh-name" aria-label="${esc(title)}">${nameHTML(title, esc)}</${titleTag}><p class="dh-sub">${sub}</p></div>
       <div class="dh-tags">${tags}</div>
+      <div class="dh-bar">${primaryHTML(primary, launchMenu, esc, words)}<div class="dh-actions" data-dh-actions>${second}</div>${iconsHTML({ settings, info, favorite }, esc, words)}</div>
       <div class="dh-notes">${notes}</div>
+      ${numbers}
     </div>
   </section>`;
 }
@@ -92,12 +179,14 @@ const scrollerOf = element => {
 };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* Wires one head: menus, 收藏, the compact bar, the banner bleed and art. Returns dispose().
-   options: {api, kind, id, locale, toast, onInfo, art: async () => 'data:…' | ''} */
-export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, art, sticky } = {}) {
+/* Wires one head: menus, 收藏, the compact bar and the glow. Returns dispose().
+   options: {api, kind, id, locale, toast, onInfo, sticky, glow: the cover whose colours the home glow takes ('' for none yet)} */
+export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sticky, glow = '' } = {}) {
   const words = detailHeadWords(locale);
   const scroller = scrollerOf(head);
   const cleanups = [];
+  const disposeLandscape = libraryLandscape(head, api, kind, id, glow);
+  if (disposeLandscape) cleanups.push(disposeLandscape);
   const on = (target, type, handler, options) => { target.addEventListener(type, handler, options); cleanups.push(() => target.removeEventListener(type, handler, options)); };
 
   /* menus: one open at a time, placed under whatever opened them (the bar's own toggle or the compact bar's) */
@@ -195,54 +284,85 @@ export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, art
     }
   }
 
-  /* the banner reaches the edges of the scrolling page, past its padding */
-  const bleed = () => {
-    const box = head.getBoundingClientRect(), frame = scroller === document.scrollingElement ? { left: 0, right: innerWidth } : scroller.getBoundingClientRect();
-    const scrollbar = scroller === document.scrollingElement ? 0 : scroller.offsetWidth - scroller.clientWidth;
-    head.style.setProperty('--dh-bleed-l', Math.max(0, Math.round(box.left - frame.left)) + 'px');
-    head.style.setProperty('--dh-bleed-r', Math.max(0, Math.round(frame.right - scrollbar - box.right)) + 'px');
-    const top = scroller === document.scrollingElement ? box.top + scrollY : box.top - frame.top + scroller.scrollTop;
-    head.style.setProperty('--dh-bleed-t', Math.max(0, Math.round(top)) + 'px');
-    /* the compact bar reaches from where its parent's content starts to the scrolling page's edges */
-    if (sticky) {
+  /* the compact bar reaches from where its parent's content starts to the scrolling page's edges, past its padding */
+  if (sticky) {
+    const bleed = () => {
+      const frame = scroller === document.scrollingElement ? { left: 0, right: innerWidth } : scroller.getBoundingClientRect();
+      const scrollbar = scroller === document.scrollingElement ? 0 : scroller.offsetWidth - scroller.clientWidth;
       const parent = sticky.parentElement, room = parent.getBoundingClientRect(), page = getComputedStyle(parent);
       sticky.style.setProperty('--dh-bleed-l', Math.max(0, Math.round(room.left + parseFloat(page.paddingLeft) - frame.left)) + 'px');
       sticky.style.setProperty('--dh-bleed-r', Math.max(0, Math.round(frame.right - scrollbar - room.right + parseFloat(page.paddingRight))) + 'px');
+    };
+    bleed();
+    if (window.ResizeObserver) {
+      const resize = new ResizeObserver(bleed);
+      resize.observe(head);
+      if (scroller !== document.scrollingElement) resize.observe(scroller);
+      cleanups.push(() => resize.disconnect());
     }
-  };
-  bleed();
-  if (window.ResizeObserver) {
-    const resize = new ResizeObserver(bleed);
-    resize.observe(head);
-    if (scroller !== document.scrollingElement) resize.observe(scroller);
-    cleanups.push(() => resize.disconnect());
   }
 
-  /* the art: shown once decoded, over the blurred cover that is there from the start */
-  let alive = true;
-  if (art) Promise.resolve().then(art).then(async source => {
-    if (!alive || !source) return;
-    const image = new Image();
-    image.src = source;
-    await image.decode().catch(() => {});
-    if (!alive || !image.naturalWidth) return;
-    const layer = head.querySelector('.dh-art-hero');
-    layer.style.backgroundImage = `url("${source}")`;
-    head.classList.add('has-hero');
-  }).catch(() => {});
-  cleanups.push(() => { alive = false; });
+  /* the top: the home page's glow (one layer under the top bar, grimoire.js) in this work's cover colours, let go with the page */
+  paintDetailGlow(glow);
+  cleanups.push(() => { void glowModule().then(module => module.stopGlow()).catch(() => {}); });
 
   return () => { for (const cleanup of cleanups.splice(0)) cleanup(); };
 }
 
-/* The art for a game: the Steam hero on this PC, else the first unlocked CG (game_cgs keeps the R18 filter), else none
-   (the blurred cover stays). Books have no art of their own yet and keep the blurred cover. */
-export async function gameBannerArt(api, id) {
-  const steam = await api('detail_banner', { id }).catch(() => null);
-  if (steam?.data) return `data:${steam.mime};base64,${steam.data}`;
-  const list = await api('game_cgs', { id }).catch(() => null);
-  const first = Array.isArray(list?.items) ? list.items[0] : '';
-  if (!first) return '';
-  const cg = await api('game_cg', { id, name: first }).catch(() => null);
-  return cg?.data ? `data:${cg.mime};base64,${cg.data}` : '';
+/* grimoire.js is the home page's module; it is loaded when the glow is wanted, so this file stays importable on its own */
+const glowModule = () => import('./grimoire.js');
+/* paints the glow in a cover's colours; a page whose cover arrives later (a book found in 发现) calls it again */
+export function paintDetailGlow(cover) {
+  if (!cover) return;
+  void glowModule().then(module => module.paintGlow(cover)).catch(() => {});
+}
+
+// Move the live statistics (including updates from enrichment) as one unit across tab renders.
+const panels = new WeakMap();
+export function placeWorkPanel(root, overview, records, story) {
+  const head = root.querySelector('.dh');
+  if (!head?.closest('.lm-detail')) return;
+  let panel = panels.get(head);
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.className = 'work-meta';
+    panels.set(head,panel);
+    for (const node of head.querySelectorAll('.dh-stats,.dh-tags,.dh-eyebrow')) panel.append(node);
+    const link = tab => {
+      const original = root.querySelector('[data-detail-tab="'+tab+'"],[data-nv-tab="'+tab+'"]');
+      if (!original) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'work-link';
+      const name = document.createElement('strong');
+      name.textContent = original.textContent;
+      const value = document.createElement('span');
+      button.append(name,value);
+      button.onclick = () => original.click();
+      panel.append(button);
+      return value;
+    };
+    const experience = root.querySelector('[data-xp-work]');
+    if (experience) panel.append(experience);
+    const location = root.querySelector('.nv-file-row');
+    if (location) panel.append(location);
+    const sessions = link('sessions'), words = link('words');
+    Promise.resolve().then(()=>typeof records === 'function' ? records() : records).then(data => {
+      const start = data?.sessions?.[0]?.started_at;
+      if (sessions && start) sessions.textContent = new Date(start*1000).toLocaleDateString(document.documentElement.lang || undefined);
+      if (words) words.textContent = (data?.words || []).slice(0,4).map(x => x.spelling).filter(Boolean).join(' · ');
+    }).catch(() => {});
+    if (story) {
+      const strip = link('memories');
+      if (strip) story(strip,panel).catch(() => {});
+    }
+  }
+  let aside = overview.querySelector('.detail-aside');
+  if (!aside) {
+    aside = document.createElement('aside');
+    aside.className = 'detail-aside';
+    overview.classList.remove('is-single');
+    overview.append(aside);
+  }
+  aside.prepend(panel);
 }

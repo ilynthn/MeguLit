@@ -24,9 +24,9 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 
 ## 名字框
 
-游戏原文被藏住时，阅读层在自己那一行上方画说话人名牌（`core/hook-native.cjs speakerPlate`，Unity 没有声明 `hide.nameChannel`）。游戏自己的名字框如果还画着，原文名字就在对话框里又出现一次。
+默认由游戏绘制名字框。阅读层只显示正文，独立说话人字段仍可用于读音和分角色配色。过去单开 `draw.unityUiHide` 也会隐藏同窗口的名字框，现在这项只控制正文。
 
-`draw.unityNameHide`（内核默认关）打开后，控制文件带 `unityNameHide=1`，`native/megulithook/Il2cppUiHide.h` 在对话行被写回时让同一个消息窗口的名字框不画：
+用户主动打开 `hookHideNames` 时，`core/name-plate.cjs` 保留 `draw.unityNameHide`，也为旧的 `draw.unityUiHide` 配置补上这项授权。控制文件带 `unityNameHide=1` 后，`native/megulithook/Il2cppUiHide.h` 按以下规则处理同一个消息窗口的名字框
 
 - TextMeshPro 名字框改 `TMP_Text.alpha`。名字用了后备字体时由子网格画，只改 CanvasRenderer 会漏。
 - uGUI 名字框改 CanvasRenderer 透明度（或 cull）。
@@ -84,7 +84,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 
 | 游戏 | 可执行文件 SHA-256 | Unity | 运行时 | 框架 | 正文隐藏 | 名字框 | 选项 | 回想 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide`：CanvasRenderer cull | 随正文一起藏（同一模块） | 阅读层标注 | 未处理 | 正文与名字此前实机通过（`Il2cppUiHide.h` 里 12-01、12-03 的记录）；本次改动后待复测 |
+| 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide` 控制 CanvasRenderer cull | 默认保留，主动替换时随正文藏 | 阅读层标注 | 未处理 | 12-01、12-03 的实机记录针对旧行为。本次通过原生自测，实机待复测 |
 | 制服カノジョ3（制服女友3） | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 已定位的单行标签原位显示 | Mono 文字组件逐字框 | 待实机 |
 | 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | 已定位且已隐藏的标签原位显示 | 阅读层按 TMP 行显示正文和作者 | 待实机 |
 | ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文此前实机通过（HANDOFF-done #1525）；本次未改这条路径 |
@@ -118,7 +118,7 @@ Mono 插件（`native/unitytext`）原来只认 TextMeshPro 和 uGUI。`draw.uni
 | 键 | 默认 | 作用 |
 |---|---|---|
 | `draw.unityUiHide` | false | uGUI 对话行改为渲染层隐藏，不写回 |
-| `draw.unityNameHide` | false | 对话行被写回时，同一窗口的名字框不画 |
+| `draw.unityNameHide` | false | 用户主动替换时，随同一窗口的正文隐藏名字框 |
 | `draw.unityChoiceHide` | false | 已定位的 Utage / Naninovel 选项交给阅读层 |
 | `draw.unityBacklog` | false | Utage Mono、Naninovel Mono 和 IL2CPP 回想中完整可定位的标签交给阅读层 |
 | `draw.unityComponents` | [] | Mono 插件另认的组件族：`ngui`、`fairygui`、`imgui`、`utage`（见「组件族」） |

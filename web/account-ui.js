@@ -87,7 +87,7 @@ function errorText(t,error){const raw=String(error?.code||error?.message||error|
 export function mountEmailLogin(box,{api,locale,esc,toast,kinds=()=>null,onDone=()=>{},suggest=true}){
  const t=T[locale]||T.zh,fill=(s,v)=>s.replace(/\{(\w+)\}/g,(_,k)=>esc(String(v[k]??'')));
  let mode=store.get('megulit.loginMode')==='password'?'password':'code';
- box.innerHTML=`<div class="login-modes" role="tablist"><button type="button" role="tab" data-mode="code">${t.modeCode}</button><button type="button" role="tab" data-mode="password">${t.modePassword}</button></div>
+ box.innerHTML=`<div class="login-modes mg-subnav-track is-minor" role="tablist"><button type="button" role="tab" data-mode="code">${t.modeCode}</button><button type="button" role="tab" data-mode="password">${t.modePassword}</button></div>
   <div data-pane="code"><label class="form-label">${t.email}</label><div class="input-group"><input class="form-input" type="email" data-login-email autocomplete="email" spellcheck="false" placeholder="${t.emailPh}" aria-label="${t.email}"><button type="button" class="secondary" data-send>${t.send}</button></div>
    <div data-code-step hidden><p class="settings-help u-status" data-sent></p><label class="form-label">${t.code}</label><div class="input-group"><input class="form-input" data-login-code inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${t.codePh}" aria-label="${t.code}"><button type="button" class="primary" data-login>${t.login}</button></div></div></div>
   <form data-pane="password" autocomplete="on" onsubmit="return false"><label class="form-label">${t.loginId}</label><input class="form-input" data-login-id name="username" autocomplete="username" spellcheck="false" maxlength="254" placeholder="${t.loginIdPh}" aria-label="${t.loginId}">
@@ -141,6 +141,18 @@ export function mountEmailLogin(box,{api,locale,esc,toast,kinds=()=>null,onDone=
  box.querySelector('[data-password-login]').onclick=passwordLogin;
  loginId.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();password.focus();}};
  password.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();passwordLogin();}};
+}
+/* 2026-12-16 社区 (owner: the page must not repeat the top bar's 个人主页 / 注册 / 登录): an action that needs the account
+   (发帖, 我的帖子, 回复, 参加阅读榜, 关注) opens this glass dialog with the same sign-in form; onDone runs after the sign-in. */
+const LOGIN_DIALOG={zh:{title:'登录 MeguLit',lead:'用邮箱收一个 6 位验证码就能登录，第一次登录会自动注册，不用设密码',close:'关闭'},
+ ja:{title:'MeguLit にログイン',lead:'メールに届く 6 桁のコードだけでログインできます。初めてのときはそのまま登録されます。パスワードは不要です',close:'閉じる'},
+ en:{title:'Sign in to MeguLit',lead:'Sign in with a 6-digit code sent to your e-mail; the first sign-in creates your account. No password needed',close:'Close'}};
+export function openLoginDialog({api,locale,esc,toast,onDone=()=>{},lead=''}){
+ const t=LOGIN_DIALOG[locale]||LOGIN_DIALOG.zh,d=document.createElement('dialog');d.className='game-dialog mg-login-dialog';
+ d.innerHTML=`<header class="mg-login-head"><h2>${t.title}</h2><button type="button" class="mg-login-close" data-login-close aria-label="${t.close}" title="${t.close}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></header><p class="mg-login-lead">${esc(lead||t.lead)}</p><div class="mg-login-form" data-login-dialog-form></div>`;
+ document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.querySelector('[data-login-close]').onclick=()=>d.close();d.showModal();
+ mountEmailLogin(d.querySelector('[data-login-dialog-form]'),{api,locale,esc,toast,onDone:async result=>{d.close();await onDone(result);}});
+ return d;
 }
 /* 登录方式: the user name (chosen once, with a confirmation) and the password (set, or change with the current one;
    a code sign-in in the last 10 minutes resets it without). me = the relay's /api/me answer when known. */

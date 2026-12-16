@@ -22,6 +22,28 @@
 
 namespace MeguLitYuzu
 {
+  // The setter's two arguments are independent. Only a complete #names
+  // record in this process's draw control authorizes replacing the label.
+  inline bool ReplaceName()
+  {
+    wchar_t tmp[MAX_PATH], path[MAX_PATH + 64];
+    DWORD n = GetTempPathW(MAX_PATH, tmp);
+    if (!n || n >= MAX_PATH)
+      return false;
+    swprintf_s(path, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+      return false;
+    wchar_t buf[4096];
+    DWORD got = 0;
+    bool ok = ReadFile(file, buf, sizeof(buf), &got, nullptr) && got % sizeof(wchar_t) == 0;
+    CloseHandle(file);
+    if (!ok)
+      return false;
+    const std::wstring control(buf, got / sizeof(wchar_t));
+    return control.rfind(L"\ufeff#cfg ", 0) == 0 && control.find(L"\r\n#names\r\n") != std::wstring::npos;
+  }
+
   // The two label renderers (normal and focused) both receive a temporary
   // UTF-8 copy at widget+0x40. Neither the command text nor the game's
   // separate array of prompt strings is a display buffer.

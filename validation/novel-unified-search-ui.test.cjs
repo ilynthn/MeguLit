@@ -209,7 +209,15 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   assert.deepEqual((await calls('novel_downloads')).filter(call => call.operation === 'start').map(call => [call.task.kind, call.task.display.sourceName]),
     [['syosetu', '成为小说家吧'], ['hosted', '家里的 NAS']]);
   assert.equal(await run('return document.querySelectorAll(".nv-us-version .nv-dl-ring").length;'), 2, '两本同时在下');
-  assert.match(await run(`return getComputedStyle(${card('成为小说家吧')}.querySelector('.nv-spine')).filter;`), /brightness\(0\.42\)/, '封面变暗');
+  /* 在同一帧确认下载状态并取回过渡结束的滤镜，避免第二次跨进程读取落在下一轮过渡的起点 */
+  const coverFilter = await until(`(() => {
+    const version = (${card('成为小说家吧')});
+    const cover = version?.querySelector('.nv-spine');
+    if (!cover || version.dataset.phase !== 'downloading') return false;
+    const filter = getComputedStyle(cover).filter;
+    return !cover.getAnimations().some(animation => animation.transitionProperty === 'filter') && filter;
+  })()`);
+  assert.match(coverFilter, /brightness\(0\.42\)/, '封面变暗');
   await shot('after-search-downloading');
 
   /* 下载管理器：工具栏按钮写进行中的数量，面板列出两本的进度，能设同时下载几个 */

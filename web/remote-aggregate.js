@@ -94,7 +94,7 @@ export async function openResult(item, { api, locale, askConsent, onDownload, on
   const w = aggregateWords(locale), say = text => { if (line) line.textContent = text; };
   if (!(await askConsent())) return;
   try {
-    if (item.libraryId) { await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path }); say(w.started(item.name)); await onDownload?.(); }
+    if (item.libraryId) { await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path, cover:item.cover || undefined, work:item.title || item.name || undefined }); say(w.started(item.name)); await onDownload?.(); }
     else if (item.direct) { await api('remote_game_library', { operation:'aggregate_download', url:item.url, locale }); say(w.started(item.name)); await onDownload?.(); }
     else await openPage(api, item.url, item.name, line, locale, onBrowse);
   } catch (e) { say(w.failed + (e?.message || e)); }
@@ -116,7 +116,7 @@ const rank = (group, words) => { const key = fold(words); return group.items.red
 
 /* The result cards, shared by the window's 聚合搜索 and the library's main search box. add(groups) as batches arrive, reset()
    for a new search; the cards re-rank as results come in, drawers that are open stay open. */
-export function siteResults(host, { locale, query, onChoose, limit = 3 }) {
+export function siteResults(host, { locale, query, onChoose, preview, limit = 3 }) {
   const w = aggregateWords(locale), groups = [], open = new Set(), lines = new Map(), shown = new Set();
   host.classList.add('ag-results');
   host.innerHTML = '<div class="ag-groups" data-ag-groups></div><details class="ag-quiet" data-ag-quiet hidden><summary></summary><ul></ul></details>';
@@ -126,10 +126,15 @@ export function siteResults(host, { locale, query, onChoose, limit = 3 }) {
     for (const tag of group.tags || []) { if (!w.tags[tag]) continue; const pill = element('span', 'ag-tag', w.tags[tag]); pill.dataset.tag = tag; pill.dataset.tone = TONE[tag] || 'plain'; tags.append(pill); }
     return tags;
   }
-  function row(item, line) {
+  function row(item, line, site) {
     const li = element('li'), b = element('button', 'ag-item');
     b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = item.name + '\n' + (item.direct || item.libraryId ? w.download : w.open) + (item.url ? ' · ' + item.url : '');
-    b.append(element('span', 'ag-name', item.name));
+    if (preview && !site) b.append(preview(item));
+    b.append(element('span', 'ag-name', site ? site.name : item.name));
+    if (site) {
+      if (item.title && item.title !== item.name) b.append(element('small', 'ag-version', item.name));
+      b.append(tagsOf(site));
+    }
     const mark = element('span', 'ag-action'); mark.innerHTML = icon(item.direct || item.libraryId ? ICONS.download : ICONS.open); mark.setAttribute('aria-label', item.direct || item.libraryId ? w.download : w.open);
     b.append(mark);
     b.onclick = async () => { b.disabled = true; try { await onChoose(item, line); } finally { b.disabled = false; } };
@@ -163,10 +168,35 @@ export function siteResults(host, { locale, query, onChoose, limit = 3 }) {
     box.append(line);
     return box;
   }
+  function exactMatches(matches) {
+    const box = element('section', 'ag-group lo-exact'), head = element('header', 'lo-title');
+    const lead = matches[0].item;
+    head.append(preview(lead), element('strong', '', lead.title || lead.name), element('small', '', w.count(matches.length)));
+    const line = element('p', 'ag-line'), list = element('ul', 'ag-items');
+    line.setAttribute('role', 'status');
+    list.append(...matches.map(({ item, site }) => row(item, line, site)));
+    box.append(head, list, line);
+    return box;
+  }
   function paint() {
     const words = query(), found = groups.filter(g => g.items.length), silent = groups.filter(g => !g.items.length);
-    found.sort((a, b) => rank(b, words) - rank(a, words) || a.order - b.order);
-    grid.replaceChildren(...found.map(card));
+    if (preview) {
+      // A long list of unrelated hits should never outrank a single exact title.
+      const key = fold(words);
+      const match = item => { const name = fold(item.title || item.name); return name === key ? 2 : name.includes(key) ? 1 : 0; };
+      const exact = [];
+      for (const site of found) {
+        for (const item of site.items) if (key && match(item) === 2) exact.push({ site, item });
+      }
+      const combine = exact.length > 1;
+      const other = found.map(group => ({ ...group, items:group.items.filter(item => !combine || match(item) < 2)
+        .sort((a, b) => match(b) - match(a)) })).filter(group => group.items.length);
+      other.sort((a, b) => match(b.items[0]) - match(a.items[0]) || a.order - b.order);
+      grid.replaceChildren(...(combine ? [exactMatches(exact)] : []), ...other.map(card));
+    } else {
+      found.sort((a, b) => rank(b, words) - rank(a, words) || a.order - b.order);
+      grid.replaceChildren(...found.map(card));
+    }
     quiet.hidden = !silent.length;
     if (silent.length) {
       const failed = silent.filter(g => g.error).length;

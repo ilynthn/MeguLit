@@ -141,9 +141,10 @@ test('top tab 排行榜 sits between 学习 and 工具 and the page renders the 
  assert.match(zh,/联网服务还在准备中/);assert.match(zh,/1,510 字/);assert.doesNotMatch(zh,/data-lb-join/);
  assert.match(view.leaderboardHTML({configured:false,local},'ja',esc),/オンラインサービスは準備中です/);
  const guest=view.leaderboardHTML({configured:true,joined:false,account:false,local,board:{state:'ok',entries:[]}},'zh',esc);
- assert.match(guest,/data-lb-login/);assert.match(guest,/用邮箱登录/);assert.doesNotMatch(guest,/data-lb-join/);
+ /* 2026-12-16 redesign: no login form on the page; the invite card's button opens the login popup (signed out) or the join dialog */
+ assert.match(guest,/data-lb-join-open>登录后参加</);assert.doesNotMatch(guest,/data-lb-login|用邮箱登录|data-lb-join[ >]/);
  const signed=view.leaderboardHTML({configured:true,joined:false,account:true,local,board:{state:'ok',entries:[]}},'en',esc);
- assert.match(signed,/data-lb-join/);assert.doesNotMatch(signed,/data-lb-login/);
+ assert.match(signed,/data-lb-join-open>Join the board</);assert.doesNotMatch(signed,/data-lb-login/);
  const board=view.leaderboardHTML({configured:true,joined:true,name:'<x>',local,board:{state:'ok',entries:[{rank:1,name:'<img>',value:3600,me:true}],me:{rank:1,value:3600}}},'zh',esc);
  assert.doesNotMatch(board,/<img>|<x>/);assert.match(board,/is-me/);
  for(const locale of ['zh','ja','en'])assert.deepEqual(Object.keys(view.leaderboardWords(locale)).sort(),Object.keys(view.leaderboardWords('zh')).sort(),locale);
@@ -239,7 +240,7 @@ test('E394 个人主页: leaderboard fields leave 联网服务, search lands on 
  assert.equal(entries.find(e=>e.key==='leaderboardName').scope,'personal');assert.equal(entries.find(e=>e.key==='relayUrl').scope,'online');
  const hits=q=>entries.filter(e=>search.matchesSetting(e,q)).map(e=>e.scope);
  assert.ok(hits('touxiang').includes('personal'),'头像 by pinyin');assert.ok(hits('gerenzhuye').includes('personal'),'个人主页 by pinyin');assert.ok(hits('tuichu').includes('personal'),'退出 by pinyin');
- const view=fs.readFileSync(path.join(__dirname,'..','web','leaderboard-view.js'),'utf8');assert.doesNotMatch(view,/data-lb-leave/,'no leave button on the 排行榜 page');assert.match(view,/forEach\(b=>b\.addEventListener\('click',\(\)=>openProfile\(\)\)\)/,'the chip and 编辑个人主页 open the 个人主页 page');
+ const view=fs.readFileSync(path.join(__dirname,'..','web','leaderboard-view.js'),'utf8');assert.doesNotMatch(view,/data-lb-leave/,'no leave button on the 排行榜 page');assert.doesNotMatch(view,/data-lb-profile|data-lb-me[ =>]/,'2026-12-16 no profile entry of its own: the top bar has 个人主页');assert.match(view,/bindSocial\(main,\{[^\n]*?openProfile[,}]/,'a reader card (your own too) opens the 个人主页 page');
  const {root}=fixture(t);lb.join(root,{name:'Kazuma',shareGames:true,consent:true});
  const {execFileSync}=require('node:child_process');
  const out=execFileSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))}).dispatch({action:'leaderboard_profile'}).then(r=>console.log(JSON.stringify(r))).catch(e=>console.log('ERR '+e.message))`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},encoding:'utf8'});
@@ -313,40 +314,54 @@ test('E402 every tab draws the same top and sub rows (no jump), the podium keeps
   hot:view.leaderboardHTML({configured:true,joined:true,tab:'hot',hot:{state:'ok',settled:false,awards:[],weeks:[]},local},'zh',esc),follow:view.leaderboardHTML({configured:true,joined:true,tab:'follow',social:{state:'ok',following:[],kindred:[],avatars:{}},local},'zh',esc)};
  for(const [name,html] of Object.entries(pages)){
   assert.ok(html.indexOf('lb-toprow')<html.indexOf('lb-subrow')&&html.indexOf('lb-subrow')<html.indexOf('lb-body'),name+': rows in order');
-  assert.match(html,/class="lb-toprow"><div class="lb-seg" role="group" data-lb-group="tab">/,name+': the tab switch opens the top row');
+  assert.match(html,/class="lb-toprow mg-subnav"><div class="lb-seg mg-subnav-track" role="group" data-lb-group="tab">/,name+': the tab switch opens the top row');
   assert.doesNotMatch(html,/lb-title|<h1/,name+': no page title (the top bar already says 排行榜)');
  }
- assert.match(pages.board,/lb-toprow-end"><button type="button" class="lb-mychip" data-lb-me/,'my rank sits at the right of the top row');
- assert.doesNotMatch(pages.board,/lb-stage|lb-place/,'E419 no podium for readers');assert.equal((pages.board.match(/class="lb-grimoire[ "]/g)||[]).length,1,'one equal card per reader');
+ assert.match(pages.board,/lb-toprow-end"><\/div>/,'2026-12-16 nothing at the right of the top row on the board: the top bar already has 个人主页');
+ assert.doesNotMatch(pages.board,/lb-stage|lb-place/,'E419 no podium for readers');assert.equal((pages.board.match(/class="cm-reader lb-grimoire[ "]/g)||[]).length,1,'one equal card per reader');
  assert.match(pages.hot,/lb-empty-state/);assert.equal((pages.follow.match(/lb-empty-state/g)||[]).length,2);
- assert.doesNotMatch(pages.board,/is-accent/,'all tiles look the same');assert.equal((pages.board.match(/class="lb-tile"/g)||[]).length,8);
+ assert.doesNotMatch(pages.board,/is-accent/,'all figures look the same');assert.equal((pages.board.match(/<div><dt>/g)||[]).length,8,'my week: eight figures in one strip');
 });
 
-test('E404 the 我的主页 chip shows on every tab and opens the panel; signed out it says 注册 / 登录; settings page gone',async()=>{
+/* 2026-12-16 owner: 「都进交流了左上角还放个交流」, and the 我的主页 / 注册 / 登录 chip went because the top bar already has 个人主页.
+   The page repeats nothing the top bar or the tab row already says, signed in or out, in all three languages. */
+test('E404 no profile or sign-in chip on any community tab and no heading that repeats the open tab; settings page gone',async()=>{
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','leaderboard-view.js')).href);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  const base={configured:true,local:{stats:{week:{}},totals:{words:0}},avatars:{}};
- const chip=html=>(html.match(/<button type="button" class="lb-mychip"[\s\S]*?<\/button>/)||[''])[0];
- const guest=view.leaderboardHTML({...base,joined:false,account:false,tab:'hot',hot:{state:'ok',settled:false,awards:[],weeks:[]}},'zh',esc);
- assert.match(chip(guest),/我的主页/);assert.match(chip(guest),/注册 \/ 登录/);
- const follow=view.leaderboardHTML({...base,joined:true,account:true,name:'めぐみん',tab:'follow',self:{avatar:null},social:{state:'ok',following:[],kindred:[],avatars:{}}},'ja',esc);
- assert.match(chip(follow),/マイページ/);assert.match(chip(follow),/めぐみん/);
- const board=view.leaderboardHTML({...base,joined:true,account:true,name:'A',tab:'board',board:{state:'ok',entries:[{rank:3,name:'A',value:9,me:true}],me:{rank:3,value:9}}},'en',esc);
- assert.match(chip(board),/My profile/);assert.doesNotMatch(chip(board),/#3/,'E419 no rank on the chip');assert.match(chip(board),/data-lb-me/);assert.match(chip(board),/<span class="lb-mychip-value">[^<]+<\/span>/,'the value has its own class: .lb-mychip>span also hit the default avatar');assert.doesNotMatch(chip(guest),/lb-mychip-value/,'signed out: no value, so the avatar span is the only span');
- for(const html of [guest,follow,board])assert.equal((chip(html).match(/<small>/g)||[]).length,1,'same two-line chip in every state');
+ const pages=[];
+ for(const locale of ['zh','ja','en'])for(const account of [false,true]){
+  const who={joined:account,account,name:'めぐみん',self:{avatar:null}};
+  pages.push([locale,'board',view.leaderboardHTML({...base,...who,tab:'board',board:{state:'ok',entries:[{rank:3,name:'めぐみん',value:9,me:account}],me:account?{rank:3,value:9}:null}},locale,esc)]);
+  pages.push([locale,'hot',view.leaderboardHTML({...base,...who,tab:'hot',hot:{state:'ok',settled:false,awards:[],weeks:[]}},locale,esc)]);
+  pages.push([locale,'follow',view.leaderboardHTML({...base,...who,tab:'follow',social:account?{state:'ok',following:[],kindred:[],avatars:{}}:{state:'login'}},locale,esc)]);
+  /* 交流 draws its rows from the view; forum-view fills the body (its signed-out entry points are covered in community-page.test.cjs) */
+  view.setView({tab:'forum'});pages.push([locale,'forum',view.leaderboardHTML(null,locale,esc)]);view.setView({tab:'board'});
+ }
+ for(const [locale,tab,html] of pages){
+  const label=(html.match(new RegExp(`data-lb-tab="${tab}" aria-pressed="true"[^>]*>([^<]+)<`))||[])[1];
+  assert.ok(label,`${locale}/${tab}: the tab is open`);
+  assert.doesNotMatch(html,/lb-mychip|data-lb-me[ =>]|我的主页|マイページ|My profile|注册 \/ 登录/,`${locale}/${tab}: no profile chip`);
+  const body=html.slice(html.indexOf('lb-subrow'));
+  /* a title that is the tab name (「交流」, 「每周热词 · 第50周」, 「Galgame 排行」 style); counts such as 已关注 3 人 are fine */
+  assert.doesNotMatch(body,new RegExp(`(<(h[1-6]|header|legend)[^>]*>|class="(cm-eyebrow|lb-card-title)[^"]*">)\\s*${label}\\s*(<|·|排行)`),`${locale}/${tab}: no heading repeats the tab ${label}`);
+ }
  const settings=fs.readFileSync(path.join(__dirname,'..','web','settings.js'),'utf8');assert.match(settings,/section==='personal'\)\{setSection\('online'\);openProfile\(\);return;\}/);assert.doesNotMatch(settings,/mountProfileSettings/);
  const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/mountEmailLogin/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
+ const charts=fs.readFileSync(path.join(__dirname,'..','web','charts-view.js'),'utf8');assert.doesNotMatch(charts,/<h2 class="lb-h2">\$\{w\[board\+'Title'\]\}/,'Gal / 轻小说 / 乙游 do not repeat their tab as a heading');
+ const forum=fs.readFileSync(path.join(__dirname,'..','web','forum-view.js'),'utf8');assert.doesNotMatch(forum,/<h2 class="lb-h2">\$\{w\.forum\}/,'交流 does not repeat its tab as a heading');
 });
 
-test('E420 the board head: most-read work with cover for time / characters, a lookup word for new words, the circle otherwise',async()=>{
+test('E420 the board head: the week total, plus the most-read work with cover for time / characters or a lookup word for new words',async()=>{
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','leaderboard-view.js')).href);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  const entries=[{rank:1,name:'A',value:3600}];
  const html=(metric,extra)=>{view.setView?.({metric});return view.boardHTML({board:{state:'ok',entries,...extra}},{},'zh',esc);};
  const work=html('seconds',{feature:{title:'作品',value:7200,readers:5,cover:'data:image/png;base64,AA=='}});
- assert.match(work,/lb-circle is-feature/);assert.match(work,/作品/);assert.match(work,/<img src="data:image\/png/);
+ assert.match(work,/cm-feature is-feature/);assert.match(work,/作品/);assert.match(work,/<img src="data:image\/png/);assert.match(work,/5 位读者一起读过/);
+ assert.match(work,/cm-hero-num">1 小时 0 分钟</,'the week total of everyone on the board');
  const word=html('words',{word:{term:'憧憬',users:4}});
- assert.match(word,/data-lb-lookup="憧憬"/);assert.doesNotMatch(word,/lb-sigil/);
- assert.match(html('reviews',{}),/lb-sigil/);
+ assert.match(word,/cm-feature is-word/);assert.match(word,/data-lb-lookup="憧憬"/);
+ const plain=html('reviews',{});assert.match(plain,/cm-hero-num/);assert.doesNotMatch(plain,/cm-feature/,'no feature card without a work or word');
  const worker=fs.readFileSync(path.join(__dirname,'..','relay','src','worker.js'),'utf8');assert.match(worker,/return \{entries,total,me:mine,feature\};/);assert.match(worker,/return json\(await boardData\(q,env\)\)/);
 });
