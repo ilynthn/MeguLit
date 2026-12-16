@@ -54,7 +54,7 @@ export function centerHTML(locale = 'zh', esc = escape) {
   return `<section class="tut-center" data-locale="${esc(locale)}" data-view="list">
 <div class="tut-head"><label class="tut-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg><input type="search" data-tut-search placeholder="${esc(w.search)}" aria-label="${esc(w.search)}" autocomplete="off" spellcheck="false"></label>
 <div class="tut-progress" data-tut-progress>${progressHTML(locale, esc)}</div></div>
-<nav class="tut-chips" role="tablist">${['', ...GROUPS].map(g => `<button type="button" role="tab" data-tut-group="${g}" aria-selected="${!g}">${esc(g ? w.groups[g] : w.all)}</button>`).join('')}</nav>
+<nav class="tut-chips mg-subnav-track is-minor" role="tablist">${['', ...GROUPS].map(g => `<button type="button" role="tab" data-tut-group="${g}" aria-selected="${!g}">${esc(g ? w.groups[g] : w.all)}</button>`).join('')}</nav>
 <div class="tut-list" data-tut-list>${listHTML(locale, esc)}</div>
 <article class="tut-topic" data-tut-topic hidden></article>
 </section>`;

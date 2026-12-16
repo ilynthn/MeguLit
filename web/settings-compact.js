@@ -125,7 +125,7 @@ const helpOf=row=>row.querySelector('.setting-description>.settings-help')?.text
 function take(row){const out=[row];let next=row.nextElementSibling;while(next&&COMPANIONS.some(c=>next.classList.contains(c))){out.push(next);next=next.nextElementSibling;}return out;}
 function segmented(select,locale){
  const wrap=select.closest('.select-control')||select,label=select.closest('.settings-row')?.querySelector('.settings-label')?.textContent.trim()||'';
- const seg=document.createElement('span');seg.className='segmented sc-seg';seg.setAttribute('role','radiogroup');seg.setAttribute('aria-label',label);
+ const seg=document.createElement('span');seg.className='segmented sc-seg mg-subnav-track is-minor';seg.setAttribute('role','radiogroup');seg.setAttribute('aria-label',label);
  const draw=()=>{seg.replaceChildren(...[...select.options].map(o=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.dataset.value=o.value;
   b.textContent=o.textContent.replace(/\s*[（(][^（()）]+[)）]\s*$/,'');b.setAttribute('aria-checked',String(o.value===select.value));b.disabled=select.disabled;
   b.onclick=event=>{event.preventDefault();if(select.value===o.value)return;select.value=o.value;select.dispatchEvent(new Event('change',{bubbles:true}));};return b;}));};
