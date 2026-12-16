@@ -64,6 +64,8 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  const ev=expr=>browser.evaluate(expr);
  await ev("document.querySelector('[data-route=\"learning\"]').click()");
  await until("!!document.querySelector('#review-content [data-start]')",'the Anki deck view');
+ // The start button can be ready before the SVG. A broken image also completes, so still check naturalWidth below.
+ await until("document.querySelector('#review-content .adp-value img.adp-mark')?.complete",'the deck logo request to finish');
  const page=JSON.parse(await ev(`JSON.stringify({tree:!!document.querySelector('#review-content .adp-trigger'),select:!!document.querySelector('#review-content select[data-deck]'),
   current:!!document.querySelector('#review-content [data-current]'),links:!!document.querySelector('#review-content .anki-tools'),
   text:document.querySelector('#review-content').innerText,shown:document.querySelector('#review-content .adp-value')?.textContent||'',
