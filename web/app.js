@@ -556,7 +556,8 @@ function library(){
   {const label={zh:'卡面墙',en:'Card wall',ja:'カードウォール'}[locale];cardWallButton.type='button';cardWallButton.className='icon-button card-wall-entry';cardWallButton.setAttribute('aria-label',label);cardWallButton.title=label;
    cardWallButton.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.8v2.4"/><rect x="5.5" y="4.2" width="13" height="17.6" rx="2.2"/><rect x="8" y="7.4" width="8" height="11.4" rx="1"/></svg>';
    cardWallButton.onclick=()=>import('./card-wall.js').then(m=>m.openCardWall(main)).catch(error=>console.warn('card wall',error));}
-  left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),wallToggle);
+  const editionButton=manageUI.editionButton();
+  left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),editionButton,wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
@@ -591,17 +592,20 @@ function library(){
   main.querySelector('#adaptation-overview').onclick=()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;
    navigate('game');}}).catch(()=>{});renderGames();
   const results=main.querySelector('#library-results');
-  if(libraryView()==='manage'&&!search&&!manageUI.current()){
-    manageUI.showEditionHint(main,(layout,confirmed=false)=>{
-      // Keep the chooser outside the results so that swapping the real layouts preserves focus.
-      previewLayout=layout;
-      results.inert=pod.inert=!!previewLayout;
-      showView(libraryView());syncTopTabs();
-      input.placeholder=librarySearchLabel();input.setAttribute('aria-label',input.placeholder);
-      if(confirmed)mountOnline();
-      else renderGames();
-    });
-  }
+  // The chooser lives outside the results so it survives both directions of a preview.
+  const previewEdition=(layout,confirmed=false)=>{
+    previewLayout=layout;
+    results.inert=pod.inert=!!previewLayout;
+    showView(libraryView());syncTopTabs();
+    input.placeholder=librarySearchLabel();input.setAttribute('aria-label',input.placeholder);
+    if(confirmed)mountOnline();
+    else renderGames();
+  };
+  editionButton.onclick=()=>{
+    if(libraryMotion?.isBusy())return;
+    manageUI.showEditionHint(main,previewEdition,libraryView()==='manage'?'new':'old');
+  };
+  if(libraryView()==='manage'&&!search&&!manageUI.current())manageUI.showEditionHint(main,previewEdition);
   /* v1.1.6 (user): opening the library straight into the wall plays the same outside-in gathering as switching to it */
   /* 2026-11-29 (owner: coming to the library from another page did not feel natural): every view now has its entrance
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
@@ -825,7 +829,10 @@ function renderManage(host){
     if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
-  const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
+  const main=host.closest('.main');
+  const edition=main?.querySelector('#library-edition');
+  if(edition)edition.disabled=false;
+  host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
   manageUI.render(host);
 }
@@ -841,6 +848,8 @@ function showLibraryResults(grid,selecting){
   host.classList.toggle('lib-list',!wall);
   if(!wall)stopSimpleGrid=fitLibraryGrid(grid);
   host.classList.toggle('lib-selecting',selecting);
+  const edition=main.querySelector('#library-edition');
+  if(edition)edition.disabled=!!selecting;
   main.classList.toggle('field-list',!wall);
   /* 2026-11-13 Blueprint multi-select: the bar floats over the grid, so picking no longer moves the capsule (no field-selecting) */
   const single=wall&&view!=='tracks'&&libraryNarrowed()&&grid.childElementCount===1&&grid.firstElementChild.hasAttribute('data-member-id');
