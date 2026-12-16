@@ -49,7 +49,7 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .lookup-form>input{
  flex:1 1 auto!important;min-width:240px!important;height:44px!important;min-height:44px!important;padding:0 20px!important;box-sizing:border-box;
  border:1px solid var(--mgc-glass-line)!important;border-radius:0 999px 999px 0!important;background:color-mix(in srgb,var(--mgc-well) 88%,transparent)!important;
- color:var(--mgc-ink)!important;font:400 16px/1 var(--mgc-ui)!important;box-shadow:inset 0 1px 2px rgb(0 0 0 / .25)!important
+ color:var(--mgc-ink)!important;font:400 var(--fs-sub,17px)/1 var(--mgc-ui)!important;box-shadow:inset 0 1px 2px rgb(0 0 0 / .25)!important
 }
 & #learning-content .lookup-form>.select-control:not(:has(:not([hidden])))+input,& #learning-content .lookup-form>input:first-child{border-radius:999px!important}
 & #learning-content .lookup-form>input::placeholder{color:var(--mgc-ink-2)!important;opacity:1}
@@ -104,7 +104,7 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .ri-head em{display:none!important}
 & #learning-content .ri-head h2{margin:0!important;color:var(--mgc-ink)!important;font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important}
 & #learning-content .ri-head>.select-control{flex:none!important;width:auto!important;max-width:240px;margin-left:auto!important}
-& #learning-content .ri-head .select-trigger{width:auto!important;min-width:144px;max-width:240px;height:32px!important;min-height:32px!important;padding:0 32px 0 14px!important;border-radius:999px!important;font-size:var(--fs-note)!important}
+& #learning-content .ri-head .select-trigger{width:auto!important;min-width:144px;max-width:240px;height:32px!important;min-height:32px!important;padding:0 32px 0 12px!important;border-radius:999px!important;font-size:var(--fs-note)!important}
 & #learning-content .ri-help{margin:4px 0 16px!important;padding:0!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important}
 & #learning-content .ri-words{display:block!important;margin:0 -12px!important;padding:0!important;list-style:none;border:0!important;background:none!important;box-shadow:none!important}
 & #learning-content .ri-word{
@@ -120,7 +120,7 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .ri-word-head{display:flex!important;align-items:baseline!important;gap:8px!important;min-width:0}
 & #learning-content .ri-word .word-spelling{color:var(--mgc-ink)!important;font:500 22px/32px var(--g-serif-ja,"Noto Serif JP",serif)!important}
 & #learning-content .ri-word .word-reading{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.06em!important}
-& #learning-content .ri-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;background:transparent!important;color:var(--mgc-ink-2)!important;font:600 11px/1 var(--mgc-ui)!important;letter-spacing:.04em!important}
+& #learning-content .ri-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;background:transparent!important;color:var(--mgc-ink-2)!important;font:600 var(--fs-note,12px)/1 var(--mgc-ui)!important;letter-spacing:.04em!important}
 & #learning-content .ri-word-def{grid-area:def;display:grid!important;gap:4px!important;min-width:0}
 & #learning-content .ri-word .word-def{margin:0;color:var(--mgc-ink)!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;-webkit-line-clamp:1}
 & #learning-content .ri-meta{display:flex!important;flex-wrap:wrap;gap:0 16px!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important}
@@ -192,7 +192,7 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & .leaderboard-page .forum-row-meta>:last-child:not(:first-child){margin-left:auto}
 /* the tag of a post: a small pill like the work and engine chips */
 & .leaderboard-page :is(.forum-tag,.forum-meta-chip){
- display:inline-flex;align-items:center;flex:none;height:22px;padding:0 10px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;
+ display:inline-flex;align-items:center;flex:none;height:24px;padding:0 12px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;
  background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.02em!important;box-shadow:none!important;clip-path:none!important
 }
 & .leaderboard-page .forum-tag.is-question{border-color:color-mix(in srgb,var(--mgc-gold) 55%,transparent)!important;background:color-mix(in srgb,var(--mgc-gold) 14%,transparent)!important}
