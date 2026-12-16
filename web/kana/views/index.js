@@ -20,7 +20,7 @@ const m=S.get(KEY.m,{}),boxes=S.get(KEY.b,{}),runs=S.get(KEY.r,[]),lessons=S.get
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lv=k=>m[k]||0;
 const LV=t.lv;
-const seionH=D.SEION_LIST,known=seionH.filter(k=>lv(k)>=2).length;
+const seionH=D.SEION_LIST,scripts=[[t.hira,seionH],[t.kata,seionH.map(k=>D.toKata(k))]];
 const next=D.LESSONS.find(l=>!lessons[l.id])||D.LESSONS[0],started=Object.keys(lessons).length>0;
 const nextUnknown=next.kana.find(k=>lv(k)<2)||next.kana[0];
 const confuseIn=next.kana.map(k=>D.confusables(k)).find(Boolean);
@@ -49,7 +49,7 @@ const DIFFS=t.diffs;
 el.className='v-index mg';
 el.innerHTML=`<main class="mg-page">
  <header class="mg-hud kn-hud">
-  ${[[t.hira,seionH],[t.kata,seionH.map(k=>D.toKata(k))]].map(([name,list])=>{const n=list.filter(k=>lv(k)>=2).length;return `<div class="kn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${n}" aria-label="${esc(name)} ${n} / ${list.length} ${esc(t.familiar)}"><span>${esc(name)}</span><b class="mg-num">${n}</b><small>/ ${list.length} ${esc(t.familiar)}</small><i style="--p:${list.length?(n/list.length*100).toFixed(1):0}%"></i></div>`;}).join('')}
+  ${scripts.map(([name,list])=>`<div class="kn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${list.length}"><span>${esc(name)}</span><b class="mg-num"></b><small>/ ${list.length} ${esc(t.familiar)}</small><i></i></div>`).join('')}
   <span class="mg-hud-stats"><span><b>${streak}</b>${t.streak}</span><span><b>${qWeek}</b>${t.week}</span><span><b>${avg?avg.toFixed(1)+'s':'—'}</b>${t.avg}</span><span><b>${bestStreak}</b>${t.best}</span></span>
   <span class="mg-hud-note" title="${t.beta}">Beta</span>
  </header>
@@ -84,6 +84,17 @@ el.innerHTML=`<main class="mg-page">
 
 </main>`;
 let cur=next,set=0,script='h';
+const bars=el.querySelectorAll('.kn-prog');
+function drawProgress(){
+ bars.forEach((bar,i)=>{
+  const [name,list]=scripts[i],n=list.filter(k=>lv(k)>=2).length;
+  bar.setAttribute('aria-valuenow',String(n));
+  bar.setAttribute('aria-label',name+' '+n+' / '+list.length+' '+t.familiar);
+  bar.querySelector('b').textContent=n;
+  bar.querySelector('i').style.setProperty('--p',(list.length?(n/list.length*100).toFixed(1):0)+'%');
+ });
+}
+drawProgress();
 const stage=el.querySelector('[data-stage]'),board=el.querySelector('[data-board]');
 function drawStage(L){cur=L;const nu=L.kana.find(k=>lv(k)<2)||L.kana[0],cf=L.kana.map(k=>D.confusables(k)).find(Boolean),ks=D.boardOf(catOf(L),L.script).filter(Boolean),kn=ks.filter(k=>lv(k)>=2).length,i=D.LESSONS.indexOf(L);
  stage.innerHTML=`<div class="mg-stage-kana" aria-hidden="true"><span class="mg-ghost">${esc(nu)}</span><b>${esc(nu)}</b></div>
@@ -135,7 +146,7 @@ const drawCard=k=>{const l=lv(k),w=D.wordOf?D.wordOf(k):null,pair=D.isKata(k)?D.
 <div class="mk-levels" role="radiogroup" aria-label="${t.level}">${LV.map((t,i)=>`<button type="button" role="radio" class="mk-lv l${i}${i===l?' on':''}" aria-checked="${i===l}" data-mk-lv="${i}">${t}</button>`).join('')}</div>
 <button type="button" class="mk-go" data-go="gojuon.html?k=${encodeURIComponent(k)}">${t.stroke}</button>`;
  card.querySelector('[data-mk-say]').onclick=()=>ctx.speech.say(k);
- card.querySelectorAll('[data-mk-lv]').forEach(b=>b.onclick=()=>{m[k]=+b.dataset.mkLv;S.put(KEY.m,m);const cell=el.querySelector(`[data-mk="${k}"]`);if(cell){cell.className='m'+m[k]+' sel'+(lessonOf(k)===cur?' row':'');cell.title=k+' · '+LV[m[k]];cell.setAttribute('aria-label',`${k} ${D.romaOf(k)} ${LV[m[k]]}`);beat(cell);}drawStage(cur);drawCard(k);});
+ card.querySelectorAll('[data-mk-lv]').forEach(b=>b.onclick=()=>{m[k]=+b.dataset.mkLv;S.put(KEY.m,m);drawProgress();const cell=el.querySelector(`[data-mk="${k}"]`);if(cell){cell.className='m'+m[k]+' sel'+(lessonOf(k)===cur?' row':'');cell.title=k+' · '+LV[m[k]];cell.setAttribute('aria-label',`${k} ${D.romaOf(k)} ${LV[m[k]]}`);beat(cell);}drawStage(cur);drawCard(k);});
  if(!calm)card.animate([{opacity:0,filter:'blur(6px)',transform:'translateX(12px)'},{opacity:1,filter:'none',transform:'none'}],{duration:360,easing:EXPO});};
 board.addEventListener('click',e=>{const b=e.target.closest('[data-mk]');if(!b)return;const k=b.dataset.mk;const L=lessonOf(k);if(L&&L!==cur){drawStage(L);markRow();}beat(b);board.querySelectorAll('[data-mk]').forEach(x=>x.classList.toggle('sel',x===b&&open!==k));if(open===k){open='';card.hidden=true;empty.hidden=false;return;}open=k;drawCard(k);ctx.speech.say(k);});
 }

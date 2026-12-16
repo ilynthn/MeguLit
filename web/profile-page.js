@@ -56,10 +56,10 @@ const fadeIn=(el,from=0)=>{if(!el||matchMedia('(prefers-reduced-motion:reduce)')
 
 /* 成长 on your own page: the level in detail (xp.js growthHTML) over the home heat map's days. With the card above it
    the card already carries the Lv and its bar, so the section starts at the next milestone (profile-page.css) */
-async function paintGrowth(host,{api,locale,esc,focus}){
- if(!host)return;
+async function paintGrowth(host,{api,locale,esc,focus},current){
+ if(!host?.isConnected)return;
  const [{growthHTML,bindGrowth},{activityCells},g,days]=await Promise.all([import('./xp.js'),import('./learning-activity.js'),api('xp_growth'),api('learning_activity',{range:'year'}).catch(()=>null)]);
- if(!host.isConnected)return;
+ if(!host.isConnected||!current())return;
  const when=new Intl.DateTimeFormat({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale]||'zh-CN',{year:'numeric',month:'numeric',day:'numeric'});
  host.innerHTML=`<h2 class="pp-growth-title">${esc(panelWords(locale).growth)}</h2>${growthHTML(g,{locale,esc,datetime:ms=>when.format(new Date(ms)),cells:Array.isArray(days)?activityCells(days):null})}`;
  bindGrowth(host);
@@ -80,7 +80,13 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
  /* 2026-12-16 成长 (moved here from the learning tabs): only on your own page. Its experience by source, calendar and
     level-ups are this PC's own records and were never shared, so another reader's card never draws it, and the
     「别人看到的」 preview hides it (profile-page.css). */
- if(!person)paintGrowth(page.querySelector('[data-pp-growth]'),{api,locale,esc,focus}).catch(()=>{});
+ let revision=0;
+ const refreshGrowth=(target='')=>{
+  const ticket=++revision;
+  return paintGrowth(page.querySelector('[data-pp-growth]'),{api,locale,esc,focus:target},()=>ticket===revision).catch(()=>{});
+ };
+ const classChanged=()=>refreshGrowth();
+ if(!person)refreshGrowth(focus);
  if(person){body.innerHTML='<div class="pp-other" data-card></div>';
   await mountProfileCard(body.querySelector('[data-card]'),person,{api,locale,esc,toast,images,avatarHTML,openProfile:()=>openProfile(null),onChange:onChanged});return ()=>{};}
  /* swap the body with a short fade */
@@ -356,5 +362,6 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
  }
  swap('<div class="profile-page-loading"><span class="spinner"></span></div>');
  await paint();
- return ()=>{watch?.disconnect();flushBio().catch(()=>{});};
+ document.addEventListener('megulit:reader-class',classChanged);
+ return ()=>{revision++;document.removeEventListener('megulit:reader-class',classChanged);watch?.disconnect();flushBio().catch(()=>{});};
 }

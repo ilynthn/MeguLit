@@ -81,6 +81,7 @@ test('成长 lives in your own 个人主页: not in the learning menu, every old
    return {route:document.querySelector('#main .profile-page')?'profile':'',top:Math.round(r.top),inView:r.top<innerHeight&&r.bottom>0,
     calendar:!!g.querySelector('.gr-heat'),sources:g.querySelectorAll('.xp-src,.gr-src').length,how:!!g.querySelector('.xp-how'),learningTab:!!document.querySelector('#main>.tabs [data-tab="growth"]')};})())`));
   assert.equal(own.route,'profile',way);
+  assert.ok(await ev("['.pp-growth-title','.gr-streak dd b','.xp-card h3'].every(s=>getComputedStyle(document.querySelector('#pp-growth '+s)).fontFamily===getComputedStyle(document.documentElement).getPropertyValue('--nav-sans').trim())"),'growth headings and figures use the library font');
   assert.ok(own.inView,'the page opens at the growth section: '+JSON.stringify(own));
   assert.ok(own.calendar&&own.sources>=2&&own.how,'your growth section has the calendar, today and this week, and how experience is earned: '+JSON.stringify(own));
  }
@@ -91,6 +92,10 @@ test('成长 lives in your own 个人主页: not in the learning menu, every old
   return {cardBar:v('.pcard [role=progressbar]')+v('.profile-rank-bar'),growthBar:v('#pp-growth [role=progressbar]'),growthBadge:v('#pp-growth .gr-badge')};})())`));
  assert.ok(once.cardBar>=1&&once.growthBar===0&&once.growthBadge===0,'one level bar, on the card: '+JSON.stringify(once));
 
+ /* A completed class change must refresh the records without reopening the profile. */
+ await ev("window.oldGrowth=document.querySelector('#pp-growth .xp-growth'),document.dispatchEvent(new CustomEvent('megulit:reader-class',{detail:{element:'fire'}})),1");
+ await until("!!document.querySelector('#pp-growth .xp-growth .gr-cal')&&!window.oldGrowth.isConnected",'growth refreshed after class selection');
+
  /* 别人看到的: the preview of your card as others get it has no growth records */
  await ev("document.querySelector('#main [data-pp-view=\"visitor\"]').click(),1");
  await until("document.querySelector('#main .profile-page')?.dataset.visitor==='1'",'the visitor preview');
@@ -100,6 +105,7 @@ test('成长 lives in your own 个人主页: not in the learning menu, every old
  const asked=[];await ev(`(()=>{const send=window.__MEGULIT_TEST_TRANSPORT__;window.__asked=[];window.__MEGULIT_TEST_TRANSPORT__=(c,a)=>{window.__asked.push(a?.request?.action);return send(c,a);};})(),1`);
  await ev("window.__megulitTest.navigate('profile','p-other'),1");
  await until("!!document.querySelector('#main .profile-page.is-other')",'another reader page');
+ await ev("document.dispatchEvent(new CustomEvent('megulit:reader-class',{detail:{element:'fire'}})),1");
  await new Promise(r=>setTimeout(r,1200));
  const other=JSON.parse(await ev(`JSON.stringify((()=>{const p=document.querySelector('#main .profile-page.is-other');
   return {growth:p.querySelectorAll('#pp-growth,[data-pp-growth],.xp-growth,.gr-heat,.gr-cal,.xp-src,.xp-ups,.xp-how').length,text:p.innerText,asked:window.__asked};})())`));
