@@ -74,7 +74,7 @@ function rise(els,delay=0){[...els].filter(Boolean).forEach((el,i)=>el.animate([
 const parts=(card,thread)=>card?{card,title:card.querySelector(thread?'.forum-title':'.forum-row-title'),who:card.querySelector(thread?':scope>.forum-row-meta>:first-child':'.forum-row-meta>:first-child')}:null;
 export function forumSubRow(locale,esc){
  const w=forumWords(locale),chips=[filter.game?['game',fill(w.gameFilter,{v:esc(filter.game)})]:null,filter.engine?['engine',fill(w.engineFilter,{v:esc(filter.engine)})]:null].filter(Boolean);
- return `<div class="lb-seg" role="group" data-forum-tags>${['',...TAGS].map(t=>`<button type="button" data-forum-tag="${t}" aria-pressed="${filter.tag===t&&!filter.mine}">${t?w[t]:w.all}</button>`).join('')}</div>
+ return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-forum-tags>${['',...TAGS].map(t=>`<button type="button" data-forum-tag="${t}" aria-pressed="${filter.tag===t&&!filter.mine}">${t?w[t]:w.all}</button>`).join('')}</div>
   <div class="forum-subrow-end">${chips.map(([k,label])=>`<button type="button" class="forum-filter" data-forum-clear="${k}" title="${w.clear}">${label}<span aria-hidden="true">×</span></button>`).join('')}<button type="button" class="leaderboard-leave" data-forum-mine aria-pressed="${filter.mine}">${w.mine}</button><button type="button" class="primary forum-new" data-forum-new>${w.newPost}</button></div>`;
 }
 function author(a,ctx){return ctx.person(a,`${ctx.avatarHTML(a,ctx.images,ctx.esc)}<span class="leaderboard-name">${ctx.esc(a.name)}</span>`);}
@@ -100,7 +100,7 @@ function threadHTML(data,ctx){
 function composeHTML(signedIn,ctx){
  const {w,esc}=ctx;
  return `<button type="button" class="text-button forum-back" data-forum-back><span aria-hidden="true">←</span> ${w.back}</button><section class="lb-card forum-form"><div class="lb-card-head"><h2 class="lb-h2">${w.newPost}</h2></div>${writeBox(signedIn,`
-  <div class="forum-field"><span>${w.tag}</span><div class="lb-seg" role="group">${TAGS.map((t,i)=>`<button type="button" data-forum-pick="${t}" aria-pressed="${(filter.tag||'question')===t}">${w[t]}</button>`).join('')}</div></div>
+  <div class="forum-field"><span>${w.tag}</span><div class="lb-seg mg-subnav-track is-minor" role="group">${TAGS.map((t,i)=>`<button type="button" data-forum-pick="${t}" aria-pressed="${(filter.tag||'question')===t}">${w[t]}</button>`).join('')}</div></div>
   <label class="leaderboard-field forum-field"><span>${w.title}</span><input type="text" data-forum-title maxlength="60" placeholder="${w.titleHint}" autocomplete="off"></label>
   <label class="leaderboard-field forum-field"><span>${w.body}</span><textarea data-forum-body maxlength="4000" rows="9" placeholder="${(filter.tag||'question')==='hook'?w.hookBodyHint:w.bodyHint}"></textarea></label>${trayHTML(ctx.locale)}
   <div class="forum-field-row"><label class="leaderboard-field forum-field"><span>${w.game}</span><input type="text" data-forum-game-input maxlength="120" value="${esc(filter.game)}" placeholder="${w.gameHint}" autocomplete="off"></label>

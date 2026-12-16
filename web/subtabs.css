@@ -1,53 +1,80 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* 2026-12-14 grid audit (§4, Müller-Brockmann: one ruler, hierarchy by size and space, not by boxes): one sub-tab bar for every page.
-   Learning and History drew a dark tray hanging from the top bar (x 268–1000, off every column line) with the top bar's gold
-   diamond under the current tab; detail, settings and community each had their own underline. Now:
-   - the bar is the first row of the page content, 40 high, from the first column to the last, no tray, no frame;
-   - tabs are body type (14/24), the current one 600 with a 2px red underline as wide as its words; the gold diamond stays the
-     top bar's own mark, so the two levels of navigation never share one;
-   - groups by purpose are 48 apart, tabs inside a group 24 (group gap = 2 x inner gap), told apart by space alone;
-   - tools (回收站, the page's own buttons, the tutorial 「?」) gather at the right edge; a tool that is current is lit, not underlined.
-   Loaded after buttons.css; every rule sits under one root with 15 id-weights, above buttons.css (14) and the theme layers. */
-html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body{
-& .main>.tabs,& .main.review-page>.tabs{
- position:relative!important;top:auto!important;z-index:auto;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:nowrap;
- width:auto!important;max-width:none!important;min-height:40px;margin:24px 0!important;padding:0!important;gap:24px!important;
- border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+/* The one sub-navigation of the launcher (.mg-subnav / .mg-subnav-track), defined here only. Every tab row and segmented
+   switch of 学习, 学习统计, 历史 and 社区 uses it: the page tabs (app.js tabs()), the community categories and their second
+   row (leaderboard-view.js, forum-view.js), 单词 / 句子 filters, 语法 levels, 学习统计 ranges, Anki options and the 五十音
+   page inside its shadow root (kana.js links this file there too).
+   2026-12-16 (owner, on 1.4.44: 「这改的太难用太丑了」「两层叠着很散」「社区和学习的不少次级菜单都要优化同步」):
+   - .mg-subnav is a row: the track on the left, the page's tools (回收站, 我的帖子, 发帖, 「?」) at the right edge;
+   - .mg-subnav-track is one frosted capsule (the glass of the buttons, buttons.css tokens) holding the tabs; the current tab
+     is the warm glass pill; groups by purpose are split by a short hairline inside the capsule;
+   - .is-minor is the level below (a page's filters, 社区 求助 / 适配请求 …): the same pills without the capsule, quieter, the
+     current one a neutral pill, so two levels never look alike; the lower row sits 12 under the upper.
+   Grid: 4px unit; the capsule is 44 high (36 pills + 2 x 3 + 2 x 1), minor pills 32; the row is 24 from the top bar and the content.
+   The id weights sit on the component's own selectors (17, above buttons.css 14, grid-pages.css 16 and the page layers), not on
+   html/body, so the same rules also apply inside a shadow root. The row rule also covers any bare .main>.tabs, so the old sticky
+   tray of grimoire.css never comes back. */
+:is(.mg-subnav,.main>.tabs):not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15):not(#st16):not(#st17){
+ position:relative!important;top:auto!important;z-index:auto;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:nowrap!important;
+ width:auto!important;max-width:none!important;min-height:44px;margin:24px 0!important;padding:0!important;gap:16px!important;
+ border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;clip-path:none!important;
+ &.is-minor{min-height:32px;margin:12px 0 24px!important}
+ /* the community page brings its own 24 above, so its upper bar starts where 学习's does */
+ .leaderboard-page>&:not(.is-minor){margin:0!important}
+ &>:is([data-tools-start],.lb-toprow-end,.forum-subrow-end){margin-left:auto!important}
+ &>:is(.lb-toprow-end,.forum-subrow-end){display:flex;align-items:center;gap:8px;min-height:0;margin-bottom:0!important}
+ &>.subtabs-extra{display:flex;align-items:center;gap:8px}
+ &>.tut-help{flex:none;margin-left:0!important}
+ &>[data-tools-start]~.tut-help,&>.tut-help:only-of-type{order:9}
+ /* tools at the right: quiet pills */
+ &>.tab[data-subtab-tool]{
+  display:inline-flex;align-items:center;height:32px;min-height:32px!important;margin:0;padding:0 14px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:999px!important;
+  background:var(--mgc-btn-fill-quiet)!important;box-shadow:none!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-body,14px)/1 var(--mgc-ui)!important;white-space:nowrap
+ }
+ &>.tab[data-subtab-tool]::after,&>.tab[data-subtab-tool]::before{content:none!important}
+ &>.tab[data-subtab-tool]:is(:hover,.active){color:var(--mgc-ink)!important;border-color:var(--mgc-btn-line)!important}
 }
-& .main>.tabs>.tab{
- position:relative;flex:none;min-height:40px;padding:8px 0!important;margin:0;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
- color:var(--mgc-ink-2,#b39b8d)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;letter-spacing:.02em!important;white-space:nowrap;
- transition:color var(--mgc-t,.2s)!important;
- &:hover{color:var(--mgc-ink,#f1e0d2)!important}
- &.active{color:var(--mgc-ink,#f1e0d2)!important;font-weight:600!important}
- &::before{content:none!important}
- &::after{content:""!important;position:absolute!important;left:0!important;right:0!important;bottom:0!important;top:auto!important;width:auto!important;height:2px!important;margin:0!important;
-  border:0!important;border-radius:1px!important;background:var(--accent,#ad1539)!important;transform:scaleX(0)!important;transform-origin:left center;transition:transform var(--mgc-t,.2s) var(--mgc-ease,ease)!important}
- &.active::after{transform:scaleX(1)!important}
- &[data-group-start]{margin-left:24px}
- &[data-subtab-tool]::after{content:none!important}
+/* the capsule; 单词's filter row (detail-collect.js, shared with the work page) takes the minor look from here too */
+:is(.mg-subnav-track,#learning-content .esr-f):not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15):not(#st16):not(#st17){
+ position:relative;display:inline-flex!important;align-items:center!important;flex:none!important;flex-wrap:nowrap!important;gap:4px!important;min-width:0;max-width:100%;height:auto!important;
+ margin:0;padding:3px!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+ border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:999px!important;background:var(--mgc-btn-fill-quiet)!important;
+ -webkit-backdrop-filter:var(--mgc-btn-blur)!important;backdrop-filter:var(--mgc-btn-blur)!important;box-shadow:var(--mgc-btn-shadow)!important;clip-path:none!important;
+ &::-webkit-scrollbar{display:none}
+ &>button{
+  position:relative;display:inline-flex!important;align-items:center!important;justify-content:center;gap:8px;flex:none!important;height:36px!important;min-height:36px!important;width:auto!important;min-width:0!important;
+  margin:0!important;padding:0 16px!important;border:1px solid transparent!important;border-radius:999px!important;background:transparent!important;box-shadow:none!important;clip-path:none!important;
+  color:var(--mgc-ink-2)!important;font:500 var(--fs-body,14px)/1 var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none!important;white-space:nowrap;cursor:pointer;
+  transition:color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),border-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease)!important
+ }
+ &>button::after,&>button::before{content:none!important}
+ &>button:hover{color:var(--mgc-ink)!important;background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important}
+ &>button:is(.active,.on,[aria-pressed=true],[aria-selected=true],[aria-checked=true]){
+  border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-ink)!important;font-weight:600!important;box-shadow:var(--mgc-btn-shadow-hot)!important
+ }
+ &>button:focus-visible{outline:var(--mgc-focus)!important;outline-offset:2px}
+ &>button:disabled{opacity:.5;cursor:default}
+ /* numbers riding in a pill (单词 全部 114, the level on 成长) keep the pill's colour */
+ &>button :is(b,small,em){margin:0!important;color:inherit!important;font:inherit!important;font-variant-numeric:tabular-nums;opacity:.8}
+ &>button .xp-tab{margin:0!important}
+ &>button .xp-tab b{opacity:1}
+ /* a group by purpose starts after a short hairline */
+ &>button[data-group-start]{margin-left:9px!important}
+ &>button[data-group-start]::before{content:""!important;position:absolute;left:-11px;top:10px;bottom:10px;width:1px;background:color-mix(in srgb,var(--mgc-ink) 18%,transparent);pointer-events:none}
+ /* the level below: pills without the capsule */
+ &:is(.is-minor,.esr-f){gap:4px!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;flex:0 1 auto!important}
+ &:is(.is-minor,.esr-f)>button{height:32px!important;min-height:32px!important;padding:0 14px!important;font-weight:400!important}
+ &:is(.is-minor,.esr-f)>button:is(.active,.on,[aria-pressed=true],[aria-selected=true],[aria-checked=true]){
+  border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;background:color-mix(in srgb,var(--mgc-ink) 11%,transparent)!important;box-shadow:none!important;font-weight:600!important
+ }
 }
-& .main>.tabs>[data-tools-start]{margin-left:auto!important}
-& .main>.tabs>.subtabs-extra{display:flex;align-items:center;gap:8px}
-& .main>.tabs>.tut-help{flex:none;margin-left:0!important}
-& .main>.tabs>[data-tools-start]~.tut-help,& .main>.tabs>.tut-help:only-of-type{order:9}
+@media (max-width:1099px){.mg-subnav-track:not(.is-minor):not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15):not(#st16):not(#st17)>button{padding:0 12px!important}}
+@media (prefers-reduced-motion:reduce){.mg-subnav-track:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15):not(#st16):not(#st17)>button{transition:none!important}}
 
-/* the shared level bar of every learning page sits right under the bar (y 84 + 40 + 24), across the content width, in one place */
+/* the shared level bar of every learning page sits right under the bar, across the content width; the other underlined tab
+   rows of the launcher (work page, settings) keep their layout with the same type */
+html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body{
 & .xp-slot{max-width:none!important;margin:0 0 24px!important;padding:0!important}
 & .xp-slot .xp-bar{margin:0!important}
-
-/* the other underlined tab rows of the launcher: same type and the same red line (layout stays the page's own) */
 & :is(.detail-tabs,.settings-page-tabs,.history-tabs)>button{font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;letter-spacing:.02em!important}
 & :is(.detail-tabs,.settings-page-tabs,.history-tabs)>button:is(.active,[aria-selected=true],[aria-pressed=true]){font-weight:600!important}
-
-/* community categories (阅读榜 / 每周热词 / Gal …): the same bar one size up (sub-heading 17/28), no slanted frame */
-& .leaderboard-page .lb-seg[data-lb-group=tab]{display:flex!important;gap:24px!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;clip-path:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-& .leaderboard-page .lb-seg[data-lb-group=tab]>button{position:relative;min-height:40px;padding:4px 0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;clip-path:none!important;
- color:var(--mgc-ink-2,#b39b8d)!important;font:400 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important;letter-spacing:.02em!important}
-& .leaderboard-page .lb-seg[data-lb-group=tab]>button:hover{color:var(--mgc-ink,#f1e0d2)!important}
-& .leaderboard-page .lb-seg[data-lb-group=tab]>button[aria-pressed=true]{color:var(--mgc-ink,#f1e0d2)!important;font-weight:600!important}
-& .leaderboard-page .lb-seg[data-lb-group=tab]>button::after{content:""!important;position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:1px;background:var(--accent,#ad1539);transform:scaleX(0);transform-origin:left center;transition:transform var(--mgc-t,.2s) var(--mgc-ease,ease)}
-& .leaderboard-page .lb-seg[data-lb-group=tab]>button[aria-pressed=true]::after{transform:scaleX(1)}
 }
-@media (max-width:1099px){html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body .main>.tabs>.tab[data-group-start]{margin-left:8px}}
-@media (prefers-reduced-motion:reduce){html:not(#st1):not(#st2):not(#st3):not(#st4):not(#st5):not(#st6):not(#st7):not(#st8):not(#st9):not(#st10):not(#st11):not(#st12):not(#st13):not(#st14):not(#st15) body :is(.main>.tabs>.tab,.leaderboard-page .lb-seg[data-lb-group=tab]>button)::after{transition:none!important}}

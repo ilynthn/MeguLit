@@ -23,7 +23,7 @@ const nf=locale=>new Intl.NumberFormat(locale==='zh'?'zh-CN':locale==='ja'?'ja-J
 const day=v=>{const t=Date.parse(v||'');return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';};
 /* 原名（中文名）: the Chinese name in full-width brackets after the original, only when it differs */
 export function workName(x){const t=String(x?.title||''),z=String(x?.zh||'');return z&&z!==t?`${t}（${z}）`:t;}
-export function sourceSwitch(board,current,esc){const list=CHART_SOURCES[board]||[];return `<div class="lb-seg" role="group" data-lb-group="source">${list.map(id=>`<button type="button" data-lb-source="${id}" aria-pressed="${id===current}">${esc(SOURCE_LINKS[id].name)}</button>`).join('')}</div>`;}
+export function sourceSwitch(board,current,esc){const list=CHART_SOURCES[board]||[];return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-lb-group="source">${list.map(id=>`<button type="button" data-lb-source="${id}" aria-pressed="${id===current}">${esc(SOURCE_LINKS[id].name)}</button>`).join('')}</div>`;}
 /* the credit line, its source a link that opens in the browser through the app */
 export function creditHTML(source,locale,esc){const w=chartWords(locale),s=SOURCE_LINKS[source]||SOURCE_LINKS.vndb;const parts=w.credit.split('{src}');return `<p class="lb-charts-credit" data-lb-credit="${esc(source)}">${esc(parts[0])}<button type="button" class="lb-charts-link" data-lb-open="${esc(s.url)}">${esc(s.name)}</button>${esc(parts[1]||'')}</p>`;}
 /* one ranked work as a row: rank, cover, 原名（中文名） with a small line under it, a value and a side note. Shared by the

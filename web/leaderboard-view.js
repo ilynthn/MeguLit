@@ -85,8 +85,10 @@ const EXTRA={
  en:{eyebrow:'Readers · updated weekly',colRank:'Rank',colReader:'Reader',colTerm:'Term',colWhy:'Why this one',honours:'Ranks 4 – 10',rest:'Ranks 11 – 50',myRank:'My rank',myPage:'My profile',circleTitle:'Read together this week',circleSub:'{n} readers in resonance',featureTitle:'The most-read work',featureSub:'Read by {n} readers · all time',wordTitle:'Most looked-up word this week',wordSub:'Looked up by {n} readers · click to look it up',meTag:'You',dAnki:'Anki words',dGrammar:'Grammar practice',dKana:'Kana practice',dPractice:'Other practice',dTime:'Study time',dTotal:'Total',signIn:'Sign up / sign in',follow:'Following',followSub:'People you follow and kindred readers',changeAvatar:'Change picture',editProfile:'Edit profile',uploading:'Uploading and checking…'}
 };
 const words=locale=>{const c=chartWords(locale);return {...leaderboardWords(locale),...(EXTRA[locale]||EXTRA.zh),forum:forumWords(locale).forum,gal:c.gal,ln:c.ln,otome:c.otome};};
-function segmented(name,items,current,w){return `<div class="lb-seg" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
-function underline(name,items,current,w){return `<div class="lb-tabs" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
+/* 2026-12-16 the category switch and the second-level rows are the shared sub-navigation (subtabs.css .mg-subnav), the period switch stays a segmented pill */
+const NAV_CLASS={tab:' mg-subnav-track',category:' mg-subnav-track is-minor',period:' mg-subnav-track is-minor'};
+function segmented(name,items,current,w){return `<div class="lb-seg${NAV_CLASS[name]||''}" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
+function underline(name,items,current,w){return `<div class="lb-tabs mg-subnav-track is-minor" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
 /* E417 the place number on the block: a plain serif numeral with a short rule under it, no wreath (the old SVG wreath
    was round and jagged at small sizes) */
 function laurel(rank){return `<span class="lb-laurel" aria-hidden="true"><b>${rank}</b><i></i></span>`;}
@@ -187,8 +189,8 @@ function joinHTML(data,w,esc){
    1. top row: the 阅读榜 / 每周热词 / 关注 switch, and on the right 我的名次 (only on 阅读榜; the row keeps its height)
    2. sub row: 阅读榜 = metric tabs + period, 每周热词 = category + past weeks, 关注 = a caption
    The body below fades in. */
-function topRow(w,tab,chip=''){return `<div class="lb-toprow">${segmented('tab',['board','hot',...CHART_BOARDS,'follow','forum'],tab,w)}<div class="lb-toprow-end">${chip}</div></div>`;}
-function subRow(inner){return `<div class="lb-subrow">${inner}</div>`;}
+function topRow(w,tab,chip=''){return `<div class="lb-toprow mg-subnav">${segmented('tab',['board','hot',...CHART_BOARDS,'follow','forum'],tab,w)}<div class="lb-toprow-end">${chip}</div></div>`;}
+function subRow(inner){return `<div class="lb-subrow mg-subnav is-minor">${inner}</div>`;}
 function hotControls(hot,w,esc){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><span>${w.pastWeeks}</span><select data-lb-week>${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(fill(w.weekOf,{week:k}))}</option>`).join('')}</select></label>`:'';return `${segmented('category',CATS,view.category,w)}${picker}`;}
 function boardControls(w){return `${underline('metric',METRICS,view.metric,w)}${segmented('period',PERIODS,view.period,w)}`;}
 /* E457 the stage of the home / game detail: blurred cover of the most-read work behind everything, a big outline glyph,

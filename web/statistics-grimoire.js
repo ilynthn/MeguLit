@@ -33,7 +33,7 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
  const {locale,esc}=env,w=M[locale]||M.zh,num=v=>new Intl.NumberFormat(LANG[locale]).format(Math.round(v||0));
  const state={date:selection.date,global:selection.range,ranges:Object.fromEntries(PANELS.map(p=>[p,selection.range])),cache:new Map(),openBooks:false};
  const load=range=>{const key=range+'|'+state.date;if(!state.cache.has(key))state.cache.set(key,api('statistics',{range,date:state.date}).catch(error=>{state.cache.delete(key);throw error;}));return state.cache.get(key);};
- const switcher=panel=>`<span class="stg-rs" role="group" data-panel="${panel}">${RANGES.map(r=>`<button type="button" data-r="${r}" aria-pressed="${state.ranges[panel]===r}">${w[r]}</button>`).join('')}</span>`;
+ const switcher=panel=>`<span class="stg-rs mg-subnav-track is-minor" role="group" data-panel="${panel}">${RANGES.map(r=>`<button type="button" data-r="${r}" aria-pressed="${state.ranges[panel]===r}">${w[r]}</button>`).join('')}</span>`;
  const head=(panel,title,extra='')=>`<div class="stg-head"><h2>${esc(title)}</h2>${switcher(panel)}${extra?`<span class="stg-sub">${extra}</span>`:''}</div>`;
 
  root.innerHTML=`<div class="stg">

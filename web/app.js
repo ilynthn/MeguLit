@@ -1284,7 +1284,7 @@ async function history(token){
    tray hanging from the top bar. Groups by purpose sit 48 apart (24 inside a group), told apart by space alone; tools (回收站, the
    page's own buttons, the tutorial 「?」) gather at the right edge. Buttons stay direct children of .tabs with data-tab. */
 const tabs=(names,{groups=[names],tools=[],extra=''}={})=>{const tab=(k,attrs='')=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}"${attrs}>${text[k]}</button>`;
- return `<div class="tabs subtabs">${groups.map((group,g)=>group.map((k,i)=>tab(k,g&&!i?' data-group-start':'')).join('')).join('')}${tools.map((k,i)=>tab(k,' data-subtab-tool'+(i?'':' data-tools-start'))).join('')}${extra?`<span class="subtabs-extra"${tools.length?'':' data-tools-start'}>${extra}</span>`:''}</div>`;};
+ return `<div class="tabs subtabs mg-subnav"><div class="mg-subnav-track" role="group">${groups.map((group,g)=>group.map((k,i)=>tab(k,g&&!i?' data-group-start':'')).join('')).join('')}</div>${tools.map((k,i)=>tab(k,' data-subtab-tool'+(i?'':' data-tools-start'))).join('')}${extra?`<span class="subtabs-extra"${tools.length?'':' data-tools-start'}>${extra}</span>`:''}</div>`;};
 const LEARNING_GROUPS=[['review','kana','grammar'],['words','sentences','readwords','dictionary'],['growth','statistics']];
 const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth','statistics'];
 const ACCENT_DEFAULTS=['#ad1539','#9d314d','#7b5ba7','#347b91','#398775'];
@@ -1404,7 +1404,7 @@ function dictionary(target){
   /* 2026-11-13 English interface: online lookups use Jisho (English definitions); Chinese keeps MOJi, Japanese the existing MOJi path */
   const onlineSource=locale==='en'?'jisho':'moji';
   let ticket=0,poll=0,lastItems=[],lastOnline=false,lastWeblio=false;
-  target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form"><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
+  target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form" data-select-glass><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
   const account=target.querySelector('#moji-account'),results=target.querySelector('#lookup-results');
   const form=target.querySelector('#lookup-form'),studySelect=document.createElement('select');
   studySelect.name='studyLanguage';
@@ -1632,7 +1632,7 @@ function learningSlot(){
   main.innerHTML=heading(text.learning)+tabs(LEARNING_TABS,{groups:LEARNING_GROUPS,tools:['trash']})+'<div id="learning-content">'+loading()+'</div>';
   main.dataset.page='learning';bindTabs('learning');
  }
- main.querySelectorAll(':scope > .tabs > [data-tab]').forEach(button=>button.classList.toggle('active',button.dataset.tab===subtab));
+ main.querySelectorAll(':scope > .tabs [data-tab]').forEach(button=>button.classList.toggle('active',button.dataset.tab===subtab));
  return main.querySelector('#learning-content');
 }
 let statisticsSelection={range:'month',date:new Date().toLocaleDateString('en-CA')};

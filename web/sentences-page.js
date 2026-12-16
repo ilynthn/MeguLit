@@ -125,7 +125,7 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   ${shelf.length?`<section class="sp-shelf" aria-label="${esc(s.shelf)}"><header class="sp-h"><p class="sp-k">${esc(s.shelf)}</p><p class="sp-sub">${esc(s.shelfSub(shelf.length))}</p></header>
    <div class="sp-books">${shelf.map(book).join('')}</div></section>`:''}
   <section class="sp-all" aria-label="${esc(s.list)}"><header class="sp-h"><p class="sp-k">${esc(s.list)}</p>
-    <div class="sentence-filter sp-filter" role="tablist"></div>
+    <div class="sentence-filter sp-filter mg-subnav-track is-minor" role="tablist"></div>
     <label class="sp-q"><input type="search" autocomplete="off" spellcheck="false" placeholder="${esc(s.search)}" aria-label="${esc(s.search)}" value="${esc(query)}"></label></header>
    <div class="sp-list"></div></section></section>`;
  const root=target.querySelector('.sp'),hero=root.querySelector('.sp-hero'),heroIn=root.querySelector('.sp-hero-in'),cg=root.querySelector('.sp-cg'),heroPol=cg.querySelector('.sp-pol'),cgImg=cg.querySelector('img');

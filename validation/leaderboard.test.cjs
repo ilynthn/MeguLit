@@ -313,7 +313,7 @@ test('E402 every tab draws the same top and sub rows (no jump), the podium keeps
   hot:view.leaderboardHTML({configured:true,joined:true,tab:'hot',hot:{state:'ok',settled:false,awards:[],weeks:[]},local},'zh',esc),follow:view.leaderboardHTML({configured:true,joined:true,tab:'follow',social:{state:'ok',following:[],kindred:[],avatars:{}},local},'zh',esc)};
  for(const [name,html] of Object.entries(pages)){
   assert.ok(html.indexOf('lb-toprow')<html.indexOf('lb-subrow')&&html.indexOf('lb-subrow')<html.indexOf('lb-body'),name+': rows in order');
-  assert.match(html,/class="lb-toprow"><div class="lb-seg" role="group" data-lb-group="tab">/,name+': the tab switch opens the top row');
+  assert.match(html,/class="lb-toprow mg-subnav"><div class="lb-seg mg-subnav-track" role="group" data-lb-group="tab">/,name+': the tab switch opens the top row');
   assert.doesNotMatch(html,/lb-title|<h1/,name+': no page title (the top bar already says 排行榜)');
  }
  assert.match(pages.board,/lb-toprow-end"><button type="button" class="lb-mychip" data-lb-me/,'my rank sits at the right of the top row');

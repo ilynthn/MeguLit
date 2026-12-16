@@ -11,10 +11,10 @@ el.innerHTML=`<div class="wrap">
   </div>
 
   <div class="controls">
-    <div class="seg" id="script" role="group" aria-label="文字">
+    <div class="seg mg-subnav-track is-minor" id="script" role="group" aria-label="文字">
       <button data-v="h" aria-pressed="true">平假名</button><button data-v="k" aria-pressed="false">片假名</button>
     </div>
-    <div class="seg" id="cat" role="group" aria-label="分类">
+    <div class="seg mg-subnav-track is-minor" id="cat" role="group" aria-label="分类">
       <button data-v="seion" aria-pressed="true">清音</button><button data-v="daku" aria-pressed="false">浊音 · 半浊音</button><button data-v="yoon" aria-pressed="false">拗音</button><button data-v="special" aria-pressed="false">特殊音</button>
     </div>
     <label class="switch"><input type="checkbox" id="romaji" checked>罗马音</label>

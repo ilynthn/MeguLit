@@ -58,7 +58,7 @@ el.innerHTML=`<main class="mg-page">
 
  <section class="mg-board">
   <div class="mg-board-grid">
-   <header><span class="mg-seg mg-script-seg" role="radiogroup" aria-label="${t.hira} / ${t.kata}">${SCRIPTS.map(([v,n])=>`<button type="button" role="radio" data-script="${v}" aria-checked="${v==='h'}">${n}</button>`).join('')}</span><span class="mg-seg" role="radiogroup" aria-label="${t.board}">${CAT_NAMES.map((x,i)=>`<button type="button" role="radio" data-set="${i}" aria-checked="${i===0}">${x}</button>`).join('')}</span><span class="mg-legend">${LV.map((t,i)=>`<span><i class="m${i}"></i>${t}</span>`).join('')}<span><i class="m4"></i>${({zh:'当前课',ja:'現在の課',en:'Current'})[KL()]||'当前课'}</span></span></header>
+   <header><span class="mg-seg mg-script-seg mg-subnav-track is-minor" role="radiogroup" aria-label="${t.hira} / ${t.kata}">${SCRIPTS.map(([v,n])=>`<button type="button" role="radio" data-script="${v}" aria-checked="${v==='h'}">${n}</button>`).join('')}</span><span class="mg-seg mg-subnav-track is-minor" role="radiogroup" aria-label="${t.board}">${CAT_NAMES.map((x,i)=>`<button type="button" role="radio" data-set="${i}" aria-checked="${i===0}">${x}</button>`).join('')}</span><span class="mg-legend">${LV.map((t,i)=>`<span><i class="m${i}"></i>${t}</span>`).join('')}<span><i class="m4"></i>${({zh:'当前课',ja:'現在の課',en:'Current'})[KL()]||'当前课'}</span></span></header>
    <div class="mastery" role="grid" aria-label="${t.boardAria}" data-board></div>
    <p class="mg-board-note" data-board-note hidden></p>
   </div>
@@ -70,7 +70,7 @@ el.innerHTML=`<main class="mg-page">
  </section>
 
  <section class="mg-practice" id="practice" aria-label="${t.practice}">
-  <header><span class="mg-tag">${t.renshu}</span><span class="mg-diffs" role="radiogroup" aria-label="${t.diffAria}">${DIFFS.map(([id,t],i)=>`<button type="button" role="radio" aria-checked="${i===0}" class="${i===0?'on':''}" data-diff="${id}">${t}</button>`).join('')}</span><small class="mg-num">最佳达成率 ${bestAcc?D.fmtPct(bestAcc):'—'}</small></header>
+  <header><span class="mg-tag">${t.renshu}</span><span class="mg-diffs mg-subnav-track is-minor" role="radiogroup" aria-label="${t.diffAria}">${DIFFS.map(([id,t],i)=>`<button type="button" role="radio" aria-checked="${i===0}" class="${i===0?'on':''}" data-diff="${id}">${t}</button>`).join('')}</span><small class="mg-num">最佳达成率 ${bestAcc?D.fmtPct(bestAcc):'—'}</small></header>
   <div class="mg-games">${GAMES.map(([id,name,sample,desc],i)=>`<button class="mg-game" data-game="${id}" style="--i:${i}"><span class="mg-sample" lang="ja">${esc(sample)}</span><b>${name}</b><small>${desc}</small></button>`).join('')}</div>
   <button class="mg-link" data-go="games.html">${t.rules}</button>
  </section>
