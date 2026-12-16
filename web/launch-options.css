@@ -1,11 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 顶栏的学习模式开关：和旁边的文字入口同一档，字 + 一枚小开关。开着时字亮、小开关点金；关着时字暗、小开关空心。
+   不用设置页那条红底菱形大开关（店主 12-16：顶栏上太抢眼）。两行顶栏里的字号和位置见 titlebar-rows.css。 */
 .titlebar-end .learning-mode{
- align-self:center;display:inline-flex;align-items:center;flex:none;gap:8px;padding:0 12px;height:32px;margin-right:8px;
- border-radius:16px;border:1px solid var(--mgc-line);background:transparent;color:var(--mgc-ink-2);
- font:500 14px/1 var(--mgc-ui);white-space:nowrap;cursor:pointer;-webkit-app-region:no-drag
+ align-self:center;display:inline-flex;align-items:center;flex:none;gap:8px;padding:0 8px;height:28px;margin-right:8px;
+ border-radius:14px;border:0;background:transparent;color:var(--mgc-ink-2);
+ font:500 14px/1 var(--mgc-ui);white-space:nowrap;cursor:pointer;-webkit-app-region:no-drag;
+ transition:color 160ms ease,background-color 160ms ease
 }
-.titlebar-end .learning-mode:hover{background:var(--mgc-tint)}
+.titlebar-end .learning-mode:hover{background:var(--mgc-tint);color:var(--mgc-ink)}
 .titlebar-end .learning-mode:has(:checked){color:var(--mgc-ink)}
+.titlebar-end .learning-mode:has(:focus-visible){outline:1px solid var(--gold-accent,#edb56e);outline-offset:-1px}
+html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#lm8):not(#lm9) body .titlebar-end .learning-mode input.switch[type=checkbox]{
+ width:24px!important;height:12px!important;border-radius:6px!important;outline:none;
+ background:transparent!important;border:1px solid color-mix(in srgb,currentColor 40%,transparent)!important;
+ &::before{top:2px!important;left:2px!important;width:6px!important;height:6px!important;border-radius:50%!important;transform:none!important;background:color-mix(in srgb,currentColor 60%,transparent)!important}
+ &:checked{background:color-mix(in srgb,var(--gold-accent,#edb56e) 22%,transparent)!important;border-color:color-mix(in srgb,var(--gold-accent,#edb56e) 72%,transparent)!important}
+ &:checked::before{transform:translateX(12px)!important;background:var(--gold-accent,#edb56e)!important;box-shadow:0 0 4px color-mix(in srgb,var(--gold-accent,#edb56e) 60%,transparent)!important}
+}
 .titlebar-end .learning-mode svg{display:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}
 @media(max-width:1300px){
  .titlebar-end .learning-mode svg{display:block}
