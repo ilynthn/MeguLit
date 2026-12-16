@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-16",
+  "text": "1.4.45：新旧版库可预览切换，游戏、小说和漫画一起搜。优化作品详情、下载横幅和书本插图，成长记录移入个人主页。Windows 与 macOS 同版更新",
+  "text_en": "1.4.45: Preview both library layouts, search games and books together, and see progress on your profile. Updated downloads and illustrations for Windows and macOS",
+  "text_ja": "1.4.45：新旧ライブラリの切り替えとゲーム・小説・マンガの一括検索に対応。作品詳細・ダウンロード・挿絵を改善し、成長記録をプロフィールに移しました。Windows・macOS 対応"
+ },
+ {
+  "date": "2026-12-16",
   "text": "1.4.44：修复并新增弹丸论破一、二代和沙耶之歌的原位替换（游戏不再画日文正文，阅读层原位画日文、注音和译文）；学习模式总开关和按作品选学习语言；游戏库和书架合成一个作品库；同时提供 macOS 版。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
   "text_en": "1.4.44: fixes and adds in-place replacement for Danganronpa 1 and 2 and The Song of Saya (the game stops drawing the Japanese; the reader draws Japanese, furigana and translation in place); a learning-mode switch and per-game study language; games and books in one library; macOS builds. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.44：ダンガンロンパ 1・2 と沙耶の唄で原文の位置に置き換え表示を修正・追加（ゲームは本文を描かず、読書レイヤーが日本語・ふりがな・訳文をその場に表示）；学習モードの切り替えと作品ごとの学習言語；ゲームと本を一つのライブラリに統合；macOS 版を提供。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
