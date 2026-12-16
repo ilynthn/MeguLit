@@ -58,12 +58,13 @@ ${compact?'':`<span class="xp-today"><small>${esc(todayLabel)}</small> <b data-x
 ${ctx&&!compact?`<span class="xp-ctx" data-xp-ctx>${esc(ctx)}</span>`:''}${extra}${compact?'':`<button type="button" class="xp-more" data-xp-growth>${esc(w.growth)}</button>`}</div>`;
 }
 /* 2026-12-14 owner (这个学习界面常驻的成长窗口也不该一直这样在哪都挂最上面 非常丑): on the learning tabs the level no longer
-   hangs over every tab as a full-width bar. It sits on the 成长 tab itself, Lv and a hairline to the next level, the numbers
-   in its tooltip; a gain still floats up where it was earned and a new level still gets its moment (applyXp updates it as a bar). */
+   hangs over every tab as a full-width bar. It sits on the 成长 tab itself as Lv, the numbers in its tooltip; a gain still floats
+   up where it was earned and a new level still gets its moment (applyXp updates it as a bar).
+   2026-12-16 (owner: 「这里咋有个红线」): no hairline meter under the Lv any more; a selected tab shows one sign only, its pill. */
 const tabTitle=(s,l,el,f,w)=>`Lv.${s.level} ${el?elementName(el,l)+' · ':''}${rankTitle(s.level,l,el)} · ${s.locked?classWords(l).due:`${f.format(s.into||0)} / ${f.format(s.need||0)} ${w.xp}`} · ${w.today} +${f.format(s.today||0)}`;
 export function xpTabHTML(s,{locale='zh',esc=plain}={}){
- if(!s||!(s.level>0))return '';const w=xpWords(locale),f=nf(locale),l=lang(locale),el=SCHOOLS[s.element]?s.element:'',pct=s.locked?100:Math.max(0,Math.min(100,(s.into||0)/(s.need||1)*100));
- return `<span class="xp-tab" data-xp-bar data-xp-tab data-section="" title="${esc(tabTitle(s,l,el,f,w))}"><b>Lv.<span data-xp-level>${s.level}</span></b><i class="xp-tab-meter" aria-hidden="true"><i data-xp-fill style="--p:${pct.toFixed(1)}%"></i></i></span>`;
+ if(!s||!(s.level>0))return '';const w=xpWords(locale),f=nf(locale),l=lang(locale),el=SCHOOLS[s.element]?s.element:'';
+ return `<span class="xp-tab" data-xp-bar data-xp-tab data-section="" title="${esc(tabTitle(s,l,el,f,w))}"><b>Lv.<span data-xp-level>${s.level}</span></b></span>`;
 }
 /* fetch and draw the bar into a holder element; returns the state */
 export async function mountXpBar(holder,{api,locale,esc,section='',extra='',compact=false}={}){
@@ -151,10 +152,10 @@ export function growthHTML(g,{locale='zh',esc=plain,datetime=null}={}){
  const max=Math.max(1,...(g.days||[]).map(d=>d.xp));
  const when=at=>datetime?datetime(at*1000):new Date(at*1000).toLocaleDateString();
  const rules=g.rules?t.rows(g.rules):[];
- return `<section class="xp-growth"><header class="xp-growth-head"><h2>${esc(t.title)}</h2>${summary?`<p>${esc(summary)}</p>`:''}<p>${esc(t.lead)}</p></header>
+ return `<section class="xp-growth"><header class="xp-growth-head" aria-label="${esc(t.title)}">${summary?`<p>${esc(summary)}</p>`:''}<p>${esc(t.lead)}</p></header>
 <div class="xp-growth-grid"><section class="xp-card"><h3>${esc(t.today)} <b>+${f.format(g.today||0)}</b></h3>${list(g.todayRows||[])}</section>
 <section class="xp-card"><h3>${esc(t.week)} <b>+${f.format((g.weekRows||[]).reduce((n,r)=>n+r.n,0))}</b></h3>${list(g.weekRows||[])}</section>
-<section class="xp-card xp-days"><h3>${esc(t.days)}</h3><div class="xp-spark" role="img" aria-label="${esc(t.days)}">${(g.days||[]).map(d=>`<i style="--h:${(d.xp/max*100).toFixed(1)}%" title="${esc(d.day)} · +${f.format(d.xp)}"></i>`).join('')}</div></section>
+<section class="xp-card xp-days"><h3>${esc(t.days)}</h3><div class="xp-spark" role="img" aria-label="${esc(t.days)}">${(g.days||[]).map(d=>`<span class="xp-day" title="${esc(d.day)} · +${f.format(d.xp)}"><b>${d.xp?f.format(d.xp):''}</b><i style="--h:${(d.xp/max*100).toFixed(1)}%"></i><small>${esc(String(d.day).split('-').slice(-2).map(Number).join('/'))}</small></span>`).join('')}</div></section>
 <section class="xp-card"><h3>${esc(t.ups)}</h3>${(g.levelUps||[]).length?`<ol class="xp-ups">${g.levelUps.map(u=>`<li><b>Lv.${u.level}</b><span>${esc(rankTitle(u.level,l,SCHOOLS[g.element]?g.element:''))}</span><small>${esc(when(u.at))}</small></li>`).join('')}</ol>`:`<p class="xp-none">${esc(t.noUps)}</p>`}</section></div>
 <section class="xp-card xp-how"><h3>${esc(t.how)}</h3><table><thead><tr><th></th><th>${esc(locale==='en'?'XP':w0(l))}</th><th>${esc(t.per)}</th></tr></thead><tbody>${rules.map(([a,b,c])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td><td>${esc(c==='once'?t.once:typeof c==='number'?f.format(c):c)}</td></tr>`).join('')}</tbody></table></section></section>`;
 }

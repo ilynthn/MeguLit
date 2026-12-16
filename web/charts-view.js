@@ -23,7 +23,7 @@ const nf=locale=>new Intl.NumberFormat(locale==='zh'?'zh-CN':locale==='ja'?'ja-J
 const day=v=>{const t=Date.parse(v||'');return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';};
 /* 原名（中文名）: the Chinese name in full-width brackets after the original, only when it differs */
 export function workName(x){const t=String(x?.title||''),z=String(x?.zh||'');return z&&z!==t?`${t}（${z}）`:t;}
-export function sourceSwitch(board,current,esc){const list=CHART_SOURCES[board]||[];return `<div class="lb-seg" role="group" data-lb-group="source">${list.map(id=>`<button type="button" data-lb-source="${id}" aria-pressed="${id===current}">${esc(SOURCE_LINKS[id].name)}</button>`).join('')}</div>`;}
+export function sourceSwitch(board,current,esc){const list=CHART_SOURCES[board]||[];return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-lb-group="source">${list.map(id=>`<button type="button" data-lb-source="${id}" aria-pressed="${id===current}">${esc(SOURCE_LINKS[id].name)}</button>`).join('')}</div>`;}
 /* the credit line, its source a link that opens in the browser through the app */
 export function creditHTML(source,locale,esc){const w=chartWords(locale),s=SOURCE_LINKS[source]||SOURCE_LINKS.vndb;const parts=w.credit.split('{src}');return `<p class="lb-charts-credit" data-lb-credit="${esc(source)}">${esc(parts[0])}<button type="button" class="lb-charts-link" data-lb-open="${esc(s.url)}">${esc(s.name)}</button>${esc(parts[1]||'')}</p>`;}
 /* one ranked work as a row: rank, cover, 原名（中文名） with a small line under it, a value and a side note. Shared by the
@@ -47,5 +47,5 @@ export function chartsHTML(data,locale,esc){
  else if(data?.state==='pending')body=`<p class="lb-empty">${w.pending}</p>`;
  else if(data?.state==='not-configured')body=`<p class="lb-empty">${w.notReady}</p>`;
  else body=`<div class="leaderboard-offline"><p>${w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
- return `<section class="lb-card leaderboard-charts" data-lb-board="${board}"><div class="lb-card-head"><h2 class="lb-h2">${w[board+'Title']} <span>· ${esc(SOURCE_LINKS[source].name)}</span></h2>${date&&data?.state==='ok'?`<small>${esc(fill(w.updated,{date}))}</small>`:''}</div>${status}${body}</section>${creditHTML(source,locale,esc)}`;
+ return `<section class="lb-card leaderboard-charts" data-lb-board="${board}">${date&&data?.state==='ok'?`<div class="lb-card-head"><small>${esc(fill(w.updated,{date}))}</small></div>`:''}${status}${body}</section>${creditHTML(source,locale,esc)}`;
 }

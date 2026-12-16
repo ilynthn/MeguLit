@@ -136,14 +136,14 @@ test('复习 → Anki: a deck tree with the mining deck first, one 开始复习,
  await until("__ctrl.calls.some(c=>c.action==='anki_start')",'开始复习');
  assert.equal(await ev("__ctrl.calls.find(c=>c.action==='anki_start').deck"),'eggrolls-JLPT10k-v3::4-N1','开始复习 reviews the deck chosen in the tree');
 
- /* Switching pages must leave a single, visible progress meter on the same tab. */
+ /* Switching pages must leave a single level on the same tab, with no meter line under it (2026-12-16 owner: 这里咋有个红线). */
  for(const [tab,content] of [['grammar','.gm-page [data-album]'],['growth','.xp-growth'],['grammar','.gm-page [data-album]']]){
   await ev(`document.querySelector('#main>.tabs [data-tab="${tab}"]').click()`);
   await until(`!!document.querySelector('#learning-content ${content}')`,tab);
   if(tab==='grammar')assert.equal(await ev("document.querySelector('.gm-page [data-album]').innerText.trim()"),'台词收藏 3');
   assert.equal(await ev("document.querySelectorAll('#main [data-xp-bar]').length"),1,tab);
   const meter=await ev(`(()=>{const badge=document.querySelector('#main>.tabs [data-tab="growth"] [data-xp-tab]');
-   return badge?.querySelector('[data-xp-fill]')?.getBoundingClientRect().width>0 && badge.title;})()`);
+   return !!badge&&!badge.querySelector('[data-xp-fill],.xp-tab-meter')&&badge.title;})()`);
   assert.match(meter,/Lv\.17 .*14 \/ 600 经验 .*今日 \+8/,tab);
   if(tab==='growth')assert.ok((await ev("document.querySelector('.xp-growth-head').innerText")).includes(meter));
  }

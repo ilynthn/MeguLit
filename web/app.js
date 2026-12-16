@@ -286,7 +286,9 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
 async function changeLearningMode(enabled){
- if(launchInFlight)return;
+ /* only a game that is really starting holds the switch; the launch picker is modal and, once closed, its choice ends a task
+    later (the close event), so a press in that gap must still count (2026-12-16) */
+ if(gameStarting)return;
  try{
   if(route==='settings')await flushSettings();
   model.launchDefaults=await api('learning_mode',{enabled});
@@ -438,7 +440,7 @@ function attachGameActions(main){
   main.querySelectorAll('[data-edit]').forEach(button=>button.addEventListener('click',()=>editGame(button.dataset.edit)));
   main.querySelectorAll('[data-launch]').forEach(button=>button.addEventListener('click',()=>startGame(button.dataset.launch,button)));
 }
-let launchInFlight=false,pendingHomeGame='';
+let launchInFlight=false,gameStarting=false,pendingHomeGame='';
 const playHomeMotion=createHomeMotion({frame:()=>document.querySelector('.app-frame'),reduced:()=>matchMedia('(prefers-reduced-motion:reduce)').matches});
 /* 2026-11-13 launch plate (user pick F1): while a launch runs the button says so and its foot line sweeps */
 const LAUNCHING={zh:'启动中…',ja:'起動中…',en:'Starting…'};
@@ -469,7 +471,7 @@ async function startGame(id,button,force=false,retryChoice=null){
  }
  if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
- launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
+ gameStarting=true;launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
  let started=false,failed=false;
  try{
   if(choice.mode==='learn'){
@@ -505,7 +507,7 @@ async function startGame(id,button,force=false,retryChoice=null){
    choose.onclick=()=>{dialog.close();japaneseRestore({id,title:model.games.find(game=>game.id===id)?.title,onChanged:async()=>{model=await api('home');renderRoute();}});};
    dialog.querySelector('.dialog-actions').append(choose);
   }
- }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}}
+ }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}gameStarting=false;}
 }
 
 const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
@@ -1281,7 +1283,7 @@ async function history(token){
    tray hanging from the top bar. Groups by purpose sit 48 apart (24 inside a group), told apart by space alone; tools (回收站, the
    page's own buttons, the tutorial 「?」) gather at the right edge. Buttons stay direct children of .tabs with data-tab. */
 const tabs=(names,{groups=[names],tools=[],extra=''}={})=>{const tab=(k,attrs='')=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}"${attrs}>${text[k]}</button>`;
- return `<div class="tabs subtabs">${groups.map((group,g)=>group.map((k,i)=>tab(k,g&&!i?' data-group-start':'')).join('')).join('')}${tools.map((k,i)=>tab(k,' data-subtab-tool'+(i?'':' data-tools-start'))).join('')}${extra?`<span class="subtabs-extra"${tools.length?'':' data-tools-start'}>${extra}</span>`:''}</div>`;};
+ return `<div class="tabs subtabs mg-subnav"><div class="mg-subnav-track" role="group">${groups.map((group,g)=>group.map((k,i)=>tab(k,g&&!i?' data-group-start':'')).join('')).join('')}</div>${tools.map((k,i)=>tab(k,' data-subtab-tool'+(i?'':' data-tools-start'))).join('')}${extra?`<span class="subtabs-extra"${tools.length?'':' data-tools-start'}>${extra}</span>`:''}</div>`;};
 const LEARNING_GROUPS=[['review','kana','grammar'],['words','sentences','readwords','dictionary'],['growth','statistics']];
 const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth','statistics'];
 const ACCENT_DEFAULTS=['#ad1539','#9d314d','#7b5ba7','#347b91','#398775'];
@@ -1401,7 +1403,7 @@ function dictionary(target){
   /* 2026-11-13 English interface: online lookups use Jisho (English definitions); Chinese keeps MOJi, Japanese the existing MOJi path */
   const onlineSource=locale==='en'?'jisho':'moji';
   let ticket=0,poll=0,lastItems=[],lastOnline=false,lastWeblio=false;
-  target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form"><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
+  target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form" data-select-glass><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
   const account=target.querySelector('#moji-account'),results=target.querySelector('#lookup-results');
   const form=target.querySelector('#lookup-form'),studySelect=document.createElement('select');
   studySelect.name='studyLanguage';
@@ -1629,7 +1631,7 @@ function learningSlot(){
   main.innerHTML=heading(text.learning)+tabs(LEARNING_TABS,{groups:LEARNING_GROUPS,tools:['trash']})+'<div id="learning-content">'+loading()+'</div>';
   main.dataset.page='learning';bindTabs('learning');
  }
- main.querySelectorAll(':scope > .tabs > [data-tab]').forEach(button=>button.classList.toggle('active',button.dataset.tab===subtab));
+ main.querySelectorAll(':scope > .tabs [data-tab]').forEach(button=>button.classList.toggle('active',button.dataset.tab===subtab));
  return main.querySelector('#learning-content');
 }
 let statisticsSelection={range:'month',date:new Date().toLocaleDateString('en-CA')};

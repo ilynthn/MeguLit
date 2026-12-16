@@ -113,7 +113,7 @@ function renderCfg(){
    <ul class="score">${SCORE[D.id].map(s=>`<li>${s}</li>`).join("")}</ul>
    <div class="label">选项</div>
    <div class="opts">
-     ${P.kata?`<span class="check" style="cursor:default">这个难度固定平片混出</span>`:`<div class="seg" id="scr">${[["h","平假名"],["k","片假名"],["m","混合"]].map(([v,n])=>`<button data-v="${v}" aria-pressed="${script===v}">${n}</button>`).join("")}</div>`}
+     ${P.kata?`<span class="check" style="cursor:default">这个难度固定平片混出</span>`:`<div class="seg mg-subnav-track is-minor" id="scr">${[["h","平假名"],["k","片假名"],["m","混合"]].map(([v,n])=>`<button data-v="${v}" aria-pressed="${script===v}">${n}</button>`).join("")}</div>`}
      <label class="check"><input type="checkbox" id="opt-speak" ${(speak===null?d<2:speak)?"checked":""}> 答完播放发音</label>
      <label class="check"${WEAK.length?"":' style="opacity:.55"'}><input type="checkbox" id="opt-weak" ${onlyWeak&&WEAK.length?"checked":""}${WEAK.length?"":" disabled"}> 只练薄弱假名${WEAK.length?`（${WEAK.length} 个）`:"（近 7 天无错题）"}</label>
    </div>

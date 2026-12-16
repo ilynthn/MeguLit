@@ -248,7 +248,7 @@ export function stageOrder(level,goal){const pts=pointsOf(level),G={...GROUPS,..
 export function nextAfter(prog,point,level,goal){const {order}=stageOrder(level,goal);return nextPoint(prog,order.filter(p=>p.group===point.group))||nextPoint(prog,order);}
 export function listHTML(data,opts){const {locale,esc,level='N5',userLevel=null}=opts;
  const w=grammarMessages[locale]||grammarMessages.zh,prog=data?.progress||{},pts=pointsOf(level),comp=level==='N5'&&data?.completion||completion(prog,pts);
- const levels=`<div class="gm-levels" role="tablist">${LEVELS.map(l=>`<button type="button" role="tab" class="gm-level${l===level?' active':''}" data-level="${l}" aria-selected="${l===level}">${l}</button>`).join('')}</div>`;
+ const levels=`<div class="gm-levels mg-subnav-track is-minor" role="tablist">${LEVELS.map(l=>`<button type="button" role="tab" class="gm-level${l===level?' active':''}" data-level="${l}" aria-selected="${l===level}">${l}</button>`).join('')}</div>`;
  const hud=`<header class="gm-hud"><span class="gm-tag"><i></i>megulit · grammar lab</span>${levels}<span class="gm-hud-stats${data?.progress?'':' wait'}"><span><b>${String(comp.learned).padStart(2,'0')}</b>/${pts.length} ${esc(w.done)}</span><span><b>${comp.accuracy==null?'—':pct(comp.accuracy)}</b>${esc(w.accuracy)}</span><span><b>${data?.real||0}</b>${esc(w.real)}</span></span></header>`;
  if(!pts.length)return `${hud}<section class="gm-soon"><p>${esc(w.soon)}</p></section>`;
  const overview=`<button type="button" class="gm-overview" data-map><span class="gm-overview-kicker">${esc(w.map)}</span>${sentenceHTML(scenesOf(data)[0],esc,{mini:true})}<span class="gm-cap">${esc(locale==='zh'?'一句你读过的台词，拆成九种零件——点开，一块一块戳着玩 →':w.mapLead)}</span></button>`;
