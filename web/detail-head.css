@@ -507,9 +507,11 @@ html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :
 .lm-detail .dh-notes:not(:empty) { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 8px 0 0; align-items: center; }
 .lm-detail .dh-notes > .dh-guide { flex-basis: 100%; }
 .lm-detail .dh-notes:not(:empty) { padding:0 0 12px; }
-.lm-detail .dh-notes > [data-xp-work] { margin-left: auto; }
+.lm-detail .dh-notes:not(:has(> :not([hidden]):not(:empty))) { display:none; }
+.lm-detail .dh-notes > [data-xp-work] { display:none; }
+html body .lm-detail .work-meta > [data-xp-work] { margin:0!important; }
 .lm-detail .dh-grid > :is(.dh-tags,.dh-stats) { display: none; }
-.lm-detail .work-meta { display:grid; gap: 16px; padding: 16px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb,var(--lm-side-bg) 68%,transparent); }
+.lm-detail .work-meta { display:grid; gap: 16px; min-width:0; align-content:start; }
 .lm-detail .work-meta .dh-tags { grid-area:auto; display:flex; flex-wrap:wrap; gap: 8px; padding:0; }
 .lm-detail .work-meta .dh-stats { grid-area:auto; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:0; padding:0; gap:16px; }
 .lm-detail .work-meta .dh-stats dd { font:600 17px/24px var(--nav-sans); }
@@ -526,13 +528,21 @@ html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :
   font:500 14px/20px var(--nav-sans)!important; letter-spacing:0; text-align:center; justify-content:center;
 }
 .main .lm-detail .detail-tabs.detail-tabs[role="tablist"] > button:is(:hover,[aria-selected="true"]) { background:color-mix(in srgb,currentColor 8%,transparent)!important; }
-.lm-detail .detail-overview:not([hidden]) { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap: 24px; align-items:start; }
+.lm-detail .detail-overview:not([hidden]) { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap: 32px; align-items:start; }
 .lm-detail .detail-overview > .detail-main { grid-column:1 / span 8; min-width:0; }
 .lm-detail .detail-overview > .detail-aside { grid-column:9 / -1; min-width:0; padding-top:0; gap:16px; }
 .lm-detail .detail-aside > .work-meta { order:-1; }
 .lm-detail .work-meta > .dh-tags { order:1; border-top:1px solid var(--mgc-line-soft); padding-top:12px; }
-.lm-detail .detail-main > .panel { padding: 16px 20px !important; }
-.lm-detail .detail-main .panel-title { font:600 17px/24px var(--nav-sans); }
+/* Keep the library backdrop continuous across the selector, copy and facts. */
+.lm-is-detail > .lm-side { box-shadow:none; background:linear-gradient(90deg,rgba(15,11,13,.24),transparent); }
+.lm-is-detail > .lm-main { --lm-margin:24px; }
+html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail .detail-overview :is(.detail-main,.detail-aside) > :is(.panel,.dev-card,.detail-technical,.first-player) {
+  border:0!important; border-radius:0!important; background:none!important; box-shadow:none!important;
+  backdrop-filter:none!important; padding:0!important;
+}
+.lm-detail .detail-main { display:grid; gap:32px; }
+.lm-detail .detail-main > * { min-width:0; }
+.main .lm-detail .detail-overview .detail-main .panel-title { font:600 17px/24px var(--nav-sans)!important; }
 .lm-detail .game-synopsis { font:400 14px/24px var(--nav-sans); }
 @container (max-width: 768px) {
   .lm-detail .dh-grid.dh-grid > .dh-bar { gap: 8px 12px; }

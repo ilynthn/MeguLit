@@ -224,5 +224,14 @@ test('the shared head: name, one action bar and the numbers fit every page width
   assert.equal(await page.evaluate(()=>document.querySelectorAll('main .tut-help').length),0,'no tutorial 「?」 in the game page head');
   await assertMemoriesScrollbars(page);
   await assertDetailTheme(page);
+  const panes=await page.evaluate(()=>{
+    const main=document.querySelector('main');
+    main.innerHTML='<div class="lm-detail"><div class="game-detail-content"><div class="detail-overview"><div class="detail-main"><section class="panel synopsis-panel">简介</section></div><aside class="detail-aside"><section class="work-meta">统计</section></aside></div></div></div>';
+    return [...main.querySelectorAll('.synopsis-panel,.work-meta')].map(el=>{
+      const s=getComputedStyle(el);
+      return [s.backgroundImage,s.boxShadow,s.paddingLeft];
+    });
+  });
+  assert.deepEqual(panes,[['none','none','0px'],['none','none','0px']],'库内简介和阅读统计共用背景，无卡片边框和额外缩进');
  }finally{await browser.close();console.log('Detail layout headless browser closed: '+browser.pid);}
 });

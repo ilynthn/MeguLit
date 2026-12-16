@@ -327,6 +327,8 @@ export function placeWorkPanel(root, overview, records, story) {
       panel.append(button);
       return value;
     };
+    const experience = root.querySelector('[data-xp-work]');
+    if (experience) panel.append(experience);
     const location = root.querySelector('.nv-file-row');
     if (location) panel.append(location);
     const sessions = link('sessions'), words = link('words');
