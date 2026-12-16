@@ -20,7 +20,7 @@ import {workTags} from './library-filters.js';
 import {mountEngineOptions} from './game-engine-options.js';
 import {mountLaunchMenu,mountLaunchSettings} from './launch-options.js';
 import {openEngineCard,engineWikiWords} from './engine-wiki.js';
-import {detailHeadHTML,detailStickyHTML,detailTabsHTML,bindDetailHead} from './detail-head.js';
+import {placeWorkPanel,detailHeadHTML,detailStickyHTML,detailTabsHTML,bindDetailHead} from './detail-head.js';
 import {activityHTML,mountActivity} from './detail-activity.js';
 /* the work's Chinese title for the line under its name: a name with Han characters and no kana, other than the title */
 const chineseNameOf=(names,title)=>(Array.isArray(names)?names:[]).map(name=>String(name||'').trim()).find(name=>name&&name!==title&&/\p{Script=Han}/u.test(name)&&!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name))||'';
@@ -190,6 +190,17 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
    target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));return;}
   if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource(),available:synopsisAvailable()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside">${technicalHTML(layers)}<button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
    target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');target.querySelector('[data-engine-card]')?.addEventListener('click',()=>openEngineCard({api,locale,esc,engine:game.engine}));const aside=target.querySelector('.detail-aside');
+   placeWorkPanel(main,target.querySelector('.detail-overview'),data,async strip=>{
+    const listing=await api('story_list',{gameId:id,locale});
+    if(!strip.isConnected||listing?.status!=='ready')return;
+    const items=listing.groups.filter(g=>g.state==='done'&&!g.adult).map(g=>g.items?.[0]).filter(item=>item&&!item.adult).slice(0,3);
+    for(const item of items){
+     if(!strip.isConnected)return;
+     const image=await api('story_image',{gameId:id,id:item.id,revision:listing.revision});
+     if(image?.status!=='ready'||image.adult||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image.src))continue;
+     const img=new Image();img.alt='';img.src=image.src;strip.append(img);
+    }
+   });
    mountEngineOptions({host:aside,api,id,locale,esc,toast,isCurrent});
    unmount=mountSynopsis();bindReception(target,{api,id,locale,esc,value:data.reception,openFirst:['egs','vndb','steam','twodfan','bangumi']});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
    target.querySelector('[data-forum]').onclick=()=>onForum?.(game);target.querySelector('[data-diag]').onclick=()=>openDiagnostics({api,id,locale,esc,toast}).catch(()=>{

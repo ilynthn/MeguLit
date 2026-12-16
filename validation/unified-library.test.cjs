@@ -72,6 +72,7 @@ async function openLibrary(t) {
   }
   const service = startService(root), real = service.call;
   service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
+    : request?.action === 'novel_detail' ? Promise.resolve({book:BOOKS[0],chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
     : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
     /* 主框的在线搜索（search-all.js）由测试代答，不联网：SearchGal 回一个站，已接入的下载站没有结果 */
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
@@ -162,4 +163,23 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   /* 详情组件不认的条目（game-b）照旧打开作品页 */
   await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-game=\"game-b\"]').click();1");
   await until("window.__megulitRoute().route==='game'", '不认的条目打开作品页');
+});
+
+test('库里从游戏切换到书和返回时，左栏常驻，操作行与资料分开', {skip:!hasEdge,timeout:120000}, async t=>{
+  const {edge,until}=await openLibrary(t);
+  await edge.evaluate("localStorage.setItem('megulit-library-view','manage');window.__megulitTest.navigate('library');1");
+  await until("document.querySelectorAll('.lm-side .lm-item').length===4",'书与游戏就绪');
+  const click = selector=>edge.evaluate("document.querySelector("+JSON.stringify(selector)+").click();1");
+  const check = async type=>{
+    await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='"+type+"' && !!document.querySelector('.lm-side .is-current')",type);
+    assert.ok(await edge.evaluate(`(()=>{const r=q=>document.querySelector(q).getBoundingClientRect();return r('.lm-side').right<=r('.dh').left+1&&r('.dh-bar').top>=r('.dh-landscape').bottom-1&&r('.dh-landscape').width>r('.dh-landscape').height*2&&r('.lm-main').width>=r('.dh-bar').width&&r('.dh-primary-group').width>0})()`));
+  };
+  await click('.lm-side [data-open-game=game-a]');
+  await check('game');
+  await click('.lm-side [data-open-book=novel-aaaaaaaaaaaaaaaa]');
+  await check('book');
+  await click('[data-nav-step="-1"]');
+  await check('game');
+  await click('[data-nav-step="1"]');
+  await check('book');
 });

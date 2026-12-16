@@ -13,6 +13,45 @@
    so the same head fits the unified library's right pane. Pages pass their own markup for the slots and keep their own
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
+import {libraryArt,positionCover} from './library-art.js';
+// A shared, independently scrolling detail pane. Keep the original cover controls accessible.
+function libraryLandscape(head, api, kind, id, cover) {
+  const grid = head.querySelector('.dh-grid');
+  if (!grid || !head.closest('.lm-detail')) return;
+  const landscape = document.createElement('div');
+  landscape.className = 'dh-landscape';
+  landscape.setAttribute('aria-hidden','true');
+  grid.prepend(landscape);
+  let active = true;
+  const paint = async (src, logo, wide) => {
+    if (!src) return;
+    const img = new Image();
+    img.alt = '';
+    img.src = src;
+    try { await img.decode(); } catch { return; }
+    if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
+    if (!wide || img.naturalWidth < img.naturalHeight) {
+      await positionCover(img, landscape.clientWidth, landscape.clientHeight);
+      if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
+    }
+    landscape.replaceChildren(img);
+    if (wide && img.naturalWidth > img.naturalHeight) grid.classList.add('dh-wide');
+    if (logo) {
+      const mark = new Image();
+      mark.alt = '';
+      mark.src = logo;
+      try { await mark.decode(); } catch { return; }
+      if (!active) return;
+      mark.className = 'dh-logo';
+      landscape.append(mark);
+      grid.classList.add('dh-branded');
+    }
+  };
+  paint(cover, '', false);
+  if (kind === 'game') libraryArt(api)(id,'lead').then(a => paint(a?.src,a?.logo,true));
+  return () => { active = false; };
+}
+
 const WORDS = {
   zh: { favorite: '收藏', unfavorite: '取消收藏', settings: '设置', info: '作品资料', top: '回到顶部', more: '其他启动方式', favoriteFailed: '收藏没能保存，再试一次' },
   ja: { favorite: 'お気に入り', unfavorite: 'お気に入りから外す', settings: '設定', info: '作品情報', top: 'トップへ戻る', more: 'ほかの起動方法', favoriteFailed: 'お気に入りを保存できませんでした。もう一度お試しください' },
@@ -126,6 +165,8 @@ export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sti
   const words = detailHeadWords(locale);
   const scroller = scrollerOf(head);
   const cleanups = [];
+  const disposeLandscape = libraryLandscape(head, api, kind, id, glow);
+  if (disposeLandscape) cleanups.push(disposeLandscape);
   const on = (target, type, handler, options) => { target.addEventListener(type, handler, options); cleanups.push(() => target.removeEventListener(type, handler, options)); };
 
   /* menus: one open at a time, placed under whatever opened them (the bar's own toggle or the compact bar's) */
@@ -254,4 +295,50 @@ const glowModule = () => import('./grimoire.js');
 export function paintDetailGlow(cover) {
   if (!cover) return;
   void glowModule().then(module => module.paintGlow(cover)).catch(() => {});
+}
+
+// Move the live statistics (including updates from enrichment) as one unit across tab renders.
+const panels = new WeakMap();
+export function placeWorkPanel(root, overview, records, story) {
+  const head = root.querySelector('.dh');
+  if (!head?.closest('.lm-detail')) return;
+  let panel = panels.get(head);
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.className = 'work-meta';
+    panels.set(head,panel);
+    for (const node of head.querySelectorAll('.dh-stats,.dh-tags')) panel.append(node);
+    const link = tab => {
+      const original = root.querySelector('[data-detail-tab="'+tab+'"],[data-nv-tab="'+tab+'"]');
+      if (!original) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'work-link';
+      const name = document.createElement('strong');
+      name.textContent = original.textContent;
+      const value = document.createElement('span');
+      button.append(name,value);
+      button.onclick = () => original.click();
+      panel.append(button);
+      return value;
+    };
+    const sessions = link('sessions'), words = link('words');
+    Promise.resolve().then(()=>typeof records === 'function' ? records() : records).then(data => {
+      const start = data?.sessions?.[0]?.started_at;
+      if (sessions && start) sessions.textContent = new Date(start*1000).toLocaleDateString();
+      if (words) words.textContent = (data?.words || []).slice(0,4).map(x => x.spelling).filter(Boolean).join(' · ');
+    }).catch(() => {});
+    if (story) {
+      const strip = link('memories');
+      if (strip) story(strip).catch(() => {});
+    }
+  }
+  let aside = overview.querySelector('.detail-aside');
+  if (!aside) {
+    aside = document.createElement('aside');
+    aside.className = 'detail-aside';
+    overview.classList.remove('is-single');
+    overview.append(aside);
+  }
+  aside.prepend(panel);
 }
