@@ -5,7 +5,7 @@
    with its replies, and the new-post form. A post can name a work; the game detail page opens this tab filtered to that
    work (这部作品的讨论). Data: bridge forum_* (services/forum.cjs → relay/src/forum.js). */
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
-import {mountEmailLogin} from './account-ui.js';
+import {openLoginDialog} from './account-ui.js';
 import {trayHTML,mountTray,galleryHTML,bindGallery,pictureWords} from './forum-pictures.js';
 
 const W={
@@ -44,7 +44,16 @@ const W={
   MODERATION_ADULT:'Rejected by the check: looks like adult content',MODERATION_ABUSE:'Rejected by the check: looks abusive',MODERATION_SPAM:'Rejected by the check: looks like advertising',THREAD_FULL:'This thread is full',NOT_FOUND:'This post does not exist or was deleted',FORBIDDEN:'You can only delete your own posts'}
 };
 export const TAGS=['question','hook','guide','share','other'];
-export const forumWords=locale=>W[locale]||W.zh;
+/* 2026-12-16 redesign: the list's reply column, the 楼主 mark, the one-line sign-in prompts and the compose sidebar */
+const FX={
+ zh:{repliesShort:'回复',lastActive:'{t}有新回复',op:'楼主',signIn:'登录',signInToReply:'登录后才能回复。没登录也能看所有帖子',mineEmpty:'你还没有发过帖子',asideTitle:'发帖须知',
+  help_question:'卡在哪一步、看到什么报错、试过哪些办法，写得越具体越快有人能帮上忙',help_hook:'想让 MeguLit 支持的游戏：写清游戏原名、发行版本（Steam、零售、汉化）和引擎',help_guide:'整理好的步骤和经验，配上截图更容易看懂',help_share:'截图、读后感、学日语的方法，都可以分享',help_other:'随便聊聊，和大家打个招呼'},
+ ja:{repliesShort:'返信',lastActive:'{t}に返信',op:'投稿者',signIn:'ログイン',signInToReply:'返信するにはログインしてください。ログインしなくても読めます',mineEmpty:'まだ投稿していません',asideTitle:'投稿の前に',
+  help_question:'どこで止まったか、出たエラー、試したことを具体的に書くと、早く答えてもらえます',help_hook:'MeguLit に対応してほしいゲーム：正式なタイトル、版（Steam・パッケージ・翻訳版）、エンジンを書いてください',help_guide:'まとめた手順や経験を。スクリーンショットがあると分かりやすくなります',help_share:'スクリーンショット、感想、日本語の勉強法など何でもどうぞ',help_other:'気軽におしゃべりしましょう'},
+ en:{repliesShort:'replies',lastActive:'last reply {t}',op:'OP',signIn:'Sign in',signInToReply:'Sign in to reply. Everything here can be read without signing in',mineEmpty:'You have not posted yet',asideTitle:'Before you post',
+  help_question:'Say where you got stuck, the error you saw and what you tried; the more precise, the sooner someone can help',help_hook:'A game you want MeguLit to support: give its original title, the release (Steam, retail, fan translation) and the engine',help_guide:'Steps and lessons you have worked out; screenshots make them easier to follow',help_share:'Screenshots, impressions, ways you study Japanese, anything',help_other:'Just chat and say hello'}
+};
+export const forumWords=locale=>({...(W[locale]||W.zh),...(FX[locale]||FX.zh)});
 const fill=(t,v)=>t.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
 /* the filter survives tab switches; the game detail page sets it before opening the tab */
 let filter={tag:'',game:'',engine:'',mine:false},screen={name:'list',id:''};
@@ -72,40 +81,58 @@ function panel(el){if(!el)return null;const r=el.getBoundingClientRect(),cs=getC
  g.setAttribute('aria-hidden','true');return {g,r};}
 function rise(els,delay=0){[...els].filter(Boolean).forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:320,delay:delay+Math.min(i,8)*35,easing:EASE,fill:'backwards'}));}
 const parts=(card,thread)=>card?{card,title:card.querySelector(thread?'.forum-title':'.forum-row-title'),who:card.querySelector(thread?':scope>.forum-row-meta>:first-child':'.forum-row-meta>:first-child')}:null;
+/* 2026-12-16 社区 redesign, element by element (research.md):
+   - sub row: the categories only (Discord forum tags); 我的帖子 and 发帖 are the tab's tools at the right of the top row
+     (Discord / Steam put New Post above the list); signed out, both open the login dialog instead of a form in the page;
+   - list: one glass panel of rows (Steam discussions density): category chip + title, one preview line, author · time ·
+     work / engine chips · pictures, and on the right the reply count over the last reply time (Steam / Discourse);
+   - thread: the post as an article (title 22, body at a reading measure), replies with the avatar in its own column and a
+     楼主 mark on the author's replies (Bangumi / Bilibili), the reply box at the end; signed out, one line and a 登录 button;
+   - compose: the form on the left, the category's purpose and the rules beside it while writing (Discord shows the
+     guidelines next to the tags), the adaptation request gets its own body template (GitHub issue forms). */
 export function forumSubRow(locale,esc){
  const w=forumWords(locale),chips=[filter.game?['game',fill(w.gameFilter,{v:esc(filter.game)})]:null,filter.engine?['engine',fill(w.engineFilter,{v:esc(filter.engine)})]:null].filter(Boolean);
  return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-forum-tags>${['',...TAGS].map(t=>`<button type="button" data-forum-tag="${t}" aria-pressed="${filter.tag===t&&!filter.mine}">${t?w[t]:w.all}</button>`).join('')}</div>
-  <div class="forum-subrow-end"><small class="forum-sub-note">${w.sub}</small>${chips.map(([k,label])=>`<button type="button" class="forum-filter" data-forum-clear="${k}" title="${w.clear}">${label}<span aria-hidden="true">×</span></button>`).join('')}<button type="button" class="leaderboard-leave" data-forum-mine aria-pressed="${filter.mine}">${w.mine}</button><button type="button" class="primary forum-new" data-forum-new>${w.newPost}</button></div>`;
+  <div class="forum-subrow-end">${chips.map(([k,label])=>`<button type="button" class="forum-filter" data-forum-clear="${k}" title="${w.clear}">${label}<span aria-hidden="true">×</span></button>`).join('')}</div>`;
 }
+/* the tab's tools, at the right of the top row */
+export function forumTools(locale){const w=forumWords(locale);return `<button type="button" class="secondary forum-mine" data-forum-mine aria-pressed="${filter.mine}">${w.mine}</button><button type="button" class="primary forum-new" data-forum-new>${w.newPost}</button>`;}
 function author(a,ctx){return ctx.person(a,`${ctx.avatarHTML(a,ctx.images,ctx.esc)}<span class="leaderboard-name">${ctx.esc(a.name)}</span>`);}
+const PIC='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-5 4 4 2-2 3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+const chipsOf=(p,esc)=>`${p.game?`<button type="button" class="forum-meta-chip" data-forum-game="${esc(p.game)}" lang="ja">${esc(p.game)}</button>`:''}${p.engine?`<button type="button" class="forum-meta-chip" data-forum-engine="${esc(p.engine)}">${esc(p.engine)}</button>`:''}`;
 function listHTML(data,ctx,append=false){
  const {w,esc,locale}=ctx;
- const rows=data.posts.map(p=>`<li class="forum-row"><button type="button" class="forum-open" data-forum-open="${esc(p.id)}"><span class="forum-row-head">${tagChip(p.tag,w)}<strong class="forum-row-title">${esc(p.title)}</strong></span><span class="forum-row-excerpt">${esc(p.excerpt)}</span></button>
-  <div class="forum-row-meta">${author(p.author,ctx)}<span>· ${esc(when(p.created,locale))}</span>${p.game?`<button type="button" class="forum-meta-chip" data-forum-game="${esc(p.game)}">${esc(p.game)}</button>`:''}${p.engine?`<button type="button" class="forum-meta-chip" data-forum-engine="${esc(p.engine)}">${esc(p.engine)}</button>`:''}${p.pictures?`<span class="forum-row-pics" aria-label="${p.pictures}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-5 4 4 2-2 3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>${p.pictures}</span>`:''}<span class="forum-row-count">${esc(fill(w.replies,{n:p.replies}))}</span></div></li>`).join('');
+ const rows=data.posts.map(p=>{const active=p.replies>0&&p.active&&p.active!==p.created?fill(w.lastActive,{t:when(p.active,locale)}):'';
+  return `<li class="forum-row cm-thread is-${esc(p.tag)}"><button type="button" class="forum-open" data-forum-open="${esc(p.id)}"><span class="forum-row-head">${tagChip(p.tag,w)}<strong class="forum-row-title">${esc(p.title)}</strong></span><span class="forum-row-excerpt">${esc(p.excerpt)}</span></button>
+  <div class="forum-row-meta">${author(p.author,ctx)}<span class="cm-meta-time">${esc(when(p.created,locale))}</span>${chipsOf(p,esc)}${p.pictures?`<span class="forum-row-pics" title="${p.pictures}">${PIC}${p.pictures}</span>`:''}</div>
+  <div class="cm-thread-stat${p.replies?'':' is-zero'}"><strong>${p.replies}</strong><small>${w.repliesShort}</small>${active?`<small class="cm-thread-active">${esc(active)}</small>`:''}</div></li>`;}).join('');
  if(append)return rows;
- const empty=!data.posts.length?ctx.emptyState('empty',w.empty,w.emptyHint):'';
- return `<section class="lb-card forum-list">${empty}<ol class="forum-rows">${rows}</ol>${data.more?`<button type="button" class="leaderboard-leave forum-more" data-forum-more>${w.more}</button>`:''}</section>`;
+ const empty=!data.posts.length?`<div class="cm-forum-empty">${ctx.emptyState('empty',filter.mine?w.mineEmpty:w.empty,filter.mine?'':w.emptyHint)}</div>`:'';
+ return `<section class="forum-list cm-forum">${empty}${data.posts.length?`<ol class="forum-rows">${rows}</ol>`:''}${data.more?`<button type="button" class="secondary forum-more" data-forum-more>${w.more}</button>`:''}</section>`;
 }
-function writeBox(signedIn,inner,w){return signedIn?inner:`<div class="forum-login"><h3 class="lb-h2">${w.loginTitle}</h3><p class="lb-note">${w.loginText}</p><div data-forum-login></div></div>`;}
+/* signed out: one line and the button that opens the login dialog, never the whole form in the page */
+function writeBox(signedIn,inner,w,line){return signedIn?inner:`<div class="cm-signin-row forum-login"><p>${line||w.loginText}</p><button type="button" class="primary" data-forum-signin>${w.signIn}</button></div>`;}
 function threadHTML(data,ctx){
  const {w,esc,locale}=ctx,p=data.post;data.pictures=data.pictures||{};
- const del=(id,reply='')=>`<button type="button" class="forum-delete" data-forum-delete="${esc(id)}" data-reply="${esc(reply)}">${w.del}</button>`;
- const replies=data.replies.map(r=>r.deleted?`<li class="forum-reply is-deleted"><p class="lb-note">${w.replyDeleted}</p></li>`:`<li class="forum-reply"><div class="forum-row-meta">${author(r.author,ctx)}<span>· ${esc(when(r.created,locale))}</span>${r.author.mine?del(p.id,r.id):''}</div><div class="forum-text">${paragraphs(r.body,esc)}</div>${galleryHTML(r.images,data.pictures,locale)}</li>`).join('');
+ const del=(id,reply='')=>`<button type="button" class="text-button forum-delete" data-forum-delete="${esc(id)}" data-reply="${esc(reply)}">${w.del}</button>`;
+ const op=a=>a?.pid&&a.pid===p.author?.pid?`<span class="cm-op">${w.op}</span>`:'';
+ const replies=data.replies.map(r=>r.deleted?`<li class="forum-reply is-deleted"><p class="cm-deleted">${w.replyDeleted}</p></li>`:`<li class="forum-reply"><div class="forum-row-meta">${author(r.author,ctx)}${op(r.author)}<span class="cm-meta-time">${esc(when(r.created,locale))}</span>${r.author.mine?del(p.id,r.id):''}</div><div class="forum-text">${paragraphs(r.body,esc)}</div>${galleryHTML(r.images,data.pictures,locale)}</li>`).join('');
  return `<button type="button" class="text-button forum-back" data-forum-back><span aria-hidden="true">←</span> ${w.back}</button>
-  <article class="lb-card forum-thread"><div class="forum-row-head">${tagChip(p.tag,w)}${p.game?`<button type="button" class="forum-meta-chip" data-forum-game="${esc(p.game)}">${esc(p.game)}</button>`:''}${p.engine?`<button type="button" class="forum-meta-chip" data-forum-engine="${esc(p.engine)}">${esc(p.engine)}</button>`:''}</div>
-  <h1 class="forum-title">${esc(p.title)}</h1><div class="forum-row-meta">${author(p.author,ctx)}<span>· ${esc(when(p.created,locale))}</span>${p.author.mine?del(p.id):''}</div><div class="forum-text">${paragraphs(p.body,esc)}</div>${galleryHTML(p.images,data.pictures,locale)}</article>
-  <section class="lb-card forum-replies"><div class="lb-card-head"><h2 class="lb-h2">${w.reply} <span>· ${p.replies}</span></h2></div>${replies?`<ol class="forum-reply-list">${replies}</ol>`:`<p class="lb-note">${w.noReplies}</p>`}
-  ${writeBox(data.signedIn,`<div class="forum-compose"><textarea data-forum-reply-body maxlength="2000" rows="4" placeholder="${w.replyHint}"></textarea>${trayHTML(locale)}<p class="leaderboard-error" data-forum-error hidden></p><div class="forum-actions"><small class="lb-note">${w.rules}</small><button type="button" class="primary" data-forum-send>${w.send}</button></div></div>`,w)}</section>`;
+  <article class="forum-thread cm-post"><div class="forum-row-head">${tagChip(p.tag,w)}${chipsOf(p,esc)}</div>
+  <h1 class="forum-title">${esc(p.title)}</h1><div class="forum-row-meta">${author(p.author,ctx)}<span class="cm-meta-time">${esc(when(p.created,locale))}</span>${p.author.mine?del(p.id):''}</div><div class="forum-text">${paragraphs(p.body,esc)}</div>${galleryHTML(p.images,data.pictures,locale)}</article>
+  <section class="forum-replies cm-replies">${replies?`<p class="cm-eyebrow">${esc(fill(w.replies,{n:p.replies}))}</p><ol class="forum-reply-list">${replies}</ol>`:`<p class="cm-quiet">${w.noReplies}</p>`}
+  ${writeBox(data.signedIn,`<div class="forum-compose"><textarea data-forum-reply-body maxlength="2000" rows="4" placeholder="${w.replyHint}"></textarea>${trayHTML(locale)}<p class="leaderboard-error" data-forum-error hidden></p><div class="forum-actions"><small class="cm-quiet">${w.rules}</small><button type="button" class="primary" data-forum-send>${w.send}</button></div></div>`,w,w.signInToReply)}</section>`;
 }
 function composeHTML(signedIn,ctx){
- const {w,esc}=ctx;
- return `<button type="button" class="text-button forum-back" data-forum-back><span aria-hidden="true">←</span> ${w.back}</button><section class="lb-card forum-form"><div class="lb-card-head"><h2 class="lb-h2">${w.newPost}</h2></div>${writeBox(signedIn,`
-  <div class="forum-field"><span>${w.tag}</span><div class="lb-seg mg-subnav-track is-minor" role="group">${TAGS.map((t,i)=>`<button type="button" data-forum-pick="${t}" aria-pressed="${(filter.tag||'question')===t}">${w[t]}</button>`).join('')}</div></div>
+ const {w,esc}=ctx,tag=filter.tag||'question';
+ const form=`<div class="cm-compose-form"><div class="forum-field"><span>${w.tag}</span><div class="lb-seg mg-subnav-track is-minor" role="group">${TAGS.map(t=>`<button type="button" data-forum-pick="${t}" aria-pressed="${tag===t}">${w[t]}</button>`).join('')}</div></div>
   <label class="leaderboard-field forum-field"><span>${w.title}</span><input type="text" data-forum-title maxlength="60" placeholder="${w.titleHint}" autocomplete="off"></label>
-  <label class="leaderboard-field forum-field"><span>${w.body}</span><textarea data-forum-body maxlength="4000" rows="9" placeholder="${(filter.tag||'question')==='hook'?w.hookBodyHint:w.bodyHint}"></textarea></label>${trayHTML(ctx.locale)}
+  <label class="leaderboard-field forum-field"><span>${w.body}</span><textarea data-forum-body maxlength="4000" rows="10" placeholder="${tag==='hook'?w.hookBodyHint:w.bodyHint}"></textarea></label>${trayHTML(ctx.locale)}
   <div class="forum-field-row"><label class="leaderboard-field forum-field"><span>${w.game}</span><input type="text" data-forum-game-input maxlength="120" value="${esc(filter.game)}" placeholder="${w.gameHint}" autocomplete="off"></label>
   <label class="leaderboard-field forum-field"><span>${w.engine}</span><input type="text" data-forum-engine-input maxlength="24" value="${esc(filter.engine)}" placeholder="${w.engineHint}" autocomplete="off" spellcheck="false"></label></div>
-  <p class="leaderboard-error" data-forum-error hidden></p><div class="forum-actions"><small class="lb-note">${w.rules}</small><button type="button" class="secondary" data-forum-back>${w.cancel}</button><button type="button" class="primary" data-forum-publish>${w.publish}</button></div>`,w)}</section>`;
+  <p class="leaderboard-error" data-forum-error hidden></p><div class="forum-actions"><button type="button" class="secondary" data-forum-back>${w.cancel}</button><button type="button" class="primary" data-forum-publish>${w.publish}</button></div></div>
+  <aside class="cm-compose-aside"><p class="cm-eyebrow">${w.asideTitle}</p><p class="cm-aside-tag" data-forum-tag-help>${w['help_'+tag]}</p><p class="cm-quiet">${w.rules}</p></aside>`;
+ return `<button type="button" class="text-button forum-back" data-forum-back><span aria-hidden="true">←</span> ${w.back}</button><section class="forum-form cm-compose">${writeBox(signedIn,form,w)}</section>`;
 }
 
 /* page: the .leaderboard-page element; its .lb-subrow and .lb-body are ours while the tab is open */
@@ -141,7 +168,7 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
     const done=()=>gp.g.remove();flying.push(done);a.onfinish=done;}
    else{gt?.g.remove();gw?.g.remove();}return;}
   if(n.kind==='reply'){rise([body.querySelector('.forum-reply:last-child')]);return;}
-  if(n.kind==='tab'){rise([body.querySelector('.forum-list .lb-card-head'),...body.querySelectorAll('.forum-row,.lb-empty,.forum-more')]);return;}
+  if(n.kind==='tab'){rise(body.querySelectorAll('.forum-row,.lb-empty-state,.forum-more'));return;}
   rise(body.children);};
  const busy=on=>body.classList.toggle('is-loading',on);
  const showError=(error)=>{const box=body.querySelector('[data-forum-error]');if(box){box.textContent=errorText(error,locale);box.hidden=false;}else toast(errorText(error,locale));};
@@ -149,10 +176,15 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
  const paintSub=()=>{sub.innerHTML=forumSubRow(locale,esc);
   sub.querySelectorAll('[data-forum-tag]').forEach(b=>b.onclick=()=>{filter.tag=b.dataset.forumTag;filter.mine=false;go('list');});
   sub.querySelectorAll('[data-forum-clear]').forEach(b=>b.onclick=()=>{filter[b.dataset.forumClear]='';go('list');});
-  sub.querySelector('[data-forum-mine]').onclick=async()=>{if(!filter.mine){let signedIn=true;try{signedIn=(await api('forum_status')).signedIn!==false;}catch{}if(!isCurrent())return;if(!signedIn){go('login');return;}}filter.mine=!filter.mine;go('list');};
-  sub.querySelector('[data-forum-new]').onclick=()=>go('compose');};
+  /* 我的帖子 and 发帖 sit at the right of the top row; signed out they open the login dialog (account-ui.js) */
+  const tools=page.querySelector('.lb-toprow-end');if(tools){tools.innerHTML=forumTools(locale);
+   tools.querySelector('[data-forum-mine]').onclick=()=>{if(filter.mine){filter.mine=false;go('list');return;}needLogin(()=>{filter.mine=true;go('list');});};
+   tools.querySelector('[data-forum-new]').onclick=()=>needLogin(()=>go('compose'));}};
+ /* forum_status is a local check of the saved sign-in (services/forum.cjs); an error lets the click through and the relay answers UNAUTHORIZED */
+ const signedIn=async()=>{try{return (await api('forum_status')).signedIn!==false;}catch{return true;}};
+ const needLogin=async next=>{if(await signedIn()){next();return;}openLoginDialog({api,locale,esc,toast,onDone:()=>{if(isCurrent())next();}});};
  const go=(name,id='',kind)=>{const prev=screen;nav={kind:kind||(name==='thread'&&prev.name==='list'?'open':name==='list'&&prev.name==='thread'?'back':name==='list'&&prev.name==='list'?'tab':'enter'),id:name==='list'?prev.id:id};screen={name,id};paintSub();show();};
- const login=()=>{const box=body.querySelector('[data-forum-login]');if(box)mountEmailLogin(box,{api,locale,esc,toast,onDone:()=>{if(!isCurrent())return;if(screen.name==='login'){filter.mine=true;go('list');}else show();}});};
+ const login=()=>{body.querySelectorAll('[data-forum-signin]').forEach(b=>b.onclick=()=>openLoginDialog({api,locale,esc,toast,onDone:()=>{if(isCurrent())show();}}));};
  const common=()=>{
   body.querySelectorAll('[data-forum-open]').forEach(b=>b.onclick=()=>go('thread',b.dataset.forumOpen));
   body.querySelectorAll('[data-forum-game]').forEach(b=>b.onclick=()=>{filter.game=b.dataset.forumGame;filter.mine=false;go('list');});
@@ -191,7 +223,7 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
  };
  const bindCompose=()=>{
   let tag=filter.tag||'question';
-  body.querySelectorAll('[data-forum-pick]').forEach(b=>b.onclick=()=>{tag=b.dataset.forumPick;const ta=body.querySelector('[data-forum-body]');if(ta)ta.placeholder=tag==='hook'?w.hookBodyHint:w.bodyHint;body.querySelectorAll('[data-forum-pick]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});
+  body.querySelectorAll('[data-forum-pick]').forEach(b=>b.onclick=()=>{tag=b.dataset.forumPick;const ta=body.querySelector('[data-forum-body]');if(ta)ta.placeholder=tag==='hook'?w.hookBodyHint:w.bodyHint;const help=body.querySelector('[data-forum-tag-help]');if(help)help.textContent=w['help_'+tag];body.querySelectorAll('[data-forum-pick]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});
   const publish=body.querySelector('[data-forum-publish]');if(!publish)return;const tray=mountTray(body.querySelector('.forum-form'),{api,locale,toast,esc});
   publish.onclick=async()=>{const val=s=>body.querySelector(s).value,box=body.querySelector('[data-forum-error]');box.hidden=true;
    const title=val('[data-forum-title]').trim(),text=val('[data-forum-body]');

@@ -141,16 +141,18 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.deepEqual(JSON.parse(await ev(UNDERLINES)),[],'社区 tabs and filters: no line under the selected one');
  assert.equal(await ev("document.querySelectorAll('.leaderboard-page .lb-mychip,.leaderboard-page [data-lb-me]').length"),0,'no 我的主页 / 注册 · 登录 chip: the top bar has 个人主页');
 
- /* 交流 signed out: the note sits in the row of 我的帖子 / 发帖, and both buttons lead to the sign-in instead of a standing chip */
+ /* 交流 signed out: 我的帖子 / 发帖 sit at the right of the tab row and both open the sign-in popup instead of a standing chip
+    (the full check of every tab is community-page.test.cjs) */
  await ev("document.querySelector('[data-lb-tab=\"forum\"]').click()");
- await until("!!document.querySelector('.forum-subrow-end [data-forum-mine]')",'the 交流 row');
- const row=JSON.parse(await ev(`JSON.stringify((()=>{const n=document.querySelector('.forum-subrow-end .forum-sub-note'),m=document.querySelector('[data-forum-mine]');return {note:n?.textContent.trim()||'',sameRow:!!n&&Math.abs(n.getBoundingClientRect().top+n.getBoundingClientRect().height/2-(m.getBoundingClientRect().top+m.getBoundingClientRect().height/2))<8,heading:[...document.querySelectorAll('.lb-body h2')].map(h=>h.textContent.trim())};})())`));
- assert.ok(row.note&&row.sameRow,'the 交流 note is on the row of the buttons: '+JSON.stringify(row));
+ await until("!!document.querySelector('.lb-toprow-end [data-forum-mine]')",'the 交流 row');
+ const row=JSON.parse(await ev(`JSON.stringify((()=>{const m=document.querySelector('[data-forum-mine]').getBoundingClientRect(),t=document.querySelector('.lb-toprow [data-lb-group="tab"]').getBoundingClientRect(),dy=Math.round(m.top+m.height/2-(t.top+t.height/2));return {dy,sameRow:Math.abs(dy)<8,heading:[...document.querySelectorAll('.lb-body :is(h1,h2,h3)')].map(h=>h.textContent.trim())};})())`));
+ assert.ok(row.sameRow,'我的帖子 / 发帖 are on the row of the tabs: '+JSON.stringify(row));
  assert.ok(!row.heading.some(h=>/^交流/.test(h)),'no 交流 heading under the 交流 tab: '+JSON.stringify(row));
- await ev("document.querySelector('[data-forum-mine]').click()");
- await until("!!document.querySelector('.lb-body [data-forum-login] input')",'我的帖子 signed out opens the sign-in');
- await ev("document.querySelector('[data-forum-new]').click()");
- await until("!!document.querySelector('.lb-body .forum-form [data-forum-login] input')",'发帖 signed out opens the sign-in');
+ for(const b of ['[data-forum-mine]','[data-forum-new]']){
+  await ev(`document.querySelector('${b}').click()`);
+  await until("!!document.querySelector('dialog.mg-login-dialog[open] [data-login-email]')",b+' signed out opens the sign-in');
+  await ev("document.querySelector('dialog.mg-login-dialog').close(),1");
+ }
 });
 
 test('every tab row and segmented switch in 学习 and 社区 uses the shared component',()=>{

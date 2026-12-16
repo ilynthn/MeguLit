@@ -42,14 +42,19 @@ const recentLine=(list,w,locale,esc)=>list.length?list.map(g=>`<span>${esc(g.tit
 import {emptyState} from './leaderboard-view.js';
 import {bannerHTML,figuresHTML,favoritesHTML,gamesHTML,fillCovers} from './profile-card.js';
 import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
-export function socialHTML(state,locale,esc,avatarHTML){
- const w=socialWords(locale);
- if(!state||state.state==='login')return `<section class="lb-card">${emptyState('people',w.loginFirst)}<div class="lb-empty-action"><button type="button" class="primary" data-lb-profile>${w.toProfile}</button></div></section>`;
- if(state.state!=='ok')return `<section class="lb-card"><p class="lb-note">${w.offline}</p><button type="button" class="primary" data-lb-retry>↻</button></section>`;
+/* 2026-12-16 关注, element by element: signed out, one line and 登录 (the login dialog, never 去个人主页: the top bar has
+   个人主页) above this week's readers as people to open (Strava / AniList suggest people before you follow anyone);
+   signed in, who you follow as rows with what they read lately (AniList activity), 同好 as equal cards with 关注. */
+const SX={zh:{signIn:'登录',suggestTitle:'本周在读的读者',followingCount:'已关注 {n} 人'},ja:{signIn:'ログイン',suggestTitle:'今週読んでいる読者',followingCount:'フォロー中 {n} 人'},en:{signIn:'Sign in',suggestTitle:'Reading this week',followingCount:'Following {n}'}};
+export function socialHTML(state,locale,esc,avatarHTML,suggest=null){
+ const w={...socialWords(locale),...(SX[locale]||SX.zh)},level=p=>p.level>0?`<small class="cm-person-level">Lv.${esc(p.level)}</small>`:'';
+ if(!state||state.state==='login'){const img=suggest?.avatars||{},people=suggest?.entries||[];
+  return `<section class="cm-invite"><p class="cm-invite-text">${w.loginFirst}</p><button type="button" class="primary" data-lb-signin>${w.signIn}</button></section>${people.length?`<p class="cm-eyebrow">${w.suggestTitle}</p><ul class="cm-people">${people.map(p=>`<li class="cm-person">${personButton(p,`${avatarHTML(p,img,esc)}<span class="cm-person-name"><span class="leaderboard-name">${esc(p.name)}</span>${level(p)}</span>`,esc)}</li>`).join('')}</ul>`:''}`;}
+ if(state.state!=='ok')return `<div class="leaderboard-offline"><p>${w.offline}</p><button type="button" class="secondary" data-lb-retry>↻</button></div>`;
  const img=state.avatars||{},who=p=>personButton(p,`${avatarHTML(p,img,esc)}<span class="leaderboard-name">${esc(p.name)}</span>`,esc);
- const following=state.following.length?`<ul class="lb-people">${state.following.map(p=>`<li>${who(p)}<div class="lb-people-recent">${p.public?recentLine(p.recent,w,locale,esc):`<span class="is-muted">${w.privateFollowed}</span>`}</div>${p.pid?`<button type="button" class="leaderboard-leave" data-lb-follow="${esc(p.pid)}" data-on="">${w.unfollow}</button>`:''}</li>`).join('')}</ul>`:emptyState('people',w.followingEmptyTitle,w.followingEmpty);
- const kindred=state.kindred.length?`<ul class="lb-people">${state.kindred.map(p=>`<li>${who(p)}<div class="lb-people-recent"><span>${esc(fill(w.both,{titles:p.shared.join(locale==='en'?', ':'、')}))}</span></div>${p.following?`<span class="lb-chip">${w.following}</span>`:`<button type="button" class="lb-follow-button" data-lb-follow="${esc(p.pid)}" data-on="1">${w.follow}</button>`}</li>`).join('')}</ul>`:emptyState('empty',w.kindredEmptyTitle,w.kindredEmpty);
- return `<section class="lb-card"><div class="lb-card-head"><h2 class="lb-h2">${w.followingTitle} <span>· ${state.following.length}</span></h2></div>${following}</section><section class="lb-card"><div class="lb-card-head"><h2 class="lb-h2">${w.kindred}</h2></div><p class="lb-card-sub">${w.kindredHint}</p>${kindred}</section>`;
+ const following=state.following.length?`<ul class="lb-people cm-follow-list">${state.following.map(p=>`<li>${who(p)}<div class="lb-people-recent">${p.public?recentLine(p.recent,w,locale,esc):`<span class="is-muted">${w.privateFollowed}</span>`}</div>${p.pid?`<button type="button" class="secondary leaderboard-leave" data-lb-follow="${esc(p.pid)}" data-on="">${w.unfollow}</button>`:''}</li>`).join('')}</ul>`:emptyState('people',w.followingEmptyTitle,w.followingEmpty);
+ const kindred=state.kindred.length?`<ul class="lb-people cm-people">${state.kindred.map(p=>`<li class="cm-person">${who(p)}<div class="lb-people-recent"><span>${esc(fill(w.both,{titles:p.shared.join(locale==='en'?', ':'、')}))}</span></div>${p.following?`<span class="lb-chip">${w.following}</span>`:`<button type="button" class="secondary lb-follow-button" data-lb-follow="${esc(p.pid)}" data-on="1">${w.follow}</button>`}</li>`).join('')}</ul>`:emptyState('empty',w.kindredEmptyTitle,w.kindredEmpty);
+ return `<section class="cm-social"><p class="cm-eyebrow">${esc(fill(w.followingCount,{n:state.following.length}))}</p>${following}</section><section class="cm-social"><p class="cm-eyebrow">${w.kindred} <span>· ${w.kindredHint}</span></p>${kindred}</section>`;
 }
 /* draws a reader's card into host (the 个人主页 page, read-only); person = {pid,name,avatar,me} from the clicked row,
    images = data URLs already on the page. 1.4.32 the same Discord-style card as your own profile (profile-card.js):

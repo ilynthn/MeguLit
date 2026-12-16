@@ -1,0 +1,312 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 社区 (route leaderboard), 2026-12-16 redesign. Owner: 「学习和社区都去学习学习全面重做」「把最好的设计都拿过来然后我们来融合成
+   属于我们的风格」. Each element comes from the product that does it best (H:\MeguLit-Work\community-redesign-1216\research.md
+   on the maintainer's PC; the PR lists them), drawn in the library's language: the warm dark glass of the study card
+   (study-pages.css --sp-card), type steps 12 / 14 / 17 / 22 (30 once per page for the one hero figure), a 4px unit,
+   the glass buttons of buttons.css and the moving glow of the home (grimoire.js paintGlow, fed the cover of the
+   most-read work). Secondary text is --mgc-ink-2 (4.5:1 on the glass). Groups are split by space, not by rules; a list
+   inside one panel keeps a hairline between rows (Steam discussions, Bangumi ranks).
+   The tab rows are subtabs.css (.mg-subnav). One root with 17 id-weights, the same as study-pages.css, loaded after it;
+   leaderboard.css keeps the parts this sheet does not draw (avatars, the profile card, the light box). */
+html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body{
+
+/* ================= frame ================= */
+& .leaderboard-page{--cm-card:var(--sp-card);--cm-line:var(--sp-card-line);--cm-row-line:var(--sp-row-line);--cm-hover:var(--sp-row-hover);--cm-blur:var(--sp-card-blur);--lb-ink-3:var(--mgc-ink-2)}
+/* the two tab rows sit 12 apart, like 学习's; the period switch and the tab's tools keep to the right edge */
+& .leaderboard-page>.mg-subnav.is-minor{margin:-12px 0 0!important}
+& .leaderboard-page>.mg-subnav>:is([data-lb-group=period],.lb-week,.cm-subrow-note){margin-left:auto!important}
+& .leaderboard-page>.mg-subnav>.lb-toprow-end:empty{display:none}
+& .leaderboard-page>.mg-subnav>.lb-toprow-end>button{height:36px!important;min-height:36px!important;padding:0 16px!important;font-size:var(--fs-body)!important;line-height:1!important}
+& .leaderboard-page .lb-subrow-caption{margin:0!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& .leaderboard-page .cm-subrow-note{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;white-space:nowrap}
+& .leaderboard-page>.lb-body{margin-top:24px}
+& .leaderboard-page :is(.cm-board,.cm-trend,.cm-charts,.cm-forum,.cm-social,.cm-compose){margin:0;padding:0;border:0;background:none;box-shadow:none}
+/* a small label over a group; never a page or card title */
+& .leaderboard-page .cm-eyebrow{margin:0 0 8px!important;color:var(--mgc-ink-2)!important;font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.04em}
+& .leaderboard-page .cm-eyebrow span{font-weight:400}
+& .leaderboard-page :is(.cm-quiet,.cm-footnote,.cm-deleted){margin:0;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& .leaderboard-page .cm-footnote{max-width:72ch;margin-top:24px!important}
+/* one glass panel look for every block that holds content */
+& .leaderboard-page :is(.cm-feature,.cm-reader,.cm-strip,.cm-trend-card,.cm-trend-rows,.cm-trend-index,.cm-chart-top>li>button,.cm-chart-rows,.cm-invite,.cm-person,.cm-follow-list,.cm-forum,.cm-post,.forum-reply-list,.forum-compose,.cm-signin-row,.cm-compose-form,.cm-compose-aside,.cm-notice){
+ box-sizing:border-box;border:1px solid var(--cm-line)!important;border-radius:var(--r-card,12px)!important;background:var(--cm-card)!important;
+ -webkit-backdrop-filter:var(--cm-blur);backdrop-filter:var(--cm-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)!important;clip-path:none!important}
+& .leaderboard-page :is(.cm-trend-rows,.cm-trend-index,.cm-chart-rows,.cm-follow-list,.forum-rows,.forum-reply-list,.cm-readers,.cm-people,.cm-chart-top){margin:0!important;padding:0!important;list-style:none}
+& .leaderboard-page :is(.lb-person,.forum-open,.cm-trend-hit,.cm-trend-row,.cm-trend-mini,.lb-chart-row){appearance:none;margin:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+& .leaderboard-page :is(.lb-person,.forum-open,.cm-trend-hit,.cm-trend-row,.cm-trend-mini,.lb-chart-row):focus-visible{outline:var(--mgc-focus);outline-offset:2px;border-radius:8px}
+& .leaderboard-page .leaderboard-avatar{flex:none}
+& .leaderboard-page .lb-empty-state{padding:48px 24px}
+& .leaderboard-page .leaderboard-offline{display:flex;align-items:center;justify-content:center;gap:16px;padding:48px 24px;color:var(--mgc-ink-2)}
+& .leaderboard-page .leaderboard-offline p{margin:0}
+
+/* ================= 阅读榜 ================= */
+/* everyone's total and the most-read work, side by side (Goodreads challenge / 読書メーター) */
+& .leaderboard-page .cm-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);align-items:end;gap:24px;margin:0 0 24px}
+& .leaderboard-page .cm-hero-sum{min-width:0}
+& .leaderboard-page .cm-hero-num{display:block;color:var(--mgc-ink);font:600 var(--fs-display)/var(--lh-display) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;letter-spacing:.01em}
+& .leaderboard-page .cm-hero-sub{margin:4px 0 0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+& .leaderboard-page .cm-feature{display:flex;align-items:center;gap:16px;min-height:120px;padding:16px!important}
+& .leaderboard-page .cm-feature-cover{flex:none;width:66px;height:88px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent);box-shadow:0 6px 16px -8px rgb(0 0 0 / .6)}
+& .leaderboard-page .cm-feature-cover img{width:100%;height:100%;object-fit:cover;display:block}
+& .leaderboard-page .cm-feature-cover .lb-cover-blank{display:grid;place-items:center;height:100%;color:var(--mgc-ink-2);font:600 var(--fs-title)/1 var(--g-serif,var(--mgc-serif))}
+& .leaderboard-page .cm-feature-text{min-width:0}
+& .leaderboard-page .cm-feature-text .cm-eyebrow{margin:0 0 4px!important}
+& .leaderboard-page .lb-feature-title{margin:0;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .cm-feature-sub{margin:4px 0 0;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-feature-word{display:block;margin:0;padding:0;border:0;background:none;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif));text-decoration:underline 1px color-mix(in srgb,var(--mgc-gold) 60%,transparent);text-underline-offset:6px;cursor:pointer}
+& .leaderboard-page .cm-feature-word:hover{color:var(--mgc-gold)}
+/* readers as equal cards (E419: no podium, no number), each with a share bar against the week's most (Strava) */
+& .leaderboard-page .cm-readers{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:16px}
+& .leaderboard-page .cm-reader{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:start;gap:8px;min-height:144px;padding:16px!important;transition:border-color var(--mgc-t) var(--mgc-ease)}
+& .leaderboard-page .cm-reader:hover{border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important}
+& .leaderboard-page .cm-reader>.lb-person{display:grid;gap:4px;min-width:0}
+& .leaderboard-page .cm-reader-who{display:flex;align-items:center;gap:12px;min-width:0}
+& .leaderboard-page .cm-reader .leaderboard-avatar{width:40px!important;height:40px!important;font-size:var(--fs-sub)!important}
+& .leaderboard-page .cm-reader-name{min-width:0;color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .lb-person:hover .cm-reader-name{color:var(--mgc-gold)}
+& .leaderboard-page .cm-reader .lb-rank-tag{display:block;padding-left:52px;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;background:none!important;border:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .cm-reader-value{align-self:end;padding-left:52px;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;white-space:nowrap}
+& .leaderboard-page .cm-reader-bar{align-self:end;position:relative;height:4px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent);overflow:hidden}
+& .leaderboard-page .cm-reader-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:calc(var(--share,0)*100%);min-width:4px;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 55%,transparent),var(--mgc-gold))}
+& .leaderboard-page .cm-reader.is-me{border-color:var(--mgc-btn-line-hot)!important;box-shadow:var(--mgc-btn-shadow-hot),0 12px 32px -16px rgb(0 0 0 / .45)!important}
+& .leaderboard-page .cm-reader.is-me .cm-reader-bar::after{background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-red) 55%,transparent),var(--mgc-red-hi,var(--mgc-red)))}
+& .leaderboard-page .cm-reader .lb-me-tag{position:absolute;top:-8px;left:16px;padding:0 8px;border-radius:999px;background:var(--mgc-red);color:var(--mgc-btn-on-red,#fff);font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-style:normal}
+& .leaderboard-page .cm-reader .leaderboard-report{position:absolute;right:8px;bottom:12px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:999px;background:none;color:var(--mgc-ink-2);opacity:0;transition:opacity var(--mgc-t) var(--mgc-ease)}
+& .leaderboard-page .cm-reader:is(:hover,:focus-within) .leaderboard-report{opacity:1}
+/* 学习: hovering a card shows its parts inside it */
+& .leaderboard-page .cm-reader .lb-gdetail{position:absolute;inset:0;z-index:1;display:none;align-content:center;gap:0 16px;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:16px;border-radius:inherit;background:var(--mgc-plate-2,#1c1517);pointer-events:none}
+& .leaderboard-page .cm-reader[data-lb-detail]:is(:hover,:focus-within) .lb-gdetail{display:grid}
+& .leaderboard-page .cm-reader .lb-gdetail>div{display:flex;justify-content:space-between;gap:8px;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .cm-reader .lb-gdetail dt{color:var(--mgc-ink-2)}
+& .leaderboard-page .cm-reader .lb-gdetail dd{margin:0;color:var(--mgc-ink);font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-reader .lb-gdetail-total dd{font-weight:600}
+/* you, not on the board yet: a card of the same size (Duolingo: finish one lesson to join) */
+& .leaderboard-page .cm-reader.is-invite{grid-template-rows:auto auto 1fr;border-style:dashed!important;background:color-mix(in srgb,var(--mgc-ink) 3%,transparent)!important}
+& .leaderboard-page .cm-reader.is-invite .leaderboard-avatar{width:40px!important;height:40px!important}
+& .leaderboard-page .cm-reader-note{margin:0;padding-left:52px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-reader .cm-join{justify-self:start;align-self:end;margin-left:52px}
+/* 按游戏: back to the games, then the game's name */
+& .leaderboard-page .cm-crumb{display:flex;align-items:baseline;gap:16px;margin:0 0 24px}
+& .leaderboard-page .cm-crumb .leaderboard-game-title{margin:0;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))}
+/* 我的数据: one strip of figures under the board */
+& .leaderboard-page .cm-strip{margin-top:32px!important;padding:16px 24px!important}
+& .leaderboard-page .cm-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:12px 24px;margin:0}
+& .leaderboard-page .cm-figures>div{min-width:0;margin:0;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+& .leaderboard-page .cm-figures dt{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);white-space:nowrap}
+& .leaderboard-page .cm-figures dd{margin:0;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;white-space:nowrap}
+& .leaderboard-page .cm-strip-note{margin:8px 0 0;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .cm-notice{margin:0 0 24px;padding:24px!important}
+& .leaderboard-page .cm-notice-title{margin:0;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))}
+& .leaderboard-page .cm-notice-text{margin:4px 0 0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+
+/* ================= 每周热词 ================= */
+& .leaderboard-page .cm-trend-week{font-variant-numeric:tabular-nums}
+/* the top three: #1 wide, #2 and #3 beside it; a medal rim instead of a podium (Duolingo leagues) */
+& .leaderboard-page .cm-trend-top{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:16px;margin-bottom:32px!important}
+& .leaderboard-page .cm-trend-card{position:relative;display:flex;flex-direction:column;gap:8px;min-height:160px;padding:24px!important;overflow:hidden}
+& .leaderboard-page .cm-trend-card::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--medal,var(--mgc-gold));opacity:.8}
+& .leaderboard-page .cm-trend-card.medal-gold{--medal:var(--mgc-gold)}
+& .leaderboard-page .cm-trend-card.medal-silver{--medal:#c9c3bd}
+& .leaderboard-page .cm-trend-card.medal-bronze{--medal:#c27a4a}
+& .leaderboard-page .cm-trend-hit{display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex:1}
+& .leaderboard-page .cm-trend-rank{color:var(--medal);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-trend-card .cm-trend-term{margin-top:auto;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif));word-break:keep-all;overflow-wrap:anywhere}
+& .leaderboard-page .cm-trend-card[data-rank="1"] .cm-trend-term{font-size:var(--fs-display);line-height:var(--lh-display)}
+& .leaderboard-page .cm-trend-hit:hover .cm-trend-term{color:var(--mgc-gold)}
+& .leaderboard-page .cm-trend-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-trend-card .lb-score{height:auto!important;padding:0!important;border:0!important;background:none!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& .leaderboard-page .lb-candidate{display:inline-flex;align-items:center;height:20px;padding:0 8px!important;border:1px dashed color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important;border-radius:999px!important;background:none!important;color:var(--mgc-ink-2)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important;white-space:nowrap}
+& .leaderboard-page .leaderboard-reason{margin:0;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& .leaderboard-page .leaderboard-ai{display:inline-block;margin-right:8px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--mgc-gold) 16%,transparent);color:var(--mgc-gold);font-weight:600}
+& .leaderboard-page .cm-trend-more{margin-top:32px}
+& .leaderboard-page .cm-trend-more:first-of-type{margin-top:0}
+/* 4–10: rows with a readers bar (Google Trends: share at a glance) */
+& .leaderboard-page .cm-trend-rows>li+li{border-top:1px solid var(--cm-row-line)}
+& .leaderboard-page .cm-trend-row{display:grid;grid-template-columns:32px minmax(120px,1fr) minmax(80px,2fr) minmax(112px,auto) minmax(72px,auto);align-items:center;gap:16px;width:100%;min-height:48px;padding:0 24px!important;border-radius:0!important}
+& .leaderboard-page .cm-trend-rows>li:first-child .cm-trend-row{border-radius:12px 12px 0 0!important}
+& .leaderboard-page .cm-trend-rows>li:last-child .cm-trend-row{border-radius:0 0 12px 12px!important}
+& .leaderboard-page .cm-trend-row:hover{background:var(--cm-hover)}
+& .leaderboard-page .cm-trend-row .leaderboard-rank{color:var(--mgc-ink-2);font:600 var(--fs-body)/1 var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;text-align:right}
+& .leaderboard-page .cm-trend-row .cm-trend-term{color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .cm-trend-row:hover .cm-trend-term{color:var(--mgc-gold)}
+& .leaderboard-page .cm-trend-bar{position:relative;height:4px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent);overflow:hidden}
+& .leaderboard-page .cm-trend-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:calc(var(--share,0)*100%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 45%,transparent),var(--mgc-gold))}
+& .leaderboard-page .cm-trend-row .cm-trend-meta{justify-content:flex-end;white-space:nowrap}
+& .leaderboard-page .cm-trend-rows .leaderboard-reason{padding:0 24px 12px 72px}
+/* 11–50: a compact index in two columns */
+& .leaderboard-page .cm-trend-index{display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,20),auto);grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;padding:8px 24px!important}
+& .leaderboard-page .cm-trend-mini{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:16px;width:100%;min-height:36px}
+& .leaderboard-page .cm-trend-mini .leaderboard-rank{color:var(--mgc-ink-2);font:400 var(--fs-note)/1 var(--mgc-ui);font-variant-numeric:tabular-nums;text-align:right}
+& .leaderboard-page .cm-trend-mini .leaderboard-name{color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .cm-trend-mini:hover .leaderboard-name{color:var(--mgc-gold)}
+& .leaderboard-page .cm-trend-mini small{color:var(--mgc-ink-2);font:400 var(--fs-note)/1 var(--mgc-ui);font-variant-numeric:tabular-nums}
+/* the week picker: the glass pill select of the library filters, dates instead of the week code */
+& .leaderboard-page .lb-week{display:inline-flex;align-items:center;margin:0!important}
+& .leaderboard-page .lb-week select{height:32px!important;padding:0 32px 0 12px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:999px!important;background-color:var(--mgc-btn-fill-quiet)!important;-webkit-backdrop-filter:var(--mgc-btn-blur);backdrop-filter:var(--mgc-btn-blur);box-shadow:none!important;color:var(--mgc-ink)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
+
+/* ================= 作品榜 (Gal / 轻小说 / 乙游) and 阅读榜 · 按游戏 ================= */
+/* the top three as cover cards, the library's grid */
+& .leaderboard-page .cm-chart-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px!important}
+& .leaderboard-page .cm-chart-top>li>button{display:grid;grid-template-columns:96px auto minmax(0,1fr);grid-template-rows:auto 1fr auto;column-gap:16px;align-items:start;width:100%;height:100%;min-height:160px;padding:16px!important;transition:border-color var(--mgc-t) var(--mgc-ease)}
+& .leaderboard-page .cm-chart-top>li>button:hover{border-color:color-mix(in srgb,var(--mgc-ink) 24%,transparent)!important}
+& .leaderboard-page .cm-chart-top .lb-chart-cover{grid-column:1;grid-row:1/4;width:96px;height:128px}
+& .leaderboard-page .cm-chart-top .leaderboard-rank{grid-column:2/4;grid-row:1;color:var(--mgc-gold);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif));text-align:left}
+& .leaderboard-page .cm-chart-top .is-top-2 .leaderboard-rank{color:#c9c3bd}
+& .leaderboard-page .cm-chart-top .is-top-3 .leaderboard-rank{color:#c27a4a}
+& .leaderboard-page .cm-chart-top .lb-chart-name{grid-column:2/4;grid-row:2;align-self:start}
+& .leaderboard-page .cm-chart-top .lb-chart-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
+& .leaderboard-page .cm-chart-top .lb-chart-score{grid-column:2;grid-row:3;align-self:end;font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
+& .leaderboard-page .cm-chart-top .lb-chart-votes{grid-column:3;grid-row:3;align-self:end;padding-bottom:4px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* the rest as rows: rank, cover, both names over year and where it opens, score beside its votes (Bangumi) */
+& .leaderboard-page .cm-chart-rows>li+li{border-top:1px solid var(--cm-row-line)}
+& .leaderboard-page .cm-chart-rows .lb-chart-row{display:grid;grid-template-columns:40px 48px minmax(0,1fr) 72px 128px;align-items:center;gap:16px;width:100%;min-height:80px;padding:8px 24px!important;border-radius:0!important}
+& .leaderboard-page .cm-chart-rows>li:first-child .lb-chart-row{border-radius:12px 12px 0 0!important}
+& .leaderboard-page .cm-chart-rows>li:last-child .lb-chart-row{border-radius:0 0 12px 12px!important}
+& .leaderboard-page .cm-chart-rows .lb-chart-row:hover{background:var(--cm-hover)}
+& .leaderboard-page .cm-chart-rows .leaderboard-rank{color:var(--mgc-ink-2);font:600 var(--fs-sub)/1 var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;text-align:right}
+& .leaderboard-page .cm-chart-rows .lb-chart-cover{width:48px;height:64px}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-cover{display:block;flex:none;overflow:hidden;border-radius:6px;background:color-mix(in srgb,var(--mgc-ink) 8%,transparent);box-shadow:0 4px 12px -6px rgb(0 0 0 / .6)}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-cover img{display:block;width:100%;height:100%;object-fit:cover}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-blank{display:grid;place-items:center;height:100%;color:var(--mgc-ink-2);font:600 var(--fs-sub)/1 var(--g-serif,var(--mgc-serif))}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-name{display:grid;gap:4px;min-width:0}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-title{color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-row:hover .lb-chart-title{color:var(--mgc-gold)}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-name small{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .is-owned .lb-chart-name small{color:var(--mgc-gold)}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .is-owned .lb-chart-name small::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;vertical-align:middle;border-radius:50%;background:var(--mgc-gold)}
+& .leaderboard-page :is(.cm-chart-rows,.cm-chart-top) .lb-chart-score{color:var(--mgc-ink);font:600 var(--fs-sub)/1 var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums;text-align:right}
+& .leaderboard-page .cm-chart-top .lb-chart-score{text-align:left}
+& .leaderboard-page .cm-chart-rows .lb-chart-votes{color:var(--mgc-ink-2);font:400 var(--fs-note)/1 var(--mgc-ui);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+/* 按游戏: the value is the top reader */
+& .leaderboard-page .lb-games .lb-chart-row{grid-template-columns:40px 48px minmax(0,1fr) minmax(160px,auto) 0}
+& .leaderboard-page .lb-games .lb-game-top{display:flex;align-items:center;gap:8px;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);text-align:left}
+& .leaderboard-page .lb-games .lb-game-top .leaderboard-avatar{width:28px!important;height:28px!important}
+& .leaderboard-page .lb-games .lb-game-top small{display:block;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .lb-charts-credit{margin:16px 0 0;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .lb-charts-link{display:inline;margin:0;padding:0;border:0;background:none;color:var(--mgc-ink);font:inherit;text-decoration:underline 1px color-mix(in srgb,var(--mgc-ink) 40%,transparent);text-underline-offset:3px;cursor:pointer}
+& .leaderboard-page .lb-charts-stale{margin:0 0 16px;color:var(--mgc-gold)}
+
+/* ================= 关注 ================= */
+& .leaderboard-page .cm-invite{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:0 0 32px;padding:16px 24px!important}
+& .leaderboard-page .cm-invite-text{margin:0;color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+& .leaderboard-page .cm-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+& .leaderboard-page .cm-person{display:grid;gap:8px;align-content:start;padding:16px!important}
+& .leaderboard-page .cm-person>.lb-person{display:flex;align-items:center;gap:12px;min-width:0}
+& .leaderboard-page .cm-person .leaderboard-avatar{width:40px!important;height:40px!important}
+& .leaderboard-page .cm-person-name{display:grid;min-width:0}
+& .leaderboard-page :is(.cm-person,.cm-follow-list) .leaderboard-name{color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .cm-person-level{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .cm-person .lb-people-recent{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .cm-person :is(.lb-follow-button,.lb-chip){justify-self:start}
+& .leaderboard-page .cm-social+.cm-social{margin-top:32px}
+& .leaderboard-page .cm-follow-list>li{display:grid;grid-template-columns:minmax(160px,240px) minmax(0,1fr) auto;align-items:center;gap:16px;min-height:64px;padding:8px 24px}
+& .leaderboard-page .cm-follow-list>li+li{border-top:1px solid var(--cm-row-line)}
+& .leaderboard-page .cm-follow-list .lb-person{display:flex;align-items:center;gap:12px;min-width:0}
+& .leaderboard-page .cm-follow-list .lb-people-recent{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+& .leaderboard-page .cm-follow-list .lb-people-recent small,& .leaderboard-page .is-muted{color:var(--mgc-ink-2)}
+
+/* ================= 交流 ================= */
+/* the list: one panel, a hairline between posts; the reply count stands at the right over the last reply (Steam) */
+& .leaderboard-page .cm-forum{padding:0!important}
+& .leaderboard-page .cm-thread{display:grid;grid-template-columns:minmax(0,1fr) 128px;grid-template-areas:"main stat" "meta stat";gap:8px 24px;padding:16px 24px;transition:background-color var(--mgc-t) var(--mgc-ease)}
+& .leaderboard-page .cm-thread+.cm-thread{border-top:1px solid var(--cm-row-line)}
+& .leaderboard-page .cm-thread:first-child{border-radius:12px 12px 0 0}
+& .leaderboard-page .cm-thread:last-child{border-radius:0 0 12px 12px}
+& .leaderboard-page .cm-thread:only-child{border-radius:12px}
+& .leaderboard-page .cm-thread:hover{background:var(--cm-hover)}
+& .leaderboard-page .cm-thread>.forum-open{grid-area:main;display:grid;gap:4px;min-width:0}
+& .leaderboard-page .forum-row-head{display:flex;align-items:center;gap:12px;min-width:0}
+& .leaderboard-page .forum-row-title{min-width:0;color:var(--mgc-ink);font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .forum-open:hover .forum-row-title{color:var(--mgc-gold)}
+& .leaderboard-page .forum-row-excerpt{min-width:0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .leaderboard-page .forum-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .cm-thread>.forum-row-meta{grid-area:meta}
+& .leaderboard-page .forum-row-meta .lb-person{display:inline-flex;align-items:center;gap:8px;min-width:0}
+& .leaderboard-page .forum-row-meta .leaderboard-avatar{width:24px!important;height:24px!important;font-size:var(--fs-note)!important}
+& .leaderboard-page .forum-row-meta .leaderboard-name{color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+& .leaderboard-page .forum-row-meta .lb-person:hover .leaderboard-name{color:var(--mgc-gold)}
+& .leaderboard-page .cm-meta-time{color:var(--mgc-ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+& .leaderboard-page .forum-row-pics{display:inline-flex;align-items:center;gap:4px;color:var(--mgc-ink-2)}
+& .leaderboard-page .cm-thread-stat{grid-area:stat;display:grid;align-content:center;justify-items:end;gap:0;text-align:right}
+& .leaderboard-page .cm-thread-stat strong{color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif));font-variant-numeric:tabular-nums}
+& .leaderboard-page .cm-thread-stat.is-zero strong{color:var(--mgc-ink-2);font-weight:400}
+& .leaderboard-page .cm-thread-stat small{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);white-space:nowrap}
+/* the category of a post, and the work / engine chips: small pills; the category keeps one quiet colour each */
+& .leaderboard-page :is(.forum-tag,.forum-meta-chip){display:inline-flex;align-items:center;flex:none;height:24px;margin:0;padding:0 8px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 18%,transparent)!important;border-radius:999px!important;
+ background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;box-shadow:none!important;color:var(--mgc-ink)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.02em!important;white-space:nowrap}
+& .leaderboard-page .forum-meta-chip{cursor:pointer;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+& .leaderboard-page .forum-meta-chip:hover{border-color:color-mix(in srgb,var(--mgc-ink) 36%,transparent)!important}
+& .leaderboard-page .forum-tag.is-question{border-color:color-mix(in srgb,var(--mgc-gold) 50%,transparent)!important;background:color-mix(in srgb,var(--mgc-gold) 14%,transparent)!important}
+& .leaderboard-page .forum-tag.is-hook{border-color:var(--mgc-btn-line-hot)!important;background:color-mix(in srgb,var(--mgc-red) 16%,transparent)!important}
+& .leaderboard-page .forum-tag.is-guide{border-color:color-mix(in srgb,var(--mgc-green,#5f9a7b) 50%,transparent)!important;background:color-mix(in srgb,var(--mgc-green,#5f9a7b) 14%,transparent)!important}
+& .leaderboard-page .forum-tag.is-share{border-color:color-mix(in srgb,#6f8fd0 50%,transparent)!important;background:color-mix(in srgb,#6f8fd0 14%,transparent)!important}
+& .leaderboard-page .forum-more{display:flex;margin:16px auto!important}
+& .leaderboard-page .forum-subrow-end{display:flex;align-items:center;gap:8px;margin-left:auto}
+& .leaderboard-page .forum-subrow-end:empty{display:none}
+& .leaderboard-page .forum-filter{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--mgc-btn-line-quiet);border-radius:999px;background:var(--mgc-btn-fill-quiet);color:var(--mgc-ink);font:500 var(--fs-note)/1 var(--mgc-ui);cursor:pointer}
+& .leaderboard-page .forum-mine[aria-pressed=true]{border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important}
+/* one post: the article at a reading measure, then the replies with the avatar in its own column (Discourse / Bangumi) */
+& .leaderboard-page .forum-back{display:inline-flex;align-items:center;gap:8px;margin:0 0 16px!important;padding:0!important;border:0!important;background:none!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;cursor:pointer}
+& .leaderboard-page .forum-back:hover{color:var(--mgc-ink)!important}
+& .leaderboard-page .cm-post{display:grid;gap:12px;padding:32px!important}
+& .leaderboard-page .forum-title{margin:0;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))}
+& .leaderboard-page .forum-text{max-width:44em;color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);overflow-wrap:anywhere}
+& .leaderboard-page .forum-text p{margin:0 0 12px}
+& .leaderboard-page .forum-text p:last-child{margin:0}
+& .leaderboard-page .forum-delete{margin-left:auto;padding:0;border:0;background:none;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui);cursor:pointer}
+& .leaderboard-page .forum-delete:hover{color:var(--mgc-red-hi,var(--mgc-red))}
+& .leaderboard-page .cm-replies{margin-top:32px}
+& .leaderboard-page .forum-reply{display:grid;gap:8px;padding:16px 24px}
+& .leaderboard-page .forum-reply+.forum-reply{border-top:1px solid var(--cm-row-line)}
+& .leaderboard-page .forum-reply>:not(.forum-row-meta){margin-left:32px}
+& .leaderboard-page .cm-op{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--mgc-red) 18%,transparent);color:var(--mgc-ink);font:600 var(--fs-note)/1 var(--mgc-ui)}
+& .leaderboard-page .forum-reply.is-deleted{padding:12px 24px}
+& .leaderboard-page .cm-replies>.cm-quiet{margin:0 0 16px!important}
+& .leaderboard-page .forum-compose{display:grid;gap:12px;margin-top:16px;padding:16px!important}
+& .leaderboard-page :is(.forum-compose,.cm-compose-form) textarea,& .leaderboard-page .cm-compose-form input[type=text]{box-sizing:border-box;width:100%;padding:8px 12px;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent);border-radius:8px;background:color-mix(in srgb,#000 22%,transparent);color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);resize:vertical}
+& .leaderboard-page .cm-compose-form input[type=text]{height:40px}
+& .leaderboard-page :is(.forum-compose,.cm-compose-form) :is(textarea,input):focus-visible{outline:var(--mgc-focus);outline-offset:1px}
+& .leaderboard-page .forum-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+& .leaderboard-page .forum-actions>small{margin-right:auto}
+& .leaderboard-page .cm-signin-row{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:16px;padding:16px 24px!important}
+& .leaderboard-page .cm-signin-row p{margin:0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+& .leaderboard-page .leaderboard-error{margin:0;color:var(--mgc-red-hi,#ff8d8d);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+/* 发帖: the form on eight columns, the category's purpose and the rules on four beside it (Discord guidelines) */
+& .leaderboard-page .cm-compose{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px;align-items:start}
+& .leaderboard-page .cm-compose-form{grid-column:span 8;display:grid;gap:16px;padding:24px!important}
+& .leaderboard-page .cm-compose-aside{grid-column:span 4;display:grid;gap:8px;padding:24px!important;position:sticky;top:24px}
+& .leaderboard-page .cm-compose>.cm-signin-row{grid-column:1/-1;margin:0}
+& .leaderboard-page .cm-aside-tag{margin:0 0 8px;color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+& .leaderboard-page .forum-field{display:grid;gap:8px;margin:0}
+& .leaderboard-page .forum-field>span{color:var(--mgc-ink-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+& .leaderboard-page .forum-field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+}
+
+/* ================= the sign-in / join dialog (account-ui.js openLoginDialog, the 参加阅读榜 form) ================= */
+html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body dialog.mg-login-dialog{
+ box-sizing:border-box;width:min(480px,calc(100vw - 48px));max-width:none;padding:24px!important;color:var(--mgc-ink);
+ & .mg-login-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 8px}
+ & .mg-login-head h2{margin:0;color:var(--mgc-ink);font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))}
+ & .mg-login-close{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--mgc-btn-line-quiet);border-radius:999px;background:var(--mgc-btn-fill-quiet);color:var(--mgc-ink-2);cursor:pointer}
+ & .mg-login-close svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+ & .mg-login-close:hover{color:var(--mgc-ink)}
+ & .mg-login-lead{margin:0 0 16px;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+ & .login-modes{margin:0 0 16px!important}
+ & .leaderboard-field{display:grid;gap:8px;margin:0 0 16px}
+ & .leaderboard-field>span{color:var(--mgc-ink-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+ & .leaderboard-field input{box-sizing:border-box;width:100%;height:40px;padding:0 12px;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent);border-radius:8px;background:color-mix(in srgb,#000 22%,transparent);color:var(--mgc-ink);font:400 var(--fs-body)/1 var(--mgc-ui)}
+ & .leaderboard-check{display:flex;align-items:center;gap:12px;margin:0 0 12px;color:var(--mgc-ink);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
+ & .leaderboard-error{margin:0 0 12px;color:var(--mgc-red-hi,#ff8d8d);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
+ & .mg-login-actions{display:flex;justify-content:flex-end;margin-top:8px}
+}
+
+@media (max-width:1099px){html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body{
+ & .leaderboard-page .cm-hero{grid-template-columns:minmax(0,1fr)}
+ & .leaderboard-page .cm-trend-top{grid-template-columns:repeat(2,minmax(0,1fr))}
+ & .leaderboard-page .cm-trend-top>li:first-child{grid-column:1/-1}
+ & .leaderboard-page .cm-chart-top{grid-template-columns:minmax(0,1fr)}
+ & .leaderboard-page .cm-compose-form,& .leaderboard-page .cm-compose-aside{grid-column:1/-1;position:static}
+ & .leaderboard-page .cm-trend-index{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+ & .leaderboard-page .cm-follow-list>li{grid-template-columns:minmax(0,1fr) auto}
+ & .leaderboard-page .cm-follow-list .lb-people-recent{grid-column:1/-1;grid-row:2}
+}}
+@media (prefers-reduced-motion:reduce){html body .leaderboard-page :is(.cm-reader,.cm-thread,.cm-chart-top>li>button){transition:none!important}}

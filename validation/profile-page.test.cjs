@@ -88,14 +88,14 @@ test('every way in opens the 个人主页 page, which starts at the top and has 
  assert.equal(fromSettings.navRow,true,'个人主页 in the settings nav is a row that leads out, with an arrow');
  assert.equal(fromSettings.stored,'online','coming back to Settings shows 联网服务, not a bounce to the page');
 
- for(const entry of ['[data-top-me]','[data-lb-profile]']){
+ /* 2026-12-16 the 社区 page has no profile entry of its own (no 我的主页 chip, no 编辑个人主页 button): the top bar's picture is the way in */
+ for(const entry of ['[data-top-me]']){
   const r=await browser.evaluate(`(async()=>{__quiet();await window.__megulitTest.navigate('leaderboard');__quiet();
-   await __wait(()=>document.querySelector('.leaderboard-page [data-lb-profile]'),'the 社区 page');const chips=document.querySelectorAll('.leaderboard-page :is(.lb-mychip,[data-lb-me])').length;
+   await __wait(()=>document.querySelector('.leaderboard-page [data-lb-tab]'),'the 社区 page');const chips=document.querySelectorAll('.leaderboard-page :is(.lb-mychip,[data-lb-me],[data-lb-profile])').length;
    const b=await __wait(()=>document.querySelector('${entry}'),'${entry}');await __sleep(300);const cs=getComputedStyle(b);
    const look={radius:cs.borderTopLeftRadius,blur:cs.backdropFilter.includes('blur'),clip:cs.clipPath};b.click();return {...(await __profile()),look,chips};})()`);
   assert.deepEqual(pick(r),{...page,topMe:'page'},entry+' on the 社区 page');
-  assert.equal(r.chips,0,'the 社区 page has no 我的主页 chip of its own');
-  if(entry==='[data-lb-profile]')assert.deepEqual(r.look,{radius:'999px',blur:true,clip:'none'},entry+' is a frosted glass capsule, not a hard-edged box');
+  assert.equal(r.chips,0,'the 社区 page has no 我的主页 chip or profile button of its own');
  }
 });
 
