@@ -19,12 +19,11 @@ const words={
 };
 export function showLearningMode(state,locale){
  const b=document.querySelector('[data-learning-mode]'),w=words[locale],enabled=state?.learningMode!==false;
- document.documentElement.toggleAttribute('data-play-only',!enabled);
  if(!b)return;
  b.checked=enabled;
  b.setAttribute('aria-checked',String(enabled));
  b.disabled=!!state?.locked;
- b.closest('label').title=state?.locked?w.locked:[enabled?w.on:w.off,w.priority].join('\n');
+ b.closest('label').title=state?.locked?w.locked:enabled?[w.on,w.priority].join('\n'):w.off;
 }
 export function mountLearningMode({host,state,locale,change}){
  const label=document.createElement('label'),w=words[locale];
@@ -49,7 +48,7 @@ export function mountLearningMode({host,state,locale,change}){
 function dialogChoice({modal,state,locale,esc,api,id,settings=false}){
  const w=words[locale],selected=settings?state.saved?.mode||'ask':state.mode;
  const row=mode=>`<label class="launch-row">
-  <input type="radio" name="mode" value="${mode}" ${mode===selected?'checked':''} ${mode==='learn'&&state.locked?'disabled':''}>
+  <input type="radio" name="mode" value="${mode}" ${mode===selected?'checked':''} ${mode==='learn'&&(state.locked||!settings&&!state.learningMode)?'disabled':''}>
   <span><strong>${w[mode]}</strong>${mode===(state.learningMode?'learn':'play')?`<small>${w.default}</small>`:''}
   <span>${mode==='learn'&&state.locked?w.locked:w[mode+'Hint']}</span></span></label>`;
  const dialog=modal(`<form data-launch-form method="dialog">

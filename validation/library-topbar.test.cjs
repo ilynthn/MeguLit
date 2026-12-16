@@ -65,7 +65,8 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   await edge.evaluate("document.querySelector('.top-tabs-util [data-route=about]').click();1");
   await until("window.__megulitRoute().route==='about' && document.querySelector('.top-tabs-util [data-route=about]').getAttribute('aria-current')==='page'", '第一行的关于打开关于页并亮起');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
-  await until(libraryCurrent, '回到作品库');
+  /* 顶栏先亮起，随后书架数据到达会重绘作品库并关闭菜单。等书卡出现再打开菜单。 */
+  await until(`${libraryCurrent} && ${grid}.includes('novel-aaaaaaaaaaaaaaaa')`, '回到作品库并显示书卡');
   await edge.evaluate("document.querySelector('.brand-menu').click();1");
   await until("document.querySelectorAll('.brand-menu-list .lm-menu-item').length", '应用菜单');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('.brand-menu-list > *')].map(e=>e.tagName==='HR'?'|':e.textContent).join()"),
@@ -95,7 +96,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
     assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、「图标 + MeguLit」在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
     assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
   }
-  /* 学习模式开关：点一下关、再点一下开；开着时字亮、小开关点金，关着时都暗下去，学习类入口（历史）跟着收起 */
+  /* 学习模式开关的文字和圆点随状态变化，历史入口始终可见 */
   const learning = `(()=>{const b=document.querySelector('[data-learning-mode]'),l=b.closest('.learning-mode'),s=getComputedStyle(b,'::before');
       return {on:b.checked,label:getComputedStyle(l).color,knob:s.backgroundColor,shift:s.transform,history:!!document.querySelector('.top-tabs-util [data-route=history]').offsetParent};})()`;
   await edge.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
@@ -108,7 +109,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   assert.notEqual(off.label, on.label, '关着时字的颜色和开着不同');
   assert.notEqual(off.knob, on.knob, '关着时小开关的点不再是金色');
   assert.notEqual(off.shift, on.shift, '小开关的点回到左边');
-  assert.equal(off.history, false, '关掉学习模式后历史收起');
+  assert.equal(off.history, true, '关掉学习模式后历史仍然可见');
   await edge.evaluate("document.querySelector('[data-learning-mode]').click();1");
   /* 颜色和位置有 160ms 过渡：等它停下再比 */
   await until(`JSON.stringify(${learning})===${JSON.stringify(JSON.stringify(on))}`, '重新打开学习模式，样子和原来一样');

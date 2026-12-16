@@ -49,12 +49,6 @@ dialog.launch-options{box-sizing:border-box;width:min(456px,100vw - 32px);max-he
  --mgc-glass:var(--mgc-glass-hot);
  --mgc-glass-shadow:var(--mgc-glass-shadow-hot)
 }
-html[data-play-only] body :is(
- [data-route=learning],[data-route=history],.embed-status,[data-zero-indicator],[data-xp-work],
- .dh [data-language],.dh [data-dh-menu=launch] .dh-sep,[data-jp-restore],[data-jp-raw],.detail-adapt,.detail-warn:has([data-warn-restore]),[data-hook-permission],
- [data-detail-tab]:not([data-detail-tab=overview],[data-detail-tab=archive]),[data-story-entry],[data-detail-zero-status],
- .detail-diag,#adaptation-overview,#torch-entry,.tv-heat-card,.tv-figs,.tv-xp,.tv-script,.tv-line,.tv-lines-edit,.tv-tl
-){display:none!important}
 .launch-options .study-languages{
  display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);gap:8px 12px;align-items:end
 }
