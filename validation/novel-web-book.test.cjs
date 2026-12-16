@@ -82,7 +82,7 @@ const api = async (action, args) => {
       return { only: 'ja', ja: { url: 'https://example.invalid/ja' }, zh: null, volumePictures: [],
         align: { rows: ja, stats: { ja: ja.length, zh: 0, ok: 0, weak: 0, missing: ja.length, extra: 0, merged: 0, truncated: 0 } } };
     }
-    if (window.alignFailed) return { error: 'WEBNOVEL_ALIGN_TIMEOUT', side: 'align' };
+    if (window.alignFailed) return { error: window.alignFailed, side: 'align' };
     if (args.chapter === '2' && args.zhChapter === '103') rows.find(row => row.state === 'missing').ja.text = '別の版で補う一文。';
     /* 第二话：一张时有时无的图（第一次取失败） */
     if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.com/test/flaky.png', side: 'zh' });
@@ -1806,8 +1806,22 @@ test('阅读设置（Aa）一级直接调正文、注音、译文：字体和大
    应该是：排在前面的语言是正文（「排版」里的字号、正文颜色），后面的小一号、颜色淡一点。用第三话（哔哩汉化完美对齐）看。 */
 test('热修：配对章对齐失败后日文和注音仍可配上已配置的 API 译文', { skip: !edgeInstalled, timeout: 60000 }, async () => {
   await withReader('alignment-error', async ({ ev }) => {
-    await ev('window.alignFailed = true; mount(0)');
+    await ev("window.alignFailed = 'WEBNOVEL_ALIGN_TIMEOUT'; mount(0)");
     assert.ok(await ev("book().pagesText().join('').includes('推开门后')"), '默认日中对照需显示译文');
+  });
+});
+
+test('热修：重新选择同一配对时超时可恢复汉化，永久错误不重复请求', { skip: !edgeInstalled, timeout: 60000 }, async () => {
+  await withReader('alignment-retry', async ({ ev }) => {
+    for (const error of ['WEBNOVEL_ALIGN_TIMEOUT', 'WEBNOVEL_BAD_ID']) {
+      await ev(`calls.length = 0; window.alignFailed = '${error}'; mount(3)`);
+      const source = () => ev("document.querySelector('.nwb-book .nw-zh[data-from]')?.dataset.from");
+      await ev(`window.alignFailed = ''; book().openDrawer('toc'); document.querySelector('[data-nwb-tab="pair"]').click(); document.querySelector('[data-nwb-pair="3"]').click()`);
+      await ev('settle()');
+      const retry = error === 'WEBNOVEL_ALIGN_TIMEOUT';
+      assert.equal(await ev("calls.filter(([a,p]) => a === 'novel_web_chapter' && p.zhChapter === '103').length"), retry ? 2 : 1);
+      assert.equal(await source(), retry ? 'linovelib' : 'megulit', error);
+    }
   });
 });
 

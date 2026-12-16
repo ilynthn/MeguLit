@@ -827,6 +827,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     // 配对请求失败也要结束等待。保留已经到达的日文和注音，按本书设置决定是否整话翻译
     if (result.error) {
       part.zh = '';
+      // 仅解除本次临时失败的占位，下次目录刷新或手动重选同一章时再配对
+      if (['WEBNOVEL_ALIGN_TIMEOUT', 'WEBNOVEL_ALIGN_CANCELLED', 'WEBNOVEL_UNREACHABLE', 'WEBNOVEL_RATE_LIMIT', 'WEBNOVEL_INTERNAL'].includes(result.error)) part.want = null;
       await rerender();
       fillMissing();
       return;

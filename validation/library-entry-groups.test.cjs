@@ -74,7 +74,7 @@ test('热修：同一程序的日文恢复记录、原文来源和重新扫描�
   const { db, temp, add, rows, snapshot } = fixture(t);
   const file = path.join(temp, '[031226] Sample', 'sample.exe');
   const library = { dir: path.dirname(file), vndbId: 'v900001', release_date: '2003-12-26' };
-  add('played', { ...library, source: 'steam', appid: '81', localeMode: 'japanese', contentLanguage: 'ja', originalExecutableVerified: true }, { file, sessions: 3 });
+  add('played', { ...library, source: 'steam', appid: '81', localeMode: 'japanese', localeBeforeJapanese: '', contentLanguage: 'ja', originalExecutableVerified: true }, { file, sessions: 3 });
   add('original', { ...library, originalFor: 'played', missing: true }, { file });
   add('rescan', library, { file });
   add('hd', { ...library, edition: 'HD' }, { file: path.join(temp, 'HD', 'sample.exe') });
@@ -88,6 +88,22 @@ test('热修：同一程序的日文恢复记录、原文来源和重新扫描�
   assert.deepEqual(view.memberIds('played').sort(), ['original', 'played', 'rescan']);
   assert.deepEqual(view.model.games.map(g => g.title).sort(), ['Sample · HD', 'Sample · Steam版 · 2003']);
   assert.deepEqual(snapshot(), before);
+});
+
+test('热修：恢复日文只撤销已记录的自动转区，x86 带 steam_api 的 off 入口与 auto 分开', async t => {
+  const { add, rows } = fixture(t);
+  const restored = { contentLanguage: 'ja', originalExecutableVerified: true };
+  add('auto');
+  add('off', { localeMode: 'off' });
+  add('steam-api', { ...restored, localeMode: 'off' });
+  add('from-off', { ...restored, localeMode: 'japanese', localeBeforeJapanese: 'off' });
+  add('from-auto', { ...restored, localeMode: 'japanese', localeBeforeJapanese: '' });
+  add('japanese', { ...restored, localeMode: 'japanese' });
+  const { projectLibraryEntries } = await import('../web/library-entry-groups.js');
+  const view = projectLibraryEntries({ games: rows() });
+  assert.deepEqual(view.memberIds('off').sort(), ['from-off', 'off', 'steam-api']);
+  assert.deepEqual(view.memberIds('auto').sort(), ['auto', 'from-auto']);
+  assert.deepEqual(view.memberIds('japanese'), ['japanese']);
 });
 
 test('同名不同安装、版本、参数顺序、脚本、目标、Steam 启动方式和单项设置仍各自可选，入口键不含路径或参数', async t => {
