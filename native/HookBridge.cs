@@ -578,7 +578,7 @@ static volatile bool ProfileEmulatorGuestWrite;
  static bool CmvsFirstGlyphFlowSelfTest(){string saved=SessionFileFor;SessionFileFor=Path.GetTempFileName();
   var settings=_Luna_Settings;var settingsEx=_Luna_SettingsEx;var useEmbed=_Luna_UseEmbed;var embedCallback=_Luna_EmbedCallback;var history=_Luna_QueryThreadHistory;var insert=_Luna_InsertHookCode;
   _Luna_Settings=(delay,codepage,buffer,hist,pcHooks)=>{};_Luna_SettingsEx=(pid,wait,charset,setCharset,font,display,skip,clear,setSize,size,veh,unitydir)=>{};_Luna_UseEmbed=(t,use)=>{};_Luna_EmbedCallback=(t,text,trans)=>{};_Luna_QueryThreadHistory=(t,latest,callback)=>{};_Luna_InsertHookCode=(pid,c)=>{};
-  var held=new List<Action>();var hold=HoldLater;HoldLater=x=>held.Add(x);var outSaved=OutTarget;var cap=new StringWriter();
+  var held=new List<Action>();var hold=HoldLater;HoldLater=x=>held.Add(x);var outSaved=OutTarget;var cap=new SelfTestOutput();
   const string code="HA8:-14@550C0:fixture.exe";ThreadParam a=default(ThreadParam),b=default(ThreadParam);ulong n=0,bctx2=0x1af9bc;string stage="";
   Func<string> drain=()=>{DrainOutput();var got=new List<string>();lock(OutputGate){foreach(string raw in cap.ToString().Split('\n')){string line=raw.Trim();if(line=="")continue;Dictionary<string,object> d=null;try{d=Json.Deserialize<Dictionary<string,object>>(line);}catch{}object ty,tx;if(d==null||!d.TryGetValue("type",out ty)||!d.TryGetValue("text",out tx))continue;if((ty as string)=="hookSource")got.Add("SRC "+tx);else if((ty as string)=="hookAuxText")got.Add("AUX "+tx);}cap.GetStringBuilder().Clear();}return String.Join(" ; ",got.ToArray());};
   Func<string,string,bool> emitted=(step,want)=>{string got=drain();if(got==want)return true;Console.Error.WriteLine("FAIL CMVS first-glyph siblings ("+stage+", "+step+"): emitted ["+got+"], expected ["+want+"]");return false;};
@@ -2420,10 +2420,19 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
     user picked stays. */
  static void DropSkippedSelection(){string left="",code="";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||(!AutoSelectSkipped(c.name)&&!RealLiveExtra(c.name,c.tp)))return;left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
   Diagnostic("leave "+left+": the profile's autoSelectSkip names it");Emit(new{type="hookStreamLeft",id=left,code=code,to="",reason="autoSelectSkip"});Status("文本流已按作品配置撤下，等待台词文本流");ScheduleEmbedSync();}
+ // DrainOutput releases OutputGate before its caller resumes. Check every self-test
+ // read deterministically instead of relying on a concurrent append to corrupt a snapshot.
+ sealed class SelfTestOutput : StringWriter {
+  public string Snapshot(){lock(OutputGate){DrainOutput();return ToString();}}
+  public override string ToString(){
+   if(!Monitor.IsEntered(OutputGate))throw new InvalidOperationException("Self-test read outside the output writer lock");
+   return base.ToString();
+  }
+ }
  static bool LateSkipSelfTest(){string saved=SessionFileFor;SessionFileFor=Path.GetTempFileName();
   var settings=_Luna_Settings;var settingsEx=_Luna_SettingsEx;var useEmbed=_Luna_UseEmbed;var embedCallback=_Luna_EmbedCallback;var history=_Luna_QueryThreadHistory;var insert=_Luna_InsertHookCode;
   _Luna_Settings=(delay,codepage,buffer,hist,pcHooks)=>{};_Luna_SettingsEx=(pid,wait,charset,setCharset,font,display,skip,clear,setSize,size,veh,unitydir)=>{};_Luna_UseEmbed=(t,use)=>{};_Luna_EmbedCallback=(t,text,trans)=>{};_Luna_QueryThreadHistory=(t,latest,callback)=>{};_Luna_InsertHookCode=(pid,c)=>{};
-  var outSaved=OutTarget;var cap=new StringWriter();const string S="HMF1@mscorlib:System:String:IndexOf:1:JIT:UNITY",T="EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY",SN="String:String:String:String:",TN="TMP_Text:TMP_Text:ring:String:String:String:String:String:";
+  var outSaved=OutTarget;var cap=new SelfTestOutput();const string S="HMF1@mscorlib:System:String:IndexOf:1:JIT:UNITY",T="EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY",SN="String:String:String:String:",TN="TMP_Text:TMP_Text:ring:String:String:String:String:String:";
   var a=new ThreadParam{processId=42,addr=0x2a4a98447a0,ctx=0x4773,ctx2=0};var b=new ThreadParam{processId=42,addr=0x2a4ab442700,ctx=0x34eb,ctx2=0};
   Func<string,bool> fail=m=>{Console.Error.WriteLine("FAIL late autoSelectSkip: "+m+" (selected "+Selected+")");return false;};
   try{ApplyProfile(new Dictionary<string,object>());lock(Gate){Candidates.Clear();DialogueRivals.Clear();}Pid=42;Selected="";ManualPick=false;FromMemory=false;Enabled=true;HookTarget.SetSourceLanguage("ja");HookTarget.ExePath=Path.Combine(Path.GetTempPath(),"SEIFUKU3.exe");DrainOutput();OutTarget=cap;
@@ -2437,8 +2446,9 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    /* the WARNING screen: one stream so far, the profile not there yet */
    OnCreate(S,SN,a,false);OnOutput(S,SN,a,"0.330.111.51.50.330.331.51.50.10.11.401298E-45");if(Selected!=a.Key())return fail("the lone stream is taken while no list is known");
    /* the game profile arrives */
-   ApplyProfile(new Dictionary<string,object>{{"autoSelectSkip",new List<object>{"^String:"}}});DrainOutput();if(Selected!="")return fail("the late list leaves the stream it names");
-   if(!cap.ToString().Contains("\"type\":\"hookStreamLeft\"")||!cap.ToString().Contains("\"reason\":\"autoSelectSkip\""))return fail("the reader is told the stream was left");
+   ApplyProfile(new Dictionary<string,object>{{"autoSelectSkip",new List<object>{"^String:"}}});if(Selected!="")return fail("the late list leaves the stream it names");
+   string left=cap.Snapshot();
+   if(!left.Contains("\"type\":\"hookStreamLeft\"")||!left.Contains("\"reason\":\"autoSelectSkip\""))return fail("the reader is told the stream was left");
    OnOutput(S,SN,a,"10.10.11.401298E-4510.070.07");if(Selected!="")return fail("the String stream is not taken again");
    OnCreate(T,TN,b,false);OnOutput(T,TN,b,"「衣装おっけー！　ウエストぴったりでよかった～」");if(Selected!=b.Key())return fail("the TMP dialogue stream is chosen");
    // A long scripted logsp page reaches the conversion stream even when
@@ -2475,9 +2485,9 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    var actor=new ThreadParam{processId=42,addr=0x5200,ctx2=0x4E414D45};
    OnCreate(guest,"Yuzu",actor,false);
    OnOutput(guest,"Yuzu",actor,"葵");
-   DrainOutput();
+   string names=cap.Snapshot();
    if(Candidates[actor.Key()].role!=2||Candidates[actor.Key()].embed||Selected!=body.Key()||
-      !cap.ToString().Contains("\"type\":\"hookName\",\"text\":\"葵\""))return fail("a side name is metadata and cannot win dialogue selection");
+      !names.Contains("\"type\":\"hookName\",\"text\":\"葵\""))return fail("a side name is metadata and cannot win dialogue selection");
    return true;}
   finally{ApplyProfile(new Dictionary<string,object>());DrainOutput();OutTarget=outSaved;lock(Gate){Candidates.Clear();DialogueRivals.Clear();}Selected="";ManualPick=false;FromMemory=false;Enabled=false;try{File.Delete(SessionFileFor);}catch{}SessionFileFor=saved;_Luna_Settings=settings;_Luna_SettingsEx=settingsEx;_Luna_UseEmbed=useEmbed;_Luna_EmbedCallback=embedCallback;_Luna_QueryThreadHistory=history;_Luna_InsertHookCode=insert;}}
  /* The order recorded from 魔法少女ノ魔女裁判 on 2026-12-03 (test pack combined-1203b): the printer hook is inserted at the title screen, the
@@ -2486,7 +2496,7 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
  static bool StoryAnnounceSelfTest(){string saved=SessionFileFor;SessionFileFor=Path.GetTempFileName();
   const string P="EHMXF2@Elringus.Naninovel.Runtime:Naninovel.UI:RevealableText:SetTextValue:1:JIT:UNITY",FIRST="――ここは牢獄だ。";
   var settings=_Luna_Settings;var settingsEx=_Luna_SettingsEx;var useEmbed=_Luna_UseEmbed;var embedCallback=_Luna_EmbedCallback;var history=_Luna_QueryThreadHistory;var insert=_Luna_InsertHookCode;Action<Action> dispatch=EmbedSyncDispatch;
-  var on=new List<string>();var answers=new Dictionary<string,string>();var outSaved=OutTarget;var cap=new StringWriter();
+  var on=new List<string>();var answers=new Dictionary<string,string>();var outSaved=OutTarget;var cap=new SelfTestOutput();
   uint pid=Pid,story=NaninovelStorySite,redraw=NaninovelRedrawSite;bool conn=Connected,en=Enabled,rep=ReplacementEnabled,chinese=HookTarget.ChineseText;
   var tp=new ThreadParam{processId=42,addr=0x7ffba0807510,ctx=0x49d036,ctx2=0};
   Func<string,bool> fail=m=>{Console.Error.WriteLine("FAIL naninovel story stream announced at its hook: "+m+" (selected "+Selected+")");return false;};
@@ -2497,12 +2507,13 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    /* without a story call site nothing is announced: the stream comes with its first text, as always */
    OnInsert(42,tp.addr,P);lock(Gate){if(Candidates.Count!=0)return fail("no call site, yet a stream was announced");}
    /* the version Seed's call sites arrive (ConfigureNaninovelPrinter sets them once the assembly hash matches) */
-   lock(Gate){NaninovelStorySite=0x49d036;NaninovelRedrawSite=0x49cd2b;}AnnounceNaninovelStory();FlushEmbedSync();DrainOutput();
+   lock(Gate){NaninovelStorySite=0x49d036;NaninovelRedrawSite=0x49cd2b;}AnnounceNaninovelStory();FlushEmbedSync();
+   string announcement=cap.Snapshot();
    Candidate announced;lock(Gate){if(!Candidates.TryGetValue(tp.Key(),out announced)||!announced.embed)return fail("the story stream is there before its first line");}
    if(announced.name!="Naninovel:RevealableText.SetTextValue"||announced.code!=P)return fail("it carries the printer's name and code");
-   if(!cap.ToString().Contains(tp.Key()))return fail("the reader is told about it");
+   if(!announcement.Contains(tp.Key()))return fail("the reader is told about it");
    if(Selected!=tp.Key())return fail("it is selected before its first line");
-   if(!cap.ToString().Contains("\"type\":\"hookMemory\"")||!cap.ToString().Contains("\"origin\":\"seed\""))return fail("the reader is told the stream is known in advance, from the Seed");
+   if(!announcement.Contains("\"type\":\"hookMemory\"")||!announcement.Contains("\"origin\":\"seed\""))return fail("the reader is told the stream is known in advance, from the Seed");
    /* hiding is on: the hook is told before any text */
    lock(on){if(!on.Contains(tp.Key()+"+"))return fail("the stream is switched on in the game before its first line");}
    /* the first SetTextValue call of the story asks; the answer hides the line */
