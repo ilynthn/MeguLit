@@ -26,7 +26,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| Codex | ????????????????????????? | ? | t3/downloads-page-r6 | 12-16 | ?? |
+| Codex | 下载管理第六轮，移除重复标题、调整统计区与列表封面 | — | t3/downloads-page-r6 | 12-16 | 在做 |
 | Codex | Defender ? CI #2419??? WinDefend ????????? | ? | t3/defender-provider-startup-race | 12-15 | ?? |
 | 魚魚棟 · Claude | 游戏详情加「游戏设置 · 原位显示」：按引擎开关名字牌/选项/回想（1.4.38 说明里说的入口），写进这个 exe 的用户层 | — | t3/engine-game-settings-toggles | 12-11 | draft #2141 |
 | 魚魚棟 · Claude | 两行句译文字号 ≤25px 时留在 CHAOS;CHILD（混沌之子）AUTO/SKIP 按钮上：译文让开的按钮区高度改为配置键，CHAOS;CHILD 设 2 行 | — | t3/translation-row-height-boundary | 12-11 | 等合并 #2138 |
