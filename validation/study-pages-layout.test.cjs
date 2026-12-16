@@ -48,7 +48,9 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  t.after(async()=>{await browser?.stop();server.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  browser=await startEdge(path.join(root,'edge'));
  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:760,deviceScaleFactor:1,mobile:false});
- await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`const STUB=${JSON.stringify(STUB)};
+ /* an empty shelf asks for game folders once (first-run.js); on a slow runner that dialog opened after the clean-up below and
+    took the wheel from the page (CI of cf676ba: 读过的词 never scrolled). This profile has had its first run. */
+ await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`try{localStorage.setItem('megulit-first-run-folders','1');}catch{}const STUB=${JSON.stringify(STUB)};
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};
    if(q.action==='leaderboard_view')return {configured:false,local:{stats:{week:{}},totals:{words:0}}};if(q.action==='forum_list')return {state:'ok',posts:[],more:false};if(q.action==='forum_status')return {signedIn:false};
    return q.action in STUB?structuredClone(STUB[q.action]):(/^(vocabulary|unknown_words|learning_activity|sentences)/.test(q.action)?[]:{});};`});
