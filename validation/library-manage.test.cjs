@@ -116,7 +116,7 @@ const WORKS = [
   ['game-c', '春風のソナタ', 'v900103', { released: '2021-04-23', length_minutes: 3600, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p2', name: 'Harukaze', original: null }], tags: [tag(96, 2.9), tag(542, 2.8)] }]
 ];
 
-async function openLibrary(t) {
+async function openLibrary(t, seed) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-manage-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -126,10 +126,15 @@ async function openLibrary(t) {
       db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { vndbId, engine: 'KiriKiri' } }));
       meta.save(db, { id: vndbId, ...vn });
     }
+    seed?.(db, root);
     db.close();
   }
   const service = startService(root), real = service.call;
-  service.call = (request, ms) => request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+  service.call = (request, ms) => {
+    if (request.action === 'learning_level') return Promise.resolve({ level: 'N3' });
+    if (request.action === 'learning_goal') return Promise.resolve({ goal: { goals: ['fun'] } });
+    return request.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+  };
   let server, edge;
   t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
@@ -143,6 +148,54 @@ async function openLibrary(t) {
   await until('!!window.__megulitTest', '页面就绪');
   return { edge, until };
 }
+
+test('热修：离开作品库后书籍详情和学习子页还能用滚轮滚动', { skip: !hasEdge, timeout: 90000 }, async t => {
+  const { edge, until } = await openLibrary(t, db => {
+    db.exec("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-0123456789abcdef','Sample','ja','book.epub',1)");
+  });
+  const navigate = (route, tab = '') => edge.evaluate(`window.__megulitTest.navigate('${route}', '${tab}')`);
+  await navigate('library');
+  await until('!!document.querySelector(".lm-item[data-open-book]")', '书架条目');
+  await edge.evaluate('document.querySelector(".lm-item[data-open-book]").click()');
+  await until('!!document.querySelector(".nv-book-detail")', '书籍详情');
+  const stuck = [];
+  for (const tab of ['book', 'kana', 'grammar', 'words', 'sentences', 'readwords', 'dictionary', 'trash', 'growth', 'statistics']) {
+    if (tab !== 'book') {
+      await navigate(tab === 'statistics' ? tab : 'learning', tab);
+      await until(`!!document.querySelector('#learning-content[data-tab="${tab}"] > :not(.loading-screen)')`, tab);
+    }
+    // 数据很少的空库也模拟超出一屏的内容，观察真实滚轮输入能否移动页面
+    await edge.evaluate(`(() => {
+      document.querySelectorAll('dialog[open]').forEach(d => d.close());
+      const main = document.querySelector('#main');
+      main.querySelector('[data-long-page]')?.remove();
+      main.insertAdjacentHTML('beforeend', '<div data-long-page style="height:200vh;flex:none"></div>');
+      main.scrollTop = 0;
+    })()`);
+    await edge.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 12, y: 420, deltaX: 0, deltaY: 340 });
+    const moved = await edge.evaluate(`new Promise(resolve => {
+      let frames = 0;
+      const check = () => document.querySelector('#main').scrollTop > 0 ? resolve(true)
+        : ++frames >= 12 ? resolve(false) : requestAnimationFrame(check);
+      requestAnimationFrame(check);
+    })`);
+    if (!moved) stuck.push([tab, await edge.evaluate(`[getComputedStyle(document.querySelector('#main')).overflowY, document.elementFromPoint(12,420).className]`)]);
+  }
+  assert.deepEqual(stuck, []);
+});
+
+test('热修：重画作品库时首帧仍有已加载的封面和缩略图', { skip: !hasEdge, timeout: 60000 }, async t => {
+  const { edge, until } = await openLibrary(t, (db, root) => {
+    const dir = path.join(root, 'data/assets/covers');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'));
+    db.exec("UPDATE games SET cover='a.png' WHERE id='game-a'");
+  });
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  const loaded = `[...document.querySelectorAll('.lm-thumb img, .lm-grid .lm-cover img:not(.lm-fill)')].filter(img => img.naturalWidth > 0).length`;
+  await until(loaded + ' === 2', '封面加载');
+  assert.equal(await edge.evaluate(`document.querySelector('[data-side-recent]').click(); ${loaded}`), 2);
+});
 
 test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面一样大，排序、筛选和动态合集即时生效', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t);

@@ -6,6 +6,7 @@
    The review card and its buttons are styled by several older layers (unify.css, grimoire*.css, controls-b.css with eight id
    selectors), so these rules sit under ten. */
 html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#ah8):not(#ah9):not(#ah10) body{
+& .review-page #review-content:has(>.anki-home){min-height:0!important;overflow-y:auto;justify-content:safe center}
 & .review-page #review-content>.review-card.anki-home{
  --ah-gap:24px;--ah-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));
  --ah-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));

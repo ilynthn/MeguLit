@@ -37,7 +37,8 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, kinds = 'ga
   let words = '', chosen = null, pending = 0, progress = null, docked = null;
   const results = siteResults($('[data-lo-results]'), { locale, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
-    onDownload:async () => { const { openDownloads } = await import('./downloads-panel.js'); await openDownloads({ api, locale, invoke, onOpenGame }); },
+    /* the app's own 下载 page (it can start a finished game); a bare one only where the app has not mounted it */
+    onDownload:async () => { const m = await import('./downloads-panel.js'); await (m.showDownloads() || m.openDownloads({ api, locale, invoke, onOpenGame })); },
     onBrowse:async route => { const { openRemoteGames } = await import('./remote-games.js'); await openRemoteGames({ api, invoke, locale, onOpenGame, route }); } }) });
   /* 2026-12-15 (owner: 搜索框也是要记住本地和在线下载资源可以同时一起用一起搜): docked in the unified library's main area the online
      part opens with the local matches instead of folding to one line; the two sit one after the other, each under its own heading */

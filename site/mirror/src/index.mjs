@@ -209,12 +209,16 @@ async function mirrorAsset(env, asset, key, sha256, release) {
   const res = await fetch(asset.browser_download_url, { headers: { 'user-agent': UA, accept: 'application/octet-stream' }, redirect: 'follow' });
   if (!res.ok || !res.body) throw new Error(`download ${res.status}`);
   const selfCheck = env.VERIFY_IN_WORKER !== '0';
-  let toStore = res.body, hashing = null, digest = null;
+  let toStore = res.body, digest = null;
   if (selfCheck) {
-    let toHash;
-    [toStore, toHash] = res.body.tee();
+    // One reader: each chunk is hashed before it moves on to R2. tee() made the runtime buffer whatever the slower
+    // branch had not read yet, and a 470 MB macOS ZIP exceeded that buffer on every cron tick (v1.4.44).
     digest = new crypto.DigestStream('SHA-256');
-    hashing = toHash.pipeTo(digest);
+    const hasher = digest.getWriter();
+    toStore = res.body.pipeThrough(new TransformStream({
+      async transform(chunk, controller) { await hasher.write(chunk); controller.enqueue(chunk); },
+      async flush() { await hasher.close(); },
+    }));
   }
   const fixed = new FixedLengthStream(asset.size);
   const piping = toStore.pipeTo(fixed.writable);
@@ -227,7 +231,7 @@ async function mirrorAsset(env, asset, key, sha256, release) {
     customMetadata: { tag: release.tag_name, title: release.name || '', ...(isMacName(asset.name) ? { macosRelease: '1' } : {}) },
   });
   try {
-    await Promise.all([hashing, piping, putting]);
+    await Promise.all([piping, putting]);
     if (selfCheck) {
       const got = hex(await digest.digest);
       if (got !== sha256) throw new Error(`sha256 mismatch: expected ${sha256}, got ${got}`);

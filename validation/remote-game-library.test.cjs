@@ -264,7 +264,9 @@ test('restoring a backup reloads remote storage, expires old pages and allows a 
   const restored = await storage('state');
   const newDirectory = path.join(root,'new');
   assert.equal((await storage('destination',{ directory:newDirectory })).destination,newDirectory);
-  assert.deepEqual(restored,{ destination,jobs:[] });
+  const { free, ...rest } = restored;
+  assert.deepEqual(rest,{ destination,jobs:[] });
+  assert.equal(typeof free,'number','the panel shows the free space where downloads go');
   assert.deepEqual(await storage('list'),{ libraries:[] });
   await assert.rejects(storage('browse',{ libraryId,cursor:next.cursor }),/HOSTED_EXPIRED/);
   assert.equal((await call('reader_status')).libraryOnly,true);

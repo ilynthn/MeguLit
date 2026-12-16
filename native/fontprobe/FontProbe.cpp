@@ -139,11 +139,14 @@ void Command(std::string l) {
  if (!extra.empty()) Send(extra);
  if (announce >= 0) AnnounceLine(announce, text); // dot mode: the line (and how many dots to expect) before the game draws it
 }
+// The two pipes connect independently. Ready describes the current control connection,
+// so it must survive a missing report pipe without entering the replay history.
+enum { ReadyPending = 1, ReadySent = 2 }; // CtlConnected is zero while disconnected
 DWORD WINAPI Control(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitFontCtl-%lu", GetCurrentProcessId());
  for (;;) {
   HANDLE p = CreateFileW(name, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL); if (p == INVALID_HANDLE_VALUE) { Sleep(1000); continue; }
-  Send("ToMe_GLYPHHIDE ready version=" + std::to_string(MEGULIT_FONT_VERSION) + " modes=blank,dot,place records=4"); InterlockedExchange(&CtlConnected, 1);
+  InterlockedExchange(&CtlConnected, ReadyPending); SetEvent(Wake);
   std::string buf; char chunk[4096]; DWORD n = 0;
   while (ReadFile(p, chunk, sizeof chunk, &n, NULL) && n) { buf.append(chunk, n); size_t e; while ((e = buf.find('\n')) != std::string::npos) { Command(buf.substr(0, e)); buf.erase(0, e + 1); } if (buf.size() > 65536) buf.clear(); }
   CloseHandle(p); InterlockedExchange(&CtlConnected, 0); Command("OFF"); Sleep(500); // HookBridge gone: nothing stays hidden
@@ -769,7 +772,12 @@ DWORD WINAPI Writer(void *) {
   for (auto &l : batch) if (sent.size() < 128 && l.rfind("ToMe_GLYPHHIDE ", 0) != 0) sent.push_back(l); // hide reports are live only
   bool fresh = false;
   if (pipe == INVALID_HANDLE_VALUE) { pipe = CreateFileW(name, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL); if (pipe == INVALID_HANDLE_VALUE) continue; fresh = true; }
-  const std::vector<std::string> all = fresh ? sent : std::vector<std::string>(batch.begin(), batch.end());
+  // Claim ready only with a report pipe open. A failed write closes it, so the next
+  // fresh pipe will announce the still-connected control side again.
+  LONG state = InterlockedCompareExchange(&CtlConnected, ReadySent, ReadyPending);
+  std::vector<std::string> all = fresh ? sent : std::vector<std::string>(batch.begin(), batch.end());
+  if (state == ReadyPending || (fresh && state == ReadySent))
+   all.insert(all.begin(), "ToMe_GLYPHHIDE ready version=" + std::to_string(MEGULIT_FONT_VERSION) + " modes=blank,dot,place records=4");
   for (auto &line : all) { std::string data = line + "\n"; DWORD done = 0; if (!WriteFile(pipe, data.data(), (DWORD)data.size(), &done, NULL) || done != data.size()) { CloseHandle(pipe); pipe = INVALID_HANDLE_VALUE; break; } }
  }
 }

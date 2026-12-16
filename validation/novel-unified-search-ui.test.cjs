@@ -209,6 +209,9 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   assert.deepEqual((await calls('novel_downloads')).filter(call => call.operation === 'start').map(call => [call.task.kind, call.task.display.sourceName]),
     [['syosetu', '成为小说家吧'], ['hosted', '家里的 NAS']]);
   assert.equal(await run('return document.querySelectorAll(".nv-us-version .nv-dl-ring").length;'), 2, '两本同时在下');
+  /* the cover darkens through a .45 s filter transition (novel-search.css): read once it has settled, not on the frame the phase
+     flips (CI of b3592a7 read the starting brightness(1) saturate(1)) */
+  await until(`/brightness\\(0\\.42\\)/.test(getComputedStyle(${card('成为小说家吧')}.querySelector('.nv-spine')).filter)`);
   assert.match(await run(`return getComputedStyle(${card('成为小说家吧')}.querySelector('.nv-spine')).filter;`), /brightness\(0\.42\)/, '封面变暗');
   await shot('after-search-downloading');
 

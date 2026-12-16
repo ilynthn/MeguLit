@@ -1,0 +1,201 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* syncTopTabs 已经用 hidden 表示书架并入作品库；沿用这个状态，切回旧版就完整恢复原有顶栏。
+   版式（4px 单位，店主 12-15：照 Steam 客户端左上角学）：两行，左缘都落在页边线 --nav-m。
+   第一行 32px 是窗口拖动区：最左边「图标 + MeguLit」是一个入口（同 Steam 左上角的图标 + Steam），点开是应用菜单
+   （titlebar-menu.js）；后面一排文字入口（历史、帮助、教程、工具、设置、关于，12px 无衬线、次要色），像系统菜单栏一样矮而安静。
+   「设置」「关于」在第一行和应用菜单里都有（店主 12-16 要第一行也放「关于」），两处点的是同一个按钮；
+   第二行 44px：前进后退（左缘和图标对齐），隔 16px 左右就是一排连续的主导航（17px 粗无衬线），不再分组留空。
+   两行文字中心相距 28px，和 Steam 一样读成一块；主导航文字下方 24px 是星芒和底线，再往下是内容。
+   主次靠字号、字重和明度分，不靠线和框；图标没有底色和边框，只在悬停、按下、菜单打开时亮起一圈暖光。
+   选中标记沿用原来的星芒、亮光和中间亮向两边暗的底线，只改它所在的位置。 */
+:root {
+  /* 导航和密集列表用的无衬线：拉丁字形走 Segoe UI，汉字按界面语言落到系统的黑体。标题仍用衬线。 */
+  --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Yu Gothic UI", sans-serif;
+}
+:root:lang(ja), :root [lang|="ja"] {
+  --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
+}
+:root:has(#app > .app-frame > .titlebar .top-tabs-main > [data-route="novel"][hidden]) {
+  --titlebar-height: 76px;
+  & #app > .app-frame > .titlebar {
+    --nav-m: 12px;
+    --nav-icon: 16px;
+    --nav-a: 64px;
+    --nav-pad: 12px;
+    /* 顶栏底下的暖光和底线最亮处跟着图标走（grimoire.css 用 --logo-x 定位） */
+    --logo-x: calc(var(--nav-m) + var(--nav-icon) / 2);
+    --nav-accent: var(--gold-accent, #edb56e);
+    /* 全站 body 后代都用 var(--g-zh) 强制衬线；在顶栏这层换掉变量，按钮里的 span 也一起换成无衬线 */
+    --g-zh: var(--nav-sans);
+    display: grid;
+    grid-template-columns: var(--nav-a) minmax(0, 1fr) auto;
+    grid-template-rows: 32px 44px;
+    align-items: center;
+    gap: 0 !important;
+    padding: 0;
+    /* 文字标志留给首页、关于页等别处；顶栏左上角换成小图标 */
+    & .brand-logo { display: none !important; }
+    /* 「图标 + MeguLit」：第一行的第一项，和后面的文字入口同字号同色，只加一档字重；图标左缘落在页边线上，
+       图标和字之间 4px（加上图标字形和 M 的留白，看上去约 6px，同 Steam 的图标和「Steam」），右侧 8px 加上下一项的 8px 内边距，
+       和文字入口之间的 16px 一致 */
+    & .brand-menu {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      position: relative;
+      z-index: 2;
+      height: 32px;
+      margin: 0 0 0 calc(var(--nav-m) - 4px) !important;
+      padding: 0 8px 0 4px !important;
+      border: 0 !important;
+      border-radius: 0;
+      background: transparent !important;
+      box-shadow: none !important;
+      color: color-mix(in srgb, var(--t2, #b39b8d) 88%, transparent);
+      font: 600 12px/32px var(--nav-sans) !important;
+      letter-spacing: .04em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color 160ms ease;
+    }
+    /* 单色图标：和字同色（currentColor），悬停、菜单打开、在关于页时字和图标一起变亮，图标带一圈金色微光 */
+    & .brand-menu > i {
+      flex: none;
+      display: block;
+      width: var(--nav-icon);
+      height: var(--nav-icon);
+      background: currentColor;
+      -webkit-mask: url("assets/megulit-icon.svg") center / contain no-repeat;
+      mask: url("assets/megulit-icon.svg") center / contain no-repeat;
+      transition: filter 160ms ease;
+    }
+    & .brand-menu:hover, & .brand-menu[aria-expanded="true"] { color: var(--t1, #f1e0d2); }
+    & .brand-menu:hover > i, & .brand-menu[aria-expanded="true"] > i {
+      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--nav-accent) 60%, transparent));
+    }
+    & .brand-menu:active > i { transform: scale(.92); }
+    & .brand-menu:focus-visible { outline: 1px solid var(--nav-accent); outline-offset: -4px; }
+    & > .nav-history {
+      grid-area: 2 / 1;
+      align-self: start;
+      justify-self: start;
+      display: flex;
+      gap: 0;
+      width: max-content;
+      height: 28px;
+      margin: 0 !important;
+      padding: 0 !important;
+      /* 光学对齐：箭头笔画在 24px 宽的按钮里离左缘约 10px，横向移到和图标字形左缘同一条线（图标字形离页边线约 1px）；
+         纵向让箭头中心和主导航文字中心同高（第二行 4px 上内边距 + 24px 行高的一半 = 16px，按钮半高 14px） */
+      translate: calc(var(--nav-m) - 9px) 2px;
+      background: transparent;
+      z-index: 2;
+    }
+    /* 24px 宽：前进后退和主导航之间留出和 Steam 相近的空，又不和第一个主导航项的可点区域重叠 */
+    & .nav-step { width: 24px; height: 28px; border-radius: 50%; }
+    & .nav-step svg { width: 20px; height: 20px; }
+    /* 第一行整行：「图标 + MeguLit」、文字入口、个人主页、窗口按钮；第一栏是给第二行的前进后退留的，第一行不等它 */
+    & .titlebar-end {
+      grid-area: 1 / 1 / 2 / 4;
+      display: flex;
+      height: 32px;
+      margin: 0;
+      align-items: center;
+      min-width: 0;
+    }
+    & .top-tabs { margin: 0 !important; gap: 0 !important; }
+    & .top-tab { flex: none; padding-inline: var(--nav-pad) !important; white-space: nowrap; }
+    & .top-tab:focus-visible, & .nav-step:focus-visible { outline: 1px solid var(--nav-accent); outline-offset: -4px; }
+    & .top-tabs-util { flex: 1; min-width: 0; height: 32px; margin-left: 0 !important; }
+    & .top-tabs-util .top-tab {
+      min-width: 0;
+      height: 32px;
+      padding-inline: 8px !important;
+      font: 400 12px/32px var(--nav-sans) !important;
+      letter-spacing: .04em;
+      color: color-mix(in srgb, var(--t2, #b39b8d) 88%, transparent);
+    }
+    & .top-tabs-util .top-tab:hover { color: var(--t1, #f1e0d2); }
+    & .top-tabs-util .top-tab[aria-current="page"] { color: var(--t1, #f1e0d2); }
+    & .top-tabs-util::after, & .top-sep { display: none; }
+    & .top-me {
+      height: 24px;
+      gap: 8px;
+      margin: 0 16px 0 8px !important;
+      padding: 0 12px 0 4px;
+      border-color: transparent;
+      background: transparent;
+      color: color-mix(in srgb, var(--t2, #b39b8d) 88%, transparent);
+      font: 400 12px/24px var(--nav-sans);
+      letter-spacing: .04em;
+    }
+    & .top-me:hover { border-color: color-mix(in srgb, var(--t2, #b39b8d) 30%, transparent); color: var(--t1, #f1e0d2); }
+    & .top-me .leaderboard-avatar { width: 20px; height: 20px; }
+    /* 学习模式（launch-options.js 放在第一行最前面）：挪到文字入口之后、个人主页之前，和下载、个人主页同排；
+       字和第一行文字入口同字号同色，开关的小金点表示开着（样式见 launch-options.css） */
+    & .learning-mode {
+      order: 1;
+      height: 24px;
+      margin: 0 0 0 8px;
+      padding: 0 8px;
+      border-radius: 12px;
+      color: color-mix(in srgb, var(--t2, #b39b8d) 88%, transparent);
+      font: 400 12px/24px var(--nav-sans);
+      letter-spacing: .04em;
+    }
+    & .learning-mode:hover, & .learning-mode:has(:checked) { color: var(--t1, #f1e0d2); }
+    & .learning-mode span { display: inline; }
+    & .learning-mode svg { display: none; }
+    & .top-me, & .window-actions { order: 2; }
+    & .window-actions { gap: 0; height: 32px; }
+    & .window-action { width: 44px; height: 32px; }
+    & .top-tabs-main {
+      grid-area: 2 / 2 / 3 / 3;
+      align-self: stretch;
+      align-items: stretch;
+      margin-left: calc(0px - var(--nav-pad)) !important;
+      mask-image: none;
+    }
+    & .top-tabs-main .top-tab {
+      height: 44px;
+      padding-block: 4px 16px;
+      font: 700 17px/24px var(--nav-sans) !important;
+      letter-spacing: .04em;
+    }
+    & #bar-tools { grid-area: 2 / 3; align-self: center; margin-right: 16px; }
+    /* 星芒、亮光和底线跟着主导航留在第二行下沿；当前页是第一行的工具、设置、关于时整套移到第一行文字下面。 */
+    & .tab-ink { height: 44px; }
+    &:has(.top-tabs-util [aria-current="page"]) {
+      & .tab-ink { bottom: 44px; height: 32px; }
+      & .tab-ink::before {
+        height: 24px;
+        border-bottom: 1px solid;
+        border-image: linear-gradient(to right, transparent, color-mix(in srgb, var(--nav-accent) 44%, transparent), transparent) 1;
+      }
+      & .tab-ink::after { bottom: 0; width: 4px; height: 4px; left: -2px; }
+    }
+    @media (max-width: 1120px) {
+      --nav-pad: 8px;
+      & .top-tabs-main .top-tab { font-size: 14px !important; }
+      & .top-me { margin-inline: 4px 8px !important; }
+      & .window-action { width: 40px; }
+      & .learning-mode { margin-left: 4px; padding-inline: 4px; }
+    }
+    @media (max-width: 880px) {
+      --nav-m: 8px;
+      --nav-a: 60px;
+      --nav-pad: 8px;
+      & .top-tabs-util .top-tab { padding-inline: 4px !important; }
+      & .brand-menu { padding-right: 4px !important; }
+      & .top-tabs-util, & .top-tabs-main { overflow-x: auto; scrollbar-width: none; }
+      & .top-me { margin-inline: 4px !important; }
+      & .window-action { width: 32px; }
+      & .learning-mode span { display: none; }
+    }
+  }
+}
+/* 亮色主题给前进后退垫过一块底；两行版里它和主导航同一行，去掉底色，深浅主题一致（theme-light.css 那条带 !important 和 15 个 :not(#id)，这里要多一个才盖得住） */
+html:not(#tb1):not(#tb2):not(#tb3):not(#tb4):not(#tb5):not(#tb6):not(#tb7):not(#tb8):not(#tb9):not(#tb10):not(#tb11):not(#tb12):not(#tb13):not(#tb14):not(#tb15):not(#tb16):has(.top-tabs-main > [data-route="novel"][hidden]) body .titlebar > .nav-history { background: transparent !important; }
+/* 旧版作品库的顶栏不用小图标 */
+.titlebar .brand-menu { display: none; }
