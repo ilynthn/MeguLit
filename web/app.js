@@ -48,7 +48,8 @@ import {bindHelp} from './tutorial-help.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
 import {toolsPageHTML,mountTools} from './tools-page.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
-import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView,setRelayQuotaSpent} from './leaderboard-view.js';
+import {setRelayQuotaSpent,watchQuotaNote} from './relay-quota-note.js';
+import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
 import {maybeFirstRun} from './first-run.js';
 let selectedGameId='',gameOrigin='library',selectedSeriesId='';
@@ -1818,8 +1819,8 @@ async function start(){
       await checkForUpdates({api,invoke,version:VERSION,toast,requiredPolicy:policy});
      }catch{}finally{showingRequired=false;}},3000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
      /* 2026-11-29 the relay's free daily quota is spent (Cloudflare 1027); the service process (services/relay-gate.cjs)
-        holds every relay call until 08:00 Beijing time. 店主 12-16：顶栏不挂提示，社区页说一声并请大家赞赏 */
-     const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}setRelayQuotaSpent(!!q,locale);},5000);
+        holds every relay call until 08:00 Beijing time. 店主 12-16：顶栏不挂提示，只在社区、个人主页、关于赞助区说一声（web/relay-quota-note.js） */
+     const quotaTimer=setInterval(async()=>{let q=null;try{q=await api('relay_quota_status');}catch{}setRelayQuotaSpent(!!q,locale);},5000);watchQuotaNote(document.getElementById('main'));
      document.addEventListener('click',event=>{if(!event.target.closest?.('[data-quota-support]'))return;navigate('about');
       const seek=(n=0)=>{const sec=document.querySelector('.ab-support');if(sec)sec.scrollIntoView({block:'start',behavior:'smooth'});else if(n<20)setTimeout(()=>seek(n+1),100);};seek();});
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
