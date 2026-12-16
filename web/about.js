@@ -67,9 +67,9 @@ export function aboutHTML(locale,esc){
     <div>
      <p class="ab-eris">${esc(t.eris).replace(/\n/g,'<br>').replace(/\(´･ω･`\)/g,'<span class="ab-nw">$&</span>')}</p>
      <div class="ab-plate">
-      <div class="ab-tabs" role="tablist" aria-label="${esc(t.ways)}">
-       <button type="button" class="ab-tab" role="tab" aria-selected="false" aria-controls="ab-pay" data-k="ali">${esc(t.alipay)}</button><span class="ab-sep" aria-hidden="true">·</span>
-       <button type="button" class="ab-tab" role="tab" aria-selected="false" aria-controls="ab-pay" data-k="wx">${esc(t.wechat)}</button><span class="ab-sep" aria-hidden="true">·</span>
+      <div class="ab-tabs mg-subnav-track is-minor" role="tablist" aria-label="${esc(t.ways)}">
+       <button type="button" class="ab-tab" role="tab" aria-selected="false" aria-controls="ab-pay" data-k="ali">${esc(t.alipay)}</button>
+       <button type="button" class="ab-tab" role="tab" aria-selected="false" aria-controls="ab-pay" data-k="wx">${esc(t.wechat)}</button>
        <button type="button" class="ab-tab" data-open="${SPONSOR}" aria-label="${esc(t.sponsorAria)}">GitHub Sponsors<i aria-hidden="true">↗</i></button>
       </div>
       <div class="ab-slot" role="tabpanel" id="ab-pay">

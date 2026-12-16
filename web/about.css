@@ -110,7 +110,6 @@
 .ab-tab:is(:hover,:focus-visible){color:var(--ab-text);outline:0}
 .ab-tab[aria-selected=true]{color:var(--ab-text)}.ab-tab[aria-selected=true]::after{background:var(--ab-red)}
 .ab-tab i{font-style:normal;color:var(--ab-t3);margin-left:4px}
-.ab-sep{color:var(--ab-t3)}
 .ab-slot{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;padding:16px 16px 24px}
 .ab-qr{position:relative;width:150px;height:150px;border:1px solid var(--ab-rule2);display:grid;place-items:center;overflow:hidden}
 .ab-qr .ab-mark0{width:96px;opacity:.09;filter:grayscale(1) brightness(2)}
