@@ -200,14 +200,3 @@
 html:not(#tb1):not(#tb2):not(#tb3):not(#tb4):not(#tb5):not(#tb6):not(#tb7):not(#tb8):not(#tb9):not(#tb10):not(#tb11):not(#tb12):not(#tb13):not(#tb14):not(#tb15):not(#tb16):has(.top-tabs-main > [data-route="novel"][hidden]) body .titlebar > .nav-history { background: transparent !important; }
 /* 旧版作品库的顶栏不用小图标 */
 .titlebar .brand-menu { display: none; }
-
-/* 店主 12-16「顶部为啥和顶部导航栏有条缝」：顶栏不再刷一块实色、底下也不再画整条横线。
-   自定义背景、首页光晕和页面薄纱一直铺到窗口顶，顶栏只在上沿压暗一点保证字看得清，往下渐渐透明，和内容之间没有色阶。 */
-:root:not([data-theme=light]):has(#app > .app-frame > .titlebar .top-tabs-main > [data-route="novel"][hidden]) {
-  & #app > .app-frame > .titlebar {
-    background: linear-gradient(color-mix(in srgb, var(--g-bar, #1a1110) 76%, transparent), color-mix(in srgb, var(--g-bar, #1a1110) 28%, transparent) 70%, transparent) !important;
-    &::after { display: none; }
-    & > .grimoire-glow { top: 0; height: calc(min(680px, 80vh) + var(--titlebar-height)); }
-  }
-  & .workspace > .stage-cover { inset: 0; }
-}
