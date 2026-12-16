@@ -34,6 +34,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   /* 不铺实色底，用户的自定义背景透到「最近」后面；往下到「全部作品」逐渐压暗，封面墙落在更沉的底上（店主 12-16） */
   background: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--lm-ground) 72%, transparent) 62%, color-mix(in srgb, var(--lm-ground) 90%, transparent) 100%); color: var(--mgc-ink, #f0e5da); font-family: var(--nav-sans); }
 .main.field-manage #library-results.lib-manage { padding: 0; }
+/* unify.css 给非首页的 #main 顶部加了 22px 透明渐变遮罩，会把左栏顶部淡成透明，自定义背景从那里透出来像一条漏光（店主 12-16）；库不要这个遮罩 */
+.workspace > .main.field-manage { -webkit-mask-image: none !important; mask-image: none !important; }
 .lib-manage.lm-entering > * { animation: lm-in 360ms var(--lm-ease) both; }
 .lib-manage.lm-entering > .lm-main { animation-delay: 60ms; }
 @keyframes lm-in { from { opacity: 0; transform: translateY(8px); } }

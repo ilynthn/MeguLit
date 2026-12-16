@@ -123,9 +123,9 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   /* 店主 12-16：底栏图标和字要在同一条中线上 */
   const mid = await edge.evaluate("[...document.querySelectorAll('.lm-statusbar .lm-bar-btn')].filter(b=>b.offsetParent).map(b=>{const i=b.querySelector('svg').getBoundingClientRect(),s=b.querySelector('span'),r=document.createRange();r.selectNodeContents(s);const g=r.getBoundingClientRect();return Math.abs((i.top+i.bottom)/2-(g.top+g.bottom)/2);})");
   assert.ok(mid.length===3 && mid.every(d=>d<=1), '底栏三个按钮的图标和文字中线对齐：'+mid.join());
-  /* 店主 12-16：作品库不铺实色底，自定义背景透到「最近」后面；顶栏下面不能有光晕漏下来（「像漏光一样」）；左栏作品列表不用宋体，和顶部导航同一种无衬线 */
-  const ground = await edge.evaluate("(()=>{const lib=document.querySelector('#library-results.lib-manage'),item=document.querySelector('.lm-side .lm-item'),nav=document.querySelector('.top-tab[data-route=library]');return {lib:getComputedStyle(lib).backgroundColor,leak:!!document.querySelector('.grimoire-glow.ready'),side:getComputedStyle(item).fontFamily===getComputedStyle(nav).fontFamily&&!/serif\\b(?!-)/i.test(getComputedStyle(item).fontFamily.replace(/sans-serif/ig,''))};})()");
-  assert.deepEqual(ground, {lib:'rgba(0, 0, 0, 0)',leak:false,side:true}, '作品库透出自定义背景、顶栏下无光晕漏下、左栏无衬线：'+JSON.stringify(ground));
+  /* 店主 12-16：作品库不铺实色底，自定义背景透到「最近」后面；顶栏下面不能漏光（「像漏光一样」：光晕不能挂在顶栏层画到内容上，#main 顶部的透明遮罩也不能把左栏淡出去）；动态光晕作为背景装饰画在内容下面那层；左栏作品列表不用宋体，和顶部导航同一种无衬线 */
+  const ground = await edge.evaluate("(()=>{const lib=document.querySelector('#library-results.lib-manage'),item=document.querySelector('.lm-side .lm-item'),nav=document.querySelector('.top-tab[data-route=library]');return {lib:getComputedStyle(lib).backgroundColor,leak:!!document.querySelector('.titlebar .grimoire-glow.ready')||getComputedStyle(document.querySelector('#main')).maskImage!=='none',glow:!!document.querySelector('.stage-cover > .grimoire-glow.ready'),side:getComputedStyle(item).fontFamily===getComputedStyle(nav).fontFamily&&!/serif\\b(?!-)/i.test(getComputedStyle(item).fontFamily.replace(/sans-serif/ig,''))};})()");
+  assert.deepEqual(ground, {lib:'rgba(0, 0, 0, 0)',leak:false,glow:true,side:true}, '作品库透出自定义背景、顶栏下无光晕漏下、左栏无衬线：'+JSON.stringify(ground));
   /* 顶栏的下载入口去掉后，底栏「管理下载」自己打开下载面板，不再去找顶栏按钮代点 */
   await edge.evaluate("document.querySelector('.lm-statusbar [data-downloads]').click();1");
   await until("!!document.querySelector('dialog.dl-panel')", '底栏「管理下载」打开下载面板');
