@@ -502,8 +502,17 @@ export function createManageView(env) {
     }
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
-    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
+    // A deep link may target a game outside a saved filter or inside a collapsed group.
+    // Keep the user's filters intact and pin only the selected entry until detail closes.
+    if (showingDetail && sideEl && current.type === 'game' && !sideEl.querySelector('.lm-items:not([hidden]) .lm-item.is-current')) {
+      const game = visible.find(one => canonicalId(one.id) === selected);
+      if (game) {
+        sideEl.querySelector('.lm-empty')?.remove();
+        sideEl.insertAdjacentHTML('afterbegin', '<ul class="lm-items" role="list">' + item(game) + '</ul>');
+      }
+    }
+    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     markPicked(host);
     if (showingDetail) {
       /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */
@@ -526,7 +535,7 @@ export function createManageView(env) {
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
     /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
-    const chosen = sideEl?.querySelector('.lm-item.is-current');
+    const chosen = sideEl?.querySelector('.lm-items:not([hidden]) .lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
     /* 键盘走到的选项在下拉框里看得见 */
@@ -1132,7 +1141,7 @@ export function createManageView(env) {
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
-    preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
+    preset: item => { lastSearch = env.search().trim(); current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口同时选中小说与漫画。 */
     setScope,
     /* 阶段 1 存在本机的动态收藏夹，app.js 拿去一次搬进收藏夹表（services/library-collections.cjs 的 library_collection_import）；本机这份不删 */
