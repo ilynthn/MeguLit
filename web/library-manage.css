@@ -551,11 +551,11 @@ html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#
 .lm-picked-btn .icon { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .lm-picked-bar { animation: none; } }
 
-/* 2026-12-16 同一作品的几个版本：左栏一行作品，行尾是版本数和折叠箭头；拉开的抽屉里每行一个版本，文字和作品名对齐（8 + 20 + 8 = 36），
+/* 2026-12-16 同一作品的几个版本：左栏一行作品，行尾是版本数和折叠箭头；拉开的抽屉里每行一个版本，文字和作品名对齐（16 + 20 = 8 + 20 + 8 = 36），
    左边一条细线挂在小封面中线下面。抽屉用 0fr → 1fr 展开，收着时 inert，不进 Tab 和上下键 */
 .lm-work-bar { position: relative; }
 .lm-work-bar > .lm-item { padding-right: 52px; }
-.lm-work-toggle { appearance: none; position: absolute; top: 2px; right: 4px; display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px 0 8px; border: 0; border-radius: 999px;
+.lm-work-toggle { appearance: none; position: absolute; top: 2px; right: 4px; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border: 0; border-radius: 999px;
   background: transparent; color: var(--mgc-ink-3, #8f8178); font: 500 12px/16px var(--mgc-ui, inherit); font-variant-numeric: tabular-nums; cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease; }
 .lm-work-toggle .icon { flex: none; width: 14px; height: 14px; transform: rotate(-90deg); transition: transform 200ms var(--lm-ease); }
@@ -565,9 +565,9 @@ html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#
 .lm-work[data-open] .lm-work-toggle { color: var(--lm-gold); }
 .lm-versions { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 200ms var(--lm-ease); }
 .lm-work[data-open] > .lm-versions { grid-template-rows: 1fr; }
-.lm-version-list { position: relative; min-height: 0; overflow: hidden; list-style: none; margin: 0; padding: 0 0 0 18px; }
+.lm-version-list { position: relative; min-height: 0; overflow: hidden; list-style: none; margin: 0; padding: 0 0 0 16px; }
 .lm-version-list::before { content: ""; position: absolute; top: 4px; bottom: 8px; left: 17px; width: 1px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 14%, transparent); }
-.lm-item.lm-version { padding-left: 18px; color: var(--mgc-ink-2, #b8a69a); font-size: 13px; }
+.lm-item.lm-version { padding-left: 20px; color: var(--mgc-ink-2, #b8a69a); }
 .lm-item.lm-version:is(:hover, :focus-visible) { color: var(--mgc-ink, #f0e5da); }
 .lm-item.lm-version.is-current { color: var(--lm-gold); }
 .lm-version small { flex: none; font: 500 12px/16px var(--mgc-ui, inherit); color: color-mix(in srgb, var(--lm-gold) 80%, transparent); }
