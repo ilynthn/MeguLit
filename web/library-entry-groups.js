@@ -29,7 +29,7 @@ export function projectLibraryEntries(model) {
   const memberIds = id => members.get(id)?.slice() || [id];
 
   /* 2026-12-16 (owner: 一个游戏有不同版本的时候……左侧这种作品可以下拉收回的抽屉 标注都是什么版本)：
-     同一作品的几个入口（Steam、零售、汉化、恢复日文的原版……）在新版作品库里只占一行 / 一张卡，versions 按固定顺序列出各个入口。
+     同一作品的几个入口（Steam、零售、汉化、恢复日文的原版……）在新版库里只占一行 / 一张卡，versions 按固定顺序列出各个入口。
      作品归属只认服务端给的 workId（services/game-detail.cjs workIdentity：手选的 VNDB、Steam、The Seed），没有就不合。
      代表项是最近打开过、还装着的那个版本：点作品就打开它，启动的也是它。各版本的记录、设置和统计仍归各自的 ID。 */
   const memberships = new Map((model.collections?.memberships || []).map(item => [item.gameId, item]));
