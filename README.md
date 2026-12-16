@@ -24,7 +24,7 @@
 [![Sponsor](https://img.shields.io/badge/%E2%99%A1-Sponsor-c8323c?style=flat-square)](https://github.com/sponsors/ilynthn)
 [![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-1131267542-c8323c?style=flat-square)](https://qm.qq.com/q/C95LXYb5Sg)
 
-**[下载 v1.4.44](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
+**[下载 v1.4.45](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
 
 <br>
 
@@ -244,7 +244,14 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 ## 最近更新
 
-### 1.4.44（当前版本）
+### 1.4.45（当前版本）
+
+- 第一次打开库可以来回预览新旧布局，选好再保存。以后也能在「更多」或设置里切换
+- 同时搜索游戏、小说和漫画，按作品查看封面和来源。点左上角「主页」回到最近打开的作品和封面墙
+- 详情页按公开作品号匹配标题标志，下载页显示匹配到的正式标题和横幅。书本模式下整页插图沿用纸色和书脊
+- 学习记录和等级成长移到个人主页，语法课程用文字标出下一课和学习目标
+
+### 1.4.44
 
 - 从这一版开始同时提供 macOS 版（Apple 芯片、Intel），和 Windows 11 / 10 版一起发布
 - ダンガンロンパ（弹丸论破）一、二代 PC 版和沙耶の唄（沙耶之歌）旧版：游戏不再画日文正文，阅读层在原位置画日文、注音和译文
@@ -764,7 +771,14 @@ Also: the **Torch monument (传火碑)**, a 3D page with the names of players wh
 
 ### Recent updates
 
-**1.4.44 (current)**
+**1.4.45 (current)**
+
+- Preview both library layouts before choosing one. Switch again from More or Settings
+- Search games, novels and comics together, with covers and sources grouped by work. Use Home in the sidebar to return to recent items and the cover grid
+- Work details can fetch logos by public ID. Downloads show matched titles and banners. Full-page illustrations in book mode follow the paper and spine
+- Find your activity and level progress on your profile. Grammar stages now label the next lesson and learning goals
+
+**1.4.44**
 
 - macOS builds (Apple silicon and Intel) now ship alongside Windows 11 / 10, starting with this release
 - Danganronpa 1 and 2 (PC) and the older release of The Song of Saya: the game stops drawing the Japanese text and the reader draws Japanese, furigana and translation in its place
@@ -991,7 +1005,14 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### 最近の更新
 
-**1.4.44（現在のバージョン）**
+**1.4.45（現在のバージョン）**
+
+- ライブラリを初めて開くと、新旧のレイアウトを見比べてから選べます。「その他」や設定からも切り替えられます
+- ゲーム・小説・マンガをまとめて検索し、作品ごとに表紙と入手先を表示。左上のホームから最近開いた作品と表紙一覧に戻れます
+- 公開作品 ID からタイトルロゴを取得し、ダウンロード画面には一致した正式名称とバナーを表示。本の見開きでは挿絵にも紙の色と綴じ目が反映されます
+- 学習記録とレベルの推移をプロフィールに移し、文法の次のレッスンと目標を文字で表示します
+
+**1.4.44**
 
 - このバージョンから macOS 版（Apple シリコン・Intel）を Windows 11 / 10 版と同時に配布
 - ダンガンロンパ 1・2（PC 版）と沙耶の唄（旧版）：ゲームは日本語本文を描かず、読書レイヤーが元の位置に日本語・ふりがな・訳文を表示
