@@ -24,6 +24,10 @@ call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul 2>nul
 cl /nologo /O2 /EHsc /utf-8 /DUNICODE /D_UNICODE dothost.cpp /Fe:"%TEMP%\megulit-glyphdots32\host.exe" /Fo"%TEMP%\megulit-glyphdots32\\" /link %LIBS% >nul || exit /b 1
 cl /nologo /O2 /EHsc /utf-8 /DUNICODE /D_UNICODE earlyhost.cpp /Fe:"%TEMP%\megulit-glyphdots32\early.exe" /Fo"%TEMP%\megulit-glyphdots32\\" /link gdi32.lib >nul || exit /b 1
 endlocal
+for %%B in (64 32) do (
+ echo [control first %%B-bit]
+ "%TEMP%\megulit-glyphdots%%B\host.exe" "%DLLDIR%\MeguLitFont%%B.dll" --control-first || exit /b 1
+)
 echo [64-bit]
 "%TEMP%\megulit-glyphdots64\host.exe" "%DLLDIR%\MeguLitFont64.dll" "%SHOTS%" || exit /b 1
 echo [32-bit]
