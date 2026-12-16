@@ -223,6 +223,27 @@ test('the shared head: name, one action bar and the numbers fit every page width
   await page.evaluate(html=>{const main=document.querySelector('main');main.innerHTML=html;decoratePrimaryButtons(main);window.__decorateHelp(document);},hero('zh','沙耶の唄'));
   assert.equal(await page.evaluate(()=>document.querySelectorAll('main .tut-help').length),0,'no tutorial 「?」 in the game page head');
   await assertMemoriesScrollbars(page);
+  const studio=await page.evaluate(async()=>{
+   const {mountDetailDeveloper}=await import('https://detail.invalid/developer.js');
+   const main=document.querySelector('main');
+   const overview='<div class="lm-detail"><div class="game-detail-content"><div class="detail-overview"><div class="detail-main"></div><aside class="detail-aside"><div class="work-meta">Engine</div></aside></div></div></div>';
+   main.innerHTML=overview;
+   let resolve;
+   const producer=new Promise(r=>{resolve=r;});
+   const api=async action=>action==='game_developer'?producer:action==='seed_producer'?{intro:'Studio intro',links:[]}:null;
+   const dev=mountDetailDeveloper({main,id:'7',api,library:true,developer:'Sample Studio',locale:'zh',esc:String});
+   dev.place('overview');
+   const title=()=>main.querySelector('.dev-card-head b')?.innerText;
+   const before=title();
+   resolve({pid:'p1',name:'Sample Studio'});
+   await new Promise(r=>requestAnimationFrame(r));
+   dev.place('words');
+   main.innerHTML=overview;
+   dev.place('overview');
+   const card=main.querySelector('.dev-card'),meta=main.querySelector('.work-meta');
+   return [before,title(),card?.innerText.includes('Studio intro'),card?.getBoundingClientRect().bottom<=meta.getBoundingClientRect().top,main.querySelectorAll('.dev-card').length];
+  });
+  assert.deepEqual(studio,['Sample Studio','Sample Studio',true,true,1]);
   await assertDetailTheme(page);
   const panes=await page.evaluate(()=>{
     const main=document.querySelector('main');
