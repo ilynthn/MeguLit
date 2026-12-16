@@ -248,6 +248,23 @@ export function stageOrder(level,goal){const pts=pointsOf(level),G={...GROUPS,..
  keys=orderByGoal(Object.keys(G).filter(g=>pts.some(p=>p.group===g)),goal?.plan);return {G,keys,order:keys.flatMap(g=>pts.filter(p=>p.group===g))};}
 /* after finishing a lesson: the next unlearned one in its own stage, else the next in stage order */
 export function nextAfter(prog,point,level,goal){const {order}=stageOrder(level,goal);return nextPoint(prog,order.filter(p=>p.group===point.group))||nextPoint(prog,order);}
+const searchWords = {
+ zh:['搜索本级语法或释义','全部课程','未掌握','已掌握','没有匹配的课程','课程目录'],
+ ja:['文法・意味を検索','すべて','未習得','習得済み','該当するレッスンはありません','目次'],
+ en:['Search this level by grammar or meaning','All lessons','To learn','Learned','No matching lessons','Contents']
+};
+export function filterLessons(order,query,status,progress){
+ const normalize=value=>String(value).normalize('NFKC').toLowerCase().trim();
+ const key=normalize(query);
+ return order.filter(p=>(status==='all'||!!progress?.[p.id]?.learned===(status==='learned'))&&
+  (!key||[...Object.values(p.title),...Object.values(p.gist||{})].some(s=>normalize(s).includes(key))));
+}
+function lessonFinder(locale,esc){
+ const [hint,all,todo,done,,title]=searchWords[locale]||searchWords.zh;
+ return `<div class="gm-finder"><strong>${esc(title)}</strong><input type="search" data-gm-filter aria-label="${esc(hint)}" placeholder="${esc(hint)}">
+ <div class="gm-filter-choices">${[all,todo,done].map((name,i)=>`<button type="button" data-gm-status="${['all','new','learned'][i]}" aria-pressed="${i===0}">${esc(name)}</button>`).join('')}</div></div>
+ <div class="gm-results" hidden></div>`;
+}
 export function listHTML(data,opts){const {locale,esc,level='N5',userLevel=null}=opts;
  const w=grammarMessages[locale]||grammarMessages.zh,prog=data?.progress||{},pts=pointsOf(level),comp=level==='N5'&&data?.completion||completion(prog,pts);
  /* 2026-12-16 each level carries its own count, as Bunpro's JLPT tabs do: how far you are is visible before you switch */
@@ -274,7 +291,7 @@ export function listHTML(data,opts){const {locale,esc,level='N5',userLevel=null}
  const n0note=level==='N0'?`<p class="gm-n0note"><i></i>N0 词库还在收集中：JLPT 官方只有 N5–N1，N0 是 MeguLit 自己整理的「考级不考、生活和 gal 里天天用」的说法，会持续补充（最新收录：JC・JK 流行语大赏 2025 / 2026 上半期、渋谷トレンドリサーチ 2026 秋）。遇到想加的词，欢迎在反馈里告诉我们。</p>`:'';
  /* the chosen stage's lessons open inside the stage map, right under that stage's row (mountGrammar places it): before
     2026-11-14 the map grew to five columns and the list sat a screen below every card */
- const tracks=`${n0note}${gtabs}<div class="gm-tracks one" id="gm-stage-panel">${groups}</div></nav>`;
+ const tracks=`${n0note}${lessonFinder(locale,esc)}${gtabs}<div class="gm-tracks one" id="gm-stage-panel">${groups}</div></nav>`;
  /* 2026-12-14 grid audit: the level bar opens every learning page right under the sub-tab bar, here too */return `${xpBarHTML(opts.rewards,{locale,esc,section:'grammar',extra:opts.rewards?albumChip(opts.rewards.album,{locale,esc}):''})}${hud}${goalBarHTML(opts.goal,{locale,esc})}${opts.anki?ankiBannerHTML(opts.anki,{esc}):''}${data?.pending&&data?.counting?`<p class="gm-cap gm-status">${esc(w.counting)}</p>`:''}${heroHTML(data,{locale,esc,userLevel,level,order,pick:focusId})}${overview}${tracks}`;
 }
 /* ---- widgets ---- */
@@ -434,7 +451,7 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
  /* the chosen stage's lessons go right after the last card of its row in the stage map (5 or 3 columns), and move again
     when the column count changes */
  const placePanel=()=>{const nav=root.querySelector('.gm-stgs'),panel=nav?.querySelector(':scope>#gm-stage-panel'),on=nav?.querySelector(':scope>.gm-stg.on');
-  if(!panel||!on)return;let last=on;for(const c of nav.querySelectorAll(':scope>.gm-stg'))if(Math.abs(c.offsetTop-on.offsetTop)<4)last=c;
+  if(!panel||!on)return;nav.style.setProperty("--gm-count",nav.querySelectorAll(":scope>.gm-stg").length);let last=on;for(const c of nav.querySelectorAll(':scope>.gm-stg'))if(Math.abs(c.offsetTop-on.offsetTop)<4)last=c;
   if(panel.previousElementSibling!==last)last.after(panel);};
  const watchPanel=()=>{panelWatch?.disconnect();panelWatch=null;const nav=root.querySelector('.gm-stgs');if(!nav||typeof ResizeObserver!=='function')return;
   let w=nav.clientWidth;panelWatch=new ResizeObserver(()=>{if(nav.clientWidth===w)return;w=nav.clientWidth;placePanel();});panelWatch.observe(nav);};
@@ -458,8 +475,32 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
  async function changeLevel(){const {openLevelPicker}=await import('./learning-level.js');const r=await openLevelPicker({api,esc,toast,current:memo.userLevel||null});
   if(!r||!isCurrent())return;memo.userLevel=r.level;level=startLevel(r.level);await load(false);render();}
  function render(){save();if(view==='lesson'&&point)return renderLesson();if(view==='map')return renderMap();if(view==='album')return renderAlbum();
+  const focused=root.contains?.(document.activeElement)&&document.activeElement?.matches('[data-gm-filter]')?document.activeElement.selectionStart:null;
   queueMicrotask(restoreList);root.innerHTML=listHTML(data||{},{locale,esc,level,userLevel:memo.userLevel,anki:memo.anki,group:(memo.groupOf||{})[level],rewards:memo.rewards,goal:memo.goal});
   root.querySelector('[data-album]')?.addEventListener('click',()=>go('album'));
+  const input=root.querySelector('[data-gm-filter]');
+  if(input){
+   const results=root.querySelector('.gm-results'),list=root.querySelector('.gm-stgs');
+   const {order}=stageOrder(level,memo.goal),progress=data?.progress||{};
+   const filters=root.querySelectorAll('[data-gm-status]');
+   input.value=memo.query||'';
+   if(focused!==null){input.focus({preventScroll:true});input.setSelectionRange(focused,focused);}
+   const search=()=>{
+    memo.query=input.value;
+    const mode=memo.filter||'all';
+    filters.forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.gmStatus)));
+    list.hidden=!!input.value.trim()||mode!=='all';
+    results.hidden=!list.hidden;
+    if(results.hidden)return;
+    const rows=filterLessons(order,memo.query,mode,progress);
+    results.innerHTML=rows.length?rows.map(p=>`<button type="button" data-hit="${esc(p.id)}"><b>${esc(loc(p.title,locale))}</b><span>${esc(loc(p.gist,locale))}</span><small>${progress[p.id]?.learned?'✓':'›'}</small></button>`).join(''):`<p role="status">${esc((searchWords[locale]||searchWords.zh)[4])}</p>`;
+   };
+   results.onclick=e=>{const hit=e.target.closest('[data-hit]');if(hit)openPoint(hit.dataset.hit);};
+   input.oninput=search;
+   input.onkeydown=e=>{if(!results.hidden&&!e.isComposing&&e.key==='Enter')results.querySelector('button:not([hidden])')?.click();};
+   filters.forEach(b=>b.onclick=()=>{memo.filter=b.dataset.gmStatus;search();});
+   search();
+  }
   placePanel();watchPanel();
   root.querySelectorAll('[data-gtab]').forEach(b=>b.onclick=()=>{
    /* 2026-11-14 (recording: the stage map grew to five columns, so the chosen stage's lessons sat a screen below the card

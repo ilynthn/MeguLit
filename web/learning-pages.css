@@ -185,6 +185,53 @@ html:not(#lp1):not(#lp2):not(#lp3):not(#lp4):not(#lp5):not(#lp6):not(#lp7):not(#
 /* the level tabs carry their counts (Bunpro), the stage cards say 下一课 / 已通关 / 目标 in words, as small pills */
 & #learning-content .gm-level small{margin-left:8px;color:var(--mgc-ink-2);font:400 var(--fs-note)/1 var(--mgc-ui);font-variant-numeric:tabular-nums}
 & #learning-content .gm-level.active small{color:var(--mgc-ink)}
+
+/* Compact index. The lesson panel stays alongside the selected topic. */
+& #learning-content .gm-page:has(.gm-finder) {
+  display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:16px!important;
+  & > * {grid-column:1/-1!important;margin:0!important;min-width:0}
+  & > .gm-hero {grid-column:1/span 8!important;min-height:0!important;padding:20px!important}
+  & .gm-hero-main {padding:0!important}
+  & > .gm-hero {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(156px,28%)!important;gap:16px!important}
+  & .gm-hero h2,& .gm-hero-gist {line-height:24px!important}
+  & .gm-hero-side {min-width:0!important}
+  & .gm-hero .gm-hero-ghost {display:none!important}
+  & .gm-hero h2 {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:8px 0!important}
+  & .gm-hero-ja {font-size:32px!important;line-height:40px!important;color:var(--mgc-gold)!important}
+  & .gm-hero h2 small {font:600 17px/24px var(--nav-sans)!important}
+  & .gm-hero-side {padding:0 0 0 20px!important}
+  & .gm-hero-side p {display:none}
+  & .gm-hero-row {margin-top:12px!important}
+  & > .gm-overview {grid-column:9/-1!important;min-height:0!important;padding:20px!important}
+  & .gm-finder {order:17;display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:8px!important}
+  & .gm-finder strong {font:600 17px/24px var(--nav-sans)}
+  & .gm-finder input {flex:1;min-width:160px;height:36px;padding:0 12px;border-radius:4px;background:var(--mgc-plate);color:var(--mgc-ink);border:1px solid var(--mgc-line)}
+  & .gm-filter-choices {display:flex;gap:4px}
+  & .gm-filter-choices button {color:var(--mgc-ink-2);font:500 14px/20px var(--nav-sans);padding:8px 12px;border:0;border-radius:4px;background:transparent;cursor:pointer}
+  & .gm-filter-choices [aria-pressed=true],& .gm-filter-choices button:hover {background:var(--mgc-plate);color:var(--mgc-gold)}
+  & .gm-results {order:20;display:grid;align-content:start}
+  & .gm-results button {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;align-items:center;text-align:left;gap:16px;padding:16px;border:0;background:transparent;border-bottom:1px solid var(--mgc-line);cursor:pointer;color:var(--mgc-ink)}
+  & .gm-results span {color:var(--mgc-ink-2)}
+  & .gm-stgs {grid-template-columns:minmax(200px,1fr) minmax(0,3fr)!important;gap:0 16px!important;align-items:start;align-content:start;mask:none!important;padding:0!important;overflow:visible!important}
+  & :is(.gm-stgs,.gm-results)[hidden] {display:none!important}
+  & .gm-stgs>.gm-stg {grid-column:1!important;display:grid!important;grid-template-columns:1fr auto;grid-template-rows:auto auto;align-items:center;gap:4px 8px!important;min-height:0!important;height:auto!important;padding:12px 16px!important;background:transparent!important;border:0!important;border-bottom:1px solid var(--mgc-line-soft)!important;border-radius:0!important}
+  & .gm-stg.on,& .gm-stg:hover,& .gm-results button:hover {background:color-mix(in srgb,var(--mgc-gold) 10%,transparent)!important}
+  & .gm-stg.on {box-shadow:inset 4px 0 var(--mgc-gold)!important}
+  & .gm-stg :is(.gm-stg-flag,.gm-stg-bar,.gm-stg-mean,.gm-stg-goal) {display:none!important}
+  & .gm-stg .gm-stg-glyph {grid-column:1/-1;height:auto!important;min-height:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block!important;font:600 17px/24px var(--nav-sans)!important}
+  & .gm-stg :is(.gm-stg-nick,.gm-stg-sub) {margin:0!important;font:400 12px/16px var(--nav-sans)!important;color:var(--mgc-ink-2)!important}
+  & .gm-stgs>#gm-stage-panel {grid-column:2!important;grid-row:1/span var(--gm-count);position:sticky;top:12px;align-self:start;min-width:0;padding:0!important}
+  & .gm-group {margin:0!important;padding:0!important}
+  & .gm-group h3 {padding:12px 16px!important;margin:0!important;font:600 17px/24px var(--nav-sans)!important}
+  & .gm-cards {display:grid!important;grid-template-columns:1fr!important;gap:0!important}
+  & .gm-cards .gm-card:not(.extra),& .gm-cards:not(.folded) .gm-card {display:grid!important;grid-template-columns:32px minmax(0,1fr) minmax(0,2fr) auto!important;align-items:center;gap:12px!important;min-height:0!important;height:auto!important;padding:16px!important;border:0!important;border-bottom:1px solid var(--mgc-line-soft)!important;border-radius:0!important}
+  & .gm-card>* {grid-area:auto!important;align-self:center!important}
+  & .gm-card .gm-card-title {font:600 17px/24px var(--nav-sans)!important}
+  & .gm-card :is(.gm-card-gist,.gm-card-meta,.gm-card-no) {position:static!important;margin:0!important;font:400 14px/20px var(--nav-sans)!important}
+  & .gm-card :is(.gm-card-node,.gm-card-lbl) {display:none!important}
+  & > .gm-n0note {order:30}
+}
+
 & #learning-content .gm-stg.goal::before{content:none!important}
 & #learning-content .gm-stg :is(.gm-stg-flag,.gm-stg-goal){position:absolute;top:12px;padding:0 8px!important;border-radius:999px!important;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none!important}
 & #learning-content .gm-stg .gm-stg-flag{right:12px}

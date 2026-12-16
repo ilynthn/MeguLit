@@ -71,3 +71,12 @@ test('progress, NEXT and the next lesson after finishing one follow the stage or
  assert.match(src,/n=on\?nextAfter\(data\.progress,point,lv,memo\.goal\):null/);
  assert.match(src,/memo\.groupOf=\{\.\.\.\(memo\.groupOf\|\|\{\}\),\[lv\]:n\.group\};openPoint\(n\.id\)/);
 });
+
+test('课程能跨组搜索原文和释义，掌握筛选与进度共用同一份记录',async()=>{
+ const g=await load(),{order}=g.stageOrder('N5');
+ const chosen=order.at(-1),progress={[chosen.id]:{learned:true}};
+ assert.ok(g.filterLessons(order,chosen.title.zh,'all',progress).includes(chosen));
+ assert.deepEqual(g.filterLessons(order,'','learned',progress),[chosen]);
+ assert.equal(g.filterLessons(order,'','new',progress).length,order.length-1);
+ assert.equal(g.filterLessons(order,'<i>missing</i>','all',progress).length,0);
+});
