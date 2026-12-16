@@ -66,13 +66,18 @@ function parseKs(buf){
   if(t[0]==='@'||t[0]==='*'){vt.see(t);if(t[0]==='@')ksInk('['+t.slice(1)+']',pen);if(ascii(t))anchors.push(t);continue;}
   // A tag whose name is Japanese is a macro that prints that word (女王蜂の王房: [輝夜] [めのう] for character names,
   // [輝夜ruby] with its reading, [漢字'よみ] for ruby); keep the word, drop the reading.
-  const text=t.replace(/\[\[|\[([぀-ヿ一-鿿々ー]+)(?:ruby|'[^\]]*)?\]/g,(m,jp)=>m==='[['?'\x01':jp).replace(/\[[^\]]*\]/g,'').replace(/\x01/g,'[').trim();
-  const inked=ksInk(t,pen);
+  let text=t.replace(/\[\[|\[([぀-ヿ一-鿿々ー]+)(?:ruby|'[^\]]*)?\]/g,(m,jp)=>m==='[['?'\x01':jp).replace(/\[[^\]]*\]/g,'').replace(/\x01/g,'[').trim();
+  // KAG labels can share the line with the quoted speech. Keep the pen
+  // state, but only the speech contributes ruby and colour to the line.
+  const label=/^【([^【】]*)】\s*(?=$|[「『（(])/.exec(text);
+  const cut=label?t.indexOf('】')+1:0;
+  if(cut)ksInk(t.slice(0,cut),pen);
+  const body=t.slice(cut),inked=ksInk(body,pen);
   if(!text){vt.see(t);if(ascii(t))anchors.push(t);continue;}vt.see(t);
   /* E450 a speaker label line (【名前】) passes its voice on to the speech after it; it is the speaker, not a line */
-  const label=/^【([^】]*)】$/.exec(text);if(label){speaker=kit.cleanSpeaker(label[1]);open=0;continue;}voices[lines.length]=vt.take();
+  if(label){speaker=kit.cleanSpeaker(label[1]);open=0;text=text.slice(label[0].length);if(!text)continue;}voices[lines.length]=vt.take();
   who[lines.length]=speaker;if(speaker){open+=(text.match(/「/g)||[]).length-(text.match(/」/g)||[]).length;if(/\[p\]/i.test(t)||!(/\[r\]\s*$/i.test(t)||open>0))speaker='',open=0;}/* [p] always ends the message, a 「 never closed too */
-  const pairs=[];for(const m of t.matchAll(/\[\[|\[([぀-ヿ一-鿿々ー]+)'([^\]]+)\]/g))if(m[1])pairs.push([m[1],m[2]]);if(pairs.length)ruby[lines.length]=pairs;
+  const pairs=[];for(const m of body.matchAll(/\[\[|\[([぀-ヿ一-鿿々ー]+)'([^\]]+)\]/g))if(m[1])pairs.push([m[1],m[2]]);if(pairs.length)ruby[lines.length]=pairs;
   colors[lines.length]=inked;lines.push(text);}
  // the game's own readings ([漢字'よみ]), only when the script has any
  flush();const out=ruby.length?{lines,anchors,ruby:lines.map((_,i)=>ruby[i]||null)}:{lines,anchors};const v=voiceRef.keep(lines.map((_,i)=>voices[i]||null));if(v)out.voices=v;

@@ -4,16 +4,15 @@
    numbers computed on this PC.
    E379: avatars (moderated on the relay; default = initial on a preset colour) with a report button, and a second
    view 每周热词: 词汇 / 短语 / 短句, podium for 1–3, cards with the AI guess for 4–10, a plain list for 11–50. */
-import {mountEmailLogin} from './account-ui.js';
+import {openLoginDialog} from './account-ui.js';
 import {changeAvatar} from './avatar-crop.js';
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
 import {personButton,socialHTML,bindSocial} from './leaderboard-social.js';
 import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
 const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>Lv.${e.level} · ${el?esc(elementName(el,loc))+' · ':''}${esc(rankTitle(e.level,loc,el))}</small>`;};
-import {cardify} from './holo-card.js';
 /* #117 交流 tab */
-import {mountForum,forumWords,forumSubRow} from './forum-view.js';
+import {mountForum,forumWords,forumSubRow,forumTools} from './forum-view.js';
 /* 2026-11-28 作品榜: Galgame / 轻小说 / 乙游 rankings from VNDB, Bangumi and AniList */
 import {CHART_BOARDS,chartWords,chartsHTML,sourceSwitch,rankRow,workName} from './charts-view.js';
 /* 2026-11-28 (user: 排行榜可以改名成社区相关的名词了 / 广场叫社区吧) shown as 社区; the route id and keys stay `leaderboard` */
@@ -76,150 +75,160 @@ export function avatarHTML(entry,images,esc){
  if(src&&/^data:image\/webp;base64,/.test(src))return `<img class="leaderboard-avatar" src="${esc(src)}" alt="" width="36" height="36" loading="lazy" decoding="async">`;
  const d=defaultAvatar(entry?.name);return `<span class="leaderboard-avatar is-default" style="--avatar-color:${d.color}" aria-hidden="true">${esc(d.initial)}</span>`;
 }
-/* E380 layout (references: podium-first leaderboards on Dribbble): a stage with the top three on medal blocks, then
-   ruled rows under column headings; hot words use the same stage, 4–10 as one column of honour rows (no orphan
-   card), 11–50 as a compact two-column index. */
+/* 2026-12-16 社区 redesign (owner: 学习和社区都去学习学习全面重做 · 把最好的设计都拿过来融合成属于我们的风格; references in the PR). Every tab is element by element:
+   - top row: the shared mg-subnav capsule, tabs grouped 榜单 | 作品 | 人 by a hairline (Steam community hub); no 我的主页 chip,
+     the top bar already has 个人主页, and no page or card title that repeats the tab (owner: 都进交流了左上角还放个交流);
+   - 阅读榜: the board is shown to everyone; the head is everyone's total (Goodreads challenge / 読書メーター みんな) with the
+     most-read work; readers stay equal cards without numbers (E419) with a share bar (Strava); you are a card in the
+     same grid (Duolingo keeps your own row in view), signed out it invites you to join through the login dialog;
+   - 每周热词: #1 as the hero, #2 / #3 beside it, 4–10 rows with a readers bar, 11–50 a compact index (Google Trends / X
+     trending); every term opens the dictionary; the week picker reads as dates (Billboard chart weeks). */
 const EXTRA={
- zh:{eyebrow:'读者 · 每周更新',colRank:'名次',colReader:'读者',colTerm:'词条',colWhy:'为什么是它',honours:'4 – 10 名',rest:'11 – 50 名',myRank:'我的名次',myPage:'我的主页',circleTitle:'本周大家一起读下的合计',circleSub:'{n} 位读者在此共鸣',featureTitle:'被阅读最多的作品',featureSub:'{n} 位读者一起读过 · 累计',wordTitle:'本周最多人查的词',wordSub:'{n} 位读者查过 · 点击查词',meTag:'吾',dAnki:'Anki 背词',dGrammar:'语法练习',dKana:'假名练习',dPractice:'其他练习',dTime:'学习时长',dTotal:'合计',signIn:'注册 / 登录',follow:'关注',followSub:'关注的人和同好',changeAvatar:'换头像',editProfile:'编辑个人主页',uploading:'上传并审核中…'},
- ja:{eyebrow:'読者 · 毎週更新',colRank:'順位',colReader:'読者',colTerm:'語',colWhy:'なぜこの語？',honours:'4 – 10 位',rest:'11 – 50 位',myRank:'自分の順位',myPage:'マイページ',circleTitle:'今週みんなで読んだ合計',circleSub:'{n} 人の読者が共鳴中',featureTitle:'いちばん読まれた作品',featureSub:'{n} 人の読者が読みました · 累計',wordTitle:'今週いちばん調べられた語',wordSub:'{n} 人が調べました · クリックで辞書へ',meTag:'我',dAnki:'Anki で覚えた単語',dGrammar:'文法練習',dKana:'かな練習',dPractice:'その他の練習',dTime:'学習時間',dTotal:'合計',signIn:'登録 / ログイン',follow:'フォロー',followSub:'フォロー中の人と同好',changeAvatar:'アイコンを変更',editProfile:'プロフィールを編集',uploading:'アップロードして審査中…'},
- en:{eyebrow:'Readers · updated weekly',colRank:'Rank',colReader:'Reader',colTerm:'Term',colWhy:'Why this one',honours:'Ranks 4 – 10',rest:'Ranks 11 – 50',myRank:'My rank',myPage:'My profile',circleTitle:'Read together this week',circleSub:'{n} readers in resonance',featureTitle:'The most-read work',featureSub:'Read by {n} readers · all time',wordTitle:'Most looked-up word this week',wordSub:'Looked up by {n} readers · click to look it up',meTag:'You',dAnki:'Anki words',dGrammar:'Grammar practice',dKana:'Kana practice',dPractice:'Other practice',dTime:'Study time',dTotal:'Total',signIn:'Sign up / sign in',follow:'Following',followSub:'People you follow and kindred readers',changeAvatar:'Change picture',editProfile:'Edit profile',uploading:'Uploading and checking…'}
+ zh:{rankOf:'第 {n} 名',honours:'4 – 10 名',rest:'11 – 50 名',sumOf:'大家合计的{metric}',readersIn:'{period} · {n} 位读者',featureTitle:'被阅读最多的作品',featureSub:'{n} 位读者一起读过 · 累计 {value}',wordTitle:'本周最多人查的词',wordSub:'{n} 位读者查过 · 点击查词典',meTag:'吾',
+  dAnki:'Anki 背词',dGrammar:'语法练习',dKana:'假名练习',dPractice:'其他练习',dTime:'学习时长',dTotal:'合计',follow:'关注',followSub:'关注的人和同好',changeAvatar:'换头像',uploading:'上传并审核中…',
+  notOnBoard:'你还没有上榜',youRead:'{period}你：{value}',joinSignIn:'登录后参加',joinNow:'参加阅读榜',lookupHint:'点词条查词典',updated:'{date} 更新',close:'关闭'},
+ ja:{rankOf:'{n} 位',honours:'4 – 10 位',rest:'11 – 50 位',sumOf:'みんなの{metric}の合計',readersIn:'{period} · 読者 {n} 人',featureTitle:'いちばん読まれた作品',featureSub:'{n} 人の読者が読みました · 累計 {value}',wordTitle:'今週いちばん調べられた語',wordSub:'{n} 人が調べました · クリックで辞書へ',meTag:'我',
+  dAnki:'Anki で覚えた単語',dGrammar:'文法練習',dKana:'かな練習',dPractice:'その他の練習',dTime:'学習時間',dTotal:'合計',follow:'フォロー',followSub:'フォロー中の人と同好',changeAvatar:'アイコンを変更',uploading:'アップロードして審査中…',
+  notOnBoard:'まだランキングに載っていません',youRead:'{period}のあなた：{value}',joinSignIn:'ログインして参加',joinNow:'ランキングに参加',lookupHint:'語をクリックすると辞書を引けます',updated:'{date} 更新',close:'閉じる'},
+ en:{rankOf:'No. {n}',honours:'Ranks 4 – 10',rest:'Ranks 11 – 50',sumOf:'{metric}, everyone together',readersIn:'{period} · {n} readers',featureTitle:'The most-read work',featureSub:'Read by {n} readers · {value} in all',wordTitle:'Most looked-up word this week',wordSub:'Looked up by {n} readers · click to look it up',meTag:'You',
+  dAnki:'Anki words',dGrammar:'Grammar practice',dKana:'Kana practice',dPractice:'Other practice',dTime:'Study time',dTotal:'Total',follow:'Following',followSub:'People you follow and kindred readers',changeAvatar:'Change picture',uploading:'Uploading and checking…',
+  notOnBoard:'You are not on the board yet',youRead:'You {period}: {value}',joinSignIn:'Sign in to join',joinNow:'Join the board',lookupHint:'Click a term to look it up',updated:'Updated {date}',close:'Close'}
 };
 const words=locale=>{const c=chartWords(locale);return {...leaderboardWords(locale),...(EXTRA[locale]||EXTRA.zh),forum:forumWords(locale).forum,gal:c.gal,ln:c.ln,otome:c.otome};};
-/* 2026-12-16 the category switch and the second-level rows are the shared sub-navigation (subtabs.css .mg-subnav), the period switch stays a segmented pill */
+/* the category switch and the second-level rows are the shared sub-navigation (subtabs.css .mg-subnav) */
 const NAV_CLASS={tab:' mg-subnav-track',category:' mg-subnav-track is-minor',period:' mg-subnav-track is-minor'};
-function segmented(name,items,current,w){return `<div class="lb-seg${NAV_CLASS[name]||''}" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
+/* tabs grouped by purpose: 榜单 | 作品榜 | 人 (a short hairline inside the capsule, subtabs.css [data-group-start]) */
+const GROUP_START=new Set(['gal','forum']);
+function segmented(name,items,current,w){return `<div class="lb-seg${NAV_CLASS[name]||''}" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}"${name==='tab'&&GROUP_START.has(item)?' data-group-start':''}>${w[item]}</button>`).join('')}</div>`;}
 function underline(name,items,current,w){return `<div class="lb-tabs mg-subnav-track is-minor" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
-/* E417 the place number on the block: a plain serif numeral with a short rule under it, no wreath (the old SVG wreath
-   was round and jagged at small sizes) */
-function laurel(rank){return `<span class="lb-laurel" aria-hidden="true"><b>${rank}</b><i></i></span>`;}
 /* E402 one empty-state look for every tab: small emblem, a line, an optional hint, centred */
 const EMBLEM={empty:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 12h20a6 6 0 0 1 6 6v20H16a6 6 0 0 1-6-6z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 20h14M16 26h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M36 10l1.2 2.6L40 14l-2.8 1.4L36 18l-1.2-2.6L32 14l2.8-1.4z" fill="currentColor"/></svg>',
  pending:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M24 16v9l6 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
  people:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="18" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 38c1.5-7 6-10 11-10s9.5 3 11 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M31 13a5 5 0 0 1 0 10M34 29c3 1.5 5 4.5 6 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'};
 export function emptyState(kind,title,hint=''){return `<div class="lb-empty-state"><span class="lb-empty-emblem">${EMBLEM[kind]||EMBLEM.empty}</span><p class="lb-empty-title">${title}</p>${hint?`<p class="lb-empty-hint">${hint}</p>`:''}</div>`;}
-const crown='<svg class="lb-crown\" viewBox="0 0 32 20" aria-hidden="true"><path d="M2 18 4 5l7 6 5-9 5 9 7-6 2 13z"/></svg>';
 const MEDAL={1:'gold',2:'silver',3:'bronze'};
+/* 我的数据: this PC's numbers for the period, one quiet strip of figures (not a wall of tiles) */
 function localHTML(data,w,locale,esc){
  const stats=data.local?.stats?.[view.period]||{};
  const books=data.local?.bookReading?.[view.period];
- const bookNote=books&&(books.seconds||books.characters)?`<p class="lb-note">${esc(fill(w.bookShare,{chars:formatValue('characters',books.characters,locale),time:formatValue('seconds',books.seconds,locale)}))}</p>`:'';
- return `<section class="lb-mine"><h2 class="lb-h2">${w.mine} <span>· ${w[view.period]}</span></h2><div class="lb-tiles">${[['seconds',stats.seconds],['characters',stats.characters],['words',stats.words],['totalWords',data.local?.totals?.words,'words'],['reviews',stats.reviews],['study',stats.study],['streak',stats.streak],['currentStreak',data.local?.currentStreak,'streak']].map(([key,value,unit])=>`<div class="lb-tile"><small>${w[key]}</small><strong>${esc(formatValue(unit||key,value,locale))}</strong></div>`).join('')}</div>${bookNote}</section>`;
+ const bookNote=books&&(books.seconds||books.characters)?`<p class="cm-strip-note">${esc(fill(w.bookShare,{chars:formatValue('characters',books.characters,locale),time:formatValue('seconds',books.seconds,locale)}))}</p>`:'';
+ return `<section class="cm-strip"><p class="cm-eyebrow">${w.mine} · ${w[view.period]}</p><dl class="cm-figures">${[['seconds',stats.seconds],['characters',stats.characters],['words',stats.words],['totalWords',data.local?.totals?.words,'words'],['reviews',stats.reviews],['study',stats.study],['streak',stats.streak],['currentStreak',data.local?.currentStreak,'streak']].map(([key,value,unit])=>`<div><dt>${w[key]}</dt><dd>${esc(formatValue(unit||key,value,locale))}</dd></div>`).join('')}</dl>${bookNote}</section>`;
 }
 const flag='<svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 const reportButton=(e,w,esc)=>e.avatar&&!e.me?`<button type="button" class="leaderboard-report" data-lb-report="${esc(e.avatar)}" title="${w.report}" aria-label="${w.report}">${flag}</button>`:'';
-/* E419 readers as equals: no podium, no rank ladder. A magic circle shows what everyone gathered together, then one
-   grimoire card per reader, all the same size; the order is kept but the number is only a small sigil code. */
-const SIGIL=(()=>{const c=100,pt=(r,a)=>`${(c+r*Math.cos(a)).toFixed(1)},${(c+r*Math.sin(a)).toFixed(1)}`;
- const tri=o=>`<polygon points="${[0,1,2].map(k=>pt(62,o+k*2*Math.PI/3)).join(' ')}"/>`;
- const ticks=Array.from({length:36},(_,k)=>{const a=k*Math.PI/18;return `<line x1="${pt(84,a).split(',')[0]}" y1="${pt(84,a).split(',')[1]}" x2="${pt(k%3?88:92,a).split(',')[0]}" y2="${pt(k%3?88:92,a).split(',')[1]}"/>`;}).join('');
- return `<svg class="lb-sigil" viewBox="0 0 200 200" aria-hidden="true"><g class="lb-sigil-spin"><circle cx="100" cy="100" r="94"/><circle cx="100" cy="100" r="84"/>${ticks}</g><g class="lb-sigil-spin is-back">${tri(-Math.PI/2)}${tri(Math.PI/2)}<circle cx="100" cy="100" r="62"/><circle cx="100" cy="100" r="31"/></g></svg>`;})();
-/* E420 the head of the board: 阅读时长 / 阅读字数 show the most-read work (cover, title, total); 新收录单词 shows only
-   the week's top word, a button into the dictionary; the other metrics keep the magic circle with everyone's total */
+/* the head of the board: everyone's total on the left; 阅读时长 / 阅读字数 also show the most-read work (cover, title,
+   total), 新收录单词 the week's top word as a button into the dictionary */
 function headHTML(entries,metric,w,locale,esc,board){
- const f=board?.feature,word=board?.word;
+ const f=board?.feature,word=board?.word,total=entries.reduce((n,e)=>n+(Number(e.value)||0),0);
  if(f?.cover&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(f.cover))stageCover=f.cover;
- if((metric==='seconds'||metric==='characters')&&f)return `<section class="lb-circle is-feature"><div class="lb-cover tv-card tv-holo"><div class="tv-face">${f.cover?`<img src="${esc(f.cover)}" alt="">`:`<span class="lb-cover-blank">${esc([...f.title][0]||'?')}</span>`}<i class="tv-foil"></i><i class="tv-glare"></i></div></div><div class="lb-circle-text"><small>${w.featureTitle}</small><h3 class="lb-feature-title" lang="ja">${esc(f.title)}</h3><strong>${esc(formatValue(metric,f.value,locale))}</strong><span>${esc(fill(w.featureSub,{n:f.readers}))}</span></div></section>`;
- if(metric==='words'&&word)return `<section class="lb-circle is-word"><button type="button" class="lb-word" data-lb-lookup="${esc(word.term)}" lang="ja" title="${esc(w.wordTitle+' · '+fill(w.wordSub,{n:word.users}))}">${esc(word.term)}</button></section>`;
- const total=entries.reduce((n,e)=>n+(Number(e.value)||0),0);
- return `<section class="lb-circle"><div class="lb-circle-sigil">${SIGIL}</div><div class="lb-circle-text"><small>${w.circleTitle}</small><strong>${esc(formatValue(metric,total,locale))}</strong><span>${esc(fill(w.circleSub,{n:entries.length}))}</span></div></section>`;
+ const sum=`<div class="cm-hero-sum"><p class="cm-eyebrow">${esc(fill(w.readersIn,{period:w[view.period],n:nf(locale).format(entries.length)}))}</p><strong class="cm-hero-num">${esc(formatValue(metric,total,locale))}</strong><p class="cm-hero-sub">${esc(fill(w.sumOf,{metric:w[metric]}))}</p></div>`;
+ let side='';
+ if((metric==='seconds'||metric==='characters')&&f)side=`<div class="cm-feature is-feature"><span class="cm-feature-cover">${f.cover?`<img src="${esc(f.cover)}" alt="">`:`<span class="lb-cover-blank">${esc([...f.title][0]||'?')}</span>`}</span><div class="cm-feature-text"><p class="cm-eyebrow">${w.featureTitle}</p><h3 class="lb-feature-title" lang="ja">${esc(f.title)}</h3><p class="cm-feature-sub">${esc(fill(w.featureSub,{n:f.readers,value:formatValue(metric,f.value,locale)}))}</p></div></div>`;
+ else if(metric==='words'&&word)side=`<div class="cm-feature is-word"><div class="cm-feature-text"><p class="cm-eyebrow">${w.wordTitle}</p><button type="button" class="lb-word cm-feature-word" data-lb-lookup="${esc(word.term)}" lang="ja">${esc(word.term)}</button><p class="cm-feature-sub">${esc(fill(w.wordSub,{n:word.users}))}</p></div></div>`;
+ return `<header class="cm-hero">${sum}${side}</header>`;
 }
 /* 2026-11-15 学习练习: hovering (or focusing) a reader's card swaps the avatar, name and level for their parts, inside
    the card itself (user: no big pop-up card, only the numbers) — Anki words, grammar, kana, other practice, study time
    and the total; parts at 0 are left out. No order numbers anywhere (the old No.01 code is gone). */
 export function detailHTML(e,w,locale,esc){
  const d=e?.detail;if(!d)return '';const n=v=>nf(locale).format(v||0);
- const rows=[[w.dAnki,d.anki,`${n(d.anki)} ${w.unitWords}`],[w.dGrammar,d.grammar,`${n(d.grammar)} ${w.unitKana}`],[w.dKana,d.kana,`${n(d.kana)} ${w.unitKana}`],[w.dPractice,d.practice,`${n(d.practice)} ${w.unitKana}`],[w.dTime,d.studySeconds,formatValue('seconds',d.studySeconds,locale)]].filter(x=>x[1]>0);
+ const rows=[[w.dAnki,d.anki,`${n(d.anki)} ${w.unitWords}`],[w.dGrammar,d.grammar,`${n(d.grammar)} ${w.unitKana}`],[w.dKana,d.kana,`${n(d.kana)} ${w.unitKana}`],[w.dPractice,d.practice,`${n(d.practice)} ${w.unitKana}`],[w.dTime,d.studySeconds,formatValue('seconds',d.studySeconds,locale)]].filter(([,v])=>v>0);
  return `<dl class="lb-gdetail">${rows.map(([k,,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}<div class="lb-gdetail-total"><dt>${esc(w.dTotal)}</dt><dd>${esc(formatValue('study',e.value,locale))}</dd></div></dl>`;
 }
-function circleHTML(entries,metric,w,locale,esc,images,board){
- return `${headHTML(entries,metric,w,locale,esc,board)}
- <ol class="lb-grimoires" role="list">${entries.map((e,i)=>`<li class="lb-grimoire${e.me?' is-me':''}" style="--i:${i}"${metric==='study'&&e.detail?' data-lb-detail':''}>${e.me?`<em class="lb-me-tag">${w.meTag}</em>`:''}${personButton(e,`<span class="lb-gem">${avatarHTML(e,images,esc)}</span><span class="lb-gname">${esc(e.name)}</span>${rankTag(e,esc)}`,esc)}<strong class="lb-gvalue">${esc(formatValue(metric,e.value,locale))}</strong>${metric==='study'?detailHTML(e,w,locale,esc):''}${reportButton(e,w,esc)}</li>`).join('')}</ol>`;
+/* you, when you are not on the board: a card of the same size in the same grid, with this PC's number for the metric */
+function inviteCard(data,metric,w,locale,esc){
+ const mine=data.local?.stats?.[view.period]?.[metric];
+ return `<li class="cm-reader is-invite"><span class="cm-reader-who">${avatarHTML({name:'?'},{},esc)}<span class="cm-reader-name">${w.notOnBoard}</span></span><p class="cm-reader-note">${esc(fill(w.youRead,{period:w[view.period],value:formatValue(metric,mine,locale)}))}</p><button type="button" class="primary cm-join" data-lb-join-open>${data.account?w.joinNow:w.joinSignIn}</button></li>`;
+}
+function readersHTML(entries,metric,w,locale,esc,images,board,data){
+ const top=Math.max(1,...entries.map(e=>Number(e.value)||0));
+ const cards=entries.map((e,i)=>`<li class="cm-reader lb-grimoire${e.me?' is-me':''}" style="--i:${i};--share:${((Number(e.value)||0)/top).toFixed(3)}"${metric==='study'&&e.detail?' data-lb-detail':''}>${e.me?`<em class="lb-me-tag">${w.meTag}</em>`:''}${personButton(e,`<span class="cm-reader-who">${avatarHTML(e,images,esc)}<span class="cm-reader-name">${esc(e.name)}</span></span>${rankTag(e,esc)}`,esc)}<strong class="cm-reader-value">${esc(formatValue(metric,e.value,locale))}</strong><i class="cm-reader-bar" aria-hidden="true"></i>${metric==='study'?detailHTML(e,w,locale,esc):''}${reportButton(e,w,esc)}</li>`).join('');
+ const invite=data&&!data.joined&&data.configured!==false?inviteCard(data,metric,w,locale,esc):'';
+ return `${headHTML(entries,metric,w,locale,esc,board)}<ol class="cm-readers lb-grimoires" role="list">${cards}${invite}</ol>`;
 }
 export function boardHTML(data,w,locale,esc){
  w={...words(locale),...w};
  const board=data.board||{},images=data.avatars||{};
  if(board.state==='error')return `<div class="leaderboard-offline"${isRateLimited(board)?` data-rate-wait="${retrySeconds(board)}"`:''}><p>${busyText(board,locale)||w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
- if(view.metric==='games'&&!view.game){const games=board.games||[];if(!games.length)return `<p class="lb-empty">${w.empty}</p>`;return gamesHTML(games,w,locale,esc,images);}
+ if(view.metric==='games'&&!view.game){const games=board.games||[];if(!games.length)return emptyState('empty',w.empty);return gamesHTML(games,w,locale,esc,images);}
  const metric=view.metric==='games'?'characters':view.metric,entries=board.entries||[];
- if(!entries.length)return (view.game?`<button type="button" class="leaderboard-back" data-lb-back>‹ ${w.back}</button>`:'')+`<p class="lb-empty">${w.empty}</p>`;
- const top=entries.slice(0,3),rest=entries.slice(3);
- return (view.game?`<button type="button" class="leaderboard-back" data-lb-back>‹ ${w.back}</button><h3 class="leaderboard-game-title">${esc(view.game)}</h3>`:'')+circleHTML(entries,metric,w,locale,esc,images,board);
+ const back=view.game?`<div class="cm-crumb"><button type="button" class="text-button leaderboard-back" data-lb-back><span aria-hidden="true">←</span> ${w.back}</button><h3 class="leaderboard-game-title" lang="ja">${esc(view.game)}</h3></div>`:'';
+ if(!entries.length)return back+(data.joined===false&&data.configured!==false&&!view.game?`<ol class="cm-readers lb-grimoires" role="list">${inviteCard(data,metric,w,locale,esc)}</ol>`:emptyState('empty',w.empty));
+ return back+readersHTML(entries,metric,w,locale,esc,images,board,view.game?null:data);
 }
 /* 2026-11-28 (user: 按游戏也要同步一下排版 不要纯文字 给游戏排名就行了) the same ranked rows as the 作品榜: rank, cover,
    原名（中文名）, readers, and the top reader's picture and name. A game in the library opens its detail page; any other
    opens its readers' board. */
 export function gamesHTML(games,w,locale,esc,images={}){
  const cw=chartWords(locale);
- return `<ol class="leaderboard-list lb-rows lb-charts lb-games" role="list">${games.map((g,i)=>{const name=workName(g),readers=esc(fill(w.readers,{n:nf(locale).format(g.readers||0)}));
+ return `<ol class="leaderboard-list lb-rows lb-charts lb-games cm-chart-rows" role="list">${games.map((g,i)=>{const name=workName(g),readers=esc(fill(w.readers,{n:nf(locale).format(g.readers||0)}));
   const top=g.top?`<span class="lb-game-top">${avatarHTML(g.top,images,esc)}<span><small>${w.top}</small>${esc(g.top.name)}</span></span>`:'';
   return rankRow({rank:i+1,cover:g.cover,title:g.title,name,owned:!!g.gameId,hint:g.gameId?cw.inLibrary:'',attrs:g.gameId?`data-lb-game-id="${esc(g.gameId)}"`:`data-lb-game="${esc(g.title)}"`,sub:readers+(g.gameId?' · '+esc(cw.inLibrary):''),value:top,side:''},esc);}).join('')}</ol>`;
 }
 /* ---- 每周热词 ------------------------------------------------------------------------------------------------- */
-/* Pure split used by the page and the tests: podium 1–3, cards 4–10, list 11–50. */
+/* Pure split used by the page and the tests: the top three, 4–10, 11–50. */
 export function splitAwards(awards){const sorted=[...(awards||[])].sort((a,b)=>a.rank-b.rank);return {podium:sorted.filter(a=>a.rank<=3),cards:sorted.filter(a=>a.rank>=4&&a.rank<=10),list:sorted.filter(a=>a.rank>=11&&a.rank<=50)};}
+/* ISO week key (2026-W50) → its Monday–Sunday, as dates (a chart week reads as days, not a code) */
+export function weekRange(key,locale){
+ const m=/^(\d{4})-W(\d{2})$/.exec(String(key||''));if(!m)return String(key||'');
+ const y=+m[1],w=+m[2],jan4=Date.UTC(y,0,4),day=new Date(jan4).getUTCDay()||7,mon=new Date(jan4-(day-1)*86400000+(w-1)*7*86400000),sun=new Date(mon.getTime()+6*86400000);
+ const tag=locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US',md=d=>new Intl.DateTimeFormat(tag,{month:'short',day:'numeric',timeZone:'UTC'}).format(d),dd=d=>new Intl.DateTimeFormat(tag,{day:'numeric',timeZone:'UTC'}).format(d);
+ const same=mon.getUTCMonth()===sun.getUTCMonth();return locale==='en'?`${md(mon)} – ${same?dd(sun):md(sun)}`:`${md(mon)} – ${same&&locale==='ja'?dd(sun):md(sun)}`;
+}
 export function hotHTML(hot,w,locale,esc){
  w={...words(locale),...w};
  if(hot?.state==='not-configured')return emptyState('pending',w.notReady||w.hotPending);
  if(!hot||hot.state==='error')return `<div class="leaderboard-offline"${isRateLimited(hot)?` data-rate-wait="${retrySeconds(hot)}"`:''}><p>${busyText(hot,locale)||w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
  const n=v=>nf(locale).format(v||0);
  if(!hot.settled||!hot.awards?.length)return emptyState(hot.settled?'empty':'pending',hot.settled?(w[hot.category]?fill(w.hotEmptyOf,{cat:w[hot.category]}):w.hotEmpty):w.hotPending,w.hotRule);
- const {podium,cards,list}=splitAwards(hot.awards);
- /* 2026-11-28 a quiet week shows the places it has, no empty "虚位以待" stands; an entry under the readers bar says 本周候选 */
- const order=[2,1,3].map(r=>podium.find(a=>a.rank===r)).filter(Boolean),tag=a=>a.candidate?`<span class="lb-candidate">${esc(w.candidate)}</span>`:'';
- const reason=a=>a.reason?`<p class="leaderboard-reason">${a.ai?`<span class="leaderboard-ai">${w.aiGuess}</span>`:''}${esc(a.reason)}</p>`:'';
+ const {podium,cards,list}=splitAwards(hot.awards),most=Math.max(1,...hot.awards.map(a=>Number(a.users)||0));
+ /* a quiet week shows the places it has; an entry under the readers bar says 本周候选. The relay's plain reason only
+    repeats the counts, so a reason is shown only when it is the AI's guess. */
+ const tag=a=>a.candidate?`<span class="lb-candidate">${esc(w.candidate)}</span>`:'';
+ const reason=a=>a.reason&&a.ai?`<p class="leaderboard-reason"><span class="leaderboard-ai">${w.aiGuess}</span>${esc(a.reason)}</p>`:'';
  const meta=a=>esc(fill(w.lookedUp,{users:n(a.users),n:n(a.lookups)}));
- return `<p class="lb-note">${esc(fill(w.weekOf,{week:hot.week}))} · ${esc(fill(w.participants,{n:n(hot.participants)}))} · ${w.hotRule}</p>
-  <div class="lb-stage leaderboard-podium is-terms" role="list">${order.map(a=>`<div class="lb-place podium-place medal-${MEDAL[a.rank]}" role="listitem" data-rank="${a.rank}" style="--delay:${({1:2,2:1,3:0})[a.rank]*140}ms"><div class="lb-who">${a.rank===1?crown:''}<span class="lb-term" lang="ja">${esc(a.term)}</span>${tag(a)}<span class="lb-score">${meta(a)}</span>${reason(a)}</div><div class="lb-block">${laurel(a.rank)}</div></div>`).join('')}</div>
-  ${cards.length?`<section class="lb-section"><h3 class="lb-h3">${w.honours}</h3><ol class="leaderboard-cards lb-honours">${cards.map(a=>`<li class="leaderboard-card"><span class="leaderboard-rank">${a.rank}</span><div class="lb-honour-term"><strong lang="ja">${esc(a.term)}</strong>${tag(a)}<small>${meta(a)}</small></div>${reason(a)||'<span></span>'}</li>`).join('')}</ol></section>`:''}
-  ${list.length?`<section class="lb-section"><h3 class="lb-h3">${w.rest}</h3><ol class="leaderboard-list leaderboard-hot-list" style="--rows:${Math.ceil(list.length/2)}">${list.map(a=>`<li><span class="leaderboard-rank">${a.rank}</span><span class="leaderboard-name" lang="ja">${esc(a.term)}</span><strong>${esc(fill(w.times,{n:n(a.lookups)}))}</strong></li>`).join('')}</ol></section>`:''}`;
+ const look=a=>`data-lb-lookup="${esc(a.term)}" title="${esc(w.lookupHint)}"`;
+ return `<p class="cm-eyebrow cm-trend-week">${esc(weekRange(hot.week,locale))} · ${esc(fill(w.participants,{n:n(hot.participants)}))}</p>
+  <ol class="cm-trend-top leaderboard-podium" role="list">${podium.map(a=>`<li class="cm-trend-card medal-${MEDAL[a.rank]}" role="listitem" data-rank="${a.rank}"><button type="button" class="cm-trend-hit" ${look(a)}><span class="cm-trend-rank">${a.rank}</span><span class="lb-term cm-trend-term" lang="ja">${esc(a.term)}</span><span class="cm-trend-meta"><span>${meta(a)}</span>${tag(a)}</span></button>${reason(a)}</li>`).join('')}</ol>
+  ${cards.length?`<section class="cm-trend-more"><p class="cm-eyebrow">${w.honours}</p><ol class="leaderboard-cards cm-trend-rows">${cards.map(a=>`<li class="leaderboard-card" style="--share:${((Number(a.users)||0)/most).toFixed(3)}"><button type="button" class="cm-trend-row" ${look(a)}><span class="leaderboard-rank">${a.rank}</span><strong class="cm-trend-term" lang="ja">${esc(a.term)}</strong><i class="cm-trend-bar" aria-hidden="true"></i><small class="cm-trend-meta">${meta(a)}</small>${tag(a)||'<span></span>'}</button>${reason(a)}</li>`).join('')}</ol></section>`:''}
+  ${list.length?`<section class="cm-trend-more"><p class="cm-eyebrow">${w.rest}</p><ol class="leaderboard-list leaderboard-hot-list cm-trend-index" style="--rows:${Math.ceil(list.length/2)}">${list.map(a=>`<li><button type="button" class="cm-trend-mini" ${look(a)}><span class="leaderboard-rank">${a.rank}</span><span class="leaderboard-name" lang="ja">${esc(a.term)}</span><small>${esc(fill(w.times,{n:n(a.lookups)}))}</small></button></li>`).join('')}</ol></section>`:''}
+  <p class="cm-footnote">${w.hotRule}</p>`;
 }
-/* E385 joining goes through the email login (one row per account, not per PC). Not signed in: step 1 only, the
-   shared email + code form from account-ui.js; signed in: step 2, nickname + consent. */
+/* E385 joining: signed out, the login dialog (account-ui.js); signed in, nickname + consent in the same glass dialog */
 function joinHTML(data,w,esc){
- const head=`<section class="lb-card leaderboard-join"><h2 class="lb-h2">${w.joinTitle}</h2><p class="lb-note">${w.joinText}</p>`;
- if(!data.account)return `${head}<h3 class="lb-h3 lb-step">${w.loginStep}</h3><p class="lb-note">${w.loginText}</p><div class="lb-login" data-lb-login></div></section>`;
- return `${head}<h3 class="lb-h3 lb-step">${w.joinStep}</h3>
+ return `<div class="leaderboard-join"><p class="mg-login-lead">${w.joinText}</p>
   <label class="leaderboard-field"><span>${w.nickname}</span><input type="text" maxlength="16" data-lb-name value="${esc(data.name||'')}" placeholder="${w.nicknameHint}" autocomplete="off" spellcheck="false"></label>
   <label class="leaderboard-check"><input type="checkbox" class="switch" data-lb-share ${data.shareGames?'checked':''}><span>${w.shareGames}</span></label>
   <label class="leaderboard-check"><input type="checkbox" class="switch" data-lb-consent><span>${w.consent}</span></label>
-  <p class="leaderboard-error" data-lb-error hidden></p><button type="button" class="primary" data-lb-join>${w.join}</button></section>`;
+  <p class="leaderboard-error" data-lb-error hidden></p><div class="mg-login-actions"><button type="button" class="primary" data-lb-join>${w.join}</button></div></div>`;
 }
-/* E393 no page title: the top bar already says 排行榜 (rule: never repeat a first-level menu item on its page); only my rank chip stays */
 /* E402 every tab draws the same two rows, so switching tabs or loading never moves them:
-   1. top row: the 阅读榜 / 每周热词 / 关注 switch, and on the right 我的名次 (only on 阅读榜; the row keeps its height)
-   2. sub row: 阅读榜 = metric tabs + period, 每周热词 = category + past weeks, 关注 = a caption
+   1. top row: the tab capsule; at its right only the tools of the open tab (交流: 我的帖子 / 发帖);
+   2. sub row: 阅读榜 = metric tabs + period, 每周热词 = category + week, 作品榜 = source + date, 关注 = a caption, 交流 = categories.
    The body below fades in. */
-function topRow(w,tab,chip=''){return `<div class="lb-toprow mg-subnav">${segmented('tab',['board','hot',...CHART_BOARDS,'follow','forum'],tab,w)}<div class="lb-toprow-end">${chip}</div></div>`;}
+function topRow(w,tab,tools=''){return `<div class="lb-toprow mg-subnav">${segmented('tab',['board','hot',...CHART_BOARDS,'forum','follow'],tab,w)}<div class="lb-toprow-end">${tools}</div></div>`;}
 function subRow(inner){return `<div class="lb-subrow mg-subnav is-minor">${inner}</div>`;}
-function hotControls(hot,w,esc){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><span>${w.pastWeeks}</span><select data-lb-week>${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(fill(w.weekOf,{week:k}))}</option>`).join('')}</select></label>`:'';return `${segmented('category',CATS,view.category,w)}${picker}`;}
+function hotControls(hot,w,esc,locale){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><select data-lb-week aria-label="${esc(w.pastWeeks)}">${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(weekRange(k,locale))}</option>`).join('')}</select></label>`:'';return `${segmented('category',CATS,view.category,w)}${picker}`;}
 function boardControls(w){return `${underline('metric',METRICS,view.metric,w)}${segmented('period',PERIODS,view.period,w)}`;}
+function chartControls(board,source,data,w,esc){const date=data?.state==='ok'&&Date.parse(data?.updatedAt||'')?new Date(Date.parse(data.updatedAt)).toISOString().slice(0,10):'';return `${sourceSwitch(board,source,esc)}${date?`<small class="cm-subrow-note">${esc(fill(w.updated,{date}))}</small>`:''}`;}
 /* E457 the stage of the home / game detail: blurred cover of the most-read work behind everything, a big outline glyph,
-   crop marks at the window corners (styles in web/detail-tv.css, layout in web/leaderboard.css) */
+   crop marks at the window corners (styles in web/detail-tv.css, layout in web/leaderboard.css); the home's moving glow
+   takes its colours from the same cover (mountLeaderboard) */
 let stageCover='';
 const stage=()=>`<div class="dtv-bg lb-backdrop" aria-hidden="true" style="--dtv-cover:${stageCover?`url(&quot;${stageCover}&quot;)`:'none'}"><i class="dtv-glyph">読</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`;
 function page(top,sub,body){return `${stage()}<div class="leaderboard-page">${top}${subRow(sub)}<div class="lb-body">${body}</div></div>`;}
-/* E388 your own avatar is the way to change it: click → pick → crop window → upload. */
-/* E404 the 我的主页 chip, on every tab: your picture and name (or 注册 / 登录 when signed out); on 阅读榜 with a rank it
-   also shows the rank and value. The whole chip opens the 个人主页 panel. Same two-line height in every state. */
-function myChip(data,w,locale,esc){
- const me=view.tab==='board'||data.tab==='board'?data.board?.me:null,ranked=!!(data.joined&&me&&data.tab!=='hot'&&data.tab!=='follow');
- const metric=view.metric==='games'?'characters':view.metric,self={name:data.name||'?',avatar:data.self?.avatar||null};
- const line=ranked?esc(data.name||w.myPage):data.joined||data.account?esc(data.name||w.myPage):w.signIn;
- return `<button type="button" class="lb-mychip" data-lb-me aria-label="${esc(w.myPage)}">${avatarHTML(self,data.avatars||{},esc)}<div><small>${w.myPage}</small><strong>${line}</strong></div>${ranked?`<span class="lb-mychip-value">${esc(formatValue(metric,me.value,locale))}</span>`:''}</button>`;
-}
 export function leaderboardHTML(data,locale,esc){
  const w=words(locale);
  /* 作品榜: own sub row (the source switch) and body; no account needed */
- if(CHART_BOARDS.includes(view.tab)){const board=view.tab,source=view.sources[board];return page(topRow(w,board),sourceSwitch(board,source,esc),data?chartsHTML({...data,board,source},locale,esc):'<div class="lb-loading"><span class="spinner"></span></div>');}
+ if(CHART_BOARDS.includes(view.tab)){const board=view.tab,source=view.sources[board];return page(topRow(w,board),chartControls(board,source,data,w,esc),data?chartsHTML({...data,board,source},locale,esc):'<div class="lb-loading"><span class="spinner"></span></div>');}
  /* E393/E402 loading: the same rows as the tab being loaded, with a spinner in the body */
- if(!data){const tab=view.tab||'board';return page(topRow(w,tab),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
- if(!data.configured)return page(topRow(w,'board',myChip(data,w,locale,esc)),segmented('period',PERIODS,view.period,w),`<section class="lb-card leaderboard-notice"><h2 class="lb-h2">${w.notReady}</h2><p class="lb-note">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
+ if(!data){const tab=view.tab||'board';return page(topRow(w,tab,tab==='forum'?forumTools(locale):''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
+ if(!data.configured)return page(topRow(w,'board'),segmented('period',PERIODS,view.period,w),`<section class="cm-notice leaderboard-notice"><p class="cm-notice-title">${w.notReady}</p><p class="cm-notice-text">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
  const tab=['hot','follow'].includes(data.tab)?data.tab:'board';
  /* E397 关注: people you follow, then 同好 */
- if(tab==='follow')return page(topRow(w,tab,myChip(data,w,locale,esc)),`<p class="lb-subrow-caption">${w.followSub}</p>`,socialHTML(data.social,locale,esc,avatarHTML));
- if(tab==='hot')return page(topRow(w,tab,myChip(data,w,locale,esc)),hotControls(data.hot,w,esc),`<section class="lb-card leaderboard-hot"><div class="lb-card-head"><h2 class="lb-h2">${w.hot} <span>· ${w[view.category]}</span></h2></div>${hotHTML(data.hot,w,locale,esc)}</section>`);
- const body=data.joined?`<section class="lb-card leaderboard-board"><div class="lb-card-head"><h2 class="lb-h2">${w[view.metric]} <span>· ${view.metric==='games'?w.all:w[view.period]}</span></h2><div class="lb-card-head-end"><small>${esc(fill(w.joinedAs,{name:data.name}))}</small><button type="button" class="primary lb-profile-go" data-lb-profile>${w.editProfile}</button></div></div>${boardHTML(data,w,locale,esc)}</section>`:joinHTML(data,w,esc);
- return page(topRow(w,tab,myChip(data,w,locale,esc)),boardControls(w),body+localHTML(data,w,locale,esc));
+ if(tab==='follow')return page(topRow(w,tab),`<p class="lb-subrow-caption">${w.followSub}</p>`,socialHTML(data.social,locale,esc,avatarHTML,data.suggest));
+ if(tab==='hot')return page(topRow(w,tab),hotControls(data.hot,w,esc,locale),`<section class="cm-trend leaderboard-hot">${hotHTML(data.hot,w,locale,esc)}</section>`);
+ return page(topRow(w,tab),boardControls(w),`<section class="cm-board leaderboard-board">${boardHTML(data,w,locale,esc)}</section>${localHTML(data,w,locale,esc)}`);
 }
 /* Mounts the page into main; isCurrent() guards against a late reply after the user moved on. */
 /* 2026-11-12 (user video: every switch of 阅读榜 / 每周热词 / 关注 / 交流 and of the metric tabs waited about a second and
@@ -254,7 +263,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   if(bg&&oldBg&&bg.getAttribute('style')!==oldBg.getAttribute('style'))oldBg.replaceWith(bg);
   topNew.querySelectorAll('[aria-pressed]').forEach(nb=>{const k=[...nb.attributes].find(a=>a.name.startsWith('data-lb-'));const ob=k&&topOld.querySelector(`[${k.name}="${CSS.escape(k.value)}"]`);if(ob)ob.setAttribute('aria-pressed',nb.getAttribute('aria-pressed'));});
   const endOld=topOld.querySelector('.lb-toprow-end'),endNew=topNew.querySelector('.lb-toprow-end');
-  if(endOld&&endNew&&endNew.innerHTML.trim()&&endOld.innerHTML!==endNew.innerHTML)endOld.replaceWith(endNew);
+  if(endOld&&endNew&&endOld.innerHTML!==endNew.innerHTML)endOld.replaceWith(endNew);
   if(subOld.innerHTML!==subNew.innerHTML)subOld.replaceWith(subNew);
   if(bodyOld.innerHTML===bodyNew.innerHTML)return true;
   if(calm()){bodyOld.replaceWith(bodyNew);return true;}
@@ -271,9 +280,12 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  let quiet=0;
  const paint=data=>{last=data;
   /* a stale board (the relay refused or failed; the last answer is shown) is fetched again quietly, once */
-  clearTimeout(quiet);if(data?.board?.stale&&data.board.retry>0){const k=keyOf();quiet=setTimeout(()=>{if(isCurrent()&&keyOf()===k){viewCache.delete(k);render();}},data.board.retry*1000);}const y=main.scrollTop,html=leaderboardHTML(data,locale,esc);
+  clearTimeout(quiet);if(data?.board?.stale&&data.board.retry>0){const k=keyOf();quiet=setTimeout(()=>{if(isCurrent()&&keyOf()===k){viewCache.delete(k);render();}},data.board.retry*1000);}
+  /* 关注 signed out: this week's readers from the board already fetched, so the tab is never an empty card */
+  if(view.tab==='follow'&&data&&(!data.social||data.social.state==='login')){const b=cache.get(keyOf({...view,tab:'board',period:'week',metric:'seconds',game:''}));if(b){try{const d=JSON.parse(b);if(d.board?.entries?.length)data={...data,suggest:{entries:d.board.entries.filter(e=>e.pid&&!e.me).slice(0,8),avatars:d.avatars||{}}};}catch{}}}
+  const y=main.scrollTop,html=leaderboardHTML(data,locale,esc);
   if(!soft(html))main.innerHTML=html;
-  main.dataset.lbTab=view.tab;main.classList.toggle('lb-instant',painted);painted=true;main.scrollTop=y;bind();main.querySelectorAll('.lb-cover.tv-holo').forEach(cardify);};
+  main.dataset.lbTab=view.tab;main.classList.toggle('lb-instant',painted);painted=true;main.scrollTop=y;bind();if(stageCover){const c=stageCover;import('./grimoire.js').then(m=>m.paintGlow(c)).catch(()=>{});}};
  /* quiet prefetch, two requests at a time: the other tabs first, then the other metrics, then the other periods */
  /* one request per view at a time: a click on a view that is being prefetched waits for that request */
  const load=(v=view)=>{const k=keyOf(v);let p=inflight.get(k);if(!p){p=(CHART_BOARDS.includes(v.tab)?api('charts_view',{board:v.tab,source:v.sources[v.tab]}):api('leaderboard_view',args(v))).finally(()=>inflight.delete(k));inflight.set(k,p);}return p;};
@@ -284,8 +296,8 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   const next=()=>{const v=queue.shift();if(!v||token!==prefetching||!isCurrent())return;load(v).then(d=>{if(!cache.has(keyOf(v)))cache.set(keyOf(v),JSON.stringify(d));}).catch(()=>{}).finally(()=>setTimeout(next,120));};
   setTimeout(next,300);setTimeout(next,450);};
  /* #117 交流 owns the sub row and body; the top row (and its switch) stay the same */
- const forum=async()=>{const w2=words(locale),html=page(topRow(w2,'forum',last?myChip(last,w2,locale,esc):''),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
-  await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
+ const forum=async()=>{const visit=seq,w2=words(locale),html=page(topRow(w2,'forum',forumTools(locale)),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
+  await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>visit===seq&&isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
    bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
  const render=async(action='leaderboard_view',extra={})=>{
   if(view.tab==='forum'&&action==='leaderboard_view'){seq++;return forum();}
@@ -303,6 +315,13 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  };
  /* marks the pressed switch before the data arrives */
  const press=(attr,value)=>main.querySelectorAll(`[data-lb-${attr}]`).forEach(x=>x.setAttribute('aria-pressed',String(x.dataset['lb'+attr[0].toUpperCase()+attr.slice(1)]===value)));
+ const joinDialog=()=>{const w2=words(locale),d=document.createElement('dialog');d.className='game-dialog mg-login-dialog';
+  d.innerHTML=`<header class="mg-login-head"><h2>${w2.joinTitle}</h2><button type="button" class="mg-login-close" data-login-close aria-label="${w2.close}" title="${w2.close}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></header>${joinHTML(last||{},w2,esc)}`;
+  document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.querySelector('[data-login-close]').onclick=()=>d.close();d.showModal();
+  const box=d.querySelector('[data-lb-error]'),go=d.querySelector('[data-lb-join]');
+  go.onclick=async()=>{box.hidden=true;if(!d.querySelector('[data-lb-consent]').checked){box.textContent=w2.CONSENT_REQUIRED;box.hidden=false;return;}go.disabled=true;
+   try{await api('leaderboard_join',{name:d.querySelector('[data-lb-name]').value,shareGames:d.querySelector('[data-lb-share]').checked,consent:true});d.close();cache.clear();if(isCurrent())render();}
+   catch(error){go.disabled=false;const code=String(error?.message||error).replace(/^LEADERBOARD_/,'');box.textContent=w2[code]||w2.offline;box.hidden=false;}};};
  const bind=()=>{
   main.querySelectorAll('[data-lb-tab]').forEach(b=>b.onclick=()=>{view.tab=b.dataset.lbTab;press('tab',view.tab);render();});
   main.querySelectorAll('[data-lb-period]').forEach(b=>b.onclick=()=>{view.period=b.dataset.lbPeriod;press('period',view.period);render();});
@@ -320,13 +339,9 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   main.querySelector('[data-lb-back]')?.addEventListener('click',()=>{view.game='';render();});
   main.querySelector('[data-lb-retry]')?.addEventListener('click',()=>render());
   {const wait=main.querySelector('[data-rate-wait]');if(wait)autoRetry(wait,Number(wait.dataset.rateWait),()=>render());}
-  const login=main.querySelector('[data-lb-login]');if(login)mountEmailLogin(login,{api,locale,esc,toast,onDone:()=>render()});
-  main.querySelector('[data-lb-join]')?.addEventListener('click',()=>{const box=main.querySelector('[data-lb-error]');box.hidden=true;
-   if(!main.querySelector('[data-lb-consent]').checked){box.textContent=w.CONSENT_REQUIRED;box.hidden=false;return;}
-   render('leaderboard_join',{name:main.querySelector('[data-lb-name]').value,shareGames:main.querySelector('[data-lb-share]').checked,consent:true});});
-  /* E394 leaving, nickname and sharing moved to Settings → 个人主页 */
-  /* the chip and every 编辑个人主页 open the 个人主页 page (2026-12-07; it was a drawer) */
-  main.querySelectorAll('[data-lb-me],[data-lb-profile]').forEach(b=>b.addEventListener('click',()=>openProfile()));
+  /* 参加阅读榜 / 关注's sign-in: signed out, the login dialog (a sign-in shares by default, 1.4.32); signed in but not
+     on the board, nickname + consent in a glass dialog. E394 leaving, nickname and sharing live in 个人主页. */
+  main.querySelectorAll('[data-lb-join-open],[data-lb-signin]').forEach(b=>b.onclick=()=>{if(!last?.account){openLoginDialog({api,locale,esc,toast,onDone:()=>{cache.clear();if(isCurrent())render();}});return;}joinDialog();});
   main.querySelectorAll('[data-lb-lookup]').forEach(b=>b.addEventListener('click',()=>lookup?.(b.dataset.lbLookup)));
   bindSocial(main,{api,locale,esc,toast,images:()=>({...(last?.avatars||{}),...(last?.social?.avatars||{})}),openProfile,rerender:()=>{if(isCurrent())render();}});
  };

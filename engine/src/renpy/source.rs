@@ -35,28 +35,22 @@ pub(super) fn ident(s: &str) -> bool {
 }
 
 fn say(s: &str, at: usize, rich:bool) -> Option<Say> {
-    let mut i=if rich {s.find(['"','\'','`'])?} else {s.find(['"','\''])?};
-    if rich && s[..i].ends_with('r') && (i==1 || s[..i-1].ends_with(' ')) {i-=1;}
-    let quoted=if rich {logical::quoted} else {quoted};
+    let mut i=s.find(['"','\'','`'])?;
+    if s[..i].ends_with('r') && (i==1 || s[..i-1].ends_with(' ')) {i-=1;}
+    let quoted=logical::quoted;
     let prefix = s[..i].trim();
     let mut words = prefix.split_whitespace();
     let mut who = words.next().unwrap_or("").to_owned();
-    if !who.is_empty() && !(rich && matches!(who.as_str(),"centered"|"extend")) && (!ident(&who) || matches!(who.as_str(),
+    if !who.is_empty() && !(rich && who=="centered") && (!ident(&who) || matches!(who.as_str(),
         "voice"|"play"|"queue"|"stop"|"show"|"hide"|"scene"|"call"|"jump"|"pause"|
         "image"|"define"|"default"|"return"|"with"|"old"|"new"|"centered"|
-        "extend"|"text"|"nvl"|"window"|"if"|"elif"|"renpy")) { return None; }
+        "text"|"nvl"|"window"|"if"|"elif"|"renpy")) { return None; }
     if !words.all(|word| word == "@" || ident(word.trim_start_matches('-'))) { return None; }
     let (mut text, mut rest) = quoted(&s[i..])?;
     if prefix.is_empty() {
         if let Some((body, tail)) = quoted(rest) { who = format!("={text}"); text = body; rest = tail; }
     }
-    let (id,args)=if rich || rest.starts_with("nointeract") {
-        fields::modifiers(rest)?
-    } else {
-        if !(rest.is_empty() || rest.starts_with('#') || rest.starts_with("id ") || rest.starts_with("with ")) { return None; }
-        let id=rest.strip_prefix("id ").and_then(|v|v.split_whitespace().next()).unwrap_or("");
-        (id.into(),fields::Args::new())
-    };
+    let (id,args)=fields::modifiers(rest)?;
     Some(Say {at,who,text,id,args,..Default::default()})
 }
 
@@ -67,7 +61,7 @@ fn jump(s: &str) -> Option<String> {
 }
 
 fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
-    let quoted=if doc.rich {logical::quoted} else {quoted};
+    let quoted=logical::quoted;
     let mut i = 0;
     while i < rows.len() {
         let row = &rows[i];
@@ -97,7 +91,7 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
                     } else if let Some(comment) = r.s.strip_prefix('#') {
                         original = say(comment.trim(), r.at,doc.rich);
                     } else if let Some(mut line) = say(r.s, r.at,doc.rich) {
-                        if let Some(src) = original.take().filter(|src| doc.rich || src.who==line.who) {
+                        if let Some(src) = original.take() {
                             line.original=src.text;
                             line.original_who=Some(src.who);
                         }
@@ -176,7 +170,7 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
                 for body in bodies { doc.events.push(Event::Boundary); walk(body, doc, true); }
                 doc.events.push(Event::Boundary);
             } else if s.starts_with("if ") || s.starts_with("elif ") || s=="else:" || s.starts_with("while ") {
-                doc.events.push(if doc.rich && s.starts_with("if ") {Event::EnterIf} else {Event::Boundary});
+                doc.events.push(if s.starts_with("if ") {Event::EnterIf} else {Event::Boundary});
                 walk(children, doc, true);
                 doc.events.push(Event::Boundary);
             } else if s=="nvl clear" {doc.events.push(Event::NvlClear);}
@@ -184,7 +178,7 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
             else if let Some(v) = voice(s) { doc.events.push(Event::Voice(Some((v,true)))); }
             else if let Some(line) = say(s, row.at,doc.rich) { doc.events.push(Event::Say(line)); }
             else if s.starts_with("jump ") || s.starts_with("call ") || s=="return" || s.starts_with("voice ") ||
-                doc.rich && (s.starts_with('$') || s.starts_with("python:") || s.starts_with("return ")) {
+                s.starts_with('$') || s.starts_with("python:") || s.starts_with("return ") {
                 doc.events.push(Event::Boundary);
             }
         }
@@ -193,14 +187,11 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
 
 pub(super) fn document(text: &str,rich:bool) -> Document {
     let text=text.trim_start_matches('\u{feff}');
-    let logical;
-    let rows:Vec<_>=if rich {
-        logical=logical::rows(text);
-        logical.iter().map(|(at,indent,s)|Row{at:*at,indent:*indent,s}).collect()
-    } else {text.lines().enumerate().filter_map(|(i, line)| {
-        let s = line.trim();
-        (!s.is_empty()).then(|| Row { at: i+1, indent: line.len()-line.trim_start().len(), s })
-    }).collect()};
+    // Both projections read the same statements. Splitting the live model
+    // at physical lines loses multiline Say and Menu text and can leave the
+    // voice intended for a skipped line attached to the following one.
+    let logical=logical::rows(text);
+    let rows:Vec<_>=logical.iter().map(|(at,indent,s)|Row{at:*at,indent:*indent,s}).collect();
     let mut doc = Document {rich,..Default::default()};
     walk(&rows, &mut doc, true);
     doc

@@ -2,13 +2,13 @@
 'use strict';
 const crypto=require('node:crypto');
 const normalize=value=>String(value??'').normalize('NFKC').replace(/[｜|]([^《\[｜|]+)[《\[][^》\]]*[》\]]/g,'$1').replace(/《[^》]*》|\[[^\]]*\]|<[^>]*>/g,'').replace(/[\s\u3000\u200b\u001f]+/g,'').replace(/^[「『“"（(【]+|[」』”"）)】]+$/g,'');
-function spoken(value){const text=String(value||'').trim();let m=/^【([^【】\r\n]{1,40})】\s*([「『][\s\S]*)$/.exec(text);if(m)return m[2];const lines=text.split(/\r?\n/);if(lines.length>=2&&lines[0].length<=12&&!/[「『（(。、]/.test(lines[0])&&/^[「『（(]/.test(lines[1].trim()))return lines.slice(1).join('\n').trim();m=/^([^\s「『（(]{1,10})([「『][\s\S]*[」』])$/.exec(text);return m?m[2]:String(value||'');}
-const key=value=>crypto.createHash('sha256').update(normalize(spoken(value))).digest('hex');
+// hookSource already contains the displayed body, including any quoted titles.
+const key=value=>crypto.createHash('sha256').update(normalize(value)).digest('hex');
 const targetOf=value=>/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(String(value||''))?String(value).toLowerCase():'zh';
 class DisplayPairs{
  constructor(){this.session=crypto.randomBytes(8).toString('hex');this.serial=0;this.generation=0;this.target='zh';this.policy=null;this.current=null;this.entries=[];this.available=new Map();}
  descriptor(entry){return entry?{schema:1,episode:entry.id,scope:entry.scope,target:entry.target,sourceKey:entry.key,body:entry.body}:null;}
- source(text,{target='zh',sequence=null}={}){const next=targetOf(target);if(next!==this.target)this.change(next,null);const body=spoken(text),fingerprint=key(body);let entry=this.current;
+ source(text,{target='zh',sequence=null}={}){const next=targetOf(target);if(next!==this.target)this.change(next,null);const body=String(text||''),fingerprint=key(body);let entry=this.current;
   if(!entry||!Number.isSafeInteger(sequence)||entry.sequence!==sequence||entry.key!==fingerprint){entry={id:this.session+':'+(++this.serial),sequence,key:fingerprint,body,scope:this.session+':'+this.generation,target:this.target,observation:null};this.entries.push(entry);this.current=entry;if(this.entries.length>420)this.entries.shift();}
   return this.descriptor(entry);}
  change(target,policy){this.target=target;this.policy=policy;this.generation++;if(this.current){this.current.scope=this.session+':'+this.generation;this.current.target=target;this.current.observation=null;}}
@@ -27,4 +27,4 @@ class DisplayPairs{
  snapshot(n){const entries=this.entries.slice(-n),count=state=>entries.filter(x=>x.observation?.state===state).length;const excluded=count('excluded'),paired=count('paired'),unpaired=count('unpaired'),unobserved=entries.length-excluded-paired-unpaired;
   return {source:'live-display',schema:1,shown:entries.length-excluded,paired,unpaired,excluded,unobserved,reliable:entries.length>0&&unobserved===0};}
 }
-module.exports={DisplayPairs,normalize,spoken,key,targetOf};
+module.exports={DisplayPairs,normalize,key,targetOf};

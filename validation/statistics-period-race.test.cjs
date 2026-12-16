@@ -40,9 +40,12 @@ test('late statistics requests leave the selected period, panels and loading sta
  const result=await browser.evaluate(`(async()=>{
   const {mountStatistics}=await import('${module}');
   const root=document.body,requests=[],tick=()=>new Promise(r=>setTimeout(r,0));
-  const api=(_,period)=>new Promise((resolve,reject)=>requests.push({
-   done:()=>resolve({period,buckets:[{day:period.date}],totals:{},games:[],hours:[],weekdays:[],topLookups:[]}),reject
-  }));
+  /* the periods here only move forward: a request for a period no later than the newest one asked is the key figures
+     reading the period before to compare with (2026-12-16), answered at once; the periods shown are answered by the test */
+  let newest='';
+  const api=(_,period)=>{const answer=()=>({period,buckets:[{day:period.date}],totals:{},games:[],hours:[],weekdays:[],topLookups:[]});
+   if(newest&&period.date<=newest)return Promise.resolve(answer());newest=period.date;
+   return new Promise((resolve,reject)=>requests.push({done:()=>resolve(answer()),reject}));};
   await mountStatistics(root,{api,env:{locale:'en',esc:String},selection:{range:'month',date:'2026-11-05'}});
   const next=()=>root.querySelector('[data-shift="1"]').click(),keys=root.querySelector('[data-p="keys"]');
   next();requests[1].done();await tick();

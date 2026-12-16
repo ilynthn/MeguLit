@@ -11,7 +11,7 @@ const XP_EARLY=[100,150,200,250,300],XP_STEP=600;
    count is the fallback for stats without it */
 const legacyXp=s=>Math.floor((Number(s?.characters)||0)/50)+Math.floor((Number(s?.seconds)||0)/60)*2+(Number(s?.words)||0)*10;
 const xpOf=s=>s?.xp!==null&&s?.xp!==undefined&&s?.xp!==''&&Number.isFinite(Number(s.xp))?Math.max(0,Math.floor(Number(s.xp))):legacyXp(s);
-const xpToReach=level=>{let x=0;for(let l=1;l<level;l++)x+=l<=XP_EARLY.length?XP_EARLY[l-1]:XP_STEP;return x;};
+export const xpToReach=level=>{let x=0;for(let l=1;l<level;l++)x+=l<=XP_EARLY.length?XP_EARLY[l-1]:XP_STEP;return x;};
 function levelOf(xp){let left=Math.max(0,Math.floor(xp)),level=1;
  for(const cost of XP_EARLY){if(left<cost)return {level,into:left,need:cost};left-=cost;level++;}
  const more=Math.floor(left/XP_STEP);return {level:level+more,into:left-more*XP_STEP,need:XP_STEP};}

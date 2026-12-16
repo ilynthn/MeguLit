@@ -20,20 +20,20 @@ fn walk(nodes: &[Node], doc: &mut Document, lang: &str, id: &str) {
     for n in nodes {
         // Localized units can contain their own actions. Never leak their
         // menus, jumps, or name definitions into the base story's state.
-        if doc.rich && !lang.is_empty() && !matches!(n.op.as_str(),"Say"|"TranslateSay"|"UserStatement"|"Translate"|"TranslateString") {
+        if !lang.is_empty() && !matches!(n.op.as_str(),"Say"|"TranslateSay"|"UserStatement"|"Translate"|"TranslateString") {
             audio=None;
             continue;
         }
         match n.op.as_str() {
-            "If" if doc.rich => {
+            "If" => {
                 for (i,branch) in n.branches.iter().enumerate() {
                     doc.events.push(if i==0 {Event::EnterIf} else {Event::Boundary});
                     walk(branch,doc,lang,id);
                 }
                 doc.events.push(Event::Boundary);
             }
-            "Python" if doc.rich => doc.events.push(Event::Boundary),
-            "Label" | "Init" | "If" | "While" => {
+            "Python" => doc.events.push(Event::Boundary),
+            "Label" | "Init" | "While" => {
                 doc.events.push(Event::Boundary);
                 walk(&n.block, doc, lang, id);
                 for branch in &n.branches { doc.events.push(Event::Boundary); walk(branch, doc, lang, id); }
@@ -52,14 +52,14 @@ fn walk(nodes: &[Node], doc: &mut Document, lang: &str, id: &str) {
             }
             "Define" => doc.character(&n.varname,&n.source),
             "TranslateString" => doc.strings.push((n.language.clone(), n.old.clone(), n.new.clone())),
-            "UserStatement" if n.line.trim()=="nvl clear" && (!doc.rich || lang.is_empty()) => doc.events.push(Event::NvlClear),
+            "UserStatement" if n.line.trim()=="nvl clear" && lang.is_empty() => doc.events.push(Event::NvlClear),
             "UserStatement" if doc.rich => {
                 if let Some(event)=fields::voice(&n.line) {
                     if lang.is_empty() {doc.events.push(Event::Voice(event));}
                     else {audio=event;}
                 }
             }
-            "UserStatement" => if let Some(v) = source::voice(&n.line) { doc.events.push(Event::Voice(Some((v,true)))); },
+            "UserStatement" if lang.is_empty() => if let Some(v) = source::voice(&n.line) { doc.events.push(Event::Voice(Some((v,true)))); },
             "Menu" => {
                 let mut options = Vec::new();
                 let mut visible_bodies = Vec::new();

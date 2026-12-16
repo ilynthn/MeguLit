@@ -116,7 +116,7 @@ const WORKS = [
   ['game-c', '春風のソナタ', 'v900103', { released: '2021-04-23', length_minutes: 3600, languages: ['ja', 'zh-Hans'], developers: [{ id: 'p2', name: 'Harukaze', original: null }], tags: [tag(96, 2.9), tag(542, 2.8)] }]
 ];
 
-async function openLibrary(t) {
+async function openLibrary(t, seed) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-manage-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -126,15 +126,22 @@ async function openLibrary(t) {
       db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { vndbId, engine: 'KiriKiri' } }));
       meta.save(db, { id: vndbId, ...vn });
     }
+    seed?.(db, root);
     db.close();
   }
   const service = startService(root), real = service.call;
-  service.call = (request, ms) => request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+  service.call = (request, ms) => {
+    if (request.action === 'learning_level') return Promise.resolve({ level: 'N3' });
+    if (request.action === 'learning_goal') return Promise.resolve({ goal: { goals: ['fun'] } });
+    return request.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+  };
   let server, edge;
   t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
   server = await startWeb(service);
   edge = await startEdge(path.join(temp, 'edge'));
+  // Complete folder onboarding before the delayed first-run prompt can intercept wheel input.
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('megulit-first-run-folders', '1'); } catch {}" });
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   const until = async (js, what) => {
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
@@ -143,6 +150,59 @@ async function openLibrary(t) {
   await until('!!window.__megulitTest', '页面就绪');
   return { edge, until };
 }
+
+test('热修：离开作品库后书籍详情和学习子页还能用滚轮滚动', { skip: !hasEdge, timeout: 90000 }, async t => {
+  const { edge, until } = await openLibrary(t, db => {
+    db.exec("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-0123456789abcdef','Sample','ja','book.epub',1)");
+  });
+  const navigate = (route, tab = '') => edge.evaluate(`window.__megulitTest.navigate('${route}', '${tab}')`);
+  await navigate('library');
+  await until('!!document.querySelector(".lm-item[data-open-book]")', '书架条目');
+  await edge.evaluate('document.querySelector(".lm-item[data-open-book]").click()');
+  await until('!!document.querySelector(".nv-book-detail")', '书籍详情');
+  const stuck = [];
+  for (const tab of ['book', 'kana', 'grammar', 'words', 'sentences', 'readwords', 'dictionary', 'trash', 'growth', 'statistics']) {
+    if (tab !== 'book') {
+      await navigate(tab === 'statistics' ? tab : 'learning', tab);
+      const target = tab === 'growth' ? '#main .profile-page #pp-growth .xp-growth .gr-cal, ' : '';
+      await until(`!!document.querySelector('${target}#learning-content[data-tab="${tab}"] > :not(.loading-screen)')`, tab);
+    }
+    // 数据很少的空库也模拟超出一屏的内容，观察真实滚轮输入能否移动页面
+    const scroller = tab === 'book' ? '.lm-is-detail .lm-main' : '#main';
+    const x = tab === 'book' ? await edge.evaluate(`Math.round(document.querySelector('${scroller}').getBoundingClientRect().left + 16)`) : 12;
+    await edge.evaluate(`(() => {
+      document.querySelectorAll('dialog[open]').forEach(d => d.close());
+      const main = document.querySelector('${scroller}');
+      main.querySelector('[data-long-page]')?.remove();
+      main.insertAdjacentHTML('beforeend', '<div data-long-page style="height:200vh;flex:none"></div>');
+      main.scrollTop = 0;
+      // Publish the new scroll area to the compositor before sending a real wheel event.
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+    })()`);
+    await edge.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: 420, deltaX: 0, deltaY: 340 });
+    const moved = await edge.evaluate(`new Promise(resolve => {
+      let frames = 0;
+      const check = () => document.querySelector('${scroller}').scrollTop > 0 ? resolve(true)
+        : ++frames >= 12 ? resolve(false) : requestAnimationFrame(check);
+      requestAnimationFrame(check);
+    })`);
+    if (!moved) stuck.push([tab, await edge.evaluate(`[getComputedStyle(document.querySelector('${scroller}')).overflowY, document.elementFromPoint(${x},420).className]`)]);
+  }
+  assert.deepEqual(stuck, []);
+});
+
+test('热修：重画作品库时首帧仍有已加载的封面和缩略图', { skip: !hasEdge, timeout: 60000 }, async t => {
+  const { edge, until } = await openLibrary(t, (db, root) => {
+    const dir = path.join(root, 'data/assets/covers');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'));
+    db.exec("UPDATE games SET cover='a.png' WHERE id='game-a'");
+  });
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  const loaded = `[...document.querySelectorAll('.lm-thumb img, .lm-grid .lm-cover img:not(.lm-fill)')].filter(img => img.naturalWidth > 0).length`;
+  await until(loaded + ' === 2', '封面加载');
+  assert.equal(await edge.evaluate(`document.querySelector('[data-side-recent]').click(); ${loaded}`), 2);
+});
 
 test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面一样大，排序、筛选和动态合集即时生效', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const { edge, until } = await openLibrary(t);
@@ -391,4 +451,41 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await until(`${cards}.length===3`, '清除条件后三部都回来');
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-side [data-folder] .lm-item')].map(item=>item.dataset.openGame).sort()"),
     ['game-a', 'game-c'], '动态合集按存下的条件列，不跟当前筛选走');
+});
+
+test('主页常驻在类型筛选上方，从书籍详情回到作品库并保留焦点', { skip: !hasEdge, timeout: 90000 }, async t => {
+  const { edge, until } = await openLibrary(t, db => {
+    db.exec("INSERT INTO novels(id,title,author,languages,local_path,added_at,last_opened_at) VALUES('novel-0123456789abcdef','Sample','試験用の長い著者名','ja','book.epub',1,1700000000)");
+  });
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  await until('!!document.querySelector(".lm-item[data-open-book]")', '书架条目');
+  await until('!!document.querySelector(".lm-recent.is-book .lm-stat:nth-child(2) b")', '最近阅读的作者');
+  assert.ok(await edge.evaluate(`(() => {
+    const name = document.querySelector('.lm-recent.is-book .lm-stat:nth-child(2) b');
+    return name.textContent === '試験用の長い著者名' && name.scrollWidth <= name.clientWidth && name.scrollHeight <= name.clientHeight;
+  })()`), '作者完整显示');
+  assert.ok(await edge.evaluate("!!document.querySelector('.lm-side [data-library-home][aria-current=page]')"));
+  await edge.evaluate("document.querySelector('.lm-item[data-open-book]').click()");
+  await until('!!document.querySelector(".nv-book-detail")', '书籍详情');
+  assert.ok(await edge.evaluate("document.querySelector('[data-library-home]').getBoundingClientRect().bottom <= document.querySelector('.lm-scope').getBoundingClientRect().top"));
+  await edge.evaluate("document.querySelector('[data-notice-close]')?.click()");
+  const focused = await edge.evaluate("document.querySelector('[data-library-home]').click();document.activeElement.matches('[data-library-home][aria-current=page]')");
+  await until('!document.querySelector(".nv-book-detail") && !!document.querySelector(".lm-grid")', '回到作品库');
+  assert.ok(focused);
+  const side = () => edge.evaluate(`(() => {
+    const rail = document.querySelector('.lm-side'), home = rail.querySelector('[data-library-home]');
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.fillStyle = getComputedStyle(rail).backgroundColor;
+    ctx.fillRect(0,0,1,1);
+    return [ctx.getImageData(0,0,1,1).data[3], home.offsetWidth > 0 && home.getBoundingClientRect().bottom <= rail.querySelector('.lm-scope').getBoundingClientRect().top];
+  })()`);
+  const initial = await side();
+  await edge.evaluate("(()=>{const q=document.querySelector('#game-search');q.focus();q.value='no-local-match';q.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
+  await until("!!document.querySelector('.lm-side .lm-list .lm-empty') && !document.querySelector('[data-library-home][aria-current]')", '无本地匹配');
+  const during = await side();
+  assert.ok(during[0] > 0 && during[0] < 255 && during[1], '搜索时侧栏半透明且主页按钮可用 ' + during);
+  assert.deepEqual(during, initial);
+  await edge.evaluate("document.querySelector('[data-library-home]').click();1");
+  await until("document.querySelector('#game-search').value==='' && !!document.querySelector('.lm-item[data-open-book]')", '主页清除搜索');
+  assert.deepEqual(await side(), initial);
 });

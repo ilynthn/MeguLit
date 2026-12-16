@@ -975,8 +975,6 @@ class Reader{
    }
    return notes;
   }
-  if(action==='unityFontStatus')return (this.unityFont??=new(require('../core/unity-font.cjs').UnityFont)(this.root)).status();
-  if(action==='unityFontDownload')return (this.unityFont??=new(require('../core/unity-font.cjs').UnityFont)(this.root)).download();
   if(action==='localeStatus')return this.runtime.library().locale.status(true);
   if(action==='localeInstall')return this.runtime.library().locale.install();
   if(action==='ankiStatus')return new(require('../core/anki.cjs').Anki)().status(config);

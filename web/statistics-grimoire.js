@@ -23,6 +23,11 @@ const M={
   footMax:{year:'Best month (chars)',month:'Best day (chars)',week:'Best day (chars)',day:'Best hour (chars)'},perHour:'Per hour (chars)',perSentence:'Per line (chars)',streak:{year:'Longest month streak',month:'Longest streak',week:'Longest streak',day:'Longest hour streak'},
   dialNote:(a,b,n)=>`Most often at <b>${a}</b>${b?` and <b>${b}</b>`:''}${n?`, ${n}% late at night`:''}`,weekNote:(a,z)=>`${a} is your busiest day${z.length?`; nothing yet on ${z.join(', ')}`:''}`,wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],dialCenter:'busiest'}
 };
+/* 2026-12-16 each key figure says how it moved against the period before (LingQ's statistics, Anki's 比上期): read from the same
+   statistics answer for the previous period, nothing new on the backend */
+const VS={zh:{year:'比去年',month:'比上月',week:'比上周',day:'比昨天',same:'持平'},ja:{year:'前年比',month:'前月比',week:'前週比',day:'前日比',same:'変わらず'},en:{year:'vs last year',month:'vs last month',week:'vs last week',day:'vs yesterday',same:'no change'}};
+export function deltaHTML(now,before,range,locale='zh'){const v=VS[locale]||VS.zh;if(!(before>0)||!Number.isFinite(now))return '';const pct=Math.round((now-before)/before*100);
+ return `<em class="stg-delta ${pct>0?'up':pct<0?'down':'same'}" title="${v[range]}">${pct?`${pct>0?'↑':'↓'} ${Math.abs(pct)}%`:v.same}<small>${v[range]}</small></em>`;}
 const RANGES=['year','month','week','day'];
 const PANELS=['keys','calendar','books','trend','dial','week','feel','top','analysis'];
 
@@ -32,7 +37,7 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
  mounted?.abort();const life=new AbortController();mounted=life;const seq={};
  const {locale,esc}=env,w=M[locale]||M.zh,num=v=>new Intl.NumberFormat(LANG[locale]).format(Math.round(v||0));
  const state={date:selection.date,global:selection.range,ranges:Object.fromEntries(PANELS.map(p=>[p,selection.range])),cache:new Map(),openBooks:false};
- const load=range=>{const key=range+'|'+state.date;if(!state.cache.has(key))state.cache.set(key,api('statistics',{range,date:state.date}).catch(error=>{state.cache.delete(key);throw error;}));return state.cache.get(key);};
+ const load=(range,date=state.date)=>{const key=range+'|'+date;if(!state.cache.has(key))state.cache.set(key,api('statistics',{range,date}).catch(error=>{state.cache.delete(key);throw error;}));return state.cache.get(key);};
  const switcher=panel=>`<span class="stg-rs mg-subnav-track is-minor" role="group" data-panel="${panel}">${RANGES.map(r=>`<button type="button" data-r="${r}" aria-pressed="${state.ranges[panel]===r}">${w[r]}</button>`).join('')}</span>`;
  const head=(panel,title,extra='')=>`<div class="stg-head"><h2>${esc(title)}</h2>${switcher(panel)}${extra?`<span class="stg-sub">${extra}</span>`:''}</div>`;
 
@@ -64,11 +69,11 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
  let stopCovers=()=>{};
  life.signal.addEventListener('abort',()=>stopCovers(),{once:true});
  const render={
-  keys(d){const t=duration(d.totals.seconds),lastDay=d.last?d.last.slice(5).split('-').map(Number):null;
+  keys(d,range,before){const t=duration(d.totals.seconds),lastDay=d.last?d.last.slice(5).split('-').map(Number):null,was=k=>deltaHTML(d.totals[k],before?.totals?.[k],range,locale);
    root.querySelector('[data-label]').textContent=periodLabel(d.period,locale);
-   el('keys').innerHTML=`<div><span>${w.chars}</span><b class="num">${num(d.totals.characters)}</b></div>
-    <div><span>${w.time}</span><b class="num">${t.h?`${t.h}<small>${w.hourU}</small>`:''}${t.m}<small>${w.minU}</small></b></div>
-    <div><span>${w.lookups}</span><b class="num">${num(d.totals.lookups)}<small>${w.times}</small></b></div>
+   el('keys').innerHTML=`<div><span>${w.chars}</span><b class="num">${num(d.totals.characters)}</b>${was('characters')}</div>
+    <div><span>${w.time}</span><b class="num">${t.h?`${t.h}<small>${w.hourU}</small>`:''}${t.m}<small>${w.minU}</small></b>${was('seconds')}</div>
+    <div><span>${w.lookups}</span><b class="num">${num(d.totals.lookups)}<small>${w.times}</small></b>${was('lookups')}</div>
     <div><span>${w.last}</span><b class="num">${lastDay?(locale==='en'?`${lastDay[0]}/${lastDay[1]}`:`${lastDay[0]}<small>月</small>${lastDay[1]}<small>日</small>`):'—'}</b></div>`;},
   calendar(d,range){const rows=d.buckets,max=Math.max(1,...rows.map(r=>r.characters||0)),maxS=Math.max(1,...rows.map(r=>r.seconds||0)),today=new Date();
    let cells='';
@@ -121,7 +126,9 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
  };
  async function draw(panel){const range=panel==='keys'?state.global:state.ranges[panel],box=el(panel);box.classList.add('stg-loading');const mine=seq[panel]=(seq[panel]||0)+1;
   const stale=()=>!root.isConnected||life.signal.aborted||mine!==seq[panel];
-  try{const data=await load(range);if(!stale())render[panel](data,range);}
+  try{const data=await load(range);if(stale())return;render[panel](data,range);box.classList.remove('stg-loading');
+   /* the key figures are up at once; how they moved fills in when the period before is read, if this is still the period shown */
+   if(panel==='keys'){const before=await load(range,shiftPeriod({range,date:state.date},-1).date).catch(()=>null);if(before&&!stale())render.keys(data,range,before);}}
   catch(error){if(!stale())box.innerHTML=`<p class="stg-empty">${esc(String(error?.message||error))}</p>`;}
   finally{if(!stale())box.classList.remove('stg-loading');}}
  const drawAll=()=>PANELS.forEach(draw);

@@ -26,6 +26,15 @@ const total=db=>xp.totalXp(db);
 const kindSum=(db,kind)=>db.prepare('SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE kind=?').get(kind).n;
 const settle=(db,root,at)=>xp.settle(db,root,at*1000);
 
+test('the profile calendar includes XP-only days back to the first Sunday of its 53 weeks',t=>{
+ const {db,root}=fresh(t);settle(db,root,T0-2*86400);
+ xp.award(db,root,'learned',{ref:'wa'},(T0-86400)*1000);
+ const g=xp.growth(db,root,{now:(T0+364*86400)*1000});
+ assert.equal(g.days[0].day,xp.dayOf(T0-86400));
+ assert.ok(g.days[0].xp>0);
+ assert.equal(g.days.length,366);
+ assert.equal(g.days.at(-1).day,xp.dayOf(T0+364*86400));
+});
 test('reading: 1 per 50 characters and 2 per minute, a line counting at most 90 s, and a long day tapering',t=>{
  const {db,root}=fresh(t);settle(db,root,T0-86400);   /* nothing yet: the first settle (carry-over) is behind us */
  session(db,{seconds:600,characters:5000,xpSeconds:600});settle(db,root,T0+700);

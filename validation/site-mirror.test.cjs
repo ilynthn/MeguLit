@@ -410,3 +410,31 @@ test('Mac test downloads reject other names, directory listings and write method
   assert.equal((await fetchFile(SHA_B + '/' + name, method)).status, 405, method);
  }
 });
+
+test('the Worker’s own SHA-256 check reads each download once, so a large macOS ZIP is not buffered by tee()', async t => {
+ const {env,sync,objects,downloads,url,setupBytes,zipBytes} = await mirrorFixture(t);
+ env.VERIFY_IN_WORKER = '1';
+ // Workers' DigestStream: a writable whose `digest` resolves after close.
+ const hadDigest = 'DigestStream' in crypto, oldDigest = crypto.DigestStream;
+ crypto.DigestStream = class extends WritableStream {
+  constructor() {
+   const h = createHash('sha256');let done;const digest = new Promise(r => { done = r; });
+   super({ write(c) { h.update(c); }, close() { done(new Uint8Array(h.digest()).buffer); } });
+   this.digest = digest;
+  }
+ };
+ // The runtime fails a tee() of a big body when one branch lags (v1.4.44 macOS ZIPs, 470 MB): any tee() is a failure here.
+ const oldTee = ReadableStream.prototype.tee;
+ ReadableStream.prototype.tee = () => { throw new Error('ReadableStream.tee() buffer limit exceeded'); };
+ t.after(() => { ReadableStream.prototype.tee = oldTee; if (hadDigest) crypto.DigestStream = oldDigest; else delete crypto.DigestStream; });
+ downloads.set(url, setupBytes.replace('EXE', 'exe'));
+ const rejected = await sync();
+ assert.equal(rejected.status, 500, 'wrong bytes are still refused');
+ assert.equal(objects.has('latest.json'), false);
+ downloads.set(url, setupBytes);
+ const synced = await sync();
+ assert.equal(synced.status, 200, await synced.text());
+ const latest = JSON.parse(objects.get('latest.json'));
+ assert.equal(objects.get(latest.key), zipBytes);
+ assert.equal(objects.get(latest.setup.key), setupBytes);
+});

@@ -64,6 +64,21 @@ test('no previous, conflicting, duplicated or hidden name may resolve an ambiguo
   assert.equal(legacy.voice(),undefined);
 });
 
+test('ordinary matching can separate either actor without anchoring a repeated recording', t=>{
+  for (const packet of ['葵\n'+text,text+'\n凛']) {
+    const {h,emit,voice}=fixture(t,['葵','凛'],false);
+    emit(packet);
+    assert.equal(h.state.hookSource,text);
+    assert.equal(h.state.hookSpeaker,packet.startsWith('葵')?'葵':'凛');
+    assert.equal(h.state.hookScriptFields.voice,'unknown');
+    assert.equal(voice(),undefined);
+    assert.equal(h.scriptSync.position,-1);
+  }
+  const unique=fixture(t,['葵'],false);
+  unique.emit('葵\n'+text);
+  assert.equal(unique.voice(),'line0');
+});
+
 test('an alias or route name can identify a speaker without consuming a real menu or a multiline sentence', t=>{
   const {h,emit,voice}=fixture(t,['葵','凛']);
   const rows=h.scriptSync.rows;

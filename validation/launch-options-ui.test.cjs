@@ -48,6 +48,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
     case 'launch_prepare':return choices.resolve(db,root,r.id,r);
     case 'launch':return {action:'launched'};
     case 'reader_status':return {ready:true,libraryOnly:!choices.defaults(root).learningMode};
+    case 'xp_state':return {level:4,today:37,into:37,need:100};
+    case 'learning_activity':return [{day:new Date().toLocaleDateString('sv-SE'),seconds:720}];
     case 'game_detail':return {game,info:{source:'本地'},counts:{sessions:2},sessions:[{id:1},{id:2}],sentences:[],words:[],reception:{reviews:[]},synopsis:{source:'',text:'山间小镇入夜以后，一间只在月光下开门的邮局亮起灯来'}};
     case 'tutorial_state':return {v:1,done:{},ever:{},step:{},asked:{},quiet:true};
     case 'site_updates':return [];
@@ -84,7 +86,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   const gear=page.locator('[data-dh-menu=settings] summary');
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
   const activeTab=page.locator('[data-detail-tab][aria-selected=true]');
-  assert.equal(await activeTab.getAttribute('data-detail-tab'),'activity');
+  /* 2026-12-16 a game's page opens on 作品资料 (owner: 「动态不要优先于作品资料啊」) */
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
   await shot('after');
   const toggle=page.locator('[data-learning-mode]'),options=page.locator('dialog[open] [data-launch-form]');
   const primary=async name=>{
@@ -155,16 +158,34 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='false');
   assert.equal(await toggle.isChecked(),false);
   assert.equal(calls.includes('window_action:maximize'),false,'a double-click on the switch must not maximize the window');
-  assert.equal(await page.locator('[data-route=learning]').isVisible(),false);
-  assert.equal(await page.locator('[data-jp-restore]').isVisible(),false);
-  await play.waitFor();
-  assert.equal(await page.locator('.dh-game-stats').isVisible(),false);
-  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
-  assert.equal(await activeTab.isVisible(),true);
   await shot('play-only');
+  const learning=page.locator('[data-route=learning]');
+  assert.ok(await learning.isVisible());
+  assert.ok(await page.locator('[data-route=history]').isVisible());
+  assert.ok(await page.locator('.dh-game-stats').isVisible());
+  /* 2026-12-16 a game's page opens on 作品资料 (owner: 「动态不要优先于作品资料啊」) */
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
+  await page.locator('[data-dh-menu=launch] summary').click();
+  assert.ok(await page.locator('[data-jp-restore]').first().isVisible());
+  await learning.click();
+  await page.locator('#learning-content').waitFor();
+  await page.locator('[data-route=home]').click();
+  await page.locator('.tv-xp .xp-today').waitFor();
+  assert.match(await page.locator('.tv-xp').innerText(),/\+37/);
+  await page.locator('.tv-month-days .is-today[data-min="12"]').waitFor();
+  await page.locator('[data-go="detail"]').click();
+  await play.waitFor();
   const then=calls.length;
   await play.click();
+  await launched(1);
+  assert.equal(await options.count(),0);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
+  assert.equal(calls.slice(then).includes('reader_open'),false);
+  // Explicitly opening the launch menu still allows editing the remembered choice.
+  await page.locator('[data-dh-menu=launch] summary').click();
+  await page.locator('[data-launch-menu]').click();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
+  assert.ok(await options.locator('[value=learn]').isDisabled());
   await options.locator('[name=remember]').check();
   assert.equal(await options.locator('header p').innerText(),game.title);
   await shot('choose');
@@ -174,11 +195,19 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    await grid.evaluate(e=>e.remove());
   }
   await options.locator('[type=submit]').click();
-  await launched(1);
-  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
-  assert.equal(calls.slice(then).includes('reader_open'),false);
-  await play.click();
   await launched(2);
+  // A reader window already in flight must close before loading any overlay modules.
+  await page.evaluate(()=>document.body.append(Object.assign(document.createElement('iframe'),{name:'reader-test'})));
+  const overlay=await page.frame({name:'reader-test'}).evaluate(async()=>{
+   document.body.innerHTML='<div id="reader-status"></div>';
+   window.__TAURI_INTERNALS__={invoke:parent.testInvoke};
+   await import(new URL('/reader/bootstrap.js',parent.location.href).href);
+   return Array.from(document.scripts,s=>s.src).filter(src=>src.includes('/modules/'));
+  });
+  await page.locator('iframe[name=reader-test]').evaluate(frame=>frame.remove());
+  assert.deepEqual(overlay,[],'no reader modules, including capsule, island-page and altt-compact');
+  assert.ok(calls.slice(then).includes('window_action:reader_disabled'));
+  assert.ok(!calls.slice(then).includes('reader_connect'));
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play']);
   await page.waitForFunction(()=>document.querySelector('[data-play]')?.getAttribute('aria-busy')===null);
   await gear.click();
@@ -195,15 +224,14 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await play.click();
-  await options.waitFor();
-  assert.equal(await options.locator('[name=mode]:checked').inputValue(),'play');
-  await page.keyboard.press('Escape');
-  await options.waitFor({state:'detached'});
+  await launched(3);
+  assert.equal(await options.count(),0);
+  assert.equal(calls.slice(then).includes('reader_open'),false);
   await toggle.press('Space');
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true').catch(async error=>{
    const state=await page.evaluate(()=>{const all=[...document.querySelectorAll('[data-learning-mode]')],b=all[0];
     return {count:all.length,checked:b?.checked,aria:b?.getAttribute('aria-checked'),busy:b?.getAttribute('aria-busy'),disabled:b?.disabled,
-     active:document.activeElement?.outerHTML?.slice(0,120),dialogs:document.querySelectorAll('dialog[open]').length,playOnly:document.documentElement.hasAttribute('data-play-only')};});
+     active:document.activeElement?.outerHTML?.slice(0,120),dialogs:document.querySelectorAll('dialog[open]').length};});
    const tail=calls.slice(-6).map(r=>typeof r==='string'?r:r.action);
    throw Object.assign(error,{message:error.message+' state='+JSON.stringify(state)+' calls='+JSON.stringify(tail)});
   });
@@ -217,7 +245,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await assist.selectOption('ja');
   await options.locator('[type=submit]').click();
   await options.waitFor({state:'detached'});
-  await launched(3);
+  await launched(4);
   assert.deepEqual(calls.filter(c=>c.action==='launch').at(-1).languages,['en','ja']);
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await gear.click();
@@ -233,7 +261,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   assert.equal(await study.inputValue(),'ko');
   assert.equal(await assist.inputValue(),'zh-Hans');
   await options.locator('[data-cancel]').click();
-  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play','learn']);
+  assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play','play','play','learn']);
   choices.save(db,root,'moon',{mode:'ask'});
   for(const [locale,mode,playLabel,saveLabel,tag,hint] of [
    ['en','Learning mode','Play','Save','Current default','Choose “Ask every time” to be asked again at the next launch'],
@@ -257,5 +285,15 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    assert.ok(await options.evaluate(form=>form.scrollWidth<=form.clientWidth));
    await options.locator('[data-cancel]').click();
   }
+  // 2026-12-16: the switch right after the picker closes. Closing a dialog drops [open] at once but fires its close event
+  // (which ends the choice) a task later, and input runs ahead of that task: on a busy runner the switch was pressed in
+  // that gap and the change was dropped without a word (CI: checked=false, no learning_mode call). Only a game that is
+  // really starting may hold the switch, not a picker that is already gone.
+  await options.locator('[data-cancel]').waitFor({state:'detached'});
+  await play.click();
+  await options.waitFor();
+  const before=await toggle.getAttribute('aria-checked');
+  await page.evaluate(()=>{document.querySelector('dialog[open]').close();document.querySelector('[data-learning-mode]').click();});
+  await page.waitForFunction(was=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')===(was==='true'?'false':'true'),before,{timeout:5000});
  }finally{await browser.close();}
 });

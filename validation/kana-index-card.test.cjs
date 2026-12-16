@@ -35,6 +35,8 @@ test('kana index familiarity card shows counterpart script without duplicate rea
   };
   const el=document.createElement('div');
   document.body.append(el);
+  const style=document.createElement('link');style.rel='stylesheet';style.href='/kana/kana.css';
+  await new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;document.head.append(style);});
   view(el,ctx);
 
   /* 1. Hiragana kanji word still shows counterpart katakana and reading; pure-kana word omits duplicate reading */
@@ -66,14 +68,24 @@ test('kana index familiarity card shows counterpart script without duplicate rea
   el.querySelector('[data-mk="ヲ"]').click();
   const kataWoSmall=el.querySelector('.mk-head small').textContent;
 
-  el.remove();
+  const placeholder=getComputedStyle(el.querySelector('.kn-rest')).display;
+  const progress=()=>Array.from(el.querySelectorAll('.kn-prog'),p=>[p.querySelector('b').textContent,p.getAttribute('aria-valuenow'),p.getAttribute('aria-label'),p.querySelector('i').style.getPropertyValue('--p')]);
+  const bars=progress();
+  el.querySelector('[data-mk="ア"]').click();
+  el.querySelector('[data-mk-lv="1"]').click();
+  const reverted=progress();
+  el.remove();style.remove();
   return {
-   hiraSmall,pureKanaSmall,kataSmall,kataWoSmall,
+   placeholder,bars,reverted,hiraSmall,pureKanaSmall,kataSmall,kataWoSmall,
    stageBefore,stageAfter,subBefore,subAfter,stageBigAfter,
    hasRowAfter,hasSelAfter,hasM2After,ariaAfter
   };
  })()`);
 
+ assert.deepEqual([out.placeholder,out.bars.map(b=>b[0]),out.bars[1][1],out.bars[1][3]],['none',['0','1'],'1','2.2%']);
+ assert.match(out.bars[1][2],/1 \/ 46/);
+ assert.deepEqual(out.reverted[1].slice(0,2),['0','0']);
+ assert.match(out.reverted[1][2],/0 \/ 46/);
  assert.equal(out.hiraSmall,'ア · 雨（あめ）');
  assert.equal(out.pureKanaSmall,'ズ · ずっと');
  assert.equal(out.kataSmall,'あ · アイス');

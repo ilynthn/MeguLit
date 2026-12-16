@@ -27,7 +27,7 @@ async function loadModules(){
 function hero(locale,title,kind='pending',{learningMode=true,startTab=''}={}){
  const context={main:{},info:{developer:'Studio Sample'},game:{id:'g1',title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284,lastPlayedAt:1797000000,aliases:['海市蜃楼之馆 中文名']},data:{counts:{sessions:57}},learningMode,startTab,locale,embed:{kind},hook:'未测',
   esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'3 天前',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',
-  localeToggleHTML,launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,detailHeadHTML:head.detailHeadHTML,detailStickyHTML:head.detailStickyHTML};
+  localeToggleHTML,launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,detailHeadHTML:head.detailHeadHTML,detailTabsHTML:head.detailTabsHTML,detailStickyHTML:head.detailStickyHTML};
  // The production slots, labels and head are used without starting the app or a game
  vm.runInNewContext(helpers+'\nconst w=labels[locale];'+headLines,context);
  return context.main.innerHTML;
@@ -132,7 +132,7 @@ async function assertDetailTheme(page){
    action==='seed_producer'?{intro:'Sample description',source:'moegirl',links:[{kind:'vndb'}]}:null;
   mountDetailDeveloper({main,id:'7',api,...opts});
   await new Promise(resolve=>requestAnimationFrame(resolve));
-  for(const ink of ['.dev-card-head small','.dev-card-head b','.dev-card .sc-intro','.dev-card .sc-intro small','.dev-card .sc-link','.dev-card .dev-logo'])
+  for(const ink of ['.dev-card-head small','.dev-card .sc-intro','.dev-card .sc-intro small','.dev-card .sc-link','.dev-card .dev-logo'])
    check(ink,'.dev-card');
   for(const ink of ['.first-player-from','.first-player-receipt-source'])check(ink,'.first-player');
   const now=Date.now(),started_at=Math.floor(now/1000)-120;
@@ -159,11 +159,11 @@ test('an unsupported or unrecognised game shows 还没适配 · 申请适配 in 
  assert.equal(pick(hero('zh','A','pending')),'');
  assert.equal(pick(hero('zh','A','verified')),'');
 });
-test('a saved words tab opens in learning mode and falls back to overview in play-only mode',async()=>{
+test('a saved words tab opens with learning mode both on and off',async()=>{
  await loadModules();
  const selected=learningMode=>hero('zh','A','verified',{learningMode,startTab:'words'}).match(/data-detail-tab="([^"]+)" aria-selected="true"/)?.[1];
  assert.equal(selected(true),'words');
- assert.equal(selected(false),'overview');
+ assert.equal(selected(false),'words');
 });
 test('the shared head: name, one action bar and the numbers fit every page width, in three languages',async()=>{
  await loadModules();
@@ -191,7 +191,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
      return {beyond,overflow:main.scrollWidth>main.clientWidth+1,name:box('.dh-name'),nameScroll:name.scrollHeight,nameHeight:name.clientHeight,main:r(main).toJSON(),grid:box('.dh-grid'),cover:box('.dh-cover'),bar:box('.dh-bar'),
       group:r(group).toJSON(),radius:parseFloat(getComputedStyle(group).borderTopLeftRadius),star:r(primary.querySelector('svg')).toJSON(),label:r(label).toJSON(),labelClip:label.scrollWidth>label.clientWidth+1,
       secondary:[...main.querySelectorAll('.dh-bar .dh-secondary')].map(e=>r(e).toJSON()),stats,icons:[...main.querySelectorAll('.dh-bar .dh-ico')].map(e=>r(e).toJSON()),
-      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',pop('launch').querySelector('[data-jp-restore]')?.textContent,pop('launch').querySelector('[data-language]')?.textContent],
+      launchMenu:[pop('launch').querySelector('[data-locale]')&&'locale',main.querySelector('.dh-actions [data-jp-restore]')?.textContent,main.querySelector('.dh-actions [data-language]')?.textContent],
       settings:pop('settings').querySelector('[data-edit]')?.textContent,sticky:[q('[data-dh-sticky]').inert,q('[data-dh-sticky]').getAttribute('aria-hidden')],sub:q('.dh-sub').textContent};
     });
     const tag=width+'/'+locale+'/'+title;
@@ -203,15 +203,17 @@ test('the shared head: name, one action bar and the numbers fit every page width
     assert.ok(result.group.height>=40&&result.radius>=result.group.height/2,tag+' the primary is a full-height capsule');
     for(const button of result.secondary)assert.ok(Math.abs(button.height-result.group.height)<=1,tag+' secondary capsules have the primary\'s height');
     for(const s of result.stats)assert.ok(s.text.right<=s.box.right+1,tag+' a number stays in its column');
-    if(width>=1360)assert.ok(result.stats.every(s=>Math.abs(s.box.top-result.stats[0].box.top)<=1),tag+' the numbers share one row');
+    /* 2026-12-16 the numbers stand in a column at the head's right, one under another (owner: 「去右边竖着放最好看」); on a narrow page they make one row under the bar */
+    if(width>=1101)assert.ok(result.stats.every((s,i,all)=>Math.abs(s.box.left-all[0].box.left)<=1&&(!i||s.box.top>all[i-1].box.top)&&s.box.left>=result.bar.right),tag+' the numbers stand in a column right of the bar');
     assert.equal(result.icons.length,3,tag+' settings, details and favorite');
     assert.ok(result.icons.every(i=>Math.abs(i.top-result.icons[0].top)<=1),tag+' the icons share one row');
     if(width>=1101){
-     assert.ok(Math.abs(result.icons.at(-1).right-result.grid.right)<=1,tag+' the icons end at the grid\'s right edge');
-     assert.ok(result.name.left>=result.cover.right+16,tag+' the name sits right of the cover');
+     assert.ok(Math.abs(result.icons.at(-1).right-result.bar.right)<=1,tag+' the icons end the bar');
+     /* the cover is 5% over its two columns (owner, 2026-12-16), into the gutter */
+     assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
-    assert.deepEqual(result.launchMenu,['locale',original[locale],zeroAction[locale]],tag+' the primary\'s menu holds the other ways to start');
+    assert.deepEqual(result.launchMenu,['locale',({zh:'生肉切换',ja:'日本語版に切替',en:'Switch to Japanese'})[locale],zeroAction[locale]],tag+' locale stays in the menu and both script tools are directly accessible');
     assert.equal(result.settings?.trim(),edit[locale],tag+' settings hold 编辑作品');
     assert.deepEqual(result.sticky,[true,'true'],tag+' the compact bar is hidden until the bar scrolls away');
    }
@@ -221,6 +223,36 @@ test('the shared head: name, one action bar and the numbers fit every page width
   await page.evaluate(html=>{const main=document.querySelector('main');main.innerHTML=html;decoratePrimaryButtons(main);window.__decorateHelp(document);},hero('zh','沙耶の唄'));
   assert.equal(await page.evaluate(()=>document.querySelectorAll('main .tut-help').length),0,'no tutorial 「?」 in the game page head');
   await assertMemoriesScrollbars(page);
+  const studio=await page.evaluate(async()=>{
+   const {mountDetailDeveloper}=await import('https://detail.invalid/developer.js');
+   const main=document.querySelector('main');
+   const overview='<div class="lm-detail"><div class="game-detail-content"><div class="detail-overview"><div class="detail-main"></div><aside class="detail-aside"><div class="work-meta">Engine</div></aside></div></div></div>';
+   main.innerHTML=overview;
+   let resolve;
+   const producer=new Promise(r=>{resolve=r;});
+   const api=async action=>action==='game_developer'?producer:action==='seed_producer'?{intro:'Studio intro',links:[]}:null;
+   const dev=mountDetailDeveloper({main,id:'7',api,library:true,developer:'Sample Studio',locale:'zh',esc:String});
+   dev.place('overview');
+   const title=()=>main.querySelector('.dev-card-head b')?.innerText;
+   const before=title();
+   resolve({pid:'p1',name:'Sample Studio'});
+   await new Promise(r=>requestAnimationFrame(r));
+   dev.place('words');
+   main.innerHTML=overview;
+   dev.place('overview');
+   const card=main.querySelector('.dev-card'),meta=main.querySelector('.work-meta');
+   return [before,title(),card?.innerText.includes('Studio intro'),card?.getBoundingClientRect().bottom<=meta.getBoundingClientRect().top,main.querySelectorAll('.dev-card').length];
+  });
+  assert.deepEqual(studio,['Sample Studio','Sample Studio',true,true,1]);
   await assertDetailTheme(page);
+  const panes=await page.evaluate(()=>{
+    const main=document.querySelector('main');
+    main.innerHTML='<div class="lm-detail"><div class="game-detail-content"><div class="detail-overview"><div class="detail-main"><section class="panel synopsis-panel">简介</section></div><aside class="detail-aside"><section class="work-meta">统计</section></aside></div></div></div>';
+    return [...main.querySelectorAll('.synopsis-panel,.work-meta')].map(el=>{
+      const s=getComputedStyle(el);
+      return [s.backgroundImage,s.boxShadow,s.paddingLeft];
+    });
+  });
+  assert.deepEqual(panes,[['none','none','0px'],['none','none','0px']],'库内简介和阅读统计共用背景，无卡片边框和额外缩进');
  }finally{await browser.close();console.log('Detail layout headless browser closed: '+browser.pid);}
 });

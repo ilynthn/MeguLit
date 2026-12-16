@@ -107,7 +107,6 @@ test('roles: text ButtonLayer captions on the front page are reported as buttons
 });
 
 test('script wiring: name and choice routing preserves the dialogue hide switch',()=>{
- assert.ok(script.includes("if(!choice && L.height<sh*0.2) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}"),'name plates only with draw.roles or draw.hideNames');
  assert.ok(script.includes("if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}"));
  assert.ok(script.indexOf("this.linkCh(rec,L,il")<script.indexOf("if(rec.n==0) {\n     if(role=='line') this.fontReport(L);"));
  assert.ok(script.includes("st.hideMsg=function(){return this.hideOn();}"));
@@ -117,13 +116,13 @@ test('script wiring: name and choice routing preserves the dialogue hide switch'
  assert.ok(cpp.includes('L"__megulitKrkrCtlPath"')&&cpp.includes('L"MeguLit\\\\draw\\\\%lu.txt"'));
 });
 
-test('one rule for glyphs the game keeps drawing: [link] text always (ファタ incr11), name plates with draw.roles',()=>{
+test('the game keeps drawing links and independent name plates with role reports on or off',()=>{
  const a=script.indexOf('st.uiDraw=function(ll){'),b=script.indexOf('} incontextof st;',a);
  const fn=new Function('st',('st.uiDraw=function(ll){'+script.slice(a+'st.uiDraw=function(ll){'.length,b)+'}').replace(/typeof P\.inLink!='undefined'/,"P.inLink!==undefined").replace(/!isvalid P/,'false').replace(/\bvoid\b/g,'undefined')+';');
- const st={cfg:{roles:1},screen:()=>[1280,720],choicePage:()=>false};fn(st); /* the choice page has its own test (fata-choice-page) */
+ const {st}=harness();Object.assign(st,{cfg:{roles:1},screen:()=>[1280,720],choicePage:()=>false});fn(st); /* the choice page has its own test (fata-choice-page) */
  const msg={height:200,inLink:-1},name={height:60},link={height:200,inLink:2};
  assert.deepEqual([st.uiDraw({parent:msg}),st.uiDraw({parent:name}),st.uiDraw({parent:link}),st.uiDraw({parent:null})],['','name','link','']);
- st.cfg.roles=0;assert.deepEqual([st.uiDraw({parent:name}),st.uiDraw({parent:link})],['','link'],'roles off: links still drawn by the game, name plates as before');
+ st.cfg.roles=0;assert.deepEqual([st.uiDraw({parent:name}),st.uiDraw({parent:link})],['name','link']);
  assert.ok(script.includes("var ui=st.uiDraw(self);if(ui=='link') st.link++;")&&script.includes("if(st.hideMsg() && ui=='') {"));
  assert.ok(!script.includes('inLink=true'),'no second inLink rule (the drawText wrapper asks uiDraw only)');
 });

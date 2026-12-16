@@ -63,7 +63,7 @@ export const TOPICS = [
     { ...SET('library'), demo: { scene: 'main', page: 'settings', section: 'library', focus: 'row' } },
   ], {
     zh: ['添加本地游戏', '把电脑里的游戏放进游戏库，之后都从 MeguLit 启动。', [
-      '打开「作品库」，点左下角「＋ 添加」，选择「添加游戏」。旧版游戏库点工具栏右侧的「＋」。',
+      '打开「库」，点左下角「＋ 添加」，选择「添加游戏」。旧版游戏库点工具栏右侧的「＋」。',
       '点「选择游戏程序」，选游戏文件夹里双击就能开游戏的那个 .exe。不要选安装程序（setup）或卸载程序。',
       '游戏名会自动填上。核对一下，最好是完整的日文原名，封面和资料按名字自动找。',
       '点「保存」，游戏就出现在游戏库里了。',
@@ -88,7 +88,7 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'library', focus: 'card', state: 'added' } },
   ], {
     zh: ['从外部网站、NAS 或网盘添加', '游戏放在网盘、NAS 或网页文件列表上，不用先手动下载。', [
-      '在「作品库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版游戏库点工具栏的云朵图标。',
+      '在「库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版游戏库点工具栏的云朵图标。',
       '点「添加连接」，把网址、网盘分享链接或 NAS 地址粘贴进去，点「测试连接」，通过后点「添加连接」。要登录的填用户名和密码。',
       '点进连接，找到游戏的压缩包或文件夹，点右边的「下载」。下面的「下载到」可以改保存位置。',
       '下载、解压完会自动加入游戏库；中途可以暂停和继续。']],
@@ -110,7 +110,7 @@ export const TOPICS = [
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
     zh: ['从常用下载站找游戏', '不知道去哪找日文原版？常用下载站在同一个窗口里。', [
-      '从「作品库」左下角「＋ 添加」或旧版游戏库的云朵图标打开「外部网站 / NAS / 网盘」。',
+      '从「库」左下角「＋ 添加」或旧版游戏库的云朵图标打开「外部网站 / NAS / 网盘」。',
       '点「常用下载站」里的一个站。第一次会说明：这些是第三方网站，与 MeguLit 无关，看完点「我已了解，开始使用」。',
       '能直接浏览的站像网盘一样打开，找到游戏点「下载」；其他站在浏览器里打开，下好后用「添加本地游戏」加进来。',
       '下回来的是汉化版、没有日文：看「缺日文数据怎么办」。']],
@@ -785,21 +785,21 @@ export const TOPICS = [
       '屏幕上没有小胶囊：MeguLit 没接上窗口。点一下游戏，再按 {bind}。',
       '有胶囊没字：按 {menu} →「校准」，点「校准当前句」，再推进几句。',
       '刚按过 {cover}？再按一次，把 MeguLit 的字叫回来。',
-      '还是不行：这部游戏可能还没适配，在顶栏「教程 → 想玩的游戏」提交名字，或用「反馈」发日志。']],
+      '还是不行：这部游戏可能还没适配，在顶栏「教程 → 想玩的游戏」提交名字，或用「帮助」发日志。']],
     en: ['No text', 'The game runs but MeguLit’s text does not show. Check in this order:', [
       'Make sure the game was started with Launch game on its MeguLit page, not by double-clicking the .exe.',
       'Play a few lines of dialogue: title screens and menus have no lines.',
       'No capsule on screen: MeguLit did not attach. Click the game once, then press {bind}.',
       'Capsule but no text: {menu} → Calibration → Calibrate current line, then play a few lines.',
       'Pressed {cover} a moment ago? Press it once more to bring MeguLit’s text back.',
-      'Still nothing: the game may not be supported yet. Send its name under Tutorial → Request a game in the top bar, or send logs with Report.']],
+      'Still nothing: the game may not be supported yet. Send its name under Tutorial → Request a game in the top bar, or send logs with Help.']],
     ja: ['文字が出ない', 'ゲームは動くのに MeguLit の文字が出ないとき、順に確認します。', [
       'MeguLit の作品ページの「ゲームを起動」から起動したか確認。exe を直接ダブルクリックしていませんか。',
       '会話を数行進めます。タイトル画面やメニューには台詞がありません。',
       'カプセルが出ていない：ウィンドウにつながっていません。ゲームを一度クリックして {bind} を。',
       'カプセルはあるのに文字がない：{menu} →「調整」→「現在の文を調整」を押し、数行進めます。',
       'さっき {cover} を押しませんでしたか。もう一度押すと MeguLit の文字が戻ります。',
-      'それでもだめなら未対応かもしれません。上部「チュートリアル → 遊びたいゲーム」で名前を送るか、「不具合報告」でログを送ってください。']],
+      'それでもだめなら未対応かもしれません。上部「チュートリアル → 遊びたいゲーム」で名前を送るか、「ヘルプ」でログを送ってください。']],
   }),
   topic('overlap', 'trouble', { seconds: 20, where: 'game', game: 'sync', keys: '字重叠 重叠 两层字 双层 叠在一起 挡住 闪烁 双译 overlap double text flicker 重なる 二重 ちらつき' }, [
     { demo: { scene: 'game', focus: 'line', state: 'overlap' } },
@@ -813,19 +813,19 @@ export const TOPICS = [
       '按 {menu} →「校准」，点「校准当前句」，再推进几句。',
       '还偏：「拖动文本框」挪到原文位置，或调 X / Y / 宽度，再「保存本作品设置」。',
       '只想暂时看原版画面：按 {cover}。',
-      '回滚后译文堆叠、一句出现两遍、画面闪：推进一句通常就好；经常出现就录一段屏，用「反馈」发日志。']],
+      '回滚后译文堆叠、一句出现两遍、画面闪：推进一句通常就好；经常出现就录一段屏，用「帮助」发日志。']],
     en: ['Text overlaps', 'MeguLit’s text sits on the game’s own, or the same line shows twice.', [
       'Two layers on top of each other usually means the game’s text was not hidden or the position is off.',
       '{menu} → Calibration → Calibrate current line, then play a few lines.',
       'Still off: Drag text box onto the original, or adjust X / Y / width, then save it for this game.',
       'Just want the original screen for a moment: press {cover}.',
-      'Translations piling up after a rollback, a line twice, flicker: the next line usually clears it; if it keeps happening, record the screen and send logs with Report.']],
+      'Translations piling up after a rollback, a line twice, flicker: the next line usually clears it; if it keeps happening, record the screen and send logs with Help.']],
     ja: ['文字が重なる', 'MeguLit の文字がゲームの原文と重なる、同じ文が 2 回出るとき。', [
       '二重に重なるのは、たいてい原文が隠れていないか、位置が合っていないためです。',
       '{menu} →「調整」→「現在の文を調整」を押し、数行進めます。',
       'まだずれるなら「テキスト枠をドラッグ」で原文の位置へ。X / Y / 幅を整えて、この作品に保存します。',
       '一時的に元の画面を見たいだけなら {cover} を。',
-      '巻き戻し後に訳が重なる、1 文が 2 回出る、画面がちらつく：たいてい次の文で直ります。頻繁なら画面を録画して「不具合報告」でログを送ってください。']],
+      '巻き戻し後に訳が重なる、1 文が 2 回出る、画面がちらつく：たいてい次の文で直ります。頻繁なら画面を録画して「ヘルプ」でログを送ってください。']],
   }),
   topic('black-screen', 'trouble', { seconds: 30, keys: '黑屏 打不开 闪退 白屏 卡住 卡死 崩 转区 Locale Emulator 乱码 black screen crash won’t start 黒い画面 起動しない 落ちる 文字化け' }, [
     { demo: { scene: 'game', focus: 'window', state: 'black' } },
@@ -839,19 +839,19 @@ export const TOPICS = [
       '日文游戏要日文环境：MeguLit 启动时会自动转区（Locale Emulator），第一次会自动下载；下载失败检查网络后再点一次「启动游戏」。乱码也是这个原因。',
       '全屏黑屏：先在游戏设置里改成窗口模式（不少游戏按 Alt+Enter），开起来再切回全屏。',
       '换成日文原版后黑屏：MeguLit 会自动改回原样；仍不行，到作品页「日文原版」里还原。',
-      '还是不行：用「反馈」提取日志，发到群里。']],
+      '还是不行：用「帮助」提取日志，发到群里。']],
     en: ['Black screen or the game will not start', 'Black screen, a crash, stuck at start-up: first tell the game apart from MeguLit.', [
       'Close MeguLit and start the game directly: if it is black or crashes too, the game itself is missing a runtime or files.',
       'Japanese games need a Japanese locale: MeguLit applies Locale Emulator at launch and downloads it the first time; if that fails, check your connection and click Launch game again. Garbled text has the same cause.',
       'Black in full screen: switch the game to windowed mode in its settings (many games use Alt+Enter), then back to full screen once it runs.',
       'Black after switching to the Japanese release: MeguLit puts it back by itself; if not, restore it in the Japanese original block of the game page.',
-      'Still stuck: extract the logs with Report and send them to the group.']],
+      'Still stuck: extract the logs with Help and send them to the group.']],
     ja: ['ゲームが黒い画面・起動しない', '黒い画面、落ちる、起動で止まる：まずゲーム自体か MeguLit かを切り分けます。', [
       'MeguLit を閉じてゲームを直接起動してみます。それでも黒い・落ちるなら、ゲーム自体のランタイムやファイル不足です。',
       '日本語ゲームには日本語環境が必要です。MeguLit は起動時に Locale Emulator を自動で使い、初回はダウンロードします。失敗したらネットを確認してもう一度「ゲームを起動」。文字化けも同じ原因です。',
       '全画面で黒いなら、ゲームの設定でウィンドウモードに（多くは Alt+Enter）。起動できてから全画面に戻します。',
       '日本語版に切り替えたら黒くなった：MeguLit が自動で元に戻します。戻らなければ作品ページの「日本語版」から復元を。',
-      'それでもだめなら「不具合報告」でログを取り出し、グループに送ってください。']],
+      'それでもだめなら「ヘルプ」でログを取り出し、グループに送ってください。']],
   }),
   topic('fullscreen-ime', 'trouble', { seconds: 20, keys: '全屏 输入法 打不了中文 打不出中文 组字 提示词 fullscreen IME input method typing 全画面 IME 入力' }, [
     { demo: { scene: 'game', focus: 'input', state: 'menu' } },
@@ -891,7 +891,7 @@ export const TOPICS = [
   }),
 
   /* ---------- 反馈 ---------- */
-  topic('feedback-log', 'feedback', { seconds: 30, keys: '反馈 日志 日志在哪 发日志 导日志 提取日志 发日制 报错 报bug 修 log logs report bug feedback ログ 不具合 報告' }, [
+  topic('feedback-log', 'feedback', { seconds: 30, keys: '帮助 help ヘルプ 反馈 日志 日志在哪 发日志 导日志 提取日志 发日制 报错 报bug 修 log logs report bug feedback ログ 不具合 報告' }, [
     { at: ['[data-top-feedback]'], act: 'click', demo: { scene: 'main', page: 'feedback', focus: 'top' } },
     { at: ['dialog[open]'], text: L('提取日志', 'Extract logs', 'ログを取り出す'), demo: { scene: 'main', page: 'feedback', focus: 'extract' } },
     { demo: { scene: 'main', page: 'feedback', focus: 'zip', state: 'saved' } },
@@ -899,23 +899,23 @@ export const TOPICS = [
     { at: ['dialog[open]'], demo: { scene: 'main', page: 'feedback', focus: 'upload' } },
   ], {
     zh: ['提取日志，发到群里', '遇到问题，把日志带上，作者才能查到原因。', [
-      '点顶栏「反馈」。',
+      '点顶栏「帮助」。',
       '点左下角「提取日志」，写一句遇到的问题，点「提取」。上面不用填，「上传」也不用点。',
       '桌面上会多一个「MeguLit日志_….zip」；点「打开所在文件夹」能直接找到它。',
       '在 QQ 群里发：哪部游戏、哪一步出了问题、截图，再把 zip 发上去。',
-      '不在群里：在「反馈」里写清楚原因，直接点「上传」，日志会一起发给作者。']],
+      '不在群里：在「帮助」里写清楚原因，直接点「上传」，日志会一起发给作者。']],
     en: ['Extract logs and send them to the group', 'With the logs attached, the cause of a problem can actually be found.', [
-      'Click Report in the top bar.',
+      'Click Help in the top bar.',
       'Click Extract logs at the bottom left, write one line about the problem and click Extract. Leave the form above empty; no need to upload.',
       'A MeguLit log zip appears on your desktop; Open folder takes you straight to it.',
       'In the QQ group send: which game, which step went wrong, a screenshot, then the zip.',
-      'Not in the group? Write what happened in Report and click Upload: the logs go to the author with it.']],
+      'Not in the group? Write what happened in Help and click Upload: the logs go to the author with it.']],
     ja: ['ログを取り出してグループに送る', 'ログがあれば、原因を突き止められます。', [
-      '上部の「不具合報告」をクリック。',
+      '上部の「ヘルプ」をクリック。',
       '左下の「ログを取り出す」を押し、問題をひとこと書いて取り出します。上の欄は空でよく、送信も不要です。',
       'デスクトップに MeguLit のログ zip ができます。「フォルダーを開く」ですぐ見つかります。',
       'QQ グループに、どのゲームのどこで困ったか、スクショ、それから zip を送ります。',
-      'グループにいないなら「不具合報告」に内容を書いて「送信」。ログも一緒に作者へ届きます。']],
+      'グループにいないなら「ヘルプ」に内容を書いて「送信」。ログも一緒に作者へ届きます。']],
   }),
   topic('request-game', 'feedback', { seconds: 20, keys: '想玩 求适配 申请适配 适配 没适配 不支持 request game support 対応 リクエスト' }, [
     { at: ['[data-top-guide]'], demo: { scene: 'main', page: 'feedback', focus: 'request' } },

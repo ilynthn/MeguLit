@@ -2,7 +2,7 @@
 /* 新版作品库：左栏的类型、搜索和细分筛选控制列表与右栏，时钟只切换左栏的时间分组。
    搜索沿用 app.js 的 #game-search，同一个输入同时驱动本地与在线结果。详情由 registerLibraryDetail 注册。
    筛选条件和动态收藏夹共用 library-filters.js，排序、分组与合并由 library-manage-model.js 负责。 */
-import { LIBRARY_EDITION_KEY, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
+import { LIBRARY_EDITION_KEY, resolveOldView, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
@@ -25,12 +25,13 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 
 const W = {
   zh: {
-    editions: { new: '新版作品库', old: '旧版游戏库' },
+    home: "主页",
+    editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
-    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版作品库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
+    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
     allWorks: '全部作品', sideRecent: '按最近打开时间分组', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没开始', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
     sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },
@@ -51,6 +52,7 @@ const W = {
     appliedFilters: '已选条件', findShort: '搜索', listJoin: '、',
   },
   en: {
+    home: "Home",
     editions: { new: 'New library', old: 'Classic library' },
     anyOf: { language: 'Any language' }, any: 'Any', pickCount: count => `${count} selected`, pickClear: 'Clear',
     range: { from: 'From', to: 'To', placeholder: 'YYYY-MM', fromLabel: 'Earliest release month', toLabel: 'Latest release month', hint: 'Type a month like 2015-04, or just a year', presets: 'Common ranges' },
@@ -77,6 +79,7 @@ const W = {
     appliedFilters: 'Active filters', findShort: 'Search', listJoin: ', ',
   },
   ja: {
+    home: "ホーム",
     editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
     anyOf: { language: 'すべての言語' }, any: '指定なし', pickCount: count => `${count} 件選択中`, pickClear: 'クリア',
     range: { from: '開始', to: '終了', placeholder: '年-月', fromLabel: '発売年月（開始）', toLabel: '発売年月（終了）', hint: '2015-04 のように入力（年だけでも可）', presets: 'よく使う期間' },
@@ -135,6 +138,54 @@ function setScope(scope) {
 
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
+const INTRO = 'megulit-library-view-intro';
+let introShown = false;
+
+function saveEdition(edition) {
+  try { localStorage.setItem(LIBRARY_EDITION_KEY, edition); } catch { return false; }
+  dispatchEvent(new Event('megulit:library-view'));
+  return true;
+}
+
+function showEditionHint(frame, locale, esc, preview) {
+  if (introShown || !frame.isConnected) return;
+  try { if (localStorage.getItem(INTRO) === '1') return; } catch {}
+  const [title, modern, classic, apply, close, failed] = {
+    zh: ['选择库样式', '游戏和书放在一起，左侧可切换作品', '游戏和书架分开，保留原来的游戏布局', '使用此样式', '关闭并保留原样', '无法保存，请重试'],
+    en: ['Choose your library', 'Switch between games and books in one sidebar.', 'Keep games and books separate with your classic layout.', 'Use this layout', 'Close and keep current layout', 'Could not save. Try again.'],
+    ja: ['ライブラリの表示を選択', 'サイドバーでゲームと本を切り替えます', 'ゲームと本棚を分け、従来の配置を使います', 'この表示を使う', '変更せずに閉じる', '保存できませんでした']
+  }[locale] || [];
+  if (!title) return;
+  const hint = document.createElement('aside');
+  const labels = manageWords(locale).editions;
+  hint.className = 'lm-edition-hint';
+  hint.setAttribute('aria-label', title);
+  hint.innerHTML = `<strong>${esc(title)}</strong><button type="button" class="lm-icon lm-flat" data-edition-close aria-label="${esc(close)}">${svg(ICON.close, 16)}</button>
+    <div class="mg-seg" role="group" aria-label="${esc(title)}">${['new','old'].map(key => `<button type="button" data-preview-edition="${key}" aria-pressed="${key === 'new'}">${esc(labels[key])}</button>`).join('')}</div>
+    <p aria-live="polite">${esc(modern)}</p><button type="button" class="mg-btn-primary" data-edition-apply>${esc(apply)}</button>`;
+  let choice = 'new';
+  const buttons = hint.querySelectorAll('[data-preview-edition]');
+  const description = hint.querySelector('p');
+  for (const button of buttons) button.onclick = () => {
+    if (choice === button.dataset.previewEdition) return;
+    choice = button.dataset.previewEdition;
+    for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
+    description.textContent = choice === 'old' ? classic : modern;
+    preview(choice === 'old' ? resolveOldView(key => localStorage.getItem(key)) : null);
+  };
+  hint.querySelector('[data-edition-close]').onclick = () => {
+    if (choice === 'old') preview(null);
+    hint.remove();
+  };
+  hint.querySelector('[data-edition-apply]').onclick = () => {
+    if (!saveEdition(choice)) { description.textContent = failed; return; }
+    hint.remove();
+    if (choice === 'old') preview(null, true);
+  };
+  frame.append(hint);
+  introShown = true;
+  try { localStorage.setItem(INTRO, '1'); } catch {}
+}
 const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], span: 3, sideHidden: false, sideRecent: false, dynamic: [] };
 /* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
 function restorePreferences() {
@@ -177,6 +228,13 @@ function bucketOf(seconds, now = new Date()) {
   return seconds >= midnight ? 'today' : seconds >= midnight - 86400 ? 'yesterday' : seconds >= midnight - 6 * 86400 ? 'week' : seconds >= midnight - 29 * 86400 ? 'month' : 'earlier';
 }
 const svg = (d, size = 16) => `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+/* 底栏三颗图标（店主 12-16：原来的细十字、箭头、三点太单薄）：学 Steam 底栏和 Xbox App 的线性图标，同一 24 网格、同一线宽，
+   都有一个「容器」轮廓托住，读起来分量一致：添加 = 圆里一个加号，下载 = 箭头落进托盘，更多 = 三个实心圆点 */
+const BAR = {
+  add: 'M12 3.75a8.25 8.25 0 1 0 0 16.5 8.25 8.25 0 0 0 0-16.5zM12 8.5v7M8.5 12h7',
+  down: 'M12 4.5v9.5M8.25 10.25 12 14l3.75-3.75M4.75 15v2.75c0 .83.67 1.5 1.5 1.5h11.5c.83 0 1.5-.67 1.5-1.5V15',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+};
 const ICON = {
   chevron: 'M8 10l4 4 4-4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', plus: 'M12 5v14M5 12h14', down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z', rows: 'M4.5 6.5h15M4.5 12h15M4.5 17.5h15', close: 'M7 7l10 10M17 7L7 17',
@@ -196,16 +254,23 @@ function fitCover(img) {
   fill.className = 'lm-fill'; fill.removeAttribute('data-cover'); fill.setAttribute('aria-hidden', 'true');
   box.classList.add('is-wide'); box.prepend(fill);
 }
-function lazyCovers(root, scroller, coverOf) {
+function lazyCovers(root, scroller, coverOf, previous) {
   const load = img => {
-    const src = coverOf(img.dataset.cover); img.removeAttribute('data-cover');
+    const id = img.dataset.cover, src = coverOf(id); img.removeAttribute('data-cover');
     if (!src) { img.closest('.lm-thumb,.lm-cover')?.classList.add('lm-blank'); return; }
+    img.dataset.loadedCover = id;
     if (img.closest('.lm-cover')) img.addEventListener('load', () => fitCover(img), { once: true });
     img.src = src;
   };
   if (typeof IntersectionObserver !== 'function') { root.querySelectorAll('img[data-cover]').forEach(load); return () => {}; }
   const io = new IntersectionObserver(items => { for (const item of items) if (item.isIntersecting) { io.unobserve(item.target); load(item.target); } }, { root: scroller, rootMargin: '480px 0px' });
-  root.querySelectorAll('img[data-cover]').forEach(img => io.observe(img));
+  root.querySelectorAll('img[data-cover]').forEach(img => {
+    const id = img.dataset.cover, old = previous.get(id)?.pop();
+    if (old && old.getAttribute('src') === coverOf(id)) {
+      img.replaceWith(old);
+      fitCover(old);
+    } else io.observe(img);
+  });
   return () => io.disconnect();
 }
 
@@ -228,10 +293,10 @@ export function createManageView(env) {
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
-  const cleanup = () => {
-    closeLibraryMenu();
+  const cleanup = (scope = null, keepBook = false) => {
+    closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
-    if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
+    if (!keepBook && unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
   const isDetail = () => !!(current && detailProvider?.canShow(current));
 
@@ -258,7 +323,6 @@ export function createManageView(env) {
     }));
     const again = menuAgain?.menu?.isConnected ? menuAgain : null, againItem = again?.menu.contains(active) ? active.dataset.menu : '';
     menuAgain = null;
-    cleanup();
     const locale = env.locale(), w = manageWords(locale), esc = env.esc, raw = env.model();
     const { model, canonicalId } = projectLibraryEntries(raw);
     const visible = raw.games.filter(game => !game.hidden && !game.removed);
@@ -270,6 +334,10 @@ export function createManageView(env) {
       if (current && main) { current = null; env.onSelect?.(null); }
       opened = null;
     }
+    // The book owns a live reader. Refresh the surrounding controls without detaching its pane.
+    const mounted = main?.querySelector('.lm-detail[data-type="book"]');
+    const keepBook = current?.type === 'book' && mounted?.dataset.id === current.id && isDetail();
+    cleanup(host, keepBook);
     const now = Date.now() / 1000;
     const collections = model.collections || { series: [], memberships: [] };
     const collected = new Set((collections.memberships || []).map(m => m.gameId));
@@ -354,7 +422,9 @@ export function createManageView(env) {
        货架照 Steam「最近游戏」：第一张是横向大卡（和竖封面同高，宽约 1.9 倍：左边封面、右边标题和读了多少），其余是同高的竖封面；
        每张上方一格时间标签（今天 / 昨天 / 这周…），同一段只写在第一张上。卡上只有图和字，不放启动按钮。 */
     const recent = narrowed ? [] : everything.filter(game => game.lastPlayedAt).sort((a, b) => b.lastPlayedAt - a.lastPlayedAt).slice(0, 12);
-    const stat = (label, value) => `<span class="lm-stat"><span>${esc(label)}</span><b>${value}</b></span>`;
+    /* 店主 12-16「数据啊字体啥的要继续优化」：数字做主角（大号等宽数字，单位缩小），标签在下面小字，三栏横排，学 Steam 游戏页那排 游戏时间 / 最后运行 */
+    const unit = text => text.replace(/([^\d,.\s]+)/g, '<small>$1</small>');
+    const stat = (label, value) => `<span class="lm-stat"><b>${value}</b><span>${esc(label)}</span></span>`;
     let lastBucket = '';
     const shelfItem = (game, index) => {
       const bucket = bucketOf(game.lastPlayedAt), label = bucket === lastBucket ? '' : w.buckets[bucket];
@@ -363,15 +433,13 @@ export function createManageView(env) {
       if (index) return `<div class="lm-shelf-item">${when}<button type="button" class="lm-recent${game.isBook ? ' is-book' : ''}" ${opener(game)} aria-label="${esc(game.title)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span><span class="lm-recent-title">${esc(game.title)}</span></button></div>`;
       const stats = game.isBook
         ? stat(w.progressLabel, esc(bookState(game))) + (game.author ? stat(w.author, esc(game.author)) : '')
-        : stat(w.read, esc(env.duration(game.readingSeconds))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.words, esc(env.number(game.learnedWords || 0)));
+        : stat(w.read, unit(esc(env.duration(game.readingSeconds)))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.words, esc(env.number(game.learnedWords || 0)));
       const meter = game.isBook && game.opened ? `<span class="lm-meter" aria-hidden="true"><i style="width:${Math.round(game.progress * 100)}%"></i></span>` : '';
       return `<div class="lm-shelf-item is-featured">${when}<button type="button" class="lm-recent is-featured${game.isBook ? ' is-book' : ''}" ${opener(game)}><span class="lm-recent-fill" aria-hidden="true">${game.cover ? `<img data-cover="${esc(game.id)}" alt="" decoding="async">` : ''}</span><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span>`
-        + `<span class="lm-recent-body"><small class="lm-recent-kind">${esc(kindName(kindOf(game)))}</small><strong>${esc(game.title)}</strong><small class="lm-when">${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stats}</span>${meter}</span></button></div>`;
+        + `<span class="lm-recent-body"><small class="lm-recent-kind">${esc(kindName(kindOf(game)))}</small><strong>${esc(game.title)}</strong><small class="lm-when">${esc(w.last)} · ${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stats}</span>${meter}</span></button></div>`;
     };
     const shelfHTML = recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head lm-shelf-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
       + `<div class="lm-shelf-row">${recent.map(shelfItem).join('')}</div></section>` : '';
-    /* 顶上那一片模糊的封面（胶囊那条带子和货架的底）：最近那部 */
-    const artOf = recent[0];
     const entries = gridEntries(games, openStack ? null : shown, prefs.sort, locale, !openStack);
     const groups = groupEntries(entries, prefs.grouping, { now, locale, collections: shown, games });
     const count = games.length;
@@ -447,19 +515,33 @@ export function createManageView(env) {
     for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); node.classList.toggle('lm-side-off', prefs.sideHidden); }
     host.classList.toggle('lm-side-hidden', prefs.sideHidden);
     host.classList.toggle('lm-is-detail', showingDetail);
-    host.innerHTML = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
+    // 元数据、书架和收藏夹异步刷新时，复用已经解码的图。等下一次交叉观察回调才填 src 会空白一帧
+    const previous = new Map();
+    for (const img of host.querySelectorAll('img[data-loaded-cover]:not(.lm-fill)')) {
+      if (!img.naturalWidth) continue;
+      const id = img.dataset.loadedCover;
+      if (!previous.has(id)) previous.set(id, []);
+      previous.get(id).push(img);
+    }
+    const sidebar = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
+      + `<button type="button" class="lm-home" data-library-home${!showingDetail && !query && !opened ? ' aria-current="page"' : ''}><span>${esc(w.home)}</span></button>`
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu"><span>${esc(typeLabel)}</span>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.side, 18)}</button></div>`
       + `<div class="lm-side-search" aria-hidden="true"></div>`
       + sideChips
       + `<div class="lm-list" role="navigation">${folderGroups}${sideGroups || (folderGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
-      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
-      + `<div class="lm-art" aria-hidden="true"></div>`
-      + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
-      + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
+      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`);
+    const pane = `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`;
+    const extras = (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
-      + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(ICON.more)}<span>${esc(w.more)}</span></button></footer>`;
+      + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(BAR.add, 18)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(BAR.down, 18)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(BAR.more, 18)}<span>${esc(w.more)}</span></button></footer>`;
+
+    if (keepBook) {
+      for (const child of [...host.children]) if (child !== main) child.remove();
+      main.insertAdjacentHTML('beforebegin', sidebar);
+      main.insertAdjacentHTML('afterend', extras);
+    } else host.innerHTML = sidebar + pane + extras;
 
     const filterButton = frame.querySelector('.field-search .lf-toggle');
     if (filterButton) {
@@ -468,23 +550,29 @@ export function createManageView(env) {
     }
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
-    /* 顶上那片模糊封面：首页用最近的那部；看详情时不画（详情自己的横幅从主区顶边开始）。往下滚就淡掉 */
-    const art = host.querySelector('.lm-art'), artSrc = !showingDetail && artOf ? covers.get(artOf.id) : '';
-    if (artSrc) { art.style.setProperty('--lm-art', `url("${artSrc.replace(/["\\]/g, '\\$&')}")`); art.classList.add('is-on'); }
-    const fade = () => host.style.setProperty('--lm-scrolled', String(Math.min(1, mainEl.scrollTop / 320).toFixed(3)));
-    if (artSrc) { let frameId = 0; mainEl.addEventListener('scroll', () => { if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; fade(); }); }, { passive: true }); stop.push(() => cancelAnimationFrame(frameId)); }
-    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id)));
-    stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id)));
+    stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
+    // A deep link may target a game outside a saved filter or inside a collapsed group.
+    // Keep the user's filters intact and pin only the selected entry until detail closes.
+    if (showingDetail && sideEl && current.type === 'game' && !sideEl.querySelector('.lm-items:not([hidden]) .lm-item.is-current')) {
+      const game = visible.find(one => canonicalId(one.id) === selected);
+      if (game) {
+        sideEl.querySelector('.lm-empty')?.remove();
+        sideEl.insertAdjacentHTML('afterbegin', '<ul class="lm-items" role="list">' + item(game) + '</ul>');
+      }
+    }
+    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     markPicked(host);
     if (showingDetail) {
       /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */
       frame.classList.add('lm-detail-open');
       stop.push(() => frame.classList.remove('lm-detail-open'));
-      const box = mainEl.querySelector('.lm-detail');
-      box.dataset.type = current.type; box.dataset.id = current.id;
-      const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
-      unmountDetail = typeof result === 'function' ? result : null;
-    } else { mainEl.scrollTop = scrolls.main; if (artSrc) fade(); }
+      if (!keepBook) {
+        const box = mainEl.querySelector('.lm-detail');
+        box.dataset.type = current.type; box.dataset.id = current.id;
+        const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
+        unmountDetail = typeof result === 'function' ? result : null;
+      }
+    } else { mainEl.scrollTop = scrolls.main; }
     const localEl = mainEl.querySelector('.lm-local-list');
     if (localEl) localEl.scrollTop = scrolls.local;
     if (overlay) {
@@ -495,7 +583,7 @@ export function createManageView(env) {
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
     /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
-    const chosen = sideEl?.querySelector('.lm-item.is-current');
+    const chosen = sideEl?.querySelector('.lm-items:not([hidden]) .lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
     /* 键盘走到的选项在下拉框里看得见 */
@@ -509,6 +597,7 @@ export function createManageView(env) {
     /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host, filterItems);
+    if (showingDetail || query || opened) frame.querySelector('.lm-edition-hint')?.remove();
     if (kindMenu) chooseKinds(host, filterItems, kindMenu);
     else if (kindButton) host.querySelector('.lm-scope')?.focus({ preventScroll: true });
     const anchor = again && host.querySelector(again.selector);
@@ -626,7 +715,7 @@ export function createManageView(env) {
   }
 
   function restoreFocus(host, data) {
-    const pick = data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
+    const pick = 'libraryHome' in data ? '[data-library-home]' : data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
       : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.range ? `[data-range="${CSS.escape(data.range)}"]` : data.rangePreset !== undefined ? `[data-range-preset="${CSS.escape(data.rangePreset)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]` : data.openBook ? `.lm-list [data-open-book="${CSS.escape(data.openBook)}"]`
       : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
     const node = pick && host.querySelector(pick);
@@ -690,6 +779,19 @@ export function createManageView(env) {
       if (data.openSeries) { remember(); env.onOpenSeries(data.openSeries); return; }
       if (data.openStack) { openIn(host, { kind: 'stack', id: data.openStack }); return; }
       if (data.openFolder) { openIn(host, opened?.id === data.openFolder ? null : { kind: 'folder', id: data.openFolder }); return; }
+      if ('libraryHome' in data) {
+        opened = null;
+        picked.clear();
+        scrolls.main = scrolls.local = 0;
+        const search = document.getElementById('game-search');
+        if (search?.value) {
+          search.value = '';
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        select(host, null);
+        host.querySelector('[data-library-home]')?.focus({ preventScroll: true });
+        return;
+      }
       if ('openedClear' in data) { openIn(host, null); return; }
       if (data.folderMenu) { const id = data.folderMenu; anchoredMenu(`[data-folder-menu="${CSS.escape(id)}"]`, anchor => folderMenu(host, anchor, id), target); return; }
       if ('editCancel' in data) { const id = editing?.id; editing = null; render(host); host.querySelector(id ? `[data-folder-menu="${CSS.escape(id)}"]` : '[data-add]')?.focus(); return; }
@@ -1088,7 +1190,8 @@ export function createManageView(env) {
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
-    preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
+    showEditionHint: (frame, preview) => showEditionHint(frame, env.locale(), env.esc, preview),
+    preset: item => { lastSearch = env.search().trim(); current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口同时选中小说与漫画。 */
     setScope,
     /* 阶段 1 存在本机的动态收藏夹，app.js 拿去一次搬进收藏夹表（services/library-collections.cjs 的 library_collection_import）；本机这份不删 */
@@ -1101,7 +1204,7 @@ export function mountLibraryViewSetting(content, { locale, esc, enhance, current
   /* 一格开关大小的选择，放进「库里显示什么」那组开关的空位（5 个开关 3 栏，第 6 格本来空着），页面不因此变长（settings-pages-apply.test.cjs 限 340px）。
      没有 name：设置表单不存它，选了直接写 megulit-library-edition。data-search-key 让设置搜索找得到它。找不到那组时接在页面最后 */
   const tile = document.createElement('label');
-  tile.className = 'settings-row sc-tile lm-view-tile';
+  tile.className = 'settings-row sc-cell lm-view-tile';
   tile.dataset.block = 'library-view';
   tile.dataset.searchKey = 'libraryEdition';
   tile.title = w.viewHelp;
@@ -1110,9 +1213,7 @@ export function mountLibraryViewSetting(content, { locale, esc, enhance, current
   if (tiles) tiles.append(tile); else content.append(tile);
   enhance(tile);
   tile.querySelector('[data-library-view]').addEventListener('change', event => {
-    try { localStorage.setItem(LIBRARY_EDITION_KEY, event.target.value); } catch {}
-    /* 顶栏跟着变：新版作品库里「游戏库」「书架」合成一个入口（app.js syncTopTabs） */
-    dispatchEvent(new Event('megulit:library-view'));
+    saveEdition(event.target.value);
   });
   return tile;
 }

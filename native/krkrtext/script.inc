@@ -79,11 +79,10 @@ LR"MGLT((function(){
     if(L.vertical) return;
     var scr=this.screen(),sw=scr[0],sh=scr[1],role='line';
     if(!(sw>0) || !(sh>0)) return;
-    /* engine-draw roles (draw.roles, docs/engine-draw-protocol.md): a layer under 20 % of the screen is a name plate, reported as
-       role=name; without roles it is left out as before */
+    /* The same layers are excluded from the dialogue whether or not the caller wants role reports. */
     var il=-1;try {if(typeof L.inLink!='undefined') il=+L.inLink;} catch(e) {}
     var choice=il>=0 || this.choicePage(L);if(choice && !this.cfg.roles) return;
-    if(!choice && L.height<sh*0.2) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
+    if(!choice && this.nameLayer(L,sh)) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
     var size=+L.fontSize;
     if(!(size>0)) {size=+L.font.height;if(size<0) size=-size;} /* no Math here: in a function bound to the state dictionary a bare global name reads as void */
     if(!(size>0)) return;
@@ -231,8 +230,7 @@ LR"MGLT((function(){
      /* 2026-11-21 (1.4.22 owner test, ファタモルガーナの館: the option box empty but for its lines, krkr link=0 hidden=all): the
         options are plain message text on a choice page (no [link]), drawn as the game asks like link text */
      if(this.choicePage(P)) return 'choice';
-     if(!this.cfg.roles && !this.cfg.hideName) return '';
-     var sh=this.screen()[1];return (sh>0 && P.height<sh*0.2)?'name':'';} catch(e) {return '';}
+     return this.nameLayer(P,this.screen()[1])?'name':'';} catch(e) {return '';}
    } incontextof st;
    if(typeof global.__megulitDraw!='Object') global.__megulitDraw=function(args*){
     var self=this,old=void;
@@ -248,7 +246,7 @@ LR"MGLT((function(){
           nothing drew it back: link text has no click wait, so no sentence end, no box). Text drawn while the message layer is
           inside a link (KAG MessageLayer.inLink >= 0) is a choice button: the game draws it as it is (its text and its click area
           stay), the choice overlay adds ruby and translation next to it. engine-draw: one rule with the role report (st.uiDraw):
-          link text always, name plates with draw.roles */
+          link text and name plates, whether or not roles are reported */
        var ui=st.uiDraw(self);if(ui=='link') st.link++;else if(ui=='choice') st.choiceDraws++;
        /* draw.hideNames: a name plate goes the dialogue's way */
        if(ui=='name' && st.nameHide()) ui='';
@@ -511,6 +509,8 @@ LR"MGLT((function(){
       roles: name plates (role=name), [link] text (role=choice, one record per link) and ButtonLayer captions (role=button)
       are reported as ToMe_CHARS with role / id / box. Older headers and replacement rows can still be read. */
    st.cfg=%['roles'=>0];st.ctlRaw='';st.ctlTick=0;st.uiLine=0;st.btnKey='';st.nameKey='';st.trLinkKey='';st.trAll=void;st.trAllL=void;
+   /* KAG3 has no name role. Both processCh and drawText must agree about the small message layer. */
+   st.nameLayer=function(P,sh){return sh>0 && P.height<sh*0.2;} incontextof st;
    /* ruby-v1, shared with TextRender: [[rect codepoint start,length,reading],...]. No pixel/hide authority. */
    st.rubyWire=function(spans){
     if(typeof spans!='Object' || spans===void || spans===null || spans.count==0 || spans.count>64) return '';

@@ -9,21 +9,29 @@ assert.ok(routeStart>=0&&routeEnd>routeStart,'actual route source boundaries');
 const routeSource=app.slice(routeStart,routeEnd);
 console.log('route-dispose sources '+JSON.stringify({root,app:crypto.createHash('sha256').update(app).digest('hex'),detail:crypto.createHash('sha256').update(detail).digest('hex')}));
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
-function routeFixture(){
+function routeFixture(previewLayout=null){
  const events=[],pending=new Map(),disposed=[];
  const classList={toggle(){},remove(){},contains(){return true;}};
  const main={dataset:{},classList,children:[],querySelector:()=>null,closest:()=>({classList})};
  Object.defineProperty(main,'innerHTML',{set(value){events.push('paint:'+value);}});
  const noop=()=>{},context={console:{error(...args){throw Error('Unexpected render error: '+String(args.at(-1)));}},document:{querySelector:()=>main,documentElement:{dataset:{},classList}},
+  window:{},previewLayout,syncTopTabs:()=>events.push('tabs:'+context.previewLayout),
   watchStage:noop,placeReaderNotice:noop,stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,model:{preferences:{},games:[{id:'A'},{id:'B'}]},
   matchMedia:()=>({matches:true}),guideVisit:noop,stopShelf:noop,paintGlow:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,home:()=>events.push('paint:home'),
   loading:()=> 'loading',api:noop,invoke:noop,locale:'zh',text:{},esc:String,icon:noop,cover:noop,duration:noop,datetime:noop,relativeTime:noop,number:noop,definitions:noop,
-  route:'home',selectedGameId:'',gameTab:'',gameOrigin:'library',navigate:noop,startGame:noop,modal:noop,editGame:noop,removeGame:noop,japaneseRestore:noop,toast:noop,
+  libraryOnline:null,route:'home',selectedGameId:'',gameTab:'',gameOrigin:'library',navigate:noop,startGame:noop,modal:noop,editGame:noop,removeGame:noop,japaneseRestore:noop,toast:noop,
   enhanceSelects:noop,dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop,setupMarquees:noop,
   renderGamePage({id,isCurrent}){const d=deferred();pending.set(id,{...d,isCurrent});events.push('start:'+id);return d.promise;}};
  vm.createContext(context);vm.runInContext(routeSource+'\nglobalThis.start=(next,id)=>{route=next;selectedGameId=id;return renderRoute();};',context,{timeout:1000});
- return {events,disposed,pending,start:context.start,finish(id){pending.get(id).resolve(()=>{disposed.push(id);events.push('dispose:'+id);});}};
+ return {events,disposed,pending,start:context.start,openSearch(){context.libraryOnline={close:()=>events.push('close:search')};},finish(id){pending.get(id).resolve(()=>{disposed.push(id);events.push('dispose:'+id);});}};
 }
+test('leaving library search closes the panel once before painting the next page',async()=>{
+ const f=routeFixture();
+ f.openSearch();
+ await f.start('home');
+ await f.start('home');
+ assert.deepEqual(f.events,['close:search','paint:home','paint:home']);
+});
 test('completed detail is disposed once before the next page paints',{timeout:2000},async()=>{
  const f=routeFixture(),a=f.start('game','A');f.finish('A');await a;
  assert.deepEqual(f.disposed,[]);await f.start('home');
@@ -48,7 +56,7 @@ test('actual game-detail return cleans first-player and active collection mount'
  const filters=path.join(root,'web/library-filters.js');if(fs.existsSync(filters))context.workTags=(await import(require('node:url').pathToFileURL(filters).href)).workTags;
  /* the shared head (web/detail-head.js): its real markup; its wiring is a stand-in that says when it is let go. A target tree from before the shared head has neither */
  const shared=path.join(root,'web/detail-head.js'),hasHead=fs.existsSync(shared);
- if(hasHead){const m=await import(require('node:url').pathToFileURL(shared).href);Object.assign(context,{detailHeadHTML:m.detailHeadHTML,detailStickyHTML:m.detailStickyHTML,bindDetailHead:()=>()=>events.push('head.dispose'),gameBannerArt:()=>Promise.resolve('')});}
+ if(hasHead){const m=await import(require('node:url').pathToFileURL(shared).href);Object.assign(context,{detailHeadHTML:m.detailHeadHTML,detailStickyHTML:m.detailStickyHTML,detailTabsHTML:m.detailTabsHTML,bindDetailHead:()=>()=>events.push('head.dispose'),gameBannerArt:()=>Promise.resolve('')});}
  vm.createContext(context);
  // Preserve the actual function and its lexical labels; only module import/export syntax is removed
  vm.runInContext(detail.replace(/^import .*;\r?\n/gm,'').replace('export async function renderGamePage','async function renderGamePage')+'\nglobalThis.renderActual=renderGamePage;',context,{timeout:1000});
@@ -76,12 +84,12 @@ test('route refresh and navigation preserve an open novel reader until it exits'
   readerOpen=true;
   return true;
  };
- const context={route:'novel',watchStage:()=>events.push('render'),placeReaderNotice:noop,document:{
+ const context={route:'novel',previewLayout:null,syncTopTabs:noop,watchStage:()=>events.push('render'),placeReaderNotice:noop,document:{
   querySelector:selector=>selector==='#main'||selector==='#main.nv-reading'&&readerOpen ? main : null,
   documentElement:{dataset:{},classList:{contains:()=>false}}
  },window:{},stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,
   model:{preferences:{}},guideVisit:noop,stopShelf:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,
-  home:()=>events.push('home'),mountNovel:async()=>{events.push('mount');return cleanup;},
+  libraryOnline:null,home:()=>events.push('home'),mountNovel:async()=>{events.push('mount');return cleanup;},
   api:noop,invoke:noop,locale:'zh',text:{},esc:String,toast:noop,navigate:noop,
   enhanceSelects:noop,dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop};
  context.cleanup=cleanup;
@@ -106,4 +114,11 @@ test('route refresh and navigation preserve an open novel reader until it exits'
  context.route='home';
  await context.render();
  assert.deepEqual(events.slice(10),['render','dispose','home']);
+});
+
+test('leaving a temporary library layout resets the preview before restoring navigation',async()=>{
+ const f=routeFixture('list');
+ await f.start('home');
+ await f.start('home');
+ assert.deepEqual(f.events,['tabs:null','paint:home','paint:home']);
 });

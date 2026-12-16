@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{DisplayPairs}=require('../core/cardinal/display-pairs.cjs');
+test('配对与点读使用同一段完整旁白',()=>{
+ const p=new DisplayPairs(),line='本の題は「海」';
+ assert.equal(p.source(line).body,line);
+ assert.notEqual(p.source(line).sourceKey,p.source('「海」').sourceKey);
+});
 const policy=(pairs,{enabled=true,visible=true,target='zh',revision=1}={})=>pairs.setPolicy({schema:1,client:'unit-client',revision,enabled,visible,target},target);
 const ack=(descriptor,{paired=true,observed=true,enabled=true,visible=true,translation='这是正文'}={})=>({...descriptor,type:'cardinalPair',paired,observed,enabled,visible,translation});
 test('cache availability never counts as per-occurrence display; repeated source needs a new acknowledgement',()=>{

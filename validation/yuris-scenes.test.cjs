@@ -29,6 +29,11 @@ async function patchFor(game){
  const ot=require('../services/original-text.cjs'),data=path.join(path.dirname(game),'data'),r=await ot.autoPatch(data,db,'1',{drives:false,force:true});
  return {r,ot,data,exe:path.join(game,exe)};}
 
+test('YU-RIS: WORD dialogue has a separate speaker and preserves narration and row count',()=>{
+ const r=yuris.parse(ystb(['雨が降る。','咲耶「でもいいよ」','「うん」','【葵】「またね」'].map(sjis)));
+ assert.deepStrictEqual(r.lines,['雨が降る。','「でもいいよ」','「うん」','「またね」']);
+ assert.deepStrictEqual(r.who,['','咲耶','','葵']);
+});
 test('YU-RIS: a numbered script identifies the name mask for the whole YPF directory',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yuris-index-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

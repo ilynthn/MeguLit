@@ -10,20 +10,23 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 
 | 入口 | 组件 | 读 | 藏 |
 |---|---|---|---|
-| `TMPro.TMP_Text.set_text`、`TextMeshPro.set_text`、`TextMeshProUGUI.SetText(2)` | TextMeshPro | 第 2 个参数（C# 字符串） | 写回：整句包一层全透明颜色 `<color=#01010100>`（`EmbedTextPolicy.UnityVeil`），游戏读回去的仍是自己的字 |
+| `TMPro.TMP_Text.set_text`、`TextMeshPro.set_text`、`TextMeshProUGUI.SetText(2)` | TextMeshPro | 第 2 个参数（C# 字符串） | 写回：整句包一层全透明颜色 `<color=#01010100>`（`EmbedTextPolicy.UnityVeil`），游戏读回去的仍是自己的字；组件字体不动 |
 | `UnityEngine.UI.Text.set_text` | uGUI Text | 同上 | 同上；`draw.unityUiHide` 打开时改为 CanvasRenderer 透明度 0（剥掉透明度调用的构建改用 cull），不动文字 |
-| `UIElements.TextElement.set_text`、`TextField.set_value`、`GUIText.set_text`、`TextMesh.set_text`、NGUI `UILabel.set_text` | 其他文字组件 | 同上 | 写回 |
+| `UIElements.TextElement.set_text`、`GUIText.set_text`、`TextMesh.set_text`、NGUI `UILabel.set_text` | 其他文字组件 | 同上 | 写回空白（`EmbedTextPolicy.Hide`，脚本结构原样保留）；`draw.unityComponents` 含 `ngui` 时 `UILabel.set_text` 只读，由插件藏 |
+| `UIElements.TextField.set_value` | 输入框 | 同上 | 只读：值是玩家输入的内容，可能进存档 |
+| FairyGUI `TextField.set_text` | FairyGUI | 同上；`draw.unityComponents` 含 `fairygui` 时才出字 | 只读；隐藏由 Mono 插件做（见「组件族」） |
 | `System.String` 的 `Replace` / `Substring` / `IndexOf` 等 | 无组件 | 兜底流 | 只读 |
 
 - 桥接（`native/HookBridge.cs`）只对选中的那一个流写回，名字流和别的流不写。
 - 组件指针取方法的第 1 个参数（x64 是 rcx，x86 是第一个栈参数），两种运行时相同。
 - 清页：setter 收到空串或只有空白和标签的串。
+- 写回只写空白或全透明的原文，游戏永远不画 MeguLit 的字。2026-12-15 按这条审过：去掉了 LunaHook 给 TextMeshPro 换 LunaTranslator 中文字体的路径（`apply_font`、`cache\unity-font`、HookBridge 的 `UseUnityFont`）。换字体只对「游戏画译文」有用，还会让透明原文按另一套字体重新排版，阅读层的原位就跟着偏了。
 
 ## 名字框
 
-游戏原文被藏住时，阅读层在自己那一行上方画说话人名牌（`core/hook-native.cjs speakerPlate`，Unity 没有声明 `hide.nameChannel`）。游戏自己的名字框如果还画着，原文名字就在对话框里又出现一次。
+默认由游戏绘制名字框。阅读层只显示正文，独立说话人字段仍可用于读音和分角色配色。过去单开 `draw.unityUiHide` 也会隐藏同窗口的名字框，现在这项只控制正文。
 
-`draw.unityNameHide`（内核默认关）打开后，控制文件带 `unityNameHide=1`，`native/megulithook/Il2cppUiHide.h` 在对话行被写回时让同一个消息窗口的名字框不画：
+用户主动打开 `hookHideNames` 时，`core/name-plate.cjs` 保留 `draw.unityNameHide`，也为旧的 `draw.unityUiHide` 配置补上这项授权。控制文件带 `unityNameHide=1` 后，`native/megulithook/Il2cppUiHide.h` 按以下规则处理同一个消息窗口的名字框
 
 - TextMeshPro 名字框改 `TMP_Text.alpha`。名字用了后备字体时由子网格画，只改 CanvasRenderer 会漏。
 - uGUI 名字框改 CanvasRenderer 透明度（或 cull）。
@@ -81,7 +84,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 
 | 游戏 | 可执行文件 SHA-256 | Unity | 运行时 | 框架 | 正文隐藏 | 名字框 | 选项 | 回想 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide`：CanvasRenderer cull | 随正文一起藏（同一模块） | 阅读层标注 | 未处理 | 正文与名字此前实机通过（`Il2cppUiHide.h` 里 12-01、12-03 的记录）；本次改动后待复测 |
+| 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide` 控制 CanvasRenderer cull | 默认保留，主动替换时随正文藏 | 阅读层标注 | 未处理 | 12-01、12-03 的实机记录针对旧行为。本次通过原生自测，实机待复测 |
 | 制服カノジョ3（制服女友3） | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 已定位的单行标签原位显示 | Mono 文字组件逐字框 | 待实机 |
 | 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | 已定位且已隐藏的标签原位显示 | 阅读层按 TMP 行显示正文和作者 | 待实机 |
 | ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文此前实机通过（HANDOFF-done #1525）；本次未改这条路径 |
@@ -89,14 +92,36 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 | 海沙风云 Far Away | `c4d35f7a…1c65` | 2019.4.29 | IL2CPP x64 | Fungus | 写回 | 读码表行按 Fungus 源码写成 | 未处理 | 未读 | 本机无样本，未实机 |
 | 月に寄りそう乙女の作法 | `c7375fbb…a16c` | 2020.3.29 | Mono | 自研，uGUI 逐字打字机 | 桥接改为遮盖模式（打字机读回文字，写回会卡死） | 物体名规则 | 未处理 | 未读 | 本机无样本，未实机 |
 
+## 组件族（Mono 插件，`draw.unityComponents`）
+
+Mono 插件（`native/unitytext`）原来只认 TextMeshPro 和 uGUI。`draw.unityComponents` 按 XUnity.AutoTranslator 的组件族再认四种。默认 `[]`，已适配的游戏行为不变。只能由 Seed 或引擎层写明要哪几种。
+
+| 值 | 组件 | 怎么藏 | 字形框 | 读 |
+|---|---|---|---|---|
+| `ngui` | `UILabel` | `UILabel.OnFill` 的 Harmony 后置：本帧填进去的顶点色透明。NGUI 控件 alpha 为 0 时会丢掉几何，所以不改 alpha | `OnFill` 留下的四边形（阴影、描边的副本在前，取最后 n 个），对 `processedText` 去掉 BBCode | LunaHook `UILabel.set_text`，开了 `ngui` 时这条流只读不写回（`EmbedTextPolicy.UnityPluginHides`），否则写回空白会先把插件要找的那句清掉 |
+| `fairygui` | `FairyGUI.TextField`（经 `DisplayObjectInfo.displayObject` 找到） | `DisplayObject.alpha` | `graphics.mesh` 的四边形，相机取 `StageCamera.main` | `UnityEngine.cpp` 的 `TextField.set_text`，只读 |
+| `imgui` | `GUI.Label(Rect, GUIContent, GUIStyle)`（`GUILayout.Label` 也走这里） | Harmony 前置：一帧里画出这句的重绘调用中取文字最短的那一次（不是包含整段回想的日志），下一帧只把这一次改用空内容；布局和输入事件不动，游戏自己的 `GUIContent` 不动 | `GUIStyle.GetCursorPixelPosition` 逐字 | 没有专门入口，靠钩子已读到的句子匹配 |
+| `utage` | `Utage.UguiNovelText`（本来就是 uGUI，照旧藏 CanvasRenderer） | 不变 | 换成 `UguiNovelTextGenerator.LineDataList` 里每个字的顶点。打字机没走到的字不报，注音不报 | 不变 |
+
+- 认组件：只认钩子读到的那一句。TextMeshPro / uGUI 里有这句时，照旧由它们处理。没有时才在组件族里找包含这句、文字最短的组件。没有钩子句子时不认。
+- 生命周期：一次只按住一个组件。组件被销毁就直接丢开，不还值；停用、换句、换组件时先还值再放手。
+- 重复赋值：按住期间游戏又设了新值（淡入、按句换色、淡出到 0），就把这个值当作游戏的最新值，再设回透明。插件自己的「透明」是 1/65536（8 位颜色里就是 0），游戏设的 0 和它分得开，放手时还给游戏的是 0。同一句重复设置、打字机逐字增长都算同一行。IMGUI 每帧都会重画，同样算同一行。
+- 恢复：还给游戏最后设的值。时机有四种：隐藏关掉、断开连接、换组件、插件卸载。NGUI 改用 `MarkAsChanged` 让它重新填一遍。卸载时撤掉 Harmony 补丁。
+- `ngui`、`imgui` 需要 BepInEx 带的 HarmonyX。Unity 5.2 的引导加载（寒蝉）没有 HarmonyX，状态行会报 `unavailable`。
+- 不认 `UnityEngine.TextMesh`：它的网格在引擎内部，没有 `MeshFilter`，拿不到字形框，只能藏不能原位画。要做得先按 `Font.GetCharacterInfo` 和 TextMesh 的排版参数自己算字形框，并有样本验证。
+- 只对 Mono 插件生效。IL2CPP 游戏写了 `fairygui` 只会多读一条 FairyGUI 的句子，不会藏。
+- 选择、按住、重复赋值、还原、NGUI 填充、IMGUI 只藏一次和 Utage 字形由 `validation/unity-components.test.cjs` 编进一个桩 UnityEngine 跑真代码验证。
+- 实机情况：本机样本里没有用 NGUI、FairyGUI、IMGUI 画对话的游戏，这三种都没在游戏里验证过。Utage 的 uGUI 小说文字找到一个 Mono 样本（ノベじゃむ2017 出展作），隐藏桌面里画面取不到、进不了正文，逐字字形和隐藏仍待实机。
+
 ## 键
 
 | 键 | 默认 | 作用 |
 |---|---|---|
 | `draw.unityUiHide` | false | uGUI 对话行改为渲染层隐藏，不写回 |
-| `draw.unityNameHide` | false | 对话行被写回时，同一窗口的名字框不画 |
+| `draw.unityNameHide` | false | 用户主动替换时，随同一窗口的正文隐藏名字框 |
 | `draw.unityChoiceHide` | false | 已定位的 Utage / Naninovel 选项交给阅读层 |
 | `draw.unityBacklog` | false | Utage Mono、Naninovel Mono 和 IL2CPP 回想中完整可定位的标签交给阅读层 |
+| `draw.unityComponents` | [] | Mono 插件另认的组件族：`ngui`、`fairygui`、`imgui`、`utage`（见「组件族」） |
 | `draw.roles` | false；Utage 引擎层 true | 上报名字、选项、按钮的角色 |
 | `draw.engineTable` | null | 版本层：Naninovel 的命名空间、菜单调用点等 |
 | `hide.legacyUnityDialogue` | Unity 引擎层 true | 07th `TextController` 的旧版 TextMeshPro |
@@ -104,5 +129,6 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 ## 参考
 
 - LunaHook Unity 引擎（GPL-3.0，本仓库 `preserved/source/lunahoook-adapted`）：setter 钩子和写回。
+- XUnity.AutoTranslator v5.6.4（MIT）：组件族的划分、按组件保存状态、重复赋值和还原的做法，以及各框架的类名和成员名。没有复制代码。
 - Fungus（MIT）：`SayDialog`、`MenuDialog`、`Writer`、`NarrativeLogMenu` 的字段名和方法名，没有复制代码。
 - Utage、Naninovel 是商业闭源资产：类名、字段名和方法名取自本机游戏自带的元数据（Mono 程序集的元数据、IL2CPP 的 global-metadata），只记名字。

@@ -101,13 +101,15 @@ test('the service answers through the storage window: project link, consent, a d
   await assert.rejects(service.handle({ operation:'aggregate_download', url:SHINNKU }), /HOSTED_CONSENT/, 'nothing third-party is touched before the notice');
   await service.handle({ operation:'sites_consent', accepted:true });
   await assert.rejects(service.handle({ operation:'aggregate_download', url:'https://www.kungal.com/galgame/1' }), /HOSTED_ADDRESS/);
-  const first = await service.handle({ operation:'aggregate_download', url:SHINNKU, locale:'zh' });
-  assert.equal(first.job.name, '千恋万花.7z');
+  const tagged = SHINNKU.replace('千恋万花', '[170803][KEMCO] レイジングループ');
+  const first = await service.handle({ operation:'aggregate_download', url:tagged, locale:'zh' });
+  assert.equal(first.job.work, 'レイジングループ');
+  assert.equal(first.job.name, '[170803][KEMCO] レイジングループ.7z');
   const added = connections.list(root, ['site-index']);
   assert.deepEqual(added.map(l => [l.id, l.name]), [[first.libraryId, 'shinnku.com']], 'the site file index connection is added once');
   const state = await service.handle({ operation:'state' });
   assert.ok(state.jobs.some(j => j.id === first.job.id), 'the job is in the download queue');
-  const again = await service.handle({ operation:'aggregate_download', url:SHINNKU });
+  const again = await service.handle({ operation:'aggregate_download', url:tagged });
   assert.equal(again.libraryId, first.libraryId, 'the connection is reused');
   assert.equal(connections.list(root, ['site-index']).length, 1);
   await service.handle({ operation:'pause', id:first.job.id }).catch(() => {});

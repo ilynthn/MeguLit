@@ -51,7 +51,8 @@ test('a release that keeps its scenario as plain text: the story lines are read,
  const dir=game(t),scenes=yuris.scenes(dir);
  assert.deepEqual(scenes.map(s=>s.name),['rp_mode.txt','scenario_start.txt','track1.txt'],'the text files of scenario\\, not the picture beside them');
  const track=yuris.parse(scenes.find(s=>s.name==='track1.txt').read());
- assert.deepEqual(track.lines,[text(J.line1),text(J.half1)+text(J.half2),text(J.line2)],'comments, labels and macros are no lines; \\R only breaks the line on screen; a line with the player\'s own string is left out');
+ assert.deepEqual(track.lines,[text(J.line1),text(J.half1)+text(J.half2),'「でもいいよ」'],'the original index and the scenario model both keep the quoted speech');
+ assert.deepEqual(track.who,['','','咲耶']);
  assert.deepEqual(track.voices,[null,null,'sakuya_track1_001'],'\\VO voices the line after it');
  assert.ok(track.anchors.includes('BLACK')&&track.anchors.includes('bgm12')&&track.anchors.includes('track1_a'));
  assert.deepEqual(yuris.parse(scenes.find(s=>s.name==='rp_mode.txt').read()).lines,[]);

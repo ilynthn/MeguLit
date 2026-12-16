@@ -20,6 +20,8 @@ const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button
    "auto" is resolved before it gets here (core/hook-native.cjs layerRoleProfile) */
 const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe)$/;
 function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&LAYER_ROLE.test(s)).slice(0,16):[];return r.length?{layerRoles:r}:{};}/* none = the settings as before */
+/* draw.unityComponents (XUnity component families) -> the Unity plugin's DRAW components= and the control file's unityComponents=; [] = the settings as before */
+function unityComponents(v){const {UNITY_COMPONENTS}=require('./profiles/domains.cjs'),r=Array.isArray(v)?UNITY_COMPONENTS.filter(s=>v.includes(s)):[];return r.length?{unityComponents:r}:{};}
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
 /* The CMVS native reader already checks #names and cmvsChoiceText separately.
    Keep cmvsMessage as the wire token and as the old combined permission. */
@@ -58,6 +60,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
+ ...unityComponents(Profiles.get(profile,'draw.unityComponents',[])),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
  ...nscripter(profile),
@@ -66,7 +69,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
  ...(Profiles.get(profile,'draw.krkrBacklog',false)===true?{krkrBacklog:true,backlogSignal:true}:
     Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
- ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
+ ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true,...(profile?.source?.emulatorGuestWrite===true&&{guestNames:true})}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),
  ...Object.fromEntries(RENPY_ROLES.filter(key=>Profiles.get(profile,'draw.'+key,false)===true).map(key=>[key,true])),
@@ -105,6 +108,7 @@ function krkrControlText(cfg){
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
   +(cfg.unityUiHide===true?' unityUiHide=1':'')
   +(cfg.unityBacklog===true?' unityBacklog=1':'')
+  +((cfg.unityComponents||[]).length?' unityComponents='+cfg.unityComponents.join(','):'')
   +(cfg.unityChoiceHide===true?' unityChoiceHide=1':cfg.unityChoiceBoxes===true?' unityChoiceBoxes=1':'')
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
@@ -201,7 +205,7 @@ class EngineDraw{
   if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly)return;
   this.hiding=on===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
  }
- get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear
+ get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear||this.cfg.guestNames===true
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true
@@ -212,6 +216,7 @@ class EngineDraw{
   ||this.cfg.unityUiHide===true
   ||this.cfg.unityBacklog===true||this.cfg.unityChoiceHide===true||this.cfg.unityChoiceBoxes===true
   ||this.cfg.unityNameHide===true
+  ||(this.cfg.unityComponents||[]).length>0
   ||this.cfg.nscripterText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true

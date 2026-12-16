@@ -7,6 +7,8 @@
    - .mg-subnav is a row: the track on the left, the page's tools (回收站, 我的帖子, 发帖, 「?」) at the right edge;
    - .mg-subnav-track is one frosted capsule (the glass of the buttons, buttons.css tokens) holding the tabs; the current tab
      is the warm glass pill; groups by purpose are split by a short hairline inside the capsule;
+   - the current tab has one sign only: its glass fill and its line. No underline, no ::before/::after bar, no outer glow or
+     offset shadow (the hot button shadow drew a red edge under the red line: owner 「这里咋有个红线」), at either level;
    - .is-fill (with .is-minor) is a switch in a narrow panel: equal columns across the panel, labels may wrap;
    - .is-minor is the level below (a page's filters, 社区 求助 / 适配请求 …): the same pills without the capsule, quieter, the
      current one a neutral pill, so two levels never look alike; the lower row sits 12 under the upper.
@@ -50,14 +52,12 @@
  &>button::after,&>button::before{content:none!important}
  &>button:hover{color:var(--mgc-ink)!important;background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important}
  &>button:is(.active,.on,[aria-pressed=true],[aria-selected=true],[aria-checked=true]){
-  border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-ink)!important;font-weight:600!important;box-shadow:var(--mgc-btn-shadow-hot)!important
+  border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-ink)!important;font-weight:600!important;box-shadow:none!important
  }
  &>button:focus-visible{outline:var(--mgc-focus)!important;outline-offset:2px}
  &>button:disabled{opacity:.5;cursor:default}
- /* numbers riding in a pill (单词 全部 114, the level on 成长) keep the pill's colour */
+ /* numbers riding in a pill (单词 全部 114) keep the pill's colour */
  &>button :is(b,small,em){margin:0!important;color:inherit!important;font:inherit!important;font-variant-numeric:tabular-nums;opacity:.8}
- &>button .xp-tab{margin:0!important}
- &>button .xp-tab b{opacity:1}
  /* a group by purpose starts after a short hairline */
  &>button[data-group-start]{margin-left:8px!important}
  &>button[data-group-start]::before{content:""!important;position:absolute;left:-7px;top:8px;bottom:8px;width:1px;background:color-mix(in srgb,var(--mgc-ink) 18%,transparent);pointer-events:none}
