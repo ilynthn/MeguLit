@@ -197,6 +197,6 @@
   }
 }
 /* 亮色主题给前进后退垫过一块底；两行版里它和主导航同一行，去掉底色，深浅主题一致（theme-light.css 那条带 !important 和 15 个 :not(#id)，这里要多一个才盖得住） */
-html:not(#tb1):not(#tb2):not(#tb3):not(#tb4):not(#tb5):not(#tb6):not(#tb7):not(#tb8):not(#tb9):not(#tb10):not(#tb11):not(#tb12):not(#tb13):not(#tb14):not(#tb15):not(#tb16) body:has(.top-tabs-main > [data-route="novel"][hidden]) .titlebar > .nav-history { background: transparent !important; }
+html:not(#tb1):not(#tb2):not(#tb3):not(#tb4):not(#tb5):not(#tb6):not(#tb7):not(#tb8):not(#tb9):not(#tb10):not(#tb11):not(#tb12):not(#tb13):not(#tb14):not(#tb15):not(#tb16):has(.top-tabs-main > [data-route="novel"][hidden]) body .titlebar > .nav-history { background: transparent !important; }
 /* 旧版作品库的顶栏不用小图标 */
 .titlebar .brand-menu { display: none; }
