@@ -2,8 +2,8 @@
 /* syncTopTabs 已经用 hidden 表示书架并入作品库；沿用这个状态，切回旧版就完整恢复原有顶栏。
    版式（4px 单位，店主 12-15：照 Steam 客户端左上角学）：两行，左缘都落在页边线 --nav-m。
    第一行 32px 是窗口拖动区：最左边「图标 + MeguLit」是一个入口（同 Steam 左上角的图标 + Steam），点开是应用菜单
-   （titlebar-menu.js）；后面一排文字入口（历史、帮助、教程、工具、设置，12px 无衬线、次要色），像系统菜单栏一样矮而安静。
-   「关于」只在应用菜单里，和 Steam 的「关于 Steam」一样；「设置」两处都有，指向同一个按钮；
+   （titlebar-menu.js）；后面一排文字入口（历史、帮助、教程、工具、设置、关于，12px 无衬线、次要色），像系统菜单栏一样矮而安静。
+   「设置」「关于」在第一行和应用菜单里都有（店主 12-16 要第一行也放「关于」），两处点的是同一个按钮；
    第二行 44px：前进后退（左缘和图标对齐），隔 16px 左右就是一排连续的主导航（17px 粗无衬线），不再分组留空。
    两行文字中心相距 28px，和 Steam 一样读成一块；主导航文字下方 24px 是星芒和底线，再往下是内容。
    主次靠字号、字重和明度分，不靠线和框；图标没有底色和边框，只在悬停、按下、菜单打开时亮起一圈暖光。
@@ -76,12 +76,6 @@
     }
     & .brand-menu:active > i { transform: scale(.92); }
     & .brand-menu:focus-visible { outline: 1px solid var(--nav-accent); outline-offset: -4px; }
-    /* 关于只在应用菜单里：第一行不显示那个按钮（菜单项点的还是它）；在关于页时由「图标 + MeguLit」亮着表示当前位置 */
-    & .top-tabs-util [data-route="about"] { display: none !important; }
-    &:has(.top-tabs-util [data-route="about"][aria-current="page"]) {
-      & .brand-menu { color: var(--t1, #f1e0d2); }
-      & .tab-ink { visibility: hidden; }
-    }
     & > .nav-history {
       grid-area: 2 / 1;
       align-self: start;

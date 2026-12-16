@@ -59,9 +59,13 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
 
   assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库，历史挪到第一行');
-  /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」只在应用菜单里 */
+  /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」第一行和应用菜单里都有（店主 12-16） */
   const utilRow = "[document.querySelector('.titlebar-end .brand-menu'),...document.querySelectorAll('.top-tabs-util .top-tab:not(.dl-entry)')].filter(b=>b&&b.offsetParent).map(b=>b.textContent.trim()).join()";
-  assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,帮助,教程,工具,设置', '第一行：图标 + MeguLit，历史、帮助、教程、工具、设置');
+  assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,帮助,教程,工具,设置,关于', '第一行：图标 + MeguLit，历史、帮助、教程、工具、设置、关于');
+  await edge.evaluate("document.querySelector('.top-tabs-util [data-route=about]').click();1");
+  await until("window.__megulitRoute().route==='about' && document.querySelector('.top-tabs-util [data-route=about]').getAttribute('aria-current')==='page'", '第一行的关于打开关于页并亮起');
+  await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
+  await until(libraryCurrent, '回到作品库');
   await edge.evaluate("document.querySelector('.brand-menu').click();1");
   await until("document.querySelectorAll('.brand-menu-list .lm-menu-item').length", '应用菜单');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('.brand-menu-list > *')].map(e=>e.tagName==='HR'?'|':e.textContent).join()"),
