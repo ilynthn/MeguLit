@@ -19,14 +19,14 @@ export async function positionCover(image, width, height) {
 
 const uri = asset => asset?.data && /^image\/(jpeg|png|webp)$/.test(asset.mime) ? 'data:' + asset.mime + ';base64,' + asset.data : '';
 
-/* The detail service knows the game id and the local client cache. Never send a title or path. */
+/* The detail service knows the game id and the local client cache. A not-yet-installed game can use its exact title for local Seed matching. */
 export function libraryArt(api) {
   const requests = new Map();
-  return (id, format) => {
-    const key = format + ':' + id;
+  return (id, format, title) => {
+    const key = format + ':' + (id ? 'id:' + id : 'title:' + title);
     if (!requests.has(key)) {
       if (requests.size >= 32) requests.delete(requests.keys().next().value);
-      requests.set(key, api('detail_banner', { id, format }).then(a => ({ src:uri(a), logo:uri(a?.logo) })).catch(() => null));
+      requests.set(key, api('detail_banner', id ? { id, format } : { title, format }).then(a => ({ src:uri(a), logo:uri(a?.logo) })).catch(() => null));
     }
     return requests.get(key);
   };
