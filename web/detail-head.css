@@ -285,6 +285,10 @@
 .dh-stats dd { margin: 0; font: 500 22px/32px var(--g-serif-ja, serif); font-variant-numeric: tabular-nums lining-nums; color: var(--g-t1, #f3eee9); overflow-wrap: anywhere; }
 .dh-stats dd small { margin-left: 4px; font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-stats:empty { display: none; }
+/* a book's facts are words (书系, 插画, 卷数), not counts: they read at the subtitle's size, and the five rows sit 16px apart so
+   the column ends near the cover instead of pushing the tabs down */
+.dh[data-dh-kind="book"] .dh-stats { gap: 16px; }
+.dh-stat-group dd { font: 500 17px/24px var(--g-serif-ja, serif); }
 .dh-progress { display: block; width: 100%; height: 4px; margin-top: 4px; border-radius: 2px; background: color-mix(in srgb, #fff 12%, transparent); overflow: hidden; }
 .dh-progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--dh-red), var(--g-gold, #edb56e)); }
 
@@ -416,7 +420,7 @@
   .dh-notes { grid-row: 7; }
   .dh-cover { grid-row: 1 / span 3; }
   .dh-grid:has(> .dh-stats:not(:empty)) > .dh-title { grid-column: 5 / -1; }
-  .dh-stats { grid-row: 8; display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 16px 0 0; border-left: 0; }
+  .dh-stats, .dh[data-dh-kind="book"] .dh-stats { grid-row: 8; display: flex; flex-wrap: wrap; gap: 8px 32px; padding: 16px 0 0; border-left: 0; }
   .dh-stats dd { font-size: 17px; line-height: 24px; }
 }
 @container dh-sticky (max-width: 640px) { .dh-sticky-work { display: none; } .dh-sticky .dh-icons { margin-left: auto; } }
