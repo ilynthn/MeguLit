@@ -43,7 +43,7 @@ test('card, six steps, preview before writing, result with start and undo; nothi
     [...d.querySelectorAll('[data-jf-actions] button')].find(b => b.textContent === '下载并部署').click();
     await until(() => d.querySelector('.dl-task'), 'progress');
     r.stepDownload = d.querySelector('[data-jf-step][data-mark=now]').textContent;
-    r.line = d.querySelector('.dl-task-line').textContent;
+    r.line = d.querySelector('.dl-stage').textContent + ' · ' + d.querySelector('.dl-task-line').textContent;
     job = { status:'preview', preview:{ replace:[{ file:'data.xp3', size:2e8 }], add:[{ file:'patch.xp3' }], remove:[] } };
     await until(() => d.querySelector('.jf-preview'), 'preview');
     r.preview = d.querySelector('.jf-preview').textContent;
@@ -74,7 +74,7 @@ test('card, six steps, preview before writing, result with start and undo; nothi
   assert.equal(out.stepChoose, '选');
   assert.equal(out.started, 'c1');
   assert.equal(out.stepDownload, '下载与校验');
-  assert.match(out.line, /^下载 · 95\.4 MB \/ 286\.1 MB · 4\.8 MB\/s · 还剩 40 秒$/);
+  assert.match(out.line, /^下载中 · 95\.4 MB \/ 286\.1 MB · 4\.8 MB\/s · 还剩 40 秒$/, 'one stage word, then how much and how long');
   assert.match(out.preview, /将替换 1 个文件、新增 1 个。存档目录不会动。/);
   assert.equal(out.writtenBeforeConfirm, false, 'nothing is written before the user confirms');
   assert.match(out.result, /已换成日文，可以开始玩/);

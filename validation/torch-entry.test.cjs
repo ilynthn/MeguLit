@@ -18,8 +18,10 @@ test('传火碑: not in the top bar, an icon button in the library toolbar opens
   web = await startWeb(service); browser = await startEdge(path.join(temp,'edge'));
   await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => { for (let i = 0; i < 160; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
-  const top = JSON.parse(await browser.evaluate(`JSON.stringify([...document.querySelectorAll('.top-tabs-main [data-route]')].map(b => b.dataset.route))`));
-  assert.deepEqual(top,['home','library','novel','history','learning','leaderboard','daily'],'传火碑 is gone from the top bar');
+  /* 顶栏 v6 把「历史」挪到第一行的文字入口（titlebar-menu.js 异步挪），这里只看主导航里其余的标签，历史在顶栏里就行 */
+  const top = JSON.parse(await browser.evaluate(`JSON.stringify([...document.querySelectorAll('.top-tabs-main [data-route]')].map(b => b.dataset.route).filter(r => r !== 'history'))`));
+  assert.deepEqual(top,['home','library','novel','learning','leaderboard','daily'],'传火碑 is gone from the top bar');
+  assert.equal(await browser.evaluate(`!!document.querySelector('.titlebar [data-route=history]')`),true);
   assert.equal(await browser.evaluate(`[...document.querySelectorAll('.titlebar [data-route], header [data-route]')].some(b => b.dataset.route === 'torch')`),false);
   await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('#torch-entry')",'library toolbar');

@@ -823,7 +823,16 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       if (!still()) return;
     }
     await localPictures(result);
-    if (!still() || result.error) return;
+    if (!still()) return;
+    // 配对请求失败也要结束等待。保留已经到达的日文和注音，按本书设置决定是否整话翻译
+    if (result.error) {
+      part.zh = '';
+      // 仅解除本次临时失败的占位，下次目录刷新或手动重选同一章时再配对
+      if (['WEBNOVEL_ALIGN_TIMEOUT', 'WEBNOVEL_ALIGN_CANCELLED', 'WEBNOVEL_UNREACHABLE', 'WEBNOVEL_RATE_LIMIT', 'WEBNOVEL_INTERNAL'].includes(result.error)) part.want = null;
+      await rerender();
+      fillMissing();
+      return;
+    }
     applyZh(part.index, result);
     part.zh = key;
     await replace(part, result);
@@ -1040,6 +1049,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const hasZh = Boolean(result.zh);
     if (hasZh && aligned(result)) return 'linovelib';
     if (!prefs.apiFallback) return 'none';
+    // 后续批次被拒不能抹掉已译的正文，也不能把半话 API 和半话汉化混在一起
+    if (!apiUsable() && result.align.rows.some(row => translations.has(row))) return 'megulit';
     const { source } = chooseSource({ human: false, humanAvailable: hasZh && usable(result), api: apiUsable() });
     return source === 'edition' ? 'linovelib' : source === 'api' ? 'megulit' : 'none';
   }
@@ -1066,7 +1077,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
 
   function zhLines(row, source) {
     if (source === 'linovelib') { const text = (row.zh || []).join(''); return text ? [{ id: 'linovelib', text }] : []; }
-    if (source === 'megulit') return wantsApi(row, source) ? apiLine(row) : [];
+    if (source === 'megulit') return translations.has(row) || wantsApi(row, source) ? apiLine(row) : [];
     return [];
   }
   /* 换这本书的译文来源（✦ → 译文，或数字键 1 / 2） */

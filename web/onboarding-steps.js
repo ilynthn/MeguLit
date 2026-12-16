@@ -73,7 +73,7 @@
     choiceCn:['选项下的译文','在这里调译文的颜色、字号和位置，样例会跟着变'],
     lookup:['点一下就查词','在亮着的台词上点一个词。','这是点读卡片：读音和释义在这里，上面一排可以收藏句子、加进 Anki。'],
     select:['拖选一句','在亮着的台词上按住，拖过几个字或一整句再松开。','拖选的这段会整段翻译，并拆成一个个词；点其中一个词看完整释义。'],
-    help:['出问题看这里','字没对上，回「校准」点「校准当前句」。别的问题点主界面顶栏「反馈」。想再看这套引导，点菜单右上角或主界面顶栏的「教程」。']}},
+    help:['出问题看这里','字没对上，回「校准」点「校准当前句」。别的问题点主界面顶栏「帮助」。想再看这套引导，点菜单右上角或主界面顶栏的「教程」。']}},
   en:{kicker:'Quick tour',finish:'Done',skip:'Skip tutorial',prev:'Back',next:'Next',done:'Start playing',never:'Don’t show again',close:'Close',replay:'Walk me through it in the game again',replayDone:'Got it — the tour runs again next time you start a game',
    replayNow:'The tour is open in the game',count:'Shows up for your first {limit} games. Skip tutorial turns it off for good',again:'Tutorial',againTip:'Replay the quick tour',more:'More details',ok:'That’s it',zoom:'Click the picture to enlarge it',zoomOut:'Click to close',
    chapters:{game:'In the game',shelf:'Bookshelf',cloud:'Libraries & storage'},visit:{shelf:'New to the bookshelf? Tutorial in the top bar shows how to add books, search web novels and look words up',cloud:'Games on a download site, drive or NAS? Websites / NAS / Cloud drive under + downloads them; Tutorial in the top bar shows how'},
@@ -104,7 +104,7 @@
     choiceCn:['Translation under choices','Change the colour, size and position of the translation and check the sample above.'],
     lookup:['Click a word to look it up','Click a word in the lit line.','This is the lookup card: reading and meaning are here, and the row at the top saves the sentence or sends it to Anki.'],
     select:['Drag to select','Press on the lit line, drag across a few characters or the whole sentence, and let go.','The part you dragged is translated as a whole and split into words; click one of them for its full entry.'],
-    help:['When something is off','Text out of place: back to Calibration and click Calibrate current line. For anything else, click Report in the main window’s top bar. To see this tour again, click Tutorial at the top right of the menu or in the main window’s top bar.']}},
+    help:['When something is off','Text out of place: back to Calibration and click Calibrate current line. For anything else, click Help in the main window’s top bar. To see this tour again, click Tutorial at the top right of the menu or in the main window’s top bar.']}},
   ja:{kicker:'はじめてガイド',finish:'完了',skip:'チュートリアルをスキップ',prev:'戻る',next:'次へ',done:'プレイを始める',never:'今後表示しない',close:'閉じる',replay:'次のゲームでもう一度案内する',replayDone:'次にゲームを起動したとき、もう一度案内します',
    replayNow:'ゲーム内でガイドを開きました',count:'最初の {limit} 回の起動で表示されます。スキップすると以後は出ません',again:'チュートリアル',againTip:'はじめてガイドをもう一度',more:'詳しい説明',ok:'その調子',zoom:'画像をクリックで拡大',zoomOut:'クリックで閉じる',
    chapters:{game:'ゲーム内',shelf:'本棚',cloud:'書庫とストレージ'},visit:{shelf:'本棚は初めてですか？上部の「チュートリアル」に、本の追加・Web 小説の検索・辞書引きの図解があります',cloud:'ゲームがダウンロードサイト、ストレージや NAS にありますか？「＋」の「外部サイト / NAS / クラウド」から直接ダウンロードできます。上部の「チュートリアル」に図解があります'},
@@ -135,7 +135,7 @@
     choiceCn:['選択肢の訳文','訳文の色・サイズ・位置を調整して、上の見本で確認できます'],
     lookup:['クリックで辞書','光っている台詞の単語をクリック。','これが辞書カードです。読みと意味が出て、上の列から文の保存や Anki 追加ができます。'],
     select:['ドラッグで選ぶ','光っている台詞の上で押したまま、数文字または一文ぶんドラッグして離します。','選んだ部分がまとめて翻訳され、単語ごとに分けて表示されます。単語をクリックすると詳しい項目が開きます。'],
-    help:['困ったときは','文字がずれたら「調整」に戻って「現在の文を調整」。ほかに困ったことがあれば、メイン画面上部の「不具合報告」へ。このガイドをもう一度見るには、メニュー右上かメイン画面上部の「チュートリアル」を。']}}};
+    help:['困ったときは','文字がずれたら「調整」に戻って「現在の文を調整」。ほかに困ったことがあれば、メイン画面上部の「ヘルプ」へ。このガイドをもう一度見るには、メニュー右上かメイン画面上部の「チュートリアル」を。']}}};
  /* 2026-12-05 the illustrated tutorial has chapters (owner: 「把怎么导入网站啥的 使用书架相关也加进教程里 做详细点」): the in-game steps above, then the
     bookshelf and the user's own libraries and storage, which live in the main window and are pictures and words only. */
  const PAGES={shelf:[['shelfAdd','shelf-add'],['shelfWatch','shelf-watch'],['shelfDiscover','shelf-discover'],['shelfWeb','shelf-web'],['shelfRead','shelf-read']],
