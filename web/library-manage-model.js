@@ -79,6 +79,7 @@ export function scopePasses(game, scope, collected, now = Date.now() / 1000) {
   if (scope === 'books') return !!game.isBook;
   if (KINDS.includes(scope)) return gameFacets(game, now).kind.includes(scope);
   if (game.isBook) return scope === 'playing' && gameFacets(game, now).play.includes('recent');
+  if (game.versions?.length > 1 && ['installed', 'verified', 'collections'].includes(scope)) return game.versions.some(version => scopePasses(version, scope, collected, now));
   if (scope === 'installed') return !!game.available;
   if (scope === 'collections') return collected.has(game.id);
   const facets = gameFacets(game, now);

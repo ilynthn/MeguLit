@@ -966,8 +966,8 @@ export function createManageView(env) {
     return env.collectionCall('library_collection_add', { id, items: keys })
       .then(result => { env.toast?.(!result?.added ? words.already(name) : keys.length > 1 ? words.addedMany(result.added, name) : words.added(name)); picked.clear(); render(host); }, () => env.toast?.(words.failed));
   }
-  /* 同一部作品可能既在主区又在多个收藏夹里，连选按点到的那一行算，跳过折叠组。 */
-  const selectable = area => [...area.querySelectorAll('.lm-items:not([hidden]) [data-drag], .lm-main [data-drag]')];
+  /* 同一部作品可能既在主区又在多个收藏夹里，连选按点到的那一行算，跳过折叠组和收起的版本抽屉。 */
+  const selectable = area => [...area.querySelectorAll('.lm-items:not([hidden]) [data-drag], .lm-main [data-drag]')].filter(node => !node.closest('[inert]'));
   function pick(host, target, range) {
     const key = target.dataset.drag, area = target.closest('.lm-main, .lm-list');
     const nodes = area ? selectable(area) : [target];

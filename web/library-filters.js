@@ -126,6 +126,13 @@ export function gameFacets(game, now = Date.now() / 1000) {
     });
     return variants.length === 1 ? variants[0] : { ...variants[0], variants };
   }
+  const values = gameValues(game, play, libraryStatus);
+  if (!(game.versions?.length > 1)) return values;
+  /* 同一作品的几个版本（library-entry-groups.js 合并的）：来源、引擎、适配、安装、语言按各版本自己的算，任一版本命中即这部作品命中；玩没玩过、时长、状态是整部作品的 */
+  return { ...values, variants: game.versions.map(version => ({ ...gameValues(version, play, libraryStatus), time: values.time })) };
+}
+function gameValues(game, play, libraryStatus) {
+  const work = game.work;
   return {
     ...emptyValues, kind: [work?.genres?.includes('otome') ? 'otome' : 'gal'],
     genres: work?.genres || [], themes: work?.themes || [],

@@ -37,7 +37,7 @@ function fixture(t) {
   add('zh-v', 'サンプル', 'Sample CN', { vndb: 'v100', opened: NOW - 100, library: { contentLanguage: 'zh' } });
   add('seed-v', 'サンプル', 'Sample Package', { vndb: 'v100', extra: { runtimeProfile: { gameKey: 'hamidashi-creative', engine: 'artemis', layers: 'core+engine+seed-game' } } });
   add('restored', 'サンプル', 'Sample JP', { vndb: 'v100', library: { contentLanguage: 'ja', originalExecutableVerified: true } });
-  add('solo', 'Alone', 'Alone', { vndb: 'v200', opened: NOW - 10 });
+  add('solo', 'ワタシ', 'Alone', { vndb: 'v200', opened: NOW - 10 });
   return { temp, root, db, stop, rows: () => games(db, root) };
 }
 
@@ -69,6 +69,28 @@ test('合集里记的版本、扫描的版本号和同名时按安装文件夹�
   assert.deepEqual(versionNames([one('Disc'), one('Download')], 'zh'), ['Disc', 'Download']);
   assert.deepEqual(versionNames([one('a', { localeMode: 'japanese' }), { ...one('a'), id: 'b' }], 'ja'), ['日本語ロケール', '通常起動']);
   assert.deepEqual(versionNames([one('a'), { ...one('a'), id: 'b' }], 'zh'), ['版本 1', '版本 2']);
+});
+
+test('筛选、动态收藏夹和侧栏范围看作品的每个版本：哪个版本命中都算这部作品，计数只算一次', async t => {
+  const { rows } = fixture(t);
+  const { projectLibraryEntries } = await import('../web/library-entry-groups.js');
+  const { passesFilters, libraryFilterOptions } = await import('../web/library-filters.js');
+  const { scopePasses } = await import('../web/library-manage-model.js');
+  const works = projectLibraryEntries({ games: rows() }).model.games, work = works.find(game => game.id === 'steam-v');
+  /* 代表版本是最近玩的 Steam 版；按「文件夹扫描」来源、Artemis 引擎、待验证筛选，命中的都是别的版本 */
+  const passing = filters => works.filter(game => passesFilters(game, filters)).map(game => game.id).sort();
+  assert.deepEqual(passing({ source: ['steam'] }), ['steam-v']);
+  assert.deepEqual(passing({ source: ['folder'] }), ['solo', 'steam-v']);
+  assert.deepEqual(passing({ engine: ['artemis'] }), ['steam-v']);
+  assert.deepEqual(passing({ adapt: ['pending'] }), ['steam-v']);
+  assert.deepEqual(passing({ source: ['steam'], engine: ['artemis'] }), [], '两个条件要落在同一个版本上');
+  /* 筛选面板的计数：三个文件夹版本的作品只算一部 */
+  const count = (key, value) => libraryFilterOptions(works, {}, { locale: 'zh' }).facets.find(facet => facet.key === key).options.find(option => option.key === value)?.count;
+  assert.equal(count('source', 'folder'), 2);
+  assert.equal(count('engine', 'artemis'), 1);
+  /* 侧栏「收藏夹里的」范围：收藏的是非默认版本也算 */
+  assert.equal(scopePasses(work, 'collections', new Set(['zh-v'])), true);
+  assert.equal(scopePasses(work, 'collections', new Set(['solo'])), false);
 });
 
 test('新版作品库：左栏同一作品一行带版本数，抽屉列出版本名并记住展开；网格一张卡标版本数；详情启动下拉换版本，启动的是选中的版本',
@@ -115,6 +137,17 @@ test('新版作品库：左栏同一作品一行带版本数，抽屉列出版�
   assert.equal(await evaluate(`document.querySelectorAll('.lm-side .lm-work-toggle').length`), 1);
   assert.deepEqual(await evaluate(`[document.querySelector('${work}').hasAttribute('data-open'), document.querySelector('${work} .lm-versions').inert]`), [false, true]);
 
+  /* 抽屉收着时按 Shift 连选：只选到看得见的行，收起的版本不算进去 */
+  const sideRows = "[...document.querySelectorAll('.lm-side .lm-items > li > .lm-item, .lm-side .lm-work-bar > .lm-item')]";
+  const order = await evaluate(`${sideRows}.map(n=>n.dataset.openGame)`);
+  assert.deepEqual(order, ['steam-v', 'solo'], '抽屉夹在两行中间');
+  await evaluate(`(()=>{const r=${sideRows};r[0].dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));r[1].dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,shiftKey:true}));return 1})()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.lm-side .lm-item.is-picked')].map(n=>n.dataset.drag)`), order.map(id => 'game:' + id));
+  assert.equal(await evaluate(`document.querySelectorAll('${work} .lm-version.is-picked').length`), 0, '收起的抽屉里的版本没被选上');
+  assert.match(await evaluate("document.querySelector('.lm-picked-count').textContent"), /\b2\b/);
+  await evaluate(`(()=>{for(const n of ${sideRows})n.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));return 1})()`);
+  assert.equal(await evaluate("document.querySelectorAll('.lm-side .is-picked').length"), 0);
+
   await click(`${work} .lm-work-toggle`);
   assert.deepEqual(await evaluate(`[document.querySelector('${work}').hasAttribute('data-open'), document.querySelector('${work} .lm-versions').inert, document.querySelector('${work} .lm-work-toggle').getAttribute('aria-expanded')]`), [true, false, 'true']);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('${work} .lm-version')].map(n=>[n.dataset.openGame, n.querySelector('.lm-name').textContent, n.querySelector('small')?.textContent||''])`),
@@ -122,7 +155,7 @@ test('新版作品库：左栏同一作品一行带版本数，抽屉列出版�
   assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('megulit-library-manage')).openWorks"), ['v100']);
 
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.lm-grid .lm-card')].map(n=>[n.dataset.memberId, n.dataset.versions||'', n.querySelector('.lm-version-badge')?.textContent||''])`),
-    [['solo', '', ''], ['steam-v', '4', '4']]);
+    [['steam-v', '4', '4'], ['solo', '', '']]);
 
   /* 离开再回来，抽屉还开着 */
   await evaluate("window.__megulitTest.navigate('home');1");
