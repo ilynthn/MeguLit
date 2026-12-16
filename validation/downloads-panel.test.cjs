@@ -143,7 +143,7 @@ test('failures say why in plain words with buttons that fix it; an unknown cause
   assert.equal(out.CORRUPT.title, '文件损坏');
   assert.deepEqual(out.NOEXE, { reason:'NOEXE', title:'找不到游戏程序', fixes:['手动选择启动程序'] });
   assert.equal(out.unknown.reason, 'unknown');
-  assert.deepEqual(out.unknown.fixes, ['重试', '打开反馈 · 提取日志']);
+  assert.deepEqual(out.unknown.fixes, ['重试', '打开帮助 · 提取日志']);
   assert.match(out.en, /QQ group 1131267542 and @lazydoll/);
   assert.match(out.ja, /QQ グループ 1131267542.*@lazydoll/);
   assert.deepEqual(out.service, ['SPACE', 'LOGIN', 'VOLUMES', 'NOEXE', 'PASSWORD']);

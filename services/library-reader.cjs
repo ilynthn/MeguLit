@@ -14,7 +14,7 @@ const MESSAGES = new Set(['learningRequest', 'learningSettings', 'learningInstal
 /* v4 里要游戏画面、游戏窗口或引擎组件的动作 */
 /* 查词、分词：按位置查、按选区查、整句扫描 */
 const LOOKUPS = new Set(['tokenize_text', 'lookup_exact', 'lookup_at_position', 'scan_sentence']);
-const GAME_ACTIONS = new Set(['markSentence', 'gameFrame', 'ankiScreenshot', 'calibrate', 'unityFontStatus', 'unityFontDownload',
+const GAME_ACTIONS = new Set(['markSentence', 'gameFrame', 'ankiScreenshot', 'calibrate',
   'localeStatus', 'localeInstall']);
 
 const atomic = (file, value) => { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(value, null, 2)); fs.renameSync(tmp, file); };

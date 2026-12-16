@@ -2,7 +2,7 @@
 /* 书架联网失败的说明：服务端把搜索、导入、下载的失败统一成 7 个原因码（services/novel/source/failure.cjs 的 reasonOf），
    这里把原因码写成人能看懂的一句话，再配下一步能做什么的按钮。搜索结果、导入确认、下载管理器、发现页都用这一份，
    游戏获取面板的统一搜索也可以直接拿去用（failureCopy / failureHtml / bindFailureActions）。
-   unknown 没法自动判断：让读者去「反馈」里提取日志发到 QQ 群（群号经店主同意写进界面）。 */
+   unknown 没法自动判断：让读者去「帮助」里提取日志发到 QQ 群（群号经店主同意写进界面）。 */
 
 export const FAILURE_REASONS = ['network', 'needs_proxy', 'site_blocked', 'no_content', 'disk_full', 'corrupt', 'too_large', 'file_path', 'unknown'];
 
@@ -30,7 +30,7 @@ const labels = {
       corrupt: ['文件读不了', '下载到的文件损坏了，或者格式读不了。重新下载一次，或者换一个来源。'],
       too_large: ['文件太大', '文件太大或页数太多，MeguLit 读不了。分成几个小文件再导入，或者换一个来源。'],
       file_path: ['这个位置读不了', '文件名里有系统读不了的字，而且文件在网络位置或不支持链接的盘（如 U 盘）上。把文件改成英文名，或者先复制到本机硬盘再导入。'],
-      unknown: ['出了没见过的错', '在「反馈」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「书架导入失败」。'],
+      unknown: ['出了没见过的错', '在「帮助」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「书架导入失败」。'],
     },
     actions: { retry: '重试', switch: '换来源', network: '检查网络或代理', space: '清理空间', logs: '提取日志' },
     sources: names => names + '：',
@@ -46,7 +46,7 @@ const labels = {
       corrupt: ["Can't read the file", 'The downloaded file is damaged or in a format that cannot be read. Download it again, or use another source.'],
       too_large: ['File is too large', 'The file is too large or has too many pages for MeguLit to read. Split it into smaller files, or use another source.'],
       file_path: ["Can't read this location", 'The file name has characters Windows cannot pass on here, and the file is on a network location or a drive without links (such as a USB stick). Rename it with plain letters, or copy it to a local drive first.'],
-      unknown: ['Something unexpected went wrong', 'In Feedback, click Export logs, send the log zip to QQ group 1131267542 and @lazydoll with “Bookshelf import failed”.'],
+      unknown: ['Something unexpected went wrong', 'In Help, click Export logs, send the log zip to QQ group 1131267542 and @lazydoll with “Bookshelf import failed”.'],
     },
     actions: { retry: 'Retry', switch: 'Other sources', network: 'Check network or proxy', space: 'Free up space', logs: 'Export logs' },
     sources: names => names + ': ',
@@ -62,7 +62,7 @@ const labels = {
       corrupt: ['ファイルを読めません', 'ダウンロードしたファイルが壊れているか、読めない形式です。もう一度ダウンロードするか、別のソースを使ってください。'],
       too_large: ['ファイルが大きすぎます', 'ファイルが大きすぎるか、ページが多すぎて MeguLit では読めません。小さいファイルに分けるか、別のソースを使ってください。'],
       file_path: ['この場所は読めません', 'ファイル名にシステムが扱えない文字があり、ファイルがネットワーク上かリンクを作れないドライブ（USB メモリなど）にあります。英数字の名前に変えるか、ローカルのドライブにコピーしてから取り込んでください。'],
-      unknown: ['想定外のエラーです', '「フィードバック」で「ログを書き出す」を押し、ログの ZIP を QQ グループ 1131267542 に送って、@lazydoll に「本棚の取り込み失敗」と伝えてください。'],
+      unknown: ['想定外のエラーです', '「ヘルプ」で「ログを書き出す」を押し、ログの ZIP を QQ グループ 1131267542 に送って、@lazydoll に「本棚の取り込み失敗」と伝えてください。'],
     },
     actions: { retry: '再試行', switch: '別のソース', network: 'ネットワーク・プロキシを確認', space: '空きを作る', logs: 'ログを書き出す' },
     sources: names => names + '：',
