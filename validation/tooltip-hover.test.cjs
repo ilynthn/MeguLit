@@ -42,6 +42,11 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  const mouse=(type,x,y)=>send('Input.dispatchMouseEvent',{type,x,y,button:'none',buttons:0,pointerType:'mouse'});
  const hoverCenter=async(sel,fx=.5,fy=.5)=>{const b=await evaluate(BOX(sel));assert.ok(b,'on screen: '+sel);const x=Math.round(b.l+b.w*fx),y=Math.round(b.t+b.h*fy);
   for(let k=0;k<=6;k++){await mouse('mouseMoved',x-30+k*5,y-30+k*5);await sleep(30);}return {x,y};};
+/* "the pointer leaves": a point of the page with nothing under it that carries a hint. A fixed corner is not one: since the two-row
+    title bar (#2446) the top-left corner is the MeguLit menu icon, which has its own hint. */
+ const away=async()=>{const p=await evaluate(`(()=>{const hinted=e=>!e||!!e.closest('[data-tooltip],[title],[aria-describedby],.tv-cover,.tv-chip,button,a,input,select,label,summary,.titlebar,header');
+   for(let y=Math.round(innerHeight*.3);y<innerHeight-8;y+=24)for(let x=Math.round(innerWidth*.98);x>8;x-=24)if(!hinted(document.elementFromPoint(x,y)))return {x,y};return null;})()`);
+  assert.ok(p,'a blank point to move the pointer to');await mouse('mouseMoved',p.x,p.y);return p;};
 
  assert.deepEqual(await evaluate(NATIVE),[],'no element keeps a title attribute that opens the system tooltip');
  /* clearing a hint the way the pages do (title='') drops the hint and the text screen readers got from it */
@@ -56,7 +61,7 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  await evaluate(`(()=>{document.getElementById('tip-clear').remove();return 1;})()`);
 
  /* the big cover: name and last-played date head the existing 单击/双击 hint */
- await mouse('mouseMoved',20,20);await sleep(800);
+ await away();await sleep(800);
  const cur=await evaluate(`document.querySelector('.tv-cover').dataset.popTitle`);
  await hoverCenter('.tv-cover .tv-face',.5,.8);
  await wait(`getComputedStyle(document.querySelector('.tv-pop')).opacity>.9`,5000);await sleep(300);
@@ -75,7 +80,7 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  assert.ok(head.w<=301&&head.lines>=2,'a long name wraps inside the hint: '+JSON.stringify(head));
 
  /* the home rail chips use the shared hint, inside the viewport */
- await mouse('mouseMoved',20,20);await sleep(600);
+ await away();await sleep(600);
  const chip=await evaluate(`(()=>{const c=[...document.querySelectorAll('.tv-chip')].find(e=>e.getBoundingClientRect().width>0);if(!c)return null;c.id='tip-chip';return c.dataset.tooltip;})()`);
  assert.ok(chip,'the home rail chips carry their name as a styled hint');
  await hoverCenter('#tip-chip');
@@ -84,7 +89,7 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  assert.ok(tip.shown,'the styled hint shows');assert.equal(tip.text.replace(/\s+/g,''),chip.replace(/\s+/g,''),'it carries the chip name');
  assert.ok(inView(tip),'the hint is inside the window: '+JSON.stringify(tip));assert.equal(tip.pe,'none','the hint never takes the pointer');
  assert.equal(await evaluate(`document.elementFromPoint(${Math.round((tip.l+tip.r)/2)},${Math.round((tip.t+tip.b)/2)})?.closest('.megu-tip')||null`),null,'clicks pass through the hint');
- await mouse('mouseMoved',20,20);await sleep(500);
+ await away();await sleep(500);
  assert.equal(await evaluate(`!!document.querySelector('.megu-tip.on')`),false,'the hint goes when the pointer leaves');
 
  /* keyboard focus shows the same hint; the chip keeps its accessible name */

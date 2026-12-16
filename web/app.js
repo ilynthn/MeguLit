@@ -325,8 +325,8 @@ function shell(){
   /* 2026-12-12 申请适配: the game page's 还没适配 line and the reader's calibration timeout (service event adaptation-request) open 反馈 → 游戏适配 with the game filled in */
   if(!window.__megulitAdaptListen){window.__megulitAdaptListen=true;addEventListener('megulit-adaptation-request',event=>{const g=event.detail||{};/* from the reader the main window may be hidden behind the game (hide_home): bring it up first, as the reader notice does */if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});/* 已申请 is remembered only once the request was really sent */openGuide({api,locale,esc,toast,version:VERSION,tab:'game',prefill:g.title||'',onSent:()=>{if(g.gameId)try{const all=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}');all[g.gameId]=Date.now();localStorage.setItem('megulit-adapt-requested',JSON.stringify(all));}catch{}}});});
    const cb=window.__TAURI_INTERNALS__?.transformCallback(response=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:response?.payload||{}})));if(cb!==undefined)invoke('plugin:event|listen',{event:'adaptation-request',target:{kind:'Any'},handler:cb}).catch(()=>{});}
-  /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads; the top-bar entry carries a progress ring while something runs */
-  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});}
+  /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads. 2026-12-16 no top-bar icon: it opens from the bottom centre (the library status bar, elsewhere a pill while something runs) */
+  import('./downloads-panel.js').then(m=>{m.mountDownloadsDock({api,invoke,locale,games:()=>model?.games||[],onFindSource:title=>{search=title;navigate('library');setTimeout(()=>document.querySelector('#game-search')?.dispatchEvent(new Event('input',{bubbles:true})),0);},onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
@@ -753,7 +753,7 @@ const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(mode
 const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
@@ -1215,7 +1215,7 @@ function editGame(id){
     none.innerHTML=`<span class="exe-card-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20"/></svg></span><span class="exe-card-text"><strong></strong><small></small></span>`;
     none.querySelector('strong').textContent=nw[0];none.querySelector('small').textContent=nw[1];
     storage.after(none);
-    none.onclick=()=>{dialog.close();document.querySelector('[data-top-downloads]')?.click();};
+    none.onclick=()=>{dialog.close();import('./downloads-panel.js').then(m=>m.showDownloads());};
   }
   const exeInput=dialog.querySelector('#game-exe'),titleInput=dialog.querySelector('#game-title');
   const showExe=()=>{const value=exeInput.value.trim(),parts=value.split(/[\\/]+/).filter(Boolean),card=dialog.querySelector('#pick-exe');card.classList.toggle('picked',
