@@ -190,4 +190,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 整页插图融入书本模式纸面 | — | t3/reader-paper-illustration | 12-16 | 等 CI #2467 |
 | Codex | 聚合搜索下载队列匹配作品标题与横幅 | — | t3/search-download-art | 12-16 | 等 CI #2468 |
 | Codex | 作品库在详情保留左栏并从主页入口返回，显示完整作者 | — | t3/library-home-entry | 12-16 | 等 CI #2469 |
-| Codex | 新版库首次进入提示与旧版样式设置入口 | — | t3/library-edition-hint | 12-16 | 在做 |
+| Codex | 新版库首次进入提示与旧版样式设置入口 | — | t3/library-edition-hint | 12-16 | 等 CI #2470 |
