@@ -36,7 +36,7 @@ class GameReviews{
   finally{setTimeout(release,700);}
  }
  cached(key,ttl,load){const hit=this.cache.get(key);if(hit&&Date.now()-hit.at<ttl)return hit.value;const value=load().catch(error=>{this.cache.delete(key);throw error;});if(this.cache.size>200)for(const [k,v] of this.cache)if(Date.now()-v.at>=ttl)this.cache.delete(k);this.cache.set(key,{at:Date.now(),value});return value;}
- game(id){const store=require('./store.cjs'),db=store.openStore(this.root);try{const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');const game={row,original:JSON.parse(row.original||'{}')};const lib=game.original.library||{};const titles=[...new Set([...require('./game-enrichment.cjs').candidates(game),...(lib.names||[])])].filter(t=>String(t).length>1).slice(0,10);return {id,titles,vndb:String(game.original.vndbManual||lib.vndbId||''),vndbManual:String(game.original.vndbManual||''),appid:String(lib.appid||'')||require('../core/library.cjs').steamAppidFor(row.executable)};}finally{db.close();}}
+ game(id){const store=require('./store.cjs'),db=store.openStore(this.root);try{const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');const game={row,original:JSON.parse(row.original||'{}')};const lib=game.original.library||{};const titles=[...new Set([...require('./game-enrichment.cjs').candidates(game),...(lib.names||[])])].filter(t=>String(t).length>1).slice(0,10);return {id,titles,title:row.title,releaseId:lib.releaseId,vndb:String(game.original.vndbManual||lib.vndbId||''),vndbManual:String(game.original.vndbManual||''),appid:String(lib.appid||'')||require('../core/library.cjs').steamAppidFor(row.executable)};}finally{db.close();}}
  readSources(){try{return JSON.parse(fs.readFileSync(this.file,'utf8'))||{};}catch{return {};}}
  saveSource(id,key,value){const all=this.readSources();all[id]={...all[id],[key]:value};fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(all));fs.renameSync(this.file+'.tmp',this.file);}
  // A platform identity once matched is remembered; misses retry after a day. A VNDB entry the user set replaces
@@ -44,10 +44,11 @@ class GameReviews{
   async identity(game,key){
    const saved=this.readSources()[game.id]?.[key];
    const steamMatches=key!=='vndb'||!game.appid||saved?.appid===game.appid&&(!game.vndb||saved.id===game.vndb);
-   const staleMiss=key==='steam'&&saved&&!saved.id&&saved.v!==2;
+   const product = JSON.stringify([game.appid,game.vndbManual||game.vndb,game.releaseId,game.title]);
+   const staleMiss=key==='steam'&&saved&&saved.product!==product;
    if(saved&&!staleMiss&&steamMatches&&!(key==='vndb'&&game.vndbManual&&saved.id!==game.vndbManual)&&(saved.id||Date.now()-saved.at<86400000))return saved.id?saved:null;
    const found=await this['find_'+key](game);
-   this.saveSource(game.id,key,{...(found||{id:null}),...(key==='vndb'&&game.appid?{appid:game.appid}:{}),...(key==='steam'?{v:2}:{}),at:Date.now()});return found;
+   this.saveSource(game.id,key,{...(found||{id:null}),...(key==='vndb'&&game.appid?{appid:game.appid}:{}),...(key==='steam'?{v:3,product}:{}),at:Date.now()});return found;
   }
  async find_bangumi(game){for(const title of game.titles.slice(0,5)){const r=await this.request('https://api.bgm.tv/v0/search/subjects?limit=10',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:title,filter:{type:[4]}})},'json');const hit=bestMatch(r.data||[],game.titles,s=>[s.name,s.name_cn]);if(hit)return {id:String(hit.id),title:hit.name_cn||hit.name};}return null;}
  async find_twodfan(game){for(const title of game.titles.slice(0,4)){const html=await this.request('https://2dfan.com/subjects/search?keyword='+encodeURIComponent(title));const cards=[...html.matchAll(/<div class="subject-card" id="subject_card_(\d+)">([\s\S]*?)(?=<div class="subject-card" id=|<\/div>\s*<\/div>\s*<\/div>\s*<div id="subject-list-pagination"|$)/g)].map(m=>({id:m[1],title:htmlText(between(m[2],'class="subject-card-title">','</h3>')),score:Number(htmlText(between(m[2],'subject-card-score-value">','</span>'))),votes:Number((htmlText(between(m[2],'subject-card-score-count">','</span>')).match(/\d+/)||[0])[0])}));const hit=bestMatch(cards,game.titles,c=>[c.title]);if(hit)return hit;}return null;}
@@ -66,9 +67,9 @@ class GameReviews{
     entry lists its releases' store links, so the Steam page comes from there. */
  async find_steam(game){if(/^\d+$/.test(game.appid))return {id:game.appid};
   const vn=await this.identity(game,'vndb');if(!vn?.id)return null;
-  const r=await this.request('https://api.vndb.org/kana/release',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['vn','=',['id','=',vn.id]],fields:'extlinks.url',results:50})},'json');
-  const ids=(r.results||[]).flatMap(x=>(x.extlinks||[]).map(l=>(/store\.steampowered\.com\/app\/(\d+)/.exec(l.url)||[])[1])).filter(Boolean);
-  return ids.length?{id:ids[0]}:null;}
+  const id=await require('./work-store.cjs').steamForWork({vndbId:vn.id,title:game.title,releaseId:game.releaseId},
+    {fetch:this.fetcher,request:this.request.bind(this)});
+  return id?{id}:null;}
 
  async score(key,ident){
   if(key==='bangumi'){const r=await this.request('https://api.bgm.tv/v0/subjects/'+ident.id,{},'json');return {value:r.rating?.score||null,scale:10,votes:r.rating?.total||0,url:'https://bgm.tv/subject/'+ident.id};}

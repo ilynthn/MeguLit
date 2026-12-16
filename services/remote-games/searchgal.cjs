@@ -36,7 +36,7 @@ function group(result) {
 }
 
 class Aggregate {
-  constructor({ address = CONFIG.address } = {}) { this.address = address; this.sessions = new Map(); }
+  constructor({ address = CONFIG.address } = {}) { this.address = address; this.sessions = new Map(); this.publicFiles = new Set(); }
   host() { try { return new URL(this.address).host; } catch { return String(this.address); } }
   start(query) {
     const keyword = String(query || '').trim().slice(0, 100);
@@ -71,7 +71,13 @@ class Aggregate {
         if (Number.isSafeInteger(event.total)) s.total = event.total;
         if (Number.isSafeInteger(event.progress?.completed)) s.completed = event.progress.completed;
         const found = event.result && group(event.result);
-        if (found && s.groups.length < LIMIT.groups) s.groups.push(found);
+        if (found && s.groups.length < LIMIT.groups) {
+          s.groups.push(found);
+          for (const item of found.items) if (item.direct) {
+            if (this.publicFiles.size >= LIMIT.groups * LIMIT.items) this.publicFiles.delete(this.publicFiles.values().next().value);
+            this.publicFiles.add(item.url);
+          }
+        }
         if (event.done === true) s.done = true;
         this.changed(s);
       };
@@ -121,7 +127,12 @@ function download(service, href, locale) {
   };
   const libraryId = connections.list(service.root, ['site-index']).find(same)?.id ||
     connections.save(service.root, { protocol:'site-index', address:'https://' + target.host + '/', name:target.host.replace(/^www\./, ''), auth:'none', locale }, service.crypt).id;
-  return { libraryId, job:service.downloads.start(libraryId, target.path, { install:true }) };
+  const name = target.path.slice(target.path.lastIndexOf('/') + 1);
+  const work = require('./volumes.cjs').title(name);
+  const job = service.downloads.start(libraryId, target.path, { install:true, work });
+  // Only a public catalogue result can opt its cleaned title into metadata lookup.
+  if (service.aggregate?.publicFiles?.has(href)) require('../work-store.cjs').rememberPublicWork(work);
+  return { libraryId, job };
 }
 
 async function handle(service, request) {

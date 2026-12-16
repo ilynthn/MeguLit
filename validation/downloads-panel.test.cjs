@@ -101,7 +101,7 @@ test('the bottom pill: hidden when idle, shows the running download with its pro
   assert.match(out.en.aria, /^Downloads · 1 download needs you/);
 });
 
-test('the hero and the rows: the running game on top with its cover, one stage word with that stage\'s bar; the five steps open with the row; covers from the library, else the first letter; no search on the page', { skip:!edge }, async t => {
+test('the hero and the rows: the running game on top with its cover, one stage word with that stage\'s bar; the five steps open with the row; covers from the library, else a title banner; no search on the page', { skip:!edge }, async t => {
   const browser = await page(t);
   const out = JSON.parse(await browser.evaluate(`(async () => {
     document.body.replaceChildren();
@@ -121,7 +121,7 @@ test('the hero and the rows: the running game on top with its cover, one stage w
     await window.__until(() => d.querySelectorAll('.dl-task').length === 5, 'five rows');
     const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
     await window.__until(() => row('g3').querySelector('.dl-thumb img') && row('g2').querySelector('.dl-thumb img'), 'local covers');
-    const thumb = id => { const box = row(id).querySelector('.dl-thumb'); return box.querySelector('img')?.getAttribute('src') || 'letter:' + box.textContent; };
+    const thumb = id => { const box = row(id).querySelector('.dl-thumb'); return box.querySelector('img')?.getAttribute('src') || 'title:' + box.textContent; };
     const stage = id => row(id).querySelector('.dl-stage').textContent;
     const hero = d.querySelector('[data-dl-hero]');
     const r = {
@@ -157,7 +157,7 @@ test('the hero and the rows: the running game on top with its cover, one stage w
   assert.deepEqual(out.sum, ['hero:速度=11.9 MB/s', 'hero:峰值=11.9 MB/s', 'hero:还剩=6 分钟', 'hero:下载位置可用=383.7 GB'], 'Steam: one line above the graph — now, peak, how long, disk');
   assert.deepEqual(out.layout, { title:false, label:'下载', controls:1, width:184, height:86, labelFirst:true, statsFirst:true }, 'no repeated heading, no duplicate batch controls in the band, labels and values over the graph, large landscape art');
   assert.deepEqual(out.fonts, ['"Test Sans"'], 'every word on the page in the top bar\'s sans, no serif');
-  assert.deepEqual(out.covers, { g1:'job', g2:'library', g3:'library', jp1:'letter:喫', b1:'letter:無' }, 'the library cover by game or title, the picked work\'s cover, else the first letter');
+  assert.deepEqual(out.covers, { g1:'job', g2:'library', g3:'library', jp1:'title:喫茶ステラと死神の蝶', b1:'title:無職転生' }, 'the library cover by game or title, the picked work\'s cover, else a title banner');
   assert.deepEqual(out.g2, { stage:'解压中 2/3', bar:'33' }, 'the bar measures this stage (the volumes), not the download');
   assert.deepEqual(out.jp, { stage:'校验中', moving:'true' });
   assert.deepEqual(out.g3, { stage:'已完成', line:'已加入库' });
@@ -348,7 +348,7 @@ test('only an identified work supplies art, never a sequel or an ambiguous title
 test('a paused download keeps its artwork, position, history and one resume action without refetching', { skip:!edge }, async t => {
   const browser = await page(t);
   const out = JSON.parse(await browser.evaluate(`(async () => {
-    const job = { id:'a', gameId:'one', name:'One.zip', status:'downloading', received:35, total:100, speed:5000 };
+    const job = { id:'a', gameId:'one', work:'One', name:'[Studio] One.zip', status:'downloading', received:35, total:100, speed:5000 };
     const fake = window.__fake({ jobs:[job] }), calls = [];
     const canvas = document.createElement('canvas'), png = { mime:'image/png', data:canvas.toDataURL().split(',')[1] };
     const api = async (a, q) => {
@@ -363,14 +363,14 @@ test('a paused download keeps its artwork, position, history and one resume acti
     job.status = 'paused';
     await hub.refresh(); await hub.refresh();
     const rect = q => band.querySelector(q).getBoundingClientRect();
-    return JSON.stringify({ calls, retained:row === band.querySelector('.dl-task') && !!row.querySelector('.dl-logo'),
+    return JSON.stringify({ calls, name:rect('.dl-task-head').width > 1 && row.querySelector('.dl-task-title').textContent, retained:row === band.querySelector('.dl-task') && !!row.querySelector('.dl-logo'),
       once:d.querySelectorAll('.dl-task').length, visible:[...band.querySelectorAll('[data-op]')].map(b => b.dataset.op),
       pct:row.querySelector('.dl-pct').textContent, stage:row.querySelector('.dl-stage').textContent,
       graph:!!bars && band.querySelector('.dl-graph-bars').getAttribute('d') === bars,
       columns:rect('.dl-thumb').left < graph.getBoundingClientRect().left && graph.getBoundingClientRect().right <= rect('.dl-bar').left,
       clear:d.querySelector('[data-dl-all="resume"]').hidden && d.querySelector('[data-dl-all="pause"]').hidden });
   })()`));
-  assert.deepEqual(out, { calls:[{ id:'one', format:'lead' }], retained:true, once:1, visible:['resume','more'],
+  assert.deepEqual(out, { calls:[{ id:'one', format:'lead' }], name:'One', retained:true, once:1, visible:['resume','more'],
     pct:'35%', stage:'已暂停', graph:true, columns:true, clear:true });
 });
 
@@ -389,7 +389,7 @@ test('a portrait without a header follows detail near either edge, preserving th
       const image=row.querySelector('.dl-thumb img');
       image.loading='eager'; await image.decode();
       await window.__until(() => image.style.objectPosition, 'cover with automatic framing');
-      result.push([image.src===src,parseFloat(image.style.objectPosition.split(' ')[1])]);
+      result.push([image.src===src && image.offsetWidth===row.querySelector(".dl-thumb").offsetWidth,parseFloat(image.style.objectPosition.split(' ')[1])]);
       row.remove();
     }
     return JSON.stringify(result);
