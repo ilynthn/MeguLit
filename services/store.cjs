@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS novels (
   content_hash TEXT NOT NULL DEFAULT '', added_at INTEGER NOT NULL, last_opened_at INTEGER,
   original TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS novel_edition_pairs (
+  novel_id TEXT PRIMARY KEY, partner_id TEXT UNIQUE, CHECK (novel_id <> partner_id)
+);
 CREATE TABLE IF NOT EXISTS novel_chapters (
   novel_id TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '',
   chars INTEGER NOT NULL DEFAULT 0, cached_at INTEGER, PRIMARY KEY(novel_id,idx)
@@ -177,6 +180,9 @@ function migrationState(db,file){
 function migrateStore(db,root){
   const brand=require('./brand-migration.cjs');let ok=true;
   db.exec(SCHEMA);
+  /* Snapshot existing IDs once. New games ask on launch, an untouched upgrade keeps one-click launch. */
+  if(!db.prepare("SELECT 1 FROM meta WHERE key='launch-existing-games'").get())
+    db.exec("INSERT OR IGNORE INTO meta(key,value) SELECT 'launch-existing-games',json_group_array(id) FROM games");
   if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
     db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
   }

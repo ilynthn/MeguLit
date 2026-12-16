@@ -120,7 +120,9 @@ class AnkiReviewer{
   /* (user 2026-11-12) a game-voice clip that is silent (music recorded under an unvoiced line, then separated) is
      replaced, once, by the synthesized sentence under the same media name, so the card plays the line again */
   const cache=require('../core/anki-media-cache.cjs');
-  if(this.speak||this.gameVoice)for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
+  // Study cards already bind the recorded source before projection. Their displayed sentence
+  // can be in a different language and cannot identify the recording or a Japanese TTS repair.
+  if(!card?.fields?.StudyKey?.value&&(this.speak||this.gameVoice))for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
    if(cache.isScript(this.mediaDir,name))continue;
    const buf=Buffer.from(src.slice(src.indexOf(',')+1),'base64');
    const at=html.indexOf(name),before=at<0?'':html.slice(Math.max(0,at-4000),at),m=[...before.matchAll(/<span class="tm-jp">([\s\S]*?)<\/span><span class="tm-play">/g)].pop();

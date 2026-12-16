@@ -187,6 +187,12 @@ pub struct Line {
     /// Text colour the script sets for this line, "#rrggbb".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Declared text track. "und" identifies a source statement with no declaration.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// Base statement paired with this translation by the engine's own key.
+    #[serde(rename="sourceText",skip_serializing_if = "Option::is_none")]
+    pub source_text: Option<String>,
     /// The release's own translations of this line, by BCP 47 tag ("en", "zh-Hans", "zh-Hant").
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub langs: BTreeMap<String, String>,
@@ -198,6 +204,12 @@ pub struct Line {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct ChoiceOption {
     pub text: String,
+    /// Declared text track. "und" identifies a source statement with no declaration.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// Base statement paired with this translation by the engine's own key.
+    #[serde(rename="sourceText",skip_serializing_if = "Option::is_none")]
+    pub source_text: Option<String>,
     /// Captions may use the same inline script syntax as message text.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ruby: Vec<[String; 2]>,
@@ -300,6 +312,15 @@ impl Extraction {
 mod tests {
     use super::Line;
     use serde_json::json;
+
+    #[test]
+    fn unrelated_readers_keep_their_dialogue_and_menu_wire_format() {
+        let data = json!({"id":"story#5","index":5,"text":"帰ろう","langs":{"en":"Go home"}});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(line).unwrap(), data);
+        let option = super::ChoiceOption {text:"帰る".into(), target:Some("home".into()), ..Default::default()};
+        assert_eq!(serde_json::to_value(option).unwrap(), json!({"text":"帰る","target":"home"}));
+    }
 
     #[test]
     fn voice_tracks_preserve_distinct_channels_without_inventing_a_primary_clip() {

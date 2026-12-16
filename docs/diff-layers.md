@@ -12,6 +12,8 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 - 游戏层：`pack` 最大封包首尾 1 MB + 大小、`script` 剧本指纹、`steam` appid、`vndb`（`v1234`）、`title` 折叠标题的 SHA-256
 - 另有 `engine`（引擎 id，只用来选仓库引擎差分）
 
+**本机按作品保存的外观**由 `core/game-profile.js` 与 `GameStyleSync` 管理，和字体、译文共用 `game-style-profiles.json` 及 Alt+T 的预览、保存、取消流程。胶囊的新默认值登记在 `core/profiles/defaults.cjs` 的 `localCapsule`，大小 `capsuleSize` 为标准（`m`，另有 `s`、`l`），待机不透明度 `capsuleOpacity` 为 0.6（0.2 到 1），展开方式 `capsuleExpand` 为悬停（`hover`，另有 `click`）。常驻、样式和位置沿用旧胶囊的初始值，无作品设置时读取原有 `megulit-capsule`。这些个人选择不进入下方的差分键表，不随 Seed 分发
+
 **键**：`core/profiles/defaults.cjs` 登记默认值（= 旧行为），`core/profiles/domains.cjs` 登记值域和所属层（`layer:'version'|'game'`，`layerOf`/`split`）。任何来源的差分只能用登记过的键，值必须在值域内，否则整层不用
 
 **文档**（`core/game-diff.cjs`）：`{schema:'megulit.game-diff', version:1, key, layer:'version'|'game', prints, rev, source:'official'|'auto', mode:'hide'|'read', settings, exe, engine, app, issuedAt, agree?, reporters?, cost?, signature?}`

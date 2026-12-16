@@ -30,10 +30,10 @@ test('settled Japanese and Chinese follow client moves without another text repo
         await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules', name + '.js') });
       }
       const move = (x, y) => page.evaluate(([x, y]) => {
-        window.__megulitChinese.galStatus({ layout: {
+        window.__megulitChinese.galStatus({ bound: true, layout: {
           clientX: x, clientY: y, clientWidth: 804, clientHeight: 604,
           readerX: x + 100, readerY: y + 420, readerWidth: 480, readerHeight: 130,
-          surfaceWidth: 2000, surfaceHeight: 1125
+          surfaceWidth: innerWidth * devicePixelRatio, surfaceHeight: innerHeight * devicePixelRatio
         } });
       }, [x, y]);
       await move(546, 233);
@@ -72,6 +72,36 @@ test('settled Japanese and Chinese follow client moves without another text repo
           assert.ok(Math.abs(point[0] - initial[index][0] - (x - 546) / dpr) < 1, label + ' horizontal');
           assert.ok(Math.abs(point[1] - initial[index][1] - (y - 233) / dpr) < 1, label + ' vertical');
         }
+      }
+      if (model === 'page') {
+        // In fullscreen the existing line can paint into the old window region. Model a late
+        // native resize: the exposed half stays blank unless damaged again after installation.
+        await page.evaluate(() => {
+          document.body.classList.add('megulit-gal-bound');
+          window.MeguLitProfile = { get: key => key === 'page.engineRows' };
+          window.__megulitChinese.regionAck = true;
+          window.reports = [];
+          window.__megulitTranslateRequest = payload => {
+            const m = JSON.parse(payload);
+            if (m.type === 'galHitRegions') window.reports.push(m);
+          };
+        });
+        await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules/interaction.js') });
+        await page.waitForFunction(() => window.reports.some(m => m.regions.length));
+        await page.evaluate(() => { window.reports.length = 0; });
+        await page.setViewportSize({ width: 800, height: 600 });
+        await move(0, 0);
+        await page.waitForFunction(() => window.reports.at(-1)?.regions.some(r => r.x < 100) && !document.querySelector('[data-megulit-repaint]'));
+        const repainted = await page.evaluate(() => {
+          const glyph = document.querySelector('.char-token').getBoundingClientRect();
+          const report = window.reports.at(-1);
+          const covers = report.regions.some(r => r.x <= glyph.left * devicePixelRatio &&
+            r.y <= glyph.top * devicePixelRatio && r.x + r.width >= glyph.right * devicePixelRatio &&
+            r.y + r.height >= glyph.bottom * devicePixelRatio);
+          if (report.seq) dispatchEvent(new CustomEvent('megulit-region-shown', { detail: report }));
+          return { covers, whole: !!document.querySelector('[data-megulit-repaint]') };
+        });
+        assert.deepEqual(repainted, { covers: true, whole: true }, 'redraw settled text after fullscreen region is applied');
       }
       await page.close();
     }

@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {libraryOnly}=require('../core/library-mode.cjs');
+const file=root=>path.join(root,'data','config','launch-options.json');
+const modes=['learn','play','ask'];
+function read(root){
+ try{
+  const value=JSON.parse(fs.readFileSync(file(root),'utf8'));
+  if(!value||!value.games||typeof value.games!=='object'||Array.isArray(value.games)||
+    'learningMode' in value&&typeof value.learningMode!=='boolean')throw Error();
+  return value;
+ }catch(error){
+  if(error.code==='ENOENT')return {games:{}};
+  throw Error('LAUNCH_OPTIONS_UNAVAILABLE');
+ }
+}
+function write(root,value){
+ const target=file(root),tmp=target+'.'+crypto.randomUUID()+'.tmp';
+ fs.mkdirSync(path.dirname(target),{recursive:true});
+ try{fs.writeFileSync(tmp,JSON.stringify(value),{flag:'wx',flush:true});fs.renameSync(tmp,target);}
+ finally{fs.rmSync(tmp,{force:true});}
+}
+function defaults(root,options=read(root)){
+ const locked=libraryOnly(root);
+ return {learningMode:!locked&&options.learningMode!==false,locked};
+}
+function mayStudy(root,id,options=read(root)){
+ return defaults(root,options).learningMode&&options.games[id]?.mode!=='play';
+}
+const {language:normalizeLanguage}=require('../core/study-languages.cjs');
+/* Both the one-off override and the saved choice use display order. A missing list preserves existing behavior. */
+function choice({mode,languages,edition}){
+ if(!modes.includes(mode))throw Error('LAUNCH_MODE_INVALID');
+ if(mode==='ask'||languages==null)return {mode};
+ if(!Array.isArray(languages)||languages.length!==(mode==='play'?1:2))throw Error('LAUNCH_MODE_INVALID');
+ const codes=Array.from(languages,normalizeLanguage);
+ if(codes.includes('')||new Set(codes).size!==codes.length)throw Error('LAUNCH_MODE_INVALID');
+ if(edition!=null&&!/^[a-z][a-z0-9-]{0,30}:[a-f0-9]{64}$/.test(edition))throw Error('LAUNCH_MODE_INVALID');
+ return {mode,languages:codes,...(edition?{edition}:{})};
+}
+function game(db,id){
+ const row=db.prepare('SELECT id,title,executable FROM games WHERE id=? AND removed_at IS NULL').get(id);
+ if(!row)throw Error('GAME_NOT_FOUND');
+ return row;
+}
+function get(db,root,id){
+ const row=game(db,id),options=read(root),state=defaults(root,options);
+ const saved=Object.hasOwn(options.games,id)?choice(options.games[id]):null;
+ /* Games already in the library keep one-click launch until the player touches launch options. */
+ const legacy=!saved&&!Object.hasOwn(options,'learningMode')&&!!db.prepare(
+  "SELECT 1 FROM meta,json_each(meta.value) AS item WHERE meta.key='launch-existing-games' AND item.value=?"
+ ).get(id);
+ const mode=state.locked?'play':saved&&saved.mode!=='ask'?saved.mode:state.learningMode?'learn':'play';
+ const assistLanguage=new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage;
+ return {...state,title:row.title,mode,saved,assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:!state.locked&&!legacy&&(!saved||saved.mode==='ask')};
+}
+const inspected=new WeakMap();
+async function details(db,root,runtime,id){
+ const state=get(db,root,id);
+ const inventory=await require('./language-source.cjs').inventory({root,db,id});
+ if(runtime)inspected.set(runtime,{id,inventory});
+ return {...state,inventory};
+}
+function save(db,root,id,request,runtime){
+ game(db,id);
+ const options=read(root);
+ if(request.mode==='learn'&&libraryOnly(root))throw Error('LIBRARY_ONLY');
+ const selected=choice(request),last=inspected.get(runtime);
+ if(selected.mode==='play'&&selected.languages&&!selected.edition&&last?.id===id&&last.inventory.edition)selected.edition=last.inventory.edition;
+ options.games={...options.games,[id]:selected};
+ write(root,options);
+ return get(db,root,id);
+}
+async function setDefault(root,runtime,enabled,db){
+ if(typeof enabled!=='boolean')throw Error('LAUNCH_MODE_INVALID');
+ if(enabled&&libraryOnly(root))throw Error('LIBRARY_ONLY');
+ if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
+ const options=read(root);
+ if(!enabled&&db){
+  const {restoreLaunchScripts}=require('./embedded-japanese-jobs.cjs');
+  const dirs=new Set();
+  for(const {executable} of db.prepare("SELECT DISTINCT executable FROM games WHERE executable<>''").all()){
+   if(path.isAbsolute(executable))dirs.add(path.dirname(executable));
+  }
+  for(const dir of dirs)restoreLaunchScripts(dir);
+ }
+ write(root,{...options,learningMode:enabled});
+ if(runtime){
+  runtime.defaultLearning=enabled;
+  await runtime.setLaunchMode(null);
+  if(!enabled)await require('./background-games.cjs').foreground();
+ }
+ return defaults(root);
+}
+function resolve(db,root,id,request){
+ const state=get(db,root,id);
+ const selected=request.mode===undefined?(state.saved?.mode===state.mode?state.saved:{mode:state.mode}):choice(request);
+ if(selected.mode==='ask')throw Error('LAUNCH_MODE_INVALID');
+ return state.locked?{mode:'play'}:selected;
+}
+async function refreshStudy(db,root,runtime,id){
+ const selected=runtime?.launchChoice;
+ if(selected?.id!==id||selected.mode!=='learn'||!selected.languages)return;
+ const sources=require('./language-source.cjs');
+ delete selected.inventory;
+ sources.detach(selected);
+ const current=await sources.inventory({root,db,id});
+ if(runtime.launchChoice===selected&&current?.scriptLanguages?.length){
+  selected.inventory=current;
+  sources.attach({root,db,id},selected);
+ }
+}
+async function run(db,root,runtime,id,request,launch){
+ if(runtime?.launchBusy)throw Error('LAUNCH_BUSY');
+ if(runtime)runtime.launchBusy=true;
+ let transaction;
+ try{
+  const selected=resolve(db,root,id,request);
+  await runtime?.setLaunchMode?.(selected.mode);
+  const last=inspected.get(runtime),playOnly=selected.mode==='play';
+  let inventory=last?.id===id?last.inventory:null;
+  if(!playOnly&&selected.languages&&!inventory)inventory=await require('./language-source.cjs').inventory({root,db,id});
+  if(runtime)runtime.launchChoice={id,...selected,...(inventory?.scriptLanguages.length?{inventory}:{})};
+  if(runtime&&!playOnly&&selected.languages)require('./language-source.cjs').attach({root,db,id},runtime.launchChoice);
+  const prepareScripts=playOnly&&selected.languages?async dir=>{
+   const language=selected.languages[0],edition=selected.edition||inventory?.edition;
+   transaction=await require('./launch-language.cjs').begin({root,db,id,language,edition,source:require('./language-source.cjs')},dir);
+  }:undefined;
+  const result=await launch(db,id,runtime,request.windowsLaunch===true,{playOnly,prepareScripts});
+  if(transaction&&result?.action==='launched'){
+   transaction.commit();
+   if(runtime?.launchChoice)runtime.launchChoice.inventory=transaction.inventory;
+  }else transaction?.rollback();
+  return result;
+ }catch(error){
+  if(runtime)runtime.launchChoice=null;
+  transaction?.rollback();
+  throw error;
+ }finally{if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
+}
+module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run};

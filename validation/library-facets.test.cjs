@@ -253,6 +253,31 @@ test('作品库筛选：合并版本按书计数，组合条件不能跨语言�
   }
 });
 
+test('作品库筛选：发行年月范围可只填一端，只知道年份的按整年算，没有日期的不列，几种年月写法都认', async t => {
+  const { items, libraryFilterOptions, passesFilters, parseMonth, applyFilters, filterSnapshot, clearFilters, setReleaseRange } = await fixtures();
+  t.after(clearFilters);
+  assert.deepEqual(['2015', '2015-4', '2015/04', '2015.4', '2015年4月', '2015年', ' 2015-04 ', '15-04', '2015-13', 'abc', ''].map(text => parseMonth(text)),
+    ['2015-01', '2015-04', '2015-04', '2015-04', '2015-04', '2015-01', '2015-04', '', '', '', '']);
+  assert.equal(parseMonth('2015', true), '2015-12', '终点只写年份时取到 12 月');
+  const game = released => ({ id: released || 'none', title: 'X', source: 'steam', work: { year: Number(String(released).slice(0, 4)) || 0, released, languages: ['ja'], developers: [] } });
+  const range = (from, to) => ({ releasedFrom: from ? [from] : [], releasedTo: to ? [to] : [] });
+  assert.equal(passesFilters(game('2016-07-29'), range('2016-07', '2016-07')), true, '按月比较');
+  assert.equal(passesFilters(game('2016-07-29'), range('2016-08', '')), false);
+  assert.equal(passesFilters(game('2016-07-29'), range('', '2016-06')), false);
+  assert.equal(passesFilters(game('2016'), range('2016-06', '2016-06')), true, '只知道年份时整年都算');
+  assert.equal(passesFilters(game('2016'), range('2017-01', '')), false);
+  assert.equal(passesFilters(game(''), range('2000-01', '')), false, '设了范围时没有日期的不列');
+  assert.equal(passesFilters(game(''), {}), true);
+  const [gal, otome, comic, novel] = items;
+  assert.deepEqual([gal, otome, comic, novel].map(item => passesFilters(item, range('2005-01', '2015-12'))), [true, false, true, false], '游戏和书都按发行或出版年份');
+  setReleaseRange('2015-12', '2005-01');
+  assert.deepEqual([filterSnapshot().releasedFrom, filterSnapshot().releasedTo], [['2005-01'], ['2015-12']], '起点晚于终点时两端对调');
+  const { total } = libraryFilterOptions(items, filterSnapshot(), { labels });
+  assert.equal(total, items.filter(item => passesFilters(item, range('2005-01', '2015-12'))).length, '面板计数和逐部匹配一致');
+  applyFilters({ releasedFrom: ['2005-1'], releasedTo: ['x'] });
+  assert.deepEqual([filterSnapshot().releasedFrom, filterSnapshot().releasedTo], [[], []], '存储里不合格的年月不读');
+});
+
 test('作品库筛选：每个选项的实时计数与同一组条件下逐部匹配的结果一致，显式快照不借用页面状态', async t => {
   const { items, libraryFilterOptions, passesFilters, applyFilters, clearFilters } = await fixtures();
   const { bookItem } = await import('../web/library-items.js');
@@ -329,11 +354,17 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   const cards = "[...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).sort().join()";
   const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
   const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
-  const select = (facet, key) => evaluate(`${option(facet, key)}.click();1`);
-  /* 类型在浮层外选择，沿用多选入口的快照接口，再打开浮层组合细分条件。 */
+  /* 值多的分面在下拉框里：先点开含这个分面的下拉框再勾 */
+  const select = async (facet, key) => {
+    if (!await evaluate(`!!${option(facet, key)}`)) await click(`.lm-filters [data-pick-facets~="${facet}"]`);
+    return evaluate(`${option(facet, key)}.click();1`);
+  };
+  /* 搜索框上方多选类型，再打开浮层组合细分条件。 */
   const selectKinds = async (...kind) => {
-    await click('.field-search .lf-toggle');
-    await evaluate(`import('./library-filters.js').then(m=>m.applyFilters({...m.filterSnapshot(),kind:${JSON.stringify(kind)}}))`);
+    await click('[data-filters-close]');
+    await click('.lm-scope');
+    for (const key of kind) await click(`.lm-menu [data-menu="${key}"]`);
+    await click('.lm-scope');
     await click('.field-search .lf-toggle');
   };
   const enter = async () => {
@@ -349,26 +380,36 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await click('.field-search .lf-toggle');
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=kind]')"), false);
   assert.equal(await evaluate(`${option('sub', 'shoujo')}.querySelector('span').textContent`), '少女');
-  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=engine]')"), false);
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=engine]')"), false);
+  await click('.lm-ffoot [data-chips-clear]');
+  await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
+  /* #2405 评审：书只有语言、没有「有中文版」。库里有中文书时，语言下拉里照样有「中文」，选它能筛出中文书 */
+  await click('.lm-filters [data-pick-open="chinese"]');
+  assert.equal(await evaluate(`!!${option('language', 'zh')}`), true, '有中文书时语言下拉里有「中文」');
+  await evaluate(`${option('language', 'zh')}.click();1`);
+  await until(`${cards}==='novel-b'`, '选「中文」筛出中文书');
   await click('.lm-ffoot [data-chips-clear]');
   await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
   await selectKinds('gal');
   assert.equal(await evaluate(`${cards}.split(',').length`), 6);
-  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=author]')"), false);
-  await click('.lm-filters [data-more-options=releaseYear]');
-  await select('releaseYear', '2003');
-  assert.equal(await evaluate(cards), 'sample-1', '展开年份后可选最早的一年');
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=author]')"), false);
+  /* 2026-12-15 起年份组是起止两个年月框：写年份、回车或离开输入框就生效 */
+  const range = (from, to) => evaluate(`(()=>{for(const [k,v] of [['releasedFrom',${JSON.stringify(from)}],['releasedTo',${JSON.stringify(to)}]]){const i=document.querySelector('.lm-filters [data-range='+k+']');i.value=v;i.dispatchEvent(new Event('change',{bubbles:true}));}return 1})()`);
+  await range('2003', '2003');
+  assert.equal(await evaluate(cards), 'sample-1', '年份框里写 2003 到 2003 只剩那一年');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lm-filters [data-range]')].map(i=>i.value)"), ['2003-01', '2003-12'], '输入的年份写成完整年月');
   await select('brand', 'p1');
   await select('language', 'ja');
   await select('installed', 'no');
   assert.equal(await evaluate("document.querySelector('.lm-total').textContent"), '1 部符合');
   await click('.lm-ffoot [data-chips-clear]');
   await selectKinds('comic', 'novel');
-  for (const [key, value] of [['releaseYear', '2010'], ['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
+  await range('2010', '2010');
+  for (const [key, value] of [['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
   assert.equal(await evaluate(cards), 'novel-a,novel-b');
   const saved = JSON.parse(await evaluate("localStorage.getItem('megulit-library-filters')"));
-  assert.deepEqual(saved.kind, ['comic', 'novel']);
-  assert.deepEqual(saved.releaseYear, ['2010']);
+  assert.deepEqual(saved.kind, ['novel', 'comic']);
+  assert.deepEqual([saved.releasedFrom, saved.releasedTo], [['2010-01'], ['2010-12']]);
   await edge.send('Page.reload', { ignoreCache: true });
   await enter();
   await until(`${cards}==='novel-a,novel-b'`, '重载仍按组合筛选');

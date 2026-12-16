@@ -50,7 +50,7 @@ function translateFree(text,{fetcher=fetch,source='auto',target='zh',preferred='
   if(visible&&state.queue.has(pending)){pending.foreground.push(visible);state.foreground.add(pending);}
   return pending.promise;
  }
- const providers=preferred==='google-only'?['google','google-web']:preferred==='microsoft'?['microsoft','google','google-web']:['google','microsoft','google-web'];
+ const providers=preferred==='microsoft-only'?['microsoft']:preferred==='google-only'?['google','google-web']:preferred==='microsoft'?['microsoft','google','google-web']:['google','microsoft','google-web'];
  let providerIndex=0,limited=false,lastStatus=0;
  const job={foreground:visible?[visible]:[],async step(){
   while(providerIndex<providers.length){
@@ -113,6 +113,6 @@ function translateFree(text,{fetcher=fetch,source='auto',target='zh',preferred='
  return job.promise;
 }
 function createTranslator(fetcher=fetch){
- return (text,isCurrent=()=>true,lang='zh',foreground)=>translateFree(text,{fetcher,isCurrent,source:'ja',target:lang,foreground});
+ return (text,isCurrent=()=>true,lang='zh',foreground,source='ja',single=false)=>translateFree(text,{fetcher,isCurrent,source,target:lang,foreground,preferred:single?'google-only':'google'});
 }
 module.exports={parseGoogle,createTranslator,translateFree};

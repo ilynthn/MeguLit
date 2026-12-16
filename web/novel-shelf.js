@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { pourIntoSlot } from './novel-flow-liquid.js';
 
-export const shelfMotionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+/* 没有 matchMedia 的环境（node 里加载页面模块的测试）也能加载本模块：当成没开减少动态，也不会有 change 事件 */
+export const shelfMotionPreference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false, addEventListener() {}, removeEventListener() {} };
 export const reducedMotion = () => shelfMotionPreference.matches;
 
 const coverSources = new WeakMap();

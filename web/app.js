@@ -1,5 +1,6 @@
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader} from './library-mode.js';
+import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
@@ -284,6 +285,23 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
+const studyPage=page=>['learning','history','statistics'].includes(page);
+async function changeLearningMode(enabled){
+ if(launchInFlight)return;
+ try{
+  if(route==='settings')await flushSettings();
+  model.launchDefaults=await api('learning_mode',{enabled});
+  showLearningMode(model.launchDefaults,locale);
+  readerNotice('');
+  if(enabled)openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+  if(!enabled&&studyPage(route))await navigate('library');
+  else if(route!=='settings')await renderRoute();
+  moveTabInk();
+ }catch(error){
+  toast(launchReason(error.message||error,locale)||errorMessage(error));
+  try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
+ }
+}
 function shell(){
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
@@ -292,6 +310,7 @@ function shell(){
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
     <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
+  mountLearningMode({host:document.querySelector('.titlebar-end'),state:model.launchDefaults,locale,change:changeLearningMode});
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
    if(choice.remember)values.closeAsk=false;model.preferences=await api('save_preferences',{values});}await invoke('window_action',{action:button.dataset.window});
@@ -305,6 +324,8 @@ function shell(){
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
   document.querySelector('[data-top-feedback]')?.addEventListener('click',()=>openFeedback({api,locale,esc,toast,version:VERSION}));
+  /* 多语言学习 E: a missing study language, its script download and a local model setup are heard once here (web/study-language-source.js) */
+  if(!window.__megulitStudySourceListen){window.__megulitStudySourceListen=true;import('./study-language-source.js').then(m=>m.listenStudyLanguage(invoke)).catch(()=>{});}
   /* 2026-12-12 申请适配: the game page's 还没适配 line and the reader's calibration timeout (service event adaptation-request) open 反馈 → 游戏适配 with the game filled in */
   if(!window.__megulitAdaptListen){window.__megulitAdaptListen=true;addEventListener('megulit-adaptation-request',event=>{const g=event.detail||{};/* from the reader the main window may be hidden behind the game (hide_home): bring it up first, as the reader notice does */if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});/* 已申请 is remembered only once the request was really sent */openGuide({api,locale,esc,toast,version:VERSION,tab:'game',prefill:g.title||'',onSent:()=>{if(g.gameId)try{const all=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}');all[g.gameId]=Date.now();localStorage.setItem('megulit-adapt-requested',JSON.stringify(all));}catch{}}});});
    const cb=window.__TAURI_INTERNALS__?.transformCallback(response=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:response?.payload||{}})));if(cb!==undefined)invoke('plugin:event|listen',{event:'adaptation-request',target:{kind:'Any'},handler:cb}).catch(()=>{});}
@@ -403,7 +424,7 @@ function homeContext(){const hour=new Date().getHours();
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeTVSignature(model)+locale+ctx.greeting;
+  const signature=homeTVSignature(model)+locale+ctx.greeting+model.launchDefaults?.learningMode;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   renderHomeTV(main,ctx);
@@ -437,17 +458,30 @@ function trackLaunch(button,id){
 function launchFailed(button,reason){if(!button)return;button.dataset.launchState='failed';button.title=reason||'';const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();if(node)node.textContent=LAUNCH_FAILED[locale]||LAUNCH_FAILED.zh;}
 function markLaunching(button,on){
  if(!button)return;if(!on){delete button.dataset.launchState;button.style.removeProperty('--lp-progress');button.title='';}const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
- if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
+ if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel??=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
  button.removeAttribute('aria-busy');if(node&&button.dataset.idleLabel!==undefined){node.textContent=button.dataset.idleLabel;delete button.dataset.idleLabel;}
 }
-async function startGame(id,button){
+async function startGame(id,button,force=false,retryChoice=null){
  if(launchInFlight)return;
+ let choice=retryChoice;
+ if(!choice){
+  launchInFlight=true;
+  try{choice=await chooseLaunch({id,api,modal,locale,esc,force});}
+  catch(error){toast(launchReason(error.message||error,locale)||errorMessage(error));return;}
+  finally{launchInFlight=false;}
+ }
+ if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
  launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
  let started=false,failed=false;
  try{
-  await openPlayReader({api,invoke});
-  const result=await api('launch',{id});started=true;await waitReader();
+  if(choice.mode==='learn'){
+   choice=await api('launch_prepare',{id,...choice});
+   if(choice.mode==='learn')await openPlayReader({api,invoke});
+  }
+  const result=await api('launch',{id,...choice});started=true;
+  if(choice.mode==='learn')await waitReader();
+  else readerNotice('');
   toast(result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
   /* v1.1.6 (user): launching a game no longer hides the home window; the game is just brought to the front */
   api('focus_game',{id}).catch(()=>{});model=await api('home');if(route==='home')home();
@@ -466,7 +500,7 @@ async function startGame(id,button){
    '正在安装…','没有装上（权限请求被取消，或安装失败）'],ja:[dp?'DirectPlay をインストール':'必要なコンポーネントをインストール','インストール中…','インストールできませんでした（許可が取り消されたか、失敗しました）'],en:[dp?'Install DirectPlay':'Install the component',
    'Installing…','It was not installed (the permission prompt was cancelled, or it failed)']})[locale]||['Install','Installing…','It was not installed'];
    const add=document.createElement('button');add.className='primary';add.textContent=words[0];
-   add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button);}catch{add.disabled=false;
+   add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button,false,choice);}catch{add.disabled=false;
     add.textContent=words[0];const p=dialog.querySelector('p');if(p)p.textContent=words[2];}};
    dialog.querySelector('.dialog-actions').append(add);}
   if(code==='JAPANESE_EXECUTABLE_REQUIRED'&&dialog.open){
@@ -741,7 +775,7 @@ function openInLibrary(item){
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
   if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
-  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf').then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
+  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf',{locale}).then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
     if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
@@ -1372,6 +1406,22 @@ function dictionary(target){
   let ticket=0,poll=0,lastItems=[],lastOnline=false,lastWeblio=false;
   target.innerHTML=`<div class="moji-account" id="moji-account"></div><form class="lookup-form" id="lookup-form"><input type="search" id="lookup-input" autocomplete="off" spellcheck="false" placeholder="${text.lookupHint}" aria-label="${text.dictionary}" maxlength="100"><button type="submit" value="moji" class="primary">${L.online}</button><button type="submit" value="local" class="secondary">${L.local}</button><button type="submit" value="weblio" class="secondary" title="Weblio 国語辞典 / 日中中日辞典">Weblio</button></form><div id="lookup-results"></div>`;
   const account=target.querySelector('#moji-account'),results=target.querySelector('#lookup-results');
+  const form=target.querySelector('#lookup-form'),studySelect=document.createElement('select');
+  studySelect.name='studyLanguage';
+  studySelect.setAttribute('aria-label',{zh:'查词语言',ja:'検索する言語',en:'Lookup language'}[locale]);
+  const names=new Intl.DisplayNames(locale,{type:'language'});
+  for(const tag of ['ja','en','ko','zh'])studySelect.add(new Option(names.of(tag),tag));
+  form.prepend(studySelect);
+  studySelect.addEventListener('change',()=>{
+    const japanese=studySelect.value==='ja';
+    for(const button of form.querySelectorAll('button:not([value=local])')){
+      button.hidden=!japanese;
+      button.type=japanese?'submit':'button';
+    }
+    account.hidden=!japanese||onlineSource==='jisho';
+    stopAudio();unmountEntries();ticket++;lastItems=[];openWanted='';results.innerHTML='';
+    form.querySelector('#lookup-input').focus();
+  });
   if(pendingDictionaryQuery){const word=pendingDictionaryQuery,form=target.querySelector('#lookup-form');pendingDictionaryQuery='';target.querySelector('#lookup-input').value=word;
    setTimeout(()=>{if(form.isConnected)(form.querySelector('button[type=submit]:not([value=local])')||form.querySelector('button[value=local]')).click();},0);}
   /* 2026-11-13 评委第二轮：词典还没查时，下面列出常查词释义、最近收的生词、近两周查词，点一下就查；有结果时整块收起（dict-home.js）。
@@ -1429,7 +1479,7 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.spelling||item.reading,...example});
+     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
       toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});
@@ -1439,14 +1489,15 @@ function dictionary(target){
   target.querySelector('#lookup-form').addEventListener('submit',async event=>{
     event.preventDefault();const query=target.querySelector('#lookup-input').value.trim();if(!query)return;
     stopAudio();
-    const request=++ticket,online=event.submitter?.value!=='local',viaWeblio=event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
+    const studyLanguage=studySelect.value,japanese=studyLanguage==='ja';
+    const request=++ticket,online=japanese&&event.submitter?.value!=='local',viaWeblio=japanese&&event.submitter?.value==='weblio',wanted=openWanted===query,language=locale==='en'?'en':'zh';openWanted='';
     /* one search = one look-up: the local fallback reuses the same operationId, so it can never be counted twice */
     const operationId=crypto.randomUUID();
     results.innerHTML=loading();
     try{
       let items,used=online;
       /* #1110 the Weblio button asks Weblio 国語辞典 / 日中中日辞典; a failure falls back to the local dictionary like MOJi */
-      try{items=await api('dictionary',{query,source:viaWeblio?'weblio':online?onlineSource:'local',language,operationId});}
+      try{items=await api('dictionary',{query,source:viaWeblio?'weblio':online?onlineSource:'local',studyLanguage,language,operationId});}
       catch(error){if(!online)throw error;if(request===ticket)toast(viaWeblio?{zh:/WEBLIO_TIMEOUT/.test(error?.message)?'Weblio 响应超时，先显示本地词典':'暂时连不上 Weblio，先显示本地词典',ja:'Weblio に接続できません。ローカル辞書を表示します',en:'Could not reach Weblio; showing the offline dictionary'}[locale]:L.fail);used=false;items=await api('dictionary',{query,source:'local',language,operationId});
        }
       if(online&&used&&!items.length){const local=await api('dictionary',{query,source:'local',language,operationId}).catch(()=>[]);if(local.length){
@@ -1499,7 +1550,7 @@ async function settings(token){
   await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
-   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();if(reload)applyBackground(image);}});
+   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
   if(token===pageToken&&settingsSection)restoreSettingsScroll(settingsSection);
 }
 function basicSettings(main=document.querySelector('#main')){
@@ -1682,7 +1733,7 @@ async function renderRouteNow(){
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
-     onBack:()=>navigate(gameOrigin),onLaunch:startGame,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack:()=>navigate(gameOrigin),onLaunch:startGame,modal,learningMode:model.launchDefaults?.learningMode!==false,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
      },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1730,7 +1781,7 @@ function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());
-async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(model?.launchDefaults?.learningMode===false&&studyPage(next)){next='library';tab='';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
@@ -1788,12 +1839,13 @@ async function start(){
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
      {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
      const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
-     const opening=openReader();
+     const takeover=api('elevation_resume').catch(()=>null);
+     const opening=takeover.then(openReader);
      /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps
         the service busy for longer than a status read waits (22 s measured, the read gives up after 12 s), so the reader
         was never opened and 「游戏内功能未就绪」 stayed up with no game running. The scan now starts once the reader is up */
      opening.catch(error=>readerNotice(error.message||error)).finally(()=>refreshLibrary({startup:true}).catch(()=>{}));
-     api('elevation_resume').then(async pending=>{
+     takeover.then(async pending=>{
       if(!pending?.gameId)return;
       // Retry the normal reader startup once if takeover interrupted its first attempt.
       if(!await opening.catch(()=>Date.now()-pending.at<120000&&openReader()))return;
@@ -1820,6 +1872,7 @@ async function jpAutoLine(status,id,refresh,request=api,isCurrent=()=>true,onRea
 }
 /* one notice per automatic switch, with an undo action; checked at start, on focus and every minute */
 async function jpAutoNotices(){
+ if(model?.launchDefaults?.learningMode===false)return;
  let list=[];try{list=await api('jp_auto_notices');}catch{return;}
  const w=jpAutoWords[locale]||jpAutoWords.zh;
  for(const n of list){const el=document.createElement('div');el.className='jp-auto-notice';el.setAttribute('role','status');

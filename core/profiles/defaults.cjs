@@ -478,6 +478,10 @@ module.exports={
   thresholds:{settleMs:300,shownRate:0.9,stablePx:0,cnOverlapPx:2,lineMs:700,burstMs:300,calibGapMs:1000,calibWatchMs:2500,choiceMs:3000,staleChars:4,preflightMs:1500},
  },
 };
+// Local Alt+T appearance, owned by GameStyleSync. Keep personal preferences out of engine and Seed diffs.
+Object.defineProperty(module.exports,'localCapsule',{value:Object.freeze({
+ capsuleSize:'m',capsuleOpacity:.6,capsuleExpand:'hover'
+})});
 
 // Local text preferences travel with the work's style, never with a shared engine/game diff.
 // Keep them out of the enumerable tree cloned by profileFor and exported to The Seed.

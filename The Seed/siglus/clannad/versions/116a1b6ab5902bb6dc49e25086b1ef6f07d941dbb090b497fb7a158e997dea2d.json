@@ -11,6 +11,12 @@
   },
   "source": {
    "siglusDbsNameColumn": 50
+  },
+  "draw": {
+   "sourceHide": 1
+  },
+  "page": {
+   "recoverScriptAdvance": true
   }
  },
  "exe": "SiglusEngine_Steam.exe",

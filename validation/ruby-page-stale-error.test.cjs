@@ -6,7 +6,7 @@ const method=source.slice(source.indexOf('  function reportRubyFailure('),source
 function rig(){
  let reject,resolve;const pending=new Promise((a,b)=>{resolve=a;reject=b;}),events=[];
  const sentence={isConnected:true,text:'旦那さまでございます。',closest:()=>true};
- const context=vm.createContext({renderSerial:0,preferences:{furigana:true},dialogFields:null,tokenCache:new Map(),rubyTargets:()=>[sentence],sourceText:s=>s.text,rubyTokens:()=>pending,updateLineRuby:()=>{},paint:(...args)=>events.push(['paint',...args]),clearRuby:s=>events.push(['clear',s]),bridge:{options:()=>({}),learningStatus:m=>events.push(['status',m]),islandPage:{refresh:()=>events.push(['refresh'])}}});
+ const context=vm.createContext({renderSerial:0,preferences:{furigana:true},dialogFields:null,tokenCache:new Map(),rubyKey:t=>'sudachi\0'+t,rubyTargets:()=>[sentence],sourceText:s=>s.text,rubyTokens:()=>pending,updateLineRuby:()=>{},paint:(...args)=>events.push(['paint',...args]),clearRuby:s=>events.push(['clear',s]),bridge:{options:()=>({}),learningStatus:m=>events.push(['status',m]),islandPage:{refresh:()=>events.push(['refresh'])}}});
  vm.runInContext(method+'\nthis.update=updateRuby;',context);
  return {sentence,context,events,reject,resolve,update:()=>context.update()};
 }

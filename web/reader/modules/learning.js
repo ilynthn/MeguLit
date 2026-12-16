@@ -20,6 +20,13 @@
   if(parent&&!notice){notice=document.createElement('div');notice.className='megulit-learning-notice';notice.setAttribute('role','status');notice.style.cssText='font:12px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:var(--theme-textSecondary,#aaa);margin-top:8px;pointer-events:none;text-shadow:none;-webkit-text-stroke:0;';parent.appendChild(notice);}
   if(notice){notice.dataset.learningOperation=message.learningOperation||'';if(notice.textContent!==message.learningMessage)notice.textContent=message.learningMessage;}
  }};
+ // A missing tag on an explicit line means the script language is unverified.
+ bridge.studyToolLanguage=()=>{
+  const line=bridge.studyLine;
+  if(!line)return null;
+  const tag=line.displayLanguage??line.languages[0];
+  return /^ja(?:-|$)/i.test(tag)?null:tag;
+ };
  const commands=new Set(['tokenize_text','lookup_at_position','lookup_exact','scan_sentence']);
  bridge.localTokenize=text=>request({command:'tokenize_text',args:{text},language:bridge.options?.().learnerLanguage||'zh',engine:'sudachi'});
  bridge.localLookup=(command,args)=>request({command,args,language:bridge.options?.().learnerLanguage||'zh',engine:'sudachi'});
@@ -29,15 +36,15 @@
   window.__megulitInvoke=async(command,args={},...rest)=>{
    if(!commands.has(command))return original(command,args,...rest);
    const options=bridge.options?.()||{},engine=options.readingEngine||'sudachi',language=options.learnerLanguage||'zh';
-   if(engine==='sudachi'){const result=await request({command,args,language,engine});if(['lookup_at_position','lookup_exact'].includes(command)){bridge.lastLookupDetail=result;if(typeof CustomEvent==='function')document.dispatchEvent?.(new CustomEvent('megulit-local-lookup',{detail:result}));}return result;}
+   if(engine==='sudachi'||bridge.studyToolLanguage()!==null){const result=await request({command,args,language,engine});if(['lookup_at_position','lookup_exact'].includes(command)){bridge.lastLookupDetail=result;if(typeof CustomEvent==='function')document.dispatchEvent?.(new CustomEvent('megulit-local-lookup',{detail:result}));}return result;}
    const result=await original(command,args,...rest);
    return request({command,args,language,engine,result});
   };
  }
  hook();
  const html=`<fieldset class="megulit-learning-panel"><legend>学习者与本地辞书 / Learner &amp; dictionaries</legend>
- <label>释义用什么语言<select data-learner-language><option value="zh">中文学习者：中文释义、词性和动词类别</option><option value="en">English learner: English definitions and grammar</option></select></label>
- <label>注音和点读用哪套词典<select data-reading-engine><option value="sudachi">SudachiDict Full ＋ JMdict（全流程）</option><option value="unidic">UniDic（MeguLit 内置分词）＋ JMdict 读音校正</option></select></label>
+ <label>释义语言<select data-learner-language><option value="zh">中文学习者：中文释义、词性和动词类别</option><option value="en">English learner: English definitions and grammar</option></select></label>
+ <label>注音与点读词典<select data-reading-engine><option value="sudachi">SudachiDict Full ＋ JMdict（全流程）</option><option value="unidic">UniDic（MeguLit 内置分词）＋ JMdict 读音校正</option></select></label>
  <small>一般用默认的 SudachiDict Full：分词、注音和点读都用它。第一次要下载词典，之后全在本机离线运行，不用联网。</small>
  <div data-learning-status role="status"></div><div data-learning-ruby-status></div><button type="button" data-install-reading>安装 / 修复 Full 本地组件</button></fieldset>`;
  function attach(container){

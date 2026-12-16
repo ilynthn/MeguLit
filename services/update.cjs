@@ -121,6 +121,8 @@ function refreshIcons(root,current,run=(file,args)=>{const c=require('node:child
    side-by-side test copy) turns the updater off whole: nothing is checked, downloaded, installed or restarted. Unset: as before */
 const testBuild=()=>String(process.env.MEGULIT_TEST_BUILD||'').trim();
 async function check(current,fetcher=fetch,root=''){current=String(current||'').trim().replace(/^v/,'');
+ // Both the install receipt and hot deltas describe the Windows ZIP. Do not even seed a receipt on another OS.
+ if(process.platform!=='win32')return {current,newer:false,required:false,hot:false,silent:true,page:'https://github.com/ilynthn/MeguLit/releases/latest'};
  if(testBuild())return {current,latest:current,newer:false,required:false,hot:false,silent:true,notes:'',testBuild:testBuild()};
  tidyRollback(root);refreshIcons(root,current);try{require('./uninstall.cjs').registerSoon(root,current);}catch{}
  const [releaseResult,p]=await Promise.all([latest(fetcher).then(value=>({value}),error=>({error})),policy(fetcher,root)]);
@@ -165,7 +167,7 @@ async function download(urls,rel,fetcher,zip,root){
  return {size:data.length,sha256:verified.sha256};
 }
 function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String(current||'').trim().replace(/^v/,'');
- if(testBuild())return Promise.resolve(status());
+ if(process.platform!=='win32'||testBuild())return Promise.resolve(status());
  if(forceLatest&&pendingForced)return pendingForced;
  /* A manual/silent download already in flight must finish before the forced full-package job starts. Never
     expose that earlier package as ready to the forced dialog, and never write two downloads to the same cache */
@@ -322,6 +324,7 @@ function hotFail(root,reason){const version=state.version||found?.version||'';if
  if(state.hot&&state.phase==='ready'){try{if(state.zip)fs.rmSync(state.zip,{force:true});}catch{}job=null;state={phase:'available',version,total:found?.size||0,received:0,hot:false};}
  return {recorded:true,version};}
 async function install(root,options={}){
+ if(process.platform!=='win32')throw Error('UPDATE_NOT_READY');
  if(testBuild())throw Error('TEST_BUILD_NO_UPDATE');
  if(pendingForced)throw Error('UPDATE_NOT_READY');
  if(launching)return launching;
@@ -347,7 +350,10 @@ async function install(root,options={}){
  })().finally(()=>{hotInstall=null;launching=null;});
  return launching;
 }
-async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
+async function apply(root,current,fetcher=fetch){
+ if(process.platform!=='win32')return {...status(),staged:false};
+ await start(root,current,fetcher);return {...await install(root),staged:true};
+}
 
 /* Runs after MeguLit has exited: only files that exist in the zip are copied. */
 function script(){return `param([string]$Root,[string]$Zip,[string]$Mark,[string]$Receipt,[string]$Repair)

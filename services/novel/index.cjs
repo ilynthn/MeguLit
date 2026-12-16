@@ -56,7 +56,7 @@ async function invoke(request, ctx) {
   const pick = () => source(request.source);
   switch (String(request.action || '')) {
     case 'novel_shelf': {
-      const shelf = library.shelf(db, root);
+      const shelf = library.shelf(db, root, request.locale);
       // Metadata for private libraries comes from their own catalog. Local imports retain normal enrichment.
       const versions = book => (book.editions || [book]).filter(edition => edition.source !== 'hosted').map(edition => edition.id);
       online.resume(root, runtime, shelf.books.filter(book => book.source !== 'hosted').map(book => book.id));
@@ -157,8 +157,12 @@ async function invoke(request, ctx) {
       return annotate.withSourceRuby(db, id, library.chapter(db, root, id, request.index),
         request.includeRuby === true ? root : undefined);
     }
+    case 'novel_edition_candidates':
+      return { books: library.pairingCandidates(db, root, request.id) };
+    case 'novel_edition_pair':
+      return library.setEditionPair(db, request.id, request.partnerId);
     case 'novel_bilingual':
-      return bilingual.chapter(db, root, String(request.id || ''), request.index);
+      return bilingual.chapter(db, root, String(request.id || ''), request.index, request.correction);
     /* 无汉化的书用用户自己配置的翻译 API 翻译，书本档案随每段发送（services/novel/book-translate.cjs） */
     case 'novel_translation_status':
       return require('./book-translate.cjs').status(bookContext(ctx), request);
@@ -216,6 +220,7 @@ async function invoke(request, ctx) {
       return library.removeExcerpt(db, String(request.id || ''), request.excerptId);
     /* 注音与点读：走 runtime 的 Sudachi + JMdict（services/novel/annotate.cjs） */
     case 'novel_annotate':
+      if (request.comicLines !== undefined) return annotate.comic(runtime, request.comicLines);
       return annotate.chapter(root, runtime, String(request.id || ''), request.index, db, request.range);
     case 'novel_lookup':
       return annotate.lookup(root, db, ctx.runtime, request);

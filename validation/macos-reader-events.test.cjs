@@ -24,6 +24,9 @@ test('stage selects its private root and bundle launches the plist Mach-O with a
   const plist = (_file,key) => key === 'CFBundleExecutable' ? 'MeguLit' : 'app.megulit.developer';
   fs.writeFileSync(exe, Buffer.from('cffaedfe', 'hex'));
   assert.deepEqual(shellLaunch(app,plist), {executable:exe,cwd:root,env:{}});
+  const release = (_file,key) => key === 'CFBundleExecutable' ? 'MeguLit' : 'app.megulit';
+  assert.deepEqual(shellLaunch(app,release), {executable:exe,cwd:root,env:{}});
+  assert.throws(() => shellLaunch(app,() => 'app.megulit.other'), /BUNDLE/);
   fs.writeFileSync(exe, '#!/bin/sh');
   assert.throws(() => shellLaunch(app,plist), /MACH_O/);
   assert.throws(() => shellLaunch(app,(_file, key) => key === 'CFBundleExecutable' ? '../escape' : 'app.megulit.developer'), /BUNDLE/);

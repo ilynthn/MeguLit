@@ -14,7 +14,12 @@ const root=path.join(__dirname,'..'),hook=path.join(root,'native','megulithook')
 const RUNTIMES=['DrawSites.h','YurisDraw.h','SiglusDraw.h','MagesDraw.h','CS2Draw.h','BgiDraw.h','MajiroDraw.h','RealliveDraw.h'];
 const SEEDS_ON=[]; /* seed folders (engine/game) allowed to turn draw.roles or draw.embed on */
 /* seed folders allowed to set draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function), each after a live check */
-const SEEDS_SOURCE_HIDE=[];
+const SEEDS_SOURCE_HIDE=[
+ 'nitropak/saya-no-uta-jp',
+ 'siglus/clannad',
+ 'spikechunsoft/danganronpa-2-goodbye-despair',
+ 'spikechunsoft/danganronpa-trigger-happy-havoc',
+];
 
 const strip=s=>s.replace(/\/\*[\s\S]*?\*\//g,m=>m.replace(/[^\n]/g,' ')).replace(/\/\/[^\n]*/g,m=>' '.repeat(m.length)).replace(/"(?:[^"\\\n]|\\.)*"/g,m=>'"'+' '.repeat(m.length-2)+'"');
 /* function bodies: name -> [start, end] of the outermost brace block after `name(...) {` */

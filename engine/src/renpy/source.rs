@@ -50,7 +50,7 @@ fn say(s: &str, at: usize, rich:bool) -> Option<Say> {
     if prefix.is_empty() {
         if let Some((body, tail)) = quoted(rest) { who = format!("={text}"); text = body; rest = tail; }
     }
-    let (id,args)=if rich {
+    let (id,args)=if rich || rest.starts_with("nointeract") {
         fields::modifiers(rest)?
     } else {
         if !(rest.is_empty() || rest.starts_with('#') || rest.starts_with("id ") || rest.starts_with("with ")) { return None; }
@@ -165,7 +165,12 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
                             continue;
                         }
                     }
-                    if let Some(line) = say(caption.s, caption.at,doc.rich) { doc.events.push(Event::Say(line)); }
+                    if let Some(mut line) = say(caption.s, caption.at,doc.rich) {
+                        // A bare caption is a Menu string. A speaker's line in
+                        // the same position is a Say unit with nointeract.
+                        line.caption=line.who.is_empty();
+                        doc.events.push(Event::Say(line));
+                    }
                 }
                 doc.events.push(Event::Menu(row.at,options,partial,menu_set));
                 for body in bodies { doc.events.push(Event::Boundary); walk(body, doc, true); }

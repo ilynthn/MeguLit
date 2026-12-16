@@ -123,3 +123,4 @@ call "%~dp0run-siglus-permission.cmd" || exit /b 1
 
 rem MAGES strict control, persistent permission epochs, TLS return ownership and actual cdecl gates.
 call "%~dp0run-mages-permission.cmd" || exit /b 1
+call "%~dp0run-danganronpa-draw.cmd" || exit /b 1
