@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-12-12 下载 (approved by the maintainer): one page for every download — games (remote_game_library), Japanese data (jp_fetch_*)
    and the bookshelf (novel_downloads) — opened from the bottom centre (the library's 管理下载, elsewhere a pill while something runs).
-   2026-12-16 (owner: 好丑呀 还要继续优化): a page, not a box. Each part learns from the platform that does it best (reference in the PR):
+   2026-12-16 (owner: 好丑呀 还要继续优化): a page, not a box, on the library's plain ground (no blurred cover behind it: 太丑了). Each part learns from the platform that does it best (reference in the PR):
    Steam's hero on top (a big cover, the work, a big bar, how much and how long, a live speed graph), PS5 / Xbox rows with the work's
    cover, Epic / Battle.net's one stage word with a bar for that stage (the five steps open with the row), Steam / Xbox's row end
    (pause or resume, then ⋯ for the rest), PS5 / Xbox's failed row (a red edge, the cause in plain words, one button that fixes it).
@@ -372,8 +372,7 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   const w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'dl-panel'; d.setAttribute('aria-label', w.title);
   /* the summary is Steam's: how fast, how long, is there room, in one row of numbers; pause all / resume all beside it (PS5) */
-  d.innerHTML = `<div class="dl-glow" aria-hidden="true"><i></i></div>
-    <div class="dl-page"><header class="dl-head"><h2>${esc(w.title)}</h2>
+  d.innerHTML = `<div class="dl-page"><header class="dl-head"><h2>${esc(w.title)}</h2>
       <dl class="dl-sum"><div data-sum="speed"><dt>${esc(w.sumSpeed)}</dt><dd>${esc(w.none)}</dd></div><div data-sum="left"><dt>${esc(w.sumLeft)}</dt><dd>${esc(w.none)}</dd></div>
         <div data-sum="disk"><dt>${esc(w.sumDisk)}</dt><dd><span>${esc(w.none)}</span><button type="button" class="dl-link" data-dl-destination>${esc(w.change)}</button></dd></div></dl>
       <div class="dl-head-actions"><button type="button" class="dl-btn" data-dl-all="pause" hidden>${esc(w.pauseAll)}</button><button type="button" class="dl-btn" data-dl-all="resume" hidden>${esc(w.resumeAll)}</button>
@@ -428,7 +427,6 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   };
   /* rows are kept and updated in place, so bars ease from their last value; new rows slide in, gone rows fade out; a row whose
      group changes (downloading → done) moves to that group. The first running task (a game before the others) is the hero. */
-  let glowCover = null;
   const unsubscribe = hub.subscribe(tasks => {
     const seen = new Set(), byGroup = new Map(GROUPS.map(g => [g, []]));
     for (const task of tasks) {
@@ -449,9 +447,6 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     for (const row of d.querySelectorAll('.dl-task-hero')) if (row !== lead) row.classList.remove('dl-task-hero');
     if (lead) { lead.classList.add('dl-task-hero'); if (slot.firstElementChild !== lead) slot.replaceChildren(lead); paintGraph(hero.querySelector('.dl-graph'), hub.history || [], locale); }
     else slot.replaceChildren();
-    /* the page's glow is the library's: the hero's cover, blurred far behind everything */
-    const glow = lead ? cover(lead.task) : '';
-    if (glow !== glowCover) { glowCover = glow; d.querySelector('.dl-glow i').style.backgroundImage = glow ? `url(${JSON.stringify(glow)})` : ''; d.querySelector('.dl-glow').dataset.cover = glow ? '1' : ''; }
     for (const [group, rows] of byGroup) {
       const section = list.querySelector(`.dl-group[data-group="${group}"]`), box = section.querySelector('.dl-group-list');
       section.hidden = !rows.length; section.querySelector('.dl-group-count').textContent = rows.length ? String(rows.length) : '';

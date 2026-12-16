@@ -130,6 +130,8 @@ test('the hero and the rows: the running game on top with its cover, one stage w
       g3:{ stage:stage('g3'), line:row('g3').querySelector('.dl-task-line').textContent },
       ops:{ g1:[...row('g1').querySelectorAll('.dl-task-actions [data-op]')].map(b => b.dataset.op), g3:[...row('g3').querySelectorAll('.dl-task-actions [data-op]')].map(b => b.dataset.op) },
       search:d.querySelectorAll('input[type=search], [role=search], [data-dl-type], [data-dl-query]').length,
+      /* owner 12-16: no blurred cover behind the page (太丑了); covers only as the sharp thumbnails */
+      blurred:[d, ...d.querySelectorAll('*')].filter(e => !e.closest('.dl-thumb') && (getComputedStyle(e).backgroundImage.includes('url(') || /blur/.test(getComputedStyle(e).filter))).map(e => e.className),
       idle:d.querySelector('[data-dl-idle]').hidden };
     const steps = () => getComputedStyle(row('g2').querySelector('.dl-steps')).display;
     r.stepsBefore = steps();
@@ -148,6 +150,7 @@ test('the hero and the rows: the running game on top with its cover, one stage w
   assert.deepEqual(out.g3, { stage:'已完成', line:'已加入游戏库' });
   assert.deepEqual(out.ops, { g1:['pause', 'more'], g3:['launch', 'more'] }, 'the row ends in one control and ⋯');
   assert.equal(out.search, 0, 'no search box and no type filter on the page');
+  assert.deepEqual(out.blurred, [], 'the page has a plain ground: no cover image or blur behind it');
   assert.equal(out.stepsBefore, 'none', 'the five steps stay folded');
   assert.equal(out.stepsOpen, 'flex');
   assert.deepEqual(out.marks, ['queued:done', 'download:done', 'verify:done', 'extract:now', 'deploy:']);

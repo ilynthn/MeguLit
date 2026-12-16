@@ -31,8 +31,8 @@ body[data-main-kids~="lib-manage"] .dl-dock { display: none; }
   background: linear-gradient(90deg, var(--mgc-red), var(--mgc-gold)) left / calc(var(--dl-p, 0) * 100%) 100% no-repeat, color-mix(in srgb, var(--mgc-ink) 10%, transparent); transition: background-size .6s cubic-bezier(.2, .7, .2, 1); }
 :root[data-downloads="attention"] .lm-statusbar [data-downloads]::after { color: var(--mgc-red-ink, var(--mgc-red)); }
 
-/* 2026-12-16 (owner: 好丑呀 还要继续优化): the 下载 page. A page under the top bar, not a box over the home: the library's ground with the
-   hero's cover glowing far behind it (the library's glow), Steam's hero on top, then the groups. Type 12 / 14 / 17 / 22, spacing in 4s. */
+/* 2026-12-16 (owner: 好丑呀 还要继续优化): the 下载 page. A page under the top bar, not a box over the home, on the library's plain
+   ground (owner: no blurred cover behind it, 太丑了), Steam's hero on top, then the groups. Type 12 / 14 / 17 / 22, spacing in 4s. */
 dialog.dl-panel { position: fixed; inset: var(--titlebar-height, 52px) 0 0 0; width: 100vw; max-width: none; height: calc(100vh - var(--titlebar-height, 52px)); max-height: none; margin: 0; padding: 0;
   overflow: hidden; border: 0; border-radius: 0; background: var(--mgc-ground, #0f0b0d); color: var(--mgc-ink); box-shadow: none; animation: dl-in .24s ease; }
 dialog.dl-panel:not([open]) { display: none; }
@@ -40,12 +40,6 @@ dialog.dl-panel::backdrop { background: transparent; }
 dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 @keyframes dl-in { from { opacity: 0; } }
 @keyframes dl-out { to { opacity: 0; } }
-.dl-glow { position: absolute; inset: 0 0 auto; height: min(680px, 80vh); overflow: hidden; pointer-events: none;
-  background: radial-gradient(48% 60% at 12% 0%, color-mix(in srgb, var(--mgc-red) 26%, transparent), transparent 70%), radial-gradient(40% 52% at 88% 8%, color-mix(in srgb, var(--mgc-gold) 14%, transparent), transparent 70%); }
-.dl-glow i { position: absolute; inset: -20% -10% 0; background: center / cover no-repeat; filter: blur(72px) saturate(.7); opacity: 0; transition: opacity .7s ease; }
-.dl-glow[data-cover="1"] i { opacity: .42; }
-:root[data-theme=light] .dl-glow[data-cover="1"] i { opacity: .3; }
-.dl-glow::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0%, var(--mgc-ground, #0f0b0d) 100%); }
 .dl-page { position: relative; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 32px max(48px, calc((100% - 1120px) / 2)) 96px; }
 
 .dl-head { display: flex; align-items: center; gap: 32px; min-height: 40px; }
@@ -217,7 +211,7 @@ dialog.dl-panel .dl-btn.dl-op-icon:hover:not(:disabled) { color: var(--mgc-ink) 
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.dl-panel, dialog.dl-panel[data-closing], .dl-entering, .dl-leaving, .dl-flash, .dl-dock { animation: none; }
-  .dl-bar i, .dl-dock-bar i, .dl-steps li, .dl-steps li::before, .dl-task, .dl-glow i, .dl-op-icon::after, :root[data-downloads] .lm-statusbar [data-downloads]::before { transition: none; }
+  .dl-bar i, .dl-dock-bar i, .dl-steps li, .dl-steps li::before, .dl-task, .dl-op-icon::after, :root[data-downloads] .lm-statusbar [data-downloads]::before { transition: none; }
   .dl-bar[data-indeterminate="true"] i { animation: none; left: 0; width: 100%; opacity: .45; }
 }
 
