@@ -1296,8 +1296,8 @@
   letter-spacing: .18em;
   color: var(--t-label-color, rgba(243, 243, 245, .55));
 }
-/* 主界面把所有 .panel-title 压成 12px（judge-polish.css），这里的两块是页面的主要分区，要回到标题的字号。 */
-html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !important; font-weight: 500; letter-spacing: .08em !important; }
+/* 主界面把所有 .panel-title 压成 12px（judge-polish.css），这里的两块是页面的主要分区，要回到标题的字号：和游戏详情页的分区标题同为 22px（detail-tv.css）。 */
+html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 22px !important; font-weight: 400 !important; letter-spacing: .04em !important; }
 /* 评分条：照游戏详情页一样横排、按地区标注；有几家就分几栏 */
 .nv-book-detail .book-reception { position: relative; }
 .book-review-region { margin-top: 12px; }

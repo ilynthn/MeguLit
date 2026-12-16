@@ -51,15 +51,15 @@
    .detail-info-row rows), set as Switch eShop's details table: the label and the value side by side, a hairline between rows.
    The old pages styled each card on its own with !important and id-weighted selectors (detail.css, unify.css), hence the html:not(#…) */
 html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-technical.detail-technical { padding: 16px 20px !important; }
-html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-technical.detail-technical > summary { margin: 0 !important; padding: 0 0 8px !important; font: 600 14px/20px var(--g-serif-ja, serif) !important; letter-spacing: .04em !important; color: var(--g-t1, #f3eee9) !important; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-technical.detail-technical > summary { margin: 0 !important; padding: 0 0 8px !important; font: 600 14px/20px var(--nav-sans, sans-serif) !important; letter-spacing: .04em !important; color: var(--g-t1, #f3eee9) !important; }
 html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row { display: grid !important; grid-template-columns: 88px minmax(0, 1fr) !important; align-items: baseline; gap: 12px !important; margin: 0 !important; padding: 8px 0 !important; border: 0 !important; border-top: 1px solid rgb(255 255 255 / .08) !important; }
-html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row > span:first-child { font: 500 12px/16px var(--mgc-ui, inherit) !important; letter-spacing: .04em !important; color: color-mix(in srgb, var(--g-t1, #f3eee9) 56%, transparent) !important; }
-html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row > span:last-child { min-width: 0; font: 500 14px/20px var(--mgc-ui, inherit) !important; color: var(--g-t1, #f3eee9) !important; overflow-wrap: anywhere; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row > span:first-child { font: 500 12px/16px var(--nav-sans, inherit) !important; letter-spacing: .04em !important; color: color-mix(in srgb, var(--g-t1, #f3eee9) 56%, transparent) !important; }
+html:not(#u):not(#v):not(#w) body .main :is(.game-detail-content, .nv-detail-side) .detail-aside .detail-info-row.detail-info-row > span:last-child { min-width: 0; font: 500 14px/20px var(--nav-sans, inherit) !important; color: var(--g-t1, #f3eee9) !important; overflow-wrap: anywhere; }
 /* the 游戏社 card stands in the same column as the facts card and is drawn the same: same glass, same padding, its label set
    like the card's title (game-dialog.css gave it a gold edge of its own) */
 html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card.dev-card { padding: 16px 20px; border-radius: 2px; background: linear-gradient(160deg, rgb(24 24 30 / .66), rgb(14 14 18 / .54)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); }
 html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card-head { margin-bottom: 8px; }
-html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card-head small { font: 600 14px/20px var(--g-serif-ja, serif); letter-spacing: .04em; color: var(--g-t1, #f3eee9); }
+html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-card-head small { font: 600 14px/20px var(--nav-sans, sans-serif); letter-spacing: .04em; color: var(--g-t1, #f3eee9); }
 .dh-cover {
   grid-column: 1 / span 2;
   grid-row: 1 / span 4;
@@ -165,7 +165,7 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
 .dh-guide[hidden] { display: none; }
 /* one line, Steam's in-page notice: what this copy is, then why, cut short with … when the line runs out; the button and × end it */
 .dh-guide-text { flex: 1 1 auto; display: flex; align-items: baseline; gap: 12px; min-width: 0; white-space: nowrap; }
-.dh-guide-text b { flex: none; font: 600 14px/20px var(--g-serif-ja, serif); color: var(--g-gold, #edb56e); }
+.dh-guide-text b { flex: none; font: 600 14px/20px var(--nav-sans, sans-serif); color: var(--g-gold, #edb56e); }
 /* unify.css sets every p of the page to text-wrap: pretty with id-weighted selectors, which brings wrapping back */
 html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-wrap: nowrap; text-overflow: ellipsis; font: 400 14px/20px var(--mgc-ui, inherit); color: color-mix(in srgb, var(--g-t1, #f3eee9) 72%, transparent); }
 .dh-guide-acts { flex: none; display: flex; align-items: center; gap: 4px; }
@@ -215,8 +215,8 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
   border-radius: inherit;
   background: none;
   color: #fff0df;
-  font: 600 17px/24px var(--g-serif-ja, serif);
-  letter-spacing: .08em;
+  font: 600 17px/24px var(--nav-sans, sans-serif);
+  letter-spacing: .04em;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -466,3 +466,12 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 :root[data-theme="light"] .dh-sub { color: color-mix(in srgb, var(--g-t1, #2a1d1f) 72%, transparent); }
 :root[data-theme="light"] .dh-eyebrow { color: #93601c; }
 :root[data-theme="light"] .dh-tag-list > span { color: #8a5a1a; background: color-mix(in srgb, #fbf6f0 70%, transparent); }
+
+/* Type face (2026-12-16, owner: the library and the top bar are set in --nav-sans, web/titlebar-rows.css): a work's page is set
+   in the same sans, as the library is (it points the app's --g-zh at it, web/library-manage.css). The serif stays where a page
+   names something: the work's title and subtitle, the section titles, the stat figures, and the synopsis, which is prose. */
+html:not(#u):not(#v):not(#w) body .main:has(> .dh),
+html:not(#u):not(#v):not(#w) body .novel-page:has(.dh) { --g-zh: var(--nav-sans); --mgc-serif: var(--nav-sans); font-family: var(--nav-sans); }
+html:not(#u):not(#v):not(#w) body :is(.main:has(> .dh), .novel-page:has(.dh)) :is(.dh-name, .dh-name-sub, .dh-sub, .dh-sticky-work b, .dh-stats dd, .panel-title, .review-score) { font-family: var(--g-serif-ja, serif) !important; }
+html:not(#u):not(#v):not(#w) body :is(.main:has(> .dh), .novel-page:has(.dh)) .game-synopsis { font-family: "Sitka Text", "Noto Serif JP", "Yu Mincho", "Noto Serif SC", serif !important; }
+html:not(#u):not(#v):not(#w) body :is(.main:has(> .dh), .novel-page:has(.dh)) :is(.dh-stats dd small, .review-score small) { font-family: var(--nav-sans) !important; }

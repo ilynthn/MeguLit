@@ -178,13 +178,15 @@ test('one detail page: a game and a book share the head, the tab bar and the fac
     return { parts: [...q('.dh-grid').children].map(e => e.className.split(' ')[0]),
       tabs: [...q('.detail-tabs').classList].filter(c => c !== 'nv-detail-tabs'), tab: { role: q('.detail-tabs button').getAttribute('role'), size: css('.detail-tabs button', 'fontSize'), height: Math.round(box('.detail-tabs button').height) },
       card: Boolean(q('.detail-aside details.panel.detail-technical > summary + .detail-info-row')),
+      faces: Object.fromEntries([['title', '.dh-name'], ['button', '.dh-label'], ['note', '.dh-last small'], ['stat', '.dh-stats dt'], ['card', '.detail-aside .detail-technical > summary'], ['row', '.detail-aside .detail-info-row > span:last-child']]
+        .map(([key, s]) => [key, (css(s, 'fontFamily') || '').split(',')[0].trim()])),
       sizes: { cover: Math.round(box('.dh-cover').width), name: css('.dh-name', 'fontSize'), primary: Math.round(box('.dh-primary').height), last: css('.dh-last small', 'fontSize') + '/' + css('.dh-last span', 'fontSize'),
         stats: css('.dh-stats dt', 'fontSize') + '/' + css('.dh-stats dd', 'fontSize'), column: Math.round(box('.dh-stats').left - box('.dh-grid').left),
-        summary: css('.detail-aside .detail-technical > summary', 'fontSize'), row: css('.detail-aside .detail-info-row', 'gridTemplateColumns') + ' ' + css('.detail-aside .detail-info-row > span:first-child', 'fontSize') } }; })()`;
+        heading: css('.panel-title', 'fontSize') + ' ' + css('.panel-title', 'fontWeight'), summary: css('.detail-aside .detail-technical > summary', 'fontSize'), row: css('.detail-aside .detail-info-row', 'gridTemplateColumns') + ' ' + css('.detail-aside .detail-info-row > span:first-child', 'fontSize') } }; })()`;
   const book = await browser.evaluate(measure);
   const game = (await renderGame('', { info: { developer: 'minori' }, engine: 'KiriKiri' })).html;
   /* the game's 技术资料 card is written by its overview tab, which the stand-ins above do not reach: its markup, as game-detail.js writes it */
-  const facts = '<div class="detail-overview"><div class="detail-main"></div><aside class="detail-aside"><details class="panel detail-technical" open><summary>技术资料</summary><div class="detail-info-row"><span>游戏引擎</span><span>KiriKiri</span></div><div class="detail-info-row"><span>开发商</span><span>minori</span></div></details></aside></div>';
+  const facts = '<div class="detail-overview"><div class="detail-main"><section class="panel"><h2 class="panel-title">作品简介</h2></section></div><aside class="detail-aside"><details class="panel detail-technical" open><summary>技术资料</summary><div class="detail-info-row"><span>游戏引擎</span><span>KiriKiri</span></div><div class="detail-info-row"><span>开发商</span><span>minori</span></div></details></aside></div>';
   await browser.evaluate(`(() => { window.disposeNovel?.(); const main = document.querySelector('#main'); main.dataset.kids = 'dtv-bg'; main.innerHTML = ${JSON.stringify(game)};
     main.querySelector('.game-detail-content').innerHTML = ${JSON.stringify(facts)}; return true; })()`);
   const gamePage = await browser.evaluate(measure);
@@ -192,5 +194,7 @@ test('one detail page: a game and a book share the head, the tab bar and the fac
   assert.deepEqual(gamePage.tabs, book.tabs, 'the tab bar is the same component');
   assert.deepEqual(gamePage.tab, book.tab, 'and its tabs look the same');
   assert.equal(book.card && gamePage.card, true, 'the facts card is the same component on both');
-  assert.deepEqual(gamePage.sizes, book.sizes, 'cover, title, button, 上次 note, numbers, tabs and facts card are the same size');
+  /* the library and the top bar are set in their sans (--nav-sans, web/titlebar-rows.css); a work's page too, its title in the serif */
+  for (const page of [gamePage, book]) assert.deepEqual(page.faces, { title: '"Sitka Display"', button: '"Segoe UI Variable Text"', note: '"Segoe UI Variable Text"', stat: '"Segoe UI Variable Text"', card: '"Segoe UI Variable Text"', row: '"Segoe UI Variable Text"' }, 'buttons, notes, labels and the facts card in the sans, the title in the serif');
+  assert.deepEqual(gamePage.sizes, book.sizes, 'cover, title, button, 上次 note, numbers, section titles and facts card are the same size');
 });
