@@ -66,6 +66,8 @@ jobs:
         env:
           PACKAGES: wine wine64 wine32:i386 gcc-mingw-w64-${{ matrix.triplet == 'i686' && 'i686' || 'x86-64' }} xvfb xauth
         run: |
+          # 运行器镜像自带的微软软件源时不时返回 403（InRelease is no longer signed），整步失败；这里只装 Ubuntu 自己的包，用不到它
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
           sudo apt-get install -qq --print-uris --no-install-recommends $PACKAGES | awk '{print $2}' | sort > "$RUNNER_TEMP/apt-files.txt"
