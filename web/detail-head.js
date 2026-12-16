@@ -325,7 +325,7 @@ export function placeWorkPanel(root, overview, records, story) {
     const sessions = link('sessions'), words = link('words');
     Promise.resolve().then(()=>typeof records === 'function' ? records() : records).then(data => {
       const start = data?.sessions?.[0]?.started_at;
-      if (sessions && start) sessions.textContent = new Date(start*1000).toLocaleDateString();
+      if (sessions && start) sessions.textContent = new Date(start*1000).toLocaleDateString(document.documentElement.lang || undefined);
       if (words) words.textContent = (data?.words || []).slice(0,4).map(x => x.spelling).filter(Boolean).join(' · ');
     }).catch(() => {});
     if (story) {

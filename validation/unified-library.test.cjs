@@ -72,7 +72,7 @@ async function openLibrary(t) {
   }
   const service = startService(root), real = service.call;
   service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
-    : request?.action === 'novel_detail' ? Promise.resolve({book:BOOKS[0],chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
+    : request?.action === 'novel_detail' ? Promise.resolve({book:{...BOOKS[0],languages:'ja'},chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
     : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
     /* 主框的在线搜索（search-all.js）由测试代答，不联网：SearchGal 回一个站，已接入的下载站没有结果 */
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
@@ -172,6 +172,7 @@ test('库里从游戏切换到书和返回时，左栏常驻，操作行与资�
   const click = selector=>edge.evaluate("document.querySelector("+JSON.stringify(selector)+").click();1");
   const check = async type=>{
     await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='"+type+"' && !!document.querySelector('.lm-side .is-current')",type);
+    assert.ok(await edge.evaluate(`(()=>{const controls=[...document.querySelectorAll('.lm-detail .dh-bar :is(.dh-primary-group,.dh-secondary)')];return controls.length>=2&&controls.every(b=>parseFloat(getComputedStyle(b).borderTopLeftRadius)>=b.offsetHeight/2)&&getComputedStyle(controls[0]).backgroundImage.includes('gradient')})()`),'主次操作沿用共享胶囊，保留主操作渐变');
     assert.ok(await edge.evaluate(`(()=>{const r=q=>document.querySelector(q).getBoundingClientRect();return r('.lm-side').right<=r('.dh').left+1&&r('.dh-bar').top>=r('.dh-landscape').bottom-1&&r('.dh-landscape').width>r('.dh-landscape').height*2&&r('.lm-main').width>=r('.dh-bar').width&&r('.dh-primary-group').width>0})()`));
   };
   await click('.lm-side [data-open-game=game-a]');
