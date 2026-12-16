@@ -177,6 +177,13 @@ function bucketOf(seconds, now = new Date()) {
   return seconds >= midnight ? 'today' : seconds >= midnight - 86400 ? 'yesterday' : seconds >= midnight - 6 * 86400 ? 'week' : seconds >= midnight - 29 * 86400 ? 'month' : 'earlier';
 }
 const svg = (d, size = 16) => `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+/* 底栏三颗图标（店主 12-16：原来的细十字、箭头、三点太单薄）：学 Steam 底栏和 Xbox App 的线性图标，同一 24 网格、同一线宽，
+   都有一个「容器」轮廓托住，读起来分量一致：添加 = 圆里一个加号，下载 = 箭头落进托盘，更多 = 三个实心圆点 */
+const BAR = {
+  add: 'M12 3.75a8.25 8.25 0 1 0 0 16.5 8.25 8.25 0 0 0 0-16.5zM12 8.5v7M8.5 12h7',
+  down: 'M12 4.5v9.5M8.25 10.25 12 14l3.75-3.75M4.75 15v2.75c0 .83.67 1.5 1.5 1.5h11.5c.83 0 1.5-.67 1.5-1.5V15',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+};
 const ICON = {
   chevron: 'M8 10l4 4 4-4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', plus: 'M12 5v14M5 12h14', down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z', rows: 'M4.5 6.5h15M4.5 12h15M4.5 17.5h15', close: 'M7 7l10 10M17 7L7 17',
@@ -474,7 +481,7 @@ export function createManageView(env) {
       + `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`
       + (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
-      + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(ICON.more)}<span>${esc(w.more)}</span></button></footer>`;
+      + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(BAR.add, 18)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(BAR.down, 18)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(BAR.more, 18)}<span>${esc(w.more)}</span></button></footer>`;
 
     const filterButton = frame.querySelector('.field-search .lf-toggle');
     if (filterButton) {

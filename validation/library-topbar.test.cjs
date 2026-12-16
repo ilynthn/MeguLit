@@ -120,6 +120,9 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const fonts = await edge.evaluate("(()=>{const f=el=>getComputedStyle(el).fontFamily;const b=document.querySelector('.lm-statusbar .lm-bar-btn');return {bar:f(b.querySelector('span')||b),nav:f(document.querySelector('.top-tabs-main .top-tab span')||document.querySelector('.top-tabs-main .top-tab'))};})()");
   assert.equal(fonts.bar, fonts.nav, '底栏按钮和顶栏主导航字体相同');
   assert.doesNotMatch(fonts.bar, /^\s*"?(Sitka|Noto Serif|SimSun|STSong)/, '底栏不是衬线体');
+  /* 店主 12-16：底栏图标和字要在同一条中线上 */
+  const mid = await edge.evaluate("[...document.querySelectorAll('.lm-statusbar .lm-bar-btn')].filter(b=>b.offsetParent).map(b=>{const i=b.querySelector('svg').getBoundingClientRect(),s=b.querySelector('span'),r=document.createRange();r.selectNodeContents(s);const g=r.getBoundingClientRect();return Math.abs((i.top+i.bottom)/2-(g.top+g.bottom)/2);})");
+  assert.ok(mid.length===3 && mid.every(d=>d<=1), '底栏三个按钮的图标和文字中线对齐：'+mid.join());
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');

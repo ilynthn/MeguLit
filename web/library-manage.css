@@ -105,6 +105,10 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   background: var(--lm-side-bg); box-shadow: inset 0 1px 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-bar-btn { appearance: none; justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent;
   color: var(--mgc-ink-2, #b8a69a); font: 500 14px/20px var(--nav-sans); white-space: nowrap; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+/* 图标和字在同一条中线上：图标 18px 块级、字的行高也是 18px，flex 居中两者就同高；三点更粗，读成实心圆点 */
+.lm-bar-btn .icon { display: block; flex: none; width: 18px; height: 18px; }
+.lm-bar-btn > span { display: block; line-height: 18px; }
+.lm-bar-btn.lm-more .icon { stroke-width: 3; }
 .lm-bar-btn[data-downloads] { justify-self: center; }
 .lm-bar-btn.lm-more { justify-self: end; }
 .lm-bar-btn:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 8%, transparent); color: var(--mgc-ink, #f0e5da); }
