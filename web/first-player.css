@@ -7,3 +7,8 @@
 .main .first-player-receipt-details summary:focus-visible{outline:2px solid var(--g-gold,#d1a000);outline-offset:3px}
 .main .first-player-receipt-details dl{margin:8px 0 0;display:grid;gap:6px}.main .first-player-receipt-details dl>div{display:grid;grid-template-columns:minmax(95px,auto) minmax(0,1fr);gap:16px}.main .first-player-receipt-details dt,.main .first-player-receipt-details dd{margin:0;overflow-wrap:anywhere}.main .first-player-receipt-details dd{font-variant-numeric:tabular-nums;color:var(--g-t1,#eee1d9)}
 @media(max-width:520px){.main .first-player-receipt-details dl>div{grid-template-columns:1fr;gap:2px}}
+/* the game page puts the card under 技术资料 in the overview's right column, drawn as one of its panels, and nowhere on the other tabs
+   (web/first-player.js placement aside; 2026-12-16: the strip under the tab bar is gone) */
+.main .first-player[data-place="away"]{display:none}
+.main .detail-aside>.first-player[data-place="aside"]{margin:0 0 16px;padding:20px 24px;background:linear-gradient(160deg,rgba(24,24,30,.66),rgba(14,14,18,.54));box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);-webkit-backdrop-filter:none;backdrop-filter:none}
+.main .detail-aside>.first-player[data-place="aside"] :is(.first-player-act button,.first-player-credit button,.first-player-credit input){border-radius:999px}

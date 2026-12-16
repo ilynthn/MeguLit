@@ -7,7 +7,7 @@ import { withLibraryConsent } from './novel-hosted.js';
 import { acquireLabels } from './novel-acquire.js';
 import { bindFailureActions, failureHtml } from './novel-failure.js';
 import { openPageView, shelfPages, websitePages } from './novel-page-view.js';
-import { bindDetailHead, detailHeadHTML, detailStickyHTML } from './detail-head.js';
+import { bindDetailHead, detailHeadHTML, detailStickyHTML, paintDetailGlow } from './detail-head.js';
 import { bindSynopsis, synopsisContentHTML, synopsisHTML } from './synopsis-view.js';
 import { novelOnlineLabels } from './novel-online.js';
 import { plainCover, reducedMotion } from './novel-shelf.js';
@@ -45,7 +45,7 @@ const messages = {
     rate: '书源请求过于频繁，请稍后再试',
     large: '文件太大，无法导入',
     importError: '导入失败，请打开书页下载文件后再导入',
-    backToDiscover: '返回发现', detailUnavailable: '暂时无法读取完整资料', synopsis: '内容简介',
+    detailUnavailable: '暂时无法读取完整资料', synopsis: '内容简介',
     facts: { year: '出版年份', pages: '页数', format: '格式', size: '文件大小' },
     pages: count => `${count} 页`, unsupported: '应用内导入支持 PDF 和 EPUB，可到原站查看此格式。',
     downloadLabel: '下载进度', importLabel: '导入进度', resolving: '正在获取下载链接…',
@@ -93,7 +93,7 @@ const messages = {
     limit: 'ダウンロードできません。アカウントの上限または書籍ページを確認してください',
     rate: 'アクセスが集中しています。しばらくしてからお試しください',
     large: 'ファイルが大きすぎます', importError: '追加できません。書籍ページでダウンロードして再度お試しください',
-    backToDiscover: '発見に戻る', detailUnavailable: '詳細情報を取得できません', synopsis: 'あらすじ',
+    detailUnavailable: '詳細情報を取得できません', synopsis: 'あらすじ',
     facts: { year: '刊行年', pages: 'ページ数', format: '形式', size: 'ファイルサイズ' },
     pages: count => `${count} ページ`, unsupported: 'アプリでは PDF と EPUB を追加できます。この形式はサイトで確認してください。',
     downloadLabel: 'ダウンロード状況', importLabel: '追加状況', resolving: 'ダウンロードリンクを取得しています…',
@@ -142,7 +142,7 @@ const messages = {
     rate: 'Too many requests. Try again in a moment.',
     large: 'This file is too large to import',
     importError: 'Import failed. Download the file from the book page and try importing it again.',
-    backToDiscover: 'Back to Discover', detailUnavailable: 'Full book details are unavailable', synopsis: 'Description',
+    detailUnavailable: 'Full book details are unavailable', synopsis: 'Description',
     facts: { year: 'Year', pages: 'Pages', format: 'Format', size: 'File size' },
     pages: count => `${count} pages`, unsupported: 'The app can import PDF and EPUB. Open the book page for this format.',
     downloadLabel: 'Download progress', importLabel: 'Import progress', resolving: 'Getting the download link…',
@@ -263,7 +263,7 @@ const activePhases = new Set(['queued', 'resolving', 'downloading', 'importing']
    是同尺寸的次级胶囊，书源设置收进齿轮菜单。加入书架后不再弹确认框：主按钮原地变成「在 MeguLit 里阅读」，按钮下面一行轻提示。
    能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
    只有书目的（图书目录），确认弹窗里先到现有书源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
-export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, onBack, onLocal, onSettings, onImported, onRead, onWebNovel, toast }) {
+export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, onLocal, onSettings, onImported, onRead, onWebNovel, toast }) {
   const { origin, catalog, provider, website, book: initialBook, preview, proxiedCovers } = selection;
   const f = w.flow;
   const labels = novelOnlineLabels(locale);
@@ -296,7 +296,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
         </section>`;
   host.innerHTML = `<article class="nv-detail nv-book-detail nv-source-detail">
     ${detailStickyHTML({ ...head, thumb: '' })}
-    ${detailHeadHTML({ ...head, back: { label: w.backToDiscover, attrs: { 'data-nv-back': true } }, cover, coverImage: '', coverRatio: '5 / 7', titleTag: 'h2',
+    ${detailHeadHTML({ ...head, cover, coverRatio: '5 / 7', titleTag: 'h2',
       eyebrow: '<span class="nv-detail-facts" data-source-facts></span>', sub: '<span class="nv-detail-author" data-source-author></span>', notes,
       secondary: [{ label: f.original, attrs: { 'data-source-original': true } }, { label: w.local, attrs: { 'data-source-file': true } }] })}
     <section class="nv-detail-side" aria-label="${esc(labels.info)}">
@@ -341,8 +341,8 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
       if (signal.aborted) return;
       art.querySelector('img, .nv-spine')?.remove();
       art.prepend(image);
-      /* 横幅是同一张封面放大模糊（和书架、游戏详情页一样），吸顶栏里是它的小图 */
-      select('.dh-art-cover').style.backgroundImage = `url("${url}")`;
+      /* 顶部是首页那层光晕，取这张封面的颜色（和书架、游戏详情页一样），吸顶栏里是它的小图 */
+      paintDetailGlow(url);
       const work = select('.dh-sticky-work');
       if (work && !work.querySelector('img')) work.insertAdjacentHTML('afterbegin', `<img src="${esc(url)}" alt="" draggable="false">`);
     } catch { /* The drawn cover with the title stays while no picture is available. */ }
@@ -558,7 +558,6 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     dialog.actions([{ label: f.close, dismiss: true }]);
   }
 
-  select('[data-nv-back]').onclick = onBack;
   /* 原站的书页也在书架里看（novel-page-view.js）：网页书源用这个网站自己的会话 */
   select('[data-source-original]').onclick = () => openPageView({ esc, locale, url: book.url || website?.url,
     pages: website ? websitePages(api, website) : shelfPages(api), toast, onWebNovel });
@@ -572,7 +571,6 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   };
 
   showMetadata();
-  select('[data-nv-back]').focus({ preventScroll: true });
   loadPicture(preview || book.cover);
   if (!book.downloadable || website) return;
   follow(pollVersion);

@@ -86,7 +86,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   const gear=page.locator('[data-dh-menu=settings] summary');
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
   const activeTab=page.locator('[data-detail-tab][aria-selected=true]');
-  assert.equal(await activeTab.getAttribute('data-detail-tab'),'activity');
+  /* 2026-12-16 a game's page opens on 作品资料 (owner: 「动态不要优先于作品资料啊」) */
+  assert.equal(await activeTab.getAttribute('data-detail-tab'),'overview');
   await shot('after');
   const toggle=page.locator('[data-learning-mode]'),options=page.locator('dialog[open] [data-launch-form]');
   const primary=async name=>{

@@ -203,12 +203,14 @@ test('the shared head: name, one action bar and the numbers fit every page width
     assert.ok(result.group.height>=40&&result.radius>=result.group.height/2,tag+' the primary is a full-height capsule');
     for(const button of result.secondary)assert.ok(Math.abs(button.height-result.group.height)<=1,tag+' secondary capsules have the primary\'s height');
     for(const s of result.stats)assert.ok(s.text.right<=s.box.right+1,tag+' a number stays in its column');
-    if(width>=1360)assert.ok(result.stats.every(s=>Math.abs(s.box.top-result.stats[0].box.top)<=1),tag+' the numbers share one row');
+    /* 2026-12-16 the numbers stand in a column at the head's right, one under another (owner: 「去右边竖着放最好看」); on a narrow page they make one row under the bar */
+    if(width>=1101)assert.ok(result.stats.every((s,i,all)=>Math.abs(s.box.left-all[0].box.left)<=1&&(!i||s.box.top>all[i-1].box.top)&&s.box.left>=result.bar.right),tag+' the numbers stand in a column right of the bar');
     assert.equal(result.icons.length,3,tag+' settings, details and favorite');
     assert.ok(result.icons.every(i=>Math.abs(i.top-result.icons[0].top)<=1),tag+' the icons share one row');
     if(width>=1101){
-     assert.ok(Math.abs(result.icons.at(-1).right-result.grid.right)<=1,tag+' the icons end at the grid\'s right edge');
-     assert.ok(result.name.left>=result.cover.right+16,tag+' the name sits right of the cover');
+     assert.ok(Math.abs(result.icons.at(-1).right-result.bar.right)<=1,tag+' the icons end the bar');
+     /* the cover is 5% over its two columns (owner, 2026-12-16), into the gutter */
+     assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
     assert.deepEqual(result.launchMenu,['locale',original[locale],zeroAction[locale]],tag+' the primary\'s menu holds the other ways to start');

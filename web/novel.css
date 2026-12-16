@@ -1270,7 +1270,7 @@
   padding-top: clamp(22px, 2.4vw, 32px);
   border-top: 1px solid var(--t-line, rgba(255, 255, 255, .09));
 }
-.nv-book-detail .nv-detail-overview.is-single { grid-template-columns: minmax(0, 1fr); }
+.nv-book-detail .nv-detail-overview.is-single { grid-template-columns: minmax(0, 1fr); } .nv-book-detail .nv-detail-overview.is-single > .detail-main { grid-column: 1 / -1; }
 .nv-book-detail .nv-detail-overview .detail-main { display: grid; gap: 18px; min-width: 0; }
 .nv-book-detail .nv-detail-overview .detail-aside { padding-top: 0; }
 .nv-book-detail .nv-detail-side .game-synopsis { font-size: 14px; line-height: 1.85; }

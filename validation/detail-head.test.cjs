@@ -164,3 +164,79 @@ test('head: the compact bar follows the action bar, 收藏 is kept or put back, 
     await browser.close();
   }
 });
+
+/* 2026-12-16 (owner on 1.4.44: 「这个返回也太丑了 顶部这么大空」「顶部莫名其妙塞这么大个模糊」「详情界面应该和主页一样是动态光晕的啊顶部」):
+   no blurred banner and no room above the cover; the way back is on the title's first line; the top is the home page's own
+   glow (grimoire.js, the layer under the top bar) in the cover's colours, moving only by transform and opacity, let go with the page. */
+const GLOW_PAGE = `<!doctype html><html data-theme="dark" data-glow="on"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://detail.invalid/grimoire.css"><link rel="stylesheet" href="https://detail.invalid/detail-head.css">
+<style>:root{--titlebar-height:48px}body{margin:0}.titlebar{position:fixed;left:0;right:0;top:0;height:48px}#pane{position:fixed;top:48px;left:0;right:0;bottom:0;overflow:auto;padding:0 40px;box-sizing:border-box}.filler{height:2000px}</style></head>
+<body><header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div></header><div id="pane"></div></body></html>`;
+
+test('head: no back button and no blurred layer, the title right under the top, the home glow behind it', { timeout: 120000 }, async () => {
+  const browser = await launch({ viewport: { width: 1440, height: 900 } }), page = browser.page;
+  try {
+    page.route(url => {
+      const u = new URL(url);
+      if (u.protocol === 'data:') return undefined;
+      if (u.origin !== 'https://detail.invalid') return 'abort';
+      const file = path.resolve(web, '.' + decodeURIComponent(u.pathname));
+      if (!file.startsWith(web + path.sep) || !fs.existsSync(file)) return 'abort';
+      return { body: fs.readFileSync(file), headers: { 'content-type': file.endsWith('.css') ? 'text/css' : 'text/javascript', 'access-control-allow-origin': '*' } };
+    });
+    await page.goto('data:text/html;charset=utf-8,' + encodeURIComponent(GLOW_PAGE));
+    const cover = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#3b6fd0"/><rect width="30" height="80" fill="#e0a040"/></svg>');
+    await page.evaluate(`(async () => {
+      const m = await import('https://detail.invalid/detail-head.js');
+      const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const pane = document.querySelector('#pane');
+      /* the pages used to pass a way back; the title bar's ‹ › go back now, so the head draws none even when asked */
+      pane.innerHTML = m.detailHeadHTML({ esc, locale: 'zh', kind: 'game', back: { label: '返回', attrs: { 'data-back': true } },
+        cover: '<div style="aspect-ratio:3/4;background:#555"></div>', eyebrow: '<span class="detail-engine">KiriKiri</span>', title: 'Sample work',
+        primary: { label: '启动游戏', attrs: { 'data-play': true } }, secondary: [{ label: '零延迟翻译' }], tags: '<span class="dh-tag">恋爱</span>',
+        stats: { html: [['累计阅读', '29 分'], ['已读字数', '1,885'], ['关联单词', '0'], ['阅读记录', '7']].map(([n, v]) => '<div><dt>' + n + '</dt><dd>' + v + '</dd></div>').join('') } }) + '<div class="filler"></div>';
+      window.dispose = m.bindDetailHead(pane.querySelector('.dh'), { api: async () => ({ favorite: false }), kind: 'game', id: 'g1', locale: 'zh', glow: ${JSON.stringify(cover)} });
+      return true;
+    })()`);
+    const head = await page.evaluate(`(() => {
+      const pane = document.querySelector('#pane').getBoundingClientRect(), box = s => document.querySelector(s)?.getBoundingClientRect();
+      const wide = e => e.getBoundingClientRect().width > 200;
+      /* any picture or veil over the top: a blurred element, a backdrop blur, or a background image as wide as a banner */
+      const layers = [document.querySelector('.dh'), ...document.querySelectorAll('.dh *')].filter(wide).filter(e => { const cs = getComputedStyle(e);
+        return /blur/.test(cs.filter) || cs.backdropFilter !== 'none' || cs.backgroundImage !== 'none'; }).map(e => e.className);
+      const backs = [...document.querySelectorAll('.dh button, .dh a')].filter(b => b.matches('.dh-back, [data-back]') || /^\s*(返回|戻る|Back)/.test(b.textContent)).length;
+      return { banner: !!document.querySelector('.dh-banner'), layers, backs, eyebrowFirst: document.querySelector('.dh-title').firstElementChild?.className,
+        coverGap: Math.round(box('.dh-cover').top - pane.top), titleTop: Math.round(box('.dh-eyebrow').top - pane.top),
+        stats: { inBar: !!document.querySelector('.dh-bar .dh-stats'), left: Math.round(box('.dh-stats').left), barRight: Math.round(Math.max(...[...document.querySelectorAll('.dh-bar > *, .dh-actions > *')].map(e => e.getBoundingClientRect().right))),
+          titleRight: Math.round(box('.dh-title').right), tagsBottom: Math.round(box('.dh-tags').bottom), barTop: Math.round(box('.dh-bar').top), items: [...document.querySelectorAll('.dh-stats > div')].map(d => { const r = d.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }) } };
+    })()`);
+    assert.equal(head.banner, false, 'no banner over the page');
+    assert.deepEqual(head.layers, [], 'no blurred cover, veil or backdrop blur over the top');
+    assert.equal(head.backs, 0, 'no back button on the page: the title bar has ‹ ›');
+    assert.equal(head.eyebrowFirst, 'dh-eyebrow', 'the maker and the engine open the title block');
+    assert.ok(head.coverGap <= 32, `the cover starts right under the top bar (${head.coverGap}px)`);
+    assert.ok(head.titleTop <= 32, `the title block starts at the top, no row of its own above it (${head.titleTop}px)`);
+    /* the numbers stand at the right of the head, one under another (2026-12-16, owner: 「和以前的版本一样去右边竖着放最好看」) */
+    /* the work's tags right under the title, the launch row under them (2026-12-16, owner: 标签行和启动行对调) */
+    assert.ok(head.stats.tagsBottom <= head.stats.barTop, `the tags row is above the launch row (${head.stats.tagsBottom} / ${head.stats.barTop})`);
+    assert.equal(head.stats.inBar, false, 'the numbers are not in the launch row');
+    assert.ok(head.stats.left >= head.stats.barRight && head.stats.left >= head.stats.titleRight, `they stand right of the launch row and the title (${JSON.stringify(head.stats)})`);
+    assert.equal(new Set(head.stats.items.map(([x]) => x)).size, 1, 'in one column');
+    assert.ok(head.stats.items.every(([, y], i, all) => !i || y > all[i - 1][1]), 'one under another: ' + JSON.stringify(head.stats.items));
+
+    const glow = () => page.evaluate(`(() => { const layer = document.querySelector('.grimoire-glow');
+      return { ready: layer.classList.contains('ready'), embers: layer.querySelectorAll('.ember').length,
+        props: [...new Set(document.getAnimations().flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))).filter(k => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)))].sort() }; })()`);
+    let lit = null;
+    for (let i = 0; i < 40 && !lit?.ready; i++) { lit = await glow(); if (!lit.ready) await page.evaluate('new Promise(r => setTimeout(r, 100))'); }
+    assert.equal(lit.ready, true, 'the home glow is lit behind the top');
+    assert.equal(lit.embers, 6, 'with the home page\'s own embers');
+    assert.ok(lit.props.length && lit.props.every(p => p === 'transform' || p === 'opacity'), 'it moves only by transform and opacity: ' + lit.props.join(','));
+    await page.evaluate('dispose()');
+    let out = null;
+    for (let i = 0; i < 20 && out?.ready !== false; i++) { out = await glow(); if (out.ready) await page.evaluate('new Promise(r => setTimeout(r, 50))'); }
+    assert.equal(out.ready, false, 'leaving the page lets the glow go');
+  } finally {
+    await browser.close();
+  }
+});
