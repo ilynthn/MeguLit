@@ -44,6 +44,7 @@ namespace Il2cppUiHide
   static bool GcNarrow = false; // Mono: 32-bit handles, the upper half of the returned register is not part of it
   static uintptr_t Keep(void *obj) { uintptr_t h = A.gc_new(obj, false); return GcNarrow ? (uint32_t)h : h; }
   static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, BacklogHide = 0, Detaching = 0;
+  static volatile LONG FairyRead = 0; // draw.unityComponents 'fairygui': UnityEngine.cpp fairygui_text reads FairyGUI.TextField.set_text
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
   static void (*InstallOwners)() = nullptr; // UnityEngine.cpp: the framework owner hooks (UnityRoles.h), made the first time this game asks for the name hide
@@ -321,8 +322,16 @@ namespace Il2cppUiHide
     if (!On) for (auto &p : Seen) p.hidden = false;
   }
 
+  // " key=a,b,c " names item
+  static bool Listed(const std::string &line, const char *key, const char *item)
+  {
+    size_t at = line.find(std::string(" ") + key + "=");
+    if (at == std::string::npos) return false;
+    std::string list = "," + line.substr(at + strlen(key) + 2, line.find(' ', at + 1) - at - strlen(key) - 2) + ",";
+    return list.find(std::string(",") + item + ",") != std::string::npos;
+  }
   // What the control file's first line asks for: bit 0 unityUiHide=1, bit 1 unityNameHide=1, bit 2 unityChoiceBoxes=1,
-  // bit 3 unityChoiceHide=1 (which reports the boxes too)
+  // bit 3 unityChoiceHide=1 (which reports the boxes too), bit 5 unityComponents=… naming fairygui
   static int Asked()
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
@@ -345,19 +354,23 @@ namespace Il2cppUiHide
     if (line.compare(0, 5, "#cfg ")) return 0;
     line = " " + line + " ";
     return (line.find(" unityUiHide=1 ") != std::string::npos ? 1 : 0) | (line.find(" unityNameHide=1 ") != std::string::npos ? 2 : 0) |
-           (line.find(" unityChoiceBoxes=1 ") != std::string::npos ? 4 : 0) | (line.find(" unityChoiceHide=1 ") != std::string::npos ? 12 : 0) | (line.find(" unityBacklog=1 ") != std::string::npos ? 16 : 0);
+           (line.find(" unityChoiceBoxes=1 ") != std::string::npos ? 4 : 0) | (line.find(" unityChoiceHide=1 ") != std::string::npos ? 12 : 0) | (line.find(" unityBacklog=1 ") != std::string::npos ? 16 : 0) |
+           (Listed(line, "unityComponents", "fairygui") ? 32 : 0);
   }
   static DWORD WINAPI Watch(void *)
   {
-    bool frame = false, owners = false;
+    bool frame = false, owners = false, tried = false;
     for (;;)
     {
       int asked = Asked();
-      if (asked && !frame)
+      InterlockedExchange(&FairyRead, (asked & 32) ? 1 : 0);
+      if ((asked & 31) && !frame && !tried)
       {
+        tried = true;
         frame = InstallFrame && InstallFrame();
         Msg::Log(frame ? "ToMe_UIHIDE on canvas" : "ToMe_UIHIDE off: no canvas update method");
-        if (!frame) return 0;
+        /* a FairyGUI game needs no canvas: only its read switch is kept watching */
+        if (!frame && !(asked & 32)) return 0;
       }
       if ((asked & 14) && frame && !owners)
       {
