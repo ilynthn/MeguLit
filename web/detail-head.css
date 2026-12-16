@@ -99,15 +99,15 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
 .main[data-kids~="dtv-bg"] .dh-eyebrow > .detail-engine { font-family: var(--mgc-ui, inherit) !important; letter-spacing: 0 !important; }
 .dh-name {
   margin: 0;
-  font: 500 clamp(28px, 3.4cqi, 48px) / 1.17 var(--g-serif-ja, serif);
+  font: 500 clamp(30px, 3.4cqi, 48px) / 1.17 var(--nav-sans, sans-serif);
   letter-spacing: .02em;
   color: #fff6ee;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.dh-sub { margin: 0; font: 400 17px/24px var(--g-serif-ja, serif); color: color-mix(in srgb, #fff6ee 74%, transparent); }
+.dh-sub { margin: 0; font: 400 17px/24px var(--nav-sans, sans-serif); color: color-mix(in srgb, #fff6ee 74%, transparent); }
 /* the subtitle of a long title (splitTitle in detail-head.js) on its own line, a step down, so the title never breaks mid-name */
-.dh-name-sub { display: block; margin-top: 4px; font: 500 22px/32px var(--g-serif-ja, serif); letter-spacing: .02em; color: color-mix(in srgb, #fff6ee 82%, transparent); }
+.dh-name-sub { display: block; margin-top: 4px; font: 500 22px/32px var(--nav-sans, sans-serif); letter-spacing: .02em; color: color-mix(in srgb, #fff6ee 82%, transparent); }
 /* 上次游玩 / 上次阅读 beside the capsule, Steam's LAST PLAYED: a small label over the date */
 .dh-last { display: grid; gap: 0; margin: 0 8px 0 4px; min-width: 0; }
 .dh-last small { font: 500 12px/16px var(--mgc-ui, inherit); letter-spacing: .08em; color: var(--dh-muted); }
@@ -319,7 +319,7 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 }
 .dh-stats > div:not(.dh-stat-group), .dh-stat-group > div { display: grid; gap: 4px; min-width: 0; }
 .dh-stats dt { margin: 0; font: 500 12px/16px var(--mgc-ui, inherit); letter-spacing: .16em; color: var(--dh-muted); }
-.dh-stats dd { margin: 0; font: 500 22px/32px var(--g-serif-ja, serif); font-variant-numeric: tabular-nums lining-nums; color: var(--g-t1, #f3eee9); overflow-wrap: anywhere; }
+.dh-stats dd { margin: 0; font: 500 22px/32px var(--nav-sans, sans-serif); font-variant-numeric: tabular-nums lining-nums; color: var(--g-t1, #f3eee9); overflow-wrap: anywhere; }
 .dh-stats dd small { margin-left: 4px; font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-stats:empty { display: none; }
 .dh-progress { display: block; width: 100%; height: 4px; margin-top: 4px; border-radius: 2px; background: color-mix(in srgb, #fff 12%, transparent); overflow: hidden; }
@@ -437,7 +437,7 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 .dh-sticky .dh-ico { width: 36px; height: 36px; }
 .dh-sticky-work { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .dh-sticky-work img { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
-.dh-sticky-work b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 17px/24px var(--g-serif-ja, serif); }
+.dh-sticky-work b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 17px/24px var(--nav-sans, sans-serif); }
 @media (prefers-reduced-motion: reduce) {
   .dh-sticky, .dh-primary-group, .dh-secondary, .dh-ico, .dh-guide-go, .dh-guide-close { transition: none; }
 }
@@ -467,12 +467,7 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 :root[data-theme="light"] .dh-eyebrow { color: #93601c; }
 :root[data-theme="light"] .dh-tag-list > span { color: #8a5a1a; background: color-mix(in srgb, #fbf6f0 70%, transparent); }
 
-/* Type face (2026-12-16, owner: the library and the top bar are set in --nav-sans, web/titlebar-rows.css): a work's page is set
-   in the same sans, as the library is (it points the app's --g-zh at it, web/library-manage.css): the game's page by the head
-   main-kids.js lists, a book's and a 发现 result's by their page. The serif stays where a page
-   names something: the work's title and subtitle, the section titles, the stat figures, and the synopsis, which is prose. */
+/* Game, book and discovery details share the library typeface. Keep reading surfaces independent. */
 html:not(#u):not(#v):not(#w) body .main[data-kids~="dh"],
-html:not(#u):not(#v):not(#w) body .nv-book-detail { --g-zh: var(--nav-sans); --mgc-serif: var(--nav-sans); font-family: var(--nav-sans); }
-html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :is(.dh-name, .dh-name-sub, .dh-sub, .dh-sticky-work b, .dh-stats dd, .panel-title, .review-score) { font-family: var(--g-serif-ja, serif) !important; }
-html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) .game-synopsis { font-family: "Sitka Text", "Noto Serif JP", "Yu Mincho", "Noto Serif SC", serif !important; }
-html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :is(.dh-stats dd small, .review-score small) { font-family: var(--nav-sans) !important; }
+html:not(#u):not(#v):not(#w) body .nv-book-detail { --g-serif-ja: var(--nav-sans); --g-zh: var(--nav-sans); --mgc-serif: var(--nav-sans); font-family: var(--nav-sans); }
+html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :is(.dh-name, .dh-name-sub, .dh-sub, .dh-sticky-work b, .dh-stats dd, .dh-stats dd small, .panel-title, .review-score, .review-score small, .game-synopsis) { font-family: var(--nav-sans) !important; }
