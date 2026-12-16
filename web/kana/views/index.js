@@ -97,7 +97,7 @@ function drawProgress(){
 drawProgress();
 const stage=el.querySelector('[data-stage]'),board=el.querySelector('[data-board]');
 function drawStage(L){cur=L;const nu=L.kana.find(k=>lv(k)<2)||L.kana[0],cf=L.kana.map(k=>D.confusables(k)).find(Boolean),ks=D.boardOf(catOf(L),L.script).filter(Boolean),kn=ks.filter(k=>lv(k)>=2).length,i=D.LESSONS.indexOf(L);
- stage.innerHTML=`<div class="mg-stage-kana" aria-hidden="true"><span class="mg-ghost">${esc(nu)}</span><b>${esc(nu)}</b></div>
+ stage.innerHTML=`<div class="mg-stage-kana" aria-hidden="true"><span class="mg-ghost"><i>${esc(nu)}</i></span><b>${esc(nu)}</b></div>
   <div class="mg-stage-copy">
    <h1><span class="mg-title">${esc(L.title)}</span><small class="mg-script">${esc((L.script==='k'?t.kata:t.hira)+' · '+CAT_NAMES[D.CATS.indexOf(catOf(L))])}</small><span class="mg-pick"><button type="button" data-step="-1" aria-label="prev"${i?'':' disabled'}>‹</button><small class="mg-num">${i+1}/${D.LESSONS.length}</small><button type="button" data-step="1" aria-label="next"${i<D.LESSONS.length-1?'':' disabled'}>›</button></span></h1>
    <p class="mg-sub">${started?t.left(L.kana.filter(k=>lv(k)<2).length):t.steps}${cf&&cf.tip?` · ${esc(cf.g.join(' / '))} ${t.confuse}`:''}</p>

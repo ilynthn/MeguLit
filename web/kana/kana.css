@@ -907,7 +907,8 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .mg-stage{position:relative;display:grid;grid-template-columns:minmax(260px,38%) 1fr;min-height:320px;background:#000;overflow:hidden;background-image:linear-gradient(transparent calc(100% - 1px),rgba(255,255,255,.05) 0),linear-gradient(90deg,transparent calc(100% - 1px),rgba(255,255,255,.05) 0);background-size:100% 32px,32px 100%}
 .mg-stage-kana{position:relative;display:grid;place-items:center;border-right:1px dashed var(--mg-line)}
 .mg-stage-kana b{position:relative;font:400 210px/1 "MJP Serif","Yu Mincho",serif;color:var(--mg-red)}
-.mg-ghost{position:absolute;inset:0;display:grid;place-items:center;font:400 420px/1 "MJP Serif",serif;color:#fff;opacity:.08;pointer-events:none;overflow:hidden}
+.mg-ghost{position:absolute;inset:0;display:grid;place-items:center;container-type:size;color:#fff;opacity:.08;pointer-events:none;overflow:hidden}
+.mg-ghost i{font:400 min(99cqh,88cqw)/1 "MJP Serif","Yu Mincho",serif;translate:-12% -4%}
 .mg-stage-copy{display:flex;flex-direction:column;justify-content:center;gap:12px;padding:40px 46px}
 .mg-stage h1{font:500 52px/1.1 var(--serif);letter-spacing:.02em;margin:0;min-height:1.1em}
 .mg-sub{color:rgba(255,255,255,.72);font-size:14px;line-height:1.8;max-width:48ch}
@@ -1057,7 +1058,7 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
  .mg-page{gap:10px;padding-top:18px}
  .mg-hud{padding:8px 16px}
  .mg-stage{min-height:0;grid-template-columns:minmax(220px,30%) 1fr}
- .mg-stage-kana b{font-size:clamp(110px,10vw,170px)}.mg-ghost{font-size:300px}
+ .mg-stage-kana b{font-size:clamp(110px,10vw,170px)}
  .mg-stage-copy{padding:22px 34px;gap:8px}.mg-stage h1{font-size:40px}.mg-cta{height:42px}
  .mg-lesson b{font-size:24px}
  .mg-board-grid{padding:14px 18px}.mg-board-grid header{margin-bottom:10px}
