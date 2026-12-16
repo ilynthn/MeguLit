@@ -75,7 +75,7 @@ const parts=(card,thread)=>card?{card,title:card.querySelector(thread?'.forum-ti
 export function forumSubRow(locale,esc){
  const w=forumWords(locale),chips=[filter.game?['game',fill(w.gameFilter,{v:esc(filter.game)})]:null,filter.engine?['engine',fill(w.engineFilter,{v:esc(filter.engine)})]:null].filter(Boolean);
  return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-forum-tags>${['',...TAGS].map(t=>`<button type="button" data-forum-tag="${t}" aria-pressed="${filter.tag===t&&!filter.mine}">${t?w[t]:w.all}</button>`).join('')}</div>
-  <div class="forum-subrow-end">${chips.map(([k,label])=>`<button type="button" class="forum-filter" data-forum-clear="${k}" title="${w.clear}">${label}<span aria-hidden="true">×</span></button>`).join('')}<button type="button" class="leaderboard-leave" data-forum-mine aria-pressed="${filter.mine}">${w.mine}</button><button type="button" class="primary forum-new" data-forum-new>${w.newPost}</button></div>`;
+  <div class="forum-subrow-end"><small class="forum-sub-note">${w.sub}</small>${chips.map(([k,label])=>`<button type="button" class="forum-filter" data-forum-clear="${k}" title="${w.clear}">${label}<span aria-hidden="true">×</span></button>`).join('')}<button type="button" class="leaderboard-leave" data-forum-mine aria-pressed="${filter.mine}">${w.mine}</button><button type="button" class="primary forum-new" data-forum-new>${w.newPost}</button></div>`;
 }
 function author(a,ctx){return ctx.person(a,`${ctx.avatarHTML(a,ctx.images,ctx.esc)}<span class="leaderboard-name">${ctx.esc(a.name)}</span>`);}
 function listHTML(data,ctx,append=false){
@@ -84,7 +84,7 @@ function listHTML(data,ctx,append=false){
   <div class="forum-row-meta">${author(p.author,ctx)}<span>· ${esc(when(p.created,locale))}</span>${p.game?`<button type="button" class="forum-meta-chip" data-forum-game="${esc(p.game)}">${esc(p.game)}</button>`:''}${p.engine?`<button type="button" class="forum-meta-chip" data-forum-engine="${esc(p.engine)}">${esc(p.engine)}</button>`:''}${p.pictures?`<span class="forum-row-pics" aria-label="${p.pictures}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5 17l5-5 4 4 2-2 3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>${p.pictures}</span>`:''}<span class="forum-row-count">${esc(fill(w.replies,{n:p.replies}))}</span></div></li>`).join('');
  if(append)return rows;
  const empty=!data.posts.length?ctx.emptyState('empty',w.empty,w.emptyHint):'';
- return `<section class="lb-card forum-list"><div class="lb-card-head"><h2 class="lb-h2">${w.forum}${filter.tag?` <span>· ${w[filter.tag]}</span>`:''}</h2><small>${w.sub}</small></div>${empty}<ol class="forum-rows">${rows}</ol>${data.more?`<button type="button" class="leaderboard-leave forum-more" data-forum-more>${w.more}</button>`:''}</section>`;
+ return `<section class="lb-card forum-list">${empty}<ol class="forum-rows">${rows}</ol>${data.more?`<button type="button" class="leaderboard-leave forum-more" data-forum-more>${w.more}</button>`:''}</section>`;
 }
 function writeBox(signedIn,inner,w){return signedIn?inner:`<div class="forum-login"><h3 class="lb-h2">${w.loginTitle}</h3><p class="lb-note">${w.loginText}</p><div data-forum-login></div></div>`;}
 function threadHTML(data,ctx){
@@ -149,10 +149,10 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
  const paintSub=()=>{sub.innerHTML=forumSubRow(locale,esc);
   sub.querySelectorAll('[data-forum-tag]').forEach(b=>b.onclick=()=>{filter.tag=b.dataset.forumTag;filter.mine=false;go('list');});
   sub.querySelectorAll('[data-forum-clear]').forEach(b=>b.onclick=()=>{filter[b.dataset.forumClear]='';go('list');});
-  sub.querySelector('[data-forum-mine]').onclick=()=>{filter.mine=!filter.mine;go('list');};
+  sub.querySelector('[data-forum-mine]').onclick=async()=>{if(!filter.mine){let signedIn=true;try{signedIn=(await api('forum_status')).signedIn!==false;}catch{}if(!isCurrent())return;if(!signedIn){go('login');return;}}filter.mine=!filter.mine;go('list');};
   sub.querySelector('[data-forum-new]').onclick=()=>go('compose');};
  const go=(name,id='',kind)=>{const prev=screen;nav={kind:kind||(name==='thread'&&prev.name==='list'?'open':name==='list'&&prev.name==='thread'?'back':name==='list'&&prev.name==='list'?'tab':'enter'),id:name==='list'?prev.id:id};screen={name,id};paintSub();show();};
- const login=()=>{const box=body.querySelector('[data-forum-login]');if(box)mountEmailLogin(box,{api,locale,esc,toast,onDone:()=>{if(isCurrent())show();}});};
+ const login=()=>{const box=body.querySelector('[data-forum-login]');if(box)mountEmailLogin(box,{api,locale,esc,toast,onDone:()=>{if(!isCurrent())return;if(screen.name==='login'){filter.mine=true;go('list');}else show();}});};
  const common=()=>{
   body.querySelectorAll('[data-forum-open]').forEach(b=>b.onclick=()=>go('thread',b.dataset.forumOpen));
   body.querySelectorAll('[data-forum-game]').forEach(b=>b.onclick=()=>{filter.game=b.dataset.forumGame;filter.mine=false;go('list');});
@@ -163,6 +163,8 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
  const show=async()=>{
   const mine=++seq;busy(true);
   try{
+   /* signed out, 我的帖子 asks to sign in first (the same email sign-in as 发帖), then shows your posts */
+   if(screen.name==='login'){paint(`<section class="lb-card forum-form">${writeBox(false,'',w)}</section>`);common();return;}
    if(screen.name==='compose'){let signedIn=true;try{signedIn=(await api('forum_status')).signedIn!==false;}catch{}
     if(mine!==seq||!isCurrent())return;paint(composeHTML(signedIn,ctx));bindCompose();common();return;}
    if(screen.name==='thread'){const data=await api('forum_get',{id:screen.id});if(mine!==seq||!isCurrent())return;

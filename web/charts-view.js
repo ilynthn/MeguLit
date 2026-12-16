@@ -47,5 +47,5 @@ export function chartsHTML(data,locale,esc){
  else if(data?.state==='pending')body=`<p class="lb-empty">${w.pending}</p>`;
  else if(data?.state==='not-configured')body=`<p class="lb-empty">${w.notReady}</p>`;
  else body=`<div class="leaderboard-offline"><p>${w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
- return `<section class="lb-card leaderboard-charts" data-lb-board="${board}"><div class="lb-card-head"><h2 class="lb-h2">${w[board+'Title']} <span>· ${esc(SOURCE_LINKS[source].name)}</span></h2>${date&&data?.state==='ok'?`<small>${esc(fill(w.updated,{date}))}</small>`:''}</div>${status}${body}</section>${creditHTML(source,locale,esc)}`;
+ return `<section class="lb-card leaderboard-charts" data-lb-board="${board}">${date&&data?.state==='ok'?`<div class="lb-card-head"><small>${esc(fill(w.updated,{date}))}</small></div>`:''}${status}${body}</section>${creditHTML(source,locale,esc)}`;
 }

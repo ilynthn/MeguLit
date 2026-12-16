@@ -316,28 +316,29 @@ test('E402 every tab draws the same top and sub rows (no jump), the podium keeps
   assert.match(html,/class="lb-toprow mg-subnav"><div class="lb-seg mg-subnav-track" role="group" data-lb-group="tab">/,name+': the tab switch opens the top row');
   assert.doesNotMatch(html,/lb-title|<h1/,name+': no page title (the top bar already says 排行榜)');
  }
- assert.match(pages.board,/lb-toprow-end"><button type="button" class="lb-mychip" data-lb-me/,'my rank sits at the right of the top row');
+ for(const [name,html] of Object.entries(pages))assert.doesNotMatch(html,/lb-mychip|data-lb-me[ >]/,name+': no 我的主页 chip, the top bar already has 个人主页');
  assert.doesNotMatch(pages.board,/lb-stage|lb-place/,'E419 no podium for readers');assert.equal((pages.board.match(/class="lb-grimoire[ "]/g)||[]).length,1,'one equal card per reader');
  assert.match(pages.hot,/lb-empty-state/);assert.equal((pages.follow.match(/lb-empty-state/g)||[]).length,2);
  assert.doesNotMatch(pages.board,/is-accent/,'all tiles look the same');assert.equal((pages.board.match(/class="lb-tile"/g)||[]).length,8);
 });
 
-test('E404 the 我的主页 chip shows on every tab and opens the panel; signed out it says 注册 / 登录; settings page gone',async()=>{
+test('2026-12-16 no 我的主页 / 注册 · 登录 chip on any community tab, and no card heading repeats the chosen tab',async()=>{
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','leaderboard-view.js')).href);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  const base={configured:true,local:{stats:{week:{}},totals:{words:0}},avatars:{}};
- const chip=html=>(html.match(/<button type="button" class="lb-mychip"[\s\S]*?<\/button>/)||[''])[0];
  const guest=view.leaderboardHTML({...base,joined:false,account:false,tab:'hot',hot:{state:'ok',settled:false,awards:[],weeks:[]}},'zh',esc);
- assert.match(chip(guest),/我的主页/);assert.match(chip(guest),/注册 \/ 登录/);
  const follow=view.leaderboardHTML({...base,joined:true,account:true,name:'めぐみん',tab:'follow',self:{avatar:null},social:{state:'ok',following:[],kindred:[],avatars:{}}},'ja',esc);
- assert.match(chip(follow),/マイページ/);assert.match(chip(follow),/めぐみん/);
- const board=view.leaderboardHTML({...base,joined:true,account:true,name:'A',tab:'board',board:{state:'ok',entries:[{rank:3,name:'A',value:9,me:true}],me:{rank:3,value:9}}},'en',esc);
- assert.match(chip(board),/My profile/);assert.doesNotMatch(chip(board),/#3/,'E419 no rank on the chip');assert.match(chip(board),/data-lb-me/);assert.match(chip(board),/<span class="lb-mychip-value">[^<]+<\/span>/,'the value has its own class: .lb-mychip>span also hit the default avatar');assert.doesNotMatch(chip(guest),/lb-mychip-value/,'signed out: no value, so the avatar span is the only span');
- for(const html of [guest,follow,board])assert.equal((chip(html).match(/<small>/g)||[]).length,1,'same two-line chip in every state');
+ const board=view.leaderboardHTML({...base,joined:true,account:true,name:'A',tab:'board',board:{state:'ok',entries:[{rank:3,name:'A',value:9,me:true}],me:{rank:3,value:9}}},'zh',esc);
+ for(const html of [guest,follow,board]){assert.doesNotMatch(html,/lb-mychip|data-lb-me[ >]|注册 \/ 登录|マイページ/);assert.doesNotMatch(html,/lb-toprow-end/);}
+ const h2=html=>[...html.matchAll(/<h2 class="lb-h2">([^<]*)/g)].map(m=>m[1].trim());
+ assert.ok(!h2(guest).some(t=>/^每周热词/.test(t)),'每周热词 is the tab, not a heading: '+h2(guest));
+ assert.ok(!h2(board).some(t=>/^阅读时长/.test(t)),'the chosen metric is a tab, not a heading: '+h2(board));
+ assert.match(board,/data-lb-profile/,'编辑个人主页 stays where it edits the profile');
  const settings=fs.readFileSync(path.join(__dirname,'..','web','settings.js'),'utf8');assert.match(settings,/section==='personal'\)\{setSection\('online'\);openProfile\(\);return;\}/);assert.doesNotMatch(settings,/mountProfileSettings/);
  const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/mountEmailLogin/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
+ const charts=fs.readFileSync(path.join(__dirname,'..','web','charts-view.js'),'utf8');assert.doesNotMatch(charts,/<h2 class="lb-h2">\$\{w\[board\+'Title'\]\}/,'Gal / 轻小说 / 乙游 do not repeat their tab as a heading');
+ const forum=fs.readFileSync(path.join(__dirname,'..','web','forum-view.js'),'utf8');assert.doesNotMatch(forum,/<h2 class="lb-h2">\$\{w\.forum\}/,'交流 does not repeat its tab as a heading');
 });
-
 test('E420 the board head: most-read work with cover for time / characters, a lookup word for new words, the circle otherwise',async()=>{
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','leaderboard-view.js')).href);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');

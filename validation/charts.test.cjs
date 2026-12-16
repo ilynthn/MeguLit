@@ -146,7 +146,7 @@ test('page: three category tabs, a source switch, rows, and the credit line in a
  for(const [loc,re] of Object.entries(credit)){for(const state of ['ok','stale','error','pending']){const html=view.leaderboardHTML({state,items:state==='ok'||state==='stale'?items:[],updatedAt:'2026-11-28T20:40:00.000Z'},loc,esc);assert.match(html,re,`${loc}/${state}: credit line`);}}
  /* the credit names the source being shown */
  view.setView({tab:'ln',sources:{gal:'vndb',ln:'anilist',otome:'vndb'}});
- const ln=view.leaderboardHTML({state:'ok',items},'zh',esc);assert.match(ln,/排名数据来自 <button[^>]*data-lb-open="https:\/\/anilist\.co"[^>]*>AniList/);assert.match(ln,/轻小说排行 <span>· AniList/);
+ const ln=view.leaderboardHTML({state:'ok',items},'zh',esc);assert.match(ln,/排名数据来自 <button[^>]*data-lb-open="https:\/\/anilist\.co"[^>]*>AniList/);assert.doesNotMatch(ln,/<h2 class="lb-h2">轻小说排行/,"轻小说 is the tab, not a heading");
  assert.match(view.leaderboardHTML({state:'stale',items,updatedAt:'2026-11-27T20:40:00.000Z'},'zh',esc),/显示的是上次保存的排名（2026-11-27）/);
  assert.match(view.leaderboardHTML(null,'zh',esc),/lb-loading/,'loading keeps the tab and source rows');
  assert.equal(cv.workName({title:'恋物語',zh:''}),'恋物語');

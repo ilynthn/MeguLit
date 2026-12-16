@@ -42,7 +42,7 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:760,deviceScaleFactor:1,mobile:false});
  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`const STUB=${JSON.stringify(STUB)};
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};
-   if(q.action==='leaderboard_view')return {state:'offline'};if(q.action==='forum_list')return {state:'offline'};
+   if(q.action==='leaderboard_view')return {configured:false,local:{stats:{week:{}},totals:{words:0}}};if(q.action==='forum_list')return {state:'ok',posts:[],more:false};if(q.action==='forum_status')return {signedIn:false};
    return q.action in STUB?structuredClone(STUB[q.action]):(/^(vocabulary|unknown_words|learning_activity|sentences)/.test(q.action)?[]:{});};`});
  await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
  const ev=expr=>browser.evaluate(expr);
@@ -88,9 +88,6 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.deepEqual(small,[],'成长 text under 12px');
  const ups=contrast.filter(c=>c.sel==='small.xp-ups');
  assert.ok(ups.length>=8,'every level-up has its date: '+ups.length);
- const meter=JSON.parse(await ev(`JSON.stringify((()=>{const m=document.querySelector('.xp-growth-head [role=progressbar]');if(!m)return null;return {now:m.getAttribute('aria-valuenow'),max:m.getAttribute('aria-valuemax'),track:m.getBoundingClientRect().width,fill:m.firstElementChild.getBoundingClientRect().width};})())`));
- assert.ok(meter&&meter.now==='14'&&meter.max==='600'&&meter.track>=200,'the level reads as a progress bar: '+JSON.stringify(meter));
- assert.ok(Math.abs(meter.fill/meter.track-14/600)<0.01,'filled as far as the experience into the level: '+JSON.stringify(meter));
 
  /* 读过的词: 收录 / 已掌握 are glass pills, not a solid red block */
  await open('readwords','.ri-word .ri-save');
@@ -112,6 +109,16 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
   assert.ok(end,tab+' scrolls to its end with the wheel: '+JSON.stringify(box));
  }
 
+ /* no page repeats the name of the tab it sits under as its heading (owner: 「都进交流了左上角还放个交流」) */
+ const labels=JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll('#main>.tabs [data-tab]:not([data-subtab-tool])')].map(b=>[b.dataset.tab,[...b.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim()]))`));
+ assert.ok(labels.length>=8,'the study tabs: '+JSON.stringify(labels));
+ for(const [tab,label] of labels){
+  await ev(`document.querySelector('#main>.tabs [data-tab="${tab}"]').click()`);await new Promise(r=>setTimeout(r,900));
+  const heads=JSON.parse(await ev(`JSON.stringify((()=>{const out=[];const walk=root=>{for(const h of root.querySelectorAll('h1,h2,h3'))if(h.checkVisibility())out.push(h.textContent.replace(/\\s+/g,''));for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot);};const c=document.querySelector('#learning-content');if(c)walk(c);return out;})())`));
+  const same=heads.filter(h=>h===label.replace(/\s+/g,'')||h.startsWith(label.replace(/\s+/g,'')+'·'));
+  assert.deepEqual(same,[],tab+': a heading repeats the tab name '+label);
+ }
+
  /* 社区: the board tabs and their filters use the same component as 学习 */
  await ev("document.querySelector('[data-route=\"leaderboard\"]')?.click()");
  await until("!!document.querySelector('.leaderboard-page .lb-seg[data-lb-group=\"tab\"]')",'the community tabs');
@@ -119,6 +126,18 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
   const look=e=>{const c=getComputedStyle(e);return [c.borderTopLeftRadius,c.paddingTop,c.backdropFilter||c.webkitBackdropFilter,c.display].join('|');};
   return {topIsTrack:top.classList.contains('mg-subnav-track'),sameLook:!study||look(top)===look(study)};})())`));
  assert.ok(community.topIsTrack&&community.sameLook,'社区 tabs are the shared capsule: '+JSON.stringify(community));
+ assert.equal(await ev("document.querySelectorAll('.leaderboard-page .lb-mychip,.leaderboard-page [data-lb-me]').length"),0,'no 我的主页 / 注册 · 登录 chip: the top bar has 个人主页');
+
+ /* 交流 signed out: the note sits in the row of 我的帖子 / 发帖, and both buttons lead to the sign-in instead of a standing chip */
+ await ev("document.querySelector('[data-lb-tab=\"forum\"]').click()");
+ await until("!!document.querySelector('.forum-subrow-end [data-forum-mine]')",'the 交流 row');
+ const row=JSON.parse(await ev(`JSON.stringify((()=>{const n=document.querySelector('.forum-subrow-end .forum-sub-note'),m=document.querySelector('[data-forum-mine]');return {note:n?.textContent.trim()||'',sameRow:!!n&&Math.abs(n.getBoundingClientRect().top+n.getBoundingClientRect().height/2-(m.getBoundingClientRect().top+m.getBoundingClientRect().height/2))<8,heading:[...document.querySelectorAll('.lb-body h2')].map(h=>h.textContent.trim())};})())`));
+ assert.ok(row.note&&row.sameRow,'the 交流 note is on the row of the buttons: '+JSON.stringify(row));
+ assert.ok(!row.heading.some(h=>/^交流/.test(h)),'no 交流 heading under the 交流 tab: '+JSON.stringify(row));
+ await ev("document.querySelector('[data-forum-mine]').click()");
+ await until("!!document.querySelector('.lb-body [data-forum-login] input')",'我的帖子 signed out opens the sign-in');
+ await ev("document.querySelector('[data-forum-new]').click()");
+ await until("!!document.querySelector('.lb-body .forum-form [data-forum-login] input')",'发帖 signed out opens the sign-in');
 });
 
 test('every tab row and segmented switch in 学习 and 社区 uses the shared component',()=>{

@@ -151,11 +151,10 @@ export function growthHTML(g,{locale='zh',esc=plain,datetime=null}={}){
  const max=Math.max(1,...(g.days||[]).map(d=>d.xp));
  const when=at=>datetime?datetime(at*1000):new Date(at*1000).toLocaleDateString();
  const rules=g.rules?t.rows(g.rules):[];
- const meter=summary&&!g.locked&&g.need>0?`<div class="xp-growth-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${g.need}" aria-valuenow="${Math.min(g.into||0,g.need)}" aria-label="${esc(summary)}"><i style="--p:${Math.min(100,(g.into||0)/g.need*100).toFixed(1)}%"></i></div>`:'';
- return `<section class="xp-growth"><header class="xp-growth-head"><h2>${esc(t.title)}</h2>${summary?`<p>${esc(summary)}</p>`:''}${meter}<p>${esc(t.lead)}</p></header>
+ return `<section class="xp-growth"><header class="xp-growth-head" aria-label="${esc(t.title)}">${summary?`<p>${esc(summary)}</p>`:''}<p>${esc(t.lead)}</p></header>
 <div class="xp-growth-grid"><section class="xp-card"><h3>${esc(t.today)} <b>+${f.format(g.today||0)}</b></h3>${list(g.todayRows||[])}</section>
 <section class="xp-card"><h3>${esc(t.week)} <b>+${f.format((g.weekRows||[]).reduce((n,r)=>n+r.n,0))}</b></h3>${list(g.weekRows||[])}</section>
-<section class="xp-card xp-days"><h3>${esc(t.days)}</h3><div class="xp-spark" role="img" aria-label="${esc(t.days)}">${(g.days||[]).map(d=>`<i style="--h:${(d.xp/max*100).toFixed(1)}%" title="${esc(d.day)} · +${f.format(d.xp)}"></i>`).join('')}</div></section>
+<section class="xp-card xp-days"><h3>${esc(t.days)}</h3><div class="xp-spark" role="img" aria-label="${esc(t.days)}">${(g.days||[]).map(d=>`<span class="xp-day" title="${esc(d.day)} · +${f.format(d.xp)}"><b>${d.xp?f.format(d.xp):''}</b><i style="--h:${(d.xp/max*100).toFixed(1)}%"></i><small>${esc(String(d.day).split('-').slice(-2).map(Number).join('/'))}</small></span>`).join('')}</div></section>
 <section class="xp-card"><h3>${esc(t.ups)}</h3>${(g.levelUps||[]).length?`<ol class="xp-ups">${g.levelUps.map(u=>`<li><b>Lv.${u.level}</b><span>${esc(rankTitle(u.level,l,SCHOOLS[g.element]?g.element:''))}</span><small>${esc(when(u.at))}</small></li>`).join('')}</ol>`:`<p class="xp-none">${esc(t.noUps)}</p>`}</section></div>
 <section class="xp-card xp-how"><h3>${esc(t.how)}</h3><table><thead><tr><th></th><th>${esc(locale==='en'?'XP':w0(l))}</th><th>${esc(t.per)}</th></tr></thead><tbody>${rules.map(([a,b,c])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td><td>${esc(c==='once'?t.once:typeof c==='number'?f.format(c):c)}</td></tr>`).join('')}</tbody></table></section></section>`;
 }

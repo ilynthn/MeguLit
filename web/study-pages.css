@@ -93,10 +93,14 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .ri-top-count{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.04em!important}
 & #learning-content .ri-top-count b{color:var(--mgc-ink)!important;font:600 30px/40px var(--g-serif,var(--mgc-serif))!important;font-variant-numeric:tabular-nums;margin-right:4px!important}
 & #learning-content .ri-actions{display:flex!important;align-items:center;gap:8px!important;opacity:1!important}
-& #learning-content .ri-stage-bars{height:144px!important;gap:4px!important;padding-bottom:24px!important}
-& #learning-content .ri-stage-bars i{border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important}
-& #learning-content .ri-stage-bars i:first-child{background:var(--mgc-red)!important}
-& #learning-content .ri-stage-bars small{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.04em!important}
+/* the week's most-met words: count over each bar, the word under it, a caption saying what the chart is */
+& #learning-content .ri-stage-bars{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;gap:8px!important;height:auto!important;padding:0 0 28px!important}
+& #learning-content .ri-stage-bar{display:grid;grid-template-rows:20px 128px 20px;justify-items:center;align-items:end;min-width:0}
+& #learning-content .ri-stage-bar>b{color:var(--mgc-ink)!important;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
+& #learning-content .ri-stage-bar>i{width:100%;height:var(--h);border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important}
+& #learning-content .ri-stage-bar:first-child>i{background:var(--mgc-red)!important}
+& #learning-content .ri-stage-bar>small{position:static!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--g-serif,var(--mgc-serif))!important;letter-spacing:0!important}
+& #learning-content .ri-stage-bars>.ri-stage-cap{position:absolute!important;left:0;bottom:0;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important}
 /* the two lists: equal columns, each a card with a heading pair; the work picker is a small field at the heading's right */
 & #learning-content .ri-pair{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:24px!important;align-items:start;margin:0 0 24px!important}
 & #learning-content .ri-panel+.ri-panel,& #learning-content .ri-pair+.ri-panel,& #learning-content .ri-panel+.ri-pair{margin-top:24px!important}
@@ -166,16 +170,17 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .xp-ups li span{color:var(--mgc-ink)!important}
 & #learning-content .xp-ups li small{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-body) var(--mgc-ui)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
 & #learning-content .xp-none{color:var(--mgc-ink-2)!important;font-size:var(--fs-body)!important}
-& #learning-content .xp-days .xp-spark{flex:1 1 auto;height:auto!important;min-height:96px;max-height:160px;gap:4px!important;align-items:flex-end}
+/* 最近两周: the value over each bar and the date under it, like 词典's 近两周查词 */
+& #learning-content .xp-days .xp-spark{display:grid!important;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px!important;height:auto!important;align-items:end}
+& #learning-content .xp-day{display:grid;grid-template-rows:20px 96px 20px;justify-items:center;align-items:end;min-width:0}
+& #learning-content .xp-day>b{color:var(--mgc-ink)!important;font:600 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;font-variant-numeric:tabular-nums}
+& #learning-content .xp-day>i{width:100%;height:max(2px,var(--h))}
+& #learning-content .xp-day>small{color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
 & #learning-content .xp-how{padding:24px!important}
 & #learning-content .xp-how table{width:100%;border-collapse:collapse}
 & #learning-content .xp-how :is(th,td){padding:8px 12px!important;border:0!important;border-top:1px solid var(--sp-row-line)!important;background:none!important;color:var(--mgc-ink)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;text-align:left;vertical-align:baseline}
 & #learning-content .xp-how thead th{border-top:0!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
 & #learning-content .xp-how tbody th{font-weight:600!important;white-space:nowrap}
-
-/* 成长 header: the level as a progress bar, like a course or an achievement page (Duolingo, Steam achievements) */
-& #learning-content .xp-growth-meter{position:relative;width:min(560px,100%);height:8px;margin:8px 0 12px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 10%,transparent);overflow:hidden}
-& #learning-content .xp-growth-meter>i{position:absolute;inset:0 auto 0 0;width:var(--p,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 70%,transparent),var(--mgc-gold));box-shadow:0 0 12px color-mix(in srgb,var(--mgc-gold) 45%,transparent)}
 
 /* ================= 社区 ================= */
 /* the two rows of tabs sit 12 apart, like 学习's, and the page's own buttons line up with the lower row */
@@ -203,6 +208,9 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & .leaderboard-page .lb-tile{padding:16px 24px!important}
 & .leaderboard-page .lb-tile :is(small,span,p){color:var(--mgc-ink-2)!important}
 /* 交流: no frame around the list; each post is its own card, 8 apart */
+/* the 交流 note: one quiet line left of 我的帖子 / 发帖, no row of its own */
+& .leaderboard-page .forum-sub-note{min-width:0;margin-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& .leaderboard-page .forum-subrow-end{min-width:0}
 & .leaderboard-page .forum-list{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 & .leaderboard-page .forum-list .lb-card-head{margin:0 0 16px!important}
 & .leaderboard-page .forum-rows{display:grid;gap:8px;margin:0!important;padding:0!important;list-style:none}

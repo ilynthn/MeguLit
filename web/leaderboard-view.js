@@ -189,7 +189,7 @@ function joinHTML(data,w,esc){
    1. top row: the 阅读榜 / 每周热词 / 关注 switch, and on the right 我的名次 (only on 阅读榜; the row keeps its height)
    2. sub row: 阅读榜 = metric tabs + period, 每周热词 = category + past weeks, 关注 = a caption
    The body below fades in. */
-function topRow(w,tab,chip=''){return `<div class="lb-toprow mg-subnav">${segmented('tab',['board','hot',...CHART_BOARDS,'follow','forum'],tab,w)}<div class="lb-toprow-end">${chip}</div></div>`;}
+function topRow(w,tab){return `<div class="lb-toprow mg-subnav">${segmented('tab',['board','hot',...CHART_BOARDS,'follow','forum'],tab,w)}</div>`;}
 function subRow(inner){return `<div class="lb-subrow mg-subnav is-minor">${inner}</div>`;}
 function hotControls(hot,w,esc){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><span>${w.pastWeeks}</span><select data-lb-week>${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(fill(w.weekOf,{week:k}))}</option>`).join('')}</select></label>`:'';return `${segmented('category',CATS,view.category,w)}${picker}`;}
 function boardControls(w){return `${underline('metric',METRICS,view.metric,w)}${segmented('period',PERIODS,view.period,w)}`;}
@@ -199,27 +199,21 @@ let stageCover='';
 const stage=()=>`<div class="dtv-bg lb-backdrop" aria-hidden="true" style="--dtv-cover:${stageCover?`url(&quot;${stageCover}&quot;)`:'none'}"><i class="dtv-glyph">読</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`;
 function page(top,sub,body){return `${stage()}<div class="leaderboard-page">${top}${subRow(sub)}<div class="lb-body">${body}</div></div>`;}
 /* E388 your own avatar is the way to change it: click → pick → crop window → upload. */
-/* E404 the 我的主页 chip, on every tab: your picture and name (or 注册 / 登录 when signed out); on 阅读榜 with a rank it
-   also shows the rank and value. The whole chip opens the 个人主页 panel. Same two-line height in every state. */
-function myChip(data,w,locale,esc){
- const me=view.tab==='board'||data.tab==='board'?data.board?.me:null,ranked=!!(data.joined&&me&&data.tab!=='hot'&&data.tab!=='follow');
- const metric=view.metric==='games'?'characters':view.metric,self={name:data.name||'?',avatar:data.self?.avatar||null};
- const line=ranked?esc(data.name||w.myPage):data.joined||data.account?esc(data.name||w.myPage):w.signIn;
- return `<button type="button" class="lb-mychip" data-lb-me aria-label="${esc(w.myPage)}">${avatarHTML(self,data.avatars||{},esc)}<div><small>${w.myPage}</small><strong>${line}</strong></div>${ranked?`<span class="lb-mychip-value">${esc(formatValue(metric,me.value,locale))}</span>`:''}</button>`;
-}
+/* 2026-12-16 (owner: the top bar already has 个人主页): no 我的主页 / 注册 · 登录 chip on the community tabs; signing in
+   happens where it is needed (发帖, 我的帖子), and no card repeats the name of the tab it sits under. */
 export function leaderboardHTML(data,locale,esc){
  const w=words(locale);
  /* 作品榜: own sub row (the source switch) and body; no account needed */
  if(CHART_BOARDS.includes(view.tab)){const board=view.tab,source=view.sources[board];return page(topRow(w,board),sourceSwitch(board,source,esc),data?chartsHTML({...data,board,source},locale,esc):'<div class="lb-loading"><span class="spinner"></span></div>');}
  /* E393/E402 loading: the same rows as the tab being loaded, with a spinner in the body */
  if(!data){const tab=view.tab||'board';return page(topRow(w,tab),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
- if(!data.configured)return page(topRow(w,'board',myChip(data,w,locale,esc)),segmented('period',PERIODS,view.period,w),`<section class="lb-card leaderboard-notice"><h2 class="lb-h2">${w.notReady}</h2><p class="lb-note">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
+ if(!data.configured)return page(topRow(w,'board'),segmented('period',PERIODS,view.period,w),`<section class="lb-card leaderboard-notice"><h2 class="lb-h2">${w.notReady}</h2><p class="lb-note">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
  const tab=['hot','follow'].includes(data.tab)?data.tab:'board';
  /* E397 关注: people you follow, then 同好 */
- if(tab==='follow')return page(topRow(w,tab,myChip(data,w,locale,esc)),`<p class="lb-subrow-caption">${w.followSub}</p>`,socialHTML(data.social,locale,esc,avatarHTML));
- if(tab==='hot')return page(topRow(w,tab,myChip(data,w,locale,esc)),hotControls(data.hot,w,esc),`<section class="lb-card leaderboard-hot"><div class="lb-card-head"><h2 class="lb-h2">${w.hot} <span>· ${w[view.category]}</span></h2></div>${hotHTML(data.hot,w,locale,esc)}</section>`);
- const body=data.joined?`<section class="lb-card leaderboard-board"><div class="lb-card-head"><h2 class="lb-h2">${w[view.metric]} <span>· ${view.metric==='games'?w.all:w[view.period]}</span></h2><div class="lb-card-head-end"><small>${esc(fill(w.joinedAs,{name:data.name}))}</small><button type="button" class="primary lb-profile-go" data-lb-profile>${w.editProfile}</button></div></div>${boardHTML(data,w,locale,esc)}</section>`:joinHTML(data,w,esc);
- return page(topRow(w,tab,myChip(data,w,locale,esc)),boardControls(w),body+localHTML(data,w,locale,esc));
+ if(tab==='follow')return page(topRow(w,tab),`<p class="lb-subrow-caption">${w.followSub}</p>`,socialHTML(data.social,locale,esc,avatarHTML));
+ if(tab==='hot')return page(topRow(w,tab),hotControls(data.hot,w,esc),`<section class="lb-card leaderboard-hot">${hotHTML(data.hot,w,locale,esc)}</section>`);
+ const body=data.joined?`<section class="lb-card leaderboard-board"><div class="lb-card-head"><div class="lb-card-head-end"><small>${esc(fill(w.joinedAs,{name:data.name}))}</small><button type="button" class="primary lb-profile-go" data-lb-profile>${w.editProfile}</button></div></div>${boardHTML(data,w,locale,esc)}</section>`:joinHTML(data,w,esc);
+ return page(topRow(w,tab),boardControls(w),body+localHTML(data,w,locale,esc));
 }
 /* Mounts the page into main; isCurrent() guards against a late reply after the user moved on. */
 /* 2026-11-12 (user video: every switch of 阅读榜 / 每周热词 / 关注 / 交流 and of the metric tabs waited about a second and
@@ -253,8 +247,6 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   if(!topOld||!topNew||!subOld||!subNew||!bodyOld||!bodyNew)return false;
   if(bg&&oldBg&&bg.getAttribute('style')!==oldBg.getAttribute('style'))oldBg.replaceWith(bg);
   topNew.querySelectorAll('[aria-pressed]').forEach(nb=>{const k=[...nb.attributes].find(a=>a.name.startsWith('data-lb-'));const ob=k&&topOld.querySelector(`[${k.name}="${CSS.escape(k.value)}"]`);if(ob)ob.setAttribute('aria-pressed',nb.getAttribute('aria-pressed'));});
-  const endOld=topOld.querySelector('.lb-toprow-end'),endNew=topNew.querySelector('.lb-toprow-end');
-  if(endOld&&endNew&&endNew.innerHTML.trim()&&endOld.innerHTML!==endNew.innerHTML)endOld.replaceWith(endNew);
   if(subOld.innerHTML!==subNew.innerHTML)subOld.replaceWith(subNew);
   if(bodyOld.innerHTML===bodyNew.innerHTML)return true;
   if(calm()){bodyOld.replaceWith(bodyNew);return true;}
@@ -284,7 +276,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   const next=()=>{const v=queue.shift();if(!v||token!==prefetching||!isCurrent())return;load(v).then(d=>{if(!cache.has(keyOf(v)))cache.set(keyOf(v),JSON.stringify(d));}).catch(()=>{}).finally(()=>setTimeout(next,120));};
   setTimeout(next,300);setTimeout(next,450);};
  /* #117 交流 owns the sub row and body; the top row (and its switch) stay the same */
- const forum=async()=>{const w2=words(locale),html=page(topRow(w2,'forum',last?myChip(last,w2,locale,esc):''),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
+ const forum=async()=>{const w2=words(locale),html=page(topRow(w2,'forum'),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
   await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
    bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
  const render=async(action='leaderboard_view',extra={})=>{
