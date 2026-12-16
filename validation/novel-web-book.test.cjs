@@ -82,6 +82,7 @@ const api = async (action, args) => {
       return { only: 'ja', ja: { url: 'https://example.invalid/ja' }, zh: null, volumePictures: [],
         align: { rows: ja, stats: { ja: ja.length, zh: 0, ok: 0, weak: 0, missing: ja.length, extra: 0, merged: 0, truncated: 0 } } };
     }
+    if (window.alignFailed) return { error: 'WEBNOVEL_ALIGN_TIMEOUT', side: 'align' };
     if (args.chapter === '2' && args.zhChapter === '103') rows.find(row => row.state === 'missing').ja.text = '別の版で補う一文。';
     /* 第二话：一张时有时无的图（第一次取失败） */
     if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.com/test/flaky.png', side: 'zh' });
@@ -115,6 +116,7 @@ const api = async (action, args) => {
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
     if (window.apiMissing) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
+    if (window.refuseSecond && calls.filter(([action]) => action === 'novel_translate').length > 1) throw Error('NOVEL_TRANSLATION_FAILED_BALANCE');
     if (window.apiRefused) throw Error(window.apiRefused);
     return { texts: args.items.map(({ text }) => {
       if (text === '別の版で補う一文。') return '新配对的句子。';
@@ -1802,6 +1804,21 @@ test('阅读设置（Aa）一级直接调正文、注音、译文：字体和大
 
 /* 2026-12-08 店主录屏：选「中文」只显示中文时，中文还是小号灰色的译文样子；选「中日」时日文还是大号、中文还是小号。
    应该是：排在前面的语言是正文（「排版」里的字号、正文颜色），后面的小一号、颜色淡一点。用第三话（哔哩汉化完美对齐）看。 */
+test('热修：配对章对齐失败后日文和注音仍可配上已配置的 API 译文', { skip: !edgeInstalled, timeout: 60000 }, async () => {
+  await withReader('alignment-error', async ({ ev }) => {
+    await ev('window.alignFailed = true; mount(0)');
+    assert.ok(await ev("book().pagesText().join('').includes('推开门后')"), '默认日中对照需显示译文');
+  });
+});
+
+test('热修：预取下一批被拒时仍显示本页已拿到的 API 译文', { skip: !edgeInstalled, timeout: 60000 }, async () => {
+  await withReader('partial-api', async ({ ev }) => {
+    await ev('window.refuseSecond = true; mount(0)');
+    await waitFor(() => ev("!!document.querySelector('.nwb .nw-api-notice')"), '未出现余额提示');
+    assert.ok(await ev("book().pagesText().join('').includes('推开门后')"), '已译段落不能消失');
+  });
+});
+
 test('语言显示：只看中文时中文是正文字号和颜色；中日是中文为主、日文为副；日中反过来', { skip: !edgeInstalled && 'Edge not installed', timeout: 120000 }, async () => {
   await withReader('lang', async ({ browser, ev }) => {
     const shot = shotOf(browser, ev);

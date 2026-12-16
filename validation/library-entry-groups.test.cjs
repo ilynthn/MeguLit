@@ -70,6 +70,26 @@ test('同一 Steam 安装和两个扫描入口按 11/1/0 次会话选代表，�
   assert.deepEqual(model, copy);
 });
 
+test('热修：同一程序的日文恢复记录、原文来源和重新扫描只显示一次，另一个版本保留版本名', async t => {
+  const { db, temp, add, rows, snapshot } = fixture(t);
+  const file = path.join(temp, '[031226] Sample', 'sample.exe');
+  const library = { dir: path.dirname(file), vndbId: 'v900001', release_date: '2003-12-26' };
+  add('played', { ...library, source: 'steam', appid: '81', localeMode: 'japanese', contentLanguage: 'ja', originalExecutableVerified: true }, { file, sessions: 3 });
+  add('original', { ...library, originalFor: 'played', missing: true }, { file });
+  add('rescan', library, { file });
+  add('hd', { ...library, edition: 'HD' }, { file: path.join(temp, 'HD', 'sample.exe') });
+  db.exec("INSERT INTO series(id,name,source,created_at,updated_at) VALUES('s','Sample','automatic',1,1)");
+  const assign = db.prepare("INSERT INTO series_memberships(game_id,series_id,edition,custom_order,source) VALUES(?,'s',?,1,'automatic')");
+  assign.run('played', 'Steam版 · 2003'); assign.run('rescan', '2003'); assign.run('hd', 'HD');
+  const before = snapshot();
+  const { projectLibraryEntries } = await import('../web/library-entry-groups.js');
+  const view = projectLibraryEntries({ games: rows(), collections: require('../services/series.cjs').snapshot(db, temp) });
+  assert.deepEqual(view.model.games.map(g => g.id).sort(), ['hd', 'played']);
+  assert.deepEqual(view.memberIds('played').sort(), ['original', 'played', 'rescan']);
+  assert.deepEqual(view.model.games.map(g => g.title).sort(), ['Sample · HD', 'Sample · Steam版 · 2003']);
+  assert.deepEqual(snapshot(), before);
+});
+
 test('同名不同安装、版本、参数顺序、脚本、目标、Steam 启动方式和单项设置仍各自可选，入口键不含路径或参数', async t => {
   const { temp, exe, add, rows } = fixture(t);
   add('base');
