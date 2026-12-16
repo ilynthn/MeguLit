@@ -47,7 +47,21 @@ async function open(browser) {
   });
   return page;
 }
-const shownNow = page => page.evaluate(() => window.__megulitChinese.hookReaderStatus().typing?.shown ?? -1);
+// Read the starting count before a frame can reveal the first character.
+// A second Playwright call may already be one or more frames late.
+function startCount(page, first, second, {clear = false, wait = 500} = {}) {
+  return page.evaluate(async ({first, second, clear, wait}) => {
+    const b = window.__megulitChinese;
+    b.galStatus({ hookActive: true, ...first, hookSequence: 1 });
+    await window.__wait(wait);
+    if (clear) {
+      b.galStatus({ dialogVisible: false, reason: 'window' });
+      b.galStatus({ dialogVisible: true });
+    }
+    b.galStatus({ hookActive: true, ...second, hookSequence: 2 });
+    return b.hookReaderStatus().typing?.shown ?? -1;
+  }, {first, second, clear, wait});
+}
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -92,23 +106,18 @@ const shownNow = page => page.evaluate(() => window.__megulitChinese.hookReaderS
     await page.close();
     /* not growth: the box cleared in between */
     page = await open(browser);
-    await page.evaluate(async S => { const b = window.__megulitChinese; b.galStatus({ hookActive: true, hookSource: S[0], hookSequence: 1 }); await window.__wait(500); b.galStatus({ dialogVisible: false, reason: 'window' }); b.galStatus({ dialogVisible: true }); b.galStatus({ hookActive: true, hookSource: S[1], hookSequence: 2 }); }, STAGES);
-    assert.strictEqual(await shownNow(page), 0, 'box cleared in between: a new line, typed from the start');
+    assert.strictEqual(await startCount(page, {hookSource:STAGES[0]}, {hookSource:STAGES[1]}, {clear:true}),
+      0, 'box cleared in between: a new line, typed from the start');
     await page.close();
     /* not growth: another speaker */
     page = await open(browser);
-    await page.evaluate(async ([first, second]) => {
-      const b = window.__megulitChinese;
-      b.galStatus({ hookActive: true, ...first, hookSequence: 1 });
-      await window.__wait(500);
-      b.galStatus({ hookActive: true, ...second, hookSequence: 2 });
-    }, [captured('【皆守】' + STAGES[0]), captured('【由岐】' + STAGES[1])]);
-    assert.strictEqual(await shownNow(page), 0, 'another speaker: a new line, typed from the start');
+    assert.strictEqual(await startCount(page, captured('【皆守】' + STAGES[0]), captured('【由岐】' + STAGES[1])),
+      0, 'another speaker: a new line, typed from the start');
     await page.close();
     /* not growth: the line on screen was finished */
     page = await open(browser);
-    await page.evaluate(async () => { const b = window.__megulitChinese; b.galStatus({ hookActive: true, hookSource: '「そうか」', hookSequence: 1 }); await window.__wait(400); b.galStatus({ hookActive: true, hookSource: '「そうか」と彼は言った。', hookSequence: 2 }); });
-    assert.strictEqual(await shownNow(page), 0, 'a finished line followed by one that starts with it: a new line');
+    assert.strictEqual(await startCount(page, {hookSource:'「そうか」'}, {hookSource:'「そうか」と彼は言った。'}, {wait:400}),
+      0, 'a finished line followed by one that starts with it: a new line');
     await page.close();
     console.log('ok typewriter-growing');
   } finally { await browser.close(); }
