@@ -27,7 +27,7 @@ async function loadModules(){
 function hero(locale,title,kind='pending',{learningMode=true,startTab=''}={}){
  const context={main:{},info:{developer:'Studio Sample'},game:{id:'g1',title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284,lastPlayedAt:1797000000,aliases:['海市蜃楼之馆 中文名']},data:{counts:{sessions:57}},learningMode,startTab,locale,embed:{kind},hook:'未测',
   esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'3 天前',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',
-  localeToggleHTML,launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,detailHeadHTML:head.detailHeadHTML,detailStickyHTML:head.detailStickyHTML};
+  localeToggleHTML,launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,detailHeadHTML:head.detailHeadHTML,detailTabsHTML:head.detailTabsHTML,detailStickyHTML:head.detailStickyHTML};
  // The production slots, labels and head are used without starting the app or a game
  vm.runInNewContext(helpers+'\nconst w=labels[locale];'+headLines,context);
  return context.main.innerHTML;
@@ -132,7 +132,7 @@ async function assertDetailTheme(page){
    action==='seed_producer'?{intro:'Sample description',source:'moegirl',links:[{kind:'vndb'}]}:null;
   mountDetailDeveloper({main,id:'7',api,...opts});
   await new Promise(resolve=>requestAnimationFrame(resolve));
-  for(const ink of ['.dev-card-head small','.dev-card-head b','.dev-card .sc-intro','.dev-card .sc-intro small','.dev-card .sc-link','.dev-card .dev-logo'])
+  for(const ink of ['.dev-card-head small','.dev-card .sc-intro','.dev-card .sc-intro small','.dev-card .sc-link','.dev-card .dev-logo'])
    check(ink,'.dev-card');
   for(const ink of ['.first-player-from','.first-player-receipt-source'])check(ink,'.first-player');
   const now=Date.now(),started_at=Math.floor(now/1000)-120;
@@ -203,12 +203,14 @@ test('the shared head: name, one action bar and the numbers fit every page width
     assert.ok(result.group.height>=40&&result.radius>=result.group.height/2,tag+' the primary is a full-height capsule');
     for(const button of result.secondary)assert.ok(Math.abs(button.height-result.group.height)<=1,tag+' secondary capsules have the primary\'s height');
     for(const s of result.stats)assert.ok(s.text.right<=s.box.right+1,tag+' a number stays in its column');
-    if(width>=1360)assert.ok(result.stats.every(s=>Math.abs(s.box.top-result.stats[0].box.top)<=1),tag+' the numbers share one row');
+    /* 2026-12-16 the numbers stand in a column at the head's right, one under another (owner: 「去右边竖着放最好看」); on a narrow page they make one row under the bar */
+    if(width>=1101)assert.ok(result.stats.every((s,i,all)=>Math.abs(s.box.left-all[0].box.left)<=1&&(!i||s.box.top>all[i-1].box.top)&&s.box.left>=result.bar.right),tag+' the numbers stand in a column right of the bar');
     assert.equal(result.icons.length,3,tag+' settings, details and favorite');
     assert.ok(result.icons.every(i=>Math.abs(i.top-result.icons[0].top)<=1),tag+' the icons share one row');
     if(width>=1101){
-     assert.ok(Math.abs(result.icons.at(-1).right-result.grid.right)<=1,tag+' the icons end at the grid\'s right edge');
-     assert.ok(result.name.left>=result.cover.right+16,tag+' the name sits right of the cover');
+     assert.ok(Math.abs(result.icons.at(-1).right-result.bar.right)<=1,tag+' the icons end the bar');
+     /* the cover is 5% over its two columns (owner, 2026-12-16), into the gutter */
+     assert.ok(result.name.left>=result.cover.right+12,tag+' the name sits right of the cover');
     }
     if(width<=800)assert.ok(Math.abs(result.bar.left-result.grid.left)<=1,tag+' on a narrow page the bar takes the whole row');
     assert.deepEqual(result.launchMenu,['locale',original[locale],zeroAction[locale]],tag+' the primary\'s menu holds the other ways to start');

@@ -28,7 +28,11 @@
 .main .detail-tabs>button[aria-selected="true"]::after{transform:scaleX(1)}
 
 /* overview: reading column + archive aside */
-.detail-overview{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,22vw,300px);gap:clamp(28px,4vw,56px);align-items:start}
+/* 2026-12-16 on the head's own grid (detail-head.css: 12 columns, 24px gutters): the reading column takes nine, the aside three,
+   so the aside stands right under the head's numbers and the page reads as one grid, as Steam's and GOG's pages do */
+.detail-overview{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px;align-items:start}
+.detail-overview>.detail-main{grid-column:1/span 9}
+.detail-overview>.detail-aside{grid-column:10/-1}
 .detail-main{min-width:0}
 .detail-main>.panel:first-child{border-top:0!important}
 .synopsis-panel .section-header{flex-wrap:wrap}
@@ -59,6 +63,7 @@
 
 @media(max-width:1000px){
  .detail-overview{grid-template-columns:minmax(0,1fr)}
+ .detail-overview>:is(.detail-main,.detail-aside){grid-column:1/-1}
  .detail-aside{position:static;padding-top:0}
  .main .detail-statistics{grid-template-columns:repeat(2,minmax(0,max-content));row-gap:14px!important}
 }
