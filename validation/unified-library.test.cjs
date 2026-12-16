@@ -72,7 +72,7 @@ async function openLibrary(t) {
   }
   const service = startService(root), real = service.call;
   service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
-    : request?.action === 'novel_detail' ? Promise.resolve({book:{...BOOKS[0],languages:'ja'},chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
+    : request?.action === 'novel_detail' ? Promise.resolve({book:{...BOOKS[0],title:BOOKS[0].title+' 第1巻',languages:'ja'},chapters:[{idx:0,title:'序章'}],progress:BOOKS[0].progress})
     : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
     /* 主框的在线搜索（search-all.js）由测试代答，不联网：SearchGal 回一个站，已接入的下载站没有结果 */
     : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
@@ -188,11 +188,10 @@ test('库里从游戏切换到书和返回时，左栏常驻，操作行与资�
   await check('book');
   assert.deepEqual(await edge.evaluate(`(()=>{
     const head=document.querySelector('.lm-detail .dh-title');
-    const volume=document.createElement('span');volume.className='dh-volume';head.prepend(volume);
-    const author=document.createElement('span');author.className='dh-sub';head.append(author);
-    return [getComputedStyle(volume,'::after').content,getComputedStyle(author,'::before').content,
+    const volume=head.querySelector('.dh-volume'),author=head.querySelector('.dh-sub');
+    return [volume.textContent,getComputedStyle(author.querySelector('.nv-detail-author')).color===getComputedStyle(author).color,getComputedStyle(volume,'::after').content,getComputedStyle(author,'::before').content,
       getComputedStyle(document.querySelector('.dh-landscape'),'::after').backgroundImage.includes('90deg')];
-  })()`),['none','none',false],'自排书名左侧没有渐隐，卷号和作者没有装饰横线');
+  })()`),['第1巻',true,'none','none',false],'自排书名左侧没有渐隐，卷号和作者没有装饰横线');
   await click('[data-nav-step="-1"]');
   await check('game');
   await click('[data-nav-step="1"]');

@@ -579,6 +579,7 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail .detail-overv
   & .dh-title .dh-name-sub { font-size:clamp(17px,2cqi,22px); line-height:1.5; letter-spacing:.1em; margin-top:8px; }
   & .dh-title .dh-volume { display:flex; gap:12px; align-items:center; color:#f2cf96; font:600 17px/24px var(--nav-sans); margin-bottom:12px; letter-spacing:.12em; }
   & .dh-title .dh-sub { display:flex; align-items:center; gap:12px; color:#f4e7da; font-size:14px; line-height:20px; margin-top:16px; letter-spacing:.12em; }
+  & .dh-title .dh-sub .nv-detail-author { margin:0; font:inherit; font-weight:600; color:inherit!important; }
   & .dh-sub:empty { display:none; }
   & .dh-book-mark { display:block; width:100%; max-width:40cqi; max-height:16cqi; object-fit:contain; object-position:left center; filter:drop-shadow(0 2px 8px #08060bb3); }
 }
@@ -588,7 +589,7 @@ html:not(#u):not(#v):not(#w) body .main .lm-detail [data-dh-kind="book"] .dh-tit
 /* Keep both edges of the art intact. Only the lower edge meets the action bar. */
 .lm-detail .dh-grid:not(.dh-branded) > .dh-title {
   & :is(.dh-name,.dh-volume,.dh-sub,.dh-name-sub) {
-    text-shadow:0 1px 3px #09070bf0,0 2px 12px #09070bd9;
+    text-shadow:0 1px 2px #09070b,0 0 4px #09070be0,0 2px 12px #09070bd9;
   }
 }
 .lm-detail .dh-grid.dh-light-art:not(.dh-branded) > .dh-title {
