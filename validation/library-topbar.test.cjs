@@ -58,7 +58,58 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId).sort().join()";
   const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
 
-  assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,history:历史,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库');
+  assert.equal(await edge.evaluate(tabs), 'home:首页,library:作品库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：书架标签收进作品库，历史挪到第一行');
+  /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」只在应用菜单里 */
+  const utilRow = "[document.querySelector('.titlebar-end .brand-menu'),...document.querySelectorAll('.top-tabs-util .top-tab:not(.dl-entry)')].filter(b=>b&&b.offsetParent).map(b=>b.textContent.trim()).join()";
+  assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,帮助,教程,工具,设置', '第一行：图标 + MeguLit，历史、帮助、教程、工具、设置');
+  await edge.evaluate("document.querySelector('.brand-menu').click();1");
+  await until("document.querySelectorAll('.brand-menu-list .lm-menu-item').length", '应用菜单');
+  assert.equal(await edge.evaluate("[...document.querySelectorAll('.brand-menu-list > *')].map(e=>e.tagName==='HR'?'|':e.textContent).join()"),
+    '个人主页,账号与登录…,|,检查更新…,数据与备份…,|,设置,关于 MeguLit,|,最小化,退出 MeguLit', '应用菜单按 Steam 的分组');
+  assert.equal(await edge.evaluate("document.querySelector('.brand-menu').getAttribute('aria-expanded')"), 'true');
+  await edge.evaluate("document.querySelector('.brand-menu-list [data-menu=about]').click();1");
+  await until("window.__megulitRoute().route==='about'", '菜单里的关于打开关于页');
+  assert.equal(await edge.evaluate("document.querySelector('.brand-menu').getAttribute('aria-expanded')"), 'false', '选完菜单关掉');
+  await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
+  await until(libraryCurrent, '回到作品库');
+  const navLayout = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),main=r('.top-tabs-main'),
+      util=r('.top-tabs-util'),logo=r('.brand-menu > i'),brand=r('.brand-menu'),first=r('.top-tabs-util .top-tab'),actions=r('.window-actions'),history=r('.nav-history'),end=r('[data-route=daily]'),
+      ink=r('.tab-ink'),tab=r('.top-tab[aria-current=page]'),center=tab.x+tab.width/2;
+    return { two:util.bottom<=main.top+1 && brand.top>=0 && brand.bottom<=util.bottom+1 && brand.right<=first.left+1 && history.top>=brand.bottom-1 && history.left<=logo.left, fits:history.right<=main.left && end.right<=innerWidth &&
+      r('.top-me').right<=actions.left+1 && actions.right<=innerWidth+1, aligned:Math.abs(center-ink.x)<2 };})()`;
+  /* 学习模式开关在第一行右侧：下载之后、个人主页之前，和文字入口同一行；顶栏里每段字都只占一行（不换行、不挤掉窗口按钮） */
+  const rowOne = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),util=r('.top-tabs-util'),lm=r('.titlebar .learning-mode'),me=r('.top-me'),dl=r('.dl-entry'),actions=r('.window-actions');
+      const texts=[],walk=document.createTreeWalker(document.querySelector('.titlebar'),NodeFilter.SHOW_TEXT);
+      while(walk.nextNode()){const n=walk.currentNode;if(n.textContent.trim()&&n.parentElement.offsetParent)texts.push(n);}
+      const lines=n=>{const g=document.createRange();g.selectNodeContents(n);return new Set([...g.getClientRects()].filter(x=>x.width).map(x=>Math.round(x.top))).size;};
+      return { learning:lm.top>=util.top-1 && lm.bottom<=util.bottom+1 && lm.left>=dl.right-1 && lm.right<=me.left+1, oneLine:texts.every(n=>lines(n)===1),
+        buttons:actions.width>=96 && actions.right<=innerWidth+1 };})()`;
+  for (const width of [900,1280,1920]) {
+    await edge.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await until(`document.querySelector('.dl-entry') && innerWidth===${width}`, '窗口宽度和下载入口就绪');
+    await until(`${navLayout}.aligned && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的星芒到达当前标签');
+    assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、「图标 + MeguLit」在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
+    assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
+  }
+  /* 学习模式开关：点一下关、再点一下开；开着时字亮、小开关点金，关着时都暗下去，学习类入口（历史）跟着收起 */
+  const learning = `(()=>{const b=document.querySelector('[data-learning-mode]'),l=b.closest('.learning-mode'),s=getComputedStyle(b,'::before');
+      return {on:b.checked,label:getComputedStyle(l).color,knob:s.backgroundColor,shift:s.transform,history:!!document.querySelector('.top-tabs-util [data-route=history]').offsetParent};})()`;
+  await edge.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+  await until(`${learning}.on`, '学习模式默认开着');
+  const on = await edge.evaluate(learning);
+  assert.equal(on.history, true);
+  await edge.evaluate("document.querySelector('[data-learning-mode]').click();1");
+  await until(`!${learning}.on && !document.querySelector('[data-learning-mode]').hasAttribute('aria-busy')`, '关掉学习模式');
+  const off = await edge.evaluate(learning);
+  assert.notEqual(off.label, on.label, '关着时字的颜色和开着不同');
+  assert.notEqual(off.knob, on.knob, '关着时小开关的点不再是金色');
+  assert.notEqual(off.shift, on.shift, '小开关的点回到左边');
+  assert.equal(off.history, false, '关掉学习模式后历史收起');
+  await edge.evaluate("document.querySelector('[data-learning-mode]').click();1");
+  await until(`${learning}.on && !document.querySelector('[data-learning-mode]').hasAttribute('aria-busy')`, '重新打开学习模式');
+  assert.deepEqual(await edge.evaluate(learning), on, '再打开后和原来一样');
+  await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
+  await until(libraryCurrent, '回到作品库');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');
@@ -76,7 +127,8 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   assert.equal(await edge.evaluate(libraryCurrent), true, '在书架的页面里顶栏亮作品库');
 
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');dispatchEvent(new Event('megulit:library-view'));1");
-  await until(`${tabs}==='home:首页,library:游戏库,novel:书架,history:历史,learning:学习,leaderboard:社区,daily:日报'`, '选回旧视图，两个标签都回来');
+  await until(`${tabs}==='home:首页,library:游戏库,novel:书架,history:历史,learning:学习,leaderboard:社区,daily:日报'`, '选回旧视图，两个标签都回来，历史回到主导航');
+  assert.equal((await edge.evaluate(navLayout)).two, false, '旧版仍然只有一行');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until("window.__megulitRoute().route==='novel'&&window.__megulitRoute().tab===''", '旧视图里书架标签照旧打开书架');
 });

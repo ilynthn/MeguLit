@@ -212,7 +212,7 @@ test('startup: one patch behind prompts every launch; three confirmations allow 
    if(step===0){
     for(const term of ['最低支持版本','反馈','诊断','适配探针','新游戏','修复','已知问题','The Seed'])assert.ok(panel.textContent.includes(term),term);
    }
-   if(step===1){assert.match(panel.textContent,/严重问题/);assert.match(panel.textContent,/反馈/);}
+   if(step===1){assert.match(panel.textContent,/严重问题/);assert.match(panel.textContent,/「帮助」/);}
    if(step===2)assert.equal(button('data-upd-next').textContent,'我选择本次继续使用旧版本');
    modal().click();assert.ok(panel.isConnected,'backdrop does not dismiss the confirmation');
    if(step<cancelAt)advance();
