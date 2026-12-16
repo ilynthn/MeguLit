@@ -124,7 +124,9 @@ test('every tab row and segmented switch in 学习 and 社区 uses the shared co
   ['charts-view.js',/mg-subnav-track is-minor/],['grammar.js',/gm-levels mg-subnav-track is-minor/],['statistics-grimoire.js',/stg-rs mg-subnav-track is-minor/],
   ['anki-review.js',/ah-seg mg-subnav-track is-minor/],['sentences-page.js',/mg-subnav-track is-minor/],['kana/kana.js',/kn-voice-seg mg-subnav-track is-minor/],
   ['kana/kana.js',/\.\.\/subtabs\.css/],['kana/views/index.js',/mg-subnav-track is-minor/],['kana/views/gojuon.js',/mg-subnav-track is-minor/],
-  ['kana/views/games.js',/mg-subnav-track is-minor/],['kana/views/records.js',/mg-subnav-track is-minor/],['app.js',/class="tabs subtabs mg-subnav"><div class="mg-subnav-track"/]];
+  ['kana/views/games.js',/mg-subnav-track is-minor/],['kana/views/records.js',/mg-subnav-track is-minor/],['app.js',/class="tabs subtabs mg-subnav"><div class="mg-subnav-track"/],
+  ['statistics-grimoire.js',/stg-tabs mg-subnav-track is-minor/],['anki-review.js',/anki-seg mg-subnav-track is-minor is-fill/],['anki-review.js',/anki-seg anki-seg-5 mg-subnav-track is-minor is-fill/],
+  ['anki-review.js',/hud-dock-seg mg-subnav-track is-minor is-fill/],['account-ui.js',/login-modes mg-subnav-track is-minor/]];
  for(const [file,re] of want)assert.match(W(file),re,file);
  assert.match(W('subtabs.css'),/\.mg-subnav-track/);
  assert.match(W('index.html'),/<link rel="stylesheet" href="study-pages\.css">/);

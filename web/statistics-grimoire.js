@@ -37,7 +37,7 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
  const head=(panel,title,extra='')=>`<div class="stg-head"><h2>${esc(title)}</h2>${switcher(panel)}${extra?`<span class="stg-sub">${extra}</span>`:''}</div>`;
 
  root.innerHTML=`<div class="stg">
-  <div class="stg-period"><div class="stg-tabs" role="group">${RANGES.map(r=>`<button type="button" data-global="${r}" aria-pressed="${state.global===r}">${w[r]}</button>`).join('')}</div>
+  <div class="stg-period"><div class="stg-tabs mg-subnav-track is-minor" role="group">${RANGES.map(r=>`<button type="button" data-global="${r}" aria-pressed="${state.global===r}">${w[r]}</button>`).join('')}</div>
    <div class="stg-nav"><button type="button" data-shift="-1" aria-label="${w.prev}">‹</button><b data-label></b><button type="button" data-shift="1" aria-label="${w.next}">›</button></div></div>
   <hr class="stg-rule">
   <div class="stg-keys stg-glass" data-p="keys"></div>

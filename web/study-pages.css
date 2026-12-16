@@ -16,13 +16,14 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 
 /* ================= the study card ================= */
 & #learning-content :is(.dh-col,.ri-panel,.ri-stage,.xp-card),
-& .leaderboard-page .forum-list{
+& .leaderboard-page :is(.lb-card:not(.forum-list),.forum-row,.lb-tile){
  position:relative;box-sizing:border-box;margin:0!important;padding:24px!important;
  border:1px solid var(--sp-card-line)!important;border-top:1px solid var(--sp-card-line)!important;border-radius:var(--r-card,12px)!important;
  background:var(--sp-card)!important;-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur);box-shadow:0 12px 32px -16px rgb(0 0 0 / .45)!important;clip-path:none!important
 }
 /* 学习统计 keeps its own padding and inner layout; only the glass is the study card's */
-& #learning-content .stg-glass{border:1px solid var(--sp-card-line)!important;border-radius:var(--r-card,12px)!important;background:var(--sp-card)!important;-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur)}
+& .stg{--stg-t3:var(--mgc-ink-2)}
+& :is(#learning-content,.statistics-page) .stg-glass{border:1px solid var(--sp-card-line)!important;border-radius:var(--r-card,12px)!important;background:var(--sp-card)!important;-webkit-backdrop-filter:var(--sp-card-blur);backdrop-filter:var(--sp-card-blur)}
 /* a small glass pill for row actions (收录, 已掌握, 全部生词 →) */
 & #learning-content :is(.ri-save,.ri-known,.ri-more,.dh-recent header .text-button,.moji-account .text-button){
  display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;min-height:28px!important;padding:0 12px!important;
@@ -123,7 +124,7 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .ri-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;background:transparent!important;color:var(--mgc-ink-2)!important;font:600 var(--fs-note,12px)/1 var(--mgc-ui)!important;letter-spacing:.04em!important}
 & #learning-content .ri-word-def{grid-area:def;display:grid!important;gap:4px!important;min-width:0}
 & #learning-content .ri-word .word-def{margin:0;color:var(--mgc-ink)!important;font-size:var(--fs-body)!important;line-height:var(--lh-body)!important;-webkit-line-clamp:1}
-& #learning-content .ri-meta{display:flex!important;flex-wrap:wrap;gap:0 16px!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important;letter-spacing:.02em!important}
+& #learning-content .ri-meta{display:flex!important;flex-wrap:wrap;gap:0 16px!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;letter-spacing:.02em!important}
 & #learning-content .ri-count{grid-area:count;display:flex!important;align-items:baseline;justify-content:flex-end;gap:4px!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.04em!important}
 & #learning-content .ri-count b{margin:0!important;color:var(--mgc-ink)!important;font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important;font-variant-numeric:tabular-nums}
 & #learning-content .ri-count i{display:none!important}
@@ -172,28 +173,49 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
 & #learning-content .xp-how thead th{border-top:0!important;color:var(--mgc-ink-2)!important;font-size:var(--fs-note)!important;line-height:var(--lh-note)!important}
 & #learning-content .xp-how tbody th{font-weight:600!important;white-space:nowrap}
 
-/* ================= 社区 · 交流 ================= */
-& .leaderboard-page .forum-list .lb-card-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px!important;padding:0!important;border:0!important}
-& .leaderboard-page .forum-list .lb-h2{margin:0!important;color:var(--mgc-ink)!important;font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))!important}
-& .leaderboard-page .forum-list .lb-h2 span{color:var(--mgc-ink-2)!important;font-weight:400}
-& .leaderboard-page .forum-list .lb-card-head small{margin-left:auto;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
-& .leaderboard-page .forum-rows{margin:0!important;padding:0!important;list-style:none}
-& .leaderboard-page .forum-row{position:relative;display:grid;gap:4px;margin:0!important;padding:16px 12px!important;border:0!important;border-top:1px solid var(--sp-row-line)!important;border-radius:0!important;background:none!important}
-& .leaderboard-page .forum-row:first-child{border-top:0!important}
-& .leaderboard-page .forum-row:hover{background:var(--sp-row-hover)!important;border-radius:8px!important}
-& .leaderboard-page .forum-row:hover+.forum-row{border-top-color:transparent!important}
+/* ================= 社区 ================= */
+/* the two rows of tabs sit 12 apart, like 学习's, and the page's own buttons line up with the lower row */
+& .leaderboard-page>.mg-subnav.is-minor{margin:-12px 0 0!important}
+& .leaderboard-page>.mg-subnav>[data-lb-group=period]{margin-left:auto!important}
+& .leaderboard-page>.mg-subnav :is(.forum-subrow-end,.lb-toprow-end)>:is(button,a):not(.lb-me){height:36px!important;min-height:36px!important;padding:0 16px!important;font-size:var(--fs-body)!important;line-height:1!important}
+/* every board: the study card, one heading pair, secondary text on ink-2 */
+& .leaderboard-page{--lb-ink-3:var(--mgc-ink-2)}
+& .leaderboard-page .lb-h2 span{font-size:var(--fs-body)!important;letter-spacing:.02em}
+& .leaderboard-page .lb-h3{color:var(--mgc-ink-2)!important;font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& .leaderboard-page .lb-score{display:inline-flex;align-items:center;height:24px;padding:0 12px!important;border-radius:999px!important;clip-path:none!important;font:600 var(--fs-note)/1 var(--mgc-ui)!important}
+& .leaderboard-page .lb-candidate{padding:0 12px!important;line-height:22px!important}
+/* 往期: the glass pill select of the library filters */
+& .leaderboard-page .lb-week{display:inline-flex;align-items:center;gap:8px;margin:0!important;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& .leaderboard-page .lb-week select{height:32px!important;padding:0 32px 0 12px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:999px!important;
+ background-color:var(--mgc-btn-fill-quiet)!important;-webkit-backdrop-filter:var(--mgc-btn-blur);backdrop-filter:var(--mgc-btn-blur);box-shadow:none!important;color:var(--mgc-ink)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important}
+& .leaderboard-page .lb-card .lb-card-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin:0 0 16px!important;padding:0!important;border:0!important}
+& .leaderboard-page :is(.lb-h2,.lb-mine>h2,.lb-mine-head h2){margin:0 0 8px!important;color:var(--mgc-ink)!important;font:600 var(--fs-title)/var(--lh-title) var(--g-serif,var(--mgc-serif))!important}
+& .leaderboard-page .lb-card-head .lb-h2{margin:0!important}
+& .leaderboard-page .lb-h2 span{color:var(--mgc-ink-2)!important;font-weight:400}
+& .leaderboard-page .lb-card-head small{margin-left:auto;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
+& .leaderboard-page :is(.lb-note,.lb-card p,.lb-card .settings-help,.lb-card .form-label){color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& .leaderboard-page .lb-step{margin:16px 0 8px!important;color:var(--mgc-ink)!important;font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& .leaderboard-page .login-modes{margin:8px 0 16px!important}
+& .leaderboard-page .lb-tile{padding:16px 24px!important}
+& .leaderboard-page .lb-tile :is(small,span,p){color:var(--mgc-ink-2)!important}
+/* 交流: no frame around the list; each post is its own card, 8 apart */
+& .leaderboard-page .forum-list{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+& .leaderboard-page .forum-list .lb-card-head{margin:0 0 16px!important}
+& .leaderboard-page .forum-rows{display:grid;gap:8px;margin:0!important;padding:0!important;list-style:none}
+& .leaderboard-page .forum-row{display:grid;gap:8px;padding:16px 24px!important;transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease)!important}
+& .leaderboard-page .forum-row:hover{border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important}
 & .leaderboard-page .forum-open{display:grid!important;gap:4px;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;text-align:left;color:inherit}
-& .leaderboard-page .forum-row-head{display:flex;align-items:center;gap:8px;min-width:0}
+& .leaderboard-page .forum-row-head{display:flex;align-items:center;gap:12px;min-width:0}
 & .leaderboard-page .forum-row-title{color:var(--mgc-ink)!important;font:600 var(--fs-sub)/var(--lh-sub) var(--g-serif,var(--mgc-serif))!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 & .leaderboard-page .forum-row-excerpt{color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-& .leaderboard-page .forum-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--mgc-ink-2)!important;font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)!important}
-& .leaderboard-page .forum-row-meta :is(span,small,a,.leaderboard-name){color:var(--mgc-ink-2)!important}
+& .leaderboard-page .forum-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--mgc-ink-2)!important;font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)!important}
+& .leaderboard-page .forum-row-meta :is(span,small,a,.leaderboard-name){color:var(--mgc-ink-2)!important;font-size:var(--fs-body)!important}
 & .leaderboard-page .forum-row-meta .leaderboard-name{color:var(--mgc-ink)!important;font-weight:500}
 & .leaderboard-page .forum-row-meta>:last-child:not(:first-child){margin-left:auto}
-/* the tag of a post: a small pill like the work and engine chips */
+/* the tag of a post: a pill like the work and engine chips */
 & .leaderboard-page :is(.forum-tag,.forum-meta-chip){
  display:inline-flex;align-items:center;flex:none;height:24px;padding:0 12px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;border-radius:999px!important;
- background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.02em!important;box-shadow:none!important;clip-path:none!important
+ background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:500 var(--fs-note)/1 var(--mgc-ui)!important;letter-spacing:.02em!important;box-shadow:none!important
 }
 & .leaderboard-page .forum-tag.is-question{border-color:color-mix(in srgb,var(--mgc-gold) 55%,transparent)!important;background:color-mix(in srgb,var(--mgc-gold) 14%,transparent)!important}
 & .leaderboard-page .forum-tag.is-hook{border-color:var(--mgc-btn-line-hot)!important;background:color-mix(in srgb,var(--mgc-red) 16%,transparent)!important}
