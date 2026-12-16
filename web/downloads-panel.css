@@ -54,48 +54,62 @@ dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 @keyframes dl-in { from { opacity: 0; } }
 @keyframes dl-out { to { opacity: 0; } }
 .dl-page { --dl-sans: var(--nav-sans, var(--mgc-ui, sans-serif)); --dl-rule: color-mix(in srgb, var(--mgc-ink, #f0e5da) 8%, transparent);
-  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 24px 48px 96px; font-family: var(--dl-sans); }
+  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 0 48px 96px; font-family: var(--dl-sans); }
 
-.dl-head { display: flex; align-items: center; gap: 24px; min-height: 40px; }
-.dl-head h2 { flex: none; margin: 0; font: 600 22px/32px var(--dl-sans); letter-spacing: .02em; }
-.dl-head-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .dl-link { padding: 0; border: 0; background: none; color: var(--mgc-gold); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .dl-link:hover, .dl-link:focus-visible { text-decoration: underline; text-underline-offset: 4px; outline: none; }
 
-/* Steam's band: full width, a little darker than the page, a gold hairline under it. Left: the download that is running now; right:
-   the graph with Steam's numbers under it */
-.dl-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); gap: 48px; align-items: end; margin: 16px -48px 0; padding: 24px 48px;
+/* Left art, speed history along its fading edge, one column for stats and controls. */
+.dl-hero { --dl-side: clamp(448px, 34%, 560px); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--dl-side);
+  gap: 24px; align-content: space-between; min-height: 208px; margin: 0 -48px; padding: 24px;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--mgc-ground, #0f0b0d) 40%, transparent), color-mix(in srgb, var(--mgc-ground, #0f0b0d) 64%, transparent));
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mgc-gold, #d6a434) 45%, transparent); }
-.dl-hero-slot { min-width: 0; }
-.dl-task.dl-task-hero { grid-template-columns: 96px minmax(0, 1fr) auto; grid-template-areas: "thumb main end" "thumb status end"; gap: 8px 24px; align-items: end;
-  margin: 0; padding: 0; border: 0; background: none; }
-.dl-task-hero:hover { background: none; }
-.dl-task-hero .dl-thumb { grid-area: thumb; width: 96px; height: 128px; border-radius: 4px; }
-.dl-task-hero .dl-thumb span { font-size: 40px; }
+/* The running task owns its pause button. Batch actions sit with the groups. */
+.dl-hero-tools { position: absolute; z-index: 2; top: 12px; right: 16px; display: flex; gap: 4px; }
+.dl-hero-tools [hidden] { display: none !important; }
+.dl-hero-tools .dl-op-icon[data-tip]::after { top: calc(100% + 8px); bottom: auto; transform: translateY(-4px); }
+.dl-hero[data-lead=""] { min-height: 0; row-gap: 0; }
+.dl-hero[data-lead=""] .dl-graph svg { display: none; }
+.dl-hero-slot { min-width: 0; grid-area: 2 / 2; }
+.dl-task.dl-task-hero { position: static; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "status status" "main end"; gap: 16px;
+  align-items: center; margin: 0; padding: 0; border: 0; background: none; }
+.dl-task-hero > :not(.dl-thumb) { position: relative; z-index: 1; }
+.dl-task-hero .dl-thumb { position: absolute; grid-area: auto; inset: 0 auto 0 0; width: min(56%, calc(100% - var(--dl-side) - 24px), 720px); height: auto; border-radius: 0;
+  mask-image: linear-gradient(to right, black 35%, transparent); }
+.dl-task-hero .dl-thumb img { object-position: center; min-height: 0; }
+.dl-task-hero .dl-logo { filter: drop-shadow(0 2px 4px rgb(0 0 0 / .6)); }
+.dl-task-hero .dl-thumb { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.dl-task-hero .dl-thumb:has(.dl-logo) + .dl-task-main .dl-task-head:not(:focus-within) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.dl-task-hero .dl-thumb .dl-logo { position: absolute; inset: 16% auto auto 6%; width: 44%; height: 68%; object-fit: contain; }
+.dl-task-hero .dl-thumb span { font-size: 96px; opacity: .5; }
 .dl-task-hero .dl-task-main { grid-area: main; }
-.dl-task-hero .dl-task-title strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; font: 600 22px/32px var(--dl-sans); }
-.dl-task-hero .dl-task-line { font-size: 14px; line-height: 20px; }
-.dl-task-hero .dl-task-status { grid-area: status; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "stage pct" "bar bar"; align-items: baseline; gap: 8px 12px; text-align: left; }
-.dl-task-hero .dl-stage { grid-area: stage; font-size: 14px; line-height: 20px; }
-.dl-task-hero .dl-pct { grid-area: pct; width: auto; text-align: left; font-size: 17px; font-weight: 600; line-height: 24px; color: var(--mgc-ink); }
-.dl-task-hero .dl-bar { grid-area: bar; width: auto; height: 6px; }
-.dl-task-hero .dl-task-end { grid-area: end; align-self: end; }
-.dl-graph { display: grid; gap: 12px; min-width: 0; margin: 0; color: var(--mgc-gold); }
-.dl-graph svg { display: block; width: 100%; height: 96px; overflow: hidden; }
+.dl-task-hero .dl-task-kind { display: none; }
+.dl-task-hero .dl-task-title strong { font: 600 17px/24px var(--dl-sans); }
+.dl-task-hero .dl-task-line { color: var(--mgc-ink-2); }
+.dl-task-hero .dl-task-status { grid-area: status; gap: 4px 12px; }
+.dl-task-hero .dl-stage, .dl-task-hero .dl-pct { font-size: 14px; line-height: 20px; }
+.dl-task-hero .dl-pct { font-weight: 600; color: var(--mgc-ink); }
+.dl-task-hero .dl-task-end { grid-area: end; }
+dialog.dl-panel .dl-task-hero .dl-op-icon:is([data-op="pause"], [data-op="resume"]) { order: 1; border-radius: 4px !important;
+  background: var(--mgc-gold, #d6a434) !important; color: var(--mgc-ground, #0f0b0d) !important; }
+.dl-task-hero [data-op="resume"] svg { fill: currentColor; }
+.dl-graph { display: contents; color: var(--mgc-gold); }
+.dl-graph svg { position: absolute; bottom: 0; right: calc(var(--dl-side) + 48px); width: min(32%, calc(100% - var(--dl-side) - 64px)); height: 96px; overflow: hidden; pointer-events: none; }
 .dl-graph-bars { fill: color-mix(in srgb, currentColor 55%, transparent); }
 .dl-graph-slide { will-change: transform; }
 .dl-graph-peak { fill: none; stroke: color-mix(in srgb, var(--mgc-ink, #f0e5da) 55%, transparent); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .dl-graph-base { fill: none; stroke: var(--dl-rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
-/* Steam's numbers: the value over its name, spread across the graph's width */
+/* The labels sit above the values, before the graph. */
+.dl-graph figcaption { grid-area: 1 / 2; padding-right: 48px; }
 .dl-stats { display: flex; justify-content: space-between; gap: 16px; margin: 0; }
 .dl-stats div { display: grid; min-width: 0; }
-.dl-stats dt { order: 2; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.dl-stats dt { color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
 .dl-stats dd { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--mgc-ink); font-size: 14px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Steam's section title: the name and its count, a hairline to the right, the group's one action at the end */
 .dl-tasks { margin-top: 32px; }
-.dl-group + .dl-group { margin-top: 32px; }
+.dl-group:not([hidden]) ~ .dl-group { margin-top: 32px; }
+.dl-group .dl-idle { margin: 12px 0 0 16px; }
 .dl-group[hidden] { display: none; }
 .dl-group-head { display: flex; align-items: center; gap: 16px; margin: 0 0 8px; }
 .dl-group-head::after { content: ''; order: 1; flex: 1 1 auto; height: 1px; background: var(--dl-rule); }
@@ -105,21 +119,25 @@ dialog.dl-panel[data-closing] { animation: dl-out .18s ease forwards; }
 /* Steam's empty queue: one plain line where the rows would be */
 .dl-idle { margin: 32px 0 0; color: var(--mgc-ink-3); font-size: 14px; line-height: 20px; }
 
-/* a row in Steam's columns: cover | name over how much | status (word, percent, bar) | fix | buttons. Nothing around it, a faint rule between rows */
-.dl-task { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) 240px 320px; gap: 16px; align-items: center; padding: 12px 8px; margin: 0 -8px;
+/* a row in Steam's columns, Steam's wide capsule (184×86) first: cover | name over how much | status (word, percent, bar) | fix | buttons. Nothing around it, a faint rule between rows */
+.dl-task { position: relative; display: grid; grid-template-columns: 184px minmax(0, 1fr) 240px 320px; gap: 24px; align-items: center; padding: 8px; margin: 0 -8px;
   border-radius: 4px; cursor: default; transition: background-color .2s ease; }
 .dl-group-list > .dl-task + .dl-task::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; height: 1px; background: var(--dl-rule); }
 .dl-group-list > .dl-task:hover { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 5%, transparent); }
 .dl-group-list > .dl-task:hover::before, .dl-group-list > .dl-task:hover + .dl-task::before { opacity: 0; }
-.dl-thumb { display: grid; place-items: center; width: 48px; height: 64px; overflow: hidden; border-radius: 4px;
+.dl-thumb { position: relative; display: grid; place-items: center; width: 184px; height: 86px; overflow: hidden; border-radius: 4px;
   background: linear-gradient(145deg, hsl(var(--dl-h, 350) 42% 34%), hsl(calc(var(--dl-h, 350) + 28) 46% 18%)); color: rgb(255 255 255 / .9); }
-.dl-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.dl-thumb span { font: 600 22px/1 var(--dl-sans); }
+/* Keep a useful default for images that do not permit local pixel reads. */
+.dl-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+.dl-thumb .dl-fill { position: absolute; inset: 0; filter: blur(12px) brightness(.7); transform: scale(1.2); }
+.dl-thumb .dl-portrait { position: absolute; height: 100%; width: auto; aspect-ratio: 1; mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent); }
+.dl-task-hero .dl-portrait { left: 12%; max-width: 76%; }
+.dl-thumb span { font: 600 40px/1 var(--dl-sans); }
 .dl-task-main { min-width: 0; }
 .dl-task-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .dl-task-title { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dl-task-title:focus-visible { outline: 2px solid color-mix(in srgb, var(--mgc-gold) 60%, transparent); outline-offset: 4px; border-radius: 4px; }
-.dl-task-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 20px; }
+.dl-task-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; line-height: 24px; }
 .dl-task-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; }
 .dl-task-line { display: block; min-height: 16px; margin-top: 4px; color: var(--mgc-ink-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Steam's status column: the word and the percent on one line, the stage's bar under them */
@@ -192,10 +210,9 @@ dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-
 .dl-op-icon[data-tip]::after { content: attr(data-tip); position: absolute; z-index: 2; right: 0; bottom: calc(100% + 8px); padding: 4px 8px; border-radius: 8px; pointer-events: none;
   border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft)); background: color-mix(in srgb, var(--mgc-plate, #191315) 92%, transparent); color: var(--mgc-ink);
   font-size: 12px; line-height: 16px; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity .15s ease, transform .15s ease; }
-.dl-head .dl-op-icon[data-tip]::after { top: calc(100% + 8px); bottom: auto; transform: translateY(-4px); }
 .dl-op-icon[data-tip]:is(:hover, :focus-visible)::after { opacity: 1; transform: none; transition-delay: .3s; }
 .dl-op-icon[aria-expanded="true"]::after { display: none; }
-.dl-entering { animation: dl-row-in .32s cubic-bezier(.2, .8, .2, 1); }
+.dl-entering:not(.dl-task-hero) { animation: dl-row-in .32s cubic-bezier(.2, .8, .2, 1); }
 .dl-leaving { animation: dl-row-out .26s ease forwards; pointer-events: none; }
 @keyframes dl-row-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes dl-row-out { to { opacity: 0; transform: translateX(12px); } }
@@ -213,16 +230,27 @@ dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-
 .dl-flash { animation: dl-flash 1.2s ease 2; }
 @keyframes dl-flash { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mgc-gold) 45%, transparent); } }
 
+@media (max-width: 1152px) {
+  .dl-task { grid-template-columns: 184px minmax(0, 1fr) minmax(112px, 18%) auto; gap: 16px; }
+  .dl-hero { --dl-side: 408px; }
+  .dl-stats { gap: 8px; flex-wrap: wrap; }
+}
+@media (max-width: 960px) {
+  .dl-task { grid-template-columns: 184px minmax(0, 1fr) auto; gap: 4px 16px; }
+  .dl-group .dl-thumb { grid-row: 1 / span 2; }
+  .dl-task:not(.dl-task-hero) .dl-task-status { grid-column: 2; grid-row: 2; }
+  .dl-task:not(.dl-task-hero) .dl-task-end { grid-column: 3; grid-row: 1 / span 2; }
+}
 @media (max-width: 760px) {
-  .dl-page { padding: 16px 16px 96px; }
-  .dl-hero { grid-template-columns: 1fr; gap: 24px; margin: 16px -16px 0; padding: 16px; }
-  .dl-task.dl-task-hero { grid-template-columns: 72px minmax(0, 1fr); grid-template-areas: "thumb main" "thumb status" "end end"; }
-  .dl-task-hero .dl-thumb { width: 72px; height: 96px; }
-  .dl-task-hero .dl-task-end { justify-content: flex-start; }
-  .dl-task { grid-template-columns: 40px minmax(0, 1fr) auto; }
-  .dl-task-status { grid-column: 2; grid-row: 2; }
-  .dl-task-end { grid-column: 3; grid-row: 1 / span 2; }
-  .dl-thumb { width: 40px; height: 52px; }
+  .dl-page { padding: 0 16px 96px; }
+  .dl-hero { --dl-side: 100%; grid-template-columns: 1fr; gap: 16px; margin: 0 -16px; padding: 144px 16px 16px; }
+  .dl-hero-slot { grid-area: 2 / 1; }
+  .dl-hero[data-lead=""] { padding-top: 48px; }
+  .dl-task-hero .dl-thumb { width: min(100%, 400px); height: 128px; }
+  .dl-task { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 16px; }
+  .dl-graph svg { right: 16px; bottom: auto; top: 64px; height: 64px; width: 44%; }
+  .dl-graph figcaption { grid-area: 1 / 1; padding: 0; }
+  .dl-thumb { width: 92px; height: 43px; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.dl-panel, dialog.dl-panel[data-closing], .dl-entering, .dl-leaving, .dl-flash, .dl-dock { animation: none; }
@@ -232,7 +260,6 @@ dialog.dl-panel .dl-group-list .dl-task:is(:hover, :focus-within) .dl-btn.dl-op-
 
 /* the app styles every dialog (controls-b.css: a translucent blurred card, a rounded border, its header); the page is a page: the ground, no edge */
 html:not(#u):not(#v):not(#w) body dialog.dl-panel { border: 0 !important; border-radius: 0 !important; background: var(--dl-ground) !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-html:not(#u):not(#v):not(#w) body dialog.dl-panel .dl-head { border: 0 !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; background: none !important; }
 
 /* 自动获取日文数据 (japanese-fetch.js): the card in the 换成日文 window and the six-step window */
 .jf-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: 14px 0; padding: 16px 18px; border-radius: 14px;

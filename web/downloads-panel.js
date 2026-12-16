@@ -7,10 +7,11 @@
    (pause or resume, then ⋯ for the rest), PS5 / Xbox's failed row (a red edge, the cause in plain words, one button that fixes it).
    The service does the work: this module only asks and draws. */
 import { createDownloadStore, taskFraction } from './novel-downloads.js';
+import { libraryArt, positionCover } from './library-art.js';
 import { openLibraryMenu } from './library-menu.js';
 
 const WORDS = {
-  zh: { title:'下载', close:'关闭', tasks:'下载任务', idle:'现在没有下载。在库里搜一部作品，或者在「外部网站 / NAS / 网盘」里挑一个文件。',
+  zh: { emptyQueue:'暂无排队任务', title:'下载', close:'关闭', tasks:'下载任务', idle:'现在没有下载。在库里搜一部作品，或者在「外部网站 / NAS / 网盘」里挑一个文件。',
     steps:{ queued:'排队', download:'下载', verify:'校验', extract:'解压', deploy:'部署', done:'完成', failed:'失败', paused:'已暂停', review:'待确认' },
     stage:{ queued:'排队中', download:'下载中', verify:'校验中', extract:'解压中', deploy:'部署中', done:'已完成', failed:'失败', paused:'已暂停', review:'待确认' },
     kinds:{ game:'游戏', jp:'日文数据', book:'书架' }, left:s => `还剩 ${s}`,
@@ -25,7 +26,7 @@ const WORDS = {
     groups:{ active:'同时在下载', attention:'需要你处理', queued:'排队中', paused:'已暂停', done:'已完成' }, now:'正在下载', clearDone:'清除已完成', pauseAll:'全部暂停', resumeAll:'全部继续',
     nextUp:'下一个', queueAt:n => `第 ${n} 个`, first:'下一个就下它', up:'往前排', down:'往后排', folder:'打开所在目录', launch:'开始游戏', deploy:'去部署',
     sumSpeed:'速度', sumPeak:'峰值', sumLeft:'还剩', sumDisk:'下载位置可用', change:'更改', none:'—', network:'下载速度' },
-  en: { title:'Downloads', close:'Close', tasks:'Downloads', idle:'Nothing is downloading. Search for a work in the library, or pick a file in Websites / NAS / Cloud drive.',
+  en: { emptyQueue:'No downloads in the queue', title:'Downloads', close:'Close', tasks:'Downloads', idle:'Nothing is downloading. Search for a work in the library, or pick a file in Websites / NAS / Cloud drive.',
     steps:{ queued:'Queued', download:'Download', verify:'Verify', extract:'Extract', deploy:'Install', done:'Done', failed:'Failed', paused:'Paused', review:'Waiting for you' },
     stage:{ queued:'Queued', download:'Downloading', verify:'Verifying', extract:'Extracting', deploy:'Installing', done:'Completed', failed:'Failed', paused:'Paused', review:'Waiting for you' },
     kinds:{ game:'Game', jp:'Japanese data', book:'Bookshelf' }, left:s => `${s} left`,
@@ -40,7 +41,7 @@ const WORDS = {
     groups:{ active:'Also downloading', attention:'Needs you', queued:'Up next', paused:'Paused', done:'Completed' }, now:'Downloading', clearDone:'Clear completed', pauseAll:'Pause all', resumeAll:'Resume all',
     nextUp:'Next', queueAt:n => `#${n} in line`, first:'Download this next', up:'Move up', down:'Move down', folder:'Open folder', launch:'Play', deploy:'Install now',
     sumSpeed:'Speed', sumPeak:'Peak', sumLeft:'Time left', sumDisk:'Free in download folder', change:'Change', none:'—', network:'Download speed' },
-  ja: { title:'ダウンロード', close:'閉じる', tasks:'ダウンロード', idle:'ダウンロード中のものはありません。ライブラリで作品を検索するか、「外部サイト / NAS / クラウド」でファイルを選んでください。',
+  ja: { emptyQueue:'待機中のダウンロードはありません', title:'ダウンロード', close:'閉じる', tasks:'ダウンロード', idle:'ダウンロード中のものはありません。ライブラリで作品を検索するか、「外部サイト / NAS / クラウド」でファイルを選んでください。',
     steps:{ queued:'待機', download:'ダウンロード', verify:'検証', extract:'展開', deploy:'配置', done:'完了', failed:'失敗', paused:'一時停止', review:'確認待ち' },
     stage:{ queued:'待機中', download:'ダウンロード中', verify:'検証中', extract:'展開中', deploy:'配置中', done:'完了', failed:'失敗', paused:'一時停止中', review:'確認待ち' },
     kinds:{ game:'ゲーム', jp:'日本語データ', book:'本棚' }, left:s => `残り ${s}`,
@@ -107,15 +108,21 @@ export const taskName = task => task.work || String(task.title || '').replace(/\
 /* the work's cover, from the library's own covers: the game it became, else a game whose title is the same work; only then the
    cover the site showed when it was picked. Nothing found: the row draws the first letter instead. */
 const norm = value => String(value || '').toLowerCase().replace(/\.(7z|zip|rar|tar|gz|iso)(\.\d+)?$/i, '').replace(/[\s\-_~〜・:：;；!！?？「」『』()（）[\]【】.,，。'"＊*]/g, '');
-export function coverFor(task, games = []) {
-  const own = task.gameId && games.find(g => g.id === task.gameId);
-  if (own?.cover) return own.cover;
-  const key = norm(taskName(task));
-  if (key.length >= 2) {
-    const same = games.find(g => g.cover && [g.title, g.name, g.original].some(n => { const k = norm(n); return k.length >= 2 && (k === key || (Math.min(k.length, key.length) >= 4 && (key.includes(k) || k.includes(key)))); }));
-    if (same) return same.cover;
+function indexCovers(games) {
+  const ids = new Map(), names = new Map();
+  for (const game of games) {
+    if (game.id) ids.set(game.id, game);
+    for (const alias of [game.title, game.name, game.original]) {
+      if (typeof alias !== 'string') continue;
+      const key = norm(alias);
+      if (key) names.set(key, names.has(key) && names.get(key) !== game ? null : game);
+    }
   }
-  return task.cover || '';
+  // A substring can also be a sequel. Leave ambiguous names to the source's own picture.
+  return task => task.gameId ? ids.get(task.gameId) : names.get(norm(taskName(task)));
+}
+export function coverFor(task, games = []) {
+  return indexCovers(games)(task)?.cover || task.cover || '';
 }
 /* Epic / Battle.net: one word for where it is, and the bar measures that stage only (a stage without a measure moves without a number) */
 export function stageOf(task, locale = 'zh') {
@@ -199,12 +206,52 @@ const usable = (task, on) => op => !!op && !!on[op] && (!GAME_ONLY.has(op) || ta
 /* the first letter of the work on a warm tile, for a work the library has no cover of */
 const initial = title => ([...String(title || '').replace(/^[\s[(（【「『〈《]+/, '').trim()][0] || '·').toUpperCase();
 const hue = title => [...String(title || '')].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % 64;
-function paintThumb(box, task, cover) {
-  const name = taskName(task);
-  if (box.dataset.cover === (cover || '#' + name)) return;
-  box.dataset.cover = cover || '#' + name;
-  if (cover) { box.innerHTML = `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async">`; box.querySelector('img').onerror = () => { box.dataset.cover = ''; paintThumb(box, task, ''); }; box.removeAttribute('style'); }
-  else { box.innerHTML = `<span>${esc(initial(name))}</span>`; box.style.setProperty('--dl-h', String(340 + hue(name))); }
+const paintings = new WeakMap();
+function paintThumb(box, task, cover, art, id, lead = false) {
+  const name = taskName(task), last = paintings.get(box);
+  if (last && last.cover === cover && last.id === id && last.lead === lead && last.name === name) return;
+  const current = { cover, id, lead, name };
+  paintings.set(box, current);
+  function fallback(source = cover) {
+    box.replaceChildren();
+    box.style.setProperty('--dl-h', String(340 + hue(name)));
+    if (!source) {
+      const letter = document.createElement('span');
+      letter.textContent = initial(name); box.append(letter); return;
+    }
+    const image = new Image();
+    image.loading = lead ? 'eager' : 'lazy'; image.decoding = 'async';
+    image.onload = () => {
+      if (image.parentNode !== box) return;
+      if (image.naturalWidth >= image.naturalHeight) return positionCover(image, lead ? 640 : 184, lead ? 208 : 86);
+      // Extend the sides with the same cover as the library. Keep a nearly square crop in focus.
+      const fill = image.cloneNode();
+      fill.className = 'dl-fill'; image.className = 'dl-portrait';
+      box.prepend(fill);
+      positionCover(image, 1, 1);
+    };
+    image.onerror = () => { if (image.parentNode === box) fallback(''); };
+    image.alt = ''; image.src = source; box.append(image);
+  }
+  if (!id || !art) return fallback();
+  box.replaceChildren();
+  art(id, lead ? 'lead' : 'download').then(asset => {
+    if (paintings.get(box) !== current || !box.isConnected) return;
+    if (!asset?.src) return fallback();
+    const wide = new Image();
+    wide.alt = '';
+    wide.onerror = () => { if (paintings.get(box) === current) fallback(); };
+    wide.onload = () => {
+      if (paintings.get(box) !== current || !box.isConnected) return;
+      box.replaceChildren(wide);
+      if (asset.logo) {
+        const logo = new Image();
+        logo.className = 'dl-logo'; logo.alt = ''; logo.onerror = () => logo.remove();
+        logo.src = asset.logo; box.append(logo);
+      }
+    };
+    wide.src = asset.src;
+  });
 }
 
 /* the progress row, in Steam's columns: the work's cover; its name over how much; the status (one word, the percent, that stage's
@@ -229,7 +276,7 @@ export function progressRow(task, { locale = 'zh', on = {} } = {}) {
 export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
   const w = downloadWords(locale);
   row.task = task; row.dataset.state = task.state; row.dataset.step = task.step; row.dataset.group = groupOf(task);
-  paintThumb(row.querySelector('.dl-thumb'), task, on.cover?.(task) ?? task.cover ?? '');
+  if (!on.art) paintThumb(row.querySelector('.dl-thumb'), task, on.cover?.(task) ?? task.cover ?? '');
   row.querySelector('strong').textContent = taskName(task);
   row.querySelector('.dl-task-kind').textContent = [w.kinds[task.kind] || '', task.work && task.work !== task.title ? task.title : ''].filter(Boolean).join(' · ');
   const at = STEPS.indexOf(task.step);
@@ -242,7 +289,7 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
   bar.dataset.indeterminate = String(stage.fraction == null && task.state === 'active' && !task.queued);
   bar.style.setProperty('--p', String(stage.fraction ?? 0));
   bar.setAttribute('aria-valuenow', String(Math.round((stage.fraction ?? 0) * 100))); bar.setAttribute('aria-label', `${taskName(task)} · ${stage.label}`);
-  row.querySelector('.dl-pct').textContent = stage.fraction != null && task.state !== 'done' && task.state !== 'failed' ? Math.floor(stage.fraction * 100) + '%' : '';
+  row.querySelector('.dl-pct').textContent = stage.fraction != null && task.state !== 'done' && task.state !== 'failed' ? (stage.fraction > 0 && stage.fraction < .01 ? '<1%' : Math.floor(stage.fraction * 100) + '%') : '';
   const parts = [];
   if (task.state === 'done') { if (task.kind === 'game' && task.gameId) parts.push(w.added); }
   else if (task.state !== 'failed' && task.state !== 'review') {
@@ -314,7 +361,7 @@ export function createTaskHub(api) {
     void books.refresh().catch(() => {});
     tasks = [...games, ...japanese, ...bookTasks];
     const sum = summarize(tasks);
-    if (sum.running.length) { history.push(sum.speed); samples++; if (history.length > HISTORY) history.splice(0, history.length - HISTORY); } else history.length = 0;
+    if (sum.running.length) { history.push(sum.speed); samples++; if (history.length > HISTORY) history.splice(0, history.length - HISTORY); } else if (!tasks.some(t => t.state === 'paused')) history.length = 0;
     emit(); schedule();
     return tasks;
   }
@@ -390,12 +437,10 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   if (opened?.isConnected) { opened.querySelector('[data-dl-close]').focus(); return opened; }
   const w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'dl-panel'; d.setAttribute('aria-label', w.title);
-  /* Steam's 下载 page: a band across the top with what is downloading on the left and the network graph on the right, its numbers
-     (now, peak, time left, room on the drive) in one row under it; then the lists. Pause all / resume all and close sit over the band */
-  d.innerHTML = `<div class="dl-page"><header class="dl-head"><h2>${esc(w.title)}</h2>
-      <div class="dl-head-actions"><button type="button" class="dl-btn" data-dl-all="pause" hidden>${esc(w.pauseAll)}</button><button type="button" class="dl-btn" data-dl-all="resume" hidden>${esc(w.resumeAll)}</button>
-        <button type="button" class="dl-btn dl-op-icon" data-dl-close aria-label="${esc(w.close)}" data-tip="${esc(w.close)}">${svg(ICON.close, 16)}</button></div></header>
-    <section class="dl-hero" data-dl-hero aria-label="${esc(w.now)}"><div class="dl-hero-slot"></div>
+  /* The art, speed graph and controls share one band. Batch actions live on the list headings. */
+  const tool = (attr, icon, word) => `<button type="button" class="dl-btn dl-op-icon" ${attr} aria-label="${esc(word)}" data-tip="${esc(word)}">${svg(icon, 16)}</button>`;
+  d.innerHTML = `<div class="dl-page">
+    <section class="dl-hero" data-dl-hero aria-label="${esc(w.now)}"><div class="dl-hero-tools">${tool('data-dl-close', ICON.close, w.close)}</div><div class="dl-hero-slot"></div>
       <figure class="dl-graph" aria-label="${esc(w.network)}">
         <svg viewBox="0 0 ${GRAPH.width} ${GRAPH.height}" preserveAspectRatio="none" aria-hidden="true"><path class="dl-graph-base" d="M0 ${GRAPH.height}H${GRAPH.width}"/><g class="dl-graph-slide"><path class="dl-graph-bars"/></g><path class="dl-graph-peak"/></svg>
         <figcaption><dl class="dl-stats">${[['speed', w.sumSpeed], ['peak', w.sumPeak], ['left', w.sumLeft]].map(([k, t]) => `<div data-sum="${k}"><dt>${esc(t)}</dt><dd>${esc(w.none)}</dd></div>`).join('')}
@@ -404,6 +449,17 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
       <p class="dl-idle" data-dl-idle>${esc(w.idle)}</p></section></div>`;
   document.body.append(d); opened = d; document.documentElement.dataset.downloadsPage = '';
   const list = d.querySelector('[data-dl-tasks]'), hero = d.querySelector('[data-dl-hero]'), slot = hero.querySelector('.dl-hero-slot');
+  const bulk = (op, label) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dl-link'; b.dataset.dlAll = op; b.textContent = label;
+    return b;
+  };
+  const pauseAll = bulk('pause', w.pauseAll), resumeAll = bulk('resume', w.resumeAll);
+  const heading = group => list.querySelector('[data-group="' + group + '"] .dl-group-head');
+  const emptyQueue = document.createElement('p');
+  emptyQueue.className = 'dl-idle'; emptyQueue.textContent = w.emptyQueue;
+  heading('queued').after(emptyQueue);
+  heading('queued').append(pauseAll); heading('paused').append(resumeAll);
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
   const pickDestination = () => invoke?.('pick_directories', { multiple:false }).then(p => p?.[0] && call('destination', { directory:p[0] })).then(() => hub.refresh());
   const fixes = task => ({
@@ -424,8 +480,32 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     else { if (op === 'cancel' && task.state === 'active') await call('pause', { id:task.id }); await call(op === 'cancel' || op === 'remove' ? 'dismiss' : op, { id:task.id }); }
     await hub.refresh();
   }
-  const cover = task => coverFor(task, (typeof games === 'function' ? games() : games) || []);
-  const on = { cover, pause:t => control(t, 'pause'), resume:t => control(t, 'resume'), cancel:t => control(t, 'cancel'), remove:t => control(t, 'remove'),
+  const art = libraryArt(api);
+  let library, match;
+  // Defer the full local image until a row approaches the viewport. Progress ticks keep the same node.
+  const near = new WeakSet();
+  const visible = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const row = entry.target;
+      if (!entry.isIntersecting || !row.isConnected) continue;
+      near.add(row); visible.unobserve(row);
+      paintRow(row);
+    }
+  }, { root:d.querySelector('.dl-page'), rootMargin:'240px' });
+  function paintRow(row) {
+    const list = (typeof games === 'function' ? games() : games) || [];
+    if (library !== list) { library = list; match = indexCovers(list); }
+    const t = row.task, lead = row.classList.contains('dl-task-hero'), game = match(t);
+    const id = t.kind === 'game' && (t.gameId || game?.id);
+    const box = row.querySelector('.dl-thumb');
+    if (id && !lead && !near.has(row)) {
+      visible.observe(row);
+      if (paintings.has(box)) { paintings.delete(box); box.replaceChildren(); }
+      return;
+    }
+    paintThumb(box, t, game?.cover || t.cover || '', art, id, lead);
+  }
+  const on = { art, pause:t => control(t, 'pause'), resume:t => control(t, 'resume'), cancel:t => control(t, 'cancel'), remove:t => control(t, 'remove'),
     first:t => control(t, 'first'), up:t => control(t, 'up'), down:t => control(t, 'down'), folder:t => api('remote_game_open_directory', { id:t.id }),
     launch:onLaunch ? t => { d.close(); onLaunch(t.gameId); } : null,
     openWork:t => { if (t.gameId) { d.close(); onOpenGame?.(t.gameId); } }, openBook:t => { d.close(); onOpenBook?.(t.bookId); },
@@ -447,8 +527,10 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
     d.querySelector('[data-sum="left"] dd').textContent = sum.eta != null ? duration(sum.eta, locale) : w.none;
     d.querySelector('[data-sum="disk"] span').textContent = info.free != null ? human(info.free, locale) : w.none;
     d.querySelector('[data-sum="disk"]').title = info.destination || '';
-    d.querySelector('[data-dl-all="pause"]').hidden = !(sum.running.length || sum.queued.length);
-    d.querySelector('[data-dl-all="resume"]').hidden = !tasks.some(t => groupOf(t) === 'paused');
+    const group = heading(sum.running.length > 1 ? 'active' : 'queued');
+    if (pauseAll.parentElement !== group) group.append(pauseAll);
+    pauseAll.hidden = sum.running.length + sum.queued.length < 2;
+    resumeAll.hidden = tasks.filter(t => groupOf(t) === 'paused').length < 2;
   };
   /* rows are kept and updated in place, so bars ease from their last value; new rows slide in, gone rows fade out; a row whose
      group changes (downloading → done) moves to that group. The first running task (a game before the others) is the hero. */
@@ -462,19 +544,32 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
       byGroup.get(groupOf(task)).push(row);
     }
     for (const row of d.querySelectorAll('.dl-task:not(.dl-leaving)')) if (!seen.has(row.dataset.key)) {
-      row.classList.add('dl-leaving');
+      visible.unobserve(row); row.classList.add('dl-leaving');
       const gone = () => row.remove();
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) gone(); else { row.addEventListener('animationend', gone, { once:true }); setTimeout(gone, 400); }
     }
-    const running = byGroup.get('active'), lead = running.find(row => row.task.kind === 'game') || running[0];
+    const running = byGroup.get('active'), paused = byGroup.get('paused');
+    const lead = running.find(row => row.task.kind === 'game') || running[0] ||
+      paused.find(row => row === slot.firstElementChild) || paused[0];
+    byGroup.set('paused', paused.filter(row => row !== lead));
     byGroup.set('active', running.filter(row => row !== lead));
     for (const row of d.querySelectorAll('.dl-task-hero')) if (row !== lead) row.classList.remove('dl-task-hero');
     if (lead) { lead.classList.add('dl-task-hero'); if (slot.firstElementChild !== lead) slot.replaceChildren(lead); }
     else slot.replaceChildren();
+    if (lead) paintRow(lead);
+    for (const rows of byGroup.values()) rows.forEach(paintRow);
+    if (lead && running.length <= 1 && lead.task.step === 'download') {
+      const t = lead.task;
+      lead.querySelector('.dl-task-line').textContent = t.total ? human(t.received, locale) + ' / ' + human(t.total, locale) : '';
+    }
+    hero.dataset.lead = lead ? '1' : '';
+    hero.setAttribute('aria-label', lead?.task.state === 'paused' ? w.stage.paused : w.now);
+    emptyQueue.hidden = !lead || tasks.length > 1;
     paintGraph(hero.querySelector('.dl-graph'), hub.history || [], locale, hub.samples);
     for (const [group, rows] of byGroup) {
       const section = list.querySelector(`.dl-group[data-group="${group}"]`), box = section.querySelector('.dl-group-list');
-      section.hidden = !rows.length; section.querySelector('.dl-group-count').textContent = rows.length ? String(rows.length) : '';
+      section.hidden = !rows.length && (group !== 'queued' || emptyQueue.hidden);
+      section.querySelector('.dl-group-count').textContent = String(rows.length);
       const here = [...box.children].filter(row => !row.classList.contains('dl-leaving'));
       if (rows.some((row, i) => here[i] !== row) || here.length !== rows.length) for (const row of rows) box.append(row);
       /* the queue's ends, for ⋯: the first cannot go up or jump ahead, the last cannot go down */
@@ -492,7 +587,7 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   };
   d.querySelector('[data-dl-close]').onclick = close;
   d.addEventListener('cancel', event => { event.preventDefault(); close(); });
-  d.addEventListener('close', () => { unsubscribe(); d.remove(); if (opened === d) { opened = null; delete document.documentElement.dataset.downloadsPage; } }, { once:true });
+  d.addEventListener('close', () => { visible.disconnect(); unsubscribe(); d.remove(); if (opened === d) { opened = null; delete document.documentElement.dataset.downloadsPage; } }, { once:true });
   d.showModal();
   d.querySelector('[data-dl-close]').focus();
   return d;
