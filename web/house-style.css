@@ -139,7 +139,7 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 
 /* ---------- about: cards are the library's plate, labels ink-3 ---------- */
 & .main[data-route=about]{
- & :is(.about-support,.ab-support,.about-facts,.about-links,.about-credits){background:var(--hs-card)!important;box-shadow:inset 0 0 0 1px var(--hs-line)!important;border-radius:8px!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+ & .ab-plate{background:var(--hs-card)!important;box-shadow:inset 0 0 0 1px var(--hs-line)!important;border-radius:8px!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
  & dt,& .ab-hint,& .ab-sep,& .ab-danger{color:var(--mgc-ink-3)!important}
  & .seed-homage{font-size:var(--fs-note)!important;color:var(--mgc-ink-3)!important}
  & .seed-lead dd,& dl dd{color:var(--mgc-ink-2)}
@@ -172,6 +172,12 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 }
 /* 下载: an empty queue is one quiet line, not a dashed box */
 & dialog.dl-panel .dl-idle{border:0!important;border-radius:0!important;padding:16px 0!important;margin:8px 0!important;text-align:left!important;font-size:var(--fs-body)!important;color:var(--mgc-ink-2)!important}
-/* 教程: cards are the library's 8px card */
-& dialog.guide-panel .tut-card{border-radius:8px!important}
+/* 帮助 / 反馈: the export note is a card with a hairline, not a dashed box */
+& dialog.fb-sheet .fb-export{border:1px solid var(--hs-line)!important;border-radius:8px!important}
+/* 开发中 → The Seed → 教程 and the tutorial on its own: one head size (22, as the tutorial sheet), 8px cards on the type scale */
+& dialog.seed-flow h2:not(.dev-notice-title2){font-size:var(--fs-title)!important;line-height:var(--lh-title)!important}
+& dialog .tut-card{border-radius:8px!important;
+ & .tut-card-title{font-size:var(--fs-body)!important}
+ & :is(.tut-card-sum,.tut-card-meta){font-size:var(--fs-note)!important}
+}
 }
