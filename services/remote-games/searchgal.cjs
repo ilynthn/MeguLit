@@ -72,6 +72,14 @@ class Aggregate {
         if (Number.isSafeInteger(event.progress?.completed)) s.completed = event.progress.completed;
         const found = event.result && group(event.result);
         if (found && s.groups.length < LIMIT.groups) {
+          // Resolve artwork only for public, matching catalogue titles. Never register a user's query or local path.
+          for (const item of found.items) {
+            const title = require('./volumes.cjs').title(item.name);
+            if (title.normalize('NFKC').toLowerCase() === keyword.normalize('NFKC').toLowerCase()) {
+              if (title !== item.name) item.title = title;
+              require('../work-store.cjs').rememberPublicWork(title);
+            }
+          }
           s.groups.push(found);
           for (const item of found.items) if (item.direct) {
             if (this.publicFiles.size >= LIMIT.groups * LIMIT.items) this.publicFiles.delete(this.publicFiles.values().next().value);

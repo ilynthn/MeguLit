@@ -148,12 +148,17 @@ function ensureStyle() {
   document.head.append(link);
 }
 
-export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenBook, openSettings, toast }) {
+export async function searchBookSource(api, source, query) {
+  try { return await api('novel_search_all', { source, query }); }
+  catch (error) { return { items: [], error: error?.message || 'NOVEL_SEARCH_FAILED', reason: 'unknown' }; }
+}
+
+export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenBook, onShelfChange, openSettings, toast, preview = false, onPreviewCount }) {
   ensureStyle();
   const w = unifiedSearchLabels(locale);
   const d = downloadLabels(locale);
   const filters = readFilters();
-  const covers = new Map();
+  const covers = new Map(), loadingCovers = new Map();
   /* 只有书目的那一卷读者选了「待读书」或「整部网文」：记在这里，封面按那本书 / 那个任务画 */
   const linked = new Map();
   const opened = new Set();
@@ -296,19 +301,30 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
         <div class="nv-us-work-volumes">${folded.map(volume).join('')}</div></details>` : ''}</article>`;
   }
 
+  // The library lists each work once, with the same acquisition controls inside the disclosure.
+  function previewHtml(work) {
+    const lead = work.items.find(i => i.cover && i.coverFrom) || work.items[0];
+    const key = 'preview:' + work.key, kind = kindOf(lead);
+    const meta = [w.kinds[kind], lead.author, availabilityLabel(work.items.find(i => availabilityOf(i) === 'direct') || lead, locale)].filter(Boolean);
+    return `<details class="lo-work" data-kind="${esc(kind)}" data-nv-us-fold="${esc(key)}"${opened.has(key) ? ' open' : ''}>
+      <summary><span class="nv-cover">${coverHtml(lead, items.indexOf(lead))}</span>
+        <span><strong>${esc(lead.workTitle || lead.title)}</strong><small>${esc(meta.join(' · '))}</small></span></summary>
+      ${workHtml(work, true)}</details>`;
+  }
+
   function paintGroups() {
     observer?.disconnect();
-    const visible = items.filter(item => passes(item, filters));
+    const visible = preview ? items : items.filter(item => passes(item, filters));
     const pending = sources.some(source => !results.has(source.id));
     if (!visible.length) {
-      groupsEl.innerHTML = pending ? '' : `<div class="nv-empty"><span class="nv-empty-mark" aria-hidden="true"></span>
+      groupsEl.innerHTML = pending || preview ? '' : `<div class="nv-empty"><span class="nv-empty-mark" aria-hidden="true"></span>
         <h2>${esc(items.length ? w.noMatchesFiltered : w.none)}</h2><p>${esc(w.emptyHint)}</p></div>`;
       return;
     }
     const { readable, catalog } = groupWorks(visible);
     /* 没有能读的作品时（比如只搜到漫画书目），折叠组直接展开，不让页面只剩一行标题 */
     const foldOpen = opened.has('catalog') || !readable.length;
-    groupsEl.innerHTML = readable.map(work => workHtml(work, false)).join('') + (catalog.length
+    groupsEl.innerHTML = preview ? [...readable, ...catalog].map(previewHtml).join('') : readable.map(work => workHtml(work, false)).join('') + (catalog.length
       ? `<details class="nv-us-fold" data-nv-us-fold="catalog"${foldOpen ? ' open' : ''}><summary><span>${esc(w.catalogFold(catalog.length))}</span><small>${esc(w.catalogFoldHint)}</small></summary>
           <div class="nv-us-fold-body">${catalog.map(work => workHtml(work, true)).join('')}</div></details>` : '');
     for (const card of groupsEl.querySelectorAll('[data-nv-us-version]')) paintState(card);
@@ -333,7 +349,9 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
         observer.unobserve(entry.target);
         const item = items[Number(entry.target.dataset.nvUsLazy)];
         const run = generation;
-        coverRequest(item).then(({ data }) => {
+        if (!item?.coverFrom || !entry.target.isConnected) continue;
+        if (!loadingCovers.has(item.cover)) loadingCovers.set(item.cover, coverRequest(item).finally(() => loadingCovers.delete(item.cover)));
+        loadingCovers.get(item.cover).then(({ data }) => {
           if (run !== generation || !SAFE_IMAGE.test(data)) return;
           covers.set(item.cover, data);
           const image = new Image();
@@ -425,7 +443,10 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     if (access === 'external') { await confirmExternal({ api, esc, locale, item, siteName: sourceName(item) }); return; }
     if (access === 'catalog') {
       const outcome = await confirmCatalog({ api, esc, locale, item, volume, sourceName: sourceName(item), start, failureContext: failureContext({}) });
-      if (outcome?.wish) linked.set(itemKey(item), { bookId: outcome.wish, wish: true });
+      if (outcome?.wish) {
+        linked.set(itemKey(item), { bookId: outcome.wish, wish: true });
+        onShelfChange?.();
+      }
       if (outcome?.started === 'syosetu') linked.set(itemKey(item), { task: { kind: 'syosetu', id: outcome.id } });
       repaintStates();
       return;
@@ -464,15 +485,16 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     if (event.target.closest('.nv-us-pick')) void pick(card).catch(() => {});
   });
   notes.addEventListener('click', event => {
+    const run = generation;
     const consent = event.target.closest('[data-nv-us-consent]');
     const login = event.target.closest('[data-nv-us-login]');
     if (consent) {
       const libraryId = consent.dataset.nvUsConsent;
-      void allowHttp(libraryId).then(allowed => { if (allowed) void searchSource({ id: 'hosted:' + libraryId }, generation); });
+      void allowHttp(libraryId).then(allowed => { if (allowed && run === generation) void searchSource({ id: 'hosted:' + libraryId }, run); });
     }
     if (login) {
       const siteId = login.dataset.nvUsLogin;
-      void signIn(siteId, 'manual', { query }).then(ready => { if (ready) void searchSource({ id: 'website:' + siteId }, generation); });
+      void signIn(siteId, 'manual', { query }).then(ready => { if (ready && run === generation) void searchSource({ id: 'website:' + siteId }, run); });
     }
   });
   /* 搜索失败块的「重试」：这个原因下失败的来源重搜一遍 */
@@ -487,20 +509,26 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       return (result?.items || []).map(item => ({ ...item, sourceId: source.id, aliasHit: result.alias || '' }));
     });
     paintNotes();
-    paintFilters();
+    if (!preview) paintFilters();
     paintGroups();
+    if (preview) {
+      host.hidden = !items.length && notes.hidden && fails.hidden;
+      onPreviewCount?.([...results.values()].filter(result => result.items?.length).length);
+    }
   }
   function accept(id, result, run) {
     if (run !== generation) return;
+    // Initial batches and per-source retries must group same-named adaptations identically.
+    if (preview && result.items?.length) result = { ...result, items:result.items.map(item =>
+      item.workKey ? { ...item, workKey:kindOf(item) + ':' + item.workKey } : item) };
     results.set(id, result);
     repaint();
   }
   function searchSource(source, run) {
     results.delete(source.id);
     paintNotes();
-    paintFilters();
-    return api('novel_search_all', { source: source.id, query })
-      .then(result => accept(source.id, result, run), error => accept(source.id, { items: [], error: error?.message || 'NOVEL_SEARCH_FAILED', reason: 'unknown' }, run));
+    if (!preview) paintFilters();
+    return searchBookSource(api, source.id, query).then(result => accept(source.id, result, run));
   }
 
   async function search(run) {
@@ -517,6 +545,14 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
   return {
     filterBar,
     active: () => !host.hidden,
+    previewBatch(words, source, result) {
+      if (!preview) return;
+      query = words;
+      if (!results.has(source.id)) sources.push(source);
+      host.hidden = false;
+      unsubscribe ||= downloads.subscribe(repaintStates);
+      accept(source.id, result, generation);
+    },
     run(next) {
       const value = String(next || '').trim();
       if (!value) { this.stop(); return; }
@@ -554,6 +590,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       results = new Map();
       items = [];
       linked.clear();
+      if (preview) opened.clear();
     },
   };
 }

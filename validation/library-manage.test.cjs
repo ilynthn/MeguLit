@@ -472,4 +472,20 @@ test('主页常驻在类型筛选上方，从书籍详情回到作品库并保�
   const focused = await edge.evaluate("document.querySelector('[data-library-home]').click();document.activeElement.matches('[data-library-home][aria-current=page]')");
   await until('!document.querySelector(".nv-book-detail") && !!document.querySelector(".lm-grid")', '回到作品库');
   assert.ok(focused);
+  const side = () => edge.evaluate(`(() => {
+    const rail = document.querySelector('.lm-side'), home = rail.querySelector('[data-library-home]');
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.fillStyle = getComputedStyle(rail).backgroundColor;
+    ctx.fillRect(0,0,1,1);
+    return [ctx.getImageData(0,0,1,1).data[3], home.offsetWidth > 0 && home.getBoundingClientRect().bottom <= rail.querySelector('.lm-scope').getBoundingClientRect().top];
+  })()`);
+  const initial = await side();
+  await edge.evaluate("(()=>{const q=document.querySelector('#game-search');q.focus();q.value='no-local-match';q.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
+  await until("!!document.querySelector('.lm-side .lm-list .lm-empty') && !document.querySelector('[data-library-home][aria-current]')", '无本地匹配');
+  const during = await side();
+  assert.ok(during[0] > 0 && during[0] < 255 && during[1], '搜索时侧栏半透明且主页按钮可用 ' + during);
+  assert.deepEqual(during, initial);
+  await edge.evaluate("document.querySelector('[data-library-home]').click();1");
+  await until("document.querySelector('#game-search').value==='' && !!document.querySelector('.lm-item[data-open-book]')", '主页清除搜索');
+  assert.deepEqual(await side(), initial);
 });
