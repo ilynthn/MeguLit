@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 const os = require('node:os');
-
-// One WMI snapshot. Keep only this copy's descendants, including WebView2 and the native bridges.
-// Neither command lines nor window names belong in a benchmark report.
-const script = [
-  '$rows = Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,CreationDate,Name,WorkingSetSize,PrivatePageCount,KernelModeTime,UserModeTime,HandleCount',
-  '$rows | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.ToFileTimeUtc()) $($_.WorkingSetSize) $($_.PrivatePageCount) $($_.KernelModeTime + $_.UserModeTime) $($_.HandleCount) $($_.Name)" }'
-].join('\n');
 
 function tree(rows, root) {
   const byParent = new Map(), seen = new Set();
@@ -48,15 +43,21 @@ function summarize({time, rows}, previous, cpus = os.cpus().length) {
     cpuPct:ms > 0 ? round(cpu / (100 * ms * cpus)) : null, intervalMs:ms > 0 ? Math.round(ms) : null};
 }
 
-function sample(pid) {
-  const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
-    {encoding:'utf8', windowsHide:true, timeout:10000});
-  const time = performance.now();
-  const rows = output.trim().split(/\r?\n/).map(line => {
+// Compile once in the newly-created test directory, using the same compiler
+// as run-isolated. Timestamp in the collector, before counters are read.
+function sample(pid, root) {
+  const exe = path.join(root,'ProcessSnapshot.exe');
+  const opts = {encoding:'utf8', windowsHide:true, timeout:10000};
+  if (!fs.existsSync(exe)) {
+    const csc = path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe');
+    execFileSync(csc,['/nologo','/out:'+exe,path.join(__dirname,'ProcessSnapshot.cs')],opts);
+  }
+  const [stamp,...lines] = execFileSync(exe,[String(pid)],opts).trim().split(/\r?\n/);
+  const rows = lines.map(line => {
     const [id, parent, birth, ws, priv, cpu, handles, ...name] = line.split(' ');
     return {pid:+id, parent:+parent, birth, ws:+ws, priv:+priv, cpu:+cpu, handles:+handles, name:name.join(' ')};
   });
-  return {time, rows:tree(rows, pid)};
+  return {time:+stamp, rows:tree(rows, pid)};
 }
 
 module.exports = {tree, summarize, sample};

@@ -124,12 +124,13 @@ async function measure({scenario, count, json}, root) {
   async function sample(c, at) {
     if (await evaluate(main,() => !!document.querySelector('dialog[open]')))
       throw Error('Main window covered by a dialog during '+at);
-    const current = counters.sample(app.pid);
+    const current = counters.sample(app.pid,root);
     const usage = counters.summarize(current, previous);
     previous = current;
+    const ms = Math.round(performance.now()-start);
     const dom = await c.send('Memory.getDOMCounters');
     const heap = await c.send('Runtime.getHeapUsage');
-    report.samples.push({at, ms:Math.round(current.time-start), ...usage, ...dom, jsMiB:+(heap.usedSize/2**20).toFixed(2),
+    report.samples.push({at, ms, ...usage, ...dom, jsMiB:+(heap.usedSize/2**20).toFixed(2),
       children:current.rows.map(p => [p.name, Math.round(p.ws/2**20), Math.round(p.priv/2**20)])});
     save();
     console.log(at, usage.workingMiB, usage.privateMiB, usage.cpuPct, dom.nodes, dom.jsEventListeners);
@@ -167,7 +168,7 @@ async function measure({scenario, count, json}, root) {
     });
     const page = scenario === 'routes' ? main : reader;
     await wait(3000);
-    previous = counters.sample(app.pid);
+    previous = counters.sample(app.pid,root);
     await wait(5000);
     await sample(page,'idle');
     if (scenario !== 'routes') await evaluate(reader,scenarios.bindReplay,scenario);

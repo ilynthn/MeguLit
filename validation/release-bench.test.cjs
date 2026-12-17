@@ -6,6 +6,30 @@ const {tree,summarize} = require('../tools/bench/process-tree.cjs');
 const {options,stats,startupNoticeVersion,seedNotice} = require('../tools/bench/release.cjs');
 const {firstScreen,replay,bindReplay} = require('../tools/bench/release-scenarios.cjs');
 
+test('进程采样不依赖 PowerShell 或 WMI，能取得本副本和存活子进程的独立计数', {skip:process.platform!=='win32'}, () => {
+  const {execFileSync} = require('node:child_process');
+  const fixture = require('../tools/bench/fixture.cjs');
+  const root = fixture.makeRoot('snapshot');
+  try {
+    // Simulate a machine where the system-wide query cannot run. Keep the
+    // node child alive during the snapshot so we can check both generations.
+    const code = `
+      const {sample} = require(${JSON.stringify(require.resolve('../tools/bench/process-tree.cjs'))});
+      const result = sample(process.ppid,process.argv[1]);
+      process.stdout.write(JSON.stringify({result,pid:process.pid}));
+    `;
+    const env = {...process.env};
+    for (const key of Object.keys(env)) if (key.toLowerCase()==='path') env[key]=root;
+    const {result,pid} = JSON.parse(execFileSync(process.execPath,['-e',code,root],{env,windowsHide:true,encoding:'utf8'}));
+    assert.equal(result.rows[0].pid,process.pid);
+    const child = result.rows.find(p => p.pid===pid);
+    assert.equal(child.parent,process.pid);
+    assert.ok(child.ws>0 && child.priv>0 && child.handles>0 && child.cpu>=0);
+    assert.ok(result.time>0 && child.birth);
+    assert.ok(result.rows.every(p => !/[\\/]/.test(p.name)));
+  } finally { fixture.removeRoot(root); }
+});
+
 test('发布基准只合计本副本及后代，不计同名窗口和复用 PID 的旧子进程', () => {
   const row = (pid,parent,birth,cpu) => ({pid,parent,birth,cpu,ws:2**20,priv:2**19,handles:3});
   const rows = [row(4,3,12,300),row(1,0,1,0),row(3,2,11,600),row(9,2,8,600),row(2,0,10,3200000)];
