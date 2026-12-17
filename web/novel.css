@@ -1176,7 +1176,7 @@
 .nv-book-detail .nv-category-tags .nv-category-theme { border-style: solid; background: transparent; }
 .nv-book-detail .nv-edition-picker { margin: 2px 0 0; }
 /* 语言版本下拉后面接「下载别的语言版本」，和下拉落在同一条底线上 */
-.nv-book-detail .nv-edition-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 2px 0 0; }
+.nv-book-detail .nv-edition-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 4px 0 0; }
 .nv-book-detail .nv-detail-actions { align-items: center; gap: 12px; margin-top: auto; padding-top: 18px; }
 /* 主次按钮：全局那套圆角毛玻璃（网盘弹窗的 .rg-cta），主按钮带一点酒红和 ✦ */
 .nv-book-detail .nv-detail-actions > button {
