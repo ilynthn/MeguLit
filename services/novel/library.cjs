@@ -620,10 +620,11 @@ function pairingCandidates(db, root, id) {
 }
 
 function pairLookup(db) {
-  const lookup = db.prepare("SELECT source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+  const lookup = db.prepare("SELECT source,local_path,original,languages,title,author,intro FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+  /* 书名、作者、简介也带上：旧书 languages 只写了 zh 时，editions.variantOf 和书架上一样按它们判断简繁 */
   return key => {
     const row = typeof key === 'string' && lookup.get(key);
-    return row && { languages: row.languages, format: formatOf(row) };
+    return row && { languages: row.languages, format: formatOf(row), title: row.title, author: row.author, intro: row.intro };
   };
 }
 

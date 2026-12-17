@@ -426,3 +426,73 @@ test('阅读器：换字形只把中文换成繁体或简体（词组级），�
   assert.deepEqual((await page.evaluate(() => window.calls)).filter(([action]) => action === 'rejection'), []);
   assert.deepEqual(page.problems, []);
 });
+
+/* 换字形的三处配套：开关双语、保存校订、书内搜索（#2517 评审） */
+async function scriptBooks(page, prefs) {
+  await page.evaluate(prefs => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ spread: 'single', turn: 'slide', ...prefs }));
+    const hans = ['他后来回到门口，头发很长。', '皇后也来了。'];
+    window.books = {
+      'novel-hans': { book: { languages: 'zh-Hans', variant: 'zh-Hans', chapterCount: 1, title: '银河铁道之夜' }, paragraphs: hans,
+        editions: [{ id: 'novel-hans', language: 'zh', variant: 'zh-Hans', format: 'epub' }, { id: 'novel-hant', language: 'zh', variant: 'zh-Hant', format: 'epub' }],
+        sentences: { '0:0': '他後來回到門口，頭髮很長。', '1:0': '皇后也來了。' } },
+      'novel-ja': { book: { languages: 'ja', variant: 'ja', chapterCount: 1, title: '銀河鉄道の夜' }, paragraphs: ['彼は後で戸口に戻った。', '皇后も来た。'],
+        editions: [{ id: 'novel-ja', language: 'ja', variant: 'ja', format: 'epub' }, { id: 'novel-hans', language: 'zh', variant: 'zh-Hans', format: 'epub' }],
+        sentences: { '0:0': '他后来回到门口。', '1:0': '皇后也来了。' } },
+    };
+    let current = '';
+    Object.assign(window.handlers, {
+      novel_detail: request => { current = request.id; const { book, editions } = window.books[request.id]; return { book, editions }; },
+      novel_bookmarks: () => [],
+      novel_chapter: request => ({ idx: request.index, title: '第一章', paragraphs: window.books[current].paragraphs }),
+      novel_bilingual: request => ({ available: true, target: 'novel-x', sentences: request.correction ? { ...window.books[current].sentences, [request.correction.key]: request.correction.text } : window.books[current].sentences,
+        joined: {}, missing: [], corrected: request.correction ? [request.correction.key] : [], perfect: true }),
+      novel_find: request => ({ rows: request.query === '后来' ? [{ chapterIdx: 0, chapterTitle: '第一章', paragraph: 0, start: 1, end: 3, before: '他', match: '后来', after: '回到门口' }] : [], more: false }),
+    });
+  }, prefs);
+}
+
+test('阅读器：简繁配对时先换成繁体字形再开双语，正文回到简体，对照保持繁体', async () => {
+  await scriptBooks(page, { bilingual: false, script: 'Hant', pairs: { 'zh-Hans': 'zh-Hant' } });
+  await page.evaluate(() => window.mountReader('novel-hans'));
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent.startsWith('他後來'), null, { timeout: 8000 });
+  await page.click('[data-reader-action="menu"]');
+  await page.click('[data-reader-action="language"]');
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]:not([hidden])')?.textContent === '他後來回到門口，頭髮很長。', null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent === '他后来回到门口，头发很长。', null, { timeout: 8000 })
+    .catch(async error => { throw Error(error.message + ' :: ' + await page.$eval('.novel-reader p[data-i="0"]', node => node.textContent)); });
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：对照用繁体字形显示时校订译文，存回简体版的仍是简体', async () => {
+  await scriptBooks(page, { bilingual: true, script: 'Hant' });
+  await page.evaluate(() => window.mountReader('novel-ja'));
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"] .nr-translation-text')?.textContent === '他後來回到門口。', null, { timeout: 8000 });
+  const save = async edit => {
+    await page.click('[data-nr-translation="0"] button');
+    await page.waitForSelector('dialog.nr-edit-translation textarea');
+    if (edit) await page.fill('dialog.nr-edit-translation textarea', edit);
+    await page.click('dialog.nr-edit-translation [type=submit]');
+    await page.waitForFunction(() => !document.querySelector('dialog.nr-edit-translation'));
+    return (await page.evaluate(() => window.calls)).filter(([action, request]) => action === 'novel_bilingual' && request.correction).at(-1)[1].correction.text;
+  };
+  assert.equal(await save(''), '他后来回到门口。', '没改就原样存简体');
+  assert.equal(await save('他後來回家了。'), '他后来回家了。', '改过的换回简体再存');
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：繁体字形显示时书内搜索，输入繁体、简体都能搜到，结果按繁体显示', async () => {
+  await scriptBooks(page, { script: 'Hant' });
+  await page.evaluate(() => window.mountReader('novel-hans'));
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent.startsWith('他後來'), null, { timeout: 8000 });
+  await page.click('[data-reader-action="menu"]');
+  await page.click('[data-reader-action="search"]');
+  for (const query of ['後來', '后来']) {
+    await page.fill('.nr-book-search [name=query]', query);
+    await page.press('.nr-book-search [name=query]', 'Enter');
+    await page.waitForSelector('[data-search-hit="0"]', { timeout: 5000 });
+    assert.equal(await page.$eval('[data-search-hit="0"] span', node => node.textContent), '他後來回到門口', query);
+    await page.fill('.nr-book-search [name=query]', '');
+  }
+  assert.deepEqual(page.problems, []);
+});

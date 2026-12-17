@@ -248,3 +248,16 @@ test('中文的几个版本在版本行上分得清：写简体或繁体，EPUB 
   assert.match(html, /繁体中文 · 林嘉 译 · 台灣出版社 · EPUB/);
   assert.match(editionOptions(list, ja, 'en', value => String(value)), /Traditional Chinese · tr\. 林嘉 · 台灣出版社/);
 });
+
+test('旧繁体版只存了 zh：手选配对和连成一组都按书名推断的繁体校验，不当成简体拒掉', async t => {
+  const f = fixture(t);
+  const [hans, legacy] = [await f.book('zh'), await f.book('zh-Hant')];
+  /* 旧版程序导入的书：languages 只写 zh，书名是繁体 */
+  f.ctx.db.prepare("UPDATE novels SET languages='zh', title='銀河鐵道之夜' WHERE id=?").run(legacy);
+  assert.ok(library.pairingCandidates(f.ctx.db, f.root, hans).some(book => book.id === legacy), '候选里有这本旧繁体版');
+  await f.call('novel_edition_pair', { id: hans, partnerId: legacy });
+  assert.deepEqual(library.detail(f.ctx.db, f.root, hans).editions.map(edition => edition.variant).sort(), ['zh-Hans', 'zh-Hant']);
+  const ja = await f.book('ja');
+  await f.call('novel_language_link', { ids: [ja, legacy] });
+  assert.equal(library.detail(f.ctx.db, f.root, ja).editions.length, 3);
+});

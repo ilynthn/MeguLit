@@ -938,7 +938,7 @@ export async function openReader(host, ctx) {
       if (converts(mainLanguage())) data = { ...data, title: shown(data.title || '', mainLanguage()), paragraphs: data.paragraphs.map(text => shown(text, mainLanguage())) };
       const plainText = isChineseBook() || isUnlabelledChineseChapter(data);
       const { annotations } = data;
-      const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null,
+      const prepared = { data, plainText, script: scriptConvert ? prefs.script : '', markup: null, rich: null, aligned: null, local: null,
         ruby: annotations?.paragraphs, words: annotations?.words, allRuby: Boolean(annotations) };
       if (bilingualEnabled() && hasLocalEdition() && sourceChoice(prepared).source === 'edition') void loadLocal(prepared);
       prepared.markup = await chapterMarkup(data, plainText);
@@ -1444,6 +1444,12 @@ export async function openReader(host, ctx) {
   const converts = lang => Boolean(scriptConvert) && languageFamily(lang) === 'zh' && chineseScript(lang) !== prefs.script;
   const shown = (text, lang) => converts(lang) ? scriptConvert(text) : text;
   const shownLang = lang => scriptConvert && languageFamily(lang) === 'zh' ? 'zh-' + prefs.script : lang;
+  /* 现在该按哪种字形显示；章节准备时记在 prepared.script 上，开关双语后不一样就重排 */
+  const displayedScript = () => scriptSwitchable() && ['Hans', 'Hant'].includes(prefs.script) ? prefs.script : '';
+  /* 读者按显示的字形输入（搜索词、校订的译文），存和查都换回这一版本来的字形 */
+  async function toEditionScript(text, lang) {
+    return converts(lang) ? (await scriptConverter(chineseScript(lang)))(text) : text;
+  }
 
   function loadLocal(prepared) {
     prepared.local ??= api('novel_bilingual', { id, index: prepared.data.idx, to: counterpartLanguage() })
@@ -1461,7 +1467,8 @@ export async function openReader(host, ctx) {
       if (!alive || exiting) return;
       const [index, start] = key.split(':').map(Number);
       if (!groups.has(index)) groups.set(index, []);
-      groups.get(index).push({ start, key, text: shown(result.sentences[key] || '', counterpartLanguage()), joined: result.joined?.[key], corrected: corrected.has(key) });
+      groups.get(index).push({ start, key, text: shown(result.sentences[key] || '', counterpartLanguage()), original: result.sentences[key] || '',
+        joined: result.joined?.[key], corrected: corrected.has(key) });
       if (performance.now() - started > 6) {
         await yieldReaderWork();
         started = performance.now();
@@ -1512,7 +1519,9 @@ export async function openReader(host, ctx) {
       const save = dialog.querySelector('[type=submit]');
       save.disabled = true;
       try {
-        const correction = { target: prepared.target, key: part.key, text: input.value };
+        /* 显示换了字形时，没改的句子原样存，改过的换回这一版的字形再存 */
+        const text = input.value === part.text ? part.original : await toEditionScript(input.value, counterpartLanguage());
+        const correction = { target: prepared.target, key: part.key, text };
         const result = await api('novel_bilingual', { id, index: prepared.data.idx, correction, to: counterpartLanguage() });
         if (result.target !== prepared.target) throw Error();
         await applyLocal(prepared, result);
@@ -1886,8 +1895,11 @@ export async function openReader(host, ctx) {
       if (!query) return;
       const active = () => alive && form.isConnected && version === request && query === input.value.trim();
       try {
-        const { rows, more } = await api('novel_find', { id, query });
+        const { rows: found, more } = await api('novel_find', { id, query: await toEditionScript(query, mainLanguage()) });
         if (!active()) return;
+        /* 书里存的是这一版本来的字形，结果按现在显示的字形给；字数不变，跳转位置照旧 */
+        const rows = found.map(row => ({ ...row, chapterTitle: shown(row.chapterTitle || '', mainLanguage()),
+          before: shown(row.before || '', mainLanguage()), match: shown(row.match || '', mainLanguage()), after: shown(row.after || '', mainLanguage()) }));
         feedback.textContent = rows.length ? labels.results(rows.length) + (more ? '+' : '') : labels.noMatches;
         results.innerHTML = rows.map((row, index) =>
           `<button type="button" class="nr-search-hit" data-search-hit="${index}"><small>${esc(row.chapterTitle)}</small><span>${esc(row.before)}<mark>${esc(row.match)}</mark>${esc(row.after)}</span></button>`).join('');
@@ -2525,6 +2537,12 @@ export async function openReader(host, ctx) {
         putTranslations();
       }, true);
       if (splitHistory) beginReadingHistory();
+      /* 简繁对照时两边各是各的字形，开关双语会改变要不要换字形：不一样就按新的字形重排这一章 */
+      if (currentChapter && currentChapter.script !== displayedScript()) {
+        closeMenu();
+        void relayoutPair();
+        return;
+      }
       cancelIdleCallback(localPaintTask);
       requestLocalPaint();
       scheduleTranslation();
