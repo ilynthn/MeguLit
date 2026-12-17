@@ -96,3 +96,14 @@ test('图标：只按 appid 和文件名从 Steam 公开 CDN 取，缓存后不�
  assert.deepEqual(second.icons,first.icons);
  assert.deepEqual(await progress.icons(fakeDb(game),root,game.id,'cg',keys,{fetcher}),{icons:{}},'没有的来源不请求');
 });
+
+test('一个账号的 stats 文件损坏时跳过它，其他账号的成就照常显示', t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-steam-broken-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const copy=(from,to)=>{fs.mkdirSync(to,{recursive:true});for(const d of fs.readdirSync(from,{withFileTypes:true})){const a=path.join(from,d.name),b=path.join(to,d.name);if(d.isDirectory())copy(a,b);else fs.writeFileSync(b,fs.readFileSync(a));}};
+ copy(STEAM,root);
+ const broken=path.join(root,'appcache','stats','UserGameStats_1002_480001.bin'),bytes=fs.readFileSync(broken);
+ fs.writeFileSync(broken,bytes.subarray(0,bytes.length-12));
+ const r=steam.read(root,'480001','zh');
+ assert.ok(r,'坏掉的 1002 不该让整部作品的成就消失');
+ assert.deepEqual([r.unlocked,r.total],[1,5],'只剩完好的 1001：解锁 1 个');
+});

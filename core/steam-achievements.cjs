@@ -56,7 +56,8 @@ function read(steam,appid,locale='zh'){
  const stats=path.join(steam,'appcache','stats'),schema=readKv(path.join(stats,'UserGameStatsSchema_'+appid+'.bin'));
  const app=schema&&(schema[appid]||Object.values(schema)[0]);if(!app?.stats)return null;
  let items=itemsOf(app,{},locale),best=-1;
- for(const account of accounts(steam)){const user=readKv(path.join(stats,'UserGameStats_'+account+'_'+appid+'.bin'));if(!user)continue;
+ /* each account's stats file stands alone: one Steam left half-written must not hide the others */
+ for(const account of accounts(steam)){let user;try{user=readKv(path.join(stats,'UserGameStats_'+account+'_'+appid+'.bin'));}catch{continue;}if(!user)continue;
   const mine=itemsOf(app,user.cache||{},locale),count=mine.filter(item=>item.unlocked).length;if(count>best){best=count;items=mine;}}
  if(!items.length)return null;
  const done=items.filter(item=>item.unlocked);
