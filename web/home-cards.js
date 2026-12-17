@@ -73,10 +73,10 @@ export function mountHomeCards(stage,o){
    box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);});
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hc-syn');if(p&&box.dataset.for===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});}
  const faces=(card,open)=>{card.setAttribute('aria-pressed',String(open));card.querySelector('.dtv-back').setAttribute('aria-hidden',String(!open));card.querySelector('.dtv-front').setAttribute('aria-hidden',String(open));};
- /* 点小图换大图；背景跟着换 */
+ /* 点小图换大图；背景跟着换（只跟翻开的那张：别的牌的截图晚到时不动背景） */
  function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;box._k=k;
   const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
-  box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));backdrop(s.url);}
+  box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  stage.addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
   if(b.dataset.hcShot){e.stopPropagation();pick(b.closest('.hc-info'),Number(b.dataset.hcShot));}
   else if(b.dataset.hcVndb){e.stopPropagation();api('charts_open',{url:'https://vndb.org/'+b.dataset.hcVndb}).catch(()=>{});}});
