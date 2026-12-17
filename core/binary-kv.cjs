@@ -34,14 +34,4 @@ function parse(buffer){
  }
  return object(0);
 }
-/* the inverse, for test fixtures: strings, int32 numbers and nested objects */
-function write(value){
- const parts=[],name=key=>Buffer.from(String(key)+'\0','utf8');
- (function object(node){for(const [key,v] of Object.entries(node)){
-  if(v&&typeof v==='object'){parts.push(Buffer.from([0]),name(key));object(v);parts.push(Buffer.from([END]));}
-  else if(typeof v==='number'){const n=Buffer.alloc(4);n.writeInt32LE(v|0);parts.push(Buffer.from([2]),name(key),n);}
-  else parts.push(Buffer.from([1]),name(key),Buffer.from(String(v)+'\0','utf8'));}})(value);
- parts.push(Buffer.from([END]));
- return Buffer.concat(parts);
-}
-module.exports={parse,write};
+module.exports={parse};

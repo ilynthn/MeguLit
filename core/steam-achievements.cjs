@@ -4,8 +4,8 @@
      appcache/stats/UserGameStatsSchema_<appid>.bin   achievement names, display names and descriptions per language, hidden flag, icon hashes,
                                                       and which stat id + bit holds each one
      appcache/stats/UserGameStats_<account>_<appid>.bin  the unlock bits (stat "data") and unlock times (stat "AchievementTimes")
-   The account is the one Steam signed in last (config/loginusers.vdf MostRecent, then its timestamp), then the others, then userdata/ folders:
-   the first of them with a stats file for the app is used. Both files are binary KeyValues (core/binary-kv.cjs). */
+   Several accounts may have signed in on this PC (config/loginusers.vdf, userdata/): each app shows the account with the most unlocked,
+   and of equals the one signed in last (MostRecent, then its timestamp). Both files are binary KeyValues (core/binary-kv.cjs). */
 const fs=require('node:fs'),path=require('node:path'),kv=require('./binary-kv.cjs');
 const STEAM_ID_BASE=76561197960265728n;
 /* zh shows Simplified Chinese, then Traditional; every language ends at English (the schema's own default) */
@@ -33,14 +33,9 @@ const localized=(value,locale)=>{if(value==null)return '';if(typeof value!=='obj
  for(const lang of LANGUAGES[locale]||LANGUAGES.en)if(typeof value[lang]==='string'&&value[lang])return value[lang];
  const any=Object.entries(value).find(([k,v])=>k!=='token'&&typeof v==='string'&&v);return any?any[1]:'';};
 const isAchievementStat=stat=>stat&&typeof stat==='object'&&stat.bits&&typeof stat.bits==='object'&&/^(4|5|ACHIEVEMENTS|GROUPACHIEVEMENTS)$/i.test(String(stat.type??''));
-/* {appid,total,unlocked,lastUnlockedAt,items:[{id,name,desc,hidden,unlocked,unlockedAt,icon,iconGray}]} or null when Steam has no schema with
-   achievements for the app. Items keep the schema's order. */
-function read(steam,appid,locale='zh'){
- appid=String(appid||'');if(!steam||!/^\d+$/.test(appid))return null;
- const stats=path.join(steam,'appcache','stats'),schema=readKv(path.join(stats,'UserGameStatsSchema_'+appid+'.bin'));
- const app=schema&&(schema[appid]||Object.values(schema)[0]);if(!app?.stats)return null;
- let user=null;for(const account of accounts(steam)){user=readKv(path.join(stats,'UserGameStats_'+account+'_'+appid+'.bin'));if(user)break;}
- const cache=user?.cache||{},items=[];
+/* the achievements of one user's stats file (cache: its "cache" object; {} when the user has none) in the schema's order */
+function itemsOf(app,cache,locale){
+ const items=[];
  for(const [statId,stat] of Object.entries(app.stats)){
   if(!isAchievementStat(stat))continue;
   const own=cache[statId]||{},data=Number(own.data)>>>0,times=own.AchievementTimes||{};
@@ -51,6 +46,18 @@ function read(steam,appid,locale='zh'){
     unlocked,unlockedAt:unlocked&&time>0?time:null,icon:String(display.icon||''),iconGray:String(display.icon_gray||'')});
   }
  }
+ return items;
+}
+/* {appid,total,unlocked,lastUnlockedAt,items:[{id,name,desc,hidden,unlocked,unlockedAt,icon,iconGray}]} or null when Steam has no schema with
+   achievements for the app. Items keep the schema's order. Of the accounts with a stats file for the app, the one with the most unlocked wins;
+   a tie goes to the one signed in more recently (accounts() order). */
+function read(steam,appid,locale='zh'){
+ appid=String(appid||'');if(!steam||!/^\d+$/.test(appid))return null;
+ const stats=path.join(steam,'appcache','stats'),schema=readKv(path.join(stats,'UserGameStatsSchema_'+appid+'.bin'));
+ const app=schema&&(schema[appid]||Object.values(schema)[0]);if(!app?.stats)return null;
+ let items=itemsOf(app,{},locale),best=-1;
+ for(const account of accounts(steam)){const user=readKv(path.join(stats,'UserGameStats_'+account+'_'+appid+'.bin'));if(!user)continue;
+  const mine=itemsOf(app,user.cache||{},locale),count=mine.filter(item=>item.unlocked).length;if(count>best){best=count;items=mine;}}
  if(!items.length)return null;
  const done=items.filter(item=>item.unlocked);
  return {appid,total:items.length,unlocked:done.length,lastUnlockedAt:done.reduce((m,item)=>Math.max(m,item.unlockedAt||0),0)||null,items};
