@@ -38,7 +38,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
- const requests=[],asked=new Set(),wishes=[];let state=null;
+ const requests=[],asked=new Set(),wishes=[],chartsOpened=[];let state=null;
  const call=service.call;
  service.call=(r,ms)=>{const a=r?.action||'';asked.add(a);
   if(a==='home')return call(r,ms).then(m=>{for(const g of m.games||[])if(g.title===lastTitle){g.lastPlayedAt=playedAt;g.work={genres:['drama'],themes:[]};}
@@ -48,8 +48,11 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});
   if(a==='sentences')return Promise.resolve([{id:1,game_id:ids[0],text:'また明日。',translation:'明天见。',title:lastTitle,source:'auto'},{id:2,game_id:'gone',text:'消えた。',translation:'不在了。'}]);
   if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5,6,7,8].map(n=>({rank:n,id:'bgm:10'+n,vndb:'',title:'小説 '+n,zh:'轻小说 '+n,cover:tall,score:9-n/10,votes:300,year:2010+n,url:'https://bgm.tv/subject/10'+n}))});
-  if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return Promise.resolve({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
-   summary:n===3?'高中女孩間的微妙友誼就此展開，兩人總是膩在一起，作者所著。':n===5?'小野不由美所著的奇幻小说。':'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga});}
+  if(a==='charts_open'){chartsOpened.push(r.url);return Promise.resolve({opened:true});}
+  if(a==='novel_wish_find')return Promise.resolve(r.provider==='bangumi'&&r.ids?.includes('103')?{103:'wish-old'}:{});
+  /* 小説 1 的作者和简介六秒才到、小説 2 的十四秒才到（都超过发牌前等的两秒半） */
+  if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return sleep({101:6000,102:14000}[r.id]||0).then(()=>({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
+   summary:n===3?'高中女孩間的微妙友誼就此展開，兩人總是膩在一起，作者所著。':n===5?'小野不由美所著的奇幻小说。':'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga}));}
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
@@ -190,8 +193,21 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 分区：点「小说」，游戏的牌收回牌堆（每张都飞回去），再发小说的牌；主角牌左边是封面，抽屉里作者、简介、标签、在线读和加入库；下面换成小说的区块 */
  await evaluate(`(()=>{window.__gather=new Set();const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.fill==='forwards'&&o.duration===460&&this.classList.contains('hc-card'))window.__gather.add(this.dataset.hc);return A.call(this,k,o);};})()`);
  await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
+ /* 晚到的作者和简介接回已经发出的牌上（Codex #2531 P2） */
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='小説 1'&&!!document.querySelector('.hc-card.is-info .hc-more')`,'小说先发牌');
+ const gathered=await evaluate(`[...window.__gather].sort()`);
+ assert.equal(await evaluate(`document.querySelector('.hc-card.is-info .hc-syn').textContent`),'','发牌时简介还没到');
+ await until(`/物語 1/.test(document.querySelector('.hc-card.is-info .hc-syn').textContent)&&document.querySelector('.hc-card.is-info .hc-by').textContent==='作者 1 · 2011'`,'晚到的作者和简介接回牌上');
+ /* 小説 2 的作者简介还没到时点加入库、马上换到漫画：书还是归小说（Codex #2531 P2） */
+ await evaluate(`document.querySelector('.hc-card[data-hc="bgm102"]').click()`);
+ await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='bgm102'&&!!document.querySelector('.hc-card.is-info .hc-more[data-wish]')`,'翻开小説 2');
+ await evaluate(`(()=>{document.querySelector('.hc-card.is-info .hc-more').click();document.querySelector('.hd-parts [data-part="manga"]').click();})()`);
+ {const deadline=Date.now()+30000;while(!wishes.length){assert.ok(Date.now()<deadline,'加入库发出去');await sleep(200);}}
+ assert.deepEqual(wishes.map(w=>[w.id,w.title,w.bookKind]),[['102','小説 2','novel']],'等作者简介时换到漫画，书还是归小说');
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
+ await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
  const opened=title=>`document.querySelector('.hc-card.is-info .hc-title')?.textContent===${JSON.stringify(title)}&&/物語/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&${settled}&&!!document.querySelector('.hd-part:not([hidden]) .hd-genres:not([hidden])')`;
- await until(opened('小説 1'),'换到小说分区，发牌并翻开第一张');await sleep(300);
+ await until(opened('小説 1'),'回到小说分区，发牌并翻开第一张');await sleep(300);
  await shot('novel');
  const novel=await evaluate(`(()=>{const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'',all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim());
   const c=q('.hc-card.is-info'),m=c.querySelector('.hc-shots');
@@ -201,7 +217,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww')),backdrop:!!q('.hc-bg img.on'),heads:all('.hd h2'),tabs:all('.hd-part:not([hidden]) [data-btab]'),
    items:all('.hd-part:not([hidden]) .hd-item b').slice(0,3),genres:all('.hd-part:not([hidden]) [data-bgenre]'),spot:txt('.hd-part:not([hidden]) .hd-spot-title'),spotSyn:txt('.hd-part:not([hidden]) .hd-spot-syn'),
    row:all('.hd-part:not([hidden]) .hd-genres .hd-row .hd-pc b'),game:document.querySelector('[data-part="game"].hd-part').hidden};})()`);
- assert.deepEqual(novel.gathered,['v1','v2','v3'],'游戏的三张牌都收回牌堆');
+ assert.deepEqual(gathered,['v1','v2','v3'],'游戏的三张牌都收回牌堆');
  assert.deepEqual(novel.parts,['false','true','false']);
  assert.equal(novel.placeholder,'搜小说');
  assert.equal(novel.saved,'novel','记住停在哪个分区');
@@ -222,6 +238,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 点下面的牌换横幅；台版繁体简介在简体界面下转成简体；点得回横幅一开始那部 */
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm103"]').click()`);
  assert.deepEqual(await evaluate(`(()=>{const q=s=>document.querySelector('.hd-part:not([hidden]) '+s);return [q('.hd-spot-title').textContent,q('.hd-spot-syn').textContent,q('[data-bspot="bgm103"]').getAttribute('aria-current')];})()`),['小説 3','高中女孩间的微妙友谊就此展开，两人总是腻在一起，作者所著。','true']);
+ assert.deepEqual(await evaluate(`(b=>[b.textContent,b.dataset.book])(document.querySelector('.hd-part:not([hidden]) .hd-spot .hd-wish'))`),['在库里','wish-old'],'之前加进库的，按钮一出来就是「在库里」');
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm105"]').click()`);
  assert.equal(await evaluate(`document.querySelector('.hd-part:not([hidden]) .hd-spot-syn').textContent`),'小野不由美所著的奇幻小说。','本来就是简体的不转（「著」不会变成「着」）');
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm101"]').click()`);
@@ -231,7 +248,18 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 加入库：作为待读书，按钮换成「在库里」 */
  await evaluate(`document.querySelector('.hc-card.is-info .hc-more').click()`);
  await until(`document.querySelector('.hc-card.is-info .hc-more')?.textContent==='在库里'`,'加入库后按钮换成在库里');
- assert.deepEqual(wishes.map(w=>[w.provider,w.id,w.title,w.author,w.cover,w.bookKind]),[['bangumi','101','小説 1','作者 1','https://lain.bgm.tv/pic/cover/l/101.jpg','novel']]);
+ assert.deepEqual(wishes.slice(1).map(w=>[w.provider,w.id,w.title,w.author,w.cover,w.bookKind]),[['bangumi','101','小説 1','作者 1','https://lain.bgm.tv/pic/cover/l/101.jpg','novel']]);
+ /* 换到漫画再回来，牌和横幅重画后还是「在库里」（Codex #2531 P2） */
+ await evaluate(`document.querySelector('.hd-parts [data-part="manga"]').click()`);
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
+ await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
+ await until(opened('小説 1'),'回到小说分区');
+ assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-more'),document.querySelector('.hd-part:not([hidden]) .hd-spot .hd-wish')].map(b=>[b.textContent,b.dataset.book])`),[['在库里','wish-101'],['在库里','wish-101']],'重画的按钮按库里的状态');
+ /* 换了几次分区回到游戏：点一次「VNDB 页面」只打开一次（停掉的那几手牌不再接 stage 上的点击；Codex #2531 P2） */
+ await evaluate(`document.querySelector('.hd-parts [data-part="game"]').click()`);
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='うみねこのなく頃に'&&${settled}`,'回到游戏分区');
+ await evaluate(`document.querySelector('.hc-card.is-info [data-hc-vndb]').click()`);await sleep(500);
+ assert.deepEqual(chartsOpened,['https://vndb.org/v1'],'只打开一次');
  /* 漫画分区，然后重新打开首页：停在漫画 */
  await evaluate(`document.querySelector('.hd-parts [data-part="manga"]').click()`);
  await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');

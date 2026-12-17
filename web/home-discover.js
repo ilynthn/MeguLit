@@ -242,15 +242,16 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
  const distinct=list=>{const seen=[];return list.filter(x=>{const k=fold(x.zh||x.title);if(seen.some(s=>k.startsWith(s)||s.startsWith(k)))return false;seen.push(k);return true;});};
  const loadShelf=kind=>shelves[kind]??=(kind==='novel'
-  ?api('charts_view',{board:'ln',source:'bangumi'}).then(r=>(r?.items||[]).filter(x=>x.cover&&/^bgm:\d+$/.test(x.id)).map(x=>({key:'bgm'+x.id.slice(4),sid:x.id.slice(4),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:x.votes,year:x.year})))
-  :feed().then(r=>distinct(r?.manga||[]).filter(x=>/^bgm\d+$/.test(x.id)).map(x=>({key:x.id,sid:x.id.slice(3),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:0,year:0})))).catch(()=>[]);
+  ?api('charts_view',{board:'ln',source:'bangumi'}).then(r=>(r?.items||[]).filter(x=>x.cover&&/^bgm:\d+$/.test(x.id)).map(x=>({kind:'novel',key:'bgm'+x.id.slice(4),sid:x.id.slice(4),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:x.votes,year:x.year})))
+  :feed().then(r=>distinct(r?.manga||[]).filter(x=>/^bgm\d+$/.test(x.id)).map(x=>({kind:'manga',key:x.id,sid:x.id.slice(3),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:0,year:0})))).catch(()=>[]);
  const bsub=w=>locale==='zh'&&w.zh&&w.zh!==w.title?w.zh:'';
  const tagsFor=(w,n)=>(w.tags||[]).filter(x=>!NOISE.test(x)&&![w.author,w.publisher].some(p=>p&&p.includes(x))&&![w.title,w.zh].some(p=>p&&fold(p).includes(fold(x)))).slice(0,n);
  const bscore=w=>w.score>0?`<span class="hd-score" title="${esc(t.bscore(w.score.toFixed(1),w.votes))}">${w.score.toFixed(1)}</span>`:'';
  const byline=w=>[w.author,w.year||''].filter(Boolean).join(' · ');
  /* 在线读：拿日文名去搜书源（搜索框的范围就是这个分区）；加入库：作为待读书 */
  const readBtn=(w,kind,size)=>`<div class="dh-primary-group hd-primary ${size}"><button type="button" class="dh-primary" data-find="${esc(w.title)}">${STAR_MARK}<span class="dh-label">${esc(t.read[kind])}</span></button></div>`;
- const wishBtn=(w,cls)=>`<button type="button" class="dh-secondary ${cls}" data-wish="${esc(w.key)}">${esc(t.wish)}</button>`;
+ /* 已经在库里的（之前加过，或这次刚加的，书号记在条目上）直接是「在库里」，点了打开那本书（Codex #2531 P2） */
+ const wishBtn=(w,cls)=>w.bookId?`<button type="button" class="dh-secondary ${cls}" data-book="${esc(w.bookId)}">${esc(t.inLib)}</button>`:`<button type="button" class="dh-secondary ${cls}" data-wish="${esc(w.key)}">${esc(t.wish)}</button>`;
  const bookById=new Map();
  function bookPart(kind){
   const P=root.querySelector(`.hd-part[data-part="${kind}"]`),q=s=>P.querySelector(s),items=[];let btab='hot',bgenre='',spotKey='';
@@ -287,17 +288,21 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   return {deal:()=>ready??=loadShelf(kind).then(async list=>{
     if(!alive())return [];items.push(...list);for(const w of list)bookById.set(w.key,w);if(!list.length)return [];
     q('.hd-lists').hidden=false;paint();
+    /* 哪些已经作为待读书在库里 */
+    const owned=await api('novel_wish_find',{provider:'bangumi',ids:list.map(w=>w.sid)}).catch(()=>({}));for(const w of list)if(owned?.[w.sid])w.bookId=owned[w.sid];
     /* 先问前七部（发牌用），最多等两秒半；其余的问完再排类型 */
     const first=list.slice(0,7);await Promise.race([Promise.all(first.map(detail)),new Promise(r=>setTimeout(r,2500))]);
     Promise.all(list.slice(0,30).map(detail)).then(()=>{if(alive()){genres();paint();}});
-    return first.map(w=>({...w,cover:w.big||w.cover}));}),
+    /* 发的就是这些条目本身：两秒半后才到的作者、简介也接得回牌上（Codex #2531 P2） */
+    return first;}),
    cards:works=>({book:true,works,api,locale,esc,fetchImage,text,fill,paintStates:()=>{}}),
    tab:k=>{btab=k;paint();},genre:pick,spot:k=>{const w=bookById.get(k);if(w)spot(w);}};
  }
  const partsOf={novel:bookPart('novel'),manga:bookPart('manga')};
- async function wish(b){const w=bookById.get(b.dataset.wish);if(!w||b.disabled)return;b.disabled=true;
+ /* 归哪类看条目来自哪个分区，不看现在停在哪个分区（等作者、简介时换了分区也不错；Codex #2531 P2） */
+ async function wish(b){const w=bookById.get(b.dataset.wish);if(!w||b.disabled)return;b.disabled=true;const bookKind=w.kind==='manga'?'comic':'novel';
   try{await detail(w);const {bookId}=await api('novel_wish_add',{provider:'bangumi',id:w.sid,title:w.title,author:w.author,intro:w.summary,cover:w.big,url:'https://bgm.tv/subject/'+w.sid,
-    year:w.year?String(w.year):'',publisher:w.publisher,isbn:w.isbn,bookKind:part==='manga'||w.comic?'comic':'novel'});
+    year:w.year?String(w.year):'',publisher:w.publisher,isbn:w.isbn,bookKind});w.bookId=bookId;
    root.querySelectorAll(`[data-wish="${CSS.escape(w.key)}"]`).forEach(x=>{x.textContent=t.inLib;x.dataset.book=bookId;delete x.dataset.wish;x.disabled=false;});}
   catch{b.disabled=false;toast?.(t.wishFail);}}
 

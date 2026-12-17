@@ -62,7 +62,7 @@ export function mountHomeCards(stage,o){
 
  stage.innerHTML=`<div class="hc-bg" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div></div>`;
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
- cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
+ cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
  /* 横牌的大小跟着首屏宽度：约占 76%（最宽 1040），左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；
     小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉。台面比横牌高出放扇形的地方 */
@@ -85,9 +85,11 @@ export function mountHomeCards(stage,o){
  function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;box._k=k;
   const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
- stage.addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
+ /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
+ const onStage=e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
   if(b.dataset.hcShot){e.stopPropagation();pick(b.closest('.hc-info'),Number(b.dataset.hcShot));}
-  else if(b.dataset.hcVndb){e.stopPropagation();api('charts_open',{url:'https://vndb.org/'+b.dataset.hcVndb}).catch(()=>{});}});
+  else if(b.dataset.hcVndb){e.stopPropagation();api('charts_open',{url:'https://vndb.org/'+b.dataset.hcVndb}).catch(()=>{});}};
+ stage.addEventListener('click',onStage);cleanups.push(()=>stage.removeEventListener('click',onStage));
 
  /* 背景大图两层交替淡入 */
  let bgUrl='',bgTurn=0;
