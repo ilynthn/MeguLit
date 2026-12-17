@@ -41,12 +41,36 @@ function selectors(css){
   head+=ch;}
  return out;}
 
-// A compound that is the root or body itself and carries a :has() of its own.
-const PSEUDO='(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?';
-const SIMPLE=`(?:\\[[^\\]]*\\]|\\.[\\w-]+|#[\\w-]+|::?[\\w-]+${PSEUDO})`;
-const ROOT_HAS=new RegExp(`(?:^|[\\s>+~(,])(?:(?:html|body)(?![\\w-])${SIMPLE}*|${SIMPLE}*:root(?![\\w-])${SIMPLE}*):has\\(`);
-// a nested rule under :root, html or body is written out as :is(:root):has(...): unwrap that before looking
-const rootHas=selector=>{let s=selector,prev;do{prev=s;s=s.replace(/:is\(((?:html|body|:root)[^(),\s]*)\)/g,'$1');}while(s!==prev);return ROOT_HAS.test(s);};
+// The compounds of a complex selector (split on combinators outside parentheses and brackets).
+function compounds(selector){const out=[];let depth=0,cur='',quote='';
+ for(const ch of selector){if(quote){cur+=ch;if(ch===quote)quote='';continue;}if(ch==='"'||ch==="'"){quote=ch;cur+=ch;continue;}
+  if(ch==='('||ch==='[')depth++;if(ch===')'||ch===']')depth--;
+  if(!depth&&/[\s>+~]/.test(ch)){if(cur.trim())out.push(cur.trim());cur='';continue;}cur+=ch;}
+ if(cur.trim())out.push(cur.trim());return out;}
+// The selector-list arguments of a compound's functional pseudo-classes (:is, :where, :not, :has ...).
+function argumentsOf(compound){const out=[];
+ for(let i=compound.indexOf('(');i>=0;i=compound.indexOf('(',i)){let depth=0,j=i;
+  for(;j<compound.length;j++){if(compound[j]==='(')depth++;else if(compound[j]===')'&&!--depth)break;}
+  if(/:[\w-]+$/.test(compound.slice(0,i)))out.push(...splitList(compound.slice(i+1,j)));i=j;}
+ return out;}
+// The compound with its parenthesised arguments emptied, so only its own parts are left.
+const ownParts=compound=>{let out='',depth=0;for(const ch of compound){if(ch===')')depth--;if(!depth)out+=ch;if(ch==='(')depth++;}return out;};
+// The list of an :is() or :where() the compound starts with, as nesting writes a parent.
+function leadingList(compound){if(!/^:(?:is|where)\(/.test(compound))return [];
+ let depth=0,i=compound.indexOf('(');for(let j=i;j<compound.length;j++){if(compound[j]==='(')depth++;else if(compound[j]===')'&&!--depth)return splitList(compound.slice(i+1,j));}
+ return [];}
+const isRoot=compound=>{const own=ownParts(compound).replace(/\[[^\]]*\]/g,'');return /^(?:html|body)(?![\w-])/.test(own)||/:root(?![\w-])/.test(own);};
+/* A compound that is the root or body and has a :has() anywhere in it, directly or inside :not()/:is()/:where(), in this
+   selector or in a selector list nested in one of its pseudo-classes. A nested rule under :root, html or body is written out
+   as :is(:root):has(...), so an :is()/:where() holding only the root counts as the root. */
+function rootHas(selector){
+ // attribute selectors only match: their values are text, not selectors
+ for(const compound of compounds(selector.replace(/\[[^\]]*\]/g,'[]'))){
+  const inner=argumentsOf(compound),lead=leadingList(compound);
+  const root=isRoot(compound)||lead.length>0&&lead.every(s=>compounds(s).length===1&&isRoot(s));
+  if(root&&compound.includes(':has('))return true;
+  if(inner.some(rootHas))return true;}
+ return false;}
 
 test('the guard catches a :has() on the root or body and lets other :has() through', ()=>{
  // the two rules #2507 took out of web/titlebar-rows.css
@@ -57,10 +81,13 @@ test('the guard catches a :has() on the root or body and lets other :has() throu
  html:not(#tb1):not(#tb2):has(.top-tabs-main > [data-route="novel"][hidden]) body .titlebar > .nav-history { background: transparent !important; }`;
  const found=selectors(before).filter(r=>rootHas(r.selector));
  assert.equal(found.length,4,JSON.stringify(found));
- for(const selector of ['body:has(dialog[open])','html[data-theme=light]:has(.x)','@media(min-width:9px){:root:lang(ja):has(.y){}}',':root{&:has(.z){color:red}}'])
+ for(const selector of ['body:has(dialog[open])','html[data-theme=light]:has(.x)','@media(min-width:9px){:root:lang(ja):has(.y){}}',':root{&:has(.z){color:red}}',
+  // inside a functional pseudo-class of the root (review of #2528), and a root compound nested in an :is() list
+  ':root:not(:has(.x))',':root:is(:has(.x))','html:where(:not(:has(.x))) .y','body:not(.a):is(.b, :has(.x)) > p',':is(.a, :root:not(:has(.x))) .y',':where(html:has(.x)) .y'])
   assert.ok(selectors(selector.includes('{')?selector:selector+'{}').some(r=>rootHas(r.selector)),selector);
  for(const selector of [':root[data-library-merged]:not(#_) #app','.titlebar:has(.top-tabs-util [aria-current="page"]) .tab-ink','html body .settings-row:has(input) .label',
-  ':is(html:not(#a) body) .lookup-form>.select-control:not(:has(:not([hidden])))+input','.library-card:has(.game-card:focus-visible) .game-hover>*','tbody:has(tr)','.html:has(.x)','#body:has(.x)'])
+  ':is(html:not(#a) body) .lookup-form>.select-control:not(:has(:not([hidden])))+input','.library-card:has(.game-card:focus-visible) .game-hover>*','tbody:has(tr)','.html:has(.x)','#body:has(.x)',
+  ':root:not(.a) .b:not(:has(.x))',':is(:root, .a) .b:has(.x)','html[data-x="body:has(.y)"] .z',':root:not([data-has]) .x'])
   assert.equal(selectors(selector+'{}').some(r=>rootHas(r.selector)),false,selector);
 });
 
