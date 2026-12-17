@@ -38,7 +38,8 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
- const requests=[],asked=new Set(),wishes=[],chartsOpened=[];let state=null;
+ const requests=[],asked=new Set(),wishes=[],chartsOpened=[];
+ const gates={},gate=id=>gates[id]??=(()=>{let open;const p=new Promise(r=>{open=r;});p.open=open;return p;})();let state=null;
  const call=service.call;
  service.call=(r,ms)=>{const a=r?.action||'';asked.add(a);
   if(a==='home')return call(r,ms).then(m=>{for(const g of m.games||[])if(g.title===lastTitle){g.lastPlayedAt=playedAt;g.work={genres:['drama'],themes:[]};}
@@ -50,8 +51,8 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5,6,7,8].map(n=>({rank:n,id:'bgm:10'+n,vndb:'',title:'小説 '+n,zh:'轻小说 '+n,cover:tall,score:9-n/10,votes:300,year:2010+n,url:'https://bgm.tv/subject/10'+n}))});
   if(a==='charts_open'){chartsOpened.push(r.url);return Promise.resolve({opened:true});}
   if(a==='novel_wish_find')return Promise.resolve(r.provider==='bangumi'&&r.ids?.includes('103')?{103:'wish-old'}:{});
-  /* 小説 1 的作者和简介六秒才到、小説 2 的十四秒才到（都超过发牌前等的两秒半） */
-  if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return sleep({101:6000,102:14000}[r.id]||0).then(()=>({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
+  /* 小説 1、小説 2 的作者和简介要等测试放行才到（比发牌前等的时间晚） */
+  if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return (['101','102'].includes(r.id)?gate(r.id):Promise.resolve()).then(()=>({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
    summary:n===3?'高中女孩間的微妙友誼就此展開，兩人總是膩在一起，作者所著。':n===5?'小野不由美所著的奇幻小说。':'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga}));}
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
@@ -192,16 +193,22 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
 
  /* 分区：点「小说」，游戏的牌收回牌堆（每张都飞回去），再发小说的牌；主角牌左边是封面，抽屉里作者、简介、标签、在线读和加入库；下面换成小说的区块 */
  await evaluate(`(()=>{window.__gather=new Set();const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.fill==='forwards'&&o.duration===460&&this.classList.contains('hc-card'))window.__gather.add(this.dataset.hc);return A.call(this,k,o);};})()`);
+ /* 发牌前只等 50 毫秒（真机是两秒半），晚到的场景不用真等 */
+ await evaluate(`import(new URL('home-discover.js',document.querySelector('script[src*="app.js"]').src).href).then(m=>{m.homeTiming.dealWait=50;return 1;})`);
  await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
  /* 晚到的作者和简介接回已经发出的牌上（Codex #2531 P2） */
  await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='小説 1'&&!!document.querySelector('.hc-card.is-info .hc-more')`,'小说先发牌');
  const gathered=await evaluate(`[...window.__gather].sort()`);
  assert.equal(await evaluate(`document.querySelector('.hc-card.is-info .hc-syn').textContent`),'','发牌时简介还没到');
+ gate('101').open();
  await until(`/物語 1/.test(document.querySelector('.hc-card.is-info .hc-syn').textContent)&&document.querySelector('.hc-card.is-info .hc-by').textContent==='作者 1 · 2011'`,'晚到的作者和简介接回牌上');
+ /* 收牌、发牌、抽屉的动画上面都验过了；下面来回换分区只看换完的结果，打开「减少动态效果」省掉每次三秒多的动画 */
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  /* 小説 2 的作者简介还没到时点加入库、马上换到漫画：书还是归小说（Codex #2531 P2） */
  await evaluate(`document.querySelector('.hc-card[data-hc="bgm102"]').click()`);
  await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='bgm102'&&!!document.querySelector('.hc-card.is-info .hc-more[data-wish]')`,'翻开小説 2');
  await evaluate(`(()=>{document.querySelector('.hc-card.is-info .hc-more').click();document.querySelector('.hd-parts [data-part="manga"]').click();})()`);
+ await until(`document.querySelector('.hd-parts [data-part="manga"]').getAttribute('aria-selected')==='true'`,'已经换到漫画');gate('102').open();
  {const deadline=Date.now()+30000;while(!wishes.length){assert.ok(Date.now()<deadline,'加入库发出去');await sleep(200);}}
  assert.deepEqual(wishes.map(w=>[w.id,w.title,w.bookKind]),[['102','小説 2','novel']],'等作者简介时换到漫画，书还是归小说');
  await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
