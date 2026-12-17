@@ -11,8 +11,6 @@ async function handle(db,root,request,runtime,{require}) {
       case 'seed_logo':return await require('./seed-logo.cjs').logo(root,String(request.pid||''));
       case 'seed_producer':return await require('./seed-producer.cjs').producer(root,String(request.pid||''),{order:require('./info-source.cjs').forRoot(root,String(request.locale||''))});
       case 'seed_producer_open':return require('./seed-producer.cjs').open(root,String(request.pid||''),String(request.kind||''));
-      case 'seed_discover':return await require('./seed-discover.cjs').discover(root,{db}); /* 首页推荐：The Seed 作品的评分、类型 */
-      case 'seed_synopsis':return await require('./seed-discover.cjs').synopsis(root,String(request.vndb||''),{title:String(request.title||''),alttitle:String(request.alttitle||''),locale:String(request.locale||'zh'),synopses:runtime?.metadata?.().synopses});
       case 'seed_cover':return await require('./seed-catalog.cjs').cover(root,String(request.vndb||''),{nsfw:request.nsfw===true,resolveMissing:request.resolveMissing===true});
       default:throw Error('UNKNOWN_ACTION');
     }
