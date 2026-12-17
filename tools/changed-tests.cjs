@@ -12,6 +12,8 @@
    Without --rev the working tree counts: committed, staged, unstaged and untracked changes. */
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 
+const {discover}=require('./test-discovery.cjs');
+
 /* How many require hops from a changed file to a source a test names (see the shadow comparison). */
 const DEPTH=1;
 /* The action groups of services/bridge.cjs (japanese-actions.cjs ...): tests name the bridge, so a hop goes through them. */
@@ -21,7 +23,7 @@ const LISTS=/readdirSync|readdir\(|opendirSync|globSync|ls-files/;
 const SELF_DIR=/readdirSync\(\s*__dirname|\b(dir|DIR)\s*=\s*__dirname/;
 /* Shared ground: a change here can fail tests that never name it. */
 const FULL=[
- [/^tools\/(run-isolated\.cjs|RunOnTestDesktop\.cs|test-resume\.cjs|changed-tests\.cjs)$/,'test runner changed'],
+ [/^tools\/(run-isolated\.cjs|RunOnTestDesktop\.cs|test-(resume|shards|discovery)\.cjs|changed-tests\.cjs)$/,'test runner changed'],
  [/^Build\.ps1$/,'Build.ps1 runs the tests'],
  [/^\.github\//,'CI configuration changed'],
  [/(^|\/)package(-lock)?\.json$|^\.nvmrc$/,'Node dependencies or version changed'],
@@ -43,10 +45,10 @@ function gitRunner(root){
 /* Files of a tree, with a reader: the working tree (default) or one commit (--rev, via one git cat-file --batch). */
 function treeSource(git,root,rev){
  if(!rev){
-  const files=git(['ls-files','-z','--cached','--others','--exclude-standard']).split('\0').filter(Boolean).filter(f=>fs.existsSync(path.join(root,f)));
+  const files=git(['ls-files','-z','--cached','--others','--exclude-standard']).split('\0').filter(Boolean).filter(f=>fs.lstatSync(path.join(root,f),{throwIfNoEntry:false})?.isFile());
   return {files,read:f=>fs.readFileSync(path.join(root,f),'utf8')};
  }
- const files=git(['ls-tree','-r','-z','--name-only',rev]).split('\0').filter(Boolean);
+ const files=git(['ls-tree','-r','-z',rev]).split('\0').filter(f=>f.startsWith('100')).map(f=>f.slice(f.indexOf('\t')+1));
  const wanted=files.filter(isText);
  const out=git(['cat-file','--batch'],{buffer:true,input:wanted.map(f=>rev+':'+f).join('\n')+'\n'});
  const map=new Map();let at=0;
@@ -82,7 +84,7 @@ function select({root,base,rev,depth=DEPTH}){
  const git=gitRunner(root);
  if(!base){try{base=git(['merge-base','origin/main',rev||'HEAD']).trim();}catch{throw new Error('no merge-base with origin/main: fetch it, or pass --base (Build.ps1: MEGULIT_TEST_BASE)');}}
  const tree=treeSource(git,root,rev);
- const tests=tree.files.filter(f=>/^validation\/.*\.test\.cjs$/.test(f)).sort();
+ const tests=discover(root,tree.files);
  const changed=changedFiles(git,base,rev);
  const result={base,changed,tests:tests.length,full:null,selected:[],why:{}};
  for(const f of changed)for(const [re,why] of FULL)if(re.test(f)){result.full=`${why} (${f})`;break;}
@@ -95,8 +97,8 @@ function select({root,base,rev,depth=DEPTH}){
      added to or changed in a directory such a test names */
   const dirs=[];const segs=f.split('/');for(let k=1;k<segs.length;k++)dirs.push(segs.slice(0,k));
   for(const [t,text] of texts){if(reasons.has(t)||!LISTS.test(text))continue;
-   const own=/^validation\/[^/]+$/.test(f)&&SELF_DIR.test(text);
-   const d=own?['validation']:dirs.find(d=>[`'${d[d.length-1]}'`,`"${d[d.length-1]}"`,`'${d.join('/')}`,`"${d.join('/')}`].some(k=>text.includes(k)));
+   const own=f.startsWith('validation/')&&path.posix.dirname(f)===path.posix.dirname(t)&&SELF_DIR.test(text);
+   const d=own?segs.slice(0,-1):dirs.find(d=>[`'${d[d.length-1]}'`,`"${d[d.length-1]}"`,`'${d.join('/')}`,`"${d.join('/')}`].some(k=>text.includes(k)));
    if(d)note(t,`lists ${d.join('/')}/, which holds ${f}`);}
   /* the changed file and the sources that require it, up to depth hops away */
   const reach=new Map([[f,null]]);let ring=[f];

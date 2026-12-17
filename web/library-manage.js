@@ -9,6 +9,7 @@ import { plainCover } from './novel-shelf.js';
 import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
 import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
 import { projectLibraryEntries, versionNames } from './library-entry-groups.js';
+import { progressLine, progressShort, progressTitle } from './detail-progress.js';
 
 /* 样式随模块进来（不改 index.html）：app.js 启动时就 import 这个模块，进游戏库之前样式已经在了 */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-library-manage]')) {
@@ -439,6 +440,8 @@ export function createManageView(env) {
     const sideChips = !prefs.sideHidden && conditions ? chipRow(conditions + clear, ' lm-side-chips') : '';
     const chipHTML = chipRow(openChip + (prefs.sideHidden && conditions ? conditions + clear : ''));
     const adaptOf = game => embedStatus(game, locale);
+    /* 2026-12-17 进度（Steam 成就 > 结局 > CG，services/game-progress.cjs 的 rank）：封面底边一条细线，取排在最前、有总数且有完成的那个来源，悬停说几分之几 */
+    const progressMark = game => { const line = progressLine(game.progress); return line ? `<span class="lm-progress" title="${esc(progressTitle(line, locale) + ' ' + progressShort(line))}"><i style="width:${Math.round(line.done / line.total * 100)}%"></i></span>` : ''; };
     const tone = kind => kind === 'verified' || kind === 'supported' ? 'ok' : kind === 'unsupported' ? 'no' : 'wait';
     const stackCard = entry => {
       const lead = entry.games.find(one => one.cover) || entry.games[0], size = w.volumes(entry.games.length);
@@ -458,7 +461,7 @@ export function createManageView(env) {
       const game = entry.game, adapt = adaptOf(game), count = game.versions?.length > 1 ? game.versions.length : 0;
       /* 同一作品的几个版本是一张卡：封面后面错开露出卡边（两版一层，三版及以上两层），和合集那叠封面同一种样子，不写字；
          点开是最近玩的那个版本，详情页启动按钮的下拉里换版本 */
-      return `<div class="lm-card${game.available ? '' : ' is-missing'}" data-member-id="${esc(game.id)}"${count ? ` data-versions="${count}"` : ''}><button type="button" class="lm-card-hit" data-open-game="${esc(game.id)}" draggable="true" data-drag="${esc(itemKey(game))}" aria-label="${esc(count ? game.title + ' · ' + w.versionBadge(count) : game.title)}"><span class="lm-cover${count ? ' lm-stack' : ''}" data-initial="${esc(initial(game.title))}">${count ? '<i aria-hidden="true"></i>'.repeat(count > 2 ? 2 : 1) : ''}${picture(game)}</span><span class="lm-title">${esc(game.title)}</span><span class="lm-meta"><i class="lm-dot is-${tone(adapt.kind)}"></i><span class="lm-adapt" title="${esc(game.available ? adapt.tooltip || adapt.label : w.missing)}">${esc(game.available ? adapt.label : w.missing)}</span>${game.readingSeconds ? `<span class="lm-time">${esc(env.duration(game.readingSeconds))}</span>` : ''}</span></button></div>`;
+      return `<div class="lm-card${game.available ? '' : ' is-missing'}" data-member-id="${esc(game.id)}"${count ? ` data-versions="${count}"` : ''}><button type="button" class="lm-card-hit" data-open-game="${esc(game.id)}" draggable="true" data-drag="${esc(itemKey(game))}" aria-label="${esc(count ? game.title + ' · ' + w.versionBadge(count) : game.title)}"><span class="lm-cover${count ? ' lm-stack' : ''}" data-initial="${esc(initial(game.title))}">${count ? '<i aria-hidden="true"></i>'.repeat(count > 2 ? 2 : 1) : ''}${picture(game)}${progressMark(game)}</span><span class="lm-title">${esc(game.title)}</span><span class="lm-meta"><i class="lm-dot is-${tone(adapt.kind)}"></i><span class="lm-adapt" title="${esc(game.available ? adapt.tooltip || adapt.label : w.missing)}">${esc(game.available ? adapt.label : w.missing)}</span>${game.readingSeconds ? `<span class="lm-time">${esc(env.duration(game.readingSeconds))}</span>` : ''}</span></button></div>`;
     };
     const row = entry => {
       if (entry.type === 'series' && entry.series.books) {

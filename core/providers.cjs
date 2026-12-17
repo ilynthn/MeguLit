@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const studyLanguages = require('./study-languages.cjs');
 const { createTranslator } = require('./translate.cjs');
 const generation = require('./local-generation.cjs');
-const { dialogueQuotes, normalizeTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
+const { dialogueQuotes, normalizeTranslation, modelTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
 const { ENGINES, SAKURA_SYSTEM, SAKURA_PROMPT, GALTRANSL_SYSTEM, GALTRANSL_PROMPT, machineTranslate, supportsTranslationTarget } = require('./engines.cjs');
 const { promptTemplate, byFile } = require('./local-model-catalog.cjs');
 
@@ -302,7 +302,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
           attempt && sakura ? {...sakura, history:[]} : sakura, signal);
         signal?.throwIfAborted();
         if (localLLM && !needed()) throw new Error('Superseded sentence');
-        const normalized = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
+        const reply = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
+        const normalized = isLLM(options.provider) ? modelTranslation(reply) : reply;
         const result = lang === 'zh' ? dialogueQuotes(normalized, text) : normalized;
         if (!result || (source === 'ja' && untranslatedJapanese(result, text, lang))) continue;
         if (sanity.metaReply(result, text) || wrongScript(result)) return '';

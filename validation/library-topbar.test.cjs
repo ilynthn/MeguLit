@@ -89,11 +89,20 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
       const lines=n=>{const g=document.createRange();g.selectNodeContents(n);return new Set([...g.getClientRects()].filter(x=>x.width).map(x=>Math.round(x.top))).size;};
       return { learning:lm.top>=util.top-1 && lm.bottom<=util.bottom+1 && lm.left>=util.right-1 && lm.right<=me.left+1, oneLine:texts.every(n=>lines(n)===1),
         buttons:actions.width>=96 && actions.right<=innerWidth+1 };})()`;
-  for (const width of [900,1280,1920]) {
+  const topStyles = `(() => {
+    const style = selector => getComputedStyle(document.querySelector('.titlebar ' + selector));
+    const profile = style('.top-me'), learning = style('.learning-mode'), tab = style('.top-tabs-main .top-tab');
+    return { profile: [profile.height, profile.fontSize], learning: [learning.height, learning.fontSize],
+      tab: [tab.height, tab.fontSize] };
+  })()`;
+  for (const width of [840,900,1280,1920]) {
     await edge.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     await until(`document.querySelector('.top-me') && innerWidth===${width}`, '窗口宽度就绪');
     /* 改窗口宽度后，排版和星芒都要等它们落定（机器忙时重排晚于宽度生效），再逐项断言 */
     await until(`(v=>v.two&&v.fits&&v.aligned)(${navLayout}) && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的排版和星芒落定');
+    assert.deepEqual(await edge.evaluate(topStyles), {
+      profile: ['24px','12px'], learning: ['24px','12px'], tab: ['44px',width <= 1120 ? '14px' : '17px']
+    }, '两行顶栏的个人主页、学习开关和导航保留各自的高度和字号，窗口宽度 '+width);
     assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、「图标 + MeguLit」在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
     assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏没有下载入口（店主 12-16：下载从作品库底栏进），顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
   }
