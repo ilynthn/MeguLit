@@ -25,6 +25,29 @@ function repo(t){
  return {root,git,write,base:git('rev-parse','HEAD').trim()};
 }
 
+for(const [file,regression] of [
+ ['line-once.js','limelight-inline-commands-replay'],
+ ['script-line-sync.cjs','limelight-inline-commands-replay'],
+ ['save-path.cjs','japanese-restore-background-db'],
+]){
+ test('单改 core/'+file+' 时选入间接覆盖它的 '+regression, t=>{
+  const r=repo(t),source='core/'+file,target='validation/'+regression+'.test.cjs';
+  r.write(source,'module.exports=1;\n');
+  r.write('other/'+file,'module.exports=1;\n');
+  r.write(target,"require('./helpers/entry.cjs');\n");
+  r.git('add','-A');r.git('commit','-qm','indirect coverage');
+  const base=r.git('rev-parse','HEAD').trim();
+  r.write('other/'+file,'module.exports=2;\n');
+  assert.deepEqual(select({root:r.root,base}).selected,[]);
+  r.write('other/'+file,'module.exports=1;\n');
+  r.write(source,'module.exports=2;\n');
+  const result=select({root:r.root,base});
+  assert.equal(result.full,null);
+  assert.deepEqual(result.selected,[target]);
+  assert.ok(result.why[target].includes(source));
+ });
+}
+
 test('a changed source selects the tests naming it and the sources one require away',t=>{
  const r=repo(t);r.write('core/leaf.cjs','module.exports=2;\n');
  const s=select({root:r.root,base:r.base,depth:1});
