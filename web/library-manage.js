@@ -239,7 +239,7 @@ export function createManageView(env) {
   let entering = false;
   let lastSearch = '';
   let savingDynamic = false;
-  /* 左栏按钮上开着的菜单（「添加」、收藏夹的 ⋯）：{ selector, open(anchor), menu }。书架、收藏夹表或启动扫描回来时左栏整块重画，
+  /* 左栏按钮上开着的菜单（「添加」、收藏夹的 ⋯）和作品的右键菜单：{ selector, open(anchor), menu }。书架、收藏夹表或启动扫描回来时左栏整块重画，
      菜单跟着新按钮重新打开、菜单项按新数据重算，不在用户眼前消失 */
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
@@ -957,7 +957,9 @@ export function createManageView(env) {
       event.preventDefault();
       const key = from.dataset.drag, at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null;
       if (!picked.has(key) && picked.size) { picked.clear(); markPicked(host); }
-      itemMenu(host, picked.size > 1 ? [...picked] : [key], at ? { at } : { anchor: from });
+      /* 和左栏按钮菜单一样接进 menuAgain：后台数据回来重画时，在原处（右键坐标或新的同一张卡）按新数据重开；这部作品不在了就不再开 */
+      const where = ['.lm-main', '.lm-list', '.lm-shelf-row'].find(part => from.closest(part)) || '';
+      anchoredMenu(`${where} [data-drag="${CSS.escape(key)}"]`.trim(), anchor => itemMenu(host, picked.size > 1 ? [...picked] : [key], at ? { at, returnTo: anchor } : { anchor }), from);
     }, { signal });
     /* 拖左栏右边：只落在栏线上（2–5 栏），松手存下 */
     const handle = host.querySelector('.lm-resize');
@@ -1113,7 +1115,7 @@ export function createManageView(env) {
       ...(one ? [] : [entry('clear', words.clearPicked, 'close', () => { picked.clear(); markPicked(host); })])
     ];
     const items = [head, sort, tail].filter(list => list.length).flatMap((list, index) => index ? ['sep', ...list] : list);
-    openLibraryMenu({ ...place, label: one ? '' : words.picked(keys.length), esc: env.esc, icon: key => ICON[key] ? svg(ICON[key]) : key ? env.icon(key) : '', items, onPick: key => runs.get(key)?.() });
+    return openLibraryMenu({ ...place, label: one ? '' : words.picked(keys.length), esc: env.esc, icon: key => ICON[key] ? svg(ICON[key]) : key ? env.icon(key) : '', items, onPick: key => runs.get(key)?.() });
   }
   function deleteFolder(host, id) {
     const words = manageWords(env.locale()), name = folderName(id);
