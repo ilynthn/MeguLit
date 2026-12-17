@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* Steam 成就只读本机 Steam 文件：binary KeyValues 解析、选哪个账号、按界面语言取名字、隐藏成就、进度来源接口、图标缓存。
+/* Steam 成就只读本机 Steam 文件：binary KeyValues 解析、选哪个账号、按界面语言取名字、隐藏成就、Steam 进度来源、图标缓存。
    夹具 validation/fixtures/steam-achievements 是虚构的 Steam 客户端目录（账号 1001 最近登录、1002 较早、userdata 里还有 1003），
    由独立的编码器生成，不读真实 Steam 目录，不联网。 */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
@@ -56,18 +56,19 @@ test('名字和说明按界面语言：中文缺简体用繁体，日文、中�
  assert.deepEqual(Object.values(zh).filter(item=>item.hidden).map(item=>item.id),['ACH_SECRET_DONE','ACH_SECRET_LOCKED']);
 });
 
-test('进度来源接口：库列表的摘要和详情页的轨道；没有 appid 的作品没有进度', t=>{
+test('Steam 成就来源：库列表的摘要和详情页的轨道；没有 appid 的作品没有进度', async t=>{
  const root=tempRoot(t),game=steamGame(480001);
- assert.deepEqual(progress.summary(root,game),{source:'steam-achievements',kind:'achievements',done:3,total:5});
+ assert.deepEqual(progress.summary(root,game),[{source:'steam-achievements',kind:'achievements',title:{zh:'Steam 成就',en:'Steam achievements',ja:'Steam 実績'},done:3,total:5}]);
+ assert.deepEqual(progress.summary(root,steamGame(480003)),[{source:'steam-achievements',kind:'achievements',title:{zh:'Steam 成就',en:'Steam achievements',ja:'Steam 実績'},done:0,total:2}],'没玩过也有总数，算有数据');
  assert.equal(progress.summary(root,{id:'game-x',source:'manual',executable:path.join(root,'nowhere','game.exe'),original:'{}'}),null);
- const {tracks}=progress.tracks(fakeDb(game),root,game.id,'zh');
+ const {tracks}=await progress.tracks(fakeDb(game),root,game.id,'zh');
  assert.equal(tracks.length,1);
  const [track]=tracks;
- assert.deepEqual([track.source,track.kind,track.done,track.total,track.lastAt],['steam-achievements','achievements',3,5,1696000000]);
+ assert.deepEqual([track.source,track.kind,track.title,track.done,track.total,track.lastAt],['steam-achievements','achievements','Steam 成就',3,5,1696000000]);
  const locked=track.items.find(item=>item.id==='ACH_SECRET_LOCKED'),done=track.items.find(item=>item.id==='ACH_START');
  assert.deepEqual([locked.done,locked.hidden,locked.icon],[false,true,'9'.repeat(40)+'.jpg'],'未解锁的用灰图标');
  assert.deepEqual([done.done,done.icon],[true,'a'.repeat(40)+'.jpg']);
- assert.deepEqual(progress.tracks(fakeDb(steamGame(480004)),root,'game-480004','zh'),{tracks:[]});
+ assert.deepEqual(await progress.tracks(fakeDb(steamGame(480004)),root,'game-480004','zh'),{tracks:[]});
 });
 
 test('库列表的每部作品带进度摘要（store.games）', t=>{
@@ -76,7 +77,7 @@ test('库列表的每部作品带进度摘要（store.games）', t=>{
  db.prepare('INSERT INTO games(id,title,source,original) VALUES(?,?,?,?)').run('game-steam','Fixture Novel','steam',JSON.stringify({library:{appid:'480001'}}));
  db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run('game-plain','Plain','{}');
  const games=Object.fromEntries(store.games(db,root).map(game=>[game.id,game]));
- assert.deepEqual(games['game-steam'].progress,{source:'steam-achievements',kind:'achievements',done:3,total:5});
+ assert.deepEqual(games['game-steam'].progress,[{source:'steam-achievements',kind:'achievements',title:{zh:'Steam 成就',en:'Steam achievements',ja:'Steam 実績'},done:3,total:5}]);
  assert.equal(games['game-plain'].progress,null);
  }finally{db.close();}
 });

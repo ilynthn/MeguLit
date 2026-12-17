@@ -9,12 +9,14 @@ button.gp-track{cursor:pointer}
 button.gp-track:not(.is-current) .gp-track-name{color:var(--g-t3)}
 .gp-track-name{font-size:14px;line-height:20px;font-weight:600;color:var(--g-t1);white-space:nowrap}
 .gp-bar{position:relative;height:4px;border-radius:2px;background:var(--g-rule-strong);overflow:hidden}
+.gp-bar-none{display:block}
 .gp-bar>i{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--g-gold)}
 .gp-count{font-size:14px;line-height:28px;color:var(--g-t2);font-variant-numeric:tabular-nums;white-space:nowrap}
-.gp-count b{font-size:22px;font-weight:600;color:var(--g-t1);margin-right:2px}
+.gp-count b{font-size:22px;font-weight:600;color:var(--g-t1);margin-right:4px}
 .gp-note{font-size:12px;line-height:16px;color:var(--g-t3);white-space:nowrap;text-align:right}
 .gp-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
-.gp-item,.gp-secret{display:grid;grid-template-columns:48px minmax(0,1fr) max-content;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--g-rule)}
+.gp-item{display:grid;grid-template-columns:48px minmax(0,1fr) max-content;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--g-rule)}
+.gp-item.no-icon{grid-template-columns:minmax(0,1fr) max-content;min-height:48px}
 .gp-icon{width:48px;height:48px;border-radius:4px;overflow:hidden;background:var(--g-rule)}
 .gp-icon img{display:block;width:100%;height:100%;object-fit:cover}
 .gp-text{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -24,7 +26,7 @@ button.gp-track:not(.is-current) .gp-track-name{color:var(--g-t3)}
 .gp-item.is-locked .gp-icon{opacity:.6}
 .gp-item.is-locked .gp-text b{color:var(--g-t2);font-weight:500}
 .gp-item.is-locked .gp-text span{color:var(--g-t3)}
-.gp-secret{grid-column:1/-1;grid-template-columns:48px max-content max-content;font-size:14px;line-height:20px;color:var(--g-t2)}
+.gp-secret{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--g-rule);font-size:14px;line-height:20px;color:var(--g-t2)}
 .gp-icon.is-secret{display:grid;place-items:center;background:var(--g-rule)}
 .gp-icon.is-secret::before{content:"?";font-size:22px;line-height:28px;color:var(--g-t3)}
 .gp-empty{margin:24px 0;font-size:14px;line-height:20px;color:var(--g-t2)}

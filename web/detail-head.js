@@ -354,8 +354,9 @@ export function placeWorkPanel(root, overview, records, story) {
       const start = data?.sessions?.[0]?.started_at;
       if (sessions && start) sessions.textContent = new Date(start*1000).toLocaleDateString(document.documentElement.lang || undefined);
       if (words) words.textContent = (data?.words || []).slice(0,4).map(x => x.spelling).filter(Boolean).join(' · ');
-      const reached = data?.game?.progress;
-      if (progress && reached) progress.textContent = reached.done + ' / ' + reached.total;
+      /* 进度：排在最前的来源（services/game-progress.cjs 的 rank），总数未知时只写完成数 */
+      const reached = data?.game?.progress?.[0];
+      if (progress && reached) progress.textContent = reached.total > 0 ? reached.done + ' / ' + reached.total : String(reached.done);
     }).catch(() => {});
     if (story) {
       const strip = link('memories');
