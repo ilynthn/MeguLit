@@ -358,8 +358,8 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
     sourceIsbn,
     series: seriesInfo(opf),
     author,
-    translator,
-    publisher,
+    ...(translator ? { translator } : {}),
+    ...(publisher ? { publisher } : {}),
     language,
     /* dc:description 里常是转义过的 HTML（&lt;p&gt;…），先解码再剥标签 */
     intro: htmlToParagraphs(decodeEntities(introRaw)).join('\n').slice(0, 1200),
