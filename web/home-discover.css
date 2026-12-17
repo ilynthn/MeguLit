@@ -11,7 +11,7 @@
      分数 14 粗金色等宽数字  文字切换 14/20（上面的分区和区块里的榜、类型同一个样子）
    粗细只用 400 和 700：grimoire-controls.css 把 b、h2 统一成 600，日文字体（Yu Gothic UI）落到半粗、中文（微软雅黑）没有半粗落到粗，
    同一行的中文名和日文名粗细不一样，所以这里都写死 400 或 700。
-   竖向节奏：区块之间 40，区块标题行 40 高、下面 12，区块里面 16。面板（新作与热门、今天的一句、类型横幅）和搜索胶囊同一种底、描边、圆角 */
+   竖向节奏：区块之间 48，区块标题行 40 高、下面 8（标题贴着自己的内容），区块里面 16；分区切换和搜索是主角牌的抬头，和横牌同宽、隔 16。面板（新作与热门、今天的一句、类型横幅）和搜索胶囊同一种底、描边、圆角 */
 .workspace>.main.home-page.hd-on{display:block;overflow-y:auto!important;overflow-x:hidden;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important;scrollbar-width:thin;
  scrollbar-color:color-mix(in srgb,var(--mgc-ink,#f0e5da) 24%,transparent) transparent}
 .hd{--hd-gold:var(--g-gold,var(--mgc-gold,#d6a434));--hd-ink:var(--mgc-ink,#f0e5da);--hd-ink-2:var(--mgc-ink-2,#b8a69a);--hd-ink-3:var(--mgc-ink-3,#8f8178);
@@ -36,7 +36,9 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 /* 牌桌上方只有一个搜索胶囊，靠右，毛玻璃和下载源弹窗（.hd-pop）同一套；板块导航那条横栏 2026-12-17 删了（和牌桌割裂） */
 .hd-band{position:relative;z-index:6;padding:16px 0 0}
 /* 左边分区切换（游戏、小说、漫画），右边搜索胶囊 */
-.hd-band .hd-in{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:40px}
+/* 分区切换和搜索是主角牌的抬头：和横牌一样宽、左右边线对齐，紧贴在牌上面（学 Steam 商店首页的导航条和轮播图同宽；2026-12-18 店主：上面那行离牌很远、像没有归属）。
+   宽度和 home-cards.js 的 measure() 算横牌一样：台面（.hd-in）的 76%，最窄 640、最宽 1040 */
+.hd-band-row{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:40px;width:min(100%,max(640px,min(1040px,76%)));margin-inline:auto}
 /* 分区切换和区块标题旁的切换是同一个组件、同一个字号，只是不跟在标题后面 */
 .hd .hd-parts{margin-left:0}
 .hd-search{display:flex;align-items:center;gap:8px;width:280px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--hd-line);
@@ -51,14 +53,17 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hd .hd-search input::-webkit-search-cancel-button{display:none}
 
 .hd-body,.hd-results{padding:8px 0 48px}
+/* 抬头和横牌之间只留横牌在台面里的 16px，和区块标题到下面面板的距离一样 */
+.hd-body{padding-top:0}
 /* 直接写在背景图上的只有区块标题、分页标签和页脚的字，垫一层很淡的阴影 */
 .hd-h,.hd-foot{text-shadow:0 1px 8px rgb(0 0 0 / .5)}
-.hd-sec{margin-top:40px}
+.hd-sec{margin-top:48px}
 .hd-sec:first-of-type,.hd-offline+.hd-sec{margin-top:16px}
 /* 主角牌下面第一个区块：台面下沿就是两边扇形牌的下沿，再空一个区块间距的一大半 */
 .hd-part>.hd-sec:first-of-type{margin-top:24px}
 .hd-offline{padding:16px 20px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)}
-.hd-head{display:flex;align-items:center;gap:16px;min-height:40px;margin-bottom:12px}
+/* 区块标题贴着下面的内容（下面 8，上面隔区块 48）：靠远近看出标题属于哪一块（Steam 的区块标题也是这样落在内容上） */
+.hd-head{display:flex;align-items:center;gap:16px;min-height:40px;margin-bottom:8px}
 .hd .hd-h{font-size:22px;line-height:28px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-all{margin-left:auto;height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--dh-line);background:var(--dh-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)!important;cursor:pointer;transition:color .16s ease,border-color .16s ease}
 .hd-all:hover{color:var(--hd-ink)!important;border-color:color-mix(in srgb,var(--hd-gold) 45%,transparent)}

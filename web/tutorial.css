@@ -96,8 +96,8 @@ html body .tut-center .tut-play{appearance:none;position:absolute;right:10px;bot
 @media (prefers-reduced-motion:reduce){.td-pointer{transition:none}.td-scene [data-focus]{animation:none;box-shadow:0 0 0 2px rgba(237,181,110,.9)}.td-pointer.td-click i{animation:none}.tut-topic{animation:none}}
 
 /* the game, drawn */
-html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) body .td-scene :is(span,b,p,small,label,nav,div,em,button){font-family:"Microsoft YaHei UI","Yu Gothic UI","Noto Sans CJK SC",system-ui,sans-serif}
-.td-scene{font-family:"Microsoft YaHei UI","Yu Gothic UI","Noto Sans CJK SC",system-ui,sans-serif;color:#f6ece4;font-size:12px;line-height:1.4}
+html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) body .td-scene :is(span,b,p,small,label,nav,div,em,button){font-family:"MeguLit Kana","Microsoft YaHei UI","Yu Gothic UI","Noto Sans CJK SC",system-ui,sans-serif}
+.td-scene{font-family:"MeguLit Kana","Microsoft YaHei UI","Yu Gothic UI","Noto Sans CJK SC",system-ui,sans-serif;color:#f6ece4;font-size:12px;line-height:1.4}
 :where(.td-scene) button{all:unset;box-sizing:border-box}
 .td-game{position:absolute;inset:0;overflow:hidden;background:#0d0a12}
 .td-sky{position:absolute;inset:0;background:radial-gradient(120% 70% at 72% 18%,#ffd9b0 0,#f3a07a 18%,#b65f78 40%,#4b3460 66%,#1d1830 100%)}
