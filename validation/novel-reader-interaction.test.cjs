@@ -330,14 +330,16 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await waitForReader(browser, `!document.querySelector('.nr-panel').dataset.glassMoving`);
     await captureGlass('reader-glass-panel');
   }
-  const glassClip = await browser.evaluate(`(() => {
+  const { glassClip, exitLens } = await browser.evaluate(`(() => {
     const pattern = document.createElement('div');
     pattern.id = 'glass-optics-pattern';
     pattern.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;' +
       'background:repeating-linear-gradient(90deg,#d92931 0 20px,#214ad9 20px 40px)';
     document.querySelector('.novel-reader').prepend(pattern);
-    const {left,top,width,height} = document.querySelector('.nr-exit-trigger').getBoundingClientRect();
-    return {x:Math.floor(left),y:Math.floor(top),width,height,scale:1};
+    const exit = document.querySelector('.nr-exit-trigger');
+    const {left,top,width,height} = exit.getBoundingClientRect();
+    return {glassClip:{x:Math.floor(left),y:Math.floor(top),width,height,scale:1},
+      exitLens:exit.style.getPropertyValue('--nr-glass-refraction')};
   })()`);
   try {
     const sample = () => browser.send('Page.captureScreenshot',{format:'png',clip:glassClip});
@@ -358,15 +360,20 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await browser.evaluate('document.querySelector(".nr-exit-trigger").style.setProperty("--nr-glass-refraction", " ")');
     assert.notEqual((await sample()).data, refracted.data, 'the SVG changes the rendered backdrop pixels');
   } finally {
+    // 只撤销像素对照用的覆盖，保留阅读器给退出按钮绑定的滤镜。
     await browser.evaluate(`document.querySelector('#glass-optics-pattern').remove();
-      document.querySelector('.nr-exit-trigger').style.removeProperty('--nr-glass-refraction'); true;`);
+      document.querySelector('.nr-exit-trigger').style.setProperty('--nr-glass-refraction', ${JSON.stringify(exitLens)}); true;`);
   }
+  assert(await browser.evaluate(readyGlass), '像素对照结束后各控件仍使用原有折射效果');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  // CSS 媒体查询会先变，等 matchMedia 的 change 回调真正卸下滤镜再切回。
+  await waitForReader(browser, `document.querySelector('.nr-reader-ui:not([data-reader-glass])') &&
+    !document.querySelector('.nr-glass-optics')`);
   assert.deepEqual(await browser.evaluate(panelGlass), ['none','none','none','none'],
     'turning off Windows-style animations restores the original surfaces while the drawer is open');
   await captureGlass('reader-glass-original');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  await waitForReader(browser, `${panelGlass}[2].includes('blur(')`);
+  await waitForReader(browser, readyGlass);
   assert.match((await browser.evaluate(panelGlass))[2], /blur/);
   const sizeState = `(() => {
     const slider = document.querySelector('[data-reader-size]');
