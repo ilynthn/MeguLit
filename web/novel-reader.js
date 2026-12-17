@@ -168,6 +168,7 @@ export async function openReader(host, ctx) {
         </div>
       </div>
       <div class="nr-auto-ruby" aria-hidden="true"></div>
+      <div class="nr-hover-layer" aria-hidden="true"></div>
       <div class="nr-selection-layer" aria-hidden="true"></div>
       <div class="nr-reader-ui">
         <aside class="nr-panel" data-nr-panel hidden></aside>
@@ -186,6 +187,7 @@ export async function openReader(host, ctx) {
   const readerUI = host.querySelector('.nr-reader-ui');
   const glass = bindReaderGlass(readerUI, locale);
   bindReaderLookupSettings(readerUI, { open: key => lookupHost.settings(key).catch(error => toast(String(error?.message || error))), closeMenu: () => closeMenu() });
+  const hoverLayer = root.querySelector('.nr-hover-layer');
   const selectionLayer = host.querySelector('.nr-selection-layer');
   const rubyLayer = host.querySelector('.nr-auto-ruby');
 
@@ -225,6 +227,7 @@ export async function openReader(host, ctx) {
   /* ---------------- 排版 ---------------- */
 
   function layout(fragment) {
+    resetHover();
     scheduleRuby();
     const vertical = prefs.dir === 'v';
     const mode = prefs.dir === 's' ? 'scroll' : prefs.dir === 'v' ? 'vscroll' : 'paged';
@@ -349,9 +352,8 @@ export async function openReader(host, ctx) {
     if (!silent) {
       lastTurnAt = performance.now();
       drag = null;
-      cancelAnimationFrame(hoverRaf);
       closeLookup();
-      setHoveredWord(null);
+      resetHover();
     }
     if (prefs.dir === 's') {
       // 滚动模式：页码按滚动比例折算
@@ -473,7 +475,7 @@ export async function openReader(host, ctx) {
     drag = null;
     const sequence = ++turnSequence;
     closeLookup();
-    setHoveredWord(null);
+    resetHover();
     /* 换话也卷页：新一话排进来会把书页整个换掉，先拍下旧页 */
     const curlStart = prefs.turn === 'curl' && prefs.dir === 'h' && root.dataset.mode === 'paged' && !reducedMotion()
       ? readerCurl.prepare(forward ? 1 : -1, page) : null;
@@ -554,68 +556,23 @@ export async function openReader(host, ctx) {
 
   /* ---------------- 章节 ---------------- */
 
-  /* 段落文字 + 注音 span → HTML；span 是码点下标，用 [...text] 切 */
+  /* 只排正文和书中自带的注音。整章逐词包 span 会让开书、切换注音可见性时的样式计算随词数增长。 */
   function paragraphHtml(text, spans, allowRuby) {
-    const annotations = Array.isArray(spans) ? spans : [];
-    if (!allowRuby && !annotations.length) return esc(text);
+    if (!Array.isArray(spans) || !spans.length) return esc(text);
     const characters = [...text];
-    let annotation = 0;
-    function textHtml(start, end) {
-      const parts = [];
-      let point = start;
-      while (annotation < annotations.length && annotations[annotation][0] < end) {
-        const [a, b, reading, through = b] = annotations[annotation++];
-        if (a < point || through > end || a >= b || !reading) continue;
-        const base = esc(characters.slice(a, b).join(''));
-        parts.push(esc(characters.slice(point, a).join('')),
-          allowRuby ? `<ruby>${base}<rt>${esc(reading)}</rt></ruby>` : base);
-        // Hidden inline readings keep legacy offsets for the text hit and selection code.
-        if (through > b) parts.push(`<span hidden>${esc(characters.slice(b, through).join(''))}</span>`);
-        point = through;
-      }
-      parts.push(esc(characters.slice(point, end).join('')));
-      return parts.join('');
-    }
-
-    if (!allowRuby) return textHtml(0, characters.length);
-
-    segmenter ??= new Intl.Segmenter(/^(ja|zh|en)/i.exec(bookLang)?.[0] || locale, { granularity: 'word' });
+    const parts = [];
     let point = 0;
-    let words = [];
-    for (const { segment, isWordLike } of segmenter.segment(text)) {
-      const end = point + [...segment].length;
-      if (isWordLike) words.push([point, end]);
-      point = end;
+    for (const [a, b, reading, through = b] of spans) {
+      if (a < point || through > characters.length || a >= b || !reading) continue;
+      const base = esc(characters.slice(a, b).join(''));
+      parts.push(esc(characters.slice(point, a).join('')),
+        allowRuby ? `<ruby>${base}<rt>${esc(reading)}</rt></ruby>` : base);
+      // Hidden inline readings keep legacy offsets for the text hit and selection code.
+      if (through > b) parts.push(`<span hidden>${esc(characters.slice(b, through).join(''))}</span>`);
+      point = through;
     }
-    const hiddenEnds = new Map();
-    if (annotations.length) {
-      const ranges = words.concat(annotations.map(([start, end, , through]) => {
-        if (through > end) hiddenEnds.set(through, end);
-        return [start, through || end];
-      })).sort((a, b) => a[0] - b[0]);
-      words = [];
-      // A source ruby can span more than one dictionary or Intl.Segmenter word.
-      for (const [start, end] of ranges) {
-        const previous = words.at(-1);
-        if (previous && start < previous[1]) previous[1] = Math.max(previous[1], end);
-        else words.push([start, end]);
-      }
-    }
-
-    let html = '', cursor = 0, units = 0;
-    for (const [start, end] of words) {
-      if (start < cursor || end <= start || end > characters.length) continue;
-      const before = characters.slice(cursor, start).join('');
-      const word = characters.slice(start, end).join('');
-      const baseStart = units + before.length;
-      const hitEnd = hiddenEnds.get(end) ?? end;
-      const baseEnd = baseStart + (hitEnd === end ? word.length : characters.slice(start, hitEnd).join('').length);
-      html += textHtml(cursor, start);
-      html += `<span class="nr-word" data-word-from="${start}" data-word-to="${hitEnd}" data-base-start="${baseStart}" data-base-end="${baseEnd}">${textHtml(start, end)}</span>`;
-      units = baseStart + word.length;
-      cursor = end;
-    }
-    return html + textHtml(cursor, characters.length);
+    parts.push(esc(characters.slice(point).join('')));
+    return parts.join('');
   }
 
   function stopPictureWorker() {
@@ -767,7 +724,10 @@ export async function openReader(host, ctx) {
       const content = surface || image;
       if (content) figure.append(content.isConnected ? content.cloneNode() : content);
     }
-    if (figure.firstChild) attachedPictures.add(figure);
+    if (figure.firstChild) {
+      attachedPictures.add(figure);
+      resetHover();
+    }
   }
 
   function observeFigures(container) {
@@ -775,9 +735,10 @@ export async function openReader(host, ctx) {
       if (exiting) return;
       for (const entry of entries) {
         if (entry.isIntersecting) void fillFigure(entry.target, currentChapter, true);
-        else if (!entry.target.dataset.loading) {
+        else if (!entry.target.dataset.loading && entry.target.firstChild) {
           entry.target.replaceChildren();
           attachedPictures.delete(entry.target);
+          resetHover();
         }
       }
     }, { root: container, rootMargin: '80% 80%' });
@@ -804,6 +765,7 @@ export async function openReader(host, ctx) {
         if (wanted.has(figure)) continue;
         figure.replaceChildren();
         attachedPictures.delete(figure);
+        resetHover();
       }
       for (const figure of wanted) void fillFigure(figure, currentChapter, true);
     });
@@ -1450,6 +1412,7 @@ export async function openReader(host, ctx) {
       return paintTranslation(index, text, 'zh', !reserve && !text);
     const node = translationNodes.get(index);
     if (!node) return false;
+    resetHover();
     node.lang = 'zh';
     node.hidden = false;
     node.replaceChildren();
@@ -1512,6 +1475,7 @@ export async function openReader(host, ctx) {
   function paintRetry(index) {
     const node = translationNodes.get(index);
     if (!node) return;
+    resetHover();
     node.hidden = false;
     node.replaceChildren();
     const button = document.createElement('button');
@@ -1560,6 +1524,7 @@ export async function openReader(host, ctx) {
     if (!node) return false;
     const replace = node.childElementCount > 0 || node.textContent !== text;
     const changed = replace || node.hidden !== hidden || node.lang !== lang;
+    if (changed) resetHover();
     if (replace) node.textContent = text;
     if (node.hidden !== hidden) node.hidden = hidden;
     if (node.lang !== lang) node.lang = lang;
@@ -2021,11 +1986,32 @@ export async function openReader(host, ctx) {
   }
   const offLookupClosed = lookupHost.onClosed(() => { lookupOpen = false; clearHit(); });
 
+  // 换页、滚动或重排后旧坐标已失效，不能让悬停线留在下一页。
+  function resetHover() {
+    if (!hoverRaf && !hoveredWord && !hoverLayer.firstChild) return;
+    cancelAnimationFrame(hoverRaf);
+    hoverRaf = 0;
+    hoveredWord?.para.classList.remove('nr-word-target');
+    hoveredWord = null;
+    hoverLayer.replaceChildren();
+  }
+
   function setHoveredWord(word) {
     if (word === hoveredWord) return;
-    hoveredWord?.classList.remove('nr-word-hover');
+    hoveredWord?.para.classList.remove('nr-word-target');
     hoveredWord = word;
-    hoveredWord?.classList.add('nr-word-hover');
+    for (const line of hoverLayer.querySelectorAll('.nr-word-hover')) {
+      line.classList.remove('nr-word-hover');
+      const transition = line.getAnimations()[0];
+      if (transition) transition.finished.then(() => line.remove(), () => line.remove());
+      else line.remove();
+    }
+    if (!word) return;
+    word.para.classList.add('nr-word-target');
+    for (const line of markBoxes([word])) {
+      line.className = 'nr-word nr-word-hover';
+      hoverLayer.append(line);
+    }
   }
 
   const rawParagraph = para => chapter?.paragraphs[Number(para.dataset.i)] || '';
@@ -2038,17 +2024,21 @@ export async function openReader(host, ctx) {
 
   function refreshSelection() {
     if (!selection) return;
+    selectionLayer.replaceChildren(...markBoxes(selection.pieces));
+  }
+
+  function markBoxes(pieces) {
     const paper = root.getBoundingClientRect();
     const visible = viewport.getBoundingClientRect();
     const panel = stage.getBoundingClientRect();
     const bounds = { left: Math.max(visible.left, panel.left), right: Math.min(visible.right, panel.right),
       top: Math.max(visible.top, panel.top), bottom: Math.min(visible.bottom, panel.bottom) };
-    const boxes = selectionBoxes(selection.pieces, bounds, prefs.dir === 'v', prefs.size);
-    selectionLayer.replaceChildren(...boxes.map(rect => {
+    const boxes = selectionBoxes(pieces, bounds, prefs.dir === 'v', prefs.size);
+    return boxes.map(rect => {
       const box = document.createElement('span');
       box.style.cssText = `left:${rect.left - paper.left}px;top:${rect.top - paper.top}px;width:${rect.right - rect.left}px;height:${rect.bottom - rect.top}px`;
       return box;
-    }));
+    });
   }
 
   function drawSelection(pieces, text) {
@@ -2439,7 +2429,41 @@ export async function openReader(host, ctx) {
     if (reducedMotion()) { readerCurl.finish(); stopReaderTurn(root); }
     readerCurl.place();
   }, { signal: textEvents.signal });
-  const selectionHit = (x, y) => baseTextHit(body, x, y);
+  // 用原文的 UTF-16 偏移对齐 DOM Range。只对指针落到的段落分词，按下和松开复用同一个词。
+  const paragraphWords = new WeakMap();
+  function selectionHit(x, y) {
+    const hit = baseTextHit(body, x, y);
+    if (!hit || currentChapter?.plainText) return hit;
+    const { para, start } = hit;
+    let words = paragraphWords.get(para);
+    if (!words) {
+      segmenter ??= new Intl.Segmenter(/^(ja|zh|en)/i.exec(bookLang)?.[0] || locale, { granularity: 'word' });
+      const text = rawParagraph(para);
+      words = [];
+      for (const { segment, index, isWordLike } of segmenter.segment(text)) {
+        if (isWordLike) words.push({ para, start: index, end: index + segment.length });
+      }
+      const spans = chapter.ruby?.[Number(para.dataset.i)];
+      if (spans?.length) {
+        // 原书注音可能跨几个词，括号内隐藏的读音也占原文位置。
+        const units = [0];
+        for (const ch of text) units.push(units.at(-1) + ch.length);
+        for (const [from, to, , through = to] of spans) {
+          words.push({ para, start: units[from], end: units[through] });
+        }
+        const ranges = words.sort((a, b) => a.start - b.start);
+        words = [];
+        for (const range of ranges) {
+          const previous = words.at(-1);
+          if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end);
+          else words.push(range);
+        }
+      }
+      paragraphWords.set(para, words);
+    }
+    hit.word = words.find(word => word.start <= start && start < word.end);
+    return hit;
+  }
   stage.addEventListener('pointerdown', event => {
     /* 页边热区和正在落下的卷页：不选字、不点读 */
     if (event.button !== 0 || event.pointerType === 'touch' || event.target.closest?.('.nr-curl-deck')) return;
@@ -2465,7 +2489,7 @@ export async function openReader(host, ctx) {
     if (!drag || event.pointerId !== drag.pointer) return;
     drag.moved ||= Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= 4;
     if (!drag.moved) return;
-    const hit = selectionHit(event.clientX, event.clientY);
+    const hit = baseTextHit(body, event.clientX, event.clientY);
     if (hit) drag.last = hit;
     const pieces = passageBetween(paras, drag.first, drag.last, rawParagraph);
     drawSelection(pieces, selectedTextWithoutRuby(pieces, currentChapter));
@@ -2499,15 +2523,17 @@ export async function openReader(host, ctx) {
   }, { signal: textEvents.signal });
 
   stage.addEventListener('pointermove', event => {
-    if (isChineseBook() || drag || panel || glass.menuOpen || event.pointerType === 'touch') return;
+    // 拖着卷页经过正文时不在下面的书页上画悬停线。
+    if (isChineseBook() || event.buttons || drag || panel || glass.menuOpen || event.pointerType === 'touch') return;
     cancelAnimationFrame(hoverRaf);
     hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
       if (alive) setHoveredWord(selectionHit(event.clientX, event.clientY)?.word || null);
     });
   });
   stage.addEventListener('pointerleave', () => { cancelAnimationFrame(hoverRaf); setHoveredWord(null); });
   stage.addEventListener('scroll', () => {
-    setHoveredWord(null);
+    resetHover();
     scheduleRuby();
     refreshSelection();
   }, { passive: true });
@@ -2521,6 +2547,7 @@ export async function openReader(host, ctx) {
   }, { passive: true });
   viewport.addEventListener('scroll', () => {
     if (exiting || prefs.dir !== 'v') return;
+    resetHover();
     lastTurnAt = performance.now();
     page = Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
     queueProgress();
