@@ -17,9 +17,8 @@
    the next sync. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 
-const {modelTranslation,hasModelCommentary}=require('../core/translation-format.cjs');
-/* Synced examples have no source label and can be human translations. */
-const syncedTranslation=value=>hasModelCommentary(value)?modelTranslation(value):String(value||'');
+const {modelTranslation}=require('../core/translation-format.cjs');
+const syncedTranslation=value=>modelTranslation(String(value||''));
 const KINDS=['words','sentences','reading','settings','progress','study'];
 const NOVEL_READING='novel-reading';
 const SYNC_KINDS=[...KINDS,NOVEL_READING];
@@ -533,12 +532,24 @@ class Account{
     try{
     const s=summary[kind];
     let cursor=Number(this.profile().cursors?.[kind])||0;
-    for(let page=0;page<200;page++){
+    /* A legacy spelling and its canonical key can arrive on different pages.
+       Compare all word timestamps before assigning a local merge time or
+       committing the cursor. Other streams remain incremental. */
+    const words=kind==='words'?new Map():null,maxPages=200;
+    for(let page=0;page<maxPages;page++){
      const data=await this.call('GET',`/api/sync/${kind}?since=${cursor}`);
      if(data?.ok!==true||data.kind!==kind||!Array.isArray(data.records)||!Number.isSafeInteger(data.cursor)||data.cursor<cursor||
         typeof data.more!=='boolean'||(data.more&&data.cursor===cursor))throw Error('SYNC_RESPONSE_INVALID');
-     s.pulled+=applyRemote(db,this.root,kind,data.records||[],ctx);
-     cursor=Number(data.cursor)||cursor;this.saveProfile({cursors:{...this.profile().cursors,[kind]:cursor}});
+     cursor=data.cursor;
+     if(words){
+      for(const r of data.records)if(r&&typeof r.key==='string')words.set(r.key,newerRecord(words.get(r.key),r));
+      if(data.more){
+       if(page+1===maxPages)throw Error('SYNC_RESPONSE_INVALID');
+       continue;
+      }
+     }
+     s.pulled+=applyRemote(db,this.root,kind,words?words.values():data.records,ctx);
+     this.saveProfile({cursors:{...this.profile().cursors,[kind]:cursor}});
      if(!data.more)break;
     }
     const sendable=pendingRecords(db,this.root,kind,ctx).filter(record=>{

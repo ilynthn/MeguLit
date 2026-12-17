@@ -302,7 +302,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
           attempt && sakura ? {...sakura, history:[]} : sakura, signal);
         signal?.throwIfAborted();
         if (localLLM && !needed()) throw new Error('Superseded sentence');
-        const normalized = typeof raw === 'string' ? modelTranslation(normalizeTranslation(raw)).trim() : '';
+        const reply = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
+        const normalized = isLLM(options.provider) ? modelTranslation(reply) : reply;
         const result = lang === 'zh' ? dialogueQuotes(normalized, text) : normalized;
         if (!result || (source === 'ja' && untranslatedJapanese(result, text, lang))) continue;
         if (sanity.metaReply(result, text) || wrongScript(result)) return '';

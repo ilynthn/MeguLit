@@ -27,13 +27,33 @@ function provider(content){
 }
 test('模型自我纠正和思考块只留下最终译文，无法分离时不返回解释',async()=>{
  for(const [reply,want] of [[mixed,answer],['<think>draft</think>'+answer,answer],
-  ['<think>unfinished',''],['I must output only the translation.',''],['Explanation: this is a draft',''],
+  ['<think>unfinished',''],['I must output only the translation.',''],
   ['Analysis:\nChoose the tone.\nFinal translation: '+answer+'\nExplanation: informal',answer],
   ['Wait — I need you.\nPlease stay.','Wait — I need you.\nPlease stay.'],[answer,answer]]){
   const translate=provider(reply);
   assert.equal(await translate(),want);
   assert.equal(await translate(),want);
  }
+});
+test('原文自带的说明标题在 DeepL、聊天模型和收词中完整保留',async t=>{
+ const {db}=fixture(t);
+ const text='説明：これは謎だ。',translated='解释：这是一个谜题。';
+ let calls=0;
+ const service=createTranslationService(async()=>{
+  calls++;
+  return {ok:true,json:async()=>({translations:[{text:translated}]})};
+ });
+ service.setKey('https://api-free.deepl.com','test');
+ assert.equal(await service.translate(text,{provider:'deepl',detached:true}),translated);
+ assert.equal(calls,1);
+ for(const value of [translated,'Puzzle\nExplanation: Look again.','Analysis: Wait.','Final answer: Yes.',
+  '<think>draft</think>'+translated]){
+  const expected=value.replace('<think>draft</think>','');
+  assert.equal(await provider(value)(),expected);
+  assert.equal(insights.pickTranslation({machine:expected}).translation,expected);
+ }
+ insights.saveWord(db,entry,{text,translation:translated,translationSource:'machine'});
+ assert.equal(db.prepare('SELECT translation FROM examples').get().translation,translated);
 });
 function history(db){
  db.prepare("INSERT INTO reading_events(id,game_id,text,read_at,original) VALUES(1,'g',?,123,?)")
@@ -122,6 +142,22 @@ test('迁移中断时所有改动回滚，下次打开可重试',t=>{
  db.exec('DROP TRIGGER block_merge');
  assert.equal(f.reopen().prepare('SELECT status FROM vocabulary WHERE id=20').get().status,4);
 });
+test('空写法原词保留词典 ID，吸收同步副本的进度和独有字段，再收录不重复',t=>{
+ const f=fixture(t);oldData(f.db);
+ const add=f.db.prepare('INSERT INTO vocabulary VALUES(?,?,?,?,?,?,?,?)');
+ add.run(20,'','ラジオ','[]',1,80,null,JSON.stringify({entry,from:'reading',noteId:51}));
+ add.run(21,'ラジオ','ラジオ','["收音机"]',4,90,'image',JSON.stringify({sync:true,entry:{id:20,pos:['名词']},extra:'saved'}));
+ require('../services/anki-sync.cjs').schema(f.db);
+ f.db.exec("INSERT INTO anki_links VALUES(20,51);INSERT INTO review_events VALUES(1,21,7);INSERT INTO examples(word_id,text,original) VALUES(21,'音','{}')");
+ const db=f.reopen();
+ insights.saveWord(db,entry,{text:'再読'});
+ const rows=db.prepare('SELECT * FROM vocabulary').all();
+ assert.deepEqual(rows.map(w=>[w.id,w.spelling,w.status,w.created_at,w.definitions,w.image]),[[20,'ラジオ',4,80,'["收音机"]','image']]);
+ assert.deepEqual(JSON.parse(rows[0].original),{entry:{...entry,pos:['名词']},from:'reading',noteId:51,extra:'saved'});
+ assert.equal(db.prepare('SELECT word_id FROM anki_links WHERE note_id=51').get().word_id,20);
+ assert.equal(db.prepare('SELECT word_id FROM review_events').get().word_id,20);
+ assert.deepEqual(db.prepare('SELECT DISTINCT word_id FROM examples').all().map(r=>r.word_id),[20]);
+});
 test('同步旧空写法键不能重建副本、降低进度或用删除标记删掉正常词',t=>{
  const {db,dir}=fixture(t),ctx={now:()=>10000};
  account.ensureState(db);
@@ -161,4 +197,49 @@ test('阅读层旧 Anki 收录只带读音时也存成同一个同步键',t=>{
   values:[20,'','ラジオ','[]','n']
  });
  assert.deepEqual([...account.kinds.words.collect(db).keys()],['ラジオ\tラジオ']);
+});
+test('账号同步跨页先收到旧空键、再收到较新删除时，不复活或回传已删词',async t=>{
+ const {db,dir}=fixture(t);
+ const client=new account.Account(dir,{now:()=>10000});
+ client.saveProfile({email:'test',webSync:true});
+ client.token=()=>'test';
+ const legacy={key:'\tラジオ',updated_at:100,data:{entryId:20,spelling:'',reading:'ラジオ',status:3}};
+ const deleted={key:'ラジオ\tラジオ',updated_at:200,deleted:true};
+ const pushed=[],requests=[];
+ client.call=async(method,route,body)=>{
+  if(method==='PUT'){
+   pushed.push(...body.records);
+   return {ok:true,kind:'words',accepted:body.records.length,newer:[]};
+  }
+  requests.push(route);
+  const first=route.endsWith('since=0');
+  return {ok:true,kind:'words',records:first?[legacy]:[deleted],cursor:first?1:2,more:first};
+ };
+ await client.sync({only:['words']});
+ assert.deepEqual(requests,['/api/sync/words?since=0','/api/sync/words?since=1']);
+ assert.equal(db.prepare('SELECT count(*) n FROM vocabulary').get().n,0);
+ assert.equal(pushed.some(r=>r.key===deleted.key),false);
+ assert.ok(pushed.some(r=>r.key===legacy.key&&r.deleted));
+ assert.equal(client.profile().cursors.words,2);
+});
+test('生词分页中断不提交半批数据或游标，重拉时保留较新的词条',async t=>{
+ const {db,dir}=fixture(t);
+ const client=new account.Account(dir,{now:()=>10000});
+ client.saveProfile({email:'test',webSync:true});
+ client.token=()=>'test';
+ let interrupted=true;
+ client.call=async(method,route,body)=>{
+  if(method==='PUT')return {ok:true,kind:'words',accepted:body.records.length,newer:[]};
+  const first=route.endsWith('since=0');
+  if(!first&&interrupted)throw Error('interrupted');
+  const record=first?{key:'\tラジオ',updated_at:300,data:{entryId:20,spelling:'',reading:'ラジオ',status:4}}:
+   {key:'ラジオ\tラジオ',updated_at:200,deleted:true};
+  return {ok:true,kind:'words',records:[record],cursor:first?1:2,more:first};
+ };
+ await assert.rejects(client.sync({only:['words']}),/interrupted/);
+ assert.equal(client.profile().cursors?.words,undefined);
+ assert.equal(db.prepare('SELECT count(*) n FROM vocabulary').get().n,0);
+ interrupted=false;
+ await client.sync({only:['words']});
+ assert.equal(db.prepare('SELECT status FROM vocabulary WHERE id=20').get().status,4);
 });

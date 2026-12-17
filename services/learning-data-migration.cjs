@@ -21,16 +21,32 @@ function clearReplies(db){
  }
 }
 
+// Saving a word again addresses vocabulary by its dictionary ID. The row
+// with a spelling may be a temporary ID allocated by an older sync client.
+function mergePair(blank,spelled){
+ let a,b;
+ try{a=JSON.parse(blank.original);b=JSON.parse(spelled.original);}catch{return null;}
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)||Array.isArray(b))return null;
+ const id=a.entry?.id??b.entry?.id;
+ if(id!=null){
+  if(b.entry?.id!=null&&id!==b.entry.id)return null;
+  if(id!==blank.id&&id!==spelled.id)return null;
+ }else if(!!a.sync===!!b.sync)return null;
+ const keepBlank=id!=null?id===blank.id:!a.sync;
+ const [keep,drop,primary,secondary]=keepBlank?[blank,spelled,a,b]:[spelled,blank,b,a];
+ const original={...secondary,...primary};
+ // Sync provenance belongs to the surviving row, unlike dictionary metadata.
+ if(!primary.sync)delete original.sync;
+ if(primary.entry||secondary.entry)original.entry={...secondary.entry,...primary.entry};
+ return {keep,drop,original};
+}
 function mergeWords(db){
- const blanks=db.prepare(`SELECT *,CASE WHEN json_valid(original) THEN json_extract(original,'$.entry.id') END entryId
-  FROM vocabulary WHERE trim(spelling)='' AND trim(reading)!='' ORDER BY id`).all();
+ const blanks=db.prepare(`SELECT * FROM vocabulary WHERE trim(spelling)='' AND trim(reading)!='' ORDER BY id`).all();
  if(!blanks.length)return;
  const tables=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r=>r.name));
  // The sync key is spelling + reading, but two dictionary entries can be
  // homophones. Respect a known entry ID and leave ambiguous matches alone.
- const match=db.prepare(`SELECT id FROM vocabulary WHERE spelling=? AND reading=?
-  AND (? IS NULL OR coalesce(CASE WHEN json_valid(original) THEN json_extract(original,'$.entry.id') END,id)=?)
-  LIMIT 2`);
+ const match=db.prepare('SELECT * FROM vocabulary WHERE spelling=? AND reading=? LIMIT 2');
  const linked=tables.has('anki_links')&&db.prepare('SELECT note_id FROM anki_links WHERE word_id=?');
  const move=['examples','lookup_events','review_events','anki_synced_reviews','anki_links'].filter(t=>tables.has(t))
   .map(t=>db.prepare(`UPDATE ${t} SET word_id=? WHERE word_id=?`));
@@ -41,22 +57,25 @@ function mergeWords(db){
    AND x.game_id=e.game_id AND x.text=e.text AND x.translation IS e.translation
    AND x.highlight_start IS e.highlight_start AND x.highlight_end IS e.highlight_end AND x.created_at IS e.created_at)`);
  for(const word of blanks){
-  const matches=match.all(word.reading,word.reading,word.entryId,word.entryId);
-  const keep=matches.length===1?matches[0]:null;
+  const matches=match.all(word.reading,word.reading);
+  const pair=matches.length===1&&mergePair(word,matches[0]);
   // Two separate Anki cards cannot share a link. Preserve both identities.
-  if(!keep||(linked&&linked.get(keep.id)&&linked.get(word.id))){
+  if(!pair||(linked&&linked.get(pair.keep.id)&&linked.get(pair.drop.id))){
    db.prepare('UPDATE vocabulary SET spelling=reading WHERE id=?').run(word.id);
    continue;
   }
-  db.prepare(`UPDATE vocabulary SET status=max(status,?),created_at=min(created_at,?),
-    image=coalesce(nullif(image,''),?) WHERE id=?`).run(word.status,word.created_at,word.image,keep.id);
-  removeCopy.run(word.id,keep.id);
-  for(const stmt of move)stmt.run(keep.id,word.id);
+  const {keep,drop,original}=pair;
+  db.prepare(`UPDATE vocabulary SET spelling=reading,status=max(status,?),created_at=min(created_at,?),
+    image=coalesce(nullif(image,''),?),original=?,
+    definitions=CASE WHEN trim(definitions) IN ('','[]') THEN ? ELSE definitions END WHERE id=?`)
+   .run(drop.status,drop.created_at,drop.image,JSON.stringify(original),drop.definitions,keep.id);
+  removeCopy.run(drop.id,keep.id);
+  for(const stmt of move)stmt.run(keep.id,drop.id);
   if(tables.has('overlay_word_tags')){
-   db.prepare('UPDATE OR IGNORE overlay_word_tags SET word_id=? WHERE word_id=?').run(keep.id,word.id);
-   db.prepare('DELETE FROM overlay_word_tags WHERE word_id=?').run(word.id);
+   db.prepare('UPDATE OR IGNORE overlay_word_tags SET word_id=? WHERE word_id=?').run(keep.id,drop.id);
+   db.prepare('DELETE FROM overlay_word_tags WHERE word_id=?').run(drop.id);
   }
-  db.prepare('DELETE FROM vocabulary WHERE id=?').run(word.id);
+  db.prepare('DELETE FROM vocabulary WHERE id=?').run(drop.id);
  }
 }
 function migrate(db){

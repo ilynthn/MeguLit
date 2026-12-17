@@ -11,18 +11,19 @@ const selfCorrection=/\bI (?:must|should|need to|have to) (?:only )?(?:output|re
 const reasoningHeader=/^[ \t]*(?:\*\*)?(?:analysis|reasoning|thinking|思考过程|翻译思路)[:：]/im;
 const finalHeader=/(?:^|\n|[.!?。]\s+)[ \t]*(?:\*\*)?(?:(?:correct|final) (?:output|translation|answer)|最终译文|最终翻译)[:：](?:\*\*)?\s*/gi;
 const explanation=/(?:^|\n)[ \t]*(?:\*\*)?(?:explanation|translation notes?|译文说明|翻译说明|解释)[:：]/i;
-// A single heading such as "Final answer:" can be spoken dialogue. Require
-// stronger evidence before invalidating an existing translation.
+// A single heading can be game text. Only treat paired model sections,
+// explicit reasoning tags or a translator's self-correction as commentary.
 function hasModelCommentary(value){
  return typeof value==='string'&&(reasoningTag.test(value)||selfCorrection.test(value)||
   ((reasoningHeader.test(value)||explanation.test(value))&&value.search(finalHeader)>=0));
 }
 function modelTranslation(value){
- if(typeof value!=='string')return value;
+ if(!hasModelCommentary(value))return value;
  let text=value;
  if(reasoningTag.test(text)){
   text=text.replace(/<(think|thinking|analysis|reasoning)>[\s\S]*?<\/\1>/gi,'').trim();
   if(reasoningTag.test(text))return ''; // incomplete or mismatched block
+  if(!hasModelCommentary(text))return text;
  }
  const header=Array.from(text.matchAll(finalHeader)).at(-1);
  if(header)text=text.slice(header.index+header[0].length).trim();
