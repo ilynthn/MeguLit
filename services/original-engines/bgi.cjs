@@ -51,14 +51,25 @@ const codepage=buffers=>kit.codepageOf(buffers,{max:Infinity});
 // Strings live after the bytecode; every text/name operand ("push string", 0x03, offset relative to the code start)
 // points into that area. Lines are listed in the order the code uses them, so a patch that reorders or resizes the
 // string area still lines up with the original operand for operand.
-function scriptLines(data){
+/* every push-string operand: where the push is in the code (from the code start) and the string's bytes, in code order */
+function stringPushes(data){
  /* older BGI (キラ☆キラ, 2008): no magic, u32 header size (0x10), and the push-string operands are absolute file offsets */
  const modern=data.subarray(0,28).toString('latin1').startsWith('BurikoCompiledScriptVer1.00');
  if(!modern&&!(data.length>0x20&&data.readUInt32LE(0)>=0x10&&data.readUInt32LE(0)<=0x40&&data.readUInt32LE(0)%4===0))return null;
  const header=modern?28+data.readUInt32LE(28):data.readUInt32LE(0),base=modern?header:0,refs=[];let stringsAt=data.length;
- for(let p=header;p+8<=data.length;p+=4){if(data.readUInt32LE(p)===3){const off=data.readUInt32LE(p+4);if(off>0&&base+off<data.length&&base+off>p){stringsAt=Math.min(stringsAt,base+off);refs.push(off);}}}
+ for(let p=header;p+8<=data.length;p+=4){if(data.readUInt32LE(p)===3){const off=data.readUInt32LE(p+4);if(off>0&&base+off<data.length&&base+off>p){stringsAt=Math.min(stringsAt,base+off);refs.push({p,off});}}}
  if(!modern&&stringsAt===data.length)return null;
- const raw=[];for(const off of refs){const at=base+off;if(at<stringsAt)continue;let end=data.indexOf(0,at);if(end<0)end=data.length;raw.push(data.subarray(at,end));}
+ const out=[];for(const {p,off} of refs){const at=base+off;if(at<stringsAt)continue;let end=data.indexOf(0,at);if(end<0)end=data.length;out.push({code:p-header,bytes:data.subarray(at,end)});}
+ return out;
+}
+/* a debug build keeps each line's source path (E:\BURIKOScriptSystem\…\Script\…): not text */
+const sourcePath=b=>b.length>2&&/[A-Za-z]/.test(String.fromCharCode(b[0]))&&b[1]===0x3a&&b[2]===0x5c;
+/* 2026-12-17 where each text line's push is in the code (from the code start), for the game's own read marks (BGI.gdb keeps one bit
+   per code byte the game has run; services/save-progress.cjs readFlags). Text = a string with a non-ASCII byte, as read progress counts. */
+function textPushes(data){const all=stringPushes(data);return all&&all.filter(x=>!sourcePath(x.bytes)&&x.bytes.some(c=>c>=0x80)).map(x=>x.code);}
+function scriptLines(data){
+ const pushes=stringPushes(data);if(!pushes)return null;
+ const raw=pushes.map(x=>x.bytes);
  // Chinese patches store their text as GBK; pick the code page that decodes cleanly.
  /* a debug build keeps each line's source path (E:\BURIKOScriptSystem\…\Script\…): not text, and its Japanese folder
     names made a Japanese script look half Chinese */
@@ -167,4 +178,4 @@ function readScenes(root,arcs,loose,programs){
   name:s.name,read:()=>Buffer.concat([header,s.read()])
  })));
 }
-module.exports={semanticSources,semanticScenes,readScenes,arcIndex,readArc,arcFiles,dsc,scriptLines,scan,codepage,isScript,alignLines,splitRuby};
+module.exports={semanticSources,semanticScenes,readScenes,arcIndex,readArc,arcFiles,dsc,scriptLines,textPushes,scan,codepage,isScript,alignLines,splitRuby};

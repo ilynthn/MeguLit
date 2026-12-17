@@ -4,11 +4,10 @@
 // total: text lines of the running script, from the index services/original-text.cjs keeps, or read once with its
 //   adapters and cached by the script's fingerprint (data/config/read-progress/), so it is not recounted until the game
 //   files change.
-// read: a reader of the game's own read flags when one exists for the engine (SAVE_READERS); otherwise the lines this
-//   game has shown in MeguLit (data/config/game-read-lines.json, kept by core/game-style-sync.cjs per executable hash),
-//   counted as the script lines whose text is among them. Nothing found means null, never an estimate.
-// Game saves checked so far (2026-11-11): BGI BGI.gdb is "SDC FORMAT 1.00" (DSC key stream, then "BURIKO GDB 3.00"
-// with an LZ variant not yet identified) and Siglus savedata*/read.sav is encrypted; neither is read yet.
+// read: the game's own read marks when its save keeps them (services/save-progress.cjs readFlags: Siglus read.sav, BGI GDB 3.00);
+//   then read and total are both the game's own count. Otherwise the lines this game has shown in MeguLit
+//   (data/config/game-read-lines.json, kept by core/game-style-sync.cjs per executable hash), counted as the script lines whose
+//   text is among them. Nothing found means null, never an estimate.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const ot=require('./original-text.cjs');
 const SCHEMA=1;
@@ -18,7 +17,6 @@ const lineHash=t=>fnv(String(t).replace(/\s+/g,''));
 const cacheDir=root=>path.join(root,'data/config/read-progress');
 const cacheFile=(root,id)=>path.join(cacheDir(root),crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,16)+'.json');
 const sha256File=file=>{const hash=crypto.createHash('sha256'),fd=fs.openSync(file,'r'),buf=Buffer.alloc(1<<20);try{let n;while((n=fs.readSync(fd,buf,0,buf.length,null))>0)hash.update(buf.subarray(0,n));}finally{fs.closeSync(fd);}return hash.digest('hex');};
-const SAVE_READERS={}; // engine -> (gameDir, hashes) => {read, total?} | null
 
 function packHashes(list){const a=new Uint32Array(list);return Buffer.from(a.buffer).toString('base64');}
 function unpackHashes(s){const b=Buffer.from(String(s||''),'base64');return Array.from(new Uint32Array(b.buffer,b.byteOffset,b.length>>2));}
@@ -54,12 +52,11 @@ function seenSet(root,executable){
 
 function progress(root,db,id){
  id=String(id);const row=db.prepare('SELECT id,executable FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');
- const sc=script(root,id,row.executable),total=sc?.total||null;
- let read=null,source=null;
- const reader=sc&&SAVE_READERS[sc.engine];
- if(reader){try{const r=reader(path.dirname(row.executable),unpackHashes(sc.hashes));if(r&&Number.isFinite(r.read)){read=r.read;source='save';}}catch{}}
- if(read===null&&total){const seen=seenSet(root,row.executable);if(seen){read=0;for(const h of unpackHashes(sc.hashes))if(seen.has(h))read++;source='megulit-seen';}}
- return {id,engine:sc?.engine||null,total,read,ratio:total&&read!==null?Math.min(1,read/total):null,source};
+ const sc=script(root,id,row.executable);let total=sc?.total||null,engine=sc?.engine||null,read=null,source=null;
+ let own=null;try{own=require('./save-progress.cjs').readFlags(row.executable,{root});}catch{}
+ if(own){read=own.read;total=own.total;engine=own.engine;source='save';}
+ else if(total){const seen=seenSet(root,row.executable);if(seen){read=0;for(const h of unpackHashes(sc.hashes))if(seen.has(h))read++;source='megulit-seen';}}
+ return {id,engine,total,read,ratio:total&&read!==null?Math.min(1,read/total):null,source};
 }
 
 /* 2026-12-12 the share of the script MeguLit itself saw read (game-read-lines), whatever the game's save says: what a
@@ -70,4 +67,4 @@ function seenRatio(root,db,id){
  let n=0;for(const h of unpackHashes(sc.hashes))if(seen.has(h))n++;return Math.min(1,n/sc.total);
 }
 
-module.exports={progress,seenRatio,script,lineHash,seenSet,SAVE_READERS,_internal:{packHashes,unpackHashes,cacheFile}};
+module.exports={progress,seenRatio,script,lineHash,seenSet,_internal:{packHashes,unpackHashes,cacheFile}};

@@ -30,11 +30,23 @@ test('the count is cached by fingerprint and redone only when the script changes
  assert.strictEqual(rp.progress(root,db,'g1').total,1);
 });
 
-test('a save reader for the engine wins over the seen lines; unknown games throw',t=>{
+/* 2026-12-17 the game's own read marks (services/save-progress.cjs readFlags) win over the seen lines; read and total are then both
+   the game's own count, also for a game whose script MeguLit cannot list (Siglus Scene.pck) */
+test('the game\'s own read marks win over the seen lines, with their own total; unknown games throw',t=>{
  const {root,cfg,exe,db}=setup(t);seen(cfg,exe,['「はい」']);
- rp.SAVE_READERS.bgi=(dir,hashes)=>({read:hashes.length-1});
- try{const p=rp.progress(root,db,'g1');assert.strictEqual(p.read,3);assert.strictEqual(p.source,'save');}finally{delete rp.SAVE_READERS.bgi;}
+ const sp=require('../services/save-progress.cjs'),{readFlags}=sp;sp.readFlags=(file)=>file===exe?{engine:'siglus',read:30,total:120}:null;
+ try{assert.deepStrictEqual(rp.progress(root,db,'g1'),{id:'g1',engine:'siglus',total:120,read:30,ratio:0.25,source:'save'});}finally{sp.readFlags=readFlags;}
+ assert.strictEqual(rp.progress(root,db,'g1').source,'megulit-seen','no marks: the seen lines');
  assert.throws(()=>rp.progress(root,db,'nope'),/GAME_NOT_FOUND/);
+});
+test('a Siglus read.sav beside a game MeguLit has no script index for still gives its reading progress',t=>{
+ const {root,db}=setup(t),dir=fs.mkdtempSync(path.join(os.tmpdir(),'rp-siglus-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const exe=path.join(dir,'SiglusEngine.exe');fs.writeFileSync(exe,'');db.prepare('INSERT INTO games VALUES(?,?,NULL)').run('g2',exe);
+ const key=require('../services/game-cg.cjs').SIGLUS_KEY,u32=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);return b;};
+ const payload=Buffer.concat([u32(8),Buffer.from('seen0001','utf16le'),u32(4),Buffer.from([1,1,0,0])]),lz=[];for(let i=0;i<payload.length;i+=8)lz.push(Buffer.from([0xff]),payload.subarray(i,i+8));
+ const body=Buffer.concat(lz),packed=Buffer.concat([u32(body.length+8),u32(payload.length),body]);for(let i=0;i<packed.length;i++)packed[i]^=key[i&255];
+ fs.mkdirSync(path.join(dir,'savedata'));fs.writeFileSync(path.join(dir,'savedata','read.sav'),Buffer.concat([u32(1),u32(0),u32(packed.length),u32(1),packed]));
+ assert.deepStrictEqual(rp.progress(root,db,'g2'),{id:'g2',engine:'siglus',total:4,read:2,ratio:0.5,source:'save'});
 });
 
 test('hash packing round-trips',()=>{const a=[0,1,4294967295,123456789];assert.deepStrictEqual(rp._internal.unpackHashes(rp._internal.packHashes(a)),a);});
