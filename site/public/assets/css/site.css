@@ -2237,6 +2237,16 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 .try2 { position: relative; isolation: isolate; padding-top: clamp(6rem, 12vw, 10rem); }
 .try2-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(2rem, 4vw, 3.5rem); align-items: start; }
 .try2 .try-reader { margin-top: 0; }
+/* side by side the reader gets about 7/12 of the row: a 16:9 scene that narrow leaves no room under the dialogue mark for a
+   ruby line and a translation at a readable size, so the scene grows to 3:2 (the picture covers by height, so it keeps its
+   vertical placement and loses a little at the sides), and the text scales with the scene (cqi) instead of the window */
+@media (min-width: 60.001rem) {
+  .try2 .tr-scene { container-type: inline-size; aspect-ratio: 3 / 2; }
+  .try2 .tr-scene > img { object-position: 50% 100%; }
+  .try2 .tr-box { padding-top: 1.6%; gap: .3rem; }
+  .try2 .tr-line { font-size: clamp(1rem, 3.6cqi, 1.65rem); line-height: 2.15; }
+  .try2 .tr-trans { font-size: clamp(.8rem, 2.4cqi, 1.05rem); line-height: 1.4; }
+}
 .try2-deck .deck { height: clamp(26rem, 31vw, 29rem); }
 .try2-deck .dcard { left: 4%; top: 2%; width: min(20rem, 82%); }
 .tr-next { border: 0; padding: .4rem 0; font: 500 .875rem/1 var(--sans); letter-spacing: 0; color: var(--gold); }

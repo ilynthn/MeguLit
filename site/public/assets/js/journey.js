@@ -53,13 +53,29 @@ export function journey() {
     play();
   };
 
-  // the step crossing the middle band of the screen is the current one
-  const middle = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) show(+e.target.dataset.k); }, { rootMargin: '-45% 0px -45% 0px' });
-  for (const s of steps) middle.observe(s);
+  /* The bands are in pixels of the screen's height: the specification resolves a percentage rootMargin against the root's
+     width, so '-45%' top and bottom on a landscape screen would leave no band at all. A height change (window resize, a
+     phone's address bar) rebuilds them. */
+  let watchers = [], watchedH = 0;
+  const watch = () => {
+    const h = innerHeight;
+    if (h === watchedH) return;
+    watchedH = h;
+    for (const o of watchers) o.disconnect();
+    const band = Math.round(h * .45);
+    // the step crossing the middle band of the screen is the current one
+    const middle = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) show(+e.target.dataset.k); }, { rootMargin: `-${band}px 0px -${band}px 0px` });
+    for (const s of steps) middle.observe(s);
+    // the chapter bar shows once the steps reach the top of the screen, and goes with them
+    const top = new IntersectionObserver(([e]) => bar.classList.toggle('in', e.isIntersecting), { rootMargin: `0px 0px -${Math.round(h * .86)}px 0px` });
+    top.observe($('.jr-grid', root));
+    watchers = [middle, top];
+  };
+  let resizing = 0;
+  addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(watch, 150); });
+  watch();
   watchViewport(frame, seen => { frameSeen = seen; play(); });
   reducedMotion.addEventListener('change', play);
-  // the chapter bar shows once the steps reach the top of the screen, and goes with them
-  new IntersectionObserver(([e]) => bar.classList.toggle('in', e.isIntersecting), { rootMargin: '0px 0px -86% 0px' }).observe($('.jr-grid', root));
   show(0);
   addEventListener('megulit:lang', mark);
 }

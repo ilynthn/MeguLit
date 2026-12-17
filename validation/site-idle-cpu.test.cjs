@@ -64,6 +64,15 @@ test('a still visitor gets a still page: the decorations rest, the hero video pl
        is about a visitor with motion on, so it says so instead of inheriting the machine's setting. */
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.addInitScript(countFrames);
+    // which rootMargin each journey observer was given (a percentage there resolves against the screen's width)
+    await page.addInitScript(() => {
+      const watch = IntersectionObserver.prototype.observe;
+      window.__jrMargins = [];
+      IntersectionObserver.prototype.observe = function (el) {
+        if (el.matches?.('.jr-step, .jr-grid')) window.__jrMargins.push({ el: el.classList.contains('jr-grid') ? 'grid' : 'step', margin: this.rootMargin, h: innerHeight });
+        return watch.call(this, el);
+      };
+    });
     await page.goto(`${origin}/?nointro&music=sc`);
     await page.waitForFunction(() => document.querySelector('.notice').open);
     await page.evaluate(() => document.querySelector('.notice').close());
@@ -104,6 +113,18 @@ test('a still visitor gets a still page: the decorations rest, the hero video pl
       const on = document.querySelector('.jr-step.on')?.dataset.k, clips = [...document.querySelectorAll('.journey video')];
       return { on, playing: clips.filter(v => !v.paused).map(v => v.closest('.jr-shot').dataset.k), chapter: document.querySelector('.jr-bar a[data-on]')?.dataset.ch };
     });
+    // the bands are pixels of the screen's height, not percentages, and follow a height change
+    const margins = () => page.evaluate(() => { const last = el => window.__jrMargins.filter(m => m.el === el).at(-1); return { step: last('step'), grid: last('grid') }; });
+    let m = await margins();
+    assert.deepEqual([m.step.margin, m.grid.margin], ['-346px 0px -346px 0px', '0px 0px -660px 0px'], 'at 768 px high: a 45% band either side of the middle, the bar 86% down, in pixels');
+    await page.c.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 600, deviceScaleFactor: 1, mobile: false });
+    await page.waitForFunction(() => window.__jrMargins.at(-1).h === 600, undefined, { timeout: 3000 });
+    m = await margins();
+    assert.deepEqual([m.step.margin, m.grid.margin], ['-270px 0px -270px 0px', '0px 0px -516px 0px'], 'a shorter window rebuilds the bands');
+    await centre(2);
+    await page.waitForFunction(() => document.querySelector('.jr-step.on')?.dataset.k === '2', undefined, { timeout: 3000 });
+    await page.c.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await page.waitForFunction(() => window.__jrMargins.at(-1).h === 768, undefined, { timeout: 3000 });
     await centre(3);
     await page.waitForFunction(() => { const v = document.querySelector('.jr-shot.on video'); return !!v && !v.paused && v.currentTime > 0; }, undefined, { timeout: 15000 });
     assert.deepEqual(await journey(), { on: '3', playing: ['3'], chapter: 'learn' }, 'the middle step shows its clip, the only one playing');
