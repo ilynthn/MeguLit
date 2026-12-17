@@ -1003,6 +1003,8 @@ async function dispatch(request,runtime=null) {
       case 'sentence_delete':{const r=require('./saved-sentences.cjs').remove(db,{id:request.id,gameId:request.gameId,text:request.text},{root});runtime?.emit?.('reader-event',{type:'sentence-saved'});return r;}
       case 'sentence_state':return require('./saved-sentences.cjs').state(db,{gameId:request.gameId,text:request.text});
       /* 2026-11-13 the clean game picture kept with a collected sentence (sentence-scenes.cjs); file names are checked strictly */
+      case 'game_progress':return require('./game-progress.cjs').tracks(db,root,String(request.id||''),request.locale);
+      case 'game_progress_icons':return require('./game-progress.cjs').icons(db,root,String(request.id||''),String(request.source||''),request.keys);
       case 'sentence_scene':return require('./sentence-scenes.cjs').read(root,String(request.id||''),request.file);
       case 'word_trash':return db.prepare('SELECT id,word_id,deleted_at,snapshot FROM visible_word_trash ORDER BY deleted_at DESC,id DESC LIMIT 30').all().map(row=>{const s=JSON.parse(row.snapshot);return {id:row.id,deleted_at:row.deleted_at,spelling:s.word?.spelling || s.spelling || '',reading:s.word?.reading || s.reading || ''};});
       case 'delete_word':return deleteWord(db,Number(request.id));

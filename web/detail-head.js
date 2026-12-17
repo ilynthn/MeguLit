@@ -124,7 +124,7 @@ const nameHTML = (title, esc) => {
 /* the tabs of every work's page, in one order (2026-12-16, owner: one detail page for games, novels and manga), drawn as the
    library's segmented control (.mg-seg, 2026-12-17);
    a page passes those that have something for its kind. tabs: [{id, label, value?}], value is what the page's own attribute holds */
-const TAB_ORDER = ['overview', 'activity', 'sessions', 'words', 'sentences', 'archive', 'memories', 'flowchart'];
+const TAB_ORDER = ['overview', 'activity', 'sessions', 'words', 'sentences', 'progress', 'archive', 'memories', 'flowchart'];
 export function detailTabsHTML({ esc, tabs, current, attr = 'data-detail-tab', className = '' }) {
   const shown = tabs.filter(tab => TAB_ORDER.includes(tab.id)).sort((a, b) => TAB_ORDER.indexOf(a.id) - TAB_ORDER.indexOf(b.id));
   return `<div class="settings-page-tabs detail-tabs mg-seg ${className}" role="tablist">${shown.map(tab =>
@@ -351,11 +351,14 @@ export function placeWorkPanel(root, overview, records, story) {
     if (experience) panel.append(experience);
     const location = root.querySelector('.nv-file-row');
     if (location) panel.append(location);
-    const sessions = link('sessions'), words = link('words');
+    const sessions = link('sessions'), words = link('words'), progress = link('progress');
     Promise.resolve().then(()=>typeof records === 'function' ? records() : records).then(data => {
       const start = data?.sessions?.[0]?.started_at;
       if (sessions && start) sessions.textContent = new Date(start*1000).toLocaleDateString(document.documentElement.lang || undefined);
       if (words) words.textContent = (data?.words || []).slice(0,4).map(x => x.spelling).filter(Boolean).join(' · ');
+      /* 进度：排在最前的来源（services/game-progress.cjs 的 rank），总数未知时只写完成数 */
+      const reached = data?.game?.progress?.[0];
+      if (progress && reached) progress.textContent = reached.total > 0 ? reached.done + ' / ' + reached.total : String(reached.done);
     }).catch(() => {});
     if (story) {
       const strip = link('memories');
