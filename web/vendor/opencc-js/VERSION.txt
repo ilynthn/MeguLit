@@ -1,0 +1,3 @@
+opencc-js 1.4.2 (https://github.com/nk2028/opencc-js), npm package dist/esm/full.js.
+opencc.js is that file unchanged apart from the SPDX line at the top.
+Code: MIT (LICENSE). Dictionary data generated from opencc-data / OpenCC 1.4.2: Apache-2.0 (LICENSE-Apache-2.0.txt).

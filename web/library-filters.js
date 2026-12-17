@@ -62,7 +62,7 @@ const FACETS = [
   { key: 'kind', ordered: KINDS },
   { key: 'sub' }, { key: 'genres', all: true }, { key: 'themes', all: true },
   { key: 'releaseYear' }, { key: 'language' }, { key: 'brand' }, { key: 'author' },
-  { key: 'libraryStatus', ordered: ['unmarked', ...STATUS_KEYS], fixed: true },
+  { key: 'libraryStatus', ordered: [...STATUS_KEYS, 'unmarked'], fixed: true },
   { key: 'installed', ordered: ['yes', 'no'], fixed: true },
   { key: 'source', ordered: ['steam', 'folder', 'scan', 'manual', 'local', 'hosted', 'syosetu', 'wish'] },
   { key: 'availability', ordered: ['local', 'web', 'wish', 'missing'] },

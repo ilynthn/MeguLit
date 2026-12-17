@@ -62,7 +62,8 @@ function gamePreviews(api, games) {
       };
       const cached = game?.cover || target.dataset.cover;
       if (cached) show(cached);
-      if (!cached || target.closest('.lo-title')) art(game?.id, 'download', title).then(asset => show(asset?.src, true));
+      /* 找不到图就不占图位，也不拿首字顶替 */
+      if (!cached || target.closest('.lo-title')) art(game?.id, 'download', title).then(asset => asset?.src ? show(asset.src, true) : cached || (target.dataset.none = ''));
     }
   });
   return {
@@ -73,7 +74,6 @@ function gamePreviews(api, games) {
       box.setAttribute('aria-hidden', 'true');
       box.dataset.title = item.title || item.name;
       if (/^data:image\/(?:jpeg|png|webp|gif);base64,/.test(item.cover)) box.dataset.cover = item.cover;
-      box.textContent = Array.from(box.dataset.title.replace(/^[^\p{L}\p{N}]+/u, ''))[0] || '◆';
       observer.observe(box);
       return box;
     }
