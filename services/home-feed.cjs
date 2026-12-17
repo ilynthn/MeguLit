@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 首页的内容（web/home-discover.js）：联网取 VNDB 和 Bangumi 的公开数据，不发库里的任何东西。
+   先问中转（relay/src/home-feed.js：GET /api/home/feed、/api/home/feed?tags=、/api/home/manga、/api/home/img），
+   中转在服务端筛好成人内容、缓存 12 小时；问不到时本机直连 VNDB 和 Bangumi，筛法相同。打开了成人内容的用户直接直连（中转只给全年龄）。
    - VNDB：近期热门（一年半内发行，按评分人数）、新作（半年内发行，按发行日）、好评如潮（评分人数过千，按评分）、
      某几种类型的高分作品（首页「因为你玩过 X」和「按类型浏览」）。只要日文原作。
    - Bangumi：漫画（按排名，只要整部作品，不要单卷）。小说用排行榜的轻小说榜（charts.cjs，已在中转上）。
@@ -13,6 +15,7 @@
    图片走 image()：只取 VNDB 和 Bangumi 的图床，存进 data/cache/home-feed-img，给页面 data: 地址（应用的 CSP 只许本地和 data:）。 */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {classify,GENRES,THEMES}=require('./game-classification.cjs');
+const {relayBase}=require('./relay-config.cjs');
 const HOUR=36e5,DAY=24*HOUR,FRESH=12*HOUR,RETRY=10*6e4,TIMEOUT=10000,MAX_IMAGE=4*1024*1024;
 const BGM='https://api.bgm.tv/v0/subjects',BGM_AGENT='MeguLit/1.0 (+https://github.com/ilynthn/MeguLit)';
 const IMAGE_HOSTS=new Set(['t.vndb.org','lain.bgm.tv']);
@@ -50,12 +53,22 @@ async function vndb(filters,sort,{fetch:fetcher,timeout=TIMEOUT,adultOk}={}){
  const j=await queryVndb({filters,fields:FIELDS,sort,reverse:true,results:100},{fetch:fetcher,timeout});
  return j.results.map(x=>work(x,{adultOk})).filter(w=>w&&(w.cover||w.shots.length));
 }
-const tagFilter=key=>{const tags=(GENRES[key]||THEMES[key])?.tags||[];return tags.length?['or',...tags.map(id=>['tag','=',['g'+id,0,1.8]])]:null;};
+const genreTags=key=>(GENRES[key]||THEMES[key])?.tags||[];
+const tagFilter=key=>{const tags=genreTags(key);return tags.length?['or',...tags.map(id=>['tag','=',['g'+id,0,1.8]])]:null;};
+/* 中转给的是筛过的 VNDB 原样字段，这里照直连的结果一样整理 */
+const works=list=>(Array.isArray(list)?list:[]).map(x=>work(x)).filter(w=>w&&(w.cover||w.shots.length));
+async function relayJson(root,route,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
+ const r=await fetcher(relayBase(root)+route,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
+ if(!r.ok)throw Error('RELAY_HTTP_'+r.status);
+ return r.json();
+}
 async function manga({fetch:fetcher=fetch,timeout=TIMEOUT}={}){
  const r=await fetcher(`${BGM}?type=1&cat=1001&series=true&sort=rank&limit=30`,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
  if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
- const j=await r.json();
- return (Array.isArray(j?.data)?j.data:[]).filter(x=>plain(x)&&x.nsfw===false&&(x.images?.common||x.images?.large))
+ return mangaList(await r.json());
+}
+function mangaList(j){
+ return (Array.isArray(j?.data)?j.data:j?.manga||[]).filter(x=>plain(x)&&x.nsfw===false&&(x.images?.common||x.images?.large))
   .map(x=>({id:'bgm'+x.id,title:String(x.name||''),zh:String(x.name_cn||''),cover:String(x.images.common||x.images.large),score:Number(x.rating?.score)||0}));
 }
 /* 哪部在 The Seed 里、哪部在库里 */
@@ -72,7 +85,7 @@ function spotlight(hot,top){
  return out;
 }
 
-const online=root=>process.env.MEGULIT_OFFLINE!=='1'&&!!require('./relay-config.cjs').relayBase(root);
+const online=root=>process.env.MEGULIT_OFFLINE!=='1'&&!!relayBase(root);
 let pending=new Map();
 function refreshing(key,job){if(pending.has(key))return pending.get(key);const p=job().finally(()=>pending.delete(key));pending.set(key,p);return p;}
 async function cached(root,key,now,job,{wait=false}={}){
@@ -94,6 +107,7 @@ async function feed(root,{db=null,genres=[],fetch:fetcher,timeout,now=Date.now()
  if(genres.length){
   if(!keys.length)return {genre:[],offline:false};
   const r=await cached(root,'genre:'+keys.join('+')+(adultOk?':all':''),now,async()=>{
+   if(!adultOk){const r=await relayJson(root,'/api/home/feed?tags='+keys.map(k=>genreTags(k).join('.')).join(','),opts).catch(()=>null);if(r)return works(r.genre).slice(0,24);}
    const base=['and',['olang','=','ja'],['votecount','>=',150]];
    let list=await vndb([...base,...keys.map(tagFilter)],'rating',opts);
    if(list.length<8&&keys.length>1)list=await vndb([...base,tagFilter(keys[0])],'rating',opts);
@@ -101,6 +115,11 @@ async function feed(root,{db=null,genres=[],fetch:fetcher,timeout,now=Date.now()
   return {genre:mark(r.data||[],db),offline:r.offline};
  }
  const r=await cached(root,'main'+(adultOk?':all':''),now,async()=>{
+  if(!adultOk){
+   const [r,b]=await Promise.all([relayJson(root,'/api/home/feed',opts).catch(()=>null),relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>null)]);
+   if(r){const hot=works(r.hot),fresh=works(r.fresh),top=works(r.top);
+    return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:b||await manga({fetch:fetcher,timeout}).catch(()=>[])};}
+  }
   const ja=['olang','=','ja'],today=day(now);
   const hot=await vndb(['and',ja,['released','>=',day(now-540*DAY)],['released','<=',today],['votecount','>=',30]],'votecount',opts);
   const fresh=await vndb(['and',ja,['released','>=',day(now-180*DAY)],['released','<=',today],['votecount','>=',3]],'released',opts);
@@ -111,17 +130,21 @@ async function feed(root,{db=null,genres=[],fetch:fetcher,timeout,now=Date.now()
  return {spotlight:mark(d.spotlight||[],db),hot:mark(d.hot||[],db),fresh:mark(d.fresh||[],db),top:mark(d.top||[],db),manga:d.manga||[],offline:r.offline};
 }
 
-/* 一张 VNDB / Bangumi 的图，存在本地，给 data: 地址；别的地址一律不取 */
+/* 一张 VNDB / Bangumi 的图，存在本地，给 data: 地址；别的地址一律不取。先经中转取，取不到直连 */
 async function image(root,url,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
  let u;try{u=new URL(String(url));}catch{return null;}
  if(u.protocol!=='https:'||!IMAGE_HOSTS.has(u.hostname))return null;
  if(!online(root))fetcher=()=>Promise.reject(Error('OFFLINE'));
  const name=crypto.createHash('sha1').update(u.href).digest('hex'),file=path.join(imageDir(root),name);
  try{const b=fs.readFileSync(file);const nl=b.indexOf(10);return `data:${b.subarray(0,nl).toString()};base64,${b.subarray(nl+1).toString('base64')}`;}catch{}
- const r=await fetcher(u.href,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)}).catch(()=>null);
- const type=String(r?.headers?.get?.('content-type')||'').split(';')[0].trim();
- if(!r?.ok||!/^image\/(jpeg|png|webp|gif)$/.test(type))return null;
- const body=Buffer.from(await r.arrayBuffer());if(!body.length||body.length>MAX_IMAGE)return null;
+ const get=async href=>{const r=await fetcher(href,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
+  const type=String(r.headers?.get?.('content-type')||'').split(';')[0].trim();
+  if(!r.ok||!/^image\/(jpeg|png|webp|gif)$/.test(type))throw Error('BAD_IMAGE');
+  const body=Buffer.from(await r.arrayBuffer());if(!body.length||body.length>MAX_IMAGE)throw Error('BAD_IMAGE');
+  return {type,body};};
+ const base=relayBase(root);
+ const got=await (base?get(base+'/api/home/img?u='+encodeURIComponent(u.href)):Promise.reject()).catch(()=>get(u.href)).catch(()=>null);
+ if(!got)return null;const {type,body}=got;
  fs.mkdirSync(imageDir(root),{recursive:true});fs.writeFileSync(file,Buffer.concat([Buffer.from(type+'\n'),body]));
  return `data:${type};base64,${body.toString('base64')}`;
 }
