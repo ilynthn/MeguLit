@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const {HookNative}=require('../core/hook-native.cjs');
-const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+const {OverlayPlacement}=require('../core/overlay-placement.cjs'),{HookControl}=require('../core/hook-control.cjs');
 const profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs');
 const builds=[
  ['9debd9f6aed2339e540aa9526ea3f16f38ad91c19ad9a842a5b0b2fab21303e3','3bce45412138d7f441c8b1aae7b9da5245a72ff678fe492ddcf53f1daab498eb'],
@@ -35,7 +35,9 @@ function rig(t,game,sha,late=false){
  resize(1920,1088);
  const send=m=>child.stdout.write(JSON.stringify(m)+'\n');
  t.after(async()=>{child.stdout.end();h.process=null;await h.stop();p.stop();fs.rmSync(root,{recursive:true,force:true});});
- return {h,out,messages,resize,control,atSpawn,
+ return {h,out,messages,resize,control,atSpawn,wait:ms=>{now+=ms;},
+  // Every WideCharToMultiByte call site is a stream; none of them can write back.
+  streams:(sample,others=[])=>send({type:'hookThreads',hookThreads:[sample,...others].map((s,i)=>({id:'760db2c0:'+i+':0',name:'WideCharToMultiByte',sample:s,selected:!i,embeddable:false}))}),
   draw:s=>send({type:'hookEngineDraw',engine:'spikechunsoft',line:'ToMe_DRAWRUN engine=spikechunsoft '+s}),
   source:text=>{now+=5000;send({type:'hookSource',sourceName:'WideCharToMultiByte',origin:'live',text});}};
 }
@@ -116,13 +118,54 @@ for(const game of [1,2]){
   h.configure(prefs,target);
   assert.ok(control().includes(' tag='+tag));
   h.configure({...prefs,hookProfile:'read'},target);
-  assert.doesNotMatch(control(),/ tag=/);
+  assert.ok(control().includes(' tag='+tag),'the read plan with the hide switch on is no read mode');
   h.configure({...prefs,textRenderer:'overlay'},target);
   assert.doesNotMatch(control(),/ tag=/);
   h.configure(prefs,target);
   assert.ok(control().includes(' tag='+tag));
   h.process=null;
   h.retry('bridge disconnected');
+  assert.doesNotMatch(control(),/ tag=/);
+ });
+ // 2026-12-17 (QQ group, DR1 Steam: 隐藏游戏原文 on, the original stayed in the dialogue box and the reader's copy sat in the
+ // top-left corner). The app never reaches the 'embed' plan here: no stream of the game can write back.
+ test('DR'+game+' the plan the app really runs hides the page: no stream writes back, so the controller stays on read',async t=>{
+  const {h,out,control,source,draw,streams}=rig(t,game,builds[game-1][1]);
+  const state={gameProcessId:h.target.pid,gameHwnd:h.target.hwnd,gameStarted:h.target.started,bound:true,coverEnabled:true};
+  let prefs={hookAutoStart:true,bindEnabled:true,hookProfile:'read',hookHide:true,textRenderer:'compositor'};
+  const host={state,get preferences(){return prefs;},hooks:h,styleSync:null,send(){},notify(){},onEvent(){},
+   save(v){prefs=v;h.configure(prefs,state);}};
+  const app=new HookControl(host),tick=()=>new Promise(r=>setImmediate(r));
+  h.configure(prefs,state);
+  streams('朝だ。',['dr1_data.wad']);await tick();app.apply();
+  source('朝だ。');await tick();app.apply();
+  assert.equal(prefs.hookProfile,'read','the controller has no stream to embed');
+  const tag=control().match(/ tag=([a-f0-9]{8})/)?.[1];
+  assert.ok(tag,'the game is told to leave the current sentence undrawn');
+  draw('line=1 tag='+tag+' n=3 at=0 cells=36,422,29,31;65,422,29,31;94,422,29,31');
+  const placed=out.findLast(m=>m.type==='textPlace');
+  assert.equal(placed?.text,'朝だ。','the reader draws the sentence on the game\'s own glyph boxes');
+  assert.equal(placed.rects.length,3);
+  prefs={...prefs,hookHide:false};h.configure(prefs,state);app.apply(true);
+  assert.doesNotMatch(control(),/ tag=/,'隐藏游戏原文 off is the read mode: the game draws its own text again');
+ });
+ test('DR'+game+' a hidden sentence the player is still reading is not taken for a menu by the other text streams',async t=>{
+  const {h,out,control,source,draw,streams,wait}=rig(t,game,builds[game-1][1]),tick=()=>new Promise(r=>setImmediate(r));
+  const line='その巨大な学園は、\n都会のど真ん中の一等地にそびえ立っていた。',cells='line=1 tag=TAG n=1 at=0 cells=36,422,19,31';
+  source(line);await tick();
+  const tag=control().match(/ tag=([a-f0-9]{8})/)?.[1];
+  assert.ok(tag);
+  draw(cells.replace('TAG',tag));
+  streams(line,['<CLT 4>その巨大な学園は、','<CLT>','dr1_data.wad']);await tick();
+  wait(13000);
+  streams(line,['XV','XVA','XVAVA']);await tick();
+  assert.equal(h.state.hookSource.replace(/\s/g,''),line.replace(/\s/g,''),'the reader keeps the sentence');
+  assert.ok(control().includes(' tag='+tag),'the original stays hidden');
+  assert.notEqual(out.findLast(m=>m.type==='textPlace')?.gone,true);
+  // The game clears the page (menu, free movement): the inference works as before.
+  draw('clear=1');
+  streams(line,['NEW GAME','LOAD GAME','OPTION']);await tick();
+  assert.equal(h.state.hookSource,'');
   assert.doesNotMatch(control(),/ tag=/);
  });
 }

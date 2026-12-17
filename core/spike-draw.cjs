@@ -7,8 +7,11 @@ function edition(p){
  const t=p?.draw?.engineTable;
  return p?.engine===engine&&t?.engine===engine&&[1,2].includes(t.dialogue)&&p.draw.roles===true?t.dialogue:0;
 }
+// The only text stream of these games cannot write back, so the controller
+// never leaves its 'read' plan: with 隐藏游戏原文 on that plan is no read mode.
+// `enabled` is the reader owning the text; the user's read mode is hookHide off.
 function current(h){
- if(!h.process||!h.hidingWanted||h.preflight||h.preferences?.hookHide===false||h.ownTextFn?.()!==true||
+ if(!h.process||h.enabled!==true||h.preflight||h.preferences?.hookHide===false||h.ownTextFn?.()!==true||
     !h.state.hookActive||['history','ocr'].includes(h.state.hookSourceOrigin))return '';
  const text=String(h.state.hookSource||'').replace(/[\r\n \t\u3000]/g,'');
  return text.length<=320&&/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)&&!/[\u0000-\u001f\ud800-\udfff]/.test(text)?text:'';
@@ -86,4 +89,7 @@ function receive(h,raw){
  h.emit({type:'hookCharRects',engine,line,hidden:true,reproject:true,sw:960,sh:540,viewport:[0,0,0,0],
    text,rects:page.rects,...(n<text.length?{typing:true}:{})});
 }
-module.exports={edition,profile,start,sync,receive};
+// The adapter reports when the game clears a hidden page. Until then that
+// line is on screen, whatever the game's other text streams carry.
+function shown(h){return edition(h.profile)>0&&!!h.spikeVisible;}
+module.exports={edition,profile,start,sync,receive,shown};
