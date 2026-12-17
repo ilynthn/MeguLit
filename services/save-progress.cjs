@@ -327,7 +327,10 @@ function readSaves(executable,options={}){
    point (non-zero = read). The walk must use the payload exactly and meet the scene count.
    BGI GDB 3.00: after the image names, one record per script the game has run, back to back to the end of the file: the name, NUL,
    a u32 code size and one bit per code byte, set where the code has run. A text line is read when the bit of its push is set, the
-   game's own 既読 test; the lines are the scripts' text pushes (original-engines/bgi.cjs textPushes), kept per archive set.
+   game's own 既読 test; the lines are the text pushes (original-engines/bgi.cjs textPushes) of the scripts the game really runs (bgi.cjs
+   runningScripts: a loose replacement from a patch before the archive's own, else the marks would not meet the pushes), kept per file set.
+   A script's record keeps the size of the code that ran: when the archive's own copy has that size and the replacement does not (the
+   patch came after those scenes were read; 素晴らしき日々 HD has both cases), its marks are counted against the archive's copy.
    The older headerless layout (穢翼のユースティア) is not read: where it keeps its run marks is not found yet. ── */
 function siglusRead(dir){
  let files=[];try{files=fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isDirectory()&&/^savedata/i.test(e.name)).map(e=>path.join(dir,e.name,'read.sav'));}catch{}
@@ -350,11 +353,14 @@ function bgiRunMarks(raw){
 }
 function bgiRead(dir,{root}={}){
  const bytes=read(path.join(dir,'BGI.gdb'));if(!bytes)return null;const raw=cg().sdcUnpack(bytes),marks=raw&&bgiRunMarks(raw);if(!marks)return null;
- const bgi=require('./original-engines/bgi.cjs'),arcs=bgi.arcFiles(dir);
- const lines=remembered(root,'bgi-text',arcs,()=>{const out={};for(const file of arcs){let entries;try{entries=bgi.readArc(file);}catch{continue;}
-  for(const e of entries||[]){if(!bgi.isScript(e.data))continue;let at=null;try{at=bgi.textPushes(bgi.dsc(e.data));}catch{}if(at?.length)out[e.name.toLowerCase()]=Buffer.from(Uint32Array.from(at).buffer).toString('base64');}}return out;});
+ const bgi=require('./original-engines/bgi.cjs'),running=bgi.runningScripts(dir);
+ /* per script: the text pushes of the copy run now, then of the archive's own when a replacement is run: [{size, at}] */
+ const variant=data=>{try{const code=bgi.dsc(data),at=bgi.textPushes(code);if(!at)return null;const head=code.toString('latin1',0,27)==='BurikoCompiledScriptVer1.00'?28+code.readUInt32LE(28):code.readUInt32LE(0);
+  return {size:code.length-head,at:Buffer.from(Uint32Array.from(at).buffer).toString('base64')};}catch{return null;}};
+ const lines=remembered(root,'bgi-text-v2',running.files,()=>{const out={};for(const {name,data,packed} of running.scripts()){const key=name.toLowerCase();if(key in out)continue;
+  const list=[variant(data),packed&&variant(packed)].filter(Boolean);if(list.length)out[key]=list;}return out;});
  let total=0,done=0;
- for(const [name,packed] of Object.entries(lines)){const b=Buffer.from(packed,'base64'),at=new Uint32Array(b.buffer,b.byteOffset,b.length>>2),m=marks.get(name);total+=at.length;
+ for(const [name,list] of Object.entries(lines)){const m=marks.get(name),pick=(m&&list.find(v=>v.size===m.size))||list[0],b=Buffer.from(pick.at,'base64'),at=new Uint32Array(b.buffer,b.byteOffset,b.length>>2);total+=at.length;
   if(m)for(const i of at)if(i<m.size&&(m.bits[i>>3]>>(i&7))&1)done++;}
  return total>0?{engine:'bgi',read:done,total}:null;
 }

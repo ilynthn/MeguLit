@@ -153,6 +153,22 @@ test('BGI GDB 3.00 run marks: a text line is read when the code of its push has 
  assert.equal(saves.readFlags(exe,{root:tmp()}),null,'the older layout has no run marks we know');
 });
 
+/* #2522 review (Codex P2): a patch that puts a loose replacement script beside the game changes where its text pushes are; the run
+   marks follow the script the game runs, so the lines are counted from that one, not the archive's own */
+test('BGI run marks: a loose replacement script from a patch is the one counted',()=>{
+ const dir=tmp(),exe=path.join(dir,'BGI.exe');fs.writeFileSync(exe,'');
+ const packed=bgiScript(['ああ','いい']),patch=bgiScript(['se01','あア','いイ']),size=b=>b.length-32;   /* the size a record keeps: the script after its head */
+ bgiArc(path.join(dir,'data01000.arc'),[['scene01',packed]]);   /* archive: text at 0 and 12 */
+ fs.writeFileSync(path.join(dir,'scene01'),patch);             /* the patch's: a sound name at 0, text at 12 and 24 */
+ const record=(name,size,bits)=>{const b=Buffer.alloc(Math.ceil(size/8));for(const i of bits)b[i>>3]|=1<<(i&7);return Buffer.concat([Buffer.from(name+'\0','latin1'),u32(size),b]);};
+ const raw=Buffer.alloc(0x100500);raw.write('BURIKO GDB 3.00');
+ fs.writeFileSync(path.join(dir,'BGI.gdb'),sdcOf(Buffer.concat([raw,record('scene01',size(patch),[24,25,26,27,28,29,30,31,32,33,34,35])])));   /* only the patch's last line ran */
+ assert.deepEqual(saves.readFlags(exe,{root:tmp()}),{engine:'bgi',read:1,total:2});
+ /* a scene read before the patch came: its record has the archive copy's code size, so its marks count against that copy */
+ fs.writeFileSync(path.join(dir,'BGI.gdb'),sdcOf(Buffer.concat([raw,record('scene01',size(packed),[0,1,2,3,4,5,6,7,8,9,10,11])])));
+ assert.deepEqual(saves.readFlags(exe,{root:tmp()}),{engine:'bgi',read:1,total:2},'the record has the archive copy\'s size: that copy ran');
+});
+
 /* Artemis saveg.dat "BOWG": u32 version, u32 size, zlib of the script heads and the key/value pairs */
 test('Artemis: saveg.dat key/value pairs (g.bg_check, g.S_SpFlag) read back',()=>{
  const str=s=>{const b=Buffer.from(s,'utf8');return Buffer.concat([u32(b.length),b]);};

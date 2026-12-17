@@ -152,6 +152,16 @@ function sources(dir,options){
  }
  return {arcs,loose,extra:[...new Set(extra)],packed:patches.sources,programs};
 }
+/* 2026-12-17 the scripts the game really runs: each archive script, or the loose replacement of the same name a patch puts beside the
+   game (sources: the extensionless files original-text collect finds, EVB-packed ones included). → {files: what they come from, for a
+   cache key; scripts(): [{name, data, packed}] in archive order, packed = the archive's own when a replacement is run instead} */
+function runningScripts(dir){
+ const {arcs,loose}=sources(dir),byName=new Map(loose.map(f=>[f.name.toLowerCase(),f]));
+ return {files:[...arcs,...loose.map(f=>f.path||f.packed)],scripts:()=>{const out=[];
+  for(const file of arcs){let entries;try{entries=readArc(file);}catch{continue;}
+   for(const e of entries||[]){if(!isScript(e.data))continue;let data=e.data;const own=byName.get(e.name.toLowerCase());if(own){try{const b=own.read();if(isScript(b))data=b;}catch{}}out.push({name:e.name,data,...(data!==e.data?{packed:e.data}:{})});}}
+  return out;}};
+}
 function semanticSources(dir,root,options){
  const {arcs,loose,extra,packed,programs}=sources(dir,options);
  return [bridge.executable(root),...arcs,...loose.map(f=>f.path||f.packed),...extra,...packed,...programs];
@@ -178,4 +188,4 @@ function readScenes(root,arcs,loose,programs){
   name:s.name,read:()=>Buffer.concat([header,s.read()])
  })));
 }
-module.exports={semanticSources,semanticScenes,readScenes,arcIndex,readArc,arcFiles,dsc,scriptLines,textPushes,scan,codepage,isScript,alignLines,splitRuby};
+module.exports={semanticSources,semanticScenes,readScenes,runningScripts,arcIndex,readArc,arcFiles,dsc,scriptLines,textPushes,scan,codepage,isScript,alignLines,splitRuby};
