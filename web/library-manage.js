@@ -37,7 +37,7 @@ const W = {
     groupings: { none: '不分组', play: '按最近游玩', kind: '按类型', engine: '按引擎', series: '按合集' },
     sortBy: '排序', groupBy: '分组', layout: '展示方式', grid: '网格', rows: '列表', size: '封面大小',
     shelf: '最近', progressLabel: '进度', shelfPrev: '往前', shelfNext: '往后', buckets: { today: '今天', yesterday: '昨天', week: '这周', month: '这个月', earlier: '更早' }, more: '更多',
-    inLibrary: '库里已有', manageDownloads: '管理下载', kindRow: '类型', otome: '乙女', closeFilters: '关闭筛选', emptyLibrary: '库里还空着', emptyHint: '添加一部游戏，或者导入小说和漫画，它们会排在这里', addGameShort: '添加游戏', addBookShort: '导入小说和漫画', all: '全部', results: '搜索结果', clear: '清空条件',
+    inLibrary: '库里已有', notInLibrary: q => `库里没有「${q}」`, manageDownloads: '管理下载', kindRow: '类型', otome: '乙女', closeFilters: '关闭筛选', emptyLibrary: '库里还空着', emptyHint: '添加一部游戏，或者导入小说和漫画，它们会排在这里', addGameShort: '添加游戏', addBookShort: '导入小说和漫画', all: '全部', results: '搜索结果', clear: '清空条件',
     add: '添加', addGame: '添加游戏', addBook: '导入小说和漫画', findBook: '找小说和漫画', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
     hideSide: '收起左栏', showSide: '展开左栏', resize: '拖动调整左栏宽度（按栏对齐）',
     read: '阅读', chars: '已读字数', words: '生词', last: '上次打开', adapt: '状态', title: '名称', author: '作者',
@@ -63,7 +63,7 @@ const W = {
     groupings: { none: 'No groups', play: 'By last played', kind: 'By type', engine: 'By engine', series: 'By collection' },
     sortBy: 'Sort', groupBy: 'Group', layout: 'Layout', grid: 'Grid', rows: 'List', size: 'Cover size',
     shelf: 'Recent', progressLabel: 'Progress', shelfPrev: 'Back', shelfNext: 'Forward', buckets: { today: 'Today', yesterday: 'Yesterday', week: 'This week', month: 'This month', earlier: 'Earlier' }, more: 'More',
-    inLibrary: 'In your library', manageDownloads: 'Manage downloads', kindRow: 'Type', otome: 'Otome', closeFilters: 'Close filters', emptyLibrary: 'Your library is empty', emptyHint: 'Add a game or import novels and manga, and they show up here', addGameShort: 'Add a game', addBookShort: 'Import novels and manga', all: 'Everything', results: 'Search results', clear: 'Clear filters',
+    inLibrary: 'In your library', notInLibrary: q => `Nothing called “${q}” in your library`, manageDownloads: 'Manage downloads', kindRow: 'Type', otome: 'Otome', closeFilters: 'Close filters', emptyLibrary: 'Your library is empty', emptyHint: 'Add a game or import novels and manga, and they show up here', addGameShort: 'Add a game', addBookShort: 'Import novels and manga', all: 'Everything', results: 'Search results', clear: 'Clear filters',
     add: 'Add', addGame: 'Add a game', addBook: 'Import novels and manga', findBook: 'Find novels and manga', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
     hideSide: 'Hide the list', showSide: 'Show the list', resize: 'Drag to resize the list (snaps to columns)',
     read: 'Reading', chars: 'Characters', words: 'Words', last: 'Last opened', adapt: 'Status', title: 'Name', author: 'Author',
@@ -89,7 +89,7 @@ const W = {
     groupings: { none: 'グループなし', play: '最後にプレイ', kind: '種類別', engine: 'エンジン別', series: 'コレクション別' },
     sortBy: '並べ替え', groupBy: 'グループ', layout: '表示', grid: 'グリッド', rows: 'リスト', size: '表紙サイズ',
     shelf: '最近', progressLabel: '進み具合', shelfPrev: '前へ', shelfNext: '次へ', buckets: { today: '今日', yesterday: '昨日', week: '今週', month: '今月', earlier: 'それ以前' }, more: 'その他',
-    inLibrary: 'ライブラリにある作品', manageDownloads: 'ダウンロード管理', kindRow: '種類', otome: '乙女ゲーム', closeFilters: '絞り込みを閉じる', emptyLibrary: 'ライブラリはまだ空です', emptyHint: 'ゲームを追加するか、小説や漫画を取り込むと、ここに並びます', addGameShort: 'ゲームを追加', addBookShort: '小説・漫画を取り込む', all: 'すべて', results: '検索結果', clear: '条件を解除',
+    inLibrary: 'ライブラリにある作品', notInLibrary: q => `ライブラリに「${q}」はありません`, manageDownloads: 'ダウンロード管理', kindRow: '種類', otome: '乙女ゲーム', closeFilters: '絞り込みを閉じる', emptyLibrary: 'ライブラリはまだ空です', emptyHint: 'ゲームを追加するか、小説や漫画を取り込むと、ここに並びます', addGameShort: 'ゲームを追加', addBookShort: '小説・漫画を取り込む', all: 'すべて', results: '検索結果', clear: '条件を解除',
     add: '追加', addGame: 'ゲームを追加', addBook: '小説・漫画を取り込む', findBook: '小説・漫画を探す', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
     hideSide: 'リストを隠す', showSide: 'リストを表示', resize: 'ドラッグでリストの幅を変更（列に揃います）',
     read: '読書', chars: '文字数', words: '単語', last: '前回開いた日', adapt: '状態', title: '名前', author: '著者',
@@ -457,13 +457,14 @@ export function createManageView(env) {
     const showSide = prefs.sideHidden ? `<button type="button" class="lm-icon lm-flat lm-show-side" data-side-toggle aria-label="${esc(w.showSide)}" title="${esc(w.showSide)}">${svg(ICON.side, 18)}</button>` : '';
     const heading = opened ? openName : searching ? w.results : prefs.scope !== 'all' ? scopeName(prefs.scope) : selectedKinds.length ? typeLabel : w.allWorks;
     const home = `${shelfHTML}<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
-      + `<span class="lm-tools"><label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
+      + (searching && !entries.length ? '</header>' : `<span class="lm-tools"><label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
       + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`
       + `<span class="lm-seg mg-seg" role="radiogroup" aria-label="${esc(w.layout)}"><button type="button" role="radio" data-layout="grid" aria-checked="${prefs.layout === 'grid'}" aria-label="${esc(w.grid)}" title="${esc(w.grid)}">${svg(ICON.grid)}</button><button type="button" role="radio" data-layout="rows" aria-checked="${prefs.layout === 'rows'}" aria-label="${esc(w.rows)}" title="${esc(w.rows)}">${svg(ICON.rows)}</button></span>`
-      + `<label class="lm-size"${prefs.layout === 'rows' ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span>${svg(ICON.small, 14)}<input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}">${svg(ICON.large, 14)}</label></span></header>`
-      + chipHTML + (searching ? `<h3 class="lm-section-head lm-local-head"><span>${esc(w.inLibrary)}</span><small>${count}</small></h3><div class="lm-local-list">` : '') + (prefs.layout === 'rows' && entries.length ? head : '')
-      + (entries.length ? body : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
-      + (searching ? '</div>' : '')
+      + `<label class="lm-size"${prefs.layout === 'rows' ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span>${svg(ICON.small, 14)}<input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}">${svg(ICON.large, 14)}</label></span></header>`)
+      /* 搜了但库里一部都没有：一行说清，不画空的「库里已有」格子，也不给排序、分组、视图开关 */
+      + chipHTML + (searching && !entries.length ? `<h3 class="lm-section-head lm-local-head lm-local-none"><span>${esc(w.notInLibrary(query))}</span></h3>` : searching ? `<h3 class="lm-section-head lm-local-head"><span>${esc(w.inLibrary)}</span><small>${count}</small></h3><div class="lm-local-list">` : '') + (prefs.layout === 'rows' && entries.length ? head : '')
+      + (entries.length ? body : searching ? '' : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
+      + (searching && entries.length ? '</div>' : '')
       /* 在线结果（SearchGal、下载站、书源，library-online.js 并发搜）放在本地结果后面那一格 */
       + '<div class="lm-online"></div>';
     /* 库里一部都没有（不是筛空了）：不画空货架和空工具条，给两个入口 */

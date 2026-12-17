@@ -28,6 +28,7 @@ const labels = {
     filter: { filter: '筛选', done: '完成', clear: '清除筛选', updating: '还在搜', picked: '已选条件', remove: name => `移除「${name}」` },
     formats: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '漫画', web: 'Web 版', free: '原站免费章节', wish: '待读', catalog: '书目', hosted: '书库', website: '网站' },
     access: { local: '在书架上', direct: '可直接读', external: '需要网络环境', catalog: '只有书目' },
+    byline: (kind, author) => (author ? author + '的' : '') + (kind === 'comic' ? '漫画' : '小说'), metaSep: '，',
     episodes: count => `Web 版 ${count} 话`, short: 'Web 版 短篇', chapters: count => `${count} 章`, volumes: count => `共 ${count} 卷`,
     finished: '已完结', ongoing: '连载中', year: year => `${year} 年`,
     whole: '整部', part: n => `第 ${n} 部`, volume: n => `第 ${n} 卷`,
@@ -47,6 +48,7 @@ const labels = {
     filter: { filter: 'Filter', done: 'Done', clear: 'Clear filters', updating: 'Still searching', picked: 'Selected filters', remove: name => `Remove ${name}` },
     formats: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: 'Comic', web: 'Web', free: 'Free on the site', wish: 'Want to read', catalog: 'Catalog entry', hosted: 'Library', website: 'Website' },
     access: { local: 'On your shelf', direct: 'Read here', external: 'Needs network access', catalog: 'Catalog only' },
+    byline: (kind, author) => (kind === 'comic' ? 'Comic' : 'Novel') + (author ? ' by ' + author : ''), metaSep: ', ',
     episodes: count => `Web · ${count} episodes`, short: 'Web · short story', chapters: count => `${count} chapters`, volumes: count => `${count} volumes`,
     finished: 'Completed', ongoing: 'Ongoing', year: year => String(year),
     whole: 'Whole work', part: n => `Part ${n}`, volume: n => `Vol. ${n}`,
@@ -66,6 +68,7 @@ const labels = {
     filter: { filter: '絞り込み', done: '閉じる', clear: '条件をクリア', updating: '検索中', picked: '選択中の条件', remove: name => `「${name}」を外す` },
     formats: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '漫画', web: 'Web 版', free: 'サイトで無料公開', wish: '読みたい', catalog: '書誌', hosted: 'ライブラリ', website: 'サイト' },
     access: { local: '本棚にあります', direct: 'すぐ読める', external: 'ネットワーク環境が必要', catalog: '書誌のみ' },
+    byline: (kind, author) => (author ? author + 'の' : '') + (kind === 'comic' ? '漫画' : '小説'), metaSep: '、',
     episodes: count => `Web 版 全${count}話`, short: 'Web 版 短編', chapters: count => `${count}章`, volumes: count => `全${count}巻`,
     finished: '完結', ongoing: '連載中', year: year => `${year}年`,
     whole: '作品全体', part: n => `第${n}部`, volume: n => `第${n}巻`,
@@ -305,10 +308,12 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
   function previewHtml(work) {
     const lead = work.items.find(i => i.cover && i.coverFrom) || work.items[0];
     const key = 'preview:' + work.key, kind = kindOf(lead);
-    const meta = [w.kinds[kind], lead.author, availabilityLabel(work.items.find(i => availabilityOf(i) === 'direct') || lead, locale)].filter(Boolean);
+    /* 「谁的小说」读成一句；只有书目时不写：在库里搜到的书大多如此，每行都写等于没写 */
+    const best = work.items.find(i => availabilityOf(i) === 'direct') || lead;
+    const meta = [w.byline(kind, lead.author), availabilityOf(best) === 'catalog' ? '' : availabilityLabel(best, locale)].filter(Boolean);
     return `<details class="lo-work" data-kind="${esc(kind)}" data-nv-us-fold="${esc(key)}"${opened.has(key) ? ' open' : ''}>
       <summary><span class="nv-cover">${coverHtml(lead, items.indexOf(lead))}</span>
-        <span><strong>${esc(lead.workTitle || lead.title)}</strong><small>${esc(meta.join(' · '))}</small></span></summary>
+        <span><strong>${esc(lead.workTitle || lead.title)}</strong><small>${esc(meta.join(w.metaSep))}</small></span></summary>
       ${workHtml(work, true)}</details>`;
   }
 

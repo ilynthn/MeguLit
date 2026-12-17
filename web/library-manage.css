@@ -219,6 +219,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-section + .lm-section { margin-top: 32px; }
 /* 搜索时本地结果的小标题（「库里已有」），在线结果在它们后面，有自己的标题行 */
 .lm-local-head { margin-top: 0; }
+.lm-local-head.lm-local-none { font-weight: 400; letter-spacing: 0; }
 .lm-online:has(.lo-panel:not([hidden])) { margin-top: 32px; }
 /* 在线结果和「库里已有」同级（设计复审 12-15：不要卡片套卡片）：去掉外框，站点名是小标题，结果直接成列，高度随内容。
    只在作品库里这样排；外部网站窗口的聚合搜索仍是一站一张卡。 */
@@ -250,6 +251,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-exact .ag-action { opacity: .8; }
 .lm-online .lo-thumb { flex: none; display: grid; place-items: center; width: 76px; height: 44px; overflow: hidden;
   border-radius: 4px; background: var(--mgc-tint); color: var(--mgc-ink-3); font: 600 17px/24px var(--nav-sans); }
+.lm-online .lo-thumb[data-none] { display: none; }
 .lm-online .lo-thumb img { object-position: center 26%; }
 .lm-online .lo-thumb img, .lm-online .lo-work summary img { width: 100%; height: 100%; object-fit: cover; }
 .lm-online .lo-body[data-books] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; }
