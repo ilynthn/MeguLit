@@ -120,15 +120,6 @@ html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mi
 .hd .hc-bg img.on{opacity:1}
 .hc-stage>.hc-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(12 8 10 / .45),rgb(12 8 10 / .62))}
 
-/* 牌桌下面那一行：最近七天的阅读，点了去学习 */
-.hd-study{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin-top:24px;padding:12px 16px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);
- -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--hd-shadow);text-align:left;cursor:pointer;transition:border-color .16s ease}
-.hd-study span{flex:1;min-width:0;font-size:17px;line-height:24px}
-.hd-study i{font-style:normal;font-size:17px;line-height:24px;color:var(--hd-ink-3);transition:color .16s ease,translate .16s ease}
-.hd-study:hover{border-color:color-mix(in srgb,var(--hd-gold) 45%,transparent)}
-.hd-study:hover i{color:var(--hd-gold);translate:4px 0}
-.hd-study+.hd-sec{margin-top:32px}
-
 /* 牌：和首屏的牌同一种（home-tv.css 的 .tv-holo 倾斜、反光），圆角、阴影和描边照首屏的 .dtv-side */
 .hd .tv-card{cursor:pointer;touch-action:auto}
 .hd .tv-holo .tv-face{border-radius:12px;box-shadow:0 24px 48px -20px rgb(0 0 0 / .8),0 0 0 1px var(--hd-line)}
@@ -265,4 +256,4 @@ html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mi
  .hd-row{grid-template-columns:repeat(5,minmax(0,1fr))}.hd-row>:nth-child(n+6){display:none}
  .hd-spot-text{width:52%}
  .hd-search{width:240px}.hd-search:focus-within,.hd.is-searching .hd-search{width:320px}}
-@media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hc-card{transition:none}.hc-card.is-fan:hover{translate:none}.hd :is(.hd-pc-card,.hd-cap,.hd-study i,.hd-search,img),.hd .hd-sw::after{transition:none}.hd :is(.hd-pc-card,.hd-cap):hover,.hd .hd-study:hover i{translate:none}}
+@media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hc-card{transition:none}.hc-card.is-fan:hover{translate:none}.hd :is(.hd-pc-card,.hd-cap,.hd-search,img),.hd .hd-sw::after{transition:none}.hd :is(.hd-pc-card,.hd-cap):hover{translate:none}}
