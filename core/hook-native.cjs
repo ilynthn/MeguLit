@@ -1783,6 +1783,16 @@ class HookNative{
  /* incr9 2026-11-21 (owner, 千恋＊万花: short lines showed the translation alone; the game drew nothing and neither did MeguLit): the bridge
     blanks the selected writable stream's glyphs, so the game's line is hidden whether or not a hidden glyph came back yet */
  glyphBlanking(){return this.enabled===true&&this.preferences?.hookHide!==false&&this.glyphBlankWritable===true;}
+ /* 2026-12-18 (魔法少女ノ魔女裁判, hook attached mid-game after a security-software block: the line the hook caught first stayed on
+    screen as the game drew it, the hide came on 0.1 s later "from the next line", and the reader drew the same line in place over it).
+    A live line sent while the bridge is not replacing, with no other hide configured, is on screen as the game drew it, and stays so
+    until the next line even when the hide comes on meanwhile. Write-back engines report no per-character draw (hookCharRects) and no
+    glyph dots that could say so; this flag goes with the line (hookSourceShownByGame) and core/overlay-placement.cjs tells the reader. */
+ sourceShownByGame(origin,preview){
+  if(preview||origin&&origin!=='live')return false;
+  if(this.enabled===true&&this.preferences?.hookHide!==false)return false;
+  return this.hidingWanted!==true&&!(this.sourceHideWanted()>0);
+ }
  /* 2026-11-26 (オルフレール, KiriKiri without KAG): the bridge skips the game's own DrawText of the dialogue at the source (MeguLit_DRAWSKIP, drawSkipped on the selected stream), so a line the glyph layer never saw hidden is not drawn by the game either */
  drawSkipping(){return this.enabled===true&&this.preferences?.hookHide!==false&&(this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
  originalReplaced(text=this.lastSource){
@@ -2153,7 +2163,7 @@ class HookNative{
    ...(colorSpeaker&&{hookColorSpeaker:colorSpeaker}),
    ...(this.scriptSync||this.state.hookScriptFields?{hookScriptFields:fields}:{}),
    ...(matched||this.state.hookScriptReading?{hookScriptReading:!!matched}:{}),
-   ...readState,...(spans.length||this.state.hookSourceColors?.length?{hookSourceColors:spans}:{}),...(preview||this.state.hookSourcePreview?{hookSourcePreview:preview}:{}),hookSpeaker:speaker,...(speakerColors||this.state.hookUseSpeakerColors?{hookUseSpeakerColors:speakerColors}:{}),hookSpeakerPlate:this.speakerPlate(speaker,text),hookScriptColor:readInk||(row?(row.color||''):this.scriptColor(text)),...(this.scriptSync&&{hookSourceKind:row?.kind||'unknown',hookObservationKind:row?.kind||'unknown',hookScriptId:row?.id||''}),hookSourceEngine:engine,hookFlowGrid:engine==='nvl'?(this.flowGridName||''):'',...(()=>{const f=engine==='nvl'?this.flowLayout(text):null;/* E410 */return {hookFlowPageStart:f?.pageStart===true,hookFlowRow:f?.row||'',hookSourceIndex:Number.isSafeInteger(f?.index)?f.index:-1};})(),hookSourceContinues:continues,hookSourceLine:nativeLine,hookSourceOrigin:origin||'live',hookSourceReadings:matched?(Array.isArray(fields.readings)?fields.readings:[]):row?.readings||[],hookSourceRuby:matched?(Array.isArray(fields.ruby)?fields.ruby:[]):row?(row.ruby||[]):packetRuby||this.sourceRuby?.get(text)||[],hookSequence:(this.state.hookSequence||0)+1,receivedText:!!text.trim(),hookMessage:engine==='saya-page-ocr'?'画面文字已匹配原版剧本':origin==='ocr'?'已读取画面文字':text.trim()?'已收到真实游戏台词':'收到空文本信号'});
+   ...readState,...(spans.length||this.state.hookSourceColors?.length?{hookSourceColors:spans}:{}),...(preview||this.state.hookSourcePreview?{hookSourcePreview:preview}:{}),hookSpeaker:speaker,...(speakerColors||this.state.hookUseSpeakerColors?{hookUseSpeakerColors:speakerColors}:{}),hookSpeakerPlate:this.speakerPlate(speaker,text),hookScriptColor:readInk||(row?(row.color||''):this.scriptColor(text)),...(this.scriptSync&&{hookSourceKind:row?.kind||'unknown',hookObservationKind:row?.kind||'unknown',hookScriptId:row?.id||''}),hookSourceEngine:engine,hookFlowGrid:engine==='nvl'?(this.flowGridName||''):'',...(()=>{const f=engine==='nvl'?this.flowLayout(text):null;/* E410 */return {hookFlowPageStart:f?.pageStart===true,hookFlowRow:f?.row||'',hookSourceIndex:Number.isSafeInteger(f?.index)?f.index:-1};})(),hookSourceContinues:continues,hookSourceLine:nativeLine,hookSourceOrigin:origin||'live',hookSourceShownByGame:this.sourceShownByGame(origin,preview),hookSourceReadings:matched?(Array.isArray(fields.readings)?fields.readings:[]):row?.readings||[],hookSourceRuby:matched?(Array.isArray(fields.ruby)?fields.ruby:[]):row?(row.ruby||[]):packetRuby||this.sourceRuby?.get(text)||[],hookSequence:(this.state.hookSequence||0)+1,receivedText:!!text.trim(),hookMessage:engine==='saya-page-ocr'?'画面文字已匹配原版剧本':origin==='ocr'?'已读取画面文字':text.trim()?'已收到真实游戏台词':'收到空文本信号'});
   if(packet?.labels.length)this.showScriptOptions(packet.labels);
   if(authority?.streamSelection)authority.streamSelection.shownSequence=this.state.hookSequence;
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;

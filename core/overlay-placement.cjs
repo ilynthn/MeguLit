@@ -49,6 +49,8 @@ class OverlayPlacement {
     const game = String(state?.gameProcessId || state?.gameHwnd || '');
     const birth = String(state?.gameStarted || '');
     if (on === this.on && game === this.game && birth === this.birth) {
+      // The hide came on (or went off) while the game's own line is still on screen: say it again with the new mode.
+      if (on && this.shownLine && this.shownHiding !== this.hiding) this.sourceShown(this.shownLine, true);
       // A cached surface can move between window and fullscreen without another text draw.
       if (resized && this.centeredRows) this.extras(this.centeredRows);
       if (resized && this.hiding && this.ownsEngineRows() && this.rowPage?.length &&
@@ -62,9 +64,31 @@ class OverlayPlacement {
     this.on = on;
     this.game = game;
     this.birth = birth;
+    this.shownLine = '';
+    this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
   }
   clear() { if (this.current) { this.current = null; this.send({ type: 'textPlace', clear: true }); } }
+  /* 2026-12-18 (魔法少女ノ魔女裁判, hook attached mid-game: the game's line and MeguLit's Japanese of it on top of each other) a live
+     line core says the game drew as it is (hook-native sourceShownByGame: the bridge was not replacing when it came) is the game's
+     own on screen until the next line, also after the hide came on meanwhile (it takes effect from the next line). The reader keeps
+     its Japanese out of the game's line, as for an engine-reported line drawn by the game (hookCharRects hidden=0). Every engine:
+     the ones that report their draws send the same note for the same line. */
+  sourceShown(text, shown) {
+    this.shownLine = shown === true && typeof text === 'string' && text.trim() ? text : '';
+    /* the next line came hidden: retire the note, or the reader keeps leaving that line (and any part of it) to the game
+       when it comes again hidden (PR #2542 review). Only this note: a line an engine reports drawn by the game keeps its own. */
+    if (!this.shownLine) {
+      const told = this.shownSent; this.shownSent = '';
+      if (this.on && told) this.send({ type: 'textPlace', visible: false, text: told });
+      return;
+    }
+    if (!this.on) return;
+    this.shownSent = this.shownLine;
+    this.shownHiding = this.hiding;
+    this.why('source:' + this.shownLine + '|' + this.hiding, 'game draws the current line itself (the hide was not on when it came)');
+    this.send({ type: 'textPlace', visible: true, hiding: this.hiding, text: this.shownLine });
+  }
   /* 2026-11-19 (千恋＊万花 maximised, krkr drawing its text invisible, the reader still in its style box): why a reported line
      was or was not placed, once per line, so a live log says which step stopped it */
   why(key, text) { if (this.whyKey === key) return; this.whyKey = key; this.trace('placement ' + text); }
