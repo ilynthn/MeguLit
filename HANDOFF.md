@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 修复 Alt+T 自定义翻译提示词中文输入法组字 | — | t3/fix-chinese-ime-prompt | 12-17 | 在做 |
 | Codex | 排查并修复 1.4.45 主窗口切页内存增长 | — | t3/webview-memory-leak | 12-17 | 在做 |
 | Codex | 修主线设置页分段控件的旧渐变断言 | — | t3/settings-subnav-ci-1445 | 12-16 | 已合并 #2479 |
 | Codex | 1.4.45 双平台发布准备及同步已有子导航和版本抽屉分支 | #2451 #2452 | t3/release-1445-sync | 12-16 | 已发布 v1.4.45 Windows 和 macOS #2478 |
