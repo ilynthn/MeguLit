@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace MeguLitGuestIl2cpp
@@ -100,14 +101,12 @@ namespace MeguLitGuestIl2cpp
     }
   }
 
-  // The MethodInfo records of the text setters. Code lies in [codeLo, codeHi): a record whose method pointer is elsewhere is not
-  // a record.
-  inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi)
+  // The MethodInfo records whose name is at one of `names` and whose class `accept(namespace, class)` takes. Code lies in
+  // [codeLo, codeHi): a record whose method pointer is elsewhere is not a record.
+  template <class Accept>
+  inline std::vector<Setter> Records(const Memory &m, uint64_t codeLo, uint64_t codeHi, std::vector<uint64_t> names, Accept accept)
   {
     std::vector<Setter> found;
-    std::vector<uint64_t> names;
-    Names(m, "set_text", names);
-    Names(m, "SetText", names);
     if (names.empty())
       return found;
     std::sort(names.begin(), names.end());
@@ -131,7 +130,7 @@ namespace MeguLitGuestIl2cpp
             continue;
           Setter s;
           s.method = method;
-          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space) || !m.Name(v, s.name) || !TextClass(s.space, s.klass))
+          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space) || !m.Name(v, s.name) || !accept(s.space, s.klass))
             continue;
           if (std::find(found.begin(), found.end(), s) == found.end())
             found.push_back(s);
@@ -141,6 +140,109 @@ namespace MeguLitGuestIl2cpp
     }
     return found;
   }
+
+  // The text setters of TextMeshPro, uGUI and TextMesh.
+  inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi)
+  {
+    std::vector<uint64_t> names;
+    Names(m, "set_text", names);
+    Names(m, "SetText", names);
+    return Records(m, codeLo, codeHi, names, TextClass);
+  }
+
+  // One method of the game's own code, named in full (a title's draw.yuzuGuestMethods, YuzuGuestText.h GuestMethodsOf): a game that draws its dialogue through a
+  // class of its own. The runtime makes the record when the class is first used, which may be well after boot.
+  inline std::vector<Setter> Method(const Memory &m, uint64_t codeLo, uint64_t codeHi, const char *space, const char *klass, const char *name)
+  {
+    std::vector<uint64_t> names;
+    Names(m, name, names);
+    return Records(m, codeLo, codeHi, names, [&](const std::string &s, const std::string &k)
+                   { return s == space && k == klass; });
+  }
+
+  // Where an instance field of a class lies in its objects, by name: the runtime keeps a FieldInfo for every field of a class it has
+  // laid out (name, type, parent class, offset from the object's start), -1 when there is none yet. Two records that disagree are
+  // no answer either.
+  //
+  //   FieldInfo   name, type, parent, int32 offset, token
+  inline int Field(const Memory &m, const char *space, const char *klass, const char *name)
+  {
+    std::vector<uint64_t> names;
+    Names(m, name, names);
+    std::sort(names.begin(), names.end());
+    int found = -1;
+    for (auto &r : m.runs)
+    {
+      size_t skip = (size_t)((8 - (r.gva & 7)) & 7);
+      for (size_t at = skip; at + 0x20 <= r.size; at += 8)
+      {
+        uint64_t v, parent, className, spaceName;
+        memcpy(&v, r.host + at, 8);
+        if (names.empty() || v < names.front() || v > names.back() || !std::binary_search(names.begin(), names.end(), v))
+          continue;
+        memcpy(&parent, r.host + at + 0x10, 8);
+        int32_t offset;
+        memcpy(&offset, r.host + at + 0x18, 4);
+        std::string s, k;
+        if (offset < 0x10 || offset >= 0x10000 || !m.Pointer(parent + 0x10, className) || !m.Pointer(parent + 0x18, spaceName) ||
+            !m.Name(className, k) || !m.Name(spaceName, s) || s != space || k != klass)
+          continue;
+        if (found >= 0 && found != offset)
+          return -1;
+        found = offset;
+      }
+    }
+    return found;
+  }
+
+  // Which stream a text component's lines go to. Each component is a stream of its own, except one: a scene that is loaded again
+  // builds its text boxes again, so the dialogue box the bridge writes back into is destroyed (the runtime clears the managed
+  // object's m_CachedPtr) and a new component of the same size takes its place. That new box keeps the stream of the box it
+  // replaces, so its first line is hidden like the ones before it. 2026-12-18, 薄桜鬼異聞 on Eden: after a load the dialogue moved to
+  // a new component, a stream the bridge had not switched on, and the first lines showed the game's own text until the bridge
+  // followed. The name box is rebuilt at the same moment and is often called first; its size differs, so it stays a stream of its own.
+  struct Box
+  {
+    float width = 0, height = 0;
+    bool alive = true;
+  };
+  class Boxes
+  {
+    std::unordered_map<uint64_t, uint64_t> streams; // component -> its stream
+    uint64_t armed = 0, armedStream = 0;            // the component last written back into, and its stream
+    Box armedBox;
+
+  public:
+    // the stream of a call on `component`; look(c) reads component c as it is now. `took`: this call is the one where a rebuilt box
+    // took over a stream
+    template <class Look>
+    uint64_t Stream(uint64_t component, Look look, bool *took = nullptr)
+    {
+      if (took)
+        *took = false;
+      auto known = streams.find(component);
+      if (known != streams.end())
+        return known->second;
+      uint64_t stream = component;
+      if (armed && armed != component && armedBox.width > 0 && armedBox.height > 0)
+      {
+        Box gone = look(armed), now = look(component);
+        if (!gone.alive && now.alive && now.width == armedBox.width && now.height == armedBox.height)
+          stream = armedStream;
+      }
+      if (took)
+        *took = stream != component;
+      streams[component] = stream;
+      return stream;
+    }
+    // the bridge has switched `stream` on and `component` is the box it writes into
+    void Armed(uint64_t component, uint64_t stream, const Box &box)
+    {
+      armed = component;
+      armedStream = stream;
+      armedBox = box;
+    }
+  };
 
   // The class of a managed object is System.String (an object starts with its Il2CppClass pointer).
   inline bool IsString(const Memory &m, uint64_t object)
