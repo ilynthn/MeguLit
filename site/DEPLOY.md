@@ -9,7 +9,7 @@ Two pieces, both on Cloudflare:
 
 The mirror checks GitHub Releases every 10 minutes. When the asset `MeguLit-vX.Y.Z-win-x64.zip` is new, or keeps its
 name but has a new digest (a hotfix), it streams the file into R2 under `files/<sha256>/<name>`. R2 refuses the upload
-if the bytes do not match GitHub's SHA-256, and the Worker hashes the stream a second time. Only then does
+if the bytes do not match GitHub's SHA-256. Only then does
 `latest.json` move to the new file, so visitors never get an unverified or half-uploaded installer. The current file
 and the two before it are kept; older ones are deleted.
 
@@ -87,12 +87,14 @@ The SHA-256 must equal `sha256` in `latest.json` and the digest shown on the Git
 
 `POST /sync?force` re-checks even when GitHub reports no change. Logs: `npx wrangler tail megulit-dl`.
 
-### Workers plan and CPU time
+### macOS release sync
 
-Streaming 20 MB is mostly waiting on the network, but hashing it costs CPU. On the Workers Free plan (10 ms CPU per
-invocation) the Worker's own second hash can exceed the limit; the log then says `Exceeded CPU Limit`. Either use the
-Workers Paid plan, or set `VERIFY_IN_WORKER = "0"` in `wrangler.toml` and deploy again. R2 still verifies the
-SHA-256 on upload, so no unverified file is ever published.
+The Worker streams each file through `FixedLengthStream` and passes GitHub's SHA-256 to R2 for verification.
+Hashing the same bytes again in the Worker exhausted the cron CPU budget on v1.4.45.
+The macOS workflow attaches its files after publication. Once both ZIPs and the install guide appear on the
+latest stable release, each cron run copies at most one missing file, including the checksum list when present.
+After the set verifies, check `macos.arm64.url` and `macos.intel.url` in `/latest.json` with `curl -I`.
+Both should return 200 with the sizes reported by GitHub.
 
 ### Endpoints
 

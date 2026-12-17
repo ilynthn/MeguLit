@@ -202,26 +202,13 @@ async function syncMacos(env, state, files, release) {
   return true;
 }
 
-// Streams the asset from GitHub into R2. R2 itself rejects the upload when the bytes do not match the digest GitHub
-// published (the sha256 put option), so nothing unverified is ever stored. With VERIFY_IN_WORKER (default on) the
-// Worker also hashes the stream as a second check; set it to "0" on the free plan if the 10 ms CPU limit is hit.
+// Keep the byte stream native. Hashing chunks again in JS exhausted the cron CPU budget on v1.4.45.
+// FixedLengthStream enforces GitHub's size and R2 checks its SHA-256 before committing the object.
 async function mirrorAsset(env, asset, key, sha256, release) {
   const res = await fetch(asset.browser_download_url, { headers: { 'user-agent': UA, accept: 'application/octet-stream' }, redirect: 'follow' });
   if (!res.ok || !res.body) throw new Error(`download ${res.status}`);
-  const selfCheck = env.VERIFY_IN_WORKER !== '0';
-  let toStore = res.body, digest = null;
-  if (selfCheck) {
-    // One reader: each chunk is hashed before it moves on to R2. tee() made the runtime buffer whatever the slower
-    // branch had not read yet, and a 470 MB macOS ZIP exceeded that buffer on every cron tick (v1.4.44).
-    digest = new crypto.DigestStream('SHA-256');
-    const hasher = digest.getWriter();
-    toStore = res.body.pipeThrough(new TransformStream({
-      async transform(chunk, controller) { await hasher.write(chunk); controller.enqueue(chunk); },
-      async flush() { await hasher.close(); },
-    }));
-  }
   const fixed = new FixedLengthStream(asset.size);
-  const piping = toStore.pipeTo(fixed.writable);
+  const piping = res.body.pipeTo(fixed.writable);
   const contentType = SETUP_EXE.test(key) ? 'application/vnd.microsoft.portable-executable'
     : key.endsWith('.md') ? 'text/markdown; charset=utf-8'
     : key.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'application/zip';
@@ -230,16 +217,7 @@ async function mirrorAsset(env, asset, key, sha256, release) {
     httpMetadata: { contentType },
     customMetadata: { tag: release.tag_name, title: release.name || '', ...(isMacName(asset.name) ? { macosRelease: '1' } : {}) },
   });
-  try {
-    await Promise.all([piping, putting]);
-    if (selfCheck) {
-      const got = hex(await digest.digest);
-      if (got !== sha256) throw new Error(`sha256 mismatch: expected ${sha256}, got ${got}`);
-    }
-  } catch (e) {
-    await env.BUCKET.delete(key).catch(() => {});
-    throw e;
-  }
+  await Promise.all([piping, putting]);
 }
 
 async function releasesList(env) {
@@ -279,10 +257,6 @@ function json(value, maxAge = 60, status = 200) {
 
 function cors() {
   return { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-expose-headers': 'content-length, content-range, etag' };
-}
-
-function hex(buf) {
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 const HF_REPOS = new Set(['tsukumijima/deberta-v2-large-japanese-char-wwm-onnx', 'LeeAeron/uvr_mdx-net', 'deepghs/anime_rating']);
