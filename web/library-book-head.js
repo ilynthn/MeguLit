@@ -47,20 +47,24 @@ export function stripPages(page, count = Infinity) {
 
 export function mountBookHead(head, { api, locale, esc, book, detail, progress, at = '', seriesOf, onSelectBook, openChapter, openPage }) {
   const grid = head?.querySelector('.dh-grid');
-  if (!grid || !head.classList.contains('dh-bookhead') || !head.closest('.lm-detail')) return { update() {}, dispose() {} };
+  if (!grid || !head.classList.contains('dh-bookhead') || !head.closest('.lm-detail')) return { update() {}, setCover() {}, dispose() {} };
   const w = bookHeadWords(locale), view = head.parentElement;
   let alive = true, startAt = progress || null, atText = at;
 
   /* 封面：原图，高度最多 320，原图更小就按原图 */
   const cover = document.createElement('div');
   cover.className = 'lbh-cover';
-  cover.style.setProperty('--lbh-h', COVER + 'px');
-  if (book.cover) {
-    const img = new Image();
-    img.alt = ''; img.decoding = 'async'; img.draggable = false; img.src = book.cover;
-    cover.append(img);
-    capped(img, COVER, h => cover.style.setProperty('--lbh-h', h + 'px'));
-  } else cover.innerHTML = `<span class="lbh-plain"><b>${esc(book.title)}</b>${book.author ? `<i>${esc(book.author)}</i>` : ''}</span>`;
+  /* PDF 首次打开时封面是后来渲染出来的、在线资料也可能稍后补上封面：详情页的 setCover 会再调这里 */
+  const paintCover = src => {
+    cover.style.setProperty('--lbh-h', COVER + 'px');
+    if (src) {
+      const img = new Image();
+      img.alt = ''; img.decoding = 'async'; img.draggable = false; img.src = src;
+      cover.replaceChildren(img);
+      capped(img, COVER, h => cover.style.setProperty('--lbh-h', h + 'px'));
+    } else cover.innerHTML = `<span class="lbh-plain"><b>${esc(book.title)}</b>${book.author ? `<i>${esc(book.author)}</i>` : ''}</span>`;
+  };
+  paintCover(book.cover);
   grid.prepend(cover);
 
   /* 书名下面：读到哪和一条进度 */
@@ -164,6 +168,7 @@ export function mountBookHead(head, { api, locale, esc, book, detail, progress, 
       paintLine();
       paintPanels();
     },
+    setCover(src) { if (alive && src) paintCover(src); },
     dispose() { alive = false; cover.remove(); line.remove(); strip?.remove(); panels.remove(); grid.classList.remove('lbh-pages'); }
   };
 }

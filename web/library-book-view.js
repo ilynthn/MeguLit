@@ -12,6 +12,8 @@ if (typeof document !== 'undefined' && !document.querySelector('link[data-librar
   document.head.append(link);
 }
 
+import { itemKey } from './library-items.js';
+
 const WORDS = {
   zh: {
     continue: '接着读', rest: '其余的小说', readTo: p => `读到 ${p}%`, atChapter: t => `读到${t}`, opened: '翻开过，从头开始', unread: '还没读',
@@ -33,8 +35,10 @@ const percent = book => Math.max(1, Math.round((book.progress || 0) * 100));
 const byRecent = (a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0);
 
 /* 漫画按系列分：书架的摞（手动和自动，book-stacks.js）优先；其余按书名里的卷号（服务给的 volume.key）凑，两卷以上算一个系列。
-   系列按最近读过的排在前面，卷按卷号排。库的详情页「这个系列」也用它。 */
-export function comicSeries(books, stacks = []) {
+   系列按最近读过的排在前面，卷按卷号排。库的详情页「这个系列」也用它。
+   standalone：用户从摞里拆出来单放的书（书架布局的 standalone，可能记的是某个版本的 id），不再按卷号凑回系列。 */
+export function comicSeries(books, stacks = [], standalone = new Set()) {
+  const alone = book => standalone.has(book.bookId) || (book.editions || []).some(edition => standalone.has(edition.id));
   const comics = books.filter(book => book.kind === 'comic');
   const byId = new Map(comics.map(book => [book.bookId, book]));
   const taken = new Set(), series = [];
@@ -46,7 +50,7 @@ export function comicSeries(books, stacks = []) {
   }
   const loose = new Map();
   for (const book of comics) {
-    if (taken.has(book.bookId) || !book.volume?.key) continue;
+    if (taken.has(book.bookId) || !book.volume?.key || alone(book)) continue;
     if (!loose.has(book.volume.key)) loose.set(book.volume.key, { key: 'volume:' + book.volume.key, title: book.volume.name, books: [] });
     loose.get(book.volume.key).books.push(book);
   }
@@ -71,16 +75,21 @@ function cover(book, height, esc, className = '') {
   return `<span class="lbv-cv ${className}" style="${style}"><img data-cover="${esc(book.id)}" alt="" decoding="async"></span>`;
 }
 
+/* 和库原来的卡一样能多选、右键、拖进收藏夹：带上 data-drag 和 draggable（library-manage.js 认 [data-drag]） */
+const manage = (book, esc) => `data-open-book="${esc(book.bookId)}" draggable="true" data-drag="${esc(itemKey(book))}"`;
+/* 读到的位置：变了就重新取纸上那一段 */
+const stampOf = book => [book.chapterIdx ?? '', book.charOffset ?? '', book.progressAt ?? ''].join(':');
+
 function novelHTML(books, { esc, locale }) {
   const w = bookViewWords(locale);
   const opened = books.filter(book => book.opened).sort(byRecent).slice(0, STAGE.length);
   const rest = books.filter(book => !opened.includes(book))
     .sort((a, b) => (a.author || '').localeCompare(b.author || '', 'ja') || a.title.localeCompare(b.title, 'ja', { numeric: true }));
   const state = book => book.progress > 0 ? `<i class="is-on">${esc(w.readTo(percent(book)))}</i>` : `<i>${esc(w.opened)}</i>`;
-  const stage = opened.map((book, index) => `<button type="button" class="lbv-open${index ? '' : ' is-first'}" style="--lbv-h:${STAGE[index]}px" data-open-book="${esc(book.bookId)}" aria-label="${esc(book.title)}">
-      <span class="lbv-book">${cover(book, STAGE[index], esc)}<span class="lbv-paper" data-lbv-excerpt="${esc(book.bookId)}" aria-hidden="true"></span></span>
+  const stage = opened.map((book, index) => `<button type="button" class="lbv-open${index ? '' : ' is-first'}" style="--lbv-h:${STAGE[index]}px" ${manage(book, esc)} aria-label="${esc(book.title)}">
+      <span class="lbv-book">${cover(book, STAGE[index], esc)}<span class="lbv-paper" data-lbv-excerpt="${esc(book.bookId)}" data-lbv-at="${esc(stampOf(book))}" aria-hidden="true"></span></span>
       <span class="lbv-cap"><b>${esc(book.title)}</b>${state(book)}</span></button>`).join('');
-  const item = (book, spill) => `<button type="button" class="lbv-item" style="--lbv-h:${SHELF}px" data-open-book="${esc(book.bookId)}"${spill ? ` data-lbv-spill="${esc(book.bookId)}" hidden` : ''} aria-label="${esc(book.title)}">${cover(book, SHELF, esc)}
+  const item = (book, spill) => `<button type="button" class="lbv-item" style="--lbv-h:${SHELF}px" ${manage(book, esc)}${spill ? ` data-lbv-spill="${esc(book.bookId)}" hidden inert` : ''} aria-label="${esc(book.title)}">${cover(book, SHELF, esc)}
       <span class="lbv-cap"><b>${esc(book.title)}</b>${spill ? state(book) : `<i>${esc(book.author || (book.opened ? w.opened : w.unread))}</i>`}</span></button>`;
   /* 摊开的书一行放不下时（窄窗口），放不下的那几本挪到下面一排的最前面（mount 里按实际宽度切换），不另起一行摊开 */
   const shelf = opened.slice(1).map(book => item(book, true)).join('') + rest.map(book => item(book, false)).join('');
@@ -89,12 +98,12 @@ function novelHTML(books, { esc, locale }) {
     ${shelf ? `${opened.length ? `<h3 class="lbv-sec lbv-rest"${hidden}>${esc(w.rest)}</h3>` : ''}<div class="lbv-row lbv-shelf"${hidden}>${shelf}</div>` : ''}</div>`;
 }
 
-function comicHTML(books, { esc, locale, stacks }) {
+function comicHTML(books, { esc, locale, stacks, standalone }) {
   const w = bookViewWords(locale);
-  const { series, singles } = comicSeries(books, stacks);
+  const { series, singles } = comicSeries(books, stacks, standalone);
   const name = book => book.volume?.number != null ? w.volume(book.volume.number) : book.title;
   const state = book => book.progress > 0 ? `<i class="is-on">${esc(w.readTo(percent(book)))}</i>` : `<i>${esc(book.opened ? w.opened : w.unread)}</i>`;
-  const volume = (book, current) => `<button type="button" class="lbv-item${current ? ' is-current' : ''}" style="--lbv-h:${current ? CURRENT_VOLUME : VOLUME}px" data-open-book="${esc(book.bookId)}" aria-label="${esc(book.title)}">${cover(book, current ? CURRENT_VOLUME : VOLUME, esc)}
+  const volume = (book, current) => `<button type="button" class="lbv-item${current ? ' is-current' : ''}" style="--lbv-h:${current ? CURRENT_VOLUME : VOLUME}px" ${manage(book, esc)} aria-label="${esc(book.title)}">${cover(book, current ? CURRENT_VOLUME : VOLUME, esc)}
       <span class="lbv-cap"><b>${esc(name(book))}</b>${state(book)}</span></button>`;
   const block = group => {
     const now = group.current, author = group.books.find(book => book.author)?.author || '';
@@ -127,7 +136,9 @@ function excerptHTML(data, esc) {
   return `<p class="lbv-chapter">${match ? `<small>${esc(match[1])}</small>${esc(match[2])}` : esc(title)}</p>`;
 }
 
+/* 纸上那一段：按书记住上次取到的（重画时先画出来不闪），读到的位置变了或隔了一会儿再挂上时重新取 */
 const excerpts = new Map();
+const EXCERPT_FRESH = 5000;
 /* 开始画以后才做的事：小说纸上的字、漫画横幅的跨页、低清封面按原图高度、只排一次 */
 function mount(root, { api, esc }) {
   let alive = true;
@@ -147,11 +158,12 @@ function mount(root, { api, esc }) {
     let width = -1;
     const fitStage = () => {
       const books = [...stage.children];
-      books.forEach(book => { book.hidden = false; });
+      books.forEach(book => { book.hidden = book.inert = false; });
       const bottom = book => book.offsetTop + book.offsetHeight, line = books.length ? bottom(books[0]) : 0;
       const spilled = new Set(books.filter((book, index) => index && Math.abs(bottom(book) - line) > 2).map(book => book.dataset.openBook));
-      books.forEach(book => { book.hidden = spilled.has(book.dataset.openBook); });
-      root.querySelectorAll('[data-lbv-spill]').forEach(copy => { copy.hidden = !spilled.has(copy.dataset.lbvSpill); });
+      /* 收起的那份同时 inert：多选（Ctrl+A、Shift 连选）只认看得见的那份 */
+      books.forEach(book => { book.hidden = book.inert = spilled.has(book.dataset.openBook); });
+      root.querySelectorAll('[data-lbv-spill]').forEach(copy => { copy.hidden = copy.inert = !spilled.has(copy.dataset.lbvSpill); });
       const shelf = root.querySelector('.lbv-shelf'), any = !!shelf && [...shelf.children].some(child => !child.hidden);
       if (shelf) shelf.hidden = !any;
       const head = root.querySelector('.lbv-rest');
@@ -164,13 +176,19 @@ function mount(root, { api, esc }) {
     observer.observe(root);
   }
   for (const paper of root.querySelectorAll('[data-lbv-excerpt]')) {
-    const id = paper.dataset.lbvExcerpt;
-    if (!excerpts.has(id)) excerpts.set(id, api('novel_progress_excerpt', { id }).catch(() => null));
-    excerpts.get(id).then(data => {
-      if (!alive) return;
-      if (!data) { excerpts.delete(id); return; }
+    const id = paper.dataset.lbvExcerpt, stamp = paper.dataset.lbvAt || '', known = excerpts.get(id);
+    const show = data => {
       paper.innerHTML = excerptHTML(data, esc);
       paper.classList.toggle('is-chapter', !data.paragraphs?.length);
+    };
+    if (known?.data) show(known.data);
+    if (known && known.stamp === stamp && Date.now() - known.time < EXCERPT_FRESH) continue;
+    const request = api('novel_progress_excerpt', { id }).catch(() => null);
+    excerpts.set(id, { ...known, stamp, time: Date.now(), request });
+    request.then(data => {
+      if (!data) return;
+      if (excerpts.get(id)?.request === request) excerpts.set(id, { stamp, time: Date.now(), data });
+      if (alive) show(data);
     });
   }
   for (const banner of root.querySelectorAll('[data-lbv-banner]')) {

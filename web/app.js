@@ -796,7 +796,7 @@ const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
- kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,
+ kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,standalone:()=>readShelfLayout().standalone,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
@@ -817,7 +817,7 @@ registerLibraryDetail({
   box.innerHTML=loading();
   const pending=item.type==='book'
    ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
-        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks).series.find(group=>group.books.some(book=>book.bookId===id))||null,
+        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
    : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{

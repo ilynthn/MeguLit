@@ -48,6 +48,7 @@ export function bookItem(book) {
     progress: Math.max(0, Math.min(1, book.progress?.percent || 0)), opened: !!book.progress,
     /* 库里只看小说 / 漫画时（library-book-view.js）：读到哪一页（旧数据没有就是 null）、第几卷、几话 */
     page: Number.isInteger(book.progress?.page) ? book.progress.page : null, chapterIdx: book.progress?.chapterIdx ?? null,
+    charOffset: book.progress?.charOffset ?? null, progressAt: book.progress?.updatedAt ?? null,
     chapterCount: book.chapterCount || 0, volume: book.volume || null
   };
 }

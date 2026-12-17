@@ -35,14 +35,14 @@ function png(width, height, [r, g, b]) {
     chunk('IDAT', zlib.deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/* 每页一张满版的灰度小图（书架按「图多字少」认成漫画），灰度一页一个样 */
+/* 每页一张满版的灰度杂点小图（书架按「图多字少」认成漫画；太平的图会被当成空白封面），一页一个样 */
 function pdf(pages) {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${Array.from({ length: pages }, (_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${pages} >>`];
   for (let i = 0; i < pages; i++) {
-    const page = 3 + i * 3, stream = 'q 200 0 0 280 0 0 cm /Im1 Do Q', gray = String.fromCharCode(48 + i * 8).repeat(4);
+    const page = 3 + i * 3, stream = 'q 200 0 0 280 0 0 cm /Im1 Do Q', gray = Array.from({ length: 48 * 48 }, (_, n) => String.fromCharCode((n * 73 + i * 41 + ((n * n) >> 3)) & 255)).join('');
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 280] /Resources << /XObject << /Im1 ${page + 2} 0 R >> >> /Contents ${page + 1} 0 R >>`);
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
-    objects.push(`<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n${gray}\nendstream`);
+    objects.push(`<< /Type /XObject /Subtype /Image /Width 48 /Height 48 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${gray.length} >>\nstream\n${gray}\nendstream`);
   }
   let out = '%PDF-1.4\n';
   const offsets = [];
@@ -76,14 +76,15 @@ function seed(db, root) {
   fs.writeFileSync(path.join(cache, '1.json'), JSON.stringify({ version: 1, title: '第2章', paragraphs: PARAGRAPHS, ruby: RUBY, images: [] }));
 
   const comic = JSON.stringify({ bookKind: 'comic' });
-  const book = (id, title, pages, opened) => {
+  const book = (id, title, pages, opened, withCover = true) => {
     const file = path.join(root, id + '.pdf');
-    fs.writeFileSync(file, pdf(pages));
-    insert.run(id, title, '漫画 作者', asset(id, 'cover.png', png(120, 168, [150, 110, 60])), 'ja', file, 10, opened, comic);
+    fs.writeFileSync(file, pdf(pages), 'latin1');
+    insert.run(id, title, '漫画 作者', withCover ? asset(id, 'cover.png', png(120, 168, [150, 110, 60])) : '', 'ja', file, 10, opened, comic);
   };
   book(ID.vol1, '星のしずく 第1巻', 6, NOW - 400);
   book(ID.vol2, '星のしずく 第2巻', 8, NOW - 50);
-  book(ID.lone, '灯台守の夜', 4, null);
+  /* 没有封面：详情页第一次打开时由 PDF 第一页生成 */
+  book(ID.lone, '灯台守の夜', 4, null, false);
   progress.run(ID.vol1, 0, 0, 5, 1, NOW - 400);
   progress.run(ID.vol2, 0, 0, 2, 0.3, NOW - 50);
 }
@@ -133,6 +134,11 @@ test('漫画按系列分：卷号凑成系列、按卷号排，最近读的卷�
   const stacked = comicSeries([...books], [{ id: 's', title: '手動の束', books: ['b3', 'x'] }]);
   assert.deepEqual(stacked.series.map(one => [one.title, one.books.map(book => book.bookId)]), [['シリーズ', ['b1', 'b2']], ['手動の束', ['b3', 'x']]],
     '书架的摞先认领，剩下的再按卷号凑；系列按最近读过的排');
+  /* 用户从摞里拆出来单放的（书架布局 standalone，可能记的是版本 id）：不再按卷号凑回系列 */
+  const split = comicSeries(books, [], new Set(['b1', 'ed-b2']).add('b3'));
+  assert.deepEqual(split.series, [], '拆出来的三卷不再成系列');
+  const edition = comicSeries(books.map(one => one.bookId === 'b2' ? { ...one, editions: [{ id: 'ed-b2' }] } : one), [], new Set(['ed-b2']));
+  assert.deepEqual([edition.series[0].books.map(one => one.bookId), edition.singles.map(one => one.bookId).sort()], [['b1', 'b3'], ['b2', 'x']], '按版本 id 记的也认');
 });
 
 async function openApp(t, prefs) {
@@ -157,10 +163,11 @@ async function openApp(t, prefs) {
     for (let i = 0; i < tries; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
     /* 等不到时带上右栏现在的样子，方便看是哪一步没画出来 */
     const state = await edge.evaluate(`(document.querySelector('.lm-main')?.innerHTML || '').replace(/<svg[^]*?svg>/g, '').replace(/base64,[^"]+/g, '').slice(-1500)`).catch(error => String(error));
-    assert.fail('没有等到：' + what + '\n' + state);
+    const covers = await edge.evaluate(`JSON.stringify({ face: document.querySelector('.nv-detail-cover .tv-face')?.innerHTML.slice(0, 200), head: document.querySelector('.lbh-cover')?.outerHTML.slice(0, 300) })`).catch(String);
+    assert.fail('没有等到：' + what + '\n' + covers + '\n' + state);
   };
   await until('!!window.__megulitTest', '页面就绪');
-  return { edge, until, reload: async next => {
+  return { edge, until, service, reload: async next => {
     await edge.evaluate(`localStorage.setItem('megulit-library-manage', ${JSON.stringify(JSON.stringify(next))}); location.reload()`).catch(() => {});
     await sleep(500);
     await until('!!window.__megulitTest', '重新就绪');
@@ -168,7 +175,7 @@ async function openApp(t, prefs) {
 }
 
 test('库里只看小说、只看漫画、小说漫画详情页头部；浅色主按钮读得清', { skip: !hasEdge, timeout: 180000 }, async t => {
-  const { edge, until, reload } = await openApp(t, { scope: 'novel', layout: 'grid' });
+  const { edge, until, service, reload } = await openApp(t, { scope: 'novel', layout: 'grid' });
   const json = js => edge.evaluate(`JSON.stringify((() => { ${js} })())`).then(JSON.parse);
   await edge.evaluate("window.__megulitTest.navigate('library')");
 
@@ -208,6 +215,22 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   await edge.send('Emulation.clearDeviceMetricsOverride');
   await until(`document.querySelector('.lbv-open[data-open-book="${ID.wind}"]').checkVisibility()`, '宽了再摊开');
 
+  /* 和库原来的卡一样能多选：带 data-drag，Ctrl 点是选中不是打开 */
+  const manage = await json(`
+    const open = document.querySelector('.lbv-open[data-open-book="${ID.letter}"]'), item = document.querySelector('.lbv-shelf [data-open-book="${ID.blank}"]');
+    item.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    return { open: [open.dataset.drag, open.draggable], item: [item.dataset.drag, item.draggable], picked: item.classList.contains('is-picked'),
+      bar: !!document.querySelector('.lm-picked-bar'), detail: !!document.querySelector('.lm-detail'), hiddenCopy: !!document.querySelector('[data-lbv-spill][hidden]:not([inert])') };`);
+  assert.deepEqual(manage, { open: ['book:' + ID.letter, true], item: ['book:' + ID.blank, true], picked: true, bar: true, detail: false, hiddenCopy: false });
+  await edge.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+
+  /* 读到别处以后回到库：纸上换成新位置的那一段（这里是第 1 话的标题页） */
+  await service.call({ action: 'novel_progress_save', id: ID.wind, chapterIdx: 0, charOffset: 0, percent: 0.1 });
+  await edge.evaluate("window.__megulitTest.navigate('home')");
+  await sleep(600);
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  await until(`document.querySelector('[data-lbv-excerpt="${ID.wind}"] .lbv-chapter')?.textContent === '第1話'`, '纸上换成新读到的位置');
+
   /* 小说详情：清晰封面、读到哪、章节（读到的那章标出来） */
   await edge.evaluate(`document.querySelector('.lbv-open[data-open-book="${ID.letter}"]').click()`);
   await until('!!document.querySelector(".lm-detail .dh-bookhead .lbh-cover img") && !!document.querySelector(".lbh-chapters .lbh-ch.is-at")', '小说详情头部');
@@ -226,6 +249,17 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   assert.deepEqual(novelHead.read, ['0']);
   assert.ok(novelHead.cover > 300 && novelHead.cover <= 320.5, `封面按原图高度、最多 320：${novelHead.cover}`);
   assert.equal(novelHead.strip, false);
+
+  /* 从章节开始读，读完退出：回到的还是这一页，头部的封面、读到哪、章节都还在 */
+  await edge.evaluate(`document.querySelector('.lbh-chapters [data-lbh-chapter="1"]').click()`);
+  await until('!!document.querySelector(".nr-host .nr-paragraph, .nr-host [data-off]")', '阅读器');
+  await sleep(500);
+  await edge.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await until('!document.querySelector(".nr-host") && !!document.querySelector(".lm-detail .dh-bookhead")', '退出阅读器');
+  await sleep(800);
+  const back = await json(`const head = document.querySelector('.lm-detail .dh-bookhead');
+    return { cover: !!head.querySelector('.lbh-cover img'), progress: !!head.querySelector('.lbh-progress'), chapters: document.querySelectorAll('.lbh-chapters .lbh-ch').length };`);
+  assert.deepEqual(back, { cover: true, progress: true, chapters: 8 }, '读完回来头部还在');
 
   /* 浅色：主按钮白字，最浅处（渐变下端叠在浅底上）对比度够 4.5:1 */
   const contrast = await json(`
@@ -288,7 +322,8 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   await until('!!document.querySelector(".lbv-shelf [data-open-book]")', '回到漫画视图');
   await edge.evaluate(`document.querySelector('.lbv-shelf [data-open-book="${ID.lone}"]').click()`);
   await until(`document.querySelector('.lm-detail .nv-book-detail')?.dataset.nvDetailId === '${ID.lone}'`, '单本详情');
-  await sleep(800);
+  /* 没有封面的 PDF：第一次打开时生成的封面要出现在看得见的头部 */
+  await until(`!!document.querySelector('.lm-detail .dh-bookhead .lbh-cover img')`, '生成的封面到头部', 160);
   const lone = await json(`const head = document.querySelector('.lm-detail .dh-bookhead');
     return { head: !!head, cover: !!head?.querySelector('.lbh-cover img'), strip: !!head?.querySelector('.lbh-strip'), spread: !!head?.querySelector('.lbh-spread'),
       progress: head?.querySelector('.lbh-progress')?.textContent, series: !!document.querySelector('.lbh-series') };`);

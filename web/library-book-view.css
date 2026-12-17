@@ -60,7 +60,7 @@
   box-shadow: 0 1px 2px var(--lbv-shadow), 0 10px 22px -10px var(--lbv-shadow), inset 14px 0 18px -14px rgba(60, 40, 20, .45); }
 :root[data-theme=light] .lbv-paper { background: #f7f1e6; }
 .lbv-text { margin: 0; font: 400 14px/28px var(--lbv-mincho); color: #2b221c; text-indent: 1em; text-align: justify; }
-.lbv-text rt { font-size: 7px; color: #6f5f53; }
+.lbv-text rt { font-size: .5em; color: #6f5f53; }
 .lbv-paper.is-chapter { display: flex; align-items: center; justify-content: center; }
 .lbv-chapter { margin: 0; display: flex; align-items: center; gap: 12px; font: 500 22px/32px var(--lbv-mincho); color: #2b221c; }
 .lbv-chapter small { font: 400 14px/20px var(--lbv-mincho); color: #6f5f53; }
@@ -86,6 +86,8 @@
 .lbv-series.has-banner .lbv-series-head p.is-on { margin-top: 16px; font: 400 17px/24px var(--nav-sans); }
 .lbv-volumes { margin-top: 32px; }
 .lbv-series.has-banner .lbv-volumes { margin-top: 48px; }
+/* 多选（Ctrl / Shift 点、Ctrl+A）选中的书：封面描金，和库的封面卡一样 */
+:is(.lbv-open, .lbv-item).is-picked :is(.lbv-cv, .lbv-none) { outline: 2px solid var(--lbv-gold); outline-offset: 3px; }
 .lbv-item.is-current > :is(.lbv-cv, .lbv-none) { outline: 2px solid var(--lbv-gold); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {

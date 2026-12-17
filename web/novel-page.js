@@ -137,6 +137,9 @@ export async function mountNovel(main, ctx) {
   let detailRequest = 0;
   let disposeSavedPages;
   let disposeHead;
+  /* 库里书的头部（library-book-head.js）跟着详情页的 DOM 走：开阅读器时 paint() 会调 disposeHead，但读完回来用的还是同一个详情页，
+     头部不能在那时拆掉；换一本、离开书页时才拆 */
+  let disposeBookHeadView;
   let flowBook;
   let query = '';
   let shelfRequest;
@@ -1076,6 +1079,8 @@ export async function mountNovel(main, ctx) {
     const book = detail.book;
     let startAt = detail.progress || null;
     let detailRefresh = 0;
+    /* 库里的头部（library-book-head.js）：清晰封面、读到哪、章节、漫画页带、这个系列；bindDetailHead 之后才挂上 */
+    let bookHeadView = null;
     const savedText = pdfSavedMessages[locale] || pdfSavedMessages.zh;
     const categoryText = categoryMessages(locale);
     const coverHtml = source => source
@@ -1167,6 +1172,8 @@ export async function mountNovel(main, ctx) {
     disposeSavedPages?.();
     disposeSavedPages = undefined;
     disposeHead?.();
+    disposeBookHeadView?.();
+    disposeBookHeadView = undefined;
     bodyEl.replaceChildren(detailView);
     const webEdition = detailView.querySelector('[data-nv-web-edition]');
     if (webEdition) {
@@ -1192,6 +1199,8 @@ export async function mountNovel(main, ctx) {
       face.querySelector('img, .nv-spine')?.remove();
       face.insertAdjacentHTML('afterbegin', coverHtml(cover));
       bindNovelCover(face.querySelector('img'));
+      /* 库里看得见的是头部那张清晰封面 */
+      bookHeadView?.setCover(cover);
     };
     if (book.format === 'pdf' && !book.cover) createPdfCover(api, book.id).then(cover => {
       if (!cover || !detailView.isConnected || !aliveNow()) return;
@@ -1240,8 +1249,6 @@ export async function mountNovel(main, ctx) {
       paint();
     };
     const readButton = detailView.querySelector('[data-nv-read]');
-    /* 库里的头部（library-book-head.js）：清晰封面、读到哪、章节、漫画页带、这个系列；bindDetailHead 之后才挂上 */
-    let bookHeadView = null;
     /* 继续阅读后面用小字标出读到哪一话 / 章 / 页（CSS 用 data-nv-at 画出来，按钮文字不变） */
     function paintReadButton() {
       readButton.querySelector('.dh-label').textContent = readLabel();
@@ -1308,7 +1315,8 @@ export async function mountNovel(main, ctx) {
       seriesOf: ctx.seriesOf, onSelectBook: ctx.onSelectBook,
       openChapter: chapterIdx => book.format === 'web' ? openWebBook(book, chapterIdx) : open(chapterIdx, 0, 0),
       openPage: page => open(0, 0, page) });
-    disposeHead = () => { bookHeadView?.dispose(); disposeBookHead(); disposeActivity?.(); disposeRecords(); };
+    if (bookHeadView) disposeBookHeadView = () => bookHeadView.dispose();
+    disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); };
     if (readOnOpen === book.id) {
       readOnOpen = '';
       if (book.format !== 'wish') readButton.click();
@@ -2133,6 +2141,7 @@ export async function mountNovel(main, ctx) {
     hosted.hide();
     disposeSavedPages?.();
     disposeHead?.();
+    disposeBookHeadView?.();
     webView?.destroy();
     if (readerOpen) {
       stopReaderTransition?.();
