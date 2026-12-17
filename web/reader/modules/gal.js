@@ -396,7 +396,9 @@
     rows.sort((a,b)=>a.center-b.center);
     const rowOf=g=>{const c=(g.top+g.bottom)/2;let best=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i].center-c)<Math.abs(rows[best].center-c))best=i;return best;
      };
-    const band=sentence.closest('.megulit-dialogue-band')?.getBoundingClientRect();
+    /* cover mode: the frame lies under the text, so a reading may reach past the band to the frame's edge (a row that starts
+       with 耳 or 懐 kept no reading where the band ends at the first glyph) */
+    const band=bridge.coverFrameBounds?.()||sentence.closest('.megulit-dialogue-band')?.getBoundingClientRect();
     for(const node of bases){
       const first=node.firstElementChild,style=getComputedStyle(first),rect=node.getBoundingClientRect(),glyph=first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;

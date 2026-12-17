@@ -9,10 +9,13 @@
            scene shows through), never from a timer here. With no such picture yet, or one that no longer matches what is around
            the game's text (another scene behind a translucent box, a page that changes under its text), the frame frosts the live
            picture instead (blur) and Alt+T says why in one line, until the bridge reads an empty box again.
-    blur   the game picture under the frame blurred past reading and darkened; the top edge fades into the game, no outline, and it
-           stays above the game's bottom button rows (placement.translationButtonRows) unless the game's frame area says otherwise.
+    blur   the game picture under the frame blurred past reading and darkened, with no outline: its top and sides fade out into
+           the game, its bottom fades in, and it stays above the game's bottom button rows (placement.translationButtonRows)
+           unless the game's frame area says otherwise.
     panel  MeguLit's glass in the box's shape (placement.coverFrameArea / coverFrameRadius) and colour (taken from the game's box,
-           or the user's colour).
+           or the user's colour); without the box's shape, a rounded panel with room on both sides, not a bar from edge to edge.
+   On the frame a light outline round light text is dropped (it only made the glyphs heavier than the game's), and readings may
+   reach past the text's band to the frame's edge.
    Where: placement.coverFrameArea, else placement.dialogueArea (the text body, with some room), else the reader's text box (Alt+T
    文本框): the positioning the reader already has, in game reference pixels, so the frame follows the game window. A page of
    full-screen text (the frame over most of the game) is covered line by line: the frame is cut to the reader's lines, which lie on
@@ -38,21 +41,26 @@
  const style=document.createElement('style');style.id='megulit-cover-frame-style';
  style.textContent=`
 .megulit-cover-frame{position:fixed;left:0;top:0;width:0;height:0;z-index:19;pointer-events:none;opacity:0;transition:opacity .16s ease-out;overflow:hidden;contain:strict;
- --cf-radius:0px;--cf-feather:0px;--cf-blur:0px;--cf-tone-a:transparent;--cf-tone-b:transparent}
+ --cf-radius:0px;--cf-fl:0px;--cf-ft:0px;--cf-fr:0px;--cf-fb:0px;--cf-mb:0px;--cf-blur:0px;--cf-tone-a:transparent;--cf-tone-b:transparent}
 .megulit-cover-frame[hidden]{display:none}
 .megulit-cover-frame[data-shown]{opacity:1}
 body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame>b{position:absolute;inset:0;background-repeat:no-repeat;will-change:background-position}
 .megulit-cover-frame>i{position:absolute;inset:0;background:linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
-.megulit-cover-frame>span{position:absolute;left:0;right:0;bottom:0;top:var(--cf-feather)}
+.megulit-cover-frame>span{position:absolute;left:var(--cf-fl);right:var(--cf-fr);bottom:var(--cf-fb);top:var(--cf-ft)}
 .megulit-cover-frame[data-look=blend]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent),linear-gradient(180deg,transparent,#000 8px,#000 calc(100% - 8px),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
 .megulit-cover-frame[data-look=blend]>i{display:none}
 .megulit-cover-frame[data-look=blur]>b{filter:blur(var(--cf-blur)) saturate(1.15)}
-.megulit-cover-frame[data-look=blur]{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 var(--cf-feather),#000 calc(100% - 12px),transparent)}
-.megulit-cover-frame[data-look=panel]{border-radius:var(--cf-radius);box-shadow:0 8px 24px rgba(0,0,0,.32)}
-.megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur))}
-.megulit-cover-frame[data-look=panel]>i{border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1px 0 rgba(255,255,255,.14)}
+.megulit-cover-frame[data-look=blur]{-webkit-mask-image:linear-gradient(180deg,transparent,#000 var(--cf-ft),#000 calc(100% - var(--cf-mb)),transparent),linear-gradient(90deg,transparent,#000 var(--cf-fl),#000 calc(100% - var(--cf-fr)),transparent);
+ -webkit-mask-composite:source-in;mask-composite:intersect}
+.megulit-cover-frame[data-look=panel]{border-radius:var(--cf-radius);box-shadow:0 12px 32px rgba(0,0,0,.34),0 2px 6px rgba(0,0,0,.18)}
+.megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur)) saturate(1.35)}
+.megulit-cover-frame[data-look=panel]>i{border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.18)}
+body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text,body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text .char-token{-webkit-text-stroke-width:0!important}
+body[data-cover-plain~=cn] #reader-host .megulit-hook-reader .megulit-cn-output{-webkit-text-stroke-width:0!important}
+body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-base[data-megulit-reading]::before{-webkit-text-stroke-width:0!important}
 [data-cover-frame-card] .megulit-cover-looks{display:flex;gap:8px;flex-wrap:wrap}
 [data-cover-frame-card] .megulit-cover-looks>button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;min-width:96px}
 [data-cover-frame-card] .megulit-cover-looks>button[aria-selected=true]{outline:2px solid var(--megulit-picture-accent,var(--menu-accent,#e0495a));outline-offset:-2px}
@@ -88,7 +96,7 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
    r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
   /* found from the text, not drawn for the box: keep the game's bottom button rows clear */
-  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0)bottom=Math.min(bottom,clientBottom-rows*glyph());}
+  if(source!=='area'){const rows=Number(prof('translationButtonRows'));if(rows>0&&clientBottom-rows*glyph()<bottom)bottom=clientBottom-rows*glyph();}
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
@@ -109,7 +117,23 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
  let rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
  const dpr=()=>Number(devicePixelRatio)||1;
  const page=()=>!!rect&&rect.share>PAGE_SHARE;
- const feather=()=>look==='blur'&&rect&&!page()?Math.round(Math.min(64,rect.height*.4)):0;
+ /* 模糊背景 fades into the game on every side that is not the game's own edge: the top and the sides outward, so the box itself
+    stays fully covered; the bottom inward, because what lies under a dialogue box is mostly the game's own buttons. */
+ function fades(){
+  if(look!=='blur'||!rect||page())return {l:0,t:0,r:0,b:0,mb:0};const c=b.gameArea?.()||{left:0,top:0,width:innerWidth,height:innerHeight};
+  const top=Math.round(Math.min(64,rect.height*.4)),side=Math.round(Math.min(56,rect.height*.35)),room=(a,z)=>a-z>2;
+  const l=room(rect.left,c.left)?side:0,r=room(c.left+c.width,rect.left+rect.width)?side:0,t=room(rect.top,c.top)?top:0;
+  const free=room(c.top+c.height,rect.top+rect.height);
+  return {l,t,r,b:0,mb:free?Math.round(Math.min(36,rect.height*.17)):0};
+ }
+ /* 玻璃面板 without the game box's own shape (no placement.coverFrameRadius): a rounded panel inside the game with some room,
+    not a bar from edge to edge */
+ function capsule(r){
+  if(r.radius!=null)return r;const c=b.gameArea?.();if(!c)return r;
+  const center=r.left+r.width/2,width=Math.min(r.width,c.width*.82),left=Math.max(r.left,c.left+c.width*.05,center-width/2),right=Math.min(r.left+r.width,c.left+c.width*.95,left+width);
+  const bottom=Math.min(r.top+r.height,c.top+c.height*.975),height=Math.round(bottom-r.top);
+  return {...r,left:Math.round(left),width:Math.round(right-left),height,radius:Math.max(14,Math.min(height/2,height*.24))};
+ }
  const blurPx=()=>look==='blur'?Math.max(8,Math.min(48,Number(prefs().coverFrameBlur)||24)):look==='panel'?PANEL_BLUR:0;
  const pad=()=>Math.ceil(blurPx()*2);
  /* writes only what changed: the hit-region reporter and the glass observer watch style and class mutations */
@@ -132,9 +156,9 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
   return parts?"path('"+parts+"')":'inset(50%)';
  }
  function place(){
-  const f=feather(),p=pad();
-  css(frame,'left',rect.left+'px');css(frame,'top',(rect.top-f)+'px');css(frame,'width',rect.width+'px');css(frame,'height',(rect.height+f)+'px');
-  css(frame,'--cf-feather',f+'px');css(frame,'--cf-blur',blurPx()+'px');
+  const e=fades(),p=pad();
+  css(frame,'left',(rect.left-e.l)+'px');css(frame,'top',(rect.top-e.t)+'px');css(frame,'width',(rect.width+e.l+e.r)+'px');css(frame,'height',(rect.height+e.t+e.b)+'px');
+  for(const k of ['l','t','r','b','mb'])css(frame,'--cf-'+(k==='mb'?'mb':'f'+k),e[k]+'px');css(frame,'--cf-blur',blurPx()+'px');
   css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,rect.radius??PANEL_RADIUS)))+'px');
   css(pic,'inset',(-p)+'px');css(frame,'clip-path',clip());data('page',String(page()));
  }
@@ -144,9 +168,9 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
  /* the bridge's empty-box picture is in the game's client pixels; on this page it lies at the client's place */
  function plateArea(){const client=b.gameArea?.(),k=dpr();return client&&plate?{x:client.left*k+plate.box.x,y:client.top*k+plate.box.y,w:plate.box.w,h:plate.box.h}:null;}
  function paint(){
-  if(!rect)return;const src=look==='blend'?plate&&{url:plate.url,area:plateArea()}:live,f=feather(),p=pad(),k=dpr();
+  if(!rect)return;const src=look==='blend'?plate&&{url:plate.url,area:plateArea()}:live,e=fades(),p=pad(),k=dpr();
   if(src?.area){css(pic,'background-image',src.url);css(pic,'background-size',(src.area.w/k)+'px '+(src.area.h/k)+'px');
-   css(pic,'background-position',(src.area.x/k-(rect.left-p))+'px '+(src.area.y/k-(rect.top-f-p))+'px');}
+   css(pic,'background-position',(src.area.x/k-(rect.left-e.l-p))+'px '+(src.area.y/k-(rect.top-e.t-p))+'px');}
   else if(pic.style.backgroundImage)pic.style.removeProperty('background-image');
   const pr=prefs();
   if(look==='blur'){const d=Math.max(0,Math.min(80,Number(pr.coverFrameDim)))/100,c=dark||[22,14,24];
@@ -163,7 +187,9 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
    g.drawImage(img,(rect.left*k-src.area.x)*img.naturalWidth/src.area.w,(rect.top*k-src.area.y)*img.naturalHeight/src.area.h,rect.width*k*img.naturalWidth/src.area.w,rect.height*k*img.naturalHeight/src.area.h,0,0,w,h);
    const d=g.getImageData(0,0,w,h).data;let n=0,sum=[0,0,0];
    for(let i=0;i<d.length;i+=4){const l=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255;if(l>.72)continue;sum[0]+=d[i];sum[1]+=d[i+1];sum[2]+=d[i+2];n++;}
-   if(!n)return;const mean=sum.map(v=>v/n);tint=mean.map(v=>v*.78);dark=mean.map(v=>v*.42);paint();}
+   if(!n)return;const mean=sum.map(v=>v/n),grey=mean[0]*.299+mean[1]*.587+mean[2]*.114;
+   /* the glass takes the box's hue a step richer than its mean, which a translucent box over the scene greys out */
+   tint=mean.map(v=>(grey+(v-grey)*1.6)*.74);dark=mean.map(v=>v*.42);paint();}
   finally{sampling=false;}
  }
  /* background.js: the latest glass read (device px relative to this page) */
@@ -187,23 +213,32 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
  /* background.js glassReport: the area to read for the frame (device px); none while hidden or while the box's own picture shows */
  b.coverFrameGlass=()=>{
   if(frame.hidden||!rect||look==='blend')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
-  const f=Math.round(feather()*k),p=Math.round(pad()*k);
-  return [{x,y:y-f,width,height:height+f,fx:x-p,fy:y-f-p,fw:width+p*2,fh:height+f+p*2,radius:Math.round((rect.radius??PANEL_RADIUS)*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
+  const e=fades(),[l,t,r,bt]=[e.l,e.t,e.r,e.b].map(v=>Math.round(v*k)),p=Math.round(pad()*k);
+  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round((rect.radius??PANEL_RADIUS)*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
  };
+ /* A light outline round light text is there to read it over the game's picture; on the frame there is a box under it and it only
+    makes the glyphs heavier than the game's own (12-18 side by side with the game). Dropped while the frame is up; a dark outline,
+    or the edge colour the game draws its text with (megulit-line-edge), stays. */
+ const luma=h=>{const c=fromHex(h);return c?(.2126*c[0]+.7152*c[1]+.0722*c[2])/255:null;};
+ function plain(on){
+  const p=prefs(),light=h=>(luma(h)??0)>.6,text=on&&p.textGradient!==true&&light(p.textColor)&&!document.body.classList.contains('megulit-line-edge');
+  const v=text?[['jp',p.japaneseOutlineColor],['cn',p.chineseOutlineColor],['ruby',p.rubyOutlineColor]].filter(([,c])=>light(c)).map(([k])=>k).join(' '):'';
+  if((document.body.dataset.coverPlain||'')!==v){if(v)document.body.dataset.coverPlain=v;else delete document.body.dataset.coverPlain;}
+ }
  function show(){if(frame.hidden){frame.hidden=false;leaving=0;requestAnimationFrame(()=>{if(!frame.hidden)frame.dataset.shown='';window.__megulitHitRegionsRefresh?.(true);});}
   else if(!('shown' in frame.dataset)){frame.dataset.shown='';leaving=0;}}
  function hide(){if(frame.hidden)return;if('shown' in frame.dataset){delete frame.dataset.shown;leaving=performance.now();window.__megulitHitRegionsRefresh?.(true);return;}
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
-  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false);cardState();return;}
-  const next=area();if(!next){hide();ask(false);cardState();return;}
+  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false);plain(false);cardState();return;}
+  const next=area();if(!next){hide();ask(false);plain(false);cardState();return;}
   rect=next;const want2=chosen();ask(want2==='blend');
-  look=want2==='blend'&&(!plate||stale)?'blur':want2;
+  look=want2==='blend'&&(!plate||stale)?'blur':want2;if(look==='panel'&&!page())rect=capsule(rect);
   data('look',look);data('wanted',want2);
   note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';
   data('note',note);
-  place();paint();if(want)show();cardState();
+  place();paint();if(want)show();plain(true);cardState();
  }
  /* the card follows the frame only when what it shows changes; gal.js paints it when it fills the menu, and its own input repaints it */
  let shownState='';
@@ -249,5 +284,7 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
   const state=card.querySelector('[data-cover-frame-state]'),text=on&&note&&!frame.hidden?t(note):'';if(state&&state.textContent!==text)state.textContent=text;
  }
  addEventListener('megulit-menu-tab',onMenu);
+ /* gal.js measureRuby: how far readings may reach sideways while the frame is on (its box, also before its first show) */
+ b.coverFrameBounds=()=>{if(prefs().coverFrame!==true||!wanted())return null;const r=rect||area();return r?{left:r.left,right:r.left+r.width}:null;};
  b.coverFrameState=()=>({shown:!frame.hidden&&'shown' in frame.dataset,look:frame.dataset.look||'',wanted:frame.dataset.wanted||'',note,rect:rect&&{...rect}});
 })();

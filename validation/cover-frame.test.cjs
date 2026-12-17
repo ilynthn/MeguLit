@@ -91,7 +91,11 @@ test('cover mode: off by default; on, the frame lies on the dialogue box under t
  await prefs(page,{coverFrame:true});
  v=await seen(page);
  assert.equal(v.visible,true,'on: the frame shows');
- assert.deepEqual(v.box,{left:51,top:504,width:1178,height:194},'the reader\'s text box (x 4 y 70 w 92 h 27 of the game) without a dialogue area');
+ /* the reader's text box (x 4 y 70 w 92 h 27 of the game) without a dialogue area; the glass panel without the game box's shape is a
+    rounded panel with room on both sides, not a bar from edge to edge */
+ assert.equal(v.box.top,504,'on the reader\'s text box '+JSON.stringify(v.box));
+ assert.ok(v.box.left>=64&&v.box.left+v.box.width<=1216&&v.box.width<=1280*.82+1,'room on both sides '+JSON.stringify(v.box));
+ assert.ok(parseFloat(v.radius)>=14,'rounded '+v.radius);
  assert.equal(v.look,'panel','no game default: MeguLit\'s glass panel');
  assert.ok(v.lineAbove&&v.lineVisible,'the reader\'s line is drawn over the frame');
  assert.ok(v.regions.some(r=>inside(v.hit,r)),'the whole frame is a MeguLit region: clicks and the wheel there never reach the game '+JSON.stringify(v.hit));
@@ -136,6 +140,12 @@ test('cover mode looks: each does what its name says, the game sets only the def
  await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130},coverFrameRadius:65});
  v=await seen(page);
  assert.deepEqual(v.box,{left:228,top:540,width:796,height:130},'in the game box\'s shape');assert.equal(v.radius,'65px','with its corners');
+ await prefs(page,{coverFrameLook:'blur'});
+ v=await seen(page);
+ assert.ok(v.box.left<228&&v.box.left+v.box.width>1024&&v.box.top<540,'模糊背景 off the game\'s edges fades out on every side '+JSON.stringify(v.box));
+ assert.match(v.mask,/90deg/,'sideways too, so no edge of a rectangle shows');
+ assert.deepEqual([v.hit.left,v.hit.top,v.hit.right],[228,540,1024],'only the box itself is MeguLit\'s');
+ await prefs(page,{coverFrameLook:'panel'});
 
  /* 游戏原框: the empty box's own picture, read by the bridge (GameTextMask.Cover) when a line arrives */
  await prefs(page,{coverFrameLook:'blend',coverFrameTint:''});
@@ -164,6 +174,49 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.match(cut.clip,/^path\(/,'the frame is cut to lines '+cut.clip);
  assert.ok(cut.rects.some(r=>r.x<=cut.line.left-cut.frame.left+1&&r.y<=cut.line.top-cut.frame.top+1&&r.x+r.w>=cut.line.right-cut.frame.left-1),'the reader\'s line is covered whole '+JSON.stringify(cut));
  assert.ok(!cut.rects.some(r=>r.y<100),'the picture above the text stays');
+});
+
+/* 12-18 side by side with the design and the game: on the frame the reader's line keeps every reading (a row that starts with a
+   kanji whose reading is wider than it, 耳 or 懐, lost its reading at the edge of the game's text band) and is not heavier than the
+   game's own text (the default white outline round light text only thickened it once a box lies under it) */
+test('cover mode: every reading stays and light text has no light outline on the frame',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const web=await startWeb({call(){}});
+ t.after(()=>new Promise(resolve=>web.close(resolve)));
+ const browser=await launch({viewport:CLIENT});
+ t.after(()=>browser.close());
+ const {page}=browser;
+ await page.addInitScript(()=>{const cbs=[];window.__TAURI_INTERNALS__={transformCallback:fn=>cbs.push(fn)-1,invoke:async(cmd,args)=>{const r=args?.request||{};
+  if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.sendReader=payload=>cbs[args.handler]({payload});
+  if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
+  if(r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
+ await openAppPage(page,'reader','http://127.0.0.1:'+web.address().port+'/reader/index.html');
+ /* WHITE ALBUM2's box and text body: the reader follows the game's size and rows there */
+ const profile=profileFor({exe:'fixture.exe',officialGame:{placement:{dialogueArea:{client:[1280,720],x:284,y:536,w:700,h:134},
+  coverFrameLook:'panel',coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130},coverFrameRadius:65}},official:{placement:{fitDialogueArea:true}}});
+ const jp='耳をつんざくジェットエンジンの音が、\nゆっくりと遠ざかっていく。',ruby=[['耳','みみ'],['音','おと'],['遠','とお']];
+ const look=async on=>{await page.evaluate(async([profile,jp,ruby,on])=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');window.__megulitReaderIntervals.setBound(true);
+   b.localTokenize=async text=>{const out=[];for(let i=0;i<text.length;){const hit=ruby.find(([w])=>text.startsWith(w,i)),surface=hit?hit[0]:text[i];
+    out.push(surface==='\n'?{surface,reading:'',pos:'空白'}:{surface,reading:hit?hit[1]:surface,pos:'名詞',source:'SudachiDict Full'});i+=surface.length;}return out;};
+   window.sendReader({gameProfile:profile});
+   b.galLayout({readerX:280,readerY:530,readerWidth:720,readerHeight:150,clientX:0,clientY:0,clientWidth:1280,clientHeight:720,surfaceWidth:1280,surfaceHeight:720});
+   b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
+   b.applyGalPreferences({japaneseSize:22,translationSize:16,autoScale:true,lineHeight:null,furigana:true,typewriter:false,display:'bilingual',textColor:'#fbfdff',coverFrame:on},{persist:false});
+   window.sendReader({type:'textPlaceMode',on:true,game:profile.gameKey});
+   window.sendReader({hookSource:jp,hookSequence:on?9:8,hookSourceOrigin:'live',hookActive:true});},[profile,jp,ruby,on]);
+  await page.waitForFunction(jp=>window.__megulitChinese.current===jp&&document.querySelector('.megulit-hook-reader .char-token'),jp);
+  await settle(page);
+  return page.evaluate(async()=>{for(const s of document.querySelectorAll('.megulit-hook-reader .sentence-text'))await window.__megulitChinese.prepareRuby(s);
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   const text=document.querySelector('.megulit-hook-reader .char-token');
+   return {readings:[...document.querySelectorAll('.megulit-hook-reader [data-megulit-reading]')].map(n=>n.textContent+':'+n.dataset.megulitReading),
+    stroke:parseFloat(getComputedStyle(text).webkitTextStrokeWidth),shown:window.__megulitChinese.coverFrameState().shown};});};
+ const off=await look(false);
+ assert.ok(off.stroke>0,'embed: the line keeps the user\'s outline '+JSON.stringify(off));
+ const on=await look(true);
+ assert.equal(on.shown,true);
+ assert.deepEqual(on.readings,['耳:みみ','音:おと','遠:とお'],'every reading, the row\'s first kanji too');
+ assert.equal(on.stroke,0,'no light outline round light text on the frame');
 });
 
 test('Alt+T 内嵌 has the cover card: a switch and three looks with names that say what they do, in three languages',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{

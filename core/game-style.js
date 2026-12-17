@@ -26,7 +26,7 @@
     /* 2026-12-18 cover mode (Alt+T 内嵌, cover-frame.js): off unless the user turns it on. coverFrameLook '' = this game's default look
        (profile placement.coverFrameLook), else 'blend' | 'blur' | 'panel'. Blur look: blur px and darkening %; panel look: colour
        ('' = taken from the game's box) and opacity %. */
-    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:35,coverFrameTint:'',coverFrameAlpha:80,
+    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,
     japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
