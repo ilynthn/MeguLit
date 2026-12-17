@@ -9,7 +9,8 @@ const { pathToFileURL } = require('node:url');
 
 test('silent kana paint their lanes once, keep them on scroll, and only render live while visible with music', async t => {
   const window = new EventTarget();
-  const document = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, hidden: false });
+  const document = Object.assign(new EventTarget(), { documentElement: { dataset: {}, classList: new Set() }, hidden: false });
+  document.documentElement.classList.contains = key => document.documentElement.classList.has(key);
   const media = q => Object.assign(new EventTarget(), { matches: false, query: q });
   const reduce = media('reduce'), phone = media('phone'), other = media('other');
   const frames = new Map();
@@ -95,6 +96,14 @@ test('silent kana paint their lanes once, keep them on scroll, and only render l
   assert.ok(lanes.every(l => l.width === 0), 'the lanes give their pixels back');
   assert.ok(paints > 0, 'the song is drawn frame by frame');
   assert.equal(frames.size, 1);
+
+  document.documentElement.classList.add('decor-rest');
+  document.dispatchEvent(new Event('megulit:decor'));
+  assert.equal(frames.size, 0, 'reading stops song frames');
+  assert.ok(layer.width && layer.drawn, 'the last frame remains visible');
+  document.documentElement.classList.delete('decor-rest');
+  document.dispatchEvent(new Event('megulit:decor'));
+  assert.equal(frames.size, 1, 'interaction resumes the song animation');
 
   visible(false);
   assert.equal(frames.size, 0, 'an off-screen layer stops its loop');

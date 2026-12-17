@@ -334,6 +334,8 @@ const lyricLayers = { say: text => { const pick = Math.random() * 2 ** 32, hud =
 const player = $('.sound-ctl') ? nowPlaying(bgm, $('.sound-ctl'), { reduce, background: deepLayer ? lyricLayers : null }) : null;
 // the equalisers and the right-hand scrollbar follow the song's real spectrum (measured offline, see spectrum.js)
 const spec = spectrum(bgm);
+spec.setResting(atRest());
+onRest(spec.setResting);
 document.querySelectorAll('.sound-fab .eq, .np-eq').forEach(el => eqBars(spec, el));
 spectrumScrollbar(spec);
 // the headline plays like a galgame text box (heroplay.js)
@@ -374,38 +376,19 @@ const releaseVideo = v => { if (!v.getAttribute('src')) return; v.dataset.at = S
 const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); if (phone.matches) releaseVideo(v); else v._rel = setTimeout(() => releaseVideo(v), ms); };
 oneVideoAtATime();
 if (video) {
-  let introDone = false, settle = 0, slow = 0;
-  // A visitor who stops moving gets a still hero: 5 s into the rest the video slows to a stop on its current frame,
-  // and it plays on at the next pointer, key or scroll input.
-  const ease = () => {
-    settle = 0;
-    clearInterval(slow);
-    slow = setInterval(() => {
-      const rate = video.playbackRate * .7;
-      if (rate > .1) { video.playbackRate = rate; return; }
-      clearInterval(slow); slow = 0; video.pause(); video.playbackRate = 1;
-    }, 120);
-  };
-  const stopEasing = () => { clearTimeout(settle); clearInterval(slow); settle = slow = 0; video.playbackRate = 1; };
+  // Freeze on the current frame when the other decorations settle. A covered
+  // hero keeps its poster until the visitor can see the video.
   const syncVideo = () => {
     clearTimeout(video._rel);
-    if (reducedMotion.matches || navigator.connection?.saveData) {
-      stopEasing();
-      releaseVideo(video);
-    } else if (heroSeen && introDone && !document.hidden) {
-      const resting = atRest();
-      if (!resting) stopEasing();
-      if (!video.getAttribute('src')) startVideo();
-      else if (!resting) video.play().catch(() => {});
-      if (resting && !video.paused && !settle && !slow) settle = setTimeout(ease, 5000);
-    } else {
-      stopEasing();
+    if (reducedMotion.matches || navigator.connection?.saveData) releaseVideo(video);
+    else if (!heroSeen) {
       video.pause();
-      releaseLater(video, 6000);
-    }
+      if (video.getAttribute('src')) releaseLater(video, 6000);
+    } else if (atRest()) video.pause();
+    else if (!video.getAttribute('src')) startVideo();
+    else video.play().catch(() => {});
   };
   onRest(syncVideo);
-  introShown.then(() => { introDone = true; syncVideo(); });
   watchViewport(video, visible => { heroSeen = visible; syncVideo(); floatSound(); });
   reducedMotion.addEventListener('change', syncVideo);
 }
@@ -418,7 +401,7 @@ if (!reduce) {
   const seek = t => { ki = beats.kick.findIndex(b => b[0] >= t); si = beats.snare.findIndex(b => b[0] >= t); if (ki < 0) ki = beats.kick.length; if (si < 0) si = beats.snare.length; };
   const tick = () => {
     raf = 0;
-    if (document.hidden || reducedMotion.matches || bgm.paused || !beats) return;
+    if (atRest() || bgm.paused || !beats) return;
     const t = bgm.currentTime;
     if (t < lastT - .5) seek(t);                      // the song looped (or was sought back)
     lastT = t;
@@ -426,11 +409,16 @@ if (!reduce) {
     while (si < beats.snare.length && beats.snare[si][0] <= t) { if (t - beats.snare[si][0] < .15) hit('snare', beats.snare[si][1]); si++; }
     raf = requestAnimationFrame(tick);
   };
+  const syncBeats = () => {
+    cancelAnimationFrame(raf); raf = 0;
+    if (atRest() || bgm.paused || !beats) return;
+    seek(bgm.currentTime); lastT = bgm.currentTime;
+    raf = requestAnimationFrame(tick);
+  };
+  onRest(syncBeats);
   bgm.addEventListener('play', async () => {
     if (!beats) beats = await fetch(new URL(`../audio/${bgm.dataset.track}.beats.json`, import.meta.url)).then(r => r.json()).catch(() => null);
-    if (!beats) return;
-    seek(bgm.currentTime); lastT = bgm.currentTime;
-    if (!raf) raf = requestAnimationFrame(tick);
+    syncBeats();
   });
   bgm.addEventListener('seeked', () => { if (beats) seek(bgm.currentTime); });
   addEventListener('megulit:track', () => { beats = null; ki = si = 0; lastT = 0; });

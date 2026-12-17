@@ -273,16 +273,21 @@ function glowEdges() {
   const els = $$('.card, .dl-main');
   for (const el of els) { const g = document.createElement('span'); g.className = 'glow-edge'; g.setAttribute('aria-hidden', 'true'); el.append(g); }
   let raf = 0, px = -1e4, py = -1e4;
+  const visible = new Set();
+  for (const el of els) watchViewport(el, seen => {
+    if (seen) visible.add(el);
+    else { visible.delete(el); el.style.removeProperty('--glow-o'); }
+  });
   const paint = () => {
     raf = 0;
-    const boxes = els.map(el => el.getBoundingClientRect());
-    for (const [k, el] of els.entries()) {
-      const r = boxes[k];
+    const boxes = [...visible].map(el => [el, el.getBoundingClientRect()]);
+    for (const [el, r] of boxes) {
       const near = px > r.left - 80 && px < r.right + 80 && py > r.top - 80 && py < r.bottom + 80;
       el.style.setProperty('--glow-o', near ? '1' : '0');
       if (near) el.style.setProperty('--glow-a', `${(Math.atan2(py - (r.top + r.height / 2), px - (r.left + r.width / 2)) * 180 / Math.PI + 90).toFixed(1)}deg`);
     }
   };
-  addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
-  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
+  const queue = () => { if (visible.size && px !== -1e4 && !raf) raf = requestAnimationFrame(paint); };
+  addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; queue(); }, { passive: true });
+  addEventListener('scroll', queue, { passive: true });
 }

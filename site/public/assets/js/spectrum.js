@@ -29,10 +29,11 @@ export function spectrum(audio) {
   audio.addEventListener('timeupdate', onTime); audio.addEventListener('seeked', onTime); audio.addEventListener('play', onTime);
   const now = () => (audio.paused ? audio.currentTime : lastT + Math.min(1, (performance.now() - lastWall) / 1000));
 
-  let moving = false, frame = false, raf = 0;
+  let moving = false, frame = false, raf = 0, resting = false;
   const sync = async () => {
+    if (resting) return;
     if (!audio.paused && !document.hidden && !preference.matches && !data) await load(audio.dataset.track);
-    if (!raf && !document.hidden && ((!audio.paused && data && !preference.matches) || moving)) raf = requestAnimationFrame(tick);
+    if (!resting && !raf && !document.hidden && ((!audio.paused && data && !preference.matches) || moving)) raf = requestAnimationFrame(tick);
   };
   const tick = () => {
     raf = 0;
@@ -54,12 +55,13 @@ export function spectrum(audio) {
     moving = any;
     if (any) raf = requestAnimationFrame(tick);
   };
-  preference.addEventListener('change', () => {
-    if (preference.matches) {
+  const reset = () => {
+    if (preference.matches || resting) {
       cancelAnimationFrame(raf); raf = 0; moving = false;
       levels.fill(0); subs.forEach(fn => fn(levels, false));
     } else sync();
-  });
+  };
+  preference.addEventListener('change', reset);
   audio.addEventListener('play', sync);
   audio.addEventListener('pause', sync);
   document.addEventListener('visibilitychange', () => {
@@ -67,7 +69,7 @@ export function spectrum(audio) {
     else sync();
   });
   sync();
-  return { levels, on: fn => { subs.add(fn); fn(levels, false); } };
+  return { levels, on: fn => { subs.add(fn); fn(levels, false); }, setResting: value => { resting = value; reset(); } };
 }
 
 // small equaliser icons: each bar shows the mean of a share of the bands (bass on the left)
@@ -120,10 +122,21 @@ export function spectrumScrollbar(spec) {
     // the thumb's ground
     g.fillStyle = `rgba(240,195,106,${hover || drag ? .16 : .08})`; g.fillRect(0, top, W, h);
     const step = 4, rows = Math.floor(H / step);
+    // With no spectrum, the 1.5px bars have just two colours. Change the
+    // canvas style only at the thumb boundaries, even during a fast scroll.
+    const silent = !levels.some(Boolean);
+    let gold;
     for (let r = 0; r < rows; r++) {
-      const y = H - (r + 1) * step, f = (r / Math.max(1, rows - 1)) * 15, b = Math.floor(f), k = f - b;
-      const v = levels[b] * (1 - k) + levels[Math.min(15, b + 1)] * k;
+      const y = H - (r + 1) * step;
       const inThumb = y + step > top && y < top + h;
+      if (silent) {
+        if (gold !== inThumb) g.fillStyle = inThumb ? 'rgba(240,195,106,.5)' : 'rgba(165,29,45,.35)';
+        gold = inThumb;
+        g.fillRect(W - 1.5, y + 1, 1.5, step - 1.5);
+        continue;
+      }
+      const f = (r / Math.max(1, rows - 1)) * 15, b = Math.floor(f), k = f - b;
+      const v = levels[b] * (1 - k) + levels[Math.min(15, b + 1)] * k;
       const w = 1.5 + v * (W - 2.5);
       // Megumin's colours: crimson along the strip, warming to her bright red when loud; the thumb in her gold
       g.fillStyle = inThumb ? `rgba(240,195,106,${.5 + v * .5})` : (v > .55 ? `rgba(224,80,92,${.45 + v * .55})` : `rgba(165,29,45,${.35 + v * .7})`);

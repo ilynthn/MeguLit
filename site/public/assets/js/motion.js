@@ -4,10 +4,15 @@ export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // Phones and tablets: a touch screen without hover. They get fewer layers, smaller bitmaps and one video at a time.
 export const phone = matchMedia('(hover: none) and (pointer: coarse)');
 
+// A second window can take focus without hiding this tab. The welcome dialog also
+// covers the page from the entrance until the visitor dismisses it.
+let blurred = false, covered = false;
+const inactive = () => document.hidden || blurred || covered;
+
 export function watchViewport(element, update, threshold = 0) {
   let seen = false, previous;
   const notify = () => {
-    const visible = seen && !document.hidden;
+    const visible = seen && !inactive();
     if (visible !== previous) { previous = visible; update(visible); }
   };
   const observer = new IntersectionObserver(([entry]) => {
@@ -16,9 +21,11 @@ export function watchViewport(element, update, threshold = 0) {
   }, { threshold });
   observer.observe(element);
   document.addEventListener('visibilitychange', notify);
+  document.addEventListener('megulit:presence', notify);
   return () => {
     observer.disconnect();
     document.removeEventListener('visibilitychange', notify);
+    document.removeEventListener('megulit:presence', notify);
   };
 }
 
@@ -79,19 +86,22 @@ export function onRest(update) {
 
 export function prepareDecorations() {
   const root = document.documentElement;
+  const notice = document.querySelector('.notice');
+  covered = !!notice?.showModal;
   let timer = 0, until = 0;
   const rest = () => {
     const left = until - performance.now();
-    if (left > 0 && !document.hidden && !reducedMotion.matches) {
+    if (left > 0 && !inactive() && !reducedMotion.matches) {
       timer = setTimeout(rest, left);
       return;
     }
     timer = 0;
+    if (atRest()) return;
     root.classList.add('decor-rest');
     document.dispatchEvent(new Event('megulit:decor'));
   };
   const wake = () => {
-    if (document.hidden || reducedMotion.matches) {
+    if (inactive() || reducedMotion.matches) {
       clearTimeout(timer);
       rest();
       return;
@@ -104,7 +114,14 @@ export function prepareDecorations() {
     if (!timer) timer = setTimeout(rest, 3000);
   };
   for (const event of ['pointermove', 'pointerdown', 'keydown', 'scroll']) addEventListener(event, wake, { passive: true });
-  const visibility = () => { root.classList.toggle('page-hidden', document.hidden); wake(); };
+  const visibility = () => { root.classList.toggle('page-hidden', document.hidden || blurred); wake(); };
+  const presence = () => {
+    visibility();
+    document.dispatchEvent(new Event('megulit:presence'));
+  };
+  addEventListener('blur', () => { blurred = true; presence(); });
+  addEventListener('focus', () => { blurred = false; presence(); });
+  notice?.addEventListener('close', () => { covered = false; presence(); }, { once: true });
   document.addEventListener('visibilitychange', visibility);
   reducedMotion.addEventListener('change', wake);
   const zones = new IntersectionObserver(entries => {

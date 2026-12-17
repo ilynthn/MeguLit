@@ -75,12 +75,15 @@ function play() {
       const sw = w / CAPE_N, kx = img.naturalWidth / w;
       const scale = w / 900;                                                         // the video's logo was 900 px wide
       // time advances at most 34 ms per frame: when the page is busy loading, the cape slows down instead of skipping
-      let t = 0, last = 0;
+      let t = 0, last = 0, drawn = -Infinity;
       setTimeout(type, 300);
       setTimeout(markShown, 400);
       const frame = now => {
         if (done) return;
         t += last ? Math.min(34, now - last) : 0; last = now;
+        // Sample the original 60 fps motion once per source frame on high-refresh displays.
+        if (t < CAPE_MS && Math.floor(t * .06) === drawn) { raf = requestAnimationFrame(frame); return; }
+        drawn = Math.floor(t * .06);
         const f = t / 16.67;                                           // the video's 30 fps timing, played at double speed
         const unfurl = eo(t, 0, 475, 3), amp = 30 * scale * (1 - eo(t, 125, 800, 2));
         const front = unfurl * (CAPE_N + 6) - 3;
