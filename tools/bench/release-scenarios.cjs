@@ -4,7 +4,8 @@
 async function firstScreen(route) {
   const query = selector => document.querySelector(selector);
   const unobstructed = () => {
-    if (query('dialog[open]')?.open) throw Error('Main window covered by a dialog during ' + route);
+    const dialog = query('dialog[open]');
+    if (dialog?.open) throw Error('Main window covered by a dialog during ' + route + ': ' + (dialog.id || dialog.className));
   };
   let game;
   const ready = {

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {tree,summarize} = require('../tools/bench/process-tree.cjs');
-const {options,stats} = require('../tools/bench/release.cjs');
+const {options,stats,startupNoticeVersion,seedNotice} = require('../tools/bench/release.cjs');
 const {firstScreen,replay,bindReplay} = require('../tools/bench/release-scenarios.cjs');
 
 test('发布基准只合计本副本及后代，不计同名窗口和复用 PID 的旧子进程', () => {
@@ -29,6 +29,20 @@ test('发布基准拒绝未知场景和空采样，保留首个时长及分位�
   assert.throws(() => stats([]),/Invalid/);
   assert.throws(() => stats([-1]),/Invalid/);
   assert.deepEqual(stats([90,20,20,5,3]),{first:90,median:20,p95:90,n:5});
+});
+
+test('发布基准只在副本主页按该版版本号预置开发提示，不关闭其他对话框', () => {
+  const vm = require('node:vm');
+  const writes = [];
+  const page = {location:{hostname:''},localStorage:{setItem:(...pair) => writes.push(pair)}};
+  page.top = page.self = page;
+  page.version = startupNoticeVersion("export const VERSION='1.4.99';");
+  const script = '('+seedNotice+')(version)';
+  vm.runInNewContext(script,page);
+  page.location.hostname = 'tauri.localhost';
+  vm.runInNewContext(script,page);
+  assert.deepEqual(writes,[['megulit.startupNoticeOff','1.4.99']]);
+  assert.throws(() => startupNoticeVersion(''),/version/i);
 });
 
 test('转职弹窗晚于启动出现时，不能把被遮住的页面计作首屏', async () => {
