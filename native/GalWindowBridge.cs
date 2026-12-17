@@ -216,6 +216,8 @@ public class GalWindowBridge {
         if(SetWindowRgn(Overlay,region,true)!=0){RegionKey=key;RegionShown();}else DeleteObject(region);
     }
     // SetWindowRgn clips drawing as well as input. A page may wait for its new bounds before painting.
+    // Each report received is answered once it is applied, a number sent again included (2026-12-18: an answer lost on the way
+    // held the page's text for good when the same number came again and was never answered).
     static long RegionSeq,RegionSeqShown;
     static void RegionShown(){
         if(RegionSeq==0||RegionSeq==RegionSeqShown)return;
@@ -811,7 +813,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
             LookupGrip=ReadLookupGrip(d);
             LookupDragRegion=TranslationMode&&HitRegions.Exists(h=>h.Lookup)?(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"lookupDrag",0))):0;
-            RegionAckPending=MenuRegionReady;RegionSeq=(long)Math.Max(0,Math.Min(1e15,Num(d,"seq",0)));
+            RegionAckPending=MenuRegionReady;long seq=(long)Math.Max(0,Math.Min(1e15,Num(d,"seq",0)));if(seq!=0&&seq==RegionSeqShown)RegionSeqShown=0;RegionSeq=seq;
             // Over a bound game apply the new region right away instead of in the next tick (which also captures the game
             // for text and marker detection and made the menu wait ~170 ms before it could open).
             if(TranslationMode&&Target!=IntPtr.Zero&&Overlay!=IntPtr.Zero&&Captured&&HasLastRect&&IsShown){ApplyRegion(LastRect.Right-LastRect.Left,LastRect.Bottom-LastRect.Top);AckRegion();}

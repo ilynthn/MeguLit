@@ -202,11 +202,38 @@
    if(!message.seq){regionSeq=regionSeq?regionSeq+1:Date.now()*100;message.seq=regionSeq;}
    if(!wait.first)wait.first=message.seq;
   }
+  sentRegions=message;
   try{window.__megulitTranslateRequest(JSON.stringify(message));}catch{}
  }
+ /* 2026-12-18 (performance session: one lost regionShown held a typing line at opacity 0 for good; a visibilitychange and a resize
+    to the same size did not help). A report is the only way a waiter gets its reply, and a report of the same geometry is never sent
+    again: a reply lost on the way, or a report that never reached the bridge, left the waiter with nothing to wait for. Every report
+    the page makes while a waiter has no reply yet asks again, under a new number (the bridge answers each number it applies, and
+    the same number again too); a report the service call failed for is asked again at once. The text still shows only on a reply. */
+ let sentRegions=null,retryFrames=1,retryFrame=0;
+ const unconfirmed=()=>{for(const wait of regionWaiters)if(wait.first)return true;return false;};
+ // A waiter keeps the first number that covered it: the reply to any report since then covers it too (#2549 review: renumbering
+ // it on every report of a page that changes faster than the bridge answers turned every reply into an old one). sendRegions
+ // drops that number only when a report no longer covers the waiter, and the failure below when that very report failed.
+ function askAgain(){
+  if(!sentRegions)return;const message={...sentRegions};delete message.seq;
+  sendRegions(message);
+ }
+ // bootstrap.js: the service call for a report failed. Its waiters wait again; the next frame sends the regions again, then every
+ // 2nd, 4th ... 64th frame while calls keep failing (a reply is the proof it got through), so a stopped service is not hammered.
+ // Only that frame sends: the failure writes the reader status, and a report in the same turn would fail and write it again.
+ addEventListener('megulit-request-failed',e=>{
+  const failed=e.detail?.message;if(failed?.type!=='galHitRegions')return;
+  for(const wait of regionWaiters)if(wait.first&&failed.seq&&wait.first===failed.seq)wait.first=0;
+  if(retryFrame)return;
+  let frames=retryFrames;retryFrames=Math.min(64,retryFrames*2);
+  const step=()=>{if(--frames>0){retryFrame=requestAnimationFrame(step);return;}retryFrame=0;window.__megulitHitRegionsRefresh(true);};
+  retryFrame=requestAnimationFrame(step);
+ });
  addEventListener('megulit-region-shown',e=>{
   const seq=e.detail?.seq;
   if(!Number.isSafeInteger(seq)||seq>regionSeq)return;
+  retryFrames=1;
   for(const wait of regionWaiters)if(wait.first&&wait.first<=seq){regionWaiters.delete(wait);wait.done();}
  });
  window.__megulitRegion={
@@ -334,7 +361,7 @@
    on its blank part, or between its lines, reaches the game as it would without the frame; the reader's words and lines above are
    regions of their own. A page of full-screen text reports the frame's lines, not the page */if(bound)for(const r of window.__megulitChinese?.coverFrameShapes?.()?.paint||[]){const x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);if(right>x&&bottom>y&&regions.length<250)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil(right*scale)-Math.floor(x*scale),height:Math.ceil(bottom*scale)-Math.floor(y*scale),menu:false,pass:true});}
   const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip,dpr:scale};
-  const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();sendRegions(message);try{missDiag(regions.filter(r=>!r.pass));}catch{}}
+  const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();sendRegions(message);try{missDiag(regions.filter(r=>!r.pass));}catch{}}else if(unconfirmed())askAgain();
  }
- new MutationObserver(onMutations).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
+ new MutationObserver(onMutations).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('visibilitychange',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
 })();

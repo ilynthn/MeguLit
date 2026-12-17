@@ -39,7 +39,7 @@ impl Broker {
       if event=="home-toggle"{let ui=app.clone();let _=app.run_on_main_thread(move||crate::toggle_home(&ui));continue;}
       #[cfg(windows)]
       if event=="reader-pointer-input"{crate::reader_pointer::dispatch(app,&value["data"]);continue;}
-      let _=app.emit(event,value["data"].clone());
+      if !deliver(&mut UNDELIVERED.lock().unwrap_or_else(|e|e.into_inner()),event,value["data"].clone(),|e,d|app.emit(e,d).is_ok()){crate::yui::mark("event-undelivered");}
      }
      continue;
     }
@@ -58,6 +58,33 @@ impl Broker {
    if process.as_mut().unwrap().input.write_all(encoded.as_bytes()).is_err(){self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-disconnected");return Err("SERVICE_DISCONNECTED".into());}
   }
   match rx.recv_timeout(Duration::from_secs(240)){Ok(result)=>result,Err(_)=>{self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-timeout");Err("SERVICE_TIMEOUT".into())}}
+ }
+}
+/* 2026-12-18 (an event lost on the way to the reader: a lost regionShown held its text for good). An event the webview did not take
+   is kept and sent again, in order, before the next one, and logged once (service-journal event-undelivered); never dropped in
+   silence. At most 256 wait: past that the oldest go. */
+static UNDELIVERED:Mutex<Vec<(String,Value)>>=Mutex::new(Vec::new());
+fn deliver(queue:&mut Vec<(String,Value)>,event:&str,data:Value,mut emit:impl FnMut(&str,&Value)->bool)->bool{
+ queue.push((event.to_string(),data));
+ let mut sent=0;for(e,d)in queue.iter(){if !emit(e,d){break;}sent+=1;}
+ queue.drain(..sent);
+ if queue.len()>256{let over=queue.len()-256;queue.drain(..over);}
+ queue.is_empty()
+}
+#[cfg(test)]mod tests{
+ use super::*;
+ #[test]fn an_undelivered_event_goes_again_before_the_next_in_order(){
+  let mut queue=Vec::new();let mut seen=Vec::new();let mut up=false;
+  let mut emit=|e:&str,d:&Value,up:bool,seen:&mut Vec<String>|{if up{seen.push(format!("{e}:{d}"));}up};
+  assert!(!deliver(&mut queue,"reader-event",json!(1),|e,d|emit(e,d,up,&mut seen)));
+  assert!(!deliver(&mut queue,"reader-event",json!(2),|e,d|emit(e,d,up,&mut seen)));
+  up=true;
+  assert!(deliver(&mut queue,"reader-event",json!(3),|e,d|emit(e,d,up,&mut seen)));
+  assert_eq!(seen,vec!["reader-event:1","reader-event:2","reader-event:3"]);assert!(queue.is_empty());
+ }
+ #[test]fn a_webview_that_never_takes_events_keeps_only_the_newest(){
+  let mut queue=Vec::new();for i in 0..300{deliver(&mut queue,"reader-event",json!(i),|_,_|false);}
+  assert_eq!(queue.len(),256);assert_eq!(queue[0].1,json!(44));
  }
 }
 static CLOSING:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
