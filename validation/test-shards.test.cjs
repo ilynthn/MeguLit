@@ -87,7 +87,7 @@ test('a pull request gets one shard per 12 recorded minutes of its selected test
 test('a pull request that selects no test runs no shard, and a whole-suite selection runs the full shards', t => {
   const files = testFiles(), timings = readTimings();
   assert.deepEqual(ciMatrix(files, timings, []), { shard: [], files: [] });
-  assert.deepEqual(ciMatrix(files, timings, ['validation/no-such.test.cjs']), { shard: [], files: [] });
+  assert.throws(() => ciMatrix(files, timings, ['validation/no-such.test.cjs']), /missing from suite/);
   const full = { shard: Array.from({ length: FULL_SHARDS }, (_, i) => i + 1), files: null };
   assert.deepEqual(ciMatrix(files, timings, files), full);
   assert.deepEqual(ciMatrix(files, timings, null), full);
@@ -211,7 +211,7 @@ test('a CI shard runs an indirect browser fixture without competing test-file wo
     .replace(/^ {10}/gm, '').replaceAll('$' + '{{ matrix.shard }}', '1')
     .replaceAll('$' + '{{ strategy.job-total }}', String(shardCount)));
   fs.writeFileSync(path.join(dir, 'native/Build-HookBridge.ps1'), '');
-  for (const name of ['test-shards.cjs', 'test-file-times.mjs', 'no-live-relay.cjs', 'no-real-anki.cjs']) {
+  for (const name of ['test-shards.cjs', 'test-discovery.cjs', 'test-file-times.mjs', 'no-live-relay.cjs', 'no-real-anki.cjs']) {
     fs.copyFileSync(path.join(root, 'tools', name), path.join(dir, 'tools', name));
   }
 

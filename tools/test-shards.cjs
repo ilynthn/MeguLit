@@ -30,8 +30,9 @@ const NON_BROWSER_MOCKS = new Set([
   'validation/test-windows-hidden.test.cjs',
 ]);
 
-function testFiles() {
-  return fs.readdirSync(path.join(root, 'validation')).filter(n => n.endsWith('.test.cjs')).sort().map(n => 'validation/' + n);
+const { discover, isTest } = require('./test-discovery.cjs');
+function testFiles(repoRoot = root) {
+  return discover(repoRoot);
 }
 
 function readFileList(file) {
@@ -42,7 +43,12 @@ function readFileList(file) {
 function scopeFiles(files, list) {
   if (!list) return files;
   const wanted = new Set(list);
-  return files.filter(f => wanted.has(f));
+  const scoped = files.filter(f => wanted.has(f));
+  const found = new Set(scoped);
+  for (const f of wanted) {
+    if (isTest(f) && !found.has(f)) throw new Error('Selected test missing from suite: ' + f);
+  }
+  return scoped;
 }
 
 /* The CI tests matrix. selected is null for the whole suite, else the selected test files: a selection that covers the

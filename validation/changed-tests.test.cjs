@@ -71,3 +71,36 @@ test('--rev reads the commit, not the working tree',t=>{
  assert.deepEqual(s.changed,['web/page.js']);
  assert.deepEqual(s.selected,['validation/page.test.cjs']);
 });
+
+test('a moved nested test is selected, sharded and executed once',t=>{
+ const {testFiles,ciMatrix,shards,readFileList,mergeTimings}=require('../tools/test-shards.cjs');
+ const r=repo(t),file='validation/core/deep/moved.test.cjs',top='validation/top.test.cjs';
+ const local=(options={})=>select({root:r.root,base:r.base,...options});
+ r.write('.gitignore',fs.readFileSync(path.join(__dirname,'..','.gitignore')));
+ r.write('validation/core/deep/output.txt','generated');
+ r.write(file,"require('node:fs').appendFileSync('ran.txt','x');\n");
+ assert.deepEqual(local().selected,[file]);
+ const matrix=ciMatrix(testFiles(r.root),{},local().selected);
+ assert.deepEqual(matrix,{shard:[1],files:[file]});
+ const env={...process.env,MEGULIT_ROOT:r.root,MEGULIT_WORK:r.root};
+ delete env.NODE_TEST_CONTEXT;
+ const run=shards(matrix.files,{},matrix.shard.length).flatMap(s=>s.files);
+ execFileSync(process.execPath,['--test','--test-concurrency=32',...run],{cwd:r.root,env,windowsHide:true});
+ assert.equal(fs.readFileSync(path.join(r.root,'ran.txt'),'utf8'),'x');
+ r.write('selected.txt','\uFEFF'+file.replaceAll('/','\\')+'\r\n'+file);
+ assert.deepEqual(ciMatrix(testFiles(r.root),{},readFileList(path.join(r.root,'selected.txt'))),matrix);
+ assert.deepEqual(mergeTimings([{[file]:42}],testFiles(r.root)),{[file]:42});
+ for(const dir of ['helpers','fixtures','core/results-1','core/tmp-profile-1','core/node_modules'])
+  r.write('validation/'+dir+'/skip.test.cjs','throw Error();');
+ assert.equal(r.git('ls-files','--others','--exclude-standard','validation').trim(),file);
+ r.git('rm','-q',top);
+ r.git('add','-A');
+ r.git('add','-f','validation/fixtures/skip.test.cjs');
+ r.git('commit','-qm','move');
+ const expected=[file,'validation/leaf.test.cjs','validation/mid.test.cjs','validation/page.test.cjs'];
+ assert.deepEqual(testFiles(r.root),expected);
+ assert.deepEqual(local({rev:'HEAD'}).selected,[file]);
+ fs.unlinkSync(path.join(r.root,file));
+ assert.deepEqual(local().selected,[]);
+ assert.deepEqual(local({rev:'HEAD'}).selected,[file]);
+});
