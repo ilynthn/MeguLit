@@ -143,7 +143,9 @@
    paint(p)};
   p.querySelector('[data-hook-check]').onclick=()=>send({type:'hookCheck'});p.querySelector('[data-hook-stop]').onclick=()=>send({type:'hookStart',profile:'off'});
    p.querySelector('[data-hook-force]').onclick=()=>send({type:'hookStart',profile:state.hookProfile,force:true});
-  container.prepend(p);panels.add(p);paint(p);
+  container.prepend(p);panels.add(p);
+  container.closest('.megulit-cn-dialog')?.addEventListener('close',()=>panels.delete(p),{once:true});
+  paint(p);
  }}
  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});mount();
  b.megulitHookStatus=()=>({...state});

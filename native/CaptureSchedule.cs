@@ -7,7 +7,9 @@ using System.Threading;
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {
- internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail, MenuParagraphs, NamedArt }
+ internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail, MenuParagraphs, NamedArt,
+  /* 2026-12-18 cover mode's empty-box read (GameTextMask.CoverRead): its own frame per page, so it never takes the partial mask's */
+  Cover }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;

@@ -340,14 +340,14 @@ export async function handle(request,env,now=new Date(),ctx=null){
      JSON for MeguLit only, cached 5 minutes at the edge; the app still checks the package against GitHub's digest */
   else if(/^\/api\/release\/(latest|tags\/v\d+\.\d+\.\d+[a-z]?)$/.test(path)&&request.method==='GET')response=await hit(env,'release',ip,now.getTime())?await releaseGet(path.slice(13),env,/no-cache/i.test(request.headers.get('cache-control')||'')):fail('RATE_LIMITED',429);
   /* E415 每日 page (relay/src/daily.js) */
-  else if(path==='/api/news'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await newsGet(env,{json},now,url):fail('RATE_LIMITED',429);
+  else if(path==='/api/news'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await newsGet(env,{json,ctx},now,url):fail('RATE_LIMITED',429);
   else if(/^\/api\/news\/img\/[0-9a-f]{32}$/.test(path)&&request.method==='GET')response=await hit(env,'daily-img',ip,now.getTime())?await imageGet(env,path.slice(14)):fail('RATE_LIMITED',429);
   else if(path==='/api/news/article'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await articleGet(env,url,{json,fail},now):fail('RATE_LIMITED',429);
   else if(path==='/api/charts'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await chartsGet(env,url,{json,fail}):fail('RATE_LIMITED',429);
   else if(path.startsWith('/api/novel/bangumi/')&&request.method==='GET')response=await hit(env,path.endsWith('/cover')?'daily-img':'daily',ip,now.getTime())?await novelBangumiGet(url,{fail,ctx}):fail('RATE_LIMITED',429);
   else if(/^\/api\/home\/(feed|manga|img)$/.test(path)&&request.method==='GET')response=await hit(env,path.endsWith('/img')?'daily-img':'daily',ip,now.getTime())?await homeGet(url,{fail,ctx}):fail('RATE_LIMITED',429);
   else if(/^\/api\/charts\/img\/[0-9a-f]{32}$/.test(path)&&request.method==='GET')response=await hit(env,'daily-img',ip,now.getTime())?await chartImageGet(env,path.slice(16)):fail('RATE_LIMITED',429);
-  else if(path==='/api/hotwords/daily'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await hotWordsDailyGet(env,url,{json,fail},now):fail('RATE_LIMITED',429);
+  else if(path==='/api/hotwords/daily'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await hotWordsDailyGet(env,url,{json,fail,ctx},now):fail('RATE_LIMITED',429);
   else if(path==='/api/hotwords'&&request.method==='GET')response=await hit(env,'hot',ip,now.getTime())?await hotWordsGet(url,env):fail('RATE_LIMITED',429);
   else if(path==='/api/me'&&request.method==='DELETE'){const auth=await authenticate(request,env,now).catch(()=>null);response=await handleAccounts(request,env,now);if(auth&&response.ok)await removeSubjects(env,[await sha256('account:'+auth.account.id)]);}
   else if(isAccountsPath(path))response=await handleAccounts(request,env,now,ctx)||fail('NOT_FOUND',404);

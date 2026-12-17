@@ -34,7 +34,7 @@ const messages = {
     play: { recent: 'In the last 30 days', earlier: 'More than 30 days ago', never: 'Never opened' },
     chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' },
     installed: { yes: 'Installed', no: 'Not installed' },
-    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand', local: 'Local import', hosted: 'My library', wish: 'Reading list', syosetu: 'Shōsetsuka ni Narō', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', website: 'Custom website' },
+    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand', local: 'Local import', hosted: 'My library', wish: 'Reading list', syosetu: 'Syosetu', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', website: 'Custom website' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: 'Image comic', web: 'Web book', wish: 'Catalog entry' },
     availability: { local: 'Local file available', missing: 'Local file missing', web: 'Read online', wish: 'Catalog only' },
     time: { 0: 'Not read yet', 1: 'Under 1 hour', 2: '1–5 hours', 3: '5–20 hours', 4: 'Over 20 hours' }

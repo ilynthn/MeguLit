@@ -119,6 +119,15 @@ module.exports={
   scriptLayout:false, // Use the text window authored for the active script record.
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,
+  /* 2026-12-18 cover mode (the user turns it on in Alt+T; the program never does): a reader frame over the game's dialogue box, with
+     the reader's own text in it. coverFrameLook is only this game's default look; the user's pick in Alt+T wins. 'blend' = the box's
+     own picture taken while it was empty (an opaque box), 'blur' = the game picture under the frame blurred (no box, or a translucent
+     gradient bar), 'panel' = MeguLit's glass in the box's shape and colour. null = the kernel's default ('panel').
+     coverFrameArea = the box in reference canvas pixels (null = dialogueArea, else the reader's text box); coverFrameRadius = its
+     corner radius in the same pixels (null = the kernel's). None of the three changes anything while cover mode is off. */
+  coverFrameLook:null,
+  coverFrameArea:null,
+  coverFrameRadius:null,
   /* extra pixels (game client) added to the Japanese line's top, after the kernel placed it */
   lineOffsetY:0,
   /* while the glyph layer blanks the selected writable stream, a line not yet seen hidden is drawn by the reader (false = the
@@ -354,6 +363,11 @@ module.exports={
   yuzuTextTitles:[],
   yuzuNameTitles:[],
   yuzuChoiceTitles:[],
+  /* A Unity title on yuzu/Eden whose dialogue goes through a method of its own: "<title ID>:<namespace>.<class>.<method>@<x register of the string>[/center]"
+     (/center: x0 is the TextMeshPro component the line goes into; its horizontal alignment says whether the line is centred)
+     (native/megulithook/GuestIl2cpp.h finds the method by these names in the IL2CPP runtime; the control file's #yuzumethod lines).
+     The title's own seed sets it. [] = the kernel: no method of a game's own is hooked */
+  yuzuGuestMethods:[],
   unityChoiceHide:false,
   unityBacklog:false,
   /* 2026-12-15 (XUnity.AutoTranslator component families, docs/engine-unity-embed.md「组件族」) text components the Unity Mono

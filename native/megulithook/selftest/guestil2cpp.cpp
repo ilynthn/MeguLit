@@ -94,6 +94,76 @@ int main()
     Check(!Find(all, Image::Code + 0x1000) && !Find(all, Image::Code + 0x3000) && !Find(all, Image::Code + 0x4000), "a getter, another class and a look-alike name are left out");
     Check(IsString(g.View(), line) && !IsString(g.View(), builder) && !IsString(g.View(), 0x1000), "the argument is checked to be a System.String");
   }
+  for (int layout = 0; layout < 2; layout++)
+  {
+    // 薄桜鬼異聞 ベレジンスキーの魔女 (Unity 6, metadata v39): the dialogue and the name box go through the game's own
+    // App.TMPRuby.SetTextAndExpandRuby; TMP_Text.set_text gets the expanded copy plus every menu string
+    Image g;
+    uint64_t expand = g.Str("SetTextAndExpandRuby"), setText = g.Str("set_text");
+    uint64_t ruby = g.Class(g.Str("TMPRuby"), g.Str("App"));
+    uint64_t look = g.Class(g.Str("TMPRuby"), g.Str("Other"));
+    uint64_t tmpText = g.Class(g.Str("TMP_Text"), g.Str("TMPro"));
+    auto method = [&](uint64_t code, uint64_t name, uint64_t klass)
+    { return layout ? g.MethodNew(code, name, klass) : g.MethodOld(code, name, klass); };
+    const char *tag = layout ? "v29 layout" : "v24-v27 layout";
+    printf("-- named method, %s\n", tag);
+    Check(Method(g.View(), Image::Code, Image::Code + 0x1000000, "App", "TMPRuby", "SetTextAndExpandRuby").empty(), "nothing before the runtime made the record");
+    method(Image::Code + 0x5000, expand, ruby);
+    method(Image::Code + 0x6000, expand, look);   // the same class name in another namespace
+    method(Image::Code + 0x7000, setText, ruby);  // another method of the class
+    method(Image::Code + 0x8000, setText, tmpText);
+    auto named = Method(g.View(), Image::Code, Image::Code + 0x1000000, "App", "TMPRuby", "SetTextAndExpandRuby");
+    Check(named.size() == 1 && named[0].method == Image::Code + 0x5000 && named[0].space == "App" && named[0].klass == "TMPRuby" &&
+              named[0].name == "SetTextAndExpandRuby",
+          "App.TMPRuby.SetTextAndExpandRuby and nothing else");
+    auto setters = TextSetters(g.View(), Image::Code, Image::Code + 0x1000000);
+    Check(setters.size() == 1 && setters[0].method == Image::Code + 0x8000, "the generic setters stay the TMPro ones");
+  }
+  {
+    // 2026-12-18 (薄桜鬼異聞, measured live): one TextMeshPro component draws the dialogue box (m_HorizontalAlignment Left = 1) and
+    // the centred prologue (Center = 2); where that field lies comes from its FieldInfo (name, type, parent, offset, token)
+    Image g;
+    uint64_t align = g.Str("m_HorizontalAlignment");
+    uint64_t tmpText = g.Class(g.Str("TMP_Text"), g.Str("TMPro"));
+    uint64_t other = g.Class(g.Str("TMP_Text"), g.Str("Other"));
+    printf("-- field\n");
+    Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == -1, "no offset before the runtime laid the class out");
+    g.Put({align, 0x2100000040ull, other, 0x188, 0}); // the same names in another namespace
+    g.Put({align, 0x2100000040ull, tmpText, 0x294, 0x04000123});
+    g.Put({align, 0x1234, 0x5678});                   // the name's address in unrelated data
+    Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == 0x294, "TMPro.TMP_Text.m_HorizontalAlignment lies at +0x294");
+    g.Put({align, 0x2100000040ull, tmpText, 0x2A0, 0});
+    Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == -1, "two records that disagree are no answer");
+  }
+  {
+    // a load builds the dialogue box and the name box again (measured on Eden, 2026-12-18): the old ones are destroyed, the new name
+    // box is called first, then the new dialogue box
+    printf("-- boxes\n");
+    std::unordered_map<uint64_t, Box> now;
+    auto look = [&](uint64_t c) { return now.count(c) ? now[c] : Box{}; };
+    const uint64_t text = 0x1171122000ull, name = 0x11708F4000ull, newText = 0x117B4A0000ull, newName = 0x117F224000ull;
+    now[text] = {1200, 250, true};
+    now[name] = {500, 80, true};
+    Boxes boxes;
+    Check(boxes.Stream(name, look) == name && boxes.Stream(text, look) == text, "each text component is a stream of its own");
+    boxes.Armed(text, text, now[text]);
+    now[text].alive = now[name].alive = false;
+    now[newName] = {500, 80, true};
+    now[newText] = {1200, 250, true};
+    bool took = true;
+    Check(boxes.Stream(newName, look, &took) == newName && !took, "the rebuilt name box, called first, stays a stream of its own");
+    Check(boxes.Stream(newText, look, &took) == text && took,
+          "the rebuilt dialogue box keeps the hidden stream: its first line after the load is hidden like the ones before");
+    Check(boxes.Stream(newText, look, &took) == text && !took, "and keeps it for the lines after");
+    boxes.Armed(newText, text, now[newText]);
+    const uint64_t backlog = 0x1180000000ull;
+    now[backlog] = {1200, 250, true};
+    Check(boxes.Stream(backlog, look) == backlog, "a box of the same size while the dialogue box still lives is a stream of its own");
+    Boxes unknown;
+    unknown.Armed(text, text, Box{});
+    now[text].alive = false;
+    Check(unknown.Stream(newText, look) == newText, "without the fields (no size known) nothing takes over a stream");
+  }
   {
     // not a Unity game: no such names anywhere
     Image g;

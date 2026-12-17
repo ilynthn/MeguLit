@@ -11,7 +11,7 @@ const labels = {
     chapters: '目录', info: '作品资料', publication: '出版资料', pending: '正在自动匹配作品资料…', offline: '部分来源暂时无法访问，稍后打开时会自动重试。',
     coverEdition: '封面底本', empty: '暂未找到可信的作品资料。', authors: '作者', illustrator: '插画', publisher: '出版社',
     date: '出版日期', volume: '卷次', related: '系列资料', alt: '关联书名', sources: '来源',
-    ndl: '国立国会图书馆', moegirl: '萌娘百科', shlibrary: '上海图书馆', weread: '微信读书', local: '本地文件', workScore: '作品级',
+    syosetu: '成为小说家吧', ndl: '国立国会图书馆', moegirl: '萌娘百科', shlibrary: '上海图书馆', weread: '微信读书', local: '本地文件', workScore: '作品级',
     douban: '豆瓣读书', manga: '哔哩哔哩漫画', otherEdition: '其他版本', publicReviews: '公开点评 {n} 条', noScore: '暂无评分', noAggregate: '暂无总评', shortReviews: '{n} 条短评', options: '评论设置',
     linkManga: '关联哔哩哔哩漫画', mangaUrl: '漫画详情页链接', link: '关联', linkFailed: '关联失败，请检查漫画详情页链接后重试。',
     retryBangumi: '重试 Bangumi（可用中转）', bangumiUnavailable: '暂时无法访问 Bangumi。', bangumiMissing: 'Bangumi 未找到匹配的版本。',
@@ -24,7 +24,7 @@ const labels = {
     chapters: '目次', info: '作品情報', publication: '書誌情報', pending: '作品情報を自動で検索しています…', offline: '一部の出典に接続できません。後で開くと再試行します。',
     empty: '一致する作品情報がまだ見つかりません。', authors: '著者', illustrator: 'イラスト', publisher: '出版社',
     date: '刊行日', volume: '巻次', related: 'シリーズ情報', alt: '関連する書名', sources: '出典',
-    ndl: '国立国会図書館', moegirl: '萌娘百科', shlibrary: '上海図書館', weread: '微信読書', local: 'ローカルファイル', workScore: '作品全体',
+    syosetu: '小説家になろう', ndl: '国立国会図書館', moegirl: '萌娘百科', shlibrary: '上海図書館', weread: '微信読書', local: 'ローカルファイル', workScore: '作品全体',
     douban: '豆瓣読書', manga: 'ビリビリ漫画', otherEdition: '別の版', publicReviews: '公開レビュー {n} 件', noScore: '評価なし', noAggregate: '総合評価なし', shortReviews: '短評 {n} 件', options: 'レビュー設定',
     linkManga: 'ビリビリ漫画を関連付ける', mangaUrl: '漫画の詳細ページ URL', link: '関連付ける', linkFailed: '関連付けできません。漫画の詳細ページ URL を確認してください。',
     retryBangumi: 'Bangumi を再試行（中継可）', bangumiUnavailable: '現在 Bangumi に接続できません。', bangumiMissing: 'Bangumi に一致する版が見つかりません。',
@@ -37,7 +37,7 @@ const labels = {
     chapters: 'Contents', info: 'Book information', publication: 'Publication', pending: 'Matching online book information…', offline: 'Some sources could not be reached. They will retry on a later visit.',
     empty: 'No reliable book information found yet.', authors: 'Author', illustrator: 'Illustrator', publisher: 'Publisher',
     date: 'Published', volume: 'Volume', related: 'Series information', alt: 'Matched title', sources: 'Sources',
-    ndl: 'National Diet Library', moegirl: 'Moegirlpedia', shlibrary: 'Shanghai Library', weread: 'WeRead', local: 'Local file', workScore: 'Work rating',
+    syosetu: 'Syosetu', ndl: 'National Diet Library', moegirl: 'Moegirlpedia', shlibrary: 'Shanghai Library', weread: 'WeRead', local: 'Local file', workScore: 'Work rating',
     douban: 'Douban Books', manga: 'Bilibili Comics', otherEdition: 'Other edition', publicReviews: '{n} public reviews', noScore: 'No ratings yet', noAggregate: 'No overall rating', shortReviews: '{n} short reviews', options: 'Review settings',
     linkManga: 'Link a Bilibili comic', mangaUrl: 'Comic detail page URL', link: 'Link', linkFailed: 'Could not link this comic. Check the detail page URL and try again.',
     retryBangumi: 'Retry Bangumi (relay available)', bangumiUnavailable: 'Bangumi is temporarily unavailable.', bangumiMissing: 'No matching edition was found on Bangumi.',
@@ -57,7 +57,8 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     douban: t.douban, 'bilibili-manga': t.manga, weread: t.weread, local: t.local };
   const reviewId = 'book-' + book.id;
   const world = {};
-  const worldNames = { syosetu: '小説家になろう', bookmeter: '読書メーター', myanimelist: 'MyAnimeList', anilist: 'AniList' };
+  /* 站名跟着界面语言写（和书源、发现页同一个叫法）；读書メーター等没有通行译名的照原名 */
+  const worldNames = { syosetu: t.syosetu, bookmeter: '読書メーター', myanimelist: 'MyAnimeList', anilist: 'AniList' };
   let currentBook = book;
   const reviewApi = (action, args) => action === 'game_reviews' ?
     api('novel_online_reviews', { id: book.id, page: args.page, size: args.size, ...(args.platform === 'bangumi' ? {} : { provider: args.platform }) }) : api(action, args);

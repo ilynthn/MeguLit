@@ -1308,6 +1308,8 @@
     const draw = Number.isSafeInteger(m?.sourceToken) ? m.id + '/' + m.sourceToken : undefined;
     if (m?.text && typeof m.read === 'boolean') b.lineReadDrawn?.(m.text, m.read, draw);
     if (m?.text && typeof m.color === 'string') b.lineColorDrawn?.(m.text, m.color, draw);
+    /* core/overlay-placement.cjs sourceShown: the line it said the game drew is no longer the game's (the next one came hidden) */
+    if (m?.visible === false) { if (drawnByGame && drawnByGame === [...String(m.text || '')].filter(c => !blank(c)).join('')) { drawnByGame = ''; drawnHiding = false; drawnEmbedded = 0; } schedule(); return; }
     if (m?.visible === true) { const vis = [...String(m.text || '')].filter(c => !blank(c)).join(''), cur = line && !line.fallback ? [...String(line.text || '')].filter(c => !blank(c)).join('') : '';
     /* 2026-11-20 (CHAOS;CHILD: the click that clears a page at a scene change makes the game draw the whole page once more as plain text,
        earlier lines and the placed one together, while its hidden line leaves the screen): the placed line goes with the page until the next line */

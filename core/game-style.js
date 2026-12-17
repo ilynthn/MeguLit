@@ -23,6 +23,10 @@
     scanAuto: true, scanX: 2, scanY: 60, scanWidth: 96, scanHeight: 38, blurRadius: 13, maskPadding: 6, fastMask:true,
     maskVersion:26, maskStyle:'blend', japaneseBold:false, chineseBold:false, translationBlur:false,
     hideWaitMarker:false,relocateWaitMarker:false,waitCoverStyle:'frame',
+    /* 2026-12-18 cover mode (Alt+T 内嵌, cover-frame.js): off unless the user turns it on. coverFrameLook '' = this game's default look
+       (profile placement.coverFrameLook), else 'blend' | 'blur' | 'panel'. Blur look: blur px and darkening %; panel look: colour
+       ('' = taken from the game's box) and opacity %. */
+    coverFrame:false,coverFrameLook:'',coverFrameBlur:24,coverFrameDim:60,coverFrameTint:'',coverFrameAlpha:80,
     japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
@@ -31,7 +35,7 @@
   });
   const ranges = {
     ...require('./profiles/domains.cjs').localTextRanges,
-    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
+    menuCnScale:[50,200],menuCnX:[-200,200],menuCnY:[-120,120],choiceCnScale:[50,200],choiceRubyScale:[50,200],choiceCnX:[-200,200],choiceCnY:[-120,120],choiceRubyX:[-60,60],choiceRubyY:[-60,60], typewriterSpeed:[5,120], coverFrameBlur:[8,48], coverFrameDim:[0,80], coverFrameAlpha:[40,100], rubyFade:[0,1000], japaneseSize:[14,60], translationSize:[12,60], englishSize:[12,60], englishSpacingPx:[-15,25],englishOutlineWidth:[0,4],rubyScale:[.2,.85], rubyOffsetX:[-40,40],rubyOffsetY:[-100,100],
     lineHeight:[-1.9,4], translationLineHeight:[-.8,3], japaneseSpacing:[-.05,.5],japaneseSpacingPx:[-15,25],chineseSpacingPx:[-15,25], gap:[-28,40], translationWidth:[0,100], paddingX:[-200,200], paddingY:[-40,60],
     x:[0,95], y:[0,95], width:[20,100], height:[10,90],
     scanX:[0,95], scanY:[0,95], scanWidth:[5,100], scanHeight:[5,100], blurRadius:[5,30], maskPadding:[0,10],japaneseOutlineWidth:[0,4],chineseOutlineWidth:[0,4],rubyOutlineWidth:[0,2] };
@@ -91,6 +95,9 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     result.rubyOutline=value.rubyOutline!==false;for(const key of ['japaneseOutlineColor','chineseOutlineColor','rubyOutlineColor','englishOutlineColor'])if(/^#[0-9a-f]{6}$/i.test(value[key]))result[key]=value[key];
     if(['blend','blur'].includes(value.maskStyle))result.maskStyle=value.maskStyle;
     if(['frame','blend'].includes(value.waitCoverStyle))result.waitCoverStyle=value.waitCoverStyle;
+    result.coverFrame=value.coverFrame===true;
+    if(['blend','blur','panel'].includes(value.coverFrameLook))result.coverFrameLook=value.coverFrameLook;
+    if(/^#[0-9a-f]{6}$/i.test(value.coverFrameTint))result.coverFrameTint=value.coverFrameTint;
     if(value.maskVersion!==26)result.maskPadding=Math.max(6,result.maskPadding);
     if (['local','hook'].includes(value.maskMode)) result.maskMode = value.maskMode;
     // OCR cover only by the user's own choice (user, 2026-11-05). Older automatic writes carry no source and revert to Hook.

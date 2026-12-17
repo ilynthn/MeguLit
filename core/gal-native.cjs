@@ -106,7 +106,7 @@ class GalNative {
       if (message.type === 'readerInput' && message.complete) this.hooks.movieInput?.();
       if (message.type === 'modeRequest' || message.type === 'backlogHotkey' || message.type === 'followHotkey' || message.type === 'typingEnded' || message.type === 'typingExclusive' || message.type === 'regionApplied' || message.type === 'regionShown' || message.type === 'readerInput') { this.onEvent(message); return; }
       if(message.type==='waitMarkerFrame'){this.onEvent(message);return;}
-      if(message.type==='glassFrame'){this.onEvent(message);return;}
+      if(message.type==='glassFrame'||message.type==='coverPlate'){this.onEvent(message);return;}
       if (message.type === 'maskFrame') { this.lastFrameId = message.id; this.onEvent(message); return; }
       // E306 OCR page locator (PageLocator.cs): sentence boxes go through the same page path as the native engines.
       if(message.type==='hookEngineLine'){this.hooks.pageLine?.(message);return;}
@@ -280,7 +280,7 @@ class GalNative {
     if(message.hookActive!==false&&typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookSourceOrigin!=='history'){const read=this.styleSync.readLine(message.hookSource);if(typeof message.hookSourceRead==='boolean')message={...message,hookSourceReadOrigin:'engine'};else if(typeof read==='boolean')message={...message,hookSourceRead:false,hookSourceReadOrigin:read?'megulit-history-ignored':'megulit-history'};} /* E407: MeguLit's own cross-run history is not the game's read flag (user: new game, unread lines in the read colour); only an engine-reported flag paints read, unknown = unread */
     // The game's own ruby readings, remembered per work: the page uses them for furigana and speech.
     if(typeof message.hookSource==='string'&&message.hookSource.trim()){const key=this.styleSync?.profileKey;if(this.gameRuby)message={...message,hookRubyDict:Array.isArray(message.hookSourceRuby)&&message.hookSourceRuby.length?this.gameRuby.learn(key,message.hookSourceRuby):this.gameRuby.dict(key)};}
-    this.state={...this.state,...message};if(this.controller?.styleCalibration&&this.controller.styleIdentity!==String(this.state.gameProcessId||'')+'|'+String(this.state.gameStarted||''))this.controller.finishStyleSync(false,true);this.onEvent(message);
+    this.state={...this.state,...message};if(this.controller?.styleCalibration&&this.controller.styleIdentity!==String(this.state.gameProcessId||'')+'|'+String(this.state.gameStarted||''))this.controller.finishStyleSync(false,true);this.onEvent(message);/* the game's own line on screen (the hide was not on when it came): core/overlay-placement.cjs sourceShown tells the reader */if(typeof message.hookSource==='string'&&'hookSourceShownByGame' in message)this.placement?.sourceShown(message.hookSource,message.hookSourceShownByGame===true);
     // A script-confirmed pixel reading cannot establish that the native stream hid a line
     // or that the calibration preview can be dismissed.
     if((message.hookSourceEngine==='saya-page-ocr'&&message.hookSourceOrigin==='ocr')||message.hookSourceOrigin==='naninovel-ui')return;

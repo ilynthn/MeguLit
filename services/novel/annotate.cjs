@@ -41,8 +41,8 @@ function cut(text) {
   return out;
 }
 
-async function tokensOf(learning, text) {
-  const raw = await learning.tokenize(text);
+async function tokensOf(learning, text, options) {
+  const raw = await learning.tokenize(text, options);
   return typeof learning.readings?.resolve === 'function' ? learning.readings.resolve(raw) : raw;
 }
 
@@ -53,7 +53,7 @@ async function annotateParagraph(learning, text) {
   let failed = false;
   for (const piece of cut(text)) {
     try {
-      const tokens = await tokensOf(learning, piece);
+      const tokens = await tokensOf(learning, piece, { batch: true });
       for (const token of tokens || []) {
         if (Number.isInteger(token.start) && Number.isInteger(token.end) && token.end > token.start &&
             /[\p{L}\p{N}]/u.test(token.surface || '')) {

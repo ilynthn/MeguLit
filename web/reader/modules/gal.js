@@ -237,7 +237,7 @@
     .megulit-subtitle-drag-guide[hidden] { display:none!important; }
     [data-gal-drag].megulit-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-row-x,0px)); top:calc(var(--megulit-ruby-top,0px) - var(--megulit-ruby-lift,calc(.22em - var(--megulit-ruby-offset-y,0px)))); transform:translate(-50%,-100%); font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:var(--megulit-ruby-letter-spacing,0em); margin-left:calc(var(--megulit-ruby-letter-spacing,0em)/2); text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
-    body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.megulit-backlog):not(.megulit-box-deco):not(.megulit-mode-veil):not(.mg-bubble) { display:none!important; }
+    body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.megulit-backlog):not(.megulit-box-deco):not(.megulit-cover-frame):not(.megulit-mode-veil):not(.mg-bubble) { display:none!important; }
     body.megulit-gal-bound [data-gal-reader-container] { transform:none!important; perspective:none!important; filter:none!important; opacity:1!important; isolation:auto!important; contain:none!important; will-change:auto!important; mix-blend-mode:normal!important; z-index:auto!important; }
     .megulit-native-mask { position:fixed!important; z-index:10!important; pointer-events:none!important; user-select:none!important; max-width:none!important; margin:0!important; padding:0!important; border:0!important; opacity:1!important; filter:none!important; }
     body:not(.megulit-gal-bound) .megulit-native-mask { display:none!important; }
@@ -396,7 +396,13 @@
     rows.sort((a,b)=>a.center-b.center);
     const rowOf=g=>{const c=(g.top+g.bottom)/2;let best=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i].center-c)<Math.abs(rows[best].center-c))best=i;return best;
      };
-    const band=sentence.closest('.megulit-dialogue-band')?.getBoundingClientRect();
+    /* 2026-12-18 (オルフレール: 嗤いながら / 去っていく at a row start lost their readings): the dialogue band's left edge is the
+       first glyph's left edge, so a reading wider than the row's first kanji always crossed it, and readings never shrink here
+       (minFont), so the line dropped readings until that one was gone. The band only wraps the Japanese; a reading may reach
+       past it as far as the game picture. */
+    /* cover mode: the frame lies under the text, so a reading may reach to the frame's edges instead */
+    const frame=bridge.coverFrameBounds?.(),client=!frame&&sentence.closest('.megulit-dialogue-band')&&bridge.gameArea?.(),limitLeft=frame?frame.left:client?Math.max(0,client.left):0;
+    const limitRight=frame?frame.right:client?Math.min(window.innerWidth,client.left+client.width):window.innerWidth;
     for(const node of bases){
       const first=node.firstElementChild,style=getComputedStyle(first),rect=node.getBoundingClientRect(),glyph=first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
@@ -432,7 +438,7 @@
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
-        limitLeft:band?.left??0,limitRight:band?.right??window.innerWidth,priority:node.childElementCount});
+        limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
     const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}
@@ -1053,6 +1059,8 @@
      title can carry the game's own date (CLANNAD HD 4月14日(月)). '' = not in the library: the header keeps the window title */
   bridge.galWorkTitle = title => { bridge.galWorkName = typeof title === 'string' ? title.trim() : ''; paintBoundWindow(); };
   addEventListener('megulit-language-change', paintBoundWindow);
+  const anchoredNow = () => typeof bridge.textPlaceAnchorActive === 'function' ? !!bridge.textPlaceAnchorActive() : document.body.classList.contains('megulit-anchored');
+  bridge.galAnchorOffsetReset = () => { if (anchoredNow()) bridge.applyGalPreferences({ anchorDX: 0, anchorDY: 0 }, { preview: true }); }; /* 校准当前句 / 仅校准位置 put the line back on the game's own place */
   const open = bridge.openSettings;
   bridge.openSettings = () => {
     open();
@@ -1078,6 +1086,14 @@
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖会关闭替换，台词读取继续。</small></div>
       <label><input name="galRelocateWaitMarker" type="checkbox">将原等待符移到 MeguLit 句末</label>
       <label><input name="galHideWaitMarker" type="checkbox">隐藏点击等待图标</label>
+      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card><h4>遮盖</h4>
+        <label><input name="galCoverFrame" type="checkbox">用阅读框盖住游戏对话框</label>
+        <div class="megulit-cover-looks" role="tablist" data-no-i18n><button type="button" role="tab" data-cover-look="blend"><span class="megulit-cover-thumb" data-look="blend" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="blur"><span class="megulit-cover-thumb" data-look="blur" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="panel"><span class="megulit-cover-thumb" data-look="panel" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" class="megulit-cm-link" data-cover-default hidden></button></div>
+        <select name="galCoverFrameLook" hidden tabindex="-1" aria-hidden="true"><option value=""></option><option value="blend"></option><option value="blur"></option><option value="panel"></option></select>
+        <div data-cover-params="blur" hidden><label>模糊<input name="galCoverFrameBlur" type="number" min="8" max="48" step="1"></label><label>压暗（%）<input name="galCoverFrameDim" type="number" min="0" max="80" step="1"></label></div>
+        <div data-cover-params="panel" hidden><label>底色<input name="galCoverFrameTint" type="hidden"><input type="color" data-cover-tint-picker></label><button type="button" class="megulit-cm-link" data-cover-tint-game data-no-i18n></button><label>不透明度（%）<input name="galCoverFrameAlpha" type="number" min="40" max="100" step="1"></label></div>
+        <small data-cover-frame-state role="status" data-no-i18n></small>
+      </div>
       <details><summary>局部模糊与原文字扫描范围</summary>
         <label><input type="checkbox" name="galScanAuto">扫描范围自动跟随文字框（推荐；随窗口移动、缩放和全屏自动调整，整页游戏自动扫整个画面）</label>
         <label><input type="checkbox" name="galFastMask">极速预遮（先沿用原文位置，随后识别校正）</label>
@@ -1221,6 +1237,7 @@
     const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
+     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',
      typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
@@ -1237,14 +1254,20 @@
       row.dataset.layerKey=key;row.append(label,input);group.append(row);
     }
     for(const [key] of fields)additional['english'+key[0].toLowerCase()+key.slice(1)]='galEnglish'+key;
-    additional.scanAuto='galScanAuto';{const auto=f('galScanAuto'),sync=()=>{for(const n of ['galScanX','galScanY','galScanWidth','galScanHeight'])f(n).disabled=auto.checked;
-     };auto.addEventListener('change',sync);(window.__megulitReaderIntervals?.set||setInterval)(sync,1000);}additional.relocateWaitMarker='galRelocateWaitMarker';additional.hideWaitMarker='galHideWaitMarker';
+    additional.scanAuto='galScanAuto';additional.relocateWaitMarker='galRelocateWaitMarker';additional.hideWaitMarker='galHideWaitMarker';
      const waitState=document.createElement('div');waitState.className='megulit-mask-state';waitState.setAttribute('data-gal-wait-state','');waitState.textContent='这两个开关一般不用开。只有像《素晴らしき日々》那样替换原文后，等待提示符一直在替换过的文字背景下面闪烁、影响阅读时，才推荐打开';
      f('galHideWaitMarker').closest('label').after(waitState);
     for (const [key,name] of Object.entries(additional)) {
       if (typeof defaults[key] === 'boolean') f(name).checked = preferences[key];
       else f(name).value = key==='japaneseFont'&&preferences.japaneseFontSource!=='user'&&f(name).querySelector?.('option[value="@game"]')?'@game':preferences[key];
     }
+    const scanAuto = f('galScanAuto');
+    const syncScanBounds = () => {
+      for (const name of ['galScanX','galScanY','galScanWidth','galScanHeight']) f(name).disabled = scanAuto.checked;
+    };
+    syncScanBounds();
+    scanAuto.addEventListener('input', syncScanBounds); // syncOpenForm sends input after applying a profile.
+    scanAuto.addEventListener('change', syncScanBounds);
     f('galReadTextColor').value = preferences.readTextColor || preferences.textColor;
     {const box=group.querySelector('[data-ruby-rows]');if(box){const chips=box.querySelector('.megulit-ruby-rows-chips'),slider=box.querySelector('.megulit-ruby-rows-slider'),
      out=box.querySelector('.megulit-ruby-rows-value'),hidden=f('galRubyRowOffsets'),sliderX=box.querySelector('.megulit-ruby-rows-slider[data-axis-x]'),outX=box.querySelector('.megulit-ruby-rows-value[data-axis-x]'),
@@ -1262,7 +1285,9 @@
        v[box.__pick]=Number(range.value);while(v.length&&!v[v.length-1])v.pop();field.value=v.join(',');output.textContent=range.value;field.dispatchEvent(new Event('input',
        {bubbles:true}));draw();});range.addEventListener('dblclick',()=>{range.value='0';range.dispatchEvent(new Event('input'));});};
       bind(slider,hidden,out);bind(sliderX,hiddenX,outX);
-      addEventListener('megulit-ruby-rows',()=>box.__draw?.());}
+      const drawRows = () => box.__draw?.();
+      addEventListener('megulit-ruby-rows', drawRows);
+      dialog.addEventListener('close', () => removeEventListener('megulit-ruby-rows', drawRows), {once:true});}
       /* E276 (user: rows 1, 2 and 3 all moved every row): this block runs on every menu open; each run used to add
          another set of listeners with its own row choice starting at row 1. Listeners are added once, the chosen row
          lives on the box, and draw() is refreshed per open. */
@@ -1293,7 +1318,6 @@
     /* 2026-11-21 (owner's recording, 千恋＊万花: dragging 文本框上边距 threw the text to mid-screen and 校准当前句 did not bring it back): the body class
        comes and goes between lines and while the game draws a line itself, so a drag switched the fields between the offset and the reader's own
        place halfway and wrote one into the other. The mode is the game's (placement on, anchored), stable for the whole drag. */
-    const anchoredNow = () => typeof bridge.textPlaceAnchorActive === 'function' ? !!bridge.textPlaceAnchorActive() : document.body.classList.contains('megulit-anchored');
     /* 2026-11-19 (user, 千恋＊万花: 「我校准了之后调了一下换行长度，直接再也恢复不了正确位置了」): the meaning of the two fields is
        fixed when they are filled. The menu had been opened on a line the game drew itself (box mode: the fields held x 24.63 /
        y 79.7); the next line was anchored and dragging the wrap width wrote those numbers as an offset. A change of mode while
@@ -1530,12 +1554,14 @@
     };
     dragButton.onclick = () => { const on = !document.body.classList.contains('megulit-box-dragging'); dragMode(on); if (!on) save(); };
     dragLabel(false); dialog.addEventListener('close', () => dragMode(false), { once:true });
-    bridge.galAnchorOffsetReset = () => { if (anchoredNow()) bridge.applyGalPreferences({ anchorDX: 0, anchorDY: 0 }, { preview: true }); }; /* 校准当前句 / 仅校准位置 put the line back on the game's own place */
     anchorReset.onclick = () => { if (!anchoredNow()) return; if (bridge.gameStyleCommitReady?.() === false) return; preferences = { ...current(), anchorDX: 0, anchorDY: 0 };
      if (fieldsAreOffset) { const was = syncingForm; syncingForm = true; try { f('galX').value = 0; f('galY').value = 0; for (const update of sliderOutputs) update(); } finally { syncingForm = was; } }
      committed = { ...preferences }; send({ type: 'galConfigure', settings: preferences }); bridge.saveGameProfileFromMenu?.(preferences); apply(); };
     form.addEventListener('submit', save, true);
+    const {renderPromptOffer, galPickState} = bridge;
     dialog.addEventListener('close', () => { if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}colourTouched=false;
+     if (bridge.renderPromptOffer === renderPromptOffer) delete bridge.renderPromptOffer;
+     if (bridge.galPickState === galPickState) delete bridge.galPickState;
      // Keep a hand-edited size on close (#468). Calibration and Cancel also fill these controls.
      const size=editedSizes;
      if(Object.keys(size).some(key=>size[key]!==committed[key])){

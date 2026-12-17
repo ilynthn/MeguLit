@@ -81,8 +81,13 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
+ ...yuzuMethods(profile?.engine==='yuzu'?Profiles.get(profile,'draw.yuzuGuestMethods',[]):[]),
 };}
 const withTable=t=>t?{table:t}:{};
+/* draw.yuzuGuestMethods (a Unity title on yuzu/Eden whose dialogue goes through a method of its own) -> one control-file line each,
+   "#yuzumethod <title ID>:<namespace>.<class>.<method>@<x register>" (native/megulithook/YuzuGuestText.h GuestMethodsOf) */
+const YUZU_METHOD=/^[0-9A-F]{16}:(?:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\.[A-Za-z_]\w*\.[A-Za-z_]\w*@[0-7](?:\/center)?$/;
+function yuzuMethods(v){const m=Array.isArray(v)?[...new Set(v.filter(s=>typeof s==='string'&&s.length<=200&&YUZU_METHOD.test(s)))].slice(0,8):[];return m.length?{yuzuMethods:m}:{};}
 /* draw.sourceHide (a bit per role: 1 line, 2 name, 4 choice, 8 system) -> the control file's srcHide=<n>; 0 / anything else = none, the settings as before */
 const sourceHide=v=>Number.isInteger(v)&&v>0&&v<=15?{sourceHide:v}:{};
 /* draw.engineTable (the version layer: this exe's addresses for an engine DLL that finds its functions by signature and
@@ -141,6 +146,8 @@ function krkrControlText(cfg){
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
  if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
+ /* yuzu/Eden alone reads it (YuzuGuestText.h); last, so no reader that stops at an unknown # line misses its own */
+ for(const m of cfg.yuzuMethods||[])lines.push('#yuzumethod '+m);
  return lines.join('\r\n')+'\r\n';
 }
 class KrkrTransport{
@@ -226,7 +233,8 @@ class EngineDraw{
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
   ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0
   ||(this.cfg.layerRoles||[]).length>0
-  ||(this.cfg.choiceFrames||[]).length>0);}
+  ||(this.cfg.choiceFrames||[]).length>0
+  ||(this.cfg.yuzuMethods||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
  stop(){this.closed=true;return this.transport.stop({terminal:true});}
 }

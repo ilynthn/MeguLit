@@ -39,11 +39,14 @@ public sealed class GlassLayer:IDisposable{
 
  // One panel rectangle (device pixels, relative to the overlay's client area). FX..FH is the box the read must cover
  // (the page sends the full, unscaled panel plus the room its blur needs); Blur sets how small the picture may be.
- public struct Box{public int X,Y,W,H,R,Blur,Dim,Saturate,Alpha,FX,FY,FW,FH;
+ // Every: the slowest read this box is content with, ms (0 = as fast as the panels read); the fastest box present sets the pace.
+ // Only the cover-mode frame (web/reader/modules/cover-frame.js) sets it: it stays up for the whole game; panels that leave
+ // it out read as before.
+ public struct Box{public int X,Y,W,H,R,Blur,Dim,Saturate,Alpha,FX,FY,FW,FH,Every;
   public Box(int x,int y,int w,int h):this(x,y,w,h,-1){}
   public Box(int x,int y,int w,int h,int r):this(x,y,w,h,r,18,0,100){}
   public Box(int x,int y,int w,int h,int r,int blur,int dim,int saturate):this(x,y,w,h,r,blur,dim,saturate,100,x,y,w,h){}
-  public Box(int x,int y,int w,int h,int r,int blur,int dim,int saturate,int alpha,int fx,int fy,int fw,int fh){X=x;Y=y;W=w;H=h;R=r;Blur=blur;Dim=dim;Saturate=saturate;Alpha=alpha;
+  public Box(int x,int y,int w,int h,int r,int blur,int dim,int saturate,int alpha,int fx,int fy,int fw,int fh){X=x;Y=y;W=w;H=h;R=r;Blur=blur;Dim=dim;Saturate=saturate;Alpha=alpha;Every=0;
    if(fw>=w&&fh>=h&&fw>0&&fh>0){FX=fx;FY=fy;FW=fw;FH=fh;}else{FX=x;FY=y;FW=w;FH=h;}}}
  internal volatile CaptureSchedule Scheduler;
  struct Wanted{public IntPtr Overlay;public bool Visible;public int X,Y;public List<Box> Rects;public long At;}
@@ -101,8 +104,9 @@ public sealed class GlassLayer:IDisposable{
   var schedule=Scheduler;
   if(schedule==null||schedule.Paused||schedule.Epoch<=0)return 250;
   // The area every glass panel needs (page-provided boxes already include the blur's room), on screen.
-  int l=int.MaxValue,t=int.MaxValue,r=int.MinValue,b=int.MinValue,blur=60;
-  foreach(var x in s.Rects){l=Math.Min(l,s.X+x.FX);t=Math.Min(t,s.Y+x.FY);r=Math.Max(r,s.X+x.FX+x.FW);b=Math.Max(b,s.Y+x.FY+x.FH);blur=Math.Min(blur,Math.Max(0,x.Blur));}
+  int l=int.MaxValue,t=int.MaxValue,r=int.MinValue,b=int.MinValue,blur=60,every=int.MaxValue;
+  foreach(var x in s.Rects){l=Math.Min(l,s.X+x.FX);t=Math.Min(t,s.Y+x.FY);r=Math.Max(r,s.X+x.FX+x.FW);b=Math.Max(b,s.Y+x.FY+x.FH);blur=Math.Min(blur,Math.Max(0,x.Blur));every=Math.Min(every,x.Every>0?x.Every:(int)ReadMs);}
+  Every=Math.Max(ReadMs,Math.Min(1000,every));
   int vx=GetSystemMetrics(76),vy=GetSystemMetrics(77),vr=vx+GetSystemMetrics(78),vb=vy+GetSystemMetrics(79);
   l=Math.Max(vx,l);t=Math.Max(vy,t);r=Math.Min(vr,r);b=Math.Min(vb,b);if(r-l<2||b-t<2)return 100;
   long now=Clock.ElapsedTicks;if(l!=LastL||t!=LastT){MoveAt=now;LastL=l;LastT=t;}bool moving=Ms(now-MoveAt)<300;
@@ -129,7 +133,7 @@ public sealed class GlassLayer:IDisposable{
  // A picture that stopped changing (a still scene) is checked about 10 times a second instead of 30, and about 5 times
  // once it has been still for 3 s (2026-11-19 perf: each read waits for a DWM composition, which the game shares; a still
  // picture behind a panel shows the same either way, and the first change is picked up within 0.2 s).
- double Gap(){return Math.Max(Unchanged>45?200:Unchanged>15?100:ReadMs,Cost/BusyShare);}int Unchanged;
+ double Gap(){return Math.Max(Math.Max(Every,Unchanged>45?200:Unchanged>15?100:ReadMs),Cost/BusyShare);}int Unchanged;double Every=ReadMs;
 
  bool Covers(int l,int t,int r,int b){return SrcW>0&&l>=SrcX&&t>=SrcY&&r<=SrcX+SrcW&&b<=SrcY+SrcH;}
  void Request(int l,int t,int r,int b,bool moving){

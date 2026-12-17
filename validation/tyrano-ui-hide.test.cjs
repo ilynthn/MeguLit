@@ -35,7 +35,9 @@ async function rig(cfg){
  const say=()=>page.evaluate(()=>{document.querySelector('.chara_name_area').textContent='あかね';document.querySelector('#active').textContent='ここはどこ';});
  /* the colours the choices have in the very task that inserts them: before any scan or timer of the page script */
  const choose=()=>page.evaluate(()=>{const base=document.querySelector('.tyrano_base');const out=[];['行く','残る'].forEach((t,i)=>{const b=document.createElement('div');b.className='glink_button';b.style.top=(200+i*70)+'px';b.textContent=t;base.append(b);const cs=getComputedStyle(b);out.push([cs.color,cs.webkitTextFillColor]);});return out;});
- const settle=async()=>{await page.waitForTimeout(450);await pump();};
+ /* the page script scans on its own timers (40 ms after a change, every 300 ms): wait on a timer of the page itself, queued after
+    them, so a loaded machine that runs the page late still runs its scans first (a Node-side sleep returned before them on CI) */
+ const settle=async()=>{await page.evaluate(()=>new Promise(r=>setTimeout(r,450)));await pump();};
  return {page,sent,ui,pump,extras,say,choose,settle,colour:sel=>page.evaluate(q=>getComputedStyle(document.querySelector(q)).webkitTextFillColor,sel),close:()=>page.close()};
 }
 const clear='rgba(0, 0, 0, 0)';

@@ -800,6 +800,8 @@
    fy:Math.round(ft*scale),fw:Math.round((fr-fl)*scale),fh:Math.round((fb-ft)*scale),alpha:Math.round((Number.isFinite(op)?op:1)*100),radius:Math.round((parseFloat(getComputedStyle(p).borderTopLeftRadius)||0)*scale),
    blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
+  /* 2026-12-18 the cover-mode frame (cover-frame.js) reads the game under it through the same one read per frame */
+  if(document.body.classList.contains('megulit-ui-translation'))for(const r of b.coverFrameGlass?.()||[])if(rects.length<16)rects.push(r);
   const radius=rects[0]?.radius||0,key=JSON.stringify(rects);
   if(!glassLive&&active)glassLive=list.filter(p=>!p.classList.contains('mg-cap-s')).map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
   if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
@@ -807,7 +809,7 @@
  };
  // The latest picture from the bridge: x/y/w/h in device px relative to the overlay's client area (= this page).
  let glassArea=null,glassUrl='';
- b.glassFrame=m=>{if(!m||m.clear||!m.image){glassArea=null;glassUrl='';}else{glassArea=m;glassUrl='url("data:image/jpeg;base64,'+m.image+'")';}const list=glassPanels().map(l=>l.parentElement);
+ b.glassFrame=m=>{if(!m||m.clear||!m.image){glassArea=null;glassUrl='';}else{glassArea=m;glassUrl='url("data:image/jpeg;base64,'+m.image+'")';}b.coverFramePicture?.(glassArea,glassUrl);const list=glassPanels().map(l=>l.parentElement);
   placeGlass(list);if(glassArea){const scale=Number(devicePixelRatio)||1;for(const panel of list){const r=panel.getBoundingClientRect();if(panel.hasAttribute('data-glass-pending')&&r.left*scale>=glassArea.x&&r.top*scale>=glassArea.y&&r.right*scale<=glassArea.x+glassArea.w&&r.bottom*scale<=glassArea.y+glassArea.h)requestAnimationFrame(()=>requestAnimationFrame(()=>revealLookupGlass(panel)));
   }}};
  // Lines the picture up with the screen behind each glass panel. The layer sits 40 px outside the panel's unscaled box

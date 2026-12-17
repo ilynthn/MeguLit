@@ -11,10 +11,12 @@ function layouts(){
  const index=new Map();
  const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
  for(const game of seed.games){
-  const p=game.ext?.yuzuPlacement;
-  if(game.engine!=='yuzu'||!p||!/^[A-F0-9]{16}$/.test(p.title)||!tuple(p.canvas,2)||!p.canvas.every(n=>n>0)||
-     ![p.text,p.name,p.choice].every(a=>tuple(a,4)&&a[2]>0&&a[3]>0)||!Number.isFinite(p.choiceOffset)||
-     typeof p.choiceSource!=='string'||!p.choiceSource)continue;
+  const p=game.ext?.yuzuPlacement,box=a=>tuple(a,4)&&a[2]>0&&a[3]>0;
+  if(game.engine!=='yuzu'||!p||!/^[A-F0-9]{16}$/.test(p.title)||!tuple(p.canvas,2)||!p.canvas.every(n=>n>0)||!box(p.text))continue;
+  /* lines: a method the game's diff names (draw.yuzuGuestMethods) draws each line from its own start, its rows broken by the
+     line's own \n (薄桜鬼異聞 ベレジンスキーの魔女): text = the dialogue box's first cell, center = a centred line's middle */
+  if(p.lines===true){if(p.center!==undefined&&!box(p.center))continue;}
+  else if(![p.name,p.choice].every(box)||!Number.isFinite(p.choiceOffset)||typeof p.choiceSource!=='string'||!p.choiceSource)continue;
   index.set(p.title,p);
  }
  indexes.set(seed,index);
@@ -23,11 +25,12 @@ function layouts(){
 const NAME=91000001,CHOICE=NAME+1;
 function options(title){
  if(!layouts().has(title))return [];
+ const lines=layouts().get(title).lines===true;
  const byTitle=key=>({
   read:d=>Array.isArray(d[key])&&d[key].includes(title),
   write:(on,d)=>({[key]:on?[...new Set([...(d[key]||[]),title])]: (d[key]||[]).filter(t=>t!==title)})
  });
- return [['text',byTitle('yuzuTextTitles')],['name',byTitle('yuzuNameTitles')],['choice',byTitle('yuzuChoiceTitles')]];
+ return lines?[['text',byTitle('yuzuTextTitles')]]:[['text',byTitle('yuzuTextTitles')],['name',byTitle('yuzuNameTitles')],['choice',byTitle('yuzuChoiceTitles')]];
 }
 function settings(h){
  const d=h.profile?.draw;
@@ -46,7 +49,7 @@ function bridgeSettings(h){
  const yuzuTitles=settings(h);
  if(!yuzuTitles)return;
  const sources={};
- for(const [title,roles] of Object.entries(yuzuTitles))if(roles.includes('o'))sources[title]=layouts().get(title).choiceSource;
+ for(const [title,roles] of Object.entries(yuzuTitles))if(roles.includes('o')&&layouts().get(title).choiceSource)sources[title]=layouts().get(title).choiceSource;
  return Object.keys(sources).length?{yuzuTitles,yuzuChoiceSources:sources}:{yuzuTitles};
 }
 function sync(h){
@@ -55,15 +58,40 @@ function sync(h){
  h.guestSettings=key;
  if(h.process)h.send({type:'profile',...h.bridgeProfile()});
 }
+/* the client and the emulator's render child in it: [w, h, left, top, width, height] -> the canvas origin and scale */
+function viewOf(view,canvas){
+ if(!Array.isArray(view)||view.length!==6||!view.every(Number.isInteger))return;
+ const [w,h,left,top,width,height]=view;
+ if(w<320||h<180||w>16384||h>16384||left<0||top<0||width<w*.75||height<h*.75||left+width>w||top+height>h)return;
+ const [cw,ch]=canvas,scale=Math.min(width/cw,height/ch);
+ return {w,h,scale,ox:left+(width-cw*scale)/2,oy:top+(height-ch*scale)/2};
+}
+/* a line of a lines table: the blanked string as the game got it (its markup is the source's: core/source-ruby.cjs), one cell per
+   character on the rows its \n breaks; a centred line's rows are centred on table.center */
+function lineLayout(m){
+ const table=layouts().get(m.title);
+ if(table?.lines!==true||typeof m.text!=='string'||m.text.length>600||(m.center===true&&!table.center))return;
+ const v=viewOf(m.view,table.canvas);
+ if(!v)return;
+ const rows=require('./source-ruby.cjs').extractSourceRuby(m.text,false,true).text.split('\n').map(r=>[...r]);
+ if(rows.length>4||rows.some(r=>r.length>40)||!rows.some(r=>r.join('').trim()))return;
+ const center=m.center===true,[x,y,cell,step]=center?table.center:table.text,[cw,ch]=table.canvas,rects=[];
+ for(let i=0;i<rows.length;i++)for(let j=0;j<rows[i].length;j++){
+  const u=center?x-cell*rows[i].length/2+j*cell:x+j*cell,t=center?y-step*rows.length/2+(step-cell)/2+i*step:y+i*step;
+  if(u<0||t<0||u+cell>cw||t+cell>ch)return;
+  rects.push([v.ox+u*v.scale,v.oy+t*v.scale,cell*v.scale,cell*v.scale].map(Math.round));
+ }
+ return {text:rows.map(r=>r.join('')).join(''),rects,sw:v.w,sh:v.h};
+}
 function measure(m){
  const table=layouts().get(m.title),name=m.role==='n',choice=m.role==='o';
- if(!table||(!name&&!choice&&m.role!=='t')||!Array.isArray(m.view)||m.view.length!==6||!m.view.every(Number.isInteger))return;
- const [w,h,left,top,width,height]=m.view;
- if(w<320||h<180||w>16384||h>16384||left<0||top<0||width<w*.75||height<h*.75||left+width>w||top+height>h)return;
+ if(!table||table.lines===true||(!name&&!choice&&m.role!=='t'))return;
+ const view=viewOf(m.view,table.canvas);
+ if(!view)return;
  const {x,y,rows,text}=m;
  if(!Number.isInteger(x)||!Number.isInteger(y)||!Array.isArray(rows)||rows.length!==3||!rows.every(n=>Number.isInteger(n)&&n>=0&&n<=24)||
     !rows[0]||(!rows[1]&&rows[2])||(name&&(rows[1]||rows[0]>6))||typeof text!=='string'||[...text].length!==rows[0]+rows[1]+rows[2])return;
- const [cw,ch]=table.canvas,scale=Math.min(width/cw,height/ch),ox=left+(width-cw*scale)/2,oy=top+(height-ch*scale)/2;
+ const [cw,ch]=table.canvas,{scale,ox,oy}=view;
  const [dx,dy,cell,step]=choice?table.choice:name?table.name:table.text,rects=[];
  let startX=x+dx,startY=y+dy,size=cell;
  if(choice){
@@ -79,7 +107,7 @@ function measure(m){
   if(u<0||v<0||u+size>cw||v+size>ch)return;
   rects.push([ox+u*scale,oy+v*scale,size*scale,size*scale].map(Math.round));
  }
- return {rects,sw:w,sh:h};
+ return {rects,sw:view.w,sh:view.h};
 }
 // The log is a different game surface. Retain the confirmed dialogue only
 // until the game explicitly clears it, including while the log is on top.
@@ -178,6 +206,15 @@ function receive(h,m){
    show(h,{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects:[],hidden:false,restored:true});
   return;
  }
+ if(m.line===true){
+  const layout=m.role==='t'&&lineLayout(m);
+  if(!layout||!settings(h)?.[m.title]?.includes('t'))return;
+  if(page&&page.title!==m.title)reset(h);
+  const current=h.guestPage??={title:m.title,hidden:false};
+  current.t={type:'hookCharRects',engine:'yuzu',role:'line',text:layout.text,rects:layout.rects,sw:layout.sw,sh:layout.sh,hidden:true,currentOnly:true};
+  if(!current.hidden)show(h,current.t);
+  return;
+ }
  const layout=measure(m);
  if(!layout||!settings(h)?.[m.title]?.includes(m.role))return;
  if(page&&page.title!==m.title)reset(h);
@@ -196,4 +233,4 @@ function receive(h,m){
   :{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects,sw,sh,hidden:true,currentOnly:true};
  if(!current.hidden)show(h,item);
 }
-module.exports={options,settings,bridgeSettings,sync,measure,receive,reset};
+module.exports={options,settings,bridgeSettings,sync,measure,lineLayout,receive,reset};

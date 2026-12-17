@@ -1,5 +1,24 @@
 # 性能基线与基准
 
+## Windows 发版前复测
+
+使用同一台机器、同一份独立测试包和运行时，分别构建改动前后的宿主。测试包根目录需有 MeguLit.exe、WebView2Loader.dll、native、runtime、core、services、web、setup 和 The Seed。不要指向日常安装或游戏目录。脚本会在隔离桌面内使用临时副本和新数据库，不复制个人设置、游戏或存档，运行时的分词与词典目录通过只读用途的链接复用。测试时关闭 Anki 自动启动、全局快捷键、在线中转和剧本预热。输出文件放在工作树外
+
+```powershell
+node tools/bench/release.cjs --build $testBuild --scenario routes --json "$out/routes.json"
+node tools/bench/release.cjs --build $testBuild --scenario lines  --json "$out/lines.json"
+node tools/bench/release.cjs --build $testBuild --scenario skip   --json "$out/skip.json"
+node tools/bench/release.cjs --build $testBuild --scenario menu   --json "$out/menu.json"
+```
+
+- 每次新建进程、WebView2 配置和 100 部作品的合成库，含 400 次阅读、2,000 条对话、500 个词和 800 次查询。冷启动从创建宿主前开始，到首页发出 ready、库按钮可用且经过两帧，包含连接调试端口耗时。保留操作系统文件缓存
+- routes 循环 18 次。依次点击库、左栏作品和首页，等目标内容连续两帧存在。详情要求作品 ID 对上、标题与统计已挂载。记录第一次、中位数和 P95
+- lines 用默认逐字显示回放 1,000 句。skip 发送按住 Ctrl 时的 readerInput 消息，连续快翻 3,000 句。两组分开比较，默认速度为每秒 35 字，不能拿快翻耗时替代默认首字耗时
+- 换句从阅读层 galStatus 收到本句开始，检查本句序号、首字、逐字隐藏标记和实际可见性。同一个可见首字跨过一次动画帧才计时，再送下一句。帧边界是浏览器绘制机会的近似值，不能测到屏幕扫描输出
+- 无游戏回放在下一帧按 galHitRegions 的序号模拟 regionShown 确认，保留原有消息转发。时间不含游戏钩子、原生传输和真实窗口区域应用。menu 通过与 Alt+T 相同的入口开关 80 次。真实游戏需另测
+- reader_health 就绪 3 秒后开始取 5 秒空闲样本。每组按进度取样，结束时静置 750 毫秒再次采样，最后单独报告一次 GC 后的页面对象数。可用 `--count` 改次数，未跑满检查 completed，不能与完整组等同
+- 按宿主 PID 和父子关系合计工作集、私有提交量、句柄和整机 CPU 百分比。工作集可能重复计算共享页，CPU 用相邻快照均存在且创建时间一致的进程算差值，短命进程可能漏计。children 每行是进程名、工作集 MiB、私有 MiB。JS 堆和节点数仅代表被测页面。使用相同 CPU 亲和性和相近负载，单组测试上限 120 秒
+
 用户能感觉到的热路径，用 `tools/bench/run.cjs` 测。每个提速 PR 用同一套基准报前后数据；改了热路径的 PR 也应跑一下相关的几项。
 
 ## 怎么跑

@@ -110,7 +110,7 @@ class LocalLearning{
   let stderr='',ready=false;child.stdin.on('error',()=>{});child.stderr.on('data',d=>{stderr=(stderr+d.toString()).slice(-6000);});
   const log=text=>{try{fs.appendFileSync(path.join(require('./layout.cjs').logs,'reading-worker.log'),'\n===== '+new Date().toISOString()+'\n'+text+'\n');}catch{}};
   this.starting=new Promise((resolve,reject)=>{
-   const fail=error=>{if(this.worker===child)this.worker=null;const last=stderr.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).at(-1)||(error?.message||'');if(stderr||error)log((error?.message||'exit')+'\n'+stderr);
+   const fail=error=>{if(this.worker===child)this.worker=null;this.inFlight?.delete(child);const last=stderr.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).at(-1)||(error?.message||'');if(stderr||error)log((error?.message||'exit')+'\n'+stderr);
     for(const [id,p] of this.pending){if(p.child&&p.child!==child)continue;clearTimeout(p.timer);this.pending.delete(id);p.reject(this.workerError(Error(last)));}if(!ready)reject(Error(last||'worker exited'));};
    child.on('error',fail);child.on('exit',code=>fail(code?Error('exit code '+code):null));
    createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){ready=true;this.runtimeInfo=m;this.onStatus({learningMessage:'实际运行：'+m.dictionary+' '+m.dictionaryVersion+' / SudachiPy '+m.engineVersion+' ＋本机 JMdict'});resolve();return;}this.answer(m);});
@@ -122,16 +122,17 @@ class LocalLearning{
  /* 2026-12-08 (perf, docs/perf-baseline.md): helper tokenizer processes for bulk work. A novel chapter sends eight paragraphs at
     once (services/novel/annotate.cjs); when four or more wait on the worker a helper starts (at most two, a quarter of the CPU
     cores, and only with 1.5 GB of memory free: each SudachiDict Full process takes about 170 MB) and shares the queue; a helper
-    idle for a minute ends. The reader's one line at a time never starts one. A helper that ends hands its requests back to the
+    idle for a minute ends. Only explicit batches can start helpers: skipping reader lines can also queue several requests.
+    A helper that ends hands its requests back to the
     worker. Every process gives the same tokens for the same text. */
  poolLimit(){const os=require('node:os');return os.freemem()<1.5*1024**3?0:Math.min(2,Math.floor((os.availableParallelism?.()||os.cpus().length)/4));}
- route(){
+ route(batch){
   this.helpers??=[];this.inFlight??=new Map();const busy=c=>this.inFlight.get(c)||0;
-  if(busy(this.worker)>=4&&this.helpers.length<this.poolLimit())this.startHelper();
+  if(batch&&busy(this.worker)>=4&&this.helpers.length<this.poolLimit())this.startHelper();
   let best=this.worker;for(const h of this.helpers)if(h.ready&&busy(h.child)<busy(best))best=h.child;return best;
  }
  sent(child){this.inFlight??=new Map();this.inFlight.set(child,(this.inFlight.get(child)||0)+1);const h=this.helpers?.find(x=>x.child===child);if(h)clearTimeout(h.idle);}
- settled(child){const n=Math.max(0,(this.inFlight?.get(child)||1)-1);this.inFlight?.set(child,n);const h=this.helpers?.find(x=>x.child===child);
+ settled(child){const n=Math.max(0,(this.inFlight?.get(child)||1)-1);if(n)this.inFlight.set(child,n);else this.inFlight?.delete(child);const h=this.helpers?.find(x=>x.child===child);
   if(h&&!n)this.idleHelper(h);}
  /* A short batch may finish before Python reports ready. Even a helper that never took a request must retire. */
  idleHelper(h){
@@ -143,10 +144,10 @@ class LocalLearning{
  spawnTokenizer(){return spawn(this.python(),[path.join(__dirname,'reading-worker.py')],{windowsHide:true,cwd:__dirname,env:{...process.env,MEGULIT_READING_RUNTIME:this.runtimeFolder()},stdio:['pipe','pipe','ignore']});}
  startHelper(){
   const child=this.spawnTokenizer();
-  const h={child,ready:false,idle:null};this.helpers.push(h);child.stdin.on('error',()=>{});
-  const end=()=>{if(!this.helpers.includes(h))return;this.helpers=this.helpers.filter(x=>x!==h);clearTimeout(h.idle);this.inFlight.delete(child);
-   for(const [id,p] of this.pending)if(p.child===child){if(this.worker&&!this.closed){p.child=this.worker;this.sent(this.worker);this.worker.stdin.write(JSON.stringify({id,text:p.text})+'\n');}else{clearTimeout(p.timer);this.pending.delete(id);p.reject(Error('本地辞书已关闭'));}}};
-  child.on('error',end);child.on('exit',end);
+  const h={child,ready:false,idle:null};this.helpers.push(h);
+  h.end=()=>{if(!this.helpers.includes(h))return;this.helpers=this.helpers.filter(x=>x!==h);clearTimeout(h.idle);this.inFlight.delete(child);
+   for(const [id,p] of this.pending)if(p.child===child){if(this.worker&&!this.closed){p.child=this.worker;this.writeRaw(id,p);}else{clearTimeout(p.timer);this.pending.delete(id);p.reject(Error('本地辞书已关闭'));}}};
+  child.stdin.on('error',h.end);child.on('error',h.end);child.on('exit',h.end);
   createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){h.ready=!this.closed;if(h.ready)this.idleHelper(h);return;}this.answer(m);});
  }
  /* 2026-11-21 (user group: 「黒
@@ -170,13 +171,22 @@ class LocalLearning{
  }
  /* names: read the running game's character names (the reader); other pages (daily news, examples, grammar counts)
     read the text without them. */
- async tokenize(text,{names=false}={}){
+ async tokenize(text,{names=false,batch=false}={}){
   /* the game's own readings (core/game-reading.cjs) apply to the reader page only, like names; they can grow while the game
      runs, so the ones found in this text are part of the cache key */
   const found=()=>names&&typeof this.gameReadings==='function'?readingsIn(text,this.gameReadings(text)||{}):[],keyOf=list=>(names?'names\u0000':'')+(list.length?JSON.stringify(list)+'\u0000':'')+text;
   const key=keyOf(found());
-  if(this.cache.has(key))return this.cache.get(key);await this.ready();
-  const tokens=await this.raw(text);
+  if(this.cache.has(key))return this.cache.get(key);
+  // The reader and another consumer can ask for the same line before the first reply.
+  // Keep that promise in the same bounded cache. A failed or re-keyed job can't mask a retry.
+  const job=this.tokenizeLine(text,names,batch,found,keyOf);
+  this.keepTokens(key,job);
+  try{return await job;}finally{if(this.cache.get(key)===job)this.cache.delete(key);}
+ }
+ keepTokens(key,value){this.cache.set(key,value);if(this.cache.size>200)this.cache.delete(this.cache.keys().next().value);}
+ async tokenizeLine(text,names,batch,found,keyOf){
+  await this.ready();
+  const tokens=await this.raw(text,{batch});
   /* 2026-11-23 (user: the speech button said わたくし and ぶん where furigana showed わたし and ふん): furigana, the speech
      button, lookup and cards all read these tokens, so the contextual readings (私 わたし, 10分 じゅっぷん) are settled here
      once instead of in the reader page only. Numbers first: JMdict would otherwise join the counter with what follows
@@ -186,10 +196,23 @@ class LocalLearning{
      readings, and the result is kept under the key of the readings it was made with */
   const game=found();
   const own=names?unknownNames(this.withNames(gameTokens(plain,game))):plain;
-  const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(this.dictionaryWords(numberTokens(own))))));this.cache.set(keyOf(game),corrected);if(this.cache.size>200)this.cache.delete(this.cache.keys().next().value);return corrected;
+  const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(this.dictionaryWords(numberTokens(own))))));this.keepTokens(keyOf(game),corrected);return corrected;
  }
  /* SudachiDict tokens for a text as the worker gives them. */
- raw(text){return new Promise((resolve,reject)=>{const id=++this.serial,child=this.route(),timer=setTimeout(()=>{const p=this.pending.get(id);this.pending.delete(id);if(p?.child)this.settled(p.child);reject(Error('本地分词等待超时，请检查 Full 组件状态'));},45000);this.pending.set(id,{resolve,reject,timer,text,child});this.sent(child);child.stdin.write(JSON.stringify({id,text})+'\n');});}
+ raw(text,{batch=false}={}){return new Promise((resolve,reject)=>{
+  const id=++this.serial,child=this.route(batch);
+  const timer=setTimeout(()=>this.answer({id,error:'本地分词等待超时，请检查 Full 组件状态'}),45000);
+  const p={resolve,reject,timer,text,child};this.pending.set(id,p);this.writeRaw(id,p);
+ });}
+ writeRaw(id,{child,text}){
+  this.sent(child);
+  const written=error=>{
+   if(!error||this.pending.get(id)?.child!==child)return;
+   const helper=this.helpers.find(h=>h.child===child);
+   if(helper)helper.end();else this.answer({id,error:error.message||String(error)});
+  };
+  try{child.stdin.write(JSON.stringify({id,text})+'\n',written);}catch(error){written(error);}
+ }
  /* A noun-like suffix with no word before it, or a prefix with none after it, is the word itself (user, 2026-11-23):
     SudachiDict read そのうち上の二人 with 上 as the suffix ジョウ (理論上), いとしき人 with 人 as ニン (三人) and ばか者 with 者
     as シャ. A kana word, a mark or the line edge is no word to attach to, so the kanji takes the reading SudachiDict gives
@@ -502,7 +525,7 @@ class LocalLearning{
   }
   return group?make(group):null;
  }
- stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();for(const h of this.helpers||[]){clearTimeout(h.idle);try{h.child.stdin.end();}catch{}}this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();}
+ stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();for(const h of this.helpers||[]){clearTimeout(h.idle);try{h.child.stdin.end();}catch{}}this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();this.inFlight?.clear();}
 }
 /* {reading, parts} for a token from the JmdictFurigana map, or null (see withRuby) */
 function rubyParts(map,t){
