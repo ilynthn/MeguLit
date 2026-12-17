@@ -65,6 +65,33 @@ function standIn(L,{primary=false,delay=5}={}){const child=new EventEmitter(),st
  child.stdin={write(line){const m=JSON.parse(line);setTimeout(()=>{child.answered++;const reply={id:m.id,tokens:[...m.text].map((c,i)=>({surface:c,start:i,end:i+1,by:'same'}))};if(primary){if(L.answer)L.answer(reply);else{const p=L.pending.get(m.id);if(p){clearTimeout(p.timer);L.pending.delete(m.id);p.resolve(reply.tokens);}}}else stdout.write(JSON.stringify(reply)+'\n');},delay);},end(){child.emit('exit',0);},on(){}};
  if(!primary)setTimeout(()=>stdout.write(JSON.stringify({type:'ready'})+'\n'),1);return child;}
 
+test('短批量在辅助分词进程就绪前结束，空闲一分钟回收，下一句仍可分词',async t=>{
+ const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
+ t.mock.timers.enable({apis:['setTimeout']});
+ L.worker=standIn(L,{primary:true,delay:1});L.poolLimit=()=>2;
+ const helpers=[];
+ L.spawnTokenizer=()=>{
+  const child=standIn(L);helpers.push(child);
+  // The primary has already received the short batch. The OS reports exit after stdin closes.
+  child.stdin.end=()=>{child.ended=true;setTimeout(()=>child.emit('exit',0),10);};
+  return child;
+ };
+ const read=async texts=>{
+  const pending=Promise.all(texts.map(text=>L.raw(text)));
+  t.mock.timers.tick(5);
+  assert.deepEqual((await pending).map(tokens=>tokens.map(token=>token.surface).join('')),texts);
+ };
+ await read(Array.from({length:8},(_,i)=>'短い段落'+i));
+ assert.equal(helpers.length,2);
+ assert.ok(helpers.every(child=>child.answered===0));
+ t.mock.timers.tick(60000);
+ assert.equal(helpers.filter(child=>!child.ended).length,0,'unused tokenizer processes still running');
+ await read(['明日','学校']);
+ assert.ok(helpers.every(child=>child.answered===0),'no work sent after closing stdin');
+ t.mock.timers.tick(10);
+ assert.equal(L.helpers.length,0);
+});
+
 test('helper tokenizers start only for a queue, answer the same tokens, and hand a dying helper\'s requests to the worker',async t=>{
  const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
  L.worker=standIn(L,{primary:true,delay:20});L.starting=Promise.resolve();L.poolLimit=()=>2;const helpers=[];L.spawnTokenizer=()=>{const c=standIn(L,{delay:20});helpers.push(c);return c;};
