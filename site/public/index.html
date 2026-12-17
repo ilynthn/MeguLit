@@ -54,9 +54,8 @@ document.documentElement.classList.add('js');try{var t=localStorage.getItem('meg
    <img src="/assets/img/logo-360.webp" width="360" height="139" alt="MeguLit">
   </a>
   <nav class="nav" aria-label="主导航" data-i-attr="aria-label:nav.label">
-   <a href="#features" data-i="nav.features">功能</a>
+   <a href="#journey" data-i="nav.features">功能</a>
    <a href="#download" data-i="nav.download">下载</a>
-   <a href="#start" data-i="nav.start">上手</a>
    <a href="#faq" data-i="nav.faq">常见问题</a>
    <a href="/changelog.html" data-i="nav.changelog">更新日志</a>
    <a href="https://qm.qq.com/q/C95LXYb5Sg" class="js-qq-open" data-i="nav.feedback">问题反馈</a>
@@ -115,135 +114,89 @@ document.documentElement.classList.add('js');try{var t=localStorage.getItem('meg
  </div>
 </section>
 
-<div class="ticker" aria-hidden="true">
- <div class="tk tk-a"><div class="tk-track js-tk-a"></div></div>
- <div class="tk tk-b"><div class="tk-track js-tk-b"></div></div>
-</div>
-
-
-<section class="statement" aria-label="MeguLit">
- <div class="wrap">
-  <p class="reveal-words" data-i="st.text">想看原版剧情，却总卡在生词上？MeguLit 把注音、查词、做卡片和复习都搬进了游戏里。你只管往下读，读过的词它会帮你记着。</p>
- </div>
-</section>
-
-<section class="sec chapters" id="features" aria-labelledby="ch-title">
- <div class="wrap">
-  <h2 id="ch-title" class="h2" data-i="ch.title">一边玩，一边学</h2>
-  <p class="sec-lede" data-i="ch.lede">下面全是实机录屏，不是效果图</p>
-  <div class="feat">
-   <div class="feat-tabs" role="tablist" aria-label="功能" data-i-attr="aria-label:nav.features">
-    <button type="button" role="tab" class="ft" id="ft-0" aria-controls="fp-0" aria-selected="true" tabindex="0" data-k="0">
-     <span class="ft-head"><span class="ft-n">I</span><span class="ft-k" lang="ja">埋め込み</span></span>
-     <span class="ft-t" data-i="ch1.t">字幕长在原版游戏里</span>
-     <span class="ft-d"><span data-i="ch1.d">开了内嵌替换，日文原文和译文会直接写进游戏自己的对话框：注音在上，译文在下，用的还是游戏原本的字体和排版。不用在两个窗口之间来回看</span></span>
-     <span class="ft-bar" aria-hidden="true"><i></i></span>
-    </button>
-    <button type="button" role="tab" class="ft" id="ft-1" aria-controls="fp-1" aria-selected="false" tabindex="-1" data-k="1">
-     <span class="ft-head"><span class="ft-n">II</span><span class="ft-k" lang="ja">読む</span></span>
-     <span class="ft-t" data-i="ch2.t">在游戏里点一下，就懂了</span>
-     <span class="ft-d"><span data-i="ch2.d">点一个词，读音和意思马上出来；拖选一段，就能查短语或整句。读音优先用游戏自己标的注音。点阅读层不会让剧情往下走，想弄明白语法，还能让 AI 讲给你听</span></span>
-     <span class="ft-bar" aria-hidden="true"><i></i></span>
-    </button>
-    <button type="button" role="tab" class="ft" id="ft-2" aria-controls="fp-2" aria-selected="false" tabindex="-1" data-k="2">
-     <span class="ft-head"><span class="ft-n">III</span><span class="ft-k" lang="ja">単語帳</span></span>
-     <span class="ft-t" data-i="ch3.t">一键 Anki</span>
-     <span class="ft-d"><span data-i="ch3.d">查过的词一键做成 Anki 卡片，游戏截图、例句和原声配音都会带上；没配音的旁白，就用本地语音读出来</span></span>
-     <span class="ft-bar" aria-hidden="true"><i></i></span>
-    </button>
-    <button type="button" role="tab" class="ft" id="ft-3" aria-controls="fp-3" aria-selected="false" tabindex="-1" data-k="3">
-     <span class="ft-head"><span class="ft-n">IV</span><span class="ft-k" lang="ja">復習</span></span>
-     <span class="ft-t" data-i="ch4.t">翻过来，是那一幕的画面</span>
-     <span class="ft-d"><span data-i="ch4.d">在 MeguLit 里就能复习，卡片和复习进度都是 Anki 自己的，评分也会同步回去。翻到卡片背面，就是你当时读到这句台词的游戏画面</span></span>
-     <span class="ft-bar" aria-hidden="true"><i></i></span>
-    </button>
-    <button type="button" role="tab" class="ft" id="ft-4" aria-controls="fp-4" aria-selected="false" tabindex="-1" data-k="4">
-     <span class="ft-head"><span class="ft-n">V</span><span class="ft-k" lang="ja">五十音</span></span>
-     <span class="ft-t" data-i="ch5.t">零基础，从五十音开始</span>
-     <span class="ft-d"><span data-i="ch5.d">一共 25 课，有笔顺动画、字源和例词，例句就来自你玩过的游戏。每学完一课，还能用三个假名小游戏练熟，难度分四档</span></span>
-     <span class="ft-bar" aria-hidden="true"><i></i></span>
-    </button>
-    <button type="button" role="tab" class="ft" id="ft-5" aria-controls="fp-5" aria-selected="false" tabindex="-1" data-k="5">
-     <span class="ft-head"><span class="ft-n">VI</span><span class="ft-k" lang="ja">記録</span></span>
-     <span class="ft-t" data-i="ch6.t">读了多少，一眼看到</span>
-     <span class="ft-d"><span data-i="ch6.d">读了多少字、读了多久、查过几次词，还有阅读日历和你常在什么时段读，全都记着。读过的每句原文和译文都按场次存好，想找哪句搜一下就有</span></span>
-     <span class="ft-bar" aria-hidden="true"><i></i></span>
-    </button>
-   </div>
-   <div class="feat-stage">
-    <figure class="feat-item on" id="fp-0" role="tabpanel" aria-labelledby="ft-0" data-k="0"><video class="clip" muted playsinline preload="none" data-poster="/assets/clips/embed.webp" data-src="/assets/clips/embed.mp4" width="960" height="540" aria-hidden="true"></video></figure>
-    <figure class="feat-item" id="fp-1" role="tabpanel" aria-labelledby="ft-1" data-k="1"><video class="clip" muted playsinline preload="none" data-poster="/assets/clips/lookup.webp" data-src="/assets/clips/lookup.mp4" width="960" height="540" aria-hidden="true"></video></figure>
-    <figure class="feat-item" id="fp-2" role="tabpanel" aria-labelledby="ft-2" data-k="2"><video class="clip" muted playsinline preload="none" data-poster="/assets/clips/anki.webp" data-src="/assets/clips/anki.mp4" width="960" height="540" aria-hidden="true"></video></figure>
-    <figure class="feat-item" id="fp-3" role="tabpanel" aria-labelledby="ft-3" data-k="3"><video class="clip" muted playsinline preload="none" data-poster="/assets/clips/review.webp" data-src="/assets/clips/review.mp4" width="960" height="540" aria-hidden="true"></video></figure>
-    <figure class="feat-item" id="fp-4" role="tabpanel" aria-labelledby="ft-4" data-k="4"><video class="clip" muted playsinline preload="none" data-poster="/assets/clips/kana.webp" data-src="/assets/clips/kana.mp4" width="960" height="540" aria-hidden="true"></video></figure>
-    <figure class="feat-item duo" id="fp-5" role="tabpanel" aria-labelledby="ft-5" data-k="5"><video class="clip" muted playsinline preload="none" data-poster="/assets/clips/stats.webp" data-src="/assets/clips/stats.mp4" width="960" height="540" aria-hidden="true"></video><video class="clip clip-2" muted playsinline preload="none" data-poster="/assets/clips/history.webp" data-src="/assets/clips/history.mp4" width="960" height="540" aria-hidden="true"></video></figure>
-   </div>
+<section class="journey" id="journey" aria-labelledby="jr-title">
+ <nav class="jr-bar" aria-label="下载、管理、学习" data-i-attr="aria-label:jr.bar">
+  <div class="wrap jr-bar-in">
+   <a href="#jr-0" data-ch="get" data-i="jr.ch.get">下载</a>
+   <a href="#jr-1" data-ch="keep" data-i="jr.ch.keep">管理</a>
+   <a href="#jr-2" data-ch="learn" data-i="jr.ch.learn">学习</a>
+   <i class="jr-line" aria-hidden="true"></i>
   </div>
- </div>
-</section>
-
-<section class="sec try" id="try" data-kanji="体験" aria-labelledby="try-title">
+ </nav>
  <div class="wrap">
-  <h2 id="try-title" class="h2" data-i="try.title">先上手玩一下</h2>
-  <p class="sec-lede" data-i="try.lede">不用下载，下面这三样就是 MeguLit 平时帮你做的事</p>
-  <div class="try-reader">
-   <p class="try-k"><span>01</span><span data-i="try.k1">点读 + 一键制卡</span></p>
-   <div class="tr-reader">
-    <div class="tr-scene">
-     <img src="/assets/img/game-scene-1280.webp" srcset="/assets/img/game-scene-720.webp 720w, /assets/img/game-scene-1280.webp 1280w" sizes="(max-width: 60rem) 100vw, 60rem" width="1280" height="720" alt="" loading="lazy">
-     <div class="tr-box"><p class="tr-line" lang="ja"></p><p class="tr-trans"></p></div>
-     <div class="tr-card" hidden></div>
-    </div>
-   </div>
-   <div class="tr-bar"><p class="tr-hint"></p><button type="button" class="tr-next"></button><div class="tr-deck"><span class="tr-stack" aria-hidden="true"></span><span class="tr-deck-n"></span></div></div>
-  </div>
-  <div class="try-grid">
-   <div class="try-ba">
-    <p class="try-k"><span>02</span><span data-i="try.k2">游戏原样 ↔ 开着 MeguLit</span></p>
-    <div class="ba">
-     <img src="/assets/img/game-scene-1280.webp" srcset="/assets/img/game-scene-720.webp 720w, /assets/img/game-scene-1280.webp 1280w" sizes="(max-width: 60rem) 100vw, 30rem" width="1280" height="720" alt="" loading="lazy">
-     <div class="ba-layer ba-before"><span class="ba-tag"></span><div class="ba-box"><p class="ba-text" lang="ja">今なお、それは降り続け、僕の体を白く覆っていく。</p></div></div>
-     <div class="ba-layer ba-after"><span class="ba-tag"></span><div class="ba-box"><p class="ba-text" lang="ja"></p><p class="ba-tr"></p></div></div>
-     <div class="ba-handle" aria-hidden="true"><i></i></div>
-     <input class="ba-range" type="range" min="0" max="100" value="50">
-    </div>
-   </div>
-   <div class="try-kq">
-    <p class="try-k"><span>03</span><span data-i="try.k3">三秒五十音</span></p>
-    <div class="kq">
-     <div class="kq-bar"><i></i></div>
-     <p class="kq-info"></p>
-     <div class="kq-kana" lang="ja" aria-live="polite">あ</div>
-     <div class="kq-opts"></div>
-     <div class="kq-end" hidden></div>
-     <button type="button" class="kq-start"></button>
+  <h2 id="jr-title" class="jr-title" data-i="jr.title">下载、收好、打开就学</h2>
+  <div class="jr-grid">
+   <ol class="jr-steps">
+    <li class="jr-step" id="jr-0" data-k="0" data-ch="get"><h3 data-i="jr.s0.t">找到想读的</h3><p data-i="jr.s0.d">一个搜索框搜所有来源。挑个下载源，下好的直接进库。</p></li>
+    <li class="jr-step" id="jr-1" data-k="1" data-ch="keep"><h3 data-i="jr.s1.t">收进库里</h3><p data-i="jr.s1.d">游戏、小说、漫画放在一起。同一部作品的 Steam 版、汉化版收成一格，启动时再选。</p></li>
+    <li class="jr-step" id="jr-2" data-k="2" data-ch="learn"><h3 data-i="jr.s2.t">打开就能读</h3><p data-i="jr.s2.d">启动游戏，原文、注音和译文写进游戏自己的对话框。手上是中文版的话，详情页能一键换回日文。</p></li>
+    <li class="jr-step" data-k="3" data-ch="learn"><h3 data-i="jr.s3.t">不认识就点</h3><p data-i="jr.s3.d">点一个词，读音和意思马上出来，词典不用联网。点阅读层不会让剧情往下走。</p></li>
+    <li class="jr-step" data-k="4" data-ch="learn"><h3 data-i="jr.s4.t">顺手做成卡片</h3><p data-i="jr.s4.d">一键做成 Anki 卡，那一幕的截图、例句和配音都带上。</p></li>
+    <li class="jr-step" data-k="5" data-ch="learn"><h3 data-i="jr.s5.t">读过的都记着</h3><p data-i="jr.s5.d">在 MeguLit 里复习，翻到卡片背面就是你读到它时的画面。读了多少字、查过哪些词，都有记录。</p></li>
+   </ol>
+   <div class="jr-stage" aria-hidden="true">
+    <div class="jr-frame">
+     <!-- 换图：店主截好发现页（搜索结果上叠选下载源的弹窗，16:10）后，把下面的 div 换成 <img src="/assets/img/discover-1280.webp" width="1280" height="800" alt="" loading="lazy"> -->
+     <figure class="jr-shot on" data-k="0"><div class="shot-ph" data-i="jr.ph0">发现页：搜索结果和下载源</div></figure>
+     <!-- 换图：店主截好库（最近一行加全部作品，16:10）后，换成 <img src="/assets/img/library-1280.webp" width="1280" height="800" alt="" loading="lazy"> -->
+     <figure class="jr-shot" data-k="1"><div class="shot-ph" data-i="jr.ph1">库：最近玩的和全部作品</div></figure>
+     <figure class="jr-shot" data-k="2"><video class="jr-clip" muted playsinline loop preload="none" data-poster="/assets/clips/embed.webp" data-src="/assets/clips/embed.mp4" width="960" height="540"></video></figure>
+     <figure class="jr-shot" data-k="3"><video class="jr-clip" muted playsinline loop preload="none" data-poster="/assets/clips/lookup.webp" data-src="/assets/clips/lookup.mp4" width="960" height="540"></video></figure>
+     <figure class="jr-shot" data-k="4"><video class="jr-clip" muted playsinline loop preload="none" data-poster="/assets/clips/anki.webp" data-src="/assets/clips/anki.mp4" width="960" height="540"></video></figure>
+     <figure class="jr-shot" data-k="5"><video class="jr-clip" muted playsinline loop preload="none" data-poster="/assets/clips/review.webp" data-src="/assets/clips/review.mp4" width="960" height="540"></video></figure>
     </div>
    </div>
   </div>
+  <p class="jr-end" data-i="jr.end">零基础的话，先去学习页把五十音学了：一共 25 课，例句来自你玩过的游戏。</p>
  </div>
 </section>
-<section class="sec" id="start" data-kanji="開始" aria-labelledby="s-title">
+
+<section class="sec bk-sec" id="novels" aria-labelledby="bk-title">
  <div class="wrap">
-  <h2 id="s-title" class="h2" data-i="s.title">上手只要五步</h2>
-  <ol class="steps">
-   <li><h3 data-i="s.1.t">打开安装程序</h3><p data-i-html="s.1.d">下载并双击 <code class="js-filename">MeguLit-*-setup.exe</code>。已经装过的话，直接打开 MeguLit，在软件里更新</p></li>
-   <li><h3 data-i="s.2.t">选择位置并安装</h3><p data-i-html="s.2.d">默认装在 <code>%LOCALAPPDATA%\Programs\MeguLit</code>，可以换文件夹，也可以选择桌面和开始菜单快捷方式。点「安装」后会下载运行组件（约 565 MB），中途关掉，下次可以接着下</p></li>
-   <li><h3 data-i="s.3.t">选游戏文件夹</h3><p data-i="s.3.d">选好放游戏的文件夹，MeguLit 会连 Steam 库一起扫一遍，自动找到日文原版的 EXE，同一系列的作品也会归在一起</p></li>
-   <li><h3 data-i="s.4.t">启动游戏，用窗口模式玩</h3><p data-i-html="s.4.d">点作品，再点「启动游戏」，阅读层会自己接上。按 <kbd>Alt</kbd> + <kbd>T</kbd> 打开菜单</p></li>
-   <li><h3 data-i="s.5.t">零基础先学五十音</h3><p data-i="s.5.d">学习 → 五十音：25 课、五十音图，再加三个假名小游戏，例句都来自你自己玩过的游戏</p></li>
-  </ol>
-  <h3 class="gd-after js-gd-after"></h3>
-  <ol class="gd-cards js-guide-cards"></ol>
+  <h2 id="bk-title" class="h2" data-i="bk.title">小说和漫画也一样</h2>
+  <div class="bk-grid">
+   <figure class="bk-novel">
+    <div class="nv-page" lang="ja" aria-hidden="true">
+     <p><ruby>吾輩<rt>わがはい</rt></ruby>は<ruby>猫<rt>ねこ</rt></ruby>である。<ruby>名前<rt>なまえ</rt></ruby>はまだ<ruby>無<rt>な</rt></ruby>い。</p>
+     <p>どこで<ruby>生<rt>うま</rt></ruby>れたかとんと<mark class="nv-w"><ruby>見当<rt>けんとう</rt></ruby></mark>がつかぬ。<ruby>何<rt>なん</rt></ruby>でも<ruby>薄暗<rt>うすぐら</rt></ruby>いじめじめした<ruby>所<rt>ところ</rt></ruby>でニャーニャー<ruby>泣<rt>な</rt></ruby>いていた<ruby>事<rt>こと</rt></ruby>だけは<ruby>記憶<rt>きおく</rt></ruby>している。</p>
+     <small class="nv-src">夏目漱石『吾輩は猫である』</small>
+     <div class="nv-pop"><b>見当</b><span>けんとう</span><i data-i="nv.gloss">估计；头绪</i></div>
+    </div>
+    <figcaption data-i="bk.novel">小说横排竖排都能读，点词照样查。有中文版的话逐句对齐。</figcaption>
+   </figure>
+   <figure class="bk-comic">
+    <!-- 换图：店主截好漫画阅读器双页展开（4:3）后，把下面的 div 换成 <img src="/assets/img/comic-1280.webp" width="1280" height="960" alt="" loading="lazy"> -->
+    <div class="shot-ph" data-i="bk.ph">漫画阅读器：双页展开</div>
+    <figcaption data-i="bk.comic">漫画有中文版的话逐页对上，按住一个键换着看。</figcaption>
+   </figure>
+  </div>
  </div>
 </section>
-<section class="sec deck-sec" id="deck" data-kanji="復習" aria-labelledby="dk-title">
- <div class="wrap deck-grid">
-  <div class="deck-copy">
-   <h2 id="dk-title" class="h2" data-i="dk.title">试着复习一张卡</h2>
-   <p class="sec-lede" data-i="dk.lede">点一下翻面，拖开换下一张。MeguLit 做出来的卡片就长这样：正面是游戏里碰到的词，背面是意思，还有你读到它时的那一幕</p>
-   <p class="small" data-i="dk.hint">键盘：Enter 翻面，→ 下一张</p>
-  </div>
-  <div class="deck" tabindex="0" role="group" aria-label="Anki 卡片示例" data-i-attr="aria-label:dk.label">
+
+<section class="sec rd-sec" id="ready" aria-labelledby="rd-title">
+ <div class="wrap">
+  <h2 id="rd-title" class="h2" data-i="rd.title">这些已经适配好</h2>
+  <ul class="rd-list js-games"></ul>
+  <p class="rd-note"><span data-i="rd.note">MeguLit 认得</span> <b class="js-count-engines">—</b> <span data-i="rd.engines">种引擎，不在这里的游戏也能用。</span></p>
+ </div>
+</section>
+
+<section class="sec try try2" id="try" aria-labelledby="try-title">
+ <div class="wrap">
+  <h2 id="try-title" class="h2" data-i="try.title">先试一下</h2>
+  <div class="try2-grid">
+   <div class="try-reader">
+    <div class="tr-reader">
+     <div class="tr-scene">
+      <img src="/assets/img/game-scene-1280.webp" srcset="/assets/img/game-scene-720.webp 720w, /assets/img/game-scene-1280.webp 1280w" sizes="(max-width: 60rem) 100vw, 44rem" width="1280" height="720" alt="" loading="lazy">
+      <div class="tr-box"><p class="tr-line" lang="ja"></p><p class="tr-trans"></p></div>
+      <div class="tr-card" hidden></div>
+     </div>
+    </div>
+    <div class="tr-bar"><p class="tr-hint"></p><button type="button" class="tr-next"></button><div class="tr-deck"><span class="tr-stack" aria-hidden="true"></span><span class="tr-deck-n"></span></div></div>
+   </div>
+   <div class="try2-deck">
+    <div class="deck" tabindex="0" role="group" aria-label="Anki 卡片示例" data-i-attr="aria-label:dk.label">
     <div class="dcard" data-k="0">
      <div class="dc-inner">
       <div class="dc-face dc-front">
@@ -353,135 +306,59 @@ document.documentElement.classList.add('js');try{var t=localStorage.getItem('meg
      </div>
     </div>
   </div>
- </div>
-</section>
-<section class="hp" aria-labelledby="hp-title">
- <div class="wrap hp-head">
-  <h2 id="hp-title" class="h2" data-i="hp.title">从五十音到读完一整部，都在这一个应用里</h2>
-  <p class="sec-lede" data-i="hp.lede">游戏库、阅读层、单词本、Anki、学习统计、五十音……下面都是 MeguLit 的真实界面</p>
- </div>
- <div class="hp-stage">
-  <div class="hp-rows">
-    <div class="hp-row"><figure class="hp-card"><img src="/assets/img/home-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.home">首页</figcaption></figure><figure class="hp-card"><img src="/assets/clips/embed.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.embed">内嵌注音</figcaption></figure><figure class="hp-card"><img src="/assets/img/words-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.words">单词本</figcaption></figure><figure class="hp-card"><img src="/assets/clips/lookup.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.lookup">点读</figcaption></figure><figure class="hp-card"><img src="/assets/img/stats-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.stats">学习统计</figcaption></figure><figure class="hp-card"><img src="/assets/clips/anki.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.card">一键制卡</figcaption></figure><figure class="hp-card"><img src="/assets/img/kana-home-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.kana">五十音</figcaption></figure></div>
-    <div class="hp-row"><figure class="hp-card"><img src="/assets/clips/review.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.anki">Anki 复习</figcaption></figure><figure class="hp-card"><img src="/assets/img/library-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.library">游戏库</figcaption></figure><figure class="hp-card"><img src="/assets/clips/kana.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.stroke">笔顺</figcaption></figure><figure class="hp-card"><img src="/assets/img/stats-trend-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.trend">字数走势</figcaption></figure><figure class="hp-card"><img src="/assets/clips/history.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.dialogue">对话记录</figcaption></figure><figure class="hp-card"><img src="/assets/img/game-detail-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.detail">作品详情</figcaption></figure><figure class="hp-card"><img src="/assets/img/auto-update-800.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.update">自动更新</figcaption></figure></div>
-    <div class="hp-row"><figure class="hp-card"><img src="/assets/img/kana-lesson-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.lesson">五十音课程</figcaption></figure><figure class="hp-card"><img src="/assets/clips/detail.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.reviews">社区评价</figcaption></figure><figure class="hp-card"><img src="/assets/img/history-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.history">阅读会话</figcaption></figure><figure class="hp-card"><img src="/assets/clips/library.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.search">一搜就到</figcaption></figure><figure class="hp-card"><img src="/assets/img/anki-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.review">复习卡片</figcaption></figure><figure class="hp-card"><img src="/assets/clips/stats.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.hours">阅读时段</figcaption></figure><figure class="hp-card"><img src="/assets/img/dialogue-720.webp" width="720" height="405" loading="lazy" alt=""><figcaption data-i="hp.c.lines">原文与译文</figcaption></figure></div>
+   </div>
   </div>
  </div>
 </section>
 
-
-<section class="sec" id="next" data-kanji="新着" aria-labelledby="n-title">
+<section class="sec dl3" id="download" aria-labelledby="d-title">
  <div class="wrap">
-  <h2 id="n-title" class="h2" data-i="n.title">下个版本</h2>
-  <p class="sec-lede" data-i="n.lede">这些改动已经做好，会在下个版本一起发布</p>
-  <ul class="next-list">
-   <li><b data-i="n.k1">新图标</b><span data-i="n.v1">深石榴红的魔导书；启动画面只留进度条，结束时变成 MeguLit 标志</span></li>
-   <li><b data-i="n.k2">胶囊外置</b><span data-i="n.v2">阅读层的胶囊可以拖到游戏窗口外面放，位置会记住；收起时只留一条细线，原文、注音、翻译照常显示</span></li>
-   <li><b data-i="n.k3">新手引导</b><span data-i="n.v3">前 5 次进游戏会一步步介绍胶囊、Alt+T 菜单和文字设置，可以跳过，「教程」里能重看</span></li>
-   <li><b data-i="n.k4">热键自定义</b><span data-i="n.v4">Alt+M / T / H / L 都能改，鼠标侧键也能绑</span></li>
-   <li><b data-i="n.k5">口语查词</b><span data-i="n.v5">点读认得口语缩约和方言语尾（舐めんなし 这类）；可以导入个人辞典，也接入了 Weblio</span></li>
-   <li><b data-i="n.k6">零延迟汉化识别</b><span data-i="n.v6">放在游戏目录里的汉化、汉化启动程序、借码位的外挂汉化，都能直接当译文用</span></li>
-   <li><b data-i="n.k7">文库和电子书</b><span data-i="n.v7">在 MeguLit 里读轻小说和电子书，也能联网找书</span></li>
-   <li><b data-i="n.k8">个人中心</b><span data-i="n.v8">官网上的个人主页：收藏的句子能点读查词，单词本和阅读进度从电脑自动同步过去</span></li>
-   <li><b data-i="n.k9">Alt+T 外观</b><span data-i="n.v9">按面板分组重新排版，滑杆旁边能直接输入数字</span></li>
-  </ul>
-  <p class="next-qq"><span data-i="n.qq">想第一时间试新版、提意见，来 QQ 群：</span><a class="js-qq-open" href="https://qm.qq.com/q/C95LXYb5Sg" data-qq="1131267542">1131267542</a></p>
- </div>
-</section>
-
-<section class="sec" id="more" data-kanji="魔法" aria-labelledby="f-title">
- <div class="wrap">
-  <h2 id="f-title" class="h2" data-i="f.title">还有这些</h2>
-  <p class="sec-lede" data-i="f.lede">阅读层盖在游戏上面，但不抢操作：点它不会让剧情跳到下一句</p>
-
-  <div class="bento">
-   <article class="card card-spec spot tilt-card">
-    <h3 class="h3" data-i="f.spec.t">注音和释义，就贴在台词上</h3>
-    <figure class="specimen" aria-labelledby="specimen-cap">
-   <div class="page">
-    <p class="jp" lang="ja"><span class="b">さあ、</span><wbr><span class="b"><span class="w" tabindex="0" data-gloss="0"><ruby>物語<rt>ものがたり</rt></ruby></span>の</span><wbr><span class="b"><span class="w" tabindex="0" data-gloss="1"><ruby>続<rt>つづ</rt></ruby>き</span>を</span><wbr><span class="b"><span class="w" tabindex="0" data-gloss="2"><ruby>読<rt>よ</rt></ruby>もう</span></span></p>
-    <p class="tr" data-i="spec.tr">来吧，把故事接着读下去</p>
-    <dl class="gloss" aria-live="polite">
-     <dt lang="ja">物語 <span>ものがたり</span></dt><dd data-i="spec.g0">故事</dd>
-     <dt lang="ja">続き <span>つづき</span></dt><dd data-i="spec.g1">后续，接下来的部分</dd>
-     <dt lang="ja">読もう <span>よもう</span></dt><dd data-i="spec.g2">读吧（読む 的意志形）</dd>
+  <h2 id="d-title" class="h2" data-i="d.title">下载</h2>
+  <p class="dl3-ver js-dl3-ver">MeguLit</p>
+  <div class="dl3-cards" role="radiogroup" aria-label="平台" data-i-attr="aria-label:d.plat">
+   <article class="pc" data-plat="win" role="radio" aria-checked="false" tabindex="0">
+    <h3 class="pc-name">Windows</h3>
+    <p class="pc-sys">Windows 11 / 10</p>
+    <dl class="pc-facts">
+     <div><dt data-i="d.file">文件</dt><dd class="mono js-pc-file">—</dd></div>
+     <div><dt data-i="d.size">大小</dt><dd class="js-pc-size">—</dd></div>
+     <div><dt>SHA-256</dt><dd class="mono pc-sha js-pc-sha">—</dd></div>
+     <div><dt data-i="d.need">需要</dt><dd class="js-pc-req">—</dd></div>
     </dl>
+    <a class="pc-get js-pc-get js-download" href="https://github.com/ilynthn/MeguLit/releases/latest"><span class="js-pc-label" data-i="d.get">下载</span><i aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 4v14m0 0-6-6m6 6 6-6"/></svg></i></a>
+   </article>
+   <article class="pc" data-plat="arm64" role="radio" aria-checked="false" tabindex="-1">
+    <h3 class="pc-name">macOS</h3>
+    <p class="pc-sys" data-i="d.arm">Apple 芯片</p>
+    <dl class="pc-facts">
+     <div><dt data-i="d.file">文件</dt><dd class="mono js-pc-file">—</dd></div>
+     <div><dt data-i="d.size">大小</dt><dd class="js-pc-size">—</dd></div>
+     <div><dt>SHA-256</dt><dd class="mono pc-sha js-pc-sha">—</dd></div>
+     <div><dt data-i="d.need">需要</dt><dd class="js-pc-req">—</dd></div>
+    </dl>
+    <a class="pc-get js-pc-get" href="https://github.com/ilynthn/MeguLit/releases/latest"><span class="js-pc-label" data-i="d.get">下载</span><i aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 4v14m0 0-6-6m6 6 6-6"/></svg></i></a>
+   </article>
+   <article class="pc" data-plat="intel" role="radio" aria-checked="false" tabindex="-1">
+    <h3 class="pc-name">macOS</h3>
+    <p class="pc-sys">Intel</p>
+    <dl class="pc-facts">
+     <div><dt data-i="d.file">文件</dt><dd class="mono js-pc-file">—</dd></div>
+     <div><dt data-i="d.size">大小</dt><dd class="js-pc-size">—</dd></div>
+     <div><dt>SHA-256</dt><dd class="mono pc-sha js-pc-sha">—</dd></div>
+     <div><dt data-i="d.need">需要</dt><dd class="js-pc-req">—</dd></div>
+    </dl>
+    <a class="pc-get js-pc-get" href="https://github.com/ilynthn/MeguLit/releases/latest"><span class="js-pc-label" data-i="d.get">下载</span><i aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 4v14m0 0-6-6m6 6 6-6"/></svg></i></a>
+   </article>
+  </div>
+  <div class="dl3-after">
+   <div class="dl3-install">
+    <h3 class="dl3-h js-dl3-install-t">在 Windows 上安装</h3>
+    <ol class="dl3-steps js-dl3-steps"></ol>
+    <p class="dl3-links"><a class="link js-dl3-more" rel="noopener" target="_blank" hidden></a><span class="js-dl3-hint" hidden></span><span class="js-dl3-alt"></span></p>
    </div>
-   <figcaption id="specimen-cap" data-i="spec.cap">示意：原文、注音、译文和释义排在一起，鼠标指到词上就能看意思</figcaption>
-  </figure>
-   </article>
-   <article class="card card-sm spot tilt-card"><span class="glyph" aria-hidden="true" lang="ja">訳</span>
-    <h3 class="h3" data-i="f.zero.t">汉化补丁就是译文，一句不等</h3>
-    <p data-i="f.zero.d">装了汉化补丁的游戏，MeguLit 会直接拿补丁里的译文对照日文原文，台词一出来译文就到了。KiriKiri、BGI、Siglus、YU-RIS、Artemis、Ren'Py 都实际测过；补丁里没翻的句子，会提前用机翻补上</p>
-   </article>
-   <article class="card card-sm spot tilt-card"><span class="glyph" aria-hidden="true" lang="ja">振</span>
-    <h3 class="h3" data-i="f.ruby.t">注音先听游戏的</h3>
-    <p data-i="f.ruby.d">游戏自己标了注音的地方，就照游戏的读音来；没标的，再根据词典和上下文判断。人名、当て字的念法也跟着作品走</p>
-   </article>
-   <article class="card card-sm spot tilt-card"><span class="glyph" aria-hidden="true" lang="ja">辞</span>
-    <h3 class="h3" data-i="f.dict.t">点一下查词，拖一段查短语</h3>
-    <p data-i="f.dict.d">词典是离线的，查过的词会自动进单词本。选中整句，还能让 AI 讲讲语法和语境。翻译可以接 DeepL、Google、Gemini、DeepSeek、Sakura、Ollama 等，密钥加密后只存在你电脑上</p>
-   </article>
-  </div>
-  </div>
- </div>
-</section>
-
-<section class="sec" id="care" data-kanji="省心" aria-labelledby="c-title">
- <div class="wrap">
-  <h2 id="c-title" class="h2" data-i="c.title">少折腾</h2>
-  <div class="care">
-   <article class="care-restore">
-    <h3 class="h3" data-i="c.restore.t">换回日文原版</h3>
-    <p data-i="c.restore.d">MeguLit 读的是日文台词，所以游戏剧情得是日文。Steam 上的中文、英文版可以一键切回日文；手上有日文原版的话，压缩包、文件夹、光盘镜像都能直接选，MeguLit 会自动对照着替换</p>
-    <ul class="ticks">
-     <li data-i="c.restore.l1">支持 .iso、.bin / .cue 光盘镜像，只有 InstallShield 安装程序的老光盘也能直接解包</li>
-     <li data-i="c.restore.l2">替换前全部备份，一键还原</li>
-     <li data-i="c.restore.l3">打开的是中文版时，会直接告诉你怎么换回日文</li>
-    </ul>
-   </article>
-   <article class="care-update">
-    <h3 class="h3" data-i="c.update.t">自动更新</h3>
-    <p data-i="c.update.d">每次打开都会看看有没有新版本，有的话就在后台下载好、校验完，再问你要不要重启更新。只换程序文件，游戏库、学习记录和设置都不动</p>
-    <img class="rise3d" src="/assets/img/auto-update-1600.webp" srcset="/assets/img/auto-update-800.webp 800w, /assets/img/auto-update-1600.webp 1600w" sizes="(min-width: 64rem) 36rem, 100vw" width="1600" height="764" loading="lazy" alt="自动更新：启动时弹出新版本卡片，显示更新内容和下载进度" data-i-attr="alt:c.update.alt">
-   </article>
-  </div>
- </div>
-</section>
-
-
-<section class="sec sec-dl" id="download" data-kanji="下載" aria-labelledby="d-title">
- <div class="lamp" aria-hidden="true"></div>
- <div class="wrap dl-grid">
-  <div class="dl-main spot">
-   <h2 id="d-title" class="h2" data-i="d.title">下载</h2>
-   <p class="dl-version"><span class="js-title">MeguLit</span></p>
-   <dl class="facts">
-    <div><dt data-i="d.date">发布日期</dt><dd class="js-date">—</dd></div>
-    <div><dt data-i="d.size">安装包</dt><dd class="js-size">—</dd></div>
-    <div><dt data-i="d.first">首次运行</dt><dd data-i="d.first.v">另需下载组件：约 565 MB</dd></div>
-    <div><dt data-i="d.file">文件</dt><dd class="js-filename mono">MeguLit-*-setup.exe</dd></div>
-    <div class="sha"><dt>SHA-256</dt><dd><code class="js-sha mono">—</code><button type="button" class="copy js-copy" data-i="d.copy" disabled>复制</button></dd></div>
-   </dl>
-   <a class="btn btn-primary btn-wide js-download" href="https://github.com/ilynthn/MeguLit/releases/latest">
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
-    <span data-i="dl.button">下载 MeguLit</span>
-    <svg class="btn-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-   </a>
-   <p class="small js-source-note" data-i="d.mirror">下载按钮默认走 megulit.com 自己的镜像，文件和 GitHub Releases 上的一模一样，也校验过 SHA-256；镜像连不上会自动改走 GitHub</p>
-   <div class="alt">
-    <h3 class="h4" data-i="dl.alt">备用下载</h3>
-    <ul class="js-alt">
-     <li><a href="https://gh-proxy.com/https://github.com/ilynthn/MeguLit/releases/latest" rel="noopener"><span data-i="d.proxy">GitHub 加速镜像</span><span>gh-proxy.com</span></a></li>
-     <li><a href="https://ghproxy.net/https://github.com/ilynthn/MeguLit/releases/latest" rel="noopener"><span data-i="d.proxy">GitHub 加速镜像</span><span>ghproxy.net</span></a></li>
-     <li><a href="https://github.com/ilynthn/MeguLit/releases/latest" rel="noopener"><span data-i="d.github">GitHub 直连</span><span>github.com</span></a></li>
-    </ul>
-   </div>
-  </div>
-  <div class="dl-side">
-   <div class="notes">
+   <div class="notes dl3-notes">
     <div class="notes-head">
-     <h3 class="h4" data-i="d.notes">更新内容</h3>
+     <h3 class="dl3-h" data-i="d.notes">更新内容</h3>
      <div class="seg seg-sm" role="group" aria-label="更新内容语言" data-i-attr="aria-label:d.notes">
       <button type="button" data-notes="zh" aria-pressed="true">中文</button>
       <button type="button" data-notes="en" aria-pressed="false">English</button>
@@ -489,25 +366,6 @@ document.documentElement.classList.add('js');try{var t=localStorage.getItem('meg
     </div>
     <div class="notes-body js-notes"><p data-i="d.loading">正在读取更新内容…</p></div>
     <a class="small link" href="/changelog.html" data-i="d.all">全部版本的更新日志</a>
-   </div>
-   <div class="req">
-    <h3 class="h4" data-i="d.req">系统要求</h3>
-    <ul>
-     <li data-i="d.req1">Windows 11 / 10，64 位</li>
-     <li data-i-html="d.req2">Microsoft Edge WebView2 Runtime（Windows 11 自带，Windows 10 没有的话从 <a href="https://developer.microsoft.com/microsoft-edge/webview2/">微软官网</a> 安装）</li>
-     <li data-i="d.req3">游戏剧情得是日文原文。只汉化了菜单的游戏没关系</li>
-     <li data-i="d.req4">首次启动下载组件：约 565 MB（占用约 1.8 GB）</li>
-    </ul>
-   </div>
-   <div class="smart">
-    <h3 class="h4" data-i="d.smart">看到「Windows 已保护你的电脑」？</h3>
-    <p data-i-html="d.smart.d">新版本刚发布、下载的人还不多时，SmartScreen 可能会拦一下。点 <b>更多信息</b>，再点 <b>仍要运行</b> 就行。代码签名正在申请，签好之后就不会再拦了</p>
-    <h3 class="h4" data-i="d.verify">不放心的话，先核对一下文件</h3>
-    <ol class="verify">
-     <li data-i-html="d.verify.1">在下载文件夹的空白处按住 <kbd>Shift</kbd> 点右键，选「在终端中打开」</li>
-     <li data-i-html="d.verify.2">输入 <code>Get-FileHash .\<span class="js-filename">MeguLit-*-setup.exe</span></code> 回车</li>
-     <li data-i-html="d.verify.3">输出的 Hash 和上面的 SHA-256 一字不差，就是官方原包。安装包只在 <a href="https://github.com/ilynthn/MeguLit/releases">GitHub ilynthn/MeguLit</a> 发布，本站镜像只做同步</li>
-    </ol>
    </div>
   </div>
  </div>

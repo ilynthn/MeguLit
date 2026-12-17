@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* Owner 2026-12-16: the hero's download button scrolls down to the download section (no jump animation when the visitor
-   prefers reduced motion). There the download button opens the builds right underneath itself: Windows 11 / 10, macOS on
-   Apple silicon, macOS on Intel, each with one line and its size. The visitor's own system gets one light "recommended"
-   note (on a Mac, the chip the browser reports), every build stays choosable; without macOS builds in latest.json the
-   macOS rows show as unavailable; keyboard, Esc and a click outside work; it fits a phone. This test serves site/public to
-   a headless Edge (services/cardinal/cdp.cjs, its own temporary profile), answers https://dl.megulit.com/latest.json
-   with fake data and blocks every other origin. */
+/* Owner 2026-12-17: the download section shows one card per build (Windows 11 / 10, macOS on Apple silicon, macOS on
+   Intel) with its file, size, SHA-256 and what it needs. The visitor's own build is chosen when the page opens (on a Mac,
+   the chip the browser reports; Apple silicon with a "which chip" hint when it does not say); every card stays choosable
+   by click and arrow keys, and the install steps under the cards follow the chosen one. Without macOS builds in
+   latest.json the Mac cards say so and point to GitHub, while Windows still downloads. The hero's download button scrolls
+   down to the section (no jump animation under reduced motion) and its size line shows the visitor's own build. This test
+   serves site/public to a headless Edge (services/cardinal/cdp.cjs, its own temporary profile), answers
+   https://dl.megulit.com/latest.json with fake data and blocks every other origin. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { pathToFileURL } = require('node:url');
 const { launch } = require('../services/cardinal/cdp.cjs');
 const root = path.join(__dirname, '..', 'site', 'public');
@@ -72,33 +73,33 @@ async function clickOn(page, sel) {
   await mouseClick(page, box.x, box.y);
 }
 
-// opens the list under the section's button with a real mouse click and reports what is shown
-async function openList(page) {
-  await clickOn(page, BTN);
-  await page.waitForFunction(s => document.querySelector(s).getAttribute('aria-expanded') === 'true', BTN, { timeout: 3000 });
-  return read(page);
-}
+// what the download section shows: per card, whether it is chosen / the visitor's own / unavailable, its link and text
 function read(page) {
-  return page.evaluate(s => {
-    const b = document.querySelector(s), p = document.getElementById(b.getAttribute('aria-controls'));
-    const r = b.getBoundingClientRect(), q = p.getBoundingClientRect();
-    const row = id => {
-      const el = p.querySelector(`.po[data-build="${id}"]`);
-      return { href: el.getAttribute('href'), off: el.getAttribute('aria-disabled') === 'true', rec: el.hasAttribute('data-rec'), name: el.querySelector('.po-name').textContent, text: el.textContent };
+  return page.evaluate(() => {
+    const sec = document.getElementById('download');
+    const card = p => {
+      const c = sec.querySelector(`.pc[data-plat="${p}"]`), r = c.getBoundingClientRect();
+      return {
+        on: c.getAttribute('aria-checked') === 'true', own: c.hasAttribute('data-own'), missing: c.classList.contains('missing'), tab: c.tabIndex,
+        href: c.querySelector('.js-pc-get').getAttribute('href'), label: c.querySelector('.js-pc-label').textContent,
+        file: c.querySelector('.js-pc-file').textContent, size: c.querySelector('.js-pc-size').textContent, sha: c.querySelector('.js-pc-sha').textContent,
+        sys: c.querySelector('.pc-sys').textContent, left: r.left, right: r.right,
+      };
     };
+    const shown = s => { const el = sec.querySelector(s); return el.hidden ? null : el; };
     const a = document.activeElement;
     return {
-      expanded: b.getAttribute('aria-expanded'), inert: p.inert, height: Math.round(q.height),
-      under: q.top >= r.bottom - 1 && q.top - r.bottom <= 8, sameWidth: Math.abs(q.width - r.width) < 1, left: q.left, right: q.right, vw: document.documentElement.clientWidth,
-      win: row('win'), arm: row('arm64'), intel: row('intel'), recs: p.querySelectorAll('[data-rec]').length, recWords: p.querySelectorAll('.po-rec').length,
-      help: p.querySelector('.plat-foot a')?.getAttribute('href') || null, foot: p.querySelector('.plat-foot')?.textContent || '',
-      nested: p.querySelectorAll('.po .po').length, plats: document.querySelectorAll('.plat').length,
-      focus: a === b ? 'button' : a.closest('.plat') ? a.dataset.build : a.tagName,
+      win: card('win'), arm: card('arm64'), intel: card('intel'), chosen: sec.querySelectorAll('.pc[aria-checked="true"]').length,
+      install: sec.querySelector('.js-dl3-install-t').textContent, steps: sec.querySelectorAll('.js-dl3-steps li').length,
+      more: shown('.js-dl3-more')?.getAttribute('href') || null, hint: shown('.js-dl3-hint')?.textContent || null,
+      alt: [...sec.querySelectorAll('.js-dl3-alt a')].map(x => x.getAttribute('href')), ver: sec.querySelector('.js-dl3-ver').textContent,
+      heroSize: document.querySelector('.hero .js-size')?.textContent ?? null, focus: a.closest?.('.pc')?.dataset.plat || a.tagName,
+      vw: document.documentElement.clientWidth,
     };
-  }, BTN);
+  });
 }
 
-test('download picker: helpers read macOS builds, the system and the chip', async () => {
+test('download cards: helpers read macOS builds, the system and the chip', async () => {
   const m = await import(pathToFileURL(path.join(root, 'assets', 'js', 'core.mjs')).href);
   assert.deepEqual(m.macDownloads({ ...BASE, macos: MACOS }), { arm64: { ...MACOS.arm64 }, intel: { ...MACOS.intel }, install: MACOS.install.url });
   assert.deepEqual(m.macDownloads(BASE), { arm64: null, intel: null, install: null }, 'no macos field: nothing, no error');
@@ -114,7 +115,7 @@ test('download picker: helpers read macOS builds, the system and the chip', asyn
   assert.equal(m.macArch({ renderer: 'Apple GPU' }), null, 'Safari hides the chip');
 });
 
-test('megulit.com downloads: the hero button scrolls to the download section, which lists Windows and both macOS builds', { timeout: 180000 }, async t => {
+test('megulit.com downloads: the visitor\'s own build is chosen, every card stays choosable, no Mac package falls back to GitHub', { timeout: 180000 }, async t => {
   const server = await serve(), origin = `http://127.0.0.1:${server.address().port}`;
   t.after(() => server.close());
   const browser = await launch({ viewport: { width: 1366, height: 768 } }), page = browser.page;
@@ -123,13 +124,11 @@ test('megulit.com downloads: the hero button scrolls to the download section, wh
   page.on('pageerror', e => { if (e.message !== 'Event') errors.push(e.message); });
   const sectionTop = () => page.evaluate(() => Math.round(document.getElementById('download').getBoundingClientRect().top));
   try {
-    // the hero button: no list of its own, it takes the visitor down to the download section (smoothly)
+    // the hero button takes the visitor down to the download section (smoothly)
     await visit(page, origin, { latest: { ...BASE, macos: MACOS }, reduce: false });
-    const hero = await page.evaluate(() => { const a = document.querySelector('.hero .dl-box'); return { href: a.getAttribute('href'), controls: a.getAttribute('aria-controls'), plats: document.querySelectorAll('.plat').length }; });
-    assert.deepEqual(hero, { href: '#download', controls: null, plats: 1 }, 'the hero button is a link to #download; the only list is the download section\'s');
+    assert.equal(await page.evaluate(() => document.querySelector('.hero .dl-box').getAttribute('href')), '#download');
     await page.evaluate(() => scrollTo(0, 0));
-    await page.evaluate(() => { const r = document.querySelector('.hero .dl-box').getBoundingClientRect(); window.__heroAt = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    const at = await page.evaluate(() => window.__heroAt);
+    const at = await page.evaluate(() => { const r = document.querySelector('.hero .dl-box').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await mouseClick(page, at.x, at.y);
     await page.waitForFunction(() => Math.abs(document.getElementById('download').getBoundingClientRect().top) < 120, undefined, { timeout: 8000 });
     // how fast a headless browser runs the smooth scroll varies, so check the page asks for one rather than counting frames
@@ -142,92 +141,81 @@ test('megulit.com downloads: the hero button scrolls to the download section, wh
     await page.evaluate(() => new Promise(r => requestAnimationFrame(r)));
     assert.ok(Math.abs(await sectionTop()) < 120, 'reduced motion: the page jumps to the download section at once');
 
-    // 1. macOS builds present, visitor on Windows
-    let s = await openList(page);
-    assert.equal(s.inert, false);
-    assert.ok(s.under && s.sameWidth, 'the list opens right under the button, as wide as the button');
-    assert.equal(s.win.name, 'Windows 11 / 10');
+    // 1. macOS builds present, visitor on Windows: the Windows card is chosen and is theirs
+    let s = await read(page);
+    assert.deepEqual([s.win.on, s.win.own, s.arm.on, s.intel.on, s.chosen], [true, true, false, false, 1], 'Windows chosen by default, one card chosen');
+    assert.deepEqual([s.win.tab, s.arm.tab, s.intel.tab], [0, -1, -1], 'one tab stop, on the chosen card');
     assert.equal(s.win.href, WIN_URL, 'Windows: the mirror installer');
-    assert.match(s.win.text, /x64 安装程序.*推荐.*106\.8 MB/, 'one line and the size; recommended for a Windows visitor');
-    assert.deepEqual([s.recs, s.recWords], [1, 1], 'one light recommended note, no more');
-    assert.equal(s.arm.name, 'macOS · Apple 芯片');
-    assert.equal(s.arm.href, MACOS.arm64.url);
-    assert.match(s.arm.text, /M1 及更新的 Mac.*50\.0 MB/);
-    assert.equal(s.intel.name, 'macOS · Intel');
-    assert.equal(s.intel.href, MACOS.intel.url);
-    assert.match(s.intel.text, /53\.0 MB/);
-    assert.equal(s.help, MACOS.install.url, 'the macOS install steps sit in the list');
-    assert.equal(s.nested, 0, 'Apple silicon and Intel are rows of their own, not boxes in a box');
-    assert.equal(s.focus, 'win', 'focus starts on the recommended build');
-    // keyboard: arrows move, Esc closes and gives focus back, Enter opens again
+    assert.deepEqual([s.win.file, s.win.size, s.win.sha], [BASE.setup.name, '106.8 MB', SHA('1')]);
+    assert.deepEqual([s.arm.href, s.arm.size, s.arm.missing], [MACOS.arm64.url, '50.0 MB', false]);
+    assert.deepEqual([s.intel.href, s.intel.size, s.intel.missing], [MACOS.intel.url, '53.0 MB', false]);
+    assert.equal(s.heroSize, '106.8 MB', 'the hero shows the Windows size');
+    assert.match(s.ver, /^v9\.8\.7/);
+    assert.deepEqual([s.install, s.steps, s.more, s.hint], ['在 Windows 上安装', 3, null, null], 'Windows install steps under the cards');
+    assert.equal(s.alt[0], 'https://gh-proxy.com/' + BASE.setup.github, 'the other places to get Windows, GitHub proxy first');
+    // a click on a Mac card chooses it; the steps follow
+    await clickOn(page, '#download .pc[data-plat="intel"] .pc-sys');
+    s = await read(page);
+    assert.deepEqual([s.win.on, s.intel.on, s.win.own, s.chosen], [false, true, true, 1], 'clicking Intel chooses it; Windows stays the visitor\'s own');
+    assert.deepEqual([s.install, s.more], ['在 Mac 上安装', MACOS.install.url], 'Mac install steps with the full guide');
+    assert.equal(s.alt[0], `https://github.com/ilynthn/MeguLit/releases/download/${BASE.tag}/${MACOS.intel.name}`);
+    // keyboard: arrows move the choice and the focus, round the ends
+    await page.evaluate(() => document.querySelector('#download .pc[data-plat="intel"]').focus());
     await press(page, 'ArrowDown');
-    assert.equal((await read(page)).focus, 'arm64');
-    await press(page, 'Escape');
     s = await read(page);
-    assert.deepEqual([s.expanded, s.inert, s.focus], ['false', true, 'button'], 'Esc closes and focus returns to the button');
-    await press(page, 'Enter');
+    assert.deepEqual([s.win.on, s.focus, s.win.tab], [true, 'win', 0], 'past the last card back to Windows');
+    await press(page, 'ArrowDown');
     s = await read(page);
-    assert.deepEqual([s.expanded, s.inert], ['true', false], 'Enter on the button opens it');
-    // a click anywhere else closes it
-    await mouseClick(page, 5, 5);
-    assert.equal((await read(page)).expanded, 'false', 'a click outside closes it');
+    assert.deepEqual([s.arm.on, s.focus], [true, 'arm64']);
+    await press(page, 'ArrowUp');
+    assert.equal((await read(page)).focus, 'win');
     // other languages
     await page.evaluate(() => document.querySelector('.lang [data-lang="ja"]').click());
-    s = await openList(page);
-    assert.equal(s.arm.name, 'macOS · Apple シリコン');
-    assert.equal(s.win.name, 'Windows 11 / 10');
-    await press(page, 'Escape');
+    s = await read(page);
+    assert.deepEqual([s.arm.sys, s.win.label, s.install], ['Apple シリコン', 'ダウンロード', 'Windows へのインストール']);
     await page.evaluate(() => document.querySelector('.lang [data-lang="en"]').click());
-    s = await openList(page);
-    assert.equal(s.arm.name, 'macOS · Apple silicon');
-    assert.match(s.win.text, /x64 installer.*Recommended/);
-    await press(page, 'Escape');
+    s = await read(page);
+    assert.deepEqual([s.arm.sys, s.win.label, s.install], ['Apple silicon', 'Download', 'Installing on Windows']);
+    assert.match(s.ver, /^v9\.8\.7, released /);
     await page.evaluate(() => document.querySelector('.lang [data-lang="zh"]').click());
 
-    // 2. no macos field: the macOS rows are unavailable, no error, Windows still downloads
+    // 2. no macos field: the Mac cards say the package is still syncing and point to GitHub, Windows still downloads
     await visit(page, origin, { latest: BASE });
-    s = await openList(page);
-    assert.equal(s.win.href, WIN_URL);
-    assert.deepEqual([s.arm.off, s.arm.href, s.intel.off, s.intel.href], [true, null, true, null], 'both macOS rows unavailable, no links');
-    assert.match(s.arm.text, /这一版暂未提供/);
-    assert.equal(s.help, null);
+    s = await read(page);
+    assert.deepEqual([s.win.on, s.win.missing, s.win.href], [true, false, WIN_URL], 'Windows chosen and downloads');
+    assert.deepEqual([s.arm.missing, s.intel.missing], [true, true]);
+    assert.deepEqual([s.arm.href, s.intel.href], ['https://github.com/ilynthn/MeguLit/releases/latest', 'https://github.com/ilynthn/MeguLit/releases/latest']);
+    assert.match(s.arm.label, /还在同步/);
+    assert.deepEqual([s.arm.file, s.arm.size], ['—', '—']);
 
-    // 3. an Apple-silicon Mac: Apple silicon recommended and focused, Intel still choosable, Windows not recommended
+    // 3. an Apple-silicon Mac: Apple silicon chosen and its size in the hero, Intel and Windows still choosable
     await visit(page, origin, { latest: { ...BASE, macos: MACOS }, mac: true, arch: 'arm' });
     await page.waitForFunction(() => document.documentElement.dataset.os === 'mac', undefined, { timeout: 3000 });
-    await openList(page);
-    await page.waitForFunction(() => document.querySelector('.po[data-build="arm64"][data-rec]'), undefined, { timeout: 3000 });
     s = await read(page);
-    assert.deepEqual([s.win.rec, s.arm.rec, s.intel.rec, s.focus], [false, true, false, 'arm64']);
-    assert.match(s.arm.text, /推荐/);
-    assert.equal(s.intel.href, MACOS.intel.url, 'Intel stays choosable');
-    assert.doesNotMatch(s.foot, /关于本机/, 'chip known: no "which chip" hint');
-    await press(page, 'Escape');
+    assert.deepEqual([s.win.on, s.arm.on, s.arm.own, s.intel.on, s.hint], [false, true, true, false, null], 'chip known: Apple silicon, no hint');
+    assert.equal(s.heroSize, '50.0 MB');
+    assert.equal(s.install, '在 Mac 上安装');
     // an Intel Mac
     await visit(page, origin, { latest: { ...BASE, macos: MACOS }, mac: true, arch: 'x86' });
-    await openList(page);
-    await page.waitForFunction(() => document.querySelector('.po[data-build="intel"][data-rec]'), undefined, { timeout: 3000 });
+    await page.waitForFunction(() => document.querySelector('#download .pc[data-plat="intel"]').getAttribute('aria-checked') === 'true', undefined, { timeout: 3000 });
     s = await read(page);
-    assert.deepEqual([s.arm.rec, s.intel.rec, s.focus], [false, true, 'intel']);
-    await press(page, 'Escape');
-    // a Mac whose chip the browser does not tell: macOS still highlighted (Apple silicon), with where to look
+    assert.deepEqual([s.arm.on, s.intel.on, s.intel.own, s.heroSize], [false, true, true, '53.0 MB']);
+    // a Mac whose chip the browser does not tell: Apple silicon, with where to look
     await visit(page, origin, { latest: { ...BASE, macos: MACOS }, mac: true, arch: '' });
     await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
-    s = await openList(page);
-    assert.deepEqual([s.win.rec, s.arm.rec], [false, true]);
-    assert.match(s.foot, /关于本机/);
-    await press(page, 'Escape');
-    // a Mac with no macOS build yet: nothing recommended, the macOS rows unavailable
+    s = await read(page);
+    assert.deepEqual([s.win.on, s.arm.on], [false, true]);
+    assert.match(s.hint || '', /关于本机/);
+    // a Mac with no macOS build yet: its card says so and points to GitHub, the Windows card still downloads
     await visit(page, origin, { latest: BASE, mac: true });
-    s = await openList(page);
-    assert.deepEqual([s.recs, s.arm.href, s.intel.off], [0, null, true]);
-    await press(page, 'Escape');
+    s = await read(page);
+    assert.deepEqual([s.arm.on, s.arm.missing, s.intel.missing, s.win.href], [true, true, true, WIN_URL]);
+    assert.equal(s.heroSize, '—', 'no Mac package: the hero shows no size rather than the Windows one');
 
-    // 4. a phone: the list stays inside the screen, under the button
+    // 4. a phone: every card inside the screen
     await visit(page, origin, { latest: { ...BASE, macos: MACOS }, width: 390, height: 844, mobile: true });
-    s = await openList(page);
-    assert.ok(s.left >= 8 && s.right <= s.vw - 8, `inside a 390px screen (${Math.round(s.left)}–${Math.round(s.right)} of ${s.vw})`);
-    assert.ok(s.under && s.sameWidth);
+    s = await read(page);
+    for (const c of [s.win, s.arm, s.intel]) assert.ok(c.left >= 0 && c.right <= s.vw, `inside a 390px screen (${Math.round(c.left)}–${Math.round(c.right)} of ${s.vw})`);
 
     assert.deepEqual(errors, [], 'no page errors');
   } finally {

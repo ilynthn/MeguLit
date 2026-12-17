@@ -155,8 +155,11 @@ export function tryIt({ lang, reduce }) {
   nextBtn.addEventListener('click', next);
   addEventListener('keydown', e => { if (e.key === 'Escape' && open) closeCard(); });
 
-  // ---- 2. before / after ------------------------------------------------------------------------------------------------
-  const ba = $('.ba', root), range = $('.ba-range', ba);
+  // ---- 2. before / after (optional: the page may leave it out) ---------------------------------------------------------
+  const paintBa = (() => {
+  const ba = $('.ba', root);
+  if (!ba) return () => {};
+  const range = $('.ba-range', ba);
   const afterLine = $('.ba-after .ba-text', ba), afterTr = $('.ba-after .ba-tr', ba);
   afterLine.replaceChildren(...SLIDER_LINE.map(([s, r]) => ruby(s, r)));
   const setX = v => { ba.style.setProperty('--x', `${v}%`); range.value = v; };
@@ -190,12 +193,21 @@ export function tryIt({ lang, reduce }) {
       raf = requestAnimationFrame(step);
     }, .6);
   }
+  return () => {
+    $('.ba-before .ba-tag', ba).textContent = t().before; $('.ba-after .ba-tag', ba).textContent = t().after;
+    range.setAttribute('aria-label', t().drag);
+    afterTr.textContent = tr(SLIDER_TR);
+  };
+  })();
 
-  // ---- 3. kana challenge ------------------------------------------------------------------------------------------------
+  // ---- 3. kana challenge (optional too) ----------------------------------------------------------------------------------
+  const paintKq = (() => {
+  const kq = $('.kq', root);
+  if (!kq) return () => {};
   const KANA = 'あa いi うu えe おo かka きki くku けke こko さsa しshi すsu せse そso たta ちchi つtsu てte とto なna にni ぬnu ねne のno はha ひhi ふfu へhe ほho まma みmi むmu めme もmo やya ゆyu よyo らra りri るru れre ろro わwa をwo んn '
     + 'アa イi ウu エe オo カka キki クku ケke コko サsa シshi スsu セse ソso タta チchi ツtsu テte トto ナna ニni ヌnu ネne ノno ハha ヒhi フfu ヘhe ホho マma ミmi ムmu メme モmo ヤya ユyu ヨyo ラra リri ルru レre ロro ワwa ヲwo ンn';
   const pool = KANA.trim().split(/\s+/).map(s => [s[0], s.slice(1)]);
-  const kq = $('.kq', root), glyph = $('.kq-kana', kq), opts = $('.kq-opts', kq), info = $('.kq-info', kq), bar = $('.kq-bar i', kq), end = $('.kq-end', kq), startBtn = $('.kq-start', kq);
+  const glyph = $('.kq-kana', kq), opts = $('.kq-opts', kq), info = $('.kq-info', kq), bar = $('.kq-bar i', kq), end = $('.kq-end', kq), startBtn = $('.kq-start', kq);
   const N = 10, LIMIT = 3000;
   let round = 0, score = 0, streak = 0, best = 0, timer = 0, t0 = 0, raf2 = 0, answer = '', busy = false;
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -257,17 +269,19 @@ export function tryIt({ lang, reduce }) {
   addEventListener('keydown', e => {
     if (!kq.classList.contains('playing') || busy) return;
     const n = Number(e.key);
-    if (n >= 1 && n <= 4) { const b = $$('.kq-opt', opts)[n - 1]; if (b) pick(b, b.textContent); }
+    if (n >= 1 && n <= 4) { const b = $('.kq-opt', opts)[n - 1]; if (b) pick(b, b.textContent); }
   });
+  return () => {
+    if (!kq.classList.contains('playing')) { startBtn.textContent = kq.classList.contains('done') ? t().kAgain : t().kStart; info.textContent = t().kHint; }
+    if (kq.classList.contains('done')) finish();
+  };
+  })();
 
   // ---- language ---------------------------------------------------------------------------------------------------------
   const paintLang = () => {
     hintEl.textContent = t().hint; nextBtn.textContent = t().next;
-    $('.ba-before .ba-tag', ba).textContent = t().before; $('.ba-after .ba-tag', ba).textContent = t().after;
-    range.setAttribute('aria-label', t().drag);
-    afterTr.textContent = tr(SLIDER_TR);
-    if (!kq.classList.contains('playing')) { startBtn.textContent = kq.classList.contains('done') ? t().kAgain : t().kStart; info.textContent = t().kHint; }
-    if (kq.classList.contains('done')) finish();
+    paintBa();
+    paintKq();
     paintDeck(false);
     paintLine();
     if (open) closeCard();
