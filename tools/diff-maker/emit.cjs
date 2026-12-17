@@ -8,7 +8,7 @@
                                                of the strongest of pack / script / steam / vndb / title), prints = those game prints:
                                                every exe build of the work gets it; every other key (layout, effects, choices, hide)
      line data      lines-<gameKey>.json       engine-draw replacements [{k, ruby:[[start,len,reading]], zh}] (game layer: by script)
-     fixture        validation/fixtures/games/<gameKey>/probe-<sha8>.{version.json,game.json,lines.json,replay.json,case.cjs,report.md}
+     fixture        validation/fixtures/games/<gameKey>/probe-<sha8>.{version.json,game.json,lines.json,replay.json,case.cjs}
      report.md / report.json
    A measured value that does not look like a measurement (suspect()) stays out of the settings and goes to the report. */
 const fs=require('node:fs'),path=require('node:path');
