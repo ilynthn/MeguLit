@@ -530,6 +530,22 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('wheel(100);wheel(100)');
   assert.equal(await browser.evaluate('turnState().x'),pageAfter,'the same inputs returned to the same page after loading the image');
 
+  await browser.evaluate(`mount('scroll', false, {api: async action => {
+    if (action === 'novel_detail') return {book:{languages:'en',chapterCount:1}};
+    if (action === 'novel_chapter') return {idx:0,paragraphs:['A quiet library.'],images:[{after:1,file:'late.png'}]};
+    if (action === 'novel_image') return new Promise(resolve => {
+      window.finishPicture = () => resolve({mime:'image/png',data:document.createElement('canvas').toDataURL().split(',')[1]});
+    });
+    if (action === 'novel_bookmarks') return [];
+    return {};
+  }})`);
+  await waitForReader(browser, 'Boolean(window.finishPicture)');
+  await mouse('mouseMoved',await browser.evaluate('glyph(1)'));
+  await waitForReader(browser, "Boolean(document.querySelector('.nr-word-hover'))");
+  await browser.evaluate('finishPicture()');
+  await waitForReader(browser, 'Boolean(picture())');
+  const stalePictureHover = await browser.evaluate("Boolean(document.querySelector('.nr-hover-layer .nr-word'))");
+
   await browser.evaluate('(async()=>{await mount("fade","adjacent");return true})()');
   await waitForReader(browser, 'adjacentRequests().length >= 2');
   assert.deepEqual(await browser.evaluate('adjacentRequests()'),['first.png','second.png'],
@@ -653,8 +669,12 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const beforePage = await browser.evaluate('turnState().x');
   await waitForReader(browser, 'Boolean(window.releaseTranslation)');
   assert(await browser.evaluate('Boolean(window.releaseTranslation)'), 'machine translation is still pending while the original is readable');
+  await mouse('mouseMoved',await browser.evaluate('glyph(1)'));
+  await waitForReader(browser, "Boolean(document.querySelector('.nr-word-hover'))");
   await browser.evaluate('releaseTranslation()');
   await waitForReader(browser, `${pairs}[0]?.[1]`);
+  assert.deepEqual({picture:stalePictureHover,translation:await browser.evaluate("Boolean(document.querySelector('.nr-hover-layer .nr-word'))")},
+    {picture:false,translation:false}, '迟到的插图和译文不保留旧位置的悬停线');
   assert((await browser.evaluate(pairs))[0][1].length > 300, 'the delayed long translation is displayed');
   assert.deepEqual(await browser.evaluate(paragraphPositions), beforeTranslation, 'late translation does not move the source text or change its wrapping');
   assert.equal(await browser.evaluate('turnState().x'), beforePage);
@@ -919,15 +939,21 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('JSON.parse(localStorage.getItem("megulit-novel-reader")).ruby'), 'on');
   assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText'), '図書館（ここ）へ行く。',
     '有原书注音的中文版本保留正文，滤掉已标记的假名读音');
-  const plainReading = `(() => {
+  const plainReading = `(async () => {
     const text = document.querySelector('.nr-body p');
-    const first = text.getBoundingClientRect();
+    const range = document.createRange();
+    range.setStart(text.firstChild, 0);
+    range.setEnd(text.firstChild, 1);
+    const first = range.getBoundingClientRect();
     const gesture = { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 22,
       button: 0, clientX: first.left + first.width / 2, clientY: first.top + first.height / 2 };
+    text.dispatchEvent(new PointerEvent('pointermove', gesture));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const hover = document.querySelectorAll('.nr-hover-layer .nr-word').length;
     const nativeSelection = text.dispatchEvent(new PointerEvent('pointerdown', gesture));
     text.dispatchEvent(new PointerEvent('pointerup', gesture));
     text.dispatchEvent(new PointerEvent('click', { ...gesture, pointerType: 'touch' }));
-    return [nativeSelection, text.querySelectorAll('.nr-word').length, window.openLookup()?1:0, studyCalls];
+    return [nativeSelection, hover, window.openLookup()?1:0, studyCalls];
   })()`;
   await browser.evaluate('key("Escape")');
   assert.deepEqual(await browser.evaluate(plainReading), [true, 0, 0, []],

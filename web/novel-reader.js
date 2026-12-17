@@ -724,7 +724,10 @@ export async function openReader(host, ctx) {
       const content = surface || image;
       if (content) figure.append(content.isConnected ? content.cloneNode() : content);
     }
-    if (figure.firstChild) attachedPictures.add(figure);
+    if (figure.firstChild) {
+      attachedPictures.add(figure);
+      resetHover();
+    }
   }
 
   function observeFigures(container) {
@@ -732,9 +735,10 @@ export async function openReader(host, ctx) {
       if (exiting) return;
       for (const entry of entries) {
         if (entry.isIntersecting) void fillFigure(entry.target, currentChapter, true);
-        else if (!entry.target.dataset.loading) {
+        else if (!entry.target.dataset.loading && entry.target.firstChild) {
           entry.target.replaceChildren();
           attachedPictures.delete(entry.target);
+          resetHover();
         }
       }
     }, { root: container, rootMargin: '80% 80%' });
@@ -761,6 +765,7 @@ export async function openReader(host, ctx) {
         if (wanted.has(figure)) continue;
         figure.replaceChildren();
         attachedPictures.delete(figure);
+        resetHover();
       }
       for (const figure of wanted) void fillFigure(figure, currentChapter, true);
     });
@@ -1407,6 +1412,7 @@ export async function openReader(host, ctx) {
       return paintTranslation(index, text, 'zh', !reserve && !text);
     const node = translationNodes.get(index);
     if (!node) return false;
+    resetHover();
     node.lang = 'zh';
     node.hidden = false;
     node.replaceChildren();
@@ -1469,6 +1475,7 @@ export async function openReader(host, ctx) {
   function paintRetry(index) {
     const node = translationNodes.get(index);
     if (!node) return;
+    resetHover();
     node.hidden = false;
     node.replaceChildren();
     const button = document.createElement('button');
@@ -1517,6 +1524,7 @@ export async function openReader(host, ctx) {
     if (!node) return false;
     const replace = node.childElementCount > 0 || node.textContent !== text;
     const changed = replace || node.hidden !== hidden || node.lang !== lang;
+    if (changed) resetHover();
     if (replace) node.textContent = text;
     if (node.hidden !== hidden) node.hidden = hidden;
     if (node.lang !== lang) node.lang = lang;
@@ -1980,7 +1988,9 @@ export async function openReader(host, ctx) {
 
   // 换页、滚动或重排后旧坐标已失效，不能让悬停线留在下一页。
   function resetHover() {
+    if (!hoverRaf && !hoveredWord && !hoverLayer.firstChild) return;
     cancelAnimationFrame(hoverRaf);
+    hoverRaf = 0;
     hoveredWord?.para.classList.remove('nr-word-target');
     hoveredWord = null;
     hoverLayer.replaceChildren();
@@ -2423,7 +2433,7 @@ export async function openReader(host, ctx) {
   const paragraphWords = new WeakMap();
   function selectionHit(x, y) {
     const hit = baseTextHit(body, x, y);
-    if (!hit) return null;
+    if (!hit || currentChapter?.plainText) return hit;
     const { para, start } = hit;
     let words = paragraphWords.get(para);
     if (!words) {
@@ -2517,6 +2527,7 @@ export async function openReader(host, ctx) {
     if (isChineseBook() || event.buttons || drag || panel || glass.menuOpen || event.pointerType === 'touch') return;
     cancelAnimationFrame(hoverRaf);
     hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
       if (alive) setHoveredWord(selectionHit(event.clientX, event.clientY)?.word || null);
     });
   });

@@ -16,7 +16,8 @@
 :root:lang(ja), :root [lang|="ja"] {
   --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
 }
-:root[data-library-merged] {
+/* 补回原先 #app 的优先级，让两行版覆盖 unify.css 的旧顶栏尺寸。 */
+:root[data-library-merged]:not(#_) {
   --titlebar-height: 76px;
   & #app > .app-frame > .titlebar {
     --nav-m: 12px;
