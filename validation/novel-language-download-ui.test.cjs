@@ -27,6 +27,7 @@ import { openReader } from './novel-reader.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 window.calls = [];
 window.handlers = {};
+window.addEventListener('unhandledrejection', event => window.calls.push(['rejection', String(event.reason?.message || event.reason)]));
 const api = (action, request = {}) => {
   window.calls.push([action, JSON.parse(JSON.stringify(request))]);
   const handler = window.handlers[action];
@@ -34,7 +35,7 @@ const api = (action, request = {}) => {
 };
 window.mountSearch = () => {
   const downloads = createDownloadStore(api);
-  window.search = createUnifiedSearch(document.getElementById('host'), { api, esc, locale: 'zh', downloads, onOpenBook: id => window.calls.push(['open', id]),
+  window.search = createUnifiedSearch(document.getElementById('host'), { api, esc, locale: 'zh', downloads, onOpenBook: (...args) => window.calls.push(['open', ...args]),
     openSettings() {}, toast: text => window.calls.push(['toast', text]) });
 };
 window.mountReader = async id => {
@@ -66,9 +67,14 @@ const server = http.createServer((request, response) => {
 const TITLE = '銀河鉄道の夜';
 const item = (source, id, title, language, format, extra = {}) => ({ source, group: 'online', id, title, author: '宮沢賢治', format, kind: 'novel', access: 'direct', readable: true,
   relevance: 400, workKey: 'ginga', workTitle: TITLE, volumeKey: '', language, task: { kind: source === 'aozora' ? 'aozora' : 'book-site', id, title }, ...extra });
+/* 成为小说家吧：统一搜索里是按需阅读的网文（配不了对），公开书源那边是全文 TXT */
+const SYOSETU_WEB = item('syosetu', 'n1234', TITLE + '（連載）', 'ja', 'web');
+const SYOSETU_TXT = { title: TITLE + '（連載）', author: '宮沢賢治', source: '小説家になろう', language: 'ja', sourceId: 'syosetu', format: 'txt',
+  task: { kind: 'preset', id: 'ticket-syosetu' } };
 const RESULTS = {
   local: { items: [] },
   aozora: { items: [item('aozora', '456', TITLE, 'ja', 'txt', { name: '青空文庫', orthography: '新字新仮名' })] },
+  syosetu: { items: [SYOSETU_WEB] },
   'book-site': { items: [
     item('book-site', 'z1', '银河铁道之夜', 'zh', 'epub', { name: 'books.example.org' }),
     item('book-site', 'e1', 'Night on the Galactic Railroad', 'en', 'epub', { name: 'books.example.org' }),
@@ -76,10 +82,11 @@ const RESULTS = {
   ] },
 };
 const PUBLIC_SITES = [{ key: 'gutenberg-ja', name: 'Project Gutenberg', language: 'ja', kind: 'novel' },
+  { key: 'aozora-ja', name: '青空文庫', language: 'ja', kind: 'novel' }, { key: 'syosetu-ja', name: '小説家になろう', language: 'ja', kind: 'novel' },
   { key: 'standardebooks-en', name: 'Standard Ebooks', language: 'en', kind: 'novel' }, { key: 'mangadex-ja', name: 'MangaDex', language: 'ja', kind: 'comic' }];
 const GUTENBERG = { title: TITLE, author: '宮沢賢治', source: 'Project Gutenberg', language: 'ja', sourceId: 'gutenberg', format: 'epub',
   task: { kind: 'preset', id: 'ticket-ginga' } };
-const SOURCES = [{ id: 'local', group: 'local' }, { id: 'aozora', group: 'online', name: '青空文庫' }, { id: 'book-site', group: 'custom', name: 'books.example.org' }];
+const SOURCES = [{ id: 'syosetu', group: 'online' }, { id: 'local', group: 'local' }, { id: 'aozora', group: 'online', name: '青空文庫' }, { id: 'book-site', group: 'custom', name: 'books.example.org' }];
 
 let browser, page;
 test.before(async () => {
@@ -98,13 +105,13 @@ test.beforeEach(async () => {
 test.afterEach(async () => { await page?.close(); });
 
 test('按语言下载：选语言、选双语、每种语言列出全部下载源，下完配成一组能开始读', async () => {
-  await page.evaluate(({ results, sources, sites, gutenberg }) => {
+  await page.evaluate(({ results, sources, sites, gutenberg, syosetu }) => {
     window.tasks = [];
     let accepted = false;
     Object.assign(window.handlers, {
       novel_presets: request => request.operation === 'status' ? { accepted, sites }
         : request.operation === 'accept' ? { accepted: accepted = true }
-        : { items: request.site === 'gutenberg-ja' ? [gutenberg] : [] },
+        : { items: request.site === 'gutenberg-ja' ? [gutenberg] : request.site === 'syosetu-ja' ? [syosetu] : [] },
       novel_search_sources: () => ({ sources }),
       novel_search_all: request => results[request.source] || { items: [] },
       novel_downloads: request => {
@@ -119,7 +126,7 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
     });
     window.mountSearch();
     window.search.run('银河铁道之夜');
-  }, { results: RESULTS, sources: SOURCES, sites: PUBLIC_SITES, gutenberg: GUTENBERG });
+  }, { results: RESULTS, sources: SOURCES, sites: PUBLIC_SITES, gutenberg: GUTENBERG, syosetu: SYOSETU_TXT });
   await page.waitForSelector('[data-nv-us-lang]');
   await page.click('[data-nv-us-lang]');
 
@@ -139,7 +146,8 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
 
   /* 公开书源：同意前不向那些站点发书名，只列这次要的语言和种类用得上的站 */
   await page.waitForSelector('dialog[data-nv-language-download="public"]');
-  assert.deepEqual(await page.$$eval('.nv-ld-sites span', nodes => nodes.map(node => node.textContent)), ['Project Gutenberg']);
+  assert.deepEqual(await page.$$eval('.nv-ld-sites span', nodes => nodes.map(node => node.textContent)), ['Project Gutenberg', '小説家になろう'],
+    '统一搜索已有的青空文庫不重复列');
   const browsed = async () => (await page.evaluate(() => window.calls)).filter(([action, request]) => action === 'novel_presets' && request.operation === 'browse')
     .map(([, request]) => request.site);
   assert.deepEqual(await browsed(), []);
@@ -152,10 +160,12 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
       [...option.querySelector('.nv-ld-option-from').children].map(node => node.textContent)])]));
   assert.deepEqual(lists, [
     ['日文', [['銀河鉄道の夜 宮沢賢治', ['青空文庫', 'TXT', '新字新仮名']], ['銀河鉄道の夜 宮沢賢治', ['Project Gutenberg', 'EPUB']],
+      ['銀河鉄道の夜（連載） 宮沢賢治', ['小説家になろう', 'TXT']],
       ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
     ['中文', [['银河铁道之夜 宮沢賢治', ['books.example.org', 'EPUB']], ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
   ], '英文版不在这次要的语言里；没写语言的两边都列；同名的靠来源、格式、表记分开');
-  assert.deepEqual([...new Set(await browsed())], ['gutenberg-ja'], '公开书源只查日文、中文的小说站');
+  assert.deepEqual([...new Set(await browsed())].sort(), ['gutenberg-ja', 'syosetu-ja'],
+    '公开书源只查日文、中文的小说站；成为小说家吧的全文 TXT 照样查，按需阅读的网文版配不了对不列');
   assert.equal(await page.$$eval('dialog input[type=radio]:checked', inputs => inputs.length), 0, '不替读者选');
   assert.equal(await page.$eval('[data-import-action="download"]', button => button.disabled), true);
   await page.click('[data-nv-ld-lang="ja"] .nv-import-option:first-child');
@@ -178,7 +188,11 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
   });
   assert.equal(await page.$eval('[data-nv-ld-pair]', node => node.textContent), '已配成日中双语，可以开始读了。');
   await page.click('[data-import-action="read"]');
-  assert.deepEqual((await page.evaluate(() => window.calls)).find(([action]) => action === 'open'), ['open', 'novel-ja'], '从正文语言那一版开始读');
+  await page.waitForFunction(() => window.calls.some(([action]) => action === 'open'));
+  const opened = (await page.evaluate(() => window.calls)).find(([action]) => action === 'open');
+  assert.deepEqual([opened[1], opened[3]], ['novel-ja', true], '从正文语言那一版按双语打开');
+  const prefs = JSON.parse(await page.evaluate(() => localStorage.getItem('megulit-novel-reader')));
+  assert.deepEqual([prefs.bilingual, prefs.pairs], [true, { ja: 'zh' }], '这次选的日中交给阅读器，打开就是对照');
   assert.deepEqual(page.problems, []);
 });
 
@@ -273,5 +287,39 @@ test('阅读器：缺译只在句尾留淡色记号；整章大段缺译时只�
     [['0', '这一章大部分句子在对照版里找不到对应，没有逐句标出。']], '整章大段缺译：章首一行');
   assert.equal(await page.$$eval('.nr-gap', nodes => nodes.length), 0, '不再逐句标');
   assert.equal(missing.length, 7);
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：滚动模式开「对照在前」，按段号找译文；滚到中间换语言不出错，停在对应的那一段', async () => {
+  const paragraphs = Array.from({ length: 40 }, (_, i) => `第${i + 1}段。乔班尼沿着河岸慢慢走着，看见银河在头顶上静静地流过去，一直流到天边。`);
+  const sentences = Object.fromEntries(paragraphs.map((_, i) => [i + ':0', `第${i + 1}段の対訳です。`]));
+  await page.evaluate(({ paragraphs, sentences }) => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: true, dir: 's', turn: 'scroll', counterpartFirst: true, pairs: { zh: 'ja' } }));
+    Object.assign(window.handlers, {
+      novel_detail: () => ({ book: { languages: 'zh', chapterCount: 1, title: '银河铁道之夜' }, editions: [{ id: 'novel-zh', language: 'zh', format: 'epub' }, { id: 'novel-ja', language: 'ja', format: 'epub' }] }),
+      novel_bookmarks: () => [],
+      novel_chapter: request => ({ idx: request.index, title: '', paragraphs }),
+      novel_bilingual: () => ({ available: true, target: 'novel-ja', sentences, joined: {}, missing: [], corrected: [], perfect: true,
+        place: { chapter: 0, offsets: Object.fromEntries(paragraphs.map((_, i) => [i, i * 100])) } }),
+    });
+  }, { paragraphs, sentences });
+  await page.evaluate(() => window.mountReader('novel-zh'));
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]')?.textContent === '第1段の対訳です。', null, { timeout: 8000 });
+  assert.equal(await page.$eval('.novel-reader p[data-i="0"]', node => node.previousElementSibling?.dataset.nrTranslation), '0', '对照在原文前面');
+  /* 往下滚一点再换成日中：找当前看到的段落时按段号取译文，末段不在视口里也不出错，停在对应的那一段 */
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, 600);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400)));
+  const current = await page.evaluate(() => {
+    return Number([...document.querySelectorAll('.novel-reader p[data-i]')].find(node => node.getBoundingClientRect().bottom > 64)?.dataset.i);
+  });
+  assert.ok(current > 0, '已经滚过开头');
+  await page.click('[data-reader-action="menu"]');
+  await page.click('[data-nr-pair="ja:zh"]');
+  await page.waitForFunction(() => window.calls.some(([action]) => action === 'switch'), null, { timeout: 5000 });
+  const [, edition, at] = (await page.evaluate(() => window.calls)).find(([action]) => action === 'switch');
+  assert.equal(edition, 'novel-ja');
+  assert.ok(at.charOffset >= (current - 1) * 100 && at.charOffset <= (current + 1) * 100, JSON.stringify([current, at]));
+  assert.deepEqual((await page.evaluate(() => window.calls)).filter(([action]) => action === 'rejection'), []);
   assert.deepEqual(page.problems, []);
 });

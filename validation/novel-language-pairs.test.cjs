@@ -144,6 +144,31 @@ test('选了双语的两次下载都结束后自动配成一组，只下完一�
   assert.deepEqual(Object.values(jaEn.sentences), TEXTS.en);
 });
 
+test('同组一本先下完、读者清掉已结束的下载记录后，另一本下完照样配成一组', async t => {
+  const f = fixture(t);
+  const [ja, en] = [await f.book('ja'), await f.book('en')];
+  /* 受控下载：日文马上下完，英文等放行 */
+  const books = require('../services/novel/source/public-books.cjs');
+  const original = books.download;
+  t.after(() => { books.download = original; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  books.download = async id => { if (id === '2') await gate; return { bookId: id === '1' ? ja : en }; };
+  const pairing = { group: 'pair-test-2' };
+  const tasks = async () => (await f.call('novel_downloads', { operation: 'list' })).tasks;
+  await f.call('novel_downloads', { operation: 'start', task: { kind: 'aozora', id: '1', pairing: { ...pairing, lang: 'ja' } } });
+  await f.call('novel_downloads', { operation: 'start', task: { kind: 'aozora', id: '2', pairing: { ...pairing, lang: 'en' } } });
+  while (!(await tasks()).some(task => task.request.id === '1' && task.phase === 'done')) await new Promise(resolve => setImmediate(resolve));
+  await f.call('novel_downloads', { operation: 'clear' });
+  assert.deepEqual((await tasks()).map(task => task.request.id), ['2'], '日文那条下载记录已清掉');
+  release();
+  while (downloads.busy(f.root)) await new Promise(resolve => setImmediate(resolve));
+  const [last] = await tasks();
+  assert.equal(last.pairing.state, 'paired');
+  assert.deepEqual(editionIds(f, ja).map(([lang]) => lang).sort(), ['en', 'ja']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.root, 'data', 'novel-download-queue.json'), 'utf8')).groups, {}, '配完不再留组成员');
+});
+
 test('阅读器偏好：旧的 bilingual 照旧日中，选过的语言对记住，坏值丢掉', async () => {
   const pair = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'novel-language-pair.js')).href);
   const old = pair.readerPairPrefs({ bilingual: true, size: 20, pairs: 'broken' });

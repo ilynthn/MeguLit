@@ -68,6 +68,11 @@ function savePrefs(prefs) {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* 隐私模式 */ }
 }
 
+/* 按语言下载配成双语后直接开读：记下这次选的语言对并打开对照，和在阅读菜单里选的一样 */
+export function rememberPair(main, counterpart) {
+  savePrefs(choosePair(loadPrefs(), main, counterpart));
+}
+
 /* 「没有汉化也没配翻译 API」的提示：阅读页底部居中一条毛玻璃胶囊，不挡正文（选来源见 web/novel-translation-source.js） */
 function sourceNoticeStyle() {
   if (document.querySelector('style[data-nr-source-notice-style]')) return;
@@ -1703,9 +1708,10 @@ export async function openReader(host, ctx) {
     const inView = visibleInReader();
     const candidates = prefs.dir === 'h' ? paras.slice(Math.max(0, pageBoundary(page) - 1), pageBoundary(page + 1)) : paras;
     const visible = candidates.flatMap(paragraph => {
-      const translation = paragraph.nextElementSibling;
+      /* 「对照在前」时译文在原文前面，按段号取，不看前后相邻 */
+      const translation = translationNodes.get(Number(paragraph.dataset.i));
       const target = [...paragraph.getClientRects()].some(inView) ? paragraph :
-        !translation.hidden && [...translation.getClientRects()].some(inView) ? translation : null;
+        translation && !translation.hidden && [...translation.getClientRects()].some(inView) ? translation : null;
       return target ? [{ paragraph, target }] : [];
     });
     if (prefs.dir === 'h') paragraphPages.set(page, visible);

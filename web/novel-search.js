@@ -483,7 +483,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       const work = items.filter(item => (item.workKey || (item.sourceId || item.source) + ':' + item.id) === key);
       const lead = work[0];
       if (lead) void languageDownload({ api, esc, locale, downloads, kind: kindOf(lead), title: lead.workTitle || lead.title, author: lead.author,
-        aliases: [...new Set(work.map(item => item.title))], items: work, onOpenBook: id => onOpenBook(id) });
+        aliases: [...new Set(work.map(item => item.title))], items: work, onOpenBook: (id, wish, paired) => onOpenBook(id, wish, paired) });
       return;
     }
     const card = event.target.closest('[data-nv-us-version]');

@@ -9,6 +9,7 @@
    - website    自定义网站：在它的浏览器会话里下载，导入由 websites.cjs 的下载目录监视完成（书号只在本次运行有效）
    选了双语或补一种语言时，任务带 pairing：{ group } 同一次选的几种语言，{ partner } 书架上已有的那本。
    同组的都结束后，把下成的书和 partner 连成一个语言组（library.linkLanguages），结果写在 pairing.state：paired / failed。
+   组里已下成的书另记在 groups 里，读者清掉或移除下载记录也不影响配对，配完才删。
    同时跑的任务数由 settings.concurrency 限（1–6，默认 3）。任务列表存在 data/novel-download-queue.json，
    应用重启后没做完的重新排队。 */
 const fs = require('node:fs');
@@ -80,7 +81,7 @@ async function prunePresetCache(root) {
 function queueFor(root) {
   let queue = queues.get(root);
   if (queue) return queue;
-  queue = { root, tasks: new Map(), concurrency: 3, running: new Map(), ctx: null };
+  queue = { root, tasks: new Map(), groups: new Map(), concurrency: 3, running: new Map(), ctx: null };
   queue.pruning = prunePresetCache(root).catch(() => {});
   queues.set(root, queue);
   try {
@@ -95,6 +96,10 @@ function queueFor(root) {
       }
       queue.tasks.set(task.id, task);
     }
+    for (const [group, ids] of Object.entries(saved.groups || {})) {
+      const books = Array.isArray(ids) ? ids.filter(id => /^novel-[a-f0-9]{16}$/.test(id)) : [];
+      if (/^[a-z0-9-]{6,40}$/.test(group) && books.length) queue.groups.set(group, books);
+    }
   } catch { /* 第一次用，或文件坏了：从空队列开始 */ }
   return queue;
 }
@@ -106,7 +111,8 @@ function save(queue) {
   const file = fileOf(queue.root);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ concurrency: queue.concurrency, tasks: [...queue.tasks.values()].map(view) }));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ concurrency: queue.concurrency, tasks: [...queue.tasks.values()].map(view),
+      groups: Object.fromEntries(queue.groups) }));
     fs.renameSync(file + '.tmp', file);
   } catch { /* 写不进去只影响重启后恢复，下载本身照常 */ }
 }
@@ -174,16 +180,30 @@ function pairingOf(request) {
 /* 同组的任务都结束后再连：下成的书 + 书架上原有的那本，至少两本才算配上 */
 function settlePairing(queue, task, db) {
   if (!task.pairing) return;
-  const siblings = task.pairing.group
-    ? [...queue.tasks.values()].filter(other => other.pairing?.group === task.pairing.group) : [task];
-  if (siblings.some(other => !TERMINAL.has(other.phase))) return;
-  const ids = [...new Set(siblings.flatMap(other => [other.phase === 'done' && !other.wish ? other.bookId : '', other.pairing.partner]).filter(Boolean))];
+  const { group } = task.pairing;
+  const siblings = group ? [...queue.tasks.values()].filter(other => other.pairing?.group === group) : [task];
+  const members = siblings.flatMap(other => [other.phase === 'done' && !other.wish ? other.bookId : '', other.pairing.partner]);
+  const ids = [...new Set([...(group && queue.groups.get(group)) || [], ...members].filter(Boolean))];
+  if (siblings.some(other => !TERMINAL.has(other.phase))) {
+    if (group && ids.length) queue.groups.set(group, ids);
+    return;
+  }
+  if (group) queue.groups.delete(group);
   let state = 'failed';
   if (ids.length >= 2) {
     try { library.linkLanguages(db, ids); state = 'paired'; }
     catch { /* 语言重复、格式不能配：留给读者在详情里手动配 */ }
   }
   for (const other of siblings) other.pairing.state = state;
+}
+
+/* 移除的是组里最后一个没结束的（暂停的）任务时，用已下成的书把这一组结了 */
+function settleRemoved(queue, removed, ctx) {
+  const group = removed.pairing?.group;
+  if (!group || !queue.groups.has(group)) return;
+  const rest = [...queue.tasks.values()].find(other => other.pairing?.group === group);
+  const db = openStore(ctx.root);
+  try { settlePairing(queue, rest || { pairing: { group, partner: '' }, phase: 'canceled' }, db); } finally { db.close(); }
 }
 
 /* 做完的任务还能不能直接用：书还在书架上；下载来的文件书（EPUB / PDF / 书库漫画）文件也还在。
@@ -236,6 +256,7 @@ function control(request, ctx) {
     if (task.pairing) task.pairing.state = 'waiting';
   } else if (operation === 'remove' && (TERMINAL.has(task.phase) || task.phase === 'paused')) {
     queue.tasks.delete(task.id);
+    if (task.phase === 'paused') settleRemoved(queue, task, ctx);
   }
   save(queue);
   pump(queue);

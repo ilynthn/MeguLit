@@ -139,16 +139,16 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
   const wanted = () => wantedLanguages({ ...choice, have: owned });
   const needsPair = () => canPairKind && (Boolean(partner) || (choice.bilingual && wanted().length > 1));
 
+  /* 统一搜索里的青空文庫本来就能下全文 TXT，公开书源的青空文庫不再重复查。
+     成为小说家吧在统一搜索里只是按需阅读的网文，公开书源那边能下全文 TXT 用来配对，两边都留 */
+  const usable = site => site.kind === kind && wanted().includes(site.language) && site.key !== 'aozora-ja';
   /* 公开书源：null 还没问过，false 读者没同意，否则是要查的站点 */
   let publicSites = null;
   async function search(words) {
     let list = [];
     try { list = (await api('novel_search_sources')).sources || []; } catch { list = []; }
     const terms = [...new Set([words, ...(words === title ? aliases : [])].map(value => String(value || '').trim()).filter(Boolean))].slice(0, 3);
-    const languages = wanted();
-    /* 青空文庫、成为小说家吧已在统一搜索里，公开书源不再重复查 */
-    const sites = (publicSites || []).filter(site => site.kind === kind && languages.includes(site.language) &&
-      !list.some(source => source.id === site.key.replace(/-\w+$/, '')));
+    const sites = (publicSites || []).filter(usable);
     /* 公开书源的条目没有 id，下载凭证 task.id 就是它的标识；要再选章节的系列条目不列 */
     const browse = site => term => api('novel_presets', { operation: 'browse', site: site.key, query: term })
       .then(result => ({ items: (result.items || []).filter(item => item.task).map(item => ({ ...item, kind })) }), () => ({ items: [] }));
@@ -169,7 +169,7 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
     try { status = await api('novel_presets', { operation: 'status' }); } catch { status = null; }
     if (!dialog.open) return false;
     const sites = status?.sites || [];
-    const names = [...new Set(sites.filter(site => site.kind === kind && wanted().includes(site.language)).map(site => site.name))];
+    const names = [...new Set(sites.filter(usable).map(site => site.name))];
     /* 这次要的语言没有公开书源时不必问 */
     if (!status || status.accepted || !names.length) {
       publicSites = status?.accepted ? sites : null;
@@ -254,8 +254,16 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
         <span class="nv-ld-progress-title">${esc(item.title)}<small>${[sourceName(item, w), formatOf(item)].filter(Boolean).map(text => `<span>${esc(text)}</span>`).join('')}</small></span>
         <span class="nv-ld-progress-phase" data-nv-ld-phase></span></li>`).join('')}</ul>
       <p data-nv-ld-pair role="status"></p>`);
-    let readId = '';
-    dialog.actions([{ label: w.close, dismiss: true }, { id: 'read', label: w.read, primary: true, run: () => { dialog.close(); onOpenBook?.(readId); } }]);
+    let readId = '', readLang = '';
+    /* 配成双语的，把这次的语言对交给阅读器，打开就是对照 */
+    const read = async () => {
+      const paired = Boolean(group) && pairing() === 'paired';
+      if (paired) (await import('./novel-reader.js')).rememberPair(readLang, langs.find(lang => lang !== readLang));
+      dialog.close();
+      onOpenBook?.(readId, undefined, paired);
+    };
+    let pairing = () => '';
+    dialog.actions([{ label: w.close, dismiss: true }, { id: 'read', label: w.read, primary: true, run: read }]);
     const readButton = dialog.element.querySelector('[data-import-action="read"]');
     readButton.disabled = true;
     const paint = state => {
@@ -270,10 +278,13 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
       });
       const settled = tasks.every(task => task && !taskActive(task) && task.phase !== 'paused');
       const pairState = tasks.find(task => task?.pairing)?.pairing?.state;
+      pairing = () => pairState;
       const note = body.querySelector('[data-nv-ld-pair]');
       note.textContent = !group ? (settled ? w.finished : '') : pairState === 'paired' ? w.paired(pair) : settled && pairState === 'failed' ? w.unpaired : w.waiting(pair);
-      const first = tasks.find((task, index) => task?.phase === 'done' && task.bookId && started[index].lang === main);
-      readId = first?.bookId || (pairState === 'paired' ? partner?.id : '') || tasks.find(task => task?.phase === 'done' && task.bookId)?.bookId || '';
+      const done = tasks.map((task, index) => ({ task, lang: started[index].lang })).filter(({ task }) => task?.phase === 'done' && task.bookId);
+      const pick = done.find(entry => entry.lang === main) || (pairState === 'paired' && partner ? { task: { bookId: partner.id }, lang: partner.language } : done[0]);
+      readId = pick?.task.bookId || '';
+      readLang = pick?.lang || '';
       readButton.disabled = !settled || !readId || (group && pairState !== 'paired' && pairState !== 'failed');
     };
     stopWatching = downloads.subscribe(paint);
