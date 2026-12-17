@@ -24,7 +24,7 @@ const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Micro
 const NATIVE_STUB = `<script>(() => {
  window.sent = [];
  const answer = (cmd, args) => { if (cmd !== 'service') return null; const r = args && args.request || {};
-  if (r.action === 'home') return { preferences: { language: 'zh', themeMode: 'dark' }, games: [] };
+  if (r.action === 'home') { window.preferencesOnly = r.preferencesOnly === true; return { preferences: { language: 'zh', themeMode: 'dark' } }; }
   if (r.action === 'ui_state') return {}; if (r.action === 'reader_bootstrap') return { engines: {}, native: {} };
   if (r.action === 'reader_message') return { replies: [] }; return {}; };
  window.fetch = async (input, init = {}) => { const url = new URL(typeof input === 'string' ? input : input.url);
@@ -58,6 +58,7 @@ test('书架点读层：阅读层模块全部加载后，任何一条路发的�
     browser = await startEdge(path.join(temp, 'edge'));
     await openReaderHost(browser, `http://127.0.0.1:${server.address().port}/reader/library.html`);
     assert.ok(await ev(`window.sent.includes('service')`), '替身记录到了正常的服务调用');
+    assert.deepEqual(await ev(`[window.preferencesOnly, localStorage.getItem('megulit-ui-language')]`), [true, 'zh'], '文库只取外观设置，保留语言');
 
     await ev(`(async () => {
       await window.__megulitNativeInvoke('plugin:window|minimize', { label: 'main' });

@@ -11,6 +11,7 @@ test('the real bootstrap attaches and becomes ready with non-writable Tauri invo
  Object.assign(window,{document:context.document,MutationObserver:context.MutationObserver,addEventListener(){}});
  await vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
  assert.equal(internal.invoke,original);assert.equal(window.__MEGULIT_READER_READY__,true,status.textContent);assert(calls.some(c=>c.command==='reader_connect'));assert(calls.some(c=>c.args?.request?.phase==='ready'));
+ assert.deepEqual(calls.filter(c=>c.args?.request?.action==='home').map(c=>c.args.request.preferencesOnly),[true],'游戏阅读层不请求整个游戏库');
  window.__megulitOverlayRoute('/media/9');assert.equal(calls.at(-1).args.action,'enter_overlay');
 });
 test('legacy IPC routes without changing the native bridge, while reader window commands do not recurse',async()=>{

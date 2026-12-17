@@ -28,6 +28,30 @@ function setup() {
   return {sent,runtime};
 }
 
+test('作品库锁定时，阅读层仍能加载语言、外观、布局和界面状态，无需扫描游戏', async t => {
+  const {runtime}=setup();
+  fs.mkdirSync(path.join(root,'data'),{recursive:true});
+  fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language:'ja',accent:'#345678'}));
+  const whole=await dispatch({action:'home'},runtime);
+  assert.ok(Array.isArray(whole.games));
+  const open=t.mock.method(store,'openStore',() => { throw Error('database is locked'); });
+  const config=t.mock.method(runtime,'config',() => ({}));
+  const [appearance,saved,bootstrap]=await Promise.all([
+    dispatch({action:'home',preferencesOnly:true},runtime),
+    dispatch({action:'ui_state'},runtime),
+    dispatch({action:'reader_bootstrap'},runtime)
+  ]);
+  assert.deepEqual(appearance,{preferences:whole.preferences});
+  assert.equal(appearance.preferences.language,'ja');
+  assert.equal(appearance.preferences.accent,'#345678');
+  assert.equal(typeof saved,'object');
+  assert.ok(bootstrap.readerLayout && bootstrap.native && bootstrap.engines);
+  assert.equal(open.mock.callCount(),0);
+  assert.equal(config.mock.callCount(),0);
+  await assert.rejects(dispatch({action:'reader_bootstrap'}),/PERSISTENT_RUNTIME_REQUIRED/);
+  await assert.rejects(dispatch({action:'home'}),/database is locked/);
+});
+
 test('库被锁定时仍逐条上报模块状态，启动就绪可查且不读取语音配置', async t => {
   const {runtime}=setup(), events=[];
   runtime.emit=event => events.push([event,runtime.readerPhase]);
