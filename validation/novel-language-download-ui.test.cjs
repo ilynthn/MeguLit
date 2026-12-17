@@ -323,3 +323,44 @@ test('阅读器：滚动模式开「对照在前」，按段号找译文；滚�
   assert.deepEqual((await page.evaluate(() => window.calls)).filter(([action]) => action === 'rejection'), []);
   assert.deepEqual(page.problems, []);
 });
+
+test('阅读器：对照在前的长章节滚动后，正文没有逐词 span，悬停下划线对准指着的词', async () => {
+  const paragraphs = Array.from({ length: 60 }, (_, i) => `ジョバンニは川岸をゆっくり歩きながら、頭の上を静かに流れていく銀河を見ていました。第${i + 1}段。`);
+  const sentences = Object.fromEntries(paragraphs.map((_, i) => [i + ':0', `第${i + 1}段：乔班尼沿着河岸慢慢走着，看着银河在头顶上静静地流过。`]));
+  await page.evaluate(({ paragraphs, sentences }) => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: true, dir: 's', turn: 'scroll', counterpartFirst: true }));
+    Object.assign(window.handlers, {
+      novel_detail: () => ({ book: { languages: 'ja', chapterCount: 1, title: '銀河鉄道の夜' }, editions: [{ id: 'novel-ja', language: 'ja', format: 'epub' }, { id: 'novel-zh', language: 'zh', format: 'epub' }] }),
+      novel_bookmarks: () => [],
+      novel_chapter: request => ({ idx: request.index, title: '', paragraphs }),
+      novel_bilingual: () => ({ available: true, target: 'novel-zh', sentences, joined: {}, missing: [], corrected: [], perfect: true }),
+    });
+  }, { paragraphs, sentences });
+  await page.evaluate(() => window.mountReader('novel-ja'));
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]')?.textContent.startsWith('第1段'), null, { timeout: 8000 });
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, 2400);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400)));
+  /* 词的矩形用 Intl.Segmenter 加 Range 量，和 #2507 的阅读器测试同一个办法 */
+  const target = await page.evaluate(() => {
+    const para = [...document.querySelectorAll('.novel-reader p[data-i]')].find(node => node.getBoundingClientRect().top > 120);
+    const node = para.firstChild, range = document.createRange();
+    const words = [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(node.data)].filter(word => word.isWordLike);
+    const word = words[2];
+    range.setStart(node, word.index);
+    range.setEnd(node, word.index + word.segment.length);
+    const box = range.getBoundingClientRect();
+    return { i: Number(para.dataset.i), translationFirst: para.previousElementSibling?.dataset.nrTranslation === para.dataset.i,
+      spans: document.querySelectorAll('.novel-reader .nr-body .nr-word, .novel-reader p[data-i] span').length,
+      x: box.x + box.width / 2, y: box.y + box.height / 2, left: box.left, width: box.width, bottom: box.bottom };
+  });
+  assert.ok(target.i > 3, '已经滚进章节中间');
+  assert.ok(target.translationFirst, '对照在原文前面');
+  assert.equal(target.spans, 0, '正文和对照里都没有逐词 span');
+  await page.mouse.move(target.x, target.y);
+  await page.waitForFunction(() => document.querySelector('.nr-hover-layer .nr-word-hover')?.getBoundingClientRect().width > 0, null, { timeout: 5000 });
+  const line = await page.$eval('.nr-hover-layer .nr-word-hover', node => { const box = node.getBoundingClientRect(); return { left: box.left, width: box.width, bottom: box.bottom }; });
+  assert.ok(Math.abs(line.left - target.left) < 1.5 && Math.abs(line.width - target.width) < 1.5, JSON.stringify([line, target]));
+  assert.ok(Math.abs(line.bottom - target.bottom) < 8, '下划线贴着这个词的底边：' + JSON.stringify([line, target]));
+  assert.deepEqual(page.problems, []);
+});

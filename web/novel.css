@@ -1898,7 +1898,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 .novel-reader[data-ruby-pending] :is(.nr-stage, .nr-auto-ruby) { visibility: hidden; }
 
 /* Highlights are painted in base-text line boxes, independently from the ruby line. */
-.nr-selection-layer {
+.nr-selection-layer, .nr-hover-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1909,9 +1909,10 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   border-radius: 2px;
   background: color-mix(in srgb, var(--g-gold, #c58b54) 26%, transparent);
 }
+.nr-word-target { cursor: pointer; }
 .nr-word {
+  position: absolute;
   --nr-word-line: var(--g-gold, #be824a);
-  cursor: pointer;
   background-image: linear-gradient(90deg, var(--nr-word-line) 82%, color-mix(in srgb, var(--nr-word-line) 50%, #fff));
   background-repeat: no-repeat;
   background-position: left bottom;
@@ -1921,6 +1922,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   transition: background-size .25s cubic-bezier(.2,.7,.2,1);
 }
 .nr-word.nr-word-hover { background-size: 100% 1px; }
+@starting-style { .nr-word.nr-word-hover { background-size: 0 1px; } }
 .novel-reader .nr-body rt, .novel-reader .nr-body rp { user-select: none; -webkit-user-select: none; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .nr-word { transition: none; } }
 

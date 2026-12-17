@@ -71,7 +71,7 @@ test('主窗口切页后释放旧页面、监听器和淡出的光晕', { timeou
       const samples = [];
       for (let i = 0; i < 8; i++) {
         await visit(route, selector);
-        await visit('home', '.tv-home');
+        await visit('home', '.hd');
         samples.push(await listeners(target, type));
       }
       t.diagnostic(`${type} ${samples.join('/')}`);
@@ -83,7 +83,7 @@ test('主窗口切页后释放旧页面、监听器和淡出的光晕', { timeou
   for (let i = 0; i < 6; i++) {
     counts.push(await visit('game', '.game-detail-content', '.titlebar'));
     counts.push(await visit('library', '#library-results.lib-manage', '.stage-cover'));
-    counts.push(await visit('home', '.tv-home', '.titlebar'));
+    counts.push(await visit('home', '.hd', '.titlebar'));
     scroll.push(await listeners("document.querySelector('#main')", 'scroll'));
   }
   // 只数早期的页面，排除当前页和刚离开的页面上尚未结束的短动画

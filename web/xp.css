@@ -89,6 +89,9 @@ html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp{display:block;margin:12px 0 0
 html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp[hidden]{display:none}
 html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp .xp-bar{padding:6px 12px 6px 6px;background:transparent;box-shadow:none;border:0}
 html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp:hover .xp-bar,html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp:focus-visible .xp-bar{background:color-mix(in srgb,var(--g-t3,#8a746b) 10%,transparent)}
+/* 2026-12-17 首页（home-discover.js）：问候下面同样安静的一行 */
+html:not(#u):not(#v):not(#w) body .hd-xp .xp-bar{padding:4px 8px 4px 0;background:transparent;box-shadow:none;border:0}
+html:not(#u):not(#v):not(#w) body .hd-xp .xp-bar *{letter-spacing:0}
 /* game and book detail: one quiet line under the facts */
 html:not(#u):not(#v):not(#w) body .xp-work-line{margin:10px 0 0}
 html:not(#u):not(#v):not(#w) body .xp-work-line[hidden]{display:none}
