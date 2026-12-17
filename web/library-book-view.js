@@ -182,9 +182,11 @@ function mount(root, { api, esc }) {
       paper.classList.toggle('is-chapter', !data.paragraphs?.length);
     };
     if (known?.data) show(known.data);
-    if (known && known.stamp === stamp && Date.now() - known.time < EXCERPT_FRESH) continue;
-    const request = api('novel_progress_excerpt', { id }).catch(() => null);
-    excerpts.set(id, { ...known, stamp, time: Date.now(), request });
+    /* 刚取过：有结果就不再取；还在路上（上一次挂上去时发的，那张纸已被重画换掉）就等同一个请求，画到现在这张纸上 */
+    const fresh = known && known.stamp === stamp && Date.now() - known.time < EXCERPT_FRESH;
+    if (fresh && !known.request) continue;
+    const request = fresh ? known.request : api('novel_progress_excerpt', { id }).catch(() => null);
+    if (!fresh) excerpts.set(id, { ...known, stamp, time: Date.now(), request });
     request.then(data => {
       if (!data) return;
       if (excerpts.get(id)?.request === request) excerpts.set(id, { stamp, time: Date.now(), data });

@@ -198,6 +198,24 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
       serif: getComputedStyle(q('.lbv-cap b')).fontFamily, paperFont: getComputedStyle(paper.querySelector('.lbv-text')).fontFamily };`);
   assert.deepEqual(novels.stage, [ID.letter, ID.wind], '最近读的在前');
   assert.equal(novels.first, '手紙を開くと、懐かしい字が並んでいた。', '从读到的那段开始，括号里的读音不重复');
+  /* 取摘录还在路上时库重画了（库 v3 启动时会连着重画几次，CI 机器慢时常赶上）：新挂上的纸要等同一个请求、画出字，
+     不能因为「刚取过」就跳过，让字画到已经换掉的旧纸上（#2511 CI 暴露） */
+  const race = JSON.parse(await edge.evaluate(`(async () => {
+    const view = (await import('/library-book-view.js')).novelView, esc = s => String(s);
+    const book = { id: 'race', bookId: 'race-book', title: '競走', author: '', kind: 'novel', opened: true, progress: .5, lastPlayedAt: 1, chapterIdx: 0, charOffset: 0, progressAt: 1, cover: '' };
+    let calls = 0, release;
+    const reply = new Promise(resolve => { release = resolve; }), api = () => { calls++; return reply; };
+    const host = () => { const node = document.createElement('div'); node.innerHTML = view.html([book], { esc, locale: 'zh' }); document.body.append(node); return node; };
+    const before = host(), stopBefore = view.mount(before, { api, esc });
+    stopBefore(); before.remove();
+    const after = host(), stopAfter = view.mount(after, { api, esc });
+    release({ chapterIdx: 0, chapterTitle: '第一話', paragraphs: [{ text: '朝の競走が始まった。', ruby: [] }] });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const text = after.querySelector('[data-lbv-excerpt]').textContent;
+    stopAfter(); after.remove();
+    return JSON.stringify({ calls, text });
+  })()`));
+  assert.deepEqual(race, { calls: 1, text: '朝の競走が始まった。' }, '取摘录途中重画，新的纸等同一个请求画出字，不重复取');
   assert.deepEqual([novels.rb, novels.rt], ['手紙', 'てがみ']);
   assert.deepEqual(novels.chapter, ['第十二話', '港の灯り'], '没有正文时是这一话的标题页');
   assert.deepEqual(novels.shelf.sort(), [ID.blank, ID.small].sort());
