@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-27 新手引导: the in-game tour shows at the first five game launches and never again, stops at once when skipped or finished,
    lights a real element of the reader at every step, names hotkeys through MeguLitHotkeys.label, and can be opened again
@@ -501,14 +502,14 @@ test('the launch count and the pictures: five launches, a repeated status counts
    also writes the older names, so an older MeguLit that is installed again finds the same settings. */
 test('remembered keys: the new names are written, older names are mirrored, an old-only key is picked up',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
  await withReader(async({cdp,launch,uiFile})=>{
-  fs.writeFileSync(uiFile,JSON.stringify({'megulit-run':'"nine"','tome-menu-tab':'tab2','tomoyo-run':'"nine"'})); // @legacy-tomoyo
+  fs.writeFileSync(uiFile,JSON.stringify({'megulit-run':'"nine"','tome-menu-tab':'tab2',[`${prior}-run`]:'"nine"'}));
   await launch('pid1|a');
   assert.equal(await cdp.evaluate(`localStorage.getItem('megulit-run')`),'"nine"');
   assert.equal(await cdp.evaluate(`localStorage.getItem('megulit-menu-tab')`),'tab2','a key that only exists under the oldest name is picked up');
   await cdp.evaluate(`localStorage.setItem('megulit-run','"ten"')`);
   let file={};for(let i=0;i<30&&file['megulit-run']!=='"ten"';i++){await sleep(200);file=JSON.parse(fs.readFileSync(uiFile,'utf8'));}
   assert.equal(file['megulit-run'],'"ten"');
-  assert.equal(file['tomoyo-run'],'"ten"','the name an older MeguLit reads follows'); // @legacy-tomoyo
+  assert.equal(file[`${prior}-run`],'"ten"','the name an older MeguLit reads follows');
   assert.equal(file['megulit-run'],'"ten"');
   assert.equal(file['megulit-storage-v2'],'1','the file says the new names were written last');
  });

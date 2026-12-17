@@ -24,6 +24,9 @@ test('preparing a normal build keeps the maintained reader when a legacy snapsho
  const result=spawnSync(process.execPath,['-e',checkReads,file,snapshot],{cwd:root,encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);
  assert.equal(JSON.parse(result.stdout).source,'committed');
+ const retired=spawnSync(process.execPath,[file,'--import-legacy'],{cwd:root,encoding:'utf8',windowsHide:true});
+ assert.notEqual(retired.status,0);
+ assert.match(retired.stderr,/Legacy snapshot import was retired/);
  assert.equal(fs.readFileSync(path.join(reader,'modules.json'),'utf8'),manifest);
  for(const module of JSON.parse(manifest))assert.equal(fs.readFileSync(path.join(modules,module+'.js'),'utf8'),'// maintained '+module);
 });

@@ -54,9 +54,18 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 学习数据修复：过滤机翻自述，合并同步产生的空写法重复词并保留复习进度 | — | t3/translation-data-cleanup | 12-17 | 等 CI #2510 |
+| Codex | 修复 main 全量 CI 的教程定位、库筛选重载、引擎详情和官网手机滚动测试 | — | t3/fix-main-ci-four-failures | 12-17 | 等 CI #2509 |
+| 魚魚棟 · Claude | 库 v3：主页 CG 横幅大卡、左栏 v3（类型下拉旁的最近/已安装开关，分组折叠记住）、没设状态放最后、多版本叠卡边、底栏下载进度、搜索页标签与空结果 | — | t3/library-v3 | 12-17 | 在做 |
+| 魚魚棟 · Claude | 游戏详情页统一到库 v3 外壳：去模糊大图底、按钮和分段控件同库、数字在上标签在下、去说明小字和字母方块、浅色对比度 | — | t3/library-detail-v3 | 12-17 | 在做 |
+| 魚魚棟 · Claude | 官网首屏以下重做：六步故事、三平台下载卡、已适配名单，导航改纯文字（首屏不动） | — | t3/redesign-site-content | 12-17 | 等 CI #2505 |
+| Codex | 整理内部命名，保留旧设置与鸣谢 | — | t3/internal-naming | 12-17 | 等 CI #2508 |
+| Codex | 作品库合集封面悬停测试等待叠卡过渡结束 | — | t3/collection-cover-transition-test | 12-17 | 等 CI #2506 |
+| Codex | 小说阅读器长章翻页、点读与开书性能排查（web/novel-reader.js） | — | t3/novel-reader-performance | 12-17 | 等 CI #2507 |
 | 魚魚棟 · Claude | 小说漫画下载先选语言版本，小说可选双语并列出各语言下载源，下完自动配对对齐；阅读器在任意两种已有语言间切换和换前后；缺的语言就地去找（接 #2412 #2416，并入 #2417 的详情页查找） | — | t3/multilingual-download-pairing | 12-17 | 在做 |
 | 魚魚棟 · Claude | 首页重做（方向 B 编辑推荐）：保留问候、等级和光晕，加搜索（search-all）、The Seed 推荐和按发行版选源下载、因为你在玩、小说/漫画/VNDB 高分、继续入口；去掉小装饰 | — | t3/home-discovery-design | 12-17 | 等 CI #2503 |
 | 魚魚棟 · Claude | 库主题系统（学 Playnite）：主题注册表、更多菜单和设置里带缩略预览的主题选择，现有新版/旧版整理成「标准」「原创」两个主题，沿用 megulit-library-edition 并兼容旧值 | — | t3/library-theme-system | 12-17 | 等 CI #2500；第三个主题静态稿在做 |
+| 魚魚棟 · Claude | 库里只筛小说/漫画时的视图（小说「翻开的书」、漫画「系列大格」）和小说、漫画详情页头部（清晰封面、章节、页带、这个系列）；读到处摘一段的只读接口；浅色主按钮对比度 | #2511 | t3/novel-manga-library-view | 12-17 | 等 CI |
 | Codex | 正式版 macOS 双架构下载镜像同步 404 | — | t3/mirror-macos-release-assets | 12-17 | 等 CI #2497 |
 | Codex | 1.4.46 热更新与 macOS 双架构发布 | — | t3/release-1446 | 12-17 | 等 CI #2494 |
 | Codex | 教程引导模态框「上一步」点击偶发失败（validation/tutorial-center.test.cjs） | — | t3/tutorial-prev-click-race | 12-17 | 等 CI #2495 |

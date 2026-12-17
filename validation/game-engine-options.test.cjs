@@ -7,6 +7,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const options=require('../services/engine-options.cjs'),Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
 const {launch}=require('../services/cardinal/cdp.cjs');
+const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 
 const cmvsVersion='8048c7615b019d3b2ef867ad2bcc108f27092c7712250794d27d33e6cd7f2930';
 const cmvs64Version='637d2928efab89e7b5fc68b2d0801cfdefbfa65558b69378580c145c52b8c05b';
@@ -409,13 +410,14 @@ async function detailPage(t,check){
   page.route(url=>{
    if(!url.startsWith(origin+'/'))return 'abort';
    const file=new URL(url).pathname.slice(1);
-   if(!file)return {body:css+'<main class="main" data-kids="dtv-bg"></main>',headers:{'content-type':'text/html; charset=utf-8'}};
+   if(!file)return {body:css+'<main class="main" data-kids="dtv-bg"></main><script>window.__ready=!!document.querySelector("main")</script>',headers:{'content-type':'text/html; charset=utf-8'}};
    const ext=path.extname(file),type=ext==='.js'?'text/javascript':ext==='.css'?'text/css':'';
    if(!type)return 'abort';
    try{return {body:fs.readFileSync(path.join(web,file)),headers:{'content-type':type+'; charset=utf-8'}};}
    catch{return {status:404};}
   });
-  await page.goto(origin+'/');
+  // The fixture can be ready while Page.navigate still owes a reply. Keep the same 30 s budget.
+  await openAppPage(page,'fixture',origin+'/',30000);
   await page.evaluate(async()=>{
    const {renderGamePage}=await import('/game-detail.js');
    const empty=()=>{};

@@ -367,10 +367,7 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
     await click('.lm-scope');
     await click('.field-search .lf-toggle');
   };
-  const enter = async () => {
-    await until('!!window.__megulitTest && !document.querySelector(".lm-main")', '主页加载完成');
-    await evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
-  };
+  const enter = () => evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library').then(()=>1)");
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   await enter();
   await until(`${cards}==='novel-b'`, '从临时数据恢复少女漫画筛选');
@@ -410,7 +407,10 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   const saved = JSON.parse(await evaluate("localStorage.getItem('megulit-library-filters')"));
   assert.deepEqual(saved.kind, ['novel', 'comic']);
   assert.deepEqual([saved.releasedFrom, saved.releasedTo], [['2010-01'], ['2010-12']]);
-  await edge.send('Page.reload', { ignoreCache: true });
+  // 只认新文档启动完成的通知。旧页也有 __megulitTest，其他组件也用 .lm-main。
+  const previousDocument = await evaluate('performance.timeOrigin');
+  await openAppPage(edge, 'home', undefined, 20000);
+  assert.notEqual(await evaluate('performance.timeOrigin'), previousDocument, '组合筛选从新文档恢复');
   await enter();
   await until(`${cards}==='novel-a,novel-b'`, '重载仍按组合筛选');
   await click('.field-search .lf-toggle');

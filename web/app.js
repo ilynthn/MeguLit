@@ -323,7 +323,7 @@ function shell(){
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
   syncTopTabs();
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
-  api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
+  api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
   document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
   import('./nsfw.js').then(m=>m.initNsfw({api,locale})).catch(()=>{});
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
@@ -1869,7 +1869,7 @@ window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(
    (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
 const libraryMerged=()=>!!activeLibraryTheme().merged;
 const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
-const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
+const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏、小说和漫画',en:'Search games, novels and manga',ja:'ゲーム・小説・漫画を検索'})[locale]||'搜索游戏、小说和漫画':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}

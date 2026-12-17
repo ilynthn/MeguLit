@@ -25,9 +25,9 @@ export default {
   aliases: ['new'],
   names: { zh: '标准', en: 'Standard', ja: 'スタンダード' },
   blurbs: {
-    zh: '游戏和书放在一起，左栏切换作品，右边看封面和详情',
-    en: 'Games and books together: pick from the list on the left, covers and details on the right.',
-    ja: 'ゲームと本をまとめて表示。左のリストで選び、右で表紙と詳細を見ます'
+    zh: '游戏、小说和漫画放在一起，左栏切换作品，右边看封面和详情',
+    en: 'Games, novels and manga together: pick from the list on the left, covers and details on the right.',
+    ja: 'ゲーム・小説・漫画をまとめて表示。左のリストで選び、右で表紙と詳細を見ます'
   },
   /* 游戏和书合成一个库（顶栏的书架入口收起来） */
   merged: true,

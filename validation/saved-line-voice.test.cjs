@@ -1,3 +1,4 @@
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-15 user: 我游戏里有cv的例句怎么出来朗读还是ai合成？ — a voiced line of 沙耶の唄 saved on the game page played the
    synthesized voice. Cause: the N4 reader never handed its <voice SRC> on (the voice index had 0 voiced lines for the
@@ -101,13 +102,13 @@ test('Anki review replaces a recorded game clip the script says does not belong 
  const clip=wav().toString('base64'),stored=[];const fetcher=async(url,o)=>{const {action,params}=JSON.parse(o.body);let result=null;if(action==='retrieveMediaFile')result=clip;else if(action==='storeMediaFile'){stored.push(params.filename);result=params.filename;}return {ok:true,json:async()=>({result,error:null})};};
  const synth=Buffer.from('synth').toString('base64'),seen=[];
  const reviewer=new AnkiReviewer({db,fetcher,mediaDir:fs.mkdtempSync(path.join(os.tmpdir(),'slv-am-')),speak:async()=>({data:synth}),voiceCheck:async text=>{seen.push(text);return false;}});
- const html='<span class="tm-jp">'+PIECE+'</span><span class="tm-play">[sound:tomoyo_g_0123456789abcdef.wav]</span>';
- const out=await reviewer.withMedia(html);assert.deepEqual(seen,[PIECE]);assert.deepEqual(stored,['tomoyo_g_0123456789abcdef.wav']);assert.ok(out.includes(synth));});
+ const html='<span class="tm-jp">'+PIECE+`</span><span class="tm-play">[sound:${prior}_g_0123456789abcdef.wav]</span>`;
+ const out=await reviewer.withMedia(html);assert.deepEqual(seen,[PIECE]);assert.deepEqual(stored,[`${prior}_g_0123456789abcdef.wav`]);assert.ok(out.includes(synth));});
 
 test('Anki review: the game clip the script names comes before synthesis; a synthesized sentence plays on the sentence channel and is made once',async t=>{
  const {DatabaseSync}=require('node:sqlite'),{AnkiReviewer}=require(svc('anki-review.cjs'));const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)');t.after(()=>db.close());
  const clip=wav().toString('base64');const mk=()=>{const stored=[];const fetcher=async(url,o)=>{const {action,params}=JSON.parse(o.body);let result=null;if(action==='retrieveMediaFile')result=clip;else if(action==='storeMediaFile'){stored.push(params.data);result=params.filename;}return {ok:true,json:async()=>({result,error:null})};};return {stored,fetcher};};
- const html='<span class="tm-jp">'+PIECE+'</span><span class="tm-play">[sound:tomoyo_g_0123456789abcdef.wav]</span>';
+ const html='<span class="tm-jp">'+PIECE+`</span><span class="tm-play">[sound:${prior}_g_0123456789abcdef.wav]</span>`;
  const ogg=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(60,1)]);
  {const {stored,fetcher}=mk();let spoke=0;const r=new AnkiReviewer({db,fetcher,mediaDir:fs.mkdtempSync(path.join(os.tmpdir(),'slv-gv-')),speak:async()=>{spoke++;return {data:'c3ludGg='};},voiceCheck:async()=>false,gameVoice:async()=>({data:ogg})});
   const out=await r.withMedia(html);assert.equal(spoke,0);assert.deepEqual(stored,[ogg.toString('base64')]);assert.ok(out.includes('data:audio/ogg;base64,'));assert.ok(out.includes('data-anki-channel="game"'));}

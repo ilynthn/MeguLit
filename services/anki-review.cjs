@@ -2,6 +2,10 @@
 'use strict';
 const crypto=require('node:crypto');
 const {cleanV4}=require('../core/v4-config.cjs');
+const {mediaPrefix}=require('../web/legacy-data.js');
+const manualAudio=new RegExp('<audio controls preload="none" src="'+mediaPrefix,'i');
+const gameAudio=new RegExp('^'+mediaPrefix+'g_[a-f0-9]+\\.wav$');
+const embeddedAudio=new RegExp('<audio controls preload="none" src="('+mediaPrefix+'[a-f0-9_gs]+\\.(?:wav|ogg|mp3|m4a))"></audio>','gi');
 const activeRatings=new Set();
 class AnkiReviewer{
  constructor({config={},db,fetcher=fetch,speak=null,mediaDir='',voiceCheck=null,gameVoice=null}){this.config=cleanV4(config);this.db=db;this.fetch=fetcher;this.speak=speak;this.mediaDir=mediaDir;this.voiceCheck=voiceCheck;this.gameVoice=gameVoice;db.exec(`CREATE TABLE IF NOT EXISTS anki_actions(operation_id TEXT PRIMARY KEY,card_id INTEGER NOT NULL,ease INTEGER NOT NULL,status TEXT NOT NULL,result TEXT,created_at INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS anki_review_events(operation_id TEXT PRIMARY KEY,card_id INTEGER NOT NULL,ease INTEGER NOT NULL,reviewed_at INTEGER NOT NULL);CREATE UNIQUE INDEX IF NOT EXISTS anki_one_pending_rating ON anki_actions(card_id) WHERE status='pending';`);}
@@ -53,7 +57,7 @@ class AnkiReviewer{
   const previous=recovered?null:this.session(),shown=previous?.cardId===Number(card.cardId)&&previous.answerShown===true;
   this.saveSession({cardId:Number(card.cardId),answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4]});
   const html=(card.css?'<style>'+String(card.css)+'</style>':'')+String((shown?card.answer:card.question)||'');
-  return {done:false,cardId:Number(card.cardId),deck:card.deckName||'',answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4],intervals:card.nextReviews||[],hasAudio:/\[sound:|\[anki:play:|<audio\b/i.test(html),manualAudio:/<audio controls preload="none" src="(?:tomoyo|megulit)_/i.test(html),html:await this.withMedia(html,card)}; // @legacy-tomoyo
+  return {done:false,cardId:Number(card.cardId),deck:card.deckName||'',answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4],intervals:card.nextReviews||[],hasAudio:/\[sound:|\[anki:play:|<audio\b/i.test(html),manualAudio:manualAudio.test(html),html:await this.withMedia(html,card)};
  }
  async start(deck){
   const decks=await this.call('deckNames');if(!decks.includes(deck))throw Error('ANKI_DECK_MISSING');
@@ -122,7 +126,7 @@ class AnkiReviewer{
   const cache=require('../core/anki-media-cache.cjs');
   // Study cards already bind the recorded source before projection. Their displayed sentence
   // can be in a different language and cannot identify the recording or a Japanese TTS repair.
-  if(!card?.fields?.StudyKey?.value&&(this.speak||this.gameVoice))for(const [name,src] of media){if(!/^(?:tomoyo|megulit)_g_[a-f0-9]+\.wav$/.test(name))continue;try{ // @legacy-tomoyo
+  if(!card?.fields?.StudyKey?.value&&(this.speak||this.gameVoice))for(const [name,src] of media){if(!gameAudio.test(name))continue;try{
    if(cache.isScript(this.mediaDir,name))continue;
    const buf=Buffer.from(src.slice(src.indexOf(',')+1),'base64');
    const at=html.indexOf(name),before=at<0?'':html.slice(Math.max(0,at-4000),at),m=[...before.matchAll(/<span class="tm-jp">([\s\S]*?)<\/span><span class="tm-play">/g)].pop();
@@ -140,7 +144,7 @@ class AnkiReviewer{
    if(!this.speak||cache.isSynth(this.mediaDir,name))continue;
    const voice=await this.speak(text);if(!voice?.data)continue;await this.call('storeMediaFile',{filename:name,data:voice.data});cache.write(this.mediaDir,name,voice.data);cache.markSynth(this.mediaDir,name);media.set(name,'data:audio/wav;base64,'+voice.data);}catch{}}
   const ch=name=>cache.isSynth(this.mediaDir,name)?'sentence':undefined;
-  return html.replace(/<audio controls preload="none" src="((?:tomoyo|megulit)_[a-f0-9_gs]+\.(?:wav|ogg|mp3|m4a))"><\/audio>/gi,(all,name)=>media.has(name)?audio.player(media.get(name),name,ch(name)):all) // @legacy-tomoyo
+  return html.replace(embeddedAudio,(all,name)=>media.has(name)?audio.player(media.get(name),name,ch(name)):all)
    .replace(/\[anki:play:([qa]):(\d+)\]/g,(_,side,index)=>{const name=play.get(side+':'+index),src=media.get(name);return src?audio.player(src,name,ch(name)):audio.replay();}).replace(/\[sound:([^\]\r\n]+)\]/g,(_,name)=>media.has(name)?audio.player(media.get(name),name,ch(name)):'').replace(/\b(src|href)\s*=\s*(["'])([^"']+)\2/gi,(all,key,quote,name)=>media.has(name)?key+'='+quote+media.get(name)+quote:all);
  }
 }

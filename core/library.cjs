@@ -2,7 +2,7 @@
 'use strict';
 // Game library: finds visual novels in the Steam libraries and in folders the user names, picks each game's
 // program, a cover and whether LunaHook can read its text (by engine, confirmed once text is actually captured).
-// State lives in config\library.json; the page adds the games to the Tomoyo library (media table) itself.
+// State lives in config\library.json; the page adds the games to the media table.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {setImmediate:nextTurn}=require('node:timers/promises');
 const {registryString}=require('./registry-string.cjs');
@@ -271,8 +271,8 @@ class Library{
   const n=folderGames(p).length;return {ok:true,message:n?'有 '+n+' 个子文件夹待识别':'文件夹是空的'};
  }
  settings(v){this.state.steamPath=steamRoot(String(v.steamPath||'').trim());this.state.folders=String(v.folders||'').split(/[;\n]/).map(s=>s.trim()).filter(Boolean);this.state.setupDone=v.setupDone!==false;this.write(['steamPath','folders','setupDone']);return this.state;}
- // Scans Steam and the folders; returns games with engine, hook state, program and a cover file inside Tomoyo's
- // covers folder (Tomoyo only reads images there). Known games keep their media id and confirmed hook state.
+ // Scans Steam and the folders; returns games with engine, hook state, program and a cover file.
+ // Known games keep their media id and confirmed hook state.
  /* 2026-11-28 (owner: 1.4.26 游戏库刷新要等特别久) network:false is the pass the refresh button waits for: it asks nothing on the
     network. A game already in the library with the same program is kept as it is, a new game of a known engine is listed under its
     folder name, and a folder only VNDB can confirm waits. this.lookups counts what was left for the network pass, which the service
@@ -315,7 +315,7 @@ class Library{
    // A visual-novel folder whose only program is a translated edition (CLANNAD's clannadFV_sc.exe, the original REALLIVE.EXE
    // moved aside by the patch) is kept as a library game in that language; the game language dialog offers the original.
    if(g&&g.engine&&!g.exe){const patched=listing(g.dir).names.filter(n=>/\.exe$/i.test(n)&&isTranslated(n)&&!SKIP_EXE.test(n)&&!SKIP_EXE_ANY.test(n)).sort((a,b)=>{try{return fs.statSync(path.join(g.dir,b)).size-fs.statSync(path.join(g.dir,a)).size;}catch{return 0;}})[0];if(patched){this.restorable.set(g.dir.toLowerCase(),restoreTool(g.dir,patched));g.exe=path.join(g.dir,patched);g.translated=translationOf(patched.replace(/\.exe$/i,''))||'zh';}}
-   /* E295 (user report 2026-11-10: Steam's "Tomoyo After ~It's a Wonderful Life~ English Edition" was not listed): a folder
+   /* E295 (user report 2026-11-10: a Steam game was not listed): a folder
       named as a translated edition hides its own program from the scan. It is listed with its main program as that
       language's edition, so the game language dialog can point to a Japanese one. */
    if(g&&g.engine&&!g.exe&&isTranslated(g.dir)){const own=mainExe(g.dir,true);if(own){g.exe=own;g.translated=translationOf(path.basename(g.dir))||'en';}}

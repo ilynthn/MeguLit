@@ -39,8 +39,10 @@ function playMap(card,templates,html){
  }return result;
 }
 const icon='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 5v14l11-7z"/></svg>';
+const {clipChannel}=require('../web/legacy-data.js');
 function player(src,name,override){
- const channel=override||(/^(?:tomoyo|megulit)_g_/i.test(name)?'game':/^(?:tomoyo|megulit)_s_/i.test(name)?'sentence':/^(?:tomoyo|megulit)_[a-f0-9]+_[a-f0-9]+\.wav$/i.test(name)?'word':''); // @legacy-tomoyo
+ const kind=clipChannel(name);
+ const channel=override||(kind==='word'&&!/^[^_]+_[a-f0-9]+_[a-f0-9]+\.wav$/i.test(name)?'':kind);
  return '<span data-anki-media><button type="button" class="megulit-anki-play" data-anki-play aria-label="Play audio">'+icon+'</button><audio controls preload="none" data-anki-channel="'+channel+'" src="'+src+'"></audio></span>';
 }
 function replay(){return '<button type="button" class="megulit-anki-play" data-anki-replay aria-label="Replay card audio">'+icon+'</button>';}

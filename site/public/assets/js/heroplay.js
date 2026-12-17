@@ -42,11 +42,11 @@ export function heroPlay(h1, { reduce = false } = {}) {
   const box = document.createElement('div'); box.className = 'ht-box';
   const name = document.createElement('span'); name.className = 'ht-name'; name.setAttribute('aria-hidden', 'true'); name.textContent = 'MeguLit';
   h1.before(box); box.append(name, h1, btn);
-  // the last line points down the page: an arrow that scrolls to the features
+  // the last line points down the page: an arrow that scrolls to the path below the hero
   const down = document.createElement('a');
-  down.className = 'ht-down'; down.href = '#features'; down.hidden = true; down.setAttribute('aria-label', '↓');
+  down.className = 'ht-down'; down.href = '#journey'; down.hidden = true; down.setAttribute('aria-label', '↓');
   down.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m-6-6 6 6 6-6"/></svg>';
-  down.addEventListener('click', e => { e.preventDefault(); document.getElementById('features')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); });
+  down.addEventListener('click', e => { e.preventDefault(); document.getElementById('journey')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); });
   btn.after(down);
   h1.classList.add('ht-play');
   const label = () => { btn.querySelector('.ht-next-k').textContent = NEXT[lang()] || NEXT.en; btn.setAttribute('aria-label', NEXT[lang()] || NEXT.en); };
