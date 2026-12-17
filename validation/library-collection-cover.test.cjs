@@ -95,7 +95,11 @@ test('合集后面的封面是完整的叠卡：不被任何父容器裁切，�
  for(const l of rest.flatMap(c=>c.layers))for(const p of l.transition.split(/,\s*/))assert.ok(/^(translate|scale|rotate|transform|opacity|all)$/.test(p)&&p!=='all',`layer transition on ${p}`);
  const target=rest.find(c=>c.layers.length===2)||rest.find(c=>c.series);
  await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:target.front.left+target.front.width/2,y:target.front.top+target.front.height/2,button:'none',buttons:0,pointerType:'mouse'});
- await sleep(900);
+ /* Wait for hover to take effect and for the frame and all layers (including the delayed back layer) to settle. */
+ await page.wait(`(()=>{
+  const frame=document.querySelector('.library-grid .series-collection .game-card:hover .cover-frame');
+  return !!frame&&!frame.getAnimations({subtree:true}).some(a=>a instanceof CSSTransition&&a.playState!=='finished');
+ })()`);
  const hovered=await page.evaluate(MEASURE);check(hovered,'hovered');
  const before=rest.find(c=>c.name===target.name),after=hovered.find(c=>c.name===target.name);
  assert.ok(after.layers.at(-1).right-before.layers.at(-1).right>=3,'hovering fans the stack out');
