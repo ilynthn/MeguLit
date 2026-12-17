@@ -28,7 +28,7 @@ function synopsisViews(root,row,original,locale,identity=workIdentity(root,row,o
 function translate(db,lines){
  const need=new Map(),texts=new Set(),key=(source,text)=>JSON.stringify([source,text]);
  for(const line of lines){
-  if(!line?.text||line.translation)continue;
+  if(!line?.text||line.translation||line.pendingExampleId)continue;
   const id=key(line.bookId||line.gameId||'',line.text);
   if(!need.has(id))need.set(id,[]);
   need.get(id).push(line);
@@ -93,9 +93,10 @@ function studyWords(db,root){
  const counts={total:groups.reduce((a,g)=>a+g.n,0),byStatus:Object.fromEntries(groups.map(g=>[g.status,g.n]))};
  const byWord=new Map(words.map(w=>[w.id,w])),titles=new Map(db.prepare('SELECT id,title FROM games').all().map(g=>[g.id,g.title]));
  const {bookIdOf,bookTitleOf}=require('./learning-books.cjs');
- const line=e=>({text:e.text,translation:e.translation||'',start:Number(e.highlight_start)||0,end:Number(e.highlight_end)||0,
+ const line=e=>({text:e.text,translation:e.translation||'',...(e.pending?{pendingExampleId:e.id}:{}),start:Number(e.highlight_start)||0,end:Number(e.highlight_end)||0,
   at:e.created_at,gameId:e.game_id||'',game:titles.get(e.game_id)||'',bookId:e.book_id,bookTitle:e.book_title,bookAvailable:!!e.book_available});
- for(const e of db.prepare(`SELECT e.word_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,e.game_id,
+ for(const e of db.prepare(`SELECT e.id,e.word_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,e.game_id,
+  CASE WHEN json_valid(e.original) AND coalesce(e.translation,'')='' THEN json_extract(e.original,'$.translationPending') END pending,
   ${bookIdOf('e.')} book_id,COALESCE(n.title,${bookTitleOf('e.')}) book_title,n.status='active' book_available
   FROM visible_examples e LEFT JOIN novels n ON n.id=${bookIdOf('e.')} ORDER BY e.created_at,e.id`).iterate()){
   const w=byWord.get(e.word_id);if(!w)continue;w.first??=line(e);w.latest=line(e);(w.times??=[]).push(e.created_at);if(w.times.length>200)w.times.shift();}

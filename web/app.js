@@ -1444,6 +1444,7 @@ async function learning(token){
    if(token!==pageToken)return;studyWordsUnmount();target.className='study-words';commit();
    try{const {mountWords}=await import('./detail-collect.js');if(token!==pageToken)return;
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
+     translateExample:id=>api('history_translate',{kind:'example',id}),
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
      onBook:id=>openBookPage(id),
