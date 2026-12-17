@@ -28,7 +28,7 @@ function remembered(root,kind,files,make){
  const stamp=files.map(f=>{try{const s=fs.statSync(f);return f.toLowerCase()+'|'+s.size+'|'+s.mtimeMs;}catch{return f;}}).join(';'),key=kind+'|'+stamp,hit=galleries.get(key);if(hit)return hit;
  const file=root&&path.join(root,'cache','progress-gallery',require('node:crypto').createHash('sha256').update(key).digest('hex').slice(0,24)+'.json');
  let value;if(file){try{value=JSON.parse(fs.readFileSync(file,'utf8'));}catch{}}
- if(value===undefined){value=make();if(file){try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}}}
+ if(value===undefined){value=make();if(file){try{for(const dir of [path.join(root,'cache'),path.dirname(file)])try{fs.mkdirSync(dir);}catch(e){if(e.code!=='EEXIST')throw e;}fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}}}
  galleries.set(key,value);if(galleries.size>32)galleries.delete(galleries.keys().next().value);return value;
 }
 
@@ -320,4 +320,52 @@ function readSaves(executable,options={}){
  touch(dir);/* a save folder made beside the game changes the game folder's time */
  try{for(const reader of READERS){let r=null;try{r=reader(dir,exe,options);}catch{}if(r)return r;}return null;}finally{touched=null;}
 }
-module.exports={read:readSaves,endingTables,stampOf,READERS,_internal:{kirikiriTables,bgiSave,artemisKv,nscripterFlog,nscripterGloval,nscripterTables,cmvsSystem}};
+/* ── 2026-12-17 the game's own read marks, for reading progress (services/read-progress.cjs): {engine, read, total} counted in the game's
+   own read points, or null when the engine keeps none we can read.
+   Siglus: read.sav in each savedata folder (the newest: each language has its folder). A 16-byte head (u32 version, u32 0, u32 payload size, u32 scene
+   count), then the key XOR and LZ of global.sav; inside, per scene a u32 name length, the UTF-16 name, a u32 count and one byte per read
+   point (non-zero = read). The walk must use the payload exactly and meet the scene count.
+   BGI GDB 3.00: after the image names, one record per script the game has run, back to back to the end of the file: the name, NUL,
+   a u32 code size and one bit per code byte, set where the code has run. A text line is read when the bit of its push is set, the
+   game's own 既読 test; the lines are the text pushes (original-engines/bgi.cjs textPushes) of the scripts the game really runs (bgi.cjs
+   runningScripts: a loose replacement from a patch before the archive's own, else the marks would not meet the pushes), kept per file set.
+   A script's record keeps the size of the code that ran: when the archive's own copy has that size and the replacement does not (the
+   patch came after those scenes were read; 素晴らしき日々 HD has both cases), its marks are counted against the archive's copy.
+   The older headerless layout (穢翼のユースティア) is not read: where it keeps its run marks is not found yet. ── */
+function siglusRead(dir){
+ let files=[];try{files=fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isDirectory()&&/^savedata/i.test(e.name)).map(e=>path.join(dir,e.name,'read.sav'));}catch{}
+ const newest=files.map(f=>{try{return {f,t:fs.statSync(f).mtimeMs};}catch{return null;}}).filter(Boolean).sort((a,b)=>b.t-a.t)[0];
+ const b=newest&&read(newest.f);if(!b||b.length<16||b.readUInt32LE(8)!==b.length-16)return null;
+ const key=cg().SIGLUS_KEY,o=Buffer.from(b.subarray(16));for(let i=0;i<o.length;i++)o[i]^=key[i&255];
+ let raw;try{raw=require('./cg-decoders.cjs').siglusLz(o);}catch{return null;}
+ let p=0,scenes=0,total=0,done=0;
+ while(p<raw.length){if(p+4>raw.length)return null;const len=raw.readInt32LE(p);p+=4;if(len<0||p+len*2+4>raw.length)return null;p+=len*2;
+  const n=raw.readInt32LE(p);p+=4;if(n<0||p+n>raw.length)return null;for(let i=0;i<n;i++)if(raw[p+i])done++;total+=n;p+=n;scenes++;}
+ return scenes===b.readUInt32LE(12)&&total>0?{engine:'siglus',read:done,total}:null;
+}
+/* the run marks of a GDB 3.00 save: script name (lower case) -> {size, bits}; null when the records do not end the file exactly */
+function bgiRunMarks(raw){
+ if(raw.toString('latin1',0,15)!=='BURIKO GDB 3.00')return null;
+ const walk=start=>{const out=new Map();let p=start;while(p<raw.length){const e=raw.indexOf(0,p);if(e<=p||e+5>raw.length)return null;const name=raw.toString('latin1',p,e);if(!/^[\x21-\x7e]+$/.test(name))return null;
+   const size=raw.readUInt32LE(e+1),end=e+5+Math.ceil(size/8);if(end>raw.length)return null;out.set(name.toLowerCase(),{size,bits:raw.subarray(e+5,end)});p=end;}return out.size?out:null;};
+ for(let p=0x100400;p<raw.length;p++)if(raw[p-1]===0&&raw[p]>0x20&&raw[p]<0x7f){const marks=walk(p);if(marks)return marks;}
+ return null;
+}
+function bgiRead(dir,{root}={}){
+ const bytes=read(path.join(dir,'BGI.gdb'));if(!bytes)return null;const raw=cg().sdcUnpack(bytes),marks=raw&&bgiRunMarks(raw);if(!marks)return null;
+ const bgi=require('./original-engines/bgi.cjs'),running=bgi.runningScripts(dir);
+ /* per script: the text pushes of the copy run now, then of the archive's own when a replacement is run: [{size, at}] */
+ const variant=data=>{try{const code=bgi.dsc(data),at=bgi.textPushes(code);if(!at)return null;const head=code.toString('latin1',0,27)==='BurikoCompiledScriptVer1.00'?28+code.readUInt32LE(28):code.readUInt32LE(0);
+  return {size:code.length-head,at:Buffer.from(Uint32Array.from(at).buffer).toString('base64')};}catch{return null;}};
+ const lines=remembered(root,'bgi-text-v2',running.files,()=>{const out={};for(const {name,data,packed} of running.scripts()){const key=name.toLowerCase();if(key in out)continue;
+  const list=[variant(data),packed&&variant(packed)].filter(Boolean);if(list.length)out[key]=list;}return out;});
+ let total=0,done=0;
+ for(const [name,list] of Object.entries(lines)){const m=marks.get(name),pick=(m&&list.find(v=>v.size===m.size))||list[0],b=Buffer.from(pick.at,'base64'),at=new Uint32Array(b.buffer,b.byteOffset,b.length>>2);total+=at.length;
+  if(m)for(const i of at)if(i<m.size&&(m.bits[i>>3]>>(i&7))&1)done++;}
+ return total>0?{engine:'bgi',read:done,total}:null;
+}
+function readFlags(executable,options={}){
+ const dir=path.dirname(String(executable||''));if(!executable||!fs.existsSync(dir))return null;
+ for(const reader of [siglusRead,bgiRead]){let r=null;try{r=reader(dir,options);}catch{}if(r)return r;}return null;
+}
+module.exports={read:readSaves,readFlags,endingTables,stampOf,READERS,_internal:{kirikiriTables,bgiSave,bgiRunMarks,artemisKv,nscripterFlog,nscripterGloval,nscripterTables,cmvsSystem}};

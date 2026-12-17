@@ -27,6 +27,7 @@ import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
 import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
 import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
+import { mountBookHead } from './library-book-head.js';
 import { activityHTML, mountActivity } from './detail-activity.js';
 import { pageNav } from './page-nav.js';
 
@@ -139,6 +140,9 @@ export async function mountNovel(main, ctx) {
   let detailRequest = 0;
   let disposeSavedPages;
   let disposeHead;
+  /* 库里书的头部（library-book-head.js）跟着详情页的 DOM 走：开阅读器时 paint() 会调 disposeHead，但读完回来用的还是同一个详情页，
+     头部不能在那时拆掉；换一本、离开书页时才拆 */
+  let disposeBookHeadView;
   let flowBook;
   let query = '';
   let shelfRequest;
@@ -1087,6 +1091,8 @@ export async function mountNovel(main, ctx) {
     const book = detail.book;
     let startAt = detail.progress || null;
     let detailRefresh = 0;
+    /* 库里的头部（library-book-head.js）：清晰封面、读到哪、章节、漫画页带、这个系列；bindDetailHead 之后才挂上 */
+    let bookHeadView = null;
     const savedText = pdfSavedMessages[locale] || pdfSavedMessages.zh;
     const categoryText = categoryMessages(locale);
     const coverHtml = source => source
@@ -1095,6 +1101,12 @@ export async function mountNovel(main, ctx) {
     const headWords = bookHeadText[locale] || bookHeadText.zh;
     const atOf = progress => progress && (paged(book) ? onlineLabels.atPage((progress.page || 0) + 1)
       : book.format === 'web' ? onlineLabels.atEpisode((progress.chapterIdx || 0) + 1) : onlineLabels.atChapter((progress.chapterIdx || 0) + 1));
+    /* 头部书名下那一行：读到的那章的章名（主按钮上已经写着第几章 / 话），没有章名时是第几章 / 页 */
+    const chapterAt = progress => {
+      if (!progress) return '';
+      const title = !paged(book) && String(detail.chapters?.find(chapter => chapter.idx === (progress.chapterIdx || 0))?.title || '').trim();
+      return title || atOf(progress);
+    };
     const readLabel = () => book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start;
     const bookPrimary = { label: readLabel(), at: atOf(startAt) || '', attrs: { 'data-nv-read': true } };
     /* the primary's menu: every chapter, the one you are in marked (paged books and wishes have no chapters to jump to) */
@@ -1127,7 +1139,7 @@ export async function mountNovel(main, ctx) {
     next.innerHTML = `
       <div class="nv-detail nv-book-detail">
         ${detailStickyHTML({ ...bookHead, thumb: book.cover || '' })}
-        ${detailHeadHTML({ ...bookHead, cover: bookCover, coverRatio: '5 / 7', titleTag: 'h2',
+        ${detailHeadHTML({ ...bookHead, cover: bookCover, coverRatio: '5 / 7', titleTag: 'h2', className: ctx.inLibrary ? 'dh-bookhead' : '',
           eyebrow: `<span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span>`,
           sub: `<span class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</span>`,
           tags: '<div class="dh-tag-list" data-nv-category-tags></div>', notes: bookNotes, stats: { html: bookStats, attrs: { 'data-nv-category': true } } })}
@@ -1173,6 +1185,8 @@ export async function mountNovel(main, ctx) {
     disposeSavedPages?.();
     disposeSavedPages = undefined;
     disposeHead?.();
+    disposeBookHeadView?.();
+    disposeBookHeadView = undefined;
     bodyEl.replaceChildren(detailView);
     const webEdition = detailView.querySelector('[data-nv-web-edition]');
     if (webEdition) {
@@ -1198,6 +1212,8 @@ export async function mountNovel(main, ctx) {
       face.querySelector('img, .nv-spine')?.remove();
       face.insertAdjacentHTML('afterbegin', coverHtml(cover));
       bindNovelCover(face.querySelector('img'));
+      /* 库里看得见的是头部那张清晰封面 */
+      bookHeadView?.setCover(cover);
     };
     if (book.format === 'pdf' && !book.cover) createPdfCover(api, book.id).then(cover => {
       if (!cover || !detailView.isConnected || !aliveNow()) return;
@@ -1274,6 +1290,7 @@ export async function mountNovel(main, ctx) {
       const last = detailView.querySelector('[data-nv-last]');
       if (last) last.textContent = lastDate(startAt?.updatedAt);
       detailView.querySelectorAll('[data-nv-jump]').forEach(item => item.toggleAttribute('aria-current', Number(item.dataset.nvJump) === (startAt?.chapterIdx ?? -1)));
+      bookHeadView?.update(startAt, chapterAt(startAt));
     }
     paintReadButton();
     readButton.onclick = () => book.format === 'wish' ? attachWishFile(book, readButton)
@@ -1316,6 +1333,11 @@ export async function mountNovel(main, ctx) {
     const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast, glow: book.cover || '',
       sticky: detailView.querySelector('[data-dh-sticky]'),
       onInfo: () => { showTab('info'); detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }); } });
+    if (ctx.inLibrary) bookHeadView = mountBookHead(detailView.querySelector('.dh'), { api, locale, esc, book, detail, progress: startAt, at: chapterAt(startAt),
+      seriesOf: ctx.seriesOf, onSelectBook: ctx.onSelectBook,
+      openChapter: chapterIdx => book.format === 'web' ? openWebBook(book, chapterIdx) : open(chapterIdx, 0, 0),
+      openPage: page => open(0, 0, page) });
+    if (bookHeadView) disposeBookHeadView = () => bookHeadView.dispose();
     disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); };
     if (readOnOpen === book.id) {
       readOnOpen = '';
@@ -2161,6 +2183,7 @@ export async function mountNovel(main, ctx) {
     hosted.hide();
     disposeSavedPages?.();
     disposeHead?.();
+    disposeBookHeadView?.();
     webView?.destroy();
     if (readerOpen) {
       stopReaderTransition?.();

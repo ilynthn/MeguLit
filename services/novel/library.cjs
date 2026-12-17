@@ -693,6 +693,11 @@ function editionSummary(book) {
     ...(translator ? { translator } : {}), ...(book.publisher ? { publisher: String(book.publisher).slice(0, 60) } : {}), ...(source === 'hosted' ? { source } : {}) };
 }
 
+function volumeOf(record, row) {
+  const identity = editions.label(record ? editions.canonicalTitle(record) : row.title);
+  return identity.volume == null || !identity.key || identity.compound || identity.part ? {} : { volume: { key: identity.key, name: identity.name, number: identity.volume } };
+}
+
 function shelf(db, root, locale) {
   const { directory } = require('../library-item-actions.cjs');
   const rows = db.prepare(`SELECT n.*, ls.status AS library_status, (SELECT COUNT(*) FROM novel_chapters c WHERE c.novel_id=n.id) chapters
@@ -742,11 +747,16 @@ function shelf(db, root, locale) {
       addedAt: row.added_at,
       lastOpenedAt: row.last_opened_at,
       cover: bookCover(root, row, online, state),
+      /* 书名里的卷号（第2巻、(1)）：库按系列排漫画时用。自动成摞（editions.collections）不收 PDF，这里只给名字和卷号，不成摞 */
+      ...volumeOf(record, row),
       ...(!row.cover && !online?.coverFile && state?.cover?.edition ? { coverCredit: state.cover.edition.credit } : {}),
       coverPending: state?.cover?.status === 'pending',
       editionPending: state?.sources?.bangumi?.status === 'pending',
       progress: progress ? {
         chapterIdx: progress.chapterIdx,
+        /* 库里漫画的「读到的那一页」用 page；小说「翻开的书」从 charOffset 摘一段（progressExcerpt） */
+        page: Number.isInteger(progress.page) ? progress.page : null,
+        charOffset: progress.charOffset || 0,
         percent: Math.max(0, Math.min(1, progress.percent || 0)),
         updatedAt: progress.updatedAt
       } : null
@@ -775,6 +785,35 @@ function shelf(db, root, locale) {
   const collections = editions.collections(books, byRecord);
   const totals = books.reduce((sum, book) => ({ books: sum.books + 1, chapters: sum.chapters + book.chapterCount, chars: sum.chars + book.chars }), { books: 0, chapters: 0, chars: 0 });
   return { books, collections, totals, categoryLabels: classification.labels };
+}
+
+/* 库里「翻开的书」那一页：读到的那一段原文，只读，不改上次打开时间（chapter() 会改）。
+   段落偏移和阅读器一致：只数非空段落的字符（novel-reader.js 的 data-off）。注音照缓存里的 ruby 区间一并给出。
+   正文没缓存（网文按需取）时 paragraphs 为空，页面只排这一话的标题。 */
+const EXCERPT_CHARS = 240;
+function progressExcerpt(db, root, id) {
+  const row = db.prepare('SELECT id FROM novels WHERE id=?').get(String(id || ''));
+  if (!row) throw Error('NOVEL_NOT_FOUND');
+  const progress = progressOf(db, row.id);
+  const chapterIdx = Math.max(0, Number(progress?.chapterIdx) || 0), offset = Math.max(0, Number(progress?.charOffset) || 0);
+  const chapter = db.prepare('SELECT title FROM novel_chapters WHERE novel_id=? AND idx=?').get(row.id, chapterIdx);
+  let payload = null;
+  try { payload = JSON.parse(fs.readFileSync(path.join(cacheRoot(root, row.id), chapterIdx + '.json'), 'utf8')); } catch { /* 没缓存：只给标题 */ }
+  const paragraphs = [];
+  if (Array.isArray(payload?.paragraphs)) {
+    let at = 0, taken = 0;
+    for (const [index, text] of payload.paragraphs.entries()) {
+      if (typeof text !== 'string' || !text.trim()) continue;
+      const end = at + text.length;
+      if (end > offset || paragraphs.length) {
+        paragraphs.push({ text, ruby: Array.isArray(payload.ruby?.[index]) ? payload.ruby[index] : [] });
+        taken += text.length;
+        if (taken >= EXCERPT_CHARS) break;
+      }
+      at = end;
+    }
+  }
+  return { chapterIdx, chapterTitle: String(payload?.title || chapter?.title || ''), paragraphs };
 }
 
 function onlineDetails(root, id) {
@@ -1130,7 +1169,7 @@ function removeExcerpt(db, id, excerptId) {
 }
 module.exports = {
   editionRecords, editionsFor, editionGroups, searchEditionRecords, historyCover, pairingCandidates, setEditionPair, linkLanguages, editionLookupTitles,
-  importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
+  importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, progressExcerpt, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, sourceFileForRow, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };
