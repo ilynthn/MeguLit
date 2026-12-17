@@ -7,7 +7,9 @@
      read(executable) -> {engine, cg, endings} or null
        cg       {total: number|null, entries: [{id, done}]}   one entry per gallery slot, in the gallery's order
        endings  {total: number|null, entries: [{id, name, done}]}
-   The parsers live with the CG card readers (services/game-cg.cjs); this file only counts. */
+   Siglus, KiriKiri, YU-RIS and HuneX reuse the save parsers of the CG cards (services/game-cg.cjs); NScripter, CMVS, BGI, Artemis,
+   CatSystem2 and Ren'Py are read here. Readers: kirikiri, siglus, yuris, hunex, nscripter, cmvsReader, bgiReader, artemisReader,
+   catsystem2, renpy (READERS, first answer wins). endingTables(executable) gives the script's ending list without any save. */
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const cg=()=>require('./game-cg.cjs');
 const positive=v=>v===true||typeof v==='number'&&v>0;
