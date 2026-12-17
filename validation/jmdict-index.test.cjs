@@ -60,6 +60,38 @@ test('a stale, unreadable or failing index is not used: the JSON path answers',a
  assert.deepEqual(await answers(fresh()),want);
 });
 
+test('连续查词后只保留近期词条，重新查询旧词仍返回相同的释义和读音',t=>{
+ const J=require('../core/jmdict-index.cjs'),folder=path.join(root,'many'),files=J.sourceFiles(folder);
+ fs.mkdirSync(folder);
+ const words=Array.from({length:5000},(_,i)=>E(i+1,['言葉'+i],['ことば']));
+ fs.writeFileSync(files.zh,JSON.stringify(words));
+ fs.writeFileSync(files.en,JSON.stringify(words.map(e=>({...e,definitions:['word '+e.id]}))));
+ const file=J.build(files,path.join(folder,'index.sqlite')),index=J.openFile(file,files);
+ t.after(()=>index.close());
+ for(const [view,key] of [[index.entries,e=>e.id],[index.english,e=>e.id],[index.readings,e=>e.spellings[0]]]){
+  const hot=view.get(key(words[0]));
+  const first=words.map((e,i)=>{
+   if(i%1000===0)assert.equal(view.get(key(words[0])),hot,'frequent word reused across batches');
+   return view.get(key(e));
+  });
+  assert.equal(view.get(key(words[0])),hot);
+  assert.ok(first.every(Boolean));
+  assert.equal(view.get(key(words.at(-1))),first.at(-1),'recent lookup reused');
+  // Read newest first so revisiting an evicted entry cannot hide older cache hits.
+  let reused=0;
+  for(let i=words.length-1;i>=0;i--){
+   const again=view.get(key(words[i]));
+   if(again===first[i])reused++;
+   else assert.deepEqual(again,first[i]);
+  }
+  assert.ok(reused<=4096,`retained ${reused} dictionary answers`);
+ }
+ assert.deepEqual(index.entries.get(1).definitions,['释义1']);
+ assert.deepEqual(index.english.get(1).definitions,['word 1']);
+ assert.deepEqual([...index.readings.get('言葉0')],['ことば']);
+ assert.equal(index.keys.has('不存在'),false);
+});
+
 test('a missing index is built in a worker thread into the cache and used by the next load',async()=>{
  const J=require('../core/jmdict-index.cjs');J.close();fs.rmSync(path.join(dir,'jmdict-index.sqlite'),{force:true});
  assert.equal(J.open(),null);
