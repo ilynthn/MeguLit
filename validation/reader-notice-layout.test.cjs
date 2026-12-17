@@ -56,7 +56,8 @@ test('reader notice: a pill next to 学习模式 that leaves the page where it i
     assert.equal(pill.label,'游戏内功能未就绪',tag+': the label stays for screen readers');
     assert.equal(s.open,true,tag+': the pill opens the popover');
     assert.ok(s.pop.left>=0&&s.pop.right<=w&&s.pop.top>=s.pill.bottom,tag+': popover under the pill, inside the window '+JSON.stringify(s.pop));
-    assert.match(s.font,/^"?Segoe UI/,tag+': sans-serif popover text, '+s.font);
+    // The kana-only "MeguLit Kana" face (#2543) sits in front of the UI stack; the Latin/CJK text is still Segoe UI.
+    assert.match(s.font,/^("MeguLit Kana",\s*)?"?Segoe UI/,tag+': sans-serif popover text, '+s.font);
     assert.equal(s.close,true,tag+': 收起 in the popover');
     assert.deepEqual(s.buttons.map(b=>b.text),['复制诊断信息','重新连接'],tag+': copy diagnostics after two failures, 重新连接 last');
     for(const b of s.buttons)assert.ok(b.fit&&b.r.height<=40,tag+': button label on one line '+JSON.stringify(b.r));
