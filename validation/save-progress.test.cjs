@@ -118,6 +118,57 @@ test('BGI: shown images and ending flags of a GDB 3.00 save; the older layout gi
  const o=saves._internal.bgiSave(old);assert.deepEqual([...o.seen],['ev09','mon01']);assert.equal(o.flag,null);
 });
 
+/* 2026-12-17 the game's own read marks for reading progress (save-progress readFlags) */
+/* read.sav in a savedata folder: u32 version, 0, payload size, scene count; payload as global.sav: per scene u32 name length, UTF-16
+   name, u32 count, a byte per read point */
+function siglusReadSav(dir,folder,scenes,{count=scenes.length,at=Date.now()}={}){
+ const payload=Buffer.concat(scenes.flatMap(([name,marks])=>[u32(name.length),Buffer.from(name,'utf16le'),u32(marks.length),Buffer.from(marks)]));
+ const packed=xorKey(siglusPack(payload)),file=path.join(dir,folder,'read.sav');fs.mkdirSync(path.dirname(file),{recursive:true});
+ fs.writeFileSync(file,Buffer.concat([u32(1),u32(0),u32(packed.length),u32(count),packed]));const t=new Date(at);fs.utimesSync(file,t,t);return file;}
+test('Siglus read.sav: read points of every scene from the newest language folder; a payload that does not fit gives nothing',()=>{
+ const dir=tmp(),exe=path.join(dir,'SiglusEngine.exe');fs.writeFileSync(exe,'');
+ siglusReadSav(dir,'savedata',[['_menu',[1,1]],['seen0001',[1,0,0,0]]],{at:Date.now()-86400000});
+ const newer=siglusReadSav(dir,'savedata_zh',[['_menu',[1,0]],['seen0001',[1,1,1,0]],['seen0002',[0,0,0]]]);const before=snapshot(newer);
+ assert.deepEqual(saves.readFlags(exe),{engine:'siglus',read:4,total:9});
+ assert.deepEqual(snapshot(newer),before,'the save stays as it was');
+ siglusReadSav(dir,'savedata_zh',[['seen0001',[1,1]]],{count:5});
+ assert.equal(saves.readFlags(exe),null,'the scene count must match');
+});
+/* a BGI compiled script: push-string (3, offset from the code start) instructions, then the strings */
+function bgiScript(strings){const code=[];strings.forEach(()=>code.push(3,0,0x7f));const codeLen=code.length*4,heads=[];let at=codeLen;const blobs=strings.map(t=>{const b=Buffer.concat([Buffer.from(t,'utf8'),Buffer.alloc(1)]);heads.push(at);at+=b.length;return b;});
+ strings.forEach((_,i)=>{code[i*3+1]=heads[i];});const head=Buffer.alloc(32);head.write('BurikoCompiledScriptVer1.00');head.writeUInt32LE(4,28);
+ return Buffer.concat([head,Buffer.concat(code.map(u32)),...blobs]);}
+function bgiArc(file,entries){const head=Buffer.alloc(16);head.write('PackFile    ');head.writeUInt32LE(entries.length,12);let off=0;
+ const index=entries.map(([name,data])=>{const e=Buffer.alloc(32);e.write(name,0,'latin1');e.writeUInt32LE(off,16);e.writeUInt32LE(data.length,20);off+=data.length;return e;});
+ fs.writeFileSync(file,Buffer.concat([head,...index,...entries.map(e=>e[1])]));}
+test('BGI GDB 3.00 run marks: a text line is read when the code of its push has run; a script never run is unread',()=>{
+ const dir=tmp(),exe=path.join(dir,'BGI.exe');fs.writeFileSync(exe,'');
+ /* scene01: text pushes at code 0 and 12, a file name at 24 (not text); scene02: one text line */
+ bgiArc(path.join(dir,'data01000.arc'),[['scene01',bgiScript(['こんにちは','さようなら','bgm01'])],['scene02',bgiScript(['まだ'])]]);
+ const record=(name,size,bits)=>{const b=Buffer.alloc(Math.ceil(size/8));for(const i of bits)b[i>>3]|=1<<(i&7);return Buffer.concat([Buffer.from(name+'\0','latin1'),u32(size),b]);};
+ const raw=Buffer.alloc(0x100500);raw.write('BURIKO GDB 3.00');raw.writeUInt32LE(1,0x100410);raw.write('ev01a\0',0x100414,'latin1');
+ fs.writeFileSync(path.join(dir,'BGI.gdb'),sdcOf(Buffer.concat([raw,record('Main',40,[0,1,2]),record('scene01',36,[0,1,2,3,4,5,6,7,8,9,10,11])])));
+ assert.deepEqual(saves.readFlags(exe,{root:tmp()}),{engine:'bgi',read:1,total:3});
+ const old=Buffer.alloc(0x40460);old.write('EV09',0x40400+8,'latin1');fs.writeFileSync(path.join(dir,'BGI.gdb'),sdcOf(old));
+ assert.equal(saves.readFlags(exe,{root:tmp()}),null,'the older layout has no run marks we know');
+});
+
+/* #2522 review (Codex P2): a patch that puts a loose replacement script beside the game changes where its text pushes are; the run
+   marks follow the script the game runs, so the lines are counted from that one, not the archive's own */
+test('BGI run marks: a loose replacement script from a patch is the one counted',()=>{
+ const dir=tmp(),exe=path.join(dir,'BGI.exe');fs.writeFileSync(exe,'');
+ const packed=bgiScript(['ああ','いい']),patch=bgiScript(['se01','あア','いイ']),size=b=>b.length-32;   /* the size a record keeps: the script after its head */
+ bgiArc(path.join(dir,'data01000.arc'),[['scene01',packed]]);   /* archive: text at 0 and 12 */
+ fs.writeFileSync(path.join(dir,'scene01'),patch);             /* the patch's: a sound name at 0, text at 12 and 24 */
+ const record=(name,size,bits)=>{const b=Buffer.alloc(Math.ceil(size/8));for(const i of bits)b[i>>3]|=1<<(i&7);return Buffer.concat([Buffer.from(name+'\0','latin1'),u32(size),b]);};
+ const raw=Buffer.alloc(0x100500);raw.write('BURIKO GDB 3.00');
+ fs.writeFileSync(path.join(dir,'BGI.gdb'),sdcOf(Buffer.concat([raw,record('scene01',size(patch),[24,25,26,27,28,29,30,31,32,33,34,35])])));   /* only the patch's last line ran */
+ assert.deepEqual(saves.readFlags(exe,{root:tmp()}),{engine:'bgi',read:1,total:2});
+ /* a scene read before the patch came: its record has the archive copy's code size, so its marks count against that copy */
+ fs.writeFileSync(path.join(dir,'BGI.gdb'),sdcOf(Buffer.concat([raw,record('scene01',size(packed),[0,1,2,3,4,5,6,7,8,9,10,11])])));
+ assert.deepEqual(saves.readFlags(exe,{root:tmp()}),{engine:'bgi',read:1,total:2},'the record has the archive copy\'s size: that copy ran');
+});
+
 /* Artemis saveg.dat "BOWG": u32 version, u32 size, zlib of the script heads and the key/value pairs */
 test('Artemis: saveg.dat key/value pairs (g.bg_check, g.S_SpFlag) read back',()=>{
  const str=s=>{const b=Buffer.from(s,'utf8');return Buffer.concat([u32(b.length),b]);};
