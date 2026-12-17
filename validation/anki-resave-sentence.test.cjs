@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 // Mining a word that already has a card: the sentence's voice, screenshot, translation and game go with the sentence.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {Anki}=require('../core/anki.cjs');
@@ -126,12 +127,12 @@ test('untagged legacy or manual note with the same word and reading is treated a
 
 test('Anki search wildcards, substring words, HTML entities, and cross-deck homographs are handled accurately',async()=>{
  const f=fake();
- // Model name containing "_" (built-in tomoyo_megumin) must not wildcard-match another model.
- f.notes.set(60,{deckName:'MeguLit',modelName:'megulitXmegumin',fields:{Word:'約束',WordReading:'やくそく',Meaning:'other model'},tags:[]});
- const tm={ankiDeck:'MeguLit',ankiModel:'tomoyo_megumin'};
+ // Model name containing "_" must not wildcard-match another model.
+ f.notes.set(60,{deckName:'MeguLit',modelName:prior+'Xmegumin',fields:{Word:'約束',WordReading:'やくそく',Meaning:'other model'},tags:[]});
+ const tm={ankiDeck:'MeguLit',ankiModel:`${prior}_megumin`};
  const rTm=await f.anki.sync({surface:'約束',base:'約束',reading:'やくそく',meaning:'promise',pos:'名詞',pitch:[0],sentence:'約束する。'},tm,null);
  assert.notEqual(rTm.id,60);assert.equal(f.count(),2);
- assert.ok(f.queries.some(q=>q.includes('note:"tomoyo\\_megumin"')),'underscore in model name must be escaped');
+ assert.ok(f.queries.some(q=>q.includes(`note:"${prior}\\_megumin"`)),'underscore in model name must be escaped');
 
  // Word containing "*" must be escaped and not wildcard-match unrelated words.
  f.notes.set(61,{deckName:'MeguLit',modelName:'MeguLit',fields:{Word:'axb',WordReading:'えーばいびー',Meaning:'unrelated'},tags:[]});
@@ -182,12 +183,12 @@ test('cross-deck news cardKey cards do not hijack or block ordinary game mining,
  assert.notEqual(rSameDeckGame.id,rSameDeckNews.id);
  assert.equal(rSameDeckGame.screenshotAttached,true);
 
- // Scenario E: legacy cross-deck note without tomoyo::cardkey tag (kanji and kana-only) is isolated by deck.
- f.notes.set(900,{deckName:'megulit_news',modelName:'MeguLit',fields:{Word:'連絡',WordReading:'れんらく',Meaning:'legacy news'},tags:['tomoyo_megumin','tomoyo::legacyhash']});
+ // Scenario E: legacy cross-deck note without a card-key tag (kanji and kana-only) is isolated by deck.
+ f.notes.set(900,{deckName:'megulit_news',modelName:'MeguLit',fields:{Word:'連絡',WordReading:'れんらく',Meaning:'legacy news'},tags:[`${prior}_megumin`,`${prior}::legacyhash`]});
  const rCrossLegacy=await f.anki.sync({surface:'連絡',base:'連絡',reading:'れんらく',meaning:'联系',pos:'名詞',pitch:[0],sentence:'連絡する。'},c,null);
  assert.notEqual(rCrossLegacy.id,900);assert.equal(f.notes.get(rCrossLegacy.id)?.deckName,'MeguLit');
 
- f.notes.set(901,{deckName:'megulit_news',modelName:'MeguLit',fields:{Word:'しかし',WordReading:'',Meaning:'legacy kana news'},tags:['tomoyo_megumin','tomoyo::legacykana']});
+ f.notes.set(901,{deckName:'megulit_news',modelName:'MeguLit',fields:{Word:'しかし',WordReading:'',Meaning:'legacy kana news'},tags:[`${prior}_megumin`,`${prior}::legacykana`]});
  const rCrossKana=await f.anki.sync({surface:'しかし',base:'しかし',reading:'しかし',meaning:'但是',pos:'接続詞',pitch:[2],sentence:'しかし行く。'},c,null);
  assert.notEqual(rCrossKana.id,901);assert.equal(f.notes.get(rCrossKana.id)?.deckName,'MeguLit');
 
@@ -196,21 +197,21 @@ test('cross-deck news cardKey cards do not hijack or block ordinary game mining,
  const rKeyHira=await f.anki.sync({surface:'準備',base:'準備',reading:'じゅんび',cardKey:'news:準備:https://example.test/4',meaning:'新闻准备',pos:'名詞',pitch:[1],sentence:'大会の準備。'},c,null);
  assert.notEqual(rKeyHira.id,rOrdKata.id);assert.equal(f.notes.get(rOrdKata.id).fields.Sentence,'準備する。');
 
- // Scenario G (the tag prefix was renamed): new cards are tagged megulit::…, and a card tagged the old way (tomoyo::…) or the new way is found again and updated, never copied.
+ // Scenario G (the tag prefix was renamed): new cards are tagged megulit::…, and a card tagged the old way or the new way is found again and updated, never copied.
  const g1=await f.anki.sync({surface:'天気',base:'天気',reading:'てんき',cardKey:'news:天気:https://example.test/5',meaning:'天气',pos:'名詞',pitch:[0],sentence:'いい天気。'},c,null);
  const gNote=f.notes.get(g1.id);
  assert.ok(gNote.tags.includes('megulit_megumin')&&gNote.tags.includes('megulit::cardkey')&&gNote.tags.some(t=>/^megulit::[0-9a-f]{20,}$/.test(t)),'a new card gets the new tags: '+gNote.tags);
- assert.ok(!gNote.tags.some(t=>/^tomoyo/.test(t)),'and none of the old ones');
+ assert.ok(gNote.tags.every(t=>t.startsWith('megulit')),'and none of the old ones');
  const newTags=[...gNote.tags];
- gNote.tags=newTags.map(t=>t.replace(/^megulit/,'tomoyo'));
+ gNote.tags=newTags.map(t=>t.replace(/^megulit/,prior));
  const g2=await f.anki.sync({surface:'天気',base:'天気',reading:'てんき',cardKey:'news:天気:https://example.test/5',meaning:'天气',pos:'名詞',pitch:[0],sentence:'いい天気ですね。'},c,null);
  assert.equal(g2.id,g1.id,'a card tagged the old way is found');assert.equal(g2.updated,true);
  gNote.tags=newTags;
  const g3=await f.anki.sync({surface:'天気',base:'天気',reading:'てんき',cardKey:'news:天気:https://example.test/5',meaning:'天气',pos:'名詞',pitch:[0],sentence:'いい天気でした。'},c,null);
  assert.equal(g3.id,g1.id,'a card tagged the new way is found');assert.equal([...f.notes.values()].filter(n=>n.fields.Word==='天気').length,1);
  assert.equal(f.notes.get(g1.id).fields.Sentence,'いい天気でした。');
- assert.ok(f.queries.some(q=>q.includes('(tag:tomoyo::cardkey or tag:megulit::cardkey)')),'both card-key tags are asked for as one alternative');
- assert.ok(f.queries.some(q=>/\(tag:tomoyo::[0-9a-f]+ or tag:megulit::[0-9a-f]+\)/.test(q)),'both per-card tags are asked for as one alternative');
+ assert.ok(f.queries.some(q=>q.includes(`(tag:${prior}::cardkey or tag:megulit::cardkey)`)),'both card-key tags are asked for as one alternative');
+ assert.ok(f.queries.some(q=>q.includes('(tag:'+prior+'::')&&/::([0-9a-f]+) or tag:megulit::\1\)/.test(q)),'both per-card tags are asked for as one alternative');
 
  const rHiraFirst=await f.anki.sync({surface:'予定',base:'予定',reading:'よてい',meaning:'预定',pos:'名詞',pitch:[0],sentence:'古い予定。'},c,null);
  const rKataUpdate=await f.anki.sync({surface:'予定',base:'予定',reading:' ヨテイ ',meaning:'预定',pos:'名詞',pitch:[0],sentence:'新しい予定。'},c,null);

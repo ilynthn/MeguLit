@@ -53,7 +53,7 @@ test('首页重载后仍能显示，日报图片缓存留在浏览器，界面�
       assert.notEqual(await edge.evaluate('performance.timeOrigin'), previousDocument);
       assert.ok(await edge.evaluate("document.querySelector('#main')?.childElementCount"), `重载后应显示首页，${oversized ? 'preserve_ui 收到 REQUEST_TOO_LARGE' : '未超出请求上限'}`);
       assert.equal(saved['megulit-ui-language'], 'zh');
-      if (migrated) assert.equal(saved['tome-ui-language'], 'zh'); // @legacy-tomoyo
+      if (migrated) assert.equal(saved['tome-ui-language'], 'zh');
       assert.equal(await edge.evaluate("localStorage.getItem('megulit-home-daily-v1').length"), cacheLength);
     }
   } finally {

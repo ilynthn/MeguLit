@@ -14,6 +14,7 @@ const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edg
 
 /* the hosts services/bridge.cjs open_source lets the About page open in the browser */
 const OPENABLE=JSON.parse(fs.readFileSync(path.join(ROOT,'services/bridge.cjs'),'utf8').match(/case 'open_source':.*?\.includes\(url\.hostname\)/s)[0].match(/\[('[^\]]*')\]/)[1].replace(/'/g,'"').replace(/^/,'[').replace(/$/,']'));
+const {legacyNamespace:inspiration}=require('../web/legacy-data.js');
 const readCredits=()=>JSON.parse(fs.readFileSync(path.join(WEB,'credits.json'),'utf8'));
 /* Top-level THIRD-PARTY.md entries: "- " bullets (with their indented sub-bullets) and the "E194:" style paragraph. */
 function thirdPartyEntries(){const out=[];for(const line of fs.readFileSync(path.join(ROOT,'THIRD-PARTY.md'),'utf8').split(/\r?\n/)){
@@ -37,11 +38,11 @@ test('web/credits.json: groups with three-language titles, named items, notes in
   }
  }
  for(const id of ['inspiration','hook','contributors','libraries','data','fonts','feedback'])assert.ok(ids.has(id),'group '+id);
- for(const n of ['tomoyo','LunaTranslator / LunaHook','RRFZ','sugar787878','JMdict','GARbro','AivisSpeech','Anki','Tauri · Wry'])assert.ok(names.has(n),n+' is credited');
+ for(const n of [inspiration,'LunaTranslator / LunaHook','RRFZ','sugar787878','JMdict','GARbro','AivisSpeech','Anki','Tauri · Wry'])assert.ok(names.has(n),n+' is credited');
  assert.ok(!names.has('MeguLit'),'MeguLit keeps its own card above the roll');
- /* owner 2026-11-29 (把tomoyo移动到中间 → 整份名单的中间): tomoyo is not the first name but sits in the middle of the roll */
- const all=data.groups.flatMap(g=>g.items.map(nameOf)),at=all.indexOf('tomoyo')/(all.length-1);
- assert.ok(at>=0.35&&at<=0.65,'tomoyo is in the middle of the roll, not at '+(all.indexOf('tomoyo')+1)+' / '+all.length);
+ /* Keep the original inspiration in the middle of the roll. */
+ const all=data.groups.flatMap(g=>g.items.map(nameOf)),at=all.indexOf(inspiration)/(all.length-1);
+ assert.ok(at>=0.35&&at<=0.65,'inspiration is in the middle of the roll, not at '+(all.indexOf(inspiration)+1)+' / '+all.length);
 });
 
 test('web/credits.json credits every THIRD-PARTY.md entry (or names why it is not a credit)',()=>{
@@ -98,7 +99,7 @@ test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film 
   assert.deepEqual(s.cards,[{name:'MeguLit',links:['GitHub','bilibili']}],'only MeguLit is a card, with GitHub and bilibili');
   assert.deepEqual(s.names,expected,'every name in web/credits.json is on the roll, in order');
   assert.deepEqual(s.heads,data.groups.map(g=>g.title.zh),'one heading per group');
-  assert.ok(s.names.includes('tomoyo')&&s.names.includes('LunaTranslator / LunaHook'),'tomoyo and LunaTranslator moved into the roll');
+  assert.ok(s.names.includes(inspiration)&&s.names.includes('LunaTranslator / LunaHook'),'inspiration and LunaTranslator moved into the roll');
   assert.equal(s.rollButtons,0,'no links in the roll');assert.match(s.note,/GPL-3\.0/,'licence note kept');
   assert.ok(s.height>=200&&s.height<=260&&s.max>500,'the roll is a window onto a long list: '+s.height+' / '+s.max);
   await shoot('after-start');
@@ -162,11 +163,11 @@ test('main About page: credits are a small rolling window from web/credits.json;
   assert.ok(s.rows.some(r=>r[3]==='sugar787878')&&s.rows.some(r=>r[3]==='AivisSpeech'),'new names are in');
   assert.ok(s.centred,'use and name are centred, use above name');
   assert.deepEqual(s.weights,['400'],'names keep the regular weight of the old list');
-  /* tomoyo is a roll entry like the rest, on the roll's middle axis */
-  const tomoyo=await cdp.evaluate(`(()=>{const roll=document.querySelector('[data-credits]'),rr=roll.getBoundingClientRect(),row=[...roll.querySelectorAll('.ab-cr')].find(r=>r.lastElementChild.textContent==='tomoyo');if(!row)return null;
-   const n=row.lastElementChild.getBoundingClientRect(),u=row.firstElementChild.getBoundingClientRect(),axis=rr.left+rr.width/2;return {inRoll:roll.contains(row),name:Math.abs((n.left+n.right)/2-axis),use:Math.abs((u.left+u.right)/2-axis),weight:getComputedStyle(row.lastElementChild).fontWeight,outside:[...document.querySelectorAll('.ab-thanks *')].some(e=>!roll.contains(e)&&e!==roll&&/tomoyo/i.test(e.textContent)&&!e.contains(roll))};})()`);
-  assert.ok(tomoyo&&tomoyo.inRoll&&!tomoyo.outside,'tomoyo is in the roll, not on its own beside it');
-  assert.ok(tomoyo.name<1&&tomoyo.use<1,'tomoyo is on the roll axis: '+JSON.stringify(tomoyo));assert.equal(tomoyo.weight,'400');
+  /* inspiration is a roll entry like the rest, on the roll's middle axis */
+  const creditRow=await cdp.evaluate(`(()=>{const roll=document.querySelector('[data-credits]'),rr=roll.getBoundingClientRect(),row=[...roll.querySelectorAll('.ab-cr')].find(r=>r.lastElementChild.textContent===${JSON.stringify(inspiration)});if(!row)return null;
+   const n=row.lastElementChild.getBoundingClientRect(),u=row.firstElementChild.getBoundingClientRect(),axis=rr.left+rr.width/2;return {inRoll:roll.contains(row),name:Math.abs((n.left+n.right)/2-axis),use:Math.abs((u.left+u.right)/2-axis),weight:getComputedStyle(row.lastElementChild).fontWeight,outside:[...document.querySelectorAll('.ab-thanks *')].some(e=>!roll.contains(e)&&e!==roll&&/${inspiration}/i.test(e.textContent)&&!e.contains(roll))};})()`);
+  assert.ok(creditRow&&creditRow.inRoll&&!creditRow.outside,'inspiration is in the roll, not on its own beside it');
+  assert.ok(creditRow.name<1&&creditRow.use<1,'inspiration is on the roll axis: '+JSON.stringify(creditRow));assert.equal(creditRow.weight,'400');
   assert.ok(s.height>=160&&s.height<=200&&s.max>1000,'a 160-200 px window onto the list: '+s.height);
   assert.match(String(s.mask),/linear-gradient/,'edges fade');
   const t0=s.top;s=await until(cdp,MAIN_STATE,v=>v.top>t0+10);assert.ok(s.top>t0+10,'rolls upward by itself: '+t0+' -> '+s.top);

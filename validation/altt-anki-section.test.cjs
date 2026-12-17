@@ -1,3 +1,4 @@
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* Alt+T → 学习 → Anki 制卡 (owner 2026-12-14:「学习这边的排版要全面优化 尤其是anki相关的 现在看起来太丑太难受 易读易用性太差了
    很多设置根本就不懂 然后tome相关可以删掉了啊 那是我们的早期demo版」). What the player sees and does there:
@@ -20,7 +21,7 @@ const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edg
 test('the note types the ToMe demo created stay maintained by MeguLit; others are left alone', async () => {
   /* a player whose cards are in an old ToMe note type: its template is brought up to date in place, nothing is created or renamed;
      a note type of the player's own (Basic) is used as it is and never rewritten */
-  for (const [name, own] of [['MeguLit', true], ['ToMe', true], ['tomoyo_megumin', true], ['Basic', false]]) { // @legacy-tomoyo
+  for (const [name, own] of [['MeguLit', true], ['ToMe', true], [`${prior}_megumin`, true], ['Basic', false]]) {
     const calls = [], anki = new Anki();
     anki.call = async (c, action) => { calls.push(action); if (action === 'modelNames') return [name];
       if (action === 'modelFieldNames') return fields.concat(extraFields); if (action === 'modelTemplates') return { '日本語': {} }; return null; };
