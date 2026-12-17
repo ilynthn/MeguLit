@@ -146,9 +146,74 @@ test('endings merge: a story.json not declared complete yields to the game\'s ow
 });
 test('endings merge: an ending the game names only in a picture goes by its place in the list',()=>{
  const r=story.merge({saveEndings:{total:3,entries:[{id:'ending1',name:null,done:false},{id:'ending2',name:null,done:true},{id:'ending3',name:null,done:false}]}});
- assert.deepEqual(r.endings.items.filter(i=>i.done).map(i=>i.label),['2']);
+ assert.deepEqual(r.endings.items.filter(i=>i.done).map(i=>i.label),[{zh:'结局 2',en:'Ending 2',ja:'エンディング 2'}]);
 });
 test('endings merge: without a total only the endings reached are listed',()=>{
  const r=story.merge({readEndings:{total:null,entries:[{id:'x',label:{ja:'X'},done:true},{id:'y',label:{ja:'Y'},done:false}]}});
  assert.equal(r.endings.total,null);assert.deepEqual(r.endings.items.map(i=>i.id),['x']);
+});
+
+/* CatSystem2: an unencrypted KIF of config.int (startup.xml naming the save folder, cglist.dat) and fes.int (omake_ending.fes); the save
+   folder sits under %APPDATA%, pointed at a temporary folder here */
+function kifOf(files){const n=files.length,dir=Buffer.alloc(n*0x48),parts=[];let at=8+dir.length;
+ files.forEach(([name,data],i)=>{dir.write(name,i*0x48,'latin1');dir.writeUInt32LE(at,i*0x48+0x40);dir.writeUInt32LE(data.length,i*0x48+0x44);parts.push(data);at+=data.length;});
+ return Buffer.concat([Buffer.from('KIF\0','latin1'),u32(n),dir,...parts]);}
+const fixed=(s,n)=>{const b=Buffer.alloc(n);b.write(s,'latin1');return b;};
+test('CatSystem2: cglist.dat entries against the registered images of savegen.dat, endings from the #SET_CLEARDATA bits',()=>{
+ const dir=tmp(),appdata=tmp(),before=process.env.APPDATA;
+ const xml=Buffer.from('<document><FOLDER><save>%USERPROFILE%\\%brand%\\%title%</save></FOLDER><APP><title>GAME</title><brand>BRAND</brand></APP></document>','latin1');
+ const entry=(thumb,images)=>Buffer.concat([u32(0),fixed(thumb,64),u32(images.length),...images.map(i=>fixed(i,64))]);
+ const cglist=Buffer.concat([u32(0),u32(0),u32(3),entry('thumb01',['ev01a','ev01b']),entry('thumb02',['ev02a']),entry('thumb03',['ev03a'])]);
+ fs.writeFileSync(path.join(dir,'config.int'),kifOf([['startup.xml',xml],['cglist.dat',cglist]]));
+ const fes=Buffer.from('ENDINGMAX 3\n#SET_CLEARDATA\nif(($600&(1<<0))!=0) a\nif(($600&(1<<1))!=0) b\nif(($601&1)!=0) c\n#END\n','latin1');
+ fs.writeFileSync(path.join(dir,'fes.int'),kifOf([['omake_ending.fes',Buffer.concat([Buffer.alloc(16),zlib.deflateSync(fes)])]]));
+ const flags=Buffer.alloc(2048);flags.writeInt32LE(2,(600-512)*4);   /* $600 bit 1: the second ending */
+ const image=name=>Buffer.concat([u32(0),fixed(name,64),Buffer.alloc(8)]);
+ const images=Buffer.concat([image('EV01B'),image('ev03a')]);
+ const raw=Buffer.concat([u32(0),u32(0),flags,u32(0),u32(0),u32(0),u32(images.length),images]);
+ const folder=path.join(appdata,'BRAND','GAME');fs.mkdirSync(folder,{recursive:true});
+ const save=path.join(folder,'savegen.dat');fs.writeFileSync(save,Buffer.concat([Buffer.from('CSS\0','latin1'),u32(0),u32(raw.length),u32(0),zlib.deflateSync(raw)]));
+ const snap=snapshot(save);
+ try{process.env.APPDATA=appdata;const r=saves.read(path.join(dir,'cs2.exe'));
+  assert.equal(r.engine,'catsystem2');
+  assert.deepEqual(r.cg.entries.map(e=>e.done),[true,false,true],'an entry opens with any of its images');
+  assert.deepEqual(r.endings.entries.map(e=>e.done),[false,true,false]);assert.equal(r.endings.total,3);
+ }finally{if(before===undefined)delete process.env.APPDATA;else process.env.APPDATA=before;}
+ assert.deepEqual(snapshot(save),snap);
+});
+
+/* Ren'Py: the script's end_* labels (a compiled .rpyc) against _seen_ever of game/saves/persistent, by name or FNV-1a 64 (8.x) */
+const pkStr=s=>{const b=Buffer.from(s,'utf8');return Buffer.concat([Buffer.from([0x58]),u32(b.length),b]);};
+const pkObj=(cls,pairs)=>Buffer.concat([Buffer.from('c'+cls.replace(/\.(\w+)$/,'\n$1\n'),'latin1'),Buffer.from([0x29,0x81,0x7d]),...pairs.flatMap(([k,v])=>[pkStr(k),v,Buffer.from([0x73])]),Buffer.from([0x62])]);
+const pkLong=n=>{const bytes=[];let v=BigInt(n);while(v>0n){bytes.push(Number(v&255n));v>>=8n;}if(bytes[bytes.length-1]&0x80)bytes.push(0);return Buffer.from([0x8a,bytes.length,...bytes]);};
+const fnv64=s=>{let h=0xcbf29ce484222325n;for(const c of Buffer.from(s,'utf8')){h^=BigInt(c);h=(h*0x100000001b3n)&((1n<<64n)-1n);}return h;};
+test('Ren\'Py: end_* labels reached per the persistent file, by label name or by its FNV-1a 64 hash',()=>{
+ const dir=tmp(),game=path.join(dir,'game');fs.mkdirSync(path.join(game,'saves'),{recursive:true});
+ const label=name=>pkObj('renpy.ast.Label',[['name',pkStr(name)]]);
+ const script=Buffer.concat([Buffer.from([0x80,2,0x7d,0x5d,0x28]),label('start'),label('end_good'),label('end_bad'),label('true_ending'),Buffer.from([0x65,0x86,0x2e])]);
+ fs.writeFileSync(path.join(game,'script.rpyc'),zlib.deflateSync(script));
+ const seen=Buffer.concat([Buffer.from([0x7d,0x28]),pkStr('end_good'),Buffer.from([0x88]),pkLong(fnv64('true_ending')),Buffer.from([0x88,0x75])]);
+ const persistent=Buffer.concat([Buffer.from([0x80,2]),pkObj('renpy.persistent.Persistent',[['_seen_ever',seen]]),Buffer.from([0x2e])]);
+ const file=path.join(game,'saves','persistent');fs.writeFileSync(file,zlib.deflateSync(persistent));const snap=snapshot(file);
+ const r=saves.read(path.join(dir,'game.exe'));
+ assert.equal(r.engine,'renpy');assert.equal(r.cg,null,'Ren\'Py has no standard gallery: no CG total claimed');
+ assert.deepEqual(r.endings.entries.map(e=>[e.id,e.done]),[['end_good',true],['end_bad',false],['true_ending',true]]);
+ assert.deepEqual(snapshot(file),snap);
+});
+
+/* the endings read in MeguLit: an ending's closing lines against the lines MeguLit recorded for this executable (game-read-lines.json) */
+test('script inference: an ending counts as read when one of its closing lines was shown; no recorded lines gives no answer',()=>{
+ const root=tmp(),dir=tmp(),exe=path.join(dir,'game.exe');fs.writeFileSync(exe,'exe');
+ const {lineHash}=require('../services/read-progress.cjs'),scriptEndings=require('../services/script-endings.cjs');
+ const tables=saves.endingTables;
+ saves.endingTables=()=>[{id:'clear_a',name:'A エピローグ',closing:[lineHash('おしまい。'),lineHash('ありがとう')]},{id:'clear_b',name:'B エピローグ',closing:[lineHash('さよなら')]}];
+ try{
+  assert.equal(scriptEndings.read(root,{executable:exe}),null,'nothing recorded yet: no answer, never 0');
+  const key=require('node:crypto').createHash('sha256').update('exe').digest('hex');
+  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});
+  fs.writeFileSync(path.join(root,'data','config','game-read-lines.json'),JSON.stringify({version:1,entries:{[key]:[lineHash('ありがとう'),lineHash('ほかの行')]}}));
+  const r=scriptEndings.read(root,{executable:exe});
+  assert.equal(r.total,2);assert.deepEqual(r.entries.map(e=>[e.id,e.done]),[['clear_a',true],['clear_b',false]]);
+  const merged=story.merge({readEndings:r});assert.equal(merged.endings.items[0].basis,'read');
+ }finally{saves.endingTables=tables;}
 });

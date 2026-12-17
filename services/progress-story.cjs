@@ -26,9 +26,9 @@ function files(root,game){
  let cg=null;
  if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null;
   cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
-   items:entries.filter(e=>numbered||e.done).map((e,i)=>({id:String(e.id),name:numbered?String(i+1):String(e.id),done:!!e.done,hidden:!e.done}))};}
+   items:entries.filter(e=>numbered||e.done).map((e,i)=>({id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done}))};}
  else{let shown=[];try{shown=require('./runtime-cg.cjs').list(exe,{settle:false});}catch{}
-  if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:String(i+1),done:true}))};}
+  if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true}))};}
  let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
  return {cg,saveEndings:saved?.endings||null,readEndings:read};
 }
@@ -78,8 +78,8 @@ function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
  if(!story&&!saveEndings&&readEndings)total=readEndings.total??null;
  let ending=null;
  if(endings.size){const list=[...endings.values()];
-  /* an ending the game names only in a picture (CatSystem2's ending list) goes by its place in the list */
-  const named=(e,i)=>label(e.label,'ja')?e.label:String(i+1);
+  /* an ending the game names only in a picture (CatSystem2's ending list) goes by its place in the list: 结局 2 */
+  const named=(e,i)=>label(e.label,'ja')?e.label:{zh:'结局 '+(i+1),en:'Ending '+(i+1),ja:'エンディング '+(i+1)};
   ending={done:list.filter(e=>e.done).length,total,items:list.map((e,i)=>({id:e.id,label:e.done?named(e,i):null,done:e.done,hidden:!e.done,basis:e.basis})).filter(e=>e.done||total!=null)};}
  return {cg,endings:ending};
 }
