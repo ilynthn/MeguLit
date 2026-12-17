@@ -50,7 +50,7 @@ async function openLibrary(t, banner) {
     const db = store.openStore(root);
     fs.mkdirSync(path.join(root, 'data', 'assets', 'covers'), { recursive: true });
     fs.writeFileSync(path.join(root, 'data', 'assets', 'covers', 'cover.png'), coverPng());
-    for (const [id, title] of [['game-a', '霧の館'], ['game-b', '春風のソナタ']]) db.prepare('INSERT INTO games(id,title,cover,original) VALUES(?,?,?,?)').run(id, title, 'cover.png', JSON.stringify({ library: { engine: 'KiriKiri' } }));
+    for (const [id, title] of [['game-a', '霧の館 -Mist Manor-'], ['game-b', '春風のソナタ']]) db.prepare('INSERT INTO games(id,title,cover,original) VALUES(?,?,?,?)').run(id, title, 'cover.png', JSON.stringify({ library: { engine: 'KiriKiri' } }));
     db.close();
   }
   const service = startService(root), real = service.call;
@@ -155,6 +155,12 @@ test('库右栏的游戏详情：库 v3 外壳（清晰横图或清晰封面、3
   await edge.evaluate("(()=>{const s=document.createElement('style');s.textContent='*,*::before,*::after{transition:none!important}';document.head.append(s);document.documentElement.dataset.theme='light';return 1})()");
   await sleep(600);
   assert.deepEqual(await edge.evaluate(LOW_CONTRAST), [], '浅色下正文对比度不低于 4.5:1');
+  /* 没有横图时标题直接压在浅色纸面上：主标题和「-Mist Manor-」这行副标题都要用浅色的墨色，不能还是暗色那套近白字 */
+  const titleInk = await edge.evaluate(`(()=>{const paper=[245,237,226],lum=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+    const ink=e=>{const c=getComputedStyle(e).color,m=c.match(/^rgba?\\(([^)]+)\\)/),n=c.match(/color\\(srgb ([\\d.e-]+) ([\\d.e-]+) ([\\d.e-]+)(?: \\/ ([\\d.]+))?\\)/),p=m?m[1].split(/[ ,/]+/).filter(Boolean).map(Number):[n[1]*255,n[2]*255,n[3]*255,n[4]===undefined?1:Number(n[4])],a=p.length>3?p[3]:1,mix=[0,1,2].map(i=>p[i]*a+paper[i]*(1-a)),x=lum(mix),y=lum(paper);return Math.round((Math.max(x,y)+.05)/(Math.min(x,y)+.05)*100)/100};
+    const q=s=>document.querySelector('.lm-detail .dh-grid:not(.dh-wide) .dh-title '+s);return q('.dh-name-sub')?{name:ink(q('.dh-name')),sub:ink(q('.dh-name-sub')),text:q('.dh-name-sub').textContent}:null;})()`);
+  assert.equal(titleInk?.text, 'Mist Manor', '标题拆出副标题一行');
+  assert.ok(titleInk.name >= 4.5 && titleInk.sub >= 4.5, `浅色无横图时主标题和副标题都看得清（${JSON.stringify(titleInk)}）`);
   await edge.evaluate("document.documentElement.dataset.theme='dark';1");
 
   /* 有合格横图（VNDB 截图，色情、暴力评级都为 0）的作品：清晰横图铺在顶上，封面仍在标题左边 */

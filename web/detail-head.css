@@ -430,7 +430,7 @@ html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; m
 :root[data-theme="light"] .dh-sticky { background: color-mix(in srgb, #fbf6f0 96%, transparent); }
 :root[data-theme="light"] .dh-title { text-shadow: 0 1px 16px rgb(255 250 244 / .9); }
 :root[data-theme="light"] .dh-name { color: var(--g-t1, #2a1d1f); }
-:root[data-theme="light"] .dh-sub { color: color-mix(in srgb, var(--g-t1, #2a1d1f) 72%, transparent); }
+:root[data-theme="light"] :is(.dh-sub, .dh-name-sub) { color: color-mix(in srgb, var(--g-t1, #2a1d1f) 72%, transparent); }
 :root[data-theme="light"] .dh-eyebrow { color: #93601c; }
 
 /* Game, book and discovery details share the library typeface. Keep reading surfaces independent. */
