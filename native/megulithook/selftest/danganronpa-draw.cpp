@@ -44,9 +44,13 @@ static void CheckFile(const wchar_t *file,int game){
 static int draws[Slots];
 static void __cdecl ClearLayer(int row){assert(row>0);}
 static unsigned reads=0;
-static bool ReadGrant(int,unsigned &tag){
- tag=++reads;
- return reads!=2;
+static Answer reply;
+static bool unreadable=false;
+static bool ReadAnswer(int,Answer &answer){
+ ++reads;
+ if(unreadable)return false;
+ answer=reply;
+ return true;
 }
 static Byte __cdecl Fade(int slot){++draws[slot];return 203;}
 __declspec(noinline) static Byte Display(int slot){
@@ -54,21 +58,98 @@ __declspec(noinline) static Byte Display(int slot){
  // an engine return address.
  return ApplyOpacity(slot,Fade(slot),sites.blend);
 }
+static int drawn=0;
+static Byte seen=0;
+static int __cdecl DrawOne(int){seen=Display(drawn);return 0;}
+// The control file of this test process, as core/engine-draw.cjs writes it.
+static std::wstring ControlFile(){
+ wchar_t tmp[MAX_PATH],file[MAX_PATH+64];
+ assert(GetTempPathW(MAX_PATH,tmp));
+ swprintf_s(file,L"%sMeguLit",tmp);CreateDirectoryW(file,nullptr);
+ swprintf_s(file,L"%sMeguLit\\draw",tmp);CreateDirectoryW(file,nullptr);
+ swprintf_s(file,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());
+ return file;
+}
+static void WriteControl(const char *answer,unsigned tag){
+ char row[160];
+ if(answer)sprintf_s(row,"#cfg roles=1 embed=0 zh=1 srcHide=1\r\n#table spikechunsoft dialogue=1 %s=%08x\r\n",answer,tag);
+ else strcpy_s(row,"#cfg roles=1 embed=0 zh=1 srcHide=1\r\n#table spikechunsoft dialogue=1\r\n");
+ std::wstring text(1,wchar_t(0xfeff));
+ for(const char *c=row;*c;c++)text+=wchar_t(*c);
+ HANDLE h=CreateFileW(ControlFile().c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_ALWAYS,0,nullptr);
+ assert(h!=INVALID_HANDLE_VALUE);
+ DWORD wrote=0;
+ assert(WriteFile(h,text.data(),DWORD(text.size()*2),&wrote,nullptr)&&wrote==text.size()*2);
+ CloseHandle(h);
+}
 int wmain(int argc,wchar_t **argv){
  if(argc==3){CheckFile(argv[1],1);CheckFile(argv[2],2);}
- GrantCache cache;
- for(DWORD i=0;i<250;i++)assert(cache.get(1,7,i,ReadGrant)==1);
+ Gate gate;
+ const auto says=[](unsigned tag,unsigned keep){reply={};reply.tag=tag;reply.keep=keep;reply.hiding=true;};
+ // The reader hides dialogue: the first page of a run is held from its first
+ // frame and asks every frame until the reader answers.
+ says(0,0);
+ assert(gate.get(1,7,0xaa,0,ReadAnswer)==Gate::Hold);
+ assert(gate.get(1,7,0xaa,16,ReadAnswer)==Gate::Hold&&reads==2);
+ says(0xaa,0);
+ assert(gate.get(1,7,0xaa,33,ReadAnswer)==Gate::Hide&&reads==3);
+ // An answered page asks four times per second.
+ for(DWORD i=34;i<283;i++)assert(gate.get(1,7,0xaa,i,ReadAnswer)==Gate::Hide);
+ assert(reads==3);
  // A failed refresh revokes the old grant, and does not cause per-frame retries.
- for(DWORD i=250;i<500;i++)assert(cache.get(1,7,i,ReadGrant)==0);
- assert(cache.get(1,7,500,ReadGrant)==3);
- assert(cache.get(1,8,501,ReadGrant)==4&&reads==4);
+ unreadable=true;
+ for(DWORD i=500;i<750;i++)assert(gate.get(1,7,0xaa,i,ReadAnswer)==Gate::Show);
+ assert(reads==4);
+ unreadable=false;
+ assert(gate.get(1,7,0xaa,750,ReadAnswer)==Gate::Hide);
+ // The next page is held from its first frame while the file still carries
+ // the previous sentence.
+ reads=0;
+ assert(gate.get(1,8,0xbb,1000,ReadAnswer)==Gate::Hold);
+ assert(gate.get(1,8,0xbb,1016,ReadAnswer)==Gate::Hold&&reads==2);
+ says(0xbb,0);
+ assert(gate.get(1,8,0xbb,1033,ReadAnswer)==Gate::Hide);
+ // A sentence the reader leaves to the game shows as soon as it says so.
+ assert(gate.get(1,9,0xcc,2000,ReadAnswer)==Gate::Hold);
+ says(0,0xcc);
+ assert(gate.get(1,9,0xcc,2016,ReadAnswer)==Gate::Show);
+ // No answer: the page shows after the bounded wait and the page after it
+ // is not held at all (a skip, a reader that lost the stream).
+ for(DWORD i=3000;i<3000+Gate::Wait;i++)assert(gate.get(1,10,0xdd,i,ReadAnswer)==Gate::Hold);
+ assert(gate.get(1,10,0xdd,3000+Gate::Wait,ReadAnswer)==Gate::Show);
+ assert(gate.get(1,11,0xee,4400,ReadAnswer)==Gate::Show);
+ assert(gate.get(1,11,0xee,4416,ReadAnswer)==Gate::Show);
+ // A late grant hides it at the next frame, and the following page is held again.
+ says(0xee,0);
+ assert(gate.get(1,11,0xee,4433,ReadAnswer)==Gate::Hide);
+ assert(gate.get(1,12,0xff,5000,ReadAnswer)==Gate::Hold);
+ // The reader answers with other characters than the page's (a code it
+ // kept): the game draws the page at once, not after the wait.
+ says(0,0x1234);
+ assert(gate.get(1,12,0xff,5016,ReadAnswer)==Gate::Show);
+ // That answer belongs to the old page now: the next one waits for its own.
+ assert(gate.get(1,13,0x77,6000,ReadAnswer)==Gate::Hold);
+ assert(gate.get(1,13,0x77,6016,ReadAnswer)==Gate::Hold);
+ says(0x77,0);
+ assert(gate.get(1,13,0x77,6033,ReadAnswer)==Gate::Hide);
+ // The same sentence twice in a row is answered before it begins.
+ assert(gate.get(1,14,0x77,7000,ReadAnswer)==Gate::Hide);
+ // 隐藏游戏原文 off: nothing is ever held.
+ Gate reading;
+ reply={};
+ assert(reading.get(1,1,0xaa,0,ReadAnswer)==Gate::Show);
  const std::string cfg="#cfg roles=1 embed=0 zh=1 srcHide=1\r\n#table spikechunsoft dialogue=1";
- unsigned grant=123;
- assert(ParseControl(cfg+"\r\n",1,grant)&&!grant);
- assert(ParseControl(cfg+" tag=1234abcd\r\n",1,grant)&&grant==0x1234abcd);
+ const std::string unarmed="#cfg roles=1 embed=0 zh=1\r\n#table spikechunsoft dialogue=1";
+ Answer grant;grant.tag=123;
+ assert(ParseControl(cfg+"\r\n",1,grant)&&!grant.tag&&!grant.keep&&grant.hiding);
+ assert(ParseControl(unarmed+"\r\n",1,grant)&&!grant.hiding);
+ assert(ParseControl(cfg+" tag=1234abcd\r\n",1,grant)&&grant.tag==0x1234abcd&&!grant.keep);
+ assert(ParseControl(cfg+" keep=1234abcd\r\n",1,grant)&&grant.keep==0x1234abcd&&!grant.tag);
  assert(!ParseControl(cfg+" tag=1234abcd\r\n",2,grant));
- assert(!ParseControl("#cfg roles=1 embed=0 zh=1\r\n#table spikechunsoft dialogue=1 tag=1234abcd\r\n",1,grant));
+ assert(!ParseControl(unarmed+" tag=1234abcd\r\n",1,grant));
+ assert(ParseControl(unarmed+" keep=1234abcd\r\n",1,grant)&&grant.keep==0x1234abcd);
  assert(!ParseControl(cfg+" tag=1234abcd tag=1234abcd\r\n",1,grant));
+ assert(!ParseControl(cfg+" keep=1234abcd tag=1234abcd\r\n",1,grant));
  assert(!ParseControl(cfg+" tag=1234abcg\r\n",1,grant));
  static Byte sprites[Slots*88]={},layers[60*6]={};
  const Byte *pool=sprites;
@@ -155,6 +236,61 @@ int wmain(int argc,wchar_t **argv){
  assert(!page.total);
  page.begin(text,5);page.append(L'声',{1,10,36,388,32,32});
  assert(!page.total);
+ // The whole presenter: a new sentence is undrawn from its first frame, while
+ // the control file still carries the previous sentence's grant.
+ render=DrawOne;
+ const auto open=[&](wchar_t c,int slot){
+  ++generation;
+  std::memset(text,0,sizeof text);text[0]=c;
+  page.begin(text,5);
+  sprites[slot*88]=1;sprites[slot*88+1]=1;
+  Byte *layer=layers+60;layer[1]=255;layer[2]=1;layer[3]=0;layer[5]=0;
+  page.append(c,{1,slot,36,388,32,32});
+  assert(page.total==1&&page.count==1);
+  drawn=slot;
+  return page.tag;
+ };
+ const auto frame1=[&]{seen=255;Render(-1);return seen;};
+ const auto cells=[&]{int n=0;for(const auto &line:Msg::output)if(line.find(" cells=")!=std::string::npos)n++;return n;};
+ Msg::output.clear();
+ ticks=100000;
+ // The first sentence of a run, before the reader knows it.
+ WriteControl(nullptr,0);
+ const unsigned first=open(L'朝',30);
+ assert(frame1()==0&&cells()==0);
+ WriteControl("tag",first);
+ ticks+=33;
+ assert(frame1()==0&&cells()==1);
+ ticks+=1000;
+ const unsigned next=open(L'夜',31);
+ Msg::output.clear();
+ assert(frame1()==0);
+ // The reader only gets the cells of a sentence it has granted.
+ assert(cells()==0&&Msg::output.size()==1&&Msg::output[0].find(" clear=")!=std::string::npos);
+ ticks+=33;
+ assert(frame1()==0&&cells()==0);
+ WriteControl("tag",next);
+ ticks+=33;
+ assert(frame1()==0&&cells()==1);
+ // A sentence without kana: held for the frames until the reader says keep.
+ ticks+=1000;
+ const unsigned third=open(L'…',32);
+ assert(frame1()==0);
+ WriteControl("keep",third);
+ ticks+=33;
+ assert(frame1()==203);
+ // The reader stops answering: the game shows the page after the wait, and
+ // the next page from its first frame.
+ ticks+=1000;
+ open(L'昼',33);
+ assert(frame1()==0);
+ ticks+=Gate::Wait;
+ assert(frame1()==203);
+ ticks+=1000;
+ open(L'声',34);
+ assert(frame1()==203);
+ DeleteFileW(ControlFile().c_str());
+ puts("PASS a new sentence is undrawn from its first frame until the reader answers, bounded");
  puts("PASS only current dialogue invisible; fade, other callers, UI, restoration, geometry and clear");
  return 0;
 }

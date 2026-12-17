@@ -139,26 +139,35 @@ struct Frame {
   return true;
  }
 };
-static bool ParseControl(const std::string &lines,int game,unsigned &tag){
- tag=0;
+// The reader's answer for its current sentence: tag = leave it undrawn,
+// keep = the reader has it and the game draws it (no kana, another language).
+// hiding = the reader hides dialogue at all (srcHide=1), whatever the sentence.
+struct Answer {unsigned tag=0,keep=0;bool hiding=false;};
+static bool ParseControl(const std::string &lines,int game,Answer &answer){
+ answer={};
  auto end=lines.find("\r\n");
  if(end==std::string::npos||lines.find("#cfg roles=1 embed=0 ")!=0)return false;
+ const std::string flags=lines.substr(0,end)+" ";
+ const auto mask=flags.find(" srcHide=");
+ const bool hiding=mask!=std::string::npos&&flags.substr(mask,11)==" srcHide=1 "&&flags.find(" srcHide=",mask+1)==std::string::npos;
  const std::string table="#table spikechunsoft dialogue="+std::to_string(game);
  const auto next=lines.find("\r\n",end+2);
  if(next==std::string::npos)return false;
  const auto row=lines.substr(end+2,next-end-2);
+ answer.hiding=hiding;
  if(row==table)return true;
- if(row.compare(0,table.size()+5,table+" tag=")||row.size()!=table.size()+13)return false;
- const std::string flags=lines.substr(0,end)+" ";
- const auto mask=flags.find(" srcHide=");
- if(mask==std::string::npos||flags.substr(mask,11)!=" srcHide=1 "||flags.find(" srcHide=",mask+1)!=std::string::npos)return false;
- for(char c:row.substr(table.size()+5)){
+ const bool keep=!row.compare(0,table.size()+6,table+" keep=");
+ const size_t at=table.size()+(keep?6:5);
+ if((!keep&&(!hiding||row.compare(0,at,table+" tag=")))||row.size()!=at+8)return false;
+ unsigned value=0;
+ for(char c:row.substr(at)){
   if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;
-  tag=tag*16+(c>='a'?c-'a'+10:c-'0');
+  value=value*16+(c>='a'?c-'a'+10:c-'0');
  }
+ (keep?answer.keep:answer.tag)=value;
  return true;
 }
-static bool Control(int game,unsigned &tag){
+static bool Control(int game,Answer &answer){
  wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);
  if(!n||n>=MAX_PATH)return false;
  swprintf_s(file,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());
@@ -172,22 +181,43 @@ static bool Control(int game,unsigned &tag){
   lines+=char(buf[i]);
   if(buf[i]=='\n'&&lines.find('\n')!=lines.size()-1)break;
  }
- return ParseControl(lines,game,tag);
+ return ParseControl(lines,game,answer);
 }
 
-// A new script page checks immediately. On a stationary page bound control
-// file polling, including missing/invalid grants, to four reads per second.
-struct GrantCache {
- bool loaded=false;
- DWORD checked=0;
- unsigned page=0,tag=0;
- unsigned get(int game,unsigned id,DWORD now,bool (*read)(int,unsigned&)=Control){
-  if(!loaded||id!=page||now-checked>=250){
-   unsigned next=0;
-   tag=read(game,next)?next:0;
-   checked=now;page=id;loaded=true;
+// A new script page asks at once, but the reader learns the sentence from
+// the text stream a few frames after the game starts printing it. While the
+// reader hides dialogue, the page stays undrawn (Hold) until its answer
+// arrives, so the first glyphs never show in the game's own font. A young
+// page asks at every frame. The text stream usually takes 60 to 80 ms and
+// was measured at 440 ms once, so the wait is a second. A reader that left
+// the last page unanswered (a skip, no text stream yet) is not waited for
+// again until it answers one: the game then draws as if MeguLit were absent.
+// A stationary page reads the control file four times per second, missing
+// and invalid answers included.
+struct Gate {
+ enum Verdict {Show,Hold,Hide};
+ static constexpr DWORD Poll=250,Wait=1000;
+ bool loaded=false,answered=true,trusted=true;
+ DWORD checked=0,born=0;
+ unsigned page=0;
+ Answer last,old;
+ Verdict get(int game,unsigned id,unsigned tag,DWORD now,bool (*read)(int,Answer&)=Control){
+  const bool fresh=!loaded||id!=page;
+  if(fresh){trusted=answered;answered=false;born=now;page=id;loaded=true;}
+  const bool young=!answered&&now-born<Wait;
+  if(fresh||young||now-checked>=Poll){
+   Answer next;
+   last=read(game,next)?next:Answer{};
+   checked=now;
   }
-  return tag;
+  // What the file said when the page began answers the sentence before it.
+  if(fresh)old=last;
+  if(tag&&last.tag==tag){answered=true;return Hide;}
+  // keep for this page, or an answer newer than the page that is not its
+  // tag: the reader holds other characters than the game laid out.
+  const bool newer=(last.tag||last.keep)&&(last.tag!=old.tag||last.keep!=old.keep);
+  if(tag&&(last.keep==tag||newer)){answered=true;return Show;}
+  return young&&trusted&&last.hiding?Hold:Show;
  }
 };
 
@@ -299,20 +329,21 @@ static int __cdecl Render(int pass){
   return result;
  }
  Frame frame{};
- static GrantCache control;
- unsigned id;
+ static Gate control;
+ unsigned id,tag;
  AcquireSRWLockShared(&lock);
- id=generation;
+ id=generation;tag=page.tag;
  const bool pending=page.total&&page.count;
  ReleaseSRWLockShared(&lock);
- const unsigned grant=pending?control.get(sites.game,id,GetTickCount()):0;
- if(grant){
+ const Gate::Verdict verdict=pending?control.get(sites.game,id,tag,GetTickCount()):Gate::Show;
+ if(verdict!=Gate::Show){
   AcquireSRWLockShared(&lock);
-  if(generation==id&&frame.prepare(page,grant))presenting=&frame;
+  if(generation==id&&frame.prepare(page,tag))presenting=&frame;
   ReleaseSRWLockShared(&lock);
  }
  const int result=render(pass);
- bool hidden=presenting&&frame.ink;
+ // A held page has no answer yet: the reader gets its cells with the grant.
+ bool hidden=verdict==Gate::Hide&&presenting&&frame.ink;
  presenting=nullptr;
  if(hidden)for(int i=0;i<frame.n;i++)if(frame.owns[frame.cells[i].slot]){hidden=false;break;}
  Report(hidden?&frame:nullptr,id);
@@ -324,8 +355,8 @@ static int __cdecl Render(int pass){
 static void Arm(const wchar_t *name,Address base){
  const int game=!_wcsicmp(name,L"DR1_us.exe")?1:!_wcsicmp(name,L"DR2_us.exe")?2:0;
  if(!game)return;
- unsigned tag=0;
- if(!Control(game,tag))return;
+ Answer answer;
+ if(!Control(game,answer))return;
  wchar_t file[32768];DWORD n=GetModuleFileNameW(nullptr,file,32768);
  if(!n||n>=32768)return;
  WIN32_FILE_ATTRIBUTE_DATA info{};

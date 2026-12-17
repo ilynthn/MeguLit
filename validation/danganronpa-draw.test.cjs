@@ -280,6 +280,26 @@ test('a selected dialogue from a non-Japanese pack cannot blank the game',t=>{
  }
 });
 
+test('every sentence the reader owns is answered at once, so the game can hold a new page back for the answer',t=>{
+ const {h,control}=rig(t,1,builds[0][1]);
+ const fnv=text=>{let v=2166136261;for(const c of text)v=Math.imul(v^c.charCodeAt(0),16777619);return (v>>>0).toString(16).padStart(8,'0');};
+ const row=()=>control().split('\r\n')[1];
+ const say=(text,origin='live')=>h.notify({hookActive:true,hookSource:text,hookSourceOrigin:origin});
+ say('朝だ。');
+ assert.equal(row(),'#table spikechunsoft dialogue=1 tag='+fnv('朝だ。'),'a sentence the reader draws is left undrawn');
+ say('……');
+ assert.equal(row(),'#table spikechunsoft dialogue=1 keep='+fnv('……'),'a sentence without kana is released to the game, not left to a timeout');
+ say('聽得到我\n說話嗎……？');
+ assert.equal(row(),'#table spikechunsoft dialogue=1 keep='+fnv('聽得到我說話嗎……？'));
+ say('夜だ。');
+ assert.equal(row(),'#table spikechunsoft dialogue=1 tag='+fnv('夜だ。'));
+ say('……','history');
+ assert.equal(row(),'#table spikechunsoft dialogue=1','a history line is not the page on screen');
+ say('……');
+ h.configure({...h.preferences,hookAutoStart:true,bindEnabled:true,hookHide:false},{gameProcessId:h.target.pid,gameHwnd:h.target.hwnd,gameStarted:h.target.started,bound:true});
+ assert.equal(row(),'#table spikechunsoft dialogue=1','the read mode answers nothing: the game is not held');
+});
+
 test('a repeated full report recovers a lost middle batch without claiming the same line twice',async t=>{
  const {h,out,messages,source,control,draw}=rig(t,2,builds[1][1]);
  const sentence='朝早く学校へ向かうと校門の前に黒い猫がいたので足を止めて様子を見ていた。';
