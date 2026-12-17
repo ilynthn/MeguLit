@@ -176,7 +176,16 @@ class LocalLearning{
      runs, so the ones found in this text are part of the cache key */
   const found=()=>names&&typeof this.gameReadings==='function'?readingsIn(text,this.gameReadings(text)||{}):[],keyOf=list=>(names?'names\u0000':'')+(list.length?JSON.stringify(list)+'\u0000':'')+text;
   const key=keyOf(found());
-  if(this.cache.has(key))return this.cache.get(key);await this.ready();
+  if(this.cache.has(key))return this.cache.get(key);
+  // The reader and another consumer can ask for the same line before the first reply.
+  // Keep that promise in the same bounded cache. A failed or re-keyed job can't mask a retry.
+  const job=this.tokenizeLine(text,names,batch,found,keyOf);
+  this.keepTokens(key,job);
+  try{return await job;}finally{if(this.cache.get(key)===job)this.cache.delete(key);}
+ }
+ keepTokens(key,value){this.cache.set(key,value);if(this.cache.size>200)this.cache.delete(this.cache.keys().next().value);}
+ async tokenizeLine(text,names,batch,found,keyOf){
+  await this.ready();
   const tokens=await this.raw(text,{batch});
   /* 2026-11-23 (user: the speech button said わたくし and ぶん where furigana showed わたし and ふん): furigana, the speech
      button, lookup and cards all read these tokens, so the contextual readings (私 わたし, 10分 じゅっぷん) are settled here
@@ -187,7 +196,7 @@ class LocalLearning{
      readings, and the result is kept under the key of the readings it was made with */
   const game=found();
   const own=names?unknownNames(this.withNames(gameTokens(plain,game))):plain;
-  const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(this.dictionaryWords(numberTokens(own))))));this.cache.set(keyOf(game),corrected);if(this.cache.size>200)this.cache.delete(this.cache.keys().next().value);return corrected;
+  const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(this.dictionaryWords(numberTokens(own))))));this.keepTokens(keyOf(game),corrected);return corrected;
  }
  /* SudachiDict tokens for a text as the worker gives them. */
  raw(text,{batch=false}={}){return new Promise((resolve,reject)=>{

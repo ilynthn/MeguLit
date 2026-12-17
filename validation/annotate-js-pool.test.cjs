@@ -76,6 +76,30 @@ test('阅读层连续换句即使积压也不启动批量分词进程，回复�
  assert.equal(L.pending.size,0);
 });
 
+test('同句的并发注音只发送一次，断管时全部失败，恢复后可重试',async t=>{
+ const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
+ L.worker=standIn(L,{primary:true});L.poolLimit=()=>0;
+ const read=()=>L.tokenize('学校',{names:true});
+ const replies=await Promise.all(Array.from({length:128},read));
+ assert.ok(replies.every(tokens=>tokens.map(t=>t.surface).join('')==='学校'));
+ assert.equal(L.worker.answered,1);
+ assert.equal(L.pending.size,0);
+ L.useNames(new Map());
+ const write=L.worker.stdin.write;
+ L.worker.stdin.write=(_,done)=>queueMicrotask(()=>done(Error('pipe broken')));
+ const failed=await Promise.allSettled(Array.from({length:64},read));
+ assert.ok(failed.every(r=>r.status==='rejected'&&r.reason.message==='pipe broken'));
+ assert.equal(L.pending.size,0);
+ L.worker.stdin.write=write;
+ assert.equal((await read()).map(t=>t.surface).join(''),'学校');
+ assert.equal(L.worker.answered,2);
+ const waiting=Array.from({length:256},(_,i)=>L.tokenize('学校'+i));
+ assert.ok(L.cache.size<=200);
+ await Promise.all(waiting);
+ assert.ok(L.cache.size<=200);
+ assert.equal(L.pending.size,0);
+});
+
 test('分词工作进程退出或管道写入失败后不保留进程和请求',async t=>{
  const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
  L.poolLimit=()=>0;
