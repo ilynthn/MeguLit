@@ -189,9 +189,10 @@ test('热修：离开作品库后书籍详情和学习子页还能用滚轮滚�
     })()`);
     await edge.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: 420, deltaX: 0, deltaY: 340 });
     const moved = await edge.evaluate(`new Promise(resolve => {
-      let frames = 0;
+      /* 按时间等（最多 2 秒），不按帧数：机器忙时合成器晚于 12 帧才把平滑滚动落到 scrollTop；真卡住的页面怎么等都不会动 */
+      const until = performance.now() + 2000;
       const check = () => document.querySelector('${scroller}').scrollTop > 0 ? resolve(true)
-        : ++frames >= 12 ? resolve(false) : requestAnimationFrame(check);
+        : performance.now() > until ? resolve(false) : requestAnimationFrame(check);
       requestAnimationFrame(check);
     })`);
     if (!moved) stuck.push([tab, await edge.evaluate(`[getComputedStyle(document.querySelector('${scroller}')).overflowY, document.elementFromPoint(${x},420).className]`)]);

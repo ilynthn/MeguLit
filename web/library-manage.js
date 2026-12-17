@@ -847,7 +847,7 @@ export function createManageView(env) {
       if ('add' in data) { anchoredMenu('[data-add]', anchor => addMenu(host, anchor), target); return; }
       if ('downloads' in data) { env.onDownloads(); return; }
       if (data.addKind) { env.onAdd(data.addKind); return; }
-      if ('more' in data) { moreMenu(target); return; }
+      if ('more' in data) { anchoredMenu('.lm-statusbar [data-more]', anchor => moreMenu(anchor), target); return; }
       if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
       if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
       if (data.chipFacet) { removeFilter(data.chipFacet, data.chipKey); remember(); env.onChange(); return; }
@@ -1203,7 +1203,7 @@ export function createManageView(env) {
   function moreMenu(anchor) {
     const pod = document.querySelector('.main > .field-search'), words = manageWords(env.locale());
     const buttons = TUCKED.map(pick => pod?.querySelector(pick)).filter(Boolean);
-    openLibraryMenu({ anchor, label: words.more, esc: env.esc, icon: index => buttons[index]?.querySelector('svg')?.outerHTML || '',
+    return openLibraryMenu({ anchor, label: words.more, esc: env.esc, icon: index => buttons[index]?.querySelector('svg')?.outerHTML || '',
       items: buttons.map((button, index) => ({ id: String(index), label: button.getAttribute('aria-label') || button.title, icon: index })),
       onPick: id => buttons[Number(id)]?.click() });
   }
