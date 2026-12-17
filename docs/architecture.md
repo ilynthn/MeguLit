@@ -44,6 +44,7 @@ MeguLit 是一款运行在 Windows 10/11 x64 上的日语学习工具，面向�
 | `native/` | C# 辅助程序与注入游戏的 C++ DLL |
 | `relay/`、`site/` | 在线服务与官网，各有独立的依赖和测试 |
 | `setup/` | 安装器 |
+| `.github/` | GitHub Actions 工作流、签名和安装包扫描配置、赞助入口 |
 | `tools/` | 构建、测试、发布与维护工具 |
 | `validation/` | 测试 |
 | `The Seed/` | 游戏差分数据 |
