@@ -18,7 +18,7 @@
                                the reader asks. icon is a key the source's icons() turns into a picture; leave it out for no picture.
      icons(root,game,keys,options)   optional, Promise<{key:dataURL}>: the pictures of items (achievement icons, CG thumbnails).
    A source "has data" when it returns done > 0, or a known total > 0.
-   game is a library row: {id,source,executable,original}. Pages ask game_progress and game_progress_icons (services/bridge.cjs);
+   game is a library row: {id,title,source,executable,original}. Pages ask game_progress and game_progress_icons (services/bridge.cjs);
    the library list carries summaries as game.progress (services/store.cjs). */
 const fs=require('node:fs'),path=require('node:path');
 
@@ -63,11 +63,12 @@ const steamAchievements=(()=>{
    return out;}};
 })();
 
-const SOURCES=[steamAchievements].sort((a,b)=>a.rank-b.rank);
+/* CG collection and endings: the game's own system save, then the script and the lines read in MeguLit (services/progress-story.cjs) */
+const SOURCES=[steamAchievements,...require('./progress-story.cjs').SOURCES].sort((a,b)=>a.rank-b.rank);
 const hasData=r=>!!r&&(Number(r.done)>0||Number(r.total)>0);
 const totalOf=r=>Number(r.total)>0?Number(r.total):null;
 const titleIn=(title,locale)=>String(title?.[locale]||title?.en||title?.zh||'');
-function row(db,id){const game=db.prepare('SELECT id,source,executable,original FROM games WHERE id=?').get(String(id||''));if(!game)throw new Error('GAME_NOT_FOUND');return game;}
+function row(db,id){const game=db.prepare('SELECT id,title,source,executable,original FROM games WHERE id=?').get(String(id||''));if(!game)throw new Error('GAME_NOT_FOUND');return game;}
 /* the library list: [{source,kind,title:{zh,en,ja},done,total}] of every source with data, in rank order, or null when none has data */
 function summary(root,game,sources=SOURCES){
  const out=[];

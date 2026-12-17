@@ -1,0 +1,144 @@
+process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 2026-12-17 the 进度 tab's CG and endings (services/save-progress.cjs, services/progress-story.cjs): each engine's system save counted
+   against the game's own gallery list, on small synthetic game folders; the saves are only read (bytes and times unchanged). */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
+const cg=require('../services/game-cg.cjs'),saves=require('../services/save-progress.cjs');
+const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'megulit-progress-'));
+const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n>>>0);return b;};
+const done=r=>r.cg.entries.filter(e=>e.done).length;
+/* a save file's bytes and times, to show a reader left it as it was */
+const snapshot=file=>{const s=fs.statSync(file);return [fs.readFileSync(file).toString('hex'),s.mtimeMs,s.size];};
+
+/* literal-only Siglus LZSS, XORed with the engine's table (as services/game-cg.cjs reads it) */
+function siglusPack(raw){const parts=[];for(let i=0;i<raw.length;i+=8)parts.push(Buffer.from([0xff]),raw.subarray(i,i+8));const body=Buffer.concat(parts);return Buffer.concat([u32(body.length+8),u32(raw.length),body]);}
+const xorKey=b=>{const o=Buffer.from(b);for(let i=0;i<o.length;i++)o[i]^=cg.SIGLUS_KEY[i&255];return o;};
+function siglusGame(){
+ const dir=tmp();fs.mkdirSync(path.join(dir,'dat'));fs.mkdirSync(path.join(dir,'savedata'));
+ const rec=(name,flag)=>{const r=Buffer.alloc(0x3c);r.write(name);r.writeInt32LE(flag,32);return r;};
+ const head=Buffer.alloc(0x20);head.write('CGTABLE2');head.writeUInt32LE(4,16);
+ fs.writeFileSync(path.join(dir,'dat','mode.cgm'),Buffer.concat([head,xorKey(siglusPack(Buffer.concat([rec('EV01A',0),rec('EV01B',1),rec('EV02A',5),rec('EV03A',6)])))]));
+ const sec=(at,values)=>{const b=Buffer.concat(values.map(u32));return {b:Buffer.concat([u32(at+8+b.length),u32(values.length),b]),len:8+b.length};};
+ const g=sec(8,[0,1,0,0,0,0,0,1,0,0]),c=sec(8+g.len,[1,0,0,0,0,1,0,0]);
+ const packed=xorKey(siglusPack(Buffer.concat([Buffer.alloc(8),g.b,c.b,Buffer.alloc(16)])));
+ fs.writeFileSync(path.join(dir,'savedata','global.sav'),Buffer.concat([u32(2),u32(0),u32(packed.length),packed]));
+ return dir;
+}
+test('Siglus: the gallery of mode.cgm counted against the CG flag table of global.sav, which stays untouched',()=>{
+ const dir=siglusGame(),save=path.join(dir,'savedata','global.sav'),before=snapshot(save);
+ const r=saves.read(path.join(dir,'SiglusEngine.exe'));
+ assert.equal(r.engine,'siglus');assert.equal(r.cg.total,4);assert.equal(done(r),2);
+ assert.deepEqual(r.cg.entries.map(e=>e.done),[true,false,true,false],'gallery order kept: EV01A and EV02A unlocked');
+ assert.deepEqual(snapshot(save),before);
+});
+
+/* SDC FORMAT 1.00, literal-only packing (HuneX global save) */
+function sdcOf(raw,seed=0x300){const lz=[];for(let i=0;i<raw.length;i+=128){const c=raw.subarray(i,i+128);lz.push(Buffer.from([c.length-1]),c);}const plain=Buffer.concat(lz),enc=Buffer.alloc(plain.length);let s=seed,sum=0,x=0;
+ for(let i=0;i<plain.length;i++){s=(Math.imul(s,0x15a4e35)+1)>>>0;enc[i]=(plain[i]+((s>>>16)&0xff))&0xff;sum=(sum+enc[i])&0xffff;x^=enc[i];}
+ const head=Buffer.alloc(32);head.write('SDC FORMAT 1.00');head.writeUInt32LE(seed,16);head.writeUInt32LE(enc.length,20);head.writeUInt32LE(raw.length,24);head.writeUInt16LE(sum,28);head.writeUInt16LE(x,30);return Buffer.concat([head,enc]);}
+test('HuneX: shown images in the .gdb that the exe gallery lists; images outside the gallery do not count',()=>{
+ const dir=tmp();
+ fs.writeFileSync(path.join(dir,'Witch.gdb'),sdcOf(Buffer.concat([Buffer.alloc(16),u32(3),Buffer.from('img0001.mzp\0img0002.mzp\0img0101.mzp\0')])));
+ const gallery=Buffer.concat(['IMG0001.MZP',...Array.from({length:24},(_,i)=>'IMG'+String(100+i).padStart(4,'0')+'.MZP')].map(n=>{const b=Buffer.alloc(16);b.write(n);return b;}));
+ fs.writeFileSync(path.join(dir,'Game.exe'),Buffer.concat([Buffer.from('MZ'),Buffer.alloc(30),gallery]));
+ const r=saves.read(path.join(dir,'Game.exe'));
+ assert.equal(r.engine,'hunex');assert.equal(r.cg.total,25);assert.equal(done(r),2,'img0001 and img0101; img0002 is no gallery CG');
+});
+
+/* plain XP3 with an uncompressed index */
+function xp3(files){
+ const MAGIC=Buffer.from([0x58,0x50,0x33,0x0d,0x0a,0x20,0x0a,0x1a,0x8b,0x67,0x01]);let at=19;const bodies=[],chunks=[];
+ const chunk=(tag,body)=>{const h=Buffer.alloc(12);h.write(tag,0,'latin1');h.writeBigUInt64LE(BigInt(body.length),4);return Buffer.concat([h,body]);};
+ for(const [name,data] of Object.entries(files)){const n=Buffer.from(name,'utf16le'),info=Buffer.alloc(22);info.writeBigUInt64LE(BigInt(data.length),4);info.writeBigUInt64LE(BigInt(data.length),12);info.writeUInt16LE(name.length,20);
+  const segm=Buffer.alloc(28);segm.writeBigUInt64LE(BigInt(at),4);segm.writeBigUInt64LE(BigInt(data.length),12);segm.writeBigUInt64LE(BigInt(data.length),20);
+  chunks.push(chunk('File',Buffer.concat([chunk('info',Buffer.concat([info,n])),chunk('segm',segm),chunk('adlr',Buffer.alloc(4))])));bodies.push(data);at+=data.length;}
+ const index=Buffer.concat(chunks),flag=Buffer.alloc(9);flag.writeBigUInt64LE(BigInt(index.length),1);const head=Buffer.alloc(19);MAGIC.copy(head);head.writeBigUInt64LE(BigInt(at),11);
+ return Buffer.concat([head,...bodies,flag,index]);}
+const ksd=vars=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('%['+Object.entries(vars).map(([k,v])=>`"${k}" => ${v}`).join(',')+']','utf16le')]);
+test('KiriKiri: cg_ marks of datasu.ksd against the rows of cglist.csv (a row with any variant unlocked counts once)',()=>{
+ const dir=tmp();fs.mkdirSync(path.join(dir,'savedata'));
+ const csv='#thumb,name,images\r\nthum_ev101,a,ev101a,ev101b\r\nthum_ev102,b,ev102a\r\nthum_ev103,c,ev103a,ev103b\r\n';
+ fs.writeFileSync(path.join(dir,'data.xp3'),xp3({'main/cglist.csv':Buffer.from(csv,'utf8')}));
+ fs.writeFileSync(path.join(dir,'savedata','datasu.ksd'),ksd({cg_EV101B:1,cg_EV103A:1,cg_EV102A:0,clear_a:1}));
+ const save=path.join(dir,'savedata','datasu.ksd'),before=snapshot(save),root=tmp();
+ const r=saves.read(path.join(dir,'game.exe'),{root});
+ assert.equal(r.engine,'kirikiri');assert.equal(r.cg.total,3);assert.deepEqual(r.cg.entries.map(e=>e.done),[true,false,true]);
+ assert.deepEqual(snapshot(save),before);
+ /* the gallery list is kept by the archive's identity: the second read does not open the archive */
+ assert.equal(fs.readdirSync(path.join(root,'cache','progress-gallery')).length,1);
+ assert.deepEqual(saves.read(path.join(dir,'game.exe'),{root}).cg.entries.map(e=>e.done),[true,false,true]);
+});
+test('KiriKiri without a gallery list: the unlocked CGs are counted, the total stays unknown (never 0)',()=>{
+ const dir=tmp();fs.mkdirSync(path.join(dir,'savedata'));
+ fs.writeFileSync(path.join(dir,'savedata','datasu.ksd'),ksd({cg_EV001:1,cg_EV002:1,cg_EV003:0}));
+ const r=saves.read(path.join(dir,'game.exe'));
+ assert.equal(r.cg.total,null);assert.deepEqual(r.cg.entries.map(e=>e.id).sort(),['ev001','ev002']);
+});
+test('a folder no engine reader knows gives no progress',()=>{assert.equal(saves.read(path.join(tmp(),'game.exe')),null);});
+
+/* NScripter: the gallery is the image paths moved into variables the script tests with fchk, unlocked when NScrflog.dat lists them;
+   endings are the *endinglist tests on global variables (numalias ≥ 200), read from gloval.sav */
+test('NScripter: fchk gallery against NScrflog.dat, *endinglist variables against gloval.sav',()=>{
+ const dir=tmp();
+ fs.writeFileSync(path.join(dir,'0.txt'),['*define','numalias end_a,200','numalias end_b,201','game','*start','mov $10,"cg\\ev01.jpg"','fchk $10','mov $11,"cg\\ev02.jpg"','fchk $11','mov $12,"bg\\room.jpg"','end','*endinglist','if %end_a>0 print 1','if %end_b>0 print 1','return','*after','end',''].join('\r\n'),'latin1');
+ const quoted=s=>Buffer.concat([Buffer.from([0x22]),Buffer.from(s,'latin1').map(c=>c^0x84),Buffer.from([0x22])]);
+ fs.writeFileSync(path.join(dir,'NScrflog.dat'),Buffer.concat([Buffer.from('2\n'),quoted('CG\\EV02.JPG'),quoted('BG\\ROOM.JPG')]));
+ const slot=n=>Buffer.concat([Buffer.from(Int32Array.of(n).buffer),Buffer.from([0])]);
+ fs.writeFileSync(path.join(dir,'gloval.sav'),Buffer.concat([slot(0),slot(3)]));
+ const r=saves.read(path.join(dir,'nscr.exe'));
+ assert.equal(r.engine,'nscripter');
+ assert.deepEqual(r.cg.entries,[{id:'cg/ev01.jpg',done:false},{id:'cg/ev02.jpg',done:true}],'only images the script tests are the gallery');
+ assert.deepEqual(r.endings.entries.map(e=>[e.id,e.done]),[['end_a',false],['end_b',true]]);
+});
+
+/* CMVS system.dat "CSS1": rotate, key and literal-only LZSS reversed here; a CG is open when its bit (from 2048) is set */
+test('CMVS: the CSS1 system save decodes to the global bits',()=>{
+ const raw=Buffer.alloc(16);raw[1]=0x04;   /* bit 2048+10 */
+ const lz=[];for(let i=0;i<raw.length;i+=8)lz.push(Buffer.from([0xff]),raw.subarray(i,i+8));const plain=Buffer.concat(lz);
+ const key=Buffer.from('YUKO_KAWAI_PURPLE_SYSTEM_SAVE_CHECK','latin1'),shift=2,body=Buffer.alloc(plain.length);
+ for(let i=0;i<plain.length;i++){const r=((plain[i]+64)&255)^(key[i%key.length]&255);body[i]=((r<<shift)|(r>>(8-shift)))&255;}
+ const head=Buffer.alloc(360);head.write('CSS1');head.writeUInt32LE(104,4);head.writeUInt16LE(1,76);head.writeUInt32LE(raw.length,92);head.writeUInt32LE(body.length,96);head.writeUInt32LE(360+body.length,100);
+ let sum=0;for(const b of body)sum=(sum+b)&0xffff;const tail=Buffer.alloc(2);tail.writeUInt16LE(sum);
+ const out=saves._internal.cmvsSystem(Buffer.concat([head,body,tail]));
+ assert.deepEqual(out,raw);
+});
+
+/* BGI.gdb after its SDC layer: GDB 3.00 keeps the shown images as a counted name list after 0x100400 and the global flags at 0xC0;
+   the older layout keeps them in 32-byte slots from 0x40400 and has no flags we know */
+test('BGI: shown images and ending flags of a GDB 3.00 save; the older layout gives images only',()=>{
+ const raw=Buffer.alloc(0x100500);raw.write('BURIKO GDB 3.00');raw[0xc0+(0xd3>>3)]|=1<<(0xd3&7);
+ raw.writeUInt32LE(2,0x100410);raw.write('ev01a\0ev02b\0',0x100414,'latin1');
+ const s=saves._internal.bgiSave(raw);
+ assert.deepEqual([...s.seen],['ev01a','ev02b']);assert.equal(s.flag(0xd3),true);assert.equal(s.flag(0xd2),false);
+ const old=Buffer.alloc(0x40460);old.write('EV09',0x40400+8,'latin1');old.write('mon01',0x40420+8,'latin1');
+ const o=saves._internal.bgiSave(old);assert.deepEqual([...o.seen],['ev09','mon01']);assert.equal(o.flag,null);
+});
+
+/* Artemis saveg.dat "BOWG": u32 version, u32 size, zlib of the script heads and the key/value pairs */
+test('Artemis: saveg.dat key/value pairs (g.bg_check, g.S_SpFlag) read back',()=>{
+ const str=s=>{const b=Buffer.from(s,'utf8');return Buffer.concat([u32(b.length),b]);};
+ const pairs=[['g.bg_check.size','1'],['g.bg_check.1.name','ev_a01'],['g.bg_check.1.data','1'],['g.S_SpFlag.size','1'],['g.S_SpFlag.1.name','alto_end'],['g.S_SpFlag.1.num','1']];
+ const body=Buffer.concat([u32(1),str('system/first.ast'),Buffer.alloc(16),u32(pairs.length),...pairs.flatMap(([k,v])=>[str(k),str(v)])]);
+ const z=zlib.deflateSync(body),file=Buffer.concat([Buffer.from('BOWG'),u32(1002),u32(z.length),z]);
+ const kv=saves._internal.artemisKv(file);
+ assert.equal(kv.get('g.bg_check.1.name'),'ev_a01');assert.equal(kv.get('g.S_SpFlag.1.num'),'1');
+ assert.equal(saves._internal.artemisKv(Buffer.from('NOPE')),null);
+});
+
+/* progress-story merge: the save decides, the read lines add, unknown never shows as 0 */
+const story=require('../services/progress-story.cjs');
+test('endings merge: a story.json whose endings are all unknown is not shown as 0/N; the save then counts',()=>{
+ const unknown={complete:true,entries:[{id:'a',label:{ja:'A'},state:'unknown'},{id:'b',label:{ja:'B'},state:'unknown'}]};
+ const r=story.merge({saveEndings:{total:3,entries:[{id:'x',name:{ja:'X'},done:true},{id:'y',name:{ja:'Y'},done:false},{id:'z',name:{ja:'Z'},done:false}]}},unknown);
+ assert.equal(r.endings.done,1);assert.equal(r.endings.total,3);
+ assert.equal(story.merge({},unknown).endings,null,'no save, no lines: nothing to show');
+});
+test('endings merge: an ending only the read lines know about is counted and says so; unread ones stay hidden',()=>{
+ const r=story.merge({saveEndings:{total:2,entries:[{id:'x',name:{ja:'X'},done:false},{id:'y',name:{ja:'Y'},done:false}]},readEndings:{total:2,entries:[{id:'x',label:{ja:'X'},done:true},{id:'y',label:{ja:'Y'},done:false}]}});
+ assert.equal(r.endings.done,1);assert.equal(r.endings.total,2);
+ const [x,y]=r.endings.items;assert.equal(x.basis,'read');assert.equal(x.done,true);assert.equal(y.hidden,true);assert.equal(y.label,null);
+});
+test('endings merge: without a total only the endings reached are listed',()=>{
+ const r=story.merge({readEndings:{total:null,entries:[{id:'x',label:{ja:'X'},done:true},{id:'y',label:{ja:'Y'},done:false}]}});
+ assert.equal(r.endings.total,null);assert.deepEqual(r.endings.items.map(i=>i.id),['x']);
+});
