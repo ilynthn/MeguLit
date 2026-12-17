@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{EventEmitter}=require('node:events');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{EventEmitter,once}=require('node:events');
 const {Conn,launch}=require('../services/cardinal/cdp.cjs');
 class Socket extends EventTarget{
  constructor(){super();queueMicrotask(()=>this.dispatchEvent(new Event('open')));}
@@ -123,7 +123,7 @@ function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false,pageA
    if(m.method==='Page.enable'&&enableDelay)setTimeout(answer,enableDelay);else queueMicrotask(answer);}
   close(){this.dispatchEvent(new Event('close'));}
  }
- const io={WebSocket:BrowserSocket,signalProcess:()=>true,
+ const io={WebSocket:BrowserSocket,signalProcess:()=>true,profileProcesses:async()=>[],
   fs:{mkdtempSync(){state.made++;return profile;},readFileSync(){return stage==='start-fail'?'':'1234\n/devtools/browser/one';},rmSync(dir){state.removed.push(dir);assert.equal(path.resolve(dir),profile);if(cleanupFails)throw Error('profile locked');}},
   spawn(_exe,args,options){state.spawned++;assert.ok(args.includes('--headless=new'));assert.equal(options.windowsHide,true);if(stage==='spawn-throw')throw Error('spawn rejected');return child;},
   fetch:async()=>stage==='target-hang'?new Promise(()=>{}):{json:async()=>Date.now()-born<pageAfter?[{type:'browser'}]:[{type:'page',webSocketDebuggerUrl:'ws://unit/page/one'}]},
@@ -245,4 +245,26 @@ test('a browser that ignores Browser.close is ended by its own process handle, n
  assert.equal(env.state.killed,1);
  assert.equal(env.state.closed,true);
  assert.equal(env.state.removed.length,1);
+});
+
+/* CI 12-18 (danganronpa-draw): Edge's browser process had exited, yet another Edge process still held a file in the profile
+   (EBUSY on component_crx_cache\*.tmp) through every removal retry. Here a real process with the profile on its command line, like
+   every Edge process, keeps its working folder inside the profile, which Windows will not delete while that process runs. */
+test('a profile process that outlives the browser process is ended before the profile is removed',{skip:process.platform!=='win32',timeout:30000},async()=>{
+ const env=environment('ok');let profile='',leftover=null;
+ env.io.fs={
+  mkdtempSync(prefix){profile=fs.mkdtempSync(path.join(require('node:os').tmpdir(),path.basename(prefix)));
+   leftover=spawn(process.execPath,['-e','setInterval(()=>{},1e6)','--user-data-dir='+profile],{cwd:profile,stdio:'ignore',windowsHide:true});return profile;},
+  readFileSync(){return '1234\n/devtools/browser/one';},
+  rmSync:(...args)=>fs.rmSync(...args)};
+ delete env.io.profileProcesses;env.io.signalProcess=process.kill;
+ try{
+  const browser=await launch(env.options,env.io);
+  await browser.close();
+  assert.equal(fs.existsSync(profile),false,'the profile is removed');
+  if(leftover.exitCode==null&&leftover.signalCode==null)await once(leftover,'exit');
+ }finally{
+  if(leftover&&leftover.exitCode==null&&leftover.signalCode==null){leftover.kill();await once(leftover,'exit');}
+  if(profile)fs.rmSync(profile,{recursive:true,force:true,maxRetries:20});
+ }
 });

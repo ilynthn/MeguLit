@@ -5,8 +5,18 @@
    ever shown (--headless), it inherits the replay process's lowered priority, its profile is a temporary folder removed afterwards,
    and close() ends the whole process tree. Only what services/cardinal/driver.cjs needs: request routing (Fetch), a binding the
    page calls (Runtime.addBinding), init scripts, evaluate, console / page errors. */
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn,execFile}=require('node:child_process');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* PIDs of the processes whose command line names the profile folder. Edge passes --user-data-dir to every process it starts (its
+   crash handler gets --database=<profile>\Crashpad), so this finds the ones still running after the browser process has ended.
+   execFile is asynchronous: the listing never blocks the event loop. */
+function profileProcesses(dir){
+ const win=process.platform==='win32';
+ const [file,args]=win?['powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }']]:['ps',['-A','-o','pid=','-o','args=']];
+ const needle=win?dir.toLowerCase():dir;
+ return new Promise((resolve,reject)=>execFile(file,args,{windowsHide:true,maxBuffer:64*1024*1024},(error,stdout)=>{if(error)return reject(error);
+  resolve(String(stdout).split(/\r?\n/).map(line=>line.trim().match(/^(\d+)\s+(.*)$/)).filter(m=>m&&(win?m[2].toLowerCase():m[2]).includes(needle)).map(m=>+m[1]).filter(pid=>pid!==process.pid));}));
+}
 /* Edge first (every Windows 10/11 has it), then Chrome; MEGULIT_CARDINAL_BROWSER overrides */
 function findBrowser(env=process.env){const list=[env.MEGULIT_CARDINAL_BROWSER];
  for(const base of [env['ProgramFiles(x86)'],env.ProgramFiles,env.LOCALAPPDATA].filter(Boolean)){list.push(path.join(base,'Microsoft','Edge','Application','msedge.exe'));list.push(path.join(base,'Google','Chrome','Application','chrome.exe'));}
@@ -74,7 +84,7 @@ class Page{
 }
 /* -> {page, close()} */
 async function launch({executable=findBrowser(),viewport={width:1920,height:1080},userDataDir,timeouts={}}={},dependencies={}){if(!executable)throw Error('CARDINAL_NO_BROWSER');
- const io={fs,spawn,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},/* target: how long Edge may take, after writing its DevTools port, to list its first page. It was 5 s, and a busy CI runner
+ const io={fs,spawn,signalProcess:process.kill,profileProcesses,fetch:globalThis.fetch,sleep,...dependencies},/* target: how long Edge may take, after writing its DevTools port, to list its first page. It was 5 s, and a busy CI runner
     took longer (CARDINAL_BROWSER_TARGET); the list is watched until the page is there, within the same budget as the start */
  limits={startup:30000,target:30000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
  const owned=!userDataDir,dir=userDataDir||io.fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cardinal-edge-'));const ownedPath=owned?path.resolve(dir):null;
@@ -87,9 +97,11 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
  const noteExit=()=>{ended=true;finishExit();};
  const hasExited=()=>ended||child&&(child.exitCode!=null||child.signalCode!=null);
- /* child.kill is TerminateProcess on Windows, issued from this process; Edge's renderer, GPU and utility processes end with the
-    browser. The former taskkill /T /F, run synchronously, hit its time limit on CI while Edge was still shutting down: it blocked
-    the event loop for that whole time and ended nothing. */
+ /* child.kill is TerminateProcess on Windows, issued from this process. It ends the browser process only: Edge's other processes
+    notice and exit on their own, and one of them can keep a profile file open after the browser is gone (CI 12-18: EBUSY on
+    component_crx_cache\*.tmp for the whole cleanup retry). cleanup ends those itself, see endProfileProcesses. The former
+    taskkill /T /F, run synchronously, hit its time limit on CI while Edge was still shutting down: it blocked the event loop for
+    that whole time and ended nothing. */
  const kill=()=>{
   if(!child||hasExited()||!child.pid)return 'already exited';
   try{return child.kill('SIGKILL')?'SIGKILL sent':'SIGKILL failed';}catch(error){return error.code||error.message;}
@@ -103,7 +115,16 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
    return false;
   }
  };
- const cleanup=async()=>{if(!owned)return;for(let i=0;i<limits.cleanupAttempts;i++){try{if(path.resolve(dir)!==ownedPath)throw Error('CARDINAL_PROFILE_PATH_CHANGED');io.fs.rmSync(dir,{recursive:true,force:true});return;}catch(error){if(i+1===limits.cleanupAttempts)throw Error('CARDINAL_PROFILE_CLEANUP: '+error.message);await io.sleep(250);}}};
+ const alive=pid=>{try{io.signalProcess(pid,0);return true;}catch(error){return error.code!=='ESRCH';}};
+ /* Ends the Edge processes still running from this profile and waits until they are gone; returns the PIDs that outlived the wait */
+ const endProfileProcesses=async()=>{const pids=await io.profileProcesses(ownedPath);
+  for(const pid of pids)try{io.signalProcess(pid,'SIGKILL');}catch{}
+  const until=Date.now()+limits.exit;let left=pids.filter(alive);while(left.length&&Date.now()<until){await io.sleep(50);left=left.filter(alive);}return left;};
+ /* A failed removal means some process still holds a file in the profile: end the profile's leftover processes once, then retry */
+ const cleanup=async()=>{if(!owned)return;let left=null;
+  for(let i=0;i<limits.cleanupAttempts;i++){try{if(path.resolve(dir)!==ownedPath)throw Error('CARDINAL_PROFILE_PATH_CHANGED');io.fs.rmSync(dir,{recursive:true,force:true});return;}catch(error){
+   if(i+1===limits.cleanupAttempts)throw Error('CARDINAL_PROFILE_CLEANUP: '+error.message+(left?.length?'; still running: '+left.join(','):''));
+   if(left)await io.sleep(250);else try{left=await endProfileProcesses();}catch(listError){throw Error('CARDINAL_PROFILE_CLEANUP: '+error.message+'; profile processes: '+listError.message);}}}};
  const dispose=graceful=>{if(disposal)return disposal;disposal=(async()=>{
   let closeResult='not requested',killResult='not needed';
   if(graceful&&!hasExited()){
