@@ -1175,6 +1175,8 @@
 }
 .nv-book-detail .nv-category-tags .nv-category-theme { border-style: solid; background: transparent; }
 .nv-book-detail .nv-edition-picker { margin: 2px 0 0; }
+/* 语言版本下拉后面接「下载别的语言版本」，和下拉落在同一条底线上 */
+.nv-book-detail .nv-edition-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 4px 0 0; }
 .nv-book-detail .nv-detail-actions { align-items: center; gap: 12px; margin-top: auto; padding-top: 18px; }
 /* 主次按钮：全局那套圆角毛玻璃（网盘弹窗的 .rg-cta），主按钮带一点酒红和 ✦ */
 .nv-book-detail .nv-detail-actions > button {
@@ -1378,7 +1380,7 @@ html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 22px !
    分类下拉、语言版本、简介「展开」、来源链接、评分卡「…」、复制路径、关联按钮。分类下拉的菜单走 data-select-glass，
    用游戏详情页简介来源那套毛玻璃菜单（detail.css）。全局控件层（controls-b.css）的选择器带 8 个 ID，这里挂在同一个根下才压得过。 */
 html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7):not(#mgc8) body .main .nv-book-detail {
-  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary) {
+  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-edition-find, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary) {
     display: inline-flex !important;
     align-items: center;
     gap: 6px;
@@ -1400,13 +1402,13 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
     white-space: nowrap;
     transition: border-color .2s, background-color .2s, box-shadow .2s, color .2s, transform .2s !important;
   }
-  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled),
+  & :is(.nv-category-edit .select-trigger, .nv-edition-picker select, .synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-edition-find, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary):is(:hover, :focus-visible, [aria-expanded=true]):not(:disabled),
   & .nv-reception-more[open] > summary {
     border-color: color-mix(in srgb, var(--t-red, #a8232f) 55%, transparent) !important;
     background: linear-gradient(180deg, color-mix(in srgb, var(--t-red, #a8232f) 22%, transparent), color-mix(in srgb, var(--t-red, #a8232f) 8%, transparent)) !important;
     box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), 0 8px 22px color-mix(in srgb, var(--t-red, #a8232f) 22%, transparent) !important;
   }
-  & :is(.synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary):active:not(:disabled) { transform: scale(.97); }
+  & :is(.synopsis-footer [data-synopsis-toggle], .nv-online-sources [data-nv-source], .nv-file-copy, .nv-edition-find, .nv-manga-row .text-button, .nv-pair-actions .text-button, .nv-reception-more > summary):active:not(:disabled) { transform: scale(.97); }
   /* 下拉：右侧留出箭头位置，箭头居中 */
   & .nv-category-edit .select-trigger { padding: 0 32px 0 14px !important; }
   & .nv-category-edit .select-trigger::after { top: 50% !important; right: 14px !important; margin-top: -5px; }
@@ -1896,7 +1898,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 .novel-reader[data-ruby-pending] :is(.nr-stage, .nr-auto-ruby) { visibility: hidden; }
 
 /* Highlights are painted in base-text line boxes, independently from the ruby line. */
-.nr-selection-layer {
+.nr-selection-layer, .nr-hover-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1907,9 +1909,10 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   border-radius: 2px;
   background: color-mix(in srgb, var(--g-gold, #c58b54) 26%, transparent);
 }
+.nr-word-target { cursor: pointer; }
 .nr-word {
+  position: absolute;
   --nr-word-line: var(--g-gold, #be824a);
-  cursor: pointer;
   background-image: linear-gradient(90deg, var(--nr-word-line) 82%, color-mix(in srgb, var(--nr-word-line) 50%, #fff));
   background-repeat: no-repeat;
   background-position: left bottom;
@@ -1919,6 +1922,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   transition: background-size .25s cubic-bezier(.2,.7,.2,1);
 }
 .nr-word.nr-word-hover { background-size: 100% 1px; }
+@starting-style { .nr-word.nr-word-hover { background-size: 0 1px; } }
 .novel-reader .nr-body rt, .novel-reader .nr-body rp { user-select: none; -webkit-user-select: none; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .nr-word { transition: none; } }
 
@@ -2216,6 +2220,15 @@ body.nv-reading-body {
 .nr-menu-row svg { color: var(--nr-accent-ui); }
 .nr-menu-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .nr-menu-trio .nr-menu-tool { justify-content: center; }
+/* 语言对：日中、中日、英中……三列，下面一行换对照前后 */
+.nr-menu-pairs { display: grid; gap: 4px; }
+.nr-menu-pairs[hidden] { display: none; }
+.nr-menu-pair-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.nr-menu-pair-list .nr-menu-tool { justify-content: center; min-height: 36px; font-size: 14px; }
+/* 换字形和上面的语言对分开一组：两个按钮各占一半 */
+.nr-menu-script[hidden] { display: none; }
+.nr-menu-script-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.nr-menu-script-list .nr-menu-tool { justify-content: center; min-height: 36px; font-size: 14px; }
 .nr-reader-ui .nr-menu-tool:disabled { color: var(--nr-muted-ui); opacity: .45; cursor: default; background: var(--nr-chip); }
 .nr-reader-ui .nr-panel {
   top: auto;
@@ -2788,6 +2801,44 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-import-option strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .nv-import-option small { display: block; margin-top: 2px; color: var(--mgc-ink-3, #a59ba1); font-size: 12px; }
 .nv-import-dialog .nv-import-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 0 !important; padding: 16px 28px 20px !important; }
+/* 按语言下载（novel-language-download.js）：界面字用导航无衬线；语言和双语是一排胶囊，选中描金；
+   各语言的下载源是一张细线分隔的列表，不每行套框 */
+.nv-language-dialog { --g-zh: var(--nav-sans); --g-serif: var(--nav-sans); --mgc-serif: var(--nav-sans); --mgc-ui: var(--nav-sans); font-family: var(--nav-sans); }
+.nv-language-dialog .rc-kicker:empty { display: none; }
+.nv-ld-ask { margin: 16px 0 8px; font-size: 14px; }
+.nv-ld-ask:first-child { margin-top: 0; }
+.nv-ld-sources .nv-import-options { gap: 0; }
+.nv-ld-option { grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; border: 0; border-radius: 8px; }
+.nv-ld-option + .nv-ld-option { box-shadow: inset 0 1px 0 var(--mgc-line-soft, rgba(255,255,255,.1)); }
+.nv-ld-option input { margin: 0; }
+.nv-ld-option-from { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 4px 8px; max-width: 220px; text-align: right;
+  color: var(--mgc-ink-2, #d9ccc6); font-size: 14px; line-height: 20px; }
+.nv-ld-option-from small { display: inline; margin: 0; }
+.nv-ld-langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.nv-ld-lang { position: relative; cursor: pointer; }
+.nv-ld-lang input { position: absolute; opacity: 0; pointer-events: none; }
+.nv-ld-lang span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid var(--mgc-line-soft, rgba(255,255,255,.1)); border-radius: 999px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 4%, transparent); font-size: 14px; transition: border-color .2s, background-color .2s; }
+.nv-ld-lang:hover span { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 8%, transparent); }
+.nv-ld-lang input:checked + span { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 60%, transparent); background: color-mix(in srgb, var(--g-gold, #edb56e) 12%, transparent); }
+.nv-ld-lang input:focus-visible + span { outline: 2px solid var(--mgc-red-ink, #e8a0a8); outline-offset: 2px; }
+.nv-ld-search { display: flex; gap: 8px; }
+.nv-ld-search input { flex: 1; min-width: 0; min-height: 38px; padding: 0 12px; border: 1px solid var(--mgc-line-soft, rgba(255,255,255,.1)); border-radius: 12px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 4%, transparent); color: inherit; font: inherit; }
+.nv-ld-sources { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.nv-ld-sources legend { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 600; }
+.nv-ld-sources .nv-import-options { max-height: 240px; overflow: auto; }
+.nv-ld-none { color: var(--mgc-ink-3, #a59ba1); }
+.nv-ld-notice { margin: 0; color: var(--mgc-ink-2, #d9ccc6); font-size: 14px; line-height: 24px; }
+.nv-ld-sites { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: var(--mgc-ink-3, #a59ba1); font-size: 12px; line-height: 20px; }
+.nv-ld-progress { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.nv-ld-progress li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+.nv-ld-progress-lang { font-weight: 600; }
+.nv-ld-progress-title { overflow-wrap: anywhere; }
+.nv-ld-progress-title small { display: flex; gap: 8px; color: var(--mgc-ink-3, #a59ba1); font-size: 12px; }
+.nv-ld-progress-phase { color: var(--mgc-ink-2, #d9ccc6); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nv-ld-progress-phase[data-phase="failed"] { color: var(--mgc-red-ink, #e8a0a8); }
+@media (prefers-reduced-motion: reduce) { .nv-ld-lang span { transition: none; } }
 .nv-wish-note { max-width: 46ch; margin: 12px 0 0; color: var(--muted, #a59ba1); font-size: 12.5px; line-height: 1.7; }
 @media (prefers-reduced-motion: reduce) { .nv-glass-cta, .nv-import-option { transition: none; } .nv-import-spinner { animation-duration: 2.4s; } .nv-source-detail .dh-primary.nv-source-just-added { animation: none; } }
 

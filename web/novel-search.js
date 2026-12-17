@@ -15,6 +15,7 @@ import { createFilterBar } from './novel-filter.js';
 import { waitWebsiteAuth } from './novel-discover.js';
 import { failureHtml, failureTitle, bindFailureActions } from './novel-failure.js';
 import { confirmCatalog, confirmDirect, confirmExternal, displayOf, showFailure } from './novel-acquire.js';
+import { languageDownload } from './novel-language-download.js';
 
 const FILTER_KEY = 'megulit-novel-search-filters';
 const labels = {
@@ -28,10 +29,11 @@ const labels = {
     filter: { filter: '筛选', done: '完成', clear: '清除筛选', updating: '还在搜', picked: '已选条件', remove: name => `移除「${name}」` },
     formats: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '漫画', web: 'Web 版', free: '原站免费章节', wish: '待读', catalog: '书目', hosted: '书库', website: '网站' },
     access: { local: '在书架上', direct: '可直接读', external: '需要网络环境', catalog: '只有书目' },
+    byline: (kind, author) => (author ? author + '的' : '') + (kind === 'comic' ? '漫画' : '小说'), metaSep: '，',
     episodes: count => `Web 版 ${count} 话`, short: 'Web 版 短篇', chapters: count => `${count} 章`, volumes: count => `共 ${count} 卷`,
     finished: '已完结', ongoing: '连载中', year: year => `${year} 年`,
     whole: '整部', part: n => `第 ${n} 部`, volume: n => `第 ${n} 卷`,
-    alias: (query, original) => `「${query}」的日文原名是「${original}」，已按原名搜索`, aliasChip: '原名', aliasOf: query => `中文名「${query}」的原名`,
+    alias: (query, original) => `「${query}」的日文原名是「${original}」，已按原名搜索`, aliasChip: '原名', byLanguage: '按语言下载', aliasOf: query => `中文名「${query}」的原名`,
     catalogFold: n => `只有书目信息的作品 · ${n} 部`, catalogFoldHint: '没有正文，可以先作为待读书加进书架',
     moreVolumes: n => `另外 ${n} 卷只有书目信息`,
     onShelf: '在书架上', tapToGet: '点一下确认导入', tapToRead: '点一下阅读', tapToOpen: '点一下在原站打开', tapFailed: '点一下看原因', noMatchesFiltered: '没有符合筛选的结果',
@@ -47,10 +49,11 @@ const labels = {
     filter: { filter: 'Filter', done: 'Done', clear: 'Clear filters', updating: 'Still searching', picked: 'Selected filters', remove: name => `Remove ${name}` },
     formats: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: 'Comic', web: 'Web', free: 'Free on the site', wish: 'Want to read', catalog: 'Catalog entry', hosted: 'Library', website: 'Website' },
     access: { local: 'On your shelf', direct: 'Read here', external: 'Needs network access', catalog: 'Catalog only' },
+    byline: (kind, author) => (kind === 'comic' ? 'Comic' : 'Novel') + (author ? ' by ' + author : ''), metaSep: ', ',
     episodes: count => `Web · ${count} episodes`, short: 'Web · short story', chapters: count => `${count} chapters`, volumes: count => `${count} volumes`,
     finished: 'Completed', ongoing: 'Ongoing', year: year => String(year),
     whole: 'Whole work', part: n => `Part ${n}`, volume: n => `Vol. ${n}`,
-    alias: (query, original) => `The Japanese title of “${query}” is “${original}”. Searched with that`, aliasChip: 'Original title', aliasOf: query => `Original title for “${query}”`,
+    alias: (query, original) => `The Japanese title of “${query}” is “${original}”. Searched with that`, aliasChip: 'Original title', byLanguage: 'Download by language', aliasOf: query => `Original title for “${query}”`,
     catalogFold: n => `Catalog entries only · ${n}`, catalogFoldHint: 'No text yet; you can add them as want-to-read books',
     moreVolumes: n => `${n} more volumes, catalog only`,
     onShelf: 'On your shelf', tapToGet: 'Click to confirm the import', tapToRead: 'Click to read', tapToOpen: 'Click to open on the site', tapFailed: 'Click to see why', noMatchesFiltered: 'Nothing matches these filters',
@@ -66,10 +69,11 @@ const labels = {
     filter: { filter: '絞り込み', done: '閉じる', clear: '条件をクリア', updating: '検索中', picked: '選択中の条件', remove: name => `「${name}」を外す` },
     formats: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '漫画', web: 'Web 版', free: 'サイトで無料公開', wish: '読みたい', catalog: '書誌', hosted: 'ライブラリ', website: 'サイト' },
     access: { local: '本棚にあります', direct: 'すぐ読める', external: 'ネットワーク環境が必要', catalog: '書誌のみ' },
+    byline: (kind, author) => (author ? author + 'の' : '') + (kind === 'comic' ? '漫画' : '小説'), metaSep: '、',
     episodes: count => `Web 版 全${count}話`, short: 'Web 版 短編', chapters: count => `${count}章`, volumes: count => `全${count}巻`,
     finished: '完結', ongoing: '連載中', year: year => `${year}年`,
     whole: '作品全体', part: n => `第${n}部`, volume: n => `第${n}巻`,
-    alias: (query, original) => `「${query}」の日本語の原題は「${original}」です。原題で検索しました`, aliasChip: '原題', aliasOf: query => `「${query}」の原題`,
+    alias: (query, original) => `「${query}」の日本語の原題は「${original}」です。原題で検索しました`, aliasChip: '原題', byLanguage: '言語を選んでダウンロード', aliasOf: query => `「${query}」の原題`,
     catalogFold: n => `書誌情報だけの作品 · ${n} 件`, catalogFoldHint: '本文はまだありません。「読みたい」として本棚に入れられます',
     moreVolumes: n => `ほかの ${n} 巻は書誌情報のみ`,
     onShelf: '本棚にあります', tapToGet: 'クリックで取り込みを確認', tapToRead: 'クリックで読む', tapToOpen: 'クリックでサイトを開く', tapFailed: 'クリックで理由を見る', noMatchesFiltered: '条件に合う結果がありません',
@@ -294,8 +298,10 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     const title = lead.workTitle || lead.title;
     const alias = work.items.map(item => item.aliasHit).find(hit => hit && (foldTitle(title).includes(foldTitle(hit)) || foldTitle(hit).includes(foldTitle(title))));
     const moreKey = 'more:' + work.key;
+    /* 能下载的作品：先选语言再列各语言的下载源（novel-language-download.js） */
+    const byLanguage = work.items.some(item => availabilityOf(item) === 'direct' && item.source !== 'local');
     return `<article class="nv-us-work" data-nv-us-work="${esc(work.key)}"><header><h3>${esc(title)}</h3>${lead.author ? `<span>${esc(lead.author)}</span>` : ''}
-        ${alias ? `<span class="nv-us-alias-chip" data-nv-us-alias>${esc(w.aliasOf(query))}</span>` : ''}</header>
+        ${alias ? `<span class="nv-us-alias-chip" data-nv-us-alias>${esc(w.aliasOf(query))}</span>` : ''}${byLanguage ? `<button type="button" class="nv-us-lang" data-nv-us-lang>${esc(w.byLanguage)}</button>` : ''}</header>
       <div class="nv-us-work-volumes">${shown.map(volume).join('')}</div>
       ${folded.length ? `<details class="nv-us-more" data-nv-us-fold="${esc(moreKey)}"${opened.has(moreKey) ? ' open' : ''}><summary>${esc(w.moreVolumes(folded.length))}</summary>
         <div class="nv-us-work-volumes">${folded.map(volume).join('')}</div></details>` : ''}</article>`;
@@ -305,10 +311,12 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
   function previewHtml(work) {
     const lead = work.items.find(i => i.cover && i.coverFrom) || work.items[0];
     const key = 'preview:' + work.key, kind = kindOf(lead);
-    const meta = [w.kinds[kind], lead.author, availabilityLabel(work.items.find(i => availabilityOf(i) === 'direct') || lead, locale)].filter(Boolean);
+    /* 「谁的小说」读成一句；只有书目时不写：在库里搜到的书大多如此，每行都写等于没写 */
+    const best = work.items.find(i => availabilityOf(i) === 'direct') || lead;
+    const meta = [w.byline(kind, lead.author), availabilityOf(best) === 'catalog' ? '' : availabilityLabel(best, locale)].filter(Boolean);
     return `<details class="lo-work" data-kind="${esc(kind)}" data-nv-us-fold="${esc(key)}"${opened.has(key) ? ' open' : ''}>
       <summary><span class="nv-cover">${coverHtml(lead, items.indexOf(lead))}</span>
-        <span><strong>${esc(lead.workTitle || lead.title)}</strong><small>${esc(meta.join(' · '))}</small></span></summary>
+        <span><strong>${esc(lead.workTitle || lead.title)}</strong><small>${esc(meta.join(w.metaSep))}</small></span></summary>
       ${workHtml(work, true)}</details>`;
   }
 
@@ -474,6 +482,15 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
   }
 
   groupsEl.addEventListener('click', event => {
+    const byLanguage = event.target.closest('[data-nv-us-lang]');
+    if (byLanguage) {
+      const key = byLanguage.closest('[data-nv-us-work]')?.dataset.nvUsWork;
+      const work = items.filter(item => (item.workKey || (item.sourceId || item.source) + ':' + item.id) === key);
+      const lead = work[0];
+      if (lead) void languageDownload({ api, esc, locale, downloads, kind: kindOf(lead), title: lead.workTitle || lead.title, author: lead.author,
+        aliases: [...new Set(work.map(item => item.title))], items: work, onOpenBook: (id, wish, paired) => onOpenBook(id, wish, paired) });
+      return;
+    }
     const card = event.target.closest('[data-nv-us-version]');
     if (!card) return;
     const item = items[Number(card.dataset.nvUsVersion)];

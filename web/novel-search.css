@@ -37,6 +37,9 @@
 }
 .nv-us-work header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 12px; }
 .nv-us-work h3 { margin: 0; font: 500 17px/1.35 var(--t-serif, serif); letter-spacing: .03em; text-wrap: balance; }
+.nv-us-work header .nv-us-lang { margin-left: auto; min-height: 28px; padding: 0 12px; border: 1px solid var(--mgc-glass-line, color-mix(in srgb, var(--text) 18%, transparent)); border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 5%, transparent); color: inherit; font: 500 12px/1 var(--nav-sans, inherit); cursor: pointer; transition: background-color .2s, border-color .2s; }
+.nv-us-work header .nv-us-lang:hover { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 50%, transparent); background: color-mix(in srgb, var(--g-gold, #edb56e) 10%, transparent); }
 .nv-us-work header span { font-size: 12.5px; color: color-mix(in srgb, var(--text) 60%, transparent); }
 .nv-us-versions { display: flex; flex-wrap: wrap; gap: 18px; }
 /* 同一部作品的不同部 / 卷：并排成几栏，每栏顶上一行小标题，栏之间一条细线 */

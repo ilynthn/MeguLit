@@ -8,6 +8,7 @@
   --dh-line: color-mix(in srgb, var(--g-t1, #f3f3f5) 18%, transparent);
   --dh-muted: color-mix(in srgb, var(--g-t1, #f3f3f5) 56%, transparent);
   --dh-red: var(--t-red, #a8232f);
+  --dh-wine: #ad1539;
 }
 .dh {
   --dh-gut: 24px;
@@ -89,12 +90,8 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
   gap: 4px 12px;
   min-width: 0;
   font: 500 12px/16px var(--mgc-ui, inherit);
-  letter-spacing: .14em;
   color: var(--g-gold, #edb56e);
 }
-/* only the maker's name is set in spaced small caps (Epic, Xbox: the publisher line over the title); the states beside it
-   (引擎, 内嵌已验证, 零延迟翻译) and a book's category are CJK words, which spacing pulls apart */
-.dh-eyebrow > :not(.dh-dev) { letter-spacing: 0; }
 /* the old hero's engine line (detail-tv.css: mono, .35em, !important) does not reach into the head */
 .main[data-kids~="dtv-bg"] .dh-eyebrow > .detail-engine { font-family: var(--mgc-ui, inherit) !important; letter-spacing: 0 !important; }
 .dh-name {
@@ -108,9 +105,9 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
 .dh-sub { margin: 0; font: 400 17px/24px var(--nav-sans, sans-serif); color: color-mix(in srgb, #fff6ee 74%, transparent); }
 /* the subtitle of a long title (splitTitle in detail-head.js) on its own line, a step down, so the title never breaks mid-name */
 .dh-name-sub { display: block; margin-top: 4px; font: 500 22px/32px var(--nav-sans, sans-serif); letter-spacing: .02em; color: color-mix(in srgb, #fff6ee 82%, transparent); }
-/* 上次游玩 / 上次阅读 beside the capsule, Steam's LAST PLAYED: a small label over the date */
-.dh-last { display: grid; gap: 0; margin: 0 8px 0 4px; min-width: 0; }
-.dh-last small { font: 500 12px/16px var(--mgc-ui, inherit); letter-spacing: .08em; color: var(--dh-muted); }
+/* 上次游玩 / 上次阅读 beside the capsule: the date, the small label under it (the library's big card: 数字在上，标签在下) */
+.dh-last { display: flex; flex-direction: column-reverse; gap: 0; margin: 0 8px 0 4px; min-width: 0; }
+.dh-last small { font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-last span { font: 500 14px/20px var(--mgc-ui, inherit); font-variant-numeric: tabular-nums; color: var(--g-t1, #f3eee9); white-space: nowrap; }
 .dh-sub:empty { display: none; }
 
@@ -130,56 +127,27 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
 .dh-actions, .dh-stat-group { display: contents; }
 /* a book's genres and themes (novel-categories.js) as the same pills as a game's */
 .dh-tag-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.dh-tag-list > span {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 46%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--g-gold, #edb56e) 8%, transparent);
-  color: color-mix(in srgb, var(--g-gold, #edb56e) 88%, #fff);
-  font: 500 12px/16px var(--mgc-ui, inherit);
-  letter-spacing: .04em;
-}
+/* genres and themes are plain words in the secondary ink (2026-12-17, owner: 金色胶囊标签改朴素文字) */
+.dh-tag-list > span { color: var(--dh-muted); font: 400 14px/20px var(--nav-sans, inherit); }
 .dh-notes > * { margin: 0; }
-/* the next step (detail-guide.js): one glass card under the launch row, what this copy is and the one button that acts on it */
-.dh-guide {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 4px;
-  box-sizing: border-box;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 4px 4px 4px 16px;
-  border: 1px solid var(--dh-line);
-  border-radius: 999px;
-  background: var(--dh-glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12);
-  color: var(--g-t1, #f3eee9);
-  text-shadow: none;
-}
+/* the next step (detail-guide.js): one plain line under the launch row, what this copy is, and the one button that acts on it;
+   no card around it (2026-12-17, owner: 不要说明性的提示行) */
+.dh-guide { display: flex; align-items: center; gap: 16px; max-width: 100%; min-height: 36px; color: var(--g-t1, #f3eee9); text-shadow: none; }
 .dh-guide[hidden] { display: none; }
-/* one line, Steam's in-page notice: what this copy is, then why, cut short with … when the line runs out; the button and × end it */
-.dh-guide-text { flex: 1 1 auto; display: flex; align-items: baseline; gap: 12px; min-width: 0; white-space: nowrap; }
-.dh-guide-text b { flex: none; font: 600 14px/20px var(--nav-sans, sans-serif); color: var(--g-gold, #edb56e); }
-/* unify.css sets every p of the page to text-wrap: pretty with id-weighted selectors, which brings wrapping back */
-html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-wrap: nowrap; text-overflow: ellipsis; font: 400 14px/20px var(--mgc-ui, inherit); color: color-mix(in srgb, var(--g-t1, #f3eee9) 72%, transparent); }
+html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-wrap: nowrap; text-overflow: ellipsis; font: 400 14px/20px var(--nav-sans, inherit); color: var(--g-t1, #f3eee9); }
 .dh-guide-acts { flex: none; display: flex; align-items: center; gap: 4px; }
 .dh-guide-go, .dh-guide-close { height: 36px; padding: 0 16px; border-radius: 999px; font: 500 14px/20px var(--mgc-ui, inherit); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
 .dh-guide-close { display: grid; place-items: center; width: 36px; padding: 0; }
 .dh-guide-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.dh-guide-go { border: 1px solid color-mix(in srgb, #edb56e 42%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--dh-red) 40%, transparent), color-mix(in srgb, var(--dh-red) 14%, transparent)); color: var(--g-t1, #f3eee9); }
-.dh-guide-go:hover { border-color: #edb56e; }
+.dh-guide-go { border: 1px solid var(--dh-line); background: var(--dh-glass); color: var(--g-t1, #f3eee9); }
+.dh-guide-go:hover { border-color: color-mix(in srgb, var(--dh-red) 55%, transparent); }
 .dh-guide-close { border: 0; background: none; color: var(--dh-muted); }
 .dh-guide-close:hover { color: var(--g-t1, #f3eee9); }
 .dh-guide :is(button):focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 3px; }
 .dh-guide-go:active, .dh-guide-close:active { transform: scale(.97); }
 
-/* the capsules: one look, the global rounded glass (glass-dialog style); the primary is the wine-red one with ✦ */
+/* the capsules: one look, the global rounded glass (glass-dialog style); the primary is the library's wine one with ✦.
+   All 36px high, 14px words, as the library's big card (2026-12-17, owner: 启动按钮和库的「继续游玩」一样) */
 .dh-primary-group, .dh-secondary, .dh-ico {
   border: 1px solid var(--dh-line);
   background: var(--dh-glass);
@@ -195,32 +163,32 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 48px;
+  height: 36px;
+  box-sizing: border-box;
   border-radius: 999px;
-  border-color: color-mix(in srgb, #edb56e 42%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--dh-red) 40%, transparent), color-mix(in srgb, var(--dh-red) 14%, transparent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 10px 30px color-mix(in srgb, var(--dh-red) 28%, transparent);
+  border-color: color-mix(in srgb, #ff6b7e 40%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dh-wine) 92%, #fff 8%), color-mix(in srgb, var(--dh-wine) 82%, #000));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--dh-wine) 30%, transparent);
 }
-.dh-primary-group:has(.dh-primary:hover:not(:disabled)) { border-color: #edb56e; }
+.dh-primary-group:has(.dh-primary:hover:not(:disabled)) { border-color: color-mix(in srgb, #ff6b7e 72%, transparent); }
 .dh-primary {
   position: relative;
   isolation: isolate;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   height: 100%;
-  padding: 0 24px;
+  padding: 0 20px;
   overflow: hidden;
   border: 0;
   border-radius: inherit;
   background: none;
-  color: #fff0df;
-  font: 600 17px/24px var(--nav-sans, sans-serif);
-  letter-spacing: .04em;
+  color: #fff;
+  font: 600 14px/20px var(--nav-sans, sans-serif);
   white-space: nowrap;
   cursor: pointer;
 }
-.dh-primary-group.has-menu .dh-primary { padding-right: 12px; }
+.dh-primary-group.has-menu .dh-primary { padding-right: 8px; }
 .dh-primary:active:not(:disabled) { transform: scale(.97); }
 .dh-primary:disabled:not([aria-busy="true"], [data-launch-state="failed"]) { opacity: .55; cursor: default; }
 .dh-primary:focus-visible, .dh-caret:focus-visible, .dh-secondary:focus-visible, .dh-ico:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 3px; }
@@ -270,13 +238,13 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 .dh-caret {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-right: 6px;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
   border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, #000 22%, transparent);
-  color: #fff0df;
+  color: #fff;
   list-style: none;
   cursor: pointer;
 }
@@ -287,11 +255,11 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 48px;
-  padding: 0 24px;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 16px;
   border-radius: 999px;
-  font: 500 14px/20px var(--mgc-ui, inherit);
-  letter-spacing: .05em;
+  font: 500 14px/20px var(--nav-sans, inherit);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -302,7 +270,6 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 .dh-secondary:active:not(:disabled), .dh-ico:active { transform: scale(.97); }
 .dh-secondary[data-armed="1"] { border-color: #db6673; color: #f0a3ab; }
 
-/* the numbers: label over value, tabular figures; grouped by space, not by rules */
 /* the numbers: a column of their own at the right of the title and the bar, behind a hairline, one under another, as the page
    had them before the shared head (docs/screenshots/game-detail.jpg; 2026-12-16, owner: 「还是和以前的版本一样去右边竖着放最好看」) */
 .dh-grid:has(> .dh-stats:not(:empty)) > :is(.dh-title, .dh-bar, .dh-tags, .dh-notes) { grid-column: 3 / span 7; }
@@ -317,8 +284,10 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
   padding: 8px 0 8px 24px;
   border-left: 1px solid var(--dh-line);
 }
-.dh-stats > div:not(.dh-stat-group), .dh-stat-group > div { display: grid; gap: 4px; min-width: 0; }
-.dh-stats dt { margin: 0; font: 500 12px/16px var(--mgc-ui, inherit); letter-spacing: .16em; color: var(--dh-muted); }
+/* the number first and its small label under it, as on the library's big card (2026-12-17, owner: 数字在上、小标签在下); the
+   markup keeps dt before dd for screen readers */
+.dh-stats > div:not(.dh-stat-group), .dh-stat-group > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 0; min-width: 0; }
+.dh-stats dt { margin: 0; font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-stats dd { margin: 0; font: 500 22px/32px var(--nav-sans, sans-serif); font-variant-numeric: tabular-nums lining-nums; color: var(--g-t1, #f3eee9); overflow-wrap: anywhere; }
 .dh-stats dd small { margin-left: 4px; font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-stats:empty { display: none; }
@@ -329,8 +298,9 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 .dh-ico {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 50%;
   list-style: none;
@@ -401,7 +371,7 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 .dh-pop .locale-toggle strong { font-weight: 500; }
 .dh-pop :is(.detail-locale-help, .nv-category-note) { display: block; padding: 0 12px 8px; font-size: 12px; line-height: 16px; color: var(--dh-muted); }
 .dh-pop .nv-category-note:empty { display: none; }
-.dh-pop .dh-head { padding: 8px 12px 4px; font-size: 12px; line-height: 16px; letter-spacing: .16em; color: var(--g-gold, #edb56e); }
+.dh-pop .dh-head { padding: 8px 12px 4px; font-size: 12px; line-height: 16px; color: var(--dh-muted); }
 
 /* the compact bar */
 .dh-sticky {
@@ -431,10 +401,7 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
   height: 100%;
   margin-inline: auto;
 }
-.dh-sticky .dh-primary-group { height: 40px; }
-.dh-sticky .dh-primary { padding: 0 16px; font-size: 14px; }
-.dh-sticky .dh-caret { width: 30px; height: 30px; margin-right: 5px; }
-.dh-sticky .dh-ico { width: 36px; height: 36px; }
+
 .dh-sticky-work { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .dh-sticky-work img { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
 .dh-sticky-work b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 17px/24px var(--nav-sans, sans-serif); }
@@ -463,9 +430,8 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 :root[data-theme="light"] .dh-sticky { background: color-mix(in srgb, #fbf6f0 96%, transparent); }
 :root[data-theme="light"] .dh-title { text-shadow: 0 1px 16px rgb(255 250 244 / .9); }
 :root[data-theme="light"] .dh-name { color: var(--g-t1, #2a1d1f); }
-:root[data-theme="light"] .dh-sub { color: color-mix(in srgb, var(--g-t1, #2a1d1f) 72%, transparent); }
+:root[data-theme="light"] :is(.dh-sub, .dh-name-sub) { color: color-mix(in srgb, var(--g-t1, #2a1d1f) 72%, transparent); }
 :root[data-theme="light"] .dh-eyebrow { color: #93601c; }
-:root[data-theme="light"] .dh-tag-list > span { color: #8a5a1a; background: color-mix(in srgb, #fbf6f0 70%, transparent); }
 
 /* Game, book and discovery details share the library typeface. Keep reading surfaces independent. */
 html:not(#u):not(#v):not(#w) body .main[data-kids~="dh"],
@@ -474,35 +440,46 @@ html:not(#u):not(#v):not(#w) body :is(.main[data-kids~="dh"], .nv-book-detail) :
 
 /* Library selection stays in place while only the right pane scrolls. */
 .lm-detail > :is(.dtv-bg,.dtv-marks) { display: none; }
+/* 2026-12-17 the library v3 head (owner: 详情页按库的新外壳改): the clear cover at the left with the title beside it, as the
+   library's big card; a clear landscape picture behind them when the work has one (detail-head.js libraryLandscape), never a
+   blown-up or blurred cover. */
 .lm-detail .dh-grid {
-  display: grid; grid-template-columns: minmax(0,1fr); width: 100%; padding: 0;
-  grid-template-rows: auto auto auto; margin-top: -24px; gap: 0;
+  --dh-head-cover: clamp(120px, 14cqi, 168px);
+  display: grid; grid-template-columns: auto minmax(0,1fr); width: 100%; padding: 0;
+  grid-template-rows: auto auto auto; margin-top: -24px; column-gap: 24px; row-gap: 0;
 }
-.lm-detail .dh-grid.dh-grid > :is(.dh-bar,.dh-title,.dh-notes,.dh-tags,.dh-stats,.dh-cover,.dh-landscape) { grid-column: 1 / -1; }
-.dh-landscape {
-  position: relative; grid-row: 1; min-height: clamp(216px,32cqi,364px);
-  margin-inline: calc(-1 * var(--lm-margin)); overflow: hidden; pointer-events: none;
-  background: var(--lm-side-bg);
-  mask-image:linear-gradient(to bottom,#000 56%,rgba(0,0,0,.88) 72%,rgba(0,0,0,.4) 90%,transparent);
+.lm-detail .dh-grid.dh-grid > :is(.dh-bar,.dh-notes,.dh-tags,.dh-stats,.dh-landscape) { grid-column: 1 / -1; }
+.dh-landscape { position: relative; grid-row: 1; margin-inline: calc(-1 * var(--lm-margin)); overflow: hidden; pointer-events: none; }
+.dh-wide > .dh-landscape { min-height: clamp(240px, 30cqi, 360px); }
+.dh-landscape > img:not(.dh-logo) {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  mask-image: linear-gradient(to bottom, #000 72%, transparent);
 }
-.dh-landscape > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.dh-landscape::after {
+/* a game screenshot: its top, where the dialogue box is not */
+.dh-landscape > img.dh-cg { object-position: 50% 0; }
+/* only under the title, so it reads; the picture itself stays as it is */
+.dh-wide > .dh-landscape::after {
   position: absolute; inset: 0; content: "";
-  background: linear-gradient(90deg,rgba(12,11,16,.92),rgba(12,11,16,.56) 42%,transparent 80%),linear-gradient(0deg,rgba(12,11,16,.55),transparent 60%);
+  background: linear-gradient(90deg, rgb(14 11 13 / .72), rgb(14 11 13 / .36) 40%, transparent 72%);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent);
 }
-.dh-landscape > .dh-logo { z-index: 1; margin: auto 6% auto auto; width: 36%; height: 64%; object-fit: contain; }
-.dh-independent .dh-landscape > .dh-logo {
-  margin: auto auto auto 5%; width: 40%; height: 56%; object-position: left center;
-  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 2px #fff) drop-shadow(0 2px 10px #fff8);
+.dh-landscape > .dh-logo {
+  position: absolute; z-index: 1; left: calc(var(--lm-margin) + var(--dh-head-cover) + 24px); bottom: 24px;
+  width: auto; max-width: 40%; height: auto; max-height: 40%; object-fit: contain; object-position: left bottom;
 }
-.dh-branded:not(.dh-independent) .dh-landscape::after { background: linear-gradient(0deg,rgba(12,11,16,.72),transparent 32%); }
-.lm-detail .dh-grid.dh-grid > .dh-cover { grid-row:1; z-index:1; align-self:end; justify-self:end; width:36px; margin-bottom:12px; }
-.lm-detail .dh-grid.dh-grid > .dh-title { grid-row:1; align-self:end; justify-self:start; max-width:80%; padding:20px 0; z-index:1; color:#fffbf7; }
-.lm-detail .dh-grid.dh-grid:not(.dh-branded) .dh-title { align-self:center; }
+.dh-independent .dh-landscape > .dh-logo { filter: drop-shadow(0 0 1px white) drop-shadow(0 0 2px #fff) drop-shadow(0 2px 10px #fff8); }
+.lm-detail .dh-grid.dh-grid > .dh-cover { grid-column: 1; grid-row: 1; z-index: 1; align-self: end; width: var(--dh-head-cover); margin: 24px 0; }
+/* no picture: the cover stands 24px under the top bar, as the library's first row does */
+.lm-detail .dh-grid.dh-grid:not(.dh-wide) > .dh-cover { margin-top: 48px; }
+.lm-detail .dh-grid.dh-grid > .dh-title { grid-column: 2; grid-row: 1; align-self: end; justify-self: start; max-width: 100%; padding: 0 0 24px; z-index: 1; }
+.lm-detail .dh-wide > .dh-title { color: #fffbf7; }
+.lm-detail .dh-grid:not(.dh-wide) > .dh-title { text-shadow: none; }
+.lm-detail .dh-grid:not(.dh-wide) .dh-title :is(.dh-name, .dh-name-sub, .dh-sub) { text-shadow: none; }
 .lm-detail .dh-grid > .dh-eyebrow {display:none}
 .lm-detail .work-meta .dh-eyebrow {display:flex;align-items:center;gap:8px 12px;padding:0 0 12px;border-bottom:1px solid var(--mgc-line-soft);order:-1}
 .lm-detail .dh-branded :is(.dh-name,.dh-sub) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.lm-detail .dh-title :is(.dh-name,.dh-name-sub,.dh-sub,.dh-eyebrow) { color: inherit; text-shadow: 0 1px 8px #100b0c; }
+.lm-detail .dh-wide .dh-title :is(.dh-name,.dh-name-sub,.dh-sub,.dh-eyebrow) { color: inherit; text-shadow: 0 1px 8px #100b0c; }
+.lm-detail .dh-wide .dh-title .dh-sub { color: color-mix(in srgb, #fffbf7 82%, transparent); }
 .lm-detail .dh-grid.dh-grid > .dh-bar {
   grid-row: 2; padding: 16px var(--lm-margin); margin-inline: calc(-1 * var(--lm-margin));
   background:transparent; gap:12px 20px; padding-block:8px 16px;
@@ -521,17 +498,17 @@ html body .lm-detail .work-meta > [data-xp-work] { margin:0!important; }
 .lm-detail .work-meta .dh-stats dd { font:600 17px/24px var(--nav-sans); }
 /* One edge-to-edge, evenly divided link row, shared by books, comics and games. */
 .lm-detail .dh-grid { padding-bottom:0; }
+/* the tabs: the library's segmented control (buttons.css .mg-seg; 2026-12-17, owner: 八个平铺标签改成库里的分段控件) */
 .main .lm-detail .dh ~ .detail-tabs.detail-tabs[role="tablist"] {
-  display:flex; flex-wrap:nowrap; align-items:stretch; overflow-x:auto; scrollbar-width:thin;
-  width:100%; height:40px; min-height:40px; gap:0!important; padding:0!important; margin:0 0 24px!important;
-  border:1px solid var(--mgc-line-soft)!important; border-radius:0;
-  background:color-mix(in srgb,currentColor 5%,transparent)!important;
+  display:flex; flex-wrap:nowrap; align-items:center; overflow-x:auto; scrollbar-width:none;
+  width:max-content!important; max-width:100%!important; height:auto; min-height:0; margin:0 auto 24px 0!important; box-sizing:border-box;
 }
+/* the old sliding red bar under the chosen tab (game-detail.js) is not drawn on the segmented control */
+.main .detail-tabs.mg-seg > .detail-tab-bar { display: none !important; }
 .main .lm-detail .detail-tabs.detail-tabs[role="tablist"] > button {
-  flex:1 0 0; min-width:max-content; min-height:0; height:100%; padding:0 12px!important; white-space:nowrap;
+  flex:none; min-width:0; height:28px; min-height:28px; padding:0 12px!important; white-space:nowrap;
   font:500 14px/20px var(--nav-sans)!important; letter-spacing:0; text-align:center; justify-content:center;
 }
-.main .lm-detail .detail-tabs.detail-tabs[role="tablist"] > button:is(:hover,[aria-selected="true"]) { background:color-mix(in srgb,currentColor 8%,transparent)!important; }
 .lm-detail .detail-overview:not([hidden]) { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap: 32px; align-items:start; }
 .lm-detail .detail-overview > .detail-main { grid-column:1 / span 8; min-width:0; }
 .lm-detail .detail-overview > .detail-aside { grid-column:9 / -1; min-width:0; padding-top:0; gap:16px; }
@@ -606,3 +583,24 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail .detail-overv
 .lm-detail .work-meta .dh-eyebrow .embed-pending::before { background:var(--mgc-gold); }
 .lm-detail .work-meta .dh-eyebrow .detail-zero-indicator[data-active=true] [data-zero-label]::before { background:#79c39d; }
 .lm-detail .work-meta .dh-eyebrow [data-zero-label]::before { content:''; width:8px; height:8px; background:#8b8582; border-radius:50%; }
+
+/* 2026-12-17 the rest of the library v3 shell on a work's page (owner: 详情页 9 处按新外壳改) */
+/* the maker's card: a real logo when there is one, never a letter in a box */
+.lm-detail .dev-card .dev-logo:not(.has-img) { display: none; }
+/* genres and themes: plain words in the secondary ink, not gold pills */
+html:not(#u):not(#v):not(#w) body .lm-detail .detail-work-tags { gap: 4px 16px; margin: 0; }
+html:not(#u):not(#v):not(#w) body .lm-detail .detail-work-tags li { height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--dh-muted, var(--g-t2)); font: 400 14px/20px var(--nav-sans, inherit); letter-spacing: 0; }
+/* the cards of the page (the reviews, the reading history): the library's glass, not a solid plate */
+html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .lm-detail :is(.review-drawer-inner, .ds-summary.panel, .ds-rows.panel) {
+  border: 1px solid var(--mgc-glass-line) !important; border-radius: 12px !important;
+  background: var(--mgc-glass) !important; box-shadow: var(--mgc-glass-shadow) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+/* light: the page's words in the light theme's inks (theme-light.css, all >= 4.5:1 on the paper), not gold or faded dark */
+:root[data-theme="light"] .lm-detail {
+  --g-gold: var(--ink-gold); --lm-gold: var(--ink-gold); --mgc-gold: var(--ink-gold);
+  --g-t1: var(--ink-1); --g-t2: var(--ink-2); --muted: var(--ink-2); --text: var(--ink-1); --dh-muted: var(--ink-2);
+}
+:root[data-theme="light"] .lm-detail .dh { --dh-muted: var(--ink-2); }
+html[data-theme="light"]:not(#u):not(#v):not(#w):not(#x) body .lm-detail .game-reception :is(.review-region, .review-platform > small) { color: var(--ink-2) !important; }
+html[data-theme="light"]:not(#u):not(#v):not(#w):not(#x) body .main .lm-detail .detail-aside .detail-info-row.detail-info-row > span:first-child { color: var(--ink-2) !important; letter-spacing: 0 !important; }

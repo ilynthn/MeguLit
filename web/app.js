@@ -795,6 +795,7 @@ const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,
+ heroArt:id=>api('detail_banner',{id,format:'cg'}),
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
@@ -1444,6 +1445,7 @@ async function learning(token){
    if(token!==pageToken)return;studyWordsUnmount();target.className='study-words';commit();
    try{const {mountWords}=await import('./detail-collect.js');if(token!==pageToken)return;
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
+     translateExample:id=>api('history_translate',{kind:'example',id}),
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
      onBook:id=>openBookPage(id),
@@ -1873,6 +1875,7 @@ const libraryMerged=()=>!!activeLibraryTheme().merged;
 const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
 const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏、小说和漫画',en:'Search games, novels and manga',ja:'ゲーム・小説・漫画を検索'})[locale]||'搜索游戏、小说和漫画':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
+  document.documentElement.toggleAttribute('data-library-merged',merged);
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());

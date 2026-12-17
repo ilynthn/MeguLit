@@ -45,16 +45,72 @@ function dialogue(db,_root,includeBooks=false){
   return {...item,translation};
  });
 }
+function pendingTranslation(db,row,example,translation){
+ // A word can occur in different games and at different times. Only the
+ // marked copy of this reading event shares the newly translated line.
+ const pending="CASE WHEN json_valid(original) THEN json_extract(original,'$.translationPending') END=1";
+ const event=`UPDATE reading_events SET original=json_remove(json_set(original,'$.translation',?),'$.translationPending')
+  WHERE ${pending} AND coalesce(json_extract(original,'$.translation'),'')=''`;
+ const line=`UPDATE examples SET translation=?,original=json_remove(original,'$.translationPending')
+  WHERE ${pending} AND coalesce(translation,'')=''`;
+ db.prepare((example?line:event)+' AND id=?').run(translation,row.id);
+ const at=example?JSON.parse(row.original).readAt:row.read_at;
+ if(!row.game_id||!Number.isSafeInteger(at))return;
+ const match=' AND game_id=? AND text=? AND ';
+ db.prepare(example?event+match+'read_at=?':line+match+"json_extract(original,'$.readAt')=?")
+  .run(translation,row.game_id,row.text,at);
+}
 class HistoryTranslations{
  constructor(root,translate){this.root=root;this.translate=translate;this.jobs=new Map();this.tail=Promise.resolve();}
- ensure(id){if(!Number.isSafeInteger(id)||id<=0)return Promise.reject(Error('INVALID_HISTORY_ID'));if(this.jobs.has(id))return this.jobs.get(id);const job=this.tail.catch(()=>{}).then(()=>this.run(id)).finally(()=>this.jobs.delete(id));this.jobs.set(id,job);this.tail=job;return job;}
- async run(id){const {openStore}=require('./store.cjs');let db=openStore(this.root),row,game;try{row=db.prepare('SELECT * FROM reading_events WHERE id=?').get(id);if(!row)throw Error('HISTORY_NOT_FOUND');const cached=dialogueEntry(db,row);if(cached)return {id,text:cached,cached:true};if(row.game_id)game=db.prepare('SELECT id,executable FROM games WHERE id=?').get(row.game_id);}finally{db.close();}
- const translated=await this.translate(row.text,game);if(typeof translated!=='string'||!translated.trim())throw Error('EMPTY_TRANSLATION');db=openStore(this.root);try{const current=db.prepare('SELECT * FROM reading_events WHERE id=?').get(id);if(!current||current.text!==row.text||current.game_id!==row.game_id)throw Error('HISTORY_NOT_FOUND');let original={};try{original=JSON.parse(current.original||'{}')||{};}catch{}const cached=dialogueEntry(db,current);if(cached)return {id,text:cached,cached:true};db.prepare('UPDATE reading_events SET original=? WHERE id=?').run(JSON.stringify({...original,translation:translated}),id);return {id,text:translated,cached:false};}finally{db.close();}}
+ ensure(id,example=false){
+  if(!Number.isSafeInteger(id)||id<=0)return Promise.reject(Error('INVALID_HISTORY_ID'));
+  const key=example?'example:'+id:id;
+  if(this.jobs.has(key))return this.jobs.get(key);
+  const job=this.tail.catch(()=>{}).then(()=>this.run(id,example)).finally(()=>this.jobs.delete(key));
+  this.jobs.set(key,job);this.tail=job;return job;
+ }
+ async run(id,example){
+  const {openStore}=require('./store.cjs');
+  const read=db=>{
+   const table=example?'visible_examples':'visible_reading_events';
+   const row=db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(id);
+   if(!row)throw Error('HISTORY_NOT_FOUND');
+   let original;
+   try{original=JSON.parse(row.original);}catch{}
+   const cached=example?row.translation:dialogueEntry(db,row);
+   if(example&&!cached&&!original?.translationPending)throw Error('HISTORY_NOT_FOUND');
+   return {row,original,cached};
+  };
+  let db=openStore(this.root),row,game;
+  try{
+   const initial=read(db);
+   if(initial.cached)return {id,text:initial.cached,cached:true};
+   row=initial.row;
+   if(row.game_id)game=db.prepare('SELECT id,executable FROM games WHERE id=?').get(row.game_id);
+  }finally{db.close();}
+  const translated=require('../core/translation-format.cjs').modelTranslation(await this.translate(row.text,game));
+  if(typeof translated!=='string'||!translated.trim())throw Error('EMPTY_TRANSLATION');
+  db=openStore(this.root);
+  try{
+   db.exec('BEGIN IMMEDIATE');
+   const {row:current,original,cached}=read(db);
+   if(current.text!==row.text||current.game_id!==row.game_id||current.read_at!==row.read_at||
+    current.word_id!==row.word_id||current.created_at!==row.created_at)throw Error('HISTORY_NOT_FOUND');
+   if(!cached){
+    if(original?.translationPending)pendingTranslation(db,current,example,translated);
+    else db.prepare('UPDATE reading_events SET original=? WHERE id=?').run(JSON.stringify({...original,translation:translated}),id);
+   }
+   db.exec('COMMIT');
+   return {id,text:cached||translated,cached:!!cached};
+  }catch(error){if(db.isTransaction)db.exec('ROLLBACK');throw error;}
+  finally{db.close();}
+ }
 }
 /* the two look-ups of dialogueEntry, prepared once for a whole page of lines */
 const translationLookups=db=>['saved_sentences','examples'].map(table=>db.prepare(`SELECT translation FROM ${table} WHERE text=? AND ${localGame} AND translation IS NOT NULL AND translation!=''`));
 function dialogueEntry(db,row,lookups=translationLookups(db)){
  let original;try{original=JSON.parse(row.original||'{}');}catch{}
+ if(original?.translationPending&&!original.translation)return '';
  for(const text of [original?.translation,original?.translatedText])if(typeof text==='string'&&text.trim())return text;
  for(const matches of lookups){
   for(const {translation} of matches.iterate(row.text,row.game_id))if(typeof translation==='string'&&translation.trim())return translation;
