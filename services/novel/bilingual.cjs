@@ -29,7 +29,8 @@ function features(value) {
 }
 
 const editorialHeading = /^\s*(?:(?:[【［（(「]\s*)?(?:(?:追加的|附加的)?[译譯]者(?:的)?[话話]|译者序|譯者序|译后记|譯後記|译者注|譯者註|译注|譯註|校对注|校對註|汉化组(?:注|的话|后记)|漢化組(?:註|的話|後記)|翻译组(?:注|的话)|翻譯組(?:註|的話))(?=\s|[:：】］）)」]|$)|(?:转载请(?:注明|保留)|轉載請(?:註明|保留)|仅供(?:学习|交流)|僅供(?:學習|交流)))/u;
-const enclosedNote = /[（(【\[]\s*(?:译者注|譯者註|译注|譯註|汉化组注|漢化組註)\s*[:：][^）)】\]\n]*[）)】\]]/gu;
+// 译本里括起来的注（「【註：羅生門，…】」）不是正文，对齐前去掉。
+const enclosedNote = /[（(【\[]\s*(?:译者注|譯者註|译注|譯註|汉化组注|漢化組註|註|注)\s*[:：][^）)】\]\n]*[）)】\]]/gu;
 const brackets = new Map(['「」', '『』', '“”', '‘’', '«»', '（）', '()', '【】', '［］', '[]', '〈〉', '《》', '""'].map(pair => [...pair]));
 const dialogueOpen = /^[「『“‘«"]/u;
 
@@ -125,7 +126,8 @@ function units(chapter, locale, counterpart, translated = locale === 'zh') {
   // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
   const preserveBreaks = chapter.paragraphs.length === counterpart?.paragraphs.length;
   return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
-    if (nonProse(text)) return [];
+    // 整段只是一条括起来的注时，正文一侧也不拿它对齐，也不提示补译。
+    if (nonProse(text) || !text.replace(enclosedNote, '').trim()) return [];
     // A quoted pause can be the translation of a gasp. Keep its place
     // in the sequence, but never ask the reader to translate silence.
     const spans = sentenceSpans(text, segmenter).filter(span => /\p{L}/u.test(span.text) || dialogueOpen.test(span.text));
@@ -460,9 +462,10 @@ function alignBook(japanese, chinese, langs = JA_ZH) {
     joined[original.idx] = links;
     // 换语言时跳到对应的那一段：阅读器的位置按非空段落的字数累计。
     if (target) {
-      const raw = chinese.find(chapter => chapter.idx === target.idx).paragraphs;
+      const raw = chinese.find(chapter => chapter.idx === target.idx);
+      const lengths = raw.lengths || raw.paragraphs.map(text => text.trim() ? text.length : 0);
       const starts = [];
-      raw.reduce((sum, text, index) => (starts[index] = sum) + (text.trim() ? text.length : 0), 0);
+      lengths.reduce((sum, length, index) => (starts[index] = sum) + length, 0);
       places[original.idx] = { chapter: target.idx, offsets: Object.fromEntries(Object.entries(offsets).map(([p, q]) => [p, starts[q]])) };
     }
     // 第一句对上之前的题名、作者、前言不算缺译。
@@ -547,18 +550,29 @@ function anchorsFor(ja, zh) {
   return anchors.reverse();
 }
 
-function readChapters(root, book) {
+/* 注音在正文里写成「下人（げにん）」，阅读器按 ruby 藏起括号。对照一侧没有 ruby 可画，去掉读音只留汉字。 */
+function withoutReadings(text, spans) {
+  if (!spans?.length) return text;
+  const chars = [...text];
+  for (const [, end, , through] of [...spans].sort((a, b) => b[1] - a[1])) chars.splice(end, through - end);
+  return chars.join('');
+}
+
+function readChapters(root, book, counterpart = false) {
   return book.chapters.map(idx => {
     const file = path.join(root, 'data', 'novel-cache', book.id, idx + '.json');
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return { idx, title: data.title || '', paragraphs: (data.paragraphs || []).map(paragraph => typeof paragraph === 'string' ? paragraph : '') };
+    const paragraphs = (data.paragraphs || []).map(paragraph => typeof paragraph === 'string' ? paragraph : '');
+    // 换语言时按阅读器里的位置跳转，位置要按带读音的原文算。
+    return { idx, title: data.title || '', paragraphs: counterpart ? paragraphs.map((text, i) => withoutReadings(text, data.ruby?.[i])) : paragraphs,
+      lengths: paragraphs.map(text => text.trim() ? text.length : 0) };
   });
 }
 
 if (!isMainThread) {
   const { root, source, target, langs } = workerData;
   try {
-    const result = { ...alignBook(readChapters(root, source), readChapters(root, target), langs), target: target.id };
+    const result = { ...alignBook(readChapters(root, source), readChapters(root, target, true), langs), target: target.id };
     if (Object.keys(result.missing).length) {
       fs.mkdirSync(path.dirname(workerData.cache), { recursive: true });
       const temp = workerData.cache + '.' + process.pid + '.tmp';

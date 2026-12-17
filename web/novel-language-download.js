@@ -146,7 +146,9 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
     try { list = (await api('novel_search_sources')).sources || []; } catch { list = []; }
     const terms = [...new Set([words, ...(words === title ? aliases : [])].map(value => String(value || '').trim()).filter(Boolean))].slice(0, 3);
     const languages = wanted();
-    const sites = (publicSites || []).filter(site => site.kind === kind && languages.includes(site.language));
+    /* 青空文庫、成为小说家吧已在统一搜索里，公开书源不再重复查 */
+    const sites = (publicSites || []).filter(site => site.kind === kind && languages.includes(site.language) &&
+      !list.some(source => source.id === site.key.replace(/-\w+$/, '')));
     /* 公开书源的条目没有 id，下载凭证 task.id 就是它的标识；要再选章节的系列条目不列 */
     const browse = site => term => api('novel_presets', { operation: 'browse', site: site.key, query: term })
       .then(result => ({ items: (result.items || []).filter(item => item.task).map(item => ({ ...item, kind })) }), () => ({ items: [] }));
