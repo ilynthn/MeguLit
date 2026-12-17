@@ -627,17 +627,3 @@ html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#
 .lm-version small { flex: none; font: 500 12px/16px var(--mgc-ui, inherit); color: color-mix(in srgb, var(--lm-gold) 80%, transparent); }
 @media (prefers-reduced-motion: reduce) { .lm-versions, .lm-work-toggle .icon { transition: none; } }
 
-/* A first-visit hint above the status bar leaves the shelf and search field usable. */
-.lm-edition-hint {
-  position: fixed; inset-inline-end: 20px; bottom: 56px; z-index: 6; box-sizing: border-box;
-  width: min(320px, calc(100% - 32px)); display: grid; grid-template-columns: 1fr auto;
-  gap: 4px 12px; align-items: center; padding: 12px 12px 12px 20px; border-radius: 12px;
-  color: var(--mgc-ink); background: var(--mgc-plate, #191315); border: 1px solid var(--mgc-glass-line);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .24); font: 400 14px/20px var(--nav-sans);
-}
-.lm-edition-hint strong { font: 600 17px/24px var(--nav-sans); }
-.lm-edition-hint .mg-seg { display: grid; grid-template-columns: 1fr 1fr; grid-column: 1 / -1; margin: 4px 4px 0 0; }
-.lm-edition-hint .mg-seg button { font: inherit; cursor: pointer; padding: 4px; }
-.lm-edition-hint p { grid-column: 1 / -1; margin: 4px 4px 8px 0; color: var(--mgc-ink-2); text-wrap: pretty; }
-.lm-edition-hint [data-edition-apply] { grid-column: 1 / -1; justify-self: end; margin-right: 4px; min-height: 32px; padding: 4px 16px; font: inherit; cursor: pointer; }
-.lm-edition-hint .icon { width: 16px; height: 16px; }

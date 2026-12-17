@@ -22,11 +22,11 @@ const NOW = new Date(2026, 11, 14, 12).getTime() / 1000;
 const at = (year, month, day = 15) => new Date(year, month - 1, day, 12).getTime() / 1000;
 
 test('视图：默认新版作品库（存过旧版显示方式的人也是）；切到旧版时用存过的那种，1.0 的两档开关也算', async () => {
-  const { resolveLibraryView, libraryEdition } = await web('library-manage-model.js');
+  const { resolveLibraryView, libraryTheme } = await web('library-themes.js');
   const from = stored => key => stored[key] ?? null, old = more => from({ 'megulit-library-edition': 'old', ...more });
   assert.equal(resolveLibraryView(from({})), 'manage', '从没选过');
   assert.equal(resolveLibraryView(from({ 'megulit-library-view': 'list', 'megulit-library-wall': 'off' })), 'manage', '旧版存过显示方式的人默认也是新版');
-  assert.equal(libraryEdition(from({ 'megulit-library-edition': 'bogus' })), 'new');
+  assert.equal(libraryTheme(from({ 'megulit-library-edition': 'bogus' })).id, 'standard');
   assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'list' })), 'list');
   assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'tracks' })), 'tracks');
   assert.equal(resolveLibraryView(old({ 'megulit-library-view': 'wall' })), 'wall');

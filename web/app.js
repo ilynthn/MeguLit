@@ -21,7 +21,7 @@ import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
 import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from './library-filters.js';
-import {resolveLibraryView} from './library-manage-model.js';
+import {libraryTheme as savedLibraryTheme,findLibraryTheme,themeButton,showThemeChooser,useThemeStyle} from './library-themes.js';
 import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
 import {projectLibraryEntries,versionChoices} from './library-entry-groups.js';
 import {bookItem,itemState,stateItem} from './library-items.js';
@@ -75,9 +75,12 @@ const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-
 /* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on)
    2026-12-14 a fourth, manage (sidebar + shelf + grid, web/library-manage.js), is the new library
    2026-12-15 new library (manage, the default) or the classic one (the three views) is picked in settings: megulit-library-edition new|old;
-   the classic view picked with the LEDs stays in the two keys above (library-manage-model.js resolveLibraryView) */
-let previewLayout=null;
-const libraryView=()=>previewLayout||resolveLibraryView(key=>localStorage.getItem(key));
+   2026-12-17 (owner: 学 Playnite 做主题) those two are library themes, 标准 and 原创 (library-themes.js); a theme decides the layout key below.
+   the classic view picked with the LEDs stays in the two keys above (library-manage-model.js resolveOldView) */
+let previewTheme=null;
+const storedValue=key=>localStorage.getItem(key);
+const activeLibraryTheme=()=>findLibraryTheme(previewTheme)||savedLibraryTheme(storedValue);
+const libraryView=()=>activeLibraryTheme().view(storedValue);
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
 const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
@@ -532,9 +535,10 @@ function library(){
   const viewLabels={manage:{zh:'管理',en:'Manage',ja:'管理'},wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
   /* 2026-11-13 (user): the switch is three LEDs; each click lights one more (1 tracks, 2 infinite wall, 3 simple grid), all three lit -> back to one */
   /* 2026-12-15 the three LEDs belong to the classic library only: the new library (the default) hides them. New or classic is picked in
-     设置 → 游戏库 → 游戏库样式 (megulit-library-edition, web/library-manage.js mountLibraryViewSetting); the classic layout picked here stays stored */
+     设置 → 游戏库 → 库主题 (megulit-library-edition, web/library-themes.js mountLibraryThemeSetting); the classic layout picked here stays stored */
   const viewOrder=['tracks','wall','list'];
-  const showView=view=>{const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.style.display=view==='manage'?'none':'';wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
+  /* the LEDs switch the 原创 theme's three views; any other theme's layout hides them */
+  const showView=view=>{wallToggle.style.display=viewOrder.includes(view)?'':'none';if(!viewLabels[view])return;const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
   wallToggle.type='button';wallToggle.className='library-wall-toggle library-view-leds';wallToggle.innerHTML='<i></i><i></i><i></i>';loadLibraryMotion();
   wallToggle.setAttribute('role','switch');showView(libraryView());
   wallToggle.onclick=async()=>{
@@ -556,7 +560,7 @@ function library(){
   {const label={zh:'卡面墙',en:'Card wall',ja:'カードウォール'}[locale];cardWallButton.type='button';cardWallButton.className='icon-button card-wall-entry';cardWallButton.setAttribute('aria-label',label);cardWallButton.title=label;
    cardWallButton.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.8v2.4"/><rect x="5.5" y="4.2" width="13" height="17.6" rx="2.2"/><rect x="8" y="7.4" width="8" height="11.4" rx="1"/></svg>';
    cardWallButton.onclick=()=>import('./card-wall.js').then(m=>m.openCardWall(main)).catch(error=>console.warn('card wall',error));}
-  const editionButton=manageUI.editionButton();
+  const editionButton=themeButton(locale);
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),main.querySelector('#torch-entry'),editionButton,wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
@@ -594,9 +598,9 @@ function library(){
    navigate('game');}}).catch(()=>{});renderGames();
   const results=main.querySelector('#library-results');
   // The chooser lives outside the results so it survives both directions of a preview.
-  const previewEdition=(layout,confirmed=false)=>{
-    previewLayout=layout;
-    results.inert=pod.inert=!!previewLayout;
+  const previewEdition=(theme,confirmed=false)=>{
+    previewTheme=theme;
+    results.inert=pod.inert=!!previewTheme;
     showView(libraryView());syncTopTabs();
     input.placeholder=librarySearchLabel();input.setAttribute('aria-label',input.placeholder);
     if(confirmed)mountOnline();
@@ -604,9 +608,9 @@ function library(){
   };
   editionButton.onclick=()=>{
     if(libraryMotion?.isBusy())return;
-    manageUI.showEditionHint(main,previewEdition,libraryView()==='manage'?'new':'old');
+    showThemeChooser(main,{locale,esc,preview:previewEdition,initial:activeLibraryTheme().id});
   };
-  if(libraryView()==='manage'&&!search&&!manageUI.current())manageUI.showEditionHint(main,previewEdition);
+  if(libraryView()==='manage'&&!search&&!manageUI.current())showThemeChooser(main,{locale,esc,preview:previewEdition});
   /* v1.1.6 (user): opening the library straight into the wall plays the same outside-in gathering as switching to it */
   /* 2026-11-29 (owner: coming to the library from another page did not feel natural): every view now has its entrance
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
@@ -626,6 +630,8 @@ function renderGames(){
   const host=document.querySelector('#library-results');if(!host)return;
   if(libraryFilters&&host.isConnected)libraryFilters.update();
   if(gameTransition){gameTransition.cancel();gameTransition=null;}
+  if(activeLibraryTheme().render&&!host.classList.contains('lib-selecting'))return renderThemeView(host);
+  stopThemeView();
   if(libraryView()==='manage'&&!host.classList.contains('lib-selecting'))return renderManage(host);
   /* multi-track view: library-drift.js carries every cover from where it is, so the render is a plain one */
   if(libraryView()==='tracks'&&host.classList.contains('field-drift')){
@@ -778,7 +784,8 @@ async function loadLibraryCollections(){
 const libraryCollectionCall=(action,payload)=>api(action,payload).then(async result=>{libraryCollections=await api('library_collections');return result;});
 const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
 const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(model).model:model;
-const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
+/* what every library theme gets (library-themes.js): the same data, search and filter results, folders, selection and actions */
+const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
  onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
@@ -788,7 +795,8 @@ const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,dura
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
- hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}});
+ hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
+const manageUI=createManageView(libraryContext);
 // One selection belongs to one right pane. Late responses must not paint its successor.
 registerLibraryDetail({
  canShow:item=>!!item.id&&(item.type==='game'||item.type==='book'),
@@ -821,13 +829,19 @@ function openInLibrary(item){
   libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
 }
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
-function renderManage(host){
-  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
+/* what every library theme reads besides the games (libraryContext): the shelf's books and the user's folders. Asked once per visit
+   before any theme draws; when they arrive the library draws again, whichever theme it is */
+function prepareLibraryData(){
+  const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)'))renderGames();};
+  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(repaint).catch(error=>console.warn('library folders',error));}
   if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
    api('novel_shelf',{locale}).then(shelf=>{
     if(request!==libraryShelfRequest)return;
     libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
-    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
+    repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
+}
+function renderManage(host){
+  prepareLibraryData();
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');
@@ -837,8 +851,22 @@ function renderManage(host){
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
   manageUI.render(host);
 }
+/* a theme with its own render() (library-themes.js) draws the whole results area; leaving it, its cleanup runs first */
+let stopThemeView=()=>{};
+function renderThemeView(host){
+  const theme=activeLibraryTheme();
+  stopThemeView();manageUI.dispose();stopSimpleGrid();stopSimpleGrid=()=>{};stopField();useThemeStyle(theme);
+  const main=host.closest('.main');
+  host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers','lib-manage');host.classList.add('lib-theme');host.dataset.libraryTheme=theme.id;
+  prepareLibraryData();
+  main?.classList.remove('field-single','field-selecting','field-manage');main?.classList.add('field-list');
+  const stop=theme.render(host,libraryContext);
+  stopThemeView=()=>{stopThemeView=()=>{};if(typeof stop==='function')stop();if(host.dataset.libraryTheme===theme.id){delete host.dataset.libraryTheme;host.classList.remove('lib-theme');}};
+}
 function showLibraryResults(grid,selecting){
   /* leaving the multi-select (or any plain re-render) while the manage view is chosen draws the manage view again */
+  if(!selecting&&activeLibraryTheme().render){renderThemeView(grid.parentElement);return;}
+  stopThemeView();
   if(!selecting&&libraryView()==='manage'){renderManage(grid.parentElement);return;}
   manageUI.dispose();libraryOnline?.dock(null);
   stopSimpleGrid();stopSimpleGrid=()=>{};
@@ -1237,7 +1265,7 @@ document.addEventListener('contextmenu',event=>{
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.context-menu'))closeContextMenu();},true);
 document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
-  const dismiss=document.querySelector('.lm-edition-hint [data-edition-close]');
+  const dismiss=document.querySelector('.lib-theme-chooser [data-theme-close]');
   if(dismiss){event.preventDefault();dismiss.click();}
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeContextMenu();else if(contextMenu&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();
@@ -1749,7 +1777,8 @@ function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute){
 
 function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
 async function renderRouteNow(){
-  if(previewLayout){previewLayout=null;syncTopTabs();}
+  if(previewTheme){previewTheme=null;syncTopTabs();}
+  stopThemeView();/* a theme that drew the library cleans up when the page changes */
   placeReaderNotice();
   if(route==='novel'&&document.querySelector('#main.nv-reading'))return;
   watchStage();
@@ -1838,7 +1867,7 @@ window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(
 /* 2026-12-15 (owner: 不该再分两个) the top bar's 游戏库 and 书架 are one entry in the manage view (the unified library): the 书架 tab is hidden,
    the library tab is named for both, and the bookshelf's own route without a sub-page lands in the library on 书. The bookshelf's import
    (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
-const libraryMerged=()=>libraryView()==='manage';
+const libraryMerged=()=>!!activeLibraryTheme().merged;
 const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
 const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');

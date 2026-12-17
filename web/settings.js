@@ -12,8 +12,7 @@ import {renderAccount,accountLabel} from './account-ui.js';
 import {profileLabel} from './profile-settings.js';
 
 import {enhanceSelects} from './select-control.js';
-import {mountLibraryViewSetting} from './library-manage.js';
-import {libraryEdition} from './library-manage-model.js';
+import {mountLibraryThemeSetting} from './library-themes.js';
 import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
 import {mountAdaptComponents} from './adapt-component-settings.js';
@@ -99,7 +98,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  main.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{setSection(button.dataset.section);renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
  const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,pageOf:sectionOf,pathOf:pagePath,helpOf:fieldHelp,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] :is(input,select)`);
+  toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] :is(input,select,button)`);
   if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('.sc-off')?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
   provider.dispatchEvent(new Event('change',{bubbles:true}));}/* a connection field the chosen engine does not use: show the API engines instead of a hidden row */(row?.dataset.unavailable==='true'?area.querySelector('[data-engine-group=api]'):row)?.scrollIntoView({
@@ -231,7 +230,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   mountGuide({content,section,locale,esc,api,toast,installed,provider:section==='translation'?form.elements.namedItem('provider'):null,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{const result=await checkAnkiPlain({api,form,locale});toast(result.text);}}});}
  enhanceSelects(content);compactSettings({form,section,locale});
  /* 2026-12-14 which library view (manage is the default; web/library-manage.js): a tile in 库里显示什么, so it goes in once the groups are laid out */
- if(section==='library')mountLibraryViewSetting(content,{locale,esc,enhance:enhanceSelects,current:libraryEdition(key=>localStorage.getItem(key))});stopColors();stopColors=mountSettingsColors({form,locale});mountPreviews({form,section,locale,content,api});
+ if(section==='library')mountLibraryThemeSetting(content,{locale,esc});stopColors();stopColors=mountSettingsColors({form,locale});mountPreviews({form,section,locale,content,api});
  if(section==='anki')mountAnkiPlain({content,form,api,locale,esc,enhance:enhanceSelects}).catch(()=>{});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
