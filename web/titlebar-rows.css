@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* syncTopTabs 已经用 hidden 表示书架并入作品库；沿用这个状态，切回旧版就完整恢复原有顶栏。
+/* syncTopTabs 同步书架是否并入作品库。不要在根元素用 :has() 查询标签，
+   否则阅读时增删悬停线、注音等节点也会触发整页样式重算。
    版式（4px 单位，店主 12-15：照 Steam 客户端左上角学）：两行，左缘都落在页边线 --nav-m。
    第一行 32px 是窗口拖动区：最左边「图标 + MeguLit」是一个入口（同 Steam 左上角的图标 + Steam），点开是应用菜单
    （titlebar-menu.js）；后面一排文字入口（历史、帮助、教程、工具、设置、关于，12px 无衬线、次要色），像系统菜单栏一样矮而安静。
@@ -15,7 +16,7 @@
 :root:lang(ja), :root [lang|="ja"] {
   --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
 }
-:root:has(#app > .app-frame > .titlebar .top-tabs-main > [data-route="novel"][hidden]) {
+:root[data-library-merged] {
   --titlebar-height: 76px;
   & #app > .app-frame > .titlebar {
     --nav-m: 12px;
@@ -196,6 +197,6 @@
   }
 }
 /* 亮色主题给前进后退垫过一块底；两行版里它和主导航同一行，去掉底色，深浅主题一致（theme-light.css 那条带 !important 和 15 个 :not(#id)，这里要多一个才盖得住） */
-html:not(#tb1):not(#tb2):not(#tb3):not(#tb4):not(#tb5):not(#tb6):not(#tb7):not(#tb8):not(#tb9):not(#tb10):not(#tb11):not(#tb12):not(#tb13):not(#tb14):not(#tb15):not(#tb16):has(.top-tabs-main > [data-route="novel"][hidden]) body .titlebar > .nav-history { background: transparent !important; }
+html:not(#tb1):not(#tb2):not(#tb3):not(#tb4):not(#tb5):not(#tb6):not(#tb7):not(#tb8):not(#tb9):not(#tb10):not(#tb11):not(#tb12):not(#tb13):not(#tb14):not(#tb15):not(#tb16)[data-library-merged] body .titlebar > .nav-history { background: transparent !important; }
 /* 旧版作品库的顶栏不用小图标 */
 .titlebar .brand-menu { display: none; }

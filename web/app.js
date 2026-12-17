@@ -1871,6 +1871,7 @@ const libraryMerged=()=>!!activeLibraryTheme().merged;
 const libraryTabLabel={zh:'库',en:'Library',ja:'ライブラリ'};
 const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
 function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
+  document.documentElement.toggleAttribute('data-library-merged',merged);
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());
