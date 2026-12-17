@@ -110,7 +110,7 @@ function studyWords(db,root){
   else{let jl=null;try{jl=jlpt?.byForm.get(o.surface)?.level||null;}catch{}lookupOnly.push({id:'q:'+o.surface,spelling:o.surface,reading:'',definitions:'[]',status:0,met:0,lookups:Number(o.lookups)||0,lookupOnly:true,jlpt:jl,times:[],last_at:o.lastLookup});}}
  return {words,lookupOnly,counts,often:often.length};
 }
-function detail(db,root,id,locale){const {row,original}=record(db,id),game=store.games(db,root).find(game=>game.id===id),library=original.library||{},media=original.media||{};
+function detail(db,root,id,locale){const {row,original}=record(db,id),game=store.game(db,root,id),library=original.library||{},media=original.media||{};
  const sessions=db.prepare('SELECT id,started_at,ended_at,active_seconds,characters,sentences FROM reading_sessions WHERE game_id=? ORDER BY started_at DESC LIMIT 60').all(id);
  const {words,sentences,wordCounts}=collected(db,id);
  const recentLines=db.prepare("SELECT text,read_at FROM reading_events WHERE game_id=? AND length(trim(text))>=6 ORDER BY read_at DESC,id DESC LIMIT 12").all(id).reverse();
