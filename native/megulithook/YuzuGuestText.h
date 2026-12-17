@@ -113,6 +113,28 @@ namespace MeguLitYuzu
     return title == AdvTitle && version && std::strcmp(version, AdvVersion) == 0 ? event : nullptr;
   }
 
+  // Unity titles that hand their dialogue to a method of their own instead of a TMPro / uGUI setter. The method is found by
+  // name in the IL2CPP runtime's records (GuestIl2cpp.h Method), so a row holds for every version of the title. `arg` is the
+  // register that holds the System.String. Read-only unless source.emulatorGuestWrite is on, like the generic setters.
+  struct GuestMethod
+  {
+    uint64_t title;
+    const char *space, *klass, *name;
+    int arg;
+  };
+  inline constexpr GuestMethod GuestMethods[] = {
+      // 薄桜鬼異聞 ベレジンスキーの魔女: the name box and the text box are one App.TMPRuby each; the string is the clean line
+      // with <color=#…> on dictionary terms and <r=reading>base</r> ruby, before TMPRuby expands it for TextMeshPro
+      {0x01007FF023A0E000ull, "App", "TMPRuby", "SetTextAndExpandRuby", 1},
+  };
+  inline bool GuestMethodTitle(uint64_t title)
+  {
+    for (const auto &row : GuestMethods)
+      if (row.title == title)
+        return true;
+    return false;
+  }
+
   // ADV dialogue record. The message starts at +0x1c, its name at +0x19c.
   // The same formatter also appends paragraphs on a novel page (capacity
   // 0x100); those must never be replaced as a one-line dialogue window.

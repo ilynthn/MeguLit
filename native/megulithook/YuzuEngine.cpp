@@ -169,6 +169,7 @@ namespace
         uint32_t eden_startup_addr_offset = 0;
         int eden_start = 0; /* MeguLit: 0 no block seen yet, 1 the game started under the hook, -1 the hook came in later */
     } game_info;
+    uint64_t CurrentTitle(); /* MeguLit: the boot call's title, else the emulator log's (below) */
     bool checkiscurrentgame(const emfuncinfo &em)
     {
         if ((game_info.version.size()) && game_info.name.size() && (game_info.id != 0))
@@ -198,7 +199,16 @@ namespace
         {
             // 加载游戏后在hook，没有办法获取id。
             // 标题里没有id，只有version，没啥必要判断了，直接true得了。
-            return true;
+            /* MeguLit: the emulator's log still names the title (CurrentTitle: a hook that missed the boot call, or a build whose boot
+               call was not found). A row of another title must not go in: its address is some unrelated function in this game, and
+               its stream was garbage that could be picked as the dialogue (薄桜鬼異聞 ベレジンスキーの魔女 on Eden clang-pgo) */
+            uint64_t title = CurrentTitle();
+            if (!title)
+                return true;
+            if (auto one = std::get_if<uint64_t>(&em._id))
+                return *one == title;
+            auto &several = std::get<std::vector<uint64_t>>(em._id);
+            return std::find(several.begin(), several.end(), title) != several.end();
         }
     }
 }
@@ -608,6 +618,11 @@ namespace
        +0x14); every other write-back hook reads a zero-terminated string at its argument, as LunaHook's default reader does. */
     uintptr_t GuestPointer(hook_context *context, HookParam *hp)
     {
+        /* a text setter found in the IL2CPP runtime: its argument is a System.String object, whose characters start at +0x14 and
+           end with the zero the runtime puts after them. A read-only stream (write-back off, the default) reads them from here */
+        int setter = SetterArg(hp->emu_addr);
+        if (setter >= 0)
+            return YUZU::emu_arg(context)[setter] + MeguLitYuzu::CharsAt;
         // A late attach may have no version. Never guess a corrected argument
         // from a bare address, including on the plain (read-only) path.
         if (hp->type & CODEC_UTF8)
@@ -674,8 +689,9 @@ namespace
         return std::find(several.begin(), several.end(), title) != several.end();
     }
     /* MeguLit: Unity titles the table does not list (GuestIl2cpp.h): the managed text setters are found in the IL2CPP runtime's
-       own records and hooked like a table row, one stream per text component. Runs only when the emulator was started with
-       MEGULIT_GUEST_ENGINE=1: it has not run against a real Unity title yet (docs/engine-emulator-embed.md). */
+       own records and hooked like a table row, one stream per text component. The generic setters run only when the emulator was
+       started with MEGULIT_GUEST_ENGINE=1 (docs/engine-emulator-embed.md); a title in YuzuGuestText.h GuestMethods gets its own
+       method, found the same way, without it. */
     std::atomic<uintptr_t> guestBase{0};  // host address of guest address 0 (r13 inside JIT code)
     std::atomic<uintptr_t> guestProbe{0}; // the one-shot hook that reads it
     std::atomic<bool> guestScanning{false};
@@ -762,9 +778,35 @@ namespace
             at = next;
         }
     }
-    /* one pass: -1 when the game is not IL2CPP, else the number of setters hooked by this pass */
-    int GuestScan(uintptr_t base)
+    /* hooks one managed method whose string is in register `arg`: 1 when it is new */
+    int GuestHook(const MeguLitGuestIl2cpp::Setter &setter, int arg)
     {
+        uint32_t em_address = (uint32_t)(setter.method - game_info.eden_startup_addr_offset);
+        if (emfunctionhooks.count(em_address))
+            return 0;
+        {
+            std::lock_guard<std::mutex> g(guestSetterLock);
+            if (!guestSetters.emplace(em_address, arg).second)
+                return 0;
+        }
+        HookParam hp;
+        hp.emu_addr = em_address;
+        hp.jittype = JITTYPE::YUZU;
+        hp.type = NO_CONTEXT | BREAK_POINT | CODEC_UTF16 | USING_STRING;
+        hp.codepage = 932;
+        hp.offset = arg;
+        GuestArm(hp);
+        hp.text_fun = SetterRead;
+        NewHook(hp, ull2hex(CurrentTitle()).c_str());
+        Msg::Log("MeguLit guest il2cpp: %s.%s.%s at %X", setter.space.c_str(), setter.klass.c_str(), setter.name.c_str(), em_address);
+        return 1;
+    }
+    /* one pass: -1 when the game is not IL2CPP, else the number of methods hooked by this pass. `missing`: a method the title
+       table names for this title has not been found yet */
+    int GuestScan(uintptr_t base, bool &missing)
+    {
+        uint64_t title = CurrentTitle();
+        missing = MeguLitYuzu::GuestMethodTitle(title);
         MeguLitGuestIl2cpp::Memory memory;
         GuestRuns(base, memory.runs);
         std::vector<uint64_t> marker;
@@ -773,35 +815,26 @@ namespace
             return -1;
         uint64_t code = 0x80000000ull + game_info.eden_startup_addr_offset;
         int added = 0;
-        for (auto &setter : MeguLitGuestIl2cpp::TextSetters(memory, code, code + 0x20000000ull))
+        missing = false;
+        for (const auto &row : MeguLitYuzu::GuestMethods)
         {
-            uint32_t em_address = (uint32_t)(setter.method - game_info.eden_startup_addr_offset);
-            if (emfunctionhooks.count(em_address))
+            if (row.title != title)
                 continue;
-            {
-                std::lock_guard<std::mutex> g(guestSetterLock);
-                if (!guestSetters.emplace(em_address, 1).second)
-                    continue;
-            }
-            HookParam hp;
-            hp.emu_addr = em_address;
-            hp.jittype = JITTYPE::YUZU;
-            hp.type = NO_CONTEXT | BREAK_POINT | CODEC_UTF16 | USING_STRING;
-            hp.codepage = 932;
-            hp.offset = 1;
-            GuestArm(hp);
-            hp.text_fun = SetterRead;
-            NewHook(hp, ull2hex(CurrentTitle()).c_str());
-            Msg::Log("MeguLit guest il2cpp: %s.%s.%s at %X", setter.space.c_str(), setter.klass.c_str(), setter.name.c_str(), em_address);
-            added++;
+            auto found = MeguLitGuestIl2cpp::Method(memory, code, code + 0x20000000ull, row.space, row.klass, row.name);
+            missing = missing || found.empty();
+            for (auto &method : found)
+                added += GuestHook(method, row.arg);
         }
+        if (GuestEngineWanted())
+            for (auto &setter : MeguLitGuestIl2cpp::TextSetters(memory, code, code + 0x20000000ull))
+                added += GuestHook(setter, 1);
         return added;
     }
-    int GuestScanGuarded(uintptr_t base)
+    int GuestScanGuarded(uintptr_t base, bool &missing)
     {
         __try
         {
-            return GuestScan(base);
+            return GuestScan(base, missing);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -815,14 +848,19 @@ namespace
         if (auto probe = guestProbe.exchange(0))
             RemoveHook(probe, 0);
         uintptr_t base = guestBase;
-        /* every 5 s; gives up after 30 s on a game that is not IL2CPP, stops a minute after the last setter was found, 10 minutes at most */
-        for (int round = 0, found = 0, quiet = 0; base && round < 120 && quiet < 12; round++)
+        /* every 5 s; gives up after 30 s on a game that is not IL2CPP, stops a minute after the last setter was found, 10 minutes at
+           most. A method the title table names is looked for until it is found: its record appears only once the game first uses
+           the class, which is when the player reaches the first line, however long they stay on the title screen before that */
+        for (int round = 0, found = 0, quiet = 0; base; round++)
         {
-            int added = GuestScanGuarded(base);
-            if (added < 0 && round >= 6)
+            bool missing = false;
+            int added = GuestScanGuarded(base, missing);
+            if (!missing && ((added < 0 && round >= 6) || !GuestEngineWanted() || round >= 119))
                 break;
             found += max(added, 0);
             quiet = added > 0 ? 0 : found ? quiet + 1 : 0;
+            if (!missing && quiet >= 12)
+                break;
             Sleep(5000);
         }
         guestScanning = false;
@@ -831,7 +869,8 @@ namespace
     /* a JIT block of an identified title was registered: start looking, once per boot */
     void GuestEngineStart(uint32_t em_address, uintptr_t entrypoint)
     {
-        if (!GuestEngineWanted() || !CurrentTitle() || guestScanning.exchange(true))
+        uint64_t title = CurrentTitle();
+        if (!title || !(GuestEngineWanted() || MeguLitYuzu::GuestMethodTitle(title)) || guestScanning.exchange(true))
             return;
         if (!guestBase && !emfunctionhooks.count(em_address))
         {

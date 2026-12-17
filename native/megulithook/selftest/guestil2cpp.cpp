@@ -94,6 +94,31 @@ int main()
     Check(!Find(all, Image::Code + 0x1000) && !Find(all, Image::Code + 0x3000) && !Find(all, Image::Code + 0x4000), "a getter, another class and a look-alike name are left out");
     Check(IsString(g.View(), line) && !IsString(g.View(), builder) && !IsString(g.View(), 0x1000), "the argument is checked to be a System.String");
   }
+  for (int layout = 0; layout < 2; layout++)
+  {
+    // 薄桜鬼異聞 ベレジンスキーの魔女 (Unity 6, metadata v39): the dialogue and the name box go through the game's own
+    // App.TMPRuby.SetTextAndExpandRuby; TMP_Text.set_text gets the expanded copy plus every menu string
+    Image g;
+    uint64_t expand = g.Str("SetTextAndExpandRuby"), setText = g.Str("set_text");
+    uint64_t ruby = g.Class(g.Str("TMPRuby"), g.Str("App"));
+    uint64_t look = g.Class(g.Str("TMPRuby"), g.Str("Other"));
+    uint64_t tmpText = g.Class(g.Str("TMP_Text"), g.Str("TMPro"));
+    auto method = [&](uint64_t code, uint64_t name, uint64_t klass)
+    { return layout ? g.MethodNew(code, name, klass) : g.MethodOld(code, name, klass); };
+    const char *tag = layout ? "v29 layout" : "v24-v27 layout";
+    printf("-- named method, %s\n", tag);
+    Check(Method(g.View(), Image::Code, Image::Code + 0x1000000, "App", "TMPRuby", "SetTextAndExpandRuby").empty(), "nothing before the runtime made the record");
+    method(Image::Code + 0x5000, expand, ruby);
+    method(Image::Code + 0x6000, expand, look);   // the same class name in another namespace
+    method(Image::Code + 0x7000, setText, ruby);  // another method of the class
+    method(Image::Code + 0x8000, setText, tmpText);
+    auto named = Method(g.View(), Image::Code, Image::Code + 0x1000000, "App", "TMPRuby", "SetTextAndExpandRuby");
+    Check(named.size() == 1 && named[0].method == Image::Code + 0x5000 && named[0].space == "App" && named[0].klass == "TMPRuby" &&
+              named[0].name == "SetTextAndExpandRuby",
+          "App.TMPRuby.SetTextAndExpandRuby and nothing else");
+    auto setters = TextSetters(g.View(), Image::Code, Image::Code + 0x1000000);
+    Check(setters.size() == 1 && setters[0].method == Image::Code + 0x8000, "the generic setters stay the TMPro ones");
+  }
   {
     // not a Unity game: no such names anywhere
     Image g;

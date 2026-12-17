@@ -100,14 +100,12 @@ namespace MeguLitGuestIl2cpp
     }
   }
 
-  // The MethodInfo records of the text setters. Code lies in [codeLo, codeHi): a record whose method pointer is elsewhere is not
-  // a record.
-  inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi)
+  // The MethodInfo records whose name is at one of `names` and whose class `accept(namespace, class)` takes. Code lies in
+  // [codeLo, codeHi): a record whose method pointer is elsewhere is not a record.
+  template <class Accept>
+  inline std::vector<Setter> Records(const Memory &m, uint64_t codeLo, uint64_t codeHi, std::vector<uint64_t> names, Accept accept)
   {
     std::vector<Setter> found;
-    std::vector<uint64_t> names;
-    Names(m, "set_text", names);
-    Names(m, "SetText", names);
     if (names.empty())
       return found;
     std::sort(names.begin(), names.end());
@@ -131,7 +129,7 @@ namespace MeguLitGuestIl2cpp
             continue;
           Setter s;
           s.method = method;
-          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space) || !m.Name(v, s.name) || !TextClass(s.space, s.klass))
+          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space) || !m.Name(v, s.name) || !accept(s.space, s.klass))
             continue;
           if (std::find(found.begin(), found.end(), s) == found.end())
             found.push_back(s);
@@ -140,6 +138,25 @@ namespace MeguLitGuestIl2cpp
       }
     }
     return found;
+  }
+
+  // The text setters of TextMeshPro, uGUI and TextMesh.
+  inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi)
+  {
+    std::vector<uint64_t> names;
+    Names(m, "set_text", names);
+    Names(m, "SetText", names);
+    return Records(m, codeLo, codeHi, names, TextClass);
+  }
+
+  // One method of the game's own code, named in full (YuzuGuestText.h GuestMethods): a game that draws its dialogue through a
+  // class of its own. The runtime makes the record when the class is first used, which may be well after boot.
+  inline std::vector<Setter> Method(const Memory &m, uint64_t codeLo, uint64_t codeHi, const char *space, const char *klass, const char *name)
+  {
+    std::vector<uint64_t> names;
+    Names(m, name, names);
+    return Records(m, codeLo, codeHi, names, [&](const std::string &s, const std::string &k)
+                   { return s == space && k == klass; });
   }
 
   // The class of a managed object is System.String (an object starts with its Il2CppClass pointer).
