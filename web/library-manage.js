@@ -159,8 +159,6 @@ function restorePreferences() {
 const remember = () => { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch {} };
 /* 离开（去作品页）再回来，滚动位置都还在 */
 const scrolls = { side: 0, main: 0, shelf: 0, local: 0 };
-/* 大卡的 CG：每部作品问一次，重画时直接用 */
-const heroArt = new Map(), heroShown = new Map();
 
 /* 右栏详情的宿主接口（统一库：书架 / 详情会话的共享详情组件注册进来）：
    registerLibraryDetail({ canShow(item) -> bool, mount(container, item, { locale, back }) -> 卸载函数 })，item = { type: 'game' | 'book', id }。
@@ -235,6 +233,27 @@ function lazyCovers(root, scroller, coverOf, previous) {
    stacks（书架叠成一摞的书，book-stacks.js）, libraryCollections（收藏夹表的快照，没取到是 null）, collectionCall(action, payload)（改收藏夹，完成后快照已刷新）, toast,
    onChange（条件变了，重画；顺带刷新胶囊上的筛选数字）, noResults, api（服务调用）, kindView(kind)（当前主题给只筛这一类时的视图，没有是 null）, standalone（书架上拆出来单放的书 id） */
 export function createManageView(env) {
+  /* 最近打开里只有第一项用 CG。重画只复用这一张，换作品或改关联时丢掉上张和它的空结果。 */
+  let hero = null, heroSlot = null;
+  function showHero() {
+    if (!hero?.image || !heroSlot?.isConnected) return;
+    heroSlot.replaceChildren(hero.image.cloneNode());
+    heroSlot.closest('.lm-hero').dataset.cg = '';
+  }
+  function loadHero(entry, id) {
+    Promise.resolve(env.heroArt?.(id)).then(art => {
+      if (entry !== hero || !art?.data || !/^image\/(jpeg|png|webp)$/.test(art.mime)) return;
+      const img = new Image();
+      img.alt = ''; img.decoding = 'async';
+      img.onload = () => {
+        img.onload = null;
+        if (entry !== hero) return;
+        entry.image = img;
+        showHero();
+      };
+      img.src = `data:${art.mime};base64,${art.data}`;
+    }).catch(() => {});
+  }
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
   const finds = {};
@@ -250,6 +269,7 @@ export function createManageView(env) {
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
   const cleanup = (scope = null, keepDetail = false) => {
+    heroSlot = null;
     closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
     if (!keepDetail && unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
@@ -568,20 +588,14 @@ export function createManageView(env) {
       }
     }
     if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
-    for (const slot of host.querySelectorAll('.lm-recent-cg[data-cg]')) {
-      /* 缓存按游戏和它关联的 VNDB 作品一起记：编辑里改了关联，换一把钥匙，重新取图，旧作品的 CG 和空结果都不再用 */
-      const id = slot.dataset.cg, key = id + '\n' + slot.dataset.cgWork;
-      if (!heroArt.has(key)) heroArt.set(key, Promise.resolve(env.heroArt?.(id)).then(art => art?.data && /^image\/(jpeg|png|webp)$/.test(art.mime) ? `data:${art.mime};base64,${art.data}` : '').catch(() => ''));
-      /* 已经解码过的 CG 重画时同步放回去，不闪一下 */
-      const show = img => { slot.replaceChildren(img); slot.closest('.lm-hero').dataset.cg = ''; };
-      if (heroShown.has(key)) { show(heroShown.get(key).cloneNode()); continue; }
-      heroArt.get(key).then(src => {
-        if (!src || !slot.isConnected) return;
-        const img = new Image();
-        img.alt = ''; img.decoding = 'async';
-        img.onload = () => { heroShown.set(key, img); if (slot.isConnected) show(img.cloneNode()); };
-        img.src = src;
-      });
+    heroSlot = host.querySelector('.lm-recent-cg[data-cg]');
+    if (heroSlot) {
+      const { cg: id, cgWork } = heroSlot.dataset;
+      if (hero?.id === id && hero.cgWork === cgWork) showHero();
+      else {
+        hero = { id, cgWork };
+        loadHero(hero, id);
+      }
     }
     markPicked(host);
     if (showingDetail) {
