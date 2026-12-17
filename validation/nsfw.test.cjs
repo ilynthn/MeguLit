@@ -12,7 +12,7 @@ test('off by default; on only when set; the R18 filter wins',()=>{const root=tmp
 test('adult rule: sexual or violence at 1 or more, a missing rating counts as adult',()=>{assert.equal(nsfw.adult({sexual:0,violence:0}),false);assert.equal(nsfw.adult({sexual:0.9,violence:0.2}),false);assert.equal(nsfw.adult({sexual:1,violence:0}),true);assert.equal(nsfw.adult({sexual:0,violence:1.5}),true);assert.equal(nsfw.adult(null),true);assert.equal(nsfw.adult({}),true);});
 test('refresh: asks VNDB for the ids only, keeps the ratings, then state flags the adult covers by file name',async()=>{const root=tmp();let body=null;
  const f=async(url,init)=>{body=JSON.parse(init.body);return {ok:true,json:async()=>({results:[{id:'v1',image:{sexual:1.8,violence:0},developers:[{id:'p24',name:'Key',original:null}]},{id:'v2',image:{sexual:0,violence:0},developers:[]},{id:'v4',image:null}]})};};
- assert.equal(await nsfw.refresh(root,['v1','v2','v4'],{fetcher:f}),true);assert.deepEqual(body.filters,['or',['id','=','v1'],['id','=','v2'],['id','=','v4']]);assert.equal(body.fields,'image.sexual,image.violence,developers.id,developers.name,developers.original');assert.ok(!/title|path|exe/i.test(JSON.stringify(body.filters)));
+ assert.equal(await nsfw.refresh(root,['v1','v2','v4'],{fetcher:async(url,init)=>{const b=JSON.parse(init.body);if(b.fields==='id')return {ok:true,json:async()=>({results:[]})};return f(url,init);}}),true);assert.deepEqual(body.filters,['or',['id','=','v1'],['id','=','v2'],['id','=','v4']]);assert.equal(body.fields,'image.sexual,image.violence,developers.id,developers.name,developers.original');assert.ok(!/title|path|exe/i.test(JSON.stringify(body.filters)));
  const s=nsfw.state(dbOf(rows),root);assert.deepEqual(s.flagged,['a.jpg']);assert.equal(s.on,false);assert.equal(s.pending,false,'a cover with no id, or an id with no image, is not pending and not flagged');
  put(root,'library.json',{nsfw:true});assert.equal(nsfw.state(dbOf(rows),root).on,true);});
 test('an unknown id is pending (asked in the background); a failed ask is not repeated at once',async()=>{const root=tmp();let n=0;const f=async()=>{n++;throw Error('offline');};
@@ -33,3 +33,15 @@ test('developers: each game gets its first VNDB developer from the same answers;
  const r=[{id:'7',cover:'a.jpg',original:JSON.stringify({library:{vndbId:'v1'}})},{id:'8',cover:'b.jpg',original:'{}'}];
  assert.deepEqual(nsfw.developers(dbOf(r),root,{fetcher:f}).byGame,{},'asked in the background first');await new Promise(r=>setTimeout(r,50));
  assert.deepEqual(nsfw.developers(dbOf(r),root,{fetcher:f}).byGame,{7:{pid:'p24',name:'Key',original:'Key'}});});
+
+/* 2026-12-17 the same ask notes each VN's age verdict from its releases (ids only, the same endpoint): any 18+ release → adult,
+   releases rated and all under 18 → all-ages, nothing rated → unknown; services/story-content-rating.cjs decides what it means */
+test('age verdict: 18+, all-ages and unknown from the release filters; old entries without one are asked again',async()=>{const root=tmp(),bodies=[];
+ const f=async(url,init)=>{const b=JSON.parse(init.body);bodies.push(b);const age=JSON.stringify(b.filters).match(/"minage",("[<>=]+"),18/);
+  const results=!age?[{id:'v1',image:{sexual:0,violence:0}},{id:'v2',image:{sexual:0,violence:0}},{id:'v3',image:{sexual:0,violence:0}}]:age[1]==='">="'?[{id:'v2'}]:[{id:'v1'},{id:'v2'}];
+  return {ok:true,json:async()=>({results})};};
+ put(root,'cover-ratings.json',{vn:{v1:{sexual:0,violence:0,at:Date.now(),dv:1}}});assert.equal(nsfw.ageOf(root,'v1',{fetcher:null}),'unknown','an entry from before the verdict counts as unknown');
+ assert.equal(await nsfw.refresh(root,['v1','v2','v3'],{fetcher:f}),true);
+ for(const b of bodies)assert.ok(!/title|path|exe/i.test(JSON.stringify(b)),'ids and the age filter only');
+ assert.deepEqual(bodies.filter(b=>b.fields==='id').map(b=>b.filters[2]),[['release','=',['minage','>=',18]],['release','=',['minage','<',18]]]);
+ assert.equal(nsfw.ageOf(root,'v1',{fetcher:null}),'all-ages');assert.equal(nsfw.ageOf(root,'v2',{fetcher:null}),'adult');assert.equal(nsfw.ageOf(root,'v3',{fetcher:null}),'unknown');assert.equal(nsfw.ageOf(root,'',{fetcher:null}),'unknown');});

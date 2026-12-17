@@ -34,6 +34,18 @@ button.gp-track:not(.is-current) .gp-track-name{color:var(--g-t3)}
 /* the CG grid: thumbnails in the gallery's order, 16:9 like the 回想 page; a locked CG is a card back (a faint gold face, one hairline, a lock) */
 .gp-cg{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:8px}
 .gp-cg-tile{position:relative;aspect-ratio:16/9;border-radius:4px;overflow:hidden;min-width:0}
+.gp-cg-tile[hidden]{display:none}
+/* an unlocked CG is a card, as on the 回想 page: a fine edge, a soft shadow, a small lift on hover */
+.gp-cg-tile.is-done{box-shadow:0 0 0 1px var(--g-rule-strong),0 4px 12px rgba(0,0,0,.22);transition:transform .32s cubic-bezier(.2,.8,.2,1),box-shadow .32s}
+.gp-cg-tile.is-done:hover{transform:translateY(-3px);box-shadow:0 0 0 1px color-mix(in srgb,var(--g-gold) 70%,transparent),0 12px 26px rgba(0,0,0,.3)}
+.gp-cg-tile.is-done:has(:focus-visible){outline:2px solid var(--g-gold);outline-offset:2px}
+.gp-cg-tile.is-scene.is-open{box-shadow:0 0 0 1px var(--g-gold),0 4px 12px rgba(0,0,0,.22)}
+:root[data-theme=light] .gp-cg-tile.is-done{box-shadow:0 0 0 1px var(--g-rule-strong),0 4px 12px rgba(58,31,28,.12)}
+:root[data-theme=light] .gp-cg-tile.is-done:hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--g-gold) 70%,transparent),0 12px 26px rgba(58,31,28,.18)}
+.gp-cg-open{display:block;width:100%;height:100%;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.gp-cg-open:focus-visible{outline:none}
+.gp-cg-count{position:absolute;right:4px;bottom:4px;z-index:3;padding:0 4px;border-radius:2px;font:500 12px/16px var(--t-mono,monospace);font-variant-numeric:tabular-nums;color:#f4e6cf;background:rgba(12,9,11,.62);backdrop-filter:blur(6px)}
+@media (prefers-reduced-motion:reduce){.gp-cg-tile.is-done{transition:none}.gp-cg-tile.is-done:hover{transform:none}}
 .gp-cg-art{position:relative;display:grid;place-items:center;width:100%;height:100%;background:var(--g-rule)}
 .gp-cg-art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
 .gp-cg-art .nsfw-veil{z-index:2}

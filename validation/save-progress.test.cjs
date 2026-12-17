@@ -273,6 +273,46 @@ test('CG thumbnails: only unlocked keys, 回想\'s adult rule, missing pictures 
   assert.deepEqual(queued,['ev02a'],'the locked ev03a is neither served nor drawn');
  }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
 });
+/* 2026-12-17 a picture with no rating of its own takes the game's VNDB age rating (services/story-content-rating.cjs, shared with 回想):
+   every release under 18 → shown plainly; any 18+ release, or no verdict → tagged #r18 */
+test('CG thumbnails: an all-ages game is not veiled; an 18+ or unknown game is',async()=>{
+ const root=tmp(),dir=tmp();fs.mkdirSync(path.join(root,'data','config'),{recursive:true});const now=Date.now();
+ fs.writeFileSync(path.join(root,'data','config','cover-ratings.json'),JSON.stringify({vn:{v4:{sexual:0,violence:0,at:now,dv:2,age:'all-ages'},v5:{sexual:0,violence:0,at:now,dv:2,age:'adult'},v6:{sexual:0,violence:0,at:now,dv:2,age:'unknown'}}}));
+ const cards=require('../services/card-wall.cjs'),{memoriesThumb,memoriesQueue}=cards;
+ cards.memoriesThumb=()=>({src:'data:image/jpeg;base64,AAAA',w:480,h:270});cards.memoriesQueue=()=>({pending:0});
+ const of=async vndb=>{const game={id:'g-age-'+vndb,title:'fixture',executable:path.join(dir,'game.exe'),original:JSON.stringify({library:{vndbId:vndb}})};fs.writeFileSync(game.executable,'');
+  const file=story._internal.cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({cg:{done:1,total:1},endings:null,saves:[],stamp:'',icons:['save:ev01a']}));
+  return (await story._internal.icons(root,game,['save:ev01a'])).icons['save:ev01a'];};
+ try{
+  assert.equal(await of('v4'),'data:image/jpeg;base64,AAAA','all-ages: plain');
+  assert.equal(await of('v5'),'data:image/jpeg;base64,AAAA#r18','an 18+ release: veiled');
+  assert.equal(await of('v6'),'data:image/jpeg;base64,AAAA#r18','no verdict: veiled');
+ }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
+});
+/* 2026-12-17 variants of one scene share a cell: neighbours named alike but for a trailing letter (the card wall's rule); a gallery slot
+   that already holds several pictures is a scene by itself; counts stay per gallery slot */
+test('CG scenes: neighbouring variants group, a multi-picture slot stands alone, counts unchanged',()=>{
+ const entries=[{id:'EV01A'},{id:'EV01B'},{id:'EV02A'},{id:'ev03a'},{id:'ev03b'},{id:'ev03c'},{id:'slot1',images:['ev04a','ev04b']},{id:'ev01c'}];
+ const items=story._internal.scenes(entries.map((e,i)=>({id:e.id,name:'CG '+(i+1)})),entries);
+ assert.deepEqual(items.map(i=>i.group||''),['s0','s0','','s3','s3','s3','',''],'EV01A/B and ev03a–c are scenes; ev01c is not next to EV01B');
+});
+test('CG grid: a scene is one cell with its first unlocked picture and ×N; the variants open after it',async()=>{
+ const {progressItemsHTML}=await import('../web/detail-progress.js');const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+ const items=[{id:'a',name:'CG 1',done:true,icon:'save:a',group:'s0'},{id:'b',name:'CG 2',done:true,icon:'save:b',group:'s0'},{id:'c',name:'CG 3',done:true,icon:'save:c',group:'s0'},
+  {id:'d',name:'CG 4',done:false,hidden:true,group:'s3'},{id:'e',name:'CG 5',done:true,icon:'save:e',group:'s3'},
+  {id:'f',name:'CG 6',done:false,hidden:true,group:'s5'},{id:'g',name:'CG 7',done:false,hidden:true,group:'s5'},{id:'h',name:'CG 8',done:true,icon:'save:h'}];
+ const html=progressItemsHTML({kind:'cg',items},{esc,locale:'zh'});
+ const shown=html.replace(/<li[^>]* hidden[ >].*?<\/li>/g,'');
+ assert.equal((shown.match(/<li /g)||[]).length,4,'three scenes and one single picture');
+ assert.match(shown,/data-gp-scene="s0"[^>]*>.*data-icon="save:a".*<span class="gp-cg-count">×3<\/span>/,'all unlocked: the first picture, ×3');
+ assert.match(shown,/title="CG 1–3"/);
+ assert.match(shown,/data-gp-scene="s3"[^>]*>.*data-icon="save:e".*<span class="gp-cg-count">1\/2<\/span>/,'partly unlocked: the unlocked picture, 1/2');
+ assert.equal((shown.match(/is-locked/g)||[]).length,1,'a scene with nothing unlocked is one card back');
+ assert.equal((html.match(/data-gp-of="s0" hidden/g)||[]).length,2,'the other two variants wait folded');
+ assert.match(html,/is-locked" data-gp-of="s3" hidden/,'a locked variant opens as a card back');
+ assert.match(html,/aria-label="CG 1–3 · 差分 3 张"/);
+ for(const locale of ['en','ja'])assert.ok(!progressItemsHTML({kind:'cg',items},{esc,locale}).includes('差分 3 张'));
+});
 test('CG grid: a locked CG is a card back that tells nothing; the grid follows the NSFW switch like 回想',async()=>{
  const {progressItemsHTML}=await import('../web/detail-progress.js');const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
  const html=progressItemsHTML({kind:'cg',items:[{id:'a',name:'CG 1',done:true,icon:'save:a'},{id:'b',name:'CG 2',done:false,hidden:true}]},{esc,locale:'zh'});

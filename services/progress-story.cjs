@@ -26,19 +26,29 @@ function files(root,game){
  let saved=null;try{saved=require('./save-progress.cjs').read(exe,{root,files:looked});}catch{}
  let cg=null;
  if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null,picture=thumbnails(root,game);
+  const listed=entries.filter(e=>numbered||e.done);
   cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
-   items:entries.filter(e=>numbered||e.done).map((e,i)=>{const icon=e.done?picture(e):null;
-    return {id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done,...(icon?{icon}:{})};})};}
+   items:scenes(listed.map((e,i)=>{const icon=e.done?picture(e):null;
+    return {id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done,...(icon?{icon}:{})};}),listed)};}
  else{let shown=[],open=new Map();try{const runtime=require('./runtime-cg.cjs');shown=runtime.list(exe,{settle:false});if(!safeOnly(root))open=new Map(runtime.sources(exe,{settle:false}).map(s=>[s.id,s]));}catch{}
   if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true,...(open.has('mem:'+c.crc)?{icon:'mem:'+c.crc}:{})}))};}
  let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
  return {cg,saveEndings:saved?.endings||null,readEndings:read,saves:[...looked]};
 }
+/* 2026-12-17 variants of one scene share a cell on the grid. A gallery slot that already holds several pictures (KiriKiri cglist,
+   YU-RIS heads) is a scene by itself; a gallery that lists picture by picture groups neighbours with the same name but a trailing
+   variant letter (ev101a, ev101b -> ev101), the card wall's rule. Counts stay per gallery slot. */
+function scenes(items,entries){
+ const {variantScene}=require('./card-wall.cjs'),key=e=>Array.isArray(e.images)&&e.images.length>1?null:variantScene(String(e.id).toLowerCase());
+ for(let i=0;i<items.length;){let j=i+1;const k=key(entries[i]);while(k&&j<items.length&&key(entries[j])===k)j++;if(j-i>1)for(let x=i;x<j;x++)items[x].group='s'+i;i=j;}
+ return items;
+}
 /* ── CG thumbnails: the 回想 page's pipeline (services/card-wall.cjs memoriesThumb / memoriesQueue, its cache under data/cards/thumbs and
    its background thumbnailer), never a second one. A gallery slot shows a picture only when the save CGs the card wall and 回想 offer
    (explicit unlock marks, services/card-wall.cjs sources) include one of its images; else the pictures MeguLit's capture kept (runtime-cg),
-   which the R18 filter leaves out as the card wall does. Adult or not is 回想's rule: story.json's content rating of the picture, and
-   adult when there is none (and always for a capture); web/nsfw.js veils a picture tagged #r18 while the NSFW switch is off. ── */
+   which the R18 filter leaves out as the card wall does. Adult or not is 回想's rule (services/story-content-rating.cjs pictureRating):
+   story.json's content rating of the picture, else the game's VNDB age rating, else adult; web/nsfw.js veils a picture tagged #r18 while
+   the NSFW switch is off. ── */
 const safeOnly=root=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','native-preferences.json'),'utf8')).safe_cg===true;}catch{return false;}};
 function thumbnails(root,game){
  let open=new Set();try{open=new Set(require('./card-wall.cjs').sources(root,game,{safe:false,settle:false}).filter(s=>s.source==='save'&&s.kind==='cg').map(s=>String(s.name).toLowerCase()));}catch{}
@@ -135,17 +145,17 @@ const tag=(src,adult)=>String(src).replace(/(?:#r18)+$/g,'')+(adult?'#r18':'');
 async function icons(root,game,keys){
  const exe=String(game.executable||''),allowed=new Set(recalled(root,game)?.icons||[]),wanted=[...new Set(keys.map(String))].filter(k=>allowed.has(k));
  if(!exe||!wanted.length)return {icons:{},pending:0};
- const cards=require('./card-wall.cjs');let ratings=new Map(),runtime=new Map();
+ const cards=require('./card-wall.cjs'),rating=require('./story-content-rating.cjs'),gameRated=rating.gameRating(root,game);let ratings=new Map(),runtime=new Map();
  try{const found=require('./story-data.cjs').find(game);ratings=new Map((found.data?.contentRatings||[]).map(v=>[String(v.name).toLowerCase(),v]));}catch{}
  if(wanted.some(k=>k.startsWith('mem:'))&&!safeOnly(root)){try{runtime=new Map(require('./runtime-cg.cjs').sources(exe,{settle:false}).map(s=>[s.id,s]));}catch{}}
  const out={},missing=[];
  for(const key of wanted){const save=key.startsWith('save:'),item=save?key.slice(5):runtime.get(key)?{file:runtime.get(key).file}:null;if(!item)continue;
   let t=null;try{t=cards.memoriesThumb(root,exe,item);}catch{}
-  if(t)out[key]=tag(t.src,save?ratings.get(item)?.adult??true:true);else missing.push(item);}
+  if(t)out[key]=tag(t.src,rating.pictureRating(save?ratings.get(item):null,gameRated).adult);else missing.push(item);}
  let pending=0;if(missing.length){try{pending=cards.memoriesQueue(root,exe,missing).pending||0;}catch{}}
  return {icons:out,pending};
 }
 const SOURCES=[
  source('game-endings','endings',20,{zh:'结局',en:'Endings',ja:'エンディング'},'endings'),
  {...source('game-cg','cg',30,{zh:'CG',en:'CG',ja:'CG'},'cg'),icons}];
-module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings,thumbnails,icons}};
+module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings,thumbnails,icons,scenes}};

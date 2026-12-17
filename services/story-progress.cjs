@@ -6,6 +6,7 @@ function knownFlag(key,p){const a=/^yuris:(\d+):(\d+)$/.exec(key);return !a||p.f
 function state(rule,p){if(p.state!=='valid'||!rule)return 'unknown';if(rule.all){if(rule.all.some(k=>!knownFlag(k,p)))return 'unknown';return rule.all.every(k=>positive(p.flags.get(k)))?'done':'locked';}
  if(rule.any){if(rule.any.some(k=>positive(p.flags.get(k))))return 'done';return rule.any.every(k=>knownFlag(k,p))?'locked':'unknown';}return 'unknown';}
 const label=(value,locale)=>String(value?.[locale]||value?.ja||value?.zh||value?.en||'');
+const contentRating=require('./story-content-rating.cjs');
 function createService({allowExtraction=()=>true,cg=require('./game-cg.cjs'),cards=require('./card-wall.cjs'),find=data.find,analyze=(root,exe)=>require('./story-analysis.cjs').ensure(root,exe)}={}){
  function snapshot(db,root,gameId){const game=db.prepare('SELECT id,title,executable,cover,original FROM games WHERE id=? AND removed_at IS NULL').get(String(gameId||''));if(!game)throw Error('GAME_NOT_FOUND');
   const document=find(game);let story=document.data,analysis='ready';
@@ -14,8 +15,8 @@ function createService({allowExtraction=()=>true,cg=require('./game-cg.cjs'),car
   let p={state:'unknown',flags:new Map()},scan={items:new Map()};try{p=cg.storyProgress(game.executable);scan=cg.scan(game.executable);}catch{}
   const marked=scan.engine==='KiriKiri'?cg.kirikiriMarked(game.executable):p.galleryUnlocked||scan.unlocked||new Set(scan.items.keys());
   let allowed=new Set();try{allowed=new Set(cards.sources(root,game,{safe:false,settle:false}).filter(s=>s.source==='save'&&s.kind==='cg').map(s=>s.name.toLowerCase()));}catch{}
-  const ratings=new Map((story?.contentRatings||[]).map(v=>[v.name.toLowerCase(),v]));
-  const variant=v=>{const key=v.name.toLowerCase();let sourceKey=null;try{sourceKey=cg.sourceKey(game.executable,v.name);}catch{}const classification=ratings.get(key);return {...v,sourceKey,renderable:p.state==='valid'&&allowed.has(key)&&/^[a-f0-9]{64}$/.test(sourceKey||''),adult:classification?.adult??true,basis:classification?.basis||'unknown',reasons:(classification?.reasons||[]).map(reason=>reason.kind==='game-rating'?'game-rating: '+reason.rating+(reason.vndb?' ('+reason.vndb+')':''):reason.kind+': '+reason.file+' / '+reason.entry+(reason.marker?' / '+reason.marker:''))};};
+  const ratings=new Map((story?.contentRatings||[]).map(v=>[v.name.toLowerCase(),v])),gameRated=contentRating.gameRating(root,game);
+  const variant=v=>{const key=v.name.toLowerCase();let sourceKey=null;try{sourceKey=cg.sourceKey(game.executable,v.name);}catch{}const classification=contentRating.pictureRating(ratings.get(key),gameRated);return {...v,sourceKey,renderable:p.state==='valid'&&allowed.has(key)&&/^[a-f0-9]{64}$/.test(sourceKey||''),adult:classification.adult,basis:classification.basis,reasons:classification.reasons.map(reason=>reason.kind==='game-rating'?'game-rating: '+reason.rating+(reason.vndb?' ('+reason.vndb+')':''):reason.kind+': '+reason.file+' / '+reason.entry+(reason.marker?' / '+reason.marker:''))};};
   const publicVariant=(id,v)=>({id,renderable:v.renderable,adult:v.adult,basis:v.basis,reasons:v.reasons});
   const galleryState=scan.engine==='YU-RIS'?p.galleryState||scan.progressState:p.state;
   const variants=new Map(),groups=(story?.gallery||[]).map(g=>{const items=g.variants.filter(v=>marked?.has(v.name.toLowerCase())).map(v=>{const id=data.hash('cg:'+v.name),current=variant(v);variants.set(id,current);return publicVariant(id,current);});return {id:g.id,state:galleryState==='valid'?items.length?'done':g.unlockComplete?'locked':'unknown':'unknown',routeId:null,character:null,variants:items,items,total:g.variantTotal??null};});
