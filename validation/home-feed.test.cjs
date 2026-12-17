@@ -166,3 +166,23 @@ test('首页小说和漫画分区的简介：繁体和简繁混写的转成简�
  assert.equal(slam.summary,'在国中时期创下五十次失恋纪录的著名坏学生─樱木花道，进入了县立湘北高中。','只有日文简介时用不同版本的中文简介，同样转成简体');
  assert.equal(slam.zh,'灌篮高手 完全版');
 });
+
+test('首页小说和漫画分区的简介：直连 Bangumi 不通、中转可用时，只有日文的条目照样拿到不同版本的中文简介',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ process.env.MEGULIT_RELAY_BASE='https://relay.example';
+ const {novelBangumiGet}=await import('../relay/src/novel-bangumi.js');
+ const book=(id,name,summary)=>({id,type:1,name,name_cn:'',date:'2013-04-10',summary,platform:'漫画',nsfw:false,infobox:[],tags:[],images:{},rating:{}});
+ const raw={28462:book(28462,'SLAM DUNK 完全版','中学3年間で50人もの女性にフラれた高校1年の不良少年・桜木花道は……'),46752:book(46752,'SLAM DUNK','在国中时期创下五十次失恋纪录的著名坏学生。')};
+ const relations={28462:[{id:1608,type:2,relation:'动画'},{id:46752,type:1,relation:'不同版本'}]};
+ /* 中转背后的 Bangumi：用中转自己的代码回答，两端的路由一起验证 */
+ const upstream=async url=>{const m=/\/subjects\/(\d+)(\/subjects)?$/.exec(String(url));const body=m[2]?relations[m[1]]:raw[m[1]];
+  return new Response(JSON.stringify(body),{status:body?200:404,headers:{'content-type':'application/json'}});};
+ const fail=(error,status)=>Response.json({error},{status}),asked=[];
+ const fetcher=async href=>{const url=new URL(href);asked.push(url.origin+url.pathname);
+  if(url.origin!=='https://relay.example')throw Error('direct route unavailable');
+  return novelBangumiGet(url,{fail},upstream,null);};
+ const slam=await subject(root,'28462',{fetch:fetcher});
+ assert.equal(slam.summary,'在国中时期创下五十次失恋纪录的著名坏学生。','直连不通时经中转找到不同版本的中文简介');
+ assert.ok(asked.includes('https://relay.example/api/novel/bangumi/subjects/28462/subjects'),'同作其他版本也走中转');
+});

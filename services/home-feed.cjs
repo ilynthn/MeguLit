@@ -169,10 +169,12 @@ async function subject(root,id,{fetch:fetcher=fetch}={}){
  const {routedFetch}=require('./novel/bangumi-network.cjs'),{subjectFrom}=require('./novel/online.cjs');
  const get=async url=>{const r=await routedFetch(root,fetcher,url);if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
  const s=await subjectFrom(await get(BGM+'/'+n));if(!s)throw Error('NOT_A_BOOK');
- if(KANA.test(s.summary))s.summary=await chineseEdition(get,n).catch(()=>'')||s.summary;
+ /* 找不同版本时连不上就不记这次的日文简介，下次打开再找 */
+ let lasting=true;
+ if(KANA.test(s.summary))s.summary=await chineseEdition(get,n).catch(()=>{lasting=false;return '';})||s.summary;
  const value={id:n,title:s.title,zh:s.alternate,author:s.author,artist:s.artist,publisher:s.publisher,isbn:s.isbn,year:Number(s.date.slice(0,4))||0,
   summary:s.summary.slice(0,1200),tags:s.tags,cover:s.coverUrl,score:s.score||0,votes:s.votes,comic:s.platform==='漫画'||!!s.artist};
- subjects.delete(n);subjects.set(n,{at:Date.now(),value});while(subjects.size>200)subjects.delete(subjects.keys().next().value);
+ subjects.delete(n);if(lasting)subjects.set(n,{at:Date.now(),value});while(subjects.size>200)subjects.delete(subjects.keys().next().value);
  return value;
 }
 async function chineseEdition(get,n){
