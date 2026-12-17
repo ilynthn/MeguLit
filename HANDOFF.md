@@ -62,7 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 整理内部命名，保留旧设置与鸣谢 | — | t3/internal-naming | 12-17 | 等 CI #2508 |
 | Codex | 作品库合集封面悬停测试等待叠卡过渡结束 | — | t3/collection-cover-transition-test | 12-17 | 等 CI #2506 |
 | Codex | 小说阅读器长章翻页、点读与开书性能排查（web/novel-reader.js） | — | t3/novel-reader-performance | 12-17 | 等 CI #2507 |
-| 魚魚棟 · Claude | 小说漫画下载先选语言版本，小说可选双语并列出各语言下载源，下完自动配对对齐；阅读器在任意两种已有语言间切换和换前后；缺的语言就地去找（接 #2412 #2416，并入 #2417 的详情页查找） | — | t3/multilingual-download-pairing | 12-17 | 在做 |
+| 魚魚棟 · Claude | 小说漫画下载先选语言版本，小说可选双语并列出各语言下载源，下完自动配对对齐；阅读器在任意两种已有语言间切换和换前后；缺的语言就地去找（接 #2412 #2416，并入 #2417 的详情页查找） | — | t3/multilingual-download-pairing | 12-17 | 待合 #2513 |
 | 魚魚棟 · Claude | 首页重做（方向 B 编辑推荐）：保留问候、等级和光晕，加搜索（search-all）、The Seed 推荐和按发行版选源下载、因为你在玩、小说/漫画/VNDB 高分、继续入口；去掉小装饰 | — | t3/home-discovery-design | 12-17 | 等 CI #2503 |
 | 魚魚棟 · Claude | 库主题系统（学 Playnite）：主题注册表、更多菜单和设置里带缩略预览的主题选择，现有新版/旧版整理成「标准」「原创」两个主题，沿用 megulit-library-edition 并兼容旧值 | — | t3/library-theme-system | 12-17 | 等 CI #2500；第三个主题静态稿在做 |
 | 魚魚棟 · Claude | 库里只筛小说/漫画时的视图（小说「翻开的书」、漫画「系列大格」）和小说、漫画详情页头部（清晰封面、章节、页带、这个系列）；读到处摘一段的只读接口；浅色主按钮对比度 | #2511 | t3/novel-manga-library-view | 12-17 | 等 CI |
