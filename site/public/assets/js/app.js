@@ -376,26 +376,11 @@ const releaseVideo = v => { if (!v.getAttribute('src')) return; v.dataset.at = S
 const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); if (phone.matches) releaseVideo(v); else v._rel = setTimeout(() => releaseVideo(v), ms); };
 oneVideoAtATime();
 if (video) {
-  // Ease to a stop as soon as the decorations settle. Leaving the viewport
-  // or returning to the page cancels the slowdown immediately.
-  let slow = 0;
-  const stopEasing = () => {
-    if (!slow) return;
-    clearInterval(slow); slow = 0; video.playbackRate = 1;
-  };
-  const ease = () => {
-    if (video.paused || slow) return;
-    slow = setInterval(() => {
-      const rate = video.playbackRate * .7;
-      if (rate > .1) video.playbackRate = rate;
-      else { video.pause(); stopEasing(); }
-    }, 120);
-  };
+  // Owner 2026-12-17: a visitor who just watches must not see the hero freeze. The video plays whenever it can be
+  // seen (on screen, tab shown and focused, welcome dialog closed); only the decorations rest while nobody moves.
   const syncVideo = () => {
     clearTimeout(video._rel);
     const disabled = reducedMotion.matches || navigator.connection?.saveData;
-    if (!disabled && heroSeen && atRest()) return ease();
-    stopEasing();
     if (disabled) releaseVideo(video);
     else if (!heroSeen) {
       video.pause();
@@ -403,7 +388,6 @@ if (video) {
     } else if (!video.getAttribute('src')) startVideo();
     else video.play().catch(() => {});
   };
-  onRest(syncVideo);
   watchViewport(video, visible => { heroSeen = visible; syncVideo(); floatSound(); });
   reducedMotion.addEventListener('change', syncVideo);
 }

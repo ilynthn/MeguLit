@@ -21,7 +21,7 @@ const BOOKS = [
   { id: 'novel-solo', title: '坊っちゃん', author: '夏目漱石', classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: null, addedAt: NOW - 86400, cover: '', progress: null }
 ];
 
-async function openLibrary(t, { folders = false, local = false } = {}) {
+async function openLibrary(t, { folders = false, local = false, shelfGate = null } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-batch-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -46,7 +46,7 @@ async function openLibrary(t, { folders = false, local = false } = {}) {
     const db = require('../services/store.cjs').openStore(root);
     try { return require('../services/novel/library.cjs').shelf(db, root); } finally { db.close(); }
   };
-  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve(shelf())
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve(shelfGate).then(shelf)
     : request?.action === 'library_open_directory' ? (actions.directories.push(request), Promise.reject(Error('LIBRARY_DIRECTORY_OPEN_FAILED')))
     : request?.action === 'library_set_status' && actions.fail ? Promise.reject(Error('DISK_FULL'))
     : request?.action === 'library_scan' ? Promise.resolve({ added: 0 })
@@ -174,6 +174,30 @@ test('作品库：右键菜单分游戏和书；多选后一起加入收藏夹�
   await edge.evaluate("document.querySelector('#library-results [data-picked-hide]').click();1");
   await until(`${grid}==='game-b,novel-solo'`, '隐藏的两部不在库里了');
   assert.deepEqual(hidden.sort(), ['game-a', 'game-c']);
+});
+
+/* 右键菜单开着时书架才回来：左栏整块重画。菜单要在原来的右键处按新数据重开，键盘停在原来那一项，不在用户眼前消失。
+   CI 机器慢时书架常在右键之后才到，旧代码重画就把菜单关了（#2501 的 CI 暴露） */
+test('作品库：右键菜单开着时书架才回来，重画后菜单还在原处、键盘停在原来那一项', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const gate = Promise.withResolvers();
+  const { edge, until } = await openLibrary(t, { shelfGate: gate.promise });
+  const box = "(()=>{const m=document.querySelector('.lm-menu');return m&&[m.style.left,m.style.top].join()})()";
+  let place;
+  try {
+    await until(`${grid}==='game-a,game-b,game-c'`, '书架还没回来，主区只有三部游戏');
+    await edge.evaluate(`(()=>{${calm}const n=${card('game:game-b')},r=n.getBoundingClientRect();n.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}));return 1;})()`);
+    await until(`${menuItems}==='继续游玩|查看详情|编辑作品|标记状态…|加入收藏夹…|添加到合集|隐藏|从游戏库移除'`, '右键菜单打开');
+    await edge.evaluate("document.querySelector('.lm-menu').dataset.before='1';document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));1");
+    assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'open');
+    place = await edge.evaluate(box);
+  } finally { gate.resolve(); }
+  await until(`${grid}==='game-a,game-b,game-c,novel-solo'`, '书架回来，库重画');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lm-menu').length+':'+!!document.querySelector('.lm-menu[data-before]')"), '1:false', '重画后菜单是按新数据重开的那一个');
+  assert.equal(await edge.evaluate(menuItems), '继续游玩|查看详情|编辑作品|标记状态…|加入收藏夹…|添加到合集|隐藏|从游戏库移除', '重画以后菜单还开着');
+  assert.equal(await edge.evaluate(box), place, '菜单还在原来的右键处');
+  assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'open', '键盘停在的那一项不变');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=\"open\"]').click();1");
+  await until("!document.querySelector('.lm-menu') && !!document.querySelector('#library-results .lm-detail')", '重开的菜单照样能用');
 });
 
 test('作品库：右键分别标记游戏和书，批量失败不丢选择，重试后重载仍显示共同状态；打开目录只传成员键', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {

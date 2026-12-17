@@ -4,8 +4,8 @@
    long as the page stayed open, and the feature switcher drove its progress bar from requestAnimationFrame, so a visitor who
    only sat on a section kept the page drawing at the screen's refresh rate. This test serves site/public to a headless Edge
    (services/cardinal/cdp.cjs, its own temporary profile, every other origin blocked) and checks what a still visitor gets:
-   the hero video comes to a stop, the features section produces no animation frames while its clips play on, and the
-   first pointer movement brings the hero video back. */
+   the decorations rest while the hero video plays on (owner 2026-12-17), the features section produces no animation
+   frames while its clips play on, and the first pointer movement brings the decorations back. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { launch } = require('../services/cardinal/cdp.cjs');
 const root = path.join(__dirname, '..', 'site', 'public');
@@ -50,7 +50,7 @@ async function quiet(page, ms) {
   return { frames: await page.evaluate('window.__frames') - f0, by: await page.evaluate('JSON.stringify(window.__frameBy)'), taskMs: Math.round((await metric() - t0) * 1000) };
 }
 
-test('a still visitor gets a still page: the hero video stops and the features section draws no frames', { timeout: 120000 }, async t => {
+test('a still visitor gets a still page: the decorations rest, the hero video plays on, and the features section draws no frames', { timeout: 120000 }, async t => {
   const server = await serve(), origin = `http://127.0.0.1:${server.address().port}`;
   // a browser that fails to start must not leave the server listening (the runner would hang)
   t.after(() => server.close());
@@ -70,16 +70,13 @@ test('a still visitor gets a still page: the hero video stops and the features s
     const heroPlaying = () => page.evaluate(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused; });
     await page.waitForFunction(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused && v.currentTime > 0; }, undefined, { timeout: 30000 });
 
-    // Nobody touches the page: the hero slows before it holds the last frame.
-    await page.evaluate(() => {
-      const v = document.querySelector('.hero-video');
-      window.__rates = [];
-      v.addEventListener('ratechange', () => window.__rates.push(v.playbackRate));
-    });
-    await page.waitForFunction(() => document.querySelector('.hero-video').paused, undefined, { timeout: 15000 })
-      .catch(() => assert.fail('the hero video still plays 15 s after the page went still'));
+    // Nobody touches the page: the decorations rest, but the hero video keeps playing for a visitor who only watches
+    // (owner 2026-12-17: 「首页进去视频也会被暂停了 就是不动的话」).
+    await page.waitForFunction(() => document.documentElement.classList.contains('decor-rest'), undefined, { timeout: 15000 });
+    const before = await page.evaluate(() => document.querySelector('.hero-video').currentTime);
     const hero = await quiet(page, 3000);
-    assert.equal(await heroPlaying(), false, 'the hero video stays stopped while the visitor is still');
+    assert.equal(await heroPlaying(), true, 'the hero video keeps playing while the visitor is still');
+    assert.ok(await page.evaluate(t => document.querySelector('.hero-video').currentTime > t + 1, before), 'the hero video advances while the page rests');
     assert.ok(hero.frames <= 2, `hero at rest: ${hero.frames} animation frames in 3 s ${hero.by}`);
     assert.ok(hero.taskMs < 150, `hero at rest: ${hero.taskMs} ms of main-thread work in 3 s (95% idle budget)`);
     // View timelines advance only on scroll. A time-based loop can keep the GPU busy even with no JS callbacks.
@@ -87,10 +84,10 @@ test('a still visitor gets a still page: the hero video stops and the features s
       a.playState === 'running' && a.effect.getTiming().iterations === Infinity).map(a => a.animationName));
     assert.deepEqual(await loops(), [], 'no continuous compositor animation while reading');
 
-    // A pointer movement brings it back.
+    // A pointer movement brings the decorations back.
     await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 300 });
     await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 460, y: 330 });
-    await page.waitForFunction(() => !document.querySelector('.hero-video').paused, undefined, { timeout: 3000 });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('decor-rest'), undefined, { timeout: 3000 });
     assert.ok((await loops()).includes('kana-lane'), 'input brings the kana back');
     const focus = await page.evaluate(async () => {
       const player = document.querySelector('iframe.sc-frame');
@@ -99,8 +96,6 @@ test('a still visitor gets a still page: the hero video stops and the features s
       return [document.activeElement === player, document.hasFocus(), !document.querySelector('.hero-video').paused];
     });
     assert.deepEqual(focus, [true, true, true], 'focusing the embedded player keeps the page active');
-    assert.ok(await page.evaluate(() => window.__rates.some(r => r > 0 && r < .5) && document.querySelector('.hero-video').playbackRate === 1),
-      'the video slows down before resting and resumes at normal speed');
 
     // The features section: its clip plays and the progress bar moves, without per-frame script.
     await page.evaluate(() => document.querySelector('.feat').scrollIntoView({ block: 'center', behavior: 'instant' }));
