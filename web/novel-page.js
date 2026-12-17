@@ -18,6 +18,7 @@ import { cardify } from './holo-card.js';
 import { enhanceSelects } from './select-control.js';
 import { lookupHost } from './lookup-host.js';
 import { createUnifiedSearch } from './novel-search.js';
+import { presetShelf } from './novel-presets.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { languageDownload } from './novel-language-download.js';
 import { createDownloadManager } from './novel-download-panel.js';
@@ -240,7 +241,13 @@ export async function mountNovel(main, ctx) {
   const downloadText = downloadLabels(locale);
   const searchHost = document.createElement('section');
   page.insertBefore(searchHost, bodyEl);
-  const openShelfBook = (id, wish) => { readOnOpen = wish ? '' : id; navigateShelf('shelf', id); };
+  let pairedOpening;
+  const openShelfBook = (id, wish, paired = false) => {
+    pairedOpening = paired ? id : '';
+    readOnOpen = wish ? '' : id;
+    navigateShelf('shelf', id);
+  };
+  const presets = presetShelf({ api, esc, toast, locale, downloads, active: () => aliveNow() && !reading });
   const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads, onOpenBook: openShelfBook, openSettings, toast });
   const stopDownloads = downloads.subscribe((state, finished) => {
     syncPending();
@@ -343,6 +350,9 @@ export async function mountNovel(main, ctx) {
   browse.querySelector('[data-nv-browse-list]').innerHTML = hubSources.map(id => `<button type="button" class="nv-browse-item" data-nv-browse-source="${id}">
     <strong>${esc(hubName(id)[0])}</strong><small>${esc(hubName(id)[1])}</small></button>`).join('');
   const browseWanted = () => document.activeElement === search && !search.value.trim() && tab === 'shelf' && !bookId && !reading;
+  browse.querySelector('[data-nv-browse-list]').insertAdjacentHTML('beforeend',
+    `<button type="button" class="nv-browse-item" data-nv-presets><strong>${esc(presets.w.title)}</strong><small>${esc(presets.w.hint)}</small></button>`);
+  browse.querySelector('[data-nv-presets]').onclick = () => { search.blur(); void presets.browse(); };
   const syncBrowse = () => { browse.hidden = !browseWanted(); };
   /* a press inside the list keeps the focus in the search box, so the list does not close under the pointer */
   browse.addEventListener('pointerdown', event => event.preventDefault());
@@ -1196,6 +1206,7 @@ export async function mountNovel(main, ctx) {
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
     const bookActions = detailView.querySelector('.dh-bar [data-dh-actions]');
+    if (book.source === 'local' && (paged(book) || detail.canPair)) presets.bindFind(bookActions, book.id);
     bindBookArchiveButton(bookActions, { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
     /* the archive button is one of the head's same-size capsules */
     bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');
@@ -1531,7 +1542,8 @@ export async function mountNovel(main, ctx) {
     bodyEl.innerHTML = `<div class="nv-hub">
       <div class="nv-hub-chrome">
         <header class="nv-hub-head"><h2>${esc(w.discover)}</h2>
-          <div class="nv-discover-links"><button type="button" class="nv-ghost" data-source-local>${esc(sourceText.local)}</button>
+          <div class="nv-discover-links"><button type="button" class="nv-ghost" data-source-presets>${esc(presets.w.title)}</button>
+            <button type="button" class="nv-ghost" data-source-local>${esc(sourceText.local)}</button>
             ${discoverSettings ? `<button type="button" class="nv-ghost" data-source-settings>${esc(sourceText.settings)}</button>` : ''}</div></header>
         <fieldset class="nv-hub-sources" aria-label="${esc(webText.hub.label)}">${hubSources.map(id => `<label class="nv-hub-source">
           <input type="radio" name="nv-hub-source" value="${id}" ${id === hubSource ? 'checked' : ''}><strong>${esc(name(id)[0])}</strong><span>${esc(name(id)[1])}</span></label>`).join('')}</fieldset>
@@ -1542,6 +1554,7 @@ export async function mountNovel(main, ctx) {
     const form = bodyEl.querySelector('[data-hub-search]');
     form.elements.q.value = hubSource === 'hosted' ? privateQuery : discoverState.query;
     bodyEl.querySelector('[data-source-local]').onclick = () => navigateShelf('local');
+    bodyEl.querySelector('[data-source-presets]').onclick = presets.browse;
     bodyEl.querySelector('[data-source-settings]')?.addEventListener('click', discoverSettings);
     bodyEl.querySelector('.nv-hub-sources').onchange = event => {
       const previous = hubSource;
@@ -2086,12 +2099,14 @@ export async function mountNovel(main, ctx) {
     try {
       const pdf = paged(target);
       const reader = pdf ? openPdfReader : openReader;
+      const pairedSource = pairedOpening === target.id ? 'edition' : '';
+      pairedOpening = null;
       const onOpeningPage = pdf && animateOpening ? waitForPdfPreview() : undefined;
       const opening = reader(hostEl, {
         api, esc, toast, w, locale,
         windowAction: action => invoke('window_action', { action }),
         lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } },
-        id: target.id, title: target.title, cover: target.cover, format: target.format,
+        id: target.id, title: target.title, cover: target.cover, format: target.format, pairedSource,
         chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage, detail: target.detail,
         beginExit, beforeExit, onExit: done, onOpeningPage, openSettings, switchEdition
       });
@@ -2136,6 +2151,7 @@ export async function mountNovel(main, ctx) {
     if (!alive) return;
     alive = false;
     stopNav();
+    presets.close();
     stopShelfEvents();
     stopDownloads();
     unifiedSearch.stop();

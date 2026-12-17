@@ -102,6 +102,23 @@ function titleFromChapters(value, chapters) {
     ? { title: match.title, seriesName: series[1].trim(), seriesVolume: declared.volume } : null;
 }
 
+// TXT / EPUB 都可能装连载或出版物。先识别发行版，再去掉书名中的版本标记。
+function release(book) {
+  if (book.preset?.ncode || book.preset?.source === 'kakuyomu') return 'web';
+  const title = String(book.declaredTitle || book.title || '').normalize('NFKC');
+  if (/web\s*(?:版|novel|[)\]】])|なろう版|网[络路文]版|網[絡路文]版|小説家になろう|カクヨム版/iu.test(title)) return 'web';
+  if (['mojimoon', 'linovelib'].includes(book.preset?.source) || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
+  return '';
+}
+
+function compatibleRelease(a, b) {
+  const left = release(a), right = release(b);
+  if (!left || !right) return true;
+  if (left !== right || a.preset?.first !== b.preset?.first) return false;
+  if (a.preset?.ncode && b.preset?.ncode) return a.preset.ncode === b.preset.ncode;
+  return !((a.preset?.ncode || b.preset?.ncode) && [a, b].some(book => book.preset?.source === 'kakuyomu'));
+}
+
 function descriptor(book) {
   const title = label(book.title);
   title.seriesName ||= book.seriesName || '';
@@ -110,7 +127,7 @@ function descriptor(book) {
   const lang = languageOf(book);
   const names = [title.key, ...aliases(book, title)];
   const translatedNames = (lang === 'ja' || lang === 'zh') ? names.map(simplifiedKey) : [];
-  return { title, lang, subjectId: book.subjectId, position: book.series?.position,
+  return { title, book, lang, subjectId: book.subjectId, position: book.series?.position,
     isbns: identifiers(book.isbn), sourceIsbn: isbnOf(book.sourceIsbn),
     author: authorKey(book.author), names, translatedNames };
 }
@@ -174,7 +191,8 @@ function groups(books, preferences = new Map()) {
     const keys = new Set([...identity.names, ...identity.translatedNames.map(name => '@' + name),
       ...[...identity.isbns, identity.sourceIsbn].filter(Boolean).map(isbn => '#' + isbn)].filter(Boolean));
     const candidates = new Set([...keys].flatMap(value => [...(index.get(value) || [])]));
-    const matches = [...candidates].filter(group => group.entries.every(entry => sameEdition(identity, entry.identity)));
+    const matches = [...candidates].filter(group => group.entries.every(entry =>
+      compatibleRelease(book, entry.book) && sameEdition(identity, entry.identity)));
     const group = matches.length === 1 ? matches[0] : { entries: [] };
     if (!group.entries.length) output.push(group);
     group.entries.push({ book, identity });
@@ -228,4 +246,4 @@ function attachEditionAliases(books) {
   return books.map(book => mapped.get(book.id) || book);
 }
 
-module.exports = { LANGUAGES, groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair };
+module.exports = { LANGUAGES, groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair, release, compatibleRelease };

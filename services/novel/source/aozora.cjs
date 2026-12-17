@@ -42,4 +42,4 @@ async function decode(raw) {
   const text = await zip.readMember(bytes, files[0], 12 * 1024 ** 2);
   return new TextDecoder('shift_jis').decode(text);
 }
-module.exports = { config, parse, decode };
+module.exports = { config, parse, decode, fields };

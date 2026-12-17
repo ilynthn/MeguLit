@@ -1,0 +1,19 @@
+[
+  { "id": "linovelib", "name": "哔哩轻小说", "kind": "novel", "language": "zh", "api": "https://www.linovelib.com/", "format": "epub" },
+  { "id": "archive", "name": "Internet Archive", "kind": "novel", "languages": ["ja", "zh"], "api": "https://archive.org/", "format": "epub" },
+  { "id": "kakuyomu", "name": "カクヨム", "kind": "novel", "language": "ja", "api": "https://kakuyomu.jp" },
+  { "id": "mojimoon", "name": "Mojimoon EPUB", "kind": "novel", "language": "zh", "api": "https://wenku.mojimoon.top/", "files": "https://github.com/mojimoon/wenku8-epub/releases/download/", "redirect": "release-assets.githubusercontent.com", "format": "epub" },
+  { "id": "haodoo", "name": "好讀", "kind": "novel", "language": "zh", "api": "https://www.haodoo.net/", "sections": ["fiction", "mystery", "scifi", "100", "romance", "martial", "history", "wisdom"], "format": "epub" },
+  { "id": "aozora", "name": "青空文庫", "kind": "novel", "language": "ja", "classic": true },
+  { "id": "wikisource", "name": "Wikisource", "kind": "novel", "language": "zh", "api": "https://zh.wikisource.org/w/api.php", "category": "原文是日語的作品", "classic": true },
+  { "id": "gutenberg", "name": "Project Gutenberg", "kind": "novel", "languages": ["ja", "zh"], "api": "https://www.gutenberg.org/cache/epub/", "classic": true, "format": "epub" },
+  { "id": "syosetu", "name": "小説家になろう", "kind": "novel", "language": "ja" },
+  { "id": "novelia", "name": "Novelia", "kind": "novel", "language": "zh", "api": "https://n.novelia.cc/api/novel/syosetu/", "machine": true },
+  { "id": "mangadex", "name": "MangaDex", "kind": "comic", "languages": ["ja", "zh"], "api": "https://api.mangadex.org", "images": "mangadex.network" },
+  { "id": "rawkuma", "name": "Rawkuma", "kind": "comic", "language": "ja", "api": "https://rawkuma.net/", "images": "cdn.rawkuma.com", "rendered": true },
+  { "id": "mangacopy", "name": "拷贝漫画", "kind": "comic", "language": "zh", "api": "https://www.mangacopy.com/", "images": "mangafunb.fun", "rendered": true },
+  { "id": "baozimh", "name": "包子漫画", "kind": "comic", "language": "zh", "api": "https://www.baozimh.com/", "reader": "https://www.twmanga.com/", "images": "bzcdn.net", "rendered": true },
+  { "id": "twi4", "name": "ツイ４", "kind": "comic", "language": "ja", "api": "https://sai-zen-sen.jp/comics/twi4/" },
+  { "id": "bestdori", "name": "Bestdori!", "kind": "comic", "languages": ["ja", "zh"], "api": "https://bestdori.com" },
+  { "id": "pepper", "name": "Pepper&Carrot", "kind": "comic", "languages": ["ja", "zh"], "api": "https://www.peppercarrot.com" }
+]

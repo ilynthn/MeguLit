@@ -167,7 +167,7 @@ function setOnlineInfo(db, root, id, online, bytes, provider = 'bangumi') {
 
 /* ---------------- 导入 ---------------- */
 
-async function parseFile(file, bytes) {
+async function parseFile(file, bytes, serialChapters) {
   const ext = path.extname(file).toLowerCase();
   if (ext === '.pdf') {
     if (!/%PDF-[12]\.\d/.test(bytes.subarray(0, 1024).toString('latin1')) ||
@@ -204,11 +204,12 @@ async function parseFile(file, bytes) {
   }
   if (!TEXT_EXT.has(ext)) throw Error('NOVEL_UNSUPPORTED');
   const { text, encoding } = txt.decode(bytes);
-  if (aozoraText.detect(text)) {
+  if (!serialChapters && aozoraText.detect(text)) {
     const book = aozoraText.parse(text, path.basename(file, ext));
     return { title: book.title, isbn: '', author: book.author, intro: '', language: 'ja', cover: null, encoding, chapters: book.chapters };
   }
-  const chapters = txt.splitChapters(text);
+  // 连载已有原站目录，带引号或较长的话名不应再由本地 TXT 启发式切章。
+  const chapters = serialChapters || txt.splitChapters(text);
   const front = txt.frontMatter(text);
   return {
     title: front.title || path.basename(file, ext),
@@ -309,7 +310,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
         content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
+      JSON.stringify({ ext, ...pictureMeta, ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '', preset: book.preset }),
       restore ? id : null
     );
     if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
@@ -479,11 +480,18 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
         catch (error) { storage.discard(sourcePath); throw error; }
         return { ...row, localPath: sourcePath };
       };
+      // 预置文本在复用同哈希旧书、恢复丢失文件或写入书架之前统一检查。
+      const validate = publicText?.preset && (ext === '.epub' || ext === '.txt');
+      const verified = validate ? await parseFile(target, bytes, publicText.chapters) : null;
+      if (verified) require('./source/preset-quality.cjs').checkText(verified.chapters, publicText.language, publicText.preset.source);
       const duplicate = existing();
       if (duplicate) { result.skipped.push({ path: target, ...duplicate, reason: 'DUPLICATE' }); continue; }
       onProgress?.('parse');
-      const book = await parseFile(target, bytes);
-      if (publicText && ext === '.txt') Object.assign(book, { title: publicText.title, author: publicText.author, language: 'ja' });
+      const book = verified || await parseFile(target, bytes, publicText?.chapters);
+      if (publicText && ['.txt', '.cbz', '.epub'].includes(ext)) Object.assign(book, {
+        title: publicText.title, author: publicText.author || book.author || '', language: publicText.language || 'ja',
+        aliases: [...new Set([...(book.aliases || []), ...(publicText.aliases || [])])], preset: publicText.preset,
+      });
       if (downloadDirectory || hosted) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
       if (wish && !result.imported.length) {
         book.author ||= wish.author;
@@ -576,7 +584,7 @@ function editionRecords(db, root, rows, classes) {
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages, publicationYear: year,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
-      source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series,
+      source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series, preset: meta?.preset,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });
 }
