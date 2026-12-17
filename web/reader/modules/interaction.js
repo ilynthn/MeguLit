@@ -210,9 +210,11 @@
     the same number again too); a report the service call failed for is asked again at once. The text still shows only on a reply. */
  let sentRegions=null,retryFrames=1,retryFrame=0;
  const unconfirmed=()=>{for(const wait of regionWaiters)if(wait.first)return true;return false;};
+ // A waiter keeps the first number that covered it: the reply to any report since then covers it too (#2549 review: renumbering
+ // it on every report of a page that changes faster than the bridge answers turned every reply into an old one). sendRegions
+ // drops that number only when a report no longer covers the waiter, and the failure below when that very report failed.
  function askAgain(){
   if(!sentRegions)return;const message={...sentRegions};delete message.seq;
-  for(const wait of regionWaiters)wait.first=0;
   sendRegions(message);
  }
  // bootstrap.js: the service call for a report failed. Its waiters wait again; the next frame sends the regions again, then every

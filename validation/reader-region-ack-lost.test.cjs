@@ -62,6 +62,22 @@ async function scenarios(page) {
     });
     // the reports of that moment never reached the bridge (the service call failed), and nothing else happens on the page
     await run('report not delivered', {fail:Infinity}, async () => {});
+    // #2549 review: nothing is lost, but the bridge answers 15 frames late (a region it applies on its next tick) while something
+    // else on the page changes every frame. Every change reports again; the reply to an earlier report still covers the line.
+    {
+      const busy = document.createElement('div'), sentence = document.createElement('div');
+      busy.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px';
+      sentence.className = 'sentence-text';
+      sentence.style.cssText = `position:fixed;left:160px;top:${top}px;font-size:30px`;
+      sentence.innerHTML = '<span class="char-token">字</span><span class="char-token">形</span>';
+      document.body.append(busy, sentence);
+      const nodes = [...sentence.querySelectorAll('.char-token')];
+      bridge.lag = 15;
+      type.reveal(sentence, nodes, {instant:true});
+      for (let i = 0; i < 90; i++) { busy.style.opacity = String(i % 2 ? .5 : .6); await frames(1); }
+      out.busy = nodes.every(n => getComputedStyle(n).opacity === '1');
+      bridge.lag = 0; busy.remove(); sentence.remove();
+    }
     return out;
   });
 }
@@ -78,7 +94,8 @@ test('a lost region confirmation never keeps the reader from showing text', {ski
       let handler;
       // The bridge stand-in: a numbered report is applied and answered (regionShown) a moment later. While drop is set its answers
       // are lost on the way; while fail is set the service call of a numbered report fails (services/reader.cjs never sees it).
-      const bridge = window.__bridge = {drop:0, fail:0};
+      // While lag is set it answers that many frames late.
+      const bridge = window.__bridge = {drop:0, fail:0, lag:0};
       window.__TAURI_INTERNALS__ = {
         transformCallback(fn) { handler = fn; return 1; },
         async invoke(cmd, args) {
@@ -91,7 +108,7 @@ test('a lost region confirmation never keeps the reader from showing text', {ski
               const m = request.message;
               if (m?.type === 'galHitRegions') {
                 if (m.seq && bridge.fail > 0) { bridge.fail--; throw new Error('SERVICE_DISCONNECTED'); }
-                if (m.seq) { if (bridge.drop > 0) bridge.drop--; else setTimeout(() => window.readerEvent({type:'regionShown', seq:m.seq}), 20); }
+                if (m.seq) { if (bridge.drop > 0) bridge.drop--; else if (bridge.lag) { let n = bridge.lag; const step = () => --n > 0 ? requestAnimationFrame(step) : window.readerEvent({type:'regionShown', seq:m.seq}); requestAnimationFrame(step); } else setTimeout(() => window.readerEvent({type:'regionShown', seq:m.seq}), 20); }
               }
               return {replies:[]};
             }
@@ -101,7 +118,7 @@ test('a lost region confirmation never keeps the reader from showing text', {ski
       };
     });
     await openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
-    const result = await scenarios(page);
+    const {busy, ...result} = await scenarios(page);
     await page.close();
     for (const [name, r] of Object.entries(result)) assert.equal(r.held, true, `${name}: the line waits while its region is unconfirmed: ${JSON.stringify(r)}`);
     assert.deepEqual(Object.fromEntries(Object.entries(result).map(([name, r]) => [name, r.shown])), {
@@ -110,5 +127,6 @@ test('a lost region confirmation never keeps the reader from showing text', {ski
       'lost reply, next line same geometry':true,
       'report not delivered':true,
     }, 'the line shows once its region is asked for again and confirmed');
+    assert.equal(busy, true, 'late replies while the page keeps changing: the line shows once the reply to a report covering it comes');
   } finally { await browser.close(); }
 });
