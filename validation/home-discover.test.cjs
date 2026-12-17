@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-17 首页（web/home-discover.js），照游戏平台商店首页做，内容来自 home_feed（VNDB、Bangumi）。在无头 Edge 里打开真实 web/ 界面，
    库里两部游戏，最近玩的是「最近玩的那部」，还有五部玩得更近但已经不在了的；联网的回答都是假的，不联网。看用户看得到的：
-   顶上只有导航和搜索框（问候、等级和继续玩那一行 2026-12-17 删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占首屏内容区约四分之三；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
+   牌桌上方只有一个搜索胶囊（问候、等级和继续玩那一行，还有板块导航的横栏，2026-12-17 都删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占首屏内容区约四分之三；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版图都是牌（首屏、已适配、类型、今天的一句、小说漫画）；
    下半部分（2026-12-17 v7）：最近七天的阅读一行；已适配的游戏确认过的在前、只用安全封面；新作与热门两列，按钮在行里；今天的一句是收藏的句子（带出处）；类型大横幅点下面的牌换过去；
    在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
@@ -87,12 +87,12 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    drawer:(c=>{const r=c.getBoundingClientRect(),x=c.querySelector('.hc-text'),t=x.getBoundingClientRect();return {inside:t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1&&t.bottom<=r.bottom+1,opacity:getComputedStyle(x).opacity,full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww'))};})(q('.hc-card.is-info')),share:Math.round(q('.hc-card.is-info').offsetWidth/q('.hc-table').clientWidth*100)/100,thumbs:document.querySelectorAll('.hc-card.is-info .hc-thumb').length,
    main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
    portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pc,.hd-q-card,.hc-card')?'card':'elsewhere'),
-   heads:all('.hd h2'),tabs:all('.hd-tab'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
+   heads:all('.hd h2'),tabs:all('.hd-lists [data-tab]'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
    books:all('.hd-pair .hd-book b'),spaced,study:txt('.hd-study:not([hidden]) span'),adapted:all('.hd-adapted .hd-pc b'),
    quote:q('.hd-quote:not([hidden]) .hd-q')&&[q('.hd-q').dataset.detail,q('.hd-q-ja').dataset.exr,txt('.hd-q-tr'),txt('.hd-q-src')],spotTitle:txt('.hd-spot-title'),spotRow:all('.hd-genres .hd-row .hd-pc b'),
    rowButton:q('.hd-item[data-card="v3"] .dh-primary')?.textContent};})()`);
  assert.equal(page.placeholder,'搜游戏、小说、漫画');
- assert.deepEqual(page.top,['hd-bar'],'顶上只有导航和搜索那一条');
+ assert.deepEqual(page.top,['hd-search'],'牌桌上方只有搜索胶囊，没有板块导航的横栏');
  assert.equal(page.greeting,false,'没有问候、等级和继续玩');
  assert.deepEqual(page.ground,['rgba(0, 0, 0, 0)','none'],'.hd 不画底色，右边滚动条槽不露缝，背景压暗只听设置');
  assert.deepEqual(page.cards,['うみねこのなく頃に','ひぐらしのなく頃に','在库里的那部'],'推荐和热门合成一手牌，同一部不发两张');
@@ -116,7 +116,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
  assert.ok(page.portrait.length>=20&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
- assert.deepEqual(page.heads,['已适配的游戏','今天的一句','因为你玩过 '+lastTitle,'按类型浏览','小说','漫画']);
+ assert.deepEqual(page.heads,['已适配的游戏','新作与热门','今天的一句','因为你玩过 '+lastTitle,'按类型浏览','热门日文轻小说','热门日文漫画']);
  assert.equal(page.study,'最近七天读了 1 小时 2 分钟、1.2 万字，查了 3 次词，记下 2 个新词','最近七天的阅读一行，七天前的不算');
  assert.deepEqual(page.adapted,['種 v92','種 v94','種 v95','種 v91','種 v96'],'已适配的游戏：确认过的在前，成人封面的不放');
  assert.deepEqual(page.quote,[ids[0],'また明日。','明天见。','库里的另一部'],'今天的一句：收藏的句子带译文和出处，点了去那部（出处不在了的不挑）');
