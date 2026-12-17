@@ -35,7 +35,11 @@ module.exports={rubySize,typewriter};
    indent/bracket opens one, other lines are wraps of the one before. A paragraph still being typed (no closing mark) is
    held until the stream has been quiet for holdMs; the same paragraph again is not delivered twice. */
 const OPEN=/^[　「『（(【〈《“"]/u,DONE=/[。！？!?」』）)…―─〜~♪】>”"．.]$/u;
-function paragraphs(text){const out=[];for(const raw of String(text||'').split('\n')){const l=raw.replace(/\s+$/,'');if(!l.trim())continue;if(!out.length||OPEN.test(l))out.push(l);else out[out.length-1]+=l.replace(/^\s+/,'');}return out;}
+/* 薄桜鬼異聞 (Switch, 2026-12-18): a quote that wraps indents its next line by one space under the bracket,
+   「……あんたを届けられるのはここまでだ。\n　どうか神のご加護があらんことを」. That indent is a wrap of the open quote, not a new
+   paragraph: while the paragraph's 「 or 『 is unclosed, an indented line joins it (the first half of the quote was lost). */
+const unclosed=p=>(p.match(/「/g)||[]).length>(p.match(/」/g)||[]).length||(p.match(/『/g)||[]).length>(p.match(/』/g)||[]).length;
+function paragraphs(text){const out=[];for(const raw of String(text||'').split('\n')){const l=raw.replace(/\s+$/,'');if(!l.trim())continue;const prev=out[out.length-1];if(!out.length||(OPEN.test(l)&&!(/^\s/.test(l)&&unclosed(prev))))out.push(l);else out[out.length-1]+=l.replace(/^\s+/,'');}return out;}
 /* #468 (ひぐらしのなく頃に解: 「どうせ引き裂かれるなら、」 then 「身を引き裂かされる方が…」 0.3 s later, one setter call each, no typewriter):
    a held paragraph is a typewriter state only while the next call grows it. A call that does not grow it means the held
    text was complete: it is delivered at once, never dropped (the half sentence used to be lost, the reader's line no longer
