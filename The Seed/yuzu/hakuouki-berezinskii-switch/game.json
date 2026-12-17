@@ -7,7 +7,8 @@
  "mode": "hide",
  "settings": {
   "source": {
-   "emulatorGuestWrite": true
+   "emulatorGuestWrite": true,
+   "inlineColors": true
   },
   "draw": {
    "yuzuGuestMethods": ["01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1/center"],

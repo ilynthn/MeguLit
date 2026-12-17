@@ -1327,6 +1327,11 @@ class HookNative{
   // The game's own ruby readings ride after the line as \x1d base \x1c reading pairs (ISLAND hook): split them off
   // before anything else sees the text, and attach them when this line is delivered (user, 2026-11-03).
   const extracted=require('./source-ruby.cjs').extractSourceRuby(m.text);let ruby=extracted.ruby;m={...m,text:this.stripHookAnnotations(extracted.text)};
+  /* 2026-12-18 薄桜鬼異聞 ベレジンスキーの魔女: a Unity game on a Switch emulator (:JIT:YUZU) colours words with TextMeshPro <color=#…>;
+     a title whose diff turns on source.inlineColors keeps them as the reader's colours (the yuzu default strips them as before) */
+  if(code.endsWith(':JIT:YUZU')&&this.profile?.source?.inlineColors===true&&!m.colorSource&&typeof m.text==='string'&&/<(?:colou?r\b|#)/i.test(m.text)){
+   const colors=require('./rich-text.cjs').richTextColors(m.text);if(colors.spans.length)m={...m,colorSource:colors};
+  }
   if(typeof m.text==='string'&&!m.text.trim()&&extracted.text?.trim())return;
   if(this.pageRedraw(this.pageState,m.text)){this.trace('krkr page: hook redraw with the drawn line at its end, skipped chars='+m.text.length);return;}
   /* #1267 live 2026-11-27 (ファタモルガーナの館（海市蜃楼之馆）, first choice: when the hook picked the choice stream, the reader's line became

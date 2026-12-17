@@ -12,9 +12,9 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const CALLS=[["t","私は願っている"],["t","彼らの身体に流れる\n呪わしくも愛しい血の一雫が"],["t","道半ばに倒れてしまう人の\n願い叶わず敗れてしまう人の"],["t","遠い遠い――どこかの誰かの"],["t","小さな救いになりますように、と――"],["n","サラ"],["t","「…………」"],["n","御者"],["t","「……あんたを届けられるのはここまでだ。\n　どうか神のご加護があらんことを」"],["n","サラ"],["t","「ええ……ありがとうございました。\n　あなたにも神のご加護があらんことを」"],["t","去っていく馬車を見送りながら、\n懐の<color=#db6464>ロザリオ</color>を握り締める。"],["n","サラ"],["t","「天にまします、我らの主よ」"],["n","サラ"],["t","「どうか我が身を――いいえ、\n　<color=#db6464>ヴィスニュル</color>の皆をお守りください」"],["t","母が遺してくれた唯一の形見から、\nなけなしの勇気を絞り出すと――。"],["t","私は目の前の深い森の中に、\nゆっくりと足を踏み入れていく。"],["n","サラ"],["t","「ここが、<color=#db6464>ベレジンスキー辺境伯領</color>……」"],["t","<color=#db6464>帝国</color>の西部に位置している、\nベレジンスキー<color=#db6464>辺境伯</color>領。"],["t","ほとんどが平地であるこの領の中央には、\n昼でもなお光を通さないような深い森がある。"],["t","その森の奥にあると言われているのが\n領を治める<color=#db6464>領主</color>様が住むという\n――<color=#db6464>プルガトリウムの館</color>。"],["t","闇の中に佇む<r=そうごん>荘厳</r>な館は、\nどこかの国の宮殿と言われても\n違和感がないほど<r=ごうしゃ>豪奢</r>な造り。"]];
 const CODE='HQX1@81ECEC40:JIT:YUZU',TITLE='01007FF023A0E000';
 
-function replay(){
+function replay(input={}){
  let clock=1000;const out=[];const h=Object.create(HookNative.prototype);
- Object.assign(h,{profile:P.profileFor({exe:'eden.exe',engine:'yuzu'}),preferences:{},state:{hookSequence:0},now:()=>clock,trace(){},
+ Object.assign(h,{profile:P.profileFor({exe:'eden.exe',engine:'yuzu',...input}),preferences:{},state:{hookSequence:0},now:()=>clock,trace(){},
   clearChoices(){},emit(){},palFlush(){},artCandidate(){},textEffectsFrame(){},recoverPageAside(){return false;},requestChoices(){},
   notify(p){h.state={...h.state,...p};out.push(p);}});
  /* the name box is drawn in the same frame as the text box, just before it; the player reads each line for a few seconds */
@@ -23,7 +23,7 @@ function replay(){
   if(box==='n')h.auxText({sourceName:TITLE,sourceCode:CODE,role:0,text});
   else h.source({text,sourceCode:CODE,sourceName:TITLE});
  });
- return out.filter(p=>typeof p.hookSource==='string').map(p=>({text:p.hookSource,speaker:p.hookSpeaker||'',ruby:p.hookSourceRuby||[]}));
+ return out.filter(p=>typeof p.hookSource==='string').map(p=>({text:p.hookSource,speaker:p.hookSpeaker||'',ruby:p.hookSourceRuby||[],colors:p.hookSourceColors||[]}));
 }
 
 test('薄桜鬼異聞：每句台词按游戏原文进阅读层，字典词的颜色标签去掉，<r=读音>汉字</r> 成为注音而不是正文',()=>{
@@ -34,6 +34,23 @@ test('薄桜鬼異聞：每句台词按游戏原文进阅读层，字典词的�
  assert.ok(!lines.some(l=>/[<>]/.test(l.text)),'no markup reaches the reader');
  assert.deepEqual(lines.at(-1).ruby,[['荘厳','そうごん'],['豪奢','ごうしゃ']],'the game\'s own readings, without the = of the markup');
  assert.ok(lines.slice(0,-1).every(l=>!l.ruby.length));
+});
+
+test('薄桜鬼異聞：字典词的红字（<color=#db6464>）作为阅读层颜色带到原句的同一个词上，内嵌和遮盖都用这一份；别的 Switch 游戏不取颜色',()=>{
+ /* live 2026-12-18 (Eden, hidden desktop): the hook's string for this line was exactly the CALLS entry, the red word in TextMeshPro <color> */
+ const lines=replay({title:'薄桜鬼異聞 ベレジンスキーの魔女'}),colored=lines.filter(l=>l.colors.length);
+ const words=l=>l.colors.map(c=>[l.text.slice(c.start,c.end),c.color]);
+ const rosary=lines.find(l=>l.text==='去っていく馬車を見送りながら、\n懐のロザリオを握り締める。');
+ assert.ok(rosary,'the line reaches the reader without markup');
+ assert.deepEqual(words(rosary),[['ロザリオ','#db6464']],'ロザリオ is red, nothing else on the line is');
+ const tagged=CALLS.filter(c=>c[0]==='t'&&/<color=/.test(c[1])).length;
+ assert.equal(colored.length,tagged,'every line the game colours, and only those, carries colours');
+ for(const l of colored)for(const [word,color] of words(l))assert.ok(word&&color==='#db6464'&&!/[<>]/.test(word),JSON.stringify(l.text));
+ assert.ok(lines.filter(l=>!l.colors.length).every(l=>!CALLS.some(c=>c[1].includes('<color=')&&c[1].replace(/<[^>]*>/g,'')===l.text)));
+ /* the kernel default and other Switch titles keep the plain line (source.inlineColors is this title's own diff) */
+ assert.ok(replay().every(l=>!l.colors.length),'without the diff no colours');
+ assert.equal(P.get(P.profileFor({exe:'eden.exe',engine:'yuzu'}),'source.inlineColors'),false);
+ assert.equal(P.get(P.profileFor({exe:'eden.exe',engine:'yuzu',title:'薄桜鬼異聞 ベレジンスキーの魔女'}),'source.inlineColors'),true);
 });
 
 test('薄桜鬼異聞：名字框是单独的流，第二次出现起成为说话人，旁白不带名字',()=>{
