@@ -40,6 +40,12 @@ function speakerName(raw){const n=String(raw||'').replace(/[\x00-\x1f]/g,'').rep
 /* side-stream text waits this long for the dialogue line of the same moment before it may be art text */const AUX_ART_DELAY_MS=120;/* a name-like side-stream text this soon after a quoted line without a speaker is that line's name (noteAuxName) */const AUX_NAME_LATE_MS=400;/* a side-stream line from further back than this many lines, with no line for this long after it, is a screen of past lines (pastScreenAux) */const PAST_LINE_AGE=30,PAST_SCREEN_MS=800;
 /* a line of this many characters (no white space) is a sentence for the glued-LOG rule below; 「うん」 / 「はい」 are not */const GLUED_SENTENCE=6;
 /* OCR read lines (2026-11-19): a read group waits this long for the rest of the screen's groups; this many groups at once is a menu or settings page; a hook line this recent is current; the same text again within this long is the same screen */
+/* Win32 5 that is not an elevated game: the reader's card and the Alt+T text say so (core/hook-native.cjs retry) */
+const HOOK_BLOCKED_NOTICE={
+ zh:'MeguLit 被拒绝访问游戏，可能是安全软件拦截了。在安全软件里允许 MeguLit 后会自动接上，不用重开游戏',
+ en:'MeguLit was denied access to the game, possibly by security software. Allow MeguLit there and it connects on its own; no need to restart the game.',
+ ja:'MeguLit がゲームへのアクセスを拒否されました。セキュリティソフトにブロックされている可能性があります。セキュリティソフトで MeguLit を許可すると自動で接続します。ゲームの再起動は不要です',
+};
 const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
@@ -271,9 +277,9 @@ class HookNative{
   if(previous?.pid!==this.target?.pid||previous?.started!==this.target?.started){
    this.resetSourceSession();this.finishStreamProbe('');
    if(this.state.hookRecovering)this.notify({hookRecovering:false,hookSource:null});
-   this.gaveUp=null;this.retryAt=0;this.attempt=0;
-   if(this.state.hookGaveUp||this.state.hookPermissionNotice){
-    this.notify({hookPermissionNotice:null,hookGaveUp:false,hookReselectState:''});
+   this.gaveUp=null;this.retryAt=0;this.attempt=0;this.deniedAttempt=0;
+   if(this.state.hookGaveUp||this.state.hookPermissionNotice||this.state.hookBlockedNotice){
+    this.notify({hookPermissionNotice:null,hookBlockedNotice:null,hookGaveUp:false,hookReselectState:''});
    }
   }
   if(this.ownerTestGrant&&(!this.target||!require('./owner-tests.cjs').bind(this.ownerTestGrant,{pid:this.target.pid,birth:this.target.started})))require('./owner-tests.cjs').revoke(this.ownerTestGrant);if(this.profile&&this.gamePid()!==(this.drawPid||0)){this.drawPid=this.gamePid();try{this.drawSync();}catch{}}/* a profile that came before the game's pid writes its control file now */
@@ -344,21 +350,33 @@ class HookNative{
   if(page){page.recent=[];page.display='';this.pageText=page;}
   this.lastSourceStream='';this.captureBurst?.(false);
  }
- retry(message,code){
+ retry(message,code,access={}){
   // The web session outlives the failed bridge. Never leave its current page blank during backoff.
   if(this.enabled)this.send({type:'disable',reason:'bridge-disconnected'});
   this.verified=false;this.enabled=false;
   this.retireLine();
   const disconnected={hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookThreads:[],
    hookSource:null,hookSourcePreview:false,hookSourceOrigin:'',hookSpeaker:'',hookScriptId:'',hookChoices:null,hookPlacedChoices:false};
-  if(code===5&&this.target?.pid===this.pid&&this.target.started===this.started){
+  /* 2026-12-18 (player, 魔法少女ノ魔女裁判: security software held the injection back; the game was never elevated). Access denied (Win32 5)
+     is only taken for an elevated game when the bridge saw the game's token elevated and its own not: that cannot change while this game
+     runs, so reconnecting stops and the administrator card shows. Any other denial (security software, or elevation that could not be
+     read) is not called administrator: the usual reconnect backoff goes on without counting towards giving up (nothing reached the
+     game), so a bridge attaches by itself once the security software lets MeguLit in. */
+  const denied=code===5&&this.target?.pid===this.pid&&this.target.started===this.started;
+  if(denied&&!(access.gameElevated===true&&access.bridgeElevated!==true)){
+   this.deniedAttempt=(this.deniedAttempt||0)+1;this.retryAt=this.now()+Math.min(30000,1000*2**Math.min(this.deniedAttempt-1,5));
+   this.trace('hook access denied, game elevated='+String(access.gameElevated??'unknown')+'; reconnecting ('+message+')');
+   this.notify({...disconnected,hookRecovering:true,hookGaveUp:false,hookReselectState:'accessBlocked',hookBlockedNotice:HOOK_BLOCKED_NOTICE,hookMessage:HOOK_BLOCKED_NOTICE.zh});
+   return;
+  }
+  if(denied){
    const hookPermissionNotice={
     zh:'游戏可能以管理员权限运行，MeguLit 读不到文字。常见原因是 Steam 设置了「以管理员身份运行」。请取消后完全退出 Steam，再重开 Steam 和游戏。也可以右键 MeguLit → 属性 → 兼容性，勾选「以管理员身份运行此程序」',
     en:'MeguLit cannot read the game’s text. A common cause is Steam running the game as administrator. Turn off “Run as administrator” for Steam, fully exit and restart Steam, then reopen the game. Or right-click MeguLit → Properties → Compatibility and check “Run this program as an administrator.”',
     ja:'MeguLit がゲームのテキストを読み取れません。よくある原因は、Steam がゲームを管理者権限で起動したことです。Steam の「管理者として実行」を解除し、Steam を完全に終了してから Steam とゲームを再起動してください。または MeguLit を右クリックし、「プロパティ」→「互換性」で「管理者としてこのプログラムを実行する」にチェックを入れてください',
    };
    this.retryAt=Infinity;this.streamProbe=null;
-   this.notify({...disconnected,hookRecovering:false,hookGaveUp:true,hookReselectState:'permissionDenied',hookPermissionNotice,hookMessage:hookPermissionNotice.zh});
+   this.notify({...disconnected,hookRecovering:false,hookGaveUp:true,hookReselectState:'permissionDenied',hookPermissionNotice,hookBlockedNotice:null,hookMessage:hookPermissionNotice.zh});
    return;
   }
   this.retryAt=this.now()+Math.min(30000,1000*2**Math.min(this.attempt++,5));
@@ -381,8 +399,8 @@ class HookNative{
   const root=this.layout.hook,required=['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'],missing=required.filter(n=>!fs.existsSync(path.join(root,n)));if(missing.length||!fs.existsSync(path.join(this.folder,'HookBridge.exe'))){require('./yui-journal.cjs').mark('hook-components-missing');this.retryAt=this.now()+30000;this.notify({hookMessage:'Hook 组件缺失：'+missing.join('、'),hookAvailable:false});return;}
   this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;}this.pid=pid;this.started=started;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.windowState?.bound===true&&this.windowState?.coverEnabled!==false;this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial,child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});child.stdin.on('error',()=>{});if(this.enabled)this.send({type:'enable'});
   if(this.readerWheelMode)this.send({type:'wheelHold',mode:this.readerWheelMode});
-  let bridgeError='',bridgeErrorCode=null;
-  const failed=()=>{if(serial!==this.serial)return;if(this.guestPage)require('./yuzu-placement.cjs').reset(this);if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}if(this.naninovelOptions)this.clearChoices('choice bridge closed');this.process=null;++this.serial;/* Yui: the bridge stopped on its own while the game still runs (a stop asked by core changes the serial first; a game that exited takes its bridge with it) */try{process.kill(pid,0);require('./yui-journal.cjs').mark('game-hook-stopped');}catch{}this.retry(bridgeError||'Hook 连接停止',bridgeErrorCode);};
+  let bridgeError='',bridgeErrorCode=null,bridgeAccess={};
+  const failed=()=>{if(serial!==this.serial)return;if(this.guestPage)require('./yuzu-placement.cjs').reset(this);if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}if(this.naninovelOptions)this.clearChoices('choice bridge closed');this.process=null;++this.serial;/* Yui: the bridge stopped on its own while the game still runs (a stop asked by core changes the serial first; a game that exited takes its bridge with it) */try{process.kill(pid,0);require('./yui-journal.cjs').mark('game-hook-stopped');}catch{}this.retry(bridgeError||'Hook 连接停止',bridgeErrorCode,bridgeAccess);};
   child.on('error',failed);
   // The final hookError can still be in stdout when the child emits exit.
   child.on('close',failed);
@@ -511,7 +529,7 @@ class HookNative{
    const rank=t=>(t&&t.selected===true?2:0)+(t&&t.embeddable===true?1:0);this.notify({hookAvailable:true,hookThreads:m.hookThreads.slice().sort((a,b)=>rank(b)-rank(a)).slice(0,100).filter(t=>typeof t.id==='string'&&t.id.length<100).map(t=>({id:t.id,name:String(t.name||'').slice(0,100),code:String(t.code||'').slice(0,1000),sample:String(t.sample||'').slice(0,110),selected:t.selected===true,embeddable:t.embeddable===true,...(t.textTarget===true?{textTarget:true}:{}),...(t.hideTrying===true?{hideTrying:true}:{}),...(t.hideOnly===true?{hideOnly:true}:{}),...(Number(t.drawSkipped)>0?{drawSkipped:Math.floor(Number(t.drawSkipped))}:{})}))});this.syncGlyphMode?.();/* the selected stream is a LunaHook engine hook (Ciel): that engine's profile, when the library knew none */{const sel=this.state.hookThreads.find(t=>t.selected),id=sel&&Profiles.engineId(sel.name);if(id&&Profiles.loadEngine(id)?.settings?.hide?.nameChannel)this.learnEngine(sel.name);}if(this.streamProbe)return;this.leaveCheck();if(this.preferredThread&&this.state.hookThreads.some(t=>t.id===this.preferredThread)){const id=this.preferredThread;this.preferredThread=null;this.select(id);}else if(!this.foreignPick()&&!this.scriptStreamPick()){this.unselectedChinese();this.flowStreamCheck();}return;}
    if(m.type==='hookError'){
     bridgeError=require('../services/diagnostics.cjs').scrub(String(m.hookMessage||'').replace(/\s+/g,' ').trim()).slice(0,400);
-    bridgeErrorCode=Number.isSafeInteger(m.code)?m.code:null;
+    bridgeErrorCode=Number.isSafeInteger(m.code)?m.code:null;bridgeAccess={gameElevated:typeof m.gameElevated==='boolean'?m.gameElevated:null,bridgeElevated:typeof m.bridgeElevated==='boolean'?m.bridgeElevated:null};
     require('./yui-journal.cjs').mark('game-hook-failed',{detail:(bridgeErrorCode===null?'':'WIN32_'+bridgeErrorCode+' ')+bridgeError});
     if(bridgeError||bridgeErrorCode!==null)this.trace('hook bridge error'+(bridgeErrorCode===null?'':' (Win32 code='+bridgeErrorCode+')')+': '+bridgeError);
    }
@@ -520,7 +538,7 @@ class HookNative{
    // must not retire the reader's translation between two page turns.
    if(m.type==='hookHeartbeat'&&m.processAttached===true&&this.nitroplusDraw?.line&&this.nitroplusOwnsText)
     m={...m,hookActive:true,streamSelected:true,receivedText:true};
-   if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
+   if(['hookStatus','hookError','hookHeartbeat'].includes(m.type)){const value={};for(const k of ['processAttached','streamSelected','receivedText'])if(typeof m[k]==='boolean')value[k]=m[k];if(value.processAttached===true&&this.state.hookBlockedNotice)value.hookBlockedNotice=null;if(this.streamProbe||this.state.hookRecovering)value.receivedText=false;if(typeof m.replacementState==='string')value.replacementState=this.verified&&this.enabled?'user-verified':m.replacementState;if(typeof m.hookActive==='boolean')value.hookActive=m.hookActive;if(m.hookMessage)value.hookMessage=String(m.hookMessage).slice(0,400);if(m.type!=='hookError'&&(value.receivedText??this.state.receivedText)&&(value.processAttached??this.state.processAttached)&&(value.streamSelected??this.state.streamSelected))value.hookMessage='已收到真实游戏台词；'+((value.replacementState||this.state.replacementState)==='user-verified'?'原文隐藏已由用户确认':'原文替换状态请见分阶段诊断');this.notify(value);if(m.type==='hookError')this.retryAt=this.now()+1000;this.syncMarker();}
   });this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookSource:null,hookRecovering:this.state.hookRecovering===true,hookFramework:this.state.hookFramework||null,hookMessage:'正在连接 LunaHook；等待实际文本流'});
   this.sendStreamProbe();
   // Query the connected stream without changing a manual selection. History

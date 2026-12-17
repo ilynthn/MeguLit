@@ -92,3 +92,29 @@ test('revealed under the pointer, the translation keeps its black outline',{skip
  assert.ok(shown.darkest<80,`the outline is drawn again: darkest ${shown.darkest}`);
  assert.ok(shown.dark>20,`outline pixels: ${shown.dark}`);
 });
+
+/* 2026-12-18 (player, 魔法少女ノ魔女裁判 recording: with 「译文模糊（悬停显示）」 on, the translation stayed sharp after the pointer had moved
+   away, 「鼠标移到最上面才能恢复模糊」). The reader window takes the pointer only over MeguLit's own text and panels; leaving onto the game,
+   Chromium sends the page a pointerout without a related target and no mousemove, so the reveal of the last move used to stay. */
+test('the translation blurs again once the pointer leaves the reader window',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
+ const cdp=await reader(t);
+ const centre=await cdp.evaluate(`(()=>{const r=document.querySelector('#blur-line .megulit-cn-output').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
+ /* a move the reader window received (a page event, so the CSS :hover of a real cursor does not mask the result) */
+ const move=(x,y)=>cdp.evaluate(`document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:${x},clientY:${y}}))`);
+ await move(centre.x,centre.y);
+ await sleep(300);
+ const state=()=>cdp.evaluate(`(()=>{const o=document.querySelector('#blur-line .megulit-cn-output');return {reveal:o.classList.contains('megulit-reveal'),filter:getComputedStyle(o).filter};})()`);
+ const over=await state();
+ assert.equal(over.reveal,true,'the pointer over the translation shows it: '+JSON.stringify(over));
+ /* what Chromium dispatches when the pointer leaves the window (WM_MOUSELEAVE): pointerout from the element under it, no related target */
+ await cdp.evaluate(`document.querySelector('#blur-line .megulit-cn-output').dispatchEvent(new PointerEvent('pointerout',{bubbles:true,composed:true,relatedTarget:null,pointerType:'mouse'}))`);
+ await sleep(300);await nextFrame(cdp);
+ const left=await state();
+ assert.equal(left.reveal,false,'the pointer left the reader: the translation is blurred again: '+JSON.stringify(left));
+ assert.match(left.filter,/blur/,JSON.stringify(left));
+ /* moving inside the window between MeguLit elements (a related target) keeps the hover rule as before */
+ await move(centre.x,centre.y+1);
+ await sleep(200);
+ await cdp.evaluate(`document.querySelector('#blur-line .megulit-cn-output').dispatchEvent(new PointerEvent('pointerout',{bubbles:true,composed:true,relatedTarget:document.querySelector('#blur-line .sentence-text'),pointerType:'mouse'}))`);
+ assert.equal((await state()).reveal,true,'a move to another element of the reader is no leave');
+});
