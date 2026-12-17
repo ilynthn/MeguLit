@@ -185,9 +185,11 @@ test('库里从游戏切换到书和返回时，左栏常驻，操作行与资�
     await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='"+type+"' && !!document.querySelector('.lm-side .is-current')",type);
     assert.ok(await edge.evaluate(`(()=>{const q=s=>document.querySelector('.lm-detail '+s),r=s=>q(s).getBoundingClientRect();
       const bar=r('.dh-bar'),tabs=r('.detail-tabs'),buttons=q('.detail-tabs').querySelectorAll('button');
+      /* 小说、漫画的头部（library-book-head.js，店主定的 v4）用自己的大封面 .lbh-cover，外壳的 .dh-cover 不显示 */
+      const cover=q('.dh-bookhead')?'.lbh-cover':'.dh-cover';
       /* 2026-12-17 库 v3 外壳：导航是库的分段控件（原来是铺满一行的等宽标签），封面并在标题左边（原来是右侧 36px 小封面） */
       return tabs.top>=bar.bottom-1 && tabs.top-bar.bottom<=8 && tabs.height>=34 && tabs.height<=40 && q('.detail-tabs').classList.contains('mg-seg') &&
-        r('.dh-cover').width>=120 && r('.dh-cover').right<=r('.dh-title').left && !q('.dh-title .dh-eyebrow') && buttons.length>=4 &&
+        r(cover).width>=120 && r(cover).right<=r('.dh-title').left && !q('.dh-title .dh-eyebrow') && buttons.length>=4 &&
         (!q('[data-dh-kind=game]') || !!q('.dh-actions [data-language] + [data-jp-restore]'));
     })()`),'操作条下方是分段导航，封面在标题左边，游戏提供两个并排的语言操作');
     await until(`(()=>{const controls=[...document.querySelectorAll('.lm-detail .dh-bar :is(.dh-primary-group,.dh-secondary)')];return controls.length>=2&&controls.every(b=>parseFloat(getComputedStyle(b).borderTopLeftRadius)>=b.offsetHeight/2)&&getComputedStyle(controls[0]).backgroundImage.includes('gradient')})()`,'主次操作沿用共享胶囊，保留主操作渐变');

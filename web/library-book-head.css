@@ -6,9 +6,9 @@
 :root[data-theme=light] .lm-detail .dh-bookhead { --lbh-ink: var(--g-t1, #2a1d1f); --lbh-gold: #9a6a1c; --lbh-shadow: rgba(60, 30, 20, .30); }
 
 /* 两栏：封面 | 书名 + 读到哪 / 按钮 / 页带 */
-.lm-detail .dh-bookhead .dh-grid.dh-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto; column-gap: 40px; margin-top: 0; padding: 24px 0 32px; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto; column-gap: 40px; margin-top: 0; padding: 24px 0 0; }
 .lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-cover { display: none; }
-.lm-detail .dh-bookhead .dh-grid.dh-grid > .lbh-cover { grid-column: 1; grid-row: 1 / -1; align-self: end; z-index: 1; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .lbh-cover { grid-column: 1; grid-row: 1 / -1; align-self: end; z-index: 1; margin-bottom: 16px; }
 .lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-title { grid-column: 2; grid-row: 1; align-self: end; justify-self: stretch; max-width: 720px; padding: 0; color: var(--lbh-ink); }
 .lm-detail .dh-bookhead .dh-title :is(.dh-name, .dh-name-sub, .dh-sub) { text-shadow: none; }
 .lm-detail .dh-bookhead .dh-title .dh-name { font: 500 40px/48px var(--nav-sans); }
@@ -18,7 +18,7 @@
 :root[data-theme=light] .lm-detail .dh-bookhead .dh-title > .dh-logo { filter: none; }
 .lm-detail .dh-bookhead .dh-independent .dh-title .dh-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .lm-detail .dh-bookhead .dh-title .dh-sub { margin-top: 8px; font: 400 17px/24px var(--nav-sans); color: color-mix(in srgb, var(--lbh-ink) 72%, transparent); }
-.lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-bar { grid-column: 2; grid-row: 2; z-index: 1; margin-inline: 0; padding: 24px 0 0; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-bar { grid-column: 2; grid-row: 2; z-index: 1; margin-inline: 0; padding: 24px 0 16px; }
 .lm-detail .dh-bookhead .dh-grid.dh-grid > .lbh-strip { grid-column: 2; grid-row: 3; z-index: 1; }
 
 /* 封面：原图比例，最高 320，低清的按原图高度 */
