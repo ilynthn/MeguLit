@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 库主题选择窗（library-themes.js）：库里贴在底栏「更多」上方，设置页贴着那一格弹出。
+   每个主题一张缩略图卡片，两列；缩略图是各主题模块画的 SVG，颜色在这里统一给（.lt-*），跟随亮暗主题。 */
+.lib-theme-chooser {
+  position: fixed; inset-inline-end: 20px; bottom: 56px; z-index: 6; box-sizing: border-box;
+  width: min(320px, calc(100% - 32px)); display: grid; grid-template-columns: 1fr auto;
+  gap: 4px 12px; align-items: center; padding: 12px 12px 12px 16px; border-radius: 12px;
+  color: var(--mgc-ink); background: var(--mgc-plate, #191315); border: 1px solid var(--mgc-glass-line);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .24); font: 400 14px/20px var(--nav-sans);
+  --g-zh: var(--nav-sans); --mgc-serif: var(--nav-sans);
+}
+.lib-theme-chooser.is-anchored { inset: auto; z-index: 300; }
+.lib-theme-chooser strong { font: 600 17px/24px var(--nav-sans); }
+.lib-theme-close {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
+  color: var(--mgc-ink-2); background: none; cursor: pointer;
+}
+.lib-theme-close:is(:hover, :focus-visible) { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 8%, transparent); }
+.lib-theme-chooser .icon { width: 16px; height: 16px; }
+.lib-theme-list { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 4px 0 0; }
+.lib-theme-card {
+  display: grid; gap: 4px; min-width: 0; padding: 4px; border: 1px solid transparent; border-radius: 8px;
+  color: var(--mgc-ink-2); background: none; font: 500 12px/16px var(--nav-sans); text-align: start; cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+.lib-theme-card:is(:hover, :focus-visible) { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 6%, transparent); }
+.lib-theme-card[aria-pressed="true"] { color: var(--mgc-ink); border-color: color-mix(in srgb, var(--lm-gold, #d6b26c) 72%, transparent); }
+.lib-theme-card span { overflow: hidden; padding-inline: 4px; white-space: nowrap; text-overflow: ellipsis; }
+.lib-theme-chooser p { grid-column: 1 / -1; margin: 4px 4px 8px 0; color: var(--mgc-ink-2); text-wrap: pretty; }
+.lib-theme-chooser [data-theme-apply] { grid-column: 1 / -1; justify-self: end; margin-right: 4px; min-height: 32px; padding: 4px 16px; font: inherit; cursor: pointer; }
+
+.lib-theme-thumb { display: block; width: 100%; height: auto; aspect-ratio: 136 / 80; border-radius: 6px; }
+.lib-theme-thumb .lt-bg { fill: color-mix(in srgb, var(--mgc-ink, #f0e5da) 6%, #120d0f); }
+.lib-theme-thumb .lt-panel { fill: color-mix(in srgb, var(--mgc-ink, #f0e5da) 10%, #120d0f); }
+.lib-theme-thumb .lt-line { fill: color-mix(in srgb, var(--mgc-ink, #f0e5da) 34%, transparent); }
+.lib-theme-thumb .lt-cover, .lib-theme-thumb .lt-cover rect { fill: color-mix(in srgb, var(--mgc-ink, #f0e5da) 22%, transparent); }
+.lib-theme-thumb .lt-strong { fill: color-mix(in srgb, var(--mgc-ink, #f0e5da) 40%, transparent); }
+.lib-theme-thumb .lt-accent { fill: var(--lm-gold, #d6b26c); }
+:root[data-theme="light"] .lib-theme-thumb .lt-bg { fill: color-mix(in srgb, #2a2024 8%, #f6f1ec); }
+:root[data-theme="light"] .lib-theme-thumb .lt-panel { fill: color-mix(in srgb, #2a2024 14%, #f6f1ec); }
+
+/* 设置页那一格：和设置里的下拉框同一个样子（select-trigger），里面是当前主题的小缩略图和名字，点开选择窗 */
+.lib-theme-current { display: flex; align-items: center; gap: 8px; }
+.lib-theme-current .lib-theme-thumb { width: 32px; flex: none; border-radius: 4px; }
+.lib-theme-current span { flex: 1; min-width: 0; overflow: hidden; text-align: start; white-space: nowrap; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .lib-theme-card { transition: none; } }

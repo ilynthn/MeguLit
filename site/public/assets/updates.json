@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-17",
+  "text": "1.4.46：修复长时间使用后主窗口提示内存不足（Out of Memory）并白屏的问题。现在可以在 Alt+T 的自定义翻译提示词里用输入法输入中文了",
+  "text_en": "1.4.46: Fixed a blank main window after an Out of Memory error during long sessions. Chinese input now works in custom translation prompts in Alt+T",
+  "text_ja": "1.4.46：長時間の使用でメモリ不足（Out of Memory）になり、メイン画面が真っ白になる問題を修正しました。Alt+T のカスタム翻訳プロンプトに中国語を入力できるようになりました"
+ },
+ {
   "date": "2026-12-16",
   "text": "1.4.45：新旧版库可预览切换，游戏、小说和漫画一起搜。优化作品详情、下载横幅和书本插图，成长记录移入个人主页。Windows 与 macOS 同版更新",
   "text_en": "1.4.45: Preview both library layouts, search games and books together, and see progress on your profile. Updated downloads and illustrations for Windows and macOS",

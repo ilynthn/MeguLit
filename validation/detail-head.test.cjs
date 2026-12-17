@@ -65,17 +65,55 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"
 <style>body{margin:0}#pane{height:700px;overflow:auto;padding:0 40px;box-sizing:border-box}.filler{height:3000px}</style></head>
 <body><div id="pane"></div></body></html>`;
 
+async function openDetailPage(page) {
+  page.route(url => {
+    const u = new URL(url);
+    if (u.origin !== 'https://detail.invalid') return 'abort';
+    const file = path.resolve(web, '.' + decodeURIComponent(u.pathname));
+    if (!file.startsWith(web + path.sep) || !fs.existsSync(file)) return 'abort';
+    return { body: fs.readFileSync(file), headers: { 'content-type': file.endsWith('.css') ? 'text/css' : 'text/javascript', 'access-control-allow-origin': '*' } };
+  });
+  await page.goto('data:text/html;charset=utf-8,' + encodeURIComponent(PAGE));
+}
+
+test('游戏和书籍详情退出后立即释放封面监听器，重新打开仍能倾斜', async t => {
+  const browser = await launch({ viewport: { width: 1280, height: 800 } }), page = browser.page;
+  t.after(() => browser.close());
+  await openDetailPage(page);
+  const listeners = async () => (await page.c.send('Runtime.evaluate', {
+    expression: 'getEventListeners(window).pointermove?.length ?? 0', includeCommandLineAPI: true, returnByValue: true
+  })).result.value;
+  const before = await listeners();
+  const tilted = await page.evaluate(async () => {
+    const { detailHeadHTML, bindDetailHead } = await import('https://detail.invalid/detail-head.js');
+    const { cardify } = await import('https://detail.invalid/holo-card.js');
+    const pane = document.querySelector('#pane'), results = [];
+    for (const [i, kind] of ['game', 'book', 'game', 'book', 'game', 'book'].entries()) {
+      const cover = '<div class="tv-card tv-holo" style="width:120px;height:160px"><div class="tv-face"></div></div>';
+      pane.innerHTML = detailHeadHTML({ kind, cover, locale: 'zh', esc: String, title: 'Sample', primary: { label: '打开' }, favorite: false });
+      const card = pane.querySelector('.tv-holo');
+      cardify(card);
+      const dispose = bindDetailHead(pane.querySelector('.dh'), { kind, locale: 'zh' });
+      // Leave four cards untouched. A hovered card has a pending frame that can notice removal on its own.
+      if (i >= 4) {
+        const rect = card.getBoundingClientRect();
+        card.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: rect.left+10, clientY: rect.top+10 }));
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        results.push(card.classList.contains('touch'));
+      }
+      dispose();
+      pane.replaceChildren();
+    }
+    return results;
+  });
+  assert.deepEqual(tilted, [true, true], 'both reopened covers respond to the pointer');
+  assert.equal(await listeners(), before, 'old covers must not wait for another scroll or resize');
+});
+
 test('head: the compact bar follows the action bar, 收藏 is kept or put back, one menu at a time', { timeout: 120000 }, async () => {
   const browser = await launch({ viewport: { width: 1280, height: 800 } }), page = browser.page;
   try {
-    page.route(url => {
-      const u = new URL(url);
-      if (u.origin !== 'https://detail.invalid') return 'abort';
-      const file = path.resolve(web, '.' + decodeURIComponent(u.pathname));
-      if (!file.startsWith(web + path.sep) || !fs.existsSync(file)) return 'abort';
-      return { body: fs.readFileSync(file), headers: { 'content-type': file.endsWith('.css') ? 'text/css' : 'text/javascript', 'access-control-allow-origin': '*' } };
-    });
-    await page.goto('data:text/html;charset=utf-8,' + encodeURIComponent(PAGE));
+    await openDetailPage(page);
     await page.evaluate(`(async () => {
       const m = await import('https://detail.invalid/detail-head.js');
       const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

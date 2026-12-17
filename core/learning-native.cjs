@@ -132,7 +132,13 @@ class LocalLearning{
  }
  sent(child){this.inFlight??=new Map();this.inFlight.set(child,(this.inFlight.get(child)||0)+1);const h=this.helpers?.find(x=>x.child===child);if(h)clearTimeout(h.idle);}
  settled(child){const n=Math.max(0,(this.inFlight?.get(child)||1)-1);this.inFlight?.set(child,n);const h=this.helpers?.find(x=>x.child===child);
-  if(h&&!n){clearTimeout(h.idle);h.idle=setTimeout(()=>{try{h.child.stdin.end();}catch{}},60000);h.idle.unref?.();}}
+  if(h&&!n)this.idleHelper(h);}
+ /* A short batch may finish before Python reports ready. Even a helper that never took a request must retire. */
+ idleHelper(h){
+  clearTimeout(h.idle);
+  h.idle=setTimeout(()=>{h.ready=false;try{h.child.stdin.end();}catch{}},60000);
+  h.idle.unref?.();
+ }
  /* one more reading-worker.py (a helper); tests give a stand-in */
  spawnTokenizer(){return spawn(this.python(),[path.join(__dirname,'reading-worker.py')],{windowsHide:true,cwd:__dirname,env:{...process.env,MEGULIT_READING_RUNTIME:this.runtimeFolder()},stdio:['pipe','pipe','ignore']});}
  startHelper(){
@@ -141,7 +147,7 @@ class LocalLearning{
   const end=()=>{if(!this.helpers.includes(h))return;this.helpers=this.helpers.filter(x=>x!==h);clearTimeout(h.idle);this.inFlight.delete(child);
    for(const [id,p] of this.pending)if(p.child===child){if(this.worker&&!this.closed){p.child=this.worker;this.sent(this.worker);this.worker.stdin.write(JSON.stringify({id,text:p.text})+'\n');}else{clearTimeout(p.timer);this.pending.delete(id);p.reject(Error('本地辞书已关闭'));}}};
   child.on('error',end);child.on('exit',end);
-  createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){h.ready=!this.closed;return;}this.answer(m);});
+  createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){h.ready=!this.closed;if(h.ready)this.idleHelper(h);return;}this.answer(m);});
  }
  /* 2026-11-21 (user group: 「黒
 ずんでいた」, 「見つ

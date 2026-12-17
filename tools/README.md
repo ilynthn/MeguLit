@@ -14,7 +14,7 @@
 | 查 macOS 开发流程 | [macos/](macos/) 里的开发包、词典准备和 Wine 验证脚本，参见 [macOS 说明](../docs/macos-wine.md) |
 
 - **原生桥接与图标**　[build-cardinal-collector.ps1](build-cardinal-collector.ps1)、[build-reader-bridge.ps1](build-reader-bridge.ps1)、[build-tray-icon.ps1](build-tray-icon.ps1)、[order-icon-frames.cjs](order-icon-frames.cjs)
-- **阅读层源码与旧版迁移**　[prepare-reader.cjs](prepare-reader.cjs)、[drop-tomoyo.cjs](drop-tomoyo.cjs)、[migrate.cjs](migrate.cjs)、[restore-native-host.cjs](restore-native-host.cjs)
+- **阅读层源码与旧版迁移**　[prepare-reader.cjs](prepare-reader.cjs)、[drop-tomoyo.cjs](drop-tomoyo.cjs)、[migrate.cjs](migrate.cjs)、[restore-native-host.cjs](restore-native-host.cjs) <!-- @legacy-tomoyo -->
 - **词典、汉字与能力考词表**　[build-japanese-kanji.cjs](build-japanese-kanji.cjs)、[build-jlpt-list.cjs](build-jlpt-list.cjs)、[build-jmdict.cjs](build-jmdict.cjs)、[build-study-dictionaries.cjs](build-study-dictionaries.cjs)、[study-dictionary-sources.json](study-dictionary-sources.json)、[study-dictionary-import.cjs](study-dictionary-import.cjs)、[import-dictionary.cjs](import-dictionary.cjs)、[jmdict-index-check.cjs](jmdict-index-check.cjs)、[japanese-catalog.cjs](japanese-catalog.cjs)
 - **安装器场景与预渲染**　[setup-scene/](setup-scene)、[setup-prerender.cjs](setup-prerender.cjs)、[prerender-still.cjs](prerender-still.cjs)
 

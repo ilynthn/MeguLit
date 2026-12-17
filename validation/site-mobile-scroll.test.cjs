@@ -5,8 +5,8 @@
    stopped. This test serves site/public to a headless Edge (services/cardinal/cdp.cjs, its own temporary profile, every
    other origin blocked) dressed as a phone (390 x 844 at 3x, touch, CPU slowed 4x), swipes the page up and down fast and
    checks what such a visitor gets: the 540p portrait video, at most one video playing and at most one holding a
-   decoder at any moment, no pixels in the kana layers' song canvases while no song plays, a bounded script heap, and kana that keep rising after the visitor has
-   been still long enough for the page to rest. */
+   decoder at any moment, no pixels in the kana layers' song canvases while no song plays, a bounded script heap,
+   and kana that rise on input and freeze in place at rest. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { launch } = require('../services/cardinal/cdp.cjs');
 const root = path.join(__dirname, '..', 'site', 'public');
@@ -60,7 +60,8 @@ test('a phone swiping fast keeps one video, empty song canvases and kana that ke
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.c.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     await page.goto(`${origin}/?nointro`, 60000);
-    await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
+    await page.waitForFunction(() => document.querySelector('.notice').open);
+    await page.evaluate(() => document.querySelector('.notice').close());
     assert.equal(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches), true, 'the page sees a touch phone');
     await page.waitForFunction(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused; }, undefined, { timeout: 30000 });
     assert.match(await page.evaluate(() => document.querySelector('.hero-video').getAttribute('src')), /megulit-p-540\.mp4$/, 'a phone gets the 540p portrait cut');
@@ -95,15 +96,18 @@ test('a phone swiping fast keeps one video, empty song canvases and kana that ke
     assert.equal(worst.kanaPixels, 0, 'the kana layers draw no full-screen song canvas while no song plays');
     assert.ok(peakHeap < 40, `script heap stays under 40 MB (peak ${peakHeap.toFixed(1)} MB)`);
 
-    // The visitor stops. Once the page rests, the kana still rise.
+    // The six painted lanes stay on screen when the visitor stops.
     await page.evaluate(() => scrollTo(0, 0));
     await page.waitForFunction(() => document.documentElement.classList.contains('decor-rest'), undefined, { timeout: 15000 });
     const before = await page.evaluate(lanes);
-    await sleep(2000);
+    await sleep(1000);
+    assert.deepEqual(await page.evaluate(lanes), before, 'the lanes freeze at rest');
+    await page.evaluate(() => window.dispatchEvent(new Event('pointermove')));
+    await sleep(1500);
     const after = await page.evaluate(lanes);
     assert.equal(before.length, 6, 'each of the three kana layers floats on two lanes');
     const rose = after.filter((y, i) => y < before[i] - 4).length;
-    assert.ok(rose >= 5, `kana keep rising while the visitor is still (${rose} of 6 lanes moved up in 2 s)`);
+    assert.ok(rose >= 5, `kana resume on input (${rose} of 6 lanes moved up)`);
   } finally {
     await browser.close();
   }

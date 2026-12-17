@@ -16,6 +16,10 @@ export function attachEmbedPopover(badge,embed,esc){if(!badge||!embed?.parts)ret
  badge.addEventListener('mouseenter',()=>{clearTimeout(timer);timer=setTimeout(open,120);});badge.addEventListener('mouseleave',()=>close());
  pop.addEventListener('mouseenter',()=>clearTimeout(timer));pop.addEventListener('mouseleave',()=>close());
  badge.addEventListener('focus',open);badge.addEventListener('blur',()=>close(true));badge.addEventListener('keydown',e=>{if(e.key==='Escape')close(true);});
- (badge.closest('#main')||window).addEventListener('scroll',()=>close(true),{passive:true});
- /* the page is replaced on navigation: drop the floating panel with it */
- new MutationObserver((_,obs)=>{if(!badge.isConnected){pop.remove();obs.disconnect();}}).observe(document.body,{childList:true,subtree:true});}
+ const scroller=badge.closest('#main')||window,onScroll=()=>close(true);
+ scroller.addEventListener('scroll',onScroll,{passive:true});
+ // The scroller survives navigation. Release its reference to the old detail page with the panel.
+ new MutationObserver((_,obs)=>{
+  if(badge.isConnected)return;
+  obs.disconnect();scroller.removeEventListener('scroll',onScroll);clearTimeout(timer);pop.remove();
+ }).observe(document.body,{childList:true,subtree:true});}

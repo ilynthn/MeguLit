@@ -11,7 +11,7 @@ import {mountSupportToy} from './about-toy.js';
 import {seedAboutHTML,fillSeedCount} from './the-seed.js';
 import {bindSeedCatalog} from './seed-catalog.js';
 import {loadCredits,pickText,rollCredits} from './credits-roll.js';
-export const VERSION='1.4.45';
+export const VERSION='1.4.46';
 const REPO='https://github.com/ilynthn/MeguLit';
 const SPONSOR='https://github.com/sponsors/ilynthn';
 export const aboutLabel={zh:'关于',en:'About',ja:'について'};
@@ -103,10 +103,10 @@ const TOYS=['circle','coins','kana'];
 function mountReel(page,reduce){
  const v=page.querySelector('.ab-reel'),typed=page.querySelector('.ab-typed');
  const alive=()=>v.isConnected;
- if(reduce)return;
+ if(reduce)return ()=>{};
  const play=()=>v.play().catch(()=>{});play();
  /* hidden window or another page: decode nothing */
- const vis=()=>{if(!alive()){document.removeEventListener('visibilitychange',vis);return;}if(document.hidden)v.pause();else play();};
+ const vis=()=>{if(document.hidden)v.pause();else play();};
  document.addEventListener('visibilitychange',vis);
  const ease='cubic-bezier(.16,1,.3,1)';
  page.querySelector('.ab-player').animate([{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:700,easing:'cubic-bezier(.77,0,.18,1)'});
@@ -128,6 +128,7 @@ function mountReel(page,reduce){
  let last=-1;
  const onFrame=(now,meta)=>{if(!alive())return;const i=CUTS.findLastIndex(c=>c<=meta.mediaTime+.017);if(i!==last){last=i;if(i%3===0)burst();}v.requestVideoFrameCallback(onFrame);};
  if('requestVideoFrameCallback' in v)v.requestVideoFrameCallback(onFrame);
+ return ()=>{document.removeEventListener('visibilitychange',vis);v.pause();};
 }
 export function mountAbout(main,api,toast,model){
  const locale=pickLocale(document.documentElement.lang),t=U[locale],page=main.querySelector('.ab');
@@ -141,7 +142,7 @@ export function mountAbout(main,api,toast,model){
  mountCredits(main,api,toast,locale);
  main.querySelector('[data-uninstall]')?.addEventListener('click',async e=>{const u=UN[locale],b=e.currentTarget;b.disabled=true;try{await api('uninstall_open',{});toast&&toast(u.opened);}catch(err){toast&&toast(u.failed+(err?.message||err));b.disabled=false;}});
  main.querySelector('[data-feedback]')?.addEventListener('click',()=>openFeedback({api,locale,esc:escHTML,toast,version:VERSION}));
- if(!page)return;
+ if(!page)return ()=>{};
  /* support plate: tabs swap the code in place; WeChat shows first, already there (no fade on open) */
  const hint=page.querySelector('[data-hint]'),codes=page.querySelectorAll('.ab-code'),tabs=page.querySelectorAll('.ab-tab[data-k]');
  const pick=k=>{tabs.forEach(x=>x.setAttribute('aria-selected',String(x.dataset.k===k)));codes.forEach(c=>c.classList.toggle('on',c.dataset.c===k));hint.textContent=hint.dataset[k];};
@@ -157,7 +158,7 @@ export function mountAbout(main,api,toast,model){
  tabs.forEach(x=>x.addEventListener('click',()=>{if(x.getAttribute('aria-selected')==='true')return;pick(x.dataset.k);mountToy();}));
  mountToy();
  mountJourney(page,model,reduce,words);
- mountReel(page,reduce);
+ return mountReel(page,reduce);
 }
 /* 致谢 (owner 2026-11-28: 关于这边致谢弄一个小的电影结尾式感谢名单滚动 太多了现在): web/credits.json, the same list as the Alt+T
    关于 page, in a small window that rolls like the end of a film (web/credits-roll.js). Each entry is its use in small
