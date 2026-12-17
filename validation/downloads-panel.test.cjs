@@ -94,7 +94,7 @@ test('the bottom pill: hidden when idle, shows the running download with its pro
   assert.equal(out.busy.bar, 'block');
   assert.equal(out.busy.docks, 1, 'mounting again (language change) replaces the pill');
   assert.equal(out.library.shown, false, 'on the library page the status bar is the entry');
-  assert.equal(out.library.after, '"30% · 2 MB/s · 等 1 项"');
+  assert.equal(out.library.after, '"Summer Pockets · 30% · 2 MB/s · 等 1 项"');
   assert.equal(out.opened, true, 'the pill opens the panel');
   assert.deepEqual([out.zh.label, out.en.label, out.ja.label], ['1 个下载需要处理', '1 download needs you', '1 件の対応が必要']);
   assert.equal(out.ja.shown, true, 'a failure keeps the pill up although nothing runs');

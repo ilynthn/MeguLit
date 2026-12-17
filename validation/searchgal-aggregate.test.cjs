@@ -2,7 +2,7 @@
 'use strict';
 /* 聚合搜索 (2026-12-14): the 外部网站 / NAS / 网盘 window searches the sites SearchGal indexes through its public service.
    A stub service answers in SearchGal's line format; the window is drawn in headless Edge from stub data. Checked: results
-   arrive grouped by site while the search runs, only the keyword is sent, tags become capsules in three languages, a site that
+   arrive grouped by site while the search runs, only the keyword is sent, tags read as one line of words in three languages, a site that
    failed says why in its own card, a service that cannot be reached (refused, blocked, not SearchGal, cut off) says why, a
    shinnku file goes to the download queue through the site file index and any other result opens in the web window. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
@@ -167,7 +167,7 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       await until(() => d.querySelectorAll('.ag-group').length === 2 && !d.querySelector('[data-ag-quiet]').hidden && !d.querySelector('[data-ag-status]').textContent.includes('…'), 'two cards and the quiet line, search finished');
       r.searches = calls.filter(c => c[0] === 'aggregate_search');
       r.groups = [...d.querySelectorAll('.ag-group')].map(g => ({ site:g.querySelector('.ag-site').textContent, state:g.dataset.result,
-        tags:[...g.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), items:[...g.querySelectorAll('.ag-item')].map(b => [b.querySelector('.ag-name').textContent, b.querySelector('.ag-action').getAttribute('aria-label'), b.querySelector('.ag-action').textContent.trim()]),
+        tags:[...g.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), tagLine:g.querySelector('.ag-tags').textContent, items:[...g.querySelectorAll('.ag-item')].map(b => [b.querySelector('.ag-name').textContent, b.querySelector('.ag-action').getAttribute('aria-label'), b.querySelector('.ag-action').textContent.trim()]),
         error:g.querySelector('.ag-site-error')?.textContent || null }));
       /* a site with no results or an error folds into one line under the cards; opening it says which and why */
       const quiet = d.querySelector('[data-ag-quiet]');
@@ -210,11 +210,11 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ entry:'聚合搜索', tags:[['免登录','good'],['需魔法','warn'],['限速盘','warn']], login:[['需登录','plain'],['需回复','plain']], actions:['下载','打开网页'], status:'搜了 5 个站，2 个站有结果', quiet:'1 个站出错',
+    zh:{ entry:'聚合搜索', tags:[['需魔法','warn'],['限速盘','warn']], tagLine:'需魔法，限速盘', login:[['需登录','plain'],['需回复','plain']], actions:['下载','打开网页'], status:'搜了 5 个站，2 个站有结果', quiet:'1 个站出错',
       error:'这个站这次没搜成：HTTP 503', credit:/搜索结果来自 SearchGal[\s\S]*只把搜索词发给它/, opened:'已在 MeguLit 窗口中打开：千恋＊万花', problem:'连不上 SearchGal（cf.api.searchgal.top）' },
-    en:{ entry:'Search all sites', tags:[['No login','good'],['Needs proxy','warn'],['Throttled drive','warn']], login:[['Login','plain'],['Reply to unlock','plain']], actions:['Download','Open page'], status:'Searched 5 sites, 2 with results', quiet:'1 site failed',
+    en:{ entry:'Search all sites', tags:[['Needs proxy','warn'],['Throttled drive','warn']], tagLine:'Needs proxy, Throttled drive', login:[['Login','plain'],['Reply to unlock','plain']], actions:['Download','Open page'], status:'Searched 5 sites, 2 with results', quiet:'1 site failed',
       error:'This site could not be searched: HTTP 503', credit:/Results come from SearchGal[\s\S]*only your search words/, opened:'Opened in a MeguLit window: 千恋＊万花', problem:'Cannot reach SearchGal (cf.api.searchgal.top)' },
-    ja:{ entry:'まとめて検索', tags:[['ログイン不要','good'],['プロキシが必要','warn'],['速度制限あり','warn']], login:[['要ログイン','plain'],['返信で解放','plain']], actions:['ダウンロード','ページを開く'], status:'5 サイトを検索、2 サイトで見つかりました', quiet:'1 サイトでエラー',
+    ja:{ entry:'まとめて検索', tags:[['プロキシが必要','warn'],['速度制限あり','warn']], tagLine:'プロキシが必要、速度制限あり', login:[['要ログイン','plain'],['返信で解放','plain']], actions:['ダウンロード','ページを開く'], status:'5 サイトを検索、2 サイトで見つかりました', quiet:'1 サイトでエラー',
       error:'このサイトは検索できませんでした：HTTP 503', credit:/検索結果は SearchGal[\s\S]*検索語だけ/, opened:'MeguLit のウィンドウで開きました：千恋＊万花', problem:'SearchGal（cf.api.searchgal.top）につながりません' } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
@@ -224,7 +224,9 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.match(r.credit, w.credit);
     assert.deepEqual(r.searches, [['aggregate_search','千恋万花',null],['aggregate_search',null,'c1']]);
     assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['鲲Galgame','found'],['真红小站','found']], 'only sites with results get a card, the one with more results first');
-    assert.deepEqual(r.groups[0].tags, w.tags, locale + ' capsules');
+    assert.deepEqual(r.groups[0].tags, w.tags, locale + ': only the tags that change what you do; no login and full speed go unsaid');
+    assert.equal(r.groups[0].tagLine, w.tagLine, locale + ': the tags read as one line of words');
+    assert.deepEqual(r.groups[1].tags, [], locale + ': a site with only no-login and its own storage shows no tags');
     assert.deepEqual([r.groups[1].items[0].slice(1), r.groups[0].items[0].slice(1)], [[w.actions[0], ''], [w.actions[1], '']], 'the row says download or open page by its icon, with no text in the row');
     assert.deepEqual(r.quiet, [w.quiet, false], 'the failed site is one folded line, closed until asked');
     assert.deepEqual(r.quietSites, [['量子ACG', 'failed', w.login, w.error]], 'opened, the line says why');

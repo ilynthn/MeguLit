@@ -396,7 +396,8 @@ export function mountDownloadsDock({ api, locale = 'zh', invoke, onOpenGame, onO
     dock.setAttribute('aria-label', label ? `${w.entry} · ${label}${meta ? ' · ' + meta : ''}` : w.entry); dock.title = dock.getAttribute('aria-label');
     if (state) root.dataset.downloads = state; else delete root.dataset.downloads;
     root.style.setProperty('--dl-p', String(sum.fraction ?? 0));
-    root.style.setProperty('--dl-meta', JSON.stringify(sum.running.length ? meta : label));
+    /* 作品库底栏：下载时「管理下载」换成正在下的那部和进度、速度，像 Steam 底栏 */
+    root.style.setProperty('--dl-meta', JSON.stringify(sum.running.length ? [label, meta].filter(Boolean).join(' · ') : label));
   });
   mounted = { dock, hub, stop, open };
   return mounted;
