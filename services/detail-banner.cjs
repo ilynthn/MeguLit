@@ -146,6 +146,13 @@ async function banner(db, root, request, options = {}) {
     return logo ? { ...art,source:'wikimedia',logo } : art;
   };
   if (format === 'book-mark') return fallback(marks.bookKey(root,id));
+  /* 库主页大卡的 CG 横幅：只给库里有 VNDB 作品号的游戏，见 work-cg.cjs */
+  if (format === 'cg') {
+    if (!id) return null;
+    const { row, original } = detail.record(db, String(id));
+    const vid = detail.workIdentity(root, row, original)?.vndbId;
+    return vid ? require('./work-cg.cjs').resolve(root, vid, options) : null;
+  }
   const download = format === 'download' || format === 'lead';
   let identity, executable = '', workTitle = title, releaseId;
   if (id || !download) {

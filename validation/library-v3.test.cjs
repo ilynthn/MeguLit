@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 库 v3（店主 12-17 批）：左栏是 主页 / 类型下拉旁的「最近」「已安装」两颗开关（学 Steam）/ 搜索 / 可折叠的分组，折叠重启后还在；
+   主页大卡是 B「CG 横幅」，没有合格 CG 时是清晰封面，任何地方都不垫封面模糊；底栏 添加 / 管理下载 / 更多。
+   真实的服务和 web/ 在无头 Edge 里跑（临时数据目录，作品是虚构的，不联网）；启动游戏的请求由测试代答，不会真的启动。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const NOW = Math.floor(Date.now() / 1000);
+
+async function openLibrary(t, { cg = true } = {}) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-v3-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const db = require('../services/store.cjs').openStore(root);
+    const insert = db.prepare('INSERT INTO games(id,title,executable,source,original,last_launched_at) VALUES(?,?,?,?,?,?)');
+    /* 两部装着（exe 在），一部没装；最近打开过的两部，一部是两个月前 */
+    for (const [id, title, installed, opened] of [['game-a', '霧の館', true, NOW - 3600], ['game-b', '春風のソナタ', true, NOW - 70 * 86400], ['game-c', '月影の譚', false, null]]) {
+      const exe = path.join(temp, 'games', id, 'game.exe');
+      if (installed) { fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, ''); }
+      insert.run(id, title, exe, 'folder', JSON.stringify({ library: { source: 'folder', key: 'scan-' + id, dir: path.dirname(exe), engine: 'KiriKiri' } }), opened);
+    }
+    db.close();
+  }
+  const service = startService(root), real = service.call, calls = [];
+  service.call = (request, ms) => {
+    const action = request?.action || '';
+    if (request?.id === 'game-a' && action !== 'detail_banner') calls.push([action, request.id]);
+    if (/^(launch|launch_prepare|focus_game)$/.test(action)) return Promise.resolve({});
+    if (action === 'detail_banner' && request.format === 'cg') { calls.push([action, request.id]); return Promise.resolve(cg && request.id === 'game-a' ? { source: 'vndb', mime: 'image/png', data: PNG } : null); }
+    return real(request, ms);
+  };
+  let server, edge;
+  t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('megulit-first-run-folders', '1'); localStorage.setItem('megulit-library-view-intro', '1'); } catch {}" });
+  const url = `http://127.0.0.1:${server.address().port}/#%7B%7D`;
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
+    assert.fail('没有等到：' + what);
+  };
+  const open = async () => {
+    await openAppPage(edge, 'home', url);
+    await until('!!window.__megulitTest', '页面就绪');
+    await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
+    await until("document.querySelectorAll('.lm-side .lm-item').length===3", '左栏三部作品');
+  };
+  await open();
+  return { edge, until, calls, open, evaluate: js => edge.evaluate(js) };
+}
+
+const sideNames = "[...document.querySelectorAll('.lm-side .lm-items:not([hidden]) .lm-item .lm-name')].map(n=>n.textContent)";
+const groupNames = "[...document.querySelectorAll('.lm-side .lm-group')].map(g=>g.querySelector('.lm-group-head span').textContent+(g.hasAttribute('data-closed')?':closed':''))";
+
+test('库 v3 左栏：主页一行，类型下拉旁是「最近」「已安装」两颗开关；分组折叠有动画，重启后还折着', { skip: !hasEdge, timeout: 180000 }, async t => {
+  const { evaluate, until, open } = await openLibrary(t);
+  /* 结构：主页一行（右边收起左栏），下一行类型下拉 + 时钟 + 播放键 */
+  const top = await evaluate(`(()=>{const home=document.querySelector('.lm-side-top [data-library-home]'),fold=document.querySelector('.lm-side-top [data-side-toggle]'),
+    scope=document.querySelector('.lm-side-scope'),btns=[...scope.children].map(b=>b.matches('.lm-scope')?'kind':b.hasAttribute('data-side-recent')?'recent':b.hasAttribute('data-side-installed')?'installed':'?');
+    return { home:home.textContent.trim(), fold:!!fold, row:btns, count:scope.querySelector('.lm-scope small').textContent, below:home.getBoundingClientRect().bottom<=scope.getBoundingClientRect().top };})()`);
+  assert.deepEqual(top, { home: '主页', fold: true, row: ['kind', 'recent', 'installed'], count: '3', below: true });
+  assert.deepEqual(await evaluate(groupNames), ['状态', '收藏夹', '全部作品']);
+
+  /* 播放键：只看已安装的，左栏和主区一起收窄；再点一次回来 */
+  await evaluate("document.querySelector('[data-side-installed]').click();1");
+  await until(`${sideNames}.join()==='春風のソナタ,霧の館' || ${sideNames}.join()==='霧の館,春風のソナタ'`, '只剩装着的两部');
+  assert.equal(await evaluate("document.querySelector('[data-side-installed]').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await evaluate("[...document.querySelectorAll('.lm-grid .lm-card')].map(n=>n.dataset.memberId).sort().join()"), 'game-a,game-b', '主区也只剩装着的');
+  await evaluate("document.querySelector('[data-side-installed]').click();1");
+  await until(`${sideNames}.length===3`, '三部都回来');
+
+  /* 时钟：按最近打开分段（最近 / 某月 / 没打开过） */
+  await evaluate("document.querySelector('[data-side-recent]').click();1");
+  await until(`${groupNames}.includes('最近')`, '分出「最近」');
+  const segments = await evaluate(groupNames);
+  assert.equal(segments[0], '状态');
+  assert.equal(segments[2], '最近', '「最近」一段在收藏夹下面');
+  assert.ok(segments.includes('还没开始'), '没打开过的一段：' + segments.join());
+  assert.equal(await evaluate("document.querySelector('.lm-group[data-group=\"recent\"] .lm-name').textContent"), '霧の館');
+  await evaluate("document.querySelector('[data-side-recent]').click();1");
+  await until(`${groupNames}.at(-1)==='全部作品'`, '回到全部作品');
+
+  /* 折叠：点组头收起，180ms 收完；重启后还是收着 */
+  await evaluate("document.querySelector('.lm-group[data-group=\"all\"] [data-toggle-group]').click();1");
+  const folding = await evaluate(`(()=>{const body=document.querySelector('.lm-group[data-group="all"] .lm-group-body'),s=getComputedStyle(body);
+    return { transition:s.transitionProperty.includes('grid-template-rows') && s.transitionDuration.split(',')[0].trim(), hidden:body.querySelector('.lm-items').hidden };})()`);
+  assert.deepEqual(folding, { transition: '0.18s', hidden: true }, '收起有 180ms 的高度动画，多选和键盘立刻就不认这组了');
+  await sleep(400);
+  assert.equal(await evaluate("Math.round(document.querySelector('.lm-group[data-group=\"all\"] .lm-group-body').getBoundingClientRect().height)"), 0, '收完高度是 0');
+  await evaluate("document.querySelector('.lm-group[data-group=\"status\"] [data-toggle-group]').click();1");
+  await open().catch(() => {});
+  await until(`${groupNames}.length===3`, '重启后左栏画好');
+  assert.deepEqual(await evaluate(groupNames), ['状态:closed', '收藏夹', '全部作品:closed'], '重启后折叠的组还是折着');
+  await evaluate("document.querySelector('.lm-group[data-group=\"all\"] [data-toggle-group]').click();1");
+  await until("!document.querySelector('.lm-group[data-group=\"all\"]').hasAttribute('data-closed')", '再点展开');
+});
+
+test('库 v3 主页大卡：有合格 CG 时铺 CG 横幅，按钮 36px 同高，「继续游玩」启动这部；没有任何模糊的封面底', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { evaluate, until, calls } = await openLibrary(t);
+  await until("!!document.querySelector('.lm-hero[data-cg] .lm-recent-cg img')", 'CG 横幅');
+  const hero = await evaluate(`(()=>{const h=document.querySelector('.lm-hero'),acts=[...h.querySelectorAll('.lm-hero-acts button')];
+    return { title:h.querySelector('.lm-recent-body strong').textContent, acts:acts.map(b=>b.textContent.trim()), heights:acts.map(b=>Math.round(b.getBoundingClientRect().height)),
+      stats:[...h.querySelectorAll('.lm-stat')].map(s=>s.firstElementChild.tagName+'>'+s.lastElementChild.textContent), cg:h.querySelector('.lm-recent-cg img').src.startsWith('data:image/png') };})()`);
+  assert.deepEqual(hero, { title: '霧の館', acts: ['继续游玩', '详情'], heights: [36, 36], stats: ['B>阅读', 'B>已读字数', 'B>上次打开'], cg: true }, '标题、两颗同高的按钮、数字在上标签在下');
+  const blurred = await evaluate(`[...document.querySelectorAll('#library-results *')].filter(n=>/blur\\(/.test(getComputedStyle(n).filter)).map(n=>n.className)`);
+  assert.deepEqual(blurred, [], '库里没有拿图片模糊当底的元素');
+  const before = calls.length;
+  await evaluate("document.querySelector('.lm-hero [data-continue-game]').click();1");
+  await until("!!document.querySelector('dialog[open]')", '启动前先问怎么玩（原有的启动流程）');
+  assert.ok(calls.slice(before).some(([action]) => action !== 'detail_banner'), '「继续游玩」走的是大卡这部的启动流程：' + JSON.stringify(calls.slice(before)));
+  await evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1");
+  await evaluate("document.querySelector('.lm-hero .lm-hero-acts .mg-btn:not(.mg-btn-primary)').click();1");
+  await until("!!document.querySelector('.lm-detail')", '「详情」打开这部的详情');
+});
+
+test('库 v3 主页大卡：没有合格 CG 时是清晰封面加纯色底', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { evaluate, until, calls } = await openLibrary(t, { cg: false });
+  await until("document.querySelectorAll('.lm-hero').length===1", '大卡');
+  await sleep(800);
+  assert.deepEqual(await evaluate("[document.querySelector('.lm-hero').hasAttribute('data-cg'), document.querySelectorAll('.lm-hero .lm-recent-cg img').length]"), [false, 0]);
+});
+
+test('库 v3：不分组时没有「没设状态」这一组；多选后右键出菜单；底栏的添加、管理下载、更多都在且能点', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { evaluate, until } = await openLibrary(t);
+  assert.equal(await evaluate("document.querySelector('.lm-toolbar [data-pref=grouping]').value"), 'none', '默认不分组');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lm-main .lm-section-head span')].map(n=>n.textContent)"), [], '不分组时主区没有组标题，没有「没设状态」');
+  /* 底栏三颗 */
+  const bar = await evaluate(`[...document.querySelectorAll('.lm-statusbar > button')].map(b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);
+    return [b.matches('[data-add]')?'add':b.matches('[data-downloads]')?'downloads':b.matches('[data-more]')?'more':'?', b.textContent.trim(), r.width>0&&r.height>0&&s.visibility==='visible'&&s.pointerEvents!=='none'&&!b.disabled];})`);
+  assert.deepEqual(bar, [['add', '添加', true], ['downloads', '管理下载', true], ['more', '更多', true]], '三颗都在、看得见、能点');
+  await evaluate("document.querySelector('.lm-statusbar [data-add]').click();1");
+  await until("!!document.querySelector('.lm-menu')", '「添加」弹出菜单');
+  await evaluate("document.querySelector('.lm-menu')?.remove();document.querySelector('.lm-statusbar [data-more]').click();1");
+  await until("!!document.querySelector('.lm-menu')", '「更多」弹出菜单');
+  await evaluate("document.querySelector('.lm-menu')?.remove();document.querySelector('.lm-statusbar [data-downloads]').click();1");
+  await until("!!document.querySelector('dialog.dl-panel[open]')", '「管理下载」打开下载页');
+  await evaluate("document.querySelector('dialog.dl-panel')?.close();1");
+  /* 多选两部，右键出整批的菜单 */
+  const card = id => `document.querySelector('.lm-grid .lm-card[data-member-id="${id}"] .lm-card-hit')`;
+  await evaluate(`${card('game-a')}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));${card('game-b')}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));1`);
+  await until("document.querySelector('.lm-picked-count')?.textContent==='已选 2 项'", '选了两部');
+  await evaluate(`(()=>{const r=${card('game-b')}.getBoundingClientRect();${card('game-b')}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}));return 1})()`);
+  await until("!!document.querySelector('.lm-menu')", '右键菜单');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.querySelector('.lm-menu')?.remove();1");
+});
