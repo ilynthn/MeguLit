@@ -49,5 +49,6 @@ test('进度页：总数未知只写完成数不画进度条；没有图的项�
  assert.ok(!/真実|最後の扉/.test(list),'还没达成的隐藏结局不露名字和说明');
  assert.match(list,/还有 1 个结局没达成/);
  assert.match(progressItemsHTML(tracks[0],{esc,locale:'zh',reveal:true}),/<b>真実<\/b><span>最後の扉<\/span>/);
- assert.match(progressItemsHTML(tracks[1],{esc,locale:'en'}),/<span class="gp-icon" data-icon="c1"/,'有图的来源照常留图位');
+ assert.match(progressItemsHTML({...tracks[1],kind:'achievements'},{esc,locale:'en'}),/<span class="gp-icon" data-icon="c1"/,'有图的来源照常留图位');
+ assert.match(progressItemsHTML(tracks[1],{esc,locale:'en'}),/<ol class="gp-cg" data-story-nsfw><li class="gp-cg-tile is-done"[^>]*><span class="gp-cg-art" data-icon="c1">/,'有图的 CG 排成网格，跟回想页一样听 NSFW 开关');
 });

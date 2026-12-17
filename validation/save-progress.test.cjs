@@ -257,3 +257,26 @@ test('Ren\'Py: scripts in a sub-folder of game/ are part of the ending list\'s c
  fs.writeFileSync(file,script(['start','end_good','end_bad','end_true']));const later=new Date(Date.now()+60000);fs.utimesSync(file,later,later);
  assert.deepEqual(saves.read(path.join(dir,'game.exe'),{root}).endings.entries.map(e=>e.id),['end_good','end_bad','end_true']);
 });
+
+/* the CG grid's thumbnails come from the 回想 page's pipeline (card-wall memoriesThumb / memoriesQueue): only the keys the last reading found
+   unlocked are served, a picture without a content rating is tagged #r18 (veiled while the NSFW switch is off), missing ones are queued */
+test('CG thumbnails: only unlocked keys, 回想\'s adult rule, missing pictures queued to its thumbnailer',async()=>{
+ const root=tmp(),dir=tmp(),game={id:'g-thumbs',title:'fixture',executable:path.join(dir,'game.exe'),original:null};fs.writeFileSync(game.executable,'');
+ const file=story._internal.cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});
+ fs.writeFileSync(file,JSON.stringify({cg:{done:2,total:3},endings:null,saves:[],stamp:'',icons:['save:ev01a','save:ev02a']}));
+ const cards=require('../services/card-wall.cjs'),{memoriesThumb,memoriesQueue}=cards,queued=[];
+ cards.memoriesThumb=(r,exe,name)=>name==='ev01a'?{src:'data:image/jpeg;base64,AAAA',w:480,h:270}:null;
+ cards.memoriesQueue=(r,exe,names)=>{queued.push(...names);return {pending:names.length};};
+ try{
+  const r=await story._internal.icons(root,game,['save:ev01a','save:ev02a','save:ev03a']);
+  assert.deepEqual(r,{icons:{'save:ev01a':'data:image/jpeg;base64,AAAA#r18'},pending:1});
+  assert.deepEqual(queued,['ev02a'],'the locked ev03a is neither served nor drawn');
+ }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
+});
+test('CG grid: a locked CG is a card back that tells nothing; the grid follows the NSFW switch like 回想',async()=>{
+ const {progressItemsHTML}=await import('../web/detail-progress.js');const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+ const html=progressItemsHTML({kind:'cg',items:[{id:'a',name:'CG 1',done:true,icon:'save:a'},{id:'b',name:'CG 2',done:false,hidden:true}]},{esc,locale:'zh'});
+ assert.match(html,/^<ol class="gp-cg" data-story-nsfw>/);
+ assert.equal((html.match(/gp-cg-tile/g)||[]).length,2,'gallery order, one cell per slot');
+ assert.ok(!html.includes('CG 2'),'a locked cell shows no name');assert.match(html,/is-locked" aria-label="未解锁"><span class="gp-cg-back">/);
+});
