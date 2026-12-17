@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 作品库合集封面悬停测试等待叠卡过渡结束 | — | t3/collection-cover-transition-test | 12-17 | 在做 |
 | Codex | 小说阅读器长章翻页、点读与开书性能排查（web/novel-reader.js） | — | t3/novel-reader-performance | 12-17 | 在做 |
 | 魚魚棟 · Claude | 小说漫画下载先选语言版本，小说可选双语并列出各语言下载源，下完自动配对对齐；阅读器在任意两种已有语言间切换和换前后；缺的语言就地去找（接 #2412 #2416，并入 #2417 的详情页查找） | — | t3/multilingual-download-pairing | 12-17 | 在做 |
 | 魚魚棟 · Claude | 首页重做（方向 B 编辑推荐）：保留问候、等级和光晕，加搜索（search-all）、The Seed 推荐和按发行版选源下载、因为你在玩、小说/漫画/VNDB 高分、继续入口；去掉小装饰 | — | t3/home-discovery-design | 12-17 | 等 CI #2503 |
