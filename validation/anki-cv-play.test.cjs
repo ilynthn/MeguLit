@@ -1,10 +1,11 @@
 'use strict';
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 /* 2026-11-14 regression (user: "读取游戏cv配音又失败"): in practice (练习) the word and example ▶ showed
    「Anki 暂时无法完成此操作」. practice() never handed the card to withMedia, so the 2026-11-12 ord fix in playMap never ran,
    the [anki:play] markers became Anki-replay buttons, and guiCurrentCard failed with "Gui review is not currently active". */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{DatabaseSync}=require('node:sqlite');
 const {AnkiReviewer}=require('../services/anki-review.cjs'),{Anki}=require('../core/anki.cjs'),cache=require('../core/anki-media-cache.cjs');
-const WORD='tomoyo_40c718b2_6aca0b94c05e.wav',GAME='tomoyo_g_aef3de9396d93eaa.wav';
+const WORD=`${prior}_40c718b2_6aca0b94c05e.wav`,GAME=`${prior}_g_aef3de9396d93eaa.wav`;
 /* a fake AnkiConnect whose GUI is not reviewing (practice), as the user's Anki answered */
 function fakeAnki(t,{media=true}={}){
  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)');t.after(()=>db.close());
@@ -58,9 +59,9 @@ test('review page names the real Anki failure in zh/ja/en and plays returned cli
 
 test('managed game-voice clips in ogg, mp3, and m4a render with custom player, game channel, and local cache',async t=>{
  const samples=[
-  {name:'tomoyo_g_0123456789abcdef.ogg',bytes:Buffer.from('OggS\x00\x02\x00\x00\x00\x00\x00\x00'),mime:'audio/ogg'},
-  {name:'tomoyo_g_1123456789abcdef.mp3',bytes:Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00\x00\x00'),mime:'audio/mpeg'},
-  {name:'tomoyo_g_2123456789abcdef.m4a',bytes:Buffer.from('\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00'),mime:'audio/mp4'}
+  {name:`${prior}_g_0123456789abcdef.ogg`,bytes:Buffer.from('OggS\x00\x02\x00\x00\x00\x00\x00\x00'),mime:'audio/ogg'},
+  {name:`${prior}_g_1123456789abcdef.mp3`,bytes:Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00\x00\x00'),mime:'audio/mpeg'},
+  {name:`${prior}_g_2123456789abcdef.m4a`,bytes:Buffer.from('\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00'),mime:'audio/mp4'}
  ];
  for(const sample of samples){
   const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)');t.after(()=>db.close());

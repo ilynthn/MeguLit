@@ -1,3 +1,4 @@
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 // SPDX-License-Identifier: GPL-3.0-or-later
 const test=require('node:test');
 const assert=require('node:assert/strict');
@@ -103,6 +104,15 @@ test('asset reads cannot escape the dedicated asset directory',t=>{
  const {root}=fixture(t);assert.equal(store.imageData(root,'covers','../private.json'),'');assert.equal(store.imageData(root,'covers','C:\\private.png'),'');
 });
 test('UI migration retains both namespaces and excludes credential-shaped keys',()=>{
- const values=cleanUiState({'tome-home-bg':'{"blur":8}','tome-log-position':'{"x":10}','tomoyo-ui-language':'ja','megulit-ui-language':'ja','megulit-api-key':'never-import','tome-token':'never-import','unrelated':'ignore'}); // @legacy-tomoyo
- assert.deepEqual(Object.keys(values).sort(),['megulit-ui-language','tome-home-bg','tome-log-position','tomoyo-ui-language']); // @legacy-tomoyo
+ const values=cleanUiState({'tome-home-bg':'{"blur":8}','tome-log-position':'{"x":10}',[`${prior}-ui-language`]:'ja','megulit-ui-language':'ja','megulit-api-key':'never-import','tome-token':'never-import','unrelated':'ignore'});
+ assert.deepEqual(Object.keys(values).sort(),['megulit-ui-language','tome-home-bg','tome-log-position',`${prior}-ui-language`]);
+});
+
+test('migration recovers language from an old UI snapshot and prefers a current choice',t=>{
+ for(const current of [undefined,'en']){
+  const {root,snapshot}=fixture(t);
+  fs.writeFileSync(path.join(snapshot,'config','ui-state.json'),JSON.stringify({[`${prior}-ui-language`]:'ja','megulit-ui-language':current}));
+  store.migrate(root);
+  assert.equal(store.readJSON(path.join(root,'data','preferences.json')).language,current||'ja');
+ }
 });

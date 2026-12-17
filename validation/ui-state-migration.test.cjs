@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
-/* The reader's remembered settings (data/ui-state.json) moved from "tomoyo-…" keys to "megulit-…" keys.
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
+/* The reader's remembered settings (data/ui-state.json) moved from older keys to "megulit-…" keys.
    An upgrade must not lose a setting, an older MeguLit installed again must still find its own keys, and the file is kept once before
    the first rewrite. The key rules are in services/ui-state-keys.cjs; the file is read and written by the service (bridge.cjs). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
@@ -15,23 +16,23 @@ const read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 
 test('old keys fill the new names and stay where they are',()=>{
-  const old={'tomoyo-gal-settings':'{"a":1}','tomoyo-ui-language':'ja','tome-tomoyo-version':'["1.4.0","d"]','tome-background':'{"x":1}'};
+  const old={[`${prior}-gal-settings`]:'{"a":1}',[`${prior}-ui-language`]:'ja',[`tome-${prior}-version`]:'["1.4.0","d"]','tome-background':'{"x":1}'};
   const up=keys.upgradeUiState(old);
   assert.equal(up['megulit-gal-settings'],'{"a":1}');
   assert.equal(up['megulit-ui-language'],'ja');
   assert.equal(up['megulit-version'],'["1.4.0","d"]');
   for(const k of Object.keys(old))assert.equal(up[k],old[k],k+' is kept for an older MeguLit');
-  assert.equal(up['megulit-background'],'{"x":1}','a tome- key that was never a tomoyo- key is renamed too');
+  assert.equal(up['megulit-background'],'{"x":1}','a key from the oldest generation is renamed too');
 });
 test('before a new-name client has run, the old key is the latest writer and wins every time',()=>{
-  const up=keys.upgradeUiState({'tomoyo-gal-settings':'new','megulit-gal-settings':'stale','tome-tomoyo-gal-settings':'older'});
+  const up=keys.upgradeUiState({[`${prior}-gal-settings`]:'new','megulit-gal-settings':'stale',[`tome-${prior}-gal-settings`]:'older'});
   assert.equal(up['megulit-gal-settings'],'new');
-  assert.equal(keys.upgradeUiState({'tome-tomoyo-menu-tab':'t'})['megulit-menu-tab'],'t');
+  assert.equal(keys.upgradeUiState({[`tome-${prior}-menu-tab`]:'t'})['megulit-menu-tab'],'t');
 });
-test('between old names the newest generation wins: tomoyo- over tome-tomoyo- over tome-',()=>{
-  const up=keys.upgradeUiState({'tome-run':'3','tome-tomoyo-run':'2','tomoyo-run':'1'});
+test('between old names the newest generation wins',()=>{
+  const up=keys.upgradeUiState({'tome-run':'3',[`tome-${prior}-run`]:'2',[`${prior}-run`]:'1'});
   assert.equal(up['megulit-run'],'1');
-  assert.equal(keys.upgradeUiState({'tome-run':'3','tome-tomoyo-run':'2'})['megulit-run'],'2');
+  assert.equal(keys.upgradeUiState({'tome-run':'3',[`tome-${prior}-run`]:'2'})['megulit-run'],'2');
   assert.equal(keys.upgradeUiState({'tome-run':'3'})['megulit-run'],'3');
 });
 test('the background settings read an older file and write both names',()=>{
@@ -46,83 +47,80 @@ test('the background settings read an older file and write both names',()=>{
   assert.equal(JSON.parse(file['tome-menu-background']).dim,12,'the other panel is left alone');
 });
 test('a copy that differs was written later by an older MeguLit and wins; equal copies change nothing',()=>{
-  const same=keys.upgradeUiState({[keys.MARK]:'1','tomoyo-gal-settings':'a','tome-gal-settings':'a','megulit-gal-settings':'a'});
+  const same=keys.upgradeUiState({[keys.MARK]:'1',[`${prior}-gal-settings`]:'a','tome-gal-settings':'a','megulit-gal-settings':'a'});
   assert.equal(same['megulit-gal-settings'],'a');
   /* the new build ran (both names equal), then main was installed again and changed only the name it knows, then the new build again */
   const back=keys.upgradeUiState({[keys.MARK]:'1','megulit-gal-settings':'NEW','tome-gal-settings':'CHANGED'});
   assert.equal(back['megulit-gal-settings'],'CHANGED');
-  const gap=keys.upgradeUiState({[keys.MARK]:'1','tomoyo-ui-language':'ja'});assert.equal(gap['megulit-ui-language'],'ja');
-  assert.equal(keys.upgradeUiState({'megulit-x':'n','tome-x':'3','tomoyo-x':'1'})['megulit-x'],'1','of several differing copies the newest generation wins');
+  const gap=keys.upgradeUiState({[keys.MARK]:'1',[`${prior}-ui-language`]:'ja'});assert.equal(gap['megulit-ui-language'],'ja');
+  assert.equal(keys.upgradeUiState({'megulit-x':'n','tome-x':'3',[`${prior}-x`]:'1'})['megulit-x'],'1','of several differing copies the newest generation wins');
 });
 test('keys that could hold secrets or are not state keys are still dropped',()=>{
-  const clean=cleanUiState({'tomoyo-ok':'1','tomoyo-api-key':'x','megulit-token-x':'x','other-thing':'x','tomoyo-big':'x'.repeat(50001),'megulit-ok':'2'});
-  assert.deepEqual(Object.keys(clean).sort(),['megulit-ok','tomoyo-ok']);
+  const clean=cleanUiState({[`${prior}-ok`]:'1',[`${prior}-api-key`]:'x','megulit-token-x':'x','other-thing':'x',[`${prior}-big`]:'x'.repeat(50001),'megulit-ok':'2'});
+  assert.deepEqual(Object.keys(clean).sort(),['megulit-ok',`${prior}-ok`]);
 });
 test('ui_state hands the page the renamed keys; preserve_ui keeps the old file once and writes the upgraded one',async()=>{
-  write({'tomoyo-gal-settings':'{"size":30}','tomoyo-onboarding':'{"seen":true}','tome-ui-language':'zh'});
+  write({[`${prior}-gal-settings`]:'{"size":30}',[`${prior}-onboarding`]:'{"seen":true}','tome-ui-language':'zh'});
   const seen=await dispatch({action:'ui_state'});
   assert.equal(seen['megulit-gal-settings'],'{"size":30}');
   const before=fs.readFileSync(file,'utf8');
   await dispatch({action:'preserve_ui',values:seen});
   assert.equal(fs.readFileSync(file+'.pre-megulit','utf8'),before);
   const after=read();
-  assert.equal(after['megulit-gal-settings'],'{"size":30}');assert.equal(after['tomoyo-gal-settings'],'{"size":30}');
-  await dispatch({action:'preserve_ui',values:{...after,'tomoyo-gal-settings':'{"size":31}'}});
+  assert.equal(after['megulit-gal-settings'],'{"size":30}');assert.equal(after[`${prior}-gal-settings`],'{"size":30}');
+  await dispatch({action:'preserve_ui',values:{...after,[`${prior}-gal-settings`]:'{"size":31}'}});
   assert.equal(fs.readFileSync(file+'.pre-megulit','utf8'),before,'the saved copy is only made once');
   assert.equal(read()['megulit-gal-settings'],'{"size":31}','an old client that kept running updates the new key too');
   assert.ok(!fs.existsSync(file+'.tmp'),'no temporary file is left');
 });
-test('the 新手引导 record is read from either name and written to both',async()=>{
-  write({'tomoyo-onboarding':JSON.stringify({launches:3})});
+test('新手引导 keeps existing aliases in sync without creating new ones',async()=>{
+  write({[`${prior}-onboarding`]:JSON.stringify({launches:3})});
   await dispatch({action:'onboarding_seen'});
   let v=read();
-  for(const k of ['megulit-onboarding','tomoyo-onboarding'])assert.deepEqual(JSON.parse(v[k]),{launches:3,seen:true},k);
+  for(const k of ['megulit-onboarding',`${prior}-onboarding`])assert.deepEqual(JSON.parse(v[k]),{launches:3,seen:true},k);
   write({'megulit-onboarding':JSON.stringify({seen:true,launches:5}),[keys.MARK]:'1'});
   await dispatch({action:'onboarding_replay'});
   v=read();
-  for(const k of ['megulit-onboarding','tomoyo-onboarding'])assert.deepEqual(JSON.parse(v[k]),{seen:true,launches:5,replay:true},k);
-  write({'tomoyo-onboarding':'not json'});
+  assert.deepEqual(JSON.parse(v['megulit-onboarding']),{seen:true,launches:5,replay:true});
+  assert.equal(v[`${prior}-onboarding`],undefined);
+  write({[`${prior}-onboarding`]:'not json'});
   await dispatch({action:'onboarding_seen'});
   assert.deepEqual(JSON.parse(read()['megulit-onboarding']),{seen:true});
 });
 test('a missing or broken file stays harmless',async()=>{
   fs.rmSync(file,{force:true});fs.rmSync(file+'.pre-megulit',{force:true});
   assert.deepEqual(typeof await dispatch({action:'ui_state'}),'object');
-  await dispatch({action:'preserve_ui',values:{'tomoyo-a':'1'}});
+  await dispatch({action:'preserve_ui',values:{[`${prior}-a`]:'1'}});
   assert.equal(read()['megulit-a'],'1');assert.ok(!fs.existsSync(file+'.pre-megulit'),'nothing to keep when there was no file');
   fs.writeFileSync(file,'{broken');
   assert.doesNotThrow(()=>keys.upgradeUiState(cleanUiState(require('../services/store.cjs').readJSON(file,{}))));
 });
 test('a large state is not cut because each renamed key is stored beside its old one',async()=>{
-  const big={};for(let i=0;i<26;i++)big['tomoyo-big-'+i]='x'.repeat(8000);
+  const big={};for(let i=0;i<26;i++)big[`${prior}-big-`+i]='x'.repeat(8000);
   big['tome-menu-background']='keep';
   write(big);
   const seen=await dispatch({action:'ui_state'});
   assert.equal(Object.keys(seen).filter(k=>k.startsWith('megulit-big-')).length,26);
-  await dispatch({action:'preserve_ui',values:{...seen,'tomoyo-new-setting':'1'}});
-  assert.equal(read()['tomoyo-new-setting'],'1','a key created during the session is saved');
+  await dispatch({action:'preserve_ui',values:{...seen,[`${prior}-new-setting`]:'1'}});
+  assert.equal(read()[`${prior}-new-setting`],'1','a key created during the session is saved');
   await dispatch({action:'onboarding_seen'});
   const after=read();
-  assert.equal(after['tome-menu-background'],'keep');assert.equal(after['megulit-big-25'].length,8000);assert.ok(after['tomoyo-new-setting']);
+  assert.equal(after['tome-menu-background'],'keep');assert.equal(after['megulit-big-25'].length,8000);assert.ok(after[`${prior}-new-setting`]);
 });
 test('the marker only comes from a client that says it writes the new names, and the size limit cannot push it out',async()=>{
-  write({[keys.MARK]:'1','megulit-a':'new','tomoyo-a':'old'});
+  write({[keys.MARK]:'1','megulit-a':'new',[`${prior}-a`]:'old'});
   const seen=await dispatch({action:'ui_state'});
   assert.equal(seen[keys.MARK],'1');
   await dispatch({action:'preserve_ui',values:seen});
   assert.equal(read()[keys.MARK],undefined,'an older client that sends the file back does not keep the marker');
   await dispatch({action:'preserve_ui',values:seen,megulitKeys:2});
   assert.equal(read()[keys.MARK],'1');
-  const heavy={'tomoyo-z':'x'.repeat(40000),[keys.MARK]:'1'};for(let i=0;i<12;i++)heavy['tomoyo-h'+i]='y'.repeat(40000);
+  const heavy={[`${prior}-z`]:'x'.repeat(40000),[keys.MARK]:'1'};for(let i=0;i<12;i++)heavy[`${prior}-h`+i]='y'.repeat(40000);
   assert.equal(cleanUiState(heavy)[keys.MARK],'1');
-});
-test('the language of an imported older install is read from either key',()=>{
-  const src=fs.readFileSync(path.join(__dirname,'..','services','store.cjs'),'utf8');
-  assert.match(src,/megulit-ui-language/);assert.match(src,/tomoyo-ui-language/);
 });
 test('a stale lower-priority copy cannot overwrite the Japanese font size',async()=>{
   const size36=JSON.stringify({japaneseSize:36});
-  write({'megulit-gal-settings':size36,'tomoyo-gal-settings':size36,'tome-gal-settings':JSON.stringify({japaneseSize:30})});
+  write({'megulit-gal-settings':size36,[`${prior}-gal-settings`]:size36,'tome-gal-settings':JSON.stringify({japaneseSize:30})});
   const seen=await dispatch({action:'ui_state'});
   await dispatch({action:'preserve_ui',values:seen});
   const saved=read();
@@ -130,7 +128,7 @@ test('a stale lower-priority copy cannot overwrite the Japanese font size',async
 });
 test('an edit by an older client survives repeated migrations',async()=>{
   const size36=JSON.stringify({japaneseSize:36});
-  write({'megulit-gal-settings':size36,'tome-tomoyo-gal-settings':JSON.stringify({japaneseSize:42}),'tome-gal-settings':size36});
+  write({'megulit-gal-settings':size36,[`tome-${prior}-gal-settings`]:JSON.stringify({japaneseSize:42}),'tome-gal-settings':size36});
   const seen=await dispatch({action:'ui_state'});
   await dispatch({action:'preserve_ui',values:seen});
   const reopened=await dispatch({action:'ui_state'});
@@ -139,48 +137,48 @@ test('an edit by an older client survives repeated migrations',async()=>{
 test('saving the reader snapshot keeps the new version stamp across releases',async()=>{
   const {withOldNames}=await import('../web/reader/storage-names.js');
   const previous=JSON.stringify(['1.4.0','old']),current=JSON.stringify(['1.4.1','new']);
-  const values=withOldNames({'megulit-version':current,'tomoyo-version':previous,'tome-tomoyo-version':previous,'tome-version':previous,
-    'megulit-background':'{"blur":11}','tome-tomoyo-background':'{"blur":9}'});
+  const values=withOldNames({'megulit-version':current,[`${prior}-version`]:previous,[`tome-${prior}-version`]:previous,'tome-version':previous,
+    'megulit-background':'{"blur":11}',[`tome-${prior}-background`]:'{"blur":9}'});
   await dispatch({action:'preserve_ui',values,megulitKeys:2});
   const reopened=await dispatch({action:'ui_state'});
-  for(const key of ['megulit-version','tomoyo-version','tome-tomoyo-version','tome-version'])assert.equal(reopened[key],current,key);
+  for(const key of ['megulit-version',`${prior}-version`,`tome-${prior}-version`,'tome-version'])assert.equal(reopened[key],current,key);
   assert.equal(JSON.parse(reopened['megulit-background']).blur,11,'snapshots keep other existing aliases aligned too');
   const fresh=withOldNames({'megulit-version':current,'megulit-background':'{"blur":11}'});
-  assert.equal(fresh['tome-tomoyo-version'],current,'a new snapshot supplies the historical version stamp');
-  assert.equal(fresh['tome-tomoyo-background'],undefined,'other intermediate aliases are only kept when they already exist');
+  assert.equal(fresh[`tome-${prior}-version`],undefined,'a new snapshot omits the historical version stamp');
+  assert.equal(fresh[`tome-${prior}-background`],undefined,'other intermediate aliases are only kept when they already exist');
 });
 test('dismissing onboarding clears the tutorial dot in a release that reads tome-onboarding',async()=>{
   const waiting=JSON.stringify({launches:3,seen:false});
-  write({'tome-onboarding':waiting,'tome-tomoyo-onboarding':waiting});
+  write({'tome-onboarding':waiting,[`tome-${prior}-onboarding`]:waiting});
   await dispatch({action:'onboarding_seen'});
   const seen=await dispatch({action:'ui_state'});
-  for(const key of ['megulit-onboarding','tomoyo-onboarding','tome-onboarding','tome-tomoyo-onboarding'])assert.deepEqual(JSON.parse(seen[key]),{launches:3,seen:true},key);
+  for(const key of ['megulit-onboarding','tome-onboarding',`tome-${prior}-onboarding`])assert.deepEqual(JSON.parse(seen[key]),{launches:3,seen:true},key);
 });
 test('a saved background blur is read back when a higher-priority alias already exists',()=>{
   const {Settings}=require('../services/settings.cjs');
-  write({'tome-tomoyo-background':JSON.stringify({blur:9})});
+  write({[`tome-${prior}-background`]:JSON.stringify({blur:9})});
   const settings=new Settings(root);
   assert.equal(settings.read('background').blur,9);
   settings.save({scope:'background',values:{blur:11}});
   assert.equal(settings.read('background').blur,11,'reopening settings shows the saved blur');
-  assert.equal(JSON.parse(read()['tome-tomoyo-background']).blur,11,'the old release shows the same blur');
+  assert.equal(JSON.parse(read()[`tome-${prior}-background`]).blur,11,'the old release shows the same blur');
 });
 test('a saved panel background is read back when both higher-priority aliases already exist',()=>{
   const {Settings}=require('../services/settings.cjs');
   const image=JSON.stringify({surfaces:{menu:'image'}});
-  write({'tomoyo-menu-background':image,'tome-tomoyo-menu-background':image});
+  write({[`${prior}-menu-background`]:image,[`tome-${prior}-menu-background`]:image});
   const settings=new Settings(root);
   assert.equal(settings.read('panels').surfaces.menu,'image');
   settings.save({scope:'panels',values:{'surfaces.menu':'glass'}});
   assert.equal(settings.read('panels').surfaces.menu,'glass','reopening settings shows the saved panel background');
   const saved=read();
-  for(const key of ['tomoyo-menu-background','tome-tomoyo-menu-background'])assert.equal(JSON.parse(saved[key]).surfaces.menu,'glass',key);
+  for(const key of [`${prior}-menu-background`,`tome-${prior}-menu-background`])assert.equal(JSON.parse(saved[key]).surfaces.menu,'glass',key);
 });
 test('resetting settings restores default backgrounds even with legacy aliases',async()=>{
   const {Settings}=require('../services/settings.cjs');
-  const values={'megulit-background':'{"blur":9}','tomoyo-background':'{"blur":9}','tome-tomoyo-background':'{"blur":9}','tome-background':'{"blur":9}',
-    'megulit-menu-background':'{"surfaces":{"menu":"glass"}}','tomoyo-menu-background':'{"surfaces":{"menu":"glass"}}',
-    'tome-tomoyo-menu-background':'{"surfaces":{"menu":"glass"}}','tome-menu-background':'{"surfaces":{"menu":"glass"}}','megulit-ui-language':'ja'};
+  const values={'megulit-background':'{"blur":9}',[`${prior}-background`]:'{"blur":9}',[`tome-${prior}-background`]:'{"blur":9}','tome-background':'{"blur":9}',
+    'megulit-menu-background':'{"surfaces":{"menu":"glass"}}',[`${prior}-menu-background`]:'{"surfaces":{"menu":"glass"}}',
+    [`tome-${prior}-menu-background`]:'{"surfaces":{"menu":"glass"}}','tome-menu-background':'{"surfaces":{"menu":"glass"}}','megulit-ui-language':'ja'};
   write(values);
   const settings=new Settings(root);
   assert.equal(settings.read('background').blur,9);

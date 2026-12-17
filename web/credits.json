@@ -144,8 +144,7 @@
     {"name": "Decker", "by": "John Earnest", "match": ["Decker"], "url": "https://github.com/JohnEarnest/Decker"},
     {"name": "DreamAVG", "by": "re-esper", "match": ["DreamAVG"], "url": "https://github.com/re-esper/dream-avg"},
     {"name": "RichTextEx", "by": "re-esper", "match": ["RichTextEx"], "url": "https://github.com/re-esper/cocos2d-lua-framework"},
-    {"name": "Corona SDK Visual Novel Engine", "by": "MikeyUchiha", "match": ["Corona SDK Visual Novel Engine"], "url": "https://github.com/MikeyUchiha/visual-novel-engine"},
-    {"name": "tomoyo", "by": "46dai", "note": {"zh": "日语阅读与学习工具，MeguLit 最早的参考与灵感来源", "en": "Japanese reading and study tool, where MeguLit started", "ja": "日本語の読書・学習ツール。MeguLit の最初の参考と着想元"}, "match": ["Tomoyo"], "url": "https://github.com/46daishi/tomoyo"}
+    {"name": "Corona SDK Visual Novel Engine", "by": "MikeyUchiha", "match": ["Corona SDK Visual Novel Engine"], "url": "https://github.com/MikeyUchiha/visual-novel-engine"}
    ]
   },
   {

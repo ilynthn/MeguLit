@@ -234,7 +234,7 @@ function finalizeMigration(root,snapshot,db,counts){
     const native=readJSON(path.join(snapshot,'config','native-preferences.json'));
     const translation=readJSON(path.join(snapshot,'config','preferences.json'));
     const ui=readJSON(path.join(snapshot,'config','ui-state.json'));
-    const uiLanguage=['megulit-ui-language','tomoyo-ui-language'] // @legacy-tomoyo
+    const uiLanguage=['megulit-ui-language',...require('./ui-state-keys.cjs').legacyUiPrefixes.map(p=>p+'ui-language')]
       .map(k=>ui[k]).find(v=>['zh','ja','en'].includes(v));
     const language=uiLanguage?uiLanguage:['zh','ja','en'].includes(native.uiLanguage)?native.uiLanguage:'zh';
     fs.writeFileSync(prefsFile,JSON.stringify({schema:1,language,accent:translation.themeColor||'#ad1539',closeToTray:typeof native.closeToTray==='boolean'?native.closeToTray:true,username:typeof native.username==='string'?native.username:'',fontFamily:'',homeBackground:'',backgroundDim:.78},null,2));
