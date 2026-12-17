@@ -249,14 +249,14 @@ export function createManageView(env) {
   let menuAgain = null;
   const anchoredMenu = (selector, open, anchor) => { menuAgain = { selector, open, menu: open(anchor) }; };
   let itemsByKey = new Map(), savingStatus = false;
-  const cleanup = (scope = null, keepBook = false) => {
+  const cleanup = (scope = null, keepDetail = false) => {
     closeLibraryMenu(scope);
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
-    if (!keepBook && unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
+    if (!keepDetail && unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
   const isDetail = () => !!(current && detailProvider?.canShow(current));
 
-  function render(host) {
+  function render(host, { keepGame = false } = {}) {
     if (KINDS.includes(prefs.scope) || SCOPE_KINDS[prefs.scope]) setScope(prefs.scope);
     const main = host.querySelector('.lm-main'), side = host.querySelector('.lm-list'), shelf = host.querySelector('.lm-shelf-row');
     if (main && !host.querySelector('.lm-detail')) scrolls.main = main.scrollTop;
@@ -290,10 +290,11 @@ export function createManageView(env) {
       if (current && main) { current = null; env.onSelect?.(null); }
       opened = null;
     }
-    // The book owns a live reader. Refresh the surrounding controls without detaching its pane.
-    const mounted = main?.querySelector('.lm-detail[data-type="book"]');
-    const keepBook = current?.type === 'book' && mounted?.dataset.id === current.id && isDetail();
-    cleanup(host, keepBook);
+    // A book owns a live reader. Shelf and folder replies also leave the opened game unchanged.
+    const mounted = main?.querySelector('.lm-detail');
+    const keepDetail = (current?.type === 'book' || keepGame) && isDetail()
+      && mounted?.dataset.type === current.type && mounted.dataset.id === current.id;
+    cleanup(host, keepDetail);
     const now = Date.now() / 1000;
     const collections = model.collections || { series: [], memberships: [] };
     const collected = new Set((collections.memberships || []).map(m => m.gameId));
@@ -541,7 +542,7 @@ export function createManageView(env) {
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
       + `<footer class="lm-statusbar"><button type="button" class="lm-bar-btn" data-add aria-haspopup="menu">${svg(BAR.add, 18)}<span>${esc(w.add)}</span></button><button type="button" class="lm-bar-btn" data-downloads>${svg(BAR.down, 18)}<span>${esc(w.manageDownloads)}</span></button><button type="button" class="lm-bar-btn lm-more" data-more aria-haspopup="menu" aria-label="${esc(w.more)}" title="${esc(w.more)}">${svg(BAR.more, 18)}<span>${esc(w.more)}</span></button></footer>`;
 
-    if (keepBook) {
+    if (keepDetail) {
       for (const child of [...host.children]) if (child !== main) child.remove();
       main.insertAdjacentHTML('beforebegin', sidebar);
       main.insertAdjacentHTML('afterend', extras);
@@ -587,7 +588,7 @@ export function createManageView(env) {
       /* 详情没有在线结果槽，面板会暂时移回主容器。重绘或离开管理视图时一并清除标记。 */
       frame.classList.add('lm-detail-open');
       stop.push(() => frame.classList.remove('lm-detail-open'));
-      if (!keepBook) {
+      if (!keepDetail) {
         const box = mainEl.querySelector('.lm-detail');
         box.dataset.type = current.type; box.dataset.id = current.id;
         const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });

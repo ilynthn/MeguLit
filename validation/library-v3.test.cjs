@@ -51,14 +51,15 @@ async function openLibrary(t, { cg = true, before = null } = {}) {
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
     assert.fail('没有等到：' + what);
   };
-  const open = async () => {
-    await openAppPage(edge, 'home', url);
+  const open = async target => {
+    await openAppPage(edge, 'home', target);
     await until('!!window.__megulitTest', '页面就绪');
     await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
-    await until("document.querySelectorAll('.lm-side .lm-item').length===3", '左栏三部作品');
+    // 收藏夹可能在首帧就已填好。只数作品列表，收藏夹里同一部游戏另有一行。
+    await until("[...document.querySelectorAll('.lm-side .lm-group:not([data-folder]) .lm-item')].map(n=>n.dataset.openGame).sort().join()==='game-a,game-b,game-c'", '左栏三部作品');
   };
   if (before) await before(real);
-  await open();
+  await open(url);
   return { edge, until, calls, open, real, temp, evaluate: js => edge.evaluate(js) };
 }
 
@@ -101,7 +102,10 @@ test('库 v3 左栏：主页一行，类型下拉旁是「最近」「已安装�
   await sleep(400);
   assert.equal(await evaluate("Math.round(document.querySelector('.lm-group[data-group=\"all\"] .lm-group-body').getBoundingClientRect().height)"), 0, '收完高度是 0');
   await evaluate("document.querySelector('.lm-group[data-group=\"status\"] [data-toggle-group]').click();1");
-  await open().catch(() => {});
+  // 同一带片段的网址再次导航可能不换文档。省略 URL 走 Page.reload，并验证确实重启了页面。
+  await evaluate('window.beforeLibraryReload=true');
+  await open();
+  assert.equal(await evaluate('!!window.beforeLibraryReload'), false);
   await until(`${groupNames}.length===3`, '重启后左栏画好');
   assert.deepEqual(await evaluate(groupNames), ['状态:closed', '收藏夹', '全部作品:closed'], '重启后折叠的组还是折着');
   await evaluate("document.querySelector('.lm-group[data-group=\"all\"] [data-toggle-group]').click();1");
