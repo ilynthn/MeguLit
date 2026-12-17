@@ -196,6 +196,8 @@ export function detailStickyHTML({ esc, locale, title, thumb = '', primary, laun
 }
 
 const scrollerOf = element => {
+  // The library scrolls its right pane. Avoid flushing styles while the detail is still being built.
+  if (element.parentElement?.matches('.lm-main > .lm-detail')) return element.parentElement.parentElement;
   for (let node = element.parentElement; node; node = node.parentElement) {
     const overflow = getComputedStyle(node).overflowY;
     if (overflow === 'auto' || overflow === 'scroll') return node;
@@ -321,13 +323,13 @@ export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sti
       sticky.style.setProperty('--dh-bleed-l', Math.max(0, Math.round(room.left + parseFloat(page.paddingLeft) - frame.left)) + 'px');
       sticky.style.setProperty('--dh-bleed-r', Math.max(0, Math.round(frame.right - scrollbar - room.right + parseFloat(page.paddingRight))) + 'px');
     };
-    bleed();
+    // The first observation runs after layout and before paint, with the actual scrollbar width.
     if (window.ResizeObserver) {
       const resize = new ResizeObserver(bleed);
       resize.observe(head);
       if (scroller !== document.scrollingElement) resize.observe(scroller);
       cleanups.push(() => resize.disconnect());
-    }
+    } else bleed();
   }
 
   /* the top: the home page's glow (one layer under the top bar, grimoire.js) in this work's cover colours, let go with the page */
