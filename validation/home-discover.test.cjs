@@ -138,9 +138,15 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(300);
  assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
  /* 再点回第一张：背景、大图和小图的选中都回到它自己的（之前选的是第三张小图；Codex #2524 P2）。
-    抽屉：牌落定时只有左边截图那么宽（横牌的 60% 加 16px），然后才拉开 */
- await evaluate(`(()=>{window.__drawer=[];const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),ww:parseFloat(getComputedStyle(this.closest('.hc-table')).getPropertyValue('--hc-ww'))});return A.call(this,k,o);};})()`);
+    抽屉：牌落定时只有左边截图那么宽（横牌的 60% 加 16px），然后才拉开；拉到一半时信息栏被牌框裁住，框外（框和牌边之间）看不到字 */
+ await evaluate(`(()=>{window.__drawer=[];const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),ww:parseFloat(getComputedStyle(this.closest('.hc-table')).getPropertyValue('--hc-ww'))});const a=A.call(this,k,o);
+  if(o&&o.id==='hc-drawer-text'){window.__half=document.getAnimations().filter(x=>x.id==='hc-drawer'||x.id==='hc-drawer-text');window.__half.forEach(x=>{x.pause();x.currentTime=60;});}return a;};})()`);
  await evaluate(`document.querySelector('.hc-card[data-hc="v1"]').click()`);
+ await until(`window.__half?.length===2`,'抽屉开始拉开');await sleep(100);
+ const half=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),r=c.getBoundingClientRect(),t=c.querySelector('.hc-title').getBoundingClientRect(),y=t.top+t.height/2;
+  const hits=[2,4,6].map(d=>document.elementFromPoint(r.right-d,y)).filter(e=>e?.closest?.('.hc-text'));window.__half.forEach(x=>x.play());
+  return {wider:t.right>r.right,hits:hits.length,narrow:r.width<parseFloat(getComputedStyle(c.closest('.hc-table')).getPropertyValue('--hc-ww'))-24};})()`);
+ assert.deepEqual(half,{wider:true,hits:0,narrow:true},'抽屉拉到一半：作品名比牌宽，但框外看不到字');
  await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v1'&&document.querySelectorAll('.hc-card.is-info').length===1&&${settled}`,'点回第一张');
  const back=async()=>evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info');return {same:document.querySelector('.hc-bg img.on')?.src===c.querySelector('.hc-shot').src,thumb:c.querySelector('.hc-thumb[aria-current="true"]')?.dataset.hcShot};})()`);
  const drawn=await evaluate(`window.__drawer.map(d=>d.w===Math.round(d.ww*.6)+16)`);

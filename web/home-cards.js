@@ -55,7 +55,7 @@ export function mountHomeCards(stage,o){
     <p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p></div>`;};
  const cardHTML=w=>`<div class="hc-card tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false" data-hc="${esc(w.vndb)}" aria-label="${esc(w.title)}">
   <div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front"><img class="hc-cover" alt=""><i class="tv-foil"></i><i class="tv-glare"></i></div>
-  <div class="dtv-side dtv-back" aria-hidden="true">${BACK}<div class="hc-info"></div><i class="tv-glare"></i></div></div></div></div>`;
+  <div class="dtv-side dtv-back" aria-hidden="true">${BACK}<div class="hc-clip"><div class="hc-info"></div></div><i class="tv-glare"></i></div></div></div></div>`;
 
  stage.innerHTML=`<div class="hc-bg" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div></div>`;
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');

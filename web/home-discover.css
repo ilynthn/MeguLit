@@ -84,8 +84,11 @@ html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mi
 .hc-deck{position:absolute;right:48px;bottom:24px;width:144px;aspect-ratio:3/4;pointer-events:none}
 .hc-deck .hc-backart:nth-child(1){translate:6px 8px;rotate:-3deg}.hc-deck .hc-backart:nth-child(2){translate:4px 5px;rotate:2deg}.hc-deck .hc-backart:nth-child(3){translate:2px 2px;rotate:-1deg}
 /* 横牌的内容按最终大小排好、靠左放：翻开时牌先只有左边的截图那么宽，右边的信息栏像抽屉一样拉出来，途中只是露出来的部分变多，字不会跟着重排。
-   牌框画在牌面上（内缩 8px 一圈很淡的金线），跟着牌一起变宽；大图和小图条之间、文字各层之间按 4 / 16 的节奏留白 */
-.hc-info{position:absolute;left:0;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:0 -50%;display:none;grid-template-columns:60% minmax(0,1fr);
+   牌框画在牌面上（内缩 8px 一圈很淡的金线），跟着牌一起变宽；信息栏装在框里（.hc-clip 和框一样内缩 8px、裁掉框外的部分），
+   抽屉拉到一半时字不会露到框外。大图和小图条之间、文字各层之间按 4 / 16 的节奏留白 */
+.hc-clip{position:absolute;inset:8px;overflow:hidden;border-radius:8px;display:none}
+.hc-card.is-info .hc-clip{display:block}
+.hc-info{position:absolute;left:-8px;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:0 -50%;display:none;grid-template-columns:60% minmax(0,1fr);
  background:linear-gradient(180deg,color-mix(in srgb,var(--hd-plate-hi) 92%,#fff),var(--hd-plate-hi) 32%);color:var(--hd-ink);cursor:default}
 .hc-card.is-info .dtv-back{background:var(--hd-plate-hi)}
 .hc-card.is-info .dtv-back::after{content:"";position:absolute;z-index:1;inset:8px;border:1px solid color-mix(in srgb,var(--hd-gold) 24%,transparent);border-radius:8px;pointer-events:none}
