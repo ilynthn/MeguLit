@@ -221,15 +221,15 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await until(`${cards}.length===3`, '管理视图的网格列出三部作品');
   assert.equal(await edge.evaluate("document.querySelector('#library-results').classList.contains('lib-manage')"), true, '默认是管理视图');
   assert.equal(await edge.evaluate(`${side}.length`), 3, '侧栏也列出三部');
-  const sections = "[...document.querySelectorAll('.lm-side .lm-group')].map(n=>n.dataset.group)";
+  const sections = "[...document.querySelectorAll('.lm-side .lm-group:not([data-group=status],[data-group=folders])')].map(n=>n.dataset.group)";
   assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
   assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
   const group = await edge.evaluate(`(() => {
-    const bar = document.querySelector('.lm-side .lm-group-bar');
+    const bar = document.querySelector('.lm-side .lm-group[data-group=all] .lm-group-bar');
     const style = getComputedStyle(bar);
     return [style.backgroundColor, style.backdropFilter, style.position, bar.querySelector('small').textContent];
   })()`);
-  assert.deepEqual(group, ['rgba(0, 0, 0, 0)', 'none', 'relative', '(3)'], '分组标题随列表滚动，透明底和括号计数');
+  assert.deepEqual(group, ['rgba(0, 0, 0, 0)', 'none', 'relative', '3'], '分组标题随列表滚动，透明底；计数不带括号（库 v3 左栏）');
   const clickClock = () => edge.evaluate("document.querySelector('[data-side-recent]').click();1");
   await clickClock();
   assert.deepEqual(await edge.evaluate(sections), ['never'], '没有打开过的作品单列一组');

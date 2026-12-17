@@ -411,7 +411,7 @@ export function createManageView(env) {
         ? stat(w.progressLabel, esc(bookState(game))) + (game.author ? stat(w.author, esc(game.author)) : '')
         : stat(w.read, unit(esc(env.duration(game.readingSeconds)))) + stat(w.chars, esc(env.number(game.characters || 0))) + stat(w.last, unit(esc(env.relativeTime(game.lastPlayedAt))));
       const meter = game.isBook && game.opened ? `<span class="lm-meter" aria-hidden="true"><i style="width:${Math.round(game.progress * 100)}%"></i></span>` : '';
-      /* 大卡（店主 12-17 选的 B「CG 横幅」）：右边铺这部作品的一张 CG（VNDB 上色情、暴力都是 0 的截图，见 services/work-cg.cjs），
+      /* 大卡（店主 12-17 选的 B「CG 横幅」）：右边铺这部作品的一张 CG（VNDB 上色情、暴力都是 0 的截图，见 services/detail-cg.cjs，和详情页同一份），
          左边压暗放大标题，封面压在 CG 左缘；没有合格的 CG 就是清晰封面加纯色底，不拿封面放大或模糊当底 */
       const by = game.isBook ? '' : (game.work?.developers || []).map(one => one.name).filter(Boolean).join(' / ');
       const primary = game.isBook

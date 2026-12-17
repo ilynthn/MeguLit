@@ -132,7 +132,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   await edge.evaluate("document.querySelectorAll('dialog.dl-panel').forEach(d=>{try{d.close()}catch{}d.remove()});1");
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope span').textContent"), '小说、漫画', '原书架入口对应两种书');
   assert.equal(await edge.evaluate(libraryCurrent), true);
   assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索游戏、小说和漫画');
 

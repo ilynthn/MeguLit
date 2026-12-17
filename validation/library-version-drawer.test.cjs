@@ -121,7 +121,7 @@ test('新版作品库：左栏同一作品一行带版本数，抽屉列出版�
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click();1`);
   const library = async () => {
     await evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
-    await until("document.querySelectorAll('.lm-side .lm-items > li').length===2", '左栏两行');
+    await until("document.querySelectorAll('.lm-side .lm-group:not([data-group=status],[data-group=folders]) .lm-items > li').length===2", '左栏两行');
   };
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   await until('!!window.__megulitTest', '页面加载');

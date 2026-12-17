@@ -142,9 +142,12 @@ test('库 v3：不分组时没有「没设状态」这一组；多选后右键�
   assert.deepEqual(bar, [['add', '添加', true], ['downloads', '管理下载', true], ['more', '更多', true]], '三颗都在、看得见、能点');
   await evaluate("document.querySelector('.lm-statusbar [data-add]').click();1");
   await until("!!document.querySelector('.lm-menu')", '「添加」弹出菜单');
-  await evaluate("document.querySelector('.lm-menu')?.remove();document.querySelector('.lm-statusbar [data-more]').click();1");
+  const closeMenu = async () => { await evaluate("document.querySelector('.lm-menu').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));1"); await until("!document.querySelector('.lm-menu')", '按 Esc 关菜单'); };
+  await closeMenu();
+  await evaluate("document.querySelector('.lm-statusbar [data-more]').click();1");
   await until("!!document.querySelector('.lm-menu')", '「更多」弹出菜单');
-  await evaluate("document.querySelector('.lm-menu')?.remove();document.querySelector('.lm-statusbar [data-downloads]').click();1");
+  await closeMenu();
+  await evaluate("document.querySelector('.lm-statusbar [data-downloads]').click();1");
   await until("!!document.querySelector('dialog.dl-panel[open]')", '「管理下载」打开下载页');
   await evaluate("document.querySelector('dialog.dl-panel')?.close();1");
   /* 多选两部，右键出整批的菜单 */

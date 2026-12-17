@@ -47,7 +47,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   background: color-mix(in srgb, var(--lm-side-bg) 54%, transparent); box-shadow: inset -1px 0 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-side-hidden .lm-side { display: none; }
 /* 左栏 v3：主页一行（右边是收起左栏），下面类型下拉 + 两颗开关，再下面搜索，然后是可折叠的分组 */
-.lm-side-top { flex: none; display: flex; align-items: center; gap: 4px; margin: 12px 12px 0; }
+.lm-side-top { flex: none; display: flex; align-items: center; gap: 4px; margin: 8px 12px 0; }
 .lm-home { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 8px; text-align: start;
   border: 0; border-radius: 8px; color: var(--mgc-ink-2); background: transparent; font: 500 14px/20px var(--nav-sans); cursor: pointer; }
 .lm-home .icon { flex: none; }
