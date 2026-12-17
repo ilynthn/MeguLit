@@ -48,6 +48,17 @@ test('engine detection: manifest, then engine-draw records / hooks, then files; 
  assert.equal(p.game.archive.path,'scn.xp3','the script archive wins over a bigger image archive');fs.rmSync(tmp,{recursive:true,force:true});
 });
 
+test('写入回放夹具时报告只出现在输出目录，回放需要的文件都保留',t=>{
+ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'diff-maker-output-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const key='rpgm-sample',m=Maker.make(path.join(PROBES,key),{key});
+ const [dir,fx]=Maker.write(m,{out:path.join(tmp,'out'),repo:true,root:tmp});
+ assert.equal(fs.readFileSync(path.join(dir,'report.md'),'utf8'),m.report.md);
+ assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'report.json'),'utf8')).gameKey,key);
+ const expected=['case.cjs','game.json','lines.json','replay.json','version.json'].map(s=>m.name+'.'+s);
+ assert.deepEqual(fs.readdirSync(fx).sort(),expected);
+});
+
 for(const [name,key,mode] of SAMPLES){
  test('sample probe '+name+' regenerates the committed fixture ('+mode+')',()=>{
   const m=Maker.make(path.join(PROBES,name),{key});assert.equal(m.result.best.params.hideMethod,mode);
