@@ -3,8 +3,13 @@
    顶上一条导航和搜索框（2026-12-17 店主：问候、等级和继续玩那一行删了，首屏全部留给牌桌）。
    外观照库：玻璃面板和圆角、酒红只给主按钮、金色做小强调、卡片悬停和库的封面一样上浮；背景压暗只听设置里的「背景变暗」。
    精选推荐是首屏的卡牌（home-cards.js）：竖版作品牌，翻开是信息牌（截图、简介、类型、评分、下载或开始游玩）。
-   新作与热门：三个分页（热门新作、新近发行、好评如潮），左边一列作品，右边是指着的那部的截图和按钮。
-   因为你玩过 X：和最近玩的那部类型相同的高分作品。按类型浏览：几个类型，点哪个列哪个。小说和漫画两栏，竖版封面。
+   下半部分（2026-12-17 店主：「总感觉有点空洞」）：每段节奏不同，牌的样子和首屏一样（holo-card.js 的倾斜和反光），整页像一张桌子。
+   牌桌下面一行最近七天的阅读（读了多久、多少字、查词、新词；都没有就不显示），点了去学习。
+   已适配的游戏：The Seed 里的作品，竖版牌一排，确认过的在前（种子里没有日期，排不出「最近」）。
+   新作与热门：三个分页（热门新作、新近发行、好评如潮），两列紧凑列表，指着一行才露出按钮。
+   今天的一句：收藏的句子里按日期挑一句，日文带注音、译文和出处，点了去那部作品。
+   因为你玩过 X：和最近玩的那部类型相同的高分作品，横版牌。按类型浏览：一个类型一张大横幅（截图、简介、按钮），下面一排竖版牌，点哪张横幅换成哪张。
+   小说和漫画两栏，竖版牌。
    MeguLit 已适配的（在 The Seed 里）只在作品旁边标一个小字。成人作品在服务那边就去掉了。
    下载复用聚合搜索（remote-aggregate.js），按日文原版和中文版分开列，进度汇进下载页，卡片上也显示。
    搜索复用库的在线搜索（library-online.js），库里的命中在它上面。
@@ -13,22 +18,34 @@ import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {openSeedDialog} from './the-seed.js';
 import {recentGames} from './home-library.js';
 import {STAR_MARK} from './detail-head.js';
-import {mountHomeCards} from './home-cards.js';
+import {mountHomeCards,cleanFirst,plot} from './home-cards.js';
+import {cardify} from './holo-card.js';
+import {exAttr} from './example-ruby.js';
+import {mergeGames,gameTitle,developerName,resolveSeedCover,openSeedCatalog} from './seed-catalog.js';
 
 const W={
  zh:{search:'搜游戏、小说、漫画',play:'开始游玩',download:'下载',
+  adapted:'已适配的游戏',quote:'今天的一句',
+  week:({time,chars,looks,words})=>'最近七天'+[time||chars?'读了 '+[time,chars].filter(Boolean).join('、'):'',looks?`查了 ${looks} 次词`:'',words?`记下 ${words} 个新词`:''].filter(Boolean).join('，'),
+  hours:(h,m)=>h?`${h} 小时${m?` ${m} 分钟`:''}`:`${m} 分钟`,big:n=>n>=1e4?`${Math.round(n/1e3)/10} 万字`:`${n} 字`,
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',novels:'小说',manga:'漫画',more:'全部',
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'打开',sites:'去下载站里找',close:'关闭'},
  en:{search:'Search games, novels and manga',play:'Play',download:'Download',
+  adapted:'Games MeguLit supports',quote:"Today's line",
+  week:({time,chars,looks,words})=>'In the last 7 days you '+new Intl.ListFormat('en',{type:'conjunction'}).format([time?`read for ${time}${chars?` (${chars})`:''}`:chars?`read ${chars}`:'',looks?`looked up ${looks} words`:'',words?`saved ${words} new words`:''].filter(Boolean)),
+  hours:(h,m)=>h?`${h} h${m?` ${m} min`:''}`:`${m} min`,big:n=>`${n.toLocaleString('en')} characters`,
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',novels:'Novels',manga:'Manga',more:'See all',
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Open',sites:'Search the download sites',close:'Close'},
  ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',download:'ダウンロード',
+  adapted:'対応済みのゲーム',quote:'今日の一文',
+  week:({time,chars,looks,words})=>'この7日間：'+[time||chars?'読書 '+[time,chars].filter(Boolean).join('・'):'',looks?`辞書 ${looks}回`:'',words?`新しい単語 ${words}個`:''].filter(Boolean).join('、'),
+  hours:(h,m)=>h?`${h}時間${m?`${m}分`:''}`:`${m}分`,big:n=>n>=1e4?`${Math.round(n/1e3)/10}万字`:`${n}字`,
   feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',novels:'小説',manga:'漫画',more:'すべて',
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
@@ -73,7 +90,7 @@ export function renderHomeDiscover(main,ctx){
  const last=recentGames(model.games.filter(g=>g.available!==false))[0]||null;
  const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot';
  main.classList.add('hd-on');
- const nav=[['feat',t.feat],['lists',t.lists],['genres',t.genres],['books',`${t.novels}${t.list}${t.manga}`]];
+ const nav=[['feat',t.feat],['seed',t.adapted],['lists',t.lists],['genres',t.genres],['books',`${t.novels}${t.list}${t.manga}`]];
  main.innerHTML=`<div class="hd" data-home-discover>
   <header class="hd-band"><div class="hd-in">
    <nav class="hd-bar">${nav.map(([k,l])=>`<button type="button" class="hd-nav" data-go="${k}">${esc(l)}</button>`).join('')}
@@ -82,11 +99,14 @@ export function renderHomeDiscover(main,ctx){
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
    <section class="hd-sec hd-feat" data-sec="feat" aria-label="${esc(t.feat)}" hidden><div class="hc-stage"></div></section>
+   <button type="button" class="hd-study" data-study hidden><span></span><i aria-hidden="true">→</i></button>
+   <section class="hd-sec hd-adapted" data-sec="seed" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.adapted)}</h2><button type="button" class="hd-all" data-seed-all>${esc(t.more)}</button></div><div class="hd-row"></div></section>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head hd-tabs" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
     `<button type="button" class="hd-tab" role="tab" data-tab="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('')}</div>
-    <div class="hd-split"><div class="hd-items"></div><aside class="hd-peek"></aside></div></section>
+    <div class="hd-items"></div></section>
+   <section class="hd-sec hd-quote" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.quote)}</h2></div><div class="hd-q-box"></div></section>
    <section class="hd-sec hd-because" hidden><div class="hd-head"><h2 class="hd-h"></h2></div><div class="hd-caps"></div></section>
-   <section class="hd-sec hd-genres" data-sec="genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2></div><div class="hd-tiles"></div><div class="hd-caps" hidden></div></section>
+   <section class="hd-sec hd-genres" data-sec="genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-gtabs"></div></div><div class="hd-spot" hidden></div><div class="hd-row" hidden></div></section>
    <section class="hd-sec hd-pair" data-sec="books" hidden>
     <div class="hd-col" data-col="ln" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.novels)}</h2><button type="button" class="hd-all" data-charts="ln">${esc(t.more)}</button></div><div class="hd-shelf"></div></div>
     <div class="hd-col" data-col="manga" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.manga)}</h2></div><div class="hd-shelf"></div></div></section>
@@ -112,60 +132,95 @@ export function renderHomeDiscover(main,ctx){
  const ok=w=>w.seed?`<span class="hd-ok" title="${esc(t.okTip)}">${esc(t.ok)}</span>`:'';
  /* 主按钮和库的一样（detail-head.js 的 dh-primary）：在库里的开始游玩，不在的下载 */
  const primary=(w,size='')=>`<div class="dh-primary-group hd-primary ${size}"><button type="button" class="dh-primary" ${w.gameId?`data-play="${esc(w.gameId)}"`:`data-get="${esc(w.vndb)}"`}>${STAR_MARK}<span class="dh-label">${esc(w.gameId?t.play:t.download)}</span></button></div>`;
- const chips=w=>{const k=kinds(w);return k.length?`<p class="hd-chips">${k.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:'';};
  const known=list=>{for(const w of list||[])if(!byId.has(w.vndb))byId.set(w.vndb,w);return list||[];};
 
  /* 光晕跟着最近玩的那部；还没玩过就是库里的第一部 */
  {const shown=model.games.filter(g=>g.available!==false&&!g.hidden),glow=last||shown.find(g=>g.cover)||shown[0];if(glow)ctx.onGame?.(glow);}
 
- /* 新作与热门：一列作品，右边是指着的那部 */
+ /* 牌：和首屏同一种（.tv-card.tv-holo，倾斜、反光）。重画时把不在页面上的牌的监听停掉 */
+ const tilts=new Map();
+ function holo(box){for(const [c,stop] of tilts)if(!c.isConnected){stop();tilts.delete(c);}box.querySelectorAll('.tv-holo').forEach(c=>{if(!tilts.has(c))tilts.set(c,cardify(c));});}
+ cleanups.push(()=>{for(const stop of tilts.values())stop();tilts.clear();});
+ const face=img=>`<span class="tv-face"><img alt="" ${img}><i class="tv-foil"></i><i class="tv-glare"></i></span>`;
+ /* 竖版牌：封面，下面作品名和一行小字 */
+ const pcard=(attrs,img,title,small='',cls='')=>`<div class="hd-pc ${cls}"><button type="button" class="hd-pc-card tv-card tv-holo" ${attrs} aria-label="${esc(title)}">${face(img)}</button><b>${esc(title)}</b>${small?`<small>${esc(small)}</small>`:''}</div>`;
+
+ /* 最近七天的阅读：读了多久、多少字、查了几次词、记下几个新词；都没有就整行不显示 */
+ {const now=new Date(),from=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6),day=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,start=day(from),today=day(now);
+  Promise.all([api('learning_activity',{range:'week',date:today}).catch(()=>[]),api('vocabulary').catch(()=>[])]).then(([days,vocab])=>{if(!alive())return;
+   const sum=k=>(Array.isArray(days)?days:[]).filter(d=>d.day>=start&&d.day<=today).reduce((a,d)=>a+(Number(d[k])||0),0);
+   const secs=sum('seconds'),chars=sum('characters'),looks=sum('lookups'),words=(Array.isArray(vocab)?vocab:[]).filter(v=>Number(v.created_at)*1000>=from.getTime()).length;
+   if(secs<60&&!chars&&!looks&&!words)return;
+   const b=$('.hd-study');b.firstChild.textContent=t.week({time:secs>=60?t.hours(Math.floor(secs/3600),Math.floor(secs%3600/60)):'',chars:chars?t.big(chars):'',looks,words});b.hidden=false;});}
+
+ /* 已适配的游戏：The Seed 里有安全封面的，一部一张竖版牌，确认过的在前；库里有的打开详情，没有的拿名字去搜。
+    名字和封面要问 VNDB，所以首页的推荐取到了（联网功能开着、连得上）才取 */
+ const paintAdapted=()=>api('seed_catalog').then(r=>{if(!alive())return;
+  const owned=new Map(model.games.filter(g=>g.vndbId&&!g.hidden).map(g=>[g.vndbId,g])),order=s=>s==='verified'||s==='owner-ok'?0:s==='read'?1:2;
+  const list=mergeGames(r?.games||[]).filter(g=>g.vndb&&g.cover==='safe'&&gameTitle(g,locale)).sort((a,b)=>order(a.status)-order(b.status)).slice(0,6);
+  if(list.length<4)return;
+  const box=$('.hd-adapted .hd-row');
+  box.innerHTML=list.map(g=>{const own=owned.get(g.vndb),name=gameTitle(g,locale);return pcard(own?`data-detail="${esc(own.id)}"`:`data-find="${esc(name)}"`,`data-seed="${esc(g.vndb)}"`,name,developerName(g.developers?.[0]||{},locale));}).join('');
+  box.querySelectorAll('img[data-seed]').forEach(img=>resolveSeedCover(api,img.dataset.seed,'safe').then(src=>{if(src&&alive())img.src=src;}));
+  holo(box);$('.hd-adapted').hidden=false;}).catch(()=>{});
+
+ /* 新作与热门：两列紧凑列表（先排满左列），按钮在指着那一行时才露出来 */
  function paintList(){
   const list=(pools[tab]||[]).filter(w=>w.shots.length).slice(0,10),box=$('.hd-items');
   root.querySelectorAll('.hd-tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
-  box.innerHTML=list.map(w=>`<button type="button" class="hd-item" data-peek="${esc(w.vndb)}" data-card="${esc(w.vndb)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].thumb)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
-   <span class="hd-item-text"><b lang="ja">${esc(w.title)}</b>${sub(w)?`<small>${esc(sub(w))}</small>`:''}<em>${esc(kinds(w,3).join(t.list))}</em></span>
-   <span class="hd-item-end">${ok(w)}<span class="hd-date">${esc(date(w))}</span>${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}</span></button>`).join('');
-  lazy(box);if(list[0])peek(list[0]);paintStates();
+  box.style.setProperty('--rows',String(Math.max(1,Math.ceil(list.length/2))));
+  box.innerHTML=list.map(w=>`<div class="hd-item" data-card="${esc(w.vndb)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].thumb)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
+   <span class="hd-item-text"><b lang="ja">${esc(w.title)}</b>${sub(w)?`<small>${esc(sub(w))}</small>`:''}<em>${esc([kinds(w,2).join(t.list),date(w)].filter(Boolean).join(' · '))}</em></span>
+   <span class="hd-item-end"><span class="hd-item-info">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}</span>${primary(w,'hd-mini')}</span></div>`).join('');
+  lazy(box);paintStates();
  }
- function peek(w){
-  const box=$('.hd-peek');if(box.dataset.for===w.vndb)return;box.dataset.for=w.vndb;
-  root.querySelectorAll('.hd-item').forEach(b=>b.classList.toggle('on',b.dataset.peek===w.vndb));
-  box.innerHTML=`<h3 class="hd-peek-title" lang="ja">${esc(w.title)}</h3>${sub(w)?`<p class="hd-sub">${esc(sub(w))}</p>`:''}
-   <p class="hd-line">${esc([scoreLine(w,locale),date(w)].filter(Boolean).join(t.join))}</p>${chips(w)}<div class="hd-acts">${primary(w,'hd-mid')}${ok(w)}</div>
-   <p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p><div class="hd-peek-shots">${w.shots.slice(0,4).map(s=>`<img alt="" data-lazy="${esc(s.url)}">`).join('')}</div>`;
-  box.querySelectorAll('img[data-lazy]').forEach(x=>show(x,x.dataset.lazy));paintStates();
- }
- root.addEventListener('pointerover',e=>{const b=e.target.closest?.('[data-peek]');if(b&&root.contains(b)){const w=byId.get(b.dataset.peek);if(w)peek(w);}});
 
- /* 横版卡片：截图，下面作品名、类型、评分和按钮 */
- const capsule=w=>`<div class="hd-cap" data-card="${esc(w.vndb)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
+ /* 今天的一句：收藏的句子（有译文、出处在库里的），按日期每天换一句；日文由 example-ruby.js 注音 */
+ api('sentences',{}).then(rows=>{if(!alive())return;
+  const games=new Map(model.games.filter(g=>!g.hidden).map(g=>[g.id,g]));
+  const pool=(Array.isArray(rows)?rows:[]).filter(s=>s.text&&s.translation&&String(s.text).length<=60&&games.has(s.game_id));if(!pool.length)return;
+  const s=pool[Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5)%pool.length],g=games.get(s.game_id),box=$('.hd-q-box');
+  box.innerHTML=`<button type="button" class="hd-q" data-detail="${esc(g.id)}"><span class="hd-q-card tv-card tv-holo">${face(g.cover?`src="${esc(g.cover)}"`:'')}</span>
+   <span class="hd-q-text"><span class="hd-q-ja" lang="ja"${exAttr(s.text,null,esc)}>${esc(s.text)}</span><span class="hd-q-tr">${esc(s.translation)}</span><span class="hd-q-src">${esc(g.title)}</span></span></button>`;
+  holo(box);$('.hd-quote').hidden=false;}).catch(()=>{});
+
+ /* 横版牌：截图，下面作品名、类型、评分和按钮 */
+ const capsule=w=>`<div class="hd-cap tv-card tv-holo" data-card="${esc(w.vndb)}"><div class="tv-face"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
   <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><small>${esc(sub(w)||kinds(w,3).join(t.list))}</small>
-   <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}${primary(w,'hd-mini')}</div></div></div>`;
- function fillCaps(box,list){box.innerHTML=list.map(capsule).join('');box.hidden=!list.length;lazy(box);paintStates();}
+   <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}${primary(w,'hd-mini')}</div></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
+ function fillCaps(box,list){box.innerHTML=list.map(capsule).join('');box.hidden=!list.length;lazy(box);holo(box);paintStates();}
 
- /* 按类型浏览：池子里有合格截图的类型，每个配一张截图 */
- let genre='';
- function paintTiles(){
-  const pool=[...byId.values()].filter(w=>w.shots.length),used=new Set(),tiles=[];
-  for(const key of Object.keys(labels.genres||{})){
-   const w=pool.find(x=>x.genres?.[0]===key&&!used.has(x.vndb))||pool.find(x=>x.genres?.includes(key)&&!used.has(x.vndb));
-   if(w){used.add(w.vndb);tiles.push([key,w]);}if(tiles.length===6)break;
-  }
-  if(tiles.length<3)return;
-  const box=$('.hd-tiles');box.innerHTML=tiles.map(([key,w])=>`<button type="button" class="hd-tile" data-genre="${esc(key)}" aria-pressed="false"><img alt="" data-lazy="${esc(w.shots[Math.min(1,w.shots.length-1)].url)}"><b>${esc(labels.genres[key][locale]||labels.genres[key].zh)}</b></button>`).join('');
+ /* 按类型浏览：标题旁几个类型；选中的类型一张大横幅（清楚的截图、简介、按钮），下面一排竖版牌，点哪张横幅换成哪张 */
+ let genre='',spotted='';
+ function paintGenres(){
+  const pool=[...byId.values()],keys=Object.keys(labels.genres||{}).filter(k=>pool.some(w=>w.genres?.includes(k))).slice(0,6);
+  if(keys.length<3)return;
+  $('.hd-gtabs').innerHTML=keys.map(k=>`<button type="button" class="hd-gtab" data-genre="${esc(k)}" aria-pressed="false">${esc(labels.genres[k][locale]||labels.genres[k].zh)}</button>`).join('');
   /* 先选一个和「因为你玩过」不重的类型 */
-  const mine=last?.work?.genres?.slice(0,2)||[];lazy(box);$('.hd-genres').hidden=false;pickGenre((tiles.find(([k])=>!mine.includes(k))||tiles[0])[0]);
+  const mine=last?.work?.genres?.slice(0,2)||[];$('.hd-genres').hidden=false;pickGenre(keys.find(k=>!mine.includes(k))||keys[0]);
  }
  function pickGenre(key){
-  genre=key;root.querySelectorAll('.hd-tile').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.genre===key)));
+  genre=key;root.querySelectorAll('.hd-gtab').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.genre===key)));
   api('home_feed',{genres:[key]}).then(r=>{if(!alive()||genre!==key)return;const shown=new Set([...root.querySelectorAll('.hd-because [data-card]')].map(c=>c.dataset.card));
-   fillCaps($('.hd-genres .hd-caps'),known(r?.genre).filter(w=>w.shots.length&&!w.gameId&&!shown.has(w.vndb)).slice(0,8));}).catch(()=>{});
+   const list=known(r?.genre).filter(w=>!w.gameId&&!shown.has(w.vndb)),lead=list.find(w=>w.shots.length);
+   if(!lead){$('.hd-spot').hidden=$('.hd-genres .hd-row').hidden=true;return;}
+   spot(lead);const box=$('.hd-genres .hd-row'),rest=list.filter(w=>w!==lead&&w.cover&&w.shots.length).slice(0,6);
+   box.innerHTML=rest.map(w=>pcard(`data-spot="${esc(w.vndb)}"`,`data-lazy="${esc(w.cover)}"`,w.title,sub(w)||kinds(w,2).join(t.list))).join('');box.hidden=rest.length<3;lazy(box);holo(box);}).catch(()=>{});
+ }
+ function spot(w){
+  const box=$('.hd-spot');spotted=w.vndb;box.hidden=false;
+  box.innerHTML=`<img class="hd-spot-img" alt=""><div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(w.title)}</h3>${sub(w)?`<p class="hd-sub">${esc(sub(w))}</p>`:''}
+   <p class="hd-spot-syn"></p><p class="hd-line">${esc([scoreLine(w,locale),date(w)].filter(Boolean).join(t.join))}</p><div class="hd-acts">${primary(w,'hd-mid')}${ok(w)}</div><p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p></div>`;
+  root.querySelectorAll('.hd-genres [data-spot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.spot===w.vndb)));
+  cleanFirst(w,fetchImage).then(shots=>{if(alive()&&spotted===w.vndb&&shots[0])show(box.querySelector('.hd-spot-img'),shots[0].url);});
+  api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hd-spot-syn');if(p&&spotted===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});
+  paintStates();
  }
 
- /* 小说（排行榜的轻小说榜）和漫画（Bangumi），竖版封面放在干净的底色块上；在库里的打开详情，不在的拿名字去搜 */
- const book=(x,src)=>`<button type="button" class="hd-book" ${x.gameId?`data-detail="${esc(x.gameId)}"`:`data-find="${esc(locale==='zh'&&x.zh||x.title)}"`}><span class="hd-bk"><img alt="" ${src}></span><b>${esc(locale==='zh'&&x.zh||x.title)}</b></button>`;
+ /* 小说（排行榜的轻小说榜）和漫画（Bangumi），竖版牌；在库里的打开详情，不在的拿名字去搜 */
+ const book=(x,src)=>pcard(x.gameId?`data-detail="${esc(x.gameId)}"`:`data-find="${esc(locale==='zh'&&x.zh||x.title)}"`,src,locale==='zh'&&x.zh||x.title,'','hd-book');
  function fillShelf(col,items,src){const box=root.querySelector(`[data-col="${col}"]`);if(items.length<5)return;
-  box.querySelector('.hd-shelf').innerHTML=items.slice(0,5).map(x=>book(x,src(x))).join('');lazy(box);box.hidden=false;$('.hd-pair').hidden=false;}
+  box.querySelector('.hd-shelf').innerHTML=items.slice(0,5).map(x=>book(x,src(x))).join('');lazy(box);holo(box);box.hidden=false;$('.hd-pair').hidden=false;}
  api('charts_view',{board:'ln',source:'bangumi'}).then(r=>{if(alive())fillShelf('ln',(r?.items||[]).filter(x=>x.cover),x=>`src="${esc(x.cover)}"`);}).catch(()=>{});
 
  api('home_feed').then(r=>{
@@ -179,7 +234,7 @@ export function renderHomeDiscover(main,ctx){
    const cards=mountHomeCards($('.hc-stage'),{works:deal,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
    if(cards)cleanups.push(cards.stop);}
   if(pools.hot.length){$('.hd-lists').hidden=false;paintList();}
-  paintTiles();
+  paintGenres();paintAdapted();
   /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
   const seen=[];fillShelf('manga',(r?.manga||[]).filter(x=>{const k=fold(x.zh||x.title);if(seen.some(s=>k.startsWith(s)||s.startsWith(k)))return false;seen.push(k);return true;}),x=>`data-lazy="${esc(x.cover)}"`);
   watchDownloads();
@@ -189,7 +244,7 @@ export function renderHomeDiscover(main,ctx){
  {const keys=(last?.work?.genres||[]).slice(0,2);
   if(keys.length)api('home_feed',{genres:keys}).then(r=>{if(!alive())return;const list=known(r?.genre).filter(w=>w.shots.length&&!w.gameId).slice(0,4);if(list.length<4)return;
    $('.hd-because .hd-h').textContent=t.because(last.title);fillCaps($('.hd-because .hd-caps'),list);$('.hd-because').hidden=false;
-   const ids=new Set(list.map(w=>w.vndb));root.querySelectorAll('.hd-genres [data-card]').forEach(c=>{if(ids.has(c.dataset.card))c.remove();});}).catch(()=>{});}
+   const ids=new Set(list.map(w=>w.vndb));root.querySelectorAll('.hd-genres [data-spot]').forEach(c=>{if(ids.has(c.dataset.spot))c.closest('.hd-pc').remove();});}).catch(()=>{});}
 
  /* 下载源：聚合搜索这部的名字，对得上的按发行版列出来；直链进下载队列，其余在 MeguLit 的窗口里打开 */
  /* 连点两下「下载」：只有最后一次能打开弹窗 */
@@ -277,8 +332,10 @@ export function renderHomeDiscover(main,ctx){
   if(b.dataset.play)return onLaunch(b.dataset.play,b);
   if(b.dataset.detail)return onDetail(b.dataset.detail);
   if(b.dataset.get){const w=byId.get(b.dataset.get);if(w)openSources(b,w);return;}
-  if(b.dataset.tab){tab=b.dataset.tab;$('.hd-peek').dataset.for='';return paintList();}
-  if(b.dataset.peek){const w=byId.get(b.dataset.peek);if(w)peek(w);return;}
+  if(b.dataset.tab){tab=b.dataset.tab;return paintList();}
+  if(b.dataset.spot){const w=byId.get(b.dataset.spot);if(w)spot(w);return;}
+  if('study' in b.dataset)return ctx.navigate?.('learning');
+  if('seedAll' in b.dataset)return openSeedCatalog({api,locale,esc,toast});
   if(b.dataset.genre)return pickGenre(b.dataset.genre);
   if(b.dataset.go){if(root.classList.contains('is-searching')){input.value='';searchFor('');}
    const s=root.querySelector(`[data-sec="${b.dataset.go}"]:not([hidden])`);if(s)main.scrollTo({top:s.getBoundingClientRect().top-main.getBoundingClientRect().top+main.scrollTop-16,behavior:motion()?'smooth':'auto'});return;}

@@ -19,7 +19,7 @@ const WORDS={
  en:{detail:'Details',vndb:'VNDB page',shot:n=>`Screenshot ${n}`},
  ja:{detail:'詳細',vndb:'VNDB のページ',shot:n=>`スクリーンショット ${n}`}};
 /* 简介开头常有一行「◆故事简介」「【あらすじ】」这样的小标题，牌上放不下，去掉 */
-const plot=text=>String(text).trim().replace(/^[\s◆◇■□●○★☆【\[]*(故事)?(简介|簡介|剧情|劇情|あらすじ|ストーリー|story|synopsis)[】\]：:]*\s*/i,'').trim();
+export const plot=text=>String(text).trim().replace(/^[\s◆◇■□●○★☆【\[]*(故事)?(简介|簡介|剧情|劇情|あらすじ|ストーリー|story|synopsis)[】\]：:]*\s*/i,'').trim();
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE='cubic-bezier(.22,1.22,.36,1)';
 /* 竖牌翻面的同时展成截图牌；落定后停一下，抽屉拉开：起步快、收尾带一点阻尼和很轻的回弹。收抽屉快、先慢后快。
@@ -30,7 +30,7 @@ const CARD={w:336,h:448};
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
-async function cleanFirst(w,fetchImage){
+export async function cleanFirst(w,fetchImage){
  const list=await Promise.all(w.shots.slice(0,6).map(async s=>{
   if(!boxed.has(s.thumb)){let hit=false;const src=await fetchImage(s.thumb);
    if(src){const img=new Image();img.src=src;try{await img.decode();hit=imageHasTextBox(img);}catch{}}boxed.set(s.thumb,hit);}
