@@ -18,6 +18,8 @@ async function parse(raw) {
   const columns = ['作品ID', '作品名', '副題', '作品著作権フラグ', '図書カードURL', '姓', '名', '役割フラグ', 'テキストファイルURL', 'テキストファイル符号化方式']
     .map(name => header.indexOf(name));
   if (columns.includes(-1)) throw Error('NOVEL_PARSE_FAILED');
+  // 表记（新字新仮名 / 旧字旧仮名）可缺；同名的几份靠它在按语言下载里分开
+  const orthography = header.indexOf('文字遣い種別');
   const books = new Map();
   for (const line of rows) {
     const data = fields(line);
@@ -27,7 +29,8 @@ async function parse(raw) {
     const card = /^https:\/\/www\.aozora\.gr\.jp\/cards\/(\d+)\/card(\d+)\.html$/.exec(url);
     const text = /^https:\/\/www\.aozora\.gr\.jp\/cards\/(\d+)\/files\/(\d+)[a-z0-9_]*\.zip$/.exec(file);
     if (!card || !text || card[1] !== text[1] || Number(card[2]) !== Number(id) || Number(text[2]) !== Number(id)) continue;
-    books.set(id, { id, title, author: last + first, url, file, detail: subtitle, format: 'txt', task: { kind: 'aozora', id } });
+    books.set(id, { id, title, author: last + first, url, file, detail: subtitle, format: 'txt', task: { kind: 'aozora', id },
+      ...(orthography >= 0 && data[orthography] ? { orthography: data[orthography] } : {}) });
   }
   return [...books.values()];
 }
@@ -39,4 +42,4 @@ async function decode(raw) {
   const text = await zip.readMember(bytes, files[0], 12 * 1024 ** 2);
   return new TextDecoder('shift_jis').decode(text);
 }
-module.exports = { config, parse, decode };
+module.exports = { config, parse, decode, fields };

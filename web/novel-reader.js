@@ -7,6 +7,7 @@ import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } fr
 import { lookupHost, sentenceAt } from './lookup-host.js';
 import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { bookRef, openBookArchive } from './book-archive.js';
+import { readerPairPrefs, counterpartFor, pairOptions, pairName, choosePair, editionLanguage } from './novel-language-pair.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
    分页的核心是「一个字符偏移 = 一个稳定的阅读位置」：段落带 data-off，排版后一次性测出每段所在栏，
@@ -50,7 +51,7 @@ function fontSize(value) {
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    const prefs = { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) };
+    const prefs = readerPairPrefs({ ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) });
     delete prefs.chrome;
     prefs.size = fontSize(prefs.size);
     prefs.type = cleanType(prefs.type);
@@ -60,11 +61,16 @@ function loadPrefs() {
     else if (!pageTurns.includes(prefs.turn)) prefs.turn = DEFAULTS.turn;
     return prefs;
   } catch {
-    return { ...DEFAULTS };
+    return readerPairPrefs({ ...DEFAULTS });
   }
 }
 function savePrefs(prefs) {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* 隐私模式 */ }
+}
+
+/* 按语言下载配成双语后直接开读：记下这次选的语言对并打开对照，和在阅读菜单里选的一样 */
+export function rememberPair(main, counterpart) {
+  savePrefs(choosePair(loadPrefs(), main, counterpart));
 }
 
 /* 「没有汉化也没配翻译 API」的提示：阅读页底部居中一条毛玻璃胶囊，不挡正文（选来源见 web/novel-translation-source.js） */
@@ -80,13 +86,21 @@ function sourceNoticeStyle() {
 .nr-source-notice button{padding:5px 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--nr-ink,#2e2823) 22%,transparent);background:color-mix(in srgb,var(--nr-ink,#2e2823) 6%,transparent);color:inherit;font:inherit;font-size:12.5px;cursor:pointer}
 .nr-source-notice button:hover{background:color-mix(in srgb,var(--nr-ink,#2e2823) 12%,transparent)}
 .nr-retry{display:inline-flex;align-items:center;gap:.45em;padding:.1em .7em;border:0;border-radius:99px;background:color-mix(in srgb,var(--nr-ink,#2e2823) 6%,transparent);color:inherit;opacity:.62;font:inherit;font-size:.72em;cursor:pointer}
-.nr-retry::before{content:'';inline-size:.5em;block-size:.5em;border-radius:50%;background:#d08a3a}.nr-retry:hover{opacity:.9}`;
+.nr-retry::before{content:'';inline-size:.5em;block-size:.5em;border-radius:50%;background:#d08a3a}.nr-retry:hover{opacity:.9}
+.nr-gap{display:inline-flex;align-items:center;gap:.4em;min-block-size:1.2em;padding:0 .3em;border:0;background:none;color:inherit;font:inherit;font-size:.72em;opacity:.38;cursor:pointer;vertical-align:middle}
+.nr-gap::before{content:'';inline-size:.42em;block-size:.42em;border-radius:50%;background:currentColor}
+.nr-gap span{display:none}.nr-gap:hover,.nr-gap:focus-visible{opacity:.8}.nr-gap:hover span,.nr-gap:focus-visible span{display:inline}
+.nr-gap-note{display:block;margin-block-end:.4em;font-size:.72em;opacity:.55}`;
   document.head.append(style);
 }
 
 export async function openReader(host, ctx) {
-  const { api, esc, toast, w, id, locale = 'zh', lookup, windowAction, chapterIdx = 0, charOffset = 0, startPage, beginExit, beforeExit, onExit, openSettings } = ctx;
+  const { api, esc, toast, w, id, locale = 'zh', lookup, windowAction, chapterIdx = 0, charOffset = 0, startPage, beginExit, beforeExit, onExit, openSettings, switchEdition } = ctx;
   const prefs = loadPrefs();
+  // 仅本次从配对结果打开时启用对照，保留其他书的阅读偏好
+  let pairedSource = ctx.pairedSource;
+  let pairedView = !!pairedSource;
+  const preferredSource = () => pairedSource || (Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto');
   typeStyle();
   const sourceWords = sourceText[locale] || sourceText.zh;
   const labels = { ...(readerLabels[locale] || readerLabels.zh), trGoogle: sourceWords.trGoogle, trApi: sourceWords.trApi };
@@ -172,7 +186,7 @@ export async function openReader(host, ctx) {
       <div class="nr-selection-layer" aria-hidden="true"></div>
       <div class="nr-reader-ui">
         <aside class="nr-panel" data-nr-panel hidden></aside>
-        ${readerMenu(labels, w, esc, undefined, lookupTools(locale, esc))}
+        ${readerMenu(labels, w, esc, undefined, lookupTools(locale, esc) + '<div class="nr-menu-pairs" data-nr-pairs hidden></div>')}
         <div class="nr-source-notice" data-nr-source-notice role="status" hidden></div>
       </div>
     </div>`;
@@ -222,6 +236,7 @@ export async function openReader(host, ctx) {
     language.setAttribute('aria-pressed', String(bilingualEnabled()));
     language.title = bilingualEnabled() ? labels.singleLang : labels.dualLang;
     language.setAttribute('aria-label', language.title);
+    paintPairs();
   }
 
   /* ---------------- 排版 ---------------- */
@@ -800,8 +815,10 @@ export async function openReader(host, ctx) {
       if (text.trim()) {
         const original = paragraphHtml(text, spans?.[index], !plainText);
         const translationLength = Math.ceil(text.length * translationCharWidth);
-        pieces.push(`<p data-off="${offset}" data-i="${index}">${original}</p>`,
-          `<div class="nr-paragraph-translation" data-nr-translation="${index}" style="--nr-translation-length:${translationLength}" hidden></div>`);
+        const paragraph = `<p data-off="${offset}" data-i="${index}">${original}</p>`;
+        const translation = `<div class="nr-paragraph-translation" data-nr-translation="${index}" style="--nr-translation-length:${translationLength}" hidden></div>`;
+        /* 对照放前面：横排在原文上方，竖排在原文右边 */
+        pieces.push(...(prefs.counterpartFirst ? [translation, paragraph] : [paragraph, translation]));
         offset += text.length;
       }
       const after = figures.get(index + 1);
@@ -921,7 +938,7 @@ export async function openReader(host, ctx) {
       const { annotations } = data;
       const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null,
         ruby: annotations?.paragraphs, words: annotations?.words, allRuby: Boolean(annotations) };
-      if (!plainText && bilingualEnabled() && hasLocalEdition() && sourceChoice(prepared).source === 'edition') void loadLocal(prepared);
+      if (bilingualEnabled() && hasLocalEdition() && sourceChoice(prepared).source === 'edition') void loadLocal(prepared);
       prepared.markup = await chapterMarkup(data, plainText);
       if (!prepared.markup) return null;
       entry.ready = prepared;
@@ -1314,22 +1331,81 @@ export async function openReader(host, ctx) {
     }, 1000);
   }
 
+  /* 正文和对照的语言：正文是打开的这一版，对照从同组能逐句对照的其他语言里取（novel-language-pair.js） */
+  function mainLanguage() {
+    return editionLanguage(detail?.editions?.find(edition => edition.id === id)) || (isJapaneseBook() ? 'ja' : isChineseBook() ? 'zh' : '');
+  }
+  function localLanguages() {
+    return [...new Set((detail?.editions || []).filter(edition => edition.id !== id && ['epub', 'txt'].includes(edition.format))
+      .map(editionLanguage).filter(Boolean))];
+  }
+  const counterpartLanguage = () => counterpartFor(prefs, mainLanguage(), localLanguages());
+
   function allowsBilingual() {
-    return !isChineseBook();
+    return !isChineseBook() || hasLocalEdition();
   }
 
   function bilingualEnabled() {
-    return allowsBilingual() && prefs.bilingual;
+    return allowsBilingual() && (pairedView || prefs.bilingual);
   }
 
   function hasLocalEdition() {
-    return /^(?:ja|jpn)/i.test(bookLang) && detail?.editions?.some(edition =>
-      /^(?:zh|chi|zho|cmn)/i.test(edition.languages) && ['epub', 'txt'].includes(edition.format));
+    return Boolean(counterpartLanguage());
+  }
+
+  /* 阅读菜单里的语言对：组里有两种以上语言才出现。换正文语言就换成那一版重新打开，只换对照或前后就地重排 */
+  function paintPairs() {
+    const box = menu.querySelector('[data-nr-pairs]');
+    const main = mainLanguage();
+    const languages = [main, ...localLanguages()].filter(Boolean);
+    box.hidden = languages.length < 2 || !main;
+    if (box.hidden) return;
+    const current = bilingualEnabled() ? counterpartLanguage() : '';
+    box.innerHTML = `<div class="nr-menu-pair-list" role="group" aria-label="${esc(labels.pairs)}">${pairOptions(main, languages).map(option =>
+      `<button type="button" class="nr-menu-tool" data-nr-pair="${option.main}:${option.counterpart}" aria-pressed="${option.main === main && option.counterpart === current}">${esc(pairName(option.main, option.counterpart, locale))}</button>`).join('')}</div>
+      <button type="button" class="nr-menu-row" data-nr-pair-order aria-pressed="${prefs.counterpartFirst}"><span>${esc(prefs.counterpartFirst ? labels.counterpartFirst : labels.counterpartAfter)}</span></button>`;
+  }
+
+  async function choosePairOption(main, counterpart) {
+    const edition = detail?.editions?.find(entry => editionLanguage(entry) === main && ['epub', 'txt'].includes(entry.format));
+    if (!edition) return;
+    Object.assign(prefs, choosePair(prefs, main, counterpart));
+    savePrefs(prefs);
+    closeMenu();
+    if (edition.id !== id) {
+      const progress = captureProgress();
+      switchEdition?.(edition.id, await counterpartPlace(main) || { chapterIdx: progress?.chapterIdx ?? 0 });
+      return;
+    }
+    await relayoutPair();
+  }
+
+  /* 换正文语言时按对齐结果找到另一版里对应的章和段：从当前看到的这一段往后找第一段有对应的 */
+  async function counterpartPlace(language) {
+    const current = Number(visibleParagraphs()[0]?.paragraph.dataset.i ?? 0);
+    const result = chapter && await api('novel_bilingual', { id, index: chapter.idx, to: language }).catch(() => null);
+    const place = result?.place;
+    if (!place) return null;
+    const known = Object.keys(place.offsets || {}).map(Number).sort((a, b) => a - b);
+    const paragraph = known.find(index => index >= current) ?? known.at(-1);
+    return { chapterIdx: place.chapter, charOffset: place.offsets[paragraph] ?? 0 };
+  }
+
+  async function relayoutPair() {
+    const progress = captureProgress();
+    applyPrefs();
+    chapterCache.clear();
+    await loadChapter(progress?.chapterIdx ?? chapter?.idx ?? 0, progress?.charOffset ?? 0);
+    configureTranslationLayout();
+    cancelIdleCallback(localPaintTask);
+    requestLocalPaint();
+    scheduleTranslation();
+    paintPairs();
   }
 
   /* 有本地译本时，只有读者开启按章切换并且对齐已返回缺译，自动模式才改用 API。 */
   const sourceChoice = (prepared = currentChapter) => chooseSource({
-    choice: Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto',
+    choice: preferredSource(),
     human: hasLocalEdition() && (prefs.autoChapterApi !== true || prepared?.perfect !== false),
     humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
     /* 付费 API 只自动用在日文书上；英文书等照旧用免费机翻 */
@@ -1340,7 +1416,7 @@ export async function openReader(host, ctx) {
   const machineKey = (mode, source, key) => [mode, source.idx, key, machineTarget()].join(':');
 
   function loadLocal(prepared) {
-    prepared.local ??= api('novel_bilingual', { id, index: prepared.data.idx })
+    prepared.local ??= api('novel_bilingual', { id, index: prepared.data.idx, to: counterpartLanguage() })
       .then(result => applyLocal(prepared, result))
       .catch(() => { prepared.aligned = new Map(); prepared.perfect = false; });
     return prepared.local;
@@ -1359,6 +1435,20 @@ export async function openReader(host, ctx) {
       if (performance.now() - started > 6) {
         await yieldReaderWork();
         started = performance.now();
+      }
+    }
+    /* 整章大段缺译时不逐句标，只在章首给一行 */
+    const matched = Object.keys(result.sentences || {}).length + Object.keys(result.joined || {}).length;
+    const sparse = gaps.size >= 6 && gaps.size > matched;
+    if (sparse) {
+      for (const [index, parts] of groups) {
+        const kept = parts.filter(part => !gaps.has(part.key));
+        if (kept.length) groups.set(index, kept); else groups.delete(index);
+      }
+      const head = prepared.data.paragraphs.findIndex(text => String(text || '').trim());
+      if (head >= 0) {
+        if (!groups.has(head)) groups.set(head, []);
+        groups.get(head).push({ start: -1, key: '', text: '', note: true });
       }
     }
     prepared.target = result.target;
@@ -1393,7 +1483,7 @@ export async function openReader(host, ctx) {
       save.disabled = true;
       try {
         const correction = { target: prepared.target, key: part.key, text: input.value };
-        const result = await api('novel_bilingual', { id, index: prepared.data.idx, correction });
+        const result = await api('novel_bilingual', { id, index: prepared.data.idx, correction, to: counterpartLanguage() });
         if (result.target !== prepared.target) throw Error();
         await applyLocal(prepared, result);
         dialog.close();
@@ -1409,20 +1499,32 @@ export async function openReader(host, ctx) {
   function paintLocal(index, text, reserve) {
     const parts = currentChapter.alignedParts?.get(index);
     if (!parts || !currentChapter.target || !text && [...parts.values()].every(part => part.joined))
-      return paintTranslation(index, text, 'zh', !reserve && !text);
+      return paintTranslation(index, text, counterpartLanguage() || 'zh', !reserve && !text);
     const node = translationNodes.get(index);
     if (!node) return false;
     resetHover();
-    node.lang = 'zh';
+    node.lang = counterpartLanguage() || 'zh';
     node.hidden = false;
     node.replaceChildren();
     for (const part of parts.values()) {
       if (part.joined) continue;
+      if (part.note) {
+        const note = document.createElement('span');
+        note.className = 'nr-gap-note';
+        note.textContent = sourceWords.gapChapter;
+        node.append(note);
+        continue;
+      }
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = !part.text ? 'nr-retry' : part.corrected ? 'nr-corrected' : 'nr-translation-text';
+      button.className = !part.text ? 'nr-gap' : part.corrected ? 'nr-corrected' : 'nr-translation-text';
       button.title = sourceWords.fix;
-      button.textContent = part.text || sourceWords.gap;
+      if (part.text) button.textContent = part.text;
+      else {
+        /* 缺译只留一个淡色记号，指上去才出「补译」 */
+        button.setAttribute('aria-label', sourceWords.gap);
+        button.innerHTML = `<span>${esc(sourceWords.gap)}</span>`;
+      }
       button.onclick = () => editTranslation(index, part);
       node.append(button);
     }
@@ -1571,9 +1673,10 @@ export async function openReader(host, ctx) {
     const inView = visibleInReader();
     const candidates = prefs.dir === 'h' ? paras.slice(Math.max(0, pageBoundary(page) - 1), pageBoundary(page + 1)) : paras;
     const visible = candidates.flatMap(paragraph => {
-      const translation = paragraph.nextElementSibling;
+      /* 「对照在前」时译文在原文前面，按段号取，不看前后相邻 */
+      const translation = translationNodes.get(Number(paragraph.dataset.i));
       const target = [...paragraph.getClientRects()].some(inView) ? paragraph :
-        !translation.hidden && [...translation.getClientRects()].some(inView) ? translation : null;
+        translation && !translation.hidden && [...translation.getClientRects()].some(inView) ? translation : null;
       return target ? [{ paragraph, target }] : [];
     });
     if (prefs.dir === 'h') paragraphPages.set(page, visible);
@@ -1913,7 +2016,7 @@ export async function openReader(host, ctx) {
       const choiceGroup = panelEl.querySelector('.nr-translation-choice');
       if (choiceGroup) {
         choiceGroup.insertAdjacentHTML('afterbegin', `<button type="button" data-setting="translationSource" data-value="auto">${esc(sourceWords.trAuto)}</button>`);
-        const chosen = Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto';
+        const chosen = preferredSource();
         for (const choice of choiceGroup.querySelectorAll('[data-setting="translationSource"]')) choice.setAttribute('aria-pressed', String(choice.dataset.value === chosen));
         choiceGroup.closest('.nr-translation-settings').insertAdjacentHTML('afterend', `
           ${hasLocalEdition() ? `<button type="button" class="nr-ruby-switch" role="switch" aria-checked="${prefs.autoChapterApi === true}" data-nr-chapter-api><span>${esc(sourceWords.autoChapterApi)}</span><span class="nr-ruby-track" aria-hidden="true"></span></button>` : ''}
@@ -1924,7 +2027,7 @@ export async function openReader(host, ctx) {
           prefs.autoChapterApi = prefs.autoChapterApi !== true;
           chapterSwitch.setAttribute('aria-checked', String(prefs.autoChapterApi));
           savePrefs(prefs);
-          if (prefs.translationSource !== 'auto' || !bilingualEnabled()) return;
+          if (preferredSource() !== 'auto' || !bilingualEnabled()) return;
           cancelIdleCallback(localPaintTask);
           withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
           requestLocalPaint();
@@ -1946,6 +2049,7 @@ export async function openReader(host, ctx) {
         option.onclick = () => {
           const mode = option.dataset.value;
           const before = translationMode();
+          pairedSource = '';
           prefs.translationSource = mode;
           const changed = translationMode() !== before;
           savePrefs(prefs);
@@ -2342,6 +2446,21 @@ export async function openReader(host, ctx) {
 
   /* ---------------- 事件 ---------------- */
 
+  menu.addEventListener('click', event => {
+    const pair = event.target.closest('[data-nr-pair]')?.dataset.nrPair;
+    if (pair) {
+      event.stopPropagation();
+      const [main, counterpart] = pair.split(':');
+      void choosePairOption(main, counterpart);
+      return;
+    }
+    if (!event.target.closest('[data-nr-pair-order]')) return;
+    event.stopPropagation();
+    prefs.counterpartFirst = !prefs.counterpartFirst;
+    savePrefs(prefs);
+    void relayoutPair();
+  });
+
   readerUI.addEventListener('click', event => {
     const action = event.target.closest('[data-reader-action]')?.dataset.readerAction;
     if (!action) return;
@@ -2358,7 +2477,8 @@ export async function openReader(host, ctx) {
       const splitHistory = readingHistory && isJapaneseBook();
       if (splitHistory) void readingHistory.finish(captureProgress());
       withParagraphAnchor(() => {
-        prefs.bilingual = !prefs.bilingual;
+        prefs.bilingual = !bilingualEnabled();
+        pairedView = false;
         applyPrefs();
         configureTranslationLayout();
         putTranslations();

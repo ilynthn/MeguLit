@@ -24,8 +24,14 @@ test('书架首页：一个搜索框搜书架和在线书源，没有单独的�
     classification: { kind: 'novel', sub: 'literature', genres: ['drama'], themes: [] } }));
   const fixture = `import {mountNovel} from '/novel-page.js';
     const books=${JSON.stringify(books)};
-    const api=async action=>action==='novel_shelf'?{books:window.empty?[]:books,categoryLabels:{}}:action==='novel_website_sources'?{sites:[]}:
+    window.calls=[];
+    const api=async (action,req)=>{
+      window.calls.push(action);
+      if(action==='novel_scan')return {files:req.paths.map(path=>({path}))};
+      if(action==='novel_import'){window.empty=false;return {imported:books,skipped:[],failed:[]};}
+      return action==='novel_shelf'?{books:window.empty?[]:books,categoryLabels:{}}:action==='novel_website_sources'?{sites:[]}:
       action==='novel_discover'||action==='novel_search'?{provider:'bangumi',catalog:true,books:[]}:{};
+    };
     /* 按钮读出来的字：图标、✦ 这些 aria-hidden 的不算 */
     window.label=node=>{const copy=node.cloneNode(true);copy.querySelectorAll('[aria-hidden]').forEach(n=>n.remove());return copy.textContent.trim();};
     /* Tauri 事件的替身：记下书架订阅的事件，测试里手动发「书架更新了」（监视文件夹加进新书时就是这条） */
@@ -104,12 +110,20 @@ test('书架首页：一个搜索框搜书架和在线书源，没有单独的�
   await run(`document.querySelector('[data-nv-go-discover]').click(); return true;`);
   await waitForReader(browser, `Boolean(document.querySelector('.nv-hub-sources'))`);
 
+  /* 拖入和监视目录只刷新本地书架，不能连带查询公开书源或弹出同意框。 */
+  await run("await openShelf('zh', true); return true;");
+  await waitForReader(browser, "Boolean(document.querySelector('.nv-empty [data-nv-go-discover]')) && Boolean(window.events['tauri://drag-drop'])");
+  await run("window.events['tauri://drag-drop']({ payload: { paths: ['one.txt','two.txt','three.txt'] } }); return true;");
+  await waitForReader(browser, "calls.includes('novel_import') && document.querySelectorAll('[data-nv-book]').length === 3");
+  assert.equal(await run("return calls.includes('novel_presets');"), false);
+
   /* 空书架时监视文件夹加进了书（novel-shelf-updated）：书出来，收起的工具栏也回来 */
   await run(`await openShelf('zh', true); return true;`);
   await waitForReader(browser, `Boolean(document.querySelector('.nv-empty [data-nv-go-discover]')) && Boolean(window.events['novel-shelf-updated'])`);
   assert.equal(await run(`return document.querySelector('[data-nv-toolbar]').hidden;`), true, '空书架时工具栏收起');
-  await run(`window.empty = false; window.events['novel-shelf-updated']({ payload: {} }); return true;`);
+  await run(`window.empty = false; window.events['novel-shelf-updated']({ payload: {ids:['book-0']} }); return true;`);
   await waitForReader(browser, `document.querySelectorAll('[data-nv-book]').length === 3`);
+  assert.equal(await run("return calls.includes('novel_presets');"), false);
   assert.deepEqual(await run(`const toolbar = document.querySelector('[data-nv-toolbar]'), r = toolbar.getBoundingClientRect();
     return { hidden: toolbar.hidden, shown: r.width > 0 && r.height > 0 };`), { hidden: false, shown: true }, '书架有书后工具栏（导入、发现、搜索、排序、视图）回来');
 });

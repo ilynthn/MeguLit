@@ -10,6 +10,8 @@ function reasonOf(error, runtime) {
   /* 本机文件的问题先认出来：太大（含本地压缩包解太久）和路径读不了都不是网络问题 */
   if (/^NOVEL_FILE_TOO_LARGE$|^IMPORT_EXTRACT_TIMEOUT$/.test(code)) return 'too_large';
   if (/^IMPORT_ARCHIVE_PATH$/.test(code)) return 'file_path';
+  if (code === 'NOVEL_DOWNLOAD_INTERRUPTED') return 'network';
+  if (/^NOVEL_(TEXT_QUALITY|VOLUME_INCOMPLETE)$/.test(code)) return 'corrupt';
   if (/CHALLENGE|CAPTCHA|RATE_LIMIT|DOWNLOAD_LIMIT|AUTH|WEB_REQUIRED|LOGIN|FORBIDDEN|_HTTP_429|_HTTP_401|_HTTP_5\d\d/.test(code)) return 'site_blocked';
   if (/PROXY|_HTTP_(403|451)/.test(code) || attempts.some(a => a.reason === 'blocked')) return 'needs_proxy';
   if (attempts.some(a => ['server', 'http', 'redirect'].includes(a.reason))) return 'site_blocked';

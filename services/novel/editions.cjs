@@ -17,6 +17,7 @@ function languageOf(value) {
   if (/^(?:ja|jpn|japanese|日本語|日文|日语|日語)(?:[-_ ]|$)/i.test(name)) return 'ja';
   if (/^(?:zh|zho|chi|cmn|chinese|中文|简体中文|繁體中文)(?:[-_ ]|$)/i.test(name)) return 'zh';
   if (/^(?:en|eng|english|英文)(?:[-_ ]|$)/i.test(name)) return 'en';
+  if (/^(?:ko|kor|korean|한국어|韩文|韓文|韩语|韓国語)(?:[-_ ]|$)/i.test(name)) return 'ko';
   return /^[a-z]{2,3}(?:[-_][a-z]+)?$/.test(name) ? name.split(/[-_]/)[0] : '';
 }
 
@@ -101,6 +102,23 @@ function titleFromChapters(value, chapters) {
     ? { title: match.title, seriesName: series[1].trim(), seriesVolume: declared.volume } : null;
 }
 
+// TXT / EPUB 都可能装连载或出版物。先识别发行版，再去掉书名中的版本标记。
+function release(book) {
+  if (book.preset?.ncode || book.preset?.source === 'kakuyomu') return 'web';
+  const title = String(book.declaredTitle || book.title || '').normalize('NFKC');
+  if (/web\s*(?:版|novel|[)\]】])|なろう版|网[络路文]版|網[絡路文]版|小説家になろう|カクヨム版/iu.test(title)) return 'web';
+  if (['mojimoon', 'linovelib'].includes(book.preset?.source) || /文[庫库]|書籍版|书籍版|出版[版物]|MF\s*ブックス/iu.test(title) || book.isbn || book.sourceIsbn) return 'print';
+  return '';
+}
+
+function compatibleRelease(a, b) {
+  const left = release(a), right = release(b);
+  if (!left || !right) return true;
+  if (left !== right || a.preset?.first !== b.preset?.first) return false;
+  if (a.preset?.ncode && b.preset?.ncode) return a.preset.ncode === b.preset.ncode;
+  return !((a.preset?.ncode || b.preset?.ncode) && [a, b].some(book => book.preset?.source === 'kakuyomu'));
+}
+
 function descriptor(book) {
   const title = label(book.title);
   title.seriesName ||= book.seriesName || '';
@@ -109,7 +127,7 @@ function descriptor(book) {
   const lang = languageOf(book);
   const names = [title.key, ...aliases(book, title)];
   const translatedNames = (lang === 'ja' || lang === 'zh') ? names.map(simplifiedKey) : [];
-  return { title, lang, subjectId: book.subjectId, position: book.series?.position,
+  return { title, book, lang, subjectId: book.subjectId, position: book.series?.position,
     isbns: identifiers(book.isbn), sourceIsbn: isbnOf(book.sourceIsbn),
     author: authorKey(book.author), names, translatedNames };
 }
@@ -137,12 +155,15 @@ function sameEdition(a, b) {
   return left.some(name => right.includes(name));
 }
 
+/* 能做双语的语言：任意两种不同的语言都能配成一对（2026-12-17 起不只日中）。加一种语言只改这里和界面的语言名 */
+const LANGUAGES = ['ja', 'zh', 'en', 'ko'];
+
 function pairable(book) {
-  return ['txt', 'epub'].includes(book?.format) && ['ja', 'zh'].includes(languageOf(book));
+  return ['txt', 'epub'].includes(book?.format) && LANGUAGES.includes(languageOf(book));
 }
 
 function canPair(a, b) {
-  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b));
+  return pairable(a) && pairable(b) && languageOf(a) !== languageOf(b);
 }
 
 function groups(books, preferences = new Map()) {
@@ -158,6 +179,8 @@ function groups(books, preferences = new Map()) {
       if (!group.entries.length) output.push(group);
       group.entries.push({ book, identity });
       manual.set(book.id, group);
+      /* 多语言组里每本都指向同一个组号，组号本身可能是组里的一本 */
+      if (partner !== null) manual.set(partner, group);
       continue;
     }
     /* 网文连载和书籍版章节对不上，不并进同名书的版本里 */
@@ -168,7 +191,8 @@ function groups(books, preferences = new Map()) {
     const keys = new Set([...identity.names, ...identity.translatedNames.map(name => '@' + name),
       ...[...identity.isbns, identity.sourceIsbn].filter(Boolean).map(isbn => '#' + isbn)].filter(Boolean));
     const candidates = new Set([...keys].flatMap(value => [...(index.get(value) || [])]));
-    const matches = [...candidates].filter(group => group.entries.every(entry => sameEdition(identity, entry.identity)));
+    const matches = [...candidates].filter(group => group.entries.every(entry =>
+      compatibleRelease(book, entry.book) && sameEdition(identity, entry.identity)));
     const group = matches.length === 1 ? matches[0] : { entries: [] };
     if (!group.entries.length) output.push(group);
     group.entries.push({ book, identity });
@@ -222,4 +246,4 @@ function attachEditionAliases(books) {
   return books.map(book => mapped.get(book.id) || book);
 }
 
-module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair };
+module.exports = { LANGUAGES, groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair, release, compatibleRelease };
