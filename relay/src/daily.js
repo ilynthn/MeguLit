@@ -85,8 +85,15 @@ export async function refreshNews(env,now=new Date(),fetcher=fetch){
  const fresh=lists.flat(),seen=new Set();
  const all=[...fresh,...prev].filter(n=>n?.link&&!seen.has(n.link)&&seen.add(n.link)).filter(n=>fresh.includes(n)||!n.date||Date.parse(n.date)>=cutoff) /* what the feeds list now always stays; only carried-over stories expire */.sort((a,b)=>(b.date||'').localeCompare(a.date||'')).filter((n,_,list)=>list.filter(x=>(x.cat||'gal')===(n.cat||'gal')).indexOf(n)<MAX_NEWS);
  if(!all.length)return 0;
- if(env.BUCKET)await mirrorImages(env,all,now,fetcher).catch(()=>0);else for(const n of all)n.image='';
- await save(env,'news',dayKey(now),{items:all,sources:[...new Map(NEWS_FEEDS.map(f=>[f.id,{id:f.id,name:f.name,cat:f.cat||'gal'}])).values()]},now);return all.length;
+ const sources=[...new Map(NEWS_FEEDS.map(f=>[f.id,{id:f.id,name:f.name,cat:f.cat||'gal'}])).values()];
+ /* 2026-12-18 the stories are stored before any picture is downloaded: up to NEW_IMAGES serial downloads can outlast the
+    30 s a refresh behind the answer (ctx.waitUntil) may run, and then nothing was stored. The first pass uses only
+    pictures already in R2; the second downloads the new ones and stores again. */
+ const first=all.map(n=>({...n}));
+ if(env.BUCKET)await mirrorImages(env,first,now,fetcher,{download:false}).catch(()=>{for(const n of first)n.image='';});else for(const n of first)n.image='';
+ await save(env,'news',dayKey(now),{items:first,sources},now);
+ if(env.BUCKET){await mirrorImages(env,all,now,fetcher).catch(()=>0);await save(env,'news',dayKey(now),{items:all,sources},now);}
+ return all.length;
 }
 export async function refreshWords(env,now=new Date(),fetcher=fetch){
  let words=parseTrends(await get(TRENDS_URL,fetcher)),source='Google トレンド';
@@ -149,14 +156,14 @@ async function copyImage(env,key,url,fetcher,now){
   await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:type},customMetadata:{at:String(now.getTime())}});
   if(env.IMG)await publicCopy(env,key.slice(9),type,bytes,now).catch(()=>'');return true;}catch{return false;}
 }
-export async function mirrorImages(env,items,now=new Date(),fetcher=fetch){
+export async function mirrorImages(env,items,now=new Date(),fetcher=fetch,{download=true}={}){
  let done=0,fetched=0;
  for(const [i,n] of items.entries()){
   const id=await hex(n.link),key='daily-img/'+id;
   if(i>=MIRROR){n.image='';continue;}
   let have=!!(await env.BUCKET.head?.(key));
   /* at most NEW_IMAGES downloads per run keeps the cron under the Worker's subrequest limit; the rest follow next run */
-  if(!have&&fetched<NEW_IMAGES){fetched++;const src=/^\/api\//.test(n.image||'')?'':n.image||await ogImage(n.link,fetcher);have=!!src&&await copyImage(env,key,src,fetcher,now);}
+  if(!have&&download&&fetched<NEW_IMAGES){fetched++;const src=/^\/api\//.test(n.image||'')?'':n.image||await ogImage(n.link,fetcher);have=!!src&&await copyImage(env,key,src,fetcher,now);}
   n.image=have?'/api/news/img/'+id:'';if(have)done++;
   const base=have?publicBase(env):'';
   if(base){try{const head=await env.BUCKET.head(key),type=head?.httpMetadata?.contentType||'';let pub='';

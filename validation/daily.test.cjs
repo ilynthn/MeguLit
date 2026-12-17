@@ -487,3 +487,21 @@ test('日报分栏：分类只有选中那栏下面一条红线，来源胶囊�
  const stub=[...css.matchAll(/([^{}]+)::before\{content:""[^}]*background:var\(--dl-red\)/g)].map(m=>m[1].trim()).filter(x=>x.includes('dl-head'));
  assert.deepEqual(stub,['.dl-rail .dl-head'],'新闻栏标题下不画固定在 GALGAME 下面的红线，只有右边「今日热词」标题下有');
 });
+
+/* 2026-12-18 (review of the after-the-answer refresh): the picture downloads ran before the stories were stored, so a slow
+   picture host could keep a refresh running past the 30 s waitUntil allows and the day's news was never stored. The
+   stories are stored first; the pictures follow and are stored again. */
+test('news: stories are stored before slow pictures finish downloading',async()=>{
+ const d=await load('daily.js');let release;const gate=new Promise(r=>{release=r;});
+ const img={ok:true,headers:new Headers({'content-type':'image/jpeg'}),arrayBuffer:async()=>new Uint8Array(10).buffer};
+ const f=async url=>url==='https://news.denfaminicogamer.jp/x.jpg'?(await gate,img):fetcher(FEEDS)(url);
+ const e={DB:d1(),BUCKET:r2()},t0=new Date('2026-11-11T00:00:00Z');
+ const run=d.refreshNews(e,t0,f);
+ /* read the store directly: newsGet on an empty store would start a refresh of its own */
+ const read=async()=>{const row=await e.DB.prepare('SELECT payload FROM daily_cache WHERE kind=?').bind('news').first();return row?JSON.parse(row.payload):null;};
+ let stored=null;for(let i=0;i<200&&!stored?.items?.length;i++){await new Promise(r=>setTimeout(r,10));stored=await read();}
+ assert.ok(stored?.items?.length,'the stories are in the store while a picture is still downloading');
+ assert.equal(stored.items.find(n=>n.sourceId==='denfami').image,'','a picture not mirrored yet is left empty, never the source URL');
+ release();await run;
+ assert.match((await read()).items.find(n=>n.sourceId==='denfami').image,/^\/api\/news\/img\/[0-9a-f]{32}$/,'the picture follows once downloaded');
+});
