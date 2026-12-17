@@ -167,10 +167,17 @@ class Runtime {
   const hookPermission=game&&gameId&&hookPermissionNotice?{gameId,notice:hookPermissionNotice}:null;
   return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,...(game&&gameId&&native?.hooks?.pid===pid&&native.hooks.state.processAttached?{attachedGameId:gameId}:{}),hookPermission,permissionInReader:!!hookPermission&&this.readerReady===true&&alive&&native?.state?.bound===true&&native.state.coverEnabled!==false,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
  async call(request){
-  if(this.stopped)throw Error('RUNTIME_STOPPED');const config=this.config();
+  if(this.stopped)throw Error('RUNTIME_STOPPED');
   /* 文库、漫画、日报里的点读宿主：和游戏阅读层同一套查词处理，没有游戏，「仅文库」时照常可用（services/library-reader.cjs） */
   if(request.scope==='library'&&['reader_message','reader_invoke'].includes(request.action)){const host=this.libraryReader??=new(require('./library-reader.cjs').LibraryReader)(this);return request.action==='reader_message'?host.message(request.message,request.context):host.reader.invoke(request.command,request.args);}
   if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke'].includes(request.action))return {libraryOnly:true,attached:false,replies:[]};
+  // Do not read speech preferences from disk for every frame sent by the reader.
+  switch(request.action){
+   case 'reader_status':return this.readerStatus();
+   case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
+   case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);
+  }
+  const config=this.config();
   switch(request.action){
 case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').LibraryScans)(async(options,state)=>{
     if(this.stopped)throw Error('RUNTIME_STOPPED');
@@ -207,15 +214,12 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     return {...result,unconfirmed:(library.unconfirmed||[]).slice(0,50)};});
     return this.libraryScans.run({startup:request.startup===true,readState:()=>this.library().read()});}
    case 'library_find_steam':return this.library().findSteam();
-   case 'reader_status':return this.readerStatus();
    case 'reader_health':{if(this.libraryOnly())return {saved:false,libraryOnly:true};const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;if(error)await this.reader?.stop();this.emit('reader-health',this.readerStatus());require('node:fs').appendFileSync(path.join(this.root,'logs','reader-startup.log'),new Date().toISOString()+' '+phase+' '+error+'\n');return {saved:true};}
    case 'reader_bootstrap':return {readerLayout:{...require('../core/profiles/defaults.cjs').layout,textLayers:require('../core/profiles/defaults.cjs').localTextLayers,capsule:require('../core/profiles/defaults.cjs').localCapsule},native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_detach':await this.stopReading();return {stopped:true};
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
     if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
     return this.reader.attach(request);}
-   case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
-   case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);
    case 'study_model':return (this.studyModel??=new(require('./study-model.cjs').Deployment)(this)).request(request);
    case 'model_status':return {...this.models().status(),runtime:this.local().status()};
    /* 2026-11-29 what the 模型名 field offers for a model on this computer (core/local-models.cjs): MeguLit's own llama-server (Sakura,
