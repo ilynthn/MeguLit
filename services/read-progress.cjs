@@ -70,4 +70,4 @@ function seenRatio(root,db,id){
  let n=0;for(const h of unpackHashes(sc.hashes))if(seen.has(h))n++;return Math.min(1,n/sc.total);
 }
 
-module.exports={progress,seenRatio,script,lineHash,SAVE_READERS,_internal:{packHashes,unpackHashes,cacheFile}};
+module.exports={progress,seenRatio,script,lineHash,seenSet,SAVE_READERS,_internal:{packHashes,unpackHashes,cacheFile}};

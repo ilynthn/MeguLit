@@ -4,13 +4,13 @@
    greyed; a hidden item that is not done keeps its name and description to itself until the reader asks. Items may have no picture, and
    a source may not know its total (then only the done count shows). Pictures come in after the list (game_progress_icons). */
 const L={
- zh:{tab:'进度',hidden:{achievements:n=>`还有 ${n} 个隐藏成就`,endings:n=>`还有 ${n} 个隐藏结局`,routes:n=>`还有 ${n} 条隐藏路线`,cg:n=>`还有 ${n} 张隐藏 CG`,other:n=>`还有 ${n} 个隐藏项目`},
+ zh:{tab:'进度',hidden:{achievements:n=>`还有 ${n} 个隐藏成就`,endings:n=>`还有 ${n} 个结局没达成`,routes:n=>`还有 ${n} 条隐藏路线`,cg:n=>`还有 ${n} 张没解锁`,other:n=>`还有 ${n} 个隐藏项目`},
   show:'显示',hideAgain:'收起',none:'这部作品还没有可显示的进度',failed:'暂时读不到进度',
   allDone:{achievements:'全部解锁',other:'全部完成'},lastOn:{achievements:d=>`${d} 解锁`,other:d=>`${d} 达成`}},
- en:{tab:'Progress',hidden:{achievements:n=>`${n} hidden achievement${n===1?'':'s'} left`,endings:n=>`${n} hidden ending${n===1?'':'s'} left`,routes:n=>`${n} hidden route${n===1?'':'s'} left`,cg:n=>`${n} hidden CG left`,other:n=>`${n} hidden item${n===1?'':'s'} left`},
+ en:{tab:'Progress',hidden:{achievements:n=>`${n} hidden achievement${n===1?'':'s'} left`,endings:n=>`${n} ending${n===1?'':'s'} not reached yet`,routes:n=>`${n} hidden route${n===1?'':'s'} left`,cg:n=>`${n} CG not unlocked yet`,other:n=>`${n} hidden item${n===1?'':'s'} left`},
   show:'Show',hideAgain:'Hide',none:'No progress to show for this game yet',failed:'Could not read the progress',
   allDone:{achievements:'All unlocked',other:'All done'},lastOn:{achievements:d=>`Unlocked ${d}`,other:d=>`Reached ${d}`}},
- ja:{tab:'進捗',hidden:{achievements:n=>`非公開の実績があと ${n} 個`,endings:n=>`非公開のエンディングがあと ${n} 個`,routes:n=>`非公開のルートがあと ${n} 本`,cg:n=>`非公開の CG があと ${n} 枚`,other:n=>`非公開の項目があと ${n} 個`},
+ ja:{tab:'進捗',hidden:{achievements:n=>`非公開の実績があと ${n} 個`,endings:n=>`未到達のエンディングがあと ${n} 個`,routes:n=>`非公開のルートがあと ${n} 本`,cg:n=>`未解放の CG があと ${n} 枚`,other:n=>`非公開の項目があと ${n} 個`},
   show:'表示',hideAgain:'閉じる',none:'この作品で表示できる進捗はまだありません',failed:'進捗を読み込めませんでした',
   allDone:{achievements:'すべて解除',other:'すべて達成'},lastOn:{achievements:d=>`${d} に解除`,other:d=>`${d} に達成`}}};
 export const progressWords=locale=>L[locale]||L.zh;

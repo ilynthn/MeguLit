@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-17 (owner: every game in the library, whatever its release, shows its CG collection and its endings on the 进度 tab) the CG and
+   endings progress sources of services/game-progress.cjs. Two ways in, merged:
+     1. the game's own system save, read only (services/save-progress.cjs, one reader per engine), with The Seed's story.json where a work
+        has one (its endings and their unlock rules, services/story-data.cjs + story-progress.cjs state);
+     2. MeguLit's own record of the lines it has shown (data/config/game-read-lines.json) against the script's endings
+        (services/script-endings.cjs): an ending counts as read when its closing lines were shown. This never touches a save.
+   Endings: the save (story.json rules) decides; the read lines add what the save has no answer for, and such an ending says so
+   (basis 'read', shown as 按已读推算). CG: the save's gallery; without one, the CGs the capture DLL saw shown (services/runtime-cg.cjs).
+   A total comes only from the game's gallery table, story.json or the script's ending list, else it is null (shown as unknown, never 0).
+   Reading saves and archives runs in a worker thread, one game at a time (a KiriKiri gallery list costs seconds the first time); its
+   result is kept per game under cache/progress/, which is all the library list's summary() reads. A game the list has no result for yet
+   is queued, so the next list shows it. */
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
+const cacheFile=(root,game)=>path.join(root,'cache','progress',crypto.createHash('sha256').update(String(game.id)+'|'+String(game.executable||'').toLowerCase()).digest('hex').slice(0,24)+'.json');
+/* the kept briefs stay in memory as well (none for a game read never): a home or library request does not touch the disk for them */
+const briefs=new Map();
+const remember=(root,game,value)=>{const file=cacheFile(root,game);briefs.set(file,value);try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}};
+const recalled=(root,game)=>{const file=cacheFile(root,game);if(briefs.has(file))return briefs.get(file);let value=null;try{value=JSON.parse(fs.readFileSync(file,'utf8'));}catch{}
+ briefs.set(file,value);if(briefs.size>4096)briefs.delete(briefs.keys().next().value);return value;};
+const label=(value,locale)=>typeof value==='string'?value:String(value?.[locale]||value?.ja||value?.zh||value?.en||'');
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+/* ── the file side, in the worker: the save's gallery and endings, and the endings read in MeguLit ── */
+function files(root,game){
+ const exe=String(game.executable||'');
+ const looked=new Set([path.resolve(root,'data','config','game-read-lines.json')]);
+ let saved=null;try{saved=require('./save-progress.cjs').read(exe,{root,files:looked});}catch{}
+ let cg=null;
+ if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null;
+  cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
+   items:entries.filter(e=>numbered||e.done).map((e,i)=>({id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done}))};}
+ else{let shown=[];try{shown=require('./runtime-cg.cjs').list(exe,{settle:false});}catch{}
+  if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true}))};}
+ let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
+ return {cg,saveEndings:saved?.endings||null,readEndings:read,saves:[...looked]};
+}
+if(!isMainThread&&workerData?.job==='progress-story'){
+ let value=null;try{value=files(workerData.root,workerData.game);}catch{}
+ parentPort.postMessage(value);
+}
+
+/* one worker at a time; a game asked for twice waits on the same job */
+const jobs=new Map(),queue=[];let running=false;
+function fileSide(root,game){
+ const key=path.resolve(root)+'|'+game.id+'|'+game.executable;if(jobs.has(key))return jobs.get(key);
+ const job=new Promise(resolve=>queue.push({root,game,resolve}));jobs.set(key,job);job.finally(()=>jobs.delete(key));pump();return job;
+}
+function pump(){
+ if(running||!queue.length)return;running=true;const {root,game,resolve}=queue.shift();
+ let worker,done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);try{worker?.terminate();}catch{}running=false;resolve(value);pump();};
+ const timer=setTimeout(()=>finish(null),120000);timer.unref?.();
+ try{worker=new Worker(__filename,{workerData:{job:'progress-story',root,game:{id:game.id,title:game.title,executable:game.executable,original:game.original}},resourceLimits:{maxOldGenerationSizeMb:256}});
+  worker.once('message',finish);worker.once('error',()=>finish(null));worker.once('exit',()=>finish(null));}catch{finish(null);}
+}
+
+/* story.json endings judged on the save's flags (services/story-progress.cjs state). The identity check runs in story-analysis's own
+   worker, so the first ask may wait a little for it. */
+async function storyEndings(game){
+ const data=require('./story-data.cjs');let found=data.find(game);
+ for(let i=0;i<20&&found.status==='preparing';i++){await sleep(250);found=data.find(game);}
+ if(found.status!=='ready'||!found.data?.endings?.length)return null;
+ let flags={state:'unknown',flags:new Map()};try{flags=require('./game-cg.cjs').storyProgress(game.executable);}catch{}
+ const {state}=require('./story-progress.cjs'),states=new Map(found.data.endings.map(e=>[e.id,state(e.unlock,flags)]));
+ for(const e of found.data.endings)if(e.requires?.some(id=>states.get(id)==='locked'))states.set(e.id,'locked');
+ return {complete:!!found.data.endingsComplete,entries:found.data.endings.map(e=>({id:e.id,label:e.label,state:states.get(e.id)}))};
+}
+
+/* the two ways merged into the tracks' shape; labels stay {ja,zh,en} until a page asks in its language */
+function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
+ /* a story.json none of whose endings the save can answer (千恋＊万花's catalogue today) tells nothing reached: it is no "0 of N" */
+ if(story&&!story.entries.some(e=>e.state!=='unknown'))story=null;
+ /* a catalogue not declared complete yields to the game's own ending list when that has a total (ファタモルガーナの館 endinglist.ks) */
+ if(story&&!story.complete&&saveEndings?.total!=null)story=null;
+ const endings=new Map();let total=null;
+ if(story){for(const e of story.entries)endings.set(e.id,{id:e.id,label:e.label,done:e.state==='done',basis:'save'});total=story.complete?story.entries.length:null;}
+ else if(saveEndings){for(const e of saveEndings.entries)endings.set(e.id,{id:e.id,label:e.name,done:!!e.done,basis:'save'});total=saveEndings.total;}
+ for(const e of readEndings?.entries||[]){const own=endings.get(e.id);
+  if(own){if(!own.done&&e.done){own.done=true;own.basis='read';}continue;}
+  if(!story&&!saveEndings)endings.set(e.id,{id:e.id,label:e.label,done:!!e.done,basis:'read'});}
+ if(!story&&!saveEndings&&readEndings)total=readEndings.total??null;
+ let ending=null;
+ if(endings.size){const list=[...endings.values()];
+  /* an ending the game names only in a picture (CatSystem2's ending list) goes by its place in the list: 结局 2. An ending not reached keeps
+     its name, hidden: the page folds it away until the reader asks (web/detail-progress.js reveal) */
+  const named=(e,i)=>label(e.label,'ja')?e.label:{zh:'结局 '+(i+1),en:'Ending '+(i+1),ja:'エンディング '+(i+1)};
+  ending={done:list.filter(e=>e.done).length,total,items:list.map((e,i)=>({id:e.id,label:named(e,i),done:e.done,hidden:!e.done,basis:e.basis})).filter(e=>e.done||total!=null)};}
+ return {cg,endings:ending};
+}
+/* the kept result: the counts the library list shows, and the save paths they were read from with their identity then (a changed save or
+   a new one, or new lines read, makes the list read the game again) */
+const brief=(value,saves)=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total},
+ saves,stamp:require('./save-progress.cjs').stampOf(saves)});
+async function collect(root,game){
+ const [side,story]=await Promise.all([fileSide(root,game),storyEndings(game).catch(()=>null)]);
+ const value=merge(side||{},story);remember(root,game,brief(value,side?.saves||[]));return value;
+}
+/* the two sources of one page request share one reading */
+const recent=new Map();
+function once(root,game){const key=path.resolve(root)+'|'+game.id+'|'+game.executable,hit=recent.get(key);if(hit&&Date.now()-hit.at<5000)return hit.value;
+ const value=collect(root,game);recent.set(key,{at:Date.now(),value});if(recent.size>16)recent.delete(recent.keys().next().value);return value;}
+
+const WORDS={read:{zh:'按已读推算',en:'Counted from lines read',ja:'既読から推定'}};
+function localized(track,locale){
+ if(!track)return null;
+ return {...track,items:track.items.map(({label:name,basis,...item})=>{
+  const out=name===undefined?item:{...item,name:name?label(name,locale):''};
+  if(basis==='read'&&item.done)out.desc=label(WORDS.read,locale);
+  return out;})};
+}
+/* the list asks for every game: answer from the kept result, and queue a game that has none yet (the next list shows it) */
+const queued=new Set();
+/* The library card's counts: the kept brief, nothing read from the disk on the request (#2519 CI: a home request may ask the disk only a
+   few times per game). None yet: read in the background. Whether the saves changed is checked after the request, in small batches,
+   at most every CHECK per game; opening the game's page reads it afresh anyway (track). */
+let CHECK=10*6e4;const checked=new Map(),due=new Map();let checking=false;
+function summaryOf(root,game,key){
+ const kept=recalled(root,game);
+ if(!kept){reread(root,game,'');return null;}
+ const id=path.resolve(root)+'|'+game.id;
+ if(Date.now()-(checked.get(id)??-Infinity)>=CHECK){checked.set(id,Date.now());if(checked.size>4096)checked.delete(checked.keys().next().value);due.set(id,{root,game});if(!checking){checking=true;setImmediate(checkSaves);}}
+ return kept[key]||null;
+}
+function checkSaves(){
+ const {stampOf}=require('./save-progress.cjs');
+ for(const [id,{root,game}] of [...due].slice(0,16)){due.delete(id);const kept=recalled(root,game);if(!kept)continue;const stamp=Array.isArray(kept.saves)?stampOf(kept.saves):null;if(stamp!==kept.stamp)reread(root,game,stamp??'');}
+ if(due.size)setImmediate(checkSaves);else checking=false;
+}
+/* read again in the background, once per state of the saves */
+function reread(root,game,stamp){
+ const id=path.resolve(root)+'|'+game.id+'|'+stamp;
+ if(!queued.has(id)&&game.executable){queued.add(id);if(queued.size>4096)queued.delete(queued.values().next().value);collect(root,game).catch(()=>{});}
+}
+const source=(id,kind,rank,title,key)=>({id,kind,rank,title,
+ summary(root,game){return summaryOf(root,game,key);},
+ async track(root,game,locale){return localized((await once(root,game))[key],locale);}});
+const SOURCES=[
+ source('game-endings','endings',20,{zh:'结局',en:'Endings',ja:'エンディング'},'endings'),
+ source('game-cg','cg',30,{zh:'CG',en:'CG',ja:'CG'},'cg')];
+module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings,checkEvery:ms=>{CHECK=ms;checked.clear();}}};
