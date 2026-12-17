@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-17 首页（web/home-discover.js），照游戏平台商店首页做，内容来自 home_feed（VNDB、Bangumi）。在无头 Edge 里打开真实 web/ 界面，
    库里两部游戏，最近玩的是「最近玩的那部」，还有五部玩得更近但已经不在了的；联网的回答都是假的，不联网。看用户看得到的：
-   问候和等级、搜索框、继续上次那部（不在了的不算）；精选推荐的大图是横版截图，右边作品名、评分一句话、主按钮，能翻页；
+   问候和等级、搜索框、继续上次那部（清楚的封面、作品名、库同款主按钮；不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；精选推荐的大图是横版截图，右边作品名、评分一句话、主按钮，能翻页；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版封面只在小说漫画两栏；
    在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
    （文件名和显示的名字不一样也认得出）；没有宽字距小标签，也没有和标签同名的「首页」标题；搜索时先列库里的。
@@ -66,8 +66,9 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  const page=await evaluate(`(()=>{const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'',all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim());
   const spaced=[...document.querySelectorAll('.hd *')].filter(n=>n.childElementCount===0&&n.textContent.trim()&&n.getClientRects().length&&parseFloat(getComputedStyle(n).letterSpacing)>1).map(n=>n.textContent.trim());
   const ratio=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return Math.round(r.width/r.height*100)/100;});
-  const alpha=c=>{const m=c.match(/rgba?\\(([^)]+)\\)/);return m?Number((m[1].split(',')[3]??'1').trim()):0;};
-  return {hello:txt('.hd-hello h1'),xp:txt('.hd-xp'),placeholder:q('[data-hd-search]')?.placeholder,cont:txt('.hd-cont-go'),
+  const alpha=c=>{const m=c.match(/rgba?\\(([^)]+)\\)/);if(m)return Number((m[1].split(',')[3]??'1').trim());const k=c.match(/^color\\([^/)]+(?:\\/\\s*([\\d.]+))?\\)/);return k?Number(k[1]??'1'):0;};
+  return {hello:txt('.hd-hello h1'),xp:txt('.hd-xp'),placeholder:q('[data-hd-search]')?.placeholder,cont:q('.hd-cont-go')?.getAttribute('aria-label'),contTitle:txt('.hd-cont-title'),contButton:txt('.hd-cont .dh-primary'),
+   ground:(s=>[s.backgroundColor,s.backgroundImage])(getComputedStyle(q('.hd'))),
    title:txt('.hd-title'),sub:txt('.hd-panel .hd-sub'),line:txt('.hd-panel .hd-line'),buttons:all('.hd-panel button.dh-primary'),ok:all('.hd-panel .hd-ok'),
    main:ratio('.hd-main'),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
    portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pair')?'pair':i.closest('.hd-cont')?'continue':'elsewhere'),
@@ -77,6 +78,8 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  assert.match(page.xp,/17/,'问候下面是等级');
  assert.equal(page.placeholder,'搜游戏、小说、漫画');
  assert.equal(page.cont,'继续玩 '+lastTitle,'玩得更近但不在了的五部不挡住能继续的那部');
+ assert.deepEqual([page.contTitle,page.contButton],[lastTitle,'继续玩'],'继续玩是作品名加库同款主按钮');
+ assert.deepEqual(page.ground,['rgba(0, 0, 0, 0)','none'],'.hd 不画底色，右边滚动条槽不露缝，背景压暗只听设置');
  assert.equal(page.title,'うみねこのなく頃に');
  assert.equal(page.sub,'海猫鸣泣之时');
  assert.equal(page.line,'VNDB 8.87，1.4 万人评分，07th Expansion','评分和出处是一句话');
@@ -84,7 +87,7 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  assert.deepEqual(page.ok,['已适配'],'已适配只是一个小字');
  assert.deepEqual(page.main,[1.78],'精选推荐的大图是 16:9 横版');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
- assert.ok(page.capGround.every(a=>a===1),'卡片放在不透明的板上');
+ assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
  assert.ok(page.portrait.length>=10&&page.portrait.every(p=>p==='pair'||p==='continue'),'竖版图只在小说漫画两栏（和继续玩的小封面）：'+page.portrait);
  assert.deepEqual(page.heads,['精选推荐','因为你玩过 '+lastTitle,'按类型浏览','小说','漫画']);
  assert.deepEqual(page.tabs,['热门新作','新近发行','好评如潮']);

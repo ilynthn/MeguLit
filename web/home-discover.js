@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 首页。2026-12-17 店主：照 Steam 这类游戏平台的商店首页做，内容联网取（services/home-feed.cjs：VNDB 和 Bangumi 的公开数据）。
-   顶上一条露出自定义背景：问候和等级、继续上次玩的那部，下面一条导航和搜索框；再往下是不透明的底。
+   顶上一行：问候和等级，右边是继续上次玩的那部（清楚的封面、作品名、库同款主按钮）；下面一条导航和搜索框。
+   外观照库：玻璃面板和圆角、酒红只给主按钮、金色做小强调、卡片悬停和库的封面一样上浮；背景压暗只听设置里的「背景变暗」。
    精选推荐：左边大图（VNDB 截图，色情和暴力评分都是 0 的），右边作品名、四张截图、评分、类型、下载或开始游玩，左右翻页。
    新作与热门：三个分页（热门新作、新近发行、好评如潮），左边一列作品，右边是指着的那部的截图和按钮。
    因为你玩过 X：和最近玩的那部类型相同的高分作品。按类型浏览：几个类型，点哪个列哪个。小说和漫画两栏，竖版封面。
@@ -15,19 +16,19 @@ import {recentGames} from './home-library.js';
 import {STAR_MARK} from './detail-head.js';
 
 const W={
- zh:{search:'搜游戏、小说、漫画',play:'开始游玩',resume:t=>`继续玩 ${t}`,download:'下载',
+ zh:{search:'搜游戏、小说、漫画',play:'开始游玩',resume:t=>`继续玩 ${t}`,again:'继续玩',download:'下载',
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',novels:'小说',manga:'漫画',more:'全部',
   prev:'上一部',next:'下一部',ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'打开',sites:'去下载站里找',close:'关闭'},
- en:{search:'Search games, novels and manga',play:'Play',resume:t=>`Continue ${t}`,download:'Download',
+ en:{search:'Search games, novels and manga',play:'Play',resume:t=>`Continue ${t}`,again:'Continue',download:'Download',
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',novels:'Novels',manga:'Manga',more:'See all',
   prev:'Previous',next:'Next',ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Open',sites:'Search the download sites',close:'Close'},
- ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',resume:t=>`${t} の続き`,download:'ダウンロード',
+ ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',resume:t=>`${t} の続き`,again:'続きから',download:'ダウンロード',
   feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',novels:'小説',manga:'漫画',more:'すべて',
   prev:'前へ',next:'次へ',ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
@@ -76,17 +77,17 @@ export function renderHomeDiscover(main,ctx){
  main.innerHTML=`<div class="hd" data-home-discover>
   <header class="hd-band"><div class="hd-in">
    <div class="hd-top"><div class="hd-hello"><h1>${esc(greeting)}</h1><button type="button" class="hd-xp" data-xp-growth hidden></button></div>
-    ${last?`<div class="hd-cont"><button type="button" class="hd-cont-cover" data-detail="${esc(last.id)}" aria-label="${esc(last.title)}">${last.cover?`<img src="${esc(last.cover)}" alt="">`:''}</button><button type="button" class="hd-cont-go mg-btn" data-play="${esc(last.id)}"><span>${esc(t.resume(last.title))}</span></button></div>`:''}</div>
+    ${last?`<div class="hd-cont"><button type="button" class="hd-cont-cover" data-detail="${esc(last.id)}" aria-label="${esc(last.title)}">${last.cover?`<img src="${esc(last.cover)}" alt="">`:''}</button>
+     <button type="button" class="hd-cont-title" data-detail="${esc(last.id)}">${esc(last.title)}</button>
+     <div class="dh-primary-group hd-primary hd-mid"><button type="button" class="dh-primary hd-cont-go" data-play="${esc(last.id)}" aria-label="${esc(t.resume(last.title))}">${STAR_MARK}<span class="dh-label">${esc(t.again)}</span></button></div></div>`:''}</div>
    <nav class="hd-bar">${nav.map(([k,l])=>`<button type="button" class="hd-nav" data-go="${k}">${esc(l)}</button>`).join('')}
     <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label></nav>
   </div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
-   <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2></div>
-    <div class="hd-car"><button type="button" class="hd-arrow" data-car="-1" aria-label="${esc(t.prev)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-     <div class="hd-slide"><div class="hd-main"><img alt=""></div><div class="hd-panel"></div></div>
-     <button type="button" class="hd-arrow" data-car="1" aria-label="${esc(t.next)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
-    <div class="hd-dots"></div></section>
+   <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2><div class="hd-dots"></div>
+     <span class="hd-car-nav"><button type="button" class="mg-btn-icon hd-arrow" data-car="-1" aria-label="${esc(t.prev)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button type="button" class="mg-btn-icon hd-arrow" data-car="1" aria-label="${esc(t.next)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></span></div>
+    <div class="hd-slide"><div class="hd-main"><img alt=""></div><div class="hd-panel"></div></div></section>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head hd-tabs" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
     `<button type="button" class="hd-tab" role="tab" data-tab="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('')}</div>
     <div class="hd-split"><div class="hd-items"></div><aside class="hd-peek"></aside></div></section>

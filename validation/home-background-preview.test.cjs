@@ -45,7 +45,7 @@ test('主页背景: the preview is the home page itself, from the same styleshee
    home:!!d.querySelector('.app-frame>.workspace>#main.main.home-page>.hd'),stage:d.querySelector('.workspace>.stage-cover')?.dataset.stage,
    backdrop:!!d.querySelector('#app>.app-backdrop'),tab:d.querySelector('.titlebar .top-tab[aria-current="page"]')?.dataset.route,
    tabs:JSON.stringify([...d.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent))===JSON.stringify([...document.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent)),
-   title:d.querySelector('.hd-cont-go')?.textContent.trim()||'',drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
+   title:d.querySelector('.hd-cont-go')?.getAttribute('aria-label')||'',drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
    inert:document.querySelector('[data-hb-preview] iframe').inert};})()`);
  assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,title:'继续玩 示例作品',drawn:0,inert:true});
  assert.ok(seen.count>20,'the frame has index.html\'s stylesheets');
