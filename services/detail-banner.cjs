@@ -146,13 +146,6 @@ async function banner(db, root, request, options = {}) {
     return logo ? { ...art,source:'wikimedia',logo } : art;
   };
   if (format === 'book-mark') return fallback(marks.bookKey(root,id));
-  /* 库主页大卡的 CG 横幅：只给库里有 VNDB 作品号的游戏，见 work-cg.cjs */
-  if (format === 'cg') {
-    if (!id) return null;
-    const { row, original } = detail.record(db, String(id));
-    const vid = detail.workIdentity(root, row, original)?.vndbId;
-    return vid ? require('./work-cg.cjs').resolve(root, vid, options) : null;
-  }
   const download = format === 'download' || format === 'lead';
   let identity, executable = '', workTitle = title, releaseId;
   if (id || !download) {
@@ -164,6 +157,8 @@ async function banner(db, root, request, options = {}) {
     if (download && identity.rejectLegacy) identity = { vndbId:identity.vndbId };
   } else identity = seedIdentity(title) || await publicIdentity(title, options);
   if (!identity) return null;
+  /* a work's page with no store art: a VNDB screenshot rated 0 for sex and violence (services/detail-cg.cjs) */
+  if (format === 'cg') return require('./detail-cg.cjs').screenshot(root, identity.vndbId, options);
   let { appid } = identity;
   if (!download) return steamHero(executable, { ...options, format, appid });
   const withMark = art => fallback(marks.workKey(identity.vndbId),art);
