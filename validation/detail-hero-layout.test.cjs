@@ -200,7 +200,7 @@ test('the shared head: name, one action bar and the numbers fit every page width
     assert.ok(result.bar.top>=result.name.bottom-1,tag+' the action bar sits under the name');
     assert.equal(result.sub,'海市蜃楼之馆 中文名',tag+' the Chinese name under the name');
     assert.ok(result.star.right+8<=result.label.left&&!result.labelClip&&result.label.right<=result.group.right,tag+' star and complete label inside the primary');
-    assert.ok(result.group.height>=40&&result.radius>=result.group.height/2,tag+' the primary is a full-height capsule');
+    /* 2026-12-17 36px, as the library's 继续游玩 (owner: 启动按钮和库 v3 一样); was 48px */assert.ok(Math.round(result.group.height)===36&&result.radius>=result.group.height/2,tag+' the primary is a 36px capsule');
     for(const button of result.secondary)assert.ok(Math.abs(button.height-result.group.height)<=1,tag+' secondary capsules have the primary\'s height');
     for(const s of result.stats)assert.ok(s.text.right<=s.box.right+1,tag+' a number stays in its column');
     /* 2026-12-16 the numbers stand in a column at the head's right, one under another (owner: 「去右边竖着放最好看」); on a narrow page they make one row under the bar */
