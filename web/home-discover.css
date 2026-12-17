@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* 首页（web/home-discover.js），照游戏平台商店首页的做法：顶上一条露出自定义背景（压暗），往下是不透明的底，
-   每个区块一行标题，内容放在比底亮一档的实色板上。字号 12/14/17/22，问候 30，行高都是 4 的倍数，间距按 4。
+/* 首页（web/home-discover.js），照游戏平台商店首页的做法：自定义背景压暗多少只听设置里的「背景变暗」（设成 0 就是原图亮度），
+   首页自己不再叠暗色；每个区块一行标题，内容全放在不透明的实色板上，不直接浮在背景图上。字号 12/14/17/22，问候 30，行高都是 4 的倍数，间距按 4。
    横版卡片一律 16:9 截图，竖版封面只在小说和漫画两栏。主按钮用库里的那个（detail-head.css 的 dh-primary）。 */
 .workspace>.main.home-page.hd-on{display:block;scrollbar-gutter:auto;overflow-y:auto!important;overflow-x:hidden;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important;scrollbar-width:thin}
 .hd{--hd-gold:var(--g-gold,var(--mgc-gold,#d6a434));--hd-ink:var(--mgc-ink,#f0e5da);--hd-ink-2:var(--mgc-ink-2,#b8a69a);--hd-ink-3:var(--mgc-ink-3,#8f8178);
@@ -18,8 +18,8 @@ html .hd.hd .hd-hello h1{--g-zh:var(--g-serif)}
 .hd img{display:block;transition:opacity .2s ease}
 .hd img[data-url]:not(.in){opacity:0}
 
-/* 顶上一条：自定义背景只在这里露出来（压暗多少照设置里的「压暗」），下沿接到不透明的底 */
-.hd-band{padding:32px 0 24px;background:linear-gradient(180deg,transparent 55%,var(--hd-ground))}
+/* 顶上一条：问候、等级、继续玩，下面是导航和搜索 */
+.hd-band{padding:32px 0 24px}
 .hd-top{display:flex;align-items:center;justify-content:space-between;gap:32px}
 .hd-hello{min-width:0}
 .hd-hello h1{font-family:var(--g-serif);font-size:30px;line-height:40px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 12px rgba(0,0,0,.4)}
@@ -40,8 +40,9 @@ html .hd.hd .hd-hello h1{--g-zh:var(--g-serif)}
 .hd .hd-search input::placeholder{color:var(--hd-ink-3);opacity:1;filter:none}
 .hd .hd-search input::-webkit-search-cancel-button{display:none}
 
-/* 下面整片不透明 */
-.hd-body,.hd-results{background:var(--hd-ground);padding:8px 0 48px}
+.hd-body,.hd-results{padding:8px 0 48px}
+/* 直接写在背景图上的只有区块标题、分页标签和页脚的字，垫一层很淡的阴影 */
+.hd-h,.hd-tab,.hd-foot{text-shadow:0 1px 8px rgba(0,0,0,.5)}
 .hd-sec{margin-top:48px}
 .hd-sec:first-of-type,.hd-offline+.hd-sec{margin-top:16px}
 .hd-offline{padding:16px 20px;border-radius:4px;background:var(--hd-plate);font-size:14px;line-height:20px;color:var(--hd-ink-2)}
