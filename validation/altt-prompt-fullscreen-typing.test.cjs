@@ -139,10 +139,21 @@ async function typeIntoPromptBox(t,keys,compose=false){
  if(compose){
   await edge.evaluate(`window.composition=[];for(const type of ['compositionstart','compositionend'])
    ${box}.addEventListener(type,e=>window.composition.push([type,e.data]))`);
-  await edge.send('Input.imeSetComposition',{text:'zhongwen',selectionStart:8,selectionEnd:8});
-  assert.equal(await edge.evaluate(box+'.value'),'zhongwen','拼音正在组字');
-  await edge.send('Input.insertText',{text:'中文'});
-  assert.deepEqual(await edge.evaluate('window.composition'),[['compositionstart',''],['compositionend','中文']]);
+  const preedit=text=>edge.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
+  await preedit('ren');
+  // VK_PROCESSKEY can still carry the physical Escape code when the IME handles a candidate.
+  await edge.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Process',code:'Escape',windowsVirtualKeyCode:229});
+  await edge.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Process',code:'Escape',windowsVirtualKeyCode:229});
+  assert.equal(await edge.evaluate(`document.activeElement===${box}`),true,'IME Escape must not close Alt+T or blur the prompt');
+  assert.equal(await edge.evaluate(`${box}.dispatchEvent(new KeyboardEvent('keydown',{
+   code:'KeyH',altKey:true,isComposing:true,bubbles:true,cancelable:true}))`),true,'an IME key must not toggle the cover');
+  await preedit('renming');
+  assert.equal(await edge.evaluate(box+'.value'),'renming','拼音正在组字');
+  assert.deepEqual(await edge.evaluate('window.composition'),[['compositionstart','']]);
+  assert.equal(await edge.evaluate('window.__megulitChinese.galPreferences().translationPrompt'),'','unconfirmed pinyin is not a prompt preview');
+  await edge.send('Input.insertText',{text:'人名'});
+  assert.deepEqual(await edge.evaluate('window.composition'),[['compositionstart',''],['compositionend','人名']]);
+  assert.equal(await edge.evaluate('window.__megulitChinese.galPreferences().translationPrompt'),'人名');
  }
  await sleep(300);
  const value=await edge.evaluate(box+'.value');
@@ -151,6 +162,15 @@ async function typeIntoPromptBox(t,keys,compose=false){
  await open();
  const reopened=await edge.evaluate(box+'.value');
  if(compose){
+  // Re-converting selected text can temporarily match the saved value. A background
+  // draft for the same game must still leave the active composition alone.
+  await edge.evaluate(box+'.select()');
+  await edge.send('Input.imeSetComposition',{text:'人名',selectionStart:2,selectionEnd:2});
+  await edge.evaluate("window.__readerEvent({type:'workTranslationPrompt',key:'work-a',prompt:'自动草稿'})");
+  assert.equal(await edge.evaluate(box+'.value'),'人名','a late draft must not replace the active candidate');
+  await edge.send('Input.insertText',{text:'中文'});
+  assert.equal(await edge.evaluate(box+'.value'),'中文');
+  await edge.evaluate(box+'.blur()');await sleep(100);await flush();bridge.length=0;
   // Other editable fields use the same handoff. Read-only fields and transient
   // focus during dialog setup must leave a full-screen game alone.
   await edge.evaluate(`window.other=document.createElement('input');${box}.after(other);
@@ -187,7 +207,10 @@ async function typeIntoPromptBox(t,keys,compose=false){
  const again=await edge.evaluate(`(()=>{const r=${box}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
  for(const type of ['mousePressed','mouseReleased'])await edge.send('Input.dispatchMouseEvent',{type,x:again.x,y:again.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
  await sleep(200);await flush();bridge.length=0;
- await edge.evaluate('window.__megulitChinese.toggleGalMenu()');
+ if(compose){
+  await edge.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  assert.equal(await edge.evaluate(box),null,'ordinary Escape closes Alt+T after composition');
+ }else await edge.evaluate('window.__megulitChinese.toggleGalMenu()');
  await edge.evaluate("new Promise(resolve=>{const check=()=>document.querySelector('.megulit-cn-dialog[open]')?requestAnimationFrame(check):resolve();check();})");
  await sleep(800);await flush(true);
  const closed={caret:await edge.evaluate('document.activeElement?.name||""'),commands:bridge.filter(m=>m.type==='typing'||m.type==='menu')};
@@ -210,7 +233,7 @@ function check(result,expected=TYPED){
 }
 
 test('Alt+T Chinese composition commits once and the work prompt survives reopening',{skip:noTools},async t=>{
- check(await typeIntoPromptBox(t,[],true),'中文');
+ check(await typeIntoPromptBox(t,[],true),'人名');
 });
 
 test('the keys the bridge types for the page fill the Alt+T prompt box, are saved and come back',{skip:noTools},async t=>{

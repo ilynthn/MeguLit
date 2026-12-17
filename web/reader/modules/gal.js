@@ -872,12 +872,13 @@
   /* the prompt for the bound game. 2026-11-29 one the host sends while the open Alt+T form holds typing in the prompt box that is not
      saved yet (the background draft from the game profile, core/game-prompt.cjs) does not replace that typing: the user's save decides.
      A pending offer for another game goes. */
+  const composingPrompts=new WeakSet();
   bridge.workTranslationPrompt=(key,prompt)=>{const sameGame=key===bridge.workPromptKey;bridge.workPromptKey=key;
    if(bridge.promptOffer&&bridge.promptOffer.key!==key)bridge.promptOffer=null;bridge.renderPromptOffer?.();
    const box=document.querySelector('.megulit-cn-dialog[open] [name=galTranslationPrompt]');
    /* unsaved: the box differs from the last prompt the host sent (the form's live preview copies typing into preferences) */
    const sent=bridge.workPromptSent;bridge.workPromptSent=String(prompt||'');
-   if(sameGame&&box&&sent!==undefined&&box.value.trim()!==sent.trim())return;
+   if(sameGame&&box&&(composingPrompts.has(box)||(sent!==undefined&&box.value.trim()!==sent.trim())))return;
    bridge.applyGalPreferences({translationPrompt:prompt},{persist:false});};
   /* an offer of lines from the game profile (services/reader.cjs applyGamePrompt), shown by the card in the Alt+T prompt section */
   bridge.workPromptSuggestion=m=>{const lines=Array.isArray(m?.lines)?m.lines.filter(x=>typeof x==='string'&&x.trim()).slice(0,200):[];
@@ -1434,7 +1435,11 @@
       const input=event.target;
       if(!group.contains(input)&&(input.name==='galTranslationBlur'||input.closest('label[data-layer-key]')))preview();
     });
-    extra.addEventListener('input',preview);
+    // WebView2 also marks the last input before compositionend as composing.
+    // Keep preedit text out of the live game settings, then read the committed value.
+    extra.addEventListener('compositionstart',()=>composingPrompts.add(extra));
+    extra.addEventListener('input',event=>{if(!event.isComposing&&!composingPrompts.has(extra))preview();});
+    extra.addEventListener('compositionend',()=>{composingPrompts.delete(extra);preview();});
     group.addEventListener('input', preview);
     group.addEventListener('change', preview);
     group.querySelector('[data-gal-refresh]').onclick = () => send({ type: 'galWindows' });

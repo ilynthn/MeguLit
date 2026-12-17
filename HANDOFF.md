@@ -54,7 +54,9 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 仓库整理，首页与文档导航、嵌套测试发现、工具索引、过期认领归档 | — | t3/repo-docs-and-discovery、t3/repo-nested-tests-1217、t3/repo-tools-1217、t3/repo-sweep-1217 | 12-17 | 在做 |
+| Codex | 教程引导模态框「上一步」点击偶发失败（validation/tutorial-center.test.cjs） | — | t3/tutorial-prev-click-race | 12-17 | 在做 |
+| Codex | 独立副本测内存和延迟，优化服务与阅读层，排除 #2483 范围 | — | t3/measure-and-reduce-performance | 12-17 | 在做 |
+| Codex | 仓库整理，首页与文档导航、嵌套测试发现、工具索引、过期认领归档 | — | t3/repo-docs-and-discovery、t3/repo-nested-tests-1217、t3/repo-tools-1217、t3/repo-sweep-1217 | 12-17 | 等 CI #2484 #2485 #2486 #2487 |
 | Codex | 修复 Alt+T 自定义翻译提示词中文输入法组字 | — | t3/fix-chinese-ime-prompt | 12-17 | 等 CI #2482 |
 | Codex | 排查并修复 1.4.45 主窗口切页内存增长 | — | t3/webview-memory-leak | 12-17 | 等 CI #2483 |
 | Codex | 修主线设置页分段控件的旧渐变断言 | — | t3/settings-subnav-ci-1445 | 12-16 | 已合并 #2479 |
