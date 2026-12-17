@@ -88,6 +88,14 @@ test('主区：系列合成一张卡并带合计，排序按名称或数值，�
   assert.deepEqual(groupEntries(entries, 'play', { now: NOW }).map(group => group.key), ['m:2026-12', 'm:2026-11', 'never']);
   assert.deepEqual(groupEntries(entries, 'none').map(group => group.entries.length), [3]);
 
+  /* 12-17 店主问「未标记是啥意思」：默认不分组，就没有这一组；按状态分组时叫「没设状态」，排在最后 */
+  const marked = gridEntries(games.map(game => ({ ...game, libraryStatus: { a1: 'playing', b: 'finished' }[game.id] || null })), collections, 'name', 'en');
+  for (const [locale, names] of [['zh', ['在玩', '玩完', '没设状态']], ['en', ['Playing', 'Finished', 'No status']], ['ja', ['プレイ中', 'クリア済み', 'ステータスなし']]]) {
+    assert.deepEqual(groupEntries(marked, 'status', { locale }).map(group => [group.label, group.entries.map(entry => entry.id)]),
+      [[names[0], ['series:s']], [names[1], ['b']], [names[2], ['c']]], locale + '：合集跟着有状态的那部走，没设状态的一组放最后');
+  }
+  assert.deepEqual(groupEntries(marked, 'none').map(group => group.key), ['all'], '不分组时没有「没设状态」这一组');
+
   /* 12 栏网格（栏宽 72、栏距 24）：侧栏拖到哪都落在栏线上，2–5 栏 */
   assert.equal(snapSpan(3 * 96 - 24, 72, 24), 3);
   assert.equal(snapSpan(3 * 96 + 30, 72, 24), 3);
