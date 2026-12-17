@@ -28,6 +28,45 @@ function setup() {
   return {sent,runtime};
 }
 
+test('库被锁定时仍逐条上报模块状态，启动就绪可查且不读取语音配置', async t => {
+  const {runtime}=setup(), events=[];
+  runtime.emit=event => events.push([event,runtime.readerPhase]);
+  const open=t.mock.method(store,'openStore',() => { throw Error('database is locked'); });
+  const config=t.mock.method(runtime,'config',() => ({}));
+  const phases=(await import('../web/reader/module-list.js')).modules.map(name=>'loading:'+name).concat('ready');
+  for (const phase of phases) {
+    assert.deepEqual(await dispatch({action:'reader_health',phase},runtime),{saved:true});
+  }
+  assert.deepEqual(events,phases.map(phase=>['reader-health',phase]));
+  assert.equal(runtime.readerReady,true);
+  assert.equal(open.mock.callCount(),0);
+  assert.equal(config.mock.callCount(),0);
+  const log=fs.readFileSync(path.join(root,'logs','reader-startup.log'),'utf8').trim().split('\n');
+  assert.deepEqual(log.map(line=>line.split(' ')[1]),phases);
+  runtime.libraryOnly=()=>true;
+  assert.deepEqual(await dispatch({action:'reader_health',phase:'ready'},runtime),{saved:false,libraryOnly:true});
+  await assert.rejects(dispatch({action:'reader_health'}),/PERSISTENT_RUNTIME_REQUIRED/);
+});
+
+test('启动日志反复越过上限只留当前和上一份，末条故障在返回前可见', async t => {
+  const {runtime}=setup();
+  runtime.emit=()=>{};
+  runtime.reader.stop=async()=>{};
+  const dir=path.join(root,'logs'),file=path.join(dir,'reader-startup.log');
+  fs.mkdirSync(dir,{recursive:true});
+  for (let n=0; n<3; n++) {
+    const previous=String(n).repeat(512*1024);
+    fs.writeFileSync(file,previous);
+    await runtime.call({action:'reader_health',phase:'module:settings',error:'failure-'+n});
+    const current=fs.readFileSync(file,'utf8');
+    assert.ok(current.length<200);
+    assert.ok(current.includes('failure-'+n));
+    assert.equal(fs.readFileSync(file+'.previous','utf8'),previous);
+    assert.deepEqual(fs.readdirSync(dir).filter(n=>n.startsWith('reader-startup.')).sort(),
+      ['reader-startup.log','reader-startup.log.previous']);
+  }
+});
+
 test('连续上报阅读层区域不持有额外数据库连接，也不读取语音配置', async t => {
   const {sent,runtime} = setup();
   let live=0, peak=0;
