@@ -2,7 +2,7 @@
 /* 新版作品库：左栏的类型、搜索和细分筛选控制列表与右栏，时钟只切换左栏的时间分组。
    搜索沿用 app.js 的 #game-search，同一个输入同时驱动本地与在线结果。详情由 registerLibraryDetail 注册。
    筛选条件和动态收藏夹共用 library-filters.js，排序、分组与合并由 library-manage-model.js 负责。 */
-import { LIBRARY_EDITION_KEY, resolveOldView, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
+import { SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
@@ -26,13 +26,11 @@ if (typeof document !== 'undefined' && !document.querySelector('link[href$="nove
 const W = {
   zh: {
     home: "主页",
-    switchEdition: '切换新旧版库',
-    editions: { new: '新版库', old: '旧版游戏库' },
     anyOf: { language: '任意语言' }, any: '不限', pickCount: count => `已选 ${count} 项`, pickClear: '清除',
     range: { from: '从', to: '到', placeholder: '年-月', fromLabel: '最早发行年月', toLabel: '最晚发行年月', hint: '按 2015-04 这样写年月，只写年份也行', presets: '常用年份' },
     markStatus: '标记状态…', marked: (count, status) => `已将 ${count} 项标记为「${status}」`,
     openDirectory: '打开所在目录', directoryFailed: '无法打开所在目录，请检查文件是否还在原处',
-    viewTitle: '视图', viewSetting: '游戏库样式', viewHelp: '新版库：游戏和书在一起，左边列表、右边封面。旧版游戏库：原来的多轨道、无限墙和简单网格，之前选的显示方式还在。两边的设置各自保留，随时可以换回来',
+    viewTitle: '视图',
     allWorks: '全部作品', sideRecent: '按最近打开时间分组', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没开始', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
     sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },
@@ -54,13 +52,11 @@ const W = {
   },
   en: {
     home: "Home",
-    switchEdition: 'Switch library layout',
-    editions: { new: 'New library', old: 'Classic library' },
     anyOf: { language: 'Any language' }, any: 'Any', pickCount: count => `${count} selected`, pickClear: 'Clear',
     range: { from: 'From', to: 'To', placeholder: 'YYYY-MM', fromLabel: 'Earliest release month', toLabel: 'Latest release month', hint: 'Type a month like 2015-04, or just a year', presets: 'Common ranges' },
     markStatus: 'Set status…', marked: (count, status) => `Marked ${count === 1 ? '1 item' : count + ' items'} as “${status}”`,
     openDirectory: 'Open containing folder', directoryFailed: 'Could not open the folder. Check that the file is still there',
-    viewTitle: 'View', viewSetting: 'Library style', viewHelp: 'New library: games and books together, a list on the left and covers on the right. Classic library: the tracks, infinite wall and grid you had before, with the layout you picked. Each keeps its own settings, so you can switch back any time',
+    viewTitle: 'View',
     allWorks: 'All titles', sideRecent: 'Group by last opened', scopes: { all: 'Everything', games: 'Games', books: 'Books', installed: 'Installed', verified: 'In-game verified', playing: 'Playing lately', collections: 'In a collection' },
     groups: { recent: 'Recent', never: 'Not started yet', year: year => String(year), loose: 'Not in a collection', noEngine: 'Engine unknown', all: '' },
     sorts: { name: 'Name', recent: 'Last played', time: 'Reading time', added: 'Recently added', year: 'Release year', chars: 'Characters read', words: 'Words learned' },
@@ -82,13 +78,11 @@ const W = {
   },
   ja: {
     home: "ホーム",
-    switchEdition: 'ライブラリの新旧表示を切り替える',
-    editions: { new: '新しいライブラリ', old: '従来のライブラリ' },
     anyOf: { language: 'すべての言語' }, any: '指定なし', pickCount: count => `${count} 件選択中`, pickClear: 'クリア',
     range: { from: '開始', to: '終了', placeholder: '年-月', fromLabel: '発売年月（開始）', toLabel: '発売年月（終了）', hint: '2015-04 のように入力（年だけでも可）', presets: 'よく使う期間' },
     markStatus: 'ステータスを変更…', marked: (count, status) => `${count} 件を「${status}」に変更しました`,
     openDirectory: '保存先のフォルダーを開く', directoryFailed: 'フォルダーを開けません。ファイルの保存先を確認してください',
-    viewTitle: '表示', viewSetting: 'ライブラリの種類', viewHelp: '新しいライブラリ：ゲームと本をまとめて、左にリスト、右に表紙。従来のライブラリ：これまでのマルチトラック・無限ウォール・一覧で、選んでいた表示もそのまま。どちらの設定も残るので、いつでも戻せます',
+    viewTitle: '表示',
     allWorks: 'すべての作品', sideRecent: '最近開いた順にグループ化', scopes: { all: 'すべて', games: 'ゲーム', books: '本', installed: 'インストール済み', verified: 'ゲーム内表示 検証済み', playing: '最近プレイ中', collections: 'コレクション内' },
     groups: { recent: '最近', never: 'まだ始めていない', year: year => `${year} 年`, loose: 'コレクション外', noEngine: 'エンジン不明', all: '' },
     sorts: { name: '名前', recent: '最後にプレイ', time: '読書時間', added: '追加が新しい順', year: '発売年', chars: '読んだ文字数', words: '単語数' },
@@ -141,66 +135,6 @@ function setScope(scope) {
 
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
-const INTRO = 'megulit-library-view-intro';
-let introShown = false;
-
-function saveEdition(edition) {
-  try { localStorage.setItem(LIBRARY_EDITION_KEY, edition); } catch { return false; }
-  dispatchEvent(new Event('megulit:library-view'));
-  return true;
-}
-
-function showEditionHint(frame, locale, esc, preview, initial) {
-  if (!frame.isConnected) return;
-  const existing = frame.querySelector('.lm-edition-hint');
-  if (existing) {
-    if (initial) existing.querySelector('[aria-pressed="true"]')?.focus();
-    return;
-  }
-  if (!initial) {
-    if (introShown) return;
-    try { if (localStorage.getItem(INTRO) === '1') return; } catch {}
-  }
-  const original = initial || 'new';
-  const [title, modern, classic, apply, close, failed] = {
-    zh: ['选择库样式', '游戏和书放在一起，左侧可切换作品', '游戏和书架分开，保留原来的游戏布局', '使用此样式', '关闭并保留原样', '无法保存，请重试'],
-    en: ['Choose your library', 'Switch between games and books in one sidebar.', 'Keep games and books separate with your classic layout.', 'Use this layout', 'Close and keep current layout', 'Could not save. Try again.'],
-    ja: ['ライブラリの表示を選択', 'サイドバーでゲームと本を切り替えます', 'ゲームと本棚を分け、従来の配置を使います', 'この表示を使う', '変更せずに閉じる', '保存できませんでした']
-  }[locale] || [];
-  if (!title) return;
-  const hint = document.createElement('aside');
-  const labels = manageWords(locale).editions;
-  hint.className = 'lm-edition-hint';
-  hint.setAttribute('aria-label', title);
-  hint.innerHTML = `<strong>${esc(title)}</strong><button type="button" class="lm-icon lm-flat" data-edition-close aria-label="${esc(close)}">${svg(ICON.close, 16)}</button>
-    <div class="mg-seg" role="group" aria-label="${esc(title)}">${['new','old'].map(key => `<button type="button" data-preview-edition="${key}" aria-pressed="${key === original}">${esc(labels[key])}</button>`).join('')}</div>
-    <p aria-live="polite">${esc(original === 'old' ? classic : modern)}</p><button type="button" class="mg-btn-primary" data-edition-apply>${esc(apply)}</button>`;
-  let choice = original;
-  const buttons = hint.querySelectorAll('[data-preview-edition]');
-  const description = hint.querySelector('p');
-  for (const button of buttons) button.onclick = () => {
-    if (choice === button.dataset.previewEdition) return;
-    choice = button.dataset.previewEdition;
-    for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
-    description.textContent = choice === 'old' ? classic : modern;
-    preview(choice === original ? null : choice === 'old' ? resolveOldView(key => localStorage.getItem(key)) : 'manage');
-  };
-  const finish = confirmed => {
-    hint.remove();
-    if (choice !== original) preview(null, confirmed);
-    if (initial) (frame.querySelector('.lm-statusbar [data-more]') || frame.querySelector('#library-edition'))?.focus({preventScroll:true});
-  };
-  hint.querySelector('[data-edition-close]').onclick = () => finish(false);
-  hint.querySelector('[data-edition-apply]').onclick = () => {
-    if (!saveEdition(choice)) { description.textContent = failed; return; }
-    finish(true);
-  };
-  if (initial) hint.dataset.manual = '';
-  frame.append(hint);
-  if (initial) hint.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
-  introShown = true;
-  try { localStorage.setItem(INTRO, '1'); } catch {}
-}
 const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], openWorks: [], span: 3, sideHidden: false, sideRecent: false, dynamic: [] };
 /* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
 function restorePreferences() {
@@ -623,7 +557,7 @@ export function createManageView(env) {
     /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
     env.onRender?.(host.querySelector('.lm-online'));
     bind(host, filterItems);
-    if (showingDetail || query || opened) frame.querySelector('.lm-edition-hint:not([data-manual])')?.remove();
+    if (showingDetail || query || opened) document.querySelector('.lib-theme-chooser:not([data-manual])')?.remove();
     if (kindMenu) chooseKinds(host, filterItems, kindMenu);
     else if (kindButton) host.querySelector('.lm-scope')?.focus({ preventScroll: true });
     const anchor = again && host.querySelector(again.selector);
@@ -1227,40 +1161,9 @@ export function createManageView(env) {
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, restorePreferences, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
-    editionButton() {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.id = 'library-edition';
-      button.className = 'icon-button';
-      button.title = manageWords(env.locale()).switchEdition;
-      button.setAttribute('aria-label', button.title);
-      button.innerHTML = svg(ICON.side, 18);
-      return button;
-    },
-    showEditionHint: (frame, preview, initial) => showEditionHint(frame, env.locale(), env.esc, preview, initial),
     preset: item => { lastSearch = env.search().trim(); current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
     /* 旧「书架」入口同时选中小说与漫画。 */
     setScope,
     /* 阶段 1 存在本机的动态收藏夹，app.js 拿去一次搬进收藏夹表（services/library-collections.cjs 的 library_collection_import）；本机这份不删 */
     localDynamic: () => prefs.dynamic.map(one => ({ name: one.name, rules: { filters: one.filters, scope: one.scope || 'all' } })) };
-}
-
-/* 设置 → 游戏库：新版作品库 / 旧版游戏库（megulit-library-edition）。旧版里的三种显示方式还是由胶囊里的 LED 开关换，写 megulit-library-view，这里不碰它 */
-export function mountLibraryViewSetting(content, { locale, esc, enhance, current }) {
-  const w = manageWords(locale);
-  /* 一格开关大小的选择，放进「库里显示什么」那组开关的空位（5 个开关 3 栏，第 6 格本来空着），页面不因此变长（settings-pages-apply.test.cjs 限 340px）。
-     没有 name：设置表单不存它，选了直接写 megulit-library-edition。data-search-key 让设置搜索找得到它。找不到那组时接在页面最后 */
-  const tile = document.createElement('label');
-  tile.className = 'settings-row sc-cell lm-view-tile';
-  tile.dataset.block = 'library-view';
-  tile.dataset.searchKey = 'libraryEdition';
-  tile.title = w.viewHelp;
-  tile.innerHTML = `<span class="setting-description"><span class="settings-label">${esc(w.viewSetting)}</span></span><select data-library-view aria-label="${esc(w.viewSetting)}">${['new', 'old'].map(edition => `<option value="${edition}"${edition === current ? ' selected' : ''}>${esc(w.editions[edition])}</option>`).join('')}</select>`;
-  const tiles = content.querySelector('form [name="libraryOnly"]')?.closest('.sc-tiles');
-  if (tiles) tiles.append(tile); else content.append(tile);
-  enhance(tile);
-  tile.querySelector('[data-library-view]').addEventListener('change', event => {
-    saveEdition(event.target.value);
-  });
-  return tile;
 }
