@@ -24,6 +24,7 @@ import {newsGet,hotWordsDailyGet,refreshDaily,imageGet,articleGet} from './daily
 /* 2026-11-28 排行榜 · 作品榜 (Galgame / light novel / otome rankings from VNDB, Bangumi, AniList) */
 import {chartsGet,chartImageGet,dailyCharts,mirrorChartImages} from './charts.js';
 import {novelBangumiGet} from './novel-bangumi.js';
+import {homeGet} from './home-feed.js';
 /* E562 adapter packs, before/after reports, desensitized probe uploads */
 import {adaptersRoute} from './adapters.js';
 import {probeIssueWebhook,probeIssueMarkdown,repoOf,resolveRegisteredGameRequests} from './probe-issues.js';
@@ -344,6 +345,7 @@ export async function handle(request,env,now=new Date(),ctx=null){
   else if(path==='/api/news/article'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await articleGet(env,url,{json,fail},now):fail('RATE_LIMITED',429);
   else if(path==='/api/charts'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await chartsGet(env,url,{json,fail}):fail('RATE_LIMITED',429);
   else if(path.startsWith('/api/novel/bangumi/')&&request.method==='GET')response=await hit(env,path.endsWith('/cover')?'daily-img':'daily',ip,now.getTime())?await novelBangumiGet(url,{fail,ctx}):fail('RATE_LIMITED',429);
+  else if(/^\/api\/home\/(feed|manga|img)$/.test(path)&&request.method==='GET')response=await hit(env,path.endsWith('/img')?'daily-img':'daily',ip,now.getTime())?await homeGet(url,{fail,ctx}):fail('RATE_LIMITED',429);
   else if(/^\/api\/charts\/img\/[0-9a-f]{32}$/.test(path)&&request.method==='GET')response=await hit(env,'daily-img',ip,now.getTime())?await chartImageGet(env,path.slice(16)):fail('RATE_LIMITED',429);
   else if(path==='/api/hotwords/daily'&&request.method==='GET')response=await hit(env,'daily',ip,now.getTime())?await hotWordsDailyGet(env,url,{json,fail},now):fail('RATE_LIMITED',429);
   else if(path==='/api/hotwords'&&request.method==='GET')response=await hit(env,'hot',ip,now.getTime())?await hotWordsGet(url,env):fail('RATE_LIMITED',429);

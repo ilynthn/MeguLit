@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 首页的内容（web/home-discover.js）：联网取 VNDB 和 Bangumi 的公开数据，不发库里的任何东西。
+   先问中转（relay/src/home-feed.js：GET /api/home/feed、/api/home/feed?tags=、/api/home/manga、/api/home/img），
+   中转在服务端筛好成人内容、缓存 12 小时；问不到时本机直连 VNDB 和 Bangumi，筛法相同。打开了成人内容的用户直接直连（中转只给全年龄）。
+   - VNDB：近期热门（一年半内发行，按评分人数）、新作（半年内发行，按发行日）、好评如潮（评分人数过千，按评分）、
+     某几种类型的高分作品（首页「因为你玩过 X」和「按类型浏览」）。只要日文原作。
+   - Bangumi：漫画（按排名，只要整部作品，不要单卷）。小说用排行榜的轻小说榜（charts.cjs，已在中转上）。
+   成人作品：设置里没打开成人内容时，只要出过全年龄版（有一个发行版 minage < 18）的作品，再逐部看 VNDB 的成人类标签（评分 ≥ 1 就算），
+   查不到年龄的不要；Bangumi 只要 nsfw 为 false 的。
+   推荐位要横版图：只用 VNDB 截图里色情和暴力评分都是 0 的，封面也一样；没有合格图的作品不进推荐位。
+   哪部在 The Seed 里（MeguLit 已适配）、哪部已经在库里，在这里标上。
+   结果存在 data/cache/home-feed.json，12 小时内直接用，旧的先给、后台再问；问失败了 10 分钟内不再问。
+   联网功能关着（没有中转地址，MEGULIT_RELAY_BASE=off 或 MEGULIT_OFFLINE=1，测试就是这样）时不联网，只用存下来的。
+   图片走 image()：只取 VNDB 和 Bangumi 的图床，存进 data/cache/home-feed-img，给页面 data: 地址（应用的 CSP 只许本地和 data:）。 */
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {classify,GENRES,THEMES}=require('./game-classification.cjs');
+const {relayBase}=require('./relay-config.cjs');
+const HOUR=36e5,DAY=24*HOUR,FRESH=12*HOUR,RETRY=10*6e4,TIMEOUT=10000,MAX_IMAGE=4*1024*1024;
+const BGM='https://api.bgm.tv/v0/subjects',BGM_AGENT='MeguLit/1.0 (+https://github.com/ilynthn/MeguLit)';
+const IMAGE_HOSTS=new Set(['t.vndb.org','lain.bgm.tv']);
+const FIELDS='title,alttitle,titles.lang,titles.title,released,rating,votecount,languages,developers.name,developers.original,'+
+ 'image.url,image.sexual,image.violence,screenshots.url,screenshots.thumbnail,screenshots.sexual,screenshots.violence,screenshots.dims,'+
+ 'tags.id,tags.rating,tags.spoiler,tags.category';
+const cacheFile=root=>path.join(root,'data','cache','home-feed.json');
+const imageDir=root=>path.join(root,'data','cache','home-feed-img');
+const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const day=ms=>new Date(ms).toISOString().slice(0,10);
+const clean0=img=>plain(img)&&img.sexual===0&&img.violence===0;
+
+function readCache(root){let v={};try{v=JSON.parse(fs.readFileSync(cacheFile(root),'utf8'));}catch{}return plain(v)?v:{};}
+function writeCache(root,value){const file=cacheFile(root),tmp=file+'.'+process.pid+'.tmp';fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(tmp,JSON.stringify(value));fs.renameSync(tmp,file);}
+
+/* 一部 VNDB 作品，留下页面要的；成人作品返回 null */
+function work(x,{adultOk=false}={}){
+ if(!plain(x)||!/^v\d+$/.test(String(x.id)))return null;
+ const tags=(Array.isArray(x.tags)?x.tags:[]).filter(plain);
+ if(!adultOk&&tags.some(t=>t.category==='ero'&&Number(t.rating)>=1))return null;
+ const shots=(Array.isArray(x.screenshots)?x.screenshots:[]).filter(s=>clean0(s)&&Array.isArray(s.dims)&&s.dims[0]>s.dims[1]&&s.url)
+  .slice(0,6).map(s=>({url:s.url,thumb:s.thumbnail||s.url}));
+ const zh=(Array.isArray(x.titles)?x.titles:[]).find(t=>t?.lang==='zh-Hans')?.title||'';
+ const dev=(Array.isArray(x.developers)?x.developers:[])[0]||{};
+ const kinds=classify(tags.filter(t=>t.category!=='ero'&&/^g\d+$/.test(String(t.id))).map(t=>({id:Number(String(t.id).slice(1)),rating:Number(t.rating)||0,spoiler:Number(t.spoiler)||0,adult:false})));
+ return {vndb:x.id,title:String(x.alttitle||x.title||''),latin:String(x.title||''),zh:String(zh),dev:String(dev.original||dev.name||''),devLatin:String(dev.name||dev.original||''),
+  year:Number(String(x.released||'').slice(0,4))||0,released:String(x.released||''),rating:Number.isFinite(x.rating)?Math.round(x.rating*10)/100:0,votes:Number(x.votecount)||0,
+  chinese:(Array.isArray(x.languages)?x.languages:[]).some(l=>/^zh/.test(l)),genres:kinds.genres,themes:kinds.themes,
+  cover:clean0(x.image)&&x.image.url?x.image.url:'',shots};
+}
+const ALL_AGES=['release','=',['minage','<',18]];
+async function vndb(filters,sort,{fetch:fetcher,timeout=TIMEOUT,adultOk}={}){
+ const {queryVndb}=require('./seed-catalog.cjs');
+ if(!adultOk)filters=[...filters,ALL_AGES];
+ const j=await queryVndb({filters,fields:FIELDS,sort,reverse:true,results:100},{fetch:fetcher,timeout});
+ return j.results.map(x=>work(x,{adultOk})).filter(w=>w&&(w.cover||w.shots.length));
+}
+const genreTags=key=>(GENRES[key]||THEMES[key])?.tags||[];
+const tagFilter=key=>{const tags=genreTags(key);return tags.length?['or',...tags.map(id=>['tag','=',['g'+id,0,1.8]])]:null;};
+/* 中转给的是筛过的 VNDB 原样字段，这里照直连的结果一样整理 */
+const works=list=>(Array.isArray(list)?list:[]).map(x=>work(x)).filter(w=>w&&(w.cover||w.shots.length));
+async function relayJson(root,route,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
+ const r=await fetcher(relayBase(root)+route,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
+ if(!r.ok)throw Error('RELAY_HTTP_'+r.status);
+ return r.json();
+}
+async function manga({fetch:fetcher=fetch,timeout=TIMEOUT}={}){
+ const r=await fetcher(`${BGM}?type=1&cat=1001&series=true&sort=rank&limit=30`,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
+ if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
+ return mangaList(await r.json());
+}
+function mangaList(j){
+ return (Array.isArray(j?.data)?j.data:j?.manga||[]).filter(x=>plain(x)&&x.nsfw===false&&(x.images?.common||x.images?.large))
+  .map(x=>({id:'bgm'+x.id,title:String(x.name||''),zh:String(x.name_cn||''),cover:String(x.images.common||x.images.large),score:Number(x.rating?.score)||0}));
+}
+/* 哪部在 The Seed 里、哪部在库里 */
+function mark(list,db){
+ const seed=new Set(require('./seed-catalog.cjs').seedList().map(g=>g.vndb).filter(Boolean));
+ for(const w of list)w.seed=seed.has(w.vndb);
+ require('./charts.cjs').matchLibrary(list,db,'gal');
+ return list;
+}
+/* 推荐位：近期热门和好评如潮交替，只要有四张以上合格横版截图的 */
+function spotlight(hot,top){
+ const out=[],seen=new Set();
+ for(let i=0;out.length<8&&(i<hot.length||i<top.length);i++)for(const w of [hot[i],top[i]])if(w&&w.shots.length>=4&&!seen.has(w.vndb)&&out.length<8){seen.add(w.vndb);out.push(w);}
+ return out;
+}
+
+const online=root=>process.env.MEGULIT_OFFLINE!=='1'&&!!relayBase(root);
+let pending=new Map();
+function refreshing(key,job){if(pending.has(key))return pending.get(key);const p=job().finally(()=>pending.delete(key));pending.set(key,p);return p;}
+async function cached(root,key,now,job,{wait=false}={}){
+ const cache=readCache(root),entry=plain(cache[key])?cache[key]:null;
+ const resting=entry?.failedAt>0&&now-entry.failedAt<RETRY;
+ const run=()=>refreshing(key,async()=>{try{const data=await job();const c=readCache(root);c[key]={at:now,data};writeCache(root,c);return data;}
+  catch{const c=readCache(root);c[key]={...(plain(c[key])?c[key]:{}),failedAt:now};try{writeCache(root,c);}catch{}return null;}});
+ if(entry?.data&&(now-entry.at<FRESH||!online(root)))return {data:entry.data,offline:false};
+ if(!online(root))return {data:null,offline:true};
+ if(entry?.data){if(!resting){const p=run();if(wait)await p;else p.catch(()=>{});}return {data:readCache(root)[key]?.data||entry.data,offline:false};}
+ if(resting)return {data:null,offline:true};
+ const data=await run();return {data,offline:!data};
+}
+
+/* {spotlight, hot, fresh, top, manga, offline}；genres 给了时只答 {genre:[作品], offline}（因为你玩过 X / 按类型浏览） */
+async function feed(root,{db=null,genres=[],fetch:fetcher,timeout,now=Date.now(),wait=false}={}){
+ const adultOk=require('./nsfw.cjs').enabled(root),opts={fetch:fetcher,timeout,adultOk};
+ const keys=[...new Set(genres)].filter(k=>tagFilter(k)).slice(0,2);
+ if(genres.length){
+  if(!keys.length)return {genre:[],offline:false};
+  const r=await cached(root,'genre:'+keys.join('+')+(adultOk?':all':''),now,async()=>{
+   if(!adultOk){const r=await relayJson(root,'/api/home/feed?tags='+keys.map(k=>genreTags(k).join('.')).join(','),opts).catch(()=>null);if(r)return works(r.genre).slice(0,24);}
+   const base=['and',['olang','=','ja'],['votecount','>=',150]];
+   let list=await vndb([...base,...keys.map(tagFilter)],'rating',opts);
+   if(list.length<8&&keys.length>1)list=await vndb([...base,tagFilter(keys[0])],'rating',opts);
+   return list.slice(0,24);},{wait});
+  return {genre:mark(r.data||[],db),offline:r.offline};
+ }
+ const r=await cached(root,'main'+(adultOk?':all':''),now,async()=>{
+  if(!adultOk){
+   const [r,b]=await Promise.all([relayJson(root,'/api/home/feed',opts).catch(()=>null),relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>null)]);
+   if(r){const hot=works(r.hot),fresh=works(r.fresh),top=works(r.top);
+    return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:b||await manga({fetch:fetcher,timeout}).catch(()=>[])};}
+  }
+  const ja=['olang','=','ja'],today=day(now);
+  const hot=await vndb(['and',ja,['released','>=',day(now-540*DAY)],['released','<=',today],['votecount','>=',30]],'votecount',opts);
+  const fresh=await vndb(['and',ja,['released','>=',day(now-180*DAY)],['released','<=',today],['votecount','>=',3]],'released',opts);
+  const top=await vndb(['and',ja,['votecount','>=',1000]],'rating',opts);
+  const books=await manga({fetch:fetcher,timeout}).catch(()=>[]);
+  return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:books};},{wait});
+ const d=r.data||{};
+ return {spotlight:mark(d.spotlight||[],db),hot:mark(d.hot||[],db),fresh:mark(d.fresh||[],db),top:mark(d.top||[],db),manga:d.manga||[],offline:r.offline};
+}
+
+/* 一张 VNDB / Bangumi 的图，存在本地，给 data: 地址；别的地址一律不取。先经中转取，取不到直连 */
+async function image(root,url,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
+ let u;try{u=new URL(String(url));}catch{return null;}
+ if(u.protocol!=='https:'||!IMAGE_HOSTS.has(u.hostname))return null;
+ if(!online(root))fetcher=()=>Promise.reject(Error('OFFLINE'));
+ const name=crypto.createHash('sha1').update(u.href).digest('hex'),file=path.join(imageDir(root),name);
+ try{const b=fs.readFileSync(file);const nl=b.indexOf(10);return `data:${b.subarray(0,nl).toString()};base64,${b.subarray(nl+1).toString('base64')}`;}catch{}
+ const get=async href=>{const r=await fetcher(href,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
+  const type=String(r.headers?.get?.('content-type')||'').split(';')[0].trim();
+  if(!r.ok||!/^image\/(jpeg|png|webp|gif)$/.test(type))throw Error('BAD_IMAGE');
+  const body=Buffer.from(await r.arrayBuffer());if(!body.length||body.length>MAX_IMAGE)throw Error('BAD_IMAGE');
+  return {type,body};};
+ const base=relayBase(root);
+ const got=await (base?get(base+'/api/home/img?u='+encodeURIComponent(u.href)):Promise.reject()).catch(()=>get(u.href)).catch(()=>null);
+ if(!got)return null;const {type,body}=got;
+ fs.mkdirSync(imageDir(root),{recursive:true});fs.writeFileSync(file,Buffer.concat([Buffer.from(type+'\n'),body]));
+ return `data:${type};base64,${body.toString('base64')}`;
+}
+module.exports={feed,image,work,spotlight,cacheFile,imageDir};

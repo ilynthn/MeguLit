@@ -89,13 +89,14 @@ export function aggregateSearch(api) {
 }
 
 /* what a click on a result does: the third-party notice first, then a direct file joins the download queue (onDownload shows
-   it), a work on a site read by rules opens as its folder (onBrowse), any other result in MeguLit's window */
+   it and gets the queued job, so a caller can follow that job by its id), a work on a site read by rules opens as its folder
+   (onBrowse), any other result in MeguLit's window */
 export async function openResult(item, { api, locale, askConsent, onDownload, onBrowse, line }) {
   const w = aggregateWords(locale), say = text => { if (line) line.textContent = text; };
   if (!(await askConsent())) return;
   try {
-    if (item.libraryId) { await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path, cover:item.cover || undefined, work:item.title || item.name || undefined }); say(w.started(item.name)); await onDownload?.(); }
-    else if (item.direct) { await api('remote_game_library', { operation:'aggregate_download', url:item.url, locale }); say(w.started(item.name)); await onDownload?.(); }
+    if (item.libraryId) { const job = await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path, cover:item.cover || undefined, work:item.title || item.name || undefined }); say(w.started(item.name)); await onDownload?.(job); }
+    else if (item.direct) { const started = await api('remote_game_library', { operation:'aggregate_download', url:item.url, locale }); say(w.started(item.name)); await onDownload?.(started?.job); }
     else await openPage(api, item.url, item.name, line, locale, onBrowse);
   } catch (e) { say(w.failed + (e?.message || e)); }
 }

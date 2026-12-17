@@ -5,7 +5,7 @@
    slider showed something else than the result. Now it is home-preview.html in an iframe the size of the window, scaled
    down to the box and not interactive:
    - the top bar, the background layer and the page glass are this window's own nodes, cloned;
-   - home-tv.js draws the home into it from the same context as the home page (app.js homeContext()), with the user's own
+   - home-discover.js draws the home into it from the same context as the home page (app.js homeContext()), with the user's own
      games and covers, or a few sample games when the library is empty; the home glow runs from the shown cover;
    - <html>'s attributes and inline variables (theme, glow on/off and speed, background blur / dimming / saturation, the
      picture's crop) follow this window's at every change, and the glass is the home page's own (veil()), so each control
@@ -68,7 +68,7 @@ export function mountHomePreview(box,{context,veil}){
   const back=document.querySelector('.app-backdrop');if(back)watch.observe(back,{attributes:true,attributeFilter:['style']});
   const ctx=context();const api=(command,args)=>command==='game_detail'&&String(args?.id||'').startsWith(SAMPLE_ID)?Promise.resolve({}):ctx.api(command,args);
   const idle=()=>{};
-  home.renderHomeTV(main,{...ctx,api,model:previewModel(ctx.model,ctx.locale),navigate:idle,toast:idle,onLaunch:idle,onDetail:idle,onAdd:idle,savePreferences:async()=>{},
+  home.renderHome(main,{...ctx,api,model:previewModel(ctx.model,ctx.locale),navigate:idle,toast:idle,onLaunch:idle,onDetail:idle,onAdd:idle,savePreferences:async()=>{},
    onGame:g=>{cover=g?.cover||'';glow();}});
   wake();box.dataset.ready='1';};
  return {sync:syncNow,frame};}

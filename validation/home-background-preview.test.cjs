@@ -2,7 +2,7 @@
 /* 设置 → 主页背景's preview is the real home page (2026-12-08, owner: 「这个地方预览图也是假的 根本不真实预览」). It used to be a
    hand-drawn home (grey bars for the top bar, empty frames for the shelf) with its own copies of the background rules. In
    headless Edge on the real web/ UI: the preview holds the home page's own document (index.html's stylesheets in the same
-   order, the top bar, background layer and page glass of the window, home-tv.js's .tv-home in #main.home-page), shows the
+   order, the top bar, background layer and page glass of the window, home-discover.js's .hd in #main.home-page), shows the
    user's games or sample games, and each control changes the same variables the home page reads. */
 const test=require('node:test');
 const assert=require('node:assert/strict');
@@ -34,7 +34,7 @@ async function openPreview(t,games=[]){
   (await __wait(()=>document.querySelector('.settings-nav [data-section="background"]'),'主页背景')).click();
   await __wait(()=>document.querySelector('[data-hb-preview]')?.dataset.ready,'the home in the preview');
   window.__frame=()=>document.querySelector('[data-hb-preview] iframe').contentDocument;
-  await __wait(()=>__frame().querySelector('.tv-home .tv-h1')?.textContent.trim(),'the home title');return 1;})()`);
+  await __wait(()=>__frame().querySelector('.hd .hd-hello h1')?.textContent.trim(),'the home greeting');return 1;})()`);
  return browser;
 }
 
@@ -42,12 +42,12 @@ test('主页背景: the preview is the home page itself, from the same styleshee
  const browser=await openPreview(t);
  const seen=await browser.evaluate(`(async()=>{const d=__frame(),own=[...document.querySelectorAll('head link[rel=stylesheet]')].map(l=>l.href);
   return {sheets:JSON.stringify([...d.querySelectorAll('head link[rel=stylesheet]')].map(l=>l.href))===JSON.stringify(own),count:own.length,
-   home:!!d.querySelector('.app-frame>.workspace>#main.main.home-page>.tv-home'),stage:d.querySelector('.workspace>.stage-cover')?.dataset.stage,
+   home:!!d.querySelector('.app-frame>.workspace>#main.main.home-page>.hd'),stage:d.querySelector('.workspace>.stage-cover')?.dataset.stage,
    backdrop:!!d.querySelector('#app>.app-backdrop'),tab:d.querySelector('.titlebar .top-tab[aria-current="page"]')?.dataset.route,
    tabs:JSON.stringify([...d.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent))===JSON.stringify([...document.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent)),
-   title:d.querySelector('.tv-h1').textContent,drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
+   title:d.querySelector('.hd-cont-go')?.getAttribute('aria-label')||'',drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
    inert:document.querySelector('[data-hb-preview] iframe').inert};})()`);
- assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,title:'示例作品',drawn:0,inert:true});
+ assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,title:'继续玩 示例作品',drawn:0,inert:true});
  assert.ok(seen.count>20,'the frame has index.html\'s stylesheets');
  /* 明暗模式 reaches the preview (its colour scheme too), and the preview sleeps like a hidden window when nobody sees it */
  const life=await browser.evaluate(`(async()=>{const d=__frame(),p=document.querySelector('[data-hb-preview]'),frame=()=>({hidden:d.hidden,ui:d.documentElement.dataset.ui});
@@ -72,8 +72,8 @@ test('主页背景: every control changes the home page in the preview',{skip:!h
   set(document.querySelector('[data-search-key="glowSpeed"] input'),2);
   await __sleep(300);const after=read();
   const glow=document.querySelector('[data-search-key="glow"] input');glow.checked=false;glow.dispatchEvent(new Event('change',{bubbles:true}));await __sleep(300);after.glow=root.dataset.glow;
-  return {before,after,title:d.querySelector('.tv-h1').textContent,glowShown:getComputedStyle(d.querySelector('.grimoire-glow')).display};})()`);
- assert.equal(result.title,'千恋＊万花','the preview shows the user\'s own games');
+  return {before,after,samples:d.body.textContent.includes('示例作品'),glowShown:getComputedStyle(d.querySelector('.grimoire-glow')).display};})()`);
+ assert.equal(result.samples,false,'the preview shows the user\'s own games, not the samples');
  assert.deepEqual(result.after.vars,['0.8','20px','40%','0.4','2']);
  assert.notEqual(result.after.dim,result.before.dim,'背景变暗 changes the home background in the preview');
  assert.notEqual(result.after.filter,result.before.filter,'背景模糊 / 饱和度 change the home background in the preview');

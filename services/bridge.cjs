@@ -771,6 +771,9 @@ async function dispatch(request,runtime=null) {
       /* E415 每日 page: Galgame news and hot words from the relay (services/daily.cjs) */
       /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */
       case 'charts_view':return await require('./charts.cjs').view(root,db,{board:String(request.board||''),source:String(request.source||'')});
+      /* 首页（web/home-discover.js）的内容：VNDB 和 Bangumi 的公开数据（services/home-feed.cjs） */
+      case 'home_feed':return await require('./home-feed.cjs').feed(root,{db,genres:Array.isArray(request.genres)?request.genres.map(String).slice(0,4):[]});
+      case 'home_image':return await require('./home-feed.cjs').image(root,String(request.url||''));
       case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'daily_view':return await require('./daily.cjs').view(root,db,{runtime,force:request.force===true});
       case 'daily_article':return await require('./daily.cjs').article(root,String(request.link||''),{runtime});
