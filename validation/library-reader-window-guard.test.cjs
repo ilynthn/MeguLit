@@ -14,7 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
-const { openReaderHost, waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { openReaderHost } = require('./helpers/novel-reader-test.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -67,11 +67,32 @@ test('书架点读层：阅读层模块全部加载后，任何一条路发的�
       await window.__megulitInvoke('window_action', { action: 'enter_overlay' });
       await window.__megulitInvoke('reader_connect', {});
       await window.__TAURI_INTERNALS__.invoke('plugin:window|set_skip_taskbar', { label: 'main', value: true });
-      window.__megulitMode.set('translation'); return 1; })()`);
-    // Check both acknowledgements so a window command that never ran cannot pass the guard.
-    await waitForReader(browser, 'window.__megulitTaskbarState?.hidden === true && window.__megulitTaskbarState.applied', '', 1000);
-    await waitForReader(browser, 'window.__megulitTaskbarState?.hidden === false && window.__megulitTaskbarState.applied',
-      "window.__megulitMode.set('normal');", 300);
+      return 1; })()`);
+    // The host can acknowledge a switch without painting another frame. Wait for a fresh
+    // notification in each direction, so a stale state or a command that never ran cannot pass.
+    async function switchMode(mode, hidden, limit) {
+      const result = await ev(`new Promise((resolve, reject) => {
+        const previous = window.__megulitTaskbarState;
+        const timer = setTimeout(() => reject(Error('Missing taskbar acknowledgement: ${mode}')), ${limit});
+        Object.defineProperty(window, '__megulitTaskbarState', {
+          configurable: true,
+          get: () => previous,
+          set(state) {
+            const elapsed = performance.now() - start;
+            clearTimeout(timer);
+            delete window.__megulitTaskbarState;
+            window.__megulitTaskbarState = state;
+            resolve({ state, elapsed });
+          }
+        });
+        const start = performance.now();
+        window.__megulitMode.set('${mode}');
+      })`);
+      assert.deepEqual(result.state, { hidden, applied: true });
+      assert.ok(result.elapsed <= limit, `${mode} 确认耗时 ${result.elapsed} ms，超过 ${limit} ms`);
+    }
+    await switchMode('translation', true, 1000);
+    await switchMode('normal', false, 300);
     assert.deepEqual(await ev(`window.sent.filter(cmd => cmd.startsWith('plugin:window|') || ['window_action', 'reader_connect'].includes(cmd))`), [],
       '窗口命令不能离开书架点读层');
   } finally {
