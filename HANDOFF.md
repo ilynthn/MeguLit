@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 库主题系统（学 Playnite）：主题注册表、更多菜单和设置里带缩略预览的主题选择，现有新版/旧版整理成「标准」「原创」两个主题，沿用 megulit-library-edition 并兼容旧值 | — | t3/library-theme-system | 12-17 | 在做 |
 | Codex | 正式版 macOS 双架构下载镜像同步 404 | — | t3/mirror-macos-release-assets | 12-17 | 等 CI #2497 |
 | Codex | 1.4.46 热更新与 macOS 双架构发布 | — | t3/release-1446 | 12-17 | 等 CI #2494 |
 | Codex | 教程引导模态框「上一步」点击偶发失败（validation/tutorial-center.test.cjs） | — | t3/tutorial-prev-click-race | 12-17 | 等 CI #2495 |
