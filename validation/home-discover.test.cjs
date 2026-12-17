@@ -18,7 +18,7 @@ const dataUrl=(w,h,a,b)=>'data:image/png;base64,'+png(w,h,a,b).toString('base64'
 const shots=(id,n=4)=>Array.from({length:n},(_,i)=>({url:`https://t.vndb.org/sf/${id}${i}.jpg`,thumb:`https://t.vndb.org/st/${id}${i}.jpg`}));
 const work=(vndb,title,extra)=>({vndb,title,latin:title,zh:'',dev:'',devLatin:'',year:2015,released:'2015-04-01',rating:7.5,votes:800,chinese:false,genres:['drama'],themes:[],cover:'',shots:shots(vndb),seed:false,...extra});
 
-test('首页：今日之牌翻成信息卡、商店式分区、已适配是小字、按任务 id 显示下载进度',{timeout:180000},async t=>{
+test('首页：今日之牌翻成信息卡、商店式分区、已适配是小字、按任务 id 显示下载进度、游戏小说漫画三个分区',{timeout:180000},async t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-home-discover-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,edge;
  t.after(async()=>{await edge?.stop();web?.close();await service.stop();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:300});}catch{}});
@@ -38,7 +38,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
- const requests=[],asked=new Set();let state=null;
+ const requests=[],asked=new Set(),wishes=[];let state=null;
  const call=service.call;
  service.call=(r,ms)=>{const a=r?.action||'';asked.add(a);
   if(a==='home')return call(r,ms).then(m=>{for(const g of m.games||[])if(g.title===lastTitle){g.lastPlayedAt=playedAt;g.work={genres:['drama'],themes:[]};}
@@ -47,7 +47,10 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:shotImage(r.url));
   if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});
   if(a==='sentences')return Promise.resolve([{id:1,game_id:ids[0],text:'また明日。',translation:'明天见。',title:lastTitle,source:'auto'},{id:2,game_id:'gone',text:'消えた。',translation:'不在了。'}]);
-  if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5].map(n=>({rank:n,id:'ln'+n,title:'小説 '+n,zh:'轻小说 '+n,cover:tall}))});
+  if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5,6,7,8].map(n=>({rank:n,id:'bgm:10'+n,vndb:'',title:'小説 '+n,zh:'轻小说 '+n,cover:tall,score:9-n/10,votes:300,year:2010+n,url:'https://bgm.tv/subject/10'+n}))});
+  if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return Promise.resolve({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
+   summary:'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga});}
+  if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
    if(r.operation==='aggregate_search')return sleep(300).then(()=>({cursor:'',done:true,meta:{total:2,completed:2},groups:[
@@ -64,7 +67,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
- await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过、漫画和等级也画出来');
+ await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过也画出来');
  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();})`);await sleep(400);
  const shot=async name=>{if(!SHOTS)return;fs.mkdirSync(SHOTS,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};
  await shot('home');
@@ -82,12 +85,12 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap>.tv-face')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
    portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pc,.hd-q-card,.hc-card')?'card':'elsewhere'),
    heads:all('.hd h2'),tabs:all('.hd-lists [data-tab]'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
-   books:all('.hd-pair .hd-book b'),spaced,fonts:(()=>{const ff=s=>getComputedStyle(q(s)).fontFamily,serif=f=>/Mincho|Noto Serif|SimSun|宋体/i.test(f),ja=f=>f.indexOf('Yu Gothic UI')>=0&&(f.indexOf('Microsoft YaHei')<0||f.indexOf('Yu Gothic UI')<f.indexOf('Microsoft YaHei'));
+   spaced,fonts:(()=>{const ff=s=>getComputedStyle(q(s)).fontFamily,serif=f=>/Mincho|Noto Serif|SimSun|宋体/i.test(f),ja=f=>f.indexOf('Yu Gothic UI')>=0&&(f.indexOf('Microsoft YaHei')<0||f.indexOf('Yu Gothic UI')<f.indexOf('Microsoft YaHei'));
     return {title:[serif(ff('.hc-card.is-info .hc-title')),ja(ff('.hc-card.is-info .hc-title'))],head:serif(ff('.hd h2')),spot:serif(ff('.hd-spot-title')),item:serif(ff('.hd-item b')),quote:serif(ff('.hd-q-ja'))};})(),gone:['.hd-study','.hd-adapted','[data-study]','[data-seed-all]'].filter(s=>q(s)),
    quote:q('.hd-quote:not([hidden]) .hd-q')&&[q('.hd-q').dataset.detail,q('.hd-q-ja').dataset.exr,txt('.hd-q-tr'),txt('.hd-q-src')],spotTitle:txt('.hd-spot-title'),spotRow:all('.hd-genres .hd-row .hd-pc b'),
    rowButton:q('.hd-item[data-card="v3"] .dh-primary')?.textContent};})()`);
- assert.equal(page.placeholder,'搜游戏、小说、漫画');
- assert.deepEqual(page.top,['hd-search'],'牌桌上方只有搜索胶囊，没有板块导航的横栏');
+ assert.equal(page.placeholder,'搜游戏','默认是游戏分区，搜索范围跟着分区');
+ assert.deepEqual(page.top,['hd-switch hd-parts','hd-search'],'牌桌上方是分区切换和搜索胶囊，没有板块导航的横栏');
  assert.equal(page.greeting,false,'没有问候、等级和继续玩');
  assert.deepEqual(page.ground,['rgba(0, 0, 0, 0)','none'],'.hd 不画底色，右边滚动条槽不露缝，背景压暗只听设置');
  assert.deepEqual(page.cards,['うみねこのなく頃に','ひぐらしのなく頃に','在库里的那部'],'推荐和热门合成一手牌，同一部不发两张');
@@ -110,8 +113,9 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.backdrop,[true,'none','none'],'首屏背景是铺满的清楚截图，不模糊');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
- assert.ok(page.portrait.length>=16&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
- assert.deepEqual(page.heads,['新作与热门','今天的一句','因为你玩过 '+lastTitle,'按类型浏览','热门日文轻小说','热门日文漫画']);
+ assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
+ assert.deepEqual(page.heads,['新作与热门','今天的一句','因为你玩过 '+lastTitle,'按类型浏览'],'游戏分区里没有轻小说和漫画两栏');
+ assert.deepEqual(['charts_view','home_subject'].filter(a=>asked.has(a)),[],'没进小说、漫画分区就不去取它们的数据');
  assert.deepEqual(page.fonts,{title:[false,true],head:false,spot:false,item:false,quote:true},'标题、区块标题、横幅都是无衬线（日文作品名用日文字形优先），衬线只在今天的一句');
  assert.deepEqual(page.gone,[],'没有最近七天的阅读那一行，也没有已适配的游戏那一排');
  assert.deepEqual(['learning_activity','vocabulary','seed_catalog','seed_cover'].filter(a=>asked.has(a)),[],'也不去问它们的数据');
@@ -125,7 +129,6 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.spaced,[],'没有宽字距的小标签');
  assert.deepEqual(page.items,['うみねこのなく頃に','在库里的那部','ひぐらしのなく頃に']);
  assert.deepEqual(page.capButtons,['下载','下载','下载','下载']);
- assert.deepEqual(page.books,['轻小说 1','轻小说 2','轻小说 3','轻小说 4','轻小说 5','漫画作品 1','漫画作品 2','漫画作品 3','漫画作品 4','漫画作品 5']);
 
  /* 类型横幅：点下面的牌，横幅换成它 */
  await evaluate(`document.querySelector('.hd-genres [data-spot="v17"]').click()`);
@@ -141,7 +144,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
  /* 再点回第一张：背景、大图和小图的选中都回到它自己的（之前选的是第三张小图；Codex #2524 P2）。
     抽屉：牌落定时只有左边截图那么宽（横牌的 60% 加 16px），然后才拉开；拉到一半时信息栏被牌框裁住，框外（框和牌边之间）看不到字 */
- await evaluate(`(()=>{window.__drawer=[];const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),ww:parseFloat(getComputedStyle(this.closest('.hc-table')).getPropertyValue('--hc-ww'))});const a=A.call(this,k,o);
+ await evaluate(`(()=>{window.__drawer=[];const A=window.__animate=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),ww:parseFloat(getComputedStyle(this.closest('.hc-table')).getPropertyValue('--hc-ww'))});const a=A.call(this,k,o);
   if(o&&o.id==='hc-drawer-text'){window.__half=document.getAnimations().filter(x=>x.id==='hc-drawer'||x.id==='hc-drawer-text');window.__half.forEach(x=>{x.pause();x.currentTime=60;});}return a;};})()`);
  await evaluate(`document.querySelector('.hc-card[data-hc="v1"]').click()`);
  await until(`window.__half?.length===2`,'抽屉开始拉开');await sleep(100);
@@ -151,7 +154,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(half,{wider:true,hits:0,narrow:true},'抽屉拉到一半：作品名比牌宽，但框外看不到字');
  await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v1'&&document.querySelectorAll('.hc-card.is-info').length===1&&${settled}`,'点回第一张');
  const back=async()=>evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info');return {same:document.querySelector('.hc-bg img.on')?.src===c.querySelector('.hc-shot').src,thumb:c.querySelector('.hc-thumb[aria-current="true"]')?.dataset.hcShot};})()`);
- const drawn=await evaluate(`window.__drawer.map(d=>d.w===Math.round(d.ww*.6)+16)`);
+ const drawn=await evaluate(`(Element.prototype.animate=window.__animate,window.__drawer.map(d=>d.w===Math.round(d.ww*.6)+16))`);
  assert.deepEqual(drawn,[true],'落定时只露出截图区，之后抽屉拉开');
  {const deadline=Date.now()+5000;let got=await back();while(!got.same&&Date.now()<deadline){await sleep(200);got=await back();}
   assert.deepEqual(got,{same:true,thumb:'2'},'回到第一张，背景是它选中的那张截图');}
@@ -171,4 +174,51 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await until(`!!document.querySelector('[data-hits="local"]:not([hidden]) .hd-hit')`,'搜索先列库里的');
  const hits=await evaluate(`(()=>({body:document.querySelector('.hd-body').hidden,local:[...document.querySelectorAll('[data-hits="local"] .hd-hit b')].map(b=>b.textContent),head:document.querySelector('[data-hits="local"] .hd-h').textContent}))()`);
  assert.deepEqual(hits,{body:true,local:['库里的另一部'],head:'库里'});
+ await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='';i.dispatchEvent(new Event('input'));})()`);
+ await until(`!document.querySelector('.hd-body').hidden`,'清掉搜索回到首页');
+
+ /* 分区：点「小说」，游戏的牌收回牌堆（每张都飞回去），再发小说的牌；主角牌左边是封面，抽屉里作者、简介、标签、在线读和加入库；下面换成小说的区块 */
+ await evaluate(`(()=>{window.__gather=new Set();const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.fill==='forwards'&&o.duration===460&&this.classList.contains('hc-card'))window.__gather.add(this.dataset.hc);return A.call(this,k,o);};})()`);
+ await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
+ const opened=title=>`document.querySelector('.hc-card.is-info .hc-title')?.textContent===${JSON.stringify(title)}&&/物語/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&${settled}&&!!document.querySelector('.hd-part:not([hidden]) .hd-genres:not([hidden])')`;
+ await until(opened('小説 1'),'换到小说分区，发牌并翻开第一张');await sleep(300);
+ await shot('novel');
+ const novel=await evaluate(`(()=>{const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'',all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim());
+  const c=q('.hc-card.is-info'),m=c.querySelector('.hc-shots');
+  return {gathered:[...window.__gather].sort(),parts:[...document.querySelectorAll('.hd-parts .hd-sw')].map(b=>b.getAttribute('aria-selected')),placeholder:q('[data-hd-search]').placeholder,saved:localStorage.getItem('megulit.homePart'),
+   cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),
+   tags:all('.hc-card.is-info .hc-kind'),buttons:[txt('.hc-card.is-info .dh-primary'),txt('.hc-card.is-info .hc-more')],cover:Math.round(m.offsetWidth/m.offsetHeight*100)/100,thumbs:c.querySelectorAll('.hc-thumb').length,
+   full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww')),backdrop:!!q('.hc-bg img.on'),heads:all('.hd h2'),tabs:all('.hd-part:not([hidden]) [data-btab]'),
+   items:all('.hd-part:not([hidden]) .hd-item b').slice(0,3),genres:all('.hd-part:not([hidden]) [data-bgenre]'),spot:txt('.hd-part:not([hidden]) .hd-spot-title'),spotSyn:txt('.hd-part:not([hidden]) .hd-spot-syn'),
+   row:all('.hd-part:not([hidden]) .hd-genres .hd-row .hd-pc b'),game:document.querySelector('[data-part="game"].hd-part').hidden};})()`);
+ assert.deepEqual(novel.gathered,['v1','v2','v3'],'游戏的三张牌都收回牌堆');
+ assert.deepEqual(novel.parts,['false','true','false']);
+ assert.equal(novel.placeholder,'搜小说');
+ assert.equal(novel.saved,'novel','记住停在哪个分区');
+ assert.deepEqual(novel.cards,['小説 1','小説 2','小説 3','小説 4','小説 5','小説 6','小説 7'],'小说分区发小说的牌');
+ assert.deepEqual([novel.sub,novel.by,novel.syn],['轻小说 1','作者 1 · 2011','一人の少女の物語 1。'],'抽屉里中文名、作者和年份、简介');
+ assert.deepEqual(novel.tags,['校园','恋爱'],'标签去掉「轻小说」和出版社');
+ assert.deepEqual(novel.buttons,['在线读','加入库']);
+ assert.ok(novel.cover>=.7&&novel.cover<=.8&&novel.thumbs===0,'左边是一张竖版封面，没有截图小图：'+novel.cover);
+ assert.equal(novel.full,true,'抽屉拉开后和游戏的横牌一样宽');
+ assert.equal(novel.backdrop,false,'小说不换首屏背景（不垫封面）');
+ assert.deepEqual(novel.heads,['新作与热门','按类型浏览'],'下面换成小说的区块');
+ assert.equal(novel.game,true,'游戏的区块收起来');
+ assert.deepEqual(novel.tabs,['热门','新作','高分']);
+ assert.deepEqual(novel.items,['小説 1','小説 2','小説 3']);
+ assert.deepEqual(novel.genres,['恋爱','校园'],'类型来自标签（至少四部）');
+ assert.deepEqual([novel.spot,novel.spotSyn],['小説 1','一人の少女の物語 1。']);
+ assert.deepEqual(novel.row,['小説 3','小説 5','小説 7'],'横幅下面是同类型的其余几部');
+ await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-btab="fresh"]').click()`);
+ assert.deepEqual(await evaluate(`[...document.querySelectorAll('.hd-part:not([hidden]) .hd-item b')].slice(0,2).map(b=>b.textContent)`),['小説 8','小説 7'],'新作按年份排');
+ /* 加入库：作为待读书，按钮换成「在库里」 */
+ await evaluate(`document.querySelector('.hc-card.is-info .hc-more').click()`);
+ await until(`document.querySelector('.hc-card.is-info .hc-more')?.textContent==='在库里'`,'加入库后按钮换成在库里');
+ assert.deepEqual(wishes.map(w=>[w.provider,w.id,w.title,w.author,w.cover,w.bookKind]),[['bangumi','101','小説 1','作者 1','https://lain.bgm.tv/pic/cover/l/101.jpg','novel']]);
+ /* 漫画分区，然后重新打开首页：停在漫画 */
+ await evaluate(`document.querySelector('.hd-parts [data-part="manga"]').click()`);
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
+ assert.deepEqual(await evaluate(`[document.querySelector('[data-hd-search]').placeholder,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-by').textContent]`),['搜漫画','在线看','漫画家 1 · 2001']);
+ await evaluate(`location.reload()`);
+ await until(`document.querySelector('.hd-parts [data-part="manga"]')?.getAttribute('aria-selected')==='true'&&!document.querySelector('.hd-part[data-part="manga"]').hidden&&document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'`,'重新打开首页还在漫画分区');
 });

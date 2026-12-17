@@ -28,7 +28,10 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 
 /* 牌桌上方只有一个搜索胶囊，靠右，毛玻璃和下载源弹窗（.hd-pop）同一套；板块导航那条横栏 2026-12-17 删了（和牌桌割裂） */
 .hd-band{position:relative;z-index:6;padding:16px 0 0}
-.hd-band .hd-in{display:flex;justify-content:flex-end}
+/* 左边分区切换（游戏、小说、漫画），右边搜索胶囊 */
+.hd-band .hd-in{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.hd .hd-parts{margin-left:0;gap:32px}
+.hd .hd-parts .hd-sw{font-size:17px;line-height:24px}
 .hd-search{display:flex;align-items:center;gap:8px;width:280px;height:40px;padding:0 16px;border-radius:999px;border:1px solid color-mix(in srgb,var(--hd-ink) 16%,transparent);
  background:color-mix(in srgb,var(--mgc-plate,#191315) 72%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 12px 32px -12px rgb(0 0 0 / .5);
  transition:width .24s var(--hd-ease),border-color .16s ease,box-shadow .16s ease}
@@ -45,6 +48,7 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hd-h,.hd-foot{text-shadow:0 1px 8px rgb(0 0 0 / .5)}
 .hd-sec{margin-top:40px}
 .hd-sec:first-of-type,.hd-offline+.hd-sec{margin-top:16px}
+.hd-part>.hd-sec:first-of-type{margin-top:40px}
 .hd-offline{padding:16px 20px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)}
 .hd-head{display:flex;align-items:center;gap:16px;min-height:40px;margin-bottom:12px}
 .hd-h{font-size:22px;line-height:28px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -88,7 +92,7 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
    抽屉拉到一半时字不会露到框外。大图和小图条之间、文字各层之间按 4 / 16 的节奏留白 */
 .hc-clip{position:absolute;inset:8px;overflow:hidden;border-radius:8px;display:none}
 .hc-card.is-info .hc-clip{display:block}
-.hc-info{position:absolute;left:-8px;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:0 -50%;display:none;grid-template-columns:60% minmax(0,1fr);
+.hc-info{position:absolute;left:-8px;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:0 -50%;display:none;grid-template-columns:var(--hc-mw,60%) minmax(0,1fr);
  background:linear-gradient(180deg,color-mix(in srgb,var(--hd-plate-hi) 92%,#fff),var(--hd-plate-hi) 32%);color:var(--hd-ink);cursor:default}
 .hc-card.is-info .dtv-back{background:var(--hd-plate-hi)}
 .hc-card.is-info .dtv-back::after{content:"";position:absolute;z-index:1;inset:8px;border:1px solid color-mix(in srgb,var(--hd-gold) 24%,transparent);border-radius:8px;pointer-events:none}
@@ -96,6 +100,9 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hc-media{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px 0 16px 16px}
 .hc-shots{position:relative;flex:none;aspect-ratio:16/9;border-radius:6px;background:var(--hd-ground);overflow:hidden;box-shadow:0 0 0 1px var(--hd-line)}
 .hc-shot{width:100%;height:100%;object-fit:cover}
+/* 小说和漫画：左边只有一张 3:4 的封面，从上到下占满 */
+.hc-table.is-book .hc-shots{flex:1;min-height:0;aspect-ratio:auto}
+.hc-table.is-book .hc-shot{position:absolute;inset:0}
 .hc-thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .hc-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
 .hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
@@ -155,6 +162,7 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hd-cap-img{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:var(--hd-ground)}
 .hd-cap-img img{width:100%;height:100%;object-fit:cover}
 .hd-item .hd-cap-img{height:104px;aspect-ratio:auto}
+.hd-item.is-book{grid-template-columns:78px minmax(0,1fr) auto}
 .hd-item-text{display:grid;min-width:0}
 .hd-item-text b,.hd-cap-body b{font-size:17px;line-height:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-item-text small,.hd-cap-body small{font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -203,14 +211,14 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hd-spot .hd-line{margin-top:16px!important;color:var(--hd-ink-2)}
 .hd-spot .hd-acts{margin-top:auto;padding-top:16px}
 .hd-spot+.hd-row{margin-top:24px}
-
-/* 小说和漫画：两块玻璃板，竖版牌 */
-.hd-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px}
-.hd-col{min-width:0;padding:16px 20px 20px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);
- -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--hd-shadow)}
-.hd-col .hd-h{text-shadow:none}
-.hd-shelf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
-.hd-book b{font-weight:500}
+/* 小说和漫画的横幅：没有截图，左边字，右边一张清楚的封面牌（斜放，和今天的一句一样） */
+.hd-spot.is-book{display:grid;grid-template-columns:minmax(0,1fr) 216px;align-items:center;gap:48px;padding-right:72px}
+.hd-spot.is-book[hidden]{display:none}
+.hd-spot.is-book::before{display:none}
+.hd-spot.is-book .hd-spot-text{width:auto}
+.hd-spot-card{display:block;width:216px;aspect-ratio:3/4;rotate:3deg}
+.hd-spot-card .tv-face{display:block;background:var(--hd-plate-hi)}
+.hd-spot-card img{width:100%;height:100%;object-fit:cover}
 
 .hd-foot{display:flex;align-items:center;gap:24px;margin-top:48px}
 .hd-foot .qq-anchor{position:relative}

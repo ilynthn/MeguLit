@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 首页。2026-12-17 店主：照 Steam 这类游戏平台的商店首页做，内容联网取（services/home-feed.cjs：VNDB 和 Bangumi 的公开数据）。
-   顶上只有一个搜索胶囊，浮在牌桌右上方（2026-12-17 店主：问候、等级和继续玩那一行删了；板块导航那条横栏和牌桌割裂，也删了，往下滚就看得到）。
+   顶上左边是分区切换（游戏、小说、漫画，和「新作与热门」同一种文字切换），右边一个搜索胶囊，搜的范围跟着分区走
+   （2026-12-17 店主：问候、等级和继续玩那一行删了；板块导航那条横栏和牌桌割裂，也删了；「可以换成切换不同分区的首页展示 整体和游戏的一样」）。
+   每个分区是一整套首页：牌桌发牌、主角牌和抽屉、下面的区块。换分区时牌收回牌堆，再发新分区的牌；记住上次停在哪个分区。
+   小说用排行榜的轻小说榜（charts.cjs，Bangumi），漫画用 Bangumi 漫画（home-feed.cjs）；作者、简介、标签逐部问 Bangumi（home_subject），
+   主角牌左边是封面大图，抽屉里作者、简介、标签、在线读（拿日文名搜书源）和加入库（作为待读书，和发现页同一个 novel_wish_add）。
    外观照库：玻璃面板和圆角、酒红只给主按钮、金色做小强调、卡片悬停和库的封面一样上浮；背景压暗只听设置里的「背景变暗」。
    精选推荐是首屏的卡牌（home-cards.js）：竖版作品牌，翻开是信息牌（截图、简介、类型、评分、下载或开始游玩）。
    下半部分（2026-12-17 店主：「总感觉有点空洞」）：每段节奏不同，牌的样子和首屏一样（holo-card.js 的倾斜和反光），整页像一张桌子。
    新作与热门：和别的区块一样的标题，旁边三个文字切换（热门新作、新近发行、好评如潮，选中的下面一条细金线；按类型浏览也用它），两列紧凑列表，指着一行才露出按钮。
    今天的一句：收藏的句子里按日期挑一句，日文带注音、译文和出处，点了去那部作品。
    因为你玩过 X：和最近玩的那部类型相同的高分作品，横版牌。按类型浏览：一个类型一张大横幅（截图、简介、按钮），下面一排竖版牌，点哪张横幅换成哪张。
-   热门日文轻小说（排行榜）和热门日文漫画（Bangumi）两栏，竖版牌；标题说清楚是什么（店主看不懂原来的「小说、漫画」）。
    MeguLit 已适配的（在 The Seed 里）只在作品旁边标一个小字。成人作品在服务那边就去掉了。
    下载复用聚合搜索（remote-aggregate.js），按日文原版和中文版分开列，进度汇进下载页，卡片上也显示。
    搜索复用库的在线搜索（library-online.js），库里的命中在它上面。
@@ -21,23 +24,29 @@ import {cardify} from './holo-card.js';
 import {exAttr} from './example-ruby.js';
 
 const W={
- zh:{search:'搜游戏、小说、漫画',play:'开始游玩',download:'下载',
+ zh:{parts:'分区',part:{game:'游戏',novel:'小说',manga:'漫画'},search:{game:'搜游戏',novel:'搜小说',manga:'搜漫画'},play:'开始游玩',download:'下载',
+  read:{novel:'在线读',manga:'在线看'},wish:'加入库',inLib:'在库里',wishFail:'没加进去，过一会儿再试',bhot:'热门',bfresh:'新作',btop:'高分',
+  bscore:(r,v)=>`Bangumi ${r}${v?`，${v} 人评分`:''}`,bgenres:{romance:'恋爱',fantasy:'奇幻',school:'校园',scifi:'科幻',mystery:'推理',action:'热血',daily:'日常'},
   quote:'今天的一句',
-  feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',novels:'热门日文轻小说',manga:'热门日文漫画',more:'全部',
+  feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',more:'全部',
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'打开',sites:'去下载站里找',close:'关闭'},
- en:{search:'Search games, novels and manga',play:'Play',download:'Download',
+ en:{parts:'Sections',part:{game:'Games',novel:'Novels',manga:'Manga'},search:{game:'Search games',novel:'Search novels',manga:'Search manga'},play:'Play',download:'Download',
+  read:{novel:'Read online',manga:'Read online'},wish:'Add to library',inLib:'In library',wishFail:"Couldn't add it. Try again in a moment.",bhot:'Popular',bfresh:'Newest',btop:'Top rated',
+  bscore:(r,v)=>`Bangumi ${r}${v?` from ${v.toLocaleString('en')} ratings`:''}`,bgenres:{romance:'Romance',fantasy:'Fantasy',school:'School',scifi:'Sci-fi',mystery:'Mystery',action:'Action',daily:'Slice of life'},
   quote:"Today's line",
-  feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',novels:'Popular Japanese light novels',manga:'Popular Japanese manga',more:'See all',
+  feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',more:'See all',
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Open',sites:'Search the download sites',close:'Close'},
- ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',download:'ダウンロード',
+ ja:{parts:'カテゴリ',part:{game:'ゲーム',novel:'小説',manga:'漫画'},search:{game:'ゲームを検索',novel:'小説を検索',manga:'漫画を検索'},play:'プレイ',download:'ダウンロード',
+  read:{novel:'オンラインで読む',manga:'オンラインで読む'},wish:'ライブラリに追加',inLib:'ライブラリにあります',wishFail:'追加できませんでした。しばらくしてからもう一度お試しください',bhot:'人気',bfresh:'新作',btop:'高評価',
+  bscore:(r,v)=>`Bangumi ${r}${v?`（${v}人）`:''}`,bgenres:{romance:'恋愛',fantasy:'ファンタジー',school:'学園',scifi:'SF',mystery:'ミステリー',action:'バトル',daily:'日常'},
   quote:'今日の一文',
-  feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',novels:'人気のライトノベル',manga:'人気の漫画',more:'すべて',
+  feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',more:'すべて',
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
   finding:'ダウンロード先を探しています…',progress:(a,b)=>`ダウンロード先を探しています（${a} / ${b} サイト）`,found:n=>`${n} 件`,none:'どのサイトにも見つかりません',japanese:'日本語版',chineseEd:'中国語版',
@@ -63,6 +72,14 @@ export function sourceGroups(groups,work){
 }
 export function homeDiscoverSignature(model){return JSON.stringify([model.games.map(g=>[g.id,g.title,g.cover?.length,g.lastPlayedAt,g.lastLaunchedAt,g.available,tagsOf(g.work).join()]),model.preferences?.username||'']);}
 
+/* 分区：上次停在哪个记在本机（只是界面状态） */
+const PARTS=['game','novel','manga'],PART_KEY='megulit.homePart';
+const readPart=()=>{try{const p=localStorage.getItem(PART_KEY);return PARTS.includes(p)?p:'game';}catch{return 'game';}};
+/* 小说和漫画的类型：Bangumi 的用户标签里认这几类 */
+const BOOK_GENRES=[['romance',/恋爱|恋愛|爱情|纯爱|ラブコメ/],['fantasy',/奇幻|魔法|异世界|異世界|ファンタジー/],['school',/校园|学园|学園|青春/],['scifi',/科幻|^SF$|机战/],
+ ['mystery',/推理|悬疑|侦探|ミステリ/],['action',/热血|战斗|バトル|冒险/],['daily',/日常|搞笑|喜剧|コメディ/]];
+/* 牌上只放说内容的标签：去掉「轻小说」「日本」这种人人都有的、「坑」「神作」这种评价、作品名、出版社和作者名、年份 */
+const NOISE=/^(轻小说|小说|轻文学|ライトノベル|ラノベ|漫画|日漫|日本|日本漫画|系列|单行本|小说化|文库本|完结|已完结|连载中|未完结|.*坑|神作|经典|名作|佳作|有生之年|中文|台版|简体|繁体|日版|东立|长鸿|角川|.*文库|.*文庫|.*社|.*出版|\d+年?.*)$/;
 const STARTED='megulit.homeDownloads';
 const started=()=>{try{return JSON.parse(sessionStorage.getItem(STARTED)||'{}')||{};}catch{return {};}};
 const remember=(vndb,id)=>{const all=started();if(id)all[vndb]=id;else delete all[vndb];try{sessionStorage.setItem(STARTED,JSON.stringify(all));}catch{}};
@@ -79,35 +96,40 @@ export function renderHomeDiscover(main,ctx){
  const {model,api,invoke,locale,esc,onLaunch,onDetail,toast}=ctx,t=homeWords(locale),labels=model.workLabels||{};
  /* 先去掉不在了的游戏再取最近玩的（recentGames 只留五部） */
  const last=recentGames(model.games.filter(g=>g.available!==false))[0]||null;
- const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot';
+ const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot',part=readPart();
  main.classList.add('hd-on');
  main.innerHTML=`<div class="hd" data-home-discover>
   <header class="hd-band"><div class="hd-in">
-   <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label>
+   <div class="hd-switch hd-parts" role="tablist" aria-label="${esc(t.parts)}">${PARTS.map(k=>`<button type="button" class="hd-sw" role="tab" data-part="${k}" aria-selected="${k===part}">${esc(t.part[k])}</button>`).join('')}</div>
+   <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search[part])}" aria-label="${esc(t.search[part])}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label>
   </div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
    <section class="hd-sec hd-feat" data-sec="feat" aria-label="${esc(t.feat)}" hidden><div class="hc-stage"></div></section>
+   <div class="hd-part" data-part="game"${part==='game'?'':' hidden'}>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
     `<button type="button" class="hd-sw" role="tab" data-tab="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('')}</div></div>
     <div class="hd-items"></div></section>
    <section class="hd-sec hd-quote" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.quote)}</h2></div><div class="hd-q-box"></div></section>
    <section class="hd-sec hd-because" hidden><div class="hd-head"><h2 class="hd-h"></h2></div><div class="hd-caps"></div></section>
    <section class="hd-sec hd-genres" data-sec="genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-genres></div></div><div class="hd-spot" hidden></div><div class="hd-row" hidden></div></section>
-   <section class="hd-sec hd-pair" data-sec="books" hidden>
-    <div class="hd-col" data-col="ln" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.novels)}</h2><button type="button" class="hd-all" data-charts="ln">${esc(t.more)}</button></div><div class="hd-shelf"></div></div>
-    <div class="hd-col" data-col="manga" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.manga)}</h2></div><div class="hd-shelf"></div></div></section>
+   </div>
+${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':' hidden'}>
+    <section class="hd-sec hd-lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.bhot],['fresh',t.bfresh],['top',t.btop]].map(([b,l])=>
+     `<button type="button" class="hd-sw" role="tab" data-btab="${b}" aria-selected="${b==='hot'}">${esc(l)}</button>`).join('')}</div>${k==='novel'?`<button type="button" class="hd-all" data-charts="ln">${esc(t.more)}</button>`:''}</div>
+     <div class="hd-items"></div></section>
+    <section class="hd-sec hd-genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-bgenres></div></div><div class="hd-spot is-book" hidden></div><div class="hd-row" hidden></div></section></div>`).join('')}
    <footer class="hd-foot"><button type="button" class="hd-link" data-seed-about>${esc(t.seed)}</button>${qqPillHTML(locale,esc)}</footer>
   </div></div>
   <div class="hd-results" hidden><div class="hd-in"><section class="hd-hits" data-hits="local" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.local)}</h2></div><div class="hd-hitlist"></div></section><div class="hd-online"></div></div></div></div>`;
- const root=main.querySelector('.hd'),$=s=>root.querySelector(s),input=$('[data-hd-search]');
+ const root=main.querySelector('.hd'),$=s=>root.querySelector(s),G=s=>root.querySelector('.hd-part[data-part="game"] '+s),input=$('[data-hd-search]');
  const alive=()=>live?.root===root&&root.isConnected;
  const motion=()=>!matchMedia('(prefers-reduced-motion:reduce)').matches;
 
  /* 图片：一次最多取六张；看得到（或快看到）的才取 */
  const queue=[];let busy=0;
  const pump=()=>{while(busy<6&&queue.length){busy++;queue.shift()().finally(()=>{busy--;pump();});}};
- const fetchImage=url=>images.has(url)?Promise.resolve(images.get(url)):new Promise(done=>{queue.push(()=>api('home_image',{url}).then(src=>{if(src)keep(url,src);done(src||'');},()=>done('')));pump();});
+ const fetchImage=url=>String(url).startsWith('data:')?Promise.resolve(url):images.has(url)?Promise.resolve(images.get(url)):new Promise(done=>{queue.push(()=>api('home_image',{url}).then(src=>{if(src)keep(url,src);done(src||'');},()=>done('')));pump();});
  const show=(img,url)=>{if(!url){img.removeAttribute('src');return;}img.dataset.url=url;fetchImage(url).then(src=>{if(src&&alive()&&img.dataset.url===url){img.src=src;img.classList.add('in');}});};
  const watcher=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){watcher.unobserve(e.target);show(e.target,e.target.dataset.lazy);}},{root:main,rootMargin:'600px 0px'});
  const lazy=box=>box.querySelectorAll('img[data-lazy]').forEach(img=>watcher.observe(img));
@@ -134,7 +156,7 @@ export function renderHomeDiscover(main,ctx){
 
  /* 新作与热门：两列紧凑列表（先排满左列），按钮在指着那一行时才露出来 */
  function paintList(){
-  const list=(pools[tab]||[]).filter(w=>w.shots.length).slice(0,10),box=$('.hd-items');
+  const list=(pools[tab]||[]).filter(w=>w.shots.length).slice(0,10),box=G('.hd-items');
   root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
   box.style.setProperty('--rows',String(Math.max(1,Math.ceil(list.length/2))));
   box.innerHTML=list.map(w=>`<div class="hd-item" data-card="${esc(w.vndb)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].thumb)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
@@ -147,10 +169,10 @@ export function renderHomeDiscover(main,ctx){
  api('sentences',{}).then(rows=>{if(!alive())return;
   const games=new Map(model.games.filter(g=>!g.hidden).map(g=>[g.id,g]));
   const pool=(Array.isArray(rows)?rows:[]).filter(s=>s.text&&s.translation&&String(s.text).length<=60&&games.has(s.game_id));if(!pool.length)return;
-  const s=pool[Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5)%pool.length],g=games.get(s.game_id),box=$('.hd-q-box');
+  const s=pool[Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5)%pool.length],g=games.get(s.game_id),box=G('.hd-q-box');
   box.innerHTML=`<button type="button" class="hd-q" data-detail="${esc(g.id)}"><span class="hd-q-card tv-card tv-holo">${face(g.cover?`src="${esc(g.cover)}"`:'')}</span>
    <span class="hd-q-text"><span class="hd-q-ja" lang="ja"${exAttr(s.text,null,esc)}>${esc(s.text)}</span><span class="hd-q-tr">${esc(s.translation)}</span><span class="hd-q-src">${esc(g.title)}</span></span></button>`;
-  holo(box);$('.hd-quote').hidden=false;}).catch(()=>{});
+  holo(box);G('.hd-quote').hidden=false;}).catch(()=>{});
 
  /* 横版牌：截图，下面作品名、类型、评分和按钮 */
  const capsule=w=>`<div class="hd-cap tv-card tv-holo" data-card="${esc(w.vndb)}"><div class="tv-face"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
@@ -163,20 +185,20 @@ export function renderHomeDiscover(main,ctx){
  function paintGenres(){
   const pool=[...byId.values()],keys=Object.keys(labels.genres||{}).filter(k=>pool.some(w=>w.genres?.includes(k))).slice(0,6);
   if(keys.length<3)return;
-  $('[data-genres]').innerHTML=keys.map(k=>`<button type="button" class="hd-sw" data-genre="${esc(k)}" aria-pressed="false">${esc(labels.genres[k][locale]||labels.genres[k].zh)}</button>`).join('');
+  G('[data-genres]').innerHTML=keys.map(k=>`<button type="button" class="hd-sw" data-genre="${esc(k)}" aria-pressed="false">${esc(labels.genres[k][locale]||labels.genres[k].zh)}</button>`).join('');
   /* 先选一个和「因为你玩过」不重的类型 */
-  const mine=last?.work?.genres?.slice(0,2)||[];$('.hd-genres').hidden=false;pickGenre(keys.find(k=>!mine.includes(k))||keys[0]);
+  const mine=last?.work?.genres?.slice(0,2)||[];G('.hd-genres').hidden=false;pickGenre(keys.find(k=>!mine.includes(k))||keys[0]);
  }
  function pickGenre(key){
   genre=key;root.querySelectorAll('[data-genre]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.genre===key)));
   api('home_feed',{genres:[key]}).then(r=>{if(!alive()||genre!==key)return;const shown=new Set([...root.querySelectorAll('.hd-because [data-card]')].map(c=>c.dataset.card));
    const list=known(r?.genre).filter(w=>!w.gameId&&!shown.has(w.vndb)),lead=list.find(w=>w.shots.length);
-   if(!lead){$('.hd-spot').hidden=$('.hd-genres .hd-row').hidden=true;return;}
-   spot(lead);const box=$('.hd-genres .hd-row'),rest=list.filter(w=>w!==lead&&w.cover&&w.shots.length).slice(0,6);
+   if(!lead){G('.hd-spot').hidden=G('.hd-genres .hd-row').hidden=true;return;}
+   spot(lead);const box=G('.hd-genres .hd-row'),rest=list.filter(w=>w!==lead&&w.cover&&w.shots.length).slice(0,6);
    box.innerHTML=rest.map(w=>pcard(`data-spot="${esc(w.vndb)}"`,`data-lazy="${esc(w.cover)}"`,w.title,sub(w)||kinds(w,2).join(t.list))).join('');box.hidden=rest.length<3;lazy(box);holo(box);}).catch(()=>{});
  }
  function spot(w){
-  const box=$('.hd-spot');spotted=w.vndb;box.hidden=false;
+  const box=G('.hd-spot');spotted=w.vndb;box.hidden=false;
   box.innerHTML=`<img class="hd-spot-img" alt=""><div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(w.title)}</h3>${sub(w)?`<p class="hd-sub">${esc(sub(w))}</p>`:''}
    <p class="hd-spot-syn"></p><p class="hd-line">${esc([scoreLine(w,locale),date(w)].filter(Boolean).join(t.join))}</p><div class="hd-acts">${primary(w,'hd-mid')}${ok(w)}</div><p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p></div>`;
   root.querySelectorAll('.hd-genres [data-spot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.spot===w.vndb)));
@@ -185,34 +207,107 @@ export function renderHomeDiscover(main,ctx){
   paintStates();
  }
 
- /* 小说（排行榜的轻小说榜）和漫画（Bangumi），竖版牌；在库里的打开详情，不在的拿名字去搜 */
- const book=(x,src)=>pcard(x.gameId?`data-detail="${esc(x.gameId)}"`:`data-find="${esc(locale==='zh'&&x.zh||x.title)}"`,src,locale==='zh'&&x.zh||x.title,'','hd-book');
- function fillShelf(col,items,src){const box=root.querySelector(`[data-col="${col}"]`);if(items.length<5)return;
-  box.querySelector('.hd-shelf').innerHTML=items.slice(0,5).map(x=>book(x,src(x))).join('');lazy(box);holo(box);box.hidden=false;$('.hd-pair').hidden=false;}
- api('charts_view',{board:'ln',source:'bangumi'}).then(r=>{if(alive())fillShelf('ln',(r?.items||[]).filter(x=>x.cover),x=>`src="${esc(x.cover)}"`);}).catch(()=>{});
-
- api('home_feed').then(r=>{
-  if(!alive())return;
+ /* 游戏分区：推荐位和热门（首屏的牌），下面的榜、今天的一句、因为你玩过、按类型浏览；第一次进这个分区时才取 */
+ let feedOnce=null;const feed=()=>feedOnce??=api('home_feed');
+ let gameReady=null;
+ const gameDeal=()=>gameReady??=(because(),feed()).then(r=>{
+  if(!alive())return [];
   for(const k of ['hot','fresh','top'])pools[k]=known(r?.[k]);
   const feat=known(r?.spotlight).filter(w=>w.shots.length);
-  if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!r?.offline;return;}
+  if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!r?.offline;return [];}
+  if(pools.hot.length){G('.hd-lists').hidden=false;paintList();}
+  paintGenres();watchDownloads();
   /* 首屏卡牌：推荐位的作品，不够七张时用热门里有封面和截图的补 */
-  const deal=[...feat,...pools.hot.filter(w=>!feat.includes(w))].filter(w=>w.cover&&w.shots.length);
-  if(deal.length>=3){$('.hd-feat').hidden=false;
-   const cards=mountHomeCards($('.hc-stage'),{works:deal,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
-   if(cards)cleanups.push(cards.stop);}
-  if(pools.hot.length){$('.hd-lists').hidden=false;paintList();}
-  paintGenres();
-  /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
-  const seen=[];fillShelf('manga',(r?.manga||[]).filter(x=>{const k=fold(x.zh||x.title);if(seen.some(s=>k.startsWith(s)||s.startsWith(k)))return false;seen.push(k);return true;}),x=>`data-lazy="${esc(x.cover)}"`);
-  watchDownloads();
- }).catch(()=>{$('.hd-offline').hidden=false;});
+  return [...feat,...pools.hot.filter(w=>!feat.includes(w))].filter(w=>w.cover&&w.shots.length);
+ }).catch(()=>{$('.hd-offline').hidden=false;return [];});
+ const gameCards=works=>({works,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
 
  /* 因为你玩过 X：最近玩的那部的前两种类型 */
- {const keys=(last?.work?.genres||[]).slice(0,2);
+ function because(){const keys=(last?.work?.genres||[]).slice(0,2);
   if(keys.length)api('home_feed',{genres:keys}).then(r=>{if(!alive())return;const list=known(r?.genre).filter(w=>w.shots.length&&!w.gameId).slice(0,4);if(list.length<4)return;
-   $('.hd-because .hd-h').textContent=t.because(last.title);fillCaps($('.hd-because .hd-caps'),list);$('.hd-because').hidden=false;
+   G('.hd-because .hd-h').textContent=t.because(last.title);fillCaps(G('.hd-because .hd-caps'),list);G('.hd-because').hidden=false;
    const ids=new Set(list.map(w=>w.vndb));root.querySelectorAll('.hd-genres [data-spot]').forEach(c=>{if(ids.has(c.dataset.spot))c.closest('.hd-pc').remove();});}).catch(()=>{});}
+
+ /* 小说和漫画分区：列表来自排行榜的轻小说榜和 Bangumi 漫画；作者、简介、标签逐部问 Bangumi（一次最多四部，问过的记在条目上） */
+ const shelves={},asks=[];let asking=0;
+ const askNext=()=>{while(asking<4&&asks.length){asking++;asks.shift()().finally(()=>{asking--;askNext();});}};
+ const detail=it=>it.asked??=new Promise(done=>{asks.push(()=>api('home_subject',{id:it.sid}).then(d=>{if(d)Object.assign(it,{author:String(d.author||d.artist||'').replace(/\s*[（(][^）)]*[）)]/g,''),summary:d.summary||'',
+  tags:d.tags||[],big:d.cover||'',year:it.year||d.year||0,score:it.score||d.score||0,votes:it.votes||d.votes||0,publisher:d.publisher||'',isbn:d.isbn||'',comic:d.comic});done(it);},()=>done(it)));askNext();});
+ /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
+ const distinct=list=>{const seen=[];return list.filter(x=>{const k=fold(x.zh||x.title);if(seen.some(s=>k.startsWith(s)||s.startsWith(k)))return false;seen.push(k);return true;});};
+ const loadShelf=kind=>shelves[kind]??=(kind==='novel'
+  ?api('charts_view',{board:'ln',source:'bangumi'}).then(r=>(r?.items||[]).filter(x=>x.cover&&/^bgm:\d+$/.test(x.id)).map(x=>({key:'bgm'+x.id.slice(4),sid:x.id.slice(4),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:x.votes,year:x.year})))
+  :feed().then(r=>distinct(r?.manga||[]).filter(x=>/^bgm\d+$/.test(x.id)).map(x=>({key:x.id,sid:x.id.slice(3),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:0,year:0})))).catch(()=>[]);
+ const bsub=w=>locale==='zh'&&w.zh&&w.zh!==w.title?w.zh:'';
+ const tagsFor=(w,n)=>(w.tags||[]).filter(x=>!NOISE.test(x)&&![w.author,w.publisher].some(p=>p&&p.includes(x))&&![w.title,w.zh].some(p=>p&&fold(p).includes(fold(x)))).slice(0,n);
+ const bscore=w=>w.score>0?`<span class="hd-score" title="${esc(t.bscore(w.score.toFixed(1),w.votes))}">${w.score.toFixed(1)}</span>`:'';
+ const byline=w=>[w.author,w.year||''].filter(Boolean).join(' · ');
+ /* 在线读：拿日文名去搜书源（搜索框的范围就是这个分区）；加入库：作为待读书 */
+ const readBtn=(w,kind,size)=>`<div class="dh-primary-group hd-primary ${size}"><button type="button" class="dh-primary" data-find="${esc(w.title)}">${STAR_MARK}<span class="dh-label">${esc(t.read[kind])}</span></button></div>`;
+ const wishBtn=(w,cls)=>`<button type="button" class="dh-secondary ${cls}" data-wish="${esc(w.key)}">${esc(t.wish)}</button>`;
+ const bookById=new Map();
+ function bookPart(kind){
+  const P=root.querySelector(`.hd-part[data-part="${kind}"]`),q=s=>P.querySelector(s),items=[];let btab='hot',bgenre='',spotKey='';
+  const lists={hot:()=>items,fresh:()=>items.filter(w=>w.year).sort((a,b)=>b.year-a.year),top:()=>items.filter(w=>w.score>0).sort((a,b)=>b.score-a.score)};
+  function paint(){const list=lists[btab]().slice(0,10),box=q('.hd-items');
+   P.querySelectorAll('[data-btab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.btab===btab)));
+   box.style.setProperty('--rows',String(Math.max(1,Math.ceil(list.length/2))));
+   box.innerHTML=list.map(w=>`<div class="hd-item is-book" data-card="${esc(w.key)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.big||w.cover)}"></span>
+    <span class="hd-item-text"><b lang="ja">${esc(w.title)}</b>${bsub(w)?`<small>${esc(bsub(w))}</small>`:''}<em>${esc(byline(w))}</em></span>
+    <span class="hd-item-end"><span class="hd-item-info">${bscore(w)}</span>${readBtn(w,kind,'hd-mini')}</span></div>`).join('');lazy(box);}
+  /* 按类型浏览：标签对得上的类型（够排满一排的七部优先，不够两类时至少四部）；选中的类型一张横幅（左边字，右边清楚的封面牌），下面一排竖版牌 */
+  function genres(){const count=re=>items.filter(w=>w.summary&&w.tags?.some(x=>re.test(x))).length,enough=n=>BOOK_GENRES.filter(([,re])=>count(re)>=n).map(([k])=>k);
+   const keys=(enough(7).length>=2?enough(7):enough(4)).slice(0,6);
+   if(keys.length<2)return;q('[data-bgenres]').innerHTML=keys.map(k=>`<button type="button" class="hd-sw" data-bgenre="${k}" aria-pressed="false">${esc(t.bgenres[k])}</button>`).join('');
+   q('.hd-genres').hidden=false;pick(keys[0]);}
+  function pick(k){bgenre=k;P.querySelectorAll('[data-bgenre]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bgenre===k)));
+   const re=BOOK_GENRES.find(g=>g[0]===k)[1],list=items.filter(w=>w.tags?.some(x=>re.test(x))&&w.summary);if(!list.length)return;
+   spot(list[0]);const row=q('.hd-genres .hd-row'),rest=list.slice(1,7);
+   row.innerHTML=rest.map(w=>pcard(`data-bspot="${esc(w.key)}"`,`data-lazy="${esc(w.big||w.cover)}"`,w.title,bsub(w)||w.author||'')).join('');row.hidden=rest.length<3;lazy(row);holo(row);mark();}
+  function spot(w){spotKey=w.key;const box=q('.hd-spot');box.hidden=false;
+   box.innerHTML=`<div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(w.title)}</h3>${bsub(w)?`<p class="hd-sub">${esc(bsub(w))}</p>`:''}
+    <p class="hd-spot-syn" lang="${/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(w.summary)?'ja':'zh'}">${esc(plot(w.summary))}</p><p class="hd-line">${esc(byline(w))}</p>
+    <div class="hd-acts">${readBtn(w,kind,'hd-mid')}${wishBtn(w,'hd-wish')}</div></div>
+    <span class="hd-spot-card tv-card tv-holo">${face(`data-lazy="${esc(w.big||w.cover)}"`)}</span>`;lazy(box);holo(box);mark();}
+  const mark=()=>P.querySelectorAll('[data-bspot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.bspot===spotKey)));
+  /* 主角牌抽屉里的字：作者和年份、简介、评分和标签；简介和标签问到了再填 */
+  const text=w=>`<h3 class="hc-title" lang="ja">${esc(w.title)}</h3>${bsub(w)?`<p class="hc-sub">${esc(bsub(w))}</p>`:''}<p class="hc-by"></p><p class="hc-syn"></p><p class="hc-meta"></p>
+   <div class="hc-acts">${readBtn(w,kind,'hd-mid')}${wishBtn(w,'hc-more')}</div>`;
+  const fill=(w,box)=>detail(w).then(()=>{if(box.dataset.for!==w.key)return;box.querySelector('.hc-by').textContent=byline(w);
+   const syn=box.querySelector('.hc-syn');syn.textContent=plot(w.summary||'');syn.lang=/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(w.summary||'')?'ja':'zh';
+   box.querySelector('.hc-meta').innerHTML=bscore(w)+tagsFor(w,3).map(x=>`<span class="hc-kind">${esc(x)}</span>`).join('');});
+  let ready=null;
+  return {deal:()=>ready??=loadShelf(kind).then(async list=>{
+    if(!alive())return [];items.push(...list);for(const w of list)bookById.set(w.key,w);if(!list.length)return [];
+    q('.hd-lists').hidden=false;paint();
+    /* 先问前七部（发牌用），最多等两秒半；其余的问完再排类型 */
+    const first=list.slice(0,7);await Promise.race([Promise.all(first.map(detail)),new Promise(r=>setTimeout(r,2500))]);
+    Promise.all(list.slice(0,30).map(detail)).then(()=>{if(alive()){genres();paint();}});
+    return first.map(w=>({...w,cover:w.big||w.cover}));}),
+   cards:works=>({book:true,works,api,locale,esc,fetchImage,text,fill,paintStates:()=>{}}),
+   tab:k=>{btab=k;paint();},genre:pick,spot:k=>{const w=bookById.get(k);if(w)spot(w);}};
+ }
+ const partsOf={novel:bookPart('novel'),manga:bookPart('manga')};
+ async function wish(b){const w=bookById.get(b.dataset.wish);if(!w||b.disabled)return;b.disabled=true;
+  try{await detail(w);const {bookId}=await api('novel_wish_add',{provider:'bangumi',id:w.sid,title:w.title,author:w.author,intro:w.summary,cover:w.big,url:'https://bgm.tv/subject/'+w.sid,
+    year:w.year?String(w.year):'',publisher:w.publisher,isbn:w.isbn,bookKind:part==='manga'||w.comic?'comic':'novel'});
+   root.querySelectorAll(`[data-wish="${CSS.escape(w.key)}"]`).forEach(x=>{x.textContent=t.inLib;x.dataset.book=bookId;delete x.dataset.wish;x.disabled=false;});}
+  catch{b.disabled=false;toast?.(t.wishFail);}}
+
+ /* 换分区：牌收回牌堆（home-cards.js 的 gather），新分区的数据到了再发；下面的区块跟着换，搜索的范围也跟着换 */
+ let cards=null,dealing=0;
+ async function showPart(next){
+  part=next;try{localStorage.setItem(PART_KEY,next);}catch{}
+  root.querySelectorAll('[data-part]').forEach(el=>{if(el.classList.contains('hd-sw'))el.setAttribute('aria-selected',String(el.dataset.part===next));else el.hidden=el.dataset.part!==next;});
+  input.placeholder=t.search[next];input.setAttribute('aria-label',t.search[next]);
+  if(online){online.close();online=null;if(input.value.trim())searchFor(input.value);}
+  const mine=++dealing,works=next==='game'?gameDeal():partsOf[next].deal();
+  if(cards){await cards.gather();if(mine!==dealing||!alive())return;cards.stop();cards=null;$('.hc-stage').innerHTML='';}
+  const list=await works;if(mine!==dealing||!alive())return;
+  cards=list.length>=3?mountHomeCards($('.hc-stage'),next==='game'?gameCards(list):partsOf[next].cards(list)):null;$('.hd-feat').hidden=!cards;
+ }
+ cleanups.push(()=>{dealing++;cards?.stop();cards=null;asks.length=0;});
+ showPart(part);
 
  /* 下载源：聚合搜索这部的名字，对得上的按发行版列出来；直链进下载队列，其余在 MeguLit 的窗口里打开 */
  /* 连点两下「下载」：只有最后一次能打开弹窗 */
@@ -281,11 +376,11 @@ export function renderHomeDiscover(main,ctx){
   const words=text.trim(),key=fold(words),on=!!words;
   root.classList.toggle('is-searching',on);$('.hd-body').hidden=on;$('.hd-results').hidden=!on;closePop();
   if(!on){online?.query('');return;}
-  const local=model.games.filter(g=>!g.hidden&&fold(g.title).includes(key)).slice(0,6),lh=$('[data-hits="local"]');
+  const local=part==='game'?model.games.filter(g=>!g.hidden&&fold(g.title).includes(key)).slice(0,6):[],lh=$('[data-hits="local"]');
   lh.hidden=!local.length;lh.querySelector('.hd-hitlist').innerHTML=local.map(g=>`<div class="hd-hit"><button type="button" class="hd-hit-cover" data-detail="${esc(g.id)}" aria-label="${esc(g.title)}">${g.cover?`<img src="${esc(g.cover)}" alt="">`:''}</button>
    <b>${esc(g.title)}</b><div class="dh-primary-group hd-primary hd-mini"><button type="button" class="dh-primary" data-play="${esc(g.id)}">${STAR_MARK}<span class="dh-label">${esc(t.play)}</span></button></div></div>`).join('');
   if(!online)import('./library-online.js').then(m=>{if(!alive()||online)return;
-   online=m.mountLibraryOnline({main:root,pod:$('.hd-search'),api,invoke,locale,esc,toast,onOpenBook:ctx.openBookPage,openSettings:ctx.openSettings,games:()=>model.games,kinds:['games','books'],
+   online=m.mountLibraryOnline({main:root,pod:$('.hd-search'),api,invoke,locale,esc,toast,onOpenBook:ctx.openBookPage,openSettings:ctx.openSettings,games:()=>model.games,kinds:part==='game'?['games']:['books'],
     localCount:()=>local.length,onSeeAll:words=>ctx.openRemoteStorage?.(words),onOpenGame:id=>onDetail(id)});
    online.dock($('.hd-online'));online.query(input.value.trim());}).catch(error=>console.warn('home online',error));
   else online.query(words);
@@ -300,7 +395,13 @@ export function renderHomeDiscover(main,ctx){
   if(b.dataset.play)return onLaunch(b.dataset.play,b);
   if(b.dataset.detail)return onDetail(b.dataset.detail);
   if(b.dataset.get){const w=byId.get(b.dataset.get);if(w)openSources(b,w);return;}
+  if(b.dataset.part){if(b.dataset.part!==part)showPart(b.dataset.part);return;}
   if(b.dataset.tab){tab=b.dataset.tab;return paintList();}
+  if(b.dataset.btab)return partsOf[part]?.tab(b.dataset.btab);
+  if(b.dataset.bgenre)return partsOf[part]?.genre(b.dataset.bgenre);
+  if(b.dataset.bspot)return partsOf[part]?.spot(b.dataset.bspot);
+  if(b.dataset.wish)return wish(b);
+  if(b.dataset.book)return ctx.openBookPage?.(b.dataset.book);
   if(b.dataset.spot){const w=byId.get(b.dataset.spot);if(w)spot(w);return;}
   if(b.dataset.genre)return pickGenre(b.dataset.genre);
   if(b.dataset.find){input.value=b.dataset.find;searchFor(input.value);main.scrollTo({top:0});return;}
