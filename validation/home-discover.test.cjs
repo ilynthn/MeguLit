@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-17 首页（web/home-discover.js），照游戏平台商店首页做，内容来自 home_feed（VNDB、Bangumi）。在无头 Edge 里打开真实 web/ 界面，
    库里两部游戏，最近玩的是「最近玩的那部」，还有五部玩得更近但已经不在了的；联网的回答都是假的，不联网。看用户看得到的：
-   问候和等级、搜索框、继续上次那部（清楚的封面、作品名、库同款主按钮；不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
+   顶上只有导航和搜索框（问候、等级和继续玩那一行 2026-12-17 删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占首屏内容区约四分之三；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版封面只在小说漫画两栏；
    在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
    （文件名和显示的名字不一样也认得出）；没有宽字距小标签，也没有和标签同名的「首页」标题；搜索时先列库里的。
@@ -44,7 +44,6 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:wide);
   if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});
   if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5].map(n=>({rank:n,id:'ln'+n,title:'小説 '+n,zh:'轻小说 '+n,cover:tall}))});
-  if(a==='xp_state')return Promise.resolve({level:17,into:15,need:600,today:0});
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
    if(r.operation==='aggregate_search')return sleep(300).then(()=>({cursor:'',done:true,meta:{total:2,completed:2},groups:[
@@ -61,7 +60,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
- await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')&&!!document.querySelector('.hd-xp:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过、漫画和等级也画出来');
+ await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过、漫画和等级也画出来');
  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();})`);await sleep(400);
  const shot=async name=>{if(!SHOTS)return;fs.mkdirSync(SHOTS,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};
  await shot('home');
@@ -69,21 +68,19 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   const spaced=[...document.querySelectorAll('.hd *')].filter(n=>n.childElementCount===0&&n.textContent.trim()&&n.getClientRects().length&&parseFloat(getComputedStyle(n).letterSpacing)>1).map(n=>n.textContent.trim());
   const ratio=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return Math.round(r.width/r.height*100)/100;});
   const alpha=c=>{const m=c.match(/rgba?\\(([^)]+)\\)/);if(m)return Number((m[1].split(',')[3]??'1').trim());const k=c.match(/^color\\([^/)]+(?:\\/\\s*([\\d.]+))?\\)/);return k?Number(k[1]??'1'):0;};
-  return {hello:txt('.hd-hello h1'),xp:txt('.hd-xp'),placeholder:q('[data-hd-search]')?.placeholder,cont:q('.hd-cont-go')?.getAttribute('aria-label'),contTitle:txt('.hd-cont-title'),contButton:txt('.hd-cont .dh-primary'),
+  return {top:[...document.querySelectorAll('.hd-band .hd-in>*')].map(n=>n.className),placeholder:q('[data-hd-search]')?.placeholder,greeting:/(早上好|下午好|晚上好|继续玩|Lv\.)/.test(q('.hd-band').innerText),
    ground:(s=>[s.backgroundColor,s.backgroundImage])(getComputedStyle(q('.hd'))),
    cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),
    title:txt('.hc-card.is-info .hc-title'),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),score:q('.hc-card.is-info .hd-score')?.getAttribute('data-tooltip')||q('.hc-card.is-info .hd-score')?.title||'',
    buttons:all('.hc-card.is-info button.dh-primary'),ok:all('.hc-card.is-info .hd-ok'),
-   wide:(c=>c&&c.offsetWidth>c.offsetHeight*1.8)(q('.hc-card.is-info')),thumbs:document.querySelectorAll('.hc-card.is-info .hc-thumb').length,
+   wide:(c=>c&&c.offsetWidth>c.offsetHeight*1.8)(q('.hc-card.is-info')),share:Math.round(q('.hc-card.is-info').offsetWidth/q('.hc-table').clientWidth*100)/100,thumbs:document.querySelectorAll('.hc-card.is-info .hc-thumb').length,
    main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
-   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pair')?'pair':i.closest('.hd-cont')?'continue':i.closest('.hc-card')?'card':'elsewhere'),
+   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pair')?'pair':i.closest('.hc-card')?'card':'elsewhere'),
    heads:all('.hd h2'),tabs:all('.hd-tab'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
    books:all('.hd-pair .hd-book b'),spaced};})()`);
- assert.ok(/^(早上好|下午好|晚上好)/.test(page.hello),'问候还在：'+page.hello);
- assert.match(page.xp,/17/,'问候下面是等级');
  assert.equal(page.placeholder,'搜游戏、小说、漫画');
- assert.equal(page.cont,'继续玩 '+lastTitle,'玩得更近但不在了的五部不挡住能继续的那部');
- assert.deepEqual([page.contTitle,page.contButton],[lastTitle,'继续玩'],'继续玩是作品名加库同款主按钮');
+ assert.deepEqual(page.top,['hd-bar'],'顶上只有导航和搜索那一条');
+ assert.equal(page.greeting,false,'没有问候、等级和继续玩');
  assert.deepEqual(page.ground,['rgba(0, 0, 0, 0)','none'],'.hd 不画底色，右边滚动条槽不露缝，背景压暗只听设置');
  assert.deepEqual(page.cards,['うみねこのなく頃に','ひぐらしのなく頃に','在库里的那部'],'推荐和热门合成一手牌，同一部不发两张');
  assert.equal(page.title,'うみねこのなく頃に','第一张翻成信息卡');
@@ -94,6 +91,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.buttons,['下载'],'不在库里的是实色的下载');
  assert.deepEqual(page.ok,['已适配'],'已适配只是一个小字');
  assert.ok(page.wide,'翻开的牌是横版的');
+ assert.ok(page.share>=.72&&page.share<=.78,'横牌占首屏内容区约四分之三：'+page.share);
  assert.equal(page.thumbs,4,'大图下面一排四张小图');
  assert.deepEqual(page.main,[1.78],'信息牌上的大图是 16:9 横版');
  const big=()=>evaluate(`document.querySelector('.hc-card.is-info .hc-shot').dataset.url`);const first=await big();
@@ -103,7 +101,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.backdrop,[true,'none','none'],'首屏背景是铺满的清楚截图，不模糊');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
- assert.ok(page.portrait.length>=10&&page.portrait.every(p=>p==='pair'||p==='continue'||p==='card'),'竖版图只在牌面、小说漫画两栏（和继续玩的小封面）：'+page.portrait);
+ assert.ok(page.portrait.length>=10&&page.portrait.every(p=>p==='pair'||p==='card'),'竖版图只在牌面和小说漫画两栏：'+page.portrait);
  assert.deepEqual(page.heads,['因为你玩过 '+lastTitle,'按类型浏览','小说','漫画']);
  assert.deepEqual(page.tabs,['热门新作','新近发行','好评如潮']);
  assert.ok(!/能直接玩/.test(page.text),'没有「能直接玩」');

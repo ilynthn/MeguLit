@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 首页。2026-12-17 店主：照 Steam 这类游戏平台的商店首页做，内容联网取（services/home-feed.cjs：VNDB 和 Bangumi 的公开数据）。
-   顶上一行：问候和等级，右边是继续上次玩的那部（清楚的封面、作品名、库同款主按钮）；下面一条导航和搜索框。
+   顶上一条导航和搜索框（2026-12-17 店主：问候、等级和继续玩那一行删了，首屏全部留给牌桌）。
    外观照库：玻璃面板和圆角、酒红只给主按钮、金色做小强调、卡片悬停和库的封面一样上浮；背景压暗只听设置里的「背景变暗」。
    精选推荐是首屏的卡牌（home-cards.js）：竖版作品牌，翻开是信息牌（截图、简介、类型、评分、下载或开始游玩）。
    新作与热门：三个分页（热门新作、新近发行、好评如潮），左边一列作品，右边是指着的那部的截图和按钮。
@@ -11,25 +11,24 @@
    去 AI 感：不要眉标、数字下面的说明、宽字距小标签、解释副标题；背景不垫封面模糊；不加常驻循环动画。 */
 import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {openSeedDialog} from './the-seed.js';
-import {xpBarHTML} from './xp.js';
 import {recentGames} from './home-library.js';
 import {STAR_MARK} from './detail-head.js';
 import {mountHomeCards} from './home-cards.js';
 
 const W={
- zh:{search:'搜游戏、小说、漫画',play:'开始游玩',resume:t=>`继续玩 ${t}`,again:'继续玩',download:'下载',
+ zh:{search:'搜游戏、小说、漫画',play:'开始游玩',download:'下载',
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',novels:'小说',manga:'漫画',more:'全部',
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'打开',sites:'去下载站里找',close:'关闭'},
- en:{search:'Search games, novels and manga',play:'Play',resume:t=>`Continue ${t}`,again:'Continue',download:'Download',
+ en:{search:'Search games, novels and manga',play:'Play',download:'Download',
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',novels:'Novels',manga:'Manga',more:'See all',
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Open',sites:'Search the download sites',close:'Close'},
- ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',resume:t=>`${t} の続き`,again:'続きから',download:'ダウンロード',
+ ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',download:'ダウンロード',
   feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',novels:'小説',manga:'漫画',more:'すべて',
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
@@ -69,7 +68,7 @@ export function stopHomeDiscover(){if(!live)return;const l=live;live=null;l.stop
 
 export function renderHomeDiscover(main,ctx){
  stopHomeDiscover();
- const {model,api,invoke,locale,esc,greeting,onLaunch,onDetail,toast}=ctx,t=homeWords(locale),labels=model.workLabels||{};
+ const {model,api,invoke,locale,esc,onLaunch,onDetail,toast}=ctx,t=homeWords(locale),labels=model.workLabels||{};
  /* 先去掉不在了的游戏再取最近玩的（recentGames 只留五部） */
  const last=recentGames(model.games.filter(g=>g.available!==false))[0]||null;
  const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot';
@@ -77,10 +76,6 @@ export function renderHomeDiscover(main,ctx){
  const nav=[['feat',t.feat],['lists',t.lists],['genres',t.genres],['books',`${t.novels}${t.list}${t.manga}`]];
  main.innerHTML=`<div class="hd" data-home-discover>
   <header class="hd-band"><div class="hd-in">
-   <div class="hd-top"><div class="hd-hello"><h1>${esc(greeting)}</h1><button type="button" class="hd-xp" data-xp-growth hidden></button></div>
-    ${last?`<div class="hd-cont"><button type="button" class="hd-cont-cover" data-detail="${esc(last.id)}" aria-label="${esc(last.title)}">${last.cover?`<img src="${esc(last.cover)}" alt="">`:''}</button>
-     <button type="button" class="hd-cont-title" data-detail="${esc(last.id)}">${esc(last.title)}</button>
-     <div class="dh-primary-group hd-primary hd-mid"><button type="button" class="dh-primary hd-cont-go" data-play="${esc(last.id)}" aria-label="${esc(t.resume(last.title))}">${STAR_MARK}<span class="dh-label">${esc(t.again)}</span></button></div></div>`:''}</div>
    <nav class="hd-bar">${nav.map(([k,l])=>`<button type="button" class="hd-nav" data-go="${k}">${esc(l)}</button>`).join('')}
     <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label></nav>
   </div></header>
@@ -120,7 +115,6 @@ export function renderHomeDiscover(main,ctx){
  const chips=w=>{const k=kinds(w);return k.length?`<p class="hd-chips">${k.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:'';};
  const known=list=>{for(const w of list||[])if(!byId.has(w.vndb))byId.set(w.vndb,w);return list||[];};
 
- api('xp_state').then(x=>{const b=$('.hd-xp');if(!b||!alive())return;const h=xpBarHTML(x,{locale,esc,compact:true});if(h){b.innerHTML=h;b.hidden=false;}}).catch(()=>{});
  /* 光晕跟着最近玩的那部；还没玩过就是库里的第一部 */
  {const shown=model.games.filter(g=>g.available!==false&&!g.hidden),glow=last||shown.find(g=>g.cover)||shown[0];if(glow)ctx.onGame?.(glow);}
 

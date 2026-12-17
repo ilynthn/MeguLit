@@ -58,10 +58,11 @@ export function mountHomeCards(stage,o){
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
- /* 横牌的大小跟着首屏宽度：约占 62%，左边 60% 是 16:9 大图加一排四张小图，高度由它算出来；台面比横牌高出放扇形的地方 */
- let wide={w:744,h:328};
- function measure(){const W=table.clientWidth||1200,ww=Math.round(Math.max(600,Math.min(880,W*.62))),inner=ww*.6-24,
-   wh=Math.round(Math.max(328,12+inner*9/16+8+(inner-24)/4*9/16+12));
+ /* 横牌的大小跟着首屏宽度：约占 76%（最宽 1040），左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；
+    台面比横牌高出放扇形的地方 */
+ let wide={w:912,h:400};
+ function measure(){const W=table.clientWidth||1200,ww=Math.round(Math.max(640,Math.min(1040,W*.76))),inner=ww*.6-16,
+   wh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16));
   wide={w:ww,h:wh};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.height=Math.max(424,wh+96)+'px';}
  measure();
 
@@ -88,11 +89,13 @@ export function mountHomeCards(stage,o){
 
  /* 位置（台面像素，牌中心）：没翻开时一整手扇形；翻开一张时它是中间靠上的横牌，其余的分两半扇在两边下方，窄了就收到横牌后面 */
  function poses(openIdx){const W=table.clientWidth,H=table.clientHeight,s=.5,cw=CARD.w*s,ch=CARD.h*s,out=[];
-  const fan=(list,cx,spread)=>{const n=list.length,step=Math.min(cw*.7,Math.max(cw*.3,spread/Math.max(1,n-1)));list.forEach((i,j)=>{const off=j-(n-1)/2;
+  /* edge：两侧的半扇不出首屏内容区太多（最多 16px），放不下的部分压到横牌后面 */
+  const fan=(list,cx,spread,edge=0)=>{const n=list.length,step=Math.min(cw*.7,Math.max(cw*.3,spread/Math.max(1,n-1))),reach=(n-1)/2*step+cw/2-16;
+   if(edge<0)cx=Math.max(cx,reach);if(edge>0)cx=Math.min(cx,W-reach);list.forEach((i,j)=>{const off=j-(n-1)/2;
    out[i]={x:cx+off*step,y:H-ch/2-8+off*off*6,r:off*5,s,z:10+j,size:CARD};});};
   if(openIdx<0){fan(cards.map((_,i)=>i),W/2,Math.min(W*.6,cw*5));return out;}
   const rest=cards.map((_,i)=>i).filter(i=>i!==openIdx),half=Math.ceil(rest.length/2),side=Math.max(cw,(W-wide.w)/2);
-  fan(rest.slice(0,half),side/2-8,side-cw);fan(rest.slice(half),W-side/2+8,side-cw);
+  fan(rest.slice(0,half),side/2-8,side-cw,-1);fan(rest.slice(half),W-side/2+8,side-cw,1);
   out[openIdx]={x:W/2,y:16+wide.h/2,r:0,s:1,z:100,size:wide};return out;}
  const tf=p=>`translate3d(${(p.x-p.size.w/2).toFixed(1)}px,${(p.y-p.size.h/2).toFixed(1)}px,0) rotate(${p.r.toFixed(2)}deg) scale(${p.s})`;
  /* 从现在画着的位置和大小动到新的（中途打断也接得上）；尺寸和位置一起插值，牌心走直线 */
