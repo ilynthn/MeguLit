@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 首页重做（方向 B 编辑推荐）：保留问候、等级和光晕，加搜索（search-all）、The Seed 推荐和按发行版选源下载、因为你在玩、小说/漫画/VNDB 高分、继续入口；去掉小装饰 | — | t3/home-discovery-design | 12-17 | 在做 |
 | 魚魚棟 · Claude | 库主题系统（学 Playnite）：主题注册表、更多菜单和设置里带缩略预览的主题选择，现有新版/旧版整理成「标准」「原创」两个主题，沿用 megulit-library-edition 并兼容旧值 | — | t3/library-theme-system | 12-17 | 等 CI #2500；第三个主题静态稿在做 |
 | Codex | 正式版 macOS 双架构下载镜像同步 404 | — | t3/mirror-macos-release-assets | 12-17 | 等 CI #2497 |
 | Codex | 1.4.46 热更新与 macOS 双架构发布 | — | t3/release-1446 | 12-17 | 等 CI #2494 |
