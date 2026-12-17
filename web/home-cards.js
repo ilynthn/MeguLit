@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 首页首屏「今日之牌」（2026-12-17 店主：精选推荐很好但太 Steam 了，结合以前的卡牌和翻卡，预览图和简介都留着；挑了这个方案，翻开的那张改成横版）。
-   一手扇形展开的竖版作品牌从牌堆发出来；点哪张，它升到中间，翻面的同时展成一张横版信息牌（左边大截图和一排小截图，右边作品名、简介、
-   类型、评分、按钮），其余的牌分到两边；换一张时，横牌先翻回竖牌回到扇形里，新的那张再翻开展平。首屏背景是翻开那张的清楚截图，
+   一手扇形展开的竖版作品牌从牌堆发出来；点哪张，它升到中间，翻面的同时展成截图牌（大截图和一排小截图），落定后右边的信息栏
+   （作品名、简介、类型、评分、按钮）像抽屉一样从牌的右沿后面拉出来（2026-12-17 店主），其余的牌分到两边；换一张时，抽屉先收回去，
+   牌再翻回竖牌回到扇形里，新的那张翻开落定后再拉开抽屉。首屏背景是翻开那张的清楚截图，
    左右和下沿渐隐到用户背景里，不糊。
    复用原来的东西，不另写：发牌的路线是 home-hand.js 的飞行；倾斜和边缘感应是 holo-card.js；翻面是详情页的 detail-flip.js；
    牌背是原来首页的牌背（home-tv.css 的 .tv-back）；截图里带对话框的排在后面（textbox-detect.js）。
@@ -21,8 +22,10 @@ const WORDS={
 const plot=text=>String(text).trim().replace(/^[\s◆◇■□●○★☆【\[]*(故事)?(简介|簡介|剧情|劇情|あらすじ|ストーリー|story|synopsis)[】\]：:]*\s*/i,'').trim();
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE='cubic-bezier(.22,1.22,.36,1)';
-/* 竖牌展成横牌和详情页翻面同一个时长；尺寸在翻到侧面前后展开，翻过来就是横牌 */
-const FLIP_MS=980,CLOSE_MS=600,GROW='cubic-bezier(.5,0,.2,1)';
+/* 竖牌翻面的同时展成截图牌；落定后停一下，抽屉拉开：起步快、收尾带一点阻尼和很轻的回弹。收抽屉快、先慢后快。
+   换一张：收抽屉 → 翻回（新牌在中途开始翻）→ 落定 → 拉开，一共约 1.3 秒 */
+const FLIP_MS=600,CLOSE_MS=460,GROW='cubic-bezier(.5,0,.2,1)';
+const PAUSE_MS=100,DRAWER_MS=300,DRAWER='cubic-bezier(.16,1.1,.3,1)',SHUT_MS=180,SHUT='cubic-bezier(.55,0,.75,.25)';
 const CARD={w:336,h:448};
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
@@ -97,22 +100,31 @@ export function mountHomeCards(stage,o){
   const rest=cards.map((_,i)=>i).filter(i=>i!==openIdx),half=Math.ceil(rest.length/2),side=Math.max(cw,(W-wide.w)/2);
   fan(rest.slice(0,half),side/2-8,side-cw,-1);fan(rest.slice(half),W-side/2+8,side-cw,1);
   out[openIdx]={x:W/2,y:16+wide.h/2,r:0,s:1,z:100,size:wide};return out;}
+ /* 抽屉没拉开时：只有左边截图那么宽（.hc-media 是横牌的 60%，左边留 16px，右边也留 16px），左沿和横牌的左沿对齐 */
+ function shut(){const w=Math.round(wide.w*.6)+16;return {x:table.clientWidth/2-wide.w/2+w/2,y:16+wide.h/2,r:0,s:1,z:100,size:{w,h:wide.h}};}
  const tf=p=>`translate3d(${(p.x-p.size.w/2).toFixed(1)}px,${(p.y-p.size.h/2).toFixed(1)}px,0) rotate(${p.r.toFixed(2)}deg) scale(${p.s})`;
  /* 从现在画着的位置和大小动到新的（中途打断也接得上）；尺寸和位置一起插值，牌心走直线 */
- function move(c,p,ms=520,easing=EASE){const cs=getComputedStyle(c),from={transform:cs.transform,width:cs.width,height:cs.height};
+ function move(c,p,ms=520,easing=EASE,id=''){const cs=getComputedStyle(c),from={transform:cs.transform,width:cs.width,height:cs.height};
   c.getAnimations().forEach(a=>a.cancel());const to={transform:tf(p),width:p.size.w+'px',height:p.size.h+'px'};
   Object.assign(c.style,to);c.style.zIndex=String(p.z);c.classList.toggle('is-fan',p.s<1);
-  if(ms&&!calm()&&from.transform!=='none')c.animate([from,to],{duration:ms,easing});}
+  if(ms&&!calm()&&from.transform!=='none')c.animate([from,to],{duration:ms,easing,id});}
  const place=(list,ms)=>cards.forEach((c,i)=>move(c,list[i],ms));
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const flipOf=c=>c.querySelector('.dtv-flip');
 
- /* 翻开：飞到中间、展成横牌、翻面同时进行；合上：原地翻回竖牌缩小，再回扇形 */
- async function open(card,p){card.classList.add('is-info');faces(card,true);move(card,p,FLIP_MS,GROW);await turnOver(card,flipOf(card),0,180,{duration:FLIP_MS});}
- async function close(card,home){faces(card,false);
-  move(card,{x:table.clientWidth/2,y:16+wide.h/2,r:0,s:.75,z:99,size:CARD},CLOSE_MS,GROW);await turnOver(card,flipOf(card),180,360,{duration:CLOSE_MS});
-  card.classList.remove('is-info');if(alive())move(card,home);}
- /* 减少动态效果：整张淡出，换好位置、大小和朝向，再淡入 */
+ /* 翻开：飞到中间、翻面、展成截图牌，落定后停一下再拉开抽屉（信息栏的字随抽屉淡入、稍微错开）；
+    合上：抽屉收回（字先淡出），原地翻回竖牌缩小，再回扇形 */
+ const text=card=>card.querySelector('.hc-text');
+ async function open(card,p){card.classList.add('is-info');faces(card,true);const t=text(card);t?.getAnimations().forEach(a=>a.cancel());
+  move(card,shut(),FLIP_MS,GROW);await turnOver(card,flipOf(card),0,180,{duration:FLIP_MS});if(!alive())return;await wait(PAUSE_MS);if(!alive())return;
+  move(card,p,DRAWER_MS,DRAWER,'hc-drawer');
+  text(card)?.animate([{opacity:0,transform:'translateX(-24px)'},{opacity:1,transform:'none'}],{duration:DRAWER_MS,delay:30,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards',id:'hc-drawer-text'});
+  await wait(DRAWER_MS+30);}
+ async function close(card,home){faces(card,false);const p=shut();
+  text(card)?.animate([{opacity:1},{opacity:0}],{duration:SHUT_MS*.6,easing:'ease-in',fill:'forwards'});move(card,p,SHUT_MS,SHUT);await wait(SHUT_MS);
+  move(card,{...p,s:.75,z:99,size:CARD},CLOSE_MS,GROW);await turnOver(card,flipOf(card),180,360,{duration:CLOSE_MS});
+  card.classList.remove('is-info');text(card)?.getAnimations().forEach(a=>a.cancel());if(alive())move(card,home);}
+ /* 减少动态效果：没有抽屉，整张淡出，换好位置、大小和朝向，再淡入 */
  async function swapCalm(prev,i,ps){const both=[cards[prev],cards[i]].filter(Boolean),fade=[{opacity:1},{opacity:0}];
   await Promise.all(both.map(c=>c.animate(fade,{duration:120,easing:'ease-in'}).finished.catch(()=>{})));
   if(cards[prev]){cards[prev].classList.remove('is-info');faces(cards[prev],false);flipOf(cards[prev]).style.transform='rotateY(0deg)';}
@@ -125,7 +137,7 @@ export function mountHomeCards(stage,o){
   const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);
   if(calm())await swapCalm(prev,i,ps);
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});
-   if(prev>=0){jobs.push(close(cards[prev],ps[prev]));await wait(420);}
+   if(prev>=0){jobs.push(close(cards[prev],ps[prev]));await wait(SHUT_MS+140);}
    if(alive())jobs.push(open(cards[i],ps[i]));await Promise.all(jobs);}
   busy=false;if(resized&&alive()){resized=false;measure();place(poses(current),0);}if(want>=0){const k=want;want=-1;choose(k);}}
  table.addEventListener('click',e=>{if(e.target.closest('button'))return;const c=e.target.closest('.hc-card');if(c)choose(cards.indexOf(c));});
