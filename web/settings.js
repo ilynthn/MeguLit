@@ -72,6 +72,8 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  if(section==='personal'){setSection('online');openProfile();return;}
  /* 2026-12-07 沉浸模式 is part of 读取与显示 now: a remembered section, an old link or a search hit for it opens that page */
  if(section&&sectionOf(section)!==section){section=sectionOf(section);setSection(section);}
+ /* 2026-12-18 nothing remembered (first open, a cleared page): open the first page, not an empty right side */
+ if(!section)section=navigation[0].ids[0];
  if(section&&!data.groups.some(group=>group.id===section)&&!['data','account','novel-sources','remote-connections','hotkeys'].includes(section))section='general';
  /* 2026-12-12 the game being played is the scope its pages open on (owner: 「默认选中当前正在玩的游戏」) */
  if(['text','embedding','position'].includes(section)&&!profile&&!scopeTouched&&data.playing&&(data.profiles||[]).some(p=>p.id===data.playing)){scopeTouched=true;setProfile(data.playing);return again({section,profile:data.playing});}

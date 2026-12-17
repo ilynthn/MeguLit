@@ -224,6 +224,10 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   assert.equal(await edge.evaluate(`${side}.length`), 3, '侧栏也列出三部');
   const sections = "[...document.querySelectorAll('.lm-side .lm-group:not([data-group=status],[data-group=folders])')].map(n=>n.dataset.group)";
   assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
+  /* 2026-12-18 (UI tour)：状态只有手动标记才有，作品都没标时侧栏「状态」三行全是 0、组头也是 0，看着像坏了。没设状态的也占一行，组头写全部作品数 */
+  const statusSide = "[...document.querySelectorAll('.lm-side .lm-group[data-group=status] [data-filter-facet=libraryStatus]')].map(n=>n.dataset.filterKey+':'+n.querySelector('small').textContent)";
+  assert.deepEqual(await edge.evaluate(statusSide), ['unplayed:0', 'playing:0', 'finished:0', 'unmarked:3'], '侧栏状态里列出没设状态的三部');
+  assert.equal(await edge.evaluate("document.querySelector('.lm-side .lm-group[data-group=status] .lm-group-bar small').textContent"), '3', '状态组头写全部作品数');
   assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
   const group = await edge.evaluate(`(() => {
     const bar = document.querySelector('.lm-side .lm-group[data-group=all] .lm-group-bar');
@@ -503,4 +507,22 @@ test('主页常驻在类型筛选上方，从书籍详情回到作品库并保�
   await edge.evaluate("document.querySelector('[data-library-home]').click();1");
   await until("document.querySelector('#game-search').value==='' && !!document.querySelector('.lm-item[data-open-book]')", '主页清除搜索');
   assert.deepEqual(await side(), initial);
+});
+
+/* 2026-12-18 (UI tour)：列表视图里合集那一行「适配」列是空的，单作的行都有。合集行写成员里最好的状态，成员都没文件时和单作一样写文件不在 */
+test('列表视图：合集行的适配列不空', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t, db => {
+    db.exec("INSERT INTO series(id,name,source,created_at,updated_at) VALUES('s','霧の館シリーズ','manual',1,1)");
+    const add = db.prepare("INSERT INTO series_memberships(game_id,series_id,custom_order,source) VALUES(?,'s',?,'manual')");
+    add.run('game-a', 1); add.run('game-b', 2);
+  });
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-main [data-layout=rows]')", '布局切换按钮');
+  await edge.evaluate("document.querySelector('.lm-main [data-layout=rows]').click();1");
+  await until("!!document.querySelector('.lm-rows [data-open-series]') && !!document.querySelector('.lm-rows [data-open-game=game-c]')", '列表视图里的合集行和单作行');
+  const column = sel => edge.evaluate(`document.querySelector('.lm-rows ${sel} .lm-col-adapt').textContent.trim()`);
+  const single = await column('[data-open-game=game-c]');
+  assert.ok(single, '单作行有适配列');
+  assert.equal(await column('[data-open-series]'), single, '合集行的适配列和成员状态相同的单作一样，不是空的');
+  assert.equal(await edge.evaluate("!!document.querySelector('.lm-rows [data-open-series] .lm-col-adapt .lm-dot')"), true, '合集行也有状态点');
 });

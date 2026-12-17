@@ -176,3 +176,21 @@ test('cold run for CGs: the kirikiri-cg hook asks the game for pictures into cg\
  assert.deepEqual(vc.HOOKS['kirikiri-cg'].want('ev101a'),['ev101a.png','ev101a.tlg','ev101a.jpg']);
  const src=fs.readFileSync(path.join(__dirname,'..','native','scncapture','ScnCapture.cpp'),'utf8');assert.match(src,/IsPicture\(name\.c_str\(\)\) \? L"cg\\\\"/);
 });
+
+/* 2026-12-18 (UI tour): every xp3 is encrypted with no filter MeguLit has, and the save names no CG: the KiriKiri reader knew nothing
+   but still said supported with 0 CGs, so the progress page showed an empty CG gallery as if the game had none. */
+test('KiriKiri folder: encrypted archives and no CG known stay unsupported',()=>{
+ const dir=tmp();fs.mkdirSync(path.join(dir,'savedata'));
+ const s=t=>Buffer.concat([Buffer.from([0xa0|t.length]),Buffer.from(t,'utf16le')]);
+ fs.writeFileSync(path.join(dir,'savedata','datasu.ksd'),Buffer.concat([Buffer.from('KBAD100\0'),Buffer.from([0x81]),s('cg_SCENE_A'),Buffer.from([1])]));
+ const u64=n=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(n));return b;},chunk=(tag,body)=>Buffer.concat([Buffer.from(tag,'latin1'),u64(body.length),body]);
+ const parts=[],files=[];let at=19;
+ for(const name of ['image/bg01.png','image/bg02.png','scenario/first.ks']){
+  const data=require('node:crypto').randomBytes(64);parts.push(data);
+  const info=Buffer.concat([Buffer.from([1,0,0,0]),u64(data.length),u64(data.length),Buffer.from([name.length,0]),Buffer.from(name,'utf16le')]);
+  files.push(chunk('File',Buffer.concat([chunk('info',info),chunk('segm',Buffer.concat([Buffer.alloc(4),u64(at),u64(data.length),u64(data.length)])),chunk('adlr',Buffer.alloc(4))])));at+=data.length;}
+ const idx=Buffer.concat(files);
+ fs.writeFileSync(path.join(dir,'data.xp3'),Buffer.concat([require('../services/original-engines/xp3.cjs').MAGIC,u64(at),...parts,Buffer.from([0]),u64(idx.length),idx]));
+ const l=cg.list(path.join(dir,'game.exe'));
+ assert.deepEqual({supported:l.supported,total:l.total},{supported:false,total:0});
+});

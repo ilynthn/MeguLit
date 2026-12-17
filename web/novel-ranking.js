@@ -28,7 +28,7 @@ const labels = {
   },
   en: {
     tab: ['Rankings', 'Syosetu charts, Aozora Bunko, Shōnen Jump+'],
-    rankTitle: 'Shōsetsuka ni Narō · points ranking', rankHint: 'Web novels Japanese readers follow right now. Open one to read; Chinese is paired for you',
+    rankTitle: 'Syosetu · points ranking', rankHint: 'Web novels Japanese readers follow right now. Open one to read; Chinese is paired for you',
     periods: { day: 'Daily', week: 'Weekly', month: 'Monthly' }, loading: 'Loading…', empty: 'No ranking could be read right now',
     aozoraKicker: 'Public domain · read here', aozoraHint: 'Japanese literature out of copyright; the site’s texts download straight to your shelf. Browse by author:',
     jumpKicker: 'Official free chapters · read on the site', jumpHint: 'Recent free chapters published by Shueisha. They open in your browser on the site, so your network needs to reach it.',

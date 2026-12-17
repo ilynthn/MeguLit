@@ -114,8 +114,8 @@ function kirikiri(dir){
  const saves=kirikiriSaves(dir);if(!saves.length)return null;
  const seen=new Set();for(const f of saves){try{for(const t of kirikiriSeen(fs.readFileSync(f)))seen.add(t);}catch{}}
  const items=new Map(),add=(b,item)=>{if(!items.has(b))items.set(b,{...item,decode:/\.tlg$/i.test(item.file||item.entry.name)?'tlg':undefined});};
- for(const p of looseImages(dir)){const rel=path.relative(dir,p);if(!CGISH.test(rel))continue;const b=base(p);if(seen.has(b))add(b,{name:b,file:p});}
- for(const d of kirikiriCapture(dir))try{for(const f of fs.readdirSync(d))if(IMG.test(f)){const b=base(f);if(seen.has(b))add(b,{name:b,file:path.join(d,f)});}}catch{}
+ let candidates=0;for(const p of looseImages(dir)){const rel=path.relative(dir,p);if(!CGISH.test(rel))continue;candidates++;const b=base(p);if(seen.has(b))add(b,{name:b,file:p});}
+ for(const d of kirikiriCapture(dir))try{for(const f of fs.readdirSync(d))if(IMG.test(f)){candidates++;const b=base(f);if(seen.has(b))add(b,{name:b,file:path.join(d,f)});}}catch{}
  const xp3=require('./original-engines/xp3.cjs'),gallery=new Set(),sceneOf=new Map();let closed=false;
  for(const file of xp3Archives(dir)){let list;try{list=xp3.list(file)?.files||[];}catch{continue;}const a=path.basename(file);
   let cx=null;if(list.some(e=>e.encrypted)){try{cx=require('./original-engines/cx-filter.cjs').forArchive(file);}catch{}if(!cx&&!plainDespiteFlag(xp3,file,list)){closed=true;continue;}}
@@ -123,12 +123,15 @@ function kirikiri(dir){
    if(/cg/i.test(e.name)&&/\.(?:tjs|csv)$/i.test(e.name)&&(e.size||0)<1<<20){try{const raw=xp3.read(file,e,cx),v=kbadValue(raw);if(Array.isArray(v)){for(const x of v){const scene='g'+(sceneOf.size+1)+':'+e.name;for(const ev of (x&&Array.isArray(x.events)?x.events:[]))if(typeof ev==='string'){gallery.add(base(ev));if(!sceneOf.has(base(ev)))sceneOf.set(base(ev),scene);}}}
     else if(/cglist\.csv$/i.test(e.name))for(const scene of galleryCsv(require('./original-engines/scenes.cjs').decode(raw)))for(const n of scene.names){gallery.add(n);sceneOf.set(n,scene.id);}
    }catch{}}
-   if(!IMG.test(e.name))continue;const b=base(e.name);if(!seen.has(b)||items.has(b))continue;if(!CGISH.test(a+'/'+e.name))continue;add(b,{name:b,archive:file,entry:e,cx});}}
+   if(!IMG.test(e.name))continue;const b=base(e.name);if(CGISH.test(a+'/'+e.name))candidates++;if(!seen.has(b)||items.has(b))continue;if(!CGISH.test(a+'/'+e.name))continue;add(b,{name:b,archive:file,entry:e,cx});}}
  if(gallery.size)for(const k of [...items.keys()])if(!gallery.has(k))items.delete(k);
  for(const [k,it] of items)if(sceneOf.has(k))it.group=sceneOf.get(k);
  /* seen CGs no archive MeguLit can open holds: the game reads them itself (list() hands them to the cold run) */
  const wanted=closed?[...seen].filter(b=>!items.has(b)&&(gallery.size?gallery.has(b):CGNAME.test(b))):[];
- return {engine:'KiriKiri',supported:true,items,total:gallery.size,wanted};
+ /* 2026-12-18 no gallery catalog, and no CG picture anywhere MeguLit can read (archives encrypted with no filter, or file names hashed
+    so none looks like a CG), and no seen CG the game could fetch itself: nothing could ever be shown, so the game is not supported here.
+    It said supported with 0 CGs (ファタモルガーナの館). PIMG recipes (set for this exe after the read) still count, checked in scan() */
+ return {engine:'KiriKiri',supported:true,items,total:gallery.size,wanted,known:!!(gallery.size||items.size||wanted.length||candidates)};
 }
 
 /* ---- HuneX (魔法使いの夜 Steam): the global save <Title>.gdb is "SDC FORMAT 1.00": u32 seed, u32 packed size, u32 size,
@@ -260,6 +263,7 @@ function scan(executable){
  }
  let result={supported:false,items:new Map()};for(const r of READERS){try{const got=r.read(dir,String(executable));if(got){result=got;break;}}catch{}}
  if(result.engine==='KiriKiri'&&(!require('node:worker_threads').isMainThread||process.argv.includes('--warm'))){const marked=kirikiriMarked(executable)||new Set();for(const recipe of recipesFor(executable)){if(!marked.has(recipe.variant.toLowerCase()))continue;try{const prepared=require('./story-pimg-recipes.cjs').resolve(executable,recipe);result.items.set(prepared.item.name,prepared.item);}catch{}}}
+ if(result.engine==='KiriKiri'&&result.known===false&&!result.items.size&&!recipesFor(executable).length)result={supported:false,items:new Map()};
  cache.delete(key);cache.set(key,{stamp:st,result,sources:sourceStamp(result)});if(cache.size>8)cache.delete(cache.keys().next().value);return result;
 }
 const cacheDirOf=(root,executable)=>path.join(root,'data','cg-cache',crypto.createHash('sha1').update(path.dirname(String(executable)).toLowerCase()).digest('hex').slice(0,16));
