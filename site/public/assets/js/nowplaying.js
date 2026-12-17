@@ -234,7 +234,7 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
       audio.src = url;
       await new Promise(res => audio.addEventListener('loadedmetadata', res, { once: true }));
     }
-    audio.currentTime = target; cur = -1;
+    audio.currentTime = target;
     if (wasPlaying) { hold = false; audio.play().catch(() => {}); }
   };
   seek.addEventListener('input', () => { seeking = true; const d = audio.duration; if (Number.isFinite(d)) { nowEl.textContent = mmss(seek.value / 1000 * d); seek.style.setProperty('--fill', `${seek.value / 10}%`); } });
@@ -252,6 +252,9 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
     }
   };
   audio.addEventListener('timeupdate', tick);
+  // The seek's timeupdate can arrive first. Keep the displayed index so the same
+  // line doesn't restart its stagger when playback reports progress again.
+  audio.addEventListener('seeked', tick);
   audio.addEventListener('play', async () => {
     await ready;
     if (lyricsFor !== current) { lyricsFor = current; await loadLyrics(current); }
@@ -265,6 +268,5 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
     show(''); background?.clear(); cur = -1;
     if (!hold && !switching) box.hidden = true;
   });
-  audio.addEventListener('seeked', () => { cur = -1; });
   return player;
 }

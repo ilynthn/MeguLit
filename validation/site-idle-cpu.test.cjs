@@ -179,16 +179,35 @@ test('welcome poster and background music let the renderer rest without stopping
   assert.deepEqual(behind, { poster: true, loading: false }, 'the notice only needs the hero poster');
   await page.evaluate(() => {
     window.__sky = document.querySelector('canvas.kana-sky').toDataURL();
+    // Hold the same lyric across the wake and the next progress event, even on a busy runner.
+    window.__track.playbackRate = 0;
     window.__track.currentTime = 12;
   });
-  await page.waitForFunction(() => !!document.querySelector('.np-line:not(.out)')?.textContent, undefined, { timeout: 5000 });
+  await page.waitForFunction(() => !window.__track.seeking && !!document.querySelector('.np-line:not(.out)')?.textContent, undefined, { timeout: 5000 });
   assert.ok(await page.evaluate(() => document.querySelector('canvas.kana-sky').toDataURL() !== window.__sky),
     'a lyric change updates the still background');
   await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 240 });
-  await sleep(60);
-  assert.ok(await page.evaluate(() => {
-    const letters = [...document.querySelectorAll('.np-line:not(.out) > span')];
-    return letters.length > 2 && letters.every(el => getComputedStyle(el).opacity === '1');
-  }), 'waking the page keeps the entire current lyric visible');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('decor-rest'), undefined, { timeout: 3000 });
+  const visibility = await page.evaluate(() => {
+    const visible = () => {
+      const letters = [...document.querySelectorAll('.np-line:not(.out) > span')];
+      return letters.length > 2 && letters.every(el => getComputedStyle(el).opacity === '1');
+    };
+    const woke = visible();
+    window.__track.dispatchEvent(new Event('timeupdate'));
+    const progressed = visible();
+    window.__track.playbackRate = 1;
+    return { woke, progressed };
+  });
+  assert.deepEqual(visibility, { woke: true, progressed: true }, 'the current lyric stays visible through wake and the next progress event');
   assert.ok((await quiet(page, 500)).frames > 8, 'interaction restarts live music effects');
+  await page.evaluate(() => new Promise(resolve => {
+    const seek = document.querySelector('.np-seek');
+    window.__track.addEventListener('seeked', () => resolve(), { once: true });
+    seek.value = 0;
+    seek.dispatchEvent(new Event('input'));
+    seek.dispatchEvent(new Event('change'));
+  }));
+  assert.equal(await page.evaluate(() => document.querySelector('.np-line:not(.out)')?.textContent || ''), '',
+    'seeking back into the instrumental intro clears the previous lyric');
 });
