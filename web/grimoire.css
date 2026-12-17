@@ -59,7 +59,6 @@ img{-webkit-user-drag:none}
 .titlebar .window-action{width:46px;height:40px;color:#b39b8d;border-radius:0}
 .titlebar .window-action:hover{background:#2e211f;color:#f1e0d2}
 .titlebar .window-action[data-window=close]:hover{background:#c42b1c;color:#fff}
-.reader-notice{border-radius:6px;background:var(--g-raise);border:1px solid var(--g-rule-strong);color:var(--g-t2)}
 
 /* explosion glow: fixed under the bar, the page scrolls over it (35% saturation, 40% opacity) */
 .grimoire-glow{position:fixed;left:0;right:0;top:var(--titlebar-height);height:min(680px,80vh);z-index:0;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 700ms var(--g-ease);filter:saturate(.6);

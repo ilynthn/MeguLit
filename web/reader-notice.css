@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 「游戏内功能未就绪」（app.js readerNotice）：2026-12-17 店主「这个组件缺失的时候太占位置了」，从内容区上方的整条横幅
+   改成顶栏第一行、学习模式开关左边的一枚琥珀色小胶囊，不占内容区。点开是和库弹出菜单（.lm-menu）同一套的毛玻璃浮层：
+   原因和错误码、重新连接，连续失败两次后多一个复制诊断信息；右上角的 × 收起胶囊，状态变了才再出现。
+   浮层用 popover 放在顶层，不受顶栏的层级和裁切影响，位置由 placeReaderPopover 贴在胶囊下方。
+   顶栏里的按钮不吃全局按钮样式（buttons.css 排除了 .titlebar *），这里自己写；外层多叠几个 :not(#id) 压过顶栏按钮的通用规则。 */
+:root { --rn-amber: #eeb05a; --rn-amber-ink: #f3c27a; --rn-pop-shadow: rgb(0 0 0 / .7); }
+:root[data-theme=light] { --rn-amber: #b5730f; --rn-amber-ink: #8a560a; --rn-pop-shadow: rgb(60 30 30 / .28); }
+
+html:not(#rn1):not(#rn2):not(#rn3):not(#rn4):not(#rn5):not(#rn6):not(#rn7):not(#rn8):not(#rn9):not(#rn10):not(#rn11):not(#rn12):not(#rn13):not(#rn14):not(#rn15):not(#rn16) body {
+  & .reader-notice {
+    --g-zh: var(--nav-sans);
+    --mgc-serif: var(--nav-sans);
+    flex: none;
+    order: 1;
+    display: flex;
+    align-items: center;
+    align-self: center;
+    margin: 0 0 0 8px;
+    font-family: var(--nav-sans);
+  }
+  & .reader-notice[hidden] { display: none; }
+  & .reader-notice-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    height: 24px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px 0 4px;
+    border: 1px solid color-mix(in srgb, var(--rn-amber) 42%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--rn-amber) 12%, transparent);
+    box-shadow: none;
+    color: var(--rn-amber-ink);
+    font: 500 12px/20px var(--nav-sans);
+    letter-spacing: .04em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  & .reader-notice-pill:hover, & .reader-notice-pill[aria-expanded="true"] {
+    border-color: color-mix(in srgb, var(--rn-amber) 70%, transparent);
+    background: color-mix(in srgb, var(--rn-amber) 22%, transparent);
+  }
+  & .reader-notice-pill:focus-visible { outline: 1px solid var(--rn-amber); outline-offset: 2px; }
+  & .reader-notice-pill svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  /* 启动游戏时组件没就绪：亮两下就停，不常驻循环 */
+  & .reader-notice-pill.is-flash { animation: rn-flash 480ms ease-in-out 2; }
+
+  & .reader-notice-pop {
+    --g-zh: var(--nav-sans);
+    --mgc-serif: var(--nav-sans);
+    position: fixed;
+    inset: auto;
+    box-sizing: border-box;
+    width: min(360px, calc(100vw - 16px));
+    margin: 0;
+    padding: 16px;
+    border: 0;
+    border-radius: 16px;
+    overflow: visible;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--mgc-plate-hi, #2a2023) 86%, transparent), color-mix(in srgb, var(--mgc-plate, #191315) 92%, transparent));
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    backdrop-filter: blur(24px) saturate(1.2);
+    box-shadow: 0 24px 48px -16px var(--rn-pop-shadow), inset 0 0 0 1px var(--mgc-glass-line, color-mix(in srgb, #fff 12%, transparent));
+    color: var(--mgc-ink, #f0e5da);
+    font: 400 14px/20px var(--nav-sans);
+    text-align: left;
+  }
+  & .reader-notice-pop:popover-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    gap: 16px 8px;
+    animation: lm-menu-in 160ms cubic-bezier(.2, .8, .2, 1);
+  }
+  & .reader-notice-detail { grid-area: 1 / 1; margin: 0; color: inherit; font: inherit; white-space: normal; overflow-wrap: anywhere; }
+  & .reader-notice-close {
+    grid-area: 1 / 2;
+    align-self: start;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: -4px -4px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--mgc-ink-2, #c9bbb0);
+    cursor: pointer;
+  }
+  & .reader-notice-close:hover { background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 10%, transparent); color: var(--mgc-ink, #f0e5da); }
+  & .reader-notice-close svg { width: 14px; height: 14px; }
+  & .reader-notice-actions { grid-area: 2 / 1 / 3 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  /* 网盘弹窗那套圆角毛玻璃胶囊（buttons.css 的 --mgc-btn-*）；重新连接是主操作，放最右 */
+  & .reader-notice-actions > button {
+    flex: none;
+    box-sizing: border-box;
+    height: 32px;
+    margin: 0;
+    padding: 0 16px;
+    border: 1px solid var(--mgc-btn-line, rgb(255 255 255 / .18));
+    border-radius: 999px;
+    background: var(--mgc-btn-fill, rgb(255 255 255 / .06));
+    -webkit-backdrop-filter: var(--mgc-btn-blur, blur(14px));
+    backdrop-filter: var(--mgc-btn-blur, blur(14px));
+    box-shadow: none;
+    color: var(--mgc-btn-ink, #f0e5da);
+    font: 500 12px/20px var(--nav-sans);
+    letter-spacing: .04em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  }
+  & .reader-notice-actions > button:hover:not(:disabled) {
+    border-color: var(--mgc-btn-line-hot, var(--mgc-glass-line-hot));
+    background: var(--mgc-btn-fill-hot, var(--mgc-glass-hot));
+    box-shadow: var(--mgc-btn-shadow-hot, none);
+  }
+  & .reader-notice-actions > button:active:not(:disabled) { transform: var(--mgc-btn-press, scale(.97)); }
+  & .reader-notice-actions > button:disabled { opacity: .5; cursor: default; }
+  & .reader-notice-actions > button:focus-visible { outline: 1px solid var(--gold-accent, #edb56e); outline-offset: 2px; }
+  /* 窄窗口只留图标，文字在悬停提示和读屏标签里 */
+  @media (max-width: 1120px) {
+    & .reader-notice-pill { padding: 0 4px; }
+    & .reader-notice-pill .reader-notice-title { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & .reader-notice-pill.is-flash, & .reader-notice-pop:popover-open { animation: none; }
+  }
+}
+@keyframes rn-flash {
+  50% { background: color-mix(in srgb, var(--rn-amber) 36%, transparent); box-shadow: 0 0 12px 2px color-mix(in srgb, var(--rn-amber) 50%, transparent); }
+}
