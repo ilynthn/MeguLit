@@ -1,4 +1,4 @@
-import {requestUiFrame,cancelUiFrame,uiActive} from './idle-gate.js';
+import {requestUiFrame,cancelUiFrame,uiActive,onUiState} from './idle-gate.js';
 import {driftMount} from './library-drift.js';
 import {fxPref} from './fx-prefs.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,11 +15,13 @@ export const words={
 };
 
 /* ---------- explosion glow: three main colours of the last-played cover ---------- */
-const paletteCache=new Map();
+const paletteCache=new Map(),PALETTE_LIMIT=128;
 const FALLBACK=[{c:'#b22730',w:.4},{c:'#d05b34',w:.35},{c:'#edb56e',w:.25}];
 function coverPalette(src){
  if(!src)return Promise.resolve(FALLBACK);
- if(paletteCache.has(src))return paletteCache.get(src);
+ if(paletteCache.has(src)){
+  const job=paletteCache.get(src);paletteCache.delete(src);paletteCache.set(src,job);return job;
+ }
  const job=new Promise(res=>{const analyse=img=>{
   try{
    const c=document.createElement('canvas');c.width=48;c.height=72;const x=c.getContext('2d',{willReadFrequently:true});
@@ -39,19 +41,23 @@ function coverPalette(src){
    const sum=out.reduce((t,c)=>t+c.n,0);
    res(out.map(c=>{const [r,g,b]=c.k<0?c.rgb:vivid(c.rgb);return {c:`rgb(${r|0},${g|0},${b|0})`,w:Math.max(.18,c.n/sum)};}));
   }catch(e){console.warn('glow palette',e);res(FALLBACK);}
+  finally{img.close?.();}
  };
   // a fetched blob is never cross-origin tainted; fall back to a plain image element
   const viaImage=()=>{const img=new Image();img.onload=()=>analyse(img);img.onerror=()=>res(FALLBACK);img.src=src;};
   fetch(src).then(r=>r.ok?r.blob():Promise.reject()).then(createImageBitmap).then(analyse,viaImage);});
- paletteCache.set(src,job);return job;
+ paletteCache.set(src,job);
+ if(paletteCache.size>PALETTE_LIMIT)paletteCache.delete(paletteCache.keys().next().value);
+ return job;
 }
-const glow={blobs:[],active:false,layer:null,cover:null,paintedCover:null,motions:new Map()};
+const glow={blobs:[],active:false,inView:true,layer:null,cover:null,paintedCover:null,motions:new Map()};
 const speed=()=>Math.max(.25,Number(getComputedStyle(document.documentElement).getPropertyValue('--glow-speed'))||1);
 const glowOff=()=>document.documentElement.dataset.glow==='off';
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const glowRunning=()=>glow.active&&glow.paintedCover!==null&&glow.inView&&uiActive()&&!reduceMotion.matches;
 function pulse(el){
- if(!glow.active||document.hidden||reduceMotion.matches||glow.motions.has(el))return;
+ if(!glowRunning()||glow.motions.has(el))return;
  const to=`translate(-50%,${rnd(-6,22).toFixed(1)}%) scale(${rnd(.75,1.25).toFixed(2)},${rnd(.8,1.5).toFixed(2)})`,op=rnd(.35,1).toFixed(2);
  const a=el.animate([{transform:el.style.transform||'translate(-50%,0) scale(1)',opacity:el.style.opacity||.6},{transform:to,opacity:op}],{duration:rnd(2200,5200)/speed(),easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
  glow.motions.set(el,a);
@@ -60,12 +66,18 @@ function pulse(el){
 function syncGlow(){
  const show=glow.active&&glow.paintedCover!==null;
  glow.layer?.classList.toggle('ready',show);
- const run=show&&!reduceMotion.matches&&!document.hidden;
+ const run=glowRunning();
  for(const motion of glow.motions.values()){
   if(run)motion.play();else motion.pause();
  }
  if(run)glow.blobs.forEach(pulse);
 }
+// Pause the existing animations so the active window resumes at the same point.
+const glowViewport=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ for(const entry of entries)if(entry.target===glow.layer&&glow.inView!==entry.isIntersecting){
+  glow.inView=entry.isIntersecting;syncGlow();
+ }
+}):null;
 // 两个容器都常驻。淡出途中切回时取回同一组光斑，前一次过渡不能删掉它们
 const fadingGlows=new WeakMap();
 async function fadeGlow(layer,blobs){
@@ -89,6 +101,7 @@ export function paintGlow(cover,where='.grimoire-glow'){
   glow.blobs=fadingGlows.get(layer)?.blobs||[];
   fadingGlows.delete(layer);
   glow.motions.clear();glow.layer=layer;glow.cover=null;glow.paintedCover=null;
+  glowViewport?.disconnect();glow.inView=true;glowViewport?.observe(layer);
  }
  if(glowOff()){stopGlow();return;}
  glow.active=true;
@@ -107,7 +120,7 @@ export function paintGlow(cover,where='.grimoire-glow'){
  });
 }
 export function stopGlow(){glow.active=false;syncGlow();}
-document.addEventListener('visibilitychange',syncGlow);
+onUiState(syncGlow);
 reduceMotion.addEventListener('change',syncGlow);
 
 /* ---------- long titles: rest 3 s at the start, scroll to the end, come back; hover starts it at once ---------- */
