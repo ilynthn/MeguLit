@@ -63,24 +63,44 @@ test('a still visitor gets a still page: the hero video stops and the features s
        is about a visitor with motion on, so it says so instead of inheriting the machine's setting. */
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.addInitScript(countFrames);
-    await page.goto(`${origin}/?nointro`);
-    await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
+    await page.goto(`${origin}/?nointro&music=sc`);
+    await page.waitForFunction(() => document.querySelector('.notice').open);
+    await page.evaluate(() => document.querySelector('.notice').close());
     assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), false, 'the page sees a visitor with motion on');
     const heroPlaying = () => page.evaluate(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused; });
     await page.waitForFunction(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused && v.currentTime > 0; }, undefined, { timeout: 30000 });
 
-    // Nobody touches the page: the hero video slows to a stop on its frame.
+    // Nobody touches the page: the hero slows before it holds the last frame.
+    await page.evaluate(() => {
+      const v = document.querySelector('.hero-video');
+      window.__rates = [];
+      v.addEventListener('ratechange', () => window.__rates.push(v.playbackRate));
+    });
     await page.waitForFunction(() => document.querySelector('.hero-video').paused, undefined, { timeout: 15000 })
       .catch(() => assert.fail('the hero video still plays 15 s after the page went still'));
     const hero = await quiet(page, 3000);
     assert.equal(await heroPlaying(), false, 'the hero video stays stopped while the visitor is still');
     assert.ok(hero.frames <= 2, `hero at rest: ${hero.frames} animation frames in 3 s ${hero.by}`);
-    assert.ok(hero.taskMs < 300, `hero at rest: ${hero.taskMs} ms of main-thread work in 3 s`);
+    assert.ok(hero.taskMs < 150, `hero at rest: ${hero.taskMs} ms of main-thread work in 3 s (95% idle budget)`);
+    // View timelines advance only on scroll. A time-based loop can keep the GPU busy even with no JS callbacks.
+    const loops = () => page.evaluate(() => document.getAnimations().filter(a =>
+      a.playState === 'running' && a.effect.getTiming().iterations === Infinity).map(a => a.animationName));
+    assert.deepEqual(await loops(), [], 'no continuous compositor animation while reading');
 
     // A pointer movement brings it back.
     await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 300 });
     await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 460, y: 330 });
     await page.waitForFunction(() => !document.querySelector('.hero-video').paused, undefined, { timeout: 3000 });
+    assert.ok((await loops()).includes('kana-lane'), 'input brings the kana back');
+    const focus = await page.evaluate(async () => {
+      const player = document.querySelector('iframe.sc-frame');
+      player.focus({ preventScroll: true });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      return [document.activeElement === player, document.hasFocus(), !document.querySelector('.hero-video').paused];
+    });
+    assert.deepEqual(focus, [true, true, true], 'focusing the embedded player keeps the page active');
+    assert.ok(await page.evaluate(() => window.__rates.some(r => r > 0 && r < .5) && document.querySelector('.hero-video').playbackRate === 1),
+      'the video slows down before resting and resumes at normal speed');
 
     // The features section: its clip plays and the progress bar moves, without per-frame script.
     await page.evaluate(() => document.querySelector('.feat').scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -97,7 +117,83 @@ test('a still visitor gets a still page: the hero video stops and the features s
     // It moves on to the next feature by itself.
     const first = await page.evaluate(() => document.querySelector('.ft[aria-selected="true"]').id);
     await page.waitForFunction(id => document.querySelector('.ft[aria-selected="true"]').id !== id, first, { timeout: 15000 });
+    await page.evaluate(() => {
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event('blur'));
+    });
+    await sleep(500);
+    const paused = () => page.evaluate(() => [...document.querySelectorAll('video')].every(v => v.paused));
+    assert.ok(await paused(), 'an unfocused window stops decoding clips');
+    assert.deepEqual(await loops(), []);
+    const frozen = await bar();
+    assert.ok((await quiet(page, 1000)).frames <= 2);
+    assert.deepEqual(await bar(), frozen, 'the feature clock stops on blur');
+    await page.evaluate(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); });
+    await page.waitForFunction(() => !document.querySelector('.feat-item.on video').paused);
+    await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await page.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.paused));
+    assert.deepEqual(await loops(), []);
   } finally {
     await browser.close();
   }
+});
+
+test('welcome poster and background music let the renderer rest without stopping playback', { timeout: 60000 }, async t => {
+  const server = await serve(), origin = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => server.close());
+  const browser = await launch({ viewport: { width: 1366, height: 768 } }), page = browser.page;
+  t.after(() => browser.close());
+  page.route(url => url.startsWith(origin + '/') || url.startsWith('blob:') || url.startsWith('data:') ? null : 'abort');
+  await page.c.send('Performance.enable');
+  await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await page.addInitScript(countFrames);
+  // Keep real audio timing, lyric files, beat map and spectrum. Substitute a silent 30 s mono WAV for the stream.
+  await page.addInitScript(() => {
+    const wav = new Uint8Array(44 + 8000 * 30).fill(128);
+    const view = new DataView(wav.buffer);
+    const label = (at, s) => wav.set(new TextEncoder().encode(s), at);
+    label(0, 'RIFF'); label(8, 'WAVEfmt '); label(36, 'data');
+    for (const [at, value] of [[4, wav.length - 8], [16, 16], [24, 8000], [28, 8000], [40, wav.length - 44]]) view.setUint32(at, value, true);
+    for (const at of [20, 22, 32, 34]) view.setUint16(at, at === 34 ? 8 : 1, true);
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+    Object.defineProperty(HTMLAudioElement.prototype, 'src', {
+      get: src.get, set() {
+        window.__track = this;
+        src.set.call(this, URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+      },
+    });
+  });
+  await page.goto(`${origin}/?nointro&music=ne`);
+  await page.waitForFunction(() => document.querySelector('.notice').open);
+  await sleep(500);
+  const behind = await page.evaluate(() => {
+    const v = document.querySelector('.hero-video');
+    return { poster: !!v.poster, loading: !!v.getAttribute('src') };
+  });
+  const button = await page.evaluate(() => {
+    const r = document.querySelector('.nt-close').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  for (const type of ['mousePressed', 'mouseReleased']) await page.c.send('Input.dispatchMouseEvent', { type, ...button, button: 'left', clickCount: 1 });
+  await page.waitForFunction(() => !document.querySelector('.np').hidden && document.documentElement.classList.contains('decor-rest'));
+  const time = () => page.evaluate(() => document.querySelector('.np-now').textContent);
+  const start = await time(), song = await quiet(page, 3000);
+  assert.notEqual(await time(), start, 'the song continues');
+  assert.ok(song.frames <= 8, `music at rest: ${song.frames} callbacks in 3 s ${song.by}`);
+  assert.ok(song.taskMs < 300, `music at rest: ${song.taskMs} ms of main-thread work in 3 s`);
+  assert.deepEqual(behind, { poster: true, loading: false }, 'the notice only needs the hero poster');
+  await page.evaluate(() => {
+    window.__sky = document.querySelector('canvas.kana-sky').toDataURL();
+    window.__track.currentTime = 12;
+  });
+  await page.waitForFunction(() => !!document.querySelector('.np-line:not(.out)')?.textContent, undefined, { timeout: 5000 });
+  assert.ok(await page.evaluate(() => document.querySelector('canvas.kana-sky').toDataURL() !== window.__sky),
+    'a lyric change updates the still background');
+  await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 240 });
+  await sleep(60);
+  assert.ok(await page.evaluate(() => {
+    const letters = [...document.querySelectorAll('.np-line:not(.out) > span')];
+    return letters.length > 2 && letters.every(el => getComputedStyle(el).opacity === '1');
+  }), 'waking the page keeps the entire current lyric visible');
+  assert.ok((await quiet(page, 500)).frames > 8, 'interaction restarts live music effects');
 });

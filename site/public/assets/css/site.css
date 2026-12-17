@@ -1496,6 +1496,7 @@ html { scrollbar-color: color-mix(in srgb, var(--crimson) 55%, var(--line)) tran
 .np-line { position: absolute; inset: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-line > span { display: inline-block; opacity: 0; translate: 0 .35em; animation: np-ch .5s cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 32ms); white-space: pre; }
 .np-line.out { animation: np-out .45s ease forwards; }
+.decor-rest .np-line > span, .np-line.settled > span, .decor-rest .np-line.out { animation-duration: 0s; animation-delay: 0s; }
 @keyframes np-ch { to { opacity: 1; translate: 0 0; } }
 @keyframes np-out { to { opacity: 0; translate: 0 -.8em; } }
 .np { position: absolute; top: calc(100% + .6rem); right: 0; width: max-content; }
@@ -2126,14 +2127,12 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 
 /* Floating kana without the song (spell.js). A layer's glyphs ride two lanes, each a screen-sized canvas that the
    compositor moves from below the screen to above it, half a period apart, so the screen always holds one lane's worth
-   and the glyphs keep rising while the visitor sits still (only a hidden page stops them). Six animations for the whole
-   page, not one per glyph: every running animation costs a style update on each frame the page draws for something
-   else. During a scroll the lanes hold
-   still (the glyphs move with the scroll's parallax then), so a fast swipe does not pay for them. Reduced motion holds the lanes where their delays put them. */
+   while moving. Hold the current frame during a scroll (parallax takes over) and at rest. Otherwise even a silent
+   page with no script callbacks keeps compositing six full-screen lanes at the display refresh rate. */
 .kana-float { overflow: hidden; contain: strict; }
 .kana-float[hidden] { display: none; }
 .kana-float .kl { position: absolute; inset: 0; width: 100%; height: 100%; animation: kana-lane 100s linear infinite; }
-.kana-float.kana-scroll .kl { animation-play-state: paused; }
+.kana-float.kana-scroll .kl, .decor-rest .kana-float .kl { animation-play-state: paused; }
 @keyframes kana-lane {
   0% { transform: translate3d(0, 100%, 0); } 25% { transform: translate3d(14px, 50%, 0); } 50% { transform: translate3d(0, 0, 0); }
   75% { transform: translate3d(-14px, -50%, 0); } 100% { transform: translate3d(0, -100%, 0); }
