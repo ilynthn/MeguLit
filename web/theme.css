@@ -161,7 +161,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main>.tabs{
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main[data-page=learning]>.tabs{background:var(--t-panel-solid)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main>.tabs>button{color:var(--t-text-2)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .game-caption .mq{color:var(--t-text)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(.main .text-button,#reader-notice button){color:var(--t-red)!important}
+html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .text-button{color:var(--t-red)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .hero-placeholder .ph-title{color:#fff4ea!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .game-caption{opacity:1!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog) :is(b,small,label,button.secondary,button.text-button){color:var(--t-text)!important}
