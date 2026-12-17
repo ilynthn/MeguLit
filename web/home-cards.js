@@ -65,16 +65,26 @@ export function mountHomeCards(stage,o){
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
  /* 横牌的大小跟着首屏宽度：约占 76%（最宽 1040），左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；
-    小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉。台面比横牌高出放扇形的地方 */
+    小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉。台面比横牌高出放扇形的地方（扇形牌露出横牌下沿 48px，2026-12-18 收紧，原来 80px 下面空一大块） */
  let wide={w:912,h:400,mw:547};
  function measure(){const W=table.clientWidth||1200,ww=Math.round(Math.max(640,Math.min(1040,W*.76))),inner=ww*.6-16,
    wh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
-  wide={w:ww,h:wh,mw};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=Math.max(424,wh+96)+'px';}
+  wide={w:ww,h:wh,mw};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=Math.max(424,wh+64)+'px';}
  measure();
+ /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。
+    不按简介自己的高度算：行数定了简介的高度，再拿它算行数会卡在第一次量到的那个数（牌还没翻开时只有一行）。
+    信息栏和里面每一项变高变矮（翻开、改窗口、作者和标签晚到）都重算 */
+ const px=v=>parseFloat(v)||0;
+ function fitText(text){const syn=text.querySelector('.hc-syn');if(!syn)return;const cs=getComputedStyle(text);let room=text.clientHeight-px(cs.paddingTop)-px(cs.paddingBottom)-px(getComputedStyle(syn).marginTop);
+  for(const c of text.children){if(c===syn)continue;const s=getComputedStyle(c);if(s.display!=='none')room-=c.offsetHeight+px(s.marginTop)+px(s.marginBottom);}
+  const n=String(Math.max(1,Math.floor((room+2)/28)));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);}
+ const lines=new ResizeObserver(list=>{const done=new Set();for(const e of list){const t=e.target.closest('.hc-text');if(t&&!done.has(t)){done.add(t);fitText(t);}}});
+ const watch=(box,on)=>{const t=box.querySelector('.hc-text');if(!t)return;for(const n of [t,...t.children])on?lines.observe(n):lines.unobserve(n);};
+ cleanups.push(()=>lines.disconnect());
 
  /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换）；再翻回已经填过的这张时，背景和大图回到它上次选的那张截图 */
  function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===key(w)){if(box._shots)pick(box,box._k||0);return;}
-  box.dataset.for=key(w);box.innerHTML=info(w);
+  box.dataset.for=key(w);watch(box,false);box.innerHTML=info(w);watch(box,true);
   if(book){const img=box.querySelector('.hc-shot');fetchImage(w.big||w.cover).then(src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}});o.fill?.(w,box);return;}
   o.paintStates();
   cleanFirst(w,fetchImage).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
