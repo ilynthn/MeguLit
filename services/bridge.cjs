@@ -574,7 +574,7 @@ async function dispatch(request,runtime=null) {
       return restored;
     }finally{imports.resume(root,runtime);}
   }
-  if(request.action==='history_translate'){if(!runtime)throw Error('RUNTIME_REQUIRED');return runtime.history().ensure(Number(request.id));}
+  if(request.action==='history_translate'){if(!runtime)throw Error('RUNTIME_REQUIRED');return runtime.history().ensure(Number(request.id),request.kind==='example');}
   /* E378 account + cloud sync (services/account.cjs); opens the store itself */
   if(String(request.action).startsWith('account_'))return await require('./account.cjs').handle(root,request);
   const db=store.openStore(root);

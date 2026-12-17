@@ -57,7 +57,16 @@ const js = [
  };`,
  "window.wheel=(dy)=>h.querySelector('[data-nr-stage]').dispatchEvent(new WheelEvent('wheel',{deltaY:dy,bubbles:true,cancelable:true}));",
  "window.key=(key,repeat=false)=>window.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,cancelable:true}));",
- "window.glyph=(i)=>{const word=h.querySelectorAll('p:first-of-type .nr-word')[i],r=word.getBoundingClientRect();return {x:r.x+r.width*.44,y:r.y+r.height/2};};",
+ `window.wordBoxes=para=>{
+    const node=para.firstChild,range=document.createRange(),boxes=[];
+    for(const {index,segment,isWordLike} of new Intl.Segmenter('ja',{granularity:'word'}).segment(node.data)){
+      if(!isWordLike)continue;
+      range.setStart(node,index);range.setEnd(node,index+segment.length);
+      boxes.push(range.getBoundingClientRect());
+    }
+    return boxes;
+  };
+  window.glyph=i=>{const r=wordBoxes(h.querySelector('.nr-body p'))[i];return {x:r.x+r.width*.44,y:r.y+r.height/2};};`,
  /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住请求：英文按整词、汉字按连续汉字算一个词 */
  `const {useLookupHost}=await import('/lookup-host.js');
   let openLookup=null;const closedFns=new Set();window.lookups=[];
@@ -111,6 +120,26 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const url = 'http://127.0.0.1:' + server.address().port + '/';
   await openReaderFixture(browser, url, '/test.mjs');
   phase('Text reader fixture ready');
+  const longChapter = await browser.evaluate(`(async () => {
+    const segment = Intl.Segmenter.prototype.segment;
+    let segmented = 0;
+    Intl.Segmenter.prototype.segment = function (text) {
+      if (text.includes('A short sentence')) segmented++;
+      return segment.call(this, text);
+    };
+    try {
+      await mount('slide');
+      const body = document.querySelector('.nr-body');
+      const first = body.querySelector('p');
+      const before = first.getBoundingClientRect().left;
+      wheel(100);
+      return { first: first.textContent.startsWith('CH0 Paragraph 0'), turned: first.getBoundingClientRect().left < before,
+        paragraphs: body.querySelectorAll('p').length, elements: body.childElementCount + body.querySelectorAll('p *').length, segmented };
+    } finally { Intl.Segmenter.prototype.segment = segment; }
+  })()`);
+  assert.ok(longChapter.first && longChapter.turned && longChapter.paragraphs === 50, '长章能打开并翻到下一页');
+  assert.ok(longChapter.elements <= 2 * longChapter.paragraphs && longChapter.segmented === 0,
+    '开书和翻页无需逐词分段或为每个词排版节点 ' + JSON.stringify(longChapter));
   const requestedBeforeIdle = await browser.evaluate(`(async () => {
     const idle = window.requestIdleCallback;
     window.requestIdleCallback = () => 0;
@@ -175,6 +204,17 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const first=await browser.evaluate('glyph(1)');
   const last=await browser.evaluate('glyph(4)');
   const mouse=(type,point,button='none',buttons=0)=>browser.send('Input.dispatchMouseEvent',{type,...point,button,buttons,clickCount:1});
+  await mouse('mouseMoved',first);
+  await waitForReader(browser, "document.querySelector('.nr-word-hover')?.getBoundingClientRect().width > 0");
+  assert.equal(await browser.evaluate(`document.querySelector('.nr-word-hover').getBoundingClientRect().width`),
+    await browser.evaluate(`wordBoxes(document.querySelector('.nr-body p'))[1].width`), '悬停线覆盖命中的整个词');
+  assert.equal(await browser.evaluate(`(() => {
+    wheel(100);
+    const cleared = !document.querySelector('.nr-hover-layer .nr-word');
+    wheel(-100);
+    return cleared;
+  })()`), true, '翻页不在新页上残留旧词的悬停线');
+  await waitForReader(browser, 'turnState().active === 0');
   await mouse('mousePressed',first,'left',1);
   await mouse('mouseReleased',first,'left');
   await waitForReader(browser, "panelTitle() === 'Paragraph'");
@@ -290,14 +330,16 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await waitForReader(browser, `!document.querySelector('.nr-panel').dataset.glassMoving`);
     await captureGlass('reader-glass-panel');
   }
-  const glassClip = await browser.evaluate(`(() => {
+  const { glassClip, exitLens } = await browser.evaluate(`(() => {
     const pattern = document.createElement('div');
     pattern.id = 'glass-optics-pattern';
     pattern.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;' +
       'background:repeating-linear-gradient(90deg,#d92931 0 20px,#214ad9 20px 40px)';
     document.querySelector('.novel-reader').prepend(pattern);
-    const {left,top,width,height} = document.querySelector('.nr-exit-trigger').getBoundingClientRect();
-    return {x:Math.floor(left),y:Math.floor(top),width,height,scale:1};
+    const exit = document.querySelector('.nr-exit-trigger');
+    const {left,top,width,height} = exit.getBoundingClientRect();
+    return {glassClip:{x:Math.floor(left),y:Math.floor(top),width,height,scale:1},
+      exitLens:exit.style.getPropertyValue('--nr-glass-refraction')};
   })()`);
   try {
     const sample = () => browser.send('Page.captureScreenshot',{format:'png',clip:glassClip});
@@ -318,15 +360,20 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await browser.evaluate('document.querySelector(".nr-exit-trigger").style.setProperty("--nr-glass-refraction", " ")');
     assert.notEqual((await sample()).data, refracted.data, 'the SVG changes the rendered backdrop pixels');
   } finally {
+    // 只撤销像素对照用的覆盖，保留阅读器给退出按钮绑定的滤镜。
     await browser.evaluate(`document.querySelector('#glass-optics-pattern').remove();
-      document.querySelector('.nr-exit-trigger').style.removeProperty('--nr-glass-refraction'); true;`);
+      document.querySelector('.nr-exit-trigger').style.setProperty('--nr-glass-refraction', ${JSON.stringify(exitLens)}); true;`);
   }
+  assert(await browser.evaluate(readyGlass), '像素对照结束后各控件仍使用原有折射效果');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  // CSS 媒体查询会先变，等 matchMedia 的 change 回调真正卸下滤镜再切回。
+  await waitForReader(browser, `document.querySelector('.nr-reader-ui:not([data-reader-glass])') &&
+    !document.querySelector('.nr-glass-optics')`);
   assert.deepEqual(await browser.evaluate(panelGlass), ['none','none','none','none'],
     'turning off Windows-style animations restores the original surfaces while the drawer is open');
   await captureGlass('reader-glass-original');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  await waitForReader(browser, `${panelGlass}[2].includes('blur(')`);
+  await waitForReader(browser, readyGlass);
   assert.match((await browser.evaluate(panelGlass))[2], /blur/);
   const sizeState = `(() => {
     const slider = document.querySelector('[data-reader-size]');
@@ -483,6 +530,22 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('wheel(100);wheel(100)');
   assert.equal(await browser.evaluate('turnState().x'),pageAfter,'the same inputs returned to the same page after loading the image');
 
+  await browser.evaluate(`mount('scroll', false, {api: async action => {
+    if (action === 'novel_detail') return {book:{languages:'en',chapterCount:1}};
+    if (action === 'novel_chapter') return {idx:0,paragraphs:['A quiet library.'],images:[{after:1,file:'late.png'}]};
+    if (action === 'novel_image') return new Promise(resolve => {
+      window.finishPicture = () => resolve({mime:'image/png',data:document.createElement('canvas').toDataURL().split(',')[1]});
+    });
+    if (action === 'novel_bookmarks') return [];
+    return {};
+  }})`);
+  await waitForReader(browser, 'Boolean(window.finishPicture)');
+  await mouse('mouseMoved',await browser.evaluate('glyph(1)'));
+  await waitForReader(browser, "Boolean(document.querySelector('.nr-word-hover'))");
+  await browser.evaluate('finishPicture()');
+  await waitForReader(browser, 'Boolean(picture())');
+  const stalePictureHover = await browser.evaluate("Boolean(document.querySelector('.nr-hover-layer .nr-word'))");
+
   await browser.evaluate('(async()=>{await mount("fade","adjacent");return true})()');
   await waitForReader(browser, 'adjacentRequests().length >= 2');
   assert.deepEqual(await browser.evaluate('adjacentRequests()'),['first.png','second.png'],
@@ -541,8 +604,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const sourceLayout = `(()=>{
     const paragraph=document.querySelector('.nr-body p');
     const box=paragraph.getBoundingClientRect();
-    return {indent:getComputedStyle(paragraph).textIndent,wordBoxes:[...paragraph.querySelectorAll('.nr-word')].map(word=>{
-      const rect=word.getBoundingClientRect();
+    return {indent:getComputedStyle(paragraph).textIndent,wordBoxes:wordBoxes(paragraph).map(rect=>{
       return [rect.x-box.x,rect.y-box.y,rect.width,rect.height];
     })};
   })()`;
@@ -607,8 +669,12 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const beforePage = await browser.evaluate('turnState().x');
   await waitForReader(browser, 'Boolean(window.releaseTranslation)');
   assert(await browser.evaluate('Boolean(window.releaseTranslation)'), 'machine translation is still pending while the original is readable');
+  await mouse('mouseMoved',await browser.evaluate('glyph(1)'));
+  await waitForReader(browser, "Boolean(document.querySelector('.nr-word-hover'))");
   await browser.evaluate('releaseTranslation()');
   await waitForReader(browser, `${pairs}[0]?.[1]`);
+  assert.deepEqual({picture:stalePictureHover,translation:await browser.evaluate("Boolean(document.querySelector('.nr-hover-layer .nr-word'))")},
+    {picture:false,translation:false}, '迟到的插图和译文不保留旧位置的悬停线');
   assert((await browser.evaluate(pairs))[0][1].length > 300, 'the delayed long translation is displayed');
   assert.deepEqual(await browser.evaluate(paragraphPositions), beforeTranslation, 'late translation does not move the source text or change its wrapping');
   assert.equal(await browser.evaluate('turnState().x'), beforePage);
@@ -818,8 +884,10 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
   })()`);
   await dragSentence(firstRubyGlyph, await browser.evaluate(`(()=>{
-    const word=document.querySelector('.nr-body p .nr-word:last-child');
-    const rect=word.getBoundingClientRect();
+    const node=document.querySelector('.nr-body p').lastChild;
+    const range=document.createRange();
+    range.setStart(node,node.data.indexOf('行'));range.setEnd(node,node.data.indexOf('行')+1);
+    const rect=range.getBoundingClientRect();
     return {x:Math.floor(rect.left+rect.width/2),y:Math.floor(rect.top+rect.height/2)};
   })()`));
   await waitForReader(browser, "openLookup()?.kind === 'range'");
@@ -834,6 +902,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const rect = range.getBoundingClientRect();
     return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
   })()`);
+  await mouse('mouseMoved',rubyWord);
+  await waitForReader(browser, "document.querySelector('.nr-word-hover')");
+  assert.equal(await browser.evaluate(`document.querySelector('.nr-word-hover').getBoundingClientRect().width`),
+    await browser.evaluate(`(() => {
+      const range=document.createRange();
+      range.selectNodeContents(document.querySelector('.nr-body ruby').firstChild);
+      return range.getBoundingClientRect().width;
+    })()`), '跨词注音按整组正文画线，不包含隐藏的括号读音');
   await mouse('mousePressed',rubyWord,'left',1);
   await mouse('mouseReleased',rubyWord,'left');
   await waitForReader(browser, "openLookup()?.kind === 'word'");
@@ -863,15 +939,21 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('JSON.parse(localStorage.getItem("megulit-novel-reader")).ruby'), 'on');
   assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText'), '図書館（ここ）へ行く。',
     '有原书注音的中文版本保留正文，滤掉已标记的假名读音');
-  const plainReading = `(() => {
+  const plainReading = `(async () => {
     const text = document.querySelector('.nr-body p');
-    const first = text.getBoundingClientRect();
+    const range = document.createRange();
+    range.setStart(text.firstChild, 0);
+    range.setEnd(text.firstChild, 1);
+    const first = range.getBoundingClientRect();
     const gesture = { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 22,
       button: 0, clientX: first.left + first.width / 2, clientY: first.top + first.height / 2 };
+    text.dispatchEvent(new PointerEvent('pointermove', gesture));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const hover = document.querySelectorAll('.nr-hover-layer .nr-word').length;
     const nativeSelection = text.dispatchEvent(new PointerEvent('pointerdown', gesture));
     text.dispatchEvent(new PointerEvent('pointerup', gesture));
     text.dispatchEvent(new PointerEvent('click', { ...gesture, pointerType: 'touch' }));
-    return [nativeSelection, text.querySelectorAll('.nr-word').length, window.openLookup()?1:0, studyCalls];
+    return [nativeSelection, hover, window.openLookup()?1:0, studyCalls];
   })()`;
   await browser.evaluate('key("Escape")');
   assert.deepEqual(await browser.evaluate(plainReading), [true, 0, 0, []],

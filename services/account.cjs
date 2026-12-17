@@ -17,6 +17,8 @@
    the next sync. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 
+const {modelTranslation}=require('../core/translation-format.cjs');
+const syncedTranslation=value=>modelTranslation(String(value||''));
 const KINDS=['words','sentences','reading','settings','progress','study'];
 const NOVEL_READING='novel-reading';
 const SYNC_KINDS=[...KINDS,NOVEL_READING];
@@ -130,7 +132,8 @@ function relinkGames(db){
  return linked;
 }
 const parse=text=>{try{const v=JSON.parse(text||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
-const wordKey=(spelling,reading)=>String(spelling)+'\t'+String(reading);
+const wordKey=(spelling,reading)=>String(spelling||reading)+'\t'+String(reading);
+const legacyWordKey=(kind,key)=>kind==='words'&&/^ *\t.+/.test(key);
 function fitExamples(data,cap){while(data.examples.length&&bytes(data)>cap)data.examples.pop();if(bytes(data)>cap)delete data.entry;return data;}
 const exampleKey=(text,game)=>JSON.stringify([text,cleanTitle(game).toLowerCase()]);
 function unionExamples(a=[],b=[]){const seen=new Map();for(const e of [...a,...b])if(e&&typeof e.text==='string'){const key=exampleKey(e.text,e.game);if(!seen.has(key))seen.set(key,e);}return [...seen.values()].sort((x,y)=>(y.created_at||0)-(x.created_at||0)).slice(0,20);}
@@ -193,7 +196,7 @@ const kinds={
    }
    for(const w of db.prepare('SELECT id,spelling,reading,definitions,status,created_at,original FROM vocabulary ORDER BY id').all()){
     const key=wordKey(w.spelling,w.reading),old=out.get(key),entry=parse(w.original).entry;
-    const data=old||{entryId:w.id,spelling:w.spelling,reading:w.reading,definitions:w.definitions,status:w.status,created_at:w.created_at,examples:[]};
+    const data=old||{entryId:w.id,spelling:w.spelling||w.reading,reading:w.reading,definitions:w.definitions,status:w.status,created_at:w.created_at,examples:[]};
     if(old){data.status=Math.max(old.status,w.status);data.created_at=Math.min(old.created_at,w.created_at);}
     else if(entry&&typeof entry==='object'&&bytes(entry)<12000)data.entry=entry;
     data.examples=unionExamples(data.examples,examples.get(w.id));
@@ -203,7 +206,12 @@ const kinds={
   },
   merge(local,remote,localWins){const base=localWins?local:remote;return fitExamples({...base,examples:unionExamples(base.examples,localWins?remote.examples:local.examples)},RECORD_CAP.words);},
   apply(db,key,record,root,ctx){
-   const [spelling,reading]=key.split('\t'),rows=db.prepare('SELECT * FROM vocabulary WHERE spelling=? AND reading=?').all(spelling??'',reading??'');
+   const [written='',reading='']=key.split('\t');
+   /* A tombstone for the obsolete blank key must never delete the canonical word. */
+   const legacy=!written.trim()&&!!reading;
+   if(legacy&&record.deleted)return;
+   const spelling=legacy?reading:written;
+   const rows=db.prepare('SELECT * FROM vocabulary WHERE spelling=? AND reading=?').all(spelling,reading);
    if(record.deleted){
     for(const word of rows){const examples=db.prepare('SELECT * FROM examples WHERE word_id=?').all(word.id);
      db.prepare('INSERT INTO word_trash(word_id,deleted_at,snapshot) VALUES (?,?,?)').run(word.id,Math.floor(ctx.now()/1000),JSON.stringify({word,examples}));
@@ -215,11 +223,12 @@ const kinds={
    if(id==null){
     const free=Number.isSafeInteger(d.entryId)&&d.entryId>0&&!db.prepare('SELECT 1 FROM vocabulary WHERE id=?').get(d.entryId);
     const original=JSON.stringify({sync:true,...(d.entry&&typeof d.entry==='object'?{entry:d.entry}:{})});
-    id=Number(db.prepare('INSERT INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,?,?,?)').run(free?d.entryId:null,String(d.spelling??spelling),String(d.reading??reading),definitions,status,Number(d.created_at)||Math.floor(ctx.now()/1000),original).lastInsertRowid);
-   }else db.prepare('UPDATE vocabulary SET definitions=?,status=? WHERE id=?').run(definitions,status,id);
+    id=Number(db.prepare('INSERT INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,?,?,?)').run(free?d.entryId:null,spelling,reading,definitions,status,Number(d.created_at)||Math.floor(ctx.now()/1000),original).lastInsertRowid);
+   }else if(legacy)db.prepare('UPDATE vocabulary SET status=max(status,?) WHERE id=?').run(status,id);
+   else db.prepare('UPDATE vocabulary SET definitions=?,status=? WHERE id=?').run(definitions,status,id);
     const games=gameByTitle(db),have=new Set(db.prepare('SELECT e.text,e.original,g.title FROM examples e LEFT JOIN games g ON g.id=e.game_id WHERE e.word_id IN ('+[id,...rows.slice(1).map(r=>r.id)].join(',')+')').all().map(e=>exampleKey(e.text,e.title||syncedTitle(e.original))));
     for(const e of Array.isArray(d.examples)?d.examples:[]){if(typeof e?.text!=='string')continue;const key=exampleKey(e.text,e.game);if(have.has(key))continue;have.add(key);
-    db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(id,games.get(String(e.game||'').toLowerCase())||null,e.text.slice(0,4000),String(e.translation||''),Number(e.start)||0,Number(e.end)||0,Number(e.created_at)||Math.floor(ctx.now()/1000),syncOriginal(e.game));}
+    db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(id,games.get(String(e.game||'').toLowerCase())||null,e.text.slice(0,4000),syncedTranslation(e.translation),Number(e.start)||0,Number(e.end)||0,Number(e.created_at)||Math.floor(ctx.now()/1000),syncOriginal(e.game));}
   }
  },
  sentences:{
@@ -236,8 +245,8 @@ const kinds={
    const d=record.data,source=d.source==='auto'?'auto':'manual',title=cleanTitle(d.game).toLowerCase();
    const gameId=gameByTitle(db).get(title)||null;
    const match=(gameId&&matches.find(row=>row.game_id===gameId))||matches.find(row=>row.game_id===null&&syncedTitle(row.original).toLowerCase()===title);
-   if(match)db.prepare('UPDATE saved_sentences SET game_id=?,translation=?,source=? WHERE id=?').run(gameId,String(d.translation||''),source,match.id);
-   else if(title||!same.some(row=>row.book_id))db.prepare('INSERT INTO saved_sentences(game_id,text,translation,created_at,original,source) VALUES(?,?,?,?,?,?)').run(gameId,String(d.text),String(d.translation||''),Number(d.created_at)||0,syncOriginal(d.game),source);
+   if(match)db.prepare('UPDATE saved_sentences SET game_id=?,translation=?,source=? WHERE id=?').run(gameId,syncedTranslation(d.translation),source,match.id);
+   else if(title||!same.some(row=>row.book_id))db.prepare('INSERT INTO saved_sentences(game_id,text,translation,created_at,original,source) VALUES(?,?,?,?,?,?)').run(gameId,String(d.text),syncedTranslation(d.translation),Number(d.created_at)||0,syncOriginal(d.game),source);
   }
  },
  reading:{
@@ -336,7 +345,13 @@ function scan(db,kind,local,now,times){
   /* a kind that knows when a record was saved (settings: savedAt) uses that, so an old local copy never beats a newer cloud one */
   const known=Number(times?.get(key)),base=Number.isFinite(known)&&known>0?Math.min(now,Math.max(EPOCH,known)):now;
   setState(db,kind,key,h,st?Math.max(base,st.updated_at+1):base,true);changed++;}}
- for(const[key,st]of state)if(st.hash!==''&&!local.has(key)){setState(db,kind,key,'',Math.max(now,st.updated_at+1),true);changed++;}
+ for(const[key,st]of state){
+  /* Old clients still address their Anki-linked word by this spelling.
+     Retire it here without sending a deletion or advancing its remote time. */
+  if(legacyWordKey(kind,key)){
+   if(st.hash||st.pending)setState(db,kind,key,'',st.updated_at,false);
+  }else if(st.hash!==''&&!local.has(key)){setState(db,kind,key,'',Math.max(now,st.updated_at+1),true);changed++;}
+ }
  return changed;
 }
 /* apply remote records (already newest-first resolved per key by the server) with last-writer-wins against local state */
@@ -344,7 +359,10 @@ function applyRemote(db,root,kind,records,ctx,{force=false}={}){
  const spec=kinds[kind],state=stateMap(db,kind),local=spec.collect(db,root,ctx),touched=new Map();let applied=0;
  db.exec('BEGIN IMMEDIATE');
  try{
-  for(const r of records){
+  /* Apply the canonical word first, then merge progress from its old spelling. */
+  const blankKey=r=>legacyWordKey(kind,r?.key);
+  const incoming=kind==='words'?[...records].sort((a,b)=>Number(blankKey(a))-Number(blankKey(b))):records;
+  for(const r of incoming){
    if(!r||typeof r.key!=='string'||!Number.isSafeInteger(r.updated_at)||spec.skip?.(r,ctx))continue;
    if(!r.deleted&&(!r.data||typeof r.data!=='object'))continue;
    const st=state.get(r.key),mine=local.get(r.key),localRecord=st?{updated_at:st.updated_at,deleted:!mine,data:mine??null}:null;
@@ -355,10 +373,22 @@ function applyRemote(db,root,kind,records,ctx,{force=false}={}){
     continue;
    }
    if(st&&!force&&st.updated_at===r.updated_at&&!st.pending)continue;
+   if(blankKey(r)&&!r.deleted){
+    const reading=r.key.split('\t')[1],canonical=wordKey(reading,reading);
+    const saved=touched.get(canonical)||state.get(canonical);
+    /* Retire the old key without resurrecting a newer deletion. Queue the
+       merged value even when both keys arrived in this pull. */
+    const time=Math.max(ctx.now(),r.updated_at+1,(saved?.updated_at||0)+1);
+    touched.set(r.key,{updated_at:r.updated_at,pending:false});
+    if((saved?.deleted||saved?.hash==='')&&saved.updated_at>=r.updated_at)continue;
+    spec.apply(db,r.key,r,root,ctx);applied++;
+    touched.set(canonical,{updated_at:time,pending:true});
+    continue;
+   }
    const data=!r.deleted&&spec.merge&&mine?spec.merge(mine,r.data,false):r.data;
    spec.apply(db,r.key,{key:r.key,updated_at:r.updated_at,deleted:!!r.deleted,data},root,ctx);applied++;
    const extra=!r.deleted&&spec.merge&&mine&&hashData(data)!==hashData(r.data);
-   touched.set(r.key,{updated_at:extra?Math.max(ctx.now(),r.updated_at+1):r.updated_at,pending:extra});
+   touched.set(r.key,{updated_at:extra?Math.max(ctx.now(),r.updated_at+1):r.updated_at,pending:extra,deleted:r.deleted});
   }
   if(touched.size){const after=spec.collect(db,root,ctx);for(const[key,t]of touched)setState(db,kind,key,hashData(after.get(key)),t.updated_at,t.pending);}
   db.exec('COMMIT');
@@ -509,12 +539,24 @@ class Account{
     try{
     const s=summary[kind];
     let cursor=Number(this.profile().cursors?.[kind])||0;
-    for(let page=0;page<200;page++){
+    /* A legacy spelling and its canonical key can arrive on different pages.
+       Compare all word timestamps before assigning a local merge time or
+       committing the cursor. Other streams remain incremental. */
+    const words=kind==='words'?new Map():null,maxPages=200;
+    for(let page=0;page<maxPages;page++){
      const data=await this.call('GET',`/api/sync/${kind}?since=${cursor}`);
      if(data?.ok!==true||data.kind!==kind||!Array.isArray(data.records)||!Number.isSafeInteger(data.cursor)||data.cursor<cursor||
         typeof data.more!=='boolean'||(data.more&&data.cursor===cursor))throw Error('SYNC_RESPONSE_INVALID');
-     s.pulled+=applyRemote(db,this.root,kind,data.records||[],ctx);
-     cursor=Number(data.cursor)||cursor;this.saveProfile({cursors:{...this.profile().cursors,[kind]:cursor}});
+     cursor=data.cursor;
+     if(words){
+      for(const r of data.records)if(r&&typeof r.key==='string')words.set(r.key,newerRecord(words.get(r.key),r));
+      if(data.more){
+       if(page+1===maxPages)throw Error('SYNC_RESPONSE_INVALID');
+       continue;
+      }
+     }
+     s.pulled+=applyRemote(db,this.root,kind,words?words.values():data.records,ctx);
+     this.saveProfile({cursors:{...this.profile().cursors,[kind]:cursor}});
      if(!data.more)break;
     }
     const sendable=pendingRecords(db,this.root,kind,ctx).filter(record=>{
