@@ -223,15 +223,20 @@ test('script inference: an ending counts as read when one of its closing lines w
 });
 
 /* #2519 review: the library's kept counts follow the save (a new unlock shows on the card without opening the game page) */
-test('library progress: the kept counts are read again once the save changes',async()=>{
+/* the library card asks the disk nothing on the request; the saves are checked after it, at most every so often per game (shortened
+   here), and the card then shows the new count */
+test('library progress: the kept counts are read again once the save changes, checked after the request',async t=>{
  const dir=siglusGame(),root=tmp(),game={id:'g-siglus',title:'fixture',executable:path.join(dir,'SiglusEngine.exe'),original:null};
  const cgSource=story.SOURCES.find(s=>s.id==='game-cg');
  assert.equal((await cgSource.track(root,game,'zh')).done,2);
  assert.deepEqual(cgSource.summary(root,game),{done:2,total:4});
+ let calls=0;for(const name of ['statSync','existsSync','readFileSync']){const real=fs[name];t.mock.method(fs,name,function(...a){calls++;return real.apply(this,a);});}
+ cgSource.summary(root,game);cgSource.summary(root,game);assert.equal(calls,0,'the request itself reads nothing');t.mock.restoreAll();
  const save=path.join(dir,'savedata','global.sav');siglusGlobal(dir,[1,1,0,0,0,1,0,0]);   /* EV01B unlocked too */
  const later=new Date(Date.now()+60000);fs.utimesSync(save,later,later);
- let now=null;for(let i=0;i<100&&now?.done!==3;i++){now=cgSource.summary(root,game);if(now?.done!==3)await new Promise(r=>setTimeout(r,100));}
- assert.deepEqual(now,{done:3,total:4},'the card shows the new unlock');
+ story._internal.checkEvery(0);
+ try{let now=null;for(let i=0;i<100&&now?.done!==3;i++){now=cgSource.summary(root,game);if(now?.done!==3)await new Promise(r=>setTimeout(r,100));}
+  assert.deepEqual(now,{done:3,total:4},'the card shows the new unlock');}finally{story._internal.checkEvery(10*6e4);}
 });
 
 /* #2519 review: an ending not reached keeps its name in the data; the page folds it until the reader asks */
