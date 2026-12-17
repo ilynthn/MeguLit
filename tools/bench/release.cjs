@@ -18,9 +18,9 @@ const repo = path.resolve(__dirname, '../..');
 function options(args) {
   const {values:v} = parseArgs({args, options:{build:{type:'string'}, json:{type:'string'},
     scenario:{type:'string', default:'routes'}, count:{type:'string'}}});
-  const count = Number(v.count ?? {routes:18, lines:3000, menu:80}[v.scenario]);
-  if (!['routes','lines','menu'].includes(v.scenario) || !Number.isSafeInteger(count) || count < 1 ||
-      !v.build || !v.json) throw Error('Usage: node tools/bench/release.cjs --build <test build> --scenario routes|lines|menu --json <output> [--count N]');
+  const count = Number(v.count ?? {routes:18, lines:1000, skip:3000, menu:80}[v.scenario]);
+  if (!['routes','lines','skip','menu'].includes(v.scenario) || !Number.isSafeInteger(count) || count < 1 ||
+      !v.build || !v.json) throw Error('Usage: node tools/bench/release.cjs --build <test build> --scenario routes|lines|skip|menu --json <output> [--count N]');
   return {build:path.resolve(v.build), json:path.resolve(v.json), scenario:v.scenario, count};
 }
 
@@ -146,7 +146,7 @@ async function measure({scenario, count, json}, root) {
     previous = counters.sample(app.pid);
     await wait(5000);
     await sample(page,'idle');
-    if (scenario !== 'routes') await evaluate(reader,scenarios.bindReplay);
+    if (scenario !== 'routes') await evaluate(reader,scenarios.bindReplay,scenario);
     const every = Math.ceil(count/6);
     const until = start+105000;
     while (report.completed<count && performance.now()<until) {
@@ -156,7 +156,7 @@ async function measure({scenario, count, json}, root) {
           (timings[route] ??= []).push(await evaluate(main,scenarios.firstScreen,route));
         }
         report.completed++;
-      } else if (scenario === 'lines') {
+      } else if (scenario === 'lines' || scenario === 'skip') {
         const n = Math.min(100, count-offset, every-offset%every);
         const times = await evaluate(reader,scenarios.replay,n,offset,Math.min(9000,until-performance.now()));
         (timings.text ??= []).push(...times);

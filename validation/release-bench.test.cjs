@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {tree,summarize} = require('../tools/bench/process-tree.cjs');
 const {options,stats} = require('../tools/bench/release.cjs');
-const {firstScreen} = require('../tools/bench/release-scenarios.cjs');
+const {firstScreen,replay,bindReplay} = require('../tools/bench/release-scenarios.cjs');
 
 test('发布基准只合计本副本及后代，不计同名窗口和复用 PID 的旧子进程', () => {
   const row = (pid,parent,birth,cpu) => ({pid,parent,birth,cpu,ws:2**20,priv:2**19,handles:3});
@@ -22,7 +22,8 @@ test('发布基准只合计本副本及后代，不计同名窗口和复用 PID 
 
 test('发布基准拒绝未知场景和空采样，保留首个时长及分位数', () => {
   const args = ['--build','fixture','--json','out.json','--scenario','lines'];
-  assert.equal(options(args).count,3000);
+  assert.equal(options(args).count,1000);
+  assert.equal(options([...args.slice(0,-1),'skip']).count,3000);
   assert.throws(() => options([...args,'--count=-1']),/Usage/);
   assert.throws(() => options(['--scenario','invalid','--build','fixture','--json','out.json']),/Usage/);
   assert.throws(() => stats([]),/Invalid/);
@@ -48,4 +49,57 @@ test('详情首屏只计所选作品连续两帧显示的内容，忽略重绘�
   });
   assert.equal(selected,'next');
   assert.equal(result,80);
+});
+
+test('阅读层首字必须从当前序号实际显现并经过绘制，默认逐字显示不能提前记时', async () => {
+  const vm = require('node:vm');
+  const {createReveal} = require('../web/reader/modules/typewriter.js');
+  let frame = 0, tick, shown = 0;
+  const glyph = {
+    textContent:'窓',
+    classList:{contains:name => name === 'megulit-typewriter-pending' && !shown},
+    checkVisibility:() => frame >= 4
+  };
+  const sentence = {dataset:{}, querySelector:() => glyph};
+  const now = () => frame*16;
+  const controller = createReveal({
+    now, schedule:fn => { tick=fn; return 1; }, cancel:() => {},
+    update:count => { shown=count; sentence.dataset.megulitRevealed=String(count); }
+  });
+  const window = {__megulitChinese:{galStatus({hookSource,hookSequence}) {
+    sentence.dataset.sequence=String(hookSequence);
+    sentence.textContent=hookSource;
+    controller.start(hookSource.length);
+  }}};
+  const result = await vm.runInNewContext('('+replay+')(1,0,1000)',{
+    window, document:{querySelector:() => sentence}, performance:{now},
+    requestAnimationFrame(cb){ ++frame; tick?.(); cb(); }
+  });
+  // At 16 ms the whole string is in the DOM but no character has been revealed.
+  // At 32 ms a glyph is ready but transparent. It can first be painted at 48 ms.
+  assert.equal(result[0],64);
+});
+
+test('只有无游戏换句回放模拟区域确认，Ctrl 快翻走真实按键消息', () => {
+  const vm = require('node:vm');
+  for (const scenario of ['lines','skip','menu']) {
+    const frames=[], sent=[], replies=[];
+    const window = {
+      __megulitMode:{set() {}},
+      __megulitChinese:{galLayout(){},galStatus:event => replies.push(event)},
+      __megulitTranslateRequest:raw => { sent.push(JSON.parse(raw)); return 'forwarded'; }
+    };
+    vm.runInNewContext('('+bindReplay+')(scenario)', {
+      scenario, window, document:{body:{classList:{add(){}}}},
+      requestAnimationFrame:fn => frames.push(fn)
+    });
+    assert.equal(replies.some(e => e.type==='readerInput' && e.skipHeld===true),scenario==='skip');
+    for (const message of [{type:'galHitRegions'}, {type:'other',seq:1}, {type:'galHitRegions',seq:7}]) {
+      assert.equal(window.__megulitTranslateRequest(JSON.stringify(message)), 'forwarded');
+    }
+    assert.equal(sent.length,3);
+    assert.equal(replies.filter(e => e.type==='regionShown').length,0);
+    for (const draw of frames) draw();
+    assert.deepEqual(replies.filter(e => e.type==='regionShown').map(e => e.seq),scenario==='menu'?[]:[7]);
+  }
 });

@@ -33,12 +33,26 @@ async function firstScreen(route) {
   return performance.now() - start;
 }
 
-function bindReplay() {
+function bindReplay(scenario) {
   const b = window.__megulitChinese;
+  // A replay has no game HWND. Model the bridge's regionShown notification for
+  // numbered hit-region reports only, after the next frame. Keep the real IPC.
+  if (scenario === 'lines' || scenario === 'skip') {
+    const forward = window.__megulitTranslateRequest;
+    window.__megulitTranslateRequest = raw => {
+      const result = forward(raw);
+      const message = JSON.parse(raw);
+      if (message.type === 'galHitRegions' && Number.isSafeInteger(message.seq) && message.seq > 0) {
+        requestAnimationFrame(() => b.galStatus({type:'regionShown', seq:message.seq}));
+      }
+      return result;
+    };
+  }
   window.__megulitMode.set('translation');
   b.galLayout({clientX:0, clientY:0, clientWidth:1600, clientHeight:900, readerX:200,
     readerY:640, readerWidth:1100, readerHeight:200, workBottom:900});
   b.galStatus({bound:true, hookActive:true, dialogVisible:true, interfaceMode:'translation'});
+  if (scenario === 'skip') b.galStatus({type:'readerInput',skipHeld:true});
   document.body.classList.add('megulit-gal-bound');
 }
 
@@ -46,19 +60,29 @@ function bindReplay() {
 async function replay(count, offset, budget) {
   const lines = ['窓の外では桜の花が咲いている。', '今日は学校へ行きます。', '彼女は笑って空を見上げた。'];
   const times = [], start = performance.now();
+  // Start inside a frame. An instant Ctrl reveal can then be verified on the next one.
+  await new Promise(requestAnimationFrame);
   for (let i = offset; i < offset + count && performance.now() - start < budget; i++) {
     const text = lines[i % lines.length] + '　' + (i + 1), seq = i + 1000;
     const t = performance.now();
     window.__megulitChinese.galStatus({hookSourceOrigin:'live', hookSource:text, hookSequence:seq});
+    let previous;
     for (;;) {
-      await new Promise(requestAnimationFrame);
       const elapsed = performance.now() - t;
       const el = document.querySelector('.megulit-hook-reader .sentence-text');
-      if (el?.dataset.sequence === String(seq) && el.textContent.includes(text.slice(0, 1))) {
+      // hook-reader inserts even the pending characters synchronously. Wait for the
+      // same visible glyph across a frame boundary so the compositor can present it.
+      const glyph = el?.dataset.sequence === String(seq) && el.querySelector('.char-token');
+      const visible = glyph && glyph.textContent === text[0] &&
+        !glyph.classList.contains('megulit-typewriter-pending') &&
+        glyph.checkVisibility({opacityProperty:true, visibilityProperty:true});
+      if (visible && previous === glyph) {
         times.push(elapsed);
         break;
       }
+      previous = visible ? glyph : null;
       if (elapsed > 5000) throw Error('No reader text at sequence ' + seq);
+      await new Promise(requestAnimationFrame);
     }
   }
   return times;
