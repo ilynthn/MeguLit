@@ -429,7 +429,13 @@ test('the top bar 教程 opens the tutorial center; 进游戏后带我走一遍 
  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-tour-main-'));fs.mkdirSync(path.join(root,'data'),{recursive:true});
  const uiFile=path.join(root,'data','ui-state.json');fs.writeFileSync(uiFile,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x'})}));
  let service,web,cdp;
- try{service=startService(root);web=await startWeb(service);cdp=await startEdge(path.join(root,'edge'));
+ /* 2026-12-18 (CI of #2562, #2533): the page sends 'asked' without waiting for it, and a busy service answered after the file was read
+    (ENOENT). The file is read once the service has answered that save: it writes the file before it answers. */
+ let askedSaved;const askedAnswer=new Promise(resolve=>askedSaved=resolve);
+ try{service=startService(root);
+  const call=service.call;service.call=(request,...rest)=>{const answer=call(request,...rest);
+   if(request?.action==='tutorial_save'&&request.change?.op==='asked'&&request.change.id==='novel')answer.then(askedSaved,askedSaved);return answer;};
+  web=await startWeb(service);cdp=await startEdge(path.join(root,'edge'));
   await openAppPage(cdp, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   let ok=false;for(let i=0;i<120&&!ok;i++){await sleep(250);ok=await cdp.evaluate('!!document.querySelector("[data-top-guide]")').catch(()=>false);}
   assert.ok(ok,'main window with its top bar');await sleep(1500);
@@ -461,6 +467,7 @@ test('the top bar 教程 opens the tutorial center; 进游戏后带我走一遍 
   await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
   await cdp.evaluate(`window.__megulitGo('novel','')`);await sleep(1600);
   assert.equal(await ask(),'','the second visit says nothing');
+  await askedAnswer;
   const progress=JSON.parse(fs.readFileSync(path.join(root,'data','tutorial-progress.json'),'utf8'));
   assert.equal(progress.asked.novel,1,'and that it asked is kept by the service, not in the page');
  }finally{await cdp?.stop();web?.close();await service?.stop();await sleep(400);try{fs.rmSync(root,{recursive:true,force:true});}catch{}}
