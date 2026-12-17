@@ -227,9 +227,10 @@ function memoriesImage(db,root,gameId,name,{sourceKey}={}){
  const picture=require('./story-image.cjs').read(file);if(!allowed())throw Error('CARD_SOURCE_CHANGED');return {id:current.id,...picture};
 }
 
-/* A bounded save-only view of the existing warmer. No image is decoded on a list request. */
+/* A bounded view of the existing warmer. No image is decoded on a list request. An item is a save CG's name, or {file} for a picture the
+   runtime capture kept (services/runtime-cg.cjs sources; the 进度 tab's CG grid, services/progress-story.cjs) */
 function memoriesThumb(root,exe,name){
- const f=require('./game-cg.cjs').cachedPicture(root,exe,name);if(!f)return null;
+ const f=typeof name==='string'?require('./game-cg.cjs').cachedPicture(root,exe,name):name?.file;if(!f||!fs.existsSync(f))return null;
  const t=cachedThumbs(root,[f],THUMB).get(f);if(!t)return null;
  const size=fs.statSync(t.out).size;if(size>512*1024)throw Error('MEMORIES_IMAGE_TOO_LARGE');
  return {src:dataUrl(t.out),w:t.w,h:t.h};

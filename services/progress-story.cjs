@@ -24,13 +24,25 @@ function files(root,game){
  const exe=String(game.executable||'');
  let saved=null;try{saved=require('./save-progress.cjs').read(exe,{root});}catch{}
  let cg=null;
- if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null;
+ if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null,picture=thumbnails(root,game);
   cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
-   items:entries.filter(e=>numbered||e.done).map((e,i)=>({id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done}))};}
- else{let shown=[];try{shown=require('./runtime-cg.cjs').list(exe,{settle:false});}catch{}
-  if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true}))};}
+   items:entries.filter(e=>numbered||e.done).map((e,i)=>{const icon=e.done?picture(e):null;
+    return {id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done,...(icon?{icon}:{})};})};}
+ else{let shown=[],open=new Map();try{const runtime=require('./runtime-cg.cjs');shown=runtime.list(exe,{settle:false});if(!safeOnly(root))open=new Map(runtime.sources(exe,{settle:false}).map(s=>[s.id,s]));}catch{}
+  if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true,...(open.has('mem:'+c.crc)?{icon:'mem:'+c.crc}:{})}))};}
  let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
  return {cg,saveEndings:saved?.endings||null,readEndings:read};
+}
+/* ── CG thumbnails: the 回想 page's pipeline (services/card-wall.cjs memoriesThumb / memoriesQueue, its cache under data/cards/thumbs and
+   its background thumbnailer), never a second one. A gallery slot shows a picture only when the save CGs the card wall and 回想 offer
+   (explicit unlock marks, services/card-wall.cjs sources) include one of its images; else the pictures MeguLit's capture kept (runtime-cg),
+   which the R18 filter leaves out as the card wall does. Adult or not is 回想's rule: story.json's content rating of the picture, and
+   adult when there is none (and always for a capture); web/nsfw.js veils a picture tagged #r18 while the NSFW switch is off. ── */
+const safeOnly=root=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','native-preferences.json'),'utf8')).safe_cg===true;}catch{return false;}};
+function thumbnails(root,game){
+ let open=new Set();try{open=new Set(require('./card-wall.cjs').sources(root,game,{safe:false,settle:false}).filter(s=>s.source==='save'&&s.kind==='cg').map(s=>String(s.name).toLowerCase()));}catch{}
+ const base=n=>String(n).replace(/\\/g,'/').replace(/^.*\//,'').replace(/\.[^.]+$/,'').toLowerCase();
+ return entry=>{if(!open.size)return null;const name=[...(Array.isArray(entry.images)?entry.images:[]),entry.id].map(base).find(n=>open.has(n));return name?'save:'+name:null;};
 }
 if(!isMainThread&&workerData?.job==='progress-story'){
  let value=null;try{value=files(workerData.root,workerData.game);}catch{}
@@ -83,7 +95,9 @@ function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
   ending={done:list.filter(e=>e.done).length,total,items:list.map((e,i)=>({id:e.id,label:e.done?named(e,i):null,done:e.done,hidden:!e.done,basis:e.basis})).filter(e=>e.done||total!=null)};}
  return {cg,endings:ending};
 }
-const brief=value=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total}});
+/* the kept result: the counts the library list shows, and the thumbnail keys the last reading found unlocked (icons() serves no other) */
+const brief=value=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total},
+ icons:(value.cg?.items||[]).map(item=>item.icon).filter(Boolean)});
 async function collect(root,game){
  const [side,story]=await Promise.all([fileSide(root,game),storyEndings(game).catch(()=>null)]);
  const value=merge(side||{},story);remember(root,game,brief(value));return value;
@@ -112,7 +126,21 @@ function summaryOf(root,game,key){
 const source=(id,kind,rank,title,key)=>({id,kind,rank,title,
  summary(root,game){return summaryOf(root,game,key);},
  async track(root,game,locale){return localized((await once(root,game))[key],locale);}});
+const tag=(src,adult)=>String(src).replace(/(?:#r18)+$/g,'')+(adult?'#r18':'');
+async function icons(root,game,keys){
+ const exe=String(game.executable||''),allowed=new Set(recalled(root,game)?.icons||[]),wanted=[...new Set(keys.map(String))].filter(k=>allowed.has(k));
+ if(!exe||!wanted.length)return {icons:{},pending:0};
+ const cards=require('./card-wall.cjs');let ratings=new Map(),runtime=new Map();
+ try{const found=require('./story-data.cjs').find(game);ratings=new Map((found.data?.contentRatings||[]).map(v=>[String(v.name).toLowerCase(),v]));}catch{}
+ if(wanted.some(k=>k.startsWith('mem:'))&&!safeOnly(root)){try{runtime=new Map(require('./runtime-cg.cjs').sources(exe,{settle:false}).map(s=>[s.id,s]));}catch{}}
+ const out={},missing=[];
+ for(const key of wanted){const save=key.startsWith('save:'),item=save?key.slice(5):runtime.get(key)?{file:runtime.get(key).file}:null;if(!item)continue;
+  let t=null;try{t=cards.memoriesThumb(root,exe,item);}catch{}
+  if(t)out[key]=tag(t.src,save?ratings.get(item)?.adult??true:true);else missing.push(item);}
+ let pending=0;if(missing.length){try{pending=cards.memoriesQueue(root,exe,missing).pending||0;}catch{}}
+ return {icons:out,pending};
+}
 const SOURCES=[
  source('game-endings','endings',20,{zh:'结局',en:'Endings',ja:'エンディング'},'endings'),
- source('game-cg','cg',30,{zh:'CG',en:'CG',ja:'CG'},'cg')];
-module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings}};
+ {...source('game-cg','cg',30,{zh:'CG',en:'CG',ja:'CG'},'cg'),icons}];
+module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings,thumbnails,icons}};

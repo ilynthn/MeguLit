@@ -5,13 +5,13 @@
    a source may not know its total (then only the done count shows). Pictures come in after the list (game_progress_icons). */
 const L={
  zh:{tab:'进度',hidden:{achievements:n=>`还有 ${n} 个隐藏成就`,endings:n=>`还有 ${n} 个结局没达成`,routes:n=>`还有 ${n} 条隐藏路线`,cg:n=>`还有 ${n} 张没解锁`,other:n=>`还有 ${n} 个隐藏项目`},
-  show:'显示',hideAgain:'收起',none:'这部作品还没有可显示的进度',failed:'暂时读不到进度',
+  show:'显示',hideAgain:'收起',locked:'未解锁',none:'这部作品还没有可显示的进度',failed:'暂时读不到进度',
   allDone:{achievements:'全部解锁',other:'全部完成'},lastOn:{achievements:d=>`${d} 解锁`,other:d=>`${d} 达成`}},
  en:{tab:'Progress',hidden:{achievements:n=>`${n} hidden achievement${n===1?'':'s'} left`,endings:n=>`${n} ending${n===1?'':'s'} not reached yet`,routes:n=>`${n} hidden route${n===1?'':'s'} left`,cg:n=>`${n} CG not unlocked yet`,other:n=>`${n} hidden item${n===1?'':'s'} left`},
-  show:'Show',hideAgain:'Hide',none:'No progress to show for this game yet',failed:'Could not read the progress',
+  show:'Show',hideAgain:'Hide',locked:'Locked',none:'No progress to show for this game yet',failed:'Could not read the progress',
   allDone:{achievements:'All unlocked',other:'All done'},lastOn:{achievements:d=>`Unlocked ${d}`,other:d=>`Reached ${d}`}},
  ja:{tab:'進捗',hidden:{achievements:n=>`非公開の実績があと ${n} 個`,endings:n=>`未到達のエンディングがあと ${n} 個`,routes:n=>`非公開のルートがあと ${n} 本`,cg:n=>`未解放の CG があと ${n} 枚`,other:n=>`非公開の項目があと ${n} 個`},
-  show:'表示',hideAgain:'閉じる',none:'この作品で表示できる進捗はまだありません',failed:'進捗を読み込めませんでした',
+  show:'表示',hideAgain:'閉じる',locked:'未解放',none:'この作品で表示できる進捗はまだありません',failed:'進捗を読み込めませんでした',
   allDone:{achievements:'すべて解除',other:'すべて達成'},lastOn:{achievements:d=>`${d} に解除`,other:d=>`${d} に達成`}}};
 export const progressWords=locale=>L[locale]||L.zh;
 const byKind=(table,kind)=>table[kind]||table.other;
@@ -24,8 +24,17 @@ export const progressLine=progress=>(Array.isArray(progress)?progress:[]).find(o
 const percent=(done,total)=>total>0?Math.round(done/total*100):0;
 const day=(seconds,locale)=>new Date(seconds*1000).toLocaleDateString(globalThis.document?.documentElement.lang||({zh:'zh-CN',ja:'ja-JP',en:'en-US'})[locale]||undefined,{year:'numeric',month:'long',day:'numeric'});
 
+/* the CG track with pictures: a grid in the gallery's order, an unlocked CG as its thumbnail (its number until the picture comes, or when it
+   has none), a locked one as a card back that tells nothing. data-story-nsfw: the pictures follow the NSFW switch as on the 回想 page. */
+const LOCK='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"/></svg>';
+function cgGridHTML(track,{esc,t}){
+ const tile=item=>item.done?`<li class="gp-cg-tile is-done" title="${esc(item.name)}"><span class="gp-cg-art"${item.icon?` data-icon="${esc(item.icon)}"`:''}><span class="gp-cg-name">${esc(item.name)}</span></span></li>`
+  :`<li class="gp-cg-tile is-locked" aria-label="${esc(t.locked)}"><span class="gp-cg-back">${LOCK}</span></li>`;
+ return `<ol class="gp-cg" data-story-nsfw>${track.items.map(tile).join('')}</ol>`;
+}
 export function progressItemsHTML(track,{esc,locale,reveal=false}){
  const t=progressWords(locale),pictures=track.items.some(item=>item.icon);
+ if(track.kind==='cg'&&pictures)return cgGridHTML(track,{esc,t});
  const done=track.items.filter(item=>item.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
  const open=track.items.filter(item=>!item.done&&!item.hidden),secret=track.items.filter(item=>!item.done&&item.hidden);
  const picture=item=>pictures?`<span class="gp-icon" data-icon="${esc(item.icon||'')}" aria-hidden="true"></span>`:'';
@@ -44,11 +53,13 @@ export function progressTracksHTML(tracks,current,{esc,locale}){
    +`<span class="gp-count"><b>${track.done}</b>${known?` / ${track.total}`:''}</span><span class="gp-note">${esc(note)}</span></${tag}>`;}).join('')}</div>`;
 }
 export function mountProgress(target,{api,id,locale,esc,isCurrent=()=>true}){
- const t=progressWords(locale);let alive=true,tracks=[],current=0,reveal=false;const icons=new Map();
+ const t=progressWords(locale);let alive=true,tracks=[],current=0,reveal=false;const icons=new Map(),asked=new Map();
  const paint=()=>{const box=target.querySelector('.gp-body');if(!box)return;box.innerHTML=progressItemsHTML(tracks[current],{esc,locale,reveal});fill();};
- const fill=()=>target.querySelectorAll('.gp-icon[data-icon]').forEach(node=>{const src=icons.get(node.dataset.icon);if(src&&!node.firstChild){const img=new Image();img.alt='';img.decoding='async';img.src=src;node.append(img);}});
+ const fill=()=>target.querySelectorAll('.gp-icon[data-icon],.gp-cg-art[data-icon]').forEach(node=>{const src=icons.get(node.dataset.icon);if(src&&!node.querySelector('img')){const img=new Image();img.alt='';img.decoding='async';img.src=src;node.append(img);node.classList.add('has-picture');}});
  const loadIcons=async track=>{const keys=[...new Set(track.items.map(item=>item.icon).filter(key=>key&&!icons.has(key)))];if(!keys.length)return;
-  const r=await api('game_progress_icons',{id,source:track.source,keys}).catch(()=>null);if(!alive||!r?.icons)return;for(const [key,src] of Object.entries(r.icons))icons.set(key,src);fill();};
+  const r=await api('game_progress_icons',{id,source:track.source,keys}).catch(()=>null);if(!alive||!r?.icons)return;for(const [key,src] of Object.entries(r.icons))icons.set(key,src);fill();
+  /* thumbnails still being made in the background (the 回想 page's thumbnailer): ask again for those, a while */
+  if(r.pending>0&&(asked.get(track.source)||0)<40){asked.set(track.source,(asked.get(track.source)||0)+1);setTimeout(()=>{if(alive&&tracks[current]===track)loadIcons(track);},2500);}};
  target.innerHTML=`<div class="gp" aria-busy="true"></div>`;
  api('game_progress',{id,locale}).then(r=>{if(!alive||!isCurrent())return;tracks=Array.isArray(r?.tracks)?r.tracks:[];const root=target.querySelector('.gp');root.removeAttribute('aria-busy');
   if(!tracks.length){root.innerHTML=`<p class="gp-empty">${esc(t.none)}</p>`;return;}

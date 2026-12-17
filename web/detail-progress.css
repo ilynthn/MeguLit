@@ -31,3 +31,14 @@ button.gp-track:not(.is-current) .gp-track-name{color:var(--g-t3)}
 .gp-icon.is-secret::before{content:"?";font-size:22px;line-height:28px;color:var(--g-t3)}
 .gp-empty{margin:24px 0;font-size:14px;line-height:20px;color:var(--g-t2)}
 @media (max-width:900px){.gp-list{grid-template-columns:minmax(0,1fr)}.gp-track{grid-template-columns:max-content minmax(80px,1fr) max-content}.gp-note{display:none}}
+/* the CG grid: thumbnails in the gallery's order, 16:9 like the 回想 page; a locked CG is a card back (a faint gold face, an inner hairline frame, a lock) */
+.gp-cg{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:8px}
+.gp-cg-tile{position:relative;aspect-ratio:16/9;border-radius:4px;overflow:hidden;min-width:0}
+.gp-cg-art{position:relative;display:grid;place-items:center;width:100%;height:100%;background:var(--g-rule)}
+.gp-cg-art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.gp-cg-art .nsfw-veil{z-index:2}
+.gp-cg-name{font-size:12px;line-height:16px;color:var(--g-t2);font-variant-numeric:tabular-nums}
+.gp-cg-art.has-picture .gp-cg-name{visibility:hidden}
+.gp-cg-back{display:grid;place-items:center;width:100%;height:100%;box-sizing:border-box;border:1px solid var(--g-rule);border-radius:inherit;background:linear-gradient(135deg,color-mix(in srgb,var(--g-gold) 10%,transparent),color-mix(in srgb,var(--g-gold) 2%,transparent));box-shadow:inset 0 0 0 4px transparent,inset 0 0 0 5px var(--g-rule)}
+.gp-cg-back svg{width:16px;height:16px;fill:none;stroke:var(--g-t3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:900px){.gp-cg{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}}
