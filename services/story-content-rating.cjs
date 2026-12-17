@@ -116,6 +116,11 @@ function gameRating(root,game,{ageOf=require('./nsfw.cjs').ageOf}={}){
  let rating='unknown';try{rating=ageOf(root,vndb);}catch{}
  return rating==='adult'||rating==='all-ages'?{rating,vndb}:{rating:'unknown'};
 }
+/* whether the game's rating is in: false while its VNDB id's age verdict is still being asked (gameRating says unknown meanwhile) */
+function gameRatingSettled(root,game,{ageSettled=require('./nsfw.cjs').ageSettled}={}){
+ let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}
+ try{return ageSettled(root,o.vndbManual||o.library?.vndbId||'');}catch{return true;}
+}
 /* one picture: its own rating when story.json has one, else the game's; with neither it is adult */
 function pictureRating(classification,game={rating:'unknown'}){
  if(classification)return classification;
@@ -124,4 +129,4 @@ function pictureRating(classification,game={rating:'unknown'}){
  return {...decision([reason]),reasons:[reason]};
 }
 
-module.exports={classify,validateRatings,hasAdultMarker,gameRating,pictureRating};
+module.exports={classify,validateRatings,hasAdultMarker,gameRating,gameRatingSettled,pictureRating};

@@ -237,11 +237,13 @@ function memoriesThumb(root,exe,name){
 }
 function memoriesQueue(root,exe,names,{cacheOnly=false}={}){
  if(cacheOnly)return {status:'resource-limited',cacheOnly:true,pending:0,blocked:Math.min(24,new Set(names).size),paused:true};
- const list=[...new Set(names)].slice(0,24),failed=readFailed(root,exe),need=[];
- for(const n of list)if(!failed.has(itemKey(n))&&!memoriesThumb(root,exe,n))need.push(n);
+ /* the batch is taken after the pictures that failed before are set aside: a page with 24 such pictures at the front still gets the
+    pictures after them made (Codex #2521) */
+ const all=[...new Set(names)],failed=readFailed(root,exe),list=all.filter(n=>!failed.has(itemKey(n))).slice(0,24),need=[];
+ for(const n of list)if(!memoriesThumb(root,exe,n))need.push(n);
  // A busy worker owns its current batch. Later page requests retry after it exits.
  if(need.length&&!warmBusy(root,exe))spawnWarm(root,exe,need);
- return {pending:need.length,failed:list.filter(n=>failed.has(itemKey(n))).length,paused:!!readWarm(root,exe)?.paused};
+ return {pending:need.length,failed:all.length-all.filter(n=>!failed.has(itemKey(n))).length,paused:!!readWarm(root,exe)?.paused};
 }
 function games(db,root){
  const store=require('./store.cjs'),out=[];

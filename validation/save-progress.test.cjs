@@ -390,3 +390,58 @@ test('CG grid: a locked CG is a card back that tells nothing; the grid follows t
  assert.equal((html.match(/gp-cg-tile/g)||[]).length,2,'gallery order, one cell per slot');
  assert.ok(!html.includes('CG 2'),'a locked cell shows no name');assert.match(html,/is-locked" aria-label="未解锁"><span class="gp-cg-back">/);
 });
+
+/* Codex #2521: the thumbnailer's batch (card-wall memoriesQueue, shared with 回想) was cut to 24 before the pictures that failed before were
+   set aside, so a gallery whose first 24 pictures cannot be decoded never had the later ones made: pending 0, the page stopped asking */
+test('CG thumbnails: pictures that failed before do not hold back the ones after them',t=>{
+ const root=tmp(),exe=path.join(tmp(),'game.exe'),cards=require('../services/card-wall.cjs'),crypto=require('node:crypto');t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const items=Array.from({length:30},(_,i)=>({file:path.join(root,'pictures','ev'+String(i).padStart(2,'0')+'.png')}));
+ const key=crypto.createHash('sha1').update(path.resolve(exe).toLowerCase()).digest('hex').slice(0,16),dir=path.join(root,'data','cards');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'warm-'+key+'-failed.json'),JSON.stringify(items.slice(0,25).map(it=>'file:'+it.file)));
+ /* a thumbnailer already at work: nothing is started, the answer still counts what is waiting */
+ fs.writeFileSync(path.join(dir,'warm-'+key+'.json'),JSON.stringify({pid:process.pid,at:Date.now(),done:0,total:1}));
+ assert.deepEqual(cards.memoriesQueue(root,exe,items),{pending:5,failed:25,paused:false});
+});
+
+/* Codex #2521: KiriKiri CGs that story.json composes from PIMG layers are listed only once its recipes are installed (game-cg setRecipes).
+   The story data installs them on the main thread when its identity check passes; the progress reading runs in a new worker, which had
+   none, so those unlocked CGs got no thumbnail. The worker is now started after the story data, with its recipes, and installs them first. */
+test('CG thumbnails: the progress worker gets the story data\'s PIMG recipes and installs them before looking for pictures',async t=>{
+ const Module=require('node:module'),recipes=[{variant:'ev1ab'}];
+ const load=overrides=>{const file=path.join(__dirname,'..','services','progress-story.cjs'),m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));const normal=m.require.bind(m);m.require=id=>Object.hasOwn(overrides,id)?overrides[id]:normal(id);m._compile(fs.readFileSync(file,'utf8'),file);return m.exports;};
+ const root=tmp(),dir=tmp(),game={id:'g-pimg',title:'fixture',executable:path.join(dir,'game.exe'),original:null};fs.writeFileSync(game.executable,'');
+ t.after(()=>{fs.rmSync(root,{recursive:true,force:true});fs.rmSync(dir,{recursive:true,force:true});});
+ /* the main thread: the story data is still being checked at first; the worker starts once it is ready, with the recipes it installed */
+ let asked=0,installed=[];const started=[];
+ class FakeWorker extends require('node:events'){constructor(file,options){super();started.push({data:options.workerData,installed:[...installed]});queueMicrotask(()=>this.emit('message',null));}terminate(){}}
+ const main=load({'node:worker_threads':{Worker:FakeWorker,isMainThread:true,parentPort:null,workerData:null},
+  './story-data.cjs':{find:()=>{if(++asked<3)return {status:'preparing'};installed=recipes;return {status:'ready',data:{endings:[]}};}},
+  './game-cg.cjs':{_recipes:()=>installed,storyProgress:()=>({state:'unknown',flags:new Map()})}});
+ await main._internal.collect(root,game);
+ assert.equal(started.length,1);assert.deepEqual(started[0].installed,recipes,'the worker starts after the story data installed its recipes');assert.deepEqual(started[0].data.recipes,recipes);
+ /* the worker: the recipes are installed before the gallery's pictures are looked for */
+ let set=null,posted;
+ load({'node:worker_threads':{Worker:FakeWorker,isMainThread:false,parentPort:{postMessage:v=>{posted=v;}},workerData:{job:'progress-story',root,game,recipes}},
+  './game-cg.cjs':{setRecipes:(exe,rows)=>{set={exe,rows};}},
+  './save-progress.cjs':{read:()=>({cg:{entries:[{id:'ev1ab',images:['ev1ab'],done:true}],total:1,scenes:true}}),stampOf:()=>''},
+  './card-wall.cjs':{sources:()=>set?.rows===recipes?[{source:'save',kind:'cg',name:'ev1ab'}]:[]},
+  './script-endings.cjs':{read:()=>null}});
+ assert.deepEqual(set,{exe:game.executable,rows:recipes});
+ assert.equal(posted.cg.items[0].icon,'save:ev1ab','the composed CG gets its thumbnail key');
+});
+
+/* Codex #2521: while the game's age rating is still being asked, its pictures are tagged #r18 for now; the answer says so (checking), and
+   the page asks again for all of them (web/detail-progress.js) */
+test('CG thumbnails: the answer says when the game\'s age rating is not in yet',async t=>{
+ const root=tmp(),dir=tmp();t.after(()=>{fs.rmSync(root,{recursive:true,force:true});fs.rmSync(dir,{recursive:true,force:true});});
+ const cards=require('../services/card-wall.cjs'),{memoriesThumb,memoriesQueue}=cards;
+ cards.memoriesThumb=()=>({src:'data:image/jpeg;base64,AAAA',w:480,h:270});cards.memoriesQueue=()=>({pending:0});
+ const game={id:'g-age-wait',title:'fixture',executable:path.join(dir,'game.exe'),original:JSON.stringify({library:{vndbId:'v77'}})};fs.writeFileSync(game.executable,'');
+ const file=story._internal.cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({cg:{done:1,total:1},endings:null,saves:[],stamp:'',icons:['save:ev01a']}));
+ try{
+  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});fs.writeFileSync(path.join(root,'data','config','cover-ratings.json'),JSON.stringify({vn:{},failedAt:Date.now()}));
+  assert.deepEqual(await story._internal.icons(root,game,['save:ev01a']),{icons:{'save:ev01a':'data:image/jpeg;base64,AAAA#r18'},pending:0,checking:true});
+  fs.writeFileSync(path.join(root,'data','config','cover-ratings.json'),JSON.stringify({vn:{v77:{sexual:0,violence:0,at:Date.now(),dv:2,age:'all-ages'}}}));
+  assert.deepEqual(await story._internal.icons(root,game,['save:ev01a']),{icons:{'save:ev01a':'data:image/jpeg;base64,AAAA'},pending:0});
+ }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
+});

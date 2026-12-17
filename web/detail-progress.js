@@ -63,11 +63,15 @@ export function progressTracksHTML(tracks,current,{esc,locale}){
 export function mountProgress(target,{api,id,locale,esc,isCurrent=()=>true}){
  const t=progressWords(locale);let alive=true,tracks=[],current=0,reveal=false;const icons=new Map(),asked=new Map();
  const paint=()=>{const box=target.querySelector('.gp-body');if(!box)return;box.innerHTML=progressItemsHTML(tracks[current],{esc,locale,reveal});fill();};
- const fill=()=>target.querySelectorAll('.gp-icon[data-icon],.gp-cg-art[data-icon]').forEach(node=>{const src=icons.get(node.dataset.icon);if(src&&!node.querySelector('img')){const img=new Image();img.alt='';img.decoding='async';img.src=src;node.append(img);node.classList.add('has-picture');}});
- const loadIcons=async track=>{const keys=[...new Set(track.items.map(item=>item.icon).filter(key=>key&&!icons.has(key)))];if(!keys.length)return;
+ /* a picture whose answer changed (its #r18 tag, once the game's age rating is in) is put in anew: web/nsfw.js veils a picture as it comes in */
+ const fill=()=>target.querySelectorAll('.gp-icon[data-icon],.gp-cg-art[data-icon]').forEach(node=>{const src=icons.get(node.dataset.icon),old=node.querySelector('img');if(!src||old?.dataset.src===src)return;
+  if(old){if(old.nextElementSibling?.classList.contains('nsfw-veil'))old.nextElementSibling.remove();old.remove();}
+  const img=new Image();img.alt='';img.decoding='async';img.dataset.src=src;img.src=src;node.append(img);node.classList.add('has-picture');});
+ const loadIcons=async(track,all=false)=>{const keys=[...new Set(track.items.map(item=>item.icon).filter(key=>key&&(all||!icons.has(key))))];if(!keys.length)return;
   const r=await api('game_progress_icons',{id,source:track.source,keys}).catch(()=>null);if(!alive||!r?.icons)return;for(const [key,src] of Object.entries(r.icons))icons.set(key,src);fill();
-  /* thumbnails still being made in the background (the 回想 page's thumbnailer): ask again for those, a while */
-  if(r.pending>0&&(asked.get(track.source)||0)<40){asked.set(track.source,(asked.get(track.source)||0)+1);setTimeout(()=>{if(alive&&tracks[current]===track)loadIcons(track);},2500);}};
+  /* thumbnails still being made in the background (the 回想 page's thumbnailer), or the game's age rating not in yet (checking: the
+     pictures shown are veiled until it is, Codex #2521): ask again a while, for every picture while the rating is checked */
+  if((r.pending>0||r.checking)&&(asked.get(track.source)||0)<40){asked.set(track.source,(asked.get(track.source)||0)+1);setTimeout(()=>{if(alive&&tracks[current]===track)loadIcons(track,!!r.checking);},2500);}};
  target.innerHTML=`<div class="gp" aria-busy="true"></div>`;
  api('game_progress',{id,locale}).then(r=>{if(!alive||!isCurrent())return;tracks=Array.isArray(r?.tracks)?r.tracks:[];const root=target.querySelector('.gp');root.removeAttribute('aria-busy');
   if(!tracks.length){root.innerHTML=`<p class="gp-empty">${esc(t.none)}</p>`;return;}

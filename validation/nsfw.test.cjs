@@ -45,3 +45,16 @@ test('age verdict: 18+, all-ages and unknown from the release filters; old entri
  for(const b of bodies)assert.ok(!/title|path|exe/i.test(JSON.stringify(b)),'ids and the age filter only');
  assert.deepEqual(bodies.filter(b=>b.fields==='id').map(b=>b.filters[2]),[['release','=',['minage','>=',18]],['release','=',['minage','<',18]]]);
  assert.equal(nsfw.ageOf(root,'v1',{fetcher:null}),'all-ages');assert.equal(nsfw.ageOf(root,'v2',{fetcher:null}),'adult');assert.equal(nsfw.ageOf(root,'v3',{fetcher:null}),'unknown');assert.equal(nsfw.ageOf(root,'',{fetcher:null}),'unknown');});
+/* Codex #2521: a VN VNDB has no cover for (image null) still has its releases' age rating; it was dropped with the missing cover, so the
+   progress page and 回想 kept every CG of an all-ages game blurred. Its cover is still never veiled (no rating to go by). */
+test('a VN without a cover keeps its age verdict; its cover is not veiled',async()=>{const root=tmp();
+ const f=async(url,init)=>{const b=JSON.parse(init.body),age=JSON.stringify(b.filters).match(/"minage",("[<>=]+"),18/);
+  const results=!age?[{id:'v5',image:null,developers:[{id:'p7',name:'Studio',original:'スタジオ'}]},{id:'v6',image:null}]:age[1]==='">="'?[{id:'v6'}]:[{id:'v5'}];
+  return {ok:true,json:async()=>({results})};};
+ assert.equal(nsfw.ageSettled(root,'v5'),false,'not asked yet');
+ assert.equal(await nsfw.refresh(root,['v5','v6'],{fetcher:f}),true);
+ assert.equal(nsfw.ageOf(root,'v5',{fetcher:null}),'all-ages');assert.equal(nsfw.ageOf(root,'v6',{fetcher:null}),'adult');
+ assert.equal(nsfw.ageSettled(root,'v5'),true);assert.equal(nsfw.ageSettled(root,''),true,'no VNDB id: nothing to wait for');
+ const st=nsfw.state(dbOf([{id:1,cover:'e.jpg',original:JSON.stringify({library:{vndbId:'v5'}})},{id:2,cover:'f.jpg',original:JSON.stringify({library:{vndbId:'v6'}})}]),root,{fetcher:null});
+ assert.deepEqual(st.flagged,[],'no VNDB cover rating: the library cover is not veiled');assert.equal(st.pending,false);
+ assert.deepEqual(nsfw.developers(dbOf([{id:1,cover:'e.jpg',original:JSON.stringify({library:{vndbId:'v5'}})}]),root,{fetcher:null}).byGame,{1:{pid:'p7',name:'Studio',original:'スタジオ'}});});

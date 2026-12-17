@@ -52,3 +52,34 @@ test('进度页：总数未知只写完成数不画进度条；没有图的项�
  assert.match(progressItemsHTML({...tracks[1],kind:'achievements'},{esc,locale:'en'}),/<span class="gp-icon" data-icon="c1"/,'有图的来源照常留图位');
  assert.match(progressItemsHTML(tracks[1],{esc,locale:'en'}),/<ol class="gp-cg" data-story-nsfw><li class="gp-cg-tile is-done"[^>]*><span class="gp-cg-art" data-icon="c1">/,'有图的 CG 排成网格，跟回想页一样听 NSFW 开关');
 });
+
+/* Codex #2521: a game whose age rating is not in yet gets its CG thumbnails tagged #r18 at first (veiled); when the rating comes in the
+   pictures already shown must change too, so an all-ages game loses the veil. A small stand-in for the page's elements (no browser). */
+test('progress page: thumbnails shown before the age rating came in are put in again without the tag',async t=>{
+ const {mountProgress}=await web();
+ class Img{constructor(){this.tag='IMG';this.dataset={};this.classList={contains:()=>false};}get nextElementSibling(){const k=this.parent.kids;return k[k.indexOf(this)+1]||null;}remove(){const k=this.parent.kids;k.splice(k.indexOf(this),1);}}
+ const old=globalThis.Image;globalThis.Image=Img;t.after(()=>{globalThis.Image=old;});
+ const art=icon=>({dataset:{icon},kids:[],classList:{add(){}},querySelector(sel){return sel==='img'?this.kids.find(k=>k.tag==='IMG')||null:null;},append(k){k.parent=this;this.kids.push(k);}});
+ let arts=[],body=null;
+ const gp={removeAttribute(){},addEventListener(){},set innerHTML(html){body=html.includes('gp-body')?{set innerHTML(h){arts=[...h.matchAll(/data-icon="([^"]+)"/g)].map(m=>art(m[1]));}}:null;}};
+ const target={set innerHTML(html){},querySelector:sel=>sel==='.gp'?gp:sel==='.gp-body'?body:null,querySelectorAll:()=>arts};
+ const answers=[{icons:{'save:ev1':'data:image/jpeg;base64,AAAA#r18'},pending:0,checking:true},{icons:{'save:ev1':'data:image/jpeg;base64,AAAA'},pending:0}],asked=[];
+ const api=async(action,request)=>action==='game_progress'?{tracks:[{source:'game-cg',kind:'cg',title:'CG',done:1,total:1,items:[{id:'ev1',name:'CG 1',done:true,icon:'save:ev1'}]}]}
+  :(asked.push(request.keys),answers.shift()||{icons:{},pending:0});
+ const stop=mountProgress(target,{api,id:'g1',locale:'zh',esc:s=>String(s)});t.after(stop);
+ for(let i=0;i<20&&!arts[0]?.kids.length;i++)await new Promise(r=>setTimeout(r,10));
+ assert.equal(arts[0].kids[0].src,'data:image/jpeg;base64,AAAA#r18','tagged while the rating is asked');
+ /* the veil web/nsfw.js puts right after a tagged picture */
+ arts[0].append({classList:{contains:c=>c==='nsfw-veil'},remove(){const k=arts[0].kids;k.splice(k.indexOf(this),1);}});
+ for(let i=0;i<60&&asked.length<2;i++)await new Promise(r=>setTimeout(r,100));
+ await new Promise(r=>setTimeout(r,20));
+ assert.deepEqual(asked,[['save:ev1'],['save:ev1']],'asked again for the picture already shown');
+ assert.deepEqual(arts[0].kids.map(k=>k.src),['data:image/jpeg;base64,AAAA'],'the picture is put in again untagged, its veil gone');
+});
+
+test('icons: a source\'s checking (what its pictures may show is still asked) reaches the page',async()=>{
+ const pictures={...source('cg','cg',30,null,Promise.resolve(null)),icons:async()=>({icons:{a:'data:x#r18'},pending:0,checking:true})};
+ assert.deepEqual(await progress.icons(db,'',GAME.id,'cg',['a'],{},[pictures]),{icons:{a:'data:x#r18'},pending:0,checking:true});
+ pictures.icons=async()=>({icons:{a:'data:x'},pending:0});
+ assert.deepEqual(await progress.icons(db,'',GAME.id,'cg',['a'],{},[pictures]),{icons:{a:'data:x'},pending:0});
+});

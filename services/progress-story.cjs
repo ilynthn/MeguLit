@@ -63,30 +63,41 @@ function thumbnails(root,game){
  const base=n=>String(n).replace(/\\/g,'/').replace(/^.*\//,'').replace(/\.[^.]+$/,'').toLowerCase();
  return entry=>{if(!open.size)return null;const name=[...(Array.isArray(entry.images)?entry.images:[]),entry.id].map(base).find(n=>open.has(n));return name?'save:'+name:null;};
 }
+/* the worker's job. KiriKiri CGs that story.json composes from PIMG layers (its pimgRecipes) are listed only once their recipes are
+   installed (services/game-cg.cjs setRecipes); a new worker has none, so it takes the ones the story data installed on the main thread
+   (Codex #2521) */
+function work({root,game,recipes=[]}){
+ if(recipes.length)require('./game-cg.cjs').setRecipes(game.executable,recipes);
+ return files(root,game);
+}
 if(!isMainThread&&workerData?.job==='progress-story'){
- let value=null;try{value=files(workerData.root,workerData.game);}catch{}
+ let value=null;try{value=work(workerData);}catch{}
  parentPort.postMessage(value);
 }
 
 /* one worker at a time; a game asked for twice waits on the same job */
 const jobs=new Map(),queue=[];let running=false;
-function fileSide(root,game){
+function fileSide(root,game,recipes=[]){
  const key=path.resolve(root)+'|'+game.id+'|'+game.executable;if(jobs.has(key))return jobs.get(key);
- const job=new Promise(resolve=>queue.push({root,game,resolve}));jobs.set(key,job);job.finally(()=>jobs.delete(key));pump();return job;
+ const job=new Promise(resolve=>queue.push({root,game,recipes,resolve}));jobs.set(key,job);job.finally(()=>jobs.delete(key));pump();return job;
 }
 function pump(){
- if(running||!queue.length)return;running=true;const {root,game,resolve}=queue.shift();
+ if(running||!queue.length)return;running=true;const {root,game,recipes,resolve}=queue.shift();
  let worker,done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);try{worker?.terminate();}catch{}running=false;resolve(value);pump();};
  const timer=setTimeout(()=>finish(null),120000);timer.unref?.();
- try{worker=new Worker(__filename,{workerData:{job:'progress-story',root,game:{id:game.id,title:game.title,executable:game.executable,original:game.original}},resourceLimits:{maxOldGenerationSizeMb:256}});
+ try{worker=new Worker(__filename,{workerData:{job:'progress-story',root,recipes,game:{id:game.id,title:game.title,executable:game.executable,original:game.original}},resourceLimits:{maxOldGenerationSizeMb:256}});
   worker.once('message',finish);worker.once('error',()=>finish(null));worker.once('exit',()=>finish(null));}catch{finish(null);}
 }
 
 /* story.json endings judged on the save's flags (services/story-progress.cjs state). The identity check runs in story-analysis's own
    worker, so the first ask may wait a little for it. */
-async function storyEndings(game){
+async function storyFound(game){
  const data=require('./story-data.cjs');let found=data.find(game);
  for(let i=0;i<20&&found.status==='preparing';i++){await sleep(250);found=data.find(game);}
+ return found;
+}
+async function storyEndings(game,found){
+ found=found||await storyFound(game);
  if(found.status!=='ready'||!found.data?.endings?.length)return null;
  let flags={state:'unknown',flags:new Map()};try{flags=require('./game-cg.cjs').storyProgress(game.executable);}catch{}
  const {state}=require('./story-progress.cjs'),states=new Map(found.data.endings.map(e=>[e.id,state(e.unlock,flags)]));
@@ -120,7 +131,9 @@ function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
 const brief=(value,saves)=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total},
  saves,stamp:require('./save-progress.cjs').stampOf(saves),icons:(value.cg?.items||[]).map(item=>item.icon).filter(Boolean)});
 async function collect(root,game){
- const [side,story]=await Promise.all([fileSide(root,game),storyEndings(game).catch(()=>null)]);
+ /* the story data first: its identity check installs its PIMG recipes on this thread, and the worker needs them */
+ const found=await storyFound(game).catch(()=>null);let recipes=[];try{recipes=found?.status==='ready'?require('./game-cg.cjs')._recipes(game.executable):[];}catch{}
+ const [side,story]=await Promise.all([fileSide(root,game,recipes),storyEndings(game,found).catch(()=>null)]);
  const value=merge(side||{},story);remember(root,game,brief(value,side?.saves||[]));return value;
 }
 /* the two sources of one page request share one reading */
@@ -174,9 +187,10 @@ async function icons(root,game,keys){
   let t=null;try{t=cards.memoriesThumb(root,exe,item);}catch{}
   if(t)out[key]=tag(t.src,rating.pictureRating(save?ratings.get(item):null,gameRated).adult);else missing.push(item);}
  let pending=0;if(missing.length){try{pending=cards.memoriesQueue(root,exe,missing).pending||0;}catch{}}
- return {icons:out,pending};
+ /* the game's age rating not in yet: the pictures are tagged adult for now, and the page asks again */
+ return {icons:out,pending,...(rating.gameRatingSettled(root,game)?{}:{checking:true})};
 }
 const SOURCES=[
  source('game-endings','endings',20,{zh:'结局',en:'Endings',ja:'エンディング'},'endings'),
  {...source('game-cg','cg',30,{zh:'CG',en:'CG',ja:'CG'},'cg'),icons}];
-module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings,thumbnails,icons,scenes,checkEvery:ms=>{CHECK=ms;checked.clear();}}};
+module.exports={SOURCES,merge,_internal:{files,work,collect,cacheFile,storyEndings,thumbnails,icons,scenes,checkEvery:ms=>{CHECK=ms;checked.clear();}}};

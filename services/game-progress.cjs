@@ -85,8 +85,9 @@ async function tracks(db,root,id,locale,sources=SOURCES){
 }
 async function icons(db,root,id,sourceId,keys,options={},sources=SOURCES){
  const source=sources.find(one=>one.id===sourceId);if(!source?.icons||!Array.isArray(keys))return {icons:{}};
- /* a source may answer {icons, pending}: pending pictures are still being made, the page asks again for them */
+ /* a source may answer {icons, pending, checking}: pending pictures are still being made, the page asks again for them; checking: what
+    the pictures may show is still being asked (a CG thumbnail's age rating), the page asks again for all of them */
  const answer=await source.icons(root,row(db,id),keys.slice(0,400),options);
- return answer&&typeof answer.icons==='object'?{icons:answer.icons,pending:Number(answer.pending)||0}:{icons:answer||{}};
+ return answer&&typeof answer.icons==='object'?{icons:answer.icons,pending:Number(answer.pending)||0,...(answer.checking?{checking:true}:{})}:{icons:answer||{}};
 }
 module.exports={summary,tracks,icons,SOURCES};
