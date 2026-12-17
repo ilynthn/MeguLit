@@ -133,6 +133,7 @@ function relinkGames(db){
 }
 const parse=text=>{try{const v=JSON.parse(text||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
 const wordKey=(spelling,reading)=>String(spelling||reading)+'\t'+String(reading);
+const legacyWordKey=(kind,key)=>kind==='words'&&/^ *\t.+/.test(key);
 function fitExamples(data,cap){while(data.examples.length&&bytes(data)>cap)data.examples.pop();if(bytes(data)>cap)delete data.entry;return data;}
 const exampleKey=(text,game)=>JSON.stringify([text,cleanTitle(game).toLowerCase()]);
 function unionExamples(a=[],b=[]){const seen=new Map();for(const e of [...a,...b])if(e&&typeof e.text==='string'){const key=exampleKey(e.text,e.game);if(!seen.has(key))seen.set(key,e);}return [...seen.values()].sort((x,y)=>(y.created_at||0)-(x.created_at||0)).slice(0,20);}
@@ -344,7 +345,13 @@ function scan(db,kind,local,now,times){
   /* a kind that knows when a record was saved (settings: savedAt) uses that, so an old local copy never beats a newer cloud one */
   const known=Number(times?.get(key)),base=Number.isFinite(known)&&known>0?Math.min(now,Math.max(EPOCH,known)):now;
   setState(db,kind,key,h,st?Math.max(base,st.updated_at+1):base,true);changed++;}}
- for(const[key,st]of state)if(st.hash!==''&&!local.has(key)){setState(db,kind,key,'',Math.max(now,st.updated_at+1),true);changed++;}
+ for(const[key,st]of state){
+  /* Old clients still address their Anki-linked word by this spelling.
+     Retire it here without sending a deletion or advancing its remote time. */
+  if(legacyWordKey(kind,key)){
+   if(st.hash||st.pending)setState(db,kind,key,'',st.updated_at,false);
+  }else if(st.hash!==''&&!local.has(key)){setState(db,kind,key,'',Math.max(now,st.updated_at+1),true);changed++;}
+ }
  return changed;
 }
 /* apply remote records (already newest-first resolved per key by the server) with last-writer-wins against local state */
@@ -353,7 +360,7 @@ function applyRemote(db,root,kind,records,ctx,{force=false}={}){
  db.exec('BEGIN IMMEDIATE');
  try{
   /* Apply the canonical word first, then merge progress from its old spelling. */
-  const blankKey=r=>kind==='words'&&/^[ ]*\t.+/.test(r?.key);
+  const blankKey=r=>legacyWordKey(kind,r?.key);
   const incoming=kind==='words'?[...records].sort((a,b)=>Number(blankKey(a))-Number(blankKey(b))):records;
   for(const r of incoming){
    if(!r||typeof r.key!=='string'||!Number.isSafeInteger(r.updated_at)||spec.skip?.(r,ctx))continue;
@@ -372,7 +379,7 @@ function applyRemote(db,root,kind,records,ctx,{force=false}={}){
     /* Retire the old key without resurrecting a newer deletion. Queue the
        merged value even when both keys arrived in this pull. */
     const time=Math.max(ctx.now(),r.updated_at+1,(saved?.updated_at||0)+1);
-    touched.set(r.key,{updated_at:time,pending:true});
+    touched.set(r.key,{updated_at:r.updated_at,pending:false});
     if((saved?.deleted||saved?.hash==='')&&saved.updated_at>=r.updated_at)continue;
     spec.apply(db,r.key,r,root,ctx);applied++;
     touched.set(canonical,{updated_at:time,pending:true});

@@ -19,11 +19,11 @@ function fixture(t){
  t.after(()=>db.close());
  return {dir,db,reopen(){db.close();db=openStore(dir);return db;}};
 }
-function provider(content){
+function provider(content,input=source,learnerLanguage='zh'){
  const service=createTranslationService(async()=>({ok:true,json:async()=>({choices:[{message:{content}}]})}));
  const baseUrl='https://api.example.com/v1';
  service.setKey(baseUrl,'test');
- return ()=>service.translate(source,{provider:'gpt',baseUrl,model:'example',detached:true});
+ return ()=>service.translate(input,{provider:'gpt',baseUrl,model:'example',detached:true,learnerLanguage});
 }
 test('模型自我纠正和思考块只留下最终译文，无法分离时不返回解释',async()=>{
  for(const [reply,want] of [[mixed,answer],['<think>draft</think>'+answer,answer],
@@ -183,7 +183,7 @@ test('同批同步的新旧键不依赖到达顺序，保留较高熟练度',t=>
  assert.deepEqual(db.prepare('SELECT * FROM vocabulary').all().map(w=>[w.id,w.spelling,w.status]),[[20,'ラジオ',4]]);
  const queue=account.pendingRecords(db,dir,'words',{});
  assert.equal(queue.find(r=>r.key==='ラジオ\tラジオ').data.status,4);
- assert.equal(queue.find(r=>r.key==='\tラジオ').deleted,true);
+ assert.equal(queue.some(r=>r.key==='\tラジオ'),false);
  account.applyRemote(db,dir,'words',[
   {key:'ラジオ\tラジオ',updated_at:20000,deleted:true},
   {key:'\tラジオ',updated_at:15000,data:{spelling:'',reading:'ラジオ',status:3}}
@@ -219,7 +219,7 @@ test('账号同步跨页先收到旧空键、再收到较新删除时，不复�
  assert.deepEqual(requests,['/api/sync/words?since=0','/api/sync/words?since=1']);
  assert.equal(db.prepare('SELECT count(*) n FROM vocabulary').get().n,0);
  assert.equal(pushed.some(r=>r.key===deleted.key),false);
- assert.ok(pushed.some(r=>r.key===legacy.key&&r.deleted));
+ assert.equal(pushed.some(r=>r.key===legacy.key),false);
  assert.equal(client.profile().cursors.words,2);
 });
 test('生词分页中断不提交半批数据或游标，重拉时保留较新的词条',async t=>{
@@ -242,4 +242,99 @@ test('生词分页中断不提交半批数据或游标，重拉时保留较新�
  interrupted=false;
  await client.sync({only:['words']});
  assert.equal(db.prepare('SELECT status FROM vocabulary WHERE id=20').get().status,4);
+});
+test('游戏原文的分析、正解和解释标题经过实时翻译、阅读历史和收词仍然完整',async t=>{
+ const {dir,db}=fixture(t),stats=new ReadingStatistics(dir);
+ for(const [text,value,lang] of [['分析：対象は敵だ。','Analysis: The target is an enemy.','en'],
+  ['正解：東京。','Correct answer: Tokyo.','en'],['解釈：これが理由だ。','解释：这就是原因。','zh']]){
+  assert.equal(await provider(value,text,lang)(),value);
+  db.prepare("INSERT INTO reading_events(game_id,text,read_at) VALUES('g',?,1)").run(text);
+  stats.translation('g',text,value);
+  assert.equal(db.prepare("SELECT json_extract(original,'$.translation') t FROM reading_events WHERE text=?").get(text).t,value);
+  const picked=insights.pickTranslation({machine:value});
+  assert.equal(picked.translation,value);
+  insights.saveWord(db,entry,{text,...picked});
+  assert.equal(db.prepare('SELECT translation FROM examples WHERE text=?').get(text).translation,value);
+ }
+});
+test('旧写法键只在本机退役，扫描和拉取都不向旧设备发送删除',t=>{
+ const {dir,db}=fixture(t),key='\tラジオ';
+ account.ensureState(db);
+ insights.saveWord(db,entry,null,{status:3});
+ db.prepare("INSERT INTO account_sync VALUES('words',?,'old',100,0)").run(key);
+ const scan=()=>account.scan(db,'words',account.kinds.words.collect(db),10000);
+ const queued=()=>account.pendingRecords(db,dir,'words',{}).map(r=>r.key);
+ scan();
+ assert.deepEqual(queued(),['ラジオ\tラジオ']);
+ account.applyRemote(db,dir,'words',[{key,updated_at:200,data:{spelling:'',reading:'ラジオ',status:4}}],{now:()=>10000});
+ scan();
+ assert.equal(db.prepare('SELECT status FROM vocabulary WHERE id=20').get().status,4);
+ assert.deepEqual(queued(),['ラジオ\tラジオ']);
+ db.exec('DELETE FROM vocabulary');
+ scan();
+ assert.equal(account.pendingRecords(db,dir,'words',{}).find(r=>r.key==='ラジオ\tラジオ').deleted,true);
+});
+test('学习原句显示时按需重译，成功才回写原句和对应历史，失败保留待重译',async t=>{
+ const f=fixture(t);oldData(f.db);
+ insights.saveWord(f.db,entry,null);
+ f.db.exec("UPDATE examples SET game_id='g' WHERE id=1;UPDATE reading_events SET id=8 WHERE id=1");
+ const db=f.reopen(),detail=()=>require('../services/game-detail.cjs').studyWords(db,f.dir).words[0].first;
+ const line=detail();
+ assert.equal(line.pendingExampleId,1);
+ const {HistoryTranslations}=require('../services/history-view.cjs');
+ let calls=0;
+ const history=new HistoryTranslations(f.dir,async text=>{calls++;assert.equal(text,source);return calls===1?'<think>draft':mixed;});
+ const translate=()=>require('../services/bridge.cjs').dispatch({action:'history_translate',id:line.pendingExampleId,kind:'example'},{history:()=>history});
+ await assert.rejects(translate(),/EMPTY_TRANSLATION/);
+ assert.equal(detail().pendingExampleId,1);
+ assert.equal((await translate()).text,answer);
+ assert.equal(detail().translation,answer);
+ assert.equal(detail().pendingExampleId,undefined);
+ assert.equal((await history.ensure(8)).text,answer);
+ assert.equal(calls,2);
+ for(const table of ['examples','reading_events'])assert.equal(db.prepare("SELECT count(*) n FROM "+table+" WHERE json_extract(original,'$.translationPending')").get().n,0);
+});
+test('从历史页重译只回写相同游戏、时间和原文的待重译原句',async t=>{
+ const f=fixture(t);oldData(f.db);
+ f.db.exec("UPDATE examples SET game_id='g' WHERE id=1");
+ for(const [game,at] of [['other',123],['g',124]])f.db.prepare('INSERT INTO examples(word_id,text,game_id,translation,original) VALUES(20,?,?,?,?)')
+  .run(source,game,mixed,JSON.stringify({translationSource:'machine',readAt:at}));
+ const db=f.reopen(),{HistoryTranslations}=require('../services/history-view.cjs');
+ const service=new HistoryTranslations(f.dir,async()=>answer);
+ assert.equal((await service.ensure(1)).text,answer);
+ assert.equal(db.prepare('SELECT translation FROM examples WHERE id=1').get().translation,answer);
+ assert.equal(db.prepare("SELECT count(*) n FROM examples WHERE json_extract(original,'$.translationPending')").get().n,2);
+ assert.equal(JSON.parse(db.prepare('SELECT original FROM reading_events WHERE id=1').get().original).translationPending,undefined);
+});
+test('单词详情只为显示的原句重译，迟到的结果不会写到另一个词上',async t=>{
+ let chromium;
+ try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ try{
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  await page.route('**/*',route=>{
+   const file=new URL(route.request().url()).pathname.slice(1);
+   if(!file)return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(!['detail-collect.js','example-ruby.js','gsap-loader.js'].includes(file))return route.abort();
+   return route.fulfill({contentType:'text/javascript',path:path.join(__dirname,'..','web',file)});
+  });
+  await page.goto('https://learning.test/');
+  const result=await page.evaluate(async()=>{
+   const {mountWords}=await import('./detail-collect.js');
+   const words=[{id:1,spelling:'昼',first:{text:'昼だ',translation:'白天'}},
+    {id:2,spelling:'夜',first:{text:'夜だ',pendingExampleId:6}}];
+   const calls=[];let finish;
+   const stop=mountWords(document.querySelector('main'),{words,scope:'all',esc:String,state:{},
+    translateExample:id=>{calls.push(id);return new Promise(resolve=>{finish=resolve;});}});
+   const before=calls.length;
+   const select=id=>document.querySelector('[data-id="'+id+'"]').click();
+   const shown=()=>document.querySelector('.esr-tr:not([hidden])')?.textContent;
+   select(2);select(1);
+   finish?.({text:'夜晚'});await Promise.resolve();
+   const other=shown();
+   select(2);const current=shown();
+   stop();return {before,calls,other,current};
+  });
+  assert.deepEqual(result,{before:0,calls:[6],other:'白天',current:'夜晚'});
+ }finally{await browser.close();}
 });

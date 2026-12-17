@@ -52,6 +52,14 @@ test('a deleted upstream work remains archived but cannot reappear on migration 
   db.prepare("INSERT INTO games(id,title,source) VALUES('manual-1','Manual work','manual')").run();db.prepare("UPDATE games SET removed_at=100 WHERE id='game-1'").run();
  }finally{db.close();}store.migrate(root);const check=store.openStore(root);try{assert.deepEqual(store.games(check,root).map(game=>game.id),['manual-1']);assert.equal(check.prepare('SELECT COUNT(*) n FROM reading_sessions').get().n,1);assert.equal(store.games(check,root,{includeRemoved:true}).length,3);}finally{check.close();}
 });
+test('a kana-only legacy word with an empty spelling imports under its reading',t=>{
+ const {root,snapshot}=fixture(t);
+ const source=new DatabaseSync(path.join(snapshot,'legacy.sqlite'));
+ source.prepare("UPDATE words SET spelling='',reading='ラジオ'").run();source.close();
+ store.migrate(root);
+ const db=store.openStore(root);
+ try{assert.equal(db.prepare('SELECT spelling FROM vocabulary WHERE id=7').get().spelling,'ラジオ');}finally{db.close();}
+});
 test('a failed import rolls back every imported row',t=>{
  const {root,snapshot}=fixture(t);const source=new DatabaseSync(path.join(snapshot,'legacy.sqlite'));source.prepare('UPDATE words SET spelling=NULL').run();source.close();
  assert.throws(()=>store.migrate(root));const db=store.openStore(root);try{assert.equal(db.prepare('SELECT COUNT(*) n FROM games').get().n,0);assert.equal(db.prepare("SELECT value FROM meta WHERE key='migration-complete'").get(),undefined);}finally{db.close();}
