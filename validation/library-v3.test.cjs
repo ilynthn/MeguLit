@@ -189,3 +189,53 @@ test('库 v3 主页大卡：编辑里改了 VNDB 关联，大卡换成新作品�
   await evaluate("document.querySelector('#refresh-library').click();1");
   await until("!!document.querySelector('.lm-hero[data-cg] .lm-recent-cg img')", '改了关联后换上新作品的 CG');
 });
+
+test('库大卡反复换作品后只保留当前 CG，同一作品重画不再取图', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { edge, evaluate, until, real, temp, calls } = await openLibrary(t);
+  await until("!!document.querySelector('.lm-hero[data-cg] img')", '首张横幅');
+  await evaluate(`(() => {
+    window.pictures = [];
+    window.Image = new Proxy(Image, { construct(factory, args) {
+      const img = Reflect.construct(factory, args);
+      pictures.push(new WeakRef(img));
+      if (window.holdNext) {
+        window.holdNext = false;
+        img.addEventListener('load', event => {
+          event.stopImmediatePropagation();
+          window.finishOld = () => img.onload();
+        }, { once: true });
+      }
+      return img;
+    } });
+  })()`);
+  const requests = () => calls.filter(([action]) => action === 'detail_banner').length;
+  const start = requests();
+  const relink = async n => {
+    await real({ action: 'save_game', id: 'game-a', title: '霧の館', executable: path.join(temp, 'games', 'game-a', 'game.exe'), vndb: 'v' + n });
+    await evaluate("document.querySelector('#refresh-library').click();1");
+  };
+  const displayed = n => until(`document.querySelector('.lm-hero[data-cg] [data-cg-work="v${n}"] img')?.naturalWidth === 1`, '新作品横幅 ' + n);
+  for (let n = 17; n < 25; n++) { await relink(n); await displayed(n); }
+  assert.equal(requests() - start, 8);
+  const shown = await evaluate(`(() => {
+    const before = document.querySelector('.lm-recent-cg img');
+    document.querySelector('[data-side-recent]').click();
+    const after = document.querySelector('.lm-recent-cg img');
+    return !!after && before !== after && after.src === before.src;
+  })()`);
+  assert.equal(shown, true, '侧栏重画时同步显示同一张横幅');
+  assert.equal(requests() - start, 8);
+  await edge.send('HeapProfiler.collectGarbage');
+  const retained = await evaluate(`pictures.filter(ref => ref.deref()?.src === 'data:image/png;base64,${PNG}').length`);
+  assert.ok(retained <= 1, '仍持有 ' + retained + ' 张横幅');
+  await evaluate('window.holdNext = true');
+  await relink(25);
+  await until('!!window.finishOld', '待解码的旧作品');
+  await relink(26);
+  await displayed(26);
+  assert.equal(await evaluate(`(() => {
+    const current = document.querySelector('.lm-recent-cg img');
+    finishOld();
+    return current === document.querySelector('.lm-recent-cg img');
+  })()`), true, '上个作品的图片晚到不能替换新横幅');
+});
