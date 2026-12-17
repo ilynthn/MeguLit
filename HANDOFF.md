@@ -54,6 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 官网首屏以下重做：六步故事、三平台下载卡、已适配名单，导航改纯文字（首屏不动） | — | t3/redesign-site-content | 12-17 | 等 CI #2505 |
 | Codex | 整理内部命名，保留旧设置与鸣谢 | — | t3/internal-naming | 12-17 | 在做 |
 | Codex | 作品库合集封面悬停测试等待叠卡过渡结束 | — | t3/collection-cover-transition-test | 12-17 | 等 CI #2506 |
 | Codex | 小说阅读器长章翻页、点读与开书性能排查（web/novel-reader.js） | — | t3/novel-reader-performance | 12-17 | 在做 |
