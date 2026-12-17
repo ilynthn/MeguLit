@@ -14,6 +14,27 @@
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
 import {libraryArt,prepareTitleMark} from './library-art.js';
+/* 书的头部（dh-bookhead）不画横图，只把透明书名标志放在书名那一栏，替掉书名文字（读屏照读书名）；配横图的标志离了横图不用 */
+function bookTitleMark(grid, api, kind, id) {
+  let active = true;
+  if (api && id && kind === 'book') libraryArt(api)(id, 'book-mark').then(async art => {
+    if (!active || !art?.logo || !art.independent) return;
+    const mark = new Image();
+    mark.alt = '';
+    mark.src = art.logo;
+    try {
+      await mark.decode();
+      if (!await prepareTitleMark(mark)) return;
+    } catch { return; }
+    const title = grid.querySelector('.dh-title');
+    if (!active || !title) return;
+    mark.className = 'dh-logo';
+    title.prepend(mark);
+    grid.classList.add('dh-independent');
+  });
+  return () => { active = false; };
+}
+
 /* The head in the library's right pane (2026-12-17, owner: 详情页统一到库 v3). A clear landscape picture across the top when the
    work has one: the store's library art on this PC first, else a VNDB screenshot rated 0 for sex and violence
    (detail_banner 'cg'). Never the cover blown up or blurred: a work without a landscape picture keeps the clear cover beside
@@ -30,6 +51,8 @@ function libraryLandscape(head, api, kind, id) {
   if (tabs && notes) tabs.after(notes);
   const facts = grid.querySelector('.dh-eyebrow');
   if (facts) grid.append(facts);
+  /* 小说、漫画在库里的头部（library-book-head.js）：左边是清晰的原封面，横幅里放读到的跨页，不放大封面当背景 */
+  if (head.classList.contains('dh-bookhead')) return bookTitleMark(grid, api, kind, id);
   let active = true;
   /* only a picture clearly wider than tall is laid across the top */
   const paint = async (src, className = '') => {

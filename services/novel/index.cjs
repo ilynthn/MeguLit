@@ -91,6 +91,8 @@ async function invoke(request, ctx) {
       if (detail.editions.length > 1) void bilingual.prepare(db, root, id, detail.editions);
       return detail;
     }
+    case 'novel_progress_excerpt':
+      return library.progressExcerpt(db, root, String(request.id || ''));
     case 'novel_image':
       return library.image(root, String(request.id || ''), request.name);
     case 'novel_reveal_file': {

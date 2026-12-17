@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 库里小说、漫画详情页的头部（library-book-head.js，v4 稿）。左边清晰原封面，右边书名、读到哪、按钮；
+   漫画记得页号时读到的跨页铺在右边，只用渐变压暗；正文上方「章节」「这个系列」。不画实色底，不垫封面模糊。 */
+.lm-detail .dh-bookhead { --g-zh: var(--nav-sans); --lbh-ink: var(--g-t1, #f3eee9); --lbh-ink3: color-mix(in srgb, var(--lbh-ink) 56%, transparent); --lbh-gold: var(--g-gold, #edb56e);
+  --lbh-shadow: rgba(0, 0, 0, .55); }
+:root[data-theme=light] .lm-detail .dh-bookhead { --lbh-ink: var(--g-t1, #2a1d1f); --lbh-gold: #9a6a1c; --lbh-shadow: rgba(60, 30, 20, .30); }
+
+/* 两栏：封面 | 书名 + 读到哪 / 按钮 / 页带 */
+.lm-detail .dh-bookhead .dh-grid.dh-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto; column-gap: 40px; margin-top: 0; padding: 24px 0 0; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-cover { display: none; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .lbh-cover { grid-column: 1; grid-row: 1 / -1; align-self: end; z-index: 1; margin-bottom: 16px; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-title { grid-column: 2; grid-row: 1; align-self: end; justify-self: stretch; max-width: 720px; padding: 0; color: var(--lbh-ink); }
+.lm-detail .dh-bookhead .dh-title :is(.dh-name, .dh-name-sub, .dh-sub) { text-shadow: none; }
+.lm-detail .dh-bookhead .dh-title .dh-name { font: 500 40px/48px var(--nav-sans); }
+/* 透明书名标志：放在书名那一栏替掉书名文字，书名留给读屏；暗色下照游戏横幅那样描一圈白光，浅色下不用 */
+.lm-detail .dh-bookhead .dh-title > .dh-logo { display: block; width: auto; max-width: 100%; height: auto; max-height: 96px; object-fit: contain; object-position: left bottom;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 2px 10px #fff8); }
+:root[data-theme=light] .lm-detail .dh-bookhead .dh-title > .dh-logo { filter: none; }
+.lm-detail .dh-bookhead .dh-independent .dh-title .dh-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.lm-detail .dh-bookhead .dh-title .dh-sub { margin-top: 8px; font: 400 17px/24px var(--nav-sans); color: color-mix(in srgb, var(--lbh-ink) 72%, transparent); }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-bar { grid-column: 2; grid-row: 2; z-index: 1; margin-inline: 0; padding: 24px 0 16px; }
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .lbh-strip { grid-column: 2; grid-row: 3; z-index: 1; }
+
+/* 封面：原图比例，最高 320，低清的按原图高度 */
+.lbh-cover { height: var(--lbh-h); }
+.lbh-cover > img { display: block; height: 100%; width: auto; border-radius: 3px 5px 5px 3px; box-shadow: 0 1px 2px var(--lbh-shadow), 0 16px 32px -14px var(--lbh-shadow); }
+.lbh-plain { position: relative; display: block; box-sizing: border-box; height: 100%; aspect-ratio: 5 / 7; border-radius: 3px 5px 5px 3px; background: #e6ddcd;
+  box-shadow: 0 1px 2px var(--lbh-shadow), 0 16px 32px -14px var(--lbh-shadow); }
+:root[data-theme=light] .lbh-plain { background: #f3ecdf; box-shadow: 0 1px 2px var(--lbh-shadow), 0 16px 32px -14px var(--lbh-shadow), inset 0 0 0 1px rgba(60, 30, 30, .08); }
+.lbh-plain b { position: absolute; top: 20px; right: 20px; max-height: calc(100% - 40px); writing-mode: vertical-rl; font: 600 22px/28px var(--nav-sans); color: #352a23; overflow: hidden; }
+.lbh-plain i { position: absolute; left: 18px; bottom: 20px; writing-mode: vertical-rl; font: 400 14px/20px var(--nav-sans); font-style: normal; color: #6f5f53; }
+.lbh-vol-cv .lbh-plain b { top: 12px; right: 12px; font: 600 14px/20px var(--nav-sans); }
+
+/* 书名下的读到哪和进度条 */
+.lbh-progress { margin-top: 20px; font: 400 14px/20px var(--nav-sans); color: var(--lbh-ink); }
+.lbh-progress small { margin-left: 12px; font: 400 12px/16px var(--nav-sans); color: var(--lbh-ink3); font-variant-numeric: tabular-nums; }
+.lbh-meter { display: block; width: 240px; max-width: 100%; height: 4px; margin-top: 8px; border-radius: 2px; background: color-mix(in srgb, var(--lbh-ink) 16%, transparent); overflow: hidden; }
+.lbh-meter > i { display: block; height: 100%; border-radius: 2px; background: var(--lbh-gold); }
+
+/* 漫画：读到的跨页铺在右边，上下、左边都渐隐；暗色下只压暗，不模糊 */
+.lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-landscape { position: absolute; grid-row: auto; top: -24px; bottom: 0; right: calc(-1 * var(--lm-margin, 32px)); left: auto; width: 72%; min-height: 0;
+  margin: 0; z-index: 0; background: none; pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 60%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 60%, transparent 100%); }
+.lm-detail .dh-bookhead .dh-landscape::after { display: none; }
+.lbh-spread { position: absolute; right: 0; top: 0; display: flex; height: 100%; opacity: 0; transition: opacity .4s ease;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 30%, #000 64%); mask-image: linear-gradient(90deg, transparent 0, transparent 30%, #000 64%); }
+.dh-landscape.is-ready > .lbh-spread { opacity: 1; }
+.lbh-spread > img { display: block; height: 100%; width: auto; }
+:root:not([data-theme=light]) .lbh-spread > img { filter: brightness(.5) contrast(1.2); }
+:root[data-theme=light] .lbh-spread > img { opacity: .4; }
+
+/* 页带：读到的那页大一号、描金，下面写第几页；读过的变淡 */
+/* 放不下十页时右边渐隐，不撑出头部 */
+.lbh-strip { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding: 24px 0 24px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent); }
+.lbh-pg { position: relative; flex: none; width: 74px; height: 104px; margin: 0; padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; cursor: pointer; }
+.lbh-pg.is-at { width: 88px; height: 124px; }
+.lbh-pg-img { display: block; width: 100%; height: 100%; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--lbh-ink) 8%, transparent);
+  box-shadow: 0 1px 2px var(--lbh-shadow), 0 8px 16px -8px var(--lbh-shadow); }
+.lbh-pg-img > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lbh-pg.is-read .lbh-pg-img { opacity: .5; }
+.lbh-pg.is-at .lbh-pg-img { outline: 2px solid var(--lbh-gold); outline-offset: 2px; }
+.lbh-pg em { position: absolute; left: 0; top: calc(100% + 8px); font: 400 12px/16px var(--nav-sans); font-style: normal; color: var(--lbh-gold); white-space: nowrap; }
+.lbh-pg:hover:not(.is-at) .lbh-pg-img { opacity: 1; transform: translateY(-2px); }
+.lbh-pg:focus-visible { outline: 2px solid var(--lbh-gold); outline-offset: 4px; }
+
+/* 正文上方：章节、这个系列 */
+.lbh-panels { --g-zh: var(--nav-sans); --lbh-ink: var(--g-t1, #f3eee9); --lbh-ink3: color-mix(in srgb, var(--lbh-ink) 56%, transparent); --lbh-gold: var(--g-gold, #edb56e); --lbh-shadow: rgba(0, 0, 0, .5);
+  display: grid; gap: 32px; min-width: 0; }
+:root[data-theme=light] .lbh-panels { --lbh-ink: var(--g-t1, #2a1d1f); --lbh-gold: #9a6a1c; --lbh-shadow: rgba(60, 30, 20, .3); }
+.lbh-panels[hidden] { display: none; }
+.lbh-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.lbh-head h3 { margin: 0; font: 600 17px/24px var(--nav-sans); color: var(--lbh-ink); }
+.lbh-head small { font: 400 12px/16px var(--nav-sans); color: var(--lbh-ink3); font-variant-numeric: tabular-nums; }
+.lbh-all { margin-left: auto; align-self: center; height: 32px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--lbh-ink) 16%, transparent); border-radius: 999px;
+  background: none; color: var(--lbh-ink); font: 500 14px/20px var(--nav-sans); cursor: pointer; }
+.lbh-all:hover { border-color: color-mix(in srgb, var(--lbh-gold) 60%, transparent); }
+.lbh-chapters ol { list-style: none; margin: 0; padding: 0; }
+.lbh-ch { display: flex; align-items: center; gap: 16px; width: 100%; height: 40px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none;
+  font: 400 14px/20px var(--nav-sans); color: var(--lbh-ink); text-align: start; cursor: pointer; }
+.lbh-chapters li + li .lbh-ch { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lbh-ink) 8%, transparent); }
+.lbh-ch:hover { background: color-mix(in srgb, var(--lbh-ink) 6%, transparent); }
+.lbh-ch .lbh-no { width: 28px; text-align: right; font: 400 12px/16px var(--nav-sans); font-variant-numeric: tabular-nums; color: color-mix(in srgb, currentColor 50%, transparent); }
+.lbh-ch b { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbh-ch small { font: 400 12px/16px var(--nav-sans); color: color-mix(in srgb, currentColor 50%, transparent); }
+.lbh-ch.is-read { color: color-mix(in srgb, var(--lbh-ink) 56%, transparent); }
+.lbh-ch.is-at { background: color-mix(in srgb, var(--lbh-gold) 12%, transparent); box-shadow: none; }
+.lbh-ch.is-at b { font-weight: 600; }
+.lbh-ch em { font: 600 12px/16px var(--nav-sans); font-style: normal; color: var(--lbh-gold); }
+.lbh-ch:focus-visible, .lbh-vol:focus-visible, .lbh-all:focus-visible { outline: 2px solid var(--lbh-gold); outline-offset: 2px; }
+
+.lbh-vols { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px 20px; padding: 8px 0 4px; }
+.lbh-vol { display: flex; flex-direction: column; gap: 4px; width: min-content; margin: 0; padding: 0; border: 0; background: none; color: var(--lbh-ink); text-align: start; cursor: pointer; }
+.lbh-vol-cv { display: block; height: var(--lbh-h); margin-bottom: 8px; }
+.lbh-vol-cv > img { display: block; height: 100%; width: auto; border-radius: 3px 5px 5px 3px; box-shadow: 0 1px 2px var(--lbh-shadow), 0 10px 22px -10px var(--lbh-shadow);
+  transition: transform .24s cubic-bezier(.22, .8, .28, 1); }
+.lbh-vol:hover .lbh-vol-cv > img { transform: translateY(-4px); }
+.lbh-vol.is-at .lbh-vol-cv > :is(img, .lbh-plain) { outline: 2px solid var(--lbh-gold); outline-offset: 3px; }
+.lbh-vol b { font: 400 14px/20px var(--nav-sans); white-space: nowrap; }
+.lbh-vol i { font: 400 12px/16px var(--nav-sans); font-style: normal; color: var(--lbh-ink3); white-space: nowrap; }
+.lbh-vol.is-at i { color: var(--lbh-gold); }
+
+@media (max-width: 720px) {
+  .lm-detail .dh-bookhead .dh-grid.dh-grid { column-gap: 24px; }
+  .lm-detail .dh-bookhead .dh-title .dh-name { font: 500 22px/28px var(--nav-sans); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lbh-spread, .lbh-vol-cv > img { transition: none; }
+}
