@@ -204,7 +204,7 @@
  ${A} .megulit-v4-settings .mg-anki-more>.mg-anki-row:last-child{margin-bottom:4px}
  ${A} .megulit-v4-settings .mg-anki-status{min-height:18px;font-size:12px!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important}
  ${A} .megulit-v4-settings .mg-anki-status[data-t=saved]{color:#45c47f!important}`;document.head.append(ankiStyle);
- function ankiSection(section,fields,status){
+ function ankiSection(section,fields,status,dialog){
   const lang=()=>{const l=(window.__megulitI18n?.get?.()||'zh').slice(0,2);return ANKI_WORDS[l]?l:'zh';},words=()=>ANKI_WORDS[lang()];
   section.dataset.noI18n='';
   const say=(tag,key,cls)=>{const n=el(tag);n.dataset.t=key;if(cls)n.className=cls;return n;};
@@ -252,6 +252,7 @@
    act.textContent=s==='ok'?w.recheck:w.connect;act.hidden=s==='checking';act.disabled=s==='busy';act.classList.toggle('mg-anki-quiet',s==='ok');act.classList.toggle('mg-anki-primary',s!=='ok');
    copy.hidden=!(s==='off'&&reason==='addon');copy.textContent=copy.dataset.done?w.copied:w.copy;}
   const relabel=()=>{if(!section.isConnected&&section.dataset.mounted){removeEventListener('megulit-language-change',relabel);return;}paint();};addEventListener('megulit-language-change',relabel);
+  dialog?.addEventListener('close',()=>removeEventListener('megulit-language-change',relabel),{once:true});
   depend();set('checking');requestAnimationFrame(()=>{section.dataset.mounted='1';});check();
   return {synced(){depend();}};
  }
@@ -265,7 +266,8 @@
   const inputs=[['aivisUrl','AivisSpeech 地址','url'],['aivisSpeaker','话者样式 ID','number'],['aivisVolume','朗读音量','range'],['aivisSpeed','语速','range'],['aivisGpu','使用显卡加速朗读（更快；重启软件后生效）',
    'checkbox'],['aivisAutoSpeak','点读或选中单词后自动朗读','checkbox'],['immersion','无对话时自动隐藏，下一句出现时再显示','checkbox']];
   /* Anki 制卡 has its own layout (ankiSection): connection first, then the word book and what a card carries, the rest folded */
-  const ankiPanel=ankiSection(section,fields,status);
+  const dialog=host.closest('.megulit-cn-dialog');
+  const ankiPanel=ankiSection(section,fields,status,dialog);
    for(const [key,label,type] of inputs){const row=el('label',label),input=el('input');input.type=type;input.dataset.v4Key=key;if(type==='checkbox')input.checked=config[key]===true;
    else input.value=config[key]??'';if(key==='aivisSpeed'){input.step='.05';input.min='.5';input.max='2';input.value=config.aivisSpeed??1;}if(key==='aivisVolume'){
    input.step='.05';input.min='0';input.max='1';input.value=config.aivisVolume??.9;}
@@ -371,7 +373,9 @@
    // Home and Alt+T panels share one published speaker list: a download or reload in one refreshes every open panel
    // (Alt+T used to keep the two speakers it was built with). Each open also re-reads the launcher's cached list.
    fill(window.__megulitSpeakerCache||[]);const onSpeakers=e=>{if(!row.isConnected){removeEventListener('megulit-speakers',onSpeakers);return;}fill(e.detail);};addEventListener('megulit-speakers',
-    onSpeakers);request('speakersCached').then(list=>{if(Array.isArray(list)&&list.length)publishSpeakers(list);}).catch(()=>{});
+    onSpeakers);
+   dialog?.addEventListener('close',()=>removeEventListener('megulit-speakers',onSpeakers),{once:true});
+   request('speakersCached').then(list=>{if(Array.isArray(list)&&list.length)publishSpeakers(list);}).catch(()=>{});
    loadSpeakers=async manual=>{try{const list=await request('speakers');publishSpeakers(list);fill(list);if(voiceStatus.dataset.err){voiceStatus.textContent='';
     delete voiceStatus.dataset.err;}if(manual)voiceStatus.textContent='已读取 '+sel.options.length+' 个声音风格；选好后点「保存语音设置」';}
     catch(e){sel.hidden=true;spk.hidden=false;if(row.firstChild?.nodeType===3)row.firstChild.textContent='话者样式 ID';hint.textContent='没读到 AivisSpeech 的话者列表（可能还没启动），暂时可直接填 ID；启动 AivisSpeech 后点「刷新声音列表」即可按名字选择。';
@@ -442,7 +446,9 @@
    else input.value=config[k]??'';
    if(input.type==='range')input.dispatchEvent(new Event('input'));}
    immMode();syncSpeaker();ankiPanel.synced();}finally{syncing=false;}};
-  panelSyncs.add(sync);updateDiagnostic();
+  panelSyncs.add(sync);
+  dialog?.addEventListener('close',()=>panelSyncs.delete(sync),{once:true});
+  updateDiagnostic();
  }
  // Translation shown for this line right now (only when it really belongs to the sentence on the card).
  function publishSpeakers(list){if(!Array.isArray(list))return;if(JSON.stringify(list)===JSON.stringify(window.__megulitSpeakerCache))return;window.__megulitSpeakerCache=list;

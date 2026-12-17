@@ -135,7 +135,20 @@
    items.forEach((it,i)=>{const b=mk('button','',{type:'button',role:'tab','data-ac-added':''});/* a name that does not change with the language: the 新手引导 lights a sub-tab by it (onboarding-steps.js) */if(it.key)b.dataset.acKey=it.key;if(it.own)b.dataset.noI18n='';b.onclick=()=>{state.i=i;paint();save();};bar.append(b);});
    try{const v=localStorage.getItem(sk),k=items.findIndex(it=>it.key&&it.key===v),n=Number(v);if(k>=0)state.i=k;else if(!items.some(it=>it.key)&&v!==null&&Number.isInteger(n)&&n>=0&&n<items.length)state.i=n;}catch{}
    /* one row that scrolls sideways: the wheel scrolls it, a fade marks the side with more tabs */
-   const edge=()=>{const m=bar.scrollWidth-bar.clientWidth;bar.toggleAttribute('data-more-left',m>1&&bar.scrollLeft>1);bar.toggleAttribute('data-more-right',m>1&&bar.scrollLeft<m-1);};
+   const edge=()=>{
+    // Layout reads in the hidden form make Chromium retain it in console diagnostics.
+    // ResizeObserver runs again once the menu surface is ready.
+    if(!bar.isConnected||bar.closest('[data-surface-pending]')||!bar.offsetWidth)return;
+    if(bar.__shownTab!==state.i){
+     bar.__shownTab=state.i;
+     const on=bar.children[state.i];
+     if(on&&bar.scrollWidth>bar.clientWidth+1){
+      const l=on.getBoundingClientRect().left-bar.getBoundingClientRect().left+bar.scrollLeft,r=l+on.offsetWidth;
+      if(l<bar.scrollLeft+32||r>bar.scrollLeft+bar.clientWidth-32)bar.scrollLeft=l-(bar.clientWidth-on.offsetWidth)/2;
+     }
+    }
+    const m=bar.scrollWidth-bar.clientWidth;bar.toggleAttribute('data-more-left',m>1&&bar.scrollLeft>1);bar.toggleAttribute('data-more-right',m>1&&bar.scrollLeft<m-1);
+   };
    bar.addEventListener('scroll',edge,{passive:true});bar.__resize=new ResizeObserver(edge);bar.__resize.observe(bar);
    bar.addEventListener('wheel',e=>{if(bar.scrollWidth<=bar.clientWidth+1||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;bar.scrollLeft+=e.deltaY;e.preventDefault();},{passive:false});
    bar.__edge=edge;
@@ -151,7 +164,7 @@
    b.setAttribute('aria-selected',String(i===state.i));b.tabIndex=i===state.i?0:-1;
   });
    /* bring a newly chosen tab into view (only when the choice changed: paint runs on every mutation) */
-   if(bar.__shownTab!==state.i&&bar.isConnected&&bar.offsetWidth){bar.__shownTab=state.i;const on=bar.children[state.i];if(on&&bar.scrollWidth>bar.clientWidth+1){const l=on.getBoundingClientRect().left-bar.getBoundingClientRect().left+bar.scrollLeft,r=l+on.offsetWidth;if(l<bar.scrollLeft+32||r>bar.scrollLeft+bar.clientWidth-32)bar.scrollLeft=l-(bar.clientWidth-on.offsetWidth)/2;}bar.__edge?.();}
+   if(bar.__shownTab!==state.i)bar.__edge?.();
    items.forEach((it,i)=>{for(const n of it.nodes()){n.classList.toggle('megulit-ac-off',i!==state.i);if(n.tagName==='DETAILS'&&it.pane){n.classList.add('megulit-ac-pane');const sm=n.querySelector(':scope>summary');if(sm)sm.style.setProperty('display','none','important');if(i===state.i){n.open=true;for(const d of n.querySelectorAll('details:not([data-ac-closed]):not(.megulit-look-more)'))if(!d.dataset.acOpened){d.dataset.acOpened='1';d.open=true;}}}}
     for(const n of it.folds?.()||[]){n.classList.toggle('megulit-ac-off',i!==state.i);if(!n.classList.contains('megulit-ac-fold'))n.classList.add('megulit-ac-fold');}});}
   paint();return bar;}

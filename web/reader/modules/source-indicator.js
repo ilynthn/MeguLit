@@ -105,6 +105,7 @@
       host.dataset.srcMounted = '1';
       const p = el('section', 'megulit-src', markup());
       host.prepend(p); panels.add(p);
+      host.closest('.megulit-cn-dialog')?.addEventListener('close', () => panels.delete(p), { once: true });
       p.querySelector('[data-src-retry]').onclick = retry;
       const sw = p.querySelector('[data-src-ocr]'); if (sw) sw.onchange = () => setOcr(sw.checked);
       paint(p);
