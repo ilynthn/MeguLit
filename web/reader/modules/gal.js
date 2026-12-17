@@ -396,9 +396,13 @@
     rows.sort((a,b)=>a.center-b.center);
     const rowOf=g=>{const c=(g.top+g.bottom)/2;let best=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i].center-c)<Math.abs(rows[best].center-c))best=i;return best;
      };
-    /* cover mode: the frame lies under the text, so a reading may reach past the band to the frame's edge (a row that starts
-       with 耳 or 懐 kept no reading where the band ends at the first glyph) */
-    const band=bridge.coverFrameBounds?.()||sentence.closest('.megulit-dialogue-band')?.getBoundingClientRect();
+    /* 2026-12-18 (オルフレール: 嗤いながら / 去っていく at a row start lost their readings): the dialogue band's left edge is the
+       first glyph's left edge, so a reading wider than the row's first kanji always crossed it, and readings never shrink here
+       (minFont), so the line dropped readings until that one was gone. The band only wraps the Japanese; a reading may reach
+       past it as far as the game picture. */
+    /* cover mode: the frame lies under the text, so a reading may reach to the frame's edges instead */
+    const frame=bridge.coverFrameBounds?.(),client=!frame&&sentence.closest('.megulit-dialogue-band')&&bridge.gameArea?.(),limitLeft=frame?frame.left:client?Math.max(0,client.left):0;
+    const limitRight=frame?frame.right:client?Math.min(window.innerWidth,client.left+client.width):window.innerWidth;
     for(const node of bases){
       const first=node.firstElementChild,style=getComputedStyle(first),rect=node.getBoundingClientRect(),glyph=first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
@@ -434,7 +438,7 @@
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
-        limitLeft:band?.left??0,limitRight:band?.right??window.innerWidth,priority:node.childElementCount});
+        limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
     const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}
