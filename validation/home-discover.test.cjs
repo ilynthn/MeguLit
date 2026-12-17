@@ -49,7 +49,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='sentences')return Promise.resolve([{id:1,game_id:ids[0],text:'また明日。',translation:'明天见。',title:lastTitle,source:'auto'},{id:2,game_id:'gone',text:'消えた。',translation:'不在了。'}]);
   if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5,6,7,8].map(n=>({rank:n,id:'bgm:10'+n,vndb:'',title:'小説 '+n,zh:'轻小说 '+n,cover:tall,score:9-n/10,votes:300,year:2010+n,url:'https://bgm.tv/subject/10'+n}))});
   if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return Promise.resolve({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
-   summary:'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga});}
+   summary:n===3?'高中女孩間的微妙友誼就此展開，兩人總是膩在一起，作者所著。':n===5?'小野不由美所著的奇幻小说。':'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga});}
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
@@ -218,7 +218,14 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(novel.items,['小説 1','小説 2','小説 3']);
  assert.deepEqual(novel.genres,['恋爱','校园'],'类型来自标签（至少四部）');
  assert.deepEqual([novel.spot,novel.spotSyn],['小説 1','一人の少女の物語 1。']);
- assert.deepEqual(novel.row,['小説 3','小説 5','小説 7'],'横幅下面是同类型的其余几部');
+ assert.deepEqual(novel.row,['小説 1','小説 3','小説 5','小説 7'],'横幅下面是同类型的几部，横幅那部也在里面');
+ /* 点下面的牌换横幅；台版繁体简介在简体界面下转成简体；点得回横幅一开始那部 */
+ await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm103"]').click()`);
+ assert.deepEqual(await evaluate(`(()=>{const q=s=>document.querySelector('.hd-part:not([hidden]) '+s);return [q('.hd-spot-title').textContent,q('.hd-spot-syn').textContent,q('[data-bspot="bgm103"]').getAttribute('aria-current')];})()`),['小説 3','高中女孩间的微妙友谊就此展开，两人总是腻在一起，作者所著。','true']);
+ await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm105"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('.hd-part:not([hidden]) .hd-spot-syn').textContent`),'小野不由美所著的奇幻小说。','本来就是简体的不转（「著」不会变成「着」）');
+ await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm101"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('.hd-part:not([hidden]) .hd-spot-title').textContent`),'小説 1');
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-btab="fresh"]').click()`);
  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.hd-part:not([hidden]) .hd-item b')].slice(0,2).map(b=>b.textContent)`),['小説 8','小説 7'],'新作按年份排');
  /* 加入库：作为待读书，按钮换成「在库里」 */

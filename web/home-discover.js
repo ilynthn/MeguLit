@@ -22,6 +22,7 @@ import {STAR_MARK} from './detail-head.js';
 import {mountHomeCards,cleanFirst,plot} from './home-cards.js';
 import {cardify} from './holo-card.js';
 import {exAttr} from './example-ruby.js';
+import {scriptConverter} from './novel-language-pair.js';
 
 const W={
  zh:{parts:'分区',part:{game:'游戏',novel:'小说',manga:'漫画'},search:{game:'搜游戏',novel:'搜小说',manga:'搜漫画'},play:'开始游玩',download:'下载',
@@ -232,7 +233,11 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  /* 小说和漫画分区：列表来自排行榜的轻小说榜和 Bangumi 漫画；作者、简介、标签逐部问 Bangumi（一次最多四部，问过的记在条目上） */
  const shelves={},asks=[];let asking=0;
  const askNext=()=>{while(asking<4&&asks.length){asking++;asks.shift()().finally(()=>{asking--;askNext();});}};
- const detail=it=>it.asked??=new Promise(done=>{asks.push(()=>api('home_subject',{id:it.sid}).then(d=>{if(d)Object.assign(it,{author:String(d.author||d.artist||'').replace(/\s*[（(][^）)]*[）)]/g,''),summary:d.summary||'',
+ /* Bangumi 的中文简介常是台版繁体：简体界面下转成简体（小说双语对照那套 opencc，第一次用到才加载词典）；日文简介不动。
+    本来就是简体的不转：换掉的字够多（至少三个、占汉字的 3%）才算繁体。「著」一律不换（简繁混着写的简介里，tw→cn 会把「所著」改成「所着」） */
+ const traditional=(a,b)=>{let n=0,han=0;for(let i=0;i<a.length;i++){if(/\p{Script=Han}/u.test(a[i]))han++;if(a[i]!==b[i])n++;}return n>=3&&n>=han*.03;};
+ const hans=text=>locale==='zh'&&text&&!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)?scriptConverter('Hans').then(c=>{let out=c?c(text):text;if(out.length===text.length)out=[...out].map((x,i)=>text[i]==='著'?'著':x).join('');return traditional(text,out)?out:text;},()=>text):Promise.resolve(text);
+ const detail=it=>it.asked??=new Promise(done=>{asks.push(()=>api('home_subject',{id:it.sid}).then(async d=>{if(d)Object.assign(it,{author:String(d.author||d.artist||'').replace(/\s*[（(][^）)]*[）)]/g,''),summary:await hans(d.summary||''),
   tags:d.tags||[],big:d.cover||'',year:it.year||d.year||0,score:it.score||d.score||0,votes:it.votes||d.votes||0,publisher:d.publisher||'',isbn:d.isbn||'',comic:d.comic});done(it);},()=>done(it)));askNext();});
  /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
  const distinct=list=>{const seen=[];return list.filter(x=>{const k=fold(x.zh||x.title);if(seen.some(s=>k.startsWith(s)||s.startsWith(k)))return false;seen.push(k);return true;});};
@@ -256,15 +261,16 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
    box.innerHTML=list.map(w=>`<div class="hd-item is-book" data-card="${esc(w.key)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.big||w.cover)}"></span>
     <span class="hd-item-text"><b lang="ja">${esc(w.title)}</b>${bsub(w)?`<small>${esc(bsub(w))}</small>`:''}<em>${esc(byline(w))}</em></span>
     <span class="hd-item-end"><span class="hd-item-info">${bscore(w)}</span>${readBtn(w,kind,'hd-mini')}</span></div>`).join('');lazy(box);}
-  /* 按类型浏览：标签对得上的类型（够排满一排的七部优先，不够两类时至少四部）；选中的类型一张横幅（左边字，右边清楚的封面牌），下面一排竖版牌 */
+  /* 按类型浏览：标签对得上的类型（够排满一排的六部优先，不够两类时至少四部）；选中的类型一张横幅（左边字，右边清楚的封面牌），下面一排竖版牌 */
   function genres(){const count=re=>items.filter(w=>w.summary&&w.tags?.some(x=>re.test(x))).length,enough=n=>BOOK_GENRES.filter(([,re])=>count(re)>=n).map(([k])=>k);
-   const keys=(enough(7).length>=2?enough(7):enough(4)).slice(0,6);
+   const keys=(enough(6).length>=2?enough(6):enough(4)).slice(0,6);
    if(keys.length<2)return;q('[data-bgenres]').innerHTML=keys.map(k=>`<button type="button" class="hd-sw" data-bgenre="${k}" aria-pressed="false">${esc(t.bgenres[k])}</button>`).join('');
    q('.hd-genres').hidden=false;pick(keys[0]);}
   function pick(k){bgenre=k;P.querySelectorAll('[data-bgenre]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bgenre===k)));
    const re=BOOK_GENRES.find(g=>g[0]===k)[1],list=items.filter(w=>w.tags?.some(x=>re.test(x))&&w.summary);if(!list.length)return;
-   spot(list[0]);const row=q('.hd-genres .hd-row'),rest=list.slice(1,7);
-   row.innerHTML=rest.map(w=>pcard(`data-bspot="${esc(w.key)}"`,`data-lazy="${esc(w.big||w.cover)}"`,w.title,bsub(w)||w.author||'')).join('');row.hidden=rest.length<3;lazy(row);holo(row);mark();}
+   /* 横幅那部也留在下面一排里（选中），点过别的还能点回来 */
+   const row=q('.hd-genres .hd-row'),rest=list.slice(0,6);
+   row.innerHTML=rest.map(w=>pcard(`data-bspot="${esc(w.key)}"`,`data-lazy="${esc(w.big||w.cover)}"`,w.title,bsub(w)||w.author||'')).join('');row.hidden=rest.length<3;lazy(row);holo(row);spot(list[0]);}
   function spot(w){spotKey=w.key;const box=q('.hd-spot');box.hidden=false;
    box.innerHTML=`<div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(w.title)}</h3>${bsub(w)?`<p class="hd-sub">${esc(bsub(w))}</p>`:''}
     <p class="hd-spot-syn" lang="${/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(w.summary)?'ja':'zh'}">${esc(plot(w.summary))}</p><p class="hd-line">${esc(byline(w))}</p>
