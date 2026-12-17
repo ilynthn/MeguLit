@@ -14,8 +14,11 @@
    is queued, so the next list shows it. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
 const cacheFile=(root,game)=>path.join(root,'cache','progress',crypto.createHash('sha256').update(String(game.id)+'|'+String(game.executable||'').toLowerCase()).digest('hex').slice(0,24)+'.json');
-const remember=(root,game,value)=>{try{const file=cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}};
-const recalled=(root,game)=>{try{return JSON.parse(fs.readFileSync(cacheFile(root,game),'utf8'));}catch{return null;}};
+/* the kept briefs stay in memory as well (none for a game read never): a home or library request does not touch the disk for them */
+const briefs=new Map();
+const remember=(root,game,value)=>{const file=cacheFile(root,game);briefs.set(file,value);try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}};
+const recalled=(root,game)=>{const file=cacheFile(root,game);if(briefs.has(file))return briefs.get(file);let value=null;try{value=JSON.parse(fs.readFileSync(file,'utf8'));}catch{}
+ briefs.set(file,value);if(briefs.size>4096)briefs.delete(briefs.keys().next().value);return value;};
 const label=(value,locale)=>typeof value==='string'?value:String(value?.[locale]||value?.ja||value?.zh||value?.en||'');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -108,13 +111,26 @@ function localized(track,locale){
 }
 /* the list asks for every game: answer from the kept result, and queue a game that has none yet (the next list shows it) */
 const queued=new Set();
+/* The library card's counts: the kept brief, nothing read from the disk on the request (#2519 CI: a home request may ask the disk only a
+   few times per game). None yet: read in the background. Whether the saves changed is checked after the request, in small batches,
+   at most every CHECK per game; opening the game's page reads it afresh anyway (track). */
+let CHECK=10*6e4;const checked=new Map(),due=new Map();let checking=false;
 function summaryOf(root,game,key){
- const kept=recalled(root,game),stamp=kept&&Array.isArray(kept.saves)?require('./save-progress.cjs').stampOf(kept.saves):null;
- if(kept&&stamp===kept.stamp)return kept[key]||null;
- /* none yet, or its saves changed since: read again in the background, meanwhile the last counts (if any) */
- const id=path.resolve(root)+'|'+game.id+'|'+(stamp??'');
+ const kept=recalled(root,game);
+ if(!kept){reread(root,game,'');return null;}
+ const id=path.resolve(root)+'|'+game.id;
+ if(Date.now()-(checked.get(id)??-Infinity)>=CHECK){checked.set(id,Date.now());if(checked.size>4096)checked.delete(checked.keys().next().value);due.set(id,{root,game});if(!checking){checking=true;setImmediate(checkSaves);}}
+ return kept[key]||null;
+}
+function checkSaves(){
+ const {stampOf}=require('./save-progress.cjs');
+ for(const [id,{root,game}] of [...due].slice(0,16)){due.delete(id);const kept=recalled(root,game);if(!kept)continue;const stamp=Array.isArray(kept.saves)?stampOf(kept.saves):null;if(stamp!==kept.stamp)reread(root,game,stamp??'');}
+ if(due.size)setImmediate(checkSaves);else checking=false;
+}
+/* read again in the background, once per state of the saves */
+function reread(root,game,stamp){
+ const id=path.resolve(root)+'|'+game.id+'|'+stamp;
  if(!queued.has(id)&&game.executable){queued.add(id);if(queued.size>4096)queued.delete(queued.values().next().value);collect(root,game).catch(()=>{});}
- return kept?.[key]||null;
 }
 const source=(id,kind,rank,title,key)=>({id,kind,rank,title,
  summary(root,game){return summaryOf(root,game,key);},
@@ -122,4 +138,4 @@ const source=(id,kind,rank,title,key)=>({id,kind,rank,title,
 const SOURCES=[
  source('game-endings','endings',20,{zh:'结局',en:'Endings',ja:'エンディング'},'endings'),
  source('game-cg','cg',30,{zh:'CG',en:'CG',ja:'CG'},'cg')];
-module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings}};
+module.exports={SOURCES,merge,_internal:{files,cacheFile,storyEndings,checkEvery:ms=>{CHECK=ms;checked.clear();}}};
