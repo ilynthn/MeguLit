@@ -59,6 +59,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 发版基准、进程与阅读层内存增长和延迟、仓库未使用代码与资源清理及选测核对 | — | t3/performance-memory-repo-tidy | 12-18 | 在做 |
 | 魚魚棟 · Claude | 遮盖模式：用户在 Alt+T 手动开启，阅读框盖住游戏对话框，框里画现有阅读层；三种框（像游戏原框 / 模糊背景 / 玻璃面板），游戏配置只定默认样式 | — | t3/reader-cover-mode | 12-18 | 在做 |
 | 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、客体流按 Unity 清理、按组件加调用方分流、扫描节流；薄桜鬼異聞和 GS4 关掉表行实测后改默认开 | — | t3/switch-vn-engine-hooks | 12-18 | 草稿 #2537，待实测 |
 | 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
