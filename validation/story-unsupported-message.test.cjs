@@ -29,13 +29,16 @@ async function render(listing, locale, mode) {
 }
 
 test('回想 and 分支图 say plainly that a game with no story catalog is not supported, without a retry', async () => {
-  const none = { status: 'unknown', analysis: 'unknown', catalog: false };
+  /* CLANNAD (Siglus) answers analysis 'unsupported'; a discovery that found nothing answers 'unknown' */
+  for (const analysis of ['unsupported', 'unknown']) {
+  const none = { status: 'unknown', analysis, catalog: false };
   for (const [locale, line] of [['zh', '这部游戏还不支持回想和分支图'], ['en', 'Memories and the flowchart are not supported for this game yet'], ['ja', 'このゲームは回想と分岐図にまだ対応していません']]) {
     for (const mode of ['memories', 'graph']) {
       const html = await render(none, locale, mode);
       assert.ok(html.includes(line), `${locale} ${mode}: ${html}`);
       assert.ok(!html.includes('data-story-retry'), `${locale} ${mode}: no retry button`);
     }
+  }
   }
   const unread = await render({ status: 'unknown', analysis: 'ready', catalog: true }, 'zh', 'memories');
   assert.ok(unread.includes('这部游戏的进度暂时无法确认') && unread.includes('data-story-retry'), '有目录但读不到进度时照旧');
