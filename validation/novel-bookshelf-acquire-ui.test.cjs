@@ -132,6 +132,86 @@ test.after(async () => { await browser?.close(); server.close(); });
 test.beforeEach(fresh);
 test.afterEach(async () => { await page?.close(); });
 
+test('拷贝漫画发现页的轮播宣传语不是书名，普通书卡不逐本请求详情', async t => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'copy-catalog-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+  const site = { id: 'mangacopy', api: 'https://catalog.invalid/' };
+  const visited = [];
+  const pages = {
+    '/comics': `<div class="carousel-item loadingSwiperIcon active">
+      <a href="/comic/boat"><img class="swiper" alt=""></a>
+      <div class="carousel-caption"><a href="/comic/boat"><p>兩人踏上冒險旅程</p></a></div>
+    </div>
+    <ul class="recommendRightContentList"><a href="/comic/moon"><li class="recommendRightContentItem">
+      <div class="recommendRightContentItemImage"><img alt="月光"></div>
+      <p class="recommendRightContentItemText twoLines">月光</p></li></a></ul>
+    <div class="col-auto exemptComic_Item">
+      <div class="exemptComic_Item-img loadingIcon hoverImage"><a href="/comic/snow"><img alt=""></a></div>
+      <div class="exemptComicItem-txt"><a href="/comic/snow"><p class="twoLines" title="雪夜">雪夜</p></a></div>
+    </div>`,
+    '/comic/boat': `<h6 title="星之舟">星之舟</h6>
+      <a href="/comic/boat/chapter/00000000-0000-0000-0000-000000000001" title="第01話"><li>第01話</li></a>`,
+  };
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (!(url.pathname in pages)) return route.abort();
+    visited.push(url.pathname);
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pages[url.pathname] });
+  });
+  const ctx = { root, web: { browserBinary: () => 'fixture', startBrowser: async () => ({
+    navigate: async url => { await page.goto(url); }, evaluate: script => page.evaluate(script),
+    takeDownloads: async () => {}, on() {}, onExit() {}, exited: () => false, close: async () => {},
+  }) } };
+  const manga = require('../services/novel/source/preset-manga.cjs');
+  const { items } = await manga.browse(site, ctx, '', 0);
+  assert.deepEqual(items.map(i => [i.series, i.title]), [['boat', '星之舟'], ['moon', '月光'], ['snow', '雪夜']]);
+  assert.deepEqual(visited, ['/comics', '/comic/boat']);
+  const chapters = await manga.browse(site, ctx, '', 0, { series: items[0].series });
+  assert.equal(chapters.items[0].title, items[0].title + ' 第1話');
+});
+
+test('详情按钮点击前不查询，确认后才下载，配对和无结果都不打开阅读器或调用翻译', async () => {
+  await page.evaluate(async () => {
+    const { presetShelf } = await import('./novel-presets.js');
+    let accepted = false;
+    const items = [{ title: '雪夜', language: 'zh', source: 'Wikisource', task: { kind: 'preset', id: 'result' } }];
+    window.presets = presetShelf({ locale: 'zh', esc: String, active: () => true, toast: () => {},
+      api: async (action, request) => {
+        if (action !== 'novel_presets') window.calls.push(action);
+        window.calls.push(request.operation);
+        if (request.operation === 'accept') accepted = true;
+        if (['status', 'accept'].includes(request.operation)) return { accepted,
+          sites: [{ key: 'a', name: 'Wikisource', language: 'zh', kind: 'novel' }],
+          book: { title: '雪夜', language: 'ja', kind: 'novel' } };
+        return request.id === 'no-match' ? { reason: 'missing', items: [] } : { items };
+      },
+      downloads: { start: async task => { window.calls.push(task.id); return { phase: 'done', readPair: 'ja' }; } },
+      read: (id, source) => window.calls.push('read-' + id + '-' + source),
+    });
+    window.presets.bindFind(document.body, 'ja');
+    window.presets.bindFind(document.body, 'no-match');
+  });
+  const buttons = page.getByRole('button', { name: '查找对应版本' });
+  assert.deepEqual(await page.evaluate(() => window.calls), []);
+  await buttons.first().click();
+  const dialog = page.locator('dialog');
+  await dialog.getByText('同意并继续').waitFor();
+  assert.match(await dialog.innerText(), /与 MeguLit 无关.*版权归原作者.*自行承担.*第三方站点.*书名、作者/);
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status']);
+  await dialog.getByText('同意并继续').click();
+  await dialog.getByText('下载并配对', { exact: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status', 'accept', 'find']);
+  await dialog.getByText('雪夜', { exact: true }).last().click();
+  await dialog.waitFor({ state: 'hidden' });
+  await buttons.last().click();
+  await page.waitForFunction(() => window.calls.length >= 6);
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.calls), ['status', 'accept', 'find', 'result', 'status', 'find']);
+  await page.evaluate(() => { void window.presets.browse(); });
+  await dialog.getByText('下载并导入', { exact: false }).waitFor();
+  await dialog.getByText('取消').click();
+});
+
 test('search results mark what can be read and fold catalog-only entries', async () => {
   await searchFor('关于我转生变成史莱姆这档事');
   const cards = await page.$$eval('[data-nv-us-version]', nodes => nodes.map(node => ({ access: node.dataset.access, badge: node.querySelector('[data-nv-us-access]').textContent,

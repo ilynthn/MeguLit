@@ -137,6 +137,8 @@ async function invoke(request, ctx) {
     case 'novel_source_download_status':
       return downloads.status(request, ctx);
     /* 书架统一搜索和下载管理器（services/novel/search-all.cjs、source/downloads.cjs） */
+    case 'novel_presets':
+      return require('./source/presets.cjs').dispatch(request, ctx);
     case 'novel_search_sources':
       return require('./search-all.cjs').sources(ctx);
     case 'novel_search_all':
@@ -163,8 +165,13 @@ async function invoke(request, ctx) {
       return { books: library.pairingCandidates(db, root, request.id) };
     case 'novel_edition_pair':
       return library.setEditionPair(db, request.id, request.partnerId);
+    case 'novel_language_link': {
+      const result = library.linkLanguages(db, request.ids);
+      void bilingual.prepare(db, root, result.ids[0]);
+      return result;
+    }
     case 'novel_bilingual':
-      return bilingual.chapter(db, root, String(request.id || ''), request.index, request.correction);
+      return bilingual.chapter(db, root, String(request.id || ''), request.index, request.correction, request.to);
     /* 无汉化的书用用户自己配置的翻译 API 翻译，书本档案随每段发送（services/novel/book-translate.cjs） */
     case 'novel_translation_status':
       return require('./book-translate.cjs').status(bookContext(ctx), request);

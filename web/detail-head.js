@@ -13,8 +13,7 @@
    so the same head fits the unified library's right pane. Pages pass their own markup for the slots and keep their own
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
-import {libraryArt,positionCover,prepareTitleMark} from './library-art.js';
-// A shared, independently scrolling detail pane. Keep the original cover controls accessible.
+import {libraryArt,prepareTitleMark} from './library-art.js';
 /* 书的头部（dh-bookhead）不画横图，只把透明书名标志放在书名那一栏，替掉书名文字（读屏照读书名）；配横图的标志离了横图不用 */
 function bookTitleMark(grid, api, kind, id) {
   let active = true;
@@ -36,7 +35,11 @@ function bookTitleMark(grid, api, kind, id) {
   return () => { active = false; };
 }
 
-function libraryLandscape(head, api, kind, id, cover) {
+/* The head in the library's right pane (2026-12-17, owner: 详情页统一到库 v3). A clear landscape picture across the top when the
+   work has one: the store's library art on this PC first, else a VNDB screenshot rated 0 for sex and violence
+   (detail_banner 'cg'). Never the cover blown up or blurred: a work without a landscape picture keeps the clear cover beside
+   its title, the same layout without the picture. The cover stands at the left of the title either way. */
+function libraryLandscape(head, api, kind, id) {
   const grid = head.querySelector('.dh-grid');
   if (!grid || !head.closest('.lm-detail')) return;
   const landscape = document.createElement('div');
@@ -51,45 +54,43 @@ function libraryLandscape(head, api, kind, id, cover) {
   /* 小说、漫画在库里的头部（library-book-head.js）：左边是清晰的原封面，横幅里放读到的跨页，不放大封面当背景 */
   if (head.classList.contains('dh-bookhead')) return bookTitleMark(grid, api, kind, id);
   let active = true;
-  const paint = async (src, wide) => {
-    if (!src) return;
+  /* only a picture clearly wider than tall is laid across the top */
+  const paint = async (src, className = '') => {
+    if (!src) return false;
     const img = new Image();
     img.alt = '';
     img.src = src;
-    try { await img.decode(); } catch { return; }
-    if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
-    if (!wide || img.naturalWidth < img.naturalHeight) {
-      await positionCover(img, landscape.clientWidth, landscape.clientHeight);
-      if (!active || (!wide && grid.classList.contains('dh-wide'))) return;
-    }
+    try { await img.decode(); } catch { return false; }
+    if (!active || img.naturalWidth < img.naturalHeight * 1.2) return false;
+    if (className) img.className = className;
     landscape.replaceChildren(img);
-    if (wide && img.naturalWidth > img.naturalHeight) grid.classList.add('dh-wide');
+    grid.classList.add('dh-wide');
     return true;
   };
-  const initial = paint(cover, false);
+  const mark = async art => {
+    const logo = new Image();
+    logo.alt = '';
+    logo.src = art.logo;
+    try {
+      await logo.decode();
+      if (art.independent && !await prepareTitleMark(logo)) return;
+    } catch { return; }
+    if (!active) return;
+    logo.className = 'dh-logo';
+    landscape.append(logo);
+    grid.classList.toggle('dh-independent',art.independent);
+    grid.classList.add('dh-branded');
+  };
+  /* the work's title mark (a store logo, or a transparent one found for it) stands where the title would, picture or not */
   if (api && id && (kind === 'game' || kind === 'book')) {
     libraryArt(api)(id,kind === 'book' ? 'book-mark' : 'lead').then(async art => {
-      if (!active || !art) return;
-      if (art.src && !await paint(art.src,true)) return;
-      if (!art.logo) return;
-      if (!art.src) await initial;
-      const mark = new Image();
-      mark.alt = '';
-      mark.src = art.logo;
-      try {
-        await mark.decode();
-        if (art.independent && !await prepareTitleMark(mark)) return;
-      } catch { return; }
       if (!active) return;
-      const background = landscape.querySelector('img');
-      if (art.independent && background && kind === 'book') {
-        await positionCover(background,landscape.clientWidth,landscape.clientHeight,true);
-        if (!active) return;
+      const wide = await paint(art?.src);
+      if (!wide && kind === 'game') {
+        const cg = await api('detail_banner',{ id, format:'cg' }).catch(() => null);
+        if (active && cg?.data && /^image\/(jpeg|png|webp)$/.test(cg.mime)) await paint('data:' + cg.mime + ';base64,' + cg.data,'dh-cg');
       }
-      mark.className = 'dh-logo';
-      landscape.append(mark);
-      grid.classList.toggle('dh-independent',art.independent);
-      grid.classList.add('dh-branded');
+      if (active && art?.logo) await mark(art);
     });
   }
   return () => { active = false; };
@@ -143,12 +144,13 @@ const nameHTML = (title, esc) => {
   return sub ? `${esc(main)}<span class="dh-name-sub">${esc(sub)}</span>` : esc(main);
 };
 
-/* the tabs of every work's page, in one order (2026-12-16, owner: one detail page for games, novels and manga);
+/* the tabs of every work's page, in one order (2026-12-16, owner: one detail page for games, novels and manga), drawn as the
+   library's segmented control (.mg-seg, 2026-12-17);
    a page passes those that have something for its kind. tabs: [{id, label, value?}], value is what the page's own attribute holds */
 const TAB_ORDER = ['overview', 'activity', 'sessions', 'words', 'sentences', 'archive', 'memories', 'flowchart'];
 export function detailTabsHTML({ esc, tabs, current, attr = 'data-detail-tab', className = '' }) {
   const shown = tabs.filter(tab => TAB_ORDER.includes(tab.id)).sort((a, b) => TAB_ORDER.indexOf(a.id) - TAB_ORDER.indexOf(b.id));
-  return `<div class="settings-page-tabs detail-tabs ${className}" role="tablist">${shown.map(tab =>
+  return `<div class="settings-page-tabs detail-tabs mg-seg ${className}" role="tablist">${shown.map(tab =>
     `<button type="button" role="tab" ${attr}="${esc(tab.value ?? tab.id)}" aria-selected="${tab.id === current}">${esc(tab.label)}</button>`).join('')}</div>`;
 }
 
@@ -211,7 +213,7 @@ export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sti
   // An untouched cover has no animation frame to notice it left the page.
   const stopTilt = head.querySelector('.dh-cover .tv-holo')?.__tiltStop;
   if (stopTilt) cleanups.push(stopTilt);
-  const disposeLandscape = libraryLandscape(head, api, kind, id, glow);
+  const disposeLandscape = libraryLandscape(head, api, kind, id);
   if (disposeLandscape) cleanups.push(disposeLandscape);
   const on = (target, type, handler, options) => { target.addEventListener(type, handler, options); cleanups.push(() => target.removeEventListener(type, handler, options)); };
 

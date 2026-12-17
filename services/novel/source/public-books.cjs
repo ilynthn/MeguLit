@@ -75,4 +75,4 @@ async function download(id, ctx, report) {
     return { bookId: entry.id, fresh: Boolean(result.imported.length), duplicate: Boolean(result.skipped.length) };
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 }
-module.exports = { sources, has: id => providers.has(id), search, latest, download };
+module.exports = { sources, has: id => providers.has(id), search, latest, download, aozoraBooks: ctx => catalog(aozora, ctx) };

@@ -157,6 +157,8 @@ async function banner(db, root, request, options = {}) {
     if (download && identity.rejectLegacy) identity = { vndbId:identity.vndbId };
   } else identity = seedIdentity(title) || await publicIdentity(title, options);
   if (!identity) return null;
+  /* a work's page with no store art: a VNDB screenshot rated 0 for sex and violence (services/detail-cg.cjs) */
+  if (format === 'cg') return require('./detail-cg.cjs').screenshot(root, identity.vndbId, options);
   let { appid } = identity;
   if (!download) return steamHero(executable, { ...options, format, appid });
   const withMark = art => fallback(marks.workKey(identity.vndbId),art);
