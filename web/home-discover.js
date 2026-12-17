@@ -172,8 +172,9 @@ export function renderHomeDiscover(main,ctx){
   api('home_feed',{genres:[key]}).then(r=>{if(!alive()||genre!==key)return;const shown=new Set([...root.querySelectorAll('.hd-because [data-card]')].map(c=>c.dataset.card));
    const list=known(r?.genre).filter(w=>!w.gameId&&!shown.has(w.vndb)),lead=list.find(w=>w.shots.length);
    if(!lead){$('.hd-spot').hidden=$('.hd-genres .hd-row').hidden=true;return;}
-   spot(lead);const box=$('.hd-genres .hd-row'),rest=list.filter(w=>w!==lead&&w.cover&&w.shots.length).slice(0,6);
-   box.innerHTML=rest.map(w=>pcard(`data-spot="${esc(w.vndb)}"`,`data-lazy="${esc(w.cover)}"`,w.title,sub(w)||kinds(w,2).join(t.list))).join('');box.hidden=rest.length<3;lazy(box);holo(box);}).catch(()=>{});
+   /* 横幅那部也留在下面一排里（选中），点过别的还能点回来（Codex #2529 P2） */
+   const box=$('.hd-genres .hd-row'),rest=list.filter(w=>w.cover&&w.shots.length).slice(0,6);
+   box.innerHTML=rest.map(w=>pcard(`data-spot="${esc(w.vndb)}"`,`data-lazy="${esc(w.cover)}"`,w.title,sub(w)||kinds(w,2).join(t.list))).join('');box.hidden=rest.length<3;lazy(box);holo(box);spot(lead);}).catch(()=>{});
  }
  function spot(w){
   const box=$('.hd-spot');spotted=w.vndb;box.hidden=false;

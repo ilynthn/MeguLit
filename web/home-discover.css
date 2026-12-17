@@ -253,6 +253,8 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 :root[data-theme=light] .hc-stage>.hc-bg::after{background:linear-gradient(rgb(250 244 238 / .35),rgb(250 244 238 / .6))}
 :root[data-theme=light] .hd{--hd-gold:#8a5a0c;--hd-shadow:0 12px 24px -16px rgb(60 30 30 / .35);--hd-lift:0 16px 28px -12px rgb(60 30 30 / .4),0 0 24px -8px color-mix(in srgb,var(--hd-red) 35%,transparent)}
 
+/* 窄窗口（桌面最小 620px 宽）：两列时每列比一行（184px 截图、字、按钮）还窄，按钮会被行裁掉，收成一列（Codex #2529 P2） */
+@media (max-width:1151px){.hd-items{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}
 @media (max-width:1279px){
  .hd-in{width:calc(100% - 64px)}
  .hd-caps{grid-template-columns:repeat(3,minmax(0,1fr))}.hd-because .hd-caps>:nth-child(4){display:none}

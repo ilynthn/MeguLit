@@ -117,7 +117,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(['learning_activity','vocabulary','seed_catalog','seed_cover'].filter(a=>asked.has(a)),[],'也不去问它们的数据');
  assert.deepEqual(page.quote,[ids[0],'また明日。','明天见。','库里的另一部'],'今天的一句：收藏的句子带译文和出处，点了去那部（出处不在了的不挑）');
  assert.equal(page.spotTitle,'似ている作品 5','类型横幅是「因为你玩过」之外的第一部');
- assert.deepEqual(page.spotRow,['似ている作品 6','似ている作品 7','似ている作品 8','似ている作品 9'],'横幅下面一排竖版牌');
+ assert.deepEqual(page.spotRow,['似ている作品 5','似ている作品 6','似ている作品 7','似ている作品 8','似ている作品 9'],'横幅下面一排竖版牌，横幅那部也在里面');
  assert.equal(page.rowButton,'开始游玩','新作与热门的行里，库里的那部是开始游玩');
  assert.deepEqual(page.tabs,['热门新作','新近发行','好评如潮']);
  assert.ok(!/能直接玩/.test(page.text),'没有「能直接玩」');
@@ -130,6 +130,16 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 类型横幅：点下面的牌，横幅换成它 */
  await evaluate(`document.querySelector('.hd-genres [data-spot="v17"]').click()`);
  assert.deepEqual(await evaluate(`[document.querySelector('.hd-spot-title').textContent,document.querySelector('.hd-genres [data-spot="v17"]').getAttribute('aria-current')]`),['似ている作品 7','true']);
+ /* 点回横幅一开始那部（Codex #2529 P2） */
+ await evaluate(`document.querySelector('.hd-genres [data-spot="v15"]')?.click()`);
+ assert.deepEqual(await evaluate(`[document.querySelector('.hd-spot-title').textContent,document.querySelector('.hd-genres [data-spot="v15"]')?.getAttribute('aria-current')]`),['似ている作品 5','true'],'点过别的，还能点回横幅一开始那部');
+
+ /* 窄窗口（桌面最小 620px 宽）：新作与热门收成一列，每行的字和按钮都在行里（Codex #2529 P2） */
+ await send('Emulation.setDeviceMetricsOverride',{width:640,height:900,deviceScaleFactor:1,mobile:false});await sleep(400);
+ const narrow=await evaluate(`(()=>{const rows=[...document.querySelectorAll('.hd-lists .hd-item')];return {cols:new Set(rows.map(r=>Math.round(r.getBoundingClientRect().left))).size,
+  fit:rows.filter(r=>{const b=r.getBoundingClientRect(),p=r.querySelector('.hd-primary').getBoundingClientRect(),t=r.querySelector('.hd-item-text').getBoundingClientRect();return p.right<=b.right+.5&&p.left>=t.right&&t.width>=80;}).length,rows:rows.length};})()`);
+ assert.deepEqual(narrow,{cols:1,fit:narrow.rows,rows:3},'窄窗口一列，按钮和字都没被裁');
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(400);
  /* 点另一张牌：上一张翻回去，这张翻成信息卡；翻牌途中把窗口改窄，翻完按新的宽度重排（Codex #2524 P2） */
  const settled=`!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')`;
  await evaluate(`document.querySelector('.hc-card[data-hc="v3"]').click()`);await sleep(200);
