@@ -8,7 +8,7 @@ html:not(#dc1):not(#dc2):not(#dc3):not(#dc4):not(#dc5):not(#dc6):not(#dc7):not(#
 
 & :is(.esr,.gl){--dc-hi:var(--g-t1);--dc-mid:var(--g-t2);--dc-mute:var(--g-t3);--dc-off:color-mix(in srgb,var(--g-t1) 30%,transparent);
  --dc-line:var(--g-rule);--dc-line-2:var(--g-rule-strong);--dc-ruby:color-mix(in srgb,var(--t-red-2) 48%,var(--g-t1));
- --dc-sans:"Noto Sans JP","Yu Gothic UI",var(--mgc-ui,"Microsoft YaHei UI"),sans-serif;--dc-ja:var(--g-serif-ja);--dc-zh:var(--g-serif);--dc-mono:var(--t-mono);
+ --dc-sans:"Noto Sans JP","MeguLit Kana","Yu Gothic UI",var(--mgc-ui,"Microsoft YaHei UI"),sans-serif;--dc-ja:var(--g-serif-ja);--dc-zh:var(--g-serif);--dc-mono:var(--t-mono);
  color:var(--dc-hi)}
 & :is(.esr,.gl) p{line-height:inherit;text-wrap:wrap}
 & :is(.esr,.gl) :is(h2,h3)::before{content:none!important;display:none!important}

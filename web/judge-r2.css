@@ -197,7 +197,7 @@ html:not(#u):not(#v):not(#w):not(#x) body .tv-home .tv-figs{gap:10px!important}
 html:not(#u):not(#v):not(#w):not(#x) body .tv-home .tv-kana{opacity:.45}
 /* library: deeper vignette so the wall reads as depth, fading at the edges instead of hard cuts; captions in the sans */
 html:not(#u):not(#v):not(#w):not(#x) body #library-results.lib-field::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(120% 95% at 50% 50%,transparent 52%,rgba(8,6,8,.55) 82%,rgba(8,6,8,.9) 100%)}
-html:not(#u):not(#v):not(#w):not(#x) body .lib-field .game-caption .mq{font-family:"Segoe UI Variable Text","Microsoft YaHei UI","Yu Gothic UI",system-ui,sans-serif!important;font-weight:600!important}
+html:not(#u):not(#v):not(#w):not(#x) body .lib-field .game-caption .mq{font-family:"MeguLit Kana","Segoe UI Variable Text","Microsoft YaHei UI","Yu Gothic UI",system-ui,sans-serif!important;font-weight:600!important}
 /* detail: title block sits on the cover's baseline; numbers as a 2 x 2 grid; quieter synopsis measure; cards more opaque */
 html:not(#u):not(#v):not(#w):not(#x) body .game-detail-hero .detail-title{grid-template-rows:1fr auto auto auto 30px auto 14px!important}
 html:not(#u):not(#v):not(#w):not(#x) body .game-detail-hero .detail-title>.detail-statistics{display:grid!important;grid-template-columns:1fr 1fr;align-content:center;gap:26px 22px!important;padding-left:30px!important}

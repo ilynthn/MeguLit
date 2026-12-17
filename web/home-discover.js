@@ -102,10 +102,10 @@ export function renderHomeDiscover(main,ctx){
  const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot',part=readPart();
  main.classList.add('hd-on');
  main.innerHTML=`<div class="hd" data-home-discover>
-  <header class="hd-band"><div class="hd-in">
+  <header class="hd-band"><div class="hd-in"><div class="hd-band-row">
    <div class="hd-switch hd-parts" role="tablist" aria-label="${esc(t.parts)}">${PARTS.map(k=>`<button type="button" class="hd-sw" role="tab" data-part="${k}" aria-selected="${k===part}">${esc(t.part[k])}</button>`).join('')}</div>
    <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search[part])}" aria-label="${esc(t.search[part])}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label>
-  </div></header>
+  </div></div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
    <section class="hd-sec hd-feat" data-sec="feat" aria-label="${esc(t.feat)}" hidden><div class="hc-stage"></div></section>

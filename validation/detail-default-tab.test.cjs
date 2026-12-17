@@ -179,7 +179,7 @@ test('one detail page: a game and a book share the head, the tab bar and the fac
       tabs: [...q('.detail-tabs').classList].filter(c => c !== 'nv-detail-tabs'), tab: { role: q('.detail-tabs button').getAttribute('role'), size: css('.detail-tabs button', 'fontSize'), height: Math.round(box('.detail-tabs button').height) },
       card: Boolean(q('.detail-aside details.panel.detail-technical > summary + .detail-info-row')),
       faces: Object.fromEntries([['value', '.dh-stats dd'], ['section', '.panel-title'], ['title', '.dh-name'], ['button', '.dh-label'], ['note', '.dh-last small'], ['stat', '.dh-stats dt'], ['card', '.detail-aside .detail-technical > summary'], ['row', '.detail-aside .detail-info-row > span:last-child']]
-        .map(([key, s]) => [key, (css(s, 'fontFamily') || '').split(',')[0].trim()])),
+        .map(([key, s]) => [key, (css(s, 'fontFamily') || '').split(',').map(f => f.trim()).find(f => f !== '"MeguLit Kana"')])),
       sizes: { cover: Math.round(box('.dh-cover').width), name: css('.dh-name', 'fontSize'), primary: Math.round(box('.dh-primary').height), last: css('.dh-last small', 'fontSize') + '/' + css('.dh-last span', 'fontSize'),
         stats: css('.dh-stats dt', 'fontSize') + '/' + css('.dh-stats dd', 'fontSize'), column: Math.round(box('.dh-stats').left - box('.dh-grid').left),
         heading: css('.panel-title', 'fontSize') + ' ' + css('.panel-title', 'fontWeight'), summary: css('.detail-aside .detail-technical > summary', 'fontSize'), row: css('.detail-aside .detail-info-row', 'gridTemplateColumns') + ' ' + css('.detail-aside .detail-info-row > span:first-child', 'fontSize') } }; })()`;
@@ -195,7 +195,7 @@ test('one detail page: a game and a book share the head, the tab bar and the fac
   assert.deepEqual(gamePage.tabs, book.tabs, 'the tab bar is the same component');
   assert.deepEqual(gamePage.tab, book.tab, 'and its tabs look the same');
   assert.equal(book.card && gamePage.card, true, 'the facts card is the same component on both');
-  /* the library and the top bar are set in their sans (--nav-sans, web/titlebar-rows.css); a work's page too, including the title and stat figures */
+  /* the library and the top bar are set in their sans (--nav-sans, web/titlebar-rows.css); a work's page too, including the title and stat figures (the kana-only "MeguLit Kana" face goes first and is skipped here) */
   for (const page of [gamePage, book]) assert.deepEqual(page.faces, { title: '"Segoe UI Variable Text"', value: '"Segoe UI Variable Text"', section: '"Segoe UI Variable Text"', button: '"Segoe UI Variable Text"', note: '"Segoe UI Variable Text"', stat: '"Segoe UI Variable Text"', card: '"Segoe UI Variable Text"', row: '"Segoe UI Variable Text"' }, 'head, figures and body use the same sans as the library');
   assert.ok(parseFloat(book.sizes.name) >= 30, 'display titles start at 30px');
   assert.deepEqual(gamePage.sizes, book.sizes, 'cover, title, button, 上次 note, numbers, section titles and facts card are the same size');
