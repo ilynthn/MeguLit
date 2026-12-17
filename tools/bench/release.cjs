@@ -41,6 +41,9 @@ function stage(root, build) {
     fs.cpSync(path.join(repo, file), path.join(root, file), {recursive:true});
   }
   require('../../validation/helpers/test-service-root.cjs').quietAnki(root);
+  // The seeded history reaches level 20. An unchosen element opens a modal
+  // several seconds after launch, covering the page and animating during idle.
+  require(path.join(root,'services/reader-class.cjs')).write(root,'fire');
   require(path.join(root,'services/ui-state-keys.cjs'));
   const db = require(path.join(root,'services/store.cjs')).openStore(root);
   try {
@@ -107,6 +110,8 @@ async function measure({scenario, count, json}, root) {
   };
   let main, reader, previous;
   async function sample(c, at) {
+    if (await evaluate(main,() => !!document.querySelector('dialog[open]')))
+      throw Error('Main window covered by a dialog during '+at);
     const current = counters.sample(app.pid);
     const usage = counters.summarize(current, previous);
     previous = current;
@@ -139,7 +144,6 @@ async function measure({scenario, count, json}, root) {
     if (scenario !== 'routes') reader = await connect(port,true,app);
     await evaluate(main,() => {
       localStorage.setItem('megulit-library-view','manage');
-      document.querySelectorAll('dialog[open]').forEach(d => d.close());
     });
     const page = scenario === 'routes' ? main : reader;
     await wait(3000);

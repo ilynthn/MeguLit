@@ -31,6 +31,23 @@ test('发布基准拒绝未知场景和空采样，保留首个时长及分位�
   assert.deepEqual(stats([90,20,20,5,3]),{first:90,median:20,p95:90,n:5});
 });
 
+test('转职弹窗晚于启动出现时，不能把被遮住的页面计作首屏', async () => {
+  const vm = require('node:vm');
+  let frame = 0, clicks = 0;
+  const card = { getClientRects: () => [1] };
+  const document = {
+    querySelector(selector) {
+      if (selector === 'dialog[open]') return frame ? {open:true} : null;
+      if (selector.startsWith('button')) return {dataset:{}, click() { clicks++; }};
+      return card;
+    }
+  };
+  await assert.rejects(vm.runInNewContext('('+firstScreen+')("library")', {
+    document, performance:{now:() => frame*16}, requestAnimationFrame(cb) { ++frame; cb(); }
+  }), /dialog/i);
+  assert.equal(clicks, 1);
+});
+
 test('详情首屏只计所选作品连续两帧显示的内容，忽略重绘前的过渡节点', async () => {
   const vm = require('node:vm');
   let frame = 0, selected;

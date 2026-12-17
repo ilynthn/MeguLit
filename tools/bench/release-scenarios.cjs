@@ -3,6 +3,9 @@
 // Run inside the isolated WebView. A route name alone can change before the new content arrives.
 async function firstScreen(route) {
   const query = selector => document.querySelector(selector);
+  const unobstructed = () => {
+    if (query('dialog[open]')?.open) throw Error('Main window covered by a dialog during ' + route);
+  };
   let game;
   const ready = {
     boot: () => window.__MEGULIT_READY__ && query('#main[data-route=home] .hd') && query('button[data-route=library]:enabled'),
@@ -13,6 +16,7 @@ async function firstScreen(route) {
   };
   const start = performance.now();
   if (route !== 'boot') {
+    unobstructed();
     const target = route === 'detail'
       ? [...document.querySelectorAll('.lm-side [data-open-game]')].find(el => el.dataset.openGame !== query('.lm-detail')?.dataset.id)
       : query('button[data-route=' + route + ']');
@@ -26,6 +30,7 @@ async function firstScreen(route) {
   for (;;) {
     if (performance.now() - start > 8000) throw Error('No first screen for ' + route + ' on ' + query('#main')?.dataset.route);
     await new Promise(requestAnimationFrame);
+    unobstructed();
     const now = ready[route]();
     if (now && previous === now && now.getClientRects().length) break;
     previous = now;
