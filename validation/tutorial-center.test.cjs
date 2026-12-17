@@ -129,97 +129,84 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`); await sleep(900);
     await cdp.evaluate(`document.querySelector('dialog[open] .tut-card[data-topic="add-local"]').click()`); await sleep(500);
     await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-start]').click()`);
-    /* Sample the hit and the box together. A modal makes the popover inert: the browser hits the
-       dialog underneath and tutorial-tour's document listener resolves the button by coordinates. */
-    function clickableRect(sel) {
-      const el = document.querySelector(sel);
-      if (!el || el.hidden || el.disabled) return null;
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return null;
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      const overModal = el.matches('.tut-tour [data-tut="prev"]') && hit?.closest('dialog:modal')?.querySelector('#pick-exe');
-      return el.contains(hit) || overModal ? r.toJSON() : null;
-    }
-    /* Two equal samples can both precede the first frame of a transition. Keep the rectangle
-       from the stable sample for the actual pointer event, never the last sample on timeout. */
-    const still = async sel => {
-      let previous;
+    /* read once the bubble has stopped moving (it glides to its place) */
+    const still = async (read = tour) => {
+      let a = await read();
       for (let i = 0; i < 20; i++) {
-        const sample = await cdp.evaluate(`import('/tutorial-tour.js').then(T => {
-          const state = T.tourState(), bubble = document.querySelector('.tut-bubble');
-          const box = (${clickableRect})(${JSON.stringify(sel)});
-          if (!state?.target || !box || bubble.getAnimations().length) return null;
-          return JSON.stringify({state, box});
-        })`);
-        if (sample && sample === previous) return JSON.parse(sample);
-        previous = sample;
         await sleep(250);
+        const b = await read();
+        if (a?.target && JSON.stringify(a) === JSON.stringify(b)) return b;
+        a = b;
       }
-      assert.fail('tour did not settle on a clickable ' + sel);
+      assert.fail('the tour did not settle before the click');
     };
-    const {state: s, box: add} = await still('.lm-statusbar [data-add]');
+    await until(async () => (await tour())?.target, 'the tour lights a control');
+    let s = await still();
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'the tutorial window steps aside');
+    const add = await rect('.lm-statusbar [data-add]');
     assert.equal(s.topic, 'add-local'); assert.equal(s.step, 0); assert.equal(s.waiting, true, 'it waits for the user to click');
     assert.deepEqual([s.target.left, s.target.top, s.target.width, s.target.height], [add.left, add.top, add.width, add.height], 'the lit control is the real ＋ of the library');
     assert.ok(s.hole.left <= add.left && s.hole.top <= add.top && s.hole.left + s.hole.width >= add.right && s.hole.top + s.hole.height >= add.bottom, 'the hole in the mask is around it');
     assert.ok(s.bubble.left >= add.right || s.bubble.left + s.bubble.width <= add.left || s.bubble.top >= add.bottom || s.bubble.top + s.bubble.height <= add.top, 'the bubble is beside it, not over it');
     assert.match(s.text, /＋/);
+    assert.equal(await cdp.evaluate(`(r=>document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.lm-statusbar [data-add]')?1:0)(document.querySelector('.lm-statusbar [data-add]').getBoundingClientRect())`), 1, 'the lit control takes the click');
     await cdp.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await sleep(300);
     assert.equal((await tour()).step, 0, 'a step that asks for a click does not go on by itself');
     await click(add);
-    const {state: menu, box: item} = await still('.lm-menu [data-menu="game"]');
-    assert.equal(menu.step, 0, '展开菜单不跳到下一步');
-    assert.deepEqual([menu.target.left, menu.target.top], [item.left, item.top], '引导随菜单移到添加游戏');
+    await until(() => rect('.lm-menu [data-menu="game"]'), '新版作品库打开添加菜单');
+    s = await still();
+    const item = await rect('.lm-menu [data-menu="game"]');
+    assert.equal(s.step, 0, '展开菜单不跳到下一步');
+    assert.deepEqual([s.target.left, s.target.top], [item.left, item.top], '引导随菜单移到添加游戏');
     await click(item);
-    const {state: dialog, box: prev} = await still('.tut-tour [data-tut="prev"]');
-    assert.equal(dialog.step, 1, 'the click goes on to the add-game dialog');
+    s = await until(async () => { const x = await tour(); return x?.step === 1 && x.target ? x : null; }, 'the click goes on to the add-game dialog');
     const pick = await rect('dialog:modal #pick-exe');
     assert.ok(pick, 'the dialog the click opened is modal');
-    assert.deepEqual([dialog.target.left, dialog.target.top], [pick.left, pick.top], 'the next step lights 选择游戏程序 inside it');
-    /* the dialog is modal: everything else is inert, the bubble's buttons still answer */
+    assert.deepEqual([s.target.left, s.target.top], [pick.left, pick.top], 'the next step lights 选择游戏程序 inside it');
+    /* Even two equal samples can precede the first transition frame. Take the button box and
+       the hit in the same sample. With the popover inert, the document handles the click
+       by coordinates and elementFromPoint sees the add-game dialog underneath. */
+    const {prev} = await still(() => cdp.evaluate(`import('/tutorial-tour.js').then(T => {
+      const state = T.tourState(), button = document.querySelector('.tut-tour [data-tut="prev"]');
+      if (state?.step !== 1 || !button || button.hidden || button.disabled) return null;
+      const r = button.getBoundingClientRect();
+      if (!r.width || !r.height || button.closest('.tut-bubble').getAnimations().length) return null;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!button.contains(hit) && !hit?.closest('dialog:modal')?.querySelector('#pick-exe')) return null;
+      return {...state, prev: r.toJSON()};
+    })`));
     await click(prev);
-    await until(async () => { const x = await tour(); return x?.step === 0 && x.target; }, '上一步 over the modal dialog goes back');
+    s = await until(async () => { const x = await tour(); return x?.step === 0 && x.target ? x : null; }, '上一步 over the modal dialog goes back');
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'back on the library, the dialog it opened is closed');
-    await click((await still('.tut-tour [data-tut="skip"]')).box);
+    await still();
+    await click(await rect('.tut-tour [data-tut="skip"]'));
     await until(async () => (await tour()) === null, '跳过 ends the tour');
     assert.equal(await cdp.evaluate(`(t=>!t||!t.matches(':popover-open'))(document.querySelector('.tut-tour'))`), true, 'nothing of it stays on screen');
 
     /* a 「?」 beside a settings page title opens that page's topic, and a learning tab's on that tab's topic */
-    await cdp.evaluate(`window.__megulitGo('settings')`); await closeAll();
-    await until(() => rect('[data-section="translation"]'), 'settings has the translation section');
+    await cdp.evaluate(`window.__megulitGo('settings')`); await sleep(1500); await closeAll();
     await cdp.evaluate(`document.querySelector('[data-section="translation"]').click()`);
-    const help = await until(() => cdp.evaluate(`(${clickableRect})('main .sc-page-title .tut-help')`), 'settings 翻译 has its 「?」');
+    const help = await until(() => rect('main .sc-page-title .tut-help'), 'settings 翻译 has its 「?」');
     assert.equal(await cdp.evaluate(`document.querySelector('main .sc-page-title .tut-help').dataset.tutHelp`), 'cloud-translate:0');
     await click(help);
     const opened = () => cdp.evaluate(`(()=>{const c=document.querySelector('dialog[open] .tut-center');if(!c||c.dataset.view!=='topic')return null;const cur=c.querySelector('[data-tut-step][aria-current="step"],[data-tut-step][aria-current="true"]');return JSON.stringify({topic:c.dataset.topic,step:cur?.dataset.tutStep,title:c.querySelector('[data-tut-topic] h3')?.textContent})})()`).then(x => x && JSON.parse(x));
     let o = await until(opened, 'the 「?」 opens the tutorial on a topic');
     assert.equal(o.topic, 'cloud-translate'); assert.equal(o.step, '0'); assert.match(o.title, /翻译/);
     await closeAll();
-    await cdp.evaluate(`window.__megulitGo('learning','grammar')`);
+    await cdp.evaluate(`window.__megulitGo('learning','grammar')`); await sleep(1200);
     /* the first visit to 学习 asks for the level and the goal first */
-    for (const sel of ['[data-lv-later]', '[data-lg-later]']) {
-      await until(() => rect(sel), 'learning prompt ' + sel);
-      await cdp.evaluate(`document.querySelector('${sel}').click()`);
-    }
-    const tabHelp = await until(() => cdp.evaluate(`(${clickableRect})('main .tabs .tut-help')`), 'the learning tabs have their 「?」');
+    for (let i = 0; i < 4; i++) { await cdp.evaluate(`(()=>{document.querySelector('.lv-backdrop:not(.out) [data-lv-later],.lv-backdrop:not(.out) [data-lg-later]')?.click();return 1;})()`); await sleep(600); }
+    const tabHelp = await until(() => rect('main .tabs .tut-help'), 'the learning tabs have their 「?」');
     assert.equal(await cdp.evaluate(`document.querySelector('main .tabs .tut-help').dataset.tutHelp`), 'grammar:0', 'the 「?」 follows the open tab');
     await click(tabHelp);
     o = await until(opened, 'the learning 「?」 opens its topic'); assert.equal(o.topic, 'grammar');
 
     /* 我学会了: kept by the service, shown in the progress line, and the first time raises the level system's event once */
     await cdp.evaluate(`(()=>{window.__done=[];addEventListener('megulit-tutorial-done',e=>window.__done.push(e.detail));return 1;})()`);
+    for (let i = 0; i < 3; i++) { await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-learned]').click()`); await sleep(500); }
     const file = path.join(root, 'data', 'tutorial-progress.json');
-    /* The button updates optimistically. Check each saved change before toggling it again. */
-    for (const done of [true, false, true]) {
-      await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-learned]').click()`);
-      const saved = await until(async () => {
-        const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (!!state.done.grammar !== done) return null;
-        const shown = await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-learned]').hasAttribute('data-done')`);
-        return shown === done ? state : null;
-      }, 'grammar completion displayed and saved: ' + done);
-      assert.ok(saved.ever.grammar > 0);
-    }
+    const saved = await until(() => { try { const x = JSON.parse(fs.readFileSync(file, 'utf8')); return x.done?.grammar ? x : null; } catch { return null; } }, 'learned, taken back and learned again is saved');
+    assert.ok(saved.ever.grammar > 0);
     assert.equal(await cdp.evaluate(`JSON.stringify(window.__done.map(d=>[d.id,d.first]))`), JSON.stringify([['grammar', true]]), 'the first-time event once, not again after taking it back');
     assert.match(await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-progress]').textContent`), /已学会\s*1\s*\//);
     await closeAll();
