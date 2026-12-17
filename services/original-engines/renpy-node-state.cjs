@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 // Single decoded node only. This module neither walks an AST nor executes Node properties.
-const {types:{isMap}}=require('node:util');
-const PROFILE='renpy-8.4.0.25071206';
+const {PROFILE,recordChecks}=require('./renpy-record.cjs');
 const LIMITS=Object.freeze({fields:20,stringBytes:16384,totalStringBytes:65536,blockItems:50000});
 const REQUIRED=Symbol('required writer field');
 const slot=(name,type,defaultValue,declaredBy,sourceLine)=>({name,type,defaultValue,declaredBy,sourceLine,descriptor:type==='uint32'?'IntegerSlot':'Slot',sourceFile:'renpy/ast.py'});
@@ -19,17 +18,9 @@ const schema={
  'renpy.ast.TranslateSay':[...base,...say,slot('alternate','null',null,'TranslateSay',2846),slot('language','string?',null,'TranslateSay',2847),...special],
  'renpy.ast.EndTranslate':[...base,...special],
 };
-const SHAPES=['none','dict','tuple:none,none','tuple:none,dict','tuple:dict,none','tuple:dict,dict'];
-const PYCODE_SHAPES=['pycode:tuple4','pycode:tuple5','pycode:tuple6','pycode:tuple7'];
 const mapSize=Object.getOwnPropertyDescriptor(Map.prototype,'size').get,mapHas=Map.prototype.has,mapGet=Map.prototype.get,mapEntries=Map.prototype.entries;
 function fail(code,field){const error=Error('RENPY_NODE_STATE_'+code);error.code=error.message;if(field)error.field=field;throw error;}
-function record(value,required,optional,code){
- if(!value||Object.getPrototypeOf(value)!==Object.prototype)fail(code);
- const keys=Reflect.ownKeys(value);
- if(required.some(key=>!Object.hasOwn(value,key))||keys.some(key=>!required.includes(key)&&!optional.includes(key)))fail(code);
- for(const key of keys)if(!Object.hasOwn(Object.getOwnPropertyDescriptor(value,key),'value'))fail(code);
-}
-function mapping(value,code){if(!isMap(value)||Object.getPrototypeOf(value)!==Map.prototype)fail(code);}
+const {record,mapping,instance}=recordChecks(fail);
 function dense(items,code){
  if(!Array.isArray(items)||Object.getPrototypeOf(items)!==Array.prototype)fail(code);
  for(let i=0;i<items.length;i++){const desc=Object.getOwnPropertyDescriptor(items,String(i));if(!desc||!Object.hasOwn(desc,'value'))fail(code);}
@@ -37,12 +28,7 @@ function dense(items,code){
 function uint(value,max,field){if(!Number.isSafeInteger(value)||value<0||value>max||Object.is(value,-0))fail('VALUE_UNSUPPORTED',field);}
 function reference(value,field){
  if(value===null)return;
- record(value,['kind','className','state','stateShape'],['stateKind'],'REFERENCE_UNSUPPORTED');
- if(value.kind!=='instance'||typeof value.className!=='string'||!/^renpy\.ast\.[A-Za-z_][A-Za-z0-9_]{0,100}$/.test(value.className)||/[\r\n]/.test(value.className))fail('REFERENCE_UNSUPPORTED',field);
- mapping(value.state,'REFERENCE_UNSUPPORTED');
- if(value.className==='renpy.ast.PyCode'){
-  if(value.stateKind!=='pycode-opaque'||!PYCODE_SHAPES.includes(value.stateShape))fail('REFERENCE_UNSUPPORTED',field);
- }else if(!SHAPES.includes(value.stateShape)||Object.hasOwn(value,'stateKind'))fail('REFERENCE_UNSUPPORTED',field);
+ instance(value,'REFERENCE_UNSUPPORTED',field);
 }
 function normalizeNode(node,options={}){
  record(options,[],['profile','limits'],'OPTIONS');if(options.profile!==PROFILE)fail('PROFILE');

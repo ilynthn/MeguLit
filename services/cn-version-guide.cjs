@@ -28,7 +28,6 @@ const BACKUP_FILE=/^(.+)\.(?:bak|orig|original|old|jp|ja|jpn|backup)$/i;
 const MAX_CONFIG=128*1024, MAX_ENTRIES=400;
 
 const isFile=f=>{try{return fs.statSync(f).isFile();}catch{return false;}};
-const isDir=f=>{try{return fs.statSync(f).isDirectory();}catch{return false;}};
 const list=dir=>{try{return fs.readdirSync(dir,{withFileTypes:true}).slice(0,MAX_ENTRIES);}catch{return [];}};
 const key=f=>path.resolve(String(f||'')).toLowerCase();
 const rel=(dir,f)=>path.relative(dir,f)||path.basename(f);

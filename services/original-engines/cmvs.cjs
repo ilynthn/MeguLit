@@ -370,7 +370,6 @@ const cpzFail=dir=>{const all=kit.files(dir,{name:/\.cpz$/i,subs:SUBS});if(all.s
  }
  return legacy;
 };
-const cpz7=dir=>cpzFail(dir)>0;
 /* CPZ1–3 have no per-title scheme lookup. A fixed-cipher archive that cannot open is a format failure. */
 const failCode=dir=>{
  const version=cpzFail(dir);
