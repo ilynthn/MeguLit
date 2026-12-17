@@ -17,7 +17,7 @@ function routeFixture(previewTheme=null){
  const noop=()=>{},context={console:{error(...args){throw Error('Unexpected render error: '+String(args.at(-1)));}},document:{querySelector:()=>main,documentElement:{dataset:{},classList}},
   window:{},previewTheme,syncTopTabs:()=>events.push('tabs:'+context.previewTheme),
   watchStage:noop,placeReaderNotice:noop,stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,model:{preferences:{},games:[{id:'A'},{id:'B'}]},
-  matchMedia:()=>({matches:true}),guideVisit:noop,stopShelf:noop,paintGlow:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,home:()=>events.push('paint:home'),
+  matchMedia:()=>({matches:true}),guideVisit:noop,stopShelf:noop,paintGlow:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,stopThemeView:noop,home:()=>events.push('paint:home'),
   loading:()=> 'loading',api:noop,invoke:noop,locale:'zh',text:{},esc:String,icon:noop,cover:noop,duration:noop,datetime:noop,relativeTime:noop,number:noop,definitions:noop,
   libraryOnline:null,route:'home',selectedGameId:'',gameTab:'',gameOrigin:'library',navigate:noop,startGame:noop,modal:noop,editGame:noop,removeGame:noop,japaneseRestore:noop,toast:noop,
   enhanceSelects:noop,versionChoices:()=>[],dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop,setupMarquees:noop,
@@ -88,7 +88,7 @@ test('route refresh and navigation preserve an open novel reader until it exits'
   querySelector:selector=>selector==='#main'||selector==='#main.nv-reading'&&readerOpen ? main : null,
   documentElement:{dataset:{},classList:{contains:()=>false}}
  },window:{},stopHistoryView:noop,pageToken:0,stageFor:()=>'',applyVeil:noop,syncStage:noop,
-  model:{preferences:{}},guideVisit:noop,stopShelf:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,
+  model:{preferences:{}},guideVisit:noop,stopShelf:noop,stopGlow:noop,stopSimpleGrid:noop,stopField:noop,stopThemeView:noop,
   libraryOnline:null,home:()=>events.push('home'),mountNovel:async()=>{events.push('mount');return cleanup;},
   api:noop,invoke:noop,locale:'zh',text:{},esc:String,toast:noop,navigate:noop,
   enhanceSelects:noop,dockPageTools:noop,moveTabInk:noop,alignSubtabs:noop,subtab:'',tabsGroup:null,pageEnter:noop,requestAnimationFrame:noop};

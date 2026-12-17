@@ -829,13 +829,19 @@ function openInLibrary(item){
   libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
 }
 const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
-function renderManage(host){
-  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(()=>{if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(error=>console.warn('library folders',error));}
+/* what every library theme reads besides the games (libraryContext): the shelf's books and the user's folders. Asked once per visit
+   before any theme draws; when they arrive the library draws again, whichever theme it is */
+function prepareLibraryData(){
+  const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)'))renderGames();};
+  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(repaint).catch(error=>console.warn('library folders',error));}
   if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
    api('novel_shelf',{locale}).then(shelf=>{
     if(request!==libraryShelfRequest)return;
     libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
-    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
+    repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
+}
+function renderManage(host){
+  prepareLibraryData();
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');
@@ -852,6 +858,7 @@ function renderThemeView(host){
   stopThemeView();manageUI.dispose();stopSimpleGrid();stopSimpleGrid=()=>{};stopField();useThemeStyle(theme);
   const main=host.closest('.main');
   host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers','lib-manage');host.classList.add('lib-theme');host.dataset.libraryTheme=theme.id;
+  prepareLibraryData();
   main?.classList.remove('field-single','field-selecting','field-manage');main?.classList.add('field-list');
   const stop=theme.render(host,libraryContext);
   stopThemeView=()=>{stopThemeView=()=>{};if(typeof stop==='function')stop();if(host.dataset.libraryTheme===theme.id){delete host.dataset.libraryTheme;host.classList.remove('lib-theme');}};
@@ -1771,6 +1778,7 @@ function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute){
 function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
 async function renderRouteNow(){
   if(previewTheme){previewTheme=null;syncTopTabs();}
+  stopThemeView();/* a theme that drew the library cleans up when the page changes */
   placeReaderNotice();
   if(route==='novel'&&document.querySelector('#main.nv-reading'))return;
   watchStage();

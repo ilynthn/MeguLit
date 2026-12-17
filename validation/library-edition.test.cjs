@@ -220,3 +220,39 @@ test('库主题：旧的 old 偏好打开原创主题；默认标准且不显示
   await until("!!document.querySelector('#library-results.lib-manage .lm-main')", '换回标准主题');
   assert.deepEqual(await edge.evaluate("[!!window.__probeStopped, document.querySelector('#library-results').dataset.libraryTheme ?? null]"), [true, null], '离开时那个主题的清理跑过');
 });
+
+/* 评审 #2500：自己画库的主题不能依赖先进过标准主题——第一次进库就要拿到书和收藏夹；离开库这一页时要调用它的清理 */
+test('自己画库的主题：没进过标准主题，第一次进库就拿到书和收藏夹；切到别的页面时调用它的清理', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-theme-data-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const db = require('../services/store.cjs').openStore(root);
+    db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run('game-a', '霧の館', '{}');
+    db.close();
+  }
+  const service = startService(root), real = service.call;
+  const book = { id: 'novel-t1', title: '銀河鉄道の夜', author: '宮沢賢治', format: 'epub', classification: { kind: 'novel' } };
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: [book], collections: [], totals: {}, categoryLabels: {} })
+    : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : { groups: [], done: true, total: 0, completed: 0 })
+    : real(request, ms);
+  let server, edge;
+  t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(`(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());return ${js};})()`).catch(() => false)) return; await sleep(250); }
+    assert.fail('没有等到：' + what);
+  };
+  await until('!!window.__megulitTest', '页面就绪');
+  await edge.evaluate(`import('./library-themes.js').then(m => { window.__seen = []; m.registerLibraryTheme({ id: 'probe', names: { zh: '探针' }, thumbnail: '', merged: true, view: () => 'probe',
+    render(host, library) { window.__seen.push([library.filtered().map(item => item.title).sort().join('|'), library.libraryCollections() !== null]); host.textContent = 'probe'; return () => { window.__probeStopped = (window.__probeStopped || 0) + 1; }; } });
+    return m.saveLibraryTheme('probe'); })`);
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("(window.__seen || []).some(([titles, folders]) => titles === '銀河鉄道の夜|霧の館' && folders)", '第一次进库就拿到书和收藏夹');
+  assert.equal(await edge.evaluate('window.__seen.length - (window.__probeStopped || 0)'), 1, '还在库里时留着当前这一次的画面');
+  await edge.evaluate("window.__megulitTest.navigate('home');1");
+  await until('window.__seen.length === window.__probeStopped', '离开库这一页时调用清理');
+});
