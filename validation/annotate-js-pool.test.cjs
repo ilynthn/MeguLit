@@ -65,6 +65,70 @@ function standIn(L,{primary=false,delay=5}={}){const child=new EventEmitter(),st
  child.stdin={write(line){const m=JSON.parse(line);setTimeout(()=>{child.answered++;const reply={id:m.id,tokens:[...m.text].map((c,i)=>({surface:c,start:i,end:i+1,by:'same'}))};if(primary){if(L.answer)L.answer(reply);else{const p=L.pending.get(m.id);if(p){clearTimeout(p.timer);L.pending.delete(m.id);p.resolve(reply.tokens);}}}else stdout.write(JSON.stringify(reply)+'\n');},delay);},end(){child.emit('exit',0);},on(){}};
  if(!primary)setTimeout(()=>stdout.write(JSON.stringify({type:'ready'})+'\n'),1);return child;}
 
+test('阅读层连续换句即使积压也不启动批量分词进程，回复逐句对应',async t=>{
+ const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
+ L.worker=standIn(L,{primary:true,delay:10});L.poolLimit=()=>2;
+ let starts=0;L.spawnTokenizer=()=>{starts++;return standIn(L);};
+ const texts=Array.from({length:128},(_,i)=>'台詞の続き'+i);
+ const replies=await Promise.all(texts.map(text=>L.raw(text)));
+ assert.deepEqual(replies.map(tokens=>tokens.map(t=>t.surface).join('')),texts);
+ assert.equal(starts,0);
+ assert.equal(L.pending.size,0);
+});
+
+test('同句的并发注音只发送一次，断管时全部失败，恢复后可重试',async t=>{
+ const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
+ L.worker=standIn(L,{primary:true});L.poolLimit=()=>0;
+ const read=()=>L.tokenize('学校',{names:true});
+ const replies=await Promise.all(Array.from({length:128},read));
+ assert.ok(replies.every(tokens=>tokens.map(t=>t.surface).join('')==='学校'));
+ assert.equal(L.worker.answered,1);
+ assert.equal(L.pending.size,0);
+ L.useNames(new Map());
+ const write=L.worker.stdin.write;
+ L.worker.stdin.write=(_,done)=>queueMicrotask(()=>done(Error('pipe broken')));
+ const failed=await Promise.allSettled(Array.from({length:64},read));
+ assert.ok(failed.every(r=>r.status==='rejected'&&r.reason.message==='pipe broken'));
+ assert.equal(L.pending.size,0);
+ L.worker.stdin.write=write;
+ assert.equal((await read()).map(t=>t.surface).join(''),'学校');
+ assert.equal(L.worker.answered,2);
+ const waiting=Array.from({length:256},(_,i)=>L.tokenize('学校'+i));
+ assert.ok(L.cache.size<=200);
+ await Promise.all(waiting);
+ assert.ok(L.cache.size<=200);
+ assert.equal(L.pending.size,0);
+});
+
+test('分词工作进程退出或管道写入失败后不保留进程和请求',async t=>{
+ const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
+ L.poolLimit=()=>0;
+ for(let i=0;i<20;i++){
+  L.worker=standIn(L,{primary:true,delay:1});
+  await L.raw('台詞'+i);
+  L.worker.stdin.end();
+ }
+ assert.equal(L.inFlight.size,0);
+ L.worker.stdin.write=()=>{throw Error('pipe closed');};
+ await assert.rejects(L.raw('次の台詞'),/pipe closed/);
+ L.worker.stdin.write=(_,done)=>queueMicrotask(()=>done(Error('pipe broken')));
+ await assert.rejects(L.raw('台詞の終わり'),/pipe broken/);
+ assert.equal(L.inFlight.size,0);
+ assert.equal(L.pending.size,0);
+});
+
+test('漫画与小说共用的整批注音入口仍能开启辅助分词',async t=>{
+ const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
+ L.installed=()=>true;L.worker=standIn(L,{primary:true});L.poolLimit=()=>2;
+ const helpers=[];L.spawnTokenizer=()=>{const child=standIn(L);helpers.push(child);return child;};
+ const lines=Array.from({length:24},(_,i)=>'漫画の本文'+i);
+ const result=await require('../services/novel/annotate.cjs').comic({learning:()=>L},lines);
+ assert.equal(result.paragraphs.length,lines.length);
+ assert.equal(helpers.length,2);
+ assert.equal(L.worker.answered+helpers.reduce((n,h)=>n+h.answered,0),lines.length);
+ assert.equal(L.inFlight.size,0);
+});
+
 test('短批量在辅助分词进程就绪前结束，空闲一分钟回收，下一句仍可分词',async t=>{
  const {L,root}=learning();t.after(()=>{L.stop();fs.rmSync(root,{recursive:true,force:true});});
  t.mock.timers.enable({apis:['setTimeout']});
@@ -77,7 +141,7 @@ test('短批量在辅助分词进程就绪前结束，空闲一分钟回收，�
   return child;
  };
  const read=async texts=>{
-  const pending=Promise.all(texts.map(text=>L.raw(text)));
+  const pending=Promise.all(texts.map(text=>L.raw(text,{batch:true})));
   t.mock.timers.tick(5);
   assert.deepEqual((await pending).map(tokens=>tokens.map(token=>token.surface).join('')),texts);
  };
@@ -100,12 +164,12 @@ test('helper tokenizers start only for a queue, answer the same tokens, and hand
  assert.equal(helpers.length,0,'no helper for one request at a time');
  /* a chapter: eight paragraphs in flight, as services/novel/annotate.cjs sends them */
  const texts=Array.from({length:40},(_,i)=>'段落'+i+'の本文');let replies=[],next=0;
- await Promise.all(Array.from({length:8},async()=>{while(next<texts.length){const at=next++;replies[at]=await L.raw(texts[at]);}}));
+ await Promise.all(Array.from({length:8},async()=>{while(next<texts.length){const at=next++;replies[at]=await L.raw(texts[at],{batch:true});}}));
  assert.equal(helpers.length,2,'two helpers, the limit');
  assert.deepEqual(replies.map(r=>r.map(x=>x.surface).join('')),texts,'every paragraph gets its own tokens');
  assert.ok(helpers.every(h=>h.answered>0),'both helpers answered: '+helpers.map(h=>h.answered));
  /* a helper ends with requests in flight: they are asked of the worker again */
- const before=L.worker.answered,pending=Promise.all(texts.slice(0,12).map(x=>L.raw(x)));
+ const before=L.worker.answered,pending=Promise.all(texts.slice(0,12).map(x=>L.raw(x,{batch:true})));
  await new Promise(r=>setImmediate(r));helpers[0].stdout.end();helpers[0].emit('exit',1);
  replies=await pending;assert.deepEqual(replies.map(r=>r.map(x=>x.surface).join('')),texts.slice(0,12));
  assert.ok(L.worker.answered>before,'the worker took the dead helper\'s requests');

@@ -15,11 +15,18 @@ function pump(file,s,io){
  let text=s.queue.join('');s.queue.length=0;
  if(s.dropped)text=new Date().toISOString()+' log: dropped '+s.dropped+' lines (log drive not writable)\n'+text;
  const sent=s.dropped;
- const write=()=>io.appendFile(file,text,error=>{
+ const finish=error=>{
   if(error)s.dropped+=lines(text)-(sent?1:0);else s.dropped-=sent;
   s.busy=false;if(s.queue.length)setImmediate(()=>pump(file,s,io));else for(const done of s.waiters.splice(0))done();
+ };
+ const write=()=>io.appendFile(file,text,finish);
+ if(s.rotate>0)io.stat(file,(error,info)=>{
+  if(error&&error.code!=='ENOENT')return finish(error);
+  if(error||info.size<s.rotate)return write();
+  // If a viewer holds the previous file open, do not keep appending past
+  // the cap. Report the dropped lines when the next rotation succeeds.
+  io.rename(file,file+(s.rotateSuffix||'.previous'),err=>err?finish(err):write());
  });
- if(s.rotate>0)io.stat(file,(error,info)=>{if(!error&&info.size>=s.rotate)io.rename(file,file+(s.rotateSuffix||'.previous'),()=>write());else write();});
  else write();
 }
 /** Queues text for file; returns at once. options.rotate: size in bytes past which the file is renamed (suffix
@@ -30,11 +37,11 @@ function append(file,text,options={},io=fs){
  s.queue.push(text);pump(file,s,io);
 }
 function pending(file){const s=sinks.get(file);return s?{queued:s.queue.length,busy:s.busy,dropped:s.dropped}:null;}
-/** Resolves once every line already queued for a file inside dir (every file without dir) is written or dropped. Logging itself
+/** Resolves once every line queued for the given file or directory (all files without dir) is written or dropped. Logging itself
     never waits; this is for whoever is about to stop, or to remove the folder (GalNative.stop: the hook's last lines were still being
     appended when a caller removed the logs folder, ENOTEMPTY). */
 function settled(dir){
- const inside=file=>{if(!dir)return true;const rel=path.relative(dir,file);return !!rel&&!rel.startsWith('..')&&!path.isAbsolute(rel);};
+ const inside=file=>{if(!dir||file===dir)return true;const rel=path.relative(dir,file);return !!rel&&!rel.startsWith('..')&&!path.isAbsolute(rel);};
  return Promise.all([...sinks].filter(([file,s])=>inside(file)&&(s.busy||s.queue.length)).map(([,s])=>new Promise(done=>s.waiters.push(done)))).then(()=>{});
 }
 module.exports={append,pending,settled,MAX_QUEUED,_reset(){sinks.clear();}};

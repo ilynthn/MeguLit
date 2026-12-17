@@ -86,6 +86,8 @@
    const style=getComputedStyle(node);
    if(style.visibility==='visible'&&style.display!=='none'&&style.opacity!=='0')return {panel:true,panelUp:false};
   }
+  /* cover mode: the wheel over the frame (the box, or its lines on a page of full-screen text) stays MeguLit's, as over the line */
+  if((window.__megulitChinese?.coverFrameShapes?.()?.wheel||[]).some(r=>x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom))return {panel:true,panelUp:false};
   const scroll=movedTranslationScroll(x,y),log=window.__megulitChinese?.backlogWheelTarget?.(at)||'';
   const panel=!!(scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
   return {panel,panelUp:!panel&&log==='up'};
@@ -200,11 +202,38 @@
    if(!message.seq){regionSeq=regionSeq?regionSeq+1:Date.now()*100;message.seq=regionSeq;}
    if(!wait.first)wait.first=message.seq;
   }
+  sentRegions=message;
   try{window.__megulitTranslateRequest(JSON.stringify(message));}catch{}
  }
+ /* 2026-12-18 (performance session: one lost regionShown held a typing line at opacity 0 for good; a visibilitychange and a resize
+    to the same size did not help). A report is the only way a waiter gets its reply, and a report of the same geometry is never sent
+    again: a reply lost on the way, or a report that never reached the bridge, left the waiter with nothing to wait for. Every report
+    the page makes while a waiter has no reply yet asks again, under a new number (the bridge answers each number it applies, and
+    the same number again too); a report the service call failed for is asked again at once. The text still shows only on a reply. */
+ let sentRegions=null,retryFrames=1,retryFrame=0;
+ const unconfirmed=()=>{for(const wait of regionWaiters)if(wait.first)return true;return false;};
+ // A waiter keeps the first number that covered it: the reply to any report since then covers it too (#2549 review: renumbering
+ // it on every report of a page that changes faster than the bridge answers turned every reply into an old one). sendRegions
+ // drops that number only when a report no longer covers the waiter, and the failure below when that very report failed.
+ function askAgain(){
+  if(!sentRegions)return;const message={...sentRegions};delete message.seq;
+  sendRegions(message);
+ }
+ // bootstrap.js: the service call for a report failed. Its waiters wait again; the next frame sends the regions again, then every
+ // 2nd, 4th ... 64th frame while calls keep failing (a reply is the proof it got through), so a stopped service is not hammered.
+ // Only that frame sends: the failure writes the reader status, and a report in the same turn would fail and write it again.
+ addEventListener('megulit-request-failed',e=>{
+  const failed=e.detail?.message;if(failed?.type!=='galHitRegions')return;
+  for(const wait of regionWaiters)if(wait.first&&failed.seq&&wait.first===failed.seq)wait.first=0;
+  if(retryFrame)return;
+  let frames=retryFrames;retryFrames=Math.min(64,retryFrames*2);
+  const step=()=>{if(--frames>0){retryFrame=requestAnimationFrame(step);return;}retryFrame=0;window.__megulitHitRegionsRefresh(true);};
+  retryFrame=requestAnimationFrame(step);
+ });
  addEventListener('megulit-region-shown',e=>{
   const seq=e.detail?.seq;
   if(!Number.isSafeInteger(seq)||seq>regionSeq)return;
+  retryFrames=1;
   for(const wait of regionWaiters)if(wait.first&&wait.first<=seq){regionWaiters.delete(wait);wait.done();}
  });
  window.__megulitRegion={
@@ -328,8 +357,11 @@
   if(bound)for(const n of scrollingTranslations()){const r=n.getBoundingClientRect(),x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
    if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:false});}}
   regions.sort((a,b)=>Number(a.menu)-Number(b.menu)||a.y-b.y||a.x-b.x);
-  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));/* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options; 2026-12-05 only what is painted: the invisible copy over the game's caption is no region, or a click on the caption never reached the game) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button */if(bound)for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i,.megulit-xp-note')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,pass:true});}const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip,dpr:scale};
-  const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();sendRegions(message);try{missDiag(regions.filter(r=>!r.pass));}catch{}}
+  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));/* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options; 2026-12-05 only what is painted: the invisible copy over the game's caption is no region, or a click on the caption never reached the game) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button */if(bound)for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i,.megulit-xp-note')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,pass:true});}/* 2026-12-18 cover mode (#2545 review): the frame is painted (it must be inside the window region) but takes no click, so a click
+   on its blank part, or between its lines, reaches the game as it would without the frame; the reader's words and lines above are
+   regions of their own. A page of full-screen text reports the frame's lines, not the page */if(bound)for(const r of window.__megulitChinese?.coverFrameShapes?.()?.paint||[]){const x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);if(right>x&&bottom>y&&regions.length<250)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil(right*scale)-Math.floor(x*scale),height:Math.ceil(bottom*scale)-Math.floor(y*scale),menu:false,pass:true});}
+  const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip,dpr:scale};
+  const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();sendRegions(message);try{missDiag(regions.filter(r=>!r.pass));}catch{}}else if(unconfirmed())askAgain();
  }
- new MutationObserver(onMutations).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
+ new MutationObserver(onMutations).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('visibilitychange',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
 })();

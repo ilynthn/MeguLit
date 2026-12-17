@@ -10,6 +10,9 @@ function queryFor(url) {
   const key = new URL(url.origin + url.pathname);
   const subject = /^\/subjects\/([1-9]\d{0,9})$/.exec(url.pathname.slice(prefix.length));
   if (subject) return { key, upstream: `${api}/subjects/${subject[1]}`, id: Number(subject[1]), age: 900 };
+  // Other editions of the same book: the home page takes a Chinese summary from one when the book has only a Japanese one.
+  const related = /^\/subjects\/([1-9]\d{0,9})\/subjects$/.exec(url.pathname.slice(prefix.length));
+  if (related) return { key, upstream: `${api}/subjects/${related[1]}/subjects`, related: true, age: 900 };
   if (url.pathname === `${prefix}/search`) {
     const q = (url.searchParams.get('q') || '').trim();
     const sort = url.searchParams.get('sort') || 'match';
@@ -67,9 +70,15 @@ export async function novelBangumiGet(url, { fail, ctx }, fetcher = fetch, cache
       responseHeaders['Content-Type'] = mime;
     } else {
       const { value } = await boundedJSON(upstream, 512 * 1024);
-      if (job.id && (!validBook(value) || value.id !== job.id)) return fail('NOVEL_BANGUMI_BOOK_NOT_FOUND', 404);
-      if (!job.id && !Array.isArray(value?.data)) throw Error('invalid catalogue');
-      payload = JSON.stringify(job.id ? value : { total: Number(value.total) || 0, data: value.data.filter(validBook) });
+      if (job.related) {
+        if (!Array.isArray(value)) throw Error('invalid relations');
+        payload = JSON.stringify(value.filter(r => r?.type === 1 && Number.isSafeInteger(r.id) && r.id > 0)
+          .map(({ id, type, relation, name, name_cn }) => ({ id, type, relation: String(relation || ''), name: String(name || ''), name_cn: String(name_cn || '') })));
+      } else {
+        if (job.id && (!validBook(value) || value.id !== job.id)) return fail('NOVEL_BANGUMI_BOOK_NOT_FOUND', 404);
+        if (!job.id && !Array.isArray(value?.data)) throw Error('invalid catalogue');
+        payload = JSON.stringify(job.id ? value : { total: Number(value.total) || 0, data: value.data.filter(validBook) });
+      }
       responseHeaders['Content-Type'] = 'application/json; charset=utf-8';
     }
     const response = new Response(payload, { headers: responseHeaders });

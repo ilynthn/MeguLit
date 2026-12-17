@@ -785,6 +785,8 @@ class Reader{
     g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip,...(Number.isSafeInteger(r.seq)&&r.seq>0?{seq:r.seq}:{}),...(keepPhysicalWheelOutsideLookup?{keepPhysicalWheelOutsideLookup}: {})});break;
    }
    case 'galGlass':if(Array.isArray(r.rects)&&r.rects.length<=16&&r.rects.every(x=>[x.x,x.y,x.width,x.height].every(Number.isFinite)))g?.send({type:'glass',rects:r.rects,radius:Number(r.radius)||18});break;
+   /* 2026-12-18 cover mode: the box the empty-box picture is read for (client px, GameTextMask.Cover) */
+   case 'galCoverPlate':if([r.x,r.y,r.width,r.height].every(Number.isFinite))g?.send({type:'coverPlate',on:r.on===true,x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)});break;
    case 'galToggleCover':g?.send({type:'toggleCover'});break;
    case 'galToggleMode':g?.send({type:'toggleMode'});break;
    case 'galShutdown':this.stop();break;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const test = require('node:test');
+const { after, before } = test;
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -99,25 +100,132 @@ const server = http.createServer((req,res) => {
  res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});
  fs.createReadStream(path.join(web,file)).pipe(res);
 });
+/* 本文件的用例共用一个 Edge：文件开头的 before 里启动，末尾的 after 里关，都不算进用例的时限。之前每个用例各启动一个：
+   缺译用例平时 4 s，CI 2026-12-17（#2551 首次运行 shard 1/2）却过了 30 s 的时限；本地 16 路并发时它最大的一块就是启动 Edge
+   （1.3～5.3 s），而 startEdge 在 runner 上最多会等 60 s，后一个 Edge 又紧跟在前一个用例的 Edge 被结束之后启动 */
+let sharedEdge, edgeTemp, edgeBrowser;
+function textBrowser() {
+ sharedEdge ??= (async () => {
+  edgeTemp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-reader-regression-'));
+  await listenWeb(server);
+  edgeBrowser = await startEdge(path.join(edgeTemp, 'edge'));
+  return { browser: edgeBrowser, url: 'http://127.0.0.1:' + server.address().port + '/' };
+ })();
+ return sharedEdge;
+}
+before(async () => { if (edgeInstalled) await textBrowser(); });
+after(async () => {
+ if (!sharedEdge) return;
+ await sharedEdge.catch(() => {});
+ await edgeBrowser?.stop();
+ await new Promise(resolve => server.close(() => resolve()));
+ fs.rmSync(edgeTemp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+});
+/* readerClock 打开的虚拟时间在预算用完后让页面停住，Chromium 也没有办法再关掉它：用过它的用例必须是本文件最后一个 */
+let clockUsed = false;
+function pausingClock(browser) {
+ clockUsed = true;
+ return readerClock(browser);
+}
+/* 换下一个用例前回到空白页并清掉这个源的存储，后一个用例看不到前一个留下的设置和阅读器 */
+async function freshTextPage() {
+ assert.equal(clockUsed, false, '用过虚拟时间的用例要放在本文件最后');
+ const { browser, url } = await textBrowser();
+ await browser.send('Page.navigate', { url: 'about:blank' });
+ await browser.send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'all' });
+ await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+ await browser.send('Emulation.setEmulatedMedia', { features: [] });
+ return { browser, url };
+}
+test('本地书迟到的缺译结果会整章切换来源，手动补译不混入 API 文本', { skip: !edgeInstalled && 'Edge not installed', timeout: 30000 }, async t => {
+  const { browser, url } = await freshTextPage();
+  /* 超时时说出还在等哪一个调用（CI 那次没有任何步骤可查） */
+  t.after(() => { const pending = browser.pending(); if (pending.length) t.diagnostic('CDP still waiting: ' + JSON.stringify(pending)); });
+  await openReaderFixture(browser, url, '/test.mjs');
+  await browser.evaluate(`(async () => {
+    window.openPair = async (configured, pairedSource = '') => {
+      localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: !pairedSource, spread: 'single', autoChapterApi: !!pairedSource }));
+      window.paid = [];
+      await mount('slide', 'bilingual', { keepPrefs: true, pairedSource, api: async (action, args) => {
+        if (action === 'novel_detail') return { book: { languages: 'ja', chapterCount: 2 }, editions: [{ languages: 'zh', format: 'epub' }] };
+        if (action === 'novel_bookmarks') return [];
+        if (action === 'novel_chapter' && args.index === 1) return { idx: 1, paragraphs: ['晴れた。'] };
+        if (action === 'novel_chapter') return { idx: 0, paragraphs: ['朝だ。雨だ。夜だ。', '橋を渡った。'] };
+        if (action === 'novel_bilingual' && args.index === 1)
+          return { available: true, perfect: true, sentences: { '0:0': '天晴了。' } };
+        if (action === 'novel_bilingual') {
+          if (!args.correction) await new Promise(resolve => window.releasePair = resolve);
+          const text = args.correction?.text;
+          return { available: true, target: 'zh', perfect: !!text, missing: text ? [] : ['0:3'],
+            corrected: text ? ['0:3'] : [], sentences: { '0:0': '早晨。', ...(text ? { '0:3': text } : {}), '0:6': '夜晚。', '1:0': '过了桥。' } };
+        }
+        if (action === 'novel_translate') {
+          if (!configured) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
+          paid.push(args.chapter);
+          return { texts: args.items.map(item => 'API ' + item.text) };
+        }
+        return {};
+      } });
+      releasePair();
+    };
+    await openPair(false);
+    return true;
+  })()`);
+  const line = 'document.querySelector(\'[data-nr-translation="0"]\')';
+  await waitForReader(browser, line + '.textContent.includes("早晨")');
+  assert.match(await browser.evaluate(line + '.textContent'), /早晨。.*补译.*夜晚。/);
+  /* 缺译只是一个淡色记号，「补译」平时不显示 */
+  assert.deepEqual(await browser.evaluate(`(() => { const gap = ${line}.querySelector('.nr-gap');
+    return [gap.getAttribute('aria-label'), gap.getBoundingClientRect().width < 24, getComputedStyle(gap.querySelector('span')).display]; })()`),
+    ['补译', true, 'none']);
+  assert.equal(await browser.evaluate('paid.length'), 0);
+  await browser.evaluate(line + '.querySelector(".nr-gap").click()');
+  assert.match(await browser.evaluate('document.querySelector("dialog[open]").textContent'), /雨だ。/);
+  const appearance = await browser.evaluate(`(async () => {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = '/buttons.css';
+    await new Promise(resolve => { style.onload = resolve; document.head.append(style); });
+    const dialog = document.querySelector('dialog[open]');
+    const css = getComputedStyle(dialog);
+    return [css.borderTopWidth, css.backdropFilter.includes('blur'),
+      ...Array.from(dialog.querySelectorAll('button'), button => getComputedStyle(button).borderRadius)];
+  })()`);
+  assert.deepEqual(appearance, ['1px', true, '999px', '999px']);
+  await browser.evaluate(`document.querySelector('dialog[open] textarea').value = '下雨了。';
+    document.querySelector('dialog[open] button[type=submit]').click()`);
+  await waitForReader(browser, line + '.textContent.includes("下雨了。")');
+  assert.equal(await browser.evaluate('document.querySelector("[data-nr-source-notice]").hidden'), true);
+  await browser.evaluate('openPair(true)');
+  await waitForReader(browser, line + '.textContent.includes("补译") || ' + line + '.textContent.startsWith("API ")');
+  assert.equal(await browser.evaluate('paid.length'), 0, '默认保留汉化，不能因为缺译就发付费请求');
+  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
+  assert.equal(await browser.evaluate('document.querySelector("[data-nr-chapter-api]").ariaChecked'), 'false');
+  await browser.evaluate('document.querySelector("[data-nr-chapter-api]").click();key("Escape")');
+  await waitForReader(browser, line + '.textContent.startsWith("API ")');
+  assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll('[data-nr-translation]')].map(node => node.textContent)`),
+    ['API 朝だ。雨だ。夜だ。', 'API 橋を渡った。']);
+  await browser.evaluate('dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }))');
+  await waitForReader(browser, line + '.textContent === "天晴了。"');
+  assert.deepEqual(await browser.evaluate('paid'), ['0'], '下一章有完整汉化，预读和翻页都不用 API');
+
+  await browser.evaluate('openPair(true, "edition")');
+  await waitForReader(browser, line + '.textContent.includes("补译") || ' + line + '.textContent.startsWith("API ")');
+  assert.equal(await browser.evaluate('paid.length'), 0, '从配对结果打开对照时优先使用本地译本，即使已开启自动按章切换');
+  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
+  assert.equal(await browser.evaluate('document.querySelector("[data-setting=translationSource][data-value=edition]").ariaPressed'), 'true');
+  await browser.evaluate('document.querySelector("[data-setting=translationSource][data-value=auto]").click();key("Escape")');
+  await waitForReader(browser, line + '.textContent.startsWith("API ")');
+  assert.deepEqual(await browser.evaluate('paid'), ['0'], '手动切回自动模式后，按章切换重新生效');
+});
+
 test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstalled && 'Edge not installed', timeout: 90000 }, async t => {
  const started = performance.now();
  const phase = label => t.diagnostic(label + ' at ' + Math.round(performance.now() - started) + ' ms');
- const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-reader-regression-'));
- let browser;
- /* 关 Edge 放在 after 里，不算进这个用例的 60 s：并发跑时 Browser.close 后 Edge 进程常常 3 s 内退不完，测试替它结束整组进程后，
-    Windows 回收这些进程实测还要 1～26 s（共 3～44 s）。之前在 finally 里等，用例本身已经跑完通过，却被关浏览器拖过 60 s 记成超时 */
- t.after(async () => {
-  phase('Stopping text fixture');
-  await browser?.stop();
-  await new Promise(resolve=>server.close(resolve));
-  fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});
- });
  {
-  await listenWeb(server);
-  browser=await startEdge(path.join(temp, 'edge'));
+  const { browser, url } = await freshTextPage();
   await browser.send('Emulation.setDeviceMetricsOverride',{width:940,height:760,deviceScaleFactor:1,mobile:false});
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  const url = 'http://127.0.0.1:' + server.address().port + '/';
   await openReaderFixture(browser, url, '/test.mjs');
   phase('Text reader fixture ready');
   const longChapter = await browser.evaluate(`(async () => {
@@ -1452,7 +1560,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('mountShelfFixture("flow")');
   await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-rail [data-active][data-nv-collection-card]"))');
   phase('Timed reader checks');
-  const readFor = readerClock(browser);
+  const readFor = pausingClock(browser);
   await readFor(1000);
   assert.equal(await browser.evaluate('document.querySelector(".nv-flow-feature")'), null, 'a selected collection stays in its stack past the book preview delay');
   await browser.evaluate('window.disposeShelf()');
@@ -1484,92 +1592,4 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(bilingual.passages[0].text, '夕凪図書館に着いた。');
   assert.equal(bilingual.passages[0].translation, '到了夕凪图书馆。');
  }
-});
-
-test('本地书迟到的缺译结果会整章切换来源，手动补译不混入 API 文本', { skip: !edgeInstalled && 'Edge not installed', timeout: 30000 }, async t => {
-  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-edition-'));
-  let browser;
-  t.after(async () => {
-    await browser?.stop();
-    await new Promise(resolve => server.close(resolve));
-    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
-  });
-  await listenWeb(server);
-  browser = await startEdge(path.join(temp, 'edge'));
-  await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port, '/test.mjs');
-  await browser.evaluate(`(async () => {
-    window.openPair = async (configured, pairedSource = '') => {
-      localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: !pairedSource, spread: 'single', autoChapterApi: !!pairedSource }));
-      window.paid = [];
-      await mount('slide', 'bilingual', { keepPrefs: true, pairedSource, api: async (action, args) => {
-        if (action === 'novel_detail') return { book: { languages: 'ja', chapterCount: 2 }, editions: [{ languages: 'zh', format: 'epub' }] };
-        if (action === 'novel_bookmarks') return [];
-        if (action === 'novel_chapter' && args.index === 1) return { idx: 1, paragraphs: ['晴れた。'] };
-        if (action === 'novel_chapter') return { idx: 0, paragraphs: ['朝だ。雨だ。夜だ。', '橋を渡った。'] };
-        if (action === 'novel_bilingual' && args.index === 1)
-          return { available: true, perfect: true, sentences: { '0:0': '天晴了。' } };
-        if (action === 'novel_bilingual') {
-          if (!args.correction) await new Promise(resolve => window.releasePair = resolve);
-          const text = args.correction?.text;
-          return { available: true, target: 'zh', perfect: !!text, missing: text ? [] : ['0:3'],
-            corrected: text ? ['0:3'] : [], sentences: { '0:0': '早晨。', ...(text ? { '0:3': text } : {}), '0:6': '夜晚。', '1:0': '过了桥。' } };
-        }
-        if (action === 'novel_translate') {
-          if (!configured) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
-          paid.push(args.chapter);
-          return { texts: args.items.map(item => 'API ' + item.text) };
-        }
-        return {};
-      } });
-      releasePair();
-    };
-    await openPair(false);
-    return true;
-  })()`);
-  const line = 'document.querySelector(\'[data-nr-translation="0"]\')';
-  await waitForReader(browser, line + '.textContent.includes("早晨")');
-  assert.match(await browser.evaluate(line + '.textContent'), /早晨。.*补译.*夜晚。/);
-  /* 缺译只是一个淡色记号，「补译」平时不显示 */
-  assert.deepEqual(await browser.evaluate(`(() => { const gap = ${line}.querySelector('.nr-gap');
-    return [gap.getAttribute('aria-label'), gap.getBoundingClientRect().width < 24, getComputedStyle(gap.querySelector('span')).display]; })()`),
-    ['补译', true, 'none']);
-  assert.equal(await browser.evaluate('paid.length'), 0);
-  await browser.evaluate(line + '.querySelector(".nr-gap").click()');
-  assert.match(await browser.evaluate('document.querySelector("dialog[open]").textContent'), /雨だ。/);
-  const appearance = await browser.evaluate(`(async () => {
-    const style = document.createElement('link');
-    style.rel = 'stylesheet';
-    style.href = '/buttons.css';
-    await new Promise(resolve => { style.onload = resolve; document.head.append(style); });
-    const dialog = document.querySelector('dialog[open]');
-    const css = getComputedStyle(dialog);
-    return [css.borderTopWidth, css.backdropFilter.includes('blur'),
-      ...Array.from(dialog.querySelectorAll('button'), button => getComputedStyle(button).borderRadius)];
-  })()`);
-  assert.deepEqual(appearance, ['1px', true, '999px', '999px']);
-  await browser.evaluate(`document.querySelector('dialog[open] textarea').value = '下雨了。';
-    document.querySelector('dialog[open] button[type=submit]').click()`);
-  await waitForReader(browser, line + '.textContent.includes("下雨了。")');
-  assert.equal(await browser.evaluate('document.querySelector("[data-nr-source-notice]").hidden'), true);
-  await browser.evaluate('openPair(true)');
-  await waitForReader(browser, line + '.textContent.includes("补译") || ' + line + '.textContent.startsWith("API ")');
-  assert.equal(await browser.evaluate('paid.length'), 0, '默认保留汉化，不能因为缺译就发付费请求');
-  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
-  assert.equal(await browser.evaluate('document.querySelector("[data-nr-chapter-api]").ariaChecked'), 'false');
-  await browser.evaluate('document.querySelector("[data-nr-chapter-api]").click();key("Escape")');
-  await waitForReader(browser, line + '.textContent.startsWith("API ")');
-  assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll('[data-nr-translation]')].map(node => node.textContent)`),
-    ['API 朝だ。雨だ。夜だ。', 'API 橋を渡った。']);
-  await browser.evaluate('dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }))');
-  await waitForReader(browser, line + '.textContent === "天晴了。"');
-  assert.deepEqual(await browser.evaluate('paid'), ['0'], '下一章有完整汉化，预读和翻页都不用 API');
-
-  await browser.evaluate('openPair(true, "edition")');
-  await waitForReader(browser, line + '.textContent.includes("补译") || ' + line + '.textContent.startsWith("API ")');
-  assert.equal(await browser.evaluate('paid.length'), 0, '从配对结果打开对照时优先使用本地译本，即使已开启自动按章切换');
-  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
-  assert.equal(await browser.evaluate('document.querySelector("[data-setting=translationSource][data-value=edition]").ariaPressed'), 'true');
-  await browser.evaluate('document.querySelector("[data-setting=translationSource][data-value=auto]").click();key("Escape")');
-  await waitForReader(browser, line + '.textContent.startsWith("API ")');
-  assert.deepEqual(await browser.evaluate('paid'), ['0'], '手动切回自动模式后，按章切换重新生效');
 });

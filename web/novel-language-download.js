@@ -34,7 +34,7 @@ const labels = {
     unknown: 'Language not stated', skipPublic: 'Only my sources', translated: name => `tr. ${name}`,
     waiting: pair => `It will be paired as ${pair} when the downloads finish.`, paired: pair => `Paired as ${pair}. Ready to read.`,
     unpaired: "Couldn't pair automatically. You can pair it by hand on the book page.", finished: 'Added to your shelf.',
-    sources: { syosetu: 'Shōsetsuka ni Narō', bangumi: 'Bangumi catalog', 'book-site': 'Custom book site', hosted: 'My library', website: 'Custom website' },
+    sources: { syosetu: 'Syosetu', bangumi: 'Bangumi catalog', 'book-site': 'Custom book site', hosted: 'My library', website: 'Custom website' },
   },
   ja: {
     which: 'どの言語の版にしますか？', whichMore: have => `本棚には${have}があります。ほかにどの言語にしますか？`,

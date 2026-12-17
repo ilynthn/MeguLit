@@ -8,7 +8,8 @@
    注音大小 (rubyScale) sets the reading's size. */
 const SKIP='input,textarea,select,rt,rp,ruby,[contenteditable],[data-exr-skip]';
 const KANJI=/[\p{Script=Han}々〆ヶ]/u;
-const cache=new Map(),waiting=new Map(),tries=new Map();
+const cache=new Map(),tries=new WeakMap();
+let updating=false,changed=false,retryTimer=null;
 let api=null,prefs={on:true,scale:.5},prefsAt=0,queued=null,observer=null;
 
 /* attribute for the element that shows one example line; ruby = the game's [[base,reading],…] when the page has it */
@@ -72,26 +73,69 @@ async function readPrefs(){
   document.documentElement.style.setProperty('--exr-rt',String(prefs.scale));document.documentElement.classList.toggle('exr-off',!prefs.on);
   return prefs;
 }
-const BATCH=120;
+const BATCH=120,CACHE_LIMIT=3000;
 const keyOf=(text,ruby)=>text+'\u0001'+(ruby||'');
 const pendingEls=()=>[...document.querySelectorAll('[data-exr]')].filter(el=>el.isConnected&&el.dataset.exrDone!==keyOf(el.dataset.exr,el.dataset.exrRuby));
 async function flush(){
-  queued=null;const list=pendingEls();
-  if(!list.length)return;const p=await readPrefs();if(!p.on)return;
-  const need=[];for(const el of list){const k=keyOf(el.dataset.exr,el.dataset.exrRuby);if(!cache.has(k)&&!waiting.has(k)){waiting.set(k,true);let ruby=[];if(el.dataset.exrRuby==='none')ruby=false;else try{ruby=JSON.parse(el.dataset.exrRuby||'[]');}catch{}need.push({k,text:el.dataset.exr,ruby});}}
-  if(need.length&&api){
-    try{
-      for(let offset=0;offset<need.length;offset+=BATCH){
-        const chunk=need.slice(offset,offset+BATCH);
-        try{const r=await api('example_ruby',{items:chunk.map(x=>({text:x.text,ruby:x.ruby}))});
-          chunk.forEach((x,i)=>{const it=r?.items?.[i];if(it&&!it.retry&&(r.ready||it.spans?.length))cache.set(x.k,{text:it.text??x.text,spans:it.spans||[]});});}catch{}
-      }
-      /* the tokenizer was still starting (or busy): ask again a little later, a few times at most */
-      const again=need.filter(x=>!cache.has(x.k)&&(tries.set(x.k,(tries.get(x.k)||0)+1).get(x.k))<4);if(again.length)setTimeout(hydrateExamples,4000);
-    }finally{need.forEach(x=>waiting.delete(x.k));}
+  queued=null;
+  if(updating){changed=true;return;}
+  updating=true;
+  try{await hydratePending();}
+  finally{updating=false;if(changed){changed=false;hydrateExamples();}}
+}
+async function hydratePending(){
+  if(!api||!pendingEls().length||!(await readPrefs()).on){
+    clearTimeout(retryTimer);retryTimer=null;return;
   }
-  for(const el of pendingEls()){const k=keyOf(el.dataset.exr,el.dataset.exrRuby);if(!cache.has(k))continue;
-    const result=cache.get(k);el.dataset.exrDone=k;if(applySpans(el,result.text,result.spans))roomForRuby(el);}
+  // The visible page can be larger than the cache. Keep its answers for this pass only.
+  const answers=new Map(),need=[];
+  for(const el of pendingEls()){
+    const k=keyOf(el.dataset.exr,el.dataset.exrRuby);
+    if(answers.has(k))continue;
+    answers.set(k,cache.get(k));
+    if(cache.has(k))continue;
+    let ruby=[];
+    if(el.dataset.exrRuby==='none')ruby=false;
+    else try{ruby=JSON.parse(el.dataset.exrRuby||'[]');}catch{}
+    need.push({k,text:el.dataset.exr,ruby});
+  }
+  for(let offset=0;offset<need.length;){
+    // A page can change while the previous request is pending. Recheck the
+    // text and ruby together, including replacement elements with the same key.
+    const live=offset ? new Set(pendingEls().map(el=>keyOf(el.dataset.exr,el.dataset.exrRuby))) : null;
+    const chunk=[];
+    while(offset<need.length&&chunk.length<BATCH){
+      const item=need[offset++];
+      if(!live||live.has(item.k))chunk.push(item);
+      else answers.delete(item.k);
+    }
+    if(!chunk.length)break;
+    try{
+      const r=await api('example_ruby',{items:chunk.map(x=>({text:x.text,ruby:x.ruby}))});
+      chunk.forEach((x,i)=>{
+        const it=r?.items?.[i];if(!it||it.retry||!(r.ready||it.spans?.length))return;
+        const result={text:it.text??x.text,spans:it.spans||[]};
+        answers.set(x.k,result);cache.set(x.k,result);
+        if(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value);
+      });
+    }catch{}
+  }
+  let retry=false;
+  for(const el of pendingEls()){
+    const k=keyOf(el.dataset.exr,el.dataset.exrRuby);
+    if(!answers.has(k))continue;
+    const result=answers.get(k);
+    if(!result){
+      const last=tries.get(el),count=last?.k===k?last.count+1:1;
+      tries.set(el,{k,count});if(count<4)retry=true;
+      continue;
+    }
+    tries.delete(el);
+    el.dataset.exrDone=k;if(applySpans(el,result.text,result.spans))roomForRuby(el);
+  }
+  // One retry for the current document, without retaining removed sentences.
+  if(!retry){clearTimeout(retryTimer);retryTimer=null;}
+  else if(retryTimer===null)retryTimer=setTimeout(()=>{retryTimer=null;hydrateExamples();},4000);
 }
 /* hydrate now (pages that build off-document can call it after attaching) */
 export function hydrateExamples(){if(!queued)queued=setTimeout(()=>flush().catch(()=>{}),30);}

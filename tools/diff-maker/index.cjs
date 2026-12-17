@@ -33,7 +33,7 @@ function make(dir,{key='',runtime=''}={}){const probe=Probe.load(dir,{runtime});
 /* the texts a replay shows: reader lines and every engine-draw record */
 const texts=rep=>[...rep.events.filter(e=>e.kind==='drawn').map(e=>e.text),...rep.records.map(r=>r.text)].filter(Boolean);
 
-/* out/<key>-<sha8>/ always; with repo also validation/fixtures/games/<key>/diff-<sha8>.json + probe-<sha8>.* */
+/* Reports stay in out/<key>-<sha8>/. Only the five replay inputs belong in the fixture directory. */
 function write(m,{out,repo=false,root=ROOT}){const sha=m.probe.exe.sha256,dir=path.join(out,m.key+'-'+sha.slice(0,8));fs.mkdirSync(dir,{recursive:true});
  Emit.writeJson(path.join(dir,'version-'+sha+'.json'),m.diffs.version);Emit.writeJson(path.join(dir,'game-'+m.key+'.json'),m.diffs.game);
  Emit.writeJson(path.join(dir,'lines-'+m.key+'.json'),Emit.linesOf(m.probe,m.key,m.lines));Emit.writeJson(path.join(dir,m.name+'.replay.json'),m.replay);
@@ -45,7 +45,7 @@ function write(m,{out,repo=false,root=ROOT}){const sha=m.probe.exe.sha256,dir=pa
  if(repo){const fx=path.join(root,'validation','fixtures','games',m.key);fs.mkdirSync(fx,{recursive:true});
   Emit.writeJson(path.join(fx,m.name+'.replay.json'),m.replay);Emit.writeJson(path.join(fx,m.name+'.version.json'),m.diffs.version);
   Emit.writeJson(path.join(fx,m.name+'.game.json'),m.diffs.game);Emit.writeJson(path.join(fx,m.name+'.lines.json'),Emit.linesOf(m.probe,m.key,m.fixtureLines));
-  fs.writeFileSync(path.join(fx,m.name+'.case.cjs'),Emit.CASE(m.name));fs.writeFileSync(path.join(fx,m.name+'.report.md'),m.report.md);written.push(fx);}
+  fs.writeFileSync(path.join(fx,m.name+'.case.cjs'),Emit.CASE(m.name));written.push(fx);}
  return written;}
 
 /* trim: a small probe folder with only what the maker reads (the repo's sample probes; never the game's whole script) */

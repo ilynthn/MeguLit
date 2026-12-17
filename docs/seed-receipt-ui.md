@@ -1,34 +1,18 @@
 # Current flame receipt UI
 
-This local candidate keeps the existing game-detail first-player card and its first/off/thanks actions. It adds compact received/installing/install-failed views, with no game launch, database write, progress collection or new dependency. Backend integration and real receipt installation remain separate acceptance steps
+> 原方案提交于 2026-11-22，保留当时的接入说明和资料出处。卡片已接入详情页，无需重新应用旧补丁。
 
 ## Receipt contract
 
-Only `state: received` with a complete receipt can say installed
-
-```js
-{ state: 'received', key: '<64 lowercase hex>', receipt: {
-  version: 1, status: 'installed', verified: true,
-  key: '<same top-level key>', hash: '<64 lowercase hex>',
-  revision: 1, serverTime: '2026-11-22T00:00:00Z',
-  credit: { torchNo: 0, name: 'actual received name' },
-  cardinalRev: '8'
-} }
-```
-
-The backend owns signature verification, compatibility binding and completed atomic installation. The UI validates the DTO shape; it does not independently verify a signature. `serverTime` means the trusted publication/passing time of the currently installed flame, never a local fetch/install time. Null or invalid times stay unknown. Credit is optional and never borrowed from the legacy top-level credit. ID zero is valid; neither a name nor a founder identity is invented
-
-Legacy received without a valid receipt says only that data was received and installation is unconfirmed. Installing and failed states show no contributor or publication claim. All three languages share this distinction. Details expose only public content hash, revision and optional Cardinal revision, never personal progress
+只有经过校验并且与本地记录匹配的安装回执才能显示为已安装。旧记录缺少确认信息时，界面保留未确认状态。当前字段约束见 [回执校验](../web/seed-receipt.js) 和 [服务端状态](../services/first-player.cjs)。
 
 ## Lifecycle
 
-Received and hidden use a 60-second cache poll; existing actionable states use 20 seconds. Errors back off up to 120 seconds. Hidden, blurred, disconnected or stale pages do not poll. Only one request is in flight. The existing API transport cannot abort IPC; generation guards discard late replies instead
-
-Unchanged semantic state leaves the DOM intact. A focused card defers replacement, preserving signature drafts, keyboard focus and expanded details. Leaving the card applies the latest pending state. `dispose()` clears timers/listeners, invalidates replies and removes the card. Route cleanup must call it immediately; detached-page self-cleanup is a fallback
+[详情页](../web/game-detail.js) 挂载 [首位玩家卡片](../web/first-player.js)。切换页面时，由 [路由](../web/app.js) 调用详情页返回的清理函数，取消卡片订阅与轮询。
 
 ## Mature implementation review
 
-The user requested this research while the candidate was in progress; the following review was completed before sealing it. No upstream source was copied and no package was added
+以下是原方案留下的参考资料与许可说明，没有复制上游代码或新增依赖。
 
 | Primary source | License / reuse decision |
 | --- | --- |
@@ -38,18 +22,8 @@ The user requested this research while the candidate was in progress; the follow
 
 ## Validation and limits
 
-`node --test validation/seed-receipt-ui.test.cjs validation/first-player.test.cjs validation/nsfw.test.cjs`: 24/24, no skips. The old service tests preserve the baseline; they do not prove the new backend receipt path
-
-`node validation/seed-receipt-browser.cjs`: 16 DOM assertions and 48 screenshots, all passing, no captured browser errors. It uses the actual UI modules with synthetic API DTOs, a local HTTP fixture, controlled timers and explicit hidden/focus policy controls. Native headless focus is enabled through CDP for actual input-focus events. An earlier fixture run lacked native headless focus and failed the leave-input assertion; enabling test-page focus resolved that fixture condition, without changing the production visibility gate
-
-Coverage includes current-winner replacement, unchanged DOM identity, legacy unconfirmed state, ID zero, anonymous 壹/贰/叁, malformed time/credit escaping, privacy arguments, hidden/blur pause, late-response rejection, active draft preservation, dispose and old sign/edit/withdraw/share actions
-
-Screenshots: `H:/MeguLit-Work/night-shots/seed-receipt/{zh,ja,en}-{1280,440}-{first,off,thanks,received,installing,install-failed,unconfirmed,unknown}.png`, with `report.json`. All screenshots check horizontal overflow. Representative received/thanks screenshots were visually inspected. These are isolated component screenshots, not live game or full-app installation evidence. NSFW behavior was not changed; existing NSFW tests passed, but no physical R18 veil interaction is claimed
-
-Changed-target Impeccable detect returned `[]`. Source syntax and diff whitespace checks passed. A read-only process check after the harness found zero Edge processes scoped to this task
-
-The subsequent normal cleanup command for this task's `profile-*` directories was rejected by automatic review with `blocked by policy` before process creation. Its path checks, deletion and disk query did not run. Those profile directories remain pending; no alternate cleanup is attempted
+[回执用例](../validation/seed-receipt-ui.test.cjs) 覆盖数据校验和三种语言的显示，[浏览器用例](../validation/seed-receipt-browser.cjs) 检查卡片生命周期，[服务测试](../validation/first-player.test.cjs) 覆盖本机首位玩家状态。实际安装仍需单独验收。
 
 ## Root-owned integration
 
-`seed-receipt-ui.integration.patch` contains the proposed stylesheet and immediate route-disposal wiring. It is intentionally not applied to the shared app/index/game-detail owners. Rebase the proposal onto their current files, preserving any existing cleanup aggregation. The backend should use its locked DTO and enqueue/cache path, rather than turn a UI poll into an unbounded network/install loop
+[历史补丁](https://github.com/ilynthn/MeguLit/blob/0624e0b6090ac6ccb884aa15ceb4131157151f55/docs/seed-receipt-ui.integration.patch) 记录最初的样式表与路由接入方案。当前入口已由 [主页面](../web/index.html) 加载 [卡片样式](../web/first-player.css)，清理逻辑见上方 [Lifecycle](#lifecycle)。

@@ -16,7 +16,6 @@ function parse(data){const t=sj.decode(decode(data)),lines=[];let name='',text='
   let s=m[1];const who=s.match(/^\[\$[A-Z]([^$\]]*)\$[A-Z]\]/);if(who){flush();name=who[1];s=s.slice(who[0].length);}
   text+=s.replace(/\$[A-Za-z]/g,'');}
  flush();return {lines,anchors:[]};}
-const sceneDir=dir=>{const d=path.join(dir,'scene');try{return fs.readdirSync(d).some(f=>/\.bso$/i.test(f))?d:null;}catch{return null;}};
 /* E577 kit.engine: loose scene\*.bso */
 const engine=kit.engine({id:'bruns',hint:'scene\\*.bso',overlay:false,loose:{name:/\.bso$/i,subs:['scene']},parse,test:n=>/\.bso$/i.test(n),extra:{_internal:{decode}}});
 const rows=require('./bruns-rows.cjs');

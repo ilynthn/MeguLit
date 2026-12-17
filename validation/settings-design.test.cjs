@@ -127,3 +127,14 @@ test('the settings search is a glass pill with a shortcut, a red focus and a cle
  assert.deepEqual(seen.cleared,{value:'',results:true,searching:false,focused:true});
  assert.equal(seen.esc,'','Esc empties the search');assert.equal(seen.label,'清除搜索');
 });
+
+/* 2026-12-18 (UI tour): with no remembered page (first open, or a cleared one) the settings page drew only the side nav and left the right
+   side empty. It opens on the first page instead. */
+test('with no remembered page the settings open on the first page instead of an empty right side',{skip:!hasEdge,timeout:180000},async t=>{
+ const {navigation}=await layout();
+ const {browser}=await openSettings(t,'');
+ const first=navigation[0].ids[0];
+ assert.deepEqual(await browser.evaluate(`({active:document.querySelector('.settings-nav [data-section].active')?.dataset.section,
+  head:document.querySelector('.settings-content [data-page-head]')?.dataset.pageHead,fields:document.querySelectorAll('.settings-content .settings-row').length>0})`),
+  {active:first,head:first,fields:true});
+});

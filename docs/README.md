@@ -80,7 +80,7 @@
 - [story-progress-v2.md](story-progress-v2.md)、[story-content-rating.md](story-content-rating.md) 回想后端 v2 与 CG 内容分级。
 - [story-pimg.md](story-pimg.md)、[story-pimg-recipes.md](story-pimg-recipes.md) PIMG 图层渲染与存档门控配方。
 - [torch-monument.md](torch-monument.md)、[torch-navigation.md](torch-navigation.md) 传火碑 3D 页面与导航。
-- [seed-receipt-ui.md](seed-receipt-ui.md) 火种回执界面。
+- [火种回执](../web/seed-receipt.js) · [首位玩家卡片](../web/first-player.js) · [回执校验用例](../validation/seed-receipt-ui.test.cjs)
 - [animations.md](animations.md) 桌面界面各场景的动效时长和缓动，官网动效也照它。改过渡动画时读。
 
 ### 服务器与官网
@@ -118,6 +118,8 @@
 
 | 日期 | 历史记录 | 现行入口 |
 |---|---|---|
+| 2026-12-18 | [旧版界面截图](https://github.com/ilynthn/MeguLit/tree/2bab884508d1dec41942d4f05a909f1a5cfbbcc3/docs/screenshots) · [历次改动对照](https://github.com/ilynthn/MeguLit/tree/2bab884508d1dec41942d4f05a909f1a5cfbbcc3/docs/images) | [首页展示](../README.md) |
+| 2026-11-22 | [火种回执界面接入方案](seed-receipt-ui.md) | [详情页](../web/game-detail.js) · [卡片](../web/first-player.js) |
 | 2026-12-17 | [三语更新记录至 1.4.45](release-history.md) | [全部发布](https://github.com/ilynthn/MeguLit/releases) |
 | 2026-12-10 | [引擎覆盖普查](engine-coverage.md) | [按作品和发行版查询](../The%20Seed/) |
 | 2026-12-13 | [原生绘制缺口](engine-draw-native.md) | [绘制协议](engine-draw-protocol.md) |

@@ -580,7 +580,7 @@ async function dispatch(request,runtime=null) {
   // The runtime owns reader state. Opening a store here held one extra SQLite
   // connection per in-flight message, even for region updates and status polls.
   switch(request.action) {
-    case 'reader_status':case 'reader_message':case 'reader_invoke':
+    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);
   }
@@ -604,7 +604,7 @@ async function dispatch(request,runtime=null) {
         /* 2026-12-12 a word moving up a step is experience (services/xp.cjs, each step once) */
         let xp=null;if(status>(from??0)){try{xp=require('./xp.cjs').award(db,root,'wordStatus',{id,from,to:status});}catch(error){console.warn('xp word status',error.message);}}return {id,status,xp};}
       case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
-      case 'reader_health':case 'reader_detach':case 'reader_attach':case 'model_status':case 'study_model':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'model_remove':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
+      case 'reader_detach':case 'reader_attach':case 'model_status':case 'study_model':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'model_remove':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       /* one scope for the home request: refreshInBackground's check and the model judge each game's work once (core/request-cache.cjs) */
       case 'home': return require('../core/request-cache.cjs').within(()=>{try{require('./import-source.cjs').backfill(db);}catch{}try{require('./game-metadata.cjs').refreshInBackground(db,root,()=>runtime?.emit('library-updated',{}));}catch{}return {...store.home(db,root),launchDefaults:require('./launch-options.cjs').defaults(root)};});

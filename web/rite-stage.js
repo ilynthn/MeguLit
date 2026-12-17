@@ -1,30 +1,10 @@
 import {requestUiFrame,cancelUiFrame} from './idle-gate.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 2026-11-12 the 转职 stage, rebuilt (user: only ice and dark were good; a grand original explosion circle for fire; no
-   cheap dot particles anywhere — every particle has a shape and a material; every element keeps moving while it is
-   shown; switching elements cross-fades both sides instead of cutting). One canvas, one loop.
-   - Switching: the outgoing scene contracts and dissolves while the new one opens from the centre through a short wash
-     of its colour (~520 ms); a new switch during that interrupts it (only two scenes ever draw at once).
-   - Particles are typed and drawn as shapes: trailing sparks, six-armed flakes and needles, lightning arcs, wind
-     streaks and leaves, teardrop drops, rock chips, four-point glints, smoke wisps and violet shards. Each scene keeps
-     its own count under a cap and spawns continuously, so idle never runs dry.
-   - fire: an original grand blast circle — twin rune bands of invented glyphs turning in opposite directions, a tick
-     ring, a heptagram nested in a hexagram nested in an octagon, radial spokes, six satellite circles, crimson to gold,
-     humming with a pulse; cast draws it ring by ring from the centre outward, the hum quickens, the circle clenches
-     and bursts, and its lines linger as afterglow.
-   - ice: a fine snowflake behind the glyph as a halo (graded branches, translucent body), a few shaped flakes and
-     needles in depth, cold mist along the bottom, frost growing in from the edges, a glint sweeping the glyph.
-   - thunder: a dark cloud bank lit from within, branching strikes down to the glyph, current crawling its strokes.
-   - wind: a whirlwind column of helical streamlines behind the glyph, leaves carried round it.
-   - water: a water orb with refraction and inner waves, ripples on the floor, drops rising and falling.
-   - earth: a floating rock slab with glowing rune seams, chips orbiting, dust settling.
-   - light: a halo of thin rings and slow god rays, twinkling four-point glints.
-   - dark: an eclipse, smoke wisps seeping and circling, violet shards drawn in, a slow dark mist, a light-eating pulse.
-   Reduced motion draws a still frame. Presentation only. */
+/* One canvas, at most two weather scenes during a transition. Reduced motion draws a still frame. */
 import {glyphFor,paintGlyph} from './element-forms.js';
 import {cornerArt,cornerBlend} from './element-corners.js';
 const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TAU=Math.PI*2,R=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+const TAU=Math.PI*2,R=(a,b)=>a+Math.random()*(b-a);
 const CAP=260;
 const FLASH={fire:'#ff8a3c',earth:'#d8a060',dark:'#8a5ad0'};
 const COLOR={fire:'#e2423e',ice:'#9fe3ff',thunder:'#ffe36a',wind:'#8fe0c0',water:'#5fb0f0',earth:'#c08a52',light:'#fff1b8',dark:'#a07ae0'};
@@ -34,73 +14,18 @@ const rgba=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255}
 const DRAW={
  wedge(c,p,k){const sp=Math.hypot(p.vx,p.vy),len=Math.min(70,8+sp*.09)*(1-k*.5),w=p.r*(1-k*.6),a=Math.atan2(p.vy,p.vx),al=(1-k)*(k<.08?k/.08:1);c.save();c.translate(p.x,p.y);c.rotate(a);const g=c.createLinearGradient(-len,0,w,0);g.addColorStop(0,'rgba(200,40,20,0)');g.addColorStop(.6,`rgba(255,120,50,${al*.7})`);g.addColorStop(1,`rgba(255,230,180,${al})`);c.fillStyle=g;c.beginPath();c.moveTo(-len,0);c.quadraticCurveTo(-len*.4,-w,0,-w);c.arc(0,0,w,-Math.PI/2,Math.PI/2);c.quadraticCurveTo(-len*.4,w,-len,0);c.fill();c.restore();},
  wx(c,p,k,s){const im=p.spr,fade=Math.min(1,p.t*1.5)*(p.free||p.blown?Math.min(1,(p.life-p.t)*2.5):1);c.save();c.translate(p.x,p.y);c.rotate(p.a+p.t*(p.spin||0));c.globalAlpha*=p.al*fade;c.drawImage(im,-im.width/2,-im.height/2);c.restore();},
- snow(c,p,k,s){const im=p.spr,fade=Math.min(1,p.t*1.5);c.save();c.translate(p.x,p.y);c.rotate(p.a+p.t*p.spin);c.globalAlpha*=p.al*fade;c.drawImage(im,-im.width/2,-im.height/2);c.restore();},
- ember(c,p,k){const a=Math.sin(Math.PI*Math.min(1,k))*(.6+.4*Math.sin(p.t*14+p.r*9)),r=p.r*3;const g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,r);g.addColorStop(0,`rgba(255,226,170,${a})`);g.addColorStop(.35,`rgba(255,130,60,${a*.6})`);g.addColorStop(1,'rgba(200,40,20,0)');c.fillStyle=g;c.globalAlpha=1;c.fillRect(p.x-r,p.y-r,r*2,r*2);},
- spark(c,p,k){p.trail.push([p.x,p.y]);if(p.trail.length>7)p.trail.shift();c.lineCap='round';for(let i=1;i<p.trail.length;i++){c.globalAlpha=(1-k)*i/p.trail.length;c.strokeStyle=k<.5?'#ffe2a0':'#ff8a3a';c.lineWidth=p.r*i/p.trail.length;c.beginPath();c.moveTo(...p.trail[i-1]);c.lineTo(...p.trail[i]);c.stroke();}},
- flake(c,p,k){c.save();c.translate(p.x,p.y);c.rotate(p.a+p.t*p.spin);c.globalAlpha=Math.sin(Math.PI*Math.min(1,k))*p.al;c.strokeStyle='#eaf8ff';c.lineWidth=p.r>5?1.2:.8;if(p.blur)c.filter=`blur(${p.blur}px)`;c.beginPath();for(let i=0;i<6;i++){const q=i*TAU/6,x=Math.sin(q)*p.r,y=-Math.cos(q)*p.r;c.moveTo(0,0);c.lineTo(x,y);const m=.55;c.moveTo(x*m,y*m);c.lineTo(x*m+Math.sin(q+.6)*p.r*.3,y*m-Math.cos(q+.6)*p.r*.3);c.moveTo(x*m,y*m);c.lineTo(x*m+Math.sin(q-.6)*p.r*.3,y*m-Math.cos(q-.6)*p.r*.3);}c.stroke();c.restore();},
  needle(c,p,k){c.save();c.translate(p.x,p.y);c.rotate(p.a+p.t*p.spin);c.globalAlpha=(1-k)*.85;c.fillStyle='#dff6ff';c.beginPath();c.moveTo(0,-p.r*2.2);c.lineTo(p.r*.35,0);c.lineTo(0,p.r*2.2);c.lineTo(-p.r*.35,0);c.closePath();c.fill();c.restore();},
- leaf(c,p,k){c.save();c.translate(p.x,p.y);c.rotate(p.a+p.t*p.spin);c.globalAlpha=Math.sin(Math.PI*k)*.85;const g=c.createLinearGradient(-p.r,0,p.r,0);g.addColorStop(0,'#5fbf8f');g.addColorStop(1,'#c8f5dc');c.fillStyle=g;c.beginPath();c.moveTo(-p.r*1.6,0);c.quadraticCurveTo(0,-p.r*.9,p.r*1.6,0);c.quadraticCurveTo(0,p.r*.9,-p.r*1.6,0);c.fill();c.strokeStyle='rgba(30,90,60,.6)';c.lineWidth=.6;c.beginPath();c.moveTo(-p.r*1.4,0);c.lineTo(p.r*1.4,0);c.stroke();c.restore();},
- streak(c,p,k){p.trail.push([p.x,p.y]);if(p.trail.length>10)p.trail.shift();c.lineCap='round';c.strokeStyle=p.col||'#c8ffe8';for(let i=1;i<p.trail.length;i++){c.globalAlpha=Math.sin(Math.PI*k)*.55*i/p.trail.length;c.lineWidth=p.r*i/p.trail.length;c.beginPath();c.moveTo(...p.trail[i-1]);c.lineTo(...p.trail[i]);c.stroke();}},
- drop(c,p,k){c.save();c.translate(p.x,p.y);c.rotate(Math.atan2(p.vy,p.vx)-Math.PI/2);c.globalAlpha=(1-k*.7)*.9;const g=c.createLinearGradient(0,-p.r*2,0,p.r);g.addColorStop(0,'#f0faff');g.addColorStop(1,'#4f9de8');c.fillStyle=g;c.beginPath();c.moveTo(0,-p.r*2);c.bezierCurveTo(p.r,-p.r*.4,p.r,p.r,0,p.r);c.bezierCurveTo(-p.r,p.r,-p.r,-p.r*.4,0,-p.r*2);c.fill();c.restore();},
- chip(c,p,k){c.save();c.translate(p.x,p.y);c.rotate(p.a+p.t*p.spin);c.globalAlpha=Math.min(1,(p.life-p.t)*2,p.t*3);c.beginPath();p.pts.forEach(([a,b],i)=>c[i?'lineTo':'moveTo'](a*p.r,b*p.r));c.closePath();const g=c.createLinearGradient(-p.r,-p.r,p.r,p.r);g.addColorStop(0,'#9a7650');g.addColorStop(1,'#3a2618');c.fillStyle=g;c.fill();c.strokeStyle='rgba(240,200,150,.55)';c.lineWidth=.8;c.stroke();c.restore();},
  glint(c,p,k){const a=Math.sin(Math.PI*k);c.save();c.translate(p.x,p.y);c.rotate(p.a);c.globalAlpha=a;c.fillStyle=p.col||'#fffbe8';const r=p.r*(.6+a*.6);c.beginPath();c.moveTo(0,-r*2.2);c.lineTo(r*.22,0);c.lineTo(0,r*2.2);c.lineTo(-r*.22,0);c.closePath();c.moveTo(-r*2.2,0);c.lineTo(0,r*.22);c.lineTo(r*2.2,0);c.lineTo(0,-r*.22);c.closePath();c.fill();c.restore();},
- wisp(c,p,k,s){p.a+=p.w*s.dt;p.rad=Math.max(p.minR||0,p.rad+p.dr*s.dt);const x=s.cx+Math.cos(p.a)*p.rad,y=s.cy+Math.sin(p.a)*p.rad*.8;if(p.px!=null){c.strokeStyle=`rgba(190,150,255,${Math.sin(Math.PI*k)*.7})`;c.lineWidth=p.r;c.lineCap='round';c.beginPath();c.moveTo(p.px,p.py);c.quadraticCurveTo((p.px+x)/2+Math.sin(p.t*3)*4,(p.py+y)/2,x,y);c.stroke();}p.px=x;p.py=y;},
- shard(c,p,k){c.save();c.translate(p.x,p.y);c.rotate(Math.atan2(p.vy,p.vx));c.globalAlpha=Math.sin(Math.PI*k);c.fillStyle='#c8a8ff';c.beginPath();c.moveTo(p.r*2.4,0);c.lineTo(0,p.r*.5);c.lineTo(-p.r*1.2,0);c.lineTo(0,-p.r*.5);c.closePath();c.fill();c.restore();},
- smoke(c,p,k){const r=p.r*(1+k*1.8),g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,r);g.addColorStop(0,`rgba(${p.col||'30,14,50'},${.4*Math.sin(Math.PI*k)})`);g.addColorStop(1,`rgba(${p.col||'30,14,50'},0)`);c.globalCompositeOperation='source-over';c.fillStyle=g;c.beginPath();c.arc(p.x,p.y,r,0,TAU);c.fill();c.globalCompositeOperation='lighter';},
- flame(c,p,k){const r=p.r*(1.1-k*.5),col=k<.25?'255,236,190':k<.55?'255,150,70':'210,60,40',g=c.createRadialGradient(p.x,p.y-r*.3,0,p.x,p.y,r*1.3);g.addColorStop(0,`rgba(${col},${.3*(1-k)})`);g.addColorStop(1,`rgba(${col},0)`);c.fillStyle=g;c.beginPath();c.arc(p.x,p.y,r*1.3,0,TAU);c.fill();},
  arc(c,p,k){c.strokeStyle=`rgba(255,250,215,${1-k})`;c.lineWidth=p.r;c.shadowColor='#ffe36a';c.shadowBlur=12;c.beginPath();p.pts.forEach(([x,y],i)=>c[i?'lineTo':'moveTo'](x,y));c.stroke();c.shadowBlur=0;}
 };
 function bolt(x0,y0,x1,y1,n=10,j=22){const pts=[[x0,y0]];for(let i=1;i<n;i++){const t=i/n;pts.push([x0+(x1-x0)*t+R(-j,j)*(1-Math.abs(t-.5)),y0+(y1-y0)*t+R(-j,j)*.4]);}pts.push([x1,y1]);return pts;}
 
-/* invented rune shapes for the fire circle: a few strokes on a small grid, seeded, never a real script */
-function runeSet(n,seed){let s=seed;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};return Array.from({length:n},()=>{const k=2+Math.floor(r()*3),st=[];for(let i=0;i<k;i++){const a=[Math.floor(r()*3)-1,Math.floor(r()*3)-1],b=[Math.floor(r()*3)-1,Math.floor(r()*3)-1];if(a[0]===b[0]&&a[1]===b[1])b[1]=-a[1]||1;st.push([a,b]);}if(r()<.4)st.push('o');return st;});}
-const RUNES_A=runeSet(40,11),RUNES_B=runeSet(56,23);
-const poly=(c,cx,cy,r,n,step,rot)=>{c.beginPath();for(let i=0;i<=n;i++){const q=rot-Math.PI/2+(i*step%n)*TAU/n;c[i?'lineTo':'moveTo'](cx+Math.cos(q)*r,cy+Math.sin(q)*r);}c.stroke();};
-const arcP=(c,cx,cy,r,p,rot=0)=>{if(p<=0)return;c.beginPath();c.arc(cx,cy,r,rot-Math.PI/2,rot-Math.PI/2+TAU*Math.min(1,p));c.stroke();};
-const stage=(s,t0,d)=>s.ct<0?1:Math.min(1,Math.max(0,(s.ct-t0)/d));
-
-/* 2026-11-12 (user: every element's character designed for its element in the megu-edit manner — not a font glyph
-   pasted on; bold or minimal, either). Each element gets a lettering lockup built from the character's shape and
-   cached once: fire an open outline over a crimson shadow offset; ice cut into crystal slices; thunder split along a
-   lightning cut; wind a motion smear; water liquid with its reflection; earth a heavy carved block, its edges eroded;
-   light a hairline outline with an inner glow; dark a light-eating solid with a bite taken out. A small wide-tracked
-   romaji line names it. Drawn per frame from the cache with a touch of motion. */
-const LOCK=new Map();
-const ROMAJI={fire:'HONOO',ice:'KŌRI',thunder:'IKAZUCHI',wind:'KAZE',water:'MIZU',earth:'TSUCHI',light:'HIKARI',dark:'YAMI'};
-function canvasOf(w,h=w){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
-function tinted(mask,fill){const c=canvasOf(mask.width,mask.height),t=c.getContext('2d');fill(t,c.width,c.height);t.globalCompositeOperation='destination-in';t.drawImage(mask,0,0);return c;}
-function outline(mask,w,color){const c=canvasOf(mask.width,mask.height),t=c.getContext('2d');const o=tinted(mask,(x,W,H)=>{x.fillStyle=color;x.fillRect(0,0,W,H);});for(let a=0;a<16;a++){const q=a/16*Math.PI*2;t.drawImage(o,Math.cos(q)*w,Math.sin(q)*w);}t.globalCompositeOperation='destination-out';t.drawImage(mask,0,0);return c;}
-function dilate(mask,w,color){const c=canvasOf(mask.width,mask.height),t=c.getContext('2d');const o=tinted(mask,(x,W,H)=>{x.fillStyle=color;x.fillRect(0,0,W,H);});for(let a=0;a<16;a++){const q=a/16*Math.PI*2;t.drawImage(o,Math.cos(q)*w,Math.sin(q)*w);}t.drawImage(o,0,0);return c;}
-function lockup(el,ch,size){
- const key=el+ch+size;if(LOCK.has(key))return LOCK.get(key);
- const g=glyphFor(ch,size),m=g.mask,W=m.width,c=canvasOf(W),t=c.getContext('2d');
- const grad=(stops,vertical=true)=>(x,w,h)=>{const gr=vertical?x.createLinearGradient(0,0,0,h):x.createLinearGradient(0,0,w,h);stops.forEach(([o,col])=>gr.addColorStop(o,col));x.fillStyle=gr;x.fillRect(0,0,w,h);};
- if(el==='fire'){t.globalAlpha=.85;t.drawImage(tinted(m,grad([[0,'#e2423e'],[1,'#5a0a10']])),size*.07,size*.07);t.globalAlpha=1;t.drawImage(tinted(m,grad([[0,'rgba(255,200,120,.35)'],[1,'rgba(255,120,60,.15)']])),0,0);t.drawImage(outline(m,1.6,'#ffe2b0'),0,0);}
- else if(el==='ice'){const body=tinted(m,grad([[0,'#ffffff'],[.5,'#cdeffc'],[1,'#7cc0e6']],false));const n=7;for(let i=0;i<n;i++){const y=W*(.12+i*.76/n),h=W*.76/n,dx=(i%2?1:-1)*size*.035;t.drawImage(body,0,y,W,h-1,dx,y,W,h-1);}t.globalAlpha=.6;t.drawImage(outline(m,1,'#e8f8ff'),0,0);}
- else if(el==='thunder'){const body=tinted(m,grad([[0,'#fffbe0'],[.6,'#ffd84a'],[1,'#b8861e']]));const cut=[[0,.42],[.32,.5],[.46,.38],[.64,.56],[1,.47]].map(([x,y])=>[x*W,y*W]);
-  t.save();t.beginPath();t.moveTo(0,0);t.lineTo(W,0);cut.slice().reverse().forEach(([x,y])=>t.lineTo(x,y));t.closePath();t.clip();t.drawImage(body,-size*.03,-size*.02);t.restore();
-  t.save();t.beginPath();t.moveTo(0,W);t.lineTo(W,W);cut.slice().reverse().forEach(([x,y])=>t.lineTo(x,y));t.closePath();t.clip();t.drawImage(body,size*.03,size*.02);t.restore();
-  t.strokeStyle='rgba(255,255,235,.95)';t.lineWidth=1.2;t.shadowColor='#fff3a0';t.shadowBlur=8;t.beginPath();cut.forEach(([x,y],i)=>t[i?'lineTo':'moveTo'](x,y));t.stroke();}
- else if(el==='wind'){const body=tinted(m,grad([[0,'#effff8'],[1,'#9fe0c4']]));for(let i=6;i>=1;i--){t.globalAlpha=.07*(7-i)/2;t.drawImage(body,-i*size*.05,0);}t.globalAlpha=1;t.drawImage(body,0,0);}
- else if(el==='water'){t.drawImage(tinted(m,grad([[0,'#f2faff'],[.5,'#8fd0f8'],[1,'#2a70b8']])),0,0);t.globalAlpha=.7;t.drawImage(outline(m,1,'rgba(230,250,255,.9)'),0,0);}
- else if(el==='earth'){const block=dilate(m,size*.03,'#3a2616');t.drawImage(block,size*.02,size*.03);t.drawImage(tinted(m,(x,w,h)=>{const gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#ecd6b0');gr.addColorStop(1,'#9a7048');x.fillStyle=gr;x.fillRect(0,0,w,h);for(let i=0;i<420;i++){const k=Math.random();x.fillStyle=k<.5?`rgba(60,40,24,${.25+k*.4})`:`rgba(255,240,215,${(k-.5)*.5})`;x.fillRect(Math.random()*w,Math.random()*h,1.4,1.4);}}),0,0);
-  t.globalCompositeOperation='destination-out';for(const [x,y] of g.edges)if(Math.random()<.18){t.beginPath();t.arc(W/2+x+Math.random()*2-1,W/2+y+Math.random()*2-1,Math.random()*1.8+.4,0,Math.PI*2);t.fill();}t.globalCompositeOperation='source-over';}
- else if(el==='light'){t.globalAlpha=.35;t.drawImage(tinted(m,grad([[0,'#fffaf0'],[1,'#ffe8a8']])),0,0);t.globalAlpha=1;t.drawImage(outline(m,1.2,'#fff3c8'),0,0);}
- else if(el==='dark'){t.drawImage(dilate(m,1.4,'#8a64d0'),0,0);t.drawImage(tinted(m,grad([[0,'#0a0412'],[1,'#1c0c32']])),0,0);t.globalCompositeOperation='destination-out';const b=g.edges[Math.floor(g.edges.length*.15)]||[size*.3,-size*.3];t.beginPath();t.arc(W/2+b[0]+size*.06,W/2+b[1]-size*.06,size*.14,0,Math.PI*2);t.fill();t.globalCompositeOperation='source-over';}
- const out={c,W,g,size};LOCK.set(key,out);return out;
-}
 function drawLockup(s,c,el){
  /* (user: the redesigned lettering was ugly) one clean serif face for every element, a quiet gradient of its colour
     and a soft glow of the same colour; the element is told by the scene, not by distorting the character */
  const size=Math.round(Math.min(s.W0||s.W,s.H0||s.H)*.28),g=glyphFor(s.glyph,size),pal={fire:['#fff1d6','#ff9a5a'],ice:['#ffffff','#a8e4fa'],thunder:['#fffbe6','#ffd86a'],wind:['#f2fff9','#9fe6c8'],water:['#f4fbff','#8cc8f2'],earth:['#f6e6cc','#c8a070'],light:['#fffdf4','#ffe6a6'],dark:['#efe6ff','#a88ae0']}[el];
  paintGlyph(c,g,s.cx,s.cy,(t,w)=>{const gr=t.createLinearGradient(0,w*.2,0,w*.8);gr.addColorStop(0,pal[0]);gr.addColorStop(1,pal[1]);t.fillStyle=gr;t.fillRect(0,0,w,w);},{glow:rgba(COLOR[el],.75),blur:18});
 }
-
-/* ---------- the fire vortex disc (original geometry; style only after the user's references) ---------- */
-/* (judge fx7: the glyph sat on top of every line) the idle disc lies tilted at about 0.58 and is drawn in two halves:
-   the far half before the glyph, the near half after it, so the character stands inside the ring */
-/* (judge fx8: the tunnel read as one ball of yarn) every layer but the deepest is only its rim and the outer ends of
-   its blades, so the rings stand apart and can be counted down the shaft */
 
 /* ---------- snow and frost (ice) ---------- */
 /* a six-armed flake with side branches, cached per size, softness and variant */
@@ -167,41 +92,6 @@ function matFor(el,z){const W=WX[el],m=W.mats[Math.floor(Math.random()*W.mats.le
  if(m==='snow')return {m,spr:snowFlake(size,blur,Math.floor(R(0,4)))};
  const scale={rain:2.2,stream:4.5,ember:.9,drop:.9,mote:1.1,shard:1.2,leaf:1,petal:.9,bubble:1,dust:.8,stone:.9}[m]||1;
  return {m,spr:soft(sprite(m,size*scale,MAT[m]),blur)};}
-/* (user: the corners must not all look like ice — earth's cracks are right) each element's own corner work */
-function edgeOwn(el,W,H,c,rnd){const M=Math.min(W,H),corners=[[0,0,.78],[W,0,2.36],[0,H,-.78],[W,H,-2.36]];
- if(el==='fire'){/* charred scorch blooms at the corners with a few glowing cracks running out of the burn */
-  for(const [x,y,a] of corners)for(let k=0;k<6;k++){const d=M*rnd()*.16,aa=a+(rnd()-.5)*1.4,bx=x+Math.cos(aa)*d,by=y+Math.sin(aa)*d,r=M*(.1+rnd()*.16),g=c.createRadialGradient(bx,by,0,bx,by,r);g.addColorStop(0,'rgba(18,5,3,.55)');g.addColorStop(.6,'rgba(50,12,5,.3)');g.addColorStop(.85,'rgba(255,90,30,.08)');g.addColorStop(1,'rgba(255,90,30,0)');c.fillStyle=g;c.fillRect(bx-r,by-r,r*2,r*2);}
-  c.globalCompositeOperation='lighter';c.lineCap='round';
-  for(const [x,y,a] of corners)for(let k=0;k<4;k++){let px=x,py=y,aa=a+(rnd()-.5)*1.1;const L=M*(.18+rnd()*.16),n=9;c.beginPath();c.moveTo(px,py);for(let i=1;i<=n;i++){aa+=(rnd()-.5)*.7;px+=Math.cos(aa)*L/n;py+=Math.sin(aa)*L/n;c.lineTo(px,py);}
-   c.strokeStyle='rgba(255,120,40,.35)';c.lineWidth=5;c.shadowColor='#ff5a1a';c.shadowBlur=12;c.stroke();c.strokeStyle='rgba(255,210,140,.9)';c.lineWidth=1.3;c.shadowBlur=4;c.stroke();}
-  return;}
- if(el==='thunder'){/* a few clean lightning cracks from each corner, one fork each, bright core inside a blue glow */
-  c.globalCompositeOperation='lighter';c.lineJoin='miter';
-  const crack=(x,y,a,L,w)=>{const pts=[[x,y]];let px=x,py=y;const n=7;for(let i=1;i<=n;i++){const aa=a+(rnd()-.5)*1.2;px+=Math.cos(aa)*L/n;py+=Math.sin(aa)*L/n;pts.push([px,py]);}
-   for(const [lw,col,bl] of [[w*4,'rgba(130,170,255,.18)',14],[w,'rgba(235,245,255,.95)',6]]){c.strokeStyle=col;c.lineWidth=lw;c.shadowColor='#9fc4ff';c.shadowBlur=bl;c.beginPath();pts.forEach(([X,Y],i)=>c[i?'lineTo':'moveTo'](X,Y));c.stroke();}return pts;};
-  for(const [x,y,a] of corners)for(let k=0;k<2;k++){const pts=crack(x,y,a+(rnd()-.5)*.9,M*(.26+rnd()*.12),1.4);const m=pts[3+Math.floor(rnd()*2)];crack(m[0],m[1],a+(rnd()<.5?.8:-.8),M*.1,.9);}
-  return;}
- if(el==='wind'){/* wind lines curling in from the corners: long smooth arcs in parallel bands, thinning at their ends */
-  c.globalCompositeOperation='lighter';c.lineCap='round';
-  for(const [x,y,a] of corners)for(let k=0;k<5;k++){const r=M*(.18+k*.07),a0=a-.9+rnd()*.2,a1=a0+1.1+rnd()*.5,g=c.createLinearGradient(x+Math.cos(a0)*r,y+Math.sin(a0)*r,x+Math.cos(a1)*r,y+Math.sin(a1)*r);g.addColorStop(0,'rgba(200,255,230,0)');g.addColorStop(.5,`rgba(200,255,230,${.55-k*.07})`);g.addColorStop(1,'rgba(200,255,230,0)');
-   c.strokeStyle=g;c.lineWidth=1.6-k*.18;c.beginPath();c.arc(x,y,r,a0,a1);c.stroke();if(k%2===0){c.beginPath();const cx2=x+Math.cos(a1)*r,cy2=y+Math.sin(a1)*r;c.arc(cx2+Math.cos(a1+Math.PI)*r*.12,cy2+Math.sin(a1+Math.PI)*r*.12,r*.12,a1,a1+3.6);c.stroke();}}
-  return;}
- if(el==='water'){/* water stains at the corners with rings spreading from drops */
-  for(const [x,y] of corners){const g=c.createRadialGradient(x,y,0,x,y,M*.38);g.addColorStop(0,'rgba(60,120,190,.22)');g.addColorStop(1,'rgba(60,120,190,0)');c.fillStyle=g;c.fillRect(0,0,W,H);}
-  c.globalCompositeOperation='lighter';
-  for(const [x,y,a] of corners)for(let k=0;k<3;k++){const d=M*(.08+rnd()*.18),cx2=x+Math.cos(a+(rnd()-.5)*.8)*d,cy2=y+Math.sin(a+(rnd()-.5)*.8)*d;for(let r=0;r<4;r++){c.strokeStyle=`rgba(190,230,255,${.6-r*.13})`;c.lineWidth=1.2-r*.18;c.beginPath();c.ellipse(cx2,cy2,M*(.03+r*.035),M*(.03+r*.035)*.92,0,0,Math.PI*2);c.stroke();}}
-  return;}
- if(el==='light'){/* beams fanning in from the corners and a soft bloom where they start */
-  c.globalCompositeOperation='lighter';
-  for(const [x,y,a] of corners){const b=c.createRadialGradient(x,y,0,x,y,M*.3);b.addColorStop(0,'rgba(255,240,190,.4)');b.addColorStop(1,'rgba(255,240,190,0)');c.fillStyle=b;c.fillRect(0,0,W,H);
-   for(let k=0;k<5;k++){const aa=a+(k-2)*.16+(rnd()-.5)*.05,L=M*(.35+rnd()*.25),w=.025+rnd()*.02,g=c.createLinearGradient(x,y,x+Math.cos(aa)*L,y+Math.sin(aa)*L);g.addColorStop(0,'rgba(255,244,210,.55)');g.addColorStop(1,'rgba(255,244,210,0)');c.fillStyle=g;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(aa-w)*L,y+Math.sin(aa-w)*L);c.lineTo(x+Math.cos(aa+w)*L,y+Math.sin(aa+w)*L);c.closePath();c.fill();}}
-  return;}
- if(el==='dark'){/* tendrils of shadow reaching in from the corners, thick at the root, curling to a point */
-  for(const [x,y,a] of corners)for(let k=0;k<4;k++){let px=x,py=y,aa=a+(rnd()-.5)*1.2;const L=M*(.25+rnd()*.15),n=24,cv=(rnd()<.5?1:-1)*(.012+rnd()*.02);const left=[],right=[];
-   for(let i=0;i<=n;i++){const t=i/n,w=M*.028*Math.pow(1-t,1.3)+.6;aa+=cv*(.6+t*1.4);left.push([px-Math.sin(aa)*w,py+Math.cos(aa)*w]);right.push([px+Math.sin(aa)*w,py-Math.cos(aa)*w]);px+=Math.cos(aa)*L/n;py+=Math.sin(aa)*L/n;}
-   c.fillStyle='rgba(30,10,52,.85)';c.shadowColor='#8a5ad0';c.shadowBlur=10;c.beginPath();left.forEach(([X,Y],i)=>c[i?'lineTo':'moveTo'](X,Y));right.reverse().forEach(([X,Y])=>c.lineTo(X,Y));c.closePath();c.fill();}
-  return;}
-}
 /* edge patterns, one per element, drawn once per size */
 function edgeField(el,W,H){if(el==='ice')return frostField(W,H);return cornerArt(el,W,H);
 }
@@ -289,12 +179,8 @@ function newScene(el,glyph){return {el,glyph,ps:[],t:0,ct:-1,flash:0,W:0,H:0,cx:
 function step(s,dt){
  s.t+=dt;s.dt=dt;if(s.ct>=0)s.ct+=dt;if(s.burst)s.burst+=dt;
  s.ps=s.ps.filter(p=>{p.t+=dt;if(p.t>p.life)return false;
-  if(p.orbit){const o=p.orbit;o.a+=o.w*dt*(s.out?3:1);if(s.out)o.rad+=dt*220;p.x=s.cx+Math.cos(o.a)*o.rad;p.y=s.cy+Math.sin(o.a)*o.rad*.45+o.dy*o.rad+(o.bob!=null?Math.sin(s.t*1.4+o.bob)*5:0);}
-  else if(p.type!=='wisp'){if(p.drag){p.vx*=1-p.drag*dt;p.vy*=1-p.drag*dt;}if(p.g)p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}
+  if(p.drag){p.vx*=1-p.drag*dt;p.vy*=1-p.drag*dt;}if(p.g)p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
   return true;});
- if(s.out)s.out=Math.max(0,s.out-dt*.8);
- /* after its burst the fire circle's afterglow fades, then the circle draws itself again ring by ring and keeps turning */
-
 }
 function render(c,s,alpha,scale,ga=alpha){
  const sc=SC[s.el];c.save();c.globalAlpha=1;c.translate(s.cx,s.cy);c.scale(scale,scale);c.translate(-s.cx,-s.cy);

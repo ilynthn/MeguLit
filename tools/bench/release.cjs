@@ -41,6 +41,9 @@ function stage(root, build) {
     fs.cpSync(path.join(repo, file), path.join(root, file), {recursive:true});
   }
   require('../../validation/helpers/test-service-root.cjs').quietAnki(root);
+  // The seeded history reaches level 20. An unchosen element opens a modal
+  // several seconds after launch, covering the page and animating during idle.
+  require(path.join(root,'services/reader-class.cjs')).write(root,'fire');
   require(path.join(root,'services/ui-state-keys.cjs'));
   const db = require(path.join(root,'services/store.cjs')).openStore(root);
   try {
@@ -72,7 +75,7 @@ async function connect(port, reader, app) {
       .then(r => r.json()).catch(() => []);
     const target = list.find(t => t.type === 'page' && /^https?:\/\/tauri\.localhost\//.test(t.url)
       && t.url.includes('/reader/') === reader);
-    if (target && target.title && target.title !== target.url) {
+    if (target && (!reader || target.title && target.title !== target.url)) {
       const ws = new URL(target.webSocketDebuggerUrl);
       if (ws.origin !== 'ws://127.0.0.1:'+port || ws.pathname !== '/devtools/page/'+target.id)
         throw Error('Unexpected WebView endpoint');
@@ -92,7 +95,19 @@ async function evaluate(c, fn, ...args) {
   return result.value;
 }
 
+function startupNoticeVersion(about) {
+  const version = /export\s+const\s+VERSION\s*=\s*['"]([^'"]+)['"]/.exec(about)?.[1];
+  if (!version) throw Error('Missing build version in web/about.js');
+  return version;
+}
+
+function seedNotice(version) {
+  if (self === top && location.hostname === 'tauri.localhost')
+    localStorage.setItem('megulit.startupNoticeOff',version);
+}
+
 async function measure({scenario, count, json}, root) {
+  const version = startupNoticeVersion(fs.readFileSync(path.join(root,'web/about.js'),'utf8'));
   const port = await localPort(), start = performance.now();
   const app = spawn(path.join(root,'MeguLit.exe'), ['--headless-ui-check'], {
     cwd:root, windowsHide:true, stdio:'ignore',
@@ -107,24 +122,35 @@ async function measure({scenario, count, json}, root) {
   };
   let main, reader, previous;
   async function sample(c, at) {
-    const current = counters.sample(app.pid);
+    if (await evaluate(main,() => !!document.querySelector('dialog[open]')))
+      throw Error('Main window covered by a dialog during '+at);
+    const current = counters.sample(app.pid,root);
     const usage = counters.summarize(current, previous);
     previous = current;
+    const ms = Math.round(performance.now()-start);
     const dom = await c.send('Memory.getDOMCounters');
     const heap = await c.send('Runtime.getHeapUsage');
-    report.samples.push({at, ms:Math.round(current.time-start), ...usage, ...dom, jsMiB:+(heap.usedSize/2**20).toFixed(2),
+    report.samples.push({at, ms, ...usage, ...dom, jsMiB:+(heap.usedSize/2**20).toFixed(2),
       children:current.rows.map(p => [p.name, Math.round(p.ws/2**20), Math.round(p.priv/2**20)])});
     save();
     console.log(at, usage.workingMiB, usage.privateMiB, usage.cpuPct, dom.nodes, dom.jsEventListeners);
   }
   try {
+    // The first target may still be about:blank, or the app may already be
+    // loading. Seed only the current release's notice in the fresh profile.
+    main = await connect(port,false,app);
+    await main.send('Page.enable');
+    const source = '('+seedNotice+')('+JSON.stringify(version)+')';
+    await main.send('Page.addScriptToEvaluateOnNewDocument',{source});
+    await evaluate(main,seedNotice,version);
     // Wait for the host's own ready acknowledgement. The provisional navigation
     // has a CDP target too, but its execution context belongs to about:blank.
     while (!fs.existsSync(path.join(root,'validation/frontend-smoke.json'))) {
       if (app.exitCode !== null || performance.now()-start>30000) throw Error('Home did not acknowledge startup');
       await wait(10);
     }
-    main = await connect(port,false,app);
+    if (await evaluate(main,() => localStorage.getItem('megulit.startupNoticeOff')) !== version)
+      throw Error('Startup notice preference not applied to this version');
     await evaluate(main,scenarios.firstScreen,'boot');
     report.coldMs = Math.round(performance.now()-start);
     console.log('coldMs', report.coldMs);
@@ -139,11 +165,10 @@ async function measure({scenario, count, json}, root) {
     if (scenario !== 'routes') reader = await connect(port,true,app);
     await evaluate(main,() => {
       localStorage.setItem('megulit-library-view','manage');
-      document.querySelectorAll('dialog[open]').forEach(d => d.close());
     });
     const page = scenario === 'routes' ? main : reader;
     await wait(3000);
-    previous = counters.sample(app.pid);
+    previous = counters.sample(app.pid,root);
     await wait(5000);
     await sample(page,'idle');
     if (scenario !== 'routes') await evaluate(reader,scenarios.bindReplay,scenario);
@@ -205,4 +230,4 @@ async function run() {
   } finally { fixture.removeRoot(root); }
 }
 if (require.main === module) run().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = {options, stats};
+module.exports = {options, stats, startupNoticeVersion, seedNotice};

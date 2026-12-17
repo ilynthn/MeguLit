@@ -26,7 +26,6 @@ function parse(buf,{externals=false,layout=false,references=false}={}){
  const i32=()=>{const v=little?buf.readInt32LE(p):buf.readInt32BE(p);p+=4;return v;};
  const u32=()=>{const v=little?buf.readUInt32LE(p):buf.readUInt32BE(p);p+=4;return v;};
  const i16=()=>{const v=little?buf.readInt16LE(p):buf.readInt16BE(p);p+=2;return v;};
- const u16=()=>{const v=little?buf.readUInt16LE(p):buf.readUInt16BE(p);p+=2;return v;};
  const i64=()=>{const v=little?buf.readBigInt64LE(p):buf.readBigInt64BE(p);p+=8;return Number(v);};
  if(version>=8)p+=4;
  let typeTree=true;if(version>=13)typeTree=buf[p++]!==0;

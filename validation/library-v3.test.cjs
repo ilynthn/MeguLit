@@ -51,14 +51,15 @@ async function openLibrary(t, { cg = true, before = null } = {}) {
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
     assert.fail('没有等到：' + what);
   };
-  const open = async () => {
-    await openAppPage(edge, 'home', url);
+  const open = async target => {
+    await openAppPage(edge, 'home', target);
     await until('!!window.__megulitTest', '页面就绪');
     await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
-    await until("document.querySelectorAll('.lm-side .lm-item').length===3", '左栏三部作品');
+    // 收藏夹可能在首帧就已填好。只数作品列表，收藏夹里同一部游戏另有一行。
+    await until("[...document.querySelectorAll('.lm-side .lm-group:not([data-folder]) .lm-item')].map(n=>n.dataset.openGame).sort().join()==='game-a,game-b,game-c'", '左栏三部作品');
   };
   if (before) await before(real);
-  await open();
+  await open(url);
   return { edge, until, calls, open, real, temp, evaluate: js => edge.evaluate(js) };
 }
 
@@ -101,7 +102,10 @@ test('库 v3 左栏：主页一行，类型下拉旁是「最近」「已安装�
   await sleep(400);
   assert.equal(await evaluate("Math.round(document.querySelector('.lm-group[data-group=\"all\"] .lm-group-body').getBoundingClientRect().height)"), 0, '收完高度是 0');
   await evaluate("document.querySelector('.lm-group[data-group=\"status\"] [data-toggle-group]').click();1");
-  await open().catch(() => {});
+  // 同一带片段的网址再次导航可能不换文档。省略 URL 走 Page.reload，并验证确实重启了页面。
+  await evaluate('window.beforeLibraryReload=true');
+  await open();
+  assert.equal(await evaluate('!!window.beforeLibraryReload'), false);
   await until(`${groupNames}.length===3`, '重启后左栏画好');
   assert.deepEqual(await evaluate(groupNames), ['状态:closed', '收藏夹', '全部作品:closed'], '重启后折叠的组还是折着');
   await evaluate("document.querySelector('.lm-group[data-group=\"all\"] [data-toggle-group]').click();1");
@@ -184,4 +188,54 @@ test('库 v3 主页大卡：编辑里改了 VNDB 关联，大卡换成新作品�
   /* 和编辑窗保存后一样：重新取库，重画 */
   await evaluate("document.querySelector('#refresh-library').click();1");
   await until("!!document.querySelector('.lm-hero[data-cg] .lm-recent-cg img')", '改了关联后换上新作品的 CG');
+});
+
+test('库大卡反复换作品后只保留当前 CG，同一作品重画不再取图', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { edge, evaluate, until, real, temp, calls } = await openLibrary(t);
+  await until("!!document.querySelector('.lm-hero[data-cg] img')", '首张横幅');
+  await evaluate(`(() => {
+    window.pictures = [];
+    window.Image = new Proxy(Image, { construct(factory, args) {
+      const img = Reflect.construct(factory, args);
+      pictures.push(new WeakRef(img));
+      if (window.holdNext) {
+        window.holdNext = false;
+        img.addEventListener('load', event => {
+          event.stopImmediatePropagation();
+          window.finishOld = () => img.onload();
+        }, { once: true });
+      }
+      return img;
+    } });
+  })()`);
+  const requests = () => calls.filter(([action]) => action === 'detail_banner').length;
+  const start = requests();
+  const relink = async n => {
+    await real({ action: 'save_game', id: 'game-a', title: '霧の館', executable: path.join(temp, 'games', 'game-a', 'game.exe'), vndb: 'v' + n });
+    await evaluate("document.querySelector('#refresh-library').click();1");
+  };
+  const displayed = n => until(`document.querySelector('.lm-hero[data-cg] [data-cg-work="v${n}"] img')?.naturalWidth === 1`, '新作品横幅 ' + n);
+  for (let n = 17; n < 25; n++) { await relink(n); await displayed(n); }
+  assert.equal(requests() - start, 8);
+  const shown = await evaluate(`(() => {
+    const before = document.querySelector('.lm-recent-cg img');
+    document.querySelector('[data-side-recent]').click();
+    const after = document.querySelector('.lm-recent-cg img');
+    return !!after && before !== after && after.src === before.src;
+  })()`);
+  assert.equal(shown, true, '侧栏重画时同步显示同一张横幅');
+  assert.equal(requests() - start, 8);
+  await edge.send('HeapProfiler.collectGarbage');
+  const retained = await evaluate(`pictures.filter(ref => ref.deref()?.src === 'data:image/png;base64,${PNG}').length`);
+  assert.ok(retained <= 1, '仍持有 ' + retained + ' 张横幅');
+  await evaluate('window.holdNext = true');
+  await relink(25);
+  await until('!!window.finishOld', '待解码的旧作品');
+  await relink(26);
+  await displayed(26);
+  assert.equal(await evaluate(`(() => {
+    const current = document.querySelector('.lm-recent-cg img');
+    finishOld();
+    return current === document.querySelector('.lm-recent-cg img');
+  })()`), true, '上个作品的图片晚到不能替换新横幅');
 });

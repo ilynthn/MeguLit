@@ -93,7 +93,6 @@ function englishProse(buf){const ascii=Buffer.from(buf).toString('latin1');for(c
  return false;}
 
 /* ---- public findings ---------------------------------------------------------------------------------------------- */
-const hex=b=>Buffer.from(b).toString('hex');
 const b64u32=list=>{const b=Buffer.alloc(list.length*4);list.forEach((v,i)=>b.writeUInt32LE(v>>>0,i*4));return b.toString('base64');};
 const magicHex=h=>Buffer.from(h.subarray(0,8).map(b=>b>=0x80?0x3f:b)).toString('hex');
 const readHead=(file,n)=>require('./original-engines/kit.cjs').head(file,n);/* E580 */

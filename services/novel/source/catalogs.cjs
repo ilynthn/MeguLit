@@ -6,7 +6,7 @@ const { platformKind } = require('../classification.cjs');
 const { reasonOf } = require('./failure.cjs');
 const { isbnOf } = require('../identity.cjs');
 const { imageExt } = require('../library.cjs');
-const { normalizeSubject, fetchCover, workCoverUrl } = require('../online.cjs');
+const { subjectFrom, fetchCover, workCoverUrl } = require('../online.cjs');
 const bookSite = require('./book-site.cjs');
 const { routedFetch, searchOptions } = require('../bangumi-network.cjs');
 
@@ -36,7 +36,7 @@ async function bangumi(query, page, order, root) {
   const response = await routedFetch(root, fetch, url, init, { relaySearch: true });
   const data = await response.json();
   if (!Array.isArray(data.data)) throw Error('BOOK_SITE_RESPONSE');
-  const books = data.data.map(normalizeSubject).filter(Boolean).map(book => ({
+  const books = (await Promise.all(data.data.map(subjectFrom))).filter(Boolean).map(book => ({
     id: String(book.subjectId), title: book.title || book.alternate, alternate: book.alternate, aliases: book.aliases, author: book.author, year: year(book.date),
     kind: platformKind(book.platform) || (book.artist || book.tags.some(tag => platformKind(tag) === 'comic') ? 'comic' : 'novel'),
     volumes: book.volumes, cover: book.coverUrl, japanese: /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(book.title),

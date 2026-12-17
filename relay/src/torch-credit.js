@@ -8,7 +8,6 @@ const LINKISH=/[@＠]|:\/\/|www\.|https?|[a-z0-9][.。．][a-z]{2,}|\.(com|net|o
 /* matched on the name with spaces, punctuation and case removed */
 export const BLOCKED=['管理员','客服','官方','megulit','惠惠官','admin','official','moderator','傻逼','煞笔','操你','肏','妈的','nmsl','cnm','fuck','shit','bitch','nigger','nigga','faggot','nazi','hitler','porn','色情','约炮','强奸','习近平','毛泽东','台独','法轮'];
 const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}_]+/gu,'');
-const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const sec=now=>Math.floor(now.getTime()/1000);
 

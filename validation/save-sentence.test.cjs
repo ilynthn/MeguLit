@@ -120,7 +120,7 @@ test('the reader saves the shown line for the attached game and toggles it off a
 function loadModule(){
  const sent=[],listeners={};
  const window={__megulitChinese:{},__megulitTranslateRequest:m=>sent.push(JSON.parse(m)),__megulitI18n:{get:()=>'zh'}};
- const context={window,document:{querySelectorAll:()=>[]},addEventListener:(n,f)=>{listeners[n]=f;},setTimeout:()=>0,Error,Promise,Map,Set,Number,String,Math};
+ const context={window,document:{querySelectorAll:()=>[]},addEventListener:(n,f)=>{listeners[n]=f;},setTimeout:()=>0,clearTimeout(){},Error,Promise,Map,Set,Number,String,Math};
  require('node:vm').runInNewContext(fs.readFileSync(path.join(ROOT,'web/reader/modules/save-sentence.js'),'utf8'),context);
  return {b:window.__megulitChinese,sent,listeners};
 }
