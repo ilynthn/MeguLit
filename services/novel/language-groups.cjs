@@ -44,7 +44,7 @@ function read(db) {
 }
 
 /* 给 editions.groups 用：组里每本 → 同一个组号（组里第一本），读者单列的 → null。
-   组里已不在书架上的书、不能配的格式、重复的语言都跳过，剩不到两本的组不算 */
+   组里已不在书架上的书、不能配的格式、重复的语言（简体和繁体算两种）都跳过，剩不到两本的组不算 */
 function preferences(db, records) {
   const byId = new Map(records.map(book => [book.id, book]));
   const result = new Map();
@@ -54,7 +54,7 @@ function preferences(db, records) {
     const members = ids.filter(id => {
       const book = byId.get(id);
       if (!editions.pairable(book)) return false;
-      const language = editions.languageOf(book);
+      const language = editions.variantOf(book);
       if (languages.has(language)) return false;
       languages.add(language);
       return true;
@@ -90,7 +90,7 @@ function link(db, ids, lookup) {
     if (wanted.some(id => !editions.pairable(books.get(id)))) throw Error('NOVEL_INVALID_PAIR');
     /* 旧组里已经删掉的书不跟着进新组 */
     const live = [...members].filter(id => editions.pairable(books.get(id)));
-    const languages = live.map(id => editions.languageOf(books.get(id)));
+    const languages = live.map(id => editions.variantOf(books.get(id)));
     if (new Set(languages).size !== languages.length) throw Error('NOVEL_INVALID_PAIR');
     const placeholders = live.map(() => '?').join(',');
     const existing = db.prepare(`SELECT group_id FROM novel_language_links WHERE novel_id IN (${placeholders}) ORDER BY rowid LIMIT 1`).get(...live)?.group_id;
