@@ -22,7 +22,7 @@ const MANY = ['', ' -After Story-', ' ファンディスク', ' OST', ' 設定�
   .map((tail, i) => ({ name: '月影の譚' + tail, url: 'https://example.invalid/k/' + i, direct: false }));
 /* SearchGal 分两批回：第一批一个站，第二批一个多结果的站、一个没结果的站、一个出错的站 */
 const pages = query => [
-  { groups: [{ name: '真红小站', tags: ['NoReq'], items: [{ name: query + '（生肉）', url: 'https://example.invalid/a.7z', direct: true }], error: null }],
+  { groups: [{ name: '真红小站', tags: ['NoReq', 'SuDrive', 'magic', 'SplDrive'], items: [{ name: query + '（生肉）', url: 'https://example.invalid/a.7z', direct: true }], error: null }],
     total: 4, completed: 1, done: false, error: null, cursor: 'c1' },
   { groups: [{ name: '鲲Galgame', tags: ['NoReq'], items: MANY, error: null }, { name: '月幕Galgame', tags: ['Login'], items: [], error: null },
     { name: '量子ACG', tags: [], items: [], error: 'HTTP 503' }], total: 4, completed: 4, done: true, error: null, cursor: null }
@@ -66,7 +66,7 @@ async function openLibrary(t) {
   service.call = async (request, ms) => {
     if (request.action === 'remote_game_library') return remote(request);
     const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-    if (request.action === 'detail_banner') return { mime: 'image/png', data };
+    if (request.action === 'detail_banner') return /月影/.test(request.title || '') ? {} : { mime: 'image/png', data };
     if (state.books) {
       if (request.action === 'novel_search_sources') return { sources: ['bangumi','syosetu','hosted:nas','website:site','online'].map(id => ({ id, name:id })) };
       if (request.action === 'novel_search_all') {
@@ -93,7 +93,7 @@ async function openLibrary(t) {
       if (request.query !== '同名') return { items: [] };
       const kind = request.source === 'bangumi' ? 'comic' : 'novel';
       return { items: [1, 2].map(n => ({ source: request.source, id: kind + n, kind, workKey: request.query, volumeKey: String(n),
-        title: '同名' + kind, format: 'catalog', cover: 'https://example.invalid/' + kind, coverFrom: { source: request.source } })) };
+        title: '同名' + kind, author: kind === 'novel' ? '木下' : undefined, format: 'catalog', cover: 'https://example.invalid/' + kind, coverFrom: { source: request.source } })) };
     }
     return real(request, ms);
   };
@@ -246,6 +246,9 @@ test('新版库同一搜索并发查游戏、小说和漫画，配图、收卷�
   await until("document.querySelector('.lo-exact img')?.naturalWidth && [...document.querySelectorAll('.lm-online summary img')].filter(i=>i.naturalWidth).length===2", '游戏和两种图书都显示图片');
   assert.equal(await edge.evaluate("document.querySelectorAll('.lo-exact .ag-item').length"), 2, '同名游戏共用封面，保留两路操作');
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-online .lo-work')].map(e=>e.dataset.kind).sort()"), ['comic','novel']);
+  /* 12-17 搜索页复审：书目行读成一句「谁的小说」，不再每行都写「只有书目」 */
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-online .lo-work')].map(e=>[e.dataset.kind,e.querySelector('summary small').textContent]).sort()"),
+    [['comic','漫画'],['novel','木下的小说']]);
   const layout = `(() => {
     const box = selector => document.querySelector('.lm-online ' + selector).getBoundingClientRect();
     const games = box('.ag-results'), books = box('.nv-usearch');
@@ -259,6 +262,28 @@ test('新版库同一搜索并发查游戏、小说和漫画，配图、收卷�
   await until("document.querySelectorAll('.lo-work[open] .nv-us-pick').length===2", '展开漫画两卷');
   await edge.evaluate("document.querySelector('[data-library-home]').click();1");
   await until("!document.querySelector('.lm-online .lo-work') && !document.querySelector('#game-search').value", '回到主页清空结果');
+});
+
+test('新版库搜索：库里没有时一行说清，不给排序分组；站点标签是一行字；没图的结果不拿首字占位', { skip: !hasEdge, timeout: 90000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-toolbar')", '新版库');
+  await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='无图作品';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
+  await until("document.querySelector('.lm-online .lo-panel')?.dataset.state==='found' && document.querySelectorAll('.lm-online .ag-group').length>=2 && !!document.querySelector('.lm-online .ag-group[data-site=鲲Galgame]')", '两个站有结果');
+  const page = await edge.evaluate(`(()=>{const shown=e=>!!e&&e.getClientRects().length>0;
+    return { head:[...document.querySelectorAll('.lm-local-head')].map(e=>e.textContent.trim()), list:!!document.querySelector('.lm-local-list'),
+      empty:!!document.querySelector('.lm-empty-main'), tools:shown(document.querySelector('#library-results .lm-tools')) };})()`);
+  assert.deepEqual(page, { head:['库里没有「无图作品」'], list:false, empty:false, tools:false }, '一行「库里没有」，没有空格子，也没有排序、分组、视图、大小');
+  const tags = await edge.evaluate(`[...document.querySelectorAll('.lm-online .ag-group')].map(g=>[g.dataset.site,g.querySelector('.ag-tags').textContent,
+    [...g.querySelectorAll('.ag-tag')].map(p=>{const s=getComputedStyle(p);return s.borderTopLeftRadius==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'})])`);
+  assert.deepEqual(tags.sort(), [['shinnku.com','',[]],['真红小站','需魔法，限速盘',[true,true]],['鲲Galgame','',[]]], '只写会影响下载的标签，连成一行字，不是胶囊；免登录和自建盘不写');
+  /* 卡片上直接看得到的几条：有图的显示图，查不到图的连格子都不占；抽屉里还没看到的条目不去取图 */
+  await until("document.querySelectorAll('.lm-online .ag-group[data-site=鲲Galgame] .lo-thumb[data-none]').length===3 && document.querySelectorAll('.lm-online .lo-thumb img').length===2", '配图都回来了');
+  const thumbs = await edge.evaluate(`[...document.querySelectorAll('.lm-online .lo-thumb')].map(b=>({ name:b.closest('.ag-item').querySelector('.ag-name').textContent,
+    img:!!b.querySelector('img'), text:b.textContent, none:'none' in b.dataset, shown:b.getClientRects().length>0 }))`);
+  assert.deepEqual(thumbs.filter(b => b.img || b.none).map(b => [b.name, b.img, b.shown]), [['无图作品 · original', true, true], ['无图作品（生肉）', true, true],
+    ['月影の譚', false, false], ['月影の譚 -After Story-', false, false], ['月影の譚 ファンディスク', false, false]]);
+  assert.deepEqual(thumbs.filter(b => b.text), [], '没有图的时候不拿作品名首字顶替');
 });
 
 async function searchBooks(t) {

@@ -26,7 +26,9 @@ body[data-main-kids~="lib-manage"] .dl-dock { display: none; }
 @keyframes dl-dock-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 /* the library status bar's 管理下载: the same line under it and the numbers after it */
 :root[data-downloads] .lm-statusbar [data-downloads] { position: relative; }
-:root[data-downloads] .lm-statusbar [data-downloads]::after { content: var(--dl-meta, ''); color: var(--mgc-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+:root[data-downloads] .lm-statusbar [data-downloads]::after { content: var(--dl-meta, ''); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mgc-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+:root[data-downloads="busy"] .lm-statusbar [data-downloads] > span { display: none; }
+:root[data-downloads="busy"] .lm-statusbar [data-downloads]::after { color: var(--mgc-ink-2); font-size: 12px; }
 :root[data-downloads="busy"] .lm-statusbar [data-downloads]::before { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 999px;
   background: linear-gradient(90deg, var(--mgc-red), var(--mgc-gold)) left / calc(var(--dl-p, 0) * 100%) 100% no-repeat, color-mix(in srgb, var(--mgc-ink) 10%, transparent); transition: background-size .6s cubic-bezier(.2, .7, .2, 1); }
 :root[data-downloads="attention"] .lm-statusbar [data-downloads]::after { color: var(--mgc-red-ink, var(--mgc-red)); }

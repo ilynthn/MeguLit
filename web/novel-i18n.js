@@ -29,11 +29,13 @@ export function bookStorageError(locale, code) {
   }[code];
 }
 
+/* 版本下拉框：每版写语言（中文写简体、繁体）、译者、出版方、格式和书名，同一种语言的几个译本也分得清 */
 export function editionOptions(editions, selected, locale, esc) {
-  const labels = { zh: ['语言版本', '语言未标明'], ja: ['言語版', '言語未設定'], en: ['Edition language', 'Unknown language'] };
-  const [title, unknown] = labels[locale] || labels.zh;
+  const labels = { zh: ['语言版本', '语言未标明', name => `${name} 译`], ja: ['言語版', '言語未設定', name => `${name} 訳`], en: ['Edition language', 'Unknown language', name => `tr. ${name}`] };
+  const [title, unknown, translated] = labels[locale] || labels.zh;
   const names = new Intl.DisplayNames([locale || 'zh'], { type: 'language', fallback: 'none' });
   const language = edition => {
+    if (/^zh-Han[st]$/.test(edition.variant || '')) return names.of(edition.variant);
     const raw = edition.languages || edition.language || '';
     if (/^(?:japanese|jpn|日文|日语|日本語)$/i.test(raw)) return names.of('ja');
     if (/^(?:chinese|zho|chi|中文)$/i.test(raw)) return names.of('zh');
@@ -43,7 +45,8 @@ export function editionOptions(editions, selected, locale, esc) {
   };
   return `<label class="nv-edition-picker"><span>${esc(title)}</span><select aria-label="${esc(title)}" data-nv-edition>${
     editions.map(edition => `<option value="${esc(edition.id)}" ${edition.id === selected ? 'selected' : ''}>${
-      esc([language(edition), (edition.format || edition.extension || '').toUpperCase(), edition.title].filter(Boolean).join(' · '))
+      esc([language(edition), edition.translator && translated(edition.translator), edition.publisher,
+        (edition.format || edition.extension || '').toUpperCase(), edition.title].filter(Boolean).join(' · '))
     }</option>`).join('')
   }</select></label>`;
 }

@@ -5,7 +5,7 @@
 
    - 搜索用现有的书架统一搜索（novel_search_sources / novel_search_all，services/novel/search-all.cjs），
      读者同意过公开书源说明的，再按语言查公开书源（novel_presets，services/novel/source/presets.cjs）
-   - 结果的语言用服务端给的 item.language，书源没写语言的照样列出，写明「语言未标明」，读者自己判断
+   - 结果的语言用服务端给的 item.variant（中文分简体、繁体），书源没写语言的照样列出，写明「语言未标明」，读者自己判断
    - 不替读者选：除了读者在搜索结果里点进来的那一条，列表默认都不选
    - 下载走现有队列（novel_downloads），任务带 pairing，配对由 services/novel/source/downloads.cjs 在下完后做
    弹窗外框和按钮用导入书架同一套毛玻璃（novel-import-dialog.js）。 */
@@ -13,7 +13,7 @@ import { importDialog } from './novel-import-dialog.js';
 import { displayOf } from './novel-acquire.js';
 import { downloadLabels, taskActive, taskFraction } from './novel-downloads.js';
 import { presetLabels } from './novel-presets.js';
-import { LANGUAGES, KINDS, languageName, pairName, wantedLanguages, sourcesByLanguage } from './novel-language-pair.js';
+import { LANGUAGES, KINDS, languageName, pairName, wantedLanguages, sourcesByLanguage, editionLanguage, languageFamily } from './novel-language-pair.js';
 
 const labels = {
   zh: {
@@ -21,7 +21,7 @@ const labels = {
     bilingual: '要不要双语？', single: '只要这一种', pair: '双语', second: '和哪种语言对照？',
     next: '找下载源', back: '上一步', cancel: '取消', close: '关闭', download: '下载', read: '开始读', search: '搜索',
     searchLabel: '书名', searching: '正在搜各个下载源…', none: '没搜到这种语言的版本，换个书名再搜一次试试。',
-    unknown: '语言未标明', skipPublic: '只用已有书源',
+    unknown: '语言未标明', skipPublic: '只用已有书源', translated: name => `${name} 译`,
     waiting: pair => `下完会自动配成${pair}双语。`, paired: pair => `已配成${pair}双语，可以开始读了。`,
     unpaired: '没能自动配对，可以在书的详情里手动配对。', finished: '已加入书架。',
     sources: { syosetu: '成为小说家吧', bangumi: '图书目录 Bangumi', 'book-site': '自定义书源', hosted: '我的书库', website: '自定义网站' },
@@ -31,7 +31,7 @@ const labels = {
     bilingual: 'Read it bilingually?', single: 'Just this language', pair: 'Bilingual', second: 'Paired with which language?',
     next: 'Find downloads', back: 'Back', cancel: 'Cancel', close: 'Close', download: 'Download', read: 'Start reading', search: 'Search',
     searchLabel: 'Title', searching: 'Searching every source…', none: 'No edition in this language yet. Try searching another title.',
-    unknown: 'Language not stated', skipPublic: 'Only my sources',
+    unknown: 'Language not stated', skipPublic: 'Only my sources', translated: name => `tr. ${name}`,
     waiting: pair => `It will be paired as ${pair} when the downloads finish.`, paired: pair => `Paired as ${pair}. Ready to read.`,
     unpaired: "Couldn't pair automatically. You can pair it by hand on the book page.", finished: 'Added to your shelf.',
     sources: { syosetu: 'Shōsetsuka ni Narō', bangumi: 'Bangumi catalog', 'book-site': 'Custom book site', hosted: 'My library', website: 'Custom website' },
@@ -41,7 +41,7 @@ const labels = {
     bilingual: '対訳で読みますか？', single: 'この言語だけ', pair: '対訳', second: 'どの言語と対訳にしますか？',
     next: 'ダウンロード元を探す', back: '戻る', cancel: 'キャンセル', close: '閉じる', download: 'ダウンロード', read: '読みはじめる', search: '検索',
     searchLabel: '書名', searching: '各ダウンロード元を検索しています…', none: 'この言語の版は見つかりませんでした。別の書名で検索してみてください。',
-    unknown: '言語の記載なし', skipPublic: '登録済みの書籍サイトだけ',
+    unknown: '言語の記載なし', skipPublic: '登録済みの書籍サイトだけ', translated: name => `${name} 訳`,
     waiting: pair => `ダウンロードが終わると${pair}の対訳に組み合わせます。`, paired: pair => `${pair}の対訳になりました。読みはじめられます。`,
     unpaired: '自動で組み合わせられませんでした。本の詳細で手動で組み合わせられます。', finished: '本棚に追加しました。',
     sources: { syosetu: '小説家になろう', bangumi: '書誌 Bangumi', 'book-site': 'カスタムブックサイト', hosted: 'マイライブラリ', website: 'カスタムサイト' },
@@ -60,12 +60,13 @@ const formatOf = item => String(item.format && !['hosted', 'website', 'catalog']
 const sourceOf = (item, w) => [sourceName(item, w), formatOf(item)].filter(Boolean).join(' · ');
 
 /* 列出某种语言能下的源：radio 都不默认选，读者点进来的那一条除外。
-   左边书名和作者，右边来源、格式和表记，同名的几份靠右边分得清 */
+   左边书名和作者，右边来源、格式、表记、译者和出版方，同名的几份（如不同译者的中文版）靠右边分得清 */
 function sourceList({ esc, w, lang, list, unknown, picked, locale }) {
   const option = (item, unlabeled) => `<label class="nv-import-option nv-ld-option">
       <input type="radio" name="nv-ld-pick-${lang}" value="${esc(keyOf(item))}" ${picked.get(lang) === keyOf(item) ? 'checked' : ''}>
       <span class="nv-ld-option-work"><strong>${esc(item.title)}</strong>${item.author ? `<small>${esc(item.author)}</small>` : ''}</span>
       <span class="nv-ld-option-from"><span>${esc(sourceName(item, w))}</span>${[formatOf(item), item.orthography,
+        item.translator && w.translated(item.translator), item.publisher,
         item.machine ? presetLabels(locale).machine : '', unlabeled ? w.unknown : '']
         .filter(Boolean).map(text => `<small>${esc(text)}</small>`).join('')}</span></label>`;
   const body = list.length || unknown.length
@@ -88,11 +89,12 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
   dialog.element.dataset.nvLanguageDownload = 'language';
   const owned = [...new Set([...have, partner?.language].filter(Boolean))];
   const offered = LANGUAGES.filter(lang => !owned.includes(lang));
-  const choice = { primary: partner ? '' : seed?.language || '', second: '', bilingual: false };
+  const seedLanguage = editionLanguage(seed);
+  const choice = { primary: partner ? '' : seedLanguage, second: '', bilingual: false };
   const canPairKind = KINDS[kind]?.bilingual;
   let query = title;
   let found = [...items];
-  const picked = new Map(seed?.language ? [[seed.language, keyOf(seed)]] : []);
+  const picked = new Map(seedLanguage ? [[seedLanguage, keyOf(seed)]] : []);
   let stopWatching = null;
   const done = dialog.closed.then(() => stopWatching?.());
   /* 三步共用同一个 body，换步时撤掉上一步的监听 */
@@ -141,7 +143,7 @@ export function languageDownload({ api, esc, locale = 'zh', downloads, kind = 'n
 
   /* 统一搜索里的青空文庫本来就能下全文 TXT，公开书源的青空文庫不再重复查。
      成为小说家吧在统一搜索里只是按需阅读的网文，公开书源那边能下全文 TXT 用来配对，两边都留 */
-  const usable = site => site.kind === kind && wanted().includes(site.language) && site.key !== 'aozora-ja';
+  const usable = site => site.kind === kind && wanted().some(lang => languageFamily(lang) === site.language) && site.key !== 'aozora-ja';
   /* 公开书源：null 还没问过，false 读者没同意，否则是要查的站点 */
   let publicSites = null;
   async function search(words) {

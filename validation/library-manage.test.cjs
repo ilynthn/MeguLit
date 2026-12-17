@@ -88,6 +88,14 @@ test('主区：系列合成一张卡并带合计，排序按名称或数值，�
   assert.deepEqual(groupEntries(entries, 'play', { now: NOW }).map(group => group.key), ['m:2026-12', 'm:2026-11', 'never']);
   assert.deepEqual(groupEntries(entries, 'none').map(group => group.entries.length), [3]);
 
+  /* 12-17 店主问「未标记是啥意思」：默认不分组，就没有这一组；按状态分组时叫「没设状态」，排在最后 */
+  const marked = gridEntries(games.map(game => ({ ...game, libraryStatus: { a1: 'playing', b: 'finished' }[game.id] || null })), collections, 'name', 'en');
+  for (const [locale, names] of [['zh', ['在玩', '玩完', '没设状态']], ['en', ['Playing', 'Finished', 'No status']], ['ja', ['プレイ中', 'クリア済み', 'ステータスなし']]]) {
+    assert.deepEqual(groupEntries(marked, 'status', { locale }).map(group => [group.label, group.entries.map(entry => entry.id)]),
+      [[names[0], ['series:s']], [names[1], ['b']], [names[2], ['c']]], locale + '：合集跟着有状态的那部走，没设状态的一组放最后');
+  }
+  assert.deepEqual(groupEntries(marked, 'none').map(group => group.key), ['all'], '不分组时没有「没设状态」这一组');
+
   /* 12 栏网格（栏宽 72、栏距 24）：侧栏拖到哪都落在栏线上，2–5 栏 */
   assert.equal(snapSpan(3 * 96 - 24, 72, 24), 3);
   assert.equal(snapSpan(3 * 96 + 30, 72, 24), 3);
@@ -181,9 +189,10 @@ test('热修：离开作品库后书籍详情和学习子页还能用滚轮滚�
     })()`);
     await edge.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: 420, deltaX: 0, deltaY: 340 });
     const moved = await edge.evaluate(`new Promise(resolve => {
-      let frames = 0;
+      /* 按时间等（最多 2 秒），不按帧数：机器忙时合成器晚于 12 帧才把平滑滚动落到 scrollTop；真卡住的页面怎么等都不会动 */
+      const until = performance.now() + 2000;
       const check = () => document.querySelector('${scroller}').scrollTop > 0 ? resolve(true)
-        : ++frames >= 12 ? resolve(false) : requestAnimationFrame(check);
+        : performance.now() > until ? resolve(false) : requestAnimationFrame(check);
       requestAnimationFrame(check);
     })`);
     if (!moved) stuck.push([tab, await edge.evaluate(`[getComputedStyle(document.querySelector('${scroller}')).overflowY, document.elementFromPoint(${x},420).className]`)]);
@@ -213,15 +222,15 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await until(`${cards}.length===3`, '管理视图的网格列出三部作品');
   assert.equal(await edge.evaluate("document.querySelector('#library-results').classList.contains('lib-manage')"), true, '默认是管理视图');
   assert.equal(await edge.evaluate(`${side}.length`), 3, '侧栏也列出三部');
-  const sections = "[...document.querySelectorAll('.lm-side .lm-group')].map(n=>n.dataset.group)";
+  const sections = "[...document.querySelectorAll('.lm-side .lm-group:not([data-group=status],[data-group=folders])')].map(n=>n.dataset.group)";
   assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
   assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
   const group = await edge.evaluate(`(() => {
-    const bar = document.querySelector('.lm-side .lm-group-bar');
+    const bar = document.querySelector('.lm-side .lm-group[data-group=all] .lm-group-bar');
     const style = getComputedStyle(bar);
     return [style.backgroundColor, style.backdropFilter, style.position, bar.querySelector('small').textContent];
   })()`);
-  assert.deepEqual(group, ['rgba(0, 0, 0, 0)', 'none', 'relative', '(3)'], '分组标题随列表滚动，透明底和括号计数');
+  assert.deepEqual(group, ['rgba(0, 0, 0, 0)', 'none', 'relative', '3'], '分组标题随列表滚动，透明底；计数不带括号（库 v3 左栏）');
   const clickClock = () => edge.evaluate("document.querySelector('[data-side-recent]').click();1");
   await clickClock();
   assert.deepEqual(await edge.evaluate(sections), ['never'], '没有打开过的作品单列一组');

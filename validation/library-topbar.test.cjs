@@ -98,7 +98,8 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   for (const width of [840,900,1280,1920]) {
     await edge.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     await until(`document.querySelector('.top-me') && innerWidth===${width}`, '窗口宽度就绪');
-    await until(`${navLayout}.aligned && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的星芒到达当前标签');
+    /* 改窗口宽度后，排版和星芒都要等它们落定（机器忙时重排晚于宽度生效），再逐项断言 */
+    await until(`(v=>v.two&&v.fits&&v.aligned)(${navLayout}) && !document.querySelector('.tab-ink').getAnimations().length`, '缩放后的排版和星芒落定');
     assert.deepEqual(await edge.evaluate(topStyles), {
       profile: ['24px','12px'], learning: ['24px','12px'], tab: ['44px',width <= 1120 ? '14px' : '17px']
     }, '两行顶栏的个人主页、学习开关和导航保留各自的高度和字号，窗口宽度 '+width);
@@ -109,7 +110,8 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   const learning = `(()=>{const b=document.querySelector('[data-learning-mode]'),l=b.closest('.learning-mode'),s=getComputedStyle(b,'::before');
       return {on:b.checked,label:getComputedStyle(l).color,knob:s.backgroundColor,shift:s.transform,history:!!document.querySelector('.top-tabs-util [data-route=history]').offsetParent};})()`;
   await edge.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
-  await until(`${learning}.on`, '学习模式默认开着');
+  /* 基准要等过渡停下再取：机器忙时页面刚就绪，字色和圆点还在 160ms 过渡里，取到中间值后面就永远比不上 */
+  await until(`${learning}.on && !document.querySelector('.titlebar .learning-mode').getAnimations({subtree:true}).length`, '学习模式默认开着');
   const on = await edge.evaluate(learning);
   assert.equal(on.history, true);
   await edge.evaluate("document.querySelector('[data-learning-mode]').click();1");
@@ -141,7 +143,7 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   await edge.evaluate("document.querySelectorAll('dialog.dl-panel').forEach(d=>{try{d.close()}catch{}d.remove()});1");
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的书架入口进作品库，只列书');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope').textContent"), '小说、漫画', '原书架入口对应两种书');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope span').textContent"), '小说、漫画', '原书架入口对应两种书');
   assert.equal(await edge.evaluate(libraryCurrent), true);
   assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索游戏、小说和漫画');
 

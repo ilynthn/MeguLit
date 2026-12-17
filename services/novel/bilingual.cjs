@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isMainThread, parentPort, Worker, workerData } = require('node:worker_threads');
-const { languageOf, LANGUAGES } = require('./editions.cjs');
+const { languageOf, variantOf, LANGUAGES } = require('./editions.cjs');
 
 const { key: titleKey } = require('./webnovel/match.cjs');
 const { kanjiNumber, features: languageFeatures } = require('./webnovel/align.cjs');
@@ -592,19 +592,20 @@ const active = new Map();
 const results = new Map();
 let workerChain = Promise.resolve();
 
-/* 对照默认：日文书配中文，其他语言配日文，没有就按 LANGUAGES 的顺序取组里第一种别的语言 */
+/* 对照默认：日文书配中文（先简体后繁体），其他语言配日文，没有就按 LANGUAGES 的顺序取组里第一种别的语言。
+   语言都是 variantOf 的说法，简体和繁体是两种 */
 function counterpartLanguage(source, group, to) {
-  const from = languageOf(source);
-  const present = new Set(group.filter(book => book.id !== source.id && ['txt', 'epub'].includes(book.format)).map(languageOf));
+  const from = variantOf(source);
+  const present = new Set(group.filter(book => book.id !== source.id && ['txt', 'epub'].includes(book.format)).map(variantOf));
   if (LANGUAGES.includes(to) && to !== from) return present.has(to) ? to : '';
-  return [from === 'ja' ? 'zh' : 'ja', ...LANGUAGES].find(lang => lang !== from && present.has(lang)) || '';
+  return [...(from === 'ja' ? ['zh-Hans', 'zh-Hant'] : ['ja']), ...LANGUAGES].find(lang => lang !== from && present.has(lang)) || '';
 }
 
 function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, root, id), to) {
   const source = group.find(book => book.id === id);
-  if (!source || !LANGUAGES.includes(languageOf(source)) || !['txt', 'epub'].includes(source.format)) return null;
+  if (!source || !LANGUAGES.includes(variantOf(source)) || !['txt', 'epub'].includes(source.format)) return null;
   const wanted = counterpartLanguage(source, group, to);
-  const target = group.filter(book => book.id !== id && languageOf(book) === wanted && ['txt', 'epub'].includes(book.format))
+  const target = group.filter(book => book.id !== id && variantOf(book) === wanted && ['txt', 'epub'].includes(book.format))
     .sort((a, b) => Number(b.format === 'epub') - Number(a.format === 'epub') || a.id.localeCompare(b.id))[0];
   if (!target) return null;
   if (![source.id, target.id].every(value => /^novel-[a-f0-9]{16}$/.test(value))) return null;
@@ -613,7 +614,7 @@ function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, 
   if (active.has(cache)) return active.get(cache);
   const rows = db.prepare('SELECT idx FROM novel_chapters WHERE novel_id=? ORDER BY idx');
   const descriptor = book => ({ id: book.id, chapters: rows.all(book.id).map(row => row.idx) });
-  const job = { root, source: descriptor(source), target: descriptor(target), cache, langs: { source: languageOf(source), target: wanted } };
+  const job = { root, source: descriptor(source), target: descriptor(target), cache, langs: { source: languageOf(source), target: languageOf(target) } };
   const pending = (async () => {
     try { return JSON.parse(await fs.promises.readFile(cache, 'utf8')); } catch {}
     const work = workerChain.then(() => new Promise(resolve => {
