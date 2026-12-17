@@ -61,7 +61,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   appearance: none; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-width: 0; height: 32px; padding: 0 8px 0 12px; border-radius: 8px; border: 1px solid var(--mgc-glass-line, rgba(240,229,218,.14));
   background: var(--mgc-glass, rgba(255,255,255,.06)); color: var(--mgc-ink);
-  font: 400 13px/18px var(--mgc-ui, inherit); text-align: left; cursor: pointer;
+  font: 400 14px/20px var(--mgc-ui, inherit); text-align: left; cursor: pointer;
 }
 .lm-scope span { flex: 1; }
 .lm-scope small { flex: none; font: 400 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
@@ -103,7 +103,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-group-body > .lm-items { min-height: 0; overflow: hidden; }
 .lm-group-body > .lm-items[hidden] { display: block; visibility: hidden; transition: visibility 0s 180ms; }
 .lm-side-row { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; height: 30px; padding: 0 8px 0 12px; border: 0; border-radius: 8px;
-  background: transparent; color: var(--mgc-ink-2); font: 400 13px/18px var(--mgc-ui, inherit); text-align: start; cursor: pointer; }
+  background: transparent; color: var(--mgc-ink-2); font: 400 14px/20px var(--mgc-ui, inherit); text-align: start; cursor: pointer; }
 .lm-side-row .lm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-side-row small { flex: none; font: 400 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
 .lm-side-row:is(:hover, :focus-visible) { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); }
@@ -204,16 +204,16 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-hero-btn { box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 0; margin: 0; padding: 0 16px; font: 500 14px/20px var(--nav-sans); box-shadow: none; }
 .lm-hero-btn .icon { fill: currentColor; stroke: none; }
 .lm-recent.is-featured > .lm-cover { flex: none; position: relative; z-index: 2; width: calc(var(--lm-shelf-h) * 5 / 7); border-radius: 6px 0 0 6px; box-shadow: 16px 0 32px -12px rgb(0 0 0 / .8); }
-.lm-recent-body { position: relative; z-index: 2; flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 22px 28px 72px; }
-.lm-recent-by { margin-top: 6px; font: 400 13px/18px var(--nav-sans); color: var(--mgc-ink-2, #b8a69a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-recent-body { position: relative; z-index: 2; flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 24px 32px 72px; }
+.lm-recent-by { margin-top: 8px; font: 400 14px/20px var(--nav-sans); color: var(--mgc-ink-2, #b8a69a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lm-hero[data-cg] .lm-recent-body strong { color: #fff; text-shadow: 0 2px 16px rgb(0 0 0 / .6); }
 .lm-hero[data-cg] .lm-recent-by { color: rgb(255 255 255 / .62); }
 .lm-hero[data-cg] .lm-stat { color: rgb(255 255 255 / .55); }
 .lm-hero[data-cg] .lm-stat b { color: #fff; }
 .lm-hero[data-cg] .lm-stat b small { color: rgb(255 255 255 / .7); }
-.lm-recent-body strong { font: 800 clamp(26px, 2.8vw, 40px)/1.1 var(--nav-sans); color: var(--mgc-ink, #f0e5da); letter-spacing: -.01em;
+.lm-recent-body strong { font: 800 clamp(30px, 2.8vw, 40px)/1.1 var(--nav-sans); color: var(--mgc-ink, #f0e5da); letter-spacing: -.01em;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.lm-stats { margin-top: 18px; display: grid; grid-template-columns: repeat(3, max-content); gap: 28px; }
+.lm-stats { margin-top: 16px; display: grid; grid-template-columns: repeat(3, max-content); gap: 28px; }
 .lm-stat { display: flex; flex-direction: column; min-width: 0; font: 400 12px/16px var(--nav-sans); color: var(--mgc-ink-3, #8f8178); }
 .lm-stat b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink, #f0e5da); font-variant-numeric: tabular-nums; }
 .lm-recent.is-book .lm-stats { grid-template-columns: max-content minmax(0, 1fr); align-items: end; }
