@@ -104,7 +104,7 @@ function sources(root,game,opts={}){
    if(safe&&names.length){const rating=require('./cg-rating.cjs'),known=rating.ratings(path.join(root,'data','cg-cache',sha(path.dirname(String(exe)).toLowerCase()).slice(0,16)));names=names.filter(n=>rating.isSafe(known[n]));}
    /* 2026-11-15 grouped by scene (the engine's gallery entry; else a trailing variant letter, ev101a -> ev101), scene by
       scene in the order the gallery lists them, variants in name order */
-   const sceneOf=n=>r.items.get(n)?.group||'n:'+String(n).replace(/(?<=\d)[a-z]$/,''),rank=new Map();for(const n of names){const s=sceneOf(n);if(!rank.has(s))rank.set(s,rank.size);}
+   const sceneOf=n=>r.items.get(n)?.group||variantScene(n),rank=new Map();for(const n of names){const s=sceneOf(n);if(!rank.has(s))rank.set(s,rank.size);}
    names=[...names].sort((a,b)=>rank.get(sceneOf(a))-rank.get(sceneOf(b))||a.localeCompare(b,undefined,{numeric:true}));
    for(const n of names){saved.add(n);out.push({id:'save:'+n,kind:'cg',source:'save',name:n,group:sceneOf(n)});}}catch{}}
   if(!safe){const want=new Set(readSeen(root,exe).filter(n=>!saved.has(n)));const found=looseByName(path.dirname(exe),want);
@@ -227,20 +227,23 @@ function memoriesImage(db,root,gameId,name,{sourceKey}={}){
  const picture=require('./story-image.cjs').read(file);if(!allowed())throw Error('CARD_SOURCE_CHANGED');return {id:current.id,...picture};
 }
 
-/* A bounded save-only view of the existing warmer. No image is decoded on a list request. */
+/* A bounded view of the existing warmer. No image is decoded on a list request. An item is a save CG's name, or {file} for a picture the
+   runtime capture kept (services/runtime-cg.cjs sources; the 进度 tab's CG grid, services/progress-story.cjs) */
 function memoriesThumb(root,exe,name){
- const f=require('./game-cg.cjs').cachedPicture(root,exe,name);if(!f)return null;
+ const f=typeof name==='string'?require('./game-cg.cjs').cachedPicture(root,exe,name):name?.file;if(!f||!fs.existsSync(f))return null;
  const t=cachedThumbs(root,[f],THUMB).get(f);if(!t)return null;
  const size=fs.statSync(t.out).size;if(size>512*1024)throw Error('MEMORIES_IMAGE_TOO_LARGE');
  return {src:dataUrl(t.out),w:t.w,h:t.h};
 }
 function memoriesQueue(root,exe,names,{cacheOnly=false}={}){
  if(cacheOnly)return {status:'resource-limited',cacheOnly:true,pending:0,blocked:Math.min(24,new Set(names).size),paused:true};
- const list=[...new Set(names)].slice(0,24),failed=readFailed(root,exe),need=[];
- for(const n of list)if(!failed.has(itemKey(n))&&!memoriesThumb(root,exe,n))need.push(n);
+ /* the batch is taken after the pictures that failed before are set aside: a page with 24 such pictures at the front still gets the
+    pictures after them made (Codex #2521) */
+ const all=[...new Set(names)],failed=readFailed(root,exe),list=all.filter(n=>!failed.has(itemKey(n))).slice(0,24),need=[];
+ for(const n of list)if(!memoriesThumb(root,exe,n))need.push(n);
  // A busy worker owns its current batch. Later page requests retry after it exits.
  if(need.length&&!warmBusy(root,exe))spawnWarm(root,exe,need);
- return {pending:need.length,failed:list.filter(n=>failed.has(itemKey(n))).length,paused:!!readWarm(root,exe)?.paused};
+ return {pending:need.length,failed:all.length-all.filter(n=>!failed.has(itemKey(n))).length,paused:!!readWarm(root,exe)?.paused};
 }
 function games(db,root){
  const store=require('./store.cjs'),out=[];
@@ -303,5 +306,7 @@ function handle(db,root,r){
   case 'cards_set_finish':return setFinish(root,String(r.cardId||''),r.finish);
  }
  throw Error('UNKNOWN_ACTION');}
-module.exports={memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,playingGame,_withLock:withLock,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};
+/* a save CG's scene when the gallery gives none: a trailing variant letter, ev101a -> ev101 (the progress page groups by the same rule) */
+function variantScene(name){return 'n:'+String(name).replace(/(?<=\d)[a-z]$/,'');}
+module.exports={variantScene,memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,playingGame,_withLock:withLock,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};
 if(require.main===module&&process.argv[2]==='--warm'){setTimeout(()=>process.exit(0),30*60000).unref();try{const j=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));require('./game-cg.cjs').setRecipes(j.exe,j.recipes||[]);warmRun(j.root,j.exe,j.items||j.names||[]).catch(()=>{}).finally(()=>{try{fs.rmSync(warmFile(j.root,j.exe),{force:true});fs.rmSync(process.argv[3],{force:true});}catch{}process.exit(0);});}catch{}}

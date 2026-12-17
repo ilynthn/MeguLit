@@ -64,13 +64,15 @@ const BAR="(()=>{const r=document.querySelector('.field-search').getBoundingClie
 // What the page shows, sampled on every frame it paints for `ms` after `trigger` runs: how many covers are visible (loaded, in the
 // window, not faded out) and where every card is. A frame is only painted after its animation-frame callback, so a frame without
 // covers cannot reach the screen without a sample seeing it, however few frames a busy runner manages per second.
-const WATCH=(trigger,ms=1500)=>`(async()=>{window.__watch=[];const host=()=>document.querySelector('#library-results');
+// Sampling goes on past `ms` while the expression `more` holds.
+const WATCH=(trigger,ms=1500,more='false')=>`(async()=>{window.__watch=[];const host=()=>document.querySelector('#library-results');
+ const ids=new WeakMap();let made=0;const id=el=>{if(!ids.has(el))ids.set(el,++made);return ids.get(el);};
  const look=()=>{const h=host();if(!h)return {n:0,cards:[]};let n=0;const vw=innerWidth,vh=innerHeight;
   for(const img of h.querySelectorAll('img.cover')){const r=img.getBoundingClientRect();if(r.width<8||r.height<8||r.right<=0||r.bottom<=0||r.left>=vw||r.top>=vh||!img.complete||!img.naturalWidth)continue;
    let o=1;for(let e=img;e&&e!==document.body;e=e.parentElement)o*=+getComputedStyle(e).opacity;if(o>.02)n++;}
-  return {n,cards:[...h.querySelectorAll('.library-card')].slice(0,40).map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10];})};};
+  return {n,cards:[...h.querySelectorAll('.library-card')].slice(0,40).map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10,id(c)];})};};
  const t0=performance.now();${trigger};
- await new Promise(res=>{const tick=()=>{const t=performance.now()-t0,s=look();window.__watch.push({t,n:s.n,cards:s.cards});if(t<${ms})requestAnimationFrame(tick);else res();};requestAnimationFrame(tick);});
+ await new Promise(res=>{const tick=()=>{const t=performance.now()-t0,s=look();window.__watch.push({t,n:s.n,cards:s.cards});if(t<${ms}||(${more}))requestAnimationFrame(tick);else res();};requestAnimationFrame(tick);});
  return window.__watch.length;})()`;
 // Waits (up to 4 s) for the page to paint at a reasonable rate, 20 fps or more (other tests may be hogging the runner), before sampling.
 const CALM="(async()=>{const end=performance.now()+4000;for(;;){let n=0;const t0=performance.now();await new Promise(res=>{const f=()=>{n++;if(performance.now()-t0<400)requestAnimationFrame(f);else res();};requestAnimationFrame(f);});if(n>=8||performance.now()>end)return n;}})()";
@@ -79,6 +81,11 @@ const movers=w=>w.filter((f,i)=>i&&f.cards.length&&f.cards.length===w[i-1].cards
  f.cards.some((c,k)=>Math.abs(c[0]-w[i-1].cards[k][0])+Math.abs(c[1]-w[i-1].cards[k][1])+Math.abs(c[2]-w[i-1].cards[k][2])>.5));
 // The covers travel over a stretch of time, not in one jump: at least two samples caught them moving, spread over 100 ms or more.
 const travelled=w=>{const m=movers(w);return m.length>=2&&m.at(-1).t-m[0].t>=100;};
+// The same, counting only the view that arrives (the cards of the last sample): not the cut from one view to the next, and not
+// the old view's own motion before it (the tracks drift).
+const arrivers=w=>{const last=w.at(-1)?.cards.map(c=>c[3]).join()??'';return w.filter((f,i)=>i&&f.cards.length&&f.cards.map(c=>c[3]).join()===last&&
+ w[i-1].cards.map(c=>c[3]).join()===last&&f.cards.some((c,k)=>Math.abs(c[0]-w[i-1].cards[k][0])+Math.abs(c[1]-w[i-1].cards[k][1])+Math.abs(c[2]-w[i-1].cards[k][2])>.5));};
+const arrived=w=>{const m=arrivers(w);return m.length>=2&&m.at(-1).t-m[0].t>=100;};
 const describe=w=>{const m=movers(w);return `${w.length} samples, ${m.length} with movement, over ${m.length?Math.round(m.at(-1).t-m[0].t):0} ms`;};
 // An empty library on screen: three or more painted frames in a row without a visible cover (about 50 ms at 60 fps; counting
 // frames rather than milliseconds keeps a slow runner's long gaps between frames from reading as an empty library).
@@ -133,6 +140,34 @@ test('switching views never paints a frame without covers, and the list and the 
   assert.ok(blank.frames<3,`a painted frame had no covers while switching to ${view} (${blank.frames} samples, ${blank.ms} ms)`);
   if(view!=='tracks')assert.ok(travelled(watched),`covers move while the ${view} arrives (${describe(watched)})`);
  }
+});
+
+// 2026-12-17 (main CI, 11 runs over two days: "covers move while the wall arrives (7 samples, 1 with movement, over 0 ms)"):
+// on a slow runner the frames after a switch took hundreds of milliseconds each (the cut, then the wall inserting its outer
+// covers, each insertion restyling the whole document), and the arrival had already run its course on the clock before the
+// second of them reached the screen. A slow PC shows the same: the wall or the list just appears. With the CPU slowed down
+// the new view's own covers still travel over several painted frames.
+test('on a slow machine the list and the wall still arrive in motion, with covers on every painted frame', {timeout:180000}, async t=>{
+ const page=await openLibrary(t,{games:30});if(!page)return;const {send,evaluate,wait,settled}=page;
+ await evaluate("window.__megulitTest.navigate('library');1");
+ await wait("document.querySelectorAll('.library-grid .library-card').length===30");await sleep(1200);await wait(settled);
+ await send('Emulation.setCPUThrottlingRate',{rate:6});
+ try{
+  for(const view of ['tracks','wall','list']){
+   await sleep(600);
+   // The whole switch is watched, however long a slow machine takes to build the new view: until it has finished, and 300 ms on.
+   await evaluate(WATCH(`window.__switched=0;import('/library-switch-motion.js').then(async motion=>{while(!motion.isBusy())await new Promise(requestAnimationFrame);
+    while(motion.isBusy())await new Promise(requestAnimationFrame);window.__switched=performance.now();});document.querySelector('.library-wall-toggle').click()`,
+    300,'(!window.__switched||performance.now()-window.__switched<300)&&t<30000'));
+   await wait(settled);await sleep(300);
+   assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
+   const watched=await evaluate('window.__watch'),blank=emptyRun(watched,true);
+   assert.ok(watched.some(f=>f.n>0),`covers were seen during the ${view} switch`);
+   assert.ok(blank.frames<3,`a painted frame had no covers while switching to ${view} on a slow machine (${blank.frames} samples, ${blank.ms} ms)`);
+   const m=arrivers(watched);
+   if(view!=='tracks')assert.ok(arrived(watched),`covers move while the ${view} arrives on a slow machine (${watched.length} samples, ${m.length} with the new view moving, over ${m.length?Math.round(m.at(-1).t-m[0].t):0} ms): `+JSON.stringify(watched.map(f=>Math.round(f.t))));
+  }
+ }finally{await send('Emulation.setCPUThrottlingRate',{rate:1}).catch(()=>{});}
 });
 
 test('the switch keeps the search field, lands the capsule exactly and skips the motion under reduced motion', {timeout:120000}, async t=>{

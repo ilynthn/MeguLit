@@ -5,7 +5,8 @@
    a rename, so a running game keeps its files). Where the save lives and how it is laid out is the engine's; the gallery list comes
    from the game's own data (its gallery table or registration calls), so the total is the game's, or null when the game gives none.
      read(executable) -> {engine, cg, endings} or null
-       cg       {total: number|null, entries: [{id, done}]}   one entry per gallery slot, in the gallery's order
+       cg       {total: number|null, entries: [{id, done, images?}]}   one entry per gallery slot, in the gallery's order; images: the
+                pictures of the slot when they are not the id itself (KiriKiri rows, YU-RIS entries), for the thumbnails
        endings  {total: number|null, entries: [{id, name, done}]}
    Siglus, KiriKiri, YU-RIS and HuneX reuse the save parsers of the CG cards (services/game-cg.cjs); NScripter, CMVS, BGI, Artemis,
    CatSystem2 and Ren'Py are read here. Readers: kirikiri, siglus, yuris, hunex, nscripter, cmvsReader, bgiReader, artemisReader,
@@ -73,7 +74,7 @@ function kirikiri(dir,exe,{root}={}){
  const flags=g.progress(exe);if(flags.state!=='valid')return null;
  const marked=new Set();for(const [key,value] of flags.flags){const m=/^cg_(.+)$/i.exec(key);if(m&&positive(value))marked.add(g.base(m[1]));}
  const {scenes,endings}=remembered(root,'kirikiri',g.xp3Archives(dir),()=>kirikiriTables(dir));
- const cgTrack=scenes.length?{total:scenes.length,entries:scenes.map(s=>({id:s.id,done:s.names.some(n=>marked.has(n))}))}
+ const cgTrack=scenes.length?{total:scenes.length,scenes:true,entries:scenes.map(s=>({id:s.id,images:s.names,done:s.names.some(n=>marked.has(n))}))}
   :marked.size?{total:null,entries:[...marked].map(id=>({id,done:true}))}:null;
  const endingTrack=endings.length?{total:endings.length,entries:endings.map(e=>({id:e.id,name:{ja:e.name},done:positive(flags.flags.get(e.id))}))}:null;
  return cgTrack||endingTrack?{engine:'kirikiri',cg:cgTrack,endings:endingTrack}:null;
@@ -96,9 +97,9 @@ function yuris(dir){
  for(const file of saves){const b=read(file);if(!b)continue;const fit=g.yssdArrays(b).filter(a=>a.count>=gallery.size&&a.set.every(i=>gallery.slots.has(i))).sort((a,b)=>b.set.length-a.set.length)[0];
   if(fit){valid=true;for(const i of fit.set)on.add(i);}}
  if(!valid)return null;
- const entries=new Map();for(const head of [...gallery.heads].sort((a,b)=>a-b))entries.set(head,false);
- for(const [slot,head] of gallery.entry)if(on.has(slot))entries.set(head,true);
- return {engine:'yuris',cg:{total:entries.size,entries:[...entries].map(([head,done])=>({id:'e'+head,done}))}};
+ const entries=new Map();for(const head of [...gallery.heads].sort((a,b)=>a-b))entries.set(head,{done:false,images:[]});
+ for(const [slot,head] of gallery.entry){const e=entries.get(head);if(!e)continue;if(on.has(slot))e.done=true;const name=gallery.slots.get(slot);if(typeof name==='string')e.images.push(g.base(name));}
+ return {engine:'yuris',cg:{total:entries.size,scenes:true,entries:[...entries].map(([head,e])=>({id:'e'+head,images:e.images,done:e.done}))}};
 }
 
 /* HuneX: <Title>.gdb (SDC) keeps every image the game has shown; the exe lists the gallery's images */
@@ -173,7 +174,7 @@ function cmvsReader(dir,exe,{root}={}){
  const bytes=read(path.join(dir,'save','system.dat'));if(!bytes)return null;const raw=cmvsSystem(bytes);if(!raw)return null;
  const table=remembered(root,'cmvs',[path.join(dir,'data','pack','script.cpz')],()=>cmvsGallery(dir));if(!table.length)return null;
  const groups=new Map();for(const {value,name} of table){const id=name.replace(/[a-z]?\.pb3$/,'');groups.set(id,groups.get(id)||cmvsBit(raw,value));}
- return {engine:'cmvs',cg:{total:groups.size,entries:[...groups].map(([id,done])=>({id,done}))}};
+ return {engine:'cmvs',cg:{total:groups.size,scenes:true,entries:[...groups].map(([id,done])=>({id,done}))}};
 }
 
 /* BGI / Ethornell: BGI.gdb is the same "SDC FORMAT 1.00" container as HuneX (services/game-cg.cjs sdcUnpack). Inside, the names of
@@ -211,7 +212,7 @@ function bgiReader(dir,exe,{root}={}){
  const bytes=read(path.join(dir,'BGI.gdb'));if(!bytes)return null;const raw=cg().sdcUnpack(bytes);if(!raw)return null;const save=bgiSave(raw);if(!save)return null;
  let arcs=[];try{arcs=fs.readdirSync(dir).filter(f=>/^data01\d+\.arc$/i.test(f)).sort().map(f=>path.join(dir,f));}catch{}
  const t=remembered(root,'bgi',arcs,()=>bgiTables(dir));
- const cgTrack=t.gallery.length?{total:t.gallery.length,entries:t.gallery.map(slot=>({id:slot.id,done:slot.images.some(n=>save.seen.has(n))}))}:null;
+ const cgTrack=t.gallery.length?{total:t.gallery.length,scenes:true,entries:t.gallery.map(slot=>({id:slot.id,done:slot.images.some(n=>save.seen.has(n))}))}:null;
  const endings=save.flag&&t.endings.length?{total:t.endings.length,entries:t.endings.map(e=>({id:e.id,name:{ja:e.id},done:save.flag(e.flag)}))}:null;
  return cgTrack||endings?{engine:'bgi',cg:cgTrack,endings}:null;
 }
@@ -275,7 +276,7 @@ function catsystem2(dir,exe,{root}={}){
   for(let q=p+8;q+76<=end;q+=76)images.add(cstr(raw,q+4,64));}
  if(!found)return null;
  return {engine:'catsystem2',
-  cg:t.gallery.length?{total:t.gallery.length,entries:t.gallery.map(g=>({id:g.id,done:g.images.some(n=>images.has(n))}))}:null,
+  cg:t.gallery.length?{total:t.gallery.length,scenes:true,entries:t.gallery.map(g=>({id:g.id,done:g.images.some(n=>images.has(n))}))}:null,
   endings:t.endings.length?{total:t.endings.length,entries:t.endings.map(e=>({id:e.id,name:null,done:((flags.get(e.flag)||0)>>e.bit&1)===1}))}:null};
 }
 
