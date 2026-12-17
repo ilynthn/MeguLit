@@ -65,6 +65,7 @@ class OverlayPlacement {
     this.game = game;
     this.birth = birth;
     this.shownLine = '';
+    this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
   }
   clear() { if (this.current) { this.current = null; this.send({ type: 'textPlace', clear: true }); } }
@@ -75,7 +76,15 @@ class OverlayPlacement {
      the ones that report their draws send the same note for the same line. */
   sourceShown(text, shown) {
     this.shownLine = shown === true && typeof text === 'string' && text.trim() ? text : '';
-    if (!this.on || !this.shownLine) return;
+    /* the next line came hidden: retire the note, or the reader keeps leaving that line (and any part of it) to the game
+       when it comes again hidden (PR #2542 review). Only this note: a line an engine reports drawn by the game keeps its own. */
+    if (!this.shownLine) {
+      const told = this.shownSent; this.shownSent = '';
+      if (this.on && told) this.send({ type: 'textPlace', visible: false, text: told });
+      return;
+    }
+    if (!this.on) return;
+    this.shownSent = this.shownLine;
     this.shownHiding = this.hiding;
     this.why('source:' + this.shownLine + '|' + this.hiding, 'game draws the current line itself (the hide was not on when it came)');
     this.send({ type: 'textPlace', visible: true, hiding: this.hiding, text: this.shownLine });

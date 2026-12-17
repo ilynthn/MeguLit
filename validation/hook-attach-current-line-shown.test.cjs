@@ -47,6 +47,8 @@ test('core: the line caught before the hide came on is said to be the game\'s ow
  assert.equal(said.at(-1).hiding,true,'last word for the line is with the hide on (it takes effect from the next line): '+JSON.stringify(said));
  const next=c.line(NEXT);
  assert.deepEqual(notes(c.placed,next),[],'the next line is hidden in the game: the reader draws it');
+ assert.deepEqual(c.placed.slice(next).filter(m=>m.type==='textPlace'&&m.visible===false),[{type:'textPlace',visible:false,text:FIRST}],
+  'the note for the attach line is retired when the hidden line comes: '+JSON.stringify(c.placed.slice(next)));
  assert.deepEqual(c.toReader.filter(m=>m.hookSource).map(m=>[m.hookSource,m.hookSourceShownByGame]),[[FIRST,true],[NEXT,false]]);
 });
 
@@ -102,4 +104,10 @@ test('reader: the game\'s line and MeguLit\'s Japanese are never on screen toget
  const after=await cdp.evaluate(STATE);
  assert.equal(after.japanese,true,'the next line is MeguLit\'s: '+JSON.stringify(after));
  assert.equal(after.translation,true,JSON.stringify(after));
+ /* PR #2542 review: the attach line comes again later, now hidden in the game (a recurring line, or a backlog jump to it): the game
+    no longer draws it, so MeguLit does. The note for the attach line is retired as soon as a hidden line comes. */
+ const again=c.line(FIRST);await cdp.evaluate(show(FIRST,'有时课本被撕毁丢弃。'));await relay(again);
+ await sleep(300);await nextFrame(cdp);
+ const recurred=await cdp.evaluate(STATE);
+ assert.equal(recurred.japanese,true,FIRST+' again, hidden in the game this time: MeguLit draws it: '+JSON.stringify(recurred));
 });
