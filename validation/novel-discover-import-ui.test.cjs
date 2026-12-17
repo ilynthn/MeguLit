@@ -164,7 +164,7 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
       shared: page.classList.contains('nv-book-detail') && head.dataset.dhKind === 'book',
       primary: primary.textContent.trim(), download: primary.hasAttribute('data-source-download'),
       secondary: seconds.map(button => button.textContent.trim()),
-      sameHeight: seconds.every(button => Math.round(box(button).height) === Math.round(box(seconds[0]).height) && box(button).height >= 40),
+      sameHeight: seconds.every(button => Math.round(box(button).height) === Math.round(box(seconds[0]).height) && Math.round(box(button).height) === 36),
       settings: [...head.querySelectorAll('.dh-pop [data-source-account-settings]')].map(button => button.textContent.trim()),
       star: Boolean(page.querySelector('[data-dh-favorite]')), links: Boolean(page.querySelector('.nv-source-links')),
       coverBeside: cover.right < title.left && cover.width >= 160, titleSize: parseFloat(getComputedStyle(head.querySelector('.dh-name')).fontSize) >= 28,

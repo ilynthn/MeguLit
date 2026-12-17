@@ -132,12 +132,14 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
     const layout = layouts[index], at = `${width}x${height}`;
     assert.deepEqual(layout.outside, [], at + ' 没有内容超出页面宽度');
     assert.equal(layout.scrolls, false, at + ' 页面不出现横向滚动');
-    assert(layout.readHeight >= 44, `${at} 开始阅读按钮高度 ${layout.readHeight}px，应不低于 44px`);
+    /* 2026-12-17 详情页主按钮与库 v3 的「继续游玩」同高 36px（原断言不低于 44px） */
+    assert(Math.round(layout.readHeight) === 36, `${at} 开始阅读按钮高度 ${layout.readHeight}px，应为 36px`);
     for (const other of layout.others.filter(other => other.width > other.height)) assert.equal(other.height, layout.readHeight, `${at} 「${other.name}」和开始阅读等高`);
     for (const other of layout.others) assert(layout.readWidth > other.width, `${at} 开始阅读比「${other.name}」宽`);
     assert(layout.others.every(other => Math.abs(other.top + other.height / 2 - (layout.readTop + layout.readHeight / 2)) <= 1), at + ' 按钮排在同一行');
     assert.equal(layout.readFilled, true, at + ' 开始阅读是实底主按钮');
-    assert(layout.readSize >= 15, at + ' 主按钮文字够大');
+    /* 2026-12-17 与库 v3 的「继续游玩」同为 14px（原断言不低于 15px） */
+    assert(layout.readSize >= 14, at + ' 主按钮文字够大');
     assert(layout.readRadius >= layout.readHeight / 2, at + ' 开始阅读是胶囊，和游戏详情页同一个');
     assert(layout.fileSize <= 12 && layout.fileSize < layout.authorSize, `${at} 本机路径字号 ${layout.fileSize}px，应小于作者行`);
     assert(layout.fileHeight <= 28, `${at} 本机路径只占一行，实际高 ${layout.fileHeight}px`);
