@@ -8,7 +8,7 @@ const { languageOf, LANGUAGES } = require('./editions.cjs');
 
 const { key: titleKey } = require('./webnovel/match.cjs');
 const { kanjiNumber, features: languageFeatures } = require('./webnovel/align.cjs');
-const version = 9;
+const version = 10;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -306,7 +306,7 @@ function alignChapter(ja, zh, anchors, sameTitle, langs = JA_ZH) {
     if (step === 1) { j--; continue; }
     if (step > skipParagraph) { i -= step - skipParagraph; continue; }
     if (step === swapStep) {
-      pairs.push([[ja[i - 1]], zh[j - 2].text], [[ja[i - 2]], zh[j - 1].text]);
+      pairs.push([[ja[i - 1]], zh[j - 2].text, zh[j - 2]], [[ja[i - 2]], zh[j - 1].text, zh[j - 1]]);
       i -= 2;
       j -= 2;
       continue;
@@ -330,14 +330,14 @@ function alignChapter(ja, zh, anchors, sameTitle, langs = JA_ZH) {
         } else if (!sameTitle && !anchors.length && !shared) continue;
       }
     }
-    pairs.push([source, text]);
+    pairs.push([source, text, other]);
   }
   // A semicolon can hide the boundary between two source sentences.
   // Move a clause only when its vocabulary clearly favours the last
   // sentence of the previous group over the following one.
   pairs.reverse();
   for (let i = 1; i < pairs.length; i++) {
-    const [group, text] = pairs[i];
+    const [group, text, place] = pairs[i];
     const [previous] = pairs[i - 1];
     const unit = previous.at(-1);
     if (previous.length < 2 || group.length !== 1 || unit.paragraph !== group[0].paragraph) continue;
@@ -346,7 +346,7 @@ function alignChapter(ja, zh, anchors, sameTitle, langs = JA_ZH) {
     const prefix = { tokens: features(text.slice(0, cut)) };
     if (overlap(unit, prefix) - overlap(group[0], prefix) < .86) continue;
     pairs[i][1] = text.slice(cut);
-    pairs.splice(i++, 0, [[previous.pop()], text.slice(0, cut)]);
+    pairs.splice(i++, 0, [[previous.pop()], text.slice(0, cut), place]);
   }
   return pairs;
 }
@@ -438,24 +438,39 @@ function alignBook(japanese, chinese, langs = JA_ZH) {
   const translations = chinese.filter(chapter => !editorialHeading.test(chapter.title || ''))
     .map(chapter => paragraphLayout(chapter, true));
   const pairs = chapterPairs(originals, translations, langs);
-  const chapters = {}, missing = {}, joined = {};
+  const chapters = {}, missing = {}, joined = {}, places = {};
+  // 对照版每一章都已对上时，剩下的章不在它的范围里（合集对单篇），不算缺译。
+  const used = new Set(pairs.values());
+  const spare = translations.some(chapter => !used.has(chapter));
   for (const original of originals) {
     const target = pairs.get(original);
+    if (!target && !spare) continue;
     const ja = units(original, langs.source, target, false);
     const zh = target ? units(target, langs.target, original, true) : [];
     const sameTitle = !!chapterKey(original) && target && chapterKey(original) === chapterKey(target);
-    const sentences = {}, links = {};
-    for (const [group, text] of alignChapter(ja, zh, anchorsFor(ja, zh), sameTitle, langs)) {
+    const sentences = {}, links = {}, offsets = {};
+    for (const [group, text, other] of alignChapter(ja, zh, anchorsFor(ja, zh), sameTitle, langs)) {
       if (group.at(-1).silent) continue;
       const key = address(group.at(-1));
       sentences[key] = text;
+      offsets[group[0].paragraph] ??= other.paragraph;
       for (const unit of group.slice(0, -1)) links[address(unit)] = key;
     }
     if (Object.keys(sentences).length) chapters[original.idx] = sentences;
     joined[original.idx] = links;
-    missing[original.idx] = ja.filter(unit => !unit.silent).map(address).filter(key => !sentences[key] && !links[key]);
+    // 换语言时跳到对应的那一段：阅读器的位置按非空段落的字数累计。
+    if (target) {
+      const raw = chinese.find(chapter => chapter.idx === target.idx).paragraphs;
+      const starts = [];
+      raw.reduce((sum, text, index) => (starts[index] = sum) + (text.trim() ? text.length : 0), 0);
+      places[original.idx] = { chapter: target.idx, offsets: Object.fromEntries(Object.entries(offsets).map(([p, q]) => [p, starts[q]])) };
+    }
+    // 第一句对上之前的题名、作者、前言不算缺译。
+    const keys = ja.filter(unit => !unit.silent).map(address);
+    const body = keys.findIndex(key => sentences[key] || links[key]);
+    missing[original.idx] = keys.slice(Math.max(0, body)).filter(key => !sentences[key] && !links[key]);
   }
-  return { chapters, missing, joined };
+  return { chapters, missing, joined, places };
 }
 
 function align(japanese, chinese, langs) {
@@ -550,7 +565,7 @@ if (!isMainThread) {
       fs.writeFileSync(temp, JSON.stringify(result));
       fs.renameSync(temp, workerData.cache);
       // Only discard computed caches for this edition after the replacement is durable.
-      for (const old of [5, 6, 7, 8]) {
+      for (const old of [5, 6, 7, 8, 9]) {
         const file = path.join(path.dirname(workerData.cache), 'aligned-' + target.id + '-v' + old + '.json');
         try { fs.unlinkSync(file); } catch {}
       }
@@ -638,7 +653,7 @@ async function chapter(db, root, id, index, correction, to) {
     delete joined[key];
   }
   const missing = gaps.filter(key => !sentences[key]);
-  return { available: true, target, sentences, joined, missing, corrected, perfect: !missing.length };
+  return { available: true, target, sentences, joined, missing, corrected, perfect: !missing.length, place: value.places?.[idx] };
 }
 
 module.exports = { align, chapter, prepare };

@@ -81,7 +81,11 @@ function sourceNoticeStyle() {
 .nr-source-notice button{padding:5px 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--nr-ink,#2e2823) 22%,transparent);background:color-mix(in srgb,var(--nr-ink,#2e2823) 6%,transparent);color:inherit;font:inherit;font-size:12.5px;cursor:pointer}
 .nr-source-notice button:hover{background:color-mix(in srgb,var(--nr-ink,#2e2823) 12%,transparent)}
 .nr-retry{display:inline-flex;align-items:center;gap:.45em;padding:.1em .7em;border:0;border-radius:99px;background:color-mix(in srgb,var(--nr-ink,#2e2823) 6%,transparent);color:inherit;opacity:.62;font:inherit;font-size:.72em;cursor:pointer}
-.nr-retry::before{content:'';inline-size:.5em;block-size:.5em;border-radius:50%;background:#d08a3a}.nr-retry:hover{opacity:.9}`;
+.nr-retry::before{content:'';inline-size:.5em;block-size:.5em;border-radius:50%;background:#d08a3a}.nr-retry:hover{opacity:.9}
+.nr-gap{display:inline-flex;align-items:center;gap:.4em;min-block-size:1.2em;padding:0 .3em;border:0;background:none;color:inherit;font:inherit;font-size:.72em;opacity:.38;cursor:pointer;vertical-align:middle}
+.nr-gap::before{content:'';inline-size:.42em;block-size:.42em;border-radius:50%;background:currentColor}
+.nr-gap span{display:none}.nr-gap:hover,.nr-gap:focus-visible{opacity:.8}.nr-gap:hover span,.nr-gap:focus-visible span{display:inline}
+.nr-gap-note{display:block;margin-block-end:.4em;font-size:.72em;opacity:.55}`;
   document.head.append(style);
 }
 
@@ -1403,10 +1407,21 @@ export async function openReader(host, ctx) {
     closeMenu();
     if (edition.id !== id) {
       const progress = captureProgress();
-      switchEdition?.(edition.id, { chapterIdx: progress?.chapterIdx ?? 0 });
+      switchEdition?.(edition.id, await counterpartPlace(main) || { chapterIdx: progress?.chapterIdx ?? 0 });
       return;
     }
     await relayoutPair();
+  }
+
+  /* 换正文语言时按对齐结果找到另一版里对应的章和段：从当前看到的这一段往后找第一段有对应的 */
+  async function counterpartPlace(language) {
+    const current = Number(visibleParagraphs()[0]?.paragraph.dataset.i ?? 0);
+    const result = chapter && await api('novel_bilingual', { id, index: chapter.idx, to: language }).catch(() => null);
+    const place = result?.place;
+    if (!place) return null;
+    const known = Object.keys(place.offsets || {}).map(Number).sort((a, b) => a - b);
+    const paragraph = known.find(index => index >= current) ?? known.at(-1);
+    return { chapterIdx: place.chapter, charOffset: place.offsets[paragraph] ?? 0 };
   }
 
   async function relayoutPair() {
@@ -1453,6 +1468,20 @@ export async function openReader(host, ctx) {
       if (performance.now() - started > 6) {
         await yieldReaderWork();
         started = performance.now();
+      }
+    }
+    /* 整章大段缺译时不逐句标，只在章首给一行 */
+    const matched = Object.keys(result.sentences || {}).length + Object.keys(result.joined || {}).length;
+    const sparse = gaps.size >= 6 && gaps.size > matched;
+    if (sparse) {
+      for (const [index, parts] of groups) {
+        const kept = parts.filter(part => !gaps.has(part.key));
+        if (kept.length) groups.set(index, kept); else groups.delete(index);
+      }
+      const head = prepared.data.paragraphs.findIndex(text => String(text || '').trim());
+      if (head >= 0) {
+        if (!groups.has(head)) groups.set(head, []);
+        groups.get(head).push({ start: -1, key: '', text: '', note: true });
       }
     }
     prepared.target = result.target;
@@ -1511,11 +1540,23 @@ export async function openReader(host, ctx) {
     node.replaceChildren();
     for (const part of parts.values()) {
       if (part.joined) continue;
+      if (part.note) {
+        const note = document.createElement('span');
+        note.className = 'nr-gap-note';
+        note.textContent = sourceWords.gapChapter;
+        node.append(note);
+        continue;
+      }
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = !part.text ? 'nr-retry' : part.corrected ? 'nr-corrected' : 'nr-translation-text';
+      button.className = !part.text ? 'nr-gap' : part.corrected ? 'nr-corrected' : 'nr-translation-text';
       button.title = sourceWords.fix;
-      button.textContent = part.text || sourceWords.gap;
+      if (part.text) button.textContent = part.text;
+      else {
+        /* 缺译只留一个淡色记号，指上去才出「补译」 */
+        button.setAttribute('aria-label', sourceWords.gap);
+        button.innerHTML = `<span>${esc(sourceWords.gap)}</span>`;
+      }
       button.onclick = () => editTranslation(index, part);
       node.append(button);
     }

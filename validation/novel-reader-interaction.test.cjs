@@ -1446,9 +1446,13 @@ test('本地书迟到的缺译结果会整章切换来源，手动补译不混�
   })()`);
   const line = 'document.querySelector(\'[data-nr-translation="0"]\')';
   await waitForReader(browser, line + '.textContent.includes("早晨")');
-  assert.match(await browser.evaluate(line + '.textContent'), /早晨。.*缺译.*夜晚。/);
+  assert.match(await browser.evaluate(line + '.textContent'), /早晨。.*补译.*夜晚。/);
+  /* 缺译只是一个淡色记号，「补译」平时不显示 */
+  assert.deepEqual(await browser.evaluate(`(() => { const gap = ${line}.querySelector('.nr-gap');
+    return [gap.getAttribute('aria-label'), gap.getBoundingClientRect().width < 24, getComputedStyle(gap.querySelector('span')).display]; })()`),
+    ['补译', true, 'none']);
   assert.equal(await browser.evaluate('paid.length'), 0);
-  await browser.evaluate(line + '.querySelector(".nr-retry").click()');
+  await browser.evaluate(line + '.querySelector(".nr-gap").click()');
   assert.match(await browser.evaluate('document.querySelector("dialog[open]").textContent'), /雨だ。/);
   const appearance = await browser.evaluate(`(async () => {
     const style = document.createElement('link');
@@ -1466,7 +1470,7 @@ test('本地书迟到的缺译结果会整章切换来源，手动补译不混�
   await waitForReader(browser, line + '.textContent.includes("下雨了。")');
   assert.equal(await browser.evaluate('document.querySelector("[data-nr-source-notice]").hidden'), true);
   await browser.evaluate('openPair(true)');
-  await waitForReader(browser, line + '.textContent.includes("缺译") || ' + line + '.textContent.startsWith("API ")');
+  await waitForReader(browser, line + '.textContent.includes("补译") || ' + line + '.textContent.startsWith("API ")');
   assert.equal(await browser.evaluate('paid.length'), 0, '默认保留汉化，不能因为缺译就发付费请求');
   await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
   assert.equal(await browser.evaluate('document.querySelector("[data-nr-chapter-api]").ariaChecked'), 'false');
@@ -1479,7 +1483,7 @@ test('本地书迟到的缺译结果会整章切换来源，手动补译不混�
   assert.deepEqual(await browser.evaluate('paid'), ['0'], '下一章有完整汉化，预读和翻页都不用 API');
 
   await browser.evaluate('openPair(true, "edition")');
-  await waitForReader(browser, line + '.textContent.includes("缺译") || ' + line + '.textContent.startsWith("API ")');
+  await waitForReader(browser, line + '.textContent.includes("补译") || ' + line + '.textContent.startsWith("API ")');
   assert.equal(await browser.evaluate('paid.length'), 0, '从配对结果打开对照时优先使用本地译本，即使已开启自动按章切换');
   await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
   assert.equal(await browser.evaluate('document.querySelector("[data-setting=translationSource][data-value=edition]").ariaPressed'), 'true');

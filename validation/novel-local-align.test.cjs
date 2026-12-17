@@ -107,6 +107,30 @@ test('罗生门正文全部有对应，单独加上的日文落款不算缺译',
   assert.deepEqual(full.sentences, body.sentences);
 });
 
+test('第一句正文对上之前的题名、作者不算缺译，第一句正文对第一句', async t => {
+  const { ja, zh } = books[0];
+  const body = ja.slice(0, -1);
+  /* 译本没有译者序：题名、作者两行找不到对应，也不提示补译 */
+  const bare = await pair(t, [['羅生門', ['羅生門', '芥川龍之介', ...body]]], [['羅生門', zh.slice(2)]])(0);
+  assert.deepEqual(bare.missing, []);
+  assert.equal(bare.perfect, true);
+  assert.equal(bare.sentences['2:0'], '是一日的傍晚的事。');
+  /* 译本开头有译者序（「芥川氏的作品…」「二一年六月八日記。」）：原文第一句仍对译文正文第一句 */
+  const prefaced = await pair(t, [['羅生門', ['羅生門', '芥川龍之介', ...body]]], [['羅生門', zh]])(0);
+  assert.deepEqual(prefaced.missing, []);
+  assert.equal(prefaced.sentences['2:0'], '是一日的傍晚的事。');
+  assert.equal(prefaced.sentences['2:12'], '有一個家將，在羅生門下待著雨住。');
+});
+
+test('合集对单篇：只配对应的那一篇，其余各篇不提示缺译', async t => {
+  const page = pair(t, originals, [translated[0]]);
+  assert.ok(Object.keys((await page(0)).sentences).length >= 110);
+  for (const i of [1, 2, 3, 4]) {
+    const other = await page(i);
+    assert.deepEqual([other.missing, other.sentences], [undefined, {}], titles[i][0]);
+  }
+});
+
 test('用户能校订已有译文，撤销后恢复版本原文', async t => {
   const page = pair(t, [['第一章', [books[1].ja[13]]]], [['第一章', [books[1].zh[13]]]]);
   const key = '0:8';

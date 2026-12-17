@@ -197,7 +197,9 @@ test('阅读器：同组三种语言列出全部语言对，切换对照语言�
       novel_detail: () => ({ book: { languages: 'zh', chapterCount: 1, title: '银河铁道之夜' }, editions }),
       novel_bookmarks: () => [],
       novel_chapter: request => ({ idx: request.index, title: '', paragraphs }),
-      novel_bilingual: request => ({ available: true, target: 'novel-' + request.to, sentences: counterparts[request.to] || {}, joined: {}, missing: [], corrected: [], perfect: true }),
+      /* 日文版是合集，这一篇在第 3 章，原文第一段对到那一章第 15 字 */
+      novel_bilingual: request => ({ available: true, target: 'novel-' + request.to, sentences: counterparts[request.to] || {}, joined: {}, missing: [], corrected: [], perfect: true,
+        place: request.to === 'ja' ? { chapter: 2, offsets: { 0: 15, 1: 40 } } : undefined }),
     });
   }, { paragraphs, counterparts });
   await page.evaluate(() => window.mountReader('novel-zh'));
@@ -230,6 +232,46 @@ test('阅读器：同组三种语言列出全部语言对，切换对照语言�
 
   await page.click('[data-reader-action="menu"]');
   await page.click('[data-nr-pair="ja:zh"]');
-  assert.deepEqual((await page.evaluate(() => window.calls)).find(([action]) => action === 'switch').slice(0, 2), ['switch', 'novel-ja'], '日中：换成日文那一版打开');
+  await page.waitForFunction(() => window.calls.some(([action]) => action === 'switch'));
+  assert.deepEqual((await page.evaluate(() => window.calls)).find(([action]) => action === 'switch'), ['switch', 'novel-ja', { chapterIdx: 2, charOffset: 15 }],
+    '日中：换成日文那一版，按对齐结果停在对应的那一章那一段');
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：缺译只在句尾留淡色记号；整章大段缺译时只在章首给一行', async () => {
+  const paragraphs = ['乔班尼放学后顺路去了印刷厂。', '那天康帕内拉也没有来上学。', '天色暗了。', '河边很冷。', '灯亮了。', '他跑了起来。', '钟响了。', '大家都走了。'];
+  let missing = ['1:0'];
+  await page.evaluate(paragraphs => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: true, spread: 'single', turn: 'slide', pairs: { zh: 'ja' } }));
+    Object.assign(window.handlers, {
+      novel_detail: () => ({ book: { languages: 'zh', chapterCount: 1, title: '银河铁道之夜' }, editions: [{ id: 'novel-zh', language: 'zh', format: 'epub' }, { id: 'novel-ja', language: 'ja', format: 'epub' }] }),
+      novel_bookmarks: () => [],
+      novel_chapter: request => ({ idx: request.index, title: '', paragraphs }),
+    });
+  }, paragraphs);
+  const mount = async gaps => {
+    missing = gaps;
+    await page.evaluate(gaps => {
+      const sentences = { '0:0': 'ジョバンニは学校の帰りに活版所へ寄りました。' };
+      if (!gaps.includes('2:0')) sentences['2:0'] = '暗くなりました。';
+      window.handlers.novel_bilingual = () => ({ available: true, target: 'novel-ja', sentences, joined: {}, missing: gaps, corrected: [], perfect: !gaps.length });
+    }, gaps);
+    await page.evaluate(() => window.mountReader('novel-zh'));
+    await page.waitForSelector('[data-nr-translation="0"]:not([hidden])');
+  };
+  await mount(['1:0']);
+  await page.waitForSelector('[data-nr-translation="1"] .nr-gap');
+  assert.deepEqual(await page.$$eval('.nr-gap', nodes => nodes.map(node => [node.closest('[data-nr-translation]').dataset.nrTranslation, node.getAttribute('aria-label'), getComputedStyle(node.querySelector('span')).display])),
+    [['1', '补译', 'none']], '一句缺译：那一句末尾一个记号，「补译」平时不显示');
+  assert.equal(await page.$$eval('.nr-gap-note', nodes => nodes.length), 0);
+  await page.hover('.nr-gap');
+  assert.equal(await page.$eval('.nr-gap span', node => node.offsetWidth > 0 && node.textContent), '补译', '指上去才出「补译」');
+
+  await mount(['1:0', '2:0', '3:0', '4:0', '5:0', '6:0', '7:0']);
+  await page.waitForSelector('.nr-gap-note');
+  assert.deepEqual(await page.$$eval('.nr-gap-note', nodes => nodes.map(node => [node.closest('[data-nr-translation]').dataset.nrTranslation, node.textContent])),
+    [['0', '这一章大部分句子在对照版里找不到对应，没有逐句标出。']], '整章大段缺译：章首一行');
+  assert.equal(await page.$$eval('.nr-gap', nodes => nodes.length), 0, '不再逐句标');
+  assert.equal(missing.length, 7);
   assert.deepEqual(page.problems, []);
 });

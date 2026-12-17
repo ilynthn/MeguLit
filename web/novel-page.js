@@ -2066,10 +2066,10 @@ export async function mountNovel(main, ctx) {
       ], () => { hostEl.style.visibility = 'hidden'; });
     }
 
-    /* 阅读器里换了正文语言：关掉这一版，打开同组的那一版，停在同一章 */
+    /* 阅读器里换了正文语言：关掉这一版，打开同组的那一版，停在对齐到的那一章那一段 */
     let switchTo = null;
     const switchEdition = (editionId, at = {}) => {
-      switchTo = { editionId, chapterIdx: at.chapterIdx || 0 };
+      switchTo = { editionId, chapterIdx: at.chapterIdx || 0, charOffset: at.charOffset || 0 };
       closeReader?.();
     };
     const done = progressSaved => {
@@ -2092,7 +2092,7 @@ export async function mountNovel(main, ctx) {
         void Promise.resolve(progressSaved).then(() => api('novel_detail', { id: next.editionId })).then(detail => {
           if (!aliveNow() || reading) return;
           bookId = next.editionId;
-          reading = { ...detail.book, id: next.editionId, chapterIdx: next.chapterIdx, charOffset: 0, startPage: 0, detail };
+          reading = { ...detail.book, id: next.editionId, chapterIdx: next.chapterIdx, charOffset: next.charOffset, startPage: 0, detail };
           paint();
         }).catch(error => toast(String(error?.message || error)));
       }
