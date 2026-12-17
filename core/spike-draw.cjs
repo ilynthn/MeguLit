@@ -7,10 +7,16 @@ function edition(p){
  const t=p?.draw?.engineTable;
  return p?.engine===engine&&t?.engine===engine&&[1,2].includes(t.dialogue)&&p.draw.roles===true?t.dialogue:0;
 }
-function current(h){
- if(!h.process||!h.hidingWanted||h.preflight||h.preferences?.hookHide===false||h.ownTextFn?.()!==true||
+// The only text stream of these games cannot write back, so the controller
+// never leaves its 'read' plan: with 隐藏游戏原文 on that plan is no read mode.
+// `enabled` is the reader owning the text; the user's read mode is hookHide off.
+function live(h){
+ if(!h.process||h.enabled!==true||h.preflight||h.preferences?.hookHide===false||h.ownTextFn?.()!==true||
     !h.state.hookActive||['history','ocr'].includes(h.state.hookSourceOrigin))return '';
- const text=String(h.state.hookSource||'').replace(/[\r\n \t\u3000]/g,'');
+ return String(h.state.hookSource||'').replace(/[\r\n \t\u3000]/g,'');
+}
+function current(h){
+ const text=live(h);
  return text.length<=320&&/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)&&!/[\u0000-\u001f\ud800-\udfff]/.test(text)?text:'';
 }
 // Same UTF-16 FNV-1a as the laid-out cells. No sentence or translation is
@@ -20,11 +26,16 @@ function tag(text){
  for(let i=0;i<text.length;i++)v=Math.imul(v^text.charCodeAt(i),16777619);
  return (v>>>0).toString(16).padStart(8,'0');
 }
+// The game holds a new page back until the reader answers for it, so every
+// sentence the reader owns gets an answer: tag = the reader draws it, keep =
+// the game does (no kana, another language).
+function answer(h,on){
+ const text=on?live(h):'';
+ return !text?{}:text===current(h)?{tag:tag(text)}:{keep:tag(text)};
+}
 function profile(h,p){
  const dialogue=edition(p);
- if(!dialogue)return p;
- const text=(p.draw.sourceHide&1)?current(h):'';
- return {...p,draw:{...p.draw,engineTable:{engine,dialogue,...(text?{tag:tag(text)}:{})}}};
+ return dialogue?{...p,draw:{...p.draw,engineTable:{engine,dialogue,...answer(h,p.draw.sourceHide&1)}}}:p;
 }
 // Window binding already carries the executable hash. The library may finish
 // resolving the profile after the bridge has read its initial control file.
@@ -45,8 +56,8 @@ function sync(h,pid){
  if(!starting)pid=h.gamePid();
  if(!pid||!edition(h.profile)||h.disposed||h.stopPending||h.stopError)return;
  if(!starting&&h.engineDraw?.pid===pid&&!h.engineDraw.transport.timer){
-  const text=(h.sourceHideWanted()&1)?current(h):'';
-  if(h.engineDraw.profile.draw.engineTable?.tag===(text?tag(text):undefined))return;
+  const next=answer(h,h.sourceHideWanted()&1),last=h.engineDraw.profile.draw.engineTable;
+  if(last?.tag===next.tag&&last?.keep===next.keep)return;
  }
  const draw=h.ensureEngineDraw(pid);
  draw.transport.flush(draw.cfg);
@@ -86,4 +97,7 @@ function receive(h,raw){
  h.emit({type:'hookCharRects',engine,line,hidden:true,reproject:true,sw:960,sh:540,viewport:[0,0,0,0],
    text,rects:page.rects,...(n<text.length?{typing:true}:{})});
 }
-module.exports={edition,profile,start,sync,receive};
+// The adapter reports when the game clears a hidden page. Until then that
+// line is on screen, whatever the game's other text streams carry.
+function shown(h){return edition(h.profile)>0&&!!h.spikeVisible;}
+module.exports={edition,profile,start,sync,receive,shown};
