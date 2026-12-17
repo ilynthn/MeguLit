@@ -13,6 +13,25 @@ const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const words={zh:{cg:'CG',shot:'场景',back:'卡背',flip:'点击翻面'},ja:{cg:'CG',shot:'場面',back:'カードの裏',flip:'クリックで裏返す'},en:{cg:'CG',shot:'Scene',back:'Card back',flip:'Click to turn over'}};
 /* the crest's character: the title's first kanji/kana, else its first letter (shared with the card maker's card back) */
 export function crestGlyph(title){return [...String(title||'')].find(c=>/[一-鿿぀-ヿ]/.test(c))||String(title||' ').trim().charAt(0).toUpperCase()||'M';}
+/* the turn itself, shared with the home page's cards (home-cards.js): flip goes from angle `from` to `to` (degrees, +180 per turn) with the
+   lift, diagonal, light across the face and overshoot described above; with reduced motion it fades out, turns and fades back in */
+export async function turnOver(card,flip,from,to,{duration=980}={}){
+ if(reduce()){const fade=[{opacity:1},{opacity:0}];await flip.animate(fade,{duration:120,easing:'ease-in'}).finished.catch(()=>{});
+  flip.style.transform=`rotateY(${to%360}deg)`;await flip.animate([...fade].reverse(),{duration:160,easing:'ease-out'}).finished.catch(()=>{});return;}
+ card.classList.add('is-flipping');sweep(card);
+ const r=(a,z,s,tilt)=>`translateZ(${z}px) rotateY(${a}deg) rotateZ(${tilt}deg) scale(${s})`;
+ const anim=flip.animate([
+  {transform:r(from,0,1,0),easing:'cubic-bezier(.35,0,.6,.2)'},
+  {transform:r(from+55,70,1.07,-2.2),offset:.3,easing:'cubic-bezier(.2,0,.4,1)'},
+  {transform:r(from+150,90,1.08,1.6),offset:.58,easing:'cubic-bezier(.2,.7,.3,1)'},
+  {transform:r(to+9,12,1.01,-.4),offset:.8,easing:'cubic-bezier(.4,0,.4,1)'},
+  {transform:r(to-2.5,0,1,0),offset:.91,easing:'ease-in-out'},
+  {transform:r(to,0,1,0)}],{duration,fill:'forwards'});
+ await anim.finished.catch(()=>{});
+ flip.style.transform=`rotateY(${to%360}deg)`;anim.cancel();card.classList.remove('is-flipping');
+}
+function sweep(card){if(reduce())return;for(const side of card.querySelectorAll('.dtv-side')){let s=side.querySelector('.dtv-sweep');if(!s){s=document.createElement('i');s.className='dtv-sweep';side.append(s);}
+ s.animate([{opacity:0,backgroundPosition:'140% 0'},{opacity:.95,offset:.45},{opacity:0,backgroundPosition:'-40% 0'}],{duration:620,delay:150,easing:'cubic-bezier(.3,.1,.3,1)'});}}
 export function flipCard(card,{api,id,esc,game,locale='zh'}){
  const flip=card.querySelector('.dtv-flip'),art=card.querySelector('.dtv-back-art');if(!flip||!art)return;
  const w=words[locale]||words.zh;card.setAttribute('aria-label',w.flip);
@@ -37,24 +56,13 @@ export function flipCard(card,{api,id,esc,game,locale='zh'}){
    img.animate([{objectPosition:'0% 50%'},{objectPosition:'100% 50%'}],{duration:16000,iterations:Infinity,direction:'alternate',easing:'ease-in-out'});
   }catch{crest();}
  }
- function sweep(){if(reduce())return;for(const side of card.querySelectorAll('.dtv-side')){let s=side.querySelector('.dtv-sweep');if(!s){s=document.createElement('i');s.className='dtv-sweep';side.append(s);}
-  s.animate([{opacity:0,backgroundPosition:'140% 0'},{opacity:.95,offset:.45},{opacity:0,backgroundPosition:'-40% 0'}],{duration:620,delay:150,easing:'cubic-bezier(.3,.1,.3,1)'});}}
  async function turn(){
   if(busy)return;const toBack=angle%360===0;busy=toBack?prepareBack():Promise.resolve();await busy;
   const from=angle,to=angle+180;angle=to;card.setAttribute('aria-pressed',String(toBack));
   card.querySelector('.dtv-back')?.setAttribute('aria-hidden',String(!toBack));card.querySelector('.dtv-front')?.setAttribute('aria-hidden',String(toBack));
   if(reduce()){flip.style.transform=`rotateY(${to%360}deg)`;angle=to%360;busy=null;return;}
-  card.classList.add('is-flipping');sweep();
-  const r=(a,z,s,tilt)=>`translateZ(${z}px) rotateY(${a}deg) rotateZ(${tilt}deg) scale(${s})`;
-  const anim=flip.animate([
-   {transform:r(from,0,1,0),easing:'cubic-bezier(.35,0,.6,.2)'},
-   {transform:r(from+55,70,1.07,-2.2),offset:.3,easing:'cubic-bezier(.2,0,.4,1)'},
-   {transform:r(from+150,90,1.08,1.6),offset:.58,easing:'cubic-bezier(.2,.7,.3,1)'},
-   {transform:r(to+9,12,1.01,-.4),offset:.8,easing:'cubic-bezier(.4,0,.4,1)'},
-   {transform:r(to-2.5,0,1,0),offset:.91,easing:'ease-in-out'},
-   {transform:r(to,0,1,0)}],{duration:980,fill:'forwards'});
-  await anim.finished.catch(()=>{});
-  angle=to%360;flip.style.transform=`rotateY(${angle}deg)`;anim.cancel();card.classList.remove('is-flipping');busy=null;
+  await turnOver(card,flip,from,to);
+  angle=to%360;busy=null;
  }
  card.addEventListener('pointerdown',e=>{pressAt=performance.now();pressXY=[e.clientX,e.clientY];});
  card.addEventListener('click',e=>{if(e.detail&&(performance.now()-pressAt>350||Math.hypot(e.clientX-pressXY[0],e.clientY-pressXY[1])>6))return;turn();});

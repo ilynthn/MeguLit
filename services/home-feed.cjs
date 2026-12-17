@@ -148,4 +148,11 @@ async function image(root,url,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
  fs.mkdirSync(imageDir(root),{recursive:true});fs.writeFileSync(file,Buffer.concat([Buffer.from(type+'\n'),body]));
  return `data:${type};base64,${body.toString('base64')}`;
 }
-module.exports={feed,image,work,spotlight,cacheFile,imageDir};
+/* 首页卡牌背面的简介：和作品详情页同一个来源（core/library.cjs 的 Synopses，按设置里的简介来源顺序），按 VNDB 作品号存；联网功能关着时不问 */
+async function synopsis(root,vndb,{title='',latin='',locale='zh',synopses}={}){
+ if(!/^v\d+$/.test(String(vndb))||!online(root))return null;
+ const {Synopses}=require('../core/library.cjs');
+ synopses??=new Synopses({config:path.join(root,'data','config')});
+ return await synopses.get({mediaId:'home:'+vndb,titles:[title,latin].filter(Boolean),vndbId:vndb,lang:locale,sources:require('./info-source.cjs').forRoot(root,locale)});
+}
+module.exports={feed,image,synopsis,work,spotlight,cacheFile,imageDir};

@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-17 首页（web/home-discover.js），照游戏平台商店首页做，内容来自 home_feed（VNDB、Bangumi）。在无头 Edge 里打开真实 web/ 界面，
    库里两部游戏，最近玩的是「最近玩的那部」，还有五部玩得更近但已经不在了的；联网的回答都是假的，不联网。看用户看得到的：
-   问候和等级、搜索框、继续上次那部（清楚的封面、作品名、库同款主按钮；不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；精选推荐的大图是横版截图，右边作品名、评分一句话、主按钮，能翻页；
+   问候和等级、搜索框、继续上次那部（清楚的封面、作品名、库同款主按钮；不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻成信息卡（横版截图、作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版封面只在小说漫画两栏；
    在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
    （文件名和显示的名字不一样也认得出）；没有宽字距小标签，也没有和标签同名的「首页」标题；搜索时先列库里的。
@@ -17,7 +17,7 @@ const dataUrl=(w,h,a,b)=>'data:image/png;base64,'+png(w,h,a,b).toString('base64'
 const shots=(id,n=4)=>Array.from({length:n},(_,i)=>({url:`https://t.vndb.org/sf/${id}${i}.jpg`,thumb:`https://t.vndb.org/st/${id}${i}.jpg`}));
 const work=(vndb,title,extra)=>({vndb,title,latin:title,zh:'',dev:'',devLatin:'',year:2015,released:'2015-04-01',rating:7.5,votes:800,chinese:false,genres:['drama'],themes:[],cover:'',shots:shots(vndb),seed:false,...extra});
 
-test('首页：商店式分区、精选推荐横版大图、已适配是小字、按任务 id 显示下载进度',{timeout:180000},async t=>{
+test('首页：今日之牌翻成信息卡、商店式分区、已适配是小字、按任务 id 显示下载进度',{timeout:180000},async t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-home-discover-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,edge;
  t.after(async()=>{await edge?.stop();web?.close();await service.stop();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:300});}catch{}});
@@ -26,9 +26,10 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  const ids=(await service.call({action:'home'})).games.map(g=>g.id);
  for(const [i,id] of ids.entries()){const file=path.join(temp,'c'+i+'.png');fs.writeFileSync(file,png(240,320,[90+i*40,80,160],[240,230,210]));await service.call({action:'game_cover',id,path:file});}
  const lastTitle='最近玩的那部',inLibrary=ids[1],playedAt=Date.now()-3600e3;
- const umineko=work('v1','うみねこのなく頃に',{zh:'海猫鸣泣之时',dev:'07th Expansion',rating:8.87,votes:14000,genres:['mystery','drama'],seed:true});
- const higurashi=work('v2','ひぐらしのなく頃に',{zh:'寒蝉鸣泣之时',rating:8.2,votes:9000,genres:['horror']});
- const owned=work('v3','在库里的那部',{gameId:inLibrary,rating:8.5,votes:3000,genres:['romance']});
+ const cover=id=>`https://t.vndb.org/cv/${id}.jpg`;
+ const umineko=work('v1','うみねこのなく頃に',{zh:'海猫鸣泣之时',dev:'07th Expansion',rating:8.87,votes:14000,genres:['mystery','drama'],seed:true,cover:cover('v1')});
+ const higurashi=work('v2','ひぐらしのなく頃に',{zh:'寒蝉鸣泣之时',rating:8.2,votes:9000,genres:['horror'],cover:cover('v2')});
+ const owned=work('v3','在库里的那部',{gameId:inLibrary,rating:8.5,votes:3000,genres:['romance'],cover:cover('v3')});
  const fresh=work('v4','出たばかりの作品',{released:'2026-12-01',rating:0,votes:3});
  const feed={spotlight:[umineko,higurashi],hot:[umineko,owned,higurashi],fresh:[fresh],top:[higurashi,umineko],offline:false,
   manga:[1,2,3,4,5].map(n=>({id:'bgm'+n,title:'漫画 '+n,zh:'漫画作品 '+n,cover:`https://lain.bgm.tv/pic/m${n}.jpg`,score:8}))};
@@ -40,7 +41,8 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
   if(a==='home')return call(r,ms).then(m=>{for(const g of m.games||[])if(g.title===lastTitle){g.lastPlayedAt=playedAt;g.work={genres:['drama'],themes:[]};}
    for(let i=0;i<5;i++)m.games.push({...m.games[0],id:'gone'+i,title:'不在了 '+i,available:false,lastPlayedAt:playedAt+(i+1)*60e3});return m;});
   if(a==='home_feed')return Promise.resolve(r.genres?.length?{genre:similar,offline:false}:feed);
-  if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv/.test(r.url)?tall:wide);
+  if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:wide);
+  if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});
   if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5].map(n=>({rank:n,id:'ln'+n,title:'小説 '+n,zh:'轻小说 '+n,cover:tall}))});
   if(a==='xp_state')return Promise.resolve({level:17,into:15,need:600,today:0});
   if(a==='remote_game_library'){requests.push(r.operation);
@@ -59,7 +61,7 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
- await until(`!!document.querySelector('.hd-feat:not([hidden]) .hd-main img.in')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')&&!!document.querySelector('.hd-xp:not([hidden])')`,'首页画出精选推荐、因为你玩过、漫画和等级');
+ await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')&&!!document.querySelector('.hd-xp:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过、漫画和等级也画出来');
  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();})`);await sleep(400);
  const shot=async name=>{if(!SHOTS)return;fs.mkdirSync(SHOTS,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};
  await shot('home');
@@ -69,9 +71,11 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
   const alpha=c=>{const m=c.match(/rgba?\\(([^)]+)\\)/);if(m)return Number((m[1].split(',')[3]??'1').trim());const k=c.match(/^color\\([^/)]+(?:\\/\\s*([\\d.]+))?\\)/);return k?Number(k[1]??'1'):0;};
   return {hello:txt('.hd-hello h1'),xp:txt('.hd-xp'),placeholder:q('[data-hd-search]')?.placeholder,cont:q('.hd-cont-go')?.getAttribute('aria-label'),contTitle:txt('.hd-cont-title'),contButton:txt('.hd-cont .dh-primary'),
    ground:(s=>[s.backgroundColor,s.backgroundImage])(getComputedStyle(q('.hd'))),
-   title:txt('.hd-title'),sub:txt('.hd-panel .hd-sub'),line:txt('.hd-panel .hd-line'),buttons:all('.hd-panel button.dh-primary'),ok:all('.hd-panel .hd-ok'),
-   main:ratio('.hd-main'),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
-   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pair')?'pair':i.closest('.hd-cont')?'continue':'elsewhere'),
+   cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),
+   title:txt('.hc-card.is-info .hc-title'),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),score:q('.hc-card.is-info .hd-score')?.getAttribute('data-tooltip')||q('.hc-card.is-info .hd-score')?.title||'',
+   buttons:all('.hc-card.is-info button.dh-primary'),ok:all('.hc-card.is-info .hd-ok'),
+   main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
+   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pair')?'pair':i.closest('.hd-cont')?'continue':i.closest('.hc-card')?'card':'elsewhere'),
    heads:all('.hd h2'),tabs:all('.hd-tab'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
    books:all('.hd-pair .hd-book b'),spaced};})()`);
  assert.ok(/^(早上好|下午好|晚上好)/.test(page.hello),'问候还在：'+page.hello);
@@ -80,16 +84,20 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  assert.equal(page.cont,'继续玩 '+lastTitle,'玩得更近但不在了的五部不挡住能继续的那部');
  assert.deepEqual([page.contTitle,page.contButton],[lastTitle,'继续玩'],'继续玩是作品名加库同款主按钮');
  assert.deepEqual(page.ground,['rgba(0, 0, 0, 0)','none'],'.hd 不画底色，右边滚动条槽不露缝，背景压暗只听设置');
- assert.equal(page.title,'うみねこのなく頃に');
+ assert.deepEqual(page.cards,['うみねこのなく頃に','ひぐらしのなく頃に','在库里的那部'],'推荐和热门合成一手牌，同一部不发两张');
+ assert.equal(page.title,'うみねこのなく頃に','第一张翻成信息卡');
  assert.equal(page.sub,'海猫鸣泣之时');
- assert.equal(page.line,'VNDB 8.87，1.4 万人评分，07th Expansion','评分和出处是一句话');
+ assert.match(page.by,/^07th Expansion · .*2015/,'出品方和日期');
+ assert.equal(page.syn,'六つの島で起きる連続殺人。','简介去掉「あらすじ」小标题');
+ assert.equal(page.score,'VNDB 8.87，1.4 万人评分','分数悬停是一句话');
  assert.deepEqual(page.buttons,['下载'],'不在库里的是实色的下载');
  assert.deepEqual(page.ok,['已适配'],'已适配只是一个小字');
- assert.deepEqual(page.main,[1.78],'精选推荐的大图是 16:9 横版');
+ assert.deepEqual(page.main,[1.78],'信息卡上的截图是 16:9 横版');
+ assert.deepEqual(page.backdrop,[true,'none','none'],'首屏背景是铺满的清楚截图，不模糊');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
- assert.ok(page.portrait.length>=10&&page.portrait.every(p=>p==='pair'||p==='continue'),'竖版图只在小说漫画两栏（和继续玩的小封面）：'+page.portrait);
- assert.deepEqual(page.heads,['精选推荐','因为你玩过 '+lastTitle,'按类型浏览','小说','漫画']);
+ assert.ok(page.portrait.length>=10&&page.portrait.every(p=>p==='pair'||p==='continue'||p==='card'),'竖版图只在牌面、小说漫画两栏（和继续玩的小封面）：'+page.portrait);
+ assert.deepEqual(page.heads,['因为你玩过 '+lastTitle,'按类型浏览','小说','漫画']);
  assert.deepEqual(page.tabs,['热门新作','新近发行','好评如潮']);
  assert.ok(!/能直接玩/.test(page.text),'没有「能直接玩」');
  assert.ok(!page.heads.includes('首页'),'没有和标签同名的标题');
@@ -101,20 +109,22 @@ test('首页：商店式分区、精选推荐横版大图、已适配是小字�
  /* 新作与热门：指着在库里的那部，右边换成它，按钮是开始游玩 */
  await evaluate(`document.querySelector('.hd-item[data-peek="v3"]').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`);
  assert.deepEqual(await evaluate(`[document.querySelector('.hd-peek-title').textContent,document.querySelector('.hd-peek .dh-primary').textContent]`),['在库里的那部','开始游玩']);
- /* 翻页 */
- await evaluate(`document.querySelector('.hd-arrow[data-car="1"]').click()`);
- assert.equal(await evaluate(`document.querySelector('.hd-title').textContent`),'ひぐらしのなく頃に');
- await evaluate(`document.querySelector('.hd-dot[data-dot="0"]').click()`);
+ /* 点另一张牌：上一张翻回去，这张翻成信息卡，背景换成它的截图；再点回第一张 */
+ await evaluate(`document.querySelector('.hc-card[data-hc="v3"]').click()`);
+ await until(`document.querySelectorAll('.hc-card.is-info').length===1&&document.querySelector('.hc-card.is-info')?.dataset.hc==='v3'`,'点另一张换成它');
+ assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
+ await evaluate(`document.querySelector('.hc-card[data-hc="v1"]').click()`);
+ await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v1'&&document.querySelectorAll('.hc-card.is-info').length===1`,'点回第一张');
 
  /* 下载：连点两下只开一个弹窗；按发行版分开；直链开始后按任务 id 显示进度 */
- await evaluate(`(()=>{const b=document.querySelector('.hd-panel [data-get]');b.click();b.click();})()`);
+ await evaluate(`(()=>{const b=document.querySelector('.hc-card.is-info [data-get]');b.click();b.click();})()`);
  await until(`/找到/.test(document.querySelector('.hd-pop-line')?.textContent||'')`,'下载源找完');
  await shot('sources');
  assert.equal(await evaluate(`document.querySelectorAll('.hd-pop').length`),1,'连点两下只开一个弹窗');
  const pop=await evaluate(`(()=>[...document.querySelectorAll('.hd-pop section')].map(s=>[s.querySelector('h3').textContent,[...s.querySelectorAll('.hd-src')].map(b=>[b.querySelector('span').textContent,b.querySelector('em').textContent])]))()`);
  assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','打开']]]],'按发行版分开，对不上名字的不列');
  await evaluate(`document.querySelector('.hd-pop .hd-src').click()`);
- await until(`!document.querySelector('.hd-pop')&&/下载中 50%/.test(document.querySelector('.hd-panel .hd-state')?.textContent||'')`,'按任务 id 认出这次下载（文件名和显示名不同）');
+ await until(`!document.querySelector('.hd-pop')&&/下载中 50%/.test(document.querySelector('.hc-card.is-info .hd-state')?.textContent||'')`,'按任务 id 认出这次下载（文件名和显示名不同）');
  assert.ok(requests.includes('aggregate_download'));
 
  await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='另一部';i.dispatchEvent(new Event('input'));})()`);
