@@ -25,6 +25,7 @@ import {libraryTheme as savedLibraryTheme,findLibraryTheme,themeButton,showTheme
 import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
 import {projectLibraryEntries,versionChoices} from './library-entry-groups.js';
 import {bookItem,itemState,stateItem} from './library-items.js';
+import {comicSeries} from './library-book-view.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
 import {searchTerms,matchesBookSearch} from './book-search.js';
 import {driftFilter} from './library-drift.js';
@@ -794,7 +795,8 @@ const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
- stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,
+ stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
+ kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
@@ -815,7 +817,7 @@ registerLibraryDetail({
   box.innerHTML=loading();
   const pending=item.type==='book'
    ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
-        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},
+        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
    : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{

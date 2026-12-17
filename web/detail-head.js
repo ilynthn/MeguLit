@@ -27,6 +27,8 @@ function libraryLandscape(head, api, kind, id, cover) {
   if (tabs && notes) tabs.after(notes);
   const facts = grid.querySelector('.dh-eyebrow');
   if (facts) grid.append(facts);
+  /* 小说、漫画在库里的头部（library-book-head.js）：左边是清晰的原封面，横幅里放读到的跨页，不放大封面当背景 */
+  if (head.classList.contains('dh-bookhead')) return () => {};
   let active = true;
   const paint = async (src, wide) => {
     if (!src) return;

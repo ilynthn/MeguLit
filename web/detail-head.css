@@ -466,6 +466,15 @@ html:not(#u):not(#v):not(#w) body .dh .dh-guide-text p { min-width: 0; margin: 0
 :root[data-theme="light"] .dh-sub { color: color-mix(in srgb, var(--g-t1, #2a1d1f) 72%, transparent); }
 :root[data-theme="light"] .dh-eyebrow { color: #93601c; }
 :root[data-theme="light"] .dh-tag-list > span { color: #8a5a1a; background: color-mix(in srgb, #fbf6f0 70%, transparent); }
+/* 浅色下主按钮（启动 / 继续阅读）：暗色那套 40%→14% 的红在浅底上几乎透明，奶白字看不清（2026-12-17）。
+   浅色把红加深到 94%→80%，字用白色，浅底上和白字的对比度仍够 4.5:1；还是同一个半透明渐变，游戏、小说、漫画详情共用 */
+:root[data-theme="light"] .dh-primary-group {
+  border-color: color-mix(in srgb, #b07a2a 60%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dh-red) 94%, transparent), color-mix(in srgb, var(--dh-red) 80%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 8px 20px color-mix(in srgb, var(--dh-red) 22%, transparent);
+}
+:root[data-theme="light"] .dh-primary { color: #fff; }
+:root[data-theme="light"] .dh-at::before { color: #fff; border-left-color: rgb(255 255 255 / .4); }
 
 /* Game, book and discovery details share the library typeface. Keep reading surfaces independent. */
 html:not(#u):not(#v):not(#w) body .main[data-kids~="dh"],

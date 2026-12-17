@@ -87,6 +87,53 @@ export function createPdfCover(api, id) {
   return pending;
 }
 
+/* 库里漫画的「读到的那一页」和详情页的页带：按页号渲染几页，交回 JPEG 地址和总页数。
+   结果按（书、页、高度）记住，库重画时不再渲染；失败交回 null，页面就不画这一块。 */
+const pageRenders = new Map();
+export function renderPdfPages(api, id, indices, height) {
+  const key = `${id}:${height}:${indices.join(',')}`;
+  if (pageRenders.has(key)) return pageRenders.get(key);
+  const pending = (async () => {
+    let active = true;
+    let loading;
+    const timer = setTimeout(() => { active = false; loading?.destroy().catch(() => {}); }, 20000);
+    try {
+      loading = await loadPdf(api, id, () => active);
+      if (!loading) return null;
+      loading.onPassword = () => loading.destroy().catch(() => {});
+      const doc = await loading.promise;
+      const pages = [];
+      for (const index of indices) {
+        if (!Number.isInteger(index) || index < 0 || index >= doc.numPages) { pages.push(''); continue; }
+        const page = await doc.getPage(index + 1);
+        if (!active) return null;
+        const size = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: height / size.height });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        try {
+          await page.render({ canvas, canvasContext: canvas.getContext('2d', { alpha: false }), viewport, background: '#fff' }).promise;
+          pages.push(canvas.toDataURL('image/jpeg', .84));
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
+      }
+      return active ? { pages, count: doc.numPages } : null;
+    } catch { return null; }
+    finally {
+      active = false;
+      clearTimeout(timer);
+      await loading?.destroy().catch(() => {});
+    }
+  })();
+  pageRenders.set(key, pending);
+  pending.then(result => { if (!result) pageRenders.delete(key); });
+  /* 只留最近的二十来组，翻过很多本也不一直占内存 */
+  while (pageRenders.size > 24) pageRenders.delete(pageRenders.keys().next().value);
+  return pending;
+}
+
 const labels = {
   zh: { back: '返回书籍', previous: '上一页', next: '下一页', page: '页码', smaller: '缩小', larger: '放大',
     fit: '适合页面', loading: '正在打开 PDF…', error: '无法打开 PDF', password: '输入 PDF 密码', unlock: '打开' },

@@ -228,7 +228,7 @@ function lazyCovers(root, scroller, coverOf, previous) {
 /* env: model, locale, esc, icon, duration, number, relativeTime, search, filter（libraryFilter）, filtered（搜索 + 筛选下的游戏）,
    searched（只按搜索词，筛选浮层的计数用它）, labels, enhance, selected（最近打开的作品 id）, onOpenGame, onOpenSeries, onAdd, onDownloads, onRender（画完，交出在线结果的位置）,
    stacks（书架叠成一摞的书，book-stacks.js）, libraryCollections（收藏夹表的快照，没取到是 null）, collectionCall(action, payload)（改收藏夹，完成后快照已刷新）, toast,
-   onChange（条件变了，重画；顺带刷新胶囊上的筛选数字）, noResults */
+   onChange（条件变了，重画；顺带刷新胶囊上的筛选数字）, noResults, api（服务调用）, kindView(kind)（当前主题给只筛这一类时的视图，没有是 null） */
 export function createManageView(env) {
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
@@ -454,15 +454,19 @@ export function createManageView(env) {
       const label = groupLabel(entry), items = entry.entries;
       return `<section class="lm-section" data-section="${esc(entry.key)}">${label ? `<h3 class="lm-section-head"><span>${esc(label)}</span><small>${items.length}</small></h3>` : ''}${prefs.layout === 'rows' ? `<div class="lm-rows">${items.map(row).join('')}</div>` : `<div class="lm-grid">${items.map(card).join('')}</div>`}</section>`;
     }).join('');
+    /* 只筛出小说或只筛出漫画（类型筛选或范围），没在搜索、没打开收藏夹、用封面网格时：右栏换成主题给这一类的视图（library-book-view.js），不画最近货架和排序分组 */
+    const picks = KINDS.includes(prefs.scope) ? [prefs.scope] : selectedKinds, bookKind = picks.length === 1 && (picks[0] === 'novel' || picks[0] === 'comic') ? picks[0] : '';
+    const kindItems = bookKind ? games.filter(one => one.isBook && one.kind === bookKind) : [];
+    const kindView = bookKind && kindItems.length && !searching && !opened && prefs.layout === 'grid' ? env.kindView?.(bookKind) || null : null;
     const showSide = prefs.sideHidden ? `<button type="button" class="lm-icon lm-flat lm-show-side" data-side-toggle aria-label="${esc(w.showSide)}" title="${esc(w.showSide)}">${svg(ICON.side, 18)}</button>` : '';
     const heading = opened ? openName : searching ? w.results : prefs.scope !== 'all' ? scopeName(prefs.scope) : selectedKinds.length ? typeLabel : w.allWorks;
-    const home = `${shelfHTML}<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
-      + `<span class="lm-tools"><label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
-      + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`
+    const home = `${kindView ? '' : shelfHTML}<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
+      + `<span class="lm-tools">${kindView ? '' : `<label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
+      + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`}`
       + `<span class="lm-seg mg-seg" role="radiogroup" aria-label="${esc(w.layout)}"><button type="button" role="radio" data-layout="grid" aria-checked="${prefs.layout === 'grid'}" aria-label="${esc(w.grid)}" title="${esc(w.grid)}">${svg(ICON.grid)}</button><button type="button" role="radio" data-layout="rows" aria-checked="${prefs.layout === 'rows'}" aria-label="${esc(w.rows)}" title="${esc(w.rows)}">${svg(ICON.rows)}</button></span>`
-      + `<label class="lm-size"${prefs.layout === 'rows' ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span>${svg(ICON.small, 14)}<input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}">${svg(ICON.large, 14)}</label></span></header>`
+      + `<label class="lm-size"${prefs.layout === 'rows' || kindView ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span>${svg(ICON.small, 14)}<input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}">${svg(ICON.large, 14)}</label></span></header>`
       + chipHTML + (searching ? `<h3 class="lm-section-head lm-local-head"><span>${esc(w.inLibrary)}</span><small>${count}</small></h3><div class="lm-local-list">` : '') + (prefs.layout === 'rows' && entries.length ? head : '')
-      + (entries.length ? body : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
+      + (kindView ? `<div class="lbv-host">${kindView.html(kindItems, { esc, locale, stacks })}</div>` : entries.length ? body : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
       + (searching ? '</div>' : '')
       /* 在线结果（SearchGal、下载站、书源，library-online.js 并发搜）放在本地结果后面那一格 */
       + '<div class="lm-online"></div>';
@@ -511,6 +515,8 @@ export function createManageView(env) {
     env.enhance(host);
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
+    const kindHost = kindView && mainEl?.querySelector('.lbv-host');
+    if (kindHost) stop.push(kindView.mount(kindHost, { api: env.api, esc }));
     // A deep link may target a game outside a saved filter or inside a collapsed group.
     // Keep the user's filters intact and pin only the selected entry until detail closes.
     if (showingDetail && sideEl && current.type === 'game' && !sideEl.querySelector('.lm-items:not([hidden]) .lm-item.is-current')) {

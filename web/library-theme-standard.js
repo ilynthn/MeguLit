@@ -2,6 +2,8 @@
 /* 库主题「标准」：游戏和书在同一个库里，左栏列表，右栏最近货架和封面网格，点开是作品详情。
    画面在 library-manage.js（样式 library-manage.css），这里只是它在主题注册表里的那一条。 */
 
+import { novelView, comicView } from './library-book-view.js';
+
 /* 缩略图照这个主题的真实布局画：左栏列表（选中的一行是金色），右上「最近」第一张横向大卡，下面封面网格。颜色由 library-themes.css 的 .lt-* 给 */
 const thumbnail = `<svg class="lib-theme-thumb" viewBox="0 0 136 80" aria-hidden="true">
 <rect class="lt-bg" width="136" height="80" rx="6"/>
@@ -32,5 +34,7 @@ export default {
   /* 游戏和书合成一个库（顶栏的书架入口收起来） */
   merged: true,
   view: () => 'manage',
+  /* 只筛出小说或只筛出漫画时右栏换成按类型的视图（小说「翻开的书」、漫画「系列大格」） */
+  kindViews: { novel: novelView, comic: comicView },
   thumbnail
 };
