@@ -12,6 +12,7 @@ const { api: endpoint, routedFetch, searchOptions } = require('./bangumi-network
 const classification = require('./classification.cjs');
 const aozoraEditions = require('./aozora-editions.cjs');
 const { simplify } = require('./forms.cjs');
+const { hans } = require('../chinese-script.cjs');
 
 const coverLimit = 600 * 1024;
 const text = (value, max = 250) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -29,6 +30,14 @@ function coverUrl(raw) {
   } catch { return ''; }
 }
 
+/* Bangumi 简介末尾常挂一段编者注（十二国記：「文庫未収録：漂舶」），不是故事简介：空行之后、以短标签加冒号开头的短段落去掉 */
+const NOTE = /^[^\n：:。！？]{1,12}[：:][\s\S]{0,60}$/;
+function summaryOf(value) {
+  const parts = text(value, 6500).split(/(\n\s*\n)/);
+  while (parts.length > 1 && NOTE.test(parts.at(-1).trim())) parts.splice(-2);
+  return parts.join('').trim();
+}
+
 function normalizeSubject(raw) {
   if (!raw || raw.type !== 1 || raw.nsfw || !asId(raw.id)) return null;
   const rating = Number(raw.rating?.score);
@@ -44,13 +53,20 @@ function normalizeSubject(raw) {
     aliases: (Array.isArray(aliases) ? aliases.map(item => text(item?.v)) : [text(aliases)]).filter(Boolean).slice(0, 12),
     author: fact(['作者', '原作', '著者']), illustrator: fact(['插图', '插画', 'イラスト', '挿絵']),
     publisher: fact(['出版社', '出版', '発行所', 'レーベル']), isbn: isbnOf(fact(['ISBN', 'ISBN-13', 'ISBN13'])),
-    summary: text(raw.summary, 6500), platform: text(raw.platform, 45),
+    summary: summaryOf(raw.summary), platform: text(raw.platform, 45),
     artist: fact(['作画', '漫画', '作画・漫画']), label: fact(['レーベル', '文库', '文庫', '书系']), serial: fact(['连载杂志', '連載誌', '掲載誌']),
     volumes: fact(['册数', '卷数', '巻数']), ended: text(fact(['结束', '完结']), 25),
     tags: (Array.isArray(raw.tags) ? raw.tags : []).filter(tag => tag?.count >= 3).map(tag => text(tag.name, 30)).filter(Boolean).slice(0, 16),
     coverUrl: coverUrl(raw.images?.common) || coverUrl(raw.images?.medium) || coverUrl(raw.images?.large),
     score: votes && rating > 0 && rating <= 10 ? rating : null, votes
   };
+}
+
+/* 服务里拿 Bangumi 条目都走这里：中文简介和中文名转成简体（services/chinese-script.cjs） */
+async function subjectFrom(raw) {
+  const subject = normalizeSubject(raw);
+  if (subject) [subject.summary, subject.alternate] = await Promise.all([hans(subject.summary), hans(subject.alternate)]);
+  return subject;
 }
 
 function network(runtime) {
@@ -108,7 +124,7 @@ async function workNdc(source, book, textual) {
 
 function getSubject(source, id, refresh = false) {
   const fetchSubject = async () => {
-    const result = normalizeSubject(await source.request(endpoint + '/subjects/' + id, {}, 'json'));
+    const result = await subjectFrom(await source.request(endpoint + '/subjects/' + id, {}, 'json'));
     if (!result || result.subjectId !== id) throw Error('NOVEL_ONLINE_NOT_BOOK');
     return result;
   };
@@ -130,7 +146,7 @@ async function searchBangumi(source, query, byTitle = false) {
   if (exact) return [await getSubject(source, exact)];
   return source.cached('novel:search:' + query, 5 * 60_000, async () => {
     const response = await source.request(...searchOptions(query), 'json');
-    return (Array.isArray(response.data) ? response.data : []).map(normalizeSubject).filter(Boolean);
+    return (await Promise.all((Array.isArray(response.data) ? response.data : []).map(subjectFrom))).filter(Boolean);
   });
 }
 
@@ -782,4 +798,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, workCoverUrl, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, worldScore, retryBangumi, schedule, resume, classify, classifying };
+module.exports = { normalizeSubject, subjectFrom, workCoverUrl, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, worldScore, retryBangumi, schedule, resume, classify, classifying };

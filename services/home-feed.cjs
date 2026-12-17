@@ -156,18 +156,32 @@ async function synopsis(root,vndb,{title='',latin='',locale='zh',synopses}={}){
  return await synopses.get({mediaId:'home:'+vndb,titles:[title,latin].filter(Boolean),vndbId:vndb,lang:locale,sources:require('./info-source.cjs').forRoot(root,locale)});
 }
 /* 小说和漫画分区（2026-12-17 店主）的牌和列表要作者、简介、标签：Bangumi 条目，和小说的在线信息走同一条路
-   （novel/bangumi-network.cjs：先直连，不通走中转的 /api/novel/bangumi/subjects）。成人条目 normalizeSubject 就不要；结果在内存里留半小时 */
+   （novel/bangumi-network.cjs：先直连，不通走中转的 /api/novel/bangumi/subjects；novel/online.cjs 的 subjectFrom 整理并转简体）。
+   成人条目 normalizeSubject 就不要；结果在内存里留半小时。
+   有的条目 Bangumi 上只有日文简介（SLAM DUNK 完全版），其余条目都是中文：这时用 Bangumi 标成「不同版本」的同一部作品的中文简介，
+   都没有中文的才留日文 */
+const KANA=/[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const subjects=new Map();
 async function subject(root,id,{fetch:fetcher=fetch}={}){
  const n=String(id||'').replace(/^bgm:?/,'');if(!/^[1-9]\d{0,9}$/.test(n))throw Error('BAD_SUBJECT');
  const hit=subjects.get(n);if(hit&&Date.now()-hit.at<30*6e4)return hit.value;
  if(!online(root))throw Error('OFFLINE');
- const {routedFetch}=require('./novel/bangumi-network.cjs'),{normalizeSubject}=require('./novel/online.cjs');
- const r=await routedFetch(root,fetcher,'https://api.bgm.tv/v0/subjects/'+n);if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
- const s=normalizeSubject(await r.json());if(!s)throw Error('NOT_A_BOOK');
+ const {routedFetch}=require('./novel/bangumi-network.cjs'),{subjectFrom}=require('./novel/online.cjs');
+ const get=async url=>{const r=await routedFetch(root,fetcher,url);if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
+ const s=await subjectFrom(await get(BGM+'/'+n));if(!s)throw Error('NOT_A_BOOK');
+ /* 找不同版本时连不上就不记这次的日文简介，下次打开再找 */
+ let lasting=true;
+ if(KANA.test(s.summary))s.summary=await chineseEdition(get,n).catch(()=>{lasting=false;return '';})||s.summary;
  const value={id:n,title:s.title,zh:s.alternate,author:s.author,artist:s.artist,publisher:s.publisher,isbn:s.isbn,year:Number(s.date.slice(0,4))||0,
   summary:s.summary.slice(0,1200),tags:s.tags,cover:s.coverUrl,score:s.score||0,votes:s.votes,comic:s.platform==='漫画'||!!s.artist};
- subjects.delete(n);subjects.set(n,{at:Date.now(),value});while(subjects.size>200)subjects.delete(subjects.keys().next().value);
+ subjects.delete(n);if(lasting)subjects.set(n,{at:Date.now(),value});while(subjects.size>200)subjects.delete(subjects.keys().next().value);
  return value;
+}
+async function chineseEdition(get,n){
+ const {subjectFrom}=require('./novel/online.cjs');
+ for(const r of (await get(BGM+'/'+n+'/subjects')).filter(r=>r?.type===1&&r.relation==='不同版本').slice(0,3)){
+  const s=await subjectFrom(await get(BGM+'/'+Number(r.id)));if(s?.summary&&!KANA.test(s.summary))return s.summary;
+ }
+ return '';
 }
 module.exports={feed,image,synopsis,subject,work,spotlight,cacheFile,imageDir};

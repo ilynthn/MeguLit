@@ -9,8 +9,8 @@ const userAgent = 'ilynthn/MeguLit (https://github.com/ilynthn/MeguLit)';
 
 function backupPath(url, init, relaySearch) {
   if (url.origin === 'https://api.bgm.tv') {
-    const subject = /^\/v0\/subjects\/([1-9]\d{0,9})$/.exec(url.pathname);
-    if (subject) return `${relay}/subjects/${subject[1]}`;
+    const subject = /^\/v0\/subjects\/([1-9]\d{0,9})(\/subjects)?$/.exec(url.pathname);
+    if (subject) return `${relay}/subjects/${subject[1]}${subject[2] || ''}`;
     if (relaySearch && url.pathname === '/v0/search/subjects') {
       const { keyword, sort } = JSON.parse(init.body);
       const params = new URLSearchParams({ q: keyword, sort, limit: url.searchParams.get('limit') || '12',
