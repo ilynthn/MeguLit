@@ -15,11 +15,11 @@
  --dh-red:var(--t-red,#a8232f);--dh-line:color-mix(in srgb,var(--hd-ink) 18%,transparent);--dh-glass:color-mix(in srgb,var(--hd-ink) 8%,transparent);
  position:relative;min-height:100%;width:auto!important;max-width:none!important;margin:0!important;padding:0;font-family:var(--nav-sans);color:var(--hd-ink)}
 .hd button{font:inherit;color:inherit}
-/* grimoire-controls.css 给 body 下每个元素 font-family:var(--g-zh)!important（衬线）；首页整页用导航的无衬线，
-   衬线只留给问候和大号的日文作品名（日文原文） */
+/* grimoire-controls.css 给 body 下每个元素 font-family:var(--g-zh)!important（衬线）；首页整页用导航的无衬线（2026-12-17 店主：不要到处都宋体），
+   标题、简介、区块标题都是无衬线，靠字重和字号分层级；衬线只留给「今天的一句」那句日文引文。日文（lang="ja"）用日文字形优先的那套（titlebar-rows.css） */
 .hd{--g-zh:var(--nav-sans)}
 html .hd.hd [lang]{--g-zh:var(--nav-sans)}
-html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-serif),serif}
+html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-serif),serif}
 .hd [hidden]{display:none!important}
 .hd h1,.hd h2,.hd h3,.hd p{margin:0}
 .hd-in{width:min(1200px,calc(100% - 96px));margin-inline:auto}
@@ -47,7 +47,7 @@ html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mi
 .hd-sec:first-of-type,.hd-offline+.hd-sec{margin-top:16px}
 .hd-offline{padding:16px 20px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)}
 .hd-head{display:flex;align-items:center;gap:16px;min-height:40px;margin-bottom:12px}
-.hd-h{font-size:22px;line-height:28px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd-h{font-size:22px;line-height:28px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-all{margin-left:auto;height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--dh-line);background:var(--dh-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)!important;cursor:pointer;transition:color .16s ease,border-color .16s ease}
 .hd-all:hover{color:var(--hd-ink)!important;border-color:color-mix(in srgb,var(--hd-gold) 45%,transparent)}
 .hd-link{padding:0;border:0;background:none;font-size:14px;line-height:20px;color:var(--hd-ink-3)!important;cursor:pointer;transition:color .16s ease}
@@ -102,7 +102,7 @@ html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mi
 .hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}
 .hc-thumb[aria-current="true"]{outline:2px solid var(--hd-gold);outline-offset:-2px}
 .hc-text{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 24px}
-.hc-title{font-size:30px;line-height:36px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hc-title{font-size:30px;line-height:36px;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .hc-sub{margin-top:4px!important;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-by{margin-top:4px!important;font-size:12px;line-height:16px;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-by:empty{display:none}
@@ -197,7 +197,7 @@ html .hd.hd :is(.hc-title,.hd-spot-title,.hd-q-ja){--g-zh:"Noto Serif JP","Yu Mi
  background:linear-gradient(90deg,var(--hd-plate) 24%,color-mix(in srgb,var(--hd-plate) 72%,transparent) 44%,transparent 66%)}
 .hd-spot::after{content:"";position:absolute;inset:8px;z-index:1;border:1px solid color-mix(in srgb,var(--hd-gold) 24%,transparent);border-radius:8px;pointer-events:none}
 .hd-spot-text{position:relative;z-index:2;display:flex;flex-direction:column;width:44%;height:100%;padding:32px 24px 32px 32px}
-.hd-spot-title{font-size:30px;line-height:36px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hd-spot-title{font-size:30px;line-height:36px;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .hd-spot-syn{margin-top:16px!important;font-size:17px;line-height:28px;color:color-mix(in srgb,var(--hd-ink) 86%,transparent);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .hd-spot-syn:empty{display:none}
 .hd-spot .hd-line{margin-top:16px!important;color:var(--hd-ink-2)}
