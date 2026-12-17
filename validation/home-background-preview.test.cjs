@@ -47,7 +47,7 @@ test('主页背景: the preview is the home page itself, from the same styleshee
    tabs:JSON.stringify([...d.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent))===JSON.stringify([...document.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent)),
    search:d.querySelector('[data-hd-search]')?.placeholder||'',drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
    inert:document.querySelector('[data-hb-preview] iframe').inert};})()`);
- assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,search:'搜游戏、小说、漫画',drawn:0,inert:true});
+ assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,search:'搜游戏',drawn:0,inert:true});
  assert.ok(seen.count>20,'the frame has index.html\'s stylesheets');
  /* 明暗模式 reaches the preview (its colour scheme too), and the preview sleeps like a hidden window when nobody sees it */
  const life=await browser.evaluate(`(async()=>{const d=__frame(),p=document.querySelector('[data-hb-preview]'),frame=()=>({hidden:d.hidden,ui:d.documentElement.dataset.ui});

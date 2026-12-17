@@ -155,4 +155,19 @@ async function synopsis(root,vndb,{title='',latin='',locale='zh',synopses}={}){
  synopses??=new Synopses({config:path.join(root,'data','config')});
  return await synopses.get({mediaId:'home:'+vndb,titles:[title,latin].filter(Boolean),vndbId:vndb,lang:locale,sources:require('./info-source.cjs').forRoot(root,locale)});
 }
-module.exports={feed,image,synopsis,work,spotlight,cacheFile,imageDir};
+/* 小说和漫画分区（2026-12-17 店主）的牌和列表要作者、简介、标签：Bangumi 条目，和小说的在线信息走同一条路
+   （novel/bangumi-network.cjs：先直连，不通走中转的 /api/novel/bangumi/subjects）。成人条目 normalizeSubject 就不要；结果在内存里留半小时 */
+const subjects=new Map();
+async function subject(root,id,{fetch:fetcher=fetch}={}){
+ const n=String(id||'').replace(/^bgm:?/,'');if(!/^[1-9]\d{0,9}$/.test(n))throw Error('BAD_SUBJECT');
+ const hit=subjects.get(n);if(hit&&Date.now()-hit.at<30*6e4)return hit.value;
+ if(!online(root))throw Error('OFFLINE');
+ const {routedFetch}=require('./novel/bangumi-network.cjs'),{normalizeSubject}=require('./novel/online.cjs');
+ const r=await routedFetch(root,fetcher,'https://api.bgm.tv/v0/subjects/'+n);if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
+ const s=normalizeSubject(await r.json());if(!s)throw Error('NOT_A_BOOK');
+ const value={id:n,title:s.title,zh:s.alternate,author:s.author,artist:s.artist,publisher:s.publisher,isbn:s.isbn,year:Number(s.date.slice(0,4))||0,
+  summary:s.summary.slice(0,1200),tags:s.tags,cover:s.coverUrl,score:s.score||0,votes:s.votes,comic:s.platform==='漫画'||!!s.artist};
+ subjects.delete(n);subjects.set(n,{at:Date.now(),value});while(subjects.size>200)subjects.delete(subjects.keys().next().value);
+ return value;
+}
+module.exports={feed,image,synopsis,subject,work,spotlight,cacheFile,imageDir};

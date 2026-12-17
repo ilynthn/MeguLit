@@ -110,3 +110,18 @@ test('an explicitly chosen custom book source reports its provider, like the aut
   }
   assert.match((await call('novel_wish_add', { provider: 'book-site', id: 'abc', title: '本' })).bookId, /^novel-[a-f\d]{16}$/);
 });
+
+/* 首页小说、漫画分区的「加入库」按钮：哪些书目已经作为待读书在书架上（挂上文件后也认得出） */
+test('novel_wish_find tells which catalog entries are already on the shelf, also after a file was attached', async t => {
+  const { call, root, db } = fixture(t, { searchable: false });
+  const library = require('../services/novel/library.cjs');
+  const bookId = library.addWish(db, root, { provider: 'bangumi', id: '777', title: '本好きの下剋上' });
+  assert.deepEqual(await call('novel_wish_find', { provider: 'bangumi', ids: ['777', '778'] }), { 777: bookId });
+  const file = path.join(root, 'honzuki.txt');
+  fs.writeFileSync(file, '第一章\n\n本が読みたい。\n');
+  await call('novel_import', { paths: [file], attach: bookId });
+  assert.deepEqual(await call('novel_wish_find', { provider: 'bangumi', ids: ['777'] }), { 777: bookId }, '挂上文件后还认得');
+  assert.deepEqual(await call('novel_wish_find', { provider: 'openlibrary', ids: ['777'] }), {}, '别的书目来源不算');
+  const bridge = fs.readFileSync(path.join(__dirname, '..', 'services', 'bridge.cjs'), 'utf8');
+  assert.ok(bridge.includes("case 'novel_wish_find'"));
+});

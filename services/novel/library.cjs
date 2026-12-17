@@ -374,6 +374,19 @@ function addRemote(db, work) {
    「发现」里只有书目、现有书源都找不到正文的书：先作为待读书进书架（书名、作者、简介、封面），没有章节。
    之后导入已下载的文件（importFiles 的 attach）就接在同一个书号上，分类和书架位置都不变。 */
 const WISH = 'wish';
+/* 这些书目里哪些已经作为待读书在书架上（首页小说、漫画分区的「加入库」按钮按它显示「在库里」）。
+   挂上文件后 remote_id 清空，按书号再认一次；只读，不碰别的 */
+function wishFind(db, provider, ids) {
+  const found = {};
+  for (const raw of (Array.isArray(ids) ? ids : []).slice(0, 200)) {
+    const id = String(raw || ''), remoteId = String(provider || '') + ':' + id;
+    if (!id || !provider) continue;
+    const bookId = remoteBook(db, WISH, remoteId) || db.prepare("SELECT id FROM novels WHERE id=? AND status='active'").get(remoteBookId(WISH, remoteId))?.id || '';
+    if (bookId) found[id] = bookId;
+  }
+  return found;
+}
+
 function addWish(db, root, entry) {
   const remoteId = String(entry.provider || '') + ':' + String(entry.id || '');
   const existing = remoteBook(db, WISH, remoteId);
@@ -1169,7 +1182,7 @@ function removeExcerpt(db, id, excerptId) {
 }
 module.exports = {
   editionRecords, editionsFor, editionGroups, searchEditionRecords, historyCover, pairingCandidates, setEditionPair, linkLanguages, editionLookupTitles,
-  importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, progressExcerpt, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
+  importFiles, addRemote, addWish, wishFind, syncRemote, remoteBook, shelf, detail, preview, chapter, progressExcerpt, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, sourceFileForRow, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };

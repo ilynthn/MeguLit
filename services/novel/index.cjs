@@ -259,6 +259,8 @@ async function invoke(request, ctx) {
     /* 发现里只有书目的书：到现有书源找正文，找不到就作为待读书进书架（services/novel/discover-import.cjs） */
     case 'novel_text_find':
       return require('./discover-import.cjs').findText(request, ctx);
+    case 'novel_wish_find':
+      return library.wishFind(db, String(request.provider || ''), request.ids);
     case 'novel_wish_add':
       return require('./discover-import.cjs').addWish(request, ctx);
     case 'novel_web_pair':

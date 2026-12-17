@@ -5,7 +5,7 @@
    成人作品不给（成人类标签评分 ≥ 1；查询只要出过全年龄版的）；截图只要色情和暴力都是 0 的横版；推荐位要四张以上合格截图；
    在 The Seed 里的标上已适配；联网功能关着时不联网；图片只取 VNDB 和 Bangumi 的图床；首页牌上的简介交给库的简介（按信息源顺序和界面语言）。 */
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
-const {feed,image,synopsis}=require('../services/home-feed.cjs');
+const {feed,image,synopsis,subject}=require('../services/home-feed.cjs');
 const {seedList}=require('../services/seed-catalog.cjs');
 const {pathToFileURL}=require('node:url');
 const relayHome=()=>import(pathToFileURL(path.join(__dirname,'..','relay','src','home-feed.js')).href);
@@ -123,4 +123,23 @@ test('首页简介：交给库的简介，带上作品号、标题、界面语�
  process.env.MEGULIT_RELAY_BASE='off';
  assert.equal(await synopsis(root,'v17',{synopses}),null,'联网关着不问');
  assert.equal(asked.length,1);
+});
+
+test('首页小说和漫画分区：Bangumi 条目给作者、简介、标签和封面；成人条目、作品号不对和联网关着时不给',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ const asked=[],raw=(id,extra)=>({id,type:1,name:'小説 '+id,name_cn:'小说 '+id,date:'2013-04-10',summary:'物語 '+id,platform:'小说',nsfw:false,
+  infobox:[{key:'作者',value:'作者 '+id},{key:'出版社',value:'電撃文庫'}],tags:[{name:'轻小说',count:50},{name:'恋爱',count:20},{name:'少',count:1}],
+  images:{common:`https://lain.bgm.tv/pic/cover/c/${id}.jpg`},rating:{score:8.4,total:900},...extra});
+ const fetcher=async url=>{asked.push(String(url));const id=Number(String(url).split('/').pop());return new Response(JSON.stringify(raw(id,id===902?{nsfw:true}:{})),{status:200,headers:{'content-type':'application/json'}});};
+ assert.deepEqual(await subject(root,'bgm901',{fetch:fetcher}),{id:'901',title:'小説 901',zh:'小说 901',author:'作者 901',artist:'',publisher:'電撃文庫',isbn:'',year:2013,
+  summary:'物語 901',tags:['轻小说','恋爱'],cover:'https://lain.bgm.tv/pic/cover/c/901.jpg',score:8.4,votes:900,comic:false});
+ assert.deepEqual(asked,['https://api.bgm.tv/v0/subjects/901']);
+ await subject(root,'901',{fetch:fetcher});assert.equal(asked.length,1,'问过的半小时内不再问');
+ await assert.rejects(subject(root,'bgm902',{fetch:fetcher}),/NOT_A_BOOK/,'成人条目不给');
+ await assert.rejects(subject(root,'bgm0',{fetch:fetcher}),/BAD_SUBJECT/);
+ process.env.MEGULIT_RELAY_BASE='off';
+ await assert.rejects(subject(root,'bgm903',{fetch:fetcher}),/OFFLINE/,'联网关着不问');
+ assert.equal(asked.length,2);
 });
