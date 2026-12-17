@@ -636,3 +636,46 @@ test('包子漫画不接受断号图片、跨作品图片或冒充图床的域�
   await assert.rejects(images(), /NOVEL_PARSE_FAILED/);
   assert.deepEqual(f.requests, []);
 });
+
+test('英文、韩文公开书源：维基文库按书名搜整站，Standard Ebooks 只读公开检索页并用下载页给的令牌取 EPUB', async t => {
+  const { Readable } = require('node:stream');
+  const { checkText } = require('../services/novel/source/preset-quality.cjs');
+  const searches = [];
+  const f = fixture(t, url => {
+    if (url.hostname.endsWith('.wikisource.org')) {
+      searches.push(url.hostname + ' ' + url.searchParams.get('srsearch'));
+      return { query: { search: [{ title: 'Rashōmon', pageid: 5 }] } };
+    }
+    if (url.hostname !== 'standardebooks.org') throw Error('offline');
+    if (url.pathname === '/ebooks') return '<ol><li typeof="schema:Book" about="/ebooks/bram-stoker/dracula"><p><a href="/ebooks/bram-stoker/dracula">' +
+      '<span property="schema:name">Dracula</span></a></p><p class="author"><a><span property="schema:name">Bram Stoker</span></a></p></li></ol>' +
+      '<a href="/ebooks?page=2" rel="next">Next</a>';
+    return '<meta http-equiv="refresh" content="0; url=/ebooks/bram-stoker/dracula/downloads/bram-stoker_dracula.epub?download-token=17.ab12" />';
+  });
+  const sites = (await f.status()).sites.map(site => site.key);
+  for (const key of ['gutenberg-en', 'gutenberg-ko', 'wikisource-en', 'wikisource-ko', 'wikisource-zh', 'standardebooks-en']) assert.ok(sites.includes(key), key);
+  await f.call('accept');
+  await f.browse('wikisource-en', 'Rashomon');
+  await f.browse('wikisource-ko', '운수 좋은 날');
+  await f.browse('wikisource-zh', '羅生門');
+  await f.browse('wikisource-zh');
+  assert.deepEqual(searches, ['en.wikisource.org intitle:Rashomon', 'ko.wikisource.org intitle:운수 좋은 날', 'zh.wikisource.org intitle:羅生門',
+    'zh.wikisource.org incategory:原文是日語的作品'], '读者输入书名时搜整站，只浏览时才按原作语言分类');
+  const found = await f.browse('standardebooks-en', 'dracula');
+  assert.deepEqual(found.items.map(item => [item.title, item.author, item.language, item.format]), [['Dracula', 'Bram Stoker', 'en', 'epub']]);
+  assert.equal(found.more, true);
+  const asked = [];
+  f.ctx.web.requestStream = async url => {
+    asked.push(url.href);
+    return Object.assign(Readable.from([Buffer.from('PK\x03\x04abc')]), { statusCode: 200, headers: { 'content-length': '7' } });
+  };
+  const { epub } = require('../services/novel/source/book-archives.cjs');
+  const get = async url => f.ctx.web.fetcher.get(url, {}).then(({ body }) => body);
+  const site = { id: 'standardebooks', api: 'https://standardebooks.org/' };
+  await epub(site, { id: 'bram-stoker/dracula' }, get, f.ctx, () => {});
+  assert.deepEqual([...new Set(asked)], ['https://standardebooks.org/ebooks/bram-stoker/dracula/downloads/bram-stoker_dracula.epub?download-token=17.ab12']);
+  await assert.rejects(epub(site, { id: 'bram-stoker/other' }, get, f.ctx, () => {}), /NOVEL_EMPTY/, '令牌地址必须指向同一本书');
+  checkText([{ paragraphs: ['It was the best of times, it was the worst of times.'.repeat(20)] }], 'en');
+  checkText([{ paragraphs: ['새침하게 흐린 품이 눈이 올 듯하더니 비가 내린다.'.repeat(20)] }], 'ko');
+  assert.throws(() => checkText([{ paragraphs: ['美しい星が見える。'.repeat(80)] }], 'en'), /NOVEL_TEXT_QUALITY/);
+});

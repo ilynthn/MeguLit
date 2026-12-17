@@ -3,7 +3,8 @@
 /* 按语言下载和阅读时切换语言对（web/novel-language-download.js、novel-search.js、novel-reader.js），
    在无头 Edge 里用真实模块和一个假的 api 跑：
    1. 书架搜索里点「按语言下载」：先选语言，再选要不要双语，要就再选一种；然后每种语言列出全部下载源，
-      默认一个都不选，书源没写语言的也列出来并写明；下载的两个任务带同一个配对组，配好后能直接开始读
+      默认一个都不选，书源没写语言的也列出来并写明；第一次用公开书源先给说明，同意后才按语言查对应的站点；
+      下载的两个任务带同一个配对组，配好后能直接开始读
    2. 阅读器：同组有中日英三版时，菜单里列出全部语言对；选中日、中英时对照换成对应语言，
       换「对照在前」后对照排到原文前面，选日中时换成日文那一版打开
    MEGULIT_PLAYWRIGHT 指向 playwright-core；本机没有时跳过（CI 上必跑，见 helpers/playwright.cjs）。 */
@@ -74,6 +75,10 @@ const RESULTS = {
     item('book-site', 'u1', '銀河鉄道の夜（校訂版）', '', 'epub', { name: 'books.example.org' }),
   ] },
 };
+const PUBLIC_SITES = [{ key: 'gutenberg-ja', name: 'Project Gutenberg', language: 'ja', kind: 'novel' },
+  { key: 'standardebooks-en', name: 'Standard Ebooks', language: 'en', kind: 'novel' }, { key: 'mangadex-ja', name: 'MangaDex', language: 'ja', kind: 'comic' }];
+const GUTENBERG = { title: TITLE, author: '宮沢賢治', source: 'Project Gutenberg', language: 'ja', sourceId: 'gutenberg', format: 'epub',
+  task: { kind: 'preset', id: 'ticket-ginga' } };
 const SOURCES = [{ id: 'local', group: 'local' }, { id: 'aozora', group: 'online', name: '青空文庫' }, { id: 'book-site', group: 'custom', name: 'books.example.org' }];
 
 let browser, page;
@@ -93,9 +98,13 @@ test.beforeEach(async () => {
 test.afterEach(async () => { await page?.close(); });
 
 test('按语言下载：选语言、选双语、每种语言列出全部下载源，下完配成一组能开始读', async () => {
-  await page.evaluate(({ results, sources }) => {
+  await page.evaluate(({ results, sources, sites, gutenberg }) => {
     window.tasks = [];
+    let accepted = false;
     Object.assign(window.handlers, {
+      novel_presets: request => request.operation === 'status' ? { accepted, sites }
+        : request.operation === 'accept' ? { accepted: accepted = true }
+        : { items: request.site === 'gutenberg-ja' ? [gutenberg] : [] },
       novel_search_sources: () => ({ sources }),
       novel_search_all: request => results[request.source] || { items: [] },
       novel_downloads: request => {
@@ -110,7 +119,7 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
     });
     window.mountSearch();
     window.search.run('银河铁道之夜');
-  }, { results: RESULTS, sources: SOURCES });
+  }, { results: RESULTS, sources: SOURCES, sites: PUBLIC_SITES, gutenberg: GUTENBERG });
   await page.waitForSelector('[data-nv-us-lang]');
   await page.click('[data-nv-us-lang]');
 
@@ -128,15 +137,25 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
   await page.click('label:has([name=nv-ld-second][value=zh])');
   await page.click('[data-import-action="next"]');
 
+  /* 公开书源：同意前不向那些站点发书名，只列这次要的语言和种类用得上的站 */
+  await page.waitForSelector('dialog[data-nv-language-download="public"]');
+  assert.deepEqual(await page.$$eval('.nv-ld-sites span', nodes => nodes.map(node => node.textContent)), ['Project Gutenberg']);
+  const browsed = async () => (await page.evaluate(() => window.calls)).filter(([action, request]) => action === 'novel_presets' && request.operation === 'browse')
+    .map(([, request]) => request.site);
+  assert.deepEqual(await browsed(), []);
+  await page.click('[data-import-action="accept"]');
+
   /* 第二步：每种语言列出全部下载源，读者自己挑 */
   await page.waitForSelector('dialog[data-nv-language-download="sources"] [data-nv-ld-lang="zh"]');
   const lists = await page.$$eval('[data-nv-ld-lang]', sets => sets.map(set => [set.querySelector('legend').textContent,
     [...set.querySelectorAll('.nv-import-option')].map(option => [option.querySelector('.nv-ld-option-work').innerText.replace(/\s+/g, ' '),
       [...option.querySelector('.nv-ld-option-from').children].map(node => node.textContent)])]));
   assert.deepEqual(lists, [
-    ['日文', [['銀河鉄道の夜 宮沢賢治', ['青空文庫', 'TXT', '新字新仮名']], ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
+    ['日文', [['銀河鉄道の夜 宮沢賢治', ['青空文庫', 'TXT', '新字新仮名']], ['銀河鉄道の夜 宮沢賢治', ['Project Gutenberg', 'EPUB']],
+      ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
     ['中文', [['银河铁道之夜 宮沢賢治', ['books.example.org', 'EPUB']], ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
   ], '英文版不在这次要的语言里；没写语言的两边都列；同名的靠来源、格式、表记分开');
+  assert.deepEqual([...new Set(await browsed())], ['gutenberg-ja'], '公开书源只查日文、中文的小说站');
   assert.equal(await page.$$eval('dialog input[type=radio]:checked', inputs => inputs.length), 0, '不替读者选');
   assert.equal(await page.$eval('[data-import-action="download"]', button => button.disabled), true);
   await page.click('[data-nv-ld-lang="ja"] .nv-import-option:first-child');

@@ -113,9 +113,9 @@ async function gutenberg(site, get, ctx, query, page, anchor) {
       const csv = await promisify(gunzip)(data, { maxOutputLength: 48 * 1024 ** 2 });
       const all = [];
       for (const line of csv.toString().split(/\r?\n/)) {
-        if (!/^\d+,Text,/.test(line) || !/,(ja|zh),/.test(line)) continue;
+        if (!/^\d+,Text,/.test(line) || !/,(ja|zh|en|ko),/.test(line)) continue;
         const [id, , , title, language, author] = fields(line);
-        if (title && ['ja', 'zh'].includes(language)) all.push({ id, title, author, language,
+        if (title && ['ja', 'zh', 'en', 'ko'].includes(language)) all.push({ id, title, author, language,
           file: site.api + id + '/pg' + id + '.epub' });
       }
       return all;
@@ -124,6 +124,18 @@ async function gutenberg(site, get, ctx, query, page, anchor) {
   }
   const rows = await indexes.get(fetcher).rows;
   return filter(rows.filter(row => row.language === site.language), query, page, anchor);
+}
+
+// 完整 OPDS 目录只对赞助者开放，这里只读公开检索页。
+async function standardebooks(site, get, query, page, anchor) {
+  const html = await get(site.api + 'ebooks?' + new URLSearchParams({ query, page: page + 1, 'per-page': PAGE }), 'text');
+  const items = [];
+  for (const m of html.matchAll(/<li typeof="schema:Book" about="\/ebooks\/([a-z0-9-]+(?:\/[a-z0-9-]+)+)">([\s\S]*?)<\/li>/g)) {
+    const [title, ...authors] = [...m[2].matchAll(/<span property="schema:name">([^<]+)<\/span>/g)].map(n => text(n[1]));
+    if (title) items.push({ id: m[1], title, author: authors.join(', ') });
+  }
+  if (anchor) return { items };
+  return { items, more: /<a\b[^>]*rel="next"/.test(html) };
 }
 
 async function archive(site, get, query, page) {
@@ -159,6 +171,14 @@ async function epub(site, item, get, ctx, report) {
     const code = /DownloadEpub\('([A-Z][A-Za-z0-9]+)'\)/.exec(detail)?.[1];
     if (!code || code.slice(1) !== item.id) throw Error('NOVEL_EMPTY');
     link = site.api + 'PDB/' + code[0] + '/' + code.slice(1) + '.epub';
+  }
+  if (site.id === 'standardebooks') {
+    // 下载页先给出带一次性令牌的跳转地址，令牌之外的路径必须和条目一致。
+    const file = 'ebooks/' + item.id + '/downloads/' + item.id.replaceAll('/', '_') + '.epub';
+    const page = await get(site.api + file, 'text');
+    const next = /http-equiv="refresh" content="0; url=\/([^"?]+)\?download-token=([\w.]+)"/.exec(page);
+    if (next?.[1] !== file) throw Error('NOVEL_EMPTY');
+    link = site.api + file + '?download-token=' + next[2];
   }
   const { proxy } = sources(ctx.root, ctx.web);
   const stream = ctx.web?.requestStream || requestStream;
@@ -221,4 +241,4 @@ async function epub(site, item, get, ctx, report) {
 }
 
 const active = new Set();
-module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, archive, archiveFile, epub, filter };
+module.exports = { kakuyomu, kakuyomuText, mojimoon, haodoo, gutenberg, standardebooks, archive, archiveFile, epub, filter };

@@ -21,7 +21,8 @@ const accepted = root => {
 // 和下载站清单一起随应用更新。每次打开重读，站点撤下后已发出的目录引用也失效。
 function sites() {
   return JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8')).flatMap(({ languages, ...site }) =>
-    (languages || [site.language]).map(language => ({ ...site, language, key: site.id + '-' + language })));
+    (languages || [site.language]).map(language => ({ ...site, language, key: site.id + '-' + language,
+      ...site.api && { api: site.api.replace('{language}', language) } })));
 }
 
 const tickets = new Map();

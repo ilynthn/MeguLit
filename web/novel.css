@@ -2823,6 +2823,8 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-ld-sources legend { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 600; }
 .nv-ld-sources .nv-import-options { max-height: 240px; overflow: auto; }
 .nv-ld-none { color: var(--mgc-ink-3, #a59ba1); }
+.nv-ld-notice { margin: 0; color: var(--mgc-ink-2, #d9ccc6); font-size: 14px; line-height: 24px; }
+.nv-ld-sites { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: var(--mgc-ink-3, #a59ba1); font-size: 12px; line-height: 20px; }
 .nv-ld-progress { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .nv-ld-progress li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
 .nv-ld-progress-lang { font-weight: 600; }

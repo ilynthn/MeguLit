@@ -1206,7 +1206,8 @@ export async function mountNovel(main, ctx) {
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
     const bookActions = detailView.querySelector('.dh-bar [data-dh-actions]');
-    if (book.source === 'local' && (paged(book) || detail.canPair)) presets.bindFind(bookActions, book.id);
+    /* 小说缺的语言从「下载别的语言版本」去找，这里只留漫画按话找对应版本 */
+    if (book.source === 'local' && paged(book)) presets.bindFind(bookActions, book.id);
     bindBookArchiveButton(bookActions, { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
     /* the archive button is one of the head's same-size capsules */
     bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');

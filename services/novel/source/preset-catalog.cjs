@@ -24,9 +24,11 @@ function client(site, ctx) {
   };
 }
 
-async function wiki(site, ctx, query, page) {
+// 分类只用于中文站按原作语言浏览和查找对应版本。读者自己输入书名时搜整站。
+async function wiki(site, ctx, query, page, anchor) {
+  const category = site.category && (!query || anchor) ? 'incategory:' + site.category : '';
   const params = new URLSearchParams({ action: 'query', format: 'json', list: 'search', srnamespace: 0,
-    srsearch: (query ? 'intitle:' + query + ' ' : '') + 'incategory:' + site.category, srprop: '', srlimit: PAGE, sroffset: page * PAGE });
+    srsearch: [query && 'intitle:' + query, category].filter(Boolean).join(' '), srprop: '', srlimit: PAGE, sroffset: page * PAGE });
   const data = await client(site, ctx)(site.api + '?' + params);
   return { more: !!data.continue, items: data.query.search.filter(row => Number.isSafeInteger(row.pageid))
     .map(row => ({ id: String(row.pageid), title: row.title })) };
@@ -175,10 +177,10 @@ async function browse(site, ctx, query, page, anchor) {
   if (site.id === 'linovelib') return require('./linovelib-volumes.cjs').browse(site, ctx, query, page, anchor);
   const get = client(site, ctx);
   if (site.id === 'gutenberg') return books.gutenberg(site, get, ctx, query, page, anchor);
-  if (['kakuyomu', 'mojimoon', 'haodoo', 'archive'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
+  if (['kakuyomu', 'mojimoon', 'haodoo', 'archive', 'standardebooks'].includes(site.id)) return books[site.id](site, get, query, page, anchor);
   if (['bestdori', 'twi4', 'pepper'].includes(site.id)) return comicsArchive[site.id](site, get, query, page, anchor);
   if (site.kind === 'comic') return comics(site, ctx, query, page, anchor);
-  if (site.id === 'wikisource') return wiki(site, ctx, query, page);
+  if (site.id === 'wikisource') return wiki(site, ctx, query, page, anchor);
   if (site.id === 'aozora') {
     const books = await require('./public-books.cjs').aozoraBooks(ctx);
     const key = searchKey(simplify(query));
