@@ -34,7 +34,7 @@ async function openPreview(t,games=[]){
   (await __wait(()=>document.querySelector('.settings-nav [data-section="background"]'),'主页背景')).click();
   await __wait(()=>document.querySelector('[data-hb-preview]')?.dataset.ready,'the home in the preview');
   window.__frame=()=>document.querySelector('[data-hb-preview] iframe').contentDocument;
-  await __wait(()=>__frame().querySelector('.hd .hd-bar [data-hd-search]'),'the home search');return 1;})()`);
+  await __wait(()=>__frame().querySelector('.hd [data-hd-search]'),'the home search');return 1;})()`);
  return browser;
 }
 
