@@ -107,4 +107,26 @@ function validateRows(rows,{names}={}){
 }
 function validateRatings(rows,options){try{return validateRows(rows,options);}catch{return false;}}
 
-module.exports={classify,validateRatings,hasAdultMarker};
+/* 2026-12-17 the game's own rating, for a picture story.json gives no rating: VNDB's releases of the game's VNDB id (the verdict
+   services/nsfw.cjs keeps from the library's existing VNDB ask). Every release with an age rating under 18 → all-ages; any 18+ release,
+   no VNDB id, or no answer yet → unknown, which counts as adult. The 回想 page and the progress page both take it from here. */
+function gameRating(root,game,{ageOf=require('./nsfw.cjs').ageOf}={}){
+ let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}
+ const vndb=require('./nsfw.cjs').vid(o.vndbManual||o.library?.vndbId||'');if(!vndb)return {rating:'unknown'};
+ let rating='unknown';try{rating=ageOf(root,vndb);}catch{}
+ return rating==='adult'||rating==='all-ages'?{rating,vndb}:{rating:'unknown'};
+}
+/* whether the game's rating is in: false while its VNDB id's age verdict is still being asked (gameRating says unknown meanwhile) */
+function gameRatingSettled(root,game,{ageSettled=require('./nsfw.cjs').ageSettled}={}){
+ let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}
+ try{return ageSettled(root,o.vndbManual||o.library?.vndbId||'');}catch{return true;}
+}
+/* one picture: its own rating when story.json has one, else the game's; with neither it is adult */
+function pictureRating(classification,game={rating:'unknown'}){
+ if(classification)return classification;
+ const reason={kind:'game-rating',...game};
+ if(game?.rating==='unknown'||!validReason(reason))return {adult:true,basis:'unknown',reasons:[]};
+ return {...decision([reason]),reasons:[reason]};
+}
+
+module.exports={classify,validateRatings,hasAdultMarker,gameRating,gameRatingSettled,pictureRating};

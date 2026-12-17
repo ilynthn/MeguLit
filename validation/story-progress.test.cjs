@@ -9,7 +9,7 @@ function setup(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-story-
  const engine={storyProgress:()=>({state:'valid',flags}),scan:()=>({engine:'KiriKiri',items:new Map(flags.has('cg_ev001')?[['ev001',{}]]:[])}),kirikiriMarked:()=>new Set(flags.has('cg_ev001')?['ev001']:[]),sourceKey:()=> 'a'.repeat(64),cachedPicture:()=>{reads++;return path.join(root,'picture.png');}};
  fs.writeFileSync(path.join(root,'picture.png'),Buffer.from('89504e470d0a1a0a','hex'));
  const cards={sources:()=>safe||!flags.has('cg_ev001')?[]:[{source:'save',kind:'cg',name:'ev001'}],memoriesThumb:()=>({src:'data:image/png;base64,known',w:1,h:1}),memoriesQueue:()=>{queueCalls++;return {pending:1};},memoriesImage:()=>{imageCalls++;return {src:'data:image/png;base64,known',w:1,h:1};}};
- const service=createService({cg:engine,cards,find:()=>({data:document,revision:'v1'}),analyze:()=>({state:'unsupported'})});return {root,db,service,setFlags:v=>flags=new Map(v),setSafe:v=>safe=v,setDocument:v=>document=v,counters:()=>({reads,imageCalls,queueCalls})};
+ const service=createService({cg:engine,cards,find:()=>({data:document,revision:'v1'}),analyze:()=>({state:'unsupported'})});return {root,db,game,service,setFlags:v=>flags=new Map(v),setSafe:v=>safe=v,setDocument:v=>document=v,counters:()=>({reads,imageCalls,queueCalls})};
 }
 test('story schema rejects personal paths/current values/unknown fields and broken routes',()=>{assert.equal(data.validate(sample()).ok,true);for(const change of [d=>d.progress={current:1},d=>d.chapters[0].nodes[0].saveValue=1,d=>d.sources.push({kind:'x',file:'C:\\Users\\Alice\\save.ksd'}),d=>d.gallery[0].variants[0].name='../secret.png',d=>d.endings[0].route=['start','end']]){const d=sample();change(d);assert.equal(data.validate(d).ok,false);}});
 test('all shipped story catalogs satisfy the separate schema, without profile domains',()=>{for(const p of ['kirikiri/senren-banka','kirikiri/fata-morgana','yuris/josou-sanmyaku']){const d=JSON.parse(fs.readFileSync(path.join(__dirname,'..','The Seed',p,'story.json')));assert.equal(data.validate(d).ok,true,p);assert.equal('progress' in d,false);}});
@@ -36,3 +36,12 @@ test('a game whose exe is gone is not left preparing for ever',()=>{const root=f
  const list=service.list(db,root,{gameId:'gone'}),graph=service.graph(db,root,{gameId:'gone'});
  assert.notEqual(list.status,'preparing','the memories page does not wait for an analysis that cannot run');assert.notEqual(graph.status,'preparing','nor does the flowchart');
 }finally{fs.rmSync(root,{recursive:true,force:true});}});
+
+/* 2026-12-17 the same game-level rule on 回想: a picture story.json gives no rating takes the game's VNDB age rating */
+test('回想 thumbnails: an all-ages game is not veiled; an 18+ or unknown game is',async()=>{const f=setup(),now=Date.now();
+ fs.writeFileSync(path.join(f.root,'data/config/cover-ratings.json'),JSON.stringify({vn:{v4:{sexual:0,violence:0,at:now,dv:2,age:'all-ages'},v5:{sexual:0,violence:0,at:now,dv:2,age:'adult'},v6:{sexual:0,violence:0,at:now,dv:2,age:'unknown'}}}));
+ const thumb=async vndb=>{f.game.original=JSON.stringify({library:{vndbId:vndb}});const list=f.service.list(f.db,f.root,{gameId:'game'});return f.service.image(f.db,f.root,{gameId:'game',revision:list.revision,id:list.groups[0].items[0].id});};
+ const plain=await thumb('v4');assert.equal(plain.src,'data:image/png;base64,known');assert.equal(plain.adult,false);assert.equal(plain.basis,'game');
+ assert.equal((await thumb('v5')).src,'data:image/png;base64,known#r18');
+ assert.equal((await thumb('v6')).src,'data:image/png;base64,known#r18');assert.equal((await thumb('v6')).basis,'unknown');
+});

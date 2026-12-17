@@ -16,7 +16,8 @@
      track(root,game,locale)   {done,total,lastAt?,items:[{id,name,desc?,hidden?,done,doneAt?,icon?}]} or null, may return a Promise.
                                doneAt / lastAt are Unix seconds. A hidden item that is not done shows neither name nor description until
                                the reader asks. icon is a key the source's icons() turns into a picture; leave it out for no picture.
-     icons(root,game,keys,options)   optional, Promise<{key:dataURL}>: the pictures of items (achievement icons, CG thumbnails).
+     icons(root,game,keys,options)   optional, Promise<{key:dataURL}> or Promise<{icons:{key:dataURL},pending}>: the pictures of items
+                               (achievement icons, CG thumbnails); pending counts the pictures still being made.
    A source "has data" when it returns done > 0, or a known total > 0.
    game is a library row: {id,title,source,executable,original}. Pages ask game_progress and game_progress_icons (services/bridge.cjs);
    the library list carries summaries as game.progress (services/store.cjs). */
@@ -84,6 +85,9 @@ async function tracks(db,root,id,locale,sources=SOURCES){
 }
 async function icons(db,root,id,sourceId,keys,options={},sources=SOURCES){
  const source=sources.find(one=>one.id===sourceId);if(!source?.icons||!Array.isArray(keys))return {icons:{}};
- return {icons:await source.icons(root,row(db,id),keys.slice(0,400),options)};
+ /* a source may answer {icons, pending, checking}: pending pictures are still being made, the page asks again for them; checking: what
+    the pictures may show is still being asked (a CG thumbnail's age rating), the page asks again for all of them */
+ const answer=await source.icons(root,row(db,id),keys.slice(0,400),options);
+ return answer&&typeof answer.icons==='object'?{icons:answer.icons,pending:Number(answer.pending)||0,...(answer.checking?{checking:true}:{})}:{icons:answer||{}};
 }
 module.exports={summary,tracks,icons,SOURCES};

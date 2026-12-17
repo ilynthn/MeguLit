@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {classify,validateRatings,hasAdultMarker}=require('../services/story-content-rating.cjs');
+const {classify,validateRatings,hasAdultMarker,gameRating:ofGame,pictureRating}=require('../services/story-content-rating.cjs');
 const gallery=category=>({kind:'gallery-group',file:'data.xp3',entry:'gallery/table.ks',category,marker:category==='adult'?'Hシーン回想':'通常CG'});
 const scene={kind:'scene-marker',file:'data.xp3',entry:'scenario/route_h01.ks',marker:'route_h01'};
 const audio={kind:'adult-audio',file:'data.xp3',entry:'scenario/route_h01.ks',marker:'bgm/h_scene01.ogg'};
@@ -60,4 +60,20 @@ test('one script observation cannot be relabeled to supply two independent featu
  const disguised={...scene,kind:'adult-audio'};assert.throws(()=>classify({name:'cg01.png',script:[scene,disguised]}),/STORY_CONTENT_FACTS/);
  assert.equal(validateRatings([{name:'cg01.png',adult:true,basis:'script',reasons:[scene,disguised]}]),false);
  const distinct={...disguised,offset:120};assert.equal(classify({name:'cg01.png',script:[{...scene,offset:10},distinct]}).adult,true);
+});
+
+/* 2026-12-17 the game-level fallback both 回想 and the progress page use: VNDB releases all under 18 → all-ages, any 18+ or unknown → adult */
+test('game rating from VNDB releases: all-ages, 18+ and unknown',()=>{
+ const game=v=>({original:JSON.stringify({library:{vndbId:v}})}),ages={v4:'all-ages',v5:'adult',v6:'unknown'},ageOf=(root,v)=>ages[v]||'unknown';
+ assert.deepEqual(ofGame('',game('v4'),{ageOf}),{rating:'all-ages',vndb:'v4'});
+ assert.deepEqual(ofGame('',game('v5'),{ageOf}),{rating:'adult',vndb:'v5'});
+ assert.deepEqual(ofGame('',game('v6'),{ageOf}),{rating:'unknown'});
+ assert.deepEqual(ofGame('',{original:'{}'},{ageOf}),{rating:'unknown'},'no VNDB id');
+ assert.deepEqual(ofGame('',{original:JSON.stringify({vndbManual:'5',library:{vndbId:'v4'}})},{ageOf}),{rating:'adult',vndb:'v5'},'a manual id first');
+ assert.equal(pictureRating(null,ofGame('',game('v4'),{ageOf})).adult,false);
+ assert.equal(pictureRating(null,ofGame('',game('v4'),{ageOf})).basis,'game');
+ assert.equal(pictureRating(null,ofGame('',game('v5'),{ageOf})).adult,true);
+ assert.equal(pictureRating(null,ofGame('',game('v6'),{ageOf})).adult,true);
+ assert.equal(pictureRating(null,undefined).adult,true);
+ const own=classify({name:'cg01.png',gallery:[gallery('adult')]});assert.equal(pictureRating(own,ofGame('',game('v4'),{ageOf})).adult,true,'a picture\'s own rating wins over the game');
 });

@@ -280,14 +280,14 @@ test('library progress: the kept counts are read again once the save changes, ch
  const dir=siglusGame(),root=tmp(),game={id:'g-siglus',title:'fixture',executable:path.join(dir,'SiglusEngine.exe'),original:null};
  const cgSource=story.SOURCES.find(s=>s.id==='game-cg');
  assert.equal((await cgSource.track(root,game,'zh')).done,2);
- assert.deepEqual(cgSource.summary(root,game),{done:2,total:4});
+ assert.deepEqual(cgSource.summary(root,game),{done:2,total:3},'by scene: EV01A/B are one');
  let calls=0;for(const name of ['statSync','existsSync','readFileSync']){const real=fs[name];t.mock.method(fs,name,function(...a){calls++;return real.apply(this,a);});}
  cgSource.summary(root,game);cgSource.summary(root,game);assert.equal(calls,0,'the request itself reads nothing');t.mock.restoreAll();
- const save=path.join(dir,'savedata','global.sav');siglusGlobal(dir,[1,1,0,0,0,1,0,0]);   /* EV01B unlocked too */
+ const save=path.join(dir,'savedata','global.sav');siglusGlobal(dir,[1,0,0,0,0,1,1,0]);   /* EV03A unlocked too */
  const later=new Date(Date.now()+60000);fs.utimesSync(save,later,later);
  story._internal.checkEvery(0);
  try{let now=null;for(let i=0;i<100&&now?.done!==3;i++){now=cgSource.summary(root,game);if(now?.done!==3)await new Promise(r=>setTimeout(r,100));}
-  assert.deepEqual(now,{done:3,total:4},'the card shows the new unlock');}finally{story._internal.checkEvery(10*6e4);}
+  assert.deepEqual(now,{done:3,total:3},'the card shows the new unlock');}finally{story._internal.checkEvery(10*6e4);}
 });
 
 /* #2519 review: an ending not reached keeps its name in the data; the page folds it until the reader asks */
@@ -312,4 +312,136 @@ test('Ren\'Py: scripts in a sub-folder of game/ are part of the ending list\'s c
  assert.equal(saves.read(path.join(dir,'game.exe'),{root}).endings.total,1);
  fs.writeFileSync(file,script(['start','end_good','end_bad','end_true']));const later=new Date(Date.now()+60000);fs.utimesSync(file,later,later);
  assert.deepEqual(saves.read(path.join(dir,'game.exe'),{root}).endings.entries.map(e=>e.id),['end_good','end_bad','end_true']);
+});
+
+/* the CG grid's thumbnails come from the 回想 page's pipeline (card-wall memoriesThumb / memoriesQueue): only the keys the last reading found
+   unlocked are served, a picture without a content rating is tagged #r18 (veiled while the NSFW switch is off), missing ones are queued */
+test('CG thumbnails: only unlocked keys, 回想\'s adult rule, missing pictures queued to its thumbnailer',async()=>{
+ const root=tmp(),dir=tmp(),game={id:'g-thumbs',title:'fixture',executable:path.join(dir,'game.exe'),original:null};fs.writeFileSync(game.executable,'');
+ const file=story._internal.cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});
+ fs.writeFileSync(file,JSON.stringify({cg:{done:2,total:3},endings:null,saves:[],stamp:'',icons:['save:ev01a','save:ev02a']}));
+ const cards=require('../services/card-wall.cjs'),{memoriesThumb,memoriesQueue}=cards,queued=[];
+ cards.memoriesThumb=(r,exe,name)=>name==='ev01a'?{src:'data:image/jpeg;base64,AAAA',w:480,h:270}:null;
+ cards.memoriesQueue=(r,exe,names)=>{queued.push(...names);return {pending:names.length};};
+ try{
+  const r=await story._internal.icons(root,game,['save:ev01a','save:ev02a','save:ev03a']);
+  assert.deepEqual(r,{icons:{'save:ev01a':'data:image/jpeg;base64,AAAA#r18'},pending:1});
+  assert.deepEqual(queued,['ev02a'],'the locked ev03a is neither served nor drawn');
+ }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
+});
+/* 2026-12-17 a picture with no rating of its own takes the game's VNDB age rating (services/story-content-rating.cjs, shared with 回想):
+   every release under 18 → shown plainly; any 18+ release, or no verdict → tagged #r18 */
+test('CG thumbnails: an all-ages game is not veiled; an 18+ or unknown game is',async()=>{
+ const root=tmp(),dir=tmp();fs.mkdirSync(path.join(root,'data','config'),{recursive:true});const now=Date.now();
+ fs.writeFileSync(path.join(root,'data','config','cover-ratings.json'),JSON.stringify({vn:{v4:{sexual:0,violence:0,at:now,dv:2,age:'all-ages'},v5:{sexual:0,violence:0,at:now,dv:2,age:'adult'},v6:{sexual:0,violence:0,at:now,dv:2,age:'unknown'}}}));
+ const cards=require('../services/card-wall.cjs'),{memoriesThumb,memoriesQueue}=cards;
+ cards.memoriesThumb=()=>({src:'data:image/jpeg;base64,AAAA',w:480,h:270});cards.memoriesQueue=()=>({pending:0});
+ const of=async vndb=>{const game={id:'g-age-'+vndb,title:'fixture',executable:path.join(dir,'game.exe'),original:JSON.stringify({library:{vndbId:vndb}})};fs.writeFileSync(game.executable,'');
+  const file=story._internal.cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({cg:{done:1,total:1},endings:null,saves:[],stamp:'',icons:['save:ev01a']}));
+  return (await story._internal.icons(root,game,['save:ev01a'])).icons['save:ev01a'];};
+ try{
+  assert.equal(await of('v4'),'data:image/jpeg;base64,AAAA','all-ages: plain');
+  assert.equal(await of('v5'),'data:image/jpeg;base64,AAAA#r18','an 18+ release: veiled');
+  assert.equal(await of('v6'),'data:image/jpeg;base64,AAAA#r18','no verdict: veiled');
+ }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
+});
+/* 2026-12-17 variants of one scene share a cell: neighbours named alike but for a trailing letter (the card wall's rule); a gallery slot
+   that already holds several pictures is a scene by itself; counts stay per gallery slot */
+test('CG scenes: neighbouring variants group, a multi-picture slot stands alone, counts unchanged',()=>{
+ const entries=[{id:'EV01A'},{id:'EV01B'},{id:'EV02A'},{id:'ev03a'},{id:'ev03b'},{id:'ev03c'},{id:'slot1',images:['ev04a','ev04b']},{id:'ev01c'}];
+ const items=story._internal.scenes(entries.map((e,i)=>({id:e.id,name:'CG '+(i+1)})),entries);
+ assert.deepEqual(items.map(i=>i.group||''),['s0','s0','','s3','s3','s3','',''],'EV01A/B and ev03a–c are scenes; ev01c is not next to EV01B');
+});
+/* the owner, 2026-12-17: CG is counted by scene. A gallery listing picture by picture (Siglus, as CLANNAD) counts its scenes; a gallery
+   whose rows are scenes already (KiriKiri cglist) counts as before. The same numbers feed the card, the row and the bar. */
+test('CG count by scene: one picture per slot counts scenes; a cglist of scenes counts as before',async()=>{
+ const root=tmp(),dir=siglusGame();siglusGlobal(dir,[1,1,0,0,0,1,0,0]);   /* EV01A, EV01B (one scene) and EV02A */
+ const siglus=story._internal.files(root,{id:'g-scenes',title:'fixture',executable:path.join(dir,'SiglusEngine.exe'),original:null}).cg;
+ assert.deepEqual({done:siglus.done,total:siglus.total},{done:2,total:3},'EV01A/B, EV02A, EV03A: three scenes, two with something unlocked');
+ assert.equal(siglus.items.length,4,'every picture still has its cell entry, for ×N');
+ const kk=tmp();fs.mkdirSync(path.join(kk,'savedata'));
+ fs.writeFileSync(path.join(kk,'data.xp3'),xp3({'main/cglist.csv':Buffer.from('#thumb,name,images\r\nthum_ev101,a,ev101a,ev101b\r\nthum_ev101b,b,ev101c\r\nthum_ev103,c,ev103a\r\n','utf8')}));
+ fs.writeFileSync(path.join(kk,'savedata','datasu.ksd'),ksd({cg_EV101B:1,cg_EV101C:1}));
+ const kirikiri=story._internal.files(root,{id:'g-cglist',title:'fixture',executable:path.join(kk,'game.exe'),original:null}).cg;
+ assert.deepEqual({done:kirikiri.done,total:kirikiri.total},{done:2,total:3},'cglist rows are scenes already: thum_ev101 and thum_ev101b stay two');
+ assert.ok(kirikiri.items.every(item=>!item.group));
+});
+test('CG grid: a scene is one cell with its first unlocked picture and ×N; the variants open after it',async()=>{
+ const {progressItemsHTML}=await import('../web/detail-progress.js');const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+ const items=[{id:'a',name:'CG 1',done:true,icon:'save:a',group:'s0'},{id:'b',name:'CG 2',done:true,icon:'save:b',group:'s0'},{id:'c',name:'CG 3',done:true,icon:'save:c',group:'s0'},
+  {id:'d',name:'CG 4',done:false,hidden:true,group:'s3'},{id:'e',name:'CG 5',done:true,icon:'save:e',group:'s3'},
+  {id:'f',name:'CG 6',done:false,hidden:true,group:'s5'},{id:'g',name:'CG 7',done:false,hidden:true,group:'s5'},{id:'h',name:'CG 8',done:true,icon:'save:h'}];
+ const html=progressItemsHTML({kind:'cg',items},{esc,locale:'zh'});
+ const shown=html.replace(/<li[^>]* hidden[ >].*?<\/li>/g,'');
+ assert.equal((shown.match(/<li /g)||[]).length,4,'three scenes and one single picture');
+ assert.match(shown,/data-gp-scene="s0"[^>]*>.*data-icon="save:a".*<span class="gp-cg-count">×3<\/span>/,'all unlocked: the first picture, ×3');
+ assert.match(shown,/title="CG 1–3"/);
+ assert.match(shown,/data-gp-scene="s3"[^>]*>.*data-icon="save:e".*<span class="gp-cg-count">1\/2<\/span>/,'partly unlocked: the unlocked picture, 1/2');
+ assert.equal((shown.match(/is-locked/g)||[]).length,1,'a scene with nothing unlocked is one card back');
+ assert.equal((html.match(/data-gp-of="s0" hidden/g)||[]).length,2,'the other two variants wait folded');
+ assert.match(html,/is-locked" data-gp-of="s3" hidden/,'a locked variant opens as a card back');
+ assert.match(html,/aria-label="CG 1–3 · 差分 3 张"/);
+ for(const locale of ['en','ja'])assert.ok(!progressItemsHTML({kind:'cg',items},{esc,locale}).includes('差分 3 张'));
+});
+test('CG grid: a locked CG is a card back that tells nothing; the grid follows the NSFW switch like 回想',async()=>{
+ const {progressItemsHTML}=await import('../web/detail-progress.js');const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+ const html=progressItemsHTML({kind:'cg',items:[{id:'a',name:'CG 1',done:true,icon:'save:a'},{id:'b',name:'CG 2',done:false,hidden:true}]},{esc,locale:'zh'});
+ assert.match(html,/^<ol class="gp-cg" data-story-nsfw>/);
+ assert.equal((html.match(/gp-cg-tile/g)||[]).length,2,'gallery order, one cell per slot');
+ assert.ok(!html.includes('CG 2'),'a locked cell shows no name');assert.match(html,/is-locked" aria-label="未解锁"><span class="gp-cg-back">/);
+});
+
+/* Codex #2521: the thumbnailer's batch (card-wall memoriesQueue, shared with 回想) was cut to 24 before the pictures that failed before were
+   set aside, so a gallery whose first 24 pictures cannot be decoded never had the later ones made: pending 0, the page stopped asking */
+test('CG thumbnails: pictures that failed before do not hold back the ones after them',t=>{
+ const root=tmp(),exe=path.join(tmp(),'game.exe'),cards=require('../services/card-wall.cjs'),crypto=require('node:crypto');t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const items=Array.from({length:30},(_,i)=>({file:path.join(root,'pictures','ev'+String(i).padStart(2,'0')+'.png')}));
+ const key=crypto.createHash('sha1').update(path.resolve(exe).toLowerCase()).digest('hex').slice(0,16),dir=path.join(root,'data','cards');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'warm-'+key+'-failed.json'),JSON.stringify(items.slice(0,25).map(it=>'file:'+it.file)));
+ /* a thumbnailer already at work: nothing is started, the answer still counts what is waiting */
+ fs.writeFileSync(path.join(dir,'warm-'+key+'.json'),JSON.stringify({pid:process.pid,at:Date.now(),done:0,total:1}));
+ assert.deepEqual(cards.memoriesQueue(root,exe,items),{pending:5,failed:25,paused:false});
+});
+
+/* Codex #2521: KiriKiri CGs that story.json composes from PIMG layers are listed only once its recipes are installed (game-cg setRecipes).
+   The story data installs them on the main thread when its identity check passes; the progress reading runs in a new worker, which had
+   none, so those unlocked CGs got no thumbnail. The worker is now started after the story data, with its recipes, and installs them first. */
+test('CG thumbnails: the progress worker gets the story data\'s PIMG recipes and installs them before looking for pictures',async t=>{
+ const Module=require('node:module'),recipes=[{variant:'ev1ab'}];
+ const load=overrides=>{const file=path.join(__dirname,'..','services','progress-story.cjs'),m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));const normal=m.require.bind(m);m.require=id=>Object.hasOwn(overrides,id)?overrides[id]:normal(id);m._compile(fs.readFileSync(file,'utf8'),file);return m.exports;};
+ const root=tmp(),dir=tmp(),game={id:'g-pimg',title:'fixture',executable:path.join(dir,'game.exe'),original:null};fs.writeFileSync(game.executable,'');
+ t.after(()=>{fs.rmSync(root,{recursive:true,force:true});fs.rmSync(dir,{recursive:true,force:true});});
+ /* the main thread: the story data is still being checked at first; the worker starts once it is ready, with the recipes it installed */
+ let asked=0,installed=[];const started=[];
+ class FakeWorker extends require('node:events'){constructor(file,options){super();started.push({data:options.workerData,installed:[...installed]});queueMicrotask(()=>this.emit('message',null));}terminate(){}}
+ const main=load({'node:worker_threads':{Worker:FakeWorker,isMainThread:true,parentPort:null,workerData:null},
+  './story-data.cjs':{find:()=>{if(++asked<3)return {status:'preparing'};installed=recipes;return {status:'ready',data:{endings:[]}};}},
+  './game-cg.cjs':{_recipes:()=>installed,storyProgress:()=>({state:'unknown',flags:new Map()})}});
+ await main._internal.collect(root,game);
+ assert.equal(started.length,1);assert.deepEqual(started[0].installed,recipes,'the worker starts after the story data installed its recipes');assert.deepEqual(started[0].data.recipes,recipes);
+ /* the worker: the recipes are installed before the gallery's pictures are looked for */
+ let set=null,posted;
+ load({'node:worker_threads':{Worker:FakeWorker,isMainThread:false,parentPort:{postMessage:v=>{posted=v;}},workerData:{job:'progress-story',root,game,recipes}},
+  './game-cg.cjs':{setRecipes:(exe,rows)=>{set={exe,rows};}},
+  './save-progress.cjs':{read:()=>({cg:{entries:[{id:'ev1ab',images:['ev1ab'],done:true}],total:1,scenes:true}}),stampOf:()=>''},
+  './card-wall.cjs':{sources:()=>set?.rows===recipes?[{source:'save',kind:'cg',name:'ev1ab'}]:[]},
+  './script-endings.cjs':{read:()=>null}});
+ assert.deepEqual(set,{exe:game.executable,rows:recipes});
+ assert.equal(posted.cg.items[0].icon,'save:ev1ab','the composed CG gets its thumbnail key');
+});
+
+/* Codex #2521: while the game's age rating is still being asked, its pictures are tagged #r18 for now; the answer says so (checking), and
+   the page asks again for all of them (web/detail-progress.js) */
+test('CG thumbnails: the answer says when the game\'s age rating is not in yet',async t=>{
+ const root=tmp(),dir=tmp();t.after(()=>{fs.rmSync(root,{recursive:true,force:true});fs.rmSync(dir,{recursive:true,force:true});});
+ const cards=require('../services/card-wall.cjs'),{memoriesThumb,memoriesQueue}=cards;
+ cards.memoriesThumb=()=>({src:'data:image/jpeg;base64,AAAA',w:480,h:270});cards.memoriesQueue=()=>({pending:0});
+ const game={id:'g-age-wait',title:'fixture',executable:path.join(dir,'game.exe'),original:JSON.stringify({library:{vndbId:'v77'}})};fs.writeFileSync(game.executable,'');
+ const file=story._internal.cacheFile(root,game);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({cg:{done:1,total:1},endings:null,saves:[],stamp:'',icons:['save:ev01a']}));
+ try{
+  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});fs.writeFileSync(path.join(root,'data','config','cover-ratings.json'),JSON.stringify({vn:{},failedAt:Date.now()}));
+  assert.deepEqual(await story._internal.icons(root,game,['save:ev01a']),{icons:{'save:ev01a':'data:image/jpeg;base64,AAAA#r18'},pending:0,checking:true});
+  fs.writeFileSync(path.join(root,'data','config','cover-ratings.json'),JSON.stringify({vn:{v77:{sexual:0,violence:0,at:Date.now(),dv:2,age:'all-ages'}}}));
+  assert.deepEqual(await story._internal.icons(root,game,['save:ev01a']),{icons:{'save:ev01a':'data:image/jpeg;base64,AAAA'},pending:0});
+ }finally{cards.memoriesThumb=memoriesThumb;cards.memoriesQueue=memoriesQueue;}
 });
