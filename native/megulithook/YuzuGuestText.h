@@ -14,6 +14,7 @@
 // yuzu side of it: which setters are written, how a blanked answer is paired with the guest characters, and the running title.
 // Pure logic: no LunaHook type is used here, so selftest/yuzuguest.cpp drives this exact code outside the emulator.
 #include <windows.h>
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -22,9 +23,8 @@
 
 namespace MeguLitYuzu
 {
-  // The setter's two arguments are independent. Only a complete #names
-  // record in this process's draw control authorizes replacing the label.
-  inline bool ReplaceName()
+  // This process's draw control file (%TEMP%\MeguLit\draw\<pid>.txt, UTF-16LE with BOM, written by core/engine-draw.cjs).
+  inline bool ReadControl(std::wstring &control)
   {
     wchar_t tmp[MAX_PATH], path[MAX_PATH + 64];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
@@ -40,8 +40,107 @@ namespace MeguLitYuzu
     CloseHandle(file);
     if (!ok)
       return false;
-    const std::wstring control(buf, got / sizeof(wchar_t));
-    return control.rfind(L"\ufeff#cfg ", 0) == 0 && control.find(L"\r\n#names\r\n") != std::wstring::npos;
+    control.assign(buf, got / sizeof(wchar_t));
+    return control.rfind(L"\ufeff#cfg ", 0) == 0;
+  }
+
+  // The setter's two arguments are independent. Only a complete #names
+  // record in this process's draw control authorizes replacing the label.
+  inline bool ReplaceName()
+  {
+    std::wstring control;
+    return ReadControl(control) && control.find(L"\r\n#names\r\n") != std::wstring::npos;
+  }
+
+  // A Unity title whose dialogue goes through a method of its own instead of a TMPro / uGUI setter: the game's own diff names it
+  // (draw.yuzuGuestMethods, one control-file line each: "#yuzumethod <title ID>:<namespace>.<class>.<method>@<x register>[/center]").
+  // The method is found by name in the IL2CPP runtime's records (GuestIl2cpp.h Method), so a line holds for every version of the title.
+  // The namespace may be empty (".Class.Method"); `arg` is the register that holds the System.String. `/center`: x0 is the TextMeshPro
+  // component the line goes into, and whether that component is centred (TMP_Text.m_HorizontalAlignment, found by name too) is
+  // reported with each line, so the reader can draw it where the game does (core/yuzu-placement.cjs). One component may draw both
+  // the dialogue box and centred lines: the game turns its alignment, not the method's arguments (2026-12-18, measured live).
+  struct GuestMethod
+  {
+    uint64_t title = 0;
+    std::string space, klass, name;
+    int arg = -1;
+    bool center = false;
+    bool operator==(const GuestMethod &o) const
+    {
+      return title == o.title && space == o.space && klass == o.klass && name == o.name && arg == o.arg && center == o.center;
+    }
+  };
+  inline bool ParseGuestMethod(const std::wstring &text, GuestMethod &out)
+  {
+    if (text.size() < 16 + 1 + 4 + 2 || text.size() > 200 || text[16] != L':')
+      return false;
+    size_t at = text.rfind(L'@');
+    if (at == std::wstring::npos || at < 17 || !(text.size() == at + 2 || text.compare(at + 2, std::wstring::npos, L"/center") == 0))
+      return false;
+    uint64_t title = 0;
+    for (size_t i = 0; i < 16; i++)
+    {
+      wchar_t c = text[i];
+      int d = c >= L'0' && c <= L'9' ? c - L'0' : c >= L'A' && c <= L'F' ? c - L'A' + 10 : -1;
+      if (d < 0)
+        return false;
+      title = title << 4 | (uint64_t)d;
+    }
+    auto reg = [](wchar_t c)
+    { return c >= L'0' && c <= L'7' ? c - L'0' : -1; };
+    int arg = reg(text[at + 1]);
+    if (arg < 0)
+      return false;
+    std::string path;
+    for (size_t i = 17; i < at; i++)
+    {
+      wchar_t c = text[i];
+      if (!(c == L'.' || c == L'_' || (c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z')))
+        return false;
+      path += (char)c;
+    }
+    size_t last = path.rfind('.');
+    size_t second = last == std::string::npos || last == 0 ? std::string::npos : path.rfind('.', last - 1);
+    if (second == std::string::npos)
+      return false;
+    GuestMethod m;
+    m.title = title;
+    m.space = path.substr(0, second);
+    m.klass = path.substr(second + 1, last - second - 1);
+    m.name = path.substr(last + 1);
+    m.arg = arg;
+    m.center = text.size() > at + 2;
+    auto ident = [](const std::string &s)
+    { return !s.empty() && !std::isdigit((unsigned char)s[0]) && s.find('.') == std::string::npos; };
+    if (!ident(m.klass) || !ident(m.name))
+      return false;
+    if (!m.space.empty())
+    {
+      size_t from = 0;
+      for (size_t dot; (dot = m.space.find('.', from)) != std::string::npos; from = dot + 1)
+        if (!ident(m.space.substr(from, dot - from)))
+          return false;
+      if (!ident(m.space.substr(from)))
+        return false;
+    }
+    out = m;
+    return true;
+  }
+  // the #yuzumethod lines of a control file that name `title`
+  inline std::vector<GuestMethod> GuestMethodsOf(const std::wstring &control, uint64_t title)
+  {
+    std::vector<GuestMethod> out;
+    const std::wstring tag = L"\r\n#yuzumethod ";
+    for (size_t at = control.find(tag); at != std::wstring::npos; at = control.find(tag, at + 1))
+    {
+      size_t from = at + tag.size(), end = control.find(L"\r\n", from);
+      if (end == std::wstring::npos)
+        break;
+      GuestMethod m;
+      if (ParseGuestMethod(control.substr(from, end - from), m) && m.title == title && std::find(out.begin(), out.end(), m) == out.end() && out.size() < 8)
+        out.push_back(m);
+    }
+    return out;
   }
 
   // The two label renderers (normal and focused) both receive a temporary

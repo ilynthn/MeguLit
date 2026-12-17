@@ -102,10 +102,10 @@ export function renderHomeDiscover(main,ctx){
  const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot',part=readPart();
  main.classList.add('hd-on');
  main.innerHTML=`<div class="hd" data-home-discover>
-  <header class="hd-band"><div class="hd-in">
+  <header class="hd-band"><div class="hd-in"><div class="hd-band-row">
    <div class="hd-switch hd-parts" role="tablist" aria-label="${esc(t.parts)}">${PARTS.map(k=>`<button type="button" class="hd-sw" role="tab" data-part="${k}" aria-selected="${k===part}">${esc(t.part[k])}</button>`).join('')}</div>
    <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search[part])}" aria-label="${esc(t.search[part])}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label>
-  </div></header>
+  </div></div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
    <section class="hd-sec hd-feat" data-sec="feat" aria-label="${esc(t.feat)}" hidden><div class="hc-stage"></div></section>
@@ -179,7 +179,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
 
  /* 横版牌：截图，下面作品名、类型、评分和按钮 */
  const capsule=w=>`<div class="hd-cap tv-card tv-holo" data-card="${esc(w.vndb)}"><div class="tv-face"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
-  <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><small>${esc(sub(w)||kinds(w,3).join(t.list))}</small>
+  <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><span class="hd-cap-sub">${esc(sub(w)||kinds(w,3).join(t.list))}</span>
    <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}${primary(w,'hd-mini')}</div></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
  function fillCaps(box,list){box.innerHTML=list.map(capsule).join('');box.hidden=!list.length;lazy(box);holo(box);paintStates();}
 

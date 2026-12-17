@@ -5,7 +5,15 @@
 
 @keyframes library-refresh-spin{to{transform:rotate(360deg)}}
 @media(max-width:620px){.page-tools #game-search{width:140px;max-width:36vw}.page-tools{gap:6px!important}}
-:root{color-scheme:dark;--accent:#ad1539;--accent-light:#e88b9e;--radius:18px;font-family:"Microsoft YaHei UI","Segoe UI","Yu Gothic UI",sans-serif;font-synthesis:none;font-size:14px;background:var(--bg);color:var(--text)}
+/* 假名（平假名、片假名、半角片假名）统一用日文字形画（2026-12-18 店主：日文作品名的假名太窄）。
+   中文界面的字体栈第一个是微软雅黑，它的假名是中文字形；日文那套（lang="ja"）第一个是 Yu Gothic UI，它的假名为界面压窄过。
+   这里定义一个只覆盖假名的字体，各处无衬线字体栈都放在最前面：假名落到 Yu Gothic（非 UI 版，Regular 在 Windows 上偏细，常规字重用 Medium），没有就用 Meiryo；
+   汉字、中文标点、拉丁字母和数字不在 unicode-range 里，照旧用后面原来的字体。
+   Yu Gothic 的假名是全角等宽，排在作品名里字距太松，只在这个字体里开 palt（比例字宽，约 0.85 字宽；UI 版压到约 0.73）；写在 @font-face 里，中文标点不受影响。 */
+@font-face{font-family:"MeguLit Kana";font-weight:100 349;src:local("Yu Gothic Regular"),local("YuGothic-Regular"),local("Meiryo"),local("Meiryo-Regular");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F;font-feature-settings:"palt"}
+@font-face{font-family:"MeguLit Kana";font-weight:350 550;src:local("Yu Gothic Medium"),local("YuGothic-Medium"),local("Meiryo"),local("Meiryo-Regular");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F;font-feature-settings:"palt"}
+@font-face{font-family:"MeguLit Kana";font-weight:551 1000;src:local("Yu Gothic Bold"),local("YuGothic-Bold"),local("Meiryo Bold"),local("Meiryo-Bold");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F;font-feature-settings:"palt"}
+:root{color-scheme:dark;--accent:#ad1539;--accent-light:#e88b9e;--radius:18px;font-family:"MeguLit Kana","Microsoft YaHei UI","Segoe UI","Yu Gothic UI",sans-serif;font-synthesis:none;font-size:14px;background:var(--bg);color:var(--text)}
 /* 2026-12-14 grid and type tokens (Müller-Brockmann grid + Van de Graaf, docs: megulit-ui-design 「网格与版式」). One ruler for every page:
    spacing only in 4px steps, four type sizes plus one display size whose line heights are all multiples of 4, two radii, and a
    12-column main grid (margin 60, gutter 24; 48 under 1440px, 32 under 1100px). New CSS uses these; tools/pre-pr-check.cjs flags new
@@ -68,7 +76,7 @@ html,body,*{scrollbar-width:none;-ms-overflow-style:none}
 @media(max-width:760px){.settings-layout{grid-template-columns:125px minmax(0,1fr)}.setting-slider{max-width:100%;width:100%;flex-basis:auto}.settings-row:has(.setting-slider){gap:12px}.settings-content .setting-slider input[type=number]{width:62px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 /* Settings keep one canonical control for each value, with shorter focused pages. */
-:root:lang(ja){font-family:"Yu Gothic UI","Meiryo","Segoe UI",sans-serif}:root:lang(en){font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+:root:lang(ja){font-family:"MeguLit Kana","Yu Gothic UI","Meiryo","Segoe UI",sans-serif}:root:lang(en){font-family:"MeguLit Kana","Segoe UI","Microsoft YaHei UI",sans-serif}
 textarea{font:inherit}body{line-height:1.55}.greeting h1,.section-header h2{letter-spacing:0;font-weight:700}
 .settings-category:last-child{border:0}
 .settings-category summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;user-select:none}

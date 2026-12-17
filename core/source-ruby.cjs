@@ -20,8 +20,9 @@ function extractSourceRuby(value,positioned=false,stripTags=false){
  strip(/<ruby\b[^>]*>([^<>]*?)<rt\b[^>]*>([^<>]*?)<\/rt>\s*<\/ruby>/gi,false);
  strip(/<ruby\s*=\s*["']([^"']+)["']\s*>([^<>]*?)<\/ruby>/gi,true);
  strip(/[｜|]([^\s《》|｜]+)《([^《》]+)》/g,false);
- /* HuneX puts the reading before the base in <rよみ>漢字</r>. */
- strip(/<r([^<>]*)>([^<>]*?)<\/r>/g,true,true);
+ /* HuneX puts the reading before the base in <rよみ>漢字</r>; the TextMeshPro ruby markup of Unity games writes it as an
+    attribute, <r=よみ>漢字</r> (薄桜鬼異聞 ベレジンスキーの魔女), and the = is no part of the reading. */
+ strip(/<r(?:\s*=\s*["']?)?([^<>"']*?)["']?>([^<>]*?)<\/r>/g,true,true);
  if(stripTags)strip(/<\/?[a-z][^>]*>/gi);
  if(!inline.length)return {text,ruby};
  /* Study pages can remove spaces and newlines. Anchor repeated bases in the whitespace-free line. */

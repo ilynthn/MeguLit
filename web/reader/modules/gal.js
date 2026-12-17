@@ -776,7 +776,11 @@
      const r=n.getBoundingClientRect();if(r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6){readingSent=now;try{window.__megulitTranslateRequest(JSON.stringify({
      type:'readerReading'}));}catch{}break;}}}}if(!document.documentElement.classList.contains('megulit-translation-blur'))return;for(const n of document.querySelectorAll(T.join(','))){
      const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;const was=n.classList.contains('megulit-reveal');n.classList.toggle('megulit-reveal',
-     inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});}
+     inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});
+     /* 2026-12-18 (player, 魔法少女ノ魔女裁判 recording: the translation stayed sharp after the pointer had gone, 「鼠标移到最上面才能恢复模糊」). The
+        reader window only takes the pointer over MeguLit's own text and panels (its window region); leaving onto the game sends no mousemove,
+        so the reveal of the last move stayed until the pointer came back over some MeguLit area (the top bar). Leaving the window ends it. */
+     document.addEventListener('pointerout',e=>{if(e.relatedTarget)return;for(const n of document.querySelectorAll(T.join(',')))n.classList.remove('megulit-reveal');},true);}
     document.body.classList.toggle('megulit-legacy-blur',!bridge.studyLine && preferences.legacyTranslationBlur);
     document.documentElement.classList.toggle('megulit-translation-blur',(bridge.studyLine ? studyBlur : preferences.translationBlur===true) && preferences.translationBlurRadius>0);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
@@ -1051,6 +1055,8 @@
      title can carry the game's own date (CLANNAD HD 4月14日(月)). '' = not in the library: the header keeps the window title */
   bridge.galWorkTitle = title => { bridge.galWorkName = typeof title === 'string' ? title.trim() : ''; paintBoundWindow(); };
   addEventListener('megulit-language-change', paintBoundWindow);
+  const anchoredNow = () => typeof bridge.textPlaceAnchorActive === 'function' ? !!bridge.textPlaceAnchorActive() : document.body.classList.contains('megulit-anchored');
+  bridge.galAnchorOffsetReset = () => { if (anchoredNow()) bridge.applyGalPreferences({ anchorDX: 0, anchorDY: 0 }, { preview: true }); }; /* 校准当前句 / 仅校准位置 put the line back on the game's own place */
   const open = bridge.openSettings;
   bridge.openSettings = () => {
     open();
@@ -1244,14 +1250,20 @@
       row.dataset.layerKey=key;row.append(label,input);group.append(row);
     }
     for(const [key] of fields)additional['english'+key[0].toLowerCase()+key.slice(1)]='galEnglish'+key;
-    additional.scanAuto='galScanAuto';{const auto=f('galScanAuto'),sync=()=>{for(const n of ['galScanX','galScanY','galScanWidth','galScanHeight'])f(n).disabled=auto.checked;
-     };auto.addEventListener('change',sync);(window.__megulitReaderIntervals?.set||setInterval)(sync,1000);}additional.relocateWaitMarker='galRelocateWaitMarker';additional.hideWaitMarker='galHideWaitMarker';
+    additional.scanAuto='galScanAuto';additional.relocateWaitMarker='galRelocateWaitMarker';additional.hideWaitMarker='galHideWaitMarker';
      const waitState=document.createElement('div');waitState.className='megulit-mask-state';waitState.setAttribute('data-gal-wait-state','');waitState.textContent='这两个开关一般不用开。只有像《素晴らしき日々》那样替换原文后，等待提示符一直在替换过的文字背景下面闪烁、影响阅读时，才推荐打开';
      f('galHideWaitMarker').closest('label').after(waitState);
     for (const [key,name] of Object.entries(additional)) {
       if (typeof defaults[key] === 'boolean') f(name).checked = preferences[key];
       else f(name).value = key==='japaneseFont'&&preferences.japaneseFontSource!=='user'&&f(name).querySelector?.('option[value="@game"]')?'@game':preferences[key];
     }
+    const scanAuto = f('galScanAuto');
+    const syncScanBounds = () => {
+      for (const name of ['galScanX','galScanY','galScanWidth','galScanHeight']) f(name).disabled = scanAuto.checked;
+    };
+    syncScanBounds();
+    scanAuto.addEventListener('input', syncScanBounds); // syncOpenForm sends input after applying a profile.
+    scanAuto.addEventListener('change', syncScanBounds);
     f('galReadTextColor').value = preferences.readTextColor || preferences.textColor;
     {const box=group.querySelector('[data-ruby-rows]');if(box){const chips=box.querySelector('.megulit-ruby-rows-chips'),slider=box.querySelector('.megulit-ruby-rows-slider'),
      out=box.querySelector('.megulit-ruby-rows-value'),hidden=f('galRubyRowOffsets'),sliderX=box.querySelector('.megulit-ruby-rows-slider[data-axis-x]'),outX=box.querySelector('.megulit-ruby-rows-value[data-axis-x]'),
@@ -1269,7 +1281,9 @@
        v[box.__pick]=Number(range.value);while(v.length&&!v[v.length-1])v.pop();field.value=v.join(',');output.textContent=range.value;field.dispatchEvent(new Event('input',
        {bubbles:true}));draw();});range.addEventListener('dblclick',()=>{range.value='0';range.dispatchEvent(new Event('input'));});};
       bind(slider,hidden,out);bind(sliderX,hiddenX,outX);
-      addEventListener('megulit-ruby-rows',()=>box.__draw?.());}
+      const drawRows = () => box.__draw?.();
+      addEventListener('megulit-ruby-rows', drawRows);
+      dialog.addEventListener('close', () => removeEventListener('megulit-ruby-rows', drawRows), {once:true});}
       /* E276 (user: rows 1, 2 and 3 all moved every row): this block runs on every menu open; each run used to add
          another set of listeners with its own row choice starting at row 1. Listeners are added once, the chosen row
          lives on the box, and draw() is refreshed per open. */
@@ -1300,7 +1314,6 @@
     /* 2026-11-21 (owner's recording, 千恋＊万花: dragging 文本框上边距 threw the text to mid-screen and 校准当前句 did not bring it back): the body class
        comes and goes between lines and while the game draws a line itself, so a drag switched the fields between the offset and the reader's own
        place halfway and wrote one into the other. The mode is the game's (placement on, anchored), stable for the whole drag. */
-    const anchoredNow = () => typeof bridge.textPlaceAnchorActive === 'function' ? !!bridge.textPlaceAnchorActive() : document.body.classList.contains('megulit-anchored');
     /* 2026-11-19 (user, 千恋＊万花: 「我校准了之后调了一下换行长度，直接再也恢复不了正确位置了」): the meaning of the two fields is
        fixed when they are filled. The menu had been opened on a line the game drew itself (box mode: the fields held x 24.63 /
        y 79.7); the next line was anchored and dragging the wrap width wrote those numbers as an offset. A change of mode while
@@ -1537,12 +1550,14 @@
     };
     dragButton.onclick = () => { const on = !document.body.classList.contains('megulit-box-dragging'); dragMode(on); if (!on) save(); };
     dragLabel(false); dialog.addEventListener('close', () => dragMode(false), { once:true });
-    bridge.galAnchorOffsetReset = () => { if (anchoredNow()) bridge.applyGalPreferences({ anchorDX: 0, anchorDY: 0 }, { preview: true }); }; /* 校准当前句 / 仅校准位置 put the line back on the game's own place */
     anchorReset.onclick = () => { if (!anchoredNow()) return; if (bridge.gameStyleCommitReady?.() === false) return; preferences = { ...current(), anchorDX: 0, anchorDY: 0 };
      if (fieldsAreOffset) { const was = syncingForm; syncingForm = true; try { f('galX').value = 0; f('galY').value = 0; for (const update of sliderOutputs) update(); } finally { syncingForm = was; } }
      committed = { ...preferences }; send({ type: 'galConfigure', settings: preferences }); bridge.saveGameProfileFromMenu?.(preferences); apply(); };
     form.addEventListener('submit', save, true);
+    const {renderPromptOffer, galPickState} = bridge;
     dialog.addEventListener('close', () => { if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}colourTouched=false;
+     if (bridge.renderPromptOffer === renderPromptOffer) delete bridge.renderPromptOffer;
+     if (bridge.galPickState === galPickState) delete bridge.galPickState;
      // Keep a hand-edited size on close (#468). Calibration and Cancel also fill these controls.
      const size=editedSizes;
      if(Object.keys(size).some(key=>size[key]!==committed[key])){

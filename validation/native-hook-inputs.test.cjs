@@ -41,3 +41,22 @@ test('freshness includes unstaged edits and individual files inside new director
  const last=new Date(later.getTime()+60000);fs.utimesSync(added,last,last);
  assert.equal(sourceTime(['inputs'],dir),fs.statSync(added).mtimeMs);
 });
+
+/* CI tests a PR on its merge ref fetched two commits deep. A PR that changed native sources and is older than main's head: a
+   source file no side changed came out as main's head time (the shallow root), the directory holding it as the older PR head
+   time. A directory's time is never older than a file in it, whatever the checkout. */
+test('a shallow checkout of a merge ref never dates a directory older than a file inside it',t=>{
+ const {sourceTime}=require('../tools/native-stale.cjs'),{execFileSync}=require('node:child_process'),os=require('node:os');
+ const top=fs.mkdtempSync(path.join(os.tmpdir(),'native-shallow-'));t.after(()=>fs.rmSync(top,{recursive:true,force:true}));
+ const repo=path.join(top,'repo'),clone=path.join(top,'clone');fs.mkdirSync(repo);
+ const git=(cwd,when,...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=test@example.invalid',...args],
+  {cwd,windowsHide:true,stdio:'pipe',env:{...process.env,GIT_AUTHOR_DATE:when+' +0000',GIT_COMMITTER_DATE:when+' +0000'}});
+ const write=(file,text)=>{fs.mkdirSync(path.dirname(path.join(repo,file)),{recursive:true});fs.writeFileSync(path.join(repo,file),text);};
+ git(repo,'2026-01-01T00:00:00','init','-q','-b','main');
+ write('src/hook.cpp','a');write('src/sig.h','s');write('other.txt','o');git(repo,'2026-01-01T00:00:00','add','.');git(repo,'2026-01-01T00:00:00','commit','-qm','base');
+ git(repo,'2026-01-02T00:00:00','checkout','-qb','pr');write('src/hook.cpp','b');git(repo,'2026-01-02T00:00:00','commit','-qam','pr');
+ git(repo,'2026-01-03T00:00:00','checkout','-q','main');write('other.txt','p');git(repo,'2026-01-03T00:00:00','commit','-qam','main');
+ git(repo,'2026-01-04T00:00:00','merge','-q','--no-ff','-m','merge','pr');
+ git(top,'2026-01-04T00:00:00','clone','-q','--depth=2','file://'+repo.split(path.sep).join('/'),clone);
+ assert.ok(sourceTime(['src'],clone)>=sourceTime(['src/sig.h'],clone),'the directory is as new as its newest file');
+});

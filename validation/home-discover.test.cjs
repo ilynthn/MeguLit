@@ -79,7 +79,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   const spaced=[...document.querySelectorAll('.hd *')].filter(n=>n.childElementCount===0&&n.textContent.trim()&&n.getClientRects().length&&parseFloat(getComputedStyle(n).letterSpacing)>1).map(n=>n.textContent.trim());
   const ratio=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return Math.round(r.width/r.height*100)/100;});
   const alpha=c=>{const m=c.match(/rgba?\\(([^)]+)\\)/);if(m)return Number((m[1].split(',')[3]??'1').trim());const k=c.match(/^color\\([^/)]+(?:\\/\\s*([\\d.]+))?\\)/);return k?Number(k[1]??'1'):0;};
-  return {top:[...document.querySelectorAll('.hd-band .hd-in>*')].map(n=>n.className),placeholder:q('[data-hd-search]')?.placeholder,greeting:/(早上好|下午好|晚上好|继续玩|Lv\.)/.test(q('.hd-band').innerText),
+  return {top:[...q('.hd-band [data-hd-search]').closest('.hd-search').parentNode.children].map(n=>n.className),placeholder:q('[data-hd-search]')?.placeholder,greeting:/(早上好|下午好|晚上好|继续玩|Lv\.)/.test(q('.hd-band').innerText),
    ground:(s=>[s.backgroundColor,s.backgroundImage])(getComputedStyle(q('.hd'))),
    cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),
    title:txt('.hc-card.is-info .hc-title'),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),score:q('.hc-card.is-info .hd-score')?.getAttribute('data-tooltip')||q('.hc-card.is-info .hd-score')?.title||'',
@@ -133,6 +133,41 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.spaced,[],'没有宽字距的小标签');
  assert.deepEqual(page.items,['うみねこのなく頃に','在库里的那部','ひぐらしのなく頃に']);
  assert.deepEqual(page.capButtons,['下载','下载','下载','下载']);
+ /* 全页一套字阶、上下一体、主角牌不空（2026-12-18 店主：字体有点问题、选区和板块不像一体、很多地方很空） */
+ const rhythm=await evaluate(`(()=>{const q=s=>document.querySelector(s),cs=s=>getComputedStyle(q(s)),font=s=>{const c=cs(s);return [c.fontSize,c.lineHeight,c.fontWeight,c.color].join(' ');},box=s=>q(s).getBoundingClientRect();
+  return {parts:font('.hd-parts .hd-sw:not([aria-selected="true"])'),tabs:font('.hd-lists .hd-switch .hd-sw:not([aria-selected="true"])'),
+   weights:['.hc-card.is-info .hc-title','.hd-lists .hd-h','.hd-item b','.hd-cap-body b','.hd-genres .hd-pc b','.hd-spot-title'].map(s=>cs(s).fontWeight),
+   subs:[...new Set(['.hc-card.is-info .hc-sub','.hd-item small','.hd-cap-body>:nth-child(2)','.hd-genres .hd-pc small'].map(s=>cs(s).fontSize+' '+cs(s).color))].length,
+   acts:Math.round(box('.hc-card.is-info .hc-acts').top-box('.hc-card.is-info .hc-meta').bottom),lines:Number(q('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines')),
+   gap:Math.round(box('.hd-lists .hd-head').top-box('.hc-card.is-info').bottom)};})()`);
+ assert.equal(rhythm.parts,rhythm.tabs,'上面的分区切换和区块里的榜单切换是同一个样子');
+ assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
+ assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
+ assert.equal(rhythm.acts,0,'主角牌的按钮紧跟在分数和标签后面，中间不空一大块');
+ assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
+ assert.ok(rhythm.gap<=80,'主角牌下面到第一个区块不空一大条：'+rhythm.gap);
+ /* 分区切换和搜索是主角牌的抬头（和主角牌同宽、挨着它），区块标题贴着自己的面板、离上一块远（2026-12-18 店主：这两行字悬空、没有归属） */
+ const band=await evaluate(`(()=>{const q=s=>document.querySelector(s),box=n=>n.getBoundingClientRect(),row=box(q('[data-hd-search]').closest('.hd-search').parentNode),card=box(q('.hc-card.is-info')),head=box(q('.hd-lists .hd-head')),panel=box(q('.hd-lists .hd-items'));
+  return {edges:[Math.round(row.left-card.left),Math.round(row.right-card.right)],below:Math.round(card.top-row.bottom),above:Math.round(head.top-card.bottom),under:Math.round(panel.top-head.bottom)};})()`);
+ assert.ok(Math.abs(band.edges[0])<=2&&Math.abs(band.edges[1])<=2,'分区切换和搜索与主角牌左右对齐：'+JSON.stringify(band));
+ assert.ok(band.below<=32,'分区切换挨着主角牌，不隔一大段：'+JSON.stringify(band));
+ assert.ok(band.under<=12&&band.under*3<=band.above,'区块标题贴着下面的面板、离上面远：'+JSON.stringify(band));
+
+ /* 日文假名用日文字体的全宽字形：Yu Gothic UI 的假名压到约 0.73 字宽，作品名里的「としまむら」又窄又挤（2026-12-18 店主）；中文照旧用微软雅黑。
+    机器上没有 Yu Gothic 也没有 Meiryo（CI 的 Windows Server 可能没装日文字体）就量不出来，跳过这几条 */
+ await send('DOM.enable');await send('CSS.enable');
+ const fontsOf=async sel=>{const {root}=await send('DOM.getDocument',{depth:1});const {nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:sel});return (await send('CSS.getPlatformFontsForNode',{nodeId})).fonts.map(f=>f.familyName);};
+ await evaluate(`(()=>{const p=document.createElement('span');p.id='kana-probe';p.style.cssText='position:fixed;left:-99px';p.style.setProperty('font-family','"Yu Gothic","Meiryo",serif','important');p.textContent='あ';document.body.append(p);return 1;})()`);
+ const japanese=(await fontsOf('#kana-probe')).some(f=>/Yu Gothic|Meiryo/i.test(f));
+ await evaluate(`document.getElementById('kana-probe').remove(),1`);
+ if(japanese){
+  const kana=await evaluate(`(()=>{const em=(sel,from,to)=>{const n=document.querySelector(sel),t=n.firstChild,r=document.createRange();r.setStart(t,from);r.setEnd(t,to);return Math.round(r.getBoundingClientRect().width/parseFloat(getComputedStyle(n).fontSize)/(to-from)*100)/100;};
+   return {title:[document.querySelector('.hd-lists .hd-item b').textContent,em('.hd-lists .hd-item b',0,4)],card:[document.querySelector('.hd-genres .hd-pc b').textContent,em('.hd-genres .hd-pc b',1,4)]};})()`);
+  t.diagnostic('假名字宽 '+JSON.stringify(kana));
+  assert.ok(kana.title[1]>=0.85,'日文作品名的假名不是压窄的 UI 字形（每个约 0.85 字宽）：'+JSON.stringify(kana));
+  assert.ok(kana.card[1]>=0.8,'没标日文的地方，假名也用同一套日文字形：'+JSON.stringify(kana));
+  assert.ok((await fontsOf('.hd-lists .hd-item small')).includes('Microsoft YaHei UI'),'中文副标题照旧是微软雅黑');
+ }else t.diagnostic('没有 Yu Gothic / Meiryo，跳过假名字宽');
 
  /* 类型横幅：点下面的牌，横幅换成它 */
  await evaluate(`document.querySelector('.hd-genres [data-spot="v17"]').click()`);

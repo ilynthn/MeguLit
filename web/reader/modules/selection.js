@@ -406,21 +406,35 @@
   const ol=el('ol');for(const step of ['打开 platform.deepseek.com，用手机号注册并登录','在「充值」里充一点钱（几块钱就够用很久）','左侧「API Keys」→「创建 API Key」，复制生成的 sk- 开头的那串字','Alt+T → 学习 →「上下文解释与义项归纳」，来源选 DeepSeek，把 Key 粘贴进去，点「保存学习模型」'])ol.append(el('li',
    '',step));
   box.append(ol);return box;}
+ let modelFormSerial=0;
  function modelPanel(panel){if(panel.querySelector('.megulit-learning-models'))return;const details=el('details','megulit-learning-models'),summary=el('summary','',
   '上下文解释与义项归纳（自备 AI 的 API Key）'),choose=el('select'),label=el('label','','上下文解释来源');for(const [value,text]of [["deepseek","DeepSeek（推荐，性价比很高）"],["follow","跟随台词翻译引擎"],
   ["gemini","Gemini"],["gpt","OpenAI / 兼容接口"],["qwen","Qwen / 通义千问"],["kimi","Kimi / 月之暗面"],["glm","GLM / 智谱"]]){const o=el('option','',text);o.value=value;choose.append(o);
   }label.append(choose);details.append(summary,label);const options=b.options(),profiles=JSON.parse(JSON.stringify(options.lookupProfiles||{})),fields={};choose.value=options.contextProvider||'deepseek';
+  // Each provider has its own key. Sharing the translation form makes Chromium
+  // retain the whole dialog in a multiple-password-form console diagnostic.
+  const dialog=panel.closest?.('.megulit-cn-dialog'),owners=dialog&&el('div');
+  if(owners){owners.hidden=true;dialog.append(owners);}
   for(const [name,title,base,model]of [["deepseek","DeepSeek","https://api.deepseek.com","deepseek-flash"],["gemini","Gemini","https://generativelanguage.googleapis.com/v1beta/openai",
    ""],["gpt","OpenAI / 兼容接口","https://api.openai.com/v1","gpt-4.1-mini"],["qwen","Qwen / 通义千问","https://dashscope.aliyuncs.com/compatible-mode/v1","qwen-plus"],
    ["kimi","Kimi / 月之暗面","https://api.moonshot.ai/v1","kimi-k2.6"],["glm","GLM / 智谱","https://open.bigmodel.cn/api/paas/v4","glm-4.7"]]){const group=el('section',
    'megulit-lookup-profile'),header=el('strong','',title);group.dataset.provider=name;group.append(header);const baseInput=el('input');baseInput.value=profiles[name]?.baseUrl||base;
    baseInput.type='url';baseInput.readOnly=['deepseek','gemini'].includes(name);const modelInput=el('input');modelInput.value=profiles[name]?.model??model;modelInput.placeholder='模型名（按服务商提供的名称填写）';
-   const key=el('input');key.type='password';key.autocomplete='off';key.spellcheck=false;key.placeholder='API Key，由 Windows 加密保存';for(const [caption,input]of [['接口地址',
+   const key=el('input');key.type='password';key.autocomplete='off';key.spellcheck=false;key.placeholder='API Key，由 Windows 加密保存';
+   if(owners){
+    const owner=el('form');owner.id='megulit-lookup-key-'+(++modelFormSerial);owner.autocomplete='off';
+    owner.addEventListener('submit',e=>e.preventDefault());
+    owners.append(owner);key.setAttribute('form',owner.id);
+   }
+   for(const [caption,input]of [['接口地址',
    baseInput],['模型',modelInput],['API Key',key]]){const l=el('label','',caption);l.append(input);group.append(l);}fields[name]={baseInput,modelInput,key};details.append(group);
    }
   const switchProvider=()=>{for(const group of details.querySelectorAll('.megulit-lookup-profile')){group.hidden=group.dataset.provider!==choose.value;group.style.display=group.hidden?'none':'';
    }window.__megulitHitRegionsRefresh?.(true);};choose.addEventListener('change',switchProvider);switchProvider();
-  const state=el('div','megulit-muted');modelPanels.add({details,state,fields});details.append(button('保存学习模型',()=>{const lookupProfiles={},keys={};for(const [name,
+  const state=el('div','megulit-muted'),model={details,state,fields};
+  modelPanels.add(model);
+  dialog?.addEventListener('close',()=>modelPanels.delete(model),{once:true});
+  details.append(button('保存学习模型',()=>{const lookupProfiles={},keys={};for(const [name,
    f]of Object.entries(fields)){lookupProfiles[name]={baseUrl:f.baseInput.value,model:f.modelInput.value};if(f.key.value.trim())keys[name]=f.key.value.trim();}const lookupProvider=b.options().lookupProvider;
    b.updateLearningSettings({contextProvider:choose.value,lookupProfiles});state.textContent='正在保存…';send({type:'lookupConfigure',settings:{lookupProvider,contextProvider:choose.value,contextProviderPicked:true,
    lookupProfiles},keys});}),state,keyGuide(),el('small','megulit-muted','点词释义（点读解释来源）是另一个设置，不受这里影响；本地查词、读音和变形分析始终离线可用，API 只在你点击「上下文解释」「归纳义项」时调用。'));details.addEventListener('change',

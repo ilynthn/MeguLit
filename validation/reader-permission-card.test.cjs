@@ -80,7 +80,7 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
   window.receive({type:'dialogVisibility',visible:false});
   document.querySelector('.megulit-first-run button')?.click();document.querySelector('.mg-tour-skip')?.click();
  });
- hook.retry('Unable to open bound game',5);
+ hook.retry('Unable to open bound game',5,{gameElevated:true,bridgeElevated:false});
  const replay=events.find(m=>m.hookPermissionNotice);
  await page.evaluate(m=>window.receive(m),replay);
  await page.waitForFunction(()=>window.__megulitCapsule?.state().visible);
@@ -135,4 +135,46 @@ test('the native reading surface remains visible after access denial even while 
   assert.deepEqual(commands.at(-1),{type:'dialogVisibility',visible:failed});
   assert.equal(reader.immersion.visible,false);
  }
+});
+
+/* 2026-12-18 (player, 魔法少女ノ魔女裁判: security software denied MeguLit; the game was not elevated). That denial is no administrator case:
+   the card over the game says security software may be blocking MeguLit and that it connects by itself once allowed; it offers no
+   restart as administrator and no Steam steps, and goes when the hook attaches. */
+test('access denied by security software shows its own card, without the administrator restart, and clears once attached',{skip:!findBrowser()},async t=>{
+ const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
+ const browser=await launch({timeouts:{exit:10000},viewport:{width:1280,height:800}});t.after(()=>browser.close());
+ const page=browser.page,events=[];
+ const hook=new HookNative({native:__dirname},m=>events.push(m));
+ clearInterval(hook.timer);hook.trace=()=>{};t.after(()=>hook.stop());
+ hook.target={pid:42,started:'639000000000000001'};hook.pid=42;hook.started=hook.target.started;
+ await page.addInitScript(()=>{
+  window.__TAURI_INTERNALS__={transformCallback(fn){window.receive=payload=>fn({payload});return 1;},invoke:async(cmd,args)=>{
+   const r=args?.request||{};
+   if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
+   if(r.action==='reader_bootstrap')return {engines:[],native:{}};
+   if(r.action==='elevation_status')return {available:true,silent:false,elevated:false};
+   return {};
+  }};
+ });
+ await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
+ await page.evaluate(()=>{
+  window.receive({type:'bound',bound:true,interfaceMode:'translation',gameHwnd:'12',gameProcessId:42,gameStarted:'639000000000000001'});
+  window.receive({layout:{clientX:120,clientY:80,clientWidth:800,clientHeight:520,readerX:200,readerY:400,readerWidth:600,readerHeight:120}});
+  document.querySelector('.megulit-first-run button')?.click();document.querySelector('.mg-tour-skip')?.click();
+ });
+ hook.retry('Unable to open bound game',5,{gameElevated:false,bridgeElevated:false});
+ const blocked=events.find(m=>m.hookBlockedNotice);
+ assert.ok(blocked&&!blocked.hookPermissionNotice,'the service sends the security-software notice, not the administrator one');
+ await page.evaluate(m=>window.receive(m),blocked);
+ await page.waitForFunction(()=>!!document.querySelector('.megulit-hook-permission-notice[data-kind=blocked]'));
+ for(const lang of ['zh','en','ja']){
+  await page.evaluate(lang=>{document.documentElement.lang=lang;dispatchEvent(new Event('megulit-language-change'));},lang);
+  const card=await page.evaluate(()=>{const c=document.querySelector('.megulit-hook-permission-notice');return {title:c.querySelector('h2').textContent,text:c.querySelector('p').textContent,admin:!!c.querySelector('[data-elevation-go],[data-elevation-steam]')};});
+  assert.equal(card.admin,false,'no administrator restart or Steam steps: '+lang);
+  assert.match(card.text,{zh:/安全软件.*自动接上/,en:/[Ss]ecurity software.*connects on its own/,ja:/セキュリティソフト.*自動で接続/}[lang],JSON.stringify(card));
+  assert.doesNotMatch(card.title+card.text,/管理员|administrator|管理者/,JSON.stringify(card));
+ }
+ /* the next bridge attaches: the card goes */
+ await page.evaluate(()=>window.receive({processAttached:true,hookBlockedNotice:null}));
+ await page.waitForFunction(()=>!document.querySelector('.megulit-hook-permission-notice'));
 });

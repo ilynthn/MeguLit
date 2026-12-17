@@ -116,6 +116,9 @@ module.exports={
  engine:'naninovel',
  parent:'unity',
  matches,
- settings:{source:{scriptSemantics:true,uiTextRoute:'naninovel'}},
+ /* ocrDialogue (2026-12-18, player, 魔法少女ノ魔女裁判: security software held the hook back; meanwhile picture recognition read the game's
+    own dialogue box and MeguLit drew a second, larger copy under the original it could not hide): a Naninovel line comes from the printer
+    hook, and the picture only ever shows the original that hook hides. Until the hook is attached the game's text stays as it is. */
+ settings:{source:{scriptSemantics:true,uiTextRoute:'naninovel',ocrDialogue:false}},
  bridgeSettings,receive,menuVisibility,
 };

@@ -138,6 +138,7 @@ const DOMAINS={
  'draw.yuzuTextTitles':{titleIds:true},
  'draw.yuzuNameTitles':{titleIds:true},
  'draw.yuzuChoiceTitles':{titleIds:true},
+ 'draw.yuzuGuestMethods':{guestMethods:true,layer:'game'},
  'draw.unityChoiceHide':{bool:true},
  'draw.unityBacklog':{bool:true},
  'draw.unityComponents':{unityComponents:true},
@@ -257,6 +258,8 @@ function okValue(d,v){
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
  if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='catalogLabels'&&v.engine==='naninovel'&&catalogLabels(x))||(k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
  if(d.titleIds)return Array.isArray(v)&&v.length<=64&&v.every(s=>typeof s==='string'&&/^[A-F0-9]{16}$/.test(s));
+ /* "<title ID>:<namespace>.<class>.<method>@<x register>", the namespace may be empty (".Class.Method@1") */
+ if(d.guestMethods)return Array.isArray(v)&&v.length<=8&&new Set(v).size===v.length&&v.every(s=>typeof s==='string'&&s.length<=200&&/^[0-9A-F]{16}:(?:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\.[A-Za-z_]\w*\.[A-Za-z_]\w*@[0-7](?:\/center)?$/.test(s));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
  /* draw.layerRoles: "auto", or "<layer ids>=<role>" in the grammar the engine side reads (native/megulithook/ArtemisTags.h Roles) */
  if(d.unityComponents)return Array.isArray(v)&&v.length<=UNITY_COMPONENTS.length&&new Set(v).size===v.length&&v.every(s=>UNITY_COMPONENTS.includes(s));

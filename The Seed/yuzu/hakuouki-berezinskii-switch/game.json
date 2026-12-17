@@ -1,0 +1,39 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "834dfd3f9c9b5b9a725d9759d77d8f62bf5fe4241139a298d5be82588744faf7",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "emulatorGuestWrite": true
+  },
+  "draw": {
+   "yuzuGuestMethods": ["01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1/center"],
+   "yuzuTextTitles": ["01007FF023A0E000"]
+  }
+ },
+ "engine": "yuzu",
+ "prints": {
+  "title": "bca307b5a69eecd93b32598835d2785e88654e8981efb69e907283e69e33c498",
+  "vndb": "v56767"
+ },
+ "match": {
+  "titles": ["薄桜鬼異聞 ベレジンスキーの魔女"]
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "hakuouki-berezinskii-switch",
+ "builds": [],
+ "rev": 1,
+ "ext": {
+  "yuzuPlacement": {
+   "title": "01007FF023A0E000",
+   "lines": true,
+   "canvas": [1280, 720],
+   "text": [319, 546, 29.5, 48.5],
+   "center": [640, 360, 31.2, 51.3]
+  }
+ }
+}

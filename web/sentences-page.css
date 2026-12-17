@@ -3,7 +3,7 @@
    App tokens only, so the light theme follows; the nine id-nots sit above controls-b's chains for fonts and headings. */
 html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#sp8):not(#sp9) body .main .sp{
  --sp-hi:var(--g-t1);--sp-mid:var(--g-t2);--sp-mute:var(--g-t3);--sp-line:var(--g-rule);--sp-line-2:var(--g-rule-strong);
- --sp-sans:"Noto Sans JP","Yu Gothic UI",var(--mgc-ui,"Microsoft YaHei UI"),sans-serif;--sp-ja:var(--g-serif-ja);--sp-zh:var(--g-serif);--sp-mono:var(--t-mono);
+ --sp-sans:"Noto Sans JP","MeguLit Kana","Yu Gothic UI",var(--mgc-ui,"Microsoft YaHei UI"),sans-serif;--sp-ja:var(--g-serif-ja);--sp-zh:var(--g-serif);--sp-mono:var(--t-mono);
  position:relative;padding:8px 0 48px;color:var(--sp-hi);
 
  & p{line-height:inherit;text-wrap:wrap}

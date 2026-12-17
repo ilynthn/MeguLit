@@ -10,11 +10,11 @@
    主次靠字号、字重和明度分，不靠线和框；图标没有底色和边框，只在悬停、按下、菜单打开时亮起一圈暖光。
    选中标记沿用原来的星芒、亮光和中间亮向两边暗的底线，只改它所在的位置。 */
 :root {
-  /* 导航和密集列表用的无衬线：拉丁字形走 Segoe UI，汉字按界面语言落到系统的黑体。标题仍用衬线。 */
-  --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Yu Gothic UI", sans-serif;
+  /* 导航和密集列表用的无衬线：假名走 MeguLit Kana（app.css），拉丁字形走 Segoe UI，汉字按界面语言落到系统的黑体。标题仍用衬线。 */
+  --nav-sans: "MeguLit Kana", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Yu Gothic UI", sans-serif;
 }
 :root:lang(ja), :root [lang|="ja"] {
-  --nav-sans: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
+  --nav-sans: "MeguLit Kana", "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", sans-serif;
 }
 /* 补回原先 #app 的优先级，让两行版覆盖 unify.css 的旧顶栏尺寸。 */
 :root[data-library-merged]:not(#_) {

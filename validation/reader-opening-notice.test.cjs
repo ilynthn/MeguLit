@@ -233,7 +233,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-menu-key=calibrate][aria-selected=true]'));
  if(screenshots)fs.writeFileSync(path.join(screenshots,'alt-t-before.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  hook.pid=hook.target.pid;hook.started=hook.target.started;
- hook.retry('Unable to open bound game',5);
+ hook.retry('Unable to open bound game',5,{gameElevated:true,bridgeElevated:false});
  await flush();
  for(const locale of ['zh','en','ja']){
   const localized=hook.state.hookPermissionNotice?.[locale];

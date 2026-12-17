@@ -66,12 +66,12 @@ test('the bridge says it is alive every second while the hook loader works, give
   assert.ok(!hb.includes('WaitForExit(12000))throw new Exception("LunaHook 加载超时")'), 'no silent 12 s wait');
 });
 
-test('access denied stops retrying this game process and publishes a localized permission notice', () => {
+test('access denied from an elevated game stops retrying this game process and publishes a localized permission notice', () => {
   const r = rig();
   try {
     r.h.reprobeText();
     r.exit(1);
-    r.say({ type: 'hookError', code: 5, hookActive: false, hookMessage: 'LunaHook 加载失败：Unable to open bound game' });
+    r.say({ type: 'hookError', code: 5, gameElevated: true, bridgeElevated: false, hookActive: false, hookMessage: 'LunaHook 加载失败：Unable to open bound game' });
     r.close(1);
     r.at(2000);
     assert.equal(r.launches.length, 1, 'access denied must not launch another bridge');
@@ -139,4 +139,67 @@ test('#2071 bridge failure restores web text before a retry and the same process
   assert.equal(r.h.state.hookSource,'窓を開けた。');
   assert.equal(visible.at(-1),false);
  } finally {r.close(0);await r.h.stop();fs.rmSync(r.dir,{recursive:true,force:true});}
+});
+
+/* 2026-12-18 (player, 魔法少女ノ魔女裁判, first launch: security software held MeguLit back from the game; the game itself was not elevated).
+   Every Win32 5 used to be called 「游戏以管理员权限运行」 and reconnecting stopped for this game process, so even after the player allowed
+   MeguLit in the security software nothing attached until the game was restarted. Only a game the bridge saw elevated (and itself not) is
+   the administrator case now; any other denial keeps the usual reconnect backoff, past the attempt limit, and says security software may
+   be blocking MeguLit. Here: denied ten times in a row, then let in: the next bridge attaches without a game restart. */
+function denied(r, at, access) {
+  r.at(at);
+  r.exit(1);
+  r.say({ type: 'hookError', code: 5, ...access, hookActive: false, hookMessage: 'LunaHook 加载失败：Unable to open bound game' });
+  r.close(1);
+}
+test('access denied by security software keeps reconnecting and attaches once MeguLit is allowed, without a game restart', async () => {
+  const r = rig();
+  try {
+    let at = 0;
+    denied(r, at, { gameElevated: false, bridgeElevated: false });
+    at += 1000;r.at(at);
+    assert.equal(r.launches.length, 2, 'after the first denial the usual backoff tries the same game again');
+    r.exit(1);r.say({ type: 'hookError', code: 5, gameElevated: false, bridgeElevated: false, hookActive: false, hookMessage: 'LunaHook 加载失败：Unable to open bound game' });r.close(1);
+    assert.equal(r.h.state.hookReselectState, 'accessBlocked');
+    assert.ok(!r.h.state.hookPermissionNotice, 'no administrator conclusion for a game that is not elevated');
+    assert.match(r.h.state.hookBlockedNotice.zh, /安全软件/);
+    assert.match(r.h.state.hookBlockedNotice.zh, /自动接上/);
+    assert.match(r.h.state.hookBlockedNotice.en, /security software/);
+    assert.match(r.h.state.hookBlockedNotice.ja, /セキュリティソフト/);
+    assert.doesNotMatch(r.h.state.hookBlockedNotice.zh + r.h.state.hookBlockedNotice.en + r.h.state.hookBlockedNotice.ja, /管理员|administrator|管理者/);
+    // The player takes a few minutes to find the prompt: more denials than HOOK_RETRY_MAX, each one waiting the usual backoff (at most 30 s).
+    for (let i = 1; i < 10; i++) {
+      const before = r.launches.length;
+      at += 30000;
+      denied(r, at, { gameElevated: false, bridgeElevated: false });
+      assert.equal(r.launches.length, before + 1, 'denial ' + (i + 1) + ': a new bridge is tried after the backoff');
+    }
+    assert.notEqual(r.h.state.hookGaveUp, true, 'a denial never counts towards giving up');
+    assert.equal(r.h.state.hookReselectState, 'accessBlocked');
+    // Allowed: the next bridge attaches to the same game process.
+    const before = r.launches.length;
+    at += 30000;
+    r.at(at);
+    assert.equal(r.launches.length, before + 1);
+    r.say({ type: 'hookStatus', processAttached: true, hookActive: false });
+    await new Promise(res => setImmediate(res));
+    assert.equal(r.h.state.processAttached, true);
+    assert.equal(r.h.state.hookBlockedNotice, null, 'the notice goes once the hook is attached');
+    r.say({ type: 'hookSource', text: '心臓は鉛のように重くなっていった。', origin: 'live' });
+    await new Promise(res => setImmediate(res));
+    assert.equal(r.h.state.hookSource, '心臓は鉛のように重くなっていった。');
+  } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('access denied whose elevation could not be read, or with MeguLit itself elevated, is not called administrator', () => {
+  for (const access of [{}, { gameElevated: true, bridgeElevated: true }]) {
+    const r = rig();
+    try {
+      denied(r, 0, access);
+      assert.ok(!r.h.state.hookPermissionNotice, JSON.stringify(access));
+      assert.equal(r.h.state.hookReselectState, 'accessBlocked', JSON.stringify(access));
+      r.at(1000);
+      assert.equal(r.launches.length, 2, 'the usual backoff tries again: ' + JSON.stringify(access));
+    } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
+  }
 });
