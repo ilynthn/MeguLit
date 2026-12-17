@@ -269,7 +269,12 @@
       else if(field('provider').value === 'gpt' && field('model').value.startsWith('deepseek-'))field('model').value = 'gpt-4.1-mini';
       updateForm(); requestKeyStatus();
     };
-    const close = () => { field('apiKey').value = ''; const closing = dialog; dialog = null; status = null; closing.close(); applyAppearance(); if (bridge.menuLeave) bridge.menuLeave(closing); else closing.remove(); };
+    const close = () => {
+      field('apiKey').value = '';
+      keyField = keyOptions = null;
+      const closing = dialog; dialog = null; status = null; closing.close();
+      applyAppearance(); if (bridge.menuLeave) bridge.menuLeave(closing); else closing.remove();
+    };
     dialog.querySelector('[data-cancel]').onclick = close;
     dialog.oncancel = event => { event.preventDefault(); close(); };
     form.onsubmit = event => {
