@@ -32,19 +32,19 @@ test('作品库锁定时，阅读层仍能加载语言、外观、布局和界�
   const {runtime}=setup();
   fs.mkdirSync(path.join(root,'data'),{recursive:true});
   fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language:'ja',accent:'#345678'}));
+  fs.writeFileSync(path.join(root,'data','ui-state.json'),JSON.stringify({'megulit-menu-tab':'learn'}));
   const whole=await dispatch({action:'home'},runtime);
   assert.ok(Array.isArray(whole.games));
   const open=t.mock.method(store,'openStore',() => { throw Error('database is locked'); });
   const config=t.mock.method(runtime,'config',() => ({}));
-  const [appearance,saved,bootstrap]=await Promise.all([
-    dispatch({action:'home',preferencesOnly:true},runtime),
-    dispatch({action:'ui_state'},runtime),
-    dispatch({action:'reader_bootstrap'},runtime)
-  ]);
+  const appearance=await dispatch({action:'home',preferencesOnly:true},runtime);
+  const saved=await dispatch({action:'ui_state'},runtime);
+  const bootstrap=await dispatch({action:'reader_bootstrap'},runtime);
   assert.deepEqual(appearance,{preferences:whole.preferences});
+  assert.deepEqual(await dispatch({action:'preferences'},runtime),whole.preferences);
   assert.equal(appearance.preferences.language,'ja');
   assert.equal(appearance.preferences.accent,'#345678');
-  assert.equal(typeof saved,'object');
+  assert.equal(saved['megulit-menu-tab'],'learn');
   assert.ok(bootstrap.readerLayout && bootstrap.native && bootstrap.engines);
   assert.equal(open.mock.callCount(),0);
   assert.equal(config.mock.callCount(),0);
