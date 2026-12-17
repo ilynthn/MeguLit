@@ -314,6 +314,9 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-card-hit:is(:hover, :focus-visible) .lm-cover { transform: translateY(-4px); box-shadow: 0 16px 28px -12px rgb(0 0 0 / .75), 0 0 24px -8px color-mix(in srgb, var(--mgc-red, #c8323c) 50%, transparent); }
 .lm-card-hit:focus-visible .lm-cover { outline: 2px solid var(--lm-gold); outline-offset: 2px; }
 .lm-card-hit:active .lm-cover { transform: translateY(-2px) scale(.985); }
+/* 2026-12-17 Steam 成就进度：封面底边 3px 细线，金色填充，不加字 */
+.lm-progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 3px; background: rgb(0 0 0 / .5); }
+.lm-progress > i { display: block; height: 100%; background: var(--lm-gold); }
 /* 未装：清晰图和模糊底图分别变灰。底图的 filter 必须同时带模糊，单写灰度会把模糊盖掉，方形和横幅封面上下露出一张清晰的放大副本（12-15 月姫） */
 .lm-card.is-missing .lm-cover img:not(.lm-fill) { filter: grayscale(.55) brightness(.78); }
 .lm-card.is-missing .lm-cover > img.lm-fill { filter: blur(16px) grayscale(.55) saturate(1.2) brightness(.43); }
