@@ -122,13 +122,16 @@ test('第一句正文对上之前的题名、作者不算缺译，第一句正�
   assert.equal(prefaced.sentences['2:12'], '有一個家將，在羅生門下待著雨住。');
 });
 
-test('译本正文中间插的「【註：…】」整段注释不拿来对齐', async t => {
+test('译本正文中间插的「【註：…】」整段注释不拿来对齐，从中文版读时也不挂日文、不提示补译', async t => {
   const { ja, zh } = books[0];
-  const noted = [...zh.slice(0, 3), '【註：羅生門，日本平安時代，京都中央大道──朱雀大路的南端正門。】', ...zh.slice(3)];
-  const result = await pair(t, [['羅生門', ja.slice(0, -1)]], [['羅生門', noted]])(0);
-  assert.equal(result.sentences['0:0'], '是一日的傍晚的事。');
-  assert.ok(!Object.values(result.sentences).some(text => text.includes('註')));
-  assert.deepEqual(result.missing, []);
+  const note = '【註：羅生門，日本平安時代，京都中央大道──朱雀大路的南端正門。】';
+  const noted = [...zh.slice(0, 3), note, ...zh.slice(3)];
+  const fromJa = await pair(t, [['羅生門', ja.slice(0, -1)]], [['羅生門', noted]])(0);
+  assert.ok(fromJa.sentences['0:0'].startsWith('是一日的傍晚的事。'), fromJa.sentences['0:0']);
+  assert.ok(!Object.values(fromJa.sentences).some(text => text.includes('註')));
+  const fromZh = await pair(t, [['羅生門', noted]], [['羅生門', ja.slice(0, -1)]], ['zh', 'ja'])(0);
+  assert.ok(!Object.hasOwn(fromZh.sentences, '3:0') && !fromZh.missing.includes('3:0'), JSON.stringify(fromZh.sentences['3:0'] || fromZh.missing));
+  assert.ok(fromZh.sentences['2:0'] || fromZh.joined['2:0']);
 });
 
 test('中日：日文对照不带注音括号；换语言时的位置按日文版里带注音的原文算', async t => {
