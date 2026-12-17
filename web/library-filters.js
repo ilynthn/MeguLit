@@ -407,7 +407,8 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   }
 
   /* 列表视图按面板的高度把封面往下让（library-filters.css）；窗口缩放后选项换行，高度跟着变。 */
-  new ResizeObserver(() => pod.closest('.main')?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px')).observe(panel);
+  const resize = new ResizeObserver(() => pod.closest('.main')?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px'));
+  resize.observe(panel);
   /* intercept：游戏库「管理」视图用自己的多栏浮层（library-manage.js），这个按钮交给它开关 */
   button.addEventListener('click', () => { if (intercept()) { if (open) show(false); return; } show(!open); });
   panel.addEventListener('click', event => {
@@ -445,7 +446,6 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   const outside = node => !panel.contains(node) && !button.contains(node);
   const onDown = event => { down = open && outside(event.target) ? { x:event.clientX, y:event.clientY } : null; };
   const onClick = event => {
-    if (!panel.isConnected) { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true); return; }
     const start = down; down = null;
     if (!open || !start || !outside(event.target) || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
     if (document.querySelector('dialog:modal') || String(getSelection?.() || '')) return;
@@ -459,7 +459,13 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   panel.hidden = !open; panel.dataset.lfState = open ? 'open' : 'closed';
   if (open) { pod.classList.add('lf-open'); pod.closest('.main')?.classList.add('lf-open'); }
   draw();
-  return { update: draw };
+  // 这些全局监听器经 games 回调持有整个结果区，切页时一并解绑
+  return { update: draw, dispose() {
+    resize.disconnect();
+    removeEventListener('resize', fit);
+    document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('click', onClick, true);
+  } };
 }
 
 /* 卡片和详情页上显示的类型、题材名称。limit 给了就只取最前面的几个（最贴切的排在前面）。 */

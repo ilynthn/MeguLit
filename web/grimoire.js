@@ -66,13 +66,29 @@ function syncGlow(){
  }
  if(run)glow.blobs.forEach(pulse);
 }
+// 两个容器都常驻。淡出途中切回时取回同一组光斑，前一次过渡不能删掉它们
+const fadingGlows=new WeakMap();
+async function fadeGlow(layer,blobs){
+ layer.classList.remove('ready');
+ const fade=layer.getAnimations().find(a=>a.transitionProperty==='opacity');
+ if(fade){
+  const pending={blobs};
+  fadingGlows.set(layer,pending);
+  await fade.finished.catch(()=>{});
+  if(fadingGlows.get(layer)!==pending)return;
+  fadingGlows.delete(layer);
+ }
+ for(const blob of blobs)blob.remove();
+}
 /* where：画在哪一层。默认是顶栏里那层（首页、详情页）；库传 .stage-cover 里那层，压在内容底下、自定义背景之上 */
 export function paintGlow(cover,where='.grimoire-glow'){
  const layer=document.querySelector(where);if(!layer)return;
  if(layer!==glow.layer){
-  glow.layer?.classList.remove('ready');
-  for(const motion of glow.motions.values())motion.cancel();
-  glow.motions.clear();glow.blobs=[];glow.layer=layer;glow.cover=null;glow.paintedCover=null;
+  for(const motion of glow.motions.values()){motion.onfinish=null;motion.cancel();}
+  if(glow.layer)fadeGlow(glow.layer,glow.blobs);
+  glow.blobs=fadingGlows.get(layer)?.blobs||[];
+  fadingGlows.delete(layer);
+  glow.motions.clear();glow.layer=layer;glow.cover=null;glow.paintedCover=null;
  }
  if(glowOff()){stopGlow();return;}
  glow.active=true;

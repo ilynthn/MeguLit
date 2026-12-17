@@ -313,7 +313,11 @@ export function monthHTML(all,locale,esc,w,fmtNum,today=new Date()){const y=toda
  /* every day carries its own grid cell: automatic placement after leading blanks was fragile (grimoire.css made days spill into extra columns and the month sat a day off) */
  const wd=locale==='en'?'MTWTFSS':'一二三四五六日',lk={zh:'查词',ja:'辞書引き',en:'lookups'}[locale]||'查词';
  return {active,month:m+1,html:`<div class="tv-month-cal"><div class="tv-month-wd">${[...wd].map(x=>`<span>${x}</span>`).join('')}</div><div class="tv-month-days">${days.join('')}</div></div><div class="tv-month-sum"><span><b>${fmtNum(chars)}</b><em>${esc(w.figChars||w.chars)}</em></span><span><b>${fmtNum(looks)}</b><em>${esc(lk)}</em></span><span><b>${best}<small>${esc(w.days)}</small></b><em>${esc(w.streak)}</em></span></div>`};}
-export function stopHomeTV(){if(!live)return;live.qq?.stop();live.tl?.kill();clearTimeout(live.timer);clearInterval(live.beat);clearInterval(live.typer);live.depth?.stop();live.hand?.stop();live.cardTilts?.forEach(stop=>stop());live=null;}
+export function stopHomeTV(){
+ if(!live)return;
+ removeEventListener('resize',live.onResize);
+ live.qq?.stop();live.tl?.kill();clearTimeout(live.timer);clearInterval(live.beat);clearInterval(live.typer);live.depth?.stop();live.hand?.stop();live.cardTilts?.forEach(stop=>stop());live=null;
+}
 
 export function homeTVSignature(model){return JSON.stringify([model.games.map(g=>[g.id,g.available,g.cover?.length,g.title,g.lastPlayedAt,g.readingSeconds,g.characters,
  g.learnedWords]),model.stats,model.preferences.homeShowcase,model.preferences.username]);}
@@ -438,7 +442,8 @@ export function renderHomeTV(main,ctx){
  /* 2026-11-13 (user) every layer has its own depth: the far headline picture drifts against the pointer, near ones (cards, figures, rail, bottom bar) lead it */
  {const L=(sel,z)=>{const el=$(sel);return el?{el,z}:null;};live.depth=createDepth(root,{canvas,planes,layers:[L('.tv-left',7),L('.tv-figs',8),
   L('.tv-rail',24),L('.tv-dialog',5),L('.tv-title',9),L('.tv-marks',3),L('.tv-cshadow',-22)].filter(Boolean)});}
- const onResize=()=>{if(live&&live.root===root){fitLeft(root);fitRail($('.tv-rail'));}else removeEventListener('resize',onResize);};addEventListener('resize',onResize);
+ live.onResize=()=>{fitLeft(root);fitRail($('.tv-rail'));};
+ addEventListener('resize',live.onResize);
  live.cardTilts=[...root.querySelectorAll('.tv-cover,.tv-heat-card')].map(el=>cardify(el,{spin:el.classList.contains('tv-cover')}));
  const coverEl=$('.tv-cover');let clickTimer=0,pressAt=0,pressXY=[0,0];coverEl.setAttribute('aria-label',w.coverHint);const pop=document.createElement('div');pop.className='tv-pop';
   pop.innerHTML=`<div class="tv-pop-head"><strong lang="ja"></strong><p class="tv-pop-when"><b></b><span></span></p></div><p><i class="m1"></i><b>${w.tipClick}</b><span>${w.tipDetail}</span></p><p><i class="m2"></i><b>${w.tipDbl}</b><span>${w.tipDraw}</span></p>`;popHead(pop.querySelector('.tv-pop-head'),coverEl,w);root.appendChild(pop);

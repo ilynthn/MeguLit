@@ -430,7 +430,7 @@ function home(){
   const signature=homeTVSignature(model)+locale+ctx.greeting;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
-  renderHomeTV(main,ctx);
+  stopShelf=renderHomeTV(main,ctx);
   if(startupDialogsReady&&!updateIsBlocking())maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});
 }
 const homeView=()=>route==='home'?pageToken:null;
@@ -572,6 +572,7 @@ function library(){
   mountOnline();
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
    /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
+  stopDetailPage=()=>{libraryFilters.dispose();libraryFilters=null;};
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
@@ -1806,7 +1807,7 @@ async function renderRouteNow(){
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
      const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
-     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
+     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);stopDetailPage=mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
      mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},
       openFeedback:()=>openFeedback({api,locale,esc,toast,version:VERSION}),openAbout:()=>navigate('about'),
       openAdaptation:()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');}}).catch(()=>{})}});
