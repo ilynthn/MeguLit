@@ -146,7 +146,7 @@
     host.insertBefore(n,hint);continue;
    }
    const names=[...n.querySelectorAll('[name]')].map(x=>x.name);if(n.name)names.push(n.name);
-   const mask=names.some(x=>/^gal(Mask|Scan|Blur|Fast|Hook|HideWait|RelocateWait|WaitCover)/.test(x))||n.hasAttribute('data-gal-hook-options')||n.classList.contains('megulit-mask-state')||(n.tagName==='SMALL'&&/遮罩|局部模糊|扫描/.test(n.textContent));
+   const mask=names.some(x=>/^gal(Mask|Scan|Blur|Fast|Hook|HideWait|RelocateWait|WaitCover|CoverFrame)/.test(x))||n.hasAttribute('data-gal-hook-options')||n.classList.contains('megulit-mask-state')||(n.tagName==='SMALL'&&/遮罩|局部模糊|扫描/.test(n.textContent));
    if(mask){panels.mask.append(n);continue;}
    if(n.classList.contains('megulit-game-style-sync')){calibration.prepend(n);continue;}
    const pos=names.some(x=>/^gal(X|Y|Width|Height|Preset|Game|LivePosition)$/.test(x))||['bind','unbind','refresh','drag'].some(k=>n.hasAttribute('data-gal-'+k))||!!n.querySelector('[data-gal-drag]')||n.classList.contains('megulit-position-sync')||n.classList.contains('megulit-gal-state');
@@ -328,7 +328,7 @@
   const scan=[...panel.querySelectorAll(':scope>details')].find(d=>d!==diag);
   // Immersion mode sits in the embed tab right below the click-wait icon card (user, 2026-11-03), as a card of its own.
   const imm=q(':scope>.megulit-v4-immersion');if(imm&&!imm.classList.contains('megulit-mask-card'))imm.classList.add('megulit-mask-card');
-  /* owner 2026-11-20: the hiding card sits low, just above the picture-recognition (scan) group */const order=[hide,wait,imm,scan,diag].filter(Boolean),kids=[...panel.children].filter(n=>order.includes(n));
+  /* owner 2026-11-20: the hiding card sits low, just above the picture-recognition (scan) group */const cover=q(':scope>[data-cover-frame-card]');/* 2026-12-18 遮盖 follows 原文隐藏: the two ways the line is shown */const order=[hide,cover,wait,imm,scan,diag].filter(Boolean),kids=[...panel.children].filter(n=>order.includes(n));
   if(kids.length!==order.length||kids.some((n,i)=>n!==order[i]))for(const n of order)panel.append(n);
  }
  // Opening animation, and a short fold-away for closing (settings.js hands the closed dialog to menuLeave).
