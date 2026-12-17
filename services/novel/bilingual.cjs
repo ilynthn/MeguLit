@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isMainThread, parentPort, Worker, workerData } = require('node:worker_threads');
-const { languageOf } = require('./editions.cjs');
+const { languageOf, LANGUAGES } = require('./editions.cjs');
 
 const { key: titleKey } = require('./webnovel/match.cjs');
 const { kanjiNumber, features: languageFeatures } = require('./webnovel/align.cjs');
@@ -16,7 +16,7 @@ function features(value) {
   const text = [...value.normalize('NFKC').toLowerCase()].map(char => standard.get(char) || char).join('')
     .replace(/时计/g, '时钟').replace(/罗针盘/g, '罗盘');
   const set = new Set();
-  for (const run of text.match(/\p{Script=Han}+|[a-z0-9]{2,}/gu) || []) {
+  for (const run of text.match(/\p{Script=Han}+|\p{Script=Hangul}+|[a-z0-9]{2,}/gu) || []) {
     if (han.test(run)) {
       const chars = [...run];
       chars.forEach((char, index) => {
@@ -119,9 +119,9 @@ function nonProse(text) {
     /^\(?(?:明治|大正|昭和|平成|令和)?[0-9元〇零一二三四五六七八九十百千]+年(?:[0-9一二三四五六七八九十]+月(?:[0-9一二三四五六七八九十]+日)?)?\)?$/u.test(line);
 }
 
-function units(chapter, locale, counterpart) {
+/* translated：这一侧是对照（目标）语言，去掉译者注和汉化组的话 */
+function units(chapter, locale, counterpart, translated = locale === 'zh') {
   const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
-  const translated = locale === 'zh';
   // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
   const preserveBreaks = chapter.paragraphs.length === counterpart?.paragraphs.length;
   return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
@@ -144,9 +144,14 @@ function units(chapter, locale, counterpart) {
   });
 }
 
-function sharedVocabulary(source, target) {
-  const tokens = new Set(languageFeatures(target, 'zh').tokens);
-  return languageFeatures(source, 'ja').tokens.some(token => tokens.has(token) && !token.startsWith('s'));
+/* 原文到对照的方向；默认日 → 中 */
+const JA_ZH = { source: 'ja', target: 'zh' };
+const kanjiPair = langs => ['ja', 'zh'].includes(langs.source) && ['ja', 'zh'].includes(langs.target);
+
+function sharedVocabulary(source, target, langs = JA_ZH) {
+  if (!kanjiPair(langs)) return false;
+  const tokens = new Set(languageFeatures(target, langs.target).tokens);
+  return languageFeatures(source, langs.source).tokens.some(token => tokens.has(token) && !token.startsWith('s'));
 }
 
 function sharesPhrase(source, target) {
@@ -166,11 +171,12 @@ function overlap(source, target) {
 
 // Treat lexical anchors as guides, not forced 1:1 matches. A translator can
 // join adjacent sentences even when one of them is a strong vocabulary hit.
-function alignChapter(ja, zh, anchors, sameTitle) {
+function alignChapter(ja, zh, anchors, sameTitle, langs = JA_ZH) {
   const n = ja.length, m = zh.length;
   if (!n || !m) return [];
   const sum = list => list.reduce((total, unit) => total + unit.length, 0);
-  const ratio = Math.max(.6, Math.min(1.15, sum(zh) / sum(ja)));
+  // Japanese and Chinese run at similar lengths; English or Korean against either can differ several times over.
+  const ratio = kanjiPair(langs) ? Math.max(.6, Math.min(1.15, sum(zh) / sum(ja))) : Math.max(.05, Math.min(20, sum(zh) / sum(ja)));
   const band = Math.min(96, Math.max(16, Math.abs(n - m) + 10));
   // Trace codes 0/1 skip a source/target, x+1 represents x originals.
   // Keep the codes for swaps, split translations and paragraph gaps disjoint.
@@ -313,13 +319,14 @@ function alignChapter(ja, zh, anchors, sameTitle) {
     i -= x;
     j -= y;
     // On a sparse page, similar lengths alone cannot distinguish a missing
-    // short reply from either of its neighbours.
-    if (!supported) {
+    // short reply from either of its neighbours. Without shared kanji (English,
+    // Korean) there is no lexical evidence to ask for, so the length alignment stands.
+    if (!supported && kanjiPair(langs)) {
       const shared = source.reduce((sum, s) => sum + overlap(s, other), 0);
       if (shared < .36 && !speech) {
         if (n !== m || unit.dialogue !== other.dialogue) continue;
         if (!shared && (unit.tokens.size >= 4 || unit.length > 18)) {
-          if (!sharedVocabulary(unit.text, text)) continue;
+          if (!sharedVocabulary(unit.text, text, langs)) continue;
         } else if (!sameTitle && !anchors.length && !shared) continue;
       }
     }
@@ -353,8 +360,12 @@ function chapterKey(chapter) {
 
 // Vote across the entire book before trusting the table of contents. A
 // numbered preface can shift every ordinal while leaving the counts equal.
-function chapterPairs(ja, zh) {
-  const source = ja.map(c => units(c, 'ja')), target = zh.map(c => units(c, 'zh'));
+function chapterPairs(ja, zh, langs = JA_ZH) {
+  const source = ja.map(c => units(c, langs.source, undefined, false)), target = zh.map(c => units(c, langs.target, undefined, true));
+  /* 没有共用汉字的两种语言（英中、韩日…）几乎没有词面锚点：章数相同时按顺序对应 */
+  if (!kanjiPair(langs) && ja.length === zh.length) {
+    return new Map(ja.flatMap((chapter, i) => source[i].length && target[i].length ? [[chapter, zh[i]]] : []));
+  }
   const left = source.flat(), right = target.flat();
   const votes = new Map();
   for (const { source: i, target: j } of anchorsFor(left, right)) {
@@ -410,7 +421,7 @@ function chapterPairs(ja, zh) {
       if (Math.max(a.length, b.length) > 8) continue;
       const sameLayout = a.length === b.length && a.every((s, k) => s.dialogue === b[k].dialogue);
       const lexical = a.some(s => b.some(t => overlap(s, t) >= .36)) ||
-        sameLayout && a.some((s, k) => sharedVocabulary(s.text, b[k].text));
+        sameLayout && a.some((s, k) => sharedVocabulary(s.text, b[k].text, langs));
       const dialogue = sameLayout && a.some(s => s.dialogue) &&
         (titled != null && a.every(s => s.tokens.size <= 1) || a.some(s => !s.dialogue));
       if (!lexical && !dialogue) continue;
@@ -422,19 +433,19 @@ function chapterPairs(ja, zh) {
 
 const address = unit => unit.paragraph + ':' + unit.start;
 
-function alignBook(japanese, chinese) {
+function alignBook(japanese, chinese, langs = JA_ZH) {
   const originals = japanese.map(chapter => paragraphLayout(chapter, false));
   const translations = chinese.filter(chapter => !editorialHeading.test(chapter.title || ''))
     .map(chapter => paragraphLayout(chapter, true));
-  const pairs = chapterPairs(originals, translations);
+  const pairs = chapterPairs(originals, translations, langs);
   const chapters = {}, missing = {}, joined = {};
   for (const original of originals) {
     const target = pairs.get(original);
-    const ja = units(original, 'ja', target);
-    const zh = target ? units(target, 'zh', original) : [];
+    const ja = units(original, langs.source, target, false);
+    const zh = target ? units(target, langs.target, original, true) : [];
     const sameTitle = !!chapterKey(original) && target && chapterKey(original) === chapterKey(target);
     const sentences = {}, links = {};
-    for (const [group, text] of alignChapter(ja, zh, anchorsFor(ja, zh), sameTitle)) {
+    for (const [group, text] of alignChapter(ja, zh, anchorsFor(ja, zh), sameTitle, langs)) {
       if (group.at(-1).silent) continue;
       const key = address(group.at(-1));
       sentences[key] = text;
@@ -447,8 +458,8 @@ function alignBook(japanese, chinese) {
   return { chapters, missing, joined };
 }
 
-function align(japanese, chinese) {
-  return alignBook(japanese, chinese).chapters;
+function align(japanese, chinese, langs) {
+  return alignBook(japanese, chinese, langs).chapters;
 }
 
 function anchorsFor(ja, zh) {
@@ -530,9 +541,9 @@ function readChapters(root, book) {
 }
 
 if (!isMainThread) {
-  const { root, source, target } = workerData;
+  const { root, source, target, langs } = workerData;
   try {
-    const result = { ...alignBook(readChapters(root, source), readChapters(root, target)), target: target.id };
+    const result = { ...alignBook(readChapters(root, source), readChapters(root, target), langs), target: target.id };
     if (Object.keys(result.missing).length) {
       fs.mkdirSync(path.dirname(workerData.cache), { recursive: true });
       const temp = workerData.cache + '.' + process.pid + '.tmp';
@@ -552,18 +563,28 @@ const active = new Map();
 const results = new Map();
 let workerChain = Promise.resolve();
 
-function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, root, id)) {
+/* 对照默认：日文书配中文，其他语言配日文，没有就按 LANGUAGES 的顺序取组里第一种别的语言 */
+function counterpartLanguage(source, group, to) {
+  const from = languageOf(source);
+  const present = new Set(group.filter(book => book.id !== source.id && ['txt', 'epub'].includes(book.format)).map(languageOf));
+  if (LANGUAGES.includes(to) && to !== from) return present.has(to) ? to : '';
+  return [from === 'ja' ? 'zh' : 'ja', ...LANGUAGES].find(lang => lang !== from && present.has(lang)) || '';
+}
+
+function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, root, id), to) {
   const source = group.find(book => book.id === id);
-  const target = group.filter(book => languageOf(book) === 'zh' && ['txt', 'epub'].includes(book.format))
+  if (!source || !LANGUAGES.includes(languageOf(source)) || !['txt', 'epub'].includes(source.format)) return null;
+  const wanted = counterpartLanguage(source, group, to);
+  const target = group.filter(book => book.id !== id && languageOf(book) === wanted && ['txt', 'epub'].includes(book.format))
     .sort((a, b) => Number(b.format === 'epub') - Number(a.format === 'epub') || a.id.localeCompare(b.id))[0];
-  if (!source || languageOf(source) !== 'ja' || !target || !['txt', 'epub'].includes(source.format)) return null;
+  if (!target) return null;
   if (![source.id, target.id].every(value => /^novel-[a-f0-9]{16}$/.test(value))) return null;
   const cache = path.join(root, 'data', 'novel-cache', source.id, 'aligned-' + target.id + '-v' + version + '.json');
   if (results.has(cache)) return results.get(cache);
   if (active.has(cache)) return active.get(cache);
   const rows = db.prepare('SELECT idx FROM novel_chapters WHERE novel_id=? ORDER BY idx');
   const descriptor = book => ({ id: book.id, chapters: rows.all(book.id).map(row => row.idx) });
-  const job = { root, source: descriptor(source), target: descriptor(target), cache };
+  const job = { root, source: descriptor(source), target: descriptor(target), cache, langs: { source: languageOf(source), target: wanted } };
   const pending = (async () => {
     try { return JSON.parse(await fs.promises.readFile(cache, 'utf8')); } catch {}
     const work = workerChain.then(() => new Promise(resolve => {
@@ -584,8 +605,8 @@ function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, 
   return pending;
 }
 
-async function chapter(db, root, id, index, correction) {
-  const pending = prepare(db, root, id);
+async function chapter(db, root, id, index, correction, to) {
+  const pending = prepare(db, root, id, undefined, to);
   if (!pending) return { available: false, perfect: false, sentences: {} };
   const value = await pending;
   const idx = Number(index);

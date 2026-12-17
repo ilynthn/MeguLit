@@ -19,6 +19,7 @@ import { enhanceSelects } from './select-control.js';
 import { lookupHost } from './lookup-host.js';
 import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
+import { languageDownload } from './novel-language-download.js';
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
@@ -29,9 +30,9 @@ import { pageNav } from './page-nav.js';
 
 /* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
 const bookHeadText = {
-  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', activity: '动态', info: '作品资料', sessions: '阅读记录', words: '关联单词', sentences: '收录句子' },
-  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', activity: 'アクティビティ', info: '作品情報', sessions: '読書履歴', words: '関連単語', sentences: '保存した例文' },
-  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', activity: 'Activity', info: 'About', sessions: 'Reading history', words: 'Linked words', sentences: 'Saved sentences' }
+  zh: { progress: '阅读进度', last: '上次阅读', jump: '跳到章节', otherLanguage: '下载别的语言版本', activity: '动态', info: '作品资料', sessions: '阅读记录', words: '关联单词', sentences: '收录句子' },
+  ja: { progress: '読書の進み', last: '前回の読書', jump: '章へ移動', otherLanguage: '別の言語の版をダウンロード', activity: 'アクティビティ', info: '作品情報', sessions: '読書履歴', words: '関連単語', sentences: '保存した例文' },
+  en: { progress: 'Progress', last: 'Last read', jump: 'Go to a chapter', otherLanguage: 'Download another language', activity: 'Activity', info: 'About', sessions: 'Reading history', words: 'Linked words', sentences: 'Saved sentences' }
 };
 
 const SORT_KEY = 'megulit-novel-sort';
@@ -1104,7 +1105,8 @@ export async function mountNovel(main, ctx) {
     const bookCover = `<div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
     const bookNotes = `<p class="xp-work-line" data-xp-work hidden></p>
                 ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
-                ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
+                ${detail.editions?.length > 1 || ['txt', 'epub'].includes(book.format) ? `<div class="nv-edition-row">${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}${
+                  ['txt', 'epub'].includes(book.format) ? `<button type="button" class="nv-edition-find" data-nv-find-language>${esc(headWords.otherLanguage)}</button>` : ''}</div>` : ''}
                 ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
                 ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}`;
     const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: chapterMenu, settings: bookSettings };
@@ -1199,12 +1201,19 @@ export async function mountNovel(main, ctx) {
     bookActions.querySelector('[data-nv-book-memory]')?.setAttribute('class', 'dh-secondary');
     enhanceSelects(detailView.querySelector('.nv-category-edit'));
     cardify(detailView.querySelector('.nv-detail-cover'));
-    bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, toast, pairing: detail, onPair: () => {
+    const refreshPairing = () => {
       shelf = null;
       if (detailView.isConnected && aliveNow() && !reading && bookId === book.id) {
         void paintDetail(book.id, null, { id: book.id, view: detailView, tab: 'info' });
       }
-    }, onCover: cover => {
+    };
+    /* 缺的语言就地去找：下完连到这本书上（novel-language-download.js） */
+    const findLanguage = () => languageDownload({ api, esc, locale, downloads, kind: 'novel', title: book.title, author: book.author,
+      aliases: [book.originalTitle, ...(book.aliases || [])].filter(Boolean),
+      partner: { id: book.id, language: detail.editions.find(edition => edition.id === book.id)?.language || '' },
+      have: detail.editions.map(edition => edition.language).filter(Boolean), onOpenBook: openShelfBook }).then(refreshPairing);
+    detailView.querySelector('[data-nv-find-language]')?.addEventListener('click', () => void findLanguage());
+    bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, toast, pairing: detail, onPair: refreshPairing, onCover: cover => {
       if (cover) setCover(cover);
       // Returning to the shelf should pick up the new image even if polling paused here.
       shelf = null;
@@ -2043,6 +2052,12 @@ export async function mountNovel(main, ctx) {
       ], () => { hostEl.style.visibility = 'hidden'; });
     }
 
+    /* 阅读器里换了正文语言：关掉这一版，打开同组的那一版，停在同一章 */
+    let switchTo = null;
+    const switchEdition = (editionId, at = {}) => {
+      switchTo = { editionId, chapterIdx: at.chapterIdx || 0 };
+      closeReader?.();
+    };
     const done = progressSaved => {
       if (!readerOpen || readerHost !== hostEl) return;
       stopReaderTransition?.();
@@ -2058,6 +2073,15 @@ export async function mountNovel(main, ctx) {
         if (detailView?.isConnected && bookId === target.id) target.refreshDetail(progressSaved);
         else paint();
       }
+      const next = switchTo;
+      if (next && alive && !readerSuspended) {
+        void Promise.resolve(progressSaved).then(() => api('novel_detail', { id: next.editionId })).then(detail => {
+          if (!aliveNow() || reading) return;
+          bookId = next.editionId;
+          reading = { ...detail.book, id: next.editionId, chapterIdx: next.chapterIdx, charOffset: 0, startPage: 0, detail };
+          paint();
+        }).catch(error => toast(String(error?.message || error)));
+      }
     };
     try {
       const pdf = paged(target);
@@ -2069,7 +2093,7 @@ export async function mountNovel(main, ctx) {
         lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } },
         id: target.id, title: target.title, cover: target.cover, format: target.format,
         chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage, detail: target.detail,
-        beginExit, beforeExit, onExit: done, onOpeningPage, openSettings
+        beginExit, beforeExit, onExit: done, onOpeningPage, openSettings, switchEdition
       });
       if (!pdf) openBook();
       const handle = await opening;

@@ -17,6 +17,7 @@ function languageOf(value) {
   if (/^(?:ja|jpn|japanese|日本語|日文|日语|日語)(?:[-_ ]|$)/i.test(name)) return 'ja';
   if (/^(?:zh|zho|chi|cmn|chinese|中文|简体中文|繁體中文)(?:[-_ ]|$)/i.test(name)) return 'zh';
   if (/^(?:en|eng|english|英文)(?:[-_ ]|$)/i.test(name)) return 'en';
+  if (/^(?:ko|kor|korean|한국어|韩文|韓文|韩语|韓国語)(?:[-_ ]|$)/i.test(name)) return 'ko';
   return /^[a-z]{2,3}(?:[-_][a-z]+)?$/.test(name) ? name.split(/[-_]/)[0] : '';
 }
 
@@ -137,12 +138,15 @@ function sameEdition(a, b) {
   return left.some(name => right.includes(name));
 }
 
+/* 能做双语的语言：任意两种不同的语言都能配成一对（2026-12-17 起不只日中）。加一种语言只改这里和界面的语言名 */
+const LANGUAGES = ['ja', 'zh', 'en', 'ko'];
+
 function pairable(book) {
-  return ['txt', 'epub'].includes(book?.format) && ['ja', 'zh'].includes(languageOf(book));
+  return ['txt', 'epub'].includes(book?.format) && LANGUAGES.includes(languageOf(book));
 }
 
 function canPair(a, b) {
-  return pairable(a) && pairable(b) && japaneseChinese(languageOf(a), languageOf(b));
+  return pairable(a) && pairable(b) && languageOf(a) !== languageOf(b);
 }
 
 function groups(books, preferences = new Map()) {
@@ -158,6 +162,8 @@ function groups(books, preferences = new Map()) {
       if (!group.entries.length) output.push(group);
       group.entries.push({ book, identity });
       manual.set(book.id, group);
+      /* 多语言组里每本都指向同一个组号，组号本身可能是组里的一本 */
+      if (partner !== null) manual.set(partner, group);
       continue;
     }
     /* 网文连载和书籍版章节对不上，不并进同名书的版本里 */
@@ -222,4 +228,4 @@ function attachEditionAliases(books) {
   return books.map(book => mapped.get(book.id) || book);
 }
 
-module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair };
+module.exports = { LANGUAGES, groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters, pairable, canPair };
