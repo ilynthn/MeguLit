@@ -291,6 +291,8 @@
     queueMicrotask(()=>{if(dialog?.isConnected&&!dialog.open)dialog.show();});
   };
   document.addEventListener('keydown', event => {
+    // The IME can report Process (229) with the physical Escape or shortcut code.
+    if (event.isComposing || event.keyCode === 229) return;
     if(event.code==='Escape'&&dialog?.open){event.preventDefault();event.stopImmediatePropagation();dialog.dispatchEvent(new Event('cancel',{cancelable:true}));return;}
     /* 2026-11-27 the keys chosen in 热键 (web/hotkeys.js); Alt+T / Alt+H when that is not loaded */
     const keys = window.MeguHotkeys, pressed = keys ? keys.fromKeyboard(event) : event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey && /^Key[TH]$/.test(event.code) ? 'Alt+' + event.code.slice(3) : '';
