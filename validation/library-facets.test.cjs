@@ -351,7 +351,8 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
     for (let i = 0; i < 100; i++) { if (await evaluate(condition).catch(() => false)) return; await sleep(200); }
     assert.fail('没有等到' + what + '，当前结果 ' + await evaluate(cards));
   };
-  const cards = "[...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).sort().join()";
+  /* 只筛出漫画（或小说）时主区换成这一类的视图（library-book-view.js），书卡不在 .lm-grid 里；两处都算，书架叠里同一本只算一次 */
+  const cards = "[...new Set([...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).concat([...document.querySelectorAll('.lm-main .lbv-host [data-open-book]')].filter(n=>!n.closest('[inert]')).map(n=>n.dataset.openBook)))].sort().join()";
   const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
   const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
   /* 值多的分面在下拉框里：先点开含这个分面的下拉框再勾 */
@@ -371,9 +372,10 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   await enter();
   await until(`${cards}==='novel-b'`, '从临时数据恢复少女漫画筛选');
-  await evaluate(`document.querySelector('.lm-grid [data-drag="book:novel-b"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  assert.equal(await evaluate("!!document.querySelector('.lm-main .lbv-host .lbv-comics') && !document.querySelector('.lm-main .lm-grid')"), true, '只筛漫画时主区是漫画视图');
+  await evaluate(`document.querySelector('.lm-main [data-drag="book:novel-b"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
     document.querySelector('.lm-menu [data-menu="directory"]').click();1`);
-  await until("!!document.querySelector('.lm-grid [data-drag=\"book:novel-b\"]')", '打开目录后书卡身份不变');
+  await until("!!document.querySelector('.lm-main [data-drag=\"book:novel-b\"]')", '打开目录后书卡身份不变');
   await click('.field-search .lf-toggle');
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=kind]')"), false);
   assert.equal(await evaluate(`${option('sub', 'shoujo')}.querySelector('span').textContent`), '少女');

@@ -34,7 +34,7 @@ async function openPreview(t,games=[]){
   (await __wait(()=>document.querySelector('.settings-nav [data-section="background"]'),'主页背景')).click();
   await __wait(()=>document.querySelector('[data-hb-preview]')?.dataset.ready,'the home in the preview');
   window.__frame=()=>document.querySelector('[data-hb-preview] iframe').contentDocument;
-  await __wait(()=>__frame().querySelector('.hd .hd-hello h1')?.textContent.trim(),'the home greeting');return 1;})()`);
+  await __wait(()=>__frame().querySelector('.hd .hd-bar [data-hd-search]'),'the home search');return 1;})()`);
  return browser;
 }
 
@@ -45,9 +45,9 @@ test('主页背景: the preview is the home page itself, from the same styleshee
    home:!!d.querySelector('.app-frame>.workspace>#main.main.home-page>.hd'),stage:d.querySelector('.workspace>.stage-cover')?.dataset.stage,
    backdrop:!!d.querySelector('#app>.app-backdrop'),tab:d.querySelector('.titlebar .top-tab[aria-current="page"]')?.dataset.route,
    tabs:JSON.stringify([...d.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent))===JSON.stringify([...document.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent)),
-   title:d.querySelector('.hd-cont-go')?.getAttribute('aria-label')||'',drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
+   search:d.querySelector('[data-hd-search]')?.placeholder||'',drawn:[...document.querySelectorAll('[data-hb-preview] :is(.hb-bar,.hb-shelf,.hb-hello,.hb-img,.hb-glass)')].length,
    inert:document.querySelector('[data-hb-preview] iframe').inert};})()`);
- assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,title:'继续玩 示例作品',drawn:0,inert:true});
+ assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,search:'搜游戏、小说、漫画',drawn:0,inert:true});
  assert.ok(seen.count>20,'the frame has index.html\'s stylesheets');
  /* 明暗模式 reaches the preview (its colour scheme too), and the preview sleeps like a hidden window when nobody sees it */
  const life=await browser.evaluate(`(async()=>{const d=__frame(),p=document.querySelector('[data-hb-preview]'),frame=()=>({hidden:d.hidden,ui:d.documentElement.dataset.ui});

@@ -45,7 +45,11 @@ export function bookItem(book) {
     cover: book.cover || '', available: true, format: book.format || '', source: 'book',
     lastPlayedAt: book.lastOpenedAt || null, addedAt: book.addedAt || 0,
     readingSeconds: 0, characters: 0, learnedWords: 0, addedOrder: 0,
-    progress: Math.max(0, Math.min(1, book.progress?.percent || 0)), opened: !!book.progress
+    progress: Math.max(0, Math.min(1, book.progress?.percent || 0)), opened: !!book.progress,
+    /* 库里只看小说 / 漫画时（library-book-view.js）：读到哪一页（旧数据没有就是 null）、第几卷、几话 */
+    page: Number.isInteger(book.progress?.page) ? book.progress.page : null, chapterIdx: book.progress?.chapterIdx ?? null,
+    charOffset: book.progress?.charOffset ?? null, progressAt: book.progress?.updatedAt ?? null,
+    chapterCount: book.chapterCount || 0, volume: book.volume || null
   };
 }
 

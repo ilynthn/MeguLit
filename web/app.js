@@ -25,6 +25,7 @@ import {libraryTheme as savedLibraryTheme,findLibraryTheme,themeButton,showTheme
 import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
 import {projectLibraryEntries,versionChoices} from './library-entry-groups.js';
 import {bookItem,itemState,stateItem} from './library-items.js';
+import {comicSeries} from './library-book-view.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
 import {searchTerms,matchesBookSearch} from './book-search.js';
 import {driftFilter} from './library-drift.js';
@@ -424,15 +425,14 @@ function card(game,library=false){
 
 let stopShelf=()=>{},homeSignature='';
 /* what the home page (web/home-discover.js) draws from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
-function homeContext(){const hour=new Date().getHours();
-  const greeting=(hour>=5&&hour<12?text.morning:hour>=12&&hour<18?text.afternoon:text.evening).split(/[，,、]/)[0]+(model.preferences.username?`${locale==='en'?', ':locale==='ja'?'、':'，'}${model.preferences.username}`:'');
-  return {model,api,locale,esc,icon,number,duration,relativeTime,greeting,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
+function homeContext(){
+  return {model,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
    invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
    openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeDiscoverSignature(model)+locale+ctx.greeting;
+  const signature=homeDiscoverSignature(model)+locale;
   if(main.querySelector('.hd')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   stopShelf=renderHomeDiscover(main,ctx);
@@ -794,8 +794,9 @@ const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
- stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,
+ stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
  heroArt:id=>api('detail_banner',{id,format:'cg'}),
+ kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,standalone:()=>readShelfLayout().standalone,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
@@ -816,7 +817,7 @@ registerLibraryDetail({
   box.innerHTML=loading();
   const pending=item.type==='book'
    ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
-        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},
+        onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
    : renderGameDetail(box,item.id,'',isCurrent,back,refresh);
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{

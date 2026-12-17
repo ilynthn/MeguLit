@@ -72,11 +72,11 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    };
   },version);
   await page.goto(origin+'/');
-  await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('.hd-cont-cover'));
+  await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('[data-home-discover]'));
   await page.waitForFunction(()=>window.readerOpened);
   assert.ok(calls.findIndex(r=>r.action==='elevation_resume')>=0);
   assert.ok(calls.findIndex(r=>r.action==='elevation_resume')<calls.findIndex(r=>r==='reader_open'));
-  await page.evaluate(()=>document.querySelector('.hd-cont-cover').click());
+  await page.evaluate(()=>window.__megulitTest.navigate('game'));
   const play=page.locator('[data-play="moon"]');
   // While the picker closes and saves the choice the button is still enabled.
   // Require the corresponding launch response before checking the idle button.
@@ -170,10 +170,8 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await learning.click();
   await page.locator('#learning-content').waitFor();
   await page.locator('[data-route=home]').click();
-  /* the home page keeps the level under the greeting (2026-12-17 home-discover.js) */
-  await page.locator('.hd-xp .xp-lv').waitFor();
-  assert.match(await page.locator('.hd-xp').innerText(),/Lv\.\s*4/);
-  await page.locator('.hd-cont-cover').click();
+  await page.locator('[data-home-discover]').waitFor();
+  await page.evaluate(()=>window.__megulitTest.navigate('game'));
   await play.waitFor();
   const then=calls.length;
   await play.click();
@@ -269,9 +267,9 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   ]){
    language=locale;
    await page.reload();
-   await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('.hd-cont-cover'));
+   await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('[data-home-discover]'));
    await page.getByRole('switch',{name:mode,exact:true}).waitFor();
-   await page.evaluate(()=>document.querySelector('.hd-cont-cover').click());
+   await page.evaluate(()=>window.__megulitTest.navigate('game'));
    await play.click();
    await primary(playLabel);
    assert.equal(await options.locator('.launch-row small').innerText(),tag);

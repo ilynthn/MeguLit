@@ -6,7 +6,8 @@
    一个主题是一个模块（library-theme-<id>.js，样式放它自己的 CSS），默认导出：
      id、aliases（以前存过的旧值）、names / blurbs（中英日）、thumbnail（缩略图 SVG，颜色用下面 CSS 的 .lt-* 类）、
      merged（游戏和书合成一个库时为 true，顶栏的书架入口跟着收起）、view(get)（这个主题用的布局键，get 读本机设置）、
-     style（可选，主题自己的样式表）、render(host, library)（可选，自己画库的主题实现它）。
+     style（可选，主题自己的样式表）、render(host, library)（可选，自己画库的主题实现它）、
+     kindViews（可选，{ novel, comic }：库里只筛出这一类时右栏的画法，各有 html(items, { esc, locale, stacks }) 和 mount(root, { api, esc }) 返回清理函数）。
    render 拿到的 library 是 app.js 交给所有主题的同一份东西：作品和书的数据、搜索与筛选后的结果、收藏夹、多选、
    打开详情和启动游戏等操作（与「标准」主题 createManageView 用的是同一个对象），主题自己不再解析数据。返回一个清理函数。
    「标准」「原创」两个主题的画面早于这套接口，由 app.js 按它们的布局键直接画。

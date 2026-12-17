@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 库里只筛小说 / 只筛漫画时右栏的样子（library-book-view.js）。小说「翻开的书」，漫画「系列大格」（v4 稿）。
+   不画实色底，不垫封面模糊；封面按原图比例，低清封面由脚本把高度压到原图高度。只有纸上的正文用明朝体。 */
+.lbv { --lbv-ink: var(--mgc-ink, #f3e9e4); --lbv-ink2: color-mix(in srgb, var(--lbv-ink) 72%, transparent); --lbv-ink3: color-mix(in srgb, var(--lbv-ink) 56%, transparent);
+  --lbv-gold: var(--lm-gold, #d6a434); --lbv-shadow: rgba(0, 0, 0, .62); --lbv-contact: rgba(0, 0, 0, .55);
+  --lbv-mincho: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  /* 全局给 p、b、span 等强制 font-family: var(--g-zh)，这里换掉变量：界面字是导航无衬线，只有纸上的正文是明朝 */
+  --g-zh: var(--nav-sans);
+  display: flex; flex-direction: column; gap: 48px; padding: 8px 0 64px; color: var(--lbv-ink); font-family: var(--nav-sans); }
+:root[data-theme=light] .lbv { --lbv-gold: #9a6a1c; --lbv-shadow: rgba(60, 30, 20, .30); --lbv-contact: rgba(60, 30, 20, .30); }
+
+.lbv [hidden] { display: none !important; }
+.lbv-sec { display: flex; align-items: baseline; gap: 8px; margin: 0 0 -24px; font: 600 17px/24px var(--nav-sans); color: var(--lbv-ink); }
+.lbv-sec small { font: 400 12px/16px var(--nav-sans); color: var(--lbv-ink3); font-variant-numeric: tabular-nums; }
+
+/* 一排书：底边对齐站在同一条线上，书名在封面下面 */
+.lbv-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 40px 24px; }
+.lbv-stage { gap: 40px 40px; }
+.lbv-open, .lbv-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin: 0; padding: 0; border: 0; border-radius: 4px;
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.lbv-open:focus-visible, .lbv-item:focus-visible { outline: 2px solid var(--lbv-gold); outline-offset: 6px; }
+
+/* 封面：原图比例，高度由 --lbv-h 定；书脊一道折痕和一层斜光，下面一团接地的影子 */
+.lbv-cv, .lbv-none { position: relative; display: block; flex: none; height: var(--lbv-h); border-radius: 3px 5px 5px 3px;
+  box-shadow: 0 1px 2px var(--lbv-shadow), 0 10px 22px -10px var(--lbv-shadow); transition: transform .24s cubic-bezier(.22, .8, .28, 1), box-shadow .24s cubic-bezier(.22, .8, .28, 1); }
+.lbv-cv { min-width: calc(var(--lbv-h) * .5); overflow: hidden; }
+.lbv-cv img { display: block; height: 100%; width: auto; max-width: none; }
+.lbv-cv::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .22) 0, rgba(255, 255, 255, .16) 1.4%, rgba(0, 0, 0, .12) 2.8%, transparent 5%), linear-gradient(112deg, rgba(255, 255, 255, .10) 0, rgba(255, 255, 255, 0) 32%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
+:root[data-theme=light] .lbv-cv::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
+.lbv-open::before, .lbv-item::before { content: ""; position: absolute; left: -6%; right: -6%; top: calc(var(--lbv-h) - 9px); height: 18px; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--lbv-contact), transparent); z-index: -1; pointer-events: none; }
+.lbv-open:hover .lbv-book, .lbv-item:hover > :is(.lbv-cv, .lbv-none) { transform: translateY(-4px); }
+.lbv-item:hover > :is(.lbv-cv, .lbv-none) { box-shadow: 0 2px 3px var(--lbv-shadow), 0 24px 40px -18px var(--lbv-shadow); }
+
+/* 没有封面：一张素纸，书名竖排在右上，作者竖排在左下 */
+.lbv-none { box-sizing: border-box; width: calc(var(--lbv-h) * .7); background: #e6ddcd; }
+:root[data-theme=light] .lbv-none { background: #f3ecdf; box-shadow: 0 1px 2px var(--lbv-shadow), 0 10px 22px -10px var(--lbv-shadow), inset 0 0 0 1px rgba(60, 30, 30, .08); }
+.lbv-none b { position: absolute; top: 16px; right: 16px; max-height: calc(100% - 32px); writing-mode: vertical-rl; font: 600 17px/24px var(--nav-sans); color: #352a23; overflow: hidden; }
+.lbv-none i { position: absolute; left: 14px; bottom: 16px; max-height: 50%; writing-mode: vertical-rl; font: 400 12px/16px var(--nav-sans); font-style: normal; color: #6f5f53; overflow: hidden; }
+
+.lbv-cap { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 100%; min-width: 0; }
+.lbv-cap b { font: 400 14px/20px var(--nav-sans); color: var(--lbv-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbv-cap i { font: 400 12px/16px var(--nav-sans); font-style: normal; color: var(--lbv-ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbv-cap i.is-on { color: var(--lbv-gold); }
+/* 书名不撑宽书：宽度跟着封面 */
+.lbv-item { width: min-content; }
+.lbv-item .lbv-cap { width: 0; min-width: 100%; }
+
+/* 小说：读过的书摊开，左封面右一张纸 */
+.lbv-book { display: flex; align-items: stretch; height: var(--lbv-h); transition: transform .24s cubic-bezier(.22, .8, .28, 1); }
+.lbv-book > :is(.lbv-cv, .lbv-none) { border-radius: 3px 0 0 3px; }
+.lbv-open { width: min-content; }
+.lbv-open .lbv-cap { width: 0; min-width: 100%; }
+.lbv-open.is-first .lbv-cap b { font: 600 17px/24px var(--nav-sans); }
+.lbv-paper { position: relative; display: block; box-sizing: border-box; flex: none; width: calc(var(--lbv-h) * .74); height: 100%; padding: 24px 20px;
+  --g-zh: var(--lbv-mincho);
+  border-radius: 0 4px 4px 0; background: #efe7d8; color: #2b221c; overflow: hidden; writing-mode: vertical-rl;
+  box-shadow: 0 1px 2px var(--lbv-shadow), 0 10px 22px -10px var(--lbv-shadow), inset 14px 0 18px -14px rgba(60, 40, 20, .45); }
+:root[data-theme=light] .lbv-paper { background: #f7f1e6; }
+.lbv-text { margin: 0; font: 400 14px/28px var(--lbv-mincho); color: #2b221c; text-indent: 1em; text-align: justify; }
+.lbv-text rt { font-size: .5em; color: #6f5f53; }
+.lbv-paper.is-chapter { display: flex; align-items: center; justify-content: center; }
+.lbv-chapter { margin: 0; display: flex; align-items: center; gap: 12px; font: 500 22px/32px var(--lbv-mincho); color: #2b221c; }
+.lbv-chapter small { font: 400 14px/20px var(--lbv-mincho); color: #6f5f53; }
+
+/* 漫画：一个系列一大格。读到的跨页做横幅，压暗靠渐变，不模糊；各卷站在横幅下沿 */
+.lbv-comics { gap: 64px; }
+.lbv-series { position: relative; isolation: isolate; }
+.lbv-banner { position: absolute; left: calc(-1 * var(--lm-margin, 32px)); right: calc(-1 * var(--lm-margin, 32px)); top: 0; height: 440px; z-index: -1; pointer-events: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 52%, transparent 92%); mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 52%, transparent 92%); }
+.lbv-spread { position: absolute; right: 0; top: 0; display: flex; height: 100%; opacity: 0; transition: opacity .4s ease;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 26%, #000 62%); mask-image: linear-gradient(90deg, transparent 0, transparent 26%, #000 62%); }
+.lbv-banner.is-ready .lbv-spread { opacity: 1; }
+.lbv-spread img { display: block; height: 100%; width: auto; }
+:root:not([data-theme=light]) .lbv-spread img { filter: brightness(.7) contrast(1.2); }
+:root[data-theme=light] .lbv-spread img { opacity: .92; }
+.lbv-series-head { display: flex; flex-direction: column; gap: 4px; max-width: 600px; }
+.lbv-series-head h2 { margin: 0; font: 600 22px/28px var(--nav-sans); color: var(--lbv-ink); }
+.lbv-series-head p { margin: 0; font: 400 14px/20px var(--nav-sans); color: var(--lbv-ink3); }
+.lbv-series-head p.is-on { margin-top: 8px; color: var(--lbv-gold); }
+.lbv-series.has-banner .lbv-series-head { padding-top: 120px; }
+.lbv-series.has-banner .lbv-series-head h2 { font: 500 40px/48px var(--nav-sans); }
+.lbv-series.has-banner .lbv-series-head p { margin-top: 8px; }
+.lbv-series.has-banner .lbv-series-head p.is-on { margin-top: 16px; font: 400 17px/24px var(--nav-sans); }
+.lbv-volumes { margin-top: 32px; }
+.lbv-series.has-banner .lbv-volumes { margin-top: 48px; }
+/* 多选（Ctrl / Shift 点、Ctrl+A）选中的书：封面描金，和库的封面卡一样 */
+:is(.lbv-open, .lbv-item).is-picked :is(.lbv-cv, .lbv-none) { outline: 2px solid var(--lbv-gold); outline-offset: 3px; }
+.lbv-item.is-current > :is(.lbv-cv, .lbv-none) { outline: 2px solid var(--lbv-gold); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lbv-cv, .lbv-none, .lbv-book, .lbv-spread { transition: none; }
+  .lbv-open:hover .lbv-book, .lbv-item:hover > :is(.lbv-cv, .lbv-none) { transform: none; }
+}

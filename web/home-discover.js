@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 首页。2026-12-17 店主：照 Steam 这类游戏平台的商店首页做，内容联网取（services/home-feed.cjs：VNDB 和 Bangumi 的公开数据）。
-   顶上一行：问候和等级，右边是继续上次玩的那部（清楚的封面、作品名、库同款主按钮）；下面一条导航和搜索框。
+   顶上一条导航和搜索框（2026-12-17 店主：问候、等级和继续玩那一行删了，首屏全部留给牌桌）。
    外观照库：玻璃面板和圆角、酒红只给主按钮、金色做小强调、卡片悬停和库的封面一样上浮；背景压暗只听设置里的「背景变暗」。
-   精选推荐：左边大图（VNDB 截图，色情和暴力评分都是 0 的），右边作品名、四张截图、评分、类型、下载或开始游玩，左右翻页。
+   精选推荐是首屏的卡牌（home-cards.js）：竖版作品牌，翻开是信息牌（截图、简介、类型、评分、下载或开始游玩）。
    新作与热门：三个分页（热门新作、新近发行、好评如潮），左边一列作品，右边是指着的那部的截图和按钮。
    因为你玩过 X：和最近玩的那部类型相同的高分作品。按类型浏览：几个类型，点哪个列哪个。小说和漫画两栏，竖版封面。
    MeguLit 已适配的（在 The Seed 里）只在作品旁边标一个小字。成人作品在服务那边就去掉了。
@@ -11,26 +11,26 @@
    去 AI 感：不要眉标、数字下面的说明、宽字距小标签、解释副标题；背景不垫封面模糊；不加常驻循环动画。 */
 import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {openSeedDialog} from './the-seed.js';
-import {xpBarHTML} from './xp.js';
 import {recentGames} from './home-library.js';
 import {STAR_MARK} from './detail-head.js';
+import {mountHomeCards} from './home-cards.js';
 
 const W={
- zh:{search:'搜游戏、小说、漫画',play:'开始游玩',resume:t=>`继续玩 ${t}`,again:'继续玩',download:'下载',
+ zh:{search:'搜游戏、小说、漫画',play:'开始游玩',download:'下载',
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',novels:'小说',manga:'漫画',more:'全部',
-  prev:'上一部',next:'下一部',ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
+  ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
   offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找下载源…',progress:(a,b)=>`正在找下载源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'下载站里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'打开',sites:'去下载站里找',close:'关闭'},
- en:{search:'Search games, novels and manga',play:'Play',resume:t=>`Continue ${t}`,again:'Continue',download:'Download',
+ en:{search:'Search games, novels and manga',play:'Play',download:'Download',
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',novels:'Novels',manga:'Manga',more:'See all',
-  prev:'Previous',next:'Next',ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
+  ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
   offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'No download site has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Open',sites:'Search the download sites',close:'Close'},
- ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',resume:t=>`${t} の続き`,again:'続きから',download:'ダウンロード',
+ ja:{search:'ゲーム、小説、漫画を検索',play:'プレイ',download:'ダウンロード',
   feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',novels:'小説',manga:'漫画',more:'すべて',
-  prev:'前へ',next:'次へ',ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
+  ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
   offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
   finding:'ダウンロード先を探しています…',progress:(a,b)=>`ダウンロード先を探しています（${a} / ${b} サイト）`,found:n=>`${n} 件`,none:'どのサイトにも見つかりません',japanese:'日本語版',chineseEd:'中国語版',
   get:'ダウンロード',open:'開く',sites:'ダウンロードサイトで探す',close:'閉じる'}
@@ -68,26 +68,20 @@ export function stopHomeDiscover(){if(!live)return;const l=live;live=null;l.stop
 
 export function renderHomeDiscover(main,ctx){
  stopHomeDiscover();
- const {model,api,invoke,locale,esc,greeting,onLaunch,onDetail,toast}=ctx,t=homeWords(locale),labels=model.workLabels||{};
+ const {model,api,invoke,locale,esc,onLaunch,onDetail,toast}=ctx,t=homeWords(locale),labels=model.workLabels||{};
  /* 先去掉不在了的游戏再取最近玩的（recentGames 只留五部） */
  const last=recentGames(model.games.filter(g=>g.available!==false))[0]||null;
- const cleanups=[],byId=new Map(),pools={};let feat=[],at=0,online=null,hub=null,stopHub=null,pop=null,tab='hot';
+ const cleanups=[],byId=new Map(),pools={};let online=null,hub=null,stopHub=null,pop=null,tab='hot';
  main.classList.add('hd-on');
  const nav=[['feat',t.feat],['lists',t.lists],['genres',t.genres],['books',`${t.novels}${t.list}${t.manga}`]];
  main.innerHTML=`<div class="hd" data-home-discover>
   <header class="hd-band"><div class="hd-in">
-   <div class="hd-top"><div class="hd-hello"><h1>${esc(greeting)}</h1><button type="button" class="hd-xp" data-xp-growth hidden></button></div>
-    ${last?`<div class="hd-cont"><button type="button" class="hd-cont-cover" data-detail="${esc(last.id)}" aria-label="${esc(last.title)}">${last.cover?`<img src="${esc(last.cover)}" alt="">`:''}</button>
-     <button type="button" class="hd-cont-title" data-detail="${esc(last.id)}">${esc(last.title)}</button>
-     <div class="dh-primary-group hd-primary hd-mid"><button type="button" class="dh-primary hd-cont-go" data-play="${esc(last.id)}" aria-label="${esc(t.resume(last.title))}">${STAR_MARK}<span class="dh-label">${esc(t.again)}</span></button></div></div>`:''}</div>
    <nav class="hd-bar">${nav.map(([k,l])=>`<button type="button" class="hd-nav" data-go="${k}">${esc(l)}</button>`).join('')}
     <label class="hd-search"><input type="search" data-hd-search placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" autocomplete="off" spellcheck="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label></nav>
   </div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
-   <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2><div class="hd-dots"></div>
-     <span class="hd-car-nav"><button type="button" class="mg-btn-icon hd-arrow" data-car="-1" aria-label="${esc(t.prev)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button type="button" class="mg-btn-icon hd-arrow" data-car="1" aria-label="${esc(t.next)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></span></div>
-    <div class="hd-slide"><div class="hd-main"><img alt=""></div><div class="hd-panel"></div></div></section>
+   <section class="hd-sec hd-feat" data-sec="feat" aria-label="${esc(t.feat)}" hidden><div class="hc-stage"></div></section>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head hd-tabs" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
     `<button type="button" class="hd-tab" role="tab" data-tab="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('')}</div>
     <div class="hd-split"><div class="hd-items"></div><aside class="hd-peek"></aside></div></section>
@@ -121,26 +115,8 @@ export function renderHomeDiscover(main,ctx){
  const chips=w=>{const k=kinds(w);return k.length?`<p class="hd-chips">${k.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:'';};
  const known=list=>{for(const w of list||[])if(!byId.has(w.vndb))byId.set(w.vndb,w);return list||[];};
 
- api('xp_state').then(x=>{const b=$('.hd-xp');if(!b||!alive())return;const h=xpBarHTML(x,{locale,esc,compact:true});if(h){b.innerHTML=h;b.hidden=false;}}).catch(()=>{});
  /* 光晕跟着最近玩的那部；还没玩过就是库里的第一部 */
  {const shown=model.games.filter(g=>g.available!==false&&!g.hidden),glow=last||shown.find(g=>g.cover)||shown[0];if(glow)ctx.onGame?.(glow);}
-
- /* 精选推荐 */
- function slide(i,animate=true){
-  if(!feat.length)return;at=(i+feat.length)%feat.length;const w=feat[at],panel=$('.hd-panel'),img=$('.hd-main img');
-  show(img,w.shots[0]?.url);
-  panel.innerHTML=`<h3 class="hd-title" lang="ja">${esc(w.title)}</h3>${sub(w)?`<p class="hd-sub">${esc(sub(w))}</p>`:''}
-   <div class="hd-thumbs">${w.shots.slice(0,4).map((s,k)=>`<button type="button" class="hd-thumb${k?'':' on'}" data-shot="${k}" aria-label="${k+1}"><img alt="" data-lazy="${esc(s.thumb)}"></button>`).join('')}</div>
-   <p class="hd-line">${esc([scoreLine(w,locale),w.dev].filter(Boolean).join(t.join))}</p>${chips(w)}
-   <div class="hd-acts">${primary(w)}${ok(w)}</div><p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p>`;
-  panel.querySelectorAll('img[data-lazy]').forEach(x=>show(x,x.dataset.lazy));
-  root.querySelectorAll('.hd-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===at)));
-  if(animate&&motion())[img,panel].forEach(el=>el.animate([{opacity:.4},{opacity:1}],{duration:200,easing:'ease-out'}));
-  paintStates();
- }
- /* 指着右边的截图，大图换成那张 */
- root.addEventListener('pointerover',e=>{const b=e.target.closest?.('[data-shot]');if(!b||!root.contains(b))return;const w=feat[at],s=w?.shots[Number(b.dataset.shot)];if(!s)return;
-  show($('.hd-main img'),s.url);root.querySelectorAll('.hd-thumb').forEach(x=>x.classList.toggle('on',x===b));});
 
  /* 新作与热门：一列作品，右边是指着的那部 */
  function paintList(){
@@ -195,9 +171,13 @@ export function renderHomeDiscover(main,ctx){
  api('home_feed').then(r=>{
   if(!alive())return;
   for(const k of ['hot','fresh','top'])pools[k]=known(r?.[k]);
-  feat=known(r?.spotlight).filter(w=>w.shots.length);
+  const feat=known(r?.spotlight).filter(w=>w.shots.length);
   if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!r?.offline;return;}
-  if(feat.length){$('.hd-dots').innerHTML=feat.map((w,k)=>`<button type="button" class="hd-dot" data-dot="${k}" aria-label="${esc(w.title)}"></button>`).join('');$('.hd-feat').hidden=false;slide(0,false);}
+  /* 首屏卡牌：推荐位的作品，不够七张时用热门里有封面和截图的补 */
+  const deal=[...feat,...pools.hot.filter(w=>!feat.includes(w))].filter(w=>w.cover&&w.shots.length);
+  if(deal.length>=3){$('.hd-feat').hidden=false;
+   const cards=mountHomeCards($('.hc-stage'),{works:deal,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
+   if(cards)cleanups.push(cards.stop);}
   if(pools.hot.length){$('.hd-lists').hidden=false;paintList();}
   paintTiles();
   /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
@@ -297,8 +277,6 @@ export function renderHomeDiscover(main,ctx){
   if(b.dataset.play)return onLaunch(b.dataset.play,b);
   if(b.dataset.detail)return onDetail(b.dataset.detail);
   if(b.dataset.get){const w=byId.get(b.dataset.get);if(w)openSources(b,w);return;}
-  if(b.dataset.car)return slide(at+Number(b.dataset.car));
-  if(b.dataset.dot)return slide(Number(b.dataset.dot));
   if(b.dataset.tab){tab=b.dataset.tab;$('.hd-peek').dataset.for='';return paintList();}
   if(b.dataset.peek){const w=byId.get(b.dataset.peek);if(w)peek(w);return;}
   if(b.dataset.genre)return pickGenre(b.dataset.genre);

@@ -19,27 +19,16 @@
    衬线只留给问候和大号的日文作品名（日文原文） */
 .hd{--g-zh:var(--nav-sans)}
 html .hd.hd [lang]{--g-zh:var(--nav-sans)}
-html .hd.hd :is(.hd-hello h1,.hd-title,.hd-peek-title){--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-serif),serif}
+html .hd.hd :is(.hc-title,.hd-peek-title){--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-serif),serif}
 .hd [hidden]{display:none!important}
 .hd h1,.hd h2,.hd h3,.hd p{margin:0}
 .hd-in{width:min(1200px,calc(100% - 96px));margin-inline:auto}
 .hd img{display:block;transition:opacity .2s ease}
 .hd img[data-url]:not(.in){opacity:0}
 
-/* 顶上：一行问候、等级和继续玩，一条导航和搜索 */
-.hd-band{padding:20px 0 16px}
-.hd-top{display:flex;align-items:center;justify-content:space-between;gap:32px;min-height:64px}
-.hd-hello{display:flex;align-items:center;gap:20px;min-width:0}
-.hd-hello h1{font-family:var(--g-serif);font-size:22px;line-height:28px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgb(0 0 0 / .5)}
-.hd-xp{display:block;flex:none;padding:0;border:0;background:none;cursor:pointer;text-align:left}
-.hd-cont{display:flex;align-items:center;gap:12px;min-width:0;padding:8px 8px 8px 8px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);
- -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--hd-shadow)}
-.hd-cont-cover{flex:none;width:36px;height:48px;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-plate-hi);cursor:pointer;transition:transform .22s var(--hd-ease)}
-.hd-cont-cover:hover{transform:translateY(-2px)}
-.hd-cont-cover img{width:100%;height:100%;object-fit:cover}
-.hd-cont-title{max-width:220px;padding:0;border:0;background:none;font-size:14px;line-height:20px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.hd-cont-title:hover{color:var(--hd-gold)!important}
-.hd-bar{display:flex;align-items:center;gap:4px;height:48px;margin-top:12px;padding:0 8px 0 4px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);
+/* 顶上只有一条导航和搜索，下面整块留给牌桌 */
+.hd-band{padding:16px 0 0}
+.hd-bar{display:flex;align-items:center;gap:4px;height:48px;padding:0 8px 0 4px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);
  -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--hd-shadow)}
 .hd-nav{height:36px;padding:0 16px;border:0;border-radius:6px;background:none;font-size:14px;line-height:20px;font-weight:500;color:var(--hd-ink-2)!important;cursor:pointer;transition:background-color .16s ease,color .16s ease}
 .hd-nav:hover{background:color-mix(in srgb,var(--hd-ink) 8%,transparent);color:var(--hd-ink)!important}
@@ -81,28 +70,56 @@ html .hd.hd :is(.hd-hello h1,.hd-title,.hd-peek-title){--g-zh:"Noto Serif JP","Y
 .hd .hd-mini .dh-mark{width:8px;height:8px}
 
 /* 精选推荐：左边 16:9 大图，右边一块玻璃板；翻页按钮在标题行右边（库「最近」那样） */
-.hd-dots{display:flex;gap:4px;margin-left:8px}
-.hd-dot{width:16px;height:4px;padding:0;border:0;border-radius:2px;background:color-mix(in srgb,var(--hd-ink) 24%,transparent);cursor:pointer;transition:background-color .16s ease,width .22s var(--hd-ease)}
-.hd-dot:hover{background:color-mix(in srgb,var(--hd-ink) 48%,transparent)}
-.hd-dot[aria-current="true"]{width:24px;background:var(--hd-gold)}
-.hd-car-nav{margin-left:auto;display:flex;gap:8px}
-.hd .hd-arrow{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:999px;border:1px solid var(--dh-line);background:var(--dh-glass);color:var(--hd-ink-2)!important;cursor:pointer;
- -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transition:border-color .16s ease,color .16s ease}
-.hd .hd-arrow:hover{border-color:color-mix(in srgb,var(--hd-gold) 55%,transparent);color:var(--hd-ink)!important}
-.hd .hd-arrow:active{transform:scale(.96)}
-.hd-arrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hd-slide{display:grid;grid-template-columns:minmax(0,1fr) 380px;border-radius:8px;overflow:hidden;border:1px solid var(--hd-line);box-shadow:0 24px 48px -24px rgb(0 0 0 / .8)}
-.hd-main{aspect-ratio:16/9;background:#000;overflow:hidden}
-.hd-main img{width:100%;height:100%;object-fit:cover}
-.hd-panel{display:flex;flex-direction:column;min-width:0;padding:20px 24px;background:var(--hd-glass-hi);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4)}
-.hd-title{font-family:var(--g-serif);font-size:22px;line-height:32px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.hd-thumbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
-.hd-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease,box-shadow .16s ease}
-.hd-thumb:hover,.hd-thumb.on{opacity:1}
-.hd-thumb.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--hd-gold) 70%,transparent)}
-.hd-thumb img{width:100%;height:100%;object-fit:cover}
-.hd-panel .hd-line{margin-top:16px}
-.hd-panel .hd-acts{margin-top:auto;padding-top:16px}
+/* 首屏卡牌（home-cards.js）。牌的结构和翻面沿用详情页（detail-tv.css 的 .dtv-*），倾斜和反光是 holo-card.js（home-tv.css 的 .tv-holo），
+   牌背是原来首页的 .tv-back。翻开的那张展成横牌，大小由脚本按首屏宽度算（--hc-ww、--hc-wh）：左边 60% 是 16:9 大图和一排四张小图，右边是信息。 */
+.hd{isolation:isolate}
+.hc-stage{position:relative}
+.hc-table{position:relative;height:480px}
+.hc-card{position:absolute;left:0;top:0;width:336px;height:448px;transform-origin:50% 50%;cursor:pointer;outline:none;transition:translate .24s var(--hd-ease)}
+.hc-card.is-info{cursor:default}
+.hd .hc-card .tv-face.dtv-tilt{position:absolute;inset:0;overflow:visible!important;border-radius:0!important;box-shadow:none!important;background:none!important;transform-style:preserve-3d}
+.hc-card .dtv-side{border-radius:12px;box-shadow:0 24px 48px -20px rgb(0 0 0 / .8),0 0 0 1px var(--hd-line)}
+.hc-card:focus-visible .dtv-side{box-shadow:0 0 0 2px var(--hd-gold),0 24px 48px -20px rgb(0 0 0 / .8)}
+.hc-cover{width:100%;height:100%;object-fit:cover}
+.hc-card.is-fan:hover{translate:0 -16px}
+.hd .hc-backart{transform:none;opacity:1;border-radius:inherit}
+.hc-deck{position:absolute;right:48px;bottom:24px;width:144px;aspect-ratio:3/4;pointer-events:none}
+.hc-deck .hc-backart:nth-child(1){translate:6px 8px;rotate:-3deg}.hc-deck .hc-backart:nth-child(2){translate:4px 5px;rotate:2deg}.hc-deck .hc-backart:nth-child(3){translate:2px 2px;rotate:-1deg}
+/* 横牌的内容按最终大小排好、居中放：展开途中只是露出来的部分变多，字不会跟着重排。
+   牌框：内缩 8px 一圈很淡的金线，像卡牌的边框；大图和小图条之间、文字各层之间按 4 / 16 的节奏留白 */
+.hc-info{position:absolute;left:50%;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:-50% -50%;display:none;grid-template-columns:60% minmax(0,1fr);
+ background:linear-gradient(180deg,color-mix(in srgb,var(--hd-plate-hi) 92%,#fff),var(--hd-plate-hi) 32%);color:var(--hd-ink);cursor:default}
+.hc-info::after{content:"";position:absolute;inset:8px;border:1px solid color-mix(in srgb,var(--hd-gold) 24%,transparent);border-radius:8px;pointer-events:none}
+.hc-card.is-info .hc-info{display:grid}.hc-card.is-info .hc-backart{display:none}
+.hc-media{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px 0 16px 16px}
+.hc-shots{position:relative;flex:none;aspect-ratio:16/9;border-radius:6px;background:var(--hd-ground);overflow:hidden;box-shadow:0 0 0 1px var(--hd-line)}
+.hc-shot{width:100%;height:100%;object-fit:cover}
+.hc-thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hc-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
+.hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}
+.hc-thumb[aria-current="true"]{outline:2px solid var(--hd-gold);outline-offset:-2px}
+.hc-text{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 24px}
+.hc-title{font-size:30px;line-height:36px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hc-sub{margin-top:4px!important;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-by{margin-top:4px!important;font-size:12px;line-height:16px;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-by:empty{display:none}
+.hc-syn{margin-top:16px!important;font-size:17px;line-height:28px;color:color-mix(in srgb,var(--hd-ink) 86%,transparent);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.hc-syn:empty{display:none}
+.hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:16px!important;font-size:12px;line-height:24px;color:var(--hd-ink-2)}
+.hc-kind{padding:0 8px;border-radius:4px;background:color-mix(in srgb,var(--hd-ink) 8%,transparent);line-height:24px}
+.hc-acts{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:16px}
+.hd .hc-acts .dh-secondary{height:40px;padding:0 16px;font-size:14px;line-height:20px}
+.hc-text .hd-state{margin-top:8px!important;font-size:12px;line-height:16px;color:var(--hd-gold)}
+/* 首屏背景是翻开那张的截图，四边渐隐到用户背景里（不糊），只用渐变压暗；两张交替淡入。
+   下沿在截图下四分之一之前就淡完：游戏截图的对话框都在那里，横牌下面不露对话框的字 */
+.hc-bg{position:absolute;inset:0;pointer-events:none}
+.hc-stage>.hc-bg{left:50%;right:auto;width:100vw;translate:-50% 0;top:-180px;bottom:-48px;z-index:-1;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);-webkit-mask-composite:source-in;
+ mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);mask-composite:intersect}
+.hc-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
+.hd .hc-bg img.on{opacity:1}
+.hc-stage>.hc-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(12 8 10 / .45),rgb(12 8 10 / .62))}
 
 /* 新作与热门：分页标签当标题，下面一块玻璃板，左边列表右边预览 */
 .hd-tabs{gap:4px;margin-bottom:0;min-height:0}
@@ -201,14 +218,14 @@ html .hd.hd :is(.hd-hello h1,.hd-title,.hd-peek-title){--g-zh:"Noto Serif JP","Y
 .hd-pop .hd-link{justify-self:start;font-size:12px;line-height:16px}
 
 /* 浅色主题：板子是浅色的，背景图上的字不垫阴影 */
-:root[data-theme=light] .hd :is(.hd-h,.hd-tab,.hd-foot,.hd-hello h1){text-shadow:none}
+:root[data-theme=light] .hd :is(.hd-h,.hd-tab,.hd-foot){text-shadow:none}
+:root[data-theme=light] .hc-stage>.hc-bg::after{background:linear-gradient(rgb(250 244 238 / .35),rgb(250 244 238 / .6))}
 :root[data-theme=light] .hd{--hd-gold:#8a5a0c;--hd-shadow:0 12px 24px -16px rgb(60 30 30 / .35);--hd-lift:0 16px 28px -12px rgb(60 30 30 / .4),0 0 24px -8px color-mix(in srgb,var(--hd-red) 35%,transparent)}
 
 @media (max-width:1279px){
  .hd-in{width:calc(100% - 64px)}
- .hd-slide{grid-template-columns:minmax(0,1fr) 340px}
  .hd-split{grid-template-columns:minmax(0,1fr) 300px}
  .hd-caps{grid-template-columns:repeat(3,minmax(0,1fr))}.hd-because .hd-caps>:nth-child(4),.hd-genres .hd-caps>:nth-child(n+7){display:none}
  .hd-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
  .hd-search{width:240px}}
-@media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hd :is(.hd-bk,.hd-cap,.hd-tile,.hd-cont-cover,img){transition:none}.hd :is(.hd-cap,.hd-tile,.hd-cont-cover):hover,.hd .hd-book:hover .hd-bk{transform:none}}
+@media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hc-card{transition:none}.hc-card.is-fan:hover{translate:none}.hd :is(.hd-bk,.hd-cap,.hd-tile,img){transition:none}.hd :is(.hd-cap,.hd-tile):hover,.hd .hd-book:hover .hd-bk{transform:none}}

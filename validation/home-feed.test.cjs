@@ -3,9 +3,9 @@
 /* 首页内容（services/home-feed.cjs 和中转 relay/src/home-feed.js）：VNDB 的热门、新作、高分和按类型的作品，Bangumi 的漫画。
    假的 VNDB / Bangumi 回答，不联网。先问中转，中转问不到时本机直连，两边筛法一样；中转只给全年龄，自己缓存。
    成人作品不给（成人类标签评分 ≥ 1；查询只要出过全年龄版的）；截图只要色情和暴力都是 0 的横版；推荐位要四张以上合格截图；
-   在 The Seed 里的标上已适配；联网功能关着时不联网；图片只取 VNDB 和 Bangumi 的图床。 */
+   在 The Seed 里的标上已适配；联网功能关着时不联网；图片只取 VNDB 和 Bangumi 的图床；首页牌上的简介交给库的简介（按信息源顺序和界面语言）。 */
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
-const {feed,image}=require('../services/home-feed.cjs');
+const {feed,image,synopsis}=require('../services/home-feed.cjs');
 const {seedList}=require('../services/seed-catalog.cjs');
 const {pathToFileURL}=require('node:url');
 const relayHome=()=>import(pathToFileURL(path.join(__dirname,'..','relay','src','home-feed.js')).href);
@@ -109,4 +109,18 @@ test('首页中转：服务端筛掉成人内容、缓存，图片只代理 VNDB
  const src=await image(root,'https://t.vndb.org/sf/01.jpg',{fetch:viaRelay});
  assert.equal(src,'data:image/jpeg;base64,'+Buffer.from(jpeg).toString('base64'));
  assert.equal(client.at(-1),'https://relay.test/api/home/img?u='+encodeURIComponent('https://t.vndb.org/sf/01.jpg'),'图片经中转取');
+});
+
+test('首页简介：交给库的简介，带上作品号、标题、界面语言和信息源顺序；联网关着或作品号不对时不问',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ const asked=[],synopses={get:async q=>{asked.push(q);return {text:'あらすじ',lang:'ja'};}};
+ process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ assert.deepEqual(await synopsis(root,'v17',{title:'作品',latin:'Sakuhin',locale:'en',synopses}),{text:'あらすじ',lang:'ja'});
+ assert.equal(asked.length,1);
+ assert.deepEqual([asked[0].vndbId,asked[0].titles,asked[0].lang,Array.isArray(asked[0].sources)&&asked[0].sources.length>0],['v17',['作品','Sakuhin'],'en',true]);
+ assert.equal(await synopsis(root,'17',{synopses}),null,'作品号不对不问');
+ process.env.MEGULIT_RELAY_BASE='off';
+ assert.equal(await synopsis(root,'v17',{synopses}),null,'联网关着不问');
+ assert.equal(asked.length,1);
 });
