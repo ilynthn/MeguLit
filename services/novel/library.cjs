@@ -590,7 +590,9 @@ function editionRecords(db, root, rows, classes) {
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages, publicationYear: year,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
       source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series, preset: meta?.preset,
-      isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash, translator: meta?.translator, publisher: meta?.publisher || online?.publisher };
+      isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash, translator: meta?.translator,
+      /* 出版方只用书文件或下载来源自己写的；线上书目匹配的常是原作那一版，会把中文版也标成原作的出版社 */
+      publisher: meta?.publisher };
   });
 }
 
