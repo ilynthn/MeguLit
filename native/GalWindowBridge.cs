@@ -252,7 +252,7 @@ public class GalWindowBridge {
         var windows=new List<object>();int order=0;
         EnumWindows(delegate(IntPtr hwnd,IntPtr unused){
             int z=order++;uint pid;GetWindowThreadProcessId(hwnd,out pid);string name=ProcessName(pid);
-            if(name!="BGI"&&name!="MeguLit"&&name!="tomoyo"&&name!="tomoyo_megumin"&&name!="GalWindowBridge")return true; // @legacy-tomoyo: the program this one replaced
+            if(name!="BGI"&&name!="MeguLit"&&name!="GalWindowBridge")return true;
             Rect r,client;GetWindowRect(hwnd,out r);GetClientRect(hwnd,out client);Point origin=new Point();ClientToScreen(hwnd,ref origin);
             var title=new StringBuilder(200);GetWindowText(hwnd,title,title.Capacity);int cloak=0;try{DwmGetWindowAttribute(hwnd,14,out cloak,4);}catch{}
             windows.Add(new{hwnd=hwnd.ToInt64().ToString(),pid=pid,process=name,title=title.ToString(),z=z,visible=IsWindowVisible(hwnd),style=GetWindowLong(hwnd,-16),exStyle=GetWindowLong(hwnd,-20),x=r.Left,y=r.Top,width=r.Right-r.Left,height=r.Bottom-r.Top,clientX=origin.X,clientY=origin.Y,clientWidth=client.Right,clientHeight=client.Bottom,cloaked=cloak});return true;

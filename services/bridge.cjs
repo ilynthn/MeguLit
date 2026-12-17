@@ -45,11 +45,11 @@ function cleanUiState(values){
   if(!values||typeof values!=='object')return out;
   /* the marker is read first and is never counted: a long state must not push it out */
   if(values[uiKeysModule().MARK]==='1')out[uiKeysModule().MARK]='1';
-  const old=new Set(Object.keys(values));
+  const renamed=new Set(Object.keys(values).map(uiKeysModule().currentName));
   for(const[key,value]of Object.entries(values)){
     if(key===uiKeysModule().MARK||!uiKeysModule().isStateKey(key)||typeof value!=='string'||value.length>50000)continue;
     /* a renamed key and the old key it was made from are one setting: only one of them counts toward the size limit */
-    if(key.startsWith('megulit-')&&(old.has('tomoyo-'+key.slice(8))||old.has('tome-tomoyo-'+key.slice(8))||old.has('tome-'+key.slice(8)))){out[key]=value;continue;} // @legacy-tomoyo
+    if(renamed.has(key)){out[key]=value;continue;}
     total+=value.length;if(total>400000)continue;out[key]=value;
   }
   return out;
@@ -62,14 +62,12 @@ function writeUiState(file,values){
   const keep=file+'.pre-megulit';try{if(fs.existsSync(file)&&!fs.existsSync(keep))fs.copyFileSync(file,keep);}catch{}
   const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(uiKeysModule().upgradeUiState(values),null,2));fs.renameSync(tmp,file);
 }
-/* the 新手引导 record: new key first, old key when the new one is not there yet; both are written so an older MeguLit keeps the red dot state */
-const ONBOARDING=['megulit-onboarding','tomoyo-onboarding']; // @legacy-tomoyo
 function updateOnboarding(file,patch){
   const values=readUiState(file);let saved={};
-  for(const key of ONBOARDING){try{const v=JSON.parse(values[key]||'null');if(v&&typeof v==='object'&&!Array.isArray(v)){saved=v;break;}}catch{}}
-  const text=JSON.stringify({...saved,...patch});for(const key of ONBOARDING)values[key]=text;
-  values['tome-onboarding']=text; // @legacy-tomoyo
-  if(Object.hasOwn(values,'tome-tomoyo-onboarding'))values['tome-tomoyo-onboarding']=text; // @legacy-tomoyo
+  try{const v=JSON.parse(values['megulit-onboarding']||'null');if(v&&typeof v==='object'&&!Array.isArray(v))saved=v;}catch{}
+  const text=JSON.stringify({...saved,...patch});
+  values['megulit-onboarding']=text;
+  uiKeysModule().syncUiAliases(values,'onboarding',text);
   writeUiState(file,values);
 }
 

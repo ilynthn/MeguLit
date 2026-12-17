@@ -172,18 +172,19 @@ and replace the `sha256-...` value in `_headers`.
 The order lives in `downloadSources()` in `site/public/assets/js/core.mjs` and is covered by
 `validation/site-mirror.test.cjs`.
 
-The hero's download button only scrolls down to the download section. There the button opens a list of builds right
-underneath itself (`site/public/assets/js/dlpick.js`): **Windows 11 / 10** (the link above), **macOS · Apple silicon**
-(ARM64) and **macOS · Intel**. The macOS links come from the optional `macos` object in `latest.json`:
+The hero's download button only scrolls down to the download section. There each build has a card of its own
+(`site/public/assets/js/dlpick.js`): **Windows 11 / 10** (the link above), **macOS · Apple silicon** (ARM64) and
+**macOS · Intel**, each with its file name, size, SHA-256 and what it needs. The macOS cards come from the optional
+`macos` object in `latest.json`:
 
 ```json
 "macos": { "arm64": { "name", "size", "sha256", "url" }, "intel": { ... }, "install": { "url" } }
 ```
 
-Only `https://` URLs are used. Without `macos` (older data, or a version with no Mac build) both macOS rows show as
-unavailable. The visitor's own build gets one "recommended" note; on a Mac the chip comes from the browser's
-architecture hint or WebGL renderer, and when it cannot be told Apple silicon is recommended and the list says where to
-look it up. Covered by
+Only `https://` URLs are used. Without `macos` (older data, or a version whose Mac build is still syncing) the macOS
+cards say so and link to the GitHub release page. The visitor's own build is chosen when the page opens and the hero's
+size line shows it; on a Mac the chip comes from the browser's architecture hint or WebGL renderer, and when it cannot
+be told Apple silicon is chosen and the install steps say where to look it up. Covered by
 `validation/site-download-picker.test.cjs`.
 
 ## 5. Rebuilding assets

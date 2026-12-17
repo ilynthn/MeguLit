@@ -28,6 +28,19 @@ test('a failed navigation reports the error before the document can start', asyn
   await assert.rejects(openAppPage({c:session}, 'home', 'about:blank'), /ERR_CONNECTION_REFUSED/);
 });
 
+test('a fixture missing its ready notification fails within its own navigation budget', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const session = new EventEmitter(), started = Promise.withResolvers();
+  session.send = async (method, params, ms) => {
+    if (method === 'Page.navigate') started.resolve(ms);
+    return {};
+  };
+  const boot = openAppPage({c:session}, 'fixture', 'about:blank', 30000);
+  assert.equal(await started.promise, 30000);
+  t.mock.timers.tick(30000);
+  await assert.rejects(boot, /Missing fixture ready notification/);
+});
+
 test('releasing an absent preload preserves the startup result and releases the CDP binding', async () => {
   for (const startupError of ['', 'fixture startup failed']) {
     const session = new EventEmitter();

@@ -55,7 +55,7 @@
 |---|---|---|---|---|---|
 | #2037 | 2026-12-08 | 设置：新装时文字设置每存一次注音下移 3px、译文间距减 8px（读预设时带上间距标记） | services/settings | 33465138f | 属性 prop-settings.test.cjs |
 | #2034 | 2026-12-08 | 网文中日对照重做：哔哩轻小说页面里藏着的重复段落不再混进汉化，逐句对上，正文里不再有「可能不对应」「原文无对应」 | desktop/src/linovelib_verify, services/novel/webnovel/align +6 | 55c460880 | 例子 novel-align-gold.test.cjs, novel-align.test.cjs 等 6 个 |
-| #2005 | 2026-12-08 | 测试：bug 台账、属性测试框架，hook 去重与翻译上下文预算的属性测试 | tools/bug-ledger, tools/drop-tomoyo | 8e04d894e | 例子 bug-ledger.test.cjs, prop-context-budget.test.cjs 等 3 个 |
+| #2005 | 2026-12-08 | 测试：bug 台账、属性测试框架，hook 去重与翻译上下文预算的属性测试 | tools/bug-ledger | 8e04d894e | 例子 bug-ledger.test.cjs, prop-context-budget.test.cjs 等 3 个 |
 | #2090 | 2026-12-08 | Ren'Py：注入后存档崩溃（PicklingError）——不再改写 store.menu，包装函数按模块名可 pickle，剧本选项改从选项屏幕识别 | native/MeguLitRenpy, native/renpytext/selftest/host +1 | e0b1ff22a | 例子 renpy-save-pickle.test.cjs |
 | #2091 | 2026-12-08 | 设置搜索框测试：聚焦红光按 canvas 读出的颜色判断，CI 上 Edge 输出 oklab() 时不再误判 | — | 1baaf64b1 | 例子 settings-design.test.cjs |
 | #2017 | 2026-12-08 | 沙耶の唄（沙耶之歌）移植：script.pak / script.npk 损坏时报 PAK_DATA / NPK_DATA，导入页三语说明，不再显示 zlib、OpenSSL 原文 | core/nitroplus-npk, web/app | 90631d533 | 例子 npk-pak-damaged.test.cjs |
@@ -110,7 +110,7 @@
 | #1559 | 2026-11-30 | 修复 Naninovel 选项按钮缺少注音和译文 | core/hook-native, core/naninovel-ui-source +5 | aabdad828 | 例子 naninovel-choice-replay.test.cjs |
 | #1528 | 2026-11-30 | 修复关闭点读覆盖后游戏原文也消失 | core/hook-control, core/hook-native | efcb0c8f2 | 例子 calibration-placement.test.cjs, e415-blur-embed.test.cjs 等 3 个 |
 | #1555 | 2026-11-30 | 修复 MeguLit 后台启动的 Anki 出现在任务栏 | core/anki-installer, core/anki-process +4 | d05a66f9a | 例子 anki-cold-start.test.cjs, anki-installer.test.cjs 等 5 个 |
-| #1557 | 2026-11-30 | CI：忽略生成的 test-output.txt，修复旧代号检查误报 | — | e134cf1a6 | 例子 drop-tomoyo.test.cjs |
+| #1557 | 2026-11-30 | CI：忽略生成的 test-output.txt，修复旧代号检查误报 | — | e134cf1a6 | 例子 legacy-project-name.test.cjs |
 | #1553 | 2026-11-30 | 修复日报图片缓存导致首页重载失败 | web/reader/storage-names | 18b7ccb91 | 例子 home-startup-reload.test.cjs |
 | #1554 | 2026-11-30 | 修复文库目录回退测试依赖真实 Bangumi 连接 | — | b14585bb6 | 例子 novel-source-routes.test.cjs |
 | #1520 | 2026-11-30 | 修复 WHITE ALBUM2（白色相簿2）推进台词后上一句残留 | The Seed/leaf/white-album-2 | ebd8fbdf2 | 例子 wa2-adv-page.test.cjs, wa2-first-line-hide.test.cjs |
@@ -129,7 +129,7 @@
 | #1508 | 2026-11-30 | 修复日志定位提示并停止反馈后的自动适配检查 | core/explorer, services/bridge +1 | bfa8a1b42 | 例子 feedback-reveal-probe.test.cjs |
 | #1507 | 2026-11-30 | 修复日报文章标题无法点读查词 | services/daily, web/daily-view | c2a09bb57 | 例子 daily-title-lookup.test.cjs, daily.test.cjs |
 | #1505 | 2026-11-30 | 文库：书封切分、中日版本识别与阅读器交互（接手 #1492，补分卷配对、跨段译文、EPUB 注音和横版封面） | services/novel/annotate, services/novel/bilingual +10 | 9c9366d1d | 属性 prop-ruby-words.test.cjs |
-| #1488 | 2026-11-29 | 剧本行颜色：KiriKiri [font color] 和 Artemis {"font", color} 整行同色时传到阅读层（游戏没画色时用），顺带修 tomoyo 改名打断的两个测试 | core/hook-native, services/original-engines/scenes +2 | 79c2170ff | 例子 cs2-position-canvas.test.cjs, page-text-declared.test.cjs 等 3 个 |
+| #1488 | 2026-11-29 | 剧本行颜色：KiriKiri [font color] 和 Artemis {"font", color} 整行同色时传到阅读层（游戏没画色时用），顺带修项目改名打断的两个测试 | core/hook-native, services/original-engines/scenes +2 | 79c2170ff | 例子 cs2-position-canvas.test.cjs, page-text-declared.test.cjs 等 3 个 |
 | #1468 | 2026-11-29 | 修 main：e700-fpd 测试按 #1466 的新约定检查 who（【士郎】不再是一行，是后面那句台词的说话人） | — | 18d16b85d | 例子 e700-fpd.test.cjs |
 | #1460 | 2026-11-29 | UI 测试先热身服务再开页面（修 热键、我的主页 chip 偶发失败） | — | 09a5ceffc | 例子 mychip-layout.test.cjs, reader-notice-layout.test.cjs |
 | #1455 | 2026-11-29 | 翻译上下文拉长：按 token 预算带最多 80 句前文（默认 40），前缀缓存可命中，设置页显示估算花费 | core/context-budget, core/preferences +12 | 82945fd8a | 属性 prop-context-budget.test.cjs |
@@ -928,7 +928,7 @@
 | E296 | v1.0.0 前 | 批次号，5 个文件的注释提到；首处：(user, 2026-11-10, ライムライト・レモネードジャム: "%n;あの瞬間の…ない。あの瞬間の…ない。V" on screen): KiriKiri inline co… | core/language-tracks, native/scncapture/ScnCapture +3 | 代码注释 | 例子 kirikiri-ks.test.cjs, patch-auto.test.cjs |
 | E312 | v1.0.0 前 | (live test 2026-11-13, Summer Pockets: 10_プロローグ0725___for_summerpockets_language___for_summerpockets and a ha… | core/language-tracks | 代码注释 | 无 |
 | E500 | v1.0.0 前 | 批次号，4 个文件的注释提到；首处：(live test 2026-11-13, 千恋＊万花: a per-glyph draw stream sent 「『『『『『『『『おお『お『『おお客客…」 and the ar… | core/language-tracks, native/EmbedTextPolicy +2 | 代码注释 | 例子 e500-text-noise-grammar.test.cjs, grammar.test.cjs |
-| E295 | v1.0.0 前 | (user report 2026-11-10: Steam's "Tomoyo After ~It's a Wonderful Life~ English Edition" was not listed): a fo… | core/library | 代码注释 | 例子 patch-auto.test.cjs |
+| E295 | v1.0.0 前 | (user report 2026-11-10: a Steam game was not listed): a fo… | core/library | 代码注释 | 例子 patch-auto.test.cjs |
 | E333 | v1.0.0 前 | 批次号，3 个文件的注释提到；首处：(user 2026-11-10, 女装山脈): LEProc sometimes crashes on start (0xC0000005) before the game app… | core/locale-emulator, services/bridge +1 | 代码注释 | 例子 yuris-amano.test.cjs |
 | E470 | v1.0.0 前 | 批次号，3 个文件的注释提到；首处："archives": GARbro (morkt, MIT) downloaded only when a game's scripts sit in an archive Meg… | core/runtime-packs, services/original-engines/garbro +1 | 代码注释 | 例子 garbro-pack.test.cjs |
 | E331 | v1.0.0 前 | 批次号，3 个文件的注释提到；首处：automatic scan area (user 2026-11-10: "扫描区自动跟随窗口大小和位置实时调整 兼容全屏游戏"). The scan area (where the | core/scan-area, services/original-engines/nscripter +1 | 代码注释 | 例子 scene-engines-more.test.cjs |

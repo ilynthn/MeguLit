@@ -2,10 +2,11 @@
 'use strict';
 /* Owner 2026-12-05: 「全面优化我网站 目标是不要让笔记本用户一打开网站风扇就狂转」. On megulit.com the hero video looped for as
    long as the page stayed open, and the feature switcher drove its progress bar from requestAnimationFrame, so a visitor who
-   only sat on a section kept the page drawing at the screen's refresh rate. This test serves site/public to a headless Edge
+   only sat on a section kept the page drawing at the screen's refresh rate. The features section has since become the
+   journey below the hero (2026-12-17): six steps beside one sticky frame, whose current clip plays. This test serves site/public to a headless Edge
    (services/cardinal/cdp.cjs, its own temporary profile, every other origin blocked) and checks what a still visitor gets:
-   the decorations rest while the hero video plays on (owner 2026-12-17), the features section produces no animation
-   frames while its clips play on, and the first pointer movement brings the decorations back. */
+   the decorations rest while the hero video plays on (owner 2026-12-17), the journey produces no animation frames while
+   its clip plays on, and the first pointer movement brings the decorations back. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { launch } = require('../services/cardinal/cdp.cjs');
 const root = path.join(__dirname, '..', 'site', 'public');
@@ -50,7 +51,7 @@ async function quiet(page, ms) {
   return { frames: await page.evaluate('window.__frames') - f0, by: await page.evaluate('JSON.stringify(window.__frameBy)'), taskMs: Math.round((await metric() - t0) * 1000) };
 }
 
-test('a still visitor gets a still page: the decorations rest, the hero video plays on, and the features section draws no frames', { timeout: 120000 }, async t => {
+test('a still visitor gets a still page: the decorations rest, the hero video plays on, and the journey draws no frames', { timeout: 120000 }, async t => {
   const server = await serve(), origin = `http://127.0.0.1:${server.address().port}`;
   // a browser that fails to start must not leave the server listening (the runner would hang)
   t.after(() => server.close());
@@ -63,6 +64,15 @@ test('a still visitor gets a still page: the decorations rest, the hero video pl
        is about a visitor with motion on, so it says so instead of inheriting the machine's setting. */
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.addInitScript(countFrames);
+    // which rootMargin each journey observer was given (a percentage there resolves against the screen's width)
+    await page.addInitScript(() => {
+      const watch = IntersectionObserver.prototype.observe;
+      window.__jrMargins = [];
+      IntersectionObserver.prototype.observe = function (el) {
+        if (el.matches?.('.jr-step, .jr-grid')) window.__jrMargins.push({ el: el.classList.contains('jr-grid') ? 'grid' : 'step', margin: this.rootMargin, h: innerHeight });
+        return watch.call(this, el);
+      };
+    });
     await page.goto(`${origin}/?nointro&music=sc`);
     await page.waitForFunction(() => document.querySelector('.notice').open);
     await page.evaluate(() => document.querySelector('.notice').close());
@@ -97,21 +107,41 @@ test('a still visitor gets a still page: the decorations rest, the hero video pl
     });
     assert.deepEqual(focus, [true, true, true], 'focusing the embedded player keeps the page active');
 
-    // The features section: its clip plays and the progress bar moves, without per-frame script.
-    await page.evaluate(() => document.querySelector('.feat').scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await page.waitForFunction(() => { const v = document.querySelector('.feat-item.on video'); return !!v && !v.paused && v.currentTime > 0; }, undefined, { timeout: 15000 });
+    // The journey: the step in the middle of the screen picks the frame's clip, which plays without per-frame script.
+    const centre = k => page.evaluate(k => { const r = document.querySelectorAll('.jr-step')[k].getBoundingClientRect(); scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' }); }, k);
+    const journey = () => page.evaluate(() => {
+      const on = document.querySelector('.jr-step.on')?.dataset.k, clips = [...document.querySelectorAll('.journey video')];
+      return { on, playing: clips.filter(v => !v.paused).map(v => v.closest('.jr-shot').dataset.k), chapter: document.querySelector('.jr-bar a[data-on]')?.dataset.ch };
+    });
+    // the bands are pixels of the screen's height, not percentages, and follow a height change
+    const margins = () => page.evaluate(() => { const last = el => window.__jrMargins.filter(m => m.el === el).at(-1); return { step: last('step'), grid: last('grid') }; });
+    let m = await margins();
+    assert.deepEqual([m.step.margin, m.grid.margin], ['-346px 0px -346px 0px', '0px 0px -660px 0px'], 'at 768 px high: a 45% band either side of the middle, the bar 86% down, in pixels');
+    await page.c.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 600, deviceScaleFactor: 1, mobile: false });
+    await page.waitForFunction(() => window.__jrMargins.at(-1).h === 600, undefined, { timeout: 3000 });
+    m = await margins();
+    assert.deepEqual([m.step.margin, m.grid.margin], ['-270px 0px -270px 0px', '0px 0px -516px 0px'], 'a shorter window rebuilds the bands');
+    await centre(2);
+    await page.waitForFunction(() => document.querySelector('.jr-step.on')?.dataset.k === '2', undefined, { timeout: 3000 });
+    await page.c.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await page.waitForFunction(() => window.__jrMargins.at(-1).h === 768, undefined, { timeout: 3000 });
+    await centre(3);
+    await page.waitForFunction(() => { const v = document.querySelector('.jr-shot.on video'); return !!v && !v.paused && v.currentTime > 0; }, undefined, { timeout: 15000 });
+    assert.deepEqual(await journey(), { on: '3', playing: ['3'], chapter: 'learn' }, 'the middle step shows its clip, the only one playing');
     // the section's entrance (heading scramble, scrollbar repaint) is over within two seconds of the scroll
     await sleep(2500);
-    const bar = () => page.evaluate(() => { const t = document.querySelector('.ft[aria-selected="true"]'); return { id: t.id, p: Number(t.style.getPropertyValue('--p') || 0) }; });
-    const p0 = await bar();
-    const feat = await quiet(page, 3000);
-    const p1 = await bar();
-    assert.ok(p1.id !== p0.id || p1.p > p0.p, `the progress bar moves (${JSON.stringify(p0)} -> ${JSON.stringify(p1)})`);
-    assert.ok(feat.frames <= 2, `features section: ${feat.frames} animation frames in 3 s while a clip plays ${feat.by}`);
-    assert.equal(await page.evaluate(() => !document.querySelector('.feat-item.on video').paused), true, 'the clip keeps playing for a visitor watching it');
-    // It moves on to the next feature by itself.
-    const first = await page.evaluate(() => document.querySelector('.ft[aria-selected="true"]').id);
-    await page.waitForFunction(id => document.querySelector('.ft[aria-selected="true"]').id !== id, first, { timeout: 15000 });
+    const path = await quiet(page, 3000);
+    assert.ok(path.frames <= 2, `journey: ${path.frames} animation frames in 3 s while a clip plays ${path.by}`);
+    assert.deepEqual((await journey()).playing, ['3'], 'the clip keeps playing for a visitor watching it');
+    // the next step takes over the frame
+    await centre(4);
+    await page.waitForFunction(() => document.querySelector('.jr-step.on')?.dataset.k === '4' && !document.querySelector('.jr-shot.on video').paused, undefined, { timeout: 15000 });
+    assert.deepEqual((await journey()).playing, ['4'], 'the previous clip stops');
+    await centre(1);
+    await page.waitForFunction(() => document.querySelector('.jr-step.on')?.dataset.k === '1');
+    assert.deepEqual(await journey(), { on: '1', playing: [], chapter: 'keep' }, 'a step without a clip plays none');
+    await centre(4);
+    await page.waitForFunction(() => !document.querySelector('.jr-shot.on video').paused);
     await page.evaluate(() => {
       document.hasFocus = () => false;
       window.dispatchEvent(new Event('blur'));
@@ -120,11 +150,9 @@ test('a still visitor gets a still page: the decorations rest, the hero video pl
     const paused = () => page.evaluate(() => [...document.querySelectorAll('video')].every(v => v.paused));
     assert.ok(await paused(), 'an unfocused window stops decoding clips');
     assert.deepEqual(await loops(), []);
-    const frozen = await bar();
     assert.ok((await quiet(page, 1000)).frames <= 2);
-    assert.deepEqual(await bar(), frozen, 'the feature clock stops on blur');
     await page.evaluate(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); });
-    await page.waitForFunction(() => !document.querySelector('.feat-item.on video').paused);
+    await page.waitForFunction(() => !document.querySelector('.jr-shot.on video').paused);
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await page.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.paused));
     assert.deepEqual(await loops(), []);
@@ -179,16 +207,35 @@ test('welcome poster and background music let the renderer rest without stopping
   assert.deepEqual(behind, { poster: true, loading: false }, 'the notice only needs the hero poster');
   await page.evaluate(() => {
     window.__sky = document.querySelector('canvas.kana-sky').toDataURL();
+    // Hold the same lyric across the wake and the next progress event, even on a busy runner.
+    window.__track.playbackRate = 0;
     window.__track.currentTime = 12;
   });
-  await page.waitForFunction(() => !!document.querySelector('.np-line:not(.out)')?.textContent, undefined, { timeout: 5000 });
+  await page.waitForFunction(() => !window.__track.seeking && !!document.querySelector('.np-line:not(.out)')?.textContent, undefined, { timeout: 5000 });
   assert.ok(await page.evaluate(() => document.querySelector('canvas.kana-sky').toDataURL() !== window.__sky),
     'a lyric change updates the still background');
   await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 240 });
-  await sleep(60);
-  assert.ok(await page.evaluate(() => {
-    const letters = [...document.querySelectorAll('.np-line:not(.out) > span')];
-    return letters.length > 2 && letters.every(el => getComputedStyle(el).opacity === '1');
-  }), 'waking the page keeps the entire current lyric visible');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('decor-rest'), undefined, { timeout: 3000 });
+  const visibility = await page.evaluate(() => {
+    const visible = () => {
+      const letters = [...document.querySelectorAll('.np-line:not(.out) > span')];
+      return letters.length > 2 && letters.every(el => getComputedStyle(el).opacity === '1');
+    };
+    const woke = visible();
+    window.__track.dispatchEvent(new Event('timeupdate'));
+    const progressed = visible();
+    window.__track.playbackRate = 1;
+    return { woke, progressed };
+  });
+  assert.deepEqual(visibility, { woke: true, progressed: true }, 'the current lyric stays visible through wake and the next progress event');
   assert.ok((await quiet(page, 500)).frames > 8, 'interaction restarts live music effects');
+  await page.evaluate(() => new Promise(resolve => {
+    const seek = document.querySelector('.np-seek');
+    window.__track.addEventListener('seeked', () => resolve(), { once: true });
+    seek.value = 0;
+    seek.dispatchEvent(new Event('input'));
+    seek.dispatchEvent(new Event('change'));
+  }));
+  assert.equal(await page.evaluate(() => document.querySelector('.np-line:not(.out)')?.textContent || ''), '',
+    'seeking back into the instrumental intro clears the previous lyric');
 });

@@ -129,8 +129,29 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`); await sleep(900);
     await cdp.evaluate(`document.querySelector('dialog[open] .tut-card[data-topic="add-local"]').click()`); await sleep(500);
     await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-start]').click()`);
-    /* read once the bubble has stopped moving (it glides to its place) */
-    const still = async (read = tour) => {
+    /* Two identical samples can both precede the first transition frame. Read the
+       control and spotlight together, after the library entrance and bubble move.
+       The ring's glow loops forever, only its geometry transitions need to end. */
+    const still = async (selector, action = '') => {
+      const read = () => cdp.evaluate(`import('/tutorial-tour.js').then(T => {
+        const state = T.tourState(), control = document.querySelector(${JSON.stringify(selector)});
+        if (!state?.target?.width || !control || control.closest('.lm-entering')) return null;
+        const bubble = document.querySelector('.tut-bubble'), ring = document.querySelector('.tut-ring');
+        if (bubble.getAnimations().length || ring.getAnimations().some(a => a instanceof CSSTransition)) return null;
+        const box = control.getBoundingClientRect();
+        if (!box.width || !box.height) return null;
+        const sample = {...state, control: box.toJSON()};
+        const action = ${JSON.stringify(action)};
+        if (!action) return sample;
+        const button = bubble.querySelector('[data-tut="' + action + '"]');
+        if (!button || button.hidden || button.disabled) return null;
+        const r = button.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        // Over the modal dialog the bubble is inert. The document handles prev by coordinates.
+        if (!button.contains(hit) && !(action === 'prev' && hit?.closest('dialog:modal')?.contains(control))) return null;
+        return {...sample, button: r.toJSON()};
+      })`);
       let a = await read();
       for (let i = 0; i < 20; i++) {
         await sleep(250);
@@ -141,9 +162,10 @@ test('the main window: the spotlight lights the real control and waits for it, g
       assert.fail('the tour did not settle before the click');
     };
     await until(async () => (await tour())?.target, 'the tour lights a control');
-    let s = await still();
+    const addSelector = '.lm-statusbar [data-add]';
+    let s = await still(addSelector);
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'the tutorial window steps aside');
-    const add = await rect('.lm-statusbar [data-add]');
+    const add = s.control;
     assert.equal(s.topic, 'add-local'); assert.equal(s.step, 0); assert.equal(s.waiting, true, 'it waits for the user to click');
     assert.deepEqual([s.target.left, s.target.top, s.target.width, s.target.height], [add.left, add.top, add.width, add.height], 'the lit control is the real ＋ of the library');
     assert.ok(s.hole.left <= add.left && s.hole.top <= add.top && s.hole.left + s.hole.width >= add.right && s.hole.top + s.hole.height >= add.bottom, 'the hole in the mask is around it');
@@ -154,32 +176,19 @@ test('the main window: the spotlight lights the real control and waits for it, g
     assert.equal((await tour()).step, 0, 'a step that asks for a click does not go on by itself');
     await click(add);
     await until(() => rect('.lm-menu [data-menu="game"]'), '新版作品库打开添加菜单');
-    s = await still();
-    const item = await rect('.lm-menu [data-menu="game"]');
+    s = await still('.lm-menu [data-menu="game"]');
+    const item = s.control;
     assert.equal(s.step, 0, '展开菜单不跳到下一步');
     assert.deepEqual([s.target.left, s.target.top], [item.left, item.top], '引导随菜单移到添加游戏');
     await click(item);
-    s = await until(async () => { const x = await tour(); return x?.step === 1 && x.target ? x : null; }, 'the click goes on to the add-game dialog');
-    const pick = await rect('dialog:modal #pick-exe');
-    assert.ok(pick, 'the dialog the click opened is modal');
+    s = await still('dialog:modal #pick-exe', 'prev');
+    assert.equal(s.step, 1, 'the click goes on to the add-game dialog');
+    const pick = s.control;
     assert.deepEqual([s.target.left, s.target.top], [pick.left, pick.top], 'the next step lights 选择游戏程序 inside it');
-    /* Even two equal samples can precede the first transition frame. Take the button box and
-       the hit in the same sample. With the popover inert, the document handles the click
-       by coordinates and elementFromPoint sees the add-game dialog underneath. */
-    const {prev} = await still(() => cdp.evaluate(`import('/tutorial-tour.js').then(T => {
-      const state = T.tourState(), button = document.querySelector('.tut-tour [data-tut="prev"]');
-      if (state?.step !== 1 || !button || button.hidden || button.disabled) return null;
-      const r = button.getBoundingClientRect();
-      if (!r.width || !r.height || button.closest('.tut-bubble').getAnimations().length) return null;
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (!button.contains(hit) && !hit?.closest('dialog:modal')?.querySelector('#pick-exe')) return null;
-      return {...state, prev: r.toJSON()};
-    })`));
-    await click(prev);
+    await click(s.button);
     s = await until(async () => { const x = await tour(); return x?.step === 0 && x.target ? x : null; }, '上一步 over the modal dialog goes back');
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'back on the library, the dialog it opened is closed');
-    await still();
-    await click(await rect('.tut-tour [data-tut="skip"]'));
+    await click((await still(addSelector, 'skip')).button);
     await until(async () => (await tour()) === null, '跳过 ends the tour');
     assert.equal(await cdp.evaluate(`(t=>!t||!t.matches(':popover-open'))(document.querySelector('.tut-tour'))`), true, 'nothing of it stays on screen');
 

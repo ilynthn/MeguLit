@@ -76,7 +76,7 @@
    '文を読み込み中…'],'Loading sessions...':['正在加载记录…','記録を読み込み中…'],'Reading...':['读取中…','読み込み中…'],
   'Title and cover are fetched from VNDB automatically.':['标题和封面会自动从 VNDB 获取。','タイトルとカバーは VNDB から自動取得されます。'],'VNDB ID or title':['VNDB ID 或标题','VNDB ID またはタイトル'],
    'VNDB rating':['VNDB 评分','VNDB 評価'],'Default Title':['默认标题','デフォルトタイトル'],'Tag / card color':['标签 / 卡片颜色','タグ / カードの色'],'Executable':['可执行文件','実行ファイル'],'Made by':['作者',
-   '作者'],'tomoyo on GitHub':['GitHub 上的 tomoyo','GitHub の tomoyo'],'On the home page':['在主页','ホーム画面で'],'How is it read?':['怎么读？','どう読む？'],'Usually written using kana alone':['通常只用假名书写',
+   '作者'],'On the home page':['在主页','ホーム画面で'],'How is it read?':['怎么读？','どう読む？'],'Usually written using kana alone':['通常只用假名书写',
    '通常かなのみで表記'],'Rare or unlisted in visual novels':['在视觉小说中罕见或未收录','ノベルでは珍しい・未収録'],'Browsing the dictionary':['浏览词典','辞書を閲覧中'],'Viewing media page':['查看作品页','作品ページを閲覧中'],
    'Viewing statistics':['查看统计','統計を閲覧中'],'Editing Settings':['编辑设置','設定を編集中'],
   'active':['进行中','進行中'],'completed':['已完成','完了'],'paused':['已暂停','一時停止'],'dropped':['已弃坑','中断'],'planned':['计划中','予定'],
@@ -458,7 +458,6 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
    t.dataset.megulitLangLabel='';t.textContent=LABEL[lang];box.append(t,picker());misc.prepend(box);}
  }
  const style=document.createElement('style');style.textContent=`
- .logo:has(> img[src="/tomoyo_full.png"]){display:none!important}
  /* No spin arrows on number fields anywhere; just type the number. */
  input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none!important;margin:0}
  input[type=number]{-moz-appearance:textfield;appearance:textfield}
