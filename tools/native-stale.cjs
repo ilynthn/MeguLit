@@ -8,8 +8,12 @@
 const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
 const root=path.join(__dirname,'..');
 function git(args,cwd){return execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']});}
+/* --full-history: the newest commit on any side of a merge that touched the sources. Without it git follows only a parent the
+   merge is TREESAME to for those paths, and that parent differs by path: in CI's two-commit checkout of a PR's merge ref one file
+   resolved to main's head (a shallow root "adds" every file) while its directory resolved to the older PR head, so a directory
+   looked older than a file inside it (#2537: native-hook-inputs "signature changes cannot leave hook freshness behind"). */
 function sourceTime(sources,cwd=root){
- let t=Number(git(['log','-1','--format=%ct','--',...sources],cwd))*1000||0;
+ let t=Number(git(['log','-1','--full-history','--format=%ct','--',...sources],cwd))*1000||0;
  const changes=git(['status','--porcelain=v1','-z','--no-renames','--untracked-files=all','--',...sources],cwd);
  for(const record of changes.split('\0')){
   if(!record)continue;
