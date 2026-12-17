@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-17 首页（web/home-discover.js），照游戏平台商店首页做，内容来自 home_feed（VNDB、Bangumi）。在无头 Edge 里打开真实 web/ 界面，
    库里两部游戏，最近玩的是「最近玩的那部」，还有五部玩得更近但已经不在了的；联网的回答都是假的，不联网。看用户看得到的：
-   问候和等级、搜索框、继续上次那部（清楚的封面、作品名、库同款主按钮；不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻成信息卡（横版截图、作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
+   问候和等级、搜索框、继续上次那部（清楚的封面、作品名、库同款主按钮；不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版封面只在小说漫画两栏；
    在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
    （文件名和显示的名字不一样也认得出）；没有宽字距小标签，也没有和标签同名的「首页」标题；搜索时先列库里的。
@@ -61,7 +61,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
- await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')&&!!document.querySelector('.hd-xp:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过、漫画和等级也画出来');
+ await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')&&!!document.querySelector('[data-col="manga"]:not([hidden])')&&!!document.querySelector('.hd-xp:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过、漫画和等级也画出来');
  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();})`);await sleep(400);
  const shot=async name=>{if(!SHOTS)return;fs.mkdirSync(SHOTS,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};
  await shot('home');
@@ -74,6 +74,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),
    title:txt('.hc-card.is-info .hc-title'),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),score:q('.hc-card.is-info .hd-score')?.getAttribute('data-tooltip')||q('.hc-card.is-info .hd-score')?.title||'',
    buttons:all('.hc-card.is-info button.dh-primary'),ok:all('.hc-card.is-info .hd-ok'),
+   wide:(c=>c&&c.offsetWidth>c.offsetHeight*1.8)(q('.hc-card.is-info')),thumbs:document.querySelectorAll('.hc-card.is-info .hc-thumb').length,
    main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
    portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pair')?'pair':i.closest('.hd-cont')?'continue':i.closest('.hc-card')?'card':'elsewhere'),
    heads:all('.hd h2'),tabs:all('.hd-tab'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
@@ -92,7 +93,13 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.equal(page.score,'VNDB 8.87，1.4 万人评分','分数悬停是一句话');
  assert.deepEqual(page.buttons,['下载'],'不在库里的是实色的下载');
  assert.deepEqual(page.ok,['已适配'],'已适配只是一个小字');
- assert.deepEqual(page.main,[1.78],'信息卡上的截图是 16:9 横版');
+ assert.ok(page.wide,'翻开的牌是横版的');
+ assert.equal(page.thumbs,4,'大图下面一排四张小图');
+ assert.deepEqual(page.main,[1.78],'信息牌上的大图是 16:9 横版');
+ const big=()=>evaluate(`document.querySelector('.hc-card.is-info .hc-shot').dataset.url`);const first=await big();
+ await evaluate(`document.querySelector('.hc-card.is-info .hc-thumb:nth-child(3)').click()`);
+ assert.notEqual(await big(),first,'点小图，大图换成它');
+ assert.equal(await evaluate(`document.querySelector('.hc-card.is-info .hc-thumb[aria-current="true"]')?.dataset.hcShot`),'2');
  assert.deepEqual(page.backdrop,[true,'none','none'],'首屏背景是铺满的清楚截图，不模糊');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);

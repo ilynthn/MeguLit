@@ -182,7 +182,7 @@ export function renderHomeDiscover(main,ctx){
   /* 首屏卡牌：推荐位的作品，不够七张时用热门里有封面和截图的补 */
   const deal=[...feat,...pools.hot.filter(w=>!feat.includes(w))].filter(w=>w.cover&&w.shots.length);
   if(deal.length>=3){$('.hd-feat').hidden=false;
-   const cards=mountHomeCards($('.hc-stage'),{variant:localStorage.getItem('megulit.homeCards')==='b'?'b':'a',works:deal,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
+   const cards=mountHomeCards($('.hc-stage'),{works:deal,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
    if(cards)cleanups.push(cards.stop);}
   if(pools.hot.length){$('.hd-lists').hidden=false;paintList();}
   paintTiles();
