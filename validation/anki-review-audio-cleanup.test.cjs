@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 const test=require('node:test'),assert=require('node:assert/strict');
 
 function setupEnv(t){
@@ -122,7 +123,7 @@ test('fallback clip playback stops on card flip/advance, stop study, and leaving
   if(action==='anki_show_answer'){cardStep=1;return cardBack;}
   if(action==='anki_grade')return cardDone;
   if(action==='anki_stop')return {stopped:true};
-  if(action==='anki_play_audio')return {played:false,clips:[{name:'tomoyo_1.wav',src:'data:audio/wav;base64,AA=='},{name:'tomoyo_s_2.wav',src:'data:audio/wav;base64,BB=='}]};
+  if(action==='anki_play_audio')return {played:false,clips:[{name:`${prior}_1.wav`,src:'data:audio/wav;base64,AA=='},{name:`${prior}_s_2.wav`,src:'data:audio/wav;base64,BB=='}]};
   return {};
  };
  const {renderAnkiReview}=await import('../web/anki-review.js');

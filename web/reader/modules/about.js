@@ -68,11 +68,11 @@
   const h=modal.querySelector('.modal-title');if(h)h.textContent=t.title;
   const credit=modal.querySelector('.credit');if(credit)credit.textContent=t.credit;
   const label=modal.querySelector('.version-label');if(label)label.textContent=t.version;
-  // Show MeguLit's own version; remember the tomoyo version/date the legacy modal carried.
+  // Show MeguLit's own version; keep the original version and date before hiding the labels.
   const value=modal.querySelector('.version-value'),date=modal.querySelector('.version-date');
-  if(value&&!modal.dataset.tomoyoVersion){modal.dataset.tomoyoVersion=value.textContent.trim();modal.dataset.tomoyoDate=(date?.textContent||'').trim();}
+  if(value&&!modal.dataset.originalVersion){modal.dataset.originalVersion=value.textContent.trim();modal.dataset.originalDate=(date?.textContent||'').trim();}
   for(const node of [label,value,date])if(node){node.textContent='';node.hidden=true;}
-  if(modal.dataset.tomoyoVersion)try{localStorage.setItem('megulit-version',JSON.stringify([modal.dataset.tomoyoVersion,modal.dataset.tomoyoDate||'']));}catch{}
+  if(modal.dataset.originalVersion)try{localStorage.setItem('megulit-version',JSON.stringify([modal.dataset.originalVersion,modal.dataset.originalDate||'']));}catch{}
   modal.querySelector('.megulit-credits')?.remove();
   (modal.querySelector('.about-info')||modal.querySelector('.about-body')||modal).append(credits(t));
  }

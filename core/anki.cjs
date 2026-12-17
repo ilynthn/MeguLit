@@ -10,9 +10,9 @@ const hiragana=s=>String(s||'').replace(/[\u30a1-\u30f4]/g,c=>String.fromCharCod
 const katakana=s=>String(s||'').replace(/[\u3041-\u3094]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
 const answerReading=(word,reading)=>KANJI.test(String(word||''))?hiragana(reading):'';
 /* the cards' tags began with the project's first code name; new cards use megulit:: and both are looked for (cards already in the user's Anki are never rewritten) */
-const tagQuery=tag=>{ // @legacy-tomoyo
- const rest=String(tag).replace(/^(?:tomoyo|megulit)::/,'');return '(tag:tomoyo::'+rest+' or tag:megulit::'+rest+')';}; // @legacy-tomoyo
-const cardKeyTag=tagQuery('megulit::cardkey');
+const {legacyNamespace}=require('../web/legacy-data.js');
+const tagQuery=id=>'(tag:'+legacyNamespace+'::'+id+' or tag:megulit::'+id+')';
+const cardKeyTag=tagQuery('cardkey');
 const noteKey=word=>createHash('sha256').update(JSON.stringify(word.cardKey?[word.cardKey]:[word.base||word.surface,word.reading])).digest('hex');
 const noteQuote=s=>'"'+String(s||'').replace(/([\\"*_])/g,'\\$1')+'"';
 const circled=list=>(list||[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=20).map(n=>CIRCLED[n]).join('');
@@ -58,7 +58,7 @@ ruby rt{font-size:.5em;opacity:.85}
 /* The note type MeguLit creates in the user's Anki and keeps up to date (fields, front and back, styling). MeguLit is its name;
    the early ToMe demo named it ToMe (or by its first code name, below), and a user whose cards are in one of those keeps using it: it is maintained
    the same way and never renamed, moved or emptied. No screen offers the old names. */
-const ownModel=name=>['MeguLit','ToMe','tomoyo_megumin'].includes(String(name||'')); // @legacy-tomoyo
+const ownModel=name=>['MeguLit','ToMe',legacyNamespace+'_megumin'].includes(String(name||''));
 const html=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])).replace(/\n/g,'<br>');
 const plainText=v=>String(v?.value??v??'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^<>]*>/g,'').replace(/&nbsp;|\u00a0/gi,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;|&#x27;/gi,"'").replace(/&amp;/g,'&').trim();
 // Native Anki queues [sound:] tags automatically. MeguLit notes use a
@@ -89,7 +89,7 @@ class Anki{
   const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=noteKey(word),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
  findScopedNotes(word,config,id=noteKey(word)){
   const c=cleanV4(config);
-  return this.call(c,'findNotes',{query:tagQuery('megulit::'+id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
+  return this.call(c,'findNotes',{query:tagQuery(id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
  }
  async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=ownModel(c.ankiModel);
   const model=JSON.stringify([c.ankiUrl,c.ankiModel]);
@@ -129,8 +129,8 @@ class Anki{
    const rawReading=String(word.reading||''),trimmed=rawReading.trim();
    for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed)])){
     if(!altReading||altReading===rawReading)continue;
-    const altTag='megulit::'+createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
-    const altFound=await this.call(c,'findNotes',{query:tagQuery(altTag)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+    const altId=createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
+    const altFound=await this.call(c,'findNotes',{query:tagQuery(altId)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
     if(altFound.length){found=altFound;break;}
    }
   }

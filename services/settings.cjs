@@ -187,9 +187,8 @@ class Settings{
   }
   else if(scope==='background'||scope==='panels'){
     const ui=this.ui(),name=scope==='background'?'background':'menu-background',text=JSON.stringify(next);
-    const {currentName}=require('./ui-state-keys.cjs'),key='megulit-'+name;
-    for(const alias of Object.keys(ui))if(currentName(alias)===key)ui[alias]=text;
-    ui[key]=ui['tome-'+name]=text; // @legacy-tomoyo
+    ui['megulit-'+name]=text;
+    require('./ui-state-keys.cjs').syncUiAliases(ui,name,text);
     atomic(path.join(this.root,'data','ui-state.json'),ui);
   }else if(scope==='online'){
     /* E377: nickname through the leaderboard filter, relay address https (http only for localhost) */

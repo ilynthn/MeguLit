@@ -1,3 +1,4 @@
+const {legacyNamespace:prior}=require('../web/legacy-data.js');
 const test=require('node:test'),assert=require('node:assert/strict'),{DatabaseSync}=require('node:sqlite');
 const {templateSounds,playMap}=require('../services/anki-media.cjs'),{AnkiReviewer}=require('../services/anki-review.cjs'),{fitScale}=require('../web/anki-fit.js');
 test('Anki audio indices follow active template order, independently for each side',()=>{
@@ -31,13 +32,13 @@ test('replay accepts Anki null success and rejects a stale card before sending a
 });
 test('managed manual audio renders a click-to-play button without a native play request',async t=>{
  const {reviewer,calls}=fixture(t);
- const html=await reviewer.withMedia('<audio controls preload="none" src="tomoyo_g_12ab.wav"></audio>');
+ const html=await reviewer.withMedia(`<audio controls preload="none" src="${prior}_g_12ab.wav"></audio>`);
  assert.match(html,/data-anki-play /);
  assert.match(html,/data-anki-channel="game"/);
  assert.match(html,/data:audio\/wav;base64,/);
  assert.deepEqual(calls.map(r=>r.action),['retrieveMediaFile']);
 });
-test('clips named megulit_ are recognised like the older tomoyo_ names',async t=>{
+test('clips named megulit_ are recognised like the legacy media names',async t=>{
  const {reviewer}=fixture(t),cache=require('../core/anki-media-cache.cjs');
  const html=await reviewer.withMedia('<audio controls preload="none" src="megulit_g_12ab.wav"></audio> [sound:megulit_abcd_1234.wav] [sound:megulit_s_5678.wav]');
  assert.match(html,/data-anki-channel="game"/);
@@ -46,7 +47,7 @@ test('clips named megulit_ are recognised like the older tomoyo_ names',async t=
 });
 test('Anki card tracks retain the recorded source across direct and legacy markup',async t=>{
  const {reviewer}=fixture(t);
- const html=await reviewer.withMedia('[sound:tomoyo_abcd_1234.wav] [sound:tomoyo_s_5678.wav] [sound:other.wav]');
+ const html=await reviewer.withMedia(`[sound:${prior}_abcd_1234.wav] [sound:${prior}_s_5678.wav] [sound:other.wav]`);
  assert.deepEqual([...html.matchAll(/data-anki-channel="([^"]*)"/g)].map(m=>m[1]),['word','sentence','']);
 });
 test('a clip at the cache size limit plays on the first retrieval and from disk',async t=>{
@@ -54,7 +55,7 @@ test('a clip at the cache size limit plays on the first retrieval and from disk'
  const cache=require('../core/anki-media-cache.cjs'),{reviewer}=fixture(t);
  reviewer.mediaDir=fs.mkdtempSync(path.join(os.tmpdir(),'anki-media-limit-'));
  t.after(()=>fs.rmSync(reviewer.mediaDir,{recursive:true,force:true}));
- const limit=12*1024*1024,name='tomoyo_g_test.wav';
+ const limit=12*1024*1024,name=`${prior}_g_test.wav`;
  let data=Buffer.alloc(limit).toString('base64'),calls=0;
  reviewer.call=async action=>{assert.equal(action,'retrieveMediaFile');calls++;return data;};
  assert.equal((await reviewer.mediaFile(name))?.length,data.length);
@@ -62,10 +63,10 @@ test('a clip at the cache size limit plays on the first retrieval and from disk'
  assert.equal((await reviewer.mediaFile(name))?.length,data.length);
  assert.equal(calls,1);
  const wrapped=data.slice(0,80)+'\r\n'+data.slice(80)+'\r\n';
- assert.equal(cache.write(reviewer.mediaDir,'tomoyo_g_wrapped.wav',wrapped),true);
- assert.equal(cache.read(reviewer.mediaDir,'tomoyo_g_wrapped.wav')===data,true);
+ assert.equal(cache.write(reviewer.mediaDir,`${prior}_g_wrapped.wav`,wrapped),true);
+ assert.equal(cache.read(reviewer.mediaDir,`${prior}_g_wrapped.wav`)===data,true);
  data=Buffer.alloc(limit+1).toString('base64');
- const other='tomoyo_g_over.wav';
+ const other=`${prior}_g_over.wav`;
  assert.equal(await reviewer.mediaFile(other),null);
  assert.equal(cache.write(reviewer.mediaDir,other,data),false);
  assert.equal(fs.existsSync(path.join(reviewer.mediaDir,other)),false);

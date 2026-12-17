@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {clipChannel} from './legacy-data.js';
 import {enhanceSelects} from './select-control.js';
 import {mountDeckPicker,popMenu,closeDeckPopups} from './anki-deck-picker.js';
 import {reviewRest} from './empty-states.js';
@@ -181,9 +182,9 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  /* (user 2026-11-14) the service sends the card's own clips (MeguLit's copy first); they play here, Anki's player only when none came back */
  let replaying=null;
  function stopReplay(){replaying?.pause();replaying=null;}
- function playClips(clips){stopReplay();const channel=name=>/^(?:tomoyo|megulit)_g_/i.test(name)?'game':/^(?:tomoyo|megulit)_s_/i.test(name)?'sentence':/^(?:tomoyo|megulit)_/i.test(name)?'word':''; // @legacy-tomoyo
+ function playClips(clips){stopReplay();
   const level=key=>Number.isFinite(mix[key])?Math.min(1,Math.max(0,mix[key]/100)):1;const next=i=>{const clip=clips[i];if(!clip||!isCurrent())return;
-   const audio=new Audio(clip.src);replaying=audio;audio.volume=level('master')*level(clip.channel||channel(clip.name));audio.onended=()=>{if(replaying===audio)next(i+1);};
+   const audio=new Audio(clip.src);replaying=audio;audio.volume=level('master')*level(clip.channel||clipChannel(clip.name));audio.onended=()=>{if(replaying===audio)next(i+1);};
    audio.play().catch(()=>{if(replaying===audio&&isCurrent())toast(copy.failed);});};next(0);}
  async function replay(card,button){if(!isCurrent()||currentCard!==card||button?.disabled)return;if(button)button.disabled=true;try{const r=await api('anki_play_audio',
   {cardId:card.cardId});if(isCurrent()&&currentCard===card&&Array.isArray(r?.clips)&&r.clips.length)playClips(r.clips);}catch(error){if(isCurrent())failed(error);}finally{if(button)button.disabled=false;}}

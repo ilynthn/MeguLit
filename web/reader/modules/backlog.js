@@ -93,7 +93,7 @@
  // ── Fonts: the dialogue box's own font variables, unless a font is chosen here ──────────────────────────────────
  const rootVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
  // Internal aliases (MeguLitSubahibiCN, ToMeGF-…) stand for a game's font: show its real name (素晴字体) instead.
- const ALIAS=/^(MeguLitSubahibi|Tomoyo|ToMeGF)/i; // @legacy-tomoyo
+ const ALIAS=/^(MeguLitSubahibi|ToMeGF)/i;
  const firstFamily=v=>{const list=String(v||'').split(',').map(f=>f.trim().replace(/^["']|["']$/g,'')).filter(f=>f&&!/^(sans-serif|serif|monospace)$/.test(f));const real=list.filter(f=>!ALIAS.test(f));return real.find(f=>/[^ -]/.test(f))||real[0]||list[0]||'—';};
  const SYSTEM=['Yu Gothic UI','Yu Mincho','Meiryo','MS Gothic','MS Mincho','Noto Sans JP','Noto Serif JP','Microsoft YaHei','SimHei','SimSun','KaiTi','Noto Sans SC'];
  const quote=f=>'"'+String(f).replace(/"/g,'')+'"';
