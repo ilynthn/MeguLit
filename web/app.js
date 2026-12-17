@@ -546,7 +546,7 @@ const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>library
 function library(){
   const main=document.querySelector('#main');
   /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
-  libraryBooksAsked=false;libraryCollectionsReady=null;{const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
+  {const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
   main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${librarySearchLabel()}" aria-label="${librarySearchLabel()}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
@@ -644,13 +644,13 @@ function library(){
 // E245.5 (user): entering a search, the wall fades out in place as dominoes from the centre outwards, then the matches
 // fade in on the orbit; clearing it, the orbit fades out, then the wall returns as dominoes from the edges inwards.
 let gameTransition=null;
-function renderGames(){
+function renderGames(options){
   const host=document.querySelector('#library-results');if(!host)return;
   if(libraryFilters&&host.isConnected)libraryFilters.update();
   if(gameTransition){gameTransition.cancel();gameTransition=null;}
   if(activeLibraryTheme().render&&!host.classList.contains('lib-selecting'))return renderThemeView(host);
   stopThemeView();
-  if(libraryView()==='manage'&&!host.classList.contains('lib-selecting'))return renderManage(host);
+  if(libraryView()==='manage'&&!host.classList.contains('lib-selecting'))return renderManage(host,options);
   /* multi-track view: library-drift.js carries every cover from where it is, so the render is a plain one */
   if(libraryView()==='tracks'&&host.classList.contains('field-drift')){
     let ids=null;if(libraryNarrowed()){const e=libraryEntries(model,search,false,libraryFilter);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
@@ -794,10 +794,10 @@ async function loadLibraryCollections(){
   let state=await api('library_collections');
   if(!state.imports.includes('manage-dynamic')){
     try{await api('library_collection_import',{key:'manage-dynamic',collections:manageUI.localDynamic()});}
-    catch(error){console.warn('library folders import',error);libraryCollections=state;return;}
+    catch(error){console.warn('library folders import',error);return state;}
     state=await api('library_collections');
   }
-  libraryCollections=state;
+  return state;
 }
 const libraryCollectionCall=(action,payload)=>api(action,payload).then(async result=>{libraryCollections=await api('library_collections');return result;});
 const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
@@ -852,15 +852,23 @@ const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','bo
 /* what every library theme reads besides the games (libraryContext): the shelf's books and the user's folders. Asked once per visit
    before any theme draws; when they arrive the library draws again, whichever theme it is */
 function prepareLibraryData(){
-  const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)'))renderGames();};
-  if(!libraryCollectionsReady){libraryCollectionsReady=loadLibraryCollections();libraryCollectionsReady.then(repaint).catch(error=>console.warn('library folders',error));}
+  const visit=pageToken;
+  const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)'))renderGames({keepGame:true});};
+  if(!libraryCollectionsReady){
+    libraryCollectionsReady=loadLibraryCollections().then(state=>{
+      if(visit!==pageToken)return;
+      libraryCollections=state;
+      repaint();
+    });
+    libraryCollectionsReady.catch(error=>console.warn('library folders',error));
+  }
   if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
    api('novel_shelf',{locale}).then(shelf=>{
-    if(request!==libraryShelfRequest)return;
+    if(request!==libraryShelfRequest||visit!==pageToken)return;
     libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
     repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;});}
 }
-function renderManage(host){
+function renderManage(host,options){
   prepareLibraryData();
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
@@ -869,7 +877,7 @@ function renderManage(host){
   if(edition)edition.disabled=false;
   host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
-  manageUI.render(host);
+  manageUI.render(host,options);
 }
 /* a theme with its own render() (library-themes.js) draws the whole results area; leaving it, its cleanup runs first */
 let stopThemeView=()=>{};
@@ -1808,6 +1816,11 @@ async function renderRouteNow(){
   stopDetailPage=()=>{};
   stopHistoryView();stopHistoryView=()=>{};
   const token=++pageToken,main=document.querySelector('#main');document.documentElement.dataset.stage=stageFor(route);applyVeil(model.preferences);syncStage();{
+   // Start independent reads during the outgoing animation. Never wait for them to show the library.
+   if(route==='library'){
+    libraryBooksAsked=false;libraryCollectionsReady=null;
+    if(libraryView()==='manage'||activeLibraryTheme().render)prepareLibraryData();
+   }
    const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home,:scope>.hd')||(main.querySelector(':scope>.dtv-bg')?main:null);
    if(out&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const targets=out===main?[...main.children].filter(el=>!el.matches('.tabs,.dtv-bg,.dtv-marks')):[out];
    targets.forEach(el=>el.style.pointerEvents='none');await Promise.race([Promise.all(targets.map(el=>el.animate([{opacity:1},{opacity:0}],{duration:200,easing:'cubic-bezier(.4,0,1,1)',
