@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* Runs inside home-preview.html, the iframe of 设置 → 主页背景's preview (web/home-preview.js).
-   The frame is its own document, so its own copies of home-tv.js and grimoire.js draw the home page and the home glow with
+   The frame is its own document, so its own copies of home-discover.js and grimoire.js draw the home page and the home glow with
    the same code and stylesheets as the home page, while the main window's single live home and glow stay untouched. */
 const host=window.parent;
 
@@ -24,4 +24,4 @@ const sheets=[...host.document.querySelectorAll('head link[rel=stylesheet],head 
 document.head.append(...sheets);
 const loaded=Promise.all(sheets.filter(node=>node.localName==='link').map(link=>new Promise(done=>{if(link.sheet)return done();link.onload=link.onerror=done;})));
 
-window.megulitHomeFrame=Promise.all([import('./home-tv.js'),import('./grimoire.js'),loaded]).then(([{renderHomeTV},{paintGlow,stopGlow}])=>({renderHomeTV,paintGlow,stopGlow}));
+window.megulitHomeFrame=Promise.all([import('./home-discover.js'),import('./grimoire.js'),loaded]).then(([{renderHomeDiscover},{paintGlow,stopGlow}])=>({renderHome:renderHomeDiscover,paintGlow,stopGlow}));

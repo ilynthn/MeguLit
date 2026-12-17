@@ -224,4 +224,4 @@ async function cover(root,id0,{nsfw=false,resolveMissing=false,fetch:fetcher=fet
   return store.imageData(root,'covers',base+'.'+ext)||null;
  }catch{return null;}
 }
-module.exports={seedIdsPrint,catalog,cover,engineCounts,enginePage,cleanVn,readCache,seedList,safe,imageType,VNDB};
+module.exports={seedIdsPrint,catalog,cover,engineCounts,enginePage,cleanVn,readCache,seedList,safe,imageType,VNDB,queryVndb};

@@ -2,10 +2,10 @@
 'use strict';
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-12-05 (user: 鼠标放上去之后这个悬浮窗也美化一下) hovering the big home cover showed the white system title box
-   ("素晴らしき日々 · 上次 · …"), out of place in the dark window. The real web UI in headless Edge: hovering the cover shows
-   the game's name and last-played date inside the styled 单击/双击 hint, and no element anywhere in the page keeps a title
-   attribute that would open the system box. Other hover hints (home rail, library card numbers, keyboard focus) use the shared
-   styled hint, inside the viewport, and never take the pointer.
+   ("素晴らしき日々 · 上次 · …"), out of place in the dark window. The real web UI in headless Edge: no element anywhere in the
+   page keeps a title attribute that would open the system box, and the hover hints (library toolbar, window buttons) use the
+   shared styled hint, inside the viewport. 2026-12-17 the home page (home-discover.js) has no cover card or cover strip any more,
+   so their hint checks went with them.
    Screenshots: MEGULIT_SHOTS=<dir> node --test validation/tooltip-hover.test.cjs */
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
 const {startService,startWeb,startEdge,png}=require('./library-views-perf.cjs');
@@ -34,7 +34,7 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  const {send,evaluate}=edge;
  await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const wait=async(expression,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(expression).catch(()=>false))return;await sleep(100);}throw Error('Timed out: '+expression);};
- await wait(`!!document.querySelector('.tv-cover .tv-face')&&!!document.querySelector('.tv-pop')`,60000);
+ await wait(`!!document.querySelector('.hd .hd-search')`,60000);
  await sleep(2500);
  await evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});const st=document.createElement('style');
   st.textContent='.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}';document.head.append(st);return 1;})()`);
@@ -59,46 +59,6 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  assert.equal(await evaluate(`document.getElementById('tip-clear').title`),'','a cleared hint reads back empty');
  assert.equal(await evaluate(`document.getElementById('tip-clear').getAttribute('aria-description')`),null,'the cleared hint leaves no screen-reader text');
  await evaluate(`(()=>{document.getElementById('tip-clear').remove();return 1;})()`);
-
- /* the big cover: name and last-played date head the existing 单击/双击 hint */
- await away();await sleep(800);
- const cur=await evaluate(`document.querySelector('.tv-cover').dataset.popTitle`);
- await hoverCenter('.tv-cover .tv-face',.5,.8);
- await wait(`getComputedStyle(document.querySelector('.tv-pop')).opacity>.9`,5000);await sleep(300);
- const pop=await evaluate(BOX('.tv-pop'));await shot('1-home-cover');
- assert.equal(await evaluate(`document.querySelector('.tv-cover').hasAttribute('title')`),false,'the cover has no title attribute');
- assert.equal(await evaluate(`document.querySelector('.tv-pop .tv-pop-head strong').textContent`),cur,'the hint is headed by the shown game');
- assert.match(pop.text,/单击|クリック|Click/,'the click / double-click rows stay');
- assert.ok(inView(pop),'the cover hint is inside the window: '+JSON.stringify(pop));
- assert.equal(pop.pe,'none','the cover hint never takes the pointer');
- assert.match(await evaluate(`document.querySelector('.tv-cover').getAttribute('aria-description')||''`),new RegExp(cur.slice(0,6)),'screen readers still get the name');
-
- /* the long title wraps inside the hint rather than stretching it */
- if(cur!==LONG){await evaluate(`(()=>{const c=document.querySelector('.tv-cover');c.dataset.popTitle=${JSON.stringify(LONG)};return 1;})()`);}
- const head=await evaluate(`(()=>{const h=document.querySelector('.tv-pop-head');if(h.querySelector('strong').textContent!==${JSON.stringify(LONG)})h.querySelector('strong').textContent=${JSON.stringify(LONG)};
-  const s=h.querySelector('strong'),r=s.getBoundingClientRect();return {w:r.width,lines:Math.round(r.height/parseFloat(getComputedStyle(s).lineHeight))};})()`);
- assert.ok(head.w<=301&&head.lines>=2,'a long name wraps inside the hint: '+JSON.stringify(head));
-
- /* the home rail chips use the shared hint, inside the viewport */
- await away();await sleep(600);
- const chip=await evaluate(`(()=>{const c=[...document.querySelectorAll('.tv-chip')].find(e=>e.getBoundingClientRect().width>0);if(!c)return null;c.id='tip-chip';return c.dataset.tooltip;})()`);
- assert.ok(chip,'the home rail chips carry their name as a styled hint');
- await hoverCenter('#tip-chip');
- await wait(`!!document.querySelector('.megu-tip.on')`,5000);await sleep(350);
- const tip=await evaluate(BOX('.megu-tip'));await shot('2-home-chip');
- assert.ok(tip.shown,'the styled hint shows');assert.equal(tip.text.replace(/\s+/g,''),chip.replace(/\s+/g,''),'it carries the chip name');
- assert.ok(inView(tip),'the hint is inside the window: '+JSON.stringify(tip));assert.equal(tip.pe,'none','the hint never takes the pointer');
- assert.equal(await evaluate(`document.elementFromPoint(${Math.round((tip.l+tip.r)/2)},${Math.round((tip.t+tip.b)/2)})?.closest('.megu-tip')||null`),null,'clicks pass through the hint');
- await away();await sleep(500);
- assert.equal(await evaluate(`!!document.querySelector('.megu-tip.on')`),false,'the hint goes when the pointer leaves');
-
- /* keyboard focus shows the same hint; the chip keeps its accessible name */
- await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Shift',code:'ShiftLeft',windowsVirtualKeyCode:16});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Shift',code:'ShiftLeft',windowsVirtualKeyCode:16});
- await evaluate(`document.getElementById('tip-chip').focus();1`);
- await wait(`!!document.querySelector('.megu-tip.on')`,5000);
- assert.ok(inView(await evaluate(BOX('.megu-tip'))),'the focus hint is inside the window');
- assert.equal(await evaluate(`document.getElementById('tip-chip').getAttribute('aria-label')`),chip,'the chip still has its accessible name');
- await evaluate(`document.activeElement.blur();1`);await sleep(300);
 
  /* the library toolbar, then the window button at the top-right corner: the hint stays inside the window there too */
  await evaluate(`window.__megulitTest.navigate('library');1`);

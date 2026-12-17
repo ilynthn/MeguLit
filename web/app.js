@@ -15,7 +15,7 @@ import {mountStatistics} from './statistics-grimoire.js';
 import {mountHistoryTranslations} from './history-translation.js';
 import {createHomeRefresh} from './home-refresh.js';
 import {recentGames} from './home-library.js';
-import {renderHomeTV,homeTVSignature} from './home-tv.js';
+import {renderHomeDiscover,homeDiscoverSignature} from './home-discover.js';
 import {historyHTML,mountBookCovers} from './history-view.js';
 import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.js';
 import {readTime} from './read-time.js';
@@ -423,17 +423,19 @@ function card(game,library=false){
 }
 
 let stopShelf=()=>{},homeSignature='';
-/* what renderHomeTV draws the home page from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
+/* what the home page (web/home-discover.js) draws from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
 function homeContext(){const hour=new Date().getHours();
   const greeting=(hour>=5&&hour<12?text.morning:hour>=12&&hour<18?text.afternoon:text.evening).split(/[，,、]/)[0]+(model.preferences.username?`${locale==='en'?', ':locale==='ja'?'、':'，'}${model.preferences.username}`:'');
   return {model,api,locale,esc,icon,number,duration,relativeTime,greeting,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
-   onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
+   onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
+   invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
+   openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeTVSignature(model)+locale+ctx.greeting;
-  if(main.querySelector('.tv-home')&&signature===homeSignature)return;
+  const signature=homeDiscoverSignature(model)+locale+ctx.greeting;
+  if(main.querySelector('.hd')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
-  stopShelf=renderHomeTV(main,ctx);
+  stopShelf=renderHomeDiscover(main,ctx);
   if(startupDialogsReady&&!updateIsBlocking())maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});
 }
 const homeView=()=>route==='home'?pageToken:null;
@@ -1787,7 +1789,7 @@ async function renderRouteNow(){
   stopDetailPage=()=>{};
   stopHistoryView();stopHistoryView=()=>{};
   const token=++pageToken,main=document.querySelector('#main');document.documentElement.dataset.stage=stageFor(route);applyVeil(model.preferences);syncStage();{
-   const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home')||(main.querySelector(':scope>.dtv-bg')?main:null);
+   const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home,:scope>.hd')||(main.querySelector(':scope>.dtv-bg')?main:null);
    if(out&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const targets=out===main?[...main.children].filter(el=>!el.matches('.tabs,.dtv-bg,.dtv-marks')):[out];
    targets.forEach(el=>el.style.pointerEvents='none');await Promise.race([Promise.all(targets.map(el=>el.animate([{opacity:1},{opacity:0}],{duration:200,easing:'cubic-bezier(.4,0,1,1)',
    fill:'forwards'}).finished.catch(()=>{}))),new Promise(r=>setTimeout(r,260))]);if(token!==pageToken)return;}}main.classList.toggle('home-page',route==='home');main.dataset.route=route;
