@@ -58,9 +58,9 @@ test('薄桜鬼異聞：方法名写在本作的差分里，经控制文件交�
   assert.doesNotMatch(read('native/megulithook/'+f),/TMPRuby|SetTextAndExpandRuby|0x01007FF023A0E000/,f+' names no single game');
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);/,'each pass reads the methods the control file names');
- assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters still need MEGULIT_GUEST_ENGINE=1');
+ assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*\{\s*auto setters = MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters still need MEGULIT_GUEST_ENGINE=1');
  assert.match(engine,/if \(!missing && \(\(added < 0 && round >= 6\) \|\| !GuestEngineWanted\(\) \|\| round >= 119\)\)\s*break;/,'a named method is looked for until the record exists');
- assert.match(engine,/\*split = YUZU::emu_arg\(context\)\.value\(0\); \/\/ `this`: each text component is its own stream/,'name box and text box are separate streams');
+ assert.match(engine,/uint64_t component = YUZU::emu_arg\(context\)\.value\(0\);\s*\*split = GuestBoxStream\(context, hp, component\);/,'name box and text box are separate streams (one per component)');
  assert.match(read('native/megulithook/selftest/yuzuguest.cpp'),/#yuzumethod: the title's one method, namespace, class, name and register, once/);
  assert.match(read('native/megulithook/selftest/guestil2cpp.cpp'),/App\.TMPRuby\.SetTextAndExpandRuby and nothing else/);
 });
@@ -115,7 +115,7 @@ test('薄桜鬼異聞：隐藏时游戏原文写空，阅读层按游戏的位�
     Select > Prologue): the centred prologue and the dialogue box are one TextMeshPro component, x2 (isCenter) was 0 on every centred
     line, and the component's m_HorizontalAlignment was Center (2) for the prologue and Left (1) for the box: the flag is that field */
  const engine=read('native/megulithook/YuzuEngine.cpp'),bridge=read('native/HookBridge.cs');
- assert.match(engine,/uintptr_t component = YUZU::emu_arg\(context\)\[0\];\s*if \(center && at > 0 && MeguLitGuest::Extent\(component \+ at, 4\) >= 4\)\s*\{\s*int32_t align = \*\(int32_t \*\)\(component \+ at\);\s*Msg::Log\("MeguLit_YUZU center %d", align == 2 \|\| align == 32 \? 1 : 0\);\s*\}\s*GuestRead\(context, hp, buffer, split\);/);
+ assert.match(engine,/uintptr_t object = context->r13 \+ component;\s*if \(center && at > 0 && MeguLitGuest::Extent\(object \+ at, 4\) >= 4\)\s*\{\s*int32_t align = \*\(int32_t \*\)\(object \+ at\);\s*Msg::Log\("MeguLit_YUZU center %d", align == 2 \|\| align == 32 \? 1 : 0\);\s*\}\s*GuestRead\(context, hp, buffer, split\);/);
  assert.match(engine,/guestAlignAt = MeguLitGuestIl2cpp::Field\(memory, "TMPro", "TMP_Text", "m_HorizontalAlignment"\);\s*lack = lack \|\| \(row\.center && guestAlignAt < 0\);/,'the field is found by name, and looked for until found');
  assert.match(bridge,/if\(a\[0\]=="center"\)\{GuestCenter=a\.Length==2&&a\[1\]=="1";return true;\}/);
  assert.match(bridge,/Emit\(new\{type="hookGuestPlace",title=GuestTitle,role="t",line=true,text=text,center=GuestCenter,view\}\)/);
@@ -136,4 +136,22 @@ test('yuzu 只读流读到字符串本身，别的作品的表行不再挂进来
     hooked unrelated functions of this game and the bridge picked one of them (EXBVXN0@805F0340, 010055D009F78000) as the
     dialogue. The emulator log already named the title */
  assert.match(engine,/uint64_t title = CurrentTitle\(\);\s*if \(!title\)\s*return true;\s*if \(auto one = std::get_if<uint64_t>\(&em\._id\)\)\s*return \*one == title;/);
+});
+
+/* 2026-12-18 (Eden, hidden desktop): a load or a chapter start builds the dialogue box again. The new component was a stream the
+   bridge had not switched on, so the first lines after the load showed the game's own text until the bridge followed (run7: two
+   lines, then hookStreamLeft). Name box and dialogue box are set from the same call site (x30 and the two callers above it are the
+   same), so the caller cannot tell them apart; what does is that the old box is destroyed (m_CachedPtr 0) and the new one has its
+   size (dialogue 1200x250, name 500x80). After the fix: the rebuilt dialogue box keeps the stream, its first line is written blank
+   (replaced:true, no hookStreamLeft), the name 「サラ」 still comes as a name. */
+test('薄桜鬼異聞：读档或换章节后重建的对话框沿用原来的流，第一句就隐藏；名字框仍是自己的流',()=>{
+ const engine=read('native/megulithook/YuzuEngine.cpp'),il2cpp=read('native/megulithook/GuestIl2cpp.h');
+ assert.match(il2cpp,/class Boxes[\s\S]*if \(!gone\.alive && now\.alive && now\.width == armedBox\.width && now\.height == armedBox\.height\)\s*stream = armedStream;/,'a new box of the destroyed box\'s size keeps its stream');
+ assert.match(engine,/\*split = GuestBoxStream\(context, hp, component\);[\s\S]*?GuestRead\(context, hp, buffer, split\);\s*if \(!guestPlain\)\s*GuestBoxArmed\(context, hp, component, \*split\);/,'the box written back into is remembered after each line');
+ for(const [space,klass,field] of [['UnityEngine','Object','m_CachedPtr'],['TMPro','TMP_Text','m_marginWidth'],['TMPro','TMP_Text','m_marginHeight']])
+  assert.ok(engine.includes(`MeguLitGuestIl2cpp::Field(memory, "${space}", "${klass}", "${field}")`),field+' is found by name');
+ assert.match(engine,/guestLiveAt = guestWidthAt = guestHeightAt = -1;\s*\{\s*std::lock_guard<std::mutex> b\(guestBoxLock\);\s*guestBoxes\.clear\(\);/,'a new boot forgets the boxes');
+ const selftest=read('native/megulithook/selftest/guestil2cpp.cpp');
+ for(const check of ['the rebuilt name box, called first, stays a stream of its own','the rebuilt dialogue box keeps the hidden stream: its first line after the load is hidden like the ones before','a box of the same size while the dialogue box still lives is a stream of its own','without the fields (no size known) nothing takes over a stream'])
+  assert.ok(selftest.includes(check),check);
 });

@@ -704,6 +704,39 @@ namespace
     std::unordered_set<uint32_t> guestCenters;      // named methods whose x0 is the TextMeshPro component the line goes into (#yuzumethod .../center)
     std::atomic<int> guestAlignAt{-1};              // where TMP_Text.m_HorizontalAlignment lies in a component, found by name (-1: not yet)
     std::atomic<uint64_t> guestStringClass{0};
+    /* a rebuilt dialogue box keeps the stream of the box it replaces (GuestIl2cpp.h Boxes): per hooked method, and where the fields
+       that tell a destroyed box and a box's size lie, found by name (-1: not yet) */
+    std::mutex guestBoxLock;
+    std::unordered_map<uint32_t, MeguLitGuestIl2cpp::Boxes> guestBoxes;
+    std::atomic<int> guestLiveAt{-1}, guestWidthAt{-1}, guestHeightAt{-1}; // UnityEngine.Object.m_CachedPtr, TMP_Text.m_marginWidth / m_marginHeight
+    MeguLitGuestIl2cpp::Box GuestBoxOf(hook_context *context, uint64_t component)
+    {
+        MeguLitGuestIl2cpp::Box box;
+        int live = guestLiveAt, width = guestWidthAt, height = guestHeightAt;
+        uintptr_t object = context->r13 + component;
+        if (live < 0 || width < 0 || height < 0 || MeguLitGuest::Extent(object + live, 8) < 8 || MeguLitGuest::Extent(object + width, 4) < 4 ||
+            MeguLitGuest::Extent(object + height, 4) < 4)
+            return box; // nothing known: no size, so no box ever takes over a stream
+        box.alive = *(uint64_t *)(object + live) != 0;
+        box.width = *(float *)(object + width);
+        box.height = *(float *)(object + height);
+        return box;
+    }
+    uint64_t GuestBoxStream(hook_context *context, HookParam *hp, uint64_t component)
+    {
+        std::lock_guard<std::mutex> g(guestBoxLock);
+        bool took;
+        uint64_t stream = guestBoxes[hp->emu_addr].Stream(component, [&](uint64_t c) { return GuestBoxOf(context, c); }, &took);
+        if (took)
+            Msg::Log("MeguLit_YUZU a rebuilt text box %llX keeps the stream of the destroyed one (%llX)", (unsigned long long)component, (unsigned long long)stream);
+        return stream;
+    }
+    void GuestBoxArmed(hook_context *context, HookParam *hp, uint64_t component, uint64_t stream)
+    {
+        auto box = GuestBoxOf(context, component);
+        std::lock_guard<std::mutex> g(guestBoxLock);
+        guestBoxes[hp->emu_addr].Armed(component, stream, box);
+    }
     bool GuestEngineWanted()
     {
         static int wanted = -1;
@@ -744,7 +777,8 @@ namespace
         int arg = SetterArg(hp->emu_addr);
         if (arg < 0 || !GuestIsString(context, YUZU::emu_arg(context)[arg]))
             return;
-        *split = YUZU::emu_arg(context).value(0); // `this`: each text component is its own stream
+        uint64_t component = YUZU::emu_arg(context).value(0);
+        *split = GuestBoxStream(context, hp, component); // each text component is its own stream; a rebuilt dialogue box keeps its stream
         bool center;
         {
             std::lock_guard<std::mutex> g(guestSetterLock);
@@ -753,13 +787,15 @@ namespace
         /* before the line itself, on the same pipe: the bridge reads it with the line's write-back (HookBridge.cs GuestInfo). Centred:
            HorizontalAlignmentOptions.Center (2) or Geometry (32); Left is 1 */
         int at = guestAlignAt;
-        uintptr_t component = YUZU::emu_arg(context)[0];
-        if (center && at > 0 && MeguLitGuest::Extent(component + at, 4) >= 4)
+        uintptr_t object = context->r13 + component;
+        if (center && at > 0 && MeguLitGuest::Extent(object + at, 4) >= 4)
         {
-            int32_t align = *(int32_t *)(component + at);
+            int32_t align = *(int32_t *)(object + at);
             Msg::Log("MeguLit_YUZU center %d", align == 2 || align == 32 ? 1 : 0);
         }
         GuestRead(context, hp, buffer, split);
+        if (!guestPlain)
+            GuestBoxArmed(context, hp, component, *split);
     }
     /* the guest memory this process has touched, as runs of whole pages (a page that was never read is not read now either:
        that would commit it) */
@@ -833,6 +869,18 @@ namespace
             return {};
         return MeguLitYuzu::GuestMethodsOf(control, title);
     }
+    /* the fields GuestBoxOf reads; they exist once the runtime has laid out TMP_Text, which it has when a method that sets one is
+       found. Missing ones leave every component a stream of its own, as before */
+    void GuestBoxFields(const MeguLitGuestIl2cpp::Memory &memory)
+    {
+        if (guestLiveAt < 0)
+            guestLiveAt = MeguLitGuestIl2cpp::Field(memory, "UnityEngine", "Object", "m_CachedPtr");
+        if (guestWidthAt < 0)
+            guestWidthAt = MeguLitGuestIl2cpp::Field(memory, "TMPro", "TMP_Text", "m_marginWidth");
+        if (guestHeightAt < 0)
+            guestHeightAt = MeguLitGuestIl2cpp::Field(memory, "TMPro", "TMP_Text", "m_marginHeight");
+        Msg::Log("MeguLit guest il2cpp: box fields m_CachedPtr +%X, m_marginWidth +%X, m_marginHeight +%X", (int)guestLiveAt, (int)guestWidthAt, (int)guestHeightAt);
+    }
     int GuestScan(uintptr_t base, bool &missing)
     {
         auto methods = GuestMethodsWanted(CurrentTitle());
@@ -855,10 +903,17 @@ namespace
             if (row.center && guestAlignAt < 0)
                 guestAlignAt = MeguLitGuestIl2cpp::Field(memory, "TMPro", "TMP_Text", "m_HorizontalAlignment");
             lack = lack || (row.center && guestAlignAt < 0);
+            if (!found.empty())
+                GuestBoxFields(memory);
         }
         if (GuestEngineWanted())
-            for (auto &setter : MeguLitGuestIl2cpp::TextSetters(memory, code, code + 0x20000000ull))
+        {
+            auto setters = MeguLitGuestIl2cpp::TextSetters(memory, code, code + 0x20000000ull);
+            for (auto &setter : setters)
                 added += GuestHook(setter, 1);
+            if (!setters.empty())
+                GuestBoxFields(memory);
+        }
         /* only a pass that read to its end clears it: one that guest memory moved under (GuestScanGuarded) has not looked at every
            method, and the search must not end on it (2026-12-18: a pass broke on a load screen after it had found one named method,
            the search ended and the game's dialogue method was never hooked that boot) */
@@ -947,6 +1002,11 @@ namespace
         guestBase = 0;
         guestScanDone = false;
         guestControlAt = 0;
+        guestLiveAt = guestWidthAt = guestHeightAt = -1;
+        {
+            std::lock_guard<std::mutex> b(guestBoxLock);
+            guestBoxes.clear();
+        }
     }
     void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
     {

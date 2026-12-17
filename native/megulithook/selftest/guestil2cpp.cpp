@@ -136,6 +136,35 @@ int main()
     Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == -1, "two records that disagree are no answer");
   }
   {
+    // a load builds the dialogue box and the name box again (measured on Eden, 2026-12-18): the old ones are destroyed, the new name
+    // box is called first, then the new dialogue box
+    printf("-- boxes\n");
+    std::unordered_map<uint64_t, Box> now;
+    auto look = [&](uint64_t c) { return now.count(c) ? now[c] : Box{}; };
+    const uint64_t text = 0x1171122000ull, name = 0x11708F4000ull, newText = 0x117B4A0000ull, newName = 0x117F224000ull;
+    now[text] = {1200, 250, true};
+    now[name] = {500, 80, true};
+    Boxes boxes;
+    Check(boxes.Stream(name, look) == name && boxes.Stream(text, look) == text, "each text component is a stream of its own");
+    boxes.Armed(text, text, now[text]);
+    now[text].alive = now[name].alive = false;
+    now[newName] = {500, 80, true};
+    now[newText] = {1200, 250, true};
+    bool took = true;
+    Check(boxes.Stream(newName, look, &took) == newName && !took, "the rebuilt name box, called first, stays a stream of its own");
+    Check(boxes.Stream(newText, look, &took) == text && took,
+          "the rebuilt dialogue box keeps the hidden stream: its first line after the load is hidden like the ones before");
+    Check(boxes.Stream(newText, look, &took) == text && !took, "and keeps it for the lines after");
+    boxes.Armed(newText, text, now[newText]);
+    const uint64_t backlog = 0x1180000000ull;
+    now[backlog] = {1200, 250, true};
+    Check(boxes.Stream(backlog, look) == backlog, "a box of the same size while the dialogue box still lives is a stream of its own");
+    Boxes unknown;
+    unknown.Armed(text, text, Box{});
+    now[text].alive = false;
+    Check(unknown.Stream(newText, look) == newText, "without the fields (no size known) nothing takes over a stream");
+  }
+  {
     // not a Unity game: no such names anywhere
     Image g;
     g.Str("drawText");

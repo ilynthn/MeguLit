@@ -447,7 +447,7 @@ test('yuzu 上不在表里的 Unity 作品：从 IL2CPP 运行时记录里找文
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/wanted = GetEnvironmentVariableW\(L"MEGULIT_GUEST_ENGINE", value, 8\) == 1 && value\[0\] == L'1';/,'off unless the emulator was started with MEGULIT_GUEST_ENGINE=1');
  assert.match(engine,/if \(!title\)\s*return;\s*if \(!GuestEngineWanted\(\)\)\s*\{[\s\S]{0,400}?if \(GuestMethodsWanted\(title\)\.empty\(\)\)\s*return;\s*\}/,'nothing starts by default but for a title whose diff names its method, and never for an unidentified title');
- assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters are off by default');
+ assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*\{\s*auto setters = MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters are off by default');
  assert.match(engine,/if \(arg < 0 \|\| !GuestIsString\(context, YUZU::emu_arg\(context\)\[arg\]\)\)\s*return;/,'an overload whose argument is not a System.String sends nothing');
  assert.match(engine,/if \(!pages\[i\]\.VirtualAttributes\.Valid\)\s*continue;/,'only guest pages already in memory are read');
  assert.match(read('native/megulithook/build-x64.cmd'),/copy \/y "%~dp0GuestIl2cpp\.h" "[^"]*\\emulators\\GuestIl2cpp\.h"/);

@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace MeguLitGuestIl2cpp
@@ -193,6 +194,55 @@ namespace MeguLitGuestIl2cpp
     }
     return found;
   }
+
+  // Which stream a text component's lines go to. Each component is a stream of its own, except one: a scene that is loaded again
+  // builds its text boxes again, so the dialogue box the bridge writes back into is destroyed (the runtime clears the managed
+  // object's m_CachedPtr) and a new component of the same size takes its place. That new box keeps the stream of the box it
+  // replaces, so its first line is hidden like the ones before it. 2026-12-18, 薄桜鬼異聞 on Eden: after a load the dialogue moved to
+  // a new component, a stream the bridge had not switched on, and the first lines showed the game's own text until the bridge
+  // followed. The name box is rebuilt at the same moment and is often called first; its size differs, so it stays a stream of its own.
+  struct Box
+  {
+    float width = 0, height = 0;
+    bool alive = true;
+  };
+  class Boxes
+  {
+    std::unordered_map<uint64_t, uint64_t> streams; // component -> its stream
+    uint64_t armed = 0, armedStream = 0;            // the component last written back into, and its stream
+    Box armedBox;
+
+  public:
+    // the stream of a call on `component`; look(c) reads component c as it is now. `took`: this call is the one where a rebuilt box
+    // took over a stream
+    template <class Look>
+    uint64_t Stream(uint64_t component, Look look, bool *took = nullptr)
+    {
+      if (took)
+        *took = false;
+      auto known = streams.find(component);
+      if (known != streams.end())
+        return known->second;
+      uint64_t stream = component;
+      if (armed && armed != component && armedBox.width > 0 && armedBox.height > 0)
+      {
+        Box gone = look(armed), now = look(component);
+        if (!gone.alive && now.alive && now.width == armedBox.width && now.height == armedBox.height)
+          stream = armedStream;
+      }
+      if (took)
+        *took = stream != component;
+      streams[component] = stream;
+      return stream;
+    }
+    // the bridge has switched `stream` on and `component` is the box it writes into
+    void Armed(uint64_t component, uint64_t stream, const Box &box)
+    {
+      armed = component;
+      armedStream = stream;
+      armedBox = box;
+    }
+  };
 
   // The class of a managed object is System.String (an object starts with its Il2CppClass pointer).
   inline bool IsString(const Memory &m, uint64_t object)
