@@ -141,7 +141,8 @@ export async function mountKana(target,{api,invoke,toast,start='index',openTab,f
   event.preventDefault();go(url);
  });
  /* 按键只在五十音页面可见时生效；输入框、MeguLit 自己的对话框不受影响 */
- const cleanup=()=>{for(const h of leaveHandlers.splice(0))try{h();}catch{}document.removeEventListener('keydown',onKey,true);speech.stop();speech.cancelPrefetch();store.flush();};
+ const onBeforeUnload=()=>store.flush();
+ const cleanup=()=>{for(const h of leaveHandlers.splice(0))try{h();}catch{}document.removeEventListener('keydown',onKey,true);window.removeEventListener('beforeunload',onBeforeUnload);speech.stop();speech.cancelPrefetch();store.flush();};
  const onKey=event=>{
   if(!host.isConnected){cleanup();return;}
   if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey)return;
@@ -162,7 +163,7 @@ export async function mountKana(target,{api,invoke,toast,start='index',openTab,f
  root.addEventListener('input',event=>{const r=event.target;if(!r.classList?.contains('kn-ruler'))return;const val=Number(r.value)/100,p=store.get(KEY.p,{});p.volume=val;store.put(KEY.p,p);speech.setVolume(val);r.style.setProperty('--v',r.value+'%');const o=r.parentElement.querySelector('output');if(o)o.textContent=r.value+'%';});
  root.addEventListener('change',event=>{if(event.target.classList?.contains('kn-ruler'))speech.say('あ');});
  document.addEventListener('keydown',onKey,true);
- window.addEventListener('beforeunload',()=>store.flush());
+ window.addEventListener('beforeunload',onBeforeUnload);
  await show(start==='games'?'index':start,focus||start==='games'?{focus:'practice'}:{});
  return {flush:()=>store.flush(),stop:cleanup};
 }

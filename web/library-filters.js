@@ -407,7 +407,8 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   }
 
   /* 列表视图按面板的高度把封面往下让（library-filters.css）；窗口缩放后选项换行，高度跟着变。 */
-  new ResizeObserver(() => pod.closest('.main')?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px')).observe(panel);
+  const resize = new ResizeObserver(() => pod.closest('.main')?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px'));
+  resize.observe(panel);
   /* intercept：游戏库「管理」视图用自己的多栏浮层（library-manage.js），这个按钮交给它开关 */
   button.addEventListener('click', () => { if (intercept()) { if (open) show(false); return; } show(!open); });
   panel.addEventListener('click', event => {
@@ -460,6 +461,7 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   draw();
   // 这些全局监听器经 games 回调持有整个结果区，切页时一并解绑
   return { update: draw, dispose() {
+    resize.disconnect();
     removeEventListener('resize', fit);
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('click', onClick, true);
