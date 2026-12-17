@@ -445,7 +445,6 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   const outside = node => !panel.contains(node) && !button.contains(node);
   const onDown = event => { down = open && outside(event.target) ? { x:event.clientX, y:event.clientY } : null; };
   const onClick = event => {
-    if (!panel.isConnected) { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true); return; }
     const start = down; down = null;
     if (!open || !start || !outside(event.target) || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
     if (document.querySelector('dialog:modal') || String(getSelection?.() || '')) return;
@@ -459,7 +458,12 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
   panel.hidden = !open; panel.dataset.lfState = open ? 'open' : 'closed';
   if (open) { pod.classList.add('lf-open'); pod.closest('.main')?.classList.add('lf-open'); }
   draw();
-  return { update: draw };
+  // 这些全局监听器经 games 回调持有整个结果区，切页时一并解绑
+  return { update: draw, dispose() {
+    removeEventListener('resize', fit);
+    document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('click', onClick, true);
+  } };
 }
 
 /* 卡片和详情页上显示的类型、题材名称。limit 给了就只取最前面的几个（最贴切的排在前面）。 */
