@@ -62,6 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 教程测试偶发 ENOENT：书架问一次引导后读 tutorial-progress.json 早于服务保存完成，改为等这次保存的服务应答再读 | — | t3/tutorial-progress-write-race | 12-18 | PR 等 CI |
 | 魚魚棟 · Claude | 小说阅读器测试：本地书迟到缺译用例在 CI 偶发超过 30 s，文件内用例共用一个 Edge、启动关闭移出用例时限 | — | t3/stabilize-reader-timeout | 12-18 | 在做 |
 | Codex | 发版基准、进程与阅读层内存增长和延迟、仓库未使用代码与资源清理及选测核对 | — | t3/performance-memory-repo-tidy | 12-18 | 在做 |
 | 魚魚棟 · Claude | 遮盖模式：用户在 Alt+T 手动开启，阅读框盖住游戏对话框，框里画现有阅读层；三种框（像游戏原框 / 模糊背景 / 玻璃面板），游戏配置只定默认样式 | #2545 | t3/reader-cover-mode | 12-18 | PR 等 CI，实机待店主测 |
