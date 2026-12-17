@@ -133,6 +133,19 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.spaced,[],'没有宽字距的小标签');
  assert.deepEqual(page.items,['うみねこのなく頃に','在库里的那部','ひぐらしのなく頃に']);
  assert.deepEqual(page.capButtons,['下载','下载','下载','下载']);
+ /* 全页一套字阶、上下一体、主角牌不空（2026-12-18 店主：字体有点问题、选区和板块不像一体、很多地方很空） */
+ const rhythm=await evaluate(`(()=>{const q=s=>document.querySelector(s),cs=s=>getComputedStyle(q(s)),font=s=>{const c=cs(s);return [c.fontSize,c.lineHeight,c.fontWeight,c.color].join(' ');},box=s=>q(s).getBoundingClientRect();
+  return {parts:font('.hd-parts .hd-sw:not([aria-selected="true"])'),tabs:font('.hd-lists .hd-switch .hd-sw:not([aria-selected="true"])'),
+   weights:['.hc-card.is-info .hc-title','.hd-lists .hd-h','.hd-item b','.hd-cap-body b','.hd-genres .hd-pc b','.hd-spot-title'].map(s=>cs(s).fontWeight),
+   subs:[...new Set(['.hc-card.is-info .hc-sub','.hd-item small','.hd-cap-body>:nth-child(2)','.hd-genres .hd-pc small'].map(s=>cs(s).fontSize+' '+cs(s).color))].length,
+   acts:Math.round(box('.hc-card.is-info .hc-acts').top-box('.hc-card.is-info .hc-meta').bottom),lines:Number(q('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines')),
+   gap:Math.round(box('.hd-lists .hd-head').top-box('.hc-card.is-info').bottom)};})()`);
+ assert.equal(rhythm.parts,rhythm.tabs,'上面的分区切换和区块里的榜单切换是同一个样子');
+ assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
+ assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
+ assert.equal(rhythm.acts,0,'主角牌的按钮紧跟在分数和标签后面，中间不空一大块');
+ assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
+ assert.ok(rhythm.gap<=80,'主角牌下面到第一个区块不空一大条：'+rhythm.gap);
 
  /* 类型横幅：点下面的牌，横幅换成它 */
  await evaluate(`document.querySelector('.hd-genres [data-spot="v17"]').click()`);

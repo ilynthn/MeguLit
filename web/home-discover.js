@@ -179,7 +179,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
 
  /* 横版牌：截图，下面作品名、类型、评分和按钮 */
  const capsule=w=>`<div class="hd-cap tv-card tv-holo" data-card="${esc(w.vndb)}"><div class="tv-face"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
-  <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><small>${esc(sub(w)||kinds(w,3).join(t.list))}</small>
+  <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><span class="hd-cap-sub">${esc(sub(w)||kinds(w,3).join(t.list))}</span>
    <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${ok(w)}${primary(w,'hd-mini')}</div></div><i class="tv-foil"></i><i class="tv-glare"></i></div></div>`;
  function fillCaps(box,list){box.innerHTML=list.map(capsule).join('');box.hidden=!list.length;lazy(box);holo(box);paintStates();}
 
