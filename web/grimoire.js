@@ -274,6 +274,12 @@ export function spreadTwins(items){
 export function capsuleY(pod,host){const top=el=>{let y=0,n=el;while(n){y+=n.offsetTop;n=n.offsetParent;}return y;};
  let shift=0;try{const m=new DOMMatrixReadOnly(getComputedStyle(pod).transform);shift=m.m42;}catch{}
  return top(pod)+pod.offsetHeight/2+shift-top(host);}
+/* 2026-12-17 (main CI, and any slow PC: switching to the wall showed no arrival): a view switch plays its arrival on the
+   compositor, and the frames that carry it have to stay cheap. Covers outside the window, and the spare ones, are inserted
+   only once the arrival has landed: every inserted cover restyles the whole document (see fieldify), 150-300 ms a frame on
+   the wall, and those frames used to eat the whole arrival. library-switch-motion.js holds the wall while it arrives. */
+let fieldHeld=false,fieldRelease=()=>{};
+export function holdField(on){fieldHeld=on;if(!on)fieldRelease();}
 export function fieldify(grid,filtered=false,tracks=false){
  fieldStop();
  if(!grid)return;
@@ -353,7 +359,7 @@ export function fieldify(grid,filtered=false,tracks=false){
   if(filtered||!host.isConnected||!width)return;
   /* 2026-11-13 (CDP trace: a 147 ms frame 0.3 s into the first drag): the batch is one long style pass; while the wall
      moves it waits for the next quiet moment instead of landing mid-drag */
-  if(drag||host.classList.contains('field-moving')||host.classList.contains('dragging')||performance.now()-lastMove<1200){warmLater();return;}
+  if(fieldHeld||drag||host.classList.contains('field-moving')||host.classList.contains('dragging')||performance.now()-lastMove<1200){warmLater();return;}
   const most=(Math.ceil(width/(cw*.55))+4)*(Math.ceil(height/(ch*.55))+4),per=Math.ceil(most/items.length)+2;
   const have=new Map();for(const cell of cells.values())have.set(cell.index,(have.get(cell.index)||0)+1);
   /* 2026-11-13: small batches, one per idle slot. Batching was worse before (16 x 50 ms) only because ancestor :has()
@@ -406,7 +412,7 @@ export function fieldify(grid,filtered=false,tracks=false){
    let cell=cells.get(key);
    if(!cell){
     const game=index%items.length;
-    if(!pool.get(game)?.length){const sx=cx+(col*cw-x)*z,sy=cy+(row*ch-y)*z,mx=cardWidth*z,my=cardHeight*z;if((sx<-mx||sx>width+mx||sy<-my||sy>height+my)&&made>=6){deferred=true;continue;} /* 2026-11-14: the margin ring (cells a whole card outside the window) comes 6 a frame during a view switch too; building all of it in the cut doubled the cut frame (104 cells against 50, 75 -> 190+ ms) */made++;}
+    if(!pool.get(game)?.length){const sx=cx+(col*cw-x)*z,sy=cy+(row*ch-y)*z,mx=cardWidth*z,my=cardHeight*z;if((sx<-mx||sx>width+mx||sy<-my||sy>height+my)&&(fieldHeld||made>=6)){deferred=true;continue;} /* 2026-11-14: the margin ring (cells a whole card outside the window) comes 6 a frame during a view switch too; building all of it in the cut doubled the cut frame (104 cells against 50, 75 -> 190+ ms) */made++;}
     const node=take(game);
     if(node.dataset.zoom!==tier)node.dataset.zoom=tier;
     node.dataset.wallRow=String(row);node.dataset.wallCol=String(col);
@@ -424,7 +430,7 @@ export function fieldify(grid,filtered=false,tracks=false){
    if(cell.o!==o){cell.node.style.opacity=o;cell.o=o;}
   }
   if(added)plane.append(added);
-  if(deferred){painted='';queue();}
+  if(deferred){painted='';if(!fieldHeld)queue();}
  }
  /* 2026-11-13 (user: keep the motion blur, cheapest possible). CDP A/B while dragging: a CSS blur on the plane repainted every cover whenever its radius changed (paint 586 ms over one drag, frames to 134 ms), and still 522 ms with the plane as its own will-change:filter layer; per-cover blurs were no better. The blur is now a speed stretch: the wall spreads up to 4.5% along the movement (folded into the translate each cover gets every frame anyway; cover sizes never change) and eases back as it slows. Tried too: stretching the plane as one layer (layerize 3x, paint 2x) and stretching each cover's scale (layerize 2.3x, p95 8.5-11 ms against 5.6 off); moving only the positions kept paint and p95 equal to the blur switched off. No filter, no extra layer, no repaint. Off with reduced motion or when switched off in settings (特效 · 游戏库 · 拖动模糊). */const wallBlur=(sx,sy)=>{const fx=fxPref('wallBlur'),speed=Math.hypot(sx,sy),goal=fx.on&&!reduceMotion.matches?Math.min(.045,Math.max(0,speed-.35)*.018)*fx.k:0;if(speed>.05){smearX=sx/speed;smearY=sy/speed;}smear+=(goal-smear)*.35;if(smear<.0008&&goal===0)smear=0;};let zoomBusy=false;
  function frame(now){
@@ -537,7 +543,9 @@ export function fieldify(grid,filtered=false,tracks=false){
  /* E426 measure again once layout has settled: two frames after mounting, and when the capsule's switch glide ends */
  let settle=requestAnimationFrame(()=>{settle=requestAnimationFrame(()=>{settle=0;measure();queue();});});
  pod?.addEventListener('transitionend',()=>{measure();queue();},{signal});
+ fieldRelease=()=>{painted='';queue();warmLater();};
  fieldStop=()=>{
+  fieldRelease=()=>{};
   events.abort();ro.disconnect();cancelUiFrame(raf);cancelAnimationFrame(settle);clearTimeout(warmId);if(warmIdle)unidle(warmIdle);
   host.classList.remove('dragging','field-moving');pod?.classList.remove('wall-moving');shield.remove();
   fieldStop=()=>{};

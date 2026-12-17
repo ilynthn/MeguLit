@@ -3,6 +3,7 @@
 // positioning transforms are left alone.
 import {warmGsap} from './gsap-loader.js';
 import {syncMainKids} from './main-kids.js';
+import {holdField} from './grimoire.js';
 const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 const host=()=>document.querySelector('#library-results');
@@ -12,6 +13,13 @@ function visible(root){
 }
 const cover=el=>el.querySelector('.cover-frame img,.cover-frame .cover');
 const settle=list=>Promise.all(list.map(a=>a.finished.catch(()=>{})));
+/* 2026-12-17 (main CI, 11 runs: "covers move while the wall arrives (7 samples, 1 with movement, over 0 ms)"): an arrival is
+   made in the task that builds its view, so the cut frame already shows its first pose, but its clock used to start there
+   too. On a slow PC that frame (render, style and paint of the new covers) and the ones after it took hundreds of ms each,
+   and the arrival had run its course before its second frame reached the screen: the view just appeared. It now holds its
+   first pose through the cut and starts on the frame after it. */
+const afterCut=list=>{for(const a of list)a.pause();
+ return new Promise(resolve=>requestAnimationFrame(()=>{for(const a of list)if(a.playState==='paused')a.play();resolve();}));};
 const centre=root=>{const b=root.getBoundingClientRect();const top=Math.max(b.top,0),bottom=Math.min(b.bottom,innerHeight);return [b.left+b.width/2,(top+bottom)/2];};
 // warm the compositor once: the first switches were janky while animation and filter pipelines spun up
 globalThis.requestIdleCallback?.(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;left:-9px;top:0;width:1px;height:1px;clip-path:inset(0);';document.body.append(d);d.animate([{translate:'0 0',scale:1,opacity:1,clipPath:'inset(0 0 0 0)'},{translate:'1px 1px',scale:.9,opacity:.5,clipPath:'inset(0 0 50% 0)'}],{duration:60}).finished.finally(()=>d.remove());});
@@ -49,7 +57,7 @@ function cells(root,vx,vy){const out=[];if(!root)return out;
   out.push({node:el.closest('mg-cell,.field-plane > *')||el,dx,dy,h:Math.hypot(dx,dy)});if(out.length>=160)break;}
  return out;}
 export async function switchLibrary(view,render,from=''){
- if(busy)return;busy=true;const toWall=view!=='list',t0=performance.now();
+ if(busy)return;busy=true;const toWall=view!=='list',t0=performance.now();let held=false;
  try{
   const root=host();
   if(!root||reduce()){render();if(toWall)remeasure();return;}
@@ -72,6 +80,7 @@ export async function switchLibrary(view,render,from=''){
      which ran after this task's layout and restyled the whole page a second time (~2900 elements, 65-80 ms) in the same frame;
      syncing here lets the one forced layout below see the final attributes */
   const focused=document.activeElement;
+  if(toWall)holdField(held=true);
   window.__megulitOrbitWarm=true;render();syncMainKids(document.getElementById('main'));if(toWall)remeasure();
   /* the search field stays focused across a switch (kept from #1085) */
   if(focused?.isConnected&&focused!==document.body&&document.activeElement!==focused)focused.focus({preventScroll:true});
@@ -82,30 +91,33 @@ export async function switchLibrary(view,render,from=''){
   /* a slow build eats into the arrival, never into the 600 ms budget (the arrival keeps at least 300 ms) */
   const arrive=Math.round(Math.max(300,Math.min(ARRIVE,BUDGET-(performance.now()-t0)))),card=arrive-(ARRIVE-CARD);
   /* writes: cut. Capsule glides into the frame, the new plane arrives from depth, rings wash in */
-  const now=capsule(),runs=[];
+  const now=capsule(),runs=[],moves=[];
   if(now&&cap0&&cap1){const dx=ox-nx,dy=oy-ny;
-   if(Math.abs(dx)+Math.abs(dy)>1)runs.push(now.animate([{translate:`${dx}px ${dy}px`},{translate:'0 0'}],{duration:arrive,easing:EXPO_OUT}).finished.catch(()=>{}).finally(()=>{now.style.transition='';if(toWall)remeasure();}));
+   if(Math.abs(dx)+Math.abs(dy)>1){const glide=now.animate([{translate:`${dx}px ${dy}px`},{translate:'0 0'}],{duration:arrive,easing:EXPO_OUT});moves.push(glide);
+    runs.push(glide.finished.catch(()=>{}).finally(()=>{now.style.transition='';if(toWall)remeasure();}));}
    else now.style.transition='';}
-  if(next)runs.push(arrival(next,nx,ny,b1,fresh,far,arrive,card));
+  if(next)runs.push(arrival(next,nx,ny,b1,fresh,far,arrive,card,false,moves));
   fadeLateCovers(next);
+  await afterCut(moves);
   /* safety net: measure once more after everything has settled (layout-based, so it never re-seats the wall) */
   if(toWall)setTimeout(remeasure,760);
   await Promise.race([Promise.all(runs),new Promise(r=>setTimeout(r,arrive+80))]);
   if(next)next.style.transformOrigin='';
- }finally{busy=false;window.__megulitOrbitWarm=false;promote();const h=host();h?.classList.remove('lib-entering');h?.getAnimations().forEach(a=>{if(a.playState!=='running')a.cancel();});}
+ }finally{if(held)holdField(false);busy=false;window.__megulitOrbitWarm=false;promote();const h=host();h?.classList.remove('lib-entering');h?.getAnimations().forEach(a=>{if(a.playState!=='running')a.cancel();});}
 }
 
 
 /* The new plane arrives from depth around the capsule and its covers wash in ring by ring from the capsule outwards.
    Shared by the view switch and by opening the library from another page. */
-function arrival(next,nx,ny,b1,fresh,far,arrive,card,fadeIn=false){
+function arrival(next,nx,ny,b1,fresh,far,arrive,card,fadeIn=false,moves=[]){
  next.style.transformOrigin=`${nx-b1.left}px ${ny-b1.top}px`;
- const plane=next.animate(fadeIn?[{scale:.9,opacity:0},{scale:1,opacity:1,offset:.45},{scale:1,opacity:1}]:[{scale:.9},{scale:1}],{duration:arrive,easing:EXPO_OUT});
+ const add=a=>(moves.push(a),a);
+ const plane=add(next.animate(fadeIn?[{scale:.9,opacity:0},{scale:1,opacity:1,offset:.45},{scale:1,opacity:1}]:[{scale:.9},{scale:1}],{duration:arrive,easing:EXPO_OUT}));
  for(const c of fresh){const ring=Math.min(RINGS,Math.floor(c.h/far*(RINGS+1))),pull=.08+ring*.012;
   const o=c.node.style.opacity||1,delay=ring*RING;
   /* opacity lands fast (no muddy half-lit covers), the push toward the lens runs the full expo-out */
-  c.node.animate([{opacity:Math.max(.35,1-ring*.13)*o},{opacity:o}],{duration:LIGHT,delay,easing:'cubic-bezier(.25,.1,.25,1)',fill:'backwards'});
-  c.node.animate([{translate:`${-c.dx*pull}px ${-c.dy*pull}px`},{translate:'0px 0px'}],{duration:card,delay,easing:EXPO_OUT,fill:'backwards'});}
+  add(c.node.animate([{opacity:Math.max(.35,1-ring*.13)*o},{opacity:o}],{duration:LIGHT,delay,easing:'cubic-bezier(.25,.1,.25,1)',fill:'backwards'}));
+  add(c.node.animate([{translate:`${-c.dx*pull}px ${-c.dy*pull}px`},{translate:'0px 0px'}],{duration:card,delay,easing:EXPO_OUT,fill:'backwards'}));}
  return plane.finished.catch(()=>{}).finally(()=>{next.style.transformOrigin='';});
 }
 /* 2026-11-29 (owner recording: coming to the library from another page): a cover that came in after its view had arrived
