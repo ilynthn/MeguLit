@@ -7,6 +7,7 @@
    arguments so they run offline. */
 const path=require('node:path'),fs=require('node:fs');
 const {extractSourceRuby}=require('../core/source-ruby.cjs');
+const {modelTranslation}=require('../core/translation-format.cjs');
 
 /* ---- translation source ---- */
 const HUMAN=new Set(['group','official']);
@@ -26,7 +27,8 @@ function humanFromResolve(kind,r){
 /* Human first, machine second. */
 function pickTranslation({human,machine}={}){
   if(human&&usable(human.text)&&isHuman(human.source))return {translation:human.text.trim(),translationSource:human.source};
-  if(typeof machine==='string'&&machine.trim())return {translation:machine.trim(),translationSource:'machine'};
+  const translation=modelTranslation(machine);
+  if(typeof translation==='string'&&translation.trim())return {translation:translation.trim(),translationSource:'machine'};
   return {translation:'',translationSource:''};
 }
 const SOURCE_LABEL={group:'汉化组译文',official:'官方中文',machine:'机器翻译'};
@@ -269,8 +271,10 @@ function saveWord(db,entry,example,{status=null}={}){
   db.exec('BEGIN IMMEDIATE');
   try{
     db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)').run(entry.id,spelling,reading,JSON.stringify(entry.definitions||[]),Math.floor(Date.now()/1000),JSON.stringify({entry,from:'reading'}));
-    if(example?.text&&!require('./saved-sentences.cjs').findExample(db,entry.id,example.text,example.gameId,example.bookId))
-      db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(entry.id,example.bookId?null:example.gameId||null,example.text,example.translation||'',example.start||0,example.end||0,Math.floor(Date.now()/1000),JSON.stringify({translationSource:example.translationSource||'',from:'reading',readAt:example.readAt||null,...(example.bookId?{bookId:example.bookId,bookTitle:example.bookTitle}:{})}));
+    if(example?.text&&!require('./saved-sentences.cjs').findExample(db,entry.id,example.text,example.gameId,example.bookId)){
+      const translation=example.translationSource==='machine'?modelTranslation(example.translation):example.translation;
+      db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(entry.id,example.bookId?null:example.gameId||null,example.text,translation||'',example.start||0,example.end||0,Math.floor(Date.now()/1000),JSON.stringify({translationSource:example.translationSource||'',from:'reading',readAt:example.readAt||null,...(example.bookId?{bookId:example.bookId,bookTitle:example.bookTitle}:{})}));
+    }
     if(Number.isInteger(status)&&status>=0&&status<=4)db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,entry.id);
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
