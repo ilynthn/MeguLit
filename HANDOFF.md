@@ -57,7 +57,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 在做 |
+| 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
 | 魚魚棟 · Claude | 守住根元素 :has() 引起的整页样式重算：守卫测试禁止 :root/html/body 上挂 :has()，卡牌墙插入元素的耗时回归测试（根因已由 #2507 去掉） | — | t3/has-recalc-css | 12-17 | 等 CI #2528 |
 | 魚魚棟 · Claude | 库视图切换在慢机器上照样播入场：动画首帧压住、过了切换那帧才开始计时，入场期间卡牌墙不插窗外封面；修 main 偶发的 library-switch-motion 测试 | — | t3/library-motion-slow-cpu-fix | 12-17 | 等 CI #2526 |
 | 魚魚棟 · Claude | 库里显示 Steam 成就：详情页「进度」页（任何来源有数据就显示，隐藏项不剧透）、库卡片细进度线；通用进度来源接口（CG、结局、路线按 PR 正文接入） | — | t3/steam-achievement-progress | 12-17 | 等 CI #2516 |
