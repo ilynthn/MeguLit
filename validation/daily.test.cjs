@@ -470,3 +470,20 @@ test('daily reader and hot-word furigana keep okurigana and pure kana outside <r
  assert.deepEqual(lookups.sentenceAt('新作を発表した。次の話は来週。',9),{text:'次の話は来週。',start:8,end:15});
  assert.deepEqual(lookups.sentenceAt('「行くの？」と聞いた。',2),{text:'「行くの？」',start:0,end:6});
 });
+test('新的一天第一次打开：中转先给昨天的新闻，去各站重新抓放到回答之后（抓一轮约 30 秒，比应用等的 8 秒长）',async t=>{
+ const d=await load('daily.js'),e={DB:d1()};
+ await d.refreshNews(e,new Date('2026-11-11T00:00:00Z'),fetcher(FEEDS));
+ const real=globalThis.fetch;globalThis.fetch=()=>new Promise(()=>{});t.after(()=>{globalThis.fetch=real;});/* 各站一直不回 */
+ const later=[],ctx={waitUntil:p=>later.push(p)};
+ const news=await Promise.race([d.newsGet(e,{json:v=>v,ctx},new Date('2026-11-11T16:00:00Z')),new Promise((_,no)=>setTimeout(()=>no(Error('等各站抓完才回答')),1000))]);
+ assert.ok(news.items.some(n=>n.sourceId==='4gamer'),'给昨天存下的新闻');assert.equal(later.length,1,'重新抓放到回答之后');
+});
+test('日报分栏：分类只有选中那栏下面一条红线，来源胶囊下面没有另画的金线',async()=>{
+ const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
+ const esc=s=>String(s);
+ const html=view.pageHTML({state:'ok',news:{items:[]},words:{words:[]}},{locale:'zh',esc,cat:'ln'});
+ assert.doesNotMatch(html,/dl-filter-ink/,'「全部」下面不再多一条金线');
+ const css=fs.readFileSync(path.join(__dirname,'..','web','daily.css'),'utf8');
+ const stub=[...css.matchAll(/([^{}]+)::before\{content:""[^}]*background:var\(--dl-red\)/g)].map(m=>m[1].trim()).filter(x=>x.includes('dl-head'));
+ assert.deepEqual(stub,['.dl-rail .dl-head'],'新闻栏标题下不画固定在 GALGAME 下面的红线，只有右边「今日热词」标题下有');
+});

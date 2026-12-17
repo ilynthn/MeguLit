@@ -129,12 +129,12 @@ test('首页小说和漫画分区：Bangumi 条目给作者、简介、标签和
  const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
  t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
  process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
- const asked=[],raw=(id,extra)=>({id,type:1,name:'小説 '+id,name_cn:'小说 '+id,date:'2013-04-10',summary:'物語 '+id,platform:'小说',nsfw:false,
+ const asked=[],raw=(id,extra)=>({id,type:1,name:'小説 '+id,name_cn:'小说 '+id,date:'2013-04-10',summary:'故事 '+id,platform:'小说',nsfw:false,
   infobox:[{key:'作者',value:'作者 '+id},{key:'出版社',value:'電撃文庫'}],tags:[{name:'轻小说',count:50},{name:'恋爱',count:20},{name:'少',count:1}],
   images:{common:`https://lain.bgm.tv/pic/cover/c/${id}.jpg`},rating:{score:8.4,total:900},...extra});
  const fetcher=async url=>{asked.push(String(url));const id=Number(String(url).split('/').pop());return new Response(JSON.stringify(raw(id,id===902?{nsfw:true}:{})),{status:200,headers:{'content-type':'application/json'}});};
  assert.deepEqual(await subject(root,'bgm901',{fetch:fetcher}),{id:'901',title:'小説 901',zh:'小说 901',author:'作者 901',artist:'',publisher:'電撃文庫',isbn:'',year:2013,
-  summary:'物語 901',tags:['轻小说','恋爱'],cover:'https://lain.bgm.tv/pic/cover/c/901.jpg',score:8.4,votes:900,comic:false});
+  summary:'故事 901',tags:['轻小说','恋爱'],cover:'https://lain.bgm.tv/pic/cover/c/901.jpg',score:8.4,votes:900,comic:false});
  assert.deepEqual(asked,['https://api.bgm.tv/v0/subjects/901']);
  await subject(root,'901',{fetch:fetcher});assert.equal(asked.length,1,'问过的半小时内不再问');
  await assert.rejects(subject(root,'bgm902',{fetch:fetcher}),/NOT_A_BOOK/,'成人条目不给');
@@ -142,4 +142,27 @@ test('首页小说和漫画分区：Bangumi 条目给作者、简介、标签和
  process.env.MEGULIT_RELAY_BASE='off';
  await assert.rejects(subject(root,'bgm903',{fetch:fetcher}),/OFFLINE/,'联网关着不问');
  assert.equal(asked.length,2);
+});
+
+test('首页小说和漫画分区的简介：繁体和简繁混写的转成简体（著按词分）、只有日文的用不同版本的中文简介、去掉末尾编者注',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ /* 2026-12-18 的 Bangumi 原文：安達としまむら（81467）、十二国記（12818）、SLAM DUNK 完全版（18462）和它的不同版本 SLAM DUNK（36752） */
+ const book=(id,name,name_cn,summary,platform='小说')=>({id,type:1,name,name_cn,date:'2013-04-10',summary,platform,nsfw:false,infobox:[],tags:[],images:{},rating:{}});
+ const raw={
+  81467:book(81467,'安達としまむら','安达与岛村','★高中女孩間的微妙友誼物語就此展開。\r\n\r\n高一女學生安達與島村是好朋友，她們總是膩在一起聊天，\r\n偶爾打桌球，培育著名為友情的情感。\r\n過著日常生活的女高中生──安達與島村。'),
+  12818:book(12818,'十二国記','十二国记','《十二国记》是小野不由美所著奇幻小说系列作品，故事借由一个日本女高中生卷入异世界的经过，带出庞大的十二个国家的兴衰史。\r\n2002年改编为TV动画。\r\n\r\n文庫未収録：\r\n漂舶'),
+  18462:book(18462,'SLAM DUNK 完全版','灌篮高手 完全版','中学3年間で50人もの女性にフラれた高校1年の不良少年・桜木花道は……','漫画'),
+  36752:book(36752,'SLAM DUNK','灌篮高手','在国中時期創下五十次失戀紀錄的著名壞學生─櫻木花道，進入了縣立湘北高中。','漫画')};
+ const relations={18462:[{id:1608,type:2,relation:'动画'},{id:9093,type:1,relation:'单行本'},{id:36752,type:1,relation:'不同版本'}]};
+ const fetcher=async url=>{const m=/\/subjects\/(\d+)(\/subjects)?$/.exec(String(url));const body=m[2]?relations[m[1]]||[]:raw[m[1]];
+  return new Response(JSON.stringify(body),{status:body?200:404,headers:{'content-type':'application/json'}});};
+ const ada=await subject(root,'81467',{fetch:fetcher});
+ assert.equal(ada.summary,'★高中女孩间的微妙友谊物语就此展开。\r\n\r\n高一女学生安达与岛村是好朋友，她们总是腻在一起聊天，\r\n偶尔打桌球，培育着名为友情的情感。\r\n过着日常生活的女高中生──安达与岛村。');
+ const twelve=await subject(root,'12818',{fetch:fetcher});
+ assert.equal(twelve.summary,'《十二国记》是小野不由美所著奇幻小说系列作品，故事借由一个日本女高中生卷入异世界的经过，带出庞大的十二个国家的兴衰史。\r\n2002年改编为TV动画。','本来就是简体的不动「所著」，末尾的「文庫未収録」去掉');
+ const slam=await subject(root,'18462',{fetch:fetcher});
+ assert.equal(slam.summary,'在国中时期创下五十次失恋纪录的著名坏学生─樱木花道，进入了县立湘北高中。','只有日文简介时用不同版本的中文简介，同样转成简体');
+ assert.equal(slam.zh,'灌篮高手 完全版');
 });
