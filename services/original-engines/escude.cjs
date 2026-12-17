@@ -84,7 +84,6 @@ function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf);if(b.lengt
  for(const x of s.list){if(!x.length)continue;if(!x.some(c=>c>=0x80)){const a=x.toString('latin1');if(s.kind==='v1'&&isBang(a))lines.push(kit.trimBoth((enc==='shift_jis'?restring(a):a).replace(/\\n/g,'\n')));else anchors.push(a);continue;}let t=s.kind==='v1'&&enc==='shift_jis'?restring(decodeV1(x)):dec.decode(x);t=kit.trimBoth(t.replace(/\\n/g,'\n'));if(t)lines.push(t);}
  return {lines,anchors};}
 const SCRIPT=/\.(bin|001)$/i;
-const isScript=b=>{const t=b.toString('latin1',0,8);return t==='ESCR1_00'||t==='@mess:__';};
 const engine=kit.engine({id:'escude',hint:'script.bin（ESCR1_00 / .001）',
  archives:{name:/\.bin$/i,magic:'ESC-ARC',list:f=>{const l=list(f);return l&&l.some(e=>SCRIPT.test(e.name))?l.filter(e=>SCRIPT.test(e.name)).map(e=>({...e,read:()=>unpack(kit.readAt(f,e.offset,e.size))})):null;}},
  loose:{name:/\.(bin|001)$/i,subs:['','script','scr']},parse,

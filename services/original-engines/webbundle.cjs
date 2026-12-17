@@ -266,7 +266,6 @@ KINDS.monogatari=monogatari;
 
 /* ---- profiles ---------------------------------------------------------------------------------------------------- */
 const has=(es,re)=>es.some(e=>re.test(e.name));
-const pickText=(e,re,kind)=>re.test(e.name)?kind:null;
 const sniff=(e,n,re)=>{try{return re.test(e.head(n).toString('utf8'));}catch{return false;}};
 const byExt=(e,map)=>{for(const [re,k] of map)if(re.test(e.name))return k;return null;};
 const GENERIC_MAP=[[/\.js$/i,'js'],[/\.json$/i,'json'],[/\.html?$/i,'html']];

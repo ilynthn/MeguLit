@@ -137,7 +137,6 @@ function calls(bnr){const w=[];for(let i=0;i+4<=bnr.length;i+=4)w.push(bnr.readI
   const str=j>=1&&j<i-1&&w[j-1]===3&&w[j]>=0?w[j]:null;out.push({id:w[i+1],args,str});}
  return out;}
 function voiceFns(list){const by=new Map();for(const c of list){if(!c.args.length)continue;const a=by.get(c.id)||[];a.push(c.args);by.set(c.id,a);}
- const rising=(rows,k)=>rows.length>=2&&rows.every((r,i)=>r.length>k&&r[k]===(i===0?r[k]:rows[i-1][k]+1))&&rows[0][k]===0;
  // voice numbers mostly go up but may start anywhere and skip (a scene shares numbering with its branches)
  const upward=(rows,k)=>{let up=0;for(let i=1;i<rows.length;i++)if(rows[i][k]>=rows[i-1][k])up++;return rows.length===1||up>=(rows.length-1)*0.9;};
  let message=null,voice=null,most=0,mostM=0;for(const [id,rows] of by){if(rows.length>mostM&&rows.every(r=>r.length===2)&&rows[0][0]===0&&upward(rows,0)){message=id;

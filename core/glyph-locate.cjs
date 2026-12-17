@@ -62,8 +62,6 @@ function rows(c, W, kinsoku) {
   return out;
 }
 
-const near = (m, x, y, tol) => Math.abs(m.x - x) <= tol && Math.abs(m.y - y) <= tol;
-
 /* Solve the line placement from its marks. Returns {originX, originY, scale, pitch, wrapMin, wrapMax, kinsoku} (client px
    for origin/pitch, glyph px for the wrap range) or null. tol: pixel tolerance of a match. */
 function locate(table, marks, {tol = 1.5} = {}) {

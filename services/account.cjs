@@ -16,6 +16,8 @@
    examples so two PCs never drop each other's sentences) → push pending in chunks. Failures leave pending rows for
    the next sync. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const relay=require('./relay-config.cjs');
+const {normalizeBase,relayBase}=relay;
 
 const {modelTranslation}=require('../core/translation-format.cjs');
 const syncedTranslation=value=>modelTranslation(String(value||''));
@@ -31,21 +33,6 @@ function deleteImportedReading(db,key){
 }
 const USERNAME=/^[A-Za-z][A-Za-z0-9_]{2,19}$/;
 const PUSH_RECORDS=200,PUSH_BYTES=1500<<10,TIMEOUT=20000;
-
-/* ---- relay base: the leaderboard branch's services/relay-config.cjs when present, same rules otherwise ---------- */
-const LOCAL=['127.0.0.1','localhost','[::1]'];
-function normalizeBase(value){
- if(typeof value!=='string'||!value.trim()||value.length>300)return '';let url;try{url=new URL(value.trim());}catch{return '';}
- if(url.username||url.password||url.search||url.hash)return '';
- if(!(url.protocol==='https:'||url.protocol==='http:'&&LOCAL.includes(url.hostname)))return '';
- return url.href.replace(/\/+$/,'');
-}
-function relayBase(root,env=process.env){
- let shared=null;try{shared=require('./relay-config.cjs');}catch{}
- if(shared?.relayBase)return shared.relayBase(root,env);
- const fromEnv=normalizeBase(env.MEGULIT_RELAY_BASE||'');if(fromEnv)return fromEnv;
- return root?normalizeBase(readJSON(path.join(root,'data','config','online.json')).relayUrl||''):'';
-}
 
 /* ---- small helpers ---------------------------------------------------------------------------------------------- */
 function readJSON(file){try{const v=JSON.parse(fs.readFileSync(file,'utf8'));return v&&typeof v==='object'?v:{};}catch{return {};}}
@@ -615,7 +602,7 @@ async function handle(root,request,options){
 function status(root){return accountFor(root).status();}
 function token(root){return accountFor(root).token();}
 async function torchRequest(root,url,init,fetcher){
- const relay=require('./relay-config.cjs'),target=new URL(url);
+ const target=new URL(url);
  const official=[relay.DEFAULT_RELAY_BASE,relay.CN_RELAY_BASE];
  const trusted=official.includes(target.origin)&&!target.username&&!target.password
   &&['/api/game-profile/report','/api/game-profile/credit','/api/torch/me'].includes(target.pathname)
