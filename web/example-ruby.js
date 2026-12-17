@@ -84,13 +84,12 @@ async function flush(){
   finally{updating=false;if(changed){changed=false;hydrateExamples();}}
 }
 async function hydratePending(){
-  const list=pendingEls();
-  if(!list.length||!api||!(await readPrefs()).on){
+  if(!api||!pendingEls().length||!(await readPrefs()).on){
     clearTimeout(retryTimer);retryTimer=null;return;
   }
   // The visible page can be larger than the cache. Keep its answers for this pass only.
   const answers=new Map(),need=[];
-  for(const el of list){
+  for(const el of pendingEls()){
     const k=keyOf(el.dataset.exr,el.dataset.exrRuby);
     if(answers.has(k))continue;
     answers.set(k,cache.get(k));
@@ -100,8 +99,17 @@ async function hydratePending(){
     else try{ruby=JSON.parse(el.dataset.exrRuby||'[]');}catch{}
     need.push({k,text:el.dataset.exr,ruby});
   }
-  for(let offset=0;offset<need.length;offset+=BATCH){
-    const chunk=need.slice(offset,offset+BATCH);
+  for(let offset=0;offset<need.length;){
+    // A page can change while the previous request is pending. Recheck the
+    // text and ruby together, including replacement elements with the same key.
+    const live=offset ? new Set(pendingEls().map(el=>keyOf(el.dataset.exr,el.dataset.exrRuby))) : null;
+    const chunk=[];
+    while(offset<need.length&&chunk.length<BATCH){
+      const item=need[offset++];
+      if(!live||live.has(item.k))chunk.push(item);
+      else answers.delete(item.k);
+    }
+    if(!chunk.length)break;
     try{
       const r=await api('example_ruby',{items:chunk.map(x=>({text:x.text,ruby:x.ruby}))});
       chunk.forEach((x,i)=>{

@@ -142,3 +142,48 @@ test('慢请求中切换 100 个页面，仅最后一页补查，最多一个注
   assert.deepEqual(requested,['旧0','新100-0']);
   assert.ok(els[0].dataset.exrDone);
 });
+
+test('241 条例句的首批未返回时翻页，丢掉旧页后两批，直接给新页注音', async () => {
+  const {els,elsOf,setApi,flush,timers,fire} = examples();
+  let release;
+  const gate = new Promise(resolve => { release=resolve; });
+  const batches = [];
+  setApi(async (action,args) => {
+    if (action==='settings_get') return {};
+    batches.push([args.items[0].text,args.items.length]);
+    if (batches.length===1) await gate;
+    return {ready:true,items:args.items.map(({text}) => ({text,spans:[]}))};
+  });
+  els.push(...elsOf(241,'旧'));
+  const old = flush();
+  await new Promise(setImmediate);
+  for (const el of els) el.isConnected=false;
+  els.splice(0,els.length,...elsOf(2,'新'));
+  await flush();
+  release();
+  await old;
+  assert.equal(timers.size,1);
+  await fire();
+  assert.deepEqual(batches,[['旧0',120],['新0',2]]);
+  assert.ok(els.every(el => el.dataset.exrDone));
+  assert.equal(timers.size,0);
+});
+
+test('切走一部分例句后，下一批只保留页面上仍待注音的内容', async () => {
+  const {els,elsOf,setApi,flush} = examples();
+  const batches = [];
+  els.push(...elsOf(241,'文'));
+  setApi(async (action,args) => {
+    if (action==='settings_get') return {};
+    batches.push(args.items.map(item=>item.text));
+    if (batches.length===1) {
+      for (const el of els.splice(120,119)) el.isConnected=false;
+      els[120].dataset.exr='已改写';
+    }
+    return {ready:true,items:args.items.map(({text}) => ({text,spans:[]}))};
+  });
+  await flush();
+  assert.equal(batches.length,2);
+  assert.deepEqual(Array.from(batches[1]),['文240']);
+  assert.ok(els.at(-1).dataset.exrDone);
+});
