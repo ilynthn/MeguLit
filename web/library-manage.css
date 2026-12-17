@@ -322,7 +322,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 /* 合集和一摞书：封面上方露出两层缩窄的卡边，右上角是部数。卡片和单作一样宽一样高，卡边只伸进上方的行距。
    overflow: visible 时 aspect-ratio 盒子的 min-height: auto 会被图片撑高，所以图片绝对定位、min-height 归零 */
 .lm-stack { overflow: visible; min-height: 0; }
-.lm-card.is-series { content-visibility: visible; }
+.lm-card:is(.is-series, [data-versions]) { content-visibility: visible; }
 .lm-stack img { position: absolute; inset: 0; }
 .lm-stack > i { position: absolute; inset: 0; border-radius: 6px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 18%, var(--mgc-plate-hi, #2a2023));
   transform: translateY(-6px) scaleX(.92); z-index: 0; transition: transform 220ms var(--lm-ease); }
