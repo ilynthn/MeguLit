@@ -55,7 +55,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | 魚魚棟 · Claude | 库里显示 Steam 成就：详情页「进度」页（任何来源有数据就显示，隐藏项不剧透）、库卡片细进度线；通用进度来源接口（CG、结局、路线按 PR 正文接入） | — | t3/steam-achievement-progress | 12-17 | 等 CI #2516 |
-| 魚魚棟 · Claude | 详情页「进度」加 CG 收集和结局进度：按引擎只读系统存档（Siglus、KiriKiri、YU-RIS、HuneX、Ren'Py 等）+ 用剧本结构和已读台词推算，接到 Steam 成就的进度来源接口 | — | t3/cg-ending-progress-data | 12-17 | 在做 |
+| 魚魚棟 · Claude | 详情页「进度」加 CG 收集和结局进度：按引擎只读系统存档（Siglus、KiriKiri、YU-RIS、HuneX、Ren'Py 等）+ 用剧本结构和已读台词推算，接到 Steam 成就的进度来源接口 | — | #2519 | 12-17 | 待合并 |
 | Codex | 学习数据修复：过滤机翻自述，合并同步产生的空写法重复词并保留复习进度 | — | t3/translation-data-cleanup | 12-17 | 等 CI #2510 |
 | Codex | 修复 main 全量 CI 的教程定位、库筛选重载、引擎详情和官网手机滚动测试 | — | t3/fix-main-ci-four-failures | 12-17 | 等 CI #2509 |
 | 魚魚棟 · Claude | 库 v3：主页 CG 横幅大卡、左栏 v3（类型下拉旁的最近/已安装开关，分组折叠记住）、没设状态放最后、多版本叠卡边、底栏下载进度、搜索页标签与空结果 | #2515 | t3/library-v3 | 12-17 | 在做 |
