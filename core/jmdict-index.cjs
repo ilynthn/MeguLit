@@ -58,13 +58,17 @@ function build(files,out){
 
 /* a read-only Map-like view (get/has) over one query; answers are kept, and a failing query hands the rest of the process over
    to the JSON path (fallback() builds the Map the JSON path would have) */
-function view(lookup,fallback){
- const seen=new Map();let broken=null;
+/* Keep at most two batches per query. Promote hits from the preceding batch so frequent words survive
+   a long chapter. Spelling probes (including misses) are much more numerous than full dictionary entries. */
+function view(lookup,fallback,batch=2048){
+ let recent=new Map(),previous=new Map(),broken=null;
  const get=key=>{
   if(broken)return broken.get(key);
-  if(seen.has(key))return seen.get(key);
-  let value;try{value=lookup(key);}catch{broken=fallback();return broken.get(key);}
-  if(seen.size>=100000)seen.clear();seen.set(key,value);return value;
+  if(recent.has(key))return recent.get(key);
+  let value;
+  try{value=previous.has(key)?previous.get(key):lookup(key);}catch{broken=fallback();return broken.get(key);}
+  if(recent.size>=batch){previous=recent;recent=new Map();}
+  recent.set(key,value);return value;
  };
  return {get,has:key=>get(key)!==undefined};
 }
@@ -94,7 +98,7 @@ function views(db,files){
  const byIdOf=list=>{const m=new Map();for(const e of list)m.set(e.id,e);return m;};
  return {
   keys:view(key=>{if(key===undefined)return undefined;const rows=ids.all(JSON.stringify(key));return rows.length?rows.map(r=>r.id):undefined;},
-   ()=>{const m=new Map();for(const e of parsed())for(const key of lookupKeys(e)){const list=m.get(key)||[];list.push(e.id);m.set(key,list);}return m;}),
+   ()=>{const m=new Map();for(const e of parsed())for(const key of lookupKeys(e)){const list=m.get(key)||[];list.push(e.id);m.set(key,list);}return m;},8192),
   entries:view(id=>{if(!Number.isSafeInteger(id))return undefined;const row=entry.get(id);return row?JSON.parse(row.json):undefined;},()=>byIdOf(parsed())),
   english:view(id=>{if(!Number.isSafeInteger(id))return undefined;const row=english.get(id);return row?JSON.parse(row.json):undefined;},
    ()=>fs.existsSync(files.en)?byIdOf(JSON.parse(fs.readFileSync(files.en,'utf8'))):new Map()),
