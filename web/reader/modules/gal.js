@@ -774,7 +774,11 @@
      const r=n.getBoundingClientRect();if(r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6){readingSent=now;try{window.__megulitTranslateRequest(JSON.stringify({
      type:'readerReading'}));}catch{}break;}}}}if(!document.documentElement.classList.contains('megulit-translation-blur'))return;for(const n of document.querySelectorAll(T.join(','))){
      const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;const was=n.classList.contains('megulit-reveal');n.classList.toggle('megulit-reveal',
-     inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});}
+     inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});
+     /* 2026-12-18 (player, 魔法少女ノ魔女裁判 recording: the translation stayed sharp after the pointer had gone, 「鼠标移到最上面才能恢复模糊」). The
+        reader window only takes the pointer over MeguLit's own text and panels (its window region); leaving onto the game sends no mousemove,
+        so the reveal of the last move stayed until the pointer came back over some MeguLit area (the top bar). Leaving the window ends it. */
+     document.addEventListener('pointerout',e=>{if(e.relatedTarget)return;for(const n of document.querySelectorAll(T.join(',')))n.classList.remove('megulit-reveal');},true);}
     document.body.classList.toggle('megulit-legacy-blur',!bridge.studyLine && preferences.legacyTranslationBlur);
     document.documentElement.classList.toggle('megulit-translation-blur',(bridge.studyLine ? studyBlur : preferences.translationBlur===true) && preferences.translationBlurRadius>0);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
