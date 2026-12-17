@@ -13,7 +13,14 @@
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const cg=()=>require('./game-cg.cjs');
 const positive=v=>v===true||typeof v==='number'&&v>0;
-const read=file=>{try{return fs.readFileSync(file);}catch{return null;}};
+/* every save path a reader looks at (read or not there yet, and the save folders a reader lists), so services/progress-story.cjs can tell
+   from their sizes and times that a save changed (or appeared) without reading it again */
+let touched=null;
+const touch=file=>{if(touched&&file)touched.add(path.resolve(String(file)));};
+const read=file=>{touch(file);try{return fs.readFileSync(file);}catch{return null;}};
+/* the identity of those paths now: a file by its size and time; a folder, or a file not there yet by its folder, by its time */
+function stampOf(files){return (Array.isArray(files)?files:[]).map(f=>{try{const s=fs.statSync(f);return f+'|'+(s.isFile()?s.size:'d')+'|'+s.mtimeMs;}catch{}
+ try{return f+'|-|'+fs.statSync(path.dirname(f)).mtimeMs;}catch{return f+'|none';}}).join(';');}
 /* a gallery list read from the game's archives is kept by the archives' identities: in memory, and under <root>/cache/progress-gallery
    when a root is given, so a library of KiriKiri games opens each archive index once (8–12 s on 千恋＊万花 and サノバウィッチ) */
 const galleries=new Map();
@@ -62,7 +69,7 @@ function kirikiriTables(dir){
  return {scenes,endings};
 }
 function kirikiri(dir,exe,{root}={}){
- const g=cg();if(!g.kirikiriSaves(dir).length)return null;
+ const g=cg();for(const d of g.kirikiriSaveDirs(dir))touch(d);const saves=g.kirikiriSaves(dir);saves.forEach(touch);if(!saves.length)return null;
  const flags=g.progress(exe);if(flags.state!=='valid')return null;
  const marked=new Set();for(const [key,value] of flags.flags){const m=/^cg_(.+)$/i.exec(key);if(m&&positive(value))marked.add(g.base(m[1]));}
  const {scenes,endings}=remembered(root,'kirikiri',g.xp3Archives(dir),()=>kirikiriTables(dir));
@@ -288,7 +295,8 @@ function renpyTables(game){
  return {saveDirectory,endings:labels.filter(l=>/^(?:end_\w+|ending\w*|\w+_ending)$/i.test(l))};}
 function renpy(dir,exe,{root}={}){
  const game=path.join(dir,'game');if(!fs.existsSync(game))return null;
- let sources=[];try{sources=fs.readdirSync(game).filter(f=>/\.(?:rpa|rpyc)$/i.test(f)).sort().map(f=>path.join(game,f));}catch{}
+ /* every archive and compiled script renpyTables reads, sub-folders too (renpy-rpyc scripts() walks them) */
+ let sources=[];try{sources=[...new Set([...require('./original-engines/renpy-rpyc.cjs').scripts(game).values()].map(s=>s.source))].sort();}catch{}
  const t=remembered(root,'renpy',sources,()=>renpyTables(game));if(!t.endings.length)return null;
  const rp=require('./original-engines/renpy-rpyc.cjs'),seen=new Set();let found=false;
  for(const file of [path.join(game,'saves','persistent'),t.saveDirectory&&path.join(process.env.APPDATA||'','RenPy',t.saveDirectory,'persistent')].filter(Boolean)){
@@ -305,9 +313,11 @@ function endingTables(executable,{root}={}){
 }
 
 const READERS=[kirikiri,siglus,yuris,hunex,nscripter,cmvsReader,bgiReader,artemisReader,catsystem2,renpy];
+/* options.files: a Set that receives the save paths looked at (see touch) */
 function readSaves(executable,options={}){
  const exe=String(executable||''),dir=path.dirname(exe);if(!exe||!fs.existsSync(dir))return null;
- for(const reader of READERS){let r=null;try{r=reader(dir,exe,options);}catch{}if(r)return r;}
- return null;
+ touched=options.files instanceof Set?options.files:null;
+ touch(dir);/* a save folder made beside the game changes the game folder's time */
+ try{for(const reader of READERS){let r=null;try{r=reader(dir,exe,options);}catch{}if(r)return r;}return null;}finally{touched=null;}
 }
-module.exports={read:readSaves,endingTables,READERS,_internal:{kirikiriTables,bgiSave,artemisKv,nscripterFlog,nscripterGloval,nscripterTables,cmvsSystem}};
+module.exports={read:readSaves,endingTables,stampOf,READERS,_internal:{kirikiriTables,bgiSave,artemisKv,nscripterFlog,nscripterGloval,nscripterTables,cmvsSystem}};

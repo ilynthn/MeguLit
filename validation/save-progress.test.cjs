@@ -18,11 +18,15 @@ function siglusGame(){
  const rec=(name,flag)=>{const r=Buffer.alloc(0x3c);r.write(name);r.writeInt32LE(flag,32);return r;};
  const head=Buffer.alloc(0x20);head.write('CGTABLE2');head.writeUInt32LE(4,16);
  fs.writeFileSync(path.join(dir,'dat','mode.cgm'),Buffer.concat([head,xorKey(siglusPack(Buffer.concat([rec('EV01A',0),rec('EV01B',1),rec('EV02A',5),rec('EV03A',6)])))]));
+ siglusGlobal(dir);
+ return dir;
+}
+/* savedata/global.sav with its CG flag table (flag n set: CG table value n is unlocked) */
+function siglusGlobal(dir,cgFlags=[1,0,0,0,0,1,0,0]){
  const sec=(at,values)=>{const b=Buffer.concat(values.map(u32));return {b:Buffer.concat([u32(at+8+b.length),u32(values.length),b]),len:8+b.length};};
- const g=sec(8,[0,1,0,0,0,0,0,1,0,0]),c=sec(8+g.len,[1,0,0,0,0,1,0,0]);
+ const g=sec(8,[0,1,0,0,0,0,0,1,0,0]),c=sec(8+g.len,cgFlags);
  const packed=xorKey(siglusPack(Buffer.concat([Buffer.alloc(8),g.b,c.b,Buffer.alloc(16)])));
  fs.writeFileSync(path.join(dir,'savedata','global.sav'),Buffer.concat([u32(2),u32(0),u32(packed.length),packed]));
- return dir;
 }
 test('Siglus: the gallery of mode.cgm counted against the CG flag table of global.sav, which stays untouched',()=>{
  const dir=siglusGame(),save=path.join(dir,'savedata','global.sav'),before=snapshot(save);
@@ -136,7 +140,7 @@ test('endings merge: a story.json whose endings are all unknown is not shown as 
 test('endings merge: an ending only the read lines know about is counted and says so; unread ones stay hidden',()=>{
  const r=story.merge({saveEndings:{total:2,entries:[{id:'x',name:{ja:'X'},done:false},{id:'y',name:{ja:'Y'},done:false}]},readEndings:{total:2,entries:[{id:'x',label:{ja:'X'},done:true},{id:'y',label:{ja:'Y'},done:false}]}});
  assert.equal(r.endings.done,1);assert.equal(r.endings.total,2);
- const [x,y]=r.endings.items;assert.equal(x.basis,'read');assert.equal(x.done,true);assert.equal(y.hidden,true);assert.equal(y.label,null);
+ const [x,y]=r.endings.items;assert.equal(x.basis,'read');assert.equal(x.done,true);assert.equal(y.hidden,true);assert.deepEqual(y.label,{ja:'Y'},'its name stays, folded by the page');
 });
 test('endings merge: a story.json not declared complete yields to the game\'s own ending list with a total',()=>{
  const partial={complete:false,entries:[{id:'s1',label:{ja:'S1'},state:'locked'}]};
@@ -216,4 +220,40 @@ test('script inference: an ending counts as read when one of its closing lines w
   assert.equal(r.total,2);assert.deepEqual(r.entries.map(e=>[e.id,e.done]),[['clear_a',true],['clear_b',false]]);
   const merged=story.merge({readEndings:r});assert.equal(merged.endings.items[0].basis,'read');
  }finally{saves.endingTables=tables;}
+});
+
+/* #2519 review: the library's kept counts follow the save (a new unlock shows on the card without opening the game page) */
+test('library progress: the kept counts are read again once the save changes',async()=>{
+ const dir=siglusGame(),root=tmp(),game={id:'g-siglus',title:'fixture',executable:path.join(dir,'SiglusEngine.exe'),original:null};
+ const cgSource=story.SOURCES.find(s=>s.id==='game-cg');
+ assert.equal((await cgSource.track(root,game,'zh')).done,2);
+ assert.deepEqual(cgSource.summary(root,game),{done:2,total:4});
+ const save=path.join(dir,'savedata','global.sav');siglusGlobal(dir,[1,1,0,0,0,1,0,0]);   /* EV01B unlocked too */
+ const later=new Date(Date.now()+60000);fs.utimesSync(save,later,later);
+ let now=null;for(let i=0;i<100&&now?.done!==3;i++){now=cgSource.summary(root,game);if(now?.done!==3)await new Promise(r=>setTimeout(r,100));}
+ assert.deepEqual(now,{done:3,total:4},'the card shows the new unlock');
+});
+
+/* #2519 review: an ending not reached keeps its name in the data; the page folds it until the reader asks */
+test('endings: the names of endings not reached are kept for the reveal, and stay hidden until then',async()=>{
+ const r=story.merge({saveEndings:{total:2,entries:[{id:'a',name:{ja:'雪の日'},done:true},{id:'b',name:{ja:'真実'},done:false}]}});
+ assert.deepEqual(r.endings.items[1],{id:'b',label:{ja:'真実'},done:false,hidden:true,basis:'save'});
+ const {progressItemsHTML}=await import('../web/detail-progress.js');
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+ const track={kind:'endings',items:r.endings.items.map(({label,basis,...item})=>({...item,name:label.ja}))};
+ assert.ok(!progressItemsHTML(track,{esc,locale:'zh'}).includes('真実'),'folded: no spoiler');
+ assert.match(progressItemsHTML(track,{esc,locale:'zh',reveal:true}),/<b>真実<\/b>/,'Show lists its name');
+});
+
+/* #2519 review: a Ren'Py release whose compiled scripts sit in a sub-folder: changing them refreshes the kept ending list */
+test('Ren\'Py: scripts in a sub-folder of game/ are part of the ending list\'s cache identity',()=>{
+ const dir=tmp(),root=tmp(),game=path.join(dir,'game');fs.mkdirSync(path.join(game,'saves'),{recursive:true});fs.mkdirSync(path.join(game,'scripts'));
+ const label=name=>pkObj('renpy.ast.Label',[['name',pkStr(name)]]);
+ const script=names=>zlib.deflateSync(Buffer.concat([Buffer.from([0x80,2,0x7d,0x5d,0x28]),...names.map(label),Buffer.from([0x65,0x86,0x2e])]));
+ const file=path.join(game,'scripts','script.rpyc');fs.writeFileSync(file,script(['start','end_good']));
+ const seen=Buffer.concat([Buffer.from([0x7d,0x28]),pkStr('end_good'),Buffer.from([0x88,0x75])]);
+ fs.writeFileSync(path.join(game,'saves','persistent'),zlib.deflateSync(Buffer.concat([Buffer.from([0x80,2]),pkObj('renpy.persistent.Persistent',[['_seen_ever',seen]]),Buffer.from([0x2e])])));
+ assert.equal(saves.read(path.join(dir,'game.exe'),{root}).endings.total,1);
+ fs.writeFileSync(file,script(['start','end_good','end_bad','end_true']));const later=new Date(Date.now()+60000);fs.utimesSync(file,later,later);
+ assert.deepEqual(saves.read(path.join(dir,'game.exe'),{root}).endings.entries.map(e=>e.id),['end_good','end_bad','end_true']);
 });

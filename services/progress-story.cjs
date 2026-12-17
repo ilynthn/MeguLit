@@ -22,7 +22,8 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 /* ── the file side, in the worker: the save's gallery and endings, and the endings read in MeguLit ── */
 function files(root,game){
  const exe=String(game.executable||'');
- let saved=null;try{saved=require('./save-progress.cjs').read(exe,{root});}catch{}
+ const looked=new Set([path.resolve(root,'data','config','game-read-lines.json')]);
+ let saved=null;try{saved=require('./save-progress.cjs').read(exe,{root,files:looked});}catch{}
  let cg=null;
  if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null;
   cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
@@ -30,7 +31,7 @@ function files(root,game){
  else{let shown=[];try{shown=require('./runtime-cg.cjs').list(exe,{settle:false});}catch{}
   if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true}))};}
  let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
- return {cg,saveEndings:saved?.endings||null,readEndings:read};
+ return {cg,saveEndings:saved?.endings||null,readEndings:read,saves:[...looked]};
 }
 if(!isMainThread&&workerData?.job==='progress-story'){
  let value=null;try{value=files(workerData.root,workerData.game);}catch{}
@@ -78,15 +79,19 @@ function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
  if(!story&&!saveEndings&&readEndings)total=readEndings.total??null;
  let ending=null;
  if(endings.size){const list=[...endings.values()];
-  /* an ending the game names only in a picture (CatSystem2's ending list) goes by its place in the list: 结局 2 */
+  /* an ending the game names only in a picture (CatSystem2's ending list) goes by its place in the list: 结局 2. An ending not reached keeps
+     its name, hidden: the page folds it away until the reader asks (web/detail-progress.js reveal) */
   const named=(e,i)=>label(e.label,'ja')?e.label:{zh:'结局 '+(i+1),en:'Ending '+(i+1),ja:'エンディング '+(i+1)};
-  ending={done:list.filter(e=>e.done).length,total,items:list.map((e,i)=>({id:e.id,label:e.done?named(e,i):null,done:e.done,hidden:!e.done,basis:e.basis})).filter(e=>e.done||total!=null)};}
+  ending={done:list.filter(e=>e.done).length,total,items:list.map((e,i)=>({id:e.id,label:named(e,i),done:e.done,hidden:!e.done,basis:e.basis})).filter(e=>e.done||total!=null)};}
  return {cg,endings:ending};
 }
-const brief=value=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total}});
+/* the kept result: the counts the library list shows, and the save paths they were read from with their identity then (a changed save or
+   a new one, or new lines read, makes the list read the game again) */
+const brief=(value,saves)=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total},
+ saves,stamp:require('./save-progress.cjs').stampOf(saves)});
 async function collect(root,game){
  const [side,story]=await Promise.all([fileSide(root,game),storyEndings(game).catch(()=>null)]);
- const value=merge(side||{},story);remember(root,game,brief(value));return value;
+ const value=merge(side||{},story);remember(root,game,brief(value,side?.saves||[]));return value;
 }
 /* the two sources of one page request share one reading */
 const recent=new Map();
@@ -104,10 +109,12 @@ function localized(track,locale){
 /* the list asks for every game: answer from the kept result, and queue a game that has none yet (the next list shows it) */
 const queued=new Set();
 function summaryOf(root,game,key){
- const kept=recalled(root,game);if(kept)return kept[key]||null;
- const id=path.resolve(root)+'|'+game.id;
- if(!queued.has(id)&&game.executable){queued.add(id);collect(root,game).catch(()=>{});}
- return null;
+ const kept=recalled(root,game),stamp=kept&&Array.isArray(kept.saves)?require('./save-progress.cjs').stampOf(kept.saves):null;
+ if(kept&&stamp===kept.stamp)return kept[key]||null;
+ /* none yet, or its saves changed since: read again in the background, meanwhile the last counts (if any) */
+ const id=path.resolve(root)+'|'+game.id+'|'+(stamp??'');
+ if(!queued.has(id)&&game.executable){queued.add(id);if(queued.size>4096)queued.delete(queued.values().next().value);collect(root,game).catch(()=>{});}
+ return kept?.[key]||null;
 }
 const source=(id,kind,rank,title,key)=>({id,kind,rank,title,
  summary(root,game){return summaryOf(root,game,key);},
