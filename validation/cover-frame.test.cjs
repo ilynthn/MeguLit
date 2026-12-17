@@ -70,7 +70,7 @@ const seen=page=>page.evaluate(()=>{const f=document.querySelector('.megulit-cov
   radius:cs.borderTopLeftRadius,mask:cs.webkitMaskImage,picture:pic.backgroundImage.slice(0,40),filter:pic.filter,tone:tone.backgroundImage,toneShown:tone.display!=='none',
   /* the same stack as the line (#reader-host is fixed, its own stack: a frame outside it would lie over the whole reader) and below it */
   lineAbove:f.parentElement===document.querySelector('.sentence-window.megulit-hook-reader').parentElement&&Number(getComputedStyle(document.querySelector('.megulit-hook-reader')).zIndex)>Number(cs.zIndex),
-  lineVisible:!!line&&line.checkVisibility({visibilityProperty:true,opacityProperty:true}),regions:(window.__sent.filter(m=>m.type==='galHitRegions').at(-1)||{}).regions||[],
+  lineVisible:!!line&&line.checkVisibility({visibilityProperty:true,opacityProperty:true}),lineBox:line?.getBoundingClientRect().toJSON(),regions:(window.__sent.filter(m=>m.type==='galHitRegions').at(-1)||{}).regions||[],
   glass:(window.__sent.filter(m=>m.type==='galGlass').at(-1)||{}).rects||[]};});
 /* a picture of the game under the frame, as GalWindowBridge's glass read sends it (device px relative to the page) */
 const picture=(page,{x,y,w,h,edge,middle})=>page.evaluate(([x,y,w,h,edge,middle])=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
@@ -78,6 +78,9 @@ const picture=(page,{x,y,w,h,edge,middle})=>page.evaluate(([x,y,w,h,edge,middle]
  window.__megulitChinese.glassFrame({type:'glassFrame',x,y,w,h,image:c.toDataURL('image/jpeg',.9).split(',')[1]});},[x,y,w,h,edge,middle]);
 const profile=(page,placement)=>page.evaluate(p=>{const data={gameKey:'test',placement:p};window.MeguLitProfile=Object.freeze({data,get:(key,fallback)=>{let v=data;for(const k of String(key).split('.')){if(v==null||typeof v!=='object')return fallback;v=v[k];}return v===undefined||v===null?fallback:v;}});
  dispatchEvent(new CustomEvent('megulit-profile',{detail:data}));},placement).then(()=>settle(page));
+/* the wheel decision the bridge asks for at a point (window.__megulitResolveWheel), as it does for a real wheel over the overlay */
+const wheel=(page,x,y)=>page.evaluate(([x,y])=>{window.__megulitResolveWheel(77,x,y);return window.__sent.filter(m=>m.type==='galWheelDecision').at(-1)?.panel;},[x,y]);
+const at=(r,x,y)=>r.x<=x&&r.y<=y&&r.x+r.width>x&&r.y+r.height>y;
 const asked=page=>page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').at(-1)||null);
 const plate=(page,m)=>page.evaluate(m=>window.__megulitChinese.coverPlate({type:'coverPlate',x:228,y:540,width:796,height:130,...m}),m).then(()=>settle(page));
 const inside=(a,b)=>b.x<=a.left+1&&b.y<=a.top+1&&b.x+b.width>=a.right-1&&b.y+b.height>=a.bottom-1;
@@ -98,7 +101,14 @@ test('cover mode: off by default; on, the frame lies on the dialogue box under t
  assert.ok(parseFloat(v.radius)>=14,'rounded '+v.radius);
  assert.equal(v.look,'panel','no game default: MeguLit\'s glass panel');
  assert.ok(v.lineAbove&&v.lineVisible,'the reader\'s line is drawn over the frame');
- assert.ok(v.regions.some(r=>inside(v.hit,r)),'the whole frame is a MeguLit region: clicks and the wheel there never reach the game '+JSON.stringify(v.hit));
+ /* #2545 review: the frame is painted (inside the window region) but takes no click: a click on its blank part reaches the game,
+    so clicking the box still advances the story; the reader's words take clicks as always, and the wheel there stays MeguLit's */
+ assert.ok(v.regions.some(r=>r.pass&&inside(v.hit,r)),'the frame is painted '+JSON.stringify(v.hit));
+ const blank={x:v.hit.right-12,y:v.hit.bottom-6},word={x:(v.lineBox.left+v.lineBox.right)/2,y:(v.lineBox.top+v.lineBox.bottom)/2};
+ assert.ok(!v.regions.some(r=>!r.pass&&at(r,blank.x,blank.y)),'a click on the frame\'s blank part reaches the game '+JSON.stringify(v.regions));
+ assert.ok(v.regions.some(r=>!r.pass&&at(r,word.x,word.y)),'a click on a word of the line is MeguLit\'s (lookup)');
+ assert.equal(await wheel(page,blank.x,blank.y),true,'the wheel over the frame is MeguLit\'s');
+ assert.equal(await wheel(page,640,100),false,'and the game\'s away from it');
  const reads=v.glass.filter(r=>r.every);assert.equal(reads.length,1,'one glass read for the frame');assert.ok(reads[0].every>=66,'read less often than a menu');
 
  /* the game's own dialogue area (reference pixels, scaled with the game) */
@@ -174,12 +184,16 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.match(cut.clip,/^path\(/,'the frame is cut to lines '+cut.clip);
  assert.ok(cut.rects.some(r=>r.x<=cut.line.left-cut.frame.left+1&&r.y<=cut.line.top-cut.frame.top+1&&r.x+r.w>=cut.line.right-cut.frame.left-1),'the reader\'s line is covered whole '+JSON.stringify(cut));
  assert.ok(!cut.rects.some(r=>r.y<100),'the picture above the text stays');
+ const page2=await seen(page),painted=page2.regions.filter(r=>r.pass);
+ assert.ok(painted.length&&painted.every(r=>r.height<200&&r.y>=100),'on a page the frame is painted line by line, not as the page '+JSON.stringify(painted));
+ assert.ok(painted.some(r=>at(r,cut.line.left+5,cut.line.top+5)),'its line is painted');
+ assert.ok(!page2.regions.some(r=>!r.pass&&at(r,200,60)),'a click away from the lines reaches the game '+JSON.stringify(page2.regions.filter(r=>!r.pass)));
 });
 
 /* 12-18 side by side with the design and the game: on the frame the reader's line keeps every reading (a row that starts with a
    kanji whose reading is wider than it, 耳 or 懐, lost its reading at the edge of the game's text band) and is not heavier than the
    game's own text (the default white outline round light text only thickened it once a box lies under it) */
-test('cover mode: every reading stays and light text has no light outline on the frame',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+test('cover mode: every reading stays, a word keeps the game\'s colour and edge in every look, and light text has no light outline on the frame',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const {profileFor}=require('../core/profiles/index.cjs');
  const web=await startWeb({call(){}});
  t.after(()=>new Promise(resolve=>web.close(resolve)));
@@ -203,20 +217,30 @@ test('cover mode: every reading stays and light text has no light outline on the
    b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
    b.applyGalPreferences({japaneseSize:22,translationSize:16,autoScale:true,lineHeight:null,furigana:true,typewriter:false,display:'bilingual',textColor:'#fbfdff',coverFrame:on},{persist:false});
    window.sendReader({type:'textPlaceMode',on:true,game:profile.gameKey});
-   window.sendReader({hookSource:jp,hookSequence:on?9:8,hookSourceOrigin:'live',hookActive:true});},[profile,jp,ruby,on]);
+   /* ジェットエンジン drawn red with a dark edge by the game (hookSourceColors, as an engine with inline colours reports it) */
+   window.sendReader({hookSource:jp,hookSequence:on?9:8,hookSourceOrigin:'live',hookActive:true,hookSourceColors:[{start:6,end:14,color:'#e06a6a',edge:'#401010'}]});},[profile,jp,ruby,on]);
   await page.waitForFunction(jp=>window.__megulitChinese.current===jp&&document.querySelector('.megulit-hook-reader .char-token'),jp);
   await settle(page);
   return page.evaluate(async()=>{for(const s of document.querySelectorAll('.megulit-hook-reader .sentence-text'))await window.__megulitChinese.prepareRuby(s);
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-   const text=document.querySelector('.megulit-hook-reader .char-token');
+   const text=document.querySelector('.megulit-hook-reader .char-token'),word=[...document.querySelectorAll('.megulit-hook-reader .char-token')].find(n=>n.textContent==='ジ'),ws=getComputedStyle(word);
    return {readings:[...document.querySelectorAll('.megulit-hook-reader [data-megulit-reading]')].map(n=>n.textContent+':'+n.dataset.megulitReading),
-    stroke:parseFloat(getComputedStyle(text).webkitTextStrokeWidth),shown:window.__megulitChinese.coverFrameState().shown};});};
+    stroke:parseFloat(getComputedStyle(text).webkitTextStrokeWidth),shown:window.__megulitChinese.coverFrameState().shown,look:window.__megulitChinese.coverFrameState().look,
+    word:{fill:ws.webkitTextFillColor,edge:parseFloat(ws.webkitTextStrokeWidth),edgeColor:ws.webkitTextStrokeColor}};});};
  const off=await look(false);
  assert.ok(off.stroke>0,'embed: the line keeps the user\'s outline '+JSON.stringify(off));
  const on=await look(true);
  assert.equal(on.shown,true);
  assert.deepEqual(on.readings,['耳:みみ','音:おと','遠:とお'],'every reading, the row\'s first kanji too');
  assert.equal(on.stroke,0,'no light outline round light text on the frame');
+ for(const look of ['blend','blur','panel']){
+  await page.evaluate(look=>window.__megulitChinese.applyGalPreferences({coverFrameLook:look},{persist:false}),look);await settle(page);
+  const v=await page.evaluate(()=>{const ws=getComputedStyle([...document.querySelectorAll('.megulit-hook-reader .char-token')].find(n=>n.textContent==='ジ'));
+   return {look:window.__megulitChinese.coverFrameState().wanted,fill:ws.webkitTextFillColor,edge:parseFloat(ws.webkitTextStrokeWidth),edgeColor:ws.webkitTextStrokeColor};});
+  assert.equal(v.look,look);
+  assert.equal(v.fill,'rgb(224, 106, 106)',look+': the word the game drew red stays red '+JSON.stringify(v));
+  assert.ok(v.edge>0&&v.edgeColor==='rgb(64, 16, 16)',look+': with the game\'s own edge '+JSON.stringify(v));
+ }
 });
 
 test('Alt+T 内嵌 has the cover card: a switch and three looks with names that say what they do, in three languages',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{

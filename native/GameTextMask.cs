@@ -44,7 +44,7 @@ public sealed class GameTextMask : IDisposable {
     }
     public void SetSource(string source){
         source=source??"";if(source==Source)return;Source=source.Length>4000?source.Substring(0,4000):source;Generation++;SourceChanged=DateTime.UtcNow;Next=DateTime.UtcNow;
-        if(CoverOn){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
+        if(CoverOn){CoverPending=true;CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
         if(String.IsNullOrWhiteSpace(Source)){Hide();return;}
         if(Fast&&Active&&Cached!=null){
             try{var boxes=PredictBoxes(Source,Cached.Boxes,Cached.Advance,Cached.Region.Width,Cached.Region.Height);using(var pixels=RenderBackground(Cached.Background,Cached.Region.Width,Cached.Region.Height,boxes,Math.Max(3,(int)Math.Round(Padding*Cached.Width/1280))))SendPixels(pixels,Cached.Region,boxes.Count,true);}
@@ -158,11 +158,11 @@ public sealed class GameTextMask : IDisposable {
        }
       }
     }
-    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false){
+    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false,CaptureSchedule.Use use=CaptureSchedule.Use.Mask){
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(CaptureSchedule.Use.Mask,()=>GameCapture.ScheduledBlt(hwnd,client));
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>GameCapture.ScheduledBlt(hwnd,client));
                 if(!ok&&verify)return null;
                 if(!ok)throw new OperationCanceledException();
             }
@@ -405,11 +405,11 @@ public sealed class GameTextMask : IDisposable {
     sealed class CoverPlate{public byte[] Key,Pixels;public int Width,Height;}
     readonly List<CoverPlate> CoverPlates=new List<CoverPlate>();readonly List<byte[]> CoverSamples=new List<byte[]>();
     readonly ConcurrentQueue<object> CoverOut=new ConcurrentQueue<object>();
-    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque;Rectangle CoverBox;volatile int CoverEpoch;byte[] CoverKey;CoverPlate CoverShown;DateTime CoverDue;
+    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque;int CoverTries;Rectangle CoverBox;volatile int CoverEpoch;byte[] CoverKey;CoverPlate CoverShown;DateTime CoverDue;
     public void Cover(bool on,int x,int y,int width,int height){
         var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));if(on==CoverOn&&box==CoverBox)return;
         if(box!=CoverBox)lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}
-        CoverOn=on;CoverBox=box;CoverEpoch++;CoverPending=on;CoverDue=DateTime.UtcNow;
+        CoverOn=on;CoverBox=box;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
         if(!on){lock(CoverPlates)CoverShown=null;Emit(new{type="coverPlate",clear=true});}
     }
     void CoverRead(IntPtr target,int width,int height){
@@ -417,8 +417,9 @@ public sealed class GameTextMask : IDisposable {
         int strip=Math.Min(box.Top,Math.Max(16,box.Height/2));var region=new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip);
         int epoch=CoverEpoch;CoverBusy=true;
         new System.Threading.Thread(delegate(){
-            try{object output;using(Bitmap capture=Capture(target,width,height,region))lock(CoverPlates)output=CoverCheck(capture,box,strip);if(epoch==CoverEpoch)CoverOut.Enqueue(output);}
-            catch(OperationCanceledException){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}
+            try{object output;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover))lock(CoverPlates)output=CoverCheck(capture,box,strip);if(epoch==CoverEpoch)CoverOut.Enqueue(output);}
+            /* no frame now (another capture holds the turn, the game is skipping): two more tries for this line, then the next line reads */
+            catch(OperationCanceledException){if(++CoverTries<3){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}}
             catch(Exception error){if(epoch==CoverEpoch)CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败"});}
             finally{CoverBusy=false;}
         }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
@@ -440,6 +441,8 @@ public sealed class GameTextMask : IDisposable {
             plate.Key=key;plate.Pixels=pixels;CoverShown=null;
         }
         double ring=plate!=null&&lines.Count>0?CoverRing(pixels,plate.Pixels,w,h,lines):0;
+        /* the reader drops its picture on plate:false, so a plate matched again later is sent again */
+        if(plate==null)CoverShown=null;
         string jpeg=null;if(plate!=null&&plate!=CoverShown){CoverShown=plate;jpeg=CoverJpeg(plate.Pixels,w,h);}
         return new{type="coverPlate",x=box.X,y=box.Y,width=w,height=h,plate=plate!=null,jpeg=jpeg,stale=ring>8,ring=Math.Round(ring,1),scene=Math.Round(scene,1),lines=lines.Count,opaque=CoverOpaqueKnown?(object)CoverOpaque:null};
     }

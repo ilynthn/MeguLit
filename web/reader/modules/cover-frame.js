@@ -15,14 +15,15 @@
     panel  MeguLit's glass in the box's shape (placement.coverFrameArea / coverFrameRadius) and colour (taken from the game's box,
            or the user's colour); without the box's shape, a rounded panel with room on both sides, not a bar from edge to edge.
    On the frame a light outline round light text is dropped (it only made the glyphs heavier than the game's), and readings may
-   reach past the text's band to the frame's edge.
+   reach past the text's band to the frame's edge. A click on the frame's blank part, or between its lines, reaches the game (the
+   frame is painted but is no click region, interaction.js); the reader's words and lines take clicks as always, and the wheel over
+   the frame stays MeguLit's.
    Where: placement.coverFrameArea, else placement.dialogueArea (the text body, with some room), else the reader's text box (Alt+T
    文本框): the positioning the reader already has, in game reference pixels, so the frame follows the game window. A page of
    full-screen text (the frame over most of the game) is covered line by line: the frame is cut to the reader's lines, which lie on
    the game's, so the picture around them stays; a line the typewriter is still revealing is already laid out whole, so it is
    covered whole from the start. Vertical text follows the reader's vertical layout (columns instead of rows). The live picture
-   is the glass read (background.js glassReport -> GlassLayer), which never sees MeguLit's own layer. Input over the frame stays
-   MeguLit's (interaction.js takes .megulit-cover-frame-hit as a hit region): no click or wheel there reaches the game. */
+   is the glass read (background.js glassReport -> GlassLayer), which never sees MeguLit's own layer. */
 (function installCoverFrame(){
  'use strict';
  const b=window.__megulitChinese;
@@ -58,7 +59,7 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur)) saturate(1.35)}
 .megulit-cover-frame[data-look=panel]>i{border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b));
  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.18)}
-body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text,body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text .char-token{-webkit-text-stroke-width:0!important}
+body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text,body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text .char-token:not([data-inline-edge]){-webkit-text-stroke-width:0!important}
 body[data-cover-plain~=cn] #reader-host .megulit-hook-reader .megulit-cn-output{-webkit-text-stroke-width:0!important}
 body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-base[data-megulit-reading]::before{-webkit-text-stroke-width:0!important}
 [data-cover-frame-card] .megulit-cover-looks{display:flex;gap:8px;flex-wrap:wrap}
@@ -218,7 +219,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  };
  /* A light outline round light text is there to read it over the game's picture; on the frame there is a box under it and it only
     makes the glyphs heavier than the game's own (12-18 side by side with the game). Dropped while the frame is up; a dark outline,
-    or the edge colour the game draws its text with (megulit-line-edge), stays. */
+    the edge colour the game draws its text with (megulit-line-edge) and a word's own edge (data-inline-edge) stay. A word's own
+    colour (hook-reader.js data-inline-color) is never touched here, in any look. */
  const luma=h=>{const c=fromHex(h);return c?(.2126*c[0]+.7152*c[1]+.0722*c[2])/255:null;};
  function plain(on){
   const p=prefs(),light=h=>(luma(h)??0)>.6,text=on&&p.textGradient!==true&&light(p.textColor)&&!document.body.classList.contains('megulit-line-edge');
@@ -286,5 +288,13 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  addEventListener('megulit-menu-tab',onMenu);
  /* gal.js measureRuby: how far readings may reach sideways while the frame is on (its box, also before its first show) */
  b.coverFrameBounds=()=>{if(prefs().coverFrame!==true||!wanted())return null;const r=rect||area();return r?{left:r.left,right:r.left+r.width}:null;};
+ /* interaction.js: where the frame is painted (a pass region: a click there is the game's) and where the wheel is MeguLit's; on a
+    page of full-screen text both are the frame's lines */
+ b.coverFrameShapes=()=>{
+  if(frame.hidden||!rect)return null;
+  if(page()){const g=glyph()*.3,rows=lines().map(x=>({left:x.l-g,top:x.t-g,right:x.r+g,bottom:x.b+g}));return {paint:rows,wheel:rows};}
+  const f=frame.getBoundingClientRect(),h=hit.getBoundingClientRect();
+  return {paint:[{left:f.left,top:f.top,right:f.right,bottom:f.bottom}],wheel:[{left:h.left,top:h.top,right:h.right,bottom:h.bottom}]};
+ };
  b.coverFrameState=()=>({shown:!frame.hidden&&'shown' in frame.dataset,look:frame.dataset.look||'',wanted:frame.dataset.wanted||'',note,rect:rect&&{...rect}});
 })();
