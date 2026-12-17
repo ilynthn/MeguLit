@@ -42,12 +42,10 @@ export function baseTextHit(body, x, y) {
   if (!para || !body.contains(para) || at.closest('rt, rp')) return null;
   const caret = document.caretRangeFromPoint?.(x, y);
   if (!caret || !para.contains(caret.startContainer)) return null;
-  const word = at.closest('.nr-word');
-  const inside = word?.contains(caret.startContainer);
-  const nodes = baseNodes(inside ? word : para);
+  const nodes = baseNodes(para);
   const part = nodes.find(item => item.node === caret.startContainer);
   if (!part) return null;
-  const base = part.start + (inside ? Number(word.dataset.baseStart) : 0);
+  const base = part.start;
 
   const { node } = part;
   const point = caret.startOffset;
@@ -59,7 +57,7 @@ export function baseTextHit(body, x, y) {
     const end = offset + glyph.length;
     const rects = makeRange(node, offset, end).getClientRects();
     if ([...rects].some(rect => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom)) {
-      return { para, word: inside ? word : null, start: base + offset, end: base + end };
+      return { para, start: base + offset, end: base + end };
     }
   }
   return null;

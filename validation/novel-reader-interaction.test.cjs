@@ -57,7 +57,16 @@ const js = [
  };`,
  "window.wheel=(dy)=>h.querySelector('[data-nr-stage]').dispatchEvent(new WheelEvent('wheel',{deltaY:dy,bubbles:true,cancelable:true}));",
  "window.key=(key,repeat=false)=>window.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,cancelable:true}));",
- "window.glyph=(i)=>{const word=h.querySelectorAll('p:first-of-type .nr-word')[i],r=word.getBoundingClientRect();return {x:r.x+r.width*.44,y:r.y+r.height/2};};",
+ `window.wordBoxes=para=>{
+    const node=para.firstChild,range=document.createRange(),boxes=[];
+    for(const {index,segment,isWordLike} of new Intl.Segmenter('ja',{granularity:'word'}).segment(node.data)){
+      if(!isWordLike)continue;
+      range.setStart(node,index);range.setEnd(node,index+segment.length);
+      boxes.push(range.getBoundingClientRect());
+    }
+    return boxes;
+  };
+  window.glyph=i=>{const r=wordBoxes(h.querySelector('.nr-body p'))[i];return {x:r.x+r.width*.44,y:r.y+r.height/2};};`,
  /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住请求：英文按整词、汉字按连续汉字算一个词 */
  `const {useLookupHost}=await import('/lookup-host.js');
   let openLookup=null;const closedFns=new Set();window.lookups=[];
@@ -111,6 +120,26 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const url = 'http://127.0.0.1:' + server.address().port + '/';
   await openReaderFixture(browser, url, '/test.mjs');
   phase('Text reader fixture ready');
+  const longChapter = await browser.evaluate(`(async () => {
+    const segment = Intl.Segmenter.prototype.segment;
+    let segmented = 0;
+    Intl.Segmenter.prototype.segment = function (text) {
+      if (text.includes('A short sentence')) segmented++;
+      return segment.call(this, text);
+    };
+    try {
+      await mount('slide');
+      const body = document.querySelector('.nr-body');
+      const first = body.querySelector('p');
+      const before = first.getBoundingClientRect().left;
+      wheel(100);
+      return { first: first.textContent.startsWith('CH0 Paragraph 0'), turned: first.getBoundingClientRect().left < before,
+        paragraphs: body.querySelectorAll('p').length, elements: body.childElementCount + body.querySelectorAll('p *').length, segmented };
+    } finally { Intl.Segmenter.prototype.segment = segment; }
+  })()`);
+  assert.ok(longChapter.first && longChapter.turned && longChapter.paragraphs === 50, '长章能打开并翻到下一页');
+  assert.ok(longChapter.elements <= 2 * longChapter.paragraphs && longChapter.segmented === 0,
+    '开书和翻页无需逐词分段或为每个词排版节点 ' + JSON.stringify(longChapter));
   const requestedBeforeIdle = await browser.evaluate(`(async () => {
     const idle = window.requestIdleCallback;
     window.requestIdleCallback = () => 0;
@@ -175,6 +204,17 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const first=await browser.evaluate('glyph(1)');
   const last=await browser.evaluate('glyph(4)');
   const mouse=(type,point,button='none',buttons=0)=>browser.send('Input.dispatchMouseEvent',{type,...point,button,buttons,clickCount:1});
+  await mouse('mouseMoved',first);
+  await waitForReader(browser, "document.querySelector('.nr-word-hover')?.getBoundingClientRect().width > 0");
+  assert.equal(await browser.evaluate(`document.querySelector('.nr-word-hover').getBoundingClientRect().width`),
+    await browser.evaluate(`wordBoxes(document.querySelector('.nr-body p'))[1].width`), '悬停线覆盖命中的整个词');
+  assert.equal(await browser.evaluate(`(() => {
+    wheel(100);
+    const cleared = !document.querySelector('.nr-hover-layer .nr-word');
+    wheel(-100);
+    return cleared;
+  })()`), true, '翻页不在新页上残留旧词的悬停线');
+  await waitForReader(browser, 'turnState().active === 0');
   await mouse('mousePressed',first,'left',1);
   await mouse('mouseReleased',first,'left');
   await waitForReader(browser, "panelTitle() === 'Paragraph'");
@@ -541,8 +581,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const sourceLayout = `(()=>{
     const paragraph=document.querySelector('.nr-body p');
     const box=paragraph.getBoundingClientRect();
-    return {indent:getComputedStyle(paragraph).textIndent,wordBoxes:[...paragraph.querySelectorAll('.nr-word')].map(word=>{
-      const rect=word.getBoundingClientRect();
+    return {indent:getComputedStyle(paragraph).textIndent,wordBoxes:wordBoxes(paragraph).map(rect=>{
       return [rect.x-box.x,rect.y-box.y,rect.width,rect.height];
     })};
   })()`;
@@ -818,8 +857,10 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
   })()`);
   await dragSentence(firstRubyGlyph, await browser.evaluate(`(()=>{
-    const word=document.querySelector('.nr-body p .nr-word:last-child');
-    const rect=word.getBoundingClientRect();
+    const node=document.querySelector('.nr-body p').lastChild;
+    const range=document.createRange();
+    range.setStart(node,node.data.indexOf('行'));range.setEnd(node,node.data.indexOf('行')+1);
+    const rect=range.getBoundingClientRect();
     return {x:Math.floor(rect.left+rect.width/2),y:Math.floor(rect.top+rect.height/2)};
   })()`));
   await waitForReader(browser, "openLookup()?.kind === 'range'");
@@ -834,6 +875,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const rect = range.getBoundingClientRect();
     return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
   })()`);
+  await mouse('mouseMoved',rubyWord);
+  await waitForReader(browser, "document.querySelector('.nr-word-hover')");
+  assert.equal(await browser.evaluate(`document.querySelector('.nr-word-hover').getBoundingClientRect().width`),
+    await browser.evaluate(`(() => {
+      const range=document.createRange();
+      range.selectNodeContents(document.querySelector('.nr-body ruby').firstChild);
+      return range.getBoundingClientRect().width;
+    })()`), '跨词注音按整组正文画线，不包含隐藏的括号读音');
   await mouse('mousePressed',rubyWord,'left',1);
   await mouse('mouseReleased',rubyWord,'left');
   await waitForReader(browser, "openLookup()?.kind === 'word'");
