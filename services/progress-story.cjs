@@ -26,7 +26,7 @@ function files(root,game){
  let cg=null;
  if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null;
   cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
-   items:entries.filter(e=>numbered||e.done).map((e,i)=>({id:String(e.id),name:numbered?String(i+1):String(e.id),done:!!e.done}))};}
+   items:entries.filter(e=>numbered||e.done).map((e,i)=>({id:String(e.id),name:numbered?String(i+1):String(e.id),done:!!e.done,hidden:!e.done}))};}
  else{let shown=[];try{shown=require('./runtime-cg.cjs').list(exe,{settle:false});}catch{}
   if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:String(i+1),done:true}))};}
  let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
@@ -67,6 +67,8 @@ async function storyEndings(game){
 function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
  /* a story.json none of whose endings the save can answer (千恋＊万花's catalogue today) tells nothing reached: it is no "0 of N" */
  if(story&&!story.entries.some(e=>e.state!=='unknown'))story=null;
+ /* a catalogue not declared complete yields to the game's own ending list when that has a total (ファタモルガーナの館 endinglist.ks) */
+ if(story&&!story.complete&&saveEndings?.total!=null)story=null;
  const endings=new Map();let total=null;
  if(story){for(const e of story.entries)endings.set(e.id,{id:e.id,label:e.label,done:e.state==='done',basis:'save'});total=story.complete?story.entries.length:null;}
  else if(saveEndings){for(const e of saveEndings.entries)endings.set(e.id,{id:e.id,label:e.name,done:!!e.done,basis:'save'});total=saveEndings.total;}
@@ -76,7 +78,9 @@ function merge({cg=null,saveEndings=null,readEndings=null}={},story=null){
  if(!story&&!saveEndings&&readEndings)total=readEndings.total??null;
  let ending=null;
  if(endings.size){const list=[...endings.values()];
-  ending={done:list.filter(e=>e.done).length,total,items:list.filter(e=>e.done||total!=null).map(e=>({id:e.id,label:e.done?e.label:null,done:e.done,hidden:!e.done,basis:e.basis}))};}
+  /* an ending the game names only in a picture (CatSystem2's ending list) goes by its place in the list */
+  const named=(e,i)=>label(e.label,'ja')?e.label:String(i+1);
+  ending={done:list.filter(e=>e.done).length,total,items:list.map((e,i)=>({id:e.id,label:e.done?named(e,i):null,done:e.done,hidden:!e.done,basis:e.basis})).filter(e=>e.done||total!=null)};}
  return {cg,endings:ending};
 }
 const brief=value=>({cg:value.cg&&{done:value.cg.done,total:value.cg.total},endings:value.endings&&{done:value.endings.done,total:value.endings.total}});

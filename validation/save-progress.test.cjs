@@ -138,6 +138,16 @@ test('endings merge: an ending only the read lines know about is counted and say
  assert.equal(r.endings.done,1);assert.equal(r.endings.total,2);
  const [x,y]=r.endings.items;assert.equal(x.basis,'read');assert.equal(x.done,true);assert.equal(y.hidden,true);assert.equal(y.label,null);
 });
+test('endings merge: a story.json not declared complete yields to the game\'s own ending list with a total',()=>{
+ const partial={complete:false,entries:[{id:'s1',label:{ja:'S1'},state:'locked'}]};
+ const r=story.merge({saveEndings:{total:2,entries:[{id:'a',name:{ja:'A'},done:true},{id:'b',name:{ja:'B'},done:false}]}},partial);
+ assert.equal(r.endings.total,2);assert.equal(r.endings.done,1);
+ assert.equal(story.merge({},partial).endings.total,null,'alone, it still counts with an unknown total');
+});
+test('endings merge: an ending the game names only in a picture goes by its place in the list',()=>{
+ const r=story.merge({saveEndings:{total:3,entries:[{id:'ending1',name:null,done:false},{id:'ending2',name:null,done:true},{id:'ending3',name:null,done:false}]}});
+ assert.deepEqual(r.endings.items.filter(i=>i.done).map(i=>i.label),['2']);
+});
 test('endings merge: without a total only the endings reached are listed',()=>{
  const r=story.merge({readEndings:{total:null,entries:[{id:'x',label:{ja:'X'},done:true},{id:'y',label:{ja:'Y'},done:false}]}});
  assert.equal(r.endings.total,null);assert.deepEqual(r.endings.items.map(i=>i.id),['x']);
