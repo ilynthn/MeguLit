@@ -83,7 +83,7 @@ test('the guard catches a :has() on the root or body and lets other :has() throu
  assert.equal(found.length,4,JSON.stringify(found));
  for(const selector of ['body:has(dialog[open])','html[data-theme=light]:has(.x)','@media(min-width:9px){:root:lang(ja):has(.y){}}',':root{&:has(.z){color:red}}',
   // inside a functional pseudo-class of the root (review of #2528), and a root compound nested in an :is() list
-  ':root:not(:has(.x))',':root:is(:has(.x))','html:where(:not(:has(.x))) .y','body:not(.a):is(.b, :has(.x)) > p',':is(.a, :root:not(:has(.x))) .y',':where(html:has(.x)) .y'])
+  ':root:not(:has(.x))',':root:is(:has(.x))','html:where(:not(:has(.x))) .y','body:not(.a):is(.b, :has(.x)) > p',':is(.a, :root:not(:has(.x))) .y',':where(html:has(.x)) .y',':root, html { &:has(.x) { color: red } }'])
   assert.ok(selectors(selector.includes('{')?selector:selector+'{}').some(r=>rootHas(r.selector)),selector);
  for(const selector of [':root[data-library-merged]:not(#_) #app','.titlebar:has(.top-tabs-util [aria-current="page"]) .tab-ink','html body .settings-row:has(input) .label',
   ':is(html:not(#a) body) .lookup-form>.select-control:not(:has(:not([hidden])))+input','.library-card:has(.game-card:focus-visible) .game-hover>*','tbody:has(tr)','.html:has(.x)','#body:has(.x)',
