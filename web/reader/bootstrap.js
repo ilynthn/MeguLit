@@ -29,7 +29,9 @@ window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(pa
  if(message.type==='loadGalPreferences'){restorePreferences().catch(error=>{status.textContent=String(error);});return;}
  if(message.type==='galLookup'&&window.__megulitLookupDismissing)message={...message,open:true};
  if(message.type==='uiState'){uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});return;}
- api('reader_message',{message:hostRegionMessage(message)}).then(deliver).catch(error=>{status.textContent=String(error);});
+ /* a message that never reached the service is said to the page, so a module waiting on the bridge's answer to it asks again
+    (interaction.js: a region report and its regionShown) */
+ api('reader_message',{message:hostRegionMessage(message)}).then(deliver).catch(error=>{status.textContent=String(error);dispatchEvent(new CustomEvent('megulit-request-failed',{detail:{message,error:String(error)}}));});
 };
 // A lone Alt press would put the reader window into Windows menu mode and draw a frame at its top (user, E215.2).
 addEventListener('keydown',e=>{if(e.key==='Alt'&&!e.ctrlKey&&!e.shiftKey)e.preventDefault();},true);addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault();},true);
