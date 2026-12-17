@@ -131,7 +131,7 @@ const newFolder = `(()=>{
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();
   const items=[...document.querySelectorAll('.lm-menu-item')];
-  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入书|找书|外部网站 / NAS / 网盘|新建收藏夹')return false;
+  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入小说和漫画|找小说和漫画|外部网站 / NAS / 网盘|新建收藏夹')return false;
   items.at(-1).click();
   return true;
 })()`;
@@ -170,11 +170,11 @@ test('作品库：「添加」菜单开着时收藏夹表才取到，菜单不�
     await started.promise;
     await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
     await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#library-results [data-add]').click();1");
-    assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|外部网站 / NAS / 网盘', '收藏夹表还没取到：还没有新建收藏夹');
+    assert.equal(await edge.evaluate(items), '添加游戏|导入小说和漫画|找小说和漫画|外部网站 / NAS / 网盘', '收藏夹表还没取到：还没有新建收藏夹');
     await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));1");
   } finally { gate.resolve(); }
   await until(`!!document.querySelector('#library-results .lm-group[data-group^="col:"]')`, '收藏夹表取到，左栏重画');
-  assert.equal(await edge.evaluate(items), '添加游戏|导入书|找书|外部网站 / NAS / 网盘|新建收藏夹', '重画以后菜单还开着，菜单项按新数据补上');
+  assert.equal(await edge.evaluate(items), '添加游戏|导入小说和漫画|找小说和漫画|外部网站 / NAS / 网盘|新建收藏夹', '重画以后菜单还开着，菜单项按新数据补上');
   assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'book', '键盘停在的那一项不变');
   await edge.evaluate(`document.querySelector('.lm-menu [data-menu="folder"]').click();1`);
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '从重新打开的菜单新建收藏夹');
@@ -242,7 +242,7 @@ test('作品库：卷册叠成一张卡点开看各卷；旧动态收藏夹搬�
   assert.deepEqual(draft, ['想读的', true, 1, 2], '页面刷新保留输入中的名称、焦点和选区');
   await edge.evaluate("document.activeElement.form.requestSubmit();1");
   await until(`${heads}.join()==='旧的动态,想读的'`, '新收藏夹出现在左栏');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-group[data-droppable] .lm-drop-hint')?.textContent"), '把游戏或书拖到这里');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-group[data-droppable] .lm-drop-hint')?.textContent"), '把游戏、小说或漫画拖到这里');
 
   /* 把一部游戏和一本书拖进去 */
   const drag = from => edge.evaluate(`(()=>{const from=document.querySelector('#library-results ${from}'),to=document.querySelector('#library-results .lm-group[data-droppable]'),dt=new DataTransfer();
@@ -280,7 +280,7 @@ test('作品库：卷册叠成一张卡点开看各卷；旧动态收藏夹搬�
   await edge.evaluate("(()=>{const i=document.activeElement;i.value='周末读';i.form.requestSubmit();return 1;})()");
   await until(`${heads}.join()==='旧的动态,周末读'`, '改了名');
   await menu('删除收藏夹');
-  await until("document.querySelector('#library-results .lm-confirm p')?.textContent==='删除「周末读」？里面的游戏和书不会删'", '删除前先问');
+  await until("document.querySelector('#library-results .lm-confirm p')?.textContent==='删除「周末读」？里面的游戏、小说和漫画不会删'", '删除前先问');
   await edge.evaluate("document.querySelector('#library-results [data-folder-delete]').click();1");
   await until(`${heads}.join()==='旧的动态' && ${grid}.length===4`, '删掉了，作品都还在，主区回到全部');
 });
