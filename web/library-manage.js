@@ -305,7 +305,8 @@ export function createManageView(env) {
     const scopeName = key => w.scopes[key] || kindName(key);
     const searching = !!query, narrowed = searching || env.filter.active() || prefs.scope !== 'all' || prefs.sideInstalled || !!opened;
     /* 左栏的「只看已安装」（Steam 左栏那颗播放键）：游戏要装着，书在书架上就算能读 */
-    const inScope = game => scopePasses(game, prefs.scope, collected, now) && (!prefs.sideInstalled || game.isBook || scopePasses(game, 'installed', collected, now));
+    const installedOnly = game => !prefs.sideInstalled || game.isBook || scopePasses(game, 'installed', collected, now);
+    const inScope = game => scopePasses(game, prefs.scope, collected, now) && installedOnly(game);
     const filtered = env.filtered(model), scoped = filtered.filter(inScope);
     const searched = env.searched(model), searchedIds = new Set(searched.map(game => game.id));
     const exact = current ? (current.type === 'book' ? BOOK_PREFIX + current.id : current.id) : env.selected(), selected = canonicalId(exact);
@@ -340,8 +341,9 @@ export function createManageView(env) {
     const openName = openFolder?.name || openStack?.title || '';
     const openKeys = openFolder ? new Set(members.get(openFolder).map(itemKey)) : openStack ? new Set(openStack.books.map(id => BOOK_PREFIX + id)) : null;
     const manualModel = openFolder && !openFolder.dynamic ? { ...model, games: members.get(openFolder).filter(one => !one.isBook) } : null;
-    const games = openKeys ? (manualModel ? env.filtered(manualModel) : filtered).filter(one => openKeys.has(itemKey(one))) : scoped;
-    const filterItems = () => (manualModel ? env.searched(manualModel) : searched).filter(one => openKeys ? openKeys.has(itemKey(one)) : inScope(one));
+    /* 打开的收藏夹、书堆不受类型范围限制，但「只看已安装的」照样生效 */
+    const games = openKeys ? (manualModel ? env.filtered(manualModel) : filtered).filter(one => openKeys.has(itemKey(one)) && installedOnly(one)) : scoped;
+    const filterItems = () => (manualModel ? env.searched(manualModel) : searched).filter(one => openKeys ? openKeys.has(itemKey(one)) && installedOnly(one) : inScope(one));
 
     /* 收藏夹固定在索引上方，时钟不改变收藏夹和主区的顺序。 */
     const sideRow = game => `<button type="button" class="lm-item${canonicalId(game.id) === selected ? ' is-current' : ''}${game.available ? '' : ' is-missing'}" ${opener(game)} draggable="true" data-drag="${esc(itemKey(game))}" title="${esc(game.title)}"${canonicalId(game.id) === selected ? ' aria-current="true"' : ''}><span class="lm-thumb">${picture(game)}</span><span class="lm-name">${esc(game.title)}</span></button>`;
@@ -418,7 +420,7 @@ export function createManageView(env) {
         ? `<button type="button" class="mg-btn-primary lm-hero-btn" ${opener(game)}>${svg(ICON.play, 16)}<span>${esc(w.continueReading)}</span></button>`
         : `<button type="button" class="mg-btn-primary lm-hero-btn" data-continue-game="${esc(game.id)}">${svg(ICON.play, 16)}<span>${esc(env.gameActions?.(game.id)?.start?.label || w.continueGame)}</span></button>`;
       return `<div class="lm-shelf-item is-featured">${when}<div class="lm-hero${game.isBook ? ' is-book' : ''}"><button type="button" class="lm-recent is-featured${game.isBook ? ' is-book' : ''}" ${opener(game)} aria-label="${esc(game.title)}">`
-        + `<span class="lm-recent-cg" aria-hidden="true"${game.isBook ? '' : ` data-cg="${esc(game.id)}"`}></span><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span>`
+        + `<span class="lm-recent-cg" aria-hidden="true"${game.isBook ? '' : ` data-cg="${esc(game.id)}" data-cg-work="${esc(game.vndbId || '')}"`}></span><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span>`
         + `<span class="lm-recent-body"><strong>${esc(game.title)}</strong>${by ? `<small class="lm-recent-by">${esc(by)}</small>` : ''}<span class="lm-stats">${stats}</span>${meter}</span></button>`
         + `<span class="lm-hero-acts">${primary}<button type="button" class="mg-btn lm-hero-btn" ${opener(game)}>${esc(w.heroDetails)}</button></span></div></div>`;
     };
@@ -551,16 +553,17 @@ export function createManageView(env) {
     }
     if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id), previous));
     for (const slot of host.querySelectorAll('.lm-recent-cg[data-cg]')) {
-      const id = slot.dataset.cg;
-      if (!heroArt.has(id)) heroArt.set(id, Promise.resolve(env.heroArt?.(id)).then(art => art?.data && /^image\/(jpeg|png|webp)$/.test(art.mime) ? `data:${art.mime};base64,${art.data}` : '').catch(() => ''));
+      /* 缓存按游戏和它关联的 VNDB 作品一起记：编辑里改了关联，换一把钥匙，重新取图，旧作品的 CG 和空结果都不再用 */
+      const id = slot.dataset.cg, key = id + '\n' + slot.dataset.cgWork;
+      if (!heroArt.has(key)) heroArt.set(key, Promise.resolve(env.heroArt?.(id)).then(art => art?.data && /^image\/(jpeg|png|webp)$/.test(art.mime) ? `data:${art.mime};base64,${art.data}` : '').catch(() => ''));
       /* 已经解码过的 CG 重画时同步放回去，不闪一下 */
       const show = img => { slot.replaceChildren(img); slot.closest('.lm-hero').dataset.cg = ''; };
-      if (heroShown.has(id)) { show(heroShown.get(id).cloneNode()); continue; }
-      heroArt.get(id).then(src => {
+      if (heroShown.has(key)) { show(heroShown.get(key).cloneNode()); continue; }
+      heroArt.get(key).then(src => {
         if (!src || !slot.isConnected) return;
         const img = new Image();
         img.alt = ''; img.decoding = 'async';
-        img.onload = () => { heroShown.set(id, img); if (slot.isConnected) show(img.cloneNode()); };
+        img.onload = () => { heroShown.set(key, img); if (slot.isConnected) show(img.cloneNode()); };
         img.src = src;
       });
     }

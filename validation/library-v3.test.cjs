@@ -17,7 +17,7 @@ const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edg
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const NOW = Math.floor(Date.now() / 1000);
 
-async function openLibrary(t, { cg = true } = {}) {
+async function openLibrary(t, { cg = true, before = null } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-v3-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -36,7 +36,7 @@ async function openLibrary(t, { cg = true } = {}) {
     const action = request?.action || '';
     if (request?.id === 'game-a' && action !== 'detail_banner') calls.push([action, request.id]);
     if (/^(launch|launch_prepare|focus_game)$/.test(action)) return Promise.resolve({});
-    if (action === 'detail_banner' && request.format === 'cg') { calls.push([action, request.id]); return Promise.resolve(cg && request.id === 'game-a' ? { source: 'vndb', mime: 'image/png', data: PNG } : null); }
+    if (action === 'detail_banner' && request.format === 'cg') { calls.push([action, request.id]); return Promise.resolve(typeof cg === 'function' ? cg(request) : cg && request.id === 'game-a' ? { source: 'vndb', mime: 'image/png', data: PNG } : null); }
     return real(request, ms);
   };
   let server, edge;
@@ -57,8 +57,9 @@ async function openLibrary(t, { cg = true } = {}) {
     await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
     await until("document.querySelectorAll('.lm-side .lm-item').length===3", '左栏三部作品');
   };
+  if (before) await before(real);
   await open();
-  return { edge, until, calls, open, evaluate: js => edge.evaluate(js) };
+  return { edge, until, calls, open, real, temp, evaluate: js => edge.evaluate(js) };
 }
 
 const sideNames = "[...document.querySelectorAll('.lm-side .lm-items:not([hidden]) .lm-item .lm-name')].map(n=>n.textContent)";
@@ -157,4 +158,30 @@ test('库 v3：不分组时没有「没设状态」这一组；多选后右键�
   await evaluate(`(()=>{const r=${card('game-b')}.getBoundingClientRect();${card('game-b')}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+20}));return 1})()`);
   await until("!!document.querySelector('.lm-menu')", '右键菜单');
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.querySelector('.lm-menu')?.remove();1");
+});
+
+test('库 v3：打开的收藏夹里「只看已安装的」同样生效', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { evaluate, until } = await openLibrary(t, { before: real => real({ action: 'library_collection_create', name: '想玩的', items: ['game:game-b', 'game:game-c'] }) });
+  const cards = "[...document.querySelectorAll('.lm-main .lm-card')].map(n=>n.dataset.memberId).sort().join()";
+  await until("!!document.querySelector('.lm-side [data-open-folder]')", '左栏有收藏夹');
+  await evaluate("document.querySelector('.lm-side [data-open-folder]').click();1");
+  await until(`${cards}==='game-b,game-c'`, '右边是收藏夹里的两部');
+  await evaluate("document.querySelector('[data-side-installed]').click();1");
+  await until("document.querySelector('[data-side-installed]').getAttribute('aria-pressed')==='true'", '开关按下');
+  await sleep(500);
+  assert.equal(await evaluate(cards), 'game-b', '收藏夹里没装的那部也收起来');
+});
+
+test('库 v3 主页大卡：编辑里改了 VNDB 关联，大卡换成新作品的 CG（不沿用旧的缓存）', { skip: !hasEdge, timeout: 120000 }, async t => {
+  /* 关联前这部在 VNDB 上没有合格截图；改到 v17 后有 */
+  let linked = '';
+  const { evaluate, until, real, temp } = await openLibrary(t, { cg: request => request.id === 'game-a' && linked === 'v17' ? { source: 'vndb', mime: 'image/png', data: PNG } : null });
+  await until("document.querySelectorAll('.lm-hero').length===1", '大卡');
+  await sleep(800);
+  assert.equal(await evaluate("document.querySelector('.lm-hero').hasAttribute('data-cg')"), false, '关联前没有 CG');
+  await real({ action: 'save_game', id: 'game-a', title: '霧の館', executable: path.join(temp, 'games', 'game-a', 'game.exe'), vndb: 'v17' });
+  linked = 'v17';
+  /* 和编辑窗保存后一样：重新取库，重画 */
+  await evaluate("document.querySelector('#refresh-library').click();1");
+  await until("!!document.querySelector('.lm-hero[data-cg] .lm-recent-cg img')", '改了关联后换上新作品的 CG');
 });
