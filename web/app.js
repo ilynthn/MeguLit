@@ -425,15 +425,14 @@ function card(game,library=false){
 
 let stopShelf=()=>{},homeSignature='';
 /* what the home page (web/home-discover.js) draws from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
-function homeContext(){const hour=new Date().getHours();
-  const greeting=(hour>=5&&hour<12?text.morning:hour>=12&&hour<18?text.afternoon:text.evening).split(/[，,、]/)[0]+(model.preferences.username?`${locale==='en'?', ':locale==='ja'?'、':'，'}${model.preferences.username}`:'');
-  return {model,api,locale,esc,icon,number,duration,relativeTime,greeting,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
+function homeContext(){
+  return {model,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
    invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
    openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
-  const signature=homeDiscoverSignature(model)+locale+ctx.greeting;
+  const signature=homeDiscoverSignature(model)+locale;
   if(main.querySelector('.hd')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
   stopShelf=renderHomeDiscover(main,ctx);
