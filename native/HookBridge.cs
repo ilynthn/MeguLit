@@ -72,6 +72,13 @@ public static partial class HookBridge {
    if(ReportedWritebackStream==id&&ReportedWritebackText==text&&ReportedReplaced==replaced)return;
    ReportedWritebackStream=id;ReportedWritebackText=text;ReportedReplaced=replaced;
    Emit(new{type="hookWriteback",stream=id,text=text,replaced=replaced});
+   /* a yuzu stream of a method the game's diff names (draw.yuzuGuestMethods, no title-specific site): the blanked line and where
+      the emulator draws the game (its render child), for the reader to draw it in the game's place (core/yuzu-placement.cjs line) */
+   Candidate c;
+   if(replaced&&GuestTitle!=""&&Candidates.TryGetValue(id,out c)&&c.guestSite==null&&(c.code??"").EndsWith(":JIT:YUZU",StringComparison.Ordinal)){
+    int[] view=GuestViewport();
+    if(view!=null)Emit(new{type="hookGuestPlace",title=GuestTitle,role="t",line=true,text=text,center=GuestCenter,view});
+   }
   }
  }
  /* 2026-12-06 (#1929 review) a line the game hands over in several callbacks (EmbedSourceBatch joins them for the reader) is written
@@ -189,6 +196,8 @@ static volatile bool ProfileEmulatorGuestWrite;
  // Keep only this menu's accepted labels, shared by its two renderers.
  static readonly Dictionary<uint,string> GuestOptions=new Dictionary<uint,string>();
  static string GuestTitle="";
+ // the last "MeguLit_YUZU center <0|1>" of a named method (YuzuEngine.cpp SetterRead): the line that follows it is drawn centred
+ static bool GuestCenter;
  static readonly Dictionary<ulong,GuestSite> GuestSites=new Dictionary<ulong,GuestSite>();
  static Dictionary<string,object> GuestTitles=new Dictionary<string,object>();
  static Dictionary<string,object> GuestChoiceSources;
@@ -269,8 +278,17 @@ static volatile bool ProfileEmulatorGuestWrite;
   const string prefix="MeguLit_YUZU ";
   if(s==null||!s.StartsWith(prefix,StringComparison.Ordinal))return false;
   string[] a=s.Substring(prefix.Length).Split(' ');
-  if(a[0]!="role"&&a[0]!="placed"&&a[0]!="clear"&&a[0]!="window")return false;
+  /* the hook came in after the boot call (2026-12-18, Eden 1.0.0 live: the code offset was known and the method was hooked, but
+     LunaHook never called GuestGame): the title comes from the emulator's log (YuzuEngine.cpp CurrentTitle). Without it GuestTitle
+     stays empty and no line of a named method is placed */
+  if(a[0]=="title"&&a.Length>=2&&System.Text.RegularExpressions.Regex.IsMatch(a[1],"^[0-9A-F]{16}$")){
+   bool known;lock(Gate)known=GuestTitle==a[1];
+   if(!known)GuestGame(a[1],"","");
+   return true;
+  }
+  if(a[0]!="role"&&a[0]!="placed"&&a[0]!="clear"&&a[0]!="window"&&a[0]!="center")return false;
   lock(Gate){
+   if(a[0]=="center"){GuestCenter=a.Length==2&&a[1]=="1";return true;}
    ulong address;
    if(a[0]=="window"){
     if(a.Length!=3||a[1]!=GuestTitle||GuestTitle==""||GuestSites.Count==0)return true;

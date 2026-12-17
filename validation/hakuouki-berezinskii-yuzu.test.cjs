@@ -43,14 +43,88 @@ test('薄桜鬼異聞：名字框是单独的流，第二次出现起成为说�
  assert.ok(lines.filter(l=>!/^「/.test(l.text)).every(l=>!l.speaker),'narration has no speaker');
 });
 
-test('薄桜鬼異聞：钩子按类名和方法名找 SetTextAndExpandRuby，不依赖版本地址，也不用开通用 Unity 扫描',()=>{
- const table=read('native/megulithook/YuzuGuestText.h'),engine=read('native/megulithook/YuzuEngine.cpp');
- assert.match(table,/\{0x01007FF023A0E000ull, "App", "TMPRuby", "SetTextAndExpandRuby", 1\}/,'the string is x1, after `this`');
- assert.match(engine,/if \(!title \|\| !\(GuestEngineWanted\(\) \|\| MeguLitYuzu::GuestMethodTitle\(title\)\) \|\| guestScanning\.exchange\(true\)\)\s*return;/,'a listed title starts the scan by itself');
+test('薄桜鬼異聞：方法名写在本作的差分里，经控制文件交给钩子；别的游戏和全局默认不挂任何作品自己的方法',()=>{
+ const P=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs');
+ const control=input=>ED.krkrControlText(ED.settings(P.profileFor({exe:'eden.exe',engine:'yuzu',...input})));
+ const line='#yuzumethod 01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1/center';
+ /* the library row of an Eden game carries the name from the emulator's window title; a row linked to VNDB carries v56767 */
+ for(const input of [{title:'薄桜鬼異聞 ベレジンスキーの魔女'},{vndb:'v56767'}])
+  assert.ok(control(input).split('\r\n').includes(line),'the title\'s own method (x1 holds the System.String, x0 is the TextMeshPro component whose alignment says centred) reaches the hook: '+JSON.stringify(input));
+ assert.ok(!control({title:'ピオフィオーレの晩鐘 -ricordo-'}).includes('#yuzumethod'),'another Switch game hooks no method of this title');
+ assert.ok(!control({}).includes('#yuzumethod'),'the kernel default names no method');
+ assert.deepEqual(P.get(P.profileFor({exe:'eden.exe',engine:'yuzu'}),'draw.yuzuGuestMethods',null),[]);
+ /* the shared native component holds no title, class or method of a single game: it only reads the #yuzumethod lines */
+ for(const f of ['YuzuGuestText.h','YuzuEngine.cpp','GuestIl2cpp.h'])
+  assert.doesNotMatch(read('native/megulithook/'+f),/TMPRuby|SetTextAndExpandRuby|0x01007FF023A0E000/,f+' names no single game');
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ assert.match(engine,/auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);/,'each pass reads the methods the control file names');
  assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters still need MEGULIT_GUEST_ENGINE=1');
- assert.match(engine,/if \(!missing && \(\(added < 0 && round >= 6\) \|\| !GuestEngineWanted\(\) \|\| round >= 119\)\)\s*break;/,'the listed method is looked for until the record exists');
+ assert.match(engine,/if \(!missing && \(\(added < 0 && round >= 6\) \|\| !GuestEngineWanted\(\) \|\| round >= 119\)\)\s*break;/,'a named method is looked for until the record exists');
  assert.match(engine,/\*split = YUZU::emu_arg\(context\)\.value\(0\); \/\/ `this`: each text component is its own stream/,'name box and text box are separate streams');
+ assert.match(read('native/megulithook/selftest/yuzuguest.cpp'),/#yuzumethod: the title's one method, namespace, class, name and register, once/);
  assert.match(read('native/megulithook/selftest/guestil2cpp.cpp'),/App\.TMPRuby\.SetTextAndExpandRuby and nothing else/);
+});
+
+test('薄桜鬼異聞：找到方法后本次启动不再重扫，注册新的 JIT 块不会再起扫描线程',()=>{
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ const start=engine.slice(engine.indexOf('void GuestEngineStart('),engine.indexOf('void GuestEngineReset('));
+ assert.match(start,/^void GuestEngineStart\(uint32_t em_address, uintptr_t entrypoint\)\s*\{\s*if \(guestScanDone \|\| guestScanning\)\s*return;/,'a finished search returns before anything else');
+ assert.match(start,/if \(at && now - at < 2000\)\s*return;/,'the control file is read at most every 2 s while nothing is named yet');
+ assert.match(engine,/guestScanDone = base != 0;[^\n]*\n\s*guestScanning = false;/,'the scanner marks the boot done when it ends');
+ assert.match(engine.slice(engine.indexOf('void GuestEngineReset(')),/^void GuestEngineReset\(\)\s*\{[\s\S]{0,300}?guestScanDone = false;/,'the next boot searches again');
+ /* the search ends for good once it ends, so a pass that guest memory moved under (GuestScanGuarded's __except) must not end it:
+    it has not looked at every named method. Live: the pass broke on the load screen right after TMP_Text.set_text was found and
+    SetTextAndExpandRuby was never hooked that boot */
+ const scan=engine.slice(engine.indexOf('int GuestScan(uintptr_t base, bool &missing)'),engine.indexOf('int GuestScanGuarded('));
+ assert.match(scan,/^int GuestScan\(uintptr_t base, bool &missing\)\s*\{\s*auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);\s*missing = !methods\.empty\(\);/,'until a pass reads to its end, every named method counts as missing');
+ assert.equal((scan.match(/\bmissing = /g)||[]).length,2,'missing is set at the start and once more at the very end, never part-way');
+ assert.match(scan,/missing = lack;\s*return added;\s*\}\s*$/,'only a finished pass clears missing');
+});
+
+test('薄桜鬼異聞：隐藏时游戏原文写空，阅读层按游戏的位置画：对话框逐格、居中句居中；不隐藏或关掉原位显示时不接管',()=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const P=require('../core/profiles/index.cjs'),Y=require('../core/yuzu-placement.cjs');
+ const profile=P.profileFor({exe:'eden.exe',engine:'yuzu',title:'薄桜鬼異聞 ベレジンスキーの魔女'});
+ assert.equal(P.get(profile,'source.emulatorGuestWrite'),true,'the bridge may write the blanked line into the guest string');
+ const title='01007FF023A0E000',prefs={hookProfile:'embed',hookHide:true,hookHideNames:true},events=[];
+ const place=new OverlayPlacement({send:m=>events.push(m)});
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ const host=Object.assign(Object.create(HookNative.prototype),{profile,preferences:prefs,state:{},now:()=>0,ownTextFn:()=>true,hidingWanted:true,
+  emit(m){if(m.type==='hookCharRects')place.hook(m);}});
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'t'});
+ /* live (Eden 1280x720 client, render child below the 22 px menu bar, 1.0.0): the boxes drawn over the game's own glyphs of these
+    two lines matched them cell for cell */
+ const view=[1280,720,0,22,1280,675],box={type:'hookGuestPlace',title,role:'t',line:true,center:false,view};
+ Y.receive(host,{...box,text:'去っていく馬車を見送りながら、\n懐の<color=#db6464>ロザリオ</color>を握り締める。'});
+ let line=events.at(-1);
+ assert.equal(line.type,'textPlace');
+ assert.equal(line.rects.length,28,'one cell per character the game draws: the colour tags are no characters');
+ assert.deepEqual([line.rects[0],line.rects[14],line.rects[15],line.rects[27]],[[339,534,28,28],[726,534,28,28],[339,579,28,28],[671,579,28,28]]);
+ Y.receive(host,{...box,center:true,text:'私は願っている'});
+ line=events.at(-1);
+ assert.deepEqual([line.rects[0],line.rects[6]],[[538,345,29,29],[713,345,29,29]],'a centred line is centred on the screen');
+ assert.equal(Y.lineLayout({...box,text:'闇の中に佇む<r=そうごん>荘厳</r>な館は、'}).text,'闇の中に佇む荘厳な館は、','ruby markup: the base is drawn');
+ const count=events.length;
+ host.hidingWanted=false;
+ Y.receive(host,{...box,text:'「…………」'});
+ host.hidingWanted=true;host.profile=P.apply(profile,{draw:{yuzuTextTitles:[]}},'test');
+ Y.receive(host,{...box,text:'「…………」'});
+ assert.equal(events.length,count,'shown original or 原位显示 off: the reader does not take the line over');
+ assert.equal(Y.measure({...box,x:0,y:0,rows:[1,0,0],text:'星'}),undefined,'the Ricordo cell protocol is not this table');
+ /* the native line comes right after its centre flag; the bridge sends the place with the line's write-back. Live (1.0.0, Chapter
+    Select > Prologue): the centred prologue and the dialogue box are one TextMeshPro component, x2 (isCenter) was 0 on every centred
+    line, and the component's m_HorizontalAlignment was Center (2) for the prologue and Left (1) for the box: the flag is that field */
+ const engine=read('native/megulithook/YuzuEngine.cpp'),bridge=read('native/HookBridge.cs');
+ assert.match(engine,/uintptr_t component = YUZU::emu_arg\(context\)\[0\];\s*if \(center && at > 0 && MeguLitGuest::Extent\(component \+ at, 4\) >= 4\)\s*\{\s*int32_t align = \*\(int32_t \*\)\(component \+ at\);\s*Msg::Log\("MeguLit_YUZU center %d", align == 2 \|\| align == 32 \? 1 : 0\);\s*\}\s*GuestRead\(context, hp, buffer, split\);/);
+ assert.match(engine,/guestAlignAt = MeguLitGuestIl2cpp::Field\(memory, "TMPro", "TMP_Text", "m_HorizontalAlignment"\);\s*lack = lack \|\| \(row\.center && guestAlignAt < 0\);/,'the field is found by name, and looked for until found');
+ assert.match(bridge,/if\(a\[0\]=="center"\)\{GuestCenter=a\.Length==2&&a\[1\]=="1";return true;\}/);
+ assert.match(bridge,/Emit\(new\{type="hookGuestPlace",title=GuestTitle,role="t",line=true,text=text,center=GuestCenter,view\}\)/);
+ /* live: the hook came in after Eden's boot call, so LunaHook never reported the game; the bridge takes the title from the hook's
+    emulator-log line, or GuestTitle stays empty and no line is ever placed */
+ assert.match(engine,/Msg::Log\("MeguLit_YUZU title %016llX from the emulator log/);
+ assert.match(bridge,/if\(a\[0\]=="title"&&a\.Length>=2&&[^\n]*\^\[0-9A-F\]\{16\}\$[^\n]*\{\s*bool known;lock\(Gate\)known=GuestTitle==a\[1\];\s*if\(!known\)GuestGame\(a\[1\],"",""\);\s*return true;/);
+ assert.match(read('native/megulithook/selftest/yuzuguest.cpp'),/#yuzumethod: the optional \/center/);
+ assert.match(read('native/megulithook/selftest/guestil2cpp.cpp'),/TMPro\.TMP_Text\.m_HorizontalAlignment lies at \+0x294/);
 });
 
 test('yuzu 只读流读到字符串本身，别的作品的表行不再挂进来',()=>{

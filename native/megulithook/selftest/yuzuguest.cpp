@@ -296,6 +296,37 @@ int main()
   del.wFunc = FO_DELETE, del.pFrom = from.c_str(), del.fFlags = FOF_NO_UI;
   SHFileOperationW(&del);
 
+  // draw.yuzuGuestMethods (core/engine-draw.cjs): the game's own diff names its text method; the kernel names none
+  {
+    const uint64_t hakuouki = 0x01007FF023A0E000ull;
+    const std::wstring control = L"\ufeff#cfg roles=0 embed=0 zh=1\r\n#names\r\n"
+                                 L"#yuzumethod 01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1\r\n"
+                                 L"#yuzumethod 01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1\r\n"
+                                 L"#yuzumethod 0100AAAABBBB0000:.Talk.Say@2\r\n"
+                                 L"#yuzumethod 01007FF023A0E000:TMPRuby.SetText@9\r\n"
+                                 L"#yuzumethod 01007ff023a0e000:App.TMPRuby.Lower@1\r\n"
+                                 L"#yuzumethod 01007FF023A0E000:App.1Bad.Name@1\r\n"
+                                 L"#yuzumethod 01007FF023A0E000:App.Cut.Off@1";
+    auto mine = MeguLitYuzu::GuestMethodsOf(control, hakuouki);
+    Check(mine.size() == 1 && mine[0].space == "App" && mine[0].klass == "TMPRuby" && mine[0].name == "SetTextAndExpandRuby" && mine[0].arg == 1,
+          "#yuzumethod: the title's one method, namespace, class, name and register, once");
+    auto other = MeguLitYuzu::GuestMethodsOf(control, 0x0100AAAABBBB0000ull);
+    Check(other.size() == 1 && other[0].space.empty() && other[0].klass == "Talk" && other[0].name == "Say" && other[0].arg == 2,
+          "#yuzumethod: an empty namespace");
+    Check(MeguLitYuzu::GuestMethodsOf(control, 0x0100000000001000ull).empty() &&
+              MeguLitYuzu::GuestMethodsOf(L"\ufeff#cfg roles=0 embed=0 zh=1\r\n#names\r\n", hakuouki).empty(),
+          "no #yuzumethod line for the title: no method of its own (the kernel default)");
+    MeguLitYuzu::GuestMethod m;
+    Check(!MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby@1", m) && !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App..Set@1", m) &&
+              !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMP-Ruby.Set@1", m) && !MeguLitYuzu::ParseGuestMethod(L"1007FF023A0E000:App.T.S@1", m),
+          "a malformed method name is not a method");
+    Check(MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1/center", m) && m.arg == 1 && m.center &&
+              MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby.SetTextAndExpandRuby@1", m) && !m.center &&
+              !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby.Set@1/2", m) && !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby.Set@1/centre", m) &&
+              !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby.Set@1/", m) && !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby.Set@1/centerX", m),
+          "#yuzumethod: the optional /center (the component's alignment says whether the line is centred)");
+  }
+
   printf("%d failure(s)\n", failures);
   return failures;
 }

@@ -354,6 +354,11 @@ module.exports={
   yuzuTextTitles:[],
   yuzuNameTitles:[],
   yuzuChoiceTitles:[],
+  /* A Unity title on yuzu/Eden whose dialogue goes through a method of its own: "<title ID>:<namespace>.<class>.<method>@<x register of the string>[/center]"
+     (/center: x0 is the TextMeshPro component the line goes into; its horizontal alignment says whether the line is centred)
+     (native/megulithook/GuestIl2cpp.h finds the method by these names in the IL2CPP runtime; the control file's #yuzumethod lines).
+     The title's own seed sets it. [] = the kernel: no method of a game's own is hooked */
+  yuzuGuestMethods:[],
   unityChoiceHide:false,
   unityBacklog:false,
   /* 2026-12-15 (XUnity.AutoTranslator component families, docs/engine-unity-embed.md「组件族」) text components the Unity Mono

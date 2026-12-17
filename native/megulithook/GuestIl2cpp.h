@@ -149,7 +149,7 @@ namespace MeguLitGuestIl2cpp
     return Records(m, codeLo, codeHi, names, TextClass);
   }
 
-  // One method of the game's own code, named in full (YuzuGuestText.h GuestMethods): a game that draws its dialogue through a
+  // One method of the game's own code, named in full (a title's draw.yuzuGuestMethods, YuzuGuestText.h GuestMethodsOf): a game that draws its dialogue through a
   // class of its own. The runtime makes the record when the class is first used, which may be well after boot.
   inline std::vector<Setter> Method(const Memory &m, uint64_t codeLo, uint64_t codeHi, const char *space, const char *klass, const char *name)
   {
@@ -157,6 +157,41 @@ namespace MeguLitGuestIl2cpp
     Names(m, name, names);
     return Records(m, codeLo, codeHi, names, [&](const std::string &s, const std::string &k)
                    { return s == space && k == klass; });
+  }
+
+  // Where an instance field of a class lies in its objects, by name: the runtime keeps a FieldInfo for every field of a class it has
+  // laid out (name, type, parent class, offset from the object's start), -1 when there is none yet. Two records that disagree are
+  // no answer either.
+  //
+  //   FieldInfo   name, type, parent, int32 offset, token
+  inline int Field(const Memory &m, const char *space, const char *klass, const char *name)
+  {
+    std::vector<uint64_t> names;
+    Names(m, name, names);
+    std::sort(names.begin(), names.end());
+    int found = -1;
+    for (auto &r : m.runs)
+    {
+      size_t skip = (size_t)((8 - (r.gva & 7)) & 7);
+      for (size_t at = skip; at + 0x20 <= r.size; at += 8)
+      {
+        uint64_t v, parent, className, spaceName;
+        memcpy(&v, r.host + at, 8);
+        if (names.empty() || v < names.front() || v > names.back() || !std::binary_search(names.begin(), names.end(), v))
+          continue;
+        memcpy(&parent, r.host + at + 0x10, 8);
+        int32_t offset;
+        memcpy(&offset, r.host + at + 0x18, 4);
+        std::string s, k;
+        if (offset < 0x10 || offset >= 0x10000 || !m.Pointer(parent + 0x10, className) || !m.Pointer(parent + 0x18, spaceName) ||
+            !m.Name(className, k) || !m.Name(spaceName, s) || s != space || k != klass)
+          continue;
+        if (found >= 0 && found != offset)
+          return -1;
+        found = offset;
+      }
+    }
+    return found;
   }
 
   // The class of a managed object is System.String (an object starts with its Il2CppClass pointer).

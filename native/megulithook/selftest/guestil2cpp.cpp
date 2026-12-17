@@ -120,6 +120,22 @@ int main()
     Check(setters.size() == 1 && setters[0].method == Image::Code + 0x8000, "the generic setters stay the TMPro ones");
   }
   {
+    // 2026-12-18 (薄桜鬼異聞, measured live): one TextMeshPro component draws the dialogue box (m_HorizontalAlignment Left = 1) and
+    // the centred prologue (Center = 2); where that field lies comes from its FieldInfo (name, type, parent, offset, token)
+    Image g;
+    uint64_t align = g.Str("m_HorizontalAlignment");
+    uint64_t tmpText = g.Class(g.Str("TMP_Text"), g.Str("TMPro"));
+    uint64_t other = g.Class(g.Str("TMP_Text"), g.Str("Other"));
+    printf("-- field\n");
+    Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == -1, "no offset before the runtime laid the class out");
+    g.Put({align, 0x2100000040ull, other, 0x188, 0}); // the same names in another namespace
+    g.Put({align, 0x2100000040ull, tmpText, 0x294, 0x04000123});
+    g.Put({align, 0x1234, 0x5678});                   // the name's address in unrelated data
+    Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == 0x294, "TMPro.TMP_Text.m_HorizontalAlignment lies at +0x294");
+    g.Put({align, 0x2100000040ull, tmpText, 0x2A0, 0});
+    Check(Field(g.View(), "TMPro", "TMP_Text", "m_HorizontalAlignment") == -1, "two records that disagree are no answer");
+  }
+  {
     // not a Unity game: no such names anywhere
     Image g;
     g.Str("drawText");
