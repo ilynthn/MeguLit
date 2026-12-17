@@ -18,6 +18,7 @@ const downloads = require('../services/novel/source/downloads.cjs');
 const TEXTS = {
   ja: ['ジョバンニは学校の帰りに活版所へ寄りました。', 'カムパネルラはその日も学校へ来ませんでした。'],
   zh: ['乔班尼放学后顺路去了印刷厂。', '那天康帕内拉也没有来上学。'],
+  'zh-Hant': ['喬班尼放學後順路去了印刷廠。', '那天康帕內拉也沒有來上學。'],
   en: ['On the way home from school, Giovanni stopped by the printing shop to work for an hour or so.',
     'That day as well, Campanella did not come to school, and the empty seat beside the window stayed empty until evening.'],
   ko: ['조반니는 학교에서 돌아오는 길에 인쇄소에 들렀습니다.', '캄파넬라는 그날도 학교에 오지 않았습니다.'],
@@ -40,7 +41,9 @@ function fixture(t) {
     await call('novel_import', { paths: [file] });
     const row = ctx.db.prepare('SELECT id, languages FROM novels').all().find(entry => !before.has(entry.id));
     assert.ok(row, lang + ' 导入成功');
-    assert.equal(row.languages, lang, '没写语言的 TXT 按正文认出 ' + lang);
+    /* 中文按正文的字形记成简体或繁体（editions.variantOf 把它们当两种语言） */
+    const expected = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }[lang] || lang;
+    assert.equal(row.languages, expected, '没写语言的 TXT 按正文认出 ' + expected);
     return row.id;
   }
   return { root, ctx, call, book, reopen() { ctx.db.close(); ctx.db = openStore(root); } };
@@ -55,7 +58,7 @@ test('英文和中文两版连成一组，逐句对上；同一组里换成中�
 
   await f.call('novel_language_link', { ids: [en, zh] });
   assert.deepEqual(editionIds(f, en).map(([lang]) => lang).sort(), ['en', 'zh']);
-  const enZh = await f.call('novel_bilingual', { id: en, index: 0, to: 'zh' });
+  const enZh = await f.call('novel_bilingual', { id: en, index: 0, to: 'zh-Hans' });
   assert.equal(enZh.available, true);
   assert.equal(enZh.target, zh);
   assert.deepEqual(Object.values(enZh.sentences), TEXTS.zh, '英文每句下面是对应的中文');
@@ -173,15 +176,75 @@ test('阅读器偏好：旧的 bilingual 照旧日中，选过的语言对记住
   const pair = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'novel-language-pair.js')).href);
   const old = pair.readerPairPrefs({ bilingual: true, size: 20, pairs: 'broken' });
   assert.deepEqual([old.bilingual, old.size, old.pairs, old.counterpartFirst], [true, 20, {}, false]);
-  assert.equal(pair.counterpartFor(old, 'ja', ['zh', 'en']), 'zh', '日文书照旧配中文');
-  assert.equal(pair.counterpartFor(old, 'en', ['zh', 'ja']), '', '其他语言不自动配，旧书读法不变');
-  const chosen = pair.choosePair(old, 'en', 'zh');
-  assert.equal(pair.counterpartFor(chosen, 'en', ['zh', 'ja']), 'zh');
-  assert.equal(pair.counterpartFor(pair.choosePair(chosen, 'ja', 'ko'), 'ja', ['zh', 'ko']), 'ko');
+  assert.equal(pair.counterpartFor(old, 'ja', ['zh-Hans', 'en']), 'zh-Hans', '日文书照旧配中文');
+  assert.equal(pair.counterpartFor(old, 'ja', ['zh-Hant', 'en']), 'zh-Hant', '只有繁体版时日文书配繁体');
+  assert.equal(pair.counterpartFor(old, 'en', ['zh-Hans', 'ja']), '', '其他语言不自动配，旧书读法不变');
+  const chosen = pair.choosePair(old, 'en', 'zh-Hans');
+  assert.equal(pair.counterpartFor(chosen, 'en', ['zh-Hans', 'ja']), 'zh-Hans');
+  assert.equal(pair.counterpartFor(pair.choosePair(chosen, 'ja', 'ko'), 'ja', ['zh-Hans', 'ko']), 'ko');
   assert.equal(pair.counterpartFor(chosen, 'en', ['ja']), '', '选过的语言不在书架上就不配');
-  assert.deepEqual(pair.readerPairPrefs({ pairs: { ja: 'ja', en: 'zh', xx: 'zh' } }).pairs, { en: 'zh' });
-  assert.deepEqual(pair.pairOptions('zh', ['ja', 'zh', 'en']).map(option => pair.pairName(option.main, option.counterpart, 'zh')),
-    ['中日', '中英', '日中', '日英', '英日', '英中']);
-  assert.deepEqual(pair.wantedLanguages({ primary: 'zh', second: 'ko', bilingual: true, have: ['ja'] }), ['zh', 'ko']);
-  assert.deepEqual(pair.wantedLanguages({ primary: 'zh', second: 'ko', bilingual: false }), ['zh']);
+  assert.deepEqual(pair.readerPairPrefs({ pairs: { ja: 'ja', en: 'zh-Hans', xx: 'zh-Hans', 'zh-Hans': 'zh-Hans' } }).pairs, { en: 'zh-Hans' });
+  /* 旧偏好里的 zh：作正文时简繁都照用，作对照时按书架上有的字形取 */
+  const legacy = pair.readerPairPrefs({ pairs: { zh: 'ja', en: 'zh', 'zh-Hant': 'en' } });
+  assert.deepEqual(legacy.pairs, { 'zh-Hans': 'ja', 'zh-Hant': 'en', en: 'zh' });
+  assert.equal(pair.counterpartFor(legacy, 'en', ['zh-Hant', 'ja']), 'zh-Hant');
+  assert.deepEqual(pair.pairOptions('zh-Hans', ['ja', 'zh-Hans', 'zh-Hant']).map(option => pair.pairName(option.main, option.counterpart, 'zh')),
+    ['简日', '简繁', '日简', '日繁', '繁日', '繁简']);
+  assert.deepEqual(['ja', 'en'].map(locale => pair.pairName('ja', 'zh-Hant', locale)), ['日繁', 'JA–TC']);
+  assert.deepEqual(['zh', 'ja', 'en'].map(locale => pair.languageName('zh-Hant', locale)), ['繁体中文', '繁体中国語', 'Traditional Chinese']);
+  assert.deepEqual(pair.wantedLanguages({ primary: 'zh-Hant', second: 'zh-Hans', bilingual: true, have: ['ja'] }), ['zh-Hant', 'zh-Hans']);
+  assert.deepEqual(pair.wantedLanguages({ primary: 'zh-Hans', second: 'ko', bilingual: false }), ['zh-Hans']);
+});
+
+test('简体和繁体中文是两种语言：没写语言的 TXT 按字形分开，能连成简繁一组逐句对照，同字形的两版不进同一组', async t => {
+  const f = fixture(t);
+  const [hans, hant, ja] = [await f.book('zh'), await f.book('zh-Hant'), await f.book('ja')];
+  await f.call('novel_language_link', { ids: [hans, hant, ja] });
+  assert.deepEqual(library.detail(f.ctx.db, f.root, hans).editions.map(edition => edition.variant).sort(), ['ja', 'zh-Hans', 'zh-Hant']);
+  const toHant = await f.call('novel_bilingual', { id: hans, index: 0, to: 'zh-Hant' });
+  assert.equal(toHant.target, hant);
+  assert.deepEqual(Object.values(toHant.sentences), TEXTS['zh-Hant'], '简体为正文、繁体为对照逐句对上');
+  assert.equal((await f.call('novel_bilingual', { id: ja, index: 0 })).target, hans, '日文书默认配简体');
+  const jaHant = await f.call('novel_bilingual', { id: ja, index: 0, to: 'zh-Hant' });
+  assert.deepEqual([jaHant.target, Object.values(jaHant.sentences)], [hant, TEXTS['zh-Hant']], '日繁');
+
+  const file = path.join(f.root, 'in', 'hans2.txt');
+  fs.writeFileSync(file, ['另一个译本：乔班尼放学后去了印刷厂。', '那天康帕内拉还是没来学校。'].join('\n\n'));
+  await f.call('novel_import', { paths: [file] });
+  const second = f.ctx.db.prepare('SELECT id FROM novels WHERE id NOT IN (?,?,?)').get(hans, hant, ja).id;
+  await assert.rejects(f.call('novel_language_link', { ids: [second, hant] }), /NOVEL_INVALID_PAIR/, '组里已经有简体版');
+});
+
+test('中文的几个版本在版本行上分得清：写简体或繁体，EPUB 里的译者和出版方也写上', async t => {
+  const { zip } = require('./helpers/engine-fixtures.cjs');
+  const { editionOptions } = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'novel-i18n.js')).href);
+  const editions = require('../services/novel/editions.cjs');
+  assert.deepEqual([{ languages: 'zh-TW', title: '罗生门' }, { languages: 'zh-CN', title: '羅生門' }, { languages: '繁體中文' },
+    { languages: 'zh', title: '羅生門' }, { languages: 'zh', title: '罗生门' }, { languages: 'chinese' }].map(editions.variantOf),
+  ['zh-Hant', 'zh-Hans', 'zh-Hant', 'zh-Hant', 'zh-Hans', 'zh-Hans'], '书目写了地区或字形的照写，没写的看书名的字');
+  assert.deepEqual(['芥川龙之介 著 / 鲁迅 译', '译者：楼适夷', '芥川龍之介 著；文潔若 譯', '宮沢賢治'].map(editions.translatorOf), ['鲁迅', '楼适夷', '文潔若', '']);
+
+  const f = fixture(t);
+  const ja = await f.book('ja');
+  const epub = (name, metadata, text) => {
+    const file = path.join(f.root, 'in', name + '.epub');
+    fs.writeFileSync(file, zip({
+      'META-INF/container.xml': '<container><rootfile full-path="book.opf"/></container>',
+      'book.opf': `<package><metadata><dc:title>银河铁道之夜</dc:title>${metadata}</metadata><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>`,
+      'p.xhtml': '<html><body>' + text.map(line => `<p>${line}</p>`).join('') + '</body></html>' }));
+    return file;
+  };
+  /* EPUB 2 用 opf:role，EPUB 3 用 refines 指到 creator */
+  await f.call('novel_import', { paths: [
+    epub('tw', '<dc:language>zh-TW</dc:language><dc:creator>宮澤賢治</dc:creator><dc:creator opf:role="trl">林嘉</dc:creator><dc:publisher>台灣出版社</dc:publisher>', TEXTS['zh-Hant']),
+    epub('cn', '<dc:language>zh</dc:language><dc:creator id="a">宫泽贤治</dc:creator><dc:creator id="t">周龙梅</dc:creator><meta refines="#t" property="role" scheme="marc:relators">trl</meta><dc:publisher>大陆出版社</dc:publisher>', TEXTS.zh)] });
+  const rows = f.ctx.db.prepare('SELECT id, author, languages FROM novels WHERE id != ?').all(ja);
+  const tw = rows.find(row => row.languages === 'zh-tw'), cn = rows.find(row => row.languages === 'zh-Hans');
+  assert.deepEqual([tw?.author, cn?.author], ['宮澤賢治', '宫泽贤治'], '作者取不是译者的那个 creator');
+  await f.call('novel_language_link', { ids: [ja, tw.id, cn.id] });
+  const list = library.detail(f.ctx.db, f.root, ja).editions;
+  const html = editionOptions(list, ja, 'zh', value => String(value));
+  assert.match(html, /简体中文 · 周龙梅 译 · 大陆出版社 · EPUB/);
+  assert.match(html, /繁体中文 · 林嘉 译 · 台灣出版社 · EPUB/);
+  assert.match(editionOptions(list, ja, 'en', value => String(value)), /Traditional Chinese · tr\. 林嘉 · 台灣出版社/);
 });

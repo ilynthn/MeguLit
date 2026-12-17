@@ -269,7 +269,14 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
   const aliases = [...opf.matchAll(/<meta\b[^>]*\bproperty\s*=\s*["'](?:dcterms:alternative|schema:alternateName)["'][^>]*>([\s\S]*?)<\/meta>/gi)]
     .map(([, value]) => stripTags(value)).filter(Boolean).slice(0, 8);
   const sourceIsbn = fields('source').map(value => isbnOf(stripTags(value))).find(Boolean) || '';
-  const author = stripTags(fields('creator')[0]);
+  /* 译者：EPUB 2 写 opf:role="trl"，EPUB 3 用 <meta refines="#id" property="role">trl</meta> 指到 creator / contributor。
+     作者取第一个不是译者的 creator，中文版的版本行靠译者和出版方分开（editions.cjs 的 editionSummary） */
+  const translatorIds = new Set([...metadata.matchAll(/<meta\b([^>]*)>\s*trl\s*<\/meta>/gi)]
+    .filter(([, attrs]) => /\bproperty\s*=\s*["']role["']/i.test(attrs)).map(([tag]) => attr(tag, 'refines').replace(/^#/, '')).filter(Boolean));
+  const translating = attrs => /\brole\s*=\s*["']trl["']/i.test(attrs) || translatorIds.has(attr('<x' + attrs + '>', 'id'));
+  const author = stripTags(fields('creator', attrs => !translating(attrs))[0] || fields('creator')[0]);
+  const translator = [...fields('creator', translating), ...fields('contributor', translating)].map(stripTags).find(Boolean) || '';
+  const publisher = stripTags(fields('publisher')[0]);
   const language = stripTags(fields('language')[0]);
   const introRaw = fields('description')[0] || '';
 
@@ -351,6 +358,8 @@ async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
     sourceIsbn,
     series: seriesInfo(opf),
     author,
+    translator,
+    publisher,
     language,
     /* dc:description 里常是转义过的 HTML（&lt;p&gt;…），先解码再剥标签 */
     intro: htmlToParagraphs(decodeEntities(introRaw)).join('\n').slice(0, 1200),

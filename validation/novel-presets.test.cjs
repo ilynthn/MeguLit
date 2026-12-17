@@ -85,7 +85,7 @@ test('首次同意前不联网，目录不暴露下载地址，日文导入后�
   assert.deepEqual(Object.keys(found.items[0].task), ['kind', 'id']);
   const result = await f.download(found.items[0]);
   assert.equal(result.readPair, ja.id);
-  assert.deepEqual(f.detail(ja.id).editions.map(row => row.languages), ['ja', 'zh']);
+  assert.deepEqual(f.detail(ja.id).editions.map(row => row.languages), ['ja', 'zh-Hans'], '中文版按正文记成简体');
   assert.match(library.chapter(f.ctx.db, f.ctx.root, result.bookId, 0).paragraphs.join(''), /屋檐/);
   assert.equal((await f.find(ja.id)).skip, true);
   library.setEditionPair(f.ctx.db, ja.id, null);
@@ -107,7 +107,7 @@ test('中文机译先入库时按作品号找回日文，打开日文一侧', as
   const [work] = (await f.browse('novelia-zh')).items;
   assert.equal(work.machine, true);
   const zh = await f.download(work);
-  assert.equal(f.detail(zh.bookId).book.languages, 'zh');
+  assert.equal(f.detail(zh.bookId).book.languages, 'zh-Hans');
   const found = await f.find(zh.bookId);
   assert.deepEqual(found.items.map(row => row.title), ['星の夜']);
   assert.ok(f.requests.some(url => url.includes('ncode=n1234ab')));

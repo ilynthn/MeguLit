@@ -7,7 +7,7 @@ import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } fr
 import { lookupHost, sentenceAt } from './lookup-host.js';
 import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { bookRef, openBookArchive } from './book-archive.js';
-import { readerPairPrefs, counterpartFor, pairOptions, pairName, choosePair, editionLanguage } from './novel-language-pair.js';
+import { readerPairPrefs, counterpartFor, pairOptions, pairName, choosePair, editionLanguage, languageFamily, chineseScript, scriptConverter } from './novel-language-pair.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
    分页的核心是「一个字符偏移 = 一个稳定的阅读位置」：段落带 data-off，排版后一次性测出每段所在栏，
@@ -186,7 +186,7 @@ export async function openReader(host, ctx) {
       <div class="nr-selection-layer" aria-hidden="true"></div>
       <div class="nr-reader-ui">
         <aside class="nr-panel" data-nr-panel hidden></aside>
-        ${readerMenu(labels, w, esc, undefined, lookupTools(locale, esc) + '<div class="nr-menu-pairs" data-nr-pairs hidden></div>')}
+        ${readerMenu(labels, w, esc, undefined, lookupTools(locale, esc) + '<div class="nr-menu-pairs" data-nr-pairs hidden></div><div class="nr-menu-script" data-nr-script-box hidden></div>')}
         <div class="nr-source-notice" data-nr-source-notice role="status" hidden></div>
       </div>
     </div>`;
@@ -934,6 +934,8 @@ export async function openReader(host, ctx) {
     const entry = fetchChapter(index);
     entry.promise ??= entry.source.then(async data => {
       if (!alive || exiting) return null;
+      await loadScript();
+      if (converts(mainLanguage())) data = { ...data, title: shown(data.title || '', mainLanguage()), paragraphs: data.paragraphs.map(text => shown(text, mainLanguage())) };
       const plainText = isChineseBook() || isUnlabelledChineseChapter(data);
       const { annotations } = data;
       const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null,
@@ -1333,7 +1335,7 @@ export async function openReader(host, ctx) {
 
   /* 正文和对照的语言：正文是打开的这一版，对照从同组能逐句对照的其他语言里取（novel-language-pair.js） */
   function mainLanguage() {
-    return editionLanguage(detail?.editions?.find(edition => edition.id === id)) || (isJapaneseBook() ? 'ja' : isChineseBook() ? 'zh' : '');
+    return editionLanguage(detail?.editions?.find(edition => edition.id === id)) || editionLanguage(detail?.book) || editionLanguage({ languages: bookLang });
   }
   function localLanguages() {
     return [...new Set((detail?.editions || []).filter(edition => edition.id !== id && ['epub', 'txt'].includes(edition.format))
@@ -1355,6 +1357,7 @@ export async function openReader(host, ctx) {
 
   /* 阅读菜单里的语言对：组里有两种以上语言才出现。换正文语言就换成那一版重新打开，只换对照或前后就地重排 */
   function paintPairs() {
+    paintScript();
     const box = menu.querySelector('[data-nr-pairs]');
     const main = mainLanguage();
     const languages = [main, ...localLanguages()].filter(Boolean);
@@ -1364,6 +1367,18 @@ export async function openReader(host, ctx) {
     box.innerHTML = `<div class="nr-menu-pair-list" role="group" aria-label="${esc(labels.pairs)}">${pairOptions(main, languages).map(option =>
       `<button type="button" class="nr-menu-tool" data-nr-pair="${option.main}:${option.counterpart}" aria-pressed="${option.main === main && option.counterpart === current}">${esc(pairName(option.main, option.counterpart, locale))}</button>`).join('')}</div>
       <button type="button" class="nr-menu-row" data-nr-pair-order aria-pressed="${prefs.counterpartFirst}"><span>${esc(prefs.counterpartFirst ? labels.counterpartFirst : labels.counterpartAfter)}</span></button>`;
+  }
+
+  /* 换字形的两个按钮：当前显示的字形按下；没换过时按原书的字形 */
+  function paintScript() {
+    const box = menu.querySelector('[data-nr-script-box]');
+    /* 打开阅读器时菜单先画一次，那时书的信息还没到 */
+    box.hidden = !detail || !scriptSwitchable();
+    if (box.hidden) return;
+    const chinese = [mainLanguage(), bilingualEnabled() ? counterpartLanguage() : ''].find(lang => languageFamily(lang) === 'zh');
+    const current = scriptConvert ? prefs.script : chineseScript(chinese) || 'Hans';
+    box.innerHTML = `<div class="nr-menu-script-list" role="group" aria-label="${esc(labels.script)}">${['Hans', 'Hant'].map(value =>
+      `<button type="button" class="nr-menu-tool" data-nr-script="${value}" aria-pressed="${value === current}">${esc(labels[value === 'Hans' ? 'scriptHans' : 'scriptHant'])}</button>`).join('')}</div>`;
   }
 
   async function choosePairOption(main, counterpart) {
@@ -1415,6 +1430,21 @@ export async function openReader(host, ctx) {
   const machineTarget = () => /^(?:zh|chi|zho|cmn)/i.test(bookLang) || (locale === 'en' && !/^(?:en|eng)/i.test(bookLang)) ? 'en' : 'zh';
   const machineKey = (mode, source, key) => [mode, source.idx, key, machineTarget()].join(':');
 
+  /* 中文字形：只换字形、不换译本（「换版本」是上面的语言对，会换成另一版打开）。
+     prefs.script 为 Hans / Hant 时，正文或对照里的中文按它显示，包括机翻的中文；简繁对照两边各是各的，不给换 */
+  let scriptConvert = null;
+  function scriptSwitchable() {
+    const main = languageFamily(mainLanguage()) === 'zh';
+    const counterpart = bilingualEnabled() && (localMode() ? languageFamily(counterpartLanguage()) === 'zh' : machineTarget() === 'zh');
+    return main !== counterpart;
+  }
+  async function loadScript() {
+    scriptConvert = scriptSwitchable() ? await scriptConverter(prefs.script) : null;
+  }
+  const converts = lang => Boolean(scriptConvert) && languageFamily(lang) === 'zh' && chineseScript(lang) !== prefs.script;
+  const shown = (text, lang) => converts(lang) ? scriptConvert(text) : text;
+  const shownLang = lang => scriptConvert && languageFamily(lang) === 'zh' ? 'zh-' + prefs.script : lang;
+
   function loadLocal(prepared) {
     prepared.local ??= api('novel_bilingual', { id, index: prepared.data.idx, to: counterpartLanguage() })
       .then(result => applyLocal(prepared, result))
@@ -1431,7 +1461,7 @@ export async function openReader(host, ctx) {
       if (!alive || exiting) return;
       const [index, start] = key.split(':').map(Number);
       if (!groups.has(index)) groups.set(index, []);
-      groups.get(index).push({ start, key, text: result.sentences[key] || '', joined: result.joined?.[key], corrected: corrected.has(key) });
+      groups.get(index).push({ start, key, text: shown(result.sentences[key] || '', counterpartLanguage()), joined: result.joined?.[key], corrected: corrected.has(key) });
       if (performance.now() - started > 6) {
         await yieldReaderWork();
         started = performance.now();
@@ -1503,7 +1533,7 @@ export async function openReader(host, ctx) {
     const node = translationNodes.get(index);
     if (!node) return false;
     resetHover();
-    node.lang = counterpartLanguage() || 'zh';
+    node.lang = shownLang(counterpartLanguage() || 'zh');
     node.hidden = false;
     node.replaceChildren();
     for (const part of parts.values()) {
@@ -1624,6 +1654,8 @@ export async function openReader(host, ctx) {
   function paintTranslation(index, text, lang, hidden) {
     const node = translationNodes.get(index);
     if (!node) return false;
+    text = shown(text, lang);
+    lang = shownLang(lang);
     const replace = node.childElementCount > 0 || node.textContent !== text;
     const changed = replace || node.hidden !== hidden || node.lang !== lang;
     if (changed) resetHover();
@@ -2452,6 +2484,15 @@ export async function openReader(host, ctx) {
       event.stopPropagation();
       const [main, counterpart] = pair.split(':');
       void choosePairOption(main, counterpart);
+      return;
+    }
+    const script = event.target.closest('[data-nr-script]')?.dataset.nrScript;
+    if (script) {
+      event.stopPropagation();
+      prefs.script = script;
+      savePrefs(prefs);
+      closeMenu();
+      void relayoutPair();
       return;
     }
     if (!event.target.closest('[data-nr-pair-order]')) return;
