@@ -22,7 +22,7 @@ export default {
   names: { zh: '原创', en: 'Original', ja: 'オリジナル' },
   blurbs: {
     zh: '游戏和书架分开，保留原来的多轨道、无限墙和简单网格',
-    en: 'Games and books kept apart, with the tracks, infinite wall and grid you had before.',
+    en: 'Games kept apart from the shelf, with the tracks, infinite wall and grid you had before.',
     ja: 'ゲームと本棚を分け、マルチトラック・無限ウォール・一覧をそのまま使います'
   },
   merged: false,
