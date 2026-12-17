@@ -380,11 +380,13 @@ export function createManageView(env) {
         : `<button type="button" class="lm-group-tool" data-open-folder="${esc(folder.id)}" aria-label="${esc(w.openFolder(folder.name))}" title="${esc(w.openFolder(folder.name))}"${opened?.id === folder.id ? ' aria-pressed="true"' : ''}>${svg(ICON.grid, 14)}</button><button type="button" class="lm-group-tool" data-folder-menu="${esc(folder.id)}" aria-haspopup="menu" aria-label="${esc(w.folderMenu(folder.name))}" title="${esc(w.folderMenu(folder.name))}">${svg(ICON.more, 14)}</button>`;
       return group((folder.local ? 'dyn:' : 'col:') + folder.id, folder.name, list, tools, folder);
     }).join('');
-    /* 「状态」一组：在玩 / 玩完 / 没玩各几部，点一行就按它筛（和筛选浮层的「标记状态」是同一个条件）；没设状态的不列 */
+    /* 「状态」一组：在玩 / 玩完 / 没玩 / 没设状态各几部，点一行就按它筛（和筛选浮层的「标记状态」是同一个条件）。
+       状态只在用户手动标记时才有，大多数作品没设：不列「没设状态」时三行全是 0、像坏了，所以它也占一行（有作品时才列），组头写全部作品数 */
     const statusPicked = filterSnapshot().libraryStatus, statusType = scoped.every(one => one.isBook) ? 'book' : scoped.some(one => one.isBook) ? 'mixed' : 'game';
-    const statusRows = STATUS_KEYS.map(key => { const n = scoped.filter(one => one.libraryStatus === key).length, on = statusPicked.includes(key);
+    const statusCount = key => key === 'unmarked' ? scoped.filter(one => !STATUS_KEYS.includes(one.libraryStatus)).length : scoped.filter(one => one.libraryStatus === key).length;
+    const statusRows = [...STATUS_KEYS, 'unmarked'].filter(key => key !== 'unmarked' || statusCount(key)).map(key => { const n = statusCount(key), on = statusPicked.includes(key);
       return `<li><button type="button" class="lm-side-row${n ? '' : ' is-zero'}" data-filter-facet="libraryStatus" data-filter-key="${key}" aria-pressed="${on}"><i class="lm-status-dot" data-status="${key}" aria-hidden="true"></i><span class="lm-name">${esc(libraryStatusName(key, locale, statusType))}</span><small>${n}</small></button></li>`; }).join('');
-    const statusGroup = groupHTML('status', w.statusGroup, scoped.filter(one => STATUS_KEYS.includes(one.libraryStatus)).length, statusRows);
+    const statusGroup = groupHTML('status', w.statusGroup, scoped.length, statusRows);
     /* 还没有收藏夹：给一行「新建收藏夹」，有了以后每个收藏夹自己一组（像 Steam 的收藏夹） */
     const folderStart = folders.length || editing ? '' : groupHTML('folders', w.folders, 0, `<li><button type="button" class="lm-side-row" data-new-folder>${svg(ICON.folder, 16)}<span class="lm-name">${esc(w.newFolder)}</span>${svg(ICON.plus, 16)}</button></li>`);
     const types = filterSnapshot().kind;
@@ -442,6 +444,7 @@ export function createManageView(env) {
     const adaptOf = game => embedStatus(game, locale);
     /* 2026-12-17 进度（Steam 成就 > 结局 > CG，services/game-progress.cjs 的 rank）：封面底边一条细线，取排在最前、有总数且有完成的那个来源，悬停说几分之几 */
     const progressMark = game => { const line = progressLine(game.progress); return line ? `<span class="lm-progress" title="${esc(progressTitle(line, locale) + ' ' + progressShort(line))}"><i style="width:${Math.round(line.done / line.total * 100)}%"></i></span>` : ''; };
+    const ADAPT_RANK = ['verified', 'supported', 'readonly', 'pending', 'unknown', 'unsupported'];
     const tone = kind => kind === 'verified' || kind === 'supported' ? 'ok' : kind === 'unsupported' ? 'no' : 'wait';
     const stackCard = entry => {
       const lead = entry.games.find(one => one.cover) || entry.games[0], size = w.volumes(entry.games.length);
@@ -474,10 +477,13 @@ export function createManageView(env) {
         return `<button type="button" class="lm-row is-book" ${opener(book)} draggable="true" data-drag="${esc(itemKey(book))}"><span class="lm-thumb">${picture(book)}</span><span class="lm-row-title"><b>${esc(book.title)}</b><small>${esc(book.author)}</small></span>`
           + `<span class="lm-col lm-col-adapt"><i class="lm-dot is-book"></i>${esc(kindName(book.kind))} · ${esc(bookState(book))}</span><span class="lm-col lm-num">${book.lastPlayedAt ? esc(env.relativeTime(book.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">—</span><span class="lm-col lm-num">—</span><span class="lm-col lm-num">—</span></button>`;
       }
-      const isSeries = entry.type === 'series', game = isSeries ? (entry.games.find(one => one.cover) || entry.games[0]) : entry.game, adapt = isSeries ? null : adaptOf(game);
+      const isSeries = entry.type === 'series', game = isSeries ? (entry.games.find(one => one.cover) || entry.games[0]) : entry.game;
+      /* 合集行的适配列写成员里最好的那个（有一部能内嵌就写它），全都没文件才写「文件不在」；原来合集这一列是空的 */
+      const best = isSeries ? (entry.games.filter(one => one.available).length ? entry.games.filter(one => one.available) : entry.games).map(adaptOf).sort((x, y) => ADAPT_RANK.indexOf(x.kind) - ADAPT_RANK.indexOf(y.kind))[0] : null;
+      const adapt = isSeries ? best : adaptOf(game), present = isSeries ? entry.games.some(one => one.available) : game.available;
       const open = isSeries ? `data-open-series="${esc(entry.series.id)}"` : `data-open-game="${esc(game.id)}"`;
       return `<button type="button" class="lm-row${!isSeries && !game.available ? ' is-missing' : ''}" ${open}${isSeries ? '' : ` draggable="true" data-drag="${esc(itemKey(game))}"`}><span class="lm-thumb">${picture(game)}</span><span class="lm-row-title"><b>${esc(entry.title)}</b><small>${esc(isSeries ? (entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length)) : game.versions?.length > 1 ? w.versionBadge(game.versions.length) : (game.engine || ''))}</small></span>`
-        + `<span class="lm-col lm-col-adapt">${adapt ? `<i class="lm-dot is-${tone(adapt.kind)}"></i>${esc(game.available ? adapt.label : w.missing)}` : ''}</span><span class="lm-col lm-num">${entry.lastPlayedAt ? esc(env.relativeTime(entry.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">${esc(env.duration(entry.readingSeconds))}</span><span class="lm-col lm-num">${esc(env.number(entry.characters || 0))}</span><span class="lm-col lm-num">${esc(env.number(entry.learnedWords || 0))}</span></button>`;
+        + `<span class="lm-col lm-col-adapt">${adapt ? `<i class="lm-dot is-${tone(adapt.kind)}"></i>${esc(present ? adapt.label : w.missing)}` : ''}</span><span class="lm-col lm-num">${entry.lastPlayedAt ? esc(env.relativeTime(entry.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">${esc(env.duration(entry.readingSeconds))}</span><span class="lm-col lm-num">${esc(env.number(entry.characters || 0))}</span><span class="lm-col lm-num">${esc(env.number(entry.learnedWords || 0))}</span></button>`;
     };
     const head = `<div class="lm-row lm-row-labels" aria-hidden="true"><span></span><span class="lm-row-title">${esc(w.title)}</span><span class="lm-col lm-col-adapt">${esc(w.adapt)}</span><span class="lm-col lm-num">${esc(w.last)}</span><span class="lm-col lm-num">${esc(w.read)}</span><span class="lm-col lm-num">${esc(w.chars)}</span><span class="lm-col lm-num">${esc(w.words)}</span></div>`;
     const groupLabel = entry => entry.kind ? kindName(entry.kind) : entry.label != null ? (entry.label || w.groups.noEngine) : entry.key === 'all' ? '' : entry.key === 'loose' ? w.groups.loose : playGroupName(entry.key, locale, w.groups);
