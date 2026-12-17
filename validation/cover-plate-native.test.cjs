@@ -24,16 +24,16 @@ function build(t){
  const compiled=spawnSync(path.join(fw,'csc.exe'),['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:CoverPlateReplay','/out:'+exe,
   ...refs.map(f=>'/reference:'+f),...files.map(f=>path.join(root,f)),path.join(__dirname,'helpers','CoverPlateReplay.cs')],{encoding:'utf8',windowsHide:true,timeout:240000,maxBuffer:4*1024*1024});
  assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
- return {exe,opts:{encoding:'utf8',windowsHide:true,timeout:120000,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work,MEGULIT_NO_HOTKEYS:'1'}}};
+ return {exe,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work,MEGULIT_NO_HOTKEYS:'1'}};
 }
 
 test('cover mode: the empty box\'s picture comes back with its scene, and partial masking does not starve its read',{skip:process.platform!=='win32',timeout:300000},t=>{
- const {exe,opts}=build(t);
- const plates=spawnSync(exe,['--plates'],opts);
+ const {exe,env}=build(t);
+ const plates=spawnSync(exe,['--plates'],{encoding:'utf8',windowsHide:true,timeout:120000,env});
  const line=(out,tag)=>out.split(/\r?\n/).find(l=>l.startsWith(tag+' '))||out;
  t.diagnostic(line(plates.stdout,'PLATES'));
  assert.equal(plates.status,0,'the first scene\'s picture is sent again after a scene without one: '+line(plates.stdout,'PLATES')+plates.stderr);
- const capture=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,'--capture'],opts);
+ const capture=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,'--capture'],{encoding:'utf8',windowsHide:true,timeout:120000,env});
  t.diagnostic(line(capture.stdout,'CAPTURE'));
  assert.equal(capture.status,0,'its own frame on a page the mask already read, and a spent page is not retried for ever: '+line(capture.stdout,'CAPTURE')+capture.stderr);
 });
