@@ -796,6 +796,7 @@ const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
+ heroArt:id=>api('detail_banner',{id,format:'cg'}),
  kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,standalone:()=>readShelfLayout().standalone,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),

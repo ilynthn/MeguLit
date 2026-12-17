@@ -15,9 +15,9 @@ export const itemKey = item => item.isBook ? item.id : 'game:' + item.id;
 /* 存储值与具体作品类型无关，混选时用游戏和书都适用的措辞。 */
 export const STATUS_KEYS = ['unplayed', 'playing', 'finished'];
 const statusWords = {
-  zh: { game: ['没玩', '在玩', '玩完'], book: ['没读', '在读', '读完'], mixed: ['未开始', '进行中', '已完成'], unmarked: '未标记' },
-  en: { game: ['Not played', 'Playing', 'Finished'], book: ['Unread', 'Reading', 'Finished'], mixed: ['Not started', 'In progress', 'Finished'], unmarked: 'Not marked' },
-  ja: { game: ['未プレイ', 'プレイ中', 'クリア済み'], book: ['未読', '読書中', '読了'], mixed: ['未開始', '進行中', '完了'], unmarked: '未設定' }
+  zh: { game: ['没玩', '在玩', '玩完'], book: ['没读', '在读', '读完'], mixed: ['未开始', '进行中', '已完成'], unmarked: '没设状态' },
+  en: { game: ['Not played', 'Playing', 'Finished'], book: ['Unread', 'Reading', 'Finished'], mixed: ['Not started', 'In progress', 'Finished'], unmarked: 'No status' },
+  ja: { game: ['未プレイ', 'プレイ中', 'クリア済み'], book: ['未読', '読書中', '読了'], mixed: ['未開始', '進行中', '完了'], unmarked: 'ステータスなし' }
 };
 export function libraryStatusName(status, locale, type = 'mixed') {
   const words = statusWords[locale] || statusWords.zh;

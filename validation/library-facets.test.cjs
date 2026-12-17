@@ -146,7 +146,7 @@ test('作品库筛选：四种作品各维度的值和计数，类型决定可�
     assert.equal(facets[0].key, 'kind');
     assert.deepEqual(Object.fromEntries(facets[0].options.map(o => [o.key, o.count])), { gal: 1, otome: 1, comic: 1, novel: 2 });
     assert.deepEqual(facets.slice(1).map(f => f.key).sort(), Object.keys(expected).sort(), kind);
-    assert.deepEqual(facets.find(f => f.key === 'libraryStatus').options.map(o => o.key), ['unmarked', 'unplayed', 'playing', 'finished']);
+    assert.deepEqual(facets.find(f => f.key === 'libraryStatus').options.map(o => o.key), ['unplayed', 'playing', 'finished', 'unmarked']);
     for (const [facet, value] of Object.entries(expected)) {
       const option = facets.find(f => f.key === facet).options.find(o => o.key === value);
       assert.ok(option?.name, kind + ' ' + facet + ' ' + value);
@@ -293,7 +293,7 @@ test('作品库筛选：每个选项的实时计数与同一组条件下逐部�
     { kind: ['comic'], installed: ['yes'] }, { kind: ['novel'], format: ['pdf'], language: ['ja'] }]) {
     const { total, facets } = libraryFilterOptions(items, state, { labels, now: NOW });
     assert.equal(total, count(state));
-    if (!state.kind) assert.equal(facets.find(f => f.key === 'libraryStatus').options[1].name, '未开始');
+    if (!state.kind) assert.equal(facets.find(f => f.key === 'libraryStatus').options[0].name, '未开始');
     for (const facet of facets) for (const option of facet.options) {
       const keys = facet.mode === 'all' ? [...(state[facet.key] || []), option.key] : [option.key];
       assert.equal(option.count, count({ ...state, [facet.key]: keys }), facet.key + ' ' + option.key);

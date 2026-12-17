@@ -61,11 +61,10 @@
 .ag-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 0 4px; overflow: hidden; white-space: nowrap; }
 .ag-site { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 600; letter-spacing: .02em; }
 .ag-count { flex: none; font-size: 12px; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
-.ag-tags { display: inline-flex; gap: 4px; min-width: 0; margin-inline-start: auto; overflow: hidden; }
-.ag-tag { display: inline-block; flex: none; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--mgc-ink-3);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-ink) 12%, transparent); }
-.ag-tag[data-tone=good] { color: color-mix(in srgb, var(--mgc-green) 85%, var(--mgc-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-green) 30%, transparent); }
-.ag-tag[data-tone=warn] { color: color-mix(in srgb, var(--mgc-gold) 85%, var(--mgc-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-gold) 30%, transparent); }
+.ag-tags { display: inline-flex; align-items: baseline; min-width: 0; margin-inline-start: auto; overflow: hidden; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.ag-tag { flex: none; color: var(--mgc-ink-3); }
+.ag-tag[data-tone=warn] { color: color-mix(in srgb, var(--mgc-gold) 85%, var(--mgc-ink)); }
+.ag-tag-sep { flex: none; color: color-mix(in srgb, var(--mgc-ink-3) 70%, transparent); }
 .ag-body { min-height: 0; overflow: hidden; }
 .ag-group[data-expanded] .ag-body { overflow: auto; overscroll-behavior: contain; }
 .ag-items { list-style: none; display: grid; gap: 0; margin: 0; padding: 0; }

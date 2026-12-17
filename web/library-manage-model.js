@@ -4,7 +4,7 @@
    2026-12-14 (owner: 我们现在的这个gal管理界面实在是太丑了 根本不好用 我觉得是时候默认用steam的形式来管理游戏了):
    左侧常驻侧栏 + 右侧最近货架和统一尺寸的封面网格成为默认视图。 */
 import { gameFacets } from './library-filters.js';
-import { KINDS } from './library-items.js';
+import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
 
 export const LIBRARY_WALL_KEY = 'megulit-library-wall';
 export const LIBRARY_VIEW_KEY = 'megulit-library-view';
@@ -128,10 +128,17 @@ export function gridEntries(games, collections, mode = 'name', locale = 'zh', me
   return entries.sort(compareBy(mode, locale));
 }
 
-/* 主区分组：none 不分组；play 按最近游玩（同侧栏）；engine 按引擎（没有引擎的放最后）；series 按合集，每个合集一节，不在合集里的放最后。
+/* 主区分组：none 不分组；status 按标记的状态，没设状态的放最后；play 按最近游玩（同侧栏）；engine 按引擎（没有引擎的放最后）；series 按合集，每个合集一节，不在合集里的放最后。
    series 分组时合集按成员展开（每部单独一张卡），别的分组里合集仍是一张卡。 */
-export const GROUPINGS = ['none', 'play', 'kind', 'engine', 'series'];
+export const GROUPINGS = ['none', 'status', 'play', 'kind', 'engine', 'series'];
 export function groupEntries(entries, grouping, { now = Date.now() / 1000, locale = 'zh', collections = null, games = [] } = {}) {
+  if (grouping === 'status') {
+    const at = new Map(), statusOf = entry => (entry.games || [entry.game]).find(game => STATUS_KEYS.includes(game?.libraryStatus))?.libraryStatus || 'unmarked';
+    for (const entry of entries) { const key = statusOf(entry); if (!at.has(key)) at.set(key, []); at.get(key).push(entry); }
+    /* 名字跟着这一组是游戏还是书：全是游戏写「在玩」，全是书写「在读」，混着写「进行中」 */
+    const types = new Set(entries.map(entry => entry.type === 'book' ? 'book' : 'game')), type = types.size === 1 ? [...types][0] : 'mixed';
+    return [...STATUS_KEYS, 'unmarked'].filter(key => at.has(key)).map(key => ({ key: 'status:' + key, label: libraryStatusName(key, locale, type), entries: at.get(key) }));
+  }
   if (grouping === 'play') {
     const at = new Map();
     for (const entry of entries) { const key = playGroup(entry.lastPlayedAt, now); if (!at.has(key)) at.set(key, []); at.get(key).push(entry); }

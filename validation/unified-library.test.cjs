@@ -139,7 +139,7 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   assert.equal(await edge.evaluate(`${grid}.length`), 4, '全部会取消类型限制');
   await click('.lm-scope');
   await pick('select[data-pref="grouping"]', 'kind');
-  await until("[...document.querySelectorAll('#library-results .lm-side .lm-group-head span')].map(n=>n.textContent).join('/')==='Galgame/小说/漫画'", '左栏跟着按类型分组');
+  await until("[...document.querySelectorAll('#library-results .lm-side .lm-group:not([data-group=status],[data-group=folders]) .lm-group-head span')].map(n=>n.textContent).join('/')==='Galgame/小说/漫画'", '左栏跟着按类型分组');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-section-head span')].map(n=>n.textContent).join('/')"), 'Galgame/小说/漫画');
 
   const type = word => edge.evaluate(`(()=>{const input=document.querySelector('#game-search');input.value=${JSON.stringify(word)};input.dispatchEvent(new Event('input'));return 1;})()`);

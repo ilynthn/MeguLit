@@ -99,7 +99,8 @@ test('作品库：左栏 Shift 连选跳过折叠组，折叠后不可见的条�
   await toggle();
   assert.equal(await edge.evaluate(count), '已选 2 项', '折叠后立即更新操作栏');
   await edge.evaluate("document.querySelector('[data-picked-hide]').click();1");
-  await until("!document.querySelector('.lm-picked-bar')", '隐藏完成');
+  /* 隐藏是一部一部发给服务的，选择先清空，操作栏消失时请求不一定发完；等「已隐藏」提示（全部发完、库重新取过才出）再看 */
+  await until("document.querySelector('#toast.visible')?.textContent.startsWith('已隐藏')", '隐藏完成');
   assert.deepEqual(hidden.sort(), ['game-a', 'game-c'], '没有隐藏折叠组里的游戏');
 });
 
@@ -246,4 +247,21 @@ test('作品库：右键分别标记游戏和书，批量失败不丢选择，�
   await edge.evaluate(`${calm}window.__megulitTest.navigate('library');1`);
   await until(ready, '重新载入作品库');
   assert.equal(await edge.evaluate(`(()=>{${calm}${ctrl(game)}${ctrl(book)}${right(game)}${pick('status')}return ${checked};})()`), 'unplayed');
+});
+
+/* 底栏「更多」开着时书架才回来：库整块重画。菜单要按新按钮重开，不能在用户眼前消失（并发跑测试时库主题那条偶发失败的根因） */
+test('作品库：底栏「更多」开着时书架才回来，重画后菜单还开着', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const gate = Promise.withResolvers();
+  const { edge, until } = await openLibrary(t, { shelfGate: gate.promise });
+  let items;
+  try {
+    await until(`${grid}==='game-a,game-b,game-c'`, '书架还没回来');
+    await edge.evaluate("document.querySelector('.lm-statusbar [data-more]').click();1");
+    await until(`${menuItems}.includes('库主题')`, '「更多」打开');
+    items = await edge.evaluate(menuItems);
+    await edge.evaluate("document.querySelector('.lm-menu').dataset.before='1';1");
+  } finally { gate.resolve(); }
+  await until(`${grid}==='game-a,game-b,game-c,novel-solo'`, '书架回来，库重画');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.lm-menu').length+':'+!!document.querySelector('.lm-menu[data-before]')"), '1:false', '重画后菜单是跟着新按钮重开的那一个');
+  assert.equal(await edge.evaluate(menuItems), items, '重画以后「更多」还开着，项目不变');
 });

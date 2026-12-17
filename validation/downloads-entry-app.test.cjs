@@ -44,7 +44,9 @@ test('no download icon in the title bar; the bottom pill shows a running downloa
   await edge.evaluate("window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.lm-statusbar [data-downloads]')", '作品库底栏');
   assert.equal(await edge.evaluate(shown), false, '作品库里底栏就是入口，胶囊让开');
-  assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lm-statusbar [data-downloads]'),'::after').content"), '"30% · 1 MB/s · 等 1 项"');
+  /* 下载时底栏的「管理下载」换成正在下的那部和进度、速度 */
+  assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lm-statusbar [data-downloads]'),'::after').content"), '"Summer Pockets · 30% · 1 MB/s · 等 1 项"');
+  assert.equal(await edge.evaluate("getComputedStyle(document.querySelector('.lm-statusbar [data-downloads] > span')).display"), 'none', '下载时不再写「管理下载」');
   await edge.evaluate("document.querySelector('.lm-statusbar [data-downloads]').click();1");
   await until("!!document.querySelector('dialog.dl-panel[open] .dl-task[data-id=\"run\"]')", '管理下载打开下载面板');
   /* 2026-12-16 (owner: 好丑呀): a page under the top bar, not a box on the page; the running game on top, the queue under it */
