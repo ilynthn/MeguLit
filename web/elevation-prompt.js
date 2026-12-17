@@ -10,6 +10,12 @@ export const elevationWords={
   steam:'Steam の設定を変える',steps:['タスクトレイの Steam アイコンを右クリックして「終了」','Steam のショートカットを右クリック → プロパティ → 互換性で「管理者としてこのプログラムを実行する」を外す','Steam とゲームを開き直す'],
   always:'今後は管理者として開き、確認しない',go:'管理者として開き直す',later:'あとで',starting:'管理者として開き直しています…',declined:'管理者権限を得られませんでした。MeguLit はこのまま動きます'}};
 
+/* Win32 5 from a game that is not elevated (or whose elevation could not be read): MeguLit says what it knows and claims no administrator cause */
+export const blockedWords={
+ zh:{brief:'MeguLit 被拒绝访问游戏',subtitle:'可能是安全软件拦截了。在安全软件里允许 MeguLit 后会自动接上，不用重开游戏',close:'关闭'},
+ en:{brief:'MeguLit was denied access to the game',subtitle:'Security software may be blocking it. Allow MeguLit there and it connects on its own; no need to restart the game.',close:'Close'},
+ ja:{brief:'MeguLit がゲームへのアクセスを拒否されました',subtitle:'セキュリティソフトにブロックされている可能性があります。セキュリティソフトで MeguLit を許可すると自動で接続します。ゲームの再起動は不要です',close:'閉じる'}};
+
 export function bindSteamSteps(container){
  const button=container.querySelector('[data-elevation-steam]'),list=container.querySelector('ol');
  button.onclick=()=>{list.hidden=!list.hidden;button.setAttribute('aria-expanded',String(!list.hidden));};
