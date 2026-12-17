@@ -46,7 +46,7 @@ const labels = {
     found: 'Found these. Pick one:',
     none: volume => `None of your sources has the text of “${volume}”.`,
     wishOption: 'Add it as a want-to-read book for now', wishHint: 'Cover, summary and author are kept; a file you import later attaches to this book.',
-    hosted: name => `My library · ${name}`, syosetuName: 'Shōsetsuka ni Narō', syosetu: 'Shōsetsuka ni Narō · whole web serial', episodes: n => `${n} episodes`,
+    hosted: name => `My library · ${name}`, syosetuName: 'Syosetu', syosetu: 'Syosetu · whole web serial', episodes: n => `${n} episodes`,
     notThisVolume: volume => `This is the whole web serial, not “${volume}”, and it differs from the printed volume. Pick it only if that is what you want.`,
     sameVolume: volume => `Same volume: ${volume}`,
     wishAdded: 'Added as a want-to-read book.',

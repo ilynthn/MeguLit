@@ -43,7 +43,7 @@ const labels = {
     local: 'On shelf', none: 'No results', searching: names => `Still searching: ${names}`,
     insecure: name => `${name} uses HTTP. Confirm it to search`, confirm: 'Confirm', login: name => `Sign in to ${name} to search it`, goLogin: 'Sign in',
     loading: 'searching', failed: 'error', needLogin: 'sign-in needed', needConfirm: 'needs confirmation',
-    sources: { local: 'Your shelf', syosetu: 'Shōsetsuka ni Narō', bangumi: 'Bangumi catalog', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', hosted: 'My library', website: 'Custom website' },
+    sources: { local: 'Your shelf', syosetu: 'Syosetu', bangumi: 'Bangumi catalog', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', hosted: 'My library', website: 'Custom website' },
     facets: { kind: 'Type', source: 'Source', language: 'Language', status: 'Status' },
     kinds: { all: 'All', novel: 'Novels', comic: 'Comics' }, languages: { ja: 'Japanese', zh: 'Chinese', en: 'English' }, statuses: { finished: 'Completed', ongoing: 'Ongoing' },
     filter: { filter: 'Filter', done: 'Done', clear: 'Clear filters', updating: 'Still searching', picked: 'Selected filters', remove: name => `Remove ${name}` },
