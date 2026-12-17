@@ -14,6 +14,7 @@
    同一部作品的不同部 / 卷不是同一本：volumeKey 记部号、卷号（没有编号时记副题），页面先按 workKey 分作品、
    再按 volumeKey 分卷，只有同一卷的不同来源放在一起。页面不自己解析书名。 */
 const library = require('./library.cjs');
+const { variantOf, translatorOf } = require('./editions.cjs');
 const webnovel = require('./webnovel/index.cjs');
 const bookSite = require('./source/book-site.cjs');
 const publicCatalog = require('./source/catalogs.cjs');
@@ -104,7 +105,7 @@ function local(query, ctx) {
     return terms.every(term => text.includes(term));
   }).map(book => ({
     source: 'local', group: 'local', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
-    format: book.format, kind: book.classification?.kind || '', language: language(String(book.languages || '').split(/[,\s]/)[0]),
+    format: book.format, kind: book.classification?.kind || '', language: language(String(book.languages || '').split(/[,\s]/)[0]), variant: book.variant,
     finished: finished(book.classification?.status), chapters: book.chapterCount || 0, ...shape(book.title),
   }));
 }
@@ -158,7 +159,8 @@ async function site(query, ctx) {
   return { items: result.books.filter(book => book.downloadable && ['pdf', 'epub'].includes(book.extension)).slice(0, LIMIT).map(book => ({
     source: 'book-site', group: 'custom', name: new URL(origin).hostname, id: book.id, title: book.title, author: book.author || '',
     cover: book.cover || '', coverFrom: { source: 'book-site', origin }, format: book.extension, kind: '', language: language(book.language),
-    finished: null, year: book.year || '', size: book.size || '', ...shape(book.originalTitle || book.title, book.title),
+    variant: variantOf({ language: book.language, title: book.title, author: book.author }), finished: null, year: book.year || '', size: book.size || '',
+    ...(book.publisher ? { publisher: book.publisher } : {}), ...shape(book.originalTitle || book.title, book.title),
     task: { kind: 'book-site', origin, id: book.id, hash: book.hash, extension: book.extension, title: book.title },
   })) };
 }
@@ -189,7 +191,8 @@ async function website(siteId, query, ctx) {
   return { items: result.books.filter(book => book.downloadable).slice(0, LIMIT).map(book => ({
     source: 'website', group: 'custom', name, siteId, id: book.id, title: book.title, author: book.author || '',
     cover: book.cover ? 'website:' + book.id : '', coverFrom: book.cover ? { website: siteId, bookId: book.id } : null,
-    format: book.extension || 'website', kind: '', language: language(book.language), finished: null, year: book.year || '', size: book.size || '',
+    format: book.extension || 'website', kind: '', language: language(book.language),
+    variant: variantOf({ language: book.language, title: book.title, author: book.author }), finished: null, year: book.year || '', size: book.size || '',
     ...shape(book.originalTitle || book.title, book.title),
     task: { kind: 'website', siteId, bookId: book.id, title: book.title },
   })) };
@@ -232,7 +235,10 @@ function annotate(item, terms) {
     : titles.some(name => name.startsWith(term)) ? 300 : titles.some(name => name.includes(term)) ? 200 : 100))
     + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
   const volume = Number(/v(\d+)$/.exec(item.volumeKey)?.[1]) || null;
-  return { ...item, author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
+  /* variant：配双语用的语言（中文分简体、繁体，editions.variantOf）；书源只写了中文的按书名、作者、简介的字形判断 */
+  const variant = item.variant || (item.language ? variantOf({ language: item.language, title: item.title, author: item.author, intro: item.detail || item.task?.intro }) : '');
+  const translator = item.translator || translatorOf(item.author);
+  return { ...item, variant, ...(translator ? { translator } : {}), author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
     kind: item.kind || 'novel', volume, volumes: item.volumes || '', detail: item.detail || item.task?.intro || '',
     readable, relevance, access: !readable ? 'catalog' : item.access || 'direct',
     ...(!readable ? { reason: 'no_content' } : {}) };

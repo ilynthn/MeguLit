@@ -80,6 +80,18 @@ const TABLE = [
 const standard = new Map(TABLE.split(' ').map(pair => [pair[0], pair[1]]));
 const simplify = value => [...String(value || '').normalize('NFKC')].map(char => standard.get(char) || char).join('');
 
+/* 中文用的是简体还是繁体字形：数表里两边各自独有的字，多的一边算数；都没有返回空 */
+const simplifiedOnly = new Set([...standard].filter(([from, to]) => from !== to && standard.get(to) === undefined).map(([, to]) => to));
+function chineseScript(value) {
+  let traditional = 0, simplified = 0;
+  for (const char of String(value || '')) {
+    const to = standard.get(char);
+    if (to && to !== char) traditional++;
+    else if (simplifiedOnly.has(char)) simplified++;
+  }
+  return traditional > simplified ? 'Hant' : simplified > traditional ? 'Hans' : '';
+}
+
 let japaneseSearchForms;
 function japaneseSearchSpelling(query) {
   if (!/\p{Script=Han}/u.test(query)) return query;
@@ -97,4 +109,4 @@ function japaneseSearchSpelling(query) {
   return [...query].map(char => japaneseSearchForms.get(char) || char).join('');
 }
 
-module.exports = { standard, simplify, japaneseSearchSpelling };
+module.exports = { standard, simplify, chineseScript, japaneseSearchSpelling };

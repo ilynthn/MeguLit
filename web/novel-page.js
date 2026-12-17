@@ -21,6 +21,7 @@ import { createUnifiedSearch } from './novel-search.js';
 import { presetShelf } from './novel-presets.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { languageDownload } from './novel-language-download.js';
+import { editionLanguage } from './novel-language-pair.js';
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
@@ -1238,8 +1239,8 @@ export async function mountNovel(main, ctx) {
     /* 缺的语言就地去找：下完连到这本书上（novel-language-download.js） */
     const findLanguage = () => languageDownload({ api, esc, locale, downloads, kind: 'novel', title: book.title, author: book.author,
       aliases: [book.originalTitle, ...(book.aliases || [])].filter(Boolean),
-      partner: { id: book.id, language: detail.editions.find(edition => edition.id === book.id)?.language || '' },
-      have: detail.editions.map(edition => edition.language).filter(Boolean), onOpenBook: openShelfBook }).then(refreshPairing);
+      partner: { id: book.id, language: editionLanguage(detail.editions.find(edition => edition.id === book.id) || book) },
+      have: detail.editions.map(editionLanguage).filter(Boolean), onOpenBook: openShelfBook }).then(refreshPairing);
     detailView.querySelector('[data-nv-find-language]')?.addEventListener('click', () => void findLanguage());
     bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, toast, pairing: detail, onPair: refreshPairing, onCover: cover => {
       if (cover) setCover(cover);

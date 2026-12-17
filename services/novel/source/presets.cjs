@@ -36,7 +36,7 @@ function provenance(site, item) {
 function offer(root, site, item, partner = '') {
   const { title, author, episodes, pages, series } = item;
   const info = { title, author, episodes: item.first || episodes, pages, detail: item.detail, source: site.name, language: site.language,
-    first: item.first, release: editions.release({ title, preset: provenance(site, item) }),
+    variant: editions.variantOf({ language: site.language, title, author, intro: item.detail }), first: item.first, release: editions.release({ title, preset: provenance(site, item) }),
     sourceId: site.id,
     format: site.format || (site.kind === 'comic' ? 'cbz' : 'txt'), machine: site.machine };
   if (!item.id && series) return { ...info, series };

@@ -2225,6 +2225,10 @@ body.nv-reading-body {
 .nr-menu-pairs[hidden] { display: none; }
 .nr-menu-pair-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .nr-menu-pair-list .nr-menu-tool { justify-content: center; min-height: 36px; font-size: 14px; }
+/* 换字形和上面的语言对分开一组：两个按钮各占一半 */
+.nr-menu-script[hidden] { display: none; }
+.nr-menu-script-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.nr-menu-script-list .nr-menu-tool { justify-content: center; min-height: 36px; font-size: 14px; }
 .nr-reader-ui .nr-menu-tool:disabled { color: var(--nr-muted-ui); opacity: .45; cursor: default; background: var(--nr-chip); }
 .nr-reader-ui .nr-panel {
   top: auto;

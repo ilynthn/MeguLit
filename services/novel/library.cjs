@@ -10,7 +10,7 @@ const epub = require('./parse-epub.cjs');
 const { isbnOf } = require('./identity.cjs');
 const editions = require('./editions.cjs');
 const languageGroups = require('./language-groups.cjs');
-const { simplify } = require('./forms.cjs');
+const { simplify, chineseScript } = require('./forms.cjs');
 const storage = require('./source/storage.cjs');
 const classification = require('./classification.cjs');
 const { reasonOf } = require('./source/failure.cjs');
@@ -54,10 +54,12 @@ function countChars(paragraphs) {
   return n;
 }
 
+/* 导入时定下语言。中文只写了 zh、没写字形的，按正文补上 zh-Hans / zh-Hant，配双语时简繁算两种语言（editions.variantOf） */
 function languageOf(book, paragraphs) {
-  const declared = String(book.language || '').toLowerCase();
-  if (declared) return declared.slice(0, 12);
+  const declared = String(book.language || '').toLowerCase().slice(0, 12);
   const sample = paragraphs.join('').slice(0, 20000);
+  if (/^(?:zh|zho|chi|cmn)$/.test(declared)) return chineseScript(sample) === 'Hant' ? 'zh-Hant' : 'zh-Hans';
+  if (declared) return declared;
   let kana = 0;
   let han = 0;
   let hangul = 0;
@@ -74,7 +76,7 @@ function languageOf(book, paragraphs) {
   /* 没写语言的韩文、英文 TXT：谚文或拉丁字母占绝大多数才算，中日文书里夹的外文不影响 */
   if (hangul >= 12 && hangul > han * 2) return 'ko';
   if (latin >= 120 && latin > (han + kana + hangul) * 8) return 'en';
-  return 'zh';
+  return chineseScript(sample) === 'Hant' ? 'zh-Hant' : 'zh-Hans';
 }
 
 function coverDataUrl(root, id, name) {
@@ -190,6 +192,8 @@ async function parseFile(file, bytes, serialChapters) {
       aliases: book.aliases,
       series: book.series,
       author: book.author,
+      translator: book.translator,
+      publisher: book.publisher,
       intro: book.intro,
       language: book.language,
       cover: book.cover,
@@ -310,7 +314,8 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
         content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '', preset: book.preset }),
+      JSON.stringify({ ext, ...pictureMeta, ...(year ? { year } : {}), encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '', preset: book.preset,
+        ...(book.translator ? { translator: book.translator } : {}), ...(book.publisher ? { publisher: book.publisher } : {}) }),
       restore ? id : null
     );
     if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
@@ -585,7 +590,9 @@ function editionRecords(db, root, rows, classes) {
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages, publicationYear: year,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
       source: row.source, format: formatOf(row), aliases, originalTitle, alternate: originalTitle, subjectId, series: meta?.series, preset: meta?.preset,
-      isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
+      isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash, translator: meta?.translator,
+      /* 出版方只用书文件或下载来源自己写的；线上书目匹配的常是原作那一版，会把中文版也标成原作的出版社 */
+      publisher: meta?.publisher };
   });
 }
 
@@ -613,10 +620,11 @@ function pairingCandidates(db, root, id) {
 }
 
 function pairLookup(db) {
-  const lookup = db.prepare("SELECT source,local_path,original,languages FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+  const lookup = db.prepare("SELECT source,local_path,original,languages,title,author,intro FROM novels WHERE id=? AND status='active' AND source!='hosted-preview'");
+  /* 书名、作者、简介也带上：旧书 languages 只写了 zh 时，editions.variantOf 和书架上一样按它们判断简繁 */
   return key => {
     const row = typeof key === 'string' && lookup.get(key);
-    return row && { languages: row.languages, format: formatOf(row) };
+    return row && { languages: row.languages, format: formatOf(row), title: row.title, author: row.author, intro: row.intro };
   };
 }
 
@@ -678,8 +686,11 @@ function historyCover(db, root, id) {
 
 function editionSummary(book) {
   const { id, languages, format, source } = book;
-  /* language：归一后的语言代码（ja / zh / en / ko），阅读器的语言对和按语言下载都用它 */
-  return { id, title: editions.canonicalTitle(book), languages, language: editions.languageOf(book), format, ...(source === 'hosted' ? { source } : {}) };
+  /* language：归一后的语言代码（ja / zh / en / ko）；variant：配双语用的语言，中文分成 zh-Hans / zh-Hant，
+     阅读器的语言对和按语言下载都用它。同一种语言的几版靠译者、出版方分开 */
+  const translator = book.translator || editions.translatorOf(book.author);
+  return { id, title: editions.canonicalTitle(book), languages, language: editions.languageOf(book), variant: editions.variantOf(book), format,
+    ...(translator ? { translator } : {}), ...(book.publisher ? { publisher: String(book.publisher).slice(0, 60) } : {}), ...(source === 'hosted' ? { source } : {}) };
 }
 
 function volumeOf(record, row) {
@@ -726,6 +737,7 @@ function shelf(db, root, locale) {
       canOpenDirectory: !!directory(root, row),
       languages: row.languages,
       language: editions.languageOf(record),
+      variant: editions.variantOf(record),
       publicationYear: year,
       format: formatOf(row),
       ...(row.remote_id ? { remoteId: row.remote_id } : {}),
@@ -831,6 +843,7 @@ function detail(db, root, id) {
       intro: row.intro,
       localInfo,
       languages: row.languages,
+      variant: editions.variantOf(edition || row),
       format: formatOf(row),
       ...(row.remote_id ? { remoteId: row.remote_id } : {}),
       chars: row.word_count,

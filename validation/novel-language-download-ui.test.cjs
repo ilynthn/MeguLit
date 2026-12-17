@@ -76,7 +76,8 @@ const RESULTS = {
   aozora: { items: [item('aozora', '456', TITLE, 'ja', 'txt', { name: '青空文庫', orthography: '新字新仮名' })] },
   syosetu: { items: [SYOSETU_WEB] },
   'book-site': { items: [
-    item('book-site', 'z1', '银河铁道之夜', 'zh', 'epub', { name: 'books.example.org' }),
+    item('book-site', 'z1', '银河铁道之夜', 'zh', 'epub', { name: 'books.example.org', variant: 'zh-Hans' }),
+    item('book-site', 't1', '銀河鐵道之夜', 'zh', 'epub', { name: 'books.example.org', variant: 'zh-Hant', translator: '林嘉', publisher: '台灣出版社' }),
     item('book-site', 'e1', 'Night on the Galactic Railroad', 'en', 'epub', { name: 'books.example.org' }),
     item('book-site', 'u1', '銀河鉄道の夜（校訂版）', '', 'epub', { name: 'books.example.org' }),
   ] },
@@ -133,15 +134,15 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
   /* 第一步：语言 */
   await page.waitForSelector('dialog[data-nv-language-download="language"]');
   const languages = await page.$$eval('[name=nv-ld-primary]', inputs => inputs.map(input => input.closest('label').textContent.trim()));
-  assert.deepEqual(languages, ['日文', '中文', '英文', '韩文']);
+  assert.deepEqual(languages, ['日文', '简体中文', '繁体中文', '英文', '韩文'], '简体、繁体是两种语言');
   assert.equal(await page.$eval('[data-import-action="next"]', button => button.disabled), true, '没选语言不能往下走');
   await page.click('label:has([name=nv-ld-primary][value=ja])');
   assert.equal(await page.$eval('[name=nv-ld-mode]:checked', input => input.value), 'single', '默认只要这一种');
   assert.equal(await page.$eval('[data-nv-ld-second]', node => node.hidden), true);
   await page.click('label:has([name=nv-ld-mode][value=pair])');
-  assert.deepEqual(await page.$$eval('[name=nv-ld-second]', inputs => inputs.map(input => input.value)), ['zh', 'en', 'ko'], '第二种语言不重复正文语言');
+  assert.deepEqual(await page.$$eval('[name=nv-ld-second]', inputs => inputs.map(input => input.value)), ['zh-Hans', 'zh-Hant', 'en', 'ko'], '第二种语言不重复正文语言');
   assert.equal(await page.$eval('[data-import-action="next"]', button => button.disabled), true, '要双语就得再选一种');
-  await page.click('label:has([name=nv-ld-second][value=zh])');
+  await page.click('label:has([name=nv-ld-second][value=zh-Hant])');
   await page.click('[data-import-action="next"]');
 
   /* 公开书源：同意前不向那些站点发书名，只列这次要的语言和种类用得上的站 */
@@ -154,7 +155,7 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
   await page.click('[data-import-action="accept"]');
 
   /* 第二步：每种语言列出全部下载源，读者自己挑 */
-  await page.waitForSelector('dialog[data-nv-language-download="sources"] [data-nv-ld-lang="zh"]');
+  await page.waitForSelector('dialog[data-nv-language-download="sources"] [data-nv-ld-lang="zh-Hant"]');
   const lists = await page.$$eval('[data-nv-ld-lang]', sets => sets.map(set => [set.querySelector('legend').textContent,
     [...set.querySelectorAll('.nv-import-option')].map(option => [option.querySelector('.nv-ld-option-work').innerText.replace(/\s+/g, ' '),
       [...option.querySelector('.nv-ld-option-from').children].map(node => node.textContent)])]));
@@ -162,23 +163,23 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
     ['日文', [['銀河鉄道の夜 宮沢賢治', ['青空文庫', 'TXT', '新字新仮名']], ['銀河鉄道の夜 宮沢賢治', ['Project Gutenberg', 'EPUB']],
       ['銀河鉄道の夜（連載） 宮沢賢治', ['小説家になろう', 'TXT']],
       ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
-    ['中文', [['银河铁道之夜 宮沢賢治', ['books.example.org', 'EPUB']], ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
-  ], '英文版不在这次要的语言里；没写语言的两边都列；同名的靠来源、格式、表记分开');
+    ['繁体中文', [['銀河鐵道之夜 宮沢賢治', ['books.example.org', 'EPUB', '林嘉 译', '台灣出版社']], ['銀河鉄道の夜（校訂版） 宮沢賢治', ['books.example.org', 'EPUB', '语言未标明']]]],
+  ], '英文版和简体版不在这次要的语言里；没写语言的两边都列；同名的靠来源、格式、表记、译者分开');
   assert.deepEqual([...new Set(await browsed())].sort(), ['gutenberg-ja', 'syosetu-ja'],
     '公开书源只查日文、中文的小说站；成为小说家吧的全文 TXT 照样查，按需阅读的网文版配不了对不列');
   assert.equal(await page.$$eval('dialog input[type=radio]:checked', inputs => inputs.length), 0, '不替读者选');
   assert.equal(await page.$eval('[data-import-action="download"]', button => button.disabled), true);
   await page.click('[data-nv-ld-lang="ja"] .nv-import-option:first-child');
-  await page.click('[data-nv-ld-lang="zh"] .nv-import-option:first-child');
+  await page.click('[data-nv-ld-lang="zh-Hant"] .nv-import-option:first-child');
   await page.click('[data-import-action="download"]');
 
   /* 第三步：两种语言一起下，带同一个配对组 */
   await page.waitForSelector('dialog[data-nv-language-download="progress"] [data-nv-ld-row="1"]', { timeout: 4000 });
   const starts = (await page.evaluate(() => window.calls)).filter(([action, request]) => action === 'novel_downloads' && request.operation === 'start').map(([, request]) => request.task);
-  assert.deepEqual(starts.map(task => [task.kind, task.id, task.pairing.lang]), [['aozora', '456', 'ja'], ['book-site', 'z1', 'zh']]);
+  assert.deepEqual(starts.map(task => [task.kind, task.id, task.pairing.lang]), [['aozora', '456', 'ja'], ['book-site', 't1', 'zh-Hant']]);
   assert.equal(starts[0].pairing.group, starts[1].pairing.group);
   assert.match(starts[0].pairing.group, /^[a-z0-9-]{6,40}$/);
-  assert.match(await page.$eval('[data-nv-ld-pair]', node => node.textContent), /日中双语/);
+  assert.match(await page.$eval('[data-nv-ld-pair]', node => node.textContent), /日繁双语/);
   assert.equal(await page.$eval('[data-import-action="read"]', button => button.disabled), true);
   await page.evaluate(() => {
     window.tasks = window.tasks.map((task, index) => ({ ...task, phase: 'done', bookId: index ? 'novel-zh' : 'novel-ja', pairing: { ...task.pairing, state: 'paired' } }));
@@ -186,13 +187,13 @@ test('按语言下载：选语言、选双语、每种语言列出全部下载�
   await page.waitForFunction(() => !document.querySelector('[data-import-action="read"]').disabled, null, { timeout: 5000 }).catch(async error => {
     throw Error(error.message + ' :: ' + await page.$eval('dialog', node => node.textContent.replace(/\s+/g, ' ')) + ' :: ' + page.problems.join(';'));
   });
-  assert.equal(await page.$eval('[data-nv-ld-pair]', node => node.textContent), '已配成日中双语，可以开始读了。');
+  assert.equal(await page.$eval('[data-nv-ld-pair]', node => node.textContent), '已配成日繁双语，可以开始读了。');
   await page.click('[data-import-action="read"]');
   await page.waitForFunction(() => window.calls.some(([action]) => action === 'open'));
   const opened = (await page.evaluate(() => window.calls)).find(([action]) => action === 'open');
   assert.deepEqual([opened[1], opened[3]], ['novel-ja', true], '从正文语言那一版按双语打开');
   const prefs = JSON.parse(await page.evaluate(() => localStorage.getItem('megulit-novel-reader')));
-  assert.deepEqual([prefs.bilingual, prefs.pairs], [true, { ja: 'zh' }], '这次选的日中交给阅读器，打开就是对照');
+  assert.deepEqual([prefs.bilingual, prefs.pairs], [true, { ja: 'zh-Hant' }], '这次选的日繁交给阅读器，打开就是对照');
   assert.deepEqual(page.problems, []);
 });
 
@@ -212,7 +213,7 @@ test('阅读器：同组三种语言列出全部语言对，切换对照语言�
       novel_bookmarks: () => [],
       novel_chapter: request => ({ idx: request.index, title: '', paragraphs }),
       /* 日文版是合集，这一篇在第 3 章，原文第一段对到那一章第 15 字 */
-      novel_bilingual: request => ({ available: true, target: 'novel-' + request.to, sentences: counterparts[request.to] || {}, joined: {}, missing: [], corrected: [], perfect: true,
+      novel_bilingual: request => ({ available: true, target: 'novel-' + request.to.slice(0, 2), sentences: counterparts[request.to] || {}, joined: {}, missing: [], corrected: [], perfect: true,
         place: request.to === 'ja' ? { chapter: 2, offsets: { 0: 15, 1: 40 } } : undefined }),
     });
   }, { paragraphs, counterparts });
@@ -222,33 +223,33 @@ test('阅读器：同组三种语言列出全部语言对，切换对照语言�
 
   await page.click('[data-reader-action="menu"]');
   const options = await page.$$eval('[data-nr-pair]', buttons => buttons.map(button => [button.textContent, button.getAttribute('aria-pressed')]));
-  assert.deepEqual(options.map(([name]) => name), ['中日', '中英', '日中', '日英', '英日', '英中']);
+  assert.deepEqual(options.map(([name]) => name), ['简日', '简英', '日简', '日英', '英日', '英简']);
   assert.ok(options.every(([, pressed]) => pressed === 'false'));
 
   const translationText = () => page.$$eval('.nr-paragraph-translation:not([hidden])', nodes => nodes.map(node => [node.lang, node.textContent]));
-  await page.click('[data-nr-pair="zh:ja"]');
+  await page.click('[data-nr-pair="zh-Hans:ja"]');
   await page.waitForFunction(() => document.querySelectorAll('.nr-paragraph-translation:not([hidden])').length === 2);
-  assert.deepEqual(await translationText(), Object.values(counterparts.ja).map(text => ['ja', text]), '中日：中文下面是日文');
-  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('megulit-novel-reader'))).pairs, { zh: 'ja' }, '记住这本书正文语言配的对照');
+  assert.deepEqual(await translationText(), Object.values(counterparts.ja).map(text => ['ja', text]), '简日：中文下面是日文');
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('megulit-novel-reader'))).pairs, { 'zh-Hans': 'ja' }, '记住这本书正文语言配的对照');
   assert.equal(await page.$eval('.novel-reader p[data-i="0"]', node => node.nextElementSibling?.dataset.nrTranslation), '0', '默认对照在原文后面');
 
   await page.click('[data-reader-action="menu"]');
-  assert.equal(await page.$eval('[data-nr-pair="zh:ja"]', button => button.getAttribute('aria-pressed')), 'true');
+  assert.equal(await page.$eval('[data-nr-pair="zh-Hans:ja"]', button => button.getAttribute('aria-pressed')), 'true');
   await page.click('[data-nr-pair-order]');
   await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.previousElementSibling?.dataset.nrTranslation === '0');
   await page.waitForFunction(() => document.querySelectorAll('.nr-paragraph-translation:not([hidden])').length === 2);
 
-  /* 换前后不收起菜单，接着选中英 */
-  await page.click('[data-nr-pair="zh:en"]');
+  /* 换前后不收起菜单，接着选简英 */
+  await page.click('[data-nr-pair="zh-Hans:en"]');
   await page.waitForFunction(() => document.querySelector('.nr-paragraph-translation:not([hidden])')?.lang === 'en');
-  assert.deepEqual(await translationText(), Object.values(counterparts.en).map(text => ['en', text]), '中英：对照换成英文');
+  assert.deepEqual(await translationText(), Object.values(counterparts.en).map(text => ['en', text]), '简英：对照换成英文');
   assert.deepEqual((await page.evaluate(() => window.calls)).filter(([action]) => action === 'novel_bilingual').map(([, request]) => request.to).filter((to, i, all) => all.indexOf(to) === i), ['ja', 'en']);
 
   await page.click('[data-reader-action="menu"]');
-  await page.click('[data-nr-pair="ja:zh"]');
+  await page.click('[data-nr-pair="ja:zh-Hans"]');
   await page.waitForFunction(() => window.calls.some(([action]) => action === 'switch'));
   assert.deepEqual((await page.evaluate(() => window.calls)).find(([action]) => action === 'switch'), ['switch', 'novel-ja', { chapterIdx: 2, charOffset: 15 }],
-    '日中：换成日文那一版，按对齐结果停在对应的那一章那一段');
+    '日简：换成日文那一版，按对齐结果停在对应的那一章那一段');
   assert.deepEqual(page.problems, []);
 });
 
@@ -315,7 +316,7 @@ test('阅读器：滚动模式开「对照在前」，按段号找译文；滚�
   });
   assert.ok(current > 0, '已经滚过开头');
   await page.click('[data-reader-action="menu"]');
-  await page.click('[data-nr-pair="ja:zh"]');
+  await page.click('[data-nr-pair="ja:zh-Hans"]');
   await page.waitForFunction(() => window.calls.some(([action]) => action === 'switch'), null, { timeout: 5000 });
   const [, edition, at] = (await page.evaluate(() => window.calls)).find(([action]) => action === 'switch');
   assert.equal(edition, 'novel-ja');
@@ -362,5 +363,136 @@ test('阅读器：对照在前的长章节滚动后，正文没有逐词 span，
   const line = await page.$eval('.nr-hover-layer .nr-word-hover', node => { const box = node.getBoundingClientRect(); return { left: box.left, width: box.width, bottom: box.bottom }; });
   assert.ok(Math.abs(line.left - target.left) < 1.5 && Math.abs(line.width - target.width) < 1.5, JSON.stringify([line, target]));
   assert.ok(Math.abs(line.bottom - target.bottom) < 8, '下划线贴着这个词的底边：' + JSON.stringify([line, target]));
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：换字形只把中文换成繁体或简体（词组级），不换版本；简繁对照时不给换', async () => {
+  const hans = ['他后来回到门口，头发很长。', '皇后也来了，大家去面馆吃面。'];
+  const japanese = ['彼は後で戸口に戻った。', '皇后も来た。'];
+  await page.evaluate(({ hans, japanese }) => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ spread: 'single', turn: 'slide' }));
+    window.books = {
+      'novel-hans': { book: { languages: 'zh-Hans', variant: 'zh-Hans', chapterCount: 1, title: '银河铁道之夜' }, editions: [{ id: 'novel-hans', language: 'zh', variant: 'zh-Hans', format: 'epub' }], paragraphs: hans },
+      'novel-ja': { book: { languages: 'ja', variant: 'ja', chapterCount: 1, title: '銀河鉄道の夜' }, paragraphs: japanese,
+        editions: [{ id: 'novel-ja', language: 'ja', variant: 'ja', format: 'epub' }, { id: 'novel-hans', language: 'zh', variant: 'zh-Hans', format: 'epub' }] },
+      'novel-pair': { book: { languages: 'zh-Hans', variant: 'zh-Hans', chapterCount: 1, title: '银河铁道之夜' }, paragraphs: hans,
+        editions: [{ id: 'novel-pair', language: 'zh', variant: 'zh-Hans', format: 'epub' }, { id: 'novel-hant', language: 'zh', variant: 'zh-Hant', format: 'epub' }] },
+    };
+    let current = '';
+    Object.assign(window.handlers, {
+      novel_detail: request => { current = request.id; const { book, editions } = window.books[request.id]; return { book, editions }; },
+      novel_bookmarks: () => [],
+      novel_chapter: request => ({ idx: request.index, title: '', paragraphs: window.books[current].paragraphs }),
+      novel_bilingual: () => ({ available: true, target: 'novel-x', sentences: { '0:0': '他后来回到门口。', '1:0': '皇后也来了。' }, joined: {}, missing: [], corrected: [], perfect: true }),
+    });
+  }, { hans, japanese });
+  const body = () => page.$$eval('.novel-reader p[data-i]', nodes => nodes.map(node => node.textContent));
+
+  /* 只有一个简体版：字形按钮照样有，和语言对分开 */
+  await page.evaluate(() => window.mountReader('novel-hans'));
+  await page.waitForSelector('.novel-reader p[data-i="1"]');
+  await page.click('[data-reader-action="menu"]');
+  assert.equal(await page.$eval('[data-nr-pairs]', node => node.hidden), true, '只有一种语言，没有语言对');
+  assert.deepEqual(await page.$$eval('[data-nr-script]', buttons => buttons.map(button => [button.textContent, button.getAttribute('aria-pressed')])),
+    [['简体字形', 'true'], ['繁体字形', 'false']]);
+  await page.click('[data-nr-script="Hant"]');
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent.startsWith('他後來'), null, { timeout: 8000 });
+  assert.deepEqual(await body(), ['他後來回到門口，頭髮很長。', '皇后也來了，大家去麵館吃麵。'], '后来→後來、头发→頭髮，皇后的后不变');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('megulit-novel-reader'))).script, 'Hant');
+  assert.equal((await page.evaluate(() => window.calls)).some(([action]) => action === 'switch'), false, '换字形不换版本');
+
+  /* 日文正文、简体对照：只换对照，日文不动 */
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('megulit-novel-reader'));
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ ...prefs, bilingual: true }));
+  });
+  await page.evaluate(() => window.mountReader('novel-ja'));
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]')?.textContent === '他後來回到門口。', null, { timeout: 8000 });
+  assert.deepEqual(await body(), japanese);
+  assert.equal(await page.$eval('[data-nr-translation="0"]', node => node.lang), 'zh-Hant');
+  await page.click('[data-reader-action="menu"]');
+  await page.click('[data-nr-script="Hans"]');
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]')?.textContent === '他后来回到门口。', null, { timeout: 8000 });
+
+  /* 简繁对照：两边各是各的字形，不给换 */
+  await page.evaluate(() => window.mountReader('novel-pair'));
+  await page.waitForSelector('.novel-reader p[data-i="1"]');
+  await page.click('[data-reader-action="menu"]');
+  assert.deepEqual(await page.$$eval('[data-nr-pair]', buttons => buttons.map(button => button.textContent)), ['简繁', '繁简']);
+  await page.click('[data-nr-pair="zh-Hans:zh-Hant"]');
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]:not([hidden])'), null, { timeout: 8000 });
+  await page.click('[data-reader-action="menu"]');
+  assert.equal(await page.$eval('[data-nr-script-box]', node => node.hidden), true);
+  assert.deepEqual((await page.evaluate(() => window.calls)).filter(([action]) => action === 'rejection'), []);
+  assert.deepEqual(page.problems, []);
+});
+
+/* 换字形的三处配套：开关双语、保存校订、书内搜索（#2517 评审） */
+async function scriptBooks(page, prefs) {
+  await page.evaluate(prefs => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ spread: 'single', turn: 'slide', ...prefs }));
+    const hans = ['他后来回到门口，头发很长。', '皇后也来了。'];
+    window.books = {
+      'novel-hans': { book: { languages: 'zh-Hans', variant: 'zh-Hans', chapterCount: 1, title: '银河铁道之夜' }, paragraphs: hans,
+        editions: [{ id: 'novel-hans', language: 'zh', variant: 'zh-Hans', format: 'epub' }, { id: 'novel-hant', language: 'zh', variant: 'zh-Hant', format: 'epub' }],
+        sentences: { '0:0': '他後來回到門口，頭髮很長。', '1:0': '皇后也來了。' } },
+      'novel-ja': { book: { languages: 'ja', variant: 'ja', chapterCount: 1, title: '銀河鉄道の夜' }, paragraphs: ['彼は後で戸口に戻った。', '皇后も来た。'],
+        editions: [{ id: 'novel-ja', language: 'ja', variant: 'ja', format: 'epub' }, { id: 'novel-hans', language: 'zh', variant: 'zh-Hans', format: 'epub' }],
+        sentences: { '0:0': '他后来回到门口。', '1:0': '皇后也来了。' } },
+    };
+    let current = '';
+    Object.assign(window.handlers, {
+      novel_detail: request => { current = request.id; const { book, editions } = window.books[request.id]; return { book, editions }; },
+      novel_bookmarks: () => [],
+      novel_chapter: request => ({ idx: request.index, title: '第一章', paragraphs: window.books[current].paragraphs }),
+      novel_bilingual: request => ({ available: true, target: 'novel-x', sentences: request.correction ? { ...window.books[current].sentences, [request.correction.key]: request.correction.text } : window.books[current].sentences,
+        joined: {}, missing: [], corrected: request.correction ? [request.correction.key] : [], perfect: true }),
+      novel_find: request => ({ rows: request.query === '后来' ? [{ chapterIdx: 0, chapterTitle: '第一章', paragraph: 0, start: 1, end: 3, before: '他', match: '后来', after: '回到门口' }] : [], more: false }),
+    });
+  }, prefs);
+}
+
+test('阅读器：简繁配对时先换成繁体字形再开双语，正文回到简体，对照保持繁体', async () => {
+  await scriptBooks(page, { bilingual: false, script: 'Hant', pairs: { 'zh-Hans': 'zh-Hant' } });
+  await page.evaluate(() => window.mountReader('novel-hans'));
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent.startsWith('他後來'), null, { timeout: 8000 });
+  await page.click('[data-reader-action="menu"]');
+  await page.click('[data-reader-action="language"]');
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"]:not([hidden])')?.textContent === '他後來回到門口，頭髮很長。', null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent === '他后来回到门口，头发很长。', null, { timeout: 8000 })
+    .catch(async error => { throw Error(error.message + ' :: ' + await page.$eval('.novel-reader p[data-i="0"]', node => node.textContent)); });
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：对照用繁体字形显示时校订译文，存回简体版的仍是简体', async () => {
+  await scriptBooks(page, { bilingual: true, script: 'Hant' });
+  await page.evaluate(() => window.mountReader('novel-ja'));
+  await page.waitForFunction(() => document.querySelector('[data-nr-translation="0"] .nr-translation-text')?.textContent === '他後來回到門口。', null, { timeout: 8000 });
+  const save = async edit => {
+    await page.click('[data-nr-translation="0"] button');
+    await page.waitForSelector('dialog.nr-edit-translation textarea');
+    if (edit) await page.fill('dialog.nr-edit-translation textarea', edit);
+    await page.click('dialog.nr-edit-translation [type=submit]');
+    await page.waitForFunction(() => !document.querySelector('dialog.nr-edit-translation'));
+    return (await page.evaluate(() => window.calls)).filter(([action, request]) => action === 'novel_bilingual' && request.correction).at(-1)[1].correction.text;
+  };
+  assert.equal(await save(''), '他后来回到门口。', '没改就原样存简体');
+  assert.equal(await save('他後來回家了。'), '他后来回家了。', '改过的换回简体再存');
+  assert.deepEqual(page.problems, []);
+});
+
+test('阅读器：繁体字形显示时书内搜索，输入繁体、简体都能搜到，结果按繁体显示', async () => {
+  await scriptBooks(page, { script: 'Hant' });
+  await page.evaluate(() => window.mountReader('novel-hans'));
+  await page.waitForFunction(() => document.querySelector('.novel-reader p[data-i="0"]')?.textContent.startsWith('他後來'), null, { timeout: 8000 });
+  await page.click('[data-reader-action="menu"]');
+  await page.click('[data-reader-action="search"]');
+  for (const query of ['後來', '后来']) {
+    await page.fill('.nr-book-search [name=query]', query);
+    await page.press('.nr-book-search [name=query]', 'Enter');
+    await page.waitForSelector('[data-search-hit="0"]', { timeout: 5000 });
+    assert.equal(await page.$eval('[data-search-hit="0"] span', node => node.textContent), '他後來回到門口', query);
+    await page.fill('.nr-book-search [name=query]', '');
+  }
   assert.deepEqual(page.problems, []);
 });
