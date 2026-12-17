@@ -44,6 +44,7 @@ public sealed class GameTextMask : IDisposable {
     }
     public void SetSource(string source){
         source=source??"";if(source==Source)return;Source=source.Length>4000?source.Substring(0,4000):source;Generation++;SourceChanged=DateTime.UtcNow;Next=DateTime.UtcNow;
+        if(CoverOn){CoverPending=true;CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
         if(String.IsNullOrWhiteSpace(Source)){Hide();return;}
         if(Fast&&Active&&Cached!=null){
             try{var boxes=PredictBoxes(Source,Cached.Boxes,Cached.Advance,Cached.Region.Width,Cached.Region.Height);using(var pixels=RenderBackground(Cached.Background,Cached.Region.Width,Cached.Region.Height,boxes,Math.Max(3,(int)Math.Round(Padding*Cached.Width/1280))))SendPixels(pixels,Cached.Region,boxes.Count,true);}
@@ -70,6 +71,8 @@ public sealed class GameTextMask : IDisposable {
     public bool Tick(IntPtr target,int left,int top,int width,int height,bool visible,int surfaceX,int surfaceY){
         if(Disposed)return false;
         SurfaceX=surfaceX;SurfaceY=surfaceY;
+        object coverOut;while(CoverOut.TryDequeue(out coverOut))Emit(coverOut);
+        if(CoverOn&&CoverPending&&!CoverBusy&&visible&&target!=IntPtr.Zero&&DateTime.UtcNow>=CoverDue)CoverRead(target,width,height);
         bool changed=false;
         if(target!=LastTarget||width!=LastWidth||height!=LastHeight){LastTarget=target;LastWidth=width;LastHeight=height;Invalidate();}
         Frame frame;
@@ -155,11 +158,11 @@ public sealed class GameTextMask : IDisposable {
        }
       }
     }
-    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false){
+    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false,CaptureSchedule.Use use=CaptureSchedule.Use.Mask){
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(CaptureSchedule.Use.Mask,()=>GameCapture.ScheduledBlt(hwnd,client));
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>GameCapture.ScheduledBlt(hwnd,client));
                 if(!ok&&verify)return null;
                 if(!ok)throw new OperationCanceledException();
             }
@@ -385,6 +388,100 @@ public sealed class GameTextMask : IDisposable {
         }
     }
     public static long LastFastTestMilliseconds;
+    // 2026-12-18 cover mode (web/reader/modules/cover-frame.js; only the user turns it on, in Alt+T). Its 「像游戏原框」 look shows
+    // the game's dialogue box with nothing on it under the reader's line; that picture is read here, with the local mask's capture
+    // and OCR, and only when a line arrives (SetSource; a page turn is one too), never on a timer. Each read (BelowNormal, one at
+    // a time) takes the box and a strip above it:
+    //  - scene: the strip shrunk to 64x32, mean difference to the last read: over 15 another scene, 7..15 a choice or a menu over
+    //    the same scene (the plate is left alone);
+    //  - a box with no line on it (TextLines: Windows OCR) is the plate, one per scene for a box the scene shows through, one for
+    //    an opaque box;
+    //  - a box with lines: the ring just outside them against the plate, mean difference over 8 = the plate no longer matches
+    //    (another picture behind a translucent box, a page that changes under its text): the reader frosts the live picture;
+    //  - once per session, over the first three scenes read empty: how much the box changes when the scene does = opaque or not.
+    // The reader gets {type:"coverPlate"} with the box (client px), the plate (JPEG, only when another is shown) and stale.
+    // TextDetector: a text detector (PP-OCRv4 det on Windows ML, pending the owner's approval) can stand in for the OCR.
+    public static Func<Bitmap,List<Rectangle>> TextDetector;
+    sealed class CoverPlate{public byte[] Key,Pixels;public int Width,Height;}
+    readonly List<CoverPlate> CoverPlates=new List<CoverPlate>();readonly List<byte[]> CoverSamples=new List<byte[]>();
+    readonly ConcurrentQueue<object> CoverOut=new ConcurrentQueue<object>();
+    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque;int CoverTries;Rectangle CoverBox;volatile int CoverEpoch;byte[] CoverKey;CoverPlate CoverShown;DateTime CoverDue;
+    public void Cover(bool on,int x,int y,int width,int height){
+        var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));if(on==CoverOn&&box==CoverBox)return;
+        if(box!=CoverBox)lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}
+        CoverOn=on;CoverBox=box;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
+        if(!on){lock(CoverPlates)CoverShown=null;Emit(new{type="coverPlate",clear=true});}
+    }
+    void CoverRead(IntPtr target,int width,int height){
+        var box=Rectangle.Intersect(new Rectangle(0,0,width,height),CoverBox);CoverPending=false;if(box.Width<16||box.Height<8)return;
+        int strip=Math.Min(box.Top,Math.Max(16,box.Height/2));var region=new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip);
+        int epoch=CoverEpoch;CoverBusy=true;
+        new System.Threading.Thread(delegate(){
+            try{object output;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover))lock(CoverPlates)output=CoverCheck(capture,box,strip);if(epoch==CoverEpoch)CoverOut.Enqueue(output);}
+            /* no frame now (another capture holds the turn, the game is skipping): two more tries for this line, then the next line reads */
+            catch(OperationCanceledException){if(++CoverTries<3){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}}
+            catch(Exception error){if(epoch==CoverEpoch)CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败"});}
+            finally{CoverBusy=false;}
+        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+    }
+    object CoverCheck(Bitmap capture,Rectangle box,int strip){
+        int w=capture.Width,h=box.Height;byte[] all=Bytes(capture);
+        byte[] key=strip>=8?CoverThumb(all,w,new Rectangle(0,0,w,strip),64,32):null;
+        double scene=key!=null&&CoverKey!=null?CoverDiff(key,CoverKey):0;bool overlay=scene>7&&scene<=15;
+        if(key!=null&&(CoverKey==null||scene>15))CoverKey=key;
+        var area=new Rectangle(0,strip,w,h);byte[] pixels=CoverCrop(all,w,area);List<Rectangle> lines;
+        using(var only=capture.Clone(area,PixelFormat.Format32bppArgb))lines=TextDetector!=null?TextDetector(only):TextLines(only);
+        if(lines.Count==0&&key!=null&&!CoverOpaqueKnown&&(CoverSamples.Count==0||scene>15)){
+            var sample=new byte[key.Length*2];System.Buffer.BlockCopy(key,0,sample,0,key.Length);System.Buffer.BlockCopy(CoverThumb(pixels,w,new Rectangle(0,0,w,h),64,32),0,sample,key.Length,key.Length);CoverSamples.Add(sample);
+            if(CoverSamples.Count>=3){CoverOpaque=CoverSpread(CoverSamples,key.Length,true)<CoverSpread(CoverSamples,0,false)*.25;CoverOpaqueKnown=true;}
+        }
+        CoverPlate plate=null;foreach(var p in CoverPlates)if(p.Width==w&&p.Height==h&&(CoverOpaqueKnown&&CoverOpaque||key==null||p.Key==null||CoverDiff(key,p.Key)<=15)){plate=p;break;}
+        if(lines.Count==0&&!overlay){
+            if(plate==null){plate=new CoverPlate{Width=w,Height=h};CoverPlates.Insert(0,plate);if(CoverPlates.Count>8)CoverPlates.RemoveAt(8);}
+            plate.Key=key;plate.Pixels=pixels;CoverShown=null;
+        }
+        double ring=plate!=null&&lines.Count>0?CoverRing(pixels,plate.Pixels,w,h,lines):0;
+        /* the reader drops its picture on plate:false, so a plate matched again later is sent again */
+        if(plate==null)CoverShown=null;
+        string jpeg=null;if(plate!=null&&plate!=CoverShown){CoverShown=plate;jpeg=CoverJpeg(plate.Pixels,w,h);}
+        return new{type="coverPlate",x=box.X,y=box.Y,width=w,height=h,plate=plate!=null,jpeg=jpeg,stale=ring>8,ring=Math.Round(ring,1),scene=Math.Round(scene,1),lines=lines.Count,opaque=CoverOpaqueKnown?(object)CoverOpaque:null};
+    }
+    // The lines on a picture of the box: Windows OCR, rows with Japanese or two letters or more.
+    static List<Rectangle> TextLines(Bitmap image){
+        var engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));if(engine==null)throw new InvalidOperationException("Windows 缺少日语 OCR，取不到空框画面");
+        var result=new List<Rectangle>();
+        using(var memory=new MemoryStream()){image.Save(memory,ImageFormat.Png);using(var random=new InMemoryRandomAccessStream()){
+            using(var writer=new DataWriter(random.GetOutputStreamAt(0))){writer.WriteBytes(memory.ToArray());Await<uint>(writer.StoreAsync());Await<bool>(writer.FlushAsync());writer.DetachStream();}
+            random.Seek(0);var decoder=Await<BitmapDecoder>(BitmapDecoder.CreateAsync(random));
+            using(var software=Await<SoftwareBitmap>(decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Premultiplied))){
+                foreach(var line in Await<OcrResult>(engine.RecognizeAsync(software)).Lines){int japanese=0,letters=0;foreach(char c in line.Text){if((c>=0x3040&&c<=0x30ff)||(c>=0x3400&&c<=0x9fff))japanese++;else if(Char.IsLetterOrDigit(c))letters++;}
+                    if(japanese==0&&letters<2)continue;Rectangle bounds=Rectangle.Empty;
+                    foreach(var word in line.Words){var r=Rectangle.FromLTRB((int)Math.Floor(word.BoundingRect.X),(int)Math.Floor(word.BoundingRect.Y),(int)Math.Ceiling(word.BoundingRect.X+word.BoundingRect.Width),(int)Math.Ceiling(word.BoundingRect.Y+word.BoundingRect.Height));bounds=bounds.IsEmpty?r:Rectangle.Union(bounds,r);}
+                    if(!bounds.IsEmpty)result.Add(bounds);}
+            }}}
+        return result;
+    }
+    static byte[] CoverCrop(byte[] all,int width,Rectangle area){var result=new byte[area.Width*area.Height*4];for(int y=0;y<area.Height;y++)System.Buffer.BlockCopy(all,((area.Top+y)*width+area.Left)*4,result,y*area.Width*4,area.Width*4);return result;}
+    static byte[] CoverThumb(byte[] all,int width,Rectangle area,int tw,int th){var result=new byte[tw*th*3];
+        for(int ty=0;ty<th;ty++)for(int tx=0;tx<tw;tx++){int x0=area.Left+tx*area.Width/tw,x1=Math.Max(x0+1,area.Left+(tx+1)*area.Width/tw),y0=area.Top+ty*area.Height/th,y1=Math.Max(y0+1,area.Top+(ty+1)*area.Height/th);
+            long b=0,g=0,r=0,n=0;for(int y=y0;y<y1;y+=2)for(int x=x0;x<x1;x+=2){int i=(y*width+x)*4;b+=all[i];g+=all[i+1];r+=all[i+2];n++;}
+            int o=(ty*tw+tx)*3;result[o]=(byte)(b/n);result[o+1]=(byte)(g/n);result[o+2]=(byte)(r/n);}
+        return result;}
+    static double CoverDiff(byte[] a,byte[] b){if(a.Length!=b.Length)return 255;long sum=0;for(int i=0;i<a.Length;i++)sum+=Math.Abs(a[i]-b[i]);return (double)sum/a.Length;}
+    // How far the samples' thumbnails (the strip at offset 0, the box after it) spread from their mean.
+    static double CoverSpread(List<byte[]> samples,int offset,bool box){int n=samples[0].Length/2;double sum=0;
+        for(int i=0;i<n;i++){double mean=0;foreach(var s in samples)mean+=s[offset+i];mean/=samples.Count;foreach(var s in samples)sum+=Math.Abs(s[offset+i]-mean);}
+        return sum/(n*samples.Count);}
+    static double CoverRing(byte[] now,byte[] plate,int width,int height,List<Rectangle> lines){long sum=0,n=0;var bounds=new Rectangle(0,0,width,height);
+        foreach(var line in lines){var inner=Rectangle.Inflate(line,4,4);var outer=Rectangle.Intersect(bounds,Rectangle.Inflate(line,10,10));
+            for(int y=outer.Top;y<outer.Bottom;y++)for(int x=outer.Left;x<outer.Right;x++){if(inner.Contains(x,y))continue;int i=(y*width+x)*4;sum+=Math.Abs(now[i]-plate[i])+Math.Abs(now[i+1]-plate[i+1])+Math.Abs(now[i+2]-plate[i+2]);n+=3;}}
+        return n>0?(double)sum/n:0;}
+    static readonly ImageCodecInfo CoverCodec=Array.Find(ImageCodecInfo.GetImageEncoders(),c=>c.FormatID==ImageFormat.Jpeg.Guid);
+    static string CoverJpeg(byte[] pixels,int width,int height){
+        using(var image=new Bitmap(width,height,PixelFormat.Format32bppArgb)){var data=image.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
+            try{for(int y=0;y<height;y++)Marshal.Copy(pixels,y*width*4,data.Scan0+y*data.Stride,width*4);}finally{image.UnlockBits(data);}
+            using(var stream=new MemoryStream()){var options=new EncoderParameters(1);options.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,92L);image.Save(stream,CoverCodec,options);return Convert.ToBase64String(stream.ToArray());}}
+    }
     public void Dispose(){Hide();lock(Frames){Disposed=true;Frame f;while(Frames.TryDequeue(out f))f.Dispose();}}
 
 }
