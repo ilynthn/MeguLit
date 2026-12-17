@@ -66,15 +66,15 @@ export function mountHomeCards(stage,o){
   wide={w:ww,h:wh};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.height=Math.max(424,wh+96)+'px';}
  measure();
 
- /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换） */
- function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===w.vndb)return;
+ /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换）；再翻回已经填过的这张时，背景和大图回到它上次选的那张截图 */
+ function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===w.vndb){if(box._shots)pick(box,box._k||0);return;}
   box.dataset.for=w.vndb;box.innerHTML=info(w);o.paintStates();
   cleanFirst(w,fetchImage).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
    box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);});
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hc-syn');if(p&&box.dataset.for===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});}
  const faces=(card,open)=>{card.setAttribute('aria-pressed',String(open));card.querySelector('.dtv-back').setAttribute('aria-hidden',String(!open));card.querySelector('.dtv-front').setAttribute('aria-hidden',String(open));};
  /* 点小图换大图；背景跟着换 */
- function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;
+ function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;box._k=k;
   const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));backdrop(s.url);}
  stage.addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
@@ -119,15 +119,15 @@ export function mountHomeCards(stage,o){
   cards[i].classList.add('is-info');faces(cards[i],true);flipOf(cards[i]).style.transform='rotateY(180deg)';place(ps,0);
   await Promise.all(both.map(c=>c.animate([...fade].reverse(),{duration:160,easing:'ease-out'}).finished.catch(()=>{})));}
 
- /* 翻牌途中点的牌记下来，翻完接着翻它（不丢点击） */
- let current=-1,busy=false,want=-1;
+ /* 翻牌途中点的牌记下来，翻完接着翻它（不丢点击）；途中改了窗口大小，翻完补排一次 */
+ let current=-1,busy=false,want=-1,resized=false;
  async function choose(i){if(!alive())return;if(busy){want=i;return;}if(i===current)return;busy=true;const prev=current;current=i;
   const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);
   if(calm())await swapCalm(prev,i,ps);
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});
    if(prev>=0){jobs.push(close(cards[prev],ps[prev]));await wait(420);}
    if(alive())jobs.push(open(cards[i],ps[i]));await Promise.all(jobs);}
-  busy=false;if(want>=0){const k=want;want=-1;choose(k);}}
+  busy=false;if(resized&&alive()){resized=false;measure();place(poses(current),0);}if(want>=0){const k=want;want=-1;choose(k);}}
  table.addEventListener('click',e=>{if(e.target.closest('button'))return;const c=e.target.closest('.hc-card');if(c)choose(cards.indexOf(c));});
  table.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('hc-card')){e.preventDefault();choose(cards.indexOf(e.target));}});
  cards.forEach(c=>cleanups.push(cardify(c)));
@@ -143,7 +143,7 @@ export function mountHomeCards(stage,o){
  const dealt=calm()?240:cards.length*80+760;
  deck.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],{duration:dealt,fill:'forwards'});
  const timer=setTimeout(()=>choose(0),dealt);cleanups.push(()=>clearTimeout(timer));
- const resize=()=>{if(busy)return;measure();place(poses(current),0);};addEventListener('resize',resize);cleanups.push(()=>removeEventListener('resize',resize));
+ const resize=()=>{if(busy){resized=true;return;}measure();place(poses(current),0);};addEventListener('resize',resize);cleanups.push(()=>removeEventListener('resize',resize));
 
  return {stop:()=>{stopped=true;cleanups.forEach(f=>{try{f();}catch{}});}};
 }

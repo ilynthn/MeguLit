@@ -35,13 +35,15 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   manga:[1,2,3,4,5].map(n=>({id:'bgm'+n,title:'漫画 '+n,zh:'漫画作品 '+n,cover:`https://lain.bgm.tv/pic/m${n}.jpg`,score:8}))};
  const similar=[1,2,3,4,5,6].map(n=>work('v1'+n,'似ている作品 '+n,{rating:8,votes:600}));
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
+ /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
+ const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
  const requests=[];let state=null;
  const call=service.call;
  service.call=(r,ms)=>{const a=r?.action||'';
   if(a==='home')return call(r,ms).then(m=>{for(const g of m.games||[])if(g.title===lastTitle){g.lastPlayedAt=playedAt;g.work={genres:['drama'],themes:[]};}
    for(let i=0;i<5;i++)m.games.push({...m.games[0],id:'gone'+i,title:'不在了 '+i,available:false,lastPlayedAt:playedAt+(i+1)*60e3});return m;});
   if(a==='home_feed')return Promise.resolve(r.genres?.length?{genre:similar,offline:false}:feed);
-  if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:wide);
+  if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:shotImage(r.url));
   if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});
   if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5].map(n=>({rank:n,id:'ln'+n,title:'小説 '+n,zh:'轻小说 '+n,cover:tall}))});
   if(a==='remote_game_library'){requests.push(r.operation);
@@ -114,12 +116,21 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 新作与热门：指着在库里的那部，右边换成它，按钮是开始游玩 */
  await evaluate(`document.querySelector('.hd-item[data-peek="v3"]').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`);
  assert.deepEqual(await evaluate(`[document.querySelector('.hd-peek-title').textContent,document.querySelector('.hd-peek .dh-primary').textContent]`),['在库里的那部','开始游玩']);
- /* 点另一张牌：上一张翻回去，这张翻成信息卡，背景换成它的截图；再点回第一张 */
- await evaluate(`document.querySelector('.hc-card[data-hc="v3"]').click()`);
- await until(`document.querySelectorAll('.hc-card.is-info').length===1&&document.querySelector('.hc-card.is-info')?.dataset.hc==='v3'`,'点另一张换成它');
+ /* 点另一张牌：上一张翻回去，这张翻成信息卡；翻牌途中把窗口改窄，翻完按新的宽度重排（Codex #2524 P2） */
+ const settled=`!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')`;
+ await evaluate(`document.querySelector('.hc-card[data-hc="v3"]').click()`);await sleep(200);
+ await send('Emulation.setDeviceMetricsOverride',{width:1200,height:900,deviceScaleFactor:1,mobile:false});
+ await until(`document.querySelectorAll('.hc-card.is-info').length===1&&document.querySelector('.hc-card.is-info')?.dataset.hc==='v3'&&${settled}`,'点另一张换成它');await sleep(300);
+ const fit=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),t=document.querySelector('.hc-table'),r=c.getBoundingClientRect(),b=t.getBoundingClientRect();return {share:Math.round(c.offsetWidth/t.clientWidth*100)/100,off:Math.round(Math.abs(r.left+r.width/2-(b.left+b.width/2)))};})()`);
+ assert.ok(fit.share>=.72&&fit.share<=.78&&fit.off<=4,'翻牌途中改了窗口大小，翻完横牌按新的宽度排在正中：'+JSON.stringify(fit));
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(300);
  assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
+ /* 再点回第一张：背景、大图和小图的选中都回到它自己的（之前选的是第三张小图；Codex #2524 P2） */
  await evaluate(`document.querySelector('.hc-card[data-hc="v1"]').click()`);
- await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v1'&&document.querySelectorAll('.hc-card.is-info').length===1`,'点回第一张');
+ await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v1'&&document.querySelectorAll('.hc-card.is-info').length===1&&${settled}`,'点回第一张');
+ const back=async()=>evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info');return {same:document.querySelector('.hc-bg img.on')?.src===c.querySelector('.hc-shot').src,thumb:c.querySelector('.hc-thumb[aria-current="true"]')?.dataset.hcShot};})()`);
+ {const deadline=Date.now()+5000;let got=await back();while(!got.same&&Date.now()<deadline){await sleep(200);got=await back();}
+  assert.deepEqual(got,{same:true,thumb:'2'},'回到第一张，背景是它选中的那张截图');}
 
  /* 下载：连点两下只开一个弹窗；按发行版分开；直链开始后按任务 id 显示进度 */
  await evaluate(`(()=>{const b=document.querySelector('.hc-card.is-info [data-get]');b.click();b.click();})()`);
