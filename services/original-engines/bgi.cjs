@@ -51,15 +51,16 @@ const codepage=buffers=>kit.codepageOf(buffers,{max:Infinity});
 // Strings live after the bytecode; every text/name operand ("push string", 0x03, offset relative to the code start)
 // points into that area. Lines are listed in the order the code uses them, so a patch that reorders or resizes the
 // string area still lines up with the original operand for operand.
-/* every push-string operand: where the push is in the code (from the code start) and the string's bytes, in code order */
+/* every push-string operand, in code order (the guard in validation/patch-auto.test.cjs: lines follow the code, not the string area):
+   where the push is in the code (from the code start) and the string's bytes */
 function stringPushes(data){
  /* older BGI (キラ☆キラ, 2008): no magic, u32 header size (0x10), and the push-string operands are absolute file offsets */
  const modern=data.subarray(0,28).toString('latin1').startsWith('BurikoCompiledScriptVer1.00');
  if(!modern&&!(data.length>0x20&&data.readUInt32LE(0)>=0x10&&data.readUInt32LE(0)<=0x40&&data.readUInt32LE(0)%4===0))return null;
- const header=modern?28+data.readUInt32LE(28):data.readUInt32LE(0),base=modern?header:0,refs=[];let stringsAt=data.length;
- for(let p=header;p+8<=data.length;p+=4){if(data.readUInt32LE(p)===3){const off=data.readUInt32LE(p+4);if(off>0&&base+off<data.length&&base+off>p){stringsAt=Math.min(stringsAt,base+off);refs.push({p,off});}}}
+ const header=modern?28+data.readUInt32LE(28):data.readUInt32LE(0),base=modern?header:0,refs=[],pushedAt=[];let stringsAt=data.length;
+ for(let p=header;p+8<=data.length;p+=4){if(data.readUInt32LE(p)===3){const off=data.readUInt32LE(p+4);if(off>0&&base+off<data.length&&base+off>p){stringsAt=Math.min(stringsAt,base+off);refs.push(off);pushedAt.push(p);}}}
  if(!modern&&stringsAt===data.length)return null;
- const out=[];for(const {p,off} of refs){const at=base+off;if(at<stringsAt)continue;let end=data.indexOf(0,at);if(end<0)end=data.length;out.push({code:p-header,bytes:data.subarray(at,end)});}
+ const out=[];refs.forEach((off,i)=>{const at=base+off;if(at<stringsAt)return;let end=data.indexOf(0,at);if(end<0)end=data.length;out.push({code:pushedAt[i]-header,bytes:data.subarray(at,end)});});
  return out;
 }
 /* a debug build keeps each line's source path (E:\BURIKOScriptSystem\…\Script\…): not text */

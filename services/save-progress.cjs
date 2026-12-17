@@ -28,7 +28,7 @@ function remembered(root,kind,files,make){
  const stamp=files.map(f=>{try{const s=fs.statSync(f);return f.toLowerCase()+'|'+s.size+'|'+s.mtimeMs;}catch{return f;}}).join(';'),key=kind+'|'+stamp,hit=galleries.get(key);if(hit)return hit;
  const file=root&&path.join(root,'cache','progress-gallery',require('node:crypto').createHash('sha256').update(key).digest('hex').slice(0,24)+'.json');
  let value;if(file){try{value=JSON.parse(fs.readFileSync(file,'utf8'));}catch{}}
- if(value===undefined){value=make();if(file){try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}}}
+ if(value===undefined){value=make();if(file){try{for(const dir of [path.join(root,'cache'),path.dirname(file)])try{fs.mkdirSync(dir);}catch(e){if(e.code!=='EEXIST')throw e;}fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}}}
  galleries.set(key,value);if(galleries.size>32)galleries.delete(galleries.keys().next().value);return value;
 }
 

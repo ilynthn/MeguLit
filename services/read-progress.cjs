@@ -63,13 +63,16 @@ function keptMarks(root,executable){
  const kept=marks.get(file);if(!kept||Date.now()-kept.at>=RECHECK)queueMarks(root,executable,file);
  return kept?.value||null;
 }
+/* a background result is kept only under a data folder that is still there: a finished worker never makes the folder again */
+function keepMarks(root,file,value){try{for(const dir of [path.join(root,'cache'),path.dirname(file)])try{fs.mkdirSync(dir);}catch(e){if(e.code!=='EEXIST')throw e;}
+ fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}}
 function queueMarks(root,executable,file){if(jobs.some(j=>j.file===file)||running?.file===file)return;jobs.push({root,executable,file});pumpMarks();}
 function pumpMarks(){
  if(running||!jobs.length)return;const job=running=jobs.shift();
  const done=value=>{if(running!==job)return;running=null;const kept={value:value&&Number.isSafeInteger(value.read)&&Number.isSafeInteger(value.total)?value:null,at:Date.now()};
-  marks.set(job.file,kept);try{writeJson(job.file,kept);}catch{}pumpMarks();};
+  marks.set(job.file,kept);keepMarks(job.root,job.file,kept);pumpMarks();};
  let worker;try{worker=new (require('node:worker_threads').Worker)(__filename,{workerData:{job:'read-flags',root:job.root,executable:job.executable}});}catch{return done(null);}
- worker.unref?.();worker.once('message',value=>{done(value);worker.terminate().catch(()=>{});});worker.once('error',()=>done(null));worker.once('exit',()=>done(null));
+ job.worker=worker;worker.unref?.();worker.once('message',value=>{done(value);worker.terminate().catch(()=>{});});worker.once('error',()=>done(null));worker.once('exit',()=>done(null));
 }
 function ownMarks(root,executable){
  if(!isMainThread){try{return require('./save-progress.cjs').readFlags(executable,{root});}catch{return null;}}
@@ -92,4 +95,4 @@ function seenRatio(root,db,id){
  let n=0;for(const h of unpackHashes(sc.hashes))if(seen.has(h))n++;return Math.min(1,n/sc.total);
 }
 
-module.exports={progress,seenRatio,script,lineHash,seenSet,_internal:{packHashes,unpackHashes,cacheFile,recheckEvery:ms=>{RECHECK=ms;},settled:()=>new Promise(resolve=>{const wait=()=>running||jobs.length?setTimeout(wait,20):resolve();wait();})}};
+module.exports={progress,seenRatio,script,lineHash,seenSet,_internal:{packHashes,unpackHashes,cacheFile,recheckEvery:ms=>{RECHECK=ms;},stop:async()=>{jobs.length=0;const worker=running?.worker;running=null;if(worker)await worker.terminate().catch(()=>{});},settled:()=>new Promise(resolve=>{const wait=()=>running||jobs.length?setTimeout(wait,20):resolve();wait();})}};

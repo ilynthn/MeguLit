@@ -5,7 +5,7 @@ const rp=require('../services/read-progress.cjs');
 
 function setup(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'rp-')),cfg=path.join(root,'data/config'),game=path.join(root,'game');
- t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ t.after(async()=>{await rp._internal.stop();fs.rmSync(root,{recursive:true,force:true});});   /* the background reading stops before its folder goes */
  fs.mkdirSync(cfg,{recursive:true});fs.mkdirSync(game);
  const exe=path.join(game,'game.exe');fs.writeFileSync(exe,'exe-bytes');
  const index=path.join(root,'index.json');fs.writeFileSync(index,JSON.stringify({schema:1,lines:['kaga_000026','「え？　あの……」','「はい」','','第二行です','「はい」']}));
@@ -34,7 +34,7 @@ test('the count is cached by fingerprint and redone only when the script changes
    game's own count, also for a game whose script MeguLit cannot list (Siglus Scene.pck). #2522 review: reading them can take seconds,
    so a request on the service's thread never parses a save: it answers from the last background reading, MeguLit's own record until then. */
 function siglusGame(t,marks){
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rp-siglus-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rp-siglus-'));t.after(async()=>{await rp._internal.stop();fs.rmSync(dir,{recursive:true,force:true});});
  const exe=path.join(dir,'SiglusEngine.exe');fs.writeFileSync(exe,'');
  const key=require('../services/game-cg.cjs').SIGLUS_KEY,u32=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);return b;};
  const payload=Buffer.concat([u32(8),Buffer.from('seen0001','utf16le'),u32(marks.length),Buffer.from(marks)]),lz=[];for(let i=0;i<payload.length;i+=8)lz.push(Buffer.from([0xff]),payload.subarray(i,i+8));
@@ -66,3 +66,12 @@ test('a save that changes is read again in the background after a while',async t
 });
 
 test('hash packing round-trips',()=>{const a=[0,1,4294967295,123456789];assert.deepStrictEqual(rp._internal.unpackHashes(rp._internal.packHashes(a)),a);});
+
+/* CI (#2522): a background reading that ended after its data folder was removed made the folder again (the cleanup test found rp-*
+   left behind). A result is now kept only under a folder that is still there, and stop() ends the reading. */
+test('a background reading that ends after its data folder is gone does not make the folder again',async t=>{
+ const {root,db}=setup(t),exe=siglusGame(t,[1,0]);db.prepare('INSERT INTO games VALUES(?,?,NULL)').run('g4',exe);
+ rp.progress(root,db,'g4');fs.rmSync(root,{recursive:true,force:true});
+ await rp._internal.settled();
+ assert.strictEqual(fs.existsSync(root),false);
+});
