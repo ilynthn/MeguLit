@@ -185,6 +185,9 @@ export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sti
   const words = detailHeadWords(locale);
   const scroller = scrollerOf(head);
   const cleanups = [];
+  // An untouched cover has no animation frame to notice it left the page.
+  const stopTilt = head.querySelector('.dh-cover .tv-holo')?.__tiltStop;
+  if (stopTilt) cleanups.push(stopTilt);
   const disposeLandscape = libraryLandscape(head, api, kind, id, glow);
   if (disposeLandscape) cleanups.push(disposeLandscape);
   const on = (target, type, handler, options) => { target.addEventListener(type, handler, options); cleanups.push(() => target.removeEventListener(type, handler, options)); };

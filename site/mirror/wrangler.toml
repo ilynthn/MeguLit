@@ -15,8 +15,6 @@ bucket_name = "megulit-downloads"
 
 [vars]
 PUBLIC_BASE = "https://dl.megulit.com"
-# "0" skips the Worker's own second hash (R2 still verifies the SHA-256). Only needed on the free plan.
-VERIFY_IN_WORKER = "1"
 
 # Secrets (never in this file):
 #   wrangler secret put GITHUB_TOKEN   # optional, fine-grained token with public read only; lifts the 60/h API limit

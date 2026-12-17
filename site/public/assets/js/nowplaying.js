@@ -6,6 +6,7 @@
 // Every element marked .js-bgm-credit (the footer) shows the current song's credit, in the page language.
 
 import { neUrl, nePage } from './ne.js';
+import { onRest } from './motion.js';
 
 const pageLang = () => (document.documentElement.lang || 'zh').slice(0, 2);
 const base = new URL('../audio/', import.meta.url);
@@ -154,6 +155,8 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
   }));
   box.classList.toggle('lyrics-off', !on.lyrics);
 
+  // Rest can end just after a new lyric arrived. Keep its stagger disabled until the next line.
+  onRest(rest => { if (!rest) lyric.querySelector('.np-line:not(.out)')?.classList.add('settled'); });
   // every line still on screen leaves; lines already leaving are dropped at once, so at most one is ever fading out
   const show = text => {
     lyric.querySelectorAll('.np-line.out').forEach(n => n.remove());

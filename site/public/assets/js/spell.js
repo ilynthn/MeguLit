@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Without the song a layer's glyphs are drawn once onto two lane canvases that a CSS animation carries up the screen on
-// the compositor: the glyphs keep moving while the visitor sits still, no script runs per frame, and the layer's main
+// the compositor while the visitor is active. No script runs per frame, and the layer's main
 // canvas holds no pixels. The playing song brings that canvas back for per-glyph physics and lyric lines.
-import { onScrollY, watchViewport, reducedMotion, phone } from './motion.js';
+import { atRest, onRest, onScrollY, watchViewport, reducedMotion, phone } from './motion.js';
 
 const KANA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん読物語言葉魔導書続空気';
 const FONT = '"Noto Serif JP","Yu Mincho","MeguLit Serif",serif';
@@ -291,7 +291,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     // tokens that have gone give their bitmaps back at once (a canvas's pixels are only freed late by the GC)
     words = words.filter(w => { if (now < w.out + 1100) return true; if (w.spr?.c) w.spr.c.width = w.spr.c.height = 0; return false; });
     // camera: springs back to rest, plus the line's slow dolly/roll and a gentle breathing zoom
-    if (!still) {
+    if (!resting) {
       const life = Math.min(1, (now - cam.t0) / 9000), d = cam.drift;
       cam.vz += ((1 + d.z * life + Math.sin(now / 1900) * .015) - cam.zoom) * 9 * dt; cam.vr += ((d.r * life) - cam.rot) * 7 * dt;
       cam.vx += ((d.x * life) - cam.x) * 10 * dt; cam.vy += ((d.y * life) - cam.y) * 10 * dt;
@@ -302,11 +302,11 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     ctx.save();
     ctx.translate(W / 2 + cam.x, H / 2 + cam.y); ctx.scale(cam.zoom, cam.zoom); ctx.rotate(cam.rot); ctx.translate(-W / 2, -H / 2);
     for (const w of words) {
-      if (now < w.born) continue;
+      if (resting ? now >= w.out : now < w.born) continue;
       const dx = w.x - pointer.x, dyp = w.y - pointer.y, d2 = dx * dx + dyp * dyp;
-      if (!still && d2 < 170 * 170) { const d = Math.sqrt(d2) || 1, f = (1 - d / 170) * 1800; w.vx += dx / d * f * dt; w.vy += dyp / d * f * dt; w.vr += (dx > 0 ? 1 : -1) * f * .003 * dt; }
+      if (!resting && d2 < 170 * 170) { const d = Math.sqrt(d2) || 1, f = (1 - d / 170) * 1800; w.vx += dx / d * f * dt; w.vy += dyp / d * f * dt; w.vr += (dx > 0 ? 1 : -1) * f * .003 * dt; }
       const leaving = now > w.out;
-      if (!still) {
+      if (!resting) {
         if (leaving) { w.vx += Math.cos(w.exitDir) * 120 * dt; w.vy += Math.sin(w.exitDir) * 120 * dt - 80 * dt; }
         else { w.vx += (w.hx - w.x) * 7 * dt; w.vy += (w.hy - w.y) * 7 * dt; w.vr += (w.hrot - w.rot) * 6 * dt; }
         const damp = Math.pow(.08, dt);
@@ -314,7 +314,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
         w.x += w.vx * dt; w.y += w.vy * dt - dy * .2; w.hy -= dy * .2; w.rot += w.vr * dt;
         w.zoom += (1 - w.zoom) * Math.min(1, dt * 6);              // flies in from depth
       } else { w.x = w.hx; w.y = w.hy; w.rot = w.hrot; w.zoom = 1; }
-      const fadeIn = clamp((now - w.born) / 450), fadeOut = 1 - clamp((now - w.out) / 1100);
+      const fadeIn = resting ? 1 : clamp((now - w.born) / 450), fadeOut = 1 - clamp((now - w.out) / 1100);
       const a = (w.hud ? .7 : (w.alpha ?? .55)) * .75 * fadeIn * fadeOut * layerVis;
       if (a < .005) continue;
       w.pop += (1 - w.pop) * Math.min(1, dt * 7);
@@ -330,7 +330,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
   };
 
   let lastY = scrollY, last = 0, raf = 0, visible = false;
-  let still = reducedMotion.matches;
+  let still = reducedMotion.matches, resting = atRest();
   // a phone keeps its near layer floating while the song plays: three full-screen canvases drawn every frame are too much
   const live = () => visible && !audio.paused && !still && !(near && phone.matches);
   let heroHeight = 0, untilY = Infinity;
@@ -347,8 +347,8 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
   const frame = now => {
     raf = 0;
     if (!live()) return;
-    // phones draw the song's frames 30 times a second
-    if (last && now - last < 30 && phone.matches) { raf = requestAnimationFrame(frame); return; }
+    // High refresh screens need no extra physics steps for the same motion.
+    if (!resting && last && now - last < (phone.matches ? 30 : 15)) { raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(.05, last ? (now - last) / 1000 : .016); last = now;
     const dy = scrollY - lastY; lastY = scrollY;
     const heroVis = clamp(1 - scrollY / (heroHeight * .85));
@@ -385,7 +385,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     }
     // lyric lines: on the hero they show on the sky layer (the hero covers the bottom one), below it on the bottom layer
     if (words.length) drawWords(now, dt, dy, deep ? 1 - heroVis : near ? 0 : heroVis);
-    raf = requestAnimationFrame(frame);
+    if (!resting) raf = requestAnimationFrame(frame);
   };
   const refresh = () => {
     cancelAnimationFrame(raf);
@@ -421,6 +421,19 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
   });
   audio.addEventListener('play', refresh);
   audio.addEventListener('pause', () => { words = []; refresh(); });
+  onRest(value => {
+    resting = value;
+    if (!audio.paused) refresh();
+  });
   reducedMotion.addEventListener('change', refresh);
-  return { say, pulse, clear: () => say('') };
+  // Keep lyrics in sync while reading without a display-rate animation loop.
+  const line = (...args) => {
+    if (resting) words = [];
+    say(...args);
+    if (resting && live()) frame(performance.now());
+  };
+  if (!near) audio.addEventListener('timeupdate', () => {
+    if (resting && words.length && performance.now() >= words[words.length - 1].out) line('');
+  });
+  return { say: line, pulse, clear: () => line('') };
 }

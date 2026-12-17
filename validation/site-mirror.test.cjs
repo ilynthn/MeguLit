@@ -411,22 +411,12 @@ test('Mac test downloads reject other names, directory listings and write method
  }
 });
 
-test('the Worker’s own SHA-256 check reads each download once, so a large macOS ZIP is not buffered by tee()', async t => {
- const {env,sync,objects,downloads,url,setupBytes,zipBytes} = await mirrorFixture(t);
- env.VERIFY_IN_WORKER = '1';
- // Workers' DigestStream: a writable whose `digest` resolves after close.
- const hadDigest = 'DigestStream' in crypto, oldDigest = crypto.DigestStream;
- crypto.DigestStream = class extends WritableStream {
-  constructor() {
-   const h = createHash('sha256');let done;const digest = new Promise(r => { done = r; });
-   super({ write(c) { h.update(c); }, close() { done(new Uint8Array(h.digest()).buffer); } });
-   this.digest = digest;
-  }
- };
+test('R2 verifies each download without buffering a second copy with tee()', async t => {
+ const {sync,objects,downloads,url,setupBytes,zipBytes} = await mirrorFixture(t);
  // The runtime fails a tee() of a big body when one branch lags (v1.4.44 macOS ZIPs, 470 MB): any tee() is a failure here.
  const oldTee = ReadableStream.prototype.tee;
  ReadableStream.prototype.tee = () => { throw new Error('ReadableStream.tee() buffer limit exceeded'); };
- t.after(() => { ReadableStream.prototype.tee = oldTee; if (hadDigest) crypto.DigestStream = oldDigest; else delete crypto.DigestStream; });
+ t.after(() => { ReadableStream.prototype.tee = oldTee; });
  downloads.set(url, setupBytes.replace('EXE', 'exe'));
  const rejected = await sync();
  assert.equal(rejected.status, 500, 'wrong bytes are still refused');
@@ -437,4 +427,29 @@ test('the Worker’s own SHA-256 check reads each download once, so a large macO
  const latest = JSON.parse(objects.get('latest.json'));
  assert.equal(objects.get(latest.key), zipBytes);
  assert.equal(objects.get(latest.setup.key), setupBytes);
+});
+
+test('late macOS ZIPs reach both website links when a second hash exceeds the cron CPU budget', async t => {
+ const {r,worker,env,sync,objects,downloads} = await mirrorFixture(t);
+ const {macDownloads} = await load('site/public/assets/js/core.mjs');
+ assert.equal((await sync()).status, 200);
+ const windows = JSON.parse(objects.get('latest.json'));
+ const mac = macAssets();
+ r.assets.push(...mac);
+ for (const a of mac) downloads.set(a.browser_download_url, a.name);
+ // Simulate the v1.4.45 limit on hashing a 470 MB ZIP in the Worker. The bucket still checks every byte.
+ env.VERIFY_IN_WORKER = '1';
+ const original = crypto.DigestStream;
+ crypto.DigestStream = class { constructor() { throw new Error('exceededResources'); } };
+ t.after(() => { if (original) crypto.DigestStream = original; else delete crypto.DigestStream; });
+ for (const _ of mac) assert.equal((await sync()).status, 200);
+ const latest = JSON.parse(objects.get('latest.json'));
+ assert.equal(latest.key, windows.key);
+ const links = macDownloads(latest);
+ for (const [kind, asset] of [['arm64', mac[0]], ['intel', mac[1]]]) {
+  const url = 'https://dl.megulit.com/files/' + sha(asset.name) + '/' + asset.name;
+  const response = await worker.fetch(new Request(url, { method: 'HEAD' }), env, {});
+  assert.equal(response.status, 200, asset.name);
+  assert.equal(links[kind]?.url, url);
+ }
 });
