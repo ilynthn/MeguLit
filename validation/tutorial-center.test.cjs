@@ -130,7 +130,16 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await cdp.evaluate(`document.querySelector('dialog[open] .tut-card[data-topic="add-local"]').click()`); await sleep(500);
     await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-start]').click()`);
     /* read once the bubble has stopped moving (it glides to its place) */
-    const still = async () => { let a = await tour(); for (let i = 0; i < 20; i++) { await sleep(250); const b = await tour(); if (a?.target && JSON.stringify(a) === JSON.stringify(b)) return b; a = b; } return a; };
+    const still = async (read = tour) => {
+      let a = await read();
+      for (let i = 0; i < 20; i++) {
+        await sleep(250);
+        const b = await read();
+        if (a?.target && JSON.stringify(a) === JSON.stringify(b)) return b;
+        a = b;
+      }
+      assert.fail('the tour did not settle before the click');
+    };
     await until(async () => (await tour())?.target, 'the tour lights a control');
     let s = await still();
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'the tutorial window steps aside');
@@ -151,12 +160,22 @@ test('the main window: the spotlight lights the real control and waits for it, g
     assert.deepEqual([s.target.left, s.target.top], [item.left, item.top], '引导随菜单移到添加游戏');
     await click(item);
     s = await until(async () => { const x = await tour(); return x?.step === 1 && x.target ? x : null; }, 'the click goes on to the add-game dialog');
-    const pick = await rect('dialog[open] #pick-exe');
-    assert.ok(pick, 'the dialog the click opened is open');
+    const pick = await rect('dialog:modal #pick-exe');
+    assert.ok(pick, 'the dialog the click opened is modal');
     assert.deepEqual([s.target.left, s.target.top], [pick.left, pick.top], 'the next step lights 选择游戏程序 inside it');
-    /* the dialog is modal: everything else is inert, the bubble's buttons still answer */
-    await still();
-    await click(await rect('.tut-tour [data-tut="prev"]'));
+    /* Even two equal samples can precede the first transition frame. Take the button box and
+       the hit in the same sample. With the popover inert, the document handles the click
+       by coordinates and elementFromPoint sees the add-game dialog underneath. */
+    const {prev} = await still(() => cdp.evaluate(`import('/tutorial-tour.js').then(T => {
+      const state = T.tourState(), button = document.querySelector('.tut-tour [data-tut="prev"]');
+      if (state?.step !== 1 || !button || button.hidden || button.disabled) return null;
+      const r = button.getBoundingClientRect();
+      if (!r.width || !r.height || button.closest('.tut-bubble').getAnimations().length) return null;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!button.contains(hit) && !hit?.closest('dialog:modal')?.querySelector('#pick-exe')) return null;
+      return {...state, prev: r.toJSON()};
+    })`));
+    await click(prev);
     s = await until(async () => { const x = await tour(); return x?.step === 0 && x.target ? x : null; }, '上一步 over the modal dialog goes back');
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'back on the library, the dialog it opened is closed');
     await still();
