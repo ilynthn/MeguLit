@@ -173,7 +173,8 @@ test('reader forwards the bound game title through the desktop event channel',as
   await reader.message({type:'requestAdaptation',gameId:'other',title:'spoofed'});
   assert.deepEqual(events,[{event:'adaptation-request',data:{gameId:'g1',title:'Example'}}]);
   const broker=fs.readFileSync(path.join(__dirname,'../desktop/src/broker.rs'),'utf8');
-  assert.match(broker,/if let Some\(event\)=value\["event"\]\.as_str\(\)[\s\S]*?app\.emit\(event,value\["data"\]\.clone\(\)\)/);
+  /* every service event goes to the webview under its own name with its data (since #2549 through deliver, which sends an event the webview did not take again before the next one) */
+  assert.match(broker,/if let Some\(event\)=value\["event"\]\.as_str\(\)[\s\S]*?deliver\([^;]*?,event,value\["data"\]\.clone\(\),\|e,d\|app\.emit\(e,d\)/);
   assert.doesNotMatch(broker,/event\s*==\s*"adaptation-request"/);
 });
 test('split extraction publishes estimated volume and total and remembers a failure after restart',async t=>{
