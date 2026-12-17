@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The download section's button opens its own list of builds underneath: Windows 11 / 10, macOS on Apple silicon, macOS
-// on Intel. One light "recommended" note marks the visitor's own system (on a Mac, the chip when the browser tells it).
-// Esc, a click elsewhere or focus leaving closes the list. The hero button only scrolls down to this section.
-import { detectOs, formatSize, macArch, macDownloads } from './core.mjs';
+// The download section: one card per build (Windows 11 / 10, macOS on Apple silicon, macOS on Intel), each with its file,
+// size, SHA-256 and what it needs. The visitor's own build is chosen when the page opens (on a Mac, the chip the browser
+// reports; Apple silicon when it does not say) and stands out; any card can be chosen by click or the arrow keys, and the
+// install steps under the cards follow the chosen one. The hero's size line shows the visitor's own build. The release
+// data is app.js's (fillRelease), passed in through update(); without macOS builds in it the Mac cards point to GitHub.
+import { detectOs, formatDate, formatSize, macArch, macDownloads } from './core.mjs';
 
-function h(tag, attrs = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v; else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...kids.flat().filter(k => k != null && k !== false && k !== ''));
-  return el;
-}
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
 async function readArch() {
   try {
@@ -29,95 +24,91 @@ async function readArch() {
   } catch { return null; }
 }
 
-/* btn: the section's .js-download anchor (it keeps its href, so the page still downloads without scripts).
-   t(key): the current language's strings. */
-export function downloadPicker(btn, t) {
+const text = (tag, s) => { const n = document.createElement(tag); n.textContent = s; return n; };
+
+/* root: the #download section. t(key): the current language's dynamic strings (I18N.dyn). lang(): 'zh' | 'ja' | 'en'. */
+export function downloadCards(root, t, lang) {
   const update = () => {};
-  if (!btn) return { update, rerender: update };
+  const cards = root ? $$('.pc', root) : [];
+  if (!cards.length) return { update, rerender: update };
   const os = detectOs(navigator);
-  let arch = null, data = { win: null, release: null }, open = false;
   document.documentElement.dataset.os = os;
+  // the visitor's own build; on a Mac whose chip cannot be told, Apple silicon (every Mac since 2020)
+  let own = os === 'mac' ? 'arm64' : 'win', chosen = own, chipKnown = os !== 'mac';
+  let release = null, win = null;
 
-  const wrap = h('div', { class: 'dl-pick' });
-  btn.before(wrap);
-  const list = h('div', { class: 'plat', id: 'plat', role: 'group', 'aria-label': '' }, h('div', { class: 'plat-in' }));
-  wrap.append(btn, list);
-  list.inert = true;
-  btn.setAttribute('role', 'button');
-  btn.setAttribute('aria-expanded', 'false');
-  btn.setAttribute('aria-controls', list.id);
-
-  // the recommended build: the visitor's own; on a Mac whose chip cannot be told, Apple silicon (every Mac since 2020)
-  const recommended = mac => os === 'windows' ? 'win' : os === 'mac' ? ((arch && mac[arch]) ? arch : mac.arm64 ? 'arm64' : null) : null;
+  function build(p) {
+    if (!release) return null;
+    if (p === 'win') return win?.name ? win : null;
+    const m = macDownloads(release)[p];
+    if (!m) return null;
+    const gh = release.tag ? [{ id: 'github', url: `https://github.com/ilynthn/MeguLit/releases/download/${release.tag}/${m.name}` }] : [];
+    return { ...m, alt: gh };
+  }
 
   function render() {
-    const mac = macDownloads(data.release), rec = recommended(mac);
-    const row = (id, name, sub, build, href) => {
-      const on = Boolean(href);
-      const kids = [
-        h('span', { class: 'po-name' }, name),
-        h('span', { class: 'po-sub' }, on ? sub : t('platOff'), on && rec === id && h('span', { class: 'po-rec' }, t('platRec'))),
-        on && h('span', { class: 'po-size' }, formatSize(build?.size)),
-      ];
-      return on ? h('a', { class: 'po', href, rel: 'noopener', 'data-build': id, 'data-rec': rec === id ? '' : null }, kids)
-        : h('span', { class: 'po', 'aria-disabled': 'true', 'data-build': id }, kids);
-    };
-    const foot = [];
-    if ((mac.arm64 || mac.intel) && os === 'mac' && !arch) foot.push(h('span', {}, t('platHint')));
-    if ((mac.arm64 || mac.intel) && mac.install) foot.push(h('a', { href: mac.install, rel: 'noopener', target: '_blank' }, t('platInstall')));
-    list.setAttribute('aria-label', t('platPick'));
-    list.firstChild.replaceChildren(
-      row('win', 'Windows 11 / 10', t('platWinSub'), data.win, data.win?.url || btn.getAttribute('href')),
-      row('arm64', `macOS · ${t('platArm')}`, t('platArmSub'), mac.arm64, mac.arm64?.url),
-      row('intel', 'macOS · Intel', t('platIntelSub'), mac.intel, mac.intel?.url),
-      foot.length > 0 && h('p', { class: 'plat-foot' }, foot));
+    const l = lang();
+    if (release) $('.js-dl3-ver', root).textContent = t('dlVer').replace('{v}', release.label).replace('{d}', formatDate(release.published, l));
+    for (const card of cards) {
+      const p = card.dataset.plat, b = build(p), on = p === chosen;
+      card.setAttribute('aria-checked', String(on));
+      card.tabIndex = on ? 0 : -1;
+      card.toggleAttribute('data-own', p === own);
+      card.classList.toggle('missing', Boolean(release) && !b);
+      $('.js-pc-file', card).textContent = b?.name || '—';
+      $('.js-pc-size', card).textContent = b ? formatSize(b.size, l) : '—';
+      $('.js-pc-sha', card).textContent = b?.sha256 || '—';
+      $('.js-pc-req', card).textContent = t({ win: 'dlWinReq', arm64: 'dlArmReq', intel: 'dlIntelReq' }[p]);
+      if (release && !b) $('.js-pc-label', card).textContent = t(p === 'win' ? 'releasePageNote' : 'dlMissing');
+      if (b) $('.js-pc-get', card).href = b.url;
+      else if (release) $('.js-pc-get', card).href = release.page || 'https://github.com/ilynthn/MeguLit/releases/latest';
+    }
+    // under the cards: how to install the chosen build, the full macOS guide, the other places to get it
+    const mac = chosen !== 'win', b = build(chosen), install = macDownloads(release).install;
+    $('.js-dl3-install-t', root).textContent = t(mac ? 'dlInstallMac' : 'dlInstallWin');
+    $('.js-dl3-steps', root).replaceChildren(...t(mac ? 'dlMacSteps' : 'dlWinSteps').map(s => text('li', s)));
+    const more = $('.js-dl3-more', root);
+    more.hidden = !(mac && install);
+    if (install) { more.href = install; more.textContent = t('dlMacMore'); }
+    const hint = $('.js-dl3-hint', root);
+    hint.hidden = !(mac && os === 'mac' && !chipKnown);
+    hint.textContent = t('platHint');
+    const alt = (b?.alt || []).map(s => { const a = text('a', s.id === 'proxy' ? `${t('proxy')} ${s.host}` : t(s.id)); a.href = s.url; a.rel = 'noopener'; return a; });
+    $('.js-dl3-alt', root).replaceChildren(...(alt.length ? [text('span', t('dlAlt')), ...alt] : []));
+    // the hero keeps its look; the size it shows is the visitor's own build
+    const mine = build(own);
+    for (const el of $$('.js-size')) if (!root.contains(el)) el.textContent = mine ? formatSize(mine.size, l) : '—';
   }
-  const links = () => [...list.querySelectorAll('a.po')];
-  const first = () => list.querySelector('a.po[data-rec]') || links()[0];
 
-  function show() {
+  const choose = (card, focus) => {
+    chosen = card.dataset.plat;
     render();
-    open = true;
-    list.inert = false;
-    wrap.classList.add('is-open');
-    btn.setAttribute('aria-expanded', 'true');
-    first()?.focus({ preventScroll: true });
+    if (focus) card.focus();
+  };
+  for (const card of cards) {
+    card.addEventListener('click', e => { if (!e.target.closest('.pc-get')) choose(card, false); });
+    card.addEventListener('keydown', e => {
+      if (e.target !== card) return;
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choose(card, false); }
+      else if (step) { e.preventDefault(); choose(cards[(cards.indexOf(card) + step + cards.length) % cards.length], true); }
+    });
   }
-  function hide(focusBack) {
-    if (!open) return;
-    open = false;
-    list.inert = true;
-    wrap.classList.remove('is-open');
-    btn.setAttribute('aria-expanded', 'false');
-    if (focusBack) btn.focus({ preventScroll: true });
-  }
-
-  btn.addEventListener('click', e => { e.preventDefault(); open ? hide(true) : show(); });
-  btn.addEventListener('keydown', e => {
-    if (e.key === ' ') { e.preventDefault(); btn.click(); }
-    if (e.key === 'ArrowDown' && !open) { e.preventDefault(); show(); }
+  if (os === 'mac') readArch().then(a => {
+    if (!a) return;
+    chipKnown = true;
+    if (chosen === own) chosen = a;
+    own = a;
+    render();
   });
-  list.addEventListener('keydown', e => {
-    const all = links(), i = all.indexOf(document.activeElement);
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); all[(i + step + all.length) % all.length]?.focus(); }
-    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); all[e.key === 'Home' ? 0 : all.length - 1]?.focus(); }
-  });
-  list.addEventListener('click', e => { if (e.target.closest('a.po')) setTimeout(() => hide(false), 0); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) { e.preventDefault(); hide(true); } });
-  document.addEventListener('pointerdown', e => { if (open && !wrap.contains(e.target)) hide(false); }, true);
-  wrap.addEventListener('focusout', e => { if (open && e.relatedTarget && !wrap.contains(e.relatedTarget)) hide(false); });
-
-  if (os === 'mac') readArch().then(a => { arch = a; if (open) render(); });
+  render();
 
   return {
+    /* next: { release, win: { name, size, sha256, url, alt } } with win's links already in the order the page tries them */
     update(next) {
-      data = { ...data, ...next };
-      if (!open) return;
-      const had = list.contains(document.activeElement);
+      ({ release, win } = { release, win, ...next });
       render();
-      if (had) first()?.focus({ preventScroll: true });
     },
-    rerender() { this.update({}); },
+    rerender: render,
   };
 }

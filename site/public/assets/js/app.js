@@ -2,7 +2,7 @@
 // megulit.com page script: language and theme, the release data behind the download buttons, engine list, changelog.
 import { I18N } from './i18n.js';
 import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, renderMarkdown } from './core.mjs';
-import { atRest, onRest, oneVideoAtATime, onScrollY, onVisibleScroll, phone, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
+import { atRest, onRest, oneVideoAtATime, onScrollY, phone, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
 import { kana } from './spell.js';
 import { playIntro, introShown } from './intro.js';
 import { nowPlaying, bgmCredit } from './nowplaying.js';
@@ -12,7 +12,8 @@ import { spectrum, eqBars, spectrumScrollbar } from './spectrum.js';
 import { heroPlay } from './heroplay.js';
 import { notice } from './notice.js';
 import { tryIt } from './try.js';
-import { downloadPicker } from './dlpick.js';
+import { downloadCards } from './dlpick.js';
+import { journey } from './journey.js';
 // the entrance starts before anything else on the page is set up
 playIntro();
 prepareDecorations();
@@ -53,7 +54,7 @@ function applyLang(next) {
   dispatchEvent(new Event('megulit:lang'));
   document.title = document.body.dataset.page === 'changelog' ? `${pick('t', 'cl.title')} · MeguLit` : d('title');
   if (release) fillRelease(); else picker.rerender();
-  if (engines) fillEngines(); else fillTicker();
+  if (engines) fillEngines();
   if (releases) fillReleases();
   setNotes(lang === 'zh' ? 'zh' : 'en');
 }
@@ -113,8 +114,8 @@ tabs.forEach((t, i) => {
 
 // ---- release data ----------------------------------------------------------------------------------------------------------
 let release = null, mirrorOk = false, notesLang = 'zh', engines = null, releases = null;
-// Windows 11 / 10 or macOS (Apple silicon / Intel), chosen under the download section's button
-const picker = downloadPicker($('#download .js-download'), k => d(k));
+// one card per build (Windows 11 / 10, macOS on Apple silicon or Intel), fed from the same release data as everything here
+const picker = downloadCards($('#download'), k => d(k), () => lang);
 
 async function getJson(url, ms) {
   const ctl = new AbortController();
@@ -132,31 +133,9 @@ function fillRelease() {
   const sources = downloadSources(setup).filter(s => mirrorOk || s.id !== 'mirror');
   const winUrl = sources[0]?.url || r.page || 'https://github.com/ilynthn/MeguLit/releases/latest';
   for (const a of $$('.js-download')) a.href = winUrl;
-  picker.update({ version: r.label, win: { url: winUrl, size: setup?.size }, release: r });
+  // the cards also fill the hero's size line (the visitor's own build)
+  picker.update({ release: r, win: setup && { name: setup.name, size: setup.size, sha256: setup.sha256, url: winUrl, alt: sources.slice(1) } });
   for (const el of $$('.js-version')) el.textContent = 'v' + r.label;
-  for (const el of $$('.js-title')) el.textContent = 'MeguLit v' + r.label;
-  for (const el of $$('.js-size')) el.textContent = formatSize(setup?.size, lang) || '—';
-  for (const el of $$('.js-date')) el.textContent = formatDate(r.published, lang);
-  for (const el of $$('.js-filename')) el.textContent = setup?.name || 'MeguLit-*-setup.exe';
-  for (const el of $$('.js-sha')) el.textContent = setup?.sha256 || '—';
-  const copy = $('.js-copy');
-  if (copy) copy.disabled = !setup?.sha256;
-  const note = $('.js-source-note');
-  if (note && !mirrorOk) note.textContent = d(sources.length ? 'fallbackNote' : 'releasePageNote');
-  const alt = $('.js-alt');
-  if (alt) alt.replaceChildren(...sources.slice(1).map(s => {
-    const li = document.createElement('li');
-    const a = document.createElement('a');
-    a.href = s.url;
-    a.rel = 'noopener';
-    const name = document.createElement('span');
-    name.textContent = d(s.id);
-    const host = document.createElement('span');
-    host.textContent = s.host || new URL(s.url).host;
-    a.append(name, host);
-    li.append(a);
-    return li;
-  }));
   setNotes(notesLang);
 }
 
@@ -185,17 +164,6 @@ $('.js-qq-copy')?.addEventListener('click', async e => {
   btn.textContent = d('qqCopied'); setTimeout(() => { btn.textContent = label; }, 1600);
 });
 
-$('.js-copy')?.addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  try {
-    await navigator.clipboard.writeText($('.js-sha').textContent.trim());
-    btn.textContent = d('copied');
-    setTimeout(() => { btn.textContent = lang === 'zh' ? zh.get('t:d.copy') : I18N[lang]['d.copy']; }, 1600);
-  } catch {
-    getSelection().selectAllChildren($('.js-sha'));
-  }
-});
-
 async function loadRelease() {
   try {
     release = await getJson(`${MIRROR}/latest.json`, 3000);
@@ -211,32 +179,22 @@ async function loadRelease() {
 }
 
 // ---- engines ---------------------------------------------------------------------------------------------------------------
+// the adapted games, set large, and how many engines MeguLit recognises
 function fillEngines() {
   const e = engines;
-  const li = (b, span) => {
-    const el = document.createElement('li');
-    const bb = document.createElement('b');
-    bb.textContent = b;
-    el.append(bb);
-    if (span) { const s = document.createElement('span'); s.textContent = span; el.append(s); }
-    return el;
-  };
-  $('.js-engine-count') && ($('.js-engine-count').textContent = e.detected.length);
-  for (const [sel, n] of [['.js-count-engines', e.detected.length], ['.js-count-adapters', e.adapters.length]]) {
-    const el = $(sel);
-    if (el) { el.dataset.to = n; if (!el.dataset.counted) el.textContent = n; }
-  }
-  $('.js-adapters')?.replaceChildren(...e.adapters.map(a => li(a.name, a.games.join(' · '))));
+  const el = $('.js-count-engines');
+  if (el) { el.dataset.to = e.detected.length; if (!el.dataset.counted) el.textContent = e.detected.length; }
   $('.js-games')?.replaceChildren(...e.games.map(g => {
-    const el = li(lang === 'en' && g.en ? g.en : g.title, g.engine);
-    el.firstChild.lang = 'ja';
-    return el;
+    const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = lang === 'en' && g.en ? g.en : g.title;
+    b.lang = 'ja';
+    s.textContent = g.engine;
+    li.append(b, s);
+    return li;
   }));
-  fillTicker();
-  $('.js-detected')?.replaceChildren(...e.detected.map(n => { const el = document.createElement('li'); el.textContent = n; return el; }));
 }
 async function loadEngines() {
-  if (!$('.js-adapters')) return;
+  if (!$('.js-games')) return;
   engines = await getJson('/data/engines.json', 8000).catch(() => null);
   if (engines) fillEngines();
 }
@@ -343,6 +301,7 @@ heroPlay($('#hero-title'), { reduce });
 bgmCredit();
 notice({ lang: () => lang, after: playIntro() });
 tryIt({ lang: () => lang, reduce });
+journey();
 let soundOn = false;
 // while the sound is on and the hero is off screen, the sound control floats in the corner so it can be turned off
 const soundCtl = $('.sound-ctl'), soundHome = soundCtl && document.createComment('sound-ctl');
@@ -516,20 +475,6 @@ if (soundBtn && store.get('megulit-sound') !== '0' && !navigator.connection?.sav
   });
 }
 
-// Steps: the line over them fills with the scroll, from the first step to the last, and each number lights up as the
-// line reaches it (both ways, so scrolling back up empties it again).
-const steps = $('.steps');
-if (steps && !reduce) {
-  const items = $$('li', steps);
-  steps.classList.add('js-steps');
-  onVisibleScroll(steps, () => {
-    const r = steps.getBoundingClientRect(), H = innerHeight;
-    const p = Math.min(1, Math.max(0, (H * .85 - r.top) / (H * .45)));
-    steps.style.setProperty('--fill', p.toFixed(3));
-    items.forEach((li, i) => li.classList.toggle('lit', p >= (i + .35) / items.length));
-  });
-}
-
 // Full-size view: a screenshot card opens its large original, a clip card or feature clip opens the clip itself.
 const lightbox = $('.lightbox');
 if (lightbox && typeof lightbox.showModal === 'function') {
@@ -644,31 +589,8 @@ for (const v of $$('video.clip')) if (!v.closest('.feat-item')) {
   reducedMotion.addEventListener('change', sync);
 }
 
-// Two bands in the two poles. Paper band: what MeguLit does, in Japanese with a small lowercase gloss. Black band:
-// real lines from the game in the clips, numbered like a script. Two copies make the loop seamless; the bands speak
-// Japanese in every UI language.
-const TICK_FEATURES = [['埋め込み', 'embed'], ['ふりがな', 'furigana'], ['クリックで辞書', 'click to look up'], ['Anki カード', 'anki'], ['復習', 'review'], ['五十音', 'kana'], ['学習統計', 'stats'], ['会話ログ', 'backlog'], ['AI 解説', 'explain']];
-const TICK_LINES = ['雪に埋もれた…僕の手。', 'それが、何かを掴んでいた。', '彼女の顔を覆う雪を払う。', '僕はこんなところで何をしているのだろう…。', '今なお、それは降り続け、', 'そう。雪だ。'];
-function fillTicker() {
-  const make = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
-  const fill = (el, items) => {
-    if (!el) return;
-    const once = items.flatMap(([main, sub], k) => {
-      const item = document.createElement('span');
-      item.className = 'tk-item';
-      if (el.classList.contains('js-tk-b')) item.append(make('b', 'tk-no', String(k + 1).padStart(2, '0')));
-      item.append(make('span', 'tk-jp', main));
-      if (sub) item.append(make('small', 'tk-sub', sub));
-      return [item, make('i', 'tk-sep', '')];
-    });
-    el.replaceChildren(...once, ...once.map(n => n.cloneNode(true)));
-  };
-  fill($('.js-tk-a'), TICK_FEATURES);
-  fill($('.js-tk-b'), TICK_LINES.map(l => [l]));
-}
-
 if (lang !== 'zh') applyLang(lang);
-else { splitKinetic(); fillTicker(); setSoundLabel(); }
+else { splitKinetic(); setSoundLabel(); }
 
 // Motion layer (anime.js). If it cannot load, a CSS fallback shows everything after a moment.
 import('./fx.js').then(m => m.run({ reduce, finePointer })).catch(() => {});
