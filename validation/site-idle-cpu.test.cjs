@@ -63,14 +63,19 @@ test('a still visitor gets a still page: the hero video stops and the features s
        is about a visitor with motion on, so it says so instead of inheriting the machine's setting. */
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.addInitScript(countFrames);
-    await page.goto(`${origin}/?nointro`);
+    await page.goto(`${origin}/?nointro&music=sc`);
     await page.waitForFunction(() => document.querySelector('.notice').open);
     await page.evaluate(() => document.querySelector('.notice').close());
     assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), false, 'the page sees a visitor with motion on');
     const heroPlaying = () => page.evaluate(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused; });
     await page.waitForFunction(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused && v.currentTime > 0; }, undefined, { timeout: 30000 });
 
-    // Nobody touches the page: the hero video holds its last frame.
+    // Nobody touches the page: the hero slows before it holds the last frame.
+    await page.evaluate(() => {
+      const v = document.querySelector('.hero-video');
+      window.__rates = [];
+      v.addEventListener('ratechange', () => window.__rates.push(v.playbackRate));
+    });
     await page.waitForFunction(() => document.querySelector('.hero-video').paused, undefined, { timeout: 15000 })
       .catch(() => assert.fail('the hero video still plays 15 s after the page went still'));
     const hero = await quiet(page, 3000);
@@ -87,6 +92,15 @@ test('a still visitor gets a still page: the hero video stops and the features s
     await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 460, y: 330 });
     await page.waitForFunction(() => !document.querySelector('.hero-video').paused, undefined, { timeout: 3000 });
     assert.ok((await loops()).includes('kana-lane'), 'input brings the kana back');
+    const focus = await page.evaluate(async () => {
+      const player = document.querySelector('iframe.sc-frame');
+      player.focus({ preventScroll: true });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      return [document.activeElement === player, document.hasFocus(), !document.querySelector('.hero-video').paused];
+    });
+    assert.deepEqual(focus, [true, true, true], 'focusing the embedded player keeps the page active');
+    assert.ok(await page.evaluate(() => window.__rates.some(r => r > 0 && r < .5) && document.querySelector('.hero-video').playbackRate === 1),
+      'the video slows down before resting and resumes at normal speed');
 
     // The features section: its clip plays and the progress bar moves, without per-frame script.
     await page.evaluate(() => document.querySelector('.feat').scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -103,7 +117,10 @@ test('a still visitor gets a still page: the hero video stops and the features s
     // It moves on to the next feature by itself.
     const first = await page.evaluate(() => document.querySelector('.ft[aria-selected="true"]').id);
     await page.waitForFunction(id => document.querySelector('.ft[aria-selected="true"]').id !== id, first, { timeout: 15000 });
-    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.evaluate(() => {
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event('blur'));
+    });
     await sleep(500);
     const paused = () => page.evaluate(() => [...document.querySelectorAll('video')].every(v => v.paused));
     assert.ok(await paused(), 'an unfocused window stops decoding clips');
@@ -111,7 +128,7 @@ test('a still visitor gets a still page: the hero video stops and the features s
     const frozen = await bar();
     assert.ok((await quiet(page, 1000)).frames <= 2);
     assert.deepEqual(await bar(), frozen, 'the feature clock stops on blur');
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); });
     await page.waitForFunction(() => !document.querySelector('.feat-item.on video').paused);
     await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await page.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.paused));
@@ -173,5 +190,10 @@ test('welcome poster and background music let the renderer rest without stopping
   assert.ok(await page.evaluate(() => document.querySelector('canvas.kana-sky').toDataURL() !== window.__sky),
     'a lyric change updates the still background');
   await page.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 240 });
+  await sleep(60);
+  assert.ok(await page.evaluate(() => {
+    const letters = [...document.querySelectorAll('.np-line:not(.out) > span')];
+    return letters.length > 2 && letters.every(el => getComputedStyle(el).opacity === '1');
+  }), 'waking the page keeps the entire current lyric visible');
   assert.ok((await quiet(page, 500)).frames > 8, 'interaction restarts live music effects');
 });

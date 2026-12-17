@@ -376,16 +376,31 @@ const releaseVideo = v => { if (!v.getAttribute('src')) return; v.dataset.at = S
 const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); if (phone.matches) releaseVideo(v); else v._rel = setTimeout(() => releaseVideo(v), ms); };
 oneVideoAtATime();
 if (video) {
-  // Freeze on the current frame when the other decorations settle. A covered
-  // hero keeps its poster until the visitor can see the video.
+  // Ease to a stop as soon as the decorations settle. Leaving the viewport
+  // or returning to the page cancels the slowdown immediately.
+  let slow = 0;
+  const stopEasing = () => {
+    if (!slow) return;
+    clearInterval(slow); slow = 0; video.playbackRate = 1;
+  };
+  const ease = () => {
+    if (video.paused || slow) return;
+    slow = setInterval(() => {
+      const rate = video.playbackRate * .7;
+      if (rate > .1) video.playbackRate = rate;
+      else { video.pause(); stopEasing(); }
+    }, 120);
+  };
   const syncVideo = () => {
     clearTimeout(video._rel);
-    if (reducedMotion.matches || navigator.connection?.saveData) releaseVideo(video);
+    const disabled = reducedMotion.matches || navigator.connection?.saveData;
+    if (!disabled && heroSeen && atRest()) return ease();
+    stopEasing();
+    if (disabled) releaseVideo(video);
     else if (!heroSeen) {
       video.pause();
       if (video.getAttribute('src')) releaseLater(video, 6000);
-    } else if (atRest()) video.pause();
-    else if (!video.getAttribute('src')) startVideo();
+    } else if (!video.getAttribute('src')) startVideo();
     else video.play().catch(() => {});
   };
   onRest(syncVideo);

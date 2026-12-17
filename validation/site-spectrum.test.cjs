@@ -69,7 +69,8 @@ test('paused audio displays resting bands without waking the renderer and resume
   const { spectrum } = await import(pathToFileURL(path.resolve(__dirname, '../site/public/assets/js/spectrum.js')));
   const audio = Object.assign(new EventTarget(), { paused: true, dataset: { track: 'fixture' }, currentTime: 0 });
   let amplitude;
-  spectrum(audio).on(levels => { amplitude = levels[0]; });
+  const spec = spectrum(audio);
+  spec.on(levels => { amplitude = levels[0]; });
   function frame() {
     for (const [id, fn] of [...callbacks]) { callbacks.delete(id); fn(performance.now()); }
   }
@@ -81,6 +82,20 @@ test('paused audio displays resting bands without waking the renderer and resume
   await new Promise(resolve => setImmediate(resolve));
   for (let i = 0; i < 4; i++) frame();
   assert.ok(amplitude > 0);
+  const displayed = amplitude, bands = spec.levels.slice();
+  spec.setResting(true);
+  assert.equal(callbacks.size, 0);
+  assert.equal(amplitude, displayed, 'reading freezes the last equaliser frame');
+  assert.deepEqual(spec.levels, bands, 'the spectrum keeps its last values');
+  preference.matches = true;
+  preference.dispatchEvent(new Event('change'));
+  assert.equal(amplitude, 0, 'reduced motion clears the bands even while resting');
+  preference.matches = false;
+  preference.dispatchEvent(new Event('change'));
+  assert.equal(callbacks.size, 0);
+  spec.setResting(false);
+  for (let i = 0; i < 4; i++) frame();
+  assert.ok(amplitude > 0, 'input brings back the live equaliser');
   audio.paused = true;
   audio.dispatchEvent(new Event('pause'));
   for (let i = 0; i < 80; i++) frame();

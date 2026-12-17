@@ -119,7 +119,10 @@ export function prepareDecorations() {
     visibility();
     document.dispatchEvent(new Event('megulit:presence'));
   };
-  addEventListener('blur', () => { blurred = true; presence(); });
+  // Focus can move into the embedded player. Check after that transfer finishes.
+  addEventListener('blur', () => setTimeout(() => {
+    if (!document.hasFocus()) { blurred = true; presence(); }
+  }, 0));
   addEventListener('focus', () => { blurred = false; presence(); });
   notice?.addEventListener('close', () => { covered = false; presence(); }, { once: true });
   document.addEventListener('visibilitychange', visibility);

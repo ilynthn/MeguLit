@@ -1496,8 +1496,7 @@ html { scrollbar-color: color-mix(in srgb, var(--crimson) 55%, var(--line)) tran
 .np-line { position: absolute; inset: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-line > span { display: inline-block; opacity: 0; translate: 0 .35em; animation: np-ch .5s cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 32ms); white-space: pre; }
 .np-line.out { animation: np-out .45s ease forwards; }
-.decor-rest .np-line > span { animation: none; opacity: 1; translate: none; }
-.decor-rest .np-line.out { display: none; }
+.decor-rest .np-line > span, .np-line.settled > span, .decor-rest .np-line.out { animation-duration: 0s; animation-delay: 0s; }
 @keyframes np-ch { to { opacity: 1; translate: 0 0; } }
 @keyframes np-out { to { opacity: 0; translate: 0 -.8em; } }
 .np { position: absolute; top: calc(100% + .6rem); right: 0; width: max-content; }

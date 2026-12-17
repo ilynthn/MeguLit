@@ -57,8 +57,8 @@ export function spectrum(audio) {
   };
   const reset = () => {
     if (preference.matches || resting) {
-      cancelAnimationFrame(raf); raf = 0; moving = false;
-      levels.fill(0); subs.forEach(fn => fn(levels, false));
+      cancelAnimationFrame(raf); raf = 0;
+      if (preference.matches) { moving = false; levels.fill(0); subs.forEach(fn => fn(levels, false)); }
     } else sync();
   };
   preference.addEventListener('change', reset);
