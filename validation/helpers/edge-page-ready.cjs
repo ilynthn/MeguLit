@@ -61,7 +61,7 @@ function notifications(session) {
   return pendingBySession.get(session);
 }
 
-async function openAppPage(browser, kind, url) {
+async function openAppPage(browser, kind, url, bootMs = 120000) {
   const session = browser.context ? await browser.context().newCDPSession(browser) : browser.c || browser;
   const binding = 'megulitPageReady' + randomUUID().replaceAll('-', '');
   const source = '(' + observeBoot.toString() + ')(' + JSON.stringify(kind) + ',' + JSON.stringify(binding) + ')';
@@ -76,7 +76,6 @@ async function openAppPage(browser, kind, url) {
     }
     await session.send('Runtime.addBinding', {name:binding});
     script = await session.send('Page.addScriptToEvaluateOnNewDocument', {source});
-    const bootMs = 120000;
     timer = setTimeout(() => ready.reject(new Error('Missing ' + kind + ' ready notification')), bootMs);
     const method = url === undefined ? 'Page.reload' : 'Page.navigate';
     const params = url === undefined ? {} : {url};

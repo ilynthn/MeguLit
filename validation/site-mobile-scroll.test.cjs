@@ -98,7 +98,14 @@ test('a phone swiping fast keeps one video, empty song canvases and kana that ke
 
     // The six painted lanes stay on screen when the visitor stops.
     await page.evaluate(() => scrollTo(0, 0));
-    await page.waitForFunction(() => document.documentElement.classList.contains('decor-rest'), undefined, { timeout: 15000 });
+    // decor-rest requests a CSS pause. Until the pending pause takes effect the
+    // compositor can advance one more frame, even across a rounded pixel boundary.
+    await page.waitForFunction(() => {
+      if (!document.documentElement.classList.contains('decor-rest')) return false;
+      const visible = [...document.querySelectorAll('.kana-float:not([hidden]) .kl')];
+      return visible.length === 6 && visible.every(lane => lane.getAnimations().some(a =>
+        a.animationName === 'kana-lane' && !a.pending && a.playState === 'paused'));
+    }, undefined, { timeout: 15000 });
     const before = await page.evaluate(lanes);
     await sleep(1000);
     assert.deepEqual(await page.evaluate(lanes), before, 'the lanes freeze at rest');
