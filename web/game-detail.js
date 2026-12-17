@@ -120,7 +120,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  /* 2026-12-16 the next step in the head (detail-guide.js): what the cn guide and the Japanese-data scan found, with the button that acts on it */
  const absentAsk=game.available?api('jp_fetch_absence',{id}).catch(()=>null):Promise.resolve(null),guideHost=main.querySelector('[data-dh-guide]');let guideCn,guideAbsent,setGuide=null;
  const paintGuide=()=>{if(setGuide&&guideCn!==undefined&&guideAbsent!==undefined&&isCurrent?.()!==false)setGuide(guideCn,guideAbsent);};
- if(game.available&&guideHost)import('./detail-guide.js').then(m=>{setGuide=m.mountDetailGuide({host:guideHost,id,locale,esc,actions:{chinese:()=>openOriginal(),missing:()=>openOriginal(),japanese:()=>openZero(),
+ if(game.available&&guideHost)import('./detail-guide.js').then(m=>{setGuide=m.mountDetailGuide({host:guideHost,id,locale,esc,actions:{chinese:()=>openOriginal(),missing:()=>openOriginal(),
   raw:()=>import('./japanese-fetch.js').then(f=>f.switchToRaw({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged}))}});paintGuide();}).catch(()=>{});
  absentAsk.then(a=>{guideAbsent=a?.absent??null;paintGuide();});
  mountCnGuide({host:main.querySelector('.dh'),id,api,locale,esc,toast,isCurrent,onChanged:onOriginalChanged,openLanguage:openOriginal,onState:g=>{guideCn=g||null;paintGuide();}});

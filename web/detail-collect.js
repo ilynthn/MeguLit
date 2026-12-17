@@ -110,7 +110,7 @@ const STEP=40;
 
 /* scope 'all' (学习 › 单词): lookupOnly = looked-up surfaces never saved (shown only under 常查单词); onStatus / onDelete put the status
    picker and the delete button into the detail column; enhance styles the picker like the app's other selects; onGame opens a line's game */
-export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc,state,animate=false,onLookup,onLaunch,canLaunch=true,scope='game',onStatus,onDelete,enhance,onGame,onBook,peek}){
+export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc,state,animate=false,onLookup,onLaunch,canLaunch=true,scope='game',onStatus,onDelete,enhance,onGame,onBook,peek,translateExample}){
  const t=tx(locale,scope),life=lifecycle(target);
  const all=words.map(w=>({...w,means:meanings(w.definitions),met:Number(w.met)||0})),extra=lookupOnly.map(w=>({...w,means:meanings(w.definitions),met:0}));
  let oftenCount=scope==='all'?all.filter(w=>w.lookups).length+extra.length:0;
@@ -155,7 +155,8 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
   const source=line.bookId?(line.bookAvailable&&onBook?`data-word-book="${esc(line.bookId)}"`:'')
     : onGame&&line.gameId?`data-game="${esc(line.gameId)}"`:'';
   const game=scope==='all'&&title?(source?`<button type="button" class="esr-game" ${source}>${esc(title)}</button>`:`<span class="esr-game">${esc(title)}</span>`):'';
-  return `<p class="esr-ex" lang="ja"${exAttr(line.text,line.ruby,esc)}>「${marked(line.text,[line],esc)}」</p>${line.translation?`<p class="esr-tr" lang="zh">${esc(line.translation)}</p>`:''}<p class="esr-src">${esc(label)} ${esc(dateOnly(line.at,locale))}${game?` · ${game}`:''}</p>`;}
+  const pending=line.pendingExampleId&&translateExample?`<p class="esr-tr" data-retranslate="${Number(line.pendingExampleId)}" hidden></p>`:'';
+  return `<p class="esr-ex" lang="ja"${exAttr(line.text,line.ruby,esc)}>「${marked(line.text,[line],esc)}」</p>${line.translation?`<p class="esr-tr" lang="zh">${esc(line.translation)}</p>`:pending}<p class="esr-src">${esc(label)} ${esc(dateOnly(line.at,locale))}${game?` · ${game}`:''}</p>`;}
  const meanList=w=>(state.open?w.means:w.means.slice(0,4)).map((m,i)=>`<li${i===0?' class="lead"':''}>${esc(m)}</li>`).join('')||'<li class="lead">—</li>';
  function detail(w){if(!w)return '';const extra=w.means.length-4;
   const more=extra>0?`<button type="button" class="esr-more" aria-expanded="${state.open}">${esc(state.open?t.less:t.otherMeans(extra))}${IC.chev}</button>`:'';
@@ -191,7 +192,21 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
    .from(d.querySelectorAll('.esr-stats > div'),{opacity:0,y:8,duration:.4,stagger:.05,ease:'power3.out'},'<');
   const bars=d.querySelectorAll('.esr-ch li i');if(bars.length)tl.from(bars,{scaleY:0,transformOrigin:'50% 100%',duration:.5,stagger:.04,ease:'expo.out'},'<.1');
   return tl;}
- function paintDetail(){side.innerHTML=detail(curWord());if(enhance&&side.querySelector('select'))try{enhance(side);}catch{}}
+ function paintDetail(){
+  const word=curWord();
+  side.innerHTML=detail(word);
+  if(enhance&&side.querySelector('select'))try{enhance(side);}catch{}
+  for(const node of side.querySelectorAll('[data-retranslate]')){
+   const id=Number(node.dataset.retranslate);
+   translateExample(id).then(({text})=>{
+    if(!text)return;
+    for(const line of [word.first,word.latest])if(line?.pendingExampleId===id){
+     line.translation=text;delete line.pendingExampleId;
+    }
+    if(life.live&&side.contains(node)){node.textContent=text;node.hidden=false;}
+   }).catch(()=>{}); // Keep the pending line for the next visit.
+  }
+ }
  function renderList(){list=pool().filter(matches);if(!list.some(w=>w.id===state.cur))state.cur=list[0]?.id??null;
   const idx=list.findIndex(w=>w.id===state.cur);if(idx>=state.shown)state.shown=Math.ceil((idx+1)/STEP)*STEP;
   const shown=list.slice(0,state.shown);

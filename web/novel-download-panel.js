@@ -72,7 +72,7 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook,
 
   function detail(task) {
     if (task.phase === 'failed') return taskErrorText(task, locale);
-    if (task.phase === 'done') return task.wish ? d.wish : task.duplicate ? d.duplicate : d.done;
+    if (task.phase === 'done') return task.pairFailed ? d.unpaired : task.wish ? d.wish : task.duplicate ? d.duplicate : d.done;
     if (task.phase === 'downloading' && task.total > 0) {
       const parts = [`${size(task.received)} / ${size(task.total)}`];
       if (task.speed > 0) parts.push(w.perSecond(size(task.speed)), w.left(duration((task.total - task.received) / task.speed)));
@@ -89,7 +89,7 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook,
     if (['failed', 'canceled'].includes(task.phase)) buttons.push(['retry', d.retry]);
     /* 失败的下一步（检查网络或代理、清理空间、提取日志），和搜索结果里同一套（novel-failure.js） */
     if (task.phase === 'failed' && !d.errors[task.error]) for (const action of failureCopy(task.reason, locale, { skip: ['retry', 'switch'] }).actions) buttons.push(['fail:' + action.id, action.label]);
-    if (task.phase === 'done' && task.bookId) buttons.push(['open', d.open]);
+    if (task.phase === 'done' && task.bookId) buttons.push(['open', task.readPair ? d.openPair : d.open]);
     if (!taskActive(task)) buttons.push(['remove', d.remove]);
     return buttons;
   }
@@ -164,7 +164,7 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook,
     const task = downloads.state.tasks.find(entry => entry.id === id);
     if (control.dataset.nvDlAction === 'open') {
       panel.hidePopover();
-      onOpenBook(task.bookId, task.wish);
+      onOpenBook(task.readPair || task.bookId, task.wish, !!task.readPair);
       return;
     }
     if (control.dataset.nvDlAction.startsWith('fail:')) {

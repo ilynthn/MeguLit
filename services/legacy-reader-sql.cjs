@@ -25,7 +25,7 @@ function request(root,command,args={},{sentenceTranslation}={}){
      main screen's import marks it (services/anki-sync.cjs), so saving it gives no experience (services/xp.cjs) */
   if(/^INSERT INTO words \(/i.test(q)){
    if(db.prepare('SELECT 1 FROM word_trash WHERE word_id=?').get(Number(v[0])))return {rowsAffected:0,lastInsertId:0};
-   return execute('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)',[Number(v[0]),String(v[1]),String(v[2]),String(v[3]),Number(v[5])||Math.floor(Date.now()/1000),JSON.stringify({origin:v[5]?'anki':'original-overlay',pos:String(v[4]||'')})]);
+   return execute('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)',[Number(v[0]),String(v[1]||v[2]),String(v[2]),String(v[3]),Number(v[5])||Math.floor(Date.now()/1000),JSON.stringify({origin:v[5]?'anki':'original-overlay',pos:String(v[4]||'')})]);
   }
   if(/^INSERT OR IGNORE INTO word_tags /i.test(q)){
    const game=db.prepare('SELECT id FROM games WHERE legacy_id=? AND removed_at IS NULL').get(Number(v[1]));

@@ -7,6 +7,9 @@
    - hosted     我的书库下载（链接只在本次运行有效，重启后要重新搜索）
    - catalog    只有书目的书：到现有书源找正文（discover-import.cjs），找到就导入，找不到作为待读书进书架
    - website    自定义网站：在它的浏览器会话里下载，导入由 websites.cjs 的下载目录监视完成（书号只在本次运行有效）
+   选了双语或补一种语言时，任务带 pairing：{ group } 同一次选的几种语言，{ partner } 书架上已有的那本。
+   同组的都结束后，把下成的书和 partner 连成一个语言组（library.linkLanguages），结果写在 pairing.state：paired / failed。
+   组里已下成的书另记在 groups 里，读者清掉或移除下载记录也不影响配对，配完才删。
    同时跑的任务数由 settings.concurrency 限（1–6，默认 3）。任务列表存在 data/novel-download-queue.json，
    应用重启后没做完的重新排队。 */
 const fs = require('node:fs');
@@ -20,9 +23,9 @@ const bookSite = require('./book-site.cjs');
 const { reasonOf } = require('./failure.cjs');
 const ACTIVE = new Set(['resolving', 'matching', 'downloading', 'importing']);
 const TERMINAL = new Set(['done', 'failed', 'canceled']);
-const KINDS = new Set(['book-site', 'syosetu', 'hosted', 'catalog', 'website', 'aozora']);
+const KINDS = new Set(['book-site', 'syosetu', 'hosted', 'catalog', 'website', 'aozora', 'preset']);
 /* 链接只在上一次运行里有效的来源：重启后标失败，请重新搜索 */
-const SESSION_KINDS = new Set(['hosted', 'website']);
+const SESSION_KINDS = new Set(['hosted', 'website', 'preset']);
 const KEEP_FINISHED = 60;
 const queues = new Map();
 
@@ -31,6 +34,7 @@ const clip = (value, size = 200) => String(value ?? '').slice(0, size);
 const errorCode = (error, fallback) => /^(?:BOOK_SITE|NOVEL|HOSTED|WEBNOVEL)_[A-Z_]+$/.test(error?.message) ? error.message : fallback;
 
 function keyOf(request, root) {
+  if (request.kind === 'preset') return 'preset\0' + clip(request.id, 40);
   if (request.kind === 'book-site') {
     const config = bookSite.configForOrigin(root, request.origin);
     const { id, hash } = bookSite.bookRef(request, config);
@@ -48,16 +52,37 @@ const idOf = key => createHash('sha1').update(key).digest('hex').slice(0, 16);
 function payload(request) {
   const pick = names => Object.fromEntries(names.filter(name => request[name] != null).map(name => [name, request[name]]));
   if (request.kind === 'book-site') return pick(['kind', 'origin', 'id', 'hash', 'extension', 'title']);
-  if (request.kind === 'syosetu' || request.kind === 'aozora') return pick(['kind', 'id']);
+  if (['syosetu', 'aozora', 'preset'].includes(request.kind)) return pick(['kind', 'id']);
   if (request.kind === 'hosted') return pick(['kind', 'libraryId', 'ref', 'title']);
   if (request.kind === 'website') return pick(['kind', 'siteId', 'bookId', 'title']);
   return pick(['kind', 'bookKind', 'provider', 'id', 'title', 'author', 'alternate', 'aliases', 'cover', 'url', 'isbn', 'year', 'publisher', 'intro']);
 }
 
+// 只清理本队列生成且一个月没有更新的断点和渲染页。首次预置下载等清理结束再写。
+async function prunePresetCache(root) {
+  const cutoff = Date.now() - 30 * 86400000;
+  let dir = root;
+  for (const name of ['cache', 'novel-acquisitions', 'rendered', 'cache', 'novel-web']) {
+    dir = path.join(dir, name);
+    if (!(await fs.promises.lstat(dir)).isDirectory()) return;
+    if (name !== 'novel-acquisitions' && name !== 'novel-web') continue;
+    const pattern = name === 'novel-web' ? /^[a-f0-9]{40}\.json$/ : /^[a-f0-9]{64}\.epub\.part(?:\.json)?$/;
+    for (const file of await fs.promises.readdir(dir)) {
+      if (!pattern.test(file)) continue;
+      const target = path.join(dir, file);
+      try {
+        const stat = await fs.promises.lstat(target);
+        if (stat.isFile() && stat.mtimeMs < cutoff) await fs.promises.unlink(target);
+      } catch { /* 文件已被清理或仍被占用 */ }
+    }
+  }
+}
+
 function queueFor(root) {
   let queue = queues.get(root);
   if (queue) return queue;
-  queue = { root, tasks: new Map(), concurrency: 3, running: new Map(), ctx: null };
+  queue = { root, tasks: new Map(), groups: new Map(), concurrency: 3, running: new Map(), ctx: null };
+  queue.pruning = prunePresetCache(root).catch(() => {});
   queues.set(root, queue);
   try {
     const saved = JSON.parse(fs.readFileSync(fileOf(root), 'utf8'));
@@ -71,6 +96,10 @@ function queueFor(root) {
       }
       queue.tasks.set(task.id, task);
     }
+    for (const [group, ids] of Object.entries(saved.groups || {})) {
+      const books = Array.isArray(ids) ? ids.filter(id => /^novel-[a-f0-9]{16}$/.test(id)) : [];
+      if (/^[a-z0-9-]{6,40}$/.test(group) && books.length) queue.groups.set(group, books);
+    }
   } catch { /* 第一次用，或文件坏了：从空队列开始 */ }
   return queue;
 }
@@ -82,7 +111,8 @@ function save(queue) {
   const file = fileOf(queue.root);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ concurrency: queue.concurrency, tasks: [...queue.tasks.values()].map(view) }));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ concurrency: queue.concurrency, tasks: [...queue.tasks.values()].map(view),
+      groups: Object.fromEntries(queue.groups) }));
     fs.renameSync(file + '.tmp', file);
   } catch { /* 写不进去只影响重启后恢复，下载本身照常 */ }
 }
@@ -111,7 +141,19 @@ function start(request, ctx) {
   // 旧版本把分卷绑定到整部网文。再次点击时不能复用这个已完成任务。
   const wrongEdition = previous?.phase === 'done' && request.kind === 'catalog' &&
     previous.matched?.source === 'syosetu' && require('../search-all.cjs').volumeKey(request.title);
-  if (!wrongEdition && previous && !['failed', 'canceled'].includes(previous.phase) && !(previous.phase === 'done' && !alive(ctx, previous.bookId))) return view(previous);
+  const pairing = pairingOf(request);
+  if (!wrongEdition && previous && !['failed', 'canceled'].includes(previous.phase) && !(previous.phase === 'done' && !alive(ctx, previous.bookId))) {
+    /* 已经下过的同一本：这次选的配对照样记上，已经做完的当场连 */
+    if (pairing) {
+      previous.pairing = pairing;
+      if (previous.phase === 'done') {
+        const db = openStore(ctx.root);
+        try { settlePairing(queue, previous, db); } finally { db.close(); }
+      }
+      save(queue);
+    }
+    return view(previous);
+  }
   const task = {
     id, request: payload(request), phase: 'queued', received: 0, total: 0, speed: 0, step: '',
     title: clip(request.title || request.display?.title), author: clip(request.display?.author),
@@ -119,12 +161,49 @@ function start(request, ctx) {
     coverFrom: request.display?.coverFrom || null, source: clip(request.display?.source || request.kind, 40),
     sourceName: clip(request.display?.sourceName, 80), edition: clip(request.display?.edition, 80),
     episodes: Math.max(0, Math.trunc(Number(request.display?.episodes) || 0)),
-    createdAt: Date.now(), finishedAt: 0, bookId: '', error: '',
+    createdAt: Date.now(), finishedAt: 0, bookId: '', error: '', ...(pairing ? { pairing } : {}),
   };
   queue.tasks.set(id, task);
   save(queue);
   pump(queue);
   return view(task);
+}
+
+function pairingOf(request) {
+  const value = request.pairing;
+  if (!value || typeof value !== 'object') return null;
+  const group = /^[a-z0-9-]{6,40}$/.test(value.group) ? value.group : '';
+  const partner = /^novel-[a-f0-9]{16}$/.test(value.partner) ? value.partner : '';
+  return group || partner ? { group, partner, lang: clip(value.lang, 8), state: 'waiting' } : null;
+}
+
+/* 同组的任务都结束后再连：下成的书 + 书架上原有的那本，至少两本才算配上 */
+function settlePairing(queue, task, db) {
+  if (!task.pairing) return;
+  const { group } = task.pairing;
+  const siblings = group ? [...queue.tasks.values()].filter(other => other.pairing?.group === group) : [task];
+  const members = siblings.flatMap(other => [other.phase === 'done' && !other.wish ? other.bookId : '', other.pairing.partner]);
+  const ids = [...new Set([...(group && queue.groups.get(group)) || [], ...members].filter(Boolean))];
+  if (siblings.some(other => !TERMINAL.has(other.phase))) {
+    if (group && ids.length) queue.groups.set(group, ids);
+    return;
+  }
+  if (group) queue.groups.delete(group);
+  let state = 'failed';
+  if (ids.length >= 2) {
+    try { library.linkLanguages(db, ids); state = 'paired'; }
+    catch { /* 语言重复、格式不能配：留给读者在详情里手动配 */ }
+  }
+  for (const other of siblings) other.pairing.state = state;
+}
+
+/* 移除的是组里最后一个没结束的（暂停的）任务时，用已下成的书把这一组结了 */
+function settleRemoved(queue, removed, ctx) {
+  const group = removed.pairing?.group;
+  if (!group || !queue.groups.has(group)) return;
+  const rest = [...queue.tasks.values()].find(other => other.pairing?.group === group);
+  const db = openStore(ctx.root);
+  try { settlePairing(queue, rest || { pairing: { group, partner: '' }, phase: 'canceled' }, db); } finally { db.close(); }
 }
 
 /* 做完的任务还能不能直接用：书还在书架上；下载来的文件书（EPUB / PDF / 书库漫画）文件也还在。
@@ -168,10 +247,16 @@ function control(request, ctx) {
   } else if (operation === 'cancel' && !TERMINAL.has(task.phase)) {
     release(queue, task, 'NOVEL_DOWNLOAD_CANCELED');
     Object.assign(task, { phase: 'canceled', speed: 0, finishedAt: Date.now() });
+    if (task.pairing) {
+      const db = openStore(ctx.root);
+      try { settlePairing(queue, task, db); } finally { db.close(); }
+    }
   } else if (operation === 'retry' && ['failed', 'canceled'].includes(task.phase)) {
     Object.assign(task, { phase: 'queued', received: 0, total: 0, error: '', reason: '', finishedAt: 0 });
+    if (task.pairing) task.pairing.state = 'waiting';
   } else if (operation === 'remove' && (TERMINAL.has(task.phase) || task.phase === 'paused')) {
     queue.tasks.delete(task.id);
+    if (task.phase === 'paused') settleRemoved(queue, task, ctx);
   }
   save(queue);
   pump(queue);
@@ -223,6 +308,10 @@ function run(queue, task) {
     const db = openStore(ctx.root);
     const own = { ...ctx, db, signal: controller.signal };
     try {
+      if (task.request.kind === 'preset') {
+        await queue.pruning;
+        controller.signal.throwIfAborted();
+      }
       const result = await perform(task, own, update => { if (!controller.signal.aborted) progress(task, update); });
       if (controller.signal.aborted) return;
       const book = db.prepare('SELECT title,author,chapter_count FROM novels WHERE id=?').get(result.bookId);
@@ -233,7 +322,7 @@ function run(queue, task) {
         if (result.matched && book) result.matched.title = book.title;
       }
       Object.assign(task, { phase: 'done', reason: result.wish ? result.reason || 'no_content' : '', bookId: result.bookId, duplicate: Boolean(result.duplicate), wish: Boolean(result.wish),
-        matched: result.matched || null, speed: 0 });
+        matched: result.matched || null, readPair: result.readPair, pairFailed: result.pairFailed, speed: 0 });
       /* 私有书库的书不送去公开书目补全（和 novel_shelf / novel_detail 一样排除 hosted） */
       if (result.fresh && !result.private) {
         try { online.schedule(ctx.root, ctx.runtime, [result.bookId]); }
@@ -243,6 +332,9 @@ function run(queue, task) {
       if (controller.signal.aborted) return;
       Object.assign(task, { phase: 'failed', speed: 0, reason: reasonOf(error, ctx.runtime), error: errorCode(error, 'NOVEL_SOURCE_FAILED') });
     } finally {
+      if (TERMINAL.has(task.phase)) {
+        try { settlePairing(queue, task, db); } catch { /* 配对失败不影响下载结果 */ }
+      }
       db.close();
       delete task.sample;
       if (queue.running.get(task.id) === controller) queue.running.delete(task.id);
@@ -255,6 +347,7 @@ function run(queue, task) {
 
 async function perform(task, ctx, report) {
   const request = task.request;
+  if (request.kind === 'preset') return require('./presets.cjs').download(request.id, ctx, report);
   if (request.kind === 'book-site') {
     const result = await bookSite.download(request, { root: ctx.root, db: ctx.db, signal: ctx.signal }, report);
     const book = result.imported[0] || result.skipped[0];

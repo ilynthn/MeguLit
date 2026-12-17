@@ -24,6 +24,7 @@
 
 测试要隔离数据和桌面，参见 [开发规则](../docs/dev-rules.md)。浏览器测试通过 [Playwright 入口](../validation/helpers/playwright.cjs) 加载锁定版本。需要前台或真实输入的验收交给维护者
 
+- **测试文件发现**　[test-discovery.cjs](test-discovery.cjs) 为选测、复跑、CI 分片和估时刷新提供统一的测试文件清单，排除夹具和生成目录
 - **提交前检查与测试选择**　[pre-pr-check.cjs](pre-pr-check.cjs)、[changed-tests.cjs](changed-tests.cjs)、[test-resume.cjs](test-resume.cjs)
 - **CI 分片、计时与刷新**　[test-shards.cjs](test-shards.cjs)、[test-file-times.mjs](test-file-times.mjs)、[test-timings.json](test-timings.json)、[refresh-test-timings.cjs](refresh-test-timings.cjs)、[sample-test-processes.ps1](sample-test-processes.ps1)
 - **隐藏桌面、断开线上服务与真实 Anki**　[run-isolated.cjs](run-isolated.cjs)、[RunOnTestDesktop.cs](RunOnTestDesktop.cs)、[no-live-relay.cjs](no-live-relay.cjs)、[no-real-anki.cjs](no-real-anki.cjs)、[playwright/](playwright)

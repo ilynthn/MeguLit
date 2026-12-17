@@ -19,10 +19,7 @@ const git=(root,args)=>{
 };
 const rel=f=>f.replace(/\\/g,'/');
 
-function allTests(root){
- const out=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.name.endsWith('.test.cjs'))out.push(rel(path.relative(root,p)));}};
- walk(path.join(root,'validation'));return out.sort();
-}
+const {discover:allTests}=require('./test-discovery.cjs');
 /* committed trees + working changes + untracked files of the code folders, and every non-test file under validation/ */
 /* no git at all: a fresh random fingerprint, so the whole suite runs (never reuse what cannot be compared) */
 function fingerprint(root){try{return fingerprintGit(root);}catch(e){if(e.code!=='NO_GIT')throw e;console.log('tests: git not found, code fingerprint unknown: full run');return 'nogit-'+crypto.randomUUID();}}
@@ -33,7 +30,7 @@ function fingerprintGit(root){
  for(const f of git(root,['ls-files','--others','--exclude-standard','--',...CODE]).toString().split('\n').filter(Boolean).sort()){
   try{h.update(f+'\n');h.update(fs.readFileSync(path.join(root,f)));}catch{}
  }
- const helpers=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(!e.name.endsWith('.test.cjs'))helpers.push(p);}};
+ const helpers=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.isFile()&&!e.name.endsWith('.test.cjs'))helpers.push(p);}};
  walk(path.join(root,'validation'));
  for(const p of helpers.sort()){const r=rel(path.relative(root,p));if(/^validation\/(automated-results\.(txt|json))$/.test(r))continue;h.update(r+'\n');h.update(fs.readFileSync(p));}
  return h.digest('hex');

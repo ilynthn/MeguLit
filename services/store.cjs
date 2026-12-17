@@ -21,6 +21,10 @@ CREATE TABLE IF NOT EXISTS novels (
 CREATE TABLE IF NOT EXISTS novel_edition_pairs (
   novel_id TEXT PRIMARY KEY, partner_id TEXT UNIQUE, CHECK (novel_id <> partner_id)
 );
+-- 多语言组：同一部作品的几种语言版本（ja/zh/en/ko…）共用一个 group_id。只有日中两本的旧配对仍留在 novel_edition_pairs，两张表一起读
+CREATE TABLE IF NOT EXISTS novel_language_links (
+  novel_id TEXT PRIMARY KEY, group_id TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS novel_chapters (
   novel_id TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '',
   chars INTEGER NOT NULL DEFAULT 0, cached_at INTEGER, PRIMARY KEY(novel_id,idx)
@@ -195,7 +199,10 @@ function migrateStore(db,root){
     const images=db.prepare('UPDATE vocabulary SET image=? WHERE id=?');for(const row of db.prepare('SELECT id,image FROM vocabulary WHERE image IS NOT NULL').all())images.run(brand.relocated(row.image,root),row.id);
     db.prepare('INSERT INTO meta(key,value) VALUES(?,?)').run('megulit-path-migration',root);
   }
-  if(!db.prepare("SELECT value FROM meta WHERE key='kana-word-spelling-backfill-v1'").get()){
+  // Merge before the old backfill erases the distinction between a blank and its canonical spelling.
+  try{require('./learning-data-migration.cjs').migrate(db);}
+  catch(error){console.warn('learning data migration',error.message);ok=false;}
+  if(ok&&!db.prepare("SELECT value FROM meta WHERE key='kana-word-spelling-backfill-v1'").get()){
     db.exec("UPDATE vocabulary SET spelling=reading WHERE spelling='' AND reading!=''");
     db.prepare('INSERT INTO meta(key,value) VALUES(?,?)').run('kana-word-spelling-backfill-v1','1');
   }
@@ -273,7 +280,7 @@ function migrate(root, snapshot = path.join(root, 'migration', 'baseline-2026110
         addGame.run(gameId(old.id), old.id, old.title, '', safeBasename(old.cover_path), '', old.status, jsonify({ media: old }));
       }
       const word = db.prepare('INSERT INTO vocabulary VALUES (?,?,?,?,?,?,?,?)');
-      for (const w of rows('words')) word.run(w.id,w.spelling,w.reading,w.definitions,w.status || 0,w.created_at,w.image_path || null,jsonify(w));
+      for (const w of rows('words')) word.run(w.id,w.spelling===''?w.reading:w.spelling,w.reading,w.definitions,w.status || 0,w.created_at,w.image_path || null,jsonify(w));
       const example = db.prepare('INSERT INTO examples VALUES (?,?,?,?,?,?,?,?,?)');
       for (const e of rows('word_sentences')) example.run(e.id,e.word_id,gameId(e.media_id),e.sentence_text,e.translation,e.highlight_start,e.highlight_end,e.created_at,jsonify(e));
       const sentence = db.prepare('INSERT INTO saved_sentences(id,game_id,text,translation,created_at,original) VALUES (?,?,?,?,?,?)');
