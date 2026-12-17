@@ -106,6 +106,8 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   const { edge, until } = await openLibrary(t);
   const side = "[...document.querySelectorAll('#library-results .lm-side .lm-item')].map(item=>item.dataset.openBook||item.dataset.openGame)";
   const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId)";
+  /* 只看漫画（或小说）时主区换成这一类的视图（library-book-view.js），不在 .lm-grid 里 */
+  const kindView = "[...document.querySelectorAll('#library-results .lm-main .lbv-host [data-open-book]')].filter(n=>!n.closest('[inert]')).map(n=>n.dataset.openBook)";
   await edge.evaluate("localStorage.removeItem('megulit-library-view');localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
   await until(`${grid}.length===4`, '网格里两部游戏两本书');
   assert.deepEqual((await edge.evaluate(side)).sort(), ['game-a', 'game-b', 'novel-aaaaaaaaaaaaaaaa', 'novel-bbbbbbbbbbbbbbbb']);
@@ -120,7 +122,7 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   await click('.lm-scope');
   assert.deepEqual(await edge.evaluate(kinds), [['all','true','4'],['gal','false','2'],['otome','false','0'],['novel','false','1'],['comic','false','1']], '全部、四种类型及数量，默认选全部');
   await click('.lm-menu [data-menu=comic]');
-  assert.equal(await edge.evaluate(`${grid}.join()`), 'novel-bbbbbbbbbbbbbbbb', '只看漫画');
+  assert.equal(await edge.evaluate(`!document.querySelector('#library-results .lm-main .lm-grid') && ${kindView}.join()`), 'novel-bbbbbbbbbbbbbbbb', '只看漫画');
   await click('.lm-menu [data-menu=gal]');
   assert.deepEqual((await edge.evaluate(grid)).sort(), ['game-a','game-b','novel-bbbbbbbbbbbbbbbb'], '连续勾选的类型取并集');
   assert.deepEqual(await edge.evaluate(`${kinds}.filter(k=>k[1]==='true').map(k=>k[0])`), ['gal','comic']);
@@ -182,14 +184,16 @@ test('库里从游戏切换到书和返回时，左栏常驻，操作行与资�
   const check = async type=>{
     await until("document.querySelector('.lm-detail .dh')?.dataset.dhKind==='"+type+"' && !!document.querySelector('.lm-side .is-current')",type);
     assert.ok(await edge.evaluate(`(()=>{const q=s=>document.querySelector('.lm-detail '+s),r=s=>q(s).getBoundingClientRect();
-      const bar=r('.dh-bar'),tabs=r('.detail-tabs'),buttons=q('.detail-tabs').querySelectorAll('button');
+      /* 书的头部（library-book-head.js，v4）左边是大封面、操作条下面还有页带，导航紧贴整个头部下沿；游戏的导航紧贴操作条 */
+      const book=!!q('.dh-bookhead'),bar=r(book?'.dh':'.dh-bar'),tabs=r('.detail-tabs'),buttons=q('.detail-tabs').querySelectorAll('button');
       return tabs.top>=bar.bottom-1 && tabs.top-bar.bottom<=8 && tabs.height>=38 && tabs.height<=44 &&
         r('.dh-cover').width<=48 && !q('.dh-title .dh-eyebrow') && buttons.length>=4 &&
         Math.abs(buttons[0].offsetWidth-buttons[1].offsetWidth)<=1 &&
         (!q('[data-dh-kind=game]') || !!q('.dh-actions [data-language] + [data-jp-restore]'));
     })()`),'横幅和操作条下方是等宽导航，游戏提供两个并排的语言操作');
     await until(`(()=>{const controls=[...document.querySelectorAll('.lm-detail .dh-bar :is(.dh-primary-group,.dh-secondary)')];return controls.length>=2&&controls.every(b=>parseFloat(getComputedStyle(b).borderTopLeftRadius)>=b.offsetHeight/2)&&getComputedStyle(controls[0]).backgroundImage.includes('gradient')})()`,'主次操作沿用共享胶囊，保留主操作渐变');
-    assert.ok(await edge.evaluate(`(()=>{const r=q=>document.querySelector(q).getBoundingClientRect();return r('.lm-side').right<=r('.dh').left+1&&r('.dh-bar').top>=r('.dh-landscape').bottom-1&&r('.dh-landscape').width>r('.dh-landscape').height*2&&r('.lm-main').width>=r('.dh-bar').width&&r('.dh-primary-group').width>0})()`));
+    /* 书的横幅只在右边垫读到的跨页，书名和操作条压在上面，不在它下方 */
+    assert.ok(await edge.evaluate(`(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),book=!!document.querySelector('.lm-detail .dh-bookhead');return r('.lm-side').right<=r('.dh').left+1&&(book||r('.dh-bar').top>=r('.dh-landscape').bottom-1&&r('.dh-landscape').width>r('.dh-landscape').height*2)&&r('.lm-main').width>=r('.dh-bar').width&&r('.dh-primary-group').width>0})()`));
   };
   await click('.lm-side [data-open-game=game-a]');
   await check('game');

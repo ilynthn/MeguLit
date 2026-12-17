@@ -83,7 +83,8 @@ test('作品库：左栏 Shift 连选跳过折叠组，折叠后不可见的条�
   await until(`${grid}==='game-a,game-b,game-c,novel-solo' && document.querySelectorAll('.lm-group[data-droppable]').length===3`, '三个收藏夹');
   /* 主区只看书，让游戏只在左栏的收藏夹里出现。 */
   await edge.evaluate(`(()=>{${calm}document.querySelector('.lm-scope').click();document.querySelector('.lm-menu [data-menu=novel]').click();document.querySelector('.lm-scope').click();return 1;})()`);
-  await until(`${grid}==='novel-solo'`, '主区只剩一本书');
+  /* 只看小说时主区是小说视图（library-book-view.js），不再是 .lm-grid；看的是主区里能选、能拖的条目（窄窗口藏起来的副本是 inert，不算） */
+  await until(`[...document.querySelectorAll('#library-results .lm-main [data-drag]')].filter(n=>!n.closest('[inert]')).map(n=>n.dataset.drag).join()==='book:novel-solo'`, '主区只剩一本书');
   const side = id => `document.querySelector('.lm-group[data-droppable] [data-drag="game:game-${id}"]')`;
   const click = (id, modifier) => edge.evaluate(`${side(id)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,${modifier}:true}))`);
   const toggle = () => edge.evaluate(`${side('b')}.closest('.lm-group').querySelector('[data-toggle-group]').click();1`);

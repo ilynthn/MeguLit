@@ -12,6 +12,11 @@
 .lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-title { grid-column: 2; grid-row: 1; align-self: end; justify-self: stretch; max-width: 720px; padding: 0; color: var(--lbh-ink); }
 .lm-detail .dh-bookhead .dh-title :is(.dh-name, .dh-name-sub, .dh-sub) { text-shadow: none; }
 .lm-detail .dh-bookhead .dh-title .dh-name { font: 500 40px/48px var(--nav-sans); }
+/* 透明书名标志：放在书名那一栏替掉书名文字，书名留给读屏；暗色下照游戏横幅那样描一圈白光，浅色下不用 */
+.lm-detail .dh-bookhead .dh-title > .dh-logo { display: block; width: auto; max-width: 100%; height: auto; max-height: 96px; object-fit: contain; object-position: left bottom;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 2px 10px #fff8); }
+:root[data-theme=light] .lm-detail .dh-bookhead .dh-title > .dh-logo { filter: none; }
+.lm-detail .dh-bookhead .dh-independent .dh-title .dh-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .lm-detail .dh-bookhead .dh-title .dh-sub { margin-top: 8px; font: 400 17px/24px var(--nav-sans); color: color-mix(in srgb, var(--lbh-ink) 72%, transparent); }
 .lm-detail .dh-bookhead .dh-grid.dh-grid > .dh-bar { grid-column: 2; grid-row: 2; z-index: 1; margin-inline: 0; padding: 24px 0 0; }
 .lm-detail .dh-bookhead .dh-grid.dh-grid > .lbh-strip { grid-column: 2; grid-row: 3; z-index: 1; }
