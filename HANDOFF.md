@@ -58,6 +58,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、客体流按 Unity 清理、按组件加调用方分流、扫描节流；薄桜鬼異聞和 GS4 关掉表行实测后改默认开 | — | t3/switch-vn-engine-hooks | 12-18 | 草稿 #2537，待实测 |
 | 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
 | 魚魚棟 · Claude | 守住根元素 :has() 引起的整页样式重算：守卫测试禁止 :root/html/body 上挂 :has()，卡牌墙插入元素的耗时回归测试（根因已由 #2507 去掉） | — | t3/has-recalc-css | 12-17 | 等 CI #2528 |
 | 魚魚棟 · Claude | 库视图切换在慢机器上照样播入场：动画首帧压住、过了切换那帧才开始计时，入场期间卡牌墙不插窗外封面；修 main 偶发的 library-switch-motion 测试 | — | t3/library-motion-slow-cpu-fix | 12-17 | 等 CI #2526 |
