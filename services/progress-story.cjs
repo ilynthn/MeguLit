@@ -13,7 +13,8 @@
    result is kept per game under cache/progress/, which is all the library list's summary() reads. A game the list has no result for yet
    is queued, so the next list shows it. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
-const cacheFile=(root,game)=>path.join(root,'cache','progress',crypto.createHash('sha256').update(String(game.id)+'|'+String(game.executable||'').toLowerCase()).digest('hex').slice(0,24)+'.json');
+/* 'scenes|': CG counted by scene since 2026-12-17, so a brief kept from before (counted by picture) is not reused */
+const cacheFile=(root,game)=>path.join(root,'cache','progress',crypto.createHash('sha256').update('scenes|'+String(game.id)+'|'+String(game.executable||'').toLowerCase()).digest('hex').slice(0,24)+'.json');
 /* the kept briefs stay in memory as well (none for a game read never): a home or library request does not touch the disk for them */
 const briefs=new Map();
 const remember=(root,game,value)=>{const file=cacheFile(root,game);briefs.set(file,value);try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);}catch{}};
@@ -30,19 +31,23 @@ function files(root,game){
  let cg=null;
  if(saved?.cg){const entries=saved.cg.entries,numbered=saved.cg.total!=null,picture=thumbnails(root,game);
   const listed=entries.filter(e=>numbered||e.done);
-  cg={done:entries.filter(e=>e.done).length,total:saved.cg.total,
-   items:scenes(listed.map((e,i)=>{const icon=e.done?picture(e):null;
-    return {id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done,...(icon?{icon}:{})};}),listed)};}
+  const items=scenes(listed.map((e,i)=>{const icon=e.done?picture(e):null;
+   return {id:String(e.id),name:numbered?'CG '+(i+1):String(e.id),done:!!e.done,hidden:!e.done,...(icon?{icon}:{})};}),saved.cg.scenes?null:listed);
+  /* counted by scene (the owner, 2026-12-17): the variants of one scene are one; how many pictures it has shows on its cell */
+  const cells=[];for(const item of items){const last=cells[cells.length-1];if(item.group&&last&&last[0].group===item.group)last.push(item);else cells.push([item]);}
+  cg={done:cells.filter(cell=>cell.some(item=>item.done)).length,total:numbered?saved.cg.total-(items.length-cells.length):null,items};}
  else{let shown=[],open=new Map();try{const runtime=require('./runtime-cg.cjs');shown=runtime.list(exe,{settle:false});if(!safeOnly(root))open=new Map(runtime.sources(exe,{settle:false}).map(s=>[s.id,s]));}catch{}
   if(shown.length)cg={done:shown.length,total:null,items:shown.map((c,i)=>({id:c.crc,name:'CG '+(i+1),done:true,...(open.has('mem:'+c.crc)?{icon:'mem:'+c.crc}:{})}))};}
  let read=null;try{read=require('./script-endings.cjs').read(root,game);}catch{}
  return {cg,saveEndings:saved?.endings||null,readEndings:read,saves:[...looked]};
 }
-/* 2026-12-17 variants of one scene share a cell on the grid. A gallery slot that already holds several pictures (KiriKiri cglist,
-   YU-RIS heads) is a scene by itself; a gallery that lists picture by picture groups neighbours with the same name but a trailing
-   variant letter (ev101a, ev101b -> ev101), the card wall's rule. Counts stay per gallery slot. */
+/* 2026-12-17 variants of one scene share a cell on the grid. A gallery whose entries are scenes already (the reader says cg.scenes:
+   KiriKiri cglist rows, YU-RIS heads, BGI and CatSystem2 slots, CMVS groups) is left as it is (entries null); a gallery that lists
+   picture by picture groups neighbours with the same name but a trailing variant letter (ev101a, ev101b -> ev101), the card wall's
+   rule (card-wall variantScene, its only owner). The CG count is of these scenes. */
 function scenes(items,entries){
- const {variantScene}=require('./card-wall.cjs'),key=e=>Array.isArray(e.images)&&e.images.length>1?null:variantScene(String(e.id).toLowerCase());
+ if(!entries)return items;
+ const {variantScene}=require('./card-wall.cjs'),key=e=>variantScene(String(e.id).toLowerCase());
  for(let i=0;i<items.length;){let j=i+1;const k=key(entries[i]);while(k&&j<items.length&&key(entries[j])===k)j++;if(j-i>1)for(let x=i;x<j;x++)items[x].group='s'+i;i=j;}
  return items;
 }

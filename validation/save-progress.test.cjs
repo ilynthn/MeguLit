@@ -229,14 +229,14 @@ test('library progress: the kept counts are read again once the save changes, ch
  const dir=siglusGame(),root=tmp(),game={id:'g-siglus',title:'fixture',executable:path.join(dir,'SiglusEngine.exe'),original:null};
  const cgSource=story.SOURCES.find(s=>s.id==='game-cg');
  assert.equal((await cgSource.track(root,game,'zh')).done,2);
- assert.deepEqual(cgSource.summary(root,game),{done:2,total:4});
+ assert.deepEqual(cgSource.summary(root,game),{done:2,total:3},'by scene: EV01A/B are one');
  let calls=0;for(const name of ['statSync','existsSync','readFileSync']){const real=fs[name];t.mock.method(fs,name,function(...a){calls++;return real.apply(this,a);});}
  cgSource.summary(root,game);cgSource.summary(root,game);assert.equal(calls,0,'the request itself reads nothing');t.mock.restoreAll();
- const save=path.join(dir,'savedata','global.sav');siglusGlobal(dir,[1,1,0,0,0,1,0,0]);   /* EV01B unlocked too */
+ const save=path.join(dir,'savedata','global.sav');siglusGlobal(dir,[1,0,0,0,0,1,1,0]);   /* EV03A unlocked too */
  const later=new Date(Date.now()+60000);fs.utimesSync(save,later,later);
  story._internal.checkEvery(0);
  try{let now=null;for(let i=0;i<100&&now?.done!==3;i++){now=cgSource.summary(root,game);if(now?.done!==3)await new Promise(r=>setTimeout(r,100));}
-  assert.deepEqual(now,{done:3,total:4},'the card shows the new unlock');}finally{story._internal.checkEvery(10*6e4);}
+  assert.deepEqual(now,{done:3,total:3},'the card shows the new unlock');}finally{story._internal.checkEvery(10*6e4);}
 });
 
 /* #2519 review: an ending not reached keeps its name in the data; the page folds it until the reader asks */
@@ -300,6 +300,20 @@ test('CG scenes: neighbouring variants group, a multi-picture slot stands alone,
  const entries=[{id:'EV01A'},{id:'EV01B'},{id:'EV02A'},{id:'ev03a'},{id:'ev03b'},{id:'ev03c'},{id:'slot1',images:['ev04a','ev04b']},{id:'ev01c'}];
  const items=story._internal.scenes(entries.map((e,i)=>({id:e.id,name:'CG '+(i+1)})),entries);
  assert.deepEqual(items.map(i=>i.group||''),['s0','s0','','s3','s3','s3','',''],'EV01A/B and ev03a–c are scenes; ev01c is not next to EV01B');
+});
+/* the owner, 2026-12-17: CG is counted by scene. A gallery listing picture by picture (Siglus, as CLANNAD) counts its scenes; a gallery
+   whose rows are scenes already (KiriKiri cglist) counts as before. The same numbers feed the card, the row and the bar. */
+test('CG count by scene: one picture per slot counts scenes; a cglist of scenes counts as before',async()=>{
+ const root=tmp(),dir=siglusGame();siglusGlobal(dir,[1,1,0,0,0,1,0,0]);   /* EV01A, EV01B (one scene) and EV02A */
+ const siglus=story._internal.files(root,{id:'g-scenes',title:'fixture',executable:path.join(dir,'SiglusEngine.exe'),original:null}).cg;
+ assert.deepEqual({done:siglus.done,total:siglus.total},{done:2,total:3},'EV01A/B, EV02A, EV03A: three scenes, two with something unlocked');
+ assert.equal(siglus.items.length,4,'every picture still has its cell entry, for ×N');
+ const kk=tmp();fs.mkdirSync(path.join(kk,'savedata'));
+ fs.writeFileSync(path.join(kk,'data.xp3'),xp3({'main/cglist.csv':Buffer.from('#thumb,name,images\r\nthum_ev101,a,ev101a,ev101b\r\nthum_ev101b,b,ev101c\r\nthum_ev103,c,ev103a\r\n','utf8')}));
+ fs.writeFileSync(path.join(kk,'savedata','datasu.ksd'),ksd({cg_EV101B:1,cg_EV101C:1}));
+ const kirikiri=story._internal.files(root,{id:'g-cglist',title:'fixture',executable:path.join(kk,'game.exe'),original:null}).cg;
+ assert.deepEqual({done:kirikiri.done,total:kirikiri.total},{done:2,total:3},'cglist rows are scenes already: thum_ev101 and thum_ev101b stay two');
+ assert.ok(kirikiri.items.every(item=>!item.group));
 });
 test('CG grid: a scene is one cell with its first unlocked picture and ×N; the variants open after it',async()=>{
  const {progressItemsHTML}=await import('../web/detail-progress.js');const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
