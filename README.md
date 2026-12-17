@@ -1,18 +1,46 @@
-# MeguLit
+<div align="center">
 
-[简体中文](#zh) · [English](#en) · [日本語](#ja)　｜　**[下载 v1.4.45](https://github.com/ilynthn/MeguLit/releases/latest)** · [官网](https://megulit.com) · [文档](docs/README.md)
+<a href="https://megulit.com"><img src="docs/assets/megulit-shot03.webp" width="900" alt="MeguLit：点一下 Galgame 文字框里的词，读音、释义和 Anki 按钮就出现在原文旁边"></a>
+
+</div>
+
+<br>
+
+<div align="center">
+
+<img src="docs/assets/logo.webp" width="480" alt="MeguLit">
+
+<h3>Click any word in a Japanese visual novel to look it up — translation and furigana right beside the original</h3>
+<h3>在 Galgame 里点哪个词查哪个词，翻译和注音就在原文旁边</h3>
+
+<sub>Reads text straight from the game — no OCR, no second window · 直接从游戏里读出原文，不用 OCR，不开第二个窗口</sub>
+
+<br><br>
+
+[![Website](https://img.shields.io/badge/website-megulit.com-e0a84b?style=flat-square)](https://megulit.com)
+[![Version](https://img.shields.io/github/v/release/ilynthn/MeguLit?style=flat-square&label=version&color=e0a84b)](https://github.com/ilynthn/MeguLit/releases/latest)
+[![Platform](https://img.shields.io/badge/Windows%2010%20%2F%2011-x64-3b2124?style=flat-square)](#zh-install)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-8b1e2d?style=flat-square)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/%E2%99%A1-Sponsor-c8323c?style=flat-square)](https://github.com/sponsors/ilynthn)
+[![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-1131267542-c8323c?style=flat-square)](https://qm.qq.com/q/C95LXYb5Sg)
+
+**[下载 v1.4.45](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
+
+<br>
+
+<img src="docs/images/readme/home.webp" width="900" alt="MeguLit 首页">
+
+</div>
+
+<br>
 
 <a id="zh"></a><a id="简体中文"></a><a id="它做什么"></a>
 
 在日文原版视觉小说里点一个词就能查读音和意思，注音和译文显示在台词旁边，还能把原声和例句做成 Anki 卡片
 
-<!-- 首页展示截图由维护者补充 -->
-
 <a id="zh-install"></a><a id="安装"></a>
 
 ## 快速开始
-
-项目持续开发中，功能、数据格式和界面可能变化 · In active development · 開発中
 
 1. 从 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 Windows 安装程序，已有用户可在应用内更新
 2. 安装运行组件（下载约 565 MB，需约 1.8 GB 空间），选好游戏文件夹，等待扫描完成
@@ -71,6 +99,8 @@ Click a word in a Japanese visual novel to look it up, see furigana and translat
 ## 开发与支持
 
 [从源码构建](docs/guide-zh.md#从源码构建) · [架构](docs/architecture.md) · [贡献规则](AGENTS.md) · [GPL-3.0-or-later](LICENSE) · [致谢](docs/guide-zh.md#致谢) · [第三方许可](THIRD-PARTY.md) · [♡ Support MeguLit](docs/support.md)
+
+致谢：[LunaHook](https://github.com/HIllya51/LunaHook)（文本 Hook）· [JMdict / EDRDG](https://www.edrdg.org/jmdict/j_jmdict.html)（词典）· [SudachiDict](https://github.com/WorksApplications/SudachiDict)（分词）· [KanjiVG](https://kanjivg.tagaini.net/)（© Ulrich Apel，CC BY-SA 3.0，笔顺）· [AivisSpeech](https://aivis-project.com/)（语音）· [Tauri](https://tauri.app/) · [Anki](https://apps.ankiweb.net/) & AnkiConnect · [Tomoyo](https://github.com/46daishi/tomoyo)（最早的灵感）
 
 <sub>Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a> · <a href="docs/CODE-SIGNING.md">Code signing policy</a></sub>
 
