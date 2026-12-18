@@ -3,15 +3,21 @@
 const path=require('node:path');
 const { error }=require('../remote-connections.cjs');
 const { nameOK }=require('./paths.cjs');
+/* A split archive: x.part1.rar…, x.7z.001…, x.zip.001…, x.zip with x.z01…, and the old RAR naming x.rar with x.r00, x.r01…
+   (2026-12-18). index counts in the order the bytes run; the volume you open is index 0 (x.zip, x.rar) or 1 (the others). */
+const FIRST={zip:0,'rar.old':0};
 function volume(name) {
-  const m=/^(.*?)(?:\.part(\d+)\.rar|\.(7z|zip)\.(\d{3,})|\.z(\d{2,})|\.zip)$/i.exec(name);
+  const m=/^(.*?)(?:\.part(\d+)\.rar|\.(7z|zip)\.(\d{3,})|\.z(\d{2,})|\.r(\d{2,})|\.(zip|rar))$/i.exec(name);
   if (!m) return null;
-  const type=m[2]?'rar':m[3]?m[3].toLowerCase()+'.split':'zip';
-  return { stem:m[1],type,index:Number(m[2]||m[4]||m[5]||0),end:!m[2]&&!m[4]&&!m[5] };
+  if (m[2]) return { stem:m[1],type:'rar',index:Number(m[2]),end:false };
+  if (m[3]) return { stem:m[1],type:m[3].toLowerCase()+'.split',index:Number(m[4]),end:false };
+  if (m[5]) return { stem:m[1],type:'zip',index:Number(m[5]),end:false };
+  if (m[6]) return { stem:m[1],type:'rar.old',index:Number(m[6])+1,end:false };
+  return { stem:m[1],type:m[7].toLowerCase()==='zip'?'zip':'rar.old',index:0,end:true };
 }
+/* the work's name for its install folder: release-name.cjs reads it (the one set of rules) */
 function title(name) {
-  const raw=volume(name)?.stem || name.replace(/\.(7z|rar|exe)$/i,'');
-  const clean=raw.replace(/^(?:\[[^\]]{1,50}\]\s*)+/,'').replace(/(?:\s*(?:【[^】]+】|\[[^\]]+\]|[(（](?:Steam|DL|汉化|中文|日文|原版|v\d)[^）)]*[）)]|v\d+(?:\.\d+)+))+$/i,'').trim();
+  const clean=require('./release-name.cjs').parse(name).title, raw=volume(name)?.stem || name.replace(/\.(7z|rar|exe)$/i,'');
   return nameOK(clean)?clean:nameOK(raw)?raw:name;
 }
 function siblings(a,b) {
@@ -21,7 +27,7 @@ function siblings(a,b) {
 function ordered(rows) {
   const parts=rows.map(row=>({row,...volume(row.name)})).sort((a,b)=>a.index-b.index);
   if (!parts.length || parts.length>1000) throw error('LIMIT');
-  const first=parts[0].type==='zip'?0:1;
+  const first=FIRST[parts[0].type]??1;
   if (parts.some((p,i)=>p.index!==i+first || p.end!==(i+first===0))) throw error('VOLUMES');
   return parts.map(p=>p.row);
 }
@@ -45,8 +51,9 @@ function volumeAt(sizes,percent) {
   for (let i=0;i<sizes.length;i++) if ((end+=sizes[i])>offset) return i+1;
   return sizes.length;
 }
+/* one row per split archive in a listing: the volume you open */
 function visible(row) {
   const v=!row.dir && volume(row.name);
-  return !v || v.end || v.type!=='zip'&&v.index===1;
+  return !v || v.index===(FIRST[v.type]??1);
 }
 module.exports={volumeAt,volume,title,siblings,ordered,selection,visible};

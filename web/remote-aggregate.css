@@ -152,3 +152,42 @@
 @keyframes lo-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes lo-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .lo-panel { animation: none; } .lo-panel[data-state=searching] .lo-status::before { animation: none; } .lo-toggle > svg:last-child { transition: none; } }
+
+/* 2026-12-18 店主：在线结果按作品分开（siteResults byWork）。One block per work: its cover and name, then its download sources,
+   always room for four so every block is the same height; 展开 shows the rest. A source is one fixed-height row: the clean name
+   (and who translated it) on one line, its labels under it, the site on the right; the file's full name on hover. */
+.lo-panel .ag-results[data-ag-by-work] > .ag-groups { display: block; }
+.ag-works { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); align-items: start; gap: 32px; }
+.ag-work { position: relative; display: grid; min-width: 0; }
+.ag-work.ag-new { animation: ag-in .22s var(--mgc-ease, ease) both; }
+.ag-work-head { display: flex; align-items: center; gap: 16px; height: 104px; margin-bottom: 8px; min-width: 0; }
+.lo-panel .ag-work .lo-thumb { flex: none; display: block; width: 224px; height: 104px; overflow: hidden; border-radius: 6px; background: var(--mgc-tint); }
+.lo-panel .ag-work .lo-thumb[data-none] { display: none; }
+.lo-panel .ag-work .lo-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 26%; }
+.ag-work-name { display: grid; gap: 4px; min-width: 0; }
+.ag-work-name strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font: 700 17px/24px var(--nav-sans, inherit); color: var(--mgc-ink); }
+.ag-work-name small { font: 400 12px/16px var(--nav-sans, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
+.ag-work .ag-sources > li { height: 56px; border-top: 1px solid var(--mgc-line-soft); }
+.ag-work .ag-sources > li.ag-slot { border-top-color: transparent; }
+.lo-panel .ag-work .ag-item.ag-source { display: grid !important; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+  width: calc(100% + 16px) !important; height: 56px !important; min-height: 56px !important; margin: 0 -8px !important; padding: 0 8px !important; text-align: start; }
+.ag-source-main { display: grid; gap: 4px; min-width: 0; }
+.ag-work .ag-source .ag-name { display: block; font: 400 14px/20px var(--nav-sans, inherit); color: var(--mgc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-labels { display: flex; gap: 4px; height: 20px; min-width: 0; overflow: hidden; }
+.ag-labels:empty { display: none; }
+.ag-label { flex: none; padding: 0 8px; border-radius: 4px; font: 400 12px/20px var(--nav-sans, inherit); color: var(--mgc-ink-2); background: color-mix(in srgb, var(--mgc-ink) 7%, transparent); font-variant-numeric: tabular-nums; }
+.ag-label[data-language=translated] { color: var(--mgc-gold); background: color-mix(in srgb, var(--mgc-gold) 12%, transparent); }
+.ag-source-site { display: grid; justify-items: end; gap: 4px; max-width: 168px; min-width: 0; text-align: end; }
+.ag-work .ag-source-site .ag-site { max-width: 100%; font: 400 12px/16px var(--nav-sans, inherit); color: var(--mgc-ink-2); }
+.ag-work .ag-source-site .ag-tags { max-width: 100%; margin: 0; line-height: 16px; }
+.ag-source-site .ag-tags:empty { display: none; }
+.lo-panel .ag-work > .ag-more { justify-self: start; margin: 4px -8px 0 !important; }
+.lo-panel .ag-work > .ag-more[data-empty] { visibility: hidden; }
+.ag-work > .ag-line { right: 0; bottom: 4px; }
+.ag-other-works { margin-top: 32px; }
+.ag-other-works > summary { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; font: 400 12px/16px var(--nav-sans, inherit); color: var(--mgc-ink-3); cursor: pointer; list-style: none; }
+.ag-other-works > summary::-webkit-details-marker { display: none; }
+.ag-other-works > summary:hover { color: var(--mgc-ink); }
+.ag-other-works > summary svg { transition: transform .2s; }
+.ag-other-works[open] > summary svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ag-work.ag-new { animation: none; } }

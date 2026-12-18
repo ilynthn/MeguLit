@@ -9,11 +9,18 @@
 const { randomUUID } = require('node:crypto');
 const connections = require('../remote-connections.cjs');
 const siteIndex = require('./site-index.cjs');
+const release = require('./release-name.cjs');
 const { archive } = require('./paths.cjs');
 const CONFIG = require('./searchgal.json');
 
 /* the README's tag table (标签说明) plus OnlinePlay, which its platform list uses; anything else is not shown */
 const TAGS = new Set(['NoReq','Login','LoginPay','LoginRep','SuDrive','NoSplDrive','SplDrive','MixDrive','BTmag','magic','OnlinePlay']);
+/* 2026-12-18 店主：要付费的站（FuFuACG 这类，SearchGal 标 LoginPay）从在线搜索里彻底去掉，展开也不显示 */
+const PAID = 'LoginPay';
+/* a file beside the games that is not one (shinnku lists README.md next to every folder) */
+const NOT_A_WORK = /\.(?:md|txt|url|html?|nfo|jpe?g|png)$/i;
+/* a synopsis a site put where the title goes: sentences, not a name */
+const SYNOPSIS = name => name.length > 40 && /[。！？]/.test(name);
 const LIMIT = { groups:100, items:60, line:1 << 20, wait:10000, idle:120000, total:120000, sessions:4 };
 
 function direct(href) {
@@ -22,13 +29,22 @@ function direct(href) {
     return base && archive(base.slice(base.lastIndexOf('/') + 1)) ? { site:site.id, host:site.hosts[0], path:'/' + base } : null;
   } catch { return null; }
 }
+/* the folder a listed file sits in, when the link ends in that file: release-name mends a file name the site cut short */
+function folderOf(url, name) {
+  try {
+    const parts = decodeURIComponent(url.pathname).split('/');
+    return parts.at(-1) === name && parts.length > 2 ? parts.at(-2) : undefined;
+  } catch { return undefined; }
+}
 function group(result) {
   if (!result || typeof result.name !== 'string' || !result.name.trim()) return null;
+  if (Array.isArray(result.tags) && result.tags.includes(PAID)) return null;
   const items = (Array.isArray(result.items) ? result.items : []).flatMap(item => {
     let url;
     try { url = new URL(item?.url); } catch { return []; }
-    if (!['https:','http:'].includes(url.protocol) || url.username || url.password || typeof item.name !== 'string' || !item.name.trim()) return [];
-    return [{ name:item.name.trim().slice(0, 300), url:url.href, direct:!!direct(url.href) }];
+    if (!['https:','http:'].includes(url.protocol) || url.username || url.password || typeof item.name !== 'string' || !item.name.trim() || NOT_A_WORK.test(item.name.trim()) || SYNOPSIS(item.name.trim())) return [];
+    const name = item.name.trim().slice(0, 300);
+    return [{ name, url:url.href, direct:!!direct(url.href), release:release.parse(name, { folder:folderOf(url, name) }) }];
   }).slice(0, LIMIT.items);
   const error = typeof result.error === 'string' && result.error.trim() ? result.error.trim().slice(0, 300) : null;
   if (!items.length && !error) return null;
@@ -72,13 +88,13 @@ class Aggregate {
         if (Number.isSafeInteger(event.progress?.completed)) s.completed = event.progress.completed;
         const found = event.result && group(event.result);
         if (found && s.groups.length < LIMIT.groups) {
-          // Resolve artwork only for public, matching catalogue titles. Never register a user's query or local path.
+          /* Resolve artwork only for public catalogue titles that hold the search words, so each work of a series gets its
+             cover. Never register a user's query or local path. */
+          const key = release.fold(keyword);
           for (const item of found.items) {
-            const title = require('./volumes.cjs').title(item.name);
-            if (title.normalize('NFKC').toLowerCase() === keyword.normalize('NFKC').toLowerCase()) {
-              if (title !== item.name) item.title = title;
-              require('../work-store.cjs').rememberPublicWork(title);
-            }
+            const { title, names } = item.release;
+            if (title !== item.name && title.normalize('NFKC').toLowerCase() === keyword.normalize('NFKC').toLowerCase()) item.title = title;
+            for (const name of names) if (key && release.fold(name).includes(key)) require('../work-store.cjs').rememberPublicWork(name);
           }
           s.groups.push(found);
           for (const item of found.items) if (item.direct) {
@@ -154,4 +170,4 @@ async function handle(service, request) {
   if (operation === 'aggregate_download') return download(service, request.url, request.locale);
   throw connections.error('FORMAT');
 }
-module.exports = { Aggregate, handle, download, direct, group, TAGS, CONFIG };
+module.exports = { Aggregate, handle, download, direct, group, TAGS, PAID, CONFIG };

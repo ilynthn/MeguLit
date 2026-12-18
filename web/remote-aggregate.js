@@ -46,6 +46,16 @@ const WORDS = {
       403:'サービスの保護機能がリクエストを止めました。', 429:'検索が多すぎます。少し待ってから検索し直してください。', 500:'サービスでエラーが起きました。しばらくしてから検索し直してください。', OTHER:['検索を完了できませんでした',''] } }
 };
 export const aggregateWords = locale => WORDS[locale] || WORDS.zh;
+/* 2026-12-18 在线结果按作品分开，每条下载源带生肉熟肉、年份、平台、版本（services/remote-games/release-name.cjs 读出来的） */
+const WORK_WORDS = {
+  zh:{ files:n => `${n} 个文件`, sources:n => `${n} 个下载源`, others:n => `其他 ${n} 部作品`, language:{ translated:'熟肉', raw:'生肉' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
+  en:{ files:n => `${n} files`, sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', raw:'Japanese' },
+    editions:{ 初回限定版:'First limited', 初回版:'First press', 通常版:'Regular', 限定版:'Limited', 豪华版:'Deluxe', 完全版:'Complete', 廉価版:'Budget', DL版:'Download', パッケージ版:'Boxed',
+      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release' } },
+  ja:{ files:n => `${n} ファイル`, sources:n => `ダウンロード元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', raw:'日本語版' },
+    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版' } }
+};
+const SOURCES_SHOWN = 4;
 const TONE = { NoReq:'good', NoSplDrive:'good', OnlinePlay:'good', magic:'warn', LoginPay:'warn', SplDrive:'warn' };
 /* Tags read as one line of words, only the ones that change what you do: "no login" or "full speed" is what you expect, and every
    site stores files on its own storage, so those say nothing. */
@@ -115,14 +125,16 @@ async function openPage(api, url, name, line, locale, onBrowse) {
 }
 
 /* how well a site's results answer the words: results whose name holds the words count three times */
-const fold = text => String(text || '').normalize('NFKC').toLowerCase().replace(/[\s　・·～〜~\-_:：!！?？「」『』()（）[\]【】]/g, '');
+/* the same folding as services/remote-games/release-name.cjs fold, so the words compare with the keys it gives each result */
+const fold = text => String(text || '').normalize('NFKC').toLowerCase().replace(/[\s\u3000・·～〜~\-_:：;；!！?？'"`’“”.,，。、+＋&＆*＊☆★♪【】[\]()（）「」『』/／|｜]/g, '');
 const rank = (group, words) => { const key = fold(words); return group.items.reduce((score, item) => score + (key && fold(item.name).includes(key) ? 3 : 1), 0); };
 
 /* The result cards, shared by the window's 聚合搜索 and the library's main search box. add(groups) as batches arrive, reset()
    for a new search; the cards re-rank as results come in, drawers that are open stay open. */
-export function siteResults(host, { locale, query, onChoose, preview, limit = 3 }) {
-  const w = aggregateWords(locale), groups = [], open = new Set(), lines = new Map(), shown = new Set();
+export function siteResults(host, { locale, query, onChoose, preview, byWork = false, limit = 3 }) {
+  const w = aggregateWords(locale), ww = WORK_WORDS[locale] || WORK_WORDS.zh, groups = [], open = new Set(), lines = new Map(), shown = new Set();
   host.classList.add('ag-results');
+  host.toggleAttribute('data-ag-by-work', byWork);
   host.innerHTML = '<div class="ag-groups" data-ag-groups></div><details class="ag-quiet" data-ag-quiet hidden><summary></summary><ul></ul></details>';
   const grid = host.querySelector('[data-ag-groups]'), quiet = host.querySelector('[data-ag-quiet]');
   function tagsOf(group) {
@@ -130,18 +142,46 @@ export function siteResults(host, { locale, query, onChoose, preview, limit = 3 
     for (const tag of group.tags || []) { if (!w.tags[tag] || TONE[tag] === 'good' || UNSAID.has(tag)) continue; if (tags.firstChild) tags.append(element('span', 'ag-tag-sep', w.tagSep)); const pill = element('span', 'ag-tag', w.tags[tag]); pill.dataset.tag = tag; pill.dataset.tone = TONE[tag] || 'plain'; tags.append(pill); }
     return tags;
   }
-  function row(item, line, site) {
+  /* a whole row is the button: a file joins the download queue, a page opens inside MeguLit. Only a download gets a mark;
+     nothing here points out of MeguLit (2026-12-18 店主：去掉外部跳转按钮). */
+  function choose(b, item, line) { b.onclick = async () => { b.disabled = true; try { await onChoose(item, line); } finally { b.disabled = false; } }; }
+  function downloadMark(item) {
+    if (!(item.direct || item.libraryId)) return [];
+    const mark = element('span', 'ag-action'); mark.innerHTML = icon(ICONS.download); mark.setAttribute('aria-label', w.download);
+    return [mark];
+  }
+  function row(item, line) {
     const li = element('li'), b = element('button', 'ag-item');
-    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = item.name + '\n' + (item.direct || item.libraryId ? w.download : w.open) + (item.url ? ' · ' + item.url : '');
-    if (preview && !site) b.append(preview(item));
-    b.append(element('span', 'ag-name', site ? site.name : item.name));
-    if (site) {
-      if (item.title && item.title !== item.name) b.append(element('small', 'ag-version', item.name));
-      b.append(tagsOf(site));
-    }
-    const mark = element('span', 'ag-action'); mark.innerHTML = icon(item.direct || item.libraryId ? ICONS.download : ICONS.open); mark.setAttribute('aria-label', item.direct || item.libraryId ? w.download : w.open);
-    b.append(mark);
-    b.onclick = async () => { b.disabled = true; try { await onChoose(item, line); } finally { b.disabled = false; } };
+    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = item.name;
+    if (preview) b.append(preview(item));
+    b.append(element('span', 'ag-name', item.name), ...downloadMark(item));
+    choose(b, item, line);
+    li.append(b); return li;
+  }
+  /* one download source of a work: the clean name (and who translated it) on one line, its labels under it, the site on the
+     right; the file's full name shows on hover */
+  function labelsOf(release) {
+    const box = element('span', 'ag-labels'), add = (kind, text) => { const tag = element('span', 'ag-label ag-src-tag', text); tag.dataset.kind = kind; box.append(tag); };
+    if (!release) return box;
+    if (release.language) { add('language', ww.language[release.language]); box.lastChild.dataset.language = release.language; }
+    if (release.year) add('year', String(release.year));
+    for (const platform of release.platforms || []) add('platform', platform);
+    for (const edition of release.editions || []) add('edition', ww.editions[edition] || edition);
+    if (release.version) add('version', release.version);
+    return box;
+  }
+  const cleanName = item => [item.release?.title || item.title || item.name, item.release?.group].filter(Boolean).join(' · ');
+  /* files: how many files of one site read the same (the row stands for them all); raw: an extra one of those, named by its file */
+  function sourceRow(item, site, line, { files = [], raw = false } = {}) {
+    const li = element('li'), b = element('button', 'ag-item ag-source'), release = item.release;
+    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = files.length > 1 ? files.map(f => f.name).join('\n') : item.name;
+    const main = element('span', 'ag-source-main'), labels = labelsOf(release);
+    if (files.length > 1) { const count = element('span', 'ag-label ag-src-tag', ww.files(files.length)); count.dataset.kind = 'files'; labels.append(count); b.dataset.files = String(files.length); }
+    main.append(element('span', 'ag-name ag-src-name', raw ? item.name : cleanName(item)), labels);
+    const where = element('span', 'ag-source-site');
+    where.append(element('span', 'ag-site ag-src-site', site.name), tagsOf(site));
+    b.append(main, where, ...downloadMark(item));
+    choose(b, item, line);
     li.append(b); return li;
   }
   function card(group) {
@@ -172,32 +212,104 @@ export function siteResults(host, { locale, query, onChoose, preview, limit = 3 
     box.append(line);
     return box;
   }
-  function exactMatches(matches) {
-    const box = element('section', 'ag-group lo-exact'), head = element('header', 'lo-title');
-    const lead = matches[0].item;
-    head.append(preview(lead), element('strong', '', lead.title || lead.name), element('small', '', w.count(matches.length)));
-    const line = element('p', 'ag-line'), list = element('ul', 'ag-items');
-    line.setAttribute('role', 'status');
-    list.append(...matches.map(({ item, site }) => row(item, line, site)));
-    box.append(head, list, line);
+  /* 2026-12-18 店主：游戏在线结果按作品分开，同系列的不同作品各占一块，块里是这部作品的下载源。Every site's results are put
+     together by work: two results are the same work when they share a name or alias (release keys) or a VNDB number. A block
+     always has room for SOURCES_SHOWN sources, so every block is the same height; the rest open with 展开. */
+  function worksOf(found) {
+    const entries = [], parent = [], owner = new Map();
+    const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    for (const site of found) for (const item of site.items) {
+      const index = entries.push({ item, site }) - 1, release = item.release;
+      parent.push(index);
+      const keys = [...(release?.keys?.length ? release.keys : [fold(item.title || item.name)]), ...(release?.vndb ? ['vndb:' + release.vndb] : [])];
+      for (const key of keys) {
+        if (!key) continue;
+        if (owner.has(key)) parent[root(index)] = root(owner.get(key)); else owner.set(key, index);
+      }
+    }
+    const byRoot = new Map();
+    for (let i = 0; i < entries.length; i++) { const r = root(i); if (!byRoot.has(r)) byRoot.set(r, []); byRoot.get(r).push(entries[i]); }
+    const key = fold(query());
+    return [...byRoot.values()].map((list, order) => {
+      const keys = new Set(list.flatMap(e => e.item.release?.keys || [fold(e.item.title || e.item.name)]));
+      /* the work's name: one of the names its sources go by (命运石之门／Steins;Gate 0 is two), the one nearest the search words,
+         then the one most sources use, then the shorter; of the spellings of that name, the most used */
+      const byName = new Map();
+      for (const e of list) for (const name of e.item.release?.names || [e.item.title || e.item.name]) {
+        const k = fold(name); if (!k) continue;
+        const entry = byName.get(k) || byName.set(k, { n:0, spellings:new Map() }).get(k);
+        entry.n++; entry.spellings.set(name, (entry.spellings.get(name) || 0) + 1);
+      }
+      const near = k => !key ? 0 : k === key ? 2 : k.includes(key) ? 1 : 0;
+      const [, best] = [...byName].sort(([a, x], [b, y]) => near(b) - near(a) || y.n - x.n || a.length - b.length)[0] || [];
+      const title = best ? [...best.spellings].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0] : (list[0].item.title || list[0].item.name);
+      const match = !key ? 1 : keys.has(key) ? 2 : [...keys].some(k => k.includes(key)) ? 1 : 0;
+      /* files you can download here first, then by site order */
+      const sources = list.slice().sort((a, b) => Number(!!(b.item.direct || b.item.libraryId)) - Number(!!(a.item.direct || a.item.libraryId)) || a.site.order - b.site.order);
+      const cover = list.find(e => /^data:image\//.test(e.item.cover || ''))?.item.cover || list.find(e => e.item.cover)?.item.cover;
+      return { key:[...keys].sort()[0] || title, title, match, sources, cover, order };
+    }).sort((a, b) => b.match - a.match || b.sources.length - a.sources.length || a.order - b.order);
+  }
+  function workBlock(work) {
+    const box = element('section', 'ag-work lo-game'), head = element('header', 'ag-work-head lo-title'), name = element('span', 'ag-work-name lo-name');
+    const line = element('p', 'ag-line'); line.setAttribute('role', 'status'); line.textContent = lines.get(work.key) || '';
+    new MutationObserver(() => lines.set(work.key, line.textContent)).observe(line, { childList:true, characterData:true, subtree:true });
+    box.dataset.work = work.title; box.dataset.match = String(work.match);
+    if (!shown.has(work.key)) { shown.add(work.key); box.classList.add('ag-new'); }
+    name.append(element('strong', '', work.title), element('small', '', ww.sources(work.sources.length)));
+    head.append(...(preview ? [preview({ title:work.title, name:work.title, cover:work.cover })] : []), name);
+    /* files of one site that read exactly the same (name, translator, labels) are one row saying how many; the four rows go to
+       different sources or editions, and the files the row stands for are listed by their own names when the block opens */
+    const same = new Map();
+    for (const source of work.sources) {
+      const r = source.item.release, sign = [source.site.name, cleanName(source.item), r?.language, r?.year, ...(r?.platforms || []), ...(r?.editions || []), r?.version].join('\n');
+      (same.get(sign) || same.set(sign, []).get(sign)).push(source);
+    }
+    const rows = [...same.values()].map(list => ({ ...list[0], files:list.map(e => e.item) }));
+    const extra = [...same.values()].flatMap(list => list.slice(1).map(source => ({ ...source, raw:true })));
+    const first = element('ul', 'ag-items ag-sources lo-slots'), rest = [...rows.slice(SOURCES_SHOWN), ...extra];
+    first.append(...rows.slice(0, SOURCES_SHOWN).map(({ item, site, files }) => sourceRow(item, site, line, { files })));
+    /* fewer sources than the block holds: keep the room, so the blocks line up */
+    for (let n = rows.length; n < SOURCES_SHOWN; n++) { const slot = element('li', 'ag-slot'); slot.setAttribute('aria-hidden', 'true'); first.append(slot); }
+    box.append(head, first);
+    const more = element('button', 'ag-more');
+    more.type = 'button';
+    if (rest.length) {
+      const drawer = element('div', 'ag-drawer'), inner = element('ul', 'ag-items ag-sources lo-rest');
+      inner.append(...rest.map(({ item, site, files, raw }) => sourceRow(item, site, line, { files, raw }))); drawer.append(inner); box.append(drawer);
+      more.dataset.agMore = '';
+      const set = state => {
+        drawer.toggleAttribute('data-open', state); drawer.inert = !state; box.toggleAttribute('data-expanded', state); more.setAttribute('aria-expanded', String(state));
+        more.innerHTML = `<span>${state ? w.less : w.more(rest.length)}</span>${icon(ICONS.chevron)}`;
+        if (state) open.add(work.key); else open.delete(work.key);
+      };
+      set(open.has(work.key));
+      more.onclick = () => set(!drawer.hasAttribute('data-open'));
+    } else { /* nothing more: the row keeps its room, so the blocks stay the same height */ more.disabled = true; more.dataset.empty = ''; more.setAttribute('aria-hidden', 'true'); more.tabIndex = -1; }
+    box.append(more, line);
     return box;
+  }
+  function paintWorks(found) {
+    const works = worksOf(found), related = works.filter(work => work.match);
+    /* works that do not hold the words wait in one fold under the rest (when nothing holds them, every work shows) */
+    const main = related.length ? related : works, others = related.length ? works.filter(work => !work.match) : [];
+    const blocks = element('div', 'ag-works'); blocks.append(...main.map(workBlock));
+    const parts = [blocks];
+    if (others.length) {
+      const drawer = element('details', 'ag-other-works'), summary = element('summary');
+      drawer.open = open.has('other-works');
+      summary.innerHTML = `<span>${ww.others(others.length)}</span>${icon(ICONS.chevron)}`;
+      const more = element('div', 'ag-works'); more.append(...others.map(workBlock));
+      drawer.append(summary, more);
+      drawer.addEventListener('toggle', () => { if (drawer.open) open.add('other-works'); else open.delete('other-works'); });
+      parts.push(drawer);
+    }
+    grid.replaceChildren(...parts);
   }
   function paint() {
     const words = query(), found = groups.filter(g => g.items.length), silent = groups.filter(g => !g.items.length);
-    if (preview) {
-      // A long list of unrelated hits should never outrank a single exact title.
-      const key = fold(words);
-      const match = item => { const name = fold(item.title || item.name); return name === key ? 2 : name.includes(key) ? 1 : 0; };
-      const exact = [];
-      for (const site of found) {
-        for (const item of site.items) if (key && match(item) === 2) exact.push({ site, item });
-      }
-      const combine = exact.length > 1;
-      const other = found.map(group => ({ ...group, items:group.items.filter(item => !combine || match(item) < 2)
-        .sort((a, b) => match(b) - match(a)) })).filter(group => group.items.length);
-      other.sort((a, b) => match(b.items[0]) - match(a.items[0]) || a.order - b.order);
-      grid.replaceChildren(...(combine ? [exactMatches(exact)] : []), ...other.map(card));
-    } else {
+    if (byWork) paintWorks(found);
+    else {
       found.sort((a, b) => rank(b, words) - rank(a, words) || a.order - b.order);
       grid.replaceChildren(...found.map(card));
     }

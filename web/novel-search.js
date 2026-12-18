@@ -261,11 +261,14 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     fails.hidden = !reasons.length;
   }
 
+  /* 2026-12-18 店主：小说和漫画结果要用真封面。小説家になろう的作品自己没有封面图（cover 是空的），服务按书名去 Bangumi 找同一部作品的
+     封面（catalogs.cjs cover），所以只要有 coverFrom 就去问，缓存也不能按空地址共用一格；真的问不到才是书名卡 */
+  const coverKey = item => item.cover || (item.coverFrom ? 'from:' + JSON.stringify(item.coverFrom) : '');
   function coverHtml(item, index) {
-    const cached = covers.get(item.cover);
+    const cached = covers.get(coverKey(item));
     if (item.source === 'local' && item.cover) return `<img src="${esc(item.cover)}" alt="" loading="lazy" draggable="false">`;
     if (cached) return `<img src="${esc(cached)}" alt="" draggable="false">`;
-    return plainCover({ title: item.title, author: item.author }, esc) + (item.cover && item.coverFrom ? `<i data-nv-us-lazy="${index}" hidden></i>` : '');
+    return plainCover({ title: item.title, author: item.author }, esc) + (item.coverFrom ? `<i data-nv-us-lazy="${index}" hidden></i>` : '');
   }
 
   function versionHtml(item, index) {
@@ -309,7 +312,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
 
   // The library lists each work once, with the same acquisition controls inside the disclosure.
   function previewHtml(work) {
-    const lead = work.items.find(i => i.cover && i.coverFrom) || work.items[0];
+    const lead = work.items.find(i => i.cover && i.coverFrom) || work.items.find(i => i.coverFrom) || work.items[0];
     const key = 'preview:' + work.key, kind = kindOf(lead);
     /* 「谁的小说」读成一句；只有书目时不写：在库里搜到的书大多如此，每行都写等于没写 */
     const best = work.items.find(i => availabilityOf(i) === 'direct') || lead;
@@ -351,32 +354,38 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
   }
   function loadCovers() {
     observer?.disconnect();
+    /* watch the cover box itself: the marker sits under the book-title card, at the box's clipped bottom edge, so a cover half in
+       view (the last row above the library's bottom bar) never counted as seen */
+    const markers = new Map();
     observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
-        const item = items[Number(entry.target.dataset.nvUsLazy)];
-        const run = generation;
-        if (!item?.coverFrom || !entry.target.isConnected) continue;
-        if (!loadingCovers.has(item.cover)) loadingCovers.set(item.cover, coverRequest(item).finally(() => loadingCovers.delete(item.cover)));
-        loadingCovers.get(item.cover).then(({ data }) => {
+        const marker = markers.get(entry.target);
+        const item = items[Number(marker?.dataset.nvUsLazy)];
+        const run = generation, key = item && coverKey(item);
+        if (!item?.coverFrom || !marker.isConnected) continue;
+        if (!loadingCovers.has(key)) loadingCovers.set(key, coverRequest(item).finally(() => loadingCovers.delete(key)));
+        loadingCovers.get(key).then(({ data }) => {
           if (run !== generation || !SAFE_IMAGE.test(data)) return;
-          covers.set(item.cover, data);
+          covers.set(key, data);
           const image = new Image();
           image.alt = '';
           image.src = data;
           return image.decode().then(() => {
-            const slot = entry.target.isConnected ? entry.target.parentElement : null;
+            const slot = marker.isConnected ? marker.parentElement : null;
             if (!slot || run !== generation) return;
             slot.querySelector('.nv-spine')?.remove();
-            entry.target.replaceWith(image);
+            marker.replaceWith(image);
           });
         }).catch(() => {});
       }
     }, { rootMargin: '200px' });
     for (const marker of groupsEl.querySelectorAll('[data-nv-us-lazy]')) {
-      marker.hidden = false;
-      observer.observe(marker);
+      const box = marker.parentElement;
+      if (!box || markers.has(box)) continue;
+      markers.set(box, marker);
+      observer.observe(box);
     }
   }
 
@@ -444,7 +453,7 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
 
   async function acquire(item) {
     const access = availabilityOf(item);
-    const display = { sourceName: sourceName(item), edition: sourceLine(item), cover: covers.get(item.cover) };
+    const display = { sourceName: sourceName(item), edition: sourceLine(item), cover: covers.get(coverKey(item)) };
     const volume = volumeLabel(item.volumeKey || '', item);
     const start = (task, extra) => downloads.start(task, extra ? { ...displayOf(item, display), ...extra, sourceName: w.sources[extra.source] || display.sourceName,
       edition: extra.source === 'syosetu' ? `${w.sources.syosetu} · ${w.episodes(extra.episodes || 0)}` : display.edition } : displayOf(item, display));

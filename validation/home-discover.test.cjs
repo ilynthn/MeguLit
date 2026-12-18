@@ -11,6 +11,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const {startService,startWeb,startEdge,png}=require('./library-views-perf.cjs');
+const { parse:parseRelease }=require('../services/remote-games/release-name.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const SHOTS=process.env.MEGULIT_SHOTS||'';
 
@@ -59,9 +60,10 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
+   /* 服务给每条结果附上 release（searchgal.cjs 用 release-name.cjs 读出的名字和标签），这里照样附上 */
    if(r.operation==='aggregate_search')return sleep(300).then(()=>({cursor:'',done:true,meta:{total:2,completed:2},groups:[
     {name:'真红小站',items:[{name:'うみねこのなく頃に（生肉）',url:'https://example.invalid/Umineko.7z',direct:true}]},
-    {name:'鲲Galgame',items:[{name:'海猫鸣泣之时 汉化版',url:'https://example.invalid/zh'},{name:'别的作品',url:'https://example.invalid/other'}]}]}));
+    {name:'鲲Galgame',items:[{name:'海猫鸣泣之时 汉化版',url:'https://example.invalid/zh'},{name:'别的作品',url:'https://example.invalid/other'}]}].map(g=>({...g,items:g.items.map(i=>({...i,release:parseRelease(i.name)}))}))}));
    if(r.operation==='aggregate_download'){state={jobs:[{id:'job-7',name:'Umineko.7z',work:'Umineko',status:'downloading',received:50,total:100}]};return Promise.resolve({libraryId:'site',job:{id:'job-7'}});}
    if(r.operation==='state')return Promise.resolve(state||{jobs:[]});
    return Promise.resolve({});}
@@ -261,9 +263,11 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   return {body:q('.hd-body').hidden,local:[...document.querySelectorAll('[data-hits="local"] .hd-hit b')].map(b=>b.textContent),head:q('.hd-hits-h').firstChild.textContent,count:q('.hd-hits-n').textContent,
    cover:[Math.round(cover.width),Math.round(cover.height/cover.width*100)/100],zh:row.querySelector('small')?.textContent,syn:row.querySelector('.hd-hit-syn').textContent,button:row.querySelector('.dh-primary').textContent};})()`);
  assert.deepEqual(hits,{body:true,local:['库里的另一部'],head:'库里',count:'1',cover:[96,1.33],zh:'另一部的中文名',syn:'六つの島で起きる連続殺人。',button:'开始游玩'},'库里的那部：中等封面、名字、中文名、简介、开始游玩');
- await until(`document.querySelector('.hd-online [data-library-online]')?.dataset.state==='found'&&!!document.querySelector('.hd-online .ag-group')`,'在线结果出来了');
- const onlineBox=await evaluate(`(()=>{const slot=document.querySelector('.hd-online'),p=slot.querySelector('[data-library-online]');return {slot:slot.classList.contains('lm-online'),docked:p.hasAttribute('data-docked'),sites:[...slot.querySelectorAll('.ag-group .ag-site')].map(n=>n.textContent).sort()};})()`);
- assert.deepEqual(onlineBox,{slot:true,docked:true,sites:['真红小站','鲲Galgame']},'在线结果是库页那一格（.lm-online）里的同一个组件');
+ await until(`document.querySelector('.hd-online [data-library-online]')?.dataset.state==='found'&&!!document.querySelector('.hd-online .lo-game .ag-source')`,'在线结果出来了');
+ const onlineBox=await evaluate(`(()=>{const slot=document.querySelector('.hd-online'),p=slot.querySelector('[data-library-online]');return {slot:slot.classList.contains('lm-online'),docked:p.hasAttribute('data-docked'),works:[...slot.querySelectorAll('.lo-game')].map(b=>b.dataset.work).sort(),
+  sites:[...new Set([...slot.querySelectorAll('.lo-game .ag-src-site')].map(n=>n.textContent))].sort(),shown:[...slot.querySelectorAll('.lo-game')].every(b=>b.getClientRects().length>0)};})()`);
+ /* 2026-12-18 库页在线结果改成按作品分块（#2586）：首页用的是同一个组件，所以也是一部作品一块、下面挂各站的下载源 */
+ assert.deepEqual(onlineBox,{slot:true,docked:true,works:['うみねこのなく頃に','别的作品','海猫鸣泣之时'],sites:['真红小站','鲲Galgame'],shown:true},'在线结果是库页那一格（.lm-online）里的同一个组件，按作品分块，来源列着各站');
  assert.ok(asked.has('novel_search_sources'),'和库页一样，游戏下载站和小说漫画书源一起搜');
  await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='';i.dispatchEvent(new Event('input'));})()`);
  await until(`!document.querySelector('.hd-body').hidden`,'清掉搜索回到首页');
