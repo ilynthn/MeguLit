@@ -280,7 +280,7 @@ export function createManageView(env) {
     }).catch(() => {});
   }
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
-  let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
+  let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null, shownSelected = null;
   const finds = {};
   /* pickOpen：筛选浮层里展开着的下拉框（分组 id），一次只开一个 */
   let pickOpen = null;
@@ -646,9 +646,13 @@ export function createManageView(env) {
     }
     if (sideEl) sideEl.scrollTop = scrolls.side;
     if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
-    /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
+    /* 从作品页回来、或换了选中的作品：选中的那一项不在视野里就把它挪进来。别的重画（新建收藏夹、改名、勾选）不动左栏，
+       12-19 店主：点「新建收藏夹」后左栏滚到了选中的游戏，还得往上翻回去填名字。正在填的收藏夹表单在视野里。 */
     const chosen = sideEl?.querySelector('.lm-items:not([hidden]) .lm-item.is-current');
-    if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
+    if (chosen && (!side || selected !== shownSelected)) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
+    if (sideEl) shownSelected = selected;
+    const folderForm = editing && sideEl?.querySelector('.lm-folder-edit');
+    if (folderForm) { const a = folderForm.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) folderForm.scrollIntoView({ block: 'nearest' }); }
     if (focus) restoreFocus(host, focus);
     /* 键盘走到的选项在下拉框里看得见 */
     if (document.activeElement?.closest?.('.lm-picklist')) document.activeElement.scrollIntoView({ block: 'nearest' });
