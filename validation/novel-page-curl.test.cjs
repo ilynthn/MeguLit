@@ -90,6 +90,30 @@ test('折线几何：垂直平分线跟着指针，位置和角度随指针、�
   assert.ok(Math.abs(curlFold({ w, h, grabY: 365, x: 490, y: 300 }).angle) < 5);
 });
 
+test('12-19 店主反馈：透字落下去时渐隐、自动翻最后放平再落、拖动跟手', async () => {
+  const { landing, autoRise, DRAG_OMEGA, curlFold } = await load();
+  /* 纸背透过来的字：翻到六成五以前是满的，之后一路变淡，翻完正好没有，中间不跳 */
+  assert.equal(landing(0), 1);
+  assert.equal(landing(0.6), 1);
+  assert.equal(landing(1), 0);
+  let last = 1;
+  for (let a = 0.6; a <= 1.0001; a += 0.02) {
+    const now = landing(Math.min(1, a));
+    assert.ok(now <= last + 1e-9 && last - now < 0.12, `透字一步步淡下去（${a.toFixed(2)}：${now.toFixed(3)}）`);
+    last = now;
+  }
+  /* 自动翻：最后两成页角已经放平，折线是竖的，纸不会斜着落到书页外面 */
+  const w = 500, h = 730;
+  for (const e of [0.8, 0.9, 0.97]) {
+    assert.ok(Math.abs(autoRise(e)) < 1e-9, `翻到 ${e} 时页角不再抬起`);
+    const fold = curlFold({ w, h, grabY: h, x: w - 2 * w * e, y: h - autoRise(e) * 120 });
+    assert.ok(Math.abs(fold.angle) < 1e-6, `落下去时折线是竖的（${e}：${fold.angle}）`);
+  }
+  assert.ok(autoRise(0.4) > 0.9, '中段照样抬起一道弧');
+  /* 拖动：临界阻尼弹簧匀速跟手时落后 2v/ω。指针 1px/ms 时落后不到 16px（原来 ω=60 落后 33px） */
+  assert.ok(2 * 1000 / DRAG_OMEGA < 16, `拖动跟手的落后 ${(2000 / DRAG_OMEGA).toFixed(1)}px`);
+});
+
 test('松手：慢的看位置，快的看方向', async () => {
   const { curlRelease, FLICK, TURN_AT } = await load();
   const span = 1000;

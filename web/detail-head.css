@@ -72,6 +72,10 @@ html:not(#u):not(#v):not(#w) body .main .game-detail-content .detail-aside .dev-
 .dh .dh-cover > :is(.detail-cover, .nv-detail-cover.tv-holo) { width: 100%; margin: 0; }
 .dh-cover .tv-face { aspect-ratio: var(--dh-cover-ratio); height: auto; }
 .dh-cover :is(.tv-face > img, .tv-face > .cover, .dtv-side > img, .dtv-side > .cover) { width: 100%; height: 100%; object-fit: cover; }
+/* 翻卡（detail-flip.js）转起来会抬起、放大、斜过去：卡外面那层不裁、不画框，不管页面是不是带 dtv-bg（库里的详情就不带）。
+   12-19 店主：翻卡被一个方框裁住了 */
+.dh-cover .detail-cover.dtv-flipcard { perspective: 900px; border: 0; background: none; box-shadow: none; }
+.dh-cover .detail-cover.dtv-flipcard .tv-face.dtv-tilt { overflow: visible !important; border-radius: 0 !important; box-shadow: none !important; background: none !important; transform-style: preserve-3d; }
 
 .dh-title {
   grid-column: 3 / -1;
@@ -249,6 +253,13 @@ html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; m
   cursor: pointer;
 }
 .dh-caret::-webkit-details-marker { display: none; }
+/* 操作条上的主按钮比次按钮明显大一档（12-19 店主：主按钮和次按钮一样大，看着优先级都低了）；
+   顶上浮出来的紧凑条（.dh-sticky）不在 .dh-bar 里，照旧 36px */
+.dh-bar .dh-primary-group { height: 48px; }
+.dh-bar .dh-primary { gap: 12px; padding: 0 32px; font: 700 17px/24px var(--nav-sans, sans-serif); }
+.dh-bar .dh-primary-group.has-menu .dh-primary { padding-right: 12px; }
+.dh-bar .dh-mark { width: 14px; height: 14px; }
+.dh-bar .dh-caret { width: 36px; height: 36px; margin-right: 6px; }
 .dh-caret:hover, .dh-menu[open] > .dh-caret { background: color-mix(in srgb, #000 36%, transparent); }
 .dh-secondary {
   display: inline-flex;
@@ -370,6 +381,10 @@ html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; m
 .dh-pop :is(.locale-toggle, .nv-category-edit label) { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 8px 12px; border-radius: 10px; }
 .dh-pop .locale-toggle strong { font-weight: 500; }
 .dh-pop :is(.detail-locale-help, .nv-category-note) { display: block; padding: 0 12px 8px; font-size: 12px; line-height: 16px; color: var(--dh-muted); }
+.dh-pop .detail-locale-error { margin: 0; padding: 0 12px 8px; font-size: 12px; line-height: 16px; }
+.dh-pop .detail-locale-error:empty { display: none; }
+/* 旧详情页把说明钉在第二行（detail-story.css 的 grid-row: 2）；菜单里它跟在开关下面 */
+.dh .dh-pop .detail-locale-help { grid-row: auto; grid-column: auto; position: static; inline-size: auto; margin: 0; }
 .dh-pop .nv-category-note:empty { display: none; }
 .dh-pop .dh-head { padding: 8px 12px 4px; font-size: 12px; line-height: 16px; color: var(--dh-muted); }
 

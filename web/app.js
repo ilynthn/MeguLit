@@ -832,7 +832,9 @@ registerLibraryDetail({
   };
   box.innerHTML=loading();
   const pending=item.type==='book'
-   ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,isCurrent,navigate,onRemoved:removed,
+   ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,reading:!!item.reading,isCurrent,navigate,onRemoved:removed,
+        /* 开着阅读器是 ‹ › 里的一步：点进别的页再返回，回到这本书读到的地方（读到哪由书架的进度记着） */
+        onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
         onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
    : renderGameDetail(box,item.id,'',isCurrent,back,refresh);

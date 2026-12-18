@@ -76,6 +76,8 @@
   background: none; color: var(--lbh-ink); font: 500 14px/20px var(--nav-sans); cursor: pointer; }
 .lbh-all:hover { border-color: color-mix(in srgb, var(--lbh-gold) 60%, transparent); }
 .lbh-chapters ol { list-style: none; margin: 0; padding: 0; }
+/* 全部章节展开：十二行高，其余在表里滚 */
+.lbh-chapters[data-all] ol { position: relative; max-height: 480px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .lbh-ch { display: flex; align-items: center; gap: 16px; width: 100%; height: 40px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none;
   font: 400 14px/20px var(--nav-sans); color: var(--lbh-ink); text-align: start; cursor: pointer; }
 .lbh-chapters li + li .lbh-ch { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lbh-ink) 8%, transparent); }

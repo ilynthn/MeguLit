@@ -337,7 +337,7 @@ export function createManageView(env) {
     }
     // A book owns a live reader. Shelf and folder replies also leave the opened game unchanged.
     const mounted = main?.querySelector('.lm-detail');
-    const keepDetail = (current?.type === 'book' || keepGame) && isDetail()
+    const keepDetail = (current?.type === 'book' || keepGame) && isDetail() && !current.reading
       && mounted?.dataset.type === current.type && mounted.dataset.id === current.id;
     cleanup(host, keepDetail);
     const now = Date.now() / 1000;
@@ -632,6 +632,8 @@ export function createManageView(env) {
         const box = mainEl.querySelector('.lm-detail');
         box.dataset.type = current.type; box.dataset.id = current.id;
         const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
+        /* ‹ › 带回来的「开着阅读器」只用一次：之后重画这一项不再自动开读 */
+        if (current.reading) current = { type: current.type, id: current.id };
         unmountDetail = typeof result === 'function' ? result : null;
       }
     } else { mainEl.scrollTop = scrolls.main; }
@@ -789,7 +791,7 @@ export function createManageView(env) {
   /* 选中一项：右栏有详情组件且它认这一项时原地显示，并记进 ‹ › 历史（env.onSelect）；from 是 'history' 时是 ‹ › 带回来的，不再记 */
   function select(host, item, from = 'user') {
     if (item && !detailProvider?.canShow(item)) return false;
-    const same = (item?.type || '') === (current?.type || '') && (item?.id || '') === (current?.id || '');
+    const same = (item?.type || '') === (current?.type || '') && (item?.id || '') === (current?.id || '') && !item?.reading;
     current = item;
     if (!same && from === 'user') env.onSelect?.(item);
     render(host);
