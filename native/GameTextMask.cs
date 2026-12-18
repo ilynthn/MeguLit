@@ -403,7 +403,7 @@ public sealed class GameTextMask : IDisposable {
     // TextDetector: the lines on the picture of the box, in place of Windows OCR (tests). The text detection model is not used here:
     // it takes a game's logo for a line (WHITE ALBUM2: "WHITE ALBUM 2" in its empty box), and the plate needs a box with no game text.
     // Locate (cover mode on a game with neither coverFrameArea nor dialogueArea, 2026-12-18): the whole game picture is read and
-    // TextDetect.Locate finds the box and its lines, on every line (CoverFind). The reader gets {type:"coverPlate",located:{...}} and
+    // TextDetect.Locate finds the box and its lines: a box once per scene, a page line by line (CoverFind). The reader gets {type:"coverPlate",located:{...}} and
     // puts its frame there; the plate is read for that box.
     public static Func<Bitmap,List<Rectangle>> TextDetector;
     // Locator: the lines on the whole game picture, for Locate (TextDetect.Lines: PP-OCRv4 det on Windows ML; null without a model,
@@ -470,43 +470,62 @@ public sealed class GameTextMask : IDisposable {
         string jpeg=null;if(plate!=null&&plate!=CoverShown){CoverShown=plate;jpeg=CoverJpeg(plate.Pixels,w,h);}
         return new{type="coverPlate",x=box.X,y=box.Y,width=w,height=h,plate=plate!=null,jpeg=jpeg,stale=ring>8,ring=Math.Round(ring,1),scene=Math.Round(scene,1),lines=lines.Count,opaque=CoverOpaqueKnown?(object)CoverOpaque:null};
     }
-    // Locate, on every line (2026-12-18, NVL: a page's second line lay on its first, and the next page was not seen): the lines on the
-    // picture against those on the picture of the line before (TextDetect.Kept), so the new line is where the game drew something new.
-    //  - a box (ADV): it stays while the line's text lies in it, so the frame does not move from line to line; elsewhere, found again;
+    // Locate (2026-12-18, NVL: a page's second line lay on its first, and the next page was not seen): the lines on the picture against
+    // those on the picture of the line before (TextDetect.Kept), so the new line is where the game drew something new.
+    //  - a box (ADV): read again only on another scene (the picture above the box, as for the plate) or another window size, so a
+    //    game in a dialogue box pays for one read per scene, not per line; on a read it stays while the line's text lies in it;
     //  - a page (NVL: the line before still shown before the new one, or text over 40% of the picture; from then on for this game):
-    //    the reader's line goes on the new rows only, the next page's first line back at its top; the box takes in the page's text
-    //    on this scene (another scene, by the whole picture, or another window size starts it over).
-    // Null when nothing changes; the reader then keeps what it has (CoverRead still answers for the line).
-    byte[] CoverPrev,CoverScene;Size CoverPrevSize;List<Rectangle> CoverPrevLines,CoverShownLines;bool CoverPage;
-    void CoverForget(){CoverFound=Rectangle.Empty;CoverPrev=null;CoverScene=null;CoverPrevLines=null;CoverShownLines=null;CoverPage=false;}
+    //    read on every line; the reader's line goes on the new rows only, the next page's first line back at its top; the box takes
+    //    in the page's text on this scene (another scene, by the whole picture, or another window size starts it over);
+    //  - maybe a page (a page's first line is a box's first line until the next one comes): text in the upper half of the picture,
+    //    a box over 40% of its height, or columns. Read on every line too, until the next line shows a page, or two lines in a row
+    //    show none (a box after all).
+    // perLine in the answer: the bridge reads every line, so the reader holds a new line until its answer. Null when nothing changes;
+    // the reader then keeps what it has (CoverRead still answers for the line).
+    byte[] CoverPrev,CoverScene,CoverFoundKey;Size CoverPrevSize;List<Rectangle> CoverPrevLines,CoverShownLines;bool CoverPage,CoverMaybe;int CoverPlain;
+    // the number of reads of the whole picture for the box (tests)
+    public int CoverReads;
+    void CoverForget(){CoverFound=Rectangle.Empty;CoverPrev=null;CoverScene=null;CoverPrevLines=null;CoverShownLines=null;CoverPage=CoverMaybe=false;CoverPlain=0;CoverFoundKey=null;}
+    static Rectangle Above(Rectangle box,int w,int h){return box.Top<16?new Rectangle(0,0,w,h):new Rectangle(0,0,w,box.Top);}
     object CoverFind(Bitmap capture,int chars,string source){
         int w=capture.Width,h=capture.Height;byte[] all=Bytes(capture);var size=capture.Size;
+        bool kept=!CoverFound.IsEmpty&&CoverFoundSize==size;
+        if(kept&&!CoverPage&&!CoverMaybe&&CoverFoundKey!=null&&CoverDiff(CoverThumb(all,w,Above(CoverFound,w,h),64,32),CoverFoundKey)<=15){CoverPrev=null;return null;}
         bool same=CoverPrev!=null&&CoverPrevSize==size;
         byte[] scene=CoverThumb(all,w,new Rectangle(0,0,w,h),64,32);bool another=!same||CoverScene==null||CoverDiff(scene,CoverScene)>15;
         /* no model, or one Windows ML cannot run: the lines from Windows OCR, slower but the same box */
         string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();var lines=Locator!=null?Locator(capture):null;
         if(lines==null){reader="ocr";lines=TextLines(capture);}
-        double ms=Math.Round(clock.Elapsed.TotalMilliseconds);
+        double ms=Math.Round(clock.Elapsed.TotalMilliseconds);CoverReads++;
         var found=TextDetect.Locate(capture,lines,chars,same?TextDetect.Kept(all,CoverPrev,w,h,lines,CoverPrevLines):null,same?CoverShownLines:null);
         CoverPrev=all;CoverPrevSize=size;CoverPrevLines=lines;CoverScene=scene;
-        bool kept=!CoverFound.IsEmpty&&CoverFoundSize==size;
         if(found==null)return kept?null:new{type="coverPlate",located=(object)null,cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
+        bool wasPerLine=CoverPage||CoverMaybe;
         if(found.Page||found.Continues)CoverPage=true;
+        if(CoverPage)CoverMaybe=false;
+        else{var text=TextUnion(found.Lines);
+            bool upper=found.Vertical||text.Top+text.Bottom<h||found.Box.Height>h*.4;
+            if(!upper)CoverMaybe=false;
+            else if(!CoverMaybe||!same){CoverMaybe=true;CoverPlain=0;}
+            else if(++CoverPlain>=2)CoverMaybe=false;}
+        bool perLine=CoverPage||CoverMaybe;
         Rectangle box;List<Rectangle> rows;
         if(CoverPage){
-            if(kept&&found.Fresh.Count==0)return null;
-            rows=found.Fresh;int room=found.Size;
+            if(kept&&found.Fresh.Count==0&&wasPerLine)return null;
+            rows=found.Fresh.Count>0?found.Fresh:found.Lines;int room=found.Size;
             var text=Rectangle.Intersect(new Rectangle(0,0,w,h),Rectangle.Inflate(TextUnion(found.Lines),room,room));
             box=kept&&!another?Rectangle.Union(CoverFound,text):text;
         }else{
-            rows=found.Lines;CoverShownLines=rows;
-            if(kept&&Rectangle.Inflate(CoverFound,found.Size,found.Size).Contains(TextUnion(found.Lines)))return null;
-            box=found.Box;
+            rows=found.Lines;
+            bool stays=kept&&Rectangle.Inflate(CoverFound,found.Size,found.Size).Contains(TextUnion(found.Lines));
+            box=stays?CoverFound:found.Box;CoverFoundKey=CoverThumb(all,w,Above(box,w,h),64,32);
+            /* the reader is told when the bridge stops (or starts) reading every line, so it no longer holds a line for it */
+            if(stays&&perLine==wasPerLine){CoverShownLines=rows;return null;}
         }
         CoverFoundSize=size;CoverShownLines=rows;
         if(box!=CoverFound){CoverFound=box;if(CoverLocate&&CoverBox!=box){CoverBox=box;CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
         var sent=new List<object>();foreach(var r in rows)sent.Add(new{x=r.X,y=r.Y,width=r.Width,height=r.Height});
-        return new{type="coverPlate",located=new{x=box.X,y=box.Y,width=box.Width,height=box.Height,page=CoverPage,vertical=found.Vertical,lines=sent},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
+        return new{type="coverPlate",located=new{x=box.X,y=box.Y,width=box.Width,height=box.Height,page=CoverPage,perLine=perLine,vertical=found.Vertical,lines=sent},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
     }
     static Rectangle TextUnion(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;
     }

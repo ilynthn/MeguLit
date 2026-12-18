@@ -201,12 +201,14 @@ test('cover mode on a page of text (NVL): a new line waits for the bridge, then 
   await page.waitForFunction(text=>window.__megulitChinese.sourceText===text&&document.querySelector('.megulit-hook-reader .sentence-text .char-token'),text);await settle(page);};
  const where=()=>page.evaluate(()=>{const s=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)'),first=s.querySelector('.char-token').getBoundingClientRect(),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output');
   return {shown:first.width>0&&s.querySelector('.char-token').checkVisibility({visibilityProperty:true}),cn:!!cn&&cn.checkVisibility({visibilityProperty:true}),left:Math.round(first.left),mid:Math.round((first.top+first.bottom)/2),frame:!document.querySelector('.megulit-cover-frame').hidden};});
- /* the first line: the page's first row; the second: the bridge has seen the first stay and the second come below it, a page */
- await answer({located:{...box,page:false,lines:[row(80)]},source:await source()});
+ /* the first line: the page's first row, in the upper half (maybe a page: the bridge reads every line); the second waits too, then
+    the bridge has seen the first stay and the second come below it, a page */
+ await answer({located:{...box,page:false,perLine:true,lines:[row(80)]},source:await source()});
  let w=await where();
  assert.ok(w.shown&&Math.abs(w.left-80)<=2&&Math.abs(w.mid-97)<=3,'the first line on the page\'s first row '+JSON.stringify(w));
  await next('懐のロザリオを握り締める。');
- await answer({located:{...box,page:true,lines:[row(130)]},source:await source()});
+ assert.equal((await where()).shown,false,'the second line is not drawn over the first while the bridge reads');
+ await answer({located:{...box,page:true,perLine:true,lines:[row(130)]},source:await source()});
  w=await where();
  assert.ok(w.shown&&Math.abs(w.mid-147)<=3,'the second line on the second row '+JSON.stringify(w));
  /* the third line: hidden until the bridge answers for it, not shown on the second row meanwhile (nor by a late answer for the second) */
@@ -218,14 +220,14 @@ test('cover mode on a page of text (NVL): a new line waits for the bridge, then 
  assert.equal(w.cn,false,'nor its translation');
  await answer({source:'懐のロザリオを握り締める。'});
  assert.equal((await where()).shown,false,'a late answer for the line before is not this line\'s');
- await answer({located:{...box,page:true,lines:[row(230)]},source:await source()});
+ await answer({located:{...box,page:true,perLine:true,lines:[row(230)]},source:await source()});
  w=await where();
  assert.ok(w.shown&&w.cn&&w.frame,'shown with its translation and the frame once the bridge has found it '+JSON.stringify(w));
  assert.ok(Math.abs(w.left-80)<=2&&Math.abs(w.mid-247)<=3,'on the rows the game drew for it '+JSON.stringify(w));
  /* the next page: its first line at the top */
  await next('遠くで鐘の音が響いた。');
  assert.equal((await where()).shown,false,'waits again');
- await answer({located:{...box,page:true,lines:[row(80)]},source:await source()});
+ await answer({located:{...box,page:true,perLine:true,lines:[row(80)]},source:await source()});
  w=await where();
  assert.ok(w.shown&&Math.abs(w.mid-97)<=3,'the next page\'s first line at its top '+JSON.stringify(w));
  /* the bridge read the line but found nothing new: it still answers, and the line shows where it was */
@@ -233,6 +235,11 @@ test('cover mode on a page of text (NVL): a new line waits for the bridge, then 
  await answer({source:await source()});
  w=await where();
  assert.ok(w.shown&&Math.abs(w.mid-97)<=3,'answered without new rows: shown where it was '+JSON.stringify(w));
+ /* a box (ADV), read once per scene: its lines never wait for the bridge */
+ await answer({located:{x:120,y:500,width:1040,height:180,page:false,perLine:false,lines:[{x:200,y:530,width:700,height:36}]},source:await source()});
+ await next('扉を開けると、冷たい風が吹き込んだ。');
+ w=await where();
+ assert.ok(w.shown&&Math.abs(w.mid-548)<=3,'a line in a box shows at once, on the box\'s first row '+JSON.stringify(w));
 });
 
 test('cover mode looks: each does what its name says, the game sets only the default, the user\'s pick wins',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{

@@ -16,7 +16,8 @@
     - a page of text (NVL, 2026-12-18: a page's second line lay on its first, a new page was not seen, and lace on the scene was
       taken for the line): line by line, the reader's line lies on the rows the game drew for that line, the next page's first
       line back at the top of the page, across and in columns; with MEGULIT_TEXT_DETECT_SAMPLES and nvl.json there, the same on
-      pictures of NVL games read with the model.
+      pictures of NVL games read with the model. The page is read on every line; a game in a dialogue box (ADV) only once per
+      scene, as before (no detection cost per line where it is not needed).
    The bridge sources are compiled with a small driver (helpers/TextDetectReplay.cs). Windows only. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
@@ -88,7 +89,11 @@ test('cover mode on a page of text (NVL): every line lies on the rows the game d
   for(const l of r.lines)t.diagnostic(`${way} line ${l.line}: reader ${JSON.stringify(l.reader)} game ${JSON.stringify(l.truth)} IoU ${l.iou}${l.page?' page':''}`);
   r.lines.forEach(l=>assert.ok(l.iou>=.7,`${way} line ${l.line}: the reader's line lies on ${JSON.stringify(l.reader)}, the game drew it at ${JSON.stringify(l.truth)}`));
   assert.ok(r.lines.slice(1).every(l=>l.page),way+': read as a page from its second line');
+  assert.equal(r.reads,r.lines.length,way+': the page is read on every line');
  }
+ /* the cost stays with pages: a game in a dialogue box is read once per scene, not once per line */
+ t.diagnostic('ADV reads '+JSON.stringify(report.adv));
+ assert.deepEqual(report.adv,{sameScene:1,withAnotherScene:2},'a dialogue box: one read for four lines on one scene, one more for another scene');
  assert.equal(run.status,0,run.stdout+run.stderr);
 });
 

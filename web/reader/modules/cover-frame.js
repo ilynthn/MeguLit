@@ -20,8 +20,8 @@
    the frame stays MeguLit's.
    Where: placement.coverFrameArea, else placement.dialogueArea (the text body, with some room): the positioning the reader already
    has, in game reference pixels, so the frame follows the game window. A game with neither (not adapted) has its box found by the
-   bridge (GameTextMask locate, TextDetect: a text detection model on Windows ML, else Windows OCR) on every line, a box kept while
-   the line lies in it; the frame waits for that first answer instead of jumping, and with nothing found it takes the reader's text
+   bridge (GameTextMask locate, TextDetect: a text detection model on Windows ML, else Windows OCR): a box once per scene, a page
+   line by line; the frame waits for that first answer instead of jumping, and with nothing found it takes the reader's text
    box (Alt+T 文本框). On a box found there the reader's line lies on the game's own text in it (follow). On a page the game adds
    its lines to (NVL), each line lies on the rows the game drew for it, the next page's first line back at its top, and a line
    waits for the bridge before it shows. Vertical text is found by its columns. A page of
@@ -109,7 +109,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
-  return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='found'&&found.page===true,
+  return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='found'&&found.page===true,perLine:source==='found'&&found.perLine===true,
    radius:radius==null?null:radius*(r.scale||1),share:(right-left)*(bottom-top)/Math.max(1,client.width*client.height)};
  }
  /* Shown while there is a line of the reader's in the dialogue (the hook reader is visible and holds text); a short gap between two
@@ -128,9 +128,10 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* a page: a frame over most of the game, or a page of text the bridge found (NVL, the game adds its lines to it) */
  const page=()=>!!rect&&(rect.share>PAGE_SHARE||rect.page===true);
  /* 2026-12-18 NVL: on a found page the bridge finds each line's own rows on the game's picture (GameTextMask.CoverFind) and answers
-    every line with the line it read (source). Until it has answered the line the reader shows, the line is not drawn over the line
-    before it (where the reader would otherwise lie for that moment): it waits, hidden, and comes in on its own rows. An answer for
-    the line before (still on its way when this one came) is not this line's. */
+    every line with the line it read (source). While it reads every line (perLine: a page, or maybe one, as on a page's first line),
+    a new line is not drawn over the line before it until the bridge has answered for it (where the reader would otherwise lie for
+    that moment): it waits, hidden, and comes in on its own rows. A box (ADV) is read once per scene and its lines never wait. An
+    answer for the line before (still on its way when this one came) is not this line's. */
  let line='',before=null,waiting=false;
  function watch(){const now=b.sourceText||'';if(now!==line){before=line;line=now;waiting=true;}}
  /* 模糊背景 fades into the game on every side that is not the game's own edge: the top and the sides outward, so the box itself
@@ -255,7 +256,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function tick(){
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
   watch();
-  const next=want||!frame.hidden&&now-lastWanted<HIDE_MS?area():null,hold=!!next&&next.page&&waiting;
+  const next=want||!frame.hidden&&now-lastWanted<HIDE_MS?area():null,hold=!!next&&next.perLine&&waiting;
   document.body.classList.toggle('megulit-cover-wait',hold);
   if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false,false);plain(false);if(prefs().coverFrame!==true)follow(null);cardState();return;}
   if(!next){hide();ask(false,false);plain(false);follow(null);cardState();return;}

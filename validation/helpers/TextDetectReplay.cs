@@ -197,12 +197,37 @@ static class TextDetectReplay {
     }
     frames.Add(image);given[image]=lines;sources.Add(String.Join("",texts[n]));
    }
-   GameTextMask.Locator=delegate(Bitmap b){return given.ContainsKey(b)?new List<Rectangle>(given[b]):new List<Rectangle>();};
-   var result=Page(frames,sources,truth,vertical);report[vertical?"vertical":"horizontal"]=result;if(!(bool)result["ok"])ok=false;
+   int reads=0;GameTextMask.Locator=delegate(Bitmap b){reads++;return given.ContainsKey(b)?new List<Rectangle>(given[b]):new List<Rectangle>();};
+   var result=Page(frames,sources,truth,vertical);result["reads"]=reads;report[vertical?"vertical":"horizontal"]=result;if(!(bool)result["ok"])ok=false;
    foreach(var f in frames)f.Dispose();
   }
+  report["adv"]=AdvReads();
   report["ok"]=ok;Console.WriteLine("NVL "+Json.Serialize(report));
   return ok?0:1;
+ }
+ // A game in a dialogue box at the bottom (ADV): four lines on one scene, each replacing the one before, then another scene; how many
+ // times the bridge reads the whole picture for the box (2026-12-18: once per scene, as before the NVL change, not once per line)
+ static Dictionary<string,object> AdvReads(){
+  var texts=new[]{new[]{"去っていく馬車を見送りながら、","懐のロザリオを握り締める。"},new[]{"そろそろ朝日が昇る時間だろうか。"},new[]{"遠くで鐘の音が響いた。","誰かが呼んでいる。"},new[]{"――行かなくちゃ。"},new[]{"扉を開けると、冷たい風が吹き込んだ。"}};
+  var frames=new List<Bitmap>();var given=new Dictionary<Bitmap,List<Rectangle>>();
+  for(int n=0;n<texts.Length;n++){
+   var image=new Bitmap(1280,720,PixelFormat.Format32bppArgb);var lines=new List<Rectangle>();
+   using(var g=Graphics.FromImage(image)){
+    /* the last line is on another scene: another picture above the box */
+    var top=n<4?Color.FromArgb(150,180,215):Color.FromArgb(60,30,40);
+    using(var sky=new LinearGradientBrush(new Rectangle(0,0,1280,720),top,Color.FromArgb(70,90,60),90f))g.FillRectangle(sky,0,0,1280,720);
+    using(var box=new SolidBrush(Color.FromArgb(28,30,48)))g.FillRectangle(box,80,500,1120,200);
+    g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+    using(var font=new Font("Yu Gothic UI",30f,FontStyle.Bold,GraphicsUnit.Pixel))
+     for(int k=0;k<texts[n].Length;k++){g.DrawString(texts[n][k],font,Brushes.White,150,540+k*50);lines.Add(Rectangle.Inflate(Ink(image,new Rectangle(140,535+k*50,1000,46)),3,3));}
+   }
+   frames.Add(image);given[image]=lines;
+  }
+  int reads=0,read4=0;GameTextMask.Locator=delegate(Bitmap b){reads++;return given.ContainsKey(b)?new List<Rectangle>(given[b]):new List<Rectangle>();};
+  var mask=new GameTextMask(o=>{});var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);mask.Cover(true,51,504,1178,194,false,true);
+  for(int i=0;i<frames.Count;i++){var text=String.Join("",texts[i]);mask.SetSource(text);Find(find,mask,frames[i],text.Length,text);if(i==3)read4=reads;}
+  foreach(var f in frames)f.Dispose();
+  return new Dictionary<string,object>{{"sameScene",read4},{"withAnotherScene",reads}};
  }
  // nvl.json in <dir> (pictures of NVL games, kept off GitHub): sequences of {file, source, first:[l,t,r,b] the game's first row of
  // that line}, each read from the start with the model
