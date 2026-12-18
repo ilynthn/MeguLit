@@ -24,7 +24,11 @@ test('the bridge marks only the hidden answer of a plain write-back stream, and 
  const cs=read('native/HookBridge.cs');
  assert.match(cs,/ProfileRawBlank=d!=null&&d\.TryGetValue\("rawBlank",out av\)&&av is bool&&\(bool\)av;/);
  assert.ok(cs.includes("const char RawBlankMarker='\\uE0FF';"));
- assert.ok(cs.includes('Luna_EmbedCallback(tp,text,RawBlankReply(replacement==text?"":replacement,printer,veil,MarksMode&&MarksLive()));'),'the selected stream\'s answer');
+ assert.ok(cs.includes('replacement=RawBlankReply(replacement,printer,veil,MarksMode&&MarksLive());\n   replacement=SafeReply(candidate.code,text,replacement,candidate.name);\n   Luna_EmbedCallback(tp,text,replacement==text?"":replacement);'.replace(/\n/g,cs.includes('\r\n')?'\r\n':'\n')),
+  'the selected stream\'s answer is marked before the code-page guard and written as the guard returns it');
+ assert.ok(cs.includes('bool raw=!String.IsNullOrEmpty(reply)&&reply[0]==RawBlankMarker;string body=raw?reply.Substring(1):reply;string safe=EmbedTextPolicy.GuardWrite(code,Codepage,text,body,out why);'),'the guard checks the answer under the marker');
+ assert.ok(cs.includes('return raw&&safe.Length>0&&safe==body&&safe!=text?RawBlankMarker+safe:safe;'),'a refused answer loses the marker with it');
+ assert.ok(cs.includes('SafeReply(sjis,"あいう",RawBlankReply("这这这",false,false,false),"self-test")!=""'),'--self-test: an unwritable marked answer is refused');
  assert.ok(cs.includes('if(!RawBlankSelfTest())'),'checked by --self-test');});
 
 test('the hook takes the marker off every answer and merges only into the string it read before the filter',()=>{

@@ -29,10 +29,12 @@ test('the bridge sends FONTBLANK while replacement is on and FONTBLANK off other
 
 test('the font DLL blanks every glyph of that size, keeps the metrics, and its replay runs in CI',()=>{
  const c=read('native/fontprobe/FontProbe.cpp');
- assert.match(c,/else if \(r != GDI_ERROR && b && n && FontBlanked\(dc, f\)\) BlankGlyph\(f, b, n\);/);
- assert.equal(c.split('FontBlanked(dc, f)) BlankGlyph(f, b, n);').length-1,2,'GetGlyphOutlineA and GetGlyphOutlineW');
+ /* decided before the original call and served like a line's glyph: original call first, metrics and size unchanged, only its pixels */
+ assert.equal(c.split('\n if (!hide) hide = FontBlanked(dc, f, b, n, &sv);\n DWORD r = OGetGlyphOutline').length-1+c.split('\r\n if (!hide) hide = FontBlanked(dc, f, b, n, &sv);\r\n DWORD r = OGetGlyphOutline').length-1,2,'GetGlyphOutlineA and GetGlyphOutlineW');
+ assert.match(c,/if \(sv\.kind == 'f'\) \{ if \(b && n\) BlankGlyph\(f, b, r < n \? r : n\); return r; \}/,'only the bytes the original call wrote, its size returned');
+ assert.doesNotMatch(c,/BlankGlyph\(f, b, n\)/,'never the whole buffer');
  assert.match(c,/bool hit = k\.size == FontBlankKey\.size && \(FontBlankKey\.face\.empty\(\) \|\| FontBlankKey\.Same\(k\)\);/,'only that size');
  const h=read('native/fontprobe/selftest/hidehost.cpp');
- for(const name of ['FONTBLANK: a character in no line, that font: blank','FONTBLANK: blank glyph keeps its metrics','FONTBLANK: the same character in another size keeps its pixels','FONTBLANK off: that font is drawn again','FONTBLANK <px> without a face: that size is blank in any font'])assert.ok(h.includes(name),name);
+ for(const name of ['FONTBLANK: a character in no line, that font: blank','FONTBLANK: blank glyph keeps its metrics','FONTBLANK: the same character in another size keeps its pixels','FONTBLANK off: that font is drawn again','FONTBLANK <px> without a face: that size is blank in any font','FONTBLANK: the original call\'s size is returned'])assert.ok(h.includes(name),name);
  const nb=JSON.parse(read('native/native-builds.json')).find(b=>b.name==='fontprobe');
  assert.ok(nb.ci&&nb.selftests.includes('native/fontprobe/selftest/run-hide.cmd'));});

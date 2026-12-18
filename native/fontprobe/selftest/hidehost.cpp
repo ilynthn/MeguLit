@@ -47,6 +47,11 @@ static std::vector<BYTE> Glyph(wchar_t c, UINT format, GLYPHMETRICS *out = NULL)
  MAT2 m = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; GLYPHMETRICS gm{}; DWORD n = GetGlyphOutlineW(Dc, c, format, &gm, 0, NULL, &m);
  std::vector<BYTE> b(n == GDI_ERROR || !n ? 0 : n); if (!b.empty()) GetGlyphOutlineW(Dc, c, format, &gm, n, b.data(), &m); if (out) *out = gm; return b;
 }
+// the size a rendering call returns (the buffer as large as the size query said); 0 on error
+static DWORD Served(wchar_t c, UINT format) {
+ MAT2 m = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; GLYPHMETRICS gm{}; DWORD need = GetGlyphOutlineW(Dc, c, format, &gm, 0, NULL, &m); if (need == GDI_ERROR || !need) return 0;
+ std::vector<BYTE> b(need); DWORD r = GetGlyphOutlineW(Dc, c, format, &gm, need, b.data(), &m); return r == GDI_ERROR ? 0 : r;
+}
 static bool SameMetrics(const GLYPHMETRICS &a, const GLYPHMETRICS &b) { return a.gmBlackBoxX == b.gmBlackBoxX && a.gmBlackBoxY == b.gmBlackBoxY && a.gmptGlyphOrigin.x == b.gmptGlyphOrigin.x && a.gmptGlyphOrigin.y == b.gmptGlyphOrigin.y && a.gmCellIncX == b.gmCellIncX; }
 static bool Collapsed(const std::vector<BYTE> &b) {
  const BYTE *p = b.data(), *end = p + b.size(); bool any = false;
@@ -187,6 +192,8 @@ int wmain(int argc, wchar_t **argv) {
  { char fb[96]; sprintf_s(fb, "FONTBLANK 28 %ls", Face); Push(fb); }
  { GLYPHMETRICS g{}; Check(!AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP, &g)), "FONTBLANK: a character in no line, that font: blank"); Check(SameMetrics(whale, g), "FONTBLANK: blank glyph keeps its metrics"); }
  Check(Collapsed(Glyph(L'鯨', GGO_NATIVE)), "FONTBLANK: GGO_NATIVE outline collapsed");
+ { Push("FONTBLANK off"); DWORD plain = Served(L'鯨', GGO_GRAY8_BITMAP), plainNative = Served(L'鯨', GGO_NATIVE); { char fb[96]; sprintf_s(fb, "FONTBLANK 28 %ls", Face); Push(fb); }
+  Check(plain && Served(L'鯨', GGO_GRAY8_BITMAP) == plain && plainNative && Served(L'鯨', GGO_NATIVE) == plainNative, "FONTBLANK: the original call's size is returned"); }
  SelectObject(Dc, menu);
  Check(AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP)), "FONTBLANK: the same character in another size keeps its pixels");
  SelectObject(Dc, dialogue);

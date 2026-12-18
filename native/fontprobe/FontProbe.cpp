@@ -508,6 +508,7 @@ bool MarkIndex(int i) {
  return i == n - 1;
 }
 DWORD ServeGlyph(HDC dc, UINT f, const GLYPHMETRICS *gm, LPVOID b, DWORD n, DWORD r, const GlyphHide::Served &sv, long seq, wchar_t ch) {
+ if (sv.kind == 'f') { if (b && n) BlankGlyph(f, b, r < n ? r : n); return r; } // FONTBLANK: blank pixels only, no dots or marks (no line)
  bool markable = sv.kind == 'd' && b && n && (f & 0x0f) != GGO_METRICS && !PaintDots && DotMode && MarkNow(seq, ch);
  if (!DotMode || !gm || !PaintDots) { if (b && n) BlankGlyph(f, b, r < n ? r : n); if (!DotMode || !gm || !b || !n || (f & 0x0f) == GGO_METRICS) return r; }
  if (!b || !n || (f & 0x0f) == GGO_METRICS) return r;
@@ -521,11 +522,14 @@ DWORD ServeGlyph(HDC dc, UINT f, const GLYPHMETRICS *gm, LPVOID b, DWORD n, DWOR
 // Matched glyphs keep their GLYPHMETRICS and buffer size (layout and advance unchanged); only the pixels change.
 volatile LONG GgoChar, GgoIndex, GgoMetrics, GgoReported, GgoFormat[8]; // which GetGlyphOutline forms the game uses (one status line)
 void GgoKind(UINT c, UINT f) { if ((f & 0x0f) < 8) InterlockedIncrement(&GgoFormat[f & 0x0f]); if ((f & 0x0f) == GGO_METRICS) InterlockedIncrement(&GgoMetrics); else if (f & GGO_GLYPH_INDEX) InterlockedIncrement(&GgoIndex); else InterlockedIncrement(&GgoChar); (void)c; }
-// FONTBLANK: a rendered glyph (not a metrics call) of the blanked font; the first one is reported once per command.
-bool FontBlanked(HDC dc, UINT f) {
- if (!FontBlankOn || (f & 0x0f) == GGO_METRICS) return false;
+// FONTBLANK: a rendered glyph (not a metrics call) of the blanked font, decided before the original call like a line's glyph and
+// served by ServeGlyph (sv->kind 'f'): the original call runs first, metrics and size stay, only the pixels it wrote are blanked.
+// The first one is reported once per command.
+bool FontBlanked(HDC dc, UINT f, LPVOID b, DWORD n, GlyphHide::Served *sv) {
+ if (!FontBlankOn || !b || !n || (f & 0x0f) == GGO_METRICS) return false;
  GlyphHide::Key k = KeyOf(FaceOf(dc)); AcquireSRWLockShared(&HideLock); bool hit = k.size == FontBlankKey.size && (FontBlankKey.face.empty() || FontBlankKey.Same(k)); ReleaseSRWLockShared(&HideLock);
  if (hit && InterlockedIncrement(&FontBlankHits) == 1) Send("ToMe_GLYPHHIDE fontblank hit size=" + std::to_string(k.size));
+ if (hit) { *sv = GlyphHide::Served{}; sv->kind = 'f'; }
  return hit;
 }
 DWORD WINAPI HGetGlyphOutlineW(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD n, LPVOID b, const MAT2 *m) {
@@ -535,9 +539,9 @@ DWORD WINAPI HGetGlyphOutlineW(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
  else if (index && (f & 0x0f) != GGO_METRICS) { face = FaceOf(dc); known = true; Count("gdi", face, 1); } // glyph-index engines: every rasterised glyph ranks its font
  GlyphHide::Served sv; long seq = 0; wchar_t ch = 0;
  bool hide = HideOn && c && c < 0x10000 && HideGlyph(dc, c, index, known ? face : FaceOf(dc), (f & 0x0f) != GGO_METRICS, &sv, &seq, &ch);
+ if (!hide) hide = FontBlanked(dc, f, b, n, &sv);
  DWORD r = OGetGlyphOutlineW(dc, c, f, gm, n, b, m);
  if (hide && r != GDI_ERROR) r = ServeGlyph(dc, f, gm, b, n, r, sv, seq, ch);
- else if (r != GDI_ERROR && b && n && FontBlanked(dc, f)) BlankGlyph(f, b, n);
  return r;
 }
 DWORD WINAPI HGetGlyphOutlineA(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD n, LPVOID b, const MAT2 *m) {
@@ -546,9 +550,9 @@ DWORD WINAPI HGetGlyphOutlineA(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
  bool hide = false; GlyphHide::Served sv; long seq = 0; wchar_t ch = 0;
  if (HideOn && c) { UINT code = c; if (!index) { char bytes[2]; int len = 0; if (c > 0xff) bytes[len++] = (char)(c >> 8); bytes[len++] = (char)(c & 0xff); std::wstring w = GameText(bytes, len); code = w.size() == 1 ? w[0] : 0; }
   hide = code && HideGlyph(dc, code, index, FaceOf(dc), (f & 0x0f) != GGO_METRICS, &sv, &seq, &ch); }
+ if (!hide) hide = FontBlanked(dc, f, b, n, &sv);
  DWORD r = OGetGlyphOutlineA(dc, c, f, gm, n, b, m);
  if (hide && r != GDI_ERROR) r = ServeGlyph(dc, f, gm, b, n, r, sv, seq, ch);
- else if (r != GDI_ERROR && b && n && FontBlanked(dc, f)) BlankGlyph(f, b, n);
  return r;
 }
 HANDLE WINAPI HAddFontMemResourceEx(PVOID p, DWORD n, PVOID r, DWORD *k) { HANDLE h = OAddFontMemResourceEx(p, n, r, k); if (h) SaveMemory(p, n); return h; }

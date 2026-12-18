@@ -426,7 +426,9 @@ static volatile bool ProfileEmulatorGuestWrite;
 
  /* 2026-11-15 write guard (EmbedTextPolicy.GuardWrite): nothing the engine could read back as garbage is written; a refused
     reply goes back empty, so the game keeps its own line and MeguLit only reads it. */
- static string SafeReply(string code,string text,string reply,string who){string why;string safe=EmbedTextPolicy.GuardWrite(code,Codepage,text,reply,out why);if(why.Length>0)Diagnostic("write-guard refused "+who+" ("+why+") code="+(code??"")+" chars="+(text??"").Length);return safe;}
+ /* hide.rawBlank: a marked answer (RawBlankReply) is guarded without its marker, and keeps the marker only when the guard lets the answer through unchanged:
+    the hook writes that answer, or the engine's own string with that answer's blanks in it (native/megulithook/MeguLitBlankMerge.h) */
+ static string SafeReply(string code,string text,string reply,string who){string why;bool raw=!String.IsNullOrEmpty(reply)&&reply[0]==RawBlankMarker;string body=raw?reply.Substring(1):reply;string safe=EmbedTextPolicy.GuardWrite(code,Codepage,text,body,out why);if(why.Length>0)Diagnostic("write-guard refused "+who+" ("+why+") code="+(code??"")+" chars="+(text??"").Length);return raw&&safe.Length>0&&safe==body&&safe!=text?RawBlankMarker+safe:safe;}
  static string Under(params string[] parts){var all=new List<string>{AppDomain.CurrentDomain.BaseDirectory,".."};all.AddRange(parts);string full=Path.GetFullPath(Path.Combine(all.ToArray()));try{Directory.CreateDirectory(Path.GetDirectoryName(full));}catch{}return full;}
  // E243: a multilingual container (every language track in one string) reached the hook. Keep a raw sample with the
  // code points of its separators, at most one per stream every 30 s, so the hook point can be fixed from real bytes.
@@ -1224,8 +1226,9 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    if(burst&&replacement.Length>0){replacement="";if(!SkipNoted){SkipNoted=true;Diagnostic(candidate.name+" skip burst: lines go back unchanged until the game stops skipping");}}else if(!burst)SkipNoted=false;
    if(!printer&&replacement.Length>0&&IsSharedResourceStream(candidate.name)&&!IsCurrentDialogue(text))replacement="";
    if(replacement.Length>0&&EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2){replacement="";Diagnostic(candidate.name+" unreadable line goes back unchanged chars="+text.Length);}
+   replacement=RawBlankReply(replacement,printer,veil,MarksMode&&MarksLive());
    replacement=SafeReply(candidate.code,text,replacement,candidate.name);
-   Luna_EmbedCallback(tp,text,RawBlankReply(replacement==text?"":replacement,printer,veil,MarksMode&&MarksLive()));LastEmbedCovered=replacement.Length>0&&replacement!=text;RememberAnswer(tp,text,replacement==text?"":replacement,askedState,true,LastEmbedCovered);
+   Luna_EmbedCallback(tp,text,replacement==text?"":replacement);LastEmbedCovered=replacement.Length>0&&replacement!=text;RememberAnswer(tp,text,replacement==text?"":replacement,askedState,true,LastEmbedCovered);
    if(MarksMode&&!MarksPaused&&replacement.Length>0&&replacement!=text)MarksLine("embed",text,replacement);
    Diagnostic("guarded "+(replacement.Length==0||replacement==text?"passthrough ":"replace ")+candidate.name+" chars="+text.Length+(replacement.Length==0?" raw="+Json.Serialize(text.Length>160?text.Substring(0,160):text):""));
    if(replacement.Length==0||replacement==text)return;
@@ -2576,7 +2579,7 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
  static string GlyphFontBlankLine(string font,bool replacement){return font!=""&&replacement?"FONTBLANK "+font:"FONTBLANK off";}
  static bool GlyphFontBlankSelfTest(){return GlyphFontBlankFont(24)=="24"&&GlyphFontBlankFont(24L)=="24"&&GlyphFontBlankFont(24.0)=="24"&&GlyphFontBlankFont(24.5)==""&&GlyphFontBlankFont("24")==""&&GlyphFontBlankFont(null)==""&&GlyphFontBlankFont(0)==""&&GlyphFontBlankFont(500)==""&&GlyphFontBlankFont(true)==""&&GlyphFontBlankLine("24",true)=="FONTBLANK 24"&&GlyphFontBlankLine("24",false)=="FONTBLANK off"&&GlyphFontBlankLine("",true)=="FONTBLANK off";}
  static string RawBlankReply(string reply,bool printer,bool veil,bool marks){return ProfileRawBlank&&reply.Length>0&&!printer&&!veil&&!marks?RawBlankMarker+reply:reply;}
- static bool RawBlankSelfTest(){bool was=ProfileRawBlank;try{ProfileRawBlank=false;if(RawBlankReply("　　",false,false,false)!="　　")return false;ProfileRawBlank=true;if(RawBlankReply("　　",false,false,false)!="\uE0FF　　"||RawBlankReply("",false,false,false)!=""||RawBlankReply("　",true,false,false)!="　"||RawBlankReply("　",false,true,false)!="　"||RawBlankReply("・",false,false,true)!="・")return false;return true;}finally{ProfileRawBlank=was;}}
+ static bool RawBlankSelfTest(){bool was=ProfileRawBlank;try{ProfileRawBlank=false;if(RawBlankReply("　　",false,false,false)!="　　")return false;ProfileRawBlank=true;if(RawBlankReply("　　",false,false,false)!="\uE0FF　　"||RawBlankReply("",false,false,false)!=""||RawBlankReply("　",true,false,false)!="　"||RawBlankReply("　",false,true,false)!="　"||RawBlankReply("・",false,false,true)!="・")return false;/* the marked answer goes through the code-page guard: kept when the answer is writable, refused when not, unmarked when it is the line itself */const string sjis="HS932#0@0:game.exe";if(SafeReply(sjis,"あいう",RawBlankReply("　　　",false,false,false),"self-test")!="\uE0FF　　　"||SafeReply(sjis,"あいう",RawBlankReply("这这这",false,false,false),"self-test")!=""||SafeReply(sjis,"あいう",RawBlankReply("あいう",false,false,false),"self-test")!="あいう")return false;return true;}finally{ProfileRawBlank=was;}}
 /* 2026-11-29 name plates, per engine (群友: 「人名也会被隐藏」; owner: 分引擎): an engine whose hook text starts with the speaker in brackets
    (Ciel: 【隼人】「…」) declares the pair in its profile (hide.nameChannel 'inline', hide.nameBrackets; core bridgeProfile nameBrackets).
    The GDI hide of the hook DLL then leaves that name out of the text it hides (native/megulithook/MeguLitGdiHide.h Brackets), so the
