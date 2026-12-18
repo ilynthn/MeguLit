@@ -55,7 +55,11 @@ function cleanUiState(values){
   return out;
 }
 /* what the page gets: the renamed keys are filled from the old ones (see ui-state-keys.cjs) */
-const readUiState=file=>uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(file,{})));
+function readUiState(file,legacy){
+  const missing=Symbol(),value=store.readJSON(file,missing);
+  const saved=value!==missing?value:legacy?store.readJSON(legacy):{};
+  return uiKeysModule().upgradeUiState(cleanUiState(saved));
+}
 /* the first write that carries renamed keys keeps the file as it was, once, so nothing is lost if the new names ever misbehave */
 function writeUiState(file,values){
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -578,12 +582,18 @@ async function dispatch(request,runtime=null) {
   /* E378 account + cloud sync (services/account.cjs); opens the store itself */
   if(String(request.action).startsWith('account_'))return await require('./account.cjs').handle(root,request);
   // Both reader hosts only use home.preferences. A normal home still loads the library below.
-  if(request.action==='home'&&request.preferencesOnly===true)return {preferences:store.publicPreferences(root)};
+  if(request.action==='preferences'||(request.action==='home'&&request.preferencesOnly===true)){
+    store.initializeForSettings(root);
+    const preferences=store.publicPreferences(root);
+    return request.action==='home'?{preferences}:preferences;
+  }
+  if(request.action==='ui_state'){
+    store.initializeForSettings(root);
+    return readUiState(path.join(root,'data','ui-state.json'),path.join(root,'migration','baseline-20261103','config','ui-state.json'));
+  }
   // The runtime owns reader state. Opening a store here held one extra SQLite
   // connection per in-flight message, even for region updates and status polls.
   switch(request.action) {
-    case 'preferences':return store.publicPreferences(root);
-    case 'ui_state':return uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json')))));
     case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':case 'reader_bootstrap':
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);

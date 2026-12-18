@@ -36,6 +36,7 @@ test('作品库锁定时，阅读层仍能加载语言、外观、布局和界�
   const whole=await dispatch({action:'home'},runtime);
   assert.ok(Array.isArray(whole.games));
   const open=t.mock.method(store,'openStore',() => { throw Error('database is locked'); });
+  const database=t.mock.method(require('../services/brand-migration.cjs'),'databasePath');
   const config=t.mock.method(runtime,'config',() => ({}));
   const appearance=await dispatch({action:'home',preferencesOnly:true},runtime);
   const saved=await dispatch({action:'ui_state'},runtime);
@@ -47,9 +48,30 @@ test('作品库锁定时，阅读层仍能加载语言、外观、布局和界�
   assert.equal(saved['megulit-menu-tab'],'learn');
   assert.ok(bootstrap.readerLayout && bootstrap.native && bootstrap.engines);
   assert.equal(open.mock.callCount(),0);
+  assert.equal(database.mock.callCount(),0);
   assert.equal(config.mock.callCount(),0);
   await assert.rejects(dispatch({action:'reader_bootstrap'}),/PERSISTENT_RUNTIME_REQUIRED/);
   await assert.rejects(dispatch({action:'home'}),/database is locked/);
+});
+
+test('有现行界面状态时不再读取历史副本，现行文件损坏时仍能读回旧状态', async t => {
+  const file=path.join(root,'data','ui-state.json');
+  const old=path.join(root,'migration','baseline-20261103','config','ui-state.json');
+  fs.mkdirSync(path.dirname(old),{recursive:true});
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(old,JSON.stringify({'megulit-menu-tab':'legacy'}));
+  fs.writeFileSync(file,JSON.stringify({'megulit-menu-tab':'current'}));
+  const read=store.readJSON,seen=[];
+  t.mock.method(store,'readJSON',function(name,...args){
+    if(name===file||name===old)seen.push(name);
+    return read(name,...args);
+  });
+  const state=()=>dispatch({action:'ui_state'});
+  assert.equal((await state())['megulit-menu-tab'],'current');
+  assert.deepEqual(seen,[file]);
+  fs.writeFileSync(file,'{');
+  assert.equal((await state())['megulit-menu-tab'],'legacy');
+  assert.deepEqual(seen,[file,file,old]);
 });
 
 test('库被锁定时仍逐条上报模块状态，启动就绪可查且不读取语音配置', async t => {

@@ -177,6 +177,12 @@ function openStore(root) {
    written or removed all bring the full run back. Every migration is gated by a meta marker, so a skipped run would have
    done nothing; a migration that failed (a locked settings file) leaves nothing recorded, so the next open tries again. */
 const migrated=new Map();
+// First settings read must see relocated data and finish the initial migration
+// before a library scan can put that synchronous work on the request thread.
+function initializeForSettings(root) {
+  const file=path.join(root,'data',require('./brand-migration.cjs').databaseName);
+  if(!migrated.has(file))openStore(root).close();
+}
 function migrationState(db,file){
   try{const ino=fs.statSync(file).ino,version=db.prepare('PRAGMA schema_version').get().schema_version,meta=db.prepare("SELECT COUNT(*) n,COALESCE(group_concat(key,char(1)),'') k FROM (SELECT key FROM meta ORDER BY key)").get();
    return [ino,version,meta.n,meta.k].join('|');}catch{return '';}
@@ -399,4 +405,4 @@ function homeModel(db,root,now) {
   let background={};try{background=JSON.parse(require('./ui-state-keys.cjs').upgradeUiState(readJSON(path.join(root,'data','ui-state.json')))['megulit-background']||'{}');}catch{}
   return {games:games(db,root).filter(game=>!game.hidden),collections:require('./series.cjs').snapshot(db,root),workLabels:require('./game-metadata.cjs').labels,workPending:require('./game-metadata.cjs').pending(db,root),preferences:publicPreferences(root),background,historyAppearance:{...require('./native-defaults.cjs'),...readJSON(path.join(root,'data','config','native-preferences.json'))},stats:{readingSeconds:sessions.reduce((n,s)=>n+activeOnDay(s,start,end),0),words:db.prepare('SELECT COUNT(*) AS n FROM visible_vocabulary').get().n,lookups:db.prepare('SELECT COUNT(*) AS n FROM visible_lookup_events WHERE occurred_at>=? AND occurred_at<?').get(start,end).n,total:require('./leaderboard.cjs').journeyTotals(db,now)},capabilities:{launcher:true,library:true,history:true,vocabulary:true,overlay:false,advancedSettings:true},migration:readJSON(path.join(root,'migration','migration-report.json'))};
 }
-module.exports={SCHEMA,openStore,migrate,dayBounds,activeOnDay,publicPreferences,normalizeHomeFontScale,cleanHomeShowcase,imageData,games,game,home,readJSON,jsonify,gameId,reconcileRemovedGames};
+module.exports={SCHEMA,openStore,initializeForSettings,migrate,dayBounds,activeOnDay,publicPreferences,normalizeHomeFontScale,cleanHomeShowcase,imageData,games,game,home,readJSON,jsonify,gameId,reconcileRemovedGames};
