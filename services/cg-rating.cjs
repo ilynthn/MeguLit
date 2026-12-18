@@ -13,7 +13,7 @@ const MODELS=[
  {name:'rating-large.onnx',file:'caformer_s36_plus/model.onnx',size:149582900,sha256:'fd5fdea9a8b610aa26a513df7e2e588a3fa0f641ba3408e5c67501663f501287'}];
 const PACKAGES=['numpy==2.5.4','onnxruntime==1.31.1','pillow==12.3.0'];
 const HF=['https://huggingface.co','https://hf-mirror.com','https://dl.megulit.com/hf','https://cn-dl.megulit.com/hf'];
-const PYPI=[null,'https://pypi.tuna.tsinghua.edu.cn/simple','https://mirrors.aliyun.com/pypi/simple/'];
+const {withPipIndex}=require('../core/python-installer.cjs');
 const dir=root=>path.join(root,'data','cg-rating'),pylib=root=>path.join(dir(root),'pylib'),modelPath=(root,m)=>path.join(dir(root),m.name);
 const pythonExe=()=>{if(process.env.MEGULIT_RATING_PYTHON)return process.env.MEGULIT_RATING_PYTHON;try{const own=require('../core/layout.cjs').python;if(fs.existsSync(own))return own;}catch{}return null;};
 const script=path.join(__dirname,'cg-rating.py');
@@ -30,11 +30,12 @@ async function fetchModel(root,m){
  const file=modelPath(root,m);if(fs.existsSync(file)&&fs.statSync(file).size===m.size)return;
  await fetchHfModel(root,m,file,HF.map(source=>source+'/'+REPOSITORY+'/resolve/'+REVISION+'/'+m.file),log);}
 async function installPackages(root){
- const py=pythonExe();if(!py)throw Error('PYTHON_MISSING');const target=pylib(root);if(['onnxruntime','numpy','PIL'].every(p=>fs.existsSync(path.join(target,p))))return;let last;
- for(const index of PYPI){try{log(root,'pip '+(index||'pypi.org'));fs.rmSync(target,{recursive:true,force:true});
-   await run(py,['-I','-m','pip','install','--disable-pip-version-check','--no-warn-script-location','--only-binary=:all:','--target',target,...(index?['--index-url',index]:[]),...PACKAGES],600000);return;
-  }catch(e){last=e;log(root,'pip failed '+(index||'pypi.org')+' '+String(e.stderr||e.message).slice(-300));}}
- throw Error('PACKAGES_FAILED '+(last?.message||''));}
+ const py=pythonExe();if(!py)throw Error('PYTHON_MISSING');const target=pylib(root);if(['onnxruntime','numpy','PIL'].every(p=>fs.existsSync(path.join(target,p))))return;
+ await withPipIndex(async index=>{
+  log(root,'pip '+index);fs.rmSync(target,{recursive:true,force:true});
+  try{await run(py,['-I','-m','pip','install','--disable-pip-version-check','--no-warn-script-location','--only-binary=:all:','--target',target,'--index-url',index,...PACKAGES],600000);}
+  catch(e){log(root,'pip failed '+index+' '+String(e.stderr||e.message).slice(-300));throw e;}
+ }).catch(error=>{throw Error('PACKAGES_FAILED '+error.message);});}
 let preparing=null,failedAt=0,lastError='';
 /* fetch the models and packages once; a failure waits ten minutes before another try */
 function prepare(root){if(ready(root))return Promise.resolve(true);if(process.env.MEGULIT_RATING_NO_FETCH)return Promise.resolve(false);if(preparing)return preparing;if(Date.now()-failedAt<600000)return Promise.resolve(false);

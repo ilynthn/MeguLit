@@ -173,6 +173,7 @@ async function invoke(request, ctx) {
       return result;
     }
     case 'novel_bilingual':
+      if (request.screen) return require('./translation-screen.cjs').dispatch(db, root, request);
       return bilingual.chapter(db, root, String(request.id || ''), request.index, request.correction, request.to);
     /* 无汉化的书用用户自己配置的翻译 API 翻译，书本档案随每段发送（services/novel/book-translate.cjs） */
     case 'novel_translation_status':

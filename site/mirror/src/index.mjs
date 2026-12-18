@@ -71,7 +71,7 @@ export default {
     if (path.startsWith('/files/')) {
       const key = path.slice(1);
       const privateFile = url.pathname === path && isMacFile(key);
-      if (privateFile || INSTALLER.test(key) || SETUP_EXE.test(key) || RUNTIME_FILE.test(key) || COMPONENT_FILE.test(key))
+      if (privateFile || INSTALLER.test(key) || SETUP_EXE.test(key) || RUNTIME_FILE.test(key) || COMPONENT_FILE.test(key) || MINILM_FILES.has(key))
         return serveFile(request, env, ctx, key, privateFile);
     }
     if (path === '/') return Response.redirect(`${SITE}/#download`, 302);
@@ -83,6 +83,10 @@ export default {
 // E383 runtime packs and the llama.cpp build are mirrored by hand (Release / docs); prune never touches them.
 const INSTALLER = /^files\/[0-9a-f]{64}\/MeguLit-v[\d.]+-win-x64\.zip$/;
 const COMPONENT_FILE = /^files\/[0-9a-f]{64}\/megulit-adapt\.zip$/;
+const MINILM_FILES = new Set([
+  'files/98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f/model_quint8_avx2.onnx',
+  'files/2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8/tokenizer.json',
+]);
 const SETUP_EXE = /^files\/[0-9a-f]{64}\/MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/;
 const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
 

@@ -569,7 +569,22 @@ function readChapters(root, book, counterpart = false) {
   });
 }
 
-if (!isMainThread) {
+// Reuse the reader's sentence boundaries, including the choice of keeping
+// paragraph breaks inside quotes. Old caches store only sentence addresses.
+function screenUnits(root, id, index, alignment) {
+  const [data] = readChapters(root, { id, chapters: [index] });
+  const layout = paragraphLayout(data, false);
+  const keys = new Set([...Object.keys(alignment.sentences), ...Object.keys(alignment.joined), ...alignment.missing]);
+  const split = units(layout, 'ja', layout);
+  const source = split.every(unit => unit.silent || keys.has(address(unit))) ? split : units(layout, 'ja');
+  return source.map(unit => ({ key: address(unit), text: unit.text }));
+}
+
+if (!isMainThread && workerData.screen) {
+  const { root, id, index, alignment, signal } = workerData;
+  require('./translation-screen.cjs').check(root, screenUnits(root, id, index, alignment), alignment, undefined, signal)
+    .then(hints => parentPort.postMessage(hints), () => parentPort.postMessage(null));
+} else if (!isMainThread) {
   const { root, source, target, langs } = workerData;
   try {
     const result = { ...alignBook(readChapters(root, source), readChapters(root, target, true), langs), target: target.id };
@@ -599,6 +614,12 @@ function counterpartLanguage(source, group, to) {
   const present = new Set(group.filter(book => book.id !== source.id && ['txt', 'epub'].includes(book.format)).map(variantOf));
   if (LANGUAGES.includes(to) && to !== from) return present.has(to) ? to : '';
   return [...(from === 'ja' ? ['zh-Hans', 'zh-Hant'] : ['ja']), ...LANGUAGES].find(lang => lang !== from && present.has(lang)) || '';
+}
+
+/* 漏译检查的模型和阈值只在日文原书对中文译本上校准过，别的语言对不检查 */
+function screenPair(db, root, id, to, group = require('./library.cjs').editionsFor(db, root, id)) {
+  const source = group.find(book => book.id === id);
+  return Boolean(source) && variantOf(source) === 'ja' && counterpartLanguage(source, group, to).startsWith('zh-');
 }
 
 function prepare(db, root, id, group = require('./library.cjs').editionsFor(db, root, id), to) {
@@ -671,4 +692,4 @@ async function chapter(db, root, id, index, correction, to) {
   return { available: true, target, sentences, joined, missing, corrected, perfect: !missing.length, place: value.places?.[idx] };
 }
 
-module.exports = { align, chapter, prepare };
+module.exports = { align, chapter, prepare, screenUnits, screenPair };

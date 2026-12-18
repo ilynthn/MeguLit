@@ -4,6 +4,24 @@ const test=require('node:test'),assert=require('node:assert/strict'),path=requir
 const { createHash } = require('node:crypto');
 const load=p=>import(pathToFileURL(path.join(__dirname,'..',p)).href);
 const SHA_A='59d34289bca48ceb07687c49b4360880db494c5cd22ad5fd5c6bc942e94e68e3',SHA_B='a'.repeat(64);
+test('漏译检查仅镜像指定摘要下的模型和分词器，支持断点续传', async t => {
+ const previous = globalThis.caches;
+ globalThis.caches = { default: null };
+ t.after(() => { if (previous) globalThis.caches = previous; else delete globalThis.caches; });
+ const worker = (await load('site/mirror/src/index.mjs')).default;
+ const { files } = require('../services/novel/translation-screen.cjs');
+ const env = { BUCKET: { get: async key => ({
+  httpEtag: '"test"', size: 10, range: { offset: 2, length: 3 }, body: key, writeHttpMetadata() {}
+ }) } };
+ const get = url => worker.fetch(new Request(url, { headers: { range: 'bytes=2-4' } }), env, {});
+ for (const { urls, sha256, name } of files) {
+  const res = await get(urls[0]);
+  assert.equal(res.status, 206);
+  assert.equal(await res.text(), 'files/' + sha256 + '/' + name);
+  assert.equal((await get(urls[0].replace(sha256, SHA_B))).status, 404);
+  assert.equal((await get(urls[0] + '.tmp')).status, 404);
+ }
+});
 const NOTES='> **[⬇ 下载 MeguLit v1.2.8 安装包](https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/MeguLit-v1.2.8-win-x64.zip)**\n\n## MeguLit v1.2.8\n\n<details>\n<summary><b>中文</b></summary>\n\n### 新功能\n- 中文一\n\n</details>\n\n---\n\n<details>\n<summary><b>English</b></summary>\n\n### New\n- English one\n\n</details>\n';
 function release(over={}){return {name:'MeguLit v1.2.8',tag_name:'v1.2.8',draft:false,prerelease:false,published_at:'2026-11-10T00:07:35Z',html_url:'https://github.com/ilynthn/MeguLit/releases/tag/v1.2.8',body:NOTES,
  assets:[{name:'MeguLit-v1.2.8-win-x64.zip',size:21023572,digest:'sha256:'+SHA_A.toUpperCase(),browser_download_url:'https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/MeguLit-v1.2.8-win-x64.zip'}],...over};}

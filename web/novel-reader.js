@@ -173,6 +173,8 @@ export async function openReader(host, ctx) {
   /* 翻译 API 拒绝了请求（密钥无效 / 余额不足，apiRefusal）：'key' | 'balance'。和没配一样不再自动送 API，提示写清原因 */
   let apiRefused = '';
   let noticeDismissed = '';
+  let screenState, screenPoll, screenOffer, checking, screenJob = {}, screenVersion = 0;
+  const screenPromptKey = 'megulit-novel-minilm-offered-v1';
 
   host.innerHTML = `
     <div class="novel-reader" data-dir="${esc(prefs.dir)}" data-paper="${esc(prefs.paper)}">
@@ -1157,6 +1159,7 @@ export async function openReader(host, ctx) {
       const previousChapter = chapter?.idx;
       delete root.dataset.rubyPending;
       closeLookup();
+      if (currentChapter !== prepared) stopScreen();
       currentChapter = prepared;
       chapter = { ...prepared.data, restoreOffset: offset || null, restorePage: Number.isInteger(savedPage) ? savedPage : undefined };
       configureTranslationLayout();
@@ -1489,6 +1492,9 @@ export async function openReader(host, ctx) {
       }
     }
     prepared.target = result.target;
+    prepared.screened = null;
+    prepared.hints = new Map();
+    prepared.joined = result.joined || {};
     prepared.perfect = humanAligned(result);
     prepared.aligned = new Map();
     prepared.alignedParts = new Map();
@@ -1528,8 +1534,191 @@ export async function openReader(host, ctx) {
         dialog.close();
         if (alive && !exiting && prepared === currentChapter) {
           withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
+          requestLocalPaint();
         }
       } catch { save.disabled = false; toast(sourceWords.fixFailed); }
+    };
+    root.append(dialog);
+    dialog.showModal();
+  }
+
+  // The optional check is kept out of sourceChoice, perfect and the alignment
+  // cache. In particular, a warning must never trigger a paid API translation.
+  /* 漏译检查只在日文原书配中文译本时做：模型阈值是按日中对照校准的 */
+  function screening() {
+    return showingEdition() && languageFamily(mainLanguage()) === 'ja' && languageFamily(counterpartLanguage()) === 'zh';
+  }
+
+  function showingEdition() {
+    return alive && !exiting && bilingualEnabled() && localMode() && hasLocalEdition();
+  }
+
+  function stopScreen() {
+    if (!checking) return;
+    const { prepared } = checking;
+    checking = null;
+    prepared.screened = null;
+    void api('novel_bilingual', { screen: 'stop', id, index: prepared.data.idx }).catch(() => {});
+  }
+
+  function showScreenProgress(box) {
+    if (!box) return;
+    const { stage, received, total } = screenJob;
+    const transfer = (stage === 'download' || stage === 'dependency') && total > 0;
+    const label = stage === 'dependency' ? sourceWords.screenDependency : sourceWords.screenBusy;
+    box.hidden = screenState !== 'installing';
+    box.querySelector('span').textContent = transfer ? label + ' ' + Math.floor(100 * received / total) + '%' : label;
+    const bar = box.querySelector('progress');
+    bar.setAttribute('aria-label', label);
+    if (transfer) { bar.max = total; bar.value = received; }
+    else bar.removeAttribute('value');
+  }
+
+  function updateScreenSetting() {
+    const box = panelEl.querySelector('[data-nr-screen-settings]');
+    if (!box) return;
+    const ready = screenState === 'ready', installing = screenState === 'installing';
+    const action = box.querySelector('[data-nr-screen-install]');
+    action.disabled = screenState === 'loading' || screenState === 'removing';
+    action.textContent = installing ? sourceWords.screenCancel : ready ? sourceWords.screenRemove : sourceWords.screenInstall;
+    const toggle = box.querySelector('[data-nr-screen-toggle]');
+    toggle.parentElement.hidden = !ready;
+    toggle.setAttribute('aria-checked', String(prefs.checkOmissions !== false));
+    showScreenProgress(box.querySelector('.nv-source-progress-row'));
+  }
+
+  function confirmScreenRemoval() {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'nr-edit-translation';
+    dialog.innerHTML = '<p></p><div class="dialog-actions rc-actions"><button type="button" class="mg-btn" autofocus></button>' +
+      '<button type="button" class="mg-btn-primary" data-nr-screen-remove></button></div>';
+    dialog.querySelector('p').textContent = sourceWords.screenConfirm;
+    const [cancel, remove] = dialog.querySelectorAll('button');
+    cancel.textContent = sourceWords.cancelFix;
+    cancel.onclick = () => dialog.close();
+    remove.textContent = sourceWords.screenRemove;
+    remove.onclick = () => { dialog.close(); void updateScreen('remove'); };
+    dialog.onkeydown = event => event.stopPropagation();
+    dialog.onclose = () => dialog.remove();
+    root.append(dialog);
+    dialog.showModal();
+  }
+
+  function showScreenOffer() {
+    if (!screenOffer) {
+      try { if (localStorage.getItem(screenPromptKey)) return; } catch {}
+      screenOffer = document.createElement('div');
+      screenOffer.className = 'nr-source-notice';
+      screenOffer.dataset.nrScreenOffer = '';
+      screenOffer.setAttribute('role', 'status');
+      screenOffer.innerHTML = '<span></span><span class="nv-source-progress-row"><span></span><progress></progress></span>' +
+        '<button type="button"></button><button type="button">×</button>';
+      screenOffer.firstElementChild.textContent = sourceWords.screenOffer;
+      const [download, close] = screenOffer.querySelectorAll('button');
+      download.onclick = () => { download.disabled = true; void updateScreen(screenState === 'installing' ? 'cancel' : 'install'); };
+      close.setAttribute('aria-label', sourceWords.screenClose);
+      close.onclick = () => screenOffer.remove();
+      readerUI.append(screenOffer);
+      try { localStorage.setItem(screenPromptKey, '1'); } catch {}
+    }
+    const installing = screenState === 'installing';
+    screenOffer.firstElementChild.hidden = installing;
+    showScreenProgress(screenOffer.querySelector('.nv-source-progress-row'));
+    const download = screenOffer.querySelector('button');
+    download.textContent = installing ? sourceWords.screenCancel : sourceWords.screenInstall;
+    download.disabled = false;
+  }
+
+  async function updateScreen(action = 'status') {
+    const version = ++screenVersion;
+    clearTimeout(screenPoll);
+    try {
+      const job = await api('novel_bilingual', { screen: action });
+      if (!alive || exiting || version !== screenVersion || !job?.state) return;
+      const previous = screenState;
+      screenJob = job;
+      screenState = job.state;
+      if (action === 'install') { prefs.checkOmissions = true; savePrefs(prefs); }
+      if (action === 'remove' && screenState === 'absent') {
+        stopScreen();
+        for (const { ready } of chapterCache.values()) {
+          if (ready) { ready.hints?.clear(); ready.screened = null; }
+        }
+        if (showingEdition()) withParagraphAnchor(putTranslations);
+      }
+      updateScreenSetting();
+      if (screenState === 'installing' || screenState === 'removing') screenPoll = setTimeout(() => updateScreen(), 850);
+      if (screenState === 'failed' && (action === 'install' || previous === 'installing')) toast(sourceWords.screenFailed);
+      if (['absent', 'installing'].includes(screenState) && action !== 'cancel' && action !== 'remove' &&
+          screening() && currentChapter?.target) showScreenOffer();
+      else screenOffer?.remove();
+      if (screenState === 'ready' && screening()) void screenChapter(currentChapter);
+    } catch {
+      if (!alive || exiting || version !== screenVersion) return;
+      if (action !== 'status' || screenState === 'installing') toast(sourceWords.screenFailed);
+      screenState = 'failed';
+      screenOffer?.remove();
+      updateScreenSetting();
+    }
+  }
+
+  async function screenChapter(prepared) {
+    if (!prepared?.target || !screening()) return;
+    if (!screenState) {
+      screenState = 'loading';
+      return updateScreen();
+    }
+    if (screenState !== 'ready' || prefs.checkOmissions === false || prepared.screened === prepared.aligned) return;
+    const request = checking = { prepared };
+    const aligned = prepared.screened = prepared.aligned;
+    try {
+      const result = await api('novel_bilingual', { id, index: prepared.data.idx, screen: 'check', to: counterpartLanguage() });
+      if (checking !== request || !alive || exiting || aligned !== prepared.aligned) return;
+      if (result.target !== prepared.target) { prepared.screened = null; return; }
+      const affected = new Set();
+      for (const { key, text } of result.hints) {
+        const storage = ['megulit-novel-ignore', id, prepared.target, prepared.data.idx, key].join(':');
+        try { if (localStorage.getItem(storage)) continue; } catch {}
+        const target = prepared.joined[key] || key;
+        if (!prepared.hints.has(target)) prepared.hints.set(target, []);
+        prepared.hints.get(target).push({ key, text, storage });
+        affected.add(Number(target.split(':')[0]));
+      }
+      if (affected.size && prepared === currentChapter && showingEdition()) {
+        withParagraphAnchor(() => {
+          for (const index of affected) paintLocal(index, aligned.get(index), root.hasAttribute('data-fixed-translations'));
+          return true;
+        });
+      }
+    } catch {
+      if (checking !== request) return;
+      if (prepared.aligned === aligned) prepared.screened = null;
+      if (prepared === currentChapter && showingEdition()) {
+        toast(sourceWords.screenFailed);
+      }
+    } finally { if (checking === request) checking = null; }
+  }
+
+  function openHint(prepared, part, hint) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'nr-edit-translation';
+    dialog.innerHTML = `<b>${esc(sourceWords.suspect)}</b><p lang="ja"></p><p lang="zh"></p>
+      <div class="dialog-actions rc-actions"><button type="button" class="mg-btn" data-nr-ignore>${esc(sourceWords.ignore)}</button>
+      <button type="button" class="mg-btn-primary" autofocus>${esc(sourceWords.screenClose)}</button></div>`;
+    dialog.querySelector('[lang=ja]').textContent = hint.text;
+    dialog.querySelector('[lang=zh]').textContent = part.text;
+    dialog.onkeydown = event => event.stopPropagation();
+    dialog.onclose = () => dialog.remove();
+    dialog.querySelector('[autofocus]').onclick = () => dialog.close();
+    dialog.querySelector('[data-nr-ignore]').onclick = () => {
+      try { localStorage.setItem(hint.storage, '1'); } catch {}
+      dialog.close();
+      const list = prepared.hints.get(part.key) || [];
+      prepared.hints.set(part.key, list.filter(item => item !== hint));
+      if (prepared === currentChapter && showingEdition()) {
+        const index = Number(part.key.split(':')[0]);
+        withParagraphAnchor(() => paintLocal(index, prepared.aligned.get(index), root.hasAttribute('data-fixed-translations')));
+      }
     };
     root.append(dialog);
     dialog.showModal();
@@ -1566,6 +1755,16 @@ export async function openReader(host, ctx) {
       }
       button.onclick = () => editTranslation(index, part);
       node.append(button);
+      const prepared = currentChapter;
+      for (const hint of (prefs.checkOmissions !== false && screenState === 'ready' && prepared.hints.get(part.key)) || []) {
+        const label = document.createElement('button');
+        label.type = 'button';
+        label.className = 'nr-suspect';
+        label.textContent = sourceWords.suspect;
+        label.title = hint.text;
+        label.onclick = () => openHint(prepared, part, hint);
+        node.append(label);
+      }
     }
     if (historyPage) historyPage.dirty = true;
     return true;
@@ -1752,6 +1951,8 @@ export async function openReader(host, ctx) {
   }
 
   function requestLocalPaint() {
+    if (!screening()) stopScreen();
+    if (screenOffer) screenOffer.hidden = !screening();
     if (!bilingualEnabled() || !localMode() || !hasLocalEdition() || !currentChapter) return;
     const prepared = currentChapter;
     void loadLocal(prepared).then(() => {
@@ -1763,6 +1964,7 @@ export async function openReader(host, ctx) {
         return;
       }
       showSourceNotice();
+      void screenChapter(prepared);
       if (appliedLocal === prepared.aligned) return;
       appliedLocal = prepared.aligned;
       for (const { paragraph } of visibleParagraphs()) {
@@ -2067,6 +2269,29 @@ export async function openReader(host, ctx) {
           <button type="button" class="nr-ruby-switch" role="switch" aria-checked="${prefs.prefetchTranslate !== false}" data-nr-prefetch><span>${esc(sourceWords.prefetch)}</span><span class="nr-ruby-track" aria-hidden="true"></span></button>
           <button type="button" class="nr-custom" data-nr-book-memory>${esc(sourceWords.bookMemory)}</button>`);
         const chapterSwitch = panelEl.querySelector('[data-nr-chapter-api]');
+        if (chapterSwitch) {
+          const controls = document.createElement('div');
+          controls.className = 'nr-translation-settings';
+          controls.dataset.nrScreenSettings = '';
+          controls.innerHTML = `<div><button type="button" class="nr-ruby-switch" role="switch" data-nr-screen-toggle>
+            <span>${esc(sourceWords.screenCheck)}</span><span class="nr-ruby-track" aria-hidden="true"></span></button></div>
+            <div class="nv-source-progress-row"><span></span><progress></progress></div>
+            <button type="button" class="nr-custom" data-nr-screen-install></button>`;
+          controls.querySelector('[data-nr-screen-toggle]').onclick = () => {
+            prefs.checkOmissions = prefs.checkOmissions === false;
+            savePrefs(prefs);
+            if (!prefs.checkOmissions) stopScreen();
+            updateScreenSetting();
+            if (showingEdition()) { withParagraphAnchor(putTranslations); void screenChapter(currentChapter); }
+          };
+          controls.querySelector('[data-nr-screen-install]').onclick = () => {
+            if (screenState === 'ready') confirmScreenRemoval();
+            else void updateScreen(screenState === 'installing' ? 'cancel' : 'install');
+          };
+          chapterSwitch.after(controls);
+          if (!screenState) { screenState = 'loading'; void updateScreen(); }
+          updateScreenSetting();
+        }
         if (chapterSwitch) chapterSwitch.onclick = () => {
           prefs.autoChapterApi = prefs.autoChapterApi !== true;
           chapterSwitch.setAttribute('aria-checked', String(prefs.autoChapterApi));
@@ -2818,6 +3043,8 @@ export async function openReader(host, ctx) {
     glass.destroy();
     applySize();
     alive = false;
+    clearTimeout(screenPoll);
+    stopScreen();
     removeEntryProgress?.();
     offLookupClosed();
     lookupHost.capsule(false);
