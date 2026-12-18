@@ -71,22 +71,36 @@ function work({root,game,recipes=[]}){
  return files(root,game);
 }
 if(!isMainThread&&workerData?.job==='progress-story'){
- let value=null;try{value=work(workerData);}catch{}
- parentPort.postMessage(value);
+ parentPort.on('message',job=>{let value=null;try{value=work(job);}catch{}parentPort.postMessage(value);});
 }
 
-/* one worker at a time; a game asked for twice waits on the same job */
-const jobs=new Map(),queue=[];let running=false;
+/* One worker reads the queue, one game at a time, and ends once the queue is empty; a game asked for twice waits on the same job.
+   2026-12-18 (perf): a new worker per game paid its own start and module loading, about 70 ms each. A first listing of 100 games
+   (a new library, or every brief dropped when the cache key changed) took 7 s of CPU in the seconds after start. */
+const jobs=new Map(),queue=[];let reader=null;
 function fileSide(root,game,recipes=[]){
  const key=path.resolve(root)+'|'+game.id+'|'+game.executable;if(jobs.has(key))return jobs.get(key);
  const job=new Promise(resolve=>queue.push({root,game,recipes,resolve}));jobs.set(key,job);job.finally(()=>jobs.delete(key));pump();return job;
 }
+function readerThread(){
+ if(reader)return reader;
+ const r={job:null,timer:null,worker:new Worker(__filename,{workerData:{job:'progress-story'},resourceLimits:{maxOldGenerationSizeMb:256}})};
+ const gone=()=>{if(reader===r)reader=null;settle(r,null);};
+ r.worker.on('message',value=>settle(r,value));r.worker.once('error',gone);r.worker.once('exit',gone);
+ return reader=r;
+}
+function settle(r,value){
+ const job=r.job;if(!job)return;r.job=null;clearTimeout(r.timer);job.resolve(value);pump();
+}
 function pump(){
- if(running||!queue.length)return;running=true;const {root,game,recipes,resolve}=queue.shift();
- let worker,done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);try{worker?.terminate();}catch{}running=false;resolve(value);pump();};
- const timer=setTimeout(()=>finish(null),120000);timer.unref?.();
- try{worker=new Worker(__filename,{workerData:{job:'progress-story',root,recipes,game:{id:game.id,title:game.title,executable:game.executable,original:game.original}},resourceLimits:{maxOldGenerationSizeMb:256}});
-  worker.once('message',finish);worker.once('error',()=>finish(null));worker.once('exit',()=>finish(null));}catch{finish(null);}
+ if(reader?.job)return;
+ if(!queue.length){const idle=reader;reader=null;try{idle?.worker.terminate();}catch{}return;}
+ const job=queue.shift();let r;
+ try{r=readerThread();}catch{job.resolve(null);pump();return;}
+ /* a game that hangs the reader: its job gives up, the worker goes and the next game gets a new one */
+ r.job=job;r.timer=setTimeout(()=>{if(reader===r)reader=null;try{r.worker.terminate();}catch{}settle(r,null);},120000);r.timer.unref?.();
+ const {game}=job;
+ try{r.worker.postMessage({root:job.root,recipes:job.recipes,game:{id:game.id,title:game.title,executable:game.executable,original:game.original}});}catch{settle(r,null);}
 }
 
 /* story.json endings judged on the save's flags (services/story-progress.cjs state). The identity check runs in story-analysis's own

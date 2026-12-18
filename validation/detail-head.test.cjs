@@ -262,14 +262,19 @@ test('head: no back button and no blurred layer, the title right under the top, 
     assert.equal(new Set(head.stats.items.map(([x]) => x)).size, 1, 'in one column');
     assert.ok(head.stats.items.every(([, y], i, all) => !i || y > all[i - 1][1]), 'one under another: ' + JSON.stringify(head.stats.items));
 
-    const glow = () => page.evaluate(`(() => { const layer = document.querySelector('.grimoire-glow');
-      return { ready: layer.classList.contains('ready'), embers: layer.querySelectorAll('.ember').length,
-        props: [...new Set(document.getAnimations().flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))).filter(k => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)))].sort() }; })()`);
+    const glow = () => page.evaluate(`(async () => { const layer = document.querySelector('.grimoire-glow');
+      const styles = () => [...layer.querySelectorAll('.ember')].map(e => Object.fromEntries([...e.style].map(k => [k, e.style.getPropertyValue(k)])));
+      const before = styles(); await new Promise(r => setTimeout(r, 300)); const after = styles();
+      const props = [...new Set(after.flatMap((s, i) => Object.keys(s).filter(k => s[k] !== before[i]?.[k])))].sort();
+      return { ready: layer.classList.contains('ready'), embers: after.length, props, set: [...new Set(after.flatMap(Object.keys))].sort() }; })()`);
     let lit = null;
     for (let i = 0; i < 40 && !lit?.ready; i++) { lit = await glow(); if (!lit.ready) await page.evaluate('new Promise(r => setTimeout(r, 100))'); }
     assert.equal(lit.ready, true, 'the home glow is lit behind the top');
+    lit = await glow();
     assert.equal(lit.embers, 6, 'with the home page\'s own embers');
-    assert.ok(lit.props.length && lit.props.every(p => p === 'transform' || p === 'opacity'), 'it moves only by transform and opacity: ' + lit.props.join(','));
+    // the colour, width and place are set once; over time only transform and opacity change (the layer may be paused out of view here)
+    assert.ok(lit.props.every(p => p === 'transform' || p === 'opacity'), 'it moves only by transform and opacity: ' + lit.props.join(','));
+    assert.ok(lit.set.every(p => ['--c', '--w', '--ember-h', 'left', 'transform', 'opacity'].includes(p)), 'no layout property on the embers: ' + lit.set.join(','));
     await page.evaluate('dispose()');
     let out = null;
     for (let i = 0; i < 20 && out?.ready !== false; i++) { out = await glow(); if (out.ready) await page.evaluate('new Promise(r => setTimeout(r, 50))'); }
