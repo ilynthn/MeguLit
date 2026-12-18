@@ -41,11 +41,11 @@ function coverPalette(src){
    const sum=out.reduce((t,c)=>t+c.n,0);
    res(out.map(c=>{const [r,g,b]=c.k<0?c.rgb:vivid(c.rgb);return {c:`rgb(${r|0},${g|0},${b|0})`,w:Math.max(.18,c.n/sum)};}));
   }catch(e){console.warn('glow palette',e);res(FALLBACK);}
-  finally{img.close?.();}
  };
-  // a fetched blob is never cross-origin tainted; fall back to a plain image element
-  const viaImage=()=>{const img=new Image();img.onload=()=>analyse(img);img.onerror=()=>res(FALLBACK);img.src=src;};
-  fetch(src).then(r=>r.ok?r.blob():Promise.reject()).then(createImageBitmap).then(analyse,viaImage);});
+  /* 2026-12-18 (perf) covers are data: URLs and the page's CSP (connect-src) refuses fetch() of them, so the old fetch → bitmap path
+     always fell back to an image whose first drawImage decoded the whole cover on the main thread, about 60 ms right before the
+     home page's first paint. decode() decodes it off the main thread; drawing the decoded cover at 48×72 is then cheap. */
+  const img=new Image();img.src=src;img.decode().then(()=>analyse(img),()=>res(FALLBACK));});
  paletteCache.set(src,job);
  if(paletteCache.size>PALETTE_LIMIT)paletteCache.delete(paletteCache.keys().next().value);
  return job;

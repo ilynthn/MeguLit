@@ -26,7 +26,7 @@ function scene() {
   };
   const motion = new EventTarget(), layer = { classList: { toggle() {} }, append() {} };
   const animations = [], observed = new Set(), observers = [];
-  let focused = true, requests = 0, closed = 0;
+  let focused = true, decoded = 0, fetched = 0;
   const pixel = { data: [255, 32, 48, 255] };
   document.hasFocus = () => focused;
   document.documentElement = { dataset: {} };
@@ -56,8 +56,13 @@ function scene() {
     document, window, IntersectionObserver, MutationObserver: class { observe() {} },
     addEventListener: window.addEventListener.bind(window),
     matchMedia: () => motion, getComputedStyle: () => ({ getPropertyValue: () => 1 }),
-    fetch: async () => { requests++; return { ok: true, blob: async () => ({}) }; },
-    createImageBitmap: async () => ({ close() { closed++; } }),
+    // the app's CSP refuses fetch() of the data: URL covers; the palette must not depend on it
+    fetch: async () => { fetched++; throw TypeError('Refused to connect: connect-src'); },
+    createImageBitmap: async () => ({ close() {} }),
+    Image: class {
+      set src(v) { this.url = v; if (this.onload) queueMicrotask(() => this.onload()); }
+      decode() { decoded++; return Promise.resolve(); }
+    },
     setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, performance: { now: () => now }
   });
   // Run the actual focus/visibility gate and glow together. No animation clock or real cover data.
@@ -68,13 +73,13 @@ function scene() {
     vm.runInContext(source + '\n;({ paintGlow, coverPalette, paletteCache })', context);
   return {
     paintGlow, coverPalette, paletteCache, animations, embers, delays, advance: clock.advance,
-    // how many blobs moved in the next half second
+    // how many blobs moved in the next 1.5 s (the last half second of a long pulse can round to no change)
     moving() {
       const before = embers.map(e => e.style.transform + '|' + e.style.opacity);
-      clock.advance(500);
+      clock.advance(1500);
       return embers.filter((e, i) => e.style.transform + '|' + e.style.opacity !== before[i]).length;
     },
-    bitmaps: () => ({ requests, closed }),
+    loads: () => ({ decoded, fetched }),
     focus(on) { focused = on; window.dispatchEvent(new Event(on ? 'focus' : 'blur')); },
     hide(on) { document.hidden = on; document.dispatchEvent(new Event('visibilitychange')); },
     reduce(on) { motion.matches = on; motion.dispatchEvent(new Event('change')); },
@@ -120,13 +125,16 @@ test('封面光晕只在前台可见时走动，每秒最多 30 步，不交给�
   assert.equal(s.animations.length, 0);
 });
 
-test('切换大量封面后调色板有界，位图释放，最近封面复用、淘汰后可重新取色', async () => {
+/* 2026-12-18 (perf) covers are data: URLs; fetch() of them is refused by the page's CSP, and the fallback decoded the cover on the main
+   thread right before the first paint. The palette decodes each cover off the main thread and never fetches. */
+test('切换大量封面后调色板有界，封面在主线程外解码、不走被 CSP 拒绝的 fetch，最近封面复用、淘汰后可重新取色', async () => {
   const s = scene();
   const first = await s.coverPalette('cover-0');
+  assert.notEqual(first[0].c, '#b22730', '取色失败退回了默认色');
   for (let i = 1; i < 512; i++) await s.coverPalette('cover-' + i);
   assert.ok(s.paletteCache.size <= 128, '缓存里还剩 ' + s.paletteCache.size + ' 张封面');
   await s.coverPalette('cover-511');
-  assert.deepEqual(s.bitmaps(), { requests: 512, closed: 512 });
+  assert.deepEqual(s.loads(), { decoded: 512, fetched: 0 });
   assert.deepEqual(await s.coverPalette('cover-0'), first);
-  assert.deepEqual(s.bitmaps(), { requests: 513, closed: 513 });
+  assert.deepEqual(s.loads(), { decoded: 513, fetched: 0 });
 });
