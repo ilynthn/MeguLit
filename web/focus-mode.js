@@ -44,7 +44,8 @@
  const rewriteRules=rules=>{
   if(!rules)return;
   for(const rule of rules){
-   if(typeof rule.selectorText==='string'){const next=gate(rule.selectorText);if(next!==rule.selectorText)try{rule.selectorText=next;}catch{}}
+   const selector=rule.selectorText;
+   if(typeof selector==='string'){const next=gate(selector);if(next!==selector)try{rule.selectorText=next;}catch{}}
    if(rule.styleSheet)rewriteSheet(rule.styleSheet);
    let inner=null;try{inner=rule.cssRules;}catch{}
    if(inner&&inner.length)rewriteRules(inner);
@@ -54,40 +55,49 @@
  /* focus-ring.css is the ring itself and already written per mode */
  const isRingSheet=sheet=>/\/focus-ring\.css(?:[?#]|$)/.test(sheet.href||'');
  function rewriteSheet(sheet){if(!sheet||done.has(sheet)||isRingSheet(sheet))return;let rules=null;try{rules=sheet.cssRules;}catch{return;}if(!rules)return;done.add(sheet);rewriteRules(rules);}
- const scopes=new Set([document]);
- const rewriteAll=()=>{for(const scope of scopes){for(const sheet of scope.styleSheets||[])rewriteSheet(sheet);for(const sheet of scope.adoptedStyleSheets||[])rewriteSheet(sheet);}};
- let queued=false;
- const schedule=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;rewriteAll();});};
- /* <style> text replaced later gets a fresh CSSStyleSheet: watch each style element's own text */
- const styleWatch=new MutationObserver(schedule),watched=new WeakSet();
- const noticeNode=node=>{
-  if(node.nodeType!==1)return;
-  if(node.tagName==='STYLE'&&!watched.has(node)){watched.add(node);styleWatch.observe(node,{childList:true,characterData:true,subtree:true});schedule();}
-  else if(node.tagName==='LINK')schedule();
-  else if(node.querySelector&&node.querySelector('style,link')){for(const el of node.querySelectorAll('style,link'))noticeNode(el);}
- };
+ function rewriteScope(scope){
+  for(const sheet of scope.styleSheets||[])rewriteSheet(sheet);
+  for(const sheet of scope.adoptedStyleSheets||[])rewriteSheet(sheet);
+ }
+ // Explicit refreshes also cover adopted sheets in live open shadows.
+ function rewriteAll(scope=document){
+  rewriteScope(scope);
+  for(const host of scope.querySelectorAll('*'))if(host.shadowRoot)rewriteAll(host.shadowRoot);
+ }
+ // A page owns its observers. Keeping all shadow roots on the window held every old kana page alive.
  const watchTree=scope=>{
+  let queued=false;
+  const schedule=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;rewriteScope(scope);});};
+  /* <style> text replaced later gets a fresh CSSStyleSheet: watch each style element's own text */
+  const styleWatch=new MutationObserver(schedule),watched=new WeakSet();
+  const noticeNode=node=>{
+   if(node.nodeType!==1)return;
+   if(node.tagName==='STYLE'&&!watched.has(node)){watched.add(node);styleWatch.observe(node,{childList:true,characterData:true,subtree:true});schedule();}
+   else if(node.tagName==='LINK')schedule();
+   else if(node.querySelector&&node.querySelector('style,link')){for(const el of node.querySelectorAll('style,link'))noticeNode(el);}
+  };
   new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)noticeNode(n);}).observe(scope,{childList:true,subtree:true});
   /* stylesheet <link>s become readable on load; load does not bubble, but it does pass the capture phase */
   scope.addEventListener('load',e=>{if(e.target&&e.target.tagName==='LINK')schedule();},true);
   for(const el of scope.querySelectorAll?scope.querySelectorAll('style,link'):[])noticeNode(el);
+  schedule();
+  return schedule;
  };
- watchTree(document);
+ const schedule=watchTree(document);
  /* open shadow roots (the kana page) get the same rewrite plus the shared ring stylesheet */
  const ringHref=(()=>{const s=document.currentScript;try{return new URL('focus-ring.css',s&&s.src||location.href).href;}catch{return 'focus-ring.css';}})();
  const nativeAttach=Element.prototype.attachShadow;
  if(nativeAttach)Element.prototype.attachShadow=function(init){
   const shadow=nativeAttach.call(this,init);
   if(init&&init.mode==='open'){
-   scopes.add(shadow);watchTree(shadow);
+   watchTree(shadow);
    const link=document.createElement('link');link.rel='stylesheet';link.href=ringHref;link.dataset.focusRing='';
-   const keep=new MutationObserver(()=>{if(!link.isConnected)shadow.prepend(link);});
+   const keep=new MutationObserver(()=>{if(link.parentNode!==shadow)shadow.prepend(link);});
    shadow.prepend(link);keep.observe(shadow,{childList:true});
   }
   return shadow;
  };
  document.addEventListener('DOMContentLoaded',schedule);
  addEventListener('load',schedule);
- schedule();
  window.__megulitFocusMode={isKeyboard,gate,rewriteAll};
 })();
