@@ -422,13 +422,14 @@ export function createManageView(env) {
         : `<button type="button" class="lm-group-tool" data-open-folder="${esc(folder.id)}" aria-label="${esc(w.openFolder(folder.name))}" title="${esc(w.openFolder(folder.name))}"${opened?.id === folder.id ? ' aria-pressed="true"' : ''}>${svg(ICON.grid, 14)}</button><button type="button" class="lm-group-tool" data-folder-menu="${esc(folder.id)}" aria-haspopup="menu" aria-label="${esc(w.folderMenu(folder.name))}" title="${esc(w.folderMenu(folder.name))}">${svg(ICON.more, 14)}</button>`;
       return group((folder.local ? 'dyn:' : 'col:') + folder.id, folder.name, list, tools, folder);
     }).join('');
-    /* 「状态」一组：在玩 / 玩完 / 没玩 / 没设状态各几部，点一行就按它筛（和筛选浮层的「标记状态」是同一个条件）。
-       状态只在用户手动标记时才有，大多数作品没设：不列「没设状态」时三行全是 0、像坏了，所以它也占一行（有作品时才列），组头写全部作品数 */
+    /* 「状态」一组学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃五行一直在，后面是部数（0 也写），点一行就按它筛（和筛选浮层的「标记状态」是同一个条件）。
+       没标状态的不单列一行（2026-12-18 店主：「没设状态 25」看不懂，没标的本来就在「全部作品」里；#2515 的版本就是这样，#2551 加了那一行）。组头写标过状态的作品数 */
     const statusPicked = filterSnapshot().libraryStatus, statusType = scoped.every(one => one.isBook) ? 'book' : scoped.some(one => one.isBook) ? 'mixed' : 'game';
     const statusCount = key => key === 'unmarked' ? scoped.filter(one => !STATUS_KEYS.includes(one.libraryStatus)).length : scoped.filter(one => one.libraryStatus === key).length;
-    const statusRows = [...STATUS_KEYS, 'unmarked'].filter(key => key !== 'unmarked' || statusCount(key)).map(key => { const n = statusCount(key), on = statusPicked.includes(key);
+    const statusKeys = STATUS_KEYS;
+    const statusRows = statusKeys.map(key => { const n = statusCount(key), on = statusPicked.includes(key);
       return `<li><button type="button" class="lm-side-row${n ? '' : ' is-zero'}" data-filter-facet="libraryStatus" data-filter-key="${key}" aria-pressed="${on}"><i class="lm-status-dot" data-status="${key}" aria-hidden="true"></i><span class="lm-name">${esc(libraryStatusName(key, locale, statusType))}</span><small>${n}</small></button></li>`; }).join('');
-    const statusGroup = groupHTML('status', w.statusGroup, scoped.length, statusRows);
+    const statusGroup = groupHTML('status', w.statusGroup, STATUS_KEYS.reduce((sum, key) => sum + statusCount(key), 0), statusRows);
     /* 还没有收藏夹：给一行「新建收藏夹」，有了以后每个收藏夹自己一组（像 Steam 的收藏夹） */
     const folderStart = folders.length || editing ? '' : groupHTML('folders', w.folders, 0, `<li><button type="button" class="lm-side-row" data-new-folder>${svg(ICON.folder, 16)}<span class="lm-name">${esc(w.newFolder)}</span>${svg(ICON.plus, 16)}</button></li>`);
     const types = filterSnapshot().kind;

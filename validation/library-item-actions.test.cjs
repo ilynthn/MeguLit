@@ -10,11 +10,11 @@ const { pathToFileURL } = require('node:url');
 
 test('作品库：标记状态中英日三语，单选和混选都区分未标记与未开始', async () => {
   const { STATUS_KEYS, libraryStatusName } = await import('../web/library-items.js');
-  for (const [locale, game, book, mixed] of [['zh', '在玩', '在读', '进行中'], ['en', 'Playing', 'Reading', 'In progress'], ['ja', 'プレイ中', '読書中', '進行中']]) {
+  for (const [locale, game, book, mixed] of [['zh', '在玩', '在读', '在看'], ['en', 'Playing', 'Reading', 'In progress'], ['ja', 'プレイ中', '読書中', '進行中']]) {
     assert.deepEqual(['game', 'book', 'mixed'].map(type => libraryStatusName('playing', locale, type)), [game, book, mixed]);
     for (const type of ['game', 'book', 'mixed']) {
       const names = [null, ...STATUS_KEYS].map(status => libraryStatusName(status, locale, type));
-      assert.equal(new Set(names).size, 4);
+      assert.equal(new Set(names).size, STATUS_KEYS.length + 1);
       assert.ok(names.every(Boolean));
     }
   }

@@ -215,7 +215,7 @@ test('作品库：右键分别标记游戏和书，批量失败不丢选择，�
   const ctrl = key => `${card(key)}.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}));`;
   const checked = "document.querySelector('.lm-menu [role=menuitemradio][aria-checked=true]')?.dataset.menu || ''";
   const toast = message => until(`document.querySelector('#toast').textContent===${JSON.stringify(message)}`, message);
-  for (const [key, labels, status, label] of [[game, '没玩|在玩|玩完', 'playing', '在玩'], [book, '没读|在读|读完', 'finished', '读完']]) {
+  for (const [key, labels, status, label] of [[game, '想玩|在玩|玩过|搁置|抛弃', 'playing', '在玩'], [book, '想读|在读|读过|搁置|抛弃', 'finished', '读过']]) {
     const result = await edge.evaluate(`(()=>{${calm}${right(key)}
       const menu=${menuItems};${pick('status')}
       const values=${menuItems},current=${checked};${pick(status)}
@@ -234,13 +234,13 @@ test('作品库：右键分别标记游戏和书，批量失败不丢选择，�
     const values=${menuItems},current=${checked};${pick('unplayed')}
     return [values,current];
   })()`);
-  assert.deepEqual(mixed, ['未开始|进行中|已完成', ''], '不同状态没有共同勾选项');
+  assert.deepEqual(mixed, ['想看|在看|看过|搁置|抛弃', ''], '不同状态没有共同勾选项');
   await toast('没能保存，再试一次');
   assert.equal(await edge.evaluate(picked), [book, game].join(), '失败后仍然选中原来的项目');
   assert.equal(await edge.evaluate(`(()=>{${right(book)}${pick('status')}return ${checked};})()`), '', '失败后没有误勾共同状态');
   actions.fail = false;
   await edge.evaluate(`${pick('unplayed')}1`);
-  await toast('已将 2 项标记为「未开始」');
+  await toast('已将 2 项标记为「想看」');
   assert.equal(await edge.evaluate(picked), '', '提交成功清除多选');
   await edge.send('Page.reload', { ignoreCache: true });
   await until('!!window.__megulitTest && !document.querySelector(".lm-main")', '重新载入主页');

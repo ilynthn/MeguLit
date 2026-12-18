@@ -90,7 +90,7 @@ test('主区：系列合成一张卡并带合计，排序按名称或数值，�
 
   /* 12-17 店主问「未标记是啥意思」：默认不分组，就没有这一组；按状态分组时叫「没设状态」，排在最后 */
   const marked = gridEntries(games.map(game => ({ ...game, libraryStatus: { a1: 'playing', b: 'finished' }[game.id] || null })), collections, 'name', 'en');
-  for (const [locale, names] of [['zh', ['在玩', '玩完', '没设状态']], ['en', ['Playing', 'Finished', 'No status']], ['ja', ['プレイ中', 'クリア済み', 'ステータスなし']]]) {
+  for (const [locale, names] of [['zh', ['在玩', '玩过', '没设状态']], ['en', ['Playing', 'Played', 'No status']], ['ja', ['プレイ中', 'プレイ済み', 'ステータスなし']]]) {
     assert.deepEqual(groupEntries(marked, 'status', { locale }).map(group => [group.label, group.entries.map(entry => entry.id)]),
       [[names[0], ['series:s']], [names[1], ['b']], [names[2], ['c']]], locale + '：合集跟着有状态的那部走，没设状态的一组放最后');
   }
@@ -226,8 +226,9 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
   /* 2026-12-18 (UI tour)：状态只有手动标记才有，作品都没标时侧栏「状态」三行全是 0、组头也是 0，看着像坏了。没设状态的也占一行，组头写全部作品数 */
   const statusSide = "[...document.querySelectorAll('.lm-side .lm-group[data-group=status] [data-filter-facet=libraryStatus]')].map(n=>n.dataset.filterKey+':'+n.querySelector('small').textContent)";
-  assert.deepEqual(await edge.evaluate(statusSide), ['unplayed:0', 'playing:0', 'finished:0', 'unmarked:3'], '侧栏状态里列出没设状态的三部');
-  assert.equal(await edge.evaluate("document.querySelector('.lm-side .lm-group[data-group=status] .lm-group-bar small').textContent"), '3', '状态组头写全部作品数');
+  /* 2026-12-18 店主：「没设状态 3」看不懂，状态学 Bangumi：五个状态一直列着，0 也写，没标的不单列 */
+  assert.deepEqual(await edge.evaluate(statusSide), ['unplayed:0', 'playing:0', 'finished:0', 'onhold:0', 'dropped:0'], '五个状态都在，没标过时都是 0');
+  assert.equal(await edge.evaluate("document.querySelector('.lm-side .lm-group[data-group=status] .lm-group-bar small').textContent"), '0', '状态组头写标过状态的作品数');
   assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
   const group = await edge.evaluate(`(() => {
     const bar = document.querySelector('.lm-side .lm-group[data-group=all] .lm-group-bar');
@@ -628,4 +629,34 @@ test('详情页（游戏、小说）每个标签：内容区不再放和选中�
   await until("!!document.querySelector('.nv-book-detail .detail-tabs [role=tab]')", '小说详情的标签');
   await walk('小说详情');
   assert.deepEqual(found, []);
+});
+
+test('左栏状态学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃一直列着、0 也写，不出现「没设状态」，标 1 部「在玩」后在玩是 1', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const rows = "[...document.querySelectorAll('#library-results .lm-side .lm-group[data-group=status] [data-filter-facet=libraryStatus]')].map(n => n.querySelector('.lm-name').textContent + ' ' + n.querySelector('small').textContent)";
+  const sideText = "document.querySelector('#library-results .lm-side').textContent";
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-side .lm-item[data-open-game=game-a]')", '库的左栏');
+  assert.deepEqual(await edge.evaluate(rows), ['想玩 0', '在玩 0', '玩过 0', '搁置 0', '抛弃 0'], '一个都没标时五个状态都在，都是 0');
+  assert.equal((await edge.evaluate(sideText)).includes('没设状态'), false, '不出现「没设状态」');
+  /* 右键一部作品 → 标记状态 → 在玩（走真的服务）；菜单里也是这五个 */
+  await edge.evaluate("(() => { const item = document.querySelector('#library-results .lm-side .lm-item[data-open-game=game-a]'), r = item.getBoundingClientRect(); item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return 1; })()");
+  await until("!!document.querySelector('.lm-menu [data-menu=status]')", '右键菜单里的标记状态');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=status]').click();1");
+  await until("!!document.querySelector('.lm-menu [data-menu=dropped]')", '状态菜单');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-menu [data-menu]')].map(n => n.textContent.trim())"), ['想玩', '在玩', '玩过', '搁置', '抛弃']);
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=playing]').click();1");
+  await until(rows + "[1] === '在玩 1'", '标了以后在玩是 1');
+  assert.deepEqual(await edge.evaluate(rows), ['想玩 0', '在玩 1', '玩过 0', '搁置 0', '抛弃 0']);
+  assert.equal((await edge.evaluate(sideText)).includes('没设状态'), false, '还是不出现「没设状态」');
+  /* 新加的「抛弃」也能存（服务端的表已迁移） */
+  await edge.evaluate("(() => { const item = document.querySelector('#library-results .lm-side .lm-item[data-open-game=game-b]'), r = item.getBoundingClientRect(); item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return 1; })()");
+  await until("!!document.querySelector('.lm-menu [data-menu=status]')", '第二次右键菜单');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=status]').click();1");
+  await until("!!document.querySelector('.lm-menu [data-menu=dropped]')", '第二次状态菜单');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=dropped]').click();1");
+  await until(rows + "[4] === '抛弃 1'", '抛弃是 1');
+  /* 点「在玩」照旧按它筛 */
+  await edge.evaluate("document.querySelector('#library-results .lm-side [data-filter-facet=libraryStatus][data-filter-key=playing]').click();1");
+  await until("document.querySelectorAll('#library-results .lm-grid [data-member-id]').length === 1", '按「在玩」筛出一部');
 });

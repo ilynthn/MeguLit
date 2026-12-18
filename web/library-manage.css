@@ -114,6 +114,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-status-dot[data-status="playing"] { background: var(--lm-gold); }
 .lm-status-dot[data-status="finished"] { background: var(--mgc-green, #86c29b); }
 .lm-status-dot[data-status="unplayed"] { background: #8fb3d9; }
+.lm-status-dot[data-status="onhold"] { background: #c9a27e; }
+.lm-status-dot[data-status="dropped"] { background: var(--mgc-ink-3); opacity: .6; }
 @media (prefers-reduced-motion: reduce) { .lm-group-body, .lm-group-body > .lm-items[hidden] { transition: none; } }
 .lm-items > li { content-visibility: auto; contain-intrinsic-size: auto 28px; }
 /* 一行 28：20 的小封面 + 14 的名称；没装的灰一档，当前项金色 */

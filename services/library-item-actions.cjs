@@ -20,7 +20,7 @@ function lookup(db, files = false) {
 }
 
 function setStatus(db, { items, status }) {
-  if (!['unplayed', 'playing', 'finished'].includes(status) ||
+  if (!require('./library-status-migration.cjs').STATUSES.includes(status) ||
       !Array.isArray(items) || !items.length || items.length > 5000) throw Error('LIBRARY_STATUS_INVALID');
   const unique = new Set(items), member = lookup(db);
   db.exec('BEGIN IMMEDIATE');
