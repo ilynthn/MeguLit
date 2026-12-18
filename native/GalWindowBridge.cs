@@ -1106,9 +1106,22 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             finally{GameCapture.Observation=null;}
         }
     }
+    /* the remembered game (WantedProcess), looked for once a second or right after a window of it is shown (AutoBindKick) */
+    static void AutoBindTick(){
+        if(Target!=IntPtr.Zero||WantedProcess==""||!(DateTime.UtcNow>=NextAutoBind||AutoBindKick&&DateTime.UtcNow>=LastAutoScan.AddMilliseconds(150)))return;
+        AutoBindKick=false;LastAutoScan=DateTime.UtcNow;NextAutoBind=DateTime.UtcNow.AddSeconds(1);
+        // Never enumerate the names of every desktop process 10 times a second while a game is minimised.
+        // Resolve the remembered process once, then inspect only its windows without activating/restoring them.
+        var pids=new HashSet<uint>();foreach(var process in Process.GetProcessesByName(WantedProcess))using(process){try{if(WantedExecutable==""||SameImage(ProcessImage((uint)process.Id),WantedExecutable))pids.Add((uint)process.Id);}catch{}}
+        IntPtr bestWindow=IntPtr.Zero;long bestArea=0;
+        if(pids.Count>0)EnumWindows(delegate(IntPtr candidate,IntPtr unused){uint pid;GetWindowThreadProcessId(candidate,out pid);Rect r;
+            if(pids.Contains(pid)&&IsWindowVisible(candidate)&&!IsIconic(candidate)&&GetClientRect(candidate,out r)){long candidateArea=(long)r.Right*r.Bottom;if(candidateArea>bestArea){bestArea=candidateArea;bestWindow=candidate;}}return true;},IntPtr.Zero);
+        if(bestWindow!=IntPtr.Zero&&bestArea>=320L*240)Bind(bestWindow);
+    }
     static void Tick(){
         if(HookVerifier!=null)HookVerifier.Tick();
-        FindOverlay();if(Overlay==IntPtr.Zero)return;
+        /* standby (OverlayLater, no reader window yet): the remembered game is still looked for, its Bind asks for the window */
+        FindOverlay();if(Overlay==IntPtr.Zero){if(OverlayLater&&Target==IntPtr.Zero)AutoBindTick();return;}
         if(CheckGameExit())return;
         {IntPtr front=GetAncestor(GetForegroundWindow(),3);FreeCursorForMenu(MenuOpen||LookupOpen,TranslationMode&&Target!=IntPtr.Zero&&front!=IntPtr.Zero&&(front==GetAncestor(Target,3)||front==GetAncestor(Overlay,3)));}
         // Demote inherited/older topmost state in every mode, including minimised or foreign-application states.
@@ -1146,15 +1159,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // A closed or restarted game must be noticed in every mode; this check used to run only in translation mode,
         // so after a game restart in normal mode the hook kept targeting the dead process and never rebound.
         if(Target!=IntPtr.Zero&&!IsWindow(Target)){Target=IntPtr.Zero;Restore();Emit(new{type="bound",bound=false,message="游戏窗口已关闭，等待再次启动"});}
-        if(Target==IntPtr.Zero&&WantedProcess!=""&&(DateTime.UtcNow>=NextAutoBind||AutoBindKick&&DateTime.UtcNow>=LastAutoScan.AddMilliseconds(150))){
-            AutoBindKick=false;LastAutoScan=DateTime.UtcNow;NextAutoBind=DateTime.UtcNow.AddSeconds(1);
-            // Never enumerate the names of every desktop process 10 times a second while a game is minimised.
-            // Resolve the remembered process once, then inspect only its windows without activating/restoring them.
-            var pids=new HashSet<uint>();foreach(var process in Process.GetProcessesByName(WantedProcess))using(process){try{if(WantedExecutable==""||SameImage(ProcessImage((uint)process.Id),WantedExecutable))pids.Add((uint)process.Id);}catch{}}
-            IntPtr bestWindow=IntPtr.Zero;long bestArea=0;
-            if(pids.Count>0)EnumWindows(delegate(IntPtr candidate,IntPtr unused){uint pid;GetWindowThreadProcessId(candidate,out pid);Rect r;
-                if(pids.Contains(pid)&&IsWindowVisible(candidate)&&!IsIconic(candidate)&&GetClientRect(candidate,out r)){long candidateArea=(long)r.Right*r.Bottom;if(candidateArea>bestArea){bestArea=candidateArea;bestWindow=candidate;}}return true;},IntPtr.Zero);
-            if(bestWindow!=IntPtr.Zero&&bestArea>=320L*240)Bind(bestWindow);}
+        AutoBindTick();
         if((EnterGamePending||DateTime.UtcNow<ManualBindUntil)&&Target!=IntPtr.Zero){EnterGamePending=false;ManualBindUntil=DateTime.MinValue;InterfaceMode(true,false);}
         if(PreferredOverlay!=IntPtr.Zero&&(!TranslationMode||Target==IntPtr.Zero)){
             var desktop=System.Windows.Forms.SystemInformation.VirtualScreen;Rect hosted;
