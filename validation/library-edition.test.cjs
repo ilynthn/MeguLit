@@ -90,7 +90,8 @@ test('库主题：旧的 old 偏好打开原创主题；默认标准且不显示
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-main').dataset.layout"), 'rows', '新版用自己存的布局');
 
   const hint = 'document.querySelector(".lib-theme-chooser")';
-  assert.ok(await edge.evaluate(`!!${hint} && ${hint}.textContent.includes('原创') && ${hint}.textContent.includes('标准') && ${hint}.offsetWidth <= 336`), '第一次进标准主题显示主题选择窗');
+  // the chooser opens after the library paints; wait for it like every other step here instead of reading it once
+  await until(`!!${hint} && ${hint}.textContent.includes('原创') && ${hint}.textContent.includes('标准') && ${hint}.offsetWidth <= 336`, '第一次进标准主题显示主题选择窗');
   assert.deepEqual(await edge.evaluate(`[...${hint}.querySelectorAll('.lib-theme-card')].map(card => [card.dataset.previewTheme, card.querySelector('svg.lib-theme-thumb')?.getBoundingClientRect().width > 100])`),
     [['standard', true], ['original', true]], '每个主题一张带缩略图的卡片');
   const preview = theme => edge.evaluate(`${hint}.querySelector('[data-preview-theme="${theme}"]').click();1`);
