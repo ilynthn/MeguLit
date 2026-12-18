@@ -149,6 +149,13 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(rhythm.lines<=7,'简介最多 7 行，多的渐隐收尾，不铺成一大段：'+rhythm.lines);
  assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
  assert.ok(rhythm.gap<=80,'主角牌和下面那手牌到第一个区块不空一大条：'+rhythm.gap);
+ /* 2560 屏（2026-12-18 店主：主角牌右栏按钮下面空一大块）：小图条挪到右栏最下面、和大图底边齐，简介放不满时空白留在按钮和小图条之间，不在牌底下空一大块 */
+ await send('Emulation.setDeviceMetricsOverride',{width:2560,height:1440,deviceScaleFactor:1,mobile:false});await sleep(700);
+ const roomy=await evaluate(`(()=>{const q=s=>document.querySelector('.hc-card.is-info '+s).getBoundingClientRect(),acts=q('.hc-acts'),text=q('.hc-text'),thumbs=q('.hc-thumb'),shot=q('.hc-shots');
+   return {right:thumbs.left>=text.left-1,under:Math.round(thumbs.top-acts.bottom),bottom:Math.round(Math.abs(thumbs.bottom-shot.bottom))};})()`);
+ t.diagnostic('2560 右栏：'+JSON.stringify(roomy));
+ assert.ok(roomy.right&&roomy.bottom<=2,'2560 下小图条在右栏底部、和大图底边齐，按钮下面不空一大块：'+JSON.stringify(roomy));
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  /* 一条内容栏：分区切换贴栏左边、搜索贴栏右边，主角牌占满这条栏，新作与热门的面板也是这条栏，左右边线对齐；其余的牌是主角牌下面的一手牌，整张在栏里、不压在主角牌上；
     区块标题贴着自己的面板、离上一块远（2026-12-18 店主：牌只占中间一小块、两边空着，和下面的列表错开；上面那行和标题悬空） */
  const band=await evaluate(`(()=>{const q=s=>document.querySelector(s),box=n=>n.getBoundingClientRect(),row=box(q('[data-hd-search]').closest('.hd-search').parentNode),card=box(q('.hc-card.is-info')),head=box(q('.hd-lists .hd-head')),panel=box(q('.hd-lists .hd-items'));
@@ -246,8 +253,9 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 搜索（2026-12-18 店主：输入时搜索框有黄框、结果太丑、在线搜不出来）：聚焦时和库的搜索框一样，只有胶囊自己的金边，里面的输入框不再画一圈黄框；
     库里的每部一行：中等大小的竖版封面、名字、中文名、简介和开始游玩；在线结果是库页的同一个组件、同一种搜法（游戏下载站和小说漫画书源一起搜），放在库的 .lm-online 格子里 */
  await evaluate(`document.querySelector('[data-hd-search]').focus()`);await sleep(500);
- const ring=await evaluate(`(()=>{const i=getComputedStyle(document.querySelector('[data-hd-search]')),c=getComputedStyle(document.querySelector('.hd-search'));return {outline:i.outlineStyle,shadow:i.boxShadow,capsule:/ 3px/.test(c.boxShadow)};})()`);
- assert.deepEqual(ring,{outline:'none',shadow:'none',capsule:true},'聚焦时只有胶囊的金边，输入框里没有黄框');
+ const ring=await evaluate(`(()=>{const i=getComputedStyle(document.querySelector('[data-hd-search]')),c=getComputedStyle(document.querySelector('.hd-search'));return {outline:i.outlineStyle,shadow:i.boxShadow,ring:/ 3px/.test(c.boxShadow),edge:(c.borderTopColor.match(/[\d.]+/g)||[]).slice(0,3).map(Number)};})()`);
+ const tint=Math.max(...ring.edge)-Math.min(...ring.edge);
+ assert.deepEqual({outline:ring.outline,shadow:ring.shadow,ring:ring.ring,gold:tint>60},{outline:'none',shadow:'none',ring:false,gold:false},'聚焦时和库页的搜索框一样克制：没有金色光圈，边框不发黄：'+JSON.stringify(ring));
  await until(`/六つの島/.test(document.querySelector('[data-hits="local"] .hd-hit-syn')?.textContent||'')`,'库里那部的简介到了');
  const hits=await evaluate(`(()=>{const q=s=>document.querySelector(s),row=q('[data-hits="local"] .hd-hit'),cover=row.querySelector('.hd-hit-cover').getBoundingClientRect();
   return {body:q('.hd-body').hidden,local:[...document.querySelectorAll('[data-hits="local"] .hd-hit b')].map(b=>b.textContent),head:q('.hd-hits-h').firstChild.textContent,count:q('.hd-hits-n').textContent,
