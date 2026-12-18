@@ -68,7 +68,40 @@ test('direct and locale starts bypass the glyph helper in play only and use it f
   assert.deepStrictEqual(f.start.mock.calls.at(-1).arguments[1], ['-runas', 'fixture', f.exe, '-windowed']);
 });
 
-test('HookBridge gets the dot env and the native launcher uses the locale loader', () => {
-  assert.match(read('core/hook-native.cjs'),/env:\{\.\.\.process\.env,(?:MEGULIT_PROFILE:JSON\.stringify\(this\.bridgeProfile\(\)\),)?(?:\.\.\.\(this\.sourceLanguage\?\{MEGULIT_SOURCE_LANGUAGE:this\.sourceLanguage\}:\{\}\),)?\.\.\.require\('\.\/glyph-dots\.cjs'\)\.bridgeEnv\(path\.join\(this\.folder,'\.\.'\)\)/);
+test('HookBridge gets the dot env and the native launcher uses the locale loader', t => {
+  // The bridge HookNative really spawns: placement on gives it the glyph env next to the adapt component keys.
+  const {hookBridge} = require('./helpers/hook-bridge-start.cjs');
+  const saved = process.env.MEGULIT_GLYPH_MODE; delete process.env.MEGULIT_GLYPH_MODE;
+  t.after(() => { if (saved !== undefined) process.env.MEGULIT_GLYPH_MODE = saved; });
+  const launch = textRenderer => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glyph-bridge-'));
+    t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+    fs.mkdirSync(path.join(root, 'data', 'config'), {recursive:true});
+    fs.writeFileSync(path.join(root, 'data', 'config', 'gal-preferences.json'), JSON.stringify({textRenderer}));
+    const bridge = hookBridge(t, root);
+    bridge.start('Game');
+    assert.equal(bridge.spawned.length, 1);
+    assert.equal(bridge.spawned[0].file, path.join(root, 'native', 'HookBridge.exe'));
+    return bridge.spawned[0].env;
+  };
+  const placed = launch('placed');
+  assert.equal(placed.MEGULIT_GLYPH_MODE, 'blank');
+  assert.equal(placed.MEGULIT_GLYPH_ALL, '1');
+  assert.equal(placed.MEGULIT_ADAPT_HOOK, '', 'no adapt component launched: the key is still set, empty');
+  assert.equal(placed.MEGULIT_ADAPT_HOOK_SHA256, '');
+  assert.ok(placed.MEGULIT_PROFILE);
+  // A launch with an adapt component hook: both sets reach the same bridge.
+  const components = require('../services/adapt-components.cjs'), hook = path.join(os.tmpdir(), 'adapt-native', 'MeguLitHook32.dll');
+  const session = {snapshot:{native:new Map([['runtime/megulithook/MeguLitHook32.dll', hook]]), hashes:new Map([['runtime/megulithook/MeguLitHook32.dll', 'ab'.repeat(32)]])}, used:new Set()};
+  components.bindAlias(path.join(os.tmpdir(), 'game', 'Game.exe'), session);
+  t.after(() => components.end(session));
+  const both = launch('placed');
+  assert.equal(both.MEGULIT_GLYPH_MODE, 'blank');
+  assert.equal(both.MEGULIT_GLYPH_ALL, '1');
+  assert.equal(both.MEGULIT_ADAPT_HOOK, path.dirname(hook));
+  assert.equal(both.MEGULIT_ADAPT_HOOK_SHA256, 'MeguLitHook32.dll=' + 'ab'.repeat(32));
+  const off = launch('canvas');
+  assert.equal(off.MEGULIT_GLYPH_MODE, undefined);
+  assert.equal(off.MEGULIT_GLYPH_ALL, undefined);
   assert.ok(read('native/fontprobe/Launch.cpp').includes('GetProcAddress(m, "LeCreateProcess")'),'launcher creates through LE loader');
 });

@@ -210,3 +210,74 @@ test('publishing is retryable and cannot overwrite a release or advance the cata
   assert.throws(()=>publisher.publish('publish',{...f.spec,version:'2'},{...opts,privateKey:pair().privateKey}),/BAD_SIGNATURE/);
   f.revoke('1');assert.equal(f.revoke('1').changed,false);assert.throws(()=>f.publish('1'),/VERSION_CONFLICT/);
 });
+
+// A native release as the maintainer publishes it: JS from main, built files and the host from a copy of that build.
+function nativeRelease(f) {
+  const hook = 'runtime/megulithook/MeguLitHook32.dll';
+  const bytes = {[reader]:Buffer.from("module.exports='native'"), [hook]:Buffer.from('MZ pack hook'), [format.hostPath]:Buffer.from('host build')};
+  fs.mkdirSync(path.join(f.root,'runtime','megulithook'),{recursive:true});
+  fs.writeFileSync(path.join(f.root,format.hostPath),bytes[format.hostPath]);
+  const spec = {...f.spec, version:'1', minApp:format.nativeMinApp, files:[reader,hook]};
+  const shown = [];
+  const publish = (command, extra = {}) => publisher.publish(command, command === 'publish' ? spec : {engine, version:'1'},
+    {...f.keys, storage:f.storage, readSource:rel => bytes[rel], origin:rel => rel === reader ? 'main abc' : 'copy/' + rel,
+      show:text => shown.push(text), ...extra});
+  const app = format.nativeMinApp;
+  return {hook, bytes, spec, shown, publish, app, sync:(opts = {}) => f.sync({app, ...opts}), begin:(opts = {}) => f.begin(undefined, {app, ...opts})};
+}
+
+test('a native release is signed only after its files, hashes and origins were shown and confirmed', async t => {
+  const f = await fixture(t), r = nativeRelease(f);
+  assert.throws(() => r.publish('publish'), /CONFIRM_REQUIRED/);
+  assert.equal(f.writes.length, 0);
+  const listing = r.shown.join('\n'), code = /确认码：([a-f0-9]{64})/.exec(listing)[1];
+  for (const rel of [reader, r.hook, format.hostPath]) assert.match(listing, new RegExp(rel.replace(/[./]/g, '\\$&') + '.*' + format.hash(r.bytes[rel])));
+  assert.match(listing, /main abc/); assert.match(listing, /copy\/runtime\/megulithook\/MeguLitHook32\.dll/);
+  assert.throws(() => r.publish('publish', {confirm:'0'.repeat(64)}), /CONFIRM_REQUIRED/);
+  assert.equal(r.publish('publish', {confirm:code}).changed, true);
+  const entry = JSON.parse(f.objects.get(format.catalogName)).entries[0];
+  assert.equal(entry.channel, 'test', 'native releases go to the test group first');
+  assert.throws(() => publisher.build({...r.spec, minApp:'1.4.46'}, {readSource:rel => r.bytes[rel], privateKey:f.keys.privateKey}), /MIN_APP/);
+  assert.throws(() => publisher.build({...f.spec, version:'9', channel:'test'}, {readSource:rel => r.bytes[rel], privateKey:f.keys.privateKey}), /MIN_APP/,
+    'a test-channel release must exclude MeguLit versions that ignore channels');
+  assert.throws(() => publisher.build({...r.spec, files:['native/HookBridge.exe']}, {readSource:() => Buffer.from('x'), privateKey:f.keys.privateKey}), /PATH/);
+});
+
+test('the test group receives a native release first; promotion reaches everyone; withdrawal removes its copy', async t => {
+  const f = await fixture(t), r = nativeRelease(f);
+  r.publish('publish', {confirm:publisher.build(r.spec, {readSource:rel => r.bytes[rel], privateKey:f.keys.privateKey}).entry.sha256});
+  assert.deepEqual(await r.sync(), {state:'ok', installed:[], skipped:[]}, 'not joined: nothing downloaded');
+  assert.equal(loader.trustedCatalog(f.root, f.keys.keys).revision, 1, 'the catalog is kept under adapt-native/');
+  await actions.handle(null, f.root, {action:'adapter_components_channel', test:true});
+  assert.deepEqual(await actions.handle(null, f.root, {action:'adapter_components_channel'}), {test:true});
+  assert.deepEqual(await r.sync(), {state:'ok', installed:[engine+'/1'], skipped:[]});
+  const manifest = JSON.parse(fs.readFileSync(path.join(f.store,engine,'1','manifest.json'),'utf8'));
+  assert.deepEqual(manifest.requires, ['engine-js','signed-catalog','native-components']);
+  assert.deepEqual(manifest.host, {sha256:format.hash(r.bytes[format.hostPath])});
+  const run = r.begin();
+  assert.equal(run.requireAdapt(reader), 'native');
+  const file = loader.nativeFile(run, r.hook);
+  assert.equal(path.relative(path.join(f.root,'adapt-native'), file).startsWith('..'), false, file);
+  assert.deepEqual(fs.readFileSync(file), r.bytes[r.hook]);
+  await actions.handle(null, f.root, {action:'adapter_components_channel', test:false});
+  assert.equal(r.begin().snapshot, null, 'leaving the test group stops the release at once');
+  r.publish('promote');
+  assert.equal(JSON.parse(f.objects.get(format.catalogName)).entries[0].channel, undefined);
+  await r.sync();
+  assert.equal(r.begin().snapshot?.version, '1');
+  f.revoke('1'); await r.sync();
+  assert.equal(r.begin().snapshot, null);
+  assert.equal(fs.existsSync(file), false, 'the withdrawn native copy is deleted');
+});
+
+test('an older MeguLit skips a native release whole, from download to launch', async t => {
+  const f = await fixture(t), r = nativeRelease(f), older = ['engine-js','signed-catalog'];
+  r.publish('publish', {confirm:publisher.build(r.spec, {readSource:rel => r.bytes[rel], privateKey:f.keys.privateKey}).entry.sha256});
+  loader.channel(f.root, {test:true});
+  const result = await r.sync({capabilities:older});
+  assert.deepEqual(result.installed, []);
+  assert.deepEqual(result.skipped, [{package:engine+'/1', reason:'CAPABILITY'}]);
+  assert.equal(fs.existsSync(path.join(f.store,engine,'1')), false);
+  assert.equal(r.begin({capabilities:older}).snapshot, null);
+  assert.equal(fs.existsSync(path.join(f.root,'adapt-native',engine)), false);
+});

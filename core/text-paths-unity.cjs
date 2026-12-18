@@ -60,7 +60,8 @@ function mirror(dir,shadow,{linkOnly=false,copyFiles=false,reserveBytes=0,ours=O
  return stats;
 }
 /* (Re)build the shadow folder for one game. pack: the unpacked "unity-text" pack folder holding x86\ and x64\
-   (each: winhttp.dll, doorstop_config.ini, BepInEx\core\...) and MeguLitUnityText.dll. Returns the shadow program. */
+   (each: winhttp.dll, doorstop_config.ini, BepInEx\core\...) and MeguLitUnityText.dll. Returns the shadow program.
+   plugin(name): this launch's adapt component copy of a plugin file (services/adapt-components.cjs nativeFile), or nothing. */
 function shadowKey(exe,kind,legacy=false){
  const pathKey=kind==='il2cpp'||kind==='form'||legacy?'-'+require('node:crypto').createHash('sha256').update(process.platform==='win32'?fs.realpathSync.native(exe).toLowerCase():fs.realpathSync.native(exe)).digest('hex').slice(0,20):'';
  return path.basename(exe).replace(/[^A-Za-z0-9._-]/g,'_')+'-'+fs.statSync(exe).size+pathKey;
@@ -71,35 +72,36 @@ function existingLegacyShadow(exe,shadowRoot){
 }
 /* hook: no Doorstop / BepInEx (they crash Unity 5.2 before any plugin runs). The plugin and its port go to <shadow>\MeguLit and
    the hook DLL, already in the game for the 07th TextController, starts UnityTextBootstrap.Init from Unity's main thread. */
-function makeHookShadow({exe,shadowRoot,pack,port,steamAppId}){
- const dir=path.dirname(exe);if(!fs.existsSync(path.join(pack,'MeguLitUnityText.dll')))throw Error('UNITY_PACK_MISSING plugin');if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
+function pluginFile(pack,plugin,name){return plugin?.(name)||path.join(pack,name);}
+function makeHookShadow({exe,shadowRoot,pack,plugin,port,steamAppId}){
+ const dir=path.dirname(exe);if(!fs.existsSync(pluginFile(pack,plugin,'MeguLitUnityText.dll')))throw Error('UNITY_PACK_MISSING plugin');if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
  const shadow=path.join(shadowRoot,shadowKey(exe,'mono',true)),stats=mirror(dir,shadow);
  /* a shadow made before for BepInEx would still start Doorstop through its winhttp.dll */
  for(const f of ['winhttp.dll','doorstop_config.ini','.doorstop_version'])fs.rmSync(path.join(shadow,f),{force:true});
  const textDir=path.join(shadow,'MeguLit');fs.mkdirSync(textDir,{recursive:true});
- fs.copyFileSync(path.join(pack,'MeguLitUnityText.dll'),path.join(textDir,'MeguLitUnityText.dll'));
+ fs.copyFileSync(pluginFile(pack,plugin,'MeguLitUnityText.dll'),path.join(textDir,'MeguLitUnityText.dll'));
  fs.writeFileSync(path.join(textDir,'MeguLitUnityText.port'),String(port));
  if(/^\d+$/.test(String(steamAppId||'')))fs.writeFileSync(path.join(shadow,'steam_appid.txt'),String(steamAppId));
  fs.writeFileSync(path.join(shadow,'megulit-shadow.json'),JSON.stringify({game:dir,exe:path.basename(exe),flavour:'hook',at:Date.now(),...stats}));
  return {exe:path.join(shadow,path.basename(exe)),shadow,flavour:'hook',textDir,...stats};
 }
-function makeShadow({exe,shadowRoot,pack,port,form=false,sourceScope=null,steamAppId=null,legacy=false,loader='doorstop'}){
+function makeShadow({exe,shadowRoot,pack,plugin,port,form=false,sourceScope=null,steamAppId=null,legacy=false,loader='doorstop'}){
  const dir=path.dirname(exe),b=bits(exe),kind=unityGame(exe),arch=b===64?'x64':b===32?'x86':null;if(!arch)throw Error('UNITY_BITS');
  if(!kind)throw Error('UNITY_NOT_UNITY');
- if(loader==='hook'){if(kind!=='mono'||!legacy)throw Error('UNITY_HOOK_LOADER_LEGACY_ONLY');return makeHookShadow({exe,shadowRoot,pack,port,steamAppId});}
+ if(loader==='hook'){if(kind!=='mono'||!legacy)throw Error('UNITY_HOOK_LOADER_LEGACY_ONLY');return makeHookShadow({exe,shadowRoot,pack,plugin,port,steamAppId});}
  /* IL2CPP: BepInEx 6 (IL2CPP build, own .NET runtime, interop assemblies generated on the first start inside the shadow) */
- const flavour=kind==='il2cpp'?'il2cpp-'+arch:arch,pluginFile=kind==='il2cpp'?'MeguLitUnityText.IL2CPP.dll':'MeguLitUnityText.dll';
- if(!fs.existsSync(path.join(pack,flavour))||!fs.existsSync(path.join(pack,pluginFile)))throw Error('UNITY_PACK_MISSING '+flavour);if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
+ const flavour=kind==='il2cpp'?'il2cpp-'+arch:arch,pluginName=kind==='il2cpp'?'MeguLitUnityText.IL2CPP.dll':'MeguLitUnityText.dll',pluginSource=pluginFile(pack,plugin,pluginName);
+ if(!fs.existsSync(path.join(pack,flavour))||!fs.existsSync(pluginSource))throw Error('UNITY_PACK_MISSING '+flavour);if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
  if(kind==='il2cpp'&&!/^[a-f0-9]{32}$/.test(sourceScope||''))throw Error('UNITY_IL2CPP_SESSION_REQUIRED');
  const shadow=path.join(shadowRoot,shadowKey(exe,form?'form':kind,legacy));
- let reserveBytes=0;if(kind==='il2cpp'){let count=0;const size=p=>{const st=fs.lstatSync(p);if(st.isSymbolicLink()||++count>5000)throw Error('UNITY_PACK_PATH');if(st.isDirectory())for(const n of fs.readdirSync(p))size(path.join(p,n));else reserveBytes+=st.size;if(reserveBytes>256*1024**2)throw Error('UNITY_PACK_BUDGET');};size(path.join(pack,flavour));reserveBytes+=fs.statSync(path.join(pack,pluginFile)).size+256*1024**2;}
+ let reserveBytes=0;if(kind==='il2cpp'){let count=0;const size=p=>{const st=fs.lstatSync(p);if(st.isSymbolicLink()||++count>5000)throw Error('UNITY_PACK_PATH');if(st.isDirectory())for(const n of fs.readdirSync(p))size(path.join(p,n));else reserveBytes+=st.size;if(reserveBytes>256*1024**2)throw Error('UNITY_PACK_BUDGET');};size(path.join(pack,flavour));reserveBytes+=fs.statSync(pluginSource).size+256*1024**2;}
  const stats=mirror(dir,shadow,{copyFiles:kind==='il2cpp',reserveBytes});
  /* ours: doorstop + BepInEx (real files in the shadow) */
  const src=path.join(pack,flavour);
  for(const f of ['winhttp.dll','doorstop_config.ini'])fs.copyFileSync(path.join(src,f),path.join(shadow,f));
  fs.cpSync(path.join(src,'BepInEx'),path.join(shadow,'BepInEx'),{recursive:true}); if(fs.existsSync(path.join(src,'dotnet')))fs.cpSync(path.join(src,'dotnet'),path.join(shadow,'dotnet'),{recursive:true});
  const plugins=path.join(shadow,'BepInEx','plugins','MeguLit');fs.mkdirSync(plugins,{recursive:true});
- fs.copyFileSync(path.join(pack,pluginFile),path.join(plugins,pluginFile));
+ fs.copyFileSync(pluginSource,path.join(plugins,pluginName));
  fs.writeFileSync(path.join(plugins,'MeguLitUnityText.port'),String(port));
  if(kind==='il2cpp')fs.writeFileSync(path.join(plugins,'MeguLitUnityText.auth'),sourceScope);
  /* quiet BepInEx: no console window, no log file growth beyond the default */

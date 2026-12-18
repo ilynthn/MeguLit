@@ -18,7 +18,7 @@ const W=require('./text-paths-web.cjs'),U=require('./text-paths-unity.cjs');
    the program in setup/unity-text (pack.json lists its files); a pack a test build stages into runtime/unity-text comes first. */
 function unityPack(root){const fs=require('node:fs');for(const dir of [path.join(root,'runtime','unity-text'),path.join(root,'setup','unity-text')]){try{if(fs.existsSync(path.join(dir,'MeguLitUnityText.dll')))return dir;}catch{}}return null;}
 
-async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGrant=null,shadowRoot=null,trace=()=>{}}){
+async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{}}){
  if(!exe||require('./library-mode.cjs').libraryOnly(root))return null;
  /* An opaque, locally validated test grant is independent of compositor/roles. The session rechecks both the
     authority and the exact executable/effective Lua members before creating any private launch files. */
@@ -63,7 +63,7 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
   }
   const session=new U.UnityTextPath({canary,form,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
-  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,form:!!form,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
+  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,plugin:unityPlugin,port,form:!!form,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
   trace('text-paths-unity',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
   if(session.il2cpp){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}

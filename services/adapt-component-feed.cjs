@@ -58,7 +58,7 @@ function acceptCatalog(dir, catalog) {
     }
   });
 }
-function removeWithdrawn(dir) {
+function removeWithdrawn(root, dir, keys) {
   loader.updateState(dir, state => {
     for (const [engine, versions] of Object.entries(state.$feed.revoked)) {
       if (!format.validId(engine)) throw Error('PATH');
@@ -71,25 +71,38 @@ function removeWithdrawn(dir) {
       }
     }
   });
+  // Their native copies too. One a running game still holds goes on a later sync.
+  const store = loader.directory(root, 'adapt-native');
+  for (const engine of store ? fs.readdirSync(store).filter(format.validId) : []) {
+    const versions = loader.trustedCatalog(root, keys)?.entries.filter(e => e.engine === engine && e.revoked).map(e => e.version) || [];
+    const engineDir = loader.directory(store, engine);
+    for (const scope of versions.length ? fs.readdirSync(engineDir) : []) {
+      const scopeDir = loader.directory(engineDir, scope);
+      for (const name of fs.readdirSync(scopeDir)) {
+        if (versions.some(v => name.startsWith(v + '-'))) try { fs.rmSync(path.join(scopeDir, name), {recursive:true}); } catch { /* in use */ }
+      }
+    }
+  }
 }
 
-// Extract regular JS files only, under a private staging directory on the target volume.
+// Extract the allowed JS and native paths only, under a private staging directory on the target volume.
 // readMember bounds inflation and checks the local ZIP header and CRC. The loader verifies the signed file list.
-async function unpack(archive, stage, entry, app, keys) {
+async function unpack(archive, stage, entry, app, keys, supported) {
   const members = await zip.entries(archive, {maxEntries:258, maxIndex:format.maxCatalog});
   const prefix = path.join(stage, entry.engine, entry.version);
   let total = 0;
   for (const member of members) {
     const name = member.name;
     const meta = name === 'manifest.json' || name === 'manifest.sig';
-    if (!meta && !(name.startsWith('files/') && format.jsPath(entry.engine, name.slice(6)))) throw Error('PATH');
+    const rel = name.slice(6);
+    if (!meta && !(name.startsWith('files/') && (format.jsPath(entry.engine, rel) || format.nativePath(rel)))) throw Error('PATH');
     if ((total += member.usize) > format.maxArchive) throw Error('SIZE');
     const data = await zip.readMember(archive, member, meta ? format.maxCatalog : format.maxArchive);
     const out = path.join(prefix, name);
     fs.mkdirSync(path.dirname(out), {recursive:true});
     fs.writeFileSync(out, data, {flag:'wx'});
   }
-  const manifest = loader.readManifest(stage, entry.engine, entry.version, app, keys);
+  const manifest = loader.readManifest(stage, entry.engine, entry.version, app, keys, supported);
   if (!manifest.requires.includes('signed-catalog') || members.length !== manifest.files.length + 2 ||
       manifest.minApp !== entry.minApp || manifest.maxApp !== entry.maxApp ||
       packs.canonical(entry.work) !== packs.canonical(manifest.work)) throw Error('CATALOG_MISMATCH');
@@ -102,7 +115,7 @@ function current(state, revision, entry) {
   return receipt;
 }
 
-async function install(dir, revision, entry, {app, keys, bases, fetcher, signal}) {
+async function install(dir, revision, entry, {app, keys, bases, fetcher, signal, capabilities}) {
   const {engine, version} = entry;
   const receipt = loader.updateState(dir, state => current(state, revision, entry));
   if (receipt) {
@@ -118,7 +131,7 @@ async function install(dir, revision, entry, {app, keys, bases, fetcher, signal}
       fetch:(url, init) => fetcher(url, {...init, redirect:'error', credentials:'omit'})});
     const bytes = loader.regularFile(stage, 'download.zip', entry.size);
     if (bytes.length !== entry.size || format.hash(bytes) !== entry.sha256) throw Error('HASH_MISMATCH');
-    const digest = await unpack(bytes, stage, entry, app, keys);
+    const digest = await unpack(bytes, stage, entry, app, keys, capabilities);
     signal.throwIfAborted();
     loader.updateState(dir, state => {
       current(state, revision, entry);
@@ -141,8 +154,9 @@ async function install(dir, revision, entry, {app, keys, bases, fetcher, signal}
   } finally { fs.rmSync(stage, {recursive:true, force:true}); }
 }
 
+// capabilities: only tests narrow it, to stand in for an older MeguLit.
 async function sync(root, {app = format.appVersion(root), keys = format.keys, bases = mirrors, fetcher = fetch,
-                           signal = new AbortController().signal} = {}) {
+                           signal = new AbortController().signal, capabilities} = {}) {
   if (!format.validApp(app)) return {state:'skipped', reason:'APP_VERSION'};
   let dir, catalog, lastError;
   // No library lookup. Every client on the same app version receives the same set of compatible releases.
@@ -159,17 +173,20 @@ async function sync(root, {app = format.appVersion(root), keys = format.keys, ba
     } catch (error) { lastError = error; }
   }
   if (!catalog) return {state:'error', reason:errorCode(lastError)};
-  const selected = new Map();
+  const selected = new Map(), early = loader.channel(root).test;
   for (const entry of catalog.entries) {
     if (entry.revoked || format.compareApp(app, entry.minApp) < 0 || format.compareApp(app, entry.maxApp) > 0) continue;
+    if (entry.channel === 'test' && !early) continue;
     const scope = format.scope(entry), prev = selected.get(scope);
     if (!prev || packs.semverCompare(entry.version, prev.version) > 0) selected.set(scope, entry);
   }
   const installed = [], skipped = [];
-  try { removeWithdrawn(dir); } catch (error) { skipped.push({reason:errorCode(error)}); }
+  // Launches judge withdrawals and channels by this protected copy (adapt-components.cjs trustedCatalog).
+  try { loader.keepCatalog(root, catalog, keys); } catch { skipped.push({reason:'CATALOG_STORE'}); }
+  try { removeWithdrawn(root, dir, keys); } catch (error) { skipped.push({reason:errorCode(error)}); }
   for (const entry of selected.values()) {
     signal.throwIfAborted();
-    try { if (await install(dir, catalog.revision, entry, {app, keys, bases, fetcher, signal})) installed.push(format.tag(entry)); }
+    try { if (await install(dir, catalog.revision, entry, {app, keys, bases, fetcher, signal, capabilities})) installed.push(format.tag(entry)); }
     catch (error) { skipped.push({package:format.tag(entry), reason:errorCode(error)}); }
   }
   return {state:'ok', installed, skipped};
