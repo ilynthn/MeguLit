@@ -62,6 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 遮盖模式改行级原位换字：只抹游戏这一句画了字的几行（TextDetect 找行、Telea 快补，GPU 上 AOT 精修，只有 CPU 时半透明框退回模糊），阅读层在原位画；字消失即撤（叠在 #2588 TextPresence 上） | — | t3/cover-inplace-row-replace | 12-18 | 在做 |
 | 魚魚棟 · Claude | 遮盖模式：游戏对话框不在了（进 CG、右键隐藏）阅读框跟着收起，对话框回来或来新句再出现 | — | t3/cover-mode-dialog-hide | 12-18 | 等 CI #2588 |
 | 魚魚棟 · Claude | 库和详情页：库左栏和分支图无极拖宽（共用 pane-resize.js），回想 CG 大小可调，CG 右键制卡（卡片墙制卡流程） | — | t3/library-left-pane-free-resize | 12-18 | PR #2580 等 CI |
 | 魚魚棟 · Claude | 教程测试偶发 ENOENT：书架问一次引导后读 tutorial-progress.json 早于服务保存完成，改为等这次保存的服务应答再读 | — | t3/tutorial-progress-write-race | 12-18 | PR 等 CI |
