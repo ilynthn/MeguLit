@@ -67,6 +67,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 小说阅读器测试：本地书迟到缺译用例在 CI 偶发超过 30 s，文件内用例共用一个 Edge、启动关闭移出用例时限 | — | t3/stabilize-reader-timeout | 12-18 | 在做 |
 | Codex | 发版基准、进程与阅读层内存增长和延迟、仓库未使用代码与资源清理及选测核对 | — | t3/performance-memory-repo-tidy | 12-18 | 复测中，基准 #2544 #2557 #2574，阅读层 #2546 #2548 #2550 #2554 #2562 #2570 #2572，页面 #2553 #2563 #2565 #2566 #2567 #2568 #2575 #2576，仓库 #2555 #2556 #2558 #2561 |
 | 魚魚棟 · Claude | 遮盖模式：用户在 Alt+T 手动开启，阅读框盖住游戏对话框，框里画现有阅读层；三种框（像游戏原框 / 模糊背景 / 玻璃面板），游戏配置只定默认样式 | #2545 | t3/reader-cover-mode | 12-18 | PR 等 CI，实机待店主测 |
+| 魚魚棟 · Claude | 遮盖模式开启且要找框时后台预热文字检测模型（加载、建会话、按游戏画面尺寸跑一次），第一句不再等模型冷启动 | — | t3/prewarm-cover-text-detect-model | 12-18 | 在做 |
 | 魚魚棟 · Claude | 遮盖模式：没适配的游戏用文字检测模型（PP-OCRv4 检测，Windows ML，GPU 优先）找对话框和文字行；模型发版时下载校验进安装包，缺失或失败退回 Windows OCR | — | t3/cover-text-detector | 12-18 | #2573 CI 绿，待审，实机待店主测 |
 | 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、客体流按 Unity 清理、按组件加调用方分流、扫描节流；薄桜鬼異聞和 GS4 关掉表行实测后改默认开 | — | t3/switch-vn-engine-hooks | 12-18 | 草稿 #2537，待实测 |
 | 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
