@@ -3,7 +3,8 @@
 /* 2026-12-18 cover mode (AGENTS.md: the embed is the default; cover mode is turned on by the user in Alt+T and never by the program).
    web/reader/modules/cover-frame.js lays a frame over the game's dialogue box with the reader's own line in it. What a player sees:
     - off by default: no frame, nothing changes;
-    - on: the frame lies on the dialogue box (the game's dialogueArea, else the reader's text box), under the reader's line;
+    - on: the frame lies on the dialogue box (the game's dialogueArea; on a game without one, where the bridge finds the box, else
+      the reader's text box), under the reader's line, and it does not show on the text box first and then jump;
     - each look does what its name says: 游戏原框 shows the empty box's own picture unblurred (and is not drawn once that picture no
       longer matches the scene), 模糊背景 blurs and darkens the game picture under it, 玻璃面板 is the glass in the box's colour;
     - the game's profile gives only the default look; the user's pick in Alt+T wins;
@@ -92,6 +93,12 @@ test('cover mode: off by default; on, the frame lies on the dialogue box under t
  assert.ok(!v.regions.some(r=>inside({left:40,top:650,right:1240,bottom:680},r)),'no MeguLit region over the box with cover mode off');
 
  await prefs(page,{coverFrame:true});
+ /* a game without its box (neither coverFrameArea nor dialogueArea): the bridge is asked where the box is, and the frame waits for
+    its first answer; here it found none, and the frame takes the reader's text box */
+ v=await seen(page);
+ assert.equal(v.visible,false,'the frame waits for the bridge');
+ assert.equal((await asked(page)).locate,true,'the bridge is asked where the box is');
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'ocr'}));await settle(page);
  v=await seen(page);
  assert.equal(v.visible,true,'on: the frame shows');
  /* the reader's text box (x 4 y 70 w 92 h 27 of the game) without a dialogue area; the glass panel without the game box's shape is a
@@ -123,6 +130,116 @@ test('cover mode: off by default; on, the frame lies on the dialogue box under t
  assert.ok(v.lineVisible,'the line is drawn as before');
  assert.ok(!v.regions.some(r=>inside(v.hit,r)),'and the box is the game\'s again');
  assert.deepEqual(v.glass.filter(r=>r.every),[],'no more reads');
+});
+
+test('cover mode on a game without its box: the frame lies where the bridge found the box and moves when it finds it again',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
+ let v=await seen(page),a=await asked(page);
+ assert.equal(v.visible,false,'nothing on the text box before the bridge answers, so the frame does not jump');
+ assert.deepEqual([a.on,a.locate,a.plate],[true,true,false],'the bridge is asked where the box is (no picture for 模糊背景)');
+ /* GameTextMask locate: the box in client device px of a picture cw x ch (the viewport here: 1280 x 720 at 1x) */
+ const found=(box,cw=1280,ch=720,lines=[])=>page.evaluate(([box,cw,ch,lines])=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{...box,page:false,lines},cw,ch,reader:'model',device:'gpu',ms:80}),[box,cw,ch,lines]).then(()=>settle(page));
+ /* where the reader's line is: its first character and its translation (CSS px), and the user's own text box */
+ const text=()=>page.evaluate(()=>{const first=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token').getBoundingClientRect(),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output').getBoundingClientRect();
+  return {first:{left:first.left,mid:(first.top+first.bottom)/2},cn:{left:cn.left,top:cn.top,right:cn.right,bottom:cn.bottom},
+   userY:getComputedStyle(document.documentElement).getPropertyValue('--megulit-reader-y').trim(),prefsY:window.__megulitChinese.galPreferences().y};});
+ const before=await text();
+ await found({x:120,y:500,width:1040,height:180},1280,720,[{x:200,y:530,width:700,height:36},{x:200,y:578,width:520,height:36}]);
+ v=await seen(page);
+ assert.equal(v.visible,true,'the frame shows');
+ assert.deepEqual(v.hit,{left:120,top:500,right:1160,bottom:680},'on the box the bridge found (the faded edges of 模糊背景 lie outside it)');
+ /* #2573 review: the line goes with the frame, onto the game's own first line in it */
+ let l=await text();
+ assert.ok(Math.abs(l.first.left-200)<=2&&Math.abs(l.first.mid-548)<=3,'the first character where the game\'s first line starts '+JSON.stringify(l));
+ assert.ok(l.cn.left>=120&&l.cn.right<=1160&&l.cn.top>=500&&l.cn.bottom<=680,'the translation inside the frame '+JSON.stringify(l));
+ assert.deepEqual([l.userY,l.prefsY],[before.userY,before.prefsY],'the user\'s text box is not changed');
+ /* a box at the top of the game: the line goes there too, not left at the bottom outside its frame */
+ await found({x:120,y:40,width:1040,height:180},1280,720,[{x:220,y:70,width:700,height:36}]);
+ l=await text();v=await seen(page);
+ assert.deepEqual(v.hit,{left:120,top:40,right:1160,bottom:220});
+ assert.ok(Math.abs(l.first.left-220)<=2&&Math.abs(l.first.mid-88)<=3&&l.cn.bottom<=220,'the line on the box at the top '+JSON.stringify(l));
+ await found({x:120,y:500,width:1040,height:180});
+ const sent=(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length));
+ await settle(page);
+ assert.equal(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length),sent,'its own box does not start the bridge\'s reads over');
+ /* another scene: found again, from a picture of another size (the window was resized) */
+ await found({x:96,y:1120,width:1728,height:300},1920,1440);
+ v=await seen(page);
+ assert.deepEqual(v.hit,{left:64,top:560,right:1216,bottom:710},'moved to where it was found again, scaled to the game window');
+ await prefs(page,{coverFrameLook:'blend'});
+ a=await asked(page);
+ assert.deepEqual([a.on,a.locate,a.plate],[true,true,true],'像游戏原框 also wants the box\'s picture');
+ /* #2573 review: the game's profile comes again (the same game, a profile update) with the line still shown: the frame waits for the
+    bridge's answer, and the bridge is told to forget its box (Cover off first), or it kept it and never answered on this scene */
+ const mark=await page.evaluate(()=>window.__sent.length);
+ await profile(page,{});
+ /* each message is recorded twice here (the request wrapper and the transport stub): one of each in a row */
+ const since=await page.evaluate(n=>window.__sent.slice(n).filter(m=>m.type==='galCoverPlate').filter((m,i,all)=>i===0||JSON.stringify(m)!==JSON.stringify(all[i-1])),mark);
+ assert.equal((await seen(page)).visible,false,'the frame waits for the bridge');
+ assert.deepEqual(since.map(m=>[m.on,m.locate]),[[false,false],[true,true]],'the bridge drops its box, then is asked where the box is '+JSON.stringify(since));
+ await found({x:120,y:500,width:1040,height:180});
+ assert.equal((await seen(page)).visible,true,'and the frame shows on its answer');
+ await profile(page,{dialogueArea:{client:[1280,720],x:300,y:520,w:680,h:160}});
+ a=await asked(page);
+ assert.equal(a.locate,false,'a game with its own area is not searched');
+ assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--megulit-reader-y')),'','the found box\'s place goes with it');
+});
+
+/* 2026-12-18 NVL: a page the game adds its lines to. The bridge answers each line with the rows the game drew for it (GameTextMask
+   CoverFind, text-detect-native.test.cjs); here, what the player sees of the reader's line: once the page is known, a new line is not
+   drawn over the line before while the bridge reads (it waited there before), then lies on its own rows; the next page's first line
+   goes back to the top. */
+test('cover mode on a page of text (NVL): a new line waits for the bridge, then lies on the rows the game drew for it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
+ const box={x:40,y:40,width:1200,height:640},row=y=>({x:80,y,width:560,height:34});
+ const answer=(m)=>page.evaluate(m=>window.__megulitChinese.coverPlate({type:'coverPlate',cw:1280,ch:720,...m}),m).then(()=>settle(page));
+ const source=()=>page.evaluate(()=>window.__megulitChinese.sourceText);
+ let serial=6;
+ const next=async text=>{await page.evaluate(([text,n])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:n,hookSourceOrigin:'live',hookSource:text}),[text,serial++]);
+  await page.waitForFunction(text=>window.__megulitChinese.sourceText===text&&document.querySelector('.megulit-hook-reader .sentence-text .char-token'),text);await settle(page);};
+ const where=()=>page.evaluate(()=>{const s=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)'),first=s.querySelector('.char-token').getBoundingClientRect(),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output');
+  return {shown:first.width>0&&s.querySelector('.char-token').checkVisibility({visibilityProperty:true}),cn:!!cn&&cn.checkVisibility({visibilityProperty:true}),left:Math.round(first.left),mid:Math.round((first.top+first.bottom)/2),frame:!document.querySelector('.megulit-cover-frame').hidden};});
+ /* the first line: the page's first row, in the upper half (maybe a page: the bridge reads every line); the second waits too, then
+    the bridge has seen the first stay and the second come below it, a page */
+ await answer({located:{...box,page:false,perLine:true,lines:[row(80)]},source:await source()});
+ let w=await where();
+ assert.ok(w.shown&&Math.abs(w.left-80)<=2&&Math.abs(w.mid-97)<=3,'the first line on the page\'s first row '+JSON.stringify(w));
+ await next('懐のロザリオを握り締める。');
+ assert.equal((await where()).shown,false,'the second line is not drawn over the first while the bridge reads');
+ await answer({located:{...box,page:true,perLine:true,lines:[row(130)]},source:await source()});
+ w=await where();
+ assert.ok(w.shown&&Math.abs(w.mid-147)<=3,'the second line on the second row '+JSON.stringify(w));
+ /* the third line: hidden until the bridge answers for it, not shown on the second row meanwhile (nor by a late answer for the second) */
+ await next('そろそろ朝日が昇る時間だろうか。');
+ await page.evaluate(()=>window.__megulitChinese.deliverBackfill('そろそろ朝日が昇る時間だろうか。','差不多是朝阳升起的时候了吧。','better',{source:'machine',target:'zh'}));
+ await page.waitForFunction(zh=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent===zh,'差不多是朝阳升起的时候了吧。');
+ w=await where();
+ assert.equal(w.shown,false,'a new line is not drawn over the line before while the bridge reads '+JSON.stringify(w));
+ assert.equal(w.cn,false,'nor its translation');
+ await answer({source:'懐のロザリオを握り締める。'});
+ assert.equal((await where()).shown,false,'a late answer for the line before is not this line\'s');
+ await answer({located:{...box,page:true,perLine:true,lines:[row(230)]},source:await source()});
+ w=await where();
+ assert.ok(w.shown&&w.cn&&w.frame,'shown with its translation and the frame once the bridge has found it '+JSON.stringify(w));
+ assert.ok(Math.abs(w.left-80)<=2&&Math.abs(w.mid-247)<=3,'on the rows the game drew for it '+JSON.stringify(w));
+ /* the next page: its first line at the top */
+ await next('遠くで鐘の音が響いた。');
+ assert.equal((await where()).shown,false,'waits again');
+ await answer({located:{...box,page:true,perLine:true,lines:[row(80)]},source:await source()});
+ w=await where();
+ assert.ok(w.shown&&Math.abs(w.mid-97)<=3,'the next page\'s first line at its top '+JSON.stringify(w));
+ /* the bridge read the line but found nothing new: it still answers, and the line shows where it was */
+ await next('鐘はまだ鳴っている。');
+ await answer({source:await source()});
+ w=await where();
+ assert.ok(w.shown&&Math.abs(w.mid-97)<=3,'answered without new rows: shown where it was '+JSON.stringify(w));
+ /* a box (ADV), read once per scene: its lines never wait for the bridge */
+ await answer({located:{x:120,y:500,width:1040,height:180,page:false,perLine:false,lines:[{x:200,y:530,width:700,height:36}]},source:await source()});
+ await next('扉を開けると、冷たい風が吹き込んだ。');
+ w=await where();
+ assert.ok(w.shown&&Math.abs(w.mid-548)<=3,'a line in a box shows at once, on the box\'s first row '+JSON.stringify(w));
 });
 
 test('cover mode looks: each does what its name says, the game sets only the default, the user\'s pick wins',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
@@ -161,7 +278,7 @@ test('cover mode looks: each does what its name says, the game sets only the def
  await prefs(page,{coverFrameLook:'blend',coverFrameTint:''});
  v=await seen(page);
  assert.equal(v.wanted,'blend');assert.equal(v.look,'blur','no picture of the empty box yet: the live picture frosted meanwhile');assert.equal(v.note,'noPlate','and Alt+T says why');
- assert.deepEqual(await asked(page),{type:'galCoverPlate',on:true,x:228,y:540,width:796,height:130},'the bridge is asked for the box under the frame (game client px)');
+ assert.deepEqual(await asked(page),{type:'galCoverPlate',on:true,plate:true,locate:false,x:228,y:540,width:796,height:130},'the bridge is asked for the box under the frame (game client px)');
  const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=796;c.height=130;const g=c.getContext('2d');g.fillStyle='#30304a';g.fillRect(0,0,796,130);return c.toDataURL('image/jpeg',.9).split(',')[1];});
  await plate(page,{plate:true,jpeg,stale:false});
  v=await seen(page);

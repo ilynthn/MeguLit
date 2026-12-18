@@ -120,3 +120,6 @@ engine/target/
 
 # The Unity Mono text plugin and the BepInEx 5 loader it starts with ship with the program (setup/unity-text/pack.json)
 !setup/unity-text/**/*.dll
+
+# Cover mode text detection model: fetched by tools/package-text-detect.ps1 when a release is packaged
+native/text-detect/*.onnx

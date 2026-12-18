@@ -5,7 +5,9 @@
       picture is sent again, or the frame stayed frosted until the box was read empty once more;
     - the picture read has its own capture frame per page (CaptureSchedule.Use.Cover): with partial masking on, the mask took the
       page's one Mask frame first and the picture was never read (retried every 160 ms until the page changed); a page whose frame
-      is spent is tried three times, then the next line reads.
+      is spent is tried three times, then the next line reads;
+    - on a box the bridge found (a game without its area), 像游戏原框 left for another look and taken again gets its picture again
+      (#2573 review: the box stayed, so the bridge thought the reader still had it, and the frame stayed frosted).
    The bridge sources are compiled with a small driver (helpers/CoverPlateReplay.cs); the capture check runs on the isolated test
    desktop (tools/run-isolated.cjs). Windows only. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
@@ -33,6 +35,9 @@ test('cover mode: the empty box\'s picture comes back with its scene, and partia
  const line=(out,tag)=>out.split(/\r?\n/).find(l=>l.startsWith(tag+' '))||out;
  t.diagnostic(line(plates.stdout,'PLATES'));
  assert.equal(plates.status,0,'the first scene\'s picture is sent again after a scene without one: '+line(plates.stdout,'PLATES')+plates.stderr);
+ const relook=spawnSync(exe,['--relook'],{encoding:'utf8',windowsHide:true,timeout:120000,env});
+ t.diagnostic(line(relook.stdout,'RELOOK'));
+ assert.equal(relook.status,0,'像游戏原框 taken again on a found box gets its picture again: '+line(relook.stdout,'RELOOK')+relook.stderr);
  const capture=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,'--capture'],{encoding:'utf8',windowsHide:true,timeout:120000,env});
  t.diagnostic(line(capture.stdout,'CAPTURE'));
  assert.equal(capture.status,0,'its own frame on a page the mask already read, and a spent page is not retried for ever: '+line(capture.stdout,'CAPTURE')+capture.stderr);
