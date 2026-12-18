@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-17 首页（web/home-discover.js），照游戏平台商店首页做，内容来自 home_feed（VNDB、Bangumi）。在无头 Edge 里打开真实 web/ 界面，
    库里两部游戏，最近玩的是「最近玩的那部」，还有五部玩得更近但已经不在了的；联网的回答都是假的，不联网。看用户看得到的：
-   牌桌上方只有一个搜索胶囊（问候、等级和继续玩那一行，还有板块导航的横栏，2026-12-17 都删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占首屏内容区约四分之三；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
+   牌桌上方只有一个搜索胶囊（问候、等级和继续玩那一行，还有板块导航的横栏，2026-12-17 都删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占满首页的内容栏，其余的牌是它下面的一手牌；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版图都是牌（首屏、已适配、类型、今天的一句、小说漫画）；
    下半部分（2026-12-17 v7）：没有最近七天的阅读那一行，也没有已适配的游戏那一排（店主看了都删了），也不去问它们的数据；新作与热门两列，按钮在行里；今天的一句是收藏的句子（带出处）；类型大横幅点下面的牌换过去；
    在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
@@ -107,7 +107,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.ok,['已适配'],'已适配只是一个小字');
  assert.ok(page.wide,'翻开的牌是横版的');
  assert.deepEqual(page.drawer,{inside:true,opacity:'1',full:true},'抽屉拉开后，信息栏完整可见，牌宽到终值');
- assert.ok(page.share>=.72&&page.share<=.78,'横牌占首屏内容区约四分之三：'+page.share);
+ assert.ok(page.share>=.99,'横牌占满首页的内容栏：'+page.share);
  assert.equal(page.thumbs,4,'大图下面一排四张小图');
  assert.deepEqual(page.main,[1.78],'信息牌上的大图是 16:9 横版');
  const big=()=>evaluate(`document.querySelector('.hc-card.is-info .hc-shot').dataset.url`);const first=await big();
@@ -139,21 +139,25 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    weights:['.hc-card.is-info .hc-title','.hd-lists .hd-h','.hd-item b','.hd-cap-body b','.hd-genres .hd-pc b','.hd-spot-title'].map(s=>cs(s).fontWeight),
    subs:[...new Set(['.hc-card.is-info .hc-sub','.hd-item small','.hd-cap-body>:nth-child(2)','.hd-genres .hd-pc small'].map(s=>cs(s).fontSize+' '+cs(s).color))].length,
    acts:Math.round(box('.hc-card.is-info .hc-acts').top-box('.hc-card.is-info .hc-meta').bottom),lines:Number(q('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines')),
-   gap:Math.round(box('.hd-lists .hd-head').top-box('.hc-card.is-info').bottom)};})()`);
+   gap:Math.round(box('.hd-lists .hd-head').top-Math.max(...[...document.querySelectorAll('.hc-card')].map(n=>n.getBoundingClientRect().bottom)))};})()`);
  assert.equal(rhythm.parts,rhythm.tabs,'上面的分区切换和区块里的榜单切换是同一个样子');
  assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
  assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
  assert.equal(rhythm.acts,0,'主角牌的按钮紧跟在分数和标签后面，中间不空一大块');
  assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
- assert.ok(rhythm.gap<=80,'主角牌下面到第一个区块不空一大条：'+rhythm.gap);
- /* 分区切换和搜索是主角牌的抬头（和主角牌同宽、挨着它），区块标题贴着自己的面板、离上一块远（2026-12-18 店主：这两行字悬空、没有归属） */
+ assert.ok(rhythm.gap<=80,'主角牌和下面那手牌到第一个区块不空一大条：'+rhythm.gap);
+ /* 一条内容栏：分区切换贴栏左边、搜索贴栏右边，主角牌占满这条栏，新作与热门的面板也是这条栏，左右边线对齐；其余的牌是主角牌下面的一手牌，整张在栏里、不压在主角牌上；
+    区块标题贴着自己的面板、离上一块远（2026-12-18 店主：牌只占中间一小块、两边空着，和下面的列表错开；上面那行和标题悬空） */
  const band=await evaluate(`(()=>{const q=s=>document.querySelector(s),box=n=>n.getBoundingClientRect(),row=box(q('[data-hd-search]').closest('.hd-search').parentNode),card=box(q('.hc-card.is-info')),head=box(q('.hd-lists .hd-head')),panel=box(q('.hd-lists .hd-items'));
-  return {edges:[Math.round(row.left-card.left),Math.round(row.right-card.right)],below:Math.round(card.top-row.bottom),above:Math.round(head.top-card.bottom),under:Math.round(panel.top-head.bottom)};})()`);
- assert.ok(Math.abs(band.edges[0])<=2&&Math.abs(band.edges[1])<=2,'分区切换和搜索与主角牌左右对齐：'+JSON.stringify(band));
+  const parts=box(q('.hd-parts')),search=box(q('.hd-search')),hand=[...document.querySelectorAll('.hc-card:not(.is-info)')].map(box);
+  return {row:[Math.round(parts.left-card.left),Math.round(search.right-card.right)],panel:[Math.round(panel.left-card.left),Math.round(panel.right-card.right)],
+   hand:hand.length,inside:hand.every(r=>r.left>=card.left-2&&r.right<=card.right+2&&r.top>=card.bottom),below:Math.round(card.top-row.bottom),above:Math.round(head.top-card.bottom),under:Math.round(panel.top-head.bottom)};})()`);
+ assert.ok([...band.row,...band.panel].every(d=>Math.abs(d)<=2),'分区切换、搜索、主角牌、列表面板左右边线对齐：'+JSON.stringify(band));
+ assert.ok(band.hand>0&&band.inside,'其余的牌整张排在主角牌下面、在内容栏里：'+JSON.stringify(band));
  assert.ok(band.below<=32,'分区切换挨着主角牌，不隔一大段：'+JSON.stringify(band));
  assert.ok(band.under<=12&&band.under*3<=band.above,'区块标题贴着下面的面板、离上面远：'+JSON.stringify(band));
 
- /* 日文假名用日文字体的全宽字形：Yu Gothic UI 的假名压到约 0.73 字宽，作品名里的「としまむら」又窄又挤（2026-12-18 店主）；中文照旧用微软雅黑。
+ /* 日文假名用日文字体的全角字形，和同字号的汉字一样宽：Yu Gothic UI 的假名压到约 0.73 字宽，开了 palt 也只有约 0.84，作品名比用雅黑时还窄（2026-12-18 店主两次说假名窄）；中文照旧用微软雅黑。
     机器上没有 Yu Gothic 也没有 Meiryo（CI 的 Windows Server 可能没装日文字体）就量不出来，跳过这几条 */
  await send('DOM.enable');await send('CSS.enable');
  const fontsOf=async sel=>{const {root}=await send('DOM.getDocument',{depth:1});const {nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:sel});return (await send('CSS.getPlatformFontsForNode',{nodeId})).fonts.map(f=>f.familyName);};
@@ -161,11 +165,13 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const japanese=(await fontsOf('#kana-probe')).some(f=>/Yu Gothic|Meiryo/i.test(f));
  await evaluate(`document.getElementById('kana-probe').remove(),1`);
  if(japanese){
-  const kana=await evaluate(`(()=>{const em=(sel,from,to)=>{const n=document.querySelector(sel),t=n.firstChild,r=document.createRange();r.setStart(t,from);r.setEnd(t,to);return Math.round(r.getBoundingClientRect().width/parseFloat(getComputedStyle(n).fontSize)/(to-from)*100)/100;};
-   return {title:[document.querySelector('.hd-lists .hd-item b').textContent,em('.hd-lists .hd-item b',0,4)],card:[document.querySelector('.hd-genres .hd-pc b').textContent,em('.hd-genres .hd-pc b',1,4)]};})()`);
-  t.diagnostic('假名字宽 '+JSON.stringify(kana));
-  assert.ok(kana.title[1]>=0.85,'日文作品名的假名不是压窄的 UI 字形（每个约 0.85 字宽）：'+JSON.stringify(kana));
-  assert.ok(kana.card[1]>=0.8,'没标日文的地方，假名也用同一套日文字形：'+JSON.stringify(kana));
+  /* 一段假名的平均字宽除以同一个元素里一个汉字的宽 */
+  const kana=await evaluate(`(()=>{const w=(n,from,to)=>{const r=document.createRange();r.setStart(n.firstChild,from);r.setEnd(n.firstChild,to);return r.getBoundingClientRect().width/(to-from);};
+   const ratio=(sel,k,h)=>{const n=document.querySelector(sel);return [n.textContent,Math.round(w(n,k[0],k[1])/w(n,h,h+1)*100)/100];};
+   return {title:ratio('.hd-lists .hd-item b',[0,4],7),card:ratio('.hd-genres .hd-pc b',[1,4],0)};})()`);
+  t.diagnostic('假名和汉字的字宽比 '+JSON.stringify(kana));
+  assert.ok(Math.abs(kana.title[1]-1)<=0.02,'日文作品名的假名和汉字一样宽（不压窄）：'+JSON.stringify(kana));
+  assert.ok(Math.abs(kana.card[1]-1)<=0.02,'没标日文的地方，假名也和汉字一样宽：'+JSON.stringify(kana));
   assert.ok((await fontsOf('.hd-lists .hd-item small')).includes('Microsoft YaHei UI'),'中文副标题照旧是微软雅黑');
  }else t.diagnostic('没有 Yu Gothic / Meiryo，跳过假名字宽');
 
@@ -188,7 +194,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await send('Emulation.setDeviceMetricsOverride',{width:1200,height:900,deviceScaleFactor:1,mobile:false});
  await until(`document.querySelectorAll('.hc-card.is-info').length===1&&document.querySelector('.hc-card.is-info')?.dataset.hc==='v3'&&${settled}`,'点另一张换成它');await sleep(300);
  const fit=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),t=document.querySelector('.hc-table'),r=c.getBoundingClientRect(),b=t.getBoundingClientRect();return {share:Math.round(c.offsetWidth/t.clientWidth*100)/100,off:Math.round(Math.abs(r.left+r.width/2-(b.left+b.width/2)))};})()`);
- assert.ok(fit.share>=.72&&fit.share<=.78&&fit.off<=4,'翻牌途中改了窗口大小，翻完横牌按新的宽度排在正中：'+JSON.stringify(fit));
+ assert.ok(fit.share>=.99&&fit.off<=4,'翻牌途中改了窗口大小，翻完横牌按新的宽度占满内容栏：'+JSON.stringify(fit));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(300);
  assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
  /* 再点回第一张：背景、大图和小图的选中都回到它自己的（之前选的是第三张小图；Codex #2524 P2）。

@@ -29,6 +29,8 @@ const EASE='cubic-bezier(.22,1.22,.36,1)';
 const FLIP_MS=600,CLOSE_MS=460,GROW='cubic-bezier(.5,0,.2,1)';
 const PAUSE_MS=100,DRAWER_MS=300,DRAWER='cubic-bezier(.16,1.1,.3,1)',SHUT_MS=180,SHUT='cubic-bezier(.55,0,.75,.25)';
 const CARD={w:336,h:448},GATHER_MS=460;
+/* 一手牌：内容栏 1200 宽时缩到 0.42（约 141×188），栏更宽时跟着放大（最大 0.56）；在横牌下面隔 16，两头的牌往下沉一点、转一点，留出这部分的高度 */
+const HAND_TOP=16,HAND_ROOM=24;
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
@@ -64,12 +66,13 @@ export function mountHomeCards(stage,o){
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
- /* 横牌的大小跟着首屏宽度：约占 76%（最宽 1040），左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；
-    小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉。台面比横牌高出放扇形的地方（扇形牌露出横牌下沿 48px，2026-12-18 收紧，原来 80px 下面空一大块） */
- let wide={w:912,h:400,mw:547};
- function measure(){const W=table.clientWidth||1200,ww=Math.round(Math.max(640,Math.min(1040,W*.76))),inner=ww*.6-16,
-   wh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
-  wide={w:ww,h:wh,mw};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=Math.max(424,wh+64)+'px';}
+ /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
+    左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉，横牌矮一些（最高栏宽的 0.36，不然封面右边空一大块）。
+    其余的牌是横牌下面的一手牌：整张露出来、点了翻开它，不再分两半扇在横牌两边当填充。台面高度 = 横牌 + 一手牌 */
+ let wide={w:1200,h:532,mw:720,hand:.42};
+ function measure(){const W=table.clientWidth||1200,ww=Math.round(W),inner=ww*.6-16,
+   gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.min(gh,Math.round(ww*.36)):gh,hand=Math.max(.36,Math.min(.56,.42*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
+  wide={w:ww,h:wh,mw,hand};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=(16+wh+HAND_TOP+Math.round(CARD.h*hand)+HAND_ROOM)+'px';}
  measure();
  /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。
     不按简介自己的高度算：行数定了简介的高度，再拿它算行数会卡在第一次量到的那个数（牌还没翻开时只有一行）。
@@ -107,15 +110,12 @@ export function mountHomeCards(stage,o){
   fetchImage(url).then(src=>{if(!src||!alive()||bgUrl!==url)return;const imgs=box.querySelectorAll('img'),next=imgs[bgTurn=1-bgTurn];
    next.src=src;next.decode().catch(()=>{}).then(()=>{if(bgUrl!==url)return;imgs.forEach(i=>i.classList.toggle('on',i===next));});});}
 
- /* 位置（台面像素，牌中心）：没翻开时一整手扇形；翻开一张时它是中间靠上的横牌，其余的分两半扇在两边下方，窄了就收到横牌后面 */
- function poses(openIdx){const W=table.clientWidth,H=table.clientHeight,s=.5,cw=CARD.w*s,ch=CARD.h*s,out=[];
-  /* edge：两侧的半扇不出首屏内容区太多（最多 16px），放不下的部分压到横牌后面 */
-  const fan=(list,cx,spread,edge=0)=>{const n=list.length,step=Math.min(cw*.7,Math.max(cw*.3,spread/Math.max(1,n-1))),reach=(n-1)/2*step+cw/2-16;
-   if(edge<0)cx=Math.max(cx,reach);if(edge>0)cx=Math.min(cx,W-reach);list.forEach((i,j)=>{const off=j-(n-1)/2;
-   out[i]={x:cx+off*step,y:H-ch/2-8+off*off*6,r:off*5,s,z:10+j,size:CARD};});};
-  if(openIdx<0){fan(cards.map((_,i)=>i),W/2,Math.min(W*.6,cw*5));return out;}
-  const rest=cards.map((_,i)=>i).filter(i=>i!==openIdx),half=Math.ceil(rest.length/2),side=Math.max(cw,(W-wide.w)/2);
-  fan(rest.slice(0,half),side/2-8,side-cw,-1);fan(rest.slice(half),W-side/2+8,side-cw,1);
+ /* 位置（台面像素，牌中心）：横牌在上面占满内容栏；其余的牌在它下面排成一手，居中、相邻的稍微压一点，窄了就压得更紧。没翻开时整手都在这一排 */
+ function poses(openIdx){const W=table.clientWidth,s=wide.hand,cw=CARD.w*s,ch=CARD.h*s,top=16+wide.h+HAND_TOP,out=[];
+  const hand=list=>{const n=list.length,step=Math.min(cw*.86,(W-cw-32)/Math.max(1,n-1));list.forEach((i,j)=>{const off=j-(n-1)/2;
+   out[i]={x:W/2+off*step,y:top+ch/2+off*off*2,r:off*2.5,s,z:10+j,size:CARD};});};
+  if(openIdx<0){hand(cards.map((_,i)=>i));return out;}
+  hand(cards.map((_,i)=>i).filter(i=>i!==openIdx));
   out[openIdx]={x:W/2,y:16+wide.h/2,r:0,s:1,z:100,size:wide};return out;}
  /* 抽屉没拉开时：只有左边截图（封面）那么宽（.hc-media 是 mw，左边留 16px，右边也留 16px），左沿和横牌的左沿对齐 */
  function shut(){const w=wide.mw+16;return {x:table.clientWidth/2-wide.w/2+w/2,y:16+wide.h/2,r:0,s:1,z:100,size:{w,h:wide.h}};}

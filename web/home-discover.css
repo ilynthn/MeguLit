@@ -11,7 +11,7 @@
      分数 14 粗金色等宽数字  文字切换 14/20（上面的分区和区块里的榜、类型同一个样子）
    粗细只用 400 和 700：grimoire-controls.css 把 b、h2 统一成 600，日文字体（Yu Gothic UI）落到半粗、中文（微软雅黑）没有半粗落到粗，
    同一行的中文名和日文名粗细不一样，所以这里都写死 400 或 700。
-   竖向节奏：区块之间 48，区块标题行 40 高、下面 8（标题贴着自己的内容），区块里面 16；分区切换和搜索是主角牌的抬头，和横牌同宽、隔 16。面板（新作与热门、今天的一句、类型横幅）和搜索胶囊同一种底、描边、圆角 */
+   竖向节奏：区块之间 48，区块标题行 40 高、下面 8（标题贴着自己的内容），区块里面 16；分区切换、搜索、主角牌、下面一手牌和各区块都在同一条内容栏（.hd-in）里，左右边线对齐；分区切换到主角牌隔 16。面板（新作与热门、今天的一句、类型横幅）和搜索胶囊同一种底、描边、圆角 */
 .workspace>.main.home-page.hd-on{display:block;overflow-y:auto!important;overflow-x:hidden;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important;scrollbar-width:thin;
  scrollbar-color:color-mix(in srgb,var(--mgc-ink,#f0e5da) 24%,transparent) transparent}
 .hd{--hd-gold:var(--g-gold,var(--mgc-gold,#d6a434));--hd-ink:var(--mgc-ink,#f0e5da);--hd-ink-2:var(--mgc-ink-2,#b8a69a);--hd-ink-3:var(--mgc-ink-3,#8f8178);
@@ -29,16 +29,16 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-serif),serif}
 .hd [hidden]{display:none!important}
 .hd h1,.hd h2,.hd h3,.hd p{margin:0}
-.hd-in{width:min(1200px,calc(100% - 96px));margin-inline:auto}
+/* 内容栏：1920 宽以下最宽 1200，再宽的屏幕跟着变宽（2560 时 1600），两边不只剩背景 */
+.hd-in{width:min(max(1200px,62.5vw),calc(100% - 96px));margin-inline:auto}
 .hd img{display:block;transition:opacity .2s ease}
 .hd img[data-url]:not(.in){opacity:0}
 
 /* 牌桌上方只有一个搜索胶囊，靠右，毛玻璃和下载源弹窗（.hd-pop）同一套；板块导航那条横栏 2026-12-17 删了（和牌桌割裂） */
 .hd-band{position:relative;z-index:6;padding:16px 0 0}
 /* 左边分区切换（游戏、小说、漫画），右边搜索胶囊 */
-/* 分区切换和搜索是主角牌的抬头：和横牌一样宽、左右边线对齐，紧贴在牌上面（学 Steam 商店首页的导航条和轮播图同宽；2026-12-18 店主：上面那行离牌很远、像没有归属）。
-   宽度和 home-cards.js 的 measure() 算横牌一样：台面（.hd-in）的 76%，最窄 640、最宽 1040 */
-.hd-band-row{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:40px;width:min(100%,max(640px,min(1040px,76%)));margin-inline:auto}
+/* 首页只有一条内容栏（.hd-in）：分区切换贴栏左边、搜索贴栏右边，下面的主角牌和各区块也是这条栏的宽，左右边线对齐（学 Steam 商店首页导航条、轮播图和各分区同宽；2026-12-18 店主：上面那行两边空着、和下面错开） */
+.hd-band-row{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:40px}
 /* 分区切换和区块标题旁的切换是同一个组件、同一个字号，只是不跟在标题后面 */
 .hd .hd-parts{margin-left:0}
 .hd-search{display:flex;align-items:center;gap:8px;width:280px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--hd-line);
@@ -116,6 +116,8 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 /* 小说和漫画：左边只有一张 3:4 的封面，从上到下占满 */
 .hc-table.is-book .hc-shots{flex:1;min-height:0;aspect-ratio:auto}
 .hc-table.is-book .hc-shot{position:absolute;inset:0}
+/* 小说和漫画的横牌比游戏矮、信息栏宽：简介一行最多约 36 字，不铺成一长条 */
+.hc-table.is-book .hc-syn{max-width:36em}
 .hc-thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .hc-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
 .hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
