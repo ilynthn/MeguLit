@@ -694,9 +694,10 @@ namespace
        PC Unity hook uses) are found in the IL2CPP runtime's own records and hooked like a table row, one stream per text component
        and caller. Each such hook is named "Unity:<class>.<method>", which tells the reader the stream is a Unity setter: it gets the
        same clean-up as a PC Unity game's (rich text, ruby, typewriter; core/hook-native.cjs unityStream). These generic setters run
-       only when the emulator was started with MEGULIT_GUEST_ENGINE=1 (docs/engine-emulator-embed.md); a title whose own diff names a
-       method of its own (draw.yuzuGuestMethods: the control file's #yuzumethod lines, YuzuGuestText.h GuestMethodsOf) gets that
-       method, found the same way, without it: under the title's hook name, one stream per text box. */
+       when the Switch layer asks for them (source.yuzuUnitySetters, the control file's #yuzuunity line) and the title has no row of
+       its own in the table and no method its diff names: a listed title keeps exactly the hooks it had (docs/engine-emulator-embed.md).
+       A title whose own diff names a method of its own (draw.yuzuGuestMethods: the control file's #yuzumethod lines, YuzuGuestText.h
+       GuestMethodsOf) gets that method, found the same way: under the title's hook name, one stream per text box. */
     std::atomic<uintptr_t> guestBase{0};  // host address of guest address 0 (r13 inside JIT code)
     std::atomic<uintptr_t> guestProbe{0}; // the one-shot hook that reads it
     std::atomic<bool> guestScanning{false};
@@ -745,15 +746,35 @@ namespace
         std::lock_guard<std::mutex> g(guestBoxLock);
         guestBoxes[hp->emu_addr].Armed(component, stream, box);
     }
+    /* the generic setters this boot: set once, when the scanner starts (GuestEngineStart) */
+    std::atomic<bool> guestGenericOn{false};
     bool GuestEngineWanted()
     {
-        static int wanted = -1;
-        if (wanted < 0)
+        return guestGenericOn;
+    }
+    /* the table has a row for this title: its own hooks read it, the generic setters stay off (asked once per boot) */
+    std::atomic<uint64_t> guestRowsTitle{0};
+    std::atomic<bool> guestRows{false};
+    bool TitleHasRows(uint64_t title)
+    {
+        if (guestRowsTitle == title)
+            return guestRows;
+        bool rows = false;
+        for (auto &row : emfunctionhooks)
         {
-            wchar_t value[8];
-            wanted = GetEnvironmentVariableW(L"MEGULIT_GUEST_ENGINE", value, 8) == 1 && value[0] == L'1';
+            if (auto one = std::get_if<uint64_t>(&row.second._id))
+                rows = *one == title;
+            else
+            {
+                auto &several = std::get<std::vector<uint64_t>>(row.second._id);
+                rows = std::find(several.begin(), several.end(), title) != several.end();
+            }
+            if (rows)
+                break;
         }
-        return wanted == 1;
+        guestRows = rows;
+        guestRowsTitle = title;
+        return rows;
     }
     int SetterArg(uint32_t em_address)
     {
@@ -826,6 +847,15 @@ namespace
             if (SetterRepeat(hp, *split, chars, (size_t)len))
                 return;
             GuestRead(context, hp, buffer, split);
+            /* one call, one text: LunaHost appends the calls of a stream that come within its flush delay into one output, and a
+               typewriter that sets the growing line each step (ときめきメモリアル Girl's Side 4th Heart: TextMesh.text = 「（わ」
+               「（わた」…) became 「（わ（わた（わたし…」. A record separator (U+001E, never in a game's text, unlike the line's own
+               line breaks) ends each call; HookBridge.cs SetterCalls splits the output there and keeps the last of a growing run */
+            if (guestPlain && buffer->size && buffer->size + sizeof(char16_t) <= TEXT_BUFFER_SIZE)
+            {
+                *(char16_t *)(buffer->data + buffer->size) = u'\x1e';
+                buffer->size += sizeof(char16_t);
+            }
             return;
         }
         *split = GuestBoxStream(context, hp, component); // each text component is its own stream; a rebuilt dialogue box keeps its stream
@@ -985,7 +1015,7 @@ namespace
     }
     /* a scan pass runs when the game has new code: a JIT block on a 4 KB page of the game's module that no block was on before.
        A class's methods are set up before its code first runs, so a setter that comes in late (a scene, a menu loaded later) is
-       found by the pass its first block wakes; only the generic scan (MEGULIT_GUEST_ENGINE=1) has setters to find at any time. A
+       found by the pass its first block wakes; only the generic scan (source.yuzuUnitySetters) has setters to find at any time. A
        method the title's diff names: while it is missing every new block wakes a pass, not only one on a new page (its own first
        block may land on a page an earlier block was on); once found, nothing wakes the scanner again this boot. Nothing new, no
        pass: the scanner waits without a timeout. */
@@ -1033,18 +1063,21 @@ namespace
         uint64_t title = CurrentTitle();
         if (!title)
             return;
-        if (!GuestEngineWanted())
-        {
-            /* the control file may come after the first JIT blocks (the bridge binds once the game runs): looked at every 2 s */
-            ULONGLONG now = GetTickCount64(), at = guestControlAt;
-            if (at && now - at < 2000)
-                return;
-            guestControlAt = now;
-            if (GuestMethodsWanted(title).empty())
-                return;
-        }
+        /* the control file may come after the first JIT blocks (the bridge binds once the game runs): looked at every 2 s */
+        ULONGLONG now = GetTickCount64(), at = guestControlAt;
+        if (at && now - at < 2000)
+            return;
+        guestControlAt = now;
+        std::wstring control;
+        if (!MeguLitYuzu::ReadControl(control))
+            return;
+        bool named = !MeguLitYuzu::GuestMethodsOf(control, title).empty();
+        bool generic = !named && MeguLitYuzu::UnitySettersWanted(control) && !TitleHasRows(title);
+        if (!named && !generic)
+            return;
         if (guestScanning.exchange(true))
             return;
+        guestGenericOn = generic;
         if (!guestBase && !emfunctionhooks.count(em_address))
         {
             HookParam probe;
@@ -1076,6 +1109,8 @@ namespace
         guestBase = 0;
         guestMetadata = false;
         guestWanting = false;
+        guestGenericOn = false;
+        guestRowsTitle = 0;
         guestNames.clear();
         guestGeneric.clear();
         guestControlAt = 0;

@@ -75,9 +75,9 @@ test('薄桜鬼異聞：方法名写在本作的差分里，经控制文件交�
   assert.doesNotMatch(read('native/megulithook/'+f),/TMPRuby|SetTextAndExpandRuby|0x01007FF023A0E000/,f+' names no single game');
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/auto methods = GuestMethodsWanted\(CurrentTitle\(\)\);/,'each pass reads the methods the control file names');
- assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters still need MEGULIT_GUEST_ENGINE=1');
+ assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters only when started for them (#yuzuunity, a title the table has no row for)');
  assert.match(engine,/if \(guestWanting \|\| \(fresh && GuestEngineWanted\(\)\)\)\s*SetEvent\(guestWake\);/,'a named method is looked for until the record exists: while it is missing, every new JIT block wakes a pass');
- assert.match(engine,/GuestRead\(context, hp, buffer, split\);\s*return;\s*\}\s*\*split = GuestBoxStream\(context, hp, component\);/,'name box and text box are separate streams (one per component; the generic setters\' own split returns before it)');
+ assert.match(engine,/GuestRead\(context, hp, buffer, split\);[\s\S]{0,900}?u'\\x1e';[\s\S]{0,200}?return;\s*\}\s*\*split = GuestBoxStream\(context, hp, component\);/,'name box and text box are separate streams (one per component; the generic setters\' own split returns before it)');
  assert.match(read('native/megulithook/selftest/yuzuguest.cpp'),/#yuzumethod: the title's one method, namespace, class, name and register, once/);
  assert.match(read('native/megulithook/selftest/guestil2cpp.cpp'),/App\.TMPRuby\.SetTextAndExpandRuby and nothing else/);
 });

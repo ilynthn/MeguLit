@@ -316,6 +316,11 @@ int main()
     Check(MeguLitYuzu::GuestMethodsOf(control, 0x0100000000001000ull).empty() &&
               MeguLitYuzu::GuestMethodsOf(L"\ufeff#cfg roles=0 embed=0 zh=1\r\n#names\r\n", hakuouki).empty(),
           "no #yuzumethod line for the title: no method of its own (the kernel default)");
+    // source.yuzuUnitySetters (the Switch layer): a line of its own, never part of another
+    Check(MeguLitYuzu::UnitySettersWanted(L"﻿#cfg roles=0 embed=0 zh=1\r\n#yuzuunity\r\n") &&
+              !MeguLitYuzu::UnitySettersWanted(control) &&
+              !MeguLitYuzu::UnitySettersWanted(L"﻿#cfg roles=0 embed=0 zh=1\r\n#yuzuunity2\r\n"),
+          "#yuzuunity: the generic Unity setters only when the line is there");
     MeguLitYuzu::GuestMethod m;
     Check(!MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMPRuby@1", m) && !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App..Set@1", m) &&
               !MeguLitYuzu::ParseGuestMethod(L"01007FF023A0E000:App.TMP-Ruby.Set@1", m) && !MeguLitYuzu::ParseGuestMethod(L"1007FF023A0E000:App.T.S@1", m),

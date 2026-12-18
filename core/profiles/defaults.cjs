@@ -52,6 +52,15 @@ module.exports={
      in the emulated machine (native/megulithook/GuestText.h). Not yet seen in the full MeguLit on a real game, so off: an emulator
      stream is read-only, exactly as before. true = the bridge lets the emulator streams it selects write back. */
   emulatorGuestWrite:false,
+  /* 2026-12-18 a Unity title on yuzu/Eden that the hook's table has no row for and whose diff names no method of its own: the hook
+     finds the Unity UI text setters (native/megulithook/UnityTextSetters.h) in the IL2CPP runtime's records and reads them (the control
+     file's #yuzuunity line, YuzuEngine.cpp). Off here; the Switch layer (core/profiles/engines/yuzu.cjs) turns it on */
+  yuzuUnitySetters:false,
+  /* 2026-12-18 (ときめきメモリアル Girl's Side 4th Heart（心跳回忆 GS4）, on Eden: a debug console, a Unity text the game fills with its
+     middleware's log, held Japanese lines and was selected before the first dialogue) RegExp sources on a line: a stream (one text
+     component at one caller) that ever shows a line they match is a log console, never selected and never sent to the reader
+     (native/HookBridge.cs LogStream). [] = the kernel: no stream is taken for a log */
+  logStreamLines:[],
   /* 2026-12-06 (ピオフィオーレの晩鐘 -Ricordo-, IET: the last line stayed over the title after a soft reset, under the full-screen menu
      and over the logos) the id of the top-level layer the game's own scripts keep the text window in (this game: POSZ_MAIN_WIN = 900).
      The hook reports what the script tags did to a layer (native/megulithook/ArtemisTags.h); with the id declared, the reader's line

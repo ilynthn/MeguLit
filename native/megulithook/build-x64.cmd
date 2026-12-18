@@ -48,7 +48,7 @@ for %%F in (hde32.h pstdint.h) do copy /y "%~dp0..\shared\minhook\src\hde\%%F" "
 rem yuzu and its forks (64-bit only): LunaHook's emulators/yuzu.cpp with the guest-string write-back (GuestText.h, GuestTextHook.h; YuzuGuestText.h lists the IL2CPP setters)
 copy /y "%~dp0YuzuEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\yuzu.cpp" >nul || exit /b 1
 for %%F in (YuzuGuestText.h GuestText.h GuestTextHook.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\%%F" >nul || exit /b 1
-rem yuzu: the IL2CPP text setters of a Unity title the table does not list (generic setters off unless MEGULIT_GUEST_ENGINE=1; a title whose diff sets draw.yuzuGuestMethods gets its own method)
+rem yuzu: the IL2CPP text setters of a Unity title the table does not list (generic setters when the Switch layer asks and the title has no table row or diff method of its own; a title whose diff sets draw.yuzuGuestMethods gets its own method)
 for %%F in (GuestIl2cpp.h UnityTextSetters.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\%%F" >nul || exit /b 1
 rem PPSSPP: LunaHook's emulators/ppsspp.cpp with the same guest-string write-back
 copy /y "%~dp0PpssppEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\ppsspp.cpp" >nul || exit /b 1
