@@ -112,8 +112,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-group[data-closed] > .lm-group-body { grid-template-rows: 0fr; opacity: 0; }
 .lm-group-body > .lm-items { min-height: 0; overflow: hidden; }
 .lm-group-body > .lm-items[hidden] { display: block; visibility: hidden; transition: visibility 0s 180ms; }
-.lm-side-row { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; height: 30px; padding: 0 8px 0 12px; border: 0; border-radius: 8px;
-  background: transparent; color: var(--mgc-ink-2); font: 400 14px/20px var(--mgc-ui, inherit); text-align: start; cursor: pointer; }
+.lm-side-row { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; height: var(--side-row); padding: 0 8px 0 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--mgc-ink-2); font: var(--side-item-weight) var(--side-item-size)/var(--side-line) var(--nav-sans); text-align: start; cursor: pointer; }
 .lm-side-row .lm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-side-row small { flex: none; font: 400 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
 .lm-side-row:is(:hover, :focus-visible) { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); }
