@@ -430,6 +430,98 @@ test('Alt+T 内嵌 has the cover card: a switch and three looks with names that 
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrameLook),closed,'nothing listens once the menu is closed (closed: '+closed+')');
 });
 
+/* 2026-12-19 live test (owner, 素晴らしき日々～不連続存在～ (美好的每一天～不连续的存在～)): Alt+T reopened on 内嵌, the tab used last.
+   The three looks had no names and none was marked, a click on one changed nothing, and the frame stayed the glass panel. */
+const openOnMask=async page=>{
+ await page.evaluate(()=>{localStorage.setItem('megulit-menu-tab','mask');window.__megulitChinese.toggleGalMenu();});
+ await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-menu-category=mask] [data-cover-frame-card]'));await settle(page);
+};
+const looksCard=page=>page.evaluate(()=>{const c=document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-card]');
+ return {names:[...c.querySelectorAll('[data-cover-look]')].map(n=>n.textContent.trim()),selected:c.querySelector('[data-cover-look][aria-selected=true]')?.dataset.coverLook||null,
+  desc:c.querySelector('[data-cover-look-desc]').textContent,move:c.querySelector('[data-cover-move]')?.hidden===false};});
+test('Alt+T opened straight on 内嵌: the looks have their names and the picked one is marked, a click switches the frame, and each says what it looks like',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true});
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'ocr'}));await settle(page);
+ assert.equal((await seen(page)).look,'panel');
+ await openOnMask(page);
+ let c=await looksCard(page);
+ assert.deepEqual(c.names,['原位换字','模糊背景','玻璃面板'],'each look has its name');
+ assert.equal(c.selected,'panel','the look in use is marked');
+ assert.match(c.desc,/面板/,'and says what it looks like: '+c.desc);
+ for(const look of ['blur','panel','blur']){
+  await page.evaluate(l=>document.querySelector('.megulit-cn-dialog[open] [data-cover-look='+l+']').click(),look);await settle(page);
+  c=await looksCard(page);
+  assert.equal(c.selected,look,'the click marks '+look);
+  assert.equal((await seen(page)).look,look,'and the frame changes to '+look);
+ }
+ assert.match(c.desc,/模糊/,'the blurred look says what it is: '+c.desc);
+ await page.evaluate(l=>window.__megulitI18n.set(l),'en');await settle(page);
+ c=await looksCard(page);
+ assert.deepEqual(c.names,['Replace in place','Blurred backdrop','Glass panel']);assert.match(c.desc,/[Bb]lur/,'en: '+c.desc);
+ await page.evaluate(l=>window.__megulitI18n.set(l),'ja');await settle(page);
+ c=await looksCard(page);
+ assert.deepEqual(c.names,['その場で差し替え','背景ぼかし','ガラスパネル']);assert.match(c.desc,/ぼか/,'ja: '+c.desc);
+});
+
+/* 2026-12-19 live test (owner, 素晴らしき日々): on a game without its box the frame was as wide as the line on screen when the box was
+   found: a short first line made a small block, the next longer line ran out of it, and it changed size from scene to scene */
+test('cover mode on a box found from a short line: the frame spans the box as far from the right edge as from the left, the same on every scene',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
+ const found=box=>page.evaluate(box=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{...box,page:false,lines:[]},cw:1280,ch:720,reader:'model'}),box).then(()=>settle(page));
+ await found({x:120,y:500,width:440,height:180});
+ const short=(await seen(page)).hit;
+ assert.deepEqual([short.left,short.right],[120,1160],'a short line: the box across the game '+JSON.stringify(short));
+ await found({x:120,y:500,width:1040,height:180});
+ const long=(await seen(page)).hit;
+ assert.deepEqual([long.left,long.right],[short.left,short.right],'a long line on the next scene: the same box');
+ /* a column of vertical text is not widened */
+ await found({x:900,y:60,width:200,height:600});
+ const column=(await seen(page)).hit;
+ assert.deepEqual([column.left,column.right],[900,1100],'vertical text keeps its own box '+JSON.stringify(column));
+});
+
+/* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 goes where the user puts it, dragged or with two sliders, the two in step; and
+   (owner, the same test) the glass panel's drop shadow read as a dark band at its bottom, like a fault */
+test('cover mode position: a slider and a drag move the frame and its line together and show the same value; closed, the frame is the game\'s again',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ let v=await seen(page);
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.megulit-cover-frame')).boxShadow),'none','no drop shadow under the glass panel');
+ const start={hit:v.hit,line:v.lineBox};
+ await openOnMask(page);
+ assert.equal((await looksCard(page)).move,true,'the glass panel has its position sliders');
+ const field=name=>page.evaluate(n=>{const f=document.querySelector('.megulit-cn-dialog[open] [name='+n+']');return {value:Number(f.value),shown:f.previousElementSibling?.textContent||''};},name);
+ /* a slider */
+ await page.evaluate(()=>{const f=document.querySelector('.megulit-cn-dialog[open] [name=galCoverFrameY]');f.value='-10';f.dispatchEvent(new Event('input',{bubbles:true}));});await settle(page);
+ v=await seen(page);
+ assert.equal(v.hit.top-start.hit.top,-72,'up by 10% of the game window '+JSON.stringify(v.hit));
+ assert.equal(Math.round(v.lineBox.top-start.line.top),-72,'the line goes with it');
+ /* a drag on the frame's blank part: the pointer is MeguLit's while Alt+T is open */
+ assert.ok(v.regions.some(r=>!r.pass&&inside(v.hit,r)),'open: the frame takes the pointer '+JSON.stringify(v.regions));
+ /* left of the menu (it lies over the right of the game here), clear of the panel's round corner and of the line */const from={x:v.hit.left+40,y:v.hit.bottom-16};
+ for(const [type,x,y] of [['mouseMoved',from.x,from.y],['mousePressed',from.x,from.y],['mouseMoved',from.x+64,from.y+36],['mouseMoved',from.x+128,from.y+72],['mouseReleased',from.x+128,from.y+72]])
+  await page.c.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+ await settle(page);
+ v=await seen(page);
+ assert.deepEqual([await field('galCoverFrameX'),await field('galCoverFrameY')].map(f=>f.value),[10,0],'the drag moved it 10% right and back down 10%');
+ assert.equal((await field('galCoverFrameX')).shown,'10','the slider shows where the drag left it');
+ assert.deepEqual([v.hit.left-start.hit.left,v.hit.top-start.hit.top],[128,0],'the frame is where it was dragged '+JSON.stringify(v.hit));
+ assert.equal(Math.round(v.lineBox.left-start.line.left),128,'with its line');
+ assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrameX),10);
+ /* 原位换字 lies on the game's own rows: no sliders */
+ await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-look=blend]').click());await settle(page);
+ assert.equal((await looksCard(page)).move,false,'原位换字 has no position');
+ await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-look=panel]').click());await settle(page);
+ await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
+ await page.waitForFunction(()=>!document.querySelector('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving]'));await settle(page);
+ await prefs(page,{coverFrameX:10,coverFrameY:0});
+ v=await seen(page);
+ assert.ok(v.regions.some(r=>r.pass&&inside(v.hit,r))&&!v.regions.some(r=>!r.pass&&at(r,v.hit.right-10,v.hit.bottom-6)),'closed: a click on the frame\'s blank part reaches the game');
+});
+
 /* 2026-12-18 live tests of 原位换字 (WHITE ALBUM2 (白色相簿2), euphoria): what the reader does with the bridge's patch */
 const SECOND='降りてくる粉雪は、ますますその数を増やしていく。',THIRD='その騒がしさをかき消すように、';
 const ROWS=[{x:262,y:582,width:600,height:30},{x:262,y:622,width:420,height:30}];

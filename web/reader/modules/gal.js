@@ -1099,6 +1099,7 @@
         <select name="galCoverFrameLook" hidden tabindex="-1" aria-hidden="true"><option value=""></option><option value="blend"></option><option value="blur"></option><option value="panel"></option></select>
         <div data-cover-params="blur" hidden><label>模糊<input name="galCoverFrameBlur" type="number" min="8" max="48" step="1"></label><label>压暗（%）<input name="galCoverFrameDim" type="number" min="0" max="80" step="1"></label></div>
         <div data-cover-params="panel" hidden><label>底色<input name="galCoverFrameTint" type="hidden"><input type="color" data-cover-tint-picker></label><button type="button" class="megulit-cm-link" data-cover-tint-game data-no-i18n></button><label>不透明度（%）<input name="galCoverFrameAlpha" type="number" min="40" max="100" step="1"></label></div>
+        <div data-cover-move hidden><label>左右<input name="galCoverFrameX" type="number" min="-50" max="50" step="0.5"></label><label>上下<input name="galCoverFrameY" type="number" min="-50" max="50" step="0.5"></label><small>菜单开着时也可以直接拖动阅读框</small></div>
         <small data-cover-frame-state role="status" data-no-i18n></small>
       </div>
       <details><summary>局部模糊与原文字扫描范围</summary>
@@ -1244,7 +1245,7 @@
     const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
-     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',
+     coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',
      typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',

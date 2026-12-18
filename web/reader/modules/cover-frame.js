@@ -67,6 +67,8 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame>b{position:absolute;inset:0;background-repeat:no-repeat;will-change:background-position}
 .megulit-cover-frame>i{position:absolute;inset:0;background:linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
 .megulit-cover-frame>span{position:absolute;left:var(--cf-fl);right:var(--cf-fr);bottom:var(--cf-fb);top:var(--cf-ft)}
+.megulit-cover-frame[data-grab]>span{pointer-events:auto;cursor:move;touch-action:none}
+body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{translate:var(--megulit-cover-shift,0px 0px)}
 .megulit-cover-frame[data-look=blend]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent),linear-gradient(180deg,transparent,#000 8px,#000 calc(100% - 8px),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
 .megulit-cover-frame[data-look=blend]>i{display:none}
@@ -76,7 +78,8 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame[data-look=blur]>b{filter:blur(var(--cf-blur)) saturate(1.15)}
 .megulit-cover-frame[data-look=blur]{-webkit-mask-image:linear-gradient(180deg,transparent,#000 var(--cf-ft),#000 calc(100% - var(--cf-mb)),transparent),linear-gradient(90deg,transparent,#000 var(--cf-fl),#000 calc(100% - var(--cf-fr)),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
-.megulit-cover-frame[data-look=panel]{border-radius:var(--cf-radius);box-shadow:0 12px 32px rgba(0,0,0,.34),0 2px 6px rgba(0,0,0,.18)}
+/* 2026-12-19 (owner): a drop shadow under the panel read as a dark band at its bottom, like a fault; the glass keeps only its own edge */
+.megulit-cover-frame[data-look=panel]{border-radius:var(--cf-radius)}
 .megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur)) saturate(1.35)}
 .megulit-cover-frame[data-look=panel]>i{border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b));
  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.18)}
@@ -270,11 +273,18 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(typeof m.source==='string'&&(m.source===line||m.source!==before))waiting=false;
   if(found!==undefined&&!('located' in m)&&!('plate' in m)&&!('message' in m)){tick();return;}
   /* where the bridge found the box (client device px of a picture cw x ch); its first answer, found or not, lets the frame show */
-  if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?{...f,cw:m.cw,ch:m.ch}:null;if('located' in m){tick();return;}}
+  if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?wide({...f,cw:m.cw,ch:m.ch}):null;if('located' in m){tick();return;}}
   if(m.plate===false)plate=null;
   else if(m.jpeg)plate={url:'url("data:image/jpeg;base64,'+m.jpeg+'")',box:{x:m.x,y:m.y,w:m.width,h:m.height}};
   stale=m.stale===true;tick();
  };
+ /* 2026-12-19 live test (owner, 素晴らしき日々～不連続存在～ (美好的每一天～不连续的存在～)): a box found from the text on screen
+    is as wide as what was on screen when it was read: on a scene whose first line was short the frame was a small block, the next
+    longer line ran out of it onto the game's own text, and it changed size from scene to scene. A dialogue box lies across the
+    middle of the game, so a box found in a row (not a page, not a column of vertical text) reaches as far from the right edge as
+    it does from the left. */
+ function wide(f){if(f.page===true||f.perLine===true||!(f.cw>0)||f.width<f.height)return f;
+  const margin=Math.max(0,Math.min(f.x,f.cw-(f.x+f.width)));return {...f,x:margin,width:f.cw-margin*2};}
  /* what the bridge reads (client device px): the box's picture for 像游戏原框, and where the box is on a game without its area; once
     the bridge has found the box, the box sent here is its own and a new one does not start its reads over */
  function ask(withPlate,locate,erase=false){
@@ -328,8 +338,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const erase=!!next&&chosen()==='blend'&&!(next.share>PAGE_SHARE||next.page===true),answer=erase&&inplace&&inplace.for===line?inplace:null;
   const hold=!!next&&(next.perLine&&waiting&&!erase||erase&&!answer);
   document.body.classList.toggle('megulit-cover-wait',hold);
-  if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
-  if(!next){hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
+  if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){moved(null);if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
+  if(!next){moved(null);hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
   const locate=next.source==='found'||next.source==='box';
   if(erase&&!answer){rect=next;ask(false,locate,true);hideNow();plain(false);gameText(null);follow(null);note='';data('wanted','blend');cardState();return;}
   if(locate&&found===undefined&&!erase||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
@@ -350,10 +360,31 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   else{ask(want2==='blend',locate);gameText(null);
    look=want2==='blend'&&(!plate||stale)?'blur':want2;note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';}
   if(look==='panel'&&!page())rect=capsule(rect);
+  {const s=shift();if(s)rect={...rect,left:rect.left+s.x,top:rect.top+s.y};moved(s);}
   data('look',look);data('wanted',want2);data('note',note);
   place();paint();
   follow(look==='inplace'?inplaceRows(next,answer):next.source==='found'?next:null);if(want)show();plain(true);cardState();
  }
+ /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 goes where the user puts it (coverFrameX/Y, % of the game window: dragged
+    while Alt+T is open, or its two sliders; both are the same two fields), and the reader's line goes with it. 原位换字 lies on the
+    game's own rows and a page is covered line by line on them: neither moves. */
+ function shift(){const p=prefs(),c=b.gameArea?.();if(!c||chosen()==='blend'||page())return null;
+  const v=k=>Math.max(-50,Math.min(50,Number(p[k])||0)),x=v('coverFrameX'),y=v('coverFrameY');
+  return x||y?{x:Math.round(c.width*x/100),y:Math.round(c.height*y/100)}:null;}
+ function moved(s){const on=!!s;if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
+  css(document.body,'--megulit-cover-shift',on?s.x+'px '+s.y+'px':'');}
+ /* the frame takes the pointer only while Alt+T is open (a drag moves it); otherwise a click on its blank part is the game's */
+ function grab(){const on=!!bound?.card?.closest('[open]')&&prefs().coverFrame===true&&chosen()!=='blend'&&!frame.hidden&&!page();
+  if(on!==('grab' in frame.dataset)){if(on)frame.dataset.grab='';else delete frame.dataset.grab;window.__megulitHitRegionsRefresh?.(true);}}
+ hit.addEventListener('pointerdown',event=>{
+  const card=bound?.card,c=b.gameArea?.();if(!('grab' in frame.dataset)||event.button!==0||!card||!c)return;
+  const fx=card.querySelector('[name=galCoverFrameX]'),fy=card.querySelector('[name=galCoverFrameY]');if(!fx||!fy)return;
+  event.preventDefault();event.stopPropagation();hit.setPointerCapture?.(event.pointerId);
+  const x0=event.clientX,y0=event.clientY,p0=Number(prefs().coverFrameX)||0,q0=Number(prefs().coverFrameY)||0,r1=v=>String(Math.round(Math.max(-50,Math.min(50,v))*2)/2);
+  const move=e=>{put(fx,r1(p0+(e.clientX-x0)*100/c.width));put(fy,r1(q0+(e.clientY-y0)*100/c.height));};
+  const end=()=>{hit.removeEventListener('pointermove',move);hit.removeEventListener('pointerup',end);hit.removeEventListener('pointercancel',end);};
+  hit.addEventListener('pointermove',move);hit.addEventListener('pointerup',end);hit.addEventListener('pointercancel',end);
+ });
  /* 原位换字: the reader's line lies on the rows the bridge erased, in the box the frame was asked for (client device px) */
  function inplaceRows(box,answer){
   const client=b.gameArea?.(),k=dpr();if(!client)return null;
@@ -390,7 +421,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  }
  /* the card follows the frame only when what it shows changes; gal.js paints it when it fills the menu, and its own input repaints it */
  let shownState='';
- function cardState(){const s=note+'|'+frame.hidden;if(s!==shownState){shownState=s;paintCard();}}
+ function cardState(){grab();const s=note+'|'+frame.hidden;if(s!==shownState){shownState=s;paintCard();}}
  (window.__megulitReaderIntervals?.set||setInterval)(tick,120);
  /* 2026-12-18 live test (euphoria): on the next line the patch of the line before lay over the new line's text for up to a tick
     (about 180 ms seen). A patch is of its own line only: it goes the moment the line changes */
@@ -407,7 +438,11 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     tab change) and every listener on the card goes when the menu closes. */
  let bound=null;
  const openCard=()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-card]');
- function onMenu(){const card=openCard();if(!card)return;if(bound?.card!==card)bindCard(card);
+ /* 2026-12-19 live test (owner): Alt+T opens on the tab used last; on 内嵌 its event came while the menu was being built, before the
+    dialog was open, so the card was never bound: the looks had no names, a tile did nothing and none was marked. The card is the
+    one in the dialog the event comes from, open or not yet; it is painted once the dialog is open. */
+ function onMenu(event){const card=event?.target?.querySelector?.('[data-cover-frame-card]')||openCard();if(!card)return;if(bound?.card!==card)bindCard(card);
+  requestAnimationFrame(()=>{paintCard();tick();});
   const picker=card.querySelector('[data-cover-tint-picker]'),hidden=card.querySelector('[name=galCoverFrameTint]');if(picker&&hidden&&document.activeElement!==picker)picker.value=fromHex(hidden.value)?hidden.value:hex(tint||[34,46,60]);
   paintCard();}
  /* a field set here tells the form as the user's own edit would */
@@ -431,6 +466,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   for(const tile of card.querySelectorAll('[data-cover-look]')){const v=tile.dataset.coverLook,sel=String(v===current),name=tile.querySelector('[data-cover-look-name]');
    if(tile.getAttribute('aria-selected')!==sel)tile.setAttribute('aria-selected',sel);if(name&&name.textContent!==t(v))name.textContent=t(v);}
   for(const box of card.querySelectorAll('[data-cover-params]'))box.hidden=!on||box.dataset.coverParams!==current;
+  const move=card.querySelector('[data-cover-move]');if(move)move.hidden=!on||current==='blend';
   const looks=card.querySelector('.megulit-cover-looks');if(looks)looks.hidden=!on;
   const back=card.querySelector('[data-cover-default]');if(back){back.hidden=!on||!LOOKS.includes(select?.value)||select.value===gameLook();if(back.textContent!==t('useDefault'))back.textContent=t('useDefault');}
   const match=card.querySelector('[data-cover-tint-game]');if(match&&match.textContent!==t('fromGame'))match.textContent=t('fromGame');
@@ -446,7 +482,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(frame.hidden||!rect)return null;
   if(page()){const g=glyph()*.3,rows=lines().map(x=>({left:x.l-g,top:x.t-g,right:x.r+g,bottom:x.b+g}));return {paint:rows,wheel:rows};}
   const f=frame.getBoundingClientRect(),h=hit.getBoundingClientRect();
-  return {paint:[{left:f.left,top:f.top,right:f.right,bottom:f.bottom}],wheel:[{left:h.left,top:h.top,right:h.right,bottom:h.bottom}]};
+  return {paint:[{left:f.left,top:f.top,right:f.right,bottom:f.bottom}],wheel:[{left:h.left,top:h.top,right:h.right,bottom:h.bottom}],grab:'grab' in frame.dataset};
  };
  /* game-fit.js: in place, the translation stays in the game's dialogue box under the line (its bottom, CSS px), never moved above */
  b.coverFrameInPlace=()=>look==='inplace'&&rect&&!frame.hidden&&rect.box>0?{bottom:rect.box}:null;
