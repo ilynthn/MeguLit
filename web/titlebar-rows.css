@@ -6,9 +6,9 @@
    （titlebar-menu.js）；后面一排文字入口（历史、帮助、教程、工具、设置、关于，12px 无衬线、次要色），像系统菜单栏一样矮而安静。
    「设置」「关于」在第一行和应用菜单里都有（店主 12-16 要第一行也放「关于」），两处点的是同一个按钮；
    第二行 44px：前进后退（左缘和图标对齐），隔 16px 左右就是一排连续的主导航（17px 粗无衬线），不再分组留空。
-   两行文字中心相距 28px，和 Steam 一样读成一块；主导航文字下方 24px 是星芒和底线，再往下是内容。
+   两行文字中心相距 28px，和 Steam 一样读成一块；主导航文字下方是当前页的下划线，再往下是内容。
    主次靠字号、字重和明度分，不靠线和框；图标没有底色和边框，只在悬停、按下、菜单打开时亮起一圈暖光。
-   选中标记沿用原来的星芒、亮光和中间亮向两边暗的底线，只改它所在的位置。 */
+   当前页只用字色和文字下面一条细线标出，不用星芒和光晕（店主 12-19）。 */
 :root {
   /* 导航和密集列表用的无衬线：假名走 MeguLit Kana（app.css），拉丁字形走 Segoe UI，汉字按界面语言落到系统的黑体。标题仍用衬线。 */
   --nav-sans: "MeguLit Kana", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Yu Gothic UI", sans-serif;
@@ -166,16 +166,18 @@
       letter-spacing: .04em;
     }
     & #bar-tools { grid-area: 2 / 3; align-self: center; margin-right: 16px; }
-    /* 星芒、亮光和底线跟着主导航留在第二行下沿；当前页是第一行的工具、设置、关于时整套移到第一行文字下面。 */
+    /* 12-19 店主：当前页不要星芒和光晕。当前项字亮一档，文字下面一条 2px 的强调色细线，宽度等于文字（grimoire.js 写 --ink-w）；
+       主导航在第二行下沿，当前页是第一行的工具、设置、关于时移到第一行文字下面，两处同一个样子。 */
     & .tab-ink { height: 44px; }
+    & .tab-ink::before {
+      left: calc(var(--ink-w, 24px) / -2); bottom: 8px; width: var(--ink-w, 24px); height: 2px;
+      border: 0; border-radius: 1px; background: var(--nav-accent); box-shadow: none;
+      transition: width 200ms ease, left 200ms ease;
+    }
+    & .tab-ink::after { content: none; }
     &:has(.top-tabs-util [aria-current="page"]) {
       & .tab-ink { bottom: 44px; height: 32px; }
-      & .tab-ink::before {
-        height: 24px;
-        border-bottom: 1px solid;
-        border-image: linear-gradient(to right, transparent, color-mix(in srgb, var(--nav-accent) 44%, transparent), transparent) 1;
-      }
-      & .tab-ink::after { bottom: 0; width: 4px; height: 4px; left: -2px; }
+      & .tab-ink::before { bottom: 4px; }
     }
     @media (max-width: 1120px) {
       --nav-pad: 8px;

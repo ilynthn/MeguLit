@@ -106,6 +106,17 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
     assert.deepEqual(await edge.evaluate(navLayout), {two:true,fits:true,aligned:true}, '新版两行入口不重叠、「图标 + MeguLit」在第一行左上角、前进后退在它正下方，星芒在当前项下方，窗口宽度 '+width);
     assert.deepEqual(await edge.evaluate(rowOne), {learning:true,oneLine:true,buttons:true}, '学习模式在第一行右侧，顶栏没有下载入口（店主 12-16：下载从作品库底栏进），顶栏文字不换行，窗口按钮不被挤，窗口宽度 '+width);
   }
+  /* 店主 12-19：当前页（主导航和第一行的「设置」两处）不要星芒和光晕，只用文字下面一条和文字同宽的细线 */
+  const mark = `(()=>{const ink=document.querySelector('.tab-ink'),a=getComputedStyle(ink,'::after'),b=getComputedStyle(ink,'::before'),tab=document.querySelector('.top-tab[aria-current=page]'),
+      cs=getComputedStyle(tab),text=tab.getBoundingClientRect().width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+      return {star:a.content!=='none'&&a.display!=='none',glow:b.backgroundImage!=='none'||b.boxShadow!=='none',line:b.height,width:Math.abs(parseFloat(b.width)-text)<2};})()`;
+  await until(`!document.querySelector('.tab-ink').getAnimations({subtree:true}).length`, '下划线落定');
+  assert.deepEqual(await edge.evaluate(mark), {star:false,glow:false,line:'2px',width:true}, '主导航当前项只有一条和文字同宽的细线');
+  await edge.evaluate("document.querySelector('.top-tabs-util [data-route=settings]').click();1");
+  await until(`window.__megulitRoute().route==='settings' && !document.querySelector('.tab-ink').getAnimations({subtree:true}).length`, '打开设置');
+  assert.deepEqual(await edge.evaluate(mark), {star:false,glow:false,line:'2px',width:true}, '第一行「设置」当前项和主导航同一个样子');
+  await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
+  await until(libraryCurrent, '回到作品库');
   /* 学习模式开关的文字和圆点随状态变化，历史入口始终可见 */
   const learning = `(()=>{const b=document.querySelector('[data-learning-mode]'),l=b.closest('.learning-mode'),s=getComputedStyle(b,'::before');
       return {on:b.checked,label:getComputedStyle(l).color,knob:s.backgroundColor,shift:s.transform,history:!!document.querySelector('.top-tabs-util [data-route=history]').offsetParent};})()`;
