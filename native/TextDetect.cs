@@ -207,7 +207,9 @@ public static class TextDetect{
     // centred, also while it types out): rows only on the right are the box's own buttons and click-wait mark, as on a box drawn
     // before the line's first character, and are not the line. Null without such rows.
     public static List<Rectangle> Dialogue(List<Rectangle> all,int W,int H,int chars){
-        double glyph=Math.Max(8,H*.014);var rows=all.FindAll(r=>r.Height>=glyph&&r.Width>=r.Height*1.5);double score;
+        /* a row is wider than tall; 2026-12-18 live test (euphoria, cover mode in place): a line of two or three characters (っ！, あ。)
+           is about as wide as tall, and with the 1.5 the line had no row at all */
+        double glyph=Math.Max(8,H*.014),wide=chars>0&&chars<=4?.8:1.5;var rows=all.FindAll(r=>r.Height>=glyph&&r.Width>=r.Height*wide);double score;
         var block=Block(rows,W,H,chars,false,null,out score);if(block==null)return null;
         int tall=0;foreach(var r in block)tall=Math.Max(tall,r.Height);block.RemoveAll(r=>r.Height<tall*.7);
         int left=W;foreach(var r in block)left=Math.Min(left,r.Left);if(left>W*.5)return null;

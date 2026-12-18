@@ -10,7 +10,8 @@ internal sealed class CaptureSchedule : IDisposable {
  internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail, MenuParagraphs, NamedArt,
   /* 2026-12-18 cover mode's empty-box read (GameTextMask.CoverRead): its own frame per page, so it never takes the partial mask's */
   Cover,
-  /* 2026-12-18 cover mode's text check (CoverTextWatch): a frame per check, every 500 ms while a line is up under the frame */
+  /* 2026-12-18 cover mode's text check (CoverTextWatch): a frame per check, every 250 ms while a line is up under the frame, also
+     while the dialogue box is away (paused, a hidden box): that is when it looks for the text to come back */
   Presence,
   /* 2026-12-18 the scene probe's own text-window hide (E578): frames after the player's input while that hide pauses the captures
      (mode 3), so the probe sees the box come back (ObservationPlan.TakeBoxReturn) */
@@ -70,6 +71,9 @@ internal sealed class CaptureSchedule : IDisposable {
   /* 2026-12-18 live test (euphoria, cover mode off: the player hid the box with a right click and showed it again): the
      probe's hide paused every capture, its own with them, so the line came back only with the next line. Never while skipping. */
   if(use==Use.BoxReturn)return false;
+  /* 2026-12-18 live test (euphoria, cover mode on, the same right click): the hide paused the text check too (mode 3), so the line
+     and its frame came back only with the next line */
+  if(use==Use.Presence)return false;
   if(use==Use.NamedArt&&(mode==5||mode==4||mode==3||mode==0))return false;
   // The host asks for one OCR art scan per settled page of such a scene; every other capture stays paused.
   if(use==Use.Art&&mode==5)return false;
@@ -78,6 +82,7 @@ internal sealed class CaptureSchedule : IDisposable {
   if(mode==3&&(use==Use.MenuTitle||use==Use.MenuDescription||use==Use.MenuDetail||use==Use.MenuParagraphs))return state.ReadBoolean(12);
   return (mode!=0||state.ReadBoolean(12))&&!(recovery&&MayRecover);
  }
+ public bool Allows(Use use){return !Blocked(use,false);}
  public bool RecoveryDue{get{return !Blocked(Use.Scene,true)&&now()>=state.ReadInt64(16);}}
  public bool MayRecover{get{return state.ReadBoolean(8);}}
  // A previous page may still be capturing when the new page's worker arrives.

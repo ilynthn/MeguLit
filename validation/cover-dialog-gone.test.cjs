@@ -86,7 +86,7 @@ function replay(t){
   ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
  const exe=path.join(work,'replay.exe');
  execFileSync(csc,['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/out:'+exe,...refs.map(f=>'/reference:'+f),
-  ...['native/TextPresence.cs','native/TextDetect.cs','validation/helpers/CoverTextReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
+  ...['native/TextPresence.cs','native/TextDetect.cs','native/CaptureSchedule.cs','validation/helpers/CoverTextReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
  return exe;
 }
 const decisions=out=>Object.fromEntries(out.trim().split(/\r?\n/).filter(l=>/^[a-z-]+ /.test(l)&&!l.startsWith('TIMING')).map(l=>{const i=l.indexOf(' ');return [l.slice(0,i),l.slice(i+1)];}));
@@ -113,7 +113,40 @@ test('the bridge: the line\'s text under the frame followed on the game\'s pictu
   assert.equal(out.dimmed,'- - - - - -','text dimmed or blinking in place');
   assert.equal(out.shake,'- - - - - - - -','the screen shaking a few pixels');
   assert.equal(out.scenery,'- - - - - - -','the scene changing behind a see-through box that keeps its text');
+  /* 2026-12-18 live test (euphoria, right click hide): in place the frame is a picture of the line's box; it stayed on the empty
+     scene about 0.4 s as a black bar. In place one miss asks the detector, every 120 ms */
+  assert.equal(out['quick-hide-window'],'- - hide - show -','in place: hidden on the first check without the box, back with it');
+  assert.equal(out['quick-typewriter'],'- - - - - - - - - - - -','in place too, a line typed out hides nothing');
+  /* a white flash over the whole picture takes the game's box too: in place the frame (a picture of that box) goes with it and comes
+     back on the next check, where out of place the flash between two checks is not seen */
+  assert.equal(out['quick-flash'],'- - hide show -','in place, a white flash over the box: the frame goes with the box and is back the next check');
+  /* the same live test: the scene probe saw the box hidden and paused the captures (mode 3), the text check with them, so the
+     line and its frame came back only with the next line */
+  const paused=decisions(execFileSync(replay(t),['--paused'],{windowsHide:true,encoding:'utf8',timeout:60000}));
+  assert.deepEqual(paused,{running:'True True','box-hidden':'True False',paused:'True False',skip:'False False'},
+   'the text check runs while the box is hidden (it is what sees the text come back), never while skipping');
  });
+
+test('cover mode: the player hides the box (right click), the scene probe says so too, and the same text back brings the line back',()=>{
+ for(const config of [{immersion:false},{immersion:true,dialogDetection:'marker'}]){
+  const h=host(config);
+  h.line(JP);
+  h.bridge(gone);h.advance(200);
+  /* the scene probe's strip sees the box go a moment later (live: 0.44 s after the text check) */
+  h.bridge({type:'dialogScene',visible:false,box:true,reason:'text window hidden'});h.advance(200);
+  assert.equal(h.visible,false);
+  /* no capture runs while the box is hidden, so the probe never reports it back: the text check's word is the one */
+  h.bridge(back);h.advance(200);
+  assert.equal(h.visible,true,JSON.stringify(config)+': the line and its frame come back with the box, not with the next line');
+ }
+ /* and the bridge's captures the scene probe's hide paused run again (core/gal-native.cjs visualEvent -> CaptureSchedule.Activity) */
+ const {GalNative}=require('../core/gal-native.cjs');
+ const sent=[],gal={hooks:{},send:m=>sent.push(m),artScan(){}},bridge=m=>GalNative.prototype.visualEvent.call(gal,m);
+ bridge({type:'dialogScene',visible:false,box:true,reason:'text window hidden'});
+ assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:true,skip:false,hiddenBox:true});
+ bridge(back);
+ assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:false,skip:false},'the text back ends the pause');
+});
 
 const frames=process.env.MEGULIT_COVER_FRAMES,model=process.env.MEGULIT_TEXT_DETECT_MODEL||path.join(ROOT,'native','text-detect','ch_PP-OCRv4_det_infer.onnx');
 test('the bridge on real Fate/stay night pictures with the text detection model (local recording)',

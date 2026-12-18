@@ -85,7 +85,10 @@ body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text,body
 body[data-cover-plain~=cn] #reader-host .megulit-hook-reader .megulit-cn-output{-webkit-text-stroke-width:0!important}
 body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-base[data-megulit-reading]::before{-webkit-text-stroke-width:0!important}
 [data-cover-frame-card] .megulit-cover-looks{display:flex;gap:8px;flex-wrap:wrap}
-[data-cover-frame-card] .megulit-cover-looks>button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;min-width:96px}
+/* 2026-12-18 (owner): a tile, square with small corners like its picture, not the menu's pill button (controls-b.js leaves it out) */
+[data-cover-frame-card] .megulit-cover-looks>button[data-cover-look]{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;min-width:96px;border-radius:6px!important;
+ border:1px solid var(--mgc-glass-line,rgba(255,255,255,.16));background:transparent;color:var(--mgc-ink,inherit);font:500 13px/1.2 var(--mgc-ui,inherit);cursor:pointer;transition:background-color .16s ease,border-color .16s ease}
+[data-cover-frame-card] .megulit-cover-looks>button[data-cover-look]:hover{background:var(--mgc-tint,rgba(255,255,255,.06))}
 [data-cover-frame-card] .megulit-cover-looks>button[aria-selected=true]{outline:2px solid var(--megulit-picture-accent,var(--menu-accent,#e0495a));outline-offset:-2px}
 [data-cover-frame-card] .megulit-cover-thumb{position:relative;display:block;width:80px;height:44px;border-radius:4px;overflow:hidden;
  background:linear-gradient(160deg,#6d86a8,#3b4f6e 55%,#2a2a3a)}
@@ -185,7 +188,30 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     if(same){same.l=Math.min(same.l,r.left);same.t=Math.min(same.t,r.top);same.r=Math.max(same.r,r.right);same.b=Math.max(same.b,r.bottom);}else out.push({l:r.left,t:r.top,r:r.right,b:r.bottom});}}
   return out;
  }
+ /* 2026-12-18 live test (euphoria, the typewriter on): the patch took the game's whole line away at once while the reader typed its
+    own line out over about 1.3 s, so the part not typed yet was an empty box. The patch goes with the typing: a row of the game's
+    text is covered as far as the reader's line has typed into it (each character of the reader's line to the row it lies on), the
+    rest of the game's line shows until the reader's own comes over it. Typed out, the whole patch shows. */
+ function typedClip(){
+  const sentence=document.querySelector('.sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line)'),client=b.gameArea?.(),k=dpr();
+  const rows=Array.isArray(inplace?.rows)?inplace.rows.filter(r=>r&&r.height>0):[];
+  if(!sentence||!client||!rows.length||!sentence.querySelector('.megulit-typewriter-pending'))return '';
+  const bands=rows.map(r=>({top:client.top+r.y/k-rect.top,bottom:client.top+(r.y+r.height)/k-rect.top,typed:0,pending:false,any:false})).sort((a,z)=>a.top-z.top);
+  const middle=band=>(band.top+band.bottom)/2;
+  for(const token of sentence.querySelectorAll('.char-token')){const r=token.getBoundingClientRect();if(!r.width||!r.height)continue;
+   const y=(r.top+r.bottom)/2-rect.top,band=bands.reduce((a,z)=>Math.abs(middle(z)-y)<Math.abs(middle(a)-y)?z:a);
+   band.any=true;if(token.closest('.megulit-typewriter-pending'))band.pending=true;else band.typed=Math.max(band.typed,r.right-rect.left);}
+  let parts='';
+  bands.forEach((band,i)=>{
+   const top=i?Math.round((bands[i-1].bottom+band.top)/2):0,bottom=i<bands.length-1?Math.round((band.bottom+bands[i+1].top)/2):Math.round(rect.height);
+   const right=band.any&&!band.pending?Math.round(rect.width):Math.min(Math.round(rect.width),Math.round(band.typed>0?band.typed+2:0));
+   if(right>0&&bottom>top)parts+='M0 '+top+'h'+right+'v'+(bottom-top)+'h'+(-right)+'Z';});
+  return parts?"path('"+parts+"')":'inset(50%)';
+ }
+ /* typewriter.js: each step of the reader's typing */
+ window.__megulitRevealStep=element=>{if(look==='inplace'&&rect&&!frame.hidden&&element?.closest?.('.megulit-hook-reader'))css(frame,'clip-path',typedClip());};
  function clip(){
+  if(look==='inplace')return typedClip();
   if(!page())return '';const g=glyph()*.3;
   const parts=lines().map(x=>{const l=Math.round(Math.max(0,x.l-g-rect.left)),t=Math.round(Math.max(0,x.t-g-rect.top)),w=Math.round(Math.min(rect.width,x.r+g-rect.left))-l,h=Math.round(Math.min(rect.height,x.b+g-rect.top))-t;
    return w>0&&h>0?'M'+l+' '+t+'h'+w+'v'+h+'h'+(-w)+'Z':'';}).join('');
@@ -310,9 +336,17 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   rect=next;const want2=chosen();
   if(erase){ask(false,locate,true);
    /* no rows of the line found, or a textured box without a GPU to refine it: this line on the blurred look */
-   if(answer.none||answer.refine==='blur'){look='blur';note=answer.none?'noRows':'cpuBlur';gameText(null);}
+   if(answer.none||answer.refine==='blur'){look='blur';note=answer.none?'noRows':'cpuBlur';gameText(null);
+    /* 2026-12-18 live test (WHITE ALBUM2 without a GPU): the box asked for ended in the line's second row and the blur fades inward at
+       its bottom, so the lower half of that row showed under the frame like a strikethrough. The blurred frame takes in the rows the
+       bridge found, with the room its bottom fade needs below them */
+    const client=b.gameArea?.(),k=dpr(),a=answer.patch;
+    if(client&&a){const left=Math.min(next.left,client.left+a.x/k),top=Math.min(next.top,client.top+a.y/k),right=Math.max(next.left+next.width,client.left+(a.x+a.width)/k),
+      text=client.top+(a.y+a.height)/k,limit=client.top+client.height;
+     rect={...next,left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(Math.max(next.top+next.height,text)-top)};
+     const fade=fades().mb;if(fade>0&&text+fade>rect.top+rect.height)rect.height=Math.round(Math.min(limit,text+fade)-rect.top);}}
    else{look='inplace';note='';const client=b.gameArea?.(),k=dpr(),a=answer.patch;
-    if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null};gameText(answer);}}
+    if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null,box:Math.max(next.top+next.height,client.top+(a.y+a.height)/k)};gameText(answer);}}
   else{ask(want2==='blend',locate);gameText(null);
    look=want2==='blend'&&(!plate||stale)?'blur':want2;note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';}
   if(look==='panel'&&!page())rect=capsule(rect);
@@ -358,6 +392,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  let shownState='';
  function cardState(){const s=note+'|'+frame.hidden;if(s!==shownState){shownState=s;paintCard();}}
  (window.__megulitReaderIntervals?.set||setInterval)(tick,120);
+ /* 2026-12-18 live test (euphoria): on the next line the patch of the line before lay over the new line's text for up to a tick
+    (about 180 ms seen). A patch is of its own line only: it goes the moment the line changes */
+ {const onSource=b.onSourceText;b.onSourceText=text=>{const r=onSource?.(text);if(look==='inplace'&&!frame.hidden&&text!==inplace?.for)tick();return r;};}
  addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;found=undefined;
   /* #2573 review: the bridge forgets its box too (Cover off), or it would keep it and not answer again on the same scene */
   ask(false,false);tick();});
@@ -411,5 +448,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const f=frame.getBoundingClientRect(),h=hit.getBoundingClientRect();
   return {paint:[{left:f.left,top:f.top,right:f.right,bottom:f.bottom}],wheel:[{left:h.left,top:h.top,right:h.right,bottom:h.bottom}]};
  };
+ /* game-fit.js: in place, the translation stays in the game's dialogue box under the line (its bottom, CSS px), never moved above */
+ b.coverFrameInPlace=()=>look==='inplace'&&rect&&!frame.hidden&&rect.box>0?{bottom:rect.box}:null;
  b.coverFrameState=()=>({shown:!frame.hidden&&'shown' in frame.dataset,look:frame.dataset.look||'',wanted:frame.dataset.wanted||'',note,rect:rect&&{...rect}});
 })();

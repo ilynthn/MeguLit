@@ -61,6 +61,15 @@ test('the bridge\'s patch: the line\'s rows erased to the empty box, the buttons
   assert.ok(p.mean<=8,'the quick fill alone already hides the text '+JSON.stringify(p));
   assert.deepEqual([r.gone.rows,r.gone.patch],[0,false],'the line\'s text gone, the box\'s buttons still there: nothing erased '+JSON.stringify(r.gone));
   assert.equal(r.typing.coversLine,true,'a line typing out: erased where the rest of it will be '+JSON.stringify(r.typing));
+  /* 2026-12-18 live test (WHITE ALBUM2): the bridge read the box 250 ms after the line, while the game was still typing it out with
+     each character fading in; the rows not drawn yet were not found and the game's text showed through beside the reader's line.
+     It reads now once the box stands still (TextErase.Settle) */
+  /* a line of two characters (euphoria: っ！) is found too; a square mark under a long line is not taken for it */
+  assert.deepEqual(r.short,{rows:1,longLineRows:0},'a short line\'s row is about as wide as tall '+JSON.stringify(r.short));
+  const s=r['typing-sequence'];
+  assert.ok(s&&s.erasedAt>=40,'the line is erased once the game has drawn it all (frame 40), not while it types '+JSON.stringify(s));
+  assert.equal(s.rows,2,'both rows of it');
+  assert.ok(s.uncovered<=.5,'none of the game\'s text left showing beside the reader\'s line '+JSON.stringify(s));
  });
 
 const samples=process.env.MEGULIT_COVER_INPLACE_SAMPLES,model=process.env.MEGULIT_TEXT_DETECT_MODEL||path.join(ROOT,'native','text-detect','ch_PP-OCRv4_det_infer.onnx');
@@ -74,4 +83,16 @@ test('the bridge\'s patch on real pictures: Hakuoki (薄桜鬼) and WHITE ALBUM2
   if(r.wa2){const v=r.wa2;
    assert.equal(v.patch,true);assert.deepEqual([v.textured,v.planCpu],[true,'blur'],'WHITE ALBUM2\'s patterned box: blurred without a GPU');
    if(v.refined)assert.ok(v.meanRefined<v.mean,'the refinement is closer to the box than the quick fill '+JSON.stringify(v));}
+ });
+
+const fixtures=path.join(__dirname,'fixtures','cover-inplace');
+test('the bridge\'s patch on WHITE ALBUM2 (白色相簿2)\'s first line after a scene change, as recorded (text detection model)',
+ {skip:!fs.existsSync(csc)?'requires the Windows .NET Framework compiler':!fs.existsSync(model)&&'no model at '+model,timeout:300000},t=>{
+  /* live: the box fades in, then the game types the line out; the read at 250 ms found no row of it, so no patch came and the game's
+     text stayed under the reader's line for the whole line */
+  const out=execFileSync(build(t),['--sequence',path.join(fixtures,'sequences.txt'),model],{windowsHide:true,encoding:'utf8',timeout:240000});
+  const v=results(out)['wa2-scene'];t.diagnostic(JSON.stringify(v));
+  assert.equal(v.lastRows,3,'the line has three rows');
+  assert.equal(v.rows,3,'all three are erased '+JSON.stringify(v));
+  assert.ok(v.uncovered<1,'and none of the game\'s text shows '+JSON.stringify(v));
  });

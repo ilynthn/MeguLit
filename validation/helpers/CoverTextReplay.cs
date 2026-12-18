@@ -9,6 +9,7 @@ using System.IO;
 // CoverTextWatch.ArmMs later and checks every CoverTextWatch.IntervalMs, the frame being cover mode's box.
 //  (no arguments)  synthetic pictures, one line per case: "<case> <decisions>", a decision per check (hide / show / -); the text
 //                  is found by a stand-in detector (light rows on the frame's area), so the cases need no model and no OCR
+//  --paused        "<mode> <Presence allowed> <Scene allowed>" per CaptureSchedule activity mode (native/CaptureSchedule.cs)
 //  --timing        "TIMING {...}": milliseconds of a check on a 1280 x 720 picture with three rows (no detection), and of arming
 //  --files <x,y,w,h> <model> <frame>...  real game pictures (client px PNGs) one check apart, the first being the line just up; "@line"
 //                  before a frame is a new line. The detector is the text detection model at <model>. Prints a JSON line per check.
@@ -66,24 +67,26 @@ static class CoverTextReplay {
  static Step L(Bitmap p){return new Step{Picture=p,Line=true};}
  // the bridge's own capture: only the frame's part of the picture
  static Step P(Bitmap p){return new Step{Picture=p,Part=true};}
- // one check per step, the first CoverTextWatch.ArmMs after the line, then every CoverTextWatch.IntervalMs
+ // one check per step, the first CoverTextWatch.ArmMs after the line, then every CoverTextWatch.IntervalMs (QuickMs in place)
+ static bool quick;
  static string Run(Func<Bitmap,List<Rectangle>> detect,params Step[] steps){
-  var w=new CoverTextWatch{Detect=detect};var t=new DateTime(2026,12,18);var said=new List<string>();
+  var w=new CoverTextWatch{Detect=detect,Quick=quick};var t=new DateTime(2026,12,18);var said=new List<string>();int every=quick?CoverTextWatch.QuickMs:CoverTextWatch.IntervalMs;
   foreach(var s in steps){
    if(s.Line){w.Line(t);t=t.AddMilliseconds(CoverTextWatch.ArmMs);}
-   if(s.Off){said.Add(w.Off()?"show":"-");t=t.AddMilliseconds(CoverTextWatch.IntervalMs);continue;}
+   if(s.Off){said.Add(w.Off()?"show":"-");t=t.AddMilliseconds(every);continue;}
    var frame=Box;
-   if(!w.Due(t,frame)){said.Add(".");t=t.AddMilliseconds(CoverTextWatch.IntervalMs);continue;}
+   if(!w.Due(t,frame)){said.Add(".");t=t.AddMilliseconds(every);continue;}
    bool? r;
    if(s.Part)using(var part=s.Picture.Clone(frame,PixelFormat.Format32bppArgb))r=w.Step(part,frame.Location,s.Picture.Size,frame,t,s.Seen);
    else r=w.Step(s.Picture,frame,t,s.Seen);
    said.Add(r==null?"-":r.Value?"show":"hide");
-   t=t.AddMilliseconds(CoverTextWatch.IntervalMs);
+   t=t.AddMilliseconds(every);
   }
   return string.Join(" ",said);
  }
  static int Main(string[] args){
   if(args.Length>0&&args[0]=="--timing")return Timing();
+  if(args.Length>0&&args[0]=="--paused")return Paused();
   if(args.Length>2&&args[0]=="--files")return Files(args);
   Func<Bitmap,List<Rectangle>> light=Light;
   var two=new[]{24,18};
@@ -112,6 +115,15 @@ static class CoverTextReplay {
    Console.WriteLine("seen-rows "+Run(b=>new List<Rectangle>(),new Step{Picture=text,Line=true,Seen=Light(text)},S(text),S(bare),S(bare)));
    // the scene probe's whole pictures and the bridge's own captures of the frame's part, in turn: they compare alike
    Console.WriteLine("part-capture "+Run(light,L(text),P(text),S(text),P(text),P(bare),S(bare),P(bare),S(text)));
+   // 2026-12-18 in place (CoverTextWatch.Quick): the player hides the text window; one miss asks the detector, so the frame (a
+   // picture of this line's box) leaves the empty scene a check after the box went, not two
+   quick=true;
+   Console.WriteLine("quick-hide-window "+Run(light,L(text),S(text),S(bare),S(bare),S(text),S(text)));
+   var quickTyping=new List<Step>();int[] quickCounts={3,5,7,9,11,13,15,17,19,21,24,24};
+   for(int i=0;i<quickCounts.Length;i++){var p=Picture(1,true,new[]{quickCounts[i]});quickTyping.Add(i==0?L(p):S(p));}
+   Console.WriteLine("quick-typewriter "+Run(light,quickTyping.ToArray()));
+   Console.WriteLine("quick-flash "+Run(light,L(text),S(text),S(white),S(text),S(text)));
+   quick=false;
    // --- no false hides ---
    // typewriter: the line draws a few characters per check, then a second row
    var typing=new List<Step>();int[] counts={3,7,11,15,19,24,24,24};
@@ -129,6 +141,18 @@ static class CoverTextReplay {
    // the scene behind a see-through box changes while the line stays
    var scenery=new List<Step>{L(text)};for(int i=2;i<8;i++)scenery.Add(S(Picture(i*5,true,two,255,0,0,i)));
    Console.WriteLine("scenery "+Run(light,scenery.ToArray()));
+  }
+  return 0;
+ }
+ // the bridge's capture schedule (shared with the game's other capture helpers) per activity mode: the text check runs while the
+ // page is paused with its box hidden (mode 3), the scene probe does not; nothing runs while skipping
+ static int Paused(){
+  using(var s=new CaptureSchedule((uint)(3000000000u+(uint)System.Diagnostics.Process.GetCurrentProcess().Id),x=>{})){
+   s.Bind();
+   s.Activity(false);Console.WriteLine("running "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
+   s.Activity(true,false,true);Console.WriteLine("box-hidden "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
+   s.Activity(true);Console.WriteLine("paused "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
+   s.Activity(false,true);Console.WriteLine("skip "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
   }
   return 0;
  }

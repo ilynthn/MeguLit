@@ -206,7 +206,9 @@
     .megulit-ruby-rows-value { font:11px ui-monospace,monospace; color:var(--megulit-picture-accent,#c8303c); min-width:3ch; text-align:right; }
     .megulit-ruby-rows-slider { grid-column:1/-1; width:100%; }
     body.megulit-game-style .sentence-window .sentence-text:not(.megulit-furigana) { margin-top:calc((1.95 - var(--megulit-gal-line-height,1.95)) * .5em)!important; margin-bottom:calc((1.95 - var(--megulit-gal-line-height,1.95)) * .5em)!important; } /* furigana needs room between wrapped rows even with a tight line height */
-    .sentence-text .megulit-ruby-base { position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline;padding-right:var(--megulit-ruby-trailing-space,0px);text-indent:0!important; } /* E259: the sentence's hanging indent (text-indent:-17px for 「) was inherited by every inline-block base and shifted its kanji left over the previous glyph: the real cause of kana/kanji overlap */ /* E257: an inline-block drops the letter-spacing after its last glyph, so the next glyph overlapped; give it back */
+    .sentence-text .megulit-ruby-base { position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline;text-indent:0!important; } /* E259: the sentence's hanging indent (text-indent:-17px for 「) was inherited by every inline-block base and shifted its kanji left over the previous glyph: the real cause of kana/kanji overlap */ /* E257 gave an inline-block base the letter-spacing after its last glyph back as padding; 2026-12-18 (cover mode in place, euphoria:
+       落 ち 着 いて, a gap after every word with a reading at the game's pitch) WebView2 keeps that spacing inside the inline-block, so the
+       padding doubled it. The reading is still centred on the glyphs without it (--megulit-ruby-trailing-space in ::before) */
     /* Paint the glyphs, not the sentence: its ruby, previous lines and translations can be independent children. */
     .sentence-window .sentence-text .char-token, .megulit-page-char, .megulit-place-line, .megulit-place-backlog,
     .megulit-log-src .char-token, .megulit-log-src:not(:has(.char-token)) { opacity:var(--mg-japaneseOpacity,1); }

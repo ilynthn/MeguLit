@@ -331,6 +331,37 @@ public static class TextErase{
         try{for(int y=0;y<h;y++)Marshal.Copy(px,y*w*4,d.Scan0+y*d.Stride,w*4);}finally{b.UnlockBits(d);}return b;}
     public static byte[] Bytes(Bitmap b){var d=b.LockBits(new Rectangle(0,0,b.Width,b.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
         try{var o=new byte[b.Width*b.Height*4];for(int y=0;y<b.Height;y++)Marshal.Copy(d.Scan0+y*d.Stride,o,y*b.Width*4,b.Width*4);return o;}finally{b.UnlockBits(d);}}
+    // 2026-12-18 live test (WHITE ALBUM2 「その騒がしさをかき消すように、／空から降りてくる粉雪は、／ますますその数を増やしていく。」): the
+    // game types its line out, each character fading in, and the read 250 ms after the line caught it half drawn: the third row
+    // and the last characters were too faint to be found, the patch left them, and they came up under MeguLit's line. A line is
+    // erased once the box stands still: two reads StepMs apart (four frames at 60 fps) on which at most StillShare % of the box's
+    // 4 x 4 cells changed by more than 12 grey levels. Measured on the recording: 0.24-3.6 % per 80 ms while the text types or
+    // fades, at most 0.07 % once it stands (the box's own snowflakes and glow included). A line that never stands still (text that
+    // keeps moving) is read on its MaxReads-th picture.
+    public sealed class Settle{
+        public const int StepMs=80,MaxReads=30;public const double StillShare=.15;
+        byte[] last;string line;int reads;
+        public int Reads{get{return reads;}}
+        // true: erase on this picture (of a client W x H, 32bpp; box: the dialogue box on it) for this line
+        public bool Still(byte[] px,int W,int H,Rectangle box,string source){
+            var now=Signature(px,W,H,box);
+            if(source!=line){line=source;reads=0;last=null;}
+            bool still=last!=null&&last.Length==now.Length&&Changed(last,now)<=StillShare;
+            last=now;reads++;
+            return still||reads>=MaxReads;
+        }
+        public void Reset(){last=null;line=null;reads=0;}
+    }
+    // the box as 4 x 4 cells of grey
+    public static byte[] Signature(byte[] px,int W,int H,Rectangle box){
+        box=Rectangle.Intersect(box,new Rectangle(0,0,W,H));int cw=box.Width/4,ch=box.Height/4;var o=new byte[Math.Max(0,cw*ch)];
+        for(int cy=0;cy<ch;cy++)for(int cx=0;cx<cw;cx++){int sum=0;
+            for(int y=0;y<4;y++){int i=((box.Top+cy*4+y)*W+box.Left+cx*4)*4;for(int x=0;x<4;x++,i+=4)sum+=px[i]*29+px[i+1]*150+px[i+2]*77;}
+            o[cy*cw+cx]=(byte)(sum/(16*256));}
+        return o;
+    }
+    // the share (%) of cells that changed by more than 12 grey levels
+    public static double Changed(byte[] a,byte[] b){if(a.Length!=b.Length||a.Length==0)return 100;int n=0;for(int i=0;i<a.Length;i++)if(Math.Abs(a[i]-b[i])>12)n++;return n*100.0/a.Length;}
     // What follows the fast fill: nothing on a box of one colour or a gradient; on a textured one the model where there is a GPU,
     // else the reader keeps its blurred look for this line (none / aot / blur).
     public static string Plan(Patch patch,bool gpu){return !patch.Textured?"none":gpu?"aot":"blur";}

@@ -96,14 +96,16 @@ public sealed class TextPresence {
   return signatures.Count==0?null:new TextPresence(new List<Rectangle>(lines),size,signatures);
  }
  public Decision Observe(Bitmap image){return Observe(Grey(image),image.Size);}
- public Decision Observe(byte[] grey,Size size){
+ public Decision Observe(byte[] grey,Size size){return Observe(grey,size,2);}
+ // misses: how many misses in a row ask for the confirmation (cover mode in place: one, see CoverTextWatch.Quick)
+ public Decision Observe(byte[] grey,Size size,int misses){
   if(size!=this.size)return Decision.Confirm;
   double score=1;foreach(var s in signatures)score=Math.Min(score,s.Value.Similarity(Signature.Of(grey,size.Width,s.Key)));
   Score=score;
   if(score>=Present){misses=0;if(invalidated){invalidated=false;return Decision.Restore;}return Decision.Unchanged;}
   if(invalidated)return Decision.Unchanged;
-  misses=Math.Min(255,misses+1);
-  return misses>=2?Decision.Confirm:Decision.Unchanged;
+  this.misses=Math.Min(255,this.misses+1);
+  return this.misses>=misses?Decision.Confirm:Decision.Unchanged;
  }
  public void Invalidate(){invalidated=true;misses=0;}
 }
@@ -130,7 +132,12 @@ public sealed class TextPresence {
 // The player's commands (a line, cover off) come on the bridge's thread and only mark the change; the observation thread that
 // reads the pictures takes it in at its next check, and a decision made on a line that has since changed is dropped.
 public sealed class CoverTextWatch {
- public const int IntervalMs=250, ArmMs=600, ArmTries=3;
+ public const int IntervalMs=250, QuickMs=120, ArmMs=600, ArmTries=3;
+ // 2026-12-18 live test (euphoria, right click hide): in place, the frame is a picture of this line's box with our text on it; two
+ // misses 250 ms apart plus the detection left that picture on the empty scene for about 0.4 s, a black bar. In place the check
+ // runs every QuickMs and one miss asks for the detection (still the detection, never the miss alone, that hides). A white flash
+ // over the whole picture then takes the frame for one check, as it takes the game's box. Set by the bridge's thread (coverPlate).
+ public volatile bool Quick;
  // the lines of the game's text on a picture of the frame's area (its pixels); null or a throw: it cannot be read now
  public Func<Bitmap,List<Rectangle>> Detect;
  // set by the bridge's thread
@@ -161,7 +168,7 @@ public sealed class CoverTextWatch {
   int gen=Volatile.Read(ref generation);
   if(gen!=applied){applied=gen;presence=null;tries=0;area=Rectangle.Empty;this.client=Size.Empty;}
   if(Interlocked.Read(ref lineTicks)==0)return null;
-  Interlocked.Exchange(ref nextTicks,now.AddMilliseconds(IntervalMs).Ticks);var clock=System.Diagnostics.Stopwatch.StartNew();
+  Interlocked.Exchange(ref nextTicks,now.AddMilliseconds(Quick?QuickMs:IntervalMs).Ticks);var clock=System.Diagnostics.Stopwatch.StartNew();
   try{
    bool? answer=Decide(picture,origin,client,frame,seen);
    if(answer.HasValue&&gen!=Volatile.Read(ref generation))return null;
@@ -188,7 +195,7 @@ public sealed class CoverTextWatch {
    if(presence==null&&++tries>=ArmTries)quiet=applied;
    return null;
   }
-  var decision=presence.Observe(grey,frame.Size);
+  var decision=presence.Observe(grey,frame.Size,Quick?1:2);
   if(decision==TextPresence.Decision.Restore){Reason="dialogue text back: "+Math.Round(presence.Score*100)+"%";return true;}
   if(decision!=TextPresence.Decision.Confirm)return null;
   var found=Read(picture,part);

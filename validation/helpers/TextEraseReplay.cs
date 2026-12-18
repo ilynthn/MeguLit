@@ -107,7 +107,45 @@ static class TextEraseReplay {
   long seen=0;int p99=0;for(int v=0;v<256;v++){seen+=hist[v];if(seen>=n*.99){p99=v;break;}}
   d["mean"+suffix]=n>0?Math.Round((double)sum/n,2):0;d["p99"+suffix]=p99;
  }
+ // One line's pictures as a game draws it (a recording): read as the bridge reads, the first read 250 ms after the line, then
+ // every TextErase.Settle.StepMs until the box stands still; the patch of that read put over the last picture (the line fully drawn,
+ // as the player sees it while the patch is up). uncovered: the share (%) of the last picture's glyph pixels the patch leaves
+ // showing; uncoveredFirst: the same for the first read alone.
+ static Dictionary<string,object> Sequence(List<Bitmap> frames,List<double> times,Rectangle box,int chars,Func<Bitmap,List<Rectangle>> detect){
+  var d=new Dictionary<string,object>();var still=new TextErase.Settle();
+  Func<int,TextErase.Patch> erase=i=>{var f=frames[i];List<Rectangle> lines;using(var crop=f.Clone(box,PixelFormat.Format32bppArgb))lines=detect(crop);
+   var rows=TextDetect.Dialogue(lines,box.Width,box.Height,chars);if(rows==null)return null;
+   for(int k=0;k<rows.Count;k++){var r=rows[k];r.Offset(box.Location);rows[k]=r;}
+   return TextErase.Erase(TextErase.Bytes(f),f.Width,f.Height,rows,chars,box);};
+  /* the picture on screen t ms after the line arrived */
+  Func<double,int> shown=t=>{int k=0;for(int j=0;j<times.Count;j++)if(times[j]<=t)k=j;return k;};
+  int first=shown(250),at=-1,reads=0;
+  for(double t=250;;t+=TextErase.Settle.StepMs){int i=shown(t);reads++;
+   var f=frames[i];if(still.Still(TextErase.Bytes(f),f.Width,f.Height,box,"line")){at=i;break;}if(i==frames.Count-1&&reads>TextErase.Settle.MaxReads)break;}
+  d["firstRead"]=first;d["erasedAt"]=at;d["reads"]=reads;
+  var last=erase(frames.Count-1);d["lastRows"]=last==null?0:last.Rows.Count;
+  if(last==null)return d;
+  Func<TextErase.Patch,double> uncovered=p=>{long all=0,open=0;var a=last.Area;
+   for(int y=0;y<a.Height;y++)for(int x=0;x<a.Width;x++){if(!last.Mask[y*a.Width+x])continue;all++;int X=a.Left+x,Y=a.Top+y;bool hid=false;
+    if(p!=null&&p.Area.Contains(X,Y)){int o=((Y-p.Area.Top)*p.Area.Width+X-p.Area.Left)*4;hid=p.Pixels[o+3]==255;}if(!hid)open++;}
+   return all==0?0:Math.Round(open*100.0/all,2);};
+  var chosen=at<0?null:erase(at);d["rows"]=chosen==null?0:chosen.Rows.Count;d["uncovered"]=uncovered(chosen);
+  var once=erase(first);d["rowsFirst"]=once==null?0:once.Rows.Count;d["uncoveredFirst"]=uncovered(once);
+  return d;
+ }
  static int Main(string[] args){
+  // --sequence <manifest> <model|light>: lines of name|ms@frame,ms@frame,... (ms after the line arrived; the frames next to the
+  // manifest)|box x,y,w,h|characters
+  if(args.Length>0&&args[0]=="--sequence"){
+   Func<Bitmap,List<Rectangle>> detect=Light;if(args[2]!="light"){TextDetect.Open(args[2],false);detect=TextDetect.Lines;}
+   string near=Path.GetDirectoryName(Path.GetFullPath(args[1]));
+   foreach(var raw in File.ReadAllLines(args[1])){if(raw.Trim().Length==0||raw.StartsWith("#"))continue;var f=raw.Split('|');var b=Array.ConvertAll(f[2].Split(','),int.Parse);
+    var frames=new List<Bitmap>();var times=new List<double>();
+    foreach(var item in f[1].Split(',')){int at=item.IndexOf('@');times.Add(double.Parse(item.Substring(0,at),System.Globalization.CultureInfo.InvariantCulture));frames.Add(Load(Path.Combine(near,item.Substring(at+1))));}
+    try{Console.WriteLine(f[0]+" "+Json(Sequence(frames,times,new Rectangle(b[0],b[1],b[2],b[3]),int.Parse(f[3]),detect)));}
+    finally{foreach(var fr in frames)fr.Dispose();}}
+   return 0;
+  }
   if(args.Length>0&&args[0]=="--files"){
    TextDetect.Open(args[2],false);string env=Environment.GetEnvironmentVariable("MEGULIT_TEXT_ERASE_MODEL");if(!String.IsNullOrEmpty(env))TextErase.Open(env);
    string outDir=args.Length>3?args[3]:null;
@@ -124,8 +162,16 @@ static class TextEraseReplay {
     var keep=new List<Rectangle>{Backlog,Menu,Mark(chars)};
     Console.WriteLine(kind+" "+Json(Measure(game,empty,Box,34,Light,keep,dir,kind,false)));
    }
+  // a short line (っ！, あ。): its row from the text detection model about as wide as tall (euphoria, 2026-12-18)
+  {var row=TextDetect.Dialogue(new List<Rectangle>{new Rectangle(63,37,31,27)},1080,212,2);var lone=TextDetect.Dialogue(new List<Rectangle>{new Rectangle(63,37,31,27)},1080,212,20);
+   Console.WriteLine("short "+Json(new Dictionary<string,object>{{"rows",row==null?0:row.Count},{"longLineRows",lone==null?0:lone.Count}}));}
   // the line's text gone (a CG, the box emptied), the box's buttons still there: nothing of the line found, no patch
   using(var gone=Picture("solid",chars,false))Console.WriteLine("gone "+Json(Measure(gone,null,Box,34,Light,null,null,"gone",false)));
+  // the game typing its line out, a character per frame at 30 fps after a box that came up empty, as WHITE ALBUM2 draws it: read
+  // as the bridge reads (TextErase.Settle)
+  {var frames=new List<Bitmap>();for(int i=0;i<50;i++){int n=Math.Max(0,i-6);frames.Add(Picture("solid",n<=20?new[]{n}:new[]{20,Math.Min(14,n-20)},n>0));}
+   var times=new List<double>();for(int i=0;i<frames.Count;i++)times.Add(i*1000/30.0);
+   try{Console.WriteLine("typing-sequence "+Json(Sequence(frames,times,Box,34,Light)));}finally{foreach(var f in frames)f.Dispose();}}
   // a line still typing out: 9 of its 34 characters drawn; the patch reaches where the rest will be
   using(var game=Picture("solid",new[]{9},true))using(var whole=Picture("solid",chars,true)){
    var d=Measure(game,null,Box,34,Light,null,dir,"typing",false);

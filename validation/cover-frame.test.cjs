@@ -419,9 +419,86 @@ test('Alt+T 内嵌 has the cover card: a switch and three looks with names that 
   await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);
   assert.deepEqual((await card()).names,names,lang);
  }
+ /* 2026-12-18 (owner): the picked look's outline was a pill that cut into its name; it is square with small corners like its picture */
+ const corner=await page.evaluate(()=>{const tile=document.querySelector('.megulit-cn-dialog[open] [data-cover-look][aria-selected=true]'),cs=getComputedStyle(tile);
+  return {radius:cs.borderTopLeftRadius,outline:cs.outlineStyle};});
+ assert.deepEqual(corner,{radius:'6px',outline:'solid'},'the picked look: a square outline with small corners');
  /* the card's listeners go with the menu (closing drops unsaved edits, as for every Alt+T setting): a closed menu's tile does nothing */
  await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
  await page.waitForFunction(()=>!document.querySelector('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving]'));await settle(page);
  const closed=await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrameLook);await page.evaluate(()=>document.querySelector('[data-cover-frame-card] [data-cover-look=panel]')?.click());await settle(page);
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrameLook),closed,'nothing listens once the menu is closed (closed: '+closed+')');
+});
+
+/* 2026-12-18 live tests of 原位换字 (WHITE ALBUM2 (白色相簿2), euphoria): what the reader does with the bridge's patch */
+test('原位换字: the patch goes with the reader\'s typing and with its line, the translation stays in the box, the blurred look covers the rows',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await profile(page,{coverFrameLook:'blend',coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130},translationButtonRows:1.5});
+ await prefs(page,{coverFrame:true,typewriter:true,typewriterSpeed:5});
+ const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=640;c.height=96;const g=c.getContext('2d');g.fillStyle='#30304a';g.fillRect(0,0,640,96);return c.toDataURL('image/png').split(',')[1];});
+ const rows=[{x:262,y:582,width:600,height:30},{x:262,y:622,width:420,height:30}];
+ const answer={x:250,y:574,width:640,height:86,png,rows,size:28,pitch:31,color:[250,240,230],refine:'none',stage:1,texture:0};
+ const line=async(text,sequence)=>{await page.evaluate(([text,sequence])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:sequence,hookSourceOrigin:'live',hookSource:text}),[text,sequence]);
+  await page.waitForFunction(text=>window.__megulitChinese.current===text&&document.querySelector('.megulit-hook-reader .char-token'),text);};
+ const patch=(source,m)=>page.evaluate(([source,m])=>window.__megulitChinese.coverPlate({type:'coverPlate',source,inplace:m}),[source,m]).then(()=>settle(page));
+ const SECOND='降りてくる粉雪は、ますますその数を増やしていく。';
+ await line(SECOND,6);await patch(SECOND,answer);
+ /* the typewriter (5 characters a second) is part way: the patch covers only what it has typed, the game's own text shows after it */
+ const typing=()=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),clip=getComputedStyle(f).clipPath,box=f.getBoundingClientRect();
+  const tokens=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')];
+  const typed=tokens.filter(n=>!n.closest('.megulit-typewriter-pending')).map(n=>n.getBoundingClientRect()),pending=tokens.filter(n=>n.closest('.megulit-typewriter-pending')).map(n=>n.getBoundingClientRect());
+  const parts=[...clip.matchAll(/M\s*([\d.]+)[ ,]+([\d.]+)\s*h\s*([\d.]+)\s*v\s*([\d.]+)/gi)].map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4]}));
+  const covered=r=>parts.some(p=>p.x<=r.left-box.left+1&&p.x+p.w>=r.right-box.left-1&&p.y<=(r.top+r.bottom)/2-box.top&&p.y+p.h>=(r.top+r.bottom)/2-box.top);
+  return {look:window.__megulitChinese.coverFrameState().look,clip,typed:typed.length,pending:pending.length,typedCovered:typed.every(covered),pendingOpen:pending.filter(r=>!covered(r)).length};});
+ let v=await typing();
+ assert.equal(v.look,'inplace');
+ assert.ok(v.typed>0&&v.pending>3,'part way through the line '+JSON.stringify(v));
+ assert.equal(v.typedCovered,true,'every typed character lies on the patch '+JSON.stringify(v));
+ assert.ok(v.pendingOpen>=v.pending-2,'where the reader has not typed yet the game\'s own text shows, not an empty box '+JSON.stringify(v));
+ await page.evaluate(()=>window.__megulitChinese.completeTypewriter());await settle(page);
+ v=await typing();
+ assert.deepEqual([v.pending,v.clip],[0,'none'],'typed out: the whole patch');
+ /* the translation: in the box under the line, never moved above it onto the scene */
+ await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[SECOND,'从天而降的粉雪，数量越来越多，仿佛要把那份喧嚣彻底抹去一样，不断地增加着。']);
+ await page.waitForFunction(()=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.dataset.state==='ready');await settle(page);
+ const tr=await page.evaluate(()=>{const jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output'),r=cn.getBoundingClientRect();
+  return {above:document.body.classList.contains('megulit-cn-above'),jpBottom:Math.max(...jp.map(r=>r.bottom)),top:r.top,height:r.height,scroll:cn.hasAttribute('data-scroll')};});
+ assert.equal(tr.above,false,'not moved above the line '+JSON.stringify(tr));
+ assert.ok(tr.top>=tr.jpBottom-2&&tr.height>=12,'under the line, a row of it at least '+JSON.stringify(tr));
+ /* the next line: the patch of the line before goes in the same moment, not a tick later over the new line */
+ const gone=await page.evaluate(()=>{window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:7,hookSourceOrigin:'live',hookSource:'その騒がしさをかき消すように、'});
+  const f=document.querySelector('.megulit-cover-frame');return f.hidden||getComputedStyle(f).display==='none';});
+ assert.equal(gone,true,'the line before\'s patch is gone with it');
+ /* a patterned box without a GPU: the blurred look takes in every row the bridge found, its bottom fade under them */
+ const THIRD='その騒がしさをかき消すように、';
+ await page.waitForFunction(text=>window.__megulitChinese.current===text,THIRD);
+ await patch(THIRD,{...answer,y:574,height:116,rows:[...rows,{x:262,y:662,width:300,height:28}],refine:'blur',texture:17});
+ v=await seen(page);
+ assert.deepEqual([v.look,v.note],['blur','cpuBlur']);
+ assert.ok(v.box.top+v.box.height>=712,'the frame reaches past the last row (690) with its fade, not only the box asked for (670) '+JSON.stringify(v.box));
+});
+
+/* 2026-12-18 live test (euphoria, 原位换字 at the game's pitch): 落 ち 着 いて, a gap after every word with a reading. The reader's
+   line at a letter spacing (the game's pitch) keeps one advance from character to character, readings or not */
+test('a line at a letter spacing keeps one advance from character to character, with readings too',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
+ const browser=await launch({viewport:CLIENT});t.after(()=>browser.close());
+ const {page}=browser;
+ await page.addInitScript(()=>{const cbs=[];window.__TAURI_INTERNALS__={transformCallback:fn=>cbs.push(fn)-1,invoke:async(cmd,args)=>{const r=args?.request||{};
+  if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.sendReader=payload=>cbs[args.handler]({payload});
+  if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
+ await openAppPage(page,'reader','http://127.0.0.1:'+web.address().port+'/reader/index.html');
+ const jp='部屋の温度は暑くもなく冷たくもない。',ruby=[['部屋','へや'],['温度','おんど'],['暑','あつ'],['冷','つめ']];
+ await page.evaluate(([jp,ruby])=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');window.__megulitReaderIntervals.setBound(true);
+  b.localTokenize=async text=>{const out=[];for(let i=0;i<text.length;){const hit=ruby.find(([w])=>text.startsWith(w,i)),surface=hit?hit[0]:text[i];out.push({surface,reading:hit?hit[1]:surface,pos:'名詞',source:'SudachiDict Full'});i+=surface.length;}return out;};
+  b.galLayout({readerX:51,readerY:504,readerWidth:1178,readerHeight:194,clientX:0,clientY:0,clientWidth:1280,clientHeight:720});
+  b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
+  b.applyGalPreferences({japaneseSize:28,translationSize:22,sizeSource:'user',autoScale:false,furigana:true,typewriter:false,display:'bilingual',japaneseSpacingPx:6},{persist:false});
+  window.sendReader({hookSource:jp,hookSequence:3,hookSourceOrigin:'live',hookActive:true});},[jp,ruby]);
+ await page.waitForFunction(jp=>window.__megulitChinese.current===jp&&document.querySelector('.megulit-hook-reader .megulit-ruby-base[data-megulit-reading]'),jp);
+ await page.evaluate(async()=>{for(const s of document.querySelectorAll('.megulit-hook-reader .sentence-text'))await window.__megulitChinese.prepareRuby(s);});await settle(page);
+ const v=await page.evaluate(()=>{const t=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>({c:n.textContent,left:n.getBoundingClientRect().left,ruby:!!n.closest('.megulit-ruby-base')}));
+  return {advances:t.slice(0,-1).map((x,i)=>Math.round((t[i+1].left-x.left)*10)/10),line:t.map(x=>x.c+(x.ruby?'*':'')).join('')};});
+ assert.match(v.line,/部\*屋\*の温\*度\*は/,'the readings are there '+v.line);
+ assert.ok(Math.max(...v.advances)-Math.min(...v.advances)<=1,'one advance (28 px and 6 px of spacing) after a word with a reading as after any other '+JSON.stringify(v));
 });
