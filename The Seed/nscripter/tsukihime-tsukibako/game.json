@@ -1,0 +1,216 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "3121266d468c959fc0538418d4e8cc8b93fda7874c059e08594bf28964a54676",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "input": {
+   "keepPhysicalWheelOutsideLookup": false
+  },
+  "diagnostics": {
+   "gpuDrawProbe": true
+  },
+  "layout": {
+   "defaultLineOffset": -0.55,
+   "defaultRubyLineOffset": -0.45
+  },
+  "source": {
+   "ocrDialogue": true,
+   "ocrScenePages": false,
+   "scriptSemantics": true,
+   "scriptReading": false,
+   "arrowSoundCaptions": false,
+   "scriptSpeakerCommentPrefix": "",
+   "inlineColors": false,
+   "speakerColors": false,
+   "formLabels": false,
+   "scriptNameLines": false,
+   "scriptWholeBox": false,
+   "utageMarkup": false,
+   "emulatorGuestWrite": false,
+   "keepStream": [],
+   "stripCodes": [],
+   "embedGlyphPieces": [],
+   "firstGlyphSiblings": false,
+   "scriptStreamPick": false,
+   "versionMatch": "exe"
+  },
+  "placement": {
+   "messageWindow": false,
+   "scriptLayout": true,
+   "lineOffsetY": 0,
+   "drawWhileBlanking": false,
+   "translationGrowsDown": false,
+   "bottomReserveLines": 1.3,
+   "translationButtonRows": 1.5,
+   "orphanDraw": true,
+   "translationAbove": true,
+   "translationPastBox": false
+  },
+  "page": {
+   "revealWholeLine": false,
+   "probeDialogRecovery": false,
+   "sceneAspectReturn": false,
+   "sideBacklog": false,
+   "reportClear": false,
+   "engineRows": false,
+   "filterHookRedraws": false,
+   "hookAnnotationPatterns": [],
+   "pairByDrawn": false,
+   "keepHeld": false
+  },
+  "choice": {
+   "pageFrames": [],
+   "filters": [],
+   "contentInterleave": false,
+   "dropEffectFrames": false,
+   "selectRecords": false,
+   "ocrLoose": false,
+   "scriptOptionsAfterLine": false
+  },
+  "hide": {
+   "legacyUnityDialogue": false,
+   "textEffectsRead": false,
+   "pauseShowsLine": false,
+   "glyphAfterLine": false,
+   "gpuBodyRecheck": false,
+   "skipHidden": []
+  },
+  "capture": {
+   "manualWindowPicture": "dc",
+   "automaticWindowPicture": "dc",
+   "automaticRead": true
+  },
+  "draw": {
+   "artRows": [],
+   "artPages": [],
+   "catalogFacingPages": false,
+   "roles": false,
+   "softpalMessage": false,
+   "cmvsMessage": false,
+   "cmvsName": false,
+   "cmvsChoice": false,
+   "cmvsBacklog": false,
+   "majiroMessage": false,
+   "majiroName": false,
+   "majiroChoice": false,
+   "majiroBacklog": false,
+   "unityUiHide": false,
+   "unityNameHide": false,
+   "yuzuTextTitles": [],
+   "yuzuNameTitles": [],
+   "yuzuChoiceTitles": [],
+   "unityChoiceHide": false,
+   "unityBacklog": false,
+   "hideNames": false,
+   "krkrLinkHide": false,
+   "krkrBacklog": false,
+   "backlogSignal": false,
+   "webUiHide": false,
+   "webNameHide": false,
+   "webChoiceHide": false,
+   "rpgmBacklog": false,
+   "tyranoBacklog": false,
+   "nscripterText": false,
+   "nscripterBody": false,
+   "nscripterChoice": false,
+   "nscripterBacklog": false,
+   "embedAll": false,
+   "renpyNameHide": false,
+   "renpyChoiceHide": false,
+   "renpyBacklog": false,
+   "layerRoles": [],
+   "artemisBacklog": false
+  },
+  "safeMode": {
+   "effectJudge": false
+  },
+  "cardinal": {
+   "rev": 8,
+   "lines": 60,
+   "maxGapMs": 1500,
+   "sampleMs": 90,
+   "minIntervalMin": 30,
+   "maxLagMs": 80,
+   "weights": {
+    "row": 3,
+    "stable": 1,
+    "clean": 2,
+    "clear": 1,
+    "choice": 1,
+    "pair": 1,
+    "leak": 2
+   },
+   "thresholds": {
+    "settleMs": 300,
+    "shownRate": 0.9,
+    "stablePx": 0,
+    "cnOverlapPx": 2,
+    "lineMs": 700,
+    "burstMs": 300,
+    "calibGapMs": 1000,
+    "calibWatchMs": 2500,
+    "choiceMs": 3000,
+    "staleChars": 4,
+    "preflightMs": 1500
+   }
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "nscripter",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "pack": "1aadc4dcfdb047eb7745ff63b5e7b21cafa1aa61335f8ba6c57a5ecbbd8cc6f2",
+  "title": "5114b539fcffeac30544d3467af05691dce66ef4661f4f848dc20b48336cc5c8",
+  "script": "7d8e907d9daa545d6e940b5e10141c7cf23a7d48f284f78db6fad6d445977f90",
+  "vndb": "v7"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "tsukihime-tsukibako",
+ "builds": [
+  "deac6aa9c2e000d6858af1ee2344853241a6c3fb8d2d27e8c7fd037e4f526183"
+ ],
+ "match": {
+  "exe": [
+   "月姫.exe"
+  ],
+  "titles": [
+   "月箱 月姫"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "vndb": "v7",
+   "release": "月箱 収録版",
+   "confidence": "medium",
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ]
+  },
+  "versionPrints": {
+   "deac6aa9c2e000d6858af1ee2344853241a6c3fb8d2d27e8c7fd037e4f526183": {
+    "head": "d82285d8da683863628708e3775e1ea37c7bed722ad1cf0d87644329b898ffe1",
+    "pe": "0.0.0.0@3defc3f4",
+    "data": "adc4344e0a0be1e3725ad9f7339b5a83d431663a0d7c108051e6b37baa480506",
+    "pack": "1aadc4dcfdb047eb7745ff63b5e7b21cafa1aa61335f8ba6c57a5ecbbd8cc6f2"
+   }
+  }
+ }
+}

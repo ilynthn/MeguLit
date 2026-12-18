@@ -49,13 +49,54 @@ function blocks(text){const out=[],seen=new Set();let name='*_head',body=[];
  push();return out;}
 function clean(t){let s=t.replace(/!(?:w|d)\d+|!s(?:d|\d+)?|#[0-9A-Fa-f]{6}/g,'').trim();if(s[0]==='`')s=s.replace(/`/g,'');return s.replace(/[\/`]$/,'').trim();}
 const isText=s=>!!s&&(s.charCodeAt(0)>=0x80||s[0]==='`');
-function parse(buf){const lines=[],anchors=[];
+function parse(buf){return parseBlock(buf);}
+function parseBlock(buf,pages){const lines=[],anchors=[];
+ let start=0;
+ function endPage(){if(pages&&start<lines.length){pages.push(lines.slice(start));start=lines.length;}}
  for(const raw of buf.toString('utf8').split('\n')){let t=raw.trim();if(!t||t[0]===';')continue;
+  if(t==='\\'){endPage();continue;}
   // A text line may open with inline commands (!w500「…」, #ffffff…) or ONScripter's backtick text prefix (`…).
   const lead=t.replace(/^(?:!(?:w|d)\d+|!s(?:d|\d+)?|#[0-9A-Fa-f]{6})+/,'');if(lead!==t&&isText(lead))t=lead;
   if(!isText(t)){if(t[0]==='*')anchors.push(t.split(/\s/)[0]);continue;}
-  for(const part of t.split(/[@\\]/)){const s=clean(part);if(s)lines.push(s);}}
+  for(const part of t.split(/([@\\])/)){if(part==='\\'){endPage();continue;}if(part==='@')continue;
+   const s=clean(part);if(s)lines.push(s);}}
+ endPage();
  return {lines,anchors};}
+// An edition can move a label, omit empty labels or add a whole introductory page.
+// Recover boundaries from the same parser and only use them with the exact indexed rows.
+function pagesByLabel(dir,index){
+ const map=new Map();let at=0;
+ for(const block of nscripter.scenes(dir)){
+  const pages=[],{lines}=parseBlock(block.read(),pages);
+  if(lines.some(line=>line!==index.lines[at++]))return null;
+  if(pages.length)map.set(block.name.toLowerCase(),pages);
+ }
+ return at===index.lines.length?map:null;
+}
+function realign(loc,original,runtime,runningDir){
+ const running=pagesByLabel(runningDir,runtime),source=pagesByLabel(loc.target,original);
+ if(!running||!source||running.size!==source.size||!running.size)return;
+ const sampler=require('../align-sample.cjs'),lines=[];
+ const pair=(zh,ja,ruby)=>sampler.realign(zh,ja,{zhSizes:[zh.length],jaSizes:[ja.length],ruby});
+ for(const [label,pages] of running){
+  const other=source.get(label);if(!other)return;
+  // Carry the original page's rows as the aligner's side data. Never use its
+  // positional fallback for pages of different lengths or for a truncated scene.
+  const text=rows=>rows.join(''),mapped=pair(pages.map(text),other.map(text),other);
+  const candidate=pages.flatMap((page,i)=>{
+   const partner=(mapped.scenes||pages.length===other.length)?mapped.ruby[i]:null;
+   if(partner?.length===page.length)return partner;
+   const rows=partner&&pair(page,partner);
+   return rows?.scenes?rows.lines:page.map(()=>'');
+  });
+  if(!sampler.sample(pages.flat(),candidate).ok)return;
+  for(const line of candidate)lines.push(line);
+ }
+ // A handful of accidental matches is not evidence for changing the structure.
+ const check=sampler.sample(runtime.lines,lines);
+ if(!check.ok||check.sampled<10)return;
+ return {...original,lines,structure:runtime.structure,sizes:runtime.sizes,realigned:true};
+}
 const nscripter={
  id:'nscripter',hint:'0.txt（或 nscript.dat）',
  scenes(dir){const text=scriptText(dir);if(!text)return [];return blocks(text).map(b=>({name:b.name,read:()=>Buffer.from(b.body,'utf8')}));},
@@ -67,7 +108,7 @@ const nscripter={
   for(const f of files){if(total>=1<<20)break;let b;try{const fd=fs.openSync(f,'r');try{b=Buffer.alloc(Math.min(1<<20,fs.fstatSync(fd).size));fs.readSync(fd,b,0,b.length,0);}finally{fs.closeSync(fd);}}catch{continue;}
    if(/\.dat$/i.test(f))for(let i=0;i<b.length;i++)b[i]^=0x84;bufs.push(b);total+=b.length;}
   return bufs.length?kit.codepage(Buffer.concat(bufs)):'';},
- parse,test:()=>false,
+ parse,realign,test:()=>false,
  _internal:{blocks,clean,scriptText,ons2:Object.assign(ons2,{T:ONS2T})},
 };
 const rustReader = require('./rust-reader.cjs');

@@ -124,7 +124,7 @@ fn string_literal(args: &str) -> Option<(&str, &str)> {
     Some((name, value))
 }
 
-fn menu(mut s: &str) -> Option<Vec<ChoiceOption>> {
+fn menu<'a>(mut s: &'a str, mut next_line: impl FnMut() -> Option<&'a str>) -> Option<Vec<ChoiceOption>> {
     let mut options = Vec::new();
     loop {
         let (label, rest) = s.trim_start().strip_prefix('"')?.split_once('"')?;
@@ -135,7 +135,10 @@ fn menu(mut s: &str) -> Option<Vec<ChoiceOption>> {
         options.push(ChoiceOption {text:label.into(),target:Some(name.into()),..Default::default()});
         let rest = target[end..].trim_start();
         if rest.is_empty() || rest.starts_with(';') { return Some(options) }
-        s = rest.strip_prefix(',')?;
+        s = rest.strip_prefix(',')?.trim_start();
+        // Only a comma after a complete label/target pair can continue the
+        // command. Keep the physical line numbers for the next text event.
+        if s.is_empty() { s = next_line()?; }
     }
 }
 
@@ -199,7 +202,8 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
     let canvas = canvas(&program.files);
     for file in program.files {
         let mut assigned = None;
-        for (n,raw) in file.source.lines().enumerate() {
+        let mut lines = file.source.lines().enumerate();
+        while let Some((n,raw)) = lines.next() {
             let s = raw.trim();
             if s.is_empty() { continue }
             if s.starts_with(';') {
@@ -258,7 +262,7 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
                 "rubyon" | "rubyon2" => st.ruby = true,
                 "rubyoff" => st.ruby = false,
                 "select" | "selgosub" => {
-                    let Some(options) = menu(args) else { return Ok(Vec::new()) };
+                    let Some(options) = menu(args, || lines.next().map(|(_, line)| line)) else { return Ok(Vec::new()) };
                     st.script.choices.push(Choice {id:pos,after:st.script.lines.len() as i64-1,options,..Default::default()});
                 }
                 "dwave" => {

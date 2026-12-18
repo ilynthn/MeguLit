@@ -45,6 +45,11 @@ async function replay() {
       fs.writeFileSync(path.join(dir,'0.utf'),['*define','game','*start',...lines].join('\n'));
       return bind(hooks,root,exe,profile,true);
     }
+    await program(['駅前に着いた。@','select "北口へ", *north,','  "南口へ", *south','*north','公園が見える。\\']);
+    assert.equal(hooks.scriptSync.observe('駅前に着いた。').kind,'narration');
+    const exits=hooks.scriptSync.choiceGroup(['北口へ','南口へ']);
+    assert.deepEqual(exits.options.map(o=>[o.text,o.target]),[['北口へ','*north'],['南口へ','*south']]);
+    assert.equal(hooks.scriptSync.observe('公園が見える。').kind,'narration');
     await program(['静かな朝。@','「前半/','wait 100','後半」\\','「`」だよ。@','`English!`\\']);
     const staticRows = ['「前半後半」','wait 100','「`」だよ。','English!'].map(text=>hooks.scriptSync.observe(text)?.text);
     await program(['静かな朝。@','「こんにちは、$0さん。」@']);
