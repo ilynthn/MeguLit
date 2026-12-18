@@ -6,6 +6,7 @@
 #include "MeguLitGdiHide.h"
 #include "MeguLitDrawSkip.h"
 #include "MeguLitMarks.h"
+#include "MeguLitBlankMerge.h"
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
@@ -355,6 +356,16 @@ void TextHook::Send(hook_context *context)
 				__leave;
 			::memcpy(buff.data, (void *)lpDataIn, buff.size);
 		}
+		/* MeguLit hide.rawBlank (MeguLitBlankMerge.h): the engine's own string before any filter, for a hook that writes its line straight back */
+		{
+			auto &raw = MeguLitBlankMerge::Snapshot();
+			raw.set = raw.exact = false;
+			if (MeguLitBlankMerge::Wanted(!!(hp.type & EMBED_ABLE), !!(hp.type & (EMBED_AFTER_NEW | EMBED_AFTER_OVERWRITE)), hp.filter_fun != nullptr, text_fun != nullptr, hp.embed_fun != nullptr, (hp.type & USING_STRING) && !(hp.type & CSHARP_STRING) && hp.jittype == JITTYPE::PC) && buff.size < TEXT_BUFFER_SIZE)
+			{
+				raw.bytes.assign((const char *)buff.data, buff.size);
+				raw.set = true;
+			}
+		}
 		commonfilter(&buff, &hp);
 		if (buff.size <= 0)
 			__leave;
@@ -444,10 +455,17 @@ void TextHook::Send(hook_context *context)
 				}
 				else if (hp.type & EMBED_AFTER_OVERWRITE)
 				{
-					// 可能会导致最后一个字符损坏。但没办法，总不能溢出吧。
-					memset((char *)lpDataIn, 0, size_origin);
-					memcpy((void *)lpDataIn, buff.data, buff.size);
-					memset((char *)lpDataIn + size_origin - zeros, 0, zeros);
+					/* MeguLit hide.rawBlank: the merged line has the engine string's own byte length (embed_util.cc), so it goes over it as it is and
+					   the string keeps its terminator; upstream's cut below is for a reply of another length */
+					if (MeguLitBlankMerge::Snapshot().exact)
+						memcpy((void *)lpDataIn, buff.data, buff.size);
+					else
+					{
+						// 可能会导致最后一个字符损坏。但没办法，总不能溢出吧。
+						memset((char *)lpDataIn, 0, size_origin);
+						memcpy((void *)lpDataIn, buff.data, buff.size);
+						memset((char *)lpDataIn + size_origin - zeros, 0, zeros);
+					}
 				}
 				else if (hp.embed_fun)
 				{

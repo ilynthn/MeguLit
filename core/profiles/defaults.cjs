@@ -263,6 +263,17 @@ module.exports={
      again (native/fontprobe/GlyphMatch.h AfterLineNew); false = the kernel: a character hidden in the line stays hidden until
      the next line */
   glyphAfterLine:false,
+  /* 2026-12-15 (engine embed, native/megulithook/MeguLitBlankMerge.h) a LunaHook write-back stream that writes its line straight into the
+     engine's string gets the hidden line put back into that string as the hook read it before its own filter: codes the filter took out
+     (waits, voice, colour, ruby layout) stay, ruby readings the filter took out are blanked, and nothing is merged unless the hook's filter
+     on the result gives the hidden line again. false = the kernel: the filtered line goes back blank */
+  rawBlank:false,
+  /* 2026-12-16 (どすこい！女雪相撲 体験版, Liar-soft CodeX) an engine that keeps every glyph it has rasterised: the per-line glyph hide
+     leaves a glyph first drawn before it visible in every later line. The dialogue font's pixel size here makes the font DLL serve every
+     GetGlyphOutline glyph of that size blank while replacement is on (native/fontprobe/FontProbe.cpp FONTBLANK), so the engine only
+     ever caches blank dialogue glyphs; other sizes keep their pixels. Turning replacement off does not bring back glyphs the engine
+     already cached. null = the kernel: only the pushed line is hidden */
+  glyphFontBlank:null,
   /* Recheck GPU dialogue coordinates against traced glyphs after the row finishes drawing (CMVS). */
   gpuBodyRecheck:false,
   /* 2026-11-29 (群友: 人名也会被隐藏, 很多游戏都这样; owner: 分引擎) where this engine's speaker name comes from, so the hide layers keep

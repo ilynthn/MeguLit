@@ -99,6 +99,13 @@ Face FaceOf(HDC dc) {
 SRWLOCK HideLock = SRWLOCK_INIT; GlyphHide::Matcher Hide; GlyphHide::RasterVerdict Raster; volatile LONG MarkArmed = 0; volatile LONG HideOn = 0, DotMode = 0, PaintDots = 0, CtlConnected = 0, MarkOn = 0; long MarkLast = 0;
 struct IndexMap { HFONT font = NULL; long seq = -1; std::map<WORD, wchar_t> map; } Indexes;
 GlyphHide::Key KeyOf(const Face &f) { GlyphHide::Key k; k.face = f.name; k.size = f.size; return k; }
+// 2026-12-16 (どすこい！女雪相撲 体験版, Liar-soft CodeX: the engine keeps every glyph it has rasterised, so a glyph first drawn
+// visible stays visible in later lines and the per-line hide never gets asked for it again) FONTBLANK <px> [face]: every glyph of
+// that one font size is served blank from the moment the command comes, whatever line it belongs to, so the engine's glyph cache only
+// ever holds blank glyphs of the dialogue font. Other sizes (and, with a face given, other fonts) keep their pixels. The bridge
+// sends FONTBLANK <px> for profile hide.glyphFontBlank while replacement is on; FONTBLANK off stops it (glyphs the engine already
+// cached stay blank).
+GlyphHide::Key FontBlankKey; volatile LONG FontBlankOn = 0, FontBlankHits = 0;
 void AnnounceLine(long seq, const std::wstring &text);
 // Extra lines (spec 3, records 4): the name plate (EXTRA n) and the choices on screen (EXTRA o, one per item), pushed by
 // HookBridge when the front end asks for them. Only whole-string draws (TextOut/ExtTextOut/DrawText, GDI+, Direct2D)
@@ -134,6 +141,9 @@ void Command(std::string l) {
  else if (l == "AFTERLINE on" || l == "AFTERLINE off") { Hide.AfterLineNew = l == "AFTERLINE on"; extra = std::string("ToMe_GLYPHHIDE afterline ") + (Hide.AfterLineNew ? "on" : "off"); } // profile hide.glyphAfterLine (GlyphMatch.h)
  else if (l == "MARK on" || l == "MARK off") { InterlockedExchange(&MarkArmed, l == "MARK on" ? 1 : 0); InterlockedExchange(&MarkOn, 0); MarkLast = -1; } // two lines, once the engine is known to rasterise again
  else if (l == "EXTRA-CLEAR n" || l == "EXTRA-CLEAR o") { char k = l[12]; Extras.erase(std::remove_if(Extras.begin(), Extras.end(), [k](const Extra &e) { return e.kind == k; }), Extras.end()); }
+ else if (l == "FONTBLANK off") { InterlockedExchange(&FontBlankOn, 0); extra = "ToMe_GLYPHHIDE fontblank off"; }
+ else if (l.rfind("FONTBLANK ", 0) == 0) { size_t sp = l.find(' ', 10); GlyphHide::Key k; k.size = atoi(l.substr(10, sp == std::string::npos ? std::string::npos : sp - 10).c_str()); if (sp != std::string::npos) k.face = Clean(Wide(l.substr(sp + 1)));
+  if (k.size > 0 && k.size < 1000) { FontBlankKey = k; InterlockedExchange(&FontBlankHits, 0); InterlockedExchange(&FontBlankOn, 1); extra = "ToMe_GLYPHHIDE fontblank on size=" + std::to_string(k.size) + " face=" + Utf8(k.face); } }
  else if (l.rfind("FONT ", 0) == 0) { size_t sp = l.find(' ', 5); if (sp != std::string::npos) { GlyphHide::Key k; k.size = atoi(l.substr(5, sp - 5).c_str()); k.face = Clean(Wide(l.substr(sp + 1))); Hide.Seed(k); } }
  ReleaseSRWLockExclusive(&HideLock);
  if (!extra.empty()) Send(extra);
@@ -498,6 +508,7 @@ bool MarkIndex(int i) {
  return i == n - 1;
 }
 DWORD ServeGlyph(HDC dc, UINT f, const GLYPHMETRICS *gm, LPVOID b, DWORD n, DWORD r, const GlyphHide::Served &sv, long seq, wchar_t ch) {
+ if (sv.kind == 'f') { if (b && n) BlankGlyph(f, b, r < n ? r : n); return r; } // FONTBLANK: blank pixels only, no dots or marks (no line)
  bool markable = sv.kind == 'd' && b && n && (f & 0x0f) != GGO_METRICS && !PaintDots && DotMode && MarkNow(seq, ch);
  if (!DotMode || !gm || !PaintDots) { if (b && n) BlankGlyph(f, b, r < n ? r : n); if (!DotMode || !gm || !b || !n || (f & 0x0f) == GGO_METRICS) return r; }
  if (!b || !n || (f & 0x0f) == GGO_METRICS) return r;
@@ -511,6 +522,16 @@ DWORD ServeGlyph(HDC dc, UINT f, const GLYPHMETRICS *gm, LPVOID b, DWORD n, DWOR
 // Matched glyphs keep their GLYPHMETRICS and buffer size (layout and advance unchanged); only the pixels change.
 volatile LONG GgoChar, GgoIndex, GgoMetrics, GgoReported, GgoFormat[8]; // which GetGlyphOutline forms the game uses (one status line)
 void GgoKind(UINT c, UINT f) { if ((f & 0x0f) < 8) InterlockedIncrement(&GgoFormat[f & 0x0f]); if ((f & 0x0f) == GGO_METRICS) InterlockedIncrement(&GgoMetrics); else if (f & GGO_GLYPH_INDEX) InterlockedIncrement(&GgoIndex); else InterlockedIncrement(&GgoChar); (void)c; }
+// FONTBLANK: a rendered glyph (not a metrics call) of the blanked font, decided before the original call like a line's glyph and
+// served by ServeGlyph (sv->kind 'f'): the original call runs first, metrics and size stay, only the pixels it wrote are blanked.
+// The first one is reported once per command.
+bool FontBlanked(HDC dc, UINT f, LPVOID b, DWORD n, GlyphHide::Served *sv) {
+ if (!FontBlankOn || !b || !n || (f & 0x0f) == GGO_METRICS) return false;
+ GlyphHide::Key k = KeyOf(FaceOf(dc)); AcquireSRWLockShared(&HideLock); bool hit = k.size == FontBlankKey.size && (FontBlankKey.face.empty() || FontBlankKey.Same(k)); ReleaseSRWLockShared(&HideLock);
+ if (hit && InterlockedIncrement(&FontBlankHits) == 1) Send("ToMe_GLYPHHIDE fontblank hit size=" + std::to_string(k.size));
+ if (hit) { *sv = GlyphHide::Served{}; sv->kind = 'f'; }
+ return hit;
+}
 DWORD WINAPI HGetGlyphOutlineW(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD n, LPVOID b, const MAT2 *m) {
  GgoKind(c, f);
  bool index = (f & GGO_GLYPH_INDEX) != 0; Face face{L"", 0, 400}; bool known = false;
@@ -518,6 +539,7 @@ DWORD WINAPI HGetGlyphOutlineW(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
  else if (index && (f & 0x0f) != GGO_METRICS) { face = FaceOf(dc); known = true; Count("gdi", face, 1); } // glyph-index engines: every rasterised glyph ranks its font
  GlyphHide::Served sv; long seq = 0; wchar_t ch = 0;
  bool hide = HideOn && c && c < 0x10000 && HideGlyph(dc, c, index, known ? face : FaceOf(dc), (f & 0x0f) != GGO_METRICS, &sv, &seq, &ch);
+ if (!hide) hide = FontBlanked(dc, f, b, n, &sv);
  DWORD r = OGetGlyphOutlineW(dc, c, f, gm, n, b, m);
  if (hide && r != GDI_ERROR) r = ServeGlyph(dc, f, gm, b, n, r, sv, seq, ch);
  return r;
@@ -528,6 +550,7 @@ DWORD WINAPI HGetGlyphOutlineA(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
  bool hide = false; GlyphHide::Served sv; long seq = 0; wchar_t ch = 0;
  if (HideOn && c) { UINT code = c; if (!index) { char bytes[2]; int len = 0; if (c > 0xff) bytes[len++] = (char)(c >> 8); bytes[len++] = (char)(c & 0xff); std::wstring w = GameText(bytes, len); code = w.size() == 1 ? w[0] : 0; }
   hide = code && HideGlyph(dc, code, index, FaceOf(dc), (f & 0x0f) != GGO_METRICS, &sv, &seq, &ch); }
+ if (!hide) hide = FontBlanked(dc, f, b, n, &sv);
  DWORD r = OGetGlyphOutlineA(dc, c, f, gm, n, b, m);
  if (hide && r != GDI_ERROR) r = ServeGlyph(dc, f, gm, b, n, r, sv, seq, ch);
  return r;

@@ -94,6 +94,8 @@ const DOMAINS={
  'source.historyAfterLive':{enum:[null,false]},
  'source.movieTracks':{movieTracks:true,layer:'version'},
  'hide.glyphAfterLine':{bool:true},
+ 'hide.rawBlank':{bool:true},
+ 'hide.glyphFontBlank':{number:[6,200],nullable:true,int:true,layer:'game'},
  'hide.gpuBodyRecheck':{bool:true},
  'hide.nameChannel':{enum:[null,'stream','script','font','inline']},
  'hide.nameBrackets':{enum:[null,'【】','［］']},

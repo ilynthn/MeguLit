@@ -2,6 +2,8 @@
 #include "MeguLitSafeUnhook.h"
 #include "MeguLitGdiHide.h"
 #include "MeguLitEmbedWait.h"
+#include "MeguLitBlankMerge.h"
+void commonfilter(TextBuffer *buffer, HookParam *hp); /* texthook.cc */
 static std::atomic<bool> patch_fun_ptrs_patch_once_flag = true;
 DynamicShiftJISCodec *dynamiccodec = new DynamicShiftJISCodec(932);
 
@@ -363,6 +365,46 @@ int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp)
   MeguLitEmbed::Arm(LUNA_EMBED_notify_event, GetCurrentProcessId(), simplehash::djb2_n2((const unsigned char *)(origin.c_str()), origin.size() * 2));
   return 0;
 }
+/* MeguLit hide.rawBlank: the snapshot texthook.cc took of this line before the filter, merged with the bridge's hidden copy of the
+   filtered line (MeguLitBlankMerge::Merge); empty when there is none or the hook's own filter does not give the answer back */
+static std::wstring MeguLitMergeRaw(HookParam &hp, const std::wstring &shown, const std::wstring &answer, DWORD hostcodepage)
+{
+  auto &raw = MeguLitBlankMerge::Snapshot();
+  if (!raw.set || !hp.filter_fun || commonsharedmem->displaymode != Displaymode::TRANS || (hp.type & (EMBED_INSERT_SPACE_ALWAYS | EMBED_INSERT_SPACE_AFTER_UNENCODABLE)) || raw.bytes.size() > TEXT_BUFFER_SIZE)
+    return {};
+  auto parsed = commonparsestring(raw.bytes.data(), raw.bytes.size(), &hp, hostcodepage);
+  if (!parsed)
+    return {};
+  std::wstring whole = parsed.value();
+  if (hp.lineSeparator)
+  {
+    if (whole.find(L'\n') != std::wstring::npos)
+      return {}; /* a line break of its own beside the separator would come back as the separator */
+    strReplace(whole, hp.lineSeparator, L"\n");
+  }
+  std::vector<BYTE> scratch(TEXT_BUFFER_SIZE + 8, 0);
+  auto filter = [&](const std::wstring &line) -> std::wstring
+  {
+    std::wstring t = line;
+    if (hp.lineSeparator)
+      strReplace(t, L"\n", hp.lineSeparator);
+    TextBuffer tb{scratch.data(), 0};
+    cast_back(hp, &tb, t, false, hostcodepage);
+    commonfilter(&tb, &hp);
+    if (tb.size > 0)
+      hp.filter_fun(&tb, &hp);
+    if (tb.size == 0)
+      return {};
+    auto out = commonparsestring(tb.data, tb.size, &hp, hostcodepage);
+    if (!out)
+      return {};
+    std::wstring back = out.value();
+    if (hp.lineSeparator)
+      strReplace(back, hp.lineSeparator, L"\n");
+    return back;
+  };
+  return MeguLitBlankMerge::Merge(whole, shown, answer, filter);
+}
 bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
 {
   auto hostcodepage = hp.codepage ? hp.codepage : (commonsharedmem->codepage ? commonsharedmem->codepage : hp.detectedCodepage);
@@ -402,6 +444,22 @@ bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
     if ((translate.size() == 0))
       return false;
   }
+  /* MeguLit hide.rawBlank (MeguLitBlankMerge.h): the bridge's marker never reaches the engine; with it, the hidden line goes back
+     into the engine's own string, codes the hook's filter took out included, when the hook's filter proves the result */
+  auto &raw = MeguLitBlankMerge::Snapshot();
+  std::wstring answer;
+  if (!translate.empty() && translate[0] == MeguLitBlankMerge::Marker)
+  {
+    translate.erase(0, 1);
+    if (translate.empty())
+      return false;
+    answer = translate;
+    std::wstring whole = MeguLitMergeRaw(hp, origin, translate, hostcodepage);
+    if (!whole.empty())
+      translate = whole;
+    else
+      answer.clear();
+  }
   if (hp.lineSeparator)
     strReplace(translate, L"\n", hp.lineSeparator);
   translate = adjustSpacesSTD(translate, hp, hostcodepage);
@@ -418,5 +476,17 @@ bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
   }
   solvefont(hp);
   cast_back(hp, buff, translate, false, hostcodepage);
+  if (!answer.empty())
+  {
+    /* the merged line must have the engine string's byte length (each blank as wide as what it covers); else the answer as before */
+    if (buff->size == raw.bytes.size())
+      raw.exact = true;
+    else
+    {
+      if (hp.lineSeparator)
+        strReplace(answer, L"\n", hp.lineSeparator);
+      cast_back(hp, buff, answer, false, hostcodepage);
+    }
+  }
   return true;
 }
