@@ -66,6 +66,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 小说阅读器测试：本地书迟到缺译用例在 CI 偶发超过 30 s，文件内用例共用一个 Edge、启动关闭移出用例时限 | — | t3/stabilize-reader-timeout | 12-18 | 在做 |
 | Codex | 发版基准、进程与阅读层内存增长和延迟、仓库未使用代码与资源清理及选测核对 | — | t3/performance-memory-repo-tidy | 12-18 | 在做 |
 | 魚魚棟 · Claude | 遮盖模式：用户在 Alt+T 手动开启，阅读框盖住游戏对话框，框里画现有阅读层；三种框（像游戏原框 / 模糊背景 / 玻璃面板），游戏配置只定默认样式 | #2545 | t3/reader-cover-mode | 12-18 | PR 等 CI，实机待店主测 |
+| 魚魚棟 · Claude | 遮盖模式：没适配的游戏用文字检测模型（PP-OCRv4 检测，Windows ML，GPU 优先）找对话框和文字行；模型发版时下载校验进安装包，缺失或失败退回 Windows OCR | — | t3/cover-text-detector | 12-18 | 开发中 |
 | 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、客体流按 Unity 清理、按组件加调用方分流、扫描节流；薄桜鬼異聞和 GS4 关掉表行实测后改默认开 | — | t3/switch-vn-engine-hooks | 12-18 | 草稿 #2537，待实测 |
 | 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
 | 魚魚棟 · Claude | 守住根元素 :has() 引起的整页样式重算：守卫测试禁止 :root/html/body 上挂 :has()，卡牌墙插入元素的耗时回归测试（根因已由 #2507 去掉） | — | t3/has-recalc-css | 12-17 | 等 CI #2528 |
@@ -125,6 +126,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 设置去掉「Hook 模式」下拉（读取原文/内嵌/euphoria 0.474/关闭），只留内嵌；旧存的 read/off 一次性迁移为 embed | — | t3/hide-hook-mode-setting | 12-08 | 在做 |
 | 魚魚棟 · Claude | 引擎内嵌通用写空：原型 hide.rawBlank（直接类钩子写空保留控制码，默认关）draft 不合并；冷启动驱动两处修复（自有副本无存档目录照跑、竖排误读菜单重组）拆到 #2426；在查隐藏桌面输入送不进游戏（あやかしびと、System-NNN、制服カノジョ3 都停在标题） | #2425 #2426 | t3/shared-engine-embed-framework t3/cold-driver-save-ocr | 12-15 | #2425 draft 原型；#2426 等 CI；输入调研中 |
 | 魚魚棟 · Claude | 组件缺失时「游戏内功能未就绪」横幅太占位置：改成顶栏学习模式开关旁的小状态胶囊，点开毛玻璃浮层里重新连接、复制诊断 | — | t3/reader-notice-status-pill | 12-17 | 等 CI #2525 |
+| 魚魚棟 · Claude | 薄桜鬼異聞 ベレジンスキーの魔女（薄樱鬼异闻 贝雷津斯基的魔女）Switch：字典词红字（TMP <color>）带进阅读层颜色，差分开 source.inlineColors，yuzu 流读颜色 | — | t3/hakuouki-switch-colors | 12-18 | 进行中 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |

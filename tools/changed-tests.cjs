@@ -18,6 +18,13 @@ const {discover}=require('./test-discovery.cjs');
 const DEPTH=1;
 /* The action groups of services/bridge.cjs (japanese-actions.cjs ...): tests name the bridge, so a hop goes through them. */
 const THROUGH=/^services\/[a-z-]+-actions\.cjs$/;
+// These regressions exercise real behaviour through a replay helper or a
+// background job, beyond the single static dependency hop used by default.
+const INDIRECT_TESTS=new Map([
+ ['core/line-once.js','validation/limelight-inline-commands-replay.test.cjs'],
+ ['core/script-line-sync.cjs','validation/limelight-inline-commands-replay.test.cjs'],
+ ['core/save-path.cjs','validation/japanese-restore-background-db.test.cjs'],
+]);
 /* A test that lists directories, and one that lists its own folder (validation/). */
 const LISTS=/readdirSync|readdir\(|opendirSync|globSync|ls-files/;
 const SELF_DIR=/readdirSync\(\s*__dirname|\b(dir|DIR)\s*=\s*__dirname/;
@@ -93,6 +100,8 @@ function select({root,base,rev,depth=DEPTH}){
  const reasons=new Map();const note=(t,why)=>{if(!reasons.has(t))reasons.set(t,why);};
  for(const f of changed){
   if(texts.has(f))note(f,'edited');
+  const indirect=INDIRECT_TESTS.get(f);
+  if(texts.has(indirect))note(indirect,'indirect coverage of '+f);
   /* tests that list a directory (test-windows-hidden walks validation/, relay tests read relay/migrations): a file
      added to or changed in a directory such a test names */
   const dirs=[];const segs=f.split('/');for(let k=1;k<segs.length;k++)dirs.push(segs.slice(0,k));

@@ -84,10 +84,13 @@ const settings = root => {
 
 /* 游戏库每张卡要的那几项，按作品号取：{developers:[{id,name}], genres, themes, length:0–5, year:0|公历年, released:''|YYYY[-MM[-DD]], languages, chinese:布尔}。
    没有资料的作品不在结果里。类型和题材已经按设置去掉了成人和剧透的。 */
-function views(db, root) {
+function views(db, root, id = null) {
   const options = settings(root);
   const out = new Map();
-  for (const row of db.prepare('SELECT * FROM vndb_works WHERE missing=0').all()) {
+  const rows = id === null
+    ? db.prepare('SELECT * FROM vndb_works WHERE missing=0').all()
+    : db.prepare('SELECT * FROM vndb_works WHERE missing=0 AND vndb_id=?').all(id);
+  for (const row of rows) {
     const tags = JSON.parse(row.tags).map(([id, rating, spoiler, adult]) => ({ id, rating, spoiler, adult: adult === 1 }));
     const languages = [...new Set(JSON.parse(row.languages))];
     out.set(row.vndb_id, {
