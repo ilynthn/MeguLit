@@ -306,6 +306,53 @@ class VisualCheckReplay {
   }
   return passed?0:1;
  }
+ /* 2026-12-18 live test (euphoria, cover mode off): the player hid the game's text window with a right click; the scene probe hid
+    MeguLit's line and the host paused the captures for the hidden box (tape: core/gal-native.cjs's answer to that hide). A second
+    right click showed the window again and the line stayed away until the next line. Each phase prints what the bridge emitted
+    (its dialogScene lines, on stdout) and BOXRETURN <phase> hidden=<the probe hid the box> idle=<frames taken with no input while
+    hidden> back=<the probe saw the box back> ms=<from the box back to that>. */
+ static int BoxReturn(Form form,string tape){
+  var bridge=typeof(GalWindowBridge);
+  var observe=bridge.GetMethod("ObserveWindow",flags);
+  var scene=(GameSceneProbe)bridge.GetField("Scene",flags).GetValue(null);
+  var schedule=(CaptureSchedule)bridge.GetField("Schedule",flags).GetValue(null);
+  var input=bridge.GetMethod("SceneInput",flags);
+  var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+  var answers=json.Deserialize<Dictionary<string,Dictionary<string,object>[]>>(System.IO.File.ReadAllText(tape));
+  Action<string> host=key=>{foreach(var message in answers[key])command.Invoke(null,new object[]{message});};
+  // Tick's input edge (a click or key on the game); the bridge before 2026-12-18 had it inline
+  Action click=()=>{
+   if(input!=null){input.Invoke(null,new object[]{DateTime.UtcNow});return;}
+   var recovering=bridge.GetField("Recovering",flags);
+   lock(scene){scene.Input();recovering.SetValue(null,schedule.MayRecover&&scene.AwaitingChange);}
+   schedule.Next();schedule.Search((bool)recovering.GetValue(null));
+  };
+  var last=typeof(GameSceneProbe).GetField("last",BindingFlags.Instance|BindingFlags.NonPublic);
+  Func<string,bool,bool,bool> phase=(name,full,skip)=>{
+   Send("dialogConfig","active",false,"scene",full);
+   Send("dialogSceneLine");host("resume");Send("visualPage","settled",true);box=true;form.Refresh();
+   ObserveUntil(form,scene,observe,()=>last.GetValue(scene)!=null,6000);
+   Pump(200);click();
+   box=false;form.Refresh();
+   ObserveUntil(form,scene,observe,()=>scene.Reason.StartsWith("text window hidden"),20000);
+   bool hid=scene.Reason.StartsWith("text window hidden");
+   host(skip?"skip":"hidden");
+   // the input's own frames end; then none without an input
+   ObserveFor(form,scene,observe,3000);
+   int before=shots;ObserveFor(form,scene,observe,1500);int idle=shots-before;
+   click();Pump(60);
+   box=true;form.Refresh();
+   var clock=Stopwatch.StartNew();
+   ObserveUntil(form,scene,observe,()=>scene.Reason=="text window back",4000);
+   bool back=scene.Reason=="text window back";
+   Console.WriteLine("BOXRETURN {0} hidden={1} idle={2} back={3} ms={4}",name,hid,idle,back,back?clock.ElapsedMilliseconds:-1);
+   return hid;
+  };
+  bool ok=phase("immersion-on",true,false);
+  ok&=phase("immersion-off",false,false);
+  ok&=phase("skipping",true,true);
+  return ok?0:1;
+ }
  static void ReplayCommands(string file){
   var json=new System.Web.Script.Serialization.JavaScriptSerializer();
   foreach(var message in json.Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(file)))
@@ -382,6 +429,7 @@ class VisualCheckReplay {
     var bind=typeof(GalWindowBridge).GetMethod("BindCapture",flags);
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
     if(args.Length==2&&(args[1]=="--choice-idle"||args[1]=="--choice-pixels"))return IdleChoices(form,args[0],args[1]=="--choice-pixels");
+    if(args.Length==2&&args[1]=="--box-return")return BoxReturn(form,args[0]+".host");
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
     int beforeCancellation=shots;
     cancelNextBlt=1;

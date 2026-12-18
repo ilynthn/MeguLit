@@ -51,6 +51,8 @@ public sealed class GameSceneProbe : IDisposable {
  // that won the vote. A new engine line can arrive between the two.
  public long InputMillis { get { return inputAt==DateTime.MinValue?0:new DateTimeOffset(inputAt).ToUnixTimeMilliseconds(); } }
  public bool AwaitingChange { get { return baseline!=null; } }
+ // The probe itself hid the text window (E578, box band only) and waits to see it back.
+ public bool BoxHidden { get { return hidden&&boxHidden; } }
 
  public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Line(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}

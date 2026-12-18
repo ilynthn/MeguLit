@@ -118,6 +118,66 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
 });
 
 
+/* 2026-12-18 live test (euphoria, cover mode off, the line drawn in place): the player hid the game's text window with a right
+   click and showed it again with another; MeguLit's line stayed away until the player advanced to the next line. The bridge's
+   scene probe hides the line when the box band alone goes away (E578), and the host then pauses every capture for the hidden box,
+   the probe's own frames with them, so nothing ever saw the box come back. Replayed on the bridge built from these sources, in a
+   hidden test desktop (a synthetic game window), with the host's real answers (core/gal-native.cjs) and the reader's real handling
+   of what the bridge says (services/reader.cjs, core/immersion.cjs). */
+test('the text window the player hides and shows again brings the line back, with the captures paused for the hidden box',{
+ skip:process.platform!=='win32',timeout:240000,
+},t=>{
+ const {exe,work,opts}=buildReplay(t);
+ const {GalNative}=require('../core/gal-native.cjs');
+ const answer=(...events)=>{
+  const sent=[],gal={hooks:{},send:m=>sent.push(m),artScan(){}};
+  for(const m of events)GalNative.prototype.visualEvent.call(gal,m);
+  return sent.filter(m=>m.type==='visualActivity').slice(-1);
+ };
+ const hide={type:'dialogScene',visible:false,box:true,reason:'text window hidden'};
+ const host={hidden:answer(hide),resume:[{type:'visualActivity',paused:false,skip:false}],
+  skip:answer(hide,{type:'readerInput',skipHeld:true})};
+ assert.deepEqual(host.hidden,[{type:'visualActivity',paused:true,skip:false,hiddenBox:true}],'the host pauses the captures for the hidden box');
+ assert.deepEqual(host.skip,[{type:'visualActivity',paused:true,skip:true}]);
+ assert.deepEqual(answer(hide,{type:'dialogScene',visible:true,box:true,reason:'text window back'}),host.resume,'and resumes them when the probe sees the box back');
+ const tape=path.join(work,'box-return.json');
+ fs.writeFileSync(tape,JSON.stringify(['目に痛いほどの白い部屋が精神を圧迫するのか、呼吸が自然と浅くなっていく。']));
+ fs.writeFileSync(tape+'.host',JSON.stringify(host));
+ const result=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,tape,'--box-return'],{...opts,windowsHide:true,env:{...opts.env,MEGULIT_NO_HOTKEYS:'1'}});
+ const out=result.stdout.split(/\r?\n/);
+ for(const line of out.filter(l=>l.startsWith('BOXRETURN')))t.diagnostic(line);
+ assert.equal(result.status,0,out.filter(l=>/^(BOXRETURN|\{"type":"dialogScene")/.test(l)).join('\n')+result.stderr);
+ /* what the bridge told the reader in each phase, through the reader service as it runs in the app */
+ const {Immersion}=require('../core/immersion.cjs'),{Reader}=require('../services/reader.cjs');
+ const phases={};let said=[];
+ for(const line of out){
+  if(line.startsWith('{"type":"dialogScene"'))said.push(JSON.parse(line));
+  const m=/^BOXRETURN (\S+) hidden=(\w+) idle=(\d+) back=(\w+) ms=(-?\d+)/.exec(line);
+  if(m){phases[m[1]]={hidden:m[2]==='True',idle:+m[3],back:m[4]==='True',ms:+m[5],said};said=[];}
+ }
+ const reader=(config,messages)=>{
+  let now=100000;
+  const immersion=new Immersion(()=>{},()=>now);immersion.configure(config);immersion.bind('game|1|1');
+  const gal={preferences:{},state:{bound:true},hooks:{advance(){}},send(){}};
+  const r=Object.assign(Object.create(Reader.prototype),{immersion,gal,root:path.join(__dirname,'no-such-root'),runtime:{config:()=>config,libraryOnly:()=>false,services:()=>({gameEvent:async()=>{}}),emit(){}}});
+  const advance=ms=>{const end=now+ms;while(now<end){now=Math.min(end,now+100);immersion.tick();}};
+  immersion.source('目に痛いほどの白い部屋が精神を圧迫するのか、呼吸が自然と浅くなっていく。','unknown');advance(800);
+  const seen=[immersion.visible];
+  for(const m of messages){r.event(m);advance(200);seen.push(immersion.visible);}
+  return seen;
+ };
+ for(const [phase,config] of [['immersion-on',{immersion:true,dialogDetection:'marker'}],['immersion-off',{immersion:false}]]){
+  const p=phases[phase];
+  assert.ok(p?.hidden,phase+': the probe saw the text window hidden');
+  assert.equal(p.idle,0,phase+': no capture while the box stays hidden and the player does nothing');
+  assert.ok(p.back,phase+': the probe saw the text window back while the captures were paused (base: never, until the next line)');
+  assert.ok(p.ms<1500,phase+': back '+p.ms+' ms after the box (the probe wants two pictures of it, 170 ms apart)');
+  assert.deepEqual(reader(config,p.said),[true,false,true],phase+': MeguLit\'s line goes with the box and comes back with it');
+ }
+ const s=phases.skipping;
+ assert.ok(s?.hidden&&s.idle===0&&!s.back,'while the player holds skip nothing is captured, the box hide included');
+});
+
 test('identical dialogue on successive lines starts a fresh capture page, but a redraw does not',()=>{
  const {GalNative}=require('../core/gal-native.cjs');
  const pages=[];
