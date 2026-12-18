@@ -5,6 +5,16 @@ const {scriptFiles}=require('../../../services/original-engines/naninovel.cjs');
 function matches(exe){return scriptFiles(path.dirname(exe)).length>0;}
 
 const {garbledSource}=require('../../text-sanity.cjs');
+// Only a declared body setter supplies this evidence. A JSON message
+// cannot mark itself, and a held frame must still match the same words.
+const debateFrame=Symbol('Naninovel body setter');
+function debateMarker(authority,text,sync){
+ return authority?.[debateFrame]===text&&sync?.multipleBodies(text)?debateFrame:null;
+}
+function unidentifiedDebate(state,text){
+ return !!state.hookSource&&state.hookScriptFields?.[debateFrame]===state.hookSource&&
+  state.hookSource.trim()===String(text||'').trim();
+}
 const segment=/^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
 const method=/^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)$/;
 
@@ -73,11 +83,20 @@ function receive(hooks,m){
  const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code)||loads.get(m.code);
  if(!slot)return;
  const {cleanSource}=require('../../hook-native.cjs');
+ // Carry TMP colours through the same cleanup as the regular printer.
+ // This is still a read-only side event, never a selected hookSource.
+ const capture=slot==='dialogue'&&hooks.profile.source?.inlineColors?{}:null;
  // A static field's blank lines are authored paragraph boundaries, even when several occur in one setter.
- const clean=value=>cleanSource(hooks.stripHookAnnotations(value),'',':JIT:UNITY',null,slot==='dialogue').trim();
+ const clean=value=>cleanSource(hooks.stripHookAnnotations(value),'',':JIT:UNITY',capture,slot==='dialogue').trim();
  const text=clean(m.text);
  if(!text||garbledSource(text,{controls:false}))return;
- if(!/[ぁ-ヺ㐀-鿿]/u.test(text)&&(slot==='dialogue'||!hooks.officialTranslation?.(text,'ui')))return;
+ if(!/[ぁ-ヺ㐀-鿿]/u.test(text)){
+  // A pause or a localized caption can have no Japanese letters. Only
+  // the script can distinguish such a line from a timer or a button.
+  if(slot==='dialogue'){
+   if(!hooks.scriptSync||!hooks.semanticTranslation(text))return;
+  }else if(!hooks.officialTranslation?.(text,'ui'))return;
+ }
  if(slot!=='dialogue'){
   if(m.geometry){
    const g=m.geometry;
@@ -97,7 +116,7 @@ function receive(hooks,m){
   return;
  }
  hooks.trace('naninovel ui body chars='+text.length);
- hooks.emitSource(text,'naninovel-ui','naninovel-ui');
+ hooks.emitSource(text,'naninovel-ui','naninovel-ui',0,{...capture,[debateFrame]:text});
 }
 
 const frameworkMenus=new Set(['BacklogPanel','GameSettingsMenu','SaveLoadMenu','CGGalleryPanel','PauseUI','TitleMenu'].map(name=>'Naninovel.UI.'+name));
@@ -120,5 +139,5 @@ module.exports={
     own dialogue box and MeguLit drew a second, larger copy under the original it could not hide): a Naninovel line comes from the printer
     hook, and the picture only ever shows the original that hook hides. Until the hook is attached the game's text stays as it is. */
  settings:{source:{scriptSemantics:true,uiTextRoute:'naninovel',ocrDialogue:false}},
- bridgeSettings,receive,menuVisibility,
+ bridgeSettings,receive,menuVisibility,debateMarker,unidentifiedDebate,
 };

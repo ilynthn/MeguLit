@@ -245,7 +245,9 @@ function semanticScenes(dir,root,table){
    if(!file?.references?.size)continue;
    for(const o of file.objects){
     if(o.type!==114||!o.tree?.some(n=>n.level===1&&n.name==='playlist'))continue;
-    const exactRid=table?.exactRid===true;
+    // The live projection has different fields, but it must resolve the
+    // same managed references as the detailed reader before projecting.
+    const exactRid=table?.live===true||table?.exactRid===true;
     const asset=ser.readValue(node.data,o,o.offset,file.little,file.references,{exactRid});
     if(exactRid){
      // A playlist is local to its host. Reject missing or conflicting
@@ -271,7 +273,7 @@ const naninovel={
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
  sources:sourcesOf,semanticSources,semanticScenes,scriptFiles,
- semanticVersion:'naninovel-official-ui-v6',
+ semanticVersion:'naninovel-official-ui-v7',
  semanticOptions(profile){
   const t=profile?.draw?.engineTable;
   if(t?.engine==='naninovel'&&/^[\w-]+\.bundle$/i.test(t.localizedAssetBundle)&&
