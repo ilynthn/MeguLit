@@ -107,7 +107,6 @@ const DOMAINS={
  'selfCheck.choiceMismatch':{number:[0,100]},
  'selfCheck.positionPx':{number:[0,4000]},
  'selfCheck.pairRate':{number:[0,1]},
- 'library.registrySaves':{registryKeys:true},
  'calibrate.positionSource':{enum:[null,'engine','glyph','ocr']},
  'calibrate.textBox':{rect:true,nullable:true},
  'calibrate.hideMethod':{enum:[null,'hide','engine','glyph','gpu','read']},
@@ -214,9 +213,6 @@ const tableValue=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(x)||typeo
 /* a RegExp source that cannot blow up: compiles, no backreference, no quantified group that itself repeats */
 function safeRegex(src,chars=200){if(typeof src!=='string'||!src||src.length>chars)return false;if(/\\[1-9]|\\k</.test(src))return false;if(/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)[+*{]/.test(src))return false;try{new RegExp(src,'u');return true;}catch{return false;}}
 function okValue(d,v){
- /* library.registrySaves: up to 8 'Vendor' / 'Vendor\Product' paths under HKCU\Software, never Windows' own keys */
- if(d.registryKeys)return Array.isArray(v)&&v.length<=8&&v.every(k=>typeof k==='string'&&/^[^\\\u0000-\u001f%*?"<>|]{1,80}(?:\\[^\\\u0000-\u001f%*?"<>|]{1,80})?$/.test(k)&&
-  !/^(?:microsoft|classes|policies|registeredapplications|clients|wow6432node)(?:\\|$)/i.test(k));
  if(d.artPages)return Array.isArray(v)&&v.length<=32&&v.every(p=>{
   if(!plain(p)||typeof p.name!=='string'||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.png$/.test(p.name))return false;
   if(!Array.isArray(p.size)||p.size.length!==2||!p.size.every(n=>Number.isInteger(n)&&n>0&&n<=8192))return false;

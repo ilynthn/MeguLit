@@ -120,10 +120,6 @@ test('ocrItems: a stacked menu read as letter columns is put back in rows and �
  const label=col('はじめから',500,ys);assert.deepEqual(R.ocrItems([label]).map(i=>[i.text,i.ocr,i.x,i.y]),[['はじめから','はじめから',500,359]]);
  assert.deepEqual(R.ocrItems([label,col('おしまい',900,ys)]).map(i=>i.ocr),['はじめから'],'a column far off is not its neighbour');});
 
-test('coldTest: a game without a save place runs only in a copy of our own (tools/game-copies.cjs)',()=>{const d=tmp();
- assert.equal(A.ownCopy(d),false);fs.writeFileSync(path.join(d,'.megulit-copy.json'),JSON.stringify({source:'X:/games/a',owner:'t'}));assert.equal(A.ownCopy(d),true);
- assert.match(fs.readFileSync(path.join(__dirname,'..','tools','megulit-adapter','cold.cjs'),'utf8'),/unguardedCopy:ownCopy\(path\.dirname\(loc\.exe\)\)/);});
-
 test('driver: a confirm button is clicked once lines stop; never while lines come',()=>{const {Driver}=require('../core/cold-test/drive.cjs');
  const d=new Driver({confirmAfter:1000,advanceEvery:100000,ctrlEvery:100000,stallMs:60000});const ok={role:'button',text:'決定',x:40,y:440,w:60,h:20};
  d.next({t:0,window:{w:1280,h:720}});d.next({t:100,window:{w:1280,h:720},lines:1});

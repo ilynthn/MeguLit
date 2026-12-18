@@ -16,7 +16,7 @@
        lines, stopped) sends nothing.
    Switches (library.json): coldTest (on unless false), coldTestShots (on unless false). */
 const fs=require('node:fs'),path=require('node:path'),{fork,execFile}=require('node:child_process'),crypto=require('node:crypto'),zlib=require('node:zlib');
-const Cond=require('../core/cold-test/conditions.cjs'),Pick=require('../core/cold-test/pick.cjs'),Saves=require('../core/cold-test/saves.cjs'),Score=require('../core/cold-test/score.cjs'),Registry=require('../core/cold-test/registry.cjs');
+const Cond=require('../core/cold-test/conditions.cjs'),Pick=require('../core/cold-test/pick.cjs'),Saves=require('../core/cold-test/saves.cjs'),Score=require('../core/cold-test/score.cjs');
 const {helperPath}=require('./cold-test-run.cjs');
 
 const CHECK_EVERY=2*60000,FIRST_DELAY=10*60000,RETEST_EVERY=6*3600000,KEEP_RUNS=6,TIMEOUT=15000;
@@ -109,25 +109,17 @@ function stopNow(why){const c=current;if(!c?.stop)return false;c.stop(why).catch
 
 /* -> {verdict, why, ...}; deps for tests: {runner(opts)->result, report, upload, now} */
 /* ignoreInput / visible (tools/megulit-adapter (cold stage) only, unattended): ColdDesk does not end the run on GetLastInputInfo changes / runs the game on the visible desktop */
-/* unguardedCopy (tools/megulit-adapter (cold stage) only, on its own copy of the game, tools/game-copies.cjs): a game whose saves have no
-   place the guard can find (2026-12-15 あやかしびと 体験版, ShiinaRio 2.34: settings and saves in the registry) still runs; the copy is
-   ours, and the result says saves:'unguarded'. The idle cold test on a user's PC never passes it: no save place, no test */
-async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false,visible=false,localeEmulator=null,ocrMenu=false,driver=null,hideProbe=false,choiceLocate=false,inputFallback=null,deps={}}={}){const s=load(root),id=game.exeKey||'id:'+game.id,now=deps.now||Date.now;const t0=now();
+async function testOne(root,game,{budgetMs,ignoreInput=false,visible=false,localeEmulator=null,ocrMenu=false,driver=null,hideProbe=false,choiceLocate=false,inputFallback=null,deps={}}={}){const s=load(root),id=game.exeKey||'id:'+game.id,now=deps.now||Date.now;const t0=now();
  const block=(why)=>{const st=load(root);st.blocked[id]={why,at:new Date(now()).toISOString(),title:game.title};note(st,{game:game.title,blocked:why});save(root,st);return {verdict:'blocked',why};};
  const steam=steamOf(game);
  if(steam&&!steam.appid)return block('steam-appid-unknown');
  if(steam&&!(deps.steamRunning||steamRunning)())return {verdict:'skipped',why:'steam-not-running'};
- let located=(deps.locate||Saves.locate)({exe:game.exe,engine:game.engine,title:game.title},deps.env||process.env);
- if(!located.ok&&!unguardedCopy)return block('no-save-place');
- /* no save folder found: the copy's folder is ours, but a registry key is shared with the original install, so the keys that belong
-    to this game are snapshot and put back as well; any other key written during the run blocks the game (core/cold-test/registry.cjs) */
- const unguarded=!located.ok;
- if(unguarded){let seed=[];try{seed=require('../core/profiles/index.cjs').profileFor({engine:game.engine,exe:game.exe,title:game.title,folder:path.dirname(game.exe),steamAppId:steam?.appid||game.steamAppId,vndb:game.vndb,exeSha256:game.exeKey||undefined})?.library?.registrySaves||[];}catch{}
-  located={ok:true,places:[],loose:{folder:path.dirname(game.exe),names:[]},registry:{owned:Registry.owned(game,{seed})},why:'',game:{exe:game.exe,title:game.title||'',titles:game.titles||[]}};}
+ const located=(deps.locate||Saves.locate)({exe:game.exe,engine:game.engine,title:game.title},deps.env||process.env);
+ if(!located.ok)return block('no-save-place');
  const auto=require('../core/auto-profile.cjs');const key=game.exeKey||await auto.exeKey(root,game.exe);
  if(deps.startAllowed&&!await deps.startAllowed())return {verdict:'skipped',why:'not-idle'};
  if(require('./background-games.cjs').blocked())return {verdict:'skipped',why:'foreground'};
- const snap=Saves.snapshot(root,located,{id:'r'+t0.toString(36),key,reg:deps.registry||null});if(!snap.ok)return block('snapshot: '+snap.why);
+ const snap=Saves.snapshot(root,located,{id:'r'+t0.toString(36),key});if(!snap.ok)return block('snapshot: '+snap.why);
  const runDir=path.join(runsDir(root),(key||game.id).slice(0,16)+'-'+t0.toString(36));
  let wroteAppid=false,result=null,restored=null,unknown=[],profile=null;
  /* the layered profile the game runs with (its seed included): the hook uses it, and the seed's own settings get their mark */
@@ -143,7 +135,7 @@ async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false
   if(result?.cleanupConfirmed!==true){restored={ok:false,errors:['cold cleanup has not been confirmed']};}
   else{snap.journal.coldCleanup={...snap.journal.coldCleanup,state:'confirmed'};
    if(wroteAppid)try{fs.unlinkSync(steam.file);}catch{}
-   restored=Saves.restore(root,snap.journal,{reg:deps.registry||null});
+   restored=Saves.restore(root,snap.journal);
    try{unknown=Saves.sweep(located,t0-1000,deps.env||process.env);}catch{}}}
  if(result?.cleanupConfirmed!==true)return block('cleanup-unconfirmed');
  const ms=Math.max(0,now()-t0);
@@ -153,7 +145,7 @@ async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false
  let seedSettings=null;if(profile?.seedStatus)try{seedSettings=require('../core/profiles/seed.cjs').seeds().games.find(g=>g.key===profile.gameKey)?.settings||null;}catch{}
  const scored=Score.score(events,{profile,seedSettings});
  const v=Score.verdict(scored,{stopped:result?.stopped||'',black:!!result?.black,relaunched:!!result?.relaunched});
- const out={verdict:v.verdict,why:v.why,lines:scored.lines,measured:scored.measured,near:scored.near,mode:scored.mode,end:result?.end||'',restored:restored?.ok!==false,unknownWrites:unknown.length+(restored?.registryUnknown?.length||0),...(unguarded?{saves:'unguarded'}:{}),runDir};
+ const out={verdict:v.verdict,why:v.why,lines:scored.lines,measured:scored.measured,near:scored.near,mode:scored.mode,end:result?.end||'',restored:restored?.ok!==false,unknownWrites:unknown.length,runDir};
  /* bookkeeping: a stopped run is tried again another time; restore trouble or unguarded writes: never again on this PC */
  const st=load(root);const day=Cond.dayOf(t0);st.days[day]=st.days[day]||{ms:0,games:0};st.days[day].ms+=ms;if(result?.pid)st.days[day].games++;
  if(v.verdict==='inconclusive'&&String(v.why).startsWith('stopped:'))st.tested[id]={at:new Date(t0).toISOString(),verdict:'stopped',why:v.why};
@@ -161,8 +153,6 @@ async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false
  if(result?.relaunched)st.blocked[id]={why:'steam-relaunch',at:new Date(t0).toISOString(),title:game.title};
  if(restored&&!restored.ok)st.blocked[id]={why:'restore: '+restored.errors.join('; ').slice(0,200),at:new Date(t0).toISOString(),title:game.title};
  if(unknown.length)st.blocked[id]={why:'unguarded writes ('+unknown.length+')',at:new Date(t0).toISOString(),title:game.title};
- /* registry keys outside the game's own written during the run: left as they are, logged, and the game is not cold-tested again */
- const regUnknown=restored?.registryUnknown||[];if(regUnknown.length){st.blocked[id]={why:'registry saves unknown: '+regUnknown.join(', ').slice(0,160),at:new Date(t0).toISOString(),title:game.title};note(st,{game:game.title,registryUnknown:regUnknown.slice(0,16)});}
  note(st,{game:game.title,verdict:v.verdict,why:v.why,lines:scored.lines,ms});save(root,st);
  /* report */
  if(v.verdict!=='inconclusive'&&key){try{out.report=await (deps.report||reportResult)(root,{game,key,scored,verdict:v,profile});}catch{out.report={state:'failed'};}
