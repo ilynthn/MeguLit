@@ -65,11 +65,16 @@ const BAR="(()=>{const r=document.querySelector('.field-search').getBoundingClie
 // window, not faded out) and where every card is. A frame is only painted after its animation-frame callback, so a frame without
 // covers cannot reach the screen without a sample seeing it, however few frames a busy runner manages per second.
 // Sampling goes on past `ms` while the expression `more` holds.
+// 2026-12-18: the sample runs inside the frame it measures, so its own cost stretches that frame. It used to read the opacity of
+// every ancestor of every cover (about 450 getComputedStyle calls on the wall, half of a frame's time at 20x throttling); the
+// covers share most of their ancestors, so each element is read once per sample. Own opacity at or under .02 already decides.
 const WATCH=(trigger,ms=1500,more='false')=>`(async()=>{window.__watch=[];const host=()=>document.querySelector('#library-results');
  const ids=new WeakMap();let made=0;const id=el=>{if(!ids.has(el))ids.set(el,++made);return ids.get(el);};
  const look=()=>{const h=host();if(!h)return {n:0,cards:[]};let n=0;const vw=innerWidth,vh=innerHeight;
+  const seen=new Map(),opacity=e=>{if(!e||e===document.body)return 1;let o=seen.get(e);
+   if(o===undefined){o=+getComputedStyle(e).opacity;if(o>.02)o*=opacity(e.parentElement);seen.set(e,o);}return o;};
   for(const img of h.querySelectorAll('img.cover')){const r=img.getBoundingClientRect();if(r.width<8||r.height<8||r.right<=0||r.bottom<=0||r.left>=vw||r.top>=vh||!img.complete||!img.naturalWidth)continue;
-   let o=1;for(let e=img;e&&e!==document.body;e=e.parentElement)o*=+getComputedStyle(e).opacity;if(o>.02)n++;}
+   if(opacity(img)>.02)n++;}
   return {n,cards:[...h.querySelectorAll('.library-card')].slice(0,40).map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10,id(c)];})};};
  const t0=performance.now();${trigger};
  await new Promise(res=>{const tick=()=>{const t=performance.now()-t0,s=look();window.__watch.push({t,n:s.n,cards:s.cards});if(t<${ms}||(${more}))requestAnimationFrame(tick);else res();};requestAnimationFrame(tick);});
@@ -147,13 +152,33 @@ test('switching views never paints a frame without covers, and the list and the 
 // covers, each insertion restyling the whole document), and the arrival had already run its course on the clock before the
 // second of them reached the screen. A slow PC shows the same: the wall or the list just appears. With the CPU slowed down
 // the new view's own covers still travel over several painted frames.
+// 2026-12-18 (main CI on f57b8abdb, also 12-17 22:33, 22:59 and 23:25 UTC, and once when retried alone on a quiet runner: "covers
+// move while the wall arrives on a slow machine (8 samples, 1 with the new view moving, over 0 ms): [63,249,1553,1815,...]"):
+// CPU throttling slows the host down, so a fixed rate of 6 was a different machine on every host. On a Windows runner (software
+// raster, a slower core) it painted one frame every 250 ms even with the switch over, slower than any PC MeguLit runs on, and no
+// arrival of a few hundred ms can show motion there; 117259cf0 fails the same way on a developer PC throttled 40x. The machine
+// is now the same everywhere: before each switch the host times a fixed piece of DOM and script work, and the rate is set so
+// that this work takes SLOW_MS, 6x what it takes on the developer PC the test was written on (about 65 ms there). A host slower
+// than that runs unthrottled.
+const HOST_WORK=`(()=>{const box=document.createElement('div');box.style.cssText='position:fixed;left:-20000px;top:0;width:1200px;height:900px;contain:strict';
+ document.body.append(box);const html='<div class="library-card"><span class="cover-frame"><img class="cover" alt=""></span><b>title</b><small>sub</small></div>'.repeat(300);
+ const run=()=>{const t=performance.now();box.innerHTML=html;box.offsetHeight;for(const c of box.children)c.getBoundingClientRect();
+  const a=[];for(let i=0;i<60000;i++)a.push((i*7919)%1013);a.sort((p,q)=>p-q);box.textContent='';box.offsetHeight;return performance.now()-t;};
+ run();const times=[];for(let i=0;i<9;i++)times.push(run());box.remove();times.sort((p,q)=>p-q);return times[4];})()`;
+const SLOW_MS=390;
+async function slowMachine(t,send,evaluate){
+ await send('Emulation.setCPUThrottlingRate',{rate:1});
+ const host=await evaluate(HOST_WORK),rate=Math.min(20,Math.max(1,SLOW_MS/host));
+ await send('Emulation.setCPUThrottlingRate',{rate});
+ t.diagnostic(`host work ${Math.round(host)} ms, CPU slowed ${Math.round(rate*10)/10}x`);
+}
 test('on a slow machine the list and the wall still arrive in motion, with covers on every painted frame', {timeout:180000}, async t=>{
  const page=await openLibrary(t,{games:30});if(!page)return;const {send,evaluate,wait,settled}=page;
  await evaluate("window.__megulitTest.navigate('library');1");
  await wait("document.querySelectorAll('.library-grid .library-card').length===30");await sleep(1200);await wait(settled);
- await send('Emulation.setCPUThrottlingRate',{rate:6});
  try{
   for(const view of ['tracks','wall','list']){
+   await slowMachine(t,send,evaluate);
    await sleep(600);
    // The whole switch is watched, however long a slow machine takes to build the new view: until it has finished, and 300 ms on.
    await evaluate(WATCH(`window.__switched=0;import('/library-switch-motion.js').then(async motion=>{while(!motion.isBusy())await new Promise(requestAnimationFrame);
