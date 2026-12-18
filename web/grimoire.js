@@ -566,12 +566,16 @@ export function fieldify(grid,filtered=false,tracks=false){
 }
 export function stopField(){fieldStop();}
 /* ---------- top bar: one marker that glides to the current tab, carrying a soft light with it ---------- */
+let inkFrame=null;
 export function moveTabInk(){
+ if(inkFrame===null)inkFrame=requestAnimationFrame(positionTabInk);
+}
+function positionTabInk(){
+ inkFrame=null;
  const bar=document.querySelector('.titlebar'),ink=bar?.querySelector('.tab-ink');if(!ink)return;
  const cur=bar.querySelector('.top-tab[aria-current=page]');
  if(!cur){ink.style.opacity='0';return;}
  const r=cur.getBoundingClientRect(),b=(ink.offsetParent||bar).getBoundingClientRect();const center=r.left-b.left+r.width/2;
- if(!moveTabInk.fontHook){moveTabInk.fontHook=1;document.fonts?.ready.then(()=>moveTabInk());addEventListener('resize',()=>moveTabInk());}
  ink.style.transform=`translateX(${center}px)`;
  if(!ink.classList.contains('positioned')){
   void ink.offsetWidth;
@@ -579,6 +583,9 @@ export function moveTabInk(){
  }
  ink.style.opacity='1';
 }
-addEventListener('resize',()=>moveTabInk());
-// follow aria-current wherever navigation sets it
-new MutationObserver(()=>moveTabInk()).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+addEventListener('resize',moveTabInk);
+document.fonts?.addEventListener('loadingdone',moveTabInk);
+// The library and settings also change aria-current, independently of the top bar.
+new MutationObserver(records=>{
+ if(records.some(r=>r.target.matches('.titlebar .top-tab')))moveTabInk();
+}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['aria-current']});
