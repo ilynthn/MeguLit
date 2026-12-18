@@ -419,6 +419,7 @@ public sealed class GameTextMask : IDisposable {
         /* while the box is found here, the reader's box is the one it was told: it does not start the reads over */
         if(on==CoverOn&&plate==CoverWantPlate&&locate==CoverLocate&&(locate&&!CoverFound.IsEmpty||box==CoverAsked))return;
         if(locate!=CoverLocate)CoverForget();
+        bool finding=CoverOn&&CoverLocate,find=on&&locate;
         CoverAsked=box;var next=locate&&!CoverFound.IsEmpty?CoverFound:box;
         if(next!=CoverBox)CoverReset();
         CoverOn=on;CoverWantPlate=plate;CoverLocate=locate;CoverBox=next;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
@@ -426,6 +427,16 @@ public sealed class GameTextMask : IDisposable {
            also on a box that stays found here (#2573 review: 像游戏原框 left and taken again stayed frosted) */
         lock(CoverPlates)CoverShown=null;
         if(!on)Emit(new{type="coverPlate",clear=true});
+        if(find&&!finding)CoverWarm(LastWidth,LastHeight);
+        else if(finding&&!find)TextDetect.Release();
+    }
+    // The text detection model warmed when cover mode starts finding its box, off the bridge's thread, so the first line is read at
+    // the speed of the lines after it. Only then: cover off, or a game with its box, loads nothing. Released when that stops
+    // (cover off, the game's box given): see TextDetect.Release.
+    System.Threading.Thread CoverWarming;
+    void CoverWarm(int width,int height){
+        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,()=>CoverOn&&CoverLocate);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
+        CoverWarming.Start();
     }
     void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     void CoverRead(IntPtr target,int width,int height){

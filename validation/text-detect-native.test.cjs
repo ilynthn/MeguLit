@@ -64,6 +64,25 @@ test('cover mode: a box the reader dropped is found again on the same scene',{sk
  assert.deepEqual([report.first,report.same,report.again],[true,false,true],'found, kept on the same scene, found again after Cover off');
 });
 
+/* 2026-12-18: the first line waited for the model (RTX 4080: 2447 ms, load and session and DirectML's first run at the game's
+   size; ~90 ms each line after). Cover mode that has to find its box loads it when it is turned on, not on the first line; with
+   the game's box, or off, nothing is loaded. */
+test('cover mode: the text detection model is made ready when cover mode is turned on to find the box, not on the first line',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe,work}=build(t);
+ const run=spawnSync(exe,['--prewarm',work,...(fs.existsSync(model)?[model]:[])],{encoding:'utf8',windowsHide:true,timeout:120000});
+ const [report]=line(run.stdout,'PREWARM');
+ t.diagnostic(JSON.stringify(report));
+ assert.ok(report,run.stdout+run.stderr);
+ assert.equal(report.boxGiven,'','a game with its box: the model is not loaded');
+ assert.equal(report.locate,'missing','turned on to find the box: the model is loaded before the first line');
+ assert.equal(report.off,'','turned off: the model is let go');
+ if(report.model){
+  const m=report.model;
+  assert.ok(m.firstMs<=Math.max(3*m.afterMs,m.afterMs+150),`the first line is read as fast as the lines after it: ${m.firstMs} ms against ${m.afterMs} ms (${m.device}, warmed in ${m.warmMs} ms)`);
+ }else t.diagnostic('model: not here');
+ assert.equal(run.status,0,run.stdout+run.stderr);
+});
+
 test('cover mode: a game with vertical text has its box found from its columns, not from a row of buttons',{skip:process.platform!=='win32',timeout:300000},t=>{
  const {exe}=build(t);
  const run=spawnSync(exe,['--vertical',...(fs.existsSync(model)?[model]:[])],{encoding:'utf8',windowsHide:true,timeout:120000});
