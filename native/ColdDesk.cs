@@ -113,6 +113,21 @@ static class ColdDesk{
 
  /* ---- run ------------------------------------------------------------------------------------------------------- */
  static IntPtr Job,Desk,GameWin;static HashSet<uint> Pids=new HashSet<uint>();static string ImageName="";static DateTime StartedAt;
+ /* 2026-12-15 (あやかしびと 体験版, ShiinaRio: a hidden run stood on the title; the game took not one of 55 posted clicks and no
+    WM_ACTIVATEAPP from its queue, a message posted inside the game was taken at once) a window on another desktop is no window to a
+    thread of this one: IsWindow false, PostMessage fails with 1400 (invalid window handle). Everything sent to the game (clicks, keys,
+    activation, dialog answers) goes through one thread set to the game's desktop (SetThreadDesktop), started for the desktop in use */
+ [DllImport("user32.dll",SetLastError=true)] static extern bool SetThreadDesktop(IntPtr desktop);
+ static IntPtr deskOf;static System.Collections.Concurrent.BlockingCollection<Action> deskWork;static readonly object deskLock=new object();
+ static void OnDesk(Action action){System.Collections.Concurrent.BlockingCollection<Action> work;
+  lock(deskLock){if(Desk!=deskOf){if(deskWork!=null)deskWork.CompleteAdding();deskWork=null;deskOf=Desk;
+    if(Desk!=IntPtr.Zero){var queue=new System.Collections.Concurrent.BlockingCollection<Action>();var desk=Desk;string why=null;var ready=new ManualResetEvent(false);
+     var thread=new Thread(()=>{if(!SetThreadDesktop(desk))why="desktop thread: "+Marshal.GetLastWin32Error();ready.Set();if(why!=null)return;foreach(var item in queue.GetConsumingEnumerable())item();});
+     thread.IsBackground=true;thread.Start();ready.WaitOne();ready.Close();
+     if(why==null)deskWork=queue;else Emit("{\"type\":\"error\",\"what\":\"desk\",\"why\":"+Q(why)+"}");}}
+   work=deskWork;}
+  if(work==null){action();return;}
+  Exception failed=null;var done=new ManualResetEvent(false);work.Add(()=>{try{action();}catch(Exception e){failed=e;}finally{done.Set();}});done.WaitOne();done.Close();if(failed!=null)throw failed;}
  static readonly object CleanupLock=new object();static volatile bool Stopping;static bool Cleaned,CleanupSafe=true;static int StopRequested;
  static List<uint> JobPids(){var l=new List<uint>();int size=8+IntPtr.Size*1024;IntPtr buf=Marshal.AllocHGlobal(size);try{if(!QueryInformationJobObject(Job,3,buf,(uint)size,IntPtr.Zero))throw new Exception("Cannot confirm cold job process list");int n=Marshal.ReadInt32(buf,4);for(int i=0;i<n;i++)l.Add((uint)Marshal.ReadIntPtr(buf,8+i*IntPtr.Size).ToInt64());}finally{Marshal.FreeHGlobal(buf);}return l;}
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,StringBuilder name,int max);
@@ -126,7 +141,8 @@ static class ColdDesk{
  [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")] static extern IntPtr SendPlain(IntPtr hwnd,uint msg,IntPtr w,IntPtr l,uint flags,uint timeout,out IntPtr result);
  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
  static string WinText(IntPtr h){var b=new StringBuilder(256);GetWindowText(h,b,256);return b.ToString();}
- static void AnswerDialog(string name){
+ static void AnswerDialog(string name){OnDesk(()=>AnswerDialogHere(name));}
+ static void AnswerDialogHere(string name){
   var pids=new HashSet<uint>(JobPids());var dlgs=new List<IntPtr>();var cls=new StringBuilder(80);
   EnumDesktopWindows(Desk,(h,l)=>{uint p;GetWindowThreadProcessId(h,out p);cls.Clear();GetClassName(h,cls,cls.Capacity);if(pids.Contains(p)&&IsWindowVisible(h)&&cls.ToString()=="#32770")dlgs.Add(h);return true;},IntPtr.Zero);
   if(dlgs.Count==0)return;var o=new StringBuilder();IntPtr res;
@@ -140,7 +156,8 @@ static class ColdDesk{
   Emit("{\"type\":\"dialog\",\"what\":"+Q(o.ToString())+"}");}
  /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: "dialogno <hwnd,…>" presses No (IDNO, or No / いいえ) on those dialogs of the game job,
     when they ask no text; services/cold-test-run.cjs names only the dialogs its report showed offering an update (Yes quits the game) */
- static void DeclineDialog(string which){
+ static void DeclineDialog(string which){OnDesk(()=>DeclineDialogHere(which));}
+ static void DeclineDialogHere(string which){
   var ids=new HashSet<long>();foreach(var x in (which??"").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){long v;if(long.TryParse(x.Trim(),out v))ids.Add(v);}
   var pids=new HashSet<uint>(JobPids());var dlgs=new List<IntPtr>();var cls=new StringBuilder(80);
   EnumDesktopWindows(Desk,(h,l)=>{uint p;GetWindowThreadProcessId(h,out p);cls.Clear();GetClassName(h,cls,cls.Capacity);if(pids.Contains(p)&&IsWindowVisible(h)&&cls.ToString()=="#32770")dlgs.Add(h);return true;},IntPtr.Zero);
@@ -151,7 +168,8 @@ static class ColdDesk{
    bool pressed=edit==IntPtr.Zero&&no!=IntPtr.Zero;if(pressed)SendPlain(no,0xF5,IntPtr.Zero,IntPtr.Zero,2,2000,out res);
    o.Append((o.Length>0?" | ":"")+"#"+d.ToInt64()+" \""+WinText(d)+"\""+(pressed?" no":" kept"));}
   Emit("{\"type\":\"dialog\",\"what\":"+Q(o.ToString())+"}");}
- static void ReadGameDialog(IntPtr window){
+ static void ReadGameDialog(IntPtr window){OnDesk(()=>ReadGameDialogHere(window));}
+ static void ReadGameDialogHere(IntPtr window){
   var cls=new StringBuilder(80);GetClassName(window,cls,cls.Capacity);
   if(cls.ToString()!="#32770")return;
   uint owner;GetWindowThreadProcessId(window,out owner);int count=0;
@@ -223,13 +241,13 @@ static class ColdDesk{
  static void RequestStop(){Stopping=true;if(Interlocked.Exchange(ref StopRequested,1)==0)new Thread(Cleanup){IsBackground=true}.Start();}
  static void WatchParent(int pid){if(pid<=0)return;new Thread(()=>{try{using(var owner=Process.GetProcessById(pid)){while(!Stopping&&!owner.HasExited)Thread.Sleep(100);if(owner.HasExited)RequestStop();}}catch{RequestStop();}}){IsBackground=true}.Start();}
  static IntPtr Lp(uint vk,bool up){uint sc=MapVirtualKey(vk,0);long l=1|(sc<<16);if(up)l|=0xC0000000L;return (IntPtr)unchecked((int)l);}
- static void Key(uint vk,bool down,bool up){if(GameWin==IntPtr.Zero)return;if(down)PostMessage(GameWin,0x100,(IntPtr)vk,Lp(vk,false));if(down&&up&&(vk==0x0d||vk==0x20||vk==0x1b))PostMessage(GameWin,0x102,(IntPtr)vk,Lp(vk,false));if(up)PostMessage(GameWin,0x101,(IntPtr)vk,Lp(vk,true));}
+ static void Key(uint vk,bool down,bool up){if(GameWin==IntPtr.Zero)return;OnDesk(()=>{if(down)PostMessage(GameWin,0x100,(IntPtr)vk,Lp(vk,false));if(down&&up&&(vk==0x0d||vk==0x20||vk==0x1b))PostMessage(GameWin,0x102,(IntPtr)vk,Lp(vk,false));if(up)PostMessage(GameWin,0x101,(IntPtr)vk,Lp(vk,true));});}
  /* hover: a WM_MOUSEMOVE to the deepest child under the point, nothing pressed (KiriKiri buttons take the hover state from it) */
- static void Move(int x,int y){if(GameWin==IntPtr.Zero)return;var w=GameWin;for(int i=0;i<8;i++){POINT pt;pt.X=x;pt.Y=y;var c=ChildWindowFromPointEx(w,pt,1);if(c==IntPtr.Zero||c==w)break;POINT o;o.X=0;o.Y=0;MapWindowPoints(c,w,ref o,1);x-=o.X;y-=o.Y;w=c;}PostMessage(w,0x200,IntPtr.Zero,(IntPtr)((y<<16)|(x&0xffff)));}
- static void Click(int x,int y){if(GameWin==IntPtr.Zero)return;var w=GameWin;/* the deepest child under the point (KiriKiri draws in a child) */for(int i=0;i<8;i++){POINT pt;pt.X=x;pt.Y=y;var c=ChildWindowFromPointEx(w,pt,1);if(c==IntPtr.Zero||c==w)break;POINT o;o.X=0;o.Y=0;MapWindowPoints(c,w,ref o,1);x-=o.X;y-=o.Y;w=c;}
-  var lp=(IntPtr)((y<<16)|(x&0xffff));PostMessage(w,0x200,IntPtr.Zero,lp);PostMessage(w,0x201,(IntPtr)1,lp);Thread.Sleep(40);PostMessage(w,0x202,IntPtr.Zero,lp);}
+ static void Move(int x,int y){if(GameWin==IntPtr.Zero)return;OnDesk(()=>{var w=GameWin;for(int i=0;i<8;i++){POINT pt;pt.X=x;pt.Y=y;var c=ChildWindowFromPointEx(w,pt,1);if(c==IntPtr.Zero||c==w)break;POINT o;o.X=0;o.Y=0;MapWindowPoints(c,w,ref o,1);x-=o.X;y-=o.Y;w=c;}PostMessage(w,0x200,IntPtr.Zero,(IntPtr)((y<<16)|(x&0xffff)));});}
+ static void Click(int x,int y){if(GameWin==IntPtr.Zero)return;OnDesk(()=>{var w=GameWin;/* the deepest child under the point (KiriKiri draws in a child) */for(int i=0;i<8;i++){POINT pt;pt.X=x;pt.Y=y;var c=ChildWindowFromPointEx(w,pt,1);if(c==IntPtr.Zero||c==w)break;POINT o;o.X=0;o.Y=0;MapWindowPoints(c,w,ref o,1);x-=o.X;y-=o.Y;w=c;}
+  var lp=(IntPtr)((y<<16)|(x&0xffff));PostMessage(w,0x200,IntPtr.Zero,lp);PostMessage(w,0x201,(IntPtr)1,lp);Thread.Sleep(40);PostMessage(w,0x202,IntPtr.Zero,lp);});}
  /* games pause when they think they lost focus: tell the window it is the active one (on its own desktop) */
- static void Activate(){if(GameWin==IntPtr.Zero)return;PostMessage(GameWin,0x1C,(IntPtr)1,IntPtr.Zero);PostMessage(GameWin,0x06,(IntPtr)1,IntPtr.Zero);PostMessage(GameWin,0x86,(IntPtr)1,IntPtr.Zero);PostMessage(GameWin,0x07,IntPtr.Zero,IntPtr.Zero);}
+ static void Activate(){if(GameWin==IntPtr.Zero)return;OnDesk(()=>{PostMessage(GameWin,0x1C,(IntPtr)1,IntPtr.Zero);PostMessage(GameWin,0x06,(IntPtr)1,IntPtr.Zero);PostMessage(GameWin,0x86,(IntPtr)1,IntPtr.Zero);PostMessage(GameWin,0x07,IntPtr.Zero,IntPtr.Zero);});}
  static ImageCodecInfo Jpeg(){foreach(var c in ImageCodecInfo.GetImageEncoders())if(c.MimeType=="image/jpeg")return c;return null;}
  /* the client area only (PW_CLIENTONLY | PW_RENDERFULLCONTENT), scaled to maxWidth, JPEG q70; black = nothing drawn */
  /* 2026-11-27 (ISLAND, visible runs while the owner was away: the game opened behind the window that had the foreground, a process
@@ -303,7 +321,8 @@ static class ColdDesk{
   if(!AssignProcessToJobObject(Job,pi.hProcess)){/* This suspended child is outside the job: only its original handle identifies it safely. */if(!StopUnassigned(pi.hProcess))CleanupSafe=false;Emit("{\"type\":\"ended\",\"why\":\"job\"}");return 1;}
   WatchParent(parentPid);ResumeThread(pi.hThread);CloseHandle(pi.hThread);pi.hThread=IntPtr.Zero;StartedAt=DateTime.UtcNow;
   string started="";try{started=Process.GetProcessById(pi.dwProcessId).StartTime.ToUniversalTime().Ticks.ToString();}catch{}
-  Emit("{\"type\":\"started\",\"pid\":"+pi.dwProcessId+",\"started\":"+Q(started)+"}");
+  /* the desktop the game runs on: services/cold-input.ps1 sends its own messages from a thread set to it */
+  Emit("{\"type\":\"started\",\"pid\":"+pi.dwProcessId+",\"started\":"+Q(started)+",\"desktop\":"+Q(desktop)+"}");
   var cmds=new Queue<string>();var reader=new Thread(()=>{string l;try{while((l=Console.In.ReadLine())!=null){if(l.Trim()=="kill" || (observe!=null && l.Trim()=="{\"type\":\"stop\"}")){RequestStop();return;}if(observe==null || (restricted!=null && (l.StartsWith("key ") || l.StartsWith("click "))))lock(cmds)cmds.Enqueue(l);}}catch{}RequestStop();});reader.IsBackground=true;reader.Start();
   uint baseInput=0;{var li=new LASTINPUTINFO();li.cbSize=(uint)Marshal.SizeOf(li);GetLastInputInfo(ref li);baseInput=li.dwTime;}
   int lastW=0,lastH=0;IntPtr lastHwnd=IntPtr.Zero;DateTime lastMute=DateTime.MinValue,lastPower=DateTime.MinValue;bool everAlive=false;DateTime goneAt=DateTime.MinValue;bool wasFull=Quns()>=2&&Quns()<=4;

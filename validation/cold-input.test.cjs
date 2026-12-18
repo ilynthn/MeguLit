@@ -46,10 +46,10 @@ test('ladder: stalled lines go up without a re-send; a level that cannot work is
  const E=new F.Ladder(['post','inputctl']);E.raise(0,'x');E.drop('inputctl','no shim');assert.equal(E.level,'post');});
 
 /* fake ColdDesk (answers pictures) and fake services/cold-input.ps1 (answers init) */
-function fakeDesk(){const sent=[];const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.exitCode=null;
+function fakeDesk(desktop){const sent=[];const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.exitCode=null;
  child.stdin.on('data',b=>{for(const l of String(b).split('\n').filter(Boolean)){sent.push(l);if(l==='kill')setImmediate(()=>{child.stdout.write(JSON.stringify({type:'ended',why:'killed'})+'\n');child.stdout.end();child.emit('exit',0);});
   if(l.startsWith('shot '))child.stdout.write(JSON.stringify({type:'shot',ok:true,path:l.split(' ').slice(2).join(' '),w:160,h:90,black:false})+'\n');}});
- child.kill=()=>{};setImmediate(()=>{child.stdout.write(JSON.stringify({type:'started',pid:4242,started:'1'})+'\n');child.stdout.write(JSON.stringify({type:'window',hwnd:'777',w:1024,h:576})+'\n');});return {spawn:()=>child,sent};}
+ child.kill=()=>{};setImmediate(()=>{child.stdout.write(JSON.stringify({type:'started',pid:4242,started:'1',...(desktop?{desktop}:{})})+'\n');child.stdout.write(JSON.stringify({type:'window',hwnd:'777',w:1024,h:576})+'\n');});return {spawn:()=>child,sent};}
 function fakeInput(){const sent=[],args=[];const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();
  child.stdin.on('data',b=>{for(const l of String(b).split('\n').filter(Boolean)){sent.push(l);if(l.startsWith('init '))child.stdout.write(JSON.stringify({type:'init',ok:true,why:''})+'\n');}});
  child.kill=()=>{};return {spawn:(cmd,a)=>{args.push(cmd,...a);return child;},sent,args};}
@@ -61,13 +61,14 @@ class OneClick{constructor(){this.n=0;}next(obs){if(obs.t>=1000)return [{do:'end
 
 test('run: a watched click the game ignored goes to InputShim (32 bit for an x86 exe), Ctrl moves with it; recorded in run.json',async()=>{const run=require('../services/cold-test-run.cjs');const dir=tmp();
  const ctl=path.join(dir,'testbed');fs.mkdirSync(ctl);for(const f of ['InputCtl32.exe','InputShim32.dll'])fs.writeFileSync(path.join(ctl,f),'');
- const desk=fakeDesk(),inp=fakeInput();
+ const desk=fakeDesk('MeguLitColdDesk'),inp=fakeInput();
  const r=await alive(run.runOne({exe:'C:/g/MonochromeEmpire.exe',runDir:path.join(dir,'run'),budgetMs:60000,inputFallback:{inputCtlDir:ctl,foreground:false,ladder:{waitMs:100}}},{spawn:desk.spawn,inputSpawn:inp.spawn,helper:'ColdDesk.exe',Hook:QuietHook,layout:{native:dir},tick:10,Driver:OneClick}));
  const firstShot=desk.sent.findIndex(l=>/^shot 160 .*inp-1-a\.png$/.test(l)),click=desk.sent.indexOf('click 512 400');
  assert.ok(firstShot>=0&&click>firstShot,'the before picture, then the posted click: '+desk.sent.join(' | '));
  assert.ok(desk.sent.some(l=>/inp-1-b\.png$/.test(l)),'the after picture');assert.ok(desk.sent.includes('keyup 17'),'Ctrl released on the old level');
  assert.ok(inp.args.some(a=>/cold-input\.ps1$/.test(a)));
- assert.equal(inp.sent[0],'hwnd 777');assert.match(inp.sent[1],/^init 4242 777 (32|64) /);
+ /* 2026-12-15 the helper posts from a thread set to the game's desktop (ColdDesk names it): from another desktop no post arrives */
+ assert.equal(inp.sent[0],'hwnd 777');assert.equal(inp.sent[1],'desk MeguLitColdDesk');assert.match(inp.sent[2],/^init 4242 777 (32|64) /);
  assert.ok(inp.sent.includes('shim down 11'),'Ctrl held through the shim: '+inp.sent.join(' | '));assert.ok(inp.sent.includes('shim click 512 400'),'the click sent again through the shim: '+inp.sent.join(' | ')+' DESK '+desk.sent.join(' | '));
  assert.equal(r.input.level,'inputctl');assert.equal(r.input.sent.post,3,'click, Ctrl down, Ctrl up');assert.ok(r.input.sent.inputctl>=2);assert.equal(r.input.escalations[0].from,'post');assert.equal(r.input.checks[0].via,'post');assert.equal(r.input.checks[0].changed,false);
  assert.equal(r.input.inject.ok,true);assert.ok(!r.shots.some(s=>/^inp-/.test(s)),'ladder pictures are not run pictures');
@@ -145,4 +146,4 @@ test('run: the same choice asked again with one more piece is answered from the 
  assert.equal(answers.length,1);assert.equal(n,1,'no second picture');assert.deepEqual(answers[0].items.map(i=>i.text),B);assert.deepEqual(answers[0].missed,['らね']);assert.equal(r.choiceLocates,1);});
 
 test('ColdDesk: "dialog [name]" answers a #32770 of the game job found on its own desktop',()=>{const src=fs.readFileSync(path.join(__dirname,'..','native','ColdDesk.cs'),'utf8');
- assert.match(src,/case "dialog":AnswerDialog\(/);assert.match(src,/static void AnswerDialog\(string name\)\{[^\n]*\n\s*var pids=new HashSet<uint>\(JobPids\(\)\)[^\n]*\n\s*EnumDesktopWindows\(Desk,/);});
+ assert.match(src,/case "dialog":AnswerDialog\(/);assert.match(src,/static void AnswerDialog\(string name\)\{OnDesk\(\(\)=>AnswerDialogHere\(name\)\);\}/);assert.match(src,/static void AnswerDialogHere\(string name\)\{[^\n]*\n\s*var pids=new HashSet<uint>\(JobPids\(\)\)[^\n]*\n\s*EnumDesktopWindows\(Desk,/);});

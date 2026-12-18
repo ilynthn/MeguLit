@@ -1,5 +1,7 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # 2026-11-26 the cold test's input fallback (services/cold-test-run.cjs, tools/megulit-adapter (cold stage) only): one line in, one JSON line out.
+#   desk <name>                               2026-12-15: the desktop the game is on (ColdDesk's started event); every message this
+#                                             script posts goes from a thread set to it (from another desktop a post fails: 1400)
 #   init <pid> <hwnd> <bits> <inputctl dir>   InputCtl<bits>.exe inject <pid> (the testbed's InputShim: fake foreground, cursor,
 #                                             GetAsyncKeyState and DirectInput inside the game), then its shared state is opened here
 #   shim click|move <x> <y> | shim key|down|up <vk hex>   what InputCtl.exe does, with the hwnd ColdDesk found (InputCtl looks the
@@ -40,7 +42,16 @@ public static class ColdInput{
  const int ON=0,HWND=4,X=8,Y=12,KEYS=20,CLICKS=276,SIZE=284;
  static MemoryMappedViewAccessor S;static IntPtr W;static Timer pump;
  static IntPtr Lp(int x,int y){return (IntPtr)((y<<16)|(x&0xffff));}
- static void Act(){PostMessage(W,0x1C,(IntPtr)1,IntPtr.Zero);PostMessage(W,0x06,(IntPtr)1,IntPtr.Zero);PostMessage(W,0x07,IntPtr.Zero,IntPtr.Zero);}
+ [DllImport("user32.dll",SetLastError=true,CharSet=CharSet.Unicode)]static extern IntPtr OpenDesktop(string n,int f,bool i,uint a);
+ [DllImport("user32.dll",SetLastError=true)]static extern bool SetThreadDesktop(IntPtr d);
+ static System.Collections.Concurrent.BlockingCollection<Action> desk;
+ /* the thread every post goes from, set to the game's desktop; "" when it is running */
+ public static string Desk(string name){var q=new System.Collections.Concurrent.BlockingCollection<Action>();string why=null;var ready=new ManualResetEvent(false);
+  var t=new Thread(()=>{var d=OpenDesktop(name,0,false,0x10000000);if(d==IntPtr.Zero)why="open desktop "+name+": "+Marshal.GetLastWin32Error();else if(!SetThreadDesktop(d))why="set desktop "+name+": "+Marshal.GetLastWin32Error();
+   ready.Set();if(why!=null)return;foreach(var a in q.GetConsumingEnumerable())a();});t.IsBackground=true;t.Start();ready.WaitOne();
+  if(why!=null)return why;desk=q;return "";}
+ static bool Post(IntPtr h,uint m,IntPtr w,IntPtr l){var q=desk;if(q==null)return PostMessage(h,m,w,l);bool ok=false;var done=new ManualResetEvent(false);q.Add(()=>{ok=PostMessage(h,m,w,l);done.Set();});done.WaitOne();done.Close();return ok;}
+ static void Act(){Post(W,0x1C,(IntPtr)1,IntPtr.Zero);Post(W,0x06,(IntPtr)1,IntPtr.Zero);Post(W,0x07,IntPtr.Zero,IntPtr.Zero);}
  public static string Open(int pid,long hwnd){W=(IntPtr)hwnd;Exception last=null;
   for(int i=0;i<50;i++){try{var m=MemoryMappedFile.OpenExisting("Local\\MeguInputShim_"+pid);S=m.CreateViewAccessor(0,SIZE);break;}catch(Exception e){last=e;Thread.Sleep(100);}}
   if(S==null)return "no shim state: "+(last==null?"?":last.Message);
@@ -48,12 +59,12 @@ public static class ColdInput{
   /* games that pause when they lose focus: activation every 200 ms, as InputCtl pump does */
   pump=new Timer(_=>{if(IsWindow(W))Act();},null,200,200);return "";}
  public static void Shim(string cmd,int a,int b){S.Write(ON,1);
-  if(cmd=="move"||cmd=="click"){S.Write(X,a);S.Write(Y,b);PostMessage(W,0x200,IntPtr.Zero,Lp(a,b));Thread.Sleep(200);
-   if(cmd=="click"){Act();S.Write(CLICKS,S.ReadInt32(CLICKS)+1);PostMessage(W,0x201,(IntPtr)1,Lp(a,b));Thread.Sleep(200);PostMessage(W,0x202,IntPtr.Zero,Lp(a,b));Thread.Sleep(100);}return;}
+  if(cmd=="move"||cmd=="click"){S.Write(X,a);S.Write(Y,b);Post(W,0x200,IntPtr.Zero,Lp(a,b));Thread.Sleep(200);
+   if(cmd=="click"){Act();S.Write(CLICKS,S.ReadInt32(CLICKS)+1);Post(W,0x201,(IntPtr)1,Lp(a,b));Thread.Sleep(200);Post(W,0x202,IntPtr.Zero,Lp(a,b));Thread.Sleep(100);}return;}
   int vk=a&255;
-  if(cmd!="up"){S.Write(KEYS+vk,(byte)0x80);PostMessage(W,0x100,(IntPtr)vk,(IntPtr)1);}
+  if(cmd!="up"){S.Write(KEYS+vk,(byte)0x80);Post(W,0x100,(IntPtr)vk,(IntPtr)1);}
   if(cmd=="key")Thread.Sleep(200);
-  if(cmd!="down"){S.Write(KEYS+vk,(byte)0);PostMessage(W,0x101,(IntPtr)vk,unchecked((IntPtr)(int)0xC0000001));}}
+  if(cmd!="down"){S.Write(KEYS+vk,(byte)0);Post(W,0x101,(IntPtr)vk,unchecked((IntPtr)(int)0xC0000001));}}
  [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
  static uint PidOf(IntPtr h){uint p=0;GetWindowThreadProcessId(h,out p);return p;}
  /* the game window to the front with AttachThreadInput (the foreground lock refuses a plain SetForegroundWindow). A window of the game
@@ -123,6 +134,7 @@ while($null -ne ($l=[Console]::In.ReadLine())){$p=$l.Trim() -split '\s+';if(-not
   'fg'{$a=if($p[1] -in 'click','move'){[int]$p[2]}else{[Convert]::ToInt32($p[2],16)};$b=if($p.Count -gt 3){[int]$p[3]}else{0}
    $why=[ColdInput]::Fg($hwnd,$p[1],$a,$b);Out-Line @{type='done';cmd=$l;ok=($why -eq '');why=$why}}
   'hwnd'{$hwnd=[long]$p[1]}
+  'desk'{$why=[ColdInput]::Desk($p[1]);if($why){Out-Line @{type='error';cmd=$l;why=$why}}}
   'dialog'{$name=if($p.Count -gt 2){($l.Trim() -split '\s+',3)[2]}else{''};$what=[ColdInput]::Dialog([int]$p[1],$name);if($what){Out-Line @{type='dialog';what=$what}}}
   'dialogno'{$which=if($p.Count -gt 2){$p[2]}else{''};$what=[ColdInput]::Decline([int]$p[1],$which);if($what){Out-Line @{type='dialog';what=$what}}}
   'quit'{exit 0}}}

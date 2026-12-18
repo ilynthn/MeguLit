@@ -108,6 +108,18 @@ test('ocrItems: rough OCR of 「はじめから」 and 「決定」 become butto
  assert.deepEqual(items.map(i=>[i.text,i.x,i.y]),[['はじめから',318,94],['決定',40,440]]);
  assert.deepEqual(R.ocrItems(null),[]);});
 
+/* 2026-12-15 (あやかしびと 体験版, ShiinaRio) Windows OCR of the title (services/cold-ocr.ps1 on the run's ocr-1.png): the stacked buttons
+   「開　始」「再　開」「環　境」「饗　宴」「終　了」 came as two vertical lines of letters; the run never left the title */
+test('ocrItems: a stacked menu read as letter columns is put back in rows and 「開始」 is clicked',()=>{const R=require('../services/cold-test-run.cjs');
+ const col=(text,x,ys)=>({text:[...text].join(' '),x,y:359,w:20,h:140,pass:'plain',words:[...text].map((c,i)=>({text:c,x,y:ys[i],w:16,h:17}))});const ys=[359,390,421,451,484];
+ const items=R.ocrItems([col('始開境宴了',681,ys),col('開再環饗終',657,ys),{text:'環 境',x:657,y:421,w:39,h:17,pass:'ink',words:[{text:'環',x:657,y:421,w:16,h:16},{text:'境',x:680,y:421,w:16,h:16}]}]);
+ assert.deepEqual(items.map(i=>[i.text,i.ocr,i.x,i.y]),[['はじめから','開始',657,359]]);
+ /* a vertical title logo next to nothing stays letters: no row of two */
+ assert.deepEqual(R.ocrItems([col('あやかし',500,ys)]),[]);
+ /* #2426 review: a vertical label OCR read right, one box per letter, is one column with no other beside it: kept as read */
+ const label=col('はじめから',500,ys);assert.deepEqual(R.ocrItems([label]).map(i=>[i.text,i.ocr,i.x,i.y]),[['はじめから','はじめから',500,359]]);
+ assert.deepEqual(R.ocrItems([label,col('おしまい',900,ys)]).map(i=>i.ocr),['はじめから'],'a column far off is not its neighbour');});
+
 test('driver: a confirm button is clicked once lines stop; never while lines come',()=>{const {Driver}=require('../core/cold-test/drive.cjs');
  const d=new Driver({confirmAfter:1000,advanceEvery:100000,ctrlEvery:100000,stallMs:60000});const ok={role:'button',text:'決定',x:40,y:440,w:60,h:20};
  d.next({t:0,window:{w:1280,h:720}});d.next({t:100,window:{w:1280,h:720},lines:1});

@@ -31,13 +31,31 @@ function menuItem(raw,win){let rec=null;try{rec=require('../core/text-paths.cjs'
    goes through Windows OCR (services/cold-ocr.ps1, Japanese); a line that reads like 「はじめから / New Game」 (OCR is rough on
    decorated fonts: は し め 力 、 ら) becomes a 'button' item for the driver; 「つづきから / ロード」 lines never do */
 const LOCATE_TRIES=3;
-const OCR_CONFIRM=/^(決定|[OＯ][KＫ])$/i,OCR_EVERY=20000,OCR_START=/^[はハ][しじシジ]め|^[始最]初から|new.?game|ニューゲ|ゲーム開始|^start$|^\*?新[游遊][戏戲成双]|^开始游戏|^開始遊戲/i,OCR_NOT=/[続つ][づきけ]|ロード|load|continue|コンティ/i;
+const OCR_CONFIRM=/^(決定|[OＯ][KＫ])$/i,OCR_EVERY=20000,OCR_START=/^[はハ][しじシジ]め|^[始最]初から|^開始$|new.?game|ニューゲ|ゲーム開始|^start$|^\*?新[游遊][戏戲成双]|^开始游戏|^開始遊戲/i,OCR_NOT=/[続つ][づきけ]|ロード|load|continue|コンティ/i;
 /* 2026-11-27 a Chinese title menu (千恋＊万花 Steam copy left in Simplified Chinese: 「新游戏」, Japanese OCR reads 新游成 / *新游双) */
 /* a name entry (オルフレール: 「主人公の名前を入力してください」, buttons 決定 / デフォルト / タイトルへ) keeps the default name: its 「決定」
    is read, or placed one button step left of 「デフォルト」 on the same row (step = distance to 「タイトルへ」, else twice the label
    width: decorated 「決 定」 is the one label OCR never reads). 「はい」 only under 「よろしいですか」 */
 const OCR_NAME=/名前?[をの]?.{0,2}[入人][力カ]|名前/,OCR_DEFAULT=/^[デテ][フ][ォオ].{0,3}[トド]$|^default$/i,OCR_TITLE=/^タイト.{0,2}[ヘへペ]$/,OCR_SURE=/よろし|宜し/,OCR_YES=/^はい$/;
-function ocrItems(lines){const out=[],ls=(Array.isArray(lines)?lines:[]).map(l=>({...l,t:String(l?.text||'').replace(/[\s、。・〃″'"`,.]/g,'')})).filter(l=>l.t&&l.w>0&&l.h>0);
+/* 2026-12-15 (あやかしびと 体験版, ShiinaRio: buttons 「開　始」「再　開」「環　境」「饗　宴」「終　了」 stacked in one column, letters spaced
+   wide; Windows OCR read the two letter columns as vertical lines 「開再環饗終」「始開境宴了」 and the driver never left the title): a line of
+   at least three words standing one under another is a column; the words of all columns are put back in rows (same height), and a row
+   splits where the gap is wider than two and a half letters. -> the lines with the columns replaced by those rows.
+   Only a column with another column beside it (same height, at most three letters apart) is taken apart: a single column is a
+   vertical label OCR already read right (#2426 review: 「はじめから」 written top to bottom, one box per letter) and stays as it was */
+function columnRows(lines){const cx=w=>w.x+w.w/2,cy=w=>w.y+w.h/2;
+ const column=l=>{const ws=(Array.isArray(l?.words)?l.words:[]).filter(w=>String(w?.text||'').trim()&&w.w>0&&w.h>0);if(ws.length<3)return null;
+  for(let i=1;i<ws.length;i++){const a=ws[i-1],b=ws[i];if(cy(b)-cy(a)<Math.max(a.h,b.h)*0.8||Math.abs(cx(b)-cx(a))>Math.max(a.w,b.w))return null;}return ws;};
+ const all=Array.isArray(lines)?lines:[],cols=all.map(column);
+ const span=ws=>({top:Math.min(...ws.map(w=>w.y)),bottom:Math.max(...ws.map(w=>w.y+w.h)),cx:ws.reduce((n,w)=>n+cx(w),0)/ws.length,w:Math.max(...ws.map(w=>w.w))});
+ const beside=(a,b)=>{const p=span(a),q=span(b);return Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>Math.min(p.bottom-p.top,q.bottom-q.top)/2&&Math.abs(p.cx-q.cx)<=Math.max(p.w,q.w)*3;};
+ const keep=[],words=[];all.forEach((l,i)=>{const ws=cols[i];if(ws&&cols.some((o,j)=>j!==i&&o&&beside(ws,o)))words.push(...ws.map(w=>({...w,pass:l.pass})));else keep.push(l);});
+ const rows=[];for(const w of words.sort((a,b)=>cy(a)-cy(b))){const r=rows.find(r=>Math.abs(r.cy-cy(w))<Math.max(r.h,w.h)/2);if(r)r.ws.push(w);else rows.push({cy:cy(w),h:w.h,ws:[w]});}
+ const line=run=>{const x=Math.min(...run.map(w=>w.x)),y=Math.min(...run.map(w=>w.y));return {text:run.map(w=>String(w.text).trim()).join(''),x,y,w:Math.max(...run.map(w=>w.x+w.w))-x,h:Math.max(...run.map(w=>w.y+w.h))-y,pass:run[0].pass,words:run};};
+ for(const r of rows){const ws=r.ws.sort((a,b)=>a.x-b.x);let run=[ws[0]];
+  for(const w of ws.slice(1)){const p=run[run.length-1];if(w.x-(p.x+p.w)>Math.max(p.w,w.w)*2.5){keep.push(line(run));run=[w];}else run.push(w);}keep.push(line(run));}
+ return keep;}
+function ocrItems(lines){const out=[],ls=columnRows(lines).map(l=>({...l,t:String(l?.text||'').replace(/[\s、。・〃″'"`,.]/g,'')})).filter(l=>l.t&&l.w>0&&l.h>0);
  const item=(l,text,extra={})=>({role:'button',text,ocr:l.t.slice(0,40),x:l.x|0,y:l.y|0,w:l.w|0,h:l.h|0,...extra});
  for(const l of ls){if(OCR_NOT.test(l.t))continue;if(OCR_START.test(l.t))out.push(item(l,'はじめから'));else if(OCR_CONFIRM.test(l.t))out.push(item(l,'決定'));}
  if(ls.some(l=>OCR_SURE.test(l.t)))for(const l of ls)if(OCR_YES.test(l.t))out.push(item(l,'決定'));
@@ -109,7 +127,7 @@ function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(
    if(m.type==='dialog')dialog(m.what,'');
    else if(m.type==='init'){ladder.record.inject={ok:m.ok===true,why:String(m.why||''),bits:bits()};if(m.ok!==true)ladder.drop('inputctl',String(m.why||'init failed'));}
    else if(m.type==='error'||m.type==='done'&&m.ok===false)err(String(m.cmd||'')+': '+String(m.why||''));});
-  write('hwnd '+String(res.window?.hwnd||0));};
+  write('hwnd '+String(res.window?.hwnd||0));if(res.desktop)write('desk '+res.desktop);};
  const via=(level,a)=>{ladder.sent(level);if(level==='post')return post(a);start();
   if(level==='inputctl'&&!inited){inited=true;write('init '+(res.pid|0)+' '+String(res.window?.hwnd||0)+' '+bits()+' '+dir);}
   const cmd=a.do==='keydown'?'down':a.do==='keyup'?'up':a.do;write((level==='inputctl'?'shim ':'fg ')+cmd+' '+(a.x!=null?(a.x|0)+' '+(a.y|0):(a.vk|0).toString(16)));};
@@ -229,7 +247,7 @@ function runOne(opts,deps={}){const {root='',exe,runDir,budgetMs=360000,profile=
    catch(e){res.errors.push('hook '+String(e?.message||e).slice(0,100));}};
   createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}
    switch(m.type){
-    case 'started':res.pid=m.pid|0;started=String(m.started||'');break;
+    case 'started':res.pid=m.pid|0;started=String(m.started||'');/* 2026-12-15 the desktop the game is on: services/cold-input.ps1 posts from a thread set to it */res.desktop=String(m.desktop||'');break;
     case 'window':res.window={hwnd:String(m.hwnd||''),w:m.w|0,h:m.h|0};
      /* started through Locale Emulator: the window's owner is the game, the started pid was LEProc (the hook goes to the game) */
      if(!hooks&&m.pid>0&&(m.pid|0)!==res.pid){res.launcherPid=res.pid;res.pid=m.pid|0;if(m.started)started=String(m.started);}
