@@ -68,6 +68,39 @@ test('DR1 LIN plays Text by ID with a separate voice owner, palette, narration a
  assert.deepEqual(legacy(dir,wad),before);
 });
 
+test('LIN indexes the same visible button captions as the selected stream without moving translations or palette spans',t=>{
+ const dir=game(t);
+ const code=[speaker(23),text(0),text(1),[0x25,18,4],[0x2b,1],text(2),[0x3b],[0x2b,2],text(3),[0x3b],[0x2b,255]];
+ // The leading button and empty colour runs follow the DR1 WideCharToMultiByte sample in #2325.
+ archive(dir,1,'first',code,['<CLT 23><CLT><CLT 3>%CTRL_EXIT_RETURN%<CLT><CLT 23>を押して頂くと、\n<CLT>',
+  '%HLP_SELECT%','<CLT 4>こ🌸<PAD=OK>こ<CLT><R 2>へ','あちらへ100%']);
+ archive(dir,1,'second',code,['%CTRL_EXIT_RETURN%按下后','图标','<PAD=OK>这里','那里']);
+ const model=read(dir,wad)[0],body=model.records.filter(isBody);
+ assert.deepEqual(body.map(r=>r.text),['を押して頂くと、']);
+ assert.deepEqual(body[0].refs,[{start:0,end:0,ref:'%CTRL_EXIT_RETURN%'}]);
+ assert.deepEqual(body[0].effects,[{type:'palette',value:'23',start:0,end:8}]);
+ assert.deepEqual(model.choices[0].options.map(o=>[o.selection,o.text,o.langs.zh]),[[1,'こ🌸こへ','这里'],[2,'あちらへ100%','那里']]);
+ const option=model.records.find(r=>r.kind==='choice');
+ assert.deepEqual(option.effects,[{type:'palette',value:'4',start:0,end:4}]);
+ assert.deepEqual(option.refs,[{start:3,end:3,ref:'PAD=OK'}]);
+ assert.deepEqual(option.controls,[{type:'tag',at:4,value:'<R 2>'}]);
+ assert.deepEqual(legacy(dir,wad),[{lines:['を押して頂くと、','こ🌸こへ','あちらへ100%'],anchors:[],zh:['按下后','这里','那里']}]);
+ offline(dir,wad,[model]);
+});
+
+test('LIN clips outer line breaks without losing interior breaks, literal percents or icon positions',t=>{
+ const dir=game(t);
+ archive(dir,1,'edge',[speaker(23),text(0)],[
+  '<CLT 1>\n<CLT>%START%あ<R=mark>\r\n<CLT 3>い100%\n<CLT>%END%',
+ ]);
+ const row=read(dir,wad)[0].records[0];
+ assert.equal(row.text,'あ\nい100%');
+ assert.deepEqual(row.refs,[{ref:'%START%',start:0,end:0},{ref:'%END%',start:7,end:7}]);
+ assert.deepEqual(row.controls,[{type:'tag',at:1,value:'<R=mark>'}]);
+ assert.deepEqual(row.effects,[{type:'palette',value:'3',start:2,end:7}]);
+ assert.deepEqual(legacy(dir,wad)[0].lines,[row.text]);
+});
+
 test('DR2 LIN distinguishes game parameters from input and verifies arm entries instead of guessing the common exit',t=>{
  const dir=game(t),frame=[0x4c],choose=n=>[0x2b,n];
  const code=[[0x3a,0x70,2,0,3],speaker(27),text(0),frame,[0x4b],[0x25,18,4],
@@ -87,6 +120,36 @@ test('DR2 LIN distinguishes game parameters from input and verifies arm entries 
  assert.equal(rows.at(-1).role,'prompt');
  assert.deepEqual(legacy(dir,wad),before);
 });
+test('DR1 PC skips measured fixed operands without losing the following lines or turning their bytes into choices',t=>{
+ const dir=game(t);
+ const build=require('./fixtures/engines/danganronpa-pc.json').builds[0];
+ const widths=Buffer.from(build.snippets.find(s=>s.name==='operand-width-table').hex,'hex');
+ // Derive the input boundaries from the measured PC table, independently
+ // of the parser. Payloads include apparent Text and Choice instructions.
+ const ops=[0x07,0x12,0x13,0x16,0x17,0x18,0x24,0x28,0x31];
+ const fixed=ops.map(op=>[op,...[0x70,2,0,4,0x70,0x2b,1,0x70,2,0,4,0x70,0x21,3].slice(0,widths[op])]);
+ const code=[speaker(6),[8,5,1,0,1,80],...fixed,text(0),speaker(23),text(1),
+  [0x25,18,4],[0x2b,1],text(2),[0x3b],go(9),[0x2b,2],text(3),[0x3b],go(8),
+  [0x2b,255],label(8),label(9)];
+ archive(dir,1,'fixed',code,['ここから','どちらに行く？','右へ','左へ','未使用の台詞']);
+ const model=read(dir,wad)[0];
+ assert.deepEqual(model.records.filter(isBody).map(r=>[r.text,r.kind,r.speakerId,r.voice]),[
+  ['ここから','unknown',undefined,undefined],['どちらに行く？','narration','23',undefined]]);
+ assert.deepEqual(model.choices[0].options.map(o=>[o.selection,o.text,o.target]),[[1,'右へ','9'],[2,'左へ','8']]);
+ assert.deepEqual(model.records.filter(r=>r.kind==='choice').map(r=>r.messageSerial),[2,3]);
+ offline(dir,wad,[model]);
+});
+
+test('an incomplete fixed operand or an unverified zero width leaves the LIN table as resources',t=>{
+ for(const tail of [[0x18,0x70,2,0,1],[0x1d]]){
+  const dir=game(t);
+  archive(dir,1,'uncertain',[speaker(3),text(0),tail],['ここまで','未確認']);
+  const model=read(dir,wad)[0];
+  assert.deepEqual(model.records.map(r=>[r.role,r.text]),[['resource','ここまで'],['resource','未確認']]);
+  assert.deepEqual(model.choices,[]);
+ }
+});
+
 test('unsupported LIN framing does not resynchronize on operand bytes or change the selected language set',t=>{
  const dir=game(t),other=game(t);
  archive(dir,1,'text',[[0x7e,0x70,2,0,0]],['表示されない']);
@@ -189,6 +252,23 @@ test('V3 external WRD binds same-chapter STX by LOC ID, not table order, and iso
  assert.deepEqual(before.map(s=>s.lines),[['あした','出番なし','朝🌸\nです'],['English']]);
  offline(dir,drv3,models);
  assert.deepEqual(legacy(dir,drv3),before);
+});
+
+test('V3 LOC and STX agree on visible controls, with separate choice IDs and UTF-16 emphasis',t=>{
+ const dir=game(t);
+ const code=wrd([chn(0),loc(1),btn,chk(1),loc(2),chk(2),loc(3),chk(3),loc(4)],
+  ['actor','Choice1','Choice2','ChkTimeOut']);
+ const words=stx([[1,'きみ%HLP_SELECT%は\n<CLT=cltMIND>🌸<CLT>'],[2,'<CLT 3>戻る<CLT>%BTN_2%'],
+  [3,'<PAD=LEFT>戻る'],[4,'時間切れ100%']]);
+ partition(dir,0,'trial/x_text_JP',[['line.stx',words],['line.wrd',code]]);
+ const model=read(dir,drv3)[0],body=model.records.filter(isBody);
+ assert.deepEqual(body.map(r=>r.text),['きみは\n🌸']);
+ assert.deepEqual(body[0].effects,[{type:'palette',value:'cltMIND',start:4,end:6}]);
+ assert.deepEqual(scriptFields(body[0]).controls,[{type:'break',at:3},{type:'wait',at:6}]);
+ assert.deepEqual(model.choices[0].options.map(o=>[o.selection,o.text,o.refs[0].start]),[['1','戻る',2],['2','戻る',0]]);
+ assert.equal(model.records.at(-1).role,'timeout');
+ assert.deepEqual(legacy(dir,drv3)[0].lines,['きみは\n🌸','戻る','戻る','時間切れ100%']);
+ offline(dir,drv3,[model]);
 });
 
 test('V3 local WRD wins, CHK answers stay apart from timeout and independent jumps',t=>{

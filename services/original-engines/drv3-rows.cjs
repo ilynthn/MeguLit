@@ -216,4 +216,4 @@ function semanticScenes(dir,root,options){
  }
  return out.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
 }
-module.exports={semanticSources,semanticScenes,semanticVersion:'wrd-fields-1'};
+module.exports={semanticSources,semanticScenes,semanticVersion:'wrd-fields-2'};
