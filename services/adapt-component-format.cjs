@@ -8,7 +8,9 @@ const keys = require('./adapt-component-keys.json').keys;
 
 const catalogName = 'adapt-components.json';
 const maxCatalog = 1024 * 1024;
-const maxArchive = 32 * 1024 * 1024; // JS delivery only
+const maxArchive = 32 * 1024 * 1024;
+// Native files a pack may replace, at their installed paths. Each has one per-launch consumer (services/adapt-components.cjs).
+const nativeFiles = /^(?:native\/megulit-engine\.exe|runtime\/megulithook\/MeguLitHook(?:32|64)\.dll|runtime\/unity-text\/MeguLitUnityText(?:\.IL2CPP)?\.dll)$/;
 const semver = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/;
 const lettered = /^(\d{1,8}\.\d{1,8}\.\d{1,8})([a-z])$/;
 const validApp = v => typeof v === 'string' && v.length <= 64 && (semver.test(v) || lettered.test(v));
@@ -26,6 +28,9 @@ function jsPath(engine, rel) {
   const reader = 'services/original-engines/' + engine;
   return typeof rel === 'string' && (rel === 'core/profiles/engines/' + engine + '.cjs' || rel === reader + '.cjs' ||
     (rel.startsWith(reader + '-') && /^[a-z0-9]+(?:-[a-z0-9]+)*\.cjs$/.test(rel.slice(reader.length + 1))));
+}
+function nativePath(rel) {
+  return typeof rel === 'string' && nativeFiles.test(rel);
 }
 function appVersion(root) {
   // Release.ps1 stamps the displayed version in both fresh ZIPs (no update receipt) and lettered hotfixes.
@@ -74,4 +79,4 @@ function checkCatalog(catalog, keyList = keys) {
   return catalog;
 }
 module.exports = {catalogName, maxCatalog, maxArchive, keys, hash, tag, scope, objectKey, validId, releaseNumber,
-  validApp, appVersion, jsPath, checkTarget, checkApp, compareApp, checkSignature, checkCatalog};
+  validApp, appVersion, jsPath, nativePath, checkTarget, checkApp, compareApp, checkSignature, checkCatalog};

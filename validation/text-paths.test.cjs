@@ -443,3 +443,16 @@ test('combined Unity package rejects a Mono-only stage with the missing IL2CPP p
  fs.copyFileSync(path.join(dest,'il2cpp-x64/dotnet/coreclr.dll'),path.join(dest,'il2cpp-x86/dotnet/coreclr.dll'));
  const wrongArch=check();assert.notEqual(wrongArch.status,0);assert.match(wrongArch.stderr,/Expected 32-bit runtime: .*coreclr\.dll/);
 });
+
+test('Unity shadow: a launch with an adapt component plugin copies that plugin; without one the installed pack plugin',()=>{
+ const base=tmp(),game=path.join(base,'game'),pack=fakePack(path.join(base,'pack')),shadowRoot=path.join(base,'shadow');fs.mkdirSync(game);const exe=fakeUnity(game);
+ const component=path.join(base,'adapt-native','MeguLitUnityText.dll');fs.mkdirSync(path.dirname(component));fs.writeFileSync(component,'component plugin');
+ const placed=()=>fs.readFileSync(path.join(shadowRoot,fs.readdirSync(shadowRoot)[0],'BepInEx','plugins','MeguLit','MeguLitUnityText.dll'),'utf8');
+ U.makeShadow({exe,shadowRoot,pack,port:1,plugin:name=>name==='MeguLitUnityText.dll'?component:undefined});
+ assert.equal(placed(),'component plugin');
+ U.makeShadow({exe,shadowRoot,pack,port:1,plugin:()=>undefined});
+ assert.equal(placed(),'plugin');
+ const launch=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
+ assert.match(launch,/unityPlugin:name=>require\('\.\/adapt-components\.cjs'\)\.nativeFile\(componentGame,'runtime\/unity-text\/'\+name\)/);
+ assert.match(fs.readFileSync(path.join(__dirname,'..','core','text-paths-launch.cjs'),'utf8'),/U\.makeShadow\(\{[^}]*plugin:unityPlugin,/);
+});

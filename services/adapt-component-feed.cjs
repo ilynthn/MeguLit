@@ -73,7 +73,7 @@ function removeWithdrawn(dir) {
   });
 }
 
-// Extract regular JS files only, under a private staging directory on the target volume.
+// Extract the allowed JS and native paths only, under a private staging directory on the target volume.
 // readMember bounds inflation and checks the local ZIP header and CRC. The loader verifies the signed file list.
 async function unpack(archive, stage, entry, app, keys) {
   const members = await zip.entries(archive, {maxEntries:258, maxIndex:format.maxCatalog});
@@ -82,7 +82,8 @@ async function unpack(archive, stage, entry, app, keys) {
   for (const member of members) {
     const name = member.name;
     const meta = name === 'manifest.json' || name === 'manifest.sig';
-    if (!meta && !(name.startsWith('files/') && format.jsPath(entry.engine, name.slice(6)))) throw Error('PATH');
+    const rel = name.slice(6);
+    if (!meta && !(name.startsWith('files/') && (format.jsPath(entry.engine, rel) || format.nativePath(rel)))) throw Error('PATH');
     if ((total += member.usize) > format.maxArchive) throw Error('SIZE');
     const data = await zip.readMember(archive, member, meta ? format.maxCatalog : format.maxArchive);
     const out = path.join(prefix, name);

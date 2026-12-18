@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# 适配热更新（草案，待维护者拍板）
+# 适配热更新
+
+状态（12-18）：引擎 JS（#1629）、m1 签名（#1724）、镜像下发与撤回、设置页停用（#1751）、原生组件（剧本读取程序、钩子 DLL、Unity 插件）已实现。「测试组」频道还没做。下文前半是 12-01 的设计，实际接口以后面几节为准
 
 店主 12-01：「下个版本开始 最好能热更新那些不能适配的游戏 这样以后服务客户适配游戏时候 有的时候就一两个游戏 却要重新跑一遍全部才能发 非常慢」
 
@@ -69,6 +71,12 @@ megulit-adapt-<引擎>-<版本>.zip
 3. 测试组按设置开关自愿加入（设置 → 关于 →「抢先收适配更新」，中英日三语），默认不加入；原生组件包先发给加入的人，没问题再转全部
 4. 加载器跟下一个正式版本一起发，之后的版本都能收组件包
 
+## 实际实现与设计的出入
+
+- 不走 relay 的 `/api/adapt-component`：签名目录 `adapt-components.json` 和包放在下载镜像（`site/mirror`），客户端在 The Seed 唤醒时同步（`services/adapt-component-feed.cjs`）
+- 签名用维护者密钥 `m1`（`services/adapt-component-keys.json`），开发钥 `c1` 已撤销（#1724）。私钥只在签名电脑的 `~/.megulit-keys`
+- 原生组件只收每局启动时才取用的文件：`native/megulit-engine.exe`、`runtime/megulithook/MeguLitHook32/64.dll`、`runtime/unity-text/MeguLitUnityText(.IL2CPP).dll`。`MeguLitGpu`、`HookBridge.exe`、`GalWindowBridge.exe` 由常驻进程加载，不按游戏换，不进组件包
+
 ## 分步做
 
 1. 加载器和覆盖层（JS + 原生路径统一取），先不联网，本地放包能加载、能回滚，带回放测试
@@ -86,10 +94,24 @@ megulit-adapt-<引擎>-<版本>.zip
 
 阅读层的 autoPatchLater、japaneseLine、findLocalPairs 和 `services/runtime.cjs` 的历史翻译仍调用安装版 original-text
 
-回滚只统计包里的文件会参与的阶段：语义读取 worker 失败对应 JS 文件，钩子停止重连对应 `native/` 文件，Unity 插件首次回应前游戏异常退出对应 `runtime/unity-text/` 文件。本阶段只有纯 JS 包生效，所以实际只统计读取 worker 失败；钩子和插件的失败来自游戏或运行环境，不会撤回包。会话里出现第一句真台词后，钩子再放弃不算连接失败，关游戏时记成功。没有计入的阶段结果和没有结果的一局一样，会打断连续计数，单纯等待窗口超时不计作插件启动失败
+回滚只统计包里的文件会参与的阶段：语义读取 worker 失败对应 JS 文件和 `native/megulit-engine.exe`，钩子停止重连对应 `runtime/megulithook/` 文件，Unity 插件首次回应前游戏异常退出对应 `runtime/unity-text/` 文件。包里没有对应文件时，这一阶段的失败来自游戏或运行环境，不会撤回包。会话里出现第一句真台词后，钩子再放弃不算连接失败，关游戏时记成功。没有计入的阶段结果和没有结果的一局一样，会打断连续计数，单纯等待窗口超时不计作插件启动失败
 
-### 原生桥接口（后续 PR）
+### 原生组件（12-18）
 
-宿主只传经过选择的引擎和版本。HookBridge 和 GalWindowBridge 各自从可信安装位置确定固定组件根目录，再检查引擎、版本和清单路径。验证器固定使用安装目录随应用发布的 `native/megulit-engine.exe`。计划在 Rust 中增加 `verify` 子命令，通过 `ed25519-dalek` 和内置组件公钥检查签名、能力、应用版本及清单内每一个文件
+带原生文件的包必须在 `requires` 里声明 `native-components`。不认识这个能力的旧客户端在读清单时整包跳过，继续用安装版，不会出现一半新、一半旧
 
-Windows 桥须在持有禁止写入和删除的文件句柄期间，对同一文件重新核对签名清单中的散列，并把保护保持到加载完成。依赖库查找同样限于可信文件。验证、锁定或加载失败时，整包回到安装版。这两个桥的接口和原生验证器将在后续 PR 实现。本阶段含原生文件的包整包跳过，避免同一会话使用一半新版、一半旧版
+`data/` 始终对桌面用户可写，安装目录在「以后不再询问」后只有管理员能改（`services/elevation.cjs`），而 MeguLit 默认以管理员身份运行，会把这些文件加载进游戏。所以原生文件不从 `data/` 加载：启动游戏时验过签名和散列的字节在内存里直接写到安装目录下的 `adapt-native/<引擎>/<版本>-<清单摘要前 16 位>/<原路径>`，继承安装目录的权限，和随版本发的二进制一样难改。已有的副本散列不对就用验过的字节重写；写不进去（权限、占用）整包跳过，记入 `logs/adapt-components.log`。换版本时删掉同引擎的旧目录，正在被游戏占用的留到下次
+
+每种文件只有一个取用方，都通过会话的 `nativeFile(session, 原路径)` 取，拿不到就用安装版：
+
+| 文件 | 取用方 |
+| --- | --- |
+| `native/megulit-engine.exe` | `services/original-engines/rust-reader.cjs` 用本局快照编译时取包里的程序；后台游戏库查询仍用安装版 |
+| `runtime/megulithook/MeguLitHook32/64.dll` | `core/hook-native.cjs` 启动 HookBridge 时按进程名找到本局会话，设 `MEGULIT_ADAPT_HOOK`；HookBridge 只替换统一运行库 `megulithook` 里同位数的 DLL，专用旧目录（hook-island、hook-mages、hook-siglus 等）照旧 |
+| `runtime/unity-text/MeguLitUnityText(.IL2CPP).dll` | `core/text-paths-unity.cjs` 建影子目录时复制包里的插件，BepInEx、Doorstop 仍取安装的 unity-text 包 |
+
+两个同名进程同时由 MeguLit 启动时，钩子不用任何一方的包
+
+### 发布原生组件
+
+`node tools/adapt-publish.cjs publish <spec.json>`，`files` 里写原生文件的安装路径，再加 `"nativeFrom":"<装好 main 构建的 MeguLit 副本目录>"`。JS 照旧从 GitHub main 取，原生文件从 `nativeFrom` 按相同路径取，脚本自动加上 `native-components`。维护者在签名电脑上把 main 的构建装进一个副本，用这个副本实开验收，再拿它当 `nativeFrom` 发布；本仓库的代理不上传、不部署

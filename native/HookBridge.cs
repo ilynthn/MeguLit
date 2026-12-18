@@ -1812,6 +1812,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if(steinsGate&&Directory.Exists(at("hook-mages"))&&(!unified||!MainRuntimeHas(root,"ToMeSG_EMBED")))root=Directory.Exists(at("hook-mages-e201"))?at("hook-mages-e201"):at("hook-mages");
   if(siglus&&Path.GetFileName(root)=="hook-readonly"&&File.Exists(Path.Combine(at("hook-siglus"),"MeguLitHook32.dll")))root=at("hook-siglus");
   return root;}
+ /* 12-18 adapt component packs (services/adapt-components.cjs): MeguLit verified this launch's signed MeguLitHook build and wrote it to
+    <install>\adapt-native\..., which carries the installation's protection. It replaces the unified runtime's DLL only; a dedicated
+    legacy folder (hook, hook-island, hook-mages, hook-siglus, hook-readonly) keeps its own. */
+ static string AdaptHook(string root,string bit){string dir=Environment.GetEnvironmentVariable("MEGULIT_ADAPT_HOOK");if(String.IsNullOrEmpty(dir)||!String.Equals(Path.GetFileName(root),"megulithook",StringComparison.OrdinalIgnoreCase))return null;string dll=Path.Combine(dir,"MeguLitHook"+bit+".dll");if(!File.Exists(dll))return null;Diagnostic("adapt component hook "+dll);return dll;}
  static int RuntimeChoiceSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"megulit-runtime-choice-"+Process.GetCurrentProcess().Id);
   Action<string,string> dll=(name,content)=>{Directory.CreateDirectory(Path.Combine(dir,name));File.WriteAllText(Path.Combine(dir,name,"MeguLitHook32.dll"),content);};
@@ -1831,9 +1835,13 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    /* no MeguLitHook at all: the read-only runtime, Siglus with its own when present */
    Directory.Delete(Path.Combine(dir,"megulithook"),true);dll("hook-siglus","x");
    expect("no megulithook, siglus",leaf(ChooseRuntime(dir,false,false,false,true,false)),"hook-siglus");expect("no megulithook, other",leaf(ChooseRuntime(dir,false,false,false,false,false)),"hook-readonly");
+   /* an adapt component hook replaces the unified runtime's DLL of its bitness only, never a dedicated folder's */
+   string adapt=Path.Combine(dir,"adapt");Directory.CreateDirectory(adapt);File.WriteAllText(Path.Combine(adapt,"MeguLitHook32.dll"),"pack");string was=Environment.GetEnvironmentVariable("MEGULIT_ADAPT_HOOK");
+   try{Environment.SetEnvironmentVariable("MEGULIT_ADAPT_HOOK",adapt);expect("adapt, unified 32",AdaptHook(Path.Combine(dir,"megulithook"),"32"),Path.Combine(adapt,"MeguLitHook32.dll"));expect("adapt, unified 64 not shipped",AdaptHook(Path.Combine(dir,"megulithook"),"64"),null);expect("adapt, dedicated folder",AdaptHook(Path.Combine(dir,"hook-siglus"),"32"),null);
+    Environment.SetEnvironmentVariable("MEGULIT_ADAPT_HOOK","");expect("no adapt",AdaptHook(Path.Combine(dir,"megulithook"),"32"),null);}finally{Environment.SetEnvironmentVariable("MEGULIT_ADAPT_HOOK",was);}
   }finally{try{Directory.Delete(dir,true);}catch{}}
   if(fails.Count>0){Console.WriteLine("FAIL runtime choice: "+String.Join("; ",fails.ToArray()));return 1;}
-  Console.WriteLine("PASS runtime choice: ISLAND, STEINS;GATE and euphoria HD keep their folders unless MEGULIT_UNIFIED_ADAPTERS=1 (then MeguLitHook when it carries the adapter); Siglus on MeguLitHook, its folder only without it");return 0;}
+  Console.WriteLine("PASS runtime choice: ISLAND, STEINS;GATE and euphoria HD keep their folders unless MEGULIT_UNIFIED_ADAPTERS=1 (then MeguLitHook when it carries the adapter); Siglus on MeguLitHook, its folder only without it; an adapt component hook replaces only the unified runtime's DLL");return 0;}
  static bool IsSiglusProcess(string[] args){if(args.Length<3)return false;string name=(args[2]??"").ToLowerInvariant();if(name.Contains("siglusengine")||name.StartsWith("siglus~"))return true;try{uint pid;if(!UInt32.TryParse(args[0],out pid))return false;using(var process=Process.GetProcessById((int)pid))return File.Exists(Path.Combine(Path.GetDirectoryName(process.MainModule.FileName),"SiglusEngine.exe"));}catch{return false;}}
  static bool IsSupportedSteinsGate(string[] args){
   if(args.Length!=5||!String.Equals(args[2],"Game",StringComparison.OrdinalIgnoreCase))return false;
@@ -3071,7 +3079,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    if(KnownIsland&&Resume!=null&&(Convert.ToString(Resume["name"])!="EmbedToMeCS2_DrawPreserve"||Convert.ToString(Resume["addr"])!="503af0"||Convert.ToString(Resume["ctx"])!="0"||Convert.ToString(Resume["ctx2"])!="1"))Resume=null;
    if(MagesAddress!=0&&Resume!=null&&Convert.ToString(Resume["name"] )!="EmbedMAGES_SteinsGate")Resume=null;
    IntPtr process=OpenProcess(0x1000,false,Pid);if(process==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error(),"无法读取绑定游戏的位数");bool wow;try{if(!IsWow64Process(process,out wow))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法识别游戏位数");}finally{CloseHandle(process);}string bit=Environment.Is64BitOperatingSystem&&!wow?"64":"32";
-   string hook=File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll"),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
+   string hook=AdaptHook(root,bit)??(File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll")),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
    FlushDiagnostics();try{string diagnostic=Under("logs","hook-diagnostics.log");if(File.Exists(diagnostic)){string archived=Under("logs","hook-diagnostics-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".log");File.Move(diagnostic,archived);}}catch{}Diagnostic("runtime "+root);
    ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(GuestInfo(s)||UtageReadInfo(s)||HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
     // Where the game draws the current line, in the engine's own units (ToMeTextPos.h); MeguLit maps it to the screen.

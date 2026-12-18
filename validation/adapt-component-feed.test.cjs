@@ -210,3 +210,19 @@ test('publishing is retryable and cannot overwrite a release or advance the cata
   assert.throws(()=>publisher.publish('publish',{...f.spec,version:'2'},{...opts,privateKey:pair().privateKey}),/BAD_SIGNATURE/);
   f.revoke('1');assert.equal(f.revoke('1').changed,false);assert.throws(()=>f.publish('1'),/VERSION_CONFLICT/);
 });
+
+test('a published native package downloads, declares native-components and loads from the installation', async t => {
+  const f = await fixture(t), hook = 'runtime/megulithook/MeguLitHook32.dll';
+  const bytes = {[reader]:Buffer.from("module.exports='native'"), [hook]:Buffer.from('MZ pack hook')};
+  publisher.publish('publish', {...f.spec, version:'1', files:[reader,hook]}, {...f.keys, storage:f.storage, readSource:rel => bytes[rel]});
+  assert.deepEqual(await f.sync(), {state:'ok', installed:[engine+'/1'], skipped:[]});
+  const manifest = JSON.parse(fs.readFileSync(path.join(f.store,engine,'1','manifest.json'),'utf8'));
+  assert.deepEqual(manifest.requires, ['engine-js','signed-catalog','native-components']);
+  const run = f.begin();
+  assert.equal(run.requireAdapt(reader), 'native');
+  const file = loader.nativeFile(run, hook);
+  assert.equal(path.relative(path.join(f.root,'adapt-native'), file).startsWith('..'), false, file);
+  assert.deepEqual(fs.readFileSync(file), bytes[hook]);
+  assert.throws(() => publisher.build({...f.spec, version:'2', files:['native/HookBridge.exe']},
+    {readSource:() => Buffer.from('x'), privateKey:f.keys.privateKey}), /PATH/, 'only the per-launch native files can ship');
+});

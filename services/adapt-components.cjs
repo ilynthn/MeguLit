@@ -7,18 +7,18 @@ const Module = require('node:module');
 const {AsyncLocalStorage} = require('node:async_hooks');
 const packs = require('./adapter-packs.cjs');
 const format = require('./adapt-component-format.cjs');
-const {keys:keyList, hash, validId, releaseNumber, jsPath} = format;
+const {keys:keyList, hash, validId, releaseNumber, jsPath, nativePath} = format;
 
 const sourceRoot = path.resolve(__dirname, '..');
-const capabilities = Object.freeze(['engine-js', 'signed-catalog']);
-const nativePath = /^(?:native\/(?:megulit-engine\.exe|(?:HookBridge|GalWindowBridge)\.exe|(?:megulithook\/MeguLitHook|MeguLitGpu)(?:32|64)\.dll)|runtime\/unity-text\/MeguLitUnityText(?:\.IL2CPP)?\.dll)$/;
+const capabilities = Object.freeze(['engine-js', 'signed-catalog', 'native-components']);
 // A failed stage counts against a package only when the package ships files that run in that stage.
 // Other failures come from the game or its environment and leave the launch without an outcome.
 const stageFiles = {
-  'hook-connect': rel => rel.startsWith('native/'),
+  'hook-connect': rel => rel.startsWith('runtime/megulithook/'),
   'plugin-start': rel => rel.startsWith('runtime/unity-text/'),
-  'reader-crash': rel => !nativePath.test(rel),
+  'reader-crash': rel => !rel.startsWith('runtime/'),
 };
+const readerFile = rel => rel.startsWith('services/original-engines/') || rel === 'native/megulit-engine.exe';
 const sameRelease = (a, b) => a != null && b != null && packs.semverCompare(a, b) === 0;
 function reject(reason) { throw Error(reason); }
 
@@ -57,24 +57,52 @@ function readManifest(dir, engine, version, app, keys) {
   if (!compatible.ok) reject(compatible.reason);
   return manifest;
 }
+// sources: verified JS text by installed path. native: verified native bytes by installed path, until materialize().
 function verify(dir, engine, version, app, keys, manifest = readManifest(dir, engine, version, app, keys)) {
   const prefix = path.join(engine, version);
-  const sources = new Map();
-  let total = 0, native = false;
+  const sources = new Map(), native = new Map();
+  let total = 0;
   if (manifest.files.length > 256) reject('SIZE');
   for (const entry of manifest.files) {
     const rel = entry?.path;
-    if (typeof rel !== 'string' || (!jsPath(engine, rel) && !nativePath.test(rel)) || sources.has(rel)) reject('PATH');
+    if (typeof rel !== 'string' || (!jsPath(engine, rel) && !nativePath(rel)) || sources.has(rel) || native.has(rel)) reject('PATH');
     if (!Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > 128 * 1024 * 1024 ||
         (total += entry.size) > 256 * 1024 * 1024) reject('SIZE');
     const bytes = regularFile(dir, path.join(prefix, 'files', rel), entry.size);
     if (bytes.length !== entry.size || hash(bytes) !== entry.sha256) reject('HASH');
-    if (nativePath.test(rel)) native = true;
-    sources.set(rel, nativePath.test(rel) ? null : bytes.toString('utf8'));
+    if (nativePath(rel)) native.set(rel, bytes);
+    else sources.set(rel, bytes.toString('utf8'));
   }
-  // A mixed package becomes usable only when its native consumers can verify and pin their files too.
-  if (native) reject('NATIVE_NOT_ACTIVE');
-  return {engine, version, digest:hash(packs.canonical(manifest)), sources, work:manifest.work};
+  // Older clients skip the package on this capability instead of half-applying it.
+  if (native.size && !manifest.requires.includes('native-components')) reject('MANIFEST');
+  return {engine, version, digest:hash(packs.canonical(manifest)), sources, native, work:manifest.work};
+}
+
+// data/ stays writable for the desktop user even when the installation is locked to administrators (services/elevation.cjs),
+// and an elevated MeguLit loads these files into games. The bytes verified in memory are therefore written next to the
+// installed binaries, under adapt-native/, and inherit the installation's protection. They are never read back from data/.
+function materialize(root, pack) {
+  if (!pack.native.size) return pack;
+  const store = directory(root, 'adapt-native', true), engineDir = directory(store, pack.engine, true);
+  const name = pack.version + '-' + pack.digest.slice(0, 16), base = directory(engineDir, name, true);
+  const native = new Map();
+  for (const [rel, bytes] of pack.native) {
+    const file = path.join(base, rel);
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    if (path.relative(fs.realpathSync(base), fs.realpathSync(path.dirname(file))) !== path.dirname(path.normalize(rel))) reject('PATH');
+    const stat = fs.lstatSync(file, {throwIfNoEntry:false});
+    if (!stat?.isFile() || stat.size !== bytes.length || hash(fs.readFileSync(file)) !== hash(bytes)) {
+      const temp = file + '.' + crypto.randomUUID() + '.tmp';
+      try { fs.writeFileSync(temp, bytes, {flag:'wx'}); fs.renameSync(temp, file); }
+      finally { fs.rmSync(temp, {force:true}); }
+    }
+    native.set(rel, file);
+  }
+  // Older versions of this engine go; one still loaded by a running game stays until a later launch.
+  for (const other of fs.readdirSync(engineDir)) {
+    if (other !== name) try { fs.rmSync(path.join(engineDir, other), {recursive:true}); } catch { /* in use */ }
+  }
+  return {...pack, native};
 }
 
 function report(root, event) {
@@ -135,7 +163,8 @@ function moduleScope(snapshot, install = sourceRoot) {
   const cache = new Map();
   function load(rel) {
     const file = path.join(install, rel);
-    if (!sources?.size) return require(file);
+    // A native-only package still compiles the session's readers, so rust-reader.cjs sees the package's engine program.
+    if (!sources?.size && !snapshot?.native?.size) return require(file);
     if (cache.has(file)) return cache.get(file).exports;
     // No parent: a session's modules must not hang on this long-lived module's children after the session ends.
     const mod = new Module(file, null);
@@ -211,7 +240,7 @@ function beginGame(root, engine, options = {}) {
         }
         if (blocked(row, version)) continue;
         let pack;
-        try { pack = verify(dir, engine, version, app, keys, manifest); }
+        try { pack = materialize(root, verify(dir, engine, version, app, keys, manifest)); }
         catch (error) { skip(version, error); continue; }
         if (!Array.isArray(row.working)) row.working = [];
         if (row.attempt) row.failure = null; // The preceding launch never reported an outcome.
@@ -233,7 +262,7 @@ function beginGame(root, engine, options = {}) {
     if (!snapshot) return fallback;
     let finished = false;
     function finish(stage = 'ok') {
-      if (finished || (stage !== 'ok' && ![...snapshot.sources.keys()].some(rel => stageFiles[stage]?.(rel)))) return;
+      if (finished || (stage !== 'ok' && ![...snapshot.sources.keys(), ...snapshot.native.keys()].some(rel => stageFiles[stage]?.(rel)))) return;
       try {
         updateState(dir, state => {
           const row = state[format.scope(snapshot)];
@@ -256,7 +285,8 @@ function beginGame(root, engine, options = {}) {
         finished = true;
       } catch (error) { log({event:'state-error',engine,reason:error.code || 'STATE'}); }
     }
-    const hasReader = [...snapshot.sources.keys()].some(rel => rel.startsWith('services/original-engines/'));
+    const files = [...snapshot.sources.keys(), ...snapshot.native.keys()];
+    const hasReader = files.some(readerFile);
     return {snapshot, hasReader, ...moduleScope(snapshot, options.install), finish};
   } catch (error) {
     log({event:'state-error',engine,reason:error.code || 'STATE'});
@@ -319,6 +349,19 @@ function originalTextFor(exe) {
 function bindAlias(exe, session) {
   if (exe && session?.snapshot) games.set(exeKey(exe),session);
 }
+// The package's copy of an installed native file for this launch, or undefined: the caller keeps the installed one.
+function nativeFile(session, rel) {
+  return session?.snapshot?.native?.get(rel);
+}
+// HookBridge knows the bound game by its process name (no extension). Two launched games with that name: use neither.
+// The key is always set, so a value inherited from MeguLit's own environment never reaches the bridge.
+function hookEnv(processName) {
+  const name = String(processName || '').toLowerCase(), sessions = new Set();
+  for (const [key, session] of games) if (path.parse(key).name.toLowerCase() === name) sessions.add(session);
+  const [session] = sessions.size === 1 ? sessions : [];
+  const file = nativeFile(session, 'runtime/megulithook/MeguLitHook32.dll') || nativeFile(session, 'runtime/megulithook/MeguLitHook64.dll');
+  return {MEGULIT_ADAPT_HOOK:file ? path.dirname(file) : ''};
+}
 
 function start(root, exe, label, options) {
   // Library labels include aliases (e.g. "Unity (Utage)" and "BGI / Ethornell").
@@ -360,5 +403,5 @@ function engineProfile(id) {
   return session.requireAdapt(rel);
 }
 
-module.exports = {beginGame, moduleScope, start, end, forGame, bindAlias, originalTextFor, profileFor, engineProfile,
-  readManifest, verify, regularFile, directory, storeDir, updateState, withdrawn, status, setEnabled, report};
+module.exports = {beginGame, moduleScope, start, end, forGame, bindAlias, nativeFile, hookEnv, originalTextFor, profileFor,
+  engineProfile, readManifest, verify, materialize, regularFile, directory, storeDir, updateState, withdrawn, status, setEnabled, report};

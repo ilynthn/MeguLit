@@ -96,14 +96,15 @@ for (const [name,reason,edit,after] of [
   assert.equal(f.logs[0].reason,reason);
 });
 
-test('a mixed package is checked and stays inactive until native loading is available',t=>{
+test('a native file in a package that does not declare native-components leaves the game on its shipped reader',t=>{
   const f=fixture(t), native='native/megulit-engine.exe';
   const dir=f.publish('1',{[reader]:"module.exports='updated'",[native]:'fixture'});
   assert.equal(f.begin().snapshot,null);
-  assert.equal(f.logs.at(-1).reason,'NATIVE_NOT_ACTIVE');
+  assert.equal(f.logs.at(-1).reason,'MANIFEST');
   put(path.join(dir,'files',native),'changed');
   assert.equal(f.begin().snapshot,null);
   assert.equal(f.logs.at(-1).reason,'HASH');
+  assert.equal(fs.existsSync(path.join(f.root,'adapt-native')),false);
 });
 
 test('a linked files directory cannot supply files from outside a package',t=>{

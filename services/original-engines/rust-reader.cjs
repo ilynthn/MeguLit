@@ -5,7 +5,9 @@ const path = require('node:path');
 const writeFrame = require('./write-frame.cjs');
 const {spawnSync} = require('node:child_process');
 
-const executable = root => path.join(root,'native',process.platform === 'win32' ? 'megulit-engine.exe' : 'megulit-engine');
+// A game launch whose adapt component ships the engine program compiles this module with that snapshot (adapt-components.cjs).
+const executable = root => module.adaptSnapshot?.native?.get('native/megulit-engine.exe') ||
+  path.join(root,'native',process.platform === 'win32' ? 'megulit-engine.exe' : 'megulit-engine');
 
 function sceneRecords(script) {
   const records = [], choices = [], at = new Map();

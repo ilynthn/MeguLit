@@ -10,11 +10,13 @@ const packs = require('../services/adapter-packs.cjs');
 const {zip} = require('../services/diagnostics.cjs');
 const repo = path.join(__dirname, '..');
 const keyId = 'm1';
-const usage = `发布引擎 JS：node tools/adapt-publish.cjs publish <spec.json>
+const usage = `发布适配组件：node tools/adapt-publish.cjs publish <spec.json>
 撤回一个版本：node tools/adapt-publish.cjs revoke <engine> <version>
 spec.json 示例：
 {"engine":"kirikiri","version":"1","minApp":"1.4.27","maxApp":"1.4.29","files":["core/profiles/engines/kirikiri.cjs"]}
 指定作品时加上 "work":{"vndb":"v123","title":"作品名"}，省略时适用于整个引擎
+原生文件（native/megulit-engine.exe、runtime/megulithook/MeguLitHook32.dll 等）也写进 files，
+再加 "nativeFrom":"<装好 main 构建的 MeguLit 副本目录>"，从那里按相同路径取文件；JS 仍取 GitHub main
 同一引擎的版本号唯一。维护者完成实机验证后运行，本机 m1 签名，通过 Wrangler 已登录的账户发布`;
 
 function build(spec, {readSource, privateKey}) {
@@ -23,11 +25,13 @@ function build(spec, {readSource, privateKey}) {
       !Array.isArray(files) || !files.length || files.length > 256 || new Set(files).size !== files.length) throw Error('SPEC');
   format.checkTarget(spec);
   const target = {engine, version, minApp, maxApp, ...(work ? {work:{vndb:work.vndb, title:work.title}} : {})};
-  const manifest = {schema:'megulit.adapt-component', ...target, requires:['engine-js','signed-catalog'], files:[]};
+  const native = files.some(format.nativePath);
+  const manifest = {schema:'megulit.adapt-component', ...target,
+    requires:['engine-js','signed-catalog',...(native ? ['native-components'] : [])], files:[]};
   const members = [];
   let size = 0;
   for (const rel of [...files].sort()) {
-    if (!format.jsPath(engine, rel)) throw Error('PATH');
+    if (!format.jsPath(engine, rel) && !format.nativePath(rel)) throw Error('PATH');
     const data = readSource(rel);
     if ((size += data.length) > format.maxArchive) throw Error('SIZE');
     manifest.files.push({path:rel, size:data.length, sha256:format.hash(data)});
@@ -97,6 +101,13 @@ function r2(temp) {
     }
   };
 }
+// Built native files are not in git. They come from a MeguLit copy that runs the main build being published.
+function nativeFile(from, rel) {
+  if (typeof from !== 'string' || !from) throw Error('NATIVE_FROM');
+  const file = path.join(from, rel);
+  if (!fs.statSync(file, {throwIfNoEntry:false})?.isFile()) throw Error('NATIVE_MISSING');
+  return fs.readFileSync(file);
+}
 function git(args) {
   const r = spawnSync('git', args, {cwd:repo, maxBuffer:format.maxArchive, windowsHide:true, stdio:['ignore','pipe','pipe']});
   if (r.status !== 0) throw Error('GIT_SOURCE_FAILED');
@@ -111,7 +122,7 @@ function main(args) {
     const ref = 'refs/megulit/component-publish-main';
     git(['fetch','--no-tags','https://github.com/ilynthn/MeguLit.git','refs/heads/main:' + ref]);
     const commit = git(['rev-parse',ref + '^{commit}']).toString().trim();
-    readSource = rel => git(['cat-file','blob',commit + ':' + rel]);
+    readSource = rel => format.nativePath(rel) ? nativeFile(spec.nativeFrom, rel) : git(['cat-file','blob',commit + ':' + rel]);
   } else if (command === 'revoke' && args.length === 3) {
     spec = {engine:input, version};
   } else throw Error('USAGE');
