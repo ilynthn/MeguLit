@@ -160,7 +160,7 @@ const invoke=(command,args={})=>{
 };
 import {launchCopy,launchReason} from './launch-feedback.js';
 import {pageNav} from './page-nav.js';
-import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings} from './page-veils.js';
+import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings,veilOf} from './page-veils.js';
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
@@ -1701,7 +1701,7 @@ function basicSettings(main=document.querySelector('#main')){
    if(box)api('elevation_status').then(r=>{if(!r?.available)return;box.checked=r.silent===true;row.hidden=false;}).catch(()=>{});
    box?.addEventListener('change',e=>{e.stopPropagation();box.disabled=true;api('elevation_silent',{on:box.checked}).then(r=>{box.checked=r.silent===true;}).catch(e=>{box.checked=!box.checked;toast(errorMessage(e));}).finally(()=>{box.disabled=false;});});}
   form.querySelectorAll('[name=username],[name=fontFamily],[name=themeMode]').forEach(input=>input.closest('.settings-row')?.classList.add('compact-setting'));
-  mountAppearancePreview(form,locale);
+  mountAppearancePreview(form,locale,{context:homeContext,veil:()=>veilOf({...model.preferences,...veilPrefsFromForm(form,model.preferences)},'home')||{a:.35,b:14,s:0},zoom:()=>(Number(form.elements.homeFontScale?.value)||1)/(appliedUiZoom||1)});
   const glassInput=form.elements.glassColor,glassReset=form.querySelector('[data-glass-reset]');
   glassInput.addEventListener('input',()=>{glassInput.dataset.empty='false';glassReset.hidden=false;});
   glassReset.onclick=()=>{glassInput.dataset.empty='true';glassReset.hidden=true;glassInput.value=prefs.themeMode==='light'?'#fff7f2':'#2a1c1b';glassInput.dispatchEvent(new Event('change',{bubbles:true}));};
