@@ -63,7 +63,7 @@ function gamePreviews(api, games) {
       const cached = game?.cover || target.dataset.cover;
       if (cached) show(cached);
       /* 找不到图就不占图位，也不拿首字顶替 */
-      if (!cached || target.closest('.lo-title')) art(game?.id, 'download', title).then(asset => asset?.src ? show(asset.src, true) : cached || (target.dataset.none = ''));
+      if (!cached || target.closest('.ag-work-head')) art(game?.id, 'download', title).then(asset => asset?.src ? show(asset.src, true) : cached || (target.dataset.none = ''));
     }
   });
   return {
@@ -92,7 +92,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   const $ = selector => panel.querySelector(selector), status = $('[data-lo-status]'), fails = $('[data-lo-fails]'), toggle = $('[data-lo-toggle]');
   let words = '', chosen = null, pending = 0, progress = null, docked = null;
   const unified = [].concat(kinds).includes('books');
-  const previews = unified ? gamePreviews(api, games) : null;
+  const previews = gamePreviews(api, games);
   const resultBody = $('[data-lo-body]'), bookHost = document.createElement('div');
   let books = null, bookSites = 0, stopDownloads;
   if (unified) {
@@ -103,8 +103,9 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
     gameHost.after(bookHost);
     bookHost.hidden = true;
   }
-  function reset() { previews?.reset(); books?.stop(); bookSites = 0; results.reset(); }
-  const results = siteResults($('[data-lo-results]'), { locale, preview:previews?.thumb, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
+  function reset() { previews.reset(); books?.stop(); bookSites = 0; results.reset(); }
+  /* 2026-12-18: one block per work, its download sources under it (remote-aggregate.js) */
+  const results = siteResults($('[data-lo-results]'), { locale, preview:previews.thumb, byWork:true, query:() => words, onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
     /* the app's own 下载 page (it can start a finished game); a bare one only where the app has not mounted it */
     onDownload:async () => { const m = await import('./downloads-panel.js'); await (m.showDownloads() || m.openDownloads({ api, locale, invoke, onOpenGame })); },
@@ -156,7 +157,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
         for (const { source, result } of groups) books.previewBatch(words, source, result);
         return;
       } else {
-        if (previews) previews.reset();
+        previews.reset();
         results.add(groups);
       }
       paintState();

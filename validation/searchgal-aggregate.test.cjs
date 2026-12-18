@@ -17,7 +17,9 @@ const SHINNKU = 'https://www.shinnku.com/files/shinnku/zd/千恋万花.7z';
 const RESULTS = [
   { name:'真红小站', color:'lime', tags:['NoReq','SuDrive','Unknown'], items:[{ name:'千恋万花', url:SHINNKU }, { name:'目录', url:'https://www.shinnku.com/files/shinnku/zd' }] },
   { name:'鲲Galgame', color:'lime', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花', url:'https://www.kungal.com/galgame/1' }, { name:'bad', url:'javascript:alert(1)' }] },
-  { name:'量子ACG', color:'red', tags:['Login','LoginRep'], items:[], error:'HTTP 503' }
+  { name:'量子ACG', color:'red', tags:['Login','LoginRep'], items:[], error:'HTTP 503' },
+  /* 2026-12-18 店主：要付费的站从在线搜索里彻底去掉 */
+  { name:'FuFuACG', color:'red', tags:['Login','LoginPay'], items:[{ name:'千恋＊万花', url:'https://www.fufugal.com/game/1' }] }
 ];
 /* a stub SearchGal: the first site's line comes at once, the rest after `gap` ms; `mode` breaks it the ways a real service can */
 async function stub(t, { mode = 'ok', gap = 300 } = {}) {
@@ -38,7 +40,7 @@ async function stub(t, { mode = 'ok', gap = 300 } = {}) {
       line({ progress:{ completed:2,total:5 } });
       line({ progress:{ completed:3,total:5 }, result:RESULTS[1] });
       line({ progress:{ completed:4,total:5 }, result:RESULTS[2] });
-      line({ progress:{ completed:5,total:5 } });
+      line({ progress:{ completed:5,total:5 }, result:RESULTS[3] });
       line({ done:true }); res.end();
     });
   });
@@ -60,7 +62,7 @@ test('results arrive grouped by site while the search runs; only the keyword is 
   assert.equal(pages[0].done, false, 'the first site shows before the others finish');
   assert.deepEqual(pages[0].groups.map(g => g.name), ['真红小站']);
   const groups = pages.flatMap(p => p.groups), last = pages.at(-1);
-  assert.deepEqual(groups.map(g => g.name), ['真红小站','鲲Galgame','量子ACG']);
+  assert.deepEqual(groups.map(g => g.name), ['真红小站','鲲Galgame','量子ACG'], 'a paid site never reaches the results');
   assert.deepEqual([last.done, last.total, last.completed, last.error, last.cursor], [true, 5, 5, null, null]);
   const [shinnku, kungal, failed] = groups;
   assert.deepEqual(shinnku.tags, ['NoReq','SuDrive'], 'a tag outside SearchGal\'s table is not shown');
@@ -167,7 +169,7 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       await until(() => d.querySelectorAll('.ag-group').length === 2 && !d.querySelector('[data-ag-quiet]').hidden && !d.querySelector('[data-ag-status]').textContent.includes('…'), 'two cards and the quiet line, search finished');
       r.searches = calls.filter(c => c[0] === 'aggregate_search');
       r.groups = [...d.querySelectorAll('.ag-group')].map(g => ({ site:g.querySelector('.ag-site').textContent, state:g.dataset.result,
-        tags:[...g.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), tagLine:g.querySelector('.ag-tags').textContent, items:[...g.querySelectorAll('.ag-item')].map(b => [b.querySelector('.ag-name').textContent, b.querySelector('.ag-action').getAttribute('aria-label'), b.querySelector('.ag-action').textContent.trim()]),
+        tags:[...g.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), tagLine:g.querySelector('.ag-tags').textContent, items:[...g.querySelectorAll('.ag-item')].map(b => [b.querySelector('.ag-name').textContent, b.querySelector('.ag-action')?.getAttribute('aria-label') ?? null, b.querySelector('.ag-action')?.textContent.trim() ?? null]),
         error:g.querySelector('.ag-site-error')?.textContent || null }));
       /* a site with no results or an error folds into one line under the cards; opening it says which and why */
       const quiet = d.querySelector('[data-ag-quiet]');
@@ -227,7 +229,7 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.deepEqual(r.groups[0].tags, w.tags, locale + ': only the tags that change what you do; no login and full speed go unsaid');
     assert.equal(r.groups[0].tagLine, w.tagLine, locale + ': the tags read as one line of words');
     assert.deepEqual(r.groups[1].tags, [], locale + ': a site with only no-login and its own storage shows no tags');
-    assert.deepEqual([r.groups[1].items[0].slice(1), r.groups[0].items[0].slice(1)], [[w.actions[0], ''], [w.actions[1], '']], 'the row says download or open page by its icon, with no text in the row');
+    assert.deepEqual([r.groups[1].items[0].slice(1), r.groups[0].items[0].slice(1)], [[w.actions[0], ''], [null, null]], 'a file says download by its icon; a page has no mark pointing out of MeguLit (2026-12-18 店主：去掉外部跳转按钮), the whole row opens it inside');
     assert.deepEqual(r.quiet, [w.quiet, false], 'the failed site is one folded line, closed until asked');
     assert.deepEqual(r.quietSites, [['量子ACG', 'failed', w.login, w.error]], 'opened, the line says why');
     assert.equal(r.groups[0].error, null);
