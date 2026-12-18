@@ -422,7 +422,10 @@ public sealed class GameTextMask : IDisposable {
         CoverAsked=box;var next=locate&&!CoverFound.IsEmpty?CoverFound:box;
         if(next!=CoverBox)CoverReset();
         CoverOn=on;CoverWantPlate=plate;CoverLocate=locate;CoverBox=next;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
-        if(!on){lock(CoverPlates)CoverShown=null;Emit(new{type="coverPlate",clear=true});}
+        /* the reader drops its picture whenever it asks anew (another look, another box): the plate it matches next is sent again,
+           also on a box that stays found here (#2573 review: 像游戏原框 left and taken again stayed frosted) */
+        lock(CoverPlates)CoverShown=null;
+        if(!on)Emit(new{type="coverPlate",clear=true});
     }
     void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     void CoverRead(IntPtr target,int width,int height){
@@ -481,7 +484,7 @@ public sealed class GameTextMask : IDisposable {
         CoverFoundKey=found.Box.Top>=16?CoverThumb(all,w,new Rectangle(0,0,w,found.Box.Top),64,32):key;
         if(found.Box!=CoverFound){CoverFound=found.Box;if(CoverLocate&&CoverBox!=found.Box){CoverBox=found.Box;CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
         var rows=new List<object>();foreach(var r in found.Lines)rows.Add(new{x=r.X,y=r.Y,width=r.Width,height=r.Height});
-        return new{type="coverPlate",located=new{x=found.Box.X,y=found.Box.Y,width=found.Box.Width,height=found.Box.Height,page=found.Page,lines=rows},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms};
+        return new{type="coverPlate",located=new{x=found.Box.X,y=found.Box.Y,width=found.Box.Width,height=found.Box.Height,page=found.Page,vertical=found.Vertical,lines=rows},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms};
     }
     // The lines on a picture of the box: Windows OCR, rows with Japanese or two letters or more.
     static List<Rectangle> TextLines(Bitmap image){

@@ -139,11 +139,27 @@ test('cover mode on a game without its box: the frame lies where the bridge foun
  assert.equal(v.visible,false,'nothing on the text box before the bridge answers, so the frame does not jump');
  assert.deepEqual([a.on,a.locate,a.plate],[true,true,false],'the bridge is asked where the box is (no picture for 模糊背景)');
  /* GameTextMask locate: the box in client device px of a picture cw x ch (the viewport here: 1280 x 720 at 1x) */
- const found=(box,cw=1280,ch=720)=>page.evaluate(([box,cw,ch])=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{...box,page:false,lines:[]},cw,ch,reader:'model',device:'gpu',ms:80}),[box,cw,ch]).then(()=>settle(page));
- await found({x:120,y:500,width:1040,height:180});
+ const found=(box,cw=1280,ch=720,lines=[])=>page.evaluate(([box,cw,ch,lines])=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{...box,page:false,lines},cw,ch,reader:'model',device:'gpu',ms:80}),[box,cw,ch,lines]).then(()=>settle(page));
+ /* where the reader's line is: its first character and its translation (CSS px), and the user's own text box */
+ const text=()=>page.evaluate(()=>{const first=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token').getBoundingClientRect(),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output').getBoundingClientRect();
+  return {first:{left:first.left,mid:(first.top+first.bottom)/2},cn:{left:cn.left,top:cn.top,right:cn.right,bottom:cn.bottom},
+   userY:getComputedStyle(document.documentElement).getPropertyValue('--megulit-reader-y').trim(),prefsY:window.__megulitChinese.galPreferences().y};});
+ const before=await text();
+ await found({x:120,y:500,width:1040,height:180},1280,720,[{x:200,y:530,width:700,height:36},{x:200,y:578,width:520,height:36}]);
  v=await seen(page);
  assert.equal(v.visible,true,'the frame shows');
  assert.deepEqual(v.hit,{left:120,top:500,right:1160,bottom:680},'on the box the bridge found (the faded edges of 模糊背景 lie outside it)');
+ /* #2573 review: the line goes with the frame, onto the game's own first line in it */
+ let l=await text();
+ assert.ok(Math.abs(l.first.left-200)<=2&&Math.abs(l.first.mid-548)<=3,'the first character where the game\'s first line starts '+JSON.stringify(l));
+ assert.ok(l.cn.left>=120&&l.cn.right<=1160&&l.cn.top>=500&&l.cn.bottom<=680,'the translation inside the frame '+JSON.stringify(l));
+ assert.deepEqual([l.userY,l.prefsY],[before.userY,before.prefsY],'the user\'s text box is not changed');
+ /* a box at the top of the game: the line goes there too, not left at the bottom outside its frame */
+ await found({x:120,y:40,width:1040,height:180},1280,720,[{x:220,y:70,width:700,height:36}]);
+ l=await text();v=await seen(page);
+ assert.deepEqual(v.hit,{left:120,top:40,right:1160,bottom:220});
+ assert.ok(Math.abs(l.first.left-220)<=2&&Math.abs(l.first.mid-88)<=3&&l.cn.bottom<=220,'the line on the box at the top '+JSON.stringify(l));
+ await found({x:120,y:500,width:1040,height:180});
  const sent=(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length));
  await settle(page);
  assert.equal(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length),sent,'its own box does not start the bridge\'s reads over');
@@ -154,9 +170,20 @@ test('cover mode on a game without its box: the frame lies where the bridge foun
  await prefs(page,{coverFrameLook:'blend'});
  a=await asked(page);
  assert.deepEqual([a.on,a.locate,a.plate],[true,true,true],'像游戏原框 also wants the box\'s picture');
+ /* #2573 review: the game's profile comes again (the same game, a profile update) with the line still shown: the frame waits for the
+    bridge's answer, and the bridge is told to forget its box (Cover off first), or it kept it and never answered on this scene */
+ const mark=await page.evaluate(()=>window.__sent.length);
+ await profile(page,{});
+ /* each message is recorded twice here (the request wrapper and the transport stub): one of each in a row */
+ const since=await page.evaluate(n=>window.__sent.slice(n).filter(m=>m.type==='galCoverPlate').filter((m,i,all)=>i===0||JSON.stringify(m)!==JSON.stringify(all[i-1])),mark);
+ assert.equal((await seen(page)).visible,false,'the frame waits for the bridge');
+ assert.deepEqual(since.map(m=>[m.on,m.locate]),[[false,false],[true,true]],'the bridge drops its box, then is asked where the box is '+JSON.stringify(since));
+ await found({x:120,y:500,width:1040,height:180});
+ assert.equal((await seen(page)).visible,true,'and the frame shows on its answer');
  await profile(page,{dialogueArea:{client:[1280,720],x:300,y:520,w:680,h:160}});
  a=await asked(page);
  assert.equal(a.locate,false,'a game with its own area is not searched');
+ assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--megulit-reader-y')),'','the found box\'s place goes with it');
 });
 
 test('cover mode looks: each does what its name says, the game sets only the default, the user\'s pick wins',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{

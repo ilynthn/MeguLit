@@ -7,11 +7,17 @@
       Japanese OCR, OCR's own message), never an error of the model's;
     - MEGULIT_TEXT_DETECT_SAMPLES=<dir> with annotations.json (game pictures annotated by hand: the box and each line; kept off GitHub)
       and the model (MEGULIT_TEXT_DETECT_MODEL, else native/text-detect/): the box and every annotated line are found with an IoU of
-      0.7 or more, on the GPU and on the CPU; the median time of a run is printed for each.
+      0.7 or more, on the GPU and on the CPU; the median time of a run is printed for each;
+    - the reader drops its box (the game's profile came again): Cover off and locate again, and the bridge answers again on the
+      same scene (#2573 review);
+    - vertical text (#2573 review: its columns were dropped and the box was found on a row of buttons, or not at all): the columns
+      read from the right, readings beside them left out, and the box round them; with the model (MEGULIT_TEXT_DETECT_MODEL or
+      native/text-detect/), also from what it detects on the picture.
    The bridge sources are compiled with a small driver (helpers/TextDetectReplay.cs). Windows only. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const root=path.join(__dirname,'..');
+const model=process.env.MEGULIT_TEXT_DETECT_MODEL||path.join(root,'native','text-detect','ch_PP-OCRv4_det_infer.onnx');
 
 function build(t){
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'text-detect-'));
@@ -44,7 +50,31 @@ test('cover mode: without the text detection model, or with one Windows ML canno
  assert.equal(run.status,0,run.stdout+run.stderr);
 });
 
-const samples=process.env.MEGULIT_TEXT_DETECT_SAMPLES,model=process.env.MEGULIT_TEXT_DETECT_MODEL||path.join(root,'native','text-detect','ch_PP-OCRv4_det_infer.onnx');
+test('cover mode: a box the reader dropped is found again on the same scene',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe}=build(t);
+ const run=spawnSync(exe,['--relocate'],{encoding:'utf8',windowsHide:true,timeout:120000});
+ const [report]=line(run.stdout,'RELOCATE');
+ t.diagnostic(JSON.stringify(report));
+ assert.ok(report,run.stdout+run.stderr);
+ assert.deepEqual([report.first,report.same,report.again],[true,false,true],'found, kept on the same scene, found again after Cover off');
+});
+
+test('cover mode: a game with vertical text has its box found from its columns, not from a row of buttons',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe}=build(t);
+ const run=spawnSync(exe,['--vertical',...(fs.existsSync(model)?[model]:[])],{encoding:'utf8',windowsHide:true,timeout:120000});
+ const [report]=line(run.stdout,'VERTICAL');
+ t.diagnostic(JSON.stringify(report));
+ assert.ok(report,run.stdout+run.stderr);
+ assert.equal(report.given.vertical,true,'found as vertical text '+JSON.stringify(report.given));
+ assert.ok(report.given.boxIoU>=.7,'the box round the columns '+JSON.stringify(report.given));
+ assert.deepEqual(report.given.lines.length,2,'the two columns, the readings left out '+JSON.stringify(report.given.lines));
+ assert.ok(report.given.linesIoU.every(v=>v>=.7)&&report.given.lines[0][0]>report.given.lines[1][0],'the first column first (the right one) '+JSON.stringify(report.given));
+ if(report.model&&typeof report.model==='object')assert.equal(report.model.ok,true,'from the model\'s detection too '+JSON.stringify(report.model));
+ else t.diagnostic('model: '+(report.model||'not here'));
+ assert.equal(run.status,0,run.stdout+run.stderr);
+});
+
+const samples=process.env.MEGULIT_TEXT_DETECT_SAMPLES;
 const iou=(a,b)=>{const w=Math.min(a[2],b[2])-Math.max(a[0],b[0]),h=Math.min(a[3],b[3])-Math.max(a[1],b[1]);if(w<=0||h<=0)return 0;
  const i=w*h,area=r=>(r[2]-r[0])*(r[3]-r[1]);return i/(area(a)+area(b)-i);};
 test('cover mode: on annotated game pictures the box and every line are found (IoU 0.7 or more), on the GPU and on the CPU',

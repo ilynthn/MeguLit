@@ -115,31 +115,55 @@ public static class TextDetect{
         if(across){right=left+bestStart+bestLength-1;left+=bestStart;up=m0;down=m1;}else{down=up+bestStart+bestLength-1;up+=bestStart;left=m0;right=m1;}
     }
     // Pieces on one row (a space, a wide punctuation mark split the line) are one line: they share most of their height and the gap
-    // between them is under a glyph.
+    // between them is under a glyph. Pieces of one column of vertical text the same way, turned.
     static List<Rectangle> Join(List<Rectangle> boxes){
+        var across=new List<Rectangle>();var down=new List<Rectangle>();
+        foreach(var r in boxes)if(r.Width>=r.Height)across.Add(r);else down.Add(Turn(r));
+        var all=JoinRows(across);foreach(var r in JoinRows(down))all.Add(Turn(r));
+        all.Sort(delegate(Rectangle a,Rectangle b){return a.Top!=b.Top?a.Top.CompareTo(b.Top):a.Left.CompareTo(b.Left);});
+        return all;
+    }
+    static List<Rectangle> JoinRows(List<Rectangle> boxes){
         boxes.Sort(delegate(Rectangle a,Rectangle b){return a.Left.CompareTo(b.Left);});
         bool joined=true;
         while(joined){joined=false;
             for(int i=0;i<boxes.Count&&!joined;i++)for(int j=i+1;j<boxes.Count;j++){
                 Rectangle a=boxes[i],b=boxes[j];int share=Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top),small=Math.Min(a.Height,b.Height);
-                if(a.Width<a.Height||b.Width<b.Height)continue;
                 if(share<small*.6||Math.Max(a.Height,b.Height)>small*1.6)continue;
                 int gap=Math.Max(a.Left,b.Left)-Math.Min(a.Right,b.Right);if(gap>small)continue;
                 boxes[i]=Rectangle.Union(a,b);boxes.RemoveAt(j);joined=true;break;}
         }
-        boxes.Sort(delegate(Rectangle a,Rectangle b){return a.Top!=b.Top?a.Top.CompareTo(b.Top):a.Left.CompareTo(b.Left);});
         return boxes;
     }
+    // x and y swapped: a column of vertical text is a row of the turned picture
+    static Rectangle Turn(Rectangle r){return new Rectangle(r.Y,r.X,r.Height,r.Width);}
+    static byte[] Turn(byte[] px,int W,int H){var t=new byte[px.Length];
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)System.Buffer.BlockCopy(px,(y*W+x)*4,t,(x*H+y)*4,4);return t;}
 
-    public sealed class Found{public Rectangle Box;public List<Rectangle> Lines;public bool Page;}
-    // The dialogue on a whole game picture: the lines that read as one block of the game's text (left-aligned rows of one size, the
-    // bottom of the picture first; the length of the line on screen, when known, picks between blocks; readings above a line left
-    // out), and the box they sit in: from the text outward as far as the box's own colour goes, or to the picture's edge. A block
-    // over 40% of the height is a page of text (NVL): the box is the block with a margin.
+    public sealed class Found{public Rectangle Box;public List<Rectangle> Lines;public bool Page,Vertical;}
+    // The dialogue on a whole game picture: the lines that read as one block of the game's text (rows of one size aligned at their
+    // start, the bottom of the picture first; the length of the line on screen, when known, picks between blocks; readings beside a
+    // line left out), and the box they sit in: from the text outward as far as the box's own colour goes, or to the picture's edge.
+    // A block over 40% of the picture across its lines is a page of text (NVL): the box is the block with a margin.
+    // Vertical text (columns, read from the right) is found the same way on the picture turned (x and y swapped): its columns are
+    // rows there, aligned at their top, and its readings lie to their right, below them there. The rows and the columns compete for
+    // the dialogue by the same score.
     public static Found Locate(Bitmap frame,List<Rectangle> all,int chars){
-        int W=frame.Width,H=frame.Height;var rows=new List<Rectangle>();
-        foreach(var r in all)if(r.Height>=Math.Max(8,H*.014)&&r.Width>=r.Height*1.5)rows.Add(r);
-        if(rows.Count==0)return null;
+        int W=frame.Width,H=frame.Height;double glyph=Math.Max(8,H*.014);var rows=new List<Rectangle>();var columns=new List<Rectangle>();
+        foreach(var r in all){if(r.Height>=glyph&&r.Width>=r.Height*1.5)rows.Add(r);else if(r.Width>=glyph&&r.Height>=r.Width*1.5)columns.Add(Turn(r));}
+        double across,down;var row=Block(rows,H,chars,false,out across);var column=Block(columns,W,chars,true,out down);
+        if(row==null&&column==null)return null;
+        byte[] px=Bytes(frame);
+        if(column==null||row!=null&&across>=down)return Frame(px,W,H,row);
+        var found=Frame(Turn(px,W,H),H,W,column);
+        found.Box=Turn(found.Box);found.Lines=found.Lines.ConvertAll(Turn);found.Vertical=true;
+        found.Lines.Sort(delegate(Rectangle a,Rectangle b){return b.Right.CompareTo(a.Right);});
+        return found;
+    }
+    // The block of rows that is the dialogue, and its score; null without rows. `after`: readings follow their line (vertical text
+    // turned) instead of lying above it.
+    static List<Rectangle> Block(List<Rectangle> rows,int H,int chars,bool after,out double top){
+        top=-1;if(rows.Count==0)return null;
         rows.Sort(delegate(Rectangle a,Rectangle b){return a.Top.CompareTo(b.Top);});
         var blocks=new List<List<Rectangle>>();
         foreach(var r in rows){List<Rectangle> best=null;int off=int.MaxValue;
@@ -150,17 +174,21 @@ public static class TextDetect{
                 if(shift>h*3&&(Math.Min(r.Right,last.Right)-Math.Max(r.Left,last.Left))<Math.Min(r.Width,last.Width)/2)continue;
                 if(shift<off){off=shift;best=block;}}
             if(best!=null)best.Add(r);else blocks.Add(new List<Rectangle>{r});}
-        List<Rectangle> chosen=null;double top=-1;
+        List<Rectangle> chosen=null;
         foreach(var block in blocks){
-            /* readings: a row much lower than the block's own lines right above one of them */
-            block.RemoveAll(delegate(Rectangle r){foreach(var s in block)if(r.Height<s.Height*.8&&r.Bottom-2<=s.Top&&s.Top-r.Bottom<s.Height*.5)return true;return false;});
+            /* readings: a row much lower than the block's own lines right beside one of them (above it; below it, turned) */
+            block.RemoveAll(delegate(Rectangle r){foreach(var s in block){if(r.Height>=s.Height*.8)continue;
+                if(after?r.Top+2>=s.Bottom&&r.Top-s.Bottom<s.Height*.5:r.Bottom-2<=s.Top&&s.Top-r.Bottom<s.Height*.5)return true;}return false;});
             double area=0,capacity=0;foreach(var r in block){area+=(double)r.Width*r.Height;capacity+=(double)r.Width/r.Height;}
             var u=Union(block);double score=area*(1+(double)(u.Top+u.Bottom)/2/H);
             if(chars>0){double fit=capacity/chars;score*=fit>=.55&&fit<=1.8?2:fit<.3||fit>3?.4:1;}
             if(score>top){top=score;chosen=block;}}
-        var lines=chosen;var text=Union(lines);int lh=Median(lines);
+        return chosen;
+    }
+    static Found Frame(byte[] px,int W,int H,List<Rectangle> lines){
+        var text=Union(lines);int lh=Median(lines);
         if(text.Height>H*.4){var page=Rectangle.Intersect(new Rectangle(0,0,W,H),Rectangle.Inflate(text,lh,lh));return new Found{Box=page,Lines=lines,Page=true};}
-        byte[] px=Bytes(frame);int[] tone=Tone(px,W,H,Rectangle.Inflate(text,lh/2,lh/2),lines);
+        int[] tone=Tone(px,W,H,Rectangle.Inflate(text,lh/2,lh/2),lines);
         int boxTop=Grow(px,W,H,tone,true,text.Left,text.Right,text.Top-1,Math.Max(0,text.Top-lh*4),-1,Math.Max(3,(int)(lh*RunV)));
         int boxBottom=Grow(px,W,H,tone,true,text.Left,text.Right,text.Bottom,Math.Min(H,text.Bottom+lh*5),1,Math.Max(3,(int)(lh*RunV)));
         int boxLeft=Grow(px,W,H,tone,false,text.Top,text.Bottom,text.Left-1,0,-1,Math.Max(3,(int)(lh*RunH)));
@@ -176,7 +204,8 @@ public static class TextDetect{
     }
     static int Mid(int[,] hist,int c){int total=0;for(int v=0;v<256;v++)total+=hist[c,v];int half=total/2,seen=0;for(int v=0;v<256;v++){seen+=hist[c,v];if(seen>half)return v;}return 0;}
     // From the text outward, row by row (or column by column) across [a0,a1): the box goes on while the median colour of the row stays
-    // near the box's own; it ends where `run` rows in a row are off it. Reaching `to` = the box runs that far (the picture's edge).
+    // near the box's own; it ends where `run` rows in a row are off it, or where the rows off it run to `to`. Reaching `to` with the
+    // box's colour = the box runs that far (the picture's edge).
     static int Grow(byte[] px,int W,int H,int[] tone,bool rows,int a0,int a1,int from,int to,int step,int run){
         a0=Math.Max(0,a0);a1=Math.Min(rows?W:H,a1);int far=0,first=-1;
         for(int at=from;step<0?at>=to:at<to;at+=step){
@@ -184,6 +213,8 @@ public static class TextDetect{
             double d=0;for(int c=0;c<3;c++){double v=Mid(hist,c)-tone[c];d+=v*v;}
             if(Math.Sqrt(d)>Reach){if(far==0)first=at;if(++far>=run)return step<0?first+1:first;}else far=0;
         }
+        /* the picture's edge comes before `run` rows off the box's colour: the box still ends where they began */
+        if(far>0)return step<0?first+1:first;
         return step<0?Math.Max(0,to):to;
     }
     /* the picture is read at most 960 px on its long side (PaddleOCR's det limit); a row of the box is one whose median colour is

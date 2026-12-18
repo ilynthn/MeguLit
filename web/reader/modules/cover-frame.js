@@ -22,7 +22,8 @@
    has, in game reference pixels, so the frame follows the game window. A game with neither (not adapted) has its box found by the
    bridge (GameTextMask locate, TextDetect: a text detection model on Windows ML, else Windows OCR) on the first line and again on
    another scene; the frame waits for that first answer instead of jumping, and with nothing found it takes the reader's text box
-   (Alt+T 文本框). A page of
+   (Alt+T 文本框). On a box found there the reader's line lies on the game's own text in it (follow). Vertical text is found by
+   its columns. A page of
    full-screen text (the frame over most of the game) is covered line by line: the frame is cut to the reader's lines, which lie on
    the game's, so the picture around them stays; a line the typewriter is still revealing is already laid out whole, so it is
    covered whole from the start. Vertical text follows the reader's vertical layout (columns instead of rows). The live picture
@@ -242,8 +243,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
-  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false,false);plain(false);cardState();return;}
-  const next=area();if(!next){hide();ask(false,false);plain(false);cardState();return;}
+  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false,false);plain(false);if(prefs().coverFrame!==true)follow(null);cardState();return;}
+  const next=area();if(!next){hide();ask(false,false);plain(false);follow(null);cardState();return;}
   const locate=next.source==='found'||next.source==='box';
   if(locate&&found===undefined){rect=next;ask(false,true);hide();plain(false);cardState();return;}
   rect=next;const want2=chosen();ask(want2==='blend',locate);
@@ -251,13 +252,41 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   data('look',look);data('wanted',want2);
   note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';
   data('note',note);
-  place();paint();if(want)show();plain(true);cardState();
+  place();paint();follow(next.source==='found'?next:null);if(want)show();plain(true);cardState();
+ }
+ /* #2573 review: on a box the bridge found, the reader's line lies on the game's own text in it, as on a game's dialogueArea: its
+    first character where the game's first line starts (vertical text: the first column's top right), with the room the game gives
+    its text. The user's text box (Alt+T, galLayout's reader box on the root) is not changed: these values are the body's own and
+    go with the found box. A line the reader places on the game's text itself (text-place: megulit-placed / megulit-anchored) is
+    not moved by them. */
+ const FOLLOW=['--megulit-reader-x','--megulit-reader-y','--megulit-reader-width','--megulit-fallback-x','--megulit-fallback-y'];
+ function follow(on){
+  const st=document.body.style;
+  if(!on||!found){for(const k of FOLLOW)if(st.getPropertyValue(k))st.removeProperty(k);return;}
+  const client=b.gameArea?.(),host=document.querySelector('.sentence-window.megulit-hook-reader');if(!client||!host)return;
+  const sx=client.width/found.cw,sy=client.height/found.ch,R=r=>({left:client.left+r.x*sx,top:client.top+r.y*sy,right:client.left+(r.x+r.width)*sx,bottom:client.top+(r.y+r.height)*sy});
+  const box=R(found),rows=(Array.isArray(found.lines)?found.lines:[]).filter(r=>r&&r.width>0&&r.height>0).map(R);
+  const union=rows.length?{left:Math.min(...rows.map(r=>r.left)),top:Math.min(...rows.map(r=>r.top)),right:Math.max(...rows.map(r=>r.right)),bottom:Math.max(...rows.map(r=>r.bottom))}:null;
+  /* without its lines: the box with a game's margin */
+  const text=union||{left:box.left+(box.right-box.left)*.06,top:box.top+(box.bottom-box.top)*.15,right:box.right-(box.right-box.left)*.06,bottom:box.bottom-(box.bottom-box.top)*.15};
+  const sentence=host.querySelector('.sentence-text:not(.megulit-old-line)'),vertical=!!sentence&&getComputedStyle(sentence).writingMode.startsWith('vertical');
+  const tok=sentence?.querySelector('.char-token')||host.querySelector('.megulit-cn-output'),t=tok?.getBoundingClientRect();if(!t||!t.width||!t.height)return;
+  const cs=getComputedStyle(host),h=host.getBoundingClientRect(),n=k=>parseFloat(cs[k])||0;let x,y,right;
+  if(vertical){const first=rows.length?rows.reduce((a,r)=>r.right>a.right?r:a):text;
+   right=first.right;x=Math.min(text.left,box.left+(box.right-first.right))-n('paddingLeft')-n('marginLeft');y=first.top-(t.top-h.top)-n('marginTop');}
+  else{const first=rows.length?rows.reduce((a,r)=>r.top<a.top?r:a):text;
+   right=Math.max(text.right,box.right-(text.left-box.left));x=text.left-(t.left-h.left)-n('marginLeft');y=(first.top+first.bottom)/2-((t.top+t.bottom)/2-h.top)-n('marginTop');}
+  const w=right+n('paddingRight')+n('marginRight')-x;
+  for(const [k,v] of [['x',x],['y',y],['width',w]])css(document.body,'--megulit-reader-'+k,Math.round(v)+'px');
+  css(document.body,'--megulit-fallback-x',Math.round(x)+'px');css(document.body,'--megulit-fallback-y',Math.round(y)+'px');
  }
  /* the card follows the frame only when what it shows changes; gal.js paints it when it fills the menu, and its own input repaints it */
  let shownState='';
  function cardState(){const s=note+'|'+frame.hidden;if(s!==shownState){shownState=s;paintCard();}}
  (window.__megulitReaderIntervals?.set||setInterval)(tick,120);
- addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;found=undefined;tick();});
+ addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;found=undefined;
+  /* #2573 review: the bridge forgets its box too (Cover off), or it would keep it and not answer again on the same scene */
+  ask(false,false);tick();});
 
  /* Alt+T 内嵌 → 遮盖: gal.js owns the fields (galCoverFrame*), their saving and per-work memory; this paints the look tiles from the
     hidden select, shows each look's own settings and the one-line state */
