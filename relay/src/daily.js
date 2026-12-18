@@ -75,7 +75,9 @@ export function parseNhk(xml){
 }
 
 /* ---- fetch + cache --------------------------------------------------------------------------------------------- */
-async function get(url,fetcher){try{const r=await fetcher(url,{headers:{'user-agent':UA,accept:'application/rss+xml, application/xml, text/xml'},signal:AbortSignal.timeout(10000)});return r.ok?await r.text():'';}catch{return '';}}
+/* 2026-12-19 (owner: the 轻小说 tab was empty) ln-news.com answers 406 to an Accept that lists only the XML types (its feed is Atom,
+   served as text/xml); the any-type entry at the end takes whatever the site sends, the parsers decide what it is */
+async function get(url,fetcher){try{const r=await fetcher(url,{headers:{'user-agent':UA,accept:'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8'},signal:AbortSignal.timeout(10000)});return r.ok?await r.text():'';}catch{return '';}}
 export const dayKey=(now=new Date())=>new Date(now.getTime()+9*3600e3).toISOString().slice(0,10); /* Japan date */
 async function save(env,kind,day,payload,now){await env.DB.prepare('INSERT INTO daily_cache(kind,day,payload,updated_at) VALUES(?,?,?,?) ON CONFLICT(kind,day) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(kind,day,JSON.stringify(payload),now.getTime()).run();}
 async function load(env,kind,day){const row=day?await env.DB.prepare('SELECT payload,updated_at FROM daily_cache WHERE kind=? AND day=?').bind(kind,day).first():await env.DB.prepare('SELECT payload,updated_at FROM daily_cache WHERE kind=? ORDER BY day DESC LIMIT 1').bind(kind).first();if(!row)return null;try{return {...JSON.parse(row.payload),updatedAt:new Date(row.updated_at).toISOString()};}catch{return null;}}

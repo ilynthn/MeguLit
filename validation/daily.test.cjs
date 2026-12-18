@@ -527,3 +527,15 @@ test('news: pictures a refresh had no time for are downloaded behind the next an
  assert.match(after.items.find(n=>n.sourceId==='denfami').image,/^\/api\/news\/img\/[0-9a-f]{32}$/,'the picture is there for the next reader');
  assert.equal(after.at,stored.at,'the store keeps its refresh time, so the next day still refreshes');
 });
+
+/* 2026-12-19 (owner: the 日报 轻小说 tab had nothing) ln-news.com answers 406 "Not Acceptable" unless the Accept header also takes
+   any type; the entry is the real one from its Atom feed on 2026-12-19 */
+test('news: the light-novel feed is read even though its site rejects an XML-only Accept header',async()=>{
+ const d=await load('daily.js'),e={DB:d1()};
+ const LN=`<?xml version='1.0' encoding='UTF-8'?><feed xmlns='http://www.w3.org/2005/Atom' xml:lang='ja'><title>ラノベニュースオンライン</title>
+<entry><title>週末はイベントに行こう！：「『劇場版 薬屋のひとりごと 亡妃の秘宝』カフェ」など</title><link rel="enclosure" type="image/jpeg" href="https://assets.ln-news.com/images/medias/b0314392244540678ab7d4893a9f398b.jpg" /><link href="https://ln-news.com/articles/127506" rel="alternate" /><id>tag:ln-news.com,2026:https%3A%2F%2Fln-news.com%2Farticles%2F127506</id><updated>2026-12-18T19:00:00+09:00</updated></entry></feed>`;
+ const base=fetcher(FEEDS);
+ await d.refreshNews(e,new Date('2026-12-18T12:00:00Z'),async(url,init)=>url.startsWith('https://ln-news.com')?(/\*\/\*/.test(init?.headers?.accept||'')?{ok:true,text:async()=>LN}:{ok:false,status:406,text:async()=>'Not Acceptable'}):base(url));
+ const news=await d.newsGet(e,{json:v=>v},new Date('2026-12-18T13:00:00Z'));
+ assert.deepEqual(news.items.filter(n=>n.cat==='ln').map(n=>n.link),['https://ln-news.com/articles/127506'],'the 轻小说 tab has the story');
+});
