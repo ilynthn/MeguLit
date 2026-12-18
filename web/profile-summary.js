@@ -92,6 +92,7 @@ const settingNames = {
  'hide.glyphTrial':'先放一句原文试验 Windows 字形隐藏',
  'source.historyAfterLive':'同一次点击已收到台词时仍补发文本流的历史行',
  'hide.glyphAfterLine':'整句画完后成批画的字（选项、名牌）不再顺带隐藏',
+ 'hide.glyphFontBlank':'这个字号的游戏字全部画成空白（引擎缓存字形时用）',
  'hide.rawBlank':'写回留空时保留钩子过滤掉的引擎控制码（等待、语音、注音排版）',
  'hide.nameChannel':'说话人名字的来源（隐藏层据此保留游戏名牌）',
  'hide.nameBrackets':'台词行首包住名字的括号',

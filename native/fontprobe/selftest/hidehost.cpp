@@ -181,11 +181,27 @@ int wmain(int argc, wchar_t **argv) {
  { char seed[96]; sprintf_s(seed, "FONT 28 %ls", Face); Push(seed); }
  Push("LINE 何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。");
  Check(!AnyBits(Glyph(L'何', GGO_GRAY8_BITMAP)), "FONT seed: the very first glyph of a line is blank");
+ // FONTBLANK (an engine with a glyph cache): every glyph of the one font is blank, in no line or any, until FONTBLANK off
+ Push("OFF");
+ GLYPHMETRICS whale{}; Check(AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP, &whale)), "before FONTBLANK: a character in no line has pixels");
+ { char fb[96]; sprintf_s(fb, "FONTBLANK 28 %ls", Face); Push(fb); }
+ { GLYPHMETRICS g{}; Check(!AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP, &g)), "FONTBLANK: a character in no line, that font: blank"); Check(SameMetrics(whale, g), "FONTBLANK: blank glyph keeps its metrics"); }
+ Check(Collapsed(Glyph(L'鯨', GGO_NATIVE)), "FONTBLANK: GGO_NATIVE outline collapsed");
+ SelectObject(Dc, menu);
+ Check(AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP)), "FONTBLANK: the same character in another size keeps its pixels");
+ SelectObject(Dc, dialogue);
+ Push("FONTBLANK off");
+ Check(AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP)), "FONTBLANK off: that font is drawn again");
+ Push("FONTBLANK 28");
+ Check(!AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP)), "FONTBLANK <px> without a face: that size is blank in any font");
+ SelectObject(Dc, menu); Check(AnyBits(Glyph(L'鯨', GGO_GRAY8_BITMAP)), "FONTBLANK <px>: another size keeps its pixels"); SelectObject(Dc, dialogue);
+ Push("FONTBLANK off");
  Sleep(1500);
  const std::string reports = Reports();
  printf("%s", reports.c_str());
  Check(reports.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
  Check(reports.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
+ Check(reports.find("ToMe_GLYPHHIDE fontblank hit size=28") != std::string::npos, "FONTBLANK: first blanked glyph reported");
  if (d2dHooked) Check(reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");
  printf(Failed ? "FAIL %d\n" : "PASS\n", Failed); return Failed ? 1 : 0;
 }
