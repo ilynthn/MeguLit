@@ -142,7 +142,7 @@ function restore(root,journal,{reg=null}={}){const base=path.join(snapDir(root),
   if(before){const r=Registry.restore(reg||Registry.system(base),before);errors.push(...r.errors);registryUnknown=r.unknown;}}
  if(!errors.length){try{fs.rmSync(base,{recursive:true,force:true});}catch{}}
  else{journal.state='failed';journal.errors=errors;try{fs.writeFileSync(journalFile(root,journal.id),JSON.stringify(journal,null,1));}catch{}}
- return {ok:!errors.length,errors,registryUnknown};}
+ return {ok:!errors.length,errors,...(journal.registry?{registryUnknown}:{})};}
 
 /* snapshots a crash left behind (restored first at the next start) */
 function pending(root){const out=[];for(const e of list(snapDir(root))){if(!e.isDirectory())continue;try{const j=JSON.parse(fs.readFileSync(journalFile(root,e.name),'utf8'));if(j&&j.schema==='megulit.cold-snapshot'&&j.state!=='failed')out.push(j);}catch{}}return out;}
