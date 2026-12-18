@@ -49,6 +49,7 @@ The Seed/<engine>/<slug>/versions/<exeSha256>.json  版本层：layer version，
 - 未签名；签名用 `tools/sign-profile.cjs`
 - slug 表 `tools/diff-maker/slugs.json`；有手写游戏差分的用它的 key
 - 重新生成：`node tools/diff-maker/seed-all.cjs`；按 status 分组的汇总表在维护者本机的输出目录，不进仓库
+- 安装包里另有 `index.json`：打包时由 `tools/seed-index.cjs` 从这些文件生成（Release.ps1 自动跑），启动只读它一个。文件列表、大小或校验规则和它对不上时照旧逐个读。它是构建产物，不进仓库，改种子不用管它
 
 ---
 

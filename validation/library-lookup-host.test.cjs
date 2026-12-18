@@ -96,7 +96,7 @@ test('文库没有游戏：译文显示、注音这类按游戏存的设置单�
 
 test('「仅文库」拦的是游戏阅读层；文库作用域的消息先分流', () => {
   const runtime = read('services/runtime.cjs');
-  const scoped = runtime.indexOf("request.scope==='library'"), gate = runtime.indexOf("if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke']");
+  const scoped = runtime.indexOf("request.scope==='library'"), gate = runtime.indexOf("if(this.libraryOnly()&&['reader_attach','reader_standby','reader_message','reader_invoke']");
   assert.ok(scoped > 0 && gate > scoped);
 });
 
