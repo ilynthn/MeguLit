@@ -97,6 +97,7 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hc-card:focus-visible .dtv-side{box-shadow:0 0 0 2px var(--hd-gold),0 24px 48px -20px rgb(0 0 0 / .8)}
 .hc-cover{width:100%;height:100%;object-fit:cover}
 .hc-card.is-fan:hover{translate:0 -16px}
+.hc-card.is-spare{visibility:hidden;pointer-events:none}
 .hd .hc-backart{transform:none;opacity:1;border-radius:inherit}
 .hc-deck{position:absolute;right:48px;bottom:24px;width:144px;aspect-ratio:3/4;pointer-events:none}
 .hc-deck .hc-backart:nth-child(1){translate:6px 8px;rotate:-3deg}.hc-deck .hc-backart:nth-child(2){translate:4px 5px;rotate:2deg}.hc-deck .hc-backart:nth-child(3){translate:2px 2px;rotate:-1deg}
@@ -129,9 +130,9 @@ html .hd.hd .hd-q-ja{--g-zh:"Noto Serif JP","Yu Mincho","Noto Serif SC",var(--g-
 .hc-by{margin-top:4px!important;font-size:12px;line-height:16px;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-by:empty{display:none}
 /* 简介后面紧跟分数、标签和按钮；能放几行由 home-cards.js 按信息栏剩下的高度算（--hc-lines），标签和按钮之间不再空一大块。
-   line-clamp 只在那一行加省略号，后面的行照样画在盒子里，所以再按行数遮掉（盒子高度不变，简介晚到也不用重算） */
-.hc-syn{flex:0 1 auto;min-height:28px;margin-top:16px!important;font-size:17px;line-height:28px;color:color-mix(in srgb,var(--hd-ink) 86%,transparent);display:-webkit-box;-webkit-line-clamp:var(--hc-lines,5);-webkit-box-orient:vertical;overflow:hidden;
- -webkit-mask-image:linear-gradient(#000 calc(var(--hc-lines,5) * 28px),transparent 0);mask-image:linear-gradient(#000 calc(var(--hc-lines,5) * 28px),transparent 0)}
+   最多 7 行；盒子按行数限高，放不下的最后一行渐隐（is-cut，home-cards.js 量过才加），不加省略号 */
+.hc-syn{flex:0 1 auto;min-height:28px;max-height:calc(var(--hc-lines,5) * 28px);margin-top:16px!important;font-size:17px;line-height:28px;color:color-mix(in srgb,var(--hd-ink) 86%,transparent);overflow:hidden}
+.hc-syn.is-cut{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
 .hc-syn:empty{display:none}
 .hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:16px!important;font-size:12px;line-height:24px;color:var(--hd-ink-2)}
 .hc-kind{padding:0 8px;border-radius:4px;background:color-mix(in srgb,var(--hd-ink) 8%,transparent);line-height:24px}

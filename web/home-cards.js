@@ -29,8 +29,9 @@ const EASE='cubic-bezier(.22,1.22,.36,1)';
 const FLIP_MS=600,CLOSE_MS=460,GROW='cubic-bezier(.5,0,.2,1)';
 const PAUSE_MS=100,DRAWER_MS=300,DRAWER='cubic-bezier(.16,1.1,.3,1)',SHUT_MS=180,SHUT='cubic-bezier(.55,0,.75,.25)';
 const CARD={w:336,h:448},GATHER_MS=460;
-/* 一手牌：内容栏 1200 宽时缩到 0.42（约 141×188），栏更宽时跟着放大（最大 0.56）；在横牌下面隔 16，两头的牌往下沉一点、转一点，留出这部分的高度 */
-const HAND_TOP=16,HAND_ROOM=24;
+/* 一手牌：内容栏 1200 宽时牌高约 152（缩到 0.34），栏更宽时按比例放大（0.3～0.5）；在横牌下面隔 16，两头的牌往下沉一点、转一点，HAND_ROOM 留出这部分的高度。
+   最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
+const HAND_TOP=16,HAND_ROOM=24,HAND_MAX=17;
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
@@ -44,7 +45,7 @@ export async function cleanFirst(w,fetchImage){
 
 export function mountHomeCards(stage,o){
  const {api,locale,esc,fetchImage}=o,w8=WORDS[locale]||WORDS.zh,book=!!o.book,key=w=>w.vndb||w.key;
- const seen=new Set(),works=o.works.filter(w=>w.cover&&(book||w.shots.length)&&!seen.has(key(w))&&seen.add(key(w))).slice(0,7);
+ const seen=new Set(),works=o.works.filter(w=>w.cover&&(book||w.shots.length)&&!seen.has(key(w))&&seen.add(key(w))).slice(0,HAND_MAX);
  if(works.length<3)return null;
  const byId=new Map(works.map(w=>[key(w),w])),cleanups=[];let stopped=false,leaving=false;
  const alive=()=>!stopped&&stage.isConnected;
@@ -69,18 +70,20 @@ export function mountHomeCards(stage,o){
  /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
     左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉，横牌矮一些（最高栏宽的 0.36，不然封面右边空一大块）。
     其余的牌是横牌下面的一手牌：整张露出来、点了翻开它，不再分两半扇在横牌两边当填充。台面高度 = 横牌 + 一手牌 */
- let wide={w:1200,h:532,mw:720,hand:.42};
+ let wide={w:1200,h:532,mw:720,hand:.34};
  function measure(){const W=table.clientWidth||1200,ww=Math.round(W),inner=ww*.6-16,
-   gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.min(gh,Math.round(ww*.36)):gh,hand=Math.max(.36,Math.min(.56,.42*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
+   gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.min(gh,Math.round(ww*.36)):gh,hand=Math.max(.3,Math.min(.5,.34*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
   wide={w:ww,h:wh,mw,hand};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=(16+wh+HAND_TOP+Math.round(CARD.h*hand)+HAND_ROOM)+'px';}
  measure();
  /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。
     不按简介自己的高度算：行数定了简介的高度，再拿它算行数会卡在第一次量到的那个数（牌还没翻开时只有一行）。
     信息栏和里面每一项变高变矮（翻开、改窗口、作者和标签晚到）都重算 */
- const px=v=>parseFloat(v)||0;
+ /* 简介最多 7 行（大屏上信息栏很高，铺满会是一大段，2026-12-18）；放不下的最后一行渐隐收尾（is-cut） */
+ const px=v=>parseFloat(v)||0,SYN_MAX=7;
  function fitText(text){const syn=text.querySelector('.hc-syn');if(!syn)return;const cs=getComputedStyle(text);let room=text.clientHeight-px(cs.paddingTop)-px(cs.paddingBottom)-px(getComputedStyle(syn).marginTop);
   for(const c of text.children){if(c===syn)continue;const s=getComputedStyle(c);if(s.display!=='none')room-=c.offsetHeight+px(s.marginTop)+px(s.marginBottom);}
-  const n=String(Math.max(1,Math.floor((room+2)/28)));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);}
+  const n=String(Math.max(1,Math.min(SYN_MAX,Math.floor((room+2)/28))));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);
+  syn.classList.toggle('is-cut',syn.scrollHeight>syn.clientHeight+2);}
  const lines=new ResizeObserver(list=>{const done=new Set();for(const e of list){const t=e.target.closest('.hc-text');if(t&&!done.has(t)){done.add(t);fitText(t);}}});
  const watch=(box,on)=>{const t=box.querySelector('.hc-text');if(!t)return;for(const n of [t,...t.children])on?lines.observe(n):lines.unobserve(n);};
  cleanups.push(()=>lines.disconnect());
@@ -110,10 +113,14 @@ export function mountHomeCards(stage,o){
   fetchImage(url).then(src=>{if(!src||!alive()||bgUrl!==url)return;const imgs=box.querySelectorAll('img'),next=imgs[bgTurn=1-bgTurn];
    next.src=src;next.decode().catch(()=>{}).then(()=>{if(bgUrl!==url)return;imgs.forEach(i=>i.classList.toggle('on',i===next));});});}
 
- /* 位置（台面像素，牌中心）：横牌在上面占满内容栏；其余的牌在它下面排成一手，居中、相邻的稍微压一点，窄了就压得更紧。没翻开时整手都在这一排 */
+ /* 位置（台面像素，牌中心）：横牌在上面占满内容栏；其余的牌在它下面排成一手，铺满这条栏：两头的牌外沿（算上转的角度）贴栏的左右边，中间的等距排开、相邻的压一点（2026-12-18 店主：挤在中间、两边空着）。
+    栏宽放得下几张就摆几张（相邻至少 0.85 张宽），放不下的收在牌堆那儿不露出来。没翻开时整手都在这一排 */
  function poses(openIdx){const W=table.clientWidth,s=wide.hand,cw=CARD.w*s,ch=CARD.h*s,top=16+wide.h+HAND_TOP,out=[];
-  const hand=list=>{const n=list.length,step=Math.min(cw*.86,(W-cw-32)/Math.max(1,n-1));list.forEach((i,j)=>{const off=j-(n-1)/2;
-   out[i]={x:W/2+off*step,y:top+ch/2+off*off*2,r:off*2.5,s,z:10+j,size:CARD};});};
+  const deg=Math.PI/180,ext=r=>(cw*Math.cos(r*deg)+ch*Math.sin(Math.abs(r)*deg))/2;
+  const hand=list=>{const cap=Math.max(1,Math.floor((W-cw)/(cw*.85))+1),shown=list.slice(0,cap),n=shown.length,half=Math.max(1,(n-1)/2),tilt=j=>(j-(n-1)/2)*3/half;
+   const x0=ext(tilt(0)),x1=W-ext(tilt(n-1));
+   shown.forEach((i,j)=>{const off=j-(n-1)/2;out[i]={x:n>1?x0+(x1-x0)*j/(n-1):W/2,y:top+ch/2+off*off*12/(half*half),r:tilt(j),s,z:10+j,size:CARD};});
+   list.slice(cap).forEach(i=>{out[i]={x:W-cw,y:top+ch/2,r:0,s,z:1,size:CARD,spare:true};});};
   if(openIdx<0){hand(cards.map((_,i)=>i));return out;}
   hand(cards.map((_,i)=>i).filter(i=>i!==openIdx));
   out[openIdx]={x:W/2,y:16+wide.h/2,r:0,s:1,z:100,size:wide};return out;}
@@ -123,7 +130,7 @@ export function mountHomeCards(stage,o){
  /* 从现在画着的位置和大小动到新的（中途打断也接得上）；尺寸和位置一起插值，牌心走直线 */
  function move(c,p,ms=520,easing=EASE,id=''){const cs=getComputedStyle(c),from={transform:cs.transform,width:cs.width,height:cs.height};
   c.getAnimations().forEach(a=>a.cancel());const to={transform:tf(p),width:p.size.w+'px',height:p.size.h+'px'};
-  Object.assign(c.style,to);c.style.zIndex=String(p.z);c.classList.toggle('is-fan',p.s<1);
+  Object.assign(c.style,to);c.style.zIndex=String(p.z);c.classList.toggle('is-fan',p.s<1);c.classList.toggle('is-spare',!!p.spare);
   if(ms&&!calm()&&from.transform!=='none')c.animate([from,to],{duration:ms,easing,id});}
  const place=(list,ms)=>cards.forEach((c,i)=>move(c,list[i],ms));
  const wait=ms=>new Promise(r=>setTimeout(r,ms));

@@ -144,16 +144,18 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
  assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
  assert.equal(rhythm.acts,0,'主角牌的按钮紧跟在分数和标签后面，中间不空一大块');
+ assert.ok(rhythm.lines<=7,'简介最多 7 行，多的渐隐收尾，不铺成一大段：'+rhythm.lines);
  assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
  assert.ok(rhythm.gap<=80,'主角牌和下面那手牌到第一个区块不空一大条：'+rhythm.gap);
  /* 一条内容栏：分区切换贴栏左边、搜索贴栏右边，主角牌占满这条栏，新作与热门的面板也是这条栏，左右边线对齐；其余的牌是主角牌下面的一手牌，整张在栏里、不压在主角牌上；
     区块标题贴着自己的面板、离上一块远（2026-12-18 店主：牌只占中间一小块、两边空着，和下面的列表错开；上面那行和标题悬空） */
  const band=await evaluate(`(()=>{const q=s=>document.querySelector(s),box=n=>n.getBoundingClientRect(),row=box(q('[data-hd-search]').closest('.hd-search').parentNode),card=box(q('.hc-card.is-info')),head=box(q('.hd-lists .hd-head')),panel=box(q('.hd-lists .hd-items'));
-  const parts=box(q('.hd-parts')),search=box(q('.hd-search')),hand=[...document.querySelectorAll('.hc-card:not(.is-info)')].map(box);
+  const parts=box(q('.hd-parts')),search=box(q('.hd-search')),hand=[...document.querySelectorAll('.hc-card:not(.is-info)')].map(box),shown=[...document.querySelectorAll('.hc-card:not(.is-info):not(.is-spare)')].map(box);
   return {row:[Math.round(parts.left-card.left),Math.round(search.right-card.right)],panel:[Math.round(panel.left-card.left),Math.round(panel.right-card.right)],
-   hand:hand.length,inside:hand.every(r=>r.left>=card.left-2&&r.right<=card.right+2&&r.top>=card.bottom),below:Math.round(card.top-row.bottom),above:Math.round(head.top-card.bottom),under:Math.round(panel.top-head.bottom)};})()`);
+   hand:shown.length,ends:[Math.round(Math.min(...shown.map(r=>r.left))-card.left),Math.round(Math.max(...shown.map(r=>r.right))-card.right)],inside:hand.every(r=>r.left>=card.left-2&&r.right<=card.right+2&&r.top>=card.bottom),below:Math.round(card.top-row.bottom),above:Math.round(head.top-card.bottom),under:Math.round(panel.top-head.bottom)};})()`);
  assert.ok([...band.row,...band.panel].every(d=>Math.abs(d)<=2),'分区切换、搜索、主角牌、列表面板左右边线对齐：'+JSON.stringify(band));
  assert.ok(band.hand>0&&band.inside,'其余的牌整张排在主角牌下面、在内容栏里：'+JSON.stringify(band));
+ assert.ok(band.ends.every(d=>Math.abs(d)<=2),'这手牌铺满内容栏，两头的牌贴栏的左右边（2026-12-18 店主：挤在中间、两边空着）：'+JSON.stringify(band));
  assert.ok(band.below<=32,'分区切换挨着主角牌，不隔一大段：'+JSON.stringify(band));
  assert.ok(band.under<=12&&band.under*3<=band.above,'区块标题贴着下面的面板、离上面远：'+JSON.stringify(band));
 
@@ -269,7 +271,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(novel.parts,['false','true','false']);
  assert.equal(novel.placeholder,'搜小说');
  assert.equal(novel.saved,'novel','记住停在哪个分区');
- assert.deepEqual(novel.cards,['小説 1','小説 2','小説 3','小説 4','小説 5','小説 6','小説 7'],'小说分区发小说的牌');
+ assert.deepEqual(novel.cards,['小説 1','小説 2','小説 3','小説 4','小説 5','小説 6','小説 7','小説 8'],'小说分区发小说的牌（一手牌按栏宽摆，最多十七张，这里八部都发）');
  assert.deepEqual([novel.sub,novel.by,novel.syn],['轻小说 1','作者 1 · 2011','一人の少女の物語 1。'],'抽屉里中文名、作者和年份、简介');
  assert.deepEqual(novel.tags,['校园','恋爱'],'标签去掉「轻小说」和出版社');
  assert.deepEqual(novel.buttons,['在线读','加入库']);

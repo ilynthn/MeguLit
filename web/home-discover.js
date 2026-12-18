@@ -292,8 +292,8 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
     q('.hd-lists').hidden=false;paint();
     /* 哪些已经作为待读书在库里 */
     const owned=await api('novel_wish_find',{provider:'bangumi',ids:list.map(w=>w.sid)}).catch(()=>({}));for(const w of list)if(owned?.[w.sid])w.bookId=owned[w.sid];
-    /* 先问前七部（发牌用），最多等 homeTiming.dealWait（两秒半）；其余的问完再排类型 */
-    const first=list.slice(0,7);await Promise.race([Promise.all(first.map(detail)),new Promise(r=>setTimeout(r,homeTiming.dealWait))]);
+    /* 先问前十七部（发牌用，首屏一手牌按栏宽最多摆这么多），最多等 homeTiming.dealWait（两秒半）；其余的问完再排类型 */
+    const first=list.slice(0,17);await Promise.race([Promise.all(first.map(detail)),new Promise(r=>setTimeout(r,homeTiming.dealWait))]);
     Promise.all(list.slice(0,30).map(detail)).then(()=>{if(alive()){genres();paint();}});
     /* 发的就是这些条目本身：两秒半后才到的作者、简介也接得回牌上（Codex #2531 P2） */
     return first;}),
