@@ -21,6 +21,8 @@ using System.Web.Script.Serialization;
 //  --vertical [model]      a game with vertical text in a box on the right, readings beside its columns and a row of buttons:
 //                          the box and the columns are found, not the buttons (#2573 review: columns were dropped); with a model,
 //                          also from what the model finds on the picture
+//  --prewarm <dir> [model] cover mode turned on to find the box: the model loaded then, before the first line, not with the game's
+//                          box, let go on cover off; with a model, the time of the first line's read and of the reads after it
 // Prints one JSON line per check; exit 0 when the check holds.
 static class TextDetectReplay {
  const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public;
@@ -95,6 +97,36 @@ static class TextDetectReplay {
   Func<object,bool> located=o=>o!=null&&Read(o)["located"]!=null;
   ok=located(first)&&same==null&&located(again);
   Console.WriteLine("RELOCATE "+Json.Serialize(new{ok,first=located(first),same=same!=null,again=located(again)}));
+  return ok?0:1;
+ }
+ // Cover mode turned on for a game that has to find its box, with the game at 1280x720: the model is loaded before the first line
+ // (TextDetect.Device says what the load found; "" = not tried), not on cover mode with the game's box, and let go when cover is
+ // turned off. With a model: the first line's read against the reads after it.
+ static void Warmed(GameTextMask mask){var t=typeof(GameTextMask).GetField("CoverWarming",Flags);var thread=t==null?null:(System.Threading.Thread)t.GetValue(mask);if(thread!=null)thread.Join();}
+ static GameTextMask Sized(){var mask=new GameTextMask(o=>{});
+  typeof(GameTextMask).GetField("LastWidth",Flags).SetValue(mask,1280);typeof(GameTextMask).GetField("LastHeight",Flags).SetValue(mask,720);return mask;}
+ static int Prewarm(string dir,string model){
+  var report=new Dictionary<string,object>();
+  TextDetect.Open(Path.Combine(dir,"none.onnx"),false);
+  var mask=Sized();
+  mask.Cover(true,80,500,1120,200,false,false);Warmed(mask);report["boxGiven"]=TextDetect.Device;
+  mask.Cover(false,0,0,0,0,false,false);
+  mask.Cover(true,80,500,1120,200,false,true);Warmed(mask);report["locate"]=TextDetect.Device;
+  mask.Cover(false,0,0,0,0,false,false);Warmed(mask);report["off"]=TextDetect.Device;
+  bool ok=(string)report["boxGiven"]==""&&(string)report["locate"]=="missing"&&(string)report["off"]=="";
+  if(model!=null){
+   TextDetect.Open(model,false);var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);
+   var timed=Sized();var clock=Stopwatch.StartNew();
+   timed.Cover(true,80,500,1120,200,false,true);Warmed(timed);double warm=clock.Elapsed.TotalMilliseconds;
+   using(var frame=Scene()){
+    var first=Read(Find(find,timed,frame,26,"a"));
+    var after=new List<double>();for(int i=0;i<3;i++){var c=Stopwatch.StartNew();TextDetect.Lines(frame);after.Add(c.Elapsed.TotalMilliseconds);}
+    after.Sort();
+    report["model"]=new Dictionary<string,object>{{"device",TextDetect.Device},{"warmMs",Math.Round(warm)},{"firstMs",first["ms"]},{"afterMs",Math.Round(after[1])}};
+   }
+   timed.Cover(false,0,0,0,0,false,false);
+  }
+  Console.WriteLine("PREWARM "+Json.Serialize(report));
   return ok?0:1;
  }
  // a game with vertical text: a dark box on the right of the picture, two columns read from the right, readings beside the first
@@ -255,6 +287,7 @@ static class TextDetectReplay {
   if(args.Length==3&&args[0]=="--samples")return Samples(args[1],args[2]);
   if(args.Length==1&&args[0]=="--relocate")return Relocate();
   if(args.Length>=1&&args[0]=="--vertical")return Vertical(args.Length>1?args[1]:null);
-  Console.Error.WriteLine("usage: --fallback <dir> | --samples <model> <dir> | --relocate | --vertical [model]");return 2;
+  if(args.Length>=2&&args[0]=="--prewarm")return Prewarm(args[1],args.Length>2?args[2]:null);
+  Console.Error.WriteLine("usage: --fallback <dir> | --samples <model> <dir> | --relocate | --vertical [model] | --prewarm <dir> [model]");return 2;
  }
 }

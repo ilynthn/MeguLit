@@ -20,6 +20,24 @@ public static class TextDetect{
     static bool CpuOnly;
     static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Tried=false;Device="";}
     public static bool Available{get{lock(Gate)return Load();}}
+    // Cover mode that has to find its box (2026-12-18): the model loaded, its session made and run once at the size a picture of
+    // the game is read at, when the user turns it on, so the first line does not wait for it (RTX 4080: 2447 ms for the first line,
+    // load and session included, about 90 ms each after). The run is what DirectML pays once per input size (993 ms there).
+    // wanted is asked under the lock: cover turned off before this ran, nothing is loaded.
+    public static void Warm(int width,int height,Func<bool> wanted){
+        lock(Gate){
+            if(!wanted()||!Load()||width<32||height<32)return;
+            var clock=Stopwatch.StartNew();int w,h;Shape(width,height,out w,out h);
+            try{Run(Session,new float[3*w*h],w,h);Log(Device+" warm "+width+"x"+height+" in "+w+"x"+h+" ms="+clock.Elapsed.TotalMilliseconds.ToString("0.0"));}
+            catch(Exception error){Log(Device+" warm failed: "+error.Message);}
+        }
+    }
+    // Cover off (or a box given again): the session and the model let go, the GPU memory they hold with them.
+    public static void Release(){lock(Gate)Close();}
+    static void Shape(int width,int height,out int w,out int h){
+        double scale=Math.Min(1.0,(double)Side/Math.Max(width,height));
+        w=Math.Max(32,(int)Math.Round(width*scale/32)*32);h=Math.Max(32,(int)Math.Round(height*scale/32)*32);
+    }
     static bool Load(){
         if(Tried)return Session!=null;Tried=true;
         if(!File.Exists(ModelPath)){Device="missing";return false;}
@@ -52,8 +70,7 @@ public static class TextDetect{
         lock(Gate){
             if(!Load())return null;
             var clock=Stopwatch.StartNew();
-            double scale=Math.Min(1.0,(double)Side/Math.Max(image.Width,image.Height));
-            int width=Math.Max(32,(int)Math.Round(image.Width*scale/32)*32),height=Math.Max(32,(int)Math.Round(image.Height*scale/32)*32);
+            int width,height;Shape(image.Width,image.Height,out width,out height);
             float[] map;
             try{map=Run(Session,Input(image,width,height),width,height);}
             catch(Exception error){Log(Device+" run failed: "+error.Message);return null;}
