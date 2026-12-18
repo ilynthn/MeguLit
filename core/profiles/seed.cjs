@@ -68,19 +68,26 @@ function check(d0,{engine,slug,file}={}){const e=[];const bad=m=>e.push(m);
  return {ok:!e.length,errors:e,warnings,ignored:K.ignored,doc:d};}
 
 let cache=null;
-function load(dir=SEED_DIR){const games=[],versions=new Map(),errors=[];
- const read=f=>{try{return JSON.parse(fs.readFileSync(f,'utf8').replace(/^﻿/,''));}catch(x){errors.push(path.relative(dir,f)+': '+x.message);return null;}};
+/* the folders load() reads, in its order: [{engine, slug, files: the versions/*.json names}]; null when the folder cannot be listed */
+function plan(dir){
  // Publication history has its own signed-chain validator and never supplies profile settings.
- let engines=[];try{engines=fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory()&&d.name!=='history').map(d=>d.name);}catch{return {games,versions,errors,dir};}
+ let engines;try{engines=fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory()&&d.name!=='history').map(d=>d.name);}catch{return null;}
+ const out=[];
  for(const engine of engines){let slugs=[];try{slugs=fs.readdirSync(path.join(dir,engine),{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name);}catch{}
-  for(const slug of slugs){const base=path.join(dir,engine,slug);
-   let files=[];try{files=fs.readdirSync(path.join(base,'versions')).filter(f=>f.endsWith('.json'));}catch{}
+  for(const slug of slugs){let files=[];try{files=fs.readdirSync(path.join(dir,engine,slug,'versions')).filter(f=>f.endsWith('.json'));}catch{}out.push({engine,slug,files});}}
+ return out;}
+/* the seed files of a plan as load() opens them, relative and with '/' */
+const planned=p=>p.flatMap(({engine,slug,files})=>[...files.map(f=>engine+'/'+slug+'/versions/'+f),engine+'/'+slug+'/game.json']);
+function load(dir=SEED_DIR){const p=plan(dir);if(!p)return {games:[],versions:new Map(),errors:[],dir};return fromIndex(dir,p)||parse(dir,p);}
+function parse(dir,p){const games=[],versions=new Map(),errors=[];
+ const read=f=>{try{return JSON.parse(fs.readFileSync(f,'utf8').replace(/^﻿/,''));}catch(x){errors.push(path.relative(dir,f)+': '+x.message);return null;}};
+ for(const {engine,slug,files} of p){const base=path.join(dir,engine,slug);
    for(const f of files){const v0=read(path.join(base,'versions',f));if(!v0)continue;const r=check(v0,{engine,file:f});if(!r.ok){errors.push(engine+'/'+slug+'/versions/'+f+': '+r.errors.join('; '));continue;}const v=r.doc;versions.set(v.key,{...v,slug});}
    const g0=read(path.join(base,'game.json'));if(!g0)continue;const r=check(g0,{engine,slug});if(!r.ok){errors.push(engine+'/'+slug+'/game.json: '+r.errors.join('; '));continue;}const g=r.doc;
    /* builds: its own version files and the shared ones it lists; their exe names also name the game (a generic name only weakly) */
    const builds=[...new Set([...(g.builds||[]),...files.map(f=>f.slice(0,-5))])];
    games.push({key:slug,engine:g.engine,seed:true,...(plain(g.ext)?{ext:g.ext}:{}),status:g.status,seedRev:Number.isInteger(g.rev)?g.rev:null,sourceLangs:g.sourceLangs||['ja'],mode:g.mode,gameId:g.key,prints:g.prints||{},settings:g.settings||{},
-    match:{exeSha256:builds,exe:[...new Set([...builds.map(b=>versions.get(b)?.exe).filter(Boolean),...(g.match?.exe||[])])],titles:g.match?.titles||[],notTitles:g.match?.notTitles||[],steamAppId:g.prints?.steam||undefined,prints:g.prints||{}}});}}
+    match:{exeSha256:builds,exe:[...new Set([...builds.map(b=>versions.get(b)?.exe).filter(Boolean),...(g.match?.exe||[])])],titles:g.match?.titles||[],notTitles:g.match?.notTitles||[],steamAppId:g.prints?.steam||undefined,prints:g.prints||{}}});}
  /* a version file filed under one game may serve others (builds): its game is the one that lists it */
  for(const g of games)for(const b of g.match.exeSha256){const v=versions.get(b);if(v&&!v.game)v.game=g.key;}
  /* 2026-11-27 MeguLit-Adapter: game.json ext.versionPrints {<exe sha>: {head, pe, data, pack}} records what else names that build, so
@@ -91,6 +98,34 @@ function load(dir=SEED_DIR){const games=[],versions=new Map(),errors=[];
   for(const [sha,pr] of Object.entries(vp)){if(!HEX.test(sha)||!versions.has(sha)||!g.match.exeSha256.includes(sha)||!plain(pr))continue;
    for(const kind of PRINT_KINDS){const v=String(pr[kind]||'').toLowerCase();if(!v||!PRINT_RULES[kind].test(v))continue;const k=g.key+'|'+kind+'|'+v;if(!byPrint.has(k))byPrint.set(k,sha);}}}
  return {games,versions,errors,dir,byPrint};}
+/* 2026-12-18 (owner: The Seed 预建索引，省掉启动时逐个读取和校验) a packaged build carries The Seed/index.json, made when the package is
+   built (tools/seed-index.cjs, run by Release.ps1; never written on the user's machine): parse()'s result for exactly these files under
+   exactly these rules. load() takes it only when the folder lists the same seed files in the same order, each the same size, and the
+   rule sources below hash the same. Otherwise (no index, unreadable, another format, a seed added, gone or resized, other rules) it
+   reads the files as before. An edit that keeps a file's size is not seen: on a user's machine only the installer and hot updates
+   write The Seed, and both carry the index made from the files they write. */
+const INDEX='index.json',INDEX_FORMAT=1;
+/* the code parse() runs; validation/seed-index.test.cjs keeps the list complete */
+const RULES=['profiles/seed.cjs','game-diff.cjs','game-print.cjs','game-print-schema.cjs','seed-evidence.cjs','profiles/domains.cjs','profiles/defaults.cjs'];
+function rulesStamp(){const h=require('node:crypto').createHash('sha256');for(const f of RULES)h.update(f+'\0').update(fs.readFileSync(path.join(__dirname,'..',f))).update('\0');return h.digest('hex');}
+/* JSON keeps neither a key whose value is undefined nor an object reached twice: the index lists both, so the result read back is the same */
+function shape(value){const seen=new Map(),holes=[],aliases=[];
+ const walk=(v,at)=>{if(!v||typeof v!=='object')return;if(seen.has(v)){aliases.push([at,seen.get(v)]);return;}seen.set(v,at);
+  for(const [k,x] of Object.entries(v)){const p=[...at,k];if(x===undefined)holes.push(p);else walk(x,p);}};
+ walk(value,[]);return {holes,aliases};}
+/* the index of a seed folder (tools/seed-index.cjs); a folder with a seed that fails check() gets none */
+function indexOf(dir=SEED_DIR){const p=plan(dir);if(!p)throw Error('SEED_DIR_UNREADABLE');const s=parse(dir,p);if(s.errors.length)throw Error('SEED_ERRORS '+s.errors.join(' | '));
+ const data={games:s.games,versions:[...s.versions],byPrint:[...s.byPrint]};
+ return {format:INDEX_FORMAT,rules:rulesStamp(),files:planned(p).map(rel=>[rel,fs.statSync(path.join(dir,rel)).size]),...data,...shape(data)};}
+function fromIndex(dir,p){let x;try{x=JSON.parse(fs.readFileSync(path.join(dir,INDEX),'utf8'));}catch{return null;}
+ if(!plain(x)||x.format!==INDEX_FORMAT||![x.files,x.games,x.versions,x.byPrint,x.holes,x.aliases].every(Array.isArray))return null;
+ const rels=planned(p);if(rels.length!==x.files.length)return null;
+ for(let i=0;i<rels.length;i++){const e=x.files[i];if(!Array.isArray(e)||e[0]!==rels[i])return null;let st;try{st=fs.statSync(path.join(dir,rels[i]));}catch{return null;}if(!st.isFile()||st.size!==e[1])return null;}
+ try{if(x.rules!==rulesStamp())return null;
+  const data={games:x.games,versions:x.versions,byPrint:x.byPrint},at=keys=>keys.reduce((o,k)=>o[k],data);
+  for(const h of x.holes)at(h.slice(0,-1))[h.at(-1)]=undefined;
+  for(const [to,from] of x.aliases)at(to.slice(0,-1))[to.at(-1)]=at(from);
+  return {games:data.games,versions:new Map(data.versions),errors:[],dir,byPrint:new Map(data.byPrint)};}catch{return null;}}
 /* the version layer of this copy: the exe hash first, then (only for a game whose profile asks for it) the recorded prints, most
    exact first. -> {doc, match:'exe'|'head'|'pe'|'data'|'pack'} | null. prints: {head, pe, data, pack} of the running copy */
 const PRINT_KINDS=['head','pe','data','pack'],PRINT_RULES={head:HEX,pe:/^\d{1,5}\.\d{1,5}\.\d{1,5}\.\d{1,5}@[0-9a-f]{8}$/,data:HEX,pack:HEX};
@@ -101,4 +136,4 @@ function versionFor({exeSha256='',gameKey='',prints={},fallback=false}={},s=seed
 /* MEGULIT_SEED_DIR: another The Seed folder (tests of the matching rules run against their own seeds, never the repository's) */
 function seeds(){return cache||(cache=load(process.env.MEGULIT_SEED_DIR||SEED_DIR));}
 function reload(){cache=null;}
-module.exports={SEED_DIR,SEED_FORMAT,STATUS,check,known,load,seeds,reload,versionFor,PRINT_KINDS,versionOf:key=>seeds().versions.get(String(key||''))||null};
+module.exports={SEED_DIR,SEED_FORMAT,STATUS,INDEX,RULES,check,known,load,indexOf,seeds,reload,versionFor,PRINT_KINDS,versionOf:key=>seeds().versions.get(String(key||''))||null};

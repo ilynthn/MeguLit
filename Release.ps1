@@ -378,6 +378,11 @@ function ShellHash{
  Sha256Text $sb.ToString()
 }
 $Shell=ShellHash;$shellFile=Join-Path $work 'build-shell.txt';[IO.File]::WriteAllText($shellFile,$Shell,(Utf8NoBom))
+<# 2026-12-18 The Seed/index.json (core/profiles/seed.cjs, tools/seed-index.cjs): made here from the seeds and the rules being packed,
+   so a start reads one file instead of every seed. A build output: git ignores it, it leaves the checkout once packed. #>
+$seedIndex=Join-Path $Root 'The Seed/index.json'
+$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/seed-index.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'The Seed index could not be built (tools/seed-index.cjs)'}
+[void]$names.Add('The Seed/index.json')
 $zipPath=Join-Path $work $Asset
 $out=[IO.Compression.ZipFile]::Open($zipPath,'Create')
 try{
@@ -397,7 +402,7 @@ try{
  }
  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,(Join-Path $Root $noticeFeed),"MeguLit/$noticeEntry",[IO.Compression.CompressionLevel]::Optimal)
  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$shellFile,'MeguLit/build-shell.txt',[IO.Compression.CompressionLevel]::Optimal)
-}finally{$out.Dispose();$old.Dispose()}
+}finally{$out.Dispose();$old.Dispose();Remove-Item -LiteralPath $seedIndex -Force -ErrorAction SilentlyContinue}
 $check=[IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
  foreach ($required in 'Install MeguLit.cmd','setup/setup-vc-runtime.ps1','setup/setup-runtime.ps1','setup/vc-runtime.json','setup/vc_redist.x64.exe','native/text-detect/ch_PP-OCRv4_det_infer.onnx') {
