@@ -76,20 +76,21 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
 function edgePath(){for(const p of [process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'])if(p&&fs.existsSync(p))return p;throw Error('EDGE_NOT_FOUND');}
 const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
-function launchEdge(profile){
+function launchEdge(profile,flags=[]){
  checkLayoutProfile(profile);
  return launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
   '--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--disable-component-update','--disable-sync','--disable-default-apps','--mute-audio',
   /* the GitHub Windows runner has animation effects off (Edge: prefers-reduced-motion: reduce); every test sees the same motion as a
      developer desk, and one that wants reduce sets it with Emulation.setEmulatedMedia */
-  '--force-prefers-no-reduced-motion','about:blank'],profile);
+  '--force-prefers-no-reduced-motion',...flags,'about:blank'],profile);
 }
-async function startEdge(profile){
+/* flags: extra command-line switches for this browser (library-switch-motion.test.cjs runs one without GPU compositing) */
+async function startEdge(profile,{flags=[]}={}){
  /* 2026-11-19 (CI of v1.4.17, and 11-17): DevToolsActivePort read while Edge was still writing it threw EBUSY; the caller had no
     handle yet, so nothing stopped Edge and the test file never exited (the job sat until its 30-minute limit). The file is read
     until it holds a port, and any failure before the handle is returned ends Edge. */
  for(let attempt=1;;attempt++){
-  const child=launchEdge(profile);
+  const child=launchEdge(profile,flags);
   try{return await connect(child,profile);}catch(e){
    await stopLayoutProcess(child);
    /* Edge also chooses a dynamic port for DevTools. Node fetch rejects a restricted one

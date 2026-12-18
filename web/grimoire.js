@@ -50,12 +50,12 @@ function coverPalette(src){
  if(paletteCache.size>PALETTE_LIMIT)paletteCache.delete(paletteCache.keys().next().value);
  return job;
 }
-const glow={blobs:[],active:false,inView:true,layer:null,cover:null,paintedCover:null,motions:new Map()};
+const glow={blobs:[],active:false,inView:true,held:false,layer:null,cover:null,paintedCover:null,motions:new Map()};
 const speed=()=>Math.max(.25,Number(getComputedStyle(document.documentElement).getPropertyValue('--glow-speed'))||1);
 const glowOff=()=>document.documentElement.dataset.glow==='off';
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const glowRunning=()=>glow.active&&glow.paintedCover!==null&&glow.inView&&uiActive()&&!reduceMotion.matches;
+const glowRunning=()=>glow.active&&glow.paintedCover!==null&&glow.inView&&!glow.held&&uiActive()&&!reduceMotion.matches;
 function pulse(el){
  if(!glowRunning()||glow.motions.has(el))return;
  const to=`translate(-50%,${rnd(-6,22).toFixed(1)}%) scale(${rnd(.75,1.25).toFixed(2)},${rnd(.8,1.5).toFixed(2)})`,op=rnd(.35,1).toFixed(2);
@@ -67,8 +67,10 @@ function syncGlow(){
  const show=glow.active&&glow.paintedCover!==null;
  glow.layer?.classList.toggle('ready',show);
  const run=glowRunning();
+ /* a motion paused in the frame it reached its end never ran its onfinish; play() would rewind it to its first pose (a jump),
+    so it is finished instead and the next pulse starts where it ended */
  for(const motion of glow.motions.values()){
-  if(run)motion.play();else motion.pause();
+  if(!run)motion.pause();else if(motion.currentTime>=motion.effect.getComputedTiming().endTime)motion.finish();else motion.play();
  }
  if(run)glow.blobs.forEach(pulse);
 }
@@ -120,6 +122,12 @@ export function paintGlow(cover,where='.grimoire-glow'){
  });
 }
 export function stopGlow(){glow.active=false;syncGlow();}
+/* 2026-12-18 (main CI, the library's view switch: "covers move while the wall arrives on a slow machine (8 samples, 1 with the new
+   view moving, over 0 ms)"): the six embers are 48 px blurs that never stop moving, so without GPU compositing (the Windows
+   runners, a PC or VM with hardware acceleration off) every frame re-rasterised them, about 250 ms a frame at 1920x1080 with
+   nothing else on screen changing (20 ms with them still), and a view's arrival reached the screen in one or two frames.
+   While a view arrives they hold still where they are and carry on from there afterwards. */
+export function holdGlow(on){if(glow.held===on)return;glow.held=on;syncGlow();}
 onUiState(syncGlow);
 reduceMotion.addEventListener('change',syncGlow);
 

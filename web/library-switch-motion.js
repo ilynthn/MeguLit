@@ -3,7 +3,7 @@
 // positioning transforms are left alone.
 import {warmGsap} from './gsap-loader.js';
 import {syncMainKids} from './main-kids.js';
-import {holdField} from './grimoire.js';
+import {holdField,holdGlow} from './grimoire.js';
 const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 const host=()=>document.querySelector('#library-results');
@@ -61,6 +61,7 @@ export async function switchLibrary(view,render,from=''){
  try{
   const root=host();
   if(!root||reduce()){render();if(toWall)remeasure();return;}
+  holdGlow(true);
   /* reads (old plane) */
   const cap0=capsule()?.getBoundingClientRect(),b0=root.getBoundingClientRect();
   const [ox,oy]=cap0?[cap0.left+cap0.width/2,cap0.top+cap0.height/2]:centre(root);
@@ -103,7 +104,7 @@ export async function switchLibrary(view,render,from=''){
   if(toWall)setTimeout(remeasure,760);
   await Promise.race([Promise.all(runs),new Promise(r=>setTimeout(r,arrive+80))]);
   if(next)next.style.transformOrigin='';
- }finally{if(held)holdField(false);busy=false;window.__megulitOrbitWarm=false;promote();const h=host();h?.classList.remove('lib-entering');h?.getAnimations().forEach(a=>{if(a.playState!=='running')a.cancel();});}
+ }finally{if(held)holdField(false);holdGlow(false);busy=false;window.__megulitOrbitWarm=false;promote();const h=host();h?.classList.remove('lib-entering');h?.getAnimations().forEach(a=>{if(a.playState!=='running')a.cancel();});}
 }
 
 
