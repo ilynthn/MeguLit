@@ -259,7 +259,7 @@ html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; m
 .dh-bar .dh-primary { gap: 12px; padding: 0 32px; font: 700 17px/24px var(--nav-sans, sans-serif); }
 .dh-bar .dh-primary-group.has-menu .dh-primary { padding-right: 12px; }
 .dh-bar .dh-mark { width: 14px; height: 14px; }
-.dh-bar .dh-caret { width: 36px; height: 36px; margin-right: 6px; }
+.dh-bar .dh-caret { width: 36px; height: 36px; margin-right: 8px; }
 .dh-caret:hover, .dh-menu[open] > .dh-caret { background: color-mix(in srgb, #000 36%, transparent); }
 .dh-secondary {
   display: inline-flex;
