@@ -68,12 +68,16 @@ function pc(){const base=tmp();const env={APPDATA:path.join(base,'AppData','Roam
  fs.writeFileSync(path.join(game,'savedata','data0.kdt'),'save zero');fs.writeFileSync(path.join(game,'savedata','datasu.ksd'),'system');fs.writeFileSync(path.join(game,'config.ini'),'volume=3');
  fs.mkdirSync(path.join(env.APPDATA,'YuzuSoft','SenrenBanka'),{recursive:true});fs.writeFileSync(path.join(env.APPDATA,'YuzuSoft','SenrenBanka','global.sav'),'roaming');
  return {base,env,exe:path.join(game,'SenrenBanka.exe'),game,root:path.join(base,'MeguLit')};}
-/* an in-memory HKCU for the registry half of the save guard (core/cold-test/registry.cjs): tests never touch the real registry */
-function fakeRegistry(init){const keys=new Map(Object.entries(init));const under=(k,root)=>k.toLowerCase()===root.toLowerCase()||k.toLowerCase().startsWith(root.toLowerCase()+'\\');
+/* an in-memory HKCU for the registry half of the save guard (core/cold-test/registry.cjs): tests never touch the real registry.
+   set() is a write by anyone (the game or another program) and stamps the key's LastWriteTime */
+function fakeRegistry(init){const keys=new Map(),at=new Map();const under=(k,root)=>k.toLowerCase()===root.toLowerCase()||k.toLowerCase().startsWith(root.toLowerCase()+'\\');
+ for(const [k,v] of Object.entries(init)){keys.set(k,v);at.set(k,0);}
  return {keys,broken:false,
-  export(root){return 'Windows Registry Editor Version 5.00\r\n\r\n'+[...keys.keys()].filter(k=>under(k,root)).sort().map(k=>'['+k+']\r\n'+keys.get(k)+'\r\n\r\n').join('');},
-  remove(key){for(const k of [...keys.keys()])if(under(k,key))keys.delete(k);},
-  import(text){if(this.broken)return;for(const part of text.split(/\r?\n(?=\[HKEY_)/)){const m=/^\[([^\]\r\n]+)\]\r?\n?([\s\S]*)$/.exec(part);if(m)keys.set(m[1],m[2].replace(/\s+$/,''));}}};}
+  set(k,v){keys.set(k,v);at.set(k,Date.now());},
+  export(root){const ks=[...keys.keys()].filter(k=>under(k,root)).sort();return ks.length?'Windows Registry Editor Version 5.00\r\n\r\n'+ks.map(k=>'['+k+']\r\n'+keys.get(k)+'\r\n\r\n').join(''):'';},
+  remove(key){for(const k of [...keys.keys()])if(under(k,key)){keys.delete(k);at.delete(k);}},
+  import(text){if(this.broken)return;for(const part of text.split(/\r?\n(?=\[HKEY_)/)){const m=/^\[([^\]\r\n]+)\]\r?\n?([\s\S]*)$/.exec(part);if(m){keys.set(m[1],m[2].replace(/\s+$/,''));at.set(m[1],Date.now());}}},
+  writtenSince(root,ms){return [...keys.keys()].filter(k=>under(k,root)&&k.length>root.length&&at.get(k)>=ms).map(k=>k.slice(root.length+1));}};}
 const tree=p=>{const out={};const walk=(d,rel)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name),r=rel+'/'+e.name;if(e.isDirectory()){out[r]='<dir>';walk(f,r);}else out[r]=fs.readFileSync(f,'utf8');}};if(fs.existsSync(p))walk(p,'');return out;};
 
 test('saves: places from the game folder, the user folders and the engine; snapshot + restore puts every byte back',()=>{const P=pc();
@@ -255,21 +259,44 @@ test('relay: the retest list is the open repair queue, hashes only; a cold repor
  assert.equal(validateReport({version:1,profile:ap.diagnostic(rec('whatever')).profile}).value.source,'calibration');
  assert.equal((await call('https://relay.test/api/game-profile/retest',{method:'POST'})).status,405);});
 
-test('unguarded copy: registry progress the run changed is put back, Windows keys are left alone, a failed restore blocks',async()=>{const svc=require('../services/cold-test.cjs');const P=pc();
- const bare=path.join(P.base,'Games','Ayakashi');fs.mkdirSync(bare,{recursive:true});fs.writeFileSync(path.join(bare,'Ayakashi.exe'),'MZ');
- const S='HKEY_CURRENT_USER\\Software\\';
- const reg=fakeRegistry({[S+'propeller']:'"Root"="x"',[S+'propeller\\Ayakashibito']:'"Save"=hex:01,02',[S+'Microsoft\\Explorer']:'"Mru"="a"',[S+'Valve\\Steam']:'"Running"=dword:00000000'});
- const game={id:'11',title:'あやかしびと',exe:path.join(bare,'Ayakashi.exe'),exeKey:H('7')};
- const runner=async o=>{fs.mkdirSync(o.runDir,{recursive:true});
-  reg.keys.set(S+'propeller\\Ayakashibito','"Save"=hex:09,09');reg.keys.set(S+'propeller\\Ayakashibito\\Flags','"Read"=dword:00000001');
-  reg.keys.set(S+'NewBrand\\Game','"Config"="1"');reg.keys.set(S+'Microsoft\\Explorer','"Mru"="b"');
-  return {cleanupConfirmed:true,pid:9,shots:[]};};
- const u=await svc.testOne(P.root,game,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner}});
+/* 2026-12-15 あやかしびと 体験版 (ShiinaRio): progress in HKCU\Software\propeller\Ayakashibito, which its exe names. The run is on the
+   owner's PC: Steam and Windows write their own keys meanwhile */
+function registryGame(P,id,hash){const dir=path.join(P.base,'Games','Ayakashi'+id);fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'Ayakashi.exe'),Buffer.concat([Buffer.from('MZ\0\0Software\\propeller\\Ayakashibito\0','latin1'),Buffer.from('\0Software\\propeller\\AyakashiConfig\0','utf16le')]));
+ return {id,title:'あやかしびと',exe:path.join(dir,'Ayakashi.exe'),exeKey:H(hash)};}
+const RS='HKEY_CURRENT_USER\\Software\\';
+
+test('unguarded copy: only the game\'s own registry keys are put back, a key another program wrote keeps its new value',async()=>{const svc=require('../services/cold-test.cjs');const P=pc();
+ const reg=fakeRegistry({[RS+'propeller\\Ayakashibito']:'"Save"=hex:01,02',[RS+'Valve\\Steam']:'"Running"=dword:00000000',[RS+'Microsoft\\Explorer']:'"Mru"="a"'});
+ const game=registryGame(P,'21','9');
+ const u=await svc.testOne(P.root,game,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner:async o=>{fs.mkdirSync(o.runDir,{recursive:true});
+  reg.set(RS+'propeller\\Ayakashibito','"Save"=hex:09,09');reg.set(RS+'propeller\\Ayakashibito\\Flags','"Read"=dword:00000001');reg.set(RS+'propeller\\AyakashiConfig','"Volume"=dword:00000003');
+  reg.set(RS+'Valve\\Steam','"Running"=dword:00000001');reg.set(RS+'Microsoft\\Explorer','"Mru"="b"');
+  return {cleanupConfirmed:true,pid:9,shots:[]};}}});
  assert.equal(u.saves,'unguarded');assert.equal(u.restored,true,JSON.stringify(u));
- assert.deepEqual(Object.fromEntries([...reg.keys].sort()),{[S+'Microsoft\\Explorer']:'"Mru"="b"',[S+'Valve\\Steam']:'"Running"=dword:00000000',
-  [S+'propeller']:'"Root"="x"',[S+'propeller\\Ayakashibito']:'"Save"=hex:01,02'});
- assert.equal(svc.load(P.root).blocked[game.exeKey],undefined);
- /* the key cannot be written back: the check after the restore finds it and the game is not cold-tested again */
- reg.broken=true;const game2={...game,id:'12',exeKey:H('8')};
- const v=await svc.testOne(P.root,game2,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner}});
+ assert.deepEqual(Object.fromEntries([...reg.keys].sort()),{[RS+'Microsoft\\Explorer']:'"Mru"="b"',[RS+'Valve\\Steam']:'"Running"=dword:00000001',
+  [RS+'propeller\\Ayakashibito']:'"Save"=hex:01,02'},'the game\'s keys as before (the ones it created removed); Steam\'s and Windows\' keys keep what they wrote');});
+
+test('unguarded copy: a key written during the run that is not the game\'s is left alone and the game is not cold-tested again',async()=>{const svc=require('../services/cold-test.cjs');const P=pc();
+ const reg=fakeRegistry({[RS+'propeller\\Ayakashibito']:'"Save"=hex:01,02'});
+ const game=registryGame(P,'22','a');
+ await svc.testOne(P.root,game,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner:async o=>{fs.mkdirSync(o.runDir,{recursive:true});
+  reg.set(RS+'NewBrand\\Game','"Progress"=dword:00000007');return {cleanupConfirmed:true,pid:9,shots:[]};}}});
+ assert.equal(reg.keys.get(RS+'NewBrand\\Game'),'"Progress"=dword:00000007','not removed: nothing says it is the game\'s');
+ assert.match(svc.load(P.root).blocked[game.exeKey]?.why||'',/^registry saves unknown: NewBrand\\Game/);
+ assert.ok(svc.load(P.root).log.some(e=>(e.registryUnknown||[]).includes('NewBrand\\Game')),'logged');
+ /* a key of the game's that cannot be written back is a failed restore */
+ reg.broken=true;const game2=registryGame(P,'23','b');
+ const v=await svc.testOne(P.root,game2,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner:async o=>{fs.mkdirSync(o.runDir,{recursive:true});
+  reg.set(RS+'propeller\\Ayakashibito','"Save"=hex:09');return {cleanupConfirmed:true,pid:9,shots:[]};}}});
  assert.equal(v.restored,false);assert.match(svc.load(P.root).blocked[game2.exeKey].why,/^restore: .*registry/);});
+
+test('registry: the game\'s keys come from its exe and DLLs, its VersionInfo, a Unity build and the seed; runtimes and Windows keys are not the game\'s',()=>{
+ const Registry=require('../core/cold-test/registry.cjs');const P=pc();const dir=path.join(P.base,'Games','Own');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'Own.exe'),Buffer.concat([Buffer.from('MZ\0Software\\Exe Vendor\\Title\\Deep\0Software\\Microsoft\\Windows\\CurrentVersion\0','latin1'),
+  Buffer.from('CompanyName\0\0Wonder Brand\0\0ProductName\0\0Moon Story\0','utf16le')]));
+ fs.writeFileSync(path.join(dir,'engine.dll'),Buffer.from('Software\\DllVendor\\Game\0','latin1'));
+ fs.writeFileSync(path.join(dir,'steam_api64.dll'),Buffer.from('Software\\Valve\\Steam\0','latin1'));
+ const own=Registry.owned({exe:path.join(dir,'Own.exe')},{seed:['SeedVendor\\Seeded']});
+ assert.deepEqual(own,['DllVendor\\Game','Exe Vendor\\Title','Moon Story','SeedVendor\\Seeded','Wonder Brand'].sort());
+ assert.ok(!own.some(k=>/^(Valve|Microsoft)/i.test(k)));});

@@ -172,6 +172,7 @@ const settingNames = {
  'draw.layerRoles':'按文字层隐藏名字和选项',
  lang:'原文语言设置',
  'library.partLabels':'游戏分部名称',
+ 'library.registrySaves':'游戏在注册表里存进度的键（冷启动测试时快照并还原）',
  'safeMode.redrawRate':'特效期间每秒重绘次数',
  'safeMode.effectJudge':'启用安全模式的文字特效判定',
  'cardinal.rev':'Cardinal 评分规则版本',

@@ -286,7 +286,11 @@ module.exports={
  /* 2026-11-21 library scan (core/library.cjs steamParts): one work installed in parts (a program of the same name in the install root
     and in part folders, BALDR SKY Dive1): { '.': root label, '<folder>': part label }; null = the kernel names a part after its
     folder and the root after the game's title */
- library:{partLabels:null},
+ library:{partLabels:null,
+  /* 2026-12-19 (#2426 review) where this game keeps its progress in the registry, relative to HKCU\Software ('Vendor\Product'):
+     the cold test on a copy of the game snapshots and puts back these keys besides the ones read from the game's files
+     (core/cold-test/registry.cjs); [] = only those read from the files */
+  registrySaves:[]},
  selfCheck:{window:20,minLines:8,hideVisible:0.25,dropRate:0.15,repeatRate:0.1,choiceMismatch:1,positionPx:96,pairRate:0.8},
  /* what this PC's calibration measured (auto layer): null = not calibrated, the kernel decides */
  calibrate:{
