@@ -144,4 +144,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 第三轮引擎实机验收、原声与回想修复、scriptReading 实包回放、R4 坐标与 D2/D3 剧本入口 | — | t3/engine-game-validation | 12-13 | 等复审和 CI #2233 #2243 #2249 #2251 #2254 #2256，YU-RIS 离线回放中，实机暂停 |
 | 魚魚棟 · Claude | PR 上的 macOS 检查合成一个工作流、一台机器按改动跑需要的项，重推自动取消旧运行；触发路径按测试实际读到的文件收窄（main/发版照常验证） | — | t3/macos-ci-concurrency-paths | 12-15 | 在做 |
 | 魚魚棟 · Claude | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）开了隐藏游戏原文仍显示原文：句子授权不再要求控制器计划不是 read；同一句停留 12 秒不再误判离开对话 | — | t3/danganronpa-hide-original-1 | 12-17 | 等 CI #2532 |
-| 魚魚棟 · Claude | 修 #2593 回归：已记住的游戏在 MeguLit 外启动、没按 Alt+T 时不再自动绑定（待机的窗口桥接跳过了自动绑定扫描） | #2593 后续 | t3/fix-standby-autobind-overlay | 12-18 | 在做 |
+| 魚魚棟 · Claude | 修 #2593 回归：已记住的游戏在 MeguLit 外启动、没按 Alt+T 时不再自动绑定（待机的窗口桥接跳过了自动绑定扫描） | #2593 后续 | t3/fix-standby-autobind-overlay | 12-18 | PR #2595 等 CI |
