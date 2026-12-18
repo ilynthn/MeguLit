@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 新版作品库：左栏是作品索引，右栏浏览封面或阅读详情，底部操作栏横跨两栏。
-   左栏按 12 栏吸附，组内以 4px 为单位，5:7 封面与宽图的处理见 library-manage.js。 */
+   左栏宽度跟手无极拖动（--lm-side-px，240–640px，没拖过按 3/12 栏），组内以 4px 为单位，5:7 封面与宽图的处理见 library-manage.js。 */
 .main.field-manage { --selection-header: 72px; --lm-band: 60px; --lm-search-top: 92px; --lm-margin: 32px; --lm-gutter: 16px;
-  --lm-side-w: clamp(240px, calc(100% * var(--lm-span, 3) / 12), 640px);
+  --lm-side-w: clamp(240px, var(--lm-side-px, calc(100% * var(--lm-span, 3) / 12)), 640px);
   --lm-gold: var(--g-gold, var(--mgc-gold, #d6a434)); --lm-ease: cubic-bezier(.22, .8, .28, 1);
   --lm-side-bg: var(--mgc-plate, #191315); --lm-ground: var(--mgc-ground, #0f0b0d); }
 /* 滚动条由左右两栏各自持有，外层不再留出第三条空槽。 */
@@ -10,7 +10,7 @@
 .main.field-manage.lm-side-off { --lm-side-w: 0px; }
 /* app.js 的输入框和筛选按钮保留焦点、输入法和快捷键；只在管理视图里对齐到类型行之下。 */
 .main.field-list.field-manage:not(.field-selecting) > .field-search { top: var(--lm-search-top); left: 12px; right: auto; width: calc(var(--lm-side-w) - 24px); height: 36px;
-  box-sizing: border-box; transform: none; gap: 4px; padding: 0; border-radius: 8px; z-index: 6;
+  box-sizing: border-box; transform: none; gap: 4px; padding: 0; border-radius: 8px; z-index: 6; transition: width 220ms var(--lm-ease), box-shadow 160ms ease, border-color 160ms ease;
   border: 1px solid var(--mgc-line-soft, rgba(240,229,218,.07)); background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 6%, transparent); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .main.field-list.field-manage:not(.field-selecting) > .field-search:has(#game-search:focus) { transform: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lm-gold) 18%, transparent); border-color: color-mix(in srgb, var(--lm-gold) 55%, transparent); }
 .main.field-manage > .field-search > .side:first-child,
@@ -24,6 +24,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .main.field-manage > .field-search #game-search { background-color: transparent !important; box-shadow: none !important; }
 /* 左栏收起后搜索仍靠左，展开入口不随主区滚动，空库和详情也可以恢复左栏。 */
 .main.field-list.field-manage.lm-side-off:not(.field-selecting) > .field-search { top: 12px; left: 56px; width: min(360px, 60%); }
+/* 程序改栏宽（收起展开、切档位、恢复记住的宽度、窗口变窄被夹住）时两栏和搜索框一起平滑过渡；拖动中 lm-resizing 关掉过渡，宽度跟手 */
+.main.field-list.field-manage.lm-resizing:not(.field-selecting) > .field-search, .main.field-manage #library-results.lib-manage.lm-resizing { transition: none; }
 .lm-side-hidden .lm-show-side { grid-area: 1 / 2; z-index: 4; justify-self: start; align-self: start; margin: 12px 0 0 12px; }
 
 .lib-manage { position: relative; height: 100%; box-sizing: border-box; padding: 0;
@@ -33,7 +35,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   display: grid; grid-template-columns: var(--lm-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
   /* 不铺实色底，用户的自定义背景透到「最近」后面；往下到「全部作品」逐渐压暗，封面墙落在更沉的底上（店主 12-16） */
   background: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--lm-ground) 72%, transparent) 62%, color-mix(in srgb, var(--lm-ground) 90%, transparent) 100%); color: var(--mgc-ink, #f0e5da); font-family: var(--nav-sans); }
-.main.field-manage #library-results.lib-manage { padding: 0; }
+.main.field-manage #library-results.lib-manage { padding: 0; transition: grid-template-columns 220ms var(--lm-ease); }
+@media (prefers-reduced-motion: reduce) { .main.field-list.field-manage:not(.field-selecting) > .field-search, .main.field-manage #library-results.lib-manage { transition: none; } }
 /* unify.css 给非首页的 #main 顶部加了 22px 透明渐变遮罩，会把左栏顶部淡成透明，自定义背景从那里透出来像一条漏光（店主 12-16）；库不要这个遮罩 */
 .workspace > .main.field-manage { -webkit-mask-image: none !important; mask-image: none !important; }
 /* 库的光晕画在 stage-cover 里：铺满这一层，不沿用标题栏那套 top 定位，否则在「最近」下面切出一条横线 */
@@ -46,14 +49,20 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-side { grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
   background: color-mix(in srgb, var(--lm-side-bg) 54%, transparent); box-shadow: inset -1px 0 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-side-hidden .lm-side { display: none; }
-/* 左栏 v3：主页一行（右边是收起左栏），下面类型下拉 + 两颗开关，再下面搜索，然后是可折叠的分组 */
-.lm-side-top { flex: none; display: flex; align-items: center; gap: 4px; margin: 8px 12px 0; }
-.lm-home { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 8px; text-align: start;
-  border: 0; border-radius: 8px; color: var(--mgc-ink-2); background: transparent; font: 500 14px/20px var(--nav-sans); cursor: pointer; }
-.lm-home .icon { flex: none; }
-.lm-home:is(:hover, :focus-visible, [aria-current]) { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); }
+/* 左栏 v3：主页一行（右边是收起左栏），下面类型下拉 + 两颗开关，再下面搜索，然后是可折叠的分组。
+   主页一格和下面的类型下拉同一套：同宽、同高 32、同样的左缩进、16px 图标、14px 字、玻璃底和悬停；右边两格宽的位置里，收起按钮对齐下面最右那颗开关（学 Steam 左栏主页框）。 */
+.lm-side-top { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px 0; }
+.lm-home { appearance: none; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; box-sizing: border-box; text-align: start;
+  border: 1px solid var(--mgc-glass-line, rgba(240,229,218,.14)); border-radius: 8px; color: var(--mgc-ink-2); background: var(--mgc-glass, rgba(255,255,255,.06));
+  font: 400 14px/20px var(--mgc-ui, inherit); cursor: pointer; transition: background 160ms ease, color 160ms ease; }
+.lm-home span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-home .icon { flex: none; width: 16px; height: 16px; color: var(--mgc-ink-2); }
+.lm-home:is(:hover, :focus-visible) { color: var(--mgc-ink); background: var(--mgc-glass-hot); }
+.lm-home[aria-current] { color: var(--mgc-ink); }
 .lm-home[aria-current] .icon { color: var(--lm-gold); }
 .lm-home:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
+.lm-side-end { flex: none; display: flex; justify-content: flex-end; width: 68px; }
+@media (prefers-reduced-motion: reduce) { .lm-home { transition: none; } }
 /* 类型和时钟并排；下一行给现有 #game-search 留位。 */
 .lm-side-scope { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px; }
 .lm-side-search { flex: none; height: 48px; }
@@ -66,7 +75,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-scope span { flex: 1; }
 .lm-scope small { flex: none; font: 400 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
 .lm-scope span, .lm-toolbar h2 span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lm-scope .icon { flex: none; color: var(--mgc-ink-2); }
+.lm-scope .icon { flex: none; width: 16px; height: 16px; color: var(--mgc-ink-2); }
 .lm-scope[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .lm-scope:is(:hover, [aria-expanded="true"]) { background: var(--mgc-glass-hot); }
 .lm-scope:focus-visible, .lm-icon.lm-flat:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
@@ -114,6 +123,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-status-dot[data-status="playing"] { background: var(--lm-gold); }
 .lm-status-dot[data-status="finished"] { background: var(--mgc-green, #86c29b); }
 .lm-status-dot[data-status="unplayed"] { background: #8fb3d9; }
+.lm-status-dot[data-status="onhold"] { background: #c9a27e; }
+.lm-status-dot[data-status="dropped"] { background: var(--mgc-ink-3); opacity: .6; }
 @media (prefers-reduced-motion: reduce) { .lm-group-body, .lm-group-body > .lm-items[hidden] { transition: none; } }
 .lm-items > li { content-visibility: auto; contain-intrinsic-size: auto 28px; }
 /* 一行 28：20 的小封面 + 14 的名称；没装的灰一档，当前项金色 */

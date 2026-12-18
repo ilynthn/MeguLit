@@ -310,7 +310,7 @@ test('新版主区、左栏、最近、筛选和动态收藏夹只显示一次�
   })()`);
   await menu('directory');
   await menu('status', 'finished');
-  await until("document.querySelector('#toast')?.textContent.includes('玩完')", '单项操作完成');
+  await until("document.querySelector('#toast')?.textContent.includes('玩过')", '单项操作完成');
   assert.deepEqual(actions, [{ action: 'library_open_directory', item: 'game:second' },
     { action: 'library_set_status', items: ['game:second'], status: 'finished' }]);
   await click(main); await detail('second');

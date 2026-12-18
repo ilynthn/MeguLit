@@ -7,7 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS library_item_statuses (
-  item_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('unplayed','playing','finished'))
+  item_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('unplayed','playing','finished','onhold','dropped'))
 );
 CREATE TABLE IF NOT EXISTS novels (
   id TEXT PRIMARY KEY, source TEXT NOT NULL DEFAULT 'local', remote_id TEXT NOT NULL DEFAULT '',
@@ -217,6 +217,7 @@ function migrateStore(db,root){
   if(!db.prepare("SELECT 1 FROM pragma_table_info('reading_sessions') WHERE name='xp_seconds'").get())db.exec('ALTER TABLE reading_sessions ADD COLUMN xp_seconds INTEGER');
   if(!db.prepare('PRAGMA table_info(games)').all().some(column=>column.name==='removed_at'))db.exec('ALTER TABLE games ADD COLUMN removed_at INTEGER');
   if(!db.prepare('PRAGMA table_info(games)').all().some(column=>column.name==='hidden_at'))db.exec('ALTER TABLE games ADD COLUMN hidden_at INTEGER');
+  try{require('./library-status-migration.cjs').migrateLibraryStatuses(db);}catch(error){console.warn('library status migration',error.message);ok=false;}
   require('./saved-sentences.cjs').migrate(db);
   require('./visible-learning.cjs').install(db);
   require('./series-migration.cjs').migrateSeries(db,root);

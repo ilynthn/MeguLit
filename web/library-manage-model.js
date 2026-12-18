@@ -57,12 +57,25 @@ export function playGroupName(key, locale, words) {
   return words.year(Number(key.slice(2)));
 }
 
-/* 侧栏宽度只能落在栏线上：占 2–5 栏（12 栏网格）。offset 是从内容区左边到指针的距离。 */
+/* 旧版左栏宽度只能落在栏线上：占 2–5 栏（12 栏网格），存在 prefs.span。现在按像素无极拖动（prefs.sideWidth），
+   span 只用来迁移旧设置，并按新宽度换算回最近的档位一起存着，退回旧版本时宽度大致不变。 */
 export const SIDE_SPANS = [2, 3, 4, 5];
 export function snapSpan(offset, columnWidth, gutter) {
   const span = Math.round((offset + gutter / 2) / (columnWidth + gutter));
   return Math.max(SIDE_SPANS[0], Math.min(SIDE_SPANS.at(-1), span));
 }
+/* 像素宽度的上下限和键盘步长（Shift 加大）；和 library-manage.css 里 --lm-side-w 的 clamp 一致 */
+export const SIDE_WIDTH = { min: 240, max: 640, step: 8, bigStep: 32 };
+export const clampSideWidth = px => Math.round(Math.max(SIDE_WIDTH.min, Math.min(SIDE_WIDTH.max, px)));
+/* 从存下的视图状态读左栏宽度：有像素值用像素值；只有旧档位时按内容区宽度换算（span / 12）；都读不出来返回 null，用默认宽度 */
+export function savedSideWidth(saved, frameWidth) {
+  const px = Number(saved?.sideWidth);
+  if (saved?.sideWidth != null && Number.isFinite(px) && px > 0) return clampSideWidth(px);
+  if (SIDE_SPANS.includes(saved?.span) && Number.isFinite(frameWidth) && frameWidth > 0) return clampSideWidth(frameWidth * saved.span / 12);
+  return null;
+}
+/* 像素宽度对应的最近档位，存回 span 供旧版本读取 */
+export const nearestSpan = (px, frameWidth) => snapSpan(px, frameWidth > 0 ? frameWidth / 12 : 160, 0);
 
 /* 侧栏顶部的下拉：先是条目类型（统一库：Galgame / 乙女 / 小说 / 漫画），再是范围；单选，和筛选浮层（library-filters.js）叠加。
    值都取自 gameFacets，解释只有一处。书没有安装、适配，范围选这些时不在结果里。 */

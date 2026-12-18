@@ -90,7 +90,7 @@ test('主区：系列合成一张卡并带合计，排序按名称或数值，�
 
   /* 12-17 店主问「未标记是啥意思」：默认不分组，就没有这一组；按状态分组时叫「没设状态」，排在最后 */
   const marked = gridEntries(games.map(game => ({ ...game, libraryStatus: { a1: 'playing', b: 'finished' }[game.id] || null })), collections, 'name', 'en');
-  for (const [locale, names] of [['zh', ['在玩', '玩完', '没设状态']], ['en', ['Playing', 'Finished', 'No status']], ['ja', ['プレイ中', 'クリア済み', 'ステータスなし']]]) {
+  for (const [locale, names] of [['zh', ['在玩', '玩过', '没设状态']], ['en', ['Playing', 'Played', 'No status']], ['ja', ['プレイ中', 'プレイ済み', 'ステータスなし']]]) {
     assert.deepEqual(groupEntries(marked, 'status', { locale }).map(group => [group.label, group.entries.map(entry => entry.id)]),
       [[names[0], ['series:s']], [names[1], ['b']], [names[2], ['c']]], locale + '：合集跟着有状态的那部走，没设状态的一组放最后');
   }
@@ -226,8 +226,9 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   assert.deepEqual(await edge.evaluate(sections), ['all'], '默认左栏按名称列作品，时间分组由时钟开启');
   /* 2026-12-18 (UI tour)：状态只有手动标记才有，作品都没标时侧栏「状态」三行全是 0、组头也是 0，看着像坏了。没设状态的也占一行，组头写全部作品数 */
   const statusSide = "[...document.querySelectorAll('.lm-side .lm-group[data-group=status] [data-filter-facet=libraryStatus]')].map(n=>n.dataset.filterKey+':'+n.querySelector('small').textContent)";
-  assert.deepEqual(await edge.evaluate(statusSide), ['unplayed:0', 'playing:0', 'finished:0', 'unmarked:3'], '侧栏状态里列出没设状态的三部');
-  assert.equal(await edge.evaluate("document.querySelector('.lm-side .lm-group[data-group=status] .lm-group-bar small').textContent"), '3', '状态组头写全部作品数');
+  /* 2026-12-18 店主：「没设状态 3」看不懂，状态学 Bangumi：五个状态一直列着，0 也写，没标的不单列 */
+  assert.deepEqual(await edge.evaluate(statusSide), ['unplayed:0', 'playing:0', 'finished:0', 'onhold:0', 'dropped:0'], '五个状态都在，没标过时都是 0');
+  assert.equal(await edge.evaluate("document.querySelector('.lm-side .lm-group[data-group=status] .lm-group-bar small').textContent"), '0', '状态组头写标过状态的作品数');
   assert.deepEqual(await edge.evaluate(side), await edge.evaluate(cards), '名称排序与主区相同');
   const group = await edge.evaluate(`(() => {
     const bar = document.querySelector('.lm-side .lm-group[data-group=all] .lm-group-bar');
@@ -525,4 +526,191 @@ test('列表视图：合集行的适配列不空', { skip: !hasEdge && 'Edge not
   assert.ok(single, '单作行有适配列');
   assert.equal(await column('[data-open-series]'), single, '合集行的适配列和成员状态相同的单作一样，不是空的');
   assert.equal(await edge.evaluate("!!document.querySelector('.lm-rows [data-open-series] .lm-col-adapt .lm-dot')"), true, '合集行也有状态点');
+});
+
+test('左栏宽度迁移：旧的档位（span）按内容区宽度换成像素，读不出来留空用默认宽度，像素值夹在 240–640', async () => {
+  const { savedSideWidth, clampSideWidth, nearestSpan, SIDE_WIDTH } = await web('library-manage-model.js');
+  assert.equal(savedSideWidth({ span: 2 }, 1920), 320, '旧的 2 栏在 1920 宽的窗口里是 320px');
+  assert.equal(savedSideWidth({ span: 4 }, 1440), 480);
+  assert.equal(savedSideWidth({ span: 5 }, 1920), SIDE_WIDTH.max, '换算后超过上限的夹到最宽');
+  assert.equal(savedSideWidth({ sideWidth: 413, span: 3 }, 1920), 413, '存过像素宽度的用像素宽度');
+  assert.equal(savedSideWidth({ sideWidth: 9999 }, 1920), SIDE_WIDTH.max);
+  assert.equal(savedSideWidth({ sideWidth: 12 }, 1920), SIDE_WIDTH.min);
+  assert.equal(savedSideWidth({ sideWidth: 'abc', span: 3 }, 1920), 480, '坏的像素值退回旧档位');
+  for (const saved of [{}, null, { span: 9 }, { span: '3' }, { sideWidth: 'abc' }, { sideWidth: null, span: 7 }]) assert.equal(savedSideWidth(saved, 1920), null, JSON.stringify(saved));
+  assert.equal(savedSideWidth({ span: 3 }, 0), null, '量不到窗口宽度时留空（CSS 仍按旧档位画）');
+  assert.equal(clampSideWidth(413.4), 413);
+  assert.equal(nearestSpan(413, 1920), 3, '像素宽度换回最近的档位，旧版本读得懂');
+  assert.equal(nearestSpan(640, 1920), 4);
+});
+
+test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏线），方向键微调，重新打开还是这个宽度；旧档位迁移成像素', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const sideWidth = "Math.round(document.querySelector('#library-results .lm-side').getBoundingClientRect().width)";
+  const saved = () => edge.evaluate("localStorage.getItem('megulit-library-manage')").then(JSON.parse);
+  const reopen = async () => {
+    /* 等新页面：旧页面上也有 __megulitTest，先做个记号，记号没了才是重新打开的页面 */
+    await edge.evaluate('window.__beforeReload = 1;location.reload();1').catch(() => {});
+    await until('!window.__beforeReload && !!window.__megulitTest', '重新打开页面');
+    await edge.evaluate("window.__megulitTest.navigate('library');1");
+    await until("!!document.querySelector('#library-results .lm-resize')", '库的左栏');
+  };
+  await edge.evaluate("localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-resize')", '库的左栏');
+  /* 首启弹窗会挡住真实指针 */
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());1");
+  /* 真实指针拖动：按住左栏右边，拖到 413px（1920 宽时栏线在 320 / 480 / 640，旧版会吸到 480） */
+  const [x, y, left] = await edge.evaluate("(() => { const r = document.querySelector('#library-results .lm-resize').getBoundingClientRect(), s = document.querySelector('#library-results .lm-side').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), s.left]; })()");
+  const mouse = (type, px, buttons) => edge.send('Input.dispatchMouseEvent', { type, x: px, y, button: 'left', buttons, clickCount: 1 });
+  await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await mouse("mousePressed", x, 1);
+  for (const px of [x - 40, x - 20, 300]) await mouse('mouseMoved', px, 1);
+  /* 拖到一半库因为后台数据重画（这里切两次时钟），拖动条换成了新节点：拖动不能断，宽度也不能跳回去 */
+  await edge.evaluate("window.__oldHandle = document.querySelector('#library-results .lm-resize');document.querySelector('[data-side-recent]').click();document.querySelector('[data-side-recent]').click();1");
+  assert.equal(await edge.evaluate("window.__oldHandle.isConnected"), false, '拖动条确实被重画换掉了');
+  for (const px of [380, left + 413]) await mouse('mouseMoved', px, 1);
+  /* 拖动中每帧改一次宽度：等下一帧画出来，不按固定毫秒等 */
+  await until(`${sideWidth} === 413`, '拖动中左栏跟着指针停在 413px，不吸附栏线');
+  await mouse('mouseReleased', left + 413, 0);
+  await sleep(100);
+  assert.equal(await edge.evaluate(sideWidth), 413, '松手后停在拖到的宽度');
+  assert.equal((await saved()).sideWidth, 413, '记住像素宽度');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-resize').getAttribute('aria-valuenow')"), '413');
+  await edge.evaluate("document.querySelector('#library-results .lm-resize').focus();1");
+  await edge.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await edge.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  /* 方向键和重新打开是程序改宽度，会平滑过渡：等过渡走完再量 */
+  await until(`${sideWidth} === 421`, '方向键一次 8px');
+  await reopen();
+  await until(`${sideWidth} === 421`, '重新打开还是这个宽度');
+  /* 旧版本存的档位：2 栏迁移成对应的像素宽度；坏值不报错，用默认宽度（3 栏） */
+  await edge.evaluate("localStorage.setItem('megulit-library-manage', JSON.stringify({ span: 2, sort: 'year' }));1");
+  await reopen();
+  await until(`${sideWidth} === Math.round(innerWidth * 2 / 12)`, '旧的 2 栏换成对应的像素宽度');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-pref=sort]').value"), 'year', '同一存储键里的其他设置不丢');
+  await edge.evaluate("localStorage.setItem('megulit-library-manage', JSON.stringify({ span: 'x', sideWidth: 'abc' }));1");
+  await reopen();
+  await until(`${sideWidth} === Math.round(Math.min(640, Math.max(240, document.querySelector('#library-results').getBoundingClientRect().width * 3 / 12)))`, '读不出来用默认宽度');
+});
+
+test('左栏顶部「主页」和下面的类型下拉是同一套：同左缩进、同宽同高、同字号、同图标大小、同底色；收起按钮对齐下面最右那颗开关', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  await edge.evaluate("localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-home') && !!document.querySelector('#library-results .lm-scope')", '库的左栏');
+  const look = await edge.evaluate(`(() => {
+    const q = s => document.querySelector('#library-results ' + s), box = el => el.getBoundingClientRect();
+    const pick = el => { const c = getComputedStyle(el), r = box(el), icon = box(el.querySelector('svg')); return { left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height), font: c.fontSize + '/' + c.lineHeight + ' ' + c.fontWeight, padLeft: c.paddingLeft, radius: c.borderRadius, bg: c.backgroundColor, border: c.borderTopWidth + ' ' + c.borderTopColor, icon: Math.round(icon.width) + 'x' + Math.round(icon.height), iconLeft: Math.round(icon.left - r.left) }; };
+    const home = q('.lm-home'), scope = q('.lm-scope'), fold = q('.lm-side-top [data-side-toggle]'), ready = q('[data-side-installed]'), search = document.querySelector('.field-search');
+    return { home: pick(home), scope: pick(scope), gap: Math.round(box(scope).top - box(home).bottom), searchLeft: Math.round(box(search).left),
+      fold: [Math.round(box(fold).right), Math.round(box(fold).width), Math.round(box(fold).height)], ready: [Math.round(box(ready).right), Math.round(box(ready).width), Math.round(box(ready).height)] };
+  })()`);
+  assert.deepEqual(look.home, look.scope, '主页一格和类型下拉的位置、宽高、字号、缩进、图标、底色一致');
+  assert.equal(look.searchLeft, look.scope.left, '搜索框也在同一条左缩进上');
+  assert.ok(look.gap >= 4 && look.gap <= 12, '主页和下面一行的间距和下面各行一样紧（实际 ' + look.gap + 'px）');
+  assert.deepEqual(look.fold, look.ready, '收起按钮和下面最右那颗开关同样大小、右边对齐');
+});
+
+test('左栏宽度：收起、展开、方向键这些程序改宽度时两栏平滑过渡；手动拖动时不过渡、跟手；系统要求减少动画时不过渡', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  await edge.evaluate("localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-resize')", '库的左栏');
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());1");
+  /* 点一下后同步取正在跑的过渡：库两栏的 grid-template-columns 和搜索框的 width */
+  const moving = "(() => { const host = document.querySelector('#library-results'), search = document.querySelector('.field-search'); return [...host.getAnimations(), ...search.getAnimations()].map(a => a.transitionProperty).filter(p => p === 'grid-template-columns' || p === 'width').sort().join(','); })()";
+  const clickThen = sel => edge.evaluate(`(() => { document.querySelector('#library-results ${sel}').click(); return ${moving}; })()`);
+  await sleep(400);
+  assert.match(await clickThen('.lm-side-top [data-side-toggle]'), /grid-template-columns/, '收起左栏：两栏平滑过渡');
+  await until("!!document.querySelector('#library-results .lm-show-side')", '左栏收起');
+  await sleep(400);
+  assert.match(await clickThen('.lm-show-side'), /grid-template-columns/, '展开左栏：两栏平滑过渡');
+  await until("!!document.querySelector('#library-results .lm-resize') && !document.querySelector('#library-results').getAnimations().length", '展开完');
+  const sideWidth = "Math.round(document.querySelector('#library-results .lm-side').getBoundingClientRect().width)";
+  const start = await edge.evaluate(sideWidth);
+  assert.equal(await edge.evaluate(`(() => { const h = document.querySelector('#library-results .lm-resize'); h.focus(); h.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return ${moving}; })()`), 'grid-template-columns,width', '方向键改宽度：两栏和搜索框一起过渡');
+  await until(`${sideWidth} === ${start + 8}`, '过渡走完停在加宽 8px');
+  /* 真实指针拖动：拖动中没有宽度过渡，左栏每帧就是指针的位置 */
+  const [x, y, left] = await edge.evaluate("(() => { const r = document.querySelector('#library-results .lm-resize').getBoundingClientRect(), s = document.querySelector('#library-results .lm-side').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), s.left]; })()");
+  const mouse = (type, px, buttons) => edge.send('Input.dispatchMouseEvent', { type, x: px, y, button: 'left', buttons, clickCount: 1 });
+  await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await mouse('mousePressed', x, 1);
+  for (const px of [x + 20, x + 60, left + 500]) await mouse('mouseMoved', px, 1);
+  await until(`${sideWidth} === 500`, '拖动中左栏跟着指针');
+  assert.equal(await edge.evaluate(moving), '', '拖动中没有宽度过渡');
+  await mouse('mouseMoved', left + 460, 1);
+  await until(`${sideWidth} === 460`, '拖动中左栏跟着指针往回');
+  assert.equal(await edge.evaluate(moving), '', '往回拖也没有宽度过渡');
+  await mouse('mouseReleased', left + 460, 0);
+  await until("!document.querySelector('#library-results').classList.contains('lm-resizing')", '松手后恢复过渡');
+  /* 系统要求减少动画：程序改宽度也直接到位 */
+  await edge.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await clickThen('.lm-side-top [data-side-toggle]'), '', '减少动画时收起不过渡');
+});
+
+test('详情页（游戏、小说）每个标签：内容区不再放和选中标签同名的标题', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async t => {
+  /* 店主定过的规矩：标签已经选中，内容区就不能再拿标签名当标题（2026-12-18「分支图」标签下又挂了一个「分支图」大标题）。
+     标题元素：h1–h6、role=heading，以及字号不小于 20px 的文字块；只看标签栏后面的内容 */
+  const { edge, until } = await openLibrary(t, db => {
+    db.exec("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-0123456789abcdef','Sample','ja','book.epub',1)");
+  });
+  const repeats = `(() => {
+    const tabs = document.querySelector('.detail-tabs');
+    const tab = tabs?.querySelector('[role=tab][aria-selected=true]');
+    if (!tab) return null;
+    const label = tab.textContent.trim(), root = tabs.closest('.lm-detail, .main') || document.body;
+    const titled = el => el.matches('h1,h2,h3,h4,h5,h6,[role=heading]') || (el.children.length === 0 && parseFloat(getComputedStyle(el).fontSize) >= 20);
+    return [label, [...root.querySelectorAll('*')].filter(el => !tabs.contains(el) && (tabs.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && el.getClientRects().length && titled(el) && el.textContent.trim() === label).map(el => el.tagName + '.' + el.className)];
+  })()`;
+  const found = [];
+  const walk = async what => {
+    /* 详情先画一遍再按载入的数据重画一遍：等标签稳定下来再数 */
+    let count = 0;
+    for (let i = 0, last = -1; i < 40; i++) { count = await edge.evaluate("document.querySelectorAll('.detail-tabs [role=tab]').length"); if (count > 1 && count === last) break; last = count; await sleep(250); }
+    assert.ok(count > 1, what + '：有标签');
+    for (let i = 0; i < count; i++) {
+      await edge.evaluate(`document.querySelectorAll('.detail-tabs [role=tab]')[${i}].click();1`);
+      await until(`document.querySelectorAll('.detail-tabs [role=tab]')[${i}]?.getAttribute('aria-selected') === 'true'`, what + ' 第 ' + (i + 1) + ' 个标签');
+      await sleep(900);
+      const [label, hits] = await edge.evaluate(repeats);
+      if (hits.length) found.push(what + '「' + label + '」：' + hits.join(', '));
+    }
+  };
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-item[data-open-game=game-a]')", '库里的游戏');
+  await edge.evaluate("document.querySelector('.lm-item[data-open-game=game-a]').click();1");
+  await until("document.querySelectorAll('.detail-tabs [role=tab]').length > 1", '游戏详情的标签');
+  await walk('游戏详情');
+  await edge.evaluate("document.querySelector('.lm-item[data-open-book]').click();1");
+  await until("!!document.querySelector('.nv-book-detail .detail-tabs [role=tab]')", '小说详情的标签');
+  await walk('小说详情');
+  assert.deepEqual(found, []);
+});
+
+test('左栏状态学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃一直列着、0 也写，不出现「没设状态」，标 1 部「在玩」后在玩是 1', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const rows = "[...document.querySelectorAll('#library-results .lm-side .lm-group[data-group=status] [data-filter-facet=libraryStatus]')].map(n => n.querySelector('.lm-name').textContent + ' ' + n.querySelector('small').textContent)";
+  const sideText = "document.querySelector('#library-results .lm-side').textContent";
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-side .lm-item[data-open-game=game-a]')", '库的左栏');
+  assert.deepEqual(await edge.evaluate(rows), ['想玩 0', '在玩 0', '玩过 0', '搁置 0', '抛弃 0'], '一个都没标时五个状态都在，都是 0');
+  assert.equal((await edge.evaluate(sideText)).includes('没设状态'), false, '不出现「没设状态」');
+  /* 右键一部作品 → 标记状态 → 在玩（走真的服务）；菜单里也是这五个 */
+  await edge.evaluate("(() => { const item = document.querySelector('#library-results .lm-side .lm-item[data-open-game=game-a]'), r = item.getBoundingClientRect(); item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return 1; })()");
+  await until("!!document.querySelector('.lm-menu [data-menu=status]')", '右键菜单里的标记状态');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=status]').click();1");
+  await until("!!document.querySelector('.lm-menu [data-menu=dropped]')", '状态菜单');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-menu [data-menu]')].map(n => n.textContent.trim())"), ['想玩', '在玩', '玩过', '搁置', '抛弃']);
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=playing]').click();1");
+  await until(rows + "[1] === '在玩 1'", '标了以后在玩是 1');
+  assert.deepEqual(await edge.evaluate(rows), ['想玩 0', '在玩 1', '玩过 0', '搁置 0', '抛弃 0']);
+  assert.equal((await edge.evaluate(sideText)).includes('没设状态'), false, '还是不出现「没设状态」');
+  /* 新加的「抛弃」也能存（服务端的表已迁移） */
+  await edge.evaluate("(() => { const item = document.querySelector('#library-results .lm-side .lm-item[data-open-game=game-b]'), r = item.getBoundingClientRect(); item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return 1; })()");
+  await until("!!document.querySelector('.lm-menu [data-menu=status]')", '第二次右键菜单');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=status]').click();1");
+  await until("!!document.querySelector('.lm-menu [data-menu=dropped]')", '第二次状态菜单');
+  await edge.evaluate("document.querySelector('.lm-menu [data-menu=dropped]').click();1");
+  await until(rows + "[4] === '抛弃 1'", '抛弃是 1');
+  /* 点「在玩」照旧按它筛 */
+  await edge.evaluate("document.querySelector('#library-results .lm-side [data-filter-facet=libraryStatus][data-filter-key=playing]').click();1");
+  await until("document.querySelectorAll('#library-results .lm-grid [data-member-id]').length === 1", '按「在玩」筛出一部');
 });

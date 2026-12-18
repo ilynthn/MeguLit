@@ -13,11 +13,13 @@ export const isBookId = id => typeof id === 'string' && id.startsWith(BOOK_PREFI
 export const itemKey = item => item.isBook ? item.id : 'game:' + item.id;
 
 /* 存储值与具体作品类型无关，混选时用游戏和书都适用的措辞。 */
-export const STATUS_KEYS = ['unplayed', 'playing', 'finished'];
+/* 学 Bangumi 的五个状态：想玩 / 在玩 / 玩过 / 搁置 / 抛弃（书：想读 / 在读 / 读过；游戏和书混着：想看 / 在看 / 看过）。
+   前三个的存储值沿用原来的 unplayed / playing / finished，服务端的表见 services/library-status-migration.cjs */
+export const STATUS_KEYS = ['unplayed', 'playing', 'finished', 'onhold', 'dropped'];
 const statusWords = {
-  zh: { game: ['没玩', '在玩', '玩完'], book: ['没读', '在读', '读完'], mixed: ['未开始', '进行中', '已完成'], unmarked: '没设状态' },
-  en: { game: ['Not played', 'Playing', 'Finished'], book: ['Unread', 'Reading', 'Finished'], mixed: ['Not started', 'In progress', 'Finished'], unmarked: 'No status' },
-  ja: { game: ['未プレイ', 'プレイ中', 'クリア済み'], book: ['未読', '読書中', '読了'], mixed: ['未開始', '進行中', '完了'], unmarked: 'ステータスなし' }
+  zh: { game: ['想玩', '在玩', '玩过', '搁置', '抛弃'], book: ['想读', '在读', '读过', '搁置', '抛弃'], mixed: ['想看', '在看', '看过', '搁置', '抛弃'], unmarked: '没设状态' },
+  en: { game: ['Want to play', 'Playing', 'Played', 'On hold', 'Dropped'], book: ['Want to read', 'Reading', 'Read', 'On hold', 'Dropped'], mixed: ['Planned', 'In progress', 'Done', 'On hold', 'Dropped'], unmarked: 'No status' },
+  ja: { game: ['プレイしたい', 'プレイ中', 'プレイ済み', '保留', '中断'], book: ['読みたい', '読書中', '読了', '保留', '中断'], mixed: ['予定', '進行中', '完了', '保留', '中断'], unmarked: 'ステータスなし' }
 };
 export function libraryStatusName(status, locale, type = 'mixed') {
   const words = statusWords[locale] || statusWords.zh;
