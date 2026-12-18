@@ -76,7 +76,10 @@
 
 
 /* E259 光晕去掉明显光心：平缓衰减 + 柔化边界，看不出光源位置 */
-.grimoire-glow .ember{background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 62%,transparent) 0%,color-mix(in srgb,var(--c) 44%,transparent) 30%,color-mix(in srgb,var(--c) 20%,transparent) 62%,transparent 100%)!important;filter:blur(48px);top:-26vh!important}
+/* 2026-12-18 (perf) the blur sits on a still pseudo-element: it is drawn into the blob's layer once, and the blob's own movement
+   (transform, opacity) no longer blurs the whole blob again in the GPU process on every frame */
+.grimoire-glow .ember{top:-26vh!important}
+.grimoire-glow .ember::before{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 62%,transparent) 0%,color-mix(in srgb,var(--c) 44%,transparent) 30%,color-mix(in srgb,var(--c) 20%,transparent) 62%,transparent 100%);filter:blur(48px)}
 /* E260 下拉框按内容收窄，文字居中 */
 .main .settings-content .settings-row .select-control,.main .settings-content .settings-row .select-control.compact-select,.main .settings-content .font-control>.compact-select{flex:none!important}
 .main .settings-content .settings-row .select-trigger{display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;width:100%!important;white-space:nowrap}

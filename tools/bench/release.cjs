@@ -17,13 +17,13 @@ const repo = path.resolve(__dirname, '../..');
 
 function options(args) {
   const {values:v} = parseArgs({args, options:{build:{type:'string'}, json:{type:'string'},
-    scenario:{type:'string', default:'routes'}, count:{type:'string'}}});
-  const counts = {boot:1, routes:18, lines:1000, skip:3000, menu:80};
+    scenario:{type:'string', default:'routes'}, count:{type:'string'}, front:{type:'boolean'}, 'web-folder':{type:'boolean'}}});
+  const counts = {boot:1, idle:12, routes:18, lines:1000, skip:3000, menu:80};
   const count = Number(v.count ?? counts[v.scenario]);
   if (!Object.hasOwn(counts,v.scenario) || !Number.isSafeInteger(count) || count < 1 ||
       (v.scenario === 'boot' && count !== 1) || !v.build || !v.json)
-    throw Error('Usage: node tools/bench/release.cjs --build <test build> --scenario boot|routes|lines|skip|menu --json <output> [--count N]');
-  return {build:path.resolve(v.build), json:path.resolve(v.json), scenario:v.scenario, count};
+    throw Error('Usage: node tools/bench/release.cjs --build <test build> --scenario boot|idle|routes|lines|skip|menu --json <output> [--count N] [--front] [--web-folder]');
+  return {build:path.resolve(v.build), json:path.resolve(v.json), scenario:v.scenario, count, front:!!v.front, webFolder:!!v['web-folder']};
 }
 
 function stats(times) {
@@ -122,15 +122,19 @@ function startupTimeline(log, pid, launched, page) {
   return marks;
 }
 
-async function measure({scenario, count, json}, root) {
+async function measure({scenario, count, json, front, webFolder}, root) {
   const version = startupNoticeVersion(fs.readFileSync(path.join(root,'web/about.js'),'utf8'));
+  // The pages are built into MeguLit.exe. A hot-update record naming this exe makes the host read the
+  // build's web folder instead (desktop/src/hot_assets.rs), so page changes need no new exe.
+  if (webFolder) fs.writeFileSync(path.join(root,'data/hot-update.json'),
+    JSON.stringify({exe:require(path.join(root,'services/hot-update.cjs')).exeStamp(root)}));
   const port = await localPort(), launched = Date.now(), start = performance.now();
   const app = spawn(path.join(root,'MeguLit.exe'), ['--headless-ui-check'], {
     cwd:root, windowsHide:true, stdio:'ignore',
     env:{...process.env, MEGULIT_WEBVIEW_ARGS:'--mute-audio --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --remote-debugging-port='+port}
   });
   const exit = new Promise(resolve => { app.once('exit',resolve); app.once('error',resolve); });
-  const report = {scenario, requested:count, completed:0, samples:[], timingMs:{}};
+  const report = {scenario, requested:count, completed:0, front, webFolder, samples:[], timingMs:{}};
   const timings = {};
   const save = () => {
     for (const [key,values] of Object.entries(timings)) if (values.length) report.timingMs[key] = stats(values);
@@ -142,12 +146,14 @@ async function measure({scenario, count, json}, root) {
       throw Error('Main window covered by a dialog during '+at);
     const current = counters.sample(app.pid,root);
     const usage = counters.summarize(current, previous);
+    // Per process: name, working set MiB, private MiB, % of the machine's CPU (null for a new process).
+    const children = current.rows.map(p => [p.name, Math.round(p.ws/2**20), Math.round(p.priv/2**20),
+      counters.summarize({time:current.time, rows:[p]}, previous).cpuPct]);
     previous = current;
     const ms = Math.round(performance.now()-start);
     const dom = await c.send('Memory.getDOMCounters');
     const heap = await c.send('Runtime.getHeapUsage');
-    report.samples.push({at, ms, ...usage, ...dom, jsMiB:+(heap.usedSize/2**20).toFixed(2),
-      children:current.rows.map(p => [p.name, Math.round(p.ws/2**20), Math.round(p.priv/2**20)])});
+    report.samples.push({at, ms, ...usage, ...dom, jsMiB:+(heap.usedSize/2**20).toFixed(2), children});
     save();
     console.log(at, usage.workingMiB, usage.privateMiB, usage.cpuPct, dom.nodes, dom.jsEventListeners);
   }
@@ -190,21 +196,34 @@ async function measure({scenario, count, json}, root) {
       if (app.exitCode !== null || performance.now()-start>40000) throw Error('Reader not ready');
       await wait(50);
     }
-    if (scenario !== 'routes') reader = await connect(port,true,app);
+    const onMain = scenario === 'routes' || scenario === 'idle';
+    if (!onMain) reader = await connect(port,true,app);
     await evaluate(main,() => {
       localStorage.setItem('megulit-library-view','manage');
     });
-    const page = scenario === 'routes' ? main : reader;
+    const page = onMain ? main : reader;
+    // The hidden reader takes the focus when it starts. --front puts the home window in front, as
+    // for a user looking at it: its decorations run only then (web/idle-gate.js).
+    if (front) {
+      await main.send('Page.bringToFront');
+      await evaluate(main,() => window.focus());
+      await wait(300);
+      if (await evaluate(main,() => document.documentElement.dataset.ui) !== 'active') throw Error('Home window not in front');
+    }
     await wait(3000);
     previous = counters.sample(app.pid,root);
     await wait(5000);
     await sample(page,'idle');
-    if (scenario !== 'routes') await evaluate(reader,scenarios.bindReplay,scenario);
+    if (!onMain) await evaluate(reader,scenarios.bindReplay,scenario);
     const every = Math.ceil(count/6);
     const until = start+105000;
     while (report.completed<count && performance.now()<until) {
       const offset = report.completed;
-      if (scenario === 'routes') {
+      if (scenario === 'idle') {
+        // The untouched app: one CPU interval of 5 s per step.
+        await wait(5000);
+        report.completed++;
+      } else if (scenario === 'routes') {
         for (const route of ['library','detail','home']) {
           (timings[route] ??= []).push(await evaluate(main,scenarios.firstScreen,route));
         }
@@ -218,7 +237,7 @@ async function measure({scenario, count, json}, root) {
         await evaluate(reader,scenarios.menu);
         report.completed++;
       }
-      if (report.completed%every===0 || report.completed===count) await sample(page,report.completed);
+      if (scenario === 'idle' || report.completed%every===0 || report.completed===count) await sample(page,report.completed);
     }
     await wait(750);
     await sample(page,'rest');

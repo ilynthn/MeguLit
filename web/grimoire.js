@@ -41,11 +41,11 @@ function coverPalette(src){
    const sum=out.reduce((t,c)=>t+c.n,0);
    res(out.map(c=>{const [r,g,b]=c.k<0?c.rgb:vivid(c.rgb);return {c:`rgb(${r|0},${g|0},${b|0})`,w:Math.max(.18,c.n/sum)};}));
   }catch(e){console.warn('glow palette',e);res(FALLBACK);}
-  finally{img.close?.();}
  };
-  // a fetched blob is never cross-origin tainted; fall back to a plain image element
-  const viaImage=()=>{const img=new Image();img.onload=()=>analyse(img);img.onerror=()=>res(FALLBACK);img.src=src;};
-  fetch(src).then(r=>r.ok?r.blob():Promise.reject()).then(createImageBitmap).then(analyse,viaImage);});
+  /* 2026-12-18 (perf) covers are data: URLs and the page's CSP (connect-src) refuses fetch() of them, so the old fetch → bitmap path
+     always fell back to an image whose first drawImage decoded the whole cover on the main thread, about 60 ms right before the
+     home page's first paint. decode() decodes it off the main thread; drawing the decoded cover at 48×72 is then cheap. */
+  const img=new Image();img.src=src;img.decode().then(()=>analyse(img),()=>res(FALLBACK));});
  paletteCache.set(src,job);
  if(paletteCache.size>PALETTE_LIMIT)paletteCache.delete(paletteCache.keys().next().value);
  return job;
@@ -56,12 +56,37 @@ const glowOff=()=>document.documentElement.dataset.glow==='off';
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const glowRunning=()=>glow.active&&glow.paintedCover!==null&&glow.inView&&uiActive()&&!reduceMotion.matches;
+/* 2026-12-18 (perf) the six blobs are large, blurred and move a few pixels a second. As compositor animations the GPU process drew
+   all of them every vsync while the home page sat idle (about 3 % of a 16-thread PC). A drift steps them GLOW_FPS times a second
+   instead, with the same keyframes, easing and pause and resume; between steps nothing on the page changes and nothing is drawn. */
+const GLOW_FPS=30;
+function bezier(x1,y1,x2,y2){
+ const at=(t,a,b)=>((1-3*b+3*a)*t+(3*b-6*a))*t*t+3*a*t;
+ return x=>{let lo=0,hi=1,t=x;for(let i=0;i<24;i++){const v=at(t,x1,x2);if(Math.abs(v-x)<1e-5)break;if(v<x)lo=t;else hi=t;t=(lo+hi)/2;}return at(t,y1,y2);};
+}
+const ease=bezier(.4,0,.2,1),drifts=new Set();let driftTimer=0,driftAt=0;
+const state=el=>{const m=/translate\(-50%,\s*(-?[\d.]+)%\)\s*scale\((-?[\d.]+),\s*(-?[\d.]+)\)/.exec(el.style.transform||'');
+ return {y:m?+m[1]:0,sx:m?+m[2]:1,sy:m?+m[3]:1,o:el.style.opacity===''?.6:+el.style.opacity};};
+const place=(el,{y,sx,sy,o})=>{el.style.transform=`translate(-50%,${y.toFixed(2)}%) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;el.style.opacity=o.toFixed(3);};
+function stepDrifts(){
+ driftTimer=0;const now=performance.now(),dt=now-driftAt;driftAt=now;
+ for(const d of [...drifts]){d.elapsed=Math.min(d.duration,d.elapsed+dt);const k=ease(d.elapsed/d.duration);
+  place(d.el,{y:d.from.y+(d.to.y-d.from.y)*k,sx:d.from.sx+(d.to.sx-d.from.sx)*k,sy:d.from.sy+(d.to.sy-d.from.sy)*k,o:d.from.o+(d.to.o-d.from.o)*k});
+  if(d.elapsed>=d.duration){drifts.delete(d);d.onfinish?.();}}
+ if(drifts.size)driftTimer=setTimeout(stepDrifts,1000/GLOW_FPS);
+}
+class Drift{
+ constructor(el,to,duration){this.el=el;this.from=state(el);this.to=to;this.duration=duration;this.elapsed=0;this.onfinish=null;this.play();}
+ play(){if(drifts.has(this))return;drifts.add(this);if(!driftTimer){driftAt=performance.now();driftTimer=setTimeout(stepDrifts,1000/GLOW_FPS);}}
+ pause(){drifts.delete(this);if(!drifts.size){clearTimeout(driftTimer);driftTimer=0;}}
+ cancel(){this.onfinish=null;this.pause();}
+}
 function pulse(el){
  if(!glowRunning()||glow.motions.has(el))return;
- const to=`translate(-50%,${rnd(-6,22).toFixed(1)}%) scale(${rnd(.75,1.25).toFixed(2)},${rnd(.8,1.5).toFixed(2)})`,op=rnd(.35,1).toFixed(2);
- const a=el.animate([{transform:el.style.transform||'translate(-50%,0) scale(1)',opacity:el.style.opacity||.6},{transform:to,opacity:op}],{duration:rnd(2200,5200)/speed(),easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
+ const to={y:+rnd(-6,22).toFixed(1),sx:+rnd(.75,1.25).toFixed(2),sy:+rnd(.8,1.5).toFixed(2),o:+rnd(.35,1).toFixed(2)};
+ const a=new Drift(el,to,rnd(2200,5200)/speed());
  glow.motions.set(el,a);
- a.onfinish=()=>{el.style.transform=to;el.style.opacity=op;a.cancel();glow.motions.delete(el);pulse(el);};
+ a.onfinish=()=>{glow.motions.delete(el);pulse(el);};
 }
 function syncGlow(){
  const show=glow.active&&glow.paintedCover!==null;

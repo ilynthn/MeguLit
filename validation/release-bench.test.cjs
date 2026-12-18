@@ -181,3 +181,10 @@ test('只有无游戏换句回放模拟区域确认，Ctrl 快翻走真实按键
     assert.deepEqual(replies.filter(e => e.type==='regionShown').map(e => e.seq),scenario==='menu'?[]:[7]);
   }
 });
+
+test('空闲场景默认取 12 段各 5 秒，前台和网页目录两个开关默认关闭', () => {
+  const args = ['--build','fixture','--json','out.json','--scenario','idle'];
+  assert.deepEqual([options(args).count,options(args).front,options(args).webFolder],[12,false,false]);
+  const both = options([...args,'--front','--web-folder','--count','3']);
+  assert.deepEqual([both.count,both.front,both.webFolder],[3,true,true]);
+});

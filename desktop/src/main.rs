@@ -32,13 +32,25 @@ mod reader_source_smoke;
 #[cfg(windows)]
 mod window_chrome;
 use serde_json::{json, Value};
-use std::{path::PathBuf, process::Command, sync::atomic::{AtomicBool, AtomicU64, Ordering}};
+use std::{path::PathBuf, process::Command, sync::{Mutex, atomic::{AtomicBool, AtomicU64, Ordering}}};
 use tauri::{Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-struct DesktopState { root: PathBuf, exiting: AtomicBool, headless: bool, main_ready: AtomicBool, splash: Option<PathBuf>, window_memory:window_memory::WindowMemory,reader_background:AtomicBool,home_transition:home_transition::HomeTransition, main_ui_zoom_bits: AtomicU64 }
+struct DesktopState { root: PathBuf, exiting: AtomicBool, headless: bool, main_ready: AtomicBool, startup: Startup, window_memory:window_memory::WindowMemory,reader_background:AtomicBool,home_transition:home_transition::HomeTransition, main_ui_zoom_bits: AtomicU64 }
+/// 2026-12-18 (perf) the service starts on its own thread at launch, beside the WebView, instead of the WebView waiting for it
+/// (normal start: the preferences the startup island shows were read first) or the page's first request starting it (headless).
+/// The island starts on that thread once the preferences are in; whoever needs its flag, child or the language takes them here.
+struct Startup { job: Mutex<Option<std::thread::JoinHandle<Started>>>, done: std::sync::OnceLock<Started> }
+struct Started { language: String, splash: Option<PathBuf>, child: Mutex<Option<std::process::Child>> }
+impl Startup {
+    fn get(&self) -> &Started {
+        self.done.get_or_init(|| self.job.lock().ok().and_then(|mut job| job.take()).and_then(|job| job.join().ok())
+            .unwrap_or(Started { language: "zh".into(), splash: None, child: Mutex::new(None) }))
+    }
+    fn splash(&self) -> Option<&PathBuf> { self.get().splash.as_ref() }
+}
 struct TrayItems { language:std::sync::Mutex<String> }
 
 // Open the provider's own dialog, including its verification and QR flow.
@@ -394,7 +406,7 @@ fn anki_focus(shortcut: &str) -> bool {
 
 fn hide_home(app:&tauri::AppHandle)->Result<(),String>{
     let state=app.state::<DesktopState>();
-    if let Some(flag)=&state.splash{let _=std::fs::write(format!("{}.suppressed",flag.display()),"1");}
+    if let Some(flag)=state.startup.splash(){let _=std::fs::write(format!("{}.suppressed",flag.display()),"1");}
     if let Some(home)=app.get_webview_window("main"){
         let taskbar=home.set_skip_taskbar(true);
         let _=home.set_always_on_top(false);home.hide().map_err(|e|e.to_string())?;
@@ -484,7 +496,7 @@ async fn window_action(action: String, window: tauri::WebviewWindow, state: Stat
                 let status=json!({"host":"app.megulit","frontend":true,"visible":false});
                 let _=std::fs::create_dir_all(state.root.join("validation"));
                 let _=std::fs::write(state.root.join("validation/frontend-smoke.json"),serde_json::to_vec_pretty(&status).unwrap());
-            } else if let Some(flag)=&state.splash {
+            } else if let Some(flag)=state.startup.splash() {
                 let flag=flag.clone();
                 let _=std::fs::write(format!("{}.progress",flag.display()),"100");if window.label()=="main"{startup_mark(&state.root,"home-ready");}
                 // E391 once the startup island starts fading the window in (it writes .revealed), the page plays its entrance
@@ -576,7 +588,7 @@ fn reveal(app: &tauri::AppHandle) {
     }
     let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis() as u64).unwrap_or(0);
     let last=LAST_REVEAL.swap(now,Ordering::SeqCst);
-    if let Some(flag)=&app.state::<DesktopState>().splash{let _=std::fs::write(format!("{}.suppressed",flag.display()),"0");}
+    if let Some(flag)=app.state::<DesktopState>().startup.splash(){let _=std::fs::write(format!("{}.suppressed",flag.display()),"0");}
     if let Some(window) = home { let was_visible=window.is_visible().unwrap_or(false)&&!window.is_minimized().unwrap_or(false);
         // v1.1.1 (home stayed half transparent after a game closed): closing a game reveals home twice in a row. The second
         // reveal used to cancel the first one's fade-in and then return early, freezing the window at partial alpha.
@@ -790,26 +802,26 @@ fn main() {
     for window in &mut context.config_mut().app.windows {window.data_directory=Some(profile.clone());window.create=false;}
     hot_assets::wrap(&mut context,&root);
     let has_splash = !headless && root.join("native/StartupIsland.exe").is_file();
-    let preferences = if has_splash || (!headless && cfg!(windows)) {
-        run_service(root.clone(),json!({"action":"preferences"})).unwrap_or(json!({}))
-    } else { json!({}) };
-    let language = preferences["language"].as_str().unwrap_or("zh");
-    #[cfg(windows)]
-    let tray_language = language.to_owned();
-    let splash_process=if has_splash {
-        let flag=cache.join(format!("splash-{}.flag",std::process::id()));
-        let mut command=Command::new(root.join("native/StartupIsland.exe"));
-        command.arg(&flag).arg(language).arg(preferences["accent"].as_str().unwrap_or("#ad1539"));
-        #[cfg(windows)] command.creation_flags(0x08000000);
-        startup_mark(&root,"splash-start");command.spawn().ok().map(|child|{
-            let _=std::fs::write(format!("{}.pid",flag.display()),std::process::id().to_string());
-            let _=std::fs::write(format!("{}.progress",flag.display()),"20");
-            (flag,child)
-        })
-    }else{None};
-    let (splash, mut splash_child) = splash_process.unzip();
+    let job={let (root,cache)=(root.clone(),cache.clone());std::thread::spawn(move||{
+        let preferences=run_service(root.clone(),json!({"action":"preferences"})).unwrap_or(json!({}));
+        let language=preferences["language"].as_str().unwrap_or("zh").to_owned();
+        let splash_process=if has_splash {
+            let flag=cache.join(format!("splash-{}.flag",std::process::id()));
+            let mut command=Command::new(root.join("native/StartupIsland.exe"));
+            command.arg(&flag).arg(&language).arg(preferences["accent"].as_str().unwrap_or("#ad1539"));
+            #[cfg(windows)] command.creation_flags(0x08000000);
+            startup_mark(&root,"splash-start");command.spawn().ok().map(|child|{
+                let _=std::fs::write(format!("{}.pid",flag.display()),std::process::id().to_string());
+                let _=std::fs::write(format!("{}.progress",flag.display()),"20");
+                (flag,child)
+            })
+        }else{None};
+        let (splash,child)=splash_process.unzip();
+        Started{language,splash,child:Mutex::new(child)}
+    })};
+    let startup=Startup{job:Mutex::new(Some(job)),done:std::sync::OnceLock::new()};
     let window_memory=window_memory::WindowMemory::new(&root);
-    let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
+    let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), startup,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
     let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, linovelib_verify::linovelib_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
@@ -846,9 +858,10 @@ fn main() {
             if let Some(home)=app.get_webview_window("main"){window_policy::configure_home_frame(&home);}
             if !headless {
                 if !elevated { tray_menu::install(app.handle(), false)?; }
-                #[cfg(not(windows))]
-                let tray_language=run_service(app.state::<DesktopState>().root.clone(),json!({"action":"preferences"})).ok().and_then(|v|v["language"].as_str().map(str::to_string)).unwrap_or_else(||"zh".into());
-                let _=set_tray_language(tray_language,app.handle().clone());
+                // the language comes with the preferences on the startup thread; the WebView does not wait for it
+                let handle=app.handle().clone();
+                std::thread::spawn(move||{let language=handle.state::<DesktopState>().startup.get().language.clone();
+                    let main=handle.clone();let _=handle.run_on_main_thread(move||{let _=set_tray_language(language,main);});});
             }
             if headless && !ui_check {
                 let handle=app.handle().clone();
@@ -884,7 +897,8 @@ fn main() {
         let _ = std::fs::write(&stage, "creating hidden WebView");
         match create_windows_home(&app, &base_profile, &profile) {
             Ok(None) => {
-                finish_failed_home(&state, splash_child.take(), None, language);
+                let started=state.startup.get();
+                finish_failed_home(&state, started.child.lock().ok().and_then(|mut c|c.take()), None, &started.language);
                 std::process::exit(0);
             }
             Ok(Some(home)) => {
@@ -896,7 +910,8 @@ fn main() {
             Err(error) => {
                 let _ = std::fs::write(&stage, format!("WebView creation failed: {error}"));
                 startup_mark(&state.root, "webview-failed");
-                finish_failed_home(&state, splash_child.take(), Some(&error), language);
+                let started=state.startup.get();
+                finish_failed_home(&state, started.child.lock().ok().and_then(|mut c|c.take()), Some(&error), &started.language);
                 std::process::exit(1);
             }
         }

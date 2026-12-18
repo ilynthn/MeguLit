@@ -405,7 +405,7 @@ test('CG thumbnails: pictures that failed before do not hold back the ones after
 
 /* Codex #2521: KiriKiri CGs that story.json composes from PIMG layers are listed only once its recipes are installed (game-cg setRecipes).
    The story data installs them on the main thread when its identity check passes; the progress reading runs in a new worker, which had
-   none, so those unlocked CGs got no thumbnail. The worker is now started after the story data, with its recipes, and installs them first. */
+   none, so those unlocked CGs got no thumbnail. The worker's job is now sent after the story data, with its recipes, and installs them first. */
 test('CG thumbnails: the progress worker gets the story data\'s PIMG recipes and installs them before looking for pictures',async t=>{
  const Module=require('node:module'),recipes=[{variant:'ev1ab'}];
  const load=overrides=>{const file=path.join(__dirname,'..','services','progress-story.cjs'),m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));const normal=m.require.bind(m);m.require=id=>Object.hasOwn(overrides,id)?overrides[id]:normal(id);m._compile(fs.readFileSync(file,'utf8'),file);return m.exports;};
@@ -413,21 +413,51 @@ test('CG thumbnails: the progress worker gets the story data\'s PIMG recipes and
  t.after(()=>{fs.rmSync(root,{recursive:true,force:true});fs.rmSync(dir,{recursive:true,force:true});});
  /* the main thread: the story data is still being checked at first; the worker starts once it is ready, with the recipes it installed */
  let asked=0,installed=[];const started=[];
- class FakeWorker extends require('node:events'){constructor(file,options){super();started.push({data:options.workerData,installed:[...installed]});queueMicrotask(()=>this.emit('message',null));}terminate(){}}
+ class FakeWorker extends require('node:events'){postMessage(job){started.push({data:job,installed:[...installed]});queueMicrotask(()=>this.emit('message',null));}terminate(){}}
  const main=load({'node:worker_threads':{Worker:FakeWorker,isMainThread:true,parentPort:null,workerData:null},
   './story-data.cjs':{find:()=>{if(++asked<3)return {status:'preparing'};installed=recipes;return {status:'ready',data:{endings:[]}};}},
   './game-cg.cjs':{_recipes:()=>installed,storyProgress:()=>({state:'unknown',flags:new Map()})}});
  await main._internal.collect(root,game);
- assert.equal(started.length,1);assert.deepEqual(started[0].installed,recipes,'the worker starts after the story data installed its recipes');assert.deepEqual(started[0].data.recipes,recipes);
+ assert.equal(started.length,1);assert.deepEqual(started[0].installed,recipes,'the job goes to the worker after the story data installed its recipes');assert.deepEqual(started[0].data.recipes,recipes);
  /* the worker: the recipes are installed before the gallery's pictures are looked for */
  let set=null,posted;
- load({'node:worker_threads':{Worker:FakeWorker,isMainThread:false,parentPort:{postMessage:v=>{posted=v;}},workerData:{job:'progress-story',root,game,recipes}},
+ let receive;load({'node:worker_threads':{Worker:FakeWorker,isMainThread:false,parentPort:{on:(event,fn)=>{if(event==='message')receive=fn;},postMessage:v=>{posted=v;}},workerData:{job:'progress-story'}},
   './game-cg.cjs':{setRecipes:(exe,rows)=>{set={exe,rows};}},
   './save-progress.cjs':{read:()=>({cg:{entries:[{id:'ev1ab',images:['ev1ab'],done:true}],total:1,scenes:true}}),stampOf:()=>''},
   './card-wall.cjs':{sources:()=>set?.rows===recipes?[{source:'save',kind:'cg',name:'ev1ab'}]:[]},
   './script-endings.cjs':{read:()=>null}});
+ receive({root,game,recipes});
  assert.deepEqual(set,{exe:game.executable,rows:recipes});
  assert.equal(posted.cg.items[0].icon,'save:ev1ab','the composed CG gets its thumbnail key');
+});
+
+/* 2026-12-18 (perf) a first listing queues every game of the library. Each game used to get a new worker (its own start and
+   module loading, ~70 ms), 100 games kept a core busy for 7 s after start. One worker now reads the whole queue and leaves when it is
+   empty; a worker that dies takes only its own game with it. */
+test('progress reading: one worker reads a whole library queue, ends when it is done, and a crash loses only that game',async t=>{
+ const Module=require('node:module');
+ const load=overrides=>{const file=path.join(__dirname,'..','services','progress-story.cjs'),m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));const normal=m.require.bind(m);m.require=id=>Object.hasOwn(overrides,id)?overrides[id]:normal(id);m._compile(fs.readFileSync(file,'utf8'),file);return m.exports;};
+ const root=tmp();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const workers=[];let crash='';
+ class FakeWorker extends require('node:events'){constructor(file,options){super();this.jobs=[];this.ended=false;workers.push(this);if(options?.workerData?.game)this.postMessage(options.workerData);}
+  postMessage(job){this.jobs.push(job.game.id);setImmediate(()=>{if(job.game.id===crash){this.ended=true;this.emit('exit',1);return;}
+   this.emit('message',{cg:{done:1,total:2,items:[]},saveEndings:null,readEndings:null,saves:[]});});}
+  terminate(){this.ended=true;setImmediate(()=>this.emit('exit',1));}}
+ const story=load({'node:worker_threads':{Worker:FakeWorker,isMainThread:true,parentPort:null,workerData:null},
+  './story-data.cjs':{find:()=>({status:'missing'})},'./game-cg.cjs':{_recipes:()=>[]},'./save-progress.cjs':{stampOf:()=>''}});
+ const games=Array.from({length:40},(_,i)=>({id:'g'+i,title:'fixture '+i,executable:path.join(root,'g'+i,'game.exe'),original:null}));
+ const all=await Promise.all(games.map(game=>story._internal.collect(root,game)));
+ assert.equal(workers.length,1,'one worker for the whole queue');
+ assert.deepEqual(workers[0].jobs,games.map(g=>g.id),'every game read, in order');
+ assert.ok(all.every(value=>value.cg.done===1&&value.cg.total===2),'every game gets its own result');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.ok(workers[0].ended,'the worker ends once the queue is empty');
+ /* the next listing starts one again; a worker that dies mid-game: that game reads as nothing, the rest go on in a new one */
+ crash='h1';
+ const more=[0,1,2].map(i=>({id:'h'+i,title:'fixture h'+i,executable:path.join(root,'h'+i,'game.exe'),original:null}));
+ const after=await Promise.all(more.map(game=>story._internal.collect(root,game)));
+ assert.equal(workers.length,3);assert.deepEqual(workers.slice(1).map(w=>w.jobs),[['h0','h1'],['h2']]);
+ assert.deepEqual(after.map(v=>v.cg?.done??null),[1,null,1]);
 });
 
 /* Codex #2521: while the game's age rating is still being asked, its pictures are tagged #r18 for now; the answer says so (checking), and
