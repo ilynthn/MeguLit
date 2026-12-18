@@ -127,3 +127,5 @@ engine/target/
 
 # Cover mode text detection model: fetched by tools/package-text-detect.ps1 when a release is packaged
 native/text-detect/*.onnx
+# Cover mode in place, its text erase model: fetched by tools/package-text-erase.ps1 when a release is packaged
+native/text-erase/*.onnx

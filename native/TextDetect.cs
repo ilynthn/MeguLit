@@ -201,6 +201,15 @@ public static class TextDetect{
         Comparison<Rectangle> right=delegate(Rectangle a,Rectangle b){return b.Right.CompareTo(a.Right);};found.Lines.Sort(right);found.Fresh.Sort(right);
         return found;
     }
+    // 2026-12-18 cover mode in place (TextErase): the rows of the game's line on a picture of its box, Locate's choice of block (rows
+    // of one size aligned at their start, the length of the line picking between blocks) without the box around it; a row much
+    // lower than the block's own (a button's label beside it) left out. Null without such rows.
+    public static List<Rectangle> Dialogue(List<Rectangle> all,int W,int H,int chars){
+        double glyph=Math.Max(8,H*.014);var rows=all.FindAll(r=>r.Height>=glyph&&r.Width>=r.Height*1.5);double score;
+        var block=Block(rows,W,H,chars,false,null,out score);if(block==null)return null;
+        int tall=0;foreach(var r in block)tall=Math.Max(tall,r.Height);block.RemoveAll(r=>r.Height<tall*.7);
+        block.Sort((a,b)=>a.Top.CompareTo(b.Top));return block;
+    }
     // The lines of `now` that stand as they stood on `then` (both W x H, 32bpp): a line of `earlier` in the same place (top, bottom and
     // start within a fifth of a line) with the same pixels along what both show, the end of the line left out (the wait mark after
     // the last character goes when the next line comes; a line still typing out is shorter). Both turned for a column.
