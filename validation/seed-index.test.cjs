@@ -59,8 +59,11 @@ test('no index (a checkout, the tests own seeds): the seed files are read as bef
 });
 
 test('the index names every module parse() runs, so new rules never read an old index',()=>{
- const code=`const seed=require(${JSON.stringify(path.join(repo,'core/profiles/seed.cjs'))});const s=seed.load(process.argv[1]);if(s.errors.length)throw Error(s.errors[0]);
-  console.log(JSON.stringify(Object.keys(require.cache)));`;
+ /* Only what loading the seeds brings in: modules preloaded through NODE_OPTIONS (CI's no-live-relay / no-real-anki guards)
+    are already in require.cache before seed.cjs is required and are not seed code. */
+ const code=`const before=new Set(Object.keys(require.cache));
+  const seed=require(${JSON.stringify(path.join(repo,'core/profiles/seed.cjs'))});const s=seed.load(process.argv[1]);if(s.errors.length)throw Error(s.errors[0]);
+  console.log(JSON.stringify(Object.keys(require.cache).filter(f=>!before.has(f))));`;
  const r=spawnSync(process.execPath,['-e',code,seed.SEED_DIR],{encoding:'utf8',windowsHide:true});
  assert.equal(r.status,0,r.stderr);
  const used=JSON.parse(r.stdout).map(f=>path.relative(path.join(repo,'core'),f).split(path.sep).join('/')).sort();
