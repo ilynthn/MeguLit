@@ -48,12 +48,12 @@ const WORDS = {
 export const aggregateWords = locale => WORDS[locale] || WORDS.zh;
 /* 2026-12-18 在线结果按作品分开，每条下载源带生肉熟肉、年份、平台、版本（services/remote-games/release-name.cjs 读出来的） */
 const WORK_WORDS = {
-  zh:{ sources:n => `${n} 个下载源`, others:n => `其他 ${n} 部作品`, language:{ translated:'熟肉', raw:'生肉' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
-  en:{ sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', raw:'Japanese' },
+  zh:{ files:n => `${n} 个文件`, sources:n => `${n} 个下载源`, others:n => `其他 ${n} 部作品`, language:{ translated:'熟肉', raw:'生肉' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
+  en:{ files:n => `${n} files`, sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', raw:'Japanese' },
     editions:{ 初回限定版:'First limited', 初回版:'First press', 通常版:'Regular', 限定版:'Limited', 豪华版:'Deluxe', 完全版:'Complete', 廉価版:'Budget', DL版:'Download', パッケージ版:'Boxed',
-      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final' } },
-  ja:{ sources:n => `ダウンロード元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', raw:'日本語版' },
-    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版' } }
+      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release' } },
+  ja:{ files:n => `${n} ファイル`, sources:n => `ダウンロード元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', raw:'日本語版' },
+    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版' } }
 };
 const SOURCES_SHOWN = 4;
 const TONE = { NoReq:'good', NoSplDrive:'good', OnlinePlay:'good', magic:'warn', LoginPay:'warn', SplDrive:'warn' };
@@ -170,11 +170,14 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
     if (release.version) add('version', release.version);
     return box;
   }
-  function sourceRow(item, site, line) {
+  const cleanName = item => [item.release?.title || item.title || item.name, item.release?.group].filter(Boolean).join(' · ');
+  /* files: how many files of one site read the same (the row stands for them all); raw: an extra one of those, named by its file */
+  function sourceRow(item, site, line, { files = [], raw = false } = {}) {
     const li = element('li'), b = element('button', 'ag-item ag-source'), release = item.release;
-    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = item.name;
-    const main = element('span', 'ag-source-main');
-    main.append(element('span', 'ag-name ag-src-name', [release?.title || item.title || item.name, release?.group].filter(Boolean).join(' · ')), labelsOf(release));
+    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = files.length > 1 ? files.map(f => f.name).join('\n') : item.name;
+    const main = element('span', 'ag-source-main'), labels = labelsOf(release);
+    if (files.length > 1) { const count = element('span', 'ag-label ag-src-tag', ww.files(files.length)); count.dataset.kind = 'files'; labels.append(count); b.dataset.files = String(files.length); }
+    main.append(element('span', 'ag-name ag-src-name', raw ? item.name : cleanName(item)), labels);
     const where = element('span', 'ag-source-site');
     where.append(element('span', 'ag-site ag-src-site', site.name), tagsOf(site));
     b.append(main, where, ...downloadMark(item));
@@ -255,16 +258,25 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
     if (!shown.has(work.key)) { shown.add(work.key); box.classList.add('ag-new'); }
     name.append(element('strong', '', work.title), element('small', '', ww.sources(work.sources.length)));
     head.append(...(preview ? [preview({ title:work.title, name:work.title, cover:work.cover })] : []), name);
-    const first = element('ul', 'ag-items ag-sources lo-slots'), rest = work.sources.slice(SOURCES_SHOWN);
-    first.append(...work.sources.slice(0, SOURCES_SHOWN).map(({ item, site }) => sourceRow(item, site, line)));
+    /* files of one site that read exactly the same (name, translator, labels) are one row saying how many; the four rows go to
+       different sources or editions, and the files the row stands for are listed by their own names when the block opens */
+    const same = new Map();
+    for (const source of work.sources) {
+      const r = source.item.release, sign = [source.site.name, cleanName(source.item), r?.language, r?.year, ...(r?.platforms || []), ...(r?.editions || []), r?.version].join('\n');
+      (same.get(sign) || same.set(sign, []).get(sign)).push(source);
+    }
+    const rows = [...same.values()].map(list => ({ ...list[0], files:list.map(e => e.item) }));
+    const extra = [...same.values()].flatMap(list => list.slice(1).map(source => ({ ...source, raw:true })));
+    const first = element('ul', 'ag-items ag-sources lo-slots'), rest = [...rows.slice(SOURCES_SHOWN), ...extra];
+    first.append(...rows.slice(0, SOURCES_SHOWN).map(({ item, site, files }) => sourceRow(item, site, line, { files })));
     /* fewer sources than the block holds: keep the room, so the blocks line up */
-    for (let n = work.sources.length; n < SOURCES_SHOWN; n++) { const slot = element('li', 'ag-slot'); slot.setAttribute('aria-hidden', 'true'); first.append(slot); }
+    for (let n = rows.length; n < SOURCES_SHOWN; n++) { const slot = element('li', 'ag-slot'); slot.setAttribute('aria-hidden', 'true'); first.append(slot); }
     box.append(head, first);
     const more = element('button', 'ag-more');
     more.type = 'button';
     if (rest.length) {
       const drawer = element('div', 'ag-drawer'), inner = element('ul', 'ag-items ag-sources lo-rest');
-      inner.append(...rest.map(({ item, site }) => sourceRow(item, site, line))); drawer.append(inner); box.append(drawer);
+      inner.append(...rest.map(({ item, site, files, raw }) => sourceRow(item, site, line, { files, raw }))); drawer.append(inner); box.append(drawer);
       more.dataset.agMore = '';
       const set = state => {
         drawer.toggleAttribute('data-open', state); drawer.inert = !state; box.toggleAttribute('data-expanded', state); more.setAttribute('aria-expanded', String(state));

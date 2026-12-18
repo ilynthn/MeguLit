@@ -20,7 +20,7 @@ test('真实的长文件名：作品名干净，汉化组单独拿出来，日�
 
 test('其他真实写法：读得出的标上，读不出的不标，名字里的别名留着', () => {
   assert.deepEqual(read('[5pb. & Nitroplus] 命运石之门0／Steins;Gate 0【Steam官方中文】.part1.rar'),
-    { title:'命运石之门0／Steins;Gate 0', group:'', language:'translated', year:null, platforms:[], editions:['Steam'], version:null });
+    { title:'命运石之门0／Steins;Gate 0', group:'', language:'translated', year:null, platforms:[], editions:['官中', 'Steam'], version:null }, '官方中文是官中');
   assert.deepEqual(read('[5pb. & Nitroplus] 命运石之门0／Steins;Gate 0【科学社】[V2.00(7.25)最终版].part2.rar'),
     { title:'命运石之门0／Steins;Gate 0', group:'科学社', language:'translated', year:null, platforms:[], editions:['最终版'], version:'v2.00' });
   assert.deepEqual(read('[AVG]命运石之门0 汉化免安装版'), { title:'命运石之门0', group:'', language:'translated', year:null, platforms:[], editions:['免安装版'], version:null });
@@ -31,4 +31,26 @@ test('其他真实写法：读得出的标上，读不出的不标，名字里�
   assert.deepEqual(read('STEINS;GATE 0'), { title:'STEINS;GATE 0', group:'', language:null, year:null, platforms:[], editions:[], version:null }, '名字里的数字不是标签');
   assert.deepEqual(parse('命运石之门 (STEINS;GATE)').keys, ['命运石之门steinsgate', '命运石之门', 'steinsgate'], '中文名和原名都能拿来认作品');
   assert.equal(title('[170803][KEMCO] レイジングループ.7z'), 'レイジングループ');
+});
+
+/* 2026-12-18 审图：真红小站把文件放在「命运石之门(STEINS;GATE)」文件夹里，文件名却是「运石之门(STEINS;GATE)(…)」，
+   三条都显示成缺字的名字，而且 Steam汉化版、Steam官中、原版汉化读成一样 */
+test('站点把文件名开头切掉了字：按所在文件夹补全；括号里的官中、原版是不同的版本', () => {
+  const folder = '命运石之门(STEINS;GATE)';
+  const shown = name => { const r = parse(name, { folder }); return [r.title, ...r.editions].join(' '); };
+  assert.deepEqual(['运石之门(STEINS;GATE)(Steam汉化版).7z', '运石之门(STEINS;GATE)(Steam官中).7z', '运石之门(STEINS;GATE)(原版汉化).7z'].map(shown),
+    ['命运石之门(STEINS;GATE) Steam', '命运石之门(STEINS;GATE) 官中 Steam', '命运石之门(STEINS;GATE) 原版']);
+  assert.deepEqual(parse('运石之门(STEINS;GATE)(Steam官中).7z', { folder }).keys, parse(folder).keys, '补全后和同一部作品认到一起');
+  assert.equal(parse('命运石之门:ELITE(STEINS;GATE ELITE).7z', { folder }).title, '命运石之门:ELITE(STEINS;GATE ELITE)', '文件名本来完整的不动');
+  assert.equal(parse('0（STEINS;GATE 0)(官中).7z', { folder:'命运石之门 0 (STEINS;GATE 0)' }).title, '0（STEINS;GATE 0)', '差得多的不算切掉，不乱补');
+  assert.equal(parse('运石之门(STEINS;GATE).7z').title, '运石之门(STEINS;GATE)', '不知道文件夹时照原样');
+  assert.deepEqual(read('[MAGES.×Nitroplus（ニトロプラス）][20151210]STEINS;GATE 0[v17102][PlayStation 3][科学社][20170727][CHS].rar').platforms, ['PS3']);
+});
+
+test('searchgal 从链接里拿到文件夹，缺字的文件名在结果里已经补全', () => {
+  const { group } = require('../services/remote-games/searchgal.cjs');
+  const url = name => 'https://example.invalid/files/' + encodeURIComponent('命运石之门(STEINS;GATE)') + '/' + encodeURIComponent(name);
+  const site = group({ name:'真红小站', tags:['NoReq'], items:[{ name:'运石之门(STEINS;GATE)(原版汉化).7z', url:url('运石之门(STEINS;GATE)(原版汉化).7z') }] });
+  assert.equal(site.items[0].release.title, '命运石之门(STEINS;GATE)');
+  assert.equal(site.items[0].name, '运石之门(STEINS;GATE)(原版汉化).7z', '原文件名照旧留着，悬停能看到');
 });

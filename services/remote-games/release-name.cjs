@@ -14,13 +14,13 @@ const RAW = /生肉|日文|日语|日語|日版|(?:^|[^a-z])(?:jp|jpn|raw)(?![a-
 const PLATFORMS = [
   [/(?:^|[^a-z])(?:windows|win(?:dows)?\s?\d{0,2}|pc)(?![a-z])/i, 'Windows'], [/android|安卓|(?:^|[^a-z])apk(?![a-z])/i, 'Android'],
   [/(?:^|[^a-z])(?:mac\s?os|macos|mac|osx)(?![a-z])/i, 'Mac'], [/(?:^|[^a-z])ios(?![a-z])/i, 'iOS'], [/(?:^|[^a-z])linux(?![a-z])/i, 'Linux'],
-  [/(?:^|[^a-z])(?:psv|ps\s?vita|vita)(?![a-z])/i, 'PSV'], [/(?:^|[^a-z])psp(?![a-z])/i, 'PSP'], [/(?:^|[^a-z])ps\s?([2-5])(?![a-z\d])/i, m => 'PS' + m[1]],
+  [/(?:^|[^a-z])(?:psv|ps\s?vita|vita)(?![a-z])/i, 'PSV'], [/(?:^|[^a-z])psp(?![a-z])/i, 'PSP'], [/(?:^|[^a-z])(?:ps|playstation)\s?([2-5])(?![a-z\d])/i, m => 'PS' + m[1]],
   [/(?:^|[^a-z])(?:switch|nsw|ns)(?![a-z])/i, 'Switch'], [/(?:^|[^a-z])(?:xbox\s?360|x360)(?![a-z])/i, 'Xbox 360']
 ];
 const EDITIONS = [
   [/初回限定版/, '初回限定版'], [/初回版/, '初回版'], [/通常版/, '通常版'], [/(?<!初回)限定版/, '限定版'], [/豪華版|豪华版/, '豪华版'], [/完全版/, '完全版'],
   [/廉価版/, '廉価版'], [/(?:^|[^a-z])DL版|(?:^|[^a-z])DL(?![a-z])/i, 'DL版'], [/パッケージ版/, 'パッケージ版'], [/体[验験]版|(?:^|[^a-z])trial(?![a-z])/i, '体验版'],
-  [/(?:^|[^a-z])HD(?![a-z])/i, 'HD'], [/(?:^|[^a-z\d])4K(?![a-z])/i, '4K'], [/steam/i, 'Steam'], [/(?:^|[^a-z])DMM(?![a-z])/i, 'DMM'], [/dlsite/i, 'DLsite'],
+  [/官中|官方中文|官方简|官方繁/, '官中'], [/原版/, '原版'], [/(?:^|[^a-z])HD(?![a-z])/i, 'HD'], [/(?:^|[^a-z\d])4K(?![a-z])/i, '4K'], [/steam/i, 'Steam'], [/(?:^|[^a-z])DMM(?![a-z])/i, 'DMM'], [/dlsite/i, 'DLsite'],
   [/硬盘版|硬碟版/, '硬盘版'], [/免安装/, '免安装版'], [/重制版|重製版|remaster(?:ed)?/i, '重制版'], [/修正版/, '修正版'], [/最终版|最終版|final(?![a-z])/i, '最终版']
 ];
 const VERSION = /(?:^|[^a-z\d])v(?:er\.?|ersion)?\s?(\d+(?:\.\d+)+[a-z]?)(?![\d.])/i;
@@ -67,8 +67,19 @@ function dated(text, into) {
   return true;
 }
 
-/* name: a file name or a page title. Returns the parts above; title is never empty (falls back to the stem). */
-function parse(name) {
+/* name: a file name or a page title. Returns the parts above; title is never empty (falls back to the stem).
+   folder: the folder the file sits in, when known. Some sites cut the first characters off a file name
+   (shinnku: 命运石之门(STEINS;GATE)/运石之门(STEINS;GATE)(Steam官中).7z); when the folder's title is the file's title
+   with one or two characters more in front, the folder's title is the right one. */
+function parse(name, { folder } = {}) {
+  const out = read(name);
+  if (!folder) return out;
+  const whole = read(folder), cut = fold(out.title), full = fold(whole.title);
+  if (cut.length >= 2 && full.length - cut.length >= 1 && full.length - cut.length <= 2 && full.endsWith(cut))
+    Object.assign(out, { title:whole.title, names:whole.names, keys:whole.keys });
+  return out;
+}
+function read(name) {
   const raw = String(name || '').trim();
   const stem = volume(raw)?.stem || raw.replace(/\.(?:7z|rar|zip|exe|iso)$/i, '');
   const out = { title:'', group:'', language:null, year:null, platforms:[], editions:[], version:null, vndb:null };

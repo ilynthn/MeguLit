@@ -35,7 +35,12 @@ const pages = query => [
 /* 2026-12-18 店主搜 STEINS;GATE 时各站回的样子（真实的站名和标题，挑了几条）：同系列四部作品散在各站，一个真实的长文件名，一个要付费的站 */
 const LONG = '[MAGES.×Nitroplus（ニトロプラス）][20100826]STEINS;GATE[v2002][Windows][KFC特创组×无节操汉化组&V1.1＋修正][20120614][CHS].rar';
 const page = (name, tags, names) => ({ name, tags, error:null, items:names.map((n, i) => ({ name:n, url:'https://example.invalid/' + encodeURIComponent(name) + '/' + i })) });
-const STEINS = { total:8, completed:8, done:true, error:null, cursor:null, groups:[
+/* 真红小站的真实样子：文件放在「命运石之门(STEINS;GATE)」文件夹里，文件名却少了开头的「命」；同一版本另有一份 zip，补全后和 Steam官中 那份读起来一模一样 */
+const CUT = ['运石之门(STEINS;GATE)(Steam汉化版).7z', '运石之门(STEINS;GATE)(Steam官中).7z', '运石之门(STEINS;GATE)(原版汉化).7z'];
+const TWIN = '命运石之门(STEINS;GATE)(Steam官中).zip';
+const filed = name => ({ name, url:'https://example.invalid/files/' + encodeURIComponent('命运石之门(STEINS;GATE)') + '/' + encodeURIComponent(name) });
+const STEINS = { total:9, completed:9, done:true, error:null, cursor:null, groups:[
+  { name:'真红小站', tags:['NoReq'], error:null, items:[...CUT, TWIN].map(filed) },
   page('猫猫网盘', ['NoReq'], [LONG, '[MAGES.] STEINS;GATE RE BOOT 命运石之门:重启 汉化硬盘版 [全年龄] [官方简繁中日英文].rar']),
   page('FuFuACG', ['LoginPay'], ['命运石之门 (STEINS;GATE)', 'STEINS;GATE 0']),
   page('鲲Galgame', ['NoReq', 'magic'], ['命运石之门', '命运石之门 0', 'STEINS;GATE RE:BOOT（命运石之门：重启）', 'Steins;Gate：变移空间的八重奏']),
@@ -384,6 +389,27 @@ test('在线结果按作品分块：每块四行一样高、展开看其余、�
   assert.deepEqual(long, { text:'STEINS;GATE · KFC特创组×无节操汉化组', oneLine:true, size:'14px', align:'start', tags:['熟肉', '2010', 'Windows', 'v1.1'], site:'猫猫网盘' },
     '长文件名：干净的名字一行、正常字号左对齐，标签是生肉熟肉、年份、平台、版本；完整文件名在悬停提示里');
   assert.ok(!/20100826|20120614|CHS|v2002|MAGES|\.rar/.test(long.text), '主文字里没有已经变成标签的片段');
+});
+
+/* 2026-12-18 审图：真红小站的文件名少了开头的「命」，三条显示成「运石之门(STEINS;GATE)」；Steam汉化版、Steam官中、原版汉化读成一样的两行。
+   作品名按所在文件夹补全；读起来完全一样的文件合成一行写「N 个文件」，展开后按各自文件名列出 */
+test('来源名字不缺字、不同版本标签分得开、一样的文件合成一行写几个文件', { skip: !hasEdge, timeout: 90000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  await edge.evaluate("window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-toolbar')", '新版库');
+  await edge.evaluate("(()=>{const i=document.querySelector('#game-search');i.value='STEINS;GATE';i.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
+  await until("document.querySelectorAll('.lm-online .lo-game').length>=4", '作品块');
+  const rows = () => edge.evaluate(`[...document.querySelector('.lm-online .lo-game').querySelectorAll('.ag-source')].filter(b=>b.querySelector('.ag-src-site').textContent==='真红小站')
+    .map(b=>({ name:b.querySelector('.ag-src-name').textContent, tags:[...b.querySelectorAll('.ag-src-tag')].map(t=>t.textContent).join(' '), shown:!!b.closest('.lo-slots') }))`);
+  const first = await rows();
+  t.diagnostic(JSON.stringify(first));
+  assert.ok(first.every(r => !r.name.startsWith('运石之门')), '文件名缺的「命」按文件夹补回来');
+  assert.deepEqual(first.filter(r => r.shown).map(r => r.name + ' | ' + r.tags), [
+    '命运石之门(STEINS;GATE) | 熟肉 Steam', '命运石之门(STEINS;GATE) | 熟肉 官中 Steam 2 个文件', '命运石之门(STEINS;GATE) | 熟肉 原版'
+  ], '三个版本标签分得开，各一行；读起来一样的两个文件合成一行写明 2 个文件，默认四行里没有重复');
+  await edge.evaluate("document.querySelector('.lm-online .lo-game [data-ag-more]').click();1");
+  await until("!document.querySelector('.lm-online .lo-game .ag-drawer').inert", '展开');
+  assert.ok((await rows()).some(r => r.name === TWIN && !r.shown), '展开后合并掉的那个文件按自己的文件名列出来');
 });
 
 /* 2026-12-18 店主：小说和漫画结果要用真封面。小説家になろう的作品自己没有封面地址，服务按书名去 Bangumi 找同一部作品的封面；

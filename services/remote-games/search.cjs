@@ -31,7 +31,7 @@ function describe(source,libraryId,row,lookup) {
   const kind=row.tags?.find(t=>t.kind)?.kind;
   /* 生肉 / 熟肉, year, platform and edition from the file name: release-name.cjs, the one set of rules */
   /* the site's own title names the work when it gives one; the file name still tells the labels */
-  const release=parse(row.name);
+  const release=parse(row.name,{folder:String(row.path||'').split('/').at(-2)||undefined});
   if (row.title) Object.assign(release,{title:row.title,keys:parse(row.title).keys});
   const language=release.language==='translated'?'zh':release.language==='raw'||/原版/.test(row.name)?'ja':
     kind==='raw'?'ja':kind==='translated'?'zh':null;

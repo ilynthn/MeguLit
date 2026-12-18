@@ -29,6 +29,13 @@ function direct(href) {
     return base && archive(base.slice(base.lastIndexOf('/') + 1)) ? { site:site.id, host:site.hosts[0], path:'/' + base } : null;
   } catch { return null; }
 }
+/* the folder a listed file sits in, when the link ends in that file: release-name mends a file name the site cut short */
+function folderOf(url, name) {
+  try {
+    const parts = decodeURIComponent(url.pathname).split('/');
+    return parts.at(-1) === name && parts.length > 2 ? parts.at(-2) : undefined;
+  } catch { return undefined; }
+}
 function group(result) {
   if (!result || typeof result.name !== 'string' || !result.name.trim()) return null;
   if (Array.isArray(result.tags) && result.tags.includes(PAID)) return null;
@@ -37,7 +44,7 @@ function group(result) {
     try { url = new URL(item?.url); } catch { return []; }
     if (!['https:','http:'].includes(url.protocol) || url.username || url.password || typeof item.name !== 'string' || !item.name.trim() || NOT_A_WORK.test(item.name.trim()) || SYNOPSIS(item.name.trim())) return [];
     const name = item.name.trim().slice(0, 300);
-    return [{ name, url:url.href, direct:!!direct(url.href), release:release.parse(name) }];
+    return [{ name, url:url.href, direct:!!direct(url.href), release:release.parse(name, { folder:folderOf(url, name) }) }];
   }).slice(0, LIMIT.items);
   const error = typeof result.error === 'string' && result.error.trim() ? result.error.trim().slice(0, 300) : null;
   if (!items.length && !error) return null;
