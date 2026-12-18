@@ -9,10 +9,10 @@
    中文界面的字体栈第一个是微软雅黑，它的假名是中文字形；日文那套（lang="ja"）第一个是 Yu Gothic UI，它的假名为界面压窄过。
    这里定义一个只覆盖假名的字体，各处无衬线字体栈都放在最前面：假名落到 Yu Gothic（非 UI 版，Regular 在 Windows 上偏细，常规字重用 Medium），没有就用 Meiryo；
    汉字、中文标点、拉丁字母和数字不在 unicode-range 里，照旧用后面原来的字体。
-   Yu Gothic 的假名是全角等宽，排在作品名里字距太松，只在这个字体里开 palt（比例字宽，约 0.85 字宽；UI 版压到约 0.73）；写在 @font-face 里，中文标点不受影响。 */
-@font-face{font-family:"MeguLit Kana";font-weight:100 349;src:local("Yu Gothic Regular"),local("YuGothic-Regular"),local("Meiryo"),local("Meiryo-Regular");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F;font-feature-settings:"palt"}
-@font-face{font-family:"MeguLit Kana";font-weight:350 550;src:local("Yu Gothic Medium"),local("YuGothic-Medium"),local("Meiryo"),local("Meiryo-Regular");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F;font-feature-settings:"palt"}
-@font-face{font-family:"MeguLit Kana";font-weight:551 1000;src:local("Yu Gothic Bold"),local("YuGothic-Bold"),local("Meiryo Bold"),local("Meiryo-Bold");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F;font-feature-settings:"palt"}
+   假名按全角排，和汉字一样宽；不要开 palt：它把假名压到约 0.84 字宽，作品名比用雅黑时还窄（2026-12-18 店主）。 */
+@font-face{font-family:"MeguLit Kana";font-weight:100 349;src:local("Yu Gothic Regular"),local("YuGothic-Regular"),local("Meiryo"),local("Meiryo-Regular");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F}
+@font-face{font-family:"MeguLit Kana";font-weight:350 550;src:local("Yu Gothic Medium"),local("YuGothic-Medium"),local("Meiryo"),local("Meiryo-Regular");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F}
+@font-face{font-family:"MeguLit Kana";font-weight:551 1000;src:local("Yu Gothic Bold"),local("YuGothic-Bold"),local("Meiryo Bold"),local("Meiryo-Bold");unicode-range:U+3040-30FF,U+31F0-31FF,U+FF65-FF9F}
 :root{color-scheme:dark;--accent:#ad1539;--accent-light:#e88b9e;--radius:18px;font-family:"MeguLit Kana","Microsoft YaHei UI","Segoe UI","Yu Gothic UI",sans-serif;font-synthesis:none;font-size:14px;background:var(--bg);color:var(--text)}
 /* 2026-12-14 grid and type tokens (Müller-Brockmann grid + Van de Graaf, docs: megulit-ui-design 「网格与版式」). One ruler for every page:
    spacing only in 4px steps, four type sizes plus one display size whose line heights are all multiples of 4, two radii, and a

@@ -14,6 +14,8 @@ export function cardify(card,opts){
  // Pages repaint and call this again on the same card: keep one controller per card.
  if(card.__tiltStop)return card.__tiltStop;
  const spin=!!(opts&&typeof opts==='object'&&opts.spin);
+ /* opts.tilt scales the pointer tilt angles (default 1); the home page's dealt cards turn at 0.35 (2026-12-18 owner: 主角卡倾角减弱 65%) */
+ const gain=opts&&typeof opts==='object'&&Number.isFinite(opts.tilt)?opts.tilt:1;
  const host=card.closest('.tv-home')||card.parentElement;
  const initialTransition=face.style.transition;
  const state={rx:0,ry:0,scale:1,x:.5,y:.5,strength:0};
@@ -47,7 +49,7 @@ export function cardify(card,opts){
   const x=Math.max(0,Math.min(1,(pointer.x-r.left)/r.width));
   const y=Math.max(0,Math.min(1,(pointer.y-r.top)/r.height));
   const depth=pressed?1.6:1;
-  target={rx:(.5-y)*20*depth*strength,ry:(x-.5)*20*depth*strength,
+  target={rx:(.5-y)*20*depth*strength*gain,ry:(x-.5)*20*depth*strength*gain,
    scale:1+(pressed?-.04:.03)*strength,x,y,strength};
  }
  /* after a drag the speed carries on and a spring pulls back to rest (a touch under-damped, so a hard flick swings past and settles) */
