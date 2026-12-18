@@ -43,13 +43,13 @@ rem the upstream MAGES engine (5pb games: CHAOS;CHILD, STEINS;GATE 0, ...) with 
 copy /y "%~dp0MagesEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\mages.cpp" >nul || exit /b 1
 rem engine-draw Unity IL2CPP: LunaHook's Unity engine with the text setters observed (UnityEngine.cpp) and its roles reader
 copy /y "%~dp0UnityEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\unity.cpp" >nul || exit /b 1
-for %%F in (Il2cppDraw.h Il2cppDrawRoles.h Il2cppUiHide.h UnityRoles.h UnityChoiceText.h UtageRead.h NaninovelChoices.h NaninovelChoiceGeometry.h NaninovelCatalogGeometry.h NaninovelBacklogGeometry.h HigurashiTmp.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\%%F" >nul || exit /b 1
+for %%F in (Il2cppDraw.h Il2cppDrawRoles.h Il2cppUiHide.h UnityRoles.h UnityChoiceText.h UtageRead.h UnityTextSetters.h NaninovelChoices.h NaninovelChoiceGeometry.h NaninovelCatalogGeometry.h NaninovelBacklogGeometry.h HigurashiTmp.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\%%F" >nul || exit /b 1
 for %%F in (hde32.h pstdint.h) do copy /y "%~dp0..\shared\minhook\src\hde\%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\%%F" >nul || exit /b 1
 rem yuzu and its forks (64-bit only): LunaHook's emulators/yuzu.cpp with the guest-string write-back (GuestText.h, GuestTextHook.h; YuzuGuestText.h lists the IL2CPP setters)
 copy /y "%~dp0YuzuEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\yuzu.cpp" >nul || exit /b 1
 for %%F in (YuzuGuestText.h GuestText.h GuestTextHook.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\%%F" >nul || exit /b 1
 rem yuzu: the IL2CPP text setters of a Unity title the table does not list (generic setters off unless MEGULIT_GUEST_ENGINE=1; a title whose diff sets draw.yuzuGuestMethods gets its own method)
-copy /y "%~dp0GuestIl2cpp.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\GuestIl2cpp.h" >nul || exit /b 1
+for %%F in (GuestIl2cpp.h UnityTextSetters.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\%%F" >nul || exit /b 1
 rem PPSSPP: LunaHook's emulators/ppsspp.cpp with the same guest-string write-back
 copy /y "%~dp0PpssppEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\ppsspp.cpp" >nul || exit /b 1
 rem Vita3K, PCSX2 (64-bit only): LunaHook's emulators/vita3k.cpp and PCSX2.cpp with the same guest-string write-back

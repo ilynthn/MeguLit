@@ -165,6 +165,46 @@ int main()
     Check(unknown.Stream(newText, look) == newText, "without the fields (no size known) nothing takes over a stream");
   }
   {
+    // 2026-12-18: the list is UnityTextSetters.h, the PC Unity hook's own (UnityEngine.cpp). Before, the guest kept a list of its
+    // own (TMP_Text, TextMeshPro(UGUI), UI.Text, TextMesh): NGUI's UILabel (no namespace), UI Toolkit's TextElement and GUIText were
+    // never hooked on the Switch, while the PC hooked them.
+    Image g;
+    uint64_t setText = g.Str("set_text"), setValue = g.Str("set_value");
+    uint64_t label = g.Class(g.Str("UILabel"), g.Str(""));
+    uint64_t element = g.Class(g.Str("TextElement"), g.Str("UnityEngine.UIElements"));
+    uint64_t field = g.Class(g.Str("TextField"), g.Str("UnityEngine.UIElements"));
+    uint64_t mesh = g.Class(g.Str("TextMesh"), g.Str("UnityEngine"));
+    uint64_t gui = g.Class(g.Str("GUIText"), g.Str("UnityEngine"));
+    uint64_t own = g.Class(g.Str("Label"), g.Str("")); // a game's own class outside any namespace
+    g.MethodNew(Image::Code + 0x100, setText, label);
+    g.MethodNew(Image::Code + 0x200, setText, element);
+    g.MethodNew(Image::Code + 0x300, setValue, field); // what the player types: never hooked in the guest
+    g.MethodNew(Image::Code + 0x400, setText, mesh);
+    g.MethodNew(Image::Code + 0x500, setText, gui);
+    g.MethodNew(Image::Code + 0x600, setText, own);
+    auto all = TextSetters(g.View(), Image::Code, Image::Code + 0x1000000);
+    printf("-- the shared list\n");
+    auto l = Find(all, Image::Code + 0x100);
+    Check(l && l->space.empty() && l->klass == "UILabel" && l->row && l->row->kind == UnityTextSetters::Plain, "NGUI UILabel.set_text, a class without a namespace");
+    Check(Find(all, Image::Code + 0x200) && Find(all, Image::Code + 0x400) && Find(all, Image::Code + 0x500), "UIElements.TextElement, TextMesh and GUIText");
+    Check(!Find(all, Image::Code + 0x300), "UIElements.TextField.set_value (the player's input) is left out");
+    Check(!Find(all, Image::Code + 0x600), "a class of the game's own that is not in the list is left out");
+    Check(all.size() == 4, "exactly those four");
+    auto names = SetterNames(g.View());
+    Check(TextSetters(g.View(), Image::Code, Image::Code + 0x1000000, names).size() == 4, "names found once give the same setters on a later pass");
+  }
+  {
+    printf("-- streams and readouts\n");
+    uint64_t box = 0x21000123A0ull;
+    Check(StreamOf(box, 0x81000100) == StreamOf(box, 0x81000100), "one component and one caller: one stream");
+    Check(StreamOf(box, 0x81000100) != StreamOf(box, 0x81000200), "one component set from two places: two streams");
+    Check((StreamOf(box, 0x81000100) & ((1ull << 39) - 1)) == box, "the component stays readable in the stream's low bits");
+    Check(StreamOf(box, 0x81000100) != StreamOf(box + 0x80, 0x81000100), "two components: two streams");
+    auto readout = [](const char16_t *s) { return Readout(s, std::char_traits<char16_t>::length(s)); };
+    Check(readout(u"12") && readout(u"00:31") && readout(u"100%") && readout(u"３／１０"), "counters, clocks and percentages are readouts");
+    Check(!readout(u"") && !readout(u"　") && !readout(u"はい") && !readout(u"第3話") && !readout(u"「3つ」"), "a blank, words and numbers inside words are not");
+  }
+  {
     // not a Unity game: no such names anywhere
     Image g;
     g.Str("drawText");

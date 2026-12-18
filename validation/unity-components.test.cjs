@@ -127,7 +127,9 @@ test('the Unity write-back never puts another font on the game component and nev
  const cpp=read('native/megulithook/UnityEngine.cpp');
  assert.doesNotMatch(cpp,/apply_font\s*\(/);
  assert.doesNotMatch(cpp,/ensure_tmp_font_loaded/);
- assert.match(cpp,/"UnityEngine\.UIElements", "TextField", "set_value", 1, 2, nullptr, false\}/);
+ /* the setter rows live in UnityTextSetters.h (shared with the Switch guest scan); an Input row is hooked read-only */
+ assert.match(read('native/megulithook/UnityTextSetters.h'),/"UnityEngine\.UIElements", "TextField", "set_value", 1, Input, nullptr\}/);
+ assert.match(cpp,/case UnityTextSetters::Input:[^\n]*\n\s*return \{r\.assembly, r\.ns, r\.klass, r\.name, r\.argc, 2, nullptr, false\};/);
  assert.match(cpp,/"FairyGUI", "TextField", "set_text", 1, 2, fairygui_text, false\}/);
  const bridge=read('native/HookBridge.cs');
  assert.doesNotMatch(bridge,/UseUnityFont|UnityFontDir|unity-font/);

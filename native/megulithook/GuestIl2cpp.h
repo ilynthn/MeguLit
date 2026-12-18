@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 // MeguLit 2026-12-08 (yuzu: any Unity game, not only the titles in LunaHook's table). A Unity game on the Switch is IL2CPP: every
-// text on screen goes through a handful of managed setters (TMPro.TMP_Text.set_text / SetText, UnityEngine.UI.Text.set_text),
+// text on screen goes through a handful of managed setters (UnityTextSetters.h: TMPro.TMP_Text.set_text / SetText, UI.Text.set_text, ...),
 // whose argument is the System.String the component draws. Their addresses differ per game and per version, but the IL2CPP
 // runtime keeps a MethodInfo for each method of every class it has initialised, and the layout of that record is the same in
 // every game of one IL2CPP generation:
@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "UnityTextSetters.h"
 
 namespace MeguLitGuestIl2cpp
 {
@@ -48,8 +49,8 @@ namespace MeguLitGuestIl2cpp
       memcpy(&out, p, 8);
       return true;
     }
-    // a short zero-terminated ASCII name
-    bool Name(uint64_t gva, std::string &out, size_t max = 48) const
+    // a short zero-terminated ASCII name (`empty`: "" is a name too, the namespace of a class outside any)
+    bool Name(uint64_t gva, std::string &out, size_t max = 48, bool empty = false) const
     {
       out.clear();
       for (size_t i = 0; i <= max; i++)
@@ -58,7 +59,7 @@ namespace MeguLitGuestIl2cpp
         if (!p)
           return false;
         if (!*p)
-          return !out.empty();
+          return empty || !out.empty();
         if (*p < 0x20 || *p > 0x7e)
           return false;
         out.push_back((char)*p);
@@ -67,21 +68,15 @@ namespace MeguLitGuestIl2cpp
     }
   };
 
-  // A managed text setter: `method` is the guest address of its code, the string is its first argument after `this`.
+  // A managed text setter: `method` is the guest address of its code, the string is its first argument after `this`. `row`: its
+  // line in UnityTextSetters.h, the list the PC Unity hook (UnityEngine.cpp) uses too.
   struct Setter
   {
     uint64_t method;
     std::string space, klass, name;
+    const UnityTextSetters::Row *row = nullptr;
     bool operator==(const Setter &o) const { return method == o.method; }
   };
-  inline bool TextClass(const std::string &space, const std::string &klass)
-  {
-    if (space == "TMPro")
-      return klass == "TMP_Text" || klass == "TextMeshProUGUI" || klass == "TextMeshPro";
-    if (space == "UnityEngine.UI")
-      return klass == "Text";
-    return space == "UnityEngine" && klass == "TextMesh";
-  }
 
   // Guest addresses of a name that stands alone in a string table ("\0name\0").
   inline void Names(const Memory &m, const char *name, std::vector<uint64_t> &out)
@@ -101,8 +96,23 @@ namespace MeguLitGuestIl2cpp
     }
   }
 
-  // The MethodInfo records whose name is at one of `names` and whose class `accept(namespace, class)` takes. Code lies in
-  // [codeLo, codeHi): a record whose method pointer is elsewhere is not a record.
+  // Where the setters' method names are. They are in the metadata string table, which stays where it is for the whole run: a
+  // caller that scans again keeps them (YuzuEngine.cpp GuestScan) and passes them to TextSetters.
+  inline std::vector<uint64_t> SetterNames(const Memory &m)
+  {
+    std::vector<uint64_t> names;
+    std::vector<std::string> done;
+    for (const auto &r : UnityTextSetters::Rows)
+      if (r.kind != UnityTextSetters::Input && std::find(done.begin(), done.end(), r.name) == done.end())
+      {
+        done.push_back(r.name);
+        Names(m, r.name, names);
+      }
+    return names;
+  }
+
+  // The MethodInfo records whose name is at one of `names` and that `accept(setter)` takes (it sees the namespace, class and name
+  // read from the record). Code lies in [codeLo, codeHi): a record whose method pointer is elsewhere is not a record.
   template <class Accept>
   inline std::vector<Setter> Records(const Memory &m, uint64_t codeLo, uint64_t codeHi, std::vector<uint64_t> names, Accept accept)
   {
@@ -130,7 +140,7 @@ namespace MeguLitGuestIl2cpp
             continue;
           Setter s;
           s.method = method;
-          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space) || !m.Name(v, s.name) || !accept(s.space, s.klass))
+          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space, 48, true) || !m.Name(v, s.name) || !accept(s))
             continue;
           if (std::find(found.begin(), found.end(), s) == found.end())
             found.push_back(s);
@@ -140,14 +150,42 @@ namespace MeguLitGuestIl2cpp
     }
     return found;
   }
-
-  // The text setters of TextMeshPro, uGUI and TextMesh.
+  // The text setters of UnityTextSetters.h whose names are at `names` (SetterNames): a record counts only when its class and name
+  // are a row there.
+  inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi, std::vector<uint64_t> names)
+  {
+    return Records(m, codeLo, codeHi, std::move(names), [](Setter &s)
+                   { return (s.row = UnityTextSetters::Guest(s.space.c_str(), s.klass.c_str(), s.name.c_str())) != nullptr; });
+  }
   inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi)
   {
-    std::vector<uint64_t> names;
-    Names(m, "set_text", names);
-    Names(m, "SetText", names);
-    return Records(m, codeLo, codeHi, names, TextClass);
+    return TextSetters(m, codeLo, codeHi, SetterNames(m));
+  }
+
+  // One stream per text component and per caller: the component (`this`, a guest address under 2^39) keeps its low 39 bits, the
+  // return address of the call (x30) is folded into the bits above. A game that sets one component from two places (a menu hint
+  // and a line of dialogue in the same box) gives two streams, so picking the dialogue does not take the hints along.
+  inline uint64_t StreamOf(uint64_t component, uint64_t caller)
+  {
+    uint64_t mix = (caller >> 2) * 0x9E3779B97F4A7C15ull;
+    return (component & ((1ull << 39) - 1)) | ((mix >> 39) << 39);
+  }
+  // A readout the game sets every frame or every second (a counter, a clock, a percentage): no letters at all, only digits and
+  // the signs around them. Dropped in the hook, before it reaches the bridge.
+  inline bool Readout(const char16_t *s, size_t n)
+  {
+    if (!n || n > 32)
+      return false;
+    bool digits = false;
+    for (size_t i = 0; i < n; i++)
+    {
+      char16_t c = s[i];
+      if ((c >= u'0' && c <= u'9') || (c >= u'\uFF10' && c <= u'\uFF19'))
+        digits = true;
+      else if (!(c && c < 0x80 && strchr(" :/.,%+-()x\t", (char)c)) && c != u'\u3000' && c != u'\u00D7' && c != u'\uFF0F' && c != u'\uFF1A')
+        return false;
+    }
+    return digits;
   }
 
   // One method of the game's own code, named in full (a title's draw.yuzuGuestMethods, YuzuGuestText.h GuestMethodsOf): a game that draws its dialogue through a
@@ -156,8 +194,8 @@ namespace MeguLitGuestIl2cpp
   {
     std::vector<uint64_t> names;
     Names(m, name, names);
-    return Records(m, codeLo, codeHi, names, [&](const std::string &s, const std::string &k)
-                   { return s == space && k == klass; });
+    return Records(m, codeLo, codeHi, names, [&](const Setter &s)
+                   { return s.space == space && s.klass == klass; });
   }
 
   // Where an instance field of a class lies in its objects, by name: the runtime keeps a FieldInfo for every field of a class it has
