@@ -181,8 +181,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);-webkit-mask-composite:source-in;
  mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);mask-composite:intersect}
 .hc-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
-/* 小说和漫画的背景是竖版封面：等比裁成横的（不拉伸），留上半部分的人物 */
-.hc-bg.is-book img{object-position:50% 25%}
+/* 小说和漫画的背景是竖版封面：等比裁成横的（不拉伸），取中间偏上的人物，不取顶上的书名和作者名（那些大字会透到分区切换那一行上） */
+.hc-bg.is-book img{object-position:50% 45%}
 .hd .hc-bg img.on{opacity:1}
 .hc-stage>.hc-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(12 8 10 / .45),rgb(12 8 10 / .62))}
 
