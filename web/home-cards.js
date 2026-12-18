@@ -16,9 +16,9 @@ import {imageHasTextBox} from './textbox-detect.js';
 const LOGO=new URL('./assets/megulit-logo.svg',import.meta.url).href;
 const BACK=`<span class="tv-back hc-backart"><img src="${LOGO}" alt=""><i></i><i></i><i></i><i></i></span>`;
 const WORDS={
- zh:{detail:'详情',vndb:'VNDB 页面',shot:n=>`第 ${n} 张截图`},
- en:{detail:'Details',vndb:'VNDB page',shot:n=>`Screenshot ${n}`},
- ja:{detail:'詳細',vndb:'VNDB のページ',shot:n=>`スクリーンショット ${n}`}};
+ zh:{detail:'详情',vndb:'VNDB 页面',shot:n=>`第 ${n} 张截图`,prev:'上一部',next:'下一部'},
+ en:{detail:'Details',vndb:'VNDB page',shot:n=>`Screenshot ${n}`,prev:'Previous',next:'Next'},
+ ja:{detail:'詳細',vndb:'VNDB のページ',shot:n=>`スクリーンショット ${n}`,prev:'前へ',next:'次へ'}};
 /* 简介开头常有一行「◆故事简介」「【あらすじ】」这样的小标题，牌上放不下，去掉 */
 export const plot=text=>String(text).trim().replace(/^[\s◆◇■□●○★☆【\[]*(故事)?(简介|簡介|剧情|劇情|あらすじ|ストーリー|story|synopsis)[】\]：:]*\s*/i,'').trim();
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,9 +40,9 @@ export function cardPath(A,B,gather=false){const dist=Math.hypot(B.x-A.x,B.y-A.y
   const flip=gather?smooth(q/.55):1-smooth((q-.08)/.54);
   return {x:lerp(A.x,B.x,p),y:lerp(A.y,B.y,p)-Math.min(28,dist*.05)*bell(p),r:lerp(A.r,B.r,turn),s:lerp(A.s,B.s,p)*(1+.05*bell(gather?q:p)),ry:180*flip};});}
 const pathFrames=path=>path.map(p=>({transform:`translate3d(${(p.x-CARD.w/2).toFixed(1)}px,${(p.y-CARD.h/2).toFixed(1)}px,0) rotate(${p.r.toFixed(2)}deg) scale(${p.s.toFixed(4)})`}));
-/* 一手牌：内容栏 1200 宽时牌高约 152（缩到 0.34），栏更宽时按比例放大（0.3～0.5）；在横牌下面隔 16，两头的牌往下沉一点、转一点，HAND_ROOM 留出这部分的高度。
+/* 一手牌：内容栏 1200 宽时牌高约 152（缩到 0.34），栏更宽时按比例放大（0.3～0.5）；在横牌下面隔 32（中间是一排小圆点），两头的牌往下沉一点、转一点，HAND_ROOM 留出这部分的高度。
    最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
-const HAND_TOP=16,HAND_ROOM=24,HAND_MAX=17;
+const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
@@ -74,7 +74,9 @@ export function mountHomeCards(stage,o){
   <div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front"><img class="hc-cover" alt=""><i class="tv-foil"></i><i class="tv-glare"></i></div>
   <div class="dtv-side dtv-back" aria-hidden="true">${BACK}<div class="hc-clip"><div class="hc-info"></div></div><i class="tv-glare"></i></div></div></div></div>`;
 
- stage.innerHTML=`<div class="hc-bg${book?' is-book':''}" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div></div>`;
+ stage.innerHTML=`<div class="hc-bg${book?' is-book':''}" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div>
+  <button type="button" class="hc-nav is-prev" data-hc-step="-1" aria-label="${esc(w8.prev)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="M14 4 4 16l10 12"/></svg></button><button type="button" class="hc-nav is-next" data-hc-step="1" aria-label="${esc(w8.next)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="m6 4 10 12L6 28"/></svg></button>
+  <div class="hc-dots">${works.map(w=>`<button type="button" class="hc-dot" data-hc-dot="${esc(key(w))}" aria-label="${esc(w.title)}" aria-current="false"></button>`).join('')}</div></div>`;
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
@@ -117,7 +119,10 @@ export function mountHomeCards(stage,o){
   const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
+ /* 主角牌两边的翻页箭头和下面一排小圆点（2026-12-18 店主：照 Steam 商店的精选推荐）：前后翻一部、点哪个点翻哪部，翻牌还是 choose 那一套 */
  const onStage=e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
+  if(b.dataset.hcStep){e.stopPropagation();choose(((busy&&want>=0?want:current)+Number(b.dataset.hcStep)+cards.length)%cards.length);return;}
+  if(b.dataset.hcDot){e.stopPropagation();choose(cards.findIndex(c=>c.dataset.hc===b.dataset.hcDot));return;}
   if(b.dataset.hcShot){e.stopPropagation();pick(b.closest('.hc-info'),Number(b.dataset.hcShot));}
   else if(b.dataset.hcVndb){e.stopPropagation();api('charts_open',{url:'https://vndb.org/'+b.dataset.hcVndb}).catch(()=>{});}};
  stage.addEventListener('click',onStage);cleanups.push(()=>stage.removeEventListener('click',onStage));
@@ -173,6 +178,7 @@ export function mountHomeCards(stage,o){
  /* 翻牌途中点的牌记下来，翻完接着翻它（不丢点击）；途中改了窗口大小，翻完补排一次 */
  let current=-1,busy=false,want=-1,resized=false;
  async function choose(i){if(!alive()||leaving)return;if(busy){want=i;return;}if(i===current)return;busy=true;const prev=current;current=i;
+  table.querySelectorAll('.hc-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===i)));
   const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);
   if(calm())await swapCalm(prev,i,ps);
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});

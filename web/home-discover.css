@@ -91,6 +91,18 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
    牌背是原来首页的 .tv-back。翻开的那张展成横牌，大小由脚本按首屏宽度算（--hc-ww、--hc-wh）：左边 60% 是 16:9 大图和一排四张小图，右边是信息。 */
 .hd{isolation:isolate}
 .hc-stage{position:relative}
+/* 「精选推荐」标题：和「新作与热门」同一个字（22/28 粗）；分区切换行 → 16 → 标题 → 12 → 主角牌（牌在台面里下移 16，标题行往下收 4），三层贴在一起读成一块（2026-12-18 店主：照 Steam 商店） */
+.hd-feat .hd-head{min-height:28px;margin-bottom:-4px}
+/* 主角牌两边的翻页箭头挂在内容栏外的留白里，竖直居中在主角牌上；下面一排小圆点，翻到的那部是一段金色长条。窗口窄到没有留白时只留圆点 */
+.hc-nav{position:absolute;z-index:120;top:calc(16px + var(--hc-wh) / 2);width:40px;height:64px;translate:0 -50%;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:none;color:var(--hd-ink-2);cursor:pointer;opacity:.72;transition:opacity .16s ease,color .16s ease}
+.hc-nav.is-prev{left:-52px}.hc-nav.is-next{right:-52px}
+.hc-nav:hover,.hc-nav:focus-visible{opacity:1;color:var(--hd-gold)}
+.hc-nav svg{width:20px;height:32px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.hc-dots{position:absolute;z-index:120;left:0;right:0;top:calc(16px + var(--hc-wh) + 8px);display:flex;justify-content:center;gap:4px;pointer-events:none}
+.hc-dot{width:16px;height:16px;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;transition:width .2s ease}
+.hc-dot::after{content:"";display:block;height:4px;border-radius:2px;background:color-mix(in srgb,var(--hd-ink) 24%,transparent);transition:background .2s ease}
+.hc-dot:hover::after{background:color-mix(in srgb,var(--hd-ink) 48%,transparent)}
+.hc-dot[aria-current="true"]{width:24px}.hc-dot[aria-current="true"]::after{background:var(--hd-gold)}
 .hc-table{position:relative;height:480px}
 .hc-card{position:absolute;left:0;top:0;width:336px;height:448px;transform-origin:50% 50%;cursor:pointer;outline:none;transition:translate .24s var(--hd-ease)}
 .hc-card.is-info{cursor:default}
@@ -303,6 +315,7 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 @media (max-width:1151px){.hd-items{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}}
 @media (max-width:1279px){
  .hd-in{width:calc(100% - 64px)}
+ .hc-nav{display:none}
  .hd-caps{grid-template-columns:repeat(3,minmax(0,1fr))}.hd-because .hd-caps>:nth-child(4){display:none}
  .hd-row{grid-template-columns:repeat(5,minmax(0,1fr))}.hd-row>:nth-child(n+6){display:none}
  .hd-spot-text{width:52%}
