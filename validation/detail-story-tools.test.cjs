@@ -21,7 +21,8 @@ const PICTURE = 'data:image/png;base64,' + png(64, 36, [180, 120, 90], [40, 30, 
 
 /* 假的服务：40 个已解锁的回想场景（同一组），一张两个节点的分支图，制卡那边这部作品能用的图片就是这些 CG */
 const HARNESS = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="library-manage.css">
-<body style="margin:0;background:#111;color:#eee"><main class="main" style="display:block;height:100vh;overflow:auto"><div class="game-detail-content" id="t" style="width:min(1352px,100%);margin-inline:auto"></div></main>
+<body style="margin:0;background:#111;color:#eee"><main class="main" style="display:block;height:100vh;overflow:auto"><div class="game-detail-content" id="t" style="width:min(1352px,100%);margin-inline:auto"></div>
+<div class="lm-main" id="pane" style="display:none;width:1200px;margin-left:600px;overflow:auto"><div class="game-detail-content" id="t2" style="width:min(1352px,100%);margin-inline:auto"></div></div></main>
 <script type="module">
 import {mountStory} from './detail-story.js';
 const picture = ${JSON.stringify(PICTURE)};
@@ -40,7 +41,7 @@ window.calls = [];
 const api = async (action, extra) => { window.calls.push(action); return replies[action](extra || {}); };
 const esc = value => String(value).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let dispose = null;
-window.mount = mode => { dispose?.(); const box = document.getElementById('t'); box.replaceChildren(); dispose = mountStory(box, {api, gameId: 'g1', locale: 'zh', esc, mode, state: {}}); return true; };
+window.mount = (mode, id = 't') => { dispose?.(); document.getElementById('pane').style.display = id === 't2' ? 'block' : 'none'; const box = document.getElementById(id); box.replaceChildren(); dispose = mountStory(box, {api, gameId: 'g1', locale: 'zh', esc, mode, state: {}}); return true; };
 window.ready = true;
 </script>`;
 
@@ -104,6 +105,11 @@ test('详情页分支图拖右边加宽：跟手不吸附，居中向两边长�
   await edge.evaluate("document.querySelector('.story-resize').focus();1");
   await key('ArrowLeft');
   assert.equal(await edge.evaluate(width), start + 158, '方向键一次 8px');
+  /* 在库右栏（.lm-main）里打开：记住的宽度比右栏宽时收到右栏两边各留 24px，不盖到左栏上 */
+  await edge.evaluate("mount('graph', 't2')");
+  await until("!!document.querySelector('#t2 .story-map-shell .story-resize')", '库右栏里的分支图');
+  const inPane = await edge.evaluate("(() => { const r = document.querySelector('#t2 .story-map-shell').getBoundingClientRect(), p = document.getElementById('pane').getBoundingClientRect(); const pane = document.getElementById('pane'); return [Math.round(r.width) === pane.clientWidth - 48, Math.round(r.left - p.left), Math.round(p.left + pane.clientWidth - r.right)]; })()");
+  assert.deepEqual(inPane, [true, 24, 24], '收进右栏（滚动条以内两边各留 24px）');
 });
 
 test('回想的 CG 大小：滑块连续调缩略图，一行和每页的张数跟着变，调完记住', { skip: !hasEdge && 'Edge not installed', timeout: 90000 }, async t => {
