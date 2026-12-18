@@ -38,6 +38,8 @@ const NOISE=[
  h=>h.event({type:'dialogScene',visible:false,reason:'changed 98%'}),
  h=>h.event({type:'dialogAuto',visible:false}),h=>h.event({type:'dialogAuto',visible:true}),
  h=>h.event({type:'dialogEvidence',visible:false}),
+ /* 2026-12-18 cover mode: the line's text under the frame gone (native CoverTextWatch) */
+ h=>h.event({type:'dialogCover',visible:false,reason:'dialogue text gone: 0%, 9 other rows',ms:3.4,detectMs:138}),
  h=>h.event({type:'readerInput',complete:true,skipHeld:false}),
  /* the hook's "left the dialogue screen" verdict (silent stream + menu labels): an empty line of origin leave */
  h=>h.immersion.source('','krkr','leave'),

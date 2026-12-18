@@ -182,6 +182,9 @@ class Reader{
    else this.immersion.scene(message.visible,'scene '+(message.reason||''),this.gal?.recoverHiddenScene===true);
   }
   if(message.type==='dialogAuto')this.immersion.autoBox(message.visible);
+  /* 2026-12-18 cover mode: the line's text under the frame gone from the game's picture or back (native CoverTextWatch), logged like
+     the scene's with what the check and its confirmation cost */
+  if(message.type==='dialogCover'){this.logVisibility({type:'dialogCover',visible:message.visible,reason:message.reason,ms:message.ms,detectMs:message.detectMs});this.immersion.cover(message.visible,'cover '+(message.reason||''));}
   if(message.type==='readerInput'){if(message.complete===true){this.immersion.input?.();this.gal?.hooks?.advance?.();}this.immersion.skip(message.skipHeld);if(typeof message.skipHeld==='boolean')this.gal?.hooks?.skipHeld?.(message.skipHeld);}
   if(message.type==='hookDialog')this.immersion.engine(message.visible,message.engine,message.settled===true);
   /* 2026-11-12 (user: "自动校准的同时直接替换成游戏原生字体"): the engine names the face it draws the text with (KiriKiri
