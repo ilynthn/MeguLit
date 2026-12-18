@@ -56,9 +56,8 @@ const modules=[
 ].map(([name,release,size,sha256,tree])=>({name,file:name+'.tgz',size,sha256,tree,
   urls:[`https://registry.npmjs.org/${name}/-/${name}-${release}.tgz`]}));
 const packages=['onnxruntime==1.26.0','opencv-python-headless==5.0.0.93','numpy==2.4.6','pillow==12.2.0'];
-const sources=['https://pypi.org/simple','https://pypi.tuna.tsinghua.edu.cn/simple','https://mirrors.aliyun.com/pypi/simple/'];
+const {bundledPython:python,withPipIndex,pipProgress}=require('./python-installer.cjs');
 const directory=root=>path.join(root,'runtime','comic-ocr');
-const python=root=>path.join(root,'runtime','python','python.exe');
 const hasWeights=dir=>weights.filter(item=>!/(?:LICENSE|NOTICE)/u.test(item.file))
   .every(item=>{try{return fs.statSync(path.join(dir,item.file)).size===item.size;}catch{return false;}});
 const hasModules=dir=>modules.every(item=>fs.existsSync(path.join(dir,'node_modules',item.name,'package.json')));
@@ -218,37 +217,20 @@ async function install(root,job,{download=require('./fast-download.cjs').downloa
       reusePython=true;
     } catch {signal.throwIfAborted();}
   }
-  let failure;
   if (!reusePython) {
     await fs.promises.rm(pylib,{recursive:true,force:true});
     await require('./python-installer.cjs').ensurePip(py,root);
-  }
-  for (const index of reusePython?[]:sources) {
-    signal.throwIfAborted();
-    try {
+    await withPipIndex(async index=>{
       job.stage='unpack';
       const installation=command(py,['-I','-m','pip','--isolated','install','--index-url',index,'--target',pylib,'--no-cache-dir',
         '--no-input','--disable-pip-version-check','--no-compile','--progress-bar','raw','--upgrade',...packages],cli);
-      let pending='';
-      installation.child?.stdout?.on('data',chunk=>{
-        const lines=(pending+chunk).split(/\r?\n/);
-        pending=lines.pop();
-        for (const line of lines) {
-          const progress=/^Progress (\d+) of (\d+)$/.exec(line);
-          if (!progress) continue;
-          job.stage='dependency';
-          job.received=Number(progress[1]);job.total=Number(progress[2]);
-          if (job.received===job.total) job.stage='unpack';
-        }
-      });
-      await installation;
-      job.stage='unpack';
+      await pipProgress(installation,job);
       await command(py,['-I','-c',probe,pylib],cli);
-      failure=null;
-      break;
-    } catch(error) {failure=error;}
+    },signal).catch(error=>{
+      signal.throwIfAborted();
+      throw Error('COMIC_OCR_PYTHON_INSTALL_FAILED',{cause:error});
+    });
   }
-  if (failure) throw Error('COMIC_OCR_PYTHON_INSTALL_FAILED',{cause:failure});
   await command(node,['-e',"require(process.argv[1]).createWorker",path.join(ready,'node_modules','tesseract.js')],cli);
   signal.throwIfAborted();
   await fs.promises.writeFile(path.join(ready,`ready-${version}`),'');

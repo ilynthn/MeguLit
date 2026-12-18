@@ -34,6 +34,8 @@
     {"name": "OPDS · Anansi Project · Komga · LANraragi", "note": {"zh": "自建书库使用这些项目公开的目录、搜索和分页阅读规范", "en": "Public catalog, search, and page streaming specifications for self-hosted libraries", "ja": "自宅の書庫との連携に使うカタログ・検索・ページ配信の公開仕様"}, "match": ["[OPDS catalogs]", "[page streaming extension 1.2]", "[Komga REST API]", "[LANraragi API]"]},
     {"name": "opencc-js · OpenCC", "by": "nk2028 · BYVoid & contributors", "note": {"zh": "小说阅读时切换简体、繁体字形 · MIT、Apache-2.0", "en": "Switching Simplified and Traditional script while reading · MIT, Apache-2.0", "ja": "小説を読みながら簡体字と繁体字を切り替え · MIT、Apache-2.0"}, "match": ["opencc-js"], "url": "https://github.com/nk2028/opencc-js"},
     {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "书架里的 PDF 阅读器", "en": "The PDF reader in the bookshelf", "ja": "本棚の PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
+    {"name": "Multilingual MiniLM", "by": "Sentence Transformers", "note": {"zh": "本地双语书的漏译提示模型", "en": "Optional checks for missing translations in local books", "ja": "ローカル書籍の訳抜けチェック"}, "match": ["paraphrase-multilingual-MiniLM-L12-v2"], "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"},
+    {"name": "Tokenizers", "by": "Hugging Face", "note": {"zh": "漏译检查的本地分词", "en": "On-device tokenization for translation checks", "ja": "訳抜けチェック用の端末内トークン化"}, "match": ["Hugging Face Tokenizers"], "url": "https://github.com/huggingface/tokenizers"},
     {"name": "Tesseract.js", "by": "Naptha", "note": {"zh": "扫描 PDF 的文字识别", "en": "Text recognition for scanned PDFs", "ja": "スキャン PDF の文字認識"}, "match": ["Tesseract.js 6.0.1"], "url": "https://github.com/naptha/tesseract.js"},
     {"name": "Comic Text Detector", "by": "dmMaze", "note": {"zh": "定位漫画文字区域", "en": "Detects text regions in manga", "ja": "漫画の文字領域を検出"}, "match": ["Comic Text Detector"], "url": "https://github.com/dmMaze/comic-text-detector"},
     {"name": "PaddleOCR · RapidOCR", "by": "PaddlePaddle Authors · RapidAI", "note": {"zh": "遮盖模式用来找出游戏对话框的文字检测模型 · Apache-2.0", "en": "Text detection model that finds a game's dialogue box in cover mode · Apache-2.0", "ja": "カバーモードでゲームの台詞枠を見つける文字検出モデル · Apache-2.0"}, "match": ["PP-OCRv4 mobile text detection"], "url": "https://github.com/PaddlePaddle/PaddleOCR"},
@@ -51,6 +53,9 @@
     {"name": "fugashi · MeCab · UniDic", "note": {"zh": "读音与音调", "en": "Readings and pitch accent", "ja": "読みとアクセント"}, "match": ["Fugashi"], "url": "https://github.com/polm/fugashi"},
     {"name": "numpy", "match": ["numpy"], "url": "https://github.com/numpy/numpy"},
     {"name": "ONNX Runtime", "by": "Microsoft", "match": ["ONNX Runtime"], "url": "https://github.com/microsoft/onnxruntime"},
+    {"name": "FlatBuffers", "by": "Google", "match": ["FlatBuffers"], "url": "https://github.com/google/flatbuffers"},
+    {"name": "Protocol Buffers", "by": "Google", "match": ["Protocol Buffers"], "url": "https://github.com/protocolbuffers/protobuf"},
+    {"name": "packaging", "by": "Python Packaging Authority", "match": ["[packaging]"], "url": "https://github.com/pypa/packaging"},
     {"name": "llama.cpp", "by": "ggml-org", "note": {"zh": "本地翻译模型", "en": "Local translation models", "ja": "ローカル翻訳モデル"}, "url": "https://github.com/ggml-org/llama.cpp"},
     {"name": "Qwen3 8B GGUF", "by": "Qwen", "match": ["Qwen3 8B GGUF"], "note": {"zh": "多语言本地翻译模型", "en": "Local multilingual translation model", "ja": "多言語ローカル翻訳モデル"}, "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF"},
     {"name": "Sakura-GalTransl", "by": "SakuraLLM", "match": ["Sakura / Sakura-GalTransl / GalTransl"], "note": {"zh": "Galgame 本地翻译模型", "en": "Local galgame translation models", "ja": "ギャルゲー向けローカル翻訳モデル"}, "url": "https://github.com/SakuraLLM/SakuraLLM"},
@@ -344,6 +349,8 @@
   }
  ],
  "exempt": [
+  {"match": "[Vecalign 2.0.0]", "why": "Offline alignment experiment only, outside the application and release package"},
+  {"match": "[LaBSE]", "why": "Local model for the offline experiment only, outside the application and release package"},
   {"match": "Scenario reader validation samples", "why": "External test inputs only. Neither the sample scripts nor the engines ship with the application."},
   {"match": "New project code uses the existing project's GPL", "why": "MeguLit's own licence, not a third party"},
   {"match": "Existing custom startup helper and character artwork", "why": "The owner's own artwork and helper"},

@@ -8,7 +8,7 @@ const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node
 const MODEL={repository:'LeeAeron/uvr_mdx-net',revision:'aec129801d2f6d8c44e27d1524991dddfb0988ab',name:'UVR-MDX-NET-Voc_FT.onnx',size:66762490,sha256:'534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111'};
 const PACKAGES=['numpy==2.5.4','onnxruntime==1.31.1'];
 const HF=['https://huggingface.co','https://hf-mirror.com','https://dl.megulit.com/hf','https://cn-dl.megulit.com/hf'];
-const PYPI=[null,'https://pypi.tuna.tsinghua.edu.cn/simple','https://mirrors.aliyun.com/pypi/simple/'];
+const {withPipIndex}=require('../core/python-installer.cjs');
 const dir=root=>path.join(root,'data','vocal-sep'),modelPath=root=>path.join(dir(root),MODEL.name),pylib=root=>path.join(dir(root),'pylib');
 const pythonExe=()=>{if(process.env.MEGULIT_VOCAL_PYTHON)return process.env.MEGULIT_VOCAL_PYTHON;try{const own=require('../core/layout.cjs').python;if(fs.existsSync(own))return own;}catch{}return null;};
 const script=path.join(__dirname,'vocal-sep.py');
@@ -25,11 +25,12 @@ async function fetchModel(root){
  const file=modelPath(root);if(fs.existsSync(file)&&fs.statSync(file).size===MODEL.size)return;
  await fetchHfModel(root,MODEL,file,HF.map(source=>source+'/'+MODEL.repository+'/resolve/'+MODEL.revision+'/'+MODEL.name),log);}
 async function installPackages(root){
- const py=pythonExe();if(!py)throw Error('PYTHON_MISSING');const target=pylib(root);if(fs.existsSync(path.join(target,'onnxruntime'))&&fs.existsSync(path.join(target,'numpy')))return;let last;
- for(const index of PYPI){try{log(root,'pip '+(index||'pypi.org'));fs.rmSync(target,{recursive:true,force:true});
-   await run(py,['-I','-m','pip','install','--disable-pip-version-check','--no-warn-script-location','--only-binary=:all:','--target',target,...(index?['--index-url',index]:[]),...PACKAGES],600000);return;
-  }catch(e){last=e;log(root,'pip failed '+(index||'pypi.org')+' '+String(e.stderr||e.message).slice(-300));}}
- throw Error('PACKAGES_FAILED '+(last?.message||''));}
+ const py=pythonExe();if(!py)throw Error('PYTHON_MISSING');const target=pylib(root);if(fs.existsSync(path.join(target,'onnxruntime'))&&fs.existsSync(path.join(target,'numpy')))return;
+ await withPipIndex(async index=>{
+  log(root,'pip '+index);fs.rmSync(target,{recursive:true,force:true});
+  try{await run(py,['-I','-m','pip','install','--disable-pip-version-check','--no-warn-script-location','--only-binary=:all:','--target',target,'--index-url',index,...PACKAGES],600000);}
+  catch(e){log(root,'pip failed '+index+' '+String(e.stderr||e.message).slice(-300));throw e;}
+ }).catch(error=>{throw Error('PACKAGES_FAILED '+error.message);});}
 // Fetch the model and packages once; a failure waits ten minutes before another try.
 function prepare(root){if(ready(root))return Promise.resolve(true);if(process.env.MEGULIT_VOCAL_NO_FETCH)return Promise.resolve(false);if(preparing)return preparing;if(Date.now()-failedAt<600000)return Promise.resolve(false);
  fs.mkdirSync(dir(root),{recursive:true});preparing=(async()=>{try{await Promise.all([fetchModel(root),installPackages(root)]);log(root,'ready');return ready(root);}catch(e){failedAt=Date.now();lastError=e.message;log(root,'prepare failed '+e.message);return false;}finally{preparing=null;}})();return preparing;}

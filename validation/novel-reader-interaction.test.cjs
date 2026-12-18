@@ -219,6 +219,85 @@ test('本地书迟到的缺译结果会整章切换来源，手动补译不混�
   assert.deepEqual(await browser.evaluate('paid'), ['0'], '手动切回自动模式后，按章切换重新生效');
 });
 
+test('本地书漏译检查可选，合译中只提示可疑原句，忽略后仍显示原译文', { skip: !edgeInstalled && 'Edge not installed', timeout: 30000 }, async t => {
+  const { browser, url } = await freshTextPage();
+  t.after(() => { const pending = browser.pending(); if (pending.length) t.diagnostic('CDP still waiting: ' + JSON.stringify(pending)); });
+  await openReaderFixture(browser, url, '/test.mjs');
+  await browser.evaluate(`(async () => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: true, autoChapterApi: true }));
+    window.installs = window.paid = window.scans = window.stops = window.cancels = window.removes = 0;
+    window.openScreenBook = () => mount('slide', 'bilingual', { keepPrefs: true, api: async (action, args) => {
+      if (action === 'novel_detail') return { book: { languages: 'ja', chapterCount: 2 }, editions: [{ languages: 'zh', format: 'epub' }] };
+      if (action === 'novel_bookmarks') return [];
+      if (action === 'novel_chapter') return { idx: args.index, paragraphs: ['雨だ。夜だ。'] };
+      if (action === 'novel_translate') window.paid++;
+      if (action !== 'novel_bilingual') return {};
+      if (args.screen === 'install') window.installs++;
+      if (args.screen === 'cancel') { window.cancels++; return { state: 'absent' }; }
+      if (args.screen === 'remove') { window.removes++; return { state: 'absent' }; }
+      if (args.screen === 'stop') { window.stops++; window.resumeCheck?.(); return {}; }
+      if (['install','status'].includes(args.screen)) return window.installs === 1
+        ? { state: 'installing', stage: 'download', received: 25, total: 100 }
+        : { state: window.installs ? 'ready' : 'absent' };
+      if (args.screen === 'check') {
+        window.scans++;
+        if (window.scans === 3) await new Promise(resolve => { window.resumeCheck = resolve; });
+        return { target: 'edition', hints: [{ key: '0:0', text: '雨だ。' }] };
+      }
+      return { available: true, target: 'edition', perfect: true, missing: [], joined: { '0:0': '0:3' }, sentences: { '0:3': '夜晚。' } };
+    }});
+    await openScreenBook();
+  })()`);
+  await waitForReader(browser, 'document.querySelector(".nr-translation-text")');
+  assert.equal(await browser.evaluate('window.installs + window.scans'), 0);
+  await waitForReader(browser, 'document.querySelector("[data-nr-screen-offer] button")');
+  await browser.evaluate('document.querySelector("[data-nr-screen-offer] button").click()');
+  await waitForReader(browser, 'document.querySelector("[data-nr-screen-offer] progress")?.value === 25');
+  await browser.evaluate('document.querySelector("[data-nr-screen-offer] button").click()');
+  await waitForReader(browser, 'window.cancels === 1 && !document.querySelector("[data-nr-screen-offer]")');
+  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click();document.querySelector("[data-nr-screen-install]").click()');
+  await waitForReader(browser, 'document.querySelector(".nr-suspect")');
+  await browser.evaluate('document.querySelector("[data-nr-screen-toggle]").click()');
+  assert.equal(await browser.evaluate('document.querySelector(".nr-suspect")'), null);
+  await browser.evaluate('document.querySelector("[data-nr-screen-toggle]").click();key("Escape")');
+  await browser.evaluate('document.querySelector(".nr-suspect").click()');
+  assert.equal(await browser.evaluate('document.querySelector("dialog[open] [lang=ja]").textContent'), '雨だ。');
+  await browser.evaluate('document.querySelector("[data-nr-ignore]").click()');
+  await browser.evaluate('openScreenBook()');
+  await waitForReader(browser, 'window.scans === 2 && document.querySelector(".nr-translation-text")');
+  assert.deepEqual(await browser.evaluate('[installs, paid, document.querySelector(".nr-translation-text").textContent, document.querySelectorAll(".nr-retry,.nr-suspect,[data-nr-screen-offer]").length]'), [2, 0, '夜晚。', 0]);
+  await browser.evaluate('key("ArrowRight")');
+  await waitForReader(browser, 'window.scans === 3');
+  await browser.evaluate('key("ArrowLeft")');
+  await waitForReader(browser, 'window.stops === 1');
+  await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click();document.querySelector("[data-nr-screen-install]").click()');
+  assert.equal(await browser.evaluate('window.removes'), 0);
+  await browser.evaluate('document.querySelector("[data-nr-screen-remove]").click()');
+  await waitForReader(browser, 'window.removes === 1 && document.querySelector("[data-nr-screen-toggle]").parentElement.hidden');
+});
+
+test('日文原书选英文译本对照时不提示也不做漏译检查', { skip: !edgeInstalled && 'Edge not installed', timeout: 30000 }, async t => {
+  const { browser, url } = await freshTextPage();
+  t.after(() => { const pending = browser.pending(); if (pending.length) t.diagnostic('CDP still waiting: ' + JSON.stringify(pending)); });
+  await openReaderFixture(browser, url, '/test.mjs');
+  await browser.evaluate(`(async () => {
+    localStorage.setItem('megulit-novel-reader', JSON.stringify({ bilingual: true, autoChapterApi: true, pairs: { ja: 'en' } }));
+    window.screens = []; window.pairs = [];
+    await mount('slide', 'bilingual', { keepPrefs: true, api: async (action, args) => {
+      if (action === 'novel_detail') return { book: { languages: 'ja', chapterCount: 1 }, editions: [{ languages: 'zh', format: 'epub' }, { languages: 'en', format: 'epub' }] };
+      if (action === 'novel_bookmarks') return [];
+      if (action === 'novel_chapter') return { idx: args.index, paragraphs: ['雨だ。'] };
+      if (action !== 'novel_bilingual') return {};
+      if (args.screen) { window.screens.push(args.screen); return { state: 'absent' }; }
+      window.pairs.push(args.to);
+      return { available: true, target: 'edition', perfect: true, missing: [], joined: {}, sentences: { '0:0': 'It rains.' } };
+    }});
+  })()`);
+  await waitForReader(browser, 'document.querySelector(".nr-translation-text")');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(await browser.evaluate('[window.pairs[0], window.screens, !!document.querySelector("[data-nr-screen-offer]")]'), ['en', [], false]);
+});
+
 test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstalled && 'Edge not installed', timeout: 90000 }, async t => {
  const started = performance.now();
  const phase = label => t.diagnostic(label + ' at ' + Math.round(performance.now() - started) + ' ms');
