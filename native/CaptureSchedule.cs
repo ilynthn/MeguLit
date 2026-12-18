@@ -11,7 +11,10 @@ internal sealed class CaptureSchedule : IDisposable {
   /* 2026-12-18 cover mode's empty-box read (GameTextMask.CoverRead): its own frame per page, so it never takes the partial mask's */
   Cover,
   /* 2026-12-18 cover mode's text check (CoverTextWatch): a frame per check, every 500 ms while a line is up under the frame */
-  Presence }
+  Presence,
+  /* 2026-12-18 the scene probe's own text-window hide (E578): frames after the player's input while that hide pauses the captures
+     (mode 3), so the probe sees the box come back (ObservationPlan.TakeBoxReturn) */
+  BoxReturn }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
@@ -64,6 +67,9 @@ internal sealed class CaptureSchedule : IDisposable {
   if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
   if(mode==2)return true;
+  /* 2026-12-18 live test (euphoria, cover mode off: the player hid the box with a right click and showed it again): the
+     probe's hide paused every capture, its own with them, so the line came back only with the next line. Never while skipping. */
+  if(use==Use.BoxReturn)return false;
   if(use==Use.NamedArt&&(mode==5||mode==4||mode==3||mode==0))return false;
   // The host asks for one OCR art scan per settled page of such a scene; every other capture stays paused.
   if(use==Use.Art&&mode==5)return false;
@@ -165,10 +171,26 @@ internal sealed class ObservationPlan {
    return null;
   }
  }
+ /* 2026-12-18 live test (euphoria, cover mode off: right click hid the text window, a second right click showed it, MeguLit's
+    line stayed away until the next line). The scene probe hides the layer when the box band alone goes away (E578) and the host
+    then pauses the captures (mode 3, a hidden box), the probe's own frames too, so it never saw the box come back. While its own
+    box hide is up, each input of the player (what brings a hidden box back) gets frames every ReturnMs for ReturnWindowMs; the
+    probe shows the line on the second picture with the box back. No input, no frame. */
+ public const int ReturnMs=170, ReturnWindowMs=2500;
  int observed;
- CaptureSchedule.FrameGroup scene,watch;
- DateTime confirmAt,watchAt;
- public void Reset(){observed=0;scene=watch=null;confirmAt=watchAt=DateTime.MinValue;}
+ CaptureSchedule.FrameGroup scene,watch,boxReturn;
+ DateTime confirmAt,watchAt,returnAt,returnUntil;
+ public void Reset(){observed=0;scene=watch=boxReturn=null;confirmAt=watchAt=returnAt=returnUntil=DateTime.MinValue;}
+ public void Input(DateTime now){returnUntil=now.AddMilliseconds(ReturnWindowMs);returnAt=now;}
+ // Whether to take a box-return frame now (the captures paused, boxHidden: the scene probe's own text-window hide is up).
+ public bool TakeBoxReturn(int epoch,bool boxHidden,DateTime now,out CaptureSchedule.FrameGroup group){
+  group=null;
+  if(!boxHidden||now>=returnUntil||now<returnAt)return false;
+  returnAt=now.AddMilliseconds(ReturnMs);
+  if(boxReturn==null||boxReturn.Epoch!=epoch)boxReturn=new CaptureSchedule.FrameGroup(epoch,int.MaxValue);
+  group=boxReturn;
+  return true;
+ }
  // Whether to take a frame now, for which use and frame group. recovery: a scene-return probe, outside the page's group.
  public bool Take(int epoch,bool recovery,bool watchMarker,DateTime now,out CaptureSchedule.Use use,out CaptureSchedule.FrameGroup group,out bool first){
   use=CaptureSchedule.Use.Scene;group=null;first=false;

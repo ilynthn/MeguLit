@@ -1026,10 +1026,17 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     }
     static int ObservationBusy;
     static System.Drawing.Bitmap MarkerObservation;
+    // The player's click or key on the game (Tick's input edge): the scene probe's comparison and its frames start from it.
+    static void SceneInput(DateTime now){
+        lock(Scene){Scene.Input(now);Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}
+        ProbeFrames.Input(now);
+        if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}
+    }
     static void ObserveWindow(IntPtr window,int width,int height){
         var schedule=Schedule;if(schedule==null||schedule.ChoicesVisible)return;
         int epoch=schedule.Epoch;bool recovery=Recovering&&schedule.MayRecover;
-        if(schedule.Paused&&!recovery)return;
+        /* paused: only the scene probe's look for the text window it hid itself, after the player's input */
+        if(schedule.Paused&&!recovery){ObserveBoxReturn(window,width,height,schedule,epoch);return;}
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
         CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first;
@@ -1070,6 +1077,30 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 return true;
             },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
+    }
+    // 2026-12-18 (ObservationPlan.TakeBoxReturn): the captures paused by the scene probe's own text-window hide; after an input of
+    // the player the probe reads the game's picture again until it sees the box back (Use.BoxReturn, never while skipping). Only
+    // the probe's step runs on these frames, and the cover text check when one is due. Returns whether it took the frame.
+    static bool ObserveBoxReturn(IntPtr window,int width,int height,CaptureSchedule schedule,int epoch){
+        bool boxHidden;lock(Scene)boxHidden=Scene.BoxHidden;
+        if(!boxHidden||Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return false;
+        CaptureSchedule.FrameGroup group;
+        if(!ProbeFrames.TakeBoxReturn(epoch,boxHidden,DateTime.UtcNow,out group)){Interlocked.Exchange(ref ObservationBusy,0);return false;}
+        new Thread(delegate(){
+            try{schedule.Run(CaptureSchedule.Use.BoxReturn,delegate{
+                using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
+                    if(!GameCapture.ScheduledBlt(window,frame))return false;
+                    if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
+                    lock(Scene){
+                        bool? visible=Scene.Step(frame,DateTime.UtcNow);
+                        if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
+                    }
+                    CoverStep(frame,System.Drawing.Point.Empty,width,height);
+                }
+                return true;
+            },current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+        }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit box return"}.Start();
+        return true;
     }
     // 2026-12-18 cover mode: the game's text under the frame (CoverTextWatch, ported from GameSentenceMiner's presence check), read
     // every CoverTextWatch.IntervalMs while cover mode is on and a line is up, on a scene frame when one is taken anyway, else on
@@ -1137,7 +1168,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             else{sceneBack=GetAsyncKeyState(0x1B)<0;sceneInput=sceneBack||GetAsyncKeyState(0x20)<0||GetAsyncKeyState(0x0D)<0;}
         }
         if(sceneInput&&!ReaderMenuDown){
-            GameUi.Clear();lock(Scene){Scene.Input();Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}
+            GameUi.Clear();SceneInput(DateTime.UtcNow);
             if(sceneBack&&SceneBackEnabled&&CoverEnabled&&!IsIconic(Target))Emit(new{type="sceneBack"});
         }
         ReaderMenuDown=sceneInput;
