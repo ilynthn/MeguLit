@@ -40,11 +40,16 @@ const OCR_NAME=/名前?[をの]?.{0,2}[入人][力カ]|名前/,OCR_DEFAULT=/^[�
 /* 2026-12-15 (あやかしびと 体験版, ShiinaRio: buttons 「開　始」「再　開」「環　境」「饗　宴」「終　了」 stacked in one column, letters spaced
    wide; Windows OCR read the two letter columns as vertical lines 「開再環饗終」「始開境宴了」 and the driver never left the title): a line of
    at least three words standing one under another is a column; the words of all columns are put back in rows (same height), and a row
-   splits where the gap is wider than two and a half letters. -> the lines with the columns replaced by those rows */
+   splits where the gap is wider than two and a half letters. -> the lines with the columns replaced by those rows.
+   Only a column with another column beside it (same height, at most three letters apart) is taken apart: a single column is a
+   vertical label OCR already read right (#2426 review: 「はじめから」 written top to bottom, one box per letter) and stays as it was */
 function columnRows(lines){const cx=w=>w.x+w.w/2,cy=w=>w.y+w.h/2;
  const column=l=>{const ws=(Array.isArray(l?.words)?l.words:[]).filter(w=>String(w?.text||'').trim()&&w.w>0&&w.h>0);if(ws.length<3)return null;
   for(let i=1;i<ws.length;i++){const a=ws[i-1],b=ws[i];if(cy(b)-cy(a)<Math.max(a.h,b.h)*0.8||Math.abs(cx(b)-cx(a))>Math.max(a.w,b.w))return null;}return ws;};
- const keep=[],words=[];for(const l of Array.isArray(lines)?lines:[]){const ws=column(l);if(ws)words.push(...ws.map(w=>({...w,pass:l.pass})));else keep.push(l);}
+ const all=Array.isArray(lines)?lines:[],cols=all.map(column);
+ const span=ws=>({top:Math.min(...ws.map(w=>w.y)),bottom:Math.max(...ws.map(w=>w.y+w.h)),cx:ws.reduce((n,w)=>n+cx(w),0)/ws.length,w:Math.max(...ws.map(w=>w.w))});
+ const beside=(a,b)=>{const p=span(a),q=span(b);return Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>Math.min(p.bottom-p.top,q.bottom-q.top)/2&&Math.abs(p.cx-q.cx)<=Math.max(p.w,q.w)*3;};
+ const keep=[],words=[];all.forEach((l,i)=>{const ws=cols[i];if(ws&&cols.some((o,j)=>j!==i&&o&&beside(ws,o)))words.push(...ws.map(w=>({...w,pass:l.pass})));else keep.push(l);});
  const rows=[];for(const w of words.sort((a,b)=>cy(a)-cy(b))){const r=rows.find(r=>Math.abs(r.cy-cy(w))<Math.max(r.h,w.h)/2);if(r)r.ws.push(w);else rows.push({cy:cy(w),h:w.h,ws:[w]});}
  const line=run=>{const x=Math.min(...run.map(w=>w.x)),y=Math.min(...run.map(w=>w.y));return {text:run.map(w=>String(w.text).trim()).join(''),x,y,w:Math.max(...run.map(w=>w.x+w.w))-x,h:Math.max(...run.map(w=>w.y+w.h))-y,pass:run[0].pass,words:run};};
  for(const r of rows){const ws=r.ws.sort((a,b)=>a.x-b.x);let run=[ws[0]];

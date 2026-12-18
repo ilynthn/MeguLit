@@ -115,7 +115,10 @@ test('ocrItems: a stacked menu read as letter columns is put back in rows and �
  const items=R.ocrItems([col('始開境宴了',681,ys),col('開再環饗終',657,ys),{text:'環 境',x:657,y:421,w:39,h:17,pass:'ink',words:[{text:'環',x:657,y:421,w:16,h:16},{text:'境',x:680,y:421,w:16,h:16}]}]);
  assert.deepEqual(items.map(i=>[i.text,i.ocr,i.x,i.y]),[['はじめから','開始',657,359]]);
  /* a vertical title logo next to nothing stays letters: no row of two */
- assert.deepEqual(R.ocrItems([col('あやかし',500,ys)]),[]);});
+ assert.deepEqual(R.ocrItems([col('あやかし',500,ys)]),[]);
+ /* #2426 review: a vertical label OCR read right, one box per letter, is one column with no other beside it: kept as read */
+ const label=col('はじめから',500,ys);assert.deepEqual(R.ocrItems([label]).map(i=>[i.text,i.ocr,i.x,i.y]),[['はじめから','はじめから',500,359]]);
+ assert.deepEqual(R.ocrItems([label,col('おしまい',900,ys)]).map(i=>i.ocr),['はじめから'],'a column far off is not its neighbour');});
 
 test('coldTest: a game without a save place runs only in a copy of our own (tools/game-copies.cjs)',()=>{const d=tmp();
  assert.equal(A.ownCopy(d),false);fs.writeFileSync(path.join(d,'.megulit-copy.json'),JSON.stringify({source:'X:/games/a',owner:'t'}));assert.equal(A.ownCopy(d),true);
