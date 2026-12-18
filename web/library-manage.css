@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 新版作品库：左栏是作品索引，右栏浏览封面或阅读详情，底部操作栏横跨两栏。
-   左栏按 12 栏吸附，组内以 4px 为单位，5:7 封面与宽图的处理见 library-manage.js。 */
+   左栏宽度跟手无极拖动（--lm-side-px，240–640px，没拖过按 3/12 栏），组内以 4px 为单位，5:7 封面与宽图的处理见 library-manage.js。 */
 .main.field-manage { --selection-header: 72px; --lm-band: 60px; --lm-search-top: 92px; --lm-margin: 32px; --lm-gutter: 16px;
-  --lm-side-w: clamp(240px, calc(100% * var(--lm-span, 3) / 12), 640px);
+  --lm-side-w: clamp(240px, var(--lm-side-px, calc(100% * var(--lm-span, 3) / 12)), 640px);
   --lm-gold: var(--g-gold, var(--mgc-gold, #d6a434)); --lm-ease: cubic-bezier(.22, .8, .28, 1);
   --lm-side-bg: var(--mgc-plate, #191315); --lm-ground: var(--mgc-ground, #0f0b0d); }
 /* 滚动条由左右两栏各自持有，外层不再留出第三条空槽。 */

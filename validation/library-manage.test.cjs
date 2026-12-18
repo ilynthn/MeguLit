@@ -526,3 +526,63 @@ test('列表视图：合集行的适配列不空', { skip: !hasEdge && 'Edge not
   assert.equal(await column('[data-open-series]'), single, '合集行的适配列和成员状态相同的单作一样，不是空的');
   assert.equal(await edge.evaluate("!!document.querySelector('.lm-rows [data-open-series] .lm-col-adapt .lm-dot')"), true, '合集行也有状态点');
 });
+
+test('左栏宽度迁移：旧的档位（span）按内容区宽度换成像素，读不出来留空用默认宽度，像素值夹在 240–640', async () => {
+  const { savedSideWidth, clampSideWidth, nearestSpan, SIDE_WIDTH } = await web('library-manage-model.js');
+  assert.equal(savedSideWidth({ span: 2 }, 1920), 320, '旧的 2 栏在 1920 宽的窗口里是 320px');
+  assert.equal(savedSideWidth({ span: 4 }, 1440), 480);
+  assert.equal(savedSideWidth({ span: 5 }, 1920), SIDE_WIDTH.max, '换算后超过上限的夹到最宽');
+  assert.equal(savedSideWidth({ sideWidth: 413, span: 3 }, 1920), 413, '存过像素宽度的用像素宽度');
+  assert.equal(savedSideWidth({ sideWidth: 9999 }, 1920), SIDE_WIDTH.max);
+  assert.equal(savedSideWidth({ sideWidth: 12 }, 1920), SIDE_WIDTH.min);
+  assert.equal(savedSideWidth({ sideWidth: 'abc', span: 3 }, 1920), 480, '坏的像素值退回旧档位');
+  for (const saved of [{}, null, { span: 9 }, { span: '3' }, { sideWidth: 'abc' }, { sideWidth: null, span: 7 }]) assert.equal(savedSideWidth(saved, 1920), null, JSON.stringify(saved));
+  assert.equal(savedSideWidth({ span: 3 }, 0), null, '量不到窗口宽度时留空（CSS 仍按旧档位画）');
+  assert.equal(clampSideWidth(413.4), 413);
+  assert.equal(nearestSpan(413, 1920), 3, '像素宽度换回最近的档位，旧版本读得懂');
+  assert.equal(nearestSpan(640, 1920), 4);
+});
+
+test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏线），方向键微调，重新打开还是这个宽度；旧档位迁移成像素', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const sideWidth = "Math.round(document.querySelector('#library-results .lm-side').getBoundingClientRect().width)";
+  const saved = () => edge.evaluate("localStorage.getItem('megulit-library-manage')").then(JSON.parse);
+  const reopen = async () => {
+    await edge.evaluate('location.reload();1').catch(() => {});
+    await sleep(500);
+    await until('!!window.__megulitTest', '重新打开页面');
+    await edge.evaluate("window.__megulitTest.navigate('library');1");
+    await until("!!document.querySelector('#library-results .lm-resize')", '库的左栏');
+  };
+  await edge.evaluate("localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results .lm-resize')", '库的左栏');
+  /* 首启弹窗会挡住真实指针 */
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());1");
+  /* 真实指针拖动：按住左栏右边，拖到 413px（1920 宽时栏线在 320 / 480 / 640，旧版会吸到 480） */
+  const [x, y, left] = await edge.evaluate("(() => { const r = document.querySelector('#library-results .lm-resize').getBoundingClientRect(), s = document.querySelector('#library-results .lm-side').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), s.left]; })()");
+  const mouse = (type, px, buttons) => edge.send('Input.dispatchMouseEvent', { type, x: px, y, button: 'left', buttons, clickCount: 1 });
+  await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await mouse("mousePressed", x, 1);
+  for (const px of [x - 40, x - 20, 300, 380, left + 413]) await mouse('mouseMoved', px, 1);
+  await sleep(100);
+  assert.equal(await edge.evaluate(sideWidth), 413, '拖动中左栏跟着指针，不吸附栏线');
+  await mouse('mouseReleased', left + 413, 0);
+  await sleep(100);
+  assert.equal(await edge.evaluate(sideWidth), 413, '松手后停在拖到的宽度');
+  assert.equal((await saved()).sideWidth, 413, '记住像素宽度');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-resize').getAttribute('aria-valuenow')"), '413');
+  await edge.evaluate("document.querySelector('#library-results .lm-resize').focus();1");
+  await edge.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await edge.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  assert.equal(await edge.evaluate(sideWidth), 421, '方向键一次 8px');
+  await reopen();
+  assert.equal(await edge.evaluate(sideWidth), 421, '重新打开还是这个宽度');
+  /* 旧版本存的档位：2 栏迁移成对应的像素宽度；坏值不报错，用默认宽度（3 栏） */
+  await edge.evaluate("localStorage.setItem('megulit-library-manage', JSON.stringify({ span: 2, sort: 'year' }));1");
+  await reopen();
+  assert.equal(await edge.evaluate(sideWidth), await edge.evaluate('Math.round(innerWidth * 2 / 12)'), '旧的 2 栏换成对应的像素宽度');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-pref=sort]').value"), 'year', '同一存储键里的其他设置不丢');
+  await edge.evaluate("localStorage.setItem('megulit-library-manage', JSON.stringify({ span: 'x', sideWidth: 'abc' }));1");
+  await reopen();
+  assert.equal(await edge.evaluate(sideWidth), await edge.evaluate("Math.round(Math.min(640, Math.max(240, document.querySelector('#library-results').getBoundingClientRect().width * 3 / 12)))"), '读不出来用默认宽度');
+});
