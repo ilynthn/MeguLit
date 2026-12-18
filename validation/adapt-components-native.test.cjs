@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const crypto = require('node:crypto');
-const {EventEmitter} = require('node:events'), {PassThrough} = require('node:stream'), {execFileSync} = require('node:child_process');
+const {execFileSync} = require('node:child_process');
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(),'adapt-native-env-'));
 process.env.MEGULIT_ROOT = sandbox;
 process.env.MEGULIT_WORK = sandbox;
@@ -220,19 +220,7 @@ test('an older version is cleared once no running game uses it', t => {
   assert.equal(fs.readdirSync(path.join(f.root,'adapt-native',engine,'all')).length,1);
 });
 
-// The hook bridge as core/hook-native.cjs starts it, with only the child process faked.
-function hookBridge(t, root) {
-  const {HookNative} = require('../core/hook-native.cjs');
-  const out = new PassThrough(), child = Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
-  const native = path.join(root,'native'), hookDir = path.join(root,'hook-runtime'), logs = path.join(root,'logs');
-  put(path.join(native,'HookBridge.exe'),'');
-  for (const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll']) put(path.join(hookDir,n),'');
-  const spawned = [];
-  const h = new HookNative({native,hook:hookDir,logs},()=>{},(file,args,opts)=>{spawned.push(opts.env);return child;},()=>Date.now());
-  clearInterval(h.timer); t.after(()=>{clearInterval(h.timer);h.disposed=true;});
-  const emit = async m => { out.write(JSON.stringify(m)+'\n'); await new Promise(r=>setImmediate(r)); };
-  return {h,spawned,emit};
-}
+const {hookBridge} = require('./helpers/hook-bridge-start.cjs');
 
 test('the hook bridge gets the launched game\'s package hook and its hashes; failures count once the bridge loaded it', async t => {
   const f = fixture(t);
@@ -241,8 +229,8 @@ test('the hook bridge gets the launched game\'s package hook and its hashes; fai
   const {h,spawned,emit} = hookBridge(t,f.root);
   h.start({pid:process.pid,hwnd:'1',name:'Game',started:'1234567890123'});
   assert.equal(spawned.length,1);
-  assert.equal(spawned[0].MEGULIT_ADAPT_HOOK,path.dirname(components.nativeFile(run,hook32)));
-  assert.equal(spawned[0].MEGULIT_ADAPT_HOOK_SHA256,'MeguLitHook32.dll='+sha('pack hook')+';LunaTmpFontLoader.dll='+sha('installed font loader'));
+  assert.equal(spawned[0].env.MEGULIT_ADAPT_HOOK,path.dirname(components.nativeFile(run,hook32)));
+  assert.equal(spawned[0].env.MEGULIT_ADAPT_HOOK_SHA256,'MeguLitHook32.dll='+sha('pack hook')+';LunaTmpFontLoader.dll='+sha('installed font loader'));
   // Before the bridge reports the injection, a hook failure is the game's, not the package's.
   run.finish('hook-connect');
   const again = f.launch('Game.exe');
@@ -271,8 +259,8 @@ test('another process name, or none launched, gives the bridge empty values over
   t.after(()=>{ if (was === undefined) delete process.env.MEGULIT_ADAPT_HOOK; else process.env.MEGULIT_ADAPT_HOOK = was; });
   const {h,spawned} = hookBridge(t,f.root);
   h.start({pid:process.pid,hwnd:'1',name:'Other',started:'1234567890123'});
-  assert.equal(spawned[0].MEGULIT_ADAPT_HOOK,'');
-  assert.equal(spawned[0].MEGULIT_ADAPT_HOOK_SHA256,'');
+  assert.equal(spawned[0].env.MEGULIT_ADAPT_HOOK,'');
+  assert.equal(spawned[0].env.MEGULIT_ADAPT_HOOK_SHA256,'');
 });
 
 test('a Unity plugin package is charged with plugin start failures only on launches that copied its plugin', t => {

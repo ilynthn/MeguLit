@@ -41,14 +41,17 @@ test('one exe key: the full SHA-256, remembered by path, size and mtime',async()
  assert.ok(fs.readFileSync(path.join(root,'relay/src/auto-profile.js'),'utf8').includes(String.raw`game-profile\/([0-9a-f]{64})`),'the relay route takes the full SHA-256');
 });
 
-test('HookBridge gets hide.engineTrial: env at spawn, a message when it changes, the kernel rule when unset',()=>{
+test('HookBridge gets hide.engineTrial: env at spawn, a message when it changes, the kernel rule when unset',t=>{
  const {HookNative}=require('../core/hook-native.cjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-bridge-'));const h=new HookNative({native:dir,hook:dir,logs:dir},()=>{});h.trace=()=>{};
  assert.deepEqual(h.bridgeProfile(),{engineTrial:{}});
  const sent=[];h.process={stdin:{writable:true,write:l=>sent.push(JSON.parse(l))}};
  h.setProfile(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe',official:{hide:{engineTrial:{enabled:false}}}}));
  assert.deepEqual(sent.at(-1),{type:'profile',engineTrial:{enabled:false}});const n=sent.length;
  h.setProfile(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe',official:{hide:{engineTrial:{enabled:false}}}}));assert.equal(sent.length,n,'unchanged: not sent again');
- assert.match(fs.readFileSync(path.join(root,'core/hook-native.cjs'),'utf8'),/MEGULIT_PROFILE:JSON\.stringify\(this\.bridgeProfile\(\)\)/);
+ /* the bridge HookNative really spawns carries the profile in MEGULIT_PROFILE */
+ const bridge=require('./helpers/hook-bridge-start.cjs').hookBridge(t,fs.mkdtempSync(path.join(os.tmpdir(),'megulit-bridge-')));
+ bridge.h.trace=()=>{};bridge.h.setProfile(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe',official:{hide:{engineTrial:{enabled:false}}}}));
+ bridge.start('SenrenBanka');assert.deepEqual(JSON.parse(bridge.spawned[0].env.MEGULIT_PROFILE),{engineTrial:{enabled:false}});
  const cs=fs.readFileSync(path.join(root,'native/HookBridge.cs'),'utf8');
  for(const re of [/type=="profile"\)\{ApplyProfile\(d\);\}/,/ProfileFromEnv\(\);IntPtr module/,/\+\+EngineUnconfirmed>=ProfileUnconfirmed/,/TotalMilliseconds<ProfileClickMs/,/if\(ProfileTrial==0\)return false;/,/if\(!ProfileSelfTest\(\)\)/])assert.match(cs,re);
 });
