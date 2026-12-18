@@ -245,9 +245,9 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 再点回第一张：背景、大图和小图的选中都回到它自己的（之前选的是第三张小图；Codex #2524 P2）。
     抽屉：牌落定时只有左边截图那么宽（横牌的 60% 加 16px），然后才拉开；拉到一半时信息栏被牌框裁住，框外（框和牌边之间）看不到字 */
  await evaluate(`(()=>{window.__drawer=[];const A=window.__animate=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),ww:parseFloat(getComputedStyle(this.closest('.hc-table')).getPropertyValue('--hc-ww'))});const a=A.call(this,k,o);
-  if(o&&o.id==='hc-drawer-text'){window.__half=document.getAnimations().filter(x=>x.id==='hc-drawer'||x.id==='hc-drawer-text');window.__half.forEach(x=>{x.pause();x.currentTime=60;});}return a;};})()`);
+  if(o&&o.id==='hc-drawer-text'){window.__half=document.getAnimations().filter(x=>['hc-drawer','hc-drawer-move','hc-drawer-text'].includes(x.id));window.__half.forEach(x=>{x.pause();x.currentTime=60;});}return a;};})()`);
  await evaluate(`document.querySelector('.hc-card[data-hc="v1"]').click()`);
- await until(`window.__half?.length===2`,'抽屉开始拉开');await sleep(100);
+ await until(`window.__half?.length===3`,'抽屉开始拉开（位置、尺寸是两个动画，加上信息栏的字）');await sleep(100);
  const half=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),r=c.getBoundingClientRect(),t=c.querySelector('.hc-title').getBoundingClientRect(),y=t.top+t.height/2;
   const hits=[2,4,6].map(d=>document.elementFromPoint(r.right-d,y)).filter(e=>e?.closest?.('.hc-text'));window.__half.forEach(x=>x.play());
   return {wider:t.right>r.right,hits:hits.length,narrow:r.width<parseFloat(getComputedStyle(c.closest('.hc-table')).getPropertyValue('--hc-ww'))-24};})()`);

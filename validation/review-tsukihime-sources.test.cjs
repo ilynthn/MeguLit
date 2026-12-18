@@ -64,3 +64,30 @@ test('a 批評空間 answer without the result table is a failed lookup, not an 
  assert.equal(shown(platforms).egs,'获取失败');
  assert.equal(service.readSources().game.egs,undefined);
 });
+
+/* 12-19 (owner: CLANNAD has no 批評空間 score either) a match remembered before the move: the score query went to the old host and
+   came back as the form, so the score showed — and 0 votes. Real row for 3454 CLANNAD on 2026-12-19. */
+test('CLANNAD: a 批評空間 match remembered from before still gets its score',async t=>{
+ const service=reviews(t,async(url,options={})=>{const u=new URL(url);
+  if(u.host==='erogamescape.dyndns.org')return new Response(EGS_FORM);
+  if(u.host==='erogamescape.org')return new Response('<div id="query_result_main"><table>\n<tr><th>median</th><th>average2</th><th>count2</th></tr>\n<tr><td>90</td><td>87</td><td>3304</td></tr>\n</table>\n</div>');
+  throw Error('offline');});
+ service.game=id=>({id,titles:['CLANNAD','クラナド'],title:'CLANNAD',vndb:'',vndbManual:'',appid:''});
+ service.saveSource('game','egs',{id:'3454',title:'CLANNAD',at:Date.now()});
+ const egs=(await service.summary('game')).platforms.find(p=>p.key==='egs');
+ assert.deepEqual([egs.value,egs.votes],[90,3304]);
+});
+
+/* Bangumi's legacy search takes the keyword in the path: Fate/stay night (even as %2F) answered its real "Not Found" */
+test('Fate/stay night: the slash in the name does not hide it from Bangumi',async t=>{
+ const service=reviews(t,async url=>{const u=new URL(url);
+  if(u.host==='api.bgm.tv'&&u.pathname.startsWith('/search/subject/')){
+   if(/%2F|\//i.test(u.pathname.slice('/search/subject/'.length)))return Response.json({request:u.pathname+u.search,code:404,error:'Not Found'});
+   return Response.json({results:3,list:[{id:935,type:4,name:'Fate/stay night',name_cn:'',rating:{score:8.3,total:5639}},
+    {id:540115,type:4,name:'Fate/stay night [Realta Nua]',name_cn:'命运之夜[Realta Nua]',rating:{score:8.2,total:6}},
+    {id:122157,type:4,name:'Fate/stay night＋hollow ataraxiaセット',name_cn:'',rating:{score:8.9,total:15}}]});}
+  if(u.host==='api.bgm.tv')return Response.json({title:'Not Found'},{status:404});
+  throw Error('offline');});
+ service.game=id=>({id,titles:['Fate/stay night','フェイト/ステイナイト'],title:'Fate/stay night',vndb:'',vndbManual:'',appid:''});
+ assert.equal(shown((await service.summary('game')).platforms).bangumi,'8.3/10 Fate/stay night');
+});

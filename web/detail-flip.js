@@ -32,6 +32,24 @@ export async function turnOver(card,flip,from,to,{duration=980}={}){
 }
 function sweep(card){if(reduce())return;for(const side of card.querySelectorAll('.dtv-side')){let s=side.querySelector('.dtv-sweep');if(!s){s=document.createElement('i');s.className='dtv-sweep';side.append(s);}
  s.animate([{opacity:0,backgroundPosition:'140% 0'},{opacity:.95,offset:.45},{opacity:0,backgroundPosition:'-40% 0'}],{duration:620,delay:150,easing:'cubic-bezier(.3,.1,.3,1)'});}}
+/* 2026-12-19 (owner: 卡牌太锐; the slow ends of the pan step frame by frame) the CG on the card back.
+   - A 1920px CG drawn into a ~220px card is a 5-9x downscale, and while it moves Chromium samples it with its fast filter,
+     which aliases every line. It is resampled once with the high-quality filter to the card's device pixels (cover fit) and
+     drawn 1:1.
+   - The pan used to animate object-position, which paints at whole pixels: at the slow ends of ease-in-out it moved less
+     than a pixel a frame and jumped a pixel every few frames. It moves with a transform on its own layer, in sub-pixel steps. */
+export async function fitCG(img,box){
+ const dpr=devicePixelRatio||1,bw=box.clientWidth,bh=box.clientHeight,nw=img.naturalWidth,nh=img.naturalHeight;
+ if(!bw||!bh||!nw||!nh){img.classList.add('dtv-cg');return {el:img,dx:0,dy:0};}
+ const k=Math.max(bw/nw,bh/nh),w=Math.max(1,Math.round(nw*k*dpr)),h=Math.max(1,Math.round(nh*k*dpr));
+ const c=document.createElement('canvas');c.width=w;c.height=h;c.className='dtv-cg';c.style.width=w/dpr+'px';c.style.height=h/dpr+'px';
+ const g=c.getContext('2d');
+ try{const bmp=await createImageBitmap(img,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});g.drawImage(bmp,0,0);bmp.close();}
+ catch{g.imageSmoothingQuality='high';g.drawImage(img,0,0,w,h);}
+ return {el:c,dx:Math.max(0,w/dpr-bw),dy:Math.max(0,h/dpr-bh)};}
+/* left edge to right edge and back over 16 s, vertically centred (what object-position 0% 50% -> 100% 50% did) */
+export function panCG({el,dx,dy}){const at=x=>`translate3d(${-x}px,${-dy/2}px,0)`;el.style.transform=at(0);
+ if(dx>.5&&!reduce())return el.animate([{transform:at(0)},{transform:at(dx)}],{duration:16000,iterations:Infinity,direction:'alternate',easing:'ease-in-out'});return null;}
 export function flipCard(card,{api,id,esc,game,locale='zh'}){
  const flip=card.querySelector('.dtv-flip'),art=card.querySelector('.dtv-back-art');if(!flip||!art)return;
  const w=words[locale]||words.zh;card.setAttribute('aria-label',w.flip);
@@ -52,8 +70,8 @@ export function flipCard(card,{api,id,esc,game,locale='zh'}){
   try{const r=pick.kind==='cg'?await api('game_cg',{id,name:pick.name}):await api('game_shot',{id,file:pick.name});if(!r?.data)throw 0;const img=new Image();img.src='data:'+r.mime+';base64,'+r.data;await img.decode().catch(()=>{});
    /* 2026-11-13 (user) a scene shot that still shows a dialogue box is never a card: drop it and draw again */
    if(pick.kind==='shot'&&imageHasTextBox(img)){list=list.filter(n=>n!==pick);return prepareBack();}
-   last=pick.name;art.className='dtv-back-art is-cg';art.replaceChildren(img);const same=items.filter(n=>n.kind===pick.kind),tag=document.createElement('span');tag.className='dtv-cg-tag';tag.textContent=`${pick.kind==='cg'?w.cg:w.shot} · ${same.indexOf(pick)+1} / ${same.length}`;art.append(tag);
-   img.animate([{objectPosition:'0% 50%'},{objectPosition:'100% 50%'}],{duration:16000,iterations:Infinity,direction:'alternate',easing:'ease-in-out'});
+   last=pick.name;art.className='dtv-back-art is-cg';const pic=await fitCG(img,art);art.replaceChildren(pic.el);const same=items.filter(n=>n.kind===pick.kind),tag=document.createElement('span');tag.className='dtv-cg-tag';tag.textContent=`${pick.kind==='cg'?w.cg:w.shot} · ${same.indexOf(pick)+1} / ${same.length}`;art.append(tag);
+   panCG(pic);
   }catch{crest();}
  }
  async function turn(){
