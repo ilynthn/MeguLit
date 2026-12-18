@@ -127,8 +127,6 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 小说和漫画的横牌比游戏矮、信息栏宽：简介一行最多约 36 字，不铺成一长条 */
 .hc-table.is-book .hc-syn{max-width:36em}
 .hc-thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-/* 宽栏（home-cards.js 的 is-roomy）：右栏按左边大图加小图条的高度铺满，简介多放几行，分数、标签和按钮压到底部、和小图条底边齐 */
-.hc-table.is-roomy .hc-syn{margin-bottom:auto}
 .hc-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
 .hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}
@@ -140,16 +138,19 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hc-sub{margin-top:4px!important;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-by{margin-top:4px!important;font-size:12px;line-height:16px;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-by:empty{display:none}
-/* 简介后面紧跟分数、标签和按钮；能放几行由 home-cards.js 按信息栏剩下的高度算（--hc-lines），标签和按钮之间不再空一大块。
-   最多 7 行；盒子按行数限高，放不下的最后一行渐隐（is-cut，home-cards.js 量过才加），不加省略号 */
+/* 简介后面紧跟分数和标签；能放几行由 home-cards.js 按信息栏剩下的高度算（--hc-lines），最多 7 行；盒子按行数限高，放不下的最后一行渐隐（is-cut，home-cards.js 量过才加），不加省略号 */
 .hc-syn{flex:0 1 auto;min-height:28px;max-height:calc(var(--hc-lines,5) * 28px);margin-top:16px!important;font-size:17px;line-height:28px;color:color-mix(in srgb,var(--hd-ink) 86%,transparent);overflow:hidden}
 .hc-syn.is-cut{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
 .hc-syn:empty{display:none}
 .hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:16px!important;font-size:12px;line-height:24px;color:var(--hd-ink-2)}
 .hc-kind{padding:0 8px;border-radius:4px;background:color-mix(in srgb,var(--hd-ink) 8%,transparent);line-height:24px}
-.hc-acts{display:flex;align-items:center;gap:8px;padding-top:16px}
+/* 下载 / 开始游玩 / 详情这组按钮在任何宽度、三个分区、装没装都钉在信息栏右下角：右边对齐信息栏的内边距，底边和小图条底边齐（2026-12-18 店主）。
+   下载状态那行出现时贴在按钮上面 */
+.hc-acts{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:16px}
+.hc-text>.hd-state:not([hidden]){margin-top:auto!important;text-align:right}
+.hc-text>.hd-state:not([hidden])+.hc-acts{margin-top:0;padding-top:8px}
 .hd .hc-acts .dh-secondary{height:40px;padding:0 16px;font-size:14px;line-height:20px}
-.hc-text .hd-state{margin-top:8px!important;font-size:12px;line-height:16px;color:var(--hd-gold)}
+.hc-text .hd-state{padding-top:16px;font-size:12px;line-height:16px;color:var(--hd-gold)}
 /* 首屏背景是翻开那张的截图，四边渐隐到用户背景里（不糊），只用渐变压暗；两张交替淡入。
    下沿在截图下四分之一之前就淡完：游戏截图的对话框都在那里，横牌下面不露对话框的字 */
 .hc-bg{position:absolute;inset:0;pointer-events:none}
@@ -157,6 +158,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);-webkit-mask-composite:source-in;
  mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);mask-composite:intersect}
 .hc-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
+/* 小说和漫画的背景是竖版封面：等比裁成横的（不拉伸），留上半部分的人物 */
+.hc-bg.is-book img{object-position:50% 25%}
 .hd .hc-bg img.on{opacity:1}
 .hc-stage>.hc-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(12 8 10 / .45),rgb(12 8 10 / .62))}
 

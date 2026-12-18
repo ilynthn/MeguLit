@@ -283,7 +283,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
     Promise.all(list.slice(0,30).map(detail)).then(()=>{if(alive()){genres();paint();}});
     /* 发的就是这些条目本身：两秒半后才到的作者、简介也接得回牌上（Codex #2531 P2） */
     return first;}),
-   cards:works=>({book:true,works,api,locale,esc,fetchImage,text,fill,paintStates:()=>{}}),
+   cards:works=>({book:true,works,api,locale,esc,fetchImage,text,fill,art:w=>detail(w).then(()=>w.big||w.cover),paintStates:()=>{}}),
    tab:k=>{btab=k;paint();},genre:pick,spot:k=>{const w=bookById.get(k);if(w)spot(w);}};
  }
  const partsOf={novel:bookPart('novel'),manga:bookPart('manga')};
