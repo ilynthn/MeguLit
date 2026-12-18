@@ -37,6 +37,7 @@ impl Broker {
       #[cfg(target_os = "macos")]
       if event=="macos-reader-source"{crate::macos_reader::deliver_source(app,&value["data"]);continue;}
       if event=="home-toggle"{let ui=app.clone();let _=app.run_on_main_thread(move||crate::toggle_home(&ui));continue;}
+      if event=="reader-wanted"{crate::reader_wanted(app);continue;}
       #[cfg(windows)]
       if event=="reader-pointer-input"{crate::reader_pointer::dispatch(app,&value["data"]);continue;}
       if !deliver(&mut UNDELIVERED.lock().unwrap_or_else(|e|e.into_inner()),event,value["data"].clone(),|e,d|app.emit(e,d).is_ok()){crate::yui::mark("event-undelivered");}

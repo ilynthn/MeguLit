@@ -238,6 +238,23 @@ async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),St
         .map(|w|{window_policy::no_accent_border(&w);window_policy::chromeless(&w);})?;reader_log(&state.root,"window-created","");Ok(())
 }
 
+// 2026-12-18 (owner: 阅读层窗口第一次需要时才建) at start only the window bridge runs (services/reader.cjs standby): its keys and the
+// auto-bind need no reader window. The service asks for the window the first time something needs it (broker.rs reader-wanted).
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+async fn reader_standby(app:tauri::AppHandle)->Result<Value,String>{
+    let root=app.state::<DesktopState>().root.clone();reader_log(&root,"standby-request","");
+    tauri::async_runtime::spawn_blocking(move||run_service(root,json!({"action":"reader_standby","pid":std::process::id()}))).await.map_err(|e|e.to_string())?
+}
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn reader_standby(app:tauri::AppHandle)->Result<Value,String>{reader_open(app,Some(true)).await?;Ok(json!({"started":true}))}
+// The reader window the service asked for, in the background as at start. A window that cannot be made is the reader's failure
+// (reader_health), shown in the main window with its retry.
+fn reader_wanted(app:&tauri::AppHandle){let ui=app.clone();tauri::async_runtime::spawn(async move{
+    if let Err(error)=reader_open(ui.clone(),Some(true)).await{let root=ui.state::<DesktopState>().root.clone();reader_log(&root,"wanted-open-failed",&error);
+        let _=tauri::async_runtime::spawn_blocking(move||run_service(root,json!({"action":"reader_health","phase":"window","error":error}))).await;}});}
+
 async fn reader_library_only(app:&tauri::AppHandle)->Result<bool,String>{let root=app.state::<DesktopState>().root.clone();let status=tauri::async_runtime::spawn_blocking(move||run_service(root,json!({"action":"reader_status"}))).await.map_err(|e|e.to_string())??;Ok(status.get("libraryOnly").and_then(Value::as_bool)==Some(true))}
 
 #[tauri::command]
@@ -823,7 +840,7 @@ fn main() {
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), startup,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
     let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, linovelib_verify::linovelib_verify, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, linovelib_verify::linovelib_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]

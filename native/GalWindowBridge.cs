@@ -287,6 +287,11 @@ public class GalWindowBridge {
         IntPtr fg=GetForegroundWindow(),root=fg==IntPtr.Zero?IntPtr.Zero:GetAncestor(fg,2);if(root==IntPtr.Zero||root==PickSkip)return;uint pid;GetWindowThreadProcessId(root,out pid);
         if(pid==(uint)OverlayPid||pid==(uint)Process.GetCurrentProcess().Id)return;PickUntil=DateTime.MinValue;BindHotkey(true);}
     static IntPtr PreferredOverlay=IntPtr.Zero;
+    /* 2026-12-18 (owner: 阅读层窗口第一次需要时才建) started with overlay handle 0: the hotkeys and the auto-bind run from the start, the
+       reader window comes later ({type:"overlay"}). Until then there is no overlay: a bind asks for it once (overlayWanted) and the
+       auto-bind loop binds once it is there. Hosted as with a handle, never the largest-window search of the one-argument start. */
+    static bool OverlayLater,OverlayAsked;
+    static bool Hosted(){return PreferredOverlay!=IntPtr.Zero||OverlayLater;}
     static int HostedFrameUpdates;
     public static int HostedStyle(int style){return (style&~0x00c40000)|unchecked((int)0x80000000);}
     /* no edge of any kind, a tool window: the same value as chromeless_ex_style in desktop/src/window_chrome.rs */
@@ -309,6 +314,7 @@ public class GalWindowBridge {
     static void FindOverlay(){
         // Self-test modes run without an overlay process (OverlayPid 0): never adopt, move or raise someone else's window.
         if(OverlayPid<=0){Overlay=IntPtr.Zero;return;}
+        if(OverlayLater&&PreferredOverlay==IntPtr.Zero){Overlay=IntPtr.Zero;return;}
         if(PreferredOverlay!=IntPtr.Zero){
             uint owner;GetWindowThreadProcessId(PreferredOverlay,out owner);
             Overlay=owner==OverlayPid?PreferredOverlay:IntPtr.Zero;
@@ -336,7 +342,7 @@ public class GalWindowBridge {
         // A region can exist without a capture (bound while in normal mode); always clear it, or the normal UI stays cut into rectangles.
         if(!Captured&&Overlay!=IntPtr.Zero&&IsWindow(Overlay)&&(RegionKey!=""||HitRegions.Count>0)){RegionKey="";HitRegions.Clear();SetWindowRgn(Overlay,IntPtr.Zero,true);}
         if(!Captured||!IsWindow(Overlay))return;
-        bool hosted=PreferredOverlay!=IntPtr.Zero;
+        bool hosted=Hosted();
         if(hosted)ShowWindow(Overlay,0);
         ResetRegion();RestoreFrame();SetWindowLong(Overlay,-16,OriginalStyle);
         SetWindowPos(Overlay,new IntPtr(1),OriginalRect.Left,OriginalRect.Top,OriginalRect.Right-OriginalRect.Left,OriginalRect.Bottom-OriginalRect.Top,0x0020|0x0010);
@@ -350,7 +356,7 @@ static int WorkBottom(Rect area){return WorkArea(area).Bottom;}
     static System.Drawing.Rectangle WorkArea(Rect area){try{return System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(area.Left,area.Top,Math.Max(1,area.Right-area.Left),Math.Max(1,area.Bottom-area.Top))).WorkingArea;}catch{return System.Drawing.Rectangle.FromLTRB(area.Left,area.Top,area.Right,area.Bottom);}}
 static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){return scan.IsEmpty?reader:new Rect(Math.Min(reader.Left,game.Left+scan.Left),Math.Min(reader.Top,game.Top+scan.Top),Math.Max(reader.Right,game.Left+scan.Right),Math.Max(reader.Bottom,game.Top+scan.Bottom));}
     static string ExecutableHash(uint pid){try{using(var sha=System.Security.Cryptography.SHA256.Create())using(var input=File.OpenRead(Process.GetProcessById((int)pid).MainModule.FileName))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}catch{return "";}}
-    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();CoverText.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero)throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");if(TranslationMode)Capture();uint pid;GetWindowThreadProcessId(target,out pid);TrackGame(pid);Target=target;HasLastRect=false;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
+    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();CoverText.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero){if(OverlayLater&&!OverlayAsked){OverlayAsked=true;Emit(new{type="overlayWanted"});}throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");}if(TranslationMode)Capture();uint pid;GetWindowThreadProcessId(target,out pid);TrackGame(pid);Target=target;HasLastRect=false;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
             // Binding from the menu keeps the menu open (and the keyboard on it); the game only comes forward without one.
             if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",regionAck=true,activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=TrackedGameStarted.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),windowRequest=WindowRequest,message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
     // The game's own sound for Anki (GameAudio.cs): recorded only while MeguLit asks for it and a game is bound.
@@ -408,7 +414,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if((DateTime.UtcNow-WindowGoneAt).TotalSeconds<5||HasGameWindow((uint)TrackedGame.Id))return false;
             // User authorised cleanup of closed games that leave a windowless process behind.
             // A minimised game is preserved; a destroyed or hidden main window with no visible game windows is closed.
-            try{TrackedGame.Refresh();if(PreferredOverlay==IntPtr.Zero&&!TrackedGame.HasExited&&TrackedGame.StartTime.ToUniversalTime().Ticks==TrackedGameStarted&&!HasGameWindow((uint)TrackedGame.Id)){
+            try{TrackedGame.Refresh();if(!Hosted()&&!TrackedGame.HasExited&&TrackedGame.StartTime.ToUniversalTime().Ticks==TrackedGameStarted&&!HasGameWindow((uint)TrackedGame.Id)){
                 int cleanupPid=TrackedGame.Id;TrackedGame.Kill();bool stopped=TrackedGame.WaitForExit(1000);Emit(new{type="gameCleanup",pid=cleanupPid,success=stopped,message=stopped?"closed game process exit confirmed":"process exit not confirmed"});if(!stopped){WindowGoneAt=DateTime.UtcNow;return false;}
             }}catch(Exception error){Emit(new{type="gameCleanup",pid=TrackedGame.Id,success=false,message=error.Message});WindowGoneAt=DateTime.UtcNow;return false;}
 
@@ -429,7 +435,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(!translation){Restore();if(PreferredOverlay!=IntPtr.Zero){NormalShowUntil=DateTime.MinValue;if(Overlay!=IntPtr.Zero)ShowWindow(Overlay,0);IsShown=false;}else{NormalShowUntil=DateTime.UtcNow.AddMilliseconds(1500);if(Overlay!=IntPtr.Zero){if(userAction){ShowWindow(Overlay,5);SetForegroundWindow(Overlay);IsShown=true;}else if(!IsWindowVisible(Overlay))IsShown=TopmostGuard.ShowAtBottom(Overlay);}}}
             else if(userAction&&Target!=IntPtr.Zero)SetForegroundWindow(Target);
             // No game: shrink to the dialogue strip right away (the tick loop runs only every 100 ms without a game).
-            if(PreferredOverlay==IntPtr.Zero&&translation&&Target==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){Capture();Rect r=FloatingBase();SetWindowPos(Overlay,new IntPtr(1),r.Left+FloatDX,r.Top+FloatDY,r.Right-r.Left,r.Bottom-r.Top,0x0020|0x0010);FloatingPlaced=true;}}
+            if(!Hosted()&&translation&&Target==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){Capture();Rect r=FloatingBase();SetWindowPos(Overlay,new IntPtr(1),r.Left+FloatDX,r.Top+FloatDY,r.Right-r.Left,r.Bottom-r.Top,0x0020|0x0010);FloatingPlaced=true;}}
         }
         Emit(new{type=userAction?"interfaceMode":"bound",regionAck=true,interfaceMode=translation?"translation":"normal",bound=translation&&Target!=IntPtr.Zero,gameAttached=Target!=IntPtr.Zero,coverEnabled=CoverEnabled,windowRequest=WindowRequest,message=translation?"翻译文本框模式 · Alt+M 绑定当前游戏窗口":"普通 MeguLit 界面 · Alt+M 绑定当前游戏窗口"});
     }
@@ -775,6 +781,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="toggleCover")ToggleCover();
         else if(type=="toggleMode")PageToggleMode();
         else if(type=="enterGame")EnterGamePending=!Bool(d,"cancel");
+        /* the reader window is there (OverlayLater): it becomes the hosted overlay, and a game waiting for it binds on the next tick */
+        else if(type=="overlay"){long handle;if(!OverlayLater||PreferredOverlay!=IntPtr.Zero||!Int64.TryParse(Str(d,"hwnd"),out handle)||handle==0)return;IntPtr window=new IntPtr(handle);uint owner;GetWindowThreadProcessId(window,out owner);if(owner!=(uint)OverlayPid)return;
+            PreferredOverlay=window;OverlayAsked=false;FindOverlay();NextAutoBind=DateTime.MinValue;Emit(new{type="overlay",ready=Overlay!=IntPtr.Zero});}
         else if(type=="expectExecutable"){WantedExecutable=Str(d,"path");NextAutoBind=DateTime.MinValue;}
         // MeguLit launched this process and saw its window come up: bind to its largest visible window right away.
         // If none is usable yet, remember the process (name + exact image) so the auto-bind loop picks it up.
@@ -1318,7 +1327,8 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
             Emit(new{type="selftest",passed=true});return 0;
         }
         if((args.Length!=1&&args.Length!=2)||!Int32.TryParse(args[0],out OverlayPid))return 2;
-        if(args.Length==2){long handle;if(!Int64.TryParse(args[1],out handle))return 2;PreferredOverlay=new IntPtr(handle);uint owner;GetWindowThreadProcessId(PreferredOverlay,out owner);if(owner!=OverlayPid)return 2;}
+        if(args.Length==2&&args[1]=="0")OverlayLater=true;
+        else if(args.Length==2){long handle;if(!Int64.TryParse(args[1],out handle))return 2;PreferredOverlay=new IntPtr(handle);uint owner;GetWindowThreadProcessId(PreferredOverlay,out owner);if(owner!=OverlayPid)return 2;}
         HookVerifier=new GameHookVerifier(Emit);MaskLayer=new NativeMaskLayer();TextMask=new GameTextMask(MaskOutput);
         WaitMarker=new GameWaitMarker(Emit);
         try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}

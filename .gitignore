@@ -88,6 +88,9 @@ validation/**/*-profile-*/
 # Generated file that embeds a locally extracted font
 web/reader/modules/local-font.js
 
+# The Seed's index, made when a package is built (tools/seed-index.cjs)
+/The Seed/index.json
+
 # Local working notes
 handoff/
 HANDOFF-*.md

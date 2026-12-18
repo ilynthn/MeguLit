@@ -165,20 +165,15 @@ class Runtime {
  readerStatusRaw(){const native=this.reader?.gal,alive=native?.process?.exitCode===null,hotkey=native?.state?.hotkey;/* game: a game is attached right now (silent hot updates wait until it closes, update-notice.js) */const pid=this.reader?.gamePid;let game=false;if(pid){try{process.kill(pid,0);game=true;}catch(e){game=e?.code==='EPERM';}}
   const hookPermissionNotice=native?.hooks?.state?.hookPermissionNotice,gameId=this.reader?.gameId;
   const hookPermission=game&&gameId&&hookPermissionNotice?{gameId,notice:hookPermissionNotice}:null;
-  return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,...(game&&gameId&&native?.hooks?.pid===pid&&native.hooks.state.processAttached?{attachedGameId:gameId}:{}),hookPermission,permissionInReader:!!hookPermission&&this.readerReady===true&&alive&&native?.state?.bound===true&&native.state.coverEnabled!==false,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
+  /* standby (services/reader.cjs): the bridge runs, its keys are held, the reader page comes when something needs it */const standby=this.reader?.overlayLater===true&&alive;
+  return {ready:(!!this.readerReady||standby)&&alive&&hotkey===true,hotkey,game,...(game&&gameId&&native?.hooks?.pid===pid&&native.hooks.state.processAttached?{attachedGameId:gameId}:{}),hookPermission,permissionInReader:!!hookPermission&&this.readerReady===true&&alive&&native?.state?.bound===true&&native.state.coverEnabled!==false,error:this.readerError||((this.readerReady||standby)&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:standby&&!this.readerReady&&(this.readerPhase||'not-started')==='not-started'?'standby':this.readerPhase||'not-started'};}
  async readerHealth(request){
   if(this.libraryOnly())return {saved:false,libraryOnly:true};
   const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);
   this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
   if(error)await this.reader?.stop();
   this.emit('reader-health',this.readerStatus());
-  const log=require('../core/log-sink.cjs');
-  if(!this.readerHealthLog){
-   const dir=path.join(this.root,'logs');require('node:fs').mkdirSync(dir,{recursive:true});
-   this.readerHealthLog=path.join(dir,'reader-startup.log');
-  }
-  const file=this.readerHealthLog;
-  log.append(file,new Date().toISOString()+' '+phase+' '+error+'\n',{rotate:512*1024});
+  const log=require('../core/log-sink.cjs'),file=this.healthLog(phase,error);
   // Keep the terminal diagnostic readable at acknowledgement, without
   // stalling every module on disk I/O or waiting for unrelated log files.
   if(error||this.readerReady){
@@ -187,11 +182,21 @@ class Runtime {
   }
   return {saved:true};
  }
+ healthLog(phase,error=''){
+  if(!this.readerHealthLog){
+   const dir=path.join(this.root,'logs');require('node:fs').mkdirSync(dir,{recursive:true});
+   this.readerHealthLog=path.join(dir,'reader-startup.log');
+  }
+  require('../core/log-sink.cjs').append(this.readerHealthLog,new Date().toISOString()+' '+phase+' '+error+'\n',{rotate:512*1024});
+  return this.readerHealthLog;
+ }
+ /* the bridge started in standby holds its keys (services/reader.cjs): in-game features are ready without the reader page */
+ readerStandbyReady(){this.healthLog('standby');this.emit('reader-health',this.readerStatus());}
  async call(request){
   if(this.stopped)throw Error('RUNTIME_STOPPED');
   /* 文库、漫画、日报里的点读宿主：和游戏阅读层同一套查词处理，没有游戏，「仅文库」时照常可用（services/library-reader.cjs） */
   if(request.scope==='library'&&['reader_message','reader_invoke'].includes(request.action)){const host=this.libraryReader??=new(require('./library-reader.cjs').LibraryReader)(this);return request.action==='reader_message'?host.message(request.message,request.context):host.reader.invoke(request.command,request.args);}
-  if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke'].includes(request.action))return {libraryOnly:true,attached:false,replies:[]};
+  if(this.libraryOnly()&&['reader_attach','reader_standby','reader_message','reader_invoke'].includes(request.action))return {libraryOnly:true,attached:false,replies:[]};
   // Do not read speech preferences from disk for every frame sent by the reader.
   switch(request.action){
    case 'reader_status':return this.readerStatus();
@@ -238,6 +243,9 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     return this.libraryScans.run({startup:request.startup===true,readState:()=>this.library().read()});}
    case 'library_find_steam':return this.library().findSteam();
    case 'reader_detach':await this.stopReading();return {stopped:true};
+   /* at start (web/library-mode.js): the window bridge alone; the reader window comes the first time it is needed */
+   case 'reader_standby':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,started:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
+    return this.reader.standby(request);}
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
     if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
     return this.reader.attach(request);}

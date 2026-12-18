@@ -191,12 +191,27 @@ async function measure({scenario, count, json, front, webFolder}, root) {
     if (scenario === 'boot') return;
     // reader_health is recorded by the service after the native bridge and scripts
     // are ready. The window title alone also matches the provisional document.
+    // Since 2026-12-18 the start runs the window bridge alone ("standby"); the reader
+    // window is made the first time it is needed (services/reader.cjs).
     const log = path.join(root,'logs/reader-startup.log');
-    while (!fs.existsSync(log) || !/ ready\s*$/m.test(fs.readFileSync(log,'utf8'))) {
+    const logged = phase => fs.existsSync(log) && new RegExp(' '+phase+'\\s*$','m').test(fs.readFileSync(log,'utf8'));
+    while (!logged('(?:ready|standby)')) {
       if (app.exitCode !== null || performance.now()-start>40000) throw Error('Reader not ready');
       await wait(50);
     }
     const onMain = scenario === 'routes' || scenario === 'idle';
+    // The reader page itself: made now when the scenario drives it, timed from the request.
+    async function readerPage() {
+      if (logged('ready')) return null;
+      const asked = performance.now();
+      await evaluate(main,() => window.__TAURI_INTERNALS__.invoke('reader_open',{background:true}));
+      while (!logged('ready')) {
+        if (app.exitCode !== null || performance.now()-asked>30000) throw Error('Reader page not ready');
+        await wait(10);
+      }
+      return Math.round(performance.now()-asked);
+    }
+    if (!onMain) report.readerOpenMs = await readerPage();
     if (!onMain) reader = await connect(port,true,app);
     await evaluate(main,() => {
       localStorage.setItem('megulit-library-view','manage');
@@ -245,6 +260,8 @@ async function measure({scenario, count, json, front, webFolder}, root) {
     await page.send('HeapProfiler.collectGarbage');
     report.retained = await page.send('Memory.getDOMCounters');
     report.retained.jsMiB = +((await page.send('Runtime.getHeapUsage')).usedSize / 2**20).toFixed(2);
+    // The idle run ends by making the reader window as a first Alt+T or game would: its first-creation time.
+    if (scenario === 'idle') report.readerOpenMs = await readerPage();
     save();
     console.log(report.coldMs, report.timingMs, report.retained);
     if (report.completed !== count) throw Error('Duration budget reached at '+report.completed+'/'+count);

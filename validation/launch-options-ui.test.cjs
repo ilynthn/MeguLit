@@ -66,16 +66,18 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
    window.completedLaunches=0;
    window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{
     const result=await window.testInvoke(command,args||{});
-    if(command==='reader_open')window.readerOpened=true;
+    if(command==='reader_standby')window.readerStandby=true;
     if(command==='service'&&args?.request?.action==='launch')window.completedLaunches++;
     return result;
    };
   },version);
   await page.goto(origin+'/');
   await page.waitForFunction(()=>window.__MEGULIT_READY__&&document.querySelector('[data-home-discover]'));
-  await page.waitForFunction(()=>window.readerOpened);
+  await page.waitForFunction(()=>window.readerStandby);
   assert.ok(calls.findIndex(r=>r.action==='elevation_resume')>=0);
-  assert.ok(calls.findIndex(r=>r.action==='elevation_resume')<calls.findIndex(r=>r==='reader_open'));
+  assert.ok(calls.findIndex(r=>r.action==='elevation_resume')<calls.findIndex(r=>r==='reader_standby'));
+  /* 2026-12-18 the reader window is not made at start: the window bridge waits in standby, the window comes when it is needed */
+  assert.equal(calls.includes('reader_open'),false,'no reader window at start');
   await page.evaluate(()=>window.__megulitTest.navigate('game'));
   const play=page.locator('[data-play="moon"]');
   // While the picker closes and saves the choice the button is still enabled.
@@ -178,7 +180,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await launched(1);
   assert.equal(await options.count(),0);
   assert.deepEqual(calls.filter(r=>r.action==='launch').map(r=>r.mode),['play']);
-  assert.equal(calls.slice(then).includes('reader_open'),false);
+  assert.equal(calls.slice(then).includes('reader_open')||calls.slice(then).includes('reader_standby'),false);
   // Explicitly opening the launch menu still allows editing the remembered choice.
   await page.locator('[data-dh-menu=launch] summary').click();
   await page.locator('[data-launch-menu]').click();
@@ -224,7 +226,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await play.click();
   await launched(3);
   assert.equal(await options.count(),0);
-  assert.equal(calls.slice(then).includes('reader_open'),false);
+  assert.equal(calls.slice(then).includes('reader_open')||calls.slice(then).includes('reader_standby'),false);
   await toggle.press('Space');
   await page.waitForFunction(()=>document.querySelector('[data-learning-mode]')?.getAttribute('aria-checked')==='true').catch(async error=>{
    const state=await page.evaluate(()=>{const all=[...document.querySelectorAll('[data-learning-mode]')],b=all[0];

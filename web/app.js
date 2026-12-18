@@ -1,5 +1,5 @@
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
-import {openPlayReader} from './library-mode.js';
+import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
@@ -311,7 +311,7 @@ async function changeLearningMode(enabled){
   model.launchDefaults=await api('learning_mode',{enabled});
   showLearningMode(model.launchDefaults,locale);
   readerNotice('');
-  if(enabled)openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+  if(enabled)standbyPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
  }catch(error){
   toast(launchReason(error.message||error,locale)||errorMessage(error));
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
@@ -1966,7 +1966,8 @@ async function start(){
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
      {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
-     const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
+     /* the reader window itself is made the first time it is needed (a hotkey, a game to bind, a launch: openPlayReader) */
+     const openReader=()=>standbyPlayReader({api,invoke,wait:waitReader});
      const takeover=api('elevation_resume').catch(()=>null);
      const opening=takeover.then(openReader);
      /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps

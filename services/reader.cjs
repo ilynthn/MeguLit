@@ -13,6 +13,8 @@ const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让�
 const {dialogueQuotes,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
+/* what a key press asks of the reader page (native/GalWindowBridge.cs HotkeyAction): it waits for the page in standby */
+const WAKE=new Set(['hotkey','bindHotkey','backlogHotkey','followHotkey']);
 const machineTranslation=source=>['machine','api','local','mt'].includes(source);
 function cancelStaleLocal(reader){
  reader.translation?.cancelStaleLocal?.();
@@ -57,6 +59,8 @@ class Reader{
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
  event(message){if(!this.active())return;
+  if(this.overlayLater){if(message.type==='overlayWanted'){this.wake();return;}if(WAKE.has(message.type)){this.wake(message);return;}
+   if(typeof message.hotkey==='boolean'&&!this.standbyReady){this.standbyReady=true;this.runtime.readerStandbyReady?.();}}
   /* A session that already showed a real line used its adapt component successfully; a hook lost later is not a connect failure */
   if(message.hookGaveUp===true&&message.hookReselectState==='connectionFailed'&&!this.componentRead&&this.gamePid===this.gal?.hooks?.pid)this.componentGame?.finish('hook-connect');
   const hooks = this.gal?.hooks;
@@ -299,11 +303,28 @@ class Reader{
   this.gal.save({...this.gal.preferences,gameProcess:processName,gameExecutable:this.gal.preferences.gameProcess===processName?this.gal.preferences.gameExecutable||'':'',bindEnabled:true});
   if(enter)this.gal.send({type:'enterGame'});
  }
+ /* 2026-12-18 (owner: 阅读层窗口第一次需要时才建，开机就建常驻约 150MB) standby: the window bridge without the reader window (overlay
+    handle 0, native/GalWindowBridge.cs OverlayLater), so the hotkeys and the auto-bind of the remembered game work from the start.
+    The first thing that needs the reader (a hotkey, a game to bind) asks the host for its window ('reader-wanted'); the page's
+    attach hands the window to the bridge and then the waiting messages go on as if the window had been there. */
+ standby({pid}){if(!this.active())return {libraryOnly:true,started:false};
+  if(!Number.isSafeInteger(pid)||pid<1)throw Error('INVALID_READER_WINDOW');
+  if(!this.gal)this.start(pid,'0');
+  return {started:true,standby:this.overlayLater===true};}
+ /* a message the reader page answers, while there is no page yet: kept (a few) and the window asked for */
+ wake(message){if(message&&this.wakeQueue.push(message)>16)this.wakeQueue.shift();
+  if(this.wakeAsked)return;this.wakeAsked=true;this.runtime.readerWakeAt=Date.now();this.logVisibility({type:'readerWanted',reason:message?.type||'overlay'});this.emit('reader-wanted',{reason:message?.type||'overlay'});}
  attach({pid,hwnd}){if(!this.active())return {libraryOnly:true,attached:false};
-  if(!Number.isSafeInteger(pid)||pid<1||!/^\d{1,19}$/.test(String(hwnd)))throw Error('INVALID_READER_WINDOW');
-  if(this.gal){invalidateReplies(this);return {attached:true};}
-  this.overlayPid=pid;
-  const layout={...require('../core/layout.cjs'),overlayHwnd:String(hwnd)};
+  if(!Number.isSafeInteger(pid)||pid<1||!/^\d{1,19}$/.test(String(hwnd))||String(hwnd)==='0')throw Error('INVALID_READER_WINDOW');
+  if(this.gal){invalidateReplies(this);
+   if(this.overlayLater&&pid===this.overlayPid){this.overlayLater=false;this.wakeAsked=false;this.gal.layout.overlayHwnd=String(hwnd);this.gal.send({type:'overlay',hwnd:String(hwnd)});
+    /* in order, after the bridge has the window: the page listens before it attaches, and holds them until its modules are in */
+    for(const message of this.wakeQueue.splice(0))this.event(message);}
+   return {attached:true};}
+  this.start(pid,String(hwnd));return {attached:true};}
+ start(pid,hwnd){
+  this.overlayPid=pid;this.overlayLater=hwnd==='0';this.wakeQueue=[];this.wakeAsked=false;
+  const layout={...require('../core/layout.cjs'),overlayHwnd:hwnd};
   this.immersion=new(require('../core/immersion.cjs').Immersion)(message=>{if(message.dialogVisible===false){require('./scene-shots.cjs').maybe(this,{hidden:true});require('./sentence-scenes.cjs').remember(this,{hidden:true});}else if(message.dialogVisible===true){this.sceneDialogHidden=false;require('./sentence-scenes.cjs').remember(this);}/* 2026-11-19 choices are not looked for while the dialogue box is gone for a known reason (settings page typing its preview) */if(this.gal?.hooks&&typeof message.dialogVisible==='boolean')this.gal.hooks.dialogGoneAt=message.dialogVisible?0:/^(?:window|scene|engine)$/.test(String(message.reason||''))?(this.gal.hooks.dialogGoneAt||Date.now()):0;this.logVisibility({type:'dialogVisibility',visible:message.dialogVisible,reason:message.reason});this.emit('reader-event',{type:'dialogVisibility',visible:message.dialogVisible,choiceOnly:message.choiceOnly===true});clearTimeout(this.hideTimer);if(message.dialogVisible===false)this.hideTimer=setTimeout(()=>this.syncDialogSurface(),140);else this.syncDialogSurface();this.emit('reader-event',message);});this.immersion.onDecision=d=>this.logVisibility({type:'visibilityDecision',...d});/* the hook bridge keeps the game's text hidden while the layer is away only because the game's text window is (core/immersion.cjs awayByDialog) */this.syncDialogAway=()=>{const away=this.immersion.awayByDialog(),changed=away!==this.dialogAway;/* said again every two seconds while it lasts: a bridge that was started in between knows it too */if(!changed&&!(away&&Date.now()-(this.dialogAwayAt||0)>=2000))return;this.dialogAway=away;this.dialogAwayAt=Date.now();if(changed)this.logVisibility({type:'dialogAway',away});this.gal?.hooks?.send?.({type:'dialogAway',away});};this.immersion.configure(this.runtime.config());/* E422: a page game is known before its first line */this.immersion.flowGame=()=>this.gal?.hooks?.flowPage===true;this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);this.tick.unref();
   this.fonts=new(require('../core/game-fonts.cjs').GameFonts)(layout,(_,light)=>{this.emit('reader-event',{type:'fonts',fonts:this.fonts.payload(!light)});});
   this.gal=new(require('../core/gal-native.cjs').GalNative)(layout,pid,message=>this.event(message),this.runtime.spawnReaderNative);this.gal.onLineVoice=(text,wav)=>{/* E455 a kept clip loses its music first when separation is on and ready */const gv=require('./game-voice.cjs'),game=gv.readerScope(this.root,this);const keep=v=>{try{if(game)gv.remember(this.root,text,v,{game});}catch{}};if(this.runtime.config().ankiVoiceIsolate===false)return keep(wav);require('./vocal-sep.cjs').isolate(this.root,wav).then(clean=>keep(clean||wav),()=>keep(wav));};
@@ -313,7 +334,6 @@ class Reader{
   launched.once('error',()=>{if(this.gal?.process!==launched||!this.active())return;this.runtime.call({action:'reader_health',phase:'native-launch',error:'READER_NATIVE_START_FAILED'}).catch(()=>{});});
   if(this.runtime.pendingGame)this.selectGame(this.runtime.pendingGame,this.runtime.pendingGameEnter,this.runtime.pendingExecutable);
   else if(this.textExe||this.gameExe)this.refreshTextSource();/* E545 a reader started again while the game runs: the new hooks get the provider */
-  return {attached:true};
  }
  setWorkPrompt(key){
   if(key!==this.workKey)try{require('./game-memory-job.cjs').cancel(this);}catch{}
