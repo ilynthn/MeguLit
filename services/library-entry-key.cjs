@@ -38,7 +38,7 @@ function editionLabel(row, original) {
   return folder !== generated && label === (generated + ' · ' + folder).slice(0, 100) ? '' : label;
 }
 
-function entryKeys(rows) {
+function entryKeys(rows, findVisible) {
   const visible = new Map(rows.filter(row => row.hidden_at == null && row.removed_at == null)
     .map(row => [row.id, program(row.executable)]));
   const routes = new Map();
@@ -70,7 +70,8 @@ function entryKeys(rows) {
     const autoSwitched = restored && !library.localeUserSet && library.localeMode === 'japanese';
     const locale = autoSwitched ? library.localeBeforeJapanese || 'auto' : library.localeMode || (library.localeJapanese ? 'japanese' : 'auto');
     // 旧的原文来源被重扫到目标程序上时，它已经指向同一份安装。其他导入关系仍要区分
-    const linked = library.missing && visible.get(library.originalFor) === exe;
+    const linked = library.missing && typeof library.originalFor === 'string' &&
+      (visible.get(library.originalFor) ?? program(findVisible?.(library.originalFor))) === exe;
     const options = { ...library };
     if (restored) delete options.contentLanguage;
     if (linked) delete options.originalFor;
