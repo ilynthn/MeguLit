@@ -79,12 +79,12 @@ export function mountHomeCards(stage,o){
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
  /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
-    左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉，横牌矮一些（最高栏宽的 0.36，不然封面右边空一大块）。
+    左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉，横牌矮一些（最高栏宽的 0.36，不然封面右边空一大块；最矮 320，窄窗口里书名、作者、标签和按钮也放得下）。
     栏宽到 1440 以上（2560 屏）右栏比简介的七行高出一大块：简介多给几行，分数、标签和按钮压到右栏底部、和小图条底边齐（is-roomy，样式在 home-discover.css）。
     其余的牌是横牌下面的一手牌：整张露出来、点了翻开它，不再分两半扇在横牌两边当填充。台面高度 = 横牌 + 一手牌 */
  let wide={w:1200,h:532,mw:720,hand:.34};
  function measure(){const W=table.clientWidth||1200,ww=Math.round(W),inner=ww*.6-16,roomy=!book&&ww>=1440,
-   gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.min(gh,Math.round(ww*.36)):gh,hand=Math.max(.3,Math.min(.5,.34*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
+   gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.max(320,Math.min(gh,Math.round(ww*.36))):gh,hand=Math.max(.3,Math.min(.5,.34*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
   wide={w:ww,h:wh,mw,hand};table.classList.toggle('is-roomy',roomy);table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=(16+wh+HAND_TOP+Math.round(CARD.h*hand)+HAND_ROOM)+'px';}
  measure();
  /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。

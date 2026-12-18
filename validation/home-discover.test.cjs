@@ -338,6 +338,13 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.equal(novel.backdrop,false,'小说不换首屏背景（不垫封面）');
  assert.deepEqual(novel.heads,['新作与热门','按类型浏览'],'下面换成小说的区块');
  assert.equal(novel.game,true,'游戏的区块收起来');
+ /* 窄窗口（内容栏约 550）：小说横牌不被压到 200 来高，书名、作者、标签和按钮都完整在牌里（Codex 评审 P2） */
+ await send('Emulation.setDeviceMetricsOverride',{width:640,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
+ const slim=await evaluate(`(()=>{const q=s=>document.querySelector('.hc-card.is-info '+s),box=q('.hc-text').getBoundingClientRect(),clip=q('.hc-clip').getBoundingClientRect(),t=q('.hc-title');
+   return {col:Math.round(document.querySelector('.hc-table').clientWidth),h:[t.scrollHeight,t.clientHeight,Math.round(box.height)],title:t.scrollHeight<=t.clientHeight+4&&t.clientHeight>=36,inside:['.hc-title','.hc-sub','.hc-by','.hc-meta','.hc-acts'].every(s=>{const r=q(s)?.getBoundingClientRect();return !r||r.height===0||r.top>=clip.top-1&&r.bottom<=clip.bottom+1;})};})()`);
+ t.diagnostic('窄窗口小说牌：'+JSON.stringify(slim));
+ assert.deepEqual({title:slim.title,inside:slim.inside},{title:true,inside:true},'窄窗口里小说牌的内容完整放得下：'+JSON.stringify(slim));
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  assert.deepEqual(novel.tabs,['热门','新作','高分']);
  assert.deepEqual(novel.items,['小説 1','小説 2','小説 3']);
  assert.deepEqual(novel.genres,['恋爱','校园'],'类型来自标签（至少四部）');
