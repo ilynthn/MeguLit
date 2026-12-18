@@ -263,6 +263,11 @@ module.exports={
      again (native/fontprobe/GlyphMatch.h AfterLineNew); false = the kernel: a character hidden in the line stays hidden until
      the next line */
   glyphAfterLine:false,
+  /* 2026-12-15 (engine embed, native/megulithook/MeguLitBlankMerge.h) a LunaHook write-back stream that writes its line straight into the
+     engine's string gets the hidden line put back into that string as the hook read it before its own filter: codes the filter took out
+     (waits, voice, colour, ruby layout) stay, ruby readings the filter took out are blanked, and nothing is merged unless the hook's filter
+     on the result gives the hidden line again. false = the kernel: the filtered line goes back blank */
+  rawBlank:false,
   /* Recheck GPU dialogue coordinates against traced glyphs after the row finishes drawing (CMVS). */
   gpuBodyRecheck:false,
   /* 2026-11-29 (群友: 人名也会被隐藏, 很多游戏都这样; owner: 分引擎) where this engine's speaker name comes from, so the hide layers keep
