@@ -113,3 +113,27 @@ test('MeguLit started while a library game runs: the home window says 「检测�
  const bound={gal:{preferences:{},send:m=>sent.push(m)},gamePid:5};lib.startupScan(bound,{type:'ready'},()=>{},'zh',()=>games);t.mock.timers.tick(4000);assert.equal(sent.length,1,'a bound game: no scan');
  assert.match(read('web/app.js'),/type==='runningGameHint'\)\{if\(!document\.hidden&&response\.payload\.message\)toast/);
 });
+
+/* 2026-12-19 (owner, 素晴らしき日々～不連続存在～: 「已绑定：懐咻徭惶傷揄头」): the game's own window title is Shift-JIS turned into wide
+   characters through GBK by Windows (non-Unicode game, Chinese system locale), so the wide read gets the mojibake. Alt+M names the
+   library game of the bound program; the window title is left for a game that is not in the library. */
+test('Alt+M names the bound game by its library title, not a mojibake window title',async t=>{
+ const GARBLED='懐咻徭惶傷揄头',TITLE='素晴らしき日々～不連続存在～';
+ const said=async(libraryTitle)=>{const {reader}=fake(),out=[];reader.libraryTitle=libraryTitle;
+  lib.request(reader,{hwnd:'4523',title:GARBLED,processName:'subahibi'},e=>out.push(e),'zh');
+  lib.follow(reader,{type:'bound',bound:true,gameHwnd:'4523',gameTitle:GARBLED,gameProcessId:900},e=>out.push(e),'zh');
+  await new Promise(r=>setImmediate(r));return out;};
+ assert.deepEqual((await said(async()=>TITLE)).map(e=>e.message),['已绑定：'+TITLE]);
+ assert.deepEqual((await said(async()=>'')).map(e=>e.message),['已绑定：'+GARBLED],'not in the library: the window title');
+ assert.deepEqual((await said(async()=>{throw new Error('x');})).map(e=>e.message),['已绑定：'+GARBLED],'a failed lookup still says bound');
+
+ /* the real Reader: the title of the library row whose executable is the bound program */
+ const os=require('node:os'),dir=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-bind-title-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}));
+ const exe=path.join(dir,'game','SubaHibi.exe');fs.mkdirSync(path.dirname(exe),{recursive:true});fs.writeFileSync(exe,'');
+ const db=require('../services/store.cjs').openStore(dir);try{db.prepare('INSERT INTO games(id,title,executable) VALUES(?,?,?)').run('g1',TITLE,exe);}finally{db.close();}
+ const {Reader}=require('../services/reader.cjs');
+ assert.equal(typeof Reader.prototype.libraryTitle,'function','Reader resolves the library title of a bound program');
+ assert.equal(await Reader.prototype.libraryTitle.call({root:dir},{type:'bound',gameExecutable:exe}),TITLE);
+ assert.equal(await Reader.prototype.libraryTitle.call({root:dir},{type:'bound',gameExecutable:path.join(dir,'other.exe')}),'');
+});

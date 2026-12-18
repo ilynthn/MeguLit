@@ -1161,6 +1161,15 @@ class Reader{
  /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */
  xpCheck(now=Date.now()){if(!this.root||now-(this.xpAt||0)<60000)return;this.xpAt=now;setImmediate(()=>{try{const db=openStore(this.root);let s;try{s=require('./xp.cjs').state(db,this.root,{now});}finally{db.close();}const before=this.xpLevel;this.xpLevel=s.level;if(before==null||s.level<=before||!this.active())return;const prefs={...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))};if(prefs.xp_level_note===false)return;this.emit('reader-event',{type:'call',method:'xpMoment',args:[{level:s.level,classUp:!!s.locked&&before<s.level}]});}catch{}});}
  xpReveal(){if(!this.root)return;const now=Date.now();if(now-(this.xpRevealAt||0)<1500)return;this.xpRevealAt=now;try{const db=openStore(this.root);try{require('./xp.cjs').award(db,this.root,'reveal',{gameId:this.gameId},now);}finally{db.close();}}catch{}this.xpAt=0;this.xpCheck(now);}
+ /* the library title of the program a 'bound' message names, resolved the way the bound handler above resolves it (exe of the
+    process → launch path → owner test source → activeGameForProgram); '' for a game not in the library. Alt+M names the game by it
+    (services/bind-hotkey.cjs follow): the window title of a non-Unicode game can be mojibake. */
+ async libraryTitle(message){
+  const pid=message?.gameProcessId,birth=String(message?.gameStarted||'');let exe='';
+  try{if(pid)exe=await require('../core/game-fonts.cjs').exePath(pid)||'';}catch{}
+  try{exe=require('./launch-path.cjs').canonical(exe||String(message?.gameExecutable||''),{root:this.root,pid,birth});exe=require('../core/owner-tests.cjs').sourceFor(this.root,exe,{pid,birth})||exe;}catch{}
+  if(!exe)return '';const db=openStore(this.root);try{return String(require('./library.cjs').activeGameForProgram(db,exe)?.title||'');}catch{return '';}finally{db.close();}
+ }
  bindLibraryGame(exe,pid){const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);this.sendWorkTitle(game?.title||'');/* Yui: a library game bound now; it counts as "no text" when it closes a minute or more later without one line */try{if(game?.id&&this.yuiBound?.id!==game.id)this.yuiBound={id:game.id,at:Date.now(),text:false,title:String(game.title||''),engine:String(JSON.parse(game.library||'{}').engine||'')};}catch{}this.applyGameProfile(exe,game);
   if(study.choice(this))this.refreshTextSource({force:false,exe:this.scriptExecutable(exe),pid});
   if(this.studyDeferred){const first=this.studyDeferred;this.studyDeferred=null;if(this.gameId)study.present(this,first,study.choice(this));else this.emit('reader-event',first);}
