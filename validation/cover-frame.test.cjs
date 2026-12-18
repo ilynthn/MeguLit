@@ -5,8 +5,10 @@
     - off by default: no frame, nothing changes;
     - on: the frame lies on the dialogue box (the game's dialogueArea; on a game without one, where the bridge finds the box, else
       the reader's text box), under the reader's line, and it does not show on the text box first and then jump;
-    - each look does what its name says: 游戏原框 shows the empty box's own picture unblurred (and is not drawn once that picture no
-      longer matches the scene), 模糊背景 blurs and darkens the game picture under it, 玻璃面板 is the glass in the box's colour;
+    - each look does what its name says: 原位换字 erases only the game's own rows of the line (the bridge's patch, never the box's
+      buttons) and lies the reader's line on them in the game's size, pitch and colour, gone at once with the game's text, on the
+      blurred look where the bridge found no rows or a patterned box has no GPU to fill it in; 模糊背景 blurs and darkens the game
+      picture under it, 玻璃面板 is the glass in the box's colour;
     - the game's profile gives only the default look; the user's pick in Alt+T wins;
     - off again: the frame goes and the embed is as before;
     - the pointer over the frame is MeguLit's (a hit region), so no click or wheel there reaches the game.
@@ -169,7 +171,7 @@ test('cover mode on a game without its box: the frame lies where the bridge foun
  assert.deepEqual(v.hit,{left:64,top:560,right:1216,bottom:710},'moved to where it was found again, scaled to the game window');
  await prefs(page,{coverFrameLook:'blend'});
  a=await asked(page);
- assert.deepEqual([a.on,a.locate,a.plate],[true,true,true],'像游戏原框 also wants the box\'s picture');
+ assert.deepEqual([a.on,a.locate,a.plate,a.inplace],[true,true,false,true],'原位换字 asks the bridge for the line\'s own rows in the box it found');
  /* #2573 review: the game's profile comes again (the same game, a profile update) with the line still shown: the frame waits for the
     bridge's answer, and the bridge is told to forget its box (Cover off first), or it kept it and never answered on this scene */
  const mark=await page.evaluate(()=>window.__sent.length);
@@ -179,6 +181,8 @@ test('cover mode on a game without its box: the frame lies where the bridge foun
  assert.equal((await seen(page)).visible,false,'the frame waits for the bridge');
  assert.deepEqual(since.map(m=>[m.on,m.locate]),[[false,false],[true,true]],'the bridge drops its box, then is asked where the box is '+JSON.stringify(since));
  await found({x:120,y:500,width:1040,height:180});
+ assert.equal((await seen(page)).visible,false,'原位换字: the frame waits for the line\'s own rows');
+ await page.evaluate(jp=>window.__megulitChinese.coverPlate({type:'coverPlate',source:jp,inplace:{x:190,y:520,width:760,height:90,png:'iVBORw0KGgo=',rows:[{x:200,y:530,width:700,height:36}],size:30,pitch:32,color:[255,255,255],refine:'none',stage:1}}),JP);await settle(page);
  assert.equal((await seen(page)).visible,true,'and the frame shows on its answer');
  await profile(page,{dialogueArea:{client:[1280,720],x:300,y:520,w:680,h:160}});
  a=await asked(page);
@@ -274,24 +278,56 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.deepEqual([v.hit.left,v.hit.top,v.hit.right],[228,540,1024],'only the box itself is MeguLit\'s');
  await prefs(page,{coverFrameLook:'panel'});
 
- /* 游戏原框: the empty box's own picture, read by the bridge (GameTextMask.Cover) when a line arrives */
+ /* 原位换字: the bridge erases the game's own rows of this line (GameTextMask.InPlace) and the reader's line lies on them */
  await prefs(page,{coverFrameLook:'blend',coverFrameTint:''});
  v=await seen(page);
- assert.equal(v.wanted,'blend');assert.equal(v.look,'blur','no picture of the empty box yet: the live picture frosted meanwhile');assert.equal(v.note,'noPlate','and Alt+T says why');
- assert.deepEqual(await asked(page),{type:'galCoverPlate',on:true,plate:true,locate:false,x:228,y:540,width:796,height:130},'the bridge is asked for the box under the frame (game client px)');
- const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=796;c.height=130;const g=c.getContext('2d');g.fillStyle='#30304a';g.fillRect(0,0,796,130);return c.toDataURL('image/jpeg',.9).split(',')[1];});
- await plate(page,{plate:true,jpeg,stale:false});
+ assert.equal(v.wanted,'blend');
+ assert.equal(v.visible,false,'nothing drawn before the bridge has erased the line');
+ assert.equal(v.lineVisible,false,'and the reader\'s line waits for it: never drawn over the game\'s own text');
+ assert.deepEqual(await asked(page),{type:'galCoverPlate',on:true,plate:false,locate:false,inplace:true,x:228,y:540,width:796,height:130},'the bridge is asked for the line\'s rows in the box (game client px)');
+ const png=fill=>page.evaluate(fill=>{const c=document.createElement('canvas');c.width=600;c.height=80;const g=c.getContext('2d');g.fillStyle=fill;g.fillRect(0,0,600,80);return c.toDataURL('image/png').split(',')[1];},fill);
+ const patch=(source,m)=>page.evaluate(([source,m])=>window.__megulitChinese.coverPlate({type:'coverPlate',source,inplace:m}),[source,m]).then(()=>settle(page));
+ const rows=[{x:262,y:558,width:560,height:30},{x:262,y:598,width:300,height:30}];
+ const answer={x:250,y:550,width:600,height:80,png:await png('#30304a'),rows,size:28,pitch:31,color:[250,240,230],refine:'none',stage:1,texture:0};
+ await patch('別の台詞。',answer);
+ assert.equal((await seen(page)).visible,false,'a patch for another line is not drawn');
+ await patch(JP,answer);
+ const text=()=>page.evaluate(()=>{const first=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token'),r=first.getBoundingClientRect(),cs=getComputedStyle(first);
+  return {left:r.left,mid:(r.top+r.bottom)/2,size:cs.fontSize,color:cs.color};});
+ v=await seen(page);let l=await text();
+ assert.equal(v.look,'inplace');assert.equal(v.note,'');
+ assert.equal(v.visible,true,'the patch is drawn');
+ assert.deepEqual(v.box,{left:250,top:550,width:600,height:80},'only on the rows the bridge erased, not on the whole box');
+ assert.match(v.picture,/^url\("data:image\/png/,'drawn from the bridge\'s patch');assert.equal(v.filter,'none');assert.equal(v.toneShown,false);
+ assert.deepEqual(v.glass,[],'the patch needs no live reads');
+ assert.equal(v.lineVisible,true,'the reader\'s line is up on it');
+ assert.ok(Math.abs(l.left-262)<=2&&Math.abs(l.mid-573)<=4,'its first character where the game\'s first row was '+JSON.stringify(l));
+ assert.deepEqual([l.size,l.color],['28px','rgb(250, 240, 230)'],'in the game\'s glyph size and colour');
+ /* the refined patch (a patterned box on a GPU) replaces the first */
+ await patch(JP,{...answer,png:await png('#506070'),refine:'aot',stage:2,texture:17});
+ v=await seen(page);assert.equal(v.look,'inplace');assert.equal(v.visible,true);
+ /* the game's text gone (TextPresence: a CG, its box hidden): the patch goes at once, not with the fade */
+ const gone=await page.evaluate(()=>{document.body.classList.add('megulit-dialog-hidden');dispatchEvent(new Event('resize'));const f=document.querySelector('.megulit-cover-frame');return f.hidden||getComputedStyle(f).display==='none';});
+ assert.equal(gone,true,'a picture of a moment that is over: gone in the same frame');
+ assert.equal((await asked(page)).on,true,'the bridge keeps reading for the text to come back');
+ await page.evaluate(()=>{document.body.classList.remove('megulit-dialog-hidden');dispatchEvent(new Event('resize'));});await settle(page);
+ v=await seen(page);assert.deepEqual([v.visible,v.look],[true,'inplace'],'the same line back: its patch is back');
+ /* a patterned box and no GPU: this line on the blurred look, and Alt+T says why */
+ await patch(JP,{...answer,refine:'blur',texture:17});
  v=await seen(page);
- assert.equal(v.look,'blend','the empty box\'s picture, unblurred');assert.equal(v.filter,'none');assert.equal(v.toneShown,false);assert.equal(v.note,'');
- assert.match(v.picture,/^url\("data:image\/jpeg/,'drawn from the bridge\'s picture');
- assert.deepEqual(v.glass.filter(r=>r.every),[],'the box\'s own picture needs no live reads');
- await plate(page,{plate:true,stale:true});
+ assert.deepEqual([v.look,v.note],['blur','cpuBlur'],'patterned and no GPU: blurred, not a smeared patch');
+ assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--megulit-gal-jp-size')),'','in the user\'s own size');
+ await page.evaluate(jp=>window.__megulitChinese.coverPlate({type:'coverPlate',source:jp,inplace:null,reason:'no rows'}),JP);await settle(page);
  v=await seen(page);
- assert.equal(v.look,'blur','the picture around the game\'s text no longer matches the empty box: never drawn, the live picture is frosted');assert.equal(v.note,'stale');
- await plate(page,{plate:true,stale:false});
- v=await seen(page);assert.equal(v.look,'blend','the box matches again');
+ assert.deepEqual([v.look,v.note],['blur','noRows'],'no rows of the line found: blurred');
  await prefs(page,{coverFrameLook:'panel'});
  assert.equal((await asked(page)).on,false,'no more reads of the box once another look is picked');
+ /* a page of text (NVL over a CG) is not erased in place this time: the empty box's picture, line by line, as before */
+ await profile(page,{coverFrameArea:{client:[1280,720],x:0,y:0,w:1280,h:720}});
+ await prefs(page,{coverFrameLook:'blend'});
+ const onPage=await asked(page);
+ assert.deepEqual([onPage.on,onPage.plate,onPage.inplace],[true,true,false],'on a page the bridge is asked for the box\'s picture, not for an erase');
+ await prefs(page,{coverFrameLook:'panel'});
 
  /* a page of full-screen text: only the lines are covered, the picture around them stays */
  await profile(page,{coverFrameArea:{client:[1280,720],x:0,y:0,w:1280,h:720}});
@@ -374,12 +410,12 @@ test('Alt+T 内嵌 has the cover card: a switch and three looks with names that 
  await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [name=galCoverFrame]').click());await settle(page);
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame),true,'the switch turns cover mode on');
  c=await card();
- assert.deepEqual(c.names,['像游戏原框','模糊背景','玻璃面板']);assert.equal(c.selected,'panel','the game\'s default is marked');
+ assert.deepEqual(c.names,['原位换字','模糊背景','玻璃面板']);assert.equal(c.selected,'panel','the game\'s default is marked');
  assert.doesNotMatch(c.text,/v[123]\b/i,'no code names');
  await page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-look=blur]').click());await settle(page);
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrameLook),'blur','a tile picks its look');
  c=await card();assert.equal(c.selected,'blur');assert.match(c.text,/模糊/,'with its own settings');
- for(const [lang,names] of [['en',["Game's own box",'Blurred backdrop','Glass panel']],['ja',['ゲームの枠のまま','背景ぼかし','ガラスパネル']]]){
+ for(const [lang,names] of [['en',['Replace in place','Blurred backdrop','Glass panel']],['ja',['その場で差し替え','背景ぼかし','ガラスパネル']]]){
   await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);
   assert.deepEqual((await card()).names,names,lang);
  }

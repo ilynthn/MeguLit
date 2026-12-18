@@ -305,7 +305,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
   if(!next){hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
   const locate=next.source==='found'||next.source==='box';
-  if(erase&&!answer){rect=next;ask(false,locate,true);hideNow();plain(false);gameText(null);note='';cardState();return;}
+  if(erase&&!answer){rect=next;ask(false,locate,true);hideNow();plain(false);gameText(null);follow(null);note='';data('wanted','blend');cardState();return;}
   if(locate&&found===undefined&&!erase||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
   rect=next;const want2=chosen();
   if(erase){ask(false,locate,true);

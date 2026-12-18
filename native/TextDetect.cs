@@ -203,11 +203,14 @@ public static class TextDetect{
     }
     // 2026-12-18 cover mode in place (TextErase): the rows of the game's line on a picture of its box, Locate's choice of block (rows
     // of one size aligned at their start, the length of the line picking between blocks) without the box around it; a row much
-    // lower than the block's own (a button's label beside it) left out. Null without such rows.
+    // lower than the block's own (a button's label beside it) left out. A line starts in the left half of its box (left-aligned or
+    // centred, also while it types out): rows only on the right are the box's own buttons and click-wait mark, as on a box drawn
+    // before the line's first character, and are not the line. Null without such rows.
     public static List<Rectangle> Dialogue(List<Rectangle> all,int W,int H,int chars){
         double glyph=Math.Max(8,H*.014);var rows=all.FindAll(r=>r.Height>=glyph&&r.Width>=r.Height*1.5);double score;
         var block=Block(rows,W,H,chars,false,null,out score);if(block==null)return null;
         int tall=0;foreach(var r in block)tall=Math.Max(tall,r.Height);block.RemoveAll(r=>r.Height<tall*.7);
+        int left=W;foreach(var r in block)left=Math.Min(left,r.Left);if(left>W*.5)return null;
         block.Sort((a,b)=>a.Top.CompareTo(b.Top));return block;
     }
     // The lines of `now` that stand as they stood on `then` (both W x H, 32bpp): a line of `earlier` in the same place (top, bottom and

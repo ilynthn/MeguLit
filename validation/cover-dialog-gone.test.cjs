@@ -96,7 +96,7 @@ test('the bridge: the line\'s text under the frame followed on the game\'s pictu
   const bridge=fs.readFileSync(path.join(ROOT,'native','GalWindowBridge.cs'),'utf8');
   assert.match(bridge,/CoverText\.Step\([^;]*\);\s*if\(shown\.HasValue\)Emit\(new\{type="dialogCover"/,'the bridge tells the reader what the check decided');
   const out=decisions(execFileSync(replay(t),[],{windowsHide:true,encoding:'utf8',timeout:60000}));
-  /* a decision per check (500 ms apart, the first 600 ms after the line): - none, hide, show, . not checked */
+  /* a decision per check (250 ms apart, the first 600 ms after the line): - none, hide, show, . not checked */
   assert.equal(out['hide-window'],'- - - hide - show -','the text window hidden: two misses and no text there, hidden; back with the text');
   assert.equal(out.cg,'- - - hide - - - -','into a CG without a dialogue box: hidden; the next line starts over');
   assert.equal(out.menu,'- - hide - show','the game\'s menu over the page (its items elsewhere): hidden, back when it closes');
@@ -158,18 +158,18 @@ test('cover mode: every look of the frame goes with the line when the box is gon
  const until=async(want,pick)=>{let v;for(const end=Date.now()+10000;Date.now()<end;await settle()){v=await seen();if(JSON.stringify(pick(v))===JSON.stringify(want))break;}return v;};
  for(const look of ['blend','blur','panel']){
   await page.evaluate(look=>window.__megulitChinese.applyGalPreferences({coverFrameLook:look},{persist:false}),look);await settle();
-  /* 像游戏原框: the bridge's picture of the empty box, sent when it is asked for */
-  const plate=()=>page.evaluate(()=>{const c=document.createElement('canvas');c.width=796;c.height=130;const g=c.getContext('2d');g.fillStyle='#2b2340';g.fillRect(0,0,796,130);
-   window.__megulitChinese.coverPlate({type:'coverPlate',x:228,y:540,width:796,height:130,plate:true,jpeg:c.toDataURL('image/jpeg',.9).split(',')[1]});}).then(settle);
-  if(look==='blend')await plate();
-  const up=v=>[v.frame,v.look,v.line];
-  let v=await until([true,look,true],up);assert.deepEqual(up(v),[true,look,true],look+': the frame and the line are up');
+  /* 原位换字: the bridge's patch of the line's own rows, erased (GameTextMask.InPlace), sent when it is asked for */
+  const patch=()=>page.evaluate(jp=>{const c=document.createElement('canvas');c.width=700;c.height=90;const g=c.getContext('2d');g.fillStyle='#2b2340';g.fillRect(0,0,700,90);
+   window.__megulitChinese.coverPlate({type:'coverPlate',source:jp,inplace:{x:260,y:556,width:700,height:90,png:c.toDataURL('image/png').split(',')[1],rows:[{x:270,y:566,width:660,height:32}],size:30,pitch:32,color:[240,240,240],refine:'none',stage:1}});},JP).then(settle);
+  if(look==='blend'){const ask=await page.evaluate(()=>window.__asks.at(-1));assert.deepEqual([ask.on,ask.inplace],[true,true],'the line\'s rows are asked for');await patch();}
+  const shown=look==='blend'?'inplace':look,up=v=>[v.frame,v.look,v.line];
+  let v=await until([true,shown,true],up);assert.deepEqual(up(v),[true,shown,true],look+': the frame and the line are up');
   await page.evaluate(()=>window.__readerEvent({type:'dialogVisibility',visible:false}));await settle();
   /* the line goes with the reader's surface (services/reader.cjs syncDialogSurface hides the overlay); the frame is the page's own */
   v=await until([false,true],v=>[v.frame,v.gone]);assert.deepEqual([v.frame,v.gone],[false,true],look+': the box gone, no frame on the picture');
   await page.evaluate(()=>window.__readerEvent({type:'dialogVisibility',visible:true}));await settle();
-  /* back: the frame asks the bridge for the box's picture again, and the bridge reads it at once (GameTextMask.Cover) */
-  if(look==='blend'){const ask=await page.evaluate(()=>window.__asks.at(-1));assert.deepEqual([ask.on,ask.plate],[true,true],'the empty box\'s picture is asked for again');await plate();}
-  v=await until([true,look,true],up);assert.deepEqual(up(v),[true,look,true],look+': back with the box');
+  /* back: 原位换字 kept its reads on while the text was gone (the text check follows it back) and the same line's patch lies again */
+  if(look==='blend'){const ask=await page.evaluate(()=>window.__asks.at(-1));assert.deepEqual([ask.on,ask.inplace],[true,true],'the bridge\'s reads were not turned off');}
+  v=await until([true,shown,true],up);assert.deepEqual(up(v),[true,shown,true],look+': back with the box');
  }
 });

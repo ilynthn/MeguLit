@@ -124,6 +124,8 @@ static class TextEraseReplay {
     var keep=new List<Rectangle>{Backlog,Menu,Mark(chars)};
     Console.WriteLine(kind+" "+Json(Measure(game,empty,Box,34,Light,keep,dir,kind,false)));
    }
+  // the line's text gone (a CG, the box emptied), the box's buttons still there: nothing of the line found, no patch
+  using(var gone=Picture("solid",chars,false))Console.WriteLine("gone "+Json(Measure(gone,null,Box,34,Light,null,null,"gone",false)));
   // a line still typing out: 9 of its 34 characters drawn; the patch reaches where the rest will be
   using(var game=Picture("solid",new[]{9},true))using(var whole=Picture("solid",chars,true)){
    var d=Measure(game,null,Box,34,Light,null,dir,"typing",false);
