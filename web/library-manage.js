@@ -3,6 +3,7 @@
    搜索沿用 app.js 的 #game-search，同一个输入同时驱动本地与在线结果。详情由 registerLibraryDetail 注册。
    筛选条件和动态收藏夹共用 library-filters.js，排序、分组与合并由 library-manage-model.js 负责。 */
 import { SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, compareBy, groupByPlay, groupByKind, playGroupName, gridEntries, groupEntries, scopePasses, SIDE_SPANS, SIDE_WIDTH, clampSideWidth, savedSideWidth, nearestSpan } from './library-manage-model.js';
+import { bindPaneResize } from './pane-resize.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
@@ -1022,14 +1023,6 @@ export function createManageView(env) {
         if (select(host, item)) host.querySelector(item.type === 'book' ? `.lm-list [data-open-book="${CSS.escape(item.id)}"]` : `.lm-list ${next.classList.contains('lm-version') ? '.lm-version' : '.lm-item:not(.lm-version)'}[data-open-game="${CSS.escape(item.id)}"]`)?.focus();
         return;
       }
-      const handle = event.target.closest?.('.lm-resize');
-      if (handle && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-        /* 方向键一次 8px（Shift 32px），Home / End 到最窄最宽；只改宽度不重画 */
-        event.preventDefault();
-        const now = prefs.sideWidth || sideWidthNow(host), step = event.shiftKey ? SIDE_WIDTH.bigStep : SIDE_WIDTH.step;
-        const next = event.key === 'Home' ? SIDE_WIDTH.min : event.key === 'End' ? SIDE_WIDTH.max : clampSideWidth(now + (event.key === 'ArrowRight' ? step : -step));
-        if (next !== prefs.sideWidth) saveSideWidth(host, next);
-      }
     }, { signal });
     /* 拖游戏或书（左栏条目、主区卡片）到左栏的手动收藏夹上：加进去 */
     const DRAG = 'application/x-megulit-item';
@@ -1066,29 +1059,9 @@ export function createManageView(env) {
       const where = ['.lm-main', '.lm-list', '.lm-shelf-row'].find(part => from.closest(part)) || '';
       anchoredMenu(`${where} [data-drag="${CSS.escape(key)}"]`.trim(), anchor => itemMenu(host, picked.size > 1 ? [...picked] : [key], at ? { at, returnTo: anchor } : { anchor }), from);
     }, { signal });
-    /* 拖左栏右边：像 Steam 一样跟手、不吸附（240–640px）。拖动中每帧最多改一次宽度，只改 CSS 变量，右边靠 CSS 重排，不重画页面；松手存下 */
-    const handle = host.querySelector('.lm-resize');
-    handle?.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      handle.setPointerCapture(event.pointerId);
-      const left = (host.querySelector('.lm-side') || host).getBoundingClientRect().left;
-      let width = prefs.sideWidth || sideWidthNow(host), frameRequest = 0;
-      const move = e => {
-        width = clampSideWidth(e.clientX - left);
-        if (!frameRequest) frameRequest = requestAnimationFrame(() => { frameRequest = 0; showSideWidth(host, width); });
-      };
-      const up = () => {
-        handle.removeEventListener('pointermove', move); handle.classList.remove('is-dragging');
-        if (frameRequest) cancelAnimationFrame(frameRequest);
-        frameRequest = 0;
-        if (width !== prefs.sideWidth) saveSideWidth(host, width); else showSideWidth(host, width);
-      };
-      handle.classList.add('is-dragging');
-      handle.addEventListener('pointermove', move, { signal });
-      handle.addEventListener('pointerup', up, { once: true, signal });
-      handle.addEventListener('pointercancel', up, { once: true, signal });
-    }, { signal });
+    /* 拖左栏右边：像 Steam 一样跟手、不吸附（240–640px），方向键一次 8px（Shift 32px）；拖动逻辑和详情页分支图共用 pane-resize.js */
+    bindPaneResize(host.querySelector('.lm-resize'), { signal, step: SIDE_WIDTH.step, bigStep: SIDE_WIDTH.bigStep,
+      width: () => prefs.sideWidth || sideWidthNow(host), clamp: clampSideWidth, show: px => showSideWidth(host, px), save: px => saveSideWidth(host, px) });
     /* 保留按下处的按钮，让用户一次点击即可从筛选切到搜索或类型菜单。 */
     if (overlay) addEventListener('resize', () => placeFilters(host), { signal });
     if (overlay) document.addEventListener('pointerdown', event => {

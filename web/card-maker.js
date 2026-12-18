@@ -148,7 +148,8 @@ function ensureStyles(){
 
 /* ---------- the maker ---------- */
 let current=null;
-export function openCardMaker({toploaderId=null,from=null,api=null}={}){
+/* gameId + sourceId（cards_unlocked 的图片 id，例如详情页回想右键「制卡」传来的 save:名字）：直接走到这部作品、这张图的取景，跳过前两步；这张图不在可制卡的列表里就停在这部作品的图片墙 */
+export function openCardMaker({toploaderId=null,from=null,api=null,gameId=null,sourceId=null}={}){
  if(current)current.close(true);
  ensureStyles();
  const w=WORDS[lang()],call=api||serviceApi();
@@ -250,13 +251,13 @@ export function openCardMaker({toploaderId=null,from=null,api=null}={}){
   for(const img of grid.querySelectorAll('img'))img.addEventListener('load',()=>img.classList.add('is-in'),{once:true});
   if(animate&&!reduced())grid.querySelectorAll('.cm-game').forEach((el,i)=>{if(i<24)el.animate([{opacity:0,transform:'translateY(12px) scale(.97)'},{opacity:1,transform:'none'}],{...springEasing(SPRING.smooth),delay:Math.min(i,18)*22,fill:'backwards'});});
  }
- call('cards_games').then(r=>{allGames=list(r).filter(g=>g&&g.gameId!=null);gamesLayer.querySelector('.cm-skel')?.remove();renderGames(true);},e=>{gamesLayer.querySelector('.cm-skel')?.remove();empty.hidden=false;empty.textContent=w.fail.replace('{e}',String(e?.message||e));});
+ call('cards_games').then(r=>{allGames=list(r).filter(g=>g&&g.gameId!=null);gamesLayer.querySelector('.cm-skel')?.remove();renderGames(true);if(gameId!=null&&!closing){const tile=grid.querySelector(`.cm-game[data-id="${CSS.escape(String(gameId))}"]`);if(tile)openGame(tile,sourceId);}},e=>{gamesLayer.querySelector('.cm-skel')?.remove();empty.hidden=false;empty.textContent=w.fail.replace('{e}',String(e?.message||e));});
  let searchT=0;input.addEventListener('input',()=>{clearTimeout(searchT);searchT=setTimeout(()=>renderGames(false),60);});
  grid.addEventListener('click',e=>{const b=e.target.closest('.cm-game');if(b)openGame(b);});
  setTimeout(()=>input.focus({preventScroll:true}),origin?260:0);
 
  /* ---------- level 1: the work's unlocked pictures ---------- */
- function openGame(btn){
+ function openGame(btn,want=null){
   const g=allGames.find(x=>String(x.gameId)===btn.dataset.id);if(!g)return;game=g;
   grid.querySelector('.is-picked')?.classList.remove('is-picked');btn.classList.add('is-picked');
   const layer=document.createElement('div');layer.className='cm-layer cm-cgs';layer.dataset.title=g.title;
@@ -308,6 +309,7 @@ export function openCardMaker({toploaderId=null,from=null,api=null}={}){
      sec.querySelector('h4 span').textContent=s.items.length;}
     for(const b of groups.querySelectorAll('.cm-cg'))if(!byId.has(b.dataset.id))b.remove();}
    syncScenes();emptyNote();fadeIn(groups);
+   if(want!=null&&byId.has(String(want))){const b=groups.querySelector(`.cm-cg[data-id="${CSS.escape(String(want))}"]`);if(b){if(b.dataset.group&&b.classList.contains('is-variant')){openScenes.add(b.dataset.group);syncScenes();}const it=byId.get(String(want));want=null;openViewer(b,it);}}
    if(!reduced())fresh.forEach((el,i)=>{if(i<20)el.animate([{opacity:0,transform:'translateY(14px) scale(.96)'},{opacity:1,transform:'none'}],{...springEasing(SPRING.smooth),delay:first?Math.min(i,14)*30:0,fill:'backwards'});});
   },e=>{groups.innerHTML=`<p class="cm-empty">${esc(w.fail.replace('{e}',String(e?.message||e)))}</p>`;});
   poll();

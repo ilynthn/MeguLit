@@ -15,7 +15,7 @@ function stubDom() {
   globalThis.MutationObserver = class { observe() {} disconnect() {} };
   globalThis.innerWidth = 1920; globalThis.innerHeight = 1080;
 }
-const target = () => ({ innerHTML: '', isConnected: true, parentElement: null, setAttribute() {}, removeAttribute() {},
+const target = () => ({ innerHTML: '', isConnected: true, parentElement: null, setAttribute() {}, removeAttribute() {}, addEventListener() {}, removeEventListener() {}, style: { setProperty() {} },
   querySelector: () => null, querySelectorAll: () => [], classList: { toggle() {} }, clientWidth: 1200 });
 
 async function render(listing, locale, mode) {
