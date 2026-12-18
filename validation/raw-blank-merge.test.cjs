@@ -40,7 +40,9 @@ test('the hook takes the marker off every answer and merges only into the string
  assert.ok(t.indexOf('raw.bytes.assign((const char *)buff.data, buff.size);')<t.indexOf('commonfilter(&buff, &hp);'),'the snapshot is taken before any filter');
  assert.match(t,/if \(MeguLitBlankMerge::Snapshot\(\)\.exact\)\s*memcpy\(\(void \*\)lpDataIn, buff\.data, buff\.size\);/,'overwrite in place without upstream\'s cut');
  assert.match(h,/inline bool Wanted\(bool embedAble, bool direct, bool hasFilter, bool hasTextFun, bool hasEmbedFun, bool usingString\)\s*\{\s*return embedAble && direct && hasFilter && !hasTextFun && !hasEmbedFun && usingString;/,'only hooks whose own string the engine draws from');
- for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+f),/MeguLitBlankMerge\.h MeguLitEmbedWait\.h texthook\.cc/,f);});
+ for(const f of ['build-x86.cmd','build-x64.cmd']){const b=read('native/megulithook/'+f);
+  assert.match(b,/copy \/y "%~dp0MeguLitBlankMerge\.h" "%MEGULIT_HOOK_TREE%\\src\\src\\NativeImpl\\LunaHook\\LunaHook\\MeguLitBlankMerge\.h" >nul \|\| exit \/b 1/,f+': next to texthook.cc and embed_util.cc');
+  const build=b.search(/^cmake -S /m);assert.ok(build>0&&b.indexOf('MeguLitBlankMerge.h" >nul')<build,f+': before the build');}});
 
 test('the merge replay runs in CI and must fail with the old write-back',()=>{
  const nb=JSON.parse(read('native/native-builds.json')).find(b=>b.name==='fontprobe');
