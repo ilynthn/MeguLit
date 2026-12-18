@@ -20,6 +20,11 @@ test('unsigned release refuses changed and untracked package inputs before build
     put(name, fs.readFileSync(path.join(__dirname, '..', name)));
   }
   fs.appendFileSync(path.join(dir, 'tools/release-signing.ps1'), "\nfunction Get-ReleaseSignablePaths { 'MeguLit.exe' }\n");
+  // Release.ps1 builds The Seed index before packing: the real tool and the rule sources it loads (seed.RULES)
+  for (const name of ['tools/seed-index.cjs', ...require('../core/profiles/seed.cjs').RULES.map(f => 'core/' + f)]) {
+    put(name, fs.readFileSync(path.join(__dirname, '..', name)));
+  }
+  put('The Seed/README.md', 'fixture');
   put('tools/adapt-component-release-keys.cjs', '');
   put('tools/native-stale.cjs', '');
   put('tools/package-vc-runtime.ps1', 'function New-VcRuntimeReleaseFiles { @{} }');
@@ -36,7 +41,7 @@ test('unsigned release refuses changed and untracked package inputs before build
   const history = JSON.stringify([{ date: '2026-12-04', text: '2.0.0：更新内容' }]);
   put('site/public/assets/updates.json', history);
   put('WebView2Loader.dll', 'tracked test loader');
-  put('.gitignore', '*.exe\n*.local\nweb/reader/modules/local-font.js\n');
+  put('.gitignore', '*.exe\n*.local\nweb/reader/modules/local-font.js\n/The Seed/index.json\n');
   put('notes.md', 'zh\n---\nen');
   // Release.ps1 reads the Unity text plugin pack list and refuses a package without its files
   put('setup/unity-text/LICENSES.txt', 'fixture');

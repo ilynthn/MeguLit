@@ -26,6 +26,9 @@ function interruptedRelease(t) {
   put('tools/release-ci-parent.cjs', fromRepo('tools/release-ci-parent.cjs'));
   put('tools/release-signing.ps1', fromRepo('tools/release-signing.ps1') + "\nfunction Get-ReleaseSignablePaths { 'MeguLit.exe' }\n");
   put('tools/publish-signed-release.ps1', fromRepo('tools/publish-signed-release.ps1') + '\n' + fromRepo('validation/helpers/release-retry-api.ps1'));
+  // Release.ps1 builds The Seed index before packing: the real tool and the rule sources it loads (seed.RULES)
+  for (const name of ['tools/seed-index.cjs', ...require('../core/profiles/seed.cjs').RULES.map(f => 'core/' + f)]) put(name, fromRepo(name));
+  put('The Seed/README.md', 'fixture');
   put('tools/adapt-component-release-keys.cjs', '');
   put('tools/native-stale.cjs', '');
   put('tools/package-vc-runtime.ps1', 'function New-VcRuntimeReleaseFiles { @{} }');
@@ -35,7 +38,7 @@ Copy-Item $ZipPath $OutputPath
 Add-Content $OutputPath ([guid]::NewGuid().ToString())
 Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   put('Build.ps1', 'Set-Content MeguLit.exe fixture');
-  put('.gitignore', '*.exe\n');
+  put('.gitignore', '*.exe\n/The Seed/index.json\n');
   put('web/about.js', "export const VERSION='2.0.0';");
   put('desktop/Cargo.toml', 'version = "2.0.0"');
   put('desktop/Cargo.lock', 'name = "megulit"\nversion = "2.0.0"');
