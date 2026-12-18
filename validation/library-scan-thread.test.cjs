@@ -45,6 +45,15 @@ test('a cold scan leaves engine detection and per-game work off the request path
  fs.writeFileSync(path.join(config,'library.json'),JSON.stringify({setupDone:true,folders:[folder],games:[]}));
  const {Runtime}=require('../services/runtime.cjs'),{dispatch}=require('../services/bridge.cjs');
  runtime=new Runtime(root);
+ // The first ui_state also prepares old installation data. If that work slips
+ // into the scan, a slow migration blocks every request on the service thread.
+ const migrations=require('../services/series-migration.cjs'),migrate=migrations.migrateSeries;
+ let migrated=false;
+ t.mock.method(migrations,'migrateSeries',function(...args){
+  if(!migrated)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1100);
+  migrated=true;
+  return migrate.apply(this,args);
+ });
  const ui=()=>dispatch({action:'ui_state'},runtime),before=await ui();
  // The empty scan used to load both the engine table and the background jobs on the
  // service thread. Simulate a cold disk for just those inputs, never the worker's I/O.
@@ -57,13 +66,15 @@ test('a cold scan leaves engine detection and per-game work off the request path
   }
   return read.call(this,file,...args);
  });
- const started=performance.now();
+ const migratedBeforeScan=migrated,started=performance.now();
  const scan=dispatch({action:'library_scan',startup:true},runtime);
  const state=await ui(),elapsed=performance.now()-started;
  const result=await scan;
  assert.deepEqual(state,before);
  assert.deepEqual(result.games,[]);
- assert.ok(elapsed<1000,`ui_state waited ${Math.round(elapsed)} ms for ${blocked.join(', ')}`);
+ t.diagnostic(`ui_state after the scan request took ${Math.round(elapsed)} ms`);
+ assert.ok(elapsed<1000,`ui_state waited ${Math.round(elapsed)} ms for ${migratedBeforeScan?blocked.join(', '):'initial migration'}`);
+ assert.ok(migratedBeforeScan,'the initial settings read completed migration before the scan');
  assert.deepEqual(blocked,[],'empty libraries need no on-thread engine or per-game setup, even at scan completion');
 
  // A manual game retained by the scan needs a playable entry for the page

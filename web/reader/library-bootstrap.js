@@ -70,7 +70,8 @@ function event(message){const b=window.__megulitChinese;if(!message||!b)return;
 /* 鼠标落在卡片、面板、胶囊上时这一层才接事件，其余位置让给下面的书页（lookup-host.js 同一条规则） */
 const solid=(x,y)=>{const hit=document.elementFromPoint(x,y);return !!hit&&hit!==document.documentElement&&hit!==document.body&&!hit.closest('#reader-host');};
 try{
- const home=await api('home'),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
+ const home=await api('home',{preferencesOnly:true}),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');
+ uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
  for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
  window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
  await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:internal.transformCallback(response=>event(response.payload))});

@@ -55,7 +55,11 @@ function cleanUiState(values){
   return out;
 }
 /* what the page gets: the renamed keys are filled from the old ones (see ui-state-keys.cjs) */
-const readUiState=file=>uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(file,{})));
+function readUiState(file,legacy){
+  const missing=Symbol(),value=store.readJSON(file,missing);
+  const saved=value!==missing?value:legacy?store.readJSON(legacy):{};
+  return uiKeysModule().upgradeUiState(cleanUiState(saved));
+}
 /* the first write that carries renamed keys keeps the file as it was, once, so nothing is lost if the new names ever misbehave */
 function writeUiState(file,values){
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -577,10 +581,20 @@ async function dispatch(request,runtime=null) {
   if(request.action==='history_translate'){if(!runtime)throw Error('RUNTIME_REQUIRED');return runtime.history().ensure(Number(request.id),request.kind==='example');}
   /* E378 account + cloud sync (services/account.cjs); opens the store itself */
   if(String(request.action).startsWith('account_'))return await require('./account.cjs').handle(root,request);
+  // Both reader hosts only use home.preferences. A normal home still loads the library below.
+  if(request.action==='preferences'||(request.action==='home'&&request.preferencesOnly===true)){
+    store.initializeForSettings(root);
+    const preferences=store.publicPreferences(root);
+    return request.action==='home'?{preferences}:preferences;
+  }
+  if(request.action==='ui_state'){
+    store.initializeForSettings(root);
+    return readUiState(path.join(root,'data','ui-state.json'),path.join(root,'migration','baseline-20261103','config','ui-state.json'));
+  }
   // The runtime owns reader state. Opening a store here held one extra SQLite
   // connection per in-flight message, even for region updates and status polls.
   switch(request.action) {
-    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':
+    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':case 'reader_bootstrap':
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);
   }
@@ -603,7 +617,7 @@ async function dispatch(request,runtime=null) {
       case 'set_word_status':{const id=Number(request.id),status=Number(request.status);if(!Number.isSafeInteger(id)||!Number.isInteger(status)||status<0||status>4)throw Error('INVALID_WORD_STATUS');const from=db.prepare('SELECT status FROM vocabulary WHERE id=?').get(id)?.status;if(!db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,id).changes)throw Error('WORD_NOT_FOUND');runtime?.emit('reader-event',{type:'word-status-changed'});
         /* 2026-12-12 a word moving up a step is experience (services/xp.cjs, each step once) */
         let xp=null;if(status>(from??0)){try{xp=require('./xp.cjs').award(db,root,'wordStatus',{id,from,to:status});}catch(error){console.warn('xp word status',error.message);}}return {id,status,xp};}
-      case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
+      case 'library_scan':case 'library_find_steam':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
       case 'reader_detach':case 'reader_attach':case 'model_status':case 'study_model':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'model_remove':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       /* one scope for the home request: refreshInBackground's check and the model judge each game's work once (core/request-cache.cjs) */
@@ -745,7 +759,6 @@ async function dispatch(request,runtime=null) {
       case 'home_lines_save':return {chosen:require('./home-lines.cjs').save(root,String(request.id),request.lines)};
       case 'game_synopsis':return await require('./game-detail.cjs').refreshSynopsis(db,root,String(request.id),request.locale,runtime?.metadata().synopses);
       case 'unknown_words':return require('./unknown-words.cjs').unknownWords(root);
-      case 'preferences':return store.publicPreferences(root);
       /* Settings → 重置所有设置 (services/settings-reset.cjs): back up, reset, then push the defaults to an open reader */
       case 'settings_reset':case 'settings_reset_undo':{const r=require('./settings-reset.cjs'),result=request.action==='settings_reset'?r.reset(root):r.undo(root,String(request.id||''));for(const scope of ['text','panels'])try{await runtime?.settingsSaved({scope});}catch{}return result;}
       /* 维护者 11-30：游戏以管理员权限运行时的两条路，都由 Windows 每次确认（services/elevation.cjs） */
@@ -841,7 +854,6 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_leave':return await require('./leaderboard.cjs').leave(root);
       case 'save_key':return new(require('./settings.cjs').Settings)(root).saveKey({provider:request.provider,baseUrl:request.baseUrl,apiKey:request.apiKey});
       case 'windows_feature_install':{const feature=neededFeature.get(String(request.id||''))||'DirectPlay';const r=await require('../core/windows-features.cjs').install(feature);neededFeature.delete(String(request.id||''));return r;}
-      case 'ui_state':return uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json')))));
       case 'preserve_ui':{
         const values=cleanUiState(request.values);if(request.megulitKeys!==2)delete values[uiKeysModule().MARK];writeUiState(path.join(root,'data','ui-state.json'),values);return {keys:Object.keys(values).length};
       }
