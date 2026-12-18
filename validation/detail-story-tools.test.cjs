@@ -86,14 +86,14 @@ test('详情页分支图拖右边加宽：跟手不吸附，居中向两边长�
   await until("!!document.querySelector('.story-map-shell')", '分支图');
   const width = "Math.round(document.querySelector('.story-map-shell').getBoundingClientRect().width)";
   const start = await edge.evaluate(width);
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('#t h1, #t h2, #t h3')].map(h => h.textContent.trim()).filter(text => text === '分支图')"), [], '分支图标签下不再重复「分支图」标题');
   assert.ok(Math.abs(start - 1352) <= 2, `没拖过时和详情内容一样宽（${start}px）`);
   await until("!!document.querySelector('.story-map-shell .story-resize[role=separator]')", '分支图右边的拖动条', 10);
   const [x, y] = await edge.evaluate("(() => { const r = document.querySelector('.story-resize').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()");
   await mouse('mouseMoved', x, y, 'none', 0);
   await mouse('mousePressed', x, y);
   for (const dx of [10, 37, 60, 83]) await mouse('mouseMoved', x + dx, y);
-  await sleep(100);
-  assert.equal(await edge.evaluate(width), start + 83 * 2, '拖动中跟着指针，两边各长出拖动的距离');
+  await until(`${width} === ${start + 83 * 2}`, '拖动中跟着指针，两边各长出拖动的距离');
   await mouse('mouseReleased', x + 83, y, 'left', 0);
   assert.equal(await edge.evaluate(width), start + 166);
   assert.equal(await edge.evaluate("localStorage.getItem('megulit-story-map-width')"), String(start + 166), '松手记住');
@@ -118,6 +118,7 @@ test('回想的 CG 大小：滑块连续调缩略图，一行和每页的张数�
   await until("document.querySelectorAll('.story-scene').length > 0", '回想格子');
   const shown = "document.querySelectorAll('.story-scene').length";
   const columns = "getComputedStyle(document.querySelector('.story-grid')).gridTemplateColumns.split(' ').length";
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('#t h1, #t h2, #t h3')].map(h => h.textContent.trim()).filter(text => text === '回想')"), [], '回想标签下不再重复「回想」标题');
   assert.equal(await edge.evaluate(columns), 7, '默认一行 7 张（和原来一样）');
   assert.equal(await edge.evaluate(shown), 21, '默认每页三行');
   await until("!!document.querySelector('.story-heading .story-size input[type=range]')", 'CG 大小滑块', 10);

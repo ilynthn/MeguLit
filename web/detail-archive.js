@@ -218,7 +218,8 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
   function paint() {
     if (!alive) return;
     if (!state) { target.innerHTML = `<section class="ga"><p class="ga-empty">${esc(t.loading)}</p></section>`; return; }
-    const header = `<div class="ga-head"><h2>${esc(t.title)}</h2>${state.updatedAt ? `<small>${esc(t.updated(when(state.updatedAt)))}</small>` : ''}</div>`;
+    /* 标签「游戏档案」已经选中，这里不再重复标题，只留更新时间 */
+    const header = state.updatedAt ? `<div class="ga-head"><small>${esc(t.updated(when(state.updatedAt)))}</small></div>` : '';
     if (state.state === 'error') {
       target.innerHTML = `<section class="ga">${header}<p class="ga-empty" role="status">${esc(t.loadFailed)}</p></section>`;
       return;

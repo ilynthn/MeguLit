@@ -548,9 +548,9 @@ test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏�
   const sideWidth = "Math.round(document.querySelector('#library-results .lm-side').getBoundingClientRect().width)";
   const saved = () => edge.evaluate("localStorage.getItem('megulit-library-manage')").then(JSON.parse);
   const reopen = async () => {
-    await edge.evaluate('location.reload();1').catch(() => {});
-    await sleep(500);
-    await until('!!window.__megulitTest', '重新打开页面');
+    /* 等新页面：旧页面上也有 __megulitTest，先做个记号，记号没了才是重新打开的页面 */
+    await edge.evaluate('window.__beforeReload = 1;location.reload();1').catch(() => {});
+    await until('!window.__beforeReload && !!window.__megulitTest', '重新打开页面');
     await edge.evaluate("window.__megulitTest.navigate('library');1");
     await until("!!document.querySelector('#library-results .lm-resize')", '库的左栏');
   };
@@ -563,9 +563,13 @@ test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏�
   const mouse = (type, px, buttons) => edge.send('Input.dispatchMouseEvent', { type, x: px, y, button: 'left', buttons, clickCount: 1 });
   await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await mouse("mousePressed", x, 1);
-  for (const px of [x - 40, x - 20, 300, 380, left + 413]) await mouse('mouseMoved', px, 1);
-  await sleep(100);
-  assert.equal(await edge.evaluate(sideWidth), 413, '拖动中左栏跟着指针，不吸附栏线');
+  for (const px of [x - 40, x - 20, 300]) await mouse('mouseMoved', px, 1);
+  /* 拖到一半库因为后台数据重画（这里切两次时钟），拖动条换成了新节点：拖动不能断，宽度也不能跳回去 */
+  await edge.evaluate("window.__oldHandle = document.querySelector('#library-results .lm-resize');document.querySelector('[data-side-recent]').click();document.querySelector('[data-side-recent]').click();1");
+  assert.equal(await edge.evaluate("window.__oldHandle.isConnected"), false, '拖动条确实被重画换掉了');
+  for (const px of [380, left + 413]) await mouse('mouseMoved', px, 1);
+  /* 拖动中每帧改一次宽度：等下一帧画出来，不按固定毫秒等 */
+  await until(`${sideWidth} === 413`, '拖动中左栏跟着指针停在 413px，不吸附栏线');
   await mouse('mouseReleased', left + 413, 0);
   await sleep(100);
   assert.equal(await edge.evaluate(sideWidth), 413, '松手后停在拖到的宽度');
@@ -585,4 +589,43 @@ test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏�
   await edge.evaluate("localStorage.setItem('megulit-library-manage', JSON.stringify({ span: 'x', sideWidth: 'abc' }));1");
   await reopen();
   assert.equal(await edge.evaluate(sideWidth), await edge.evaluate("Math.round(Math.min(640, Math.max(240, document.querySelector('#library-results').getBoundingClientRect().width * 3 / 12)))"), '读不出来用默认宽度');
+});
+
+test('详情页（游戏、小说）每个标签：内容区不再放和选中标签同名的标题', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async t => {
+  /* 店主定过的规矩：标签已经选中，内容区就不能再拿标签名当标题（2026-12-18「分支图」标签下又挂了一个「分支图」大标题）。
+     标题元素：h1–h6、role=heading，以及字号不小于 20px 的文字块；只看标签栏后面的内容 */
+  const { edge, until } = await openLibrary(t, db => {
+    db.exec("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-0123456789abcdef','Sample','ja','book.epub',1)");
+  });
+  const repeats = `(() => {
+    const tabs = document.querySelector('.detail-tabs');
+    const tab = tabs?.querySelector('[role=tab][aria-selected=true]');
+    if (!tab) return null;
+    const label = tab.textContent.trim(), root = tabs.closest('.lm-detail, .main') || document.body;
+    const titled = el => el.matches('h1,h2,h3,h4,h5,h6,[role=heading]') || (el.children.length === 0 && parseFloat(getComputedStyle(el).fontSize) >= 20);
+    return [label, [...root.querySelectorAll('*')].filter(el => !tabs.contains(el) && (tabs.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && el.getClientRects().length && titled(el) && el.textContent.trim() === label).map(el => el.tagName + '.' + el.className)];
+  })()`;
+  const found = [];
+  const walk = async what => {
+    /* 详情先画一遍再按载入的数据重画一遍：等标签稳定下来再数 */
+    let count = 0;
+    for (let i = 0, last = -1; i < 40; i++) { count = await edge.evaluate("document.querySelectorAll('.detail-tabs [role=tab]').length"); if (count > 1 && count === last) break; last = count; await sleep(250); }
+    assert.ok(count > 1, what + '：有标签');
+    for (let i = 0; i < count; i++) {
+      await edge.evaluate(`document.querySelectorAll('.detail-tabs [role=tab]')[${i}].click();1`);
+      await until(`document.querySelectorAll('.detail-tabs [role=tab]')[${i}]?.getAttribute('aria-selected') === 'true'`, what + ' 第 ' + (i + 1) + ' 个标签');
+      await sleep(900);
+      const [label, hits] = await edge.evaluate(repeats);
+      if (hits.length) found.push(what + '「' + label + '」：' + hits.join(', '));
+    }
+  };
+  await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close());window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.lm-item[data-open-game=game-a]')", '库里的游戏');
+  await edge.evaluate("document.querySelector('.lm-item[data-open-game=game-a]').click();1");
+  await until("document.querySelectorAll('.detail-tabs [role=tab]').length > 1", '游戏详情的标签');
+  await walk('游戏详情');
+  await edge.evaluate("document.querySelector('.lm-item[data-open-book]').click();1");
+  await until("!!document.querySelector('.nv-book-detail .detail-tabs [role=tab]')", '小说详情的标签');
+  await walk('小说详情');
+  assert.deepEqual(found, []);
 });

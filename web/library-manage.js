@@ -159,6 +159,8 @@ function restorePreferences() {
   prefs.sideInstalled = saved.sideInstalled === true;
   if (Array.isArray(saved.dynamic)) prefs.dynamic = saved.dynamic.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string' && item.filters && typeof item.filters === 'object').slice(0, 50);
 }
+/* 正在拖的左栏宽度：拖动中后台数据回来重画时照这个画，不跳回旧宽度 */
+let liveSideWidth = null;
 /* 左栏像素宽度写进 --lm-side-px（library-manage.css 的 --lm-side-w 用它，没有时按 --lm-span 的默认宽度） */
 const setSideWidth = (node, px) => px ? node.style.setProperty('--lm-side-px', px + 'px') : node.style.removeProperty('--lm-side-px');
 /* 左栏现在的实际宽度（还没拖过、用默认宽度时从页面量） */
@@ -554,7 +556,7 @@ export function createManageView(env) {
 
     /* 搜索输入框始终留在原 DOM 里，避免筛选重绘中断输入法；两栏和输入框共用同一栏宽。 */
     const frame = host.closest('.main') || host, showingDetail = isDetail();
-    for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); setSideWidth(node, prefs.sideWidth); node.classList.toggle('lm-side-off', prefs.sideHidden); }
+    for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); setSideWidth(node, liveSideWidth || prefs.sideWidth); node.classList.toggle('lm-side-off', prefs.sideHidden); }
     host.classList.toggle('lm-side-hidden', prefs.sideHidden);
     host.classList.toggle('lm-is-detail', showingDetail);
     // 元数据、书架和收藏夹异步刷新时，复用已经解码的图。等下一次交叉观察回调才填 src 会空白一帧
@@ -1061,7 +1063,7 @@ export function createManageView(env) {
     }, { signal });
     /* 拖左栏右边：像 Steam 一样跟手、不吸附（240–640px），方向键一次 8px（Shift 32px）；拖动逻辑和详情页分支图共用 pane-resize.js */
     bindPaneResize(host.querySelector('.lm-resize'), { signal, step: SIDE_WIDTH.step, bigStep: SIDE_WIDTH.bigStep,
-      width: () => prefs.sideWidth || sideWidthNow(host), clamp: clampSideWidth, show: px => showSideWidth(host, px), save: px => saveSideWidth(host, px) });
+      width: () => prefs.sideWidth || sideWidthNow(host), clamp: clampSideWidth, show: px => { liveSideWidth = px; showSideWidth(host, px); }, save: px => saveSideWidth(host, px), end: () => { liveSideWidth = null; } });
     /* 保留按下处的按钮，让用户一次点击即可从筛选切到搜索或类型菜单。 */
     if (overlay) addEventListener('resize', () => placeFilters(host), { signal });
     if (overlay) document.addEventListener('pointerdown', event => {
