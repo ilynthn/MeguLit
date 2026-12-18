@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Reflection;
 
 // Replays game pictures through CoverTextWatch (native/TextPresence.cs) as GalWindowBridge does: a line comes up, the watch arms
 // CoverTextWatch.ArmMs later and checks every CoverTextWatch.IntervalMs, the frame being cover mode's box.
@@ -68,9 +69,12 @@ static class CoverTextReplay {
  // the bridge's own capture: only the frame's part of the picture
  static Step P(Bitmap p){return new Step{Picture=p,Part=true};}
  // one check per step, the first CoverTextWatch.ArmMs after the line, then every CoverTextWatch.IntervalMs (QuickMs in place)
+ // (CoverTextWatch.Quick and QuickMs found by reflection: a watch from before 2026-12-18 runs as it did)
  static bool quick;
  static string Run(Func<Bitmap,List<Rectangle>> detect,params Step[] steps){
-  var w=new CoverTextWatch{Detect=detect,Quick=quick};var t=new DateTime(2026,12,18);var said=new List<string>();int every=quick?CoverTextWatch.QuickMs:CoverTextWatch.IntervalMs;
+  var w=new CoverTextWatch{Detect=detect};var t=new DateTime(2026,12,18);var said=new List<string>();int every=CoverTextWatch.IntervalMs;
+  var quickField=typeof(CoverTextWatch).GetField("Quick");var quickMs=typeof(CoverTextWatch).GetField("QuickMs");
+  if(quick&&quickField!=null){quickField.SetValue(w,true);if(quickMs!=null)every=(int)quickMs.GetValue(null);}
   foreach(var s in steps){
    if(s.Line){w.Line(t);t=t.AddMilliseconds(CoverTextWatch.ArmMs);}
    if(s.Off){said.Add(w.Off()?"show":"-");t=t.AddMilliseconds(every);continue;}
@@ -146,13 +150,17 @@ static class CoverTextReplay {
  }
  // the bridge's capture schedule (shared with the game's other capture helpers) per activity mode: the text check runs while the
  // page is paused with its box hidden (mode 3), the scene probe does not; nothing runs while skipping
+ // (its own Blocked, the bridge's test for each capture, found by reflection)
  static int Paused(){
   using(var s=new CaptureSchedule((uint)(3000000000u+(uint)System.Diagnostics.Process.GetCurrentProcess().Id),x=>{})){
+   var blocked=typeof(CaptureSchedule).GetMethod("Blocked",BindingFlags.NonPublic|BindingFlags.Instance);
+   Func<CaptureSchedule.Use,bool> allows=use=>!(bool)blocked.Invoke(s,new object[]{use,false});
+   Func<string> both=()=>allows(CaptureSchedule.Use.Presence)+" "+allows(CaptureSchedule.Use.Scene);
    s.Bind();
-   s.Activity(false);Console.WriteLine("running "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
-   s.Activity(true,false,true);Console.WriteLine("box-hidden "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
-   s.Activity(true);Console.WriteLine("paused "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
-   s.Activity(false,true);Console.WriteLine("skip "+s.Allows(CaptureSchedule.Use.Presence)+" "+s.Allows(CaptureSchedule.Use.Scene));
+   s.Activity(false);Console.WriteLine("running "+both());
+   s.Activity(true,false,true);Console.WriteLine("box-hidden "+both());
+   s.Activity(true);Console.WriteLine("paused "+both());
+   s.Activity(false,true);Console.WriteLine("skip "+both());
   }
   return 0;
  }

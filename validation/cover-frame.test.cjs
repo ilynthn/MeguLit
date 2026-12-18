@@ -431,24 +431,29 @@ test('Alt+T 内嵌 has the cover card: a switch and three looks with names that 
 });
 
 /* 2026-12-18 live tests of 原位换字 (WHITE ALBUM2 (白色相簿2), euphoria): what the reader does with the bridge's patch */
-test('原位换字: the patch goes with the reader\'s typing and with its line, the translation stays in the box, the blurred look covers the rows',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+const SECOND='降りてくる粉雪は、ますますその数を増やしていく。',THIRD='その騒がしさをかき消すように、';
+const ROWS=[{x:262,y:582,width:600,height:30},{x:262,y:622,width:420,height:30}];
+async function inPlace(t,more={}){
  const page=await reader(t);
  await profile(page,{coverFrameLook:'blend',coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130},translationButtonRows:1.5});
- await prefs(page,{coverFrame:true,typewriter:true,typewriterSpeed:5});
+ await prefs(page,{coverFrame:true,...more});
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=640;c.height=96;const g=c.getContext('2d');g.fillStyle='#30304a';g.fillRect(0,0,640,96);return c.toDataURL('image/png').split(',')[1];});
- const rows=[{x:262,y:582,width:600,height:30},{x:262,y:622,width:420,height:30}];
- const answer={x:250,y:574,width:640,height:86,png,rows,size:28,pitch:31,color:[250,240,230],refine:'none',stage:1,texture:0};
+ const answer={x:250,y:574,width:640,height:86,png,rows:ROWS,size:28,pitch:31,color:[250,240,230],refine:'none',stage:1,texture:0};
  const line=async(text,sequence)=>{await page.evaluate(([text,sequence])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:sequence,hookSourceOrigin:'live',hookSource:text}),[text,sequence]);
   await page.waitForFunction(text=>window.__megulitChinese.current===text&&document.querySelector('.megulit-hook-reader .char-token'),text);};
  const patch=(source,m)=>page.evaluate(([source,m])=>window.__megulitChinese.coverPlate({type:'coverPlate',source,inplace:m}),[source,m]).then(()=>settle(page));
- const SECOND='降りてくる粉雪は、ますますその数を増やしていく。';
+ return {page,answer,line,patch};
+}
+test('原位换字 with the typewriter: the patch covers what the reader has typed, the game\'s own text shows where it has not yet',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,answer,line,patch}=await inPlace(t,{typewriter:true,typewriterSpeed:5});
  await line(SECOND,6);await patch(SECOND,answer);
  /* the typewriter (5 characters a second) is part way: the patch covers only what it has typed, the game's own text shows after it */
  const typing=()=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),clip=getComputedStyle(f).clipPath,box=f.getBoundingClientRect();
   const tokens=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')];
   const typed=tokens.filter(n=>!n.closest('.megulit-typewriter-pending')).map(n=>n.getBoundingClientRect()),pending=tokens.filter(n=>n.closest('.megulit-typewriter-pending')).map(n=>n.getBoundingClientRect());
   const parts=[...clip.matchAll(/M\s*([\d.]+)[ ,]+([\d.]+)\s*h\s*([\d.]+)\s*v\s*([\d.]+)/gi)].map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4]}));
-  const covered=r=>parts.some(p=>p.x<=r.left-box.left+1&&p.x+p.w>=r.right-box.left-1&&p.y<=(r.top+r.bottom)/2-box.top&&p.y+p.h>=(r.top+r.bottom)/2-box.top);
+  /* under the patch: inside the frame and inside its cut (no cut: all of it) */
+  const covered=r=>r.left>=box.left-1&&r.right<=box.right+1&&(clip==='none'||parts.some(p=>p.x<=r.left-box.left+1&&p.x+p.w>=r.right-box.left-1&&p.y<=(r.top+r.bottom)/2-box.top&&p.y+p.h>=(r.top+r.bottom)/2-box.top));
   return {look:window.__megulitChinese.coverFrameState().look,clip,typed:typed.length,pending:pending.length,typedCovered:typed.every(covered),pendingOpen:pending.filter(r=>!covered(r)).length};});
  let v=await typing();
  assert.equal(v.look,'inplace');
@@ -458,22 +463,31 @@ test('原位换字: the patch goes with the reader\'s typing and with its line, 
  await page.evaluate(()=>window.__megulitChinese.completeTypewriter());await settle(page);
  v=await typing();
  assert.deepEqual([v.pending,v.clip],[0,'none'],'typed out: the whole patch');
- /* the translation: in the box under the line, never moved above it onto the scene */
+});
+test('原位换字: the translation stays in the box under the line, a row of it at least, never moved above onto the scene',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,answer,line,patch}=await inPlace(t);
+ await line(SECOND,6);await patch(SECOND,answer);
  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[SECOND,'从天而降的粉雪，数量越来越多，仿佛要把那份喧嚣彻底抹去一样，不断地增加着。']);
  await page.waitForFunction(()=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.dataset.state==='ready');await settle(page);
  const tr=await page.evaluate(()=>{const jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output'),r=cn.getBoundingClientRect();
-  return {above:document.body.classList.contains('megulit-cn-above'),jpBottom:Math.max(...jp.map(r=>r.bottom)),top:r.top,height:r.height,scroll:cn.hasAttribute('data-scroll')};});
+  return {look:window.__megulitChinese.coverFrameState().look,above:document.body.classList.contains('megulit-cn-above'),jpBottom:Math.max(...jp.map(r=>r.bottom)),top:r.top,height:r.height,scroll:cn.hasAttribute('data-scroll')};});
+ assert.equal(tr.look,'inplace');
  assert.equal(tr.above,false,'not moved above the line '+JSON.stringify(tr));
  assert.ok(tr.top>=tr.jpBottom-2&&tr.height>=12,'under the line, a row of it at least '+JSON.stringify(tr));
- /* the next line: the patch of the line before goes in the same moment, not a tick later over the new line */
- const gone=await page.evaluate(()=>{window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:7,hookSourceOrigin:'live',hookSource:'その騒がしさをかき消すように、'});
-  const f=document.querySelector('.megulit-cover-frame');return f.hidden||getComputedStyle(f).display==='none';});
- assert.equal(gone,true,'the line before\'s patch is gone with it');
- /* a patterned box without a GPU: the blurred look takes in every row the bridge found, its bottom fade under them */
- const THIRD='その騒がしさをかき消すように、';
- await page.waitForFunction(text=>window.__megulitChinese.current===text,THIRD);
- await patch(THIRD,{...answer,y:574,height:116,rows:[...rows,{x:262,y:662,width:300,height:28}],refine:'blur',texture:17});
- v=await seen(page);
+});
+test('原位换字: on the next line the patch of the line before goes in the same moment',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,answer,line,patch}=await inPlace(t);
+ await line(SECOND,6);await patch(SECOND,answer);
+ assert.equal((await seen(page)).look,'inplace');
+ const gone=await page.evaluate(text=>{window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:7,hookSourceOrigin:'live',hookSource:text});
+  const f=document.querySelector('.megulit-cover-frame');return f.hidden||getComputedStyle(f).display==='none';},THIRD);
+ assert.equal(gone,true,'not a tick later over the new line');
+});
+test('原位换字 on a patterned box without a GPU: the blurred look takes in every row the bridge found, its bottom fade under them',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,answer,line,patch}=await inPlace(t);
+ await line(THIRD,6);
+ await patch(THIRD,{...answer,height:116,rows:[...ROWS,{x:262,y:662,width:300,height:28}],refine:'blur',texture:17});
+ const v=await seen(page);
  assert.deepEqual([v.look,v.note],['blur','cpuBlur']);
  assert.ok(v.box.top+v.box.height>=712,'the frame reaches past the last row (690) with its fade, not only the box asked for (670) '+JSON.stringify(v.box));
 });

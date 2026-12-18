@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Reflection;
 
 // Cover mode in place (native/TextErase.cs) on pictures of a game's dialogue box, as GameTextMask's in-place read does it: the rows
 // a detector finds on the box, the dialogue's rows among them (TextDetect.Dialogue), their glyphs erased (TextErase.Erase).
@@ -110,9 +111,12 @@ static class TextEraseReplay {
  // One line's pictures as a game draws it (a recording): read as the bridge reads, the first read 250 ms after the line, then
  // every TextErase.Settle.StepMs until the box stands still; the patch of that read put over the last picture (the line fully drawn,
  // as the player sees it while the patch is up). uncovered: the share (%) of the last picture's glyph pixels the patch leaves
- // showing; uncoveredFirst: the same for the first read alone.
+ // showing; uncoveredFirst: the same for the first read alone. A bridge without TextErase.Settle (before 2026-12-18) erases on its
+ // first read (found by reflection, so this replays either).
  static Dictionary<string,object> Sequence(List<Bitmap> frames,List<double> times,Rectangle box,int chars,Func<Bitmap,List<Rectangle>> detect){
-  var d=new Dictionary<string,object>();var still=new TextErase.Settle();
+  var d=new Dictionary<string,object>();var settle=typeof(TextErase).GetNestedType("Settle");object still=settle==null?null:Activator.CreateInstance(settle);
+  int step=settle==null?0:(int)settle.GetField("StepMs").GetValue(null),most=settle==null?1:(int)settle.GetField("MaxReads").GetValue(null);
+  MethodInfo isStill=settle==null?null:settle.GetMethod("Still");
   Func<int,TextErase.Patch> erase=i=>{var f=frames[i];List<Rectangle> lines;using(var crop=f.Clone(box,PixelFormat.Format32bppArgb))lines=detect(crop);
    var rows=TextDetect.Dialogue(lines,box.Width,box.Height,chars);if(rows==null)return null;
    for(int k=0;k<rows.Count;k++){var r=rows[k];r.Offset(box.Location);rows[k]=r;}
@@ -120,8 +124,9 @@ static class TextEraseReplay {
   /* the picture on screen t ms after the line arrived */
   Func<double,int> shown=t=>{int k=0;for(int j=0;j<times.Count;j++)if(times[j]<=t)k=j;return k;};
   int first=shown(250),at=-1,reads=0;
-  for(double t=250;;t+=TextErase.Settle.StepMs){int i=shown(t);reads++;
-   var f=frames[i];if(still.Still(TextErase.Bytes(f),f.Width,f.Height,box,"line")){at=i;break;}if(i==frames.Count-1&&reads>TextErase.Settle.MaxReads)break;}
+  if(still==null){at=first;reads=1;}
+  else for(double t=250;;t+=step){int i=shown(t);reads++;
+   var f=frames[i];if((bool)isStill.Invoke(still,new object[]{TextErase.Bytes(f),f.Width,f.Height,box,"line"})){at=i;break;}if(i==frames.Count-1&&reads>most)break;}
   d["firstRead"]=first;d["erasedAt"]=at;d["reads"]=reads;
   var last=erase(frames.Count-1);d["lastRows"]=last==null?0:last.Rows.Count;
   if(last==null)return d;
