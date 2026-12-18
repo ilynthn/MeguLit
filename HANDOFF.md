@@ -133,10 +133,11 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | YU-RIS 引擎层：正文 N 倍逐字重复去重、正文线程选择 | — | engine-yuris | 11-26 | 暂停（已提交） |
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | 设置去掉「Hook 模式」下拉（读取原文/内嵌/euphoria 0.474/关闭），只留内嵌；旧存的 read/off 一次性迁移为 embed | — | t3/hide-hook-mode-setting | 12-08 | 在做 |
-| 魚魚棟 · Claude | 引擎内嵌通用写空：原型 hide.rawBlank（直接类钩子写空保留控制码，默认关）draft 不合并；冷启动驱动两处修复（自有副本无存档目录照跑、竖排误读菜单重组）拆到 #2426；在查隐藏桌面输入送不进游戏（あやかしびと、System-NNN、制服カノジョ3 都停在标题） | #2425 #2426 | t3/shared-engine-embed-framework t3/cold-driver-save-ocr | 12-15 | #2425 draft 原型；#2426 等 CI；输入调研中 |
+| 魚魚棟 · Claude | 引擎内嵌写空：hide.rawBlank（直接类钩子写空保留控制码）与 hide.glyphFontBlank（缓存字形引擎按对白字号整字号写空），内核默认都关；冷启动驱动隐藏桌面输入、无存档目录副本、竖排误读菜单 | #2425 #2426 | t3/shared-engine-embed-framework、t3/cold-driver-save-ocr | 12-15 | 已变基 ready，等 CI |
 | 魚魚棟 · Claude | 组件缺失时「游戏内功能未就绪」横幅太占位置：改成顶栏学习模式开关旁的小状态胶囊，点开毛玻璃浮层里重新连接、复制诊断 | — | t3/reader-notice-status-pill | 12-17 | 等 CI #2525 |
 | 魚魚棟 · Claude | 薄桜鬼異聞 ベレジンスキーの魔女（薄樱鬼异闻 贝雷津斯基的魔女）Switch：字典词红字（TMP <color>）带进阅读层颜色，差分开 source.inlineColors，yuzu 流读颜色 | — | t3/hakuouki-switch-colors | 12-18 | 进行中 |
 | 魚魚棟 · Claude | 库在线搜索按作品分块：每块四行等高、付费站不出现、来源读成名字加标签、去外链、网文封面、旧式 rar 分卷装完清理 | — | t3/library-online-search-rework | 12-18 | PR #2586 等 CI |
+| 魚魚棟 · Claude | 1.4.47 前清积压草稿：Naninovel 三项并入 #2367、Spike 三项并入 #2365、月姫（月姬）四项并入 #2381、点读按下快照 #2374、本地书漏译提示 #2424（只限日→中），旧 PR 已关 | — | t3/naninovel-debate-reader、t3/spike-runtime-decoding、t3/tsukihime-full-adaptation、t3/click-input-conflict、t3/vecalign-labse-alignment | 12-18 | 已变基 ready，等 CI |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
