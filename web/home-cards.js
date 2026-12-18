@@ -16,9 +16,9 @@ import {imageHasTextBox} from './textbox-detect.js';
 const LOGO=new URL('./assets/megulit-logo.svg',import.meta.url).href;
 const BACK=`<span class="tv-back hc-backart"><img src="${LOGO}" alt=""><i></i><i></i><i></i><i></i></span>`;
 const WORDS={
- zh:{detail:'详情',vndb:'VNDB 页面',shot:n=>`第 ${n} 张截图`},
- en:{detail:'Details',vndb:'VNDB page',shot:n=>`Screenshot ${n}`},
- ja:{detail:'詳細',vndb:'VNDB のページ',shot:n=>`スクリーンショット ${n}`}};
+ zh:{detail:'详情',vndb:'VNDB 页面',shot:n=>`第 ${n} 张截图`,prev:'上一部',next:'下一部'},
+ en:{detail:'Details',vndb:'VNDB page',shot:n=>`Screenshot ${n}`,prev:'Previous',next:'Next'},
+ ja:{detail:'詳細',vndb:'VNDB のページ',shot:n=>`スクリーンショット ${n}`,prev:'前へ',next:'次へ'}};
 /* 简介开头常有一行「◆故事简介」「【あらすじ】」这样的小标题，牌上放不下，去掉 */
 export const plot=text=>String(text).trim().replace(/^[\s◆◇■□●○★☆【\[]*(故事)?(简介|簡介|剧情|劇情|あらすじ|ストーリー|story|synopsis)[】\]：:]*\s*/i,'').trim();
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,9 +40,9 @@ export function cardPath(A,B,gather=false){const dist=Math.hypot(B.x-A.x,B.y-A.y
   const flip=gather?smooth(q/.55):1-smooth((q-.08)/.54);
   return {x:lerp(A.x,B.x,p),y:lerp(A.y,B.y,p)-Math.min(28,dist*.05)*bell(p),r:lerp(A.r,B.r,turn),s:lerp(A.s,B.s,p)*(1+.05*bell(gather?q:p)),ry:180*flip};});}
 const pathFrames=path=>path.map(p=>({transform:`translate3d(${(p.x-CARD.w/2).toFixed(1)}px,${(p.y-CARD.h/2).toFixed(1)}px,0) rotate(${p.r.toFixed(2)}deg) scale(${p.s.toFixed(4)})`}));
-/* 一手牌：内容栏 1200 宽时牌高约 152（缩到 0.34），栏更宽时按比例放大（0.3～0.5）；在横牌下面隔 16，两头的牌往下沉一点、转一点，HAND_ROOM 留出这部分的高度。
+/* 一手牌：内容栏 1200 宽时牌高约 152（缩到 0.34），栏更宽时按比例放大（0.3～0.5）；在横牌下面隔 32（中间是一排小圆点），两头的牌往下沉一点、转一点，HAND_ROOM 留出这部分的高度。
    最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
-const HAND_TOP=16,HAND_ROOM=24,HAND_MAX=17;
+const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
 /* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
@@ -68,42 +68,47 @@ export function mountHomeCards(stage,o){
    <div class="hc-thumbs">${shots.map((_,k)=>`<button type="button" class="hc-thumb" data-hc-shot="${k}" aria-label="${esc(w8.shot(k+1))}"><img alt=""></button>`).join('')}</div></div>
    <div class="hc-text"><h3 class="hc-title" lang="ja">${esc(w.title)}</h3>${o.sub(w)?`<p class="hc-sub">${esc(o.sub(w))}</p>`:''}<p class="hc-by">${esc([w.dev,o.date(w)].filter(Boolean).join(' · '))}</p><p class="hc-syn"></p>
     <p class="hc-meta">${score?`<span class="hd-score" title="${esc(o.scoreLine(w))}">${score}</span>`:''}${kinds.map(k=>`<span class="hc-kind">${esc(k)}</span>`).join('')}${o.ok(w)}</p>
-    <div class="hc-acts">${o.primary(w,'hd-mid')}<button type="button" class="dh-secondary hc-more" ${w.gameId?`data-detail="${esc(w.gameId)}"`:`data-hc-vndb="${esc(w.vndb)}"`}>${esc(w.gameId?w8.detail:w8.vndb)}</button></div>
-    <p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p></div>`;};
+    <p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p>
+    <div class="hc-acts">${o.primary(w,'hd-mid')}<button type="button" class="dh-secondary hc-more" ${w.gameId?`data-detail="${esc(w.gameId)}"`:`data-hc-vndb="${esc(w.vndb)}"`}>${esc(w.gameId?w8.detail:w8.vndb)}</button></div></div>`;};
  const cardHTML=w=>`<div class="hc-card tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false" data-hc="${esc(key(w))}" aria-label="${esc(w.title)}">
   <div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front"><img class="hc-cover" alt=""><i class="tv-foil"></i><i class="tv-glare"></i></div>
   <div class="dtv-side dtv-back" aria-hidden="true">${BACK}<div class="hc-clip"><div class="hc-info"></div></div><i class="tv-glare"></i></div></div></div></div>`;
 
- stage.innerHTML=`<div class="hc-bg" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div></div>`;
+ stage.innerHTML=`<div class="hc-bg${book?' is-book':''}" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div>
+  <button type="button" class="hc-nav is-prev" data-hc-step="-1" aria-label="${esc(w8.prev)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="M14 4 4 16l10 12"/></svg></button><button type="button" class="hc-nav is-next" data-hc-step="1" aria-label="${esc(w8.next)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="m6 4 10 12L6 28"/></svg></button>
+  <div class="hc-dots">${works.map(w=>`<button type="button" class="hc-dot" data-hc-dot="${esc(key(w))}" aria-label="${esc(w.title)}" aria-current="false"></button>`).join('')}</div></div>`;
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
  /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
     左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉，横牌矮一些（最高栏宽的 0.36，不然封面右边空一大块；最矮 320，窄窗口里书名、作者、标签和按钮也放得下）。
-    栏宽到 1440 以上（2560 屏）右栏比简介的七行高出一大块：简介多给几行，分数、标签和按钮压到右栏底部、和小图条底边齐（is-roomy，样式在 home-discover.css）。
+    按钮在任何宽度下都在信息栏底部、和标题左对齐、和小图条底边齐（样式在 home-discover.css 的 .hc-acts）；简介不随栏宽变长，2560 下右栏多出来的高度留在简介和按钮之间。
     其余的牌是横牌下面的一手牌：整张露出来、点了翻开它，不再分两半扇在横牌两边当填充。台面高度 = 横牌 + 一手牌 */
  let wide={w:1200,h:532,mw:720,hand:.34};
- function measure(){const W=table.clientWidth||1200,ww=Math.round(W),inner=ww*.6-16,roomy=!book&&ww>=1440,
+ function measure(){const W=table.clientWidth||1200,ww=Math.round(W),inner=ww*.6-16,
    gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.max(320,Math.min(gh,Math.round(ww*.36))):gh,hand=Math.max(.3,Math.min(.5,.34*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
-  wide={w:ww,h:wh,mw,hand};table.classList.toggle('is-roomy',roomy);table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=(16+wh+HAND_TOP+Math.round(CARD.h*hand)+HAND_ROOM)+'px';}
+  wide={w:ww,h:wh,mw,hand};table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=(16+wh+HAND_TOP+Math.round(CARD.h*hand)+HAND_ROOM)+'px';}
  measure();
- /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。
+ /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高随窗口宽度缩放，1920 下 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。
     不按简介自己的高度算：行数定了简介的高度，再拿它算行数会卡在第一次量到的那个数（牌还没翻开时只有一行）。
     信息栏和里面每一项变高变矮（翻开、改窗口、作者和标签晚到）都重算 */
- /* 简介最多 7 行（大屏上信息栏很高，铺满会是一大段，2026-12-18）；宽栏（is-roomy）不限行数，按右栏剩下的高度放满；放不下的最后一行渐隐收尾（is-cut） */
- const px=v=>parseFloat(v)||0,SYN_MAX=()=>table.classList.contains('is-roomy')?Infinity:7;
+ /* 简介不论栏宽最多 7 行（2026-12-18 店主：2560 下铺满 17 行太爆炸，完整的到详情页看）；放不下的最后一行渐隐收尾（is-cut）。
+    按钮和下载状态靠 margin-top:auto 钉在底部，这段自动外边距是空着的高度，不算占掉的 */
+ const px=v=>parseFloat(v)||0,SYN_MAX=7,PINNED='.hc-acts,.hd-state';
  function fitText(text){const syn=text.querySelector('.hc-syn');if(!syn)return;const cs=getComputedStyle(text);let room=text.clientHeight-px(cs.paddingTop)-px(cs.paddingBottom)-px(getComputedStyle(syn).marginTop);
-  for(const c of text.children){if(c===syn)continue;const s=getComputedStyle(c);if(s.display!=='none')room-=c.offsetHeight+px(s.marginTop)+px(s.marginBottom);}
-  const n=String(Math.max(1,Math.min(SYN_MAX(),Math.floor((room+2)/28))));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);
+  for(const c of text.children){if(c===syn)continue;const s=getComputedStyle(c);if(s.display!=='none')room-=c.offsetHeight+(c.matches(PINNED)?0:px(s.marginTop))+px(s.marginBottom);}
+  const lh=px(getComputedStyle(syn).lineHeight),n=String(Math.max(1,Math.min(SYN_MAX,Math.floor((room+2)/lh))));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);
   syn.classList.toggle('is-cut',syn.scrollHeight>syn.clientHeight+2);}
  const lines=new ResizeObserver(list=>{const done=new Set();for(const e of list){const t=e.target.closest('.hc-text');if(t&&!done.has(t)){done.add(t);fitText(t);}}});
  const watch=(box,on)=>{const t=box.querySelector('.hc-text');if(!t)return;for(const n of [t,...t.children])on?lines.observe(n):lines.unobserve(n);};
  cleanups.push(()=>lines.disconnect());
 
- /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换）；再翻回已经填过的这张时，背景和大图回到它上次选的那张截图 */
- function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===key(w)){if(box._shots)pick(box,box._k||0);return;}
+ /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换）；再翻回已经填过的这张时，背景和大图回到它上次选的那张截图。
+    小说和漫画没有截图，首屏背景用这部的大图（Bangumi 的大封面，问到以前用列表里的封面），和游戏同一层、同样的半透明渐隐和交替淡入（2026-12-18 店主：三个分区一样） */
+ function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===key(w)){if(box._shots)pick(box,box._k||0);else if(box._art)backdrop(box._art);return;}
   box.dataset.for=key(w);watch(box,false);box.innerHTML=info(w);watch(box,true);
-  if(book){const img=box.querySelector('.hc-shot');fetchImage(w.big||w.cover).then(src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}});o.fill?.(w,box);return;}
+  if(book){const img=box.querySelector('.hc-shot');fetchImage(w.big||w.cover).then(src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}});o.fill?.(w,box);
+   (o.art?o.art(w):Promise.resolve(w.big||w.cover)).then(url=>{if(!url||!alive()||box.dataset.for!==key(w))return;box._art=url;if(card===cards[current])backdrop(url);});return;}
   o.paintStates();
   cleanFirst(w,fetchImage).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
    box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);});
@@ -114,7 +119,10 @@ export function mountHomeCards(stage,o){
   const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
+ /* 主角牌两边的翻页箭头和下面一排小圆点（2026-12-18 店主：照 Steam 商店的精选推荐）：前后翻一部、点哪个点翻哪部，翻牌还是 choose 那一套 */
  const onStage=e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
+  if(b.dataset.hcStep){e.stopPropagation();choose(((busy&&want>=0?want:current)+Number(b.dataset.hcStep)+cards.length)%cards.length);return;}
+  if(b.dataset.hcDot){e.stopPropagation();choose(cards.findIndex(c=>c.dataset.hc===b.dataset.hcDot));return;}
   if(b.dataset.hcShot){e.stopPropagation();pick(b.closest('.hc-info'),Number(b.dataset.hcShot));}
   else if(b.dataset.hcVndb){e.stopPropagation();api('charts_open',{url:'https://vndb.org/'+b.dataset.hcVndb}).catch(()=>{});}};
  stage.addEventListener('click',onStage);cleanups.push(()=>stage.removeEventListener('click',onStage));
@@ -170,6 +178,7 @@ export function mountHomeCards(stage,o){
  /* 翻牌途中点的牌记下来，翻完接着翻它（不丢点击）；途中改了窗口大小，翻完补排一次 */
  let current=-1,busy=false,want=-1,resized=false;
  async function choose(i){if(!alive()||leaving)return;if(busy){want=i;return;}if(i===current)return;busy=true;const prev=current;current=i;
+  table.querySelectorAll('.hc-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===i)));
   const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);
   if(calm())await swapCalm(prev,i,ps);
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});

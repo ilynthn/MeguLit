@@ -17,6 +17,7 @@
 import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {openSeedDialog} from './the-seed.js';
 import {recentGames} from './home-library.js';
+import {recommend,tasteOf} from './home-recommend.js';
 import {STAR_MARK} from './detail-head.js';
 import {mountHomeCards,cleanFirst,plot} from './home-cards.js';
 import {cardify} from './holo-card.js';
@@ -103,7 +104,7 @@ export function renderHomeDiscover(main,ctx){
   </div></div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-offline" hidden>${esc(t.offline)}</p>
-   <section class="hd-sec hd-feat" data-sec="feat" aria-label="${esc(t.feat)}" hidden><div class="hc-stage"></div></section>
+   <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-feat-in"><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2></div><div class="hc-stage"></div></div></section>
    <div class="hd-lower"><div class="hd-lower-in"><div class="hd-part" data-part="game"${part==='game'?'':' hidden'}>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
     `<button type="button" class="hd-sw" role="tab" data-tab="${k}" aria-selected="${k===tab}">${esc(l)}</button>`).join('')}</div></div>
@@ -207,8 +208,12 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!r?.offline;return [];}
   if(pools.hot.length){G('.hd-lists').hidden=false;paintList();}
   paintGenres();watchDownloads();
-  /* 首屏卡牌：推荐位的作品，不够七张时用热门里有封面和截图的补 */
-  return [...feat,...pools.hot.filter(w=>!feat.includes(w))].filter(w=>w.cover&&w.shots.length);
+  /* 首屏卡牌（精选推荐）：推荐位、热门、好评、新作里有封面和截图的，按本地游玩记录排（home-recommend.js）。
+     玩过的看时长和读过的字数，口味取它们的类型和题材；玩过的那部不再推荐，库里的排到最后 */
+  const played=model.games.filter(g=>g.readingSeconds>0||g.characters>0||g.lastPlayedAt);
+  const taste=tasteOf(played.map(g=>({tags:[...(g.work?.genres||[]),...(g.work?.themes||[])],weight:1+Math.log1p((g.readingSeconds||0)/3600)+Math.log1p((g.characters||0)/1e4)})));
+  const pool=[...new Set([...feat,...pools.hot,...pools.top,...pools.fresh])].filter(w=>w.cover&&w.shots.length);
+  return recommend(pool,{key:w=>w.vndb,tags:w=>[...(w.genres||[]),...(w.themes||[])],score:w=>w.rating,votes:w=>w.votes,owned:w=>!!w.gameId,taste,done:new Set(played.map(g=>g.vndbId).filter(Boolean))});
  }).catch(()=>{$('.hd-offline').hidden=false;return [];});
  const gameCards=works=>({works,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
 
@@ -233,6 +238,8 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   ?api('charts_view',{board:'ln',source:'bangumi'}).then(r=>(r?.items||[]).filter(x=>x.cover&&/^bgm:\d+$/.test(x.id)).map(x=>({kind:'novel',key:'bgm'+x.id.slice(4),sid:x.id.slice(4),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:x.votes,year:x.year})))
   :feed().then(r=>distinct(r?.manga||[]).filter(x=>/^bgm\d+$/.test(x.id)).map(x=>({kind:'manga',key:x.id,sid:x.id.slice(3),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:0,year:0})))).catch(()=>[]);
  const bsub=w=>locale==='zh'&&w.zh&&w.zh!==w.title?w.zh:'';
+ /* Bangumi 的标签换成类型的键（和书架分类、按类型浏览同一套：romance、fantasy…），精选推荐拿它和阅读记录比口味 */
+ const bookKeys=w=>BOOK_GENRES.filter(([,re])=>(w.tags||[]).some(x=>re.test(x))).map(([k])=>k);
  const tagsFor=(w,n)=>(w.tags||[]).filter(x=>!NOISE.test(x)&&![w.author,w.publisher].some(p=>p&&p.includes(x))&&![w.title,w.zh].some(p=>p&&fold(p).includes(fold(x)))).slice(0,n);
  const bscore=w=>w.score>0?`<span class="hd-score" title="${esc(t.bscore(w.score.toFixed(1),w.votes))}">${w.score.toFixed(1)}</span>`:'';
  const byline=w=>[w.author,w.year||''].filter(Boolean).join(' · ');
@@ -278,12 +285,17 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
     q('.hd-lists').hidden=false;paint();
     /* 哪些已经作为待读书在库里 */
     const owned=await api('novel_wish_find',{provider:'bangumi',ids:list.map(w=>w.sid)}).catch(()=>({}));for(const w of list)if(owned?.[w.sid])w.bookId=owned[w.sid];
-    /* 先问前十七部（发牌用，首屏一手牌按栏宽最多摆这么多），最多等 homeTiming.dealWait（两秒半）；其余的问完再排类型 */
-    const first=list.slice(0,17);await Promise.race([Promise.all(first.map(detail)),new Promise(r=>setTimeout(r,homeTiming.dealWait))]);
-    Promise.all(list.slice(0,30).map(detail)).then(()=>{if(alive()){genres();paint();}});
+    /* 精选推荐（home-recommend.js）：口味来自书架上这一类书的阅读记录（打开过、读到的进度，类型和题材），只读本地（peek 不拉起后台补全）。
+       前三十部的标签最多等 homeTiming.dealWait（两秒半），排好取前十七部发牌（首屏一手牌按栏宽最多摆这么多）；读过的不再推荐，库里的排到最后 */
+    const shelf=api('novel_shelf',{locale,peek:true}).then(r=>r?.books||[],()=>[]);
+    const pool=list.slice(0,30);await Promise.race([Promise.all(pool.map(detail)),new Promise(r=>setTimeout(r,homeTiming.dealWait))]);
+    Promise.all(pool.map(detail)).then(()=>{if(alive()){genres();paint();}});
+    const read=(await shelf).filter(b=>b.classification?.kind===(kind==='novel'?'novel':'comic')).map(b=>({b,weight:(b.lastOpenedAt?1:0)+3*(b.progress?.percent||0)})).filter(x=>x.weight>0);
+    const taste=tasteOf(read.map(({b,weight})=>({tags:[...(b.classification.genres||[]),...(b.classification.themes||[])],weight})));
+    const readIds=new Set(read.flatMap(({b})=>[b.id,...(b.editions||[]).map(e=>e.id)]));
     /* 发的就是这些条目本身：两秒半后才到的作者、简介也接得回牌上（Codex #2531 P2） */
-    return first;}),
-   cards:works=>({book:true,works,api,locale,esc,fetchImage,text,fill,paintStates:()=>{}}),
+    return recommend(pool,{key:w=>w.key,tags:bookKeys,score:w=>w.score,votes:w=>w.votes,owned:w=>!!w.bookId,taste,done:new Set(pool.filter(w=>w.bookId&&readIds.has(w.bookId)).map(w=>w.key))}).slice(0,17);}),
+   cards:works=>({book:true,works,api,locale,esc,fetchImage,text,fill,art:w=>detail(w).then(()=>w.big||w.cover),paintStates:()=>{}}),
    tab:k=>{btab=k;paint();},genre:pick,spot:k=>{const w=bookById.get(k);if(w)spot(w);}};
  }
  const partsOf={novel:bookPart('novel'),manga:bookPart('manga')};
@@ -307,7 +319,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   ro.observe(inner);cleanups.push(()=>ro.disconnect());
   outer.addEventListener('transitionend',e=>{if(e.target===outer&&e.propertyName==='height'&&!hold)clear();});
   return {hold(){hold=true;h=outer.getBoundingClientRect().height;outer.style.height=h+'px';},release(){hold=false;go(inner.offsetHeight);}};}
- const glides=[glider($('.hd-feat'),$('.hc-stage')),glider($('.hd-lower'),$('.hd-lower-in'))];
+ const glides=[glider($('.hd-feat'),$('.hd-feat-in')),glider($('.hd-lower'),$('.hd-lower-in'))];
  async function showPart(next,first=false){
   if(!first)glides.forEach(g=>g.hold());
   part=next;try{localStorage.setItem(PART_KEY,next);}catch{}

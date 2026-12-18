@@ -57,6 +57,8 @@ async function invoke(request, ctx) {
   switch (String(request.action || '')) {
     case 'novel_shelf': {
       const shelf = library.shelf(db, root, request.locale);
+      /* peek：首页「精选推荐」只读阅读记录（进度、打开时间、类型），不拉起补全、分类和下载这些后台活 */
+      if (request.peek === true) return { books: shelf.books };
       // Metadata for private libraries comes from their own catalog. Local imports retain normal enrichment.
       const versions = book => (book.editions || [book]).filter(edition => edition.source !== 'hosted').map(edition => edition.id);
       online.resume(root, runtime, shelf.books.filter(book => book.source !== 'hosted').map(book => book.id));
