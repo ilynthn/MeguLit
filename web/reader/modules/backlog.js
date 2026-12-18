@@ -54,13 +54,13 @@
   entries.push({src:text,tr:'',at:Date.now(),...(speaker&&{name:speaker}),...(script&&{scriptReading:true})});
   if(entries.length>cfg.max)entries.splice(0,entries.length-cfg.max);persist();refreshLog();scheduleAsk();
  }
- function translated(src,text,keep){
+ function translated(src,text,keep,origin){
   const raw=norm(src),recent=entries.slice(-200);
   const key=recent.some(e=>(e.scriptReading||e.name)&&norm(e.src)===raw)?raw:norm(split(src).text);
   let changed=false;
   for(let i=recent.length-1;i>=0;i--){
    const e=recent[i];if(keep&&e.tr||norm(dialogueOf(e).text)!==key)continue;
-   e.tr=String(text||'');changed=true;if(!keep)break;
+   e.tr=String(text||'');/* where this translation came from, for the card opened on this row (selection.js 本句译文来源) */if(origin?.source)e.origin={source:String(origin.source),provider:String(origin.provider||''),cached:origin.cached===true};else delete e.origin;changed=true;if(!keep)break;
   }
   if(changed){persist();refreshLog();}
  }
@@ -69,9 +69,9 @@
  const lateSpeaker=b.onLateSpeaker;b.onLateSpeaker=name=>{lateSpeaker?.(name);const e=entries.at(-1);if(!e||e.scriptReading||dialogueOf(e).name||typeof b.hookSourceText!=='string'||norm(split(b.hookSourceText).text)!==norm(dialogueOf(e).text))return;e.name=String(name).slice(0,24);persist();refreshLog();};
  if(b.sourceText)record(b.sourceText);
  // Page translation (ISLAND) delivers per sentence instead of through b.current.
- b.backlogTranslated=translated;const deliver=b.deliver;b.deliver=(id,text,error,message)=>{const src=b.current;deliver?.(id,text,error,message);if(!error&&id===b.serial&&src&&typeof text==='string'&&text.trim())translated(src,text);};
+ b.backlogTranslated=translated;const deliver=b.deliver;/* 2026-12-19 (owner: 「本句译文来源 · 未知」 for every line): pass the reply's context on; dropping it lost the source and provider of every translation */b.deliver=(id,text,error,message,context)=>{const src=b.current;deliver?.(id,text,error,message,context);if(!error&&id===b.serial&&src&&typeof text==='string'&&text.trim())translated(src,text,false,context);};
  /* #1129: a line the log holds without a translation (narration the reader never asked for, a line skipped past, an answer that came late) is filled: every late or fallback answer lands in the log, and the missing ones are asked by their text (the reader's translateGuard) */
- const backfill=b.deliverBackfill;b.deliverBackfill=(source,text,kind,context)=>{backfill?.(source,text,kind,context);if(typeof text==='string'&&text.trim()&&source&&b.acceptTranslationTarget?.(context)!==false)translated(source,text,kind!=='better');};
+ const backfill=b.deliverBackfill;b.deliverBackfill=(source,text,kind,context)=>{backfill?.(source,text,kind,context);if(typeof text==='string'&&text.trim()&&source&&b.acceptTranslationTarget?.(context)!==false)translated(source,text,kind!=='better',{...context,source:context?.source||(['better','late','guard'].includes(kind)?'':kind)});};
  var asked=new Set(),askTimer=0;function askMissing(){askTimer=0;if(!cfg.showTr||b.isEnabled?.()===false||b.isTranslationVisible?.()===false)return;let n=0;for(let i=entries.length-2;i>=Math.max(0,entries.length-40)&&n<6;i--){const e=entries[i];if(e.tr)continue;const row=dialogueOf(e),t=row.text.trim(),k=norm(t);if(!t||t.length>4000||asked.has(k))continue;asked.add(k);if(asked.size>400)asked.delete(asked.values().next().value);n++;send({type:'translateGuard',text:t,speaker:row.name,detached:true});}/* a full batch: the next six are asked a moment later, until none is missing (Codex #1176) */if(n>=6)scheduleAsk(4000);}
  function scheduleAsk(ms){clearTimeout(askTimer);askTimer=setTimeout(askMissing,ms||3000);}b.backlogAskMissing=askMissing;
  b.backlogEntries=()=>entries.slice();
@@ -214,7 +214,7 @@
  function highlight(node,text){node.textContent='';if(!query){if(node.classList.contains('megulit-log-src'))node.append(...[...text].map((c,i)=>{const span=document.createElement('span');span.className='char-token';span.dataset.index=String(i);span.textContent=c;return span;}));else node.textContent=text;return;}const lower=text.toLowerCase(),q=query.toLowerCase();let i=0,j;while((j=lower.indexOf(q,i))>=0){node.append(text.slice(i,j));const m=document.createElement('mark');m.className='megulit-log-hit';m.textContent=text.slice(j,j+q.length);node.append(m);i=j+q.length;}node.append(text.slice(i));}
  function item(entry,latest,sample){const s=dialogueOf(entry);const it=document.createElement('div');it.className='megulit-log-item';if(latest)it.dataset.latest='';
   const name=document.createElement('div');name.className='megulit-log-name';if(s.name){const n=document.createElement('b');n.textContent=s.name;n.title=s.name;name.append(n);}else{const n=document.createElement('i');n.textContent=t('narration');name.append(n);}
-  const body=document.createElement('div');body.className='megulit-log-body';const src=document.createElement('div');src.className='megulit-log-src';src.lang='ja';src.__logText=s.text;highlight(src,s.text);const tr=document.createElement('div');tr.className='megulit-log-tr';
+  const body=document.createElement('div');body.className='megulit-log-body';const src=document.createElement('div');src.className='megulit-log-src';src.lang='ja';src.__logText=s.text;highlight(src,s.text);if(entry.tr&&entry.origin?.source)Object.assign(src.dataset,{translationOrigin:entry.origin.source,translationProvider:entry.origin.provider||'',translationCached:entry.origin.cached?'1':''});const tr=document.createElement('div');tr.className='megulit-log-tr';
   if(entry.tr)highlight(tr,entry.tr);else if(entry.trElsewhere)tr.hidden=true;else{tr.dataset.missing='';tr.textContent=latest&&!sample&&b.isEnabled?.()?t('pending'):t('none');}body.append(src,tr);
   const time=document.createElement('div');time.className='megulit-log-time';time.textContent=clock(entry.at||Date.now());
   const actions=document.createElement('div');actions.className='megulit-log-actions';const btn=(icon,title,text)=>{const x=document.createElement('button');x.type='button';x.title=title;x.innerHTML=svg(ICON[icon]);x.onclick=()=>{try{navigator.clipboard.writeText(text);x.dataset.done='';x.title=t('copied');setTimeout(()=>{delete x.dataset.done;x.title=title;},1200);}catch{}};return x;};

@@ -272,10 +272,10 @@
   let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')));
   if(weblioBox){weblioBox.hidden=true;actions.append(button('Weblio',askWeblio));}
   body.append(status);
-  const anchorNode=at?.startContainer;const pair=(anchorNode?.parentElement||anchorNode)?.closest?.(".megulit-island-pair");
-  const origin=el('small','megulit-muted megulit-translation-origin');
-  b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
-   const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型'};
+  const anchorNode=at?.startContainer,anchorEl=anchorNode?.nodeType===1?anchorNode:anchorNode?.parentElement;/* a range from setStartBefore(char) starts on the line element itself, not inside it */const pair=anchorEl?.closest?.(".megulit-island-pair");
+  const origin=el('small','megulit-muted megulit-translation-origin');/* a card opened on a 对话记录 row: that row's own translation and where it came from (backlog.js keeps it with the row) */const logLine=anchorEl?.closest?.('.megulit-log-src');
+  b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:logLine?{source:logLine.dataset.translationOrigin,cached:logLine.dataset.translationCached==='1',provider:logLine.dataset.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
+   const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型',filled:'补译'};
    origin.textContent='本句译文来源 · '+(hit?.cached?'缓存 · ':'')+(names[hit?.source]||'未知')+(hit?.provider?' · '+hit.provider:'');};
   b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);if(weblioBox)translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
   // The native grip and the visible header share the same box throughout the entrance.
