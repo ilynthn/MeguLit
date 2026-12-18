@@ -39,9 +39,12 @@ static class TextDetectReplay {
   }
   return image;
  }
+ // CoverFind with the line it reads (its source since 2026-12-18; the count of its characters only, before)
+ static object Find(MethodInfo find,GameTextMask mask,Bitmap frame,int chars,string source){
+  return find.Invoke(mask,find.GetParameters().Length==3?new object[]{frame,chars,source}:new object[]{frame,chars});}
  static object Find(Bitmap frame){
   var mask=new GameTextMask(o=>{});var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);
-  try{return Read(find.Invoke(mask,new object[]{frame,26}));}
+  try{return Read(Find(find,mask,frame,26,"去っていく馬車を見送りながら、懐のロザリオを握り締める。"));}
   catch(TargetInvocationException error){return new Dictionary<string,object>{{"message",error.InnerException.Message}};}
  }
  static int Fallback(string dir){
@@ -85,9 +88,9 @@ static class TextDetectReplay {
   var mask=new GameTextMask(o=>{});var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);bool ok;object first,same,again;
   using(var frame=Scene()){
    mask.Cover(true,80,500,1120,200,false,true);
-   first=find.Invoke(mask,new object[]{frame,26});same=find.Invoke(mask,new object[]{frame,26});
+   first=Find(find,mask,frame,26,"a");same=Find(find,mask,frame,26,"a");
    mask.Cover(false,0,0,0,0,false,false);mask.Cover(true,80,500,1120,200,false,true);
-   again=find.Invoke(mask,new object[]{frame,26});
+   again=Find(find,mask,frame,26,"a");
   }
   Func<object,bool> located=o=>o!=null&&Read(o)["located"]!=null;
   ok=located(first)&&same==null&&located(again);
@@ -142,8 +145,87 @@ static class TextDetectReplay {
   report["ok"]=ok;Console.WriteLine("VERTICAL "+Json.Serialize(report));
   return ok?0:1;
  }
+ // A page of text (NVL) as cover mode reads it, line by line: the bridge's locate (GameTextMask.CoverFind) on each picture, with the
+ // line the reader shows. Where the reader's line goes is the first row (the first column, vertical) of the last box the bridge
+ // sent: the reader keeps what it has when nothing is sent.
+ static Dictionary<string,object> Page(List<Bitmap> frames,List<string> sources,List<Rectangle> truth,bool vertical){
+  var mask=new GameTextMask(o=>{});var find=typeof(GameTextMask).GetMethod("CoverFind",Flags);
+  mask.Cover(true,51,504,1178,194,false,true);
+  var seen=new List<object>();bool ok=true;List<Rectangle> rows=null;bool page=false;
+  for(int i=0;i<frames.Count;i++){
+   mask.SetSource(sources[i]);int chars=0;foreach(char c in sources[i])if(!char.IsWhiteSpace(c))chars++;
+   var o=Find(find,mask,frames[i],chars,sources[i]);
+   if(o!=null){var m=Read(o);var at=m.ContainsKey("located")?m["located"] as Dictionary<string,object>:null;
+    if(at!=null){rows=new List<Rectangle>();foreach(Dictionary<string,object> r in (System.Collections.ArrayList)at["lines"])rows.Add(new Rectangle(Convert.ToInt32(r["x"]),Convert.ToInt32(r["y"]),Convert.ToInt32(r["width"]),Convert.ToInt32(r["height"])));
+     page=at.ContainsKey("page")&&(bool)at["page"];}}
+   Rectangle first=Rectangle.Empty;
+   if(rows!=null&&rows.Count>0){first=rows[0];foreach(var r in rows)if(vertical?r.Right>first.Right:r.Top<first.Top)first=r;}
+   double fit=Overlap(first,truth[i]);if(fit<.7)ok=false;
+   seen.Add(new{line=i+1,truth=new[]{truth[i].Left,truth[i].Top,truth[i].Right,truth[i].Bottom},reader=first.IsEmpty?null:new[]{first.Left,first.Top,first.Right,first.Bottom},iou=Math.Round(fit,2),page});
+  }
+  return new Dictionary<string,object>{{"ok",ok},{"lines",seen}};
+ }
+ // a page of text drawn line by line over a scene, on the game's translucent panel: three lines (the third after a blank row, over
+ // two rows), the wait mark after the newest, then the next page's first line at the top; lace on the scene at the lower right
+ // that a detector takes for a line of text. Vertical: the same in columns from the right, the lace a row at the top left.
+ static int Nvl(){
+  var report=new Dictionary<string,object>();bool ok=true;
+  foreach(var vertical in new[]{false,true}){
+   var texts=new[]{new[]{"去っていく馬車を見送りながら、"},new[]{"懐のロザリオを握り締める。"},new[]{"そろそろ朝日が昇る時間だろうか。窓の外では","小鳥が鳴き始めている。"},new[]{"遠くで鐘の音が響いた。"}};
+   /* each sentence's rows (columns): where they start; the third sentence after a blank one */
+   int[][] at=vertical?new[]{new[]{1150},new[]{1090},new[]{970,910},new[]{1150}}:new[]{new[]{90},new[]{140},new[]{240,290},new[]{90}};
+   var frames=new List<Bitmap>();var sources=new List<string>();var truth=new List<Rectangle>();var given=new Dictionary<Bitmap,List<Rectangle>>();
+   for(int n=0;n<texts.Length;n++){
+    var image=new Bitmap(1280,720,PixelFormat.Format32bppArgb);var lines=new List<Rectangle>();
+    using(var g=Graphics.FromImage(image)){
+     using(var sky=new LinearGradientBrush(new Rectangle(0,0,1280,720),Color.FromArgb(150,180,215),Color.FromArgb(70,90,60),90f))g.FillRectangle(sky,0,0,1280,720);
+     using(var panel=new SolidBrush(Color.FromArgb(170,14,16,30)))g.FillRectangle(panel,40,40,1200,640);
+     g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+     using(var font=new Font("Yu Gothic UI",30f,GraphicsUnit.Pixel))using(var down=new StringFormat(StringFormatFlags.DirectionVertical)){
+      /* the lace: the same on every picture */
+      Rectangle lace=vertical?new Rectangle(60,50,420,44):new Rectangle(760,600,400,44);
+      g.DrawString("SAVE  LOAD  CONFIG  LOG",new Font("Segoe UI",26f,FontStyle.Bold,GraphicsUnit.Pixel),Brushes.White,lace.X,lace.Y);
+      lines.Add(Rectangle.Inflate(Ink(image,lace),3,3));
+      /* this page's sentences so far: the first page holds sentences 1-3, the next page starts with the fourth */
+      int from=n<3?0:3;
+      for(int s=from;s<=n;s++)for(int k=0;k<texts[s].Length;k++){
+       string text=texts[s][k]+(s==n&&k==texts[s].Length-1?" ▶":"");
+       Rectangle area=vertical?new Rectangle(at[s][k],70,60,620):new Rectangle(70,at[s][k],1140,46);
+       if(vertical)g.DrawString(text,font,Brushes.White,at[s][k],80,down);else g.DrawString(text,font,Brushes.White,80,at[s][k]);
+       var ink=Rectangle.Inflate(Ink(image,area),3,3);lines.Add(ink);if(s==n&&k==0)truth.Add(ink);}
+     }
+    }
+    frames.Add(image);given[image]=lines;sources.Add(String.Join("",texts[n]));
+   }
+   GameTextMask.Locator=delegate(Bitmap b){return given.ContainsKey(b)?new List<Rectangle>(given[b]):new List<Rectangle>();};
+   var result=Page(frames,sources,truth,vertical);report[vertical?"vertical":"horizontal"]=result;if(!(bool)result["ok"])ok=false;
+   foreach(var f in frames)f.Dispose();
+  }
+  report["ok"]=ok;Console.WriteLine("NVL "+Json.Serialize(report));
+  return ok?0:1;
+ }
+ // nvl.json in <dir> (pictures of NVL games, kept off GitHub): sequences of {file, source, first:[l,t,r,b] the game's first row of
+ // that line}, each read from the start with the model
+ static int NvlSamples(string model,string dir){
+  TextDetect.Open(model,false);if(!TextDetect.Available){Console.WriteLine("NVLSAMPLES "+Json.Serialize(new{device=TextDetect.Device}));return 0;}
+  GameTextMask.Locator=TextDetect.Lines;
+  var list=Json.Deserialize<List<Dictionary<string,object>>>(File.ReadAllText(Path.Combine(dir,"nvl.json")));var results=new List<object>();
+  foreach(var sequence in list){
+   var frames=new List<Bitmap>();var sources=new List<string>();var truth=new List<Rectangle>();
+   foreach(Dictionary<string,object> f in (System.Collections.ArrayList)sequence["frames"]){
+    using(var image=new Bitmap(Path.Combine(dir,(string)f["file"])))frames.Add(image.Clone(new Rectangle(0,0,image.Width,image.Height),PixelFormat.Format32bppArgb));
+    sources.Add((string)f["source"]);var r=(System.Collections.ArrayList)f["first"];
+    truth.Add(Rectangle.FromLTRB(Convert.ToInt32(r[0]),Convert.ToInt32(r[1]),Convert.ToInt32(r[2]),Convert.ToInt32(r[3])));}
+   var result=Page(frames,sources,truth,sequence.ContainsKey("vertical")&&(bool)sequence["vertical"]);result["name"]=sequence["name"];results.Add(result);
+   foreach(var f in frames)f.Dispose();
+  }
+  Console.WriteLine("NVLSAMPLES "+Json.Serialize(new{device=TextDetect.Device,results}));
+  return 0;
+ }
  static int Main(string[] args){
   TextDetect.LogPath=null; // no log file next to a test build
+  if(args.Length==1&&args[0]=="--nvl")return Nvl();
+  if(args.Length==3&&args[0]=="--nvl-samples")return NvlSamples(args[1],args[2]);
   if(args.Length==2&&args[0]=="--fallback")return Fallback(args[1]);
   if(args.Length==3&&args[0]=="--samples")return Samples(args[1],args[2]);
   if(args.Length==1&&args[0]=="--relocate")return Relocate();

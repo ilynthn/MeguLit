@@ -12,7 +12,11 @@
       same scene (#2573 review);
     - vertical text (#2573 review: its columns were dropped and the box was found on a row of buttons, or not at all): the columns
       read from the right, readings beside them left out, and the box round them; with the model (MEGULIT_TEXT_DETECT_MODEL or
-      native/text-detect/), also from what it detects on the picture.
+      native/text-detect/), also from what it detects on the picture;
+    - a page of text (NVL, 2026-12-18: a page's second line lay on its first, a new page was not seen, and lace on the scene was
+      taken for the line): line by line, the reader's line lies on the rows the game drew for that line, the next page's first
+      line back at the top of the page, across and in columns; with MEGULIT_TEXT_DETECT_SAMPLES and nvl.json there, the same on
+      pictures of NVL games read with the model.
    The bridge sources are compiled with a small driver (helpers/TextDetectReplay.cs). Windows only. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
@@ -74,6 +78,20 @@ test('cover mode: a game with vertical text has its box found from its columns, 
  assert.equal(run.status,0,run.stdout+run.stderr);
 });
 
+test('cover mode on a page of text (NVL): every line lies on the rows the game drew for it, and a new page\'s first line at its top',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe}=build(t);
+ const run=spawnSync(exe,['--nvl'],{encoding:'utf8',windowsHide:true,timeout:120000});
+ const [report]=line(run.stdout,'NVL');
+ assert.ok(report,run.stdout+run.stderr);
+ for(const way of ['horizontal','vertical']){
+  const r=report[way];
+  for(const l of r.lines)t.diagnostic(`${way} line ${l.line}: reader ${JSON.stringify(l.reader)} game ${JSON.stringify(l.truth)} IoU ${l.iou}${l.page?' page':''}`);
+  r.lines.forEach(l=>assert.ok(l.iou>=.7,`${way} line ${l.line}: the reader's line lies on ${JSON.stringify(l.reader)}, the game drew it at ${JSON.stringify(l.truth)}`));
+  assert.ok(r.lines.slice(1).every(l=>l.page),way+': read as a page from its second line');
+ }
+ assert.equal(run.status,0,run.stdout+run.stderr);
+});
+
 const samples=process.env.MEGULIT_TEXT_DETECT_SAMPLES;
 const iou=(a,b)=>{const w=Math.min(a[2],b[2])-Math.max(a[0],b[0]),h=Math.min(a[3],b[3])-Math.max(a[1],b[1]);if(w<=0||h<=0)return 0;
  const i=w*h,area=r=>(r[2]-r[0])*(r[3]-r[1]);return i/(area(a)+area(b)-i);};
@@ -98,5 +116,17 @@ test('cover mode: on annotated game pictures the box and every line are found (I
    lines.forEach((v,i)=>assert.ok(v>=.7,`${where} ${result.file}: line ${JSON.stringify(want.lines[i])}: IoU ${v.toFixed(2)} (found ${JSON.stringify(result.lines)})`));
   }
   all.sort((a,b)=>a-b);t.diagnostic(`${where} (${report.device}) median of all runs ${all[all.length>>1].toFixed(1)} ms`);
+ }
+});
+
+test('cover mode on pictures of NVL games: every line lies on the rows the game drew for it, page after page',
+ {skip:process.platform!=='win32'?'Windows only':!samples?'MEGULIT_TEXT_DETECT_SAMPLES not set (the pictures are kept off GitHub)':!fs.existsSync(path.join(samples,'nvl.json'))?'no nvl.json in the samples':!fs.existsSync(model)&&'no model at '+model,timeout:300000},t=>{
+ const {exe}=build(t);
+ const run=spawnSync(exe,['--nvl-samples',model,samples],{encoding:'utf8',windowsHide:true,timeout:240000,maxBuffer:16*1024*1024});
+ const [report]=line(run.stdout,'NVLSAMPLES');
+ assert.ok(report?.results,run.stdout+run.stderr);
+ for(const r of report.results){
+  for(const l of r.lines)t.diagnostic(`${r.name} line ${l.line}: reader ${JSON.stringify(l.reader)} game ${JSON.stringify(l.truth)} IoU ${l.iou}${l.page?' page':''}`);
+  r.lines.forEach(l=>assert.ok(l.iou>=.7,`${r.name} line ${l.line}: the reader's line lies on ${JSON.stringify(l.reader)}, the game drew it at ${JSON.stringify(l.truth)}`));
  }
 });

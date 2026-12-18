@@ -20,10 +20,11 @@
    the frame stays MeguLit's.
    Where: placement.coverFrameArea, else placement.dialogueArea (the text body, with some room): the positioning the reader already
    has, in game reference pixels, so the frame follows the game window. A game with neither (not adapted) has its box found by the
-   bridge (GameTextMask locate, TextDetect: a text detection model on Windows ML, else Windows OCR) on the first line and again on
-   another scene; the frame waits for that first answer instead of jumping, and with nothing found it takes the reader's text box
-   (Alt+T 文本框). On a box found there the reader's line lies on the game's own text in it (follow). Vertical text is found by
-   its columns. A page of
+   bridge (GameTextMask locate, TextDetect: a text detection model on Windows ML, else Windows OCR) on every line, a box kept while
+   the line lies in it; the frame waits for that first answer instead of jumping, and with nothing found it takes the reader's text
+   box (Alt+T 文本框). On a box found there the reader's line lies on the game's own text in it (follow). On a page the game adds
+   its lines to (NVL), each line lies on the rows the game drew for it, the next page's first line back at its top, and a line
+   waits for the bridge before it shows. Vertical text is found by its columns. A page of
    full-screen text (the frame over most of the game) is covered line by line: the frame is cut to the reader's lines, which lie on
    the game's, so the picture around them stays; a line the typewriter is still revealing is already laid out whole, so it is
    covered whole from the start. Vertical text follows the reader's vertical layout (columns instead of rows). The live picture
@@ -63,6 +64,7 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame[data-look=panel]>b{filter:blur(var(--cf-blur)) saturate(1.35)}
 .megulit-cover-frame[data-look=panel]>i{border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b));
  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.18)}
+body.megulit-cover-wait #reader-host .megulit-hook-reader :is(.sentence-text:not(.megulit-old-line),.megulit-cn-output){visibility:hidden!important}
 body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text,body[data-cover-plain~=jp] #reader-host .megulit-hook-reader .sentence-text .char-token:not([data-inline-edge]){-webkit-text-stroke-width:0!important}
 body[data-cover-plain~=cn] #reader-host .megulit-hook-reader .megulit-cn-output{-webkit-text-stroke-width:0!important}
 body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-base[data-megulit-reading]::before{-webkit-text-stroke-width:0!important}
@@ -107,7 +109,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const left=Math.max(client.left,r.left),top=Math.max(client.top,r.top),right=Math.min(client.left+client.width,r.right);
   if(right-left<40||bottom-top<16)return null;
   const radius=prof('coverFrameRadius');
-  return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,
+  return {left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bottom-top),source,page:source==='found'&&found.page===true,
    radius:radius==null?null:radius*(r.scale||1),share:(right-left)*(bottom-top)/Math.max(1,client.width*client.height)};
  }
  /* Shown while there is a line of the reader's in the dialogue (the hook reader is visible and holds text); a short gap between two
@@ -123,7 +125,14 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  }
  let found,rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
  const dpr=()=>Number(devicePixelRatio)||1;
- const page=()=>!!rect&&rect.share>PAGE_SHARE;
+ /* a page: a frame over most of the game, or a page of text the bridge found (NVL, the game adds its lines to it) */
+ const page=()=>!!rect&&(rect.share>PAGE_SHARE||rect.page===true);
+ /* 2026-12-18 NVL: on a found page the bridge finds each line's own rows on the game's picture (GameTextMask.CoverFind) and answers
+    every line with the line it read (source). Until it has answered the line the reader shows, the line is not drawn over the line
+    before it (where the reader would otherwise lie for that moment): it waits, hidden, and comes in on its own rows. An answer for
+    the line before (still on its way when this one came) is not this line's. */
+ let line='',before=null,waiting=false;
+ function watch(){const now=b.sourceText||'';if(now!==line){before=line;line=now;waiting=true;}}
  /* 模糊背景 fades into the game on every side that is not the game's own edge: the top and the sides outward, so the box itself
     stays fully covered; the bottom inward, because what lies under a dialogue box is mostly the game's own buttons. */
  function fades(){
@@ -205,6 +214,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     picture around the game's text still matches it */
  b.coverPlate=m=>{
   if(!m||m.clear){plate=null;stale=false;tick();return;}
+  watch();if(typeof m.source==='string'&&(m.source===line||m.source!==before))waiting=false;
+  if(found!==undefined&&!('located' in m)&&!('plate' in m)&&!('message' in m)){tick();return;}
   /* where the bridge found the box (client device px of a picture cw x ch); its first answer, found or not, lets the frame show */
   if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?{...f,cw:m.cw,ch:m.ch}:null;if('located' in m){tick();return;}}
   if(m.plate===false)plate=null;
@@ -243,10 +254,13 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
+  watch();
+  const next=want||!frame.hidden&&now-lastWanted<HIDE_MS?area():null,hold=!!next&&next.page&&waiting;
+  document.body.classList.toggle('megulit-cover-wait',hold);
   if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false,false);plain(false);if(prefs().coverFrame!==true)follow(null);cardState();return;}
-  const next=area();if(!next){hide();ask(false,false);plain(false);follow(null);cardState();return;}
+  if(!next){hide();ask(false,false);plain(false);follow(null);cardState();return;}
   const locate=next.source==='found'||next.source==='box';
-  if(locate&&found===undefined){rect=next;ask(false,true);hide();plain(false);cardState();return;}
+  if(locate&&found===undefined||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
   rect=next;const want2=chosen();ask(want2==='blend',locate);
   look=want2==='blend'&&(!plate||stale)?'blur':want2;if(look==='panel'&&!page())rect=capsule(rect);
   data('look',look);data('wanted',want2);

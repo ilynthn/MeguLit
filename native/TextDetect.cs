@@ -140,29 +140,72 @@ public static class TextDetect{
     static byte[] Turn(byte[] px,int W,int H){var t=new byte[px.Length];
         for(int y=0;y<H;y++)for(int x=0;x<W;x++)System.Buffer.BlockCopy(px,(y*W+x)*4,t,(x*H+y)*4,4);return t;}
 
-    public sealed class Found{public Rectangle Box;public List<Rectangle> Lines;public bool Page,Vertical;}
+    // Fresh: the lines of the block that were not on the picture of the line before (all of them without one). Continues: the line
+    // before is still shown, before the fresh lines (above them; to their right, vertical): the game adds its lines to a page (NVL).
+    // Size: the height of its lines (the width of its columns).
+    public sealed class Found{public Rectangle Box;public List<Rectangle> Lines,Fresh;public bool Page,Vertical,Continues;public int Size;}
     // The dialogue on a whole game picture: the lines that read as one block of the game's text (rows of one size aligned at their
-    // start, the bottom of the picture first; the length of the line on screen, when known, picks between blocks; readings beside a
-    // line left out), and the box they sit in: from the text outward as far as the box's own colour goes, or to the picture's edge.
-    // A block over 40% of the picture across its lines is a page of text (NVL): the box is the block with a margin.
+    // start, the bottom of the picture first, a block that starts past the middle of the picture last; the length of the line on
+    // screen, when known, picks between blocks; readings beside a line left out), and the box they sit in: from the text outward as
+    // far as the box's own colour goes, or to the picture's edge. A block over 40% of the picture across its lines is a page of text
+    // (NVL): the box is the block with a margin.
     // Vertical text (columns, read from the right) is found the same way on the picture turned (x and y swapped): its columns are
     // rows there, aligned at their top, and its readings lie to their right, below them there. The rows and the columns compete for
     // the dialogue by the same score.
-    public static Found Locate(Bitmap frame,List<Rectangle> all,int chars){
+    // kept (2026-12-18, NVL in cover mode): the lines that stand as they stood on the picture of the line before (Kept); null when
+    // there is none. The new line is where the game drew something new: a block with a fresh line wins over one without (a scene's
+    // own lettering, a page's earlier lines that wrap off on their own). before: where the line before was found; with it still
+    // shown before the fresh lines, the game is adding to a page.
+    public static Found Locate(Bitmap frame,List<Rectangle> all,int chars){return Locate(frame,all,chars,null,null);}
+    public static Found Locate(Bitmap frame,List<Rectangle> all,int chars,List<Rectangle> kept,List<Rectangle> before){
         int W=frame.Width,H=frame.Height;double glyph=Math.Max(8,H*.014);var rows=new List<Rectangle>();var columns=new List<Rectangle>();
-        foreach(var r in all){if(r.Height>=glyph&&r.Width>=r.Height*1.5)rows.Add(r);else if(r.Width>=glyph&&r.Height>=r.Width*1.5)columns.Add(Turn(r));}
-        double across,down;var row=Block(rows,H,chars,false,out across);var column=Block(columns,W,chars,true,out down);
+        var same=new HashSet<Rectangle>();bool fresh=false;
+        foreach(var r in all){bool k=kept!=null&&kept.Contains(r);
+            if(r.Height>=glyph&&r.Width>=r.Height*1.5){rows.Add(r);if(k)same.Add(r);else fresh=true;}
+            else if(r.Width>=glyph&&r.Height>=r.Width*1.5){columns.Add(Turn(r));if(k)same.Add(Turn(r));else fresh=true;}}
+        if(kept==null)fresh=false;
+        double across,down;var row=Block(rows,W,H,chars,false,fresh?same:null,out across);var column=Block(columns,H,W,chars,true,fresh?same:null,out down);
         if(row==null&&column==null)return null;
-        byte[] px=Bytes(frame);
-        if(column==null||row!=null&&across>=down)return Frame(px,W,H,row);
-        var found=Frame(Turn(px,W,H),H,W,column);
-        found.Box=Turn(found.Box);found.Lines=found.Lines.ConvertAll(Turn);found.Vertical=true;
-        found.Lines.Sort(delegate(Rectangle a,Rectangle b){return b.Right.CompareTo(a.Right);});
+        byte[] px=Bytes(frame);bool turned=!(column==null||row!=null&&across>=down);
+        var found=turned?Frame(Turn(px,W,H),H,W,column):Frame(px,W,H,row);
+        found.Size=Median(found.Lines);
+        found.Fresh=kept==null?new List<Rectangle>(found.Lines):found.Lines.FindAll(r=>!same.Contains(r));
+        if(before!=null&&found.Fresh.Count>0){
+            var news=Union(found.Fresh);
+            foreach(var b in before){var t=turned?Turn(b):b;
+                /* the line before, as it stood (one of the kept lines in its place), wholly before the new lines and over the same
+                   stretch of the page (not in line with them at the start: Fate/stay night draws 「―――― as rules the detector leaves out) */
+                bool shown=false;foreach(var s in same)if(Math.Abs(s.Top-t.Top)<=Math.Max(2,found.Size/4)&&Math.Abs(s.Left-t.Left)<=Math.Max(2,found.Size/4)){shown=true;break;}
+                /* turned, the columns read from the right lie from the bottom up */
+                if(shown&&(turned?t.Top>=news.Bottom-2:t.Bottom<=news.Top+2)&&Math.Min(t.Right,news.Right)>Math.Max(t.Left,news.Left)){found.Continues=true;break;}}
+        }
+        if(!turned)return found;
+        found.Box=Turn(found.Box);found.Lines=found.Lines.ConvertAll(Turn);found.Fresh=found.Fresh.ConvertAll(Turn);found.Vertical=true;
+        Comparison<Rectangle> right=delegate(Rectangle a,Rectangle b){return b.Right.CompareTo(a.Right);};found.Lines.Sort(right);found.Fresh.Sort(right);
         return found;
     }
+    // The lines of `now` that stand as they stood on `then` (both W x H, 32bpp): a line of `earlier` in the same place (top, bottom and
+    // start within a fifth of a line) with the same pixels along what both show, the end of the line left out (the wait mark after
+    // the last character goes when the next line comes; a line still typing out is shorter). Both turned for a column.
+    public static List<Rectangle> Kept(byte[] now,byte[] then,int W,int H,List<Rectangle> lines,List<Rectangle> earlier){
+        var kept=new List<Rectangle>();if(then==null||earlier==null||now.Length!=then.Length)return kept;
+        foreach(var r in lines){bool across=r.Width>=r.Height;int size=across?r.Height:r.Width,tol=Math.Max(2,size/5);
+            foreach(var p in earlier){
+                if(across?Math.Abs(p.Top-r.Top)>tol||Math.Abs(p.Bottom-r.Bottom)>tol||Math.Abs(p.Left-r.Left)>tol:Math.Abs(p.Left-r.Left)>tol||Math.Abs(p.Right-r.Right)>tol||Math.Abs(p.Top-r.Top)>tol)continue;
+                var both=Rectangle.Intersect(r,p);if(across)both.Width-=size;else both.Height-=size;
+                if(both.Width<4||both.Height<4)continue;
+                long diff=0,n=0;
+                for(int y=both.Top;y<both.Bottom;y+=2)for(int x=both.Left;x<both.Right;x+=2){int i=(y*W+x)*4;
+                    diff+=Math.Abs(now[i]-then[i])+Math.Abs(now[i+1]-then[i+1])+Math.Abs(now[i+2]-then[i+2]);n+=3;}
+                if(n>0&&diff<n*12){kept.Add(r);break;}
+            }
+        }
+        return kept;
+    }
     // The block of rows that is the dialogue, and its score; null without rows. `after`: readings follow their line (vertical text
-    // turned) instead of lying above it.
-    static List<Rectangle> Block(List<Rectangle> rows,int H,int chars,bool after,out double top){
+    // turned) instead of lying above it. `along`: the picture's size along the rows. `kept` (with a fresh row somewhere): only a block
+    // with a row not in it can be the new line.
+    static List<Rectangle> Block(List<Rectangle> rows,int along,int H,int chars,bool after,HashSet<Rectangle> kept,out double top){
         top=-1;if(rows.Count==0)return null;
         rows.Sort(delegate(Rectangle a,Rectangle b){return a.Top.CompareTo(b.Top);});
         var blocks=new List<List<Rectangle>>();
@@ -179,8 +222,10 @@ public static class TextDetect{
             /* readings: a row much lower than the block's own lines right beside one of them (above it; below it, turned) */
             block.RemoveAll(delegate(Rectangle r){foreach(var s in block){if(r.Height>=s.Height*.8)continue;
                 if(after?r.Top+2>=s.Bottom&&r.Top-s.Bottom<s.Height*.5:r.Bottom-2<=s.Top&&s.Top-r.Bottom<s.Height*.5)return true;}return false;});
+            if(kept!=null&&block.TrueForAll(r=>kept.Contains(r)))continue;
             double area=0,capacity=0;foreach(var r in block){area+=(double)r.Width*r.Height;capacity+=(double)r.Width/r.Height;}
-            var u=Union(block);double score=area*(1+(double)(u.Top+u.Bottom)/2/H);
+            /* a game's lines start at its margin: a block that starts past the middle (Fate/stay night: lace on a CG) comes last */
+            var u=Union(block);double score=area*(1+(double)(u.Top+u.Bottom)/2/H)*(u.Left>along*.55?.3:1);
             if(chars>0){double fit=capacity/chars;score*=fit>=.55&&fit<=1.8?2:fit<.3||fit>3?.4:1;}
             if(score>top){top=score;chosen=block;}}
         return chosen;
