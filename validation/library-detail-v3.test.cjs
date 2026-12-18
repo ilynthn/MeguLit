@@ -120,12 +120,14 @@ test('库右栏的游戏详情：库 v3 外壳（清晰横图或清晰封面、3
   /* 标签：库的分段控件，不再铺满一行 */
   const tabs = await measure(`(()=>{const t=document.querySelector('.lm-detail .detail-tabs'),r=t.getBoundingClientRect(),on=t.querySelector('[aria-selected=true]'),s=getComputedStyle(on);
     return {seg:t.classList.contains('mg-seg'),width:r.width,pane:document.querySelector('.lm-detail').getBoundingClientRect().width,height:Math.round(r.height),radius:parseFloat(getComputedStyle(t).borderTopLeftRadius),
-      chosen:s.backgroundImage!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)',underline:getComputedStyle(on,'::before').content!=='none'&&getComputedStyle(on,'::before').height==='2px',bar:!!t.querySelector('.detail-tab-bar')&&getComputedStyle(t.querySelector('.detail-tab-bar')).display!=='none'};})()`);
+      chosen:s.backgroundImage!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)',underline:getComputedStyle(on,'::before').content!=='none'&&getComputedStyle(on,'::before').height==='2px',bar:!!t.querySelector('.detail-tab-bar')};})()`);
   assert.equal(tabs.seg, true, '标签是 .mg-seg 分段控件');
   assert.ok(tabs.width < tabs.pane - 48, '分段控件按内容宽度，不铺满整行');
   assert.ok(tabs.height <= 40 && tabs.radius >= tabs.height / 2, `一个胶囊框（高 ${tabs.height}px）`);
   assert.equal(tabs.chosen, true, '选中的一段是暖色玻璃胶囊');
-  assert.equal(tabs.underline || tabs.bar, false, '没有红下划线');
+  assert.equal(tabs.underline, false, '没有红下划线');
+  assert.equal(tabs.bar, false, '分段控件不再插入隐藏的滑动条并测量标签');
+  await until(`!!document.querySelector('.lm-detail [data-dh-sticky]')?.style.getPropertyValue('--dh-bleed-r')`, '紧凑栏按右栏宽度铺开');
 
   /* 数字在上、小标签在下 */
   const stats = await measure(`((list)=>list.length?list:null)([...document.querySelectorAll('.lm-detail .work-meta .dh-stats dt')].map(dt=>{const dd=dt.nextElementSibling;return {dt:dt.getBoundingClientRect().top,dd:dd.getBoundingClientRect().top,size:[parseFloat(getComputedStyle(dd).fontSize),parseFloat(getComputedStyle(dt).fontSize)],spacing:getComputedStyle(dt).letterSpacing}}))`);
