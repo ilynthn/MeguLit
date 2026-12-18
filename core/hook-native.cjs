@@ -419,6 +419,8 @@ class HookNative{
     if(!streamSelections.has(m.sourceCode))streamSelections.set(m.sourceCode,{withdrawn:false,shownSequence:null});
     m.streamSelection=streamSelections.get(m.sourceCode);
    }
+   /* the bridge injected this launch's adapt component hook DLL: from now on hook failures count against that package */
+   if(m.type==='hookAdaptComponent'){require('../services/adapt-components.cjs').hookLoaded(name,String(m.file||''));return;}
    /* 2026-11-14 Chinese builds draw GBK through ANSI calls: read them with the code page of the game's own script (core/hook-codepage.cjs) */
    if(m.type==='hookProcess'){
     const cp=require('./hook-codepage.cjs').hookCodepage(m.path);

@@ -82,3 +82,17 @@ test('a Steam direct start binds the session to the program it really starts',as
   assert.deepEqual(bound,[[direct,true]]);
   assert.deepEqual(s.stages,[]);
 });
+
+test('a Unity start copies the adapt component plugin of this launch, and only then counts plugin failures against it',async t=>{
+  const s=setup(t),shadow=path.join(root,'shadow','Novel.exe'),plugin='runtime/unity-text/MeguLitUnityText.dll';
+  const packPlugin=path.join(root,'adapt-native','higurashi','all','1-d','runtime','unity-text','MeguLitUnityText.dll');
+  s.component.snapshot.native=new Map([[plugin,packPlugin]]);s.component.used=new Set();
+  const session={pluginResponded:false,stop:async()=>{},exited(){}};
+  let chosen;
+  s.mock('../core/text-paths-launch.cjs','prepare',async options=>{chosen=options.unityPlugin('MeguLitUnityText.dll');return {path:'unity',exe:shadow,args:[],cwd:s.dir,env:{},session};});
+  t.mock.method(readiness,'startProcess',async()=>({pid:41,exit:{code:1,signal:null}}));
+  t.mock.method(readiness,'waitForVisibleGame',async()=>{throw Object.assign(Error('GAME_PROCESS_EXITED'),{exitedAt:Date.now()});});
+  await assert.rejects(launch(s.db,s.game.id,s.runtime),/GAME_PROCESS_EXITED/);
+  assert.equal(chosen,packPlugin);
+  assert.deepEqual([...s.component.used],[plugin]);
+});

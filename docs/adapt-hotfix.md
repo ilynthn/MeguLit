@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # 适配热更新
 
-状态（12-18）：引擎 JS（#1629）、m1 签名（#1724）、镜像下发与撤回、设置页停用（#1751）、原生组件（剧本读取程序、钩子 DLL、Unity 插件）已实现。「测试组」频道还没做。下文前半是 12-01 的设计，实际接口以后面几节为准
+状态（12-19）：引擎 JS（#1629）、m1 签名（#1724）、镜像下发与撤回、设置页停用（#1751）、原生组件（剧本读取程序、钩子 DLL、Unity 插件）和「测试组」频道（#2599）已实现。下文前半是 12-01 的设计，实际接口以后面几节为准
 
 店主 12-01：「下个版本开始 最好能热更新那些不能适配的游戏 这样以后服务客户适配游戏时候 有的时候就一两个游戏 却要重新跑一遍全部才能发 非常慢」
 
@@ -96,22 +96,34 @@ megulit-adapt-<引擎>-<版本>.zip
 
 回滚只统计包里的文件会参与的阶段：语义读取 worker 失败对应 JS 文件和 `native/megulit-engine.exe`，钩子停止重连对应 `runtime/megulithook/` 文件，Unity 插件首次回应前游戏异常退出对应 `runtime/unity-text/` 文件。包里没有对应文件时，这一阶段的失败来自游戏或运行环境，不会撤回包。会话里出现第一句真台词后，钩子再放弃不算连接失败，关游戏时记成功。没有计入的阶段结果和没有结果的一局一样，会打断连续计数，单纯等待窗口超时不计作插件启动失败
 
-### 原生组件（12-18）
+### 原生组件（12-19）
 
-带原生文件的包必须在 `requires` 里声明 `native-components`。不认识这个能力的旧客户端在读清单时整包跳过，继续用安装版，不会出现一半新、一半旧
+带原生文件的包必须在 `requires` 里声明 `native-components`。不认识这个能力的旧客户端在下载解包、读清单时都会整包跳过，继续用安装版，不会出现一半新、一半旧。发布脚本强制原生包和测试组包的 `minApp` 不低于 `nativeMinApp`（`services/adapt-component-format.cjs`，1.4.47），更早的版本收不到
 
-`data/` 始终对桌面用户可写，安装目录在「以后不再询问」后只有管理员能改（`services/elevation.cjs`），而 MeguLit 默认以管理员身份运行，会把这些文件加载进游戏。所以原生文件不从 `data/` 加载：启动游戏时验过签名和散列的字节在内存里直接写到安装目录下的 `adapt-native/<引擎>/<版本>-<清单摘要前 16 位>/<原路径>`，继承安装目录的权限，和随版本发的二进制一样难改。已有的副本散列不对就用验过的字节重写；写不进去（权限、占用）整包跳过，记入 `logs/adapt-components.log`。换版本时删掉同引擎的旧目录，正在被游戏占用的留到下次
+`data/` 始终对桌面用户可写，安装目录在「以后不再询问」后只有管理员能改（`services/elevation.cjs`），而 MeguLit 默认以管理员身份运行，会把这些文件加载进游戏。所以原生包要过的检查都不看 `data/`：
 
-每种文件只有一个取用方，都通过会话的 `nativeFile(session, 原路径)` 取，拿不到就用安装版：
+- **签名目录**：下发同步时把验过签名的最新目录存到安装目录下的 `adapt-native/catalog.json`，只接受更新的修订号。启动游戏时，撤回、测试组标记都按这份判断；原生包必须在这份目录里、没被撤回、版本范围和作品对得上，否则整包跳过。`data/adapt-components/state.json` 被改或被清空，撤回的包也回不来。纯 JS 的本地签名包不在目录里也照旧能用，目录里撤回的照样拦
+- **落盘**：验过签名和散列的字节在内存里直接写到 `adapt-native/<引擎>/<all 或 VNDB 号>/<版本>-<清单摘要前 16 位>/<原路径>`，继承安装目录的权限。沿途每一级目录都检查不是 junction 或链接。已有副本散列不对就用验过的字节重写；写不进去（权限、占用、被文件挡住）整包跳过，记入 `logs/adapt-components.log`。换版本时只删同一引擎、同一范围（通用或同一部作品）下的旧目录，正在运行的游戏用着的目录不删。撤回的版本在下次同步时连副本一起删
+- **钩子**：包里有钩子 DLL 时，清单的 `host.sha256` 必须等于安装的 `runtime/megulithook/MeguLitHost64.dll`，对不上整包跳过（`HOST_ABI`）。安装的 `LunaTmpFontLoader.dll` 一起复制到钩子旁边，MeguLitHook 从自己所在目录加载它（Unity Mono 的 TMP 字体）
+
+每种文件只有一个取用方，拿不到就用安装版：
 
 | 文件 | 取用方 |
 | --- | --- |
-| `native/megulit-engine.exe` | `services/original-engines/rust-reader.cjs` 用本局快照编译时取包里的程序；后台游戏库查询仍用安装版 |
-| `runtime/megulithook/MeguLitHook32/64.dll` | `core/hook-native.cjs` 启动 HookBridge 时按进程名找到本局会话，设 `MEGULIT_ADAPT_HOOK`；HookBridge 只替换统一运行库 `megulithook` 里同位数的 DLL，专用旧目录（hook-island、hook-mages、hook-siglus 等）照旧 |
+| `native/megulit-engine.exe` | `services/original-engines/rust-reader.cjs` 用本局快照编译时取包里的程序；后台游戏库查询仍用安装版。只带钩子或插件的包不重编读取器 |
+| `runtime/megulithook/MeguLitHook32/64.dll` | `core/hook-native.cjs` 启动 HookBridge 时按进程名找到本局会话，设 `MEGULIT_ADAPT_HOOK`（目录）和 `MEGULIT_ADAPT_HOOK_SHA256`（钩子和字体加载器的散列）。HookBridge `AdaptHook` 再查一遍：文件规范化后在 `<安装目录>\adapt-native\` 下，沿途没有 junction 或链接，以禁止写入和删除的方式打开、核对散列，句柄保持到 HookBridge 退出；只替换统一运行库 `megulithook` 里同位数的 DLL，专用旧目录照旧。注入成功后发 `hookAdaptComponent` |
 | `runtime/unity-text/MeguLitUnityText(.IL2CPP).dll` | `core/text-paths-unity.cjs` 建影子目录时复制包里的插件，BepInEx、Doorstop 仍取安装的 unity-text 包 |
 
 两个同名进程同时由 MeguLit 启动时，钩子不用任何一方的包
 
+回滚只算这一局真正用上了包里文件的失败：HookBridge 报了 `hookAdaptComponent` 之后的钩子连接失败，复制了包里插件之后的插件启动失败，以及读取 worker 崩溃（JS 和剧本读取程序）
+
+Unity 插件复制进 `data/unity-shadow/` 下的影子目录再由游戏加载，这一份和安装版插件一样，复制后普通用户能改。这是 Unity 影子目录原有的弱点，不是组件包带来的，见 #2601
+
+### 测试组
+
+设置 → 在线里的「抢先收适配更新」（中英日三语），记在 `data/adapt-components/state.json` 的 `$channel`，默认不加入。目录条目带 `"channel":"test"` 的版本只下载、只加载给加入的人；退出后已下载的测试版本在下一局就停用。发布脚本给原生包默认标测试组，`node tools/adapt-publish.cjs promote <引擎> <版本>` 去掉标记发给全部
+
 ### 发布原生组件
 
-`node tools/adapt-publish.cjs publish <spec.json>`，`files` 里写原生文件的安装路径，再加 `"nativeFrom":"<装好 main 构建的 MeguLit 副本目录>"`。JS 照旧从 GitHub main 取，原生文件从 `nativeFrom` 按相同路径取，脚本自动加上 `native-components`。维护者在签名电脑上把 main 的构建装进一个副本，用这个副本实开验收，再拿它当 `nativeFrom` 发布；本仓库的代理不上传、不部署
+`node tools/adapt-publish.cjs publish <spec.json>`，`files` 里写原生文件的安装路径，再加 `"nativeFrom":"<装好 main 构建的 MeguLit 副本目录>"`。JS 照旧从 GitHub main 取，原生文件和用来核对的 `MeguLitHost64.dll` 从 `nativeFrom` 按相同路径取，脚本自动加上 `native-components` 和 `host`。第一次运行只列出每个文件的大小、sha256 和来源，给出确认码；维护者核对这些文件就是 main 那次构建的产物后，带 `--confirm <确认码>` 再运行才签名上传。维护者在签名电脑上把 main 的构建装进一个副本，用这个副本实开验收，再拿它当 `nativeFrom`；本仓库的代理不上传、不部署

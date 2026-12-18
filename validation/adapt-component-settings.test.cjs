@@ -26,11 +26,12 @@ test('online settings displays the applied work, version and source, and can dis
     const {renderSettings} = await import('/settings.js'), results = [];
     for (const locale of ['zh','en','ja']) {
       const main = document.createElement('main'); document.body.replaceChildren(main);
-      const changes = [], pack = {engine:'kirikiri', version:'7', work:{title:'テスト作品',vndb:'v123'}, source:'official', state:'applied'};
+      const changes = [], channel = [], pack = {engine:'kirikiri', version:'7', work:{title:'テスト作品',vndb:'v123'}, source:'official', state:'applied'};
       const api = async (name,req) => {
         if (name === 'settings_get') return ${JSON.stringify(settings)};
         if (name === 'adapter_components_status') return [pack];
         if (name === 'adapter_component_enable') { changes.push(req); pack.state = req.enabled ? 'ready' : 'disabled'; }
+        if (name === 'adapter_components_channel') { channel.push(req); return {test:req.test === true}; }
         return {};
       };
       await renderSettings({main,section:'online',api,locale,esc:String,toast:()=>{},heading:()=>'<div class="page-tools"></div>',isCurrent:()=>true,
@@ -38,16 +39,23 @@ test('online settings displays the applied work, version and source, and can dis
       const panel = main.querySelector('[data-adapt-components]');
       if (!panel) throw Error('Online settings is missing the adaptation components panel');
       const before = panel.innerText;
+      await new Promise(r => setTimeout(r, 0));
+      const early = panel.querySelector('[data-adapt-early]');
+      const joinedBefore = early.checked, enabledBefore = !early.disabled;
+      early.checked = true; early.dispatchEvent(new Event('change'));
+      await new Promise(r => setTimeout(r, 0));
       await panel.querySelector('button').onclick();
       const after = panel.innerText;
       await panel.querySelector('button').onclick();
-      results.push({before,after,changes});
+      results.push({before,after,changes,channel,joinedBefore,enabledBefore});
     }
     return results;
   })()`);
-  for (const [index,{before,after,changes}] of results.entries()) {
+  for (const [index,{before,after,changes,channel,joinedBefore,enabledBefore}] of results.entries()) {
     for (const word of ['テスト作品','v123','kirikiri','v7',['官方镜像','official mirror','公式ミラー'][index],
-      ['已应用','Applied','適用済み'][index]]) assert.ok(before.includes(word), before);
+      ['已应用','Applied','適用済み'][index],['抢先收适配更新','Early adaptation updates','適応アップデートを先行受信'][index]]) assert.ok(before.includes(word), before);
+    assert.equal(joinedBefore,false);assert.equal(enabledBefore,true);
+    assert.deepEqual(channel,[{},{test:true}],'the switch reads the current choice, then joins the test group');
     assert.ok(after.includes(['已停用','Disabled','無効'][index]), after);
     assert.deepEqual(changes,[false,true].map(enabled=>({engine:'kirikiri',vndb:'v123',enabled})));
   }

@@ -29,6 +29,9 @@ function jsPath(engine, rel) {
   return typeof rel === 'string' && (rel === 'core/profiles/engines/' + engine + '.cjs' || rel === reader + '.cjs' ||
     (rel.startsWith(reader + '-') && /^[a-z0-9]+(?:-[a-z0-9]+)*\.cjs$/.test(rel.slice(reader.length + 1))));
 }
+// The installed host a hook DLL must match (manifest.host.sha256), and the first MeguLit that loads native packages.
+const hostPath = 'runtime/megulithook/MeguLitHost64.dll';
+const nativeMinApp = '1.4.47';
 function nativePath(rel) {
   return typeof rel === 'string' && nativeFiles.test(rel);
 }
@@ -69,7 +72,8 @@ function checkCatalog(catalog, keyList = keys) {
     if (!validId(entry?.engine) || !releaseNumber(entry.version) || entry.version.length > 64 ||
         typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isSafeInteger(entry.size) ||
         entry.size <= 0 || entry.size > maxArchive ||
-        (entry.revoked !== undefined && typeof entry.revoked !== 'boolean')) throw Error('CATALOG_ENTRY');
+        (entry.revoked !== undefined && typeof entry.revoked !== 'boolean') ||
+        (entry.channel !== undefined && entry.channel !== 'test')) throw Error('CATALOG_ENTRY');
     checkTarget(entry);
     const previous = versions.get(entry.engine) || [];
     if (previous.some(v => !packs.semverCompare(entry.version, v))) throw Error('VERSION_CONFLICT');
@@ -79,4 +83,4 @@ function checkCatalog(catalog, keyList = keys) {
   return catalog;
 }
 module.exports = {catalogName, maxCatalog, maxArchive, keys, hash, tag, scope, objectKey, validId, releaseNumber,
-  validApp, appVersion, jsPath, nativePath, checkTarget, checkApp, compareApp, checkSignature, checkCatalog};
+  validApp, appVersion, jsPath, nativePath, hostPath, nativeMinApp, checkTarget, checkApp, compareApp, checkSignature, checkCatalog};

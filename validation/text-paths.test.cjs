@@ -452,7 +452,4 @@ test('Unity shadow: a launch with an adapt component plugin copies that plugin; 
  assert.equal(placed(),'component plugin');
  U.makeShadow({exe,shadowRoot,pack,port:1,plugin:()=>undefined});
  assert.equal(placed(),'plugin');
- const launch=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
- assert.match(launch,/unityPlugin:name=>require\('\.\/adapt-components\.cjs'\)\.nativeFile\(componentGame,'runtime\/unity-text\/'\+name\)/);
- assert.match(fs.readFileSync(path.join(__dirname,'..','core','text-paths-launch.cjs'),'utf8'),/U\.makeShadow\(\{[^}]*plugin:unityPlugin,/);
 });

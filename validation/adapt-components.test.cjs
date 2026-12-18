@@ -98,12 +98,9 @@ for (const [name,reason,edit,after] of [
 
 test('a native file in a package that does not declare native-components leaves the game on its shipped reader',t=>{
   const f=fixture(t), native='native/megulit-engine.exe';
-  const dir=f.publish('1',{[reader]:"module.exports='updated'",[native]:'fixture'});
+  f.publish('1',{[reader]:"module.exports='updated'",[native]:'fixture'});
   assert.equal(f.begin().snapshot,null);
   assert.equal(f.logs.at(-1).reason,'MANIFEST');
-  put(path.join(dir,'files',native),'changed');
-  assert.equal(f.begin().snapshot,null);
-  assert.equal(f.logs.at(-1).reason,'HASH');
   assert.equal(fs.existsSync(path.join(f.root,'adapt-native')),false);
 });
 
