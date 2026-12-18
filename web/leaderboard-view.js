@@ -142,9 +142,11 @@ function inviteCard(data,metric,w,locale,esc){
 }
 function readersHTML(entries,metric,w,locale,esc,images,board,data){
  const top=Math.max(1,...entries.map(e=>Number(e.value)||0));
- const cards=entries.map((e,i)=>`<li class="cm-reader lb-grimoire${e.me?' is-me':''}" style="--i:${i};--share:${((Number(e.value)||0)/top).toFixed(3)}"${metric==='study'&&e.detail?' data-lb-detail':''}>${e.me?`<em class="lb-me-tag">${w.meTag}</em>`:''}${personButton(e,`<span class="cm-reader-who">${avatarHTML(e,images,esc)}<span class="cm-reader-name">${esc(e.name)}</span></span>${rankTag(e,esc)}`,esc)}<strong class="cm-reader-value">${esc(formatValue(metric,e.value,locale))}</strong><i class="cm-reader-bar" aria-hidden="true"></i>${metric==='study'?detailHTML(e,w,locale,esc):''}${reportButton(e,w,esc)}</li>`).join('');
+ const cards=entries.map((e,i)=>`<li class="cm-reader lb-grimoire${e.me?' is-me':''}${i<3?' is-top':''}" style="--i:${i};--share:${((Number(e.value)||0)/top).toFixed(3)}"${metric==='study'&&e.detail?' data-lb-detail':''}><span class="cm-reader-rank">${esc(Number.isInteger(e.rank)&&e.rank>0?e.rank:i+1)}</span>${personButton(e,`<span class="cm-reader-who">${avatarHTML(e,images,esc)}<span class="cm-reader-text"><span class="cm-reader-name">${esc(e.name)}${e.me?`<em class="lb-me-tag">${w.meTag}</em>`:''}</span>${rankTag(e,esc)}</span></span>`,esc)}<strong class="cm-reader-value">${esc(formatValue(metric,e.value,locale))}</strong><i class="cm-reader-bar" aria-hidden="true"></i>${metric==='study'?detailHTML(e,w,locale,esc):''}${reportButton(e,w,esc)}</li>`).join('');
  const invite=data&&!data.joined&&data.configured!==false?inviteCard(data,metric,w,locale,esc):'';
- return `${headHTML(entries,metric,w,locale,esc,board)}<ol class="cm-readers lb-grimoires" role="list">${cards}${invite}</ol>`;
+ /* 2026-12-19 owner: 「设计灾难」. One ranked list (Steam 最常玩: rank, picture, name, the figure at the right edge) beside a
+    side column with everyone's total, the most-read work and 我的数据, instead of a wall of equal cards */
+ return `<div class="cm-rank"><ol class="cm-readers lb-grimoires" role="list">${cards}${invite}</ol><aside class="cm-rank-side">${headHTML(entries,metric,w,locale,esc,board)}${data?localHTML(data,w,locale,esc):''}</aside></div>`;
 }
 export function boardHTML(data,w,locale,esc){
  w={...words(locale),...w};
@@ -228,7 +230,8 @@ export function leaderboardHTML(data,locale,esc){
  /* E397 关注: people you follow, then 同好 */
  if(tab==='follow')return page(topRow(w,tab),`<p class="lb-subrow-caption">${w.followSub}</p>`,socialHTML(data.social,locale,esc,avatarHTML,data.suggest));
  if(tab==='hot')return page(topRow(w,tab),hotControls(data.hot,w,esc,locale),`<section class="cm-trend leaderboard-hot">${hotHTML(data.hot,w,locale,esc)}</section>`);
- return page(topRow(w,tab),boardControls(w),`<section class="cm-board leaderboard-board">${boardHTML(data,w,locale,esc)}</section>${localHTML(data,w,locale,esc)}`);
+ const board=boardHTML(data,w,locale,esc);
+ return page(topRow(w,tab),boardControls(w),`<section class="cm-board leaderboard-board">${board}</section>${board.includes('cm-rank-side')&&!view.game?'':localHTML(data,w,locale,esc)}`);
 }
 /* Mounts the page into main; isCurrent() guards against a late reply after the user moved on. */
 /* 2026-11-12 (user video: every switch of 阅读榜 / 每周热词 / 关注 / 交流 and of the metric tabs waited about a second and
