@@ -18,9 +18,11 @@ const repo = path.resolve(__dirname, '../..');
 function options(args) {
   const {values:v} = parseArgs({args, options:{build:{type:'string'}, json:{type:'string'},
     scenario:{type:'string', default:'routes'}, count:{type:'string'}}});
-  const count = Number(v.count ?? {routes:18, lines:1000, skip:3000, menu:80}[v.scenario]);
-  if (!['routes','lines','skip','menu'].includes(v.scenario) || !Number.isSafeInteger(count) || count < 1 ||
-      !v.build || !v.json) throw Error('Usage: node tools/bench/release.cjs --build <test build> --scenario routes|lines|skip|menu --json <output> [--count N]');
+  const counts = {boot:1, routes:18, lines:1000, skip:3000, menu:80};
+  const count = Number(v.count ?? counts[v.scenario]);
+  if (!Object.hasOwn(counts,v.scenario) || !Number.isSafeInteger(count) || count < 1 ||
+      (v.scenario === 'boot' && count !== 1) || !v.build || !v.json)
+    throw Error('Usage: node tools/bench/release.cjs --build <test build> --scenario boot|routes|lines|skip|menu --json <output> [--count N]');
   return {build:path.resolve(v.build), json:path.resolve(v.json), scenario:v.scenario, count};
 }
 
@@ -106,9 +108,23 @@ function seedNotice(version) {
     localStorage.setItem('megulit.startupNoticeOff',version);
 }
 
+// Only export relative times. The host and WebView clocks overlap during navigation.
+function startupTimeline(log, pid, launched, page) {
+  const marks = {};
+  for (const line of log.split(/\r?\n/)) {
+    const match = /^(\d+) \+\d+ms pid=(\d+) (process-start|runtime-ready|webview-build-start|webview-built|home-ready)$/.exec(line);
+    if (match && Number(match[2]) === pid) marks[match[3]] = Number(match[1])-launched;
+  }
+  marks.navigation = +(page.timeOrigin-launched).toFixed(2);
+  for (const key of ['domInteractive','domContentLoadedEventEnd','loadEventEnd','firstContentfulPaint']) {
+    if (page[key] > 0) marks[key] = +(marks.navigation+page[key]).toFixed(2);
+  }
+  return marks;
+}
+
 async function measure({scenario, count, json}, root) {
   const version = startupNoticeVersion(fs.readFileSync(path.join(root,'web/about.js'),'utf8'));
-  const port = await localPort(), start = performance.now();
+  const port = await localPort(), launched = Date.now(), start = performance.now();
   const app = spawn(path.join(root,'MeguLit.exe'), ['--headless-ui-check'], {
     cwd:root, windowsHide:true, stdio:'ignore',
     env:{...process.env, MEGULIT_WEBVIEW_ARGS:'--mute-audio --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --remote-debugging-port='+port}
@@ -149,12 +165,24 @@ async function measure({scenario, count, json}, root) {
       if (app.exitCode !== null || performance.now()-start>30000) throw Error('Home did not acknowledge startup');
       await wait(10);
     }
+    const frontendReady = Math.round(performance.now()-start);
     if (await evaluate(main,() => localStorage.getItem('megulit.startupNoticeOff')) !== version)
       throw Error('Startup notice preference not applied to this version');
     await evaluate(main,scenarios.firstScreen,'boot');
     report.coldMs = Math.round(performance.now()-start);
+    const navigation = await evaluate(main,() => {
+      const entry = performance.getEntriesByType('navigation')[0];
+      return {timeOrigin:performance.timeOrigin, domInteractive:entry.domInteractive,
+        domContentLoadedEventEnd:entry.domContentLoadedEventEnd, loadEventEnd:entry.loadEventEnd,
+        firstContentfulPaint:performance.getEntriesByName('first-contentful-paint','paint')[0]?.startTime};
+    });
+    const timeline = path.join(root,'logs/startup-timeline.log');
+    report.startupMs = startupTimeline(fs.existsSync(timeline) ? fs.readFileSync(timeline,'utf8') : '',app.pid,launched,navigation);
+    report.startupMs.frontendReady = frontendReady;
+    if (scenario === 'boot') report.completed = 1;
     console.log('coldMs', report.coldMs);
     save();
+    if (scenario === 'boot') return;
     // reader_health is recorded by the service after the native bridge and scripts
     // are ready. The window title alone also matches the provisional document.
     const log = path.join(root,'logs/reader-startup.log');
@@ -230,4 +258,4 @@ async function run() {
   } finally { fixture.removeRoot(root); }
 }
 if (require.main === module) run().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = {options, stats, startupNoticeVersion, seedNotice};
+module.exports = {options, stats, startupNoticeVersion, seedNotice, startupTimeline};

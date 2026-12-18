@@ -5,12 +5,15 @@
 使用同一台机器、同一份独立测试包和运行时，分别构建改动前后的宿主。测试包根目录需有 MeguLit.exe、WebView2Loader.dll、native、runtime、core、services、web、setup 和 The Seed。不要指向日常安装或游戏目录。脚本会在隔离桌面内使用临时副本和新数据库，不复制个人设置、游戏或存档，运行时的分词与词典目录通过只读用途的链接复用。测试时关闭 Anki 自动启动、全局快捷键、在线中转和剧本预热。输出文件放在工作树外
 
 ```powershell
+node tools/bench/release.cjs --build $testBuild --scenario boot   --json "$out/boot.json"
 node tools/bench/release.cjs --build $testBuild --scenario routes --json "$out/routes.json"
 node tools/bench/release.cjs --build $testBuild --scenario lines  --json "$out/lines.json"
 node tools/bench/release.cjs --build $testBuild --scenario skip   --json "$out/skip.json"
 node tools/bench/release.cjs --build $testBuild --scenario menu   --json "$out/menu.json"
 ```
 
+- `boot` 只测一次冷启动，沿用其他场景首页可操作、没有弹窗遮挡的检查，随后退出。多次测量须分进程运行，交替测量改前和改后，保留各轮结果。其余场景也会记录启动数据
+- `coldMs` 使用单调时钟计时。另在 `startupMs` 中按启动时的系统时间对齐宿主日志和 WebView 的导航、文档解析、首次内容绘制等时间点，单位为毫秒。各阶段可能重叠，缺失的时间点不填零，不能把这些数相加当作总耗时
 - 每次新建进程、WebView2 配置和 100 部作品的合成库，含 400 次阅读、2,000 条对话、500 个词和 800 次查询。冷启动从创建宿主前开始，到首页发出 ready、库按钮可用且经过两帧，包含连接调试端口耗时。保留操作系统文件缓存
 - 按副本 `web/about.js` 的版本在新配置中预置「当前版本不再提示」。合成数据已达到转职等级，在临时目录预选火元素。测得的是已有库、已看过本版提示用户的进程冷启动。首屏或采样时如有主窗口弹窗遮挡，本轮报错，改前改后都应使用同一版脚本
 - routes 循环 18 次。依次点击库、左栏作品和首页，等目标内容连续两帧存在。详情要求作品 ID 对上、标题与统计已挂载。记录第一次、中位数和 P95
