@@ -18,7 +18,7 @@
    an existing one replaced by its copy (times kept), a predicted one removed, the loose files of the game folder rewritten,
    new loose files removed. sweep() lists user folders written during the run that were not guarded (reported, never
    touched: the game is then not cold-tested again). */
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),Registry=require('./registry.cjs');
 
 const MAX_BYTES=512*1024*1024,LOOSE_MAX=4*1024*1024,LOOSE_TOTAL=32*1024*1024;
 const IN_GAME=/^(save|saves|savedata|save_data|savefile|savefiles|sav|userdata|user_data|usersave|playdata|systemdata)$/i;
@@ -104,23 +104,27 @@ const snapDir=root=>path.join(root,'data','cold-test','snap');
 const journalFile=(root,id)=>path.join(snapDir(root),id,'journal.json');
 
 /* -> {ok, journal, why}; the journal is on disk before anything is copied */
-function snapshot(root,located,{id=Date.now().toString(36),key='',cap=MAX_BYTES}={}){
+/* located.registry (a run with no save folder found, saves:'unguarded'): HKCU\Software is exported too and put back by restore()
+   (core/cold-test/registry.cjs); reg: that file's reg.exe interface, for tests */
+function snapshot(root,located,{id=Date.now().toString(36),key='',cap=MAX_BYTES,reg=null}={}){
  const places=located.places||[];let total=0;for(const p of places)if(p.exists){total+=sizeOf(p.path,cap+1);if(total>cap)return {ok:false,why:'存档太大（超过 '+Math.round(cap/1048576)+' MB）'};}
  const base=path.join(snapDir(root),id);fs.mkdirSync(base,{recursive:true});
  const loose=[];let looseBytes=0;const lf=located.loose||{folder:'',names:[]};
  for(const name of lf.names||[]){const f=path.join(lf.folder,name);let st;try{st=fs.statSync(f);}catch{continue;}if(st.size>LOOSE_MAX||(looseBytes+=st.size)>LOOSE_TOTAL)continue;loose.push({name,copy:'loose-'+loose.length});}
  const looseBefore=lf.folder?list(lf.folder).filter(e=>e.isFile()).map(e=>e.name):[];
  const journal={schema:'megulit.cold-snapshot',version:1,id,key,at:new Date().toISOString(),state:'writing',
-  places:places.map((p,i)=>({path:p.path,kind:p.kind,existed:p.exists,copy:p.exists?'place-'+i:'',stamp:''})),loose:{folder:lf.folder||'',files:loose,before:looseBefore}};
+  places:places.map((p,i)=>({path:p.path,kind:p.kind,existed:p.exists,copy:p.exists?'place-'+i:'',stamp:''})),loose:{folder:lf.folder||'',files:loose,before:looseBefore},
+  ...(located.registry?{registry:{root:Registry.ROOT,copy:'registry.reg'}}:{})};
  fs.writeFileSync(journalFile(root,id),JSON.stringify(journal,null,1));
  try{for(const p of journal.places)if(p.existed){copyTree(p.path,path.join(base,p.copy));p.stamp=treeStamp(p.path);}
   for(const f of journal.loose.files)fs.copyFileSync(path.join(journal.loose.folder,f.name),path.join(base,f.copy));
+  if(journal.registry)fs.writeFileSync(path.join(base,journal.registry.copy),(reg||Registry.system(base)).export(journal.registry.root),'utf8');
   journal.state='ready';fs.writeFileSync(journalFile(root,id),JSON.stringify(journal,null,1));}
  catch(e){try{fs.rmSync(base,{recursive:true,force:true});}catch{}return {ok:false,why:'存档快照失败：'+String(e?.message||e).slice(0,80)};}
  return {ok:true,journal};}
 
 /* puts everything back; -> {ok, errors[]}. Safe to run twice (a crash during restore runs it again at the next start) */
-function restore(root,journal){const base=path.join(snapDir(root),journal.id),errors=[];
+function restore(root,journal,{reg=null}={}){const base=path.join(snapDir(root),journal.id),errors=[];
  if(Object.prototype.hasOwnProperty.call(journal,'coldCleanup')&&journal.coldCleanup?.state!=='confirmed')return {ok:false,errors:['COLD_CLEANUP_UNCONFIRMED']};
  if(journal.state==='writing'){/* the game never started: nothing to undo, only the half copy to drop */try{fs.rmSync(base,{recursive:true,force:true});}catch{}return {ok:true,errors};}
  journal.state='restoring';try{fs.writeFileSync(journalFile(root,journal.id),JSON.stringify(journal,null,1));}catch{}
@@ -133,6 +137,8 @@ function restore(root,journal){const base=path.join(snapDir(root),journal.id),er
   for(const f of L.files||[]){try{const src=path.join(base,f.copy),dst=path.join(L.folder,f.name);const st=fs.statSync(src);fs.copyFileSync(src,dst);fs.utimesSync(dst,st.atime,st.mtime);}catch(e){errors.push(String(e?.message||e).slice(0,120));}}
   const before=new Set((L.before||[]).map(s=>s.toLowerCase()));
   for(const e of list(L.folder))if(e.isFile()&&!before.has(e.name.toLowerCase())&&!NEVER.test(e.name)){try{fs.rmSync(path.join(L.folder,e.name),{force:true});}catch(x){errors.push(String(x?.message||x).slice(0,120));}}}
+ if(journal.registry){let before=null;try{before=fs.readFileSync(path.join(base,journal.registry.copy),'utf8');}catch{errors.push('missing copy '+journal.registry.copy);}
+  if(before!==null)errors.push(...Registry.restore(reg||Registry.system(base),before,journal.registry.root).errors);}
  if(!errors.length){try{fs.rmSync(base,{recursive:true,force:true});}catch{}}
  else{journal.state='failed';journal.errors=errors;try{fs.writeFileSync(journalFile(root,journal.id),JSON.stringify(journal,null,1));}catch{}}
  return {ok:!errors.length,errors};}

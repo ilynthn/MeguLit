@@ -119,11 +119,13 @@ async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false
  if(steam&&!(deps.steamRunning||steamRunning)())return {verdict:'skipped',why:'steam-not-running'};
  let located=(deps.locate||Saves.locate)({exe:game.exe,engine:game.engine,title:game.title},deps.env||process.env);
  if(!located.ok&&!unguardedCopy)return block('no-save-place');
- const unguarded=!located.ok;if(unguarded)located={ok:true,places:[],loose:{folder:path.dirname(game.exe),names:[]},why:'',game:{exe:game.exe,title:game.title||'',titles:game.titles||[]}};
+ /* no save folder found: the copy's folder is ours, but a registry key is shared with the original install, so HKCU\Software is
+    snapshot and put back as well (core/cold-test/registry.cjs) */
+ const unguarded=!located.ok;if(unguarded)located={ok:true,places:[],loose:{folder:path.dirname(game.exe),names:[]},registry:true,why:'',game:{exe:game.exe,title:game.title||'',titles:game.titles||[]}};
  const auto=require('../core/auto-profile.cjs');const key=game.exeKey||await auto.exeKey(root,game.exe);
  if(deps.startAllowed&&!await deps.startAllowed())return {verdict:'skipped',why:'not-idle'};
  if(require('./background-games.cjs').blocked())return {verdict:'skipped',why:'foreground'};
- const snap=Saves.snapshot(root,located,{id:'r'+t0.toString(36),key});if(!snap.ok)return block('snapshot: '+snap.why);
+ const snap=Saves.snapshot(root,located,{id:'r'+t0.toString(36),key,reg:deps.registry||null});if(!snap.ok)return block('snapshot: '+snap.why);
  const runDir=path.join(runsDir(root),(key||game.id).slice(0,16)+'-'+t0.toString(36));
  let wroteAppid=false,result=null,restored=null,unknown=[],profile=null;
  /* the layered profile the game runs with (its seed included): the hook uses it, and the seed's own settings get their mark */
@@ -139,7 +141,7 @@ async function testOne(root,game,{budgetMs,unguardedCopy=false,ignoreInput=false
   if(result?.cleanupConfirmed!==true){restored={ok:false,errors:['cold cleanup has not been confirmed']};}
   else{snap.journal.coldCleanup={...snap.journal.coldCleanup,state:'confirmed'};
    if(wroteAppid)try{fs.unlinkSync(steam.file);}catch{}
-   restored=Saves.restore(root,snap.journal);
+   restored=Saves.restore(root,snap.journal,{reg:deps.registry||null});
    try{unknown=Saves.sweep(located,t0-1000,deps.env||process.env);}catch{}}}
  if(result?.cleanupConfirmed!==true)return block('cleanup-unconfirmed');
  const ms=Math.max(0,now()-t0);

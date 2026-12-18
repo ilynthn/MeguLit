@@ -68,6 +68,12 @@ function pc(){const base=tmp();const env={APPDATA:path.join(base,'AppData','Roam
  fs.writeFileSync(path.join(game,'savedata','data0.kdt'),'save zero');fs.writeFileSync(path.join(game,'savedata','datasu.ksd'),'system');fs.writeFileSync(path.join(game,'config.ini'),'volume=3');
  fs.mkdirSync(path.join(env.APPDATA,'YuzuSoft','SenrenBanka'),{recursive:true});fs.writeFileSync(path.join(env.APPDATA,'YuzuSoft','SenrenBanka','global.sav'),'roaming');
  return {base,env,exe:path.join(game,'SenrenBanka.exe'),game,root:path.join(base,'MeguLit')};}
+/* an in-memory HKCU for the registry half of the save guard (core/cold-test/registry.cjs): tests never touch the real registry */
+function fakeRegistry(init){const keys=new Map(Object.entries(init));const under=(k,root)=>k.toLowerCase()===root.toLowerCase()||k.toLowerCase().startsWith(root.toLowerCase()+'\\');
+ return {keys,broken:false,
+  export(root){return 'Windows Registry Editor Version 5.00\r\n\r\n'+[...keys.keys()].filter(k=>under(k,root)).sort().map(k=>'['+k+']\r\n'+keys.get(k)+'\r\n\r\n').join('');},
+  remove(key){for(const k of [...keys.keys()])if(under(k,key))keys.delete(k);},
+  import(text){if(this.broken)return;for(const part of text.split(/\r?\n(?=\[HKEY_)/)){const m=/^\[([^\]\r\n]+)\]\r?\n?([\s\S]*)$/.exec(part);if(m)keys.set(m[1],m[2].replace(/\s+$/,''));}}};}
 const tree=p=>{const out={};const walk=(d,rel)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name),r=rel+'/'+e.name;if(e.isDirectory()){out[r]='<dir>';walk(f,r);}else out[r]=fs.readFileSync(f,'utf8');}};if(fs.existsSync(p))walk(p,'');return out;};
 
 test('saves: places from the game folder, the user folders and the engine; snapshot + restore puts every byte back',()=>{const P=pc();
@@ -213,7 +219,7 @@ test('service: a stopped run is retried later; no save place blocks; a Steam bui
  const bare=path.join(P.base,'Games','Bare');fs.mkdirSync(bare,{recursive:true});fs.writeFileSync(path.join(bare,'Bare.exe'),'MZ');
  const b=await svc.testOne(P.root,{id:'9',title:'Bare',exe:path.join(bare,'Bare.exe'),exeKey:H('4')},{deps:{env:P.env,runner:async()=>{throw new Error('must not run');}}});assert.deepEqual(b,{verdict:'blocked',why:'no-save-place'});
  /* 2026-12-15 (あやかしびと 体験版, ShiinaRio: saves in the registry) MeguLit-Adapter on its own copy runs it and says the saves were not guarded */
- let ranBare=false;const u=await svc.testOne(P.root,{id:'10',title:'Bare',exe:path.join(bare,'Bare.exe'),exeKey:H('6')},{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,report:async()=>({}),runner:async o=>{ranBare=true;fs.mkdirSync(o.runDir,{recursive:true});return {cleanupConfirmed:true,pid:9,shots:[]};}}});
+ let ranBare=false;const u=await svc.testOne(P.root,{id:'10',title:'Bare',exe:path.join(bare,'Bare.exe'),exeKey:H('6')},{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:fakeRegistry({}),report:async()=>({}),runner:async o=>{ranBare=true;fs.mkdirSync(o.runDir,{recursive:true});return {cleanupConfirmed:true,pid:9,shots:[]};}}});
  assert.equal(ranBare,true,JSON.stringify(u));assert.equal(u.saves,'unguarded');assert.equal(u.restored,true);
  fs.writeFileSync(path.join(P.game,'steam_api64.dll'),'MZ Valve Corporation');
  const s=await svc.testOne(P.root,{...game,steamAppId:'1144400'},{deps:{env:P.env,steamRunning:()=>false,runner:async()=>{throw new Error('must not run');}}});assert.deepEqual(s,{verdict:'skipped',why:'steam-not-running'});
@@ -248,3 +254,22 @@ test('relay: the retest list is the open repair queue, hashes only; a cold repor
  assert.equal(validateReport({version:1,profile:ap.diagnostic(rec('cold',{cold:{verdict:'fail'}})).profile}).value.source,'cold');
  assert.equal(validateReport({version:1,profile:ap.diagnostic(rec('whatever')).profile}).value.source,'calibration');
  assert.equal((await call('https://relay.test/api/game-profile/retest',{method:'POST'})).status,405);});
+
+test('unguarded copy: registry progress the run changed is put back, Windows keys are left alone, a failed restore blocks',async()=>{const svc=require('../services/cold-test.cjs');const P=pc();
+ const bare=path.join(P.base,'Games','Ayakashi');fs.mkdirSync(bare,{recursive:true});fs.writeFileSync(path.join(bare,'Ayakashi.exe'),'MZ');
+ const S='HKEY_CURRENT_USER\\Software\\';
+ const reg=fakeRegistry({[S+'propeller']:'"Root"="x"',[S+'propeller\\Ayakashibito']:'"Save"=hex:01,02',[S+'Microsoft\\Explorer']:'"Mru"="a"',[S+'Valve\\Steam']:'"Running"=dword:00000000'});
+ const game={id:'11',title:'あやかしびと',exe:path.join(bare,'Ayakashi.exe'),exeKey:H('7')};
+ const runner=async o=>{fs.mkdirSync(o.runDir,{recursive:true});
+  reg.keys.set(S+'propeller\\Ayakashibito','"Save"=hex:09,09');reg.keys.set(S+'propeller\\Ayakashibito\\Flags','"Read"=dword:00000001');
+  reg.keys.set(S+'NewBrand\\Game','"Config"="1"');reg.keys.set(S+'Microsoft\\Explorer','"Mru"="b"');
+  return {cleanupConfirmed:true,pid:9,shots:[]};};
+ const u=await svc.testOne(P.root,game,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner}});
+ assert.equal(u.saves,'unguarded');assert.equal(u.restored,true,JSON.stringify(u));
+ assert.deepEqual(Object.fromEntries([...reg.keys].sort()),{[S+'Microsoft\\Explorer']:'"Mru"="b"',[S+'Valve\\Steam']:'"Running"=dword:00000000',
+  [S+'propeller']:'"Root"="x"',[S+'propeller\\Ayakashibito']:'"Save"=hex:01,02'});
+ assert.equal(svc.load(P.root).blocked[game.exeKey],undefined);
+ /* the key cannot be written back: the check after the restore finds it and the game is not cold-tested again */
+ reg.broken=true;const game2={...game,id:'12',exeKey:H('8')};
+ const v=await svc.testOne(P.root,game2,{budgetMs:60000,unguardedCopy:true,deps:{env:P.env,registry:reg,report:async()=>({}),runner}});
+ assert.equal(v.restored,false);assert.match(svc.load(P.root).blocked[game2.exeKey].why,/^restore: .*registry/);});
