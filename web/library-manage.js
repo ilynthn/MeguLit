@@ -171,6 +171,10 @@ function showSideWidth(host, px) {
   host.querySelector('.lm-resize')?.setAttribute('aria-valuenow', String(px));
 }
 /* 记住像素宽度；同时把最近的档位写回 span，旧版本读到的宽度大致不变 */
+/* 拖动中两栏和搜索框不过渡，跟手；松手后程序改宽度（收起展开、恢复、夹住）再平滑过渡 */
+function resizing(host, on) {
+  for (const node of new Set([host, host.closest('.main') || host])) node.classList.toggle('lm-resizing', on);
+}
 function saveSideWidth(host, px) {
   prefs.sideWidth = px;
   prefs.span = nearestSpan(px, (host.closest('.main') || host).getBoundingClientRect().width);
@@ -569,8 +573,8 @@ export function createManageView(env) {
       previous.get(id).push(img);
     }
     const sidebar = (prefs.sideHidden ? showSide : `<aside class="lm-side" aria-label="${esc(w.all)}">`
-      + `<div class="lm-side-top"><button type="button" class="lm-home" data-library-home${!showingDetail && !query && !opened ? ' aria-current="page"' : ''}>${svg(ICON.home, 18)}<span>${esc(w.home)}</span></button>`
-      + `<button type="button" class="lm-icon lm-flat" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.fold, 18)}</button></div>`
+      + `<div class="lm-side-top"><button type="button" class="lm-home" data-library-home${!showingDetail && !query && !opened ? ' aria-current="page"' : ''}>${svg(ICON.home, 16)}<span>${esc(w.home)}</span></button>`
+      + `<span class="lm-side-end"><button type="button" class="lm-icon lm-flat" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.fold, 18)}</button></span></div>`
       /* 类型下拉旁边两颗开关，学 Steam 左栏：时钟按最近打开分段，播放键只看已安装的 */
       + `<div class="lm-side-scope"><button type="button" class="lm-scope" aria-label="${esc(w.kindRow + ' · ' + typeLabel)}" title="${esc(typeLabel)}" aria-expanded="false" aria-haspopup="menu">${svg(ICON.grid, 16)}<span>${esc(typeLabel)}</span><small>${scoped.length}</small>${svg(ICON.chevron)}</button>`
       + `<button type="button" class="lm-icon lm-flat" data-side-recent aria-pressed="${prefs.sideRecent}" aria-label="${esc(w.sideRecent)}" title="${esc(w.sideRecent)}">${svg(ICON.clock, 18)}</button>`
@@ -1064,7 +1068,8 @@ export function createManageView(env) {
     }, { signal });
     /* 拖左栏右边：像 Steam 一样跟手、不吸附（240–640px），方向键一次 8px（Shift 32px）；拖动逻辑和详情页分支图共用 pane-resize.js */
     bindPaneResize(host.querySelector('.lm-resize'), { signal, step: SIDE_WIDTH.step, bigStep: SIDE_WIDTH.bigStep,
-      width: () => prefs.sideWidth || sideWidthNow(host), clamp: clampSideWidth, show: px => { liveSideWidth = px; showSideWidth(host, px); }, save: px => saveSideWidth(host, px), end: () => { liveSideWidth = null; } });
+      width: () => prefs.sideWidth || sideWidthNow(host), clamp: clampSideWidth, show: px => { liveSideWidth = px; showSideWidth(host, px); }, save: px => saveSideWidth(host, px),
+      start: () => resizing(host, true), end: () => { liveSideWidth = null; resizing(host, false); } });
     /* 保留按下处的按钮，让用户一次点击即可从筛选切到搜索或类型菜单。 */
     if (overlay) addEventListener('resize', () => placeFilters(host), { signal });
     if (overlay) document.addEventListener('pointerdown', event => {
