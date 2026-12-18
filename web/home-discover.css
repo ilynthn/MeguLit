@@ -131,25 +131,36 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}
 .hc-thumb[aria-current="true"]{outline:2px solid var(--hd-gold);outline-offset:-2px}
+/* 信息栏的字和按钮随窗口宽度一起缩放（2026-12-18 店主：2560 下按钮太小）：1920 宽时正好是原来的字阶（标题 30、副标题 14、作者 12、简介 17/28、标签 12/24、按钮高 40），
+   2560 下放大约三分之一；比 1920 窄时字保持原来的字阶，只有按钮缩小，最矮 36。值都写在这里，下面各条只引用 */
+.hc-table{--hc-title:clamp(30px,1.5625vw,40px);--hc-sub:clamp(14px,.7292vw,19px);--hc-by:clamp(12px,.625vw,16px);
+ --hc-syn:clamp(17px,.8854vw,22px);--hc-syn-lh:clamp(28px,1.4583vw,36px);--hc-tag:clamp(12px,.625vw,16px);--hc-tag-lh:clamp(24px,1.25vw,32px);--hc-tag-pad:clamp(8px,.4167vw,12px);
+ --hc-btn-h:clamp(36px,2.0833vw,52px);--hc-btn-fs:clamp(13px,.7292vw,18px);--hc-btn-lh:clamp(20px,1.0417vw,24px);--hc-btn-pad:clamp(16px,1.0417vw,28px);--hc-btn-pad2:clamp(12px,.8333vw,20px);
+ --hc-btn-gap:clamp(8px,.4167vw,12px);--hc-btn-icon:clamp(10px,.625vw,16px)}
 .hc-text{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 24px}
 /* 只有简介按剩下的高度伸缩，书名、作者、标签、按钮不被压扁 */
 .hc-text>:not(.hc-syn){flex:none}
-.hd .hc-title{font-size:30px;line-height:36px;font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.hc-sub{margin-top:4px!important;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hc-by{margin-top:4px!important;font-size:12px;line-height:16px;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .hc-title{font-size:var(--hc-title);line-height:1.2;font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hc-sub{margin-top:4px!important;font-size:var(--hc-sub);line-height:1.4286;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-by{margin-top:4px!important;font-size:var(--hc-by);line-height:1.3334;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-by:empty{display:none}
 /* 简介后面紧跟分数和标签；能放几行由 home-cards.js 按信息栏剩下的高度算（--hc-lines），最多 7 行；盒子按行数限高，放不下的最后一行渐隐（is-cut，home-cards.js 量过才加），不加省略号 */
-.hc-syn{flex:0 1 auto;min-height:28px;max-height:calc(var(--hc-lines,5) * 28px);margin-top:16px!important;font-size:17px;line-height:28px;color:color-mix(in srgb,var(--hd-ink) 86%,transparent);overflow:hidden}
-.hc-syn.is-cut{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
+.hc-syn{flex:0 1 auto;min-height:var(--hc-syn-lh);max-height:calc(var(--hc-lines,5) * var(--hc-syn-lh));margin-top:16px!important;font-size:var(--hc-syn);line-height:var(--hc-syn-lh);color:color-mix(in srgb,var(--hd-ink) 86%,transparent);overflow:hidden}
+.hc-syn.is-cut{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--hc-syn-lh)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--hc-syn-lh)),transparent)}
 .hc-syn:empty{display:none}
-.hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:16px!important;font-size:12px;line-height:24px;color:var(--hd-ink-2)}
-.hc-kind{padding:0 8px;border-radius:4px;background:color-mix(in srgb,var(--hd-ink) 8%,transparent);line-height:24px}
+.hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:16px!important;font-size:var(--hc-tag);line-height:var(--hc-tag-lh);color:var(--hd-ink-2)}
+.hc-kind{padding:0 var(--hc-tag-pad);border-radius:4px;background:color-mix(in srgb,var(--hd-ink) 8%,transparent);line-height:var(--hc-tag-lh)}
+.hd .hc-meta .hd-score{font-size:var(--hc-sub);line-height:var(--hc-tag-lh)}
+.hc-meta .hd-ok{font-size:var(--hc-tag)}
 /* 下载 / 开始游玩 / 详情这组按钮在任何宽度、三个分区、装没装都钉在信息栏右下角：右边对齐信息栏的内边距，底边和小图条底边齐（2026-12-18 店主）。
    下载状态那行出现时贴在按钮上面 */
-.hc-acts{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:16px}
-.hc-text>.hd-state:not([hidden]){margin-top:auto!important;text-align:right}
+.hc-acts{display:flex;align-items:center;gap:var(--hc-btn-gap);margin-top:auto;padding-top:16px}
+.hc-text>.hd-state:not([hidden]){margin-top:auto!important}
 .hc-text>.hd-state:not([hidden])+.hc-acts{margin-top:0;padding-top:8px}
-.hd .hc-acts .dh-secondary{height:40px;padding:0 16px;font-size:14px;line-height:20px}
+.hd .hc-acts .dh-secondary{height:var(--hc-btn-h);padding:0 var(--hc-btn-pad2);font-size:var(--hc-btn-fs);line-height:var(--hc-btn-lh)}
+.hd .hc-acts .hd-mid{height:var(--hc-btn-h)}
+.hd .hc-acts .hd-mid .dh-primary{padding:0 var(--hc-btn-pad);gap:var(--hc-btn-gap);font-size:var(--hc-btn-fs);line-height:var(--hc-btn-lh)}
+.hd .hc-acts .dh-mark{width:var(--hc-btn-icon);height:var(--hc-btn-icon)}
 .hc-text .hd-state{padding-top:16px;font-size:12px;line-height:16px;color:var(--hd-gold)}
 /* 首屏背景是翻开那张的截图，四边渐隐到用户背景里（不糊），只用渐变压暗；两张交替淡入。
    下沿在截图下四分之一之前就淡完：游戏截图的对话框都在那里，横牌下面不露对话框的字 */

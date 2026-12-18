@@ -148,18 +148,21 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(rhythm.lines<=7,'简介最多 7 行，多的渐隐收尾，不铺成一大段：'+rhythm.lines);
  assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
  assert.ok(rhythm.gap<=80,'主角牌和下面那手牌到第一个区块不空一大条：'+rhythm.gap);
- /* 主角牌的按钮在任何宽度下都钉在信息栏右下角：右边缘、下边缘贴着信息栏的内边距，底边和小图条底边齐；简介不随栏宽变长，最多 7 行
-    （2026-12-18 店主：2560 下按钮位置不固定、简介铺满 17 行太爆炸） */
- const PIN=sel=>`(()=>{const q=s=>document.querySelector('${sel} '+s),text=q('.hc-text'),cs=getComputedStyle(text),tb=text.getBoundingClientRect(),acts=q('.hc-acts>button:last-of-type').getBoundingClientRect(),th=q('.hc-thumb:last-child'),syn=q('.hc-syn');
-   return {right:Math.round(tb.right-parseFloat(cs.paddingRight)-acts.right),bottom:Math.round(tb.bottom-parseFloat(cs.paddingBottom)-acts.bottom),thumbs:th?Math.round(th.getBoundingClientRect().bottom-acts.bottom):null,
-    lines:Number(syn.style.getPropertyValue('--hc-lines')),shown:Math.round(syn.clientHeight/28)};})()`;
+ /* 主角牌的按钮在任何宽度下都在信息栏底部：左边缘和标题左对齐，底边贴着信息栏的内边距、和小图条底边齐；按钮随窗口宽度缩放，2560 比 1920 高；
+    简介不随栏宽变长，最多 7 行（2026-12-18 店主：按钮靠左更顺手、2560 下按钮太小、简介铺满 17 行太爆炸） */
+ const PIN=sel=>`(()=>{const q=s=>document.querySelector('${sel} '+s),text=q('.hc-text'),cs=getComputedStyle(text),tb=text.getBoundingClientRect(),acts=q('.hc-acts>:first-child').getBoundingClientRect(),title=q('.hc-title').getBoundingClientRect(),th=q('.hc-thumb:last-child'),syn=q('.hc-syn');
+   return {left:Math.round(acts.left-title.left),bottom:Math.round(tb.bottom-parseFloat(cs.paddingBottom)-acts.bottom),thumbs:th?Math.round(th.getBoundingClientRect().bottom-acts.bottom):null,height:Math.round(acts.height),
+    lines:Number(syn.style.getPropertyValue('--hc-lines')),shown:Math.round(syn.clientHeight/parseFloat(getComputedStyle(syn).lineHeight))};})()`;
+ const pins={};
  for(const [width,height] of [[1920,1080],[2560,1440]]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await sleep(700);
-  const pin=await evaluate(PIN('.hc-card.is-info'));
+  const pin=pins[width]=await evaluate(PIN('.hc-card.is-info'));
   t.diagnostic(width+' 主角牌按钮和简介：'+JSON.stringify(pin));
-  assert.ok(Math.abs(pin.right)<=1&&Math.abs(pin.bottom)<=1&&Math.abs(pin.thumbs)<=1,width+' 下按钮钉在右下角、和小图条底边齐：'+JSON.stringify(pin));
+  assert.ok(Math.abs(pin.left)<=1&&Math.abs(pin.bottom)<=1&&Math.abs(pin.thumbs)<=1,width+' 下按钮和标题左对齐、在底部和小图条底边齐：'+JSON.stringify(pin));
   assert.ok(pin.lines<=7&&pin.shown<=7,width+' 下简介最多 7 行：'+JSON.stringify(pin));
  }
+ assert.equal(pins[1920].height,40,'1920 下按钮保持原来的 40 高');
+ assert.ok(pins[2560].height>pins[1920].height,'2560 下按钮比 1920 大：'+JSON.stringify(pins));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  /* 一条内容栏：分区切换贴栏左边、搜索贴栏右边，主角牌占满这条栏，新作与热门的面板也是这条栏，左右边线对齐；其余的牌是主角牌下面的一手牌，整张在栏里、不压在主角牌上；
     区块标题贴着自己的面板、离上一块远（2026-12-18 店主：牌只占中间一小块、两边空着，和下面的列表错开；上面那行和标题悬空） */
@@ -353,13 +356,13 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 小说的主角牌用同一个按钮位置 */
  const npin=await evaluate(PIN('.hc-card.is-info'));
  t.diagnostic('小说主角牌按钮：'+JSON.stringify(npin));
- assert.ok(Math.abs(npin.right)<=1&&Math.abs(npin.bottom)<=1&&npin.lines<=7,'小说的按钮也钉在右下角，简介最多 7 行：'+JSON.stringify(npin));
+ assert.ok(Math.abs(npin.left)<=1&&Math.abs(npin.bottom)<=1&&npin.lines<=7,'小说的按钮也和标题左对齐、在底部，简介最多 7 行：'+JSON.stringify(npin));
  /* 窄窗口（内容栏约 550）：小说横牌不被压到 200 来高，书名、作者、标签和按钮都完整在牌里（Codex 评审 P2） */
  await send('Emulation.setDeviceMetricsOverride',{width:640,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  const slim=await evaluate(`(()=>{const q=s=>document.querySelector('.hc-card.is-info '+s),box=q('.hc-text').getBoundingClientRect(),clip=q('.hc-clip').getBoundingClientRect(),t=q('.hc-title');
-   return {col:Math.round(document.querySelector('.hc-table').clientWidth),h:[t.scrollHeight,t.clientHeight,Math.round(box.height)],title:t.scrollHeight<=t.clientHeight+4&&t.clientHeight>=36,inside:['.hc-title','.hc-sub','.hc-by','.hc-meta','.hc-acts'].every(s=>{const r=q(s)?.getBoundingClientRect();return !r||r.height===0||r.top>=clip.top-1&&r.bottom<=clip.bottom+1;})};})()`);
+   return {col:Math.round(document.querySelector('.hc-table').clientWidth),h:[t.scrollHeight,t.clientHeight,Math.round(box.height)],title:t.scrollHeight<=t.clientHeight+4&&t.clientHeight>=parseFloat(getComputedStyle(t).lineHeight)-1,btn:Math.round(q('.hc-acts>:first-child').getBoundingClientRect().height),inside:['.hc-title','.hc-sub','.hc-by','.hc-meta','.hc-acts'].every(s=>{const r=q(s)?.getBoundingClientRect();return !r||r.height===0||r.top>=clip.top-1&&r.bottom<=clip.bottom+1;})};})()`);
  t.diagnostic('窄窗口小说牌：'+JSON.stringify(slim));
- assert.deepEqual({title:slim.title,inside:slim.inside},{title:true,inside:true},'窄窗口里小说牌的内容完整放得下：'+JSON.stringify(slim));
+ assert.deepEqual({title:slim.title,inside:slim.inside,btn:slim.btn>=36},{title:true,inside:true,btn:true},'窄窗口里小说牌的内容完整放得下：'+JSON.stringify(slim));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  assert.deepEqual(novel.tabs,['热门','新作','高分']);
  assert.deepEqual(novel.items,['小説 1','小説 2','小説 3']);
