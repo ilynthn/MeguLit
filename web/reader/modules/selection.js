@@ -3,7 +3,8 @@
  'use strict';if(!document.documentElement||!window.__megulitChinese?.localLookup){document.addEventListener('DOMContentLoaded',installSelection,{once:true});return;
   }
  const b=window.__megulitChinese;if(b.selectionInstalled)return;b.selectionInstalled=true;
- const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));let pointSerial=0;let card,current,anchor,serial=0,hold,down,suppressUntil=0;const pending=new Map(),
+ let gameCard=false,gameTicket=0,handledPress=false;
+ const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));let pointSerial=0;let card,current,anchor,serial=0,hold,down;const pending=new Map(),
   modelPanels=new Set();b.lookupConfigured=error=>{for(const item of modelPanels){if(!item.details.isConnected){modelPanels.delete(item);continue;}item.state.textContent=error||'已保存；仅手动点击解释或归纳时调用 API';
   if(!error)for(const f of Object.values(item.fields)){if(f.key.value)f.key.placeholder='本次运行已配置';f.key.value='';}}};
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};const button=(text,fn)=>{
@@ -17,7 +18,10 @@
  // Leave time for its reply to reach the card even when the first provider uses its full timeout.
  const translateSelection=args=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('选区翻译超时，请稍后重试'));},241_000);
   pending.set(id,{resolve,reject,timer});send({type:'lookupTranslate',id,args:{text:args.text,start:args.start,end:args.end}});});
- function close(keepSurface=false){stopDrag?.();if(card&&!keepSurface)try{b.lookupClosed?.();}catch{}if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
+ function close(keepSurface=false){
+  if(!keepSurface)cancelPress();
+  gameCard=false;gameTicket=0;
+  stopDrag?.();if(card&&!keepSurface)try{b.lookupClosed?.();}catch{}if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
   for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('选区已关闭'));}pending.clear();document.body.classList.remove('megulit-selection-open');try{send({
   type:'lookupCancel'});if(!keepSurface)send({type:'galLookup',open:false});}catch{}}
  function textBlock(word){const root=anchor?.closest?.('.sentence-text,.megulit-log-src');if(!root)return word;const own=root.getBoundingClientRect(),parent=root.parentElement?.getBoundingClientRect?.();
@@ -250,13 +254,16 @@
    for(const h of hits){const item=el('div','megulit-user-dict-entry'),head=el('div','megulit-user-dict-head');head.append(el('strong','',h.term),el('span','megulit-user-dict-reading',h.reading||''),
     el('span','megulit-user-dict-source',h.dictionary?.name||'我的辞典'));item.append(head);for(const d of (h.definitions||[]).slice(0,4))item.append(el('div','megulit-user-dict-def',d));box.append(item);}
    host.append(box);place();}).catch(()=>{});}
- async function show(args,at,result){const container=at?.startContainer;
-  const mark=args.sentenceMark??b.cardinalPair?.selection?.(container?.nodeType===1?container:container?.parentElement,args.text);
-  const line=b.studyLine;
+ async function show(args,at,result,game,line=b.studyLine){const container=at?.startContainer;
+  /* no episode at the time of the press is also a result: a recycled node may have one by now */
+  const mark='sentenceMark' in args?args.sentenceMark:b.cardinalPair?.selection?.(container?.nodeType===1?container:container?.parentElement,args.text);
   args={...args,sentenceMark:mark,...(line&&{studyLanguage:line.displayLanguage??line.languages[0],hookSequence:line.hookSequence,
     studyLine:{text:line.text,original:line.original,hookSequence:line.hookSequence}})};
-  if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.studyLanguage===args.studyLanguage&&current.hookSequence===args.hookSequence&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
-  current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','megulit-selection-card word-image-preview-portal');{const shot=b.precaptureReader?.();
+  if(gameCard===!!game&&(!game||mark?.episode)&&current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.studyLanguage===args.studyLanguage&&current.hookSequence===args.hookSequence&&current.text===args.text&&current.start===args.start&&current.end===args.end){
+   anchor=at;place();return;
+  }
+  close(true);gameCard=!!game;
+  current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','megulit-selection-card word-image-preview-portal');{const shot=game?game.shot:b.precaptureReader?.();
   if(shot)card.__megulitShot=shot;/* game-only picture: the card is never hidden for it */}card.setAttribute('role','dialog');card.setAttribute('aria-label',
   '本地查词与选区解释');const top=el('header');dragCard(top);if(typeof ResizeObserver==='function'){const watched=card;new ResizeObserver(()=>{if(card===watched&&watched.isConnected)place();
   }).observe(watched);}top.append(el('span',''),button('×',()=>close()));const body=el('div','megulit-selection-body'),status=el('div','megulit-muted','本地查询中…'),actions=el('footer'),
@@ -314,10 +321,11 @@
  }
  /* ② capture compositor: MeguLit draws the line itself and reports a click on one of its glyphs (screen px, char index
     in the drawn line); the same word card opens there, anchored on the click. */
- b.compositorLookup=async m=>{const text=String(m?.text||''),index=Number(m?.index);if(!text||!Number.isInteger(index)||index<0)return;const ticket=++pointSerial,sentenceMark=b.cardinalPair?.currentSelection?.(text);
-  try{const result=await b.localLookup('lookup_at_position',{text,position:index});if(!result||ticket!==pointSerial)return;const dpr=devicePixelRatio||1,x=Number(m.x)/dpr-screenX,
-   y=Number(m.y)/dpr-screenY,r={left:x-10,right:x+10,top:y-14,bottom:y+14,width:20,height:28};r.__megulitPoint={x,y};show({text,sentenceMark,start:result.start,end:result.end},r,result);}
-  catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}};
+ b.compositorLookup=m=>{const text=String(m?.text||''),position=Number(m?.index);if(!text||!Number.isInteger(position)||position<0)return;
+  const dpr=devicePixelRatio||1,x=Number(m.x)/dpr-screenX,y=Number(m.y)/dpr-screenY;
+  const rect={left:x-10,right:x+10,top:y-14,bottom:y+14,width:20,height:28,__megulitPoint:{x,y}};
+  const sentenceMark=b.cardinalPair?.currentSelection?.(text);
+  return lookupPoint({text,position,sentenceMark,rect,game:gameLookup(text,sentenceMark),study:b.studyLine});};
  /* 2026-12-04 (owner: 「文库和漫画还有日报的点读…功能和外观和 alt+t 的点读框完全一样」) a word of a text another page draws (a book,
     a comic page, the daily paper; web/lookup-host.js): the same lookup and the same card, anchored on the rectangles that page
     gives (this window's px). Resolves to the looked-up range so the page can mark the word; null when a later lookup took over. */
@@ -327,11 +335,45 @@
  /* a dragged phrase of such a text: the card with 选区翻译 and the phrase analysis, as after a drag on a game line */
  b.lookupRange=({text,start,end,rects,point,keep})=>{text=String(text||'');if(!text||!(end>start))return;pointSerial++;const list=(rects||[]).filter(r=>r&&(r.width||r.height)),
   at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;at.__megulitKeep=keepOf(keep);show({text,start,end},at);};
- async function showPoint(token){const ticket=++pointSerial;const {chars,text}=paragraphText(token),index=chars.indexOf(token),sentenceMark=b.cardinalPair?.selection?.(token,text);if(index<0)return;const position=chars.slice(0,
-  index).reduce((n,t)=>n+[...t.textContent].length,0);try{const result=await b.localLookup('lookup_at_position',{text,position});if(result&&ticket===pointSerial&&token.isConnected&&paragraphText(token).text===text){
-  const range=document.createRange();let n=0,first=null,last=null;for(const c of chars){const len=[...c.textContent].length;if(n+len>result.start&&n<result.end){
-  first=first||c;last=c;}n+=len;}if(first){range.setStartBefore(first);range.setEndAfter(last);}else range.selectNode(token);show({text,sentenceMark,start:result.start,end:result.end},
-  range,result);}}catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}}
+ // The media request snapshots the game's current line only. A different bound
+ // episode (even with identical text) cannot use that handle.
+ function gameLookup(text,mark){
+  if(!b.isGalBound?.())return null;
+  const active=b.cardinalPair?.currentSelection?.(text);
+  if(mark?.episode!==active?.episode)return {shot:null};
+  return {shot:b.precaptureReader?.()};
+ }
+ function pointAt(token){
+  const {chars,text}=paragraphText(token),index=chars.indexOf(token);
+  if(index<0)return null;
+  const position=chars.slice(0,index).reduce((n,t)=>n+[...t.textContent].length,0);
+  const sentenceMark=b.cardinalPair?.selection?.(token,text);
+  return {token,text,position,sentenceMark,rect:token.getBoundingClientRect(),game:gameLookup(text,sentenceMark),study:b.studyLine};
+ }
+ function pointAnchor({token,text,sentenceMark,rect,game},result){
+  if(!token)return rect;
+  const live=token.isConnected&&paragraphText(token);
+  if(!live||live.text!==text||!live.chars.includes(token)||
+     b.cardinalPair?.selection?.(token,text)?.episode!==sentenceMark?.episode)return game?rect:null;
+  const range=document.createRange();let n=0,first=null,last=null;
+  for(const c of live.chars){const len=[...c.textContent].length;
+   if(n+len>result.start&&n<result.end){first=first||c;last=c;}n+=len;}
+  if(first){range.setStartBefore(first);range.setEndAfter(last);}else range.selectNode(token);
+  return range;
+ }
+ async function lookupPoint(point){
+  if(!point)return;
+  const {text,position,sentenceMark,game,study}=point,ticket=++pointSerial;
+  gameTicket=game?ticket:0;
+  try{
+   const result=await b.localLookup('lookup_at_position',{text,position});
+   if(!result||ticket!==pointSerial)return;
+   const at=pointAnchor(point,result);
+   if(at)show({text,sentenceMark,start:result.start,end:result.end},at,result,game,study);
+  }catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}
+  finally{if(gameTicket===ticket)gameTicket=0;}
+ }
+ const showPoint=token=>lookupPoint(pointAt(token));
  for(const type of ['mouseover','mousemove'])document.addEventListener(type,e=>{if(card&&e.target.closest?.('.sentence-text'))e.stopImmediatePropagation();},true);
  /* E427 The styled dropdown list (.mg-select-pop) sits on <body>, outside the card: picking another homograph there must not count as a click outside, which closed the card before the switch ran. */
  /* 2026-12-05 the 新手引导 dims the screen with its own blockers (.mg-tour): the word under a blocker was still found by geometry and looked up, so a click on the dimmed line opened the card behind the tour. */
@@ -356,9 +398,19 @@
   const token=tokenAt(e);
   return token?.closest('.megulit-art-row')?null:token;
  }
- document.addEventListener('pointerdown',e=>{if(inOwn(e.target))return;const token=lookupTarget(e);if(card&&!token)close();pointerTrace('down',
-  e,token);if(!token||e.button!==0)return;down={x:e.clientX,y:e.clientY,token};clearTimeout(hold);if(e.pointerType==='touch')hold=setTimeout(()=>{suppressUntil=Date.now()+700;
-  const selection=selected();selection?show(selection.args,selection.anchor):showPoint(token);},480);},true);
+ document.addEventListener('pointerdown',e=>{
+  if(inOwn(e.target))return;
+  if(e.button===0){cancelPress();handledPress=false;}
+  const token=lookupTarget(e);if(card&&!token)close();pointerTrace('down',e,token);
+  if(!token||e.button!==0)return;
+  const point=b.isGalBound?.()?pointAt(token):null;
+  if(point&&gameTicket){pointSerial++;gameTicket=0;}
+  down={x:e.clientX,y:e.clientY,token,point,id:e.pointerId};clearTimeout(hold);
+  if(e.pointerType==='touch')hold=setTimeout(()=>{
+   handledPress=true;down=null;
+   const selection=selected();selection?show(selection.args,selection.anchor):lookupPoint(point||pointAt(token));
+  },480);
+ },true);
  /* E422 (user, WoH, screen recording: dragging over the text, the red highlight jumped to 「魔法」, 「見たコト」, 「とは違」 in
     other lines and off the page, now and then). The browser's own drag selection ran alongside this one: on a page every
     sentence is its own positioned box, and once the pointer left the sentence the drag began in, the native selection
@@ -368,31 +420,80 @@
  document.addEventListener('pointermove',e=>{
   if(!down||!(e.buttons&1)||Math.hypot(e.clientX-down.x,e.clientY-down.y)<=6)return;
   clearTimeout(hold);
+  if(!down.token.isConnected)return;
   const end=e.target.closest?.('.char-token:not(.megulit-typewriter-pending)')||tokenAt(e);
   const {root,chars,text}=paragraphText(down.token);
+  if(down.point&&(text!==down.point.text||b.cardinalPair?.selection?.(down.token,text)?.episode!==down.point.sentenceMark?.episode))return;
   /* E422: outside the sentence the drag began in, keep the last range (never a range through other lines) */
   if(!root||!end||!root.contains(end)){if(down.drag?.anchor){const s=getSelection();if(s&&(s.rangeCount!==1||s.getRangeAt(0).toString()!==down.drag.anchor.toString())){
    s.removeAllRanges();s.addRange(down.drag.anchor);}}return;}
   if(down.drag?.end===end)return;
-  const a=chars.indexOf(down.token),b=chars.indexOf(end);
-  if(a<0||b<0)return;
-  const first=Math.min(a,b),last=Math.max(a,b),range=document.createRange();
+  const a=chars.indexOf(down.token),to=chars.indexOf(end);
+  if(a<0||to<0)return;
+  const first=Math.min(a,to),last=Math.max(a,to),range=document.createRange();
   range.setStartBefore(chars[first]);range.setEndAfter(chars[last]);
   const start=chars.slice(0,first).reduce((n,t)=>n+[...t.textContent].length,0);
   down.drag={end,args:{text,start,end:start+[...range.toString()].length},anchor:range};
   const selection=getSelection();selection?.removeAllRanges();selection?.addRange(range);
  },true);
- const finish=e=>{clearTimeout(hold);const drag=down?.drag;down=null;if(drag){e.stopImmediatePropagation();suppressUntil=Date.now()+500;show(drag.args,drag.anchor);
-  return;}if(inOwn(e.target))return;if(e.detail>=2&&e.target?.closest?.('.sentence-text')){const token=tokenAt(e);try{getSelection()?.removeAllRanges();}catch{}if(token){
-  e.stopImmediatePropagation();suppressUntil=Date.now()+500;pointerTrace('double',e,token);showPoint(token);}return;}const selection=selected();if(selection){e.stopImmediatePropagation();
-  suppressUntil=Date.now()+500;show(selection.args,selection.anchor);}};document.addEventListener('pointerup',finish,true);document.addEventListener('mouseup',finish,
-  true);document.addEventListener('pointercancel',()=>{clearTimeout(hold);if(down?.drag)getSelection()?.removeAllRanges();down=null;},true);
- document.addEventListener('click',e=>{const token=lookupTarget(e);if(!token)return;e.preventDefault();e.stopImmediatePropagation();
-  if(Date.now()>=suppressUntil){pointerTrace('click',e,token);showPoint(token);}},true);
+ // A release is followed by compatibility mouseup/click. Consume only this gesture,
+ // even when the selected line has vanished and the browser will not send a click.
+ const finish=e=>{
+  if(e.button!==0||handledPress||(down&&e.type==='pointerup'&&down.id!==e.pointerId))return;
+  clearTimeout(hold);
+  const press=down;down=null;
+  if(press?.drag){
+   e.stopImmediatePropagation();handledPress=true;
+   const {args,anchor}=press.drag;
+   if(press.point)args.sentenceMark=press.point.sentenceMark;
+   show(args,anchor,null,press.point?.game);return;
+  }
+  if(press?.point){
+   handledPress=true;
+   if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<=6){
+    pointerTrace('click',e,press.token);lookupPoint(press.point);
+   }
+   return;
+  }
+  if(inOwn(e.target))return;
+  if(e.detail>=2&&e.target?.closest?.('.sentence-text')){
+   const token=tokenAt(e);try{getSelection()?.removeAllRanges();}catch{}
+   if(token){e.stopImmediatePropagation();handledPress=true;pointerTrace('double',e,token);showPoint(token);}
+   return;
+  }
+  const selection=selected();
+  if(selection){e.stopImmediatePropagation();handledPress=true;show(selection.args,selection.anchor);}
+ };
+ document.addEventListener('pointerup',finish,true);document.addEventListener('mouseup',finish,true);
+ function cancelPress(){
+  if(!down)return;
+  clearTimeout(hold);if(down.drag)getSelection()?.removeAllRanges();down=null;handledPress=true;
+ }
+ document.addEventListener('pointercancel',e=>{if(down?.id===e.pointerId)cancelPress();},true);
+ addEventListener('blur',cancelPress);
+ document.addEventListener('click',e=>{
+  if(handledPress&&e.button===0&&!inOwn(e.target)&&e.detail>0){handledPress=false;e.preventDefault();e.stopImmediatePropagation();return;}
+  const token=lookupTarget(e);if(!token)return;e.preventDefault();e.stopImmediatePropagation();
+  pointerTrace('click',e,token);showPoint(token);
+ },true);
  document.addEventListener('contextmenu',e=>{if(!e.target.closest?.('.sentence-text'))return;e.preventDefault();e.stopImmediatePropagation();const selection=selected(),
   token=tokenAt(e);if(selection)show(selection.args,selection.anchor);else if(token)showPoint(token);},true);
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&card){e.stopPropagation();close();}},true);addEventListener('resize',place);const source=b.onSourceText;
-  b.onSourceText=text=>{if(current&&text.trim()!==current.text.trim())close();source?.(text);};
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(card||gameTicket||down)){e.stopPropagation();close();}},true);
+ addEventListener('resize',place);
+ const source=b.onSourceText,status=b.galStatus;
+ let owner;
+ b.onSourceText=text=>{if(current&&!gameCard&&!gameTicket&&text.trim()!==current.text.trim())close();source?.(text);};
+ b.galStatus=m=>{
+  const next=m.type==='bound'&&m.gameProcessId?[m.gameProcessId,m.gameStarted,m.gameHwnd].join(':'):null;
+  const reset=m.bound===false||m.type==='gameClosed'||m.gameAttached===false||m.hookActive===false||
+   m.hookRecovering===true||(next&&owner&&next!==owner);
+  if(reset){
+   if(gameCard||gameTicket)close();else cancelPress();
+   owner=null;
+  }else if(m.dialogVisible===false&&!gameCard&&!gameTicket&&!down?.point)close();
+  if(next)owner=next;
+  status?.(m);
+ };
  b.openLocalSelection=(args,at)=>show(args,at||{left:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2});b.closeLocalSelection=close;
 
  // How to get a key, shown in the card and in the settings panel (user, 2026-11-09): why an AI is needed, that any cost
