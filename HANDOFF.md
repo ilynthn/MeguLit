@@ -1,5 +1,4 @@
 # HANDOFF：谁等 CI #2037什么
-| 魚魚棟 · Claude | 遮盖模式：游戏对话框不在了（进 CG、右键隐藏）阅读框跟着收起，对话框回来或来新句再出现 | — | t3/cover-mode-dialog-hide | 12-18 | 在做 |
 | 魚魚棟 · Claude | 阅读层：文字带里行首是汉字时它的注音被删掉（读音比字宽就越过文字带左沿，同一行别的注音也跟着丢）；内嵌共用路径，遮盖模式 #2545 另修 | — | t3/reader-ruby-clipping | 12-18 | 等 CI #2552 |
 | 魚魚棟 · Claude | 库和详情：左栏状态列出没设状态、列表视图合集行写状态、回想/分支图对没有剧情目录的游戏直说不支持（KiriKiri 读不到任何 CG 不再报支持 0 张）、小说家吧站名统一、设置页默认打开第一页 | — | t3/ui-tour-library-detail | 12-18 | 等 CI #2551 |
 | 魚魚棟 · Claude | 阅读层打字机：区域确认丢一条后字永久不显示（几何相同不重发、同序号只确认一次、派发失败直接丢） | — | t3/region-confirm-delivery | 12-18 | 在做 |
@@ -63,6 +62,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 遮盖模式：游戏对话框不在了（进 CG、右键隐藏）阅读框跟着收起，对话框回来或来新句再出现 | — | t3/cover-mode-dialog-hide | 12-18 | 在做 |
 | 魚魚棟 · Claude | 库和详情页：库左栏和分支图无极拖宽（共用 pane-resize.js），回想 CG 大小可调，CG 右键制卡（卡片墙制卡流程） | — | t3/library-left-pane-free-resize | 12-18 | PR #2580 等 CI |
 | 魚魚棟 · Claude | 教程测试偶发 ENOENT：书架问一次引导后读 tutorial-progress.json 早于服务保存完成，改为等这次保存的服务应答再读 | — | t3/tutorial-progress-write-race | 12-18 | PR 等 CI |
 | 魚魚棟 · Claude | 小说阅读器测试：本地书迟到缺译用例在 CI 偶发超过 30 s，文件内用例共用一个 Edge、启动关闭移出用例时限 | — | t3/stabilize-reader-timeout | 12-18 | 在做 |
