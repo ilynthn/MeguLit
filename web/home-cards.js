@@ -80,21 +80,21 @@ export function mountHomeCards(stage,o){
 
  /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
     左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；小说和漫画左边是一张 3:4 的封面，只占封面那么宽（mw），剩下的给抽屉，横牌矮一些（最高栏宽的 0.36，不然封面右边空一大块）。
-    栏宽到 1440 以上（2560 屏）右栏比简介的七行高出一大块，小图条挪到右栏最下面（学 Steam 商店首页大图右边那排截图），大图独占左栏、横牌矮一截（is-roomy）。
+    栏宽到 1440 以上（2560 屏）右栏比简介的七行高出一大块：简介多给几行，分数、标签和按钮压到右栏底部、和小图条底边齐（is-roomy，样式在 home-discover.css）。
     其余的牌是横牌下面的一手牌：整张露出来、点了翻开它，不再分两半扇在横牌两边当填充。台面高度 = 横牌 + 一手牌 */
  let wide={w:1200,h:532,mw:720,hand:.34};
  function measure(){const W=table.clientWidth||1200,ww=Math.round(W),inner=ww*.6-16,roomy=!book&&ww>=1440,
-   gh=Math.round(Math.max(400,roomy?16+inner*9/16+16:16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.min(gh,Math.round(ww*.36)):gh,hand=Math.max(.3,Math.min(.5,.34*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
+   gh=Math.round(Math.max(400,16+inner*9/16+8+(inner-24)/4*9/16+16)),wh=book?Math.min(gh,Math.round(ww*.36)):gh,hand=Math.max(.3,Math.min(.5,.34*ww/1200)),mw=book?Math.round((wh-32)*3/4)+16:Math.round(ww*.6);
   wide={w:ww,h:wh,mw,hand};table.classList.toggle('is-roomy',roomy);table.style.setProperty('--hc-ww',ww+'px');table.style.setProperty('--hc-wh',wh+'px');table.style.setProperty('--hc-mw',mw+'px');table.style.height=(16+wh+HAND_TOP+Math.round(CARD.h*hand)+HAND_ROOM)+'px';}
  measure();
  /* 信息栏的简介能放几行（home-discover.css 的 .hc-syn，行高 28）：信息栏的高度减去标题、副标题、分数标签、按钮这些占掉的，剩下的放简介。
     不按简介自己的高度算：行数定了简介的高度，再拿它算行数会卡在第一次量到的那个数（牌还没翻开时只有一行）。
     信息栏和里面每一项变高变矮（翻开、改窗口、作者和标签晚到）都重算 */
- /* 简介最多 7 行（大屏上信息栏很高，铺满会是一大段，2026-12-18）；放不下的最后一行渐隐收尾（is-cut） */
- const px=v=>parseFloat(v)||0,SYN_MAX=7;
+ /* 简介最多 7 行（大屏上信息栏很高，铺满会是一大段，2026-12-18）；宽栏（is-roomy）不限行数，按右栏剩下的高度放满；放不下的最后一行渐隐收尾（is-cut） */
+ const px=v=>parseFloat(v)||0,SYN_MAX=()=>table.classList.contains('is-roomy')?Infinity:7;
  function fitText(text){const syn=text.querySelector('.hc-syn');if(!syn)return;const cs=getComputedStyle(text);let room=text.clientHeight-px(cs.paddingTop)-px(cs.paddingBottom)-px(getComputedStyle(syn).marginTop);
   for(const c of text.children){if(c===syn)continue;const s=getComputedStyle(c);if(s.display!=='none')room-=c.offsetHeight+px(s.marginTop)+px(s.marginBottom);}
-  const n=String(Math.max(1,Math.min(SYN_MAX,Math.floor((room+2)/28))));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);
+  const n=String(Math.max(1,Math.min(SYN_MAX(),Math.floor((room+2)/28))));if(syn.style.getPropertyValue('--hc-lines')!==n)syn.style.setProperty('--hc-lines',n);
   syn.classList.toggle('is-cut',syn.scrollHeight>syn.clientHeight+2);}
  const lines=new ResizeObserver(list=>{const done=new Set();for(const e of list){const t=e.target.closest('.hc-text');if(t&&!done.has(t)){done.add(t);fitText(t);}}});
  const watch=(box,on)=>{const t=box.querySelector('.hc-text');if(!t)return;for(const n of [t,...t.children])on?lines.observe(n):lines.unobserve(n);};

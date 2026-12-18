@@ -127,12 +127,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 小说和漫画的横牌比游戏矮、信息栏宽：简介一行最多约 36 字，不铺成一长条 */
 .hc-table.is-book .hc-syn{max-width:36em}
 .hc-thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-/* 宽栏（home-cards.js 的 is-roomy）：小图条在右栏最下面、和大图底边齐，大图独占左栏 */
-.hc-table.is-roomy .hc-info{grid-template-rows:minmax(0,1fr) auto}
-.hc-table.is-roomy .hc-media{display:contents}
-.hc-table.is-roomy .hc-shots{grid-column:1;grid-row:1/span 2;align-self:start;margin:16px 0 16px 16px}
-.hc-table.is-roomy .hc-text{grid-column:2;grid-row:1}
-.hc-table.is-roomy .hc-thumbs{grid-column:2;grid-row:2;padding:0 24px 16px}
+/* 宽栏（home-cards.js 的 is-roomy）：右栏按左边大图加小图条的高度铺满，简介多放几行，分数、标签和按钮压到底部、和小图条底边齐 */
+.hc-table.is-roomy .hc-syn{margin-bottom:auto}
 .hc-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
 .hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}

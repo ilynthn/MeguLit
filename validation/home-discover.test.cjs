@@ -149,12 +149,12 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(rhythm.lines<=7,'简介最多 7 行，多的渐隐收尾，不铺成一大段：'+rhythm.lines);
  assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
  assert.ok(rhythm.gap<=80,'主角牌和下面那手牌到第一个区块不空一大条：'+rhythm.gap);
- /* 2560 屏（2026-12-18 店主：主角牌右栏按钮下面空一大块）：小图条挪到右栏最下面、和大图底边齐，简介放不满时空白留在按钮和小图条之间，不在牌底下空一大块 */
+ /* 2560 屏（2026-12-18 店主：主角牌右栏按钮下面空一大块）：右栏按左边大图加小图条的高度铺满：简介多放几行，按钮压到右栏底部、和小图条底边齐 */
  await send('Emulation.setDeviceMetricsOverride',{width:2560,height:1440,deviceScaleFactor:1,mobile:false});await sleep(700);
  const roomy=await evaluate(`(()=>{const q=s=>document.querySelector('.hc-card.is-info '+s).getBoundingClientRect(),acts=q('.hc-acts'),text=q('.hc-text'),thumbs=q('.hc-thumb'),shot=q('.hc-shots');
-   return {right:thumbs.left>=text.left-1,under:Math.round(thumbs.top-acts.bottom),bottom:Math.round(Math.abs(thumbs.bottom-shot.bottom))};})()`);
+   return {left:thumbs.right<=text.left,bottom:Math.round(Math.abs(acts.bottom-thumbs.bottom)),lines:Number(document.querySelector('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines'))};})()`);
  t.diagnostic('2560 右栏：'+JSON.stringify(roomy));
- assert.ok(roomy.right&&roomy.bottom<=2,'2560 下小图条在右栏底部、和大图底边齐，按钮下面不空一大块：'+JSON.stringify(roomy));
+ assert.ok(roomy.left&&roomy.bottom<=2&&roomy.lines>7,'2560 下右栏铺满：简介多于 7 行，按钮底边和小图条底边齐：'+JSON.stringify(roomy));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  /* 一条内容栏：分区切换贴栏左边、搜索贴栏右边，主角牌占满这条栏，新作与热门的面板也是这条栏，左右边线对齐；其余的牌是主角牌下面的一手牌，整张在栏里、不压在主角牌上；
     区块标题贴着自己的面板、离上一块远（2026-12-18 店主：牌只占中间一小块、两边空着，和下面的列表错开；上面那行和标题悬空） */
