@@ -2,6 +2,67 @@
 // with the game name and a screenshot instead of only saying the original stays visible.
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path');
 const {HookControl}=require('../core/hook-control.cjs');
+
+function readerNotices(){
+ const visible=new Set(),timers=new Map(),collections=[];
+ let next=0;
+ const document={
+  readyState:'complete',documentElement:{lang:'zh'},head:{append(){}},
+  body:{classList:{toggle(){}},appendChild(n){visible.add(n);}},
+  createElement:()=>({style:{},setAttribute(){},addEventListener(type,fn){this['on'+type]=fn;},remove(){visible.delete(this);}}),
+  querySelectorAll:()=>[],querySelector:s=>[...visible].find(n=>s.slice(1).split('.').every(c=>n.className.split(' ').includes(c)))
+ };
+ const reader={galStatus(){}};
+ require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/hook-panel.js'),'utf8'),{
+  window:{__megulitChinese:reader},document,MutationObserver:class{observe(){}},
+  Set:class extends Set{constructor(...args){super(...args);collections.push(this);}},
+  Map:class extends Map{constructor(...args){super(...args);collections.push(this);}},
+  setTimeout(fn,ms){timers.set(++next,{fn,ms});return next;},clearTimeout(id){timers.delete(id);}
+ });
+ function fire(ms){
+  for(const [id,timer] of [...timers])if(timer.ms===ms&&timers.delete(id))timer.fn();
+ }
+ return {send:reader.galStatus,visible,timers,fire,get:document.querySelector,retained:()=>collections.reduce((sum,c)=>sum+c.size,0)};
+}
+
+test('反复重启游戏不保留往局的提示标记或计时器',()=>{
+ const r=readerNotices();
+ for(let i=1;i<=100;i++)r.send({gameProcessId:7,gameStarted:String(i),sourceChinese:true,hookEmbedUnsupported:true,sharedAdaptation:i});
+ assert.equal(r.visible.size,3);
+ assert.ok(r.retained()<=6,'提示记录数量为 '+r.retained());
+ assert.equal(r.timers.size,3);
+ r.send({type:'gameClosed'});
+ assert.equal(r.retained(),0);
+ assert.equal(r.timers.size,0);
+ assert.equal(r.visible.size,0);
+});
+
+test('换游戏立即撤回旧提示，同一局手动关闭和自然消失后都不重复提示',()=>{
+ const r=readerNotices();
+ const status={gameProcessId:7,gameStarted:'1',sourceChinese:true,hookEmbedUnsupported:true,sharedAdaptation:1};
+ r.send(status);
+ const n=r.get('.megulit-embed-feedback');
+ n.onclick({stopPropagation(){}});n.onclick({stopPropagation(){}});
+ r.fire(650);
+ assert.equal(r.visible.size,2);
+ assert.equal(r.timers.size,2);
+ r.fire(8000);r.fire(650);
+ assert.ok(r.get('.megulit-chinese-notice'));
+ r.fire(20000);r.fire(650);
+ r.send(status);
+ assert.equal(r.visible.size,0);
+ r.send({sourceForeign:true});
+ assert.ok(r.get('.megulit-chinese-notice.is-foreign'));
+ r.send({gameProcessId:8});
+ assert.equal(r.visible.size,0);
+ assert.equal(r.timers.size,0);
+ r.send({sourceForeign:true,hookEmbedUnsupported:true});
+ assert.equal(r.visible.size,2);
+ r.send({sourceForeign:false,hookEmbedUnsupported:false});
+ assert.equal(r.timers.size,0);
+ assert.equal(r.visible.size,0);
+});
+
 function host(threads){const sent=[];return {sent,preferences:{hookHide:true,hookProfile:'read'},state:{gameProcessId:7,gameStarted:'t',bound:true},
  hooks:{state:{hookThreads:threads}},notify:m=>sent.push(m),send:()=>{},save(p){this.preferences=p;}};}
 
@@ -20,7 +81,7 @@ test('starting an embed clears the hint; an embeddable stream never shows it',()
 
 test('reader shows the hint once per game under the caption and keeps a feedback button in the panel',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'..','web/reader/modules/hook-panel.js'),'utf8');
- assert.match(ui,/feedbackShown\.has\(id\)/);assert.match(ui,/querySelector\('\.sentence-window'\)/);assert.match(ui,/setTimeout\(close,8000\)/);
+ assert.match(ui,/querySelector\('\.sentence-window'\)/);assert.match(ui,/trackNotice\('feedback',n,8000\)/);
  assert.match(ui,/data-hook-feedback/);assert.match(ui,/github\.com\/ilynthn\/MeguLit\/issues/);
  for(const lang of ['zh:','ja:','en:'])assert.ok(ui.includes(lang),lang);
 });

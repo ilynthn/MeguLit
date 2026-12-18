@@ -5,7 +5,25 @@
  let state={},panels=new Set();
  const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));
  /* E346 (user 2026-11-10): when no stream of any engine can be embedded, say once under the caption how to get the game adapted; the 内嵌 panel keeps the same line with a button. */
- const FEEDBACK_URL='https://github.com/ilynthn/MeguLit/issues',feedbackShown=new Set();
+ const FEEDBACK_URL='https://github.com/ilynthn/MeguLit/issues';
+ let noticeRun='',sharedShown=0;
+ const shown=new Set(),notices=new Map();
+ function removeNotice(key){
+  const item=notices.get(key);if(!item)return;
+  clearTimeout(item.timer);item.node.remove();notices.delete(key);
+ }
+ function trackNotice(key,node,ms){
+  removeNotice(key);
+  const item={node,closing:false};
+  const close=()=>{
+   if(item.closing||notices.get(key)!==item)return;
+   item.closing=true;clearTimeout(item.timer);node.style.opacity='0';
+   item.timer=setTimeout(()=>removeNotice(key),650);
+  };
+  if(key==='feedback')node.addEventListener('click',e=>{e.stopPropagation();close();},{capture:true});
+  else node.onclick=close;
+  item.timer=setTimeout(close,ms);notices.set(key,item);
+ }
  const feedbackCopy=()=>({zh:['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'],ja:['このゲームはまだ原文を隠せません：「について」からゲーム名とスクリーンショットを添えて報告してください。通常 1 日以内に対応します','報告する'],
   en:['This game cannot hide its original text yet. Send feedback from About with the game name and a screenshot; it is usually supported within a day','Send feedback']})[(document.documentElement.lang||'zh').slice(0,
   2)]||['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'];
@@ -23,8 +41,9 @@
  const openFeedback=()=>{try{const inv=window.__TAURI_INTERNALS__?.invoke;if(inv){inv('plugin:opener|open_url',{url:FEEDBACK_URL}).catch(()=>navigator.clipboard?.writeText(FEEDBACK_URL));
   return;}}catch{}try{navigator.clipboard.writeText(FEEDBACK_URL);}catch{}};
  /* E347: a Chinese build (or Chinese text read as garbage) is said where the user is looking, once per game run */
- const chineseShown=new Set();
- function chineseNotice(kind){const id=String(state.gameProcessId||'')+'|'+String(state.gameStarted||'')+'|'+(kind||'');if(chineseShown.has(id))return;chineseShown.add(id);document.querySelector('.megulit-chinese-notice')?.remove();
+ function chineseNotice(kind='chinese'){
+  if(shown.has(kind))return;shown.add(kind);
+  removeNotice(kind==='foreign'?'chinese':'foreign');
   /* 2026-11-13 a game showing English (or another language) that MeguLit could not map back to Japanese */
   const copy=(kind==='foreign'?{zh:'检测到游戏目前显示的不是日文（例如英文），MeguLit 需要日文原文。请在游戏自己的设置或 Steam（游戏属性 → 语言）里切换成日文后继续',ja:'ゲームが日本語以外（英語など）で表示されています。MeguLit には日本語の原文が必要です。ゲームの設定か Steam（プロパティ → 言語）で日本語に切り替えてください',en:'The game is showing a language other than Japanese (English, for example). MeguLit needs the Japanese original: switch the game to Japanese in its own settings or in Steam (Properties → Language)'}:{zh:'检测到游戏剧本目前是中文，MeguLit 需要日文原文。请先在游戏设置或 Steam（游戏属性 → 语言）里改成日文；游戏本身不支持日文的话，用「工具 → 换成日文」；如果游戏目录里没有检测到日文剧本，需要先自行获取日文原版资源，再选「从日文原版导入」，支持直接导入生肉压缩包，自动恢复成日文',
    ja:'ゲームのシナリオが中国語になっています。MeguLit には日本語の原文が必要です。まずゲームの設定か Steam（プロパティ → 言語）で日本語に切り替えてください。ゲームが日本語に対応していなければ「ツール → 日本語版へ」を使ってください。ゲームフォルダに日本語のシナリオが見つからない場合は、日本語版の素材を用意してから「日本語原版から取り込む」を選んでください（日本語版の圧縮ファイルをそのまま取り込めます）',
@@ -34,25 +53,35 @@
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffe2c2;background:rgba(70,16,16,.85);border:1px solid rgba(255,140,120,.45);border-radius:8px;padding:8px 12px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
   const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);max-width:min(640px,calc(var(--megulit-screen-width,100vw) - 32px));';
    document.body.appendChild(n);}
-  const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.onclick=close;setTimeout(close,20000);}
+  trackNotice(kind,n,20000);}
  /* E370: a game started from another user's shared adaptation record says so once under the caption */
- let sharedShown=0;
- function sharedNotice(stamp){if(stamp===sharedShown)return;sharedShown=stamp;document.querySelector('.megulit-shared-notice')?.remove();
+ function sharedNotice(stamp){if(stamp===sharedShown)return;sharedShown=stamp;
   const copy=({zh:'已套用共享适配设置',ja:'共有された適応設定を適用しました',en:'Applied shared adaptation settings'})[(document.documentElement.lang||'zh').slice(0,2)]||'已套用共享适配设置';
   const n=document.createElement('div');n.className='megulit-shared-notice';n.setAttribute('role','status');n.textContent=copy;
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#d4f3e2;background:rgba(12,40,28,.78);border:1px solid rgba(110,210,160,.35);border-radius:8px;padding:6px 10px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
   const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);max-width:min(640px,calc(var(--megulit-screen-width,100vw) - 32px));';
    document.body.appendChild(n);}
-  const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.onclick=close;setTimeout(close,8000);}
- function captionFeedback(){const id=String(state.gameProcessId||'')+'|'+String(state.gameStarted||'');if(feedbackShown.has(id))return;feedbackShown.add(id);document.querySelector('.megulit-embed-feedback')?.remove();
+  trackNotice('shared',n,8000);}
+ function captionFeedback(){if(shown.has('feedback'))return;shown.add('feedback');
   const n=document.createElement('div');n.className='megulit-embed-feedback';n.setAttribute('role','status');n.textContent=feedbackCopy()[0];
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffd9a8;background:rgba(40,20,10,.78);border:1px solid rgba(255,190,120,.35);border-radius:8px;padding:6px 10px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
   /* 2026-11-21 (owner screenshot, ファタモルガーナの館: a narrow brown box over the line's last character and the translation): inside the sentence
      window an anchored line (text-place.js max-width, game row breaks) squeezed it into a strip at the line's end. It is its own box, fixed */
   n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);width:max-content;max-width:min(620px,calc(var(--megulit-screen-width,100vw) - 32px));margin:0;';
   document.body.appendChild(n);
-  const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.addEventListener('click',e=>{e.stopPropagation();close();},{capture:true});setTimeout(close,
-   8000);}
+  trackNotice('feedback',n,8000);}
+ function updateNotices(m){
+  const run=String(state.gameProcessId||'')+'|'+String(state.gameStarted||'');
+  if(m.type==='gameClosed'||run!==noticeRun){
+   for(const key of notices.keys())removeNotice(key);
+   shown.clear();sharedShown=0;noticeRun=run;
+   if(m.type==='gameClosed')return;
+  }
+  if(m.sourceChinese===true)chineseNotice();else if(m.sourceChinese===false)removeNotice('chinese');
+  if(m.sourceForeign===true)chineseNotice('foreign');else if(m.sourceForeign===false)removeNotice('foreign');
+  if(Number.isFinite(m.sharedAdaptation)&&m.sharedAdaptation>0)sharedNotice(m.sharedAdaptation);
+  if(m.hookEmbedUnsupported===true)captionFeedback();else if(m.hookEmbedUnsupported===false)removeNotice('feedback');
+ }
  function permissionText(){
   const notice=state.hookPermissionNotice||state.hookBlockedNotice;
   return notice?.[document.documentElement.lang?.slice(0,2)]||notice?.zh||'';
@@ -61,8 +90,8 @@
   if(m.type==='gameClosed'){state.hookPermissionNotice=null;state.hookBlockedNotice=null;}
   b.permissionCardStatus?.(m,state);
   /* E416: the reader knows when the hook can only read (the game's text stays visible); fallbacks key off this class only */if('hookEmbedUnsupported' in m||'hookProfile' in m)document.body.classList.toggle('megulit-readonly-hook',
-  state.hookEmbedUnsupported===true&&state.hookProfile!=='off');if(m.sourceChinese===true)chineseNotice();else if(m.sourceChinese===false)document.querySelector('.megulit-chinese-notice')?.remove();if(m.sourceForeign===true)chineseNotice('foreign');else if(m.sourceForeign===false)document.querySelector('.megulit-chinese-notice.is-foreign')?.remove();
-  if(Number.isFinite(m.sharedAdaptation)&&m.sharedAdaptation>0)sharedNotice(m.sharedAdaptation);if(m.hookEmbedUnsupported===true)captionFeedback();else if(m.hookEmbedUnsupported===false)document.querySelector('.megulit-embed-feedback')?.remove();
+  state.hookEmbedUnsupported===true&&state.hookProfile!=='off');
+  updateNotices(m);
   if(m.hookProfile)b.restoreGalSettings?.({hookProfile:m.hookProfile,maskMode:m.hookAutoOcr?'local':'hook',bindEnabled:true});for(const p of panels)if(p.isConnected)paint(p);
   else panels.delete(p);};
  const style=document.createElement('style');style.textContent=`
