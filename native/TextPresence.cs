@@ -114,10 +114,11 @@ public sealed class TextPresence {
 // without MeguLit's layers) with TextPresence, as GSM's last-sent monitoring does:
 //  - armed for each line once it has been up ArmMs (a typewriter has drawn some of it): the line's rows the bridge already read for
 //    the frame (GameTextMask cover read), else one detection on the frame's area;
-//  - checked every IntervalMs (GSM's PRESENCE_POLL_INTERVAL), on the scene probe's frame when it takes one, else on a capture of
+//  - checked every IntervalMs (GSM's PRESENCE_POLL_INTERVAL is 500 ms; 250 here since cover mode in place, 2026-12-18: its patch is
+//    a picture of this moment's box, which must not outstay the game's text by a second), on the scene probe's frame when it takes one, else on a capture of
 //    the frame's area only (GameCapture.Part). A check turns the frame's area grey and compares the rows' strokes: 2.5-7 ms on
 //    Fate/stay night's 748 x 487 page, 3 ms on a 960 x 160 box with three rows; the capture of that box 1.8 ms (2026-12-18, one
-//    desktop core), so about 1 % of a core while a line is up under the frame. It is not a scan for text: the detection (70-88
+//    desktop core), so about 2 % of a core while a line is up under the frame. It is not a scan for text: the detection (70-88
 //    ms with the model on the GPU, about 80 ms with Windows OCR) runs only after two misses in a row, and once per line to arm
 //    when the cover read gave no rows;
 //  - the detection on the frame's area (Detect: the text detection model when the bridge finds the box, else Windows OCR) still
@@ -129,7 +130,7 @@ public sealed class TextPresence {
 // The player's commands (a line, cover off) come on the bridge's thread and only mark the change; the observation thread that
 // reads the pictures takes it in at its next check, and a decision made on a line that has since changed is dropped.
 public sealed class CoverTextWatch {
- public const int IntervalMs=500, ArmMs=600, ArmTries=3;
+ public const int IntervalMs=250, ArmMs=600, ArmTries=3;
  // the lines of the game's text on a picture of the frame's area (its pixels); null or a throw: it cannot be read now
  public Func<Bitmap,List<Rectangle>> Detect;
  // set by the bridge's thread

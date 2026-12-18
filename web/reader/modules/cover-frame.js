@@ -4,7 +4,14 @@
    does: the same tokens, furigana, translation, lookups, voice, log and typewriter. Only what lies under the text changes, and the
    frame does not move from line to line; a new line comes in with the reader's own typewriter.
    Looks (picked in Alt+T and remembered per work; the game's profile only gives the default, placement.coverFrameLook, kernel 'panel'):
-    blend  the box's own picture with nothing on it, shown unblurred: the text looks drawn by the game. The picture comes from the
+    blend  in place (2026-12-18, owner): the box is not covered. Only the rows the game drew this line on are: the bridge erases its
+           glyphs there from the picture of this moment and fills them in (GameTextMask.InPlace, TextErase), and the reader's line
+           lies on those rows over the patch, in the game's glyph size, pitch and colour, so it reads as drawn by the game. The line
+           waits, hidden, for the patch of its own read (the game's text shows until then) and goes at once with the game's text
+           (CoverTextWatch) or the next line: a patch is a picture of one moment. A textured box (see-through over a scene,
+           patterned) is refined by the AOT model on a GPU; without one, and when the bridge finds no rows of the line, the line keeps
+           the blurred look instead and Alt+T says why. On a page (NVL over a CG) blend stays as below, the page covered line by line.
+    blend on a page: the box's own picture with nothing on it, shown unblurred: the text looks drawn by the game. The picture comes from the
            bridge (GameTextMask.Cover: read only when a line arrives; a box without any line on it is kept, per scene for a box the
            scene shows through), never from a timer here. With no such picture yet, or one that no longer matches what is around
            the game's text (another scene behind a translucent box, a page that changes under its text), the frame frosts the live
@@ -36,12 +43,18 @@
  if(b.coverFrameInstalled)return;b.coverFrameInstalled=true;
  const LOOKS=['blend','blur','panel'],HIDE_MS=320,PANEL_BLUR=20,PANEL_RADIUS=16,PAGE_SHARE=.55;
  const T={
-  zh:{blend:'像游戏原框',blur:'模糊背景',panel:'玻璃面板',useDefault:'用本作默认',fromGame:'跟游戏框',
-   noPlate:'还没取到空对话框的画面，先用模糊背景',stale:'背景和取到的空框对不上，先用模糊背景，空框出现时换回'},
-  en:{blend:"Game's own box",blur:'Blurred backdrop',panel:'Glass panel',useDefault:"Use this game's default",fromGame:'Match the game',
-   noPlate:'No picture of the empty box yet, so the backdrop is blurred for now',stale:"The picture no longer matches the empty box, so it is blurred until the box is empty again"},
-  ja:{blend:'ゲームの枠のまま',blur:'背景ぼかし',panel:'ガラスパネル',useDefault:'この作品の既定に戻す',fromGame:'枠の色に合わせる',
-   noPlate:'空の会話枠をまだ取れていないので、いまは背景ぼかしで表示しています',stale:'背景が空の枠と合わないので、枠が空になるまで背景ぼかしで表示します'}};
+  zh:{blend:'原位换字',blur:'模糊背景',panel:'玻璃面板',useDefault:'用本作默认',fromGame:'跟游戏框',
+   blendDesc:'只抹掉游戏这一句的字，在原处换上 MeguLit 的字，对话框和按钮都不动',blurDesc:'把对话框一带模糊、压暗，字画在上面',panelDesc:'在对话框的位置放一块半透明面板，字画在上面',
+   noPlate:'还没取到空对话框的画面，先用模糊背景',stale:'背景和取到的空框对不上，先用模糊背景，空框出现时换回',
+   cpuBlur:'这个对话框有花纹，没有独立显卡补不平，这一句先用模糊背景',noRows:'没在对话框里找到这一句游戏的字，这一句先用模糊背景'},
+  en:{blend:'Replace in place',blur:'Blurred backdrop',panel:'Glass panel',useDefault:"Use this game's default",fromGame:'Match the game',
+   blendDesc:"Erases only this line's text from the game and draws MeguLit's in the same place; the box and its buttons stay as they are",blurDesc:'Blurs and darkens the area of the dialogue box and draws the text on it',panelDesc:'Puts a see-through panel where the dialogue box is and draws the text on it',
+   noPlate:'No picture of the empty box yet, so the backdrop is blurred for now',stale:"The picture no longer matches the empty box, so it is blurred until the box is empty again",
+   cpuBlur:'This box is patterned and there is no GPU to fill it in, so this line is shown on a blurred backdrop',noRows:"The game's text for this line was not found in the box, so this line is shown on a blurred backdrop"},
+  ja:{blend:'その場で差し替え',blur:'背景ぼかし',panel:'ガラスパネル',useDefault:'この作品の既定に戻す',fromGame:'枠の色に合わせる',
+   blendDesc:'この台詞のゲームの文字だけを消し、同じ場所に MeguLit の文字を描きます。枠やボタンはそのままです',blurDesc:'台詞枠のあたりをぼかして暗くし、その上に文字を描きます',panelDesc:'台詞枠の位置に半透明のパネルを置き、その上に文字を描きます',
+   noPlate:'空の会話枠をまだ取れていないので、いまは背景ぼかしで表示しています',stale:'背景が空の枠と合わないので、枠が空になるまで背景ぼかしで表示します',
+   cpuBlur:'模様のある枠で、GPU がないため埋められません。この台詞は背景ぼかしで表示します',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は背景ぼかしで表示します'}};
  const lang=()=>{const l=(document.documentElement.lang||'zh').slice(0,2);return T[l]?l:'zh';};
  const t=k=>T[lang()][k];
  const style=document.createElement('style');style.id='megulit-cover-frame-style';
@@ -57,6 +70,9 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame[data-look=blend]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent),linear-gradient(180deg,transparent,#000 8px,#000 calc(100% - 8px),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
 .megulit-cover-frame[data-look=blend]>i{display:none}
+.megulit-cover-frame[data-look=inplace]{transition:none}
+.megulit-cover-frame[data-look=inplace]>i{display:none}
+.megulit-cover-frame[data-look=inplace]>b{background-size:100% 100%}
 .megulit-cover-frame[data-look=blur]>b{filter:blur(var(--cf-blur)) saturate(1.15)}
 .megulit-cover-frame[data-look=blur]{-webkit-mask-image:linear-gradient(180deg,transparent,#000 var(--cf-ft),#000 calc(100% - var(--cf-mb)),transparent),linear-gradient(90deg,transparent,#000 var(--cf-fl),#000 calc(100% - var(--cf-fr)),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
@@ -80,7 +96,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  background:linear-gradient(180deg,transparent,rgba(40,28,48,.85) 40%,rgba(30,20,36,.92))}
 [data-cover-frame-card] .megulit-cover-thumb[data-look=panel]::before{border-radius:8px;background:linear-gradient(180deg,rgba(60,130,160,.9),rgba(30,90,120,.95));
  box-shadow:inset 0 0 0 1px rgba(200,240,255,.35)}
-[data-cover-frame-card] [data-cover-frame-state]:empty{display:none}
+[data-cover-frame-card] [data-cover-frame-state]:empty,[data-cover-frame-card] [data-cover-look-desc]:empty{display:none}
 `;
  document.head.append(style);
  const frame=document.createElement('div'),pic=document.createElement('b'),tone=document.createElement('i'),hit=document.createElement('span');
@@ -124,6 +140,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   return /\S/.test(host.querySelector('.sentence-text:not(.megulit-old-line)')?.textContent||'')||/\S/.test(host.querySelector('.megulit-cn-output')?.textContent||'');
  }
  let found,rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
+ /* 原位换字: the bridge's answer for a line (GameTextMask.InPlace): {for: the line it read, patch (client device px, png), rows, size,
+    pitch, colour, refine} or {for, none} when it found no rows of the line */
+ let inplace=null;
  const dpr=()=>Number(devicePixelRatio)||1;
  /* a page: a frame over most of the game, or a page of text the bridge found (NVL, the game adds its lines to it) */
  const page=()=>!!rect&&(rect.share>PAGE_SHARE||rect.page===true);
@@ -184,8 +203,9 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  const fromHex=h=>/^#[0-9a-f]{6}$/i.test(h||'')?[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)):null;
  /* the bridge's empty-box picture is in the game's client pixels; on this page it lies at the client's place */
  function plateArea(){const client=b.gameArea?.(),k=dpr();return client&&plate?{x:client.left*k+plate.box.x,y:client.top*k+plate.box.y,w:plate.box.w,h:plate.box.h}:null;}
+ function inplaceArea(){const client=b.gameArea?.(),k=dpr(),a=inplace?.patch;return client&&a?{x:client.left*k+a.x,y:client.top*k+a.y,w:a.width,h:a.height}:null;}
  function paint(){
-  if(!rect)return;const src=look==='blend'?plate&&{url:plate.url,area:plateArea()}:live,e=fades(),p=pad(),k=dpr();
+  if(!rect)return;const src=look==='inplace'?inplace?.patch&&{url:inplace.url,area:inplaceArea()}:look==='blend'?plate&&{url:plate.url,area:plateArea()}:live,e=fades(),p=pad(),k=dpr();
   if(src?.area){css(pic,'background-image',src.url);css(pic,'background-size',(src.area.w/k)+'px '+(src.area.h/k)+'px');
    css(pic,'background-position',(src.area.x/k-(rect.left-e.l-p))+'px '+(src.area.y/k-(rect.top-e.t-p))+'px');}
   else if(pic.style.backgroundImage)pic.style.removeProperty('background-image');
@@ -214,8 +234,14 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* the bridge (GameTextMask.Cover, sent when a line arrives): the empty box's picture when another is shown, and whether the
     picture around the game's text still matches it */
  b.coverPlate=m=>{
-  if(!m||m.clear){plate=null;stale=false;tick();return;}
-  watch();if(typeof m.source==='string'&&(m.source===line||m.source!==before))waiting=false;
+  if(!m||m.clear){plate=null;stale=false;inplace=null;tick();return;}
+  watch();
+  /* 原位换字: the patch for the line on screen (an answer for the line before is dropped); the refined patch (stage 2) replaces it */
+  if('inplace' in m){if(typeof m.source==='string'&&m.source===line){const a=m.inplace;
+    inplace=a&&a.width>0&&a.height>0&&a.png?{for:m.source,patch:{x:a.x,y:a.y,width:a.width,height:a.height},url:'url("data:image/png;base64,'+a.png+'")',rows:Array.isArray(a.rows)?a.rows:[],
+     size:Number(a.size)||0,pitch:Number(a.pitch)||0,color:Array.isArray(a.color)?a.color:null,refine:String(a.refine||'none'),stage:a.stage|0}:{for:m.source,none:true,reason:String(m.reason||'')};}
+   tick();return;}
+  if(typeof m.source==='string'&&(m.source===line||m.source!==before))waiting=false;
   if(found!==undefined&&!('located' in m)&&!('plate' in m)&&!('message' in m)){tick();return;}
   /* where the bridge found the box (client device px of a picture cw x ch); its first answer, found or not, lets the frame show */
   if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?{...f,cw:m.cw,ch:m.ch}:null;if('located' in m){tick();return;}}
@@ -225,17 +251,20 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  };
  /* what the bridge reads (client device px): the box's picture for 像游戏原框, and where the box is on a game without its area; once
     the bridge has found the box, the box sent here is its own and a new one does not start its reads over */
- function ask(withPlate,locate){
-  const client=b.gameArea?.(),k=dpr();let on=withPlate||locate;if(on&&(!client||!rect))on=false;
+ function ask(withPlate,locate,erase=false){
+  const client=b.gameArea?.(),k=dpr();let on=withPlate||locate||erase;if(on&&(!client||!rect))on=false;
   const box=on?{x:Math.round((rect.left-client.left)*k),y:Math.round((rect.top-client.top)*k),width:Math.round(rect.width*k),height:Math.round(rect.height*k)}:{x:0,y:0,width:0,height:0};
-  const key=on?(withPlate?'plate ':'')+(locate?'locate '+(found?'':[box.x,box.y,box.width,box.height].join(',')):[box.x,box.y,box.width,box.height].join(',')):'';
+  const key=on?(erase?'inplace ':'')+(withPlate?'plate ':'')+(locate?'locate '+(found?'':[box.x,box.y,box.width,box.height].join(',')):[box.x,box.y,box.width,box.height].join(',')):'';
   if(key===asked)return;
-  plate=null;stale=false;asked=key;
-  try{window.__megulitTranslateRequest?.(JSON.stringify({type:'galCoverPlate',on,plate:on&&withPlate,locate:on&&locate,...box}));}catch{}
+  plate=null;stale=false;inplace=null;asked=key;
+  try{window.__megulitTranslateRequest?.(JSON.stringify({type:'galCoverPlate',on,plate:on&&withPlate,locate:on&&locate,inplace:on&&erase,...box}));}catch{}
  }
+ /* 原位换字 asks the bridge once and keeps asking while the user has it chosen: a line hidden with the game's text (a CG, the box
+    hidden) does not turn the bridge's reads off, so the text check follows the text back and the models stay warm */
+ const keepInPlace=()=>prefs().coverFrame===true&&chosen()==='blend'&&asked.startsWith('inplace ');
  /* background.js glassReport: the area to read for the frame (device px); none while hidden or while the box's own picture shows */
  b.coverFrameGlass=()=>{
-  if(frame.hidden||!rect||look==='blend')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
+  if(frame.hidden||!rect||look==='blend'||look==='inplace')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
   const e=fades(),[l,t,r,bt]=[e.l,e.t,e.r,e.b].map(v=>Math.round(v*k)),p=Math.round(pad()*k);
   return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round((rect.radius??PANEL_RADIUS)*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
  };
@@ -249,6 +278,17 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const v=text?[['jp',p.japaneseOutlineColor],['cn',p.chineseOutlineColor],['ruby',p.rubyOutlineColor]].filter(([,c])=>light(c)).map(([k])=>k).join(' '):'';
   if((document.body.dataset.coverPlain||'')!==v){if(v)document.body.dataset.coverPlain=v;else delete document.body.dataset.coverPlain;}
  }
+ /* a patch is a picture of one moment: it goes at once, without the fade */
+ function hideNow(){if(frame.hidden)return;delete frame.dataset.shown;frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}
+ /* 原位换字: the reader's line in the game's glyph size, pitch and colour (on the body, over the user's own on the root) */
+ const GAME_TEXT=['--megulit-gal-jp-size','--megulit-gal-jp-spacing','--megulit-gal-color','--megulit-gal-read-color'];
+ function gameText(a){
+  const st=document.body.style;
+  if(!a||!(a.size>0)){for(const v of GAME_TEXT)if(st.getPropertyValue(v))st.removeProperty(v);return;}
+  const k=dpr(),c=a.color&&a.color.length===3?'rgb('+a.color.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+')':'';
+  css(document.body,'--megulit-gal-jp-size',(a.size/k).toFixed(1)+'px');css(document.body,'--megulit-gal-jp-spacing',(Math.max(0,a.pitch-a.size)/k).toFixed(1)+'px');
+  css(document.body,'--megulit-gal-color',c);css(document.body,'--megulit-gal-read-color',c);
+ }
  function show(){if(frame.hidden){frame.hidden=false;leaving=0;requestAnimationFrame(()=>{if(!frame.hidden)frame.dataset.shown='';window.__megulitHitRegionsRefresh?.(true);});}
   else if(!('shown' in frame.dataset)){frame.dataset.shown='';leaving=0;}}
  function hide(){if(frame.hidden)return;if('shown' in frame.dataset){delete frame.dataset.shown;leaving=performance.now();window.__megulitHitRegionsRefresh?.(true);return;}
@@ -256,27 +296,46 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function tick(){
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
   watch();
-  const next=want||!frame.hidden&&now-lastWanted<HIDE_MS?area():null,hold=!!next&&next.perLine&&waiting;
+  const shown=look==='inplace'&&!frame.hidden;
+  const next=want||!frame.hidden&&!shown&&now-lastWanted<HIDE_MS?area():null;
+  /* 原位换字: blend off a page; the line waits for its own patch */
+  const erase=!!next&&chosen()==='blend'&&!(next.share>PAGE_SHARE||next.page===true),answer=erase&&inplace&&inplace.for===line?inplace:null;
+  const hold=!!next&&(next.perLine&&waiting&&!erase||erase&&!answer);
   document.body.classList.toggle('megulit-cover-wait',hold);
-  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false,false);plain(false);if(prefs().coverFrame!==true)follow(null);cardState();return;}
-  if(!next){hide();ask(false,false);plain(false);follow(null);cardState();return;}
+  if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
+  if(!next){hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
   const locate=next.source==='found'||next.source==='box';
-  if(locate&&found===undefined||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
-  rect=next;const want2=chosen();ask(want2==='blend',locate);
-  look=want2==='blend'&&(!plate||stale)?'blur':want2;if(look==='panel'&&!page())rect=capsule(rect);
-  data('look',look);data('wanted',want2);
-  note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';
-  data('note',note);
-  place();paint();follow(next.source==='found'?next:null);if(want)show();plain(true);cardState();
+  if(erase&&!answer){rect=next;ask(false,locate,true);hideNow();plain(false);gameText(null);note='';cardState();return;}
+  if(locate&&found===undefined&&!erase||hold){rect=next;ask(hold&&chosen()==='blend',true);hide();plain(false);cardState();return;}
+  rect=next;const want2=chosen();
+  if(erase){ask(false,locate,true);
+   /* no rows of the line found, or a textured box without a GPU to refine it: this line on the blurred look */
+   if(answer.none||answer.refine==='blur'){look='blur';note=answer.none?'noRows':'cpuBlur';gameText(null);}
+   else{look='inplace';note='';const client=b.gameArea?.(),k=dpr(),a=answer.patch;
+    if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null};gameText(answer);}}
+  else{ask(want2==='blend',locate);gameText(null);
+   look=want2==='blend'&&(!plate||stale)?'blur':want2;note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';}
+  if(look==='panel'&&!page())rect=capsule(rect);
+  data('look',look);data('wanted',want2);data('note',note);
+  place();paint();
+  follow(look==='inplace'?inplaceRows(next,answer):next.source==='found'?next:null);if(want)show();plain(true);cardState();
+ }
+ /* 原位换字: the reader's line lies on the rows the bridge erased, in the box the frame was asked for (client device px) */
+ function inplaceRows(box,answer){
+  const client=b.gameArea?.(),k=dpr();if(!client)return null;
+  return {x:(box.left-client.left)*k,y:(box.top-client.top)*k,width:box.width*k,height:box.height*k,cw:client.width*k,ch:client.height*k,lines:answer.rows};
  }
  /* #2573 review: on a box the bridge found, the reader's line lies on the game's own text in it, as on a game's dialogueArea: its
     first character where the game's first line starts (vertical text: the first column's top right), with the room the game gives
     its text. The user's text box (Alt+T, galLayout's reader box on the root) is not changed: these values are the body's own and
     go with the found box. A line the reader places on the game's text itself (text-place: megulit-placed / megulit-anchored) is
     not moved by them. */
+ const foundBox=()=>found;
  const FOLLOW=['--megulit-reader-x','--megulit-reader-y','--megulit-reader-width','--megulit-fallback-x','--megulit-fallback-y'];
  function follow(on){
   const st=document.body.style;
+  /* on: the found box (found), or the rows the in-place read erased (their own box and lines) */
+  const found=on&&Array.isArray(on.lines)&&on.cw>0?on:on&&foundBox();
   if(!on||!found){for(const k of FOLLOW)if(st.getPropertyValue(k))st.removeProperty(k);return;}
   const client=b.gameArea?.(),host=document.querySelector('.sentence-window.megulit-hook-reader');if(!client||!host)return;
   const sx=client.width/found.cw,sy=client.height/found.ch,R=r=>({left:client.left+r.x*sx,top:client.top+r.y*sy,right:client.left+(r.x+r.width)*sx,bottom:client.top+(r.y+r.height)*sy});
@@ -338,6 +397,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const looks=card.querySelector('.megulit-cover-looks');if(looks)looks.hidden=!on;
   const back=card.querySelector('[data-cover-default]');if(back){back.hidden=!on||!LOOKS.includes(select?.value)||select.value===gameLook();if(back.textContent!==t('useDefault'))back.textContent=t('useDefault');}
   const match=card.querySelector('[data-cover-tint-game]');if(match&&match.textContent!==t('fromGame'))match.textContent=t('fromGame');
+  const desc=card.querySelector('[data-cover-look-desc]'),about=on?t(current+'Desc'):'';if(desc&&desc.textContent!==about)desc.textContent=about;
   const state=card.querySelector('[data-cover-frame-state]'),text=on&&note&&!frame.hidden?t(note):'';if(state&&state.textContent!==text)state.textContent=text;
  }
  addEventListener('megulit-menu-tab',onMenu);
