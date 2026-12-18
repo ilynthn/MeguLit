@@ -3,8 +3,31 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {tree,summarize} = require('../tools/bench/process-tree.cjs');
-const {options,stats,startupNoticeVersion,seedNotice} = require('../tools/bench/release.cjs');
+const {options,stats,startupNoticeVersion,seedNotice,startupTimeline} = require('../tools/bench/release.cjs');
 const {firstScreen,replay,bindReplay} = require('../tools/bench/release-scenarios.cjs');
+
+test('单测冷启动时一次进程只记一次，不能把同进程的重载当作多次冷启动', () => {
+  const args = ['--build','fixture','--json','out.json','--scenario','boot'];
+  assert.equal(options(args).count,1);
+  assert.throws(() => options([...args,'--count=2']),/Usage/);
+});
+
+test('启动时间线区分进程和网页时钟，不把上个进程、文件名或未发生阶段写进报告', () => {
+  const lines = [
+    '1200 +0ms pid=50 process-start',
+    '1340 +140ms pid=50 webview-build-start',
+    '1850 +650ms pid=50 webview-built',
+    '1880 +680ms pid=50 other-log',
+    '2110 +910ms pid=50 home-ready',
+    '5500 +2400ms pid=500 home-ready'
+  ].join('\r\n');
+  const page = {timeOrigin:1800,domInteractive:140.5,domContentLoadedEventEnd:280,loadEventEnd:0,firstContentfulPaint:249.5};
+  assert.deepEqual(startupTimeline(lines,50,1000,page),{
+    'process-start':200,'webview-build-start':340,'webview-built':850,'home-ready':1110,
+    navigation:800,domInteractive:940.5,domContentLoadedEventEnd:1080,firstContentfulPaint:1049.5
+  });
+  assert.deepEqual(startupTimeline('',50,1000,{timeOrigin:1800}),{navigation:800});
+});
 
 test('进程采样不依赖 PowerShell 或 WMI，能取得本副本和存活子进程的独立计数', {skip:process.platform!=='win32'}, () => {
   const {execFileSync} = require('node:child_process');
