@@ -23,6 +23,7 @@ test('unsigned release refuses changed and untracked package inputs before build
   put('tools/adapt-component-release-keys.cjs', '');
   put('tools/native-stale.cjs', '');
   put('tools/package-vc-runtime.ps1', 'function New-VcRuntimeReleaseFiles { @{} }');
+  put('tools/package-text-detect.ps1', "function New-TextDetectReleaseFiles($d) { $f = Join-Path $d 'det.onnx'; Set-Content -LiteralPath $f fixture; @{ 'native/text-detect/ch_PP-OCRv4_det_infer.onnx' = $f } }");
   put('Build.ps1', 'Set-Content MeguLit.exe built');
   put('tools/release-assets.ps1', '');
   put('tools/publish-signed-release.ps1', '');

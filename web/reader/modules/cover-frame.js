@@ -18,8 +18,11 @@
    reach past the text's band to the frame's edge. A click on the frame's blank part, or between its lines, reaches the game (the
    frame is painted but is no click region, interaction.js); the reader's words and lines take clicks as always, and the wheel over
    the frame stays MeguLit's.
-   Where: placement.coverFrameArea, else placement.dialogueArea (the text body, with some room), else the reader's text box (Alt+T
-   文本框): the positioning the reader already has, in game reference pixels, so the frame follows the game window. A page of
+   Where: placement.coverFrameArea, else placement.dialogueArea (the text body, with some room): the positioning the reader already
+   has, in game reference pixels, so the frame follows the game window. A game with neither (not adapted) has its box found by the
+   bridge (GameTextMask locate, TextDetect: a text detection model on Windows ML, else Windows OCR) on the first line and again on
+   another scene; the frame waits for that first answer instead of jumping, and with nothing found it takes the reader's text box
+   (Alt+T 文本框). A page of
    full-screen text (the frame over most of the game) is covered line by line: the frame is cut to the reader's lines, which lie on
    the game's, so the picture around them stays; a line the typewriter is still revealing is already laid out whole, so it is
    covered whole from the start. Vertical text follows the reader's vertical layout (columns instead of rows). The live picture
@@ -93,6 +96,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const ref=region=>region?b.gameReferenceRect?.(region,client):null;
   let r=ref(prof('coverFrameArea')),source='area';
   if(!r){const d=ref(prof('dialogueArea'));if(d){const px=Math.max(12,client.width*.02),py=Math.max(8,client.height*.03);r={left:d.left-px,top:d.top-py,right:d.right+px,bottom:d.bottom+py,scale:d.scale};source='dialogue';}}
+  if(!r&&found){r={left:client.left+client.width*found.x/found.cw,top:client.top+client.height*found.y/found.ch,
+   right:client.left+client.width*(found.x+found.width)/found.cw,bottom:client.top+client.height*(found.y+found.height)/found.ch,scale:1};source='found';}
   if(!r){const p=prefs(),num=(v,d)=>Number.isFinite(Number(v))?Number(v):d,x=num(p.x,4),y=num(p.y,70),w=num(p.width,92),h=num(p.height,27);
    r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
@@ -115,7 +120,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(!host||host.closest('[hidden]')||typeof host.checkVisibility==='function'&&!host.checkVisibility({visibilityProperty:true}))return false;
   return /\S/.test(host.querySelector('.sentence-text:not(.megulit-old-line)')?.textContent||'')||/\S/.test(host.querySelector('.megulit-cn-output')?.textContent||'');
  }
- let rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
+ let found,rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
  const dpr=()=>Number(devicePixelRatio)||1;
  const page=()=>!!rect&&rect.share>PAGE_SHARE;
  /* 模糊背景 fades into the game on every side that is not the game's own edge: the top and the sides outward, so the box itself
@@ -199,17 +204,21 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     picture around the game's text still matches it */
  b.coverPlate=m=>{
   if(!m||m.clear){plate=null;stale=false;tick();return;}
+  /* where the bridge found the box (client device px of a picture cw x ch); its first answer, found or not, lets the frame show */
+  if('located' in m||found===undefined){const f=m.located;found=f&&f.width>0&&f.height>0?{...f,cw:m.cw,ch:m.ch}:null;if('located' in m){tick();return;}}
   if(m.plate===false)plate=null;
   else if(m.jpeg)plate={url:'url("data:image/jpeg;base64,'+m.jpeg+'")',box:{x:m.x,y:m.y,w:m.width,h:m.height}};
   stale=m.stale===true;tick();
  };
- /* the box the bridge reads its picture for (client device px); only while the frame is up with 像游戏原框 */
- function ask(on){
-  const client=b.gameArea?.(),k=dpr();if(on&&(!client||!rect))on=false;
+ /* what the bridge reads (client device px): the box's picture for 像游戏原框, and where the box is on a game without its area; once
+    the bridge has found the box, the box sent here is its own and a new one does not start its reads over */
+ function ask(withPlate,locate){
+  const client=b.gameArea?.(),k=dpr();let on=withPlate||locate;if(on&&(!client||!rect))on=false;
   const box=on?{x:Math.round((rect.left-client.left)*k),y:Math.round((rect.top-client.top)*k),width:Math.round(rect.width*k),height:Math.round(rect.height*k)}:{x:0,y:0,width:0,height:0};
-  const key=on?[box.x,box.y,box.width,box.height].join(','):'';if(key===asked)return;
-  if(key!==asked){plate=null;stale=false;}asked=key;
-  try{window.__megulitTranslateRequest?.(JSON.stringify({type:'galCoverPlate',on,...box}));}catch{}
+  const key=on?(withPlate?'plate ':'')+(locate?'locate '+(found?'':[box.x,box.y,box.width,box.height].join(',')):[box.x,box.y,box.width,box.height].join(',')):'';
+  if(key===asked)return;
+  plate=null;stale=false;asked=key;
+  try{window.__megulitTranslateRequest?.(JSON.stringify({type:'galCoverPlate',on,plate:on&&withPlate,locate:on&&locate,...box}));}catch{}
  }
  /* background.js glassReport: the area to read for the frame (device px); none while hidden or while the box's own picture shows */
  b.coverFrameGlass=()=>{
@@ -233,9 +242,11 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
   const now=performance.now(),want=wanted();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
-  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false);plain(false);cardState();return;}
-  const next=area();if(!next){hide();ask(false);plain(false);cardState();return;}
-  rect=next;const want2=chosen();ask(want2==='blend');
+  if(!want&&(frame.hidden||now-lastWanted>=HIDE_MS)){hide();ask(false,false);plain(false);cardState();return;}
+  const next=area();if(!next){hide();ask(false,false);plain(false);cardState();return;}
+  const locate=next.source==='found'||next.source==='box';
+  if(locate&&found===undefined){rect=next;ask(false,true);hide();plain(false);cardState();return;}
+  rect=next;const want2=chosen();ask(want2==='blend',locate);
   look=want2==='blend'&&(!plate||stale)?'blur':want2;if(look==='panel'&&!page())rect=capsule(rect);
   data('look',look);data('wanted',want2);
   note=want2==='blend'&&look!=='blend'?(plate?'stale':'noPlate'):'';
@@ -246,7 +257,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  let shownState='';
  function cardState(){const s=note+'|'+frame.hidden;if(s!==shownState){shownState=s;paintCard();}}
  (window.__megulitReaderIntervals?.set||setInterval)(tick,120);
- addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;tick();});
+ addEventListener('resize',tick);addEventListener('megulit-profile',()=>{plate=null;found=undefined;tick();});
 
  /* Alt+T 内嵌 → 遮盖: gal.js owns the fields (galCoverFrame*), their saving and per-work memory; this paints the look tiles from the
     hidden select, shows each look's own settings and the one-line state */

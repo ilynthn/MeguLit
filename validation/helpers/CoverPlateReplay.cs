@@ -43,7 +43,7 @@ static class CoverPlateReplay {
    var schedule=CaptureSchedule.For(form.Handle);schedule.Bind();
    /* the partial mask takes this page's frame first, as it does when a line arrives */
    using(var masked=GameTextMask.Capture(form.Handle,640,360,new Rectangle(0,0,640,360))){}
-   var mask=new GameTextMask(o=>{});mask.Cover(true,40,240,560,100);
+   var mask=new GameTextMask(o=>{});mask.Cover(true,40,240,560,100,true,false);
    var read=typeof(GameTextMask).GetMethod("CoverRead",Flags);var busy=typeof(GameTextMask).GetField("CoverBusy",Flags);var pending=typeof(GameTextMask).GetField("CoverPending",Flags);
    var queue=(ConcurrentQueue<object>)typeof(GameTextMask).GetField("CoverOut",Flags).GetValue(mask);
    Action once=delegate{read.Invoke(mask,new object[]{form.Handle,640,360});var clock=DateTime.UtcNow;while((bool)busy.GetValue(mask)&&(DateTime.UtcNow-clock).TotalSeconds<20){Application.DoEvents();Thread.Sleep(20);}};

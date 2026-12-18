@@ -3,7 +3,8 @@
 /* 2026-12-18 cover mode (AGENTS.md: the embed is the default; cover mode is turned on by the user in Alt+T and never by the program).
    web/reader/modules/cover-frame.js lays a frame over the game's dialogue box with the reader's own line in it. What a player sees:
     - off by default: no frame, nothing changes;
-    - on: the frame lies on the dialogue box (the game's dialogueArea, else the reader's text box), under the reader's line;
+    - on: the frame lies on the dialogue box (the game's dialogueArea; on a game without one, where the bridge finds the box, else
+      the reader's text box), under the reader's line, and it does not show on the text box first and then jump;
     - each look does what its name says: 游戏原框 shows the empty box's own picture unblurred (and is not drawn once that picture no
       longer matches the scene), 模糊背景 blurs and darkens the game picture under it, 玻璃面板 is the glass in the box's colour;
     - the game's profile gives only the default look; the user's pick in Alt+T wins;
@@ -92,6 +93,12 @@ test('cover mode: off by default; on, the frame lies on the dialogue box under t
  assert.ok(!v.regions.some(r=>inside({left:40,top:650,right:1240,bottom:680},r)),'no MeguLit region over the box with cover mode off');
 
  await prefs(page,{coverFrame:true});
+ /* a game without its box (neither coverFrameArea nor dialogueArea): the bridge is asked where the box is, and the frame waits for
+    its first answer; here it found none, and the frame takes the reader's text box */
+ v=await seen(page);
+ assert.equal(v.visible,false,'the frame waits for the bridge');
+ assert.equal((await asked(page)).locate,true,'the bridge is asked where the box is');
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'ocr'}));await settle(page);
  v=await seen(page);
  assert.equal(v.visible,true,'on: the frame shows');
  /* the reader's text box (x 4 y 70 w 92 h 27 of the game) without a dialogue area; the glass panel without the game box's shape is a
@@ -123,6 +130,33 @@ test('cover mode: off by default; on, the frame lies on the dialogue box under t
  assert.ok(v.lineVisible,'the line is drawn as before');
  assert.ok(!v.regions.some(r=>inside(v.hit,r)),'and the box is the game\'s again');
  assert.deepEqual(v.glass.filter(r=>r.every),[],'no more reads');
+});
+
+test('cover mode on a game without its box: the frame lies where the bridge found the box and moves when it finds it again',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
+ let v=await seen(page),a=await asked(page);
+ assert.equal(v.visible,false,'nothing on the text box before the bridge answers, so the frame does not jump');
+ assert.deepEqual([a.on,a.locate,a.plate],[true,true,false],'the bridge is asked where the box is (no picture for 模糊背景)');
+ /* GameTextMask locate: the box in client device px of a picture cw x ch (the viewport here: 1280 x 720 at 1x) */
+ const found=(box,cw=1280,ch=720)=>page.evaluate(([box,cw,ch])=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{...box,page:false,lines:[]},cw,ch,reader:'model',device:'gpu',ms:80}),[box,cw,ch]).then(()=>settle(page));
+ await found({x:120,y:500,width:1040,height:180});
+ v=await seen(page);
+ assert.equal(v.visible,true,'the frame shows');
+ assert.deepEqual(v.hit,{left:120,top:500,right:1160,bottom:680},'on the box the bridge found (the faded edges of 模糊背景 lie outside it)');
+ const sent=(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length));
+ await settle(page);
+ assert.equal(await page.evaluate(()=>window.__sent.filter(m=>m.type==='galCoverPlate').length),sent,'its own box does not start the bridge\'s reads over');
+ /* another scene: found again, from a picture of another size (the window was resized) */
+ await found({x:96,y:1120,width:1728,height:300},1920,1440);
+ v=await seen(page);
+ assert.deepEqual(v.hit,{left:64,top:560,right:1216,bottom:710},'moved to where it was found again, scaled to the game window');
+ await prefs(page,{coverFrameLook:'blend'});
+ a=await asked(page);
+ assert.deepEqual([a.on,a.locate,a.plate],[true,true,true],'像游戏原框 also wants the box\'s picture');
+ await profile(page,{dialogueArea:{client:[1280,720],x:300,y:520,w:680,h:160}});
+ a=await asked(page);
+ assert.equal(a.locate,false,'a game with its own area is not searched');
 });
 
 test('cover mode looks: each does what its name says, the game sets only the default, the user\'s pick wins',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
@@ -161,7 +195,7 @@ test('cover mode looks: each does what its name says, the game sets only the def
  await prefs(page,{coverFrameLook:'blend',coverFrameTint:''});
  v=await seen(page);
  assert.equal(v.wanted,'blend');assert.equal(v.look,'blur','no picture of the empty box yet: the live picture frosted meanwhile');assert.equal(v.note,'noPlate','and Alt+T says why');
- assert.deepEqual(await asked(page),{type:'galCoverPlate',on:true,x:228,y:540,width:796,height:130},'the bridge is asked for the box under the frame (game client px)');
+ assert.deepEqual(await asked(page),{type:'galCoverPlate',on:true,plate:true,locate:false,x:228,y:540,width:796,height:130},'the bridge is asked for the box under the frame (game client px)');
  const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=796;c.height=130;const g=c.getContext('2d');g.fillStyle='#30304a';g.fillRect(0,0,796,130);return c.toDataURL('image/jpeg',.9).split(',')[1];});
  await plate(page,{plate:true,jpeg,stale:false});
  v=await seen(page);

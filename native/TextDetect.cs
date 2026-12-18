@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;using System.Collections.Generic;using System.Diagnostics;using System.Drawing;using System.Drawing.Drawing2D;using System.Drawing.Imaging;
+using System.IO;using System.Runtime.InteropServices;
+using Windows.AI.MachineLearning;
+// 2026-12-18 cover mode on a game without a profile (owner approved shipping the model): where the dialogue box and its lines are.
+// PP-OCRv4 text detection (PaddleOCR, Apache-2.0; the ONNX export RapidOCR publishes, pinned by sha256 in tools/package-text-detect.ps1)
+// runs on Windows ML: the GPU through DirectML when there is one, else the CPU. It runs when the box has to be found again (the
+// first line, another scene, another window size) and for the empty-box check of 像游戏原框, never per frame. Every run is timed
+// into logs/text-detect.log. No model, or a model Windows ML cannot run: Lines() is null and the caller keeps Windows OCR.
+public static class TextDetect{
+    public const string ModelName="ch_PP-OCRv4_det_infer.onnx";
+    static readonly object Gate=new object();
+    static LearningModel Model;static LearningModelSession Session;static string InputName,OutputName;static bool Tried;
+    public static string ModelPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"text-detect",ModelName);
+    public static string LogPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","logs","text-detect.log");
+    // gpu (DirectML), cpu, or why there is no detector (missing / failed: ...)
+    public static string Device="";public static double LastMs;
+    // Tests and timing: open another model file, or the CPU only. Takes effect on the next run.
+    public static void Open(string path,bool cpuOnly){lock(Gate){Close();ModelPath=path;CpuOnly=cpuOnly;}}
+    static bool CpuOnly;
+    static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Tried=false;Device="";}
+    public static bool Available{get{lock(Gate)return Load();}}
+    static bool Load(){
+        if(Tried)return Session!=null;Tried=true;
+        if(!File.Exists(ModelPath)){Device="missing";return false;}
+        try{Model=LearningModel.LoadFromFilePath(ModelPath);InputName=Model.InputFeatures[0].Name;OutputName=Model.OutputFeatures[0].Name;}
+        catch(Exception error){Model=null;Device="failed: "+error.Message;Log(Device);return false;}
+        var kinds=CpuOnly?new[]{LearningModelDeviceKind.Cpu}:new[]{LearningModelDeviceKind.DirectXHighPerformance,LearningModelDeviceKind.Cpu};
+        foreach(var kind in kinds){
+            try{var session=new LearningModelSession(Model,new LearningModelDevice(kind));
+                /* a first run on a small picture: a device that loads the model but cannot run it fails here, not on a game's line */
+                Run(session,new float[3*32*32],32,32);Session=session;Device=kind==LearningModelDeviceKind.Cpu?"cpu":"gpu";Log("ready "+Device);return true;}
+            catch(Exception error){Log((kind==LearningModelDeviceKind.Cpu?"cpu":"gpu")+" failed: "+error.Message);}
+        }
+        Device="failed: no device";return false;
+    }
+    [ComImport,Guid("5b0d3235-4dba-4d44-865e-8f1d0e4fd04d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMemoryBufferByteAccess{void GetBuffer(out IntPtr buffer,out uint capacity);}
+    static float[] Run(LearningModelSession session,float[] input,int width,int height){
+        var binding=new LearningModelBinding(session);
+        binding.Bind(InputName,TensorFloat.CreateFromArray(new long[]{1,3,height,width},input));
+        var result=session.Evaluate(binding,"");
+        var output=(TensorFloat)result.Outputs[OutputName];
+        var map=new float[width*height];
+        using(var reference=output.CreateReference()){IntPtr data;uint capacity;((IMemoryBufferByteAccess)reference).GetBuffer(out data,out capacity);
+            if(capacity<map.Length*4)throw new InvalidOperationException("text detector: output "+capacity+" bytes for "+width+"x"+height);Marshal.Copy(data,map,0,map.Length);}
+        output.Dispose();binding.Clear();
+        return map;
+    }
+    // The text on a picture: one rectangle per line (a column for vertical text), in the picture's pixels. Null when there is no detector.
+    public static List<Rectangle> Lines(Bitmap image){
+        lock(Gate){
+            if(!Load())return null;
+            var clock=Stopwatch.StartNew();
+            double scale=Math.Min(1.0,(double)Side/Math.Max(image.Width,image.Height));
+            int width=Math.Max(32,(int)Math.Round(image.Width*scale/32)*32),height=Math.Max(32,(int)Math.Round(image.Height*scale/32)*32);
+            float[] map;
+            try{map=Run(Session,Input(image,width,height),width,height);}
+            catch(Exception error){Log(Device+" run failed: "+error.Message);return null;}
+            var lines=Boxes(map,width,height,(double)image.Width/width,(double)image.Height/height,image.Width,image.Height);
+            LastMs=clock.Elapsed.TotalMilliseconds;
+            Log(Device+" "+image.Width+"x"+image.Height+" in "+width+"x"+height+" lines="+lines.Count+" ms="+LastMs.ToString("0.0"));
+            return lines;
+        }
+    }
+    // BGR planes, PaddleOCR's det normalisation (mean .485 .456 .406, std .229 .224 .225 on BGR, as its det reads pictures)
+    static float[] Input(Bitmap image,int width,int height){
+        var data=new float[3*width*height];int plane=width*height;
+        using(var resized=new Bitmap(width,height,PixelFormat.Format32bppArgb)){
+            using(var g=Graphics.FromImage(resized)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.PixelOffsetMode=PixelOffsetMode.HighQuality;g.DrawImage(image,0,0,width,height);}
+            var bits=resized.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+            try{var row=new byte[bits.Stride];
+                for(int y=0;y<height;y++){Marshal.Copy(bits.Scan0+y*bits.Stride,row,0,row.Length);
+                    for(int x=0;x<width;x++){int o=x*4,i=y*width+x;
+                        data[i]=(row[o]/255f-.485f)/.229f;data[plane+i]=(row[o+1]/255f-.456f)/.224f;data[plane*2+i]=(row[o+2]/255f-.406f)/.225f;}}}
+            finally{resized.UnlockBits(bits);}
+        }
+        return data;
+    }
+    // DB post-processing as PaddleOCR does it, kept to upright rectangles: pixels over .3, one region per connected group, kept when its
+    // mean is .6 or more, grown by area*1.5/perimeter (the shrink the model was trained with), then pieces of one line joined.
+    static List<Rectangle> Boxes(float[] map,int width,int height,double sx,double sy,int limitW,int limitH){
+        var seen=new int[map.Length];int id=0;var stack=new int[map.Length];var found=new List<Rectangle>();
+        for(int start=0;start<map.Length;start++){
+            if(seen[start]!=0||map[start]<=.3f)continue;id++;
+            int top=0,left=start%width,right=left,up=start/width,down=up;double sum=0;int count=0;
+            stack[top++]=start;seen[start]=id;
+            while(top>0){int p=stack[--top],x=p%width,y=p/width;sum+=map[p];count++;
+                if(x<left)left=x;if(x>right)right=x;if(y<up)up=y;if(y>down)down=y;
+                if(x>0&&seen[p-1]==0&&map[p-1]>.3f){seen[p-1]=id;stack[top++]=p-1;}
+                if(x<width-1&&seen[p+1]==0&&map[p+1]>.3f){seen[p+1]=id;stack[top++]=p+1;}
+                if(y>0&&seen[p-width]==0&&map[p-width]>.3f){seen[p-width]=id;stack[top++]=p-width;}
+                if(y<height-1&&seen[p+width]==0&&map[p+width]>.3f){seen[p+width]=id;stack[top++]=p+width;}}
+            int w=right-left+1,h=down-up+1;if(Math.Min(w,h)<3||sum/count<.6)continue;
+            Straight(seen,id,width,ref left,ref right,ref up,ref down);w=right-left+1;h=down-up+1;if(Math.Min(w,h)<3)continue;
+            double grow=w*h*1.5/(2.0*(w+h));
+            int l=Math.Max(0,(int)Math.Floor((left-grow)*sx)),t=Math.Max(0,(int)Math.Floor((up-grow)*sy));
+            int r=Math.Min(limitW,(int)Math.Ceiling((right+1+grow)*sx)),b=Math.Min(limitH,(int)Math.Ceiling((down+1+grow)*sy));
+            if(r>l&&b>t)found.Add(Rectangle.FromLTRB(l,t,r,b));
+        }
+        return Join(found);
+    }
+    // A region that also took in something beside the line (WHITE ALBUM2: the logo's arc behind the second line) is kept to its
+    // line: across the region, the band most of it covers; the run of columns (rows, for vertical text) that lie on that band.
+    static void Straight(int[] label,int id,int width,ref int left,ref int right,ref int up,ref int down){
+        bool across=right-left>=down-up;int n=across?right-left+1:down-up+1;var lo=new int[n];var hi=new int[n];
+        for(int k=0;k<n;k++){lo[k]=int.MaxValue;hi[k]=-1;}
+        for(int y=up;y<=down;y++)for(int x=left;x<=right;x++){if(label[y*width+x]!=id)continue;int k=across?x-left:y-up,v=across?y:x;if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v;}
+        var a=new List<int>();var b=new List<int>();for(int k=0;k<n;k++)if(hi[k]>=0){a.Add(lo[k]);b.Add(hi[k]);}
+        if(a.Count==0)return;a.Sort();b.Sort();int m0=a[a.Count/2],m1=b[b.Count/2],size=m1-m0+1;
+        int bestStart=0,bestLength=0,runStart=-1;
+        for(int k=0;k<=n;k++){bool on=k<n&&hi[k]>=0&&Math.Min(hi[k],m1)-Math.Max(lo[k],m0)+1>=size*.5;
+            if(on&&runStart<0)runStart=k;if(!on&&runStart>=0){if(k-runStart>bestLength){bestLength=k-runStart;bestStart=runStart;}runStart=-1;}}
+        if(bestLength==0)return;
+        if(across){right=left+bestStart+bestLength-1;left+=bestStart;up=m0;down=m1;}else{down=up+bestStart+bestLength-1;up+=bestStart;left=m0;right=m1;}
+    }
+    // Pieces on one row (a space, a wide punctuation mark split the line) are one line: they share most of their height and the gap
+    // between them is under a glyph.
+    static List<Rectangle> Join(List<Rectangle> boxes){
+        boxes.Sort(delegate(Rectangle a,Rectangle b){return a.Left.CompareTo(b.Left);});
+        bool joined=true;
+        while(joined){joined=false;
+            for(int i=0;i<boxes.Count&&!joined;i++)for(int j=i+1;j<boxes.Count;j++){
+                Rectangle a=boxes[i],b=boxes[j];int share=Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top),small=Math.Min(a.Height,b.Height);
+                if(a.Width<a.Height||b.Width<b.Height)continue;
+                if(share<small*.6||Math.Max(a.Height,b.Height)>small*1.6)continue;
+                int gap=Math.Max(a.Left,b.Left)-Math.Min(a.Right,b.Right);if(gap>small)continue;
+                boxes[i]=Rectangle.Union(a,b);boxes.RemoveAt(j);joined=true;break;}
+        }
+        boxes.Sort(delegate(Rectangle a,Rectangle b){return a.Top!=b.Top?a.Top.CompareTo(b.Top):a.Left.CompareTo(b.Left);});
+        return boxes;
+    }
+
+    public sealed class Found{public Rectangle Box;public List<Rectangle> Lines;public bool Page;}
+    // The dialogue on a whole game picture: the lines that read as one block of the game's text (left-aligned rows of one size, the
+    // bottom of the picture first; the length of the line on screen, when known, picks between blocks; readings above a line left
+    // out), and the box they sit in: from the text outward as far as the box's own colour goes, or to the picture's edge. A block
+    // over 40% of the height is a page of text (NVL): the box is the block with a margin.
+    public static Found Locate(Bitmap frame,List<Rectangle> all,int chars){
+        int W=frame.Width,H=frame.Height;var rows=new List<Rectangle>();
+        foreach(var r in all)if(r.Height>=Math.Max(8,H*.014)&&r.Width>=r.Height*1.5)rows.Add(r);
+        if(rows.Count==0)return null;
+        rows.Sort(delegate(Rectangle a,Rectangle b){return a.Top.CompareTo(b.Top);});
+        var blocks=new List<List<Rectangle>>();
+        foreach(var r in rows){List<Rectangle> best=null;int off=int.MaxValue;
+            foreach(var block in blocks){var last=block[block.Count-1];int h=Median(block);
+                if(r.Top-last.Bottom>h*1.6||r.Top<last.Top)continue;
+                if(r.Height<h*.6||r.Height>h*1.6)continue;
+                int shift=Math.Abs(r.Left-block[0].Left);
+                if(shift>h*3&&(Math.Min(r.Right,last.Right)-Math.Max(r.Left,last.Left))<Math.Min(r.Width,last.Width)/2)continue;
+                if(shift<off){off=shift;best=block;}}
+            if(best!=null)best.Add(r);else blocks.Add(new List<Rectangle>{r});}
+        List<Rectangle> chosen=null;double top=-1;
+        foreach(var block in blocks){
+            /* readings: a row much lower than the block's own lines right above one of them */
+            block.RemoveAll(delegate(Rectangle r){foreach(var s in block)if(r.Height<s.Height*.8&&r.Bottom-2<=s.Top&&s.Top-r.Bottom<s.Height*.5)return true;return false;});
+            double area=0,capacity=0;foreach(var r in block){area+=(double)r.Width*r.Height;capacity+=(double)r.Width/r.Height;}
+            var u=Union(block);double score=area*(1+(double)(u.Top+u.Bottom)/2/H);
+            if(chars>0){double fit=capacity/chars;score*=fit>=.55&&fit<=1.8?2:fit<.3||fit>3?.4:1;}
+            if(score>top){top=score;chosen=block;}}
+        var lines=chosen;var text=Union(lines);int lh=Median(lines);
+        if(text.Height>H*.4){var page=Rectangle.Intersect(new Rectangle(0,0,W,H),Rectangle.Inflate(text,lh,lh));return new Found{Box=page,Lines=lines,Page=true};}
+        byte[] px=Bytes(frame);int[] tone=Tone(px,W,H,Rectangle.Inflate(text,lh/2,lh/2),lines);
+        int boxTop=Grow(px,W,H,tone,true,text.Left,text.Right,text.Top-1,Math.Max(0,text.Top-lh*4),-1,Math.Max(3,(int)(lh*RunV)));
+        int boxBottom=Grow(px,W,H,tone,true,text.Left,text.Right,text.Bottom,Math.Min(H,text.Bottom+lh*5),1,Math.Max(3,(int)(lh*RunV)));
+        int boxLeft=Grow(px,W,H,tone,false,text.Top,text.Bottom,text.Left-1,0,-1,Math.Max(3,(int)(lh*RunH)));
+        int boxRight=Grow(px,W,H,tone,false,text.Top,text.Bottom,text.Right,W,1,Math.Max(3,(int)(lh*RunH)));
+        return new Found{Box=Rectangle.FromLTRB(boxLeft,boxTop,boxRight,boxBottom),Lines=lines,Page=false};
+    }
+    // The box's own colour: the median of what lies round and between the lines, the lines themselves left out.
+    static int[] Tone(byte[] px,int W,int H,Rectangle around,List<Rectangle> lines){
+        var hist=new int[3,256];around.Intersect(new Rectangle(0,0,W,H));
+        for(int y=around.Top;y<around.Bottom;y+=2)for(int x=around.Left;x<around.Right;x+=2){bool text=false;foreach(var r in lines)if(r.Contains(x,y)){text=true;break;}
+            if(text)continue;int i=(y*W+x)*4;hist[0,px[i]]++;hist[1,px[i+1]]++;hist[2,px[i+2]]++;}
+        return new[]{Mid(hist,0),Mid(hist,1),Mid(hist,2)};
+    }
+    static int Mid(int[,] hist,int c){int total=0;for(int v=0;v<256;v++)total+=hist[c,v];int half=total/2,seen=0;for(int v=0;v<256;v++){seen+=hist[c,v];if(seen>half)return v;}return 0;}
+    // From the text outward, row by row (or column by column) across [a0,a1): the box goes on while the median colour of the row stays
+    // near the box's own; it ends where `run` rows in a row are off it. Reaching `to` = the box runs that far (the picture's edge).
+    static int Grow(byte[] px,int W,int H,int[] tone,bool rows,int a0,int a1,int from,int to,int step,int run){
+        a0=Math.Max(0,a0);a1=Math.Min(rows?W:H,a1);int far=0,first=-1;
+        for(int at=from;step<0?at>=to:at<to;at+=step){
+            var hist=new int[3,256];for(int s=a0;s<a1;s+=2){int i=rows?(at*W+s)*4:(s*W+at)*4;hist[0,px[i]]++;hist[1,px[i+1]]++;hist[2,px[i+2]]++;}
+            double d=0;for(int c=0;c<3;c++){double v=Mid(hist,c)-tone[c];d+=v*v;}
+            if(Math.Sqrt(d)>Reach){if(far==0)first=at;if(++far>=run)return step<0?first+1:first;}else far=0;
+        }
+        return step<0?Math.Max(0,to):to;
+    }
+    /* the picture is read at most 960 px on its long side (PaddleOCR's det limit); a row of the box is one whose median colour is
+       within 40 of the box's; the box ends after 3 rows (a tenth of a line) off it above and below, after 2.5 lines off it to the
+       sides, so a decoration on its side (WHITE ALBUM2's snowflakes) does not end it */
+    const int Side=960;const double Reach=40,RunV=.1,RunH=2.5;
+    static int Median(List<Rectangle> rows){var h=new List<int>();foreach(var r in rows)h.Add(r.Height);h.Sort();return h[h.Count/2];}
+    static Rectangle Union(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;}
+    static byte[] Bytes(Bitmap image){
+        var bits=image.LockBits(new Rectangle(0,0,image.Width,image.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+        try{var all=new byte[image.Width*image.Height*4];for(int y=0;y<image.Height;y++)Marshal.Copy(bits.Scan0+y*bits.Stride,all,y*image.Width*4,image.Width*4);return all;}
+        finally{image.UnlockBits(bits);}
+    }
+    static void Log(string line){
+        string path=LogPath;if(path==null)return;
+        try{var fi=new FileInfo(path);if(fi.Exists&&fi.Length>512*1024)File.Delete(path);File.AppendAllText(path,DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")+" "+line+Environment.NewLine);}catch{}
+    }
+}

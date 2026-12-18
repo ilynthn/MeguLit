@@ -400,24 +400,43 @@ public sealed class GameTextMask : IDisposable {
     //    (another picture behind a translucent box, a page that changes under its text): the reader frosts the live picture;
     //  - once per session, over the first three scenes read empty: how much the box changes when the scene does = opaque or not.
     // The reader gets {type:"coverPlate"} with the box (client px), the plate (JPEG, only when another is shown) and stale.
-    // TextDetector: a text detector (PP-OCRv4 det on Windows ML, pending the owner's approval) can stand in for the OCR.
+    // TextDetector: the lines on the picture of the box, in place of Windows OCR (tests). The text detection model is not used here:
+    // it takes a game's logo for a line (WHITE ALBUM2: "WHITE ALBUM 2" in its empty box), and the plate needs a box with no game text.
+    // Locate (cover mode on a game with neither coverFrameArea nor dialogueArea, 2026-12-18): the whole game picture is read and
+    // TextDetect.Locate finds the box and its lines; again only on another scene (the picture above the box changed, as for the plate)
+    // or another window size. The reader gets {type:"coverPlate",located:{...}} and puts its frame there; the plate is read for that box.
     public static Func<Bitmap,List<Rectangle>> TextDetector;
+    // Locator: the lines on the whole game picture, for Locate (TextDetect.Lines: PP-OCRv4 det on Windows ML; null without a model,
+    // and then Windows OCR reads them).
+    public static Func<Bitmap,List<Rectangle>> Locator=TextDetect.Lines;
     sealed class CoverPlate{public byte[] Key,Pixels;public int Width,Height;}
     readonly List<CoverPlate> CoverPlates=new List<CoverPlate>();readonly List<byte[]> CoverSamples=new List<byte[]>();
     readonly ConcurrentQueue<object> CoverOut=new ConcurrentQueue<object>();
-    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque;int CoverTries;Rectangle CoverBox;volatile int CoverEpoch;byte[] CoverKey;CoverPlate CoverShown;DateTime CoverDue;
-    public void Cover(bool on,int x,int y,int width,int height){
-        var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));if(on==CoverOn&&box==CoverBox)return;
-        if(box!=CoverBox)lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}
-        CoverOn=on;CoverBox=box;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
+    volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque,CoverWantPlate,CoverLocate;int CoverTries;Rectangle CoverBox,CoverAsked,CoverFound;
+    volatile int CoverEpoch;byte[] CoverKey,CoverFoundKey;Size CoverFoundSize;CoverPlate CoverShown;DateTime CoverDue;
+    public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate){
+        var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));
+        /* while the box is found here, the reader's box is the one it was told: it does not start the reads over */
+        if(on==CoverOn&&plate==CoverWantPlate&&locate==CoverLocate&&(locate&&!CoverFound.IsEmpty||box==CoverAsked))return;
+        if(locate!=CoverLocate){CoverFound=Rectangle.Empty;CoverFoundKey=null;}
+        CoverAsked=box;var next=locate&&!CoverFound.IsEmpty?CoverFound:box;
+        if(next!=CoverBox)CoverReset();
+        CoverOn=on;CoverWantPlate=plate;CoverLocate=locate;CoverBox=next;CoverEpoch++;CoverPending=on;CoverTries=0;CoverDue=DateTime.UtcNow;
         if(!on){lock(CoverPlates)CoverShown=null;Emit(new{type="coverPlate",clear=true});}
     }
+    void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     void CoverRead(IntPtr target,int width,int height){
-        var box=Rectangle.Intersect(new Rectangle(0,0,width,height),CoverBox);CoverPending=false;if(box.Width<16||box.Height<8)return;
-        int strip=Math.Min(box.Top,Math.Max(16,box.Height/2));var region=new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip);
-        int epoch=CoverEpoch;CoverBusy=true;
+        var box=Rectangle.Intersect(new Rectangle(0,0,width,height),CoverBox);CoverPending=false;bool locate=CoverLocate;
+        if(!locate&&(box.Width<16||box.Height<8))return;
+        int strip=Math.Min(box.Top,Math.Max(16,box.Height/2));var region=locate?new Rectangle(0,0,width,height):new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip);
+        int epoch=CoverEpoch,chars=0;foreach(char c in Source)if(!Char.IsWhiteSpace(c))chars++;CoverBusy=true;
         new System.Threading.Thread(delegate(){
-            try{object output;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover))lock(CoverPlates)output=CoverCheck(capture,box,strip);if(epoch==CoverEpoch)CoverOut.Enqueue(output);}
+            try{object output=null;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover))lock(CoverPlates){
+                    if(locate){var found=CoverFind(capture,chars);if(found!=null&&epoch==CoverEpoch)CoverOut.Enqueue(found);
+                        box=Rectangle.Intersect(new Rectangle(0,0,width,height),CoverBox);strip=Math.Min(box.Top,Math.Max(16,box.Height/2));
+                        if(CoverWantPlate&&box.Width>=16&&box.Height>=8)using(var part=capture.Clone(new Rectangle(box.Left,box.Top-strip,box.Width,box.Height+strip),PixelFormat.Format32bppArgb))output=CoverCheck(part,box,strip);}
+                    else output=CoverCheck(capture,box,strip);}
+                if(output!=null&&epoch==CoverEpoch)CoverOut.Enqueue(output);}
             /* no frame now (another capture holds the turn, the game is skipping): two more tries for this line, then the next line reads */
             catch(OperationCanceledException){if(++CoverTries<3){CoverPending=true;CoverDue=DateTime.UtcNow.AddMilliseconds(160);}}
             catch(Exception error){if(epoch==CoverEpoch)CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败"});}
@@ -445,6 +464,24 @@ public sealed class GameTextMask : IDisposable {
         if(plate==null)CoverShown=null;
         string jpeg=null;if(plate!=null&&plate!=CoverShown){CoverShown=plate;jpeg=CoverJpeg(plate.Pixels,w,h);}
         return new{type="coverPlate",x=box.X,y=box.Y,width=w,height=h,plate=plate!=null,jpeg=jpeg,stale=ring>8,ring=Math.Round(ring,1),scene=Math.Round(scene,1),lines=lines.Count,opaque=CoverOpaqueKnown?(object)CoverOpaque:null};
+    }
+    // Locate: the whole picture against the last one it was found on (the part above the box, shrunk as for the plate); another scene,
+    // another size or nothing found yet = find it again. Null when the box stays.
+    object CoverFind(Bitmap capture,int chars){
+        int w=capture.Width,h=capture.Height;byte[] all=Bytes(capture);
+        var above=CoverFound.IsEmpty||CoverFound.Top<16?new Rectangle(0,0,w,h):new Rectangle(0,0,w,CoverFound.Top);
+        byte[] key=CoverThumb(all,w,above,64,32);
+        if(!CoverFound.IsEmpty&&CoverFoundSize==capture.Size&&CoverFoundKey!=null&&CoverDiff(key,CoverFoundKey)<=15)return null;
+        /* no model, or one Windows ML cannot run: the lines from Windows OCR, slower but the same box */
+        string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();var lines=Locator!=null?Locator(capture):null;
+        if(lines==null){reader="ocr";lines=TextLines(capture);}
+        double ms=Math.Round(clock.Elapsed.TotalMilliseconds);var found=TextDetect.Locate(capture,lines,chars);
+        if(found==null)return new{type="coverPlate",located=(object)null,cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms};
+        CoverFoundSize=capture.Size;
+        CoverFoundKey=found.Box.Top>=16?CoverThumb(all,w,new Rectangle(0,0,w,found.Box.Top),64,32):key;
+        if(found.Box!=CoverFound){CoverFound=found.Box;if(CoverLocate&&CoverBox!=found.Box){CoverBox=found.Box;CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
+        var rows=new List<object>();foreach(var r in found.Lines)rows.Add(new{x=r.X,y=r.Y,width=r.Width,height=r.Height});
+        return new{type="coverPlate",located=new{x=found.Box.X,y=found.Box.Y,width=found.Box.Width,height=found.Box.Height,page=found.Page,lines=rows},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms};
     }
     // The lines on a picture of the box: Windows OCR, rows with Japanese or two letters or more.
     static List<Rectangle> TextLines(Bitmap image){

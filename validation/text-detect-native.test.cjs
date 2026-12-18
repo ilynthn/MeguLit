@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-18 cover mode on a game without its box (no coverFrameArea or dialogueArea): the bridge finds the dialogue box and its
+   lines on the game picture (GameTextMask locate) with the text detection model on Windows ML (native/TextDetect.cs), only on the
+   first line and on another scene.
+    - no model file, or one Windows ML cannot load: no detector, and the box is read with Windows OCR as before (on a Windows without
+      Japanese OCR, OCR's own message), never an error of the model's;
+    - MEGULIT_TEXT_DETECT_SAMPLES=<dir> with annotations.json (game pictures annotated by hand: the box and each line; kept off GitHub)
+      and the model (MEGULIT_TEXT_DETECT_MODEL, else native/text-detect/): the box and every annotated line are found with an IoU of
+      0.7 or more, on the GPU and on the CPU; the median time of a run is printed for each.
+   The bridge sources are compiled with a small driver (helpers/TextDetectReplay.cs). Windows only. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const root=path.join(__dirname,'..');
+
+function build(t){
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'text-detect-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const fw=path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319'),meta=path.join(process.env.SystemRoot,'System32','WinMetadata');
+ const files=JSON.parse(fs.readFileSync(path.join(root,'native','native-builds.json'),'utf8')).find(x=>x.name==='galwindowbridge').sources.filter(f=>f.endsWith('.cs'));
+ const refs=['System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll',
+  ...['System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll'].map(f=>path.join(fw,f)).filter(fs.existsSync),
+  ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
+ const exe=path.join(work,'TextDetectReplay.exe');
+ const compiled=spawnSync(path.join(fw,'csc.exe'),['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:TextDetectReplay','/out:'+exe,
+  ...refs.map(f=>'/reference:'+f),...files.map(f=>path.join(root,f)),path.join(__dirname,'helpers','TextDetectReplay.cs')],{encoding:'utf8',windowsHide:true,timeout:240000,maxBuffer:4*1024*1024});
+ assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
+ return {exe,work};
+}
+const line=(out,tag)=>out.split(/\r?\n/).filter(l=>l.startsWith(tag+' ')).map(l=>JSON.parse(l.slice(tag.length+1)));
+
+test('cover mode: without the text detection model, or with one Windows ML cannot run, the box is read with Windows OCR',{skip:process.platform!=='win32',timeout:300000},t=>{
+ const {exe,work}=build(t);
+ const run=spawnSync(exe,['--fallback',work],{encoding:'utf8',windowsHide:true,timeout:120000});
+ const [report]=line(run.stdout,'FALLBACK');
+ t.diagnostic(JSON.stringify(report));
+ assert.ok(report,run.stdout+run.stderr);
+ for(const [name,r] of Object.entries({missing:report.missing,broken:report.broken})){
+  assert.equal(r.available,false,name+': no detector');
+  assert.ok(r.reader==='ocr'||/OCR/.test(r.message||''),name+': read with Windows OCR '+JSON.stringify(r));
+ }
+ assert.equal(report.missing.device,'missing');
+ assert.match(report.broken.device,/^failed/);
+ assert.equal(run.status,0,run.stdout+run.stderr);
+});
+
+const samples=process.env.MEGULIT_TEXT_DETECT_SAMPLES,model=process.env.MEGULIT_TEXT_DETECT_MODEL||path.join(root,'native','text-detect','ch_PP-OCRv4_det_infer.onnx');
+const iou=(a,b)=>{const w=Math.min(a[2],b[2])-Math.max(a[0],b[0]),h=Math.min(a[3],b[3])-Math.max(a[1],b[1]);if(w<=0||h<=0)return 0;
+ const i=w*h,area=r=>(r[2]-r[0])*(r[3]-r[1]);return i/(area(a)+area(b)-i);};
+test('cover mode: on annotated game pictures the box and every line are found (IoU 0.7 or more), on the GPU and on the CPU',
+ {skip:process.platform!=='win32'?'Windows only':!samples?'MEGULIT_TEXT_DETECT_SAMPLES not set (the pictures are kept off GitHub)':!fs.existsSync(model)&&'no model at '+model,timeout:300000},t=>{
+ const {exe}=build(t);
+ const truth=JSON.parse(fs.readFileSync(path.join(samples,'annotations.json'),'utf8'));
+ const run=spawnSync(exe,['--samples',model,samples],{encoding:'utf8',windowsHide:true,timeout:240000,maxBuffer:16*1024*1024});
+ const reports=line(run.stdout,'SAMPLES');
+ assert.ok(reports.some(r=>r.results),run.stdout+run.stderr);
+ for(const report of reports){
+  const where=report.cpu?'cpu':'gpu';
+  if(!report.results){t.diagnostic(where+': '+report.device);continue;}
+  const all=[];
+  for(const result of report.results){
+   const want=truth.find(x=>x.file===result.file);all.push(...result.ms);
+   const median=[...result.ms].sort((a,b)=>a-b)[result.ms.length>>1];
+   const box=result.box?iou(result.box,want.box):0;
+   const lines=want.lines.map(w=>Math.max(0,...result.lines.map(l=>iou(l,w))));
+   t.diagnostic(`${where} (${report.device}) ${result.file}: box IoU ${box.toFixed(2)}, lines ${lines.map(v=>v.toFixed(2)).join(' ')}, median ${median.toFixed(1)} ms`);
+   assert.ok(box>=.7,`${where} ${result.file}: box ${JSON.stringify(result.box)} against ${JSON.stringify(want.box)}: IoU ${box.toFixed(2)}`);
+   lines.forEach((v,i)=>assert.ok(v>=.7,`${where} ${result.file}: line ${JSON.stringify(want.lines[i])}: IoU ${v.toFixed(2)} (found ${JSON.stringify(result.lines)})`));
+  }
+  all.sort((a,b)=>a-b);t.diagnostic(`${where} (${report.device}) median of all runs ${all[all.length>>1].toFixed(1)} ms`);
+ }
+});
