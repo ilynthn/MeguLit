@@ -41,7 +41,9 @@ public static partial class HookBridge {
    if (created.Add(key)) { OnCreate(code,name,tp,false); if (key == args[2]) Select(key); }
    OnOutput(code,name,tp,(string)row["text"]);
    DrainOutput();
-   string all = output.ToString();
+   // the bridge's output thread writes here too (Emit -> DrainOutput, under OutputGate): read it under the same lock
+   string all;
+   lock (OutputGate) all = output.ToString();
    foreach (string m in all.Substring(done).Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries))
     if (m.Trim().Length > 0 && !m.StartsWith("{\"type\":\"hookThreads\"")) lines.Append("{\"t\":").Append(Convert.ToInt64(row["at"])).Append(",\"m\":").Append(m.Trim()).Append("}\n");
    done = all.Length;
