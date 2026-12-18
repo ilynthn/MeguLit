@@ -76,7 +76,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 遮盖模式：用户在 Alt+T 手动开启，阅读框盖住游戏对话框，框里画现有阅读层；三种框（像游戏原框 / 模糊背景 / 玻璃面板），游戏配置只定默认样式 | #2545 | t3/reader-cover-mode | 12-18 | PR 等 CI，实机待店主测 |
 | 魚魚棟 · Claude | 遮盖模式开启且要找框时后台预热文字检测模型（加载、建会话、按游戏画面尺寸跑一次），第一句不再等模型冷启动 | — | t3/prewarm-cover-text-detect-model | 12-18 | PR 等 CI #2579 |
 | 魚魚棟 · Claude | 遮盖模式：没适配的游戏用文字检测模型（PP-OCRv4 检测，Windows ML，GPU 优先）找对话框和文字行；模型发版时下载校验进安装包，缺失或失败退回 Windows OCR | — | t3/cover-text-detector | 12-18 | #2573 CI 绿，待审，实机待店主测 |
-| 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、客体流按 Unity 清理、按组件加调用方分流、扫描按新代码页触发；默认关（GS4 关表行实测：打字机各步被拼成一串、调试日志流先被选中，未改默认开） | — | t3/switch-vn-engine-hooks | 12-18 | #2537 已转 ready，等 CI |
+| 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、按组件加调用方分流、打字机按调用取整句、CRIWARE 日志流不当台词（source.logStreamLines）、点击补全并回台词流；Switch 层默认开（source.yuzuUnitySetters，GS4 和薄桜鬼異聞关表行实测通过） | — | t3/switch-vn-engine-hooks | 12-19 | #2537 ready，等 CI |
 | 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
 | 魚魚棟 · Claude | 守住根元素 :has() 引起的整页样式重算：守卫测试禁止 :root/html/body 上挂 :has()，卡牌墙插入元素的耗时回归测试（根因已由 #2507 去掉） | — | t3/has-recalc-css | 12-17 | 等 CI #2528 |
 | 魚魚棟 · Claude | 库视图切换在慢机器上照样播入场：动画首帧压住、过了切换那帧才开始计时，入场期间卡牌墙不插窗外封面；修 main 偶发的 library-switch-motion 测试 | — | t3/library-motion-slow-cpu-fix | 12-17 | 等 CI #2526 |
