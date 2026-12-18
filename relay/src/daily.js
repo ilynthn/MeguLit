@@ -122,7 +122,7 @@ const forced=url=>url?.searchParams?.get('refresh')==='1';
    (empty by default). Empty → the app fetches the article on the user's PC instead. */
 export const fulltextSources=env=>new Set(String(env.NEWS_FULLTEXT_SOURCES||'').split(',').map(s=>s.trim()).filter(Boolean));
 const NOINDEX={'x-robots-tag':'noindex, nofollow'};
-export async function newsGet(env,{json,ctx},now=new Date(),url=null){const row=await cached(env,'news',now,refreshNews,forced(url),ctx),allow=fulltextSources(env);return json({items:(row?.items||[]).map(n=>({...n,fulltext:allow.has(n.sourceId)})),sources:row?.sources||NEWS_FEEDS.map(f=>({id:f.id,name:f.name})),updatedAt:row?.updatedAt||null},200,{'cache-control':'public, max-age=600',...NOINDEX});}
+export async function newsGet(env,{json,ctx},now=new Date(),url=null){const row=await cached(env,'news',now,refreshNews,forced(url),ctx),allow=fulltextSources(env);pendingSoon(env,ctx,row);return json({items:(row?.items||[]).map(n=>({...shown(n),fulltext:allow.has(n.sourceId)})),sources:row?.sources||NEWS_FEEDS.map(f=>({id:f.id,name:f.name})),updatedAt:row?.updatedAt||null},200,{'cache-control':'public, max-age=600',...NOINDEX});}
 export async function hotWordsDailyGet(env,url,{json,fail,ctx},now=new Date()){
  const day=url.searchParams.get('day')||'';if(day&&!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('INVALID_DAY',400);
  const row=day?await load(env,'hotwords',day):await cached(env,'hotwords',now,refreshWords,forced(url),ctx);
@@ -160,10 +160,14 @@ export async function mirrorImages(env,items,now=new Date(),fetcher=fetch,{downl
  let done=0,fetched=0;
  for(const [i,n] of items.entries()){
   const id=await hex(n.link),key='daily-img/'+id;
-  if(i>=MIRROR){n.image='';continue;}
+  if(i>=MIRROR){n.image='';delete n.src;delete n.pending;continue;}
+  const feed=/^\/api\//.test(n.image||'')?'':n.image||'';
   let have=!!(await env.BUCKET.head?.(key));
   /* at most NEW_IMAGES downloads per run keeps the cron under the Worker's subrequest limit; the rest follow next run */
-  if(!have&&download&&fetched<NEW_IMAGES){fetched++;const src=/^\/api\//.test(n.image||'')?'':n.image||await ogImage(n.link,fetcher);have=!!src&&await copyImage(env,key,src,fetcher,now);}
+  if(!have&&download&&fetched<NEW_IMAGES){fetched++;const src=n.src||feed||await ogImage(n.link,fetcher);have=!!src&&await copyImage(env,key,src,fetcher,now);delete n.src;delete n.pending;}
+  /* 2026-12-19 not tried in this run: kept as pending with the feed's picture address, mirrorPending downloads it later */
+  else if(!have){n.pending=true;if(feed&&!n.src)n.src=feed;}
+  if(have){delete n.src;delete n.pending;}
   n.image=have?'/api/news/img/'+id:'';if(have)done++;
   const base=have?publicBase(env):'';
   if(base){try{const head=await env.BUCKET.head(key),type=head?.httpMetadata?.contentType||'';let pub='';
@@ -172,6 +176,23 @@ export async function mirrorImages(env,items,now=new Date(),fetcher=fetch,{downl
  }
  return done;
 }
+/* 2026-12-19 (owner: the 日报 had no thumbnails at all) the refresh behind the first answer of a Japan day stores the stories
+   first and downloads their pictures after; fetching the sites takes about 30 s, all that waitUntil allows, so the downloads
+   never ran and the day's stories stayed without pictures until the morning cron. Pictures left pending are downloaded
+   here, NEW_IMAGES at a time: on the 30-minute cron and behind any answer that still serves pending stories. Results go
+   into the row stored now (a refresh may have saved a newer one meanwhile), keeping its updatedAt so the day's refresh
+   still happens. */
+let pendingAt=0;
+export async function mirrorPending(env,now=new Date(),fetcher=fetch){
+ if(!env.BUCKET)return 0;const row=await load(env,'news','');const todo=(row?.items||[]).filter((n,i)=>n.pending&&i<MIRROR);if(!todo.length)return 0;
+ const day=dayKey(new Date(Date.parse(row.updatedAt))),got=new Map();
+ await mirrorImages(env,todo,now,fetcher);for(const n of todo)got.set(n.link,n);
+ const latest=await load(env,'news',day);if(!latest?.items)return 0;let done=0;
+ const items=latest.items.map(n=>{const m=n.pending&&got.get(n.link);if(!m)return n;if(m.image)done++;const {src,pending,...rest}=n;return {...rest,image:m.image,...(m.imageUrl?{imageUrl:m.imageUrl}:{}),...(m.pending?{pending:true,...(m.src?{src:m.src}:{})}:{})};});
+ await save(env,'news',day,{items,sources:latest.sources},new Date(Date.parse(latest.updatedAt)));return done;
+}
+const pendingSoon=(env,ctx,row)=>{if(!ctx?.waitUntil||!env.BUCKET||!row?.items?.some(n=>n.pending)||Date.now()-pendingAt<60e3)return;pendingAt=Date.now();ctx.waitUntil(mirrorPending(env).catch(()=>0));};
+const shown=n=>{const {src,pending,...rest}=n;return rest;};
 export async function imageGet(env,id){
  const obj=await env.BUCKET.get('daily-img/'+id);if(!obj)return new Response('',{status:404,headers:{'cache-control':'public, max-age=86400'}});
  return new Response(obj.body,{headers:{'content-type':obj.httpMetadata?.contentType||'image/jpeg','cache-control':'public, max-age=604800, immutable','x-content-type-options':'nosniff'}});
