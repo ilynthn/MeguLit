@@ -9,7 +9,9 @@ using System.Threading;
 internal sealed class CaptureSchedule : IDisposable {
  internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail, MenuParagraphs, NamedArt,
   /* 2026-12-18 cover mode's empty-box read (GameTextMask.CoverRead): its own frame per page, so it never takes the partial mask's */
-  Cover }
+  Cover,
+  /* 2026-12-18 cover mode's text check (CoverTextWatch): a frame per check, every 500 ms while a line is up under the frame */
+  Presence }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;

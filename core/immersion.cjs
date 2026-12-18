@@ -34,9 +34,9 @@ class Immersion{
     17.88, the key let go at 19.06, the next line delivered after the skip burst settled (20.07) and shown 0.7 s later (20.80): 1.6 s of
     "lost" samples had passed, the bridge gave the text back at 20.49 and the game drew 「観光に来たわけじゃないんだから…」 itself under the
     returning layer until 21.31. A layer away for a skip has nothing to give back either. */
- awayByDialog(){return this.visible===false&&(this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true));}
+ awayByDialog(){return this.visible===false&&(this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
  /* an inference that arrived while frozen: a hide is dropped, a "shown again" of the text window or the scene is kept for the thaw */
- refuse(source,visible,why=''){if(visible&&(source==='window'||source==='scene'))this.deferred[source]=why;else delete this.deferred[source];this.onDecision?.({refused:true,source,visible,why,frozen:this.contextActive===false?'context':this.menuOpen?'menu':'settling'});return false;}
+ refuse(source,visible,why=''){if(visible&&(source==='window'||source==='scene'||source==='cover'))this.deferred[source]=why;else delete this.deferred[source];this.onDecision?.({refused:true,source,visible,why,frozen:this.contextActive===false?'context':this.menuOpen?'menu':'settling'});return false;}
  /* the menu was opened or closed (reader service): frozen while it is open and for a while after, with or without a native context report */
  menu(open){this.menuOpen=open===true;this.freeze();}
  freeze(ms=900){this.thawAt=Math.max(this.thawAt,this.now()+ms);this.forget();}
@@ -46,14 +46,14 @@ class Immersion{
     froze, so nothing could ever lift it again before the next line. The player coming back is a fact: the current line
     shows; the probes start over and may hide it again on fresh evidence. A hide the engine, the scene or the text
     window asked for stays, and so does one while the player holds skip. */
- thaw(){this.thawAt=0;this.forget();const d=this.deferred;this.deferred={};if('window' in d)this.window(true,d.window);if('scene' in d)this.scene(true,d.scene);
+ thaw(){this.thawAt=0;this.forget();const d=this.deferred;this.deferred={};if('window' in d)this.window(true,d.window);if('scene' in d)this.scene(true,d.scene);if('cover' in d)this.cover(true,d.cover);
   if(!this.visible&&this.hiddenByMarker&&!this.sceneHidden&&!this.windowHidden&&this.skipAt==null&&!(this.engineLive()&&this.engineSignal===false)){this.hiddenByMarker=false;this.set(true,'','return');}
   if(this.markerPresent)this.marker(true);}
- configure(v){const enabled=v.immersion===true,mode=['hook','visual','marker'].includes(v.dialogDetection)?v.dialogDetection:'hook';if(enabled!==this.enabled||mode!==this.mode){this.enabled=enabled;this.mode=mode;this.pending=null;this.skipAt=null;this.sceneHidden=false;this.resetLine();if(enabled&&this.engineSignal===false)this.evidence(false,'engine');else this.set(true,'','config');}}
- bind(target){if(target!==this.target){this.target=target;this.resumeAt=0;this.pending=null;this.markerPresent=false;this.engineSignal=null;this.engineText=undefined;this.skipAt=null;this.sceneHidden=false;this.thawAt=0;this.menuOpen=false;this.deferred={};this.resetLine();this.set(true,'','bind');}}
+ configure(v){const enabled=v.immersion===true,mode=['hook','visual','marker'].includes(v.dialogDetection)?v.dialogDetection:'hook';if(enabled!==this.enabled||mode!==this.mode){this.enabled=enabled;this.mode=mode;this.pending=null;this.skipAt=null;this.sceneHidden=false;this.coverHidden=false;this.resetLine();if(enabled&&this.engineSignal===false)this.evidence(false,'engine');else this.set(true,'','config');}}
+ bind(target){if(target!==this.target){this.target=target;this.resumeAt=0;this.pending=null;this.markerPresent=false;this.engineSignal=null;this.engineText=undefined;this.skipAt=null;this.sceneHidden=false;this.coverHidden=false;this.thawAt=0;this.menuOpen=false;this.deferred={};this.resetLine();this.set(true,'','bind');}}
  /* 2026-11-13 choices on screen (hookChoices): MeguLit draws over them, so the reader is not hidden while they are up */
  choices(on){this.choiceUp=on===true;if(this.choiceUp&&!this.visible){this.set(true,'','choices');this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}else if(!this.choiceUp&&this.choiceOnly){this.choiceOnly=false;this.emit({dialogVisible:true,choiceOnly:false});}}
- /* a hide while choices are up keeps the reader for them but not its dialogue line (the game hid its text box) */set(visible,why='',source='unknown'){if(this.visible!==visible&&!FACT.has(source)&&this.frozen())return this.refuse(source,visible,why);if(!visible&&this.choiceUp){if(!this.choiceOnly){this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}return;}if(visible&&this.choiceOnly&&!this.choiceUp)this.choiceOnly=false;this.reason=visible?'':why;this.showAt=0;if(visible){this.hiddenByMarker=false;this.markerAdvanceAt=null;this.markerReturnAt=0;this.hiddenByAuto=false;this.resumeAt=0;}if(this.visible!==visible){this.visible=visible;this.onDecision?.({source,visible,why});this.emit(visible?{dialogVisible:true}:{dialogVisible:false,reason:why||'unknown'});}}
+ /* a hide while choices are up keeps the reader for them but not its dialogue line (the game hid its text box) */set(visible,why='',source='unknown'){if(this.visible!==visible&&!FACT.has(source)&&this.frozen())return this.refuse(source,visible,why);if(!visible&&this.choiceUp){if(!this.choiceOnly){this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}return;}if(visible&&this.choiceOnly&&!this.choiceUp)this.choiceOnly=false;this.reason=visible?'':why;this.showAt=0;if(visible){this.hiddenByMarker=false;this.coverHidden=false;this.markerAdvanceAt=null;this.markerReturnAt=0;this.hiddenByAuto=false;this.resumeAt=0;}if(this.visible!==visible){this.visible=visible;this.onDecision?.({source,visible,why});this.emit(visible?{dialogVisible:true}:{dialogVisible:false,reason:why||'unknown'});}}
  // CS2 re-sends the current line's text several times per line and again on redraws: only a different line counts as
  // a new line, or a repeat would cancel every pending hide (OP, CG) right after the sprite went off.
  input(){this.inputAt=this.now();}
@@ -71,6 +71,19 @@ class Immersion{
  /* E578 (live beta39, ダストマニア, immersion off): the player hid the game's text window and MeguLit's line stayed on the bare
     picture. The text window is followed whatever the immersion switch says; a flow page has no text window. */
  window(visible,why='window'){if(typeof visible!=='boolean'||this.isFlow())return;if(this.frozen())return this.refuse('window',visible,why);this.windowHidden=!visible;if(!visible){this.pending=null;this.set(false,why,'window');}else if(!this.sceneHidden&&this.skipAt==null)this.set(true,'','window');}
+ /* 2026-12-18 cover mode (owner: the frame stayed over a CG, and 像游戏原框 drew the empty box's picture there). The bridge follows the
+    line's text under the frame on the game's picture (native/TextPresence.cs CoverTextWatch, after GameSentenceMiner): the text
+    gone (a CG, the game's menu, the player hiding its text window) takes the frame and the line away, whatever the immersion
+    switch says and on a page too (the bridge only watches while the user has cover mode on); the same text back brings them
+    back, and so does a new line. An
+    inference: refused while frozen like the others, and an engine that reports its own text window decides instead. */
+ cover(visible,why='cover'){
+  if(typeof visible!=='boolean')return;
+  if(this.frozen())return this.refuse('cover',visible,why);
+  if(!visible){if(this.engineLive())return;this.coverHidden=true;this.pending=null;this.set(false,why,'cover');return;}
+  if(!this.coverHidden)return;this.coverHidden=false;
+  if(!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','cover');
+ }
  scene(visible,why='scene',recover=false){
   if(!this.enabled||typeof visible!=='boolean')return;
   if(this.frozen())return this.refuse('scene',visible,why);
@@ -87,7 +100,7 @@ class Immersion{
   // A confirmed page end also retires the duplicate check. A title
   // screen can be followed by a load of exactly the same sentence.
   if(text===''&&origin==='page-retired'){this.resetLine();return;}
-  const flow=engine==='nvl';if(flow&&this.sceneHidden){this.sceneHidden=false;this.hiddenByMarker=false;this.hiddenByAuto=false;}this.flow=flow;if(this.sceneHidden&&text===this.currentText)return;/* E282 (user: 爱上火车 kept the layer on the title screen): KiriKiri redraws hand the same line over again and again; only a different line restarts the line timers */if(engine!=='cs2'&&typeof text==='string'&&text.trim()&&text===this.currentText&&this.now()-this.lineAt<60000)return;if(engine==='cs2'&&typeof text==='string'){if(text===this.engineText)return;this.engineText=text;}if(engine==='cs2'){this.engineSignal=true;this.pending=null;}if(typeof text==='string'&&text.trim()){this.pending=null;this.resetLine();this.currentText=text;this.lineLength=[...text].length;this.lineReadyAt=this.lineAt+Math.min(15000,Math.max(0,(this.lineLength-40)*35));this.sceneHidden=false;if(this.skipAt==null)this.showWhenDrawn();}else if(typeof text==='string'&&text==='')this.evidence(false,origin==='leave'?'leave':'hook');}
+  const flow=engine==='nvl';if(flow&&this.sceneHidden){this.sceneHidden=false;this.hiddenByMarker=false;this.hiddenByAuto=false;}this.flow=flow;if(this.sceneHidden&&text===this.currentText)return;/* E282 (user: 爱上火车 kept the layer on the title screen): KiriKiri redraws hand the same line over again and again; only a different line restarts the line timers */if(engine!=='cs2'&&typeof text==='string'&&text.trim()&&text===this.currentText&&this.now()-this.lineAt<60000)return;if(engine==='cs2'&&typeof text==='string'){if(text===this.engineText)return;this.engineText=text;}if(engine==='cs2'){this.engineSignal=true;this.pending=null;}if(typeof text==='string'&&text.trim()){this.pending=null;this.resetLine();this.currentText=text;this.lineLength=[...text].length;this.lineReadyAt=this.lineAt+Math.min(15000,Math.max(0,(this.lineLength-40)*35));this.sceneHidden=false;this.coverHidden=false;if(this.skipAt==null)this.showWhenDrawn();}else if(typeof text==='string'&&text==='')this.evidence(false,origin==='leave'?'leave':'hook');}
  /* E277 (user, 2026-11-09): the hook often reads the next line while the game is still in a transition or on a black
     screen, and the layer showed before the game drew a single character. While the layer is auto-hidden, a new line
     shows it only once something proves it is on screen (wait marker, dialog box, engine signal, scene) or after

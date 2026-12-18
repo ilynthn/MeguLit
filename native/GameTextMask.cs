@@ -44,7 +44,7 @@ public sealed class GameTextMask : IDisposable {
     }
     public void SetSource(string source){
         source=source??"";if(source==Source)return;Source=source.Length>4000?source.Substring(0,4000):source;Generation++;SourceChanged=DateTime.UtcNow;Next=DateTime.UtcNow;
-        if(CoverOn){CoverPending=true;CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
+        coverSeen=null;if(CoverOn){CoverPending=true;CoverTries=0;CoverDue=DateTime.UtcNow.AddMilliseconds(250);}
         if(String.IsNullOrWhiteSpace(Source)){Hide();return;}
         if(Fast&&Active&&Cached!=null){
             try{var boxes=PredictBoxes(Source,Cached.Boxes,Cached.Advance,Cached.Region.Width,Cached.Region.Height);using(var pixels=RenderBackground(Cached.Background,Cached.Region.Width,Cached.Region.Height,boxes,Math.Max(3,(int)Math.Round(Padding*Cached.Width/1280))))SendPixels(pixels,Cached.Region,boxes.Count,true);}
@@ -414,6 +414,18 @@ public sealed class GameTextMask : IDisposable {
     readonly ConcurrentQueue<object> CoverOut=new ConcurrentQueue<object>();
     volatile bool CoverBusy;bool CoverOn,CoverPending,CoverOpaqueKnown,CoverOpaque,CoverWantPlate,CoverLocate;int CoverTries;Rectangle CoverBox,CoverAsked,CoverFound;
     volatile int CoverEpoch;byte[] CoverKey;Size CoverFoundSize;CoverPlate CoverShown;DateTime CoverDue;
+    // the box the frame lies over (client px; empty while cover mode is off): GalWindowBridge's CoverTextWatch follows the game's
+    // text in it, so the frame goes when the text does (a CG, the box hidden by the player) and comes back with it
+    public Rectangle CoverArea{get{return CoverOn?CoverBox:Rectangle.Empty;}}
+    // the rows of the shown line's text the last cover read found (client px; null before the line's read): what CoverTextWatch follows
+    volatile List<Rectangle> coverSeen;
+    public List<Rectangle> CoverSeen{get{return coverSeen;}}
+    // CoverTextWatch's confirmation: the lines of text on a picture of the frame's area, read as the cover read reads them (the model
+    // while the box is found, warmed then; else Windows OCR, so a game with its box still loads no model). Throws when nothing reads.
+    public List<Rectangle> CoverDetect(Bitmap picture){
+        List<Rectangle> lines=CoverLocate&&Locator!=null?Locator(picture):null;
+        return lines??(TextDetector!=null?TextDetector(picture):TextLines(picture));
+    }
     public void Cover(bool on,int x,int y,int width,int height,bool plate,bool locate){
         var box=new Rectangle(x,y,Math.Max(0,width),Math.Max(0,height));
         /* while the box is found here, the reader's box is the one it was told: it does not start the reads over */
@@ -466,6 +478,7 @@ public sealed class GameTextMask : IDisposable {
         if(key!=null&&(CoverKey==null||scene>15))CoverKey=key;
         var area=new Rectangle(0,strip,w,h);byte[] pixels=CoverCrop(all,w,area);List<Rectangle> lines;
         using(var only=capture.Clone(area,PixelFormat.Format32bppArgb))lines=TextDetector!=null?TextDetector(only):TextLines(only);
+        if(!CoverLocate){var seen=new List<Rectangle>();foreach(var r in lines)seen.Add(new Rectangle(r.X+box.X,r.Y+box.Y,r.Width,r.Height));coverSeen=seen;}
         if(lines.Count==0&&key!=null&&!CoverOpaqueKnown&&(CoverSamples.Count==0||scene>15)){
             var sample=new byte[key.Length*2];System.Buffer.BlockCopy(key,0,sample,0,key.Length);System.Buffer.BlockCopy(CoverThumb(pixels,w,new Rectangle(0,0,w,h),64,32),0,sample,key.Length,key.Length);CoverSamples.Add(sample);
             if(CoverSamples.Count>=3){CoverOpaque=CoverSpread(CoverSamples,key.Length,true)<CoverSpread(CoverSamples,0,false)*.25;CoverOpaqueKnown=true;}
@@ -531,9 +544,9 @@ public sealed class GameTextMask : IDisposable {
             bool stays=kept&&Rectangle.Inflate(CoverFound,found.Size,found.Size).Contains(TextUnion(found.Lines));
             box=stays?CoverFound:found.Box;CoverFoundKey=CoverThumb(all,w,Above(box,w,h),64,32);
             /* the reader is told when the bridge stops (or starts) reading every line, so it no longer holds a line for it */
-            if(stays&&perLine==wasPerLine){CoverShownLines=rows;return null;}
+            if(stays&&perLine==wasPerLine){CoverShownLines=rows;coverSeen=rows;return null;}
         }
-        CoverFoundSize=size;CoverShownLines=rows;
+        CoverFoundSize=size;CoverShownLines=rows;coverSeen=rows;
         if(box!=CoverFound){CoverFound=box;if(CoverLocate&&CoverBox!=box){CoverBox=box;CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
         var sent=new List<object>();foreach(var r in rows)sent.Add(new{x=r.X,y=r.Y,width=r.Width,height=r.Height});
         return new{type="coverPlate",located=new{x=box.X,y=box.Y,width=box.Width,height=box.Height,page=CoverPage,perLine=perLine,vertical=found.Vertical,lines=sent},cw=w,ch=h,reader=reader,device=TextDetect.Device,ms=ms,source=source};
