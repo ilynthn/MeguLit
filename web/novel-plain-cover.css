@@ -46,8 +46,8 @@
   padding-top: 5cqw;
   border-top: 1px solid color-mix(in srgb, var(--lm-gold, #edb56e) 40%, transparent);
   font-family: var(--nav-sans, sans-serif);
-  font-size: clamp(8px, 8cqw, 12px);
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 16px;
   color: rgb(243 233 222 / .66);
   overflow: hidden;
   text-overflow: ellipsis;
