@@ -146,9 +146,10 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
  }
  const coverChanged=item.source==='steam'&&saved.vndbId!==item.vndbId&&!original.coverCustom&&!original.vndbManual;
  /* 2026-11-28 a game first listed by the quick pass under its folder name takes the VNDB name the network pass found, by the
-    library's title rule (core/library-title.cjs: a name the user typed stays) */
+    library's title rule (core/library-title.cjs: a name the user typed stays, a scan's name never replaces the work's, and a
+    folder name the scanner still holds, like 「1」 for <library>\1\<game>\game.exe, is no better than the folder) */
  let title=existing?.title||item.title;
- if(existing&&item.vndbId&&item.title&&item.source!=='steam'){const up=require('../core/library-title.cjs').upgrade({title,executable,original},item.title);if(up){title=up.title;Object.assign(original,up.original);}}
+ if(existing&&item.vndbId&&item.title&&item.source!=='steam'){const T=require('../core/library-title.cjs'),up=T.upgrade({title,executable,original},item.title,T.scanned(item.title,executable));if(up){title=up.title;Object.assign(original,up.original);}}
  if(existing){db.prepare("UPDATE games SET title=?,executable=?,cover=CASE WHEN ? THEN ? WHEN cover='' AND ?!='' THEN ? ELSE cover END,source=?,original=? WHERE id=?").run(title,executable,Number(coverChanged),cover,cover,cover,existing.source==='manual'?'manual':item.source||existing.source,JSON.stringify(original),existing.id);updated++;}
  else if(!item.missing&&!require('./test-copies.cjs').refused(executable)){
   /* E370: a newly added game picks up a matching shared adaptation record (stream memory, locale mode; the layout waits for its first launch) */
