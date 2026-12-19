@@ -13,6 +13,7 @@
 import {cardify} from './holo-card.js';
 import {turnOver} from './detail-flip.js';
 import {imageHasTextBox} from './textbox-detect.js';
+import {shotsFor,shotRank} from './shot-language.js';
 
 const LOGO=new URL('./assets/megulit-logo.svg',import.meta.url).href;
 const BACK=`<span class="tv-back hc-backart"><img src="${LOGO}" alt=""><i></i><i></i><i></i><i></i></span>`;
@@ -34,14 +35,16 @@ const CARD={w:336,h:448},ENTER_MS=200,LEAVE_MS=140;
    最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
 const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
-/* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
+/* 截图排序：界面语言那一版的截图在前（shot-language.js），同一组里没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
-export async function cleanFirst(w,fetchImage){
- const list=await Promise.all(w.shots.slice(0,6).map(async s=>{
+export async function cleanFirst(w,fetchImage,locale){
+ const ordered=shotsFor(w.shots,locale).slice(0,6);
+ const list=await Promise.all(ordered.map(async s=>{
   if(!boxed.has(s.thumb)){let hit=false;const src=await fetchImage(s.thumb);
    if(src){const img=new Image();img.src=src;try{await img.decode();hit=imageHasTextBox(img);}catch{}}boxed.set(s.thumb,hit);}
   return [s,boxed.get(s.thumb)];}));
- return [...list.filter(x=>!x[1]),...list.filter(x=>x[1])].map(x=>x[0]);
+ const rank=([s,box])=>shotRank(s,locale)*2+(box?1:0);
+ return list.map((x,i)=>[x,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([x])=>x[0]);
 }
 
 export function mountHomeCards(stage,o){
@@ -104,7 +107,7 @@ export function mountHomeCards(stage,o){
   decoding.set(url,p);return p;};
  const now=url=>decoded.get(url)?.src||'';
  const shotsOf=(w,first)=>{if(first)w.shots.slice(0,6).forEach(x=>fetchImage(x.thumb,true));
-  if(!ordering.has(w.vndb))ordering.set(w.vndb,cleanFirst(w,u=>fetchImage(u,first)).then(list=>{order.set(w.vndb,list);return list;}));return ordering.get(w.vndb);};
+  if(!ordering.has(w.vndb))ordering.set(w.vndb,cleanFirst(w,u=>fetchImage(u,first),locale).then(list=>{order.set(w.vndb,list);return list;}));return ordering.get(w.vndb);};
  function prepare(w,all){if(!w||!alive())return;if(book){ready(w.big||w.cover);return;}
   shotsOf(w).then(list=>{if(!alive())return;list.slice(0,4).forEach((x,k)=>{ready(x.thumb);if(all||k===0)ready(x.url);});});}
  function around(){const n=cards.length;prepare(byId.get(cards[current]?.dataset.hc),true);if(n<2)return;

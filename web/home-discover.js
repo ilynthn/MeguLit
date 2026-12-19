@@ -208,7 +208,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   box.innerHTML=`<img class="hd-spot-img" alt=""><div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(w.title)}</h3>${sub(w)?`<p class="hd-sub">${esc(sub(w))}</p>`:''}
    <p class="hd-spot-syn"></p><p class="hd-line">${esc([scoreLine(w,locale),date(w)].filter(Boolean).join(t.join))}</p><div class="hd-acts">${primary(w,'hd-mid')}${ok(w)}</div><p class="hd-state" data-state-for="${esc(w.vndb)}" hidden></p></div>`;
   root.querySelectorAll('.hd-genres [data-spot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.spot===w.vndb)));
-  cleanFirst(w,fetchImage).then(shots=>{if(alive()&&spotted===w.vndb&&shots[0])show(box.querySelector('.hd-spot-img'),shots[0].url);});
+  cleanFirst(w,fetchImage,locale).then(shots=>{if(alive()&&spotted===w.vndb&&shots[0])show(box.querySelector('.hd-spot-img'),shots[0].url);});
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hd-spot-syn');if(p&&spotted===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});
   paintStates();
  }

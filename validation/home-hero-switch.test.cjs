@@ -3,6 +3,7 @@
 /* 首页主角牌（web/home-cards.js）2026-12-19 店主实测：
    - 换牌、换截图慢：取图慢（每张 300ms），翻到一张时前后两张的截图已经取回并解码好；点「下一部」，新的那张大图立刻有，不再去取它的图；点小图换大图也立刻换。
    - 悬停倾斜和点下去下沉都减到之前的 30%：悬停最多倾约 1°，按下缩得不超过 1.5%。
+   - 预览图按界面语言取：中文界面先给中文版的截图，然后才是其他的（web/shot-language.js 一处决定）。
    在无头 Edge 里打开真实 web/ 界面，联网的回答都是假的，不联网。 */
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
@@ -10,7 +11,9 @@ const {startService,startWeb,startEdge,png}=require('./library-views-perf.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 const dataUrl=(w,h,a,b)=>'data:image/png;base64,'+png(w,h,a,b).toString('base64');
-const shots=id=>Array.from({length:4},(_,i)=>({url:`https://t.vndb.org/sf/${id}${i}.jpg`,thumb:`https://t.vndb.org/st/${id}${i}.jpg`}));
+/* 每部四张截图：第 0、1 张是日文版的，第 2 张中文版，第 3 张英文版（发行版语言，home-feed 从 VNDB 带来） */
+const LANGS=[['ja'],['ja'],['zh-Hans'],['en']];
+const shots=id=>Array.from({length:4},(_,i)=>({url:`https://t.vndb.org/sf/${id}${i}.jpg`,thumb:`https://t.vndb.org/st/${id}${i}.jpg`,langs:LANGS[i]}));
 const work=(vndb,title)=>({vndb,title,latin:title,zh:'',dev:'',devLatin:'',year:2015,released:'2015-04-01',rating:8,votes:800,chinese:false,genres:['drama'],themes:[],cover:`https://t.vndb.org/cv/${vndb}.jpg`,shots:shots(vndb),seed:false});
 
 test('首页主角牌：换牌换图不等网络，悬停倾斜和按下下沉都是之前的 30%',{timeout:180000},async t=>{
@@ -41,6 +44,9 @@ test('首页主角牌：换牌换图不等网络，悬停倾斜和按下下沉�
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
  await until(`!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!document.querySelector('.hc-table').getAnimations({subtree:true}).some(x=>x.playState==='running')`,'第一张翻开、大图出来');
  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();})`);
+ /* 中文界面：主角牌的大图和第一个小图都是中文版那张 */
+ {const first=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info');return {big:c.querySelector('.hc-shot').dataset.url,id:c.dataset.hc};})()`);
+  assert.equal(first.big,`https://t.vndb.org/sf/${first.id}2.jpg`,'中文界面先给中文版的截图');}
  /* 看第一张的时候，后台把前后两张备好 */
  await sleep(3000);
  const next=await evaluate(`(()=>{const c=[...document.querySelectorAll('.hc-card')],i=c.findIndex(x=>x.classList.contains('is-info'));return c[(i+1)%c.length].dataset.hc;})()`);
