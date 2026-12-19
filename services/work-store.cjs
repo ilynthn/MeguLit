@@ -98,9 +98,12 @@ async function publicIdentity(title, {fetch:fetcher=globalThis.fetch}={}) {
     if (!response.ok) return null;
     const {results,more} = await response.json();
     if (more || !Array.isArray(results)) return null;
-    const matches = results.filter(v => [v.title,v.alttitle,...(v.titles || []).map(t => t.title),...(v.aliases || [])]
+    /* two works of the same name stay unknown; with no exact name, the library's own matcher also takes the name followed by
+       its subtitle (白光のヴァルーシア ～What a beautiful hopes～) */
+    const exact = results.filter(v => [v.title,v.alttitle,...(v.titles || []).map(t => t.title),...(v.aliases || [])]
       .some(t => t && norm(t) === norm(title)));
-    return matches.length === 1 && /^v\d+$/.test(matches[0].id) ? {vndbId:matches[0].id} : null;
+    const vn = exact.length ? (exact.length === 1 ? exact[0] : null) : require('./game-enrichment.cjs').pickVn(results, title);
+    return /^v\d+$/.test(vn?.id || '') ? {vndbId:vn.id} : null;
   })().catch(() => null);
   publicWorks.set(title, { lookup, until:Date.now() + 60000 });
   return lookup;
