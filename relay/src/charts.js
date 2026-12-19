@@ -117,6 +117,12 @@ export async function refreshCharts(env,now=new Date(),fetcher=fetch,options={})
   catch(e){errors[board+'|'+source]=String(e?.message||e).slice(0,40);}
  }
  fillChinese([...got.values()]);
+ /* 2026-12-19 a source that failed keeps its list but says why (error), so GET /api/charts can tell "failed" from
+    "not fetched yet". The AniList list was never saved and the page said "still being put together" for weeks. */
+ for(const [key,error] of Object.entries(errors)){const [board,source]=key.split('|');
+  const prev=await loadRow(env,board,source).catch(()=>null);
+  if(prev)await env.DB.prepare('UPDATE charts_cache SET payload=? WHERE board=? AND source=?').bind(JSON.stringify({board,source,items:prev.items||[],error}),board,source).run();
+  else await saveRow(env,board,source,{board,source,items:[],error},now);}
  let saved=0;
  for(const [key,items] of got){const [board,source]=key.split('|');
   const prev=await loadRow(env,board,source).catch(()=>null),img=new Map((prev?.items||[]).filter(x=>x.img&&x.cover).map(x=>[x.cover,x.img]));
@@ -158,7 +164,8 @@ export async function chartsGet(env,url,{json,fail}){
  const row=await loadRow(env,board,source);
  /* the image link is served as the item's cover; source cover URLs never reach the app */
  const items=(row?.items||[]).map(({img,cover,...x})=>({...x,cover:img||''}));
- return json({board,source,state:row?'ok':'pending',items,updatedAt:row?.updatedAt||null,sources:BOARDS[board].map(id=>SOURCES[id])},200,{'cache-control':'public, max-age=1800',...NOINDEX});
+ const state=items.length?'ok':row?.error?'error':'pending';
+ return json({board,source,state,...(row?.error?{error:String(row.error).slice(0,40)}:{}),items,updatedAt:row?.updatedAt||null,sources:BOARDS[board].map(id=>SOURCES[id])},200,{'cache-control':'public, max-age=1800',...NOINDEX});
 }
 export async function chartImageGet(env,id){
  const obj=env.BUCKET?await env.BUCKET.get('chart-img/'+id):null;if(!obj)return new Response('',{status:404});

@@ -19,6 +19,21 @@ const SYLLABLES={a:'あ',i:'い',u:'う',e:'え',o:'お',
  fa:'ふぁ',fi:'ふぃ',fe:'ふぇ',fo:'ふぉ',va:'ゔぁ',vi:'ゔぃ',vu:'ゔ',ve:'ゔぇ',vo:'ゔぉ'};
 const LONG={'ā':'aa','â':'aa','ī':'ii','î':'ii','ū':'uu','û':'uu','ē':'ee','ê':'ee','ō':'ou','ô':'ou'};
 
+/* The other way, for search keys (services/novel/title-aliases.cjs): hiragana or katakana as Hepburn romaji. っ doubles the next
+   consonant, ー and anything that is not kana stay as they are (リゼロ → rizero, しんじゃ → shinja). */
+const ROMAJI=Object.entries(SYLLABLES).reduce((out,[latin,kana])=>(out[kana]??=latin,out),{});
+function kanaRomaji(text){
+ const s=String(text||'').replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));let out='',double=false;
+ for(let i=0;i<s.length;){
+  if(s[i]==='っ'){double=true;i++;continue;}
+  if(s[i]==='ん'){out+='n';i++;continue;}
+  const hit=ROMAJI[s.slice(i,i+2)]&&s.slice(i,i+2)||ROMAJI[s[i]]&&s[i];
+  if(!hit){out+=s[i];i++;double=false;continue;}
+  const latin=ROMAJI[hit];out+=(double?latin[0]:'')+latin;double=false;i+=hit.length;
+ }
+ return out;
+}
+
 /* VNDB romaji (Hepburn, long vowels spelled out: Kousei, Yuuki, Shin'ya) as hiragana; '' when any letter does not fit. */
 function romajiKana(text){
  const s=String(text||'').toLowerCase().replace(/[āâīîūûēêōô]/g,c=>LONG[c]);if(!s||/[^a-z']/.test(s))return '';
@@ -170,4 +185,4 @@ async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titl
  }catch{return new Map(characterNames(cached?.characters||[],lookup));}
 }
 
-module.exports={romajiKana,characterNames,nameTokens,gameNames,vndbTitle,gameVndb,cachedCharacters};
+module.exports={romajiKana,kanaRomaji,characterNames,nameTokens,gameNames,vndbTitle,gameVndb,cachedCharacters};

@@ -10,14 +10,36 @@ const coverParts = new Map();
 
 /* 没有封面的书用的封面：布面精装的样子，烫金的竖排书名和作者、一圈细金框，底色按书名固定在六种里取一种
    （同一本书每次都是同一个颜色）。合集的书脊不写书名（书名在卡片下面）。样式在 novel.css 的 .nv-spine。 */
+/* 封面上只写主标题：副标题（～…～、「…」、「 - 」「：」后面的）留给封面旁边的完整书名 */
+const SUBTITLE = /\s*(?:[～〜~]|[-－―—]{1,2}\s|[:：]\s|\s[(（]|[「『【(（])/u;
+export function coverTitle(title) {
+  const text = String(title || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  const cut = text.search(SUBTITLE);
+  return cut >= 2 ? text.slice(0, cut).trim() : text;
+}
+/* 字号（cqw，封面宽的百分之几）：书名在封面上方约 80×70 的地方排开。估每个字的宽：汉字假名 1 个字宽，大写字母 0.72，
+   其他字母数字 0.58，空格 0.3；拉丁词不能从中间断，换行留空多，再多留三成；最长的那个词也要一行放得下（比十来个字母还长的词照样从中间换行，不为它缩到看不清） */
+const glyph = ch => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u30ff\uff01-\uff60]/u.test(ch) ? 1
+  : /\s/.test(ch) ? .3 : /\p{Lu}/u.test(ch) ? .72 : .58;
+export function coverFit(title) {
+  const chars = [...String(title || '')];
+  let width = chars.reduce((sum, ch) => sum + glyph(ch), 0);
+  const latin = chars.filter(ch => glyph(ch) < 1).length;
+  if (latin > chars.length / 2) width *= 1.3;
+  const word = Math.max(1, ...String(title || '').split(/[\s\-‐-―・]+/u).map(part => [...part].reduce((sum, ch) => sum + (glyph(ch) < 1 ? glyph(ch) : 0), 0)));
+  return Math.min(22, Math.round(Math.min(Math.sqrt(4300 / Math.max(1, width)), 78 / Math.min(word, 7.5)) * 10) / 10);
+}
+/* 没有封面的书：和库里没有封面的游戏同一套（library-manage.css 的 .lm-ph）：按书名固定六种底色，左上横排书名，
+   作者压在底下一道金线下面；很小的封面只写书名的第一个字（novel-plain-cover.css） */
 export function plainCover(book, esc, classes = '') {
   /* FNV-1a：短书名之间也散得开，一架书不至于大半同色 */
   let hash = 2166136261;
   for (const ch of String(book.title || '')) hash = Math.imul(hash ^ ch.codePointAt(0), 16777619) >>> 0;
-  const title = book.collection ? '' : `<span>${esc(book.title)}</span>`;
+  const main = coverTitle(book.title);
+  const title = book.collection ? '' : `<span>${esc(main)}</span>`;
   const author = !book.collection && book.author ? `<small>${esc(book.author)}</small>` : '';
-  const length = [...String(book.title || '')].length, long = length > 11 ? 2 : length > 7 ? 1 : 0;
-  return `<span class="nv-spine${classes ? ' ' + classes : ''}" data-tone="${(hash >>> 7) % 6}"${long ? ` data-long="${long}"` : ''}>${title}${author}</span>`;
+  const initial = [...main.replace(/^[^\p{L}\p{N}]+/u, '')][0] || '';
+  return `<span class="nv-spine${classes ? ' ' + classes : ''}" data-tone="${(hash >>> 7) % 6}" data-initial="${esc(initial)}" style="--fit:${coverFit(main)}">${title}${author}</span>`;
 }
 
 export function novelCoverSource(image) {

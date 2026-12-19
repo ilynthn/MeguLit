@@ -61,6 +61,8 @@ test('标题完全匹配、前缀、仅简介命中依次排列，隐藏 none �
 test('中文名先由书目回填日文原名，统一搜索与发现页共用', async t => {
   const words = [];
   const { search, call } = setup(t, async url => {
+    /* 搜索词先问维基百科是哪部作品（title-aliases.cjs）；这里维基百科没有，由 Bangumi 书目给原名 */
+    if (!url.includes('api.syosetu')) return { status: 404, body: '' };
     const word = new URL(url).searchParams.get('word');
     words.push(word);
     return { status: 200, body: JSON.stringify(word === title ? [{}, row] : [{}]) };

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-28 排行榜 · 作品榜: three more top tabs on the leaderboard page (Galgame / 轻小说 / 乙游), each with its own
-   source switch in the sub row. Data: bridge charts_view (services/charts.cjs, read from the relay, which fetches the
-   source sites once a day). A row opens the game's MeguLit detail page when the game is in the library, otherwise the
+   source switch in the sub row. Data: bridge charts_view (services/charts.cjs), from the relay or directly from AniList. A row opens the game's MeguLit detail page when the game is in the library, otherwise the
    source site. The credit line under the list is always there, in every state. */
 export const CHART_BOARDS=['gal','ln','otome'];
 export const CHART_SOURCES={gal:['vndb','bangumi'],ln:['bangumi','anilist'],otome:['vndb','bangumi']};
@@ -9,13 +8,13 @@ export const SOURCE_LINKS={vndb:{name:'VNDB',url:'https://vndb.org'},bangumi:{na
 const CW={
  zh:{gal:'Gal',ln:'轻小说',otome:'乙游',galTitle:'Galgame 排行',lnTitle:'轻小说排行',otomeTitle:'乙女游戏排行',colRank:'名次',colWork:'作品',colScore:'评分',colVotes:'评价人数',votes:'{n} 人评价',
   credit:'排名数据来自 {src}，按其公开数据整理，与 MeguLit 无关，排名不代表 MeguLit 的立场',updated:'{date} 更新',stale:'暂时连不上联网服务，显示的是上次保存的排名（{date}）',
-  pending:'这份排名还在整理中，明天再来看看',offline:'暂时连不上联网服务',notReady:'联网服务还在准备中',retry:'重试',inLibrary:'在游戏库中',openSource:'在 {src} 查看',empty:'暂时没有数据'},
+  pending:'这份排名还在整理中，明天再来看看',offline:'暂时连不上联网服务',denied:'AniList 拒绝了请求（403）',limited:'AniList 请求过多，请稍后再试（429）',notReady:'联网服务还在准备中',retry:'重试',inLibrary:'在游戏库中',openSource:'在 {src} 查看',empty:'暂时没有数据'},
  ja:{gal:'ギャルゲ',ln:'ラノベ',otome:'乙女ゲー',galTitle:'ギャルゲーランキング',lnTitle:'ライトノベルランキング',otomeTitle:'乙女ゲームランキング',colRank:'順位',colWork:'作品',colScore:'評価',colVotes:'評価数',votes:'{n} 件の評価',
   credit:'ランキングのデータは {src} の公開データをもとに整理したもので、MeguLit とは関係がなく、MeguLit の見解を示すものではありません',updated:'{date} 更新',stale:'オンラインサービスに接続できないため、前回保存したランキング（{date}）を表示しています',
-  pending:'このランキングは準備中です。明日また見てみてください',offline:'オンラインサービスに接続できません',notReady:'オンラインサービスは準備中です',retry:'再試行',inLibrary:'ライブラリにあります',openSource:'{src} で見る',empty:'まだデータがありません'},
+  pending:'このランキングは準備中です。明日また見てみてください',offline:'オンラインサービスに接続できません',denied:'AniList にリクエストを拒否されました（403）',limited:'AniList へのリクエストが多すぎます。しばらくしてから再試行してください（429）',notReady:'オンラインサービスは準備中です',retry:'再試行',inLibrary:'ライブラリにあります',openSource:'{src} で見る',empty:'まだデータがありません'},
  en:{gal:'Galgame',ln:'Light novels',otome:'Otome',galTitle:'Galgame ranking',lnTitle:'Light novel ranking',otomeTitle:'Otome game ranking',colRank:'Rank',colWork:'Title',colScore:'Score',colVotes:'Ratings',votes:'{n} ratings',
   credit:'Ranking data comes from {src} and is compiled from its public data. It has nothing to do with MeguLit, and the ranking does not reflect MeguLit\'s views',updated:'Updated {date}',stale:'Cannot reach the online service; showing the last saved ranking ({date})',
-  pending:'This ranking is still being put together; check back tomorrow',offline:'Cannot reach the online service right now',notReady:'Online services are still being set up',retry:'Retry',inLibrary:'In your library',openSource:'View on {src}',empty:'No data yet'}
+  pending:'This ranking is still being put together; check back tomorrow',offline:'Cannot reach the online service right now',denied:'AniList denied the request (403)',limited:'Too many requests to AniList. Try again later (429)',notReady:'Online services are still being set up',retry:'Retry',inLibrary:'In your library',openSource:'View on {src}',empty:'No data yet'}
 };
 export function chartWords(locale){return CW[locale]||CW.zh;}
 const fill=(t,v)=>t.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
@@ -41,13 +40,15 @@ function row(x,source,w,locale,esc){
 export function chartsHTML(data,locale,esc){
  const w=chartWords(locale),board=CHART_BOARDS.includes(data?.board)?data.board:'gal',source=(CHART_SOURCES[board]||[]).includes(data?.source)?data.source:CHART_SOURCES[board][0];
  const items=Array.isArray(data?.items)?data.items:[],date=day(data?.updatedAt);
- const status=data?.state==='stale'?`<p class="lb-note lb-charts-stale">${esc(fill(w.stale,{date:date||'—'}))}</p>`:'';
+ const error=source==='anilist'?(data?.error==='HTTP_403'?w.denied:data?.error==='HTTP_429'?w.limited:''):'';
+ const stale=fill(w.stale,{date:date||'—'});
+ const status=data?.state==='stale'?`<p class="lb-note lb-charts-stale">${esc(error?error+' · '+stale:stale)}</p>`:'';
  let body;
  /* 2026-12-16 the top three as covers (the library's grid), the rest as Bangumi's rows: both names, year, score next to its votes */
  if(items.length)body=`<ol class="cm-chart-top" role="list">${items.slice(0,3).map(x=>row(x,source,w,locale,esc)).join('')}</ol>${items.length>3?`<ol class="leaderboard-list lb-rows lb-charts cm-chart-rows" role="list">${items.slice(3).map(x=>row(x,source,w,locale,esc)).join('')}</ol>`:''}`;
  else if(data?.state==='pending')body=`<p class="lb-empty">${w.pending}</p>`;
  else if(data?.state==='not-configured')body=`<p class="lb-empty">${w.notReady}</p>`;
- else body=`<div class="leaderboard-offline"><p>${w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
+ else body=`<div class="leaderboard-offline"><p>${esc(error||w.offline)}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
  /* no heading: the tab and the source switch above already name the list, the date sits at the right of the sub row */
  return `<section class="cm-charts leaderboard-charts" data-lb-board="${board}">${status}${body}</section>${creditHTML(source,locale,esc)}`;
 }
