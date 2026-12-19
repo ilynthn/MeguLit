@@ -56,7 +56,9 @@ async function work(titles,options={}){
  const known=names(titles);if(!known.length||!(options.fetcher||globalThis.fetch))return null;
  try{
   for(const query of known.slice(0,4)){
-   const r=await ask(API+'/search/subject/'+encodeURIComponent(query)+'?type=4&responseGroup=large&max_results=10',options);
+   /* 2026-12-19 the keyword is part of the path: a slash, even as %2F, splits it and Fate/stay night finds nothing; the search
+      reads it as a space just as well, and the names are still compared with the slash */
+   const r=await ask(API+'/search/subject/'+encodeURIComponent(query.replace(/[\/\\]+/g,' '))+'?type=4&responseGroup=large&max_results=10',options);
    const hit=pick((r?.list||[]).filter(s=>Number(s.type)===4),known);if(!hit)continue;
    const id=String(hit.id);let developer='';
    try{const s=await ask(API+'/v0/subjects/'+id,options);const box=(s?.infobox||[]).find(i=>/^(开发|游戏开发商|开发商)$/.test(i?.key));developer=infoValue(box?.value).slice(0,120);}catch{}

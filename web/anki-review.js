@@ -498,8 +498,10 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   stopReplay();currentCard=null;currentFrame=null;leaveHud();
   if(landing.parentElement!==target)target.replaceChildren(landing);
   landing.classList.remove('anki-loading');landing.removeAttribute('aria-busy');
-  if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;closeDeckPopups();landing.classList.remove('anki-home');
-   landing.innerHTML='<h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><p class="muted u-status" data-state="off">AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+'</div>'+(INST?'<p class="anki-install-ask"><button type="button" class="text-button" data-install-ask>'+esc(status.macHost?'AnkiConnect':inst().ask)+'</button></p>':'');
+  if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;closeDeckPopups();landing.classList.remove('anki-home');landing.classList.add('anki-off');
+   /* 12-19 owner (「标题巨大，框里大片空白，状态点和文字很弱，两个按钮层级混乱」): a quiet status card — the state on one line with a clear dot, a 22px title,
+      what to do next, one primary button and the install offer as a link beside it (anki-home.css .anki-off) */
+   landing.innerHTML='<p class="u-status ao-state" data-state="off"><span>'+esc(({zh:'未连接',en:'Not connected',ja:'未接続'})[locale]||'未连接')+'</span><small>AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</small></p><h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+(INST?'<button type="button" class="ao-link" data-install-ask>'+esc(status.macHost?'AnkiConnect':inst().ask)+'</button>':'')+'</div>';
    target.querySelector('[data-reveal-anki]')?.addEventListener('click',event=>openAnki('overview','',event.currentTarget));
    target.querySelector('[data-install-ask]')?.addEventListener('click',showInstall);
    /* 重新连接 (owner, 2026-11-28): starts Anki in the background when it is not running (hidden, or minimized without taking
@@ -520,7 +522,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    const fix=target.querySelector('[data-connect]');if(fix)fix.onclick=async event=>{const button=event.currentTarget;target.querySelectorAll('.review-controls button').forEach(b=>b.disabled=true);
     button.setAttribute('aria-busy','true');button.textContent=copy.repairing;try{await api('anki_repair');}catch(error){failed(error);if(String(error?.message||error)==='ANKI_EXECUTABLE_MISSING'&&INST)return;}if(isCurrent())renderAnkiReview({
     target,api,text,esc,isCurrent,toast,cover,windowAction});};return;}
-  closeDeckPopups();landing.classList.add('anki-home');
+  closeDeckPopups();landing.classList.remove('anki-off');landing.classList.add('anki-home');
   const L=autoLabels[locale]||autoLabels.zh;
   const step=(k,label,max)=>'<label class="ah-label" for="ah-'+k+'">'+esc(label)+'</label><div class="ah-step"><button type="button" data-step="'+k+'" data-d="-1" aria-label="'+esc(home.less)+'">−</button><input id="ah-'+k+'" type="number" min="0" max="'+max+'" step="1" inputmode="numeric" data-'+k+' disabled><button type="button" data-step="'+k+'" data-d="1" aria-label="'+esc(home.plus)+'">+</button></div>';
   const seg=(k,label)=>'<span class="ah-label">'+esc(label)+'</span><div class="ah-seg mg-subnav-track is-minor" role="radiogroup" aria-label="'+esc(label)+'">'+autoModes.map((m,i)=>'<button type="button" role="radio" data-auto="'+k+'" data-mode="'+m+'" aria-checked="'+(auto[k]===m)+'">'+esc(L[3][i])+'</button>').join('')+'</div>';

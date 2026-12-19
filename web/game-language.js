@@ -13,7 +13,7 @@ const localeCaptions={
 export const originalLabel=locale=>(labels[locale]||labels.en)[0];
 export function localeToggleHTML(locale,mode){
  const [label,hint]=localeWords[locale]||localeWords.en;
- return `<label class="locale-toggle detail-locale" title="${hint}"><strong>${label}</strong><input type="checkbox" role="switch" data-locale aria-describedby="detail-locale-help" ${mode==='japanese'?'checked':''}><span class="review-switch" aria-hidden="true"></span></label><small id="detail-locale-help" class="detail-locale-help">${localeCaptions[locale]||localeCaptions.en}</small>`;
+ return `<label class="locale-toggle detail-locale" title="${hint}"><strong>${label}</strong><input type="checkbox" role="switch" data-locale aria-describedby="detail-locale-help" ${mode==='japanese'?'checked':''}><span class="review-switch" aria-hidden="true"></span></label><small id="detail-locale-help" class="detail-locale-help">${localeCaptions[locale]||localeCaptions.en}</small><small class="detail-locale-error" role="status"></small>`;
 }
 export function bindLocaleToggle(host,{id,api,locale}){
  const box=host.querySelector('[data-locale]'),status=host.querySelector('.detail-locale-error');

@@ -8,8 +8,9 @@
   --g-raise:#1d1513;--g-raise-2:#2a1e1c;--g-rule:color-mix(in srgb,var(--gold-accent,#edb56e) 11%,transparent);--g-rule-strong:color-mix(in srgb,var(--gold-accent,#edb56e) 24%,transparent);
   --g-t1:#f1e0d2;--g-t2:#c3ab9c;--g-t3:#8a746b;--g-gold:var(--gold-accent,#edb56e);--g-ember:#d05b34;
   --g-btn-ink:#f8ece2;--g-shadow:0 1px 0 rgba(241,224,210,.05) inset,0 14px 26px -12px rgba(0,0,0,.75);
-  --g-serif:"Sitka Display","Sitka Text","Noto Serif SC","Noto Serif JP","Yu Mincho",SimSun,serif;
-  --g-serif-ja:"Sitka Display","Noto Serif JP","Yu Mincho","Noto Serif SC",serif;
+  /* 12-19 owner: interface text is the navigation sans everywhere; serif stays only for what is read (--read-serif, grimoire-controls.css) */
+  --g-serif:var(--nav-sans);
+  --g-serif-ja:var(--nav-sans);
   --g-ease:cubic-bezier(.2,.7,.2,1);
   --titlebar-height:clamp(52px,calc(1.4vw + 38px),66px);
 }

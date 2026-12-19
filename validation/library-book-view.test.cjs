@@ -68,6 +68,8 @@ function seed(db, root) {
   insert.run(ID.blank, '白紙の地図', '', '', 'ja', path.join(root, 'blank.txt'), 3, null, '{}');
   insert.run(ID.small, '小さな表紙', '試験 作者', asset(ID.small, 'cover.png', png(40, 56, [40, 80, 120])), 'ja', path.join(root, 'small.txt'), 4, null, '{}');
   for (let idx = 0; idx < 14; idx++) chapter.run(ID.letter, idx, `第${idx + 1}章`, 1200 + idx);
+  /* 书架导入时会记下章数；进度存盘按它限定章号（novel_progress_save） */
+  db.prepare('UPDATE novels SET chapter_count=? WHERE id=?').run(14, ID.letter);
   for (let idx = 0; idx < 12; idx++) chapter.run(ID.wind, idx, idx === 11 ? '第十二話「港の灯り」' : `第${idx + 1}話`, 900);
   progress.run(ID.letter, 1, 10, 0, 0.12, NOW - 100);
   progress.run(ID.wind, 11, 0, 0, 0.9, NOW - 200);
@@ -268,6 +270,26 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   assert.ok(novelHead.cover > 300 && novelHead.cover <= 320.5, `封面按原图高度、最多 320：${novelHead.cover}`);
   assert.equal(novelHead.strip, false);
 
+  /* 12-19 店主：主按钮旁的章节下拉多余（下面就是章节表）；「全部章节」在表里原地展开、有过渡，再点收起，不弹小菜单 */
+  const menuFree = await json(`const head = document.querySelector('.lm-detail .dh-bookhead');
+    return { caret: !!head.querySelector('.dh-bar :is(.dh-caret, [data-dh-menu="launch"])'), jump: document.querySelectorAll('.lm-detail [data-nv-jump]').length,
+      height: Math.round(head.querySelector('.dh-bar .dh-primary-group').getBoundingClientRect().height), secondary: Math.round(head.querySelector('.dh-bar .dh-secondary')?.getBoundingClientRect().height || 36) };`);
+  assert.deepEqual([menuFree.caret, menuFree.jump], [false, 0], '主按钮没有章节下拉');
+  assert.ok(menuFree.height >= menuFree.secondary + 12, `主按钮比次按钮大一档（${menuFree.height} / ${menuFree.secondary}）`);
+  const toggleAll = () => json(`window.__lbhAnim = []; const raw = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) { if (this.matches?.('.lbh-chapters ol')) window.__lbhAnim.push(frames.map(frame => frame.height)); return raw.call(this, frames, options); };
+    document.querySelector('[data-lbh-all]').click(); Element.prototype.animate = raw;
+    const button = document.querySelector('[data-lbh-all]');
+    return { rows: document.querySelectorAll('.lbh-chapters .lbh-ch').length, expanded: button.getAttribute('aria-expanded'), label: button.textContent,
+      popup: !!document.querySelector('.lm-detail .dh-menu[open]'), anim: window.__lbhAnim };`);
+  const opened = await toggleAll();
+  assert.deepEqual([opened.rows, opened.expanded, opened.label, opened.popup], [14, 'true', '收起', false], '全部章节在表里展开');
+  assert.ok(opened.anim.length === 1 && parseFloat(opened.anim[0][0]) < parseFloat(opened.anim[0][1]), `展开有高度过渡：${JSON.stringify(opened.anim)}`);
+  await until("document.querySelector('.lbh-chapters ol').getAnimations().length === 0", '展开的过渡放完');
+  const closed = await toggleAll();
+  assert.deepEqual([closed.rows, closed.expanded, closed.label], [8, 'false', '全部章节'], '再点收起');
+  assert.ok(closed.anim.length === 1 && parseFloat(closed.anim[0][0]) > parseFloat(closed.anim[0][1]), `收起有高度过渡：${JSON.stringify(closed.anim)}`);
+
   /* 从章节开始读，读完退出：回到的还是这一页，头部的封面、读到哪、章节都还在 */
   await edge.evaluate(`document.querySelector('.lbh-chapters [data-lbh-chapter="1"]').click()`);
   await until('!!document.querySelector(".nr-host .nr-paragraph, .nr-host [data-off]")', '阅读器');
@@ -278,6 +300,21 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   const back = await json(`const head = document.querySelector('.lm-detail .dh-bookhead');
     return { cover: !!head.querySelector('.lbh-cover img'), progress: !!head.querySelector('.lbh-progress'), chapters: document.querySelectorAll('.lbh-chapters .lbh-ch').length };`);
   assert.deepEqual(back, { cover: true, progress: true, chapters: 8 }, '读完回来头部还在');
+
+  /* 12-19 店主：书看到一半点进库，再按顶栏的返回，要回到这本书读到的那一页，不是详情页 */
+  await edge.evaluate(`document.querySelector('.lbh-chapters [data-lbh-chapter="1"]').click()`);
+  await until('!!document.querySelector(".nr-host .nr-paragraph, .nr-host [data-off]")', '阅读器');
+  await sleep(500);
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  await until('!document.querySelector(".nr-host")', '点进库，阅读器收起');
+  /* 读到哪由书架的进度记着（这里的临时书只有第 2 章有正文，进度直接记在第 2 章那一段） */
+  await service.call({ action: 'novel_progress_save', id: ID.letter, chapterIdx: 1, charOffset: 10, percent: 0.12 });
+  await sleep(500);
+  await edge.evaluate("document.querySelector('[data-nav-step=\"-1\"]').click()");
+  await until(`document.querySelector('.lm-detail')?.dataset.id === '${ID.letter}' && [...document.querySelectorAll('.nr-host :is(.nr-paragraph, [data-off])')].some(node => node.textContent.includes('懐かしい字'))`, '返回到这本书读到的地方');
+  await sleep(500);
+  await edge.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await until('!document.querySelector(".nr-host") && !!document.querySelector(".lm-detail .dh-bookhead")', '再退出阅读器');
 
   /* 浅色：主按钮白字，最浅处（渐变下端叠在浅底上）对比度够 4.5:1 */
   const contrast = await json(`

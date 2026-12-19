@@ -12,11 +12,11 @@ if (typeof document !== 'undefined' && !document.querySelector('link[data-librar
 }
 
 const WORDS = {
-  zh: { chapters: '章节', all: '全部章节', here: '读到这里', series: '这个系列', volumes: n => `共 ${n} 卷`, pages: n => `共 ${n} 页`, page: n => `第 ${n} 页`,
+  zh: { chapters: '章节', all: '全部章节', less: '收起', here: '读到这里', series: '这个系列', volumes: n => `共 ${n} 卷`, pages: n => `共 ${n} 页`, page: n => `第 ${n} 页`,
     chars: n => `${n.toLocaleString()} 字`, unread: '还没开始读', percent: p => `${p}%`, volume: n => `第 ${n} 卷`, opened: '翻开过', current: '正在看' },
-  en: { chapters: 'Chapters', all: 'All chapters', here: 'You are here', series: 'In this series', volumes: n => `${n} volumes`, pages: n => `${n} pages`, page: n => `Page ${n}`,
+  en: { chapters: 'Chapters', all: 'All chapters', less: 'Show less', here: 'You are here', series: 'In this series', volumes: n => `${n} volumes`, pages: n => `${n} pages`, page: n => `Page ${n}`,
     chars: n => `${n.toLocaleString()} chars`, unread: 'Not started', percent: p => `${p}% read`, volume: n => `Vol. ${n}`, opened: 'Opened', current: 'This volume' },
-  ja: { chapters: '目次', all: 'すべての章', here: 'ここまで読んだ', series: 'このシリーズ', volumes: n => `全${n}巻`, pages: n => `全${n}ページ`, page: n => `${n}ページ`,
+  ja: { chapters: '目次', all: 'すべての章', less: '閉じる', here: 'ここまで読んだ', series: 'このシリーズ', volumes: n => `全${n}巻`, pages: n => `全${n}ページ`, page: n => `${n}ページ`,
     chars: n => `${n.toLocaleString()}字`, unread: 'まだ読んでいません', percent: p => `${p}% まで`, volume: n => `第${n}巻`, opened: '開いただけ', current: '表示中' }
 };
 export const bookHeadWords = locale => WORDS[locale] || WORDS.zh;
@@ -120,16 +120,19 @@ export function mountBookHead(head, { api, locale, esc, book, detail, progress, 
   const panels = document.createElement('div');
   panels.className = 'lbh-panels';
   const chapters = !paged(book) && book.format !== 'wish' && Array.isArray(detail?.chapters) ? detail.chapters : [];
+  /* 全部章节：在这张表里原地展开成整张目录（超出的在表里滚），再点收起；不另外弹菜单 */
+  let expanded = false;
   const paintChapters = () => {
     if (chapters.length < 2) return '';
     const current = startAt ? startAt.chapterIdx ?? 0 : -1;
-    const rows = chapterWindow(chapters, current).map(chapter => {
+    const rows = (expanded ? chapters : chapterWindow(chapters, current)).map(chapter => {
       const state = chapter.idx < current ? ' is-read' : chapter.idx === current ? ' is-at' : '';
       return `<li><button type="button" class="lbh-ch${state}" data-lbh-chapter="${chapter.idx}"${chapter.idx === current ? ' aria-current="true"' : ''}><span class="lbh-no">${chapter.idx + 1}</span><b>${esc(String(chapter.title || '').trim() || String(chapter.idx + 1))}</b>`
         + `${chapter.idx === current ? `<em>${esc(w.here)}</em>` : chapter.chars ? `<small>${esc(w.chars(chapter.chars))}</small>` : ''}</button></li>`;
     }).join('');
-    return `<section class="lbh-panel lbh-chapters"><header class="lbh-head"><h3>${esc(w.chapters)}</h3><small>${chapters.length}</small>`
-      + `<button type="button" class="lbh-all" data-lbh-all>${esc(w.all)}</button></header><ol>${rows}</ol></section>`;
+    const more = chapters.length > ROWS ? `<button type="button" class="lbh-all" data-lbh-all aria-expanded="${expanded}">${esc(expanded ? w.less : w.all)}</button>` : '';
+    return `<section class="lbh-panel lbh-chapters"${expanded ? ' data-all' : ''}><header class="lbh-head"><h3>${esc(w.chapters)}</h3><small>${chapters.length}</small>`
+      + `${more}</header><ol>${rows}</ol></section>`;
   };
   const group = typeof seriesOf === 'function' ? seriesOf(book.id) : null;
   const seriesHTML = () => {
@@ -148,16 +151,26 @@ export function mountBookHead(head, { api, locale, esc, book, detail, progress, 
   };
   paintPanels();
   layout?.prepend(panels);
+  /* 展开 / 收起：表的高度从原来的过渡到新的，读到的那章留在看得见的地方 */
+  function toggleAll() {
+    const before = panels.querySelector('.lbh-chapters ol')?.getBoundingClientRect().height || 0;
+    expanded = !expanded;
+    paintPanels();
+    const list = panels.querySelector('.lbh-chapters ol');
+    panels.querySelector('[data-lbh-all]')?.focus({ preventScroll: true });
+    if (!list) return;
+    const at = expanded && list.querySelector('.lbh-ch.is-at');
+    if (at) list.scrollTop = Math.max(0, at.offsetTop - (list.clientHeight - at.offsetHeight) / 2);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const after = list.getBoundingClientRect().height;
+    list.animate([{ height: before + 'px' }, { height: after + 'px' }], { duration: 280, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
   panels.addEventListener('click', event => {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.dataset.lbhChapter != null) openChapter?.(Number(target.dataset.lbhChapter));
     else if (target.dataset.lbhBook) { if (target.dataset.lbhBook !== book.id) onSelectBook?.(target.dataset.lbhBook); }
-    else if (target.hasAttribute('data-lbh-all')) {
-      /* 全部章节就是主按钮旁边那个下拉 */
-      const menu = grid.querySelector('[data-dh-menu="launch"]');
-      if (menu) { menu.scrollIntoView({ block: 'nearest' }); menu.querySelector('summary')?.click(); }
-    }
+    else if (target.hasAttribute('data-lbh-all')) toggleAll();
   });
 
   return {

@@ -10,7 +10,7 @@
  --t-radius:2px;
  --t-ring:inset 0 0 0 1px var(--t-line);
  --t-blur:blur(16px) saturate(1.2);
- --t-serif:"Sitka Display","Noto Serif SC","Noto Serif JP","Yu Mincho",serif;
+ --t-serif:var(--nav-sans);
  --t-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",monospace; /* 2026-11-13 user report: the mono fonts have no CJK glyphs, so Chinese fell to the system monospace (NSimSun bitmap on some PCs) and looked pixelated; a CJK sans comes before the generic monospace */
  --t-label-size:11px;--t-label-track:.2em;--t-label-color:color-mix(in srgb,var(--text,#f3f3f5) 55%,transparent);
  --t-title-size:18px;

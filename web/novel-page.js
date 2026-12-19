@@ -132,7 +132,9 @@ export async function mountNovel(main, ctx) {
   let discoverResult;
   let discoveredBook;
   /* 从「发现」导入完点「在 MeguLit 里阅读」：书架详情页画好就直接开读 */
-  let readOnOpen = '';
+  let readOnOpen = ctx.inLibrary && ctx.reading ? ctx.initialBookId || '' : '';
+  /* ‹ › 带回到正在读的书：直接回到那一页，不再放一遍翻开书的动画 */
+  let resumeReading = Boolean(readOnOpen);
   let sort = readChoice(SORT_KEY, sortKeys);
   let view = readChoice(VIEW_KEY, viewKeys);
   let shelfFlow;
@@ -1132,7 +1134,8 @@ export async function mountNovel(main, ctx) {
                   ['txt', 'epub'].includes(book.format) ? `<button type="button" class="nv-edition-find" data-nv-find-language>${esc(headWords.otherLanguage)}</button>` : ''}</div>` : ''}
                 ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
                 ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}`;
-    const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: chapterMenu, settings: bookSettings };
+    /* 库里正文上方有整张章节表（library-book-head.js），主按钮不再挂一个同样的章节下拉（12-19 店主：多余） */
+    const bookHead = { esc, locale, kind: 'book', title: book.title, primary: bookPrimary, launchMenu: ctx.inLibrary ? '' : chapterMenu, settings: bookSettings };
     const next = document.createElement('div');
     /* 作品资料 opens first (2026-12-16, owner: 「动态不要优先于作品资料啊」); a repaint of the same book keeps the tab it was on */
     const firstTab = previous?.tab || 'info';
@@ -1267,7 +1270,9 @@ export async function mountNovel(main, ctx) {
     const open = (chapterIdx, charOffset, startPage) => {
       bookId = book.id;
       ++detailRefresh;
-      reading = { id: book.id, title: book.title, format: book.format, cover: book.cover, chapterIdx: chapterIdx || 0, charOffset: charOffset || 0, startPage, detail, refreshDetail };
+      reading = { id: book.id, title: book.title, format: book.format, cover: book.cover, chapterIdx: chapterIdx || 0, charOffset: charOffset || 0, startPage, detail, refreshDetail, resume: resumeReading };
+      resumeReading = false;
+      ctx.onReading?.(book.id, true);
       paint();
     };
     const readButton = detailView.querySelector('[data-nv-read]');
@@ -1714,7 +1719,8 @@ export async function mountNovel(main, ctx) {
   /* 书架上的网文：正文在书源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
   function openWebBook(book, chapter) {
     hubSource = 'syosetu';
-    pendingWork = { id: book.remoteId, chapter, leave: () => navigateShelf('shelf', book.id) };
+    ctx.onReading?.(book.id, true);
+    pendingWork = { id: book.remoteId, chapter, leave: () => { ctx.onReading?.(book.id, false); navigateShelf('shelf', book.id); } };
     navigateShelf('discover');
   }
 
@@ -1891,7 +1897,7 @@ export async function mountNovel(main, ctx) {
     let bookOpening;
     const cover = detailView?.querySelector('.nv-detail-cover :is(img, .nv-spine)');
     const box = cover?.getBoundingClientRect();
-    const animateOpening = !reducedMotion() && box?.width > 0 && box.height > 0 &&
+    const animateOpening = !target.resume && !reducedMotion() && box?.width > 0 && box.height > 0 &&
       box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
     const hostEl = document.createElement('div');
     readerHost = hostEl;
@@ -2106,6 +2112,7 @@ export async function mountNovel(main, ctx) {
       page.inert = false;
       revealDetail();
       if (alive && !readerSuspended) {
+        if (isCurrent()) ctx.onReading?.(target.id, false);
         shelf = null;
         if (detailView?.isConnected && bookId === target.id) target.refreshDetail(progressSaved);
         else paint();

@@ -7,7 +7,8 @@
    - secondary text is --mgc-ink-2 / --mgc-ink-3 at full strength, never a half-transparent ink;
    - a button is the library's glass pill, 32 high with 14px words (primaries 36); fields and drop-downs are the library's search
      field: 8px corners, 36 high, a 6% ink fill and a hairline;
-   - side lists are the library's list: 32 rows of 14px, the current one gold on a 14% gold wash; group heads 12px/600 ink-3.
+   - side lists are the library's list, sized only by app.css --side-* (12-19: group heads never smaller than rows, nav sans), the
+     current row gold on a 14% gold wash.
    Home keeps its own showcase, the library and the work / book detail pages are not touched, the learning and community pages
    belong to their own sheet. One root of eighteen ids sits above the older layers (grid-pages.css sixteen, subtabs.css fifteen). */
 :root{
@@ -42,6 +43,7 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
  background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;height:100%;max-height:none;box-sizing:border-box;
 }
 & .main[data-route=settings] .settings-layout>.settings-nav{
+ --g-zh:var(--nav-sans);--mgc-serif:var(--nav-sans);font-family:var(--nav-sans)!important;
  background:var(--hs-plate)!important;box-shadow:inset -1px 0 0 var(--hs-line)!important;padding:0 8px 16px!important;gap:0!important;
  &::before{content:none!important}
 }
@@ -53,15 +55,16 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 & .main[data-route=settings] .settings-nav .settings-category{border:0!important;margin:0!important}
 & .main[data-route=settings] .settings-nav .settings-category+.settings-category{margin-top:8px!important}
 & .main[data-route=settings] .settings-nav .settings-category>summary{
- min-height:28px!important;height:28px;padding:0 8px 0 4px!important;border-radius:6px!important;background:none!important;
- color:var(--mgc-ink-3)!important;font-family:inherit!important;font-weight:600!important;font-size:var(--fs-note)!important;line-height:16px!important;letter-spacing:.04em!important;
+ min-height:var(--side-row)!important;height:var(--side-row);padding:0 8px 0 4px!important;border-radius:6px!important;background:none!important;
+ color:var(--mgc-ink)!important;font-family:var(--nav-sans)!important;font-weight:var(--side-head-weight)!important;font-size:var(--side-head-size)!important;line-height:var(--side-line)!important;letter-spacing:0!important;
+ & *{font:inherit!important;letter-spacing:0!important}
  &:hover{color:var(--mgc-ink)!important}
 }
-& .main[data-route=settings] .settings-nav .settings-category[open]>summary{color:var(--mgc-ink-3)!important}
+& .main[data-route=settings] .settings-nav .settings-category[open]>summary{color:var(--mgc-ink)!important}
 & .main[data-route=settings] .settings-nav .settings-category-items{margin:0!important;padding:0!important;border:0!important;gap:0!important}
 & .main[data-route=settings] .settings-nav .settings-category-items>button{
- height:32px!important;min-height:32px!important;padding:0 8px 0 12px!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;
- color:var(--mgc-ink)!important;font-family:inherit!important;font-weight:400!important;font-size:var(--fs-body)!important;line-height:20px!important;letter-spacing:0!important;
+ height:var(--side-row)!important;min-height:var(--side-row)!important;padding:0 8px 0 12px!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;
+ color:var(--mgc-ink)!important;font-family:var(--nav-sans)!important;font-weight:var(--side-item-weight)!important;font-size:var(--side-item-size)!important;line-height:var(--side-line)!important;letter-spacing:0!important;
  &::before,&::after{content:none!important}
  &:hover{background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important}
  &.active{background:color-mix(in srgb,var(--hs-gold) 14%,transparent)!important;color:var(--hs-gold)!important;padding-left:12px!important;font-weight:600!important}

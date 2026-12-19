@@ -27,7 +27,7 @@
   background-image: var(--page-curl-grain, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .32 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"));
 }
 /* 透过来的正面：纸背上隐约看得到正面的字，左右反过来、很淡；只留字和图，正面那一页的底色、纸纹、书脊阴影都不要 */
-.page-curl-through { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transform: scaleX(-1); opacity: var(--page-curl-through, .075); }
+.page-curl-through { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transform: scaleX(-1); opacity: calc(var(--page-curl-through, .075) * var(--page-curl-land, 1)); }
 .page-curl-through *, .page-curl-through *::before, .page-curl-through *::after { background: none !important; box-shadow: none !important; }
 .page-curl-drop { position: absolute; inset: 0; box-shadow: 0 0 34px 2px rgba(0, 0, 0, .42), 0 0 7px rgba(0, 0, 0, .3); will-change: opacity; }
 /* 纸背比正面暗一点（约 5%）：背着光 */

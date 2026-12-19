@@ -80,3 +80,5 @@ dialog.game-dialog.elevation-dialog{width:min(520px,calc(100vw - 48px))}
 .elevation-dialog .elevation-always{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 13%,transparent)}
 .elevation-dialog .elevation-always span{order:-1}
 .elevation-dialog .elevation-note{margin:0 0 4px}
+/* 12-19: the developer chip letter is interface text, in the navigation sans */
+.dev-logo{font-family:var(--nav-sans)}

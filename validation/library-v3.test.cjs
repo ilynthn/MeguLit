@@ -17,7 +17,7 @@ const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edg
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const NOW = Math.floor(Date.now() / 1000);
 
-async function openLibrary(t, { cg = true, before = null } = {}) {
+async function openLibrary(t, { cg = true, before = null, extra = 0 } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-v3-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
@@ -29,6 +29,8 @@ async function openLibrary(t, { cg = true, before = null } = {}) {
       if (installed) { fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, ''); }
       insert.run(id, title, exe, 'folder', JSON.stringify({ library: { source: 'folder', key: 'scan-' + id, dir: path.dirname(exe), engine: 'KiriKiri' } }), opened);
     }
+    /* 左栏要滚得动时多放几部没装的（名字排在三部之后） */
+    for (let i = 0; i < extra; i++) insert.run(`game-x${i}`, `夜明けの頁 ${String(i).padStart(2, '0')}`, path.join(temp, 'games', `x${i}`, 'game.exe'), 'folder', JSON.stringify({ library: { source: 'folder', key: `scan-x${i}`, engine: 'KiriKiri' } }), null);
     db.close();
   }
   const service = startService(root), real = service.call, calls = [];
@@ -56,7 +58,7 @@ async function openLibrary(t, { cg = true, before = null } = {}) {
     await until('!!window.__megulitTest', '页面就绪');
     await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
     // 收藏夹可能在首帧就已填好。只数作品列表，收藏夹里同一部游戏另有一行。
-    await until("[...document.querySelectorAll('.lm-side .lm-group:not([data-folder]) .lm-item')].map(n=>n.dataset.openGame).sort().join()==='game-a,game-b,game-c'", '左栏三部作品');
+    await until(`(ids=>['game-a','game-b','game-c'].every(id=>ids.includes(id))&&ids.length===${3 + extra})([...document.querySelectorAll('.lm-side .lm-group:not([data-folder]) .lm-item')].map(n=>n.dataset.openGame))`, '左栏三部作品');
   };
   if (before) await before(real);
   await open(url);
@@ -238,4 +240,24 @@ test('库大卡反复换作品后只保留当前 CG，同一作品重画不再�
     finishOld();
     return current === document.querySelector('.lm-recent-cg img');
   })()`), true, '上个作品的图片晚到不能替换新横幅');
+});
+
+/* 12-19 店主：点「新建收藏夹」后左栏滚到了选中的那部游戏，还得往上翻回去填名字；「状态」「全部作品」「收藏夹」这些分组标题比下面的「新建收藏夹」还小 */
+test('库左栏：新建收藏夹时停在命名的地方，不跳到选中的游戏；分组标题不比项小', { skip: !hasEdge, timeout: 120000 }, async t => {
+  const { evaluate, until } = await openLibrary(t, { extra: 40 });
+  const heads = await evaluate(`(()=>{const f=n=>getComputedStyle(n),h=f(document.querySelector('.lm-side .lm-group-head span')),i=f(document.querySelector('.lm-side [data-new-folder] .lm-name')),g=f(document.querySelector('.lm-side .lm-items .lm-item'));
+    return {head:parseFloat(h.fontSize),row:parseFloat(i.fontSize),item:parseFloat(g.fontSize),bold:Number(h.fontWeight)>Number(i.fontWeight)};})()`);
+  assert.ok(heads.head >= heads.row && heads.head >= heads.item, `分组标题 ${heads.head}px 不比「新建收藏夹」${heads.row}px、作品 ${heads.item}px 小`);
+  assert.ok(heads.bold, '分组标题比项粗，一眼看得出是上一层');
+  /* 选中最下面那部，左栏回到顶上，再点「新建收藏夹」 */
+  await evaluate("(()=>{const all=document.querySelectorAll('.lm-side .lm-group:not([data-folder]) .lm-items .lm-item');all[all.length-1].click();return 1})()");
+  await until("!!document.querySelector('.lm-side .lm-item.is-current')&&!!document.querySelector('.lm-detail')", '选中最下面那部');
+  await evaluate("document.querySelector('.lm-list').scrollTop=0;1");
+  await sleep(200);
+  await evaluate("document.querySelector('.lm-side [data-new-folder]').click();1");
+  await until("!!document.querySelector('.lm-side .lm-folder-form input')", '出现收藏夹命名框');
+  await sleep(300);
+  const view = await evaluate(`(()=>{const list=document.querySelector('.lm-list'),b=list.getBoundingClientRect(),input=document.querySelector('.lm-side .lm-folder-form input'),r=input.getBoundingClientRect();
+    return {top:Math.round(list.scrollTop),inside:r.top>=b.top&&r.bottom<=b.bottom,focused:document.activeElement===input};})()`);
+  assert.deepEqual(view, { top: 0, inside: true, focused: true }, '左栏停在顶上，命名框看得见、光标在里面');
 });

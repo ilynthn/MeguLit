@@ -601,7 +601,7 @@ function positionTabInk(){
  const cur=bar.querySelector('.top-tab[aria-current=page]');
  if(!cur){ink.style.opacity='0';return;}
  const r=cur.getBoundingClientRect(),b=(ink.offsetParent||bar).getBoundingClientRect();const center=r.left-b.left+r.width/2;
- ink.style.transform=`translateX(${center}px)`;
+ ink.style.transform=`translateX(${center}px)`;const cs=getComputedStyle(cur);ink.style.setProperty('--ink-w',Math.max(0,r.width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight))+'px');
  if(!ink.classList.contains('positioned')){
   void ink.offsetWidth;
   ink.classList.add('positioned');
