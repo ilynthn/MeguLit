@@ -283,8 +283,16 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     longer line ran out of it onto the game's own text, and it changed size from scene to scene. A dialogue box lies across the
     middle of the game, so a box found in a row (not a page, not a column of vertical text) reaches as far from the right edge as
     it does from the left. */
+ /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): the box found ends with the last row of text read then, so the blurred
+    frame's bottom (it fades inward there) lay across that row, and a later line of the scene with a row more ran out under it: the
+    game's last row showed through like a ghost. A box that ends where its text ends (the bridge could not follow the box's own
+    colour past it: a patterned box) in the lower half of the game reaches down to the game's bottom (the game's buttons there stay
+    clear: placement.translationButtonRows); a box found to its own edge stays as found. */
  function wide(f){if(f.page===true||f.perLine===true||!(f.cw>0)||f.width<f.height)return f;
-  const margin=Math.max(0,Math.min(f.x,f.cw-(f.x+f.width)));return {...f,x:margin,width:f.cw-margin*2};}
+  const margin=Math.max(0,Math.min(f.x,f.cw-(f.x+f.width))),rows=Array.isArray(f.lines)?f.lines.filter(r=>r&&r.height>0):[];
+  const last=rows.length?Math.max(...rows.map(r=>r.y+r.height)):-1,size=rows.length?Math.max(...rows.map(r=>r.height)):0;
+  const tight=rows.length>0&&last>=f.y+f.height-Math.max(4,size*.25),low=f.ch>0&&f.y+f.height/2>f.ch/2;
+  return {...f,x:margin,width:f.cw-margin*2,...(tight&&low?{height:f.ch-f.y}:{})};}
  /* what the bridge reads (client device px): the box's picture for 像游戏原框, and where the box is on a game without its area; once
     the bridge has found the box, the box sent here is its own and a new one does not start its reads over */
  function ask(withPlate,locate,erase=false){
@@ -317,13 +325,23 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* a patch is a picture of one moment: it goes at once, without the fade */
  function hideNow(){if(frame.hidden)return;delete frame.dataset.shown;frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}
  /* 原位换字: the reader's line in the game's glyph size, pitch and colour (on the body, over the user's own on the root) */
- const GAME_TEXT=['--megulit-gal-jp-size','--megulit-gal-jp-spacing','--megulit-gal-color','--megulit-gal-read-color'];
+ /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): the line was wider and its rows closer than the game's: a game's
+    characters stand closer than its glyphs are tall (WHITE ALBUM2: 25 px ink, 26.5 px apart), so the spacing is the pitch less
+    the size, below zero too, and the rows are as far apart as the game's own rows (42 px there, the reader's own 37) */
+ const GAME_TEXT=['--megulit-gal-jp-size','--megulit-gal-jp-spacing','--megulit-gal-color','--megulit-gal-read-color','--megulit-gal-line-height','--megulit-gal-ruby-line-height'];
  function gameText(a){
   const st=document.body.style;
   if(!a||!(a.size>0)){for(const v of GAME_TEXT)if(st.getPropertyValue(v))st.removeProperty(v);return;}
   const k=dpr(),c=a.color&&a.color.length===3?'rgb('+a.color.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+')':'';
-  css(document.body,'--megulit-gal-jp-size',(a.size/k).toFixed(1)+'px');css(document.body,'--megulit-gal-jp-spacing',(Math.max(0,a.pitch-a.size)/k).toFixed(1)+'px');
+  const spacing=a.pitch>0?Math.max(-a.size*.45,a.pitch-a.size):0;
+  css(document.body,'--megulit-gal-jp-size',(a.size/k).toFixed(1)+'px');css(document.body,'--megulit-gal-jp-spacing',(spacing/k).toFixed(1)+'px');
   css(document.body,'--megulit-gal-color',c);css(document.body,'--megulit-gal-read-color',c);
+  /* the step from row to row: the ink of a row reaches up or down a little further on some rows (a long stroke, the box's own light
+     under it), so its tops and its bottoms both count, the middle of them */
+  const rows=(Array.isArray(a.rows)?a.rows:[]).filter(r=>r&&r.height>0).sort((x,y)=>x.y-y.y);
+  const steps=rows.slice(1).flatMap((r,i)=>[r.y-rows[i].y,r.y+r.height-rows[i].y-rows[i].height]).sort((x,y)=>x-y),n=steps.length;
+  const step=n?(steps[(n-1)>>1]+steps[n>>1])/2:0,lh=step>a.size?(step/a.size).toFixed(3):'';
+  css(document.body,'--megulit-gal-line-height',lh);css(document.body,'--megulit-gal-ruby-line-height',lh);
  }
  function show(){if(frame.hidden){frame.hidden=false;leaving=0;requestAnimationFrame(()=>{if(!frame.hidden)frame.dataset.shown='';window.__megulitHitRegionsRefresh?.(true);});}
   else if(!('shown' in frame.dataset)){frame.dataset.shown='';leaving=0;}}

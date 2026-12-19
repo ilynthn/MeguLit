@@ -583,6 +583,38 @@ test('原位换字 on a patterned box without a GPU: the blurred look takes in e
  assert.deepEqual([v.look,v.note],['blur','cpuBlur']);
  assert.ok(v.box.top+v.box.height>=712,'the frame reaches past the last row (690) with its fade, not only the box asked for (670) '+JSON.stringify(v.box));
 });
+/* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2): 「为什么能这么丑」): the reader's line on the patch was wider and its rows closer
+   than the game's (characters 28.4 px apart on the game's 26.5, rows 37 px apart on the game's 42), so from the second row on it
+   lay between the game's rows, past the patch at the end of a row. The game's three rows of this line, as the bridge measured them. */
+test('原位换字: every row of the reader\'s line lies on the game\'s own row, at the game\'s pitch',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,answer,line,patch}=await inPlace(t);
+ const text='その騒がしさをかき消すように、\n空から降りてくる粉雪は、\nますますその数を増やしていく。';
+ const rows=[{x:281,y:556,width:399,height:25},{x:281,y:598,width:315,height:25},{x:282,y:640,width:398,height:25}];
+ await line(text,6);await patch(text,{...answer,x:270,y:528,width:416,height:151,rows,size:28.4,pitch:26.5});
+ const v=await page.evaluate(()=>{const out=[];for(const n of document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')){const r=n.getBoundingClientRect();if(!r.width)continue;
+  const mid=(r.top+r.bottom)/2,row=out.find(x=>Math.abs(x.mid-mid)<8);if(row){row.left=Math.min(row.left,r.left);row.right=Math.max(row.right,r.right);row.n++;}else out.push({mid,left:r.left,right:r.right,n:1});}
+  return {look:window.__megulitChinese.coverFrameState().look,rows:out.sort((a,z)=>a.mid-z.mid)};});
+ assert.equal(v.look,'inplace');
+ assert.equal(v.rows.length,3,JSON.stringify(v.rows));
+ v.rows.forEach((r,i)=>{const game=rows[i];
+  assert.ok(Math.abs(r.mid-(game.y+game.height/2))<=4,'row '+(i+1)+' on the game\'s row '+JSON.stringify({ours:r,game}));
+  assert.ok(Math.abs(r.left-game.x)<=4&&Math.abs(r.right-(game.x+game.width))<=8,'row '+(i+1)+' as wide as the game\'s '+JSON.stringify({ours:r,game}));});
+});
+/* 2026-12-19 live test (owner, WHITE ALBUM2): the box the bridge finds from the text ends with the last row of text read then
+   (151,553 650x115 there, the third row's ink to 665), and 模糊背景 fades inward at its bottom: the game's third row showed under the
+   frame, blurred, like a ghost of the line; a later line of the scene with a row more ran out under it altogether */
+test('cover mode on a box found from the text: the frame covers the game\'s rows to the last, with no edge across them',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{x:151,y:553,width:650,height:115,page:false,lines:[{x:281,y:553,width:398,height:31},{x:276,y:596,width:318,height:30},{x:281,y:638,width:402,height:30}]},cw:1280,ch:720,reader:'model'}));
+ await settle(page);
+ const v=await seen(page);
+ assert.equal(v.look,'blur');
+ /* the frame's full part (the hit region: the fades lie outside it) reaches below the last row, by a row more for the next line */
+ assert.ok(v.hit.bottom>=668+30,'below the last row with room for a row more '+JSON.stringify(v.hit));
+ const fade=await page.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('.megulit-cover-frame')).getPropertyValue('--cf-mb'))||0);
+ assert.ok(v.hit.bottom-fade>=668,'its bottom fade lies under the rows, not across the last '+JSON.stringify({hit:v.hit,fade}));
+});
 
 /* 2026-12-18 live test (euphoria, 原位换字 at the game's pitch): 落 ち 着 いて, a gap after every word with a reading. The reader's
    line at a letter spacing (the game's pitch) keeps one advance from character to character, readings or not */
