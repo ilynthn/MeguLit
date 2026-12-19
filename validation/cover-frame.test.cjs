@@ -522,6 +522,45 @@ test('cover mode position: a slider and a drag move the frame and its line toget
  assert.ok(v.regions.some(r=>r.pass&&inside(v.hit,r))&&!v.regions.some(r=>!r.pass&&at(r,v.hit.right-10,v.hit.bottom-6)),'closed: a click on the frame\'s blank part reaches the game');
 });
 
+/* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): the glass panel dragged in Alt+T 「卡爆了」, the game went black and the
+   panel's left edge was drawn in steps. Every move ran Alt+T's whole preview twice over (sent to the host), moved the glass read
+   (the bridge read the game anew) and sent a new hit region (the overlay's window region, which clips drawing too: the panel was
+   drawn in the region of a move before) */
+test('cover mode drag: a move only moves the frame and its line; the window region holds the frame all the way; one update on release',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ await picture(page,{x:0,y:400,w:1280,h:320,edge:'#305a80',middle:'#ffffff'});await settle(page);
+ await openOnMask(page);
+ const start=await seen(page);
+ await page.evaluate(()=>{window.__steps=[];const f=document.querySelector('.megulit-cover-frame');
+  window.__watch=()=>{const r=f.getBoundingClientRect(),regions=(window.__sent.filter(m=>m.type==='galHitRegions').at(-1)||{}).regions||[];
+   window.__steps.push({left:r.left,top:r.top,right:r.right,bottom:r.bottom,held:regions.some(g=>!g.pass&&g.x<=r.left+1&&g.y<=r.top+1&&g.x+g.width>=r.right-1&&g.y+g.height>=r.bottom-1)});};});
+ const from={x:start.hit.left+40,y:start.hit.bottom-16};
+ await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:from.x,y:from.y,buttons:0});
+ await page.c.send('Input.dispatchMouseEvent',{type:'mousePressed',x:from.x,y:from.y,button:'left',buttons:1,clickCount:1});
+ await settle(page);
+ const mark=await page.evaluate(()=>window.__sent.length);
+ for(let i=1;i<=30;i++){await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:from.x+i*4,y:from.y-i*2,button:'left',buttons:1});
+  if(i%5===0)await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{window.__watch();r();}))));}
+ const during=await page.evaluate(n=>({sent:window.__sent.slice(n).map(m=>m.type),steps:window.__steps,line:document.querySelector('.megulit-hook-reader .char-token').getBoundingClientRect().left}),mark);
+ const heavy=during.sent.filter(type=>['galPreview','galGlass','galCoverPlate','galHitRegions','layoutDiagnostic'].includes(type));
+ assert.deepEqual(heavy,[],'a move does no more than move: no preview, no new glass read, no new window region '+JSON.stringify(during.sent));
+ assert.ok(during.steps.at(-1).left-start.box.left>100,'the frame follows the pointer '+JSON.stringify(during.steps.at(-1)));
+ assert.ok(Math.abs(during.line-(start.lineBox.left+(during.steps.at(-1).left-start.box.left)))<=2,'its line goes with it');
+ assert.ok(during.steps.every(s=>s.held),'the overlay\'s window region holds the whole frame at every step, so none of it is cut off '+JSON.stringify(during.steps));
+ await page.c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:from.x+120,y:from.y-60,button:'left',buttons:0,clickCount:1});
+ await settle(page);
+ const after=await page.evaluate(n=>({sent:window.__sent.slice(n).map(m=>m.type),x:window.__megulitChinese.galPreferences().coverFrameX,y:window.__megulitChinese.galPreferences().coverFrameY}),mark);
+ assert.deepEqual([after.x,after.y],[9.5,-8.5],'released: the place is kept');
+ const previews=after.sent.filter(type=>type==='galPreview').length;
+ assert.ok(previews>=1&&previews<=2,'the host is sent the new place once, not once a move '+previews);
+ const v=await seen(page);
+ assert.deepEqual([v.hit.left-start.hit.left,v.hit.top-start.hit.top],[Math.round(1280*.095),Math.round(-720*.085)],'the frame is where it was left '+JSON.stringify(v.hit));
+ assert.ok(v.regions.some(r=>!r.pass&&inside(v.hit,r)),'and the window region is the frame\'s own again '+JSON.stringify(v.regions));
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.megulit-cover-frame')).translate),'none','no drag offset left over');
+});
+
 /* 2026-12-18 live tests of 原位换字 (WHITE ALBUM2 (白色相簿2), euphoria): what the reader does with the bridge's patch */
 const SECOND='降りてくる粉雪は、ますますその数を増やしていく。',THIRD='その騒がしさをかき消すように、';
 const ROWS=[{x:262,y:582,width:600,height:30},{x:262,y:622,width:420,height:30}];

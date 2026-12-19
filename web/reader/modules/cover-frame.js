@@ -68,6 +68,8 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame>i{position:absolute;inset:0;background:linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
 .megulit-cover-frame>span{position:absolute;left:var(--cf-fl);right:var(--cf-fr);bottom:var(--cf-fb);top:var(--cf-ft)}
 .megulit-cover-frame[data-grab]>span{pointer-events:auto;cursor:move;touch-action:none}
+.megulit-cover-frame[data-dragging]{transition:none;will-change:translate}
+body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{will-change:translate}
 body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{translate:var(--megulit-cover-shift,0px 0px)}
 .megulit-cover-frame[data-look=blend]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent),linear-gradient(180deg,transparent,#000 8px,#000 calc(100% - 8px),transparent);
  -webkit-mask-composite:source-in;mask-composite:intersect}
@@ -145,7 +147,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(!host||host.closest('[hidden]')||typeof host.checkVisibility==='function'&&!host.checkVisibility({visibilityProperty:true}))return false;
   return /\S/.test(host.querySelector('.sentence-text:not(.megulit-old-line)')?.textContent||'')||/\S/.test(host.querySelector('.megulit-cn-output')?.textContent||'');
  }
- let found,rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
+ let drag=null,lastShift=null,found,rect=null,look='panel',lastWanted=0,leaving=0,live=null,plate=null,stale=false,tint=null,dark=null,sampleAt=0,sampling=false,note='',asked='';
  /* 原位换字: the bridge's answer for a line (GameTextMask.InPlace): {for: the line it read, patch (client device px, png), rows, size,
     pitch, colour, refine} or {for, none} when it found no rows of the line */
  let inplace=null;
@@ -308,6 +310,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  const keepInPlace=()=>prefs().coverFrame===true&&chosen()==='blend'&&asked.startsWith('inplace ');
  /* background.js glassReport: the area to read for the frame (device px); none while hidden or while the box's own picture shows */
  b.coverFrameGlass=()=>{
+  if(drag)return drag.glass;
   if(frame.hidden||!rect||look==='blend'||look==='inplace')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
   const e=fades(),[l,t,r,bt]=[e.l,e.t,e.r,e.b].map(v=>Math.round(v*k)),p=Math.round(pad()*k);
   return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round((rect.radius??PANEL_RADIUS)*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
@@ -389,18 +392,36 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function shift(){const p=prefs(),c=b.gameArea?.();if(!c||chosen()==='blend'||page())return null;
   const v=k=>Math.max(-50,Math.min(50,Number(p[k])||0)),x=v('coverFrameX'),y=v('coverFrameY');
   return x||y?{x:Math.round(c.width*x/100),y:Math.round(c.height*y/100)}:null;}
- function moved(s){const on=!!s;if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
+ function moved(s){lastShift=s;if(drag)s={x:(s?.x||0)+drag.dx,y:(s?.y||0)+drag.dy};const on=!!s&&(s.x!==0||s.y!==0);if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
   css(document.body,'--megulit-cover-shift',on?s.x+'px '+s.y+'px':'');}
  /* the frame takes the pointer only while Alt+T is open (a drag moves it); otherwise a click on its blank part is the game's */
  function grab(){const on=!!bound?.card?.closest('[open]')&&prefs().coverFrame===true&&chosen()!=='blend'&&!frame.hidden&&!page();
   if(on!==('grab' in frame.dataset)){if(on)frame.dataset.grab='';else delete frame.dataset.grab;window.__megulitHitRegionsRefresh?.(true);}}
- hit.addEventListener('pointerdown',event=>{
-  const card=bound?.card,c=b.gameArea?.();if(!('grab' in frame.dataset)||event.button!==0||!card||!c)return;
+ /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2), 玻璃面板 dragged in Alt+T: 「卡爆了」, the game went black, the panel's
+    edge in steps): every pointer move wrote both fields, and each of their input and change events ran Alt+T's whole preview
+    (every setting read and applied again, sent to the host), the frame was laid out again, its glass read moved (the bridge read
+    the game anew) and the hit region was sent anew (the overlay's window region set anew; it clips drawing too, so the panel was
+    drawn in the region of a move before). A drag now only moves: the frame by translate and the line by its shift, at most once
+    a frame; the window region is the whole layer for the gesture (as for a dragged Alt+T) and the glass read stays where it was,
+    its picture riding along. On release the fields are written once and the frame is laid out, read and reported once. */
+  hit.addEventListener('pointerdown',event=>{
+  const card=bound?.card,c=b.gameArea?.();if(!('grab' in frame.dataset)||event.button!==0||!card||!c||drag)return;
   const fx=card.querySelector('[name=galCoverFrameX]'),fy=card.querySelector('[name=galCoverFrameY]');if(!fx||!fy)return;
   event.preventDefault();event.stopPropagation();hit.setPointerCapture?.(event.pointerId);
-  const x0=event.clientX,y0=event.clientY,p0=Number(prefs().coverFrameX)||0,q0=Number(prefs().coverFrameY)||0,r1=v=>String(Math.round(Math.max(-50,Math.min(50,v))*2)/2);
-  const move=e=>{put(fx,r1(p0+(e.clientX-x0)*100/c.width));put(fy,r1(q0+(e.clientY-y0)*100/c.height));};
-  const end=()=>{hit.removeEventListener('pointermove',move);hit.removeEventListener('pointerup',end);hit.removeEventListener('pointercancel',end);};
+  const x0=event.clientX,y0=event.clientY,p0=Number(prefs().coverFrameX)||0,q0=Number(prefs().coverFrameY)||0,r1=v=>Math.round(Math.max(-50,Math.min(50,v))*2)/2;
+  const glass=b.coverFrameGlass();drag={dx:0,dy:0,glass,frame:0};frame.dataset.dragging='';window.__megulitHitRegionsRefresh?.(true);
+  /* the drag's own offset: the value it will leave in the fields, in px */
+  const at=e=>{const x=r1(p0+(e.clientX-x0)*100/c.width),y=r1(q0+(e.clientY-y0)*100/c.height);return {x,y,dx:Math.round(c.width*x/100)-Math.round(c.width*p0/100),dy:Math.round(c.height*y/100)-Math.round(c.height*q0/100)};};
+  let last=null;
+  const step=()=>{drag.frame=0;if(!last)return;css(frame,'translate',last.dx||last.dy?last.dx+'px '+last.dy+'px':'');drag.dx=last.dx;drag.dy=last.dy;moved(lastShift);
+   /* the fields show the value without their events (no preview until release) */
+   if(fx.value!==String(last.x))fx.value=String(last.x);if(fy.value!==String(last.y))fy.value=String(last.y);};
+  const move=e=>{last=at(e);if(!drag.frame)drag.frame=requestAnimationFrame(step);};
+  const end=e=>{hit.removeEventListener('pointermove',move);hit.removeEventListener('pointerup',end);hit.removeEventListener('pointercancel',end);
+   if(drag.frame)cancelAnimationFrame(drag.frame);const done=e.type==='pointerup'?at(e):null;
+   drag=null;css(frame,'translate','');delete frame.dataset.dragging;
+   if(done){put(fx,String(done.x));put(fy,String(done.y));}else{fx.value=String(p0);fy.value=String(q0);}
+   tick();window.__megulitHitRegionsRefresh?.(true);};
   hit.addEventListener('pointermove',move);hit.addEventListener('pointerup',end);hit.addEventListener('pointercancel',end);
  });
  /* 原位换字: the reader's line lies on the rows the bridge erased, in the box the frame was asked for (client device px) */
