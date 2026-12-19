@@ -469,13 +469,22 @@ test('Alt+T opened straight on 内嵌: the looks have their names and the picked
 test('cover mode on a box found from a short line: the frame spans the box as far from the right edge as from the left, the same on every scene',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t);
  await prefs(page,{coverFrame:true,coverFrameLook:'blur'});
- const found=box=>page.evaluate(box=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{...box,page:false,lines:[]},cw:1280,ch:720,reader:'model'}),box).then(()=>settle(page));
+ const found=box=>page.evaluate(box=>window.__megulitChinese.coverPlate({type:'coverPlate',located:{page:false,lines:[],...box},cw:1280,ch:720,reader:'model'}),box).then(()=>settle(page));
  await found({x:120,y:500,width:440,height:180});
  const short=(await seen(page)).hit;
  assert.deepEqual([short.left,short.right],[120,1160],'a short line: the box across the game '+JSON.stringify(short));
  await found({x:120,y:500,width:1040,height:180});
  const long=(await seen(page)).hit;
  assert.deepEqual([long.left,long.right],[short.left,short.right],'a long line on the next scene: the same box');
+ /* 2026-12-19 (owner: the frame shrank and changed size): a box found tight to its text (a patterned box, WHITE ALBUM2 (白色相簿2))
+    ends with the scene's first line; a scene opening on one row and one opening on three get the same frame */
+ const row=(y,w)=>({x:281,y,width:w,height:25});
+ await found({x:151,y:553,width:650,height:28,lines:[row(556,180)]});
+ const one=(await seen(page)).hit;
+ await found({x:151,y:553,width:650,height:115,lines:[row(556,399),row(598,315),row(640,398)]});
+ const three=(await seen(page)).hit;
+ assert.deepEqual(one,three,'one row or three: the same frame '+JSON.stringify({one,three}));
+ assert.ok(three.bottom>=668,'down past the third row '+JSON.stringify(three));
  /* a column of vertical text is not widened */
  await found({x:900,y:60,width:200,height:600});
  const column=(await seen(page)).hit;
