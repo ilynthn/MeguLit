@@ -14,7 +14,7 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 function load(file = LIST) {
   const { sites } = JSON.parse(fs.readFileSync(file, 'utf8'));
   return sites.filter(s => s && typeof s.id === 'string' && ['galgame','otome'].includes(s.group) && Array.isArray(s.hosts) && s.hosts.length && s.hosts.every(h => HOST.test(h)))
-    .map(s => ({ id:s.id, group:s.group, hosts:[...s.hosts], url:'https://' + s.hosts[0] + '/' }));
+    .map(s => ({ id:s.id, ...(typeof s.name === 'string' && s.name.trim() ? { name:s.name.trim().slice(0, 40) } : {}), group:s.group, hosts:[...s.hosts], url:'https://' + s.hosts[0] + '/' }));
 }
 class Sites {
   constructor(root, { file = LIST, open } = {}) {

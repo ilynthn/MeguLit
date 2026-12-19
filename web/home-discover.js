@@ -354,23 +354,23 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  cleanups.push(()=>{dealing++;cards?.stop();cards=null;asks.length=0;});
  showPart(part,true);
 
- /* 下载源：聚合搜索这部的名字，对得上的按发行版列出来；直链进下载队列，其余在 MeguLit 的窗口里打开 */
+ /* 下载源：聚合搜索这部的名字，对得上的按发行版列出来；直链和规则能读的站上的作品页都在后台进下载队列（作品页按所在的那一栏挑生肉或中文资源），其余在 MeguLit 的窗口里打开 */
  /* 连点两下「下载」：只有最后一次能打开弹窗 */
  let opening=0;
  async function openSources(anchor,w){
   closePop();const mine=++opening;
-  const {aggregateSearch,openResult}=await import('./remote-aggregate.js');if(!alive()||mine!==opening)return;closePop();
+  const {aggregateSearch,openResult,fetchable}=await import('./remote-aggregate.js');if(!alive()||mine!==opening)return;closePop();
   const box=document.createElement('div');box.className='hd-pop';box.setAttribute('role','dialog');box.setAttribute('aria-label',w.title);
   box.innerHTML=`<div class="hd-pop-list"></div><p class="hd-pop-line" role="status">${esc(t.finding)}</p><button type="button" class="hd-link" data-pop-sites>${esc(t.sites)}</button>`;
   root.append(box);place(box,anchor);
   const search=aggregateSearch(api),list=box.querySelector('.hd-pop-list'),line=box.querySelector('.hd-pop-line'),groups=[];let total=0,done=0;
   const paint=finished=>{const g=sourceGroups(groups,w),n=g.ja.length+g.zh.length;
    list.innerHTML=[['ja',t.japanese],['zh',t.chineseEd]].filter(([k])=>g[k].length).map(([k,label])=>`<section><h3>${esc(label)}</h3>${g[k].slice(0,6).map(item=>
-    `<button type="button" class="hd-src" data-src="${esc(item.url)}"><span>${esc(item.site)}</span><small>${esc(item.name)}</small><em>${esc(item.direct||item.libraryId?t.get:t.open)}</em></button>`).join('')}</section>`).join('');
-   list.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const item=[...g.ja,...g.zh].find(x=>x.url===b.dataset.src);if(item)choose(item);});
+    `<button type="button" class="hd-src" data-src="${esc(item.url)}" data-ed="${k}"><span>${esc(item.site)}</span><small>${esc(item.name)}</small><em>${esc(fetchable(item)?t.get:t.open)}</em></button>`).join('')}</section>`).join('');
+   list.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const item=[...g.ja,...g.zh].find(x=>x.url===b.dataset.src);if(item)choose(item,b.dataset.ed==='zh');});
    line.textContent=finished?(n?t.found(n):t.none):total?t.progress(done,total):t.finding;place(box,anchor);};
-  const choose=async item=>{const m=await import('./downloads-panel.js');
-   await openResult(item,{api,invoke,locale,line,askConsent:()=>m.ensureConsent({api,locale}),
+  const choose=async (item,translated)=>{const m=await import('./downloads-panel.js');
+   await openResult(item,{api,invoke,locale,line,translated,askConsent:()=>m.ensureConsent({api,locale}),
     onDownload:async job=>{if(job?.id)remember(w.vndb,job.id);watchDownloads();closePop();},
     onBrowse:async route=>{closePop();const {openRemoteGames}=await import('./remote-games.js');await openRemoteGames({api,invoke,locale,route,onOpenGame:id=>onDetail(id)});}});};
   box.querySelector('[data-pop-sites]').onclick=()=>{closePop();ctx.openRemoteStorage?.(w.title);};

@@ -39,7 +39,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
- const requests=[],asked=new Set(),wishes=[],chartsOpened=[];
+ const requests=[],asked=new Set(),wishes=[],chartsOpened=[],fetches=[];
  const gates={},gate=id=>gates[id]??=(()=>{let open;const p=new Promise(r=>{open=r;});p.open=open;return p;})();let state=null;
  const call=service.call;
  service.call=(r,ms)=>{const a=r?.action||'';asked.add(a);
@@ -63,7 +63,9 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    /* 服务给每条结果附上 release（searchgal.cjs 用 release-name.cjs 读出的名字和标签），这里照样附上 */
    if(r.operation==='aggregate_search')return sleep(300).then(()=>({cursor:'',done:true,meta:{total:2,completed:2},groups:[
     {name:'真红小站',items:[{name:'うみねこのなく頃に（生肉）',url:'https://example.invalid/Umineko.7z',direct:true}]},
-    {name:'鲲Galgame',items:[{name:'海猫鸣泣之时 汉化版',url:'https://example.invalid/zh'},{name:'别的作品',url:'https://example.invalid/other'}]}].map(g=>({...g,items:g.items.map(i=>({...i,release:parseRelease(i.name)}))}))}));
+    {name:'鲲Galgame',items:[{name:'海猫鸣泣之时 汉化版',url:'https://example.invalid/zh'},{name:'海猫鸣泣之时 简体中文',url:'https://www.kungal.com/galgame/1',fetch:true},{name:'别的作品',url:'https://example.invalid/other'}]}].map(g=>({...g,items:g.items.map(i=>({...i,release:parseRelease(i.name)}))}))}));
+   /* 作品页结果（12-19 店主：点了就在后台直接下载）：第一次站点没回应，第二次进下载队列 */
+   if(r.operation==='aggregate_fetch'){fetches.push({url:r.url,translated:r.translated});return fetches.length===1?Promise.reject(Error('HOSTED_NETWORK')):Promise.resolve({libraryId:'site',job:{id:'job-8'}});}
    if(r.operation==='aggregate_download'){state={jobs:[{id:'job-7',name:'Umineko.7z',work:'Umineko',status:'downloading',received:50,total:100}]};return Promise.resolve({libraryId:'site',job:{id:'job-7'}});}
    if(r.operation==='state')return Promise.resolve(state||{jobs:[]});
    return Promise.resolve({});}
@@ -221,13 +223,13 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(feat,{top:16,bottom:12,left:0},'精选推荐标题在分区切换下面 16、主角牌上面 12，和主角牌左边齐：'+JSON.stringify(feat));
  assert.ok(band.below<=56,'分区切换挨着主角牌，中间只有一行标题：'+JSON.stringify(band));
  assert.ok(band.under<=12&&band.under*3<=band.above,'区块标题贴着下面的面板、离上面远：'+JSON.stringify(band));
- /* 主角牌随鼠标倾斜的角度是原来的 0.35（2026-12-18 店主：减弱 65%）：指在牌的左上角，满幅 10 度的牌只转 3.5 度左右 */
+ /* 主角牌随鼠标倾斜的角度是原来的 0.35×0.3（2026-12-18 店主：减弱 65%；12-19 再减到 30%）：指在牌的左上角，满幅 10 度的牌只转 1 度左右 */
  {const r=JSON.parse(await evaluate(`JSON.stringify(document.querySelector('.hc-card.is-info').getBoundingClientRect())`));
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:r.left+6,y:r.top+6});await sleep(900);
   const tilt=await evaluate(`(()=>{const t=document.querySelector('.hc-card.is-info .tv-face').style.transform,a=k=>Math.round(Math.abs(parseFloat(t.split(k+'(')[1])||0)*100)/100;return [a('rotateX'),a('rotateY')];})()`);
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:4,y:4});await sleep(400);
   t.diagnostic('倾斜 '+JSON.stringify(tilt));
-  assert.ok(Math.max(...tilt)>=2&&Math.max(...tilt)<=3.6,'主角牌倾斜减弱到原来的 0.35：'+JSON.stringify(tilt));}
+  assert.ok(Math.max(...tilt)>=.6&&Math.max(...tilt)<=1.2,'主角牌倾斜减弱到原来的 0.105：'+JSON.stringify(tilt));}
  /* 牌背柔和（2026-12-18 店主：卡背锐化过度、描边发硬，要像真实的卡面）：没有细颗粒噪点，内圈的边是模糊过的光边，没有不透明的硬线 */
  const backart=await evaluate(`(()=>{const c=getComputedStyle(document.querySelector('.hc-card .hc-backart'));
   const shadows=c.boxShadow.split(/,(?![^(]*\\))/).map(x=>x.trim()).filter(x=>/inset/.test(x)).map(x=>{const n=(x.replace(/(rgba?|color)\\([^)]*\\)/,'').match(/-?[\\d.]+px/g)||[]).map(parseFloat),m=x.match(/rgba?\\(([^)]+)\\)/),c=m?m[1].split(/[\\s,/]+/).filter(Boolean).map(Number):[];return {blur:n[2]||0,spread:n[3]||0,alpha:c.length>3?c[3]:1};});
@@ -305,10 +307,20 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await shot('sources');
  assert.equal(await evaluate(`document.querySelectorAll('.hd-pop').length`),1,'连点两下只开一个弹窗');
  const pop=await evaluate(`(()=>[...document.querySelectorAll('.hd-pop section')].map(s=>[s.querySelector('h3').textContent,[...s.querySelectorAll('.hd-src')].map(b=>[b.querySelector('span').textContent,b.querySelector('em').textContent])]))()`);
- assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','打开']]]],'按发行版分开，对不上名字的不列');
+ assert.deepEqual(pop,[['日文原版',[['真红小站','下载']]],['中文版',[['鲲Galgame','打开'],['鲲Galgame','下载']]]],'按发行版分开，对不上名字的不列；规则能读的站上的作品页也是「下载」');
  await evaluate(`document.querySelector('.hd-pop .hd-src').click()`);
  await until(`!document.querySelector('.hd-pop')&&/下载中 50%/.test(document.querySelector('.hc-card.is-info .hd-state')?.textContent||'')`,'按任务 id 认出这次下载（文件名和显示名不同）');
  assert.ok(requests.includes('aggregate_download'));
+ /* 作品页：在后台直接下载，不开网页（不问 site_page）；中文那一栏要中文资源；站点没回应时写明是哪个站连不上 */
+ await evaluate(`document.querySelector('.hc-card.is-info [data-get]').click()`);
+ await until(`/找到/.test(document.querySelector('.hd-pop-line')?.textContent||'')`,'下载源再找一次');
+ await evaluate(`[...document.querySelectorAll('.hd-pop .hd-src')].find(b=>b.dataset.src.includes('kungal')).click()`);
+ await until(`/连不上 www\\.kungal\\.com/.test(document.querySelector('.hd-pop-line')?.textContent||'')`,'站点没回应：写明连不上的是 www.kungal.com');
+ assert.doesNotMatch(await evaluate(`document.querySelector('.hd-pop-line').textContent`),/服务器/);
+ await evaluate(`[...document.querySelectorAll('.hd-pop .hd-src')].find(b=>b.dataset.src.includes('kungal')).click()`);
+ await until(`!document.querySelector('.hd-pop')`,'进了下载队列，弹窗收起');
+ assert.deepEqual(fetches,[{url:'https://www.kungal.com/galgame/1',translated:true},{url:'https://www.kungal.com/galgame/1',translated:true}]);
+ assert.ok(!requests.includes('site_page'),'没有打开网页');
 
  await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='另一部';i.dispatchEvent(new Event('input'));})()`);
  await until(`!!document.querySelector('[data-hits="local"]:not([hidden]) .hd-hit')`,'搜索先列库里的');
