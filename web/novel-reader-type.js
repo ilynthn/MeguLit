@@ -85,7 +85,7 @@ export async function systemFonts() {
 }
 
 export const STACKS = {
-  serif: 'var(--t-serif, "Noto Serif SC", "Songti SC", SimSun, serif)',
+  serif: 'var(--read-serif, "Noto Serif SC", "Songti SC", SimSun, serif)',
   sans: '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
 };
 export function stackOf(id, system = []) {
