@@ -217,6 +217,9 @@ function detect(gameDir,options={}){
     a file in use is hashed before it moves aside; a kept Japanese file is copied and hashed; a restore pack is unpacked too */
  const size=rel=>{try{return fs.statSync(path.join(gameDir,rel)).size;}catch{return 0;}};
  const work=()=>ov.backups.reduce((sum,b)=>sum+size(b.file)+2*size(b.from),0)+ov.overlays.reduce((sum,o)=>sum+(o.size||0),0)+ov.packs.reduce((sum,p)=>sum+3*size(p.archive),0);
+ /* 2026-12-19 the launcher loads the patch itself at start: moving it aside would leave a program that cannot start
+    (core/launcher-imports.cjs); the Japanese original has to come from elsewhere */
+ if(ov.translated&&options.executable){const needed=require('./launcher-imports.cjs').needs(options.executable,ov.overlays.map(o=>o.file));if(needed.length)return noted({state:'launcher-needs-patch',adapter:'overlay-patch',files:needed,executable:options.executable});}
  if(ov.translated)return noted({state:'restorable',adapter:'overlay-patch',files:n,overlays:ov.overlays.map(o=>o.file),backups:ov.backups.map(b=>({file:b.file,from:b.from})),packs:ov.packs.map(p=>p.archive),evidence:ov.evidence,cells:0,pending:n,bytes:work(),manifest:null});
  {const ls=langSwitch().detect(gameDir,options);if(ls.state!=='none')return noted(ls);}
  /* E591 Artemis multi-language: an added archive picks the Japanese text (core/artemis-language.cjs) */
