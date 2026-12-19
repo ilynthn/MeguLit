@@ -46,7 +46,7 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:200 }); });
   web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
   await browser.send('Page.navigate',{ url:'http://127.0.0.1:'+web.address().port+'/remote-games.js' });
-  const sites = JSON.stringify(load().map(s => ({ ...s,connect:false })));
+  const sites = JSON.stringify(load().map(s => ({ ...s,connect:['shinnku','touchgal'].includes(s.id) })));
   const out = JSON.parse(await browser.evaluate(`(async () => {
     const { openRemoteGames,mountRemoteSettings } = await import('/remote-games.js');
     for (const href of ['/remote-connections.css','/remote-games.css']) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = href; await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); }); }
@@ -57,14 +57,14 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
       document.body.replaceChildren();
       let accepted = false; const calls = [];
       const api = async (action,req) => {
-        calls.push([req.operation, req.site, req.host, req.accepted]);
+        calls.push([req.operation, req.address, req.name, req.accepted]);
         switch (req.operation) {
           case 'groups': return { groups:['games'] };
           case 'list': return { libraries:[] };
           case 'state': return { jobs:[],destination:'D:/Games' };
           case 'sites': return { sites:${sites},accepted };
           case 'sites_consent': accepted = req.accepted; return { accepted };
-          case 'site_open': return { opened:true };
+          case 'save': return {};
           case 'test': throw Error('HOSTED_FORMAT');
         }
         return {};
@@ -78,20 +78,19 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
       await until(() => document.querySelector('dialog.rg-consent[open]'),'consent dialog');
       const box = document.querySelector('dialog.rg-consent');
       r.consent = [box.querySelector('h2').textContent, [...box.querySelectorAll('.rg-consent-points li')].map(li => li.textContent), box.querySelector('[data-consent-accept]').textContent];
-      r.openedBeforeConsent = calls.some(c => c[0] === 'site_open');
+      r.openedBeforeConsent = calls.some(c => c[0] === 'save');
       box.querySelector('[data-consent-cancel]').click();
       await until(() => !document.querySelector('dialog.rg-consent'),'consent cancelled');
-      r.afterCancel = [accepted, calls.some(c => c[0] === 'site_open')];
+      r.afterCancel = [accepted, calls.some(c => c[0] === 'save')];
       d.querySelector('[data-pane=empty] .rg-site[data-site=shinnku]').click();
       await until(() => document.querySelector('dialog.rg-consent[open]'),'consent again');
       document.querySelector('dialog.rg-consent [data-consent-accept]').click();
-      await until(() => calls.some(c => c[0] === 'site_open'),'site opened');
-      r.opened = calls.filter(c => c[0] === 'site_open').map(c => [c[1],c[2]]);
-      await until(() => d.querySelector('[data-pane=empty] .rg-sites')?.dataset.accepted === 'true' && d.querySelector('[data-sites-status]').textContent,'accepted state');
-      r.status = d.querySelector('[data-pane=empty] [data-sites-status]').textContent;
+      await until(() => calls.some(c => c[0] === 'save'),'native connection requested');
+      r.opened = calls.filter(c => c[0] === 'save').map(c => [c[1],c[2]]);
+      await until(() => d.querySelector('[data-pane=empty] .rg-sites')?.dataset.accepted === 'true','accepted state');
       d.querySelector('[data-pane=empty] [data-site=touchgal][data-host="touchgal.ink"]').click();
-      await until(() => calls.filter(c => c[0] === 'site_open').length === 2,'mirror opened');
-      r.mirror = calls.filter(c => c[0] === 'site_open').at(-1).slice(1,3); r.askedAgain = !!document.querySelector('dialog.rg-consent');
+      await until(() => calls.filter(c => c[0] === 'save').length === 2,'native mirror requested');
+      r.mirror = calls.filter(c => c[0] === 'save').at(-1).slice(1,3); r.askedAgain = !!document.querySelector('dialog.rg-consent');
       /* a shinnku page added as an HTTP listing */
       d.querySelector('[data-pane=empty] [data-kind-start="http-index"]').click();
       await until(() => d.querySelector('[data-pane=add] form'),'add form');
@@ -110,19 +109,18 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     return JSON.stringify(out);
   })()`));
   const words = {
-    zh:{ title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, opened:'已在 MeguLit 窗口中打开，里面下载的文件会进下载面板：shinnku.com', hint:/shinnku\.com[\s\S]*常用下载站[\s\S]*shinnku\.com/ },
-    en:{ title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, opened:'Opened in a MeguLit window; files you download there go to Downloads: shinnku.com', hint:/shinnku\.com[\s\S]*Download sites/ },
-    ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, opened:'MeguLit のウィンドウで開きました。そこでダウンロードしたファイルはダウンロード一覧に入ります：shinnku.com', hint:/shinnku\.com[\s\S]*よく使うダウンロードサイト/ } };
+    zh:{ title:'使用常用下载站之前', accept:'我已了解，开始使用', unrelated:/第三方网站，和 MeguLit 没有任何关系/, nothing:/不提供、不托管、也不审核/, own:/自己决定，并由你自己负责/, shinnku:'真红小站', hint:/shinnku\.com[\s\S]*常用下载站[\s\S]*shinnku\.com/ },
+    en:{ title:'Before you use download sites', accept:'I understand, start using them', unrelated:/nothing to do with MeguLit/, nothing:/does not provide, host or review/, own:/your own decision and your own responsibility/, shinnku:'Shinnku', hint:/shinnku\.com[\s\S]*Download sites/ },
+    ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, shinnku:'真紅小站', hint:/shinnku\.com[\s\S]*よく使うダウンロードサイト/ } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
-    assert.equal(r.buttons.length,16,locale); assert.equal(r.buttons[0],'shinnku.com'); assert.equal(r.buttons.at(-1),'otoame.top');
+    assert.equal(r.buttons.length,16,locale); assert.equal(r.buttons[0],w.shinnku); assert.equal(r.buttons.at(-1),'Otoame');
     assert.deepEqual(r.mirrors,['touchgal.ink','touchgal.net','pan.touchgal.net'],'mirrors sit under their site');
     assert.equal(r.consent[0],w.title); assert.equal(r.consent[2],w.accept);
     for (const re of [w.unrelated,w.nothing,w.own]) assert.match(r.consent[1].join(' '),re,locale);
     assert.equal(r.openedBeforeConsent,false); assert.deepEqual(r.afterCancel,[false,false],'cancel opens nothing and remembers nothing');
-    assert.deepEqual(r.opened,[['shinnku','shinnku.com']]);
-    assert.equal(r.status,w.opened);
-    assert.deepEqual(r.mirror,['touchgal','touchgal.ink']); assert.equal(r.askedAgain,false,'accepted once, not asked again');
+    assert.deepEqual(r.opened,[['https://shinnku.com/','shinnku.com']]);
+    assert.deepEqual(r.mirror,['https://touchgal.ink/','touchgal.ink']); assert.equal(r.askedAgain,false,'accepted once, not asked again');
     assert.match(r.hint,w.hint,'a download site page points at its button');
     assert.equal(r.row,true); assert.equal(r.withdrawn[0],false,'the settings row withdraws the consent');
   }

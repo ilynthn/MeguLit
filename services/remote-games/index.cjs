@@ -79,7 +79,7 @@ class RemoteGames {
       if (operation === 'sites_consent') return this.sites.consent(request.accepted);
       if (operation === 'site_open') return await this.sites.launch(request.site, request.host);
       /* 聚合搜索 results and the like: one page of a third-party site, in the same built-in window */
-      if (operation === 'site_page') return await this.sites.page(request.url);
+      if (operation === 'site_page') return await this.sites.page(request.url, { nativeOnly:request.nativeOnly === true });
       if (operation === 'destination') return this.downloads.setDestination(request.directory);
       if (operation === 'move') return this.downloads.move(request.id,request.to);
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);

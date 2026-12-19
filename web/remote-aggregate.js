@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { connectionError, connectionWords } from './remote-connections.js';
+
 /* 2026-12-14 聚合搜索 (approved by the maintainer): the 外部网站 / NAS / 网盘 window searches every Galgame site SearchGal
    indexes at once. services/remote-games/searchgal.cjs talks to the service and groups the answer by site; this module only
    asks and draws. A result the site file index downloads (direct) joins the download queue; a work on a site MeguLit reads by rules opens as
@@ -14,7 +16,7 @@ const WORDS = {
     searching:(done, total) => total ? `正在搜 ${done} / ${total} 个站…` : '正在连接 SearchGal…', finished:(total, n) => `搜了 ${total} 个站，${n} 个站有结果`,
     nothing:'没有找到。换个写法试试，中文名、日文名都可以。', count:n => `${n} 条`, download:'下载', open:'打开网页', siteError:'这个站这次没搜成：',
     more:n => `展开其余 ${n} 条`, less:'收起', quiet:(empty, failed) => [empty ? `${empty} 个站没有结果` : '', failed ? `${failed} 个站出错` : ''].filter(Boolean).join(' · '), noResult:'没有结果',
-    started:name => `已加入下载：${name}`, opened:name => `已在 MeguLit 窗口中打开：${name}`, failed:'没能完成：',
+    started:name => `已加入下载：${name}`, opened:name => `已在 MeguLit 窗口中打开：${name}`, noDirect:'这个来源暂不支持站内下载',
     tagSep:'，', tags:{ NoReq:'免登录', Login:'需登录', LoginPay:'需付费', LoginRep:'需回复', SuDrive:'自建盘', SplDrive:'限速盘', NoSplDrive:'不限速盘', MixDrive:'混合盘', BTmag:'BT 磁力', magic:'需魔法', OnlinePlay:'在线游玩' },
     errors:{ NETWORK:['连不上 SearchGal（{host}）','检查网络和代理。服务本身也可能暂时停了，过一会儿再搜。'], CERT:['{host} 的证书不受信任','HTTPS 证书无效，搜索词没有发出去。'],
       RESPONSE:['SearchGal 返回的不是搜索结果','服务地址可能变了（{host}）。'], INTERRUPTED:['和 SearchGal 的连接中途断开','下面只有断开前收到的结果。'],
@@ -26,7 +28,7 @@ const WORDS = {
     searching:(done, total) => total ? `Searching ${done} of ${total} sites…` : 'Connecting to SearchGal…', finished:(total, n) => `Searched ${total} sites, ${n} with results`,
     nothing:'Nothing found. Try another spelling; Chinese and Japanese titles both work.', count:n => n === 1 ? '1 result' : `${n} results`, download:'Download', open:'Open page', siteError:'This site could not be searched: ',
     more:n => `Show ${n} more`, less:'Show less', quiet:(empty, failed) => [empty ? `${empty} ${empty === 1 ? 'site' : 'sites'} found nothing` : '', failed ? `${failed} ${failed === 1 ? 'site' : 'sites'} failed` : ''].filter(Boolean).join(' · '), noResult:'Nothing found',
-    started:name => `Added to downloads: ${name}`, opened:name => `Opened in a MeguLit window: ${name}`, failed:'Could not finish: ',
+    started:name => `Added to downloads: ${name}`, opened:name => `Opened in a MeguLit window: ${name}`, noDirect:'This source does not support in-app downloads',
     tagSep:', ', tags:{ NoReq:'No login', Login:'Login', LoginPay:'Paid', LoginRep:'Reply to unlock', SuDrive:'Own storage', SplDrive:'Throttled drive', NoSplDrive:'Full-speed drive', MixDrive:'Mixed drives', BTmag:'BT / magnet', magic:'Needs proxy', OnlinePlay:'Play online' },
     errors:{ NETWORK:['Cannot reach SearchGal ({host})','Check your network and proxy. The service may also be down for a while; search again later.'], CERT:['The certificate of {host} is not trusted','The HTTPS certificate is invalid, so the search words were not sent.'],
       RESPONSE:['SearchGal did not answer with search results','Its address may have changed ({host}).'], INTERRUPTED:['The connection to SearchGal broke off','Only the results received before that are shown.'],
@@ -38,7 +40,7 @@ const WORDS = {
     searching:(done, total) => total ? `${total} サイト中 ${done} サイトを検索済み…` : 'SearchGal に接続中…', finished:(total, n) => `${total} サイトを検索、${n} サイトで見つかりました`,
     nothing:'見つかりませんでした。表記を変えてみてください。中国語名・日本語名どちらでも検索できます。', count:n => `${n} 件`, download:'ダウンロード', open:'ページを開く', siteError:'このサイトは検索できませんでした：',
     more:n => `残り ${n} 件を表示`, less:'閉じる', quiet:(empty, failed) => [empty ? `${empty} サイトは該当なし` : '', failed ? `${failed} サイトでエラー` : ''].filter(Boolean).join(' · '), noResult:'該当なし',
-    started:name => `ダウンロードに追加しました：${name}`, opened:name => `MeguLit のウィンドウで開きました：${name}`, failed:'完了できませんでした：',
+    started:name => `ダウンロードに追加しました：${name}`, opened:name => `MeguLit のウィンドウで開きました：${name}`, noDirect:'この配布元はアプリ内ダウンロードに対応していません',
     tagSep:'、', tags:{ NoReq:'ログイン不要', Login:'要ログイン', LoginPay:'有料', LoginRep:'返信で解放', SuDrive:'自前ストレージ', SplDrive:'速度制限あり', NoSplDrive:'速度制限なし', MixDrive:'ストレージ混在', BTmag:'BT・マグネット', magic:'プロキシが必要', OnlinePlay:'オンラインで遊ぶ' },
     errors:{ NETWORK:['SearchGal（{host}）につながりません','ネットワークとプロキシを確認してください。サービスが一時的に止まっていることもあります。しばらくしてから検索し直してください。'], CERT:['{host} の証明書が信頼できません','HTTPS 証明書が無効なため、検索語は送信していません。'],
       RESPONSE:['SearchGal から検索結果が返ってきませんでした','サービスのアドレスが変わった可能性があります（{host}）。'], INTERRUPTED:['SearchGal との接続が途中で切れました','切れる前に届いた結果だけを表示しています。'],
@@ -104,24 +106,18 @@ export function aggregateSearch(api) {
 /* what a click on a result does: the third-party notice first, then a direct file joins the download queue (onDownload shows
    it and gets the queued job, so a caller can follow that job by its id), a work on a site read by rules opens as its folder
    (onBrowse), any other result in MeguLit's window */
-export async function openResult(item, { api, locale, askConsent, onDownload, onBrowse, line }) {
+export async function openResult(item, { api, locale, askConsent, onDownload, onBrowse, line, nativeOnly = false }) {
   const w = aggregateWords(locale), say = text => { if (line) line.textContent = text; };
-  if (!(await askConsent())) return;
   try {
+    if (!(await askConsent())) return;
     if (item.libraryId) { const job = await api('remote_game_library', { operation:'download', libraryId:item.libraryId, path:item.path, cover:item.cover || undefined, work:item.title || item.name || undefined }); say(w.started(item.name)); await onDownload?.(job); }
     else if (item.direct) { const started = await api('remote_game_library', { operation:'aggregate_download', url:item.url, locale }); say(w.started(item.name)); await onDownload?.(started?.job); }
-    else await openPage(api, item.url, item.name, line, locale, onBrowse);
-  } catch (e) { say(w.failed + (e?.message || e)); }
-}
-/* a page: the service answers with the library route of a work on a site it reads by rules, else opens the page in the built-in
-   window (services/browser/site-browser.cjs), where downloads join the queue. Never the system browser. */
-async function openPage(api, url, name, line, locale, onBrowse) {
-  const w = aggregateWords(locale);
-  try {
-    const opened = await api('remote_game_library', { operation:'site_page', url, locale });
-    if (opened?.route && onBrowse) { await onBrowse(opened.route); return; }
-    if (line) line.textContent = w.opened(name);
-  } catch (e) { if (line) line.textContent = w.failed + (e?.message || e); }
+    else {
+      const result = await api('remote_game_library', { operation:'site_page', url:item.url, locale, ...(nativeOnly ? { nativeOnly:true } : {}) });
+      if (result?.route && onBrowse) await onBrowse(result.route);
+      else if (result?.opened) say(w.opened(item.name));
+    }
+  } catch (e) { say(nativeOnly && String(e?.message || e) === 'HOSTED_SITEINDEX' ? w.noDirect : connectionError(e, connectionWords(locale))); }
 }
 
 /* how well a site's results answer the words: results whose name holds the words count three times */
@@ -154,7 +150,9 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
     const li = element('li'), b = element('button', 'ag-item');
     b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.libraryId)); b.title = item.name;
     if (preview) b.append(preview(item));
-    b.append(element('span', 'ag-name', item.name), ...downloadMark(item));
+    const main = element('span', 'ag-source-main');
+    main.append(element('span', 'ag-name', item.name), labelsOf(item.release));
+    b.append(main, ...downloadMark(item));
     choose(b, item, line);
     li.append(b); return li;
   }
@@ -357,7 +355,7 @@ export function mountAggregate(pane, { api, locale, askConsent, onDownload, onBa
     onChoose:(item, line) => openResult(item, { api, locale, askConsent, onDownload, onBrowse, line }) });
   const credit = () => {
     const link = element('button', 'ag-link', 'SearchGal'); link.type = 'button'; link.dataset.agProject = '';
-    link.onclick = async () => { if (await askConsent()) await openPage(api, project, 'SearchGal', status, locale); };
+    link.onclick = async () => { await openResult({ url:project, name:'SearchGal' }, { api, locale, askConsent, line:status }); };
     $('[data-ag-credit]').replaceChildren(w.creditBefore, link, w.creditAfter);
   };
   credit();
