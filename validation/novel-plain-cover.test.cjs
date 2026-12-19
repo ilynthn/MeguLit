@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 没有封面的书（v1.4.29 实测）：
-   1. 书架上只显示一条深色书脊加小字书名。现在是程序画的布面精装封面：烫金竖排书名和作者、细金框，底色按书名固定。
+   1. 书架上只显示一条深色书脊加小字书名。现在是程序画的封面：书名和作者，底色按书名固定。
+      12-19 店主：搜索结果里的小封面竖排日文、英文、中文挤在一起叠字、被裁，要和库里没有封面的游戏统一。
+      现在和库里的游戏「空盒」一样：左上横排主标题，字号按字数算、在封面里换行缩小，作者压在底下一道金线下面；很小的封面只写第一个字。
    2. 「走れメロス」是一张近乎全白的封面。#1776 已经认定这种图不是封面，但只在下一轮联网补全时才把存下的那张作废；
       补全没再跑，书架就一直显示白封面。现在读封面的地方也认这条规则。
    封面的版式一项在无头 Edge 里用真实的 novel.css 量，没装 Edge 时跳过。 */
@@ -40,12 +42,19 @@ test('存下的空白封面不显示：书架和详情都当这本书没有封�
   assert.match(books['人間失格'].cover, /^data:image\/jpeg;base64,/, '同样小但有内容的封面照常显示');
 });
 
-test('程序封面：书名、作者、按书名固定的底色；书名和作者都在封面里、竖排、书名居中；列表里的小封面只留书名', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+/* 12-19 店主截图里的搜索结果（成为小说家吧），加上书架上常见的长书名 */
+const TITLES = [['WHAT A WONDERFUL WORLD', 'うつろあくた'], ['What is this box？', 'インテグラル'], ['What Remain', '丟居瑞香'],
+  ['DOLL-What can the doll do for you-', '刹那END'], ['FOR WHAT REASON', '七ツ枝 茱'], ['So what?', 'らいとてん'],
+  ['アメリカン転生+同盟愛 追放された米国が異世界で金髪美少女転生!', 'たまり'], ['Re:ゼロから始める異世界生活', '長月達平'],
+  ['本好きの下剋上 ～司書になるためには手段を選んでいられません～', '香月美夜'], ['蜘蛛の糸', '芥川龍之介'],
+  ['ソードアート・オンラインオルタナティブ ガンゲイル・オンライン', '時雨沢恵一'], ['Supercalifragilisticexpialidocious Unbreakable', 'Long Author Name Here']];
+
+test('程序封面：和库里没有封面的游戏同一套，横排主标题在封面里换行缩小、不叠字不裁字；很小的封面只写第一个字', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-plain-cover-'));
   const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (rel === '/') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/novel.css"><body style="margin:0;background:#17141a"><div id="card" style="width:190px;height:290px"></div><div id="row" style="width:45px;height:64px"></div>');
+    if (rel === '/') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/novel.css"><body style="margin:0;background:#17141a"><div id="host"></div>');
     const file = path.join(WEB, rel);
     if (!file.startsWith(WEB) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(fs.readFileSync(file));
@@ -58,33 +67,44 @@ test('程序封面：书名、作者、按书名固定的底色；书名和作�
   const seen = await cdp.evaluate(`(async()=>{
     const { plainCover } = await import('/novel-shelf.js');
     const esc=value=>String(value).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    const book={title:'注文の多い料理店',author:'宮沢賢治'};
-    const measure=host=>{host.innerHTML=plainCover(book,esc);const cover=host.firstElementChild,c=cover.getBoundingClientRect(),title=cover.querySelector('span'),author=cover.querySelector('small');
-      const box=node=>{const r=node.getBoundingClientRect();return {shown:r.width>0&&r.height>0,inside:r.left>=c.left&&r.right<=c.right&&r.top>=c.top&&r.bottom<=c.bottom,centre:Math.round((r.left+r.right)/2-(c.left+c.right)/2),w:Math.round(r.width),h:Math.round(r.height)};};
-      return {fills:Math.round(c.width)+'x'+Math.round(c.height),title:box(title),author:box(author),vertical:getComputedStyle(title).writingMode,frame:getComputedStyle(cover,'::before').display,
-       plain:getComputedStyle(cover).backgroundImage.includes('gradient'),columns:title.getBoundingClientRect().width/parseFloat(getComputedStyle(title).fontSize)};};
     await document.fonts.ready;
+    const host=document.querySelector('#host'),out=[];
+    for(const width of [44,72,120,150,190,240])for(const [title,author] of ${JSON.stringify(TITLES)}){
+     host.innerHTML='<div style="width:'+width+'px;height:'+Math.round(width*4/3)+'px">'+plainCover({title,author},esc)+'</div>';
+     const cover=host.querySelector('.nv-spine'),c=cover.getBoundingClientRect(),name=cover.querySelector('span'),by=cover.querySelector('small');
+     const r=node=>node.getBoundingClientRect(),shown=node=>r(node).width>0&&r(node).height>0,inside=node=>{const b=r(node);return b.left>=c.left-.5&&b.right<=c.right+.5&&b.top>=c.top-.5&&b.bottom<=c.bottom+.5;};
+     const after=getComputedStyle(cover,'::after');
+     out.push({width,title,text:name.textContent,shown:shown(name),inside:inside(name),author:shown(by),authorInside:inside(by),overlap:shown(name)&&shown(by)&&r(name).bottom>r(by).top+.5,
+      clipped:name.scrollHeight>name.clientHeight+1||name.scrollWidth>name.clientWidth+1,writing:getComputedStyle(name).writingMode,font:getComputedStyle(name).fontFamily,size:parseFloat(getComputedStyle(name).fontSize),
+      initial:after.content,initialShown:after.display!=='none'&&after.content!=='none'});
+    }
     const html={kumo:plainCover({title:'蜘蛛の糸',author:'芥川龍之介'},esc),again:plainCover({title:'蜘蛛の糸',author:'芥川龍之介'},esc),
-     tones:['蜘蛛の糸','風の又三郎','吾輩は猫である','銀河鉄道の夜','注文の多い料理店','走れメロス','こころ','坊っちゃん','羅生門','人間失格'].map(title=>plainCover({title},esc).match(/data-tone="([0-9])"/)[1]),
-     long:plainCover({title:'注文の多い料理店',author:'宮沢賢治'},esc,'nv-spine-lg'),noAuthor:plainCover({title:'作者不详的书'},esc),
+     tones:['蜘蛛の糸','風の又三郎','吾輩は猫である','銀河鉄道の夜','注文の多い料理店','走れメロス','こころ','坊っちゃん','羅生門','人間失格'].map(title=>plainCover({title},esc).match(/data-tone="([0-5])"/)[1]),
+     classes:plainCover({title:'注文の多い料理店',author:'宮沢賢治'},esc,'nv-spine-lg'),noAuthor:plainCover({title:'作者不详的书'},esc),
      collection:plainCover({title:'全集',author:'夏目漱石',collection:{books:[]}},esc),escaped:plainCover({title:'<b>&',author:'"'},esc)};
-    return {html,card:measure(document.querySelector('#card')),row:measure(document.querySelector('#row'))};})()`);
-  const { card, row, html } = seen;
-  assert.match(html.kumo, /^<span class="nv-spine" data-tone="[0-5]"><span>蜘蛛の糸<\/span><small>芥川龍之介<\/small><\/span>$/, '封面上是书名和作者');
+    return {html,out};})()`);
+  const { html, out } = seen;
+  for (const cover of out) {
+    const tag = cover.width + 'px「' + cover.title + '」';
+    if (cover.width <= 90) {
+      assert.ok(!cover.shown && !cover.author, tag + '：很小的封面不挤书名和作者');
+      assert.ok(cover.initialShown && cover.initial.length >= 3, tag + '：只写第一个字 ' + cover.initial);
+      continue;
+    }
+    assert.equal(cover.writing, 'horizontal-tb', tag + '：横排');
+    assert.match(cover.font, /Segoe UI|sans-serif/, tag + '：无衬线');
+    assert.ok(cover.shown && cover.inside && !cover.clipped, tag + '：书名完整地在封面里，没有被裁');
+    assert.ok(cover.author && cover.authorInside, tag + '：作者在封面里');
+    assert.ok(!cover.overlap, tag + '：书名和作者不叠在一起');
+    assert.ok(cover.size >= 9, tag + '：字不小于 9px（' + cover.size + '）');
+    assert.ok(!/[～「]/.test(cover.text), tag + '：封面上只写主标题 ' + cover.text);
+  }
+  assert.match(html.kumo, /^<span class="nv-spine" data-tone="[0-5]" data-initial="蜘" style="--fit:[\d.]+"><span>蜘蛛の糸<\/span><small>芥川龍之介<\/small><\/span>$/, '封面上是书名和作者');
   assert.equal(html.again, html.kumo, '同一本书每次都是同一张');
   assert.ok(new Set(html.tones).size >= 3, '一架书不是同一个颜色：' + html.tones);
-  assert.match(html.long, /^<span class="nv-spine nv-spine-lg" data-tone="[0-5]" data-long="1">/, '书名长的缩一号；调用处的类名保留');
+  assert.match(html.classes, /^<span class="nv-spine nv-spine-lg" /, '调用处的类名保留');
   assert.equal(html.noAuthor.includes('<small>'), false, '没有作者就不留作者的位置');
-  assert.match(html.collection, /^<span class="nv-spine" data-tone="[0-5]"><\/span>$/, '合集的封面不写字（书名在卡片下面）');
+  assert.match(html.collection, /<\/span>$/);
+  assert.equal(html.collection.includes('<span>'), false, '合集的封面不写字（书名在卡片下面）');
   assert.match(html.escaped, /<span>&lt;b&gt;&amp;<\/span><small>&quot;<\/small>/, '书名和作者转义');
-  assert.equal(card.fills, '190x290', '封面铺满书卡');
-  assert.equal(card.vertical, 'vertical-rl', '书名竖排');
-  assert.ok(card.title.shown && card.title.inside, '书名完整地在封面里：' + JSON.stringify(card.title));
-  assert.ok(Math.abs(card.title.centre) <= 12, '书名在封面中间（之前详情页里顶在左上角）：' + card.title.centre);
-  assert.ok(card.columns < 2.2, '八个字的书名排成一列，不拆出一个字（之前「店」单独一列）：' + card.columns);
-  assert.ok(card.author.shown && card.author.inside, '作者也在封面上：' + JSON.stringify(card.author));
-  assert.equal(card.frame !== 'none', true, '有一圈细框');
-  assert.ok(row.title.shown && row.title.inside, '列表里的小封面上书名在封面里：' + JSON.stringify(row.title));
-  assert.equal(row.author.shown, false, '45 px 宽的小封面不挤作者');
-  assert.equal(row.frame, 'none', '小封面不画框');
 });

@@ -1,73 +1,62 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* 没有封面的书：程序画的布面精装封面。底色六种（data-tone，按书名固定），烫金的竖排书名和作者，一圈细金框，
-   左边一道书脊的压痕。字号跟着封面宽度走（cqw），书架、详情、预览、列表里都是同一张。 */
+/* 没有封面的书（novel-shelf.js 的 plainCover）：和库里没有封面的游戏（library-manage.css 的 .lm-ph）同一套。
+   按书名固定六种底色，左上横排主标题（无衬线），作者压在底下一道金线下面。
+   12-19 店主：搜索结果里的小封面竖排日文、英文、中文挤在一起叠字、被裁。现在书名只写主标题，字号按字数算（--fit，plainCover 里的 coverFit），
+   在封面里换行、缩小，排得下；很小的封面（列表里的缩略图）只写书名的第一个字，完整书名在封面旁边。 */
 .nv-spine {
-  --tone: #4b1d29;
-  --foil: #e8c98f;
+  --tone: #4a1a26;
   container-type: inline-size;
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6%;
   width: 100%;
   height: 100%;
+  box-sizing: border-box;
+  /* 封面自己是尺寸容器，它自己的边距不能用 cqw（会按窗口宽算），用百分比（按封面宽） */
+  padding: 12% 10% 10%;
   overflow: hidden;
-  color: var(--foil);
-  background:
-    linear-gradient(98deg, #0008, #0002 6%, #fff1 8.5%, transparent 12%),
-    repeating-linear-gradient(0deg, #ffffff06 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, #0000000d 0 1px, transparent 1px 3px),
-    radial-gradient(130% 85% at 72% 16%, color-mix(in srgb, var(--tone) 82%, #fff), var(--tone) 52%, color-mix(in srgb, var(--tone) 66%, #000));
+  color: #f3e9de;
+  font-family: var(--nav-sans, sans-serif);
+  text-align: start;
+  background: linear-gradient(118deg, transparent 0 44%, rgb(255 255 255 / .05) 44% 45.5%, transparent 45.5%),
+    radial-gradient(110% 70% at 90% 0%, color-mix(in srgb, var(--tone) 60%, #fff 16%), transparent 62%),
+    linear-gradient(170deg, color-mix(in srgb, var(--tone) 90%, #fff 4%), color-mix(in srgb, var(--tone) 62%, #000));
 }
-.nv-spine[data-tone="1"] { --tone: #1f2b47; }
-.nv-spine[data-tone="2"] { --tone: #24392f; }
-.nv-spine[data-tone="3"] { --tone: #4a3220; }
-.nv-spine[data-tone="4"] { --tone: #3b2443; }
-.nv-spine[data-tone="5"] { --tone: #2b333b; }
-.nv-spine::before {
-  content: '';
-  position: absolute;
-  inset: 6.5cqw 6.5cqw 6.5cqw 11cqw;
-  border: 1px solid color-mix(in srgb, var(--foil) 58%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--foil) 30%, transparent);
-  outline-offset: -2.6cqw;
-  pointer-events: none;
-}
+.nv-spine[data-tone="1"] { --tone: #1d2442; }
+.nv-spine[data-tone="2"] { --tone: #173338; }
+.nv-spine[data-tone="3"] { --tone: #3d2817; }
+.nv-spine[data-tone="4"] { --tone: #33193b; }
+.nv-spine[data-tone="5"] { --tone: #272c35; }
+.nv-spine.is-comic { background: radial-gradient(circle at 1.5px 1.5px, rgb(255 255 255 / .12) 1.1px, transparent 1.6px) 0 0 / 5px 5px,
+  linear-gradient(170deg, color-mix(in srgb, var(--tone) 90%, #fff 8%), color-mix(in srgb, var(--tone) 62%, #000)); }
 .nv-spine > span {
-  position: relative;
-  left: 2cqw;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  font-family: var(--t-serif, serif);
+  min-height: 0;
+  font-family: var(--nav-sans, sans-serif);
   font-weight: 600;
-  font-size: clamp(9px, 11.5cqw, 30px);
-  line-height: 1.5;
-  letter-spacing: .14em;
-  max-height: 66%;
-  max-width: 58%;
-  overflow: hidden;
-  color: transparent;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--foil) 86%, #fff), var(--foil) 46%, color-mix(in srgb, var(--foil) 72%, #6b4a1c));
-  -webkit-background-clip: text;
-  background-clip: text;
+  font-size: calc(var(--fit, 12) * 1cqw);
+  line-height: 1.3;
+  letter-spacing: .02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .nv-spine > small {
-  position: absolute;
-  left: 18cqw;
-  bottom: 14cqw;
-  writing-mode: vertical-rl;
-  font-family: var(--t-serif, serif);
-  font-size: clamp(8px, 6cqw, 15px);
-  letter-spacing: .18em;
-  max-height: 42%;
+  flex: none;
+  padding-top: 5cqw;
+  border-top: 1px solid color-mix(in srgb, var(--lm-gold, #edb56e) 40%, transparent);
+  font-family: var(--nav-sans, sans-serif);
+  font-size: clamp(8px, 8cqw, 12px);
+  line-height: 1.4;
+  color: rgb(243 233 222 / .66);
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--foil) 74%, transparent);
 }
-/* 书名长的缩一号，尽量排成一列 */
-.nv-spine[data-long="1"] > span { font-size: clamp(9px, 9.4cqw, 25px); max-height: 70%; }
-.nv-spine[data-long="2"] > span { font-size: clamp(9px, 8cqw, 21px); max-height: 72%; letter-spacing: .1em; }
-/* 很窄的地方（列表里的小封面）：只留书名，不画框和作者 */
-@container (max-width: 90px) {
-  .nv-spine::before, .nv-spine > small { display: none; }
-  .nv-spine > span, .nv-spine[data-long] > span { left: 0; font-size: 22cqw; max-height: 86%; max-width: 80%; letter-spacing: .06em; }
+.nv-spine > span:only-child { margin-bottom: auto; }
+/* 很小的封面（宽 90px 以下，去掉左右边距后 72px 以下）：只写书名的第一个字，居中 */
+.nv-spine::after { content: none; }
+@container (max-width: 72px) {
+  .nv-spine > span, .nv-spine > small { display: none; }
+  .nv-spine::after { content: attr(data-initial); position: absolute; inset: 0; display: grid; place-items: center; font: 600 40cqw/1 var(--nav-sans, sans-serif); color: #f3e9de; }
 }
