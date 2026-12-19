@@ -297,7 +297,10 @@ class HookNative{
    (this.compositedFn?.()===true||this.ownTextFn?.()===true&&!this.gdilessSelected());
   /* the game never draws MeguLit's translation (owner 2026-12-10): the write-back hides a line only while MeguLit draws it */
   const allowEmbed=preferences.hookProfile!=='read'&&!this.preflight&&coverOn;
-  let enabled=state.bound===true&&(rendererOwnsText||allowEmbed);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;const route=this.renderRoute(preferences,enabled);if(this.process&&(enabled!==this.enabled||route!==this.route)){
+  /* 2026-12-19 (owner, 沙耶の唄 with 文字显示 = 阅读窗口: no reader line): an engine-table hide that needs no dialogue stream leaves the line
+     to the reader, in the game picture or in the reader window alike; it follows 隐藏游戏原文 and Alt+H, not the 文字显示 choice */
+  const engineTableBody=coverOn&&!showOriginal&&this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0;
+  let enabled=state.bound===true&&(rendererOwnsText||allowEmbed||engineTableBody&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;const route=this.renderRoute(preferences,enabled);if(this.process&&(enabled!==this.enabled||route!==this.route)){
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
@@ -310,7 +313,7 @@ class HookNative{
   const nscripter=this.profile?.engine==='nscripter';
   const pendingBody=preferences.hookProfile==='read'&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe&&(
    nscripter&&require('./profiles/engines/nscripter.cjs').pendingBody(this.profile.draw,this.state)||
-   this.profile?.draw?.engineTable?.engine==='nitroplus'&&rendererOwnsText);
+   engineTableBody);
   // The separate reader window replaces dialogue but cannot draw on buttons or history rows.
   this.nscripterBodyOnly=nscripter&&(preferences.textRenderer==='overlay'||pendingBody);
   const rendererReady=!needsRenderer||(rendererOwnsText||this.nscripterBodyOnly)&&!this.preflight;

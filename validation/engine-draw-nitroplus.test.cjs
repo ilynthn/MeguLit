@@ -40,6 +40,37 @@ test('the mask reaches the game only while MeguLit hides the game text',()=>{
  assert.equal(want({enabled:false,preflight:true}),0);
 });
 
+/* 2026-12-19 (owner, test pack 12-18, 沙耶の唄 with 文字显示 = 阅读窗口): no reader line at all and 「这个游戏暂时不能隐藏原文」 every
+   2 s. Saya has no dialogue stream that can be written back, so the hook stays on its discovery plan ('read'). The engine-table
+   hide was only asked for when MeguLit drew in the game picture (文字显示 = 画进游戏画面); with the reader window the switch never
+   reached the game, the Nitroplus runs were dropped and the reader had no line to show. Both renderers draw the line the engine
+   leaves undrawn, so the hide follows the user's 隐藏游戏原文 switch alone. */
+test('沙耶の唄 hides its dialogue and hands the line to the reader with either 文字显示 choice',t=>{
+ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'saya-renderer-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const h=new HookNative(tmp,()=>{});clearInterval(h.timer);t.after(()=>{h.disposed=true;});
+ const sent=[];
+ h.profile=Profiles.profileFor({exeSha256:SAYA,exe:'saya.exe'});
+ Object.assign(h,{pid:42,started:'',drawPid:42,process:{},send(m){sent.push(m);},trace(){},drawSync(){},scriptCodepage:932,
+  originalText:{kind:'patch',drawComplete:true,drawLine:text=>text},ownTextFn:()=>h.preferences.textRenderer==='compositor'});
+ const state={gameProcessId:42,gameHwnd:'1',bound:true};
+ const run=(prefs={},extra={})=>{h.configure({textRenderer:'overlay',hookProfile:'read',hookHide:true,bindEnabled:true,hookAutoStart:true,...prefs},{...state,...extra});return h.sourceHideWanted();};
+ assert.equal(run({textRenderer:'compositor'}),1,'drawn in the game picture');
+ assert.equal(run(),1,'reader window');
+ assert.equal(h.enabled,true);
+ assert.equal(h.nitroplusOwnsText,true,'the Nitroplus runs are the line; the font-probe streams are not');
+ const said=require('../core/hook-control.cjs').HookControl.prototype.hiddenWithoutEmbed.call({host:{hooks:h}});
+ assert.match(said,/原文已隐藏/,'no 「这个游戏暂时不能隐藏原文」 while the engine hides it');
+ for(const [prefs,extra,why] of [[{hookHide:false},{},'隐藏游戏原文 off'],[{},{coverEnabled:false},'Alt+H'],[{},{bound:false},'not bound']])
+  assert.equal(run(prefs,extra),0,why);
+ h.calibrating=true;h.preflight=true;
+ assert.equal(run(),0,'a calibration measures the original');
+ h.calibrating=false;h.preflight=false;
+ assert.equal(run(),1);
+ h.streamProbe={id:1,until:Infinity};
+ assert.equal(run(),0,'a stream probe looks at the game text');
+});
+
 test('the hook arms the Nitroplus glyph routine and CI runs its self-test',()=>{
  assert.match(read('native/megulithook/enginecontrol.cpp'),/#include "NitroDraw\.h"[\s\S]*NitroDraw::Arm\(\);/);
  for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+f),/NitroDraw\.h NitroDrawSig\.h|NitroDraw\.h.*NitroDrawSig\.h/,f);
