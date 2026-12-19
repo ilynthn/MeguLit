@@ -76,7 +76,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 遮盖模式：用户在 Alt+T 手动开启，阅读框盖住游戏对话框，框里画现有阅读层；三种框（像游戏原框 / 模糊背景 / 玻璃面板），游戏配置只定默认样式 | #2545 | t3/reader-cover-mode | 12-18 | PR 等 CI，实机待店主测 |
 | 魚魚棟 · Claude | 遮盖模式开启且要找框时后台预热文字检测模型（加载、建会话、按游戏画面尺寸跑一次），第一句不再等模型冷启动 | — | t3/prewarm-cover-text-detect-model | 12-18 | PR 等 CI #2579 |
 | 魚魚棟 · Claude | 遮盖模式：没适配的游戏用文字检测模型（PP-OCRv4 检测，Windows ML，GPU 优先）找对话框和文字行；模型发版时下载校验进安装包，缺失或失败退回 Windows OCR | — | t3/cover-text-detector | 12-18 | #2573 CI 绿，待审，实机待店主测 |
-| 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、客体流按 Unity 清理、按组件加调用方分流、扫描按新代码页触发；默认关（GS4 关表行实测：打字机各步被拼成一串、调试日志流先被选中，未改默认开） | — | t3/switch-vn-engine-hooks | 12-18 | #2537 已转 ready，等 CI |
+| 魚魚棟 · Claude | Switch 上不在表里的 Unity 作品不逐部适配也能读：客体扫描和 PC Unity 共用 setter 表、按组件加调用方分流、打字机按调用取整句、CRIWARE 日志流不当台词（source.logStreamLines）、点击补全并回台词流；Switch 层默认开（source.yuzuUnitySetters，GS4 和薄桜鬼異聞关表行实测通过） | — | t3/switch-vn-engine-hooks | 12-19 | #2537 ready，等 CI |
 | 魚魚棟 · Claude | CI 偶发：Cardinal 关无头 Edge 后删配置目录 EBUSY（主进程已退、别的 Edge 进程仍占文件），先结束这些进程再删 | — | t3/cardinal-cleanup-process-tree | 12-18 | 等 CI #2535 |
 | 魚魚棟 · Claude | 守住根元素 :has() 引起的整页样式重算：守卫测试禁止 :root/html/body 上挂 :has()，卡牌墙插入元素的耗时回归测试（根因已由 #2507 去掉） | — | t3/has-recalc-css | 12-17 | 等 CI #2528 |
 | 魚魚棟 · Claude | 库视图切换在慢机器上照样播入场：动画首帧压住、过了切换那帧才开始计时，入场期间卡牌墙不插窗外封面；修 main 偶发的 library-switch-motion 测试 | — | t3/library-motion-slow-cpu-fix | 12-17 | 等 CI #2526 |
@@ -138,6 +138,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 薄桜鬼異聞 ベレジンスキーの魔女（薄樱鬼异闻 贝雷津斯基的魔女）Switch：字典词红字（TMP <color>）带进阅读层颜色，差分开 source.inlineColors，yuzu 流读颜色 | — | t3/hakuouki-switch-colors | 12-18 | 进行中 |
 | 魚魚棟 · Claude | 库在线搜索按作品分块：每块四行等高、付费站不出现、来源读成名字加标签、去外链、网文封面、旧式 rar 分卷装完清理 | — | t3/library-online-search-rework | 12-18 | PR #2586 等 CI |
 | 魚魚棟 · Claude | 1.4.47 前清积压草稿：Naninovel 三项并入 #2367、Spike 三项并入 #2365、月姫（月姬）四项并入 #2381、点读按下快照 #2374、本地书漏译提示 #2424（只限日→中），旧 PR 已关 | — | t3/naninovel-debate-reader、t3/spike-runtime-decoding、t3/tsukihime-full-adaptation、t3/click-input-conflict、t3/vecalign-labse-alignment | 12-18 | 已变基 ready，等 CI |
+| 魚魚棟 · Claude | 店主 12-19 实测反馈一批：小说卷页透字渐隐/跟手/落页放平，看书中途点进库再返回回到那一页，库里小说章节下拉去掉、全部章节原地展开，翻卡不被裁，详情主按钮放大，游戏启动下拉并进齿轮菜单 | — | t3/reader-ui-feedback-fixes | 12-19 | 等 CI |
+| 魚魚棟 · Claude | 店主 12-19：社区「阅读榜」「关注」重做（关注页同好卡片字挤成一列、按钮压字；轻小说 AniList 一直「整理中」） | — | t3/rank-follow-redo | 12-19 | 等店主定方向 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
@@ -148,3 +150,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | PR 上的 macOS 检查合成一个工作流、一台机器按改动跑需要的项，重推自动取消旧运行；触发路径按测试实际读到的文件收窄（main/发版照常验证） | — | t3/macos-ci-concurrency-paths | 12-15 | 在做 |
 | 魚魚棟 · Claude | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）开了隐藏游戏原文仍显示原文：句子授权不再要求控制器计划不是 read；同一句停留 12 秒不再误判离开对话 | — | t3/danganronpa-hide-original-1 | 12-17 | 等 CI #2532 |
 | 魚魚棟 · Claude | 修 #2593 回归：已记住的游戏在 MeguLit 外启动、没按 Alt+T 时不再自动绑定（待机的窗口桥接跳过了自动绑定扫描） | #2593 后续 | t3/fix-standby-autobind-overlay | 12-18 | PR #2595 等 CI |
+| 魚魚棟 · Claude | 阅读层实测反馈五项：注音有时整句消失、注音描边加载中淡完成后变重、外观背景图预览过饱和、点读框图标不居中、记录里点选拖选失效且指针落到底下的文字层 | — | t3/reader-cover-feedback-fixes-2 | 12-19 | 在做 |

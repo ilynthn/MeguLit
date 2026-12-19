@@ -243,7 +243,7 @@ jobs:
     # A pull request whose change reaches no test file runs no shard.
     if: needs.syntax.outputs.shards != '[]'
     runs-on: windows-latest
-    # Shards of about 12 minutes each (tools/test-shards.cjs --report 8). Four shards took 20-29 minutes and one was
+    # Shards of about 12 minutes each (tools/test-shards.cjs --report 9). Four shards took 20-29 minutes and one was
     # cancelled at the old 30-minute limit; refresh tools/test-timings.json with tools/refresh-test-timings.cjs.
     timeout-minutes: 25
     strategy:

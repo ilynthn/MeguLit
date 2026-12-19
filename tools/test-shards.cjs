@@ -19,7 +19,7 @@ const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const timingsFile = path.join(root, 'tools', 'test-timings.json');
 /* The CI shard count of a full run; tools/refresh-test-timings.cjs and the tests read it from here. */
-const FULL_SHARDS = 8;
+const FULL_SHARDS = 9;
 /* A pull request gets one shard per this much recorded test time. */
 const SHARD_TARGET_MS = 12 * 60000;
 const REPLAY_TEST = 'validation/games-regression.test.cjs';
