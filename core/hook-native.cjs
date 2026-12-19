@@ -11,10 +11,14 @@ const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifie
    digits) wrapped straight around Japanese text are unwrapped for every engine; <R漢字|かな> keeps its base. HTML-like tags
    (<br>, <b>) are never touched: the letter must be followed by non-ASCII text. */
 function unwrapTags(text){let s=String(text),prev;do{prev=s;s=s.replace(/<R([^<>|\x00-\x7f][^<>|]*)\|[^<>]*>/g,'$1').replace(/<[A-Za-z]\d{0,3}(?=[^\x00-\x7f])([^<>]*)>/g,'$1');}while(s!==prev);return s;}
+/* A Unity text setter's stream: a PC game's IL2CPP/Mono hook (…:JIT:UNITY), or a Switch game's setter the emulator hook found in the
+   guest's IL2CPP records (native/megulithook/YuzuEngine.cpp names it "Unity:<class>.<method>"; its code is the emulator's …:JIT:YUZU).
+   Both carry the same TextMeshPro / uGUI rich text, ruby and typewriter steps, so both get the same clean-up. */
+function unityStream(sourceName,code){code=String(code||'');return code.endsWith(':JIT:UNITY')||code.endsWith(':JIT:YUZU')&&/^Unity:[A-Za-z_]\w*\.\w+$/.test(String(sourceName||''));}
 /* #1248 rich-text markup (TextMeshPro <space=…>, <voffset>, <size>, <color>, <sprite>, uGUI tags) leaves every stream before the reader,
    the translator and the dedup keys see it, whatever the engine (core/rich-text.cjs); small-size ruby after kanji goes with it */
-function cleanSource(text,name='',code='',capture=null,collapseTypewriter=true){
- const unity=code.endsWith(':JIT:UNITY');
+/* name: the game's program (BGI), code: the hook's code; unity: a Unity setter's text (unityStream) */
+function cleanSource(text,name='',code='',capture=null,collapseTypewriter=true,unity=code.endsWith(':JIT:UNITY')){
  text=String(text??'');
  if(text.includes('<')){
   if(unity||/<size=/i.test(text))text=require('./unity-source.cjs').rubySize(text);
@@ -167,7 +171,7 @@ class HookNative{
   Object.assign(profile,require('./yuzu-placement.cjs').bridgeSettings(this));
   /* 2026-12-06 the videos this game's seed has a subtitle track for: the bridge reports the script command that plays one (hookCue) */
   {const cues=[...new Set((this.profile?.source?.movieTracks||[]).map(t=>t?.cue).filter(c=>typeof c==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(c)))].slice(0,16);if(cues.length)profile.movieCues=cues;}
-  /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-12-15 (engine embed) the hidden line goes back into the engine's string as the hook read it before its filter (native/megulithook/MeguLitBlankMerge.h) */if(this.profile?.hide?.rawBlank===true)profile.rawBlank=true;/* 2026-12-16 an engine with a glyph cache: every glyph of the dialogue font size is drawn blank (native/fontprobe/FontProbe.cpp FONTBLANK) */{const px=this.profile?.hide?.glyphFontBlank;if(Number.isInteger(px)&&px>=6&&px<=200)profile.glyphFontBlank=px;}/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}/* 2026-12-08 streams whose hide stays on through a skip burst (native/HookBridge.cs SkipKeepsHidden) */{const keep=this.profile?.hide?.skipHidden;if(Array.isArray(keep)&&keep.length)profile.skipHidden=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}
+  /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-12-15 (engine embed) the hidden line goes back into the engine's string as the hook read it before its filter (native/megulithook/MeguLitBlankMerge.h) */if(this.profile?.hide?.rawBlank===true)profile.rawBlank=true;/* 2026-12-16 an engine with a glyph cache: every glyph of the dialogue font size is drawn blank (native/fontprobe/FontProbe.cpp FONTBLANK) */{const px=this.profile?.hide?.glyphFontBlank;if(Number.isInteger(px)&&px>=6&&px<=200)profile.glyphFontBlank=px;}/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const log=this.profile?.source?.logStreamLines;if(Array.isArray(log)&&log.length)profile.logStreamLines=log.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}/* 2026-12-08 streams whose hide stays on through a skip burst (native/HookBridge.cs SkipKeepsHidden) */{const keep=this.profile?.hide?.skipHidden;if(Array.isArray(keep)&&keep.length)profile.skipHidden=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}
   const include=(key,rule,limit)=>{profile[key]=[...new Set([rule,...(profile[key]||[])])].slice(0,limit);};
   if(this.profile?.engine==='yuris'){
    const d=this.profile.draw;
@@ -446,7 +450,7 @@ class HookNative{
    /* E610 the bridge left a stream that never carried dialogue: neither the foreign picker nor the stream ranking takes that hook again this run */if(m.type==='hookStreamLeft'){const code=String(m.code||'');(this.leftCodes||(this.leftCodes=new Set())).add(code);if(this.foreignPicked===m.id)this.foreignPicked=null;this.preferredThread=null;this.trace('stream left '+String(m.id||'')+' '+code.slice(0,120));
     // A late profile can withdraw a selection while its text is still waiting on the script or the Unity setter.
     const selection=streamSelections.get(code);
-    if(m.reason==='autoSelectSkip'&&selection){
+    if((m.reason==='autoSelectSkip'||m.reason==='logStream')&&selection){
      selection.withdrawn=true;streamSelections.delete(code);this.unityBox?.forget(code);
      if(selection.shownSequence===this.state.hookSequence&&this.state.hookSource){
       this.lastSource='';this.lastSourceAt=0;this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1});
@@ -1062,10 +1066,18 @@ class HookNative{
  static hookOverlap(flat,recent,now){const t=String(flat||'');if([...t].length<4||!Array.isArray(recent))return 0;const hay=recent.filter(r=>now-r.at<600000).map(r=>r.key).join(String.fromCharCode(10));if(!hay)return 0;const ch=[...t];let n=0,hit=0;for(let i=0;i+1<ch.length;i++){n++;if(hay.includes(ch[i]+ch[i+1]))hit++;}return n?hit/n:0;}
  /* 星空鉄道とシロの旅（星空列车与白的旅行）: Utage tags (<dash=2> …) in an Utage game's hook text are read by their one owner, core/utage-text.cjs */
  utageMarkup(m){return this.profile?.source?.utageMarkup===true&&typeof m?.text==='string'&&m.text.includes('<')?{...m,text:require('./utage-text.cjs').utageMarkup(m.text)}:m;}
+ /* the dialogue stream is a Switch Unity setter hooked by the emulator's generic scan (unityStream, …:JIT:YUZU) */
+ emulatorUnityDialogue(){const c=String(this.dialogueCode||'');return c.endsWith(':JIT:YUZU')&&unityStream(this.dialogueHook,c);}
  auxText(m){m=this.utageMarkup(m);if(this.sadisticPage&&['TextOutA','NNNhook'].includes(m.sourceName)&&this.sadisticPage.isRedraw(m.text))return;/* #1248 names, choices and side lines carry no rich-text markup either */let text=this.stripHookAnnotations(m.text);if(typeof text==='string'&&text.includes('<'))text=require('./rich-text.cjs').stripRichTextInJapanese(text);/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: TextRender's side copy keeps KiriKiri inline commands (%n;あの瞬間の…), so it never matched the line already said and two narration lines went to choice locate */if(typeof text==='string'&&/[%#]/.test(text))text=require('./language-tracks.cjs').inlineCommands(text);if(!text?.trim())return;if(text!==m.text)m={...m,text};this.auxPage(m);this.noteAuxName(m.text);if(this.pastScreenAux(m.text))return;{const sp=splitSpeaker(m?.text,this.knownSpeakers);if(sp.name&&!sp.text.trim()){/* a name drawn just after a line is that line's (noteAuxName), not the next one's */if(!(this.now()-(this.lastSourceAt||0)<AUX_NAME_LATE_MS))this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);return;}}/* 2026-11-15 (沙耶の唄, user: 「ocr遮挡又出来了」): the dialogue hook sends each line on two thread contexts; the one not selected
     came here as aux text, went to the art path and its translation was drawn over the game's own line. A line from the same hook
     as the dialogue stream is dialogue, never art text. */
-  if(m.sourceName&&this.dialogueHook&&String(m.sourceName)===this.dialogueHook){
+
+  /* 2026-12-18 (Switch Unity on yuzu / Eden, no row of its own): one setter is one hook (Unity:TMP_Text.set_text) for every text
+     component, split per component and caller; the selected context is the dialogue box, a choice button is another context of the
+     same hook (薄桜鬼異聞: 「館の１階を案内してもらう」「館の２階を案内してもらう」). There a same-hook side line goes on to the choice checks,
+     never to the art path. Every other stream keeps the rule. */
+  const sameHook=!!(m.sourceName&&this.dialogueHook&&String(m.sourceName)===this.dialogueHook),choiceOnly=sameHook&&this.emulatorUnityDialogue();
+  if(sameHook&&!choiceOnly){/* nor choice text (user: 「不是选项」) */
    // A second context can draw all the buttons through the same API. Keep
    // dialogue copies out of the ordinary choice detector and the art path.
    if(!this.higurashiSourceActive()&&!this.nativeLog?.active)this.scriptOptionsAfterLine(m.text,true);
@@ -1080,7 +1092,7 @@ class HookNative{
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
      has arrived, then the usual "part of the current line" check drops it */
-  {const t=m.text;const at=setTimeout(()=>this.artCandidate(t),AUX_ART_DELAY_MS);at.unref?.();}try{this.textEffectsFrame(m.text);}catch{}/* 2026-11-19 (千恋＊万花 settings page: 「オオ」「テテ」 went to OCR as options) no choice candidates while the dialogue box is gone for a known reason */if(this.dialogGoneAt&&Date.now()-this.dialogGoneAt>=800){this.trace('choice aux skipped: dialogue box gone');return;}const C=this.choice||(this.choice=this.newChoiceCapture());if(/^SiglusEngine[234]$/.test(m.sourceName||''))C.noteSiglusFrame(m.text);const added=C.add(m.text,this.lastSource,this.speaker?.text);
+  if(!choiceOnly){const t=m.text;const at=setTimeout(()=>this.artCandidate(t),AUX_ART_DELAY_MS);at.unref?.();try{this.textEffectsFrame(m.text);}catch{}}/* 2026-11-19 (千恋＊万花 settings page: 「オオ」「テテ」 went to OCR as options) no choice candidates while the dialogue box is gone for a known reason */if(this.dialogGoneAt&&Date.now()-this.dialogGoneAt>=800){this.trace('choice aux skipped: dialogue box gone');return;}const C=this.choice||(this.choice=this.newChoiceCapture());if(/^SiglusEngine[234]$/.test(m.sourceName||''))C.noteSiglusFrame(m.text);const added=C.add(m.text,this.lastSource,this.speaker?.text);
   this.trace('choice aux '+String(m.sourceName||'').slice(0,40)+' role='+(m.role??'')+' added='+JSON.stringify(added)+' text='+JSON.stringify(String(m.text).slice(0,80)));
   /* #1143 (euphoria HD, every engine): the stream taken as the dialogue drew the options of a choice screen together, other streams drew
      them apart; the "line" is the options: it is taken back from the reader and the pieces go to the choice detector */
@@ -1286,7 +1298,7 @@ class HookNative{
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');
-  if(code.endsWith(':JIT:UNITY')&&!m.unityBoxed&&typeof m.text==='string'){
+  if(unityStream(m.sourceName,code)&&!m.unityBoxed&&typeof m.text==='string'){
    const unity=require('./unity-source.cjs');
    if(code.includes(':Naninovel.UI:RevealableText:SetTextValue:')){
     // The printer also identifies Unity before the library has resolved a game profile.
@@ -1294,7 +1306,7 @@ class HookNative{
     if(profile?.source?.inlineColors)m={...m,inlineColorSource:true};
    }
    const capture=m.inlineColorSource&&/<(?:colou?r\b|#)/i.test(m.text)?m:null;
-   const clean=!this.skipKey||capture?cleanSource(m.text,name,code,capture):m.text;
+   const clean=!this.skipKey||capture?cleanSource(m.text,name,code,capture,true,true):m.text;
    if(capture)m.text=clean;
    else if(m.inlineColorSource||this.profile?.source?.speakerColors&&code.includes(':TMPro:TMP_Text:set_text:')){
     const spans=this.originalText?.colorSpansFor?.(clean);
@@ -1323,7 +1335,7 @@ class HookNative{
      Big5, Korean, Western, UTF-8) becomes the Japanese it was (core/text-sanity.cjs).
      The hook gets this text already as UTF-16 (the game converted it with the system code page), so the hook's own code page
      setting cannot help: each stream is judged by its text and locked once it is clearly one or the other. */
-  if(m.sourceName&&m.origin!=='history')this.dialogueHook=String(m.sourceName);
+  if(m.sourceName&&m.origin!=='history'){this.dialogueHook=String(m.sourceName);this.dialogueCode=String(m.sourceCode||'');}
   if(m.sourceName==='PyUnicode_Format'){m=RenpyAdvSource.source(this,m,name);if(!m)return;}
   const semanticBody=this.scriptSync && require('./script-line-sync.cjs').isBody(this.scriptSync.find(m.text)?.row);
   if(!semanticBody&&typeof m.text==='string'){const stream=name||m.sourceCode||m.sourceName||'';const fixed=(this.codepage||(this.codepage=new (require('./text-sanity.cjs').StreamCodepage)())).fix(stream,m.text);if(fixed.locked)this.trace('stream locked as '+fixed.pair+' '+JSON.stringify(String(stream).slice(0,60)));if(fixed.unreadable){this.trace('source dropped unreadable ('+this.codepage.mode(stream)+') '+JSON.stringify(m.text.slice(0,20)));return;}if(fixed.repaired){this.trace('source repaired '+fixed.pair+' '+JSON.stringify(fixed.text.slice(0,20)));m={...m,text:fixed.text};}}
@@ -2381,7 +2393,7 @@ class HookNative{
    if(this.process)this.send({type:'profile',...this.bridgeProfile()});
   }
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
@@ -2528,4 +2540,4 @@ class HookNative{
  }
 }
 HookNative.GIVE_WAY_MS=2000;
-module.exports={FLOW_PAGE_EXES,HookNative,PAGE_ENGINES,cleanSource,scriptSource,identifierNoise,splitSpeaker,speakerName};
+module.exports={FLOW_PAGE_EXES,HookNative,PAGE_ENGINES,cleanSource,unityStream,scriptSource,identifierNoise,splitSpeaker,speakerName};

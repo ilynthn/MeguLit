@@ -437,21 +437,21 @@ test('模拟器写回挂在 source.emulatorGuestWrite 上，默认关：关着�
  assert.match(glue,/if \(guestPlain\)\s*\{\s*if \(row != emfunctionhooks\.end\(\) && row->second\.filterfun\)\s*row->second\.filterfun\(buffer, hp\);\s*return;\s*\}/);
  assert.match(glue,/void GuestPlainRead\([^)]*\)\s*\{\s*auto row = emfunctionhooks\.find\(hp->emu_addr\);\s*if \(row != emfunctionhooks\.end\(\) && row->second\.hookfunc\)\s*\{\s*row->second\.hookfunc\(context, hp, buffer, split\);\s*return;\s*\}/,'the row\'s own reader, as LunaHook calls it');
 });
-test('yuzu 上不在表里的 Unity 作品：从 IL2CPP 运行时记录里找文本 setter，默认不开', () => {
+test('yuzu 上不在表里的 Unity 作品：从 IL2CPP 运行时记录里找文本 setter，只由 Switch 层的键打开', () => {
  const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
  assert.ok(ci.includes('native/megulithook/selftest/run-guestil2cpp.cmd'),'the discovery replay runs on CI');
  const core=read('native/megulithook/GuestIl2cpp.h');
- assert.match(core,/Names\(m, "set_text", names\);\s*Names\(m, "SetText", names\);/,'setters are found by name, not by a per-game address');
+ assert.match(core,/for \(const auto &r : UnityTextSetters::Rows\)[\s\S]{0,200}Names\(m, r\.name, names\);/,'setters are found by name (the PC Unity hook\'s list), not by a per-game address');
  assert.match(core,/for \(uint64_t before : \{\(uint64_t\)0x10, \(uint64_t\)0x18\}\)/,'both MethodInfo layouts (name at +0x10 up to metadata v27, +0x18 from v29)');
- assert.match(core,/if \(space == "TMPro"\)\s*return klass == "TMP_Text" \|\| klass == "TextMeshProUGUI" \|\| klass == "TextMeshPro";\s*if \(space == "UnityEngine\.UI"\)\s*return klass == "Text";/);
+ assert.match(core,/s\.row = UnityTextSetters::Guest\(s\.space\.c_str\(\), s\.klass\.c_str\(\), s\.name\.c_str\(\)\)/,'a record counts only when its class and name are a row of UnityTextSetters.h');
  const engine=read('native/megulithook/YuzuEngine.cpp');
- assert.match(engine,/wanted = GetEnvironmentVariableW\(L"MEGULIT_GUEST_ENGINE", value, 8\) == 1 && value\[0\] == L'1';/,'off unless the emulator was started with MEGULIT_GUEST_ENGINE=1');
- assert.match(engine,/if \(!title\)\s*return;\s*if \(!GuestEngineWanted\(\)\)\s*\{[\s\S]{0,400}?if \(GuestMethodsWanted\(title\)\.empty\(\)\)\s*return;\s*\}/,'nothing starts by default but for a title whose diff names its method, and never for an unidentified title');
- assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*\{\s*auto setters = MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters are off by default');
+ assert.match(engine,/bool generic = !named && MeguLitYuzu::UnitySettersWanted\(control\) && !TitleHasRows\(title\);/,'the generic setters run only when the control file asks (#yuzuunity: source.yuzuUnitySetters, on in the Switch layer) and the table has no row for the title');
+ assert.match(engine,/if \(!title\)\s*return;[\s\S]{0,700}?if \(!named && !generic\)\s*return;/,'nothing starts but for a title whose diff names its method or that the generic setters may read, and never for an unidentified title');
+ assert.match(engine,/if \(GuestEngineWanted\(\)\)\s*for \(auto &setter : MeguLitGuestIl2cpp::TextSetters\(/,'the generic setters only when started for them');
  assert.match(engine,/if \(arg < 0 \|\| !GuestIsString\(context, YUZU::emu_arg\(context\)\[arg\]\)\)\s*return;/,'an overload whose argument is not a System.String sends nothing');
  assert.match(engine,/if \(!pages\[i\]\.VirtualAttributes\.Valid\)\s*continue;/,'only guest pages already in memory are read');
- assert.match(read('native/megulithook/build-x64.cmd'),/copy \/y "%~dp0GuestIl2cpp\.h" "[^"]*\\emulators\\GuestIl2cpp\.h"/);
- assert.match(read('docs/engine-emulator-embed.md'),/MEGULIT_GUEST_ENGINE=1/);
+ assert.match(read('native/megulithook/build-x64.cmd'),/for %%F in \(GuestIl2cpp\.h UnityTextSetters\.h\) do copy \/y "%~dp0%%F" "[^"]*\\emulators\\%%F"/);
+ assert.match(read('docs/engine-emulator-embed.md'),/source\.yuzuUnitySetters/);
 });
 test('PPSSPP：认得出光盘号的直读钩子可写回，32 位和 64 位构建都带上', () => {
  const engine=read('native/megulithook/PpssppEngine.cpp');
