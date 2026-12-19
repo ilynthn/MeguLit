@@ -94,7 +94,7 @@ const remember=(vndb,id)=>{const all=started();if(id)all[vndb]=id;else delete al
 
 /* 图片从服务取（应用只许本地和 data: 的图），最近用过的留在内存里，换页回来不用再取 */
 const images=new Map();
-function keep(url,src){images.delete(url);images.set(url,src);while(images.size>48)images.delete(images.keys().next().value);}
+function keep(url,src){images.delete(url);images.set(url,src);while(images.size>128)images.delete(images.keys().next().value);}
 
 let live=null;
 /* 这次打开 MeguLit 已经进过首页：从别的页面回来不再播入场（2026-12-19 店主），页面淡入（grimoire.css 的 g-enter）和台面淡入都跳过 */
@@ -139,10 +139,14 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  const alive=()=>live?.root===root&&root.isConnected;
  const motion=()=>!matchMedia('(prefers-reduced-motion:reduce)').matches;
 
- /* 图片：一次最多取六张；看得到（或快看到）的才取 */
- const queue=[];let busy=0;
+ /* 图片：一次最多取六张；看得到（或快看到）的才取。同一张只取一次；首屏主角牌要的图（first）插到队头，已经在排队的也挪到最前（2026-12-19 店主：主角卡换图慢） */
+ const queue=[],waiting=new Map();let busy=0;
  const pump=()=>{while(busy<6&&queue.length){busy++;queue.shift()().finally(()=>{busy--;pump();});}};
- const fetchImage=url=>String(url).startsWith('data:')?Promise.resolve(url):images.has(url)?Promise.resolve(images.get(url)):new Promise(done=>{queue.push(()=>api('home_image',{url}).then(src=>{if(src)keep(url,src);done(src||'');},()=>done('')));pump();});
+ const fetchImage=(url,first)=>{url=String(url);if(url.startsWith('data:'))return Promise.resolve(url);if(images.has(url))return Promise.resolve(images.get(url));
+  const had=waiting.get(url);if(had){const i=first?queue.indexOf(had.job):-1;if(i>0){queue.splice(i,1);queue.unshift(had.job);}return had.p;}
+  let done;const p=new Promise(r=>{done=r;});
+  const job=()=>api('home_image',{url}).then(src=>{if(src)keep(url,src);done(src||'');},()=>done('')).finally(()=>waiting.delete(url));
+  waiting.set(url,{job,p});if(first)queue.unshift(job);else queue.push(job);pump();return p;};
  const show=(img,url)=>{if(!url){img.removeAttribute('src');return;}img.dataset.url=url;fetchImage(url).then(src=>{if(src&&alive()&&img.dataset.url===url){img.src=src;img.classList.add('in');}});};
  const watcher=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){watcher.unobserve(e.target);show(e.target,e.target.dataset.lazy);}},{root:main,rootMargin:'600px 0px'});
  const lazy=box=>box.querySelectorAll('img[data-lazy]').forEach(img=>watcher.observe(img));

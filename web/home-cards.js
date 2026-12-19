@@ -95,18 +95,33 @@ export function mountHomeCards(stage,o){
 
  /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换）；再翻回已经填过的这张时，背景和大图回到它上次选的那张截图。
     小说和漫画没有截图，首屏背景用这部的大图（Bangumi 的大封面，问到以前用列表里的封面），和游戏同一层、同样的半透明渐隐和交替淡入（2026-12-18 店主：三个分区一样） */
+ /* 预备好的图（2026-12-19 店主：主角卡换预览图很慢）：取回并解码完才算好，解码在换牌之前做，换的时候直接用，不等网络。
+    翻到一张就把前一张、后一张的截图顺序、第一张大图和小图备好，翻开的这张四张大图都备好；Image 留着，解码结果不被丢掉 */
+ const decoded=new Map(),decoding=new Map(),order=new Map(),ordering=new Map();
+ const ready=(url,first)=>{if(!url)return Promise.resolve('');if(decoded.has(url))return Promise.resolve(decoded.get(url).src);if(decoding.has(url)){if(first)fetchImage(url,true);return decoding.get(url);}
+  const p=fetchImage(url,first).then(src=>{if(!src){decoding.delete(url);return '';}const img=new Image();img.src=src;
+   return img.decode().catch(()=>{}).then(()=>{decoded.set(url,{src,img});decoding.delete(url);return src;});});
+  decoding.set(url,p);return p;};
+ const now=url=>decoded.get(url)?.src||'';
+ const shotsOf=(w,first)=>{if(first)w.shots.slice(0,6).forEach(x=>fetchImage(x.thumb,true));
+  if(!ordering.has(w.vndb))ordering.set(w.vndb,cleanFirst(w,u=>fetchImage(u,first)).then(list=>{order.set(w.vndb,list);return list;}));return ordering.get(w.vndb);};
+ function prepare(w,all){if(!w||!alive())return;if(book){ready(w.big||w.cover);return;}
+  shotsOf(w).then(list=>{if(!alive())return;list.slice(0,4).forEach((x,k)=>{ready(x.thumb);if(all||k===0)ready(x.url);});});}
+ function around(){const n=cards.length;prepare(byId.get(cards[current]?.dataset.hc),true);if(n<2)return;
+  [current+1,current-1].forEach(k=>prepare(byId.get(cards[(k+n)%n].dataset.hc)));}
  function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===key(w)){if(box._shots)pick(box,box._k||0);else if(box._art)backdrop(box._art);return;}
   box.dataset.for=key(w);watch(box,false);box.innerHTML=info(w);watch(box,true);
-  if(book){const img=box.querySelector('.hc-shot');fetchImage(w.big||w.cover).then(src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}});o.fill?.(w,box);
+  if(book){const img=box.querySelector('.hc-shot'),u=w.big||w.cover,put=src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}};if(now(u))put(now(u));else ready(u,true).then(put);o.fill?.(w,box);
    (o.art?o.art(w):Promise.resolve(w.big||w.cover)).then(url=>{if(!url||!alive()||box.dataset.for!==key(w))return;box._art=url;if(card===cards[current])backdrop(url);});return;}
   o.paintStates();
-  cleanFirst(w,fetchImage).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
-   box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);});
+  const show=shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
+   box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(!s)return;if(now(s.thumb))img.src=now(s.thumb);else ready(s.thumb,true).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);};
+  if(order.has(w.vndb))show(order.get(w.vndb));else shotsOf(w,true).then(show);
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hc-syn');if(p&&box.dataset.for===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});}
  const faces=(card,open)=>{card.setAttribute('aria-pressed',String(open));card.querySelector('.dtv-back').setAttribute('aria-hidden',String(!open));card.querySelector('.dtv-front').setAttribute('aria-hidden',String(open));};
  /* 点小图换大图；背景跟着换（只跟翻开的那张：别的牌的截图晚到时不动背景） */
  function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;box._k=k;
-  const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
+  const img=box.querySelector('.hc-shot'),put=src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}};img.dataset.url=s.url;if(now(s.url))put(now(s.url));else ready(s.url,true).then(put);
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
  /* 主角牌两边的翻页箭头和下面一排小圆点（2026-12-18 店主：照 Steam 商店的精选推荐）：前后翻一部、点哪个点翻哪部，翻牌还是 choose 那一套 */
@@ -120,7 +135,7 @@ export function mountHomeCards(stage,o){
  /* 背景大图两层交替淡入 */
  let bgUrl='',bgTurn=0;
  function backdrop(url){const box=stage.querySelector('.hc-bg');if(url===bgUrl)return;bgUrl=url;
-  fetchImage(url).then(src=>{if(!src||!alive()||bgUrl!==url)return;const imgs=box.querySelectorAll('img'),next=imgs[bgTurn=1-bgTurn];
+  ready(url,true).then(src=>{if(!src||!alive()||bgUrl!==url)return;const imgs=box.querySelectorAll('img'),next=imgs[bgTurn=1-bgTurn];
    next.src=src;next.decode().catch(()=>{}).then(()=>{if(bgUrl!==url)return;imgs.forEach(i=>i.classList.toggle('on',i===next));});});}
 
  /* 位置（台面像素，牌中心）：横牌在上面占满内容栏；其余的牌在它下面排成一手，铺满这条栏：两头的牌外沿（算上转的角度）贴栏的左右边，中间的等距排开、相邻的压一点（2026-12-18 店主：挤在中间、两边空着）。
@@ -169,7 +184,7 @@ export function mountHomeCards(stage,o){
  let current=-1,busy=false,want=-1,resized=false;
  async function choose(i){if(!alive()||leaving)return;if(busy){want=i;return;}if(i===current)return;busy=true;const prev=current;current=i;
   table.querySelectorAll('.hc-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===i)));
-  const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);
+  const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);around();
   if(calm())await swapCalm(prev,i,ps);
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});
    if(prev>=0){jobs.push(close(cards[prev],ps[prev]));await wait(SHUT_MS+140);}
@@ -177,12 +192,12 @@ export function mountHomeCards(stage,o){
   busy=false;if(resized&&alive()){resized=false;measure();place(poses(current),0);}if(want>=0){const k=want;want=-1;choose(k);}}
  table.addEventListener('click',e=>{if(e.target.closest('button'))return;const c=e.target.closest('.hc-card');if(c)choose(cards.indexOf(c));});
  table.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('hc-card')){e.preventDefault();choose(cards.indexOf(e.target));}});
- /* 牌随鼠标倾斜的角度是别处的 0.35（2026-12-18 店主：主角卡倾角减弱 65%） */
- cards.forEach(c=>cleanups.push(cardify(c,{tilt:.35})));
+ /* 牌随鼠标倾斜的角度是别处的 0.35 再乘 0.3、按下去沉的幅度是别处的 0.3（2026-12-18 店主：主角卡倾角减弱 65%；12-19 店主：悬停歪太大、点下去沉太多，都减到现在的 30%） */
+ cards.forEach(c=>cleanups.push(cardify(c,{tilt:.35*.3,press:.3})));
 
  /* 入场：不发牌，第一张直接翻开、抽屉拉开，其余的在横牌下面排好（和 swapCalm 换好之后一样）；第一次进首页整张台面淡入一次 */
  current=0;table.querySelectorAll('.hc-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===0)));
- cards[0].classList.add('is-info');faces(cards[0],true);fillInfo(cards[0],byId.get(cards[0].dataset.hc));flipOf(cards[0]).style.transform='rotateY(180deg)';place(poses(0),0);
+ cards[0].classList.add('is-info');faces(cards[0],true);fillInfo(cards[0],byId.get(cards[0].dataset.hc));around();flipOf(cards[0]).style.transform='rotateY(180deg)';place(poses(0),0);
  /* 简介行数平时由 ResizeObserver 算；牌一出来就是翻开的，第一次观察可能赶在排版之前，下一帧补算一次 */
  requestAnimationFrame(()=>{if(alive()&&text(cards[0]))fitText(text(cards[0]));});
  if(o.enter!==false)table.animate(calm()?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:ENTER_MS,easing:'cubic-bezier(.2,.7,.2,1)',id:'hc-enter'});
