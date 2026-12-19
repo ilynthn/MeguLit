@@ -118,8 +118,6 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd .hc-backart{background:linear-gradient(135deg,rgb(255 236 210 / .1),rgb(255 236 210 / 0) 40%,rgb(255 236 210 / 0) 70%,rgb(255 236 210 / .05)),radial-gradient(90% 70% at 50% 42%,#4a1820 0%,#2a0d13 60%,#160709 100%);
  box-shadow:inset 0 0 0 10px rgb(18 6 9 / .3),inset 0 0 8px 10px rgb(201 153 90 / .14),inset 0 0 40px rgb(0 0 0 / .4)}
 .hd .hc-backart img{width:46%;opacity:.86;filter:drop-shadow(0 2px 10px rgb(0 0 0 / .5))}
-.hc-deck{position:absolute;right:48px;bottom:24px;width:144px;aspect-ratio:3/4;pointer-events:none}
-.hc-deck .hc-backart:nth-child(1){translate:6px 8px;rotate:-3deg}.hc-deck .hc-backart:nth-child(2){translate:4px 5px;rotate:2deg}.hc-deck .hc-backart:nth-child(3){translate:2px 2px;rotate:-1deg}
 /* 横牌的内容按最终大小排好、靠左放：翻开时牌先只有左边的截图那么宽，右边的信息栏像抽屉一样拉出来，途中只是露出来的部分变多，字不会跟着重排。
    牌框画在牌面上（内缩 8px 一圈很淡的金线），跟着牌一起变宽；信息栏装在框里（.hc-clip 和框一样内缩 8px、裁掉框外的部分），
    抽屉拉到一半时字不会露到框外。大图和小图条之间、文字各层之间按 4 / 16 的节奏留白 */
@@ -186,14 +184,14 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd .hc-bg img.on{opacity:1}
 .hc-stage>.hc-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(12 8 10 / .45),rgb(12 8 10 / .62))}
 
-/* 牌：和首屏的牌同一种（home-tv.css 的 .tv-holo 倾斜、反光），圆角、阴影和描边照首屏的 .dtv-side */
-.hd .tv-card{cursor:pointer;touch-action:auto}
-.hd .tv-holo .tv-face{border-radius:12px;box-shadow:0 24px 48px -20px rgb(0 0 0 / .8),0 0 0 1px var(--hd-line)}
-.hd .tv-holo.touch .tv-face{box-shadow:0 24px 48px -20px rgb(0 0 0 / .8),0 0 0 1px color-mix(in srgb,var(--hd-gold) 50%,transparent)}
+/* 下半部分的普通封面卡（2026-12-19 店主：不要镭射卡效果）：圆角、阴影和描边照首屏的 .dtv-side；悬停只抬起 4px、描边泛金，不倾斜、不反光 */
+.hd .tv-card,.hd .hd-plain{cursor:pointer;touch-action:auto}
+.hd .hd-plain .tv-face,.hd .hd-plain.tv-face{border-radius:12px;overflow:hidden;box-shadow:0 24px 48px -20px rgb(0 0 0 / .8),0 0 0 1px var(--hd-line);transition:box-shadow .24s var(--hd-ease)}
+.hd .hd-plain:not([aria-current="true"]):hover .tv-face{box-shadow:0 24px 48px -20px rgb(0 0 0 / .8),0 0 0 1px color-mix(in srgb,var(--hd-gold) 50%,transparent)}
 .hd-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:24px 16px}
 .hd-pc{min-width:0}
 .hd-pc-card{display:block;width:100%;aspect-ratio:3/4;padding:0;border:0;background:none;transition:translate .24s var(--hd-ease)}
-.hd-pc-card:hover{translate:0 -8px}
+.hd-pc-card:hover{translate:0 -4px}
 .hd-pc-card .tv-face{display:block;background:var(--hd-plate-hi)}
 .hd-pc-card img{width:100%;height:100%;object-fit:cover}
 .hd-pc-card[aria-current="true"] .tv-face{box-shadow:0 0 0 2px var(--hd-gold),0 24px 48px -20px rgb(0 0 0 / .8)}
@@ -236,7 +234,7 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 横版牌：接近不透明的板（在牌面上），悬停和首屏的牌一样抬起、倾斜、反光 */
 .hd-caps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .hd-cap{min-width:0;cursor:default;transition:translate .24s var(--hd-ease)}
-.hd-cap:hover{translate:0 -8px}
+.hd-cap:hover{translate:0 -4px}
 .hd-cap>.tv-face{display:block;height:auto;background:color-mix(in srgb,var(--hd-plate-2) 92%,transparent)}
 .hd-cap-body{display:grid;padding:12px 16px 16px;min-width:0}
 .hd-cap-foot{display:flex;align-items:center;gap:12px;margin-top:12px;min-height:32px}
@@ -321,3 +319,6 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
  .hd-spot-text{width:52%}
  .hd-search{width:240px}.hd-search:focus-within,.hd.is-searching .hd-search{width:320px}}
 @media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hc-card{transition:none}.hc-card.is-fan:hover{translate:none}.hd :is(.hd-pc-card,.hd-cap,.hd-search,img),.hd .hd-sw::after{transition:none}.hd :is(.hd-pc-card,.hd-cap):hover{translate:none}}
+/* 首页入场（2026-12-19 店主：入场太慢，回首页别重播）：第一次进首页整页淡入 200ms（grimoire.css 的 g-enter 缩短），这次打开以后再回来（home-discover.js 给 .hd 加 is-again）不播 */
+.main.g-enter>.hd{animation-duration:200ms!important}
+.main.g-enter>.hd.is-again{animation:none!important}

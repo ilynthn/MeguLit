@@ -73,10 +73,33 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const {send,evaluate}=edge;
  await send('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+ /* 记下首页里用 Web Animations 起的每个动画（入场测速用） */
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__homeAnims=[];{const A=Element.prototype.animate;Element.prototype.animate=function(k,o){if(this.closest?.('.hd'))window.__homeAnims.push({t:performance.now(),cls:this.classList[0],n:Array.isArray(k)?k.length:0,
+  ms:typeof o==='number'?o:(o?.duration||0)+(o?.delay||0),props:[...new Set((Array.isArray(k)?k:[]).flatMap(f=>Object.keys(f).filter(p=>!['offset','easing','composite'].includes(p))))]});return A.call(this,k,o);};}
+  window.__pageAnims=[];addEventListener('animationstart',e=>{const n=e.target;if(!n.matches?.('.app-backdrop,.titlebar,#main>*'))return;const c=getComputedStyle(n);window.__pageAnims.push({name:e.animationName,cls:String(n.className).split(' ')[0],ms:parseFloat(c.animationDuration)*1000,delay:parseFloat(c.animationDelay)*1000});},true);`});
  await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
  await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过也画出来');
  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();})`);await sleep(400);
+ /* 入场（2026-12-19 店主：入场动画太慢也难看，首屏要立即可读，回首页不重播）：第一次进首页，台面只淡入一次、不超过 200ms，没有逐张发牌，第一张一出来就是翻开的；
+    去库再回来，整页和台面都不再播入场 */
+ {const first=await evaluate(`window.__homeAnims`);t.diagnostic('第一次进首页的动画 '+JSON.stringify(first));
+  assert.ok(first.length&&first.every(a=>a.ms<=200&&a.n<=2&&a.props.every(p=>p==='opacity'||p==='transform')),'第一次进首页：每个动画不超过 200ms、只动 opacity 和 transform、没有逐张发牌的路线：'+JSON.stringify(first));
+  assert.ok(!first.some(a=>a.cls==='hc-card'),'牌不一张张发出来');
+  const page=await evaluate(`window.__pageAnims`);t.diagnostic('启动时整页的动画 '+JSON.stringify(page));
+  assert.ok(page.some(a=>a.cls==='hd')&&page.every(a=>a.ms<=240&&a.delay===0),'启动进首页：背景、顶栏、整页一起淡入，各不超过 240ms，没有延迟：'+JSON.stringify(page));
+  await evaluate(`(async()=>{await window.__megulitTest.navigate('library');return 1;})()`);await sleep(600);
+  await evaluate(`(async()=>{window.__homeAnims=[];window.__pageAnims=[];await window.__megulitTest.navigate('home');return 1;})()`);
+  await until(`!!document.querySelector('.hd .hc-card.is-info .hc-title')`,'回到首页');
+  const back=await evaluate(`(()=>{const hd=document.querySelector('.hd');return {again:hd.classList.contains('is-again'),page:[...hd.getAnimations().map(a=>a.animationName||a.id),...window.__pageAnims.filter(a=>a.cls==='hd').map(a=>a.name)],anims:window.__homeAnims.filter(a=>a.cls!=='hd-part'),
+   open:!!document.querySelector('.hc-card.is-info[aria-pressed="true"]')};})()`);
+  t.diagnostic('回首页 '+JSON.stringify(back));
+  assert.deepEqual(back,{again:true,page:[],anims:[],open:true},'从库回首页：整页和台面都不再播入场，第一张已经翻开');
+  await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')`,'回首页后简介和截图都在');
+  /* 无头 Edge 没有动画时不主动出帧，简介行数（ResizeObserver）要等下一帧才算：等两帧再往下量 */
+  await evaluate(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))`);}
+ /* 下半部分的卡片是普通封面卡（2026-12-19 店主：不要镭射卡的全息、虹彩、高光扫过），首屏的牌照旧 */
+ assert.deepEqual(await evaluate(`(()=>{const L=document.querySelector('.hd-lower');return {holo:L.querySelectorAll('.tv-holo,.tv-foil,.tv-glare').length,plain:L.querySelectorAll('.hd-plain').length>0,top:document.querySelectorAll('.hc-card.tv-holo').length>0};})()`),{holo:0,plain:true,top:true},'下半部分没有镭射卡效果');
  const shot=async name=>{if(!SHOTS)return;fs.mkdirSync(SHOTS,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};
  await shot('home');
  const page=await evaluate(`(()=>{const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'',all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim());
@@ -122,7 +145,8 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
  assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
- assert.deepEqual(page.heads,['精选推荐','新作与热门','因为你玩过 '+lastTitle,'按类型浏览'],'游戏分区里没有轻小说和漫画两栏，也没有今天的一句（2026-12-18 店主：整块删掉）');
+ /* 2026-12-19 店主：「新作与热门」和「按类型浏览」对调 */
+ assert.deepEqual(page.heads,['精选推荐','按类型浏览','因为你玩过 '+lastTitle,'新作与热门'],'游戏分区里没有轻小说和漫画两栏，也没有今天的一句（2026-12-18 店主：整块删掉）；按类型浏览在新作与热门前面');
  assert.deepEqual(['charts_view','home_subject'].filter(a=>asked.has(a)),[],'没进小说、漫画分区就不去取它们的数据');
  assert.deepEqual(page.fonts,{title:[false,true],head:false,spot:false,item:false},'标题、区块标题、横幅都是无衬线（日文作品名用日文字形优先）');
  assert.deepEqual(page.gone,[],'没有最近七天的阅读那一行，也没有已适配的游戏那一排');
@@ -144,7 +168,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    weights:['.hc-card.is-info .hc-title','.hd-lists .hd-h','.hd-item b','.hd-cap-body b','.hd-genres .hd-pc b','.hd-spot-title'].map(s=>cs(s).fontWeight),
    subs:[...new Set(['.hc-card.is-info .hc-sub','.hd-item small','.hd-cap-body>:nth-child(2)','.hd-genres .hd-pc small'].map(s=>cs(s).fontSize+' '+cs(s).color))].length,
    lines:Number(q('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines')),
-   gap:Math.round(box('.hd-lists .hd-head').top-Math.max(...[...document.querySelectorAll('.hc-card')].map(n=>n.getBoundingClientRect().bottom)))};})()`);
+   gap:Math.round(box('.hd-part:not([hidden])>.hd-sec:not([hidden]) .hd-head').top-Math.max(...[...document.querySelectorAll('.hc-card')].map(n=>n.getBoundingClientRect().bottom)))};})()`);
  assert.equal(rhythm.parts,rhythm.tabs,'上面的分区切换和区块里的榜单切换是同一个样子');
  assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
  assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
@@ -189,7 +213,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   t.diagnostic('倾斜 '+JSON.stringify(tilt));
   assert.ok(Math.max(...tilt)>=2&&Math.max(...tilt)<=3.6,'主角牌倾斜减弱到原来的 0.35：'+JSON.stringify(tilt));}
  /* 牌背柔和（2026-12-18 店主：卡背锐化过度、描边发硬，要像真实的卡面）：没有细颗粒噪点，内圈的边是模糊过的光边，没有不透明的硬线 */
- const backart=await evaluate(`(()=>{const c=getComputedStyle(document.querySelector('.hc-deck .hc-backart'));
+ const backart=await evaluate(`(()=>{const c=getComputedStyle(document.querySelector('.hc-card .hc-backart'));
   const shadows=c.boxShadow.split(/,(?![^(]*\\))/).map(x=>x.trim()).filter(x=>/inset/.test(x)).map(x=>{const n=(x.replace(/(rgba?|color)\\([^)]*\\)/,'').match(/-?[\\d.]+px/g)||[]).map(parseFloat),m=x.match(/rgba?\\(([^)]+)\\)/),c=m?m[1].split(/[\\s,/]+/).filter(Boolean).map(Number):[];return {blur:n[2]||0,spread:n[3]||0,alpha:c.length>3?c[3]:1};});
   return {noise:/feTurbulence/.test(c.backgroundImage),hard:shadows.filter(s=>s.blur===0&&s.spread>0&&s.alpha>.35).length};})()`);
  assert.deepEqual(backart,{noise:false,hard:0},'牌背没有细颗粒噪点，也没有不透明的硬线');
@@ -292,15 +316,11 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await evaluate(`(()=>{const i=document.querySelector('[data-hd-search]');i.value='';i.dispatchEvent(new Event('input'));})()`);
  await until(`!document.querySelector('.hd-body').hidden`,'清掉搜索回到首页');
 
- /* 分区：点「小说」，游戏的牌收回牌堆（每张都飞回去），再发小说的牌；主角牌左边是封面，抽屉里作者、简介、标签、在线读和加入库；下面换成小说的区块 */
- /* 记下收牌、发牌的路线和翻面，还有换分区这一阵里每一帧下面区块和页脚的位置 */
- await evaluate(`(()=>{window.__gather=new Set();window.__paths={deal:[],gather:[]};const A=Element.prototype.animate;
-  const xy=k=>k.map(f=>{const m=/translate3d\\(([-\\d.]+)px, *([-\\d.]+)px/.exec(f.transform||'');return m?[+m[1],+m[2]]:null;});
-  Element.prototype.animate=function(k,o){if(o&&Array.isArray(k)&&k.length>10){
-    if(this.classList.contains('hc-card')&&o.fill==='forwards'){window.__gather.add(this.dataset.hc);window.__paths.gather.push(xy(k));}
-    if(this.classList.contains('hc-card')&&o.fill==='backwards')window.__paths.deal.push(xy(k));
-    if(this.classList.contains('dtv-flip')&&o.fill==='backwards'&&!window.__paths.flip)window.__paths.flip=k.map(f=>parseFloat(String(f.transform).split('rotateY(')[1]));}
-   return A.call(this,k,o);};
+ /* 分区：点「小说」，游戏的台面淡出，再摆上小说的牌；主角牌左边是封面，抽屉里作者、简介、标签、在线读和加入库；下面换成小说的区块 */
+ /* 记下换分区这一阵里牌和台面上起的动画（2026-12-19 店主：不要逐张发牌、收牌），还有每一帧下面区块和页脚的位置 */
+ await evaluate(`(()=>{window.__anims=[];const A=Element.prototype.animate;
+  Element.prototype.animate=function(k,o){if(this.closest?.('.hc-stage'))window.__anims.push({cls:this.classList[0],n:Array.isArray(k)?k.length:0,ms:typeof o==='number'?o:(o?.duration||0)+(o?.delay||0),
+    props:[...new Set((Array.isArray(k)?k:[]).flatMap(f=>Object.keys(f).filter(p=>!['offset','easing','composite'].includes(p))))]});return A.call(this,k,o);};
   window.__glide=[];const top=s=>{const n=document.querySelector(s);return n?n.getBoundingClientRect().top:NaN;};
   const tick=t=>{if(!window.__glide)return;window.__glide.push([t,top('.hd-part:not([hidden])'),top('.hd-foot')]);requestAnimationFrame(tick);};requestAnimationFrame(tick);})()`);
  /* 发牌前只等 50 毫秒（真机是两秒半），晚到的场景不用真等 */
@@ -308,16 +328,11 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
  /* 晚到的作者和简介接回已经发出的牌上（Codex #2531 P2） */
  await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='小説 1'&&!!document.querySelector('.hc-card.is-info .hc-more')`,'小说先发牌');
- const gathered=await evaluate(`[...window.__gather].sort()`);
- /* 发牌像实体卡牌（2026-12-18 店主：动画生硬）：从牌堆滑出去、越来越慢地停下，不冲过头也不绕大弧线；离开牌堆后才翻，落位前已经翻好 */
- const flight=await evaluate(`(()=>{const P=window.__paths,deal=P.deal[0],A=deal[0],B=deal.at(-1),L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=deal.length-1,at=q=>deal[Math.round(q*n)];
-  const along=p=>((p[0]-A[0])*(B[0]-A[0])+(p[1]-A[1])*(B[1]-A[1]))/L/L,off=p=>Math.abs((p[0]-A[0])*(B[1]-A[1])-(p[1]-A[1])*(B[0]-A[0]))/L,flip=P.flip||[],fn=flip.length-1;
-  return {over:Math.round(Math.max(...deal.map(along))*1000)/1000,arc:Math.round(Math.max(...deal.map(off))/L*100)/100,half:Math.round(along(at(.5))*100)/100,tail:Math.round((1-along(at(.8)))*1000)/1000,
-   flipStart:flip[Math.round(fn*.05)],flipDone:flip[Math.round(fn*.7)]};})()`);
- t.diagnostic('发牌路线 '+JSON.stringify(flight));
- assert.ok(flight.over<=1.001&&flight.arc<=.08,'发牌沿直线略带一点拱，不冲过头：'+JSON.stringify(flight));
- assert.ok(flight.half>=.8&&flight.tail<=.03,'起步快、越来越慢地停下：'+JSON.stringify(flight));
- assert.ok(flight.flipStart>=170&&Math.abs(flight.flipDone)<=1,'离开牌堆后才翻，落位前已经翻成正面：'+JSON.stringify(flight));
+ /* 换分区：整张台面淡出、新的台面淡入，各不超过 200ms，只动 opacity 和 transform；牌自己不飞（没有逐张的发牌、收牌路线） */
+ const swap=await evaluate(`window.__anims`);t.diagnostic('换分区的动画 '+JSON.stringify(swap));
+ assert.deepEqual(swap.filter(a=>a.cls==='hc-table').map(a=>a.ms),[140,200],'旧台面淡出 140ms，新台面淡入 200ms：'+JSON.stringify(swap));
+ assert.ok(swap.every(a=>a.props.every(p=>p==='opacity'||p==='transform')),'只动 opacity 和 transform：'+JSON.stringify(swap));
+ assert.ok(!swap.some(a=>a.cls==='hc-card'||a.n>10),'牌不一张张飞：'+JSON.stringify(swap));
  /* 换分区时首屏的牌和下面的区块不跳（2026-12-18 店主：高度变化太生硬）：旧牌收走、新牌发上来之间，下面的区块和页脚是平滑挪过去的，不会一帧之内挪一大截 */
  await sleep(900);
  const glide=await evaluate(`(()=>{const s=window.__glide;window.__glide=null;let worst=0;for(let i=1;i<s.length;i++){const dt=Math.max(4,s[i][0]-s[i-1][0]);for(const k of [1,2]){const d=Math.abs(s[i][k]-s[i-1][k]);if(Number.isFinite(d))worst=Math.max(worst,d/dt);}}return {frames:s.length,speed:Math.round(worst*10)/10};})()`);
@@ -349,13 +364,12 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await shot('novel');
  const novel=await evaluate(`(()=>{const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'',all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim());
   const c=q('.hc-card.is-info'),m=c.querySelector('.hc-shots');
-  return {gathered:[...window.__gather].sort(),parts:[...document.querySelectorAll('.hd-parts .hd-sw')].map(b=>b.getAttribute('aria-selected')),placeholder:q('[data-hd-search]').placeholder,saved:localStorage.getItem('megulit.homePart'),
+  return {parts:[...document.querySelectorAll('.hd-parts .hd-sw')].map(b=>b.getAttribute('aria-selected')),placeholder:q('[data-hd-search]').placeholder,saved:localStorage.getItem('megulit.homePart'),
    cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),
    tags:all('.hc-card.is-info .hc-kind'),buttons:[txt('.hc-card.is-info .dh-primary'),txt('.hc-card.is-info .hc-more')],cover:Math.round(m.offsetWidth/m.offsetHeight*100)/100,thumbs:c.querySelectorAll('.hc-thumb').length,
    full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww')),heads:all('.hd h2'),tabs:all('.hd-part:not([hidden]) [data-btab]'),
    items:all('.hd-part:not([hidden]) .hd-item b').slice(0,3),genres:all('.hd-part:not([hidden]) [data-bgenre]'),spot:txt('.hd-part:not([hidden]) .hd-spot-title'),spotSyn:txt('.hd-part:not([hidden]) .hd-spot-syn'),
    row:all('.hd-part:not([hidden]) .hd-genres .hd-row .hd-pc b'),game:document.querySelector('[data-part="game"].hd-part').hidden};})()`);
- assert.deepEqual(gathered,['v1','v2','v3'],'游戏的三张牌都收回牌堆');
  assert.deepEqual(novel.parts,['false','true','false']);
  assert.equal(novel.placeholder,'搜小说');
  assert.equal(novel.saved,'novel','记住停在哪个分区');
@@ -367,7 +381,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.equal(novel.full,true,'抽屉拉开后和游戏的横牌一样宽');
  const novelArt=await art();t.diagnostic('小说首屏背景：'+JSON.stringify(novelArt));
  assert.deepEqual(novelArt,ART_OK,'小说的首屏背景图铺满、四边渐隐、没有模糊滤镜、裁切不拉伸');
- assert.deepEqual(novel.heads,['精选推荐','新作与热门','按类型浏览'],'下面换成小说的区块');
+ assert.deepEqual(novel.heads,['精选推荐','按类型浏览','新作与热门'],'下面换成小说的区块，按类型浏览在前');
  assert.equal(novel.game,true,'游戏的区块收起来');
  /* 小说的主角牌用同一个按钮位置 */
  const npin=await evaluate(PIN('.hc-card.is-info'));
