@@ -49,7 +49,7 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
   const sites = JSON.stringify(load().map(s => ({ ...s,connect:false })));
   const out = JSON.parse(await browser.evaluate(`(async () => {
     const { openRemoteGames,mountRemoteSettings } = await import('/remote-games.js');
-    for (const href of ['/remote-connections.css','/remote-games.css']) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = href; await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); }); }
+    for (const href of ['/titlebar-rows.css','/remote-connections.css','/remote-games.css']) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = href; await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); }); }
     const until = async (fn, what) => { for (let i=0;i<300;i++) { if (fn()) return; await new Promise(r=>setTimeout(r,10)); } throw Error('UI wait timed out: '+what); };
     const seen = el => !!el && el.getClientRects().length > 0;
     const out = {};
@@ -71,7 +71,8 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
       };
       const d = await openRemoteGames({ api,locale,invoke:async () => [] }), r = {};
       await until(() => d.dataset.mode === 'empty' && d.querySelector('.rg-sites'),'site block');
-      r.buttons = [...d.querySelectorAll('[data-pane=empty] .rg-site')].map(b => b.textContent);
+      r.buttons = [...d.querySelectorAll('[data-pane=empty] .rg-site')].map(b => [b.querySelector('.rg-site-name')?.textContent, b.querySelector('.rg-site-host')?.textContent]);
+      r.fonts = [...new Set([...d.querySelectorAll('[data-pane=empty] .rg-site-name, [data-pane=empty] .rg-site-line')].map(n => getComputedStyle(n).fontFamily))];
       r.mirrors = [...d.querySelectorAll('[data-pane=empty] [data-site=touchgal][data-host]')].map(b => b.dataset.host);
       r.note = d.querySelector('.rg-sites-head small').textContent;
       d.querySelector('[data-pane=empty] .rg-site[data-site=shinnku]').click();
@@ -115,7 +116,10 @@ test('storage browser: site buttons, the consent dialog in three languages, mirr
     ja:{ title:'ダウンロードサイトを使う前に', accept:'理解しました。使い始める', unrelated:/MeguLit とは一切関係がありません/, nothing:/提供・ホスト・審査していません/, own:/ご自身の責任/, opened:'MeguLit のウィンドウで開きました。そこでダウンロードしたファイルはダウンロード一覧に入ります：shinnku.com', hint:/shinnku\.com[\s\S]*よく使うダウンロードサイト/ } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
-    assert.equal(r.buttons.length,16,locale); assert.equal(r.buttons[0],'shinnku.com'); assert.equal(r.buttons.at(-1),'otoame.top');
+    /* 12-19 店主：先写站名再写网址；这一栏用导航的无衬线字体 */
+    assert.equal(r.buttons.length,16,locale); assert.deepEqual(r.buttons[0],['真红小站','shinnku.com']); assert.deepEqual(r.buttons.at(-1),['OtoAme','otoame.top']);
+    assert.deepEqual(r.buttons.find(b => b[1] === 'kungal.org'),['鲲 Galgame','kungal.org']);
+    assert.ok(r.fonts.every(f => /Segoe UI|Microsoft YaHei UI|Yu Gothic UI/.test(f) && !/Mincho|Noto Serif|SimSun|宋体/i.test(f)),'无衬线：'+JSON.stringify(r.fonts));
     assert.deepEqual(r.mirrors,['touchgal.ink','touchgal.net','pan.touchgal.net'],'mirrors sit under their site');
     assert.equal(r.consent[0],w.title); assert.equal(r.consent[2],w.accept);
     for (const re of [w.unrelated,w.nothing,w.own]) assert.match(r.consent[1].join(' '),re,locale);

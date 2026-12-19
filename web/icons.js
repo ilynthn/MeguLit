@@ -18,6 +18,7 @@ const paths={
  restore:'M3 11a9 9 0 1 1 2 7M3 4v7h7',chevron:'m9 5 7 7-7 7',
  edit:'m4 16 12-12 4 4L8 20H4Zm9-9 4 4',check:'m5 12 4 4L19 6',multiselect:'M8 3h12a1 1 0 0 1 1 1v12M4 7h12a1 1 0 0 1 1 1v12H5a1 1 0 0 1-1-1V7Zm3.5 7 2.5 2.5L14 12',
  copy:'M8 8h13v13H8zM16 8V3H3v13h5',globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18',
- game:'M7 7h10c4 0 5 12 2 12l-4-3H9l-4 3C2 19 3 7 7 7Zm0 3v5m-2-2h4m6-2h.01m3 3h.01'
+ game:'M7 7h10c4 0 5 12 2 12l-4-3H9l-4 3C2 19 3 7 7 7Zm0 3v5m-2-2h4m6-2h.01m3 3h.01',
+ download:'M12 4v11m-5-5 5 5 5-5M5 20h14'
 };
 export function icon(name,cls=''){return `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.game}"/></svg>`}

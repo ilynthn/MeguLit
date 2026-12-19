@@ -29,7 +29,7 @@ function parseSearch(body) {
   return data.slice(1).filter(row => row && row.ncode).map(row => ({
     source: 'syosetu', id: String(row.ncode).toLowerCase(), title: clean(row.title), author: /^none$/i.test(clean(row.writer)) ? '' : clean(row.writer),
     intro: String(row.story || '').trim().slice(0, 400), episodes: Number(row.general_all_no) || 0,
-    finished: Number(row.end) === 0 ? true : Number(row.end) === 1 ? false : null, short: Number(row.noveltype) === 2,
+    finished: Number(row.end) === 0 ? true : Number(row.end) === 1 ? false : null, short: Number(row.noveltype) === 2, points: Math.max(0, Number(row.global_point) || 0),
     url: `${ORIGIN}/${String(row.ncode).toLowerCase()}/`,
   }));
 }
@@ -99,7 +99,7 @@ function create(fetcher) {
       const query = clean(keyword).slice(0, 100);
       if (!query && !page && !ranking) return [];
       const direct = ncodeOf(query);
-      const params = new URLSearchParams({ out: 'json', lim: '20', of: 't-n-w-s-ga-nt-e',
+      const params = new URLSearchParams({ out: 'json', lim: '20', of: 't-n-w-s-ga-nt-e-gp',
         order: rankings.get(ranking) || (order === 'date' || order === 'year' ? 'new' : 'hyoka') });
       if (page > 100) return [];
       if (page > 1) params.set('st', String(1 + 20 * (page - 1)));

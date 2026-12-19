@@ -72,7 +72,7 @@ function scene() {
   const { paintGlow, coverPalette, paletteCache } =
     vm.runInContext(source + '\n;({ paintGlow, coverPalette, paletteCache })', context);
   return {
-    paintGlow, coverPalette, paletteCache, animations, embers, delays, advance: clock.advance,
+    paintGlow, coverPalette, paletteCache, animations, embers, delays, advance: clock.advance, pending: () => timers.size,
     // how many blobs moved in the next 1.5 s (the last half second of a long pulse can round to no change)
     moving() {
       const before = embers.map(e => e.style.transform + '|' + e.style.opacity);
@@ -123,6 +123,23 @@ test('封面光晕只在前台可见时走动，每秒最多 30 步，不交给�
   s.advance(6000);
   assert.equal(s.moving(), 6);
   assert.equal(s.animations.length, 0);
+});
+
+/* 2026-12-19 店主：库里搜索结果多时往下滑非常卡。Each pulse that ended started the next one, and that one's play() set a timer
+   the step then overwrote: one more timer chain per ended pulse. After a minute the page restyled the blobs about 2000 times a
+   second, on the same thread that scrolls. */
+test('光晕开着十分钟后仍然只有一条步进，每秒最多 30 步', async () => {
+  const s = scene();
+  s.paintGlow('');
+  await new Promise(setImmediate);
+  for (let t = 0; t < 600000; t += 10000) {
+    s.advance(10000);
+    assert.ok(s.pending() <= 1, `开了 ${(t + 10000) / 1000} 秒挂着 ${s.pending()} 个步进定时器`);
+  }
+  const before = s.delays.length;
+  s.advance(1000);
+  assert.ok(s.delays.length - before <= 30, '一秒走了 ' + (s.delays.length - before) + ' 步');
+  assert.equal(s.moving(), 6);
 });
 
 /* 2026-12-18 (perf) covers are data: URLs; fetch() of them is refused by the page's CSP, and the fallback decoded the cover on the main

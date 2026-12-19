@@ -170,7 +170,7 @@ li[data-kind=file] { opacity: .72; }
   transition: border-color var(--mgc-t), background-color var(--mgc-t); }
 .rg-site-card:hover, .rg-site-card:focus-within { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent); background: color-mix(in srgb, var(--mgc-red) 7%, transparent); }
 .remote-games-dialog .rg-site { position: static; display: block !important; grid-column: 2; min-width: 0; min-height: 0 !important; margin: 0 !important; padding: 0 24px 0 0 !important; border: 0 !important; border-radius: 0 !important;
-  background: none !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 600 13px/1.3 var(--mgc-ui) !important; text-align: start;
+  background: none !important; box-shadow: none !important; color: var(--mgc-ink) !important; font: 600 14px/20px var(--nav-sans) !important; text-align: start;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .remote-games-dialog .rg-site::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
 .remote-games-dialog .rg-site:focus-visible { outline: none; }
@@ -230,3 +230,7 @@ dialog.game-dialog .exe-card.remote-card .exe-card-text small { direction: ltr; 
 /* 2026-12-14 the foot: the download folder card and 关闭 share one height and one baseline */
 .remote-games-dialog .rg-foot > [data-close] { align-self: stretch; height: auto !important; min-height: 52px !important; min-width: 112px; margin: 0 !important; border-radius: 14px !important; }
 .rg-dest-icon { width: 34px; height: 32px; }
+/* 12-19 店主：下载站这一栏用导航的无衬线字体；先写站名，再写网址 */
+dialog.remote-games-dialog { --g-zh: var(--nav-sans); --mgc-serif: var(--nav-sans); --mgc-ui: var(--nav-sans); font-family: var(--nav-sans); }
+.remote-games-dialog .rg-site-host { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--mgc-ink-3); }
+.remote-games-dialog .rg-site-host:empty { display: none; }

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 首页首屏「今日之牌」（2026-12-17 店主：精选推荐很好但太 Steam 了，结合以前的卡牌和翻卡，预览图和简介都留着；挑了这个方案，翻开的那张改成横版）。
-   一手扇形展开的竖版作品牌从牌堆发出来；点哪张，它升到中间，翻面的同时展成截图牌（大截图和一排小截图），落定后右边的信息栏
+   横牌下面是一手竖版作品牌；点哪张，它升到中间，翻面的同时展成截图牌（大截图和一排小截图），落定后右边的信息栏
    （作品名、简介、类型、评分、按钮）像抽屉一样从牌的右沿后面拉出来（2026-12-17 店主），其余的牌分到两边；换一张时，抽屉先收回去，
    牌再翻回竖牌回到扇形里，新的那张翻开落定后再拉开抽屉。首屏背景是翻开那张的清楚截图，
    左右和下沿渐隐到用户背景里，不糊。
-   发牌和收牌的路线是这里的 cardPath（像实体卡牌在桌面上滑）；倾斜和边缘感应是 holo-card.js；翻面是详情页的 detail-flip.js；
+   倾斜和边缘感应是 holo-card.js；翻面是详情页的 detail-flip.js；
    牌背是原来首页的牌背（home-tv.css 的 .tv-back，首页把它调柔和了）；截图里带对话框的排在后面（textbox-detect.js）。
    小说和漫画分区（book）是同一套牌：翻开后左边是封面大图（牌只有封面那么宽），右边抽屉里的字和按钮由首页给（text、fill）；没有截图，也不换背景。
-   换分区时 gather() 把牌收回牌堆：翻开的那张先收抽屉、翻回竖牌，其余的沿发牌的路线倒着飞回去，路上翻到背面；首页再拿新分区的牌重新发。
-   动效只在发牌、翻面时跑，没有常驻循环；减少动态效果时全部换成淡入淡出。 */
+   入场（2026-12-19 店主：发牌入场太慢也难看，首屏要立即可读）：牌直接摆在落定的位置，第一张已经翻开、抽屉拉开，整张台面只淡入一次（o.enter，200ms，只动 opacity 和 transform）；
+   从别的页面回首页不再淡入（首页传 enter:false）。换分区时 gather() 把整张台面淡出（140ms），首页再拿新分区的牌摆上。
+   动效只在翻面、换一张时跑，没有常驻循环；减少动态效果时全部换成淡入淡出。 */
 import {cardify} from './holo-card.js';
 import {turnOver} from './detail-flip.js';
 import {imageHasTextBox} from './textbox-detect.js';
+import {shotsFor,shotRank} from './shot-language.js';
 
 const LOGO=new URL('./assets/megulit-logo.svg',import.meta.url).href;
 const BACK=`<span class="tv-back hc-backart"><img src="${LOGO}" alt=""><i></i><i></i><i></i><i></i></span>`;
@@ -28,30 +30,21 @@ const EASE='cubic-bezier(.22,1.06,.36,1)';
    换一张：收抽屉 → 翻回（新牌在中途开始翻）→ 落定 → 拉开，一共约 1.3 秒 */
 const FLIP_MS=600,CLOSE_MS=460,GROW='cubic-bezier(.5,0,.2,1)';
 const PAUSE_MS=100,DRAWER_MS=300,DRAWER='cubic-bezier(.16,1.1,.3,1)',SHUT_MS=180,SHUT='cubic-bezier(.55,0,.75,.25)';
-const CARD={w:336,h:448},DEAL_MS=760,DEAL_GAP=70,GATHER_MS=520,GATHER_GAP=50;
-/* 发牌、收牌的路线（2026-12-18 店主：动画生硬，要像实体卡牌的手感）。发牌：牌从牌堆滑出去，起步快、像在桌面上摩擦着慢慢停下，不回弹；
-   路上微微离开桌面（稍大一点、略往上拱），角度比位置晚一点摆正；离开牌堆后才开始翻，落位之前已经翻好。
-   收牌反过来：先轻轻拿起，越滑越快，进牌堆前收住；先翻回背面再滑走。返回 [{x,y,r,s,ry}]，q 从 0 到 1 */
-const DEAL_STEPS=30,clamp01=q=>Math.max(0,Math.min(1,q)),bell=q=>Math.sin(Math.PI*clamp01(q)),lerp=(a,b,k)=>a+(b-a)*k;
-const smooth=q=>{q=clamp01(q);return q*q*(3-2*q);};
-export function cardPath(A,B,gather=false){const dist=Math.hypot(B.x-A.x,B.y-A.y);
- return Array.from({length:DEAL_STEPS+1},(_,i)=>{const q=i/DEAL_STEPS;
-  const p=gather?(q<.5?4*q*q*q:1-Math.pow(2-2*q,3)/2):1-Math.pow(1-q,3),turn=gather?1-Math.pow(1-q,1.6):1-Math.pow(1-q,2.2);
-  const flip=gather?smooth(q/.55):1-smooth((q-.08)/.54);
-  return {x:lerp(A.x,B.x,p),y:lerp(A.y,B.y,p)-Math.min(28,dist*.05)*bell(p),r:lerp(A.r,B.r,turn),s:lerp(A.s,B.s,p)*(1+.05*bell(gather?q:p)),ry:180*flip};});}
-const pathFrames=path=>path.map(p=>({transform:`translate3d(${(p.x-CARD.w/2).toFixed(1)}px,${(p.y-CARD.h/2).toFixed(1)}px,0) rotate(${p.r.toFixed(2)}deg) scale(${p.s.toFixed(4)})`}));
+const CARD={w:336,h:448},ENTER_MS=200,LEAVE_MS=140;
 /* 一手牌：内容栏 1200 宽时牌高约 152（缩到 0.34），栏更宽时按比例放大（0.3～0.5）；在横牌下面隔 32（中间是一排小圆点），两头的牌往下沉一点、转一点，HAND_ROOM 留出这部分的高度。
    最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
 const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
-/* 截图排序：没检测到对话框的在前（检测只用缩略图，结果记住） */
+/* 截图排序：界面语言那一版的截图在前（shot-language.js），同一组里没检测到对话框的在前（检测只用缩略图，结果记住） */
 const boxed=new Map();
-export async function cleanFirst(w,fetchImage){
- const list=await Promise.all(w.shots.slice(0,6).map(async s=>{
+export async function cleanFirst(w,fetchImage,locale){
+ const ordered=shotsFor(w.shots,locale).slice(0,6);
+ const list=await Promise.all(ordered.map(async s=>{
   if(!boxed.has(s.thumb)){let hit=false;const src=await fetchImage(s.thumb);
    if(src){const img=new Image();img.src=src;try{await img.decode();hit=imageHasTextBox(img);}catch{}}boxed.set(s.thumb,hit);}
   return [s,boxed.get(s.thumb)];}));
- return [...list.filter(x=>!x[1]),...list.filter(x=>x[1])].map(x=>x[0]);
+ const rank=([s,box])=>shotRank(s,locale)*2+(box?1:0);
+ return list.map((x,i)=>[x,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([x])=>x[0]);
 }
 
 export function mountHomeCards(stage,o){
@@ -74,10 +67,10 @@ export function mountHomeCards(stage,o){
   <div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front"><img class="hc-cover" alt=""><i class="tv-foil"></i><i class="tv-glare"></i></div>
   <div class="dtv-side dtv-back" aria-hidden="true">${BACK}<div class="hc-clip"><div class="hc-info"></div></div><i class="tv-glare"></i></div></div></div></div>`;
 
- stage.innerHTML=`<div class="hc-bg${book?' is-book':''}" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div>
+ stage.innerHTML=`<div class="hc-bg${book?' is-book':''}" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${book?' is-book':''}">${works.map(cardHTML).join('')}
   <button type="button" class="hc-nav is-prev" data-hc-step="-1" aria-label="${esc(w8.prev)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="M14 4 4 16l10 12"/></svg></button><button type="button" class="hc-nav is-next" data-hc-step="1" aria-label="${esc(w8.next)}"><svg viewBox="0 0 20 32" aria-hidden="true"><path d="m6 4 10 12L6 28"/></svg></button>
   <div class="hc-dots">${works.map(w=>`<button type="button" class="hc-dot" data-hc-dot="${esc(key(w))}" aria-label="${esc(w.title)}" aria-current="false"></button>`).join('')}</div></div>`;
- const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
+ const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')];
  cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
 
  /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
@@ -105,18 +98,33 @@ export function mountHomeCards(stage,o){
 
  /* 信息牌：先把背面换成这部的信息（这时朝外的是正面，看不到换）；再翻回已经填过的这张时，背景和大图回到它上次选的那张截图。
     小说和漫画没有截图，首屏背景用这部的大图（Bangumi 的大封面，问到以前用列表里的封面），和游戏同一层、同样的半透明渐隐和交替淡入（2026-12-18 店主：三个分区一样） */
+ /* 预备好的图（2026-12-19 店主：主角卡换预览图很慢）：取回并解码完才算好，解码在换牌之前做，换的时候直接用，不等网络。
+    翻到一张就把前一张、后一张的截图顺序、第一张大图和小图备好，翻开的这张四张大图都备好；Image 留着，解码结果不被丢掉 */
+ const decoded=new Map(),decoding=new Map(),order=new Map(),ordering=new Map();
+ const ready=(url,first)=>{if(!url)return Promise.resolve('');if(decoded.has(url))return Promise.resolve(decoded.get(url).src);if(decoding.has(url)){if(first)fetchImage(url,true);return decoding.get(url);}
+  const p=fetchImage(url,first).then(src=>{if(!src){decoding.delete(url);return '';}const img=new Image();img.src=src;
+   return img.decode().catch(()=>{}).then(()=>{decoded.set(url,{src,img});decoding.delete(url);return src;});});
+  decoding.set(url,p);return p;};
+ const now=url=>decoded.get(url)?.src||'';
+ const shotsOf=(w,first)=>{if(first)w.shots.slice(0,6).forEach(x=>fetchImage(x.thumb,true));
+  if(!ordering.has(w.vndb))ordering.set(w.vndb,cleanFirst(w,u=>fetchImage(u,first),locale).then(list=>{order.set(w.vndb,list);return list;}));return ordering.get(w.vndb);};
+ function prepare(w,all){if(!w||!alive())return;if(book){ready(w.big||w.cover);return;}
+  shotsOf(w).then(list=>{if(!alive())return;list.slice(0,4).forEach((x,k)=>{ready(x.thumb);if(all||k===0)ready(x.url);});});}
+ function around(){const n=cards.length;prepare(byId.get(cards[current]?.dataset.hc),true);if(n<2)return;
+  [current+1,current-1].forEach(k=>prepare(byId.get(cards[(k+n)%n].dataset.hc)));}
  function fillInfo(card,w){const box=card.querySelector('.hc-info');if(box.dataset.for===key(w)){if(box._shots)pick(box,box._k||0);else if(box._art)backdrop(box._art);return;}
   box.dataset.for=key(w);watch(box,false);box.innerHTML=info(w);watch(box,true);
-  if(book){const img=box.querySelector('.hc-shot');fetchImage(w.big||w.cover).then(src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}});o.fill?.(w,box);
+  if(book){const img=box.querySelector('.hc-shot'),u=w.big||w.cover,put=src=>{if(src&&box.dataset.for===key(w)){img.src=src;img.classList.add('in');}};if(now(u))put(now(u));else ready(u,true).then(put);o.fill?.(w,box);
    (o.art?o.art(w):Promise.resolve(w.big||w.cover)).then(url=>{if(!url||!alive()||box.dataset.for!==key(w))return;box._art=url;if(card===cards[current])backdrop(url);});return;}
   o.paintStates();
-  cleanFirst(w,fetchImage).then(shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
-   box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);});
+  const show=shots=>{if(!alive()||box.dataset.for!==w.vndb)return;box._shots=shots;
+   box.querySelectorAll('.hc-thumb img').forEach((img,k)=>{const s=shots[k];if(!s)return;if(now(s.thumb))img.src=now(s.thumb);else ready(s.thumb,true).then(src=>{if(src&&box._shots===shots)img.src=src;});});pick(box,0);};
+  if(order.has(w.vndb))show(order.get(w.vndb));else shotsOf(w,true).then(show);
   api('home_synopsis',{vndb:w.vndb,title:w.title,latin:w.latin,locale}).then(s=>{const p=box.querySelector('.hc-syn');if(p&&box.dataset.for===w.vndb&&s?.text){p.textContent=plot(s.text);p.lang=s.lang||'';}}).catch(()=>{});}
  const faces=(card,open)=>{card.setAttribute('aria-pressed',String(open));card.querySelector('.dtv-back').setAttribute('aria-hidden',String(!open));card.querySelector('.dtv-front').setAttribute('aria-hidden',String(open));};
  /* 点小图换大图；背景跟着换（只跟翻开的那张：别的牌的截图晚到时不动背景） */
  function pick(box,k){const shots=box._shots||byId.get(box.dataset.for)?.shots||[],s=shots[k];if(!s)return;box._k=k;
-  const img=box.querySelector('.hc-shot');img.dataset.url=s.url;fetchImage(s.url).then(src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}});
+  const img=box.querySelector('.hc-shot'),put=src=>{if(src&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}};img.dataset.url=s.url;if(now(s.url))put(now(s.url));else ready(s.url,true).then(put);
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
  /* 主角牌两边的翻页箭头和下面一排小圆点（2026-12-18 店主：照 Steam 商店的精选推荐）：前后翻一部、点哪个点翻哪部，翻牌还是 choose 那一套 */
@@ -130,7 +138,7 @@ export function mountHomeCards(stage,o){
  /* 背景大图两层交替淡入 */
  let bgUrl='',bgTurn=0;
  function backdrop(url){const box=stage.querySelector('.hc-bg');if(url===bgUrl)return;bgUrl=url;
-  fetchImage(url).then(src=>{if(!src||!alive()||bgUrl!==url)return;const imgs=box.querySelectorAll('img'),next=imgs[bgTurn=1-bgTurn];
+  ready(url,true).then(src=>{if(!src||!alive()||bgUrl!==url)return;const imgs=box.querySelectorAll('img'),next=imgs[bgTurn=1-bgTurn];
    next.src=src;next.decode().catch(()=>{}).then(()=>{if(bgUrl!==url)return;imgs.forEach(i=>i.classList.toggle('on',i===next));});});}
 
  /* 位置（台面像素，牌中心）：横牌在上面占满内容栏；其余的牌在它下面排成一手，铺满这条栏：两头的牌外沿（算上转的角度）贴栏的左右边，中间的等距排开、相邻的压一点（2026-12-18 店主：挤在中间、两边空着）。
@@ -179,7 +187,7 @@ export function mountHomeCards(stage,o){
  let current=-1,busy=false,want=-1,resized=false;
  async function choose(i){if(!alive()||leaving)return;if(busy){want=i;return;}if(i===current)return;busy=true;const prev=current;current=i;
   table.querySelectorAll('.hc-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===i)));
-  const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);
+  const w=byId.get(cards[i].dataset.hc),ps=poses(i);fillInfo(cards[i],w);around();
   if(calm())await swapCalm(prev,i,ps);
   else{const jobs=[];cards.forEach((c,k)=>{if(k!==i&&k!==prev)move(c,ps[k]);});
    if(prev>=0){jobs.push(close(cards[prev],ps[prev]));await wait(SHUT_MS+140);}
@@ -187,33 +195,22 @@ export function mountHomeCards(stage,o){
   busy=false;if(resized&&alive()){resized=false;measure();place(poses(current),0);}if(want>=0){const k=want;want=-1;choose(k);}}
  table.addEventListener('click',e=>{if(e.target.closest('button'))return;const c=e.target.closest('.hc-card');if(c)choose(cards.indexOf(c));});
  table.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('hc-card')){e.preventDefault();choose(cards.indexOf(e.target));}});
- /* 牌随鼠标倾斜的角度是别处的 0.35（2026-12-18 店主：主角卡倾角减弱 65%） */
- cards.forEach(c=>cleanups.push(cardify(c,{tilt:.35})));
+ /* 牌随鼠标倾斜的角度是别处的 0.35 再乘 0.3、按下去沉的幅度是别处的 0.3（2026-12-18 店主：主角卡倾角减弱 65%；12-19 店主：悬停歪太大、点下去沉太多，都减到现在的 30%） */
+ cards.forEach(c=>cleanups.push(cardify(c,{tilt:.35*.3,press:.3})));
 
- /* 发牌：从右下的牌堆沿 cardPath 滑到位置，路上从背面翻到正面 */
- function dealIn(el,from,to,delay){
-  if(calm()){el.animate([{opacity:0},{opacity:1}],{duration:200,delay:delay*.3,fill:'backwards'});return;}
-  const path=cardPath(from,to);
-  el.animate(pathFrames(path),{duration:DEAL_MS,delay,easing:'linear',fill:'backwards',id:'hc-deal'});
-  flipOf(el).animate(path.map(p=>({transform:`rotateY(${p.ry.toFixed(1)}deg)`})),{duration:DEAL_MS,delay,easing:'linear',fill:'backwards'});}
- const W=table.clientWidth,H=table.clientHeight,start=poses(-1),from={x:W-CARD.w*.3,y:H-CARD.h*.28,r:-10,s:.42};
- place(start,0);cards.forEach((c,i)=>dealIn(c,from,start[i],i*DEAL_GAP));
- const dealt=calm()?240:(cards.length-1)*DEAL_GAP+DEAL_MS+60;
- deck.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],{duration:dealt,fill:'forwards'});
- const timer=setTimeout(()=>choose(0),dealt);cleanups.push(()=>clearTimeout(timer));
- /* 收牌：首屏背景淡掉；等手上这次翻牌做完；翻开的那张收抽屉、翻回竖牌，再和其余的一起沿发牌的路线倒着飞回牌堆，路上翻到背面（右边的先走） */
+ /* 入场：不发牌，第一张直接翻开、抽屉拉开，其余的在横牌下面排好（和 swapCalm 换好之后一样）；第一次进首页整张台面淡入一次 */
+ current=0;table.querySelectorAll('.hc-dot').forEach((d,k)=>d.setAttribute('aria-current',String(k===0)));
+ cards[0].classList.add('is-info');faces(cards[0],true);fillInfo(cards[0],byId.get(cards[0].dataset.hc));around();flipOf(cards[0]).style.transform='rotateY(180deg)';place(poses(0),0);
+ /* 简介行数平时由 ResizeObserver 算；牌一出来就是翻开的，第一次观察可能赶在排版之前，下一帧补算一次 */
+ requestAnimationFrame(()=>{if(alive()&&text(cards[0]))fitText(text(cards[0]));});
+ if(o.enter!==false)table.animate(calm()?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:ENTER_MS,easing:'cubic-bezier(.2,.7,.2,1)',id:'hc-enter'});
+ /* 收牌（换分区）：首屏背景和整张台面一起淡出；手上这次翻牌做完再淡 */
  async function gather(){
-  if(leaving||!alive())return;leaving=true;want=-1;clearTimeout(timer);bgUrl='';stage.querySelectorAll('.hc-bg img').forEach(i=>i.classList.remove('on'));while(busy&&alive())await wait(40);if(!alive())return;
-  if(calm()){await table.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-in',fill:'forwards'}).finished.catch(()=>{});return;}
-  const W=table.clientWidth,H=table.clientHeight,to={x:W-CARD.w*.3,y:H-CARD.h*.28,r:-10,s:.42},ps=poses(current);
-  const fly=(c,p,delay)=>{const path=cardPath(p,to,true);c.getAnimations().forEach(a=>a.cancel());
-   flipOf(c).animate(path.map(q=>({transform:`rotateY(${q.ry.toFixed(1)}deg)`})),{duration:GATHER_MS,delay,easing:'linear',fill:'forwards'});
-   return c.animate(pathFrames(path),{duration:GATHER_MS,delay,easing:'linear',fill:'forwards',id:'hc-gather'}).finished.catch(()=>{});};
-  deck.getAnimations().forEach(a=>a.cancel());deck.animate([{opacity:0},{opacity:1}],{duration:200,fill:'forwards'});
-  const rest=cards.map((_,i)=>i).filter(i=>i!==current).sort((a,b)=>ps[b].x-ps[a].x),jobs=rest.map((i,j)=>fly(cards[i],ps[i],j*GATHER_GAP));
-  if(current>=0){const c=cards[current];await close(c,null);const p=shut();jobs.push(fly(c,{x:p.x,y:p.y,r:0,s:.75},0));}
-  await Promise.all(jobs);}
+  if(leaving||!alive())return;leaving=true;want=-1;bgUrl='';stage.querySelectorAll('.hc-bg img').forEach(i=>i.classList.remove('on'));while(busy&&alive())await wait(40);if(!alive())return;
+  await table.animate([{opacity:1},{opacity:0}],{duration:LEAVE_MS,easing:'ease-in',fill:'forwards',id:'hc-leave'}).finished.catch(()=>{});}
  const resize=()=>{if(busy){resized=true;return;}measure();place(poses(current),0);};addEventListener('resize',resize);cleanups.push(()=>removeEventListener('resize',resize));
+ /* 台面自己变宽变窄（摆牌时还没排版、滚动条出现）也重排 */
+ let lastW=table.clientWidth;const widthWatch=new ResizeObserver(()=>{const w=table.clientWidth;if(!w||w===lastW||!alive())return;lastW=w;resize();});widthWatch.observe(table);cleanups.push(()=>widthWatch.disconnect());
 
  return {gather,stop:()=>{stopped=true;cleanups.forEach(f=>{try{f();}catch{}});}};
 }

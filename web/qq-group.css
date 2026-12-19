@@ -33,3 +33,15 @@
 .megulit-qq-pop .qq-card{position:relative;top:auto;left:auto;transform:translateY(-6px) scale(.97)}
 .megulit-qq-pop .qq-card.qq-card-in{transform:none}
 .megulit-qq-pop .qq-card::before{display:none}
+/* 2026-12-19 顶栏入口（web/qq-group.js 的 mountTopQQ）：「学习模式」左边，高度、圆角、字号和它一样（24px 胶囊、12px 无衬线、次要色，悬停和展开时变亮、描一圈细边）；
+   卡片在 body 下的 fixed 浮层里，挂在胶囊下面 8px，右边和胶囊对齐；上沿一条透明带让指针从胶囊移到卡片时不算离开 */
+.titlebar-end .qq-top{order:1;display:flex;align-items:center;align-self:flex-start;height:32px;margin-left:8px}
+.titlebar-end .qq-top .qq-top-pill{height:24px;min-height:0;margin:0;padding:0 8px;border:0;border-radius:12px;background:transparent;box-shadow:none;
+ color:color-mix(in srgb,var(--t2,#b39b8d) 88%,transparent);font:400 12px/24px var(--nav-sans);letter-spacing:.04em;white-space:nowrap;cursor:pointer;transition:color .16s ease,box-shadow .16s ease}
+.titlebar-end .qq-top .qq-top-pill:is(:hover,[aria-expanded="true"]){color:var(--t1,#f1e0d2);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t2,#b39b8d) 30%,transparent)}
+.titlebar-end .qq-top .qq-top-pill:focus-visible{outline:2px solid #f0c987;outline-offset:2px}
+.qq-top-pop .qq-card{transform-origin:100% 0}
+.qq-top-pop .qq-card::before{display:block;top:-12px}
+/* 顶栏的卡片用导航那套无衬线（grimoire-controls.css 会把 body 后代强制成衬线，这里覆盖变量） */
+.qq-top-pop{--g-zh:var(--nav-sans);--mgc-serif:var(--nav-sans);font-family:var(--nav-sans)}
+.qq-top-pop .qq-card,.qq-top-pop .qq-card :is(b,small,span,button){font-family:var(--nav-sans)!important}

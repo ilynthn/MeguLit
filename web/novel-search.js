@@ -9,6 +9,7 @@
    类型（全部 / 小说 / 漫画）在搜索框里分段，来源 / 语言 / 状态在筛选面板里（novel-filter.js），不常驻。
    游戏获取面板的统一搜索也用这里：createUnifiedSearch 整块嵌进去，或者用 searchBooks 只拿数据（见文件末尾）。 */
 import { plainCover } from './novel-shelf.js';
+import { bestFeatures, compareResults } from './result-rank.js';
 import { downloadLabels, ringHtml, updateRing, taskActive, taskFraction } from './novel-downloads.js';
 import { withLibraryConsent } from './novel-hosted.js';
 import { createFilterBar } from './novel-filter.js';
@@ -138,8 +139,13 @@ export function groupWorks(list) {
     for (const volume of work.volumes.values()) volume.sort((a, b) => ACCESS_RANK[availabilityOf(a)] - ACCESS_RANK[availabilityOf(b)]);
     work.local = work.items.some(item => availabilityOf(item) === 'local');
     work.readable = work.items.some(item => availabilityOf(item) !== 'catalog');
+    /* 匹配度 from the service (services/novel/search-all.cjs annotate), 人气 from Bangumi ratings or なろう points, 热度 from how
+       many sources carry it; how they weigh is web/result-rank.js's */
+    const most = key => Math.max(0, ...work.items.map(item => Number(item[key]) || 0));
+    work.rank = { pin:work.local, features:bestFeatures(work.items.map(item => item.features)), votes:most('votes'), points:most('points'),
+      sources:new Set(work.items.map(item => item.sourceId || item.source)).size, order:work.order };
   }
-  const ordered = [...works.values()].sort((a, b) => Number(b.local) - Number(a.local) || b.relevance - a.relevance || a.order - b.order);
+  const ordered = [...works.values()].sort((a, b) => compareResults(a.rank, b.rank));
   return { readable: ordered.filter(work => work.readable), catalog: ordered.filter(work => !work.readable) };
 }
 

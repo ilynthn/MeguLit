@@ -129,6 +129,28 @@ test('app service: reads the relay, switches source, falls back to its cache whe
  assert.deepEqual(charts.clean({items:[{id:'x',title:'t',url:'https://evil.test/a'}]},'vndb').items,[],'a link to another host is dropped');
 });
 
+/* 2026-12-19 轻小说 · AniList said "这份排名还在整理中，明天再来看看" for weeks: the relay's daily AniList request failed
+   every day (D1 never had an ln/anilist row) and nothing said so. The relay now keeps the reason, and the app asks
+   AniList itself for that list when the relay has none. */
+test('轻小说 · AniList: the relay says why its AniList fetch failed, and the app shows AniList\'s top 50 anyway',async t=>{
+ const c=await relayCharts(),env={DB:d1(),BUCKET:bucket()},rec=sources();
+ const worker=async(url,opt)=>new URL(url).host==='graphql.anilist.co'?reply({errors:[{message:'Forbidden'}]},403):rec.fetcher(url,opt);
+ const r=await c.refreshCharts(env,new Date('2026-12-18T20:40:00Z'),worker,{gap:0});
+ assert.equal(r.errors['ln|anilist'],'HTTP_403');
+ const relayAnswer=await (await c.chartsGet(env,new URL('https://relay.test/api/charts?board=ln&source=anilist'),{json,fail})).json();
+ assert.equal(relayAnswer.state,'error','a failed source is not "pending"');assert.equal(relayAnswer.error,'HTTP_403');
+ const {root,db}=client(t),charts=require('../services/charts.cjs'),urls=[];
+ const app=async(url,opt)=>{urls.push(url);const u=new URL(url);if(u.host==='relay.test')return u.pathname==='/api/charts'?c.chartsGet(env,u,{json,fail}):c.chartImageGet(env,u.pathname.slice(16));return rec.fetcher(url,opt);};
+ const al=await charts.view(root,db,{board:'ln',source:'anilist'},{env:ENV,fetch:app});
+ assert.equal(al.state,'ok');assert.equal(al.items.length,15);assert.equal(al.items[0].title,'本好きの下剋上～司書になるためには手段を選んでいられません～第五部「女神の化身」');
+ assert.match(al.items[0].url,/^https:\/\/anilist\.co\/manga\/113869$/);assert.match(al.items[0].cover,/^data:image\/jpeg;base64,/,'covers too');
+ /* the list is kept for a day: the next visit does not ask AniList again */
+ const asked=urls.filter(u=>u==='https://graphql.anilist.co').length;assert.equal(asked,1);
+ await charts.view(root,db,{board:'ln',source:'anilist'},{env:ENV,fetch:app});assert.equal(urls.filter(u=>u==='https://graphql.anilist.co').length,1);
+ /* the other boards still come only from the relay */
+ urls.length=0;await charts.view(root,db,{board:'gal',source:'vndb'},{env:ENV,fetch:app});assert.ok(urls.every(u=>u.startsWith('https://relay.test/')));
+});
+
 test('page: three category tabs, a source switch, rows, and the credit line in all three languages',async()=>{
  const view=await import(pathToFileURL(path.join(ROOT,'web','leaderboard-view.js')).href),cv=await import(pathToFileURL(path.join(ROOT,'web','charts-view.js')).href);
  const items=[{rank:1,id:'v2016',title:'装甲悪鬼村正',zh:'装甲恶鬼村正',score:9.02,votes:6444,year:2009,cover:'',url:'https://vndb.org/v2016',gameId:'g1'},{rank:2,id:'v2002',title:'STEINS;GATE',zh:'命运石之门',score:9.02,votes:17270,year:2009,cover:'data:image/jpeg;base64,AAAA',url:'https://vndb.org/v2002'},{rank:3,id:'v1',title:'CLANNAD',zh:'CLANNAD',score:8.9,votes:10,cover:'',url:'https://vndb.org/v1'}];

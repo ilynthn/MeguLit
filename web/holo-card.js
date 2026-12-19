@@ -16,6 +16,8 @@ export function cardify(card,opts){
  const spin=!!(opts&&typeof opts==='object'&&opts.spin);
  /* opts.tilt scales the pointer tilt angles (default 1); the home page's dealt cards turn at 0.35 (2026-12-18 owner: 主角卡倾角减弱 65%) */
  const gain=opts&&typeof opts==='object'&&Number.isFinite(opts.tilt)?opts.tilt:1;
+ /* opts.press scales how far a press sinks the card (the extra press tilt and the shrink; default 1) */
+ const press=opts&&typeof opts==='object'&&Number.isFinite(opts.press)?opts.press:1;
  const host=card.closest('.tv-home')||card.parentElement;
  const initialTransition=face.style.transition;
  const state={rx:0,ry:0,scale:1,x:.5,y:.5,strength:0};
@@ -48,9 +50,9 @@ export function cardify(card,opts){
   const near=1-distance/margin,strength=near*near*(3-2*near);
   const x=Math.max(0,Math.min(1,(pointer.x-r.left)/r.width));
   const y=Math.max(0,Math.min(1,(pointer.y-r.top)/r.height));
-  const depth=pressed?1.6:1;
+  const depth=pressed?1+.6*press:1;
   target={rx:(.5-y)*20*depth*strength*gain,ry:(x-.5)*20*depth*strength*gain,
-   scale:1+(pressed?-.04:.03)*strength,x,y,strength};
+   scale:1+(pressed?-.04*press:.03)*strength,x,y,strength};
  }
  /* after a drag the speed carries on and a spring pulls back to rest (a touch under-damped, so a hard flick swings past and settles) */
  function coast(dt){const k=46,c=10.5,s=dt/1000;let moving=false;

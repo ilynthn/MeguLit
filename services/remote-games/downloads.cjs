@@ -98,6 +98,17 @@ async function move(from,to) {
   catch (e) { if (e.code!=='EXDEV') throw e; await fsp.copyFile(from,to); await fsp.rm(from,{force:true}); }
 }
 
+/* a re-download back into the game's own folder: what is missing is filled in, what is still there stays as it is (saves and the
+   user's own files are never overwritten); the rest of the new copy goes away with the stage */
+async function fillIn(from,to) {
+  await fsp.mkdir(to,{recursive:true});
+  for (const entry of await fsp.readdir(from,{withFileTypes:true})) {
+    const src=path.join(from,entry.name), dst=path.join(to,entry.name), there=fs.lstatSync(dst,{throwIfNoEntry:false});
+    if (!there) await fsp.rename(src,dst);
+    else if (entry.isDirectory() && there.isDirectory() && !there.isSymbolicLink()) await fillIn(src,dst);
+  }
+}
+
 class Downloads {
   constructor(root, openSource, onAdded = () => {}, {extractOnly=false,siteOf=()=>'',follow=null}={}) {
     this.extractOnly=extractOnly; this.follow=follow;
@@ -176,6 +187,23 @@ class Downloads {
     if (job) return job;
     const prior=this.completed[hash(JSON.stringify([source,key,local]))];
     return prior && exists(prior.final)?prior:null;
+  }
+  /* the finished download a game came from (the 下载 panel may have let it go: completed keeps it) */
+  origin(gameId) {
+    if (!gameId) return null;
+    return [...this.jobs,...Object.values(this.completed)].find(j=>j.gameId===gameId && j.status==='done' && j.final && j.source && j.source!=='browser' && !j.local) || null;
+  }
+  /* 2026-12-19 店主：游戏文件丢了，用原来的下载来源重新下载，装回原位置。The same source and file as before, into the folder the
+     game was installed in, for the same game (no new library entry) */
+  redownload(gameId) {
+    const o=this.origin(gameId);
+    if (!o) throw error('MISSING');
+    const busy=this.jobs.find(j=>j.into===o.final && !finished(j.status));
+    if (busy) return publicJob(busy);
+    const j={ id:randomUUID(), source:o.source, key:o.key, site:o.site, name:o.name, base:o.base, status:'queued', received:0, total:0, into:o.final, relink:gameId };
+    if (o.cover) j.cover=o.cover;
+    if (o.work) j.work=o.work;
+    this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
   }
   start(source, key, {local,password,site,install=false,cover,work}={}) {
     key = remotePath(key);
@@ -266,15 +294,19 @@ class Downloads {
       const out=path.join(j.stage,'files');
       signal.throwIfAborted();
       await fsp.writeFile(path.join(out,marker), '', { flag:'wx' }).catch(e => { if (e.code !== 'EEXIST') throw e; });
-      let n = 1;
-      do {
-        j.final = path.join(j.base, n === 1 ? stem : stem+' ('+n+')'); n++;
-      } while (exists(j.final));
-      this.save();
-      await fsp.rename(out, j.final);
+      if (j.into) { j.final=j.into; this.save(); await fillIn(out, j.final); }
+      else {
+        let n = 1;
+        do {
+          j.final = path.join(j.base, n === 1 ? stem : stem+' ('+n+')'); n++;
+        } while (exists(j.final));
+        this.save();
+        await fsp.rename(out, j.final);
+      }
     }
     j.status='importing'; j.step='deploy';
-    j.gameId=this.extractOnly||j.patch?null:await register(this.root,j.final,stem);
+    /* a re-download belongs to the game it was for: the files are back where its program is, no new library entry */
+    j.gameId=j.relink||(this.extractOnly||j.patch?null:await register(this.root,j.final,stem));
     if (j.gameId || this.extractOnly || j.patch || j.local) {
       if (j.stage && ownedStage(j)) await fsp.rm(j.stage,{recursive:true,force:true});
       delete j.stage;
