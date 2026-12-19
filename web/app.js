@@ -1680,7 +1680,10 @@ async function settings(token){
   await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
-   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
+   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;
+   /* Glow and line preferences save separately from the picture controls. A preference-only refresh must not replace their unsaved preview. */
+   model=result?.scope==='home-background'?{...next,background:model.background}:next;
+   setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
   if(token===pageToken&&settingsSection)restoreSettingsScroll(settingsSection);
 }
 function basicSettings(main=document.querySelector('#main')){
