@@ -502,11 +502,13 @@ public sealed class GameTextMask : IDisposable {
     }
     object InPlace(Bitmap capture,byte[] px,Rectangle box,Point origin,string source,int chars,int epoch){
         var clock=System.Diagnostics.Stopwatch.StartNew();List<Rectangle> lines;
-        using(var only=capture.Clone(box,PixelFormat.Format32bppArgb))lines=TextDetector!=null?TextDetector(only):(Locator!=null?Locator(only):null)??TextLines(only);
+        /* the rows read with a margin round the box: a row it cuts into is found whole (TextErase.Around) */
+        var read=TextErase.Around(box,capture.Width,capture.Height);
+        using(var only=capture.Clone(read,PixelFormat.Format32bppArgb))lines=TextDetector!=null?TextDetector(only):(Locator!=null?Locator(only):null)??TextLines(only);
         double detectMs=Math.Round(clock.Elapsed.TotalMilliseconds,1);
-        var rows=TextDetect.Dialogue(lines,box.Width,box.Height,chars);
+        var rows=TextDetect.Dialogue(lines,read.Width,read.Height,chars);
         if(rows==null||rows.Count==0)return new{type="coverPlate",source=source,inplace=(object)null,reason="no rows",lines=lines.Count,detectMs=detectMs};
-        for(int i=0;i<rows.Count;i++){var r=rows[i];r.Offset(box.Location);rows[i]=r;}
+        for(int i=0;i<rows.Count;i++){var r=rows[i];r.Offset(read.Location);rows[i]=r;}
         int w=capture.Width,h=capture.Height;
         var patch=TextErase.Erase(px,w,h,rows,chars,box);
         if(patch==null)return new{type="coverPlate",source=source,inplace=(object)null,reason="no glyphs",lines=lines.Count,detectMs=detectMs};

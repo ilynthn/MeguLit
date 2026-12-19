@@ -67,16 +67,18 @@ static class TextEraseReplay {
    found.Add(Rectangle.FromLTRB(l+3,t+3,r-2,b-2));}
   return found;
  }
+ // the part of the picture the bridge reads the rows on (TextErase.Around since 2026-12-19; the box itself before)
+ static Rectangle ReadOn(Rectangle box,int W,int H){var m=typeof(TextErase).GetMethod("Around");return m==null?box:(Rectangle)m.Invoke(null,new object[]{box,W,H});}
  static string Json(Dictionary<string,object> d){return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(d);}
  // one picture through the in-place read: rows on the box, the dialogue's rows, erased; measured against the empty box
  static Dictionary<string,object> Measure(Bitmap game,Bitmap empty,Rectangle box,int chars,Func<Bitmap,List<Rectangle>> detect,List<Rectangle> keep,string outDir,string name,bool refine){
   var d=new Dictionary<string,object>();var clock=Stopwatch.StartNew();
-  List<Rectangle> lines;using(var crop=game.Clone(box,PixelFormat.Format32bppArgb))lines=detect(crop);
+  var read=ReadOn(box,game.Width,game.Height);List<Rectangle> lines;using(var crop=game.Clone(read,PixelFormat.Format32bppArgb))lines=detect(crop);
   d["detectMs"]=Math.Round(clock.Elapsed.TotalMilliseconds,1);
-  var rows=TextDetect.Dialogue(lines,box.Width,box.Height,chars);
+  var rows=TextDetect.Dialogue(lines,read.Width,read.Height,chars);
   d["lines"]=lines.Count;d["rows"]=rows==null?0:rows.Count;
   if(rows==null){d["patch"]=false;return d;}
-  for(int i=0;i<rows.Count;i++){var r=rows[i];r.Offset(box.Location);rows[i]=r;}
+  for(int i=0;i<rows.Count;i++){var r=rows[i];r.Offset(read.Location);rows[i]=r;}
   byte[] px=TextErase.Bytes(game),gt=empty==null?null:TextErase.Bytes(empty);
   clock.Restart();var patch=TextErase.Erase(px,game.Width,game.Height,rows,chars,box);d["eraseMs"]=Math.Round(clock.Elapsed.TotalMilliseconds,1);
   if(patch==null){d["patch"]=false;return d;}
@@ -117,9 +119,9 @@ static class TextEraseReplay {
   var d=new Dictionary<string,object>();var settle=typeof(TextErase).GetNestedType("Settle");object still=settle==null?null:Activator.CreateInstance(settle);
   int step=settle==null?0:(int)settle.GetField("StepMs").GetValue(null),most=settle==null?1:(int)settle.GetField("MaxReads").GetValue(null);
   MethodInfo isStill=settle==null?null:settle.GetMethod("Still");
-  Func<int,TextErase.Patch> erase=i=>{var f=frames[i];List<Rectangle> lines;using(var crop=f.Clone(box,PixelFormat.Format32bppArgb))lines=detect(crop);
-   var rows=TextDetect.Dialogue(lines,box.Width,box.Height,chars);if(rows==null)return null;
-   for(int k=0;k<rows.Count;k++){var r=rows[k];r.Offset(box.Location);rows[k]=r;}
+  Func<int,TextErase.Patch> erase=i=>{var f=frames[i];var read=ReadOn(box,f.Width,f.Height);List<Rectangle> lines;using(var crop=f.Clone(read,PixelFormat.Format32bppArgb))lines=detect(crop);
+   var rows=TextDetect.Dialogue(lines,read.Width,read.Height,chars);if(rows==null)return null;
+   for(int k=0;k<rows.Count;k++){var r=rows[k];r.Offset(read.Location);rows[k]=r;}
    return TextErase.Erase(TextErase.Bytes(f),f.Width,f.Height,rows,chars,box);};
   /* the picture on screen t ms after the line arrived */
   Func<double,int> shown=t=>{int k=0;for(int j=0;j<times.Count;j++)if(times[j]<=t)k=j;return k;};
@@ -172,6 +174,21 @@ static class TextEraseReplay {
    Console.WriteLine("short "+Json(new Dictionary<string,object>{{"rows",row==null?0:row.Count},{"longLineRows",lone==null?0:lone.Count}}));}
   // the line's text gone (a CG, the box emptied), the box's buttons still there: nothing of the line found, no patch
   using(var gone=Picture("solid",chars,false))Console.WriteLine("gone "+Json(Measure(gone,null,Box,34,Light,null,null,"gone",false)));
+  // 2026-12-19 live test (WHITE ALBUM2): the box the bridge is asked for is the reader's text box or the box found from the text: its
+  // left edge cut into the first character, its bottom ended at the last row's glyphs; the patch was cut to that box, so the edge of
+  // the first character and the last row's lower part (its drop shadow) stayed on screen beside and under the reader's line.
+  // inkOpen: the pixels of the line (where the picture differs from the empty box) the patch does not cover fully.
+  using(var game=Picture("solid",chars,true))using(var empty=Picture("solid",chars,false)){
+   var cut=Rectangle.FromLTRB(Box.Left+42,Box.Top,Box.Right,Box.Top+26+44+22);
+   byte[] g=TextErase.Bytes(game),e=TextErase.Bytes(empty);var read=ReadOn(cut,W,H);List<Rectangle> lines;using(var crop=game.Clone(read,PixelFormat.Format32bppArgb))lines=Light(crop);
+   var rows=TextDetect.Dialogue(lines,read.Width,read.Height,34);var d=new Dictionary<string,object>();d["rows"]=rows==null?0:rows.Count;
+   if(rows!=null){for(int i=0;i<rows.Count;i++){var r=rows[i];r.Offset(read.Location);rows[i]=r;}
+    var p=TextErase.Erase(g,W,H,rows,34,cut);long ink=0,open=0;int l=W,t=H,rt=0,b=0;
+    for(int y=Box.Top;y<Box.Bottom;y++)for(int x=Box.Left;x<Box.Left+700;x++){int i=(y*W+x)*4;if(Math.Abs(g[i]-e[i])+Math.Abs(g[i+1]-e[i+1])+Math.Abs(g[i+2]-e[i+2])<24)continue;
+     ink++;l=Math.Min(l,x);t=Math.Min(t,y);rt=Math.Max(rt,x+1);b=Math.Max(b,y+1);
+     bool hid=p!=null&&p.Area.Contains(x,y)&&p.Pixels[((y-p.Area.Top)*p.Area.Width+x-p.Area.Left)*4+3]==255;if(!hid)open++;}
+    d["ink"]=ink;d["inkOpen"]=open;d["inkBox"]=new[]{l,t,rt-l,b-t};d["area"]=p==null?null:new[]{p.Area.X,p.Area.Y,p.Area.Width,p.Area.Height};}
+   Console.WriteLine("edge "+Json(d));}
   // the game typing its line out, a character per frame at 30 fps after a box that came up empty, as WHITE ALBUM2 draws it: read
   // as the bridge reads (TextErase.Settle)
   {var frames=new List<Bitmap>();for(int i=0;i<50;i++){int n=Math.Max(0,i-6);frames.Add(Picture("solid",n<=20?new[]{n}:new[]{20,Math.Min(14,n-20)},n>0));}

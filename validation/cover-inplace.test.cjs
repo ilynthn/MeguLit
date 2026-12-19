@@ -60,6 +60,12 @@ test('the bridge\'s patch: the line\'s rows erased to the empty box, the buttons
   assert.equal(p.planCpu,'blur','without one this line goes on the blurred look');
   assert.ok(p.mean<=8,'the quick fill alone already hides the text '+JSON.stringify(p));
   assert.deepEqual([r.gone.rows,r.gone.patch],[0,false],'the line\'s text gone, the box\'s buttons still there: nothing erased '+JSON.stringify(r.gone));
+  /* 2026-12-19 live test (WHITE ALBUM2 (白色相簿2)): the box asked for cut into the first character and ended at the last row's glyphs;
+     the erase goes by the glyphs the game drew, all of them, their outline and shadow too, not by the box */
+  assert.equal(r.edge.rows,2,'both rows found '+JSON.stringify(r.edge));
+  assert.ok(r.edge.ink>500&&r.edge.inkOpen===0,'every pixel of the game\'s line lies under the patch '+JSON.stringify(r.edge));
+  const [ax,ay,aw,ah]=r.edge.area,[ix,iy,iw,ih]=r.edge.inkBox;
+  assert.ok(ax<=ix&&ay<=iy&&ax+aw>=ix+iw&&ay+ah>=iy+ih,'the erased area holds the bounds of every glyph '+JSON.stringify(r.edge));
   assert.equal(r.typing.coversLine,true,'a line typing out: erased where the rest of it will be '+JSON.stringify(r.typing));
   /* 2026-12-18 live test (WHITE ALBUM2): the bridge read the box 250 ms after the line, while the game was still typing it out with
      each character fading in; the rows not drawn yet were not found and the game's text showed through beside the reader's line.

@@ -50,6 +50,10 @@ public static class TextErase{
         for(int i=0;i<patch.Ink.Count;i++){var r=patch.Ink[i];r.Offset(region.Location);patch.Ink[i]=r;}
         return patch;
     }
+    // The part of the picture to read the line's rows on: the box asked for (the reader's text box, or the box found from the text)
+    // with a margin round it, so a row the box cuts into (its first character, the last row's lower half) is found whole, not cut or
+    // lost (2026-12-19 live test, WHITE ALBUM2).
+    public static Rectangle Around(Rectangle box,int W,int H){int m=Math.Max(8,Math.Min(32,box.Height/8));return Rectangle.Intersect(new Rectangle(0,0,W,H),Rectangle.Inflate(box,m,m));}
     static Patch Core(byte[] px,int W,int H,List<Rectangle> rows,int chars,Rectangle within){
         var clock=Stopwatch.StartNew();
         rows.Sort((a,b)=>a.Top.CompareTo(b.Top));
@@ -83,16 +87,21 @@ public static class TextErase{
         int left=int.MaxValue,right=0;foreach(var r in ink){left=Math.Min(left,r.Left);right=Math.Max(right,r.Right);}
         int remaining=chars>0?Math.Max(0,chars-(int)Math.Round(drawn/pitch)):0;
         int limit=Math.Max(right,within.Right-(int)Math.Round(em*.5));
+        /* 2026-12-19 live test (WHITE ALBUM2): a row's band goes as far as its glyphs do, their outline and drop shadow included, past
+           the box asked for too (the reader's text box or the box found from the text cut into the first character and ended at the
+           last row's glyphs, and the game's text showed beside and under the reader's line); the box only bounds where a line still
+           typing out will end */
+        var picture=new Rectangle(0,0,W,H);
         var bands=new List<Rectangle>();
         for(int i=0;i<ink.Count;i++){
             var r=ink[i];int top=r.Top,bottom=r.Bottom;
             /* the band takes in what was grown round the row and its readings: the rows of the grown mask over this row's run */
             /* up to the row above's drop shadow; down to its own (the readings over the row below are that row's) */
-            int rt=i>0?Math.Max(within.Top,ink[i-1].Bottom+dil+2):within.Top,rb=Math.Min(within.Bottom,Math.Min(i+1<ink.Count?ink[i+1].Top:H,r.Bottom+dil+3));
+            int rt=i>0?ink[i-1].Bottom+dil+2:Math.Max(0,Math.Min(within.Top,r.Top-dil-2)),rb=Math.Min(H,Math.Min(i+1<ink.Count?ink[i+1].Top:H,r.Bottom+dil+3));
             for(int y=rt;y<rb;y++){bool any=false;for(int x=r.Left;x<r.Right&&!any;x++)any=grown[y*W+x];if(any){top=Math.Min(top,y);bottom=Math.Max(bottom,y+1);}}
             int end=r.Right+dil+1;
             if(i==ink.Count-1&&remaining>0){int more=(int)Math.Ceiling(remaining*pitch);int room=Math.Max(0,limit-end);end+=Math.Min(more,room);remaining-=Math.Min(remaining,(int)Math.Floor(room/pitch));}
-            bands.Add(Rectangle.Intersect(within,Rectangle.FromLTRB(Math.Min(r.Left,left)-dil-1,top-1,end,bottom+1)));
+            bands.Add(Rectangle.Intersect(picture,Rectangle.FromLTRB(Math.Min(r.Left,left)-dil-1,top-1,end,bottom+1)));
         }
         // characters past the box's width: on the rows below, a line apart
         if(remaining>0){
