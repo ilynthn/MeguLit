@@ -584,6 +584,58 @@ async function inPlace(t,more={}){
  const patch=(source,m)=>page.evaluate(([source,m])=>window.__megulitChinese.coverPlate({type:'coverPlate',source,inplace:m}),[source,m]).then(()=>settle(page));
  return {page,answer,line,patch};
 }
+/* 2026-12-19 (owner, 12-18 test pack): the frame of 模糊背景 / 玻璃面板 could only be moved; it is also sized by its four edges and
+   four corners while Alt+T is open, with MeguLit's own resize pointers. The size the user gives it wins over every scene's box
+   (it stays as given on the next scene), the opposite edge stays where it was, and the line is laid inside the frame. */
+test('cover mode size: an edge or a corner sizes the frame, the far edge stays, the size holds on the next scene and the line stays inside',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ await openOnMask(page);
+ const handles=await page.evaluate(()=>[...document.querySelectorAll('.megulit-cover-grips>[data-edge]')].map(u=>{const r=u.getBoundingClientRect();
+  return {edge:u.dataset.edge,cursor:getComputedStyle(u).cursor,reached:document.elementFromPoint(r.width>24?r.left+24:r.left+r.width/2,r.height>24?r.top+24:r.top+r.height/2)===u,box:{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}};}));
+ assert.deepEqual(handles.map(h=>h.edge).sort(),['e','n','ne','nw','s','se','sw','w'],'four edges and four corners');
+ for(const h of handles){
+  assert.ok(h.box.w>0&&h.box.h>0,h.edge+' can be taken');
+  /* the menu lies over the right of the game here: the others are reached, under the line\'s first row and at the panel\'s round corners too */
+  if(['n','w','nw','sw'].includes(h.edge))assert.equal(h.reached,true,h.edge+' is under the pointer, not cut off by the round corner');
+  assert.match(h.cursor,/resize-(ew|ns|nwse|nesw)\.svg/,h.edge+': MeguLit\'s own resize pointer '+h.cursor);
+ }
+ assert.equal(await page.evaluate(()=>['W','H'].every(n=>!!document.querySelector('.megulit-cn-dialog[open] [data-cover-move] [name=galCoverFrame'+n+']'))),true,'width and height beside left / right and up / down');
+ const pull=async(edge,dx,dy)=>{const h=(await page.evaluate(e=>{const r=document.querySelector('.megulit-cover-grips>[data-edge='+e+']').getBoundingClientRect();return {x:r.width>24?r.left+24:r.left+r.width/2,y:r.height>24?r.top+24:r.top+r.height/2};},edge));
+  await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:h.x,y:h.y,buttons:0});
+  await page.c.send('Input.dispatchMouseEvent',{type:'mousePressed',x:h.x,y:h.y,button:'left',buttons:1,clickCount:1});
+  for(let i=1;i<=8;i++)await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:h.x+dx*i/8,y:h.y+dy*i/8,button:'left',buttons:1});
+  await page.c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:h.x+dx,y:h.y+dy,button:'left',buttons:0,clickCount:1});
+  await settle(page);return seen(page);};
+ const start=await seen(page);
+ let v=await pull('w',-64,0);
+ assert.ok(Math.abs(v.box.left-(start.box.left-64))<=3,'the left edge went where it was pulled '+JSON.stringify([start.box,v.box]));
+ assert.ok(Math.abs(v.box.left+v.box.width-(start.box.left+start.box.width))<=3,'the right edge stayed');
+ assert.equal(v.box.top,start.box.top,'a side edge does not change the height');assert.equal(v.box.height,start.box.height);
+ const p1=await page.evaluate(()=>window.__megulitChinese.galPreferences());
+ assert.ok(p1.coverFrameW>0&&p1.coverFrameH===0,'the width is the user\'s, the height still the scene\'s '+JSON.stringify([p1.coverFrameW,p1.coverFrameH]));
+ const mid=v;
+ v=await pull('sw',24,-30);
+ assert.ok(Math.abs(v.box.top-mid.box.top)<=3,'a bottom corner keeps the top '+JSON.stringify([mid.box,v.box]));
+ assert.ok(Math.abs(v.box.left+v.box.width-(mid.box.left+mid.box.width))<=3,'a left corner keeps the right edge');
+ assert.ok(Math.abs(v.box.height-(mid.box.height-30))<=3&&Math.abs(v.box.width-(mid.box.width-24))<=3,'both sizes changed by the pull '+JSON.stringify([mid.box,v.box]));
+ const sized=v;
+ assert.ok(v.lineBox.left>=v.box.left-1&&v.lineBox.right<=v.box.left+v.box.width+1,'the line lies inside the sized frame '+JSON.stringify([v.lineBox,v.box]));
+ /* the next scene's box is another size: the user's size holds */
+ await profile(page,{coverFrameArea:{client:[1280,720],x:300,y:500,w:600,h:170}});await settle(page);
+ v=await seen(page);
+ assert.deepEqual([v.box.width,v.box.height],[sized.box.width,sized.box.height],'the size the user gave holds on another scene');
+ /* back to the scene's own size: both fields at 0 */
+ await prefs(page,{coverFrameW:0,coverFrameH:0,coverFrameX:0,coverFrameY:0});
+ v=await seen(page);
+ assert.ok(Math.abs(v.box.width-start.box.width*600/796)<40,'with 0 the frame is the scene\'s size again '+JSON.stringify(v.box));
+ /* closed: the handles are the game's */
+ await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
+ await page.waitForFunction(()=>!document.querySelector('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving]'));await settle(page);
+ assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.megulit-cover-grips>[data-edge]')].some(u=>u.checkVisibility())),false,'no handle while Alt+T is closed');
+});
+
 test('原位换字 with the typewriter: the patch covers what the reader has typed, the game\'s own text shows where it has not yet',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const {page,answer,line,patch}=await inPlace(t,{typewriter:true,typewriterSpeed:5});
  await line(SECOND,6);await patch(SECOND,answer);

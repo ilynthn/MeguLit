@@ -68,6 +68,17 @@ body.megulit-cover-hidden .megulit-cover-frame{display:none}
 .megulit-cover-frame>i{position:absolute;inset:0;background:linear-gradient(180deg,var(--cf-tone-a),var(--cf-tone-b))}
 .megulit-cover-frame>span{position:absolute;left:var(--cf-fl);right:var(--cf-fr);bottom:var(--cf-fb);top:var(--cf-ft)}
 .megulit-cover-frame[data-grab]>span{pointer-events:auto;cursor:var(--mg-cursor-move,move);touch-action:none}
+.megulit-cover-grips{position:fixed;left:0;top:0;width:0;height:0;z-index:21;pointer-events:none;--cf-radius:0px}
+.megulit-cover-grips[hidden]{display:none}
+.megulit-cover-grips>u{position:absolute;touch-action:none;pointer-events:auto}
+.megulit-cover-grips>u[data-edge=n],.megulit-cover-grips>u[data-edge=s]{left:12px;right:12px;height:8px;cursor:var(--mg-cursor-resize-ns,ns-resize)}
+.megulit-cover-grips>u[data-edge=w],.megulit-cover-grips>u[data-edge=e]{top:12px;bottom:12px;width:8px;cursor:var(--mg-cursor-resize-ew,ew-resize)}
+.megulit-cover-grips>u[data-edge=n]{top:0}.megulit-cover-grips>u[data-edge=s]{bottom:0}.megulit-cover-grips>u[data-edge=w]{left:0}.megulit-cover-grips>u[data-edge=e]{right:0}
+.megulit-cover-grips>u[data-edge=nw],.megulit-cover-grips>u[data-edge=ne],.megulit-cover-grips>u[data-edge=sw],.megulit-cover-grips>u[data-edge=se]{width:12px;height:12px;--cf-in:calc(var(--cf-radius) * .29)}
+.megulit-cover-grips>u[data-edge^=n]:not([data-edge=n]){top:var(--cf-in)}.megulit-cover-grips>u[data-edge^=s]:not([data-edge=s]){bottom:var(--cf-in)}
+.megulit-cover-grips>u[data-edge$=w]:not([data-edge=w]){left:var(--cf-in)}.megulit-cover-grips>u[data-edge$=e]:not([data-edge=e]){right:var(--cf-in)}
+.megulit-cover-grips>u[data-edge=nw],.megulit-cover-grips>u[data-edge=se]{cursor:var(--mg-cursor-resize-nwse,nwse-resize)}
+.megulit-cover-grips>u[data-edge=ne],.megulit-cover-grips>u[data-edge=sw]{cursor:var(--mg-cursor-resize-nesw,nesw-resize)}
 .megulit-cover-frame[data-dragging]{transition:none;will-change:translate}
 body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{will-change:translate}
 body.megulit-cover-moved #reader-host .sentence-window.megulit-hook-reader{translate:var(--megulit-cover-shift,0px 0px)}
@@ -110,7 +121,11 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  const frame=document.createElement('div'),pic=document.createElement('b'),tone=document.createElement('i'),hit=document.createElement('span');
  frame.className='megulit-cover-frame';frame.setAttribute('aria-hidden','true');frame.hidden=true;hit.className='megulit-cover-frame-hit';
  /* in #reader-host beside the line: the host is fixed, so it is its own stack and a frame outside it would lie over the whole reader */
- frame.append(pic,tone,hit);(document.getElementById('reader-host')||document.body).prepend(frame);
+ /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 is sized by its four edges and four corners while Alt+T is open */
+ const edges=['n','s','w','e','nw','ne','sw','se'].map(k=>{const u=document.createElement('u');u.dataset.edge=k;return u;});
+ frame.append(pic,tone,hit);const grips=document.createElement('div');grips.className='megulit-cover-grips';grips.setAttribute('aria-hidden','true');grips.hidden=true;grips.append(...edges);
+ /* over the line (z 20): an edge under the line's first row is still taken; only the 8 px rims take the pointer */
+ {const host=document.getElementById('reader-host')||document.body;host.prepend(frame);host.append(grips);}
 
  const prefs=()=>b.galPreferences?.()||{};
  const prof=k=>window.MeguLitProfile?.get?.('placement.'+k,null)??null;
@@ -223,11 +238,13 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   return parts?"path('"+parts+"')":'inset(50%)';
  }
  function place(){
+  /* an edge being pulled lays the frame itself until release */
+  if(drag?.size)return;
   const e=fades(),p=pad();
   css(frame,'left',(rect.left-e.l)+'px');css(frame,'top',(rect.top-e.t)+'px');css(frame,'width',(rect.width+e.l+e.r)+'px');css(frame,'height',(rect.height+e.t+e.b)+'px');
   for(const k of ['l','t','r','b','mb'])css(frame,'--cf-'+(k==='mb'?'mb':'f'+k),e[k]+'px');css(frame,'--cf-blur',blurPx()+'px');
   css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,rect.radius??PANEL_RADIUS)))+'px');
-  css(pic,'inset',(-p)+'px');css(frame,'clip-path',clip());data('page',String(page()));
+  css(pic,'inset',(-p)+'px');css(frame,'clip-path',clip());data('page',String(page()));grip();
  }
  const rgba=(c,a)=>'rgba('+c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+','+a.toFixed(3)+')';
  const hex=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
@@ -378,10 +395,11 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    if(want2==='blend'&&(!plate||stale)){look='blend';note=plate?'stale':'noPlate';hideNow();plain(false);follow(null);data('look',look);data('wanted',want2);data('note',note);cardState();return;}
    look=want2;note='';}
   if(look==='panel'&&!page())rect=capsule(rect);
+  const sized=look==='inplace'?null:size(rect);if(sized)rect=sized;
   {const s=shift();if(s)rect={...rect,left:rect.left+s.x,top:rect.top+s.y};moved(s);}
   data('look',look);data('wanted',want2);data('note',note);
   place();paint();
-  follow(look==='inplace'?inplaceRows(next,answer):next.source==='found'?next:null);if(want)show();plain(true);cardState();
+  follow(look==='inplace'?inplaceRows(next,answer):sized?boxOf(sized):next.source==='found'?next:null);if(want)show();plain(true);cardState();
  }
  /* 2026-12-19 (owner): the frame of 模糊背景 / 玻璃面板 goes where the user puts it (coverFrameX/Y, % of the game window: dragged
     while Alt+T is open, or its two sliders; both are the same two fields), and the reader's line goes with it. 原位换字 lies on the
@@ -389,11 +407,22 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function shift(){const p=prefs(),c=b.gameArea?.();if(!c||chosen()==='blend'||page())return null;
   const v=k=>Math.max(-50,Math.min(50,Number(p[k])||0)),x=v('coverFrameX'),y=v('coverFrameY');
   return x||y?{x:Math.round(c.width*x/100),y:Math.round(c.height*y/100)}:null;}
+ /* the size the user gave the frame by its edges (coverFrameW/H, % of the game window, 0 = the scene's own): it wins over every
+    scene's box, about the same middle, so a scene changes where the frame is and not how big; the line is laid in it as in a box
+    the bridge found */
+ function size(r){const p=prefs(),c=b.gameArea?.();if(!c||!r||chosen()==='blend'||page())return null;
+  const v=k=>Math.max(0,Math.min(100,Number(p[k])||0)),w=v('coverFrameW'),h=v('coverFrameH');if(!w&&!h)return null;
+  const W=w?Math.round(c.width*w/100):r.width,H=h?Math.round(c.height*h/100):r.height;
+  return {...r,left:Math.round(r.left+(r.width-W)/2),top:Math.round(r.top+(r.height-H)/2),width:W,height:H};}
+ function boxOf(r){const c=b.gameArea?.();return c?{x:r.left-c.left,y:r.top-c.top,width:r.width,height:r.height,cw:c.width,ch:c.height,lines:[]}:null;}
  function moved(s){lastShift=s;if(drag)s={x:(s?.x||0)+drag.dx,y:(s?.y||0)+drag.dy};const on=!!s&&(s.x!==0||s.y!==0);if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
   css(document.body,'--megulit-cover-shift',on?s.x+'px '+s.y+'px':'');}
  /* the frame takes the pointer only while Alt+T is open (a drag moves it); otherwise a click on its blank part is the game's */
  function grab(){const on=!!bound?.card?.closest('[open]')&&prefs().coverFrame===true&&chosen()!=='blend'&&!frame.hidden&&!page();
-  if(on!==('grab' in frame.dataset)){if(on)frame.dataset.grab='';else delete frame.dataset.grab;window.__megulitHitRegionsRefresh?.(true);}}
+  if(on!==('grab' in frame.dataset)){if(on)frame.dataset.grab='';else delete frame.dataset.grab;window.__megulitHitRegionsRefresh?.(true);}grip();}
+ /* the edges lie on the frame's own box (without its fades), over the line */
+ function grip(){if(drag?.size)return;const on='grab' in frame.dataset&&!frame.hidden&&!!rect;if(grips.hidden===on)grips.hidden=!on;if(!on)return;
+  for(const [k,v] of [['left',rect.left],['top',rect.top],['width',rect.width],['height',rect.height]])css(grips,k,Math.round(v)+'px');css(grips,'--cf-radius',frame.style.getPropertyValue('--cf-radius'));}
  /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2), 玻璃面板 dragged in Alt+T: 「卡爆了」, the game went black, the panel's
     edge in steps): every pointer move wrote both fields, and each of their input and change events ran Alt+T's whole preview
     (every setting read and applied again, sent to the host), the frame was laid out again, its glass read moved (the bridge read
@@ -410,16 +439,52 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   /* the drag's own offset: the value it will leave in the fields, in px */
   const at=e=>{const x=r1(p0+(e.clientX-x0)*100/c.width),y=r1(q0+(e.clientY-y0)*100/c.height);return {x,y,dx:Math.round(c.width*x/100)-Math.round(c.width*p0/100),dy:Math.round(c.height*y/100)-Math.round(c.height*q0/100)};};
   let last=null;
-  const step=()=>{drag.frame=0;if(!last)return;css(frame,'translate',last.dx||last.dy?last.dx+'px '+last.dy+'px':'');drag.dx=last.dx;drag.dy=last.dy;moved(lastShift);
+  const step=()=>{drag.frame=0;if(!last)return;for(const el of [frame,grips])css(el,'translate',last.dx||last.dy?last.dx+'px '+last.dy+'px':'');drag.dx=last.dx;drag.dy=last.dy;moved(lastShift);
    /* the fields show the value without their events (no preview until release) */
    if(fx.value!==String(last.x))fx.value=String(last.x);if(fy.value!==String(last.y))fy.value=String(last.y);};
   const move=e=>{last=at(e);if(!drag.frame)drag.frame=requestAnimationFrame(step);};
   const end=e=>{hit.removeEventListener('pointermove',move);hit.removeEventListener('pointerup',end);hit.removeEventListener('pointercancel',end);
    if(drag.frame)cancelAnimationFrame(drag.frame);const done=e.type==='pointerup'?at(e):null;
-   drag=null;css(frame,'translate','');delete frame.dataset.dragging;
+   drag=null;css(frame,'translate','');css(grips,'translate','');delete frame.dataset.dragging;
    if(done){put(fx,String(done.x));put(fy,String(done.y));}else{fx.value=String(p0);fy.value=String(q0);}
    tick();window.__megulitHitRegionsRefresh?.(true);};
   hit.addEventListener('pointermove',move);hit.addEventListener('pointerup',end);hit.addEventListener('pointercancel',end);
+ });
+ /* an edge or a corner sizes the frame: the opposite edge stays (the size grows about the middle, so the middle moves by half the
+    pull, which is the position fields' share); as for a move, the gesture only lays the frame, at most once a frame, and the
+    fields are written once on release */
+ for(const u of edges)u.addEventListener('pointerdown',event=>{
+  const card=bound?.card,c=b.gameArea?.();if(!('grab' in frame.dataset)||event.button!==0||!card||!c||drag||!rect)return;
+  const field=n=>card.querySelector('[name=galCoverFrame'+n+']'),fx=field('X'),fy=field('Y'),fw=field('W'),fh=field('H');if(!fx||!fy||!fw||!fh)return;
+  event.preventDefault();event.stopPropagation();u.setPointerCapture?.(event.pointerId);
+  const k=u.dataset.edge,x0=event.clientX,y0=event.clientY,r0={...rect},p=prefs(),px0=Number(p.coverFrameX)||0,py0=Number(p.coverFrameY)||0;
+  const box0={left:frame.offsetLeft,top:frame.offsetTop,width:frame.offsetWidth,height:frame.offsetHeight};
+  const pct=(v,lo,hi)=>Math.round(Math.max(lo,Math.min(hi,v))*10)/10,minW=Math.max(48,c.width*.08),minH=Math.max(32,c.height*.06);
+  const horizontal=/[we]/.test(k),vertical=/^[ns]/.test(k);
+  drag={dx:0,dy:0,glass:b.coverFrameGlass(),frame:0,size:true};frame.dataset.dragging='';window.__megulitHitRegionsRefresh?.(true);
+  const at=e=>{let w=r0.width,h=r0.height,cx=0,cy=0;
+   if(k.includes('w')){const m=Math.max(r0.width-c.width,Math.min(e.clientX-x0,r0.width-minW));w=r0.width-m;cx=m/2;}
+   else if(k.includes('e')){const m=Math.min(c.width-r0.width,Math.max(e.clientX-x0,minW-r0.width));w=r0.width+m;cx=m/2;}
+   if(k.startsWith('n')){const m=Math.max(r0.height-c.height,Math.min(e.clientY-y0,r0.height-minH));h=r0.height-m;cy=m/2;}
+   else if(k.startsWith('s')){const m=Math.min(c.height-r0.height,Math.max(e.clientY-y0,minH-r0.height));h=r0.height+m;cy=m/2;}
+   return {w,h,cx,cy,W:pct(w*100/c.width,1,100),H:pct(h*100/c.height,1,100),X:pct(px0+cx*100/c.width,-50,50),Y:pct(py0+cy*100/c.height,-50,50)};};
+  let last=null;
+  const step=()=>{drag.frame=0;if(!last)return;const {w,h,cx,cy}=last;
+   css(frame,'left',Math.round(box0.left+(r0.width-w)/2+cx)+'px');css(frame,'width',Math.round(box0.width+w-r0.width)+'px');
+   css(frame,'top',Math.round(box0.top+(r0.height-h)/2+cy)+'px');css(frame,'height',Math.round(box0.height+h-r0.height)+'px');
+   css(grips,'left',Math.round(r0.left+(r0.width-w)/2+cx)+'px');css(grips,'width',Math.round(w)+'px');css(grips,'top',Math.round(r0.top+(r0.height-h)/2+cy)+'px');css(grips,'height',Math.round(h)+'px');
+   if(horizontal&&fw.value!==String(last.W))fw.value=String(last.W);if(vertical&&fh.value!==String(last.H))fh.value=String(last.H);
+   if(fx.value!==String(last.X))fx.value=String(last.X);if(fy.value!==String(last.Y))fy.value=String(last.Y);};
+  const move=e=>{last=at(e);if(!drag.frame)drag.frame=requestAnimationFrame(step);};
+  const id=event.pointerId,off=new AbortController();
+  const end=e=>{if(e.pointerId!==id)return;off.abort();
+   if(drag.frame)cancelAnimationFrame(drag.frame);const done=e.type==='pointerup'&&(e.clientX!==x0||e.clientY!==y0)?at(e):null;
+   drag=null;delete frame.dataset.dragging;
+   if(done){if(horizontal)put(fw,String(done.W));if(vertical)put(fh,String(done.H));put(fx,String(done.X));put(fy,String(done.Y));}
+   else{fw.value=String(Number(p.coverFrameW)||0);fh.value=String(Number(p.coverFrameH)||0);fx.value=String(px0);fy.value=String(py0);}
+   tick();window.__megulitHitRegionsRefresh?.(true);};
+  /* on the window, as the lookup card's drag: the gesture ends wherever the pointer is let go */
+  addEventListener('pointermove',e=>{if(e.pointerId===id)move(e);},{capture:true,signal:off.signal});addEventListener('pointerup',end,{capture:true,signal:off.signal});addEventListener('pointercancel',end,{capture:true,signal:off.signal});
  });
  /* 原位换字: the reader's line lies on the rows the bridge erased, in the box the frame was asked for (client device px) */
  function inplaceRows(box,answer){
