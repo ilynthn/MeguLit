@@ -34,21 +34,25 @@
 .megulit-qq-pop .qq-card.qq-card-in{transform:none}
 .megulit-qq-pop .qq-card::before{display:none}
 
-.qq-titlebar{z-index:3;order:1;flex:none;align-self:center}
+.qq-titlebar{order:1;display:flex;align-items:center;flex:none;align-self:center;height:24px}
 .titlebar .qq-titlebar .qq-pill{
- height:24px;min-height:24px;padding:0 8px!important;gap:4px;
+ display:inline-flex;box-sizing:border-box;align-items:center;position:static;transform:none;
+ height:24px;min-height:24px;padding:0 8px!important;gap:4px;border-radius:12px;
  color:var(--t2,#b39b8d)!important;background:transparent!important;border-color:transparent!important;
  box-shadow:none!important;font:400 12px/24px var(--nav-sans,sans-serif)!important;
 }
 .titlebar .qq-titlebar .qq-pill:hover,.titlebar .qq-titlebar .qq-pill[aria-expanded=true]{
  color:var(--t1,#f1e0d2)!important;background:var(--mgc-tint,rgba(255,255,255,.08))!important;
 }
-.qq-titlebar .qq-pill .cap-ico{display:block;width:16px;height:16px}
+.qq-titlebar .qq-pill .cap-ico{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .qq-titlebar .qq-card{
- top:calc(100% + 8px);right:0;left:auto;z-index:5;
+ position:fixed;inset:auto;margin:0;
+ max-height:calc(100dvh - 16px);overflow:auto;
  background:color-mix(in srgb,var(--mgc-plate,#191315) 90%,transparent);
  backdrop-filter:blur(18px) saturate(1.2);
  transform:translateY(-6px) scale(.97);transform-origin:100% 0
 }
+.qq-titlebar .qq-card:not(:popover-open){display:none}
+.qq-titlebar .qq-card::before{display:none}
 .qq-titlebar .qq-card.qq-card-in{transform:none}
 @media(max-width:1120px){.titlebar .qq-titlebar .cap-txt{display:none}}

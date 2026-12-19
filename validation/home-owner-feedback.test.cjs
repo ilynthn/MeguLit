@@ -53,28 +53,13 @@ test('店主反馈：真实首页入口的精选、QQ 浮层和共用控件',{sk
   release();
   await until(current+'.src==='+JSON.stringify(other));
   assert.notEqual(await evaluate(current+'.dataset.url'),'zh1','离开的预览不会被旧请求切回');
+  await until("!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(a=>a.playState==='running')");
   const tilt=await evaluate(`(()=>{const x=document.querySelector('.hc-card.is-info'),r=x.getBoundingClientRect();x.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'mouse',button:0,clientX:r.left+r.width*.85,clientY:r.top+r.height*.85,bubbles:true}));x.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:r.left+r.width*.85,clientY:r.top+r.height*.85,bubbles:true}));return true;})()`);
   assert.equal(tilt,true);await wait(400);
   const scale=await evaluate("Number((document.querySelector('.hc-card.is-info .tv-face').style.transform.match(/scale\\(([^)]+)/)||[])[1])");
   assert.ok(scale>=.987&&scale<1,'按下时主角卡只轻微下沉：'+scale);
  });
  release();
-
- await t.test('A27 QQ 紧邻学习模式，悬停不挤页面，指针能进入浮层',async()=>{
-  const state="(()=>{const q=s=>document.querySelector(s),p=q('.qq-titlebar .qq-pill'),c=q('.qq-titlebar .qq-card'),m=q('.learning-mode'),main=q('#main');return {exists:!!p,old:!!q('.hd-foot .qq-pill'),x:p?.getBoundingClientRect().left,px:p?.getBoundingClientRect().right,py:p?.getBoundingClientRect().top,ly:m.getBoundingClientRect().left,w:main.clientWidth,h:main.clientHeight,t:main.getBoundingClientRect().top,open:c&&!c.hidden};})()";
-  const before=await evaluate(state);
-  assert.equal(before.exists,true,'入口在主窗口顶栏而不是页脚');assert.equal(before.old,false);
-  assert.ok(before.px<=before.ly,'QQ 在学习模式左边');assert.equal(before.open,false);
-  const p=await evaluate("(()=>{const r=document.querySelector('.qq-titlebar .qq-pill').getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()");
-  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p,button:'none',buttons:0,pointerType:'mouse'});
-  await until("document.querySelector('.qq-titlebar .qq-card').classList.contains('qq-card-in')");
-  const after=await evaluate(state);assert.deepEqual([after.w,after.h,after.t],[before.w,before.h,before.t],'浮层不挤动视口');
-  const inside=await evaluate("(()=>{const b=document.querySelector('.qq-titlebar .qq-card');const r=b.getBoundingClientRect();return{left:r.left,top:r.top,x:Math.round(r.left+r.width/2),y:Math.round(r.top+28)};})()");
-  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:inside.x,y:inside.y,button:'none',buttons:0,pointerType:'mouse'});
-  await wait(400);
-  assert.equal(await evaluate('document.elementFromPoint('+inside.x+','+inside.y+').closest(".qq-card")!==null'),true,'浮层在内容前且可操作');
-  assert.equal((await evaluate(state)).open,true,'指针进入浮层不关闭');
- });
 
  await t.test('A20 保留的关注列表安静刷新两次，按一次只关注一次',async()=>{
   const out=await evaluate(`(async()=>{const {bindSocial}=await import('/leaderboard-social.js');
@@ -88,6 +73,10 @@ test('店主反馈：真实首页入口的精选、QQ 浮层和共用控件',{sk
  });
 
  await t.test('A34 主界面用自绘滚动条和拖动指针，不反复显示可见标签',async()=>{
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:380,y:14,button:'none',buttons:0,pointerType:'mouse'});
+  await wait(200);
+  await evaluate("(()=>{const footer=document.createElement('div');footer.style.height='100vh';document.querySelector('#main').append(footer);return 1;})()");
+  await until("document.querySelector('#main').scrollHeight>document.querySelector('#main').clientHeight");
   const styles=await evaluate("(()=>{const a=document.querySelector('#main'),corner=document.querySelector('.corner-nw');return {width:getComputedStyle(a,'::-webkit-scrollbar').width,thumb:getComputedStyle(a,'::-webkit-scrollbar-thumb').boxShadow,cursor:getComputedStyle(corner).cursor};})()");
   await evaluate(`(()=>{const toolbar=document.createElement('div');toolbar.style='position:fixed;z-index:2147483647;top:150px;left:12px;background:#222;color:#fff';toolbar.innerHTML='<button id="repeat" title="See details">See  details</button><button id="only" aria-label="窗口提示" title="窗口提示">…</button><button id="clipped" style="width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="有很长很长的可见名字">有很长很长的可见名字</button>';document.body.append(toolbar);return 1;})()`);
   const hover=async id=>{const pos=await evaluate("(()=>{const r=document.getElementById("+JSON.stringify(id)+").getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};})()");
@@ -95,6 +84,30 @@ test('店主反馈：真实首页入口的精选、QQ 浮层和共用控件',{sk
   const result={width:styles.width,branded:styles.thumb.includes('rgb(200, 50, 60)'),resize:styles.cursor.includes('resize-nwse.svg'),
    repeat:await hover('repeat'),icon:await hover('only'),clipped:await hover('clipped')};
   assert.deepEqual(result,{width:'16px',branded:true,resize:true,repeat:'',icon:'窗口提示',clipped:'有很长很长的可见名字'},
-   '真实主界面使用自绘滚动条/缩放指针，保留必要提示，只省略完全可见的重复标签');
+   '真实主界面使用自绘滚动条/缩放指针，保留必要提示，只省略完全可见的重复标签 '+styles.thumb);
  });
+ await t.test('A27 QQ 提示卡完整显示在标题栏和主内容上方',async()=>{
+  const state="(()=>{const q=s=>document.querySelector(s),p=q('.qq-titlebar .qq-pill'),c=q('.qq-titlebar .qq-card'),m=q('.learning-mode'),main=q('#main');return {exists:!!p,old:!!q('.hd-foot .qq-pill'),x:p?.getBoundingClientRect().left,px:p?.getBoundingClientRect().right,py:p?.getBoundingClientRect().top,ly:m.getBoundingClientRect().left,w:main.clientWidth,h:main.clientHeight,t:main.getBoundingClientRect().top,open:c&&!c.hidden};})()";
+  const before=await evaluate(state);
+  assert.equal(before.exists,true,'入口在主窗口顶栏而不是页脚');assert.equal(before.old,false);
+  assert.ok(before.px<=before.ly,'QQ 在学习模式左边');assert.equal(before.open,false);
+  const p=await evaluate(`(()=>{const b=document.querySelector('.qq-titlebar .qq-pill'),r=b.getBoundingClientRect(),h=b.closest('.titlebar-end').getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,inside:r.top>=Math.max(0,h.top)-.5&&r.bottom<=h.bottom+.5,r:r.toJSON(),h:h.toJSON(),anchor:b.parentElement.getBoundingClientRect().toJSON(),css:[getComputedStyle(b).margin,getComputedStyle(b).translate,getComputedStyle(b).height,getComputedStyle(b).display,getComputedStyle(b).alignSelf]};})()`);
+  assert.equal(p.inside,true,'整个 QQ 按钮都在可见顶栏第一行 '+JSON.stringify(p));
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y,button:'none',buttons:0,pointerType:'mouse'});
+  await until("!!document.querySelector('.qq-titlebar .qq-card.qq-card-in')");await wait(300);
+  const after=await evaluate(state);assert.deepEqual([after.w,after.h,after.t],[before.w,before.h,before.t],'浮层不挤动视口');
+  const visible=await evaluate(`(()=>{const b=document.querySelector('.qq-titlebar .qq-card'),r=b.getBoundingClientRect(),p=document.querySelector('.qq-titlebar .qq-pill').getBoundingClientRect();
+   const center=sel=>{const o=b.querySelector(sel),g=o.getBoundingClientRect();return{x:Math.round(g.left+g.width/2),y:Math.round(g.top+g.height/2)};};
+   const pic=center('.qq-qr'),join=center('[data-qq-open]'),hit=q=>document.elementFromPoint(q.x,q.y);
+   return {anchored:p.left+p.width/2>=r.left&&p.left+p.width/2<=r.right&&r.top>=p.bottom-1,
+    qr:hit(pic)===b.querySelector('.qq-qr'),bottom:!!hit(join)?.closest('[data-qq-open]'),join};})()`);
+  assert.deepEqual([visible.anchored,visible.qr,visible.bottom],[true,true,true],'卡片正下方，二维码中心和最下方按钮能真正命中');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...visible.join,button:'none',buttons:0,pointerType:'mouse'});
+  await wait(400);
+  assert.equal((await evaluate(state)).open,true,'指针进入浮层底部不关闭');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:3,y:500,button:'none',buttons:0,pointerType:'mouse'});
+  await until("!document.querySelector('.qq-titlebar .qq-card').matches(':popover-open')");
+ });
+
+
 });
