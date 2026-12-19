@@ -58,8 +58,23 @@ function place(el){
  tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';tip.classList.toggle('megu-tip-above',above);
 }
 
+/* Repeating a visible label adds nothing. Keep icon labels, extra context and the full
+   name of a clipped control. Evaluate at hover because clipping changes with layout. */
+const tidy=text=>String(text||'').replace(/\s+/g,' ').trim();
+function hint(el){
+ const text=el?.dataset.tooltip;
+ if(!text)return false;
+ const visible=tidy(el.innerText);
+ if(!visible||visible!==tidy(text))return true;
+ return [el,...el.querySelectorAll('*')].some(node=>{
+  const {overflowX,overflowY}=getComputedStyle(node);
+  return (overflowX!=='visible'&&node.scrollWidth>node.clientWidth+1)||
+         (overflowY!=='visible'&&node.scrollHeight>node.clientHeight+1);
+ });
+}
+
 function show(el){
- if(!el.isConnected||!el.dataset.tooltip)return;
+ if(!el.isConnected||!hint(el))return;
  clearTimeout(hideTimer);ensureTip();current=el;fill(el.dataset.tooltip);
  /* re-opening moves the hint to the top of the top layer, above any modal dialog opened since */
  if(tip.matches(':popover-open'))tip.hidePopover();tip.classList.remove('on');tip.showPopover();place(el);
@@ -72,11 +87,11 @@ function hide(now){
  hideTimer=setTimeout(()=>{if(!current&&tip.matches(':popover-open'))tip.hidePopover();},now?0:FADE_MS);
 }
 
-function refresh(el){if(el!==current)return;if(el.dataset.tooltip&&el.isConnected){fill(el.dataset.tooltip);place(el);}else hide(true);}
+function refresh(el){if(el!==current)return;if(el.isConnected&&hint(el)){fill(el.dataset.tooltip);place(el);}else hide(true);}
 
 function want(el){
  clearTimeout(showTimer);
- if(!el){hide();return;}
+ if(!hint(el)){hide();return;}
  if(el===current)return;
  const quick=current||performance.now()-lastHidden<SWITCH_GRACE;
  if(quick){show(el);return;}

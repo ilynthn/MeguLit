@@ -15,11 +15,21 @@ const {startEdge,startService,startWeb}=require('./library-views-perf.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 
-async function openPreview(t,games=[]){
+async function openPreview(t,games=[],{deferPreferences=false}={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-home-preview-'));process.env.MEGULIT_WORK=root;
  fs.mkdirSync(path.join(root,'data'),{recursive:true});fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language:'zh',homeBackground:true}));
- const service=startService(root);let server,browser;
- t.after(async()=>{await browser?.stop();server?.close();await service.stop();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ const service=startService(root);let server,browser,release,allowBackgroundSave,refreshed,pendingPreferenceRefresh=false;
+ const gate=new Promise(resolve=>{release=resolve;}),formGate=new Promise(resolve=>{allowBackgroundSave=resolve;}),
+  refresh=new Promise(resolve=>{refreshed=resolve;});
+ if(deferPreferences){const call=service.call;service.call=(r,ms)=>{
+  if(r.action==='settings_save'&&r.scope==='background')return formGate.then(()=>call(r,ms));
+  const answer=call(r,ms);
+  if(r.action==='preferences')return answer.then(p=>gate.then(()=>p));
+  if(r.action==='save_preferences'&&Object.hasOwn(r.values||{},'glassLines'))return answer.then(p=>{pendingPreferenceRefresh=true;return p;});
+  if(r.action==='home'&&pendingPreferenceRefresh)return answer.then(p=>{refreshed();return p;});
+  return answer;
+ };}
+ t.after(async()=>{release();allowBackgroundSave();await browser?.stop();server?.close();await service.stop();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  for(const [i,title] of games.entries()){const exe=path.join(root,'games','g'+i,'game.exe');fs.mkdirSync(path.dirname(exe),{recursive:true});fs.writeFileSync(exe,'MZ');
   await service.call({action:'save_game',title,executable:exe});}
  server=await startWeb(service);browser=await startEdge(path.join(root,'edge'));
@@ -35,6 +45,7 @@ async function openPreview(t,games=[]){
   await __wait(()=>document.querySelector('[data-hb-preview]')?.dataset.ready,'the home in the preview');
   window.__frame=()=>document.querySelector('[data-hb-preview] iframe').contentDocument;
   await __wait(()=>__frame().querySelector('.hd [data-hd-search]'),'the home search');return 1;})()`);
+ if(deferPreferences){browser.releasePreferences=release;browser.preferenceRefresh=refresh;browser.allowBackgroundSave=allowBackgroundSave;}
  return browser;
 }
 
@@ -62,19 +73,27 @@ test('主页背景: the preview is the home page itself, from the same styleshee
 });
 
 test('主页背景: every control changes the home page in the preview',{skip:!hasEdge,timeout:180000},async t=>{
- const browser=await openPreview(t,['千恋＊万花']);
- const result=await browser.evaluate(`(async()=>{const d=__frame(),root=d.documentElement,form=document.querySelector('#advanced-settings-form');
+ const browser=await openPreview(t,['千恋＊万花'],{deferPreferences:true});
+ await browser.evaluate(`(()=>{const d=__frame(),root=d.documentElement,form=document.querySelector('#advanced-settings-form');
   const read=()=>{const back=d.querySelector('.app-backdrop'),cover=d.querySelector('.stage-cover');return {dim:getComputedStyle(back,'::after').backgroundColor,
    filter:getComputedStyle(back,'::before').filter,lines:getComputedStyle(cover,'::before').backgroundImage,
    vars:['--background-dim','--background-blur','--background-saturation','--glass-s','--glow-speed'].map(k=>root.style.getPropertyValue(k).trim()),glow:root.dataset.glow};};
   const before=read(),set=(el,v,type='input')=>{el.value=String(v);el.dispatchEvent(new Event(type,{bubbles:true}));};
   set(form.elements.dim,80);set(form.elements.blur,20);set(form.elements.saturate,40);set(document.querySelector('[data-search-key="homeLines"] input'),40);
   set(document.querySelector('[data-search-key="glowSpeed"] input'),2);
-  await __sleep(300);const after=read();
+  window.__readHomePreview=read;window.__beforeHomePreview=before;return 1;})()`);
+ browser.releasePreferences();
+ await browser.preferenceRefresh;
+ const result=await browser.evaluate(`(async()=>{const d=__frame(),root=d.documentElement;
+  await __wait(()=>!document.querySelector('.hb-enabled input').disabled,'the delayed settings request');
+  await __sleep(300);const before=__beforeHomePreview,after=__readHomePreview();
   const glow=document.querySelector('[data-search-key="glow"] input');glow.checked=false;glow.dispatchEvent(new Event('change',{bubbles:true}));await __sleep(300);after.glow=root.dataset.glow;
-  return {before,after,samples:d.body.textContent.includes('示例作品'),glowShown:getComputedStyle(d.querySelector('.grimoire-glow')).display};})()`);
+  const values=key=>[...document.querySelectorAll('[data-search-key="'+key+'"] input')].map(e=>e.value);
+  return {before,after,samples:d.body.textContent.includes('示例作品'),glowShown:getComputedStyle(d.querySelector('.grimoire-glow')).display,controls:[values('homeLines'),values('glowSpeed')]};})()`);
+ browser.allowBackgroundSave();
  assert.equal(result.samples,false,'the preview shows the user\'s own games, not the samples');
  assert.deepEqual(result.after.vars,['0.8','20px','40%','0.4','2']);
+ assert.deepEqual(result.controls,[['40','40'],['2','2']],'late initial preferences cannot reset edited controls');
  assert.notEqual(result.after.dim,result.before.dim,'背景变暗 changes the home background in the preview');
  assert.notEqual(result.after.filter,result.before.filter,'背景模糊 / 饱和度 change the home background in the preview');
  assert.notEqual(result.after.lines,result.before.lines,'背景细线 changes the home glass in the preview');

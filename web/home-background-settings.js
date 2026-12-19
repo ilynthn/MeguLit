@@ -44,6 +44,7 @@ export function mountHomeBackground({content,form,controls,toggle,api,locale,toa
  const glowBox=page.querySelector('[data-search-key="glow"] input'),speedRow=page.querySelector('.hb-speed'),speed=speedRow.querySelector('input[type=range]'),speedNum=speedRow.querySelector('input[type=number]');
  const lines=page.querySelector('[data-search-key="homeLines"] input[type=range]'),linesNum=lines.nextElementSibling;
  let prefs={};
+ const edited=new Set();
  /* 2026-12-08 (owner: 「这个地方预览图也是假的 根本不真实预览」) the preview is the real home page (web/home-preview.js): blur, dimming,
     saturation, the picture's crop, the glow and its speed reach it through the same <html> variables as the home page; the glass is
     the home page's own, with the line slider's value while it moves */
@@ -56,11 +57,15 @@ export function mountHomeBackground({content,form,controls,toggle,api,locale,toa
  let timer=0,pending={};const save=(values,ms)=>{pending={...pending,...values};clearTimeout(timer);timer=setTimeout(async()=>{const values=pending;pending={};try{prefs=await api('save_preferences',{values});await onSaved({scope:'home-background'});}catch{toast(failed);}},ms);};
  const pair=(range,number,onValue,ms)=>{range.addEventListener('input',()=>{number.value=String(Number(Number(range.value).toFixed(2)));onValue(Number(range.value),ms);});
   number.addEventListener('change',()=>{if(number.value===''||!Number.isFinite(Number(number.value)))return;range.value=number.value;number.value=String(Number(Number(range.value).toFixed(2)));onValue(Number(range.value),0);});};
- glowBox.addEventListener('change',()=>{document.documentElement.dataset.glow=glowBox.checked?'on':'off';paint();save({glow:glowBox.checked},0);});
- pair(speed,speedNum,(v,ms)=>{document.documentElement.style.setProperty('--glow-speed',v);paint();save({glowSpeed:v},ms);},350);
- pair(lines,linesNum,(v,ms)=>{paint();save(homeLinesPatch(prefs,v/100),ms);},350);
- api('preferences').then(p=>{if(!page.isConnected)return;prefs=p||{};glowBox.checked=prefs.glow!==false;speed.value=String(num(prefs.glowSpeed,1));speedNum.value=String(Number(Number(speed.value).toFixed(2)));
-  const s=Math.round(glassLines(prefs)*100);lines.value=String(s);linesNum.value=String(s);paint();}).catch(()=>toast(failed));
+ glowBox.addEventListener('change',()=>{edited.add('glow');document.documentElement.dataset.glow=glowBox.checked?'on':'off';paint();save({glow:glowBox.checked},0);});
+ pair(speed,speedNum,(v,ms)=>{edited.add('speed');document.documentElement.style.setProperty('--glow-speed',v);paint();save({glowSpeed:v},ms);},350);
+ pair(lines,linesNum,(v,ms)=>{edited.add('lines');paint();save(homeLinesPatch(prefs,v/100),ms);},350);
+ /* This read may arrive after the first edit. It initializes untouched controls only; the preview follows what is currently displayed. */
+ api('preferences').then(p=>{if(!page.isConnected)return;prefs=p||{};
+  if(!edited.has('glow'))glowBox.checked=prefs.glow!==false;
+  if(!edited.has('speed')){speed.value=String(num(prefs.glowSpeed,1));speedNum.value=String(Number(Number(speed.value).toFixed(2)));}
+  if(!edited.has('lines')){const s=String(Math.round(glassLines(prefs)*100));lines.value=s;linesNum.value=s;}
+  paint();}).catch(()=>toast(failed));
  paint();
  return page;
 }

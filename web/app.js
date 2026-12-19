@@ -1,6 +1,7 @@
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
+import {mountTitlebarQQ} from './qq-group.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
@@ -317,7 +318,9 @@ async function changeLearningMode(enabled){
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
  }
 }
+let titlebarQQ;
 function shell(){
+  titlebarQQ?.stop();
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
     <header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div>
@@ -355,6 +358,7 @@ function shell(){
    panel.querySelector('.reader-notice-pill').addEventListener('animationend',event=>event.currentTarget.classList.remove('is-flash'));
    panel.querySelector('[data-reader-retry]').onclick=event=>retryReader(event.currentTarget);
    panel.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};}
+  titlebarQQ=mountTitlebarQQ(document.querySelector('.titlebar-end .learning-mode'),{api,locale,esc,toast});
   /* shell() runs again on a language change and leaves an empty strip: an error that is still open is written again, in the new language */
   if(readerError)readerNotice(readerError);
   /* E273 (user: the close button did nothing when maximized): the invisible top-right resize corner sat over the close
@@ -1676,7 +1680,10 @@ async function settings(token){
   await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
-   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
+   const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;
+   /* Glow and line preferences save separately from the picture controls. A preference-only refresh must not replace their unsaved preview. */
+   model=result?.scope==='home-background'?{...next,background:model.background}:next;
+   setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
   if(token===pageToken&&settingsSection)restoreSettingsScroll(settingsSection);
 }
 function basicSettings(main=document.querySelector('#main')){
