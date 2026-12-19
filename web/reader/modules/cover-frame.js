@@ -371,11 +371,19 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
     /* 2026-12-18 live test (WHITE ALBUM2 without a GPU): the box asked for ended in the line's second row and the blur fades inward at
        its bottom, so the lower half of that row showed under the frame like a strikethrough. The blurred frame takes in the rows the
        bridge found, with the room its bottom fade needs below them */
+    /* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): the frame took its sides from the box asked for: on a game whose box was
+       not found that is the reader's text box (Alt+T 文本框), here from the text's left to the window's right edge, so the frame began
+       just left of the text and ran to the window edge. Its sides come from the game's text (the rows this read found; none found:
+       the reader's own line): the same room left and right of it, a character at least and enough to take in the reader's line too. */
     const client=b.gameArea?.(),k=dpr(),a=answer.patch;
-    if(client&&a){const left=Math.min(next.left,client.left+a.x/k),top=Math.min(next.top,client.top+a.y/k),right=Math.max(next.left+next.width,client.left+(a.x+a.width)/k),
-      text=client.top+(a.y+a.height)/k,limit=client.top+client.height;
-     rect={...next,left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(Math.max(next.top+next.height,text)-top)};
-     const fade=fades().mb;if(fade>0&&text+fade>rect.top+rect.height)rect.height=Math.round(Math.min(limit,text+fade)-rect.top);}}
+    if(client){const at=r=>({l:client.left+r.x/k,t:client.top+r.y/k,r:client.left+(r.x+r.width)/k,b:client.top+(r.y+r.height)/k});
+     const game=(Array.isArray(answer.rows)?answer.rows:[]).filter(r=>r&&r.width>0&&r.height>0).map(at),mine=lines(),text=[...game,...mine];
+     if(text.length){const ink=a?[...text,at(a)]:text,limit=client.top+client.height,own=game.length?game:mine;
+      const lo=Math.min(...own.map(x=>x.l)),hi=Math.max(...own.map(x=>x.r)),m=Math.max(glyph(),lo-Math.min(...text.map(x=>x.l))+glyph(),Math.max(...text.map(x=>x.r))-hi+glyph());
+      const left=Math.max(client.left,lo-m),right=Math.min(client.left+client.width,hi+m);
+      const top=Math.min(next.top,...ink.map(x=>x.t)),bottom=Math.max(...ink.map(x=>x.b));
+      rect={...next,left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(Math.max(next.top+next.height,bottom)-top)};
+      const fade=fades().mb;if(fade>0&&bottom+fade>rect.top+rect.height)rect.height=Math.round(Math.min(limit,bottom+fade)-rect.top);}}}
    else{look='inplace';note='';const client=b.gameArea?.(),k=dpr(),a=answer.patch;
     if(client)rect={...next,left:client.left+a.x/k,top:client.top+a.y/k,width:a.width/k,height:a.height/k,radius:null,box:Math.max(next.top+next.height,client.top+(a.y+a.height)/k)};gameText(answer);}}
   else{ask(want2==='blend',locate);gameText(null);

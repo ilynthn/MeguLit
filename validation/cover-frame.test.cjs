@@ -655,6 +655,33 @@ test('cover mode on a box found from the text: the frame covers the game\'s rows
  assert.ok(v.hit.bottom-fade>=668,'its bottom fade lies under the rows, not across the last '+JSON.stringify({hit:v.hit,fade}));
 });
 
+/* 2026-12-19 live test (owner, WHITE ALBUM2 (白色相簿2)): 原位换字 fell back to the blurred look for a line, and the frame began just
+   left of the text and ran to the window's right edge: it took its sides from the box asked for, here the reader's text box (Alt+T
+   文本框, from 22% of the window to its right edge; the game's box was not found). The game's rows of the line on the real frame
+   (281..680, as the bridge measured them): the frame lies as far left of them as right, to within a character, and never at the
+   window's edge. With no rows found the bridge does not know where the game's text is: the frame lies the same way around the
+   reader's own line, which the user's box puts on it */
+test('原位换字 on the blurred look: the frame lies around the game\'s text with the same room left and right, not out to the window\'s edge',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,answer,line,patch}=await inPlace(t);
+ await profile(page,{coverFrameLook:'blend',translationButtonRows:1.5});
+ await prefs(page,{coverFrame:true,x:22,y:74.4,width:78,height:27});
+ await page.evaluate(c=>window.__megulitChinese.galLayout({readerX:c.width*.22,readerY:c.height*.744,readerWidth:c.width*.78,readerHeight:c.height*.256,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height}),CLIENT);
+ await page.evaluate(()=>window.__megulitChinese.coverPlate({type:'coverPlate',located:null,cw:1280,ch:720,reader:'model'}));
+ const text='その騒がしさをかき消すように、\n空から降りてくる粉雪は、\nますますその数を増やしていく。';
+ const rows=[{x:281,y:556,width:399,height:25},{x:281,y:598,width:315,height:25},{x:282,y:640,width:398,height:25}];
+ const ink={left:281,right:680,top:556,bottom:665};
+ for(const [i,m] of [[6,{...answer,x:270,y:545,width:420,height:131,rows,size:28.4,pitch:26.5,refine:'blur',texture:17}],[7,{none:true}]].entries()){
+  await line(text,m[0]);await patch(text,m[1].none?null:m[1]);
+  const v=await seen(page),own=await page.evaluate(()=>{const t=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0);
+   return {size:parseFloat(getComputedStyle(document.querySelector('.megulit-hook-reader .char-token')).fontSize),left:Math.min(...t.map(r=>r.left)),right:Math.max(...t.map(r=>r.right))};});
+  const size=own.size,around=i?own:ink,left=around.left-v.hit.left,right=v.hit.right-around.right;
+  assert.equal(v.look,'blur',JSON.stringify(v.note));
+  assert.ok(left>=0&&right>=0&&v.hit.top<=ink.top&&v.hit.bottom>=ink.bottom,(i?'no rows found':'rows found')+': the frame takes in the game\'s text '+JSON.stringify({hit:v.hit,ink}));
+  assert.ok(Math.abs(left-right)<=Math.max(size,28),(i?'no rows found':'rows found')+': as much room left of the text as right, to within a character '+JSON.stringify({left,right,size,hit:v.hit}));
+  assert.ok(v.hit.right<=1280-size,'not out to the window\'s edge '+JSON.stringify(v.hit));
+ }
+});
+
 /* 2026-12-18 live test (euphoria, 原位换字 at the game's pitch): 落 ち 着 いて, a gap after every word with a reading. The reader's
    line at a letter spacing (the game's pitch) keeps one advance from character to character, readings or not */
 test('a line at a letter spacing keeps one advance from character to character, with readings too',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
