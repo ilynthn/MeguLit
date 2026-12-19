@@ -52,9 +52,9 @@ const WORK_WORDS = {
   zh:{ files:n => `${n} 个文件`, sources:n => `${n} 个下载源`, others:n => `其他 ${n} 部作品`, language:{ translated:'熟肉', raw:'生肉' }, editions:{ パッケージ版:'盒装版', 廉価版:'廉价版' } },
   en:{ files:n => `${n} files`, sources:n => n === 1 ? '1 source' : `${n} sources`, others:n => `${n} other ${n === 1 ? 'work' : 'works'}`, language:{ translated:'Translated', raw:'Japanese' },
     editions:{ 初回限定版:'First limited', 初回版:'First press', 通常版:'Regular', 限定版:'Limited', 豪华版:'Deluxe', 完全版:'Complete', 廉価版:'Budget', DL版:'Download', パッケージ版:'Boxed',
-      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release' } },
+      体验版:'Trial', 硬盘版:'Pre-installed', 免安装版:'No install', 重制版:'Remaster', 修正版:'Patched', 最终版:'Final', 官中:'Official Chinese', 原版:'Original release', 镜像:'Disc image', 补丁:'Patch', 全CG存档:'Full CG save' } },
   ja:{ files:n => `${n} ファイル`, sources:n => `ダウンロード元 ${n} 件`, others:n => `ほかの作品 ${n} 件`, language:{ translated:'中国語訳', raw:'日本語版' },
-    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版' } }
+    editions:{ 豪华版:'豪華版', 体验版:'体験版', 硬盘版:'インストール済み', 免安装版:'インストール不要', 重制版:'リマスター', 修正版:'修正版', 最终版:'最終版', 官中:'公式中国語版', 原版:'オリジナル版', 镜像:'ディスクイメージ', 补丁:'パッチ', 全CG存档:'CG 全開放セーブ' } }
 };
 const SOURCES_SHOWN = 4;
 const TONE = { NoReq:'good', NoSplDrive:'good', OnlinePlay:'good', magic:'warn', LoginPay:'warn', SplDrive:'warn' };
