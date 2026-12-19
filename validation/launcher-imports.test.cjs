@@ -58,3 +58,16 @@ test('the launch stops before starting the program and the page names the file a
  assert.match(hint.text,/^SabbatOfTheWitch_crack\.exe 启动时要加载 patch4\.xp3，但它已被「换成日文」移进备份文件夹/);
  assert.match(hint.text,/点「还原」放回它/);
 });
+
+test('a program that cannot start is never recorded as the Japanese one, and the page says why before 启动',async t=>{
+ const {root,game}=folder(t,{...RELEASE,'game_crack.exe':program(['KERNEL32.dll','patch.xp3']),'.megulit-japanese-import/files/patch.xp3':'PATCH'});
+ process.env.MEGULIT_ROOT=root;process.env.MEGULIT_NO_PREWARM='1';
+ const store=require('../services/store.cjs'),id='crack-fixture',exe=path.join(game,'game_crack.exe');
+ const db=store.openStore(root);try{
+ db.prepare('INSERT INTO games(id,title,executable) VALUES(?,?,?)').run(id,'サノバウィッチ',exe);
+ const gl=require('../services/game-language.cjs');
+ assert.throws(()=>gl.originalExecutable(db,id,root,'select',exe),e=>e.message==='LAUNCHER_FILE_IN_BACKUP'&&e.detail==='patch.xp3');
+ assert.throws(()=>gl.originalExecutable(db,id,root,'find'),e=>e.message==='LAUNCHER_FILE_IN_BACKUP','自动查找原版 EXE does not pick the program that cannot start');
+ assert.equal(require('../services/game-detail.cjs').detail(db,root,id,'zh').launchIssue,'LAUNCHER_FILE_IN_BACKUP');
+ }finally{db.close();}
+});

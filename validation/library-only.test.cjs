@@ -134,7 +134,7 @@ function launchHarness(mode,existing,{stopError=false}={}){
   './fata-wheel.cjs':require('../services/fata-wheel.cjs'),'./original-engines/krkr-lang.cjs':require('../services/original-engines/krkr-lang.cjs'),
   './shared-adaptation.cjs':{importFor(){}},'./japanese-restore-options.cjs':{forExecutable:()=>({})},
   '../core/japanese-restore.cjs':{repairNameColumns:()=>{calls.push('jp-repair');return {};},repairShared:()=>({}),_internal:{yurisPlan:()=>null}},
-  './japanese-auto-run.cjs':{beforeLaunch:()=>calls.push('jp-auto')},'../core/japanese-auto.cjs':{launchResult(){}},
+  './japanese-auto-run.cjs':{beforeLaunch:()=>calls.push('jp-auto')},'../core/japanese-auto.cjs':{launchResult(){}},'../core/launcher-imports.cjs':{missing:()=>[]},
   '../core/directplay.cjs':{prepare:()=>({copied:[],declined:[],missing:[]})},'../core/windows-features.cjs':{prepareDotnet:()=>[],watch:()=>({stop(){}})},
   './game-process.cjs':{gameProcesses:async()=>[{pid:42}],gameProcess:async()=>existing?'focused':'absent'},
   './game-readiness.cjs':{waitForVisibleGame:async()=>({pid:42}),startProcess:async()=>{calls.push('launch');return {pid:42};}},

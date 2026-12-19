@@ -22,7 +22,7 @@ function harness(t,{running=false,waitError=false,confirmError=false,policy=true
   '../core/glyph-dots.cjs':{earlyStart:()=>null,wanted:()=>true},'../core/locale-emulator.cjs':{x86:()=>false},
   './game-process.cjs':{async gameProcesses(r,x){assert.equal(r,root);record('query',x);if(x===exe)return running?[{pid:99}]:[];assert.equal(x,alias,'private wait cannot adopt original, URI or sibling process');return [{pid:42,started:'fixed-birth'}];}},
   './game-readiness.cjs':{async startProcess(file,args,cwd,error,unused,env){record('start',file,args,cwd,env);return {pid:42,exit:null};},async waitForVisibleGame(query){record('wait');await query();if(waitError)throw Error('GAME_PROCESS_EXITED');return {pid:42};}},
-  '../core/japanese-auto.cjs':{launchResult(){}}
+  '../core/japanese-auto.cjs':{launchResult(){}},'../core/launcher-imports.cjs':require('../core/launcher-imports.cjs')
  };
  const forbidden=['../core/drm-wrap.cjs','../core/directplay.cjs','../core/windows-features.cjs','../core/japanese-restore.cjs','./japanese-auto-run.cjs','../core/text-paths-launch.cjs','./steam-restart.cjs'];
  const req=name=>{if(forbidden.includes(name))throw Error('UNEXPECTED_ORIGINAL_MUTATION_OR_FALLBACK '+name);if(name in modules)return modules[name];throw Error('UNEXPECTED_MODULE '+name);};

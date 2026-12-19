@@ -527,7 +527,8 @@ async function startGame(id,button,force=false,retryChoice=null){
    add.onclick=async()=>{add.disabled=true;add.textContent=words[1];try{await api('windows_feature_install',{id});dialog.close();startGame(id,button,false,choice);}catch{add.disabled=false;
     add.textContent=words[0];const p=dialog.querySelector('p');if(p)p.textContent=words[2];}};
    dialog.querySelector('.dialog-actions').append(add);}
-  if(code==='JAPANESE_EXECUTABLE_REQUIRED'&&dialog.open){
+  /* 2026-12-19 a file the program loads was moved aside by 换成日文: its window has 还原 and the program choice */
+  if((code==='JAPANESE_EXECUTABLE_REQUIRED'||code==='LAUNCHER_FILE_IN_BACKUP')&&dialog.open){
    const choose=document.createElement('button');choose.className='secondary';choose.textContent=originalLabel(locale);
    choose.onclick=()=>{dialog.close();japaneseRestore({id,title:model.games.find(game=>game.id===id)?.title,onChanged:async()=>{model=await api('home');renderRoute();}});};
    dialog.querySelector('.dialog-actions').append(choose);
