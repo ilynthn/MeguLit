@@ -44,12 +44,18 @@ const seedTitle=input=>seedName(seedFor(input));
 const vndbTitle=vn=>String(vn?.alttitle||vn?.title||'').trim();
 /* the work name, or '' when neither the seed nor VNDB knows it */
 function workTitle({seed='',vn=null}={}){return String(seed||'').trim()||vndbTitle(vn);}
-/* a stored game given a work name: the new title and original, or null when the title stays (the user's own name, the same
-   name, no work name). The title it replaces goes to titleAliases, so a search for the folder name still finds the game. */
-function upgrade({title,executable,original={}},work){
- const next=String(work||'').trim().slice(0,240);if(!next||next===title)return null;
- if(RANK[sourceOf(title,executable,original)]>=RANK.user)return null;
+/* a stored game given a better name: the new title and original, or null when the title stays (the user's own name, a name
+   from a higher source, the same name, no name). source is where the new name comes from: 'work' (the seed, VNDB) or what a
+   scan found ('scan', or 'folder' when it is only a folder or program name, scanned()). The title it replaces goes to
+   titleAliases, so a search for the folder name still finds the game.
+   2026-12-19 (a game in <library>\1\<game>\game.exe flipped between 「1」 and its work name on every start): a folder scan that
+   matched VNDB passed its folder name 「1」 here, which took the work's rank and replaced the work name; enrichment put it back.
+   A name now replaces only a title from a source no higher than its own. */
+function upgrade({title,executable,original={}},work,source='work'){
+ const next=String(work||'').trim().slice(0,240);if(!next||next===title||!Object.hasOwn(RANK,source))return null;
+ const current=RANK[sourceOf(title,executable,original)];
+ if(current>=RANK.user||current>RANK[source])return null;
  const aliases=[...new Set([...(Array.isArray(original.titleAliases)?original.titleAliases:[]),title].filter(t=>t&&t!==next))].slice(-12);
- return {title:next,original:{...original,titleSource:'work',titleAliases:aliases}};
+ return {title:next,original:{...original,titleSource:source,titleAliases:aliases}};
 }
 module.exports={fallbackNames,isFallback,sourceOf,scanned,seedName,seedFor,seedTitle,vndbTitle,workTitle,upgrade,RANK};
