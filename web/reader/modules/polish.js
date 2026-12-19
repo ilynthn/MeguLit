@@ -212,7 +212,7 @@
  // The native <select> pop-up is a grey Windows list that cannot be styled. Every single-choice <select> keeps its
  // value and events, but opens this list instead. "Name（style）" options show the part in brackets as a quiet suffix.
  {const sheet=document.createElement('style');sheet.textContent=String.raw`
-  .mg-select-pop{position:fixed;z-index:2147483600;box-sizing:border-box;max-height:min(320px,calc(100vh - 16px));overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:10px;border:1px solid color-mix(in srgb,var(--mg-text) 12%,transparent);background:color-mix(in srgb,var(--mg-surface) 55%,var(--mg-base) 45%);color:var(--mg-text);font:13px/1.45 "Microsoft YaHei UI","Yu Gothic UI",sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.38);transform-origin:50% 0;animation:mg-pop-in .14s var(--mg-ease) both;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mg-text) 22%,transparent) transparent;-webkit-app-region:no-drag;pointer-events:auto}
+  .mg-select-pop{position:fixed;z-index:2147483600;box-sizing:border-box;max-height:min(320px,calc(100vh - 16px));overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:10px;border:1px solid color-mix(in srgb,var(--mg-text) 12%,transparent);background:color-mix(in srgb,var(--mg-surface) 55%,var(--mg-base) 45%);color:var(--mg-text);font:13px/1.45 "Microsoft YaHei UI","Yu Gothic UI",sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.38);transform-origin:50% 0;animation:mg-pop-in .14s var(--mg-ease) both;-webkit-app-region:no-drag;pointer-events:auto}
   .mg-select-pop[data-up]{transform-origin:50% 100%;animation-name:mg-pop-up}
   body.megulit-ui-translation .mg-select-pop{box-shadow:none}
   @keyframes mg-pop-in{from{opacity:0;transform:translateY(-4px) scaleY(.97)}}
